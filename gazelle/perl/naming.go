@@ -17,8 +17,6 @@ const (
 	testExt     = ".t"
 )
 
-func DirTargetName(dir string) (string, error) { return common.DirTargetName(dir) }
-
 func ModuleName(pkg, src string) string {
 	full := strings.Split(path.Join(pkg, src), "/")
 	start := -1

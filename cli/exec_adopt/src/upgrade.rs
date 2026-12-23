@@ -144,6 +144,7 @@ fn write_module(
 fn refresh_files(
     workspace: &Path,
     files: &[init_files::InitFile],
+    patches: &[user_patches::Module],
     wrote: &mut Vec<String>,
     err: &mut dyn Write,
 ) -> Result<(), DxError> {
@@ -158,7 +159,8 @@ fn refresh_files(
     );
     wrote.extend(applied.wrote);
     refreshed?;
-    let plan = dx_adopt::plan_user_patches(workspace).map_err(|error| from_adopt("", &error))?;
+    let plan =
+        user_patches::plan_with(workspace, patches).map_err(|error| from_adopt("", &error))?;
     for note in &plan.notes {
         write_stderr(err, format_args!("{note}\n"));
     }
@@ -209,9 +211,13 @@ fn latest_release(fetch: &dyn Fetch) -> Result<String, DxError> {
         .map_err(|error| DxError::infra(error.to_string()))
 }
 
-pub(crate) fn execute_upgrade(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
+pub(crate) fn execute_upgrade(
+    invocation: &Invocation,
+    env: AdoptEnv<'_>,
+    patches: &[user_patches::Module],
+) -> i32 {
     let registry = env.registry;
-    upgrade_with(invocation, env, &|| latest_release(registry))
+    upgrade_with(invocation, env, patches, &|| latest_release(registry))
 }
 
 fn refuse(
@@ -366,6 +372,7 @@ fn print_applied(
 fn upgrade_with(
     invocation: &Invocation,
     env: AdoptEnv<'_>,
+    patches: &[user_patches::Module],
     newest: &dyn Fn() -> Result<String, DxError>,
 ) -> i32 {
     let AdoptEnv {
@@ -482,7 +489,7 @@ fn upgrade_with(
         Ok(before) => before,
         Err(what) => return landed(out, err, &wrote, &what),
     };
-    if let Err(what) = refresh_files(workspace, &files, &mut wrote, err) {
+    if let Err(what) = refresh_files(workspace, &files, patches, &mut wrote, err) {
         return landed(out, err, &wrote, &what);
     }
     let bases = match dx_snapshot(workspace) {
@@ -736,8 +743,8 @@ fn merge_overrides(
 mod tests {
     use super::*;
     use crate::test_support::{
-        APPLIED_LOCK, BAZEL_PIN, BAZELISK, Bazels, Recorder, STALE_BAZEL, env, event, event_kinds,
-        invocation, json_events, run, run_with,
+        APPLIED_LOCK, BAZEL_PIN, BAZELISK, Bazels, PATCHES, Recorder, STALE_BAZEL, env, event,
+        event_kinds, invocation, json_events, run, run_shipped, run_with,
     };
     use dx_process::ChildStatus;
     use dx_testing::cli::{dx_notes, next_steps, stderr_diagnostics};
@@ -787,7 +794,7 @@ mod tests {
     }
 
     fn write_patches(root: &Path) {
-        let plan = dx_adopt::plan_user_patches(root).expect("plan");
+        let plan = user_patches::plan_with(root, PATCHES).expect("plan");
         user_patches::apply(root, &plan, &mut Vec::new()).expect("patches");
     }
 
@@ -1424,7 +1431,7 @@ mod tests {
         assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(module_text(&root), dep("2.0.0"));
         set_module_version(&root, module());
-        let (code_5, out_3, err_5) = run(&upgrade(&["--apply"]), &root);
+        let (code_5, out_3, err_5) = run_shipped(&upgrade(&["--apply"]), &root);
         assert_eq!(code_5, 0i32, "{out_3}{err_5}");
         assert!(
             module_text(&root)
@@ -1433,10 +1440,8 @@ mod tests {
             "{}",
             module_text(&root)
         );
-        assert!(
-            root.join("third_party/rules_dx/rules_dx.MODULE.bazel")
-                .is_file()
-        );
+        let left = dx_adopt::plan_user_patches(&root).expect("plan");
+        assert!(left.edits.is_empty(), "{:?}", left.edits);
     }
 
     #[test]
@@ -1708,6 +1713,7 @@ mod tests {
         let code = upgrade_with(
             &invocation(&["upgrade"]),
             env(root, &mut out, &mut err),
+            PATCHES,
             newest,
         );
         (
@@ -1728,7 +1734,11 @@ mod tests {
             runner: bazels,
             ..env(root, &mut out, &mut err)
         };
-        let code = execute_upgrade(&invocation(&["upgrade", "--apply", "--to", to]), env);
+        let code = execute_upgrade(
+            &invocation(&["upgrade", "--apply", "--to", to]),
+            env,
+            PATCHES,
+        );
         (
             code,
             String::from_utf8(out).expect("out"),

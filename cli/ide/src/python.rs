@@ -1,5 +1,7 @@
 use dx_atomic_fs::path_io::if_exists;
-use dx_error::DxError;
+use dx_error::{DxError, Location};
+use dx_lockfiles::uv;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::{Ctx, Plugin, link};
@@ -68,34 +70,27 @@ fn locked_labels(lock: &Path) -> Result<Vec<String>, DxError> {
     let text = if_exists(fs::read_to_string(lock))
         .map_err(|error| DxError::from_io(format!("reading {}: {error}", lock.display()), &error))?
         .unwrap_or_default();
-    let mut names = Vec::new();
-    let mut name: Option<String> = None;
-    for line in text.lines().chain(["[[package]]"]) {
-        if line == "[[package]]" {
-            names.extend(name.take());
-        } else if let Some(value) = line.strip_prefix("name = \"") {
-            name = value.strip_suffix('"').map(normalize);
-        } else if let Some(source) = line.strip_prefix("source = {") {
-            let kind = source.trim_start();
-            if ["editable", "virtual", "directory"].iter().any(|key| {
-                kind.strip_prefix(key)
-                    .is_some_and(|rest| rest.trim_start().starts_with('='))
-            }) {
-                name = None;
-            }
-        }
-    }
-    names.sort();
-    names.dedup();
+    let failed = |detail: String, line| {
+        DxError::failure(format!("{}: {detail}", lock.display()))
+            .with_location(Some(Location::new(lock_name()).with_line(line)))
+    };
+    let packages = if text.is_empty() {
+        Vec::new()
+    } else {
+        uv::lock(&text)
+            .map_err(|error| failed(error.to_string(), error.line()))?
+            .packages
+    };
+    let names: BTreeSet<String> = packages
+        .iter()
+        .filter(|package| package.source.source_tree().is_none())
+        .map(|package| package.name.replace('-', "_"))
+        .collect();
     let hub = hub_name();
     Ok(names
         .into_iter()
         .map(|package| format!("@{hub}//{package}"))
         .collect())
-}
-
-fn normalize(name: &str) -> String {
-    dx_ecosystems::pep503_name(name).replace('-', "_")
 }
 
 fn site_packages_dirs(install: &Path) -> Vec<PathBuf> {
@@ -154,6 +149,13 @@ mod tests {
         fs::write(&lock, b"[[package]]\nname = \"\xff\"\n").expect("lock");
         let message = locked_labels(&lock).unwrap_err().message().to_owned();
         assert!(message.contains(lock_name()), "{message}");
+        fs::write(&lock, "version = 1\n[[package]]\nname = \"a\"\n").expect("lock");
+        let broken = locked_labels(&lock).unwrap_err();
+        assert!(broken.message().contains(lock_name()), "{broken:?}");
+        assert_eq!(
+            broken.location().map(|place| (place.file(), place.line())),
+            Some((lock_name(), Some(2)))
+        );
         scratch.close().expect("cleanup");
     }
 }

@@ -9,6 +9,7 @@ use std::thread;
 
 use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_deploy_tools::import_allowed;
+use dx_module_bazel::{local_rules_dx, starlark_string};
 use serde::{Deserialize, Serialize};
 
 const CHECKS: [&str; 12] = [
@@ -580,17 +581,6 @@ fn ran(
     })
 }
 
-fn starlark_string(text: &str) -> String {
-    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
-}
-
-fn rules_dx_override(checkout: &Path) -> String {
-    format!(
-        "local_path_override(\n    module_name = \"rules_dx\",\n    path = {},\n)\n",
-        starlark_string(&checkout.to_string_lossy()),
-    )
-}
-
 fn consumer_module(init_module: &str, checkout: &Path) -> Result<String, CellError> {
     let mut kept = Vec::new();
     let mut in_module = false;
@@ -617,7 +607,7 @@ fn consumer_module(init_module: &str, checkout: &Path) -> Result<String, CellErr
         "module(name = {})\n\n{}\n{}",
         starlark_string(CONSUMER_MODULE),
         snippet.trim_end(),
-        rules_dx_override(checkout),
+        local_rules_dx(checkout),
     ))
 }
 

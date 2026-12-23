@@ -152,9 +152,18 @@ pub(crate) fn conflict_free(input: &str) -> Result<&str, DxError> {
         })
 }
 
-pub(crate) fn sort_unique(out: &mut Vec<LockedPackage>) {
-    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
-    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
+#[inline]
+pub fn sort_unique(out: &mut Vec<LockedPackage>) {
+    fn identity(package: &LockedPackage) -> (&str, &str, bool, bool) {
+        (
+            &package.name,
+            &package.version,
+            package.is_git,
+            package.is_private,
+        )
+    }
+    out.sort_by(|left, right| identity(left).cmp(&identity(right)));
+    out.dedup_by(|later, earlier| identity(later) == identity(earlier));
 }
 
 pub(crate) fn indent_of(line: &str) -> usize {

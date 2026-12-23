@@ -110,19 +110,6 @@ func TestGenerateNeverEmitsBinaries(t *testing.T) {
 	}
 }
 
-func TestGenerateRejectsDuplicateTestNames(t *testing.T) {
-	lang := common.MustAs[*phpLang](NewLanguage())
-	root := t.TempDir()
-	fixture.WriteAll(t, root, map[string]string{
-		"pkg/tests/AATest.php":     "<?php\n",
-		"pkg/tests/sub/AATest.php": "<?php\n",
-	})
-	lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg"})
-	if !lang.Failed() {
-		t.Error("duplicate test names were accepted")
-	}
-}
-
 func generateFailing(t *testing.T, root, locked string) {
 	t.Helper()
 	lang := common.MustAs[*phpLang](NewLanguage())

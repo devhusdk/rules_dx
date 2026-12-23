@@ -33,7 +33,7 @@ echo "repository_cache: $HOME/cache"
         dx_test_git::commit_all(&source, &work, "greeter");
         let commit = dx_test_git::git_ok(&source, &work, &["rev-parse", "HEAD"]);
         let tools = work.join("bin");
-        let checkout = work.join("rules_dx");
+        let checkout = work.join("rules_dx-e\u{301}");
         let out = work.join("out");
         fs::create_dir_all(&out).expect("create the report directory");
         shell_script(&tools.join("bazel"), BAZEL);

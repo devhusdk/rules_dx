@@ -1,8 +1,8 @@
 use super::with_header;
 use crate::Ownership;
-use crate::source_tree::outside_repository;
-use dx_process_core::capture;
+use dx_process_core::capture::{self, outside_repository};
 use std::path::Path;
+use std::sync::OnceLock;
 
 pub(crate) const CONSUMER_WORKFLOW_OWNER: &str = "devhusdk";
 
@@ -87,12 +87,13 @@ fn origin_branch(root: &Path) -> Option<String> {
 #[must_use]
 #[inline]
 pub(crate) fn detect_default_branch(root: &Path) -> String {
-    let origin = if outside_repository(root) {
-        None
-    } else {
-        origin_branch(root)
-    };
-    pick_default_branch(origin, || git_line(root, &["config", "init.defaultBranch"]))
+    let configured = || git_line(root, &["config", "init.defaultBranch"]);
+    if outside_repository(root) {
+        // Why: outside a repository only the user's own Git config answers, and one process sees one.
+        static OWN: OnceLock<Option<String>> = OnceLock::new();
+        return pick_default_branch(None, || OWN.get_or_init(configured).clone());
+    }
+    pick_default_branch(origin_branch(root), configured)
 }
 
 pub(super) fn pick_default_branch(

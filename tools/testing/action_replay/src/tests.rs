@@ -173,7 +173,7 @@ fn a_zipped_tree_is_listed_file_by_file_under_its_path_in_the_tree() {
 #[cfg(unix)]
 mod unix {
     use crate::{link, program_command, stage_input};
-    use dx_os_sys_core::fs::is_link;
+    use dx_os_sys_core::fs::{is_link, link_dir, link_file};
     use dx_process_core::capture::run_checked;
     use std::fs;
     use std::path::Path;
@@ -193,6 +193,46 @@ mod unix {
             stage_input(exec_path, &source, &dest).unwrap();
             assert_eq!(fs::read_to_string(&dest).unwrap(), exec_path);
             assert_eq!(is_link(&dest), linked, "{exec_path}");
+        }
+    }
+
+    #[test]
+    fn a_tree_bazel_wrote_is_one_link_per_file_to_where_the_file_is() {
+        let scratch = dx_test_scratch::tempdir("replay-tree");
+        let real = scratch.path().join("real");
+        for name in ["a.h", "sub/b.h", "elsewhere/c.h"] {
+            dx_testing::write(&real.join("tree").join(name), name);
+        }
+        dx_testing::write(&real.join("target.h"), "linked.h");
+        link_file(&real.join("target.h"), &real.join("tree/linked.h")).unwrap();
+        let source = scratch.path().join("runfiles");
+        link_dir(&real.join("tree"), &source).unwrap();
+        let resolved = fs::canonicalize(&real).unwrap();
+        for (case, earlier) in [("new", None), ("beside_a_file", Some("sub/b.h"))] {
+            let root = scratch.path().join(case);
+            let dest = root.join("bazel-out/tree");
+            if let Some(name) = earlier {
+                dx_testing::write(&dest.join(name), "earlier");
+            }
+            stage_input("bazel-out/tree", &source, &dest).unwrap();
+            for (name, target) in [
+                ("a.h", "tree/a.h"),
+                ("sub/b.h", "tree/sub/b.h"),
+                ("elsewhere/c.h", "tree/elsewhere/c.h"),
+                ("linked.h", "target.h"),
+            ] {
+                let staged = dest.join(name);
+                if earlier == Some(name) {
+                    assert_eq!(fs::read_to_string(&staged).unwrap(), "earlier", "{case}");
+                } else {
+                    assert_eq!(
+                        fs::read_link(&staged).unwrap(),
+                        resolved.join(target),
+                        "{case}"
+                    );
+                }
+                assert!(!is_link(staged.parent().unwrap()), "{case}: {name}");
+            }
         }
     }
 

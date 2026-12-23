@@ -18,6 +18,7 @@ mod test_support;
 mod upgrade;
 mod wiring;
 
+use dx_adopt::user_patches::{MODULES, Module};
 use dx_error::DxError;
 use dx_update::discover::Fetch;
 use std::path::Path;
@@ -84,9 +85,13 @@ pub const fn summaries_suppressed(invocation: &Invocation) -> bool {
 #[must_use]
 #[inline]
 pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
+    execute_with(invocation, env, MODULES)
+}
+
+fn execute_with(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) -> i32 {
     match invocation.command {
-        Command::Init => init::execute_init(invocation, env),
-        Command::Upgrade => upgrade::execute_upgrade(invocation, env),
+        Command::Init => init::execute_init(invocation, env, patches),
+        Command::Upgrade => upgrade::execute_upgrade(invocation, env, patches),
         Command::Status => {
             status::execute_status(invocation, env.workspace, env.runner, env.out, env.err)
         }

@@ -21,6 +21,7 @@ use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
 use dx_adopt::Applied;
+use dx_adopt::user_patches::Module;
 use dx_atomic_fs::path_io::{read_if_exists, read_to_string_if_exists};
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, Location};
@@ -211,12 +212,13 @@ fn write_license_accept(root: &Path, ids: &BTreeSet<String>) -> Result<bool, Ado
 fn write_user_patches(
     root: &Path,
     prefix: &str,
+    patches: &[Module],
     applied: &mut Applied,
     notes: &mut Vec<String>,
 ) -> Result<(), AdoptError> {
-    let plan = dx_adopt::plan_user_patches(root)?;
+    let plan = dx_adopt::user_patches::plan_with(root, patches)?;
     let mut wrote = Vec::new();
-    let patched = dx_adopt::user_patches::apply(root, &plan, &mut wrote);
+    let result = dx_adopt::user_patches::apply(root, &plan, &mut wrote);
     notes.extend(plan.notes);
     for path in wrote {
         let entry = init_files::prefix_entry(prefix, &path);
@@ -224,7 +226,7 @@ fn write_user_patches(
             applied.wrote.push(entry);
         }
     }
-    patched
+    result
 }
 
 fn prefixed(prefix: &str, paths: Vec<String>) -> impl Iterator<Item = String> + '_ {
@@ -289,7 +291,7 @@ fn locked_pin(root: &Path) -> Result<Option<Vec<u8>>, AdoptError> {
     read_if_exists(&root.join(BAZEL_PIN)).map_err(|error| AdoptError::path_io(root, &error))
 }
 
-pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
+pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) -> i32 {
     let AdoptEnv {
         workspace,
         runner,
@@ -366,7 +368,7 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
             applied.wrote.push(module);
         }
         if invocation.no_generate {
-            write_user_patches(root, &target.prefix, &mut applied, &mut notes)
+            write_user_patches(root, &target.prefix, patches, &mut applied, &mut notes)
                 .map_err(|error| from_adopt(&target.prefix, &error))?;
         }
         Ok(())
@@ -677,7 +679,8 @@ mod tests {
     use crate::execute_adoption;
     use crate::pinned_lock::refresh_with_pinned_bazel;
     use crate::test_support::{
-        APPLIED_LOCK, Bazels, STALE_BAZEL, Truncated, env, invocation, run, run_bazels,
+        APPLIED_LOCK, Bazels, STALE_BAZEL, Truncated, adopt, env, invocation, run, run_bazels,
+        run_shipped,
     };
     use alloc::collections::BTreeSet;
     use dx_adopt::licenses;
@@ -881,7 +884,7 @@ mod tests {
     fn agents_on_an_existing_repo_adds_only_that_tools_files() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-add-agent-");
         let root = scratch.path().to_path_buf();
-        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
+        adopt(&root);
         let add = invocation(&["init", "--apply", "--agents=claude,claude"]);
         let (code, out, err) = run(&add, &root);
         assert_eq!(code, 0i32, "{err}");
@@ -953,7 +956,7 @@ mod tests {
     fn a_named_agent_with_a_missing_file_is_drift_and_the_hint_keeps_the_flag() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-named-agent-");
         let root = scratch.path().to_path_buf();
-        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
+        adopt(&root);
         let (code, _out, err) = run(&invocation(&["init", "--agents=codex"]), &root);
         assert_eq!(code, 1i32);
         assert_eq!(
@@ -1038,8 +1041,7 @@ mod tests {
     fn init_check_reports_an_invalid_module_version_as_drift() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-check-pin-");
         let root = scratch.path().to_path_buf();
-        let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0i32);
+        adopt(&root);
         let module = fs::read_to_string(root.join("MODULE.bazel")).expect("module");
         let bad = module.replace(dx_adopt::DX_VERSION, "v1");
         fs::write(root.join("MODULE.bazel"), bad).expect("bad");
@@ -1137,7 +1139,7 @@ mod tests {
     fn init_check_reports_a_bazelignore_without_dx_as_stale() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-bazelignore-stale-");
         let root = scratch.path().to_path_buf();
-        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
+        adopt(&root);
         let check = invocation(&["init"]);
         assert_eq!(run(&check, &root).0, 0i32);
         fs::write(root.join(".bazelignore"), "node_modules\n").expect("edit");
@@ -1240,7 +1242,7 @@ mod tests {
             .map(|(name, module)| {
                 let scratch = dx_test_scratch::tempdir("dx-adopt-init-plan-");
                 let root = scratch.path();
-                assert_eq!(run(&invocation(&["init", "--apply"]), root).0, 0i32);
+                adopt(root);
                 fs::write(root.join("MODULE.bazel"), module).expect("module");
                 let (code, out, _err) = run(&invocation(&["init"]), root);
                 (*name, code, out)
@@ -1280,8 +1282,7 @@ mod tests {
     fn adopted_root(name: &str, extra: &str) -> dx_test_scratch::TempDir {
         let scratch = dx_test_scratch::tempdir(name);
         let root = scratch.path();
-        let (code, _out, _err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 0i32);
+        adopt(root);
         let module = format!(
             "bazel_dep(name = \"rules_dx\", version = \"{}\")\nbazel_dep(name = \"rules_rust\", version = \"0.60.0\")\n{extra}",
             dx_adopt::DX_VERSION
@@ -1504,7 +1505,8 @@ mod tests {
             ),
         )
         .expect("module");
-        let (code, out, err) = run(&invocation(&["init", "--apply", "--no-generate"]), root);
+        let (code, out, err) =
+            run_shipped(&invocation(&["init", "--apply", "--no-generate"]), root);
         assert_eq!(code, 0i32, "{err}");
         let left = dx_adopt::plan_user_patches(root).expect("plan");
         assert!(left.edits.is_empty(), "{:?}", left.edits);
@@ -1512,7 +1514,8 @@ mod tests {
         for path in ["MODULE.bazel", "third_party/rules_dx/rules_dx.MODULE.bazel"] {
             assert!(reported.contains(&path), "{path}: {out}");
         }
-        let (again, out_2, err_2) = run(&invocation(&["init", "--apply", "--no-generate"]), root);
+        let (again, out_2, err_2) =
+            run_shipped(&invocation(&["init", "--apply", "--no-generate"]), root);
         assert_eq!(again, 0i32, "{err_2}");
         assert_eq!(wrote(&out_2), Vec::<&str>::new());
     }

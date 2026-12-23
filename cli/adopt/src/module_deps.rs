@@ -4,9 +4,9 @@ use std::path::Path;
 
 use dx_atomic_fs::path_io::PathIoError;
 use dx_error::{DxError, Location};
-use dx_module_bazel::include_rel;
 
 use crate::AdoptError;
+use crate::includes::include_text;
 
 #[inline]
 #[must_use]
@@ -43,12 +43,9 @@ fn load_calls(root: &Path, call_name: &str) -> BTreeSet<String> {
     let Ok(text) = read_to_string(root.join("MODULE.bazel")) else {
         return BTreeSet::new();
     };
-    let read_include = |label: &str| -> Result<String, String> {
-        let rel = include_rel("", label)?;
-        read_to_string(root.join(rel))
-            .map_err(|error| format!("cannot read included {label}: {error}"))
-    };
-    let Ok(modules) = dx_module_bazel::load_with_includes(&text, &read_include) else {
+    let Ok(modules) =
+        dx_module_bazel::load_with_includes(&text, &|label: &str| include_text(root, label))
+    else {
         return BTreeSet::new();
     };
     modules

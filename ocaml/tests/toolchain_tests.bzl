@@ -46,7 +46,7 @@ def _checks():
             "macOS links plugins against the host executable and archives through libtool",
             native_cc_env("clang", "as-clang", "ld-clang", "x/libtool", "bin/tc_cc", macos = True, link_env = {"LLVM_CLANGXX": "x/clang++"}),
             {
-                "CONDA_OCAML_AR": "x/libtool",
+                "CONDA_OCAML_AR": "conda-ocaml-ar",
                 "CONDA_OCAML_AS": "as-clang -x assembler -c",
                 "CONDA_OCAML_CC": "clang",
                 "CONDA_OCAML_MKDLL": "ld-clang -shared -undefined dynamic_lookup",
@@ -72,7 +72,7 @@ def _checks():
             "macOS links through lld after the plugin flags",
             native_cc_env("clang", "as-clang", "ld-clang", "x/libtool", "bin/tc_cc", macos = True, lld = True),
             {
-                "CONDA_OCAML_AR": "x/libtool",
+                "CONDA_OCAML_AR": "conda-ocaml-ar",
                 "CONDA_OCAML_AS": "as-clang -x assembler -c",
                 "CONDA_OCAML_CC": "clang",
                 "CONDA_OCAML_MKDLL": "ld-clang -shared -undefined dynamic_lookup -fuse-ld=lld",
@@ -85,7 +85,7 @@ def _checks():
             "macOS asks a linker that knows the flag for a reproducible output",
             native_cc_env("clang", "as-clang", "ld-clang", "x/libtool", "bin/tc_cc", macos = True, reproducible = True),
             {
-                "CONDA_OCAML_AR": "x/libtool",
+                "CONDA_OCAML_AR": "conda-ocaml-ar",
                 "CONDA_OCAML_AS": "as-clang -x assembler -c",
                 "CONDA_OCAML_CC": "clang",
                 "CONDA_OCAML_MKDLL": "ld-clang -shared -undefined dynamic_lookup -Wl,-reproducible",

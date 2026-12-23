@@ -76,11 +76,13 @@ fn d_manifest_reads_json_and_sdl() {
     let lock = dir.path().join("dub.selections.json");
     dx_testing::write(
         &lock,
-        r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.4", "b": {"path": "../b"}}}"#,
+        r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.4", "b": {"path": "../b"}, "c": {"version": "1.0.0"}, "d": {"repository": "git+https://example.com/d.git", "version": "0123abc"}}}"#,
     );
     let pkgs = parse_d_lock(&lock).expect("lock");
     assert_eq!(pkgs["vibe-d"], "0.9.4");
     assert_eq!(pkgs["b"], "*");
+    assert_eq!(pkgs["c"], "1.0.0");
+    assert_eq!(pkgs["d"], "*");
 }
 
 #[test]

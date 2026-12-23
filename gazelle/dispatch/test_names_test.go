@@ -4,8 +4,37 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
+
+func TestARootLibraryWithATakenNameIsRefused(t *testing.T) {
+	for _, tc := range []struct {
+		lang, src, kind string
+	}{
+		{"lua", "a.lua", "lua_library"},
+		{"perl", "A.pm", "perl_library"},
+		{"php", "A.php", "php_library"},
+	} {
+		t.Run(tc.lang, func(t *testing.T) {
+			root := t.TempDir()
+			fixture.WriteAll(t, root, map[string]string{tc.src: "\n"})
+			lang := composedByName()[tc.lang]()
+			result := lang.GenerateRules(language.GenerateArgs{
+				Config:       &config.Config{RepoRoot: root, RepoName: "demo"},
+				Dir:          root,
+				File:         fixture.DirectivesFile(t, `filegroup(name = "demo")`),
+				RegularFiles: []string{tc.src},
+			})
+			if len(result.Gen) != 0 {
+				t.Fatalf("generated %d rules, want 0", len(result.Gen))
+			}
+			fixture.WantRefusal(t, fixture.Refusal(t, lang), `target name "demo" is claimed by generated `+tc.kind+`(`)
+		})
+	}
+}
 
 func TestTwoTestsWithOneNameAreRefused(t *testing.T) {
 	for _, tc := range []struct {

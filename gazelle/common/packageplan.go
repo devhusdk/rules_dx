@@ -6,10 +6,11 @@ import (
 )
 
 type PlannedRule struct {
-	Rule   *rule.Rule
-	Source string
-	Reads  []string
-	Parse  func(content []byte) []string
+	Rule        *rule.Rule
+	Source      string
+	Handwritten bool
+	Reads       []string
+	Parse       func(content []byte) []string
 }
 
 func PlanSources(kind, name, source string, srcs []string, parse func(content []byte) []string) PlannedRule {
@@ -61,7 +62,7 @@ func GeneratePackage(args language.GenerateArgs, kinds map[string]rule.KindInfo,
 	}
 	var claimants []Claimant
 	for _, p := range planned {
-		if p.Source != "" {
+		if !p.Handwritten {
 			claimants = append(claimants, Claimant{Name: p.Rule.Name(), Source: p.Source, Kind: p.Rule.Kind()})
 		}
 	}

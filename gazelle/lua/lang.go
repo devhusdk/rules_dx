@@ -155,7 +155,7 @@ func handwrittenTest(existing *rule.Rule, src string) common.PlannedRule {
 	if listed := existing.AttrStrings("srcs"); len(listed) > 0 {
 		r.SetAttr("srcs", listed)
 	}
-	return common.PlannedRule{Rule: r, Reads: []string{src}, Parse: ParseImports}
+	return common.PlannedRule{Rule: r, Handwritten: true, Reads: []string{src}, Parse: ParseImports}
 }
 
 func handwrittenTests(f *rule.File, files []string) map[string]*rule.Rule {

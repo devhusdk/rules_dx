@@ -1,11 +1,11 @@
 use alloc::collections::BTreeMap;
 use core::str::FromStr as _;
-use regex::Regex;
+use dx_lockfiles::uv::{self, Package};
 use std::path::Path;
 
 use pep440_rs::{Version, VersionSpecifiers};
 
-use crate::toml_util::{parse_toml_file, toml_string};
+use crate::toml_util::parse_toml_file;
 use crate::{DepInfo, DepcheckError};
 
 use super::{push_version, put};
@@ -163,29 +163,20 @@ pub fn parse_python_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, D
     Ok(deps)
 }
 
+pub(crate) fn locked_packages(path: &Path) -> Result<Vec<Package>, DepcheckError> {
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    Ok(uv::lock(&text).map_err(DepcheckError::LockFile)?.packages)
+}
+
 #[inline]
 pub fn parse_python_lock(path: &Path) -> Result<crate::LockVersions, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: toml::Value = toml::from_str(&text).map_err(DepcheckError::lock_toml(&text))?;
     let mut pkgs = crate::LockVersions::new();
-    if let Some(list) = data.get("package").and_then(toml::Value::as_array) {
-        for item in list {
-            let name = item.get("name").and_then(toml_string).unwrap_or_default();
-            let ver = item
-                .get("version")
-                .and_then(toml_string)
-                .unwrap_or_default();
-            if !name.is_empty() {
-                push_version(&mut pkgs, normalize_py(&name), ver);
-            }
-        }
-    }
-    if pkgs.is_empty() {
-        let re = Regex::new(r#"name\s*=\s*"([^"]+)"\s*\n\s*version\s*=\s*"([^"]+)""#)
-            .map_err(DepcheckError::LockRegex)?;
-        for caps in re.captures_iter(&text) {
-            push_version(&mut pkgs, normalize_py(&caps[1]), caps[2].to_owned());
-        }
+    for package in locked_packages(path)? {
+        push_version(
+            &mut pkgs,
+            normalize_py(&package.name),
+            package.version.unwrap_or_default(),
+        );
     }
     Ok(pkgs)
 }

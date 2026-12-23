@@ -256,6 +256,27 @@ fn consumer_unparseable_locked_version_is_incomplete() {
 }
 
 #[test]
+fn consumer_a_broken_lock_is_reported_whether_its_set_is_audited_or_not() {
+    let worker = format!("services/worker/{}", Ecosystem::Uv.lockfile());
+    for (name, scope, code) in [
+        ("audited", None, "audit_failed"),
+        ("other", Some("pypi-frontend"), "invalid_config"),
+    ] {
+        let harness = consumer_harness(name, &uv_module(), true);
+        harness.write_source(&worker, "version = 1\n[[package]]\nname = \"a\"\n");
+        write_advisory(&harness, "pypi", NO_ADVISORIES);
+        let mut argv = vec!["security", "--output=json"];
+        argv.extend(scope);
+        let (exit, out, err) = run_with(&argv, &clean_runner(), &harness);
+        assert_ne!(exit, 0i32, "{name}: {out}{err}");
+        let (found, message) = error_event(&out);
+        assert_eq!(found, code, "{name}: {out}");
+        assert!(message.contains(&worker), "{name}: {out}");
+        assert!(message.contains("on line 2"), "{name}: {out}");
+    }
+}
+
+#[test]
 fn consumer_security_toml_exception_exempts_a_configured_set_finding() {
     let harness = consumer_harness("exception", &uv_module(), true);
     harness.write_source(

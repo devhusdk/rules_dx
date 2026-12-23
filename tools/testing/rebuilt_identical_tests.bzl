@@ -82,6 +82,7 @@ def _reader_impl(ctx):
     ctx.actions.run(
         arguments = [ctx.actions.args().add("fixed").add("file").add(out)],
         executable = ctx.executable._tool,
+        execution_requirements = {"supports-path-mapping": "1"} if ctx.attr.mapped else {},
         inputs = inputs,
         mnemonic = "RebuiltIdenticalReader",
         outputs = [out],
@@ -99,6 +100,7 @@ _reader = rule(
     doc = "Writes a fixed text with an action that reads the files of its attributes.",
     attrs = {
         "compile_data": attr.label_list(doc = "Targets behind an attribute that only some rules have."),
+        "mapped": attr.bool(doc = "Let Bazel map the output paths, so that both builds share the action."),
         "modes": attr.label_list(cfg = _modes, doc = "Targets to read in two configurations."),
         "noted": attr.label_list(aspects = [_note_aspect], doc = "Targets with an aspect whose actions the rule keeps to itself."),
         "passed_on": attr.label_list(aspects = [_note_replay_aspect], doc = "Targets with an aspect whose actions the rule passes on."),
@@ -177,7 +179,7 @@ _READERS = {
     "external_given": {"noted": [_EXTERNAL]},
     "external_input": {"noted": [_EXTERNAL]},
     "external_intermediate": {"passed_on": [_EXTERNAL]},
-    "link_input": {"compile_data": ["link"]},
+    "link_input": {"compile_data": ["link"], "mapped": True},
     "replayed_fixed": {"passed_on": ["fixed_note"]},
     "replayed_random": {"passed_on": ["no_action"]},
     "two_configurations": {"modes": ["random_in_opt"]},
@@ -191,7 +193,7 @@ def rebuilt_identical_behaviour_test(name):
     for toy, kwargs in _TOYS.items():
         _toy(name = toys[toy][1:], testonly = True, tags = ["manual"], tool = ":rebuilt_identical_toy", **kwargs)
     for toy, kwargs in _READERS.items():
-        _reader(name = toys[toy][1:], testonly = True, tags = ["manual"], **{attr: [toys.get(dep, dep) for dep in deps] for attr, deps in kwargs.items()})
+        _reader(name = toys[toy][1:], testonly = True, tags = ["manual"], **{attr: [toys.get(dep, dep) for dep in value] if type(value) == "list" else value for attr, value in kwargs.items()})
     _hidden_tool(name = name + "_tool_provider", testonly = True, tags = ["manual"], tool = ":rebuilt_identical_toy")
     _toy(name = toys["hidden_tool"][1:], testonly = True, contents = ["fixed"], hidden_tool = ":" + name + "_tool_provider", tags = ["manual"])
     _template(name = toys["template"][1:], testonly = True, src = toys["fixed_tree"], tags = ["manual"])

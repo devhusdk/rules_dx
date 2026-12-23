@@ -99,7 +99,7 @@ fn stage_link(runfile: &str, dest: &Path) -> io::Result<()> {
     if is_link(dest) {
         return Ok(());
     }
-    let target = dx_testing::runfile_link_target(runfile)?;
+    let target = dx_testing_base::runfile_link_target(runfile)?;
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -108,7 +108,7 @@ fn stage_link(runfile: &str, dest: &Path) -> io::Result<()> {
 
 fn copy_input(source: &Path, dest: &Path) -> io::Result<()> {
     if source.is_dir() {
-        dx_testing::copy_tree(source, dest);
+        dx_testing_base::copy_tree(source, dest);
         return Ok(());
     }
     if let Some(parent) = dest.parent() {
@@ -156,7 +156,7 @@ fn stage_trees(action: &Value, tools: &Value, root: &Path, strip: bool) -> Resul
                     .map_err(|err| format!("stage {path}: {err}"))?;
                 continue;
             }
-            let source = dx_testing::rlocation(&path).map_err(|err| err.to_string())?;
+            let source = dx_testing_base::rlocation(&path).map_err(|err| err.to_string())?;
             link(&source, &base.join(&path)).map_err(|err| format!("stage {path}: {err}"))?;
         }
     }
@@ -336,7 +336,7 @@ pub fn replay(
                 .map_err(|err| format!("stage {path}: {err}"))?;
             continue;
         }
-        let source = dx_testing::rlocation(&format!("{staged}/{exec_path}"))
+        let source = dx_testing_base::rlocation(&format!("{staged}/{exec_path}"))
             .map_err(|err| err.to_string())?;
         let source = match *surroundings {
             Surroundings::MovedRepositories(dir) if exec_path.starts_with("external/") => {
@@ -483,7 +483,7 @@ pub fn staged_outputs(action: &Value, manifest: &Value) -> Result<Outputs, Strin
     let mut written = Outputs::new();
     for out in list(&action["outputs"]) {
         let exec_path = text(&out[0]);
-        let path = dx_testing::rlocation(&format!("{staged}/{exec_path}"))
+        let path = dx_testing_base::rlocation(&format!("{staged}/{exec_path}"))
             .map_err(|err| err.to_string())?;
         read_output(&path, exec_path, &mut written)
             .map_err(|err| format!("{}: {err}", path.display()))?;
@@ -493,20 +493,23 @@ pub fn staged_outputs(action: &Value, manifest: &Value) -> Result<Outputs, Strin
 
 #[inline]
 pub fn run_each<T: Send>(workers: usize, count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
-    let next = AtomicUsize::new(0);
+    let workers = workers.min(count);
+    let next = AtomicUsize::new(workers);
     let done = Mutex::new(Vec::with_capacity(count));
-    let take = || {
-        while let Some(job) = Some(next.fetch_add(1, Ordering::Relaxed)).filter(|job| *job < count)
-        {
+    let take = |first: usize| {
+        let mut job = first;
+        while job < count {
             let result = work(job);
             done.lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push((job, result));
+            job = next.fetch_add(1, Ordering::Relaxed);
         }
     };
+    let take = &take;
     thread::scope(|scope| {
-        for _worker in 0..workers.min(count) {
-            let _running = scope.spawn(take);
+        for first in 0..workers {
+            let _running = scope.spawn(move || take(first));
         }
     });
     let mut done = done.into_inner().unwrap_or_else(PoisonError::into_inner);

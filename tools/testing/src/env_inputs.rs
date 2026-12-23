@@ -1,6 +1,7 @@
 use crate::files::read;
 use crate::rootpath::{RootPath, env_rootpath_ending, env_rootpaths, parse_rootpaths};
-use crate::runfiles::{resolve_runfiles, rlocation};
+use crate::runfiles::resolve_runfiles;
+use dx_testing_base::rlocation;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};

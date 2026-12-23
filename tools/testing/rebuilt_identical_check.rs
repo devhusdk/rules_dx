@@ -127,7 +127,7 @@ fn check_all(manifest: &Value, scratch: &Path, kept: Option<&Path>) -> Result<Ve
 
 fn run() -> Result<Vec<String>, String> {
     let key = env::var(MANIFEST_ENV).map_err(|err| format!("{MANIFEST_ENV}: {err}"))?;
-    let path = dx_testing::rlocation(&key).map_err(|err| err.to_string())?;
+    let path = dx_testing_base::rlocation(&key).map_err(|err| err.to_string())?;
     let failed = |err: &dyn std::fmt::Display| format!("{}: {err}", path.display());
     let bytes = fs::read(&path).map_err(|err| failed(&err))?;
     let manifest: Value = serde_json::from_slice(&bytes).map_err(|err| failed(&err))?;

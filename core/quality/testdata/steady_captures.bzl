@@ -2,6 +2,7 @@
 
 load("//android/private/quality:android_sdk.bzl", "android_sdk_aspect")
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
+load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core/quality:quality_tool.bzl", "DxQualityToolInfo")
 load("//core/testing:config_subject.bzl", "config_attr", "config_transition")
@@ -10,11 +11,9 @@ load("//tools/testing:action_replay.bzl", "AspectReplayInfo", "ReplayInfo", "rep
 load("//tools/testing:rebuilt_identical.bzl", "replayed_identical_test")
 load(":all_languages.bzl", "real_asciidoctor_lint_aspect", "real_captured_tools", "real_rust_typecheck_aspect")
 load(":real_aspect_subject.bzl", "REAL_ASPECTS")
-load(":runner_matrix_tests.bzl", "compatible")
+load(":runner_matrix_tests.bzl", "PLATFORM_FLAGS", "compatible")
 
 visibility("private")
-
-_PLATFORMS = ["linux_arm64", "macos_arm64", "windows_x86_64", "windows_arm64"]
 
 _STAMPED_TOOL_CONFIG = "shellcheck_path_collision"
 
@@ -65,6 +64,7 @@ def _captures_impl(ctx):
 
 _captures = rule(
     implementation = _captures_impl,
+    cfg = no_coverage_transition,
     doc = "Carries the actions that run the quality tools on target under one TEST_CONFIGS entry.",
     attrs = {
         "config": config_attr(),
@@ -82,25 +82,33 @@ def _checked_here(case):
     return "target_compatible_with" not in case and case["config"] != _STAMPED_TOOL_CONFIG
 
 def steady_capture_tests(name, cases):
-    """Declares a test per tool and configuration in cases that runs the tool again on the target of each case, a test that every tool with a capture finds something in one of the targets, and a test_suite named name over them."""
+    """Declares a test per target and configuration in cases that runs the tools again on it, on each platform where one of its cases runs, a test that every tool with a capture finds something in one of the targets, and a test_suite named name over them."""
     captured = real_captured_tools()
-    groups = {}
-    subjects = {}
+    platforms = {}
     for case in [case for case in cases if _checked_here(case) and case["tool"] in captured]:
-        key = (case["target"], case["config"])
-        if key not in subjects:
-            subjects[key] = "%s_%d" % (name, len(subjects))
-            _captures(name = subjects[key], testonly = True, config = case["config"], tags = ["manual"], target = case["target"])
-        groups.setdefault((case["tool"], case["config"]), []).append((":" + subjects[key], case))
+        found = platforms.setdefault((native.package_relative_label(case["target"]), case["config"]), {})
+        for platform in PLATFORM_FLAGS:
+            found[platform] = found.get(platform, False) or case.get(platform, False)
+    subjects = []
     tests = ["%s_find_something_test" % name]
+    for (target, config), flags in platforms.items():
+        subjects.append("_".join([name, target.package.removeprefix("core/quality/testdata").removeprefix("/"), target.name, config]).replace("/", "_"))
+        _captures(name = subjects[-1], testonly = True, config = config, tags = ["manual"], target = target)
+        tests.append(subjects[-1] + "_test")
+        replayed_identical_test(
+            name = tests[-1],
+            size = "medium",
+            target_compatible_with = compatible(flags),
+            targets = [":" + subjects[-1]],
+        )
     rust_test(
         name = tests[0],
         size = "small",
         srcs = ["steady_captures_test.rs"],
-        data = [":" + subject for subject in subjects.values()],
+        data = [":" + subject for subject in subjects],
         env = {
             "CAPTURED_TOOLS": " ".join(captured),
-            "RESULTS": " ".join(["$(rootpaths :%s)" % subject for subject in subjects.values()]),
+            "RESULTS": " ".join(["$(rootpaths :%s)" % subject for subject in subjects]),
         },
         target_compatible_with = compatible({}),
         deps = [
@@ -108,15 +116,4 @@ def steady_capture_tests(name, cases):
             "//tools/testing:dx_testing",
         ],
     )
-    for (tool, config), used in groups.items():
-        tests.append("%s_%s_%s_test" % (name, tool, config))
-        replayed_identical_test(
-            name = tests[-1],
-            size = "medium",
-            target_compatible_with = compatible({
-                platform: all([case.get(platform, False) for _, case in used])
-                for platform in _PLATFORMS
-            }),
-            targets = {subject: True for subject, _ in used}.keys(),
-        )
     native.test_suite(name = name, tests = [":" + test for test in tests])

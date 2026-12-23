@@ -4,8 +4,8 @@ use super::{
 };
 use dx_os_sys_core::fs::is_link;
 use serde_json::json;
+use std::collections::HashSet;
 use std::fs;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
 fn a_path_mapped_output_matches_its_unmapped_replay() {
@@ -117,15 +117,11 @@ fn every_job_runs_once_and_answers_in_order() {
 }
 
 #[test]
-fn no_more_jobs_run_at_once_than_there_are_workers() {
-    let running = AtomicUsize::new(0);
-    let seen = run_each(2, 20, |_job| {
-        let now = running.fetch_add(1, Ordering::SeqCst) + 1;
-        std::thread::sleep(std::time::Duration::from_millis(5));
-        let _left = running.fetch_sub(1, Ordering::SeqCst);
-        now
-    });
-    assert!(seen.iter().all(|now| *now <= 2), "{seen:?}");
+fn every_worker_runs_a_job_and_no_other_thread_does() {
+    let threads: HashSet<_> = run_each(2, 20, |_job| std::thread::current().id())
+        .into_iter()
+        .collect();
+    assert_eq!(threads.len(), 2);
 }
 
 #[cfg(unix)]

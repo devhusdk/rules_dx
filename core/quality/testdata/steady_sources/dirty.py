@@ -10,5 +10,4 @@ def add(left: int, right: int) -> int:
     Returns:
         int: The sum.
     """
-    # noqa
-    return left + right  # noqa
+    return left + right

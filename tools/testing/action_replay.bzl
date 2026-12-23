@@ -291,8 +291,8 @@ def action_replay_test(name, targets, mnemonics = [], relocated = False, tools =
         env = {"DX_REPLAY_MANIFEST": "$(rootpath :%s_actions)" % name},
         deps = [
             Label("//cli/test_scratch:dx_test_scratch"),
-            Label("//tools/testing:dx_testing"),
             Label("//tools/testing/action_replay:dx_testing_action_replay"),
+            Label("//tools/testing/base:dx_testing_base"),
             Label("@dx_crates//serde_json"),
         ],
         **kwargs,

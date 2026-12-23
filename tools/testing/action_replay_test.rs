@@ -54,9 +54,9 @@ mod tests {
     }
 
     fn replay_part(part: usize) {
-        let key = dx_testing::rlocation_key(&env::var("DX_REPLAY_MANIFEST").unwrap());
+        let key = dx_testing_base::rlocation_key(&env::var("DX_REPLAY_MANIFEST").unwrap());
         let manifest: Value =
-            serde_json::from_slice(&fs::read(dx_testing::rlocation(&key).unwrap()).unwrap())
+            serde_json::from_slice(&fs::read(dx_testing_base::rlocation(&key).unwrap()).unwrap())
                 .unwrap();
         assert!(
             !list(&manifest["actions"]).is_empty(),

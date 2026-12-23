@@ -12,7 +12,7 @@ const tool = path.resolve(
 );
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "record-build-"));
 try {
-	const { error, status, stderr } = spawnSync(
+	const { error, signal, status, stderr } = spawnSync(
 		process.execPath,
 		[tool, "astro", path.join(tmp, "o"), "astro.config.mjs"],
 		{
@@ -29,6 +29,9 @@ try {
 	);
 	if (error) {
 		throw error;
+	}
+	if (status === null) {
+		throw new Error(`the Astro build of ${app} was killed by ${signal}`);
 	}
 	const leftovers = fs
 		.readdirSync(tmp)

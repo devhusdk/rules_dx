@@ -1,5 +1,6 @@
 package dx.quality.scalac;
 
+import dx.quality.worker.Diagnostics;
 import java.io.File;
 import java.io.IOException;
 import java.net.URL;
@@ -27,19 +28,29 @@ public final class ScalaJar {
   public static void main(final String[] args) throws IOException, ReflectiveOperationException {
     final List<String> jars = List.of(args).subList(FIXED_ARGS, args.length);
     final Path classes = Files.createTempDirectory("scala_jar");
+    try {
+      compile(args[0], jars, classes, args[2]);
+      pack(classes, Path.of(args[1]));
+    } finally {
+      Diagnostics.delete(classes);
+    }
+  }
+
+  private static void compile(
+      final String compiler, final List<String> jars, final Path classes, final String source)
+      throws IOException, ReflectiveOperationException {
     final List<URL> urls = new ArrayList<>();
     for (final String jar : jars) {
       urls.add(Path.of(jar).toUri().toURL());
     }
     final String[] options = {
-      "-classpath", String.join(File.pathSeparator, jars), "-d", classes.toString(), args[2],
+      "-classpath", String.join(File.pathSeparator, jars), "-d", classes.toString(), source,
     };
     try (URLClassLoader loader =
         URLClassLoader.newInstance(
             urls.toArray(new URL[0]), ClassLoader.getPlatformClassLoader())) {
-      loader.loadClass(args[0]).getMethod("process", String[].class).invoke(null, (Object) options);
+      loader.loadClass(compiler).getMethod("process", String[].class).invoke(null, (Object) options);
     }
-    pack(classes, Path.of(args[1]));
   }
 
   private static void pack(final Path classes, final Path jar) throws IOException {

@@ -346,6 +346,7 @@ java_binary(
     srcs = ["src/dx/quality/scalac/ScalaJar.java"],
     jvm_flags = _SHORT_RUN_JVM_FLAGS,
     main_class = "dx.quality.scalac.ScalaJar",
+    deps = ["//java/private/quality/tools/worker"],
 )
 
 [

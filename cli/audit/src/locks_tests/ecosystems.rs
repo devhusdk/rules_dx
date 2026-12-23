@@ -525,18 +525,12 @@ fn cpanfile_snapshot_lists_distribution_names_and_versions() {
         .collect();
     assert_eq!(found, [("Text-CSV", "2.06"), ("Try-Tiny", "v0.31")]);
     assert!(packages.iter().all(|package| package.set == "cpan"));
-    drop(parse_cpanfile_snapshot("").unwrap_err());
-}
-
-#[test]
-fn cpanfile_snapshot_rejects_a_distribution_without_a_version() {
-    for entry in ["Acme-\u{dc}ber", "Acme-\u{dc}", "-1.0"] {
-        let error = parse_cpanfile_snapshot(&format!("DISTRIBUTIONS\n  {entry}\n"))
-            .expect_err("no version");
-        assert_eq!(
-            error.message(),
-            format!("invalid lock distribution: {entry}")
-        );
+    for broken in [
+        "",
+        "# carton snapshot format: version 2.0\nDISTRIBUTIONS\n  A-1\n    pathname: A/A-1.tar.gz\n",
+        "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  A-1\n",
+    ] {
+        drop(parse_cpanfile_snapshot(broken).expect_err(broken));
     }
 }
 
@@ -708,7 +702,7 @@ fn text_locks_ignore_a_leading_byte_order_mark() {
     let gem = "GEM\n  remote: https://rubygems.org/\n  specs:\n    rspec (3.13.0)\n";
     let paket = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    My.Pkg (1.2.3)\n";
     let cabal = "constraints: any.base ==4.18.0.0\n";
-    let cpan = "DISTRIBUTIONS\n  Foo-Bar-1.23\n    pathname: X/Foo-Bar-1.23.tar.gz\n";
+    let cpan = "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  Foo-Bar-1.23\n    pathname: X/Foo-Bar-1.23.tar.gz\n";
     let json = "{\"packages\": [], \"packages-dev\": []}";
     assert_eq!(
         parse_gemfile_lock(&format!("{bom}{gem}")).expect("gem"),

@@ -713,6 +713,27 @@ fn cpan_layout_rejects_a_stale_lock_json() {
 }
 
 #[test]
+fn cpan_layout_names_a_snapshot_it_cannot_read() {
+    for (snapshot, reason) in [
+        ("", "is not a carton snapshot of format version 1.0"),
+        (
+            "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n",
+            "pins no distribution",
+        ),
+    ] {
+        let (scratch, set) = cpan_workspace("{\"packages\":[]}");
+        let (_, [state_path, _]) = cpan_paths("perl");
+        fs::write(scratch.path().join(&state_path), snapshot).expect("snapshot");
+        let error = check_backend_settings(scratch.path(), &set).expect_err(reason);
+        let message = error.to_string();
+        assert!(
+            message.contains(&format!("could not read {state_path}: {reason}")),
+            "{message}"
+        );
+    }
+}
+
+#[test]
 fn luarocks_locks_become_luarocks_sets() {
     let module = "luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//lua:luarocks.lock.json\")\n";
     let registry = found(module, &[]);

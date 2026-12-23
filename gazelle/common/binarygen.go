@@ -16,6 +16,7 @@ import (
 type BinarySpec struct {
 	AltKinds  []string
 	MainClass bool
+	FileClass func(stem string) string
 	Generated func(attr string, value build.Expr) bool
 	Make      func(r *rule.Rule, existing ExistingBinary, src string, content []byte, parsed ParsedSource) error
 }
@@ -34,6 +35,8 @@ type mainSource struct {
 func (spec SingleDirSpec) binaryKind(kind string) bool {
 	return spec.Binaries != nil && (kind == spec.MainRule || slices.Contains(spec.Binaries.AltKinds, kind))
 }
+
+var jvmBinaryKinds = []string{"java_binary", "kotlin_binary", "scala_binary"}
 
 func stemOf(src string) string { return strings.TrimSuffix(src, path.Ext(src)) }
 
@@ -121,6 +124,9 @@ func (spec SingleDirSpec) binaryName(args language.GenerateArgs, libName, src st
 	stem := stemOf(src)
 	claimants := []string{path.Join(args.Rel, src)}
 	for _, name := range []string{stem, BinaryName(stem)} {
+		if name == "" {
+			continue
+		}
 		at := slices.IndexFunc(rules, func(r *rule.Rule) bool { return r.Name() == name && !reused[name] })
 		if name != libName && at < 0 {
 			return name, nil
@@ -182,6 +188,45 @@ func dropRemovedDeps(args language.GenerateArgs, r *rule.Rule, empty []*rule.Rul
 
 func className(class string) string { return class[strings.LastIndex(class, ".")+1:] }
 
+func outerClass(class string) string {
+	outer, _, _ := strings.Cut(className(class), "$")
+	return outer
+}
+
+func JoinDot(a, b string) string {
+	if a == "" {
+		return b
+	}
+	return a + "." + b
+}
+
+func (spec SingleDirSpec) fileClass(src string) string {
+	stem := stemOf(src)
+	if spec.Binaries.FileClass == nil {
+		return stem
+	}
+	return spec.Binaries.FileClass(stem)
+}
+
+func (spec SingleDirSpec) mainClass(main mainSource) string {
+	if main.parsed.MainClass != "" {
+		return main.parsed.MainClass
+	}
+	return JoinDot(main.parsed.Package, spec.fileClass(main.src))
+}
+
+func (spec SingleDirSpec) namedAfter(class, src string) bool {
+	outer := outerClass(class)
+	return outer == stemOf(src) || outer == spec.fileClass(src)
+}
+
+func (spec SingleDirSpec) replacedBy(lib dirLibrary, main mainSource, written, class string) bool {
+	name := className(written)
+	return name == className(class) ||
+		written == JoinDot(main.parsed.Package, name) && !lib.launchable[name] &&
+			(outerClass(written) == outerClass(class) || spec.namedAfter(written, main.src))
+}
+
 func (spec SingleDirSpec) generatedClassBinary(entries *Entries, r *rule.Rule, src string) (library string, ok bool) {
 	stem := stemOf(src)
 	deps, literal := r.Attr("runtime_deps").(*build.ListExpr)
@@ -199,23 +244,21 @@ func (spec SingleDirSpec) generatedClassBinary(entries *Entries, r *rule.Rule, s
 
 func (spec SingleDirSpec) makeClassBinary(args language.GenerateArgs, entries *Entries, lib dirLibrary, main mainSource) (*rule.Rule, error) {
 	stem := stemOf(main.src)
-	class := main.parsed.MainClass
-	if class == "" {
-		class = stem
-	}
+	class := spec.mainClass(main)
 	var name string
 	handwritten := false
 	if args.File != nil {
 		for _, r := range args.File.Rules {
-			if r.Kind() != spec.MainRule {
+			if !slices.Contains(jvmBinaryKinds, r.Kind()) {
 				continue
 			}
 			written := r.AttrString("main_class")
+			sameFile := r.Kind() == spec.MainRule || written == ""
 			library, generated := spec.generatedClassBinary(entries, r, main.src)
 			switch {
-			case generated && library == lib.name && className(written) == className(class):
+			case generated && library == lib.name && spec.replacedBy(lib, main, written, class):
 				name = r.Name()
-			case written == class, r.Attr("srcs") == nil && (r.Name() == stem || r.Name() == BinaryName(stem)):
+			case written == class, sameFile && r.Attr("srcs") == nil && (r.Name() == stem || r.Name() == BinaryName(stem)):
 				handwritten = true
 			}
 		}
@@ -235,22 +278,25 @@ func (spec SingleDirSpec) makeClassBinary(args language.GenerateArgs, entries *E
 	return r, nil
 }
 
-func (spec SingleDirSpec) staleClassBinary(args language.GenerateArgs, entries *Entries, r *rule.Rule) bool {
-	outer, _, _ := strings.Cut(className(r.AttrString("main_class")), "$")
+func (spec SingleDirSpec) staleClassBinary(args language.GenerateArgs, entries *Entries, current dirLibrary, r *rule.Rule) bool {
+	class := r.AttrString("main_class")
+	if slices.ContainsFunc(current.mains, func(main mainSource) bool { return spec.mainClass(main) == class }) {
+		return false
+	}
 	return slices.ContainsFunc(args.File.Rules, func(lib *rule.Rule) bool {
 		return lib.Kind() == spec.LibraryKind && slices.ContainsFunc(LocalSources(args.File, lib, "srcs"), func(src string) bool {
 			library, generated := spec.generatedClassBinary(entries, r, src)
-			return generated && library == lib.Name() && outer == stemOf(src) && entries.Gone(src)
+			return generated && library == lib.Name() && spec.namedAfter(class, src) && entries.Gone(src)
 		})
 	})
 }
 
-func (spec SingleDirSpec) ownsBinaries(args language.GenerateArgs, kinds map[string]rule.KindInfo, generated generatedBinaries, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
+func (spec SingleDirSpec) ownsBinaries(args language.GenerateArgs, kinds map[string]rule.KindInfo, lib dirLibrary, generated generatedBinaries, owns func(*rule.Rule) bool) func(*rule.Rule) bool {
 	entries := NewEntries(args, kinds)
 	return func(r *rule.Rule) bool {
 		if spec.binaryKind(r.Kind()) {
 			if spec.Binaries.MainClass {
-				return spec.staleClassBinary(args, entries, r)
+				return spec.staleClassBinary(args, entries, lib, r)
 			}
 			return generated.named(r.Name())
 		}

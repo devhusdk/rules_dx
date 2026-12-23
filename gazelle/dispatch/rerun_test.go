@@ -625,17 +625,28 @@ erlang_erlc_opts`,
 			},
 		},
 		{
-			name: "a test goes with the last unittest, a binary with its main", lang: "d",
+			name: "a test goes with the last unittest, a handwritten binary keeps its source", lang: "d",
 			build: "d_binary(\n    name = \"tool\",\n    srcs = [\"run.d\"],\n)\n\nd_test(\n    name = \"by_hand\",\n    srcs = [\"a.d\"],\n)\n",
 			steps: []fixture.Step{
 				{
 					Write: files{"a.d": "module pkg.demo.a;\nunittest {}\n", "run.d": "void main() {}\n"},
-					Want:  files{"demo": "d_library", "demo_test": "d_test", "run": "d_binary", "tool": "d_binary", "by_hand": "d_test"},
+					Want:  files{"demo": "d_library", "demo.srcs": `["a.d"]`, "demo_test": "d_test", "run": "", "tool": "d_binary", "by_hand": "d_test"},
 				},
 				{
 					Write: files{"a.d": "module pkg.demo.a;\n", "run.d": "module pkg.demo.run;\n"},
-					Want:  files{"demo": "d_library", "demo_test": "", "run": "", "tool": "d_binary", "by_hand": "d_test"},
+					Want:  files{"demo": "d_library", "demo.srcs": `["a.d"]`, "demo_test": "", "run": "", "tool": "d_binary", "by_hand": "d_test"},
 				},
+			},
+		},
+		{
+			name: "a generated binary keeps its source without a main and goes with the file", lang: "d",
+			steps: []fixture.Step{
+				{
+					Write: files{"a.d": "module pkg.demo.a;\n", "run.d": "void main() {}\n"},
+					Want:  files{"demo.srcs": `["a.d"]`, "run": "d_binary", "run.srcs": `["run.d"]`},
+				},
+				{Write: files{"run.d": "module pkg.demo.run;\n"}, Want: files{"demo.srcs": `["a.d"]`, "run": "d_binary", "run.srcs": `["run.d"]`}},
+				{Remove: []string{"run.d"}, Want: files{"demo.srcs": `["a.d"]`, "run": ""}},
 			},
 		},
 		{

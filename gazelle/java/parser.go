@@ -20,11 +20,11 @@ func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
 	pkg, err := treePackage(tree)
-	class, main := treeMainClass(tree)
+	class, main, launchable := treeMainClass(tree)
 	if class != "" && pkg != "" {
 		class = pkg + "." + class
 	}
-	return common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Imports: treeImports(tree)}
+	return common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Launchable: launchable, Imports: treeImports(tree)}
 }
 
 func treeImports(tree *treesitter.Tree) []string {
@@ -82,8 +82,8 @@ type classScope struct {
 	instantiable bool
 }
 
-func treeMainClass(tree *treesitter.Tree) (string, bool) {
-	var best []string
+func treeMainClass(tree *treesitter.Tree) (string, bool, []string) {
+	var best, launchable []string
 	found := false
 	var visit func(n *treesitter.Node, scope classScope)
 	visit = func(n *treesitter.Node, scope classScope) {
@@ -94,10 +94,16 @@ func treeMainClass(tree *treesitter.Tree) (string, bool) {
 				scope.names = append(slices.Clone(scope.names), tree.Text(name))
 				scope.instantiable = kind == "class_declaration" && !hasModifier(tree, n, "abstract") &&
 					(!nested || hasModifier(tree, n, "static")) && hasPlainConstructor(tree, n)
+				if tree.FirstChild(n, "superclass") != nil || tree.FirstChild(n, "super_interfaces") != nil || tree.FirstChild(n, "extends_interfaces") != nil {
+					launchable = append(launchable, strings.Join(scope.names, "$"))
+				}
 			}
 		case "method_declaration":
-			if isMainMethod(tree, n, scope.instantiable) && (!found || len(scope.names) < len(best)) {
-				best, found = scope.names, true
+			if isMainMethod(tree, n, scope.instantiable) {
+				launchable = append(launchable, strings.Join(scope.names, "$"))
+				if !found || len(scope.names) < len(best) {
+					best, found = scope.names, true
+				}
 			}
 			return
 		}
@@ -108,7 +114,7 @@ func treeMainClass(tree *treesitter.Tree) (string, bool) {
 	if tree.Root != nil {
 		visit(tree.Root, classScope{instantiable: true})
 	}
-	return strings.Join(best, "$"), found
+	return strings.Join(best, "$"), found, launchable
 }
 
 func hasModifier(tree *treesitter.Tree, n *treesitter.Node, modifier string) bool {

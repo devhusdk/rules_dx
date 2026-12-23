@@ -68,7 +68,7 @@ func Merge(t testing.TB, newLanguage func() language.Language, args language.Gen
 		args.File = file
 		lang := newLanguage()
 		result := lang.GenerateRules(args)
-		if got := refusals(t, lang); len(got) != 0 {
+		if got := Refusals(t, lang); len(got) != 0 {
 			t.Fatalf("refusals = %#v, want none", got)
 		}
 		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
@@ -122,7 +122,7 @@ func MergeDeps(t testing.TB, newLanguage func() language.Language, files map[str
 		for i, r := range result.Gen {
 			lang.Resolve(cfg, index, nil, r, result.Imports[i], label.New("", rel, r.Name()))
 		}
-		if got := refusals(t, lang); len(got) != 0 {
+		if got := Refusals(t, lang); len(got) != 0 {
 			t.Fatalf("refusals = %#v, want none", got)
 		}
 		merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, lang.Kinds(), nil)
@@ -250,7 +250,7 @@ func CheckRootLibrary(t *testing.T, lang language.Language, kind string, files m
 	}
 }
 
-func refusals(t testing.TB, lang language.Language) []string {
+func Refusals(t testing.TB, lang language.Language) []string {
 	t.Helper()
 	lm, ok := lang.(language.LifecycleManager)
 	if !ok {
@@ -260,9 +260,26 @@ func refusals(t testing.TB, lang language.Language) []string {
 	return common.Messages(common.Errors.Take())
 }
 
+func GenerateAndFinish(lang language.Language, args language.GenerateArgs) language.GenerateResult {
+	result := lang.GenerateRules(args)
+	finisher, ok := lang.(common.PackageFinisher)
+	if !ok {
+		return result
+	}
+	args.OtherGen = slices.Concat(args.OtherGen, result.Gen)
+	args.OtherEmpty = slices.Concat(args.OtherEmpty, result.Empty)
+	finished, errs := finisher.FinishPackage(args)
+	common.Errors.Add(errs...)
+	return language.GenerateResult{
+		Gen:     slices.Concat(result.Gen, finished.Gen),
+		Imports: slices.Concat(result.Imports, finished.Imports),
+		Empty:   slices.Concat(result.Empty, finished.Empty),
+	}
+}
+
 func WantRefusals(t testing.TB, lang language.Language, want []string) {
 	t.Helper()
-	WantMessages(t, refusals(t, lang), want)
+	WantMessages(t, Refusals(t, lang), want)
 }
 
 func WantMessages(t testing.TB, got, want []string) {
@@ -277,7 +294,7 @@ func WantMessages(t testing.TB, got, want []string) {
 
 func Refusal(t testing.TB, lang language.Language) string {
 	t.Helper()
-	got := refusals(t, lang)
+	got := Refusals(t, lang)
 	if len(got) != 1 {
 		t.Fatalf("refusals = %q, want exactly one", got)
 	}
@@ -329,7 +346,7 @@ func CheckReads(t *testing.T, newLang func() language.Language, file string, set
 			}
 			tc.change(t, filepath.Join(args.Config.RepoRoot, filepath.FromSlash(file)))
 			lang := newLang()
-			lang.GenerateRules(args)
+			GenerateAndFinish(lang, args)
 			WantRefusals(t, lang, tc.want)
 		})
 	}

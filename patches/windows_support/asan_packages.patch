@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/windows_support#32
+Scope: root
 Why: Adds `msvc_asan_repository`, which `cc_windows` declares as `@dx_msvc_asan`: only the MSVC AddressSanitizer packages for the `@msvc_runtime` toolset, exposed as `asan_import_library_<arch>`, `asan_dynamic_runtime_thunk_<arch>`, `asan_static_runtime_thunk_<arch>` and `asan_dll_<arch>`. Only `rust_fuzz_test` on Windows uses it, so other builds never download the packages (upstream: hermeticbuild/windows_support#31, fixed by hermeticbuild/windows_support#32, which declares the repository as an opt-in `@msvc_asan`; drop when a windows_support release has it).
 diff --git a/windows/private/extensions/msvc_asan.BUILD.bazel b/windows/private/extensions/msvc_asan.BUILD.bazel
 new file mode 100644

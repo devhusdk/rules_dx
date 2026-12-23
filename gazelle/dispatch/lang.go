@@ -61,6 +61,21 @@ var knownDirectives = sync.OnceValue(func() map[string]bool {
 	return known
 })
 
+type finishingLanguage interface {
+	language.Language
+	common.PackageFinisher
+}
+
+var finishingLanguages = sync.OnceValue(func() []finishingLanguage {
+	var finishing []finishingLanguage
+	for _, lang := range composedLanguages() {
+		if f, ok := lang.(finishingLanguage); ok {
+			finishing = append(finishing, f)
+		}
+	}
+	return finishing
+})
+
 type dispatchLang struct {
 	language.BaseLang
 	errors   []common.GenerationError
@@ -233,25 +248,49 @@ func (l *dispatchLang) GenerateRules(args language.GenerateArgs) language.Genera
 		l.configs = append(l.configs, args.Config)
 	}
 	checkAndroid(args, l.fail)
-	checkRemoved(args, l.fail)
+	result := l.finishPackage(args)
+	checkRemoved(args, result.Empty, l.fail)
 	if args.Config != nil {
 		if err := l.snapshot.RecordDir(args.Dir, args.Config.ValidBuildFileNames); err != nil {
 			l.fail(common.InPackage(args.Rel), "%v", err)
 		}
 	}
 	if l.manifest != nil {
-		l.manifest.Record(args, language.GenerateResult{})
+		l.manifest.Record(args, result)
 	}
-	return language.GenerateResult{}
+	return result
 }
 
-func checkRemoved(args language.GenerateArgs, fail common.FailFunc) {
+func (l *dispatchLang) finishPackage(args language.GenerateArgs) language.GenerateResult {
+	var result language.GenerateResult
+	if args.Config == nil {
+		return result
+	}
+	for _, lang := range finishingLanguages() {
+		if len(args.Config.Langs) > 0 && !slices.Contains(args.Config.Langs, lang.Name()) {
+			continue
+		}
+		finished, errs := lang.FinishPackage(args)
+		l.errors = append(l.errors, errs...)
+		result.Gen = append(result.Gen, finished.Gen...)
+		result.Imports = append(result.Imports, finished.Imports...)
+		result.Empty = append(result.Empty, finished.Empty...)
+		args.OtherGen = slices.Concat(args.OtherGen, finished.Gen)
+		args.OtherEmpty = slices.Concat(args.OtherEmpty, finished.Empty)
+	}
+	if len(args.OtherGen) > 0 {
+		common.MarkPackage(args.Config, args.Rel)
+	}
+	return result
+}
+
+func checkRemoved(args language.GenerateArgs, finished []*rule.Rule, fail common.FailFunc) {
 	if args.File == nil {
 		return
 	}
 	kinds := make(map[string]rule.KindInfo)
 	removed := make(map[string]bool)
-	for _, r := range args.OtherEmpty {
+	for _, r := range slices.Concat(args.OtherEmpty, finished) {
 		kinds[r.Kind()] = rule.KindInfo{}
 		removed[r.Kind()+"\x00"+r.Name()] = true
 	}

@@ -1,8 +1,5 @@
-# gazelle:ignore
-
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//rust:defs.bzl", "rust_test")
@@ -58,7 +55,6 @@ go_library(
         "@com_github_pelletier_go_toml_v2//:go-toml",
         "@gazelle//config",
         "@gazelle//language",
-        "@gazelle//merger",
         "@gazelle//repo",
         "@gazelle//resolve",
         "@gazelle//rule",
@@ -80,6 +76,7 @@ language_generation_test(name = "generation_test")
 
 rust_test(
     name = "harness_test",
+    size = "small",
     testonly = True,
     srcs = ["harness_test.rs"],
     crate_name = "harness_test",
@@ -102,6 +99,7 @@ go_test(
     size = "small",
     srcs = [
         "cargo_test.go",
+        "corpus_symlink_test.go",
         "lang_resolve_test.go",
         "lang_scopes_test.go",
         "lang_test.go",
@@ -115,16 +113,8 @@ go_test(
     deps = [
         "//gazelle/common/fixture",
         "//gazelle/common/linktest",
+        "@gazelle//merger",
     ],
-)
-
-go_test(
-    name = "rust_symlink_test",
-    size = "small",
-    srcs = ["corpus_symlink_test.go"],
-    embed = [":rust"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
-    deps = ["//gazelle/common/fixture"],
 )
 
 real_source_target(

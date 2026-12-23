@@ -3,7 +3,7 @@ mod tests {
     use core::cell::RefCell;
     use std::path::Path;
 
-    use dx_lock::{Download, Error, Outcome};
+    use dx_lock::{Download, Error, Outcome, Spec};
     use dx_lock_testing::FixtureFetch;
     use ocaml_lock::{Opam, UNPINNED, parse_depend_names, parse_locked, parse_url};
 
@@ -73,7 +73,7 @@ url {
     fn lock(dir: &Path, files: &Files, archives: &FixtureFetch) -> Result<Outcome, Error> {
         let hub = dx_families::hub("opam").expect("opam is registered");
         dx_lock_testing::lock(
-            &Opam::spec(hub),
+            &Spec::from(hub),
             dir,
             &Opam::new(REPOSITORY, files),
             archives,

@@ -7,7 +7,7 @@ use core::fmt;
 use std::fs;
 
 use dx_lock::{
-    Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
+    Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec,
     is_conflict_marker,
 };
 
@@ -116,16 +116,6 @@ impl<'src> Opam<'src> {
             });
         }
         Ok(out)
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn spec(hub: &dx_families::Hub) -> Spec {
-        Spec {
-            ecosystem: hub.ecosystem.clone(),
-            manifest: vec![hub.manifest.clone()],
-            state: hub.state.iter().cloned().collect(),
-        }
     }
 }
 
@@ -450,9 +440,7 @@ pub fn parse_url(text: &str) -> Result<Source, Error> {
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("opam") else {
-        return dx_lock::missing_hub("opam");
-    };
-    let spec = Opam::spec(hub);
-    dx_lock::run_process(&spec, &Opam::new(REPOSITORY, &HttpFetch::new()), args)
+    dx_lock::run_hub("opam", Spec::from, args, |_, _, http| {
+        Box::new(Opam::new(REPOSITORY, http))
+    })
 }

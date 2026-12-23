@@ -98,9 +98,5 @@ pub fn packages(requirements: &[Requirement], snapshot: &str) -> Result<Vec<Pack
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("cpan") else {
-        return dx_lock::missing_hub("cpan");
-    };
-    let spec = Spec::from(hub);
-    dx_lock::run_process(&spec, &Cpan, args)
+    dx_lock::run_hub("cpan", Spec::from, args, |_, _, _| Box::new(Cpan))
 }

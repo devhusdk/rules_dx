@@ -1,9 +1,7 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::fmt;
-use dx_lock::{
-    Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
-};
+use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use dx_lockfiles::dub::{self, Selection};
 use dx_semver::Version;
 use serde_json::{Value, json};
@@ -603,9 +601,7 @@ fn selections_text(versions: &BTreeMap<String, String>) -> String {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("dub") else {
-        return dx_lock::missing_hub("dub");
-    };
-    let spec = Spec::from(hub);
-    dx_lock::run_process(&spec, &Dub::new(&spec, &HttpFetch::new()), args)
+    dx_lock::run_hub("dub", Spec::from, args, |_, spec, http| {
+        Box::new(Dub::new(spec, http))
+    })
 }

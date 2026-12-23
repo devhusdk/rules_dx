@@ -9,4 +9,5 @@ lock_tool(
         "OTHER": "testdata/other.tar.gz",
         "TINY": "testdata/tiny.tar.gz",
     },
+    deps = ["//cli/families:dx_families"],
 )

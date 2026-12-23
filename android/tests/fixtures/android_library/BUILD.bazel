@@ -157,6 +157,25 @@ compiled_resources_test(
     library = ":bound_banner",
 )
 
+android_resources(
+    name = "bound_mixed",
+    testonly = True,
+    custom_package = "com.example.dxaar",
+    enable_data_binding = True,
+    manifest = "aar/AndroidManifest.xml",
+    resource_files = [
+        "generated/res/values/strings.xml",
+        ":bound_layout",
+    ],
+    tags = ["manual"],
+)
+
+compiled_resources_test(
+    name = "mixed_data_binding_resources_build",
+    size = "small",
+    library = ":bound_mixed",
+)
+
 android_library_providers_test(
     name = "java_screen_providers_test",
     size = "small",

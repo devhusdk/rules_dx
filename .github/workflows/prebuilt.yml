@@ -41,7 +41,7 @@ jobs:
   build:
     name: build (${{ matrix.platform }}, ${{ matrix.build }})
     needs: resolve
-    timeout-minutes: 240
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash

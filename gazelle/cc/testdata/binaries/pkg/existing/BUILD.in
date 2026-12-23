@@ -1,0 +1,14 @@
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+
+cc_binary(
+    name = "server",
+    srcs = ["main.cc"],
+    copts = ["-DSERVER"],
+)
+
+cc_binary(
+    name = "worker",
+    srcs = ["worker.cc"],
+    copts = ["-DWORKER"],
+    deps = ["//third_party:queue"],
+)

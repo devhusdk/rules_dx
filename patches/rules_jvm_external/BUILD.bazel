@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":import_tests.bzl", "stamps_only_the_compile_jar_test")
 
 exports_files(glob(
@@ -17,6 +18,13 @@ real_source_target(
 )
 
 module_srcs(name = "module_srcs")
+
+path_mapped_actions_test(
+    name = "compile_jar_path_mapping_test",
+    size = "small",
+    mnemonics = ["CreateCompileJar"],
+    target_under_test = "@maven//:com_google_code_gson_gson",
+)
 
 stamps_only_the_compile_jar_test(
     name = "stamps_only_the_compile_jar_test",

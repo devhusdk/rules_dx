@@ -47,6 +47,7 @@ cc_test(
         ["-std=c++17"],
     ),
     linkstatic = True,
+    visibility = ["//avro/tests/conformance:__pkg__"],
     deps = [":shapes_cc"],
 )
 
@@ -130,6 +131,7 @@ java_test(
     tags = ["no-lint"],
     test_class = "avro.tests.RoundtripTest",
     use_testrunner = False,
+    visibility = ["//avro/tests/conformance:__pkg__"],
     deps = [":shapes_java"],
 )
 

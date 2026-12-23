@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
-visibility(["//apple/tests", "//elixir/tests/conformance", "//erlang/tests", "//erlang/tests/conformance", "//ocaml/tests/fixtures/negative", "//ruby/tests", "//rust/tests/fixtures/wasm_bindgen"])
+visibility(["//android/tests", "//apple/tests", "//elixir/tests/conformance", "//erlang/tests", "//erlang/tests/conformance", "//ocaml/tests/fixtures/negative", "//patches/rules_jvm_external", "//ruby/tests", "//rust/tests/fixtures/wasm_bindgen", "//scala/tests/conformance"])
 
 _OUTPUT_ROOT = "bazel-out/"
 

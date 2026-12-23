@@ -159,7 +159,7 @@ def action_replay_test(name, targets, mnemonics = [], relocated = False, tools =
     rust_test(
         name = name,
         size = size,
-        srcs = [Label("//tools/testing:action_replay_test.rs")],
+        crate = Label("//tools/testing:action_replay_test_crate"),
         data = [":" + name + "_actions"],
         env = {"DX_REPLAY_MANIFEST": "$(rootpath :%s_actions)" % name},
         deps = [

@@ -1,4 +1,4 @@
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/coverage:sh_test.bzl", "sh_test")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -8,12 +8,17 @@ exports_files([
     "check_lifecycle.sh",
 ])
 
+rust_library(
+    name = "inspect_apk_test_crate",
+    testonly = True,
+    srcs = ["tests/inspect_apk_test.rs"],
+)
+
 [
     rust_test(
         name = name,
         size = "small",
-        srcs = ["tests/inspect_apk_test.rs"],
-        crate_root = "tests/inspect_apk_test.rs",
+        crate = ":inspect_apk_test_crate",
         data = [
             apk,
             board,

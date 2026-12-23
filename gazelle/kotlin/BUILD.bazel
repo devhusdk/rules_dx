@@ -65,7 +65,7 @@ java_binary(
 rust_test(
     name = "compile_test",
     size = "medium",
-    srcs = ["//tools/testing:gazelle_compile_test.rs"],
+    crate = "//tools/testing:gazelle_compile_test_crate",
     data = [
         "testdata/compile_external/WORKSPACE",
         ":generation_testdata",

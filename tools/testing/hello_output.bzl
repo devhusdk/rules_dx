@@ -18,7 +18,7 @@ def dx_hello_output_test(name, binary, expected, exit_code = 0, size = "small", 
         data = data + select(dict({c: extra for c, extra in condition_data.items()}, **{"//conditions:default": []}))
     rust_test(
         name = name,
-        srcs = [Label("//tools/testing:hello_output_test.rs")],
+        crate = Label("//tools/testing:hello_output_test_crate"),
         data = data,
         deps = [Label("//tools/testing:dx_testing")],
         env = env,

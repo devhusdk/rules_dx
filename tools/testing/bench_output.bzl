@@ -45,7 +45,7 @@ def dx_bench_output_test(name, command, names, data, native = False, env = {}, s
         bench_env["BENCH_NATIVE"] = "1"
     rust_test(
         name = name,
-        srcs = [Label("//tools/testing:bench_output_test.rs")],
+        crate = Label("//tools/testing:bench_output_test_crate"),
         data = [":" + command_name, Label("//tools/testing:bench_json_check")],
         deps = [
             Label("//cli/test_scratch:dx_test_scratch"),

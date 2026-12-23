@@ -219,11 +219,16 @@ func TestGenerateMainKeepsHandwrittenClassBinary(t *testing.T) {
 		{"renamed", "java_binary(\n    name = \"cli\",\n    main_class = \"demo.Main\",\n    runtime_deps = [\":demo\"],\n)\n", "cli"},
 		{"own runtime", "java_binary(\n    name = \"Main\",\n    main_class = \"demo.Main\",\n    runtime_deps = [\n        \":demo\",\n        \"//third_party:tracing\",\n    ],\n)\n", "Main"},
 		{"own flags", "java_binary(\n    name = \"Main\",\n    jvm_flags = [\"-Xmx64m\"],\n    main_class = \"demo.Main\",\n    runtime_deps = [\":demo\"],\n)\n", "Main"},
+		{"another language", "kotlin_binary(\n    name = \"cli\",\n    main_class = \"demo.Main\",\n    runtime_deps = [\":demo\"],\n)\n", "cli"},
+		{"another language with a computed class", "scala_binary(\n    name = \"Main\",\n    main_class = MAIN,\n    runtime_deps = [\":demo\"],\n)\n", "Main"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			kind, _, _ := strings.Cut(tc.build, "(")
+			want := map[string]string{"demo.srcs": `["Main.java"]`, "Main": "", "Main_bin": ""}
+			want[tc.binary] = kind
 			merged := fixture.Rerun(t, NewLanguage, tc.build,
-				fixture.Step{Write: map[string]string{"Main.java": main}, Want: map[string]string{"demo.srcs": `["Main.java"]`, tc.binary: BinaryKind}},
-				fixture.Step{Write: map[string]string{"Other.java": "package demo;\nclass Other {}\n"}, Remove: []string{"Main.java"}, Want: map[string]string{"demo.srcs": `["Other.java"]`, tc.binary: BinaryKind}},
+				fixture.Step{Write: map[string]string{"Main.java": main}, Want: want},
+				fixture.Step{Write: map[string]string{"Other.java": "package demo;\nclass Other {}\n"}, Remove: []string{"Main.java"}, Want: map[string]string{"demo.srcs": `["Other.java"]`, tc.binary: kind}},
 			)
 			if got := string(merged.Format()); !strings.Contains(got, tc.build) {
 				t.Errorf("the handwritten binary changed in\n%s", got)

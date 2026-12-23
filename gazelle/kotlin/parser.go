@@ -121,6 +121,9 @@ func startsWithPackage(tree *treesitter.Tree, n *treesitter.Node) bool {
 var notInClassNameRe = regexp.MustCompile(`[^\p{L}\p{Nd}]`)
 
 func fileClass(stem string) string {
+	if stem == "" {
+		return "_Kt"
+	}
 	name := []rune(notInClassNameRe.ReplaceAllString(stem, "_"))
 	if name[0] != '_' && !unicode.IsLetter(name[0]) {
 		return "_" + string(name) + "Kt"
@@ -131,8 +134,8 @@ func fileClass(stem string) string {
 
 var jvmNameRe = regexp.MustCompile(`\bJvmName\s*\(\s*(?:name\s*=\s*)?"(\w+)"\s*\)`)
 
-func namedFileClass(tree *treesitter.Tree) (string, bool) {
-	for _, a := range topLevel(tree, "file_annotation") {
+func jvmName(tree *treesitter.Tree, annotations []*treesitter.Node) (string, bool) {
+	for _, a := range annotations {
 		text := tree.Text(a)
 		if m := jvmNameRe.FindStringSubmatch(text); m != nil {
 			return m[1], true
@@ -147,7 +150,7 @@ func namedFileClass(tree *treesitter.Tree) (string, bool) {
 func treeMainClass(tree *treesitter.Tree) (string, bool, []string) {
 	var best, launchable []string
 	found := false
-	file, known := namedFileClass(tree)
+	file, known := jvmName(tree, topLevel(tree, "file_annotation"))
 	add := func(names []string) {
 		launchable = append(launchable, strings.Join(names, "$"))
 		if !found || len(names) < len(best) {
@@ -161,12 +164,12 @@ func treeMainClass(tree *treesitter.Tree) (string, bool, []string) {
 			return
 		case "function_declaration":
 			if isMain(tree, n) {
-				if len(names) == 0 && known {
+				if len(names) == 0 && known && visibility(tree, n) != "private" {
 					if file != "" {
 						names = []string{file}
 					}
 					add(names)
-				} else if inObject && hasJvmStatic(tree, n) && !isSuspend(tree, n) {
+				} else if inObject && hasJvmStatic(tree, n) && isPublic(tree, n) && !isSuspend(tree, n) {
 					add(names)
 				}
 			}
@@ -196,8 +199,13 @@ func isMain(tree *treesitter.Tree, fn *treesitter.Node) bool {
 	params := tree.FirstChild(fn, "function_value_parameters")
 	if firstChildText(tree, fn, "simple_identifier") != "main" || params == nil ||
 		tree.FirstChild(fn, "receiver_type") != nil || tree.FirstChild(fn, "type_parameters") != nil ||
-		tree.FirstChild(fn, "function_body") == nil || !isPublic(tree, fn) {
+		tree.FirstChild(fn, "function_body") == nil {
 		return false
+	}
+	if modifiers := tree.FirstChild(fn, "modifiers"); modifiers != nil {
+		if name, known := jvmName(tree, modifiers.Children()); !known || name != "" && name != "main" {
+			return false
+		}
 	}
 	if result := tree.Following(fn, ":"); result != nil && tree.Text(result) != "Unit" && tree.Text(result) != "kotlin.Unit" {
 		return false

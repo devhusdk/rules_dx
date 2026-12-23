@@ -36,6 +36,8 @@ func (spec SingleDirSpec) binaryKind(kind string) bool {
 	return spec.Binaries != nil && (kind == spec.MainRule || slices.Contains(spec.Binaries.AltKinds, kind))
 }
 
+var jvmBinaryKinds = []string{"java_binary", "kotlin_binary", "scala_binary"}
+
 func stemOf(src string) string { return strings.TrimSuffix(src, path.Ext(src)) }
 
 func BinarySource(file *rule.File, r *rule.Rule) (string, bool) {
@@ -122,6 +124,9 @@ func (spec SingleDirSpec) binaryName(args language.GenerateArgs, libName, src st
 	stem := stemOf(src)
 	claimants := []string{path.Join(args.Rel, src)}
 	for _, name := range []string{stem, BinaryName(stem)} {
+		if name == "" {
+			continue
+		}
 		at := slices.IndexFunc(rules, func(r *rule.Rule) bool { return r.Name() == name && !reused[name] })
 		if name != libName && at < 0 {
 			return name, nil
@@ -244,15 +249,16 @@ func (spec SingleDirSpec) makeClassBinary(args language.GenerateArgs, entries *E
 	handwritten := false
 	if args.File != nil {
 		for _, r := range args.File.Rules {
-			if r.Kind() != spec.MainRule {
+			if !slices.Contains(jvmBinaryKinds, r.Kind()) {
 				continue
 			}
 			written := r.AttrString("main_class")
+			sameFile := r.Kind() == spec.MainRule || written == ""
 			library, generated := spec.generatedClassBinary(entries, r, main.src)
 			switch {
 			case generated && library == lib.name && spec.replacedBy(lib, main, written, class):
 				name = r.Name()
-			case written == class, r.Attr("srcs") == nil && (r.Name() == stem || r.Name() == BinaryName(stem)):
+			case written == class, sameFile && r.Attr("srcs") == nil && (r.Name() == stem || r.Name() == BinaryName(stem)):
 				handwritten = true
 			}
 		}

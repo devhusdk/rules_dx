@@ -157,6 +157,8 @@ func TestParseMainClass(t *testing.T) {
 		{"class A {\n  object O {\n    @JvmStatic fun main(args: Array<String>) {}\n  }\n}\n", "A$O"},
 		{"package a\nclass A {\n  object O {\n    @JvmStatic fun main(args: Array<String>) {}\n  }\n}\nobject B {\n  @JvmStatic fun main(args: Array<String>) {}\n}\n", "a.B"},
 		{"package a\nobject O {\n  @JvmStatic fun main(args: Array<String>) {}\n}\nfun main() {}\n", ""},
+		{"package a\ninternal fun main() {}\n", ""},
+		{"@JvmName(\"main\") fun main(args: Array<String>) {}\n", ""},
 	} {
 		got := Parse([]byte(tc.src))
 		if !got.Main || got.MainClass != tc.want {
@@ -173,6 +175,11 @@ func TestParseMainClass(t *testing.T) {
 		"const val NAME = \"Cli\"\n@file:JvmName(NAME)\nfun helper() {}\n",
 		"@file:JvmName(NAME)\npackage a\nfun main() {}\n",
 		"class C {\n  @JvmStatic fun main(args: Array<String>) {}\n}\n",
+		"object O {\n  @JvmStatic internal fun main(args: Array<String>) {}\n}\n",
+		"@JvmName(\"run\") fun main(args: Array<String>) {}\n",
+		"@kotlin.jvm.JvmName(name = \"run\") fun main(args: Array<String>) {}\n",
+		"@JvmName(NAME) fun main(args: Array<String>) {}\n",
+		"object O {\n  @JvmStatic @JvmName(\"run\") fun main(args: Array<String>) {}\n}\n",
 	} {
 		if Parse([]byte(src)).Main {
 			t.Errorf("Parse(%q).Main = true, want false", src)
@@ -181,7 +188,7 @@ func TestParseMainClass(t *testing.T) {
 }
 
 func TestFileClass(t *testing.T) {
-	for stem, want := range map[string]string{"Main": "MainKt", "main": "MainKt", "my-tool": "My_toolKt", "a.b": "A_bKt", "2d": "_2dKt", "_x": "_xKt"} {
+	for stem, want := range map[string]string{"Main": "MainKt", "main": "MainKt", "my-tool": "My_toolKt", "a.b": "A_bKt", "2d": "_2dKt", "_x": "_xKt", "": "_Kt"} {
 		if got := fileClass(stem); got != want {
 			t.Errorf("fileClass(%q) = %q, want %q", stem, got, want)
 		}

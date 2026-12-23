@@ -1,3 +1,4 @@
+load("@rules_dx//java:defs.bzl", "java_binary")
 load("@rules_dx//scala:defs.bzl", "scala_binary", "scala_library")
 
 scala_binary(
@@ -13,8 +14,17 @@ scala_binary(
     runtime_deps = [":existing"],
 )
 
+java_binary(
+    name = "launch",
+    main_class = "existing.Admin",
+    runtime_deps = [":existing"],
+)
+
 scala_library(
     name = "existing",
-    srcs = ["Worker.scala"],
+    srcs = [
+        "Admin.scala",
+        "Worker.scala",
+    ],
     visibility = ["//visibility:public"],
 )

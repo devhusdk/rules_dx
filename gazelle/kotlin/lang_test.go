@@ -119,6 +119,13 @@ func TestGenerateMainFollowsSources(t *testing.T) {
 	)
 }
 
+func TestGenerateMainInFileWithoutStem(t *testing.T) {
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{".kt": "package demo\n\nfun main() {}\n"}, Want: map[string]string{"demo.srcs": `[".kt"]`, "_bin": BinaryKind, "_bin.main_class": `"demo._Kt"`}},
+		fixture.Step{Remove: []string{".kt"}, Want: map[string]string{"demo": "", "_bin": ""}},
+	)
+}
+
 func TestGenerateMainKeepsHandwrittenClassBinary(t *testing.T) {
 	const build = "kotlin_binary(\n    name = \"cli\",\n    main_class = \"demo.MainKt\",\n    runtime_deps = [\":demo\"],\n)\n"
 	merged := fixture.Rerun(t, NewLanguage, build,

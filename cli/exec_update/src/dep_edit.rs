@@ -168,7 +168,10 @@ pub(crate) fn configured_set(
         (_, Some(kind_next)) => {
             let cabal_manifests;
             let manifests = if kind_next == ConfiguredKind::Cabal {
-                cabal_manifests = cabal::cabal_files(workspace, &set.manifests);
+                cabal_manifests =
+                    cabal::cabal_files(workspace, &set.manifests).map_err(|error| {
+                        report_dx_error(invocation.output, out, err, verb.failure_code, &error)
+                    })?;
                 &cabal_manifests
             } else {
                 &set.manifests

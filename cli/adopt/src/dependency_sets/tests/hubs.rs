@@ -636,6 +636,25 @@ fn cabal_layout_compares_freeze_and_sidecar_versions() {
         .expect_err("stale")
         .to_string();
     assert!(message.contains("safe 0.3.20"), "{message}");
+    let freeze = root.join("hs/cabal.project.freeze");
+    fs::write(
+        &freeze,
+        "constraints: any.base ==4.20.2.0,\n  any.safe =={0.3.20, 0.3.21}\n",
+    )
+    .expect("freeze");
+    check_cabal_layout(root, &set).unwrap();
+    fs::write(
+        &freeze,
+        "constraints: any.base ==4.20.2.0,\nany.safe ==0.3.20\n",
+    )
+    .expect("freeze");
+    let unreadable = check_cabal_layout(root, &set)
+        .expect_err("unreadable")
+        .to_string();
+    assert_eq!(
+        unreadable,
+        "could not read hs/cabal.project.freeze: cannot read the line \"any.safe ==0.3.20\" on line 2"
+    );
 }
 
 fn cpan_registry() -> &'static dx_families::Hub {

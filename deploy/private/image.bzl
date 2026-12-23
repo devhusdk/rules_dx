@@ -5,9 +5,10 @@ load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
 load("@rules_pkg//pkg:providers.bzl", "PackageFilesInfo")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//core:platform.bzl", "msvc_crt_static_flag", "platform_labels")
+load("//core:resources.bzl", "dx_light_resources")
 load("//core/quality:sources.bzl", "single_target")
 load(":image_quality.bzl", "oci_image_quality")
-load(":validate_image.bzl", "IMAGE_BASES", "IMAGE_LABEL_PLATFORMS", "IMAGE_RUNTIMES", "image_options_error")
+load(":validate_image.bzl", "IMAGE_BASES", "IMAGE_DEFAULT_BASES", "IMAGE_LABEL_PLATFORMS", "IMAGE_RUNTIMES", "image_options_error")
 
 visibility(["//deploy/private/image_demo"])
 
@@ -58,7 +59,7 @@ def image_entrypoint(base, app, main = None, main_class = None, runtime = False)
                 "DOTNET_ROOT": "/opt/dotnet",
                 "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT": "1",
             }
-        return ["dotnet", "/app/" + app + ".dll.runfiles/_main/" + main], {}
+        return ["/usr/bin/dotnet", "/app/" + app + ".dll.runfiles/_main/" + main], {}
     if base == "java":
         return [("/opt/java" if runtime else "/usr") + "/bin/java", "-cp", "/app/lib/*", main_class or "@/app/lib/main.args"], {}
     return ["/app/" + app], {}
@@ -211,7 +212,63 @@ _jars_for_platform = rule(
     },
 )
 
-def oci_image_from_binary(name, binary, base = "static", platforms = ["linux_x86_64"], tags = None, main = None, main_class = None, runtime = False, structure_tests = [], visibility = None, testonly = None, target_compatible_with = None):
+def _image_base_impl(ctx):
+    layouts = [base[DefaultInfo].files.to_list()[0] for base in ctx.attr.bases]
+    default = len(layouts) > 1
+    out = ctx.actions.declare_directory(ctx.label.name) if default else ctx.actions.declare_file(ctx.label.name + ".ok")
+    args = ctx.actions.args()
+    args.use_param_file("@%s", use_always = True)
+    args.set_param_file_format("multiline")
+    args.add("--image-base" if default else "--image-check")
+    args.add(out.path)
+    args.add(ctx.attr.image)
+    args.add(ctx.attr.program)
+    for layout, name in zip(layouts, ctx.attr.bases.values()):
+        args.add("--base", name + "=" + layout.path)
+    args.add_all(ctx.files.layers, before_each = "--layer")
+    ctx.actions.run(
+        executable = ctx.executable._archiver,
+        arguments = ["archiver", args],
+        inputs = depset(
+            layouts + ctx.files.layers,
+            transitive = [base[DefaultInfo].default_runfiles.files for base in ctx.attr.bases],
+        ),
+        outputs = [out],
+        mnemonic = "DxImageBase",
+        resource_set = dx_light_resources,
+        progress_message = "Dx check image base %{label}",
+    )
+    if default:
+        return [DefaultInfo(files = depset([out]))]
+    return [
+        DefaultInfo(
+            files = depset(layouts),
+            runfiles = ctx.runfiles(layouts).merge(ctx.attr.bases.keys()[0][DefaultInfo].default_runfiles),
+        ),
+        OutputGroupInfo(_validation = depset([out])),
+    ]
+
+_image_base = rule(
+    implementation = _image_base_impl,
+    doc = "The first base image that has the ELF interpreter and the shared libraries of an image's program.",
+    attrs = {
+        "bases": attr.label_keyed_string_dict(
+            doc = "OCI layouts to try in order, with their names.",
+            allow_files = True,
+            mandatory = True,
+        ),
+        "image": attr.string(doc = "Label of the image, for messages.", mandatory = True),
+        "layers": attr.label_list(doc = "Layers on top of the base.", allow_files = [".tar"], mandatory = True),
+        "program": attr.string(doc = "Path in the image of the program its entrypoint runs.", mandatory = True),
+        "_archiver": attr.label(
+            cfg = "exec",
+            default = Label("@dx_prebuilt//dx:archiver"),
+            executable = True,
+        ),
+    },
+)
+
+def oci_image_from_binary(name, binary, base = None, platforms = ["linux_x86_64"], tags = None, main = None, main_class = None, runtime = False, structure_tests = [], visibility = None, testonly = None, target_compatible_with = None):
     """Builds an OCI image holding binary and its runfiles under /app."""
     if not main and type(binary) == "string":
         main = image_default_main(base, binary, native.package_name())
@@ -275,10 +332,21 @@ def oci_image_from_binary(name, binary, base = "static", platforms = ["linux_x86
                 srcs = [name + "_runtime_files" + suffix],
             )
             layers = [name + "_runtime" + suffix] + layers
+        bases = ["cc"] if runtime else [base] if base else IMAGE_DEFAULT_BASES
+        _image_base(
+            name = name + "_base" + suffix,
+            image = "//%s:%s" % (native.package_name(), name),
+            bases = {str(Label(IMAGE_BASES[option][platform])): option for option in bases},
+            layers = layers,
+            program = entrypoint[0],
+            tags = tags or [],
+            target_compatible_with = target_compatible_with,
+            testonly = testonly,
+        )
         image = name if single else name + "_image" + suffix
         oci_image(
             name = image,
-            base = str(Label(IMAGE_BASES["cc" if runtime else base][platform])),
+            base = name + "_base" + suffix,
             entrypoint = entrypoint,
             env = env,
             tags = tags or [],

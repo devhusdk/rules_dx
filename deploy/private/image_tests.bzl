@@ -1,6 +1,7 @@
 """Unit tests for oci_image_from_binary."""
 
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load(":image.bzl", "IMAGE_RUNTIME_LAYOUT", "image_app_runfile", "image_binary_name", "image_default_main", "image_entrypoint", "image_runtime_dest")
 load(":validate_image.bzl", "image_options_error")
 
@@ -72,7 +73,7 @@ def image_unit_tests(name):
             ),
             expect_equal(
                 "image_options_error accepts the defaults",
-                image_options_error(":server", "static", [_AMD64]),
+                image_options_error(":server", None, [_AMD64]),
                 "",
             ),
             expect_equal(
@@ -121,6 +122,11 @@ def image_unit_tests(name):
                 "",
             ),
             expect_equal(
+                "image_options_error rejects main without a base",
+                image_options_error(":server", None, [_AMD64], main = "server.py"),
+                "oci_image_from_binary: main and main_class only apply to the python, java, node and dotnet bases",
+            ),
+            expect_equal(
                 "image_options_error rejects main on a static base",
                 image_options_error(":server", "static", [_AMD64], main = "server.py"),
                 "oci_image_from_binary: main and main_class only apply to the python, java, node and dotnet bases",
@@ -161,7 +167,7 @@ def image_unit_tests(name):
             expect_equal(
                 "image_entrypoint runs dotnet on the assembly in the runfiles",
                 image_entrypoint("dotnet", "server", main = "app/server/net10.0/server.dll"),
-                (["dotnet", "/app/server.dll.runfiles/_main/app/server/net10.0/server.dll"], {}),
+                (["/usr/bin/dotnet", "/app/server.dll.runfiles/_main/app/server/net10.0/server.dll"], {}),
             ),
             expect_equal(
                 "image_entrypoint runs java from the jar directory",
@@ -266,3 +272,34 @@ def image_unit_tests(name):
             ),
         ],
     )
+
+def _base_checked_test_impl(env, target):
+    outputs = target[OutputGroupInfo]._validation.to_list()
+    asserts.true(
+        env,
+        env.ctx.attr.stamp in [output.basename for output in outputs],
+        "building the image must check its base, got " + str(outputs),
+    )
+
+_base_checked_test = target_test(
+    _base_checked_test_impl,
+    attrs = {"stamp": attr.string(doc = "Name of the base check's output.", mandatory = True)},
+)
+
+def image_base_tests(name):
+    """Checks that building an image with an explicit base runs the base check."""
+    tests = []
+    for image, stamp in {
+        "image_cc": "image_cc_base.ok",
+        "image_java_runtime": "image_java_runtime_base.ok",
+        "image_py": "image_py_base.ok",
+    }.items():
+        tests.append(name + "_" + image)
+        _base_checked_test(
+            name = tests[-1],
+            size = "small",
+            stamp = stamp,
+            target_compatible_with = ["@platforms//os:linux"],
+            target_under_test = "//deploy/private/image_demo:" + image,
+        )
+    native.test_suite(name = name, tests = tests)

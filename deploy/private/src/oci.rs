@@ -934,6 +934,34 @@ fn oci_read_archive(
     oci_read_plan(source, &plan, blobs)
 }
 
+pub(crate) fn oci_layout_layers(layout: &Path) -> io::Result<Vec<PathBuf>> {
+    let plan = oci_plan(OciSource::Dir(layout), None)?;
+    plan.layers
+        .iter()
+        .map(|layer| {
+            oci_dir_member(layout, layer)
+                .ok_or_else(|| oci_invalid(format!("image layer '{layer}' escapes the layout")))
+        })
+        .collect()
+}
+
+pub(crate) fn oci_visit_layer(
+    layer: &Path,
+    visit: impl FnMut(&dx_archive::Entry<'_>, &mut dyn Read) -> io::Result<()>,
+) -> io::Result<()> {
+    let mut file = io::BufReader::new(File::open(layer)?);
+    let mut magic = [0u8; 4];
+    let got = read_prefix(&mut file, &mut magic)?;
+    let head = magic.get(..got).unwrap_or_default();
+    let whole = io::BufReader::new(head.chain(file));
+    let tar: Box<dyn Read + '_> = match oci_compression(head) {
+        OciCompression::Gzip => Box::new(MultiGzDecoder::new(whole)),
+        OciCompression::Zstd => Box::new(zstd_multi_frame_reader(whole)),
+        OciCompression::None => Box::new(whole),
+    };
+    dx_archive::visit_decoded_layer(tar, OCI_ARCHIVE_LIMITS, visit)
+}
+
 fn oci_plan(source: OciSource<'_>, target: Option<(&str, &str)>) -> io::Result<OciPlan> {
     let scan = oci_scan(source)?;
     if let Some(manifest) = scan.manifest_json.as_ref() {

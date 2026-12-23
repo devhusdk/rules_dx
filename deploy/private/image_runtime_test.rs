@@ -1,0 +1,209 @@
+#[cfg(test)]
+mod tests {
+    use dx_archive::{EntryKind, Limits};
+    use dx_testing::{assert_exit_code, env_file, env_rootpaths, path_text};
+    use flate2::read::MultiGzDecoder;
+    use serde_json::Value;
+    use std::collections::BTreeMap;
+    use std::fs;
+    use std::io;
+    use std::io::Read;
+    use std::path::Path;
+
+    const LIBC: [&str; 2] = [
+        "/usr/lib/x86_64-linux-gnu/libc.so.6",
+        "/usr/lib/aarch64-linux-gnu/libc.so.6",
+    ];
+
+    enum Member {
+        File(Vec<u8>),
+        Link(String),
+    }
+
+    struct Image {
+        members: BTreeMap<String, Member>,
+        program: String,
+    }
+
+    impl Image {
+        fn file(&self, path: &str) -> Option<&[u8]> {
+            let mut path = path.trim_start_matches('/').to_owned();
+            for _ in 0..16 {
+                let link = path
+                    .match_indices('/')
+                    .map(|(end, _)| end)
+                    .chain([path.len()])
+                    .find_map(|end| {
+                        let (above, rest) = path.split_at(end);
+                        match self.members.get(above)? {
+                            Member::Link(target) => {
+                                let dir = above.rsplit_once('/').map_or("", |(dir, _)| dir);
+                                Some(format!("{}{rest}", from_dir(dir, target)))
+                            }
+                            Member::File(_) => None,
+                        }
+                    });
+                match link {
+                    Some(next) => path = next,
+                    None => break,
+                }
+            }
+            match self.members.get(&path)? {
+                Member::File(bytes) => Some(bytes),
+                Member::Link(_) => None,
+            }
+        }
+
+        fn read(layout: &Path) -> Self {
+            let index = json(&layout.join("index.json"));
+            let manifest = json(&blob(layout, &index["manifests"][0]));
+            let config = json(&blob(layout, &manifest["config"]));
+            let mut members = BTreeMap::new();
+            for layer in manifest["layers"].as_array().expect("layers") {
+                read_layer(&blob(layout, layer), &mut members);
+            }
+            Self {
+                members,
+                program: config["config"]["Entrypoint"][0]
+                    .as_str()
+                    .expect("entrypoint")
+                    .to_owned(),
+            }
+        }
+    }
+
+    fn blob(layout: &Path, descriptor: &Value) -> std::path::PathBuf {
+        let digest = descriptor["digest"].as_str().expect("digest");
+        layout.join("blobs").join(digest.replace(':', "/"))
+    }
+
+    fn from_dir(dir: &str, target: &str) -> String {
+        if let Some(absolute) = target.strip_prefix('/') {
+            return absolute.to_owned();
+        }
+        let mut parts: Vec<&str> = dir.split('/').filter(|part| !part.is_empty()).collect();
+        for part in target.split('/') {
+            if part == ".." {
+                let _parent = parts.pop();
+            } else {
+                parts.push(part);
+            }
+        }
+        parts.join("/")
+    }
+
+    fn json(path: &Path) -> Value {
+        let bytes = fs::read(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        serde_json::from_slice(&bytes).expect("JSON")
+    }
+
+    fn read_layer(path: &Path, members: &mut BTreeMap<String, Member>) {
+        let bytes = fs::read(path).expect("layer");
+        let tar: Box<dyn Read + '_> = if bytes.starts_with(&[0x1f, 0x8b]) {
+            Box::new(MultiGzDecoder::new(bytes.as_slice()))
+        } else {
+            Box::new(io::Cursor::new(&bytes))
+        };
+        let limits = Limits {
+            max_entries: 1 << 20,
+            max_entry_bytes: 1 << 32,
+            max_total_bytes: 1 << 32,
+        };
+        dx_archive::visit_decoded_layer(tar, limits, |entry, body| {
+            let member = match (entry.kind, entry.link_target) {
+                (EntryKind::Symlink, Some(target)) => Member::Link(target.to_owned()),
+                (EntryKind::HardLink, Some(target)) => Member::Link(format!("/{target}")),
+                (EntryKind::File, _) => {
+                    let mut head = Vec::new();
+                    let _magic = body.take(4).read_to_end(&mut head)?;
+                    if head == b"\x7fELF" {
+                        let _rest = body.read_to_end(&mut head)?;
+                    }
+                    Member::File(head)
+                }
+                _ => return Ok(()),
+            };
+            let _replaced = members.insert(entry.name.to_owned(), member);
+            Ok(())
+        })
+        .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    }
+
+    #[test]
+    fn every_demo_image_holds_the_interpreter_of_the_program_it_starts() {
+        let mut dynamic = Vec::new();
+        let mut fixed = Vec::new();
+        for path in env_rootpaths("DX_IMAGES") {
+            let name = path.file_name().to_owned();
+            let image = Image::read(&path.resolve());
+            let bytes = image
+                .file(&image.program)
+                .unwrap_or_else(|| panic!("{name}: no {}", image.program));
+            let linkage = dx_binfmt::elf_linkage(bytes).expect("an ELF program");
+            let Some(interpreter) = linkage.interpreter else {
+                assert!(
+                    LIBC.iter().all(|libc| image.file(libc).is_none()),
+                    "{name} starts a static program and still ships glibc"
+                );
+                fixed.push(name);
+                continue;
+            };
+            let loader = image
+                .file(&interpreter)
+                .unwrap_or_else(|| panic!("{name}: no {interpreter}"));
+            let loader = dx_binfmt::elf_linkage(loader).expect("an ELF interpreter");
+            assert_eq!(loader.machine, linkage.machine, "{name}");
+            dynamic.push(name);
+        }
+        dynamic.sort();
+        fixed.sort();
+        assert_eq!(fixed, ["image_go", "image_zig"]);
+        assert_eq!(
+            dynamic,
+            [
+                "image",
+                "image_cc",
+                "image_dotnet",
+                "image_dotnet_runtime",
+                "image_java",
+                "image_java_runtime",
+                "image_multi_image_amd64",
+                "image_multi_image_arm64",
+                "image_node",
+                "image_node_runtime",
+                "image_py",
+                "image_py_runtime",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_dynamic_rust_binary_on_the_static_base_fails_the_build() {
+        let scratch = dx_test_scratch::tempdir("image-runtime");
+        let stamp = scratch.path().join("stamp");
+        let run = dx_testing::run(
+            &env_file("DX_ARCHIVER"),
+            &[
+                "archiver",
+                "--image-check",
+                &path_text(&stamp),
+                "//pkg:image",
+                "/app/hello",
+                "--base",
+                &format!("static={}", path_text(&env_file("DX_STATIC_BASE"))),
+                "--layer",
+                &path_text(&env_file("DX_RUST_LAYER")),
+            ],
+            &[],
+        )
+        .expect("run archiver");
+        assert_exit_code(&run, 1);
+        assert_eq!(
+            run.stderr,
+            "archiver: //pkg:image: /app/hello cannot start in the image\n  \
+             base static: the x86_64 ELF interpreter /lib64/ld-linux-x86-64.so.2 of /app/hello is not in the image\n\
+             Pick a base that has these files, or link the binary statically.\n"
+        );
+        assert!(!stamp.exists());
+    }
+}

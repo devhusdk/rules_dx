@@ -15,6 +15,7 @@ mod ruby;
 mod swiftpm;
 mod uv;
 
+pub use cargo::{CargoRun, cargo_workspace_update};
 use dx_adopt::dependency_sets::HexBackend;
 use dx_adopt::dependency_sets::NpmBackend;
 use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, ResolvedSet, Selection};
@@ -1216,27 +1217,27 @@ fn composer_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError
     Ok(vec![
         (
             "COMPOSER_HOME".to_owned(),
-            tool_cache(set, "composer", "home")?,
+            tool_cache(&set.name, "composer", "home")?,
         ),
         (
             "COMPOSER_CACHE_DIR".to_owned(),
-            tool_cache(set, "composer", "cache")?,
+            tool_cache(&set.name, "composer", "cache")?,
         ),
     ])
 }
 
-fn tool_cache(set: &ResolvedSet, tool: &'static str, name: &str) -> Result<String, BackendError> {
+fn tool_cache(set: &str, tool: &'static str, name: &str) -> Result<String, BackendError> {
     use std::env;
     let cache =
         rc::user_cache_dir(&|var| env::var(var).ok()).ok_or_else(|| BackendError::NoCacheDir {
-            set: set.name.clone(),
+            set: set.to_owned(),
             tool,
         })?;
     let path = cache.join("dx").join("update").join(tool).join(name);
     path.to_str()
         .map(str::to_owned)
         .ok_or_else(|| BackendError::NonUtf8Path {
-            set: set.name.clone(),
+            set: set.to_owned(),
             path: path.to_string_lossy().into_owned(),
         })
 }
@@ -1271,14 +1272,14 @@ fn swift_argv(
 fn carton_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
     Ok(vec![(
         "PERL_CARTON_PATH".to_owned(),
-        tool_cache(set, "carton", "local")?,
+        tool_cache(&set.name, "carton", "local")?,
     )])
 }
 
 fn julia_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
     Ok(vec![(
         "JULIA_DEPOT_PATH".to_owned(),
-        tool_cache(set, "julia", "depot")?,
+        tool_cache(&set.name, "julia", "depot")?,
     )])
 }
 
@@ -1302,7 +1303,7 @@ fn opam_argv(
 fn opam_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
     Ok(vec![(
         "OPAMROOT".to_owned(),
-        tool_cache(set, "opam", "root")?,
+        tool_cache(&set.name, "opam", "root")?,
     )])
 }
 
@@ -1322,7 +1323,7 @@ fn pub_argv(
 fn pub_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
     Ok(vec![(
         "PUB_CACHE".to_owned(),
-        tool_cache(set, "pub", "cache")?,
+        tool_cache(&set.name, "pub", "cache")?,
     )])
 }
 

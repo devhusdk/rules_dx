@@ -209,18 +209,16 @@ func typeName(tree *treesitter.Tree, n *treesitter.Node) string {
 	return ""
 }
 
-func isPublic(tree *treesitter.Tree, n *treesitter.Node) bool {
-	mods := tree.FirstChild(n, "modifiers")
-	if mods == nil {
-		return true
-	}
-	for _, m := range mods.Children() {
-		if tree.Type(m) == "visibility_modifier" && tree.Text(m) != "public" {
-			return false
+func visibility(tree *treesitter.Tree, n *treesitter.Node) string {
+	if mods := tree.FirstChild(n, "modifiers"); mods != nil {
+		if v := tree.FirstChild(mods, "visibility_modifier"); v != nil {
+			return tree.Text(v)
 		}
 	}
-	return true
+	return "public"
 }
+
+func isPublic(tree *treesitter.Tree, n *treesitter.Node) bool { return visibility(tree, n) == "public" }
 
 func collectMembers(tree *treesitter.Tree, class *treesitter.Node, imports map[string]string, into map[string][]string) {
 	for _, c := range class.Children() {

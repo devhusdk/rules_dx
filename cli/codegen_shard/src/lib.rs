@@ -5,7 +5,7 @@ pub mod writer;
 use alloc::collections::BTreeSet;
 use dx_path::proto_validate;
 use dx_shard_writer::check::{
-    exec_path_problem, has_blank_or_control, is_producer_label, path_problem,
+    exec_path_problem, is_producer_label, path_problem,
 };
 use proto::{DxCodegenEntry, DxCodegenShard};
 
@@ -52,6 +52,12 @@ pub enum Error {
     EmptyProducer,
     #[error("entry not read-only for {producer} {path:?}: projections are always read-only")]
     NotReadOnly { producer: String, path: String },
+}
+
+fn has_blank_or_control(value: &str) -> bool {
+    value
+        .chars()
+        .any(|ch| ch.is_whitespace() || ch.is_control())
 }
 
 fn check_path(producer: &str, path: &str) -> Result<(), Error> {
@@ -528,11 +534,17 @@ mod tests {
     }
 
     #[test]
+    fn accepts_a_producer_with_spaces() {
+        let mut shard = sample();
+        shard.producer = "//my app:al pha".into();
+        assert_eq!(validate(&shard), Ok(()));
+    }
+
+    #[test]
     fn rejects_producers_that_are_not_labels() {
         for producer in [
             "//",
             "@",
-            "//gen:al pha",
             "//gen:alpha\n",
             "//gen:alpha\r\n",
             "@\u{0}x",

@@ -223,8 +223,15 @@ mod tests {
     }
 
     #[test]
+    fn accepts_a_producer_with_spaces() {
+        let mut shard = sample();
+        shard.producer = "//my app:env".into();
+        assert_eq!(validate(&shard), Ok(()));
+    }
+
+    #[test]
     fn rejects_producers_that_are_not_labels() {
-        for producer in ["//", "@", "//env:al pha", "//env:alpha\n", "@\u{0}x"] {
+        for producer in ["//", "@", "//env:alpha\n", "@\u{0}x"] {
             let mut shard = sample();
             shard.producer = producer.into();
             assert_eq!(

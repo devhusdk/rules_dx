@@ -2,20 +2,12 @@ use dx_path::PathProblem;
 
 #[must_use]
 #[inline]
-pub fn has_blank_or_control(value: &str) -> bool {
-    value
-        .chars()
-        .any(|ch| ch.is_whitespace() || ch.is_control())
-}
-
-#[must_use]
-#[inline]
 pub fn is_producer_label(producer: &str) -> bool {
     ["//", "@"].iter().any(|prefix| {
         producer
             .strip_prefix(prefix)
             .is_some_and(|rest| !rest.is_empty())
-    }) && !has_blank_or_control(producer)
+    }) && !producer.contains(char::is_control)
 }
 
 #[must_use]
@@ -48,8 +40,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_producer_is_a_label_without_blanks_or_control_characters() {
-        for producer in ["//gen:alpha", "@repo//gen:alpha", "@@repo+//:alpha"] {
+    fn a_producer_is_a_label_without_control_characters() {
+        for producer in ["//gen:alpha", "@repo//gen:alpha", "@@repo+//:alpha", "//my app:al pha"] {
             assert!(is_producer_label(producer), "{producer:?}");
         }
         for producer in [
@@ -57,7 +49,6 @@ mod tests {
             "gen:alpha",
             "//",
             "@",
-            "//gen:al pha",
             "//gen:alpha\n",
             "//gen:alpha\r\n",
             "@\u{0}x",

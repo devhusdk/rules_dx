@@ -3924,6 +3924,13 @@ _api_fixtures(
     dev_dependency = True,
 )
 
+_public_bzl_repo = use_repo_rule("//tools/api:public_bzl_repo.bzl", "public_bzl_repo")
+
+_public_bzl_repo(
+    name = "dx_public_bzl",
+    dev_dependency = True,
+)
+
 _portable_git = use_repo_rule("//core/portable_git:repo.bzl", "portable_git")
 
 _portable_git(

@@ -1,119 +1,13 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
+load("@dx_public_bzl//:public_bzl.bzl", "PUBLIC_BZL")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 load(":bzl_srcs.bzl", "bzl_srcs")
-load(":public_bzl.bzl", "public_bzl")
 
 package(default_visibility = VIS_TOOLS)
-
-_STARLARK_SRCS = [
-    "//android:defs.bzl",
-    "//android:extensions.bzl",
-    "//ansible:defs.bzl",
-    "//ansible:extensions.bzl",
-    "//api_spec:defs.bzl",
-    "//api_spec:proto.bzl",
-    "//appimage:defs.bzl",
-    "//appimage:extensions.bzl",
-    "//apple:defs.bzl",
-    "//apple:extensions.bzl",
-    "//asciidoc:defs.bzl",
-    "//astro:defs.bzl",
-    "//avro:defs.bzl",
-    "//avro:extensions.bzl",
-    "//bicep:defs.bzl",
-    "//bicep:extensions.bzl",
-    "//capnproto:defs.bzl",
-    "//cc:defs.bzl",
-    "//cc:extensions.bzl",
-    "//cloudformation:defs.bzl",
-    "//cmake:defs.bzl",
-    "//core:defs.bzl",
-    "//core:extensions.bzl",
-    "//csharp:defs.bzl",
-    "//csharp:extensions.bzl",
-    "//csharp:proto.bzl",
-    "//cuda:defs.bzl",
-    "//cuda:extensions.bzl",
-    "//d:defs.bzl",
-    "//d:extensions.bzl",
-    "//dart:defs.bzl",
-    "//dart:extensions.bzl",
-    "//deploy:defs.bzl",
-    "//dockerfile:defs.bzl",
-    "//dotnet:defs.bzl",
-    "//dotnet:extensions.bzl",
-    "//elixir:defs.bzl",
-    "//elixir:extensions.bzl",
-    "//elixir:repositories.bzl",
-    "//erlang:defs.bzl",
-    "//erlang:extensions.bzl",
-    "//flatbuffers:defs.bzl",
-    "//flutter:defs.bzl",
-    "//flutter:extensions.bzl",
-    "//fortran:defs.bzl",
-    "//fortran:extensions.bzl",
-    "//fsharp:defs.bzl",
-    "//go:defs.bzl",
-    "//go:extensions.bzl",
-    "//haskell:defs.bzl",
-    "//haskell:extensions.bzl",
-    "//helm:defs.bzl",
-    "//java:defs.bzl",
-    "//java:extensions.bzl",
-    "//javascript:defs.bzl",
-    "//javascript:extensions.bzl",
-    "//julia:defs.bzl",
-    "//julia:extensions.bzl",
-    "//kotlin:defs.bzl",
-    "//kubernetes:defs.bzl",
-    "//lua:defs.bzl",
-    "//lua:extensions.bzl",
-    "//make:defs.bzl",
-    "//mdx:defs.bzl",
-    "//msix:defs.bzl",
-    "//msix:extensions.bzl",
-    "//ocaml:defs.bzl",
-    "//ocaml:extensions.bzl",
-    "//perl:defs.bzl",
-    "//perl:extensions.bzl",
-    "//php:defs.bzl",
-    "//php:extensions.bzl",
-    "//platforms:defs.bzl",
-    "//platforms:extensions.bzl",
-    "//powershell:defs.bzl",
-    "//powershell:extensions.bzl",
-    "//python:defs.bzl",
-    "//python:extensions.bzl",
-    "//python:grpc.bzl",
-    "//qt:defs.bzl",
-    "//qt:extensions.bzl",
-    "//rego:defs.bzl",
-    "//rst:defs.bzl",
-    "//ruby:defs.bzl",
-    "//ruby:extensions.bzl",
-    "//rust:defs.bzl",
-    "//rust:extensions.bzl",
-    "//rust:wasm_bindgen.bzl",
-    "//scala:defs.bzl",
-    "//scala:extensions.bzl",
-    "//sql:defs.bzl",
-    "//svelte:defs.bzl",
-    "//swift:defs.bzl",
-    "//swift:extensions.bzl",
-    "//terraform:defs.bzl",
-    "//terraform:extensions.bzl",
-    "//thrift:defs.bzl",
-    "//typescript:defs.bzl",
-    "//typescript:extensions.bzl",
-    "//typescript:proto.bzl",
-    "//vue:defs.bzl",
-    "//zig:defs.bzl",
-    "//zig:extensions.bzl",
-]
 
 _UPSTREAM_BZL = [
     "@apple_support//configs:platforms",
@@ -194,7 +88,7 @@ _UPSTREAM_BZL = [
 
 _STARLARK_DOCS = {
     "doc_" + src.removeprefix("//").removesuffix(".bzl").replace(":", "_"): src
-    for src in _STARLARK_SRCS
+    for src in PUBLIC_BZL
 }
 
 bzl_srcs(
@@ -246,15 +140,10 @@ starlark_doc_extract(
     ] + _UPSTREAM_BZL,
 )
 
-public_bzl(
-    name = "public_bzl",
-    srcs = ["//:module_srcs"],
-)
-
 write_file(
     name = "public_labels",
     out = "public_labels.txt",
-    content = _STARLARK_SRCS + [""],
+    content = PUBLIC_BZL + [""],
     visibility = [
         "//docs:__pkg__",
         "//tools/ci:__pkg__",
@@ -267,19 +156,6 @@ filegroup(
 )
 
 rust_test(
-    name = "api_test",
-    size = "small",
-    srcs = ["api_test.rs"],
-    crate_root = "api_test.rs",
-    data = [":public_bzl"],
-    env = {
-        "DX_API_EXTRACTED": " ".join(_STARLARK_SRCS),
-        "DX_API_PUBLIC_BZL": "$(rootpaths :public_bzl)",
-    },
-    deps = ["//tools/testing:dx_testing"],
-)
-
-rust_test(
     name = "bzl_visibility_test",
     size = "small",
     srcs = [
@@ -289,7 +165,7 @@ rust_test(
     crate_root = "bzl_visibility_test.rs",
     data = ["@dx_test_tags_sources//:sources.json"],
     env = {
-        "DX_API_EXTRACTED": " ".join(_STARLARK_SRCS),
+        "DX_API_EXTRACTED": " ".join(PUBLIC_BZL),
         "DX_SOURCES_JSON": "$(rootpath @dx_test_tags_sources//:sources.json)",
     },
     deps = [
@@ -312,7 +188,7 @@ rust_test(
         "@dx_test_tags_sources//:sources.json",
     ],
     env = {
-        "DX_API_EXTRACTED": " ".join(_STARLARK_SRCS),
+        "DX_API_EXTRACTED": " ".join(PUBLIC_BZL),
         "DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)",
         "DX_SOURCES_JSON": "$(rootpath @dx_test_tags_sources//:sources.json)",
     },
@@ -332,7 +208,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "bzl_srcs.bzl",
-        "public_bzl.bzl",
+        "public_bzl_repo.bzl",
         "upstream_rules.bzl",
     ],
     tags = ["corpus"],

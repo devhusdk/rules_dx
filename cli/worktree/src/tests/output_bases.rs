@@ -215,32 +215,64 @@ fn a_base_taken_during_the_cleanup_stays(cleanup: Cleanup, late: Late) {
     drop(client);
 }
 
-#[test]
-fn no_cleanup_touches_a_base_that_a_client_or_server_takes_meanwhile() {
-    for cleanup in [
-        Cleanup::LowDiskFree,
-        Cleanup::LowDiskIdle,
-        Cleanup::LowDiskOrphan,
-        Cleanup::PruneFree,
-        Cleanup::PruneOrphan,
-        Cleanup::PruneSlot,
-        Cleanup::Release,
-        Cleanup::SweepFree,
-        Cleanup::SweepOrphan,
+fn every_base_taken_during_the_cleanup_stays(cleanup: Cleanup) {
+    for late in [
+        Late::Client,
+        Late::Container,
+        Late::ContainerServer,
+        Late::HiddenServer,
+        Late::NoProcessList,
+        Late::Server,
+        Late::UnreadServer,
+        Late::VirtualMachineServer,
     ] {
-        for late in [
-            Late::Client,
-            Late::Container,
-            Late::ContainerServer,
-            Late::HiddenServer,
-            Late::NoProcessList,
-            Late::Server,
-            Late::UnreadServer,
-            Late::VirtualMachineServer,
-        ] {
-            a_base_taken_during_the_cleanup_stays(cleanup, late);
-        }
+        a_base_taken_during_the_cleanup_stays(cleanup, late);
     }
+}
+
+#[test]
+fn low_disk_leaves_a_base_of_a_free_slot_that_is_taken_meanwhile() {
+    every_base_taken_during_the_cleanup_stays(Cleanup::LowDiskFree);
+}
+
+#[test]
+fn low_disk_leaves_a_base_of_an_idle_slot_that_is_taken_meanwhile() {
+    every_base_taken_during_the_cleanup_stays(Cleanup::LowDiskIdle);
+}
+
+#[test]
+fn low_disk_leaves_an_orphan_base_that_is_taken_meanwhile() {
+    every_base_taken_during_the_cleanup_stays(Cleanup::LowDiskOrphan);
+}
+
+#[test]
+fn prune_leaves_a_base_of_a_free_slot_that_is_taken_meanwhile() {
+    every_base_taken_during_the_cleanup_stays(Cleanup::PruneFree);
+}
+
+#[test]
+fn prune_leaves_an_orphan_base_that_is_taken_meanwhile() {
+    every_base_taken_during_the_cleanup_stays(Cleanup::PruneOrphan);
+}
+
+#[test]
+fn prune_leaves_a_base_of_a_slot_it_deletes_that_is_taken_meanwhile() {
+    every_base_taken_during_the_cleanup_stays(Cleanup::PruneSlot);
+}
+
+#[test]
+fn release_leaves_a_base_that_is_taken_meanwhile() {
+    every_base_taken_during_the_cleanup_stays(Cleanup::Release);
+}
+
+#[test]
+fn the_sweep_leaves_a_base_of_a_free_slot_that_is_taken_meanwhile() {
+    every_base_taken_during_the_cleanup_stays(Cleanup::SweepFree);
+}
+
+#[test]
+fn the_sweep_leaves_an_orphan_base_that_is_taken_meanwhile() {
+    every_base_taken_during_the_cleanup_stays(Cleanup::SweepOrphan);
 }
 
 #[derive(Clone, Copy, Debug)]

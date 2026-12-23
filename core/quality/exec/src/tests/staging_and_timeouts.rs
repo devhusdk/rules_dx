@@ -186,3 +186,19 @@ fn a_program_that_does_not_exist_fails_the_stage() {
         .expect_err("missing program");
     assert!(err.0.starts_with("fake: spawn: "), "{}", err.0);
 }
+
+#[test]
+fn a_tool_file_that_is_also_a_source_holds_the_text_of_the_round() {
+    let root = temp("config_source");
+    let config = root.join("cfg.toml");
+    fs::write(&config, "low").expect("config");
+    let mut only = stage(&["cfg.toml"], Some(fix("upper", 24_000)));
+    only.tool_files = vec![(
+        "cfg.toml".to_owned(),
+        config.to_str().expect("utf8").to_owned(),
+    )];
+    let capture = run_plan(&root, &plan(&root, &[("cfg.toml", "low")], vec![only]));
+    let codes: Vec<Option<i32>> = capture.runs.iter().map(|run| run.code).collect();
+    assert_eq!(capture.changed["cfg.toml"], "LOW");
+    assert_eq!(codes, [Some(1i32), Some(0i32)]);
+}

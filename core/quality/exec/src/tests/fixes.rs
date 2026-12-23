@@ -1,10 +1,13 @@
 use super::{command, fix, plan, run_plan, running, stage, step, temp};
 use crate::engine::ExecError;
 use crate::execute;
-use crate::schema::{Capture, CleanReport, Convergence, FixGroup, PathTool, Report, Results};
+use crate::schema::{
+    Capture, CleanReport, Convergence, FILES, FixGroup, PathTool, Report, Results, SCRATCH,
+};
 use alloc::collections::BTreeMap;
 use dx_testing::fake_tool;
 use std::env;
+use std::fs;
 
 #[test]
 fn a_match_newlines_fix_keeps_a_file_without_carriage_returns_without_them() {
@@ -452,4 +455,51 @@ fn a_stage_without_check_runs_still_fixes() {
         capture.changed,
         BTreeMap::from([("a.toml".to_owned(), "LOW".to_owned())])
     );
+}
+
+#[test]
+fn a_config_that_is_also_checked_stays_staged_for_the_files_fixed_without_it() {
+    let copy = || {
+        running(vec![
+            fake_tool(),
+            "copy".to_owned(),
+            format!("{SCRATCH}/cfg.toml"),
+            FILES.to_owned(),
+        ])
+    };
+    let mut one_by_one = fix("copy", 24_000);
+    one_by_one.command = copy();
+    one_by_one.results.codes = vec![0, 64];
+    let mut grouped = fix("upper", 24_000);
+    grouped.groups = vec![
+        FixGroup {
+            command: copy(),
+            files: vec!["z.toml".to_owned()],
+        },
+        FixGroup {
+            command: command("upper"),
+            files: vec!["cfg.toml".to_owned()],
+        },
+    ];
+    for (name, fixer, config_after) in [
+        ("per_file_fallback", one_by_one, "low"),
+        ("later_round", grouped, "LOW"),
+    ] {
+        let root = temp(name);
+        let config = root.join("cfg.toml");
+        fs::write(&config, "low").expect("config");
+        let mut only = stage(&["cfg.toml", "z.toml"], Some(fixer));
+        only.checks = Vec::new();
+        only.tool_files = vec![(
+            "cfg.toml".to_owned(),
+            config.to_str().expect("utf8").to_owned(),
+        )];
+        let texts = [("cfg.toml", "low"), ("z.toml", "old")];
+        let capture = run_plan(&root, &plan(&root, &texts, vec![only]));
+        let after = |file: &str| capture.changed.get(file).map_or("low", String::as_str);
+        assert_eq!(capture.convergence, Convergence::Stable, "{name}");
+        assert_eq!(after("cfg.toml"), config_after, "{name}");
+        assert_eq!(after("z.toml"), config_after, "{name}");
+        assert!(capture.changed.contains_key("z.toml"), "{name}");
+    }
 }

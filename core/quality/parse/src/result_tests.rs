@@ -1,21 +1,80 @@
-use super::*;
-use crate::synthetic::{
-    PRODUCER, apply_synthetic, file, run_pipeline, run_pipeline_with, stage, texts,
+use crate::outcome::{FileInput, RunnerError, StageSpec, assemble};
+use crate::session::run_stages_with;
+use core::cell::{Cell, RefCell};
+use dx_digest::blake3 as digest;
+use quality_result::proto::{
+    Capability, Convergence, Diagnostic, FileEdits, QualityResult, Severity,
 };
-use quality_parse::outcome::assemble;
-use quality_result::{
-    encode_validated,
-    proto::{Capability, Diagnostic, FileEdits, QualityResult},
-};
+use quality_result::{MAX_COMPLETED_ROUNDS, encode_validated};
+use std::collections::BTreeMap;
 
-const FLIP_B: fn(&str, &str, &str) -> String = |_, path, text| {
-    match (path, text) {
-        ("a", _) => "GOOD",
-        (_, "a") => "b",
-        _ => "a",
+type Texts = BTreeMap<String, String>;
+
+const PRODUCER: &str = "//core/quality:test";
+
+fn stage(tool: &str, sources: &[&str]) -> StageSpec {
+    StageSpec {
+        class_ids: vec!["rust".to_owned()],
+        source_paths: sources.iter().map(ToString::to_string).collect(),
+        tool_id: tool.to_owned(),
     }
-    .to_owned()
-};
+}
+
+fn texts(files: &[(&str, &str)]) -> Texts {
+    files
+        .iter()
+        .map(|&(path, body)| (path.to_owned(), body.to_owned()))
+        .collect()
+}
+
+fn file(path: &str, body: &str) -> FileInput {
+    FileInput {
+        bytes: body.as_bytes().to_vec(),
+        path: path.to_owned(),
+    }
+}
+
+fn findings(tool_id: &str, files: &Texts) -> Vec<Diagnostic> {
+    let (needle, severity) = match tool_id {
+        "lint-a" => ("BAD", Severity::Warning),
+        _ => ("FAIL", Severity::Error),
+    };
+    files
+        .iter()
+        .flat_map(|(path, text)| {
+            text.match_indices(needle)
+                .map(move |(offset, _)| Diagnostic {
+                    end_byte: u64::try_from(offset + needle.len()).ok(),
+                    message: format!("found {needle}"),
+                    path: path.clone(),
+                    severity: i32::from(severity),
+                    start_byte: u64::try_from(offset).ok(),
+                    tool_id: tool_id.to_owned(),
+                    ..Diagnostic::default()
+                })
+        })
+        .collect()
+}
+
+fn result_of(
+    stages: &[StageSpec],
+    files: &[FileInput],
+    fixed: &[(&str, &str)],
+    ended: (u32, Convergence),
+) -> QualityResult {
+    let result = run_stages_with(
+        PRODUCER,
+        "lint",
+        stages,
+        (files, &[], &[]),
+        |tool| ["lint-a", "lint-b"].contains(&tool),
+        |_, _| Ok((texts(fixed), ended.0, ended.1)),
+        |call| Ok(findings(&call.stage.tool_id, call.files)),
+    )
+    .unwrap();
+    drop(encode_validated(&result).unwrap());
+    result
+}
 
 fn splice(original: &str, edits: &FileEdits) -> String {
     let mut out = original.as_bytes().to_vec();
@@ -56,20 +115,12 @@ fn replacements_turn_every_changed_file_into_its_fixed_text() {
             "\u{129}\n",
         ),
     ] {
-        let files = [file("b", original), file("a", "same\n"), file("c", "BAD")];
-        let result = run_pipeline_with(
-            (PRODUCER, "lint"),
+        let result = result_of(
             &[stage("lint-a", &["c", "a", "b"])],
-            &files,
-            |_, path, text| match path {
-                "a" => text.to_owned(),
-                "b" => fixed.to_owned(),
-                _ => "GOOD".to_owned(),
-            },
-            |_| {},
-        )
-        .unwrap();
-        drop(encode_validated(&result).unwrap_or_else(|err| panic!("{name}: {err}")));
+            &[file("b", original), file("a", "same\n"), file("c", "BAD")],
+            &[("a", "same\n"), ("b", fixed), ("c", "GOOD")],
+            (2, Convergence::Stable),
+        );
         let applied: Vec<(&str, String)> = result
             .replacements
             .iter()
@@ -101,22 +152,12 @@ fn replacements_turn_every_changed_file_into_its_fixed_text() {
 
 #[test]
 fn a_finding_is_fixable_only_when_the_fix_removes_it() {
-    let stages = [stage("lint-a", &["a", "b", "c"]), stage("lint-b", &["b"])];
-    let files = [file("a", "BAD"), file("b", "BAD FAIL"), file("c", "BAD")];
-    let result = run_pipeline_with(
-        (PRODUCER, "lint"),
-        &stages,
-        &files,
-        |tool, path, text| {
-            if path == "c" {
-                text.to_owned()
-            } else {
-                apply_synthetic(tool, path, text)
-            }
-        },
-        |_| {},
-    )
-    .unwrap();
+    let result = result_of(
+        &[stage("lint-a", &["a", "b", "c"]), stage("lint-b", &["b"])],
+        &[file("a", "BAD"), file("b", "BAD FAIL"), file("c", "BAD")],
+        &[("a", "GOOD"), ("b", "GOOD FAIL"), ("c", "BAD")],
+        (2, Convergence::Stable),
+    );
     assert_eq!(
         reasons(&result),
         [
@@ -175,55 +216,63 @@ fn a_finding_that_went_away_counts_as_fixed_only_in_a_changed_file() {
 
 #[test]
 fn an_unstable_fix_changes_no_file() {
-    let stages = [stage("lint-a", &["a", "b"])];
-    let files = [file("a", "BAD"), file("b", "a")];
-    for (name, capability, fixer, rounds, convergence) in [
-        ("oscillation", "lint", FLIP_B, 3, Convergence::Oscillation),
-        (
-            "a new state every round",
-            "format",
-            |_, _, text| format!("{text}x"),
-            MAX_COMPLETED_ROUNDS,
-            Convergence::IterationLimit,
-        ),
-        (
-            "a change in the only round of a type check",
-            "typecheck",
-            apply_synthetic,
-            1,
-            Convergence::IterationLimit,
-        ),
+    for ended in [
+        (3, Convergence::Oscillation),
+        (MAX_COMPLETED_ROUNDS, Convergence::IterationLimit),
     ] {
-        let result =
-            run_pipeline_with((PRODUCER, capability), &stages, &files, fixer, |_| {}).unwrap();
-        drop(encode_validated(&result).unwrap_or_else(|err| panic!("{name}: {err}")));
-        assert_eq!(result.completed_rounds, rounds, "{name}");
-        assert_eq!(result.convergence, i32::from(convergence), "{name}");
-        assert_eq!(result.replacements, Vec::<FileEdits>::new(), "{name}");
-        assert_eq!(reasons(&result), [("a", false, "unstable")], "{name}");
+        let result = result_of(
+            &[stage("lint-a", &["a", "b"])],
+            &[file("a", "BAD"), file("b", "a")],
+            &[("a", "GOOD"), ("b", "ax")],
+            ended,
+        );
+        assert_eq!(
+            (result.completed_rounds, result.convergence),
+            (ended.0, i32::from(ended.1))
+        );
+        assert_eq!(result.replacements, Vec::<FileEdits>::new(), "{ended:?}");
+        assert_eq!(reasons(&result), [("a", false, "unstable")], "{ended:?}");
     }
 }
 
 #[test]
 fn files_are_checked_again_only_after_a_fix_changed_one() {
     let stages = [stage("lint-a", &["a"]), stage("lint-b", &["b"])];
-    for (body, calls) in [
-        ("ok", vec![(0, false), (1, false)]),
-        ("BAD", vec![(0, false), (1, false), (0, true), (1, true)]),
+    for (body, fixed, calls) in [
+        ("ok", "ok", vec![(0, false), (1, false)]),
+        (
+            "BAD",
+            "GOOD",
+            vec![(0, false), (1, false), (0, true), (1, true)],
+        ),
     ] {
-        let mut seen = Vec::new();
-        let result = run_pipeline_with(
-            (PRODUCER, "lint"),
+        let seen = RefCell::new(Vec::new());
+        let result = run_stages_with(
+            PRODUCER,
+            "lint",
             &stages,
-            &[file("a", body), file("b", "FAIL")],
-            apply_synthetic,
-            |call| seen.push((call.index, call.recheck)),
+            (&[file("a", body), file("b", "FAIL")], &[], &[]),
+            |_| true,
+            |_, _| {
+                Ok((
+                    texts(&[("a", fixed), ("b", "FAIL")]),
+                    2,
+                    Convergence::Stable,
+                ))
+            },
+            |call| {
+                seen.borrow_mut().push((call.index, call.recheck));
+                Ok(findings(&call.stage.tool_id, call.files))
+            },
         )
         .unwrap();
-        assert_eq!(seen, calls, "{body}");
-        let left: Vec<&Diagnostic> = result.terminal_diagnostics.iter().collect();
-        assert_eq!(left.len(), 1, "{body}");
-        assert_eq!(left[0].message, "found FAIL", "{body}");
+        assert_eq!(seen.into_inner(), calls, "{body}");
+        let left: Vec<&str> = result
+            .terminal_diagnostics
+            .iter()
+            .map(|item| item.message.as_str())
+            .collect();
+        assert_eq!(left, ["found FAIL"], "{body}");
     }
 }
 
@@ -232,11 +281,24 @@ fn the_result_does_not_depend_on_the_order_of_the_inputs() {
     let files = [file("a", "BAD FAIL"), file("b", "FAIL BAD")];
     let reversed = [files[1].clone(), files[0].clone()];
     let stages = [stage("lint-a", &["a", "b"]), stage("lint-b", &["a", "b"])];
-    let first = run_pipeline("lint", &stages, &files).unwrap();
-    assert_eq!(first.initial_diagnostics.len(), 4);
-    assert_eq!(run_pipeline("lint", &stages, &reversed).unwrap(), first);
+    let run = |given: &[StageSpec], inputs: &[FileInput]| {
+        result_of(
+            given,
+            inputs,
+            &[("a", "GOOD FAIL"), ("b", "FAIL GOOD")],
+            (2, Convergence::Stable),
+        )
+    };
+    let first = run(&stages, &files);
+    let paths: Vec<&str> = first
+        .initial_diagnostics
+        .iter()
+        .map(|item| item.path.as_str())
+        .collect();
+    assert_eq!(paths, ["a", "a", "b", "b"]);
+    assert_eq!(run(&stages, &reversed), first);
     let swapped = [stage("lint-b", &["b", "a"]), stage("lint-a", &["b", "a"])];
-    let second = run_pipeline("lint", &swapped, &files).unwrap();
+    let second = run(&swapped, &files);
     assert_eq!(
         QualityResult {
             stages: first.stages.clone(),
@@ -247,7 +309,7 @@ fn the_result_does_not_depend_on_the_order_of_the_inputs() {
 }
 
 #[test]
-fn a_malformed_request_is_refused_before_any_tool_runs() {
+fn a_malformed_request_is_refused_before_any_stage_is_read() {
     let good = || vec![stage("lint-a", &["a"])];
     let with = |edit: fn(&mut StageSpec)| {
         let mut stages = good();
@@ -323,10 +385,24 @@ fn a_malformed_request_is_refused_before_any_tool_runs() {
             RunnerError::MissingFile { path: path() },
         ),
     ] {
-        let mut ran = false;
-        let outcome = run_pipeline_with(target, &stages, &files, apply_synthetic, |_| ran = true);
+        let ran = Cell::new(false);
+        let outcome = run_stages_with(
+            target.0,
+            target.1,
+            &stages,
+            (&files, &[], &[]),
+            |tool| tool == "lint-a",
+            |initial, _| {
+                ran.set(true);
+                Ok((initial.clone(), 1, Convergence::Stable))
+            },
+            |_| {
+                ran.set(true);
+                Ok(Vec::new())
+            },
+        );
         assert_eq!(outcome, Err(error));
-        assert!(!ran, "{outcome:?}");
+        assert!(!ran.get(), "{outcome:?}");
     }
 }
 

@@ -1,6 +1,8 @@
 use super::check_runs::CHECK_ONLY;
+use super::fixtures::scratch_path;
 use super::shard::{Shard, exit, wrote};
 use super::tool_case::ToolCase;
+use quality_exec::schema::SCRATCH;
 use quality_result::proto::Severity::{Error, Warning};
 
 const TYPECHECK: Shard = Shard {
@@ -212,4 +214,17 @@ fn a_made_config_names_the_dependencies_and_the_limits_of_the_run() {
             assert!(text.contains(part), "{part}: {text}");
         }
     }
+}
+
+#[test]
+fn phpstan_writes_its_config_and_its_cache_in_the_scratch() {
+    let planned = PHPSTAN.shard.planned();
+    let check = planned.check();
+    let [(path, text)] = check.make_files.as_slice() else {
+        panic!("{:?}", check.make_files);
+    };
+    let cache = scratch_path(SCRATCH, ".dx-phpstan/tmp");
+    assert_eq!(*path, scratch_path(SCRATCH, ".dx-phpstan/dx.neon"));
+    assert!(text.contains(&format!("tmpDir: '{cache}'")), "{text}");
+    assert!(check.make_dirs.contains(&cache), "{:?}", check.make_dirs);
 }

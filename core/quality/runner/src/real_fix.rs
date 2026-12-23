@@ -628,40 +628,6 @@ impl RealBackend {
         ))
     }
 
-    #[cfg(test)]
-    pub(crate) fn apply_fix(
-        &self,
-        tool_id: &str,
-        path: &str,
-        text: &str,
-        capability: &str,
-    ) -> Result<String, RunnerError> {
-        self.apply_fix_in_context(tool_id, path, text, capability, &BTreeSet::new())
-    }
-
-    #[cfg(test)]
-    pub(crate) fn apply_fix_in_context(
-        &self,
-        tool_id: &str,
-        path: &str,
-        text: &str,
-        capability: &str,
-        known: &BTreeSet<String>,
-    ) -> Result<String, RunnerError> {
-        let stage = StageSpec {
-            class_ids: Vec::new(),
-            source_paths: vec![path.to_owned()],
-            tool_id: tool_id.to_owned(),
-        };
-        let current = BTreeMap::from([(path.to_owned(), text.to_owned())]);
-        let mut session = FixSession::new(self, capability, known);
-        let mut fixed = session.fix(0, &stage, &current, &stage.source_paths)?;
-        session.close()?;
-        fixed.remove(path).ok_or_else(|| RunnerError::MissingFile {
-            path: path.to_owned(),
-        })
-    }
-
     fn build_fix_invocation(
         &self,
         spec: &FixSpec,

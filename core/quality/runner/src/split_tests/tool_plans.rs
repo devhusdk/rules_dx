@@ -4,7 +4,7 @@ use super::fixtures::{
     scratch_path, stable, tool_request, tool_staged_args,
 };
 use super::plan_parse::bind_config;
-use super::routes::{CLIPPY_FIXES, FIX_ROUTES, UPSTREAM_ONLY};
+use super::routes::{FIX_ROUTES, UPSTREAM_ONLY};
 use super::tools::{ACTIONLINT, DEADNIX, NOTEBOOK_OUTPUTS, SELENE, SORBET, TAPLO, TYPOS, ZIZMOR};
 use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec::schema::{CleanReport, Convergence, EXECROOT, Plan, Runfiles, SCRATCH};
@@ -404,52 +404,6 @@ fn upstream_request(case: &Upstream) -> Request {
     )
 }
 
-pub(super) fn full_runner_result(root: &Path, request: &Path) -> QualityResult {
-    let out = root.join("full.pb");
-    let mut args = vec!["--output".to_owned(), out.to_str().unwrap().to_owned()];
-    args.extend(request_flags(request.to_str().unwrap()));
-    let invocation = crate::entry::invocations(&args, &["--output"])
-        .unwrap()
-        .remove(0);
-    crate::entry::run_request(
-        &invocation.request,
-        out.to_str().unwrap(),
-        Some("core"),
-        quality_spawn::spawn,
-    )
-    .unwrap();
-    decode_validated(&fs::read(out).unwrap()).unwrap()
-}
-
-#[test]
-fn upstream_rows_plan_no_command_and_parse_what_the_full_runner_reports() {
-    for case in UPSTREAM_ONLY {
-        let (fixture, planned) = plan_fixture(upstream_request(case));
-        let stage = &planned.stages[0];
-        assert!(stage.checks.is_empty(), "{}", case.id);
-        assert!(stage.fix.is_none(), "{}", case.id);
-        assert!(stage.tool_files.is_empty(), "{}", case.id);
-        let split = parsed(&fixture, &stable(Vec::new()))
-            .unwrap_or_else(|error| panic!("{}: {error}", case.id));
-        let full = full_runner_result(&fixture.root, &fixture.request);
-        assert!(
-            !full.initial_diagnostics.is_empty(),
-            "{} reports nothing",
-            case.id
-        );
-        assert_eq!(
-            split.initial_diagnostics, full.initial_diagnostics,
-            "{}",
-            case.id
-        );
-        assert_eq!(
-            split.terminal_diagnostics, full.terminal_diagnostics,
-            "{}",
-            case.id
-        );
-    }
-}
-
 pub(super) fn upstream_only_result(root: &Path, request: &Path) -> QualityResult {
     let out = root.join("upstream.pb");
     let mut args = owned_args(&["--output", out.to_str().unwrap(), "--shard", "core"]);
@@ -463,24 +417,49 @@ fn owned_args(items: &[&str]) -> Vec<String> {
 }
 
 #[test]
-fn the_upstream_only_entry_writes_the_result_of_the_full_runner_for_every_upstream_tool() {
+fn every_upstream_tool_plans_no_command_and_both_entries_report_its_findings() {
     let covered: BTreeSet<&str> = UPSTREAM_ONLY.iter().map(|case| case.id).collect();
     let missing: Vec<&str> = crate::real::upstream_only_tools()
         .into_iter()
         .filter(|tool| !covered.contains(tool))
         .collect();
     assert_eq!(missing, Vec::<&str>::new());
-    let cases = UPSTREAM_ONLY
-        .iter()
-        .map(|case| (case, false))
-        .chain([(&CLIPPY_FIXES, false), (&CLIPPY_FIXES, true)]);
-    for (case, unsafe_fixes) in cases {
-        let (_dir, root, request) = upstream_request(case);
-        edited(&request, |doc| doc["unsafe_fixes"] = json!(unsafe_fixes));
+    for case in UPSTREAM_ONLY {
+        let (fixture, planned) = plan_fixture(upstream_request(case));
+        let stage = &planned.stages[0];
+        assert!(stage.checks.is_empty(), "{}", case.id);
+        assert!(stage.fix.is_none(), "{}", case.id);
+        assert!(stage.tool_files.is_empty(), "{}", case.id);
+        let result = parsed(&fixture, &stable(Vec::new()))
+            .unwrap_or_else(|error| panic!("{}: {error}", case.id));
+        let [found] = result.initial_diagnostics.as_slice() else {
+            panic!("{}: {result:?}", case.id);
+        };
+        let (rule, severity, message, bytes) = case.found;
         assert_eq!(
-            upstream_only_result(&root, &request),
-            full_runner_result(&root, &request),
-            "{} with unsafe fixes {unsafe_fixes}",
+            (
+                found.tool_id.as_str(),
+                found.path.as_str(),
+                found.rule_id.as_str(),
+                found.severity,
+                found.message.as_str(),
+                (found.start_byte, found.end_byte),
+            ),
+            (
+                case.id,
+                case.file,
+                rule,
+                i32::from(severity),
+                message,
+                (Some(bytes.0), Some(bytes.1)),
+            )
+        );
+        assert_eq!(result.terminal_diagnostics.len(), 1, "{}", case.id);
+        assert_eq!(result.replacements, [], "{}", case.id);
+        assert_eq!(
+            upstream_only_result(&fixture.root, &fixture.request),
+            result,
+            "{}",
             case.id
         );
     }

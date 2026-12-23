@@ -7,16 +7,6 @@ mod real;
 pub mod request;
 pub mod split;
 
-#[cfg(test)]
-#[path = "lib_convergence.rs"]
-mod lib_convergence;
-#[cfg(test)]
-#[path = "lib_pipeline.rs"]
-mod lib_pipeline;
-#[cfg(test)]
-#[path = "lib_synthetic.rs"]
-pub(crate) mod synthetic;
-
 use alloc::collections::{BTreeMap, BTreeSet};
 use std::collections::HashSet;
 

@@ -57,7 +57,7 @@ pub(super) fn found_in(id: &str, diagnostics: &[Diagnostic]) -> Vec<(String, Str
         .collect()
 }
 
-fn wanted(found: &[Found]) -> Vec<(String, String, i32, String)> {
+pub(super) fn wanted(found: &[Found]) -> Vec<(String, String, i32, String)> {
     found
         .iter()
         .map(|&(path, rule, severity, message)| {

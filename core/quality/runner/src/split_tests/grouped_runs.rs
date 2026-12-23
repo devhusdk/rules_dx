@@ -7,6 +7,8 @@ use quality_exec::schema::SCRATCH;
 use quality_result::proto::Severity;
 use serde_json::json;
 
+const REDOCLY_UNSUPPORTED: &str = "validating api/openapi.yaml...\nSomething went wrong when processing api/openapi.yaml:\n\n  - Unsupported specification\n\n";
+
 const TYPECHECK: Shard = Shard {
     capability: "typecheck",
     class: "",
@@ -146,20 +148,19 @@ fn sqlfluff_format_checks_only_the_format_rules_and_rewrites_the_files() {
 }
 
 #[test]
-fn sqlfluff_fails_on_a_file_whose_inline_directive_loads_a_library() {
+fn sqlfluff_has_no_plan_for_a_file_whose_inline_directive_loads_a_library() {
     const FILES: Texts = &[(
         "db/a.sql",
         "-- sqlfluff:templater:jinja:library_path:/some/dir\nselect a from t\n",
     )];
     for shard in [FORMAT_SQL, SQLFLUFF.shard] {
-        let planned = Shard {
+        let error = Shard {
             files: FILES,
             ..shard
         }
-        .planned();
-        let error = planned.checked(&[exit(0, "[]", "")]).unwrap_err();
+        .refused();
         assert!(
-            error.contains("inline sqlfluff directive"),
+            error.contains("inline sqlfluff directive") && error.contains("(in db/a.sql)"),
             "{}: {error}",
             shard.capability
         );
@@ -356,14 +357,26 @@ fn redocly_places_a_fragment_finding_on_the_root() {
 
 #[test]
 fn redocly_reports_a_spec_it_cannot_resolve_by_that_reason_alone() {
-    for (files, rule) in [
+    let unsupported = exit(1, "", REDOCLY_UNSUPPORTED);
+    let unparsed = exit(
+        1,
+        "",
+        "validating api/openapi.yaml...\nFailed to parse API description at api/openapi.yaml:\n\n  - deficient indentation in \"${scratch}/api/openapi.yaml\" (2:1)\n\n",
+    );
+    for (files, out, rule) in [
         (
             &[("api/openapi.yaml", "swagger: '2.0'\n")],
+            REDOCLY.dirty,
             "dx/api-spec-root",
         ),
-        (&[("api/openapi.yaml", "info: {}\n")], "dx/api-spec-root"),
+        (
+            &[("api/openapi.yaml", "info: {}\n")],
+            unsupported,
+            "dx/api-spec-root",
+        ),
         (
             &[("api/openapi.yaml", "openapi: [3\n")],
+            unparsed,
             "dx/api-spec-syntax",
         ),
         (
@@ -371,6 +384,7 @@ fn redocly_reports_a_spec_it_cannot_resolve_by_that_reason_alone() {
                 "api/openapi.yaml",
                 "openapi: 3.1.0\nx:\n  $ref: https://example.com/a.yaml\n",
             )],
+            REDOCLY.dirty,
             "dx/api-spec-remote-ref",
         ),
         (
@@ -378,6 +392,7 @@ fn redocly_reports_a_spec_it_cannot_resolve_by_that_reason_alone() {
                 "api/openapi.yaml",
                 "openapi: 3.1.0\nx:\n  $ref: missing.yaml\n",
             )],
+            REDOCLY.dirty,
             "dx/api-spec-unresolved-ref",
         ),
     ] {
@@ -386,12 +401,24 @@ fn redocly_reports_a_spec_it_cannot_resolve_by_that_reason_alone() {
             ..REDOCLY.shard
         }
         .planned();
-        let found = planned.checked(&[REDOCLY.dirty]).unwrap();
+        let found = planned.checked(&[out]).unwrap();
         let rules: Vec<(String, String)> = found_in("redocly", &found.initial_diagnostics)
             .into_iter()
             .map(|entry| (entry.0, entry.1))
             .collect();
         assert_eq!(rules, [("api/openapi.yaml".to_owned(), rule.to_owned())]);
+    }
+}
+
+#[test]
+fn redocly_fails_when_it_reports_nothing_about_a_spec_that_resolves() {
+    let planned = REDOCLY.shard.planned();
+    for (stderr, wanted) in [
+        (REDOCLY_UNSUPPORTED, "Unsupported specification"),
+        ("An unexpected error occurred.\n", "without a report"),
+    ] {
+        let error = planned.checked(&[exit(1, "", stderr)]).unwrap_err();
+        assert!(error.contains(wanted), "{error}");
     }
 }
 

@@ -8,17 +8,6 @@ use quality_parse::session::{StageCall, run_stages_with};
 use quality_result::proto::{Diagnostic, QualityResult};
 
 impl RealBackend {
-    #[cfg(test)]
-    #[inline]
-    pub(crate) fn diagnose(
-        &self,
-        tool_id: &str,
-        capability: &str,
-        files: &BTreeMap<String, String>,
-    ) -> Result<Vec<Diagnostic>, RunnerError> {
-        self.diagnose_with_siblings(tool_id, capability, files, &BTreeMap::new())
-    }
-
     #[inline]
     pub(crate) fn diagnose_with_resolve(
         &self,
@@ -57,30 +46,6 @@ impl RealBackend {
             call.resolve,
         )
     }
-
-    #[cfg(test)]
-    #[inline]
-    pub(crate) fn diagnose_with_siblings(
-        &self,
-        tool_id: &str,
-        capability: &str,
-        files: &BTreeMap<String, String>,
-        siblings: &BTreeMap<String, String>,
-    ) -> Result<Vec<Diagnostic>, RunnerError> {
-        self.diagnose_with_resolve(tool_id, capability, files, siblings, &BTreeMap::new())
-    }
-}
-
-#[cfg(test)]
-#[inline]
-pub(crate) fn run_real_pipeline(
-    producer: &str,
-    capability: &str,
-    stages: &[StageSpec],
-    files: &[FileInput],
-    backend: &RealBackend,
-) -> Result<QualityResult, RunnerError> {
-    run_real_pipeline_with_siblings(producer, capability, stages, files, &[], backend)
 }
 
 #[inline]
@@ -97,19 +62,6 @@ pub(crate) fn run_real_pipeline_with_resolve(
         producer, capability, stages, files, siblings, resolve, backend,
     )
     .map_err(|err| backend.located(err))
-}
-
-#[cfg(test)]
-#[inline]
-pub(crate) fn run_real_pipeline_with_siblings(
-    producer: &str,
-    capability: &str,
-    stages: &[StageSpec],
-    files: &[FileInput],
-    siblings: &[FileInput],
-    backend: &RealBackend,
-) -> Result<QualityResult, RunnerError> {
-    run_real_pipeline_with_resolve(producer, capability, stages, files, siblings, &[], backend)
 }
 
 fn run_stages(

@@ -1,13 +1,13 @@
 use super::fixtures::{Fixture, Tool, check_argv, edited, parsed, planned_from, tool_request};
 use super::plan_parse::bind_config;
 use super::routes::COMPILE_SOURCE;
-use super::tool_plans::full_runner_result;
+use super::tool_case::{Found, found_in, wanted};
 use crate::entry::SourcePaths;
 use crate::request::RequestTool;
 use crate::split::tool_paths;
 use quality_exec::schema::{Capture, Plan};
 use quality_preflight::terraform_preflight::SUBCOMMAND;
-use quality_result::proto::QualityResult;
+use quality_result::proto::{QualityResult, Severity};
 use serde_json::json;
 use std::env;
 use std::fs;
@@ -72,11 +72,11 @@ fn helm_chart_request(
     (dir, root, request)
 }
 
-fn split_and_full(
+fn executed(
     dir: dx_test_scratch::TempDir,
     root: PathBuf,
     request: PathBuf,
-) -> (QualityResult, QualityResult, Plan) {
+) -> (QualityResult, Plan) {
     let (plan_path, planned) = planned_from(&root, &request);
     let capture_path = root.join("capture.json");
     quality_exec::run_files(
@@ -93,14 +93,12 @@ fn split_and_full(
         root,
     };
     let ran = Capture::from_json(&fs::read(&capture_path).unwrap()).unwrap();
-    let split = parsed(&fixture, &ran).unwrap();
-    let full = full_runner_result(&fixture.root, &fixture.request);
-    (split, full, planned)
+    (parsed(&fixture, &ran).unwrap(), planned)
 }
 
-fn helm_results(chart_yaml: &str, kubeconform: &str) -> (QualityResult, QualityResult, Plan) {
+fn helm_result(chart_yaml: &str, kubeconform: &str) -> (QualityResult, Plan) {
     let (dir, root, request) = helm_chart_request(chart_yaml, kubeconform);
-    split_and_full(dir, root, request)
+    executed(dir, root, request)
 }
 
 const CHART_YAML: &str = "name: renamed\nversion: 0.1.0\n";
@@ -108,15 +106,14 @@ const CHART_YAML: &str = "name: renamed\nversion: 0.1.0\n";
 #[test]
 fn helm_plans_only_lint_for_a_library_chart() {
     let library = format!("{CHART_YAML}type: library\n");
-    let (split, full, planned) = helm_results(&library, "kubeconform-invalid");
+    let (result, planned) = helm_result(&library, "kubeconform-invalid");
     assert_eq!(planned.stages[0].checks.len(), 1);
-    assert_eq!(full.initial_diagnostics, Vec::new());
-    assert_eq!(split.initial_diagnostics, Vec::new());
+    assert_eq!(result.initial_diagnostics, []);
 }
 
 #[test]
-fn helm_checks_the_rendered_documents_exec_splits_as_the_full_runner_does() {
-    let (split, full, planned) = helm_results(CHART_YAML, "kubeconform-invalid");
+fn helm_checks_the_documents_exec_splits_from_the_template_output() {
+    let (result, planned) = helm_result(CHART_YAML, "kubeconform-invalid");
     let steps = &planned.stages[0].checks;
     assert_eq!(steps.len(), 3, "lint, template and the document check");
     assert!(steps[1].stdout_to.is_some(), "the template output is kept");
@@ -125,15 +122,26 @@ fn helm_checks_the_rendered_documents_exec_splits_as_the_full_runner_does() {
         "{:?}",
         steps[2]
     );
-    assert!(
-        !full.initial_diagnostics.is_empty(),
-        "the full runner reports the invalid document"
+    assert_found(
+        &result,
+        "helm",
+        &[
+            (
+                "charts/app/Chart.yaml",
+                "invalid",
+                Severity::Error,
+                "rendered charts/sub/templates/x.yaml: /spec/replicas: expected integer, but got string",
+            ),
+            (
+                "charts/app/templates/deploy.yaml",
+                "invalid",
+                Severity::Error,
+                "/spec/replicas: expected integer, but got string",
+            ),
+        ],
     );
-    assert_eq!(split.initial_diagnostics, full.initial_diagnostics);
-    assert_eq!(split.terminal_diagnostics, full.terminal_diagnostics);
-    let (clean_split, clean_full, _planned) = helm_results(CHART_YAML, "kubeconform-clean");
-    assert_eq!(clean_full.initial_diagnostics, Vec::new());
-    assert_eq!(clean_split.initial_diagnostics, Vec::new());
+    let (clean, _) = helm_result(CHART_YAML, "kubeconform-clean");
+    assert_eq!(clean.initial_diagnostics, []);
 }
 
 fn stub_binary(root: &Path, mode: &str) -> PathBuf {
@@ -142,20 +150,13 @@ fn stub_binary(root: &Path, mode: &str) -> PathBuf {
     dx_testing::stub_tool(&dir, mode)
 }
 
-fn assert_same_findings(split: &QualityResult, full: &QualityResult, id: &str) {
-    assert!(
-        !full.initial_diagnostics.is_empty(),
-        "{id}: the full runner reports nothing"
-    );
-    assert_eq!(split.initial_diagnostics, full.initial_diagnostics, "{id}");
-    assert_eq!(
-        split.terminal_diagnostics, full.terminal_diagnostics,
-        "{id}"
-    );
+fn assert_found(result: &QualityResult, id: &str, found: &[Found]) {
+    assert_eq!(found_in(id, &result.initial_diagnostics), wanted(found));
+    assert_eq!(found_in(id, &result.terminal_diagnostics), wanted(found));
 }
 
 #[test]
-fn opa_typecheck_reports_through_plan_and_parse_what_the_full_runner_reports() {
+fn opa_typecheck_reports_what_it_prints_to_stderr() {
     let opa = Tool {
         class: "rego",
         file: "policy/a.rego",
@@ -166,14 +167,23 @@ fn opa_typecheck_reports_through_plan_and_parse_what_the_full_runner_reports() {
     edited(&request, |doc| {
         doc["tools"]["opa"]["binary"] = json!(binary.to_str().unwrap());
     });
-    let (split, full, planned) = split_and_full(dir, root, request);
+    let (result, planned) = executed(dir, root, request);
     let argv = check_argv(&planned);
     assert_eq!(argv.get(1).map(String::as_str), Some("check"), "{argv:?}");
-    assert_same_findings(&split, &full, "opa");
+    assert_found(
+        &result,
+        "opa",
+        &[(
+            "policy/a.rego",
+            "rego_type_error",
+            Severity::Error,
+            "undefined function data.lib.nope",
+        )],
+    );
 }
 
 #[test]
-fn graphql_eslint_typecheck_plans_the_typecheck_flag_and_matches_the_full_runner() {
+fn graphql_eslint_typecheck_passes_the_typecheck_flag() {
     let graphql = Tool {
         class: "graphql",
         file: "api/a.graphql",
@@ -185,10 +195,19 @@ fn graphql_eslint_typecheck_plans_the_typecheck_flag_and_matches_the_full_runner
     edited(&request, |doc| {
         doc["tools"]["graphql_eslint"]["binary"] = json!(binary.to_str().unwrap());
     });
-    let (split, full, planned) = split_and_full(dir, root, request);
+    let (result, planned) = executed(dir, root, request);
     let argv = check_argv(&planned);
     assert!(argv.iter().any(|arg| arg == "--typecheck"), "{argv:?}");
-    assert_same_findings(&split, &full, "graphql_eslint");
+    assert_found(
+        &result,
+        "graphql_eslint",
+        &[(
+            "api/a.graphql",
+            "@graphql-eslint/fields-on-correct-type",
+            Severity::Error,
+            "Cannot query field",
+        )],
+    );
 }
 
 #[test]
@@ -206,7 +225,7 @@ fn graphql_eslint_lint_does_not_plan_the_typecheck_flag() {
 }
 
 #[test]
-fn terraform_typecheck_validates_each_module_and_matches_the_full_runner() {
+fn terraform_typecheck_validates_each_module_after_its_preflight() {
     let terraform = Tool {
         class: "terraform",
         file: "mod/main.tf",
@@ -223,14 +242,23 @@ fn terraform_typecheck_validates_each_module_and_matches_the_full_runner() {
             "binary": preflight.to_str().unwrap(),
         }]);
     });
-    let (split, full, planned) = split_and_full(dir, root, request);
+    let (result, planned) = executed(dir, root, request);
     let steps = &planned.stages[0].checks;
     assert_eq!(steps.len(), 3, "preflight, init and validate");
-    assert_same_findings(&split, &full, "terraform");
+    assert_found(
+        &result,
+        "terraform",
+        &[(
+            "mod/main.tf",
+            "validate",
+            Severity::Error,
+            "Unsupported argument: bad",
+        )],
+    );
 }
 
 #[test]
-fn dialyzer_analyses_the_staged_beams_and_matches_the_full_runner() {
+fn dialyzer_analyses_the_staged_beams() {
     let dialyzer = Tool {
         class: "erlang",
         file: "src/a.erl",
@@ -246,9 +274,18 @@ fn dialyzer_analyses_the_staged_beams_and_matches_the_full_runner() {
         entry["files"] =
             json!([{"mirror_rel": "dx-dialyzer/owned/a.beam", "exec": beam.to_str().unwrap()}]);
     });
-    let (split, full, planned) = split_and_full(dir, root, request);
+    let (result, planned) = executed(dir, root, request);
     assert_eq!(planned.stages[0].checks.len(), 1);
-    assert_same_findings(&split, &full, "dialyzer");
+    assert_found(
+        &result,
+        "dialyzer",
+        &[(
+            "src/a.erl",
+            "no_return",
+            Severity::Error,
+            "Function f/0 has no local return",
+        )],
+    );
 }
 
 #[test]
@@ -269,9 +306,18 @@ fn dialyzer_plans_the_beams_inside_an_owned_directory() {
         entry["files"] =
             json!([{"mirror_rel": "dx-dialyzer/owned/0/ebin", "exec": ebin.to_str().unwrap()}]);
     });
-    let (split, full, planned) = split_and_full(dir, root, request);
+    let (result, planned) = executed(dir, root, request);
     assert_eq!(planned.stages[0].checks.len(), 1);
-    assert_same_findings(&split, &full, "dialyzer");
+    assert_found(
+        &result,
+        "dialyzer",
+        &[(
+            "src/a.erl",
+            "no_return",
+            Severity::Error,
+            "Function f/0 has no local return",
+        )],
+    );
 }
 
 #[test]

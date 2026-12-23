@@ -1,6 +1,7 @@
 use super::explicit_cases::EXPLICIT_CASES;
 use super::format_cases::FORMAT_CASES;
 use super::reporter_cases::REPORTER_CASES;
+use super::script_cases::SCRIPT_CASES;
 use super::shard::{CLEAN, Out, Shard, exit, wrote};
 use super::tool_case::{Pairs, ToolCase, ToolFix};
 use quality_result::proto::Severity::{Error, Warning};
@@ -691,6 +692,7 @@ fn cases() -> impl Iterator<Item = &'static ToolCase> {
         .chain(EXPLICIT_CASES)
         .chain(FORMAT_CASES)
         .chain(REPORTER_CASES)
+        .chain(SCRIPT_CASES)
 }
 
 #[test]

@@ -239,6 +239,7 @@ fn a_notebook_the_tool_cannot_read_fails_the_plan() {
     for (tool, capability, text, refused) in [
         (&NOTEBOOK_OUTPUTS, "lint", "{ not json", true),
         (&NOTEBOOK_OUTPUTS, "lint", r_kernel.as_str(), false),
+        (&ruff, "format", "{ not json", true),
         (&ruff, "format", r_kernel.as_str(), true),
         (&ruff, "lint", r_kernel.as_str(), true),
         (&ruff, "lint", NOTEBOOK, false),

@@ -89,7 +89,7 @@ fn buf_checks_each_file_of_a_format_stage_and_builds_an_image_for_a_typecheck() 
 }
 
 #[test]
-fn buf_refuses_a_config_the_full_runner_refuses_before_any_spawn() {
+fn buf_refuses_a_config_it_cannot_use_before_any_spawn() {
     let (_dir, root, request) = tool_request(&BUF, "lint", "syntax = \"proto3\";\n");
     let bound = root.join("buf.yaml");
     fs::write(&bound, "version: v1\ndeps: &deps [a]\nuse: *deps\n").unwrap();
@@ -216,7 +216,7 @@ fn ty_checks_a_notebook_as_the_cell_script_exec_writes() {
 }
 
 #[test]
-fn ty_refuses_a_notebook_the_full_runner_refuses() {
+fn ty_refuses_a_notebook_that_is_not_json() {
     let notebook = Tool {
         class: "python",
         file: "app/n.ipynb",
@@ -232,7 +232,7 @@ fn ty_refuses_a_notebook_the_full_runner_refuses() {
 }
 
 #[test]
-fn regal_refuses_a_config_the_full_runner_refuses_before_any_spawn() {
+fn regal_refuses_a_config_it_cannot_use_before_any_spawn() {
     let rego = Tool {
         class: "rego",
         file: "a.rego",
@@ -265,7 +265,7 @@ fn regal_refuses_a_config_the_full_runner_refuses_before_any_spawn() {
 }
 
 #[test]
-fn pmd_plans_one_dir_flag_per_file_as_the_full_runner_passes_them() {
+fn pmd_plans_one_dir_flag_per_file() {
     let java = Tool {
         class: "java",
         file: "a/A.java",

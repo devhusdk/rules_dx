@@ -10,6 +10,8 @@ pub mod outcome;
 pub mod session;
 
 #[cfg(test)]
+mod result_tests;
+#[cfg(test)]
 mod tests;
 
 use alloc::borrow::Cow;

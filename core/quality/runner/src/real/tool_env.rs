@@ -352,6 +352,10 @@ pub(super) fn check_results(tool_id: &str, subcommand: &str) -> Results {
         ]
         .concat(),
         "helm" if subcommand == "lint" => vec!["Error: failed to parse "],
+        "redocly" => vec![
+            "Failed to parse API description at ",
+            "Something went wrong when processing ",
+        ],
         _ => Vec::new(),
     };
     results(codes, &phrases, report)

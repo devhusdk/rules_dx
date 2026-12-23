@@ -1,7 +1,7 @@
 use core::ops::Range;
 
 use crate::cabal_fields::{Item, Items, field, is_name, lines};
-use crate::{Error, checked};
+use crate::{Error, checked, version_range};
 
 const DEPENDS: &str = "build-depends";
 
@@ -68,9 +68,7 @@ fn depend(item: &Item<'_>, skipped: usize, dev: bool) -> Option<Depend> {
         None => rest,
     };
     let constraint = bound.trim_start();
-    if !is_name(name)
-        || !(constraint.is_empty() || constraint.starts_with(['<', '>', '=', '^', '(', '-']))
-    {
+    if !is_name(name) || !(constraint.is_empty() || version_range::exact(constraint).is_some()) {
         return None;
     }
     let start = item.offset(text.len().saturating_sub(constraint.len()));
@@ -150,6 +148,10 @@ mod tests {
                 &[("a", ">=1", false)],
             ),
             (
+                "library { build-depends: a >=1, b }\n",
+                &[("a", ">=1", false), ("b", "", false)],
+            ),
+            (
                 "Test-Suite spec\n  build-depends: hspec\nbenchmark b\n  build-depends: gauge\nlibrary\n  build-depends: base\n",
                 &[
                     ("hspec", "", true),
@@ -194,6 +196,16 @@ mod tests {
             (
                 "library\n  build-depends: >=1\n",
                 "cannot read the build-depends entry \">=1\"",
+                Some(2),
+            ),
+            (
+                "library\n  build-depends:\n    network ^>= { 2.6, text >=1\n",
+                "cannot read the build-depends entry \"network ^>= { 2.6, text >=1\"",
+                Some(3),
+            ),
+            (
+                "library\n  build-depends: a (>=1\n",
+                "cannot read the build-depends entry \"a (>=1\"",
                 Some(2),
             ),
             ("<<<<<<< HEAD\n", "merge conflict marker on line 1", None),

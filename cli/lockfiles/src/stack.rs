@@ -1,13 +1,21 @@
-use serde::Deserialize;
-use serde::de::DeserializeOwned;
+use alloc::collections::BTreeMap;
 
+use serde::de::{DeserializeOwned, IgnoredAny};
+use serde::{Deserialize, Deserializer};
+
+use crate::cabal_fields::is_name;
 use crate::{Error, checked, is_version};
 
 pub const LOCK: &str = "stack.yaml.lock";
 
+const OTHER_SOURCES: [&str; 7] = [
+    "archive", "filepath", "git", "github", "hg", "location", "url",
+];
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Lock {
     pub packages: Vec<Package>,
+    pub snapshot_files: Vec<String>,
     pub snapshots: Vec<Snapshot>,
 }
 
@@ -32,49 +40,128 @@ struct LockFile {
 }
 
 #[derive(Deserialize)]
-struct SnapshotFile {
-    packages: Vec<PackageLocation>,
-}
-
-#[derive(Deserialize)]
 struct Entry<T> {
     completed: T,
 }
 
 #[derive(Deserialize)]
-struct PackageLocation {
-    hackage: Option<String>,
+struct SnapshotFields {
+    compiler: Option<IgnoredAny>,
+    packages: Option<Vec<PackageLocation>>,
+    resolver: Option<IgnoredAny>,
+    snapshot: Option<IgnoredAny>,
 }
 
 #[derive(Deserialize)]
-struct SnapshotLocation {
+#[serde(try_from = "SnapshotFields")]
+struct SnapshotLayer(Vec<PackageLocation>);
+
+impl TryFrom<SnapshotFields> for SnapshotLayer {
+    type Error = String;
+
+    fn try_from(fields: SnapshotFields) -> Result<Self, Self::Error> {
+        fields
+            .compiler
+            .or(fields.snapshot)
+            .or(fields.resolver)
+            .map(|IgnoredAny| Self(fields.packages.unwrap_or_default()))
+            .ok_or_else(|| "the snapshot names neither a compiler nor a snapshot".to_owned())
+    }
+}
+
+#[derive(Deserialize)]
+struct PackageFields {
+    #[serde(default, deserialize_with = "written")]
+    hackage: Option<String>,
+    #[serde(flatten)]
+    others: BTreeMap<String, yaml_serde::Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(try_from = "PackageFields")]
+struct PackageLocation(Option<Package>);
+
+impl TryFrom<PackageFields> for PackageLocation {
+    type Error = String;
+
+    fn try_from(fields: PackageFields) -> Result<Self, Self::Error> {
+        if let Some(entry) = fields.hackage {
+            return package(&entry)
+                .map(|found| Self(Some(found)))
+                .ok_or_else(|| format!("cannot read the hackage entry {entry:?}"));
+        }
+        if OTHER_SOURCES
+            .iter()
+            .any(|source| fields.others.contains_key(*source))
+        {
+            return Ok(Self(None));
+        }
+        Err("the package names no source".to_owned())
+    }
+}
+
+#[derive(Deserialize)]
+struct LocationFields {
+    compiler: Option<IgnoredAny>,
+    #[serde(default, deserialize_with = "written")]
+    filepath: Option<String>,
     sha256: Option<String>,
+    #[serde(default, deserialize_with = "written")]
     url: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(try_from = "LocationFields")]
+enum SnapshotLocation {
+    Compiler,
+    File(String),
+    Url(Snapshot),
+}
+
+impl TryFrom<LocationFields> for SnapshotLocation {
+    type Error = String;
+
+    fn try_from(fields: LocationFields) -> Result<Self, Self::Error> {
+        if let Some(url) = fields.url {
+            return match fields.sha256 {
+                Some(sha256) => Ok(Self::Url(Snapshot { sha256, url })),
+                None => Err(format!("the snapshot {url} has no sha256")),
+            };
+        }
+        if let Some(file) = fields.filepath {
+            return Ok(Self::File(file));
+        }
+        fields
+            .compiler
+            .map(|IgnoredAny| Self::Compiler)
+            .ok_or_else(|| "the snapshot names no url, filepath or compiler".to_owned())
+    }
+}
+
+fn written<'de, D: Deserializer<'de>>(value: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(value).map(Some)
 }
 
 #[inline]
 pub fn lock(text: &str) -> Result<Lock, Error> {
     let file: LockFile = yaml(text)?;
-    let mut snapshots = Vec::new();
+    let mut lock = Lock {
+        packages: hackage(file.packages.into_iter().map(|entry| entry.completed)),
+        ..Lock::default()
+    };
     for entry in file.snapshots {
-        let Some(url) = entry.completed.url else {
-            continue;
-        };
-        let sha256 = entry
-            .completed
-            .sha256
-            .ok_or_else(|| Error::new(format!("the snapshot {url} has no sha256")))?;
-        snapshots.push(Snapshot { sha256, url });
+        match entry.completed {
+            SnapshotLocation::Compiler => {}
+            SnapshotLocation::File(path) => lock.snapshot_files.push(path),
+            SnapshotLocation::Url(snapshot) => lock.snapshots.push(snapshot),
+        }
     }
-    Ok(Lock {
-        packages: hackage(file.packages.into_iter().map(|entry| entry.completed))?,
-        snapshots,
-    })
+    Ok(lock)
 }
 
 #[inline]
 pub fn snapshot(text: &str) -> Result<Vec<Package>, Error> {
-    hackage(yaml::<SnapshotFile>(text)?.packages)
+    Ok(hackage(yaml::<SnapshotLayer>(text)?.0))
 }
 
 fn yaml<T: DeserializeOwned>(text: &str) -> Result<T, Error> {
@@ -84,28 +171,33 @@ fn yaml<T: DeserializeOwned>(text: &str) -> Result<T, Error> {
     })
 }
 
-fn hackage(locations: impl IntoIterator<Item = PackageLocation>) -> Result<Vec<Package>, Error> {
+fn hackage(locations: impl IntoIterator<Item = PackageLocation>) -> Vec<Package> {
     locations
         .into_iter()
-        .filter_map(|location| location.hackage)
-        .map(|entry| {
-            package(&entry)
-                .ok_or_else(|| Error::new(format!("cannot read the hackage entry {entry:?}")))
-        })
+        .filter_map(|location| location.0)
         .collect()
 }
 
 fn package(entry: &str) -> Option<Package> {
-    let (id, pin) = entry.split_once('@').unwrap_or((entry, ""));
+    let (id, pin) = entry.split_once('@').unwrap_or((entry, "rev:0"));
     let (name, version) = id.rsplit_once('-')?;
-    (!name.is_empty() && is_version(version)).then(|| Package {
-        cabal_sha256: pin
-            .strip_prefix("sha256:")
-            .and_then(|rest| rest.split(',').next())
-            .map(str::to_owned),
+    let cabal_sha256 = if let Some(blob) = pin.strip_prefix("sha256:") {
+        let (sha256, size) = blob.split_once(',').unwrap_or((blob, "0"));
+        is_number(size).then_some(())?;
+        Some(sha256.to_owned())
+    } else {
+        is_number(pin.strip_prefix("rev:")?).then_some(())?;
+        None
+    };
+    (is_name(name) && is_version(version)).then(|| Package {
+        cabal_sha256,
         name: name.to_owned(),
         version: version.to_owned(),
     })
+}
+
+fn is_number(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|ch| ch.is_ascii_digit())
 }
 
 #[cfg(test)]
@@ -145,7 +237,8 @@ mod tests {
                 lock(text),
                 Ok(Lock {
                     packages,
-                    snapshots
+                    snapshot_files: Vec::new(),
+                    snapshots,
                 }),
                 "{text}"
             );
@@ -153,20 +246,45 @@ mod tests {
     }
 
     #[test]
+    fn a_lock_lists_the_snapshots_it_reads_from_files() {
+        let text = "packages: []\nsnapshots:\n- completed:\n    filepath: ../own.yaml\n";
+        assert_eq!(
+            lock(text).expect(text).snapshot_files,
+            ["../own.yaml".to_owned()]
+        );
+    }
+
+    #[test]
     fn a_snapshot_lists_its_hackage_packages() {
         assert_eq!(
             snapshot(
-                "flags:\n  a:\n    b: true\npackages:\n- hackage: safe-0.3.21@sha256:aaaa,1\n  pantry-tree:\n    size: 2\n- hackage: split-0.2.4\n"
+                "compiler: ghc-9.10.1\nflags:\n  a:\n    b: true\npackages:\n- hackage: safe-0.3.21@sha256:aaaa,1\n  pantry-tree:\n    size: 2\n- hackage: split-0.2.4\n"
             ),
             Ok(vec![
                 pinned("safe", "0.3.21", Some("aaaa")),
                 pinned("split", "0.2.4", None),
             ])
         );
-        assert_eq!(
-            snapshot("flags: {}\n").map_err(|error| error.message),
-            Err("missing field `packages`".to_owned())
-        );
+        for layer in [
+            "snapshot: lts-24.15\nflags: {}\n",
+            "resolver: lts-24.15\ndrop-packages: [a]\n",
+            "compiler: ghc-9.10.1\npackages:\n",
+        ] {
+            assert_eq!(snapshot(layer), Ok(Vec::new()), "{layer}");
+        }
+        for (text, message) in [
+            (
+                "flags: {}\n",
+                "the snapshot names neither a compiler nor a snapshot",
+            ),
+            (
+                "compiler: ghc-9.10.1\npackages:\n- hackage:\n",
+                "cannot read the hackage entry \"\"",
+            ),
+        ] {
+            let error = snapshot(text).expect_err(text).to_string();
+            assert!(error.contains(message), "{text}: {error}");
+        }
     }
 
     #[test]
@@ -181,7 +299,23 @@ mod tests {
             ),
             (
                 "packages:\n- completed:\n    hackage: acme\n",
-                "cannot read the hackage entry \"acme\"",
+                "cannot read the hackage entry \"acme\" at line 2",
+            ),
+            (
+                "packages:\n- completed:\n    hackage:\n",
+                "cannot read the hackage entry \"\" at line 2",
+            ),
+            (
+                "packages:\n- completed:\n    hackage: a-1@sha:00\n",
+                "cannot read the hackage entry \"a-1@sha:00\" at line 2",
+            ),
+            (
+                "packages:\n- completed:\n    name: a\n    version: '1'\n",
+                "the package names no source at line 2",
+            ),
+            (
+                "packages: []\nsnapshots:\n- completed:\n    size: 7\n",
+                "the snapshot names no url, filepath or compiler at line 3",
             ),
             (
                 "packages: []\nsnapshots:\n- completed:\n    url: https://x\n",

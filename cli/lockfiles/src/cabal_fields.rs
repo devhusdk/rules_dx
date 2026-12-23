@@ -13,6 +13,7 @@ pub(crate) struct Items<'text> {
     list: Vec<Item<'text>>,
     depth: usize,
     open: bool,
+    unopened: bool,
 }
 
 pub(crate) struct Item<'text> {
@@ -52,7 +53,11 @@ fn comment_start(line: &str) -> usize {
 
 pub(crate) fn field<'text>(code: &'text str, name: &str) -> Option<&'text str> {
     let (key, value) = code.split_once(':')?;
-    key.trim_end().eq_ignore_ascii_case(name).then_some(value)
+    let name_start = key.rfind('{').map_or(0, |at| at.saturating_add(1));
+    key.get(name_start..)?
+        .trim()
+        .eq_ignore_ascii_case(name)
+        .then_some(value)
 }
 
 pub(crate) fn is_name(text: &str) -> bool {
@@ -67,12 +72,17 @@ impl<'text> Items<'text> {
         self.list.iter()
     }
 
+    pub(crate) const fn closes_unopened_brace(&self) -> bool {
+        self.unopened
+    }
+
     pub(crate) fn extend(&mut self, line: &Line<'text>, value: &'text str) {
         let mut start = line
             .offset
             .saturating_add(line.code.len())
             .saturating_sub(value.len());
         let mut depth = self.depth;
+        let mut unopened = self.unopened;
         let pieces = value.split(|ch| match ch {
             '{' => {
                 depth = depth.saturating_add(1);
@@ -82,7 +92,10 @@ impl<'text> Items<'text> {
                 depth = depth.saturating_sub(1);
                 false
             }
-            '}' => true,
+            '}' => {
+                unopened = true;
+                true
+            }
             _ => ch == ',' && depth == 0,
         });
         for (at, piece) in pieces.enumerate() {
@@ -93,6 +106,7 @@ impl<'text> Items<'text> {
             start = start.saturating_add(piece.len()).saturating_add(1);
         }
         self.depth = depth;
+        self.unopened = unopened;
     }
 
     fn push(&mut self, start: usize, piece: &'text str, line: usize) {
@@ -140,9 +154,6 @@ impl Item<'_> {
     }
 
     pub(crate) fn unreadable(&self, field: &str) -> Error {
-        Error {
-            line: Some(self.line),
-            message: format!("cannot read the {field} entry {:?}", self.text()),
-        }
+        Error::unreadable(&format!("{field} entry"), &self.text(), self.line)
     }
 }

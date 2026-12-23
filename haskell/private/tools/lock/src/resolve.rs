@@ -485,6 +485,11 @@ pub fn remote_tarballs(plan: &mut Value, fetched: &Fetched) {
 pub fn stack_lock(text: &str) -> Result<stack::Lock, Error> {
     let refused = |message: String| Error::new(format!("{}: {message}", stack::LOCK));
     let lock = stack::lock(text).map_err(|error| refused(error.to_string()))?;
+    if let Some(file) = lock.snapshot_files.first() {
+        return Err(refused(format!(
+            "the snapshot {file} is a file, and only a snapshot with an https URL locks"
+        )));
+    }
     if lock.snapshots.is_empty() {
         return Err(refused("names no completed snapshot".to_owned()));
     }

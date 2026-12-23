@@ -1,7 +1,19 @@
-use crate::cabal_fields::{Item, Items, field, is_name, lines};
-use crate::{Error, Pin, checked, is_version};
+use crate::cabal_fields::{Items, Line, field, is_name, lines};
+use crate::{Error, Pin, checked, version_range};
 
 const CONSTRAINTS: &str = "constraints";
+
+const SECTIONS: [&str; 9] = [
+    "elif",
+    "else",
+    "if",
+    "package",
+    "program-locations",
+    "program-options",
+    "remote-repository-cache",
+    "repository",
+    "source-repository-package",
+];
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Freeze {
@@ -21,16 +33,7 @@ impl Constraint {
     #[inline]
     #[must_use]
     pub fn versions(&self) -> Vec<&str> {
-        self.value
-            .split("||")
-            .map(|part| {
-                part.trim()
-                    .strip_prefix("==")
-                    .map(str::trim)
-                    .filter(|version| is_version(version))
-            })
-            .collect::<Option<_>>()
-            .unwrap_or_default()
+        version_range::exact(&self.value).unwrap_or_default()
     }
 }
 
@@ -46,6 +49,9 @@ pub fn freeze(text: &str) -> Result<Freeze, Error> {
         if let Some(first) = value {
             let mut items = Items::default();
             items.extend(&line, first);
+            if items.closes_unopened_brace() {
+                return Err(Error::unreadable("line", line.code, line.number));
+            }
             fields.push(items);
             open = true;
             continue;
@@ -53,14 +59,14 @@ pub fn freeze(text: &str) -> Result<Freeze, Error> {
         if open && (line.code.is_empty() || line.indent > 0) {
             if let Some(items) = fields.last_mut() {
                 items.extend(&line, line.code);
+                if items.closes_unopened_brace() {
+                    return Err(Error::unreadable("line", line.code, line.number));
+                }
             }
             continue;
         }
-        if line.indent == 0 && line.code.starts_with(|ch: char| !ch.is_ascii_alphabetic()) {
-            return Err(Error {
-                line: Some(line.number),
-                message: format!("cannot read the line {:?}", line.code),
-            });
+        if !is_other(&line) {
+            return Err(Error::unreadable("line", line.code, line.number));
         }
         open = false;
         if fields.is_empty() {
@@ -72,7 +78,7 @@ pub fn freeze(text: &str) -> Result<Freeze, Error> {
     for item in fields.iter().flat_map(Items::iter) {
         found
             .constraints
-            .push(constraint(item).ok_or_else(|| item.unreadable(CONSTRAINTS))?);
+            .push(constraint(&item.text()).ok_or_else(|| item.unreadable(CONSTRAINTS))?);
     }
     Ok(found)
 }
@@ -95,8 +101,7 @@ pub fn pins(text: &str) -> Result<Vec<Pin>, Error> {
         .collect())
 }
 
-fn constraint(item: &Item<'_>) -> Option<Constraint> {
-    let text = item.text();
+fn constraint(text: &str) -> Option<Constraint> {
     let end = text
         .find(|ch: char| ch.is_whitespace() || matches!(ch, '<' | '>' | '=' | '^' | '(' | '+'))?;
     let (target, rest) = text.split_at_checked(end)?;
@@ -111,22 +116,28 @@ fn constraint(item: &Item<'_>) -> Option<Constraint> {
 }
 
 fn is_property(value: &str) -> bool {
-    if value.starts_with(['<', '>', '=', '^', '(']) {
-        return value.contains(|ch: char| ch.is_ascii_digit())
-            && value.chars().all(|ch| {
-                ch.is_ascii_digit()
-                    || ch.is_whitespace()
-                    || matches!(
-                        ch,
-                        '.' | ',' | '*' | '<' | '>' | '=' | '^' | '&' | '|' | '(' | ')' | '{' | '}'
-                    )
-            });
-    }
     matches!(value, "installed" | "source" | "test" | "bench")
+        || version_range::exact(value).is_some()
         || value.starts_with(['+', '-'])
             && value
                 .split_whitespace()
                 .all(|flag| flag.len() > 1 && flag.starts_with(['+', '-']))
+}
+
+fn is_other(line: &Line<'_>) -> bool {
+    let code = line.code;
+    if line.indent > 0 {
+        return field(code, CONSTRAINTS).is_none();
+    }
+    let word = code.split_whitespace().next().unwrap_or_default();
+    code.is_empty()
+        || SECTIONS
+            .iter()
+            .any(|section| word.eq_ignore_ascii_case(section))
+        || code
+            .split_once(':')
+            .is_some_and(|(key, _)| is_name(key.trim_end()))
+            && constraint(code).is_none()
 }
 
 #[cfg(test)]
@@ -151,6 +162,10 @@ mod tests {
             (
                 "constraints: any.a ==1.0 || ==1.1\n",
                 &[("a", "1.0"), ("a", "1.1")],
+            ),
+            (
+                "constraints: any.a =={1.0, 1.1},\n  any.b ==2\npackage b\n  flags: +x\n",
+                &[("a", "1.0"), ("a", "1.1"), ("b", "2")],
             ),
             (
                 "\u{feff}Constraints:\r\n  any.a ==1,\r\n  -- any.old ==1,\r\n-- any.older ==1,\r\n\r\n  any.b\r\n    ==2 -- pinned\r\nindex-state: x\r\nconstraints: any.c ==3\r\n",
@@ -209,6 +224,41 @@ mod tests {
                 "constraints: any.a ==\n",
                 "cannot read the constraints entry \"any.a ==\"",
                 Some(1),
+            ),
+            (
+                "constraints: any.a ==1.0)\n",
+                "cannot read the constraints entry \"any.a ==1.0)\"",
+                Some(1),
+            ),
+            (
+                "constraints: any.z ==1,\n  any.a ==1.0 ==1.1\n",
+                "cannot read the constraints entry \"any.a ==1.0 ==1.1\"",
+                Some(2),
+            ),
+            (
+                "constraints: any.a ==1 }, any.b ==2\n",
+                "cannot read the line \"constraints: any.a ==1 }, any.b ==2\"",
+                Some(1),
+            ),
+            (
+                "constraints: any.a ==1,\nany.b ==2\n",
+                "cannot read the line \"any.b ==2\"",
+                Some(2),
+            ),
+            (
+                "constraints: any.a ==1,\nb installed\n",
+                "cannot read the line \"b installed\"",
+                Some(2),
+            ),
+            (
+                "constraints: any.a ==1,\nb:setup.c ==2\n",
+                "cannot read the line \"b:setup.c ==2\"",
+                Some(2),
+            ),
+            (
+                "constraints: any.a ==1\nif os(linux)\n  constraints: any.b ==2\n",
+                "cannot read the line \"constraints: any.b ==2\"",
+                Some(3),
             ),
             (
                 "constraints: any.a ==1,\n=======\n  any.b ==2\n",

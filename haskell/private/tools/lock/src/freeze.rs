@@ -100,11 +100,5 @@ where
 }
 
 pub(crate) fn read(text: &str) -> Result<cabal_freeze::Freeze, Error> {
-    cabal_freeze::freeze(text).map_err(|error| {
-        let line = error.line().map(|at| format!(" on line {at}"));
-        Error::new(format!(
-            "the freeze file: {error}{}",
-            line.unwrap_or_default()
-        ))
-    })
+    cabal_freeze::freeze(text).map_err(|error| Error::new(format!("the freeze file: {error}")))
 }

@@ -14,6 +14,7 @@ mod perl;
 pub mod pnpm;
 mod scan;
 pub mod stack;
+mod version_range;
 pub mod zon;
 
 pub use scan::code_chars;
@@ -35,6 +36,13 @@ impl Error {
         Self {
             line: None,
             message: message.into(),
+        }
+    }
+
+    pub(crate) fn unreadable(what: &str, text: &str, line: usize) -> Self {
+        Self {
+            line: Some(line),
+            message: format!("cannot read the {what} {text:?} on line {line}"),
         }
     }
 

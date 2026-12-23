@@ -25,7 +25,7 @@ mod tests {
 
     const PROJECT: &str = "packages: https://example.com/a-1.tar.gz\n  ./b\n  https://example.com/c-2.tar.gz\nindex-state: 2026-10-01T00:00:00Z\nsource: https://example.com/d.tar.gz\n";
 
-    const SNAPSHOT: &[u8] = b"packages:\n- hackage: safe-0.3.21@sha256:aaaa,1\n  pantry-tree:\n    sha256: bbbb\n    size: 2\n- hackage: split-0.2.4@sha256:cccc,3\n";
+    const SNAPSHOT: &[u8] = b"compiler: ghc-9.10.1\npackages:\n- hackage: safe-0.3.21@sha256:aaaa,1\n  pantry-tree:\n    sha256: bbbb\n    size: 2\n- hackage: split-0.2.4@sha256:cccc,3\n";
 
     fn index() -> Vec<u8> {
         let mut writer = dx_archive_testing::RawTar::new();
@@ -633,6 +633,11 @@ mod tests {
                 "missing field `completed`",
             ),
             (
+                "a snapshot file",
+                "packages: []\nsnapshots:\n- completed:\n    filepath: ../own.yaml\n".to_owned(),
+                "the snapshot ../own.yaml is a file",
+            ),
+            (
                 "no snapshot",
                 "packages: []\nsnapshots: []\n".to_owned(),
                 "names no completed snapshot",
@@ -653,7 +658,7 @@ mod tests {
                 name: "splitmix".to_owned(),
                 version: "0.1.1".to_owned(),
             }],
-            snapshots: Vec::new(),
+            ..stack::Lock::default()
         };
         check_stack_pins(&plan, &pinned(&dx_digest::sha256_hex(SPLITMIX))).expect("same sha256");
         let error = check_stack_pins(&plan, &pinned(&"2".repeat(64))).expect_err("mismatch");

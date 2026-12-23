@@ -75,18 +75,22 @@ How the lock picks versions:
   pinned PHP makes the lock stale.
 - A package in both `require` and `require-dev` must satisfy both constraints.
 - When these releases do not fit together, it tries older ones, always in the
-  same order. If it finds no set that fits, or the search gets too long,
-  locking fails and names the first conflict.
+  same order. If it finds no set that fits, locking fails and names the first
+  conflict.
+- One lock tries at most 1,000 sets. If the search stops there, locking fails
+  and says so, also when it already found a set that fits.
 - It meets a requirement through `replace` or `provide` only with packages that
   the set already needs. It does not try older releases to find another package
   that offers a missing name. Require that package in `composer.json`.
 - Only stable releases lock. In a package's requirement it ignores `@dev` and
-  every branch (`dev-main`), and passes over a release that requires only
-  branches.
-- If it cannot read a requirement of a release, such as `^2.0-beta1`, it does
-  not lock that release. It locks another set only when that set is not just an
-  older one. Otherwise it fails, and names the requirement and the older
-  versions to require in `composer.json`.
+  every branch (`dev-main`, `8.0.x-dev`), and passes over a release that
+  requires only branches. A range that names a branch is not a branch:
+  `^8.0.x-dev` allows 8.1 and later 8.x releases, as in Composer.
+- It does not lock a `composer-plugin` release, a release with a requirement it
+  cannot read, such as `^2.0-beta1`, or a release whose `replace` or `provide`
+  it cannot read when the set needs that entry. It locks another set only when
+  that set is not just an older one. Otherwise it fails, and names the cause
+  and the older versions to require in `composer.json`.
 - It does not check `conflict` entries
   ([#19814](https://github.com/devhusdk/rules_dx/issues/19814)) or `ext-*`
   requirements.
@@ -96,7 +100,7 @@ How the lock picks versions:
 
 The lock refuses:
 
-- branches and `@dev` in `composer.json`, and a `minimum-stability` other than `stable`;
+- branches, `.x-dev` ranges and `@dev` in `composer.json`, and a `minimum-stability` other than `stable`;
 - `composer-plugin` packages;
 - packages without a zip dist (source-only);
 - a `php` requirement in `composer.json` that excludes the pinned PHP.

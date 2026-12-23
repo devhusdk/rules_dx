@@ -42,7 +42,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 	if test.Kind() != TestKind || test.Name() != "demo_test" {
 		t.Fatalf("test = %s(%s), want java_test(demo_test)", test.Kind(), test.Name())
 	}
-	if testImports := common.MustAs[common.ImportSet](result.Imports[1]); len(got.Names) != 0 {
+	if testImports := common.MustAs[common.ImportSet](result.Imports[1]); len(testImports.Names) != 0 {
 		t.Errorf("test imports = %+v, want empty (JUnit 4 is implicit)", testImports.Names)
 	}
 }

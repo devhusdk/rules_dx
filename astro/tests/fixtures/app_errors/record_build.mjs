@@ -26,7 +26,6 @@ try {
 				TMP: tmp,
 				TMPDIR: tmp,
 				VITE_TOOL_INPUTS: list,
-				VITE_TOOL_PACKAGE: app,
 			},
 		},
 	);

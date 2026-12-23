@@ -150,9 +150,13 @@ def _dx_framework_tool(name, tags, testonly):
     return ":" + tool + "_build"
 
 def _bin_path(file):
-    """Returns the path in the bin directory of an input that is not of an npm package."""
+    """Returns the path in the bin directory of an input, or for a file of an npm package the entry of `node_modules` that holds it."""
     path = file.path[len(file.root.path) + 1:] if file.root.path else file.path
-    return None if "node_modules" in path.split("/") else path
+    segments = path.split("/")
+    if "node_modules" not in segments:
+        return path
+    package = segments.index("node_modules") + 1
+    return "/".join(segments[:package + (2 if segments[package].startswith("@") else 1)])
 
 def _dx_framework_inputs_impl(ctx):
     """Writes the path in the bin directory of every input of one build."""
@@ -166,7 +170,7 @@ def _dx_framework_inputs_impl(ctx):
             include_types = False,
             include_transitive_sources = True,
             include_transitive_types = False,
-            include_npm_sources = False,
+            include_npm_sources = True,
         )]),
         expand_directories = False,
         map_each = _bin_path,
@@ -182,11 +186,7 @@ _dx_framework_inputs = rule(
 )
 
 def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None):
-    env = {
-        "VITE_TOOL_INPUTS": name + "_dx_inputs.txt",
-        "VITE_TOOL_PACKAGE": native.package_name(),
-    }
-    inputs = list(srcs) + [config] + ([package_json] if package_json else []) + (public or []) + (deps or [])
+    inputs = list(srcs) + [config] + ([package_json] if package_json else []) + (public or []) + (deps or []) + [node_modules + "/" + package for package in packages]
     _dx_framework_inputs(
         name = name + "_dx_inputs",
         srcs = inputs,
@@ -197,10 +197,10 @@ def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, 
     js_run_binary(
         resource_set = "mem_2g",
         name = name,
-        srcs = inputs + [":" + name + "_dx_inputs"] + [node_modules + "/" + package for package in packages],
+        srcs = inputs + [":" + name + "_dx_inputs"],
         args = [builder, out, config] + ([ssr_entry] if ssr_entry else []),
         chdir = native.package_name(),
-        env = env,
+        env = {"VITE_TOOL_INPUTS": name + "_dx_inputs.txt"},
         mnemonic = mnemonic + "SsrBuild" if ssr_entry else mnemonic + "Build",
         out_dirs = [out],
         tool = tool,

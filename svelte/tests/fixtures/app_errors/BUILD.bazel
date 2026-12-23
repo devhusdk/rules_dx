@@ -19,6 +19,7 @@ javascript_test(
     srcs = ["build_errors.test.js"],
     data = glob([
         "build_fail/**",
+        "meeting/**",
         "shared_classes/**",
         "undeclared_input/**",
     ]) + ["//javascript/private:vite_tool_entry"] + _VITE,

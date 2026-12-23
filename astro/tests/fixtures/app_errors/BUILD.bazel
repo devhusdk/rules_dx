@@ -38,6 +38,8 @@ js_build_tool(
         args = [
             package_name() + "/" + app,
             "$(rootpath " + app + ".json)",
+            "node_modules/.aspect_rules_js",
+            "node_modules/astro",
         ] + [
             package_name() + "/" + src
             for src in glob(

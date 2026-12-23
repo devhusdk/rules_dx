@@ -4,6 +4,7 @@ fsharp_library(
     name = "app",
     # do not sort: F# compile order, dependencies first
     srcs = ["Greet.fs"],
+    internals_visible_to = ["app_bin"],
     visibility = ["//visibility:public"],
 )
 

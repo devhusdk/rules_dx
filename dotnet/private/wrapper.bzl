@@ -91,8 +91,11 @@ def dotnet_test_forward_spec(extra_attrs = {}):
     )
 
 def dotnet_with_defaults(kwargs):
-    """Returns kwargs with default target_frameworks and warnings as errors."""
+    """Returns kwargs with default target_frameworks and warnings as errors, and internals_visible_to matching wrapped binaries and tests by target name."""
     rest, warnings_as_errors = dx_warnings_as_errors(kwargs, True, False)
+    friends = rest.get("internals_visible_to")
+    if type(friends) == "list":
+        rest = rest | {"internals_visible_to": friends + [friend + "_upstream" for friend in friends]}
     return dx_setdefaults(rest, {"target_frameworks": ["net10.0"], "treat_warnings_as_errors": warnings_as_errors})
 
 def dotnet_tfm_forward_kwargs(name, kwargs):

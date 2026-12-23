@@ -484,6 +484,7 @@ type SingleDirSpec struct {
 	Tests        *TestSpec
 	Binaries     *BinarySpec
 	Parsed       map[string]ParsedSource
+	Friends      bool
 }
 
 func (spec SingleDirSpec) parseSource(content []byte, main bool) ParsedSource {
@@ -645,9 +646,6 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			if spec.Parsed != nil {
 				spec.Parsed[filepath.Join(args.Dir, src)] = parsed
 			}
-			for _, err := range spec.checkTestSplit(args, lib.mains, binaries, testName, src, parsed) {
-				rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
-			}
 			r, err := spec.Tests.makeRule(testName, src, content, parsed)
 			if err != nil {
 				rep.Fail(InPackage(args.Rel), "%s: %s: %s: %v", spec.LanguageName, args.Rel, src, err)
@@ -725,6 +723,13 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	result = MergeStaleOwned(args, result, kinds, owns)
 	for _, p := range plans[:planned] {
 		dropRemovedDeps(args, p.rule, result.Empty)
+	}
+	if hasLib && spec.Friends {
+		dependents := make([]*rule.Rule, 0, len(plans))
+		for _, p := range plans {
+			dependents = append(dependents, p.rule)
+		}
+		setFriends(args, lib.rule, dependents, result.Empty)
 	}
 	return result
 }
@@ -974,9 +979,6 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 			raw = append(raw, root)
 		}
 	}
-	for _, err := range spec.checkSplit(mains, parsedSources, binaries) {
-		rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
-	}
 	if rep.Failed() {
 		return dirLibrary{}, false
 	}
@@ -1087,6 +1089,10 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	optional := func(ref ImportRef) bool {
 		return ref.Optional || (spec.Optional != nil && spec.Optional(ref.Root))
 	}
+	dependsOn := func(target label.Label) bool {
+		target = CanonicalLabel(from, target.String())
+		return slices.ContainsFunc(r.AttrStrings(spec.Attr), func(dep string) bool { return CanonicalLabel(from, dep) == target })
+	}
 	for _, ref := range refs {
 		name := ref.Root
 		var matches []resolve.FindResult
@@ -1165,7 +1171,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 			}
 			spec.FailUnresolved(from, name, hint)
 		default:
-			if slices.ContainsFunc(matches, func(m resolve.FindResult) bool { return m.Label == from }) {
+			if slices.ContainsFunc(matches, func(m resolve.FindResult) bool { return m.Label == from || dependsOn(m.Label) }) {
 				continue
 			}
 			if optional(ref) {

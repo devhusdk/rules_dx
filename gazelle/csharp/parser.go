@@ -20,7 +20,7 @@ func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
 	pkg, err := treePackage(tree)
-	return common.ParsedSource{Package: pkg, PackageErr: err, Main: treeDefinesMain(tree), Imports: treeImports(tree), Facts: treeFacts(tree)}
+	return common.ParsedSource{Package: pkg, PackageErr: err, Main: treeDefinesMain(tree), Imports: treeImports(tree)}
 }
 
 func treeImports(tree *treesitter.Tree) []string {

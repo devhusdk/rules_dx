@@ -1,4 +1,4 @@
-load("@rules_dx//fsharp:defs.bzl", "fsharp_binary", "fsharp_library")
+load("@rules_dx//fsharp:defs.bzl", "fsharp_binary", "fsharp_library", "fsharp_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
@@ -24,10 +24,21 @@ fsharp_library(
     name = "genbinary",
     # do not sort: F# compile order, dependencies first
     srcs = ["Greeter.fs"],
+    internals_visible_to = [
+        "Program",
+        "greeter_test",
+    ],
 )
 
 fsharp_binary(
     name = "Program",
     srcs = ["Program.fs"],
+    deps = [":genbinary"],
+)
+
+fsharp_test(
+    name = "greeter_test",
+    size = "small",
+    srcs = ["GreeterTest.fs"],
     deps = [":genbinary"],
 )

@@ -1,6 +1,9 @@
 module Program
 
+open Greeter
+
 [<EntryPoint>]
 let main _ =
-    printfn "%s" (Greeter.greet "binary")
+    let name: Name = "binary".ToName()
+    printfn "%s" (greet name)
     0

@@ -1,6 +1,6 @@
 namespace Acme.Tested;
 
-public static class Greeter
+static class Greeter
 {
-    public static void Greet() { }
+    internal static void Greet() { }
 }

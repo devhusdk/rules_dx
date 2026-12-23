@@ -58,8 +58,6 @@ func (t *Tree) FirstChild(n *Node, kind string) *Node {
 	return nil
 }
 
-func (t *Tree) Field(n *Node, name string) *Node { return n.ChildByFieldName(name, t.lang) }
-
 func (t *Tree) Following(n *Node, kind string) *Node {
 	if c := t.FirstChild(n, kind); c != nil {
 		return c.NextSibling()

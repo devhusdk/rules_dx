@@ -44,11 +44,11 @@ To turn this off for one target, set `nullable = "disable"` on it.
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`
 targets from your `.cs` files and their `using` directives. A file with a
 `Main` method or top-level statements gets its own `csharp_binary` that
-depends on the library of the directory. C# types are internal unless you say
-otherwise, so make the types the main uses `public`. A `using` of a
-namespace that a local library declares resolves to that library. Any other
-namespace resolves to the package in `nuget.lock.json` named after it, so
-`Newtonsoft.Json.Linq` resolves to `newtonsoft.json`.
+depends on the library of the directory. The library lists the binary and its
+tests in `internals_visible_to`, so they can use its `internal` types. A
+`using` of a namespace that a local library declares resolves to that library.
+Any other namespace resolves to the package in `nuget.lock.json` named after
+it, so `Newtonsoft.Json.Linq` resolves to `newtonsoft.json`.
 
 The `csharp/tests/fixtures/adopt_csharp` tree shows a full run.
 

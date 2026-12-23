@@ -290,77 +290,20 @@ func TestGenerateMainFollowsSources(t *testing.T) {
 	)
 }
 
-func TestGenerateMainRefusesInternalNames(t *testing.T) {
-	for _, tc := range []struct{ name, main, other, want string }{
-		{"module", "module Program\n\n[<EntryPoint>]\nlet main _ = Helper.run ()\n", "module internal Helper\n\nlet run () = 0\n", "Program.fs defines main and gets its own fsharp_binary, which cannot use the internal Helper of Other.fs; make Helper public,"},
-		{"opened module", "module Program\n\nopen Acme.Helper\n\n[<EntryPoint>]\nlet main _ = run ()\n", "module internal Acme.Helper\n\nlet run () = 0\n", "cannot use the internal Helper of Other.fs"},
-		{"type", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = Item.Zero\n", "namespace Acme\n\ntype internal Item() =\n  static member Zero = 0\n", "cannot use the internal Item of Other.fs"},
-		{"function", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = Other.count ()\n", "module Acme.Other\n\nlet internal count () = 0\n", "cannot use the internal count of Other.fs; make count public,"},
-		{"function in an interpolated string", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = String.length $\"{Other.count ()}\"\n", "module Acme.Other\n\nlet internal count () = 0\n", "cannot use the internal count of Other.fs"},
-		{"inline function", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = Other.count ()\n", "module Acme.Other\n\nlet inline internal count () = 0\n", "cannot use the internal count of Other.fs"},
-		{"recursive function", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = Other.count ()\n", "module Acme.Other\n\nlet rec internal first () = 0\nand internal count () = 0\n", "cannot use the internal count of Other.fs"},
-		{"quoted function", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = Other.``the count`` ()\n", "module Acme.Other\n\nlet internal ``the count`` () = 0\n", "cannot use the internal the count of Other.fs"},
-		{"tuple", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = Other.second\n", "module Acme.Other\n\nlet internal (first, second) = 0, 1\n", "cannot use the internal second of Other.fs"},
-		{"active pattern", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = (match 1 with Odd -> 1 | _ -> 0)\n", "module Acme.Other\n\nlet internal (|Even|Odd|) n = if n % 2 = 0 then Even else Odd\n", "cannot use the internal Odd of Other.fs"},
-		{"operator", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = 1 +! 2\n", "module Acme.Other\n\nlet internal (+!) a b = a + b\n", "cannot use the internal +! of Other.fs"},
-		{"member", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = item.Reset()\n", "namespace Acme\n\ntype Item() =\n  member internal this.Reset() = 0\n", "cannot use the internal Reset of Other.fs"},
-		{"static member", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = Item.Zero\n", "namespace Acme\n\ntype Item() =\n  static member internal Zero = 0\n", "cannot use the internal Zero of Other.fs"},
-		{"setter", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = (item.Size <- 1; 0)\n", "namespace Acme\n\ntype Item() =\n  member val Size = 0 with get, internal set\n", "cannot use the internal Size of Other.fs"},
-		{"constructor", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = Item() |> ignore; 0\n", "namespace Acme\n\ntype Item internal () =\n  member _.Size = 0\n", "cannot use the internal Item of Other.fs"},
-		{"second constructor", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = Item(1) |> ignore; 0\n", "namespace Acme\n\ntype Item() =\n  internal new(size: int) = Item()\n", "cannot use the internal Item of Other.fs"},
-		{"indexer", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = item.[0]\n", "namespace Acme\n\ntype Box() =\n  member internal _.Item with get (i: int) = i\n", "cannot use the internal Item of Other.fs"},
-		{"indented type", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = Other.Item.Zero\n", "namespace Acme\n\nmodule Other =\n  type internal Item() =\n    static member Zero = 0\n", "cannot use the internal Item of Other.fs"},
-		{"indented private type of the namespace", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = Item.Zero\n", "namespace Acme\n\n  type private Item() =\n    static member Zero = 0\n", "cannot use the internal Item of Other.fs"},
-		{"union case", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = (let color = Red in 0)\n", "namespace Acme\n\ntype internal Color =\n  | Red\n  | Green\n", "cannot use the internal Red of Other.fs"},
-		{"case of a hidden representation", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = (let color = Green in 0)\n", "namespace Acme\n\ntype Color = internal Red | Green\n", "cannot use the internal Green of Other.fs"},
-		{"record field", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = (let item = { Size = 1 } in 0)\n", "namespace Acme\n\ntype internal Item = { Name: string; Size: int }\n", "cannot use the internal Size of Other.fs"},
-		{"field of a hidden representation", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = (let item = { Size = 1 } in 0)\n", "namespace Acme\n\ntype Item =\n  internal\n    { Size: int }\n", "cannot use the internal Size of Other.fs"},
-		{"module that opens itself", "module Program\n\nopen Acme\n\n[<EntryPoint>]\nlet main _ = count ()\n", "namespace Acme\n\n[<AutoOpen>]\nmodule internal Other =\n  let count () = 0\n", "Program.fs defines main and gets its own fsharp_binary, which cannot use the internal code of Other.fs, and Gazelle cannot tell whether it does; make the code public,"},
+func TestGenerateMainAndTestsSeeInternals(t *testing.T) {
+	for _, tc := range []struct{ name, main, library string }{
+		{"internal function", "module Program\n\n[<EntryPoint>]\nlet main _ = Library.parse ()\n", "module Library\n\nlet internal parse () = 0\n"},
+		{"own function named as an internal one", "module Program\n\nlet parse () = 0\n\n[<EntryPoint>]\nlet main _ = parse ()\n", "module Library\n\nlet internal parse () = 0\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := fixture.Refuse(t, NewLanguage(), map[string]string{"pkg/demo/Program.fs": tc.main, "pkg/demo/Other.fs": tc.other}, []string{"Other.fs", "Program.fs"})
-			fixture.WantRefusal(t, got, tc.want)
-		})
-	}
-}
-
-func TestGenerateMainAcceptsSplit(t *testing.T) {
-	const main = "module Demo.Program\n\nopen System.Text\nopen Acme\n\nlet run () = Other.count ()\n\n[<EntryPoint>]\nlet main _ = run ()\n"
-	for name, other := range map[string]string{
-		"unused internal function":         "module Acme.Other\n\nlet count () = 0\nlet internal reset (count: int) = 0\n",
-		"private module that opens itself": "module Acme.Other\n\n[<AutoOpen>]\nmodule private Impl =\n  let zero = 0\n\nlet count () = zero\n",
-		"private function":                 "module Acme.Other\n\nlet private run () = 0\nlet count () = run ()\n",
-		"name in the header":               "namespace Acme\n\ntype internal Demo() = class end\n\nmodule Other =\n  let count () = 0\n",
-		"name of a system module":          "namespace Acme\n\nmodule internal Text =\n  let size = 0\n\nmodule Other =\n  let count () = 0\n",
-		"internal in a comment":            "module Acme.Other\n\n// let internal count\nlet count () = 0\n",
-	} {
-		t.Run(name, func(t *testing.T) {
 			fixture.Rerun(t, NewLanguage, "",
-				fixture.Step{Write: map[string]string{"Program.fs": main, "Other.fs": other}, Want: map[string]string{"demo.srcs": `["Other.fs"]`, "Program.deps": `[":demo"]`}},
+				fixture.Step{Write: map[string]string{"Program.fs": tc.main, "Library.fs": tc.library, "LibraryTest.fs": "module LibraryTest\n"}, Want: map[string]string{
+					"demo.srcs": `["Library.fs"]`, "demo.internals_visible_to": `["Program","library_test"]`, "Program.deps": `[":demo"]`, "library_test.deps": `[":demo"]`,
+				}},
+				fixture.Step{Remove: []string{"Program.fs", "LibraryTest.fs"}, Want: map[string]string{"demo": LibraryKind, "demo.internals_visible_to": ""}},
 			)
 		})
 	}
-}
-
-func TestGenerateMainAndTests(t *testing.T) {
-	const run = "let run () = 0\n\n[<EntryPoint>]\nlet main _ = run ()\n"
-	const uses = "the test AppTest.fs uses its "
-	for _, tc := range []struct{ name, main, test, want string }{
-		{"opened module", "module Acme.Program\n\n" + run, "module AppTest\n\nopen Acme.Program\n\nlet result = run ()\n", uses + "Program; move what the test needs to a file without a main"},
-		{"module by name", "module Acme.Program\n\n" + run, "module Acme.AppTest\n\nlet result = Program.run ()\n", uses + "Program;"},
-		{"module named after the file", run, "module AppTest\n\nlet result = Program.run ()\n", uses + "Program;"},
-		{"type", "namespace Acme\n\ntype Options = { Size: int }\n\nmodule Program =\n  [<EntryPoint>]\n  let main _ = 0\n", "module AppTest\n\nopen Acme\n\nlet read (options: Options) = 0\n", uses + "Options;"},
-		{"record field", "namespace Acme\n\ntype Options = { Size: int }\n\nmodule Program =\n  [<EntryPoint>]\n  let main _ = 0\n", "module AppTest\n\nopen Acme\n\nlet options = { Size = 1 }\n", uses + "Size;"},
-		{"module that opens itself", "namespace Acme\n\n[<AutoOpen>]\nmodule Program =\n  [<EntryPoint>]\n  let main _ = 0\n", "module AppTest\n\nopen Acme\n\nlet result = main [||]\n", "[<AutoOpen>] hides whether the test AppTest.fs uses it; move what the test needs to a file without a main"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got := fixture.Refuse(t, NewLanguage(), map[string]string{"pkg/demo/Program.fs": tc.main, "pkg/demo/AppTest.fs": tc.test}, []string{"AppTest.fs", "Program.fs"})
-			fixture.WantRefusal(t, got, tc.want)
-		})
-	}
-	fixture.Rerun(t, NewLanguage, "",
-		fixture.Step{Write: map[string]string{"Program.fs": "module Program\n\n" + run, "AppTest.fs": "module AppTest\n\nlet result = 0\n"}, Want: map[string]string{"Program": BinaryKind, "app_test": TestKind}},
-	)
 }
 
 func TestGenerateMixedPackagesFail(t *testing.T) {

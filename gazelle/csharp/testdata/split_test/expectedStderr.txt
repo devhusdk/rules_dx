@@ -1,2 +1,0 @@
-Generation failed:
-//pkg/tested: csharp: pkg/tested: Program.cs defines main and gets its own csharp_binary, but the test ServerTest.cs uses its type Program; move what the test needs to a file without a main

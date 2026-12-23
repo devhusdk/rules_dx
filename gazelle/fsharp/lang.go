@@ -30,7 +30,8 @@ func NewLanguage() language.Language {
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		MainRule:       BinaryKind,
-		Binaries:       &common.BinarySpec{Split: checkSplit, SplitTest: checkTestSplit, FoldNames: true},
+		Binaries:       &common.BinarySpec{FoldNames: true},
+		Friends:        true,
 		DefsPackage:    "@rules_dx//fsharp:defs.bzl",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Exts:           SupportedExts,
@@ -166,7 +167,15 @@ func orderSourcesByDependency(sources []string, contents map[string][]byte, pars
 	}
 	for _, n := range nodes {
 		for _, src := range n.files {
-			names := facts[src].names(facts[src].pkg())
+			content, ok := contents[src]
+			if !ok {
+				continue
+			}
+			pkg := facts[src].pkg()
+			names := ParseReferencedNames(content, pkg)
+			for _, path := range facts[src].localOpens() {
+				names = append(names, localOpenKeys(path, pkg)...)
+			}
 			sort.Strings(names)
 			for _, name := range names {
 				dep, ok := owner[name]

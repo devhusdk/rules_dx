@@ -11,5 +11,5 @@ Verifies that each `.cs` source with a main gets its own `csharp_binary`.
 | `removed` | A deleted main takes its generated binary with it, and handwritten ones stay. |
 | `statements` | Top-level statements count as a main. |
 | `folded` | A main whose name differs from the library's only in case, so the binary is `Folded_bin`. |
-| `partial` | One part of a partial type says `public`, so the main can use the members of every part. |
-| `tested` | A test that uses the library but not the main. |
+| `tested` | A main and a test that both use internal code of the library. |
+| `shared` | A main and a test whose namespace two libraries declare depend on the library of their own directory. |

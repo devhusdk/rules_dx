@@ -2,8 +2,18 @@ namespace GenBinary;
 
 public static class Greeter
 {
-    public static string Greet(string name)
+    internal static string Greet(Name name)
     {
-        return "hello " + name;
+        return "hello " + name.Value;
+    }
+}
+
+internal sealed record Name(string Value);
+
+internal static class Names
+{
+    internal static Name ToName(this string value)
+    {
+        return new Name(value);
     }
 }

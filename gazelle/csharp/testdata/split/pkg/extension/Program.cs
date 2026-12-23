@@ -1,3 +1,0 @@
-using Acme;
-
-"hello".Shout();

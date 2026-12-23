@@ -1,7 +1,6 @@
 package common
 
 import (
-	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -20,8 +19,6 @@ type BinarySpec struct {
 	FileClass func(stem string) string
 	Generated func(attr string, value build.Expr) bool
 	Make      func(r *rule.Rule, existing ExistingBinary, src string, content []byte, parsed ParsedSource) error
-	Split     func(main string, sources map[string]ParsedSource) error
-	SplitTest func(main string, source ParsedSource, test string, parsed ParsedSource) error
 	FoldNames bool
 }
 
@@ -55,6 +52,10 @@ func BinarySource(file *rule.File, r *rule.Rule) (string, bool) {
 
 func ruleLabel(args language.GenerateArgs, name string) label.Label {
 	return label.New(args.Config.RepoName, args.Rel, name)
+}
+
+func isTarget(dep string, target label.Label) bool {
+	return CanonicalLabel(target, dep) == label.New("", target.Pkg, target.Name)
 }
 
 func (b ExistingBinary) optionalImports(lib label.Label) bool {
@@ -102,7 +103,7 @@ func dependsOnlyOn(r *rule.Rule, lib label.Label) bool {
 		return true
 	}
 	_, selects, ok := splitSelects(deps)
-	return ok && len(selects) == 0 && !slices.ContainsFunc(ListedStrings(deps), func(dep string) bool { return CanonicalLabel(lib, dep) != lib })
+	return ok && len(selects) == 0 && !slices.ContainsFunc(ListedStrings(deps), func(dep string) bool { return !isTarget(dep, lib) })
 }
 
 func (b generatedBinaries) named(name string) bool {
@@ -112,43 +113,6 @@ func (b generatedBinaries) named(name string) bool {
 		}
 	}
 	return false
-}
-
-func (spec SingleDirSpec) checkSplit(mains []mainSource, library map[string]ParsedSource, generated generatedBinaries) []error {
-	if spec.Binaries == nil || spec.Binaries.Split == nil {
-		return nil
-	}
-	sources := maps.Clone(library)
-	for _, main := range mains {
-		sources[main.src] = main.parsed
-	}
-	var errs []error
-	for _, main := range mains {
-		if generated[main.src].Rule != nil {
-			continue
-		}
-		if err := spec.Binaries.Split(main.src, sources); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	return errs
-}
-
-func (spec SingleDirSpec) checkTestSplit(args language.GenerateArgs, mains []mainSource, generated generatedBinaries, name, src string, parsed ParsedSource) []error {
-	if spec.Binaries == nil || spec.Binaries.SplitTest == nil {
-		return nil
-	}
-	tested := ExistingRule(args.File, spec.Tests.Kind, name) != nil
-	var errs []error
-	for _, main := range mains {
-		if tested && generated[main.src].Rule != nil {
-			continue
-		}
-		if err := spec.Binaries.SplitTest(main.src, main.parsed, src, parsed); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	return errs
 }
 
 func (spec SingleDirSpec) namesLibrary(name, libName string) bool {
@@ -216,10 +180,9 @@ func (spec SingleDirSpec) makeBinary(args language.GenerateArgs, lib dirLibrary,
 func dropRemovedDeps(args language.GenerateArgs, r *rule.Rule, empty []*rule.Rule) {
 	var left []string
 	for _, dep := range r.AttrStrings("deps") {
-		target := CanonicalLabel(ruleLabel(args, r.Name()), dep)
 		if !slices.ContainsFunc(empty, func(gone *rule.Rule) bool {
 			existing := ExistingRule(args.File, gone.Kind(), gone.Name())
-			return target == ruleLabel(args, gone.Name()) && existing != nil && !existing.ShouldKeep()
+			return isTarget(dep, ruleLabel(args, gone.Name())) && existing != nil && !existing.ShouldKeep()
 		}) {
 			left = append(left, dep)
 		}
@@ -229,6 +192,47 @@ func dropRemovedDeps(args language.GenerateArgs, r *rule.Rule, empty []*rule.Rul
 		return
 	}
 	r.SetAttr("deps", left)
+}
+
+const friendsAttr = "internals_visible_to"
+
+func assemblyName(file *rule.File, kind, name string) string {
+	if existing := ExistingRule(file, kind, name); existing != nil {
+		if out := existing.AttrString("out"); out != "" {
+			return out
+		}
+	}
+	return name
+}
+
+func setFriends(args language.GenerateArgs, lib *rule.Rule, dependents, empty []*rule.Rule) {
+	var friends []string
+	if existing := ExistingRule(args.File, lib.Kind(), lib.Name()); existing != nil && existing.Attr(friendsAttr) != nil {
+		if _, _, listed := splitSelects(existing.Attr(friendsAttr)); !listed {
+			CarryAttr(args.File, lib, friendsAttr)
+			return
+		}
+		friends = ListedStrings(existing.Attr(friendsAttr))
+	}
+	for _, gone := range empty {
+		existing := ExistingRule(args.File, gone.Kind(), gone.Name())
+		if existing == nil || existing.ShouldKeep() {
+			continue
+		}
+		name := assemblyName(args.File, gone.Kind(), gone.Name())
+		friends = slices.DeleteFunc(friends, func(friend string) bool { return friend == name })
+	}
+	library := ruleLabel(args, lib.Name())
+	for _, r := range dependents {
+		name := assemblyName(args.File, r.Kind(), r.Name())
+		uses := slices.ContainsFunc(r.AttrStrings("deps"), func(dep string) bool { return isTarget(dep, library) })
+		if uses && !slices.Contains(friends, name) {
+			friends = append(friends, name)
+		}
+	}
+	if len(friends) > 0 {
+		lib.SetAttr(friendsAttr, friends)
+	}
 }
 
 func className(class string) string { return class[strings.LastIndex(class, ".")+1:] }

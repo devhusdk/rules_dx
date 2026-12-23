@@ -1,4 +1,5 @@
 using System;
 using GenBinary;
 
-Console.WriteLine(Greeter.Greet("binary"));
+Name name = "binary".ToName();
+Console.WriteLine(Greeter.Greet(name));

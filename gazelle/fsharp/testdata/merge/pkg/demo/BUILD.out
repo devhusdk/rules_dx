@@ -14,6 +14,7 @@ fsharp_library(
         "Helper.fs",
     ],
     data = ["README.txt"],
+    internals_visible_to = ["demo_test"],
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )

@@ -22,7 +22,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST", "single_target"
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint", "with_lint_hosts")
 load(":build_script_cc_env.bzl", "BUILD_SCRIPT_CC_ENV")
-load(":edition.bzl", "RUST_EDITION")
+load("//core/modules:versions.bzl", "RUST_EDITION")
 load(":upstream.bzl", "RUST_LIBSTDCXX_ATTRS", "cpp_runtime_transition", "rust_upstream", _rust_binary_rule = "rust_binary", _rust_cdylib_library = "rust_cdylib_library", _rust_test_rule = "rust_test")
 
 visibility(["//rust", "//rust/private/tools/msvc_paths", "//rust/tests"])

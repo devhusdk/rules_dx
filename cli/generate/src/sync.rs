@@ -38,6 +38,8 @@ pub enum SyncError {
     Load(#[from] LoadProblem),
     #[error(transparent)]
     Module(#[from] PathIoError),
+    #[error("{}: dx keeps no files here; move out what you need, then delete it", path.display())]
+    NotDxState { path: PathBuf },
 }
 
 impl SyncError {
@@ -46,7 +48,7 @@ impl SyncError {
     pub fn in_workspace(self, root: &Path) -> DxError {
         let place = match self {
             Self::Generate(problem) => return problem.into(),
-            Self::Io { ref path, .. } => Location::within(root, path),
+            Self::Io { ref path, .. } | Self::NotDxState { ref path } => Location::within(root, path),
             Self::Load(problem) => return problem.into(),
             Self::Module(ref error) => Location::within(root, error.path()),
         };
@@ -243,7 +245,6 @@ fn write_files(
             let under = format!("{path}/");
             if files.contains_key(path)
                 || files.keys().any(|rendered| rendered.starts_with(&under))
-                || Path::new(path).starts_with(state::KEPT_DIR)
             {
                 continue;
             }
@@ -340,8 +341,7 @@ fn remove_stale(
     for (name, path) in entries {
         let child = format!("{rel}/{name}");
         if child == state::KEPT_DIR {
-            empty = false;
-            continue;
+            return Err(SyncError::NotDxState { path });
         }
         let is_dir = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata.is_dir(),

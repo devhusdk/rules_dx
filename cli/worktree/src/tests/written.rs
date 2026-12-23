@@ -5,7 +5,6 @@ use crate::pool::Pool;
 use crate::written;
 use dx_error::code::ErrorCode;
 use dx_path::state;
-use dx_tree_digest::digest_table;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -29,7 +28,7 @@ impl Slot {
         include_files(&fixture, ".env\nuser.bazelrc\n");
         dx_testing::write(
             &fixture.main.join(".git/info/exclude"),
-            ".cache/\n.dx/local/\nnotes/\n*.mine\n",
+            ".cache/\nnotes/\n*.mine\n",
         );
         let pool = fixture.pool();
         let host = FakeHost::new();
@@ -69,10 +68,6 @@ impl Slot {
 
     fn main_file(&self, name: &str) -> PathBuf {
         self.fixture.main.join(name)
-    }
-
-    fn old_state(&self, name: &str) -> PathBuf {
-        self.path.join(state::KEPT_DIR).join(name)
     }
 
     fn release(&self) -> Result<ops::Released, crate::WorktreeError> {
@@ -118,13 +113,6 @@ fn append(path: &Path, text: &str) {
     fs::write(path, format!("{before}{text}")).expect("append");
 }
 
-fn write_build_record(slot: &Slot, key: &str, binary: &Path, stamp: &str) {
-    dx_testing::write(
-        &slot.old_state(state::DX_BUILD),
-        format!("{key}\n{}\n{stamp}", binary.display()),
-    );
-}
-
 fn rewrite_bazelrc(slot: &Slot, from: &str, to: &str) {
     let file = slot.path.join("user.bazelrc");
     let text = fs::read_to_string(&file).expect("read");
@@ -151,16 +139,9 @@ fn assert_named(cases: &[(&str, &str, Arrange)]) {
     }
 }
 
-fn write_stat_cache(slot: &Slot, name: &str) {
-    let file = slot.old_state(name);
-    fs::create_dir_all(file.parent().expect("parent")).expect("dir");
-    let read = digest_table::digests_cached_in(&file, &slot.path, &[".gitignore".to_owned()]);
-    assert!(read.is_some() && file.is_file(), "{name}");
-}
-
 #[test]
 fn release_removes_what_dx_wrote() {
-    let cases: [(&str, Arrange); 8] = [
+    let cases: [(&str, Arrange); 6] = [
         ("fresh copies", |_| {}),
         ("the main checkout's files changed later", |slot| {
             fs::write(slot.main_file(".env"), "TOKEN=other\n").expect("env");
@@ -180,28 +161,7 @@ fn release_removes_what_dx_wrote() {
             slot.add_again();
             assert!(slot.path.join("user.bazelrc").is_file());
         }),
-        ("no record, from an older dx", Slot::forget_copies),
-        ("no record, and fewer settings than today", |slot| {
-            slot.forget_copies();
-            slot.set_slot_rc(&[SLOT_RC_LINE, HEAP]);
-        }),
-        ("the state of a dx from before .cache/dx", |slot| {
-            write_stat_cache(slot, state::INPUT_STAT_CACHE);
-            write_stat_cache(
-                slot,
-                &format!("{}/{}", state::OVERRIDE_STAT_CACHES, "ab".repeat(32)),
-            );
-            let binary = slot.main_file("dx");
-            write_build_record(slot, &"cd".repeat(32), &binary, "120 170 9 170.5");
-            dx_testing::write(&slot.old_state(state::SYNC_LOCK), "");
-            let pool_dir = slot.path.parent().expect("pool");
-            for dir in [slot.path.as_path(), pool_dir] {
-                dx_testing::write(
-                    &dir.join(state::KEPT_DIR).join(state::QUALITY_SET),
-                    "go,rust\n",
-                );
-            }
-        }),
+        ("no record", Slot::forget_copies),
     ];
     for (name, arrange) in cases {
         let slot = Slot::new();
@@ -214,7 +174,7 @@ fn release_removes_what_dx_wrote() {
 #[test]
 fn release_names_each_file_a_person_made_or_changed() {
     let bazelrc = "user.bazelrc";
-    let cases: [(&str, &str, Arrange); 19] = [
+    let cases: [(&str, &str, Arrange); 14] = [
         ("a line added to user.bazelrc", bazelrc, |slot| {
             append(&slot.path.join("user.bazelrc"), "build --jobs=3\n");
         }),
@@ -273,33 +233,6 @@ fn release_names_each_file_a_person_made_or_changed() {
         }),
         ("fuzz input", ".cache/dx/fuzz/crash", |slot| {
             dx_testing::write(&slot.path.join(".cache/dx/fuzz/crash"), "x\n");
-        }),
-        ("an unknown file", ".dx/local/todo.txt", |slot| {
-            dx_testing::write(&slot.old_state("todo.txt"), "x\n");
-        }),
-        ("an edited build record", ".dx/local/dx_build", |slot| {
-            let binary = slot.main_file("dx");
-            write_build_record(slot, &"cd".repeat(32), &binary, "120 170\nmine");
-        }),
-        (
-            "an edited stat cache",
-            ".dx/local/input_stat_cache",
-            |slot| {
-                write_stat_cache(slot, state::INPUT_STAT_CACHE);
-                let file = slot.old_state(state::INPUT_STAT_CACHE);
-                let mut bytes = fs::read(&file).expect("cache");
-                bytes.extend_from_slice(b"mine");
-                fs::write(&file, bytes).expect("edit");
-            },
-        ),
-        ("a lock file with text", ".dx/local/sync.lock", |slot| {
-            dx_testing::write(&slot.old_state(state::SYNC_LOCK), "mine\n");
-        }),
-        ("another quality set", ".dx/local/quality_set", |slot| {
-            let pool_dir = slot.path.parent().expect("pool");
-            for (dir, text) in [(slot.path.as_path(), "mine\n"), (pool_dir, "go,rust\n")] {
-                dx_testing::write(&dir.join(state::KEPT_DIR).join(state::QUALITY_SET), text);
-            }
         }),
     ];
     assert_named(&cases);
@@ -367,7 +300,7 @@ fn release_names_a_file_edited_while_add_ran() {
 
 #[test]
 fn release_names_files_that_only_look_like_those_of_dx() {
-    let cases: [(&str, &str, Arrange); 10] = [
+    let cases: [(&str, &str, Arrange); 4] = [
         ("beside user.bazelrc", "user.bazelrc.mine", |slot| {
             let copy = slot.path.join("user.bazelrc");
             let _bytes = fs::copy(&copy, slot.path.join("user.bazelrc.mine")).expect("copy");
@@ -384,33 +317,6 @@ fn release_names_files_that_only_look_like_those_of_dx() {
             dx_testing::write(&slot.path.join(state::PRESET), "x\n");
             dx_testing::write(&slot.path.join(".dx/bazelrc.txt"), "x\n");
         }),
-        (
-            "beside a stat cache",
-            ".dx/local/input_stat_cache.txt",
-            |slot| write_stat_cache(slot, "input_stat_cache.txt"),
-        ),
-        (
-            "no digest as its name",
-            ".dx/local/override_stat_caches/todo",
-            |slot| write_stat_cache(slot, &format!("{}/todo", state::OVERRIDE_STAT_CACHES)),
-        ),
-        ("no digest in the record", ".dx/local/dx_build", |slot| {
-            write_build_record(slot, "mine", &slot.main_file("dx"), "120 170");
-        }),
-        ("no stamp in the record", ".dx/local/dx_build", |slot| {
-            let binary = slot.main_file("dx");
-            write_build_record(slot, &"cd".repeat(32), &binary, "120 mine");
-        }),
-        ("no binary in the record", ".dx/local/dx_build", |slot| {
-            write_build_record(slot, &"cd".repeat(32), Path::new("mine"), "120 170");
-        }),
-        (
-            "a quality set the pool lacks",
-            ".dx/local/quality_set",
-            |slot| {
-                dx_testing::write(&slot.old_state(state::QUALITY_SET), "go,rust\n");
-            },
-        ),
     ];
     assert_named(&cases);
 }
@@ -419,16 +325,16 @@ fn release_names_files_that_only_look_like_those_of_dx() {
 fn a_long_list_of_blocking_files_is_cut() {
     let slot = Slot::new();
     for index in 10..22 {
-        dx_testing::write(&slot.old_state(&format!("{index}.txt")), "x\n");
+        dx_testing::write(&slot.path.join(format!("{index}.mine")), "x\n");
     }
     let refused = slot.release().expect_err("kept");
     assert!(
-        refused.message.contains(".dx/local/10.txt, "),
+        refused.message.contains("10.mine, "),
         "{}",
         refused.message
     );
     assert!(
-        refused.message.ends_with(".dx/local/19.txt and 2 more"),
+        refused.message.ends_with("19.mine and 2 more"),
         "{}",
         refused.message
     );

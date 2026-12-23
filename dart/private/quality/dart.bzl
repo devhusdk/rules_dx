@@ -4,7 +4,7 @@ load("//core/quality:dart_context.bzl", "DART_ANALYZE", "DART_FORMAT", "dart_con
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:real_core.bzl", "real_config", "real_config_targets", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_run_tool", "real_search_list", "real_target_tool")
 load("//dart/private:dart_config.bzl", "DartConfigInfo")
-load("//dart/private:providers.bzl", "DartAnalyzableInfo", "DartInfo", "DartSummaryAnalyzerInfo")
+load("@rules_dart//dart:providers.bzl", "DartAnalyzableInfo", "DartInfo", "DartSummaryAnalyzerInfo")
 
 visibility(["//core/quality/testdata", "//dart/tests", "//flutter/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
 

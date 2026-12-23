@@ -1,7 +1,8 @@
 """Unit tests for the shared deploy charset validators."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":validate.bzl", "NAME_CHARS", "charset_error", "genrule_arg", "https_url_error", "only_chars", "parse_size_budget", "size_budget_error", "suffix_error")
+load("//core:packaging.bzl", "only_chars")
+load(":validate.bzl", "NAME_CHARS", "charset_error", "genrule_arg", "https_url_error", "parse_size_budget", "size_budget_error", "suffix_error")
 
 visibility("private")
 

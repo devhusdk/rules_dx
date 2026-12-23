@@ -1,12 +1,10 @@
 """Toolchain hub BUILD file renderers; kept apart from //core:toolchain.bzl, whose test checks pull in test helpers a repository rule must not load."""
 
-load("//core/private:toolchain_target.bzl", _toolchain_target = "toolchain_target")
+load("//core/private:toolchain_target.bzl", "toolchain_target")
 load(":cell_archive.bzl", "cell_repo")
 load(":platform_table.bzl", "platform_constraints", "platform_key")
 
 visibility("//...")
-
-toolchain_target = _toolchain_target
 
 def _exec_constraints(cells, os_constraints, cell_constraints):
     return {

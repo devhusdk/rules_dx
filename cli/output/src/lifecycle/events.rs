@@ -128,16 +128,10 @@ pub fn read_event(line: &str) -> Result<Value, OutputError> {
     if !map.get("event").is_some_and(Value::is_string) {
         return Err(OutputError::NotAnEvent);
     }
-    let major = map.get("schema").and_then(|schema| schema.get("major"));
-    let minor = map.get("schema").and_then(|schema| schema.get("minor"));
-    match (major.and_then(Value::as_u64), minor.and_then(Value::as_u64)) {
-        (Some(SCHEMA_MAJOR), Some(_)) => Ok(value),
-        (Some(found_major), Some(found_minor)) => Err(OutputError::UnsupportedSchema {
-            major: found_major,
-            minor: found_minor,
-        }),
-        _ => Err(OutputError::NotAnEvent),
+    if !map.get("schema").is_some_and(Value::is_object) {
+        return Err(OutputError::NotAnEvent);
     }
+    Ok(value)
 }
 
 #[inline]

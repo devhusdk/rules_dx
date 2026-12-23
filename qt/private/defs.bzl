@@ -278,9 +278,6 @@ def _bundle_runpath():
 def _no_object_linkopts():
     return on_windows(["/IGNORE:4001"], [])
 
-def _link_static(static):
-    return True if static else on_os(False, macos = True, windows = True)
-
 def _pic_copts():
     return on_windows([], ["-fPIC"])
 
@@ -351,7 +348,7 @@ def _gate(kwargs):
 def _system_headers(kwargs):
     kwargs["features"] = kwargs.get("features", []) + ["external_include_paths"]
 
-def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, qml_srcs, uri, qml_depends, version, copts, visibility, kwargs, owned = True, static = False):
+def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, qml_srcs, uri, qml_depends, version, copts, visibility, kwargs, owned = True):
     _gate(kwargs)
     _system_headers(kwargs)
     _tidy_profile(kwargs, "test" in modules)
@@ -368,7 +365,7 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         copts = copts + _include_copts(name),
         deps = effective_deps,
         alwayslink = True,
-        linkstatic = _link_static(static),
+        linkstatic = True,
         linkopts = upstream_linkopts,
         tags = dx_upstream_tags(tags),
         visibility = ["//visibility:private"],
@@ -634,5 +631,4 @@ def qt_rust_cc_library(
         visibility,
         kwargs,
         owned = False,
-        static = True,
     )

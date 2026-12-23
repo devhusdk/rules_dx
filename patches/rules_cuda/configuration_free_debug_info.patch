@@ -1,0 +1,14 @@
+Upstream: held (bazel-contrib/rules_cuda)
+Why: The debug info of an object nvcc writes does not name the output directory of the configuration, so the object is the same in every configuration
+--- a/cuda/private/actions/compile.bzl
++++ b/cuda/private/actions/compile.bzl
+@@ -111,6 +111,9 @@
+             cmd = [arg for arg in cmd if arg != "--objdir-as-tempdir"]
+             keep_dir = actions.declare_directory("{}/{}/{}.keep".format(_prefix, ctx.attr.name, filename))
+         args.add_all(cmd)
++        if cuda_toolchain.toolchain_identifier == "nvcc":
++            # The debug info names the intermediates nvcc writes next to the object.
++            args.add_all(["-Xcompiler", "-fdebug-prefix-map={}=bazel-out/cfg/bin".format(ctx.bin_dir.path)])
+         if keep_dir:
+             args.add("--keep")
+             args.add("--keep-dir", keep_dir.path)

@@ -485,19 +485,15 @@ def _library_link_test_impl(ctx):
         if "gui_upstream" in owner:
             found = True
             for library in linker_input.libraries:
-                if ctx.attr.static:
-                    asserts.equals(env, None, library.dynamic_library, "gui_upstream links as a dylib: " + owner)
-                else:
-                    asserts.true(env, library.dynamic_library != None, "gui_upstream has no dylib: " + owner)
+                asserts.equals(env, None, library.dynamic_library, "gui_upstream links as a dylib: " + owner)
         for flag in linker_input.user_link_flags:
             asserts.false(env, "dynamic_lookup" in flag, "dynamic_lookup flag on " + owner)
     asserts.true(env, found, "gui_upstream is not in the linking context")
-    if ctx.attr.static:
-        for action in analysistest.target_actions(env):
-            asserts.false(env, action.mnemonic == "CppLink", "unexpected CppLink action")
+    for action in analysistest.target_actions(env):
+        asserts.false(env, action.mnemonic == "CppLink", "unexpected CppLink action")
     return analysistest.end(env)
 
-_library_link_test = _host_test(_library_link_test_impl, attrs = {"static": attr.bool()})
+_library_link_test = _host_test(_library_link_test_impl)
 
 def _crt_static_test_impl(ctx):
     env = analysistest.begin(ctx)
@@ -791,17 +787,9 @@ def qt_rules_tests(name):
         target_compatible_with = _MACOS_ARM64,
     )
     _library_link_test(
-        name = name + "_macos_library_link",
+        name = name + "_library_link",
         size = "small",
-        static = True,
         target_under_test = ":gui_upstream",
-        target_compatible_with = _MACOS_ARM64,
-    )
-    _library_link_test(
-        name = name + "_linux_library_link",
-        static = False,
-        target_under_test = ":gui_upstream",
-        target_compatible_with = _LINUX,
     )
     _frameworks_test(
         name = name + "_frameworks",
@@ -886,5 +874,5 @@ def qt_rules_tests(name):
         )
     native.test_suite(
         name = name,
-        tests = [":" + name + "_" + suffix for suffix in ["unit", "tidy_profile_qt", "tidy_profile_qt_test", "tidy_profile_plain", "platforms", "module", "rust_module", "rust_dynamic_crt", "rust_static_crt", "bridge", "bridge_generator", "compile", "moc", "uic", "widgets", "lrelease", "runpath", "test_runpath", "frameworks", "linux_frameworks", "bundle", "macos_runpath", "macos_test_runpath", "macos_bundle", "macos_library_link", "linux_library_link"] + sorted(failures.keys())],
+        tests = [":" + name + "_" + suffix for suffix in ["unit", "tidy_profile_qt", "tidy_profile_qt_test", "tidy_profile_plain", "platforms", "module", "rust_module", "rust_dynamic_crt", "rust_static_crt", "bridge", "bridge_generator", "compile", "moc", "uic", "widgets", "lrelease", "runpath", "test_runpath", "frameworks", "linux_frameworks", "bundle", "macos_runpath", "macos_test_runpath", "macos_bundle", "library_link"] + sorted(failures.keys())],
     )

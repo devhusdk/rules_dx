@@ -1,0 +1,195 @@
+Upstream: held (bazelbuild/rules_swift)
+Why: Objects and `.swiftmodule` files do not name the output directory of the configuration, so they are the same in every configuration
+--- a/swift/toolchains/config/compile_config.bzl
++++ b/swift/toolchains/config/compile_config.bzl
+@@ -557,6 +557,15 @@
+             ],
+         ),
+ 
++        # The hash that lets swiftc skip an unchanged object names the object's
++        # path, so the object would differ between configurations.
++        ActionConfigInfo(
++            actions = [SWIFT_ACTION_COMPILE],
++            configurators = [
++                add_arg("-Xfrontend", "-disable-incremental-llvm-codegen"),
++            ],
++        ),
++
+         # Make paths written into debug info workspace-relative.
+         ActionConfigInfo(
+             actions = all_compile_action_names() + [
+@@ -578,6 +587,7 @@
+                 SWIFT_ACTION_COMPILE_MODULE_INTERFACE,
+             ],
+             configurators = [
++                _file_prefix_bin_dir_configurator,
+                 add_arg("-Xwrapped-swift=-file-prefix-pwd-is-dot"),
+             ],
+             features = [SWIFT_FEATURE_FILE_PREFIX_MAP],
+@@ -971,18 +981,12 @@
+         ),
+         ActionConfigInfo(
+             actions = all_compile_action_names() + [SWIFT_ACTION_DUMP_AST],
+-            configurators = [_dependencies_swiftmodules_configurator],
++            configurators = [_dependencies_swiftmodule_search_paths_configurator],
+             not_features = [SWIFT_FEATURE_USE_EXPLICIT_SWIFT_MODULE_MAP],
+         ),
+         ActionConfigInfo(
+             actions = [SWIFT_ACTION_COMPILE_MODULE_INTERFACE],
+-            configurators = [
+-                lambda prerequisites, args: _dependencies_swiftmodules_configurator(
+-                    prerequisites,
+-                    args,
+-                    is_frontend = True,
+-                ),
+-            ],
++            configurators = [_dependencies_swiftmodule_search_paths_configurator],
+             not_features = [SWIFT_FEATURE_USE_EXPLICIT_SWIFT_MODULE_MAP],
+         ),
+         ActionConfigInfo(
+@@ -1721,6 +1725,27 @@
+         inputs = [prerequisites.deps_modules_file],
+     )
+ 
++def _file_prefix_bin_dir_map_fn(file):
++    """Returns the flag that leaves the configuration out of the paths in debug info.
++
++    Args:
++        file: A `File` declared as an output of the action.
++
++    Returns:
++        The flag that maps the output directory of `file` to a fixed name.
++    """
++    return "-Xwrapped-swift=-file-prefix-map-in-pwd={}=bazel-out/cfg/bin".format(file.root.path)
++
++def _file_prefix_bin_dir_configurator(prerequisites, args):
++    """Maps the output directory, which names the configuration, to a fixed name."""
++    output_root_file = getattr(prerequisites, "output_root_file", None)
++    if output_root_file:
++        args.add_all(
++            [output_root_file],
++            expand_directories = False,
++            map_each = _file_prefix_bin_dir_map_fn,
++        )
++
+ def _global_module_cache_path_map_fn(file):
+     """Returns the path of the global module cache in the root of a file.
+ 
+@@ -2289,55 +2314,6 @@
+         ],
+     )
+ 
+-def _swift_module_file_map_fn(module):
+-    """Returns a `-swift-module-file=<name>=<path>` flag for a Swift module.
+-
+-    This function is intended to be used as a mapping function for modules
+-    passed into `Args.add_all`. Directory `.swiftmodule` bundles are skipped
+-    here and handled via search paths instead.
+-
+-    Args:
+-        module: The module structure (as returned by
+-            `create_swift_module_context`) extracted from the transitive
+-            modules of a `SwiftInfo` provider.
+-
+-    Returns:
+-        A `-swift-module-file=<name>=<path>` flag string, or `None` if the
+-        module does not have a single-file `.swiftmodule`.
+-    """
+-
+-    # System modules and string paths are handled by explicit module maps.
+-    if module.is_system or not module.swift or type(module.swift.swiftmodule) != "File":
+-        return None
+-
+-    if not module.swift.swiftmodule.is_directory:
+-        return "-swift-module-file={}={}".format(
+-            module.name,
+-            module.swift.swiftmodule.path,
+-        )
+-    else:
+-        return None
+-
+-def _swift_module_directory_search_path_map_fn(module):
+-    """Returns the search path for a directory `.swiftmodule` bundle, if any.
+-
+-    Args:
+-        module: The module structure (as returned by
+-            `create_swift_module_context`) extracted from the transitive
+-            modules of a `SwiftInfo` provider.
+-
+-    Returns:
+-        The dirname of the module's `.swiftmodule` directory, or `None` if the
+-        module is not a directory `.swiftmodule`.
+-    """
+-    if module.is_system or not module.swift or type(module.swift.swiftmodule) != "File":
+-        return None
+-
+-    if module.swift.swiftmodule.is_directory:
+-        return _swift_module_search_path_map_fn(module)
+-    else:
+-        return None
+-
+ def _swift_module_search_path_map_fn(module):
+     """Returns the path to the directory containing a `.swiftmodule` file.
+ 
+@@ -2424,37 +2400,12 @@
+                  prerequisites.direct_swiftdocs,
+     )
+ 
+-def _dependencies_swiftmodules_configurator(
+-        prerequisites,
+-        args,
+-        is_frontend = False):
+-    """Adds `.swiftmodule` files from deps to the command line and action inputs."""
+-    if is_frontend:
+-        args.add_all(
+-            prerequisites.transitive_modules,
+-            map_each = _swift_module_file_map_fn,
+-            uniquify = True,
+-        )
+-    else:
+-        args.add_all(
+-            prerequisites.transitive_modules,
+-            before_each = "-Xfrontend",
+-            map_each = _swift_module_file_map_fn,
+-            uniquify = True,
+-        )
+-    args.add_all(
+-        prerequisites.transitive_modules,
+-        format_each = "-I%s",
+-        map_each = _swift_module_directory_search_path_map_fn,
+-        uniquify = True,
+-    )
+-
+-    return ConfigResultInfo(
+-        inputs = prerequisites.transitive_swift_dependency_inputs,
+-    )
+-
+ def _dependencies_swiftmodule_search_paths_configurator(prerequisites, args):
+-    """Adds Swift dependency search paths and action inputs."""
++    """Adds Swift dependency search paths and action inputs.
++
++    A `.swiftmodule` stores the directory of each module that
++    `-swift-module-file` names, and that directory names the configuration.
++    """
+     args.add_all(
+         prerequisites.transitive_modules,
+         format_each = "-I%s",
+--- a/tools/worker/swift_runner.cc
++++ b/tools/worker/swift_runner.cc
+@@ -698,6 +698,16 @@
+       add_prefix_map_flags("-file-prefix-map");
+       return true;
+     }
++    if (absl::ConsumePrefix(&wrapped_arg, "-file-prefix-map-in-pwd=")) {
++      // The compiler makes some search paths absolute and keeps others as they
++      // were given, so map both spellings.
++      const std::string map(wrapped_arg);
++      consumer("-file-prefix-map");
++      consumer((std::filesystem::current_path() / map).string());
++      consumer("-file-prefix-map");
++      consumer(map);
++      return true;
++    }
+     if (absl::ConsumePrefix(&wrapped_arg, "-resource-dir=")) {
+       std::string resource_dir(wrapped_arg);
+       bazel_placeholder_substitutions_.Apply(resource_dir);

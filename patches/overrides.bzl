@@ -356,7 +356,8 @@ OVERRIDES = json.decode("""[
       "rules_swift/windows_msvc_runtime_library.patch",
       "rules_swift/registered_toolchains_lazy.patch",
       "rules_swift/module_map_output_root.patch",
-      "rules_swift/windows_unused_files.patch"
+      "rules_swift/windows_unused_files.patch",
+      "rules_swift/configuration_free_outputs.patch"
     ],
     "version": "4.5.0"
   },

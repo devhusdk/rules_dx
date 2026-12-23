@@ -45,7 +45,7 @@ impl ModuleFile {
     #[inline]
     pub fn composer_locks(&self) -> Result<Vec<ComposerLock<'_>>, ModuleError> {
         const TAG: &str = "php:extensions.bzl composer lock";
-        self.tags(RUBY_MODULE, "php:extensions.bzl", "composer", "lock")
+        self.dx_tags("php", "composer", "lock")
             .map(|call| {
                 Ok(ComposerLock {
                     line: call.line,

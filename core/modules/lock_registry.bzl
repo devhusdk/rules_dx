@@ -36,6 +36,7 @@ LOCK_REGISTRY = {
         "lock": "composer.lock.json",
         "manifest": "composer.json",
         "state": "composer.lock",
+        "toolchain_inputs": ["@rules_dx//php:php_version"],
     },
     "cpan": {
         "hub": "cpan",

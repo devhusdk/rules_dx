@@ -116,6 +116,12 @@ fn run(args: &[String]) -> io::Result<i32> {
         "upper" | "single" => rewrite(files, str::to_ascii_uppercase),
         "append" => append(files),
         "binary" => binary(files),
+        "delete" => {
+            for file in files {
+                fs::remove_file(file)?;
+            }
+            Ok(0)
+        }
         "noisy" => {
             writeln!(io::stderr(), "warning: noisy")?;
             rewrite(files, str::to_ascii_uppercase)

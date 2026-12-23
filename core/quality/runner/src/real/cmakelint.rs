@@ -18,10 +18,17 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[SplitCheck {
     invocation: Some(|input| {
         let config = match (input.config, planned_default(input)) {
             (Some(path), _) => {
-                if let Some(bytes) = input.tool.bound_config() {
-                    let text = String::from_utf8_lossy(bytes);
-                    check_config(&text).map_err(|err| execution("cmakelint", err))?;
-                }
+                let text = input
+                    .tool
+                    .bound_config()
+                    .map(String::from_utf8_lossy)
+                    .ok_or_else(|| {
+                        execution(
+                            "cmakelint",
+                            format!("no file stages the config {}", path.display()),
+                        )
+                    })?;
+                check_config(&text).map_err(|err| execution("cmakelint", err))?;
                 path.to_path_buf()
             }
             (None, Some((path, _))) => path,

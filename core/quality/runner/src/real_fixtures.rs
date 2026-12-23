@@ -1,9 +1,6 @@
 use super::*;
 use crate::{FileInput, StageSpec};
 
-pub(super) const BUILDIFIER_MIXED: &str = r#"{"success":false,"files":[{"filename":"FILE","formatted":false,"valid":true,"warnings":[{"start":{"line":1,"column":1},"end":{"line":1,"column":2},"category":"module-docstring","message":"The file has no module docstring."}]}]}"#;
-
-pub(super) const TAPLO_BLOCK: &str = "error: invalid TOML\n  \u{250c}\u{2500} FILE:2:5\n  \u{2502}  \n2 \u{2502}   b = \n  \u{2502} \u{256d}\u{2500}\u{2500}\u{2500}\u{2500}^\n  \u{2502} \u{2570}^ expected value\n";
 pub(super) const RUFF_F401: &str = r#"[{"cell":null,"code":"F401","end_location":{"column":10,"row":1},"filename":"FILE","fix":{"applicability":"safe","edits":[],"message":"Remove unused import"},"location":{"column":8,"row":1},"message":"`os` imported but unused","name":"unused-import","noqa_row":1,"severity":"error","url":"https://docs.astral.sh/ruff/rules/unused-import"}]"#;
 pub(super) const RUFF_UNFORMATTED: &str = r#"[{"cell":null,"code":"unformatted","end_location":{"column":3,"row":1},"filename":"FILE","fix":null,"location":{"column":3,"row":1},"message":"File would be reformatted","name":"unformatted","noqa_row":null,"severity":"error","url":null}]"#;
 
@@ -23,8 +20,6 @@ pub(super) const KEEP_SORTED_DIRTY: &str = "# keep-sorted start\nc\nb\na\n# keep
 pub(super) const KEEP_SORTED_CLEAN: &str = "# keep-sorted start\na\nb\nc\n# keep-sorted end\n";
 
 pub(super) const KEEP_SORTED_MESSAGE: &str = "These lines are out of order.";
-
-pub(super) const MISSPELLED: &str = concat!("te", "h");
 
 pub(super) type Spawn = SpawnFn;
 
@@ -225,68 +220,6 @@ pub(super) fn trim_end(line: &[u8]) -> &[u8] {
         end -= 1;
     }
     &line[..end]
-}
-
-pub(super) fn roundtrip_rustfmt(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    use std::fs;
-    assert_hermetic(env);
-    let file = last_file(argv);
-    let bytes = fs::read(&file)?;
-    if argv.iter().any(|arg| arg == "--check") {
-        let dirty = bytes
-            .split(|byte| *byte == b'\n')
-            .any(|line| line.ends_with(b" ") || line.ends_with(b"\t"));
-        if dirty {
-            let stdout = format!("Diff in {file}:1:\n-x  \n+x\n");
-            return Ok(ChildOutput {
-                code: Some(1),
-                stdout: stdout.into_bytes(),
-                stderr: Vec::new(),
-            });
-        }
-        return Ok(ChildOutput {
-            code: Some(0),
-            stdout: Vec::new(),
-            stderr: Vec::new(),
-        });
-    }
-    let mut fixed = Vec::with_capacity(bytes.len());
-    for line in bytes.split_inclusive(|byte| *byte == b'\n') {
-        let trailing = line.ends_with(b"\n");
-        let body = if trailing {
-            &line[..line.len() - 1]
-        } else {
-            line
-        };
-        fixed.extend_from_slice(trim_end(body));
-        if trailing {
-            fixed.push(b'\n');
-        }
-    }
-    fs::write(&file, fixed)?;
-    Ok(ChildOutput {
-        code: Some(0),
-        stdout: Vec::new(),
-        stderr: Vec::new(),
-    })
-}
-
-pub(super) fn buildifier_plain(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    let stdout = BUILDIFIER_MIXED.replace("FILE", &json_escape(&last_file(argv)));
-    Ok(ChildOutput {
-        code: Some(0),
-        stdout: stdout.into_bytes(),
-        stderr: Vec::new(),
-    })
 }
 
 fn keep_sorted_block(text: &str) -> Option<(usize, usize, Vec<&str>)> {
@@ -581,54 +514,6 @@ pub(super) fn biome_hinted(
     roundtrip_biome(argv, cwd, env)
 }
 
-fn check_gplint(cwd: &Path, format: &Path, config: &Path) {
-    assert!(cwd.is_dir());
-    assert_eq!(format, Path::new("json"));
-    assert!(config.is_file(), "config is materialized");
-}
-
-pub(super) fn roundtrip_gplint(
-    argv: &[OsString],
-    cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    use std::fs;
-    assert_hermetic(env);
-    let value = |flag: &str| {
-        argv.windows(2)
-            .find(|pair| pair[0] == flag)
-            .map(|pair| PathBuf::from(&pair[1]))
-            .expect("gplint takes -c and -f")
-    };
-    check_gplint(cwd, &value("-f"), &value("-c"));
-    let config = fs::read_to_string(value("-c"))?;
-    let file = last_file(argv);
-    let real = dx_path_core::without_verbatim(&fs::canonicalize(&file)?);
-    let text = fs::read_to_string(&file)?;
-    if text.contains("BROKEN") {
-        return Ok(ChildOutput {
-            code: Some(0),
-            stdout: Vec::new(),
-            stderr: b"Error running gplint\n".to_vec(),
-        });
-    }
-    let messages = if text.contains("Feature:\n") && config.contains("no-unnamed-features") {
-        r#"{"level":2,"message":"Missing Feature name","rule":"no-unnamed-features","line":1,"column":1}"#
-            .to_owned()
-    } else {
-        String::new()
-    };
-    Ok(ChildOutput {
-        code: Some(i32::from(!messages.is_empty())),
-        stdout: format!(
-            r#"[{{"filePath":"{}","errors":[{messages}]}}]"#,
-            json_escape(&real.to_string_lossy())
-        )
-        .into_bytes(),
-        stderr: Vec::new(),
-    })
-}
-
 fn check_graphql_eslint(config: &Path, root: &Path, cwd: &Path, separator: usize, argv_len: usize) {
     assert!(config.is_file(), "config is materialized");
     assert!(root.is_dir(), "root is the scratch directory");
@@ -827,31 +712,6 @@ pub(super) fn fatal_fix(
         code: Some(2),
         stdout: Vec::new(),
         stderr: b"fatal error".to_vec(),
-    })
-}
-
-pub(super) fn taplo_either(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    let file = last_file(argv);
-    if argv.iter().any(|arg| arg == "--check") {
-        let stderr = format!(
-            "ERROR taplo:format_files: the file is not properly formatted path=\"{file}\"\n"
-        );
-        return Ok(ChildOutput {
-            code: Some(1),
-            stdout: Vec::new(),
-            stderr: stderr.into_bytes(),
-        });
-    }
-    let stderr = TAPLO_BLOCK.replace("FILE", &file);
-    Ok(ChildOutput {
-        code: Some(1),
-        stdout: Vec::new(),
-        stderr: stderr.into_bytes(),
     })
 }
 
@@ -1395,38 +1255,4 @@ fn scratch_home_checker_rejects_home_outside_tmpdir() {
 #[test]
 fn scratch_home_checker_accepts_home_under_tmpdir() {
     assert_hermetic_scratch_home(&hermetic_env(Some("/scratch/t/home")));
-}
-
-pub(super) fn typos_behavior(
-    argv: &[OsString],
-    _cwd: &Path,
-    env: &[(OsString, OsString)],
-) -> io::Result<ChildOutput> {
-    assert_hermetic(env);
-    let file = last_file(argv);
-    let text = std::fs::read_to_string(&file)?;
-    if argv.iter().any(|arg| arg == "--write-changes") {
-        std::fs::write(&file, text.replace(MISSPELLED, "the"))?;
-        return Ok(ChildOutput {
-            code: Some(0),
-            stdout: Vec::new(),
-            stderr: Vec::new(),
-        });
-    }
-    let Some(offset) = text.find(MISSPELLED) else {
-        return Ok(ChildOutput {
-            code: Some(0),
-            stdout: Vec::new(),
-            stderr: Vec::new(),
-        });
-    };
-    let stdout = format!(
-        "{{\"type\":\"typo\",\"path\":\"{}\",\"line_num\":1,\"byte_offset\":{offset},\"typo\":\"{MISSPELLED}\",\"corrections\":[\"the\"]}}\n",
-        json_escape(&file),
-    );
-    Ok(ChildOutput {
-        code: Some(2),
-        stdout: stdout.into_bytes(),
-        stderr: Vec::new(),
-    })
 }

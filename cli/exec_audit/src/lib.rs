@@ -73,8 +73,8 @@ use dx_plan::reports::Destination;
 use dx_plan::reports::PlannedReport;
 use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{QueryRunner, exclude};
-use std::io::Write;
 use std::collections::BTreeSet;
+use std::io::Write;
 use std::path::Path;
 
 struct LoadedAudit {
@@ -108,8 +108,7 @@ fn check_uncovered(workspace: &Path, found: &[Uncovered], today: &str) -> Result
         .find(|item| !accepted.iter().any(|entry| item.is_accepted(entry)));
     open.map_or(Ok(()), |item| {
         let error = item.without_sets();
-        Err(Failure::invalid_arguments(&error.to_string())
-            .with_location(error.location().cloned()))
+        Err(Failure::invalid_arguments(&error.to_string()).with_location(error.location().cloned()))
     })
 }
 

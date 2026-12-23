@@ -80,7 +80,7 @@ fn members_of(workspace: &Path, set: &DependencySet) -> Option<Vec<String>> {
             let mut found = Vec::new();
             for package in &listed {
                 let entry = package.trim_matches(',').trim_end_matches('/');
-                let (member, file) = if entry.ends_with(".cabal") {
+                let (member, file) = if name_matches(CABAL_FILES, entry) {
                     entry.rsplit_once('/').unwrap_or((".", entry))
                 } else {
                     (entry, CABAL_FILES)
@@ -119,9 +119,7 @@ fn file_name(path: &str) -> &str {
 fn at(dir: &str, members: &[&str], manifest: &str) -> Vec<String> {
     members
         .iter()
-        .filter_map(|member| {
-            dx_path_core::join_relative(dir, &in_dir(member, file_name(manifest)))
-        })
+        .filter_map(|member| dx_path_core::join_relative(dir, &in_dir(member, file_name(manifest))))
         .collect()
 }
 

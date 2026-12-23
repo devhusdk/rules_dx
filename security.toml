@@ -173,12 +173,12 @@ reason = "Golden inputs that only Gazelle reads. Their packages are never instal
 expires = "2027-06-01"
 
 [[uncovered]]
-set = "powershell/private/deps/powershell.lock.json"
-reason = "The PowerShell Gallery has no advisory source. The lock holds only Pester, the test runner."
+set = "powershell/private/deps/{powershell.lock.json,PSGallery.requirements.psd1}"
+reason = "The PowerShell Gallery has no advisory source. The files hold only Pester, the test runner."
 expires = "2027-06-01"
 
 [[uncovered]]
-set = "tools/docs/components/tests/fixture/consumer/pnpm-lock.yaml"
+set = "tools/docs/components/tests/fixture/consumer/{package.json,pnpm-lock.yaml}"
 reason = "Test inputs. No released artifact contains their packages."
 expires = "2027-06-01"
 
@@ -188,13 +188,58 @@ reason = "Test inputs. No released artifact contains their packages."
 expires = "2027-06-01"
 
 [[uncovered]]
-set = "{go,javascript,python,ruby,rust}/tests/fixtures/adopt_*/*"
+set = "{go,javascript,powershell,python,ruby,rust}/tests/fixtures/adopt_*/*"
 reason = "Test inputs. No released artifact contains their packages."
 expires = "2027-06-01"
 
 [[uncovered]]
 set = "deploy/private/sbom_demo/*"
 reason = "Sample inputs of the SBOM demo. No released artifact contains their packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "dart/tests/fixtures/adopt_dart/packages/*/pubspec.yaml"
+reason = "Test inputs. No released artifact contains their packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "{astro,mdx,svelte,vue}/tests/fixtures/{app,app_config}/package.json"
+reason = "The build takes these packages from the dx_npm set, which is audited."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "{csharp,dotnet,fsharp}/tests/conformance/paket.dependencies"
+reason = "Input of the stale lock test. The build takes its packages from dotnet/private/deps/paket.lock, which is audited."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "bicep/tests/fixtures/module/registry_*.bicep"
+reason = "Test inputs. No released artifact contains their packages."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "core/quality/testdata/split_sources/mod_dirty/go.mod"
+reason = "Unformatted input of a format test. Its packages are never installed."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "{deploy/tests/fixtures/pub_package/flutter,flutter/tests/consumer}/pubspec.yaml"
+reason = "Declares only the Flutter SDK, which comes from the toolchain."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "julia/tests/fixtures/{extension,extension/*,hello/app}/Project.toml"
+reason = "Declares only packages of the same test tree."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "julia/tests/fixtures/julia_app/{archive,cli,stats}/Project.toml"
+reason = "The build takes the registry packages from the julia_app_pkgs set, which is audited."
+expires = "2027-06-01"
+
+[[uncovered]]
+set = "lua/private/tools/lock/testdata/*.rockspec"
+reason = "Test inputs of the lock tool. Their packages do not exist."
 expires = "2027-06-01"
 
 [[uncovered]]

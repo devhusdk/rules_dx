@@ -37,7 +37,8 @@ mod tests {
             ignored: BTreeSet::from(["ignored".to_owned()]),
             workspace: dir.path(),
         };
-        let found = find_uncovered(&tree, &BTreeSet::from([format!("app/{pub_lock}").as_str()])).expect("hub");
+        let found = find_uncovered(&tree, &BTreeSet::from([format!("app/{pub_lock}").as_str()]))
+            .expect("hub");
         let messages: Vec<String> = found.iter().map(|item| item.diagnostic().message).collect();
         assert_eq!(
             messages,
@@ -289,7 +290,10 @@ impl Uncovered {
                 format!("{}\n\n{}", self.problem, no_dependency_sets())
             }
             Kind::Lock | Kind::Manifest => {
-                format!("{}\n\ndx has no advisories for it; {ACCEPT_ADVICE}", self.problem)
+                format!(
+                    "{}\n\ndx has no advisories for it; {ACCEPT_ADVICE}",
+                    self.problem
+                )
             }
         };
         DxError::failure(message).with_location(self.problem.location().cloned())

@@ -335,7 +335,10 @@ fn a_hub_without_a_lock_beside_a_set_is_reported_until_accepted() {
 fn a_manifest_beside_a_set_is_reported_until_accepted() {
     for (path, text) in [
         ("tools/requirements.txt", "requests==2.32.0\n"),
-        ("web/package.json", "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}"),
+        (
+            "web/package.json",
+            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+        ),
         ("web/package.json", "{\n"),
     ] {
         let harness = dub_harness("unowned-manifest");
@@ -356,11 +359,7 @@ fn a_link_is_reported_unless_its_target_is_audited_or_reported() {
     let harness = dub_harness("linked-lock");
     harness.write_source("locks/rust.lock", "");
     let link = |target: &str, name: &str| {
-        symlink(
-            harness.workspace.join(target),
-            harness.workspace.join(name),
-        )
-        .expect("link");
+        symlink(harness.workspace.join(target), harness.workspace.join(name)).expect("link");
     };
     link("d/dub.selections.json", "dub.selections.json");
     link("locks/rust.lock", lock);

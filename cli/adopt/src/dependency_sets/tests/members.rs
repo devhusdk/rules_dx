@@ -22,13 +22,15 @@ fn a_lock_covers_the_members_its_workspace_lists() {
     );
     let cases = [
         Case {
-            files: &[
-                (
-                    "web/pnpm-lock.yaml",
-                    "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      a:\n        version: 1.0.0\n\n  '@x/ui': {}\n\n  ../shared:\n    dependencies: {}\n\npackages:\n\n  a@1.0.0:\n    resolution: {}\n",
-                ),
+            files: &[(
+                "web/pnpm-lock.yaml",
+                "lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      a:\n        version: 1.0.0\n\n  '@x/ui': {}\n\n  ../shared:\n    dependencies: {}\n\npackages:\n\n  a@1.0.0:\n    resolution: {}\n",
+            )],
+            members: &[
+                "web/package.json",
+                "web/@x/ui/package.json",
+                "shared/package.json",
             ],
-            members: &["web/package.json", "web/@x/ui/package.json", "shared/package.json"],
             module: format!(
                 "{NPM_EXT}npm.npm_translate_lock(name = \"set\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n"
             ),
@@ -45,13 +47,20 @@ fn a_lock_covers_the_members_its_workspace_lists() {
         },
         Case {
             files: &[
-                ("app/pubspec.yaml", "name: app\nworkspace:\n  - tool\n  - packages/*\n"),
+                (
+                    "app/pubspec.yaml",
+                    "name: app\nworkspace:\n  - tool\n  - packages/*\n",
+                ),
                 ("app/packages/a/pubspec.yaml", ""),
                 ("app/tool/pubspec.yaml", ""),
                 ("app/other/pubspec.yaml", ""),
             ],
             members: &["app/tool/pubspec.yaml", "app/packages/a/pubspec.yaml"],
-            module: tag("dart", "pub", "from_lock(name = \"set\", lock = \"//app:pubspec.lock\")"),
+            module: tag(
+                "dart",
+                "pub",
+                "from_lock(name = \"set\", lock = \"//app:pubspec.lock\")",
+            ),
         },
         Case {
             files: &[("jl/Project.toml", "[workspace]\nprojects = [\"test\"]\n")],
@@ -64,7 +73,10 @@ fn a_lock_covers_the_members_its_workspace_lists() {
         },
         Case {
             files: &[
-                ("hs/cabal.project", "packages: .\n  ./lib/\n  pkgs/*/*.cabal\n"),
+                (
+                    "hs/cabal.project",
+                    "packages: .\n  ./lib/\n  pkgs/*/*.cabal\n",
+                ),
                 ("hs/app.cabal", ""),
                 ("hs/lib/lib.cabal", ""),
                 ("hs/pkgs/a/a.cabal", ""),

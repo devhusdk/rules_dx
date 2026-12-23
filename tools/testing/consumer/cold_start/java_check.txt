@@ -42,6 +42,7 @@ rules_dx++dx_lang_settings+dx_lang_settings
 rules_dx++dx_licenses+dx_licenses
 rules_dx++dx_pins+dx_error_prone
 rules_dx++dx_pins+dx_error_prone_dataflow
+rules_dx++dx_pins+dx_java17_classes_linux_x86_64
 rules_dx++dx_pins+dx_javabuilder_build_request
 rules_dx++dx_pins+dx_javabuilder_jacoco_processor
 rules_dx++dx_prebuilt+dx_prebuilt
@@ -109,7 +110,6 @@ rules_java++toolchains+remotejdk11_macos_aarch64_toolchain_config_repo
 rules_java++toolchains+remotejdk11_macos_toolchain_config_repo
 rules_java++toolchains+remotejdk11_win_arm64_toolchain_config_repo
 rules_java++toolchains+remotejdk11_win_toolchain_config_repo
-rules_java++toolchains+remotejdk17_linux
 rules_java++toolchains+remotejdk17_linux_aarch64_toolchain_config_repo
 rules_java++toolchains+remotejdk17_linux_ppc64le_toolchain_config_repo
 rules_java++toolchains+remotejdk17_linux_s390x_toolchain_config_repo

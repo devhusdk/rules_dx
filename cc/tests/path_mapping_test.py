@@ -12,7 +12,6 @@ def listed(variable: str, key: str) -> dict[str, str]:
     """Return the text of each file the manifest in variable lists under key, by its path below the configuration directory."""
     manifest = json.loads(Path(os.environ[variable]).read_text(encoding="utf-8"))
     files = [str(path) for path in manifest[key]]
-    assert files, f"{variable} lists no {key}"
     found: dict[str, str] = {}
     for path in files:
         _, _, below = path.partition("/" + variable.lower() + "/")
@@ -22,11 +21,13 @@ def listed(variable: str, key: str) -> dict[str, str]:
 
 def dependency_files(variable: str) -> dict[str, str]:
     """Return the text of each dependency file the manifest in variable lists, by its path below the configuration directory."""
-    return listed(variable, "files")
+    files = listed(variable, "files")
+    assert files, f"{variable} lists no dependency file"
+    return files
 
 
 def module_maps(variable: str) -> dict[str, str]:
-    """Return the text of each generated module map the runtime compiles read, by its path below the configuration directory."""
+    """Return the text of each generated module map the runtime compiles read, none for clang-cl, by its path below the configuration directory."""
     return listed(variable, "module_maps")
 
 

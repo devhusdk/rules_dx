@@ -937,6 +937,12 @@ path_mapping_tests(
 )
 
 dependency_files_test(
+    name = "msvc_path_mapping",
+    platform = "//tools/platforms:windows_x86_64",
+    runtimes = [":mapped_consumer"],
+)
+
+dependency_files_test(
     name = "musl_path_mapping",
     platform = "@llvm//platforms:linux_x86_64_musl",
     runtimes = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],

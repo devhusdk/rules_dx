@@ -1,0 +1,17 @@
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+load("@rules_dx//qt:defs.bzl", "qt_cc_binary")
+
+qt_cc_binary(
+    name = "check",
+    srcs = ["check.cc"],
+)
+
+cc_binary(
+    name = "main",
+    srcs = ["main.cc"],
+)
+
+cc_binary(
+    name = "tool",
+    srcs = ["tool.cc"],
+)

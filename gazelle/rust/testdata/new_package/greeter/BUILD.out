@@ -1,0 +1,19 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//swift:defs.bzl", "swift_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+swift_library(
+    name = "greeter",
+    srcs = ["Greeter.swift"],
+    module_name = "greeter",
+    visibility = ["//visibility:public"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    markdown_srcs = ["README.md"],
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

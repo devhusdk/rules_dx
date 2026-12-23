@@ -1,6 +1,7 @@
 package cc
 
 import (
+	"bytes"
 	"fmt"
 	"maps"
 	"path"
@@ -58,7 +59,7 @@ func lex(content []byte) lexed {
 	}
 	set := make(map[string]struct{})
 	var systems []SystemInclude
-	hasMain := false
+	var mains []int
 	var visit func(n *treesitter.Node, guarded, top bool)
 	visit = func(n *treesitter.Node, guarded, top bool) {
 		typ := tree.Type(n)
@@ -74,7 +75,7 @@ func lex(content []byte) lexed {
 			}
 		case "function_definition":
 			if top && definesMain(tree, n) {
-				hasMain = true
+				mains = append(mains, int(n.StartByte()))
 			}
 		case "preproc_if", "preproc_ifdef", "preproc_elif", "preproc_elifdef":
 			first, _, _ := strings.Cut(tree.Text(n), "\n")
@@ -86,6 +87,8 @@ func lex(content []byte) lexed {
 		}
 	}
 	visit(tree.Root, false, true)
+	always := unconditional(code)
+	hasMain := slices.ContainsFunc(mains, func(at int) bool { return always[at] != ' ' })
 	return lexed{code: code, quoted: slices.Sorted(maps.Keys(set)), systems: systems, main: hasMain}
 }
 
@@ -98,6 +101,53 @@ var topLevelContainers = map[string]bool{
 	"preproc_else":          true,
 	"preproc_elif":          true,
 	"preproc_elifdef":       true,
+}
+
+var directiveRe = regexp.MustCompile(`^\s*#\s*(\w+)\s*(.*?)\s*$`)
+
+var notDefinedRe = regexp.MustCompile(`^!\s*defined\s*\(?\s*(\w+)\s*\)?$`)
+
+func unconditional(code []byte) []byte {
+	out := slices.Clone(code)
+	var conditional []bool
+	guard := ""
+	for line := range bytes.Lines(out) {
+		var word, arg string
+		if m := directiveRe.FindSubmatch(line); m != nil {
+			word, arg = string(m[1]), string(m[2])
+		}
+		if guard != "" && len(bytes.TrimSpace(line)) > 0 {
+			if name, _, _ := strings.Cut(arg, " "); word == "define" && name == guard {
+				conditional[len(conditional)-1] = false
+			}
+			guard = ""
+		}
+		switch word {
+		case "if", "ifdef", "ifndef":
+			conditional = append(conditional, true)
+			if m := notDefinedRe.FindStringSubmatch(arg); word == "if" && m != nil {
+				guard = m[1]
+			} else if word == "ifndef" {
+				guard = arg
+			}
+		case "else", "elif", "elifdef", "elifndef":
+			if len(conditional) > 0 {
+				conditional[len(conditional)-1] = true
+			}
+		case "endif":
+			if len(conditional) > 0 {
+				conditional = conditional[:len(conditional)-1]
+			}
+		}
+		if slices.Contains(conditional, true) {
+			for i := range line {
+				if line[i] != '\n' {
+					line[i] = ' '
+				}
+			}
+		}
+	}
+	return out
 }
 
 func definesMain(tree *treesitter.Tree, fn *treesitter.Node) bool {

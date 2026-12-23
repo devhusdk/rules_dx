@@ -11,6 +11,7 @@ rust_library(
     srcs = [
         "src/dub.rs",
         "src/lib.rs",
+        "src/pnpm.rs",
         "src/scan.rs",
         "src/zon.rs",
     ],

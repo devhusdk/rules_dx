@@ -1,5 +1,5 @@
 use std::env;
-use std::fs::OpenOptions;
+use std::fs::{self, OpenOptions};
 use std::io::{self, Read as _, Write as _};
 use std::process::ExitCode;
 
@@ -24,6 +24,11 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             .open(log)
             .and_then(|mut file| file.write_all(line.as_bytes()))
             .map_err(|error| format!("record call: {error}"))?;
+        for arg in args {
+            if let Some(rules_log) = arg.strip_prefix("--experimental_workspace_rules_log_file=") {
+                fs::write(rules_log, "").map_err(|error| format!("rules log: {error}"))?;
+            }
+        }
         #[cfg(target_os = "linux")]
         if args.last().is_some_and(|arg| arg == "shutdown") {
             linger::end_main_thread_of_the_server()

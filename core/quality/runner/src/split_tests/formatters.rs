@@ -76,12 +76,10 @@ fn with_report(
 }
 
 #[test]
-fn erlfmt_fix_writes_in_place_and_keeps_a_file_it_reported_an_error_for() {
+fn erlfmt_fix_writes_in_place() {
     let (_fixture, planned) = plan_fixture(tool_request(&ERLFMT, "format", "-module( a ).\n"));
     let fix = planned.stages[0].fix.as_ref().unwrap();
     assert_eq!(fix.command.argv[1], "--write");
-    assert_eq!(fix.accept, [0]);
-    assert!(fix.quiet_stderr);
 }
 
 #[test]

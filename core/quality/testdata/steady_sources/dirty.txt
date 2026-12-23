@@ -1,0 +1,7 @@
+# keep-sorted start
+c
+b
+a
+d
+# keep-sorted end
+say teh word

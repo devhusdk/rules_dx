@@ -25,6 +25,9 @@ pub use checks::{
     assert_no_host_compiler, assert_valid_json, contains_bytes, expect_absent, expect_contains,
     must, sha256_file, starlark_const,
 };
+pub use dx_testing_base::{
+    copy_tree, rlocation, rlocation_key, runfile_is_link, runfile_link_target,
+};
 pub use env_inputs::{
     env_file, env_file_ending, env_files, env_rlocation, env_text, fake_tool, process_probe,
     scratch_dir, source_paths, workflow_files, workflow_paths,
@@ -38,9 +41,9 @@ pub use fakes::{
 #[cfg(unix)]
 pub use files::shell_script;
 pub use files::{
-    Staged, cached_tree, canonical_tempdir, copy_executable, copy_test_logs, copy_tree,
-    empty_git_repo, executable_script, path_text, pinned_dir, read, read_bytes, read_json,
-    shadow_tree, write, write_at, write_json,
+    Staged, cached_tree, canonical_tempdir, copy_executable, copy_test_logs, empty_git_repo,
+    executable_script, path_text, pinned_dir, read, read_bytes, read_json, shadow_tree, write,
+    write_at, write_json,
 };
 pub use fork::{ForkGuard, for_each_parallel, forking, holding, serial, spawning};
 pub use jvm::{classpath, compile_jvm};
@@ -51,9 +54,8 @@ pub use process::{
 };
 pub use rootpath::{RootPath, env_rootpath_ending, env_rootpaths, parse_rootpaths};
 pub use runfiles::{
-    dx_binary, read_runfile, read_runfiles, resolve_runfiles, rlocation, rlocation_key,
-    rules_dx_runfiles, rules_dx_source, rules_dx_version, runfile_is_link, runfiles_manifest,
-    runfiles_root,
+    dx_binary, read_runfile, read_runfiles, resolve_runfiles, rules_dx_runfiles, rules_dx_source,
+    rules_dx_version, runfiles_manifest, runfiles_root,
 };
 pub use seeded::Seeded;
 pub use snapshot::{snapshot_diff, update_expect};

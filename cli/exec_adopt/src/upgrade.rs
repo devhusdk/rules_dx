@@ -239,7 +239,7 @@ fn preview_lines(preview: &Preview<'_>, files: &[init_files::InitFile]) -> (Vec<
     let mut counted = 0;
     let mut notes = Vec::new();
     if dx_adopt::version_pin_matches_module(to, dx_adopt::MODULE_VERSION) {
-        for entry in init_files::drift(workspace, files).stale {
+        for entry in init_files::drift(workspace, "", files).stale {
             let path = entry.split(" (").next().unwrap_or(&entry);
             if path == "MODULE.bazel" {
             } else if files
@@ -489,7 +489,10 @@ fn upgrade_with(
         Ok(after) => dx_adopt::base_changes(&before, &after),
         Err(what) => return landed(out, err, &wrote, &what),
     };
-    let conflicts = merge_overrides(workspace, &before, &mut wrote, err);
+    let conflicts = match merge_overrides(workspace, &before, &mut wrote, err) {
+        Ok(conflicts) => conflicts,
+        Err(what) => return landed(out, err, &wrote, &what),
+    };
     let bazel =
         match refresh_with_pinned_bazel(invocation, workspace, runner, query_runner, &mut wrote) {
             Ok(bazel) => bazel,
@@ -669,8 +672,8 @@ fn merge_overrides(
     before: &BTreeMap<String, Vec<u8>>,
     wrote: &mut Vec<String>,
     err: &mut dyn Write,
-) -> usize {
-    let roots = config::root_names(workspace);
+) -> Result<usize, DxError> {
+    let roots = config::root_names(workspace)?;
     let mut done = BTreeSet::new();
     let mut conflicts = 0;
     for config in TOOL_CONFIGS {
@@ -726,7 +729,7 @@ fn merge_overrides(
             conflicts += 1;
         }
     }
-    conflicts
+    Ok(conflicts)
 }
 
 #[cfg(test)]
@@ -1050,6 +1053,21 @@ mod tests {
             message.starts_with("cannot read ") && message.contains(&*base.to_string_lossy()),
             "{message}"
         );
+    }
+
+    #[test]
+    fn a_root_that_cannot_be_listed_stops_the_override_merge() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-upgrade-unlisted-");
+        let gone = scratch.path().join("gone");
+        let mut err = Vec::new();
+        let message = merge_overrides(&gone, &BTreeMap::new(), &mut Vec::new(), &mut err)
+            .expect_err("no root to list")
+            .to_string();
+        assert!(
+            message.starts_with(&format!("cannot list {}: ", gone.display())),
+            "{message}"
+        );
+        assert!(err.is_empty(), "{err:?}");
     }
 
     #[test]

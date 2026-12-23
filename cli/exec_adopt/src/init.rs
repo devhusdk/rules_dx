@@ -586,11 +586,11 @@ fn check_init(
             return invalid_module_code(invocation, out, err, &failure);
         }
     };
-    let wiring = init_files::drift(workspace, &files);
+    let wiring = init_files::drift(workspace, &target.prefix, &files);
     let missing: Vec<String> = prefixed(&target.prefix, wiring.missing).collect();
     let stale: Vec<String> = prefixed(&target.prefix, wiring.stale).collect();
     let absent: Vec<String> = prefixed(&target.prefix, wiring.absent).collect();
-    let other: Vec<String> = prefixed(&target.prefix, wiring.other).collect();
+    let other = wiring.other;
     let invalid_pin = match dx_adopt::read_version_pin(workspace) {
         Ok(pin) => Some(pin).filter(|pin| !dx_adopt::pin_is_valid(pin)),
         Err(AdoptError::MissingVersionPin { command: _command }) => None,

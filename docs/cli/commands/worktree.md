@@ -234,7 +234,8 @@ With `ignored_files`, `release` names the files that block it.
 These ignored files do not count:
 
 - `bazel-*` links.
-- Files that `add` copied into the slot and you did not change. `add` records the digest of each one.
+- Files that `add` copied into the slot and you did not change. `add` records the digest of each one. A copy
+  without that record must match the file in the main checkout.
 - `.cache/dx/`, except your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and
   `remote_cache.bazelrc`.
 

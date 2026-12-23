@@ -300,7 +300,7 @@ fn release_names_a_file_edited_while_add_ran() {
 
 #[test]
 fn release_names_files_that_only_look_like_those_of_dx() {
-    let cases: [(&str, &str, Arrange); 4] = [
+    let cases: [(&str, &str, Arrange); 6] = [
         ("beside user.bazelrc", "user.bazelrc.mine", |slot| {
             let copy = slot.path.join("user.bazelrc");
             let _bytes = fs::copy(&copy, slot.path.join("user.bazelrc.mine")).expect("copy");
@@ -316,6 +316,14 @@ fn release_names_files_that_only_look_like_those_of_dx() {
             append(&slot.main_file(".git/info/exclude"), ".dx/\n");
             dx_testing::write(&slot.path.join(state::PRESET), "x\n");
             dx_testing::write(&slot.path.join(".dx/bazelrc.txt"), "x\n");
+        }),
+        ("in an ignored .dx/local", ".dx/local/dx_build", |slot| {
+            append(&slot.main_file(".git/info/exclude"), ".dx/local/\n");
+            dx_testing::write(&slot.path.join(".dx/local/dx_build"), "x\n");
+        }),
+        ("in an ignored .dx", ".dx/local/dx_build", |slot| {
+            append(&slot.main_file(".git/info/exclude"), ".dx/\n");
+            dx_testing::write(&slot.path.join(".dx/local/dx_build"), "x\n");
         }),
     ];
     assert_named(&cases);

@@ -38,7 +38,7 @@ pub enum SyncError {
     Load(#[from] LoadProblem),
     #[error(transparent)]
     Module(#[from] PathIoError),
-    #[error("{}: dx keeps no files here; move out what you need, then delete it", path.display())]
+    #[error("{}: dx keeps no files here, but an outdated dx on your PATH may still write some; install the current dx, move out what you need, then delete it", path.display())]
     NotDxState { path: PathBuf },
 }
 
@@ -240,6 +240,7 @@ fn write_files(
     files: &BTreeMap<String, Vec<u8>>,
     report: &mut SyncReport,
 ) -> Result<(), SyncError> {
+    refuse_old_state(root)?;
     let mut keep: BTreeSet<&str> = files.keys().map(String::as_str).collect();
     let mut kept_dirs = Vec::new();
     for (file, paths) in &snapshot.dx_refs {
@@ -313,6 +314,24 @@ fn is_absent(error: &io::Error) -> bool {
     )
 }
 
+fn refuse_old_state(root: &Path) -> Result<(), SyncError> {
+    let path = root.join(state::KEPT_DIR);
+    let is_dir = match fs::symlink_metadata(&path) {
+        Ok(metadata) => metadata.is_dir(),
+        Err(error) if is_absent(&error) => return Ok(()),
+        Err(error) => return Err(io_error(&path)(error)),
+    };
+    if is_dir
+        && fs::read_dir(&path)
+            .map_err(io_error(&path))?
+            .next()
+            .is_none()
+    {
+        return Ok(());
+    }
+    Err(SyncError::NotDxState { path })
+}
+
 fn remove_stale(
     dir: &Path,
     rel: &str,
@@ -341,9 +360,6 @@ fn remove_stale(
     let mut empty = true;
     for (name, path) in entries {
         let child = format!("{rel}/{name}");
-        if child == state::KEPT_DIR {
-            return Err(SyncError::NotDxState { path });
-        }
         let is_dir = match fs::symlink_metadata(&path) {
             Ok(metadata) => metadata.is_dir(),
             Err(error) if is_not_found(&error) => continue,

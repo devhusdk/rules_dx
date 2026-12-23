@@ -616,8 +616,8 @@ fn publish(
             gh.delete(&draft.id)?;
         }
         let draft = gh.create(tag, notes, files)?;
-        let Differences { errors, sidecars } = compare(&draft, files, digests);
-        let differences = [errors, sidecars].concat();
+        let compared = compare(&draft, files, digests);
+        let differences = [compared.errors, compared.sidecars].concat();
         if !differences.is_empty() {
             return Err(differences.join("\n"));
         }
@@ -900,12 +900,14 @@ fn run(args: &[String]) -> Result<String, String> {
                 required(&options, "run")?
             );
             let published = publish(&mut github()?, &built, &digests, &notes)?;
-            let kept: String = published
-                .kept
-                .iter()
-                .map(|line| format!("\nkept the published file, {line}"))
-                .collect();
-            Ok(format!("published: {}{kept}", published.created.join(" ")))
+            let mut lines = vec![format!("published: {}", published.created.join(" "))];
+            lines.extend(
+                published
+                    .kept
+                    .iter()
+                    .map(|line| format!("kept the published file, {line}")),
+            );
+            Ok(lines.join("\n"))
         }
         "pin" => {
             let (built, _digests) = planned(

@@ -2,10 +2,13 @@ package rust
 
 import (
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	bzl "github.com/bazelbuild/buildtools/build"
 
@@ -37,12 +40,85 @@ func discoverPackageTests(args language.GenerateArgs, files []string, crates Cra
 			common.NoticeAncestorOwned(args.Rel, owner)
 			return nil, nil
 		}
-		if common.IsFile(args.Config, path.Join(args.Rel, "mod.rs")) || args.Rel != "" && common.IsFile(args.Config, args.Rel+".rs") {
+		if path.Base(args.Rel) == "tests" {
 			return nil, nil
 		}
 	}
+	declared := declaredModules(args.Config, enclosingPackage(args))
+	if args.File == nil && declaredFromOutside(declared, args.Rel) {
+		return nil, nil
+	}
 	taken := sourcesOfOtherRules(args, candidates, crates)
-	return slices.DeleteFunc(tests, func(test TestTarget) bool { return taken[relativeTo(args.Rel, test.Root)] }), nil
+	return slices.DeleteFunc(tests, func(test TestTarget) bool {
+		return taken[relativeTo(args.Rel, test.Root)] || len(declared[test.Root]) > 0
+	}), nil
+}
+
+func enclosingPackage(args language.GenerateArgs) string {
+	if args.File != nil {
+		return args.Rel
+	}
+	top := args.Rel
+	for dir := range common.Parents(args.Rel) {
+		top = dir
+		if common.HasBuildFile(args.Config, dir) {
+			break
+		}
+	}
+	return top
+}
+
+func declaredFromOutside(declared map[string][]string, dir string) bool {
+	inside := func(file string) bool { return strings.HasPrefix(file, dir+"/") }
+	for module, by := range declared {
+		if inside(module) && slices.ContainsFunc(by, func(file string) bool { return !inside(file) }) {
+			return true
+		}
+	}
+	return false
+}
+
+func declaredModules(c *config.Config, pkg string) map[string][]string {
+	return common.Cached(c, "rust-modules", pkg, func() map[string][]string {
+		files, err := sourceFiles(c, pkg, func(func(string) bool) bool { return false })
+		if err != nil {
+			return nil
+		}
+		known := setOf(files)
+		sources := newCrateSources(func(name string) ([]byte, error) {
+			return os.ReadFile(filepath.Join(c.RepoRoot, filepath.FromSlash(name)))
+		})
+		declared := make(map[string][]string)
+		for _, file := range files {
+			facts, err := sources.facts(file, file)
+			if err != nil {
+				continue
+			}
+			for _, m := range facts.Modules {
+				if m.Inline {
+					continue
+				}
+				for _, dir := range moduleDirs(file) {
+					found := slices.DeleteFunc(m.candidates(file, dir), func(name string) bool { return !known[name] || name == file })
+					for _, name := range found {
+						declared[name] = append(declared[name], file)
+					}
+					if len(found) > 0 {
+						break
+					}
+				}
+			}
+		}
+		return declared
+	})
+}
+
+func moduleDirs(file string) []string {
+	switch path.Base(file) {
+	case "lib.rs", "main.rs", "mod.rs":
+		return []string{path.Dir(file)}
+	}
+	return []string{strings.TrimSuffix(file, ".rs"), path.Dir(file)}
 }
 
 func sourcesOfOtherRules(args language.GenerateArgs, candidates map[string]bool, crates CrateRoots) map[string]bool {
@@ -66,6 +142,14 @@ func sourcesOfOtherRules(args language.GenerateArgs, candidates map[string]bool,
 			take(src)
 		}
 	}
+	takeGlobbed := func(e bzl.Expr) {
+		_, computed := common.ReadItems(args.File, e)
+		for _, part := range computed {
+			for _, src := range common.ExprSources(args.File, part) {
+				take(src)
+			}
+		}
+	}
 	owned := make(map[string]bool)
 	for _, r := range args.File.Rules {
 		if _, rust := rustKinds[r.Kind()]; !rust {
@@ -74,6 +158,9 @@ func sourcesOfOtherRules(args language.GenerateArgs, candidates map[string]bool,
 			}
 			for _, attr := range r.AttrKeys() {
 				takeNamed(r.Attr(attr))
+			}
+			if isTestKind(r.Kind()) {
+				takeGlobbed(r.Attr("srcs"))
 			}
 			continue
 		}
@@ -93,14 +180,20 @@ func sourcesOfOtherRules(args language.GenerateArgs, candidates map[string]bool,
 				continue
 			}
 		}
-		for _, src := range common.ExprSources(args.File, r.Attr("srcs")) {
-			take(src)
-		}
+		takeNamed(r.Attr("srcs"))
 	}
 	if args.File.File != nil {
 		for _, stmt := range args.File.File.Stmt {
-			if _, call := stmt.(*bzl.CallExpr); !call {
-				takeNamed(stmt)
+			if _, call := stmt.(*bzl.CallExpr); call {
+				continue
+			}
+			takeNamed(stmt)
+			if loop, ok := stmt.(*bzl.Comprehension); ok && callsTestKind(loop.Body) {
+				for _, clause := range loop.Clauses {
+					if each, ok := clause.(*bzl.ForClause); ok {
+						takeGlobbed(each.X)
+					}
+				}
 			}
 		}
 	}
@@ -108,6 +201,21 @@ func sourcesOfOtherRules(args language.GenerateArgs, candidates map[string]bool,
 		delete(taken, root)
 	}
 	return taken
+}
+
+func isTestKind(kind string) bool {
+	return strings.HasSuffix(kind, "_test") || strings.HasSuffix(kind, "_tests") || strings.HasSuffix(kind, "_test_suite")
+}
+
+func callsTestKind(e bzl.Expr) bool {
+	found := false
+	bzl.Walk(e, func(x bzl.Expr, _ []bzl.Expr) {
+		if call, ok := x.(*bzl.CallExpr); ok {
+			name, named := call.X.(*bzl.Ident)
+			found = found || named && isTestKind(name.Name)
+		}
+	})
+	return found
 }
 
 func namedStrings(e bzl.Expr) []string {
@@ -128,38 +236,4 @@ func isGlob(e bzl.Expr) bool {
 	}
 	name, ok := call.X.(*bzl.Ident)
 	return ok && name.Name == "glob"
-}
-
-func loadPackageTests(sources *crateSources, exists func(string) bool, tests []TestTarget, trees map[string]map[string]*FileFacts) ([]TestTarget, error) {
-	modules := make(map[string]bool)
-	for _, tree := range trees {
-		for file := range tree {
-			modules[file] = true
-		}
-	}
-	failed := make(map[string]error)
-	for _, test := range tests {
-		tree, err := sources.load(test.Root, exists)
-		if err != nil {
-			failed[test.Root] = err
-			continue
-		}
-		trees[test.Root] = tree
-		for file := range tree {
-			if file != test.Root {
-				modules[file] = true
-			}
-		}
-	}
-	var roots []TestTarget
-	for _, test := range tests {
-		if modules[test.Root] {
-			continue
-		}
-		if err := failed[test.Root]; err != nil {
-			return nil, err
-		}
-		roots = append(roots, test)
-	}
-	return roots, nil
 }

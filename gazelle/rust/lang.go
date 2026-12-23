@@ -115,6 +115,7 @@ type targetImports struct {
 	crateLabels   map[string]string
 	cargoDeps     cargoDeps
 	inheritedDeps []string
+	writtenDeps   []string
 }
 
 func NewLanguage() language.Language { return &rustLang{} }
@@ -359,10 +360,11 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 			return language.GenerateResult{}
 		}
 	}
-	packageTests, err = loadPackageTests(sources, exists, packageTests, trees)
-	if err != nil {
-		l.fail(common.InPackage(args.Rel), "%v", err)
-		return language.GenerateResult{}
+	for _, test := range packageTests {
+		if trees[test.Root], err = sources.load(test.Root, exists); err != nil {
+			l.fail(common.InPackage(args.Rel), "%v", err)
+			return language.GenerateResult{}
+		}
 	}
 	shape, err := ShapeCrate(roots, hasUnitTests(trees[roots.LibRoot]), hasUnitTests(trees[roots.BinRoot]))
 	if err != nil {
@@ -458,7 +460,15 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		current.cargoDeps.file = args.File
 		if args.File != nil {
 			if old := matchingRule(args.File.Rules, result.Gen[i]); old != nil {
-				current.cargoDeps.computed = len(splitDeps(args.File, old.Attr("deps")).rest) > 0
+				hand := splitDeps(args.File, old.Attr("deps"))
+				current.cargoDeps.computed = len(hand.rest) > 0
+				if !hasCargoManifest(args) && !keptAttr(old, "deps") {
+					for _, item := range hand.items {
+						if !rule.ShouldKeep(item) {
+							current.writtenDeps = append(current.writtenDeps, item.Value)
+						}
+					}
+				}
 			}
 		}
 		result.Imports[i] = current

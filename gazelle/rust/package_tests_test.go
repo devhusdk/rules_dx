@@ -1,6 +1,7 @@
 package rust
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -78,5 +79,84 @@ func TestPackageTestWithoutItsModuleFails(t *testing.T) {
 	result := l.GenerateRules(withSubdirs(fixture.Args(t, "crates/demo", map[string]string{"crates/demo/a_test.rs": "mod absent;\n"}, nil)))
 	if len(result.Gen) != 0 || len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, "orphan module `absent`") {
 		t.Errorf("errors = %v, rules = %v", l.errors, result.Gen)
+	}
+}
+
+func TestPackageTestsOfHandWrittenCrates(t *testing.T) {
+	const lib = "#[cfg(test)]\nmod foo_test;\n"
+	crate := map[string]string{"lib.rs": lib, "foo_test.rs": "", "alone_test.rs": ""}
+	alone := []string{"alone_test=alone_test.rs"}
+	cases := map[string]struct {
+		files map[string]string
+		build string
+		want  []string
+	}{
+		"a library that globs its sources": {files: crate, build: `rust_library(name = "demo", srcs = glob(["*.rs"]))`, want: alone},
+		"a library that leaves its tests out": {
+			files: crate, build: `rust_library(name = "demo", srcs = glob(["*.rs"], exclude = ["*_test.rs"]))`, want: alone,
+		},
+		"a macro around the library": {files: crate, build: `my_library(name = "demo", srcs = glob(["*.rs"]))`, want: alone},
+		"a root with another name": {
+			files: map[string]string{"demo.rs": lib, "foo_test.rs": ""}, build: `my_library(name = "demo", srcs = glob(["*.rs"]))`,
+		},
+		"a module below its parent": {
+			files: map[string]string{"demo.rs": "mod foo_test;\n", "demo/foo_test.rs": "", "foo_test.rs": ""},
+			build: `my_library(name = "demo", srcs = glob(["demo/*.rs"]))`,
+			want:  []string{"foo_test=foo_test.rs"},
+		},
+		"a crate with a generated module": {
+			files: map[string]string{"lib.rs": "mod made;\n" + lib, "foo_test.rs": ""}, build: `my_library(name = "demo", srcs = glob(["*.rs"]))`,
+		},
+		"a suite of all tests":        {files: crate, build: `rust_test_suite(name = "demo", srcs = glob(["*_test.rs"]))`},
+		"a suite of a constant":       {files: crate, build: "TESTS = glob([\"*_test.rs\"])\nrust_test_suite(name = \"demo\", srcs = TESTS)"},
+		"a loop over all tests":       {files: crate, build: `[rust_test(name = f, srcs = [f]) for f in glob(["*_test.rs"])]`},
+		"a loop that makes no tests":  {files: crate, build: `[genrule(name = f, srcs = [f], outs = [f + ".txt"]) for f in glob(["*_test.rs"])]`, want: alone},
+		"a test that reads the files": {files: crate, build: `sh_test(name = "demo", srcs = ["a.sh"], data = glob(["*.rs"]))`, want: alone},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			files := make(map[string]string, len(c.files))
+			for file, content := range c.files {
+				files["demo/"+file] = content
+			}
+			args := fixture.Args(t, "demo", files, nil)
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(c.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			l := &rustLang{}
+			got := testRoots(l.GenerateRules(withSubdirs(args)))
+			if len(l.errors) != 0 || !slices.Equal(got, c.want) {
+				t.Errorf("tests = %v, want %v (errors %v)", got, c.want, l.errors)
+			}
+		})
+	}
+}
+
+func TestDirectoriesOfAnotherPackageGetNoTests(t *testing.T) {
+	for name, c := range map[string]struct {
+		rel   string
+		files map[string]string
+		want  []string
+	}{
+		"the tests directory of a package": {rel: "demo/tests", files: map[string]string{"demo/tests/smoke_test.rs": ""}},
+		"the tests directory of the root":  {rel: "tests", files: map[string]string{"tests/smoke_test.rs": ""}},
+		"modules of an inline module":      {rel: "demo/parts", files: map[string]string{"demo/a_test.rs": "mod parts { mod deep_test; }\n", "demo/parts/deep_test.rs": ""}},
+		"a module named by its path":       {rel: "demo/parts", files: map[string]string{"demo/a_test.rs": "#[path = \"parts/deep_test.rs\"]\nmod deep;\n", "demo/parts/deep_test.rs": ""}},
+		"a directory beside a file of that name": {
+			rel: "demo/parts", files: map[string]string{"demo/parts.rs": "", "demo/parts/deep_test.rs": ""}, want: []string{"deep_test=demo/parts/deep_test.rs"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := &rustLang{}
+			got := testRoots(l.GenerateRules(withSubdirs(fixture.Args(t, c.rel, c.files, nil))))
+			for i, root := range got {
+				got[i] = strings.Replace(root, "=", "="+c.rel+"/", 1)
+			}
+			if len(l.errors) != 0 || !slices.Equal(got, c.want) {
+				t.Errorf("tests = %v, want %v (errors %v)", got, c.want, l.errors)
+			}
+		})
 	}
 }

@@ -70,19 +70,27 @@ func TestGenerateMixedPackagesFail(t *testing.T) {
 	fixture.WantRefusal(t, got, "scala: pkg/demo: mixed packages alpha, beta in one directory;")
 }
 
-func TestGenerateMainFails(t *testing.T) {
-	regular := []string{"Demo.scala", "Main.scala"}
-	for name, main := range map[string]string{
-		"def main":    "package demo\n\nobject Main {\n  def main(args: Array[String]): Unit = {}\n}\n",
-		"@main":       "package demo\n\n@main def run(): Unit = ()\n",
-		"extends App": "package demo\n\nobject Main extends App {\n}\n",
+func TestGenerateMainFollowsSources(t *testing.T) {
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"Main.scala": "package demo\n\nobject Main {\n  def main(args: Array[String]): Unit = {}\n}\n"}, Want: map[string]string{"demo.srcs": `["Main.scala"]`, "Main": BinaryKind, "Main.main_class": `"demo.Main"`, "Main.runtime_deps": `[":demo"]`, "Main.srcs": ""}},
+		fixture.Step{Write: map[string]string{"Main.scala": "package moved\n\nobject Main extends App\n"}, Want: map[string]string{"Main.main_class": `"moved.Main"`}},
+		fixture.Step{Remove: []string{"Main.scala"}, Want: map[string]string{"demo": "", "Main": ""}},
+	)
+}
+
+func TestGenerateMainKeepsHandwrittenBinaries(t *testing.T) {
+	const main = "package demo\n\nobject Main {\n  def main(args: Array[String]): Unit = {}\n}\n"
+	for _, tc := range []struct{ name, build, srcs string }{
+		{"with sources", "scala_binary(\n    name = \"cli\",\n    srcs = [\"Main.scala\"],\n    main_class = \"demo.Main\",\n)\n", `["Demo.scala"]`},
+		{"of a class", "scala_binary(\n    name = \"cli\",\n    main_class = \"demo.Main\",\n    runtime_deps = [\":demo\"],\n)\n", `["Demo.scala","Main.scala"]`},
 	} {
-		t.Run(name, func(t *testing.T) {
-			got := fixture.Refuse(t, NewLanguage(), map[string]string{
-				"pkg/demo/Demo.scala": "package demo\n\nclass Demo\n",
-				"pkg/demo/Main.scala": main,
-			}, regular)
-			fixture.WantRefusal(t, got, "scala: pkg/demo: Main.scala defines main;")
+		t.Run(tc.name, func(t *testing.T) {
+			merged := fixture.Rerun(t, NewLanguage, tc.build,
+				fixture.Step{Write: map[string]string{"Demo.scala": "package demo\n\nclass Demo\n", "Main.scala": main}, Want: map[string]string{"demo.srcs": tc.srcs, "Main": ""}},
+			)
+			if got := string(merged.Format()); !strings.Contains(got, tc.build) {
+				t.Errorf("the handwritten binary changed in\n%s", got)
+			}
 		})
 	}
 }

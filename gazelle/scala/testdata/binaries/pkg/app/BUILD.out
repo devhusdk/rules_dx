@@ -1,0 +1,16 @@
+load("@rules_dx//scala:defs.bzl", "scala_binary", "scala_library")
+
+scala_library(
+    name = "app",
+    srcs = [
+        "Greet.scala",
+        "app.scala",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+scala_binary(
+    name = "app_bin",
+    main_class = "app.app",
+    runtime_deps = [":app"],
+)

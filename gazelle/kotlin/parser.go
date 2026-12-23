@@ -3,9 +3,11 @@ package kotlin
 import (
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
@@ -58,7 +60,11 @@ func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
 	pkg, err := packageOf(tree)
-	return common.ParsedSource{Package: pkg, PackageErr: err, Main: treeDefinesMain(tree), Imports: treeImports(tree), API: treeAPI(tree, pkg, err)}
+	class, main, launchable := treeMainClass(tree)
+	if class != "" {
+		class = common.JoinDot(pkg, class)
+	}
+	return common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Launchable: launchable, Imports: treeImports(tree), API: treeAPI(tree, pkg, err)}
 }
 
 func treeImports(tree *treesitter.Tree) []string {
@@ -112,41 +118,96 @@ func startsWithPackage(tree *treesitter.Tree, n *treesitter.Node) bool {
 	return tree.Text(n) == "package"
 }
 
-func treeDefinesMain(tree *treesitter.Tree) bool {
-	var visit func(n *treesitter.Node, top, inObject bool) bool
-	visit = func(n *treesitter.Node, top, inObject bool) bool {
-		switch tree.Type(n) {
-		case "ERROR":
-			return false
-		case "function_declaration":
-			if isMain(tree, n) && (top || inObject && hasJvmStatic(tree, n)) {
-				return true
-			}
-		case "object_declaration", "companion_object":
-			inObject = true
-		}
-		childTop := tree.Type(n) == "source_file"
-		for _, c := range n.Children() {
-			if visit(c, childTop, inObject) {
-				return true
-			}
-		}
-		return false
+var notInClassNameRe = regexp.MustCompile(`[^\p{L}\p{Nd}]`)
+
+func fileClass(stem string) string {
+	name := []rune(notInClassNameRe.ReplaceAllString(stem, "_"))
+	if name[0] != '_' && !unicode.IsLetter(name[0]) {
+		return "_" + string(name) + "Kt"
 	}
-	return visit(tree.Root, false, false)
+	name[0] = unicode.ToUpper(name[0])
+	return string(name) + "Kt"
 }
 
-func isMain(tree *treesitter.Tree, fn *treesitter.Node) bool {
-	name := false
-	for _, c := range fn.Children() {
-		switch tree.Type(c) {
-		case "receiver_type":
-			return false
-		case "simple_identifier":
-			name = name || tree.Text(c) == "main"
+var jvmNameRe = regexp.MustCompile(`\bJvmName\s*\(\s*(?:name\s*=\s*)?"(\w+)"\s*\)`)
+
+func namedFileClass(tree *treesitter.Tree) (string, bool) {
+	for _, a := range topLevel(tree, "file_annotation") {
+		text := tree.Text(a)
+		if m := jvmNameRe.FindStringSubmatch(text); m != nil {
+			return m[1], true
+		}
+		if strings.Contains(text, "JvmName") {
+			return "", false
 		}
 	}
-	return name
+	return "", true
+}
+
+func treeMainClass(tree *treesitter.Tree) (string, bool, []string) {
+	var best, launchable []string
+	found := false
+	file, known := namedFileClass(tree)
+	add := func(names []string) {
+		launchable = append(launchable, strings.Join(names, "$"))
+		if !found || len(names) < len(best) {
+			best, found = names, true
+		}
+	}
+	var visit func(n *treesitter.Node, names []string, inObject bool)
+	visit = func(n *treesitter.Node, names []string, inObject bool) {
+		switch kind := tree.Type(n); kind {
+		case "ERROR":
+			return
+		case "function_declaration":
+			if isMain(tree, n) {
+				if len(names) == 0 && known {
+					if file != "" {
+						names = []string{file}
+					}
+					add(names)
+				} else if inObject && hasJvmStatic(tree, n) && !isSuspend(tree, n) {
+					add(names)
+				}
+			}
+			return
+		case "class_declaration", "object_declaration":
+			names = append(slices.Clone(names), typeName(tree, n))
+			inObject = kind == "object_declaration"
+			if tree.FirstChild(n, "delegation_specifier") != nil {
+				launchable = append(launchable, strings.Join(names, "$"))
+			}
+		case "companion_object":
+			inObject = true
+		}
+		for _, c := range n.Children() {
+			visit(c, names, inObject)
+		}
+	}
+	if tree.Root != nil {
+		visit(tree.Root, nil, false)
+	}
+	return strings.Join(best, "$"), found, launchable
+}
+
+var mainParametersRe = regexp.MustCompile(`^\((\w+:(kotlin\.)?Array<(out)?(kotlin\.)?String>,?|vararg\w+:(kotlin\.)?String,?)?\)$`)
+
+func isMain(tree *treesitter.Tree, fn *treesitter.Node) bool {
+	params := tree.FirstChild(fn, "function_value_parameters")
+	if firstChildText(tree, fn, "simple_identifier") != "main" || params == nil ||
+		tree.FirstChild(fn, "receiver_type") != nil || tree.FirstChild(fn, "type_parameters") != nil ||
+		tree.FirstChild(fn, "function_body") == nil || !isPublic(tree, fn) {
+		return false
+	}
+	if result := tree.Following(fn, ":"); result != nil && tree.Text(result) != "Unit" && tree.Text(result) != "kotlin.Unit" {
+		return false
+	}
+	return mainParametersRe.MatchString(strings.Join(strings.Fields(tree.Text(params)), ""))
+}
+
+func isSuspend(tree *treesitter.Tree, fn *treesitter.Node) bool {
+	modifiers := tree.FirstChild(fn, "modifiers")
+	return modifiers != nil && slices.ContainsFunc(modifiers.Children(), func(m *treesitter.Node) bool { return tree.Text(m) == "suspend" })
 }
 
 func hasJvmStatic(tree *treesitter.Tree, fn *treesitter.Node) bool {

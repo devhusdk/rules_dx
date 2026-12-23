@@ -179,6 +179,40 @@ func TestGenerateMainFollowsSources(t *testing.T) {
 	)
 }
 
+func TestGenerateMainMovesBetweenClasses(t *testing.T) {
+	const (
+		main   = "  public static void main(String[] args) {}\n"
+		outer  = "package demo;\nclass Tool {\n" + main + "}\n"
+		nested = "package demo;\nclass Tool {\n  static class Cli {\n" + main + "  }\n}\n"
+		both   = "package demo;\nclass Tool {\n" + main + "  static class Cli {\n" + main + "  }\n}\n"
+	)
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"Tool.java": nested}, Want: map[string]string{"Tool.main_class": `"demo.Tool$Cli"`}},
+		fixture.Step{Write: map[string]string{"Tool.java": both}, Want: map[string]string{"Tool.main_class": `"demo.Tool$Cli"`}},
+		fixture.Step{Write: map[string]string{"Tool.java": outer}, Want: map[string]string{"Tool.main_class": `"demo.Tool"`}},
+		fixture.Step{Write: map[string]string{"Tool.java": nested}, Want: map[string]string{"Tool.main_class": `"demo.Tool$Cli"`, "Tool_bin": ""}},
+	)
+}
+
+func TestGenerateMainInClassWithOtherName(t *testing.T) {
+	const bar = "package demo;\nclass Bar {\n  public static void main(String[] args) {}\n}\n"
+	created := fixture.Step{Write: map[string]string{"Foo.java": bar}, Want: map[string]string{"Foo.main_class": `"demo.Bar"`, "demo.srcs": `["Foo.java"]`}}
+	for name, step := range map[string]fixture.Step{
+		"file deleted": {Remove: []string{"Foo.java"}, Write: map[string]string{"Keep.java": "package demo;\nclass Keep {}\n"}, Want: map[string]string{"demo.srcs": `["Keep.java"]`, "Foo": BinaryKind}},
+		"file renamed": {Remove: []string{"Foo.java"}, Write: map[string]string{"Bar.java": bar}, Want: map[string]string{"demo.srcs": `["Bar.java"]`, "Foo.main_class": `"demo.Bar"`, "Bar": ""}},
+	} {
+		t.Run(name, func(t *testing.T) { fixture.Rerun(t, NewLanguage, "", created, step) })
+	}
+}
+
+func TestGenerateMainKeepsBinaryOfRenamedSource(t *testing.T) {
+	const foo = "package demo;\nclass Foo {\n  public static void main(String[] args) {}\n}\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"Foo.java": foo}, Want: map[string]string{"Foo.main_class": `"demo.Foo"`}},
+		fixture.Step{Remove: []string{"Foo.java"}, Write: map[string]string{"Baz.java": foo}, Want: map[string]string{"demo.srcs": `["Baz.java"]`, "Foo.main_class": `"demo.Foo"`, "Baz": ""}},
+	)
+}
+
 func TestGenerateMainKeepsHandwrittenClassBinary(t *testing.T) {
 	const main = "package demo;\nclass Main {\n  public static void main(String[] args) {}\n}\n"
 	for _, tc := range []struct{ name, build, binary string }{

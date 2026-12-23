@@ -146,6 +146,48 @@ func TestDefinesMainKotlinEntry(t *testing.T) {
 	}
 }
 
+func TestParseMainClass(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"package a.b\nfun main() {}\n", ""},
+		{"fun main(vararg args: String): Unit = println()\n", ""},
+		{"suspend fun main(args: Array<out String>) {}\n", ""},
+		{"@file:JvmName(\"Cli\")\npackage a.b\nfun main() {}\n", "a.b.Cli"},
+		{"package a\nobject O {\n  @JvmStatic fun main(args: Array<String>) {}\n}\n", "a.O"},
+		{"package a\nclass A {\n  companion object {\n    @JvmStatic fun main(args: Array<String>) {}\n  }\n}\n", "a.A"},
+		{"class A {\n  object O {\n    @JvmStatic fun main(args: Array<String>) {}\n  }\n}\n", "A$O"},
+		{"package a\nclass A {\n  object O {\n    @JvmStatic fun main(args: Array<String>) {}\n  }\n}\nobject B {\n  @JvmStatic fun main(args: Array<String>) {}\n}\n", "a.B"},
+		{"package a\nobject O {\n  @JvmStatic fun main(args: Array<String>) {}\n}\nfun main() {}\n", ""},
+	} {
+		got := Parse([]byte(tc.src))
+		if !got.Main || got.MainClass != tc.want {
+			t.Errorf("Parse(%q) = %v %q, want class %q", tc.src, got.Main, got.MainClass, tc.want)
+		}
+	}
+	for _, src := range []string{
+		"private fun main() {}\n",
+		"fun main(name: String) {}\n",
+		"fun main(): Int = 0\n",
+		"fun <T> main() {}\n",
+		"fun main(args: Array<Int>) {}\n",
+		"fun run() {\n  fun main() {}\n}\n",
+		"const val NAME = \"Cli\"\n@file:JvmName(NAME)\nfun helper() {}\n",
+		"@file:JvmName(NAME)\npackage a\nfun main() {}\n",
+		"class C {\n  @JvmStatic fun main(args: Array<String>) {}\n}\n",
+	} {
+		if Parse([]byte(src)).Main {
+			t.Errorf("Parse(%q).Main = true, want false", src)
+		}
+	}
+}
+
+func TestFileClass(t *testing.T) {
+	for stem, want := range map[string]string{"Main": "MainKt", "main": "MainKt", "my-tool": "My_toolKt", "a.b": "A_bKt", "2d": "_2dKt", "_x": "_xKt"} {
+		if got := fileClass(stem); got != want {
+			t.Errorf("fileClass(%q) = %q, want %q", stem, got, want)
+		}
+	}
+}
+
 func TestParseReportsPackageMainAndImports(t *testing.T) {
 	got := Parse([]byte("package demo\n\nimport com.example.Widget\n\nfun main() {}\n"))
 	if got.Package != "demo" || got.PackageErr != nil || !got.Main || !reflect.DeepEqual(got.Imports, []string{"com.example.Widget"}) {

@@ -16,12 +16,14 @@ rust_library(
     ],
     crate_name = "dx_version_order",
     crate_root = "src/lib.rs",
+    deps = [],
 )
 
 rust_test(
     name = "dx_version_order_test",
     size = "small",
     crate = ":dx_version_order",
+    deps = [],
 )
 
 real_source_target(

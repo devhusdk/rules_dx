@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
+use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_path::host::Os;
 use dx_plan::args::{Command, Invocation};
-use std::fs;
 
 const FIRST_RUN_NOTICE: &str = "dx: first run in this workspace; Bazel will fetch toolchains and dependencies and this can take several minutes";
 
@@ -58,8 +58,10 @@ fn rc_moves_output_root(workspace: &Path, env_get: &dyn Fn(&str) -> Option<Strin
             continue;
         }
         seen.push(file.clone());
-        let Ok(text) = fs::read_to_string(&file) else {
-            continue;
+        let text = match read_to_string_if_exists(&file) {
+            Ok(Some(text)) => text,
+            Ok(None) => continue,
+            Err(_) => return true,
         };
         if startup_moves_root(&text) {
             return true;
@@ -152,6 +154,7 @@ mod tests {
     use super::*;
     use dx_output::OutputMode;
     use std::collections::BTreeMap;
+    use std::fs;
 
     #[test]
     fn output_root_detection_is_skipped_only_on_windows() {
@@ -269,6 +272,13 @@ mod tests {
             "startup --output_user_root=/big/disk\n",
         )
         .expect("home rc");
+        assert_eq!(host.first_run(&[]), None);
+    }
+
+    #[test]
+    fn an_rc_that_cannot_be_read_makes_the_output_root_unknown() {
+        let host = Host::new();
+        fs::create_dir_all(host.home.join(".bazelrc")).expect("a directory as the rc");
         assert_eq!(host.first_run(&[]), None);
     }
 

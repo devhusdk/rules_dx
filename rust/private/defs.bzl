@@ -320,7 +320,7 @@ def _with_linkopts(name, kwargs, testonly = None):
 def _wrap_crate(wrap, what, upstream_rule, forward_rule, name, srcs, crate_name, edition, visibility, allow_unsafe_code, kwargs, link = False, extra_forward_kwargs = {}):
     """Declares one crate through wrap with the lint, crate name, libstdc++ and warning settings every crate macro shares."""
     kwargs = cross_lint_compile_only(rust_allow_unsafe_code(what, name, kwargs, allow_unsafe_code))
-    rust_target_lint(name, kwargs)
+    kwargs = rust_target_lint(name, kwargs)
     wrap(
         name,
         upstream_rule,
@@ -377,14 +377,14 @@ def rust_test(
     """Minimal wrapper over rust_test. runtime_dlls are symlinked next to the executable. edition defaults to 2024. With shard_count above 1, a shard runner splits the libtest tests over the shards. allow_unsafe_code = True lets the crate use unsafe code."""
     kwargs = _with_linkopts(name, rust_allow_unsafe_code("rust_test", name, kwargs, allow_unsafe_code), testonly = True)
     if dx_is_wasi_test("rust_test", name, kwargs.get("platforms"), web_rule = "rust_wasm_bindgen_test"):
-        rust_target_lint(name, kwargs)
+        kwargs = rust_target_lint(name, kwargs)
         _rust_wasi_test(name, srcs, crate, edition, visibility, **kwargs)
         return
     shard_count = kwargs.get("shard_count")
     sharded = type(shard_count) == "int" and shard_count > 1
     if sharded:
         kwargs["env"] = (kwargs.get("env") or {}) | {"DX_RUNTIME_TOOL": "shard_runner"}
-    kwargs = cross_lint_compile_only(kwargs)
+    kwargs = rust_target_lint(name, cross_lint_compile_only(kwargs))
     upstream_kwargs = rust_libstdcxx_upstream(kwargs, link = True)
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
@@ -399,7 +399,6 @@ def rust_test(
         forward_kwargs["runtime_dlls"] = runtime_dlls
     if sharded:
         forward_kwargs["shard_runner"] = Label("@dx_prebuilt//:runtime")
-    rust_target_lint(name, kwargs)
     dx_wrap_test(name, _rust_test, _rust_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, extra_forward_kwargs = forward_kwargs, upstream_env = True, **kwargs)
 
 def rust_bench(
@@ -506,14 +505,14 @@ def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, r
         "deps": (deps or []) + [libfuzzer_sys] + on_os(
             [],
             macos = [
-                Label("//rust/private:fuzz_asan_runtime_macos"),
-                Label("//rust/private:fuzz_libfuzzer"),
+                str(Label("//rust/private:fuzz_asan_runtime_macos")),
+                str(Label("//rust/private:fuzz_libfuzzer")),
             ],
             windows = [
-                Label("//rust/private:fuzz_asan_runtime_windows"),
-                Label("//rust/private:fuzz_asan_runtime_thunk_windows"),
-                Label("//rust/private:fuzz_libfuzzer"),
-                Label("//rust/private/tools/fuzz_panic:dx_fuzz_panic"),
+                str(Label("//rust/private:fuzz_asan_runtime_windows")),
+                str(Label("//rust/private:fuzz_asan_runtime_thunk_windows")),
+                str(Label("//rust/private:fuzz_libfuzzer")),
+                str(Label("//rust/private/tools/fuzz_panic:dx_fuzz_panic")),
             ],
         ),
         "rustc_flags": _FUZZ_RUSTC_FLAGS + on_windows(_FUZZ_WINDOWS_RUSTC_FLAGS, []) + (rustc_flags or []),

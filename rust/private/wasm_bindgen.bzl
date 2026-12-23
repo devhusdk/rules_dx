@@ -152,7 +152,7 @@ def rust_wasm_bindgen_binary(
     if srcs == None:
         fail("rust_wasm_bindgen_binary //" + native.package_name() + ":" + name + " needs srcs")
     kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_wasm_bindgen_binary", name, kwargs, allow_unsafe_code))
-    rust_target_lint(name, kwargs)
+    kwargs = rust_target_lint(name, kwargs)
     upstream = name + "_upstream"
     wasm_input = name + "_wasm_input"
     bindgen = name + "_bindgen"

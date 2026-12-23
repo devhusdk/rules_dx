@@ -5,7 +5,7 @@ load("//core:platform.bzl", "package_relative_label")
 load("//core:platform_key.bzl", "except_on", "only_on", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load(":host.bzl", "CLIPPY_ALL_HOSTS_TAG", "CLIPPY_HOSTS", "CLIPPY_LINT_TAG")
-load(":lint_test.bzl", "cross_lint_crates", "cross_lint_test", "lint_test", "platform_match")
+load(":lint_test.bzl", "cross_lint_crates", "crate_on_host", "cross_lint_test", "lint_hosts", "lint_test", "platform_match")
 
 visibility(["//rust/private", "//rust/tests", "//tools/testing/conformance"])
 
@@ -125,10 +125,34 @@ def cross_lint_targets(name, target, target_compatible_with = None):
     )
     return [":" + name + "_crates"]
 
+def _lint_hosts_hint(name, kwargs):
+    constraints = kwargs.get("target_compatible_with")
+    deps = kwargs.get("deps")
+    selected = type(deps) == "select"
+    if not constraints and not selected:
+        return {}
+    common = dict(
+        tags = ["manual"],
+        testonly = False,
+        visibility = ["//visibility:private"],
+    )
+    crate_on_host(
+        name = name + "_crate",
+        constraints = constraints,
+        deps = deps if selected else None,
+        **common,
+    )
+    lint_hosts(
+        name = name,
+        crate = ":" + name + "_crate",
+        **common,
+    )
+    return {"aspect_hints": (kwargs.get("aspect_hints") or []) + [":" + name]}
+
 def rust_target_lint(name, kwargs):
-    """Declares <name>_lint_test, which runs clippy on the rules_dx Rust target name for this host, and <name>_cross_lint_test, which runs it for every other host under --config=clippy_all_hosts; kwargs are those of the target. Both are manual when the target is, and incompatible under coverage, where clippy would only lint the instrumented build again. An incompatible test skips analysis of its targets."""
+    """Declares <name>_lint_test, which runs clippy on the rules_dx Rust target name for this host, and <name>_cross_lint_test, which runs it for every other host under --config=clippy_all_hosts; kwargs are those of the target. Both are manual when the target is, and incompatible under coverage, where clippy would only lint the instrumented build again. An incompatible test skips analysis of its targets. Returns kwargs, with the hosts that target_compatible_with admits and those a select in deps leaves a dependency out for in aspect_hints, where the lint tests of the crate and its dependents read them."""
     if native.repo_name() != _HOME_REPO:
-        return
+        return kwargs
     manual = [tag for tag in kwargs.get("tags") or [] if tag == "manual"]
     lint_test(
         name = name + "_lint_test",
@@ -150,3 +174,4 @@ def rust_target_lint(name, kwargs):
         targets = cross_lint_targets(cross_name, ":" + name, kwargs.get("target_compatible_with")),
         visibility = ["//:__subpackages__"],
     )
+    return kwargs | _lint_hosts_hint(name + "_lint_hosts", kwargs)

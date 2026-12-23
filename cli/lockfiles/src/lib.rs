@@ -3,6 +3,7 @@ extern crate alloc;
 use core::fmt;
 
 pub mod dub;
+pub mod pnpm;
 mod scan;
 pub mod zon;
 

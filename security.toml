@@ -544,6 +544,70 @@ versions = "=10.6.2+0"
 reason = "Applies only to the Windows build of OpenSSH, which has no fixed release. Pulled by Documenter, which only reads docstrings here and never runs ssh."
 expires = "2027-06-01"
 
+[[exception]]
+advisory = "HSEC-2023-0007"
+package = "base"
+set = "haskell_hlint_hackage"
+versions = "==4.21.3.0"
+reason = "No release of base has a fix. Needs a crafted number with a huge exponent, and the tool reads only the source files of the project that runs it."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "HSEC-2023-0007"
+package = "base"
+set = "haskell_ormolu_hackage"
+versions = "==4.21.3.0"
+reason = "No release of base has a fix. Needs a crafted number with a huge exponent, and the tool reads only the source files of the project that runs it."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "HSEC-2023-0007"
+package = "base"
+set = "haskell_weeder_hackage"
+versions = "==4.21.3.0"
+reason = "No release of base has a fix. Needs a crafted number with a huge exponent, and the tool reads only the source files of the project that runs it."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "HSEC-2023-0007"
+package = "base"
+set = "haskell_nixfmt_hackage"
+versions = "==4.21.3.0"
+reason = "No release of base has a fix. Needs a crafted number with a huge exponent, and the tool reads only the source files of the project that runs it."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "HSEC-2023-0007"
+package = "base"
+set = "haskell_app_hackage"
+versions = "==4.21.3.0"
+reason = "No release of base has a fix. Needs a crafted number with a huge exponent, and this test fixture reads only its own test data. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "HSEC-2023-0007"
+package = "base"
+set = "haskell_exe_hackage"
+versions = "==4.21.3.0"
+reason = "No release of base has a fix. Needs a crafted number with a huge exponent, and this test fixture reads only its own test data. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "HSEC-2023-0007"
+package = "base"
+set = "haskell_stack_hackage"
+versions = "==4.21.3.0"
+reason = "No release of base has a fix. Needs a crafted number with a huge exponent, and this test fixture reads only its own test data. Not shipped."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "HSEC-2023-0007"
+package = "base"
+set = "haskell_bench_hackage"
+versions = "==4.21.3.0"
+reason = "No release of base has a fix. Needs a crafted number with a huge exponent, and this test fixture reads only its own test data. Not shipped."
+expires = "2027-06-01"
+
 [[uncovered]]
 set = "cli/depcheck/testdata/prettier_lock/*"
 reason = "Test inputs. No released artifact contains their packages."

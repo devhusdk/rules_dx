@@ -7,6 +7,7 @@ use std::path::Path;
 use crate::{DepInfo, DepcheckError};
 
 use dx_ecosystems::Ecosystem;
+use dx_lockfiles::code_chars;
 
 use super::{lock_json, put};
 
@@ -26,13 +27,11 @@ fn calls<'text>(text: &'text str, head: &str) -> Vec<&'text str> {
         let start = from.saturating_add(found).saturating_add(head.len());
         let args = text.get(start..).unwrap_or_default();
         let mut depth = 1usize;
-        let mut in_string = false;
         let mut end = args.len();
-        for (offset, ch) in args.char_indices() {
+        for (offset, ch) in code_chars(args) {
             match ch {
-                '"' => in_string = !in_string,
-                '(' if !in_string => depth = depth.saturating_add(1),
-                ')' if !in_string => {
+                '(' => depth = depth.saturating_add(1),
+                ')' => {
                     depth = depth.saturating_sub(1);
                     if depth == 0 {
                         end = offset;
@@ -51,15 +50,17 @@ fn calls<'text>(text: &'text str, head: &str) -> Vec<&'text str> {
 fn strip_comments(text: &str) -> String {
     text.lines()
         .map(|line| {
-            let mut in_string = false;
-            let mut previous = ' ';
-            for (at, ch) in line.char_indices() {
-                if ch == '"' {
-                    in_string = !in_string;
-                } else if !in_string && ch == '/' && previous == '/' {
-                    return line.get(..at.saturating_sub(1)).unwrap_or(line);
+            let mut slash = None;
+            for (at, ch) in code_chars(line) {
+                if ch != '/' {
+                    continue;
                 }
-                previous = ch;
+                if let Some(start) = slash
+                    && at.checked_sub(1) == Some(start)
+                {
+                    return line.get(..start).unwrap_or(line);
+                }
+                slash = Some(at);
             }
             line
         })

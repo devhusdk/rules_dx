@@ -248,7 +248,7 @@ fn left_by_person(
     } else {
         Vec::new()
     };
-    let copies = written::copies(checkout);
+    let copies = written::copies(checkout).unwrap_or_default();
     left.iter()
         .flat_map(|entry| {
             // Why: git names a wholly ignored directory only once, so the copies in it are looked up one by one.

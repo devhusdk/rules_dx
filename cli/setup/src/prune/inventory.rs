@@ -13,6 +13,7 @@ use crate::prune::apply::Claims;
 use crate::prune::planning::{GenerationView, PruneInputs, PrunePlan, plan_prune};
 use crate::prune::records::{SetupRecordView, validate_record};
 use dx_atomic_fs::lease::GenerationUse;
+use dx_atomic_fs::path_io::if_exists;
 use dx_path::host::Os;
 use dx_path::state;
 
@@ -86,6 +87,18 @@ fn generation_hex_from_link_target(target: &Path) -> Option<String> {
         .map(str::to_owned)
 }
 
+fn linked_generation(link: &Path) -> Result<Option<String>, Failure> {
+    let unread = |error: io::Error| Failure::Install {
+        reason: format!("cannot read {}: {error}", link.display()),
+    };
+    let found = if_exists(fs::symlink_metadata(link)).map_err(unread)?;
+    if !found.is_some_and(|meta| meta.file_type().is_symlink()) {
+        return Ok(None);
+    }
+    let target = fs::read_link(link).map_err(unread)?;
+    Ok(generation_hex_from_link_target(&target))
+}
+
 #[inline]
 pub fn collect_inventory(
     workspace_root: &Path,
@@ -154,12 +167,8 @@ pub fn collect_inventory(
             continue;
         }
         let record = setups_dir.join(&name);
-        let environment = fs::read_link(record.join(ENVIRONMENT_LINK_NAME))
-            .ok()
-            .and_then(|target| generation_hex_from_link_target(&target));
-        let generated = fs::read_link(record.join(GENERATED_LINK_NAME))
-            .ok()
-            .and_then(|target| generation_hex_from_link_target(&target));
+        let environment = linked_generation(&record.join(ENVIRONMENT_LINK_NAME))?;
+        let generated = linked_generation(&record.join(GENERATED_LINK_NAME))?;
         match (environment, generated) {
             (Some(environment_hex), Some(generated_hex)) => {
                 match validate_record(&name, &environment_hex, &generated_hex) {
@@ -268,6 +277,24 @@ mod tests {
                 .any(|generation| generation.hex == "latest" || generation.hex == "not-hex")
         );
         dx_atomic_fs::discard_dir(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_record_that_cannot_be_read_is_an_error_naming_it() {
+        let scratch = dx_test_scratch::tempdir("dx-prune-test-unreadable-");
+        fs::create_dir_all(workspace_of(scratch.path())).expect("workspace");
+        let (workspace, stale_hex, _current) = two_record_workspace(scratch.path());
+        let record = state::local_dir(&workspace)
+            .join(SETUPS_DIR_NAME)
+            .join(&stale_hex);
+        fs::remove_dir_all(&record).expect("remove record");
+        std::os::unix::fs::symlink(&stale_hex, &record).expect("link to itself");
+        let error = collect_inventory(&workspace, &[], &[]).expect_err("unreadable record");
+        assert!(
+            error.to_string().contains(&record.display().to_string()),
+            "{error}"
+        );
     }
 
     #[test]

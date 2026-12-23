@@ -18,7 +18,13 @@ mod tests {
 
     const PIN_ENTRIES: &str = "core/pins";
 
-    const CORE_DATA: [&str; 2] = ["core/modules/", "core/private/platform_constraints.bzl"];
+    const CORE_DATA: [&str; 5] = [
+        "core/deploy_pins.bzl",
+        "core/jammy_runtime.bzl",
+        "core/modules/",
+        "core/pins/",
+        "core/private/platform_constraints.bzl",
+    ];
 
     const LOAD_EXCEPTIONS: &[(&str, &str)] = &[
         (
@@ -39,6 +45,11 @@ mod tests {
         ),
         ("cli/bep/proto/repo.bzl", "tools/bazelisk/release.bzl"),
         ("core/modules/langs_repo.bzl", "core/modules/lang_data.bzl"),
+        (
+            "core/portable_git/repo.bzl",
+            "core/pins/dx_portable_git.bzl",
+        ),
+        ("core/portable_git/repo.bzl", "core/pins/dx_seven_zip.bzl"),
         (
             "python/private/interpreters.bzl",
             "core/modules/platform_keys.bzl",
@@ -409,7 +420,18 @@ mod tests {
         file.split_once('/').map(|(dir, _)| dir)
     }
 
+    fn is_own_pins(rule: &str, loaded: &str) -> bool {
+        loaded
+            .strip_prefix("core/pins/dx_")
+            .zip(top_dir(rule))
+            .and_then(|(name, dir)| name.strip_prefix(dir))
+            .is_some_and(|rest| rest.starts_with(['.', '_']))
+    }
+
     fn may_load(rule: &str, loaded: &str) -> bool {
+        if is_own_pins(rule, loaded) {
+            return true;
+        }
         let dir = top_dir(loaded);
         !CORE_DATA.iter().any(|data| loaded.starts_with(data))
             && (dir == Some("core") || dir == top_dir(rule))
@@ -1083,17 +1105,18 @@ mod tests {
     }
 
     #[test]
-    fn a_cached_rule_may_load_its_own_family_core_code_and_pins() {
+    fn a_cached_rule_may_load_its_own_family_its_pins_and_core_code() {
         let files = texts(&[
             (
                 "lang/private/repos.bzl",
                 &format!(
-                    "load(\"//core:fetch.bzl\", \"fetch\")\nload(\"//core/pins:dx_lang.bzl\", \"DATA\")\nload(\"//lang/other:own.bzl\", \"O\")\n\n{CACHED_RULE}"
+                    "load(\"//core:fetch.bzl\", \"fetch\")\nload(\"//core/pins:dx_lang.bzl\", \"DATA\")\nload(\"//core/pins:dx_lang_sdk.bzl\", \"SDK\")\nload(\"//lang/other:own.bzl\", \"O\")\n\n{CACHED_RULE}"
                 ),
             ),
             ("lang/other/own.bzl", ""),
             ("core/fetch.bzl", ""),
             ("core/pins/dx_lang.bzl", "DATA = {}\n"),
+            ("core/pins/dx_lang_sdk.bzl", "DATA = {}\n"),
         ]);
         assert_eq!(closure_drift(&files, &[]), Vec::<String>::new());
     }
@@ -1107,7 +1130,8 @@ mod tests {
                 data.to_owned()
             }
         });
-        for loaded in data.iter().map(String::as_str).chain(["other/defs.bzl"]) {
+        let foreign = ["core/pins/dx_language.bzl", "other/defs.bzl"];
+        for loaded in data.iter().map(String::as_str).chain(foreign) {
             let (package, name) = loaded.rsplit_once('/').unwrap();
             let load = format!("load(\"//{package}:{name}\", \"X\")\n");
             let direct = format!("{load}\n{CACHED_RULE}");

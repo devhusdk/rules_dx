@@ -2,6 +2,7 @@ use super::downloads::seconds;
 use super::paths::{resolved, same_path};
 use super::{INSTALL_BASE_MIN_AGE, OutputBase};
 use core::iter;
+use dx_atomic_fs::path_io;
 use dx_os_sys::fs::is_link;
 use dx_os_sys::host;
 use dx_path::host::Os;
@@ -67,7 +68,7 @@ fn read_output_base(dir: PathBuf) -> Option<OutputBase> {
     if !shaped {
         return None;
     }
-    let text = fs::read_to_string(dir.join(OWNER_FILE)).ok()?;
+    let text = path_io::read_to_string(&dir.join(OWNER_FILE)).ok()?;
     let workspace = PathBuf::from(text.trim());
     workspace
         .is_absolute()

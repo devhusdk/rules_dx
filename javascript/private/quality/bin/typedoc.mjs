@@ -63,8 +63,16 @@ function declaredPaths(list, root) {
       directories.add(file.slice(0, end));
     }
   }
-  // Why: TypeDoc and TypeScript read a symlink through its real path, which the list does not name.
-  const files = new Set([...listed, ...listed.map((file) => fromRoot(fs.realpathSync(join(root, file))))]);
+  const files = new Set(listed);
+  for (const file of listed) {
+    try {
+      files.add(fromRoot(fs.realpathSync(join(root, file))));
+    } catch (error) {
+      if (error.code !== "ENOENT") {
+        throw error;
+      }
+    }
+  }
   return (path) => {
     const segments = fromRoot(path).split("/");
     return (
@@ -75,7 +83,6 @@ function declaredPaths(list, root) {
   };
 }
 
-// Why: without a sandbox TypeDoc finds the files of other targets, such as a package.json or README above the sources or a file a comment links to. TypeScript keeps the original functions, since tsc resolves modules the same way.
 function hideUndeclaredFiles(isDeclared) {
   const { existsSync, readFileSync, readdirSync, statSync } = fs;
   const original = { existsSync, readFileSync, readdirSync, statSync };

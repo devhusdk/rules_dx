@@ -75,14 +75,10 @@ index 964f379..123d03c 100644
  const NODE_PATH = {{node}}
  const NPM_PATH = {{npm}}
  const LOG_PREFIX_RULE_SET = {{log_prefix_rule_set}}
-@@ -118,6 +119,33 @@ if (!runfiles) {
+@@ -118,6 +119,28 @@ if (!runfiles) {
  // directory, so we need to uphold that guarantee.
  process.env.JS_BINARY__RUNFILES = withSlashes(path.resolve(runfiles))
  
-+// The bazel-out/<config>/bin this launcher was built into, or '' when it is not in an output
-+// tree. Found at run time so that the launcher is the same file in every configuration. A
-+// runfiles tree sits in the bindir of the program it belongs to, so a link in one is followed
-+// first; where runfiles are copies, that program's bindir is the best answer.
 +function bindirOf(file) {
 +    let bindir = ''
 +    while (fs.existsSync(file)) {
@@ -97,7 +93,6 @@ index 964f379..123d03c 100644
 +    }
 +    return bindir
 +}
-+// A copy outside the output tree still has the launcher it was copied from in its runfiles.
 +setEnv(
 +    'JS_BINARY__BINDIR',
 +    JS_IMAGE_LAYER
@@ -113,15 +108,10 @@ diff --git a/js/private/js_binary.sh.tpl b/js/private/js_binary.sh.tpl
 index d12d5fb..51fb3e8 100644
 --- a/js/private/js_binary.sh.tpl
 +++ b/js/private/js_binary.sh.tpl
-@@ -160,6 +160,34 @@ trap _exit EXIT
+@@ -160,6 +160,29 @@ trap _exit EXIT
  JS_BINARY__RUNFILES="$RUNFILES"
  export JS_BINARY__RUNFILES
  
-+# Prints the bazel-out/<config>/bin this launcher was built into, or nothing when it is not in an
-+# output tree. Found at run time so that the launcher is the same file in every configuration. A
-+# runfiles tree sits in the bindir of the program it belongs to, so a link in one is followed
-+# first; where runfiles are copies, that program's bindir is the best answer. A copy outside the
-+# output tree still has the launcher it was copied from in its runfiles.
 +function launcher_bindir {
 +    local bindir="" file launcher link
 +    for launcher in "$0" "$JS_BINARY__RUNFILES/{{workspace_name}}/{{launcher_path}}"; do

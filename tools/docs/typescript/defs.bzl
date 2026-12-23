@@ -76,7 +76,6 @@ def typescript_doc_shard(name, srcs, tsconfig, entry_points, package, deps = [],
     )
     depth = len(native.package_name().split("/")) if native.package_name() else 0
 
-    # Why: js_run_binary runs an external repository's target in external/<repo>/<package>.
     if native.repo_name():
         depth += 2
     root = "/".join([".."] * depth) or "."

@@ -3,6 +3,7 @@ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/docs/typescript:defs.bzl", "typedoc_inputs", "typescript_doc_shard")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+load(":uncopied.bzl", "uncopied_library")
 
 package(
     default_testonly = True,
@@ -15,6 +16,11 @@ _BESIDE = [
     "package.json",
 ]
 
+uncopied_library(
+    name = "uncopied",
+    src = "src/uncopied.js",
+)
+
 typescript_doc_shard(
     name = "declared_docs",
     srcs = ["src/index.ts"] + _BESIDE,
@@ -22,6 +28,7 @@ typescript_doc_shard(
     options = ["--includeVersion"],
     package = "declared",
     tsconfig = "tsconfig.json",
+    deps = [":uncopied"],
 )
 
 js_run_binary(
@@ -95,9 +102,6 @@ copy_file(
     allow_symlink = True,
 )
 
-# Why: in a sandbox js_run_binary hides that alias.ts is a symlink.
-_NO_SANDBOX = {"no-sandbox": "1"}
-
 _ALIAS = [
     ":alias",
     "alias/tsconfig.json",
@@ -127,12 +131,12 @@ _ALIAS = [
                 "{path}",
             ] + entry_points,
             chdir = package_name(),
-            execution_requirements = requirements,
             mnemonic = "DxTypedoc",
+            patch_node_fs = patch_node_fs,
             tool = "//javascript/private/quality/bin:typedoc_tool",
         ),
     ]
-    for name, declared, undeclared, entry_points, requirements in [
+    for name, declared, undeclared, entry_points, patch_node_fs in [
         (
             "alone",
             _LINKED,
@@ -141,7 +145,7 @@ _ALIAS = [
                 "--entryPoints",
                 "src/linked.ts",
             ],
-            {},
+            True,
         ),
         (
             "undeclared",
@@ -151,7 +155,7 @@ _ALIAS = [
                 "--entryPoints",
                 "src/linked.ts",
             ],
-            {},
+            True,
         ),
         (
             "alias_alone",
@@ -163,7 +167,7 @@ _ALIAS = [
                 "--entryPoints",
                 "alias/alias.ts",
             ],
-            _NO_SANDBOX,
+            False,
         ),
         (
             "alias_glob",
@@ -175,15 +179,15 @@ _ALIAS = [
                 "--entryPoints",
                 "alias/*.ts",
             ],
-            _NO_SANDBOX,
+            False,
         ),
-        ("packages_alone", _PACKAGE_ONE, [], _PACKAGES, {}),
+        ("packages_alone", _PACKAGE_ONE, [], _PACKAGES, True),
         (
             "packages_undeclared",
             _PACKAGE_ONE,
             glob(["packages/two/**"]),
             _PACKAGES,
-            {},
+            True,
         ),
     ]
 ]
@@ -194,6 +198,9 @@ real_source_target(
         "README.md",
         "notes.md",
     ],
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "uncopied.bzl",
+    ],
     tags = ["corpus"],
 )

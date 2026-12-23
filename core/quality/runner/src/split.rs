@@ -7,6 +7,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use quality_exec_schema::schema::{EXECROOT, ParsePlan, ParseStage, Plan, UpstreamReports};
 use quality_parse::entry::{RunnerError, read_resolves, read_sources};
 use std::env;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 fn split_tool(
@@ -141,11 +142,9 @@ fn unique(pairs: Vec<(String, String)>) -> Result<BTreeMap<String, String>, Runn
 }
 
 fn write_output(output: &str, text: &str) -> Result<(), RunnerError> {
-    dx_atomic_fs_core::write_scratch(Path::new(output), text.as_bytes()).map_err(|error| {
-        RunnerError::UnwritableOutput {
-            detail: error.to_string(),
-            output: output.to_owned(),
-        }
+    fs::write(output, text).map_err(|error| RunnerError::UnwritableOutput {
+        detail: error.to_string(),
+        output: output.to_owned(),
     })
 }
 

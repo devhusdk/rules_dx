@@ -41,7 +41,7 @@ typescript_config(
 
 vue_library(
     name = "several_configs",
-    srcs = ["plain.vue"],
+    srcs = ["PlainLabel.vue"],
     tags = ["manual"],
     visibility = ["//core/quality/tests:__pkg__"],
     deps = [
@@ -52,7 +52,7 @@ vue_library(
 
 js_library(
     name = "several_configs_plain",
-    srcs = ["plain.vue"],
+    srcs = ["PlainLabel.vue"],
     tags = ["manual"],
     visibility = ["//core/quality/tests:__pkg__"],
     deps = [

@@ -335,7 +335,7 @@ _unconfigured_test = target_test(
 )
 
 _several_configs_test = target_test(
-    _unconfigured_impl(["javascript/tests/fixtures/typecheck/plain.vue"]),
+    _unconfigured_impl(["javascript/tests/fixtures/typecheck/PlainLabel.vue"]),
     extra_target_under_test_aspects = [_JS_TYPECHECK_BUNDLE],
 )
 

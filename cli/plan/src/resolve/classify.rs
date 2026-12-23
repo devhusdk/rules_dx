@@ -182,7 +182,7 @@ fn suggest_packages(rel: &str, workspace: &Path) -> Vec<String> {
         let name = entry.file_name().to_string_lossy().into_owned();
         let dir = entry.path();
         let has_build = dir.join("BUILD").is_file() || dir.join("BUILD.bazel").is_file();
-        let distance = edit_distance(&missing, &name);
+        let distance = dx_config::edit_distance(&missing, &name);
         if dir.is_dir() && has_build && distance <= 2 {
             ranked.push((distance, name));
         }
@@ -200,28 +200,6 @@ fn suggest_packages(rel: &str, workspace: &Path) -> Vec<String> {
             }
         })
         .collect()
-}
-
-fn edit_distance(source: &str, target: &str) -> usize {
-    let target_chars: Vec<char> = target.chars().collect();
-    let mut row: Vec<usize> = (0..=target_chars.len()).collect();
-    for (i, ca) in source.chars().enumerate() {
-        let mut next = Vec::with_capacity(row.len());
-        next.push(i + 1);
-        for (cb, pair) in target_chars.iter().zip(row.windows(2)) {
-            let &[diagonal, above] = pair else {
-                continue;
-            };
-            let left = next.last().copied().unwrap_or(i + 1);
-            next.push(
-                (above + 1)
-                    .min(left + 1)
-                    .min(diagonal + usize::from(ca != *cb)),
-            );
-        }
-        row = next;
-    }
-    row.last().copied().unwrap_or_default()
 }
 
 fn has_build_file_under(dir: &Path) -> bool {

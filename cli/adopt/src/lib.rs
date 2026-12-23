@@ -8,6 +8,7 @@ pub mod dependency_sets;
 pub mod error;
 pub mod families;
 pub mod git_changes;
+pub mod includes;
 pub mod init_dir;
 pub mod licenses;
 pub mod load_graph;

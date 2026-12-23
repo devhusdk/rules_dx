@@ -27,6 +27,7 @@ pub use includes::{
 };
 use parse::parse_starlark;
 pub use parse::{load_labels, loaded_calls};
+pub use text::{local_rules_dx, starlark_string};
 pub use types::{
     AnsibleCollections, Arg, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock,
     FpmLock, GoModFile, HaskellPackages, JuliaManifest, LuaRocksLock, MavenInstall, MixLock,

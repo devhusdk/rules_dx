@@ -5,64 +5,24 @@ mod tests {
     use dx_nested_core as nested;
     use dx_plan::resolve::fetch_options;
     use dx_testing::env_file;
+    use prost::Message;
     use std::collections::BTreeSet;
     use std::sync::OnceLock;
 
-    const FLAG_INFOS: u64 = 1;
-    const NAME: u64 = 1;
-    const OLD_NAME: u64 = 11;
-    const DEPRECATION_WARNING: u64 = 12;
-
-    const VARINT: u64 = 0;
-    const FIXED64: u64 = 1;
-    const LENGTH_DELIMITED: u64 = 2;
-    const FIXED32: u64 = 5;
-
-    fn varint(bytes: &[u8], at: &mut usize) -> u64 {
-        let mut value = 0_u64;
-        for shift in (0..64).step_by(7) {
-            let byte = *bytes
-                .get(*at)
-                .unwrap_or_else(|| panic!("the flag proto ends inside a varint at byte {at}"));
-            *at = at.saturating_add(1);
-            value |= u64::from(byte & 0x7f) << shift;
-            if byte & 0x80 == 0 {
-                return value;
-            }
-        }
-        panic!("the flag proto has a varint longer than 64 bits")
+    #[derive(Clone, PartialEq, Message)]
+    struct FlagCollection {
+        #[prost(message, repeated, tag = "1")]
+        flag_infos: Vec<FlagInfo>,
     }
 
-    fn length_delimited(bytes: &[u8]) -> Vec<(u64, &[u8])> {
-        let mut fields = Vec::new();
-        let mut at = 0;
-        while at < bytes.len() {
-            let key = varint(bytes, &mut at);
-            let skip = match key & 7 {
-                VARINT => {
-                    let _value = varint(bytes, &mut at);
-                    0
-                }
-                FIXED64 => 8,
-                FIXED32 => 4,
-                LENGTH_DELIMITED => {
-                    let len = usize::try_from(varint(bytes, &mut at)).expect("length fits usize");
-                    let end = at.saturating_add(len);
-                    let value = bytes
-                        .get(at..end)
-                        .unwrap_or_else(|| panic!("the flag proto field at byte {at} overruns"));
-                    fields.push((key >> 3, value));
-                    len
-                }
-                wire => panic!("the flag proto has wire type {wire}"),
-            };
-            at = at.saturating_add(skip);
-        }
-        fields
-    }
-
-    fn text(bytes: &[u8]) -> String {
-        String::from_utf8(bytes.to_vec()).expect("flag proto strings are UTF-8")
+    #[derive(Clone, PartialEq, Message)]
+    struct FlagInfo {
+        #[prost(string, required, tag = "1")]
+        name: String,
+        #[prost(string, optional, tag = "11")]
+        old_name: Option<String>,
+        #[prost(string, optional, tag = "12")]
+        deprecation_warning: Option<String>,
     }
 
     #[derive(Default)]
@@ -96,27 +56,16 @@ mod tests {
             .decode(run.stdout.trim())
             .expect("bazel help flags-as-proto prints base64");
         let mut flags = Flags::default();
-        for (field, info) in length_delimited(&collection) {
-            if field != FLAG_INFOS {
-                continue;
+        let infos = FlagCollection::decode(collection.as_slice())
+            .expect("bazel help flags-as-proto prints a flag collection")
+            .flag_infos;
+        for info in infos {
+            if info.deprecation_warning.is_some() {
+                flags.deprecated.extend([info.name.clone()]);
             }
-            let fields = length_delimited(info);
-            let name = fields
-                .iter()
-                .find(|(number, _)| *number == NAME)
-                .map(|(_, value)| text(value))
-                .expect("every flag has a name");
-            for (number, value) in fields {
-                match number {
-                    OLD_NAME => {
-                        flags.names.extend([text(value)]);
-                        flags.deprecated.extend([text(value)]);
-                    }
-                    DEPRECATION_WARNING => flags.deprecated.extend([name.clone()]),
-                    _ => {}
-                }
-            }
-            flags.names.extend([name]);
+            flags.deprecated.extend(info.old_name.clone());
+            flags.names.extend(info.old_name);
+            flags.names.extend([info.name]);
         }
         flags
     }

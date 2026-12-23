@@ -433,9 +433,11 @@ write_source_files(
         "//core/quality:tools_registry",
         "//core/quality/configs/ast_grep:pack",
         "//core/quality/configs/clippy:update_flags",
-        "//gazelle/erlang:update_otp_modules",
         "//python/tests:update_stdlib_bytecode",
-    ],
+    ] + select({
+        "//core/platforms:erlang": ["//gazelle/erlang:update_otp_modules"],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:private"],
 )
 

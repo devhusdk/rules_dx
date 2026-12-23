@@ -185,6 +185,8 @@ targets = ["//tools:update"]
 - The targets run only when the scope reaches the workspace root, such as the default scope. `dx generate --apply svc/` runs none.
 - Without `--apply`, none runs. The tests of a `write_source_files` target report a stale file.
 - When a target fails, dx prints `dx: [generate] target <label> exited <code>`, runs the next one, and exits `1`.
+- When a target is incompatible with your platform, dx prints `dx: [generate] target <label> not run: it is incompatible with this platform` and goes on.
+- When a target reads a file that another target writes, list the other target first.
 - When a language extension fails, none runs.
 
 ## Patches from rules_dx

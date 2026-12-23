@@ -18,4 +18,8 @@ lint = ["taplo", "typos"]
 [families.protobuf]
 
 [generate]
-targets = ["//core/modules:update_all"]
+targets = [
+  "//core/modules:update_lang_projections",
+  "//core/quality:tools_registry",
+  "//core/modules:update_all",
+]

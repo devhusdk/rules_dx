@@ -3,6 +3,7 @@
 extern crate alloc;
 
 pub mod action;
+pub mod clippy_fixes;
 pub mod delegated;
 pub mod entry;
 pub mod outcome;

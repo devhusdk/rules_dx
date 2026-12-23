@@ -4,6 +4,7 @@ import path from "node:path";
 import { inspect } from "node:util";
 
 const SCHEMA = "dx-component-meta/1";
+const NO_INPUTS_FOUND = 18003;
 
 export class Failure extends Error {
   constructor(code, message) {
@@ -51,9 +52,9 @@ export function componentNames() {
 
 export function lineOf(text, offset) {
   let line = 1;
-  for (let i = 0; i < offset && i < text.length; i++) {
+  for (let i = 0; i < offset && i < text.length; i += 1) {
     if (text.charCodeAt(i) === 10) {
-      line++;
+      line += 1;
     }
   }
   return line;
@@ -128,7 +129,7 @@ export function readConfig(ts, tsconfigPath) {
     readDirectory: () => [],
   };
   const parsed = ts.parseJsonConfigFileContent(read.config, host, path.dirname(path.resolve(tsconfigPath)), {}, path.resolve(tsconfigPath));
-  const errors = parsed.errors.filter((e) => e.code !== 18003);
+  const errors = parsed.errors.filter((e) => e.code !== NO_INPUTS_FOUND);
   if (errors.length > 0) {
     throw new Failure(1, errors.map((e) => ts.flattenDiagnosticMessageText(e.messageText, "\n")).join("\n"));
   }
@@ -162,11 +163,11 @@ function unwrap(text) {
     return text;
   }
   let depth = 0;
-  for (let i = 0; i < text.length - 1; i++) {
+  for (let i = 0; i < text.length - 1; i += 1) {
     if (text[i] === "(") {
-      depth++;
+      depth += 1;
     } else if (text[i] === ")") {
-      depth--;
+      depth -= 1;
     }
     if (depth === 0) {
       return text;

@@ -6,12 +6,11 @@ use quality_commands::exec::MirrorContents;
 use crate::StageSpec;
 use quality_commands::launch::ResolvedTool;
 use quality_exec_schema::schema::{CleanReport, FILES};
-use quality_finding::{FixApplicability, Suggestion};
 
-use super::delegated::{Splice, Spliced, clippy_key, clippy_upstream_findings};
+use super::delegated::read_upstream;
 use super::{
-    AppliedClippy, BTreeMap, BTreeSet, Invocation, MirrorFile, Path, PathBuf, RealBackend,
-    RealTool, RunnerError, Scratch, cleaned, execution, missing_base, write_all,
+    BTreeMap, BTreeSet, Invocation, MirrorFile, Path, PathBuf, RealBackend, RealTool, RunnerError,
+    Scratch, cleaned, execution, failed, missing_base, write_all,
 };
 
 const RUBOCOP_CRASH: &[&str] = &[
@@ -444,7 +443,6 @@ pub(super) struct FixSession<'session> {
     capability: &'session str,
     known: &'session BTreeSet<String>,
     scratches: BTreeMap<usize, SessionScratch>,
-    suggested: BTreeSet<String>,
 }
 
 impl<'session> FixSession<'session> {
@@ -470,7 +468,12 @@ impl<'session> FixSession<'session> {
         let backend = self.backend;
         let tool = backend.tool(tool_id)?;
         if tool_id == "clippy" && self.capability != "typecheck" {
-            return self.apply_clippy_suggestions(tool, current, targets);
+            let upstream = read_upstream(tool_id, tool)?;
+            return backend
+                .clippy_fixes
+                .borrow_mut()
+                .apply(&upstream, current, targets, backend.unsafe_fixes)
+                .map_err(failed);
         }
         let route = fix_route(tool_id, tool, self.capability)?;
         if matches!(route, Route::Keep) || targets.is_empty() {
@@ -534,62 +537,6 @@ impl<'session> FixSession<'session> {
         run_batches(&call, session, current, targets, batches, &names)
     }
 
-    fn apply_clippy_suggestions(
-        &mut self,
-        tool: &RealTool,
-        current: &BTreeMap<String, String>,
-        targets: &[String],
-    ) -> Result<BTreeMap<String, String>, RunnerError> {
-        let pending: Vec<&str> = targets
-            .iter()
-            .filter(|path| !self.suggested.contains(*path))
-            .map(String::as_str)
-            .collect();
-        let mut by_path: BTreeMap<String, Vec<(AppliedClippy, Suggestion)>> = BTreeMap::new();
-        if !pending.is_empty() {
-            for found in clippy_upstream_findings("clippy", tool, &pending)? {
-                let key = clippy_key(&found);
-                by_path.entry(found.file).or_default().extend(
-                    found
-                        .finding
-                        .suggestions
-                        .into_iter()
-                        .map(|item| (key.clone(), item)),
-                );
-            }
-        }
-        let unsafe_fixes = self.backend.unsafe_fixes;
-        let mut fixed = BTreeMap::new();
-        for path in targets {
-            let text = text_of(current, path)?;
-            let next = match by_path.remove(path) {
-                Some(suggestions) => {
-                    let (next, applied, edits) =
-                        splice_suggestions(&text, suggestions, unsafe_fixes);
-                    let mut record = self.backend.clippy_fixes.borrow_mut();
-                    record.applied.extend(applied);
-                    if !edits.is_empty() {
-                        let _unused = record.spliced.insert(
-                            path.clone(),
-                            Spliced {
-                                after: next.clone(),
-                                before: text,
-                                edits,
-                            },
-                        );
-                    }
-                    next
-                }
-                None => text,
-            };
-            if pending.contains(&path.as_str()) {
-                let _unused = self.suggested.insert(path.clone());
-            }
-            let _unused = fixed.insert(path.clone(), next);
-        }
-        Ok(fixed)
-    }
-
     pub(super) const fn new(
         backend: &'session RealBackend,
         capability: &'session str,
@@ -600,7 +547,6 @@ impl<'session> FixSession<'session> {
             capability,
             known,
             scratches: BTreeMap::new(),
-            suggested: BTreeSet::new(),
         }
     }
 
@@ -1192,55 +1138,6 @@ fn placeholders_except(
         })
         .map(|candidate| (candidate.clone(), String::new()))
         .collect()
-}
-
-fn splice_suggestions(
-    text: &str,
-    mut suggestions: Vec<(AppliedClippy, Suggestion)>,
-    unsafe_fixes: bool,
-) -> (String, BTreeSet<AppliedClippy>, Vec<Splice>) {
-    suggestions.sort_by_key(|(_, item)| (item.start, item.end));
-    let mut skipped: BTreeSet<AppliedClippy> = BTreeSet::new();
-    let mut spliced: BTreeSet<AppliedClippy> = BTreeSet::new();
-    let mut edits = Vec::new();
-    let mut out = String::with_capacity(text.len());
-    let mut cursor = 0usize;
-    let mut last: Option<Suggestion> = None;
-    for (key, item) in suggestions {
-        if !unsafe_fixes && item.applicability != FixApplicability::Safe {
-            let _unused = skipped.insert(key);
-            continue;
-        }
-        if last.as_ref() == Some(&item) {
-            let _unused = spliced.insert(key);
-            continue;
-        }
-        let (Ok(start), Ok(end)) = (usize::try_from(item.start), usize::try_from(item.end)) else {
-            let _unused = skipped.insert(key);
-            continue;
-        };
-        let Ok(replacement) = core::str::from_utf8(&item.replacement) else {
-            let _unused = skipped.insert(key);
-            continue;
-        };
-        if start < cursor || text.get(start..end).is_none() {
-            let _unused = skipped.insert(key);
-            continue;
-        }
-        out.push_str(text.get(cursor..start).unwrap_or_default());
-        out.push_str(replacement);
-        edits.push(Splice {
-            end,
-            replacement: replacement.len(),
-            start,
-        });
-        cursor = end;
-        let _unused = spliced.insert(key);
-        last = Some(item);
-    }
-    out.push_str(text.get(cursor..).unwrap_or_default());
-    let applied = spliced.difference(&skipped).cloned().collect();
-    (out, applied, edits)
 }
 
 fn fix_spec(tool_id: &str, format: bool) -> Option<&'static FixSpec> {

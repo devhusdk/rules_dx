@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 const DIAGNOSTICS = 1;
+const HASH_LENGTH = 16;
 const BIN = `/${process.env.BAZEL_BINDIR}/`;
 const SCOPE = ".bazel-bin";
 const BIN_LINK = path.join(SCOPE, "bin", path.sep);
@@ -217,7 +218,7 @@ function materialize(root, out) {
 	if (path.join(execroot, relative) !== root) {
 		usage(`${root} does not end in ${relative}`);
 	}
-	const hash = createHash("sha256").update(relative).digest("hex").slice(0, 16);
+	const hash = createHash("sha256").update(relative).digest("hex").slice(0, HASH_LENGTH);
 	const base = path.join(fs.realpathSync.native(os.tmpdir()), `astro-src-${hash}`);
 	fs.rmSync(base, { recursive: true, force: true });
 	removeOnExit(base);
@@ -291,7 +292,7 @@ async function reportErrors(prefix, root, build) {
 	try {
 		await build();
 	} catch (error) {
-		const causes = Array.isArray(error?.errors) ? error.errors : [error];
+		const causes = error instanceof Object && Array.isArray(error.errors) ? error.errors : [error];
 		for (const cause of causes) {
 			process.stderr.write(`${formatMessage(prefix, root, cause)}\n`);
 		}

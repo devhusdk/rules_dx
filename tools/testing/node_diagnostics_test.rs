@@ -1,4 +1,4 @@
-use dx_testing::env_file as file;
+use dx_testing::{RootPath, Staged, env_file as file, env_text};
 
 fn tsc(source: &str, extra: &[&str]) -> dx_testing::Run {
     let path = dx_testing::path_text(&file(source));
@@ -20,8 +20,10 @@ fn tsc(source: &str, extra: &[&str]) -> dx_testing::Run {
 }
 
 fn biome(command: &str, source: &str, config: &str) -> dx_testing::Run {
-    let path = dx_testing::path_text(&file(source));
-    let config_arg = format!("--config-path={}", dx_testing::path_text(&file(config)));
+    let inputs = [source, config, "DX_CONFIG_BASE"].map(|var| RootPath::new(&env_text(var)));
+    let staged = Staged::copy(&inputs);
+    let [path, config_path, _] = inputs.map(|input| staged.path(&input));
+    let config_arg = format!("--config-path={config_path}");
     dx_testing::run(
         &file("DX_BIOME"),
         &[command, config_arg.as_str(), path.as_str()],

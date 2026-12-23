@@ -1,3 +1,4 @@
+use crate::clippy_fixes::ClippyFixes;
 use crate::delegated;
 use crate::{
     Batch, Failed, Failure, JET_REPORT_REL, JULIALINT_REPORT_REL, LUALS_REPORT_REL, Output,
@@ -2222,7 +2223,14 @@ fn a_delegated_stage_without_what_its_tool_needs_is_refused() {
             files: status,
             reports,
         };
-        let refused = delegated::diagnose(tool, capability, &planned, &files, &staged.scratch);
+        let refused = delegated::diagnose(
+            tool,
+            capability,
+            &planned,
+            &files,
+            &staged.scratch,
+            &ClippyFixes::default(),
+        );
         let &Err(Failure::Execution {
             ref detail,
             ref tool_id,
@@ -2255,8 +2263,15 @@ fn a_delegated_stage_reports_its_findings_and_its_build_dependencies() {
         reports: vec![report.to_str().unwrap().to_owned()],
     };
     let files = texts(&[("a.rs", "abcdefghij\nabcdefghij\n")]);
-    let found =
-        delegated::diagnose("rustc", "typecheck", &planned, &files, &staged.scratch).unwrap();
+    let found = delegated::diagnose(
+        "rustc",
+        "typecheck",
+        &planned,
+        &files,
+        &staged.scratch,
+        &ClippyFixes::default(),
+    )
+    .unwrap();
     let seen: Vec<(&str, &str, Option<u64>)> = found
         .iter()
         .map(|each| (&*each.path, &*each.rule_id, each.start_byte))

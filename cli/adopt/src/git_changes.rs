@@ -2,7 +2,7 @@ use core::str::from_utf8;
 use dx_error::DxError;
 use dx_path::bazel_package::is_package_dir as is_bazel_package_dir;
 use dx_path::state::{LOCAL_DIR, PRESET};
-use dx_process_core::capture::{DEFAULT_TIMEOUT, git, run_captured};
+use dx_process_core::capture::git_ignores;
 use std::path::Path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,8 +59,7 @@ pub fn dedupe_changes(changes: Vec<GitChange>) -> Vec<GitChange> {
 #[inline]
 #[must_use]
 pub fn dx_config_git_ignored(root: &Path) -> bool {
-    run_captured(git(root).args(["check-ignore", PRESET]), DEFAULT_TIMEOUT)
-        .is_ok_and(|output| output.success())
+    git_ignores(root, Path::new(PRESET))
 }
 
 #[inline]

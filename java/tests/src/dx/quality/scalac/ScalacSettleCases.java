@@ -1,12 +1,9 @@
 package dx.quality.scalac;
 
-import static dx.quality.checktest.CheckTestSupport.SOURCE;
 import static dx.quality.checktest.CheckTestSupport.expect;
-import static dx.quality.checktest.CheckTestSupport.write;
 
 import dx.quality.worker.Diagnostics.Entry;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -55,16 +52,9 @@ final class ScalacSettleCases {
     expect(entries.size() == 3, "werror entry is kept", "");
   }
 
-  static void analyzerKeyIsAccepted(final Path dir) throws IOException {
-    final Path source = write(dir, "analyzer/A.scala", "object A { def f: Int = 1 }\n");
-    try {
-      ScalacCheckTest.check(List.of(SOURCE + source, "analyzer=" + dir.resolve("missing.jar")));
-    } catch (IOException err) {
-      expect(
-          !String.valueOf(err.getMessage()).contains("unknown request key"),
-          "analyzer= is a known key",
-          err.getMessage());
-    }
+  static void analyzerKeyIsAccepted() {
+    final String failure = ScalaCheckLogs.failure(List.of("analyzer=missing.jar"));
+    expect(!failure.contains("unknown request key"), "analyzer= is a known key", failure);
   }
 
   static void directOptionsPairJarsWithTargets() throws IOException {
@@ -89,14 +79,8 @@ final class ScalacSettleCases {
         malformed.contains("malformed direct="), "a direct= value without a tab fails", malformed);
   }
 
-  static void directWithoutAnalyzerFails(final Path dir) throws IOException {
-    final Path source = write(dir, "direct/A.scala", "object A { def f: Int = 1 }\n");
-    String missing = "";
-    try {
-      ScalacCheckTest.check(List.of(SOURCE + source, "direct=a/x.jar\t//a:x"));
-    } catch (IOException err) {
-      missing = err.getMessage();
-    }
+  static void directWithoutAnalyzerFails() {
+    final String missing = ScalaCheckLogs.failure(List.of("direct=a/x.jar\t//a:x"));
     expect(missing.contains("no analyzer="), "direct= without analyzer= fails", missing);
   }
 }

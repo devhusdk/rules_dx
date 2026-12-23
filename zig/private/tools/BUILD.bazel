@@ -9,7 +9,7 @@ zig_tool(name = "zig")
 zig_lib_marker(name = "zig_lib_marker")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "zig_tool.bzl",

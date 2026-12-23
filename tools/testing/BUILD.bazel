@@ -599,7 +599,7 @@ exports_files(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "child_runfiles.bzl",
@@ -627,15 +627,10 @@ real_source_target(
         "subcommand_test.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
 )
 
 analysis_srcs_tests(name = "analysis_srcs_test")
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
 
 module_srcs(name = "module_srcs")
 

@@ -15,7 +15,7 @@ exports_files(
 # gazelle:exclude pod_dump.pl
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "aspect.bzl",

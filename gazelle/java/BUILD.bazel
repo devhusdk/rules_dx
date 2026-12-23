@@ -64,7 +64,7 @@ go_test(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = [
         "testdata/android_bridge/README.md",
         "testdata/keep_handwritten_library/README.md",
@@ -82,11 +82,6 @@ real_source_target(
         "testdata/static_import/README.md",
         "testdata/test_owner/README.md",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

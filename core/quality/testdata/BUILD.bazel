@@ -1643,7 +1643,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"] + glob(
         ["*.bzl"],
         exclude = ["real_clean.bzl"],
@@ -1799,7 +1799,7 @@ quality_exec_key_nix_lint_test(
 quality_exec_key_workspace_test(
     name = "quality_exec_key_starlark_test",
     size = "small",
-    target_under_test = "//core/quality/tests/fixtures/consumer_policy:corpus_starlark",
+    target_under_test = "//core/quality/tests/fixtures/consumer_policy:corpus_sources",
 )
 
 quality_exec_key_workspace_test(

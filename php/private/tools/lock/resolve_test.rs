@@ -10,7 +10,7 @@ mod tests {
     use std::io;
     use std::path::Path;
 
-    use dx_lock::{Download, Error, Lock, Outcome, Spec};
+    use dx_lock::{Download, Error, Lock, Outcome, Resolver as _, Scratch, Spec};
     use dx_lock_testing::NoFetch;
     use php_lock::Php;
 
@@ -110,7 +110,13 @@ mod tests {
     fn lock(dir: &Path, remote: &dyn Download) -> Result<Outcome, Error> {
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Spec::from(hub);
-        dx_lock_testing::lock(&spec, dir, &Php::new(&spec, PHP, remote), &NoFetch)
+        let php = pinned(PHP);
+        let resolver = Php::new(&spec, php.path().join("php_version"), remote);
+        dx_lock_testing::lock(&spec, dir, &resolver, &NoFetch)
+    }
+
+    fn pinned(version: &str) -> dx_lock_testing::TempDir {
+        dx_lock_testing::dir_with(&[("php_version", version)])
     }
 
     fn archives(remote: &Remote) -> Vec<String> {
@@ -157,9 +163,27 @@ mod tests {
 
     #[test]
     fn a_branch_constraint_names_the_requirement() {
-        let dir = set(&MANIFEST.replace("^1.1", "dev-main"));
-        let error = lock(dir.path(), &Remote(RefCell::default())).expect_err("unsupported");
-        assert!(error.to_string().contains("psr/http-factory"), "{error}");
+        for (range, why) in [
+            (
+                "dev-main",
+                "\"dev-main\" is a branch, and only stable releases lock",
+            ),
+            (
+                "^1.1@dev",
+                "\"^1.1@dev\" asks for dev versions, and only stable releases lock",
+            ),
+            (
+                "^1.0.x-dev",
+                "\"^1.0.x-dev\" asks for dev versions, and only stable releases lock",
+            ),
+        ] {
+            let dir = set(&MANIFEST.replace("^1.1", range));
+            let error = lock(dir.path(), &Remote(RefCell::default())).expect_err(range);
+            assert_eq!(
+                error.to_string(),
+                format!("the root requires psr/http-factory: {why}")
+            );
+        }
     }
 
     fn release(version: &str, more: Value) -> Value {
@@ -310,7 +334,9 @@ mod tests {
                         "acme/log 3.1.0 replaces psr/log-implementation 3.1.0, but acme/app 1.0.0 requires psr/log-implementation ^1.0",
                     )
                 } else {
-                    Error::missing("psr/log-implementation: not found")
+                    Error::missing(
+                        "psr/log-implementation: not found; it is required by acme/app. If another package provides it, require that package in composer.json",
+                    )
                 };
                 assert_eq!(outcome, Err(want), "{case}");
             }
@@ -584,24 +610,6 @@ mod tests {
                     release("1.0.0", json!({})),
                 ]),
             ),
-            (
-                "acme/plugin",
-                json!([
-                    release("1.1.0", json!({"type": "composer-plugin"})),
-                    release("1.0.0", json!({})),
-                ]),
-            ),
-            (
-                "acme/part-user",
-                json!([needs("1.0.0", "acme/split", "^1.0")]),
-            ),
-            (
-                "acme/unread",
-                json!([
-                    release("1.1.0", json!({"replace": {"acme/split": "dev-main"}})),
-                    release("1.0.0", json!({"replace": {"acme/split": "1.0.0"}})),
-                ]),
-            ),
             ("acme/ring", json!([needs("1.0.0", "acme/ring-fork", "*")])),
             ("acme/ring-fork", json!([fork("1.0.0", "acme/ring")])),
             ("acme/facade", json!([needs("1.0.0", "acme/tool", "*")])),
@@ -682,11 +690,6 @@ mod tests {
                 &["acme/core"],
                 &[("acme/core", "1.0.0"), ("acme/core-addon", "1.0.0")],
             ),
-            (&["acme/plugin"], &[("acme/plugin", "1.0.0")]),
-            (
-                &["acme/part-user", "acme/unread"],
-                &[("acme/part-user", "1.0.0"), ("acme/unread", "1.0.0")],
-            ),
             (&["acme/ring"], &[("acme/ring-fork", "1.0.0")]),
             (
                 &["acme/right", "acme/sdk"],
@@ -712,8 +715,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_search_that_takes_too_long_says_that_it_stopped() {
+    fn more_pigeons_than_holes() -> Vec<(String, Value)> {
         let holes = 1..=7i32;
         let mut releases: Vec<(String, Value)> = holes
             .clone()
@@ -732,15 +734,27 @@ mod tests {
             });
             releases.push((format!("acme/pigeon-{pigeon}"), versions.collect()));
         }
-        let require: Value = (1..=8i32)
+        releases
+    }
+
+    fn every_pigeon() -> Value {
+        (1..=8i32)
             .map(|pigeon| (format!("acme/pigeon-{pigeon}"), "*"))
-            .collect();
-        let entries: Vec<(&str, Value)> = releases
+            .collect()
+    }
+
+    fn entries(releases: &[(String, Value)]) -> Vec<(&str, Value)> {
+        releases
             .iter()
             .map(|(name, versions)| (name.as_str(), versions.clone()))
-            .collect();
-        let dir = set(&json!({"require": require}).to_string());
-        let error = lock(dir.path(), &Catalog(&entries)).expect_err("no set fits");
+            .collect()
+    }
+
+    #[test]
+    fn a_search_that_takes_too_long_says_that_it_stopped() {
+        let dir = set(&json!({"require": every_pigeon()}).to_string());
+        let error = lock(dir.path(), &Catalog(&entries(&more_pigeons_than_holes())))
+            .expect_err("no set fits");
         let text = error.to_string();
         assert!(
             text.starts_with("acme/hole-7: no stable release satisfies acme/pigeon-"),
@@ -750,6 +764,56 @@ mod tests {
             text.ends_with("; the search stopped before it tried every older release"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn a_set_is_not_locked_when_the_search_stops_before_it_tried_every_newer_release() {
+        let mut releases = more_pigeons_than_holes();
+        for (name, versions) in [
+            (
+                "acme/app",
+                json!([release("1.0.0", json!({"require": {"acme/extra": "*"}}))]),
+            ),
+            (
+                "acme/extra",
+                json!([
+                    release(
+                        "2.0.0",
+                        json!({"require": {"acme/gate": "*", "acme/wall": "1.0.0"}})
+                    ),
+                    release("1.0.0", json!({})),
+                ]),
+            ),
+            (
+                "acme/gate",
+                json!([
+                    release("2.0.0", json!({"require": {"acme/wall": "2.0.0"}})),
+                    release("1.0.0", json!({"require": every_pigeon()})),
+                ]),
+            ),
+            (
+                "acme/wall",
+                json!([release("2.0.0", json!({})), release("1.0.0", json!({}))]),
+            ),
+        ] {
+            releases.push((name.to_owned(), versions));
+        }
+        let entries = entries(&releases);
+        for (require, want) in [
+            (
+                json!({"acme/app": "*"}),
+                Err(Error::new(
+                    "a set fits, but the search stopped before it tried every newer release; stricter requirements in composer.json shorten the search",
+                )),
+            ),
+            (
+                json!({"acme/app": "*", "acme/extra": "^1.0"}),
+                Ok(Outcome::Written),
+            ),
+        ] {
+            let dir = set(&json!({"require": require}).to_string());
+            assert_eq!(lock(dir.path(), &Catalog(&entries)), want, "{require}");
+        }
     }
 
     #[test]
@@ -771,6 +835,14 @@ mod tests {
             ("acme/old", json!([php("1.0.0", ">=5.3.0-dev")])),
             ("acme/odd", json!([php("1.0.0", "five")])),
             (
+                "acme/branch",
+                json!([
+                    php("3.0.0", "^7.4 | 8.4.x-dev"),
+                    php("2.0.0", "8.4.x-dev"),
+                    php("1.0.0", "^8.3.x-dev"),
+                ]),
+            ),
+            (
                 "acme/app",
                 json!([
                     release("1.1.0", json!({"require": {"acme/lib": "^1.2"}})),
@@ -788,6 +860,11 @@ mod tests {
                 Ok(&[("acme/app", "1.0.0"), ("acme/lib", "1.1.0")]),
             ),
             (json!({"acme/old": "*"}), Ok(&[("acme/old", "1.0.0")])),
+            (json!({"acme/branch": "*"}), Ok(&[("acme/branch", "1.0.0")])),
+            (
+                json!({"acme/branch": ">=2.0"}),
+                Err("acme/branch: no release that satisfies the root runs on the pinned PHP 8.4.2"),
+            ),
             (
                 json!({"acme/odd": "*"}),
                 Err(
@@ -903,6 +980,394 @@ mod tests {
     }
 
     #[test]
+    fn a_release_with_an_unreadable_requirement_does_not_stop_an_older_one_from_being_required() {
+        let needs =
+            |version: &str, range: &str| release(version, json!({"require": {"acme/base": range}}));
+        let catalog = Catalog(&[
+            ("acme/base", json!([release("1.0.0", json!({}))])),
+            (
+                "acme/lib",
+                json!([needs("1.1.0", "^2.0-beta1"), needs("1.0.0", "^1.0")]),
+            ),
+        ]);
+        let dir = set(&json!({"require": {"acme/lib": "1.0.*"}}).to_string());
+        assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written));
+        assert_eq!(
+            locked(dir.path()),
+            [("acme/base", "1.0.0"), ("acme/lib", "1.0.0")].map(|(name, version)| (
+                name.to_owned(),
+                version.to_owned(),
+                false
+            ))
+        );
+    }
+
+    #[test]
+    fn an_unreadable_requirement_that_no_set_needs_does_not_stop_the_lock() {
+        for [a, lib, z] in [
+            ["acme/a", "acme/lib", "acme/z"],
+            ["acme/a", "acme/lib", "acme/c"],
+            ["acme/z", "acme/lib", "acme/a"],
+            ["acme/m", "acme/a", "acme/z"],
+            ["acme/a", "acme/z", "acme/m"],
+        ] {
+            let catalog = [
+                (
+                    a,
+                    json!([
+                        release("2.0.0", json!({"require": {lib: "^1.0", z: "^2.0"}})),
+                        release("1.0.0", json!({})),
+                    ]),
+                ),
+                (
+                    lib,
+                    json!([
+                        release("1.1.0", json!({"require": {"acme/base": "^2.0-beta1"}})),
+                        release("1.0.0", json!({})),
+                    ]),
+                ),
+                (
+                    z,
+                    json!([release("2.0.0", json!({})), release("1.0.0", json!({}))]),
+                ),
+            ];
+            let dir = set(&json!({"require": {a: "*", z: "^1.0"}}).to_string());
+            assert_eq!(
+                lock(dir.path(), &Catalog(&catalog)),
+                Ok(Outcome::Written),
+                "{a} {lib} {z}"
+            );
+            let mut want = [a, z].map(|name| (name.to_owned(), "1.0.0".to_owned(), false));
+            want.sort();
+            assert_eq!(locked(dir.path()), want, "{a} {lib} {z}");
+        }
+    }
+
+    #[test]
+    fn a_locked_release_stays_when_a_newer_one_has_an_unreadable_requirement() {
+        let old = json!([release("1.0.0", json!({}))]);
+        let new = json!([
+            release("1.1.0", json!({"require": {"acme/base": "^2.0-beta1"}})),
+            release("1.0.0", json!({})),
+        ]);
+        let dir = set(&json!({"require": {"acme/lib": "*"}}).to_string());
+        assert_eq!(
+            lock(dir.path(), &Catalog(&[("acme/lib", old.clone())])),
+            Ok(Outcome::Written)
+        );
+        let manifest = json!({"require": {"acme/lib": "*", "acme/more": "*"}});
+        fs::write(dir.path().join("composer.json"), manifest.to_string()).expect("manifest");
+        assert_eq!(
+            lock(
+                dir.path(),
+                &Catalog(&[("acme/lib", new), ("acme/more", old)])
+            ),
+            Ok(Outcome::Written)
+        );
+        assert_eq!(
+            locked(dir.path()),
+            ["acme/lib", "acme/more"].map(|name| (name.to_owned(), "1.0.0".to_owned(), false))
+        );
+    }
+
+    #[test]
+    fn a_package_may_require_a_dev_version_or_a_branch_beside_a_stable_release() {
+        for range in [
+            "^1.0 | 2.0.*@dev",
+            "2.0.*@dev || ^1.0",
+            "^1.0 || dev-main",
+            "^1.0 | 2.0.x-dev",
+            "^1.0 | dev-main#0a1b2c",
+            "^1.0 | 2.0.x-dev as 2.0.0",
+            "dev-main ^2.0 | ^1.0",
+            "^1.0@dev",
+            "@dev",
+        ] {
+            let catalog = Catalog(&[
+                (
+                    "acme/base",
+                    json!([
+                        release("2.1.0-beta1", json!({})),
+                        release("1.0.0", json!({}))
+                    ]),
+                ),
+                (
+                    "acme/lib",
+                    json!([
+                        release("1.1.0", json!({"require": {"acme/base": range}})),
+                        release("1.0.0", json!({})),
+                    ]),
+                ),
+            ]);
+            let dir = set(&json!({"require": {"acme/lib": "*"}}).to_string());
+            assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written), "{range}");
+            assert_eq!(
+                locked(dir.path()),
+                [("acme/base", "1.0.0"), ("acme/lib", "1.1.0")].map(|(name, version)| (
+                    name.to_owned(),
+                    version.to_owned(),
+                    false
+                )),
+                "{range}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_package_may_require_a_range_that_names_a_branch() {
+        for (range, want) in [
+            ("^7.3.8 || 7.4.1 || ^8.0.x-dev", "8.2.1"),
+            (">=7.4.1,<8.0.x-dev", "8.0.3"),
+            ("^8.0.x-dev", "8.2.1"),
+            ("7.4.1 || <8.0.x-dev", "8.0.3"),
+        ] {
+            let bases = ["8.2.1", "8.0.3", "7.4.1"].map(|version| release(version, json!({})));
+            let catalog = Catalog(&[
+                ("acme/base", json!(bases)),
+                (
+                    "acme/lib",
+                    json!([release("1.0.0", json!({"require": {"acme/base": range}}))]),
+                ),
+            ]);
+            let dir = set(&json!({"require": {"acme/lib": "*"}}).to_string());
+            assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written), "{range}");
+            assert_eq!(
+                locked(dir.path()),
+                [("acme/base", want), ("acme/lib", "1.0.0")].map(|(name, version)| (
+                    name.to_owned(),
+                    version.to_owned(),
+                    false
+                )),
+                "{range}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_plugin_or_an_unreadable_offer_stops_the_lock_only_when_every_other_set_is_older() {
+        let plugin = json!({"type": "composer-plugin"});
+        let offers = |key: &str| json!({key: {"acme/part": "dev-main"}});
+        let with_part = json!({"acme/lib": "*", "acme/part": "*"});
+        let alone = json!({"acme/lib": "*"});
+        for (require, more, want) in [
+            (
+                &alone,
+                plugin.clone(),
+                Err("acme/lib 1.1.0 is a composer-plugin package"),
+            ),
+            (
+                &with_part,
+                offers("replace"),
+                Err(
+                    "acme/lib 1.1.0 replaces acme/part: \"dev-main\" is a branch, and only stable releases lock",
+                ),
+            ),
+            (
+                &with_part,
+                offers("provide"),
+                Ok(&[("acme/lib", "1.1.0"), ("acme/part", "1.0.0")][..]),
+            ),
+            (
+                &json!({"acme/lib": "*", "acme/part": "^2.0"}),
+                offers("provide"),
+                Err(
+                    "acme/lib 1.1.0 provides acme/part: \"dev-main\" is a branch, and only stable releases lock",
+                ),
+            ),
+            (&alone, offers("replace"), Ok(&[("acme/lib", "1.1.0")])),
+            (&alone, offers("provide"), Ok(&[("acme/lib", "1.1.0")])),
+            (
+                &json!({"acme/lib": "1.0.0"}),
+                plugin,
+                Ok(&[("acme/lib", "1.0.0")]),
+            ),
+        ] {
+            let catalog = Catalog(&[
+                (
+                    "acme/lib",
+                    json!([release("1.1.0", more.clone()), release("1.0.0", json!({}))]),
+                ),
+                ("acme/part", json!([release("1.0.0", json!({}))])),
+            ]);
+            let dir = set(&json!({"require": require}).to_string());
+            let outcome = lock(dir.path(), &catalog);
+            match want {
+                Ok(packages) => {
+                    assert_eq!(outcome, Ok(Outcome::Written), "{require} {more}");
+                    let packages: Vec<(String, String, bool)> = packages
+                        .iter()
+                        .map(|(name, version)| ((*name).to_owned(), (*version).to_owned(), false))
+                        .collect();
+                    assert_eq!(locked(dir.path()), packages, "{require} {more}");
+                }
+                Err(text) => {
+                    let error = outcome.expect_err(text).to_string();
+                    assert!(error.starts_with(text), "{require} {more}: {error}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_set_that_does_not_need_an_unreadable_offer_locks_when_it_is_not_older() {
+        for key in ["replace", "provide"] {
+            let app = |version: &str, needs: Value| release(version, json!({"require": needs}));
+            let catalog = Catalog(&[
+                (
+                    "acme/app",
+                    json!([
+                        app("2.0.0", json!({"acme/base": "^1.0", "acme/part": "*"})),
+                        app("1.0.0", json!({"acme/base": "^2.0"})),
+                    ]),
+                ),
+                (
+                    "acme/base",
+                    json!([release("2.0.0", json!({})), release("1.0.0", json!({}))]),
+                ),
+                (
+                    "acme/lib",
+                    json!([release("1.0.0", json!({key: {"acme/part": "dev-main"}}))]),
+                ),
+            ]);
+            let dir = set(&json!({"require": {"acme/app": "*", "acme/lib": "*"}}).to_string());
+            assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written), "{key}");
+            assert_eq!(
+                locked(dir.path()),
+                [
+                    ("acme/app", "1.0.0"),
+                    ("acme/base", "2.0.0"),
+                    ("acme/lib", "1.0.0")
+                ]
+                .map(|(name, version)| (
+                    name.to_owned(),
+                    version.to_owned(),
+                    false
+                )),
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_release_without_the_unreadable_offer_locks_when_its_set_is_not_older() {
+        let lib = |version: &str, base: &str, more: Value| {
+            let mut entry = release(version, json!({"require": {"acme/base": base}}));
+            entry["replace"] = more;
+            entry
+        };
+        let releases = || json!([release("2.0.0", json!({})), release("1.0.0", json!({}))]);
+        let catalog = Catalog(&[
+            ("acme/base", releases()),
+            (
+                "acme/lib",
+                json!([
+                    lib("1.1.0", "^1.0", json!({"acme/part": "dev-main"})),
+                    lib("1.0.0", "^2.0", json!({})),
+                ]),
+            ),
+            ("acme/part", releases()),
+        ]);
+        let dir = set(&json!({"require": {"acme/lib": "*", "acme/part": "*"}}).to_string());
+        assert_eq!(lock(dir.path(), &catalog), Ok(Outcome::Written));
+        assert_eq!(
+            locked(dir.path()),
+            [
+                ("acme/base", "2.0.0"),
+                ("acme/lib", "1.0.0"),
+                ("acme/part", "2.0.0")
+            ]
+            .map(|(name, version)| (name.to_owned(), version.to_owned(), false))
+        );
+    }
+
+    #[test]
+    fn a_readable_offer_meets_a_requirement_beside_an_unreadable_one() {
+        for key in ["replace", "provide"] {
+            let part = |range: &str| json!([release("1.0.0", json!({key: {"acme/part": range}}))]);
+            let app = json!([release("1.0.0", json!({"require": {"acme/part": "^1.0"}}))]);
+            let catalog = Catalog(&[
+                ("acme/app", app),
+                ("acme/first", part("dev-main")),
+                ("acme/second", part("1.0.0")),
+            ]);
+            let require = json!({"acme/app": "*", "acme/first": "*", "acme/second": "*"});
+            let dir = set(&json!({"require": require}).to_string());
+            let want = if key == "provide" {
+                Ok(Outcome::Written)
+            } else {
+                Err(Error::new(
+                    "acme/first and acme/second both replace acme/part, so both cannot be locked",
+                ))
+            };
+            assert_eq!(lock(dir.path(), &catalog), want, "{key}");
+        }
+    }
+
+    #[test]
+    fn a_new_pinned_php_locks_again() {
+        let hub = dx_families::hub("composer").expect("composer is registered");
+        let spec = Spec::from(hub);
+        let php = |version: &str, range: &str| release(version, json!({"require": {"php": range}}));
+        let catalog = Catalog(&[(
+            "acme/lib",
+            json!([php("1.1.0", "~8.4.0"), php("1.0.0", "^8.0")]),
+        )]);
+        let dir = set(&json!({"require": {"acme/lib": "^1.0"}}).to_string());
+        for (version, outcome, want) in [
+            ("8.4.2", Outcome::Written, "1.1.0"),
+            ("8.4.2", Outcome::Fresh, "1.1.0"),
+            ("8.5.0", Outcome::Written, "1.0.0"),
+        ] {
+            let toolchain = pinned(version);
+            let resolver = Php::new(&spec, toolchain.path().join("php_version"), &catalog);
+            assert_eq!(
+                dx_lock_testing::lock(&spec, dir.path(), &resolver, &NoFetch),
+                Ok(outcome),
+                "{version}"
+            );
+            assert_eq!(
+                locked(dir.path()),
+                [("acme/lib".to_owned(), want.to_owned(), false)],
+                "{version}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_package_in_require_and_require_dev_satisfies_both() {
+        let catalog = Catalog(&[(
+            "acme/part",
+            json!(["2.0.0", "1.1.0", "1.0.0"].map(|version| release(version, json!({})))),
+        )]);
+        for (require, dev, want) in [
+            ("*", "^1.0", Some("1.1.0")),
+            ("^1.0", "*", Some("1.1.0")),
+            ("^2.0", "^1.0", None),
+        ] {
+            let manifest =
+                json!({"require": {"acme/part": require}, "require-dev": {"acme/part": dev}});
+            let dir = set(&manifest.to_string());
+            let outcome = lock(dir.path(), &catalog);
+            if let Some(version) = want {
+                assert_eq!(outcome, Ok(Outcome::Written), "{manifest}");
+                assert_eq!(
+                    locked(dir.path()),
+                    [("acme/part".to_owned(), version.to_owned(), false)],
+                    "{manifest}"
+                );
+            } else {
+                assert_eq!(
+                    outcome,
+                    Err(Error::new(
+                        "acme/part: no stable release satisfies the root"
+                    )),
+                    "{manifest}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_set_that_cannot_be_locked_says_why() {
         let needs = |name: &str, range: &str| json!({"require": {name: range}});
         let replaces =
@@ -927,9 +1392,22 @@ mod tests {
                     "acme/lib",
                     json!([release("1.0.0", needs("acme/base", "dev-main"))]),
                 )],
-                "acme/lib requires acme/base: \"dev-main\" is a branch constraint",
+                "acme/lib requires acme/base dev-main, which allows no stable release",
             ),
             (vec![], "acme/lib: not found"),
+            (
+                vec![
+                    (
+                        "acme/lib",
+                        json!([
+                            release("1.1.0", needs("acme/base", "^2.0-beta1")),
+                            release("1.0.0", needs("acme/base", "^1.0")),
+                        ]),
+                    ),
+                    ("acme/base", json!([release("1.0.0", json!({}))])),
+                ],
+                "acme/lib requires acme/base: \"2.0-beta1\" is not a release version: invalid digit found in string; to lock acme/lib 1.0.0 instead, require that in composer.json",
+            ),
             (
                 vec![
                     (
@@ -1002,7 +1480,26 @@ mod tests {
                     ),
                     ("acme/whole", replaces("dev-main")),
                 ],
-                "acme/whole replaces acme/part: \"dev-main\" is a branch constraint",
+                "acme/whole 1.0.0 replaces acme/part: \"dev-main\" is a branch, and only stable releases lock",
+            ),
+            (
+                vec![
+                    (
+                        "acme/lib",
+                        json!([release(
+                            "1.0.0",
+                            json!({"require": {"acme/part": "^2.0", "acme/whole": "*"}})
+                        )]),
+                    ),
+                    (
+                        "acme/whole",
+                        json!([
+                            release("1.1.0", json!({"replace": {"acme/part": "1.0.0"}})),
+                            release("1.0.0", json!({"replace": {"acme/part": "dev-main"}})),
+                        ]),
+                    ),
+                ],
+                "acme/whole 1.0.0 replaces acme/part: \"dev-main\" is a branch, and only stable releases lock",
             ),
             (
                 vec![("acme/lib", json!({}))],
@@ -1017,7 +1514,7 @@ mod tests {
                     "acme/lib",
                     json!([release("1.0.0", json!({"type": "composer-plugin"}))]),
                 )],
-                "acme/lib is a composer-plugin package",
+                "acme/lib 1.0.0 is a composer-plugin package",
             ),
             (
                 vec![("acme/lib", json!([{"version": "1.0.0"}]))],
@@ -1061,7 +1558,7 @@ mod tests {
                         json!([release("1.0.0", needs("acme/lib", "1.1.0"))]),
                     ),
                 ],
-                "the requirements do not settle on one version each",
+                "acme/lib does not settle on one version: acme/b requires acme/lib 1.0.0, which refuses 1.1.0",
             ),
         ] {
             let dir = set(&json!({"require": {"acme/lib": "^1.0"}}).to_string());
@@ -1161,6 +1658,7 @@ mod tests {
     struct Candidate {
         needs: Needs,
         offer: Option<(&'static str, String, &'static str)>,
+        readable: bool,
         version: &'static str,
     }
 
@@ -1253,6 +1751,10 @@ mod tests {
     }
 
     fn compare_with_every_set(seed: u64, with_offers: bool) {
+        let hub = dx_families::hub("composer").expect("composer is registered");
+        let spec = Spec::from(hub);
+        let php = pinned(PHP);
+        let scratch = Scratch::new().expect("scratch");
         let mut random = Random(seed);
         let names = ["acme/a", "acme/b", "acme/c", "acme/d", "acme/e"];
         let mut required_names = names.to_vec();
@@ -1274,6 +1776,7 @@ mod tests {
                             kept.then_some(Candidate {
                                 needs,
                                 offer,
+                                readable: true,
                                 version,
                             })
                         })
@@ -1296,14 +1799,23 @@ mod tests {
                 .collect();
             let solvable = any_fits(&root, &packages, &mut Picks::new());
 
-            let dir = set(&json!({"require": require(&root)}).to_string());
-            let outcome = lock(dir.path(), &Catalog(&entries));
+            let manifest = json!({"require": require(&root)}).to_string();
+            fs::write(scratch.set().join(&hub.manifest), manifest).expect("manifest");
+            let catalog = Catalog(&entries);
+            let outcome = Php::new(&spec, php.path().join("php_version"), &catalog)
+                .resolve(&scratch, None)
+                .map(|resolution| -> Vec<(String, String)> {
+                    resolution
+                        .packages
+                        .into_iter()
+                        .map(|package| (package.name, package.version))
+                        .collect()
+                });
             let text = || format!("set {case}: root {root:?}, packages {packages:?}, {outcome:?}");
-            if outcome.is_ok() {
-                let locked = locked(dir.path());
+            if let Ok(locked) = &outcome {
                 let picks: Picks<'_> = locked
                     .iter()
-                    .map(|(name, version, _)| {
+                    .map(|(name, version)| {
                         let (found, candidates) = packages
                             .iter()
                             .find(|package| package.0 == name)
@@ -1315,7 +1827,7 @@ mod tests {
                         (*found, pick)
                     })
                     .collect();
-                assert!(fits(&root, &picks), "{}, locked {locked:?}", text());
+                assert!(fits(&root, &picks), "{}", text());
                 assert_eq!(
                     needed(&root, &picks),
                     picks.keys().map(|name| (*name).to_owned()).collect(),
@@ -1340,12 +1852,162 @@ mod tests {
         compare_with_every_set(2, true);
     }
 
+    fn is_older(set: &Picks<'_>, better: &Picks<'_>) -> bool {
+        let age = |version: &str| VERSIONS.iter().position(|known| *known == version);
+        let both: Vec<_> = set
+            .iter()
+            .filter_map(|(name, pick)| Some((age(pick.version), age(better.get(name)?.version))))
+            .collect();
+        both.iter().all(|(own, other)| own >= other) && both.iter().any(|(own, other)| own > other)
+    }
+
+    fn every_set<'set>(
+        root: &Needs,
+        packages: &'set [(&'set str, Vec<Candidate>)],
+        picks: &mut Picks<'set>,
+        found: &mut Vec<Picks<'set>>,
+    ) {
+        let Some(((name, candidates), rest)) = packages.split_first() else {
+            let all = picks.keys().map(|name| (*name).to_owned()).collect();
+            if fits(root, picks) && needed(root, picks) == all {
+                found.push(picks.clone());
+            }
+            return;
+        };
+        every_set(root, rest, picks, found);
+        for candidate in candidates {
+            let _old = picks.insert(name, candidate);
+            every_set(root, rest, picks, found);
+        }
+        let _last = picks.remove(name);
+    }
+
+    #[test]
+    fn a_plugin_or_an_unreadable_requirement_stops_the_lock_only_when_every_other_set_is_older() {
+        let hub = dx_families::hub("composer").expect("composer is registered");
+        let spec = Spec::from(hub);
+        let php = pinned(PHP);
+        let scratch = Scratch::new().expect("scratch");
+        let mut random = Random(31);
+        let names = ["acme/a", "acme/b", "acme/c", "acme/d"];
+        let mut outcomes = BTreeSet::new();
+        for case in 0..SETS {
+            let packages: Vec<(&str, Vec<Candidate>)> = names
+                .iter()
+                .map(|name| {
+                    let candidates = VERSIONS
+                        .iter()
+                        .map(|version| Candidate {
+                            needs: random.needs(&names),
+                            offer: None,
+                            readable: random.below(4) > 0,
+                            version,
+                        })
+                        .collect();
+                    (*name, candidates)
+                })
+                .collect();
+            let root = random.needs(&names);
+            let mut sets = Vec::new();
+            every_set(&root, &packages, &mut Picks::new(), &mut sets);
+            let readable: Vec<_> = sets
+                .iter()
+                .filter(|picks| picks.values().all(|pick| pick.readable))
+                .collect();
+            let want = readable
+                .iter()
+                .any(|set| !sets.iter().any(|better| is_older(set, better)));
+            for shift in 0..names.len() {
+                let renamed = |name: &str| {
+                    let at = names.iter().position(|known| *known == name);
+                    names[(at.expect("a known name") + shift) % names.len()].to_owned()
+                };
+                let rename = |needs: &Needs| -> Needs {
+                    needs
+                        .iter()
+                        .map(|(name, range)| (renamed(name), *range))
+                        .collect()
+                };
+                let entries: Vec<(String, Value)> = packages
+                    .iter()
+                    .map(|(name, candidates)| {
+                        let releases = candidates
+                            .iter()
+                            .map(|candidate| {
+                                let mut needs = require(&rename(&candidate.needs));
+                                let plugin = !candidate.readable && shift % 2 == 1;
+                                if !candidate.readable && !plugin {
+                                    needs["acme/base"] = json!("^2.0-beta1");
+                                }
+                                let kind = if plugin { "composer-plugin" } else { "library" };
+                                release(candidate.version, json!({"require": needs, "type": kind}))
+                            })
+                            .collect();
+                        (renamed(name), releases)
+                    })
+                    .collect();
+                let entries: Vec<(&str, Value)> = entries
+                    .iter()
+                    .map(|(name, releases)| (name.as_str(), releases.clone()))
+                    .collect();
+                let manifest = json!({"require": require(&rename(&root))}).to_string();
+                fs::write(scratch.set().join(&hub.manifest), manifest).expect("manifest");
+                let catalog = Catalog(&entries);
+                let outcome = Php::new(&spec, php.path().join("php_version"), &catalog)
+                    .resolve(&scratch, None);
+                let error = outcome.as_ref().err().map(ToString::to_string);
+                assert_eq!(
+                    outcome.is_ok(),
+                    want,
+                    "set {case}, shift {shift}: root {root:?}, packages {packages:?}, {error:?}"
+                );
+            }
+            let _new = outcomes.insert((want, readable.is_empty()));
+        }
+        assert_eq!(
+            outcomes,
+            BTreeSet::from([(false, false), (false, true), (true, false)])
+        );
+    }
+
     #[test]
     fn a_constraint_that_names_no_release_says_why() {
         use php_lock::Constraint;
         for (text, want) in [
-            ("dev-main", "\"dev-main\" is a branch constraint"),
-            ("1.0@dev", "\"1.0@dev\" is a branch constraint"),
+            (
+                "dev-main",
+                "\"dev-main\" is a branch, and only stable releases lock",
+            ),
+            (
+                "2.0.x-dev",
+                "\"2.0.x-dev\" is a branch, and only stable releases lock",
+            ),
+            (
+                "=2.0.x-dev",
+                "\"=2.0.x-dev\" is a branch, and only stable releases lock",
+            ),
+            (
+                "dev-main#0a1b2c",
+                "\"dev-main#0a1b2c\" is a branch, and only stable releases lock",
+            ),
+            (
+                "2.0.x-dev as 2.0.0",
+                "\"2.0.x-dev\" is a branch, and only stable releases lock",
+            ),
+            (
+                "^1.0 || feature-dev",
+                "\"feature-dev\" is a branch, and only stable releases lock",
+            ),
+            (
+                ">dev-main",
+                "\"dev-main\" is not a release version: invalid digit found in string",
+            ),
+            ("^1.x.x-dev", "\"1.x.x-dev\" is not a release version"),
+            (
+                "^1.2.3.4.x-dev",
+                "\"1.2.3.4.x-dev\" has more than four parts",
+            ),
+            ("^1.0 ||", "\"^1.0 ||\" has an empty alternative"),
             ("1.2.3.4.5", "\"1.2.3.4.5\" has more than four parts"),
             (
                 "^one",
@@ -1375,10 +2037,11 @@ mod tests {
         let dir = set(MANIFEST);
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Spec::from(hub);
+        let php = pinned(PHP);
         let error = dx_lock_testing::lock(
             &spec,
             dir.path(),
-            &Php::new(&spec, PHP, &UnsafeArchive),
+            &Php::new(&spec, php.path().join("php_version"), &UnsafeArchive),
             &NoFetch,
         )
         .expect_err("dot dot");
@@ -1428,6 +2091,19 @@ mod tests {
             ("<>1.5 ^1.0", ["1.4", "1.6"], ["1.5", "2.0"]),
             ("v1.2 || ==1.4", ["1.2.0", "1.4.0"], ["1.2.1", "1.5"]),
             ("^1.0@stable", ["1.0", "1.9"], ["0.9", "2.0"]),
+            ("^1.0 | 2.0.*@dev", ["1.0", "2.0.9"], ["0.9", "2.1"]),
+            ("^8.0.x-dev", ["8.1", "8.9.1"], ["8.0.9", "9.0"]),
+            ("^8.0.*-dev", ["8.1", "8.9.1"], ["8.0.9", "9.0"]),
+            ("^0.3.x-dev | 2.0", ["2.0", "2.0.0"], ["0.3.9", "0.4"]),
+            ("~3.x-dev | 5.*", ["5.0", "5.1"], ["3.9", "4.0"]),
+            ("~3.0.x-dev | 5.*", ["5.0", "5.1"], ["3.0.9", "3.1"]),
+            (">=3.0.x-dev", ["3.1", "4.0"], ["2.9", "3.0.9"]),
+            ("<3.0.x-dev", ["2.9", "3.0.9"], ["3.1", "4.0"]),
+            (">=2.4.5,<3.0.x-dev", ["2.4.5", "3.0.1"], ["2.4.4", "3.1"]),
+            ("!=1.0.x-dev <2.0", ["1.0.5", "1.1"], ["2.0", "3.0"]),
+            ("!=dev-main ^1.0", ["1.0", "1.9"], ["0.9", "2.0"]),
+            ("1.0 - 2.0.x-dev", ["1.0", "2.0.9"], ["0.9", "2.1"]),
+            ("1.0.x-dev - 2.0", ["1.1", "2.0.9"], ["1.0.9", "2.1"]),
         ] {
             let constraint =
                 Constraint::parse(text).unwrap_or_else(|error| panic!("{text}: {error}"));

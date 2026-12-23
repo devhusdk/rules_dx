@@ -4,7 +4,7 @@ use std::process::Command;
 
 const UNKNOWN_FLAG: &str = "--dx-unknown-flag";
 const UNIX_ONLY: &str = "apple_ops";
-const OTHER_SIGNATURES: [(&str, &str); 23] = [
+const OTHER_SIGNATURES: [(&str, &str); 22] = [
     ("ansible_lock", "ansible.lock.json: "),
     ("api_spec_preflight", "openapi codegen preflight: "),
     ("appimage_packer", "dx_appimage: "),
@@ -19,7 +19,6 @@ const OTHER_SIGNATURES: [(&str, &str); 23] = [
     ("ocaml_dune", "ocaml_cc_driver: unknown mode "),
     ("ocaml_lock", "opam.lock.json: "),
     ("perl_lock", "cpan.lock.json: "),
-    ("php_lock", "composer.lock.json: "),
     ("powershell_lock", "powershell.lock.json: "),
     ("ruby_lock", "ruby.lock.json: "),
     ("symbols_dsym", "dsym: "),

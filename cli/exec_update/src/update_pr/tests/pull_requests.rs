@@ -162,6 +162,15 @@ fn every_run_turns_auto_merge_off_on_an_open_pull_request_of_an_unchecked_base()
             assert!(result.contains("auto-merge left off"), "{result}");
         }
         assert_eq!(fx.merges(), merges, "{listing}");
+        let asked: Vec<ForgeCall> = fx
+            .calls()
+            .into_iter()
+            .filter(|call| matches!(*call, ForgeCall::RequiresCheck { .. }))
+            .collect();
+        let on_base = ForgeCall::RequiresCheck {
+            branch: "main".to_owned(),
+        };
+        assert_eq!(asked, vec![on_base; runs.len()], "{listing}");
     }
 }
 

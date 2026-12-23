@@ -82,9 +82,14 @@ register_toolchains("//:android_sdk")
 ```
 
 `rules_android` resolves its Maven dependencies from the
-`rules_android_maven` install. rules_dx locks its own copy. Add your own
+`rules_android_maven` install. The lock, raised versions and exclusions in
+rules_dx apply only inside rules_dx. In your project, the first fetch resolves
+the versions that `rules_android` declares through Coursier.
+
+To lock them, add your own
 `maven.install(name = "rules_android_maven", lock_file = ...)` to your root
-`MODULE.bazel`, or the first fetch resolves it through Coursier.
+`MODULE.bazel`. Its `artifacts` can raise a version, and its
+`excluded_artifacts` can drop a package.
 
 ## Packaging
 

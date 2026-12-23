@@ -97,12 +97,14 @@ def env_plan_defs_unit_tests(name):
                     env_plan_exec_error("tool\\chain"),
                     env_plan_exec_error("src/./rustc"),
                     env_plan_exec_error("a.dxenv.pb"),
+                    env_plan_exec_error("a.DxEnv.Pb"),
                 ],
                 [
                     "invalid env plan exec path '/out/rustc': must not be absolute",
                     "invalid env plan exec path 'tool\\chain': must not contain '\\'",
                     "invalid env plan exec path 'src/./rustc': must not contain '.' or '..' segments",
                     "invalid env plan exec path 'a.dxenv.pb': must not use the reserved shard suffix '.dxenv.pb'",
+                    "invalid env plan exec path 'a.DxEnv.Pb': must not use the reserved shard suffix '.dxenv.pb'",
                 ],
             ),
             expect_equal(

@@ -3,8 +3,10 @@ extern crate alloc;
 pub mod writer;
 
 use alloc::collections::BTreeSet;
-use dx_path::{PathProblem, proto_validate};
-use dx_path_resolve::WorkspaceRelativePath;
+use dx_path::proto_validate;
+use dx_shard_writer::check::{
+    exec_path_problem, has_blank_or_control, is_producer_label, path_problem,
+};
 use proto::{DxCodegenEntry, DxCodegenShard};
 
 pub use codegen_proto::dx::codegen::v1 as proto;
@@ -52,25 +54,6 @@ pub enum Error {
     NotReadOnly { producer: String, path: String },
 }
 
-fn has_blank_or_control(value: &str) -> bool {
-    value
-        .chars()
-        .any(|ch| ch.is_whitespace() || ch.is_control())
-}
-
-fn path_problem(path: &str) -> Option<&'static str> {
-    match WorkspaceRelativePath::new(path) {
-        Err(PathProblem::Empty) => Some("must be a non-empty workspace-relative path"),
-        Err(PathProblem::Absolute) => Some("must not be absolute"),
-        Err(PathProblem::Backslash) => Some("must not contain '\\'"),
-        Err(PathProblem::Dot | PathProblem::DotDot) => {
-            Some("must not contain '.' or '..' segments")
-        }
-        Err(PathProblem::ControlCharacter) => Some("must not contain a control character"),
-        Err(PathProblem::EmptyComponent) | Ok(_) => None,
-    }
-}
-
 fn check_path(producer: &str, path: &str) -> Result<(), Error> {
     path_problem(path).map_or(Ok(()), |reason| {
         Err(Error::BadPath {
@@ -82,15 +65,7 @@ fn check_path(producer: &str, path: &str) -> Result<(), Error> {
 }
 
 fn check_exec_path(producer: &str, path: &str) -> Result<(), Error> {
-    if path.is_empty() {
-        return Ok(());
-    }
-    let reason = if path.to_lowercase().ends_with(".dxcodegen.pb") {
-        Some("must not use the reserved shard suffix")
-    } else {
-        path_problem(path)
-    };
-    reason.map_or(Ok(()), |reason| {
+    exec_path_problem(path, ".dxcodegen.pb").map_or(Ok(()), |reason| {
         Err(Error::BadExecPath {
             producer: producer.to_owned(),
             path: path.to_owned(),
@@ -137,11 +112,7 @@ pub fn validate(shard: &DxCodegenShard) -> Result<(), Error> {
     if shard.producer.is_empty() {
         return Err(Error::EmptyProducer);
     }
-    if !(shard.producer.starts_with("//") || shard.producer.starts_with('@'))
-        || shard.producer == "//"
-        || shard.producer == "@"
-        || has_blank_or_control(&shard.producer)
-    {
+    if !is_producer_label(&shard.producer) {
         return Err(Error::BadProducer {
             value: shard.producer.clone(),
         });

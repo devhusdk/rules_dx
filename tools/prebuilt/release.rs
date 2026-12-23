@@ -40,6 +40,7 @@ const WAIT_LIMIT: Duration = Duration::from_mins(30);
 const RELEASE_QUERY: &str = "{id, tag: .tag_name, draft, published: (.published_at | if . then fromdate else null end), assets: [.assets[] | select(.state == \"uploaded\") | {name, digest}]}";
 
 const USAGE: &str = "usage: release plan --assets DIR --second DIR --out DIR
+       release check --assets DIR --second DIR --plan DIR --out FILE
        release publish --assets DIR --second DIR --plan DIR --repo OWNER/NAME --commit URL --run URL
        release pin --assets DIR --second DIR --plan DIR --dir CHECKOUT --branch BRANCH
        release verify --assets DIR --second DIR --manifest FILE
@@ -1247,6 +1248,18 @@ fn run(args: &[String]) -> Result<String, String> {
             write(&out.join(PLAN), &render_plan(&registry, &built))?;
             write(&out.join(SUMS), &render_sums(&digests(&built)?))?;
             Ok(format!("planned {} releases", built.pins.len()))
+        }
+        "check" => {
+            let (_built, digests) = planned(
+                Path::new(required(&options, "plan")?),
+                Path::new(required(&options, "assets")?),
+                Path::new(required(&options, "second")?),
+            )?;
+            write(
+                Path::new(required(&options, "out")?),
+                &render_sums(&digests),
+            )?;
+            Ok(format!("the plan lists all {} files", digests.len()))
         }
         "publish" => {
             let (built, digests) = planned(

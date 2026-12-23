@@ -125,6 +125,13 @@ cp "assets/${9##*/}" "$8"
             dx_testing::assert_success(&self.try_plan());
         }
 
+        fn check(&self) -> Output {
+            self.run(&[
+                "check", "--assets", "assets", "--second", "second", "--plan", "plan", "--out",
+                "checked",
+            ])
+        }
+
         fn list_held(&self) {
             let listed = self.0.path().join("listed");
             if listed.exists() {
@@ -381,6 +388,44 @@ cp "assets/${9##*/}" "$8"
         dx_testing::assert_exit_code(&workspace.publish(), 1);
         assert_eq!(workspace.read("calls"), "");
         assert_eq!(workspace.read(PINS), NO_PINS);
+    }
+
+    #[test]
+    fn only_a_plan_that_lists_the_files_as_they_are_gives_digests_to_sign() {
+        let workspace = Workspace::new();
+        workspace.plan();
+        let checked = workspace.0.path().join("checked");
+        let sums = workspace.read("plan/sha256sums.txt");
+        let (digest, rest) = sums.split_once(' ').expect("a digest and a name");
+        let asset = rest.lines().next().expect("a name").trim();
+        for (path, forged, reason) in [
+            (
+                "plan/sha256sums.txt".to_owned(),
+                format!("{} {rest}", "0".repeat(digest.len())),
+                "does not list the files as they are",
+            ),
+            (
+                "plan/sha256sums.txt".to_owned(),
+                format!("{sums}{digest}  another-file\n"),
+                "does not list the files as they are",
+            ),
+            (
+                format!("second/{asset}"),
+                "other bytes".to_owned(),
+                "the first build",
+            ),
+        ] {
+            let whole = workspace.read(&path);
+            write_file(workspace.0.path(), &path, &forged);
+            let done = workspace.check();
+            dx_testing::assert_exit_code(&done, 1);
+            let stderr = dx_testing::exit_codes::stderr(&done);
+            assert!(stderr.contains(reason), "{stderr}");
+            assert!(!checked.exists(), "{path}");
+            write_file(workspace.0.path(), &path, &whole);
+        }
+        dx_testing::assert_success(&workspace.check());
+        assert_eq!(workspace.read("checked"), sums);
     }
 
     #[test]

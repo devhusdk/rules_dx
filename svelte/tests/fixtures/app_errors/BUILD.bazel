@@ -1,30 +1,69 @@
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript:defs.bzl", "javascript_test")
+load("//javascript/private:windows_tool.bzl", "js_build_tool")
 
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
 
-_VITE = [
-    "//:node_modules/@sveltejs/vite-plugin-svelte",
-    "//:node_modules/@tailwindcss/vite",
-    "//:node_modules/svelte",
-    "//:node_modules/tailwindcss",
-    "//:node_modules/vite",
+_BUILDS = [
+    "compile_error",
+    "external_module",
+    "missing_input",
+    "missing_package",
+    "output_link",
+    "read_only_input",
+    "two_checkouts",
+    "undeclared_input",
+]
+
+js_binary(
+    name = "record_build",
+    data = ["//javascript/private:vite_tool_entry"],
+    entry_point = "record_build.mjs",
+    env = {"VITE_TOOL": "$(rlocationpath //javascript/private:vite_tool_entry)"},
+)
+
+js_build_tool(
+    name = "record_build_tool",
+    testonly = True,
+    tool = ":record_build",
+)
+
+[
+    js_run_binary(
+        name = build + "_build",
+        srcs = glob([
+            "build_fail/**",
+            "meeting/**",
+            "output_link/**",
+            "shared_classes/**",
+            "undeclared_input/**",
+        ]) + [
+            "//:node_modules/@sveltejs/vite-plugin-svelte",
+            "//:node_modules/@tailwindcss/vite",
+            "//:node_modules/svelte",
+            "//:node_modules/tailwindcss",
+            "//:node_modules/vite",
+        ],
+        outs = [build + ".json"],
+        args = [
+            build,
+            "$(rootpath " + build + ".json)",
+        ],
+        mnemonic = "SvelteRecordedBuild",
+        resource_set = "mem_2g",
+        tool = ":record_build_tool",
+    )
+    for build in _BUILDS
 ]
 
 javascript_test(
     name = "build_errors_test",
     srcs = ["build_errors.test.js"],
-    data = glob([
-        "build_fail/**",
-        "meeting/**",
-        "output_link/**",
-        "shared_classes/**",
-        "undeclared_input/**",
-    ]) + ["//javascript/private:vite_tool_entry"] + _VITE,
-    env = {"VITE_TOOL": "$(rlocationpath //javascript/private:vite_tool_entry)"},
+    data = [build + ".json" for build in _BUILDS],
     node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
     package_json = "//:package_json",

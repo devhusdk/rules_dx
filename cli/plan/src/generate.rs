@@ -1,5 +1,6 @@
 use dx_diff::{DiffError, FilePatch, PatchKind, render_patch};
 use dx_error::notice::NoticeCode;
+use dx_error::stdio::counted;
 use dx_output::{ChangeEffect, ChangeEvent, ChangeKind, Edit, FinishedCounts, NoticeEvent};
 use generation_result::{
     Error, FileText, file_text,
@@ -346,9 +347,10 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
             ChangeKind::Modify => lines.push(format!("Modified {}", file.change.path)),
         }
     }
+    let mut ancestor_owned = 0_usize;
     for notice in &projected.notices {
         if notice.code == NoticeCode::AncestorOwned {
-            lines.push(notice.message.clone());
+            ancestor_owned = ancestor_owned.saturating_add(1);
             continue;
         }
         let path = notice.path.as_deref().unwrap_or("");
@@ -356,6 +358,12 @@ pub fn text_lines(projected: &ProjectedManifest) -> Vec<String> {
         let import = notice.import.as_deref().unwrap_or("");
         lines.push(format!(
             "Ignored import '{import}' in {path} [{language}]: {IGNORED_IMPORT_MESSAGE}"
+        ));
+    }
+    if ancestor_owned > 0 {
+        lines.push(format!(
+            "No BUILD file created in {}: a target in a parent package lists the files",
+            counted(ancestor_owned, "directory", "directories")
         ));
     }
     lines
@@ -769,20 +777,33 @@ mod tests {
     fn project_turns_ancestor_owned_into_notices() {
         let mut manifest = check_manifest();
         manifest.ignored_imports.clear();
-        manifest.ancestor_owned = vec![proto::AncestorOwned {
-            package: "fixtures".into(),
-            rule: "//:handwritten".into(),
-        }];
+        manifest.ancestor_owned = ["fixtures", "samples"]
+            .map(|package| proto::AncestorOwned {
+                package: package.into(),
+                rule: "//:handwritten".into(),
+            })
+            .into();
         let projected = project(&manifest).unwrap();
-        assert_eq!(projected.notices.len(), 1);
+        assert_eq!(projected.notices.len(), 2);
         let notice = &projected.notices[0];
         drop(notice_event(notice).unwrap());
         assert_eq!(notice.code, NoticeCode::AncestorOwned);
         assert_eq!(notice.severity, "info");
         assert_eq!(notice.path.as_deref(), Some("fixtures"));
         assert_eq!(
-            text_lines(&projected).last().map(String::as_str),
-            Some("No BUILD file created in //fixtures: //:handwritten lists files under it")
+            notice.message,
+            "No BUILD file created in //fixtures: //:handwritten lists files under it"
+        );
+        let lines = text_lines(&projected);
+        let summaries: Vec<&String> = lines
+            .iter()
+            .filter(|line| line.starts_with("No BUILD file created"))
+            .collect();
+        assert_eq!(
+            summaries,
+            [
+                "No BUILD file created in 2 directories: a target in a parent package lists the files"
+            ]
         );
     }
 

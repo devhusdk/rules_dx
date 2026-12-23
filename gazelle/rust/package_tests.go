@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	bzl "github.com/bazelbuild/buildtools/build"
@@ -15,7 +16,10 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
-const packageTestSuffix = "_test.rs"
+const (
+	packageTestSuffix = "_test.rs"
+	testSuiteKind     = "rust_test_suite"
+)
 
 func discoverPackageTests(args language.GenerateArgs, files []string, crates CrateRoots) ([]TestTarget, error) {
 	var tests []TestTarget
@@ -41,6 +45,7 @@ func discoverPackageTests(args language.GenerateArgs, files []string, crates Cra
 			return nil, nil
 		}
 		if path.Base(args.Rel) == "tests" {
+			noticeIgnoredParent(args, tests)
 			return nil, nil
 		}
 	}
@@ -52,6 +57,24 @@ func discoverPackageTests(args language.GenerateArgs, files []string, crates Cra
 	return slices.DeleteFunc(tests, func(test TestTarget) bool {
 		return taken[relativeTo(args.Rel, test.Root)] || len(declared[test.Root]) > 0
 	}), nil
+}
+
+func noticeIgnoredParent(args language.GenerateArgs, tests []TestTarget) {
+	dir := strings.TrimSuffix(path.Dir(args.Rel), ".")
+	file := common.BuildFile(args.Config, dir)
+	if file == nil || !slices.ContainsFunc(file.Directives, func(d rule.Directive) bool { return d.Key == "ignore" }) {
+		return
+	}
+	var names []string
+	for _, test := range tests {
+		names = append(names, relativeTo(args.Rel, test.Root))
+	}
+	where := dir
+	if where == "" {
+		where = "the repository root"
+	}
+	fmt.Fprintf(os.Stderr, "rust: %s: %s get no rust_test, because %s has \"# gazelle:ignore\"; add a BUILD file to %s or write the rules in %s\n",
+		args.Rel, strings.Join(names, ", "), path.Join(dir, filepath.Base(file.Path)), args.Rel, where)
 }
 
 func enclosingPackage(args language.GenerateArgs) string {
@@ -204,7 +227,7 @@ func sourcesOfOtherRules(args language.GenerateArgs, candidates map[string]bool,
 }
 
 func isTestKind(kind string) bool {
-	return strings.HasSuffix(kind, "_test") || strings.HasSuffix(kind, "_tests") || strings.HasSuffix(kind, "_test_suite")
+	return kind == testKind || kind == testSuiteKind
 }
 
 func callsTestKind(e bzl.Expr) bool {

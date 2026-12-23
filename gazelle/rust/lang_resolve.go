@@ -649,7 +649,9 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			addDep(name, imports.writtenDeps[i])
 			continue
 		}
-		unknown = append(unknown, name)
+		if !imports.declared[name] {
+			unknown = append(unknown, name)
+		}
 	}
 	for _, dep := range imports.inheritedDeps {
 		if target := common.CanonicalLabel(from, dep); target.Repo == "" && target.Pkg == from.Pkg && !target.Relative {
@@ -679,7 +681,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		listed[common.CanonicalLabel(from, dep)] = true
 	}
 	if len(unknown) > 0 {
-		l.failLostDeps(from, imports.writtenDeps, listed, unknown)
+		l.failLostDeps(c, from, imports.writtenDeps, listed, unknown)
 	}
 	inList := func(dep string, _ bool) bool { return listed[common.CanonicalLabel(from, dep)] }
 	maps.DeleteFunc(androidDeps, inList)
@@ -722,9 +724,13 @@ func labelNamesCrate(from label.Label, dep, crate string) bool {
 	return strings.ReplaceAll(name, "-", "_") == crate || strings.ReplaceAll(name, "-", "") == crate
 }
 
-func (l *rustLang) failLostDeps(from label.Label, written []string, listed map[label.Label]bool, unknown []string) {
+func (l *rustLang) failLostDeps(c *config.Config, from label.Label, written []string, listed map[label.Label]bool, unknown []string) {
+	var mapped map[label.Label]bool
+	if cfg, ok := c.Exts[languageName].(*rustConfig); ok {
+		mapped = cfg.mapped
+	}
 	for _, dep := range written {
-		if target := common.CanonicalLabel(from, dep); target.Repo != "" && !listed[target] {
+		if target := common.CanonicalLabel(from, dep); target.Repo != "" && !listed[target] && !mapped[target] {
 			l.fail(common.InPackage(from.Pkg), "rust: %s: no import needs dep %q, but no known crate provides the path root %s; add \"# gazelle:resolve rust <crate> %s\" for the crate it provides, or remove the dep", from, dep, strings.Join(unknown, ", "), dep)
 		}
 	}

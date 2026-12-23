@@ -1222,15 +1222,17 @@ func importsForEdition(tree map[string]*FileFacts, edition, crateRoot string) ta
 		}
 	}
 	refs := [2]map[string]bool{{}, {}}
+	declared := make(map[string]bool)
 	for _, facts := range tree {
 		names := fileNames(facts)
+		maps.Copy(declared, names)
 		for _, ref := range facts.PathRefs {
 			if pathRefCandidate(ref.Path, names) {
 				addImport(refs, ref.Path, ref.CfgTest)
 			}
 		}
 	}
-	result := targetImports{}
+	result := targetImports{declared: declared}
 	for imp := range sets[0] {
 		result.production = append(result.production, imp)
 	}

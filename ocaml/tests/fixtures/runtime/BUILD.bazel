@@ -226,7 +226,11 @@ ocaml_compile_outputs(
 rebuilt_identical_test(
     name = "app_identical_test",
     size = "small",
-    target = ":app_sys_outputs",
+    given_toolchains = [
+        "cc",
+        "ocaml",
+    ],
+    targets = [":app_sys_outputs"],
 )
 
 filegroup(

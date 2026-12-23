@@ -44,6 +44,6 @@ real_source_target(
 rebuilt_identical_test(
     name = "elixirc_identical_test",
     size = "small",
-    target = "@dx_credo//jason:erlang_app_upstream_beam_files",
     target_compatible_with = ELIXIR_COMPATIBLE_WITH + LINUX_X86_64,
+    targets = ["@dx_credo//jason:erlang_app_upstream_beam_files"],
 )

@@ -51,6 +51,11 @@ def _host_env_impl(ctx):
     _assert_no_host_flags(env, action)
     for name in ["CC", "CXX", "AR"]:
         asserts.equals(env, build_script_env(action).get("TARGET_" + name), build_script_env(action).get("HOST_" + name), "HOST_{} is not TARGET_{}".format(name, name))
+    msvc = build_script_env(action).get("TARGET", "").endswith("-windows-msvc")
+    for name in ["AR_aarch64_pc_windows_msvc", "AR_x86_64_pc_windows_msvc"]:
+        value = _relative(build_script_env(action).get(name, ""))
+        asserts.true(env, value in _input_paths(action), "{} is not a declared input: {}".format(name, value))
+        asserts.equals(env, msvc, value.endswith("/msvc_lib.exe"), "cc-rs writes absolute member paths into an MSVC archive without msvc_lib, and other targets have none: {}".format(value))
     for name in _C_FLAGS + _CXX_FLAGS:
         value = build_script_env(action).get(name, "")
         asserts.equals(env, 1, len(_prefix_maps(value)), "{} has not exactly one of {}: {}".format(name, _PREFIX_MAPS, value))

@@ -1,0 +1,139 @@
+Upstream: none (rules_dx only: the toolchain types and the channel live in rules_rs, so registering a toolchain does not fetch this repository)
+Why: The Rust, bootstrap, Cargo, rustfmt, rust-analyzer, prost and wasm-bindgen toolchain types and the channel targets are aliases to `@rules_rs//rs/toolchains/types`, so registering a toolchain does not fetch rules_rust. Stays rules_dx only: toolchain types alias to types that rules_dx registers the toolchains for
+
+diff --git a/cargo/BUILD.bazel b/cargo/BUILD.bazel
+index 687e2f5..8bedf53 100644
+--- a/cargo/BUILD.bazel
++++ b/cargo/BUILD.bazel
+@@ -6,8 +6,9 @@ exports_files(
+     glob(["*.bzl"]) + ["Cargo.toml"],
+ )
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@rules_rs//rs/toolchains/types:cargo",
+     visibility = ["//visibility:public"],
+ )
+ 
+diff --git a/extensions/prost/BUILD.bazel b/extensions/prost/BUILD.bazel
+index e39c583..aacb75e 100644
+--- a/extensions/prost/BUILD.bazel
++++ b/extensions/prost/BUILD.bazel
+@@ -7,8 +7,9 @@ exports_files([
+     "MODULE.bazel",
+ ])
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@rules_rs//rs/toolchains/types:prost",
+ )
+ 
+ toolchain(
+diff --git a/extensions/wasm_bindgen/BUILD.bazel b/extensions/wasm_bindgen/BUILD.bazel
+index cbfdc94..f743fe4 100644
+--- a/extensions/wasm_bindgen/BUILD.bazel
++++ b/extensions/wasm_bindgen/BUILD.bazel
+@@ -6,8 +6,9 @@ exports_files([
+     "webdriver.json",
+ ])
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@rules_rs//rs/toolchains/types:wasm_bindgen",
+     visibility = ["//visibility:public"],
+ )
+ 
+diff --git a/rust/BUILD.bazel b/rust/BUILD.bazel
+index dab6426..2129999 100644
+--- a/rust/BUILD.bazel
++++ b/rust/BUILD.bazel
+@@ -8,12 +8,14 @@ exports_files([
+     "toolchain.bzl",
+ ])
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@rules_rs//rs/toolchains/types:rust",
+ )
+ 
+-toolchain_type(
++alias(
+     name = "bootstrap_toolchain_type",
++    actual = "@rules_rs//rs/toolchains/types:rust_bootstrap",
+ )
+ 
+ alias(
+diff --git a/rust/rust_analyzer/BUILD.bazel b/rust/rust_analyzer/BUILD.bazel
+index 04e6c60..8b6c501 100644
+--- a/rust/rust_analyzer/BUILD.bazel
++++ b/rust/rust_analyzer/BUILD.bazel
+@@ -1,5 +1,6 @@
+ package(default_visibility = ["//visibility:public"])
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@rules_rs//rs/toolchains/types:rust_analyzer",
+ )
+diff --git a/rust/rustfmt/BUILD.bazel b/rust/rustfmt/BUILD.bazel
+index 04e6c60..2c5ffdb 100644
+--- a/rust/rustfmt/BUILD.bazel
++++ b/rust/rustfmt/BUILD.bazel
+@@ -1,5 +1,6 @@
+ package(default_visibility = ["//visibility:public"])
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@rules_rs//rs/toolchains/types:rustfmt",
+ )
+diff --git a/rust/toolchain/channel/BUILD.bazel b/rust/toolchain/channel/BUILD.bazel
+index e34ada9..704f90a 100644
+--- a/rust/toolchain/channel/BUILD.bazel
++++ b/rust/toolchain/channel/BUILD.bazel
+@@ -1,32 +1,21 @@
+-load(":channel.bzl", "rust_toolchain_channel_flag")
++package(default_visibility = ["//visibility:public"])
+ 
+-rust_toolchain_channel_flag(
++alias(
+     name = "channel",
+-    build_setting_default = "stable",
+-    scope = "universal",
+-    visibility = ["//visibility:public"],
++    actual = "@rules_rs//rs/toolchains/types:channel",
+ )
+ 
+-config_setting(
++alias(
+     name = "beta",
+-    flag_values = {
+-        ":channel": "beta",
+-    },
+-    visibility = ["//visibility:public"],
++    actual = "@rules_rs//rs/toolchains/types:channel_beta",
+ )
+ 
+-config_setting(
++alias(
+     name = "nightly",
+-    flag_values = {
+-        ":channel": "nightly",
+-    },
+-    visibility = ["//visibility:public"],
++    actual = "@rules_rs//rs/toolchains/types:channel_nightly",
+ )
+ 
+-config_setting(
++alias(
+     name = "stable",
+-    flag_values = {
+-        ":channel": "stable",
+-    },
+-    visibility = ["//visibility:public"],
++    actual = "@rules_rs//rs/toolchains/types:channel_stable",
+ )

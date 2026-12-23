@@ -1,6 +1,6 @@
 """Real-result cases for Go tools."""
 
-load(":real_result_case_kinds.bzl", "split_case")
+load(":real_result_case_kinds.bzl", "gated_lint_case", "split_case")
 
 visibility("private")
 
@@ -25,6 +25,8 @@ GO_CASES = [
     _go_case("errcheck", "lint", "dirty", "//go/tests/fixtures/errcheck:dirty", ["unchecked error"], []),
     _go_case("govet", "lint", "clean", "//go/tests/fixtures/govet:clean", ["govet"], ["non-constant format string"]),
     _go_case("govet", "lint", "dirty", "//go/tests/fixtures/govet:dirty", ["non-constant format string"], []),
+    gated_lint_case("govet", "go", "gated", "//go/tests/fixtures/govet:gated", ["govet"], ["non-constant format string"]),
+    gated_lint_case("govet", "go", "gated_windows", "//go/tests/fixtures/govet:gated_windows", ["gated_windows.go", "non-constant format string"], []),
     _go_case("gotype", "typecheck", "clean", "//go/tests/fixtures/gotype:clean", ["gotype"], ["cannot use"]),
     _go_case("gotype", "typecheck", "dirty", "//go/tests/fixtures/gotype:broken", ["cannot use"], [], typecheck_subject = True),
     _go_case("gotype", "typecheck", "test_clean", "//go/tests/fixtures/gotype:external_test", ["gotype"], ["cannot use"]),

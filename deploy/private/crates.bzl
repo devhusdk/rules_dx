@@ -122,7 +122,7 @@ def crates_deploy(name, crate, package = "", version = "", build_mode = "release
         version = version,
         api_compat = api_compat,
         api_baseline = api_baseline,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, [crate], build_mode, sbom, size_budget, attrs)

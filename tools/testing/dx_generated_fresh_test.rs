@@ -1,8 +1,5 @@
 #[cfg(test)]
 mod tests {
-
-    use std::fs;
-
     #[test]
     fn committed_dx_files_match_dx_generate() {
         let root = dx_testing::rules_dx_source().unwrap();
@@ -10,12 +7,14 @@ mod tests {
             dx_adopt::detected_families(&dx_adopt::SourceTree::changing(&root))
         })
         .unwrap_or_else(|error| panic!("dx generate: {error}"));
-        for path in [".dx/BUILD.bazel", ".dx/bazelrc"] {
-            let have = fs::read(root.join(path)).unwrap_or_else(|error| panic!("{path}: {error}"));
-            assert!(
-                planned.get(path) == Some(&have),
-                "{path} differs from the dx generate output; run `dx check --apply`"
-            );
-        }
+        let path = ".dx/bazelrc";
+        let files = dx_testing::read_json(&dx_testing::env_file("DX_FILES_JSON")).unwrap();
+        let have = files[path]
+            .as_str()
+            .unwrap_or_else(|| panic!("the snapshot has no {path}"));
+        assert!(
+            planned.get(path).map(Vec::as_slice) == Some(have.as_bytes()),
+            "{path} differs from the dx generate output; run `dx check --apply`"
+        );
     }
 }

@@ -1,0 +1,13 @@
+Upstream: none (rules_dx only: skips a docs-building precompile workload)
+--- a/src/Documenter.jl
++++ b/src/Documenter.jl
+@@ -107,9 +107,4 @@
+ include("deploydocs.jl")
+ include("doctest.jl")
+ 
+-import PrecompileTools
+-PrecompileTools.@compile_workload begin
+-    include("docs_precompile/make.jl")
+-end
+-
+ end # module

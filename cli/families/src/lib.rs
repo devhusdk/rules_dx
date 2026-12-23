@@ -2,6 +2,9 @@ extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
+use std::fs::File;
+use std::io::{self, ErrorKind, Read as _};
+use std::path::Path;
 use std::sync::OnceLock;
 
 pub const CODEGEN: &str = "@rules_dx//dx:codegen";
@@ -24,6 +27,7 @@ pub const GENERATE: &str = "@rules_dx//dx:generate";
 pub const GENERATE_CHECK: &str = "@rules_dx//dx:generate_check";
 pub const GITLEAKS: &str = "@rules_dx//core/quality/artifacts:gitleaks";
 const LANGUAGES: &str = include_str!("../languages.json");
+const QT_TRANSLATION_HEAD_BYTES: u64 = 512;
 pub const TRIVY: &str = "@rules_dx//core/quality/artifacts:trivy";
 
 #[derive(Default)]
@@ -179,6 +183,8 @@ struct Manifest {
     commands: BTreeMap<String, String>,
     docs: Option<DocsFiles>,
     #[serde(default)]
+    ecosystems: Vec<String>,
+    #[serde(default)]
     name: String,
     #[serde(default)]
     platforms: Vec<String>,
@@ -194,6 +200,8 @@ struct ManifestQuality {
     family: Option<String>,
     #[serde(flatten)]
     files: QualityFiles,
+    #[serde(default)]
+    source_edges: BTreeMap<String, BTreeSet<String>>,
 }
 
 #[derive(Debug, Clone, Default, Eq, PartialEq, Deserialize)]
@@ -276,10 +284,38 @@ impl QualityFiles {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 struct Setup {
+    build_settings: bool,
     cc_toolchains: bool,
     flags: Vec<String>,
     hubs: Vec<Hub>,
     licenses: Vec<License>,
+}
+
+#[inline]
+#[must_use]
+pub fn build_settings_off<'names, I>(names: I) -> Vec<String>
+where
+    I: IntoIterator<Item = &'names str>,
+{
+    let wanted: BTreeSet<&str> = names.into_iter().collect();
+    let (used, unused): (Vec<Manifest>, Vec<Manifest>) = shipped()
+        .into_iter()
+        .partition(|manifest| wanted.contains(manifest.name.as_str()));
+    if used.is_empty() {
+        return Vec::new();
+    }
+    let mut off: Vec<String> = unused
+        .into_iter()
+        .filter(|manifest| {
+            manifest
+                .setup
+                .as_ref()
+                .is_some_and(|setup| setup.build_settings)
+        })
+        .map(|manifest| manifest.name)
+        .collect();
+    off.sort_unstable();
+    off
 }
 
 #[inline]
@@ -300,20 +336,6 @@ where
                 .as_ref()
                 .is_some_and(|setup| setup.cc_toolchains)
         })
-}
-
-#[inline]
-#[must_use]
-pub fn rust_settings_off<'names, I>(names: I) -> bool
-where
-    I: IntoIterator<Item = &'names str>,
-{
-    let wanted: BTreeSet<&str> = names.into_iter().collect();
-    let mut languages = shipped()
-        .into_iter()
-        .filter(|manifest| wanted.contains(manifest.name.as_str()))
-        .peekable();
-    languages.peek().is_some() && !languages.any(|manifest| manifest.name == "rust")
 }
 
 #[inline]
@@ -524,6 +546,18 @@ fn merge_docs(manifests: Vec<Manifest>) -> Vec<DocsFiles> {
         .collect()
 }
 
+fn merge_source_edges(manifests: Vec<Manifest>) -> BTreeMap<String, BTreeSet<String>> {
+    let mut merged: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (attribute, kinds) in manifests
+        .into_iter()
+        .filter_map(|manifest| manifest.quality)
+        .flat_map(|quality| quality.source_edges)
+    {
+        merged.entry(attribute).or_default().extend(kinds);
+    }
+    merged
+}
+
 fn merge_quality(manifests: Vec<Manifest>) -> Vec<QualityFiles> {
     let mut merged: BTreeMap<String, QualityFiles> = BTreeMap::default();
     for manifest in manifests {
@@ -614,6 +648,74 @@ where
         .collect();
     found.sort();
     found
+}
+
+#[inline]
+#[must_use]
+pub fn source_edges() -> &'static BTreeMap<String, BTreeSet<String>> {
+    static ALL: OnceLock<BTreeMap<String, BTreeSet<String>>> = OnceLock::new();
+    ALL.get_or_init(|| merge_source_edges(shipped()))
+}
+
+#[inline]
+#[must_use]
+pub fn source_extensions(language: &str) -> BTreeSet<String> {
+    extensions_sharing_ecosystem(shipped(), language)
+}
+
+fn extensions_sharing_ecosystem(manifests: Vec<Manifest>, language: &str) -> BTreeSet<String> {
+    let ecosystems: BTreeSet<String> = manifests
+        .iter()
+        .filter(|manifest| manifest.name == language)
+        .flat_map(|manifest| manifest.ecosystems.iter().cloned())
+        .collect();
+    manifests
+        .into_iter()
+        .filter(|manifest| {
+            manifest.name == language
+                || manifest
+                    .ecosystems
+                    .iter()
+                    .any(|ecosystem| ecosystems.contains(ecosystem))
+        })
+        .filter_map(|manifest| manifest.quality)
+        .flat_map(|quality| quality.files.file_extensions)
+        .collect()
+}
+
+#[inline]
+#[must_use]
+pub fn has_ts_extension(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("ts"))
+}
+
+#[inline]
+#[must_use]
+pub fn is_qt_translation(path: &Path, head: &[u8]) -> bool {
+    let text = head
+        .strip_prefix(b"\xef\xbb\xbf")
+        .unwrap_or(head)
+        .trim_ascii_start();
+    has_ts_extension(path) && (text.starts_with(b"<?xml") || text.starts_with(b"<!DOCTYPE TS"))
+}
+
+#[inline]
+pub fn is_qt_translation_file(path: &Path) -> io::Result<Option<bool>> {
+    if !has_ts_extension(path) {
+        return Ok(Some(false));
+    }
+    let mut head = Vec::new();
+    match File::open(path)
+        .and_then(|file| file.take(QT_TRANSLATION_HEAD_BYTES).read_to_end(&mut head))
+    {
+        Ok(_) => Ok(Some(is_qt_translation(path, &head))),
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            Ok(None)
+        }
+        Err(_) if path.is_dir() => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 fn shipped() -> Vec<Manifest> {

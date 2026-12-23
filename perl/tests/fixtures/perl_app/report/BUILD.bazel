@@ -6,15 +6,6 @@ load("@rules_dx//perl:defs.bzl", "perl_library", "perl_test")
 
 package(default_visibility = ["//visibility:public"])
 
-exports_files(
-    glob([
-        "data/*",
-        "lib/**",
-        "t/*",
-    ]) + ["BUILD.bazel"],
-    visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"],
-)
-
 APPS = ["//perl/tests/fixtures/perl_app:__subpackages__"]
 
 perl_library(
@@ -41,7 +32,7 @@ perl_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

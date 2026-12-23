@@ -82,22 +82,20 @@ mod tests {
     }
 
     #[test]
-    fn a_deprecated_call_throws_and_an_overwritten_method_warns() {
-        for (var, code, message) in [
+    fn a_deprecated_call_and_an_overwritten_method_fail_the_run() {
+        for (var, message) in [
             (
                 "DX_DEPRECATED_CALL",
-                1i32,
                 "`hello(name)` is deprecated, use `greet(name)` instead.",
             ),
             (
                 "DX_OVERWRITTEN_METHOD",
-                0i32,
-                "WARNING: Method definition greet(Any) in module Main",
+                "ERROR: Method overwritten: greet(name) @ Main",
             ),
         ] {
             let run = dx_testing::run(&dx_testing::env_file(var), &[], &[])
                 .unwrap_or_else(|error| panic!("{var}: {error}"));
-            assert_exit_code(&run, code);
+            assert_exit_code(&run, 1);
             assert!(run.stderr.contains(message), "{var}: {}", run.stderr);
         }
     }

@@ -130,21 +130,21 @@ mod tests {
     #[test]
     fn base_changes_lists_changed_added_and_removed_bases() {
         let old = files(&[
-            (".dx/local/config/ruff/base.toml", "old\n"),
-            (".dx/local/config/eslint/base.mjs", "same\n"),
-            (".dx/local/config/tsconfig/base.json", "gone\n"),
+            (".cache/dx/config/ruff/base.toml", "old\n"),
+            (".cache/dx/config/eslint/base.mjs", "same\n"),
+            (".cache/dx/config/tsconfig/base.json", "gone\n"),
         ]);
         let new = files(&[
-            (".dx/local/config/ruff/base.toml", "new\n"),
-            (".dx/local/config/eslint/base.mjs", "same\n"),
-            (".dx/local/config/biome/base.json", "new\n"),
+            (".cache/dx/config/ruff/base.toml", "new\n"),
+            (".cache/dx/config/eslint/base.mjs", "same\n"),
+            (".cache/dx/config/biome/base.json", "new\n"),
         ]);
         assert_eq!(
             base_changes(&old, &new),
             [
-                "biome: base added (.dx/local/config/biome/base.json)",
-                "ruff: base changed (.dx/local/config/ruff/base.toml)",
-                "tsc: base removed (.dx/local/config/tsconfig/base.json)",
+                "biome: base added (.cache/dx/config/biome/base.json)",
+                "ruff: base changed (.cache/dx/config/ruff/base.toml)",
+                "tsc: base removed (.cache/dx/config/tsconfig/base.json)",
             ]
         );
         assert_eq!(base_changes(&old, &old), Vec::<String>::new());
@@ -153,11 +153,11 @@ mod tests {
     #[test]
     fn base_changes_reports_rules_a_stale_ruff_base_lacks() {
         let old = files(&[(
-            ".dx/local/config/ruff/base.toml",
+            ".cache/dx/config/ruff/base.toml",
             "[lint]\nselect = [\"E\"]\nignore = [\"E501\"]\n",
         )]);
         let new = files(&[(
-            ".dx/local/config/ruff/base.toml",
+            ".cache/dx/config/ruff/base.toml",
             "[lint]\nselect = [\"E\", \"F401\"]\nignore = [\"E501\"]\n",
         )]);
         assert_eq!(
@@ -168,12 +168,12 @@ mod tests {
             ]
         );
         let unrelated = files(&[(
-            ".dx/local/config/ruff/base.toml",
+            ".cache/dx/config/ruff/base.toml",
             "[lint]\nselect = [\"E\"]\nignore = [\"E501\"]\n# note\n",
         )]);
         assert_eq!(
             base_changes(&old, &unrelated),
-            ["ruff: base changed (.dx/local/config/ruff/base.toml)"]
+            ["ruff: base changed (.cache/dx/config/ruff/base.toml)"]
         );
     }
 

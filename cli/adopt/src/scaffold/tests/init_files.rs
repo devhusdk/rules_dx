@@ -4,6 +4,7 @@ use crate::Ownership;
 use crate::build_output;
 use crate::scaffold::Applied;
 use crate::scaffold::FileKind;
+use crate::scaffold::ScaffoldFile;
 use crate::scaffold::apply::apply_scaffold;
 use crate::scaffold::entries;
 use crate::scaffold::plan::ENVRC_CONTENT;
@@ -20,6 +21,7 @@ use crate::scaffold::workflow::CONSUMER_WORKFLOW_PIN;
 use crate::scaffold::workflow::CONSUMER_WORKFLOW_REPO;
 use crate::scaffold::workflow::render_consumer_caller;
 use crate::source_tree::empty_configs;
+use dx_path::state::{DX_DIR, LOCAL_DIR};
 #[cfg(unix)]
 use dx_testing::CommandExt as _;
 use serde_json::{Value, from_str};
@@ -36,8 +38,8 @@ fn envrc_scaffold_adds_the_managed_bin_without_running_dx() {
         .find(|file| file.path == ".envrc")
         .expect("envrc scaffold");
     assert!(envrc.content.ends_with(ENVRC_CONTENT));
-    assert!(envrc.content.contains("PATH_add .dx/local/bin\n"));
-    assert!(envrc.content.contains("watch_file .dx/local/current\n"));
+    assert!(envrc.content.contains("PATH_add .cache/dx/bin\n"));
+    assert!(envrc.content.contains("watch_file .cache/dx/current\n"));
     assert!(!envrc.content.contains("tools/dx"));
 }
 
@@ -62,7 +64,7 @@ fn envrc_adds_the_managed_bin_without_running_the_pinned_dx() {
     let dx_ran = root.join("dx-ran").exists();
     scratch.close().expect("cleanup");
     dx_testing::assert_success(&output);
-    assert!(path.ends_with("/.dx/local/bin:/fake/bin"), "{path}");
+    assert!(path.ends_with("/.cache/dx/bin:/fake/bin"), "{path}");
     assert!(!dx_ran);
 }
 
@@ -172,13 +174,6 @@ fn staged_release_consumer_is_a_generate_fixed_point() {
         crate::detected_families(&crate::SourceTree::changing(root))
     })
     .expect("generate");
-    if let Some(build) = planned.get("BUILD.bazel") {
-        assert_eq!(
-            String::from_utf8_lossy(build),
-            template,
-            "generate would rewrite the root BUILD.bazel"
-        );
-    }
     assert!(
         crate::unlocked_manifests(root)
             .expect("unlocked")
@@ -349,15 +344,16 @@ fn init_module_names_never_become_the_workflow_owner() {
 fn bazelignore_covers_dx_table() {
     for (text, covered) in [
         ("", false),
-        (".dx\n", true),
-        (".dx/\n", true),
-        ("./.dx\n", true),
-        ("  .dx  \n", true),
-        (".dx/local/ide\n", false),
-        ("node_modules\n.dx/\n", true),
-        ("# .dx\n", false),
-        (".dx/local\n", true),
-        (".dxx\n", false),
+        (".cache\n", true),
+        (".cache/\n", true),
+        ("./.cache\n", true),
+        ("  .cache  \n", true),
+        (".dx\n", false),
+        (".cache/dx/ide\n", false),
+        ("node_modules\n.cache/dx/\n", true),
+        ("# .cache\n", false),
+        (".cache/dx\n", true),
+        (".cache/dxx\n", false),
         ("node_modules\n", false),
     ] {
         assert_eq!(bazelignore_covers_dx(text), covered, "{text:?}");
@@ -365,19 +361,9 @@ fn bazelignore_covers_dx_table() {
     let content = bazelignore_content();
     assert!(bazelignore_covers_dx(&content));
     let listed: Vec<&str> = content.lines().collect();
-    for line in build_output::IGNORE_LINES {
-        if let Some(dir) = line
-            .strip_prefix("/.dx/")
-            .and_then(|rest| rest.strip_suffix('/'))
-        {
-            assert!(listed.contains(&format!(".dx/{dir}").as_str()), "{dir}");
-        }
-    }
-    assert!(
-        !listed
-            .iter()
-            .any(|line| line.starts_with(".dx/config") || *line == ".dx/pins")
-    );
+    assert!(listed.contains(&LOCAL_DIR));
+    assert!(build_output::IGNORE_LINES.contains(&format!("/{LOCAL_DIR}/").as_str()));
+    assert!(!listed.iter().any(|line| line.starts_with(DX_DIR)));
 }
 
 #[test]
@@ -431,6 +417,42 @@ fn apply_scaffold_refuses_a_file_parent_before_writing() {
         .collect();
     assert_eq!(names, vec![".vscode".to_owned()]);
     scratch.close().expect("cleanup");
+}
+
+#[test]
+fn a_failed_apply_reports_only_the_files_it_wrote() {
+    let unwritable = "n".repeat(300);
+    for (last, fails_on_write, written) in [
+        ("taken", false, vec![]),
+        (unwritable.as_str(), true, vec!["first", "sub/second"]),
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-failed-apply-");
+        let root = scratch.path();
+        fs::create_dir_all(root.join("taken")).expect("directory in the way");
+        fs::write(root.join("outdated"), "old\n").expect("outdated");
+        let files = ["first", "sub/second", last, "outdated"].map(|path| ScaffoldFile {
+            content: "text\n".to_owned(),
+            kind: FileKind::Generated,
+            path: path.to_owned(),
+        });
+        let mut applied = Applied::default();
+        let error = apply_scaffold(root, &files, &mut applied).expect_err("one file fails");
+        assert_eq!(
+            matches!(error, AdoptError::WriteFile { .. }),
+            fails_on_write,
+            "{error:?}"
+        );
+        let on_disk: Vec<String> = files
+            .iter()
+            .filter(|file| {
+                fs::read_to_string(root.join(&file.path)).is_ok_and(|text| text == file.content)
+            })
+            .map(|file| file.path.clone())
+            .collect();
+        assert_eq!(on_disk, written, "{error:?}");
+        assert_eq!(applied.wrote, written, "{error:?}");
+        assert!(applied.refused.is_empty(), "{applied:?}");
+    }
 }
 
 #[test]

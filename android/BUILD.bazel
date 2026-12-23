@@ -1,4 +1,4 @@
-load("@bazel_skylib//rules:common_settings.bzl", "int_setting", "string_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//android/private/sdk:emulator.bzl", "declared_emulator")
 load("//core:platform_key.bzl", "platform_constraints")
@@ -17,12 +17,6 @@ exports_files([
 alias(
     name = "llvm_readelf",
     actual = "@android_ndk_toolchain//:llvm_readelf",
-)
-
-int_setting(
-    name = "api_level",
-    build_setting_default = 0,
-    visibility = ["//android:__subpackages__"],
 )
 
 string_flag(
@@ -61,18 +55,12 @@ module_srcs(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_siblings = [
         "//android/tests/fixtures/adopt_android:README.md",
         "//platforms:README.md",
     ],
     markdown_srcs = ["README.md"],
-    tags = ["corpus"],
-    visibility = ["//:__subpackages__"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

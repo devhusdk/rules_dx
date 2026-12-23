@@ -1,7 +1,9 @@
-use dx_path_core::host::Os;
+use std::path::Path;
+
+use dx_host::Os;
 use quality_finding::ToolSeverity;
 use quality_finding::common::{
-    FileFinding, ParseError, code_name, finding, known_native, row_col, unformatted_at,
+    FileFinding, ParseError, code_name, finding, known_native, row_col, unformatted_file,
 };
 use quality_finding::{ColumnEncoding, TextPosition};
 
@@ -63,7 +65,7 @@ fn parse_prettier_check_for(
         }
         let normalized = path.strip_prefix("./").unwrap_or(path);
         let checked = known_native(TOOL, files, normalized)?;
-        findings.push(unformatted_at(TOOL, checked, 1, 1, ColumnEncoding::Scalars));
+        findings.push(unformatted_file(TOOL, checked));
     }
     place_svelte_error(frame.take(), &mut findings, &source);
     if findings.is_empty() && code != Some(0i32) {
@@ -73,6 +75,17 @@ fn parse_prettier_check_for(
         ));
     }
     Ok(findings)
+}
+
+fn column_encoding(file: &str) -> ColumnEncoding {
+    if Path::new(file)
+        .extension()
+        .is_some_and(|extension| extension == "astro")
+    {
+        ColumnEncoding::Scalars
+    } else {
+        ColumnEncoding::Utf16
+    }
 }
 
 fn syntax_error(
@@ -113,7 +126,7 @@ fn syntax_error(
                 format!("{} {}", last.finding.message, text),
                 ToolSeverity::Error,
                 TextPosition { column, line },
-                ColumnEncoding::Scalars,
+                column_encoding(&last.file),
             );
             *last = relocated;
             return Ok(());
@@ -131,15 +144,18 @@ fn syntax_error(
             )),
         };
     };
-    let (line, column) = error_position(message).unwrap_or((1, 1));
+    let start = error_position(message).map_or(TextPosition::FILE, |(line, column)| TextPosition {
+        column,
+        line,
+    });
     findings.push(finding(
         TOOL,
         file,
         String::new(),
         message.trim().to_owned(),
         ToolSeverity::Error,
-        TextPosition { column, line },
-        ColumnEncoding::Scalars,
+        start,
+        column_encoding(file),
     ));
     Ok(())
 }
@@ -207,10 +223,7 @@ fn place_svelte_error(
     let Some(last) = findings.last_mut() else {
         return;
     };
-    if last.finding.severity != ToolSeverity::Error
-        || last.finding.start.line != 1
-        || last.finding.start.column != 1
-    {
+    if last.finding.severity != ToolSeverity::Error || last.finding.start != TextPosition::FILE {
         return;
     }
     let (Some(before), Some(after)) = (lines.get(..index), lines.get(index..)) else {
@@ -263,7 +276,7 @@ fn place_svelte_error(
             line: row as u64 + 1,
             column: column as u64 + 1,
         },
-        ColumnEncoding::Scalars,
+        column_encoding(&last.file),
     );
 }
 
@@ -483,8 +496,7 @@ mod tests {
                 .expect("parsed");
         assert_eq!(unlocated_findings.len(), 1);
         assert_eq!(unlocated_findings[0].finding.severity, ToolSeverity::Error);
-        assert_eq!(unlocated_findings[0].finding.start.line, 1);
-        assert_eq!(unlocated_findings[0].finding.start.column, 1);
+        assert_eq!(unlocated_findings[0].finding.start, TextPosition::FILE);
     }
 
     fn svelte_sources(file: &str, text: &str) -> impl Fn(&str) -> Option<String> {
@@ -534,8 +546,7 @@ mod tests {
                 .expect("parsed");
         assert_eq!(unlocated_findings.len(), 1);
         assert_eq!(unlocated_findings[0].finding.severity, ToolSeverity::Error);
-        assert_eq!(unlocated_findings[0].finding.start.line, 1);
-        assert_eq!(unlocated_findings[0].finding.start.column, 1);
+        assert_eq!(unlocated_findings[0].finding.start, TextPosition::FILE);
         assert!(
             parse_prettier_check(
                 b"[error] https://svelte.dev/e/element_unclosed\n",
@@ -569,8 +580,7 @@ mod tests {
             .expect("parses without the source");
         assert_eq!(unsourced.len(), 2);
         assert_eq!(unsourced[0].finding.severity, ToolSeverity::Error);
-        assert_eq!(unsourced[0].finding.start.line, 1);
-        assert_eq!(unsourced[0].finding.start.column, 1);
+        assert_eq!(unsourced[0].finding.start, TextPosition::FILE);
     }
 
     #[test]
@@ -625,8 +635,7 @@ mod tests {
         .expect("parsed");
         assert_eq!(ambiguous_findings.len(), 1);
         assert_eq!(ambiguous_findings[0].finding.severity, ToolSeverity::Error);
-        assert_eq!(ambiguous_findings[0].finding.start.line, 1);
-        assert_eq!(ambiguous_findings[0].finding.start.column, 1);
+        assert_eq!(ambiguous_findings[0].finding.start, TextPosition::FILE);
     }
 
     #[test]

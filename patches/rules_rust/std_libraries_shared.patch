@@ -1,0 +1,153 @@
+Upstream: held (hermeticbuild/rules_rust)
+Why: `rust_toolchain` creates the `LibraryToLink` of each static standard library file once and shares it between the `CcInfo` objects of the toolchain and of every `rust_allocator_libraries` target, instead of creating it again for each. The `CcInfo` objects hold the same libraries in the same order
+diff --git a/rust/private/rust_allocator_libraries.bzl b/rust/private/rust_allocator_libraries.bzl
+--- a/rust/private/rust_allocator_libraries.bzl
++++ b/rust/private/rust_allocator_libraries.bzl
+@@ -18,26 +18,6 @@ load(
+     "AllocatorLibrariesInfo",
+ )
+ 
+-def _ltl(library, actions, cc_toolchain, feature_configuration):
+-    """A helper to generate `LibraryToLink` objects
+-
+-    Args:
+-        library (File): A rust library file to link.
+-        actions: The rule's ctx.actions object.
+-        cc_toolchain (CcToolchainInfo): A cc toolchain provider to be used (can be None).
+-        feature_configuration (feature_configuration): feature_configuration to be queried (can be None).
+-
+-    Returns:
+-        LibraryToLink: A provider containing information about libraries to link.
+-    """
+-    return cc_common.create_library_to_link(
+-        actions = actions,
+-        feature_configuration = feature_configuration,
+-        cc_toolchain = cc_toolchain,
+-        static_library = library,
+-        pic_static_library = library,
+-    )
+-
+ def make_libstd_and_allocator_ccinfo(
+         *,
+         cc_toolchain,
+@@ -46,6 +26,7 @@ def make_libstd_and_allocator_ccinfo(
+         actions,
+         link_std_dylib,
+         rust_std,
++        std_libraries_to_link,
+         allocator_library,
+         std = "std"):
+     """Make the CcInfo (if possible) for libstd and allocator libraries.
+@@ -57,6 +38,7 @@ def make_libstd_and_allocator_ccinfo(
+         actions: The rule's ctx.actions object.
+         link_std_dylib (boolean): If the standard library should be included as a dylib.
+         rust_std: The Rust standard library.
++        std_libraries_to_link (dict[File, LibraryToLink]): The static libraries of `rust_std`.
+         allocator_library (struct): The target to use for providing allocator functions.
+           This should be a struct with either:
+           * a cc_info field of type CcInfo
+@@ -119,17 +101,17 @@ def make_libstd_and_allocator_ccinfo(
+                 allocator_library_inputs = [depset([library_to_link])]
+ 
+         alloc_inputs = depset(
+-            [_ltl(f, actions, cc_toolchain, feature_configuration) for f in rust_stdlib_info.alloc_files],
++            [std_libraries_to_link[f] for f in rust_stdlib_info.alloc_files],
+             transitive = allocator_library_inputs,
+             order = "topological",
+         )
+         between_alloc_and_core_inputs = depset(
+-            [_ltl(f, actions, cc_toolchain, feature_configuration) for f in rust_stdlib_info.between_alloc_and_core_files],
++            [std_libraries_to_link[f] for f in rust_stdlib_info.between_alloc_and_core_files],
+             transitive = [alloc_inputs],
+             order = "topological",
+         )
+         core_inputs = depset(
+-            [_ltl(f, actions, cc_toolchain, feature_configuration) for f in rust_stdlib_info.core_files],
++            [std_libraries_to_link[f] for f in rust_stdlib_info.core_files],
+             transitive = [between_alloc_and_core_inputs],
+             order = "topological",
+         )
+@@ -152,7 +134,7 @@ def make_libstd_and_allocator_ccinfo(
+             ]
+             core_alloc_and_panic_inputs = depset(
+                 [
+-                    _ltl(f, actions, cc_toolchain, feature_configuration)
++                    std_libraries_to_link[f]
+                     for f in rust_stdlib_info.panic_files
+                     if "unwind" not in f.basename
+                 ],
+@@ -162,7 +144,7 @@ def make_libstd_and_allocator_ccinfo(
+         else:
+             core_alloc_and_panic_inputs = depset(
+                 [
+-                    _ltl(f, actions, cc_toolchain, feature_configuration)
++                    std_libraries_to_link[f]
+                     for f in rust_stdlib_info.panic_files
+                     if "unwind" not in f.basename
+                 ],
+@@ -171,7 +153,7 @@ def make_libstd_and_allocator_ccinfo(
+             )
+         memchr_inputs = depset(
+             [
+-                _ltl(f, actions, cc_toolchain, feature_configuration)
++                std_libraries_to_link[f]
+                 for f in rust_stdlib_info.memchr_files
+             ],
+             transitive = [core_inputs],
+@@ -179,7 +161,7 @@ def make_libstd_and_allocator_ccinfo(
+         )
+         between_core_and_std_inputs = depset(
+             [
+-                _ltl(f, actions, cc_toolchain, feature_configuration)
++                std_libraries_to_link[f]
+                 for f in filtered_between_core_and_std_files
+             ],
+             transitive = [memchr_inputs],
+@@ -199,7 +181,7 @@ def make_libstd_and_allocator_ccinfo(
+         else:
+             std_inputs = depset(
+                 [
+-                    _ltl(f, actions, cc_toolchain, feature_configuration)
++                    std_libraries_to_link[f]
+                     for f in rust_stdlib_info.std_files
+                 ],
+                 transitive = [between_core_and_std_inputs],
+@@ -208,7 +190,7 @@ def make_libstd_and_allocator_ccinfo(
+ 
+         test_inputs = depset(
+             [
+-                _ltl(f, actions, cc_toolchain, feature_configuration)
++                std_libraries_to_link[f]
+                 for f in rust_stdlib_info.test_files
+             ],
+             transitive = [std_inputs],
+diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
+--- a/rust/private/toolchain.bzl
++++ b/rust/private/toolchain.bzl
+@@ -570,6 +570,18 @@ def _rust_toolchain_impl(ctx):
+                 ctx.label,
+             ))
+ 
++    # Shared by every CcInfo made from this toolchain.
++    std_libraries_to_link = {
++        f: cc_common.create_library_to_link(
++            actions = ctx.actions,
++            feature_configuration = feature_configuration,
++            cc_toolchain = cc_toolchain,
++            static_library = f,
++            pic_static_library = f,
++        )
++        for f in rust_std[rust_common.stdlib_info].dot_a_files
++    }
++
+     def make_ccinfo(label, actions, allocator_library, std, link_std_dylib):
+         return make_libstd_and_allocator_ccinfo(
+             cc_toolchain = cc_toolchain,
+@@ -578,6 +590,7 @@ def _rust_toolchain_impl(ctx):
+             actions = actions,
+             link_std_dylib = link_std_dylib,
+             rust_std = rust_std,
++            std_libraries_to_link = std_libraries_to_link,
+             allocator_library = allocator_library,
+             std = std,
+         )

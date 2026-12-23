@@ -6,15 +6,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files(
-    [
-        "BUILD.bazel",
-        "lexer_test.ml",
-        "tokens.mll",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 ocaml_lex(
     name = "tokens_ml",
     src = "tokens.mll",
@@ -51,7 +42,7 @@ ocaml_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

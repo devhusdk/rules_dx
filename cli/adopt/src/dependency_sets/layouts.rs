@@ -1,11 +1,11 @@
 use super::MODULE_BAZEL;
-use super::file_checks::in_dir;
+use super::file_checks::{in_dir, read_or};
 use super::lock_files::{cabal_freeze, composer_lock, cpanfile_snapshot, julia_manifest};
 use super::types::{DependencySetsError, ResolvedSet};
-use crate::AdoptError;
 use crate::lock_hubs::lock_of;
-use crate::module_pin::{read_build_file, read_error};
+use crate::module_pin::read_build_file;
 use alloc::collections::{BTreeMap, BTreeSet};
+use dx_error::{DxError, Location};
 use std::fs;
 use std::path::Path;
 
@@ -28,8 +28,9 @@ pub(super) fn check_cabal_layout(
     };
     let freeze = in_dir(&set.dir, cabal_freeze()?);
     let read = |file: &str| {
-        fs::read_to_string(workspace.join(file))
-            .map_err(|error| stale(format!("cannot read {file}: {error}")))
+        fs::read_to_string(workspace.join(file)).map_err(read_or(file, |error| {
+            stale(format!("cannot read {file}: {error}"))
+        }))
     };
     let freeze_text = read(&freeze)?;
     let mut project_text = String::new();
@@ -71,7 +72,7 @@ pub(super) fn check_cabal_layout(
     Ok(())
 }
 
-fn project_packages(project: &str) -> BTreeSet<&str> {
+pub(super) fn project_packages(project: &str) -> BTreeSet<&str> {
     let mut sources = BTreeSet::new();
     let mut inside = false;
     for line in project.lines() {
@@ -112,7 +113,7 @@ pub fn julia_target_label(
     workspace: &Path,
     set: &ResolvedSet,
     rule: &str,
-) -> Result<Option<String>, AdoptError> {
+) -> Result<Option<String>, DependencySetsError> {
     target_label_in(workspace, &set.dir, rule)
 }
 
@@ -121,12 +122,17 @@ pub fn target_label_in(
     workspace: &Path,
     dir: &str,
     rule: &str,
-) -> Result<Option<String>, AdoptError> {
+) -> Result<Option<String>, DependencySetsError> {
     let package = if dir == "." { "" } else { dir };
     let Some((rel, text)) = read_build_file(workspace, package)? else {
         return Ok(None);
     };
-    let build = dx_module_bazel::ModuleFile::parse_build(&text).map_err(read_error(&rel))?;
+    let build = dx_module_bazel::ModuleFile::parse_build(&text).map_err(|error| {
+        DependencySetsError::Hubs {
+            detail: DxError::failure(format!("read {rel}: {error}"))
+                .with_location(Some(Location::new(rel.as_str()).with_line(error.line()))),
+        }
+    })?;
     Ok(build
         .calls_named(rule)
         .find_map(|call| call.str("name"))
@@ -148,9 +154,12 @@ pub(super) fn check_cpan_layout(
     };
     let snapshot = in_dir(&set.dir, cpanfile_snapshot()?);
     let snapshot_text = fs::read_to_string(workspace.join(&snapshot))
-        .map_err(|error| stale(format!("cannot read {snapshot}: {error}")))?;
-    let lock_text = fs::read_to_string(workspace.join(lock))
-        .map_err(|error| stale(format!("cannot read {lock}: {error}")))?;
+        .map_err(read_or(&snapshot, |error| {
+            stale(format!("cannot read {snapshot}: {error}"))
+        }))?;
+    let lock_text = fs::read_to_string(workspace.join(lock)).map_err(read_or(lock, |error| {
+        stale(format!("cannot read {lock}: {error}"))
+    }))?;
     let json: serde_json::Value = serde_json::from_str(&lock_text)
         .map_err(|error| stale(format!("cannot parse it: {error}")))?;
     let in_lock: BTreeSet<&str> = json
@@ -203,8 +212,9 @@ pub(super) fn check_julia_layout(
         name: set.name.clone(),
     };
     let read = |file: &str| {
-        fs::read_to_string(workspace.join(file))
-            .map_err(|error| stale(file, format!("cannot read it: {error}")))
+        fs::read_to_string(workspace.join(file)).map_err(read_or(file, |error| {
+            stale(file, format!("cannot read it: {error}"))
+        }))
     };
     let table: toml::Table = toml::from_str(&read(&manifest)?)
         .map_err(|error| stale(&manifest, format!("cannot parse it: {error}")))?;
@@ -286,7 +296,9 @@ pub(super) fn check_go_layout(
         ));
     };
     let text = fs::read_to_string(workspace.join(manifest))
-        .map_err(|error| unsupported(format!("cannot read {manifest}: {error}")))?;
+        .map_err(read_or(manifest, |error| {
+            unsupported(format!("cannot read {manifest}: {error}"))
+        }))?;
     let parsed = dx_gomod::parse_mod(&text)
         .map_err(|error| unsupported(format!("cannot parse {manifest}: {error}")))?;
     for replacement in &parsed.replace {
@@ -298,7 +310,9 @@ pub(super) fn check_go_layout(
         }
     }
     let root = fs::read_to_string(workspace.join(MODULE_BAZEL))
-        .map_err(|error| unsupported(format!("cannot read {MODULE_BAZEL}: {error}")))?;
+        .map_err(read_or(MODULE_BAZEL, |error| {
+            unsupported(format!("cannot read {MODULE_BAZEL}: {error}"))
+        }))?;
     if root.lines().any(|line| {
         let code = line.split('#').next().unwrap_or("");
         code.contains("go_env")

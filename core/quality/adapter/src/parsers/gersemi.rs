@@ -134,7 +134,7 @@ fn located(rest: &str) -> (TextPosition, &str, bool) {
             true,
         );
     }
-    (TextPosition { line: 1, column: 1 }, rest.trim(), false)
+    (TextPosition::FILE, rest.trim(), false)
 }
 
 fn diff_files<'input>(
@@ -185,7 +185,7 @@ fn diff_files<'input>(
         if found.iter().any(|pair| pair.0 == file) {
             return Err(ParseError::shape(TOOL, format!("{file} diffed twice")));
         }
-        found.push((file, first_line.max(1)));
+        found.push((file, first_line));
     }
     Ok(found)
 }
@@ -267,7 +267,7 @@ mod tests {
         let stderr = "/w/a.cmake: stream did not contain valid UTF-8\n";
         let findings = parse_gersemi(b"", stderr.as_bytes(), Some(123i32), &FILES).expect("ok");
         assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].finding.start.line, 1);
+        assert_eq!(findings[0].finding.start, TextPosition::FILE);
     }
 
     #[test]

@@ -47,7 +47,10 @@ android.configure(
 The `dx_android_sdk` repository has the targets `ndk`, `zipalign`,
 `apksigner_jar`, `bundletool_jar`, `android_jar`, `adb` and `emulator` for
 your own rules. Name it in `use_repo(android, "dx_android_sdk")` to use them.
-`adb` and `emulator` are empty until you list their package.
+`adb` and `emulator` are empty until you list their package. `ndk` is the
+`source.properties` file of the NDK. The unpacked NDK holds what C and C++
+builds for arm64 and x86_64 read, without `ndk-build`, `simpleperf` and the
+other tools.
 
 Only the tag in your root module counts. Without one, the defaults apply,
 plus the `extra_packages` your dependencies ask for.

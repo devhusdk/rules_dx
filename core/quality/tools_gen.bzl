@@ -38,7 +38,7 @@ pub const TOOL_CONFIGS: &[ToolConfig] = &[
 """
 
 _CONFIG_STRUCT = """
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct ToolConfig {
     pub binds_base: bool,
     pub comment: &'static str,
@@ -52,7 +52,6 @@ pub struct ToolConfig {
     pub init_order: u8,
     pub kind: &'static str,
     pub pyproject_table: &'static str,
-    pub references: &'static [&'static str],
     pub rule_keys: &'static [&'static str],
     pub shipped: &'static str,
     pub ships_config: bool,
@@ -103,10 +102,7 @@ def configs_prefix(workspace_root, package):
 
 def _shipped(tool):
     config = tool.config
-    ext = config.ext
-    if not ext and config.kind == "flags":
-        ext = "txt"
-    return "%s/config.%s" % (config.config_dir or tool.id, ext) if ext else ""
+    return "%s/config.%s" % (config.config_dir or tool.id, config.ext) if config.ext else ""
 
 def _config_row(tool):
     config = tool.config
@@ -118,7 +114,6 @@ def _config_row(tool):
         ("config_dir", _str(config.config_dir)),
         ("comment", _str(config.comment)),
         ("pyproject_table", _str(config.pyproject_table)),
-        ("references", _strs(config.references)),
         ("kind", _str(config.kind)),
         ("ships_config", _bool(config.ships_config)),
         ("binds_base", _bool(config.binds_base)),

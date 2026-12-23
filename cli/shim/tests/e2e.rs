@@ -1,11 +1,15 @@
 #[cfg(test)]
 mod tests {
     use core::fmt::Write as _;
+    #[cfg(unix)]
+    use core::time::Duration;
     use dx_testing::CommandExt as _;
     use std::env;
     use std::fs;
     use std::io::Write as _;
     use std::path::{Path, PathBuf};
+    #[cfg(unix)]
+    use std::process::ExitStatus;
     use std::process::{Command, Output, Stdio};
 
     use dx_shim::protocol;
@@ -17,7 +21,7 @@ mod tests {
 
     const CHILDREN: i32 = 4;
     const VERSION: &str = "1.2.3";
-    const SPEC: &str = r#"{"binary": "bazel-bin/cli/cli/dx", "flags": ".dx/local/shim_flags.json", "target": "//cli/cli:dx"}"#;
+    const SPEC: &str = r#"{"binary": "bazel-bin/cli/cli/dx", "flags": ".cache/dx/shim_flags.json", "target": "//cli/cli:dx"}"#;
 
     struct Fixture {
         cache: dx_test_scratch::TempDir,
@@ -44,15 +48,21 @@ mod tests {
             let server = Server::start().expect("server");
             let (asset, _) = release_server::host_asset().expect("supported host");
             let fake = fake_dx();
-            server.release(VERSION, &asset, &fake, &fake);
+            server.release(VERSION, &asset, &fake);
             let workspace = dx_test_scratch::tempdir("dx-shim-");
             fs::write(workspace.path().join("MODULE.bazel"), module(VERSION)).expect("module");
+            write_lock(workspace.path(), VERSION, &fake);
             Self {
                 server,
                 cache: dx_test_scratch::tempdir("dx-shim-"),
                 outputs: dx_test_scratch::tempdir("dx-shim-"),
                 workspace,
             }
+        }
+
+        fn cached_dx(&self) -> PathBuf {
+            let (_, file) = release_server::host_asset().expect("supported host");
+            self.cache.path().join("bin").join(VERSION).join(file)
         }
 
         fn run(&self, args: &[&str]) -> Output {
@@ -79,7 +89,7 @@ mod tests {
             }
             let built = dir.join(dx_path::host::host_filename("dx"));
             dx_testing::copy_executable(&dx_testing::env_file("DX_FAKE_BIN"), &built);
-            dx_os_sys_core::fs::make_writable(&built);
+            dx_tool_sys::fs::make_writable(&built);
         }
 
         fn stub_bazel() -> (dx_test_scratch::TempDir, PathBuf) {
@@ -100,6 +110,18 @@ mod tests {
             .or_else(|| option_env!("CARGO_BIN_EXE_dx").map(PathBuf::from))
             .expect("DX_SHIM_BIN");
         fs::canonicalize(raw).expect("launcher binary")
+    }
+
+    fn write_lock(root: &Path, version: &str, binary: &[u8]) {
+        let (asset, _) = release_server::host_asset().expect("supported host");
+        let sha256 = dx_digest::sha256_hex(binary);
+        fs::write(
+            root.join("MODULE.bazel.lock"),
+            format!(
+                r#"{{"facts": {{"@@rules_dx+//core:extensions.bzl%dx_prebuilt": {{"{version}": {{"{asset}": "{sha256}"}}}}}}}}"#
+            ),
+        )
+        .expect("lock");
     }
 
     fn write_spec(root: &Path, spec: &str) {
@@ -233,18 +255,81 @@ mod tests {
         let fixture = Fixture::new();
         let (asset, _) = release_server::host_asset().expect("supported host");
         let fake = fake_dx();
-        fixture.server.release("1.2.4", &asset, &fake, &fake);
-        fs::write(
-            fixture.workspace.path().join("MODULE.bazel"),
-            module("1.2.4"),
-        )
-        .expect("bump");
+        fixture.server.release("1.2.4", &asset, &fake);
+        let root = fixture.workspace.path();
+        fs::write(root.join("MODULE.bazel"), module("1.2.4")).expect("bump");
+        write_lock(root, "1.2.4", &fake);
         let (bin, log) = Fixture::stub_bazel();
         let output = fixture.run_with_bazel(bin.path(), &["x", "y"]);
         dx_testing::assert_success(&output);
         assert_eq!(stdout(&output), "shim=1\narg=[x]\narg=[y]\n");
         assert!(fixture.cache.path().join("bin/1.2.4").is_dir());
         assert!(!log.exists(), "bazel must not run for a release");
+    }
+
+    #[test]
+    fn a_release_the_lock_does_not_pin_runs_through_bazel() {
+        let fixture = Fixture::new();
+        let root = fixture.workspace.path();
+        let (bin, log) = Fixture::stub_bazel();
+        fs::write(root.join("MODULE.bazel"), module("1.2.4")).expect("bump");
+        dx_testing::assert_success(&fixture.run_with_bazel(bin.path(), &["bumped"]));
+        fs::write(root.join("MODULE.bazel"), module(VERSION)).expect("module");
+        fs::remove_file(root.join("MODULE.bazel.lock")).expect("rm lock");
+        dx_testing::assert_success(&fixture.run_with_bazel(bin.path(), &["unlocked"]));
+        assert_eq!(
+            fs::read_to_string(log).expect("log"),
+            "run @rules_dx//dx/launch:dx -- bumped\nrun @rules_dx//dx/launch:dx -- unlocked\n"
+        );
+        assert_eq!(fixture.server.hits(), 0usize);
+    }
+
+    #[test]
+    fn a_binary_the_lock_does_not_pin_is_never_run() {
+        let fixture = Fixture::new();
+        let root = fixture.workspace.path();
+        write_lock(root, VERSION, b"the pinned dx");
+        let output = fixture.run(&["x"]);
+        dx_testing::assert_exit_code(&output, 1);
+        assert_eq!(stdout(&output), "");
+        let message = stderr(&output);
+        for part in [
+            dx_digest::sha256_hex(b"the pinned dx"),
+            dx_digest::sha256_hex(&fake_dx()),
+        ] {
+            assert!(message.contains(&part), "{message}");
+        }
+        assert!(!fixture.cached_dx().exists());
+    }
+
+    #[test]
+    fn a_cached_binary_that_changed_is_not_run_until_it_is_deleted() {
+        let fixture = Fixture::new();
+        let (bin, log) = Fixture::stub_bazel();
+        dx_testing::assert_success(&fixture.run(&["one"]));
+        let hits = fixture.server.hits();
+        let cached = fixture.cached_dx();
+        let changed = [fake_dx(), b"changed".to_vec()].concat();
+        fs::write(&cached, &changed).expect("change");
+        for _ in 0i32..2i32 {
+            let output = fixture.run_with_bazel(bin.path(), &["two"]);
+            dx_testing::assert_exit_code(&output, 1);
+            assert_eq!(stdout(&output), "");
+            let message = stderr(&output);
+            for part in [
+                cached.display().to_string(),
+                dx_digest::sha256_hex(&fake_dx()),
+                dx_digest::sha256_hex(&changed),
+            ] {
+                assert!(message.contains(&part), "{message}");
+            }
+        }
+        assert_eq!(fixture.server.hits(), hits);
+        assert!(!log.exists(), "bazel must not hide a changed binary");
+        fs::remove_file(&cached).expect("delete");
+        let output = fixture.run(&["three"]);
+        dx_testing::assert_success(&output);
+        assert_eq!(stdout(&output), "shim=1\narg=[three]\n");
     }
 
     #[test]
@@ -287,7 +372,7 @@ mod tests {
         rules_dx_repo(root);
         fs::write(root.join("main.rs"), "fn main() {}\n").expect("source");
         fixture.place_built_dx();
-        dx_os_sys_core::fs::make_writable(bin.path());
+        dx_tool_sys::fs::make_writable(bin.path());
         let settle = || {
             dx_test_scratch::settle_tree(root).expect("settle workspace");
             dx_test_scratch::settle_tree(bin.path()).expect("settle bazel");
@@ -379,7 +464,7 @@ mod tests {
         fs::create_dir_all(&moved).expect("moved dir");
         let built = moved.join(dx_path::host::host_filename("dx"));
         dx_testing::copy_executable(&dx_testing::env_file("DX_FAKE_BIN"), &built);
-        dx_os_sys_core::fs::make_writable(&built);
+        dx_tool_sys::fs::make_writable(&built);
         write_spec(
             root,
             r#"{"binary": "bazel-bin/tool/dx", "flags": "tool.json", "target": "//tool:dx"}"#,
@@ -447,9 +532,7 @@ mod tests {
         }
 
         fn output(&self, cwd: &Path, args: &[&str]) -> Output {
-            let mut path = self.bin.path().as_os_str().to_owned();
-            path.push(":");
-            path.push(env::var_os("PATH").unwrap_or_default());
+            let path = dx_test_git::path_with_git([self.bin.path().to_path_buf()]);
             self.fixture
                 .command(cwd, args)
                 .env("PATH", path)
@@ -622,41 +705,53 @@ mod tests {
     }
 
     #[test]
-    fn a_multi_line_dep_runs_bazel() {
+    fn a_module_without_a_rules_dx_dep_stops_with_the_next_step() {
         let fixture = Fixture::new();
         fs::write(
             fixture.workspace.path().join("MODULE.bazel"),
-            format!("bazel_dep(\n    name = \"rules_dx\",\n    version = \"{VERSION}\",\n)\n"),
+            "module(name = \"app\")\n",
         )
         .expect("module");
         let (bin, log) = Fixture::stub_bazel();
         let output = fixture.run_with_bazel(bin.path(), &["m"]);
-        dx_testing::assert_success(&output);
-        assert_eq!(stderr(&output), "");
-        assert_eq!(
-            fs::read_to_string(log).expect("log"),
-            "run @rules_dx//dx/launch:dx -- m\n"
+        dx_testing::assert_exit_code(&output, 1);
+        let text = stderr(&output);
+        assert!(
+            text.contains("MODULE.bazel") && text.contains("add bazel_dep(name = \"rules_dx\""),
+            "{text}"
         );
+        assert!(!log.exists(), "bazel ran");
         assert_eq!(fixture.server.hits(), 0usize);
     }
 
     #[test]
-    fn dx_version_env_still_uses_the_sidecar() {
+    fn dx_version_runs_only_the_binary_dx_sha256_names() {
         let fixture = Fixture::new();
         fs::remove_file(fixture.workspace.path().join("MODULE.bazel")).expect("rm");
-        let output = fixture
-            .command(fixture.workspace.path(), &["x"])
-            .env("DX_VERSION", VERSION)
-            .run_output()
-            .expect("run");
+        let run = |args: &[&str], sha256: Option<&str>| {
+            let mut command = fixture.command(fixture.workspace.path(), args);
+            let _versioned = command.env("DX_VERSION", VERSION);
+            if let Some(value) = sha256 {
+                let _pinned = command.env("DX_SHA256", value);
+            }
+            command.run_output().expect("run")
+        };
+        let unpinned = run(&["x"], None);
+        dx_testing::assert_exit_code(&unpinned, 2);
+        assert!(
+            stderr(&unpinned).contains("DX_SHA256"),
+            "{}",
+            stderr(&unpinned)
+        );
+        assert_eq!(fixture.server.hits(), 0usize);
+        let sha256 = dx_digest::sha256_hex(&fake_dx());
+        let output = run(&["x"], Some(&sha256));
         dx_testing::assert_success(&output);
-        assert!(fixture.server.hits() >= 2usize);
-        let where_output = fixture
-            .command(fixture.workspace.path(), &["shim", "where"])
-            .env("DX_VERSION", VERSION)
-            .run_output()
-            .expect("run");
-        assert!(stdout(&where_output).contains("source: DX_VERSION\n"));
+        assert_eq!(stdout(&output), "shim=1\narg=[x]\n");
+        let located = run(&["shim", "where"], Some(&sha256));
+        assert!(stdout(&located).contains("source: DX_VERSION\n"));
+        let other = dx_digest::sha256_hex(b"other");
+        dx_testing::assert_exit_code(&run(&["x"], Some(&other)), 1);
     }
 
     #[test]
@@ -695,7 +790,6 @@ mod tests {
             dx_testing::assert_exit_code(&output, code);
         }
         let dir = fixture.cache.path().join("bin").join(VERSION);
-        assert_eq!(release_server::leftovers(&dir), Vec::<String>::new());
         let (_, file) = release_server::host_asset().expect("supported host");
         let mut names: Vec<String> = fs::read_dir(&dir)
             .expect("dir")
@@ -769,10 +863,7 @@ mod tests {
     }
 
     #[cfg(unix)]
-    #[test]
-    fn sigterm_mid_download_leaves_no_part_file() {
-        use core::time::Duration;
-        let fixture = Fixture::new();
+    fn interrupt_download(fixture: &Fixture, signal: &str) -> ExitStatus {
         let (asset, _) = release_server::host_asset().expect("supported host");
         fixture
             .server
@@ -783,27 +874,58 @@ mod tests {
             .stderr(Stdio::null())
             .spawn()
             .expect("spawn launcher");
-        let dir = fixture.cache.path().join("bin").join(VERSION);
-        let has_part = || {
-            fs::read_dir(&dir)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .any(|entry| entry.file_name().to_string_lossy().ends_with(".tmp"))
-        };
+        let cached = fixture.cached_dx();
+        let dir = cached.parent().expect("dir");
         dx_test_wait::watch_until(
             &dir.join("download"),
             "a download starting",
             Duration::from_secs(20),
-            has_part,
+            || has_part(dir),
         )
         .expect("download starts");
         let _killed = Command::new("kill")
-            .args(["-TERM", &child.id().to_string()])
+            .args([signal, &child.id().to_string()])
             .run_status()
             .expect("kill");
-        let status = child.wait().expect("wait");
+        child.wait().expect("wait")
+    }
+
+    #[cfg(unix)]
+    fn has_part(dir: &Path) -> bool {
+        fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .any(|entry| entry.file_name().to_string_lossy().ends_with(".tmp"))
+    }
+
+    #[cfg(unix)]
+    fn assert_the_next_run_downloads_dx(fixture: &Fixture) {
+        assert!(!fixture.cached_dx().exists());
+        let (asset, _) = release_server::host_asset().expect("supported host");
+        fixture.server.release(VERSION, &asset, &fake_dx());
+        let output = fixture.run(&["after"]);
+        dx_testing::assert_success(&output);
+        assert_eq!(stdout(&output), "shim=1\narg=[after]\n");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sigterm_mid_download_leaves_no_part_file() {
+        let fixture = Fixture::new();
+        let status = interrupt_download(&fixture, "-TERM");
         assert_eq!(status.code(), Some(143i32));
-        assert!(!has_part());
+        assert!(!has_part(fixture.cached_dx().parent().expect("dir")));
+        assert_the_next_run_downloads_dx(&fixture);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_download_killed_midway_never_runs() {
+        use std::os::unix::process::ExitStatusExt as _;
+        let fixture = Fixture::new();
+        let status = interrupt_download(&fixture, "-KILL");
+        assert_eq!(status.signal(), Some(9i32));
+        assert_the_next_run_downloads_dx(&fixture);
     }
 }

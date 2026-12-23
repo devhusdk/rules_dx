@@ -1,5 +1,5 @@
 load("@rules_py//py:defs.bzl", "py_binary", "py_unittest_test")
-load("//core:platform_key.bzl", "except_on", "platform_settings")
+load("//core:platform_key.bzl", "except_on", "only_on", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//python:defs.bzl", "python_library", "python_test")
@@ -34,6 +34,20 @@ py_binary(
     dep_group = "dx-python-tools",
     main = "pydoclint_main.py",
     deps = ["@dx_quality_pypi//pydoclint"],
+)
+
+python_test(
+    name = "pydoclint_main_test",
+    srcs = [
+        "pydoclint_main.py",
+        "pydoclint_main_test.py",
+        "tool_bootstrap.py",
+    ],
+    dep_group = "dx-python-tools-test",
+    deps = [
+        "@dx_quality_pypi//pydoclint",
+        "@dx_quality_pypi//pytest",
+    ],
 )
 
 py_binary(
@@ -278,6 +292,29 @@ python_test(
     deps = ["@dx_quality_pypi//pytest"],
 )
 
+[
+    python_test(
+        name = test,
+        srcs = [
+            "ansible_lint_runner.py",
+            test + ".py",
+        ],
+        data = [":ansible_lint"],
+        dep_group = "dx-python-tools-test",
+        env = {"ANSIBLE_LINT": "$(rlocationpath :ansible_lint)"},
+        target_compatible_with = only_on([
+            "//core/env:linux_arm64",
+            "//core/env:linux_x86_64",
+            "//core/env:macos_arm64",
+        ]),
+        deps = ["@dx_quality_pypi//pytest"],
+    )
+    for test in [
+        "ansible_lint_rule_error_test",
+        "ansible_lint_run_test",
+    ]
+]
+
 py_binary(
     name = "ford_dump",
     srcs = [
@@ -384,15 +421,10 @@ real_source_target(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["pyproject.toml"],
 )

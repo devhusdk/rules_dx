@@ -3,7 +3,9 @@ package common
 import (
 	"bytes"
 	"encoding/xml"
+	"errors"
 	"io"
+	"strings"
 
 	"golang.org/x/net/html/charset"
 )
@@ -18,6 +20,11 @@ func NewXMLDecoder(content []byte) *xml.Decoder {
 		}
 	}
 	decoder := xml.NewDecoder(bytes.NewReader(content))
-	decoder.CharsetReader = charset.NewReaderLabel
+	decoder.CharsetReader = func(label string, input io.Reader) (io.Reader, error) {
+		if _, name := charset.Lookup(label); strings.HasPrefix(name, "utf-16") {
+			return nil, errors.New("the content is not UTF-16")
+		}
+		return charset.NewReaderLabel(label, input)
+	}
 	return decoder
 }

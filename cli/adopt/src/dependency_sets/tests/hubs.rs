@@ -1,12 +1,14 @@
-use super::{NPM_EXT, UV_EXT, found};
-use crate::SourceTree;
+use super::{NPM_EXT, UV_EXT, found, two_uv};
 use crate::dependency_sets::layouts::{check_cabal_layout, check_opam_layout};
 use crate::dependency_sets::validation::validate_package;
 use crate::dependency_sets::{
-    Ecosystem, MODULE_BAZEL, ResolvedSet, STACK_LOCK, check_backend_settings, check_files,
-    discover, load, missing_opam_lock, unbuilt_cargo_packages,
+    DependencySet, DependencySetsError, Ecosystem, MODULE_BAZEL, ResolvedSet, STACK_LOCK,
+    check_backend_settings, check_files, discover, discover_with_dirs, load, missing_opam_lock,
+    unbuilt_cargo_packages,
 };
+use crate::{AdoptError, SourceTree, plan_pnpm_settings};
 use std::fs;
+use std::io::{self, ErrorKind};
 use std::path::Path;
 
 const CRATE_EXT: &str = "crate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\n";
@@ -43,6 +45,27 @@ fn cargo_hubs_become_sets_with_the_workspace_manifest_first() {
     assert_eq!(set.scopes, ["b", "b/a"]);
     assert_eq!(set.repository.as_deref(), Some("dx_crates"));
     assert_eq!(ResolvedSet::of(set).dir, "b");
+}
+
+#[test]
+fn cargo_members_outside_the_workspace_directory_have_plain_paths() {
+    let module = format!(
+        "{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//rs/app:Cargo.lock\", cargo_toml = \"//rs/app:Cargo.toml\")\n"
+    );
+    let registry = found(
+        &module,
+        &[
+            (
+                "rs/app/Cargo.toml",
+                "[workspace]\nmembers = [\"../lib\", \"../app/../lib\"]\n",
+            ),
+            ("rs/lib/Cargo.toml", "[package]\nname = \"lib\"\n"),
+        ],
+    );
+    assert_eq!(
+        registry.find("crates").expect("set").manifests,
+        ["rs/app/Cargo.toml", "rs/lib/Cargo.toml"]
+    );
 }
 
 #[test]
@@ -86,14 +109,14 @@ fn cargo_member_globs_expand_and_skip_excluded_matches() {
         ]
     );
     assert_eq!(
-        unbuilt_cargo_packages(&SourceTree::changing(root)),
-        [
+        unbuilt(root),
+        Ok(dx_testing::cli::strings(&[
             "rs/crates/a",
             "rs/crates/b",
             "rs/tools/x/cli",
             "rs/pinned",
             "rs/deep/a"
-        ]
+        ]))
     );
 }
 
@@ -166,10 +189,276 @@ fn unbuilt_cargo_packages_lists_member_dirs_without_a_build_file() {
     ] {
         drop(dx_testing::write_at(root, rel, text));
     }
-    let tree = SourceTree::changing(root);
-    assert_eq!(unbuilt_cargo_packages(&tree), ["new"]);
+    assert_eq!(unbuilt(root), Ok(vec!["new".to_owned()]));
     fs::remove_file(root.join(MODULE_BAZEL)).expect("rm");
-    assert_eq!(unbuilt_cargo_packages(&tree), Vec::<String>::new());
+    assert_eq!(unbuilt(root), Ok(Vec::new()));
+}
+
+type Paths = Result<Vec<String>, String>;
+
+struct Manifest {
+    absent: &'static [&'static str],
+    broken: Result<&'static [&'static str], &'static str>,
+    bytes: &'static [u8],
+    read: fn(&Path) -> Paths,
+    rel: &'static str,
+}
+
+fn blamed(error: DependencySetsError) -> String {
+    match error {
+        DependencySetsError::InvalidToml { rel, .. }
+        | DependencySetsError::NotUtf8 { rel, .. }
+        | DependencySetsError::Read { rel, .. } => rel,
+        other => format!("{other:?}"),
+    }
+}
+
+fn manifests_of(root: &Path, name: &str) -> Paths {
+    let registry = load(root).map_err(blamed)?.expect("hubs");
+    Ok(registry.find(name).expect(name).manifests.clone())
+}
+
+fn cargo_set(root: &Path) -> Result<DependencySet, String> {
+    let registry = load(root).map_err(blamed)?.expect("hubs");
+    Ok(registry.find("crates").expect("crates").clone())
+}
+
+fn cargo_manifests(root: &Path) -> Paths {
+    let set = cargo_set(root)?;
+    set.unread
+        .map_or(Ok(set.manifests), |error| Err(blamed(error)))
+}
+
+fn cargo_hub(root: &Path) -> Paths {
+    check_backend_settings(root, &ResolvedSet::of(&cargo_set(root)?))
+        .map(|()| Vec::new())
+        .map_err(blamed)
+}
+
+fn unbuilt(root: &Path) -> Paths {
+    unbuilt_cargo_packages(&SourceTree::changing(root))
+        .map_err(blamed)?
+        .into_iter()
+        .map(|package| package.map_err(|unread| blamed(unread.error)))
+        .collect()
+}
+
+fn uv_parents(root: &Path) -> Paths {
+    let frontend = ResolvedSet::of(two_uv().find("frontend").expect("frontend"));
+    check_backend_settings(root, &frontend)
+        .map(|()| Vec::new())
+        .map_err(blamed)
+}
+
+fn pnpm_settings(root: &Path) -> Paths {
+    plan_pnpm_settings(&SourceTree::changing(root)).map_err(|error| match error {
+        AdoptError::ParseFile { path, .. } | AdoptError::ReadFile { path, .. } => path,
+        other => format!("{other:?}"),
+    })
+}
+
+const BROKEN_MANIFESTS: &[Manifest] = &[
+    Manifest {
+        absent: &["rs/Cargo.toml"],
+        broken: Err("rs/Cargo.toml"),
+        bytes: b"[workspace\n",
+        read: cargo_manifests,
+        rel: "rs/Cargo.toml",
+    },
+    Manifest {
+        absent: &["rs/Cargo.toml"],
+        broken: Err("rs/Cargo.toml"),
+        bytes: b"\xff",
+        read: cargo_manifests,
+        rel: "rs/Cargo.toml",
+    },
+    Manifest {
+        absent: &["rs/Cargo.toml"],
+        broken: Err("rs/Cargo.toml"),
+        bytes: b"[workspace]\nmembers = [\"[\"]\n",
+        read: cargo_manifests,
+        rel: "rs/Cargo.toml",
+    },
+    Manifest {
+        absent: &[],
+        broken: Err("rs/Cargo.toml"),
+        bytes: b"[workspace\n",
+        read: cargo_hub,
+        rel: "rs/Cargo.toml",
+    },
+    Manifest {
+        absent: &[],
+        broken: Err("rs/Cargo.toml"),
+        bytes: b"[workspace\n",
+        read: unbuilt,
+        rel: "rs/Cargo.toml",
+    },
+    Manifest {
+        absent: &["rs/Cargo.toml"],
+        broken: Ok(&["rs/Cargo.toml", "rs/a/Cargo.toml"]),
+        bytes: b"\xff",
+        read: cargo_manifests,
+        rel: "rs/a/Cargo.toml",
+    },
+    Manifest {
+        absent: &[],
+        broken: Err("rs/a/Cargo.toml"),
+        bytes: b"\xff",
+        read: unbuilt,
+        rel: "rs/a/Cargo.toml",
+    },
+    Manifest {
+        absent: &[],
+        broken: Err("rs/a/Cargo.toml"),
+        bytes: b"[package\n",
+        read: unbuilt,
+        rel: "rs/a/Cargo.toml",
+    },
+    Manifest {
+        absent: &["ex/rebar.config"],
+        broken: Ok(&["ex/mix.exs"]),
+        bytes: b"\xff",
+        read: |root| manifests_of(root, "hexes"),
+        rel: "ex/mix.exs",
+    },
+    Manifest {
+        absent: &["d/dub.sdl"],
+        broken: Ok(&["d/dub.json"]),
+        bytes: b"\xff",
+        read: |root| manifests_of(root, "dubs"),
+        rel: "d/dub.json",
+    },
+    Manifest {
+        absent: &[],
+        broken: Err("pyproject.toml"),
+        bytes: b"[tool\n",
+        read: uv_parents,
+        rel: "pyproject.toml",
+    },
+    Manifest {
+        absent: &[],
+        broken: Err("pyproject.toml"),
+        bytes: b"\xff",
+        read: uv_parents,
+        rel: "pyproject.toml",
+    },
+    Manifest {
+        absent: &["web/pnpm-workspace.yaml"],
+        broken: Err("web/package.json"),
+        bytes: b"{",
+        read: pnpm_settings,
+        rel: "web/package.json",
+    },
+];
+
+#[test]
+fn a_broken_manifest_is_not_treated_as_absent() {
+    let module = format!(
+        "{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\nuse_repo(crate, \"crates\")\nhex = use_extension(\"//elixir:extensions.bzl\", \"hex\")\nhex.lock(name = \"hexes\", lock = \"//ex:hex.lock.json\")\ndub = use_extension(\"@rules_dx//d:extensions.bzl\", \"dub\")\ndub.lock(name = \"dubs\", lock = \"//d:dub.lock.json\")\n{NPM_EXT}npm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n"
+    );
+    for case in BROKEN_MANIFESTS {
+        let scratch = dx_test_scratch::tempdir("dx-dependency-sets-broken-");
+        let root = scratch.path();
+        for (rel, text) in [
+            (MODULE_BAZEL, module.as_str()),
+            ("rs/Cargo.toml", "[workspace]\nmembers = [\"a\"]\n"),
+            ("rs/a/Cargo.toml", "[package]\nname = \"a\"\n"),
+            ("ex/rebar.config", "{deps, []}.\n"),
+            ("d/dub.sdl", ""),
+            ("web/pnpm-lock.yaml", ""),
+            ("apps/frontend/pyproject.toml", "[project]\n"),
+        ] {
+            drop(dx_testing::write_at(root, rel, text));
+        }
+        let shown = format!("{} {:?}", case.rel, case.bytes.escape_ascii().to_string());
+        let broken = dx_testing::write_at(root, case.rel, case.bytes);
+        assert_eq!(
+            (case.read)(root),
+            case.broken
+                .map(dx_testing::cli::strings)
+                .map_err(str::to_owned),
+            "{shown}"
+        );
+        fs::remove_file(broken).expect("rm");
+        assert_eq!(
+            (case.read)(root),
+            Ok(dx_testing::cli::strings(case.absent)),
+            "{shown} removed"
+        );
+    }
+}
+
+#[test]
+fn a_cargo_workspace_dx_cannot_read_keeps_every_set() {
+    let module = format!(
+        "{CRATE_EXT}crate.from_cargo(name = \"crates\", cargo_lock = \"//rs:Cargo.lock\", cargo_toml = \"//rs:Cargo.toml\")\n{NPM_EXT}npm.npm_translate_lock(name = \"web\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n"
+    );
+    for (cargo_toml, named) in [
+        ("[workspace\n", ["rs/Cargo.toml", "line 1"]),
+        (
+            "[workspace]\nmembers = [\"[\"]\n",
+            ["rs/Cargo.toml", "workspace.members"],
+        ),
+        (
+            "[workspace]\nmembers = [\"crates/*\"]\n",
+            ["rs/crates", "no access"],
+        ),
+    ] {
+        let registry = discover_with_dirs(
+            &module,
+            &|rel: &str| match rel {
+                "rs/Cargo.toml" => Ok(cargo_toml.to_owned()),
+                _ => Err(ErrorKind::NotFound.into()),
+            },
+            &|_: &str| Err(io::Error::other("no access")),
+            &|_: &str| Ok(Vec::new()),
+        )
+        .expect(cargo_toml)
+        .expect(cargo_toml);
+        assert_eq!(registry.names(), ["crates", "web"], "{cargo_toml}");
+        let unread: Vec<String> = registry
+            .sets
+            .iter()
+            .filter_map(|set| Some(format!("{}: {}", set.name, set.unread.as_ref()?)))
+            .collect();
+        assert_eq!(unread.len(), 1, "{unread:?}");
+        for part in core::iter::once(&"crates: ").chain(&named) {
+            assert!(unread[0].contains(part), "{part}: {unread:?}");
+        }
+    }
+}
+
+#[test]
+fn a_pubspec_dx_cannot_read_marks_only_its_own_set() {
+    let module = ["app", "gone", "tool"]
+        .map(|name| {
+            let hub = dx_families::hub("pub").expect("hub");
+            format!(
+                "pub = use_extension(\"{}\", \"pub\")\npub.from_lock(name = \"{name}\", lock = \"//{name}:pubspec.lock\")\n",
+                hub.extension
+            )
+        })
+        .concat();
+    let registry = discover(&module, &|rel: &str| match rel {
+        "app/pubspec.yaml" => Err(ErrorKind::InvalidData.into()),
+        "tool/pubspec.yaml" => Ok("name: tool\n".to_owned()),
+        _ => Err(ErrorKind::NotFound.into()),
+    })
+    .expect("valid hubs")
+    .expect("hubs");
+    assert_eq!(registry.names(), ["app", "gone", "tool"]);
+    let unread: Vec<(&str, bool)> = registry
+        .sets
+        .iter()
+        .filter_map(|set| {
+            let error = set.unread.as_ref()?;
+            Some((
+                set.name.as_str(),
+                matches!(*error, DependencySetsError::NotUtf8 { ref rel, .. } if rel == "app/pubspec.yaml"),
+            ))
+        })
+        .collect();
+    assert_eq!(unread, [("app", true)]);
 }
 
 #[test]
@@ -338,6 +627,7 @@ fn cabal_layout_compares_freeze_and_sidecar_versions() {
         manifests: vec!["hs/cabal.project".to_owned()],
         name: "hackage".to_owned(),
         repository: None,
+        unread: None,
     };
     fs::write(root.join("hs/cabal.lock.json"), sidecar("0.3.21")).expect("sidecar");
     check_cabal_layout(root, &set).unwrap();
@@ -371,7 +661,7 @@ fn cpan_installs_become_cpan_sets() {
         "cpan = use_extension(\"{}\", \"{}\")\ncpan.{tag}(name = \"perl_cpan\", lock = \"//perl/private/tools:{lock}\")\n",
         hub.extension, hub.ecosystem
     );
-    let registry = discover(&module, &|_: &str| Err("none".to_owned()))
+    let registry = discover(&module, &|_: &str| Err(ErrorKind::NotFound.into()))
         .expect("discovers")
         .expect("registry");
     let set = registry.find("perl_cpan").expect("set");
@@ -395,6 +685,7 @@ fn cpan_workspace(lock: &str) -> (dx_test_scratch::TempDir, ResolvedSet) {
         manifests: vec![manifest],
         name: "perl_cpan".to_owned(),
         repository: None,
+        unread: None,
     };
     (scratch, set)
 }
@@ -451,7 +742,7 @@ fn a_glob_manifest_is_present_when_a_file_matches_it() {
 
 #[test]
 fn padded_archive_pub_sets_have_a_manifest_and_a_lock_on_disk() {
-    let read = |rel: &str| fs::read_to_string(rel).map_err(|error| error.to_string());
+    let read = |rel: &str| fs::read_to_string(rel);
     let module = read(MODULE_BAZEL).expect("module");
     let registry = discover(&module, &read).expect("valid hubs").expect("hubs");
     for name in ["dx_dart_padded_archive", "dx_flutter_padded_archive"] {

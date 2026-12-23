@@ -151,10 +151,7 @@ fn with_coverage_minimums(
     invocation: &Invocation,
     workspace: &Path,
 ) -> Result<Invocation, ResolveError> {
-    let coverage = dx_config::load(workspace)
-        .map_err(|problem| ResolveError::Config {
-            message: problem.to_string(),
-        })?
+    let coverage = dx_config::load(workspace)?
         .map(|config| config.coverage)
         .unwrap_or_default();
     let mut configured = invocation.clone();
@@ -800,10 +797,10 @@ pub(crate) fn announce_profile(
         local: count.local,
     });
     let bytes = totals.as_ref().and_then(|found| found.bytes_received);
-    let parsed = profile_report::read_trace(Path::new(trace))
+    let parsed = profile_report::open_trace(Path::new(trace))
         .map_err(|error| error.to_string())
-        .and_then(|text| {
-            profile_report::build(&text, cache, bytes).map_err(|error| error.to_string())
+        .and_then(|opened| {
+            profile_report::build(opened, cache, bytes).map_err(|error| error.to_string())
         })
         .map(|report| profile_report::Report { totals, ..report });
     let report = match parsed {

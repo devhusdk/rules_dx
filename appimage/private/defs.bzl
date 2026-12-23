@@ -1,6 +1,6 @@
 """Linux AppImage packaging for target binaries."""
 
-load("//appimage/private:pins.bzl", "MKSQUASHFS_VERSION", "RUNTIME_VERSION", "TOOL_VERSION")
+load("//appimage/private:pins.bzl", "RUNTIME_VERSION")
 load("//core:cells.bzl", "compat_cases")
 load("//core:packaging.bzl", "claim_dest", "data_path")
 load("//core:platform.bzl", "platform_identity", "platform_labels", "platforms_transition", "single_platform_attrs")
@@ -42,10 +42,6 @@ def _appimage_impl(ctx):
     exe = ctx.attr.binary[DefaultInfo].files_to_run.executable
     if exe == None:
         fail("appimage_package " + str(ctx.label) + ": binary " + str(ctx.attr.binary.label) + " has no executable")
-    tool_files = ctx.attr._tools[DefaultInfo].files.to_list()
-    appimagetool = [f for f in tool_files if f.basename == "appimagetool"]
-    if len(appimagetool) != 1:
-        fail("appimage_package " + str(ctx.label) + ": tools must provide exactly one appimagetool")
     runtime = ctx.file._runtime_aarch64 if arch == "aarch64" else ctx.file._runtime_x86_64
 
     image = ctx.actions.declare_file(ctx.label.name + ".AppImage")
@@ -53,7 +49,6 @@ def _appimage_impl(ctx):
 
     args = ctx.actions.args()
     args.add("appimage_packer")
-    args.add(appimagetool[0].dirname)
     args.add(runtime)
     args.add(name)
     args.add(ctx.attr.version)
@@ -63,10 +58,8 @@ def _appimage_impl(ctx):
     args.add(ctx.file.desktop)
     args.add(ctx.file.icon)
     args.add(arch)
-    args.add(TOOL_VERSION)
     args.add(RUNTIME_VERSION)
-    args.add(MKSQUASHFS_VERSION)
-    inputs = [exe, ctx.file.desktop, ctx.file.icon, runtime] + tool_files
+    inputs = [exe, ctx.file.desktop, ctx.file.icon, runtime]
     seen = {}
     for target in ctx.attr.libs:
         for file in target[DefaultInfo].files.to_list():
@@ -89,7 +82,6 @@ def _appimage_impl(ctx):
         mnemonic = "DxAppImage",
         progress_message = "Packaging AppImage " + str(ctx.label),
         use_default_shell_env = False,
-        env = {"LC_ALL": "C", "SOURCE_DATE_EPOCH": "0"},
     )
     return [
         DefaultInfo(files = depset([image, identity])),
@@ -111,7 +103,6 @@ _appimage_package = rule(
         "_build": attr.label(default = "@dx_prebuilt//dx:appimage_packer", executable = True, cfg = "exec"),
         "_runtime_aarch64": attr.label(default = "@dx_appimage_tools//:runtime_aarch64", allow_single_file = True),
         "_runtime_x86_64": attr.label(default = "@dx_appimage_tools//:runtime_x86_64", allow_single_file = True),
-        "_tools": attr.label(doc = "The appimagetool closure.", cfg = "exec", default = "@dx_appimage_tools//:tools"),
     } | single_platform_attrs("appimage_package"),
     cfg = platforms_transition(single = "appimage_package"),
 )
@@ -122,5 +113,5 @@ def appimage_package(name, platforms = [], target_compatible_with = None, **kwar
         name = name,
         platforms = [str(label) for label in platform_labels(platforms)],
         target_compatible_with = _LINUX_ONLY + (target_compatible_with or []),
-        **kwargs
+        **kwargs,
     )

@@ -1,6 +1,9 @@
 package swift
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -70,7 +73,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		MainPhrase: "@main sources",
 		IsStdLib:   IsStdLib,
 		Wrap:       common.WrapImportSet,
-		Tests:      &common.TestSpec{
+		Tests: &common.TestSpec{
 			Kind:     TestKind,
 			IsSource: func(file string) bool { return isSupported(file) && IsTestSource(file) },
 			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedExts) },
@@ -85,14 +88,23 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			r.SetAttr("module_name", ModuleName(r.Name()))
 		}
 		if appKind != "" && ownsEntry(r, entries) {
-			apps = append(apps, appRule(appKind, r.Name()))
+			app := appRule(appKind, r.Name())
+			common.CarryAttr(args.File, app, "entry")
+			apps = append(apps, app)
 		}
+	}
+	libraries := make(map[string]bool)
+	for _, r := range slices.Concat(res.Gen, res.Empty) {
+		libraries[r.Name()] = r.Kind() == LibraryKind
 	}
 	for _, app := range apps {
 		res.Gen = append(res.Gen, app)
 		res.Imports = append(res.Imports, nil)
 	}
-	return res
+	return common.MergeStaleOwned(args, res, appKinds, func(r *rule.Rule) bool {
+		library, generated := strings.CutSuffix(r.Name(), appSuffix)
+		return generated && libraries[library] && common.SameAttrs(args.File, r, appRule(r.Kind(), library))
+	})
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

@@ -1,5 +1,4 @@
 mod references;
-mod root_block;
 mod sync;
 extern crate alloc;
 #[cfg(test)]
@@ -13,174 +12,41 @@ use alloc::collections::{BTreeMap, BTreeSet};
 
 pub use crate::references::dx_paths;
 pub use crate::sync::{SyncError, SyncReport, plan, plan_with, sync, sync_files};
-use dx_config::{DxConfig, SelectionProblem};
+use dx_config::{DxConfig, Selection, SelectionProblem};
+use dx_error::DxError;
 use dx_path::state;
+use serde_json::{Map, Value};
 
 use crate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 
 pub type ShippedConfigs<'configs> = &'configs [(&'configs str, &'configs str)];
 
-pub const POLICY_LABEL: &str = "//.dx:policy";
-
 const CLIPPY_FILES: [&str; 2] = [".clippy.toml", "clippy.toml"];
-
-const FLAGGED_TOOLS: &[(&str, &[&str])] = &[
-    ("actionlint", &[]),
-    ("ansible_lint", &[]),
-    ("bicep", &[]),
-    ("biome", &[]),
-    ("buf", &[]),
-    ("buildifier", &[]),
-    ("capnp", &[]),
-    ("cfn_lint", &[]),
-    ("checkmake", &[]),
-    ("chktex", &[]),
-    ("clang_format", &[]),
-    ("cmakelint", &[]),
-    ("container_structure_test", &[]),
-    ("credo", &[]),
-    ("csharpier", &[]),
-    ("cue", &[]),
-    ("dart", &[]),
-    ("deadnix", &[]),
-    ("detekt", &[]),
-    ("dialyzer", &[]),
-    ("djlint", &[]),
-    ("docstrfmt", &[]),
-    ("dscanner", &[]),
-    ("elvis", &[]),
-    ("erlfmt", &[]),
-    ("eslint", &[]),
-    ("fantomas", &[]),
-    ("flatc", &[]),
-    ("fortitude", &[]),
-    ("fsharplint", &[]),
-    ("gersemi", &[]),
-    ("gofumpt", &[]),
-    ("golint", &["errcheck", "govet", "staticcheck"]),
-    ("google_java_format", &[]),
-    ("gotype", &[]),
-    ("gplint", &[]),
-    ("graphql_eslint", &[]),
-    ("hadolint", &[]),
-    ("hlint", &[]),
-    ("jet", &[]),
-    ("jsonnet_lint", &[]),
-    ("jsonnetfmt", &[]),
-    ("julia_format", &[]),
-    ("julialint", &[]),
-    ("keep_sorted", &[]),
-    ("ktfmt", &[]),
-    ("kubeconform", &["helm"]),
-    ("latexindent", &[]),
-    ("luals", &[]),
-    ("lychee", &[]),
-    ("markdown_check", &[]),
-    ("mbake", &[]),
-    ("mix_format", &[]),
-    ("modfmt", &[]),
-    ("nixfmt", &[]),
-    ("notebook_outputs", &[]),
-    ("ormolu", &[]),
-    ("perlcritic", &[]),
-    ("perltidy", &[]),
-    ("phpcs", &[]),
-    ("phpstan", &[]),
-    ("pkl", &[]),
-    ("pkl_lsp", &[]),
-    ("pmd", &[]),
-    ("prettier", &[]),
-    ("psscriptanalyzer", &[]),
-    ("pydoclint", &[]),
-    ("qmlformat", &[]),
-    ("qmllint", &[]),
-    ("redocly", &[]),
-    ("regal", &[]),
-    ("remark", &[]),
-    ("rubocop", &[]),
-    ("ruff", &[]),
-    ("scalafix", &[]),
-    ("scalafmt", &[]),
-    ("selene", &[]),
-    ("shellcheck", &["actionlint"]),
-    ("shfmt", &[]),
-    ("sorbet", &[]),
-    ("spotbugs", &[]),
-    ("sqlfluff", &[]),
-    ("stylelint", &[]),
-    ("stylua", &[]),
-    ("swift_format", &[]),
-    ("swift_lint", &[]),
-    ("taplo", &[]),
-    ("terraform", &[]),
-    ("tflint", &[]),
-    ("thrift", &[]),
-    ("tinymist", &[]),
-    ("topiary", &[]),
-    ("trivy", &["trivy_config", "trivy_image_config"]),
-    ("ty", &[]),
-    ("typos", &[]),
-    ("typstyle", &[]),
-    ("vale", &[]),
-    ("weeder", &[]),
-    ("xml_check", &[]),
-    ("yamlfmt", &[]),
-    ("yamllint", &[]),
-    ("zanuda", &[]),
-    ("zig_ast_check", &[]),
-    ("zig_fmt", &[]),
-    ("zizmor", &[]),
-];
-
-#[derive(Debug)]
-pub struct RootBuild {
-    pub name: String,
-    pub text: String,
-}
 
 #[derive(Debug)]
 pub struct Inputs {
     pub config: Option<DxConfig>,
     pub families: BTreeSet<String>,
-    pub files: BTreeSet<String>,
     pub repo: String,
-    pub root_build: Option<RootBuild>,
     pub root_files: BTreeSet<String>,
-    pub root_texts: BTreeMap<String, String>,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum GenerateError {
-    #[error("{build}: {source}")]
-    Merge {
-        build: String,
-        source: dx_merge::Error,
-    },
     #[error("no shipped config `{path}`")]
     MissingConfig { path: String },
-    #[error(
-        "{build} exports `{file}` with visibility [{visibility}], which //.dx cannot see; \
-         add \"//.dx:__pkg__\" to that visibility"
-    )]
-    NarrowExport {
-        build: String,
-        file: String,
-        visibility: String,
-    },
-    #[error(
-        "{build} has an exports_files call with a non-literal argument ({argument}); \
-         list its files and visibility as plain strings so dx can read them"
-    )]
-    NonLiteralExport { build: String, argument: String },
-    #[error("{file}: the {tool} reference `{path}` cannot be bound: {problem}")]
-    Reference {
-        tool: String,
-        file: String,
-        path: String,
-        problem: String,
-    },
     #[error(transparent)]
     Selection(#[from] SelectionProblem),
+}
+
+impl From<GenerateError> for DxError {
+    #[inline]
+    fn from(error: GenerateError) -> Self {
+        match error {
+            GenerateError::MissingConfig { .. } => Self::failure(error.to_string()),
+            GenerateError::Selection(problem) => problem.into(),
+        }
+    }
 }
 
 struct Tool<'configs> {
@@ -204,10 +70,6 @@ impl<'configs> Tool<'configs> {
                 })?,
         };
         Ok(Self { config, shipped })
-    }
-
-    fn root_file<'input>(&self, root_files: &'input BTreeSet<String>) -> Option<&'input str> {
-        root_file(self.config, root_files)
     }
 }
 
@@ -239,12 +101,21 @@ pub fn root_file<'input>(
     config: &ToolConfig,
     root_files: &'input BTreeSet<String>,
 ) -> Option<&'input str> {
-    config
-        .files
-        .iter()
-        .filter(|name| config.suffixes.iter().any(|suffix| name.ends_with(suffix)))
-        .find_map(|name| root_files.get(*name))
+    own_files(config)
+        .find_map(|name| root_files.get(name))
         .map(String::as_str)
+}
+
+#[inline]
+pub fn own_files(config: &ToolConfig) -> impl Iterator<Item = &'static str> {
+    config.files.iter().copied().filter(|name| {
+        !name.contains('*') && config.suffixes.iter().any(|suffix| name.ends_with(suffix))
+    })
+}
+
+#[inline]
+pub fn root_config_names() -> impl Iterator<Item = &'static str> {
+    TOOL_CONFIGS.iter().flat_map(own_files).chain(CLIPPY_FILES)
 }
 
 #[inline]
@@ -272,7 +143,7 @@ fn with_named(config: Option<&DxConfig>, families: &BTreeSet<String>) -> BTreeSe
 }
 
 fn selected_tools<'input>(
-    selection: &'input dx_config::Selection,
+    selection: &'input Selection,
     families: &BTreeSet<String>,
 ) -> BTreeSet<&'input str> {
     let mut selected = BTreeSet::new();
@@ -285,7 +156,6 @@ fn selected_tools<'input>(
             .iter()
             .chain(&family.format)
             .chain(&family.typecheck)
-            .chain(&family.audit)
         {
             let _unused1 = selected.insert(tool.as_str());
         }
@@ -319,244 +189,88 @@ pub fn render(
     let selection = dx_config::effective(inputs.config.as_ref())?;
     let detected = with_named(inputs.config.as_ref(), &inputs.families);
     let selected = selected_tools(&selection, &detected);
-    let families: BTreeMap<&str, &dx_config::FamilySelection> = selection
-        .families
-        .iter()
-        .filter(|entry| {
-            let id = &entry.0;
-            detected.contains(*id)
-        })
-        .map(|(id, family)| (id.as_str(), family))
-        .collect();
-    let mut tools: Vec<Tool<'_>> = TOOL_CONFIGS
+    let tools: Vec<Tool<'_>> = TOOL_CONFIGS
         .iter()
         .filter(|config| selected.contains(config.id))
         .map(|config| Tool::new(config, configs))
         .collect::<Result<_, _>>()?;
-    tools.sort_by_key(|tool| tool.config.id);
-
-    let mut out = BTreeMap::new();
-    for tool in &tools {
-        if let Some(base) = base_path(tool.config) {
-            let _unused2 = out.insert(base, tool.shipped.as_bytes().to_vec());
-        }
-    }
-    let bound: Vec<(&Tool<'_>, &str)> = tools
+    let mut out: BTreeMap<String, Vec<u8>> = tools
         .iter()
-        .filter(|tool| !tool.config.suffixes.is_empty())
-        .filter_map(|tool| Some((tool, tool.root_file(&inputs.root_files)?)))
+        .filter_map(|tool| Some((base_path(tool.config)?, tool.shipped.as_bytes().to_vec())))
         .collect();
-    let mut data: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    let mut exports: BTreeSet<&str> = bound
-        .iter()
-        .map(|entry| {
-            let file = &entry.1;
-            *file
-        })
-        .collect();
-    let mut referenced: BTreeSet<String> = BTreeSet::new();
-    for entry in &bound {
-        let (tool, file) = (&entry.0, &entry.1);
-        let Some(text) = inputs.root_texts.get(*file) else {
-            continue;
-        };
-        let mut labels = Vec::new();
-        for reference in references::resolve(tool.config, file, text, &inputs.files)? {
-            labels.push(reference.label);
-            referenced.extend(reference.export);
-        }
-        let _unused4 = data.insert(tool.config.id, labels);
-    }
-    exports.extend(referenced.iter().map(String::as_str));
-    let clippy_toml = tools
-        .iter()
-        .any(|tool| tool.config.kind == "flags")
-        .then(|| {
-            CLIPPY_FILES
-                .iter()
-                .find_map(|name| inputs.root_files.get(*name))
-        })
-        .flatten()
-        .map(String::as_str);
-    exports.extend(clippy_toml);
-    let _unused5 = out.insert(
-        sync::DX_BUILD.to_owned(),
-        dx_build(&inputs.repo, &families, &selection.disabled, &bound, &data).into_bytes(),
-    );
-    let _unused6 = out.insert(
+    let policy = customized_policy(&selection, &dx_config::effective(None)?);
+    let _unused1 = out.insert(
         dx_preset::PRESET_FILE.to_owned(),
-        bazelrc(
-            &inputs.repo,
-            &tools,
-            &selected,
-            &detected,
-            &bound,
-            clippy_toml,
-        )
-        .into_bytes(),
+        bazelrc(inputs, &selection, &detected, &tools, policy.as_ref()).into_bytes(),
     );
-    if let Some((path, text)) = root_block::render(inputs.root_build.as_ref(), &exports)? {
-        let _unused7 = out.insert(path, text.into_bytes());
-    }
     Ok(out)
 }
 
-fn list(items: &[String], indent: usize) -> String {
-    match items {
-        [] => "[]".to_owned(),
-        [one] => format!("[\"{one}\"]"),
-        _ => {
-            let pad = " ".repeat(indent + 4);
-            let body = items.iter().fold(String::new(), |mut out, item| {
-                writeln!(out, "{pad}\"{item}\",").unwrap_or_default();
-                out
-            });
-            format!("[\n{body}{}]", " ".repeat(indent))
-        }
-    }
-}
-
-fn dx_build(
-    repo: &str,
-    families: &BTreeMap<&str, &dx_config::FamilySelection>,
-    disabled: &BTreeSet<String>,
-    bound: &[(&Tool<'_>, &str)],
-    referenced: &BTreeMap<&str, Vec<String>>,
-) -> String {
-    let mut text = String::from(
-        "# gazelle:ignore\n# Generated by dx from dx.toml; dx generate rewrites this file.\n\n",
-    );
-    let symbols = if bound.is_empty() {
-        "\"dx_generated_policy\""
-    } else {
-        "\"dx_generated_policy\", \"dx_tool_config\""
-    };
-    writeln!(
-        text,
-        "load(\"@{repo}//core:defs.bzl\", {symbols})\n\n\
-         package(default_visibility = [\"//visibility:public\"])\n\n\
-         exports_files([\"bazelrc\"])"
-    )
-    .unwrap_or_default();
-    for entry in bound {
-        let (tool, file) = (&entry.0, &entry.1);
-        let data = referenced
-            .get(tool.config.id)
-            .map_or(&[][..], Vec::as_slice);
-        writeln!(
-            text,
-            "\ndx_tool_config(\n    name = \"{id}\",\n    src = \"//:{file}\",",
-            id = tool.config.id
-        )
-        .unwrap_or_default();
-        if !data.is_empty() {
-            writeln!(text, "    data = {},", list(data, 4)).unwrap_or_default();
-        }
-        writeln!(text, "    tool = \"{}\",\n)", tool.config.id).unwrap_or_default();
-    }
-    text.push_str("\ndx_generated_policy(\n    name = \"policy\",\n");
-    if !disabled.is_empty() {
-        let disabled: Vec<String> = disabled.iter().cloned().collect();
-        writeln!(text, "    disabled = {},", list(&disabled, 4)).unwrap_or_default();
-    }
-    text.push_str("    families = {");
-    if families.is_empty() {
-        text.push_str("},\n");
-    } else {
-        text.push('\n');
-        for (id, family) in families {
-            write!(text, "        \"{id}\": {{").unwrap_or_default();
-            let capabilities = [
-                ("audit", &family.audit),
+fn customized_policy(selection: &Selection, defaults: &Selection) -> Option<Value> {
+    let families: Map<String, Value> = selection
+        .families
+        .iter()
+        .filter(|&(id, family)| defaults.families.get(id) != Some(family))
+        .map(|(id, family)| {
+            let capabilities: Map<String, Value> = [
                 ("format", &family.format),
                 ("lint", &family.lint),
                 ("typecheck", &family.typecheck),
-            ];
-            let mut fields: Vec<String> = capabilities
-                .iter()
-                .filter(|entry| !entry.1.is_empty())
-                .map(|entry| {
-                    let (key, tools) = (&entry.0, &entry.1);
-                    format!("            \"{key}\": {},\n", list(tools, 12))
-                })
-                .collect();
-            let empty_capabilities: Vec<String> = capabilities
-                .iter()
-                .filter(|entry| entry.1.is_empty())
-                .map(|entry| (*entry.0).to_owned())
-                .collect();
-            if !empty_capabilities.is_empty() {
-                fields.push(format!(
-                    "            \"disabled\": {},\n",
-                    list(&empty_capabilities, 12)
-                ));
-            }
-            fields.sort();
-            if fields.is_empty() {
-                text.push_str("},\n");
-            } else {
-                writeln!(text, "\n{}        }},", fields.concat()).unwrap_or_default();
-            }
-        }
-        text.push_str("    },\n");
+            ]
+            .into_iter()
+            .filter(|entry| !entry.1.is_empty())
+            .map(|(capability, tools)| (capability.to_owned(), Value::from(tools.clone())))
+            .collect();
+            (id.clone(), Value::from(capabilities))
+        })
+        .collect();
+    let mut policy = Map::new();
+    if !selection.disabled.is_empty() {
+        let disabled: Vec<String> = selection.disabled.iter().cloned().collect();
+        let _unused2 = policy.insert("disabled".to_owned(), Value::from(disabled));
     }
-    text.push_str(")\n");
-    text
+    if !families.is_empty() {
+        let _unused3 = policy.insert("families".to_owned(), Value::from(families));
+    }
+    (!policy.is_empty()).then(|| Value::from(policy))
 }
 
 fn bazelrc(
-    repo: &str,
-    tools: &[Tool<'_>],
-    selected: &BTreeSet<&str>,
+    inputs: &Inputs,
+    selection: &Selection,
     detected: &BTreeSet<String>,
-    bound: &[(&Tool<'_>, &str)],
-    clippy_toml: Option<&str>,
+    tools: &[Tool<'_>],
+    policy: Option<&Value>,
 ) -> String {
-    let mut text = dx_preset::render_with(repo, Some(true));
-    writeln!(text, "\n# The workspace policy dx generates from dx.toml.\ncommon --@{repo}//config:workspace={POLICY_LABEL}").unwrap_or_default();
-    if !bound.is_empty() {
-        text.push_str("\n# The workspace tool configs.\n");
-        for entry in bound {
-            let id = entry.0.config.id;
-            writeln!(text, "common --@{repo}//config:config_{id}=//.dx:{id}").unwrap_or_default();
-        }
-    }
-    let off: Vec<&str> = FLAGGED_TOOLS
-        .iter()
-        .filter(|entry| {
-            let (tool, runners) = (&entry.0, &entry.1);
-            !selected.contains(tool) && !runners.iter().any(|runner| selected.contains(runner))
-        })
-        .map(|entry| {
-            let tool = &entry.0;
-            *tool
-        })
+    let repo = &inputs.repo;
+    let mut text = dx_preset::render(repo);
+    let families: Vec<&str> = selection
+        .families
+        .keys()
+        .filter(|id| detected.contains(*id))
+        .map(String::as_str)
         .collect();
-    if !off.is_empty() {
-        text.push_str("\n# The tools no family runs.\n");
-        for tool in off {
-            writeln!(
-                text,
-                "common --@{repo}//config:tool_{tool}=@{repo}//config:off_tool"
-            )
-            .unwrap_or_default();
-        }
-    }
-    for tool in tools.iter().filter(|tool| tool.config.kind == "flags") {
-        writeln!(text, "\n# The {} config.", tool.config.id).unwrap_or_default();
-        let lines = tool
-            .shipped
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty() && *line != "-Dwarnings");
-        for line in lines.chain(["-Dwarnings"]) {
-            writeln!(text, "common --@{repo}//config:clippy_flag={line}").unwrap_or_default();
-        }
-    }
-    if let Some(file) = clippy_toml {
+    writeln!(
+        text,
+        "\n# The families dx detects and dx.toml names.\ncommon --repo_env=DX_FAMILIES={}",
+        families.join(",")
+    )
+    .unwrap_or_default();
+    if let Some(policy) = policy {
         writeln!(
             text,
-            "\n# The workspace clippy config.\ncommon --@{repo}//config:clippy_toml=//:{file}"
+            "\n# The families dx.toml changes.\ncommon '--repo_env=DX_POLICY={policy}'"
+        )
+        .unwrap_or_default();
+    }
+    if tools.iter().any(|tool| tool.config.kind == "flags")
+        && CLIPPY_FILES
+            .iter()
+            .any(|name| inputs.root_files.contains(*name))
+    {
+        writeln!(
+            text,
+            "\n# The workspace clippy config.\ncommon --@{repo}//config:clippy_toml=@{repo}//config:workspace_clippy_toml"
         )
         .unwrap_or_default();
     }
@@ -567,9 +281,9 @@ fn bazelrc(
             text.push('\n');
         }
     }
-    if dx_families::rust_settings_off(detected.iter().map(String::as_str)) {
-        text.push_str(&dx_preset::render_rust_off());
-    }
+    text.push_str(&dx_preset::render_build_settings_off(
+        &dx_families::build_settings_off(detected.iter().map(String::as_str)),
+    ));
     if dx_families::cc_toolchains_off(detected.iter().map(String::as_str)) {
         text.push_str(&dx_preset::render_cc_off(repo));
     }

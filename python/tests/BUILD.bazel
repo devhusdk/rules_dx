@@ -1,4 +1,6 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@pythons_hub//:versions.bzl", "PYTHON_VERSIONS")
+load("@rules_py//py:defs.bzl", "py_binary")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
@@ -17,7 +19,9 @@ load(":fuzz_gate_tests.bzl", "python_fuzz_gate_tests")
 load(":runtime_tests.bzl", "python_runtime_unit_tests")
 load(":sdist_cargo_vendor.bzl", "parse_cargo_lock", "parse_uv_lock_sdist")
 load(":soabi_tests.bzl", "resolved_py_cc_toolchain", "soabi_resolution_tests", "soabi_test")
+load(":stdlib_bytecode_tests.bzl", "precompiled_stdlib_test", "stdlib_bytecode_digest", "written_bytecode_test")
 load(":ty_search_tests.bzl", "ty_search_unit_tests")
+load(":wheel_platform_tests.bzl", "wheel_platform_tests")
 
 # gazelle:dx_ignore_import python rpds
 # gazelle:resolve python pytest @dx_pypi_fixtures//pytest
@@ -63,6 +67,51 @@ python_test(
 )
 
 python_test(
+    name = "stdlib_bytecode_test",
+    size = "small",
+    srcs = ["stdlib_bytecode_test.py"],
+    main = "stdlib_bytecode_test.py",
+    runner = "plain",
+)
+
+py_binary(
+    name = "stdlib_bytecode_digest",
+    srcs = ["stdlib_bytecode_digest.py"],
+    main = "stdlib_bytecode_digest.py",
+)
+
+precompiled_stdlib_test(
+    name = "precompiled_stdlib_test",
+    size = "small",
+    target_under_test = ":stdlib_bytecode_digest",
+)
+
+written_bytecode_test(
+    name = "written_bytecode_test",
+    size = "small",
+    fetched = "@python_x86_64_unknown_linux_gnu//:files",
+    target_under_test = "@dx_used_python//:files",
+)
+
+stdlib_bytecode_digest(
+    name = "stdlib_bytecode_linux_x86_64",
+    interpreter = "@python_x86_64_unknown_linux_gnu//:files",
+)
+
+stdlib_bytecode_digest(
+    name = "stdlib_bytecode_windows_x86_64",
+    interpreter = "@python_x86_64_pc_windows_msvc//:files",
+)
+
+write_source_files(
+    name = "update_stdlib_bytecode",
+    files = {
+        "stdlib_bytecode_linux_x86_64.sha256": ":stdlib_bytecode_linux_x86_64",
+        "stdlib_bytecode_windows_x86_64.sha256": ":stdlib_bytecode_windows_x86_64",
+    },
+)
+
+python_test(
     name = "temp_dir_test",
     size = "small",
     srcs = ["temp_dir_test.py"],
@@ -93,14 +142,14 @@ cc_toolchain_test(
         size = "small",
         soabi = soabi,
         target_compatible_with = platform_constraints(host),
-        target_under_test = "@dx_python_toolchains//:python_3_12_{}_py_cc_toolchain".format(repo),
+        target_under_test = "@dx_python_toolchains//:py_cc_{}".format(host),
     )
-    for name, host, repo, soabi in [
-        ("linux_x86_64", "linux_x86_64", "x86_64_unknown_linux_gnu", "cpython-312-x86_64-linux-gnu"),
-        ("linux_aarch64", "linux_arm64", "aarch64_unknown_linux_gnu", "cpython-312-aarch64-linux-gnu"),
-        ("darwin_arm64", "macos_arm64", "aarch64_apple_darwin", "cpython-312-darwin"),
-        ("windows_x86_64", "windows_x86_64", "x86_64_pc_windows_msvc", "cp312-win_amd64"),
-        ("windows_aarch64", "windows_arm64", "aarch64_pc_windows_msvc", "cp312-win_arm64"),
+    for name, host, soabi in [
+        ("linux_x86_64", "linux_x86_64", "cpython-312-x86_64-linux-gnu"),
+        ("linux_aarch64", "linux_arm64", "cpython-312-aarch64-linux-gnu"),
+        ("darwin_arm64", "macos_arm64", "cpython-312-darwin"),
+        ("windows_x86_64", "windows_x86_64", "cp312-win_amd64"),
+        ("windows_aarch64", "windows_arm64", "cp312-win_arm64"),
     ]
 ]
 
@@ -134,7 +183,7 @@ rust_test(
     name = "interpreter_dylibs_test",
     size = "small",
     srcs = ["interpreter_dylibs_test.rs"],
-    data = ["@python_3_12_aarch64_apple_darwin//:files"],
+    data = ["@python_aarch64_apple_darwin//:files"],
     target_compatible_with = platform_constraints("macos_arm64"),
     deps = [
         "//tools/testing:dx_testing",
@@ -163,7 +212,7 @@ ide_acquisition_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -173,7 +222,10 @@ real_source_target(
         "sdist_cargo_vendor.bzl",
         "sdist_cargo_vendor_extension.bzl",
         "soabi_tests.bzl",
+        "stdlib_bytecode_repo.bzl",
+        "stdlib_bytecode_tests.bzl",
         "ty_search_tests.bzl",
+        "wheel_platform_tests.bzl",
         "exec_python_version_tests.bzl",
         "exec_tools_tests.bzl",
     ],
@@ -195,6 +247,7 @@ test_suite(
         "//python/tests/fixtures/fuzz:parse_fuzz_attrs",
         "//python/tests/fixtures/fuzz:parse_fuzz_run_test",
         "//python/tests/fixtures/no_srcs:api_sources_test",
+        "//python/tests/fixtures/windows_venv:ctrl_break_test",
         "//python/tests/fixtures/windows_venv:launch_test",
         "//python/tests/fixtures/windows_venv:regular_files_test",
     ],
@@ -232,9 +285,9 @@ dx_wrapper_contract_tests(
     size = "small",
     extra_checks = [
         expect_equal(
-            "rules_python registers hub toolchains for 3.12 only",
-            PYTHON_VERSIONS,
-            ["3.12.16"],
+            "PYTHON_VERSION is the only version rules_python has available",
+            [version.rpartition(".")[0] for version in PYTHON_VERSIONS],
+            [PYTHON_VERSION],
         ),
         expect_equal(
             "main rejection names pytest",
@@ -432,5 +485,7 @@ exec_python_version_test(
     size = "small",
     target_under_test = ":python_version_exec_tool",
 )
+
+wheel_platform_tests(name = "wheel_platform")
 
 module_srcs(name = "module_srcs")

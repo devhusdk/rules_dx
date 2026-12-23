@@ -7,7 +7,7 @@ load("//core:cells.bzl", "compat_cases")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform.bzl", "platforms_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_without_cpu_tags")
-load("//core:wrapper.bzl", "dx_forwarded_test_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
+load("//core:wrapper.bzl", "dx_forwarded_test_kwargs", "dx_platform_kwargs", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_upstream", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_without_warnings_attr", "dx_wrap_forward_kwargs", "dx_wrap_upstream_kwargs")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint")
 load(":defs.bzl", "RUST_SOURCE_EXTS", "RUST_SOURCE_SPECS", "rust_allow_unsafe_code", "rust_crate_name", "rust_libstdcxx_upstream")
 load(":edition.bzl", "RUST_EDITION")
@@ -165,7 +165,7 @@ def rust_wasm_bindgen_binary(
     kwargs["deps"] = _with_wasm_bindgen(name + "_wasm_bindgen", kwargs.get("deps"), private)
     _rust_binary(
         name = upstream,
-        **dx_wrap_upstream_kwargs(rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = True), srcs)
+        **dx_wrap_upstream_kwargs(rust_libstdcxx_upstream(dict(kwargs, crate_name = rust_crate_name(name, crate_name), edition = edition), link = True), srcs),
     )
     _rust_wasm_input(name = wasm_input, wasm_file = upstream, **private)
     _rust_wasm_bindgen(name = bindgen, wasm_file = wasm_input, target = "web", out_name = name, **private)
@@ -175,7 +175,7 @@ def rust_wasm_bindgen_binary(
         upstream = bindgen,
         wasm_file = wasm_input,
         visibility = visibility,
-        **dx_wrap_forward_kwargs(kwargs)
+        **dx_wrap_forward_kwargs(kwargs),
     )
 
 _TEST_BROWSER = str(Label("//rust/private/toolchain:test_browser"))
@@ -249,20 +249,20 @@ _rust_wasm_bindgen_browser_test = rule(
     } | dx_run_env_attrs() | dx_test_cpu_attr(),
 )
 
-_FORWARDER_ONLY_KWARGS = ("tags", "timeout", "shard_count", "size", "local", "flaky", "args", "env", "env_inherit")
+_FORWARDER_ONLY_KWARGS = ("tags", "timeout", "shard_count", "size", "local", "flaky", "args", "env", "env_inherit", "target_compatible_with")
 
 def _rust_browser_test(name, wasm, **kwargs):
     """Runs the bundle under a managed, platform-qualified browser."""
     forward = dx_forwarded_test_kwargs(kwargs)
     forward.setdefault("size", "medium")
-    upstream = {k: v for k, v in kwargs.items() if k not in _FORWARDER_ONLY_KWARGS}
+    upstream = {k: v for k, v in dx_without_platform_kwargs(kwargs).items() if k not in _FORWARDER_ONLY_KWARGS}
     user_tags = forward.pop("tags", [])
     _rust_wasm_bindgen_test(
         name = name + "_upstream",
         wasm = wasm,
         tags = dx_upstream_tags(user_tags),
         visibility = ["//visibility:private"],
-        **{k: v for k, v in upstream.items() if k != "visibility"}
+        **{k: v for k, v in upstream.items() if k != "visibility"},
     )
     compatible_with = _browser_compatible_with(kwargs)
     rust_browser_crate(
@@ -280,9 +280,8 @@ def _rust_browser_test(name, wasm, **kwargs):
         browser = select(_BROWSER_CELLS | {"//conditions:default": ""}),
         tags = dx_without_cpu_tags(user_tags),
         test_cpu = dx_test_cpu(forward["size"], user_tags),
-        target_compatible_with = compatible_with,
         visibility = kwargs.get("visibility"),
-        **forward
+        **(forward | dx_platform_kwargs(dict(kwargs, target_compatible_with = compatible_with))),
     )
 
 def rust_wasm_bindgen_test(
@@ -314,7 +313,7 @@ def rust_wasm_bindgen_test(
             tags = dx_upstream_tags(None),
             visibility = ["//visibility:private"],
             target_compatible_with = kwargs.get("target_compatible_with"),
-            **binary
+            **binary,
         )
         crate = ":" + name + "_crate"
     elif "lint_config" in kwargs:

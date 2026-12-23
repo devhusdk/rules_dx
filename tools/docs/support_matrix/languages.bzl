@@ -1,8 +1,8 @@
 """The language list behind docs/support-matrix.md."""
 
+load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//cc/private/toolchain:pins.bzl", "GCC_VERSION", "LLVM_CLANG_VERSION")
 load("//core:platform.bzl", "PLATFORM_LABELS")
-load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/modules:platforms.bzl", TABLE = "PLATFORMS")
 load("//core/platforms:limits.bzl", "LIMITS")
@@ -343,6 +343,7 @@ LANGUAGES = [
         bench = "java_bench",
         fuzz = "java_fuzz_test",
         deps = "`maven`",
+        unmanaged_reason = "`maven_install.json` is the supported lock file",
         doc = struct(tool = "javadoc", shard = "java_doc_shard"),
         dead_code = ["pmd UnusedLocalVariable, UnusedPrivateField, UnusedPrivateMethod, UnusedFormalParameter"],
     ),
@@ -351,6 +352,7 @@ LANGUAGES = [
         bench = "javascript_bench",
         fuzz = "javascript_fuzz_test",
         deps = "`npm`",
+        unmanaged_reason = "pnpm is the supported manager",
         doc = struct(tool = "typedoc", shard = "javascript_doc_shard"),
         dead_code = ["eslint no-unused-vars"],
     ),

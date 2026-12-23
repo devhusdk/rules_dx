@@ -1,8 +1,6 @@
 """Validation of the Apple provisioning attributes."""
 
-visibility(["//apple/private/bundle", "//apple/private/ios", "//apple/private/macos"])
-
-XCODE_LINEAGE = "16."
+visibility(["//apple/private/bundle", "//apple/private/ios", "//apple/private/xcode"])
 
 def _numbers(version):
     parts = version.split(".")

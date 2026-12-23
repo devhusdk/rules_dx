@@ -1,17 +1,17 @@
 """Writes the support matrix facts JSON from the language list and the quality registry."""
 
+load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS", "cc_compiler_identity")
 load("//cc/private/toolchain:pins.bzl", "CC_COMPILER_VERSIONS")
-load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
-load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
-load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
+load("//core/modules:platforms.bzl", "GLIBC_FLOOR", "HOST_GLIBC_FLOOR")
+load("//core/quality:adapters.bzl", "NOT_APPLICABLE", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "family_tools")
 load("//core/quality:support.bzl", "SUPPORT_RECORDS")
+load("//qt/private/toolchain:pins.bzl", QT_IDENTITIES = "IDENTITIES")
+load("//tools/docs/languages:pages.bzl", "LANGUAGE_TITLES")
 load("//tools/testing/conformance:defs.bzl", "ConformanceManifestInfo")
 load(":languages.bzl", "API_COMPAT_TOOLS", "BENCH", "COMPILER_BLOCKERS", "COMPILER_PLATFORM_PROBES", "COMPILER_PROBES", "DEAD_CODE", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "LANGUAGES", "LIMITED_RULES", "NOT_LANGUAGES", "PLATFORMS", "PLATFORM_NOT_APPLICABLE", "ROWS", "SECTIONS", "TARGET_PLATFORMS", "UNSUPPORTED_HOSTS")
 
 visibility("private")
-
-_CAPABILITIES = ["lint", "format", "typecheck"]
 
 _ROW_KEYS = ["compiler", "families", "name", "section", "title", "workflows"]
 
@@ -38,20 +38,21 @@ def _dead_code(row):
         return []
     return None
 
+def _release(version):
+    return [int(part) for part in version.split(".")]
+
+def _host_glibc_exceptions():
+    """Returns the glibc that each Qt quality tool needs per platform, where it is newer than the host floor."""
+    needs = {}
+    for platform, identity in QT_IDENTITIES.items():
+        if identity and identity.min_runtime.startswith("glibc-"):
+            glibc = identity.min_runtime.removeprefix("glibc-")
+            if _release(glibc) > _release(HOST_GLIBC_FLOOR):
+                needs[platform] = glibc
+    return {tool: needs for tool in ["qmlformat", "qmllint"]} if needs else {}
+
 def _quality():
-    families = {}
-    for family in REAL_CLASS_TO_FAMILY.values():
-        families[family] = {capability: {} for capability in _CAPABILITIES}
-    for tool, capabilities in REAL_ADAPTERS.items():
-        for capability, classes in capabilities.items():
-            if capability not in _CAPABILITIES:
-                continue
-            for class_id in classes:
-                families[REAL_CLASS_TO_FAMILY[class_id]][capability][tool] = True
-    return {
-        family: {capability: sorted(tools[capability].keys()) for capability in _CAPABILITIES}
-        for family, tools in families.items()
-    }
+    return family_tools(REAL_ADAPTERS, REAL_CLASS_TO_FAMILY)
 
 def _identity(row):
     if "compiler" not in row:
@@ -183,6 +184,8 @@ def support_matrix_facts_dict():
         "dependencies": DEPENDENCIES,
         "fuzz": FUZZ,
         "glibc_floor": GLIBC_FLOOR,
+        "host_glibc_exceptions": _host_glibc_exceptions(),
+        "host_glibc_floor": HOST_GLIBC_FLOOR,
         "limited_rules": LIMITED_RULES,
         "not_applicable": NOT_APPLICABLE,
         "not_languages": sorted(NOT_LANGUAGES),
@@ -198,6 +201,7 @@ def support_matrix_facts_dict():
                 "families": row.get("families", [row["name"]]),
                 "identity": _identity(row),
                 "name": row["name"],
+                "page": "languages/%s.md" % row["name"] if row["name"] in LANGUAGE_TITLES else None,
                 "section": row["section"],
                 "title": row["title"],
                 "workflows": row.get("workflows", []),

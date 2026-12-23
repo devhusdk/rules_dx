@@ -71,9 +71,24 @@ def site_unit_tests(name):
                 "# Summary\n\n- [rules_dx](README.md)\n# Quickstart\n- [One](docs/README.md)\n# CI\n- [Two](docs/github-ci.md)\n",
             ),
             expect_equal(
-                "the generated landing page links every section",
-                mdbook_index_text(_BOOK),
-                "# rules_dx\n\nIntro.\n\n- [Quickstart](docs/README.md)\n- [CI](docs/github-ci.md)\n",
+                "a nested page is indented under the previous top-level page",
+                mdbook_summary_text([
+                    mdbook_index("rules_dx", "Intro."),
+                    mdbook_section("Commands"),
+                    mdbook_page("Overview", "docs/README.md", "//docs:README.md"),
+                    mdbook_page("One", "docs/one.md", "//docs:one.md", nested = True),
+                    mdbook_page("Two", "docs/two.md", "//docs:two.md", nested = True),
+                    mdbook_page("After", "docs/after.md", "//docs:after.md"),
+                ]),
+                "# Summary\n\n- [rules_dx](README.md)\n# Commands\n- [Overview](docs/README.md)\n    - [One](docs/one.md)\n    - [Two](docs/two.md)\n- [After](docs/after.md)\n",
+            ),
+            expect_equal(
+                "the generated landing page names every top-level page of each section",
+                mdbook_index_text(_BOOK + [
+                    mdbook_page("Child", "docs/child.md", "//docs:child.md", nested = True),
+                    mdbook_page("Three", "docs/three.md", "//docs:three.md"),
+                ]),
+                "# rules_dx\n\nIntro.\n\n- **Quickstart:** [One](docs/README.md)\n- **CI:** [Two](docs/github-ci.md), [Three](docs/three.md)\n",
             ),
             expect_equal(
                 "an API title closes the summary with its own part",
@@ -94,7 +109,7 @@ def site_unit_tests(name):
                 ],
                 [
                     False,
-                    ["- [CI](docs/github-ci.md)", "- [API Reference](api.md)", ""],
+                    ["- **CI:** [Two](docs/github-ci.md)", "- [API Reference](api.md)", ""],
                 ],
             ),
             expect_equal(
@@ -126,6 +141,22 @@ def site_unit_tests(name):
                     mdbook_page("Two", "docs/README.md", "//docs:github-ci.md"),
                 ]),
                 ["docs_site: route 'docs/README.md' is declared twice, by One and Two"],
+            ),
+            expect_equal(
+                "a nested page needs a top-level page before it in its own section",
+                mdbook_chapters_error([
+                    mdbook_index("rules_dx", "Intro."),
+                    mdbook_page("Before", "docs/before.md", "//docs:before.md", nested = True),
+                    mdbook_section("Start"),
+                    mdbook_page("One", "docs/one.md", "//docs:one.md"),
+                    mdbook_page("Child", "docs/child.md", "//docs:child.md", nested = True),
+                    mdbook_section("Commands"),
+                    mdbook_page("Orphan", "docs/orphan.md", "//docs:orphan.md", nested = True),
+                ]),
+                [
+                    "docs_site: nested route 'docs/before.md' has no top-level page before it in its section",
+                    "docs_site: nested route 'docs/orphan.md' has no top-level page before it in its section",
+                ],
             ),
             expect_equal(
                 "a section without a page is rejected",
@@ -200,7 +231,7 @@ def site_user_file_tests(name, summary, index):
         name = name,
         mode = "execution",
         file_checks = {
-            summary: "# Command Reference\n# API Reference\n",
-            index: "# rules_dx\n- [API Reference](api.md)\n",
+            summary: "# API reference\n",
+            index: "# rules_dx\n- [API reference](api.md)\n",
         },
     )

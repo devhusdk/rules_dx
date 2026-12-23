@@ -1,0 +1,10 @@
+load("@rules_dx//d:defs.bzl", "d_binary")
+
+d_binary(
+    name = "main",
+    srcs = ["main.d"],
+    string_srcs = [
+        "gone.txt",
+        ":version",
+    ],
+)

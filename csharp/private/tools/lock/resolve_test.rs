@@ -100,24 +100,89 @@ NUGET
     }
 
     #[test]
-    fn another_source_fails() {
-        let dir = set(
-            "source https://example.com/v3/index.json\nnuget Beta\n",
-            STATE,
-        );
-        let error = lock(dir.path(), &Registry::new()).expect_err("refused");
-        assert_eq!(
-            error.to_string(),
-            "paket.dependencies: source https://example.com/v3/index.json is not https://api.nuget.org/v3/index.json"
-        );
+    fn a_manifest_that_cannot_be_locked_says_why() {
+        for (manifest, want) in [
+            (
+                "source https://example.com/v3/index.json\nnuget Beta\n",
+                "source https://example.com/v3/index.json is not https://api.nuget.org/v3/index.json",
+            ),
+            (
+                "group tools\nnuget Beta\ngroup Tools\n",
+                "group Tools is named twice",
+            ),
+            (
+                "github owner/repo\n",
+                "a `github` dependency has no NuGet archive",
+            ),
+            (
+                "group tools\n  git https://example.com/repo\n",
+                "a `git` dependency has no NuGet archive",
+            ),
+            (
+                "clitool dotnet-tool\n",
+                "a `clitool` dependency has no NuGet archive",
+            ),
+        ] {
+            let dir = set(manifest, STATE);
+            let error = lock(dir.path(), &Registry::new()).expect_err(manifest);
+            assert_eq!(error.to_string(), format!("paket.dependencies: {want}"));
+        }
     }
 
     #[test]
-    fn a_github_section_fails() {
-        let error = lock_groups("GITHUB\n  remote: owner/repo\n").expect_err("refused");
+    fn a_state_that_cannot_be_read_names_the_line() {
+        for (state, want) in [
+            (
+                "GITHUB\n  remote: owner/repo\n",
+                "line 1: a GITHUB section has no NuGet archive",
+            ),
+            (
+                "NUGET\n  remote: https://example.com/v3/index.json\n",
+                "line 2: remote https://example.com/v3/index.json is not https://api.nuget.org/v3/index.json",
+            ),
+            (
+                "NUGET\n\n    Beta 2.0.0\n",
+                "line 3: \"Beta 2.0.0\" is no package",
+            ),
+            (
+                "NUGET\n      Gamma (>= 1.0)\n",
+                "line 2: a dependency before its package",
+            ),
+            ("NUGET\n     Beta (2.0.0)\n", "line 2: unexpected indent 5"),
+        ] {
+            let error = lock_groups(state).expect_err(state);
+            assert_eq!(error.to_string(), want);
+        }
+    }
+
+    #[test]
+    fn a_dependency_goes_to_the_package_above_it_in_its_own_group() {
+        let groups = lock_groups(STATE).expect("groups");
+        let summary: Vec<(&str, &str, &str, &[String])> = groups
+            .iter()
+            .flat_map(|(group, packages)| {
+                packages.iter().map(|package| {
+                    (
+                        group.as_str(),
+                        package.name.as_str(),
+                        package.version.as_str(),
+                        package.deps.as_slice(),
+                    )
+                })
+            })
+            .collect();
         assert_eq!(
-            error.to_string(),
-            "line 1: a GITHUB section has no NuGet archive"
+            summary,
+            [
+                ("main", "Alpha.Core", "1.2.0", &[][..]),
+                (
+                    "main",
+                    "Beta",
+                    "2.0.0",
+                    &["Alpha.Core".to_owned(), "Gamma".to_owned()][..]
+                ),
+                ("tools", "Alpha.Core", "1.2.0", &[][..]),
+            ]
         );
     }
 
@@ -132,14 +197,18 @@ NUGET
 
     #[test]
     fn each_group_takes_its_framework_restriction() {
-        let frameworks = manifest_frameworks(MANIFEST);
-        assert_eq!(
-            frameworks.get("main").map(Vec::as_slice),
-            Some(["net10.0".to_owned()].as_slice())
+        let frameworks = manifest_frameworks(
+            "framework: net10.0, >= net8.0,net10.0\n\ngroup tools\n  framework: net9.0\n\ngroup docs\n  nuget Beta\n",
         );
         assert_eq!(
-            frameworks.get("tools").map(Vec::as_slice),
-            Some(["net10.0".to_owned()].as_slice())
+            frameworks.into_iter().collect::<Vec<_>>(),
+            [
+                (
+                    "main".to_owned(),
+                    vec!["net10.0".to_owned(), "net8.0".to_owned()]
+                ),
+                ("tools".to_owned(), vec!["net9.0".to_owned()]),
+            ]
         );
     }
 
@@ -187,6 +256,44 @@ NUGET
                 }]
                 .as_slice()
             )
+        );
+    }
+
+    #[test]
+    fn a_tool_command_without_a_field_says_which() {
+        for (command, want) in [
+            ("EntryPoint=\"Tool.dll\" Runner=\"dotnet\"", "Name"),
+            ("Name=\"tool\" Runner=\"dotnet\"", "EntryPoint"),
+            ("Name='tool' EntryPoint='Tool.dll'", "Runner"),
+        ] {
+            let bytes = archive(&[
+                ("Tool.nuspec", "<packageType name=\"DotnetTool\" />"),
+                (
+                    "tools/net10.0/any/DotnetToolSettings.xml",
+                    &format!("<Commands><Command {command} /></Commands>"),
+                ),
+            ]);
+            let error = tools(&bytes).expect_err(want);
+            assert_eq!(
+                error.to_string(),
+                format!("tools/net10.0/any/DotnetToolSettings.xml: a Command without {want}")
+            );
+        }
+    }
+
+    #[test]
+    fn a_package_provides_the_assemblies_of_every_framework_once() {
+        let bytes = archive(&[
+            ("lib/net8.0/Zeta.dll", ""),
+            ("lib/net10.0/Zeta.dll", ""),
+            ("lib/net10.0/Alpha.Core.DLL", ""),
+            ("lib/net10.0/Alpha.Core.xml", ""),
+            ("ref/net10.0/Reference.dll", ""),
+            ("tools/net10.0/any/Tool.dll", ""),
+        ]);
+        assert_eq!(
+            assemblies(&bytes).expect("assemblies"),
+            ["Alpha.Core", "Zeta"]
         );
     }
 

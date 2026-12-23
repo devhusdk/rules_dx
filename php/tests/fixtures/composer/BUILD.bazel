@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("@rules_dx//php:defs.bzl", "php_binary", "php_library", "php_test")
 load("@rules_dx//php/private:defs.bzl", "PHP_COMPATIBLE_WITH")
 load("@rules_dx//php/private:php.bzl", "php_autoload_tree")
@@ -35,6 +36,17 @@ php_library(
     deps = [
         ":factory",
         "@php_fixture_vendor//symfony/deprecation-contracts",
+    ],
+)
+
+php_library(
+    name = "factory_type_dirty",
+    testonly = True,
+    srcs = ["src/Fixture/FactoryTypeDirty.php"],
+    tags = ["manual"],
+    deps = [
+        "@php_fixture_vendor//psr/http-factory",
+        "@php_fixture_vendor//psr/http-message",
     ],
 )
 
@@ -91,8 +103,14 @@ php_test(
 ]
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+)
+
+dx_lock_check(
+    name = "composer_php.tests.fixtures.composer_lock_check",
+    ecosystem = "composer",
+    set = "composer_php.tests.fixtures.composer",
 )

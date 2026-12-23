@@ -1,9 +1,10 @@
 Upstream: none (rules_dx only: rules_dx owns the flutter toolchain types and registers the default SDK toolchains through //flutter/private/toolchain)
+Why: rules_flutter registers `@flutter_toolchains//:all` only as a dev dependency and its toolchain types are aliases to `@rules_dx//flutter/private/toolchain`, which registers the toolchains of the default SDK, gated on `@rules_flutter//flutter:sdk`, an alias of the flag in `@rules_dx//flutter/private/toolchain`; a build without Flutter targets does not fetch the rules_flutter archive. A build that names another SDK with the flag fails and names `register_toolchains` unless the root module registers `@flutter_toolchains//:all`; so does a root module that chooses another SDK with `flutter.use_sdk`, because the hub then makes the `default.`-prefixed targets the wrappers name fail instead of serving the release. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
-@@ -162,7 +162,10 @@ flutter_outline.toolchain(
+@@ -163,7 +163,10 @@ flutter_outline.toolchain(
  flutter_pub = use_extension("//flutter/pub:extensions.bzl", "pub")
  use_repo(flutter_pub, "flutter_gen_l10n", "flutter_pub_android_maven", "flutter_pub_apple_app_settings")
  

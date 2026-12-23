@@ -19,7 +19,7 @@ _floor_test = target_test(_level_impl, attrs = _attrs)
 _selected_test = target_test(
     _level_impl,
     attrs = _attrs,
-    config_settings = {str(Label("//android:api_level")): 34},
+    config_settings = {str(Label("//platforms:android_api_level")): 34},
 )
 
 def _apk_set_action_impl(env, _actions):

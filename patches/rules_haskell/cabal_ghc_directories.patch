@@ -1,0 +1,45 @@
+Let a toolchain name the directories that hold GHC's libdir, and list those as inputs of Cabal actions and of runghc, whose sandboxes otherwise link every file of GHC twice. Without the attribute they list the files as before.
+Upstream: held (tweag/rules_haskell)
+--- a/haskell/cabal.bzl
++++ b/haskell/cabal.bzl
+@@ -405,7 +405,7 @@ def _prepare_cabal_inputs(
+         package_databases = [p.path for p in package_databases.to_list()],
+     )
+ 
+-    ghc_files = hs.toolchain.bindir + hs.toolchain.libdir
++    ghc_files = hs.toolchain.bindir + hs.toolchain.libdir_inputs
+     if generate_haddock:
+         ghc_files.extend(hs.toolchain.docdir)
+ 
+--- a/haskell/private/runghc.bzl
++++ b/haskell/private/runghc.bzl
+@@ -49,7 +49,7 @@ subprocess.run([ghc_location] + sys.argv[1:], check=True)
+     return [DefaultInfo(
+         executable = runghc_wrapper_file,
+         runfiles = ctx.runfiles(
+-            files = [runghc_wrapper_file, hs_toolchain.tools.runghc, hs_toolchain.cc_wrapper.executable] + hs_toolchain.bindir + hs_toolchain.libdir,
++            files = [runghc_wrapper_file, hs_toolchain.tools.runghc, hs_toolchain.cc_wrapper.executable] + hs_toolchain.bindir + hs_toolchain.libdir_inputs,
+             transitive_files = hs_toolchain.cc_wrapper.runfiles.files,
+         ),
+     )]
+--- a/haskell/toolchain.bzl
++++ b/haskell/toolchain.bzl
+@@ -440,6 +440,7 @@ def _haskell_toolchain_impl(ctx):
+             tools = struct(**tools_struct_args),
+             bindir = ctx.files.tools,
+             libdir = libdir,
++            libdir_inputs = ctx.files.libdir_directories or libdir,
+             libdir_path = libdir_path,
+             docdir = docdir,
+             docdir_path = docdir_path,
+@@ -488,6 +489,10 @@ common_attrs = {
+     "libdir": attr.label_list(
+         doc = "The files contained in GHC's libdir that Bazel should track. C.f. `ghc --print-libdir`. Do not specify this for a globally installed GHC distribution, e.g. a Nix provided one. One of `libdir` or `libdir_path` is required.",
+     ),
++    "libdir_directories": attr.label_list(
++        allow_files = True,
++        doc = "Directories that together hold the files of `libdir`. Cabal actions list them as inputs instead of every file, so that a sandbox links a few directories instead of thousands of files. Bazel stages everything in them, so keep GHC's profiling files in a directory of their own and list that one only in the compilation mode `dbg`.",
++    ),
+     "libdir_path": attr.string(
+         doc = "The absolute path to GHC's libdir. C.f. `ghc --print-libdir`. Specify this if `libdir` is left empty. One of `libdir` or `libdir_path` is required.",
+     ),

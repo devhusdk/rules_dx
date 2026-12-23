@@ -1,7 +1,7 @@
 """Lint and format subjects of the Qt conformance suite, built for the Qt platform of the host."""
 
 load("//cc/private/quality:cc.bzl", "real_cc_format_aspect", "real_cc_lint_aspect")
-load("//core/quality/testdata:config_subject.bzl", "config_subject_rule")
+load("//core/testing:config_subject.bzl", "config_subject_rule")
 load("//qt/private:platform.bzl", "QT_PLATFORM_TRANSITION")
 
 visibility("private")

@@ -7,7 +7,9 @@ use dx_exec_docs::{PreviewServer, RunningPreview, execute_docs_with};
 use dx_plan::args;
 use dx_plan::plan::BAZEL_SETTINGS;
 use dx_plan::resolve::QueryResult;
+use dx_process::{ChildStatus, Runner};
 use dx_testing::cli::{plan_summaries, stderr_diagnostics, strings};
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::io::Error;
@@ -161,7 +163,7 @@ fn docs_with_a_site_writes_no_index() {
     harness.raw_bep = Some(shards_bep(&harness, true));
     let (code, out, err) = harness.run(&["docs", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(!harness.workspace.join(".dx/local/docs").exists());
+    assert!(!harness.workspace.join(".cache/dx/docs").exists());
 }
 
 #[test]
@@ -170,7 +172,7 @@ fn docs_without_shards_or_sites_exits_zero() {
     harness.raw_bep = Some(Vec::new());
     let (code, out, err) = harness.run(&["docs", "--output=text"]);
     assert_eq!(code, 0i32, "{out}{err}");
-    assert!(!harness.workspace.join(".dx/local/docs").exists());
+    assert!(!harness.workspace.join(".cache/dx/docs").exists());
 }
 
 fn script_site_tree(harness: &mut Harness, rel: &str) {
@@ -691,6 +693,66 @@ fn docs_serve_binds_host_and_opens_browser() {
         "no python3 may run: {:?}",
         run.argvs
     );
+}
+
+type Opened = fn() -> io::Result<ChildStatus>;
+
+struct NoBrowser<R> {
+    build: R,
+    opened: Opened,
+}
+
+impl<R: Runner> Runner for NoBrowser<R> {
+    fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
+        if argv.iter().any(|arg| arg == "build") {
+            self.build.run(argv, cwd, env)
+        } else {
+            (self.opened)()
+        }
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.build.vars()
+    }
+}
+
+#[test]
+fn docs_serve_goes_on_when_no_browser_opens() {
+    let cases: [(Opened, &str); 3] = [
+        (
+            || Ok(ChildStatus::exited(4)),
+            "browser open exited with code 4 for http://127.0.0.1:8080/",
+        ),
+        (
+            || Ok(ChildStatus::new(None, Some(9))),
+            "browser open was terminated by a signal for http://127.0.0.1:8080/",
+        ),
+        (
+            || Err(Error::other("no opener")),
+            "failed to open browser for http://127.0.0.1:8080/: no opener",
+        ),
+    ];
+    for (opened, warning) in cases {
+        let mut harness = Harness::new("docs-serve-no-browser");
+        script_site_tree(&mut harness, "bazel-bin/a/site");
+        let preview = FakePreview::default();
+        let runner = NoBrowser {
+            build: harness.runner(),
+            opened,
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let code = execute_docs_with(
+            &invocation(&["docs", "--serve", "--port=8080", "--open"]),
+            harness.env(&runner, &mut out, &mut err),
+            &preview,
+        );
+        assert_eq!(
+            String::from_utf8(err).expect("stderr"),
+            format!("dx: warning: {warning} (continuing preview)\n")
+        );
+        assert_eq!(code, 0i32, "{warning}");
+        assert_eq!(preview.bound.borrow().len(), 1, "{warning}");
+    }
 }
 
 #[test]

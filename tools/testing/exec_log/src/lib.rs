@@ -585,6 +585,15 @@ pub fn relocation(first: &ExecLog, second: &ExecLog) -> (usize, Vec<String>) {
     for key in old.keys().filter(|key| !new.contains_key(*key)) {
         out.push(format!("`{key}` is only in the first build"));
     }
+    if hits == 0 && !second.spawns.is_empty() {
+        out.push(
+            "the second build had no cache hit; check that both builds use the same cache"
+                .to_owned(),
+        );
+    }
+    if !new.keys().any(|key| old.contains_key(key)) {
+        out.push("the builds have no spawn in common, so nothing was compared".to_owned());
+    }
     (hits, out)
 }
 
@@ -1095,6 +1104,34 @@ mod tests {
             [
                 "`//:c Genrule ` was not a cache hit in the second build (linux-sandbox)",
                 "`//:c Genrule ` is only in the second build",
+            ]
+        );
+    }
+
+    #[test]
+    fn relocation_fails_when_nothing_was_compared() {
+        let none = || relocated(Vec::new());
+        let hit = || relocated(vec![cached("//:a", 1, "d1", true)]);
+        for (first, second) in [(none(), none()), (none(), hit()), (hit(), none())] {
+            let (_, found) = relocation(&first, &second);
+            assert_eq!(
+                found.last().map(String::as_str),
+                Some("the builds have no spawn in common, so nothing was compared"),
+                "{first:?} then {second:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn relocation_says_when_the_builds_seem_to_share_no_cache() {
+        let first = relocated(vec![cached("//:a", 1, "d1", false)]);
+        let (hits, found) = relocation(&first, &first);
+        assert_eq!(hits, 0);
+        assert_eq!(
+            found,
+            [
+                "`//:a Genrule ` was not a cache hit in the second build (linux-sandbox)",
+                "the second build had no cache hit; check that both builds use the same cache",
             ]
         );
     }

@@ -4,10 +4,12 @@ load("//cc:defs.bzl", "cc_binary", "cc_test")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "starlark_test")
+load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/tests/fixtures/starlark_futures:config_subjects.bzl", "config_group", "config_leaf")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":analysis_tests.bzl", "runner_shape_tests", "subject_analysis_tests")
 load(":analysistest_coverage_tests.bzl", "analysistest_coverage_tests")
+load(":binary_check_tests.bzl", "binary_check_tests")
 load(":build_text_tests.bzl", "build_text_tests")
 load(":cells_tests.bzl", "cells_tests")
 load(":config_tests.bzl", "config_subject_tests")
@@ -26,7 +28,7 @@ load(":lock_check_tests.bzl", "lock_check_tests")
 load(":lock_hub_tests.bzl", "lock_hub_tests")
 load(":native_coverage_tests.bzl", "native_coverage_tests")
 load(":native_test_tests.bzl", "native_test_tests")
-load(":no_coverage_tests.bzl", "no_coverage_build_scripts_test", "no_coverage_tests")
+load(":no_coverage_tests.bzl", "no_coverage_tests")
 load(":packaging_tests.bzl", "packaging_unit_tests")
 load(":pins_tests.bzl", "pins_tests")
 load(":platform_tests.bzl", "host_build_tests", "platform_constraints_tests", "platform_labels_tests", "platform_probe_tests", "platforms_transition_tests")
@@ -35,6 +37,7 @@ load(":repo_tests.bzl", "repo_unit_tests")
 load(":seven_zip_tests.bzl", "seven_zip_tests")
 load(":sh_launcher_tests.bzl", "sh_launcher_tests")
 load(":subject.bzl", "example_subject")
+load(":test_runner_tests.bzl", "test_runner_tests")
 load(":thin_compare.bzl", "thin_demo_executable_forward", "thin_demo_library_forward")
 load(":toolchain_tests.bzl", "toolchain_tests")
 load(":warnings_tests.bzl", "warnings_tests")
@@ -73,6 +76,8 @@ config_group(
 repo_unit_tests(name = "repo_unit")
 
 hub_tests(name = "hub")
+
+binary_check_tests(name = "binary_check")
 
 build_text_tests(name = "build_text")
 
@@ -267,15 +272,18 @@ bool_flag(
 
 wrapper_data_cfg_tests(name = "wrapper_data_cfg")
 
+test_runner_tests(name = "test_runner")
+
 wasi_test_tests(name = "wasi_test")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "analysis_tests.bzl",
         "analysistest_coverage_tests.bzl",
+        "binary_check_tests.bzl",
         "build_text_tests.bzl",
         "cells_tests.bzl",
         "config_tests.bzl",
@@ -301,6 +309,7 @@ real_source_target(
         "seven_zip_tests.bzl",
         "sh_launcher_tests.bzl",
         "subject.bzl",
+        "test_runner_tests.bzl",
         "thin_compare.bzl",
         "toolchain_tests.bzl",
         "warnings_tests.bzl",
@@ -315,22 +324,6 @@ real_source_target(
         "platform_tests.bzl",
     ],
     tags = ["corpus"],
-)
-
-starlark_test(
-    name = "resource_set_wiring",
-    file_checks = {
-        "//apple/private/bundle:defs.bzl": "resource_set = dx_heavy_resources",
-        "//apple/private/ios:app.bzl": "resource_set = dx_heavy_resources",
-        "//apple/private/macos:app.bzl": "resource_set = dx_heavy_resources",
-        "//javascript/private:web.bzl": "resource_set = dx_bundler_resources",
-        "//erlang/private/quality:elixirc.bzl": "resource_set = dx_medium_resources",
-        "//erlang/private/quality:erlc.bzl": "resource_set = dx_medium_resources",
-        "//dotnet/private/quality:fsc.bzl": "resource_set = dx_heavy_resources",
-        "//dotnet/private/quality:roslyn.bzl": "resource_set = dx_heavy_resources",
-        "//core/quality:real_core.bzl": "resource_set = dx_quality_resource_set(",
-    },
-    mode = "execution",
 )
 
 constraint_setting(

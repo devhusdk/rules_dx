@@ -1,3 +1,4 @@
+use crate::files::read;
 use dx_path::host::{EXECUTABLE_SUFFIXES, Os};
 use dx_path::without_verbatim;
 use std::env;
@@ -164,6 +165,16 @@ pub fn runfiles_root() -> PathBuf {
     let workspace =
         env::var("TEST_WORKSPACE").unwrap_or_else(|_| panic!("TEST_WORKSPACE is set under Bazel"));
     Path::new(&root).join(workspace)
+}
+
+#[must_use]
+#[track_caller]
+#[inline]
+pub fn runfiles_manifest() -> String {
+    match opened_runfiles() {
+        Ok(resolver) => read(resolver.source()),
+        Err(error) => panic!("the runfiles manifest: {error}"),
+    }
 }
 
 fn runfiles_source() -> String {

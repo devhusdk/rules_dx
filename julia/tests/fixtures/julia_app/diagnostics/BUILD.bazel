@@ -64,13 +64,13 @@ rust_test(
         "unformatted.jl",
         ":deprecated_call",
         ":overwritten_method",
-        "@rules_dx//julia/private/tools:julia_format",
+        "@rules_dx//julia/private/tools:julia_format_exec",
         "@rules_julia//julia:current_julia_toolchain",
     ] + _FORMATTED[1:],
     env = {
         "DX_CLEAN": "$(rootpath clean.jl)",
         "DX_DEPRECATED_CALL": "$(rootpath :deprecated_call)",
-        "DX_FORMAT": "$(rootpath @rules_dx//julia/private/tools:julia_format)",
+        "DX_FORMAT": "$(rootpath @rules_dx//julia/private/tools:julia_format_exec)",
         "DX_FORMAT_SRCS": " ".join(["$(rootpath %s)" % src for src in _FORMATTED]),
         "DX_JULIA_PATH_FILE": "$(rootpath julia_rlocationpath.txt)",
         "DX_MISSING_DEP": "$(rootpath missing_dep.jl)",
@@ -88,7 +88,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

@@ -4,15 +4,38 @@ load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//cli/launcher:defs.bzl", "native_launch_descriptor_path")
 load("//core:cells.bzl", "cell_cases")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:failure_test.bzl", "failure_test")
+load("//core:failure_test.bzl", "failure_test", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_target_test")
-load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal")
-load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
-load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_library_name", "nif_priv", "release_priv_path")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "starlark_test")
+load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "erlang_nif", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
+load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_priv", "release_priv_path")
 load("//erlang/private:providers.bzl", "BeamInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "launch_descriptor_lines")
 
 visibility(["//elixir/tests/fixtures/runtime", "//erlang/tests/fixtures/negative/declared_dep", "//erlang/tests/fixtures/nif_cpp", "//erlang/tests/fixtures/nif_escript", "//erlang/tests/fixtures/runtime"])
+
+_macos_failure_test = failure_test_rule({"//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64"))})
+
+def erlang_nif_min_os_test(name, size):
+    """Checks that //... builds the targets of an erlang_nif with min_os only where they are built for that min_os, and that <name>_too_old fails at the erlang_nif."""
+    nif = name + "_nif"
+    erlang_nif(name = nif, srcs = [], min_os = {"macos": "99.0"}, target_compatible_with = ["@platforms//:incompatible"])
+    built = [target for target, rule in native.existing_rules().items() if nif in target and "manual" not in rule["tags"]]
+    starlark_test(
+        name = name,
+        size = size,
+        checks = [expect_equal("//... builds the nif and its C library for min_os", sorted(built), ["_" + nif + "_c_min_os", nif + "_min_os"])],
+        mode = "unit",
+    )
+    needs_newer = name + "_needs_newer"
+    erlang_nif(name = needs_newer, srcs = [], min_os = {"macos": "99.0"}, tags = ["manual"])
+    _macos_failure_test(
+        name = name + "_too_old",
+        size = size,
+        expected_failure_substring = "//erlang/tests:" + needs_newer + " needs macos 99.0",
+        target_compatible_with = ERLANG_COMPATIBLE_WITH,
+        target_under_test = ":" + needs_newer,
+    )
 
 def _glob(patterns, exclude = [], **_kwargs):
     return [",".join(patterns) + "!" + ",".join(exclude)]
@@ -53,7 +76,6 @@ def erlang_wrapper_contract_tests(name, size):
                 "test/kv_store_SUITE.erl",
             ),
             expect_equal("nifs land in the app priv directory", nif_priv_path("kv_checksum_nif"), "priv/kv_checksum_nif.so"),
-            expect_equal("the nif rule finds the library the macro links", nif_library_name("kv_checksum_nif"), "_libkv_checksum_nif.so"),
             expect_equal("nifs land in priv after globbed and extra files", nif_priv({"extra_priv": ["x.txt"]}, ["//n:nif"], _glob), ["priv/**/*!x.txt", "x.txt", "//n:nif"]),
             expect_equal("label extra_priv is not excluded from the glob", nif_priv({"extra_priv": ["//p:f"]}, [], lambda patterns, exclude = [], **_k: exclude), ["//p:f"]),
             expect_equal("release priv keeps subdirectories", release_priv_path("apps/web", "apps/web/priv/static/app.js"), "static/app.js"),
@@ -111,7 +133,10 @@ def erlang_escript_nif_refusal_test(name, target, message, **kwargs):
 def _check_macos_nif_coverage(env, target):
     environment = target[RunEnvironmentInfo].environment
     metadata = [f.path for f in target[InstrumentedFilesInfo].metadata_files.to_list()]
-    for key in ["CC_CODE_COVERAGE_SCRIPT", "DX_CC_LLVM_COV", "DX_CC_LLVM_PROFDATA", "LLVM_COV", "LLVM_PROFDATA"]:
+    collector, _, subcommand = environment.get("CC_CODE_COVERAGE_SCRIPT", "").partition(" ")
+    asserts.true(env, collector in metadata, "CC_CODE_COVERAGE_SCRIPT must name a coverage tool the test ships: %s" % environment)
+    asserts.equals(env, "collect_native", subcommand)
+    for key in ["DX_CC_LLVM_COV", "DX_CC_LLVM_PROFDATA", "LLVM_COV", "LLVM_PROFDATA"]:
         asserts.true(env, environment.get(key) in metadata, "%s must name a coverage tool the test ships: %s" % (key, environment))
     asserts.false(env, "DX_COVERAGE_CLANG_OBJECTS" in environment, "the test executable is a launcher without coverage data")
 

@@ -36,8 +36,6 @@
       "archives/platform-tools_r37.0.1-win.zip"
     ],
     "appimage/pins.json": [
-      "archives/appimagetool_aarch64",
-      "archives/appimagetool_x86_64",
       "archives/runtime_aarch64",
       "archives/runtime_x86_64"
     ],
@@ -62,6 +60,9 @@
     "core/coreutils/pins.json": [
       "cells"
     ],
+    "core/git/pins.json": [
+      "archives/git_source"
+    ],
     "core/licenses/pins.json": [
       "android-sdk-license",
       "apple-xcode-license",
@@ -76,6 +77,9 @@
       "cells"
     ],
     "core/patchelf/pins.json": [
+      "cells"
+    ],
+    "core/portable_git/pins.json": [
       "cells"
     ],
     "core/quality/artifacts/pins.json": [
@@ -122,7 +126,7 @@
       "tools/shellcheck",
       "tools/shfmt",
       "tools/stylua",
-      "tools/taplo",
+      "tools/swiftlint",
       "tools/terraform",
       "tools/tflint",
       "tools/tinymist",
@@ -268,6 +272,13 @@
     "java/pins.json": [
       "archives/dx_error_prone",
       "archives/dx_error_prone_dataflow",
+      "archives/dx_java17_classes_linux_arm64",
+      "archives/dx_java17_classes_linux_x86_64",
+      "archives/dx_java17_classes_macos_arm64",
+      "archives/dx_java17_classes_macos_x86_64",
+      "archives/dx_java17_classes_windows_arm64",
+      "archives/dx_java17_classes_windows_x86_64",
+      "archives/dx_javabuilder_blaze_javac_main",
       "archives/dx_javabuilder_build_request",
       "archives/dx_javabuilder_jacoco_processor",
       "archives/dx_jazzer",
@@ -376,6 +387,7 @@
     "swift/pins.json": [
       "cells",
       "swift_linux",
+      "swift_macos",
       "swift_windows"
     ],
     "thrift/pins.json": [

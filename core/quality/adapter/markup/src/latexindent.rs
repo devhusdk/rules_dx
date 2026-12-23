@@ -1,5 +1,4 @@
-use quality_finding::ColumnEncoding;
-use quality_finding::common::{FileFinding, ParseError, as_text, code_name, unformatted_at};
+use quality_finding::common::{FileFinding, ParseError, as_text, code_name, unformatted_file};
 
 const HOME_WARNING: &str = "Use of uninitialized value $homeDir in concatenation";
 const TOOL: &str = "latexindent";
@@ -48,13 +47,7 @@ pub fn parse_latexindent(
             TOOL,
             "exit 1 without a re-indented document",
         )),
-        Some(1) => Ok(vec![unformatted_at(
-            TOOL,
-            file,
-            1,
-            1,
-            ColumnEncoding::Scalars,
-        )]),
+        Some(1) => Ok(vec![unformatted_file(TOOL, file)]),
         _ => Err(ParseError::shape(
             TOOL,
             format!("unexpected exit {}", code_name(code)),

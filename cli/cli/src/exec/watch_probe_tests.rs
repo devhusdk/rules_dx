@@ -498,7 +498,7 @@ fn generated_outputs_written_by_the_command_never_loop() {
     let mut probe = Probe::start(
         "dx-watch-probe-loop-",
         &["watch", "build", "//..."],
-        &[("FAKE_BAZEL_TOUCH", "bazel-out/k8/bin/app .dx/local/state")],
+        &[("FAKE_BAZEL_TOUCH", "bazel-out/k8/bin/app .cache/dx/state")],
     );
     probe.idle(1);
     assert!(probe.workspace.join("bazel-out/k8/bin/app").is_file());

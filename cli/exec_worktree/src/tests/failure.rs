@@ -33,7 +33,7 @@ fn failures_report_the_code_of_the_worktree_error_and_its_next_step() {
             ErrorCode::IoFailed,
         ),
         (
-            WorktreeError::usage("not_a_slot", "/tmp/x is not a slot"),
+            WorktreeError::usage(ErrorCode::NotASlot, "/tmp/x is not a slot"),
             2i32,
             "dx: not_a_slot: /tmp/x is not a slot",
             ErrorCode::NotASlot,

@@ -1,4 +1,5 @@
 Upstream: Metalnem/libfuzzer-dotnet#25
+Why: Puts the extra counters of `libfuzzer-dotnet.cc` in `__DATA,__libfuzz_extra` on macOS.
 --- a/libfuzzer-dotnet.cc
 +++ b/libfuzzer-dotnet.cc
 @@ -21,7 +21,13 @@

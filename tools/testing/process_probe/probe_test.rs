@@ -352,7 +352,6 @@ mod tests {
         );
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_started_file_exists_while_the_probe_still_sleeps() {
         let scratch_tmp = dx_test_scratch::tempdir("dx-probe-started");

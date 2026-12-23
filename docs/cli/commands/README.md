@@ -30,27 +30,29 @@ A few Bazel words you will see on this page:
   `//...` is every target in the workspace.
 
 `dx <command> --help` prints the full flag list for one command.
+[Command flags](https://devhusdk.github.io/rules_dx/docs/command-flags.html) lists
+the flags of every command on one page.
 
 ## Commands
 
-- [`dx build`](build-test-coverage.md): build targets.
-- [`dx test`](build-test-coverage.md): run tests.
-- [`dx coverage`](build-test-coverage.md): collect LCOV coverage.
+- [`dx build`](build.md): build targets.
+- [`dx test`](test.md): run tests.
+- [`dx coverage`](coverage.md): collect LCOV coverage.
 - [`dx bench`](bench.md): run `dx-bench` tests and print their numbers.
 - [`dx fetch`](fetch.md): download what targets need, for offline builds.
-- [`dx run`](build-test-coverage.md): build and run a target.
+- [`dx run`](run.md): build and run a target.
 - [`dx deploy`](deploy.md): dry run one deploy target or every release deployment in a pattern, or publish one with `--apply`.
 - [`dx lint`](quality.md): run linters.
 - [`dx typecheck`](quality.md): run type checkers.
 - [`dx format`](quality.md): check or rewrite formatting.
 - [`dx check`](check.md): run generate, format, lint and typecheck in order.
-- [`dx clean`](clean.md): reset the rebuildable state in `.dx/local`.
+- [`dx clean`](clean.md): reset the rebuildable state in `.cache/dx`.
 - [`dx lock`](lock.md): update `MODULE.bazel.lock`, or check that it is current.
 - [`dx generate`](generate.md): update BUILD files with Gazelle.
 - [`dx sync`](sync.md): select the tools and generated sources, and refresh the IDE files.
-- [`dx security`](audit-update.md): run the security audit.
-- [`dx license`](audit-update.md): run the license audit.
-- [`dx update`](audit-update.md): update dependencies.
+- [`dx security`](audit.md): run the security audit.
+- [`dx license`](audit.md): run the license audit.
+- [`dx update`](update.md): check, list and apply dependency updates. [Dependency sets](dependency-sets.md) lists what it can update.
 - [`dx docs`](docs.md): build and serve the docs site.
 - [`dx fuzz`](fuzz.md): run fuzz targets for a time budget.
 - [`dx init`](init.md): set up a workspace.
@@ -114,8 +116,8 @@ pages list the rest.
 | `--offline` | Use no network. `build` and `test` then use only what [`dx fetch`](fetch.md) downloaded. | `build`, `test`, `security`, `license`, `update`. |
 | `--frozen` | Change no manifest or lock file. | `security`, `license`, `update`. |
 | `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `run`, `deploy`, `fetch`, `watch`. |
-| `--platform <name>` | Build for another platform. See [Platforms](build-test-coverage.md#platforms). | `build`, `test`, `coverage`, `run`. |
-| `--all-platforms` | Build each target for every platform it lists. See [Platforms](build-test-coverage.md#platforms). | `build`. |
+| `--platform <name>` | Build for another platform. See [Platforms](build.md#platforms). | `build`, `test`, `coverage`, `run`. |
+| `--all-platforms` | Build each target for every platform it lists. See [Platforms](build.md#platforms). | `build`. |
 | `--timings` | Print where build time went. | `build`, `test`, `coverage`, `run`. |
 
 `dx watch` passes some of these to the command it watches. See
@@ -125,7 +127,7 @@ pages list the rest.
 
 `--report <format>=<dest>` writes one report file. Pass it again for more.
 A relative destination starts at the workspace root. Its parent directory must
-already exist.
+already exist. Two reports with the same path fail before anything runs.
 
 ```sh
 dx lint //... --report sarif=out/lint.sarif
@@ -161,6 +163,10 @@ dx lint //... --output=json
   `failed` otherwise.
 - Commands that run Bazel write events while they run. `dx <command> --help`
   marks them.
+- An `error` event has a `file` when the problem is in one, such as a `dx.toml`
+  or `BUILD.bazel` that does not parse, and a `line` when dx knows it. The path
+  is relative to the workspace root. A file outside the workspace has its
+  absolute path.
 - Accept added fields and any `minor`. Reject a `major` you do not know.
 
 The schema is
@@ -277,19 +283,34 @@ dx shim where
 How it picks and runs dx:
 
 1. The version is `DX_VERSION` when set. Otherwise it is the version in the
-   single one-line `bazel_dep(name = "rules_dx", version = "X")` in the
-   nearest `MODULE.bazel` above your current directory. It must be plain
-   semver. With no `MODULE.bazel` and no `DX_VERSION`, it is the shim's own
-   version, so `dx init` can start a project.
-2. The binary is `<cache>/bin/<version>/dx-<os>-<arch>` (`.exe` on Windows).
-   A cached binary runs with no network access.
-3. A missing binary is downloaded from the GitHub release and checked against
-   the release `.sha256` file. A binary that does not match is deleted and
-   never run.
-4. The shim builds dx from source with `bazel run @rules_dx//dx/launch:dx -- ...`
-   when a `local_path_override`, `git_override` or `archive_override` names
-   `rules_dx`, or when there is no `bazel_dep` line for it, or the line spans
-   several lines or is not a literal.
+   `bazel_dep` named `rules_dx` in the nearest `MODULE.bazel` above your
+   current directory, or in a file it includes. A `single_version_override`
+   with a `version` wins over the `bazel_dep`. With no `MODULE.bazel` and no
+   `DX_VERSION`, it is the shim's own version, so `dx init` can start a
+   project.
+2. The binary is `<cache>/bin/<version>/dx-<os>-<arch>` (`.exe` on Windows),
+   downloaded from the GitHub release when it is missing. A cached binary runs
+   with no network access.
+3. The shim runs only a binary with the expected sha256. The sha256 comes from
+   your `MODULE.bazel.lock`, where Bazel records it, so commit that file. With
+   `DX_VERSION`, it is `DX_SHA256`. With no `MODULE.bazel`, it is built into
+   a released shim, and a shim you built yourself stops with an error. A
+   download with another sha256 is deleted. A cached binary that changed is
+   refused until you delete it.
+4. The shim runs `bazel run @rules_dx//dx/launch:dx -- ...` when it cannot tell
+   which release you use:
+   - `MODULE.bazel.lock` has no sha256 for the version. Bazel then checks dx
+     itself and updates the lock, so the next run uses the release binary.
+   - A `local_path_override`, `git_override`, `archive_override` or
+     `multiple_version_override` names `rules_dx`.
+   - The version is missing, computed, or not semver, such as `1.2.3.bcr.1`.
+   - `MODULE.bazel` has two `rules_dx` deps, a dep or override with a computed
+     name, or something the shim cannot read.
+
+   If your `bazel_dep` sets a `repo_name`, the shim uses that name in the label.
+   With no `bazel_dep` for `rules_dx`, Bazel cannot find dx either, so the shim
+   stops and prints the line to add.
+
    In the rules_dx repo itself, the shim always builds dx from source, as
    `dx/launch/shim.json` says, and skips Bazel when nothing changed since the
    last build. `dx worktree ...` is different: every checkout of the repo runs
@@ -322,23 +343,25 @@ full dx ran directly. Put the shim on your PATH as `dx` instead.
 Shim environment:
 
 - `DX_VERSION=<semver>`: run this version instead of the `MODULE.bazel`
-  version.
+  version. It needs `DX_SHA256`.
+- `DX_SHA256=<sha256>`: the sha256 of the `DX_VERSION` binary for your
+  platform. Copy it from `dx-sha256sums.txt` of that release.
 - `DX_CACHE_DIR=<dir>`: cache root, an absolute path. Otherwise
   `$XDG_CACHE_HOME/dx` when that is absolute, then `~/.cache/dx`
   (`%USERPROFILE%\.cache\dx` on Windows). Empty values count as unset.
 - `DX_RELEASE_BASE_URL=<url>`: download from `<url>/v<version>/<asset>`
   instead of the GitHub release. It must be `https://` with a host and no
-  credentials, or `http://` to `127.0.0.1`, `[::1]` or `localhost`. With
-  `DX_VERSION`, the shim fully trusts this server and its `.sha256` files.
+  credentials, or `http://` to `127.0.0.1`, `[::1]` or `localhost`. The
+  expected sha256 stays the same.
 
 Shim errors print one `dx: ` line on stderr. Shim exit codes:
 
 - `0`: success.
-- `2`: usage error: a bad `DX_VERSION`, a bad `DX_RELEASE_BASE_URL`, a
-  relative `DX_CACHE_DIR`, `HOME` or `USERPROFILE`, or an unknown `dx shim`
-  command.
-- `1`: any other failure: no binary for your platform, a failed
-  download, a sha256 mismatch, or a cache it cannot write.
+- `2`: usage error: a bad `DX_VERSION`, a missing or bad `DX_SHA256`, a bad
+  `DX_RELEASE_BASE_URL`, a relative `DX_CACHE_DIR`, `HOME` or `USERPROFILE`,
+  or an unknown `dx shim` command.
+- `1`: any other failure: no `bazel_dep` for `rules_dx`, no binary for your
+  platform, a failed download, a sha256 mismatch, or a cache it cannot write.
 - Otherwise the exit code or signal is the dx binary's own.
 
 ## Main Entry Points

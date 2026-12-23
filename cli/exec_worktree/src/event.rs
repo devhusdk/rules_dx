@@ -1,7 +1,6 @@
 use std::io::Write;
 use std::path::Path;
 
-use dx_error::code::ErrorCode;
 use dx_exec_core::common::{Failure, check_stdout_write, emit_built, emit_event, report_failure};
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, ServerRss, SlotEvent, SummaryEvent, command_finished,
@@ -84,11 +83,7 @@ pub(crate) fn fail(
         invocation.output,
         out,
         err,
-        &Failure::new(
-            ErrorCode::parse(error.code).unwrap_or(ErrorCode::InternalError),
-            &error.message,
-            error.exit(),
-        ),
+        &Failure::new(error.code, &error.message, error.exit()),
     )
 }
 

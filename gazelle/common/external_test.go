@@ -67,6 +67,7 @@ func labelStrings(labels []label.Label) string {
 func TestConfigureExternalDirectiveErrors(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "bad/go.mod", "require (\n")
+	dotFile(t, root, "other.lock.json", `{"ecosystem": "cobol"}`)
 	errs := ConfigureExternal(cfg, "app", directiveFile(t, "app", strings.Join([]string{
 		"# gazelle:dx_external go",
 		"# gazelle:dx_external cobol x.lock",
@@ -74,9 +75,14 @@ func TestConfigureExternalDirectiveErrors(t *testing.T) {
 		"# gazelle:dx_external maven missing.json",
 		"# gazelle:dx_external go bad/go.mod",
 		"# gazelle:dx_external maven off maven",
+		"# gazelle:dx_external go bad",
+		"# gazelle:dx_external hex other.lock.json",
+		"# gazelle:dx_external nuget other.lock.json",
+		"# gazelle:dx_external cpan other.lock.json",
 		"",
 	}, "\n")))
-	want := []string{"malformed", `unsupported ecosystem "cobol"`, "takes no repo", "missing.json: no such file", "bad/go.mod", "off takes no repo"}
+	want := []string{"malformed", `unsupported ecosystem "cobol"`, "takes no repo", "missing.json: no such file", "bad/go.mod", "off takes no repo", " bad: is a directory",
+		`lock of ecosystem "cobol", not "hex"`, `lock of ecosystem "cobol", not "nuget"`, `lock of ecosystem "cobol", not "cpan"`}
 	if len(errs) != len(want) {
 		t.Fatalf("errors = %v", errs)
 	}
@@ -499,14 +505,17 @@ func TestPubLockLookup(t *testing.T) {
 }
 
 func TestPubLockMalformed(t *testing.T) {
-	for name, content := range map[string]string{
-		"empty":         "",
-		"no packages":   "sdks:\n  dart: \"x\"\n",
-		"no source":     "packages:\n  a:\n    dependency: \"direct main\"\n",
-		"not key value": "packages:\n  a\n",
+	for name, tc := range map[string]struct{ content, want string }{
+		"empty":            {"", "no packages: section"},
+		"no packages":      {"sdks:\n  dart: \"x\"\n", "no packages: section"},
+		"no source":        {"packages:\n  a:\n    dependency: \"direct main\"\n", "packages lack dependency or source: a"},
+		"not key value":    {"packages:\n  a\n", "line 2: expected key: value"},
+		"not a mapping":    {"packages:\n  a: 1.0.0\n", "line 2: package a must be a mapping"},
+		"a package twice":  {"packages:\n  a:\n    source: hosted\n  \"a\":\n", "line 4: duplicate package a"},
+		"field of nothing": {"packages:\n    source: hosted\n", "line 2: field outside a package"},
 	} {
-		if _, err := parsePubLockManifest([]byte(content), "pubspec.lock"); err == nil {
-			t.Errorf("%s: want an error", name)
+		if _, err := parsePubLockManifest([]byte(tc.content), "pubspec.lock"); err == nil || err.Error() != tc.want {
+			t.Errorf("%s: got %v, want %q", name, err, tc.want)
 		}
 	}
 }

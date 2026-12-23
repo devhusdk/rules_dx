@@ -1,7 +1,7 @@
 use crate::test_support::Harness;
 use dx_cli_testing::{graph_rule, graph_rule_of_kind, invocation};
 use dx_plan::plan::platform_option;
-use dx_plan::resolve::rule_graph::QUERY_FLAGS;
+use dx_plan::resolve::rule_graph::query_flags;
 use dx_testing::cli;
 
 #[test]
@@ -12,7 +12,7 @@ fn a_users_execution_log_flag_reaches_bazel() {
     let run = harness.probe_with(&inv, &[Some(0i32)]);
     assert_eq!(run.code, 0i32, "{run:?}");
     assert!(run.argv[0].contains(&flag.to_owned()), "{:?}", run.argv);
-    assert!(!harness.workspace.join(".dx/local/explain").exists());
+    assert!(!harness.workspace.join(".cache/dx/explain").exists());
 }
 
 #[test]
@@ -90,7 +90,7 @@ fn startup_options_reach_query_and_build_argv() {
     ]
     .map(str::to_owned)
     .into();
-    expected.extend(QUERY_FLAGS.map(str::to_owned));
+    expected.extend(query_flags().iter().cloned());
     assert_eq!(
         queries[0].split_last().map(|(_, flags)| flags),
         Some(expected.as_slice())

@@ -1,6 +1,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "on_windows")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing:subcommand_test.bzl", "subcommand_test")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 load(":crate_allowlist_tests.bzl", "QUALITY_EXEC_CRATES", "crate_allowlist_test")
 
@@ -24,9 +26,12 @@ rust_library(
     crate_name = "quality_exec_schema",
     crate_root = "src/exec_schema.rs",
     deps = [
-        "//cli/os_sys_core:dx_os_sys_core",
+        "//core/quality/tool_sys:dx_tool_sys",
         "@dx_crates//serde_json",
-    ],
+    ] + on_windows(
+        [],
+        ["@dx_crates//rustix"],
+    ),
 )
 
 rust_test(
@@ -49,10 +54,13 @@ rust_test(
     crate_name = "quality_exec_schema",
     crate_root = "src/exec_schema.rs",
     deps = [
-        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/tool_sys:dx_tool_sys",
         "@dx_crates//serde_json",
-    ],
+    ] + on_windows(
+        [],
+        ["@dx_crates//rustix"],
+    ),
 )
 
 rust_library(
@@ -67,9 +75,10 @@ rust_library(
     crate_root = "src/lib.rs",
     deps = [
         ":quality_exec_schema",
-        "//cli/portable_name:dx_portable_name",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
+        "//core/quality/portable_name:dx_portable_name",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//core/quality/worker:quality_worker",
         "@dx_crates//serde_json",
         "@dx_crates//zip",
@@ -83,6 +92,12 @@ rust_binary(
     crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
     deps = [":quality_exec_lib"],
+)
+
+subcommand_test(
+    name = "quality_exec_subcommand_test",
+    binary = ":quality_exec",
+    subcommand = "quality_exec",
 )
 
 rust_binary(
@@ -107,9 +122,11 @@ rust_test(
         "src/tests/mod.rs",
         "src/tests/notebook.rs",
         "src/tests/plan_capture.rs",
+        "src/tests/results.rs",
         "src/tests/runfiles.rs",
         "src/tests/scratch_tree.rs",
         "src/tests/semanticdb.rs",
+        "src/tests/spawning.rs",
         "src/tests/staged_inputs.rs",
         "src/tests/staging_and_timeouts.rs",
         "src/tests/steps.rs",
@@ -121,8 +138,10 @@ rust_test(
     data = [
         ":fake_tool",
         ":quality_exec",
+        "//tools/testing/process_probe",
     ],
     env = {
+        "DX_PROCESS_PROBE": "$(rlocationpath //tools/testing/process_probe)",
         "DX_QUALITY_EXEC": "$(rlocationpath :quality_exec)",
         "FAKE_TOOL": "$(rlocationpath :fake_tool)",
     },
@@ -130,17 +149,21 @@ rust_test(
         ":quality_exec_schema",
         "//cli/archive:dx_archive_testing",
         "//cli/os_sys_core:dx_os_sys_core",
-        "//cli/path_core:dx_path_core",
-        "//cli/portable_name:dx_portable_name",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
+        "//core/quality/host:dx_host",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
+        "//core/quality/portable_name:dx_portable_name",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//core/quality/worker:quality_worker",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
         "@dx_crates//zip",
-    ],
+    ] + on_windows(
+        ["//cli/path_core:dx_path_core"],
+        [],
+    ),
 )
 
 crate_allowlist_test(
@@ -151,7 +174,7 @@ crate_allowlist_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "crate_allowlist_tests.bzl",

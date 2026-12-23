@@ -1,0 +1,35 @@
+load("@bazel_tools//tools/res:winsdk_toolchain.bzl", "WINDOWS_RESOURCE_COMPILER_TOOLCHAIN_TYPE")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":defs.bzl", "llvm_rc", "resource_compiler_toolchain")
+
+llvm_rc(
+    name = "llvm_rc",
+    clang = "@llvm//tools:clang",
+    llvm_rc = "@llvm//tools:llvm-rc",
+    tags = ["manual"],
+)
+
+resource_compiler_toolchain(
+    name = "resource_compiler",
+    compiler = ":llvm_rc",
+    tags = ["manual"],
+)
+
+toolchain(
+    name = "llvm_rc_toolchain",
+    target_compatible_with = ["@platforms//os:windows"],
+    toolchain = ":resource_compiler",
+    toolchain_type = WINDOWS_RESOURCE_COMPILER_TOOLCHAIN_TYPE,
+)
+
+module_srcs(name = "module_srcs")
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    tags = ["corpus"],
+)

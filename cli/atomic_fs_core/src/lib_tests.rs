@@ -75,6 +75,21 @@ fn write_atomic_all_names_the_file_it_cannot_write() {
 }
 
 #[test]
+fn a_failed_rename_leaves_the_earlier_files_written_and_holds_tells_them_apart() {
+    let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
+    let [first, taken, last] = ["first", "taken", "last"].map(|name| scratch.path().join(name));
+    fs::create_dir_all(taken.join("kept")).expect("directory in the way");
+    let files: [(&Path, &[u8]); 3] = [(&first, b"1"), (&taken, b"2"), (&last, b"3")];
+    let (path, _error) = write_atomic_all(&files).expect_err("a directory is in the way");
+    assert_eq!(path, taken);
+    assert_eq!(
+        files.map(|(at, content)| holds(at, content)),
+        [true, false, false]
+    );
+    assert!(!holds(&first, b"other"));
+}
+
+#[test]
 fn bare_file_names_share_a_directory_with_their_staging_files() {
     let target = Path::new("a.txt");
     assert!(is_staging_sibling(target, Path::new("./.a.txt.x1y2z3.tmp")));
@@ -152,15 +167,21 @@ fn staged_file_commit_as_names_dest_after_writing() {
     assert_eq!(dir_entries(scratch.path()), vec!["abc".to_owned()]);
 }
 
-#[cfg(target_os = "linux")]
-fn open_paths() -> Vec<PathBuf> {
-    fs::read_dir("/proc/self/fd")
-        .expect("list fds")
-        .filter_map(|entry| fs::read_link(entry.expect("fd").path()).ok())
-        .collect()
+#[test]
+fn staged_file_commit_new_keeps_a_file_that_is_already_there() {
+    use std::io::Write as _;
+    let scratch = dx_test_scratch::tempdir("dx-atomic-fs-");
+    let dest = scratch.path().join("a.txt");
+    for (text, created) in [("first", true), ("second", false)] {
+        let mut staged = StagedFile::create(&dest).expect("stage");
+        staged.file_mut().write_all(text.as_bytes()).expect("write");
+        assert_eq!(dest.exists(), !created, "{text}");
+        assert_eq!(staged.commit_new().expect("commit"), created, "{text}");
+        assert_eq!(fs::read_to_string(&dest).expect("read"), "first");
+        assert_eq!(dir_entries(scratch.path()), vec!["a.txt".to_owned()]);
+    }
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn seal_closes_the_write_handle_before_the_rename() {
     use std::io::Write as _;
@@ -168,10 +189,10 @@ fn seal_closes_the_write_handle_before_the_rename() {
     for durability in [Durability::Synced, Durability::Unsynced] {
         let mut staging = staging_for(&scratch.path().join("tool")).expect("stage");
         staging.write_all(b"tool bytes\n").expect("write");
-        let path = staging.path().canonicalize().expect("canonical");
-        assert!(open_paths().contains(&path));
+        staging.as_file().lock().expect("lock the write handle");
         let sealed = seal(staging, durability).expect("seal");
-        assert!(!open_paths().contains(&path));
+        dx_test_wait::lock_free(&sealed, dx_test_wait::time_left())
+            .expect("closing the write handle frees its lock");
         assert_eq!(fs::read(&sealed).expect("read"), b"tool bytes\n");
     }
 }

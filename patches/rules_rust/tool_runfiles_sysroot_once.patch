@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#180, hermeticbuild/rules_rust#181
+Why: `rust_toolchain` leaves the files of `rustc_lib` out of the runfiles of `clippy_driver`, `cargo_clippy`, `rust_doc`, `cargo` and `rustfmt` that it adds to `all_files`, since its sysroot already links them, so a driver that carries `rustc_lib` as `data` does not put `librustc_driver` and `libLLVM` into every Clippy action a second time
 diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
 --- a/rust/private/toolchain.bzl
 +++ b/rust/private/toolchain.bzl

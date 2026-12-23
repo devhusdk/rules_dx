@@ -56,9 +56,13 @@ rust_test(
     srcs = ["greet.rs"],
     args = ["$(rlocationpath :lint_runtime_input)"],
     crate_root = "greet.rs",
-    data = [":lint_runtime_input"],
+    data = [
+        "data.txt",
+        ":lint_runtime_input",
+    ],
     edition = "2024",
     env = {"DX_RUNTIME_INPUT": "$(rlocationpath :lint_runtime_input)"},
+    rustc_env = {"DX_COMPILE_INPUT": "$(rlocationpath data.txt)"},
 )
 
 clippy_out_dir_test(
@@ -298,7 +302,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

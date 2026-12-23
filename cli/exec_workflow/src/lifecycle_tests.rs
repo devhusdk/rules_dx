@@ -18,6 +18,23 @@ fn fetch_runs_one_bazel_fetch_and_keeps_its_exit_code() {
 }
 
 #[test]
+fn fetch_with_a_vendor_directory_runs_bazel_vendor_into_it() {
+    for (flag, dir) in [
+        ("--vendor", "--vendor_dir=vendor_src"),
+        ("--vendor=third_party/v", "--vendor_dir=third_party/v"),
+    ] {
+        let harness = Harness::new("fetch-vendor");
+        let run = harness.probe_with(&invocation(&["fetch", flag]), &[Some(0i32)]);
+        assert_eq!(run.code, 0i32, "{run:?}");
+        assert_eq!(run.argv.len(), 1, "{run:?}");
+        for word in ["vendor", dir] {
+            assert!(run.argv[0].contains(&word.to_owned()), "{word}: {run:?}");
+        }
+        assert!(!run.argv[0].contains(&"fetch".to_owned()), "{run:?}");
+    }
+}
+
+#[test]
 fn workflow_phase_reports_test_completeness() {
     let harness = Harness::new("workflow-phase-build");
     let inv = args::apply_here(
@@ -170,5 +187,5 @@ fn agent_env_test_run_is_short_quiet_and_complete() {
     assert_eq!(cases.len(), 1, "{out}");
     assert_eq!(cases[0]["name"], "fails", "{out}");
     assert_eq!(cases[0]["message"], "boom", "{out}");
-    assert!(failing.workspace.join(".dx/local/results.json").is_file());
+    assert!(failing.workspace.join(".cache/dx/results.json").is_file());
 }

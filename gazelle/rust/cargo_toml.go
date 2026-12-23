@@ -41,11 +41,15 @@ type cargoTOMLWorkspace struct {
 }
 
 type cargoTOMLPackage struct {
-	Name      string `toml:"name"`
-	Workspace string `toml:"workspace"`
-	Version   any    `toml:"version"`
-	Edition   any    `toml:"edition"`
-	Build     any    `toml:"build"`
+	Name         string `toml:"name"`
+	Workspace    string `toml:"workspace"`
+	Version      any    `toml:"version"`
+	Edition      any    `toml:"edition"`
+	Build        any    `toml:"build"`
+	Autolib      *bool  `toml:"autolib"`
+	Autobins     *bool  `toml:"autobins"`
+	Autotests    *bool  `toml:"autotests"`
+	Autoexamples *bool  `toml:"autoexamples"`
 }
 
 type cargoTOMLTarget struct {
@@ -93,7 +97,7 @@ func cargoTOMLError(manifestPath string, err error) error {
 		msg = "unexpected TOML " + m[1]
 		if len(key) >= 2 {
 			switch key[len(key)-1] {
-			case "harness", "test", "bench", "proc-macro":
+			case "harness", "test", "bench", "proc-macro", "autolib", "autobins", "autotests", "autoexamples":
 				msg = "must be true or false"
 			case "name", "path", "workspace", "version", "edition":
 				msg = "must be a string"

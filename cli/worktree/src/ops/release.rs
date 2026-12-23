@@ -1,12 +1,13 @@
 use crate::WorktreeError;
-use crate::git;
-use crate::host::{Host, OutputBase, Server, Snapshot, same_path, scan_output_bases};
-use crate::keep::{Keep, keep, touched_within};
-use crate::pool::{Health, Pool, Record, Who};
+use crate::fingerprint::fingerprint;
+use crate::git::{self, Refs};
+use crate::host::{Host, OutputBase, Server, Snapshot, resolved, same_path, scan_output_bases};
+use crate::keep::{Keep, is_empty_or_gone, keep, keep_on_reuse, refusal, touched_within};
+use crate::pool::{Health, Pool, Record, Records, Who};
 use core::cell::Cell;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
-use std::ffi::OsStr;
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::add::busy_error;
@@ -19,6 +20,48 @@ use super::trash::Trash;
 use super::{
     EXTERNAL_GRACE_SECS, FREE_LOCK_REASON, Hold, IN_USE, LINGER_STEP, Released, Teardown, Warning,
 };
+
+struct Work {
+    before: Option<String>,
+    inner_bases: Vec<PathBuf>,
+    kept: Keep,
+}
+
+impl Work {
+    fn new(host: &dyn Host, slot_path: &Path, kept: Keep) -> Self {
+        let inner_bases = bases_inside(host, slot_path);
+        Self {
+            before: fingerprint(host, slot_path, &inner_bases),
+            inner_bases,
+            kept,
+        }
+    }
+
+    // Why: the cleanup changes an output base inside the slot, so the two fingerprints without it show other changes.
+    fn give_up(&self, host: &dyn Host, slot_path: &Path) -> Option<String> {
+        let before = self.before.clone()?;
+        if self.inner_bases.is_empty() {
+            return Some(before);
+        }
+        let all = fingerprint(host, slot_path, &[])?;
+        (fingerprint(host, slot_path, &self.inner_bases)? == before).then_some(all)
+    }
+
+    fn warning(&self, slot: u32, given_up: bool) -> Warning {
+        Warning {
+            code: NoticeCode::Error(self.kept.code()),
+            message: format!(
+                "slot {slot} still has work that a new lease would discard ({}); {}",
+                self.kept.reason(),
+                if given_up {
+                    "`dx worktree prune --apply` will delete it unless it changes before that"
+                } else {
+                    "dx cannot read all of it, or it changed during the release, so `dx worktree prune` keeps it"
+                }
+            ),
+        }
+    }
+}
 
 #[inline]
 pub fn claim(
@@ -87,6 +130,7 @@ pub(super) fn orphan_record(pool: &Pool, slot: u32) -> Option<Record> {
         agent: None,
         boot_id: None,
         branch: checkout.branch,
+        given_up: None,
         health: Health::default(),
         held: true,
         last_branch: None,
@@ -102,17 +146,40 @@ pub(super) fn orphan_record(pool: &Pool, slot: u32) -> Option<Record> {
     })
 }
 
-pub(super) fn gone_slot(pool: &Pool, slot: u32, path: PathBuf, branch: Option<String>) -> Released {
-    pool.remove(slot);
-    git::forget_worktree(&pool.main, &path);
-    Released {
+fn gone_slot(
+    pool: &Pool,
+    host: &dyn Host,
+    slot: u32,
+    branch: Option<String>,
+    force: bool,
+) -> Result<Released, WorktreeError> {
+    let path = pool.slot_path(slot);
+    if !force {
+        ensure_pushed(pool, host, slot, &path)?;
+        if pool.record(slot).is_none() && !matches!(git::registered(&pool.main, &path), Ok(None)) {
+            return Err(slot_kept(host, &pool.main, slot, &path, Keep::Missing));
+        }
+    }
+    pool.forget(slot);
+    Ok(Released {
         already_free: true,
         branch,
         path,
         removed: false,
         slot: Some(slot),
         warnings: Vec::new(),
-    }
+    })
+}
+
+fn slot_kept(host: &dyn Host, main: &Path, slot: u32, path: &Path, kept: Keep) -> WorktreeError {
+    WorktreeError::refused(
+        kept.code(),
+        &format!(
+            "slot {slot} at {} {}",
+            path.display(),
+            refusal(host, main, path, kept)
+        ),
+    )
 }
 
 pub(super) fn ensure_pushed(
@@ -122,14 +189,7 @@ pub(super) fn ensure_pushed(
     slot_path: &Path,
 ) -> Result<(), WorktreeError> {
     keep(host, &pool.main, slot_path).map_or(Ok(()), |kept| {
-        Err(WorktreeError::refused(
-            kept.code(),
-            &format!(
-                "slot {slot} at {} {}",
-                slot_path.display(),
-                kept.next_step()
-            ),
-        ))
+        Err(slot_kept(host, &pool.main, slot, slot_path, kept))
     })
 }
 
@@ -142,37 +202,105 @@ pub(super) fn release_locked(
     force: bool,
 ) -> Result<Released, WorktreeError> {
     let slot_path = pool.slot_path(slot);
-    let Some(record) = pool.record(slot).or_else(|| orphan_record(pool, slot)) else {
+    let Records {
+        readable,
+        unreadable,
+    } = pool.read_records()?;
+    let unread = unreadable.into_iter().find(|found| found.slot == slot);
+    if let Some(found) = &unread
+        && !force
+    {
+        return Err(found.error.clone());
+    }
+    let releasable = unread.is_none() || !slot_path.exists() || slot_path.join(".git").exists();
+    let recorded = readable.into_iter().find(|record| record.slot == slot);
+    let Some(record) = recorded
+        .or_else(|| orphan_record(pool, slot))
+        .filter(|_record| releasable)
+    else {
         if !slot_path.exists() {
-            return Ok(gone_slot(pool, slot, slot_path, None));
+            return gone_slot(pool, host, slot, None, force);
+        }
+        if unread.is_some() {
+            return Err(WorktreeError::refused(
+                ErrorCode::RecordUnreadable,
+                &format!(
+                    "{shown} is no git checkout, and the lease record of slot {slot} cannot be read; move what you need out of that directory, delete it and run `dx worktree release --force {shown}` again",
+                    shown = slot_path.display()
+                ),
+            ));
         }
         return Err(WorktreeError::usage(
-            "not_a_slot",
+            ErrorCode::NotASlot,
             &format!("slot {slot} has no lease record; pass a path from dx worktree list"),
         ));
     };
     if expected.is_some_and(|lease| !same_lease(&record, lease)) {
         return Err(WorktreeError::refused(
-            "lease_changed",
+            ErrorCode::LeaseChanged,
             &format!("slot {slot} was leased again; run dx worktree list to see its holder"),
         ));
     }
     if !slot_path.exists() {
-        return Ok(gone_slot(pool, slot, slot_path, record.branch));
+        return gone_slot(pool, host, slot, record.branch, force);
     }
-    if !record.held {
-        return Ok(Released {
-            already_free: true,
-            branch: None,
-            path: slot_path,
-            removed: false,
-            slot: Some(slot),
-            warnings: Vec::new(),
-        });
+    if record.held {
+        return release_held(pool, host, who, &record, expected, force);
     }
-    let Some(_quiet) = pool.try_quiet(slot)? else {
+    let mut warnings = Vec::new();
+    if force && keep_on_reuse(host, &pool.main, &slot_path).is_some() {
+        let Some(_quiet) = pool.try_quiet(slot)? else {
+            return Err(busy_error(pool, slot));
+        };
+        if let Some(found) = kept_work(pool, host, slot) {
+            clean_up(host, &slot_path)?;
+            let given_up = found.give_up(host, &slot_path);
+            stop_check(host)?;
+            warnings.push(found.warning(slot, given_up.is_some()));
+            if given_up.is_some() {
+                let mut marked = record;
+                marked.given_up = given_up;
+                pool.write(&marked)?;
+            }
+        }
+    }
+    Ok(Released {
+        already_free: true,
+        branch: None,
+        path: slot_path,
+        removed: false,
+        slot: Some(slot),
+        warnings,
+    })
+}
+
+// Why: no lease takes a slot that keeps work, so without this mark nothing would use or delete it.
+fn kept_work(pool: &Pool, host: &dyn Host, slot: u32) -> Option<Work> {
+    let path = pool.slot_path(slot);
+    keep_on_reuse(host, &pool.main, &path).map(|kept| Work::new(host, &path, kept))
+}
+
+pub(crate) fn release_held(
+    pool: &Pool,
+    host: &dyn Host,
+    who: &Who,
+    seen: &Record,
+    expected: Option<&Record>,
+    force: bool,
+) -> Result<Released, WorktreeError> {
+    let slot = seen.slot;
+    let slot_path = pool.slot_path(slot);
+    let mut warnings = Vec::new();
+    let Some(quiet) = pool.try_quiet(slot)? else {
         return Err(busy_error(pool, slot));
     };
+    // Why: a dx command that ended just before the lock has moved the last use of the slot.
+    let record = pool.record(slot).unwrap_or_else(|| seen.clone());
+    // Why: an `add` that fails gives the slot back without the pool lock, so it may be free or its earlier holder's by now.
+    if !same_lease(&record, seen) {
+        drop(quiet);
+        return release_locked(pool, host, who, slot, expected, force);
+    }
     let mut lingering = false;
     let reclaimable = force || record.held_by(who) || {
         let (hold, left) = settled_hold(pool, host, &record)?;
@@ -180,7 +308,6 @@ pub(super) fn release_locked(
         matches!(hold, Hold::Reclaimable)
     };
     stop_check(host)?;
-    let mut warnings = Vec::new();
     if !reclaimable && who.bypass {
         warnings.push(Warning {
             code: NoticeCode::Error(ErrorCode::SlotLeased),
@@ -193,7 +320,7 @@ pub(super) fn release_locked(
         });
     } else if !reclaimable {
         return Err(WorktreeError::usage(
-            "slot_leased",
+            ErrorCode::SlotLeased,
             &format!(
                 "slot {slot} is leased to {}; only that holder can release it unless it is reclaimable, or pass --force{}",
                 record
@@ -207,10 +334,25 @@ pub(super) fn release_locked(
             ),
         ));
     }
-    if !force {
-        ensure_pushed(pool, host, slot, &slot_path)?;
+    // Why: an `add` that fails while another command holds the pool lock leaves an empty directory and its lease behind.
+    if is_empty_or_gone(&slot_path) && fs::remove_dir(&slot_path).is_ok() {
+        let gone = gone_slot(pool, host, slot, record.branch, force)?;
+        return Ok(Released { warnings, ..gone });
     }
-    free_held(pool, host, &record)?;
+    let work = if force {
+        kept_work(pool, host, slot)
+    } else {
+        ensure_pushed(pool, host, slot, &slot_path)?;
+        None
+    };
+    clean_up(host, &slot_path)?;
+    let given_up = work.as_ref().and_then(|found| {
+        let given_up = found.give_up(host, &slot_path);
+        warnings.push(found.warning(slot, given_up.is_some()));
+        given_up
+    });
+    stop_check(host)?;
+    free_held(pool, host, &record, given_up)?;
     Ok(Released {
         already_free: false,
         branch: record.branch,
@@ -254,31 +396,42 @@ pub(super) fn same_lease(record: &Record, lease: &Record) -> bool {
         && record.leased_at == lease.leased_at
 }
 
+pub(super) fn clean_up(host: &dyn Host, slot_path: &Path) -> Result<(), WorktreeError> {
+    let server_left = stop_server(host, slot_path);
+    stop_check(host)?;
+    if !server_left {
+        drop_slot_bases(host, slot_path);
+    }
+    Ok(())
+}
+
+fn bases_inside(host: &dyn Host, slot_path: &Path) -> Vec<PathBuf> {
+    let real = resolved(slot_path);
+    bases_of(
+        &scan_output_bases(&host.output_roots(&host.servers())),
+        slot_path,
+    )
+    .into_iter()
+    .filter_map(|base| {
+        let inside = resolved(&base.dir).strip_prefix(&real).ok()?.to_path_buf();
+        Some(slot_path.join(inside))
+    })
+    .collect()
+}
+
 pub(super) fn free_held(
     pool: &Pool,
     host: &dyn Host,
     record: &Record,
+    given_up: Option<String>,
 ) -> Result<(), WorktreeError> {
     let slot_path = pool.slot_path(record.slot);
-    let server_left = stop_server(host, &slot_path);
-    stop_check(host)?;
-    if !server_left {
-        drop_slot_bases(host, &slot_path);
-    }
     let _unused11 = git::run(&slot_path, &["switch", "--quiet", "--detach"])?;
-    drop(git::run(
-        &pool.main,
-        &[
-            OsStr::new("worktree"),
-            OsStr::new("lock"),
-            OsStr::new("--reason"),
-            OsStr::new(FREE_LOCK_REASON),
-            slot_path.as_os_str(),
-        ],
-    ));
+    git::lock_worktree(&slot_path, FREE_LOCK_REASON);
     let mut freed = record.clone();
     freed.last_branch = record.branch.clone().or_else(|| record.last_branch.clone());
     freed.free();
+    freed.given_up = given_up;
     freed.last_used = host.now();
     pool.write(&freed)
 }
@@ -297,7 +450,7 @@ pub(super) fn bases_of<'life_a>(
 ) -> Vec<&'life_a OutputBase> {
     bases
         .iter()
-        .filter(|base| same_path(&base.workspace, path))
+        .filter(|base| same_path(&base.workspace, path) && base.kept_because().is_none())
         .collect()
 }
 
@@ -309,6 +462,15 @@ pub(super) fn drop_slot_bases(host: &dyn Host, path: &Path) {
         .filter(|base| !base_in_use(&servers, base))
         .collect();
     let _removed = drop_bases(host, &idle);
+}
+
+pub(super) fn remove_checkout(pool: &Pool, host: &dyn Host, path: &Path) -> bool {
+    let unregistered = git::remove_worktree(&pool.main, path);
+    let gone = host.remove_tree(path);
+    if !unregistered {
+        git::forget_worktree(&pool.main, path);
+    }
+    gone
 }
 
 pub(super) fn teardown(
@@ -334,24 +496,12 @@ pub(super) fn teardown(
     if let Some(found) = held() {
         return Ok(found);
     }
-    let arg = path.as_os_str();
-    drop(git::run(
-        &pool.main,
-        &[OsStr::new("worktree"), OsStr::new("unlock"), arg],
-    ));
-    let gone = trash.is_some_and(|trash| trash.take(host, path)) || {
-        drop(git::run(
-            &pool.main,
-            &[
-                OsStr::new("worktree"),
-                OsStr::new("remove"),
-                OsStr::new("--force"),
-                arg,
-            ],
-        ));
-        host.remove_tree(path)
+    let gone = if trash.is_some_and(|trash| trash.take(host, path)) {
+        git::forget_worktree(&pool.main, path);
+        true
+    } else {
+        remove_checkout(pool, host, path)
     };
-    git::forget_worktree(&pool.main, path);
     let stuck = owned
         .into_iter()
         .filter(|base| !drop_base(host, base, trash))
@@ -384,7 +534,7 @@ pub(super) fn release_external(
 ) -> Result<Released, WorktreeError> {
     let checkout = external_checkout(pool, path).ok_or_else(|| {
         WorktreeError::usage(
-            "not_a_slot",
+            ErrorCode::NotASlot,
             &format!(
                 "{} is not a dx worktree slot or a worktree of this repository; pass a path from dx worktree list",
                 path.display()
@@ -406,12 +556,16 @@ pub(super) fn release_external(
         if let Some(found) = kept.get() {
             return Err(WorktreeError::refused(
                 found.code(),
-                &format!("worktree {} {}", checkout.path.display(), found.next_step()),
+                &format!(
+                    "worktree {} {}",
+                    checkout.path.display(),
+                    refusal(host, &pool.main, &checkout.path, found)
+                ),
             ));
         }
         if reason == IN_USE {
             return Err(WorktreeError::refused(
-                "busy",
+                ErrorCode::Busy,
                 &format!(
                     "worktree {} may be in use by a running process; close what works in it and run release again",
                     checkout.path.display()
@@ -419,7 +573,7 @@ pub(super) fn release_external(
             ));
         }
         return Err(WorktreeError::refused(
-            "busy",
+            ErrorCode::Busy,
             &format!(
                 "worktree {} could not be fully removed and is still on disk; its servers and git registration may already be gone, so close what holds it and run release again",
                 checkout.path.display()
@@ -445,11 +599,17 @@ pub(super) fn external_plan_reason(
     let path = &checkout.path;
     let merged = || base.is_some_and(|reference| git::is_ancestor(path, "HEAD", reference));
     external_hold(pool, host, checkout)
-        .or_else(|| match checkout.branch.as_deref() {
-            Some(branch) if !git::tracks_own_remote(&pool.main, branch) => Some("local"),
-            Some(branch) if merged() || git::upstream_gone(&pool.main, branch) => None,
-            None if merged() => None,
-            Some(_) | None => Some("unmerged"),
+        .or_else(|| {
+            let upstream_gone = if let Some(branch) = checkout.branch.as_deref() {
+                let refs = Refs::read(&pool.main, &[branch]).unwrap_or_default();
+                if !refs.tracks_origin(branch) {
+                    return Some("local");
+                }
+                refs.on_origin(branch).is_none()
+            } else {
+                false
+            };
+            (!upstream_gone && !merged()).then_some("unmerged")
         })
         .or_else(|| external_recent(host, path))
 }

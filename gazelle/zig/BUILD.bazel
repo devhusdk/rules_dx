@@ -45,21 +45,17 @@ go_test(
     deps = [
         "//gazelle/common/fixture",
         "//gazelle/common/treetest",
+        "@com_github_bazelbuild_buildtools//build",
         "@gazelle//v2/label",
     ],
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = [
         "testdata/modules/README.md",
         "testdata/root/README.md",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

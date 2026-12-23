@@ -15,6 +15,7 @@
     "go.sum"
   ],
   "setup": {
+  "build_settings": true,
   "hubs": [
    {
     "ecosystem": "go",
@@ -47,6 +48,18 @@
     "windows_arm64",
     "windows_x86_64"
   ],
+  "toolchains": {
+    "type": "@rules_dx//go:toolchain_type",
+    "target": "@go_toolchains//:exec_{go}",
+    "platforms": [
+      "linux_arm64",
+      "linux_x86_64",
+      "macos_arm64",
+      "macos_x86_64",
+      "windows_arm64",
+      "windows_x86_64"
+    ]
+  },
   "limits": {
     "go_cgo": {
       "title": "cgo",
@@ -62,7 +75,6 @@
   "quality": {
     "bzl": "go/private/quality:go.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "gofumpt"
       ],
@@ -79,6 +91,13 @@
     "file_extensions": [
       ".go"
     ],
+    "source_edges": {
+      "embed": [
+        "go_binary",
+        "go_library",
+        "go_test"
+      ]
+    },
     "capabilities": [
       "format",
       "lint",

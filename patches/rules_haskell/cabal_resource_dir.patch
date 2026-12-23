@@ -1,0 +1,25 @@
+Tell the C compiler where Clang's builtin headers are when Cabal itself runs it. Cabal checks the C headers of a package without the flags that GHC and hsc2hs get, and since llvm 0.8.28 the builtin headers are in another repository than clang. The check then only found stddef.h when clang could read files of its own repository that the action does not list.
+Upstream: held (tweag/rules_haskell)
+--- a/haskell/cabal.bzl
++++ b/haskell/cabal.bzl
+@@ -308,6 +308,9 @@
+         extra_args.extend(["--ghc-option=" + flag for flag in merge_objects_flags(hs, cc)])
+         extra_args.append("--hsc2hs-option=--lflag=-fuse-ld=lld")
+ 
++    if not hs.toolchain.is_windows:
++        extra_args.extend(["--gcc-option=" + flag for flag in cc.compiler_flags if flag.startswith("-resource-dir=")])
++
+     if hs.toolchain.is_darwin:
+         extra_args.extend(["--ghc-option=-optc" + flag for flag in cc.compiler_flags])
+         extra_args.extend(["--ghc-option=-optl" + flag for flag in cc.linker_flags])
+--- a/haskell/private/cabal_wrapper.py
++++ b/haskell/private/cabal_wrapper.py
+@@ -351,7 +351,7 @@
+     if "RUNFILES_DIR" in os.environ:
+         del os.environ["RUNFILES_DIR"]
+     runghc_args = [arg.replace("./", execroot + "/") for arg in runghc_args]
+-    extra_args = [re.sub(r"^(--ghc-option=(?:-opt[cl](?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|-pgm(?:otool|install_name_tool)=)|--hsc2hs-option=--[cl]flag=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?)((?:external|bazel-out)/)", lambda m: m.group(1) + execroot + "/" + m.group(2), a) for a in extra_args]
++    extra_args = [re.sub(r"^(--ghc-option=(?:-opt[cl](?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|-pgm(?:otool|install_name_tool)=)|--hsc2hs-option=--[cl]flag=(?:-[LBIF]|-isystem|-iframework|--sysroot=|-resource-dir=)?|--gcc-option=-resource-dir=)((?:external|bazel-out)/)", lambda m: m.group(1) + execroot + "/" + m.group(2), a) for a in extra_args]
+     ghc_cc_args = toolchain_info["ghc_cc_args"]
+     if "-pgmlm" in ghc_cc_args:
+         ghc_cc_args = ghc_cc_args[:ghc_cc_args.index("-pgmlm")]

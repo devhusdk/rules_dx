@@ -26,7 +26,6 @@
   "quality": {
     "bzl": "javascript/private/quality:js.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "prettier"
       ],

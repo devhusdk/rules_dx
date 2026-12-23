@@ -6,16 +6,10 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files(
-    [
-        "BUILD.bazel",
-        "syntax_error.ml",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 ocaml_module(
     name = "syntax_error",
+    # Why: instrumentation parses the source first and would report the syntax error before the compiler does.
+    instrument_coverage = False,
     struct = "syntax_error.ml",
     tags = ["manual"],
 )
@@ -29,7 +23,7 @@ compile_failures_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

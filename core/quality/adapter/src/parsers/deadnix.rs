@@ -10,7 +10,7 @@ fn number(value: &serde_json::Value, key: &str) -> Result<Option<u64>, ParseErro
         None => Ok(None),
         Some(raw) => raw
             .as_u64()
-            .map(|number| Some(number.max(1)))
+            .map(Some)
             .ok_or_else(|| ParseError::shape(TOOL, format!("{key} is not a number"))),
     }
 }
@@ -29,14 +29,11 @@ fn deadnix_result(
     let (rule_id, severity, start, end) = match number(result, "line")? {
         Some(line) => {
             *dead = true;
-            let column = number(result, "column")?
-                .ok_or_else(|| ParseError::shape(TOOL, "missing column"))?;
-            let end = number(result, "endColumn")?
-                .filter(|end| *end > column)
-                .map(|end_column| TextPosition {
-                    line,
-                    column: end_column,
-                });
+            let column = number(result, "column")?.unwrap_or(0);
+            let end = number(result, "endColumn")?.map(|end_column| TextPosition {
+                line,
+                column: end_column,
+            });
             let rule_id = message
                 .split_once(':')
                 .map_or("unused", |(kind, _)| kind)
@@ -58,7 +55,7 @@ fn deadnix_result(
         None => (
             "syntax".to_owned(),
             ToolSeverity::Error,
-            TextPosition { line: 1, column: 1 },
+            TextPosition::FILE,
             None,
         ),
     };
@@ -240,13 +237,6 @@ mod tests {
         );
         assert!(
             parse_deadnix(&[0xff], b"", Some(0i32), &["a.nix"])
-                .err()
-                .is_some()
-        );
-        let no_column =
-            r#"{"file":"dirty.nix","results":[{"line":4,"message":"Unused let binding: a"}]}"#;
-        assert!(
-            parse_deadnix(no_column.as_bytes(), b"", Some(1i32), &["dirty.nix"])
                 .err()
                 .is_some()
         );

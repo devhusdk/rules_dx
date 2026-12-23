@@ -1,5 +1,7 @@
+use crate::layout::output_base_flag;
 use crate::reaper::{REAP_ENV, reap};
 use crate::shared;
+use dx_path::host::Os;
 use std::env;
 use std::ffi::OsString;
 use std::fs;
@@ -58,7 +60,11 @@ pub fn shim_main() -> i32 {
     }) else {
         return 2;
     };
-    let forwarded: Vec<OsString> = env::args_os().skip(1).collect();
+    let forwarded: Vec<OsString> = own_output_base(&me)
+        .map(OsString::from)
+        .into_iter()
+        .chain(env::args_os().skip(1))
+        .collect();
     let Some((program, args)) = shim_argv(&text, &forwarded) else {
         shared::warn(&format!(
             "nested bazel shim: {} names no Bazel",
@@ -67,6 +73,11 @@ pub fn shim_main() -> i32 {
         return 2;
     };
     run_launcher(&program, &args)
+}
+
+fn own_output_base(wrapper: &Path) -> Option<String> {
+    let home = wrapper.parent()?.parent()?;
+    output_base_flag(Os::host(), home, &env::current_dir().ok()?)
 }
 
 #[cfg(unix)]
@@ -107,7 +118,7 @@ pub fn install_shim(src: &Path, dst: &Path) -> Result<(), String> {
         clean_old_shims(parent, dst);
     }
     if fs::symlink_metadata(dst).is_ok() {
-        dx_os_sys::fs::make_writable(dst);
+        dx_tool_sys::fs::make_writable(dst);
         if fs::remove_file(dst).is_err() {
             let aside = old_shim(dst, process::id());
             fs::rename(dst, &aside)
@@ -115,7 +126,7 @@ pub fn install_shim(src: &Path, dst: &Path) -> Result<(), String> {
         }
     }
     copy_outside_this_process(src, dst)?;
-    dx_os_sys::fs::make_writable(dst);
+    dx_tool_sys::fs::make_writable(dst);
     dx_os_sys::fs::set_executable(dst)
         .map_err(|error| format!("cannot chmod {}: {error}", dst.display()))
 }
@@ -161,7 +172,7 @@ fn clean_old_shims(dir: &Path, dst: &Path) {
     };
     for entry in entries.filter_map(Result::ok) {
         if entry.file_name().to_string_lossy().starts_with(&name) {
-            dx_os_sys::fs::make_writable(&entry.path());
+            dx_tool_sys::fs::make_writable(&entry.path());
             dx_atomic_fs::discard_file(entry.path());
         }
     }

@@ -5,7 +5,7 @@ load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library", "kotlin_test")
 load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
-load(":toolchain_tests.bzl", "kotlin_report_unused_deps_off_test")
+load(":toolchain_tests.bzl", "kotlin_compile_locale_test", "kotlin_report_unused_deps_off_test")
 
 package(
     default_testonly = True,
@@ -76,8 +76,13 @@ kotlin_test(
 
 kotlin_report_unused_deps_off_test(name = "report_unused_deps_off_test")
 
+kotlin_compile_locale_test(
+    name = "compile_locale_test",
+    library = "hello_lib",
+)
+
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

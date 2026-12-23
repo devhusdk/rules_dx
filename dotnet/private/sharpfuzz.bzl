@@ -148,5 +148,5 @@ def sharpfuzz_fuzz(name, binary, srcs, deps, visibility, tags, kwargs):
         deps = instrumented + SHARPFUZZ,
         tags = tags,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )

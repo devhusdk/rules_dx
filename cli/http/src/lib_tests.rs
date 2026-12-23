@@ -232,6 +232,23 @@ fn a_cut_download_starts_over_and_the_file_holds_one_copy() {
 }
 
 #[test]
+fn a_cut_body_starts_over_and_counts_once() {
+    let read = |read: fn(&Client, &str) -> Result<String, Error>| {
+        let server = Server::start(&[Reply::Cut(5, b"al"), Reply::Full(200, b"alpha")]);
+        let got = read(&client(quick()), &format!("{}/a", server.url));
+        (got, server.requests().len())
+    };
+    assert_eq!(
+        read(|client, url| client.text(url, &[], 1024)),
+        (Ok("alpha".to_owned()), 2)
+    );
+    assert_eq!(
+        read(|client, url| client.sha256(url, &[], 1024)),
+        (Ok(dx_digest::sha256_hex(b"alpha")), 2)
+    );
+}
+
+#[test]
 fn a_stalled_server_fails_after_the_idle_timeout() {
     let server = Server::start(&[Reply::Stall(1_000_000, b"partial")]);
     let url = format!("{}/a", server.url);
@@ -624,6 +641,92 @@ fn a_failed_download_to_leaves_neither_dest_nor_staging() {
 }
 
 #[test]
+fn a_failed_download_to_keeps_the_file_that_was_there() {
+    let dir = dx_test_scratch::tempdir("dx-http-");
+    let dest = dir.path().join("a.bin");
+    fs::write(&dest, b"old").expect("write");
+    for (name, reply) in [
+        ("missing", Reply::Full(404, b"")),
+        ("cut", Reply::Cut(5, b"al")),
+        ("too large", Reply::Full(200, b"0123456789")),
+    ] {
+        let server = Server::start(&[reply]);
+        let _unused = client(once())
+            .download_to(&format!("{}/a", server.url), &[], &dest, 5)
+            .expect_err(name);
+        assert_eq!(fs::read(&dest).expect("read"), b"old", "{name}");
+        assert_eq!(entries(dir.path()), ["a.bin"], "{name}");
+    }
+}
+
+#[test]
+fn a_redirect_to_another_server_does_not_carry_the_authorization() {
+    let target = Server::start(&[Reply::Full(200, b"moved")]);
+    let server = Server::start(&[Reply::Redirect(Box::leak(
+        format!("{}/b", target.url).into_boxed_str(),
+    ))]);
+    assert_eq!(
+        client(quick()).bytes(
+            &format!("{}/a", server.url),
+            &[("Authorization", "Bearer t"), ("Accept", "x/y")],
+            1024
+        ),
+        Ok(b"moved".to_vec())
+    );
+    assert_eq!(server.seen()[0].header("authorization"), Some("Bearer t"));
+    assert_eq!(target.seen()[0].header("accept"), Some("x/y"));
+    assert_eq!(target.seen()[0].header("authorization"), None);
+}
+
+fn mirrored(first: &Server, second: &Server) -> Client {
+    let rewrites = Rewrites::parse(&format!(
+        "rewrite up.example/(.*) {}/$1\nrewrite up.example/(.*) {}/$1\n",
+        first.url, second.url
+    ))
+    .expect("rewrites");
+    client(once()).with_rewrites(rewrites)
+}
+
+#[test]
+fn the_next_mirror_is_asked_when_one_fails() {
+    for (name, reply) in [
+        ("missing", Reply::Full(404, b"")),
+        ("busy", Reply::Full(503, b"")),
+        ("cut", Reply::Cut(5, b"al")),
+    ] {
+        let first = Server::start(&[reply]);
+        let second = Server::start(&[Reply::Full(200, b"alpha")]);
+        assert_eq!(
+            mirrored(&first, &second).text("https://up.example/a", &[], 1024),
+            Ok("alpha".to_owned()),
+            "{name}"
+        );
+        assert_eq!(first.requests(), ["GET /a HTTP/1.1"], "{name}");
+        assert_eq!(second.requests(), ["GET /a HTTP/1.1"], "{name}");
+    }
+
+    let missing = Server::start(&[Reply::Full(404, b"")]);
+    let found = Server::start(&[Reply::Full(200, b"")]);
+    let _headers = mirrored(&missing, &found)
+        .head("https://up.example/a", &[])
+        .expect("head");
+    assert_eq!(found.requests(), ["HEAD /a HTTP/1.1"]);
+}
+
+#[test]
+fn a_file_no_mirror_has_names_the_last_mirror() {
+    let first = Server::start(&[Reply::Full(404, b"")]);
+    let second = Server::start(&[Reply::Full(410, b"")]);
+    assert_eq!(
+        mirrored(&first, &second).bytes("https://up.example/a", &[], 1024),
+        Err(Error::Status {
+            url: format!("{}/a", second.url),
+            code: 410
+        })
+    );
+}
+
+#[test]
 fn a_github_token_never_reaches_a_rewritten_mirror() {
     let server = Server::start(&[Reply::Full(200, b"[]")]);
     let dir = dx_test_scratch::tempdir("dx-http-");
@@ -641,6 +744,45 @@ fn a_github_token_never_reaches_a_rewritten_mirror() {
         ["GET /api.github.com/repos/o/r/releases HTTP/1.1"]
     );
     assert_eq!(server.seen()[0].header("authorization"), None);
+}
+
+#[test]
+fn github_requests_carry_the_token_and_the_json_body() {
+    let server = Server::start(&[Reply::Full(201, b"{}"), Reply::Full(200, b"report")]);
+    let dir = dx_test_scratch::tempdir("dx-http-");
+    let github = github::GitHub::new(
+        &server.url,
+        Some("t".to_owned()),
+        dir.path(),
+        Path::new("git"),
+    )
+    .with_repo("owner/repo");
+    let created = github
+        .send(
+            Method::Post,
+            &github.repo_url("/pulls").expect("url"),
+            Some("{\"title\":\"t\"}"),
+        )
+        .expect("post");
+    assert_eq!(created.status, 201);
+    let dest = dir.path().join("report.zip");
+    assert_eq!(
+        github.download(&github.repo_url("/zip").expect("url"), &dest, 1024),
+        Ok(dx_digest::sha256_hex(b"report"))
+    );
+    assert_eq!(fs::read(&dest).expect("read"), b"report");
+    assert_eq!(
+        server.requests(),
+        [
+            "POST /repos/owner/repo/pulls HTTP/1.1",
+            "GET /repos/owner/repo/zip HTTP/1.1"
+        ]
+    );
+    let seen = server.seen();
+    assert_eq!(seen[0].body, b"{\"title\":\"t\"}");
+    for request in &seen {
+        assert_eq!(request.header("authorization"), Some("Bearer t"));
+    }
 }
 
 #[test]

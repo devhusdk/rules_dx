@@ -1,8 +1,9 @@
 Upstream: aspect-build/rules_py#1806
+Why: A Windows venv's `python.exe` is a native launcher that names the venv in `__PYVENV_LAUNCHER__`, and a Python binary or test starts its interpreter the same way, so the venv works with and without `--windows_enable_symlinks` and on remote workers, and `sys.executable` and `multiprocessing` stay in it. `//python/private/toolchain` builds the launcher (upstream: aspect-build/rules_py#1806, draft, issue #1804)
 diff --git a/py/private/interpreter/BUILD.bazel b/py/private/interpreter/BUILD.bazel
 --- a/py/private/interpreter/BUILD.bazel
 +++ b/py/private/interpreter/BUILD.bazel
-@@ -115,6 +115,7 @@ bzl_library(
+@@ -121,6 +121,7 @@ bzl_library(
      srcs = ["repository.bzl"],
      deps = [
          ":exclude_feature_bzl",  # keep
@@ -10,7 +11,7 @@ diff --git a/py/private/interpreter/BUILD.bazel b/py/private/interpreter/BUILD.b
          "@rules_python//python:features_bzl",
      ],
  )
-@@ -164,3 +165,8 @@ bzl_library(
+@@ -170,3 +171,8 @@ bzl_library(
      name = "version_util",
      srcs = ["version_util.bzl"],
  )

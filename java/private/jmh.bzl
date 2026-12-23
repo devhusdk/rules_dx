@@ -32,7 +32,7 @@ def jmh_bench(name, library, test, srcs, deps, tags, kwargs, library_kwargs = {}
         srcs = srcs,
         deps = deps + _JMH[:1],
         plugins = [_PROCESSOR] + library_kwargs.pop("plugins", []),
-        **library_kwargs
+        **library_kwargs,
     )
     _runner_and_test(name, test, [name + "_bin"], tags, run)
 
@@ -42,7 +42,7 @@ def _runner_and_test(name, test, runtime_deps, tags, run):
         runtime_deps = runtime_deps + [_RUNNER],
         tags = merge_tags(tags, "dx-bench"),
         testonly = True,
-        **dict(run, size = run.get("size", DEFAULT_SIZE))
+        **dict(run, size = run.get("size", DEFAULT_SIZE)),
     )
 
 def _jmh_generated_impl(ctx):
@@ -80,24 +80,24 @@ def jmh_bench_generated(name, library, test, srcs, deps, tags, kwargs, library_k
         name = name + "_bin",
         srcs = srcs,
         deps = deps + _JMH[:1],
-        **library_kwargs
+        **library_kwargs,
     )
     _jmh_generated(
         name = name + "_jmh_gen",
         lib = name + "_bin",
         srcjar = name + "_jmh.srcjar",
         resources = name + "_jmh_resources.jar",
-        **inner
+        **inner,
     )
     _java_library(
         name = name + "_jmh_lib",
         srcs = [name + "_jmh.srcjar"],
         deps = [name + "_bin"] + _JMH,
-        **inner
+        **inner,
     )
     java_import(
         name = name + "_jmh_resources",
         jars = [name + "_jmh_resources.jar"],
-        **inner
+        **inner,
     )
     _runner_and_test(name, test, [name + "_bin", name + "_jmh_lib", name + "_jmh_resources"], tags, run)

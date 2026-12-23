@@ -30,7 +30,7 @@ def pins_hub(name, cells, toolchain_type, compatible_with = "exec", os_constrain
             **{
                 side + "_compatible_with": (constraints if side == "exec" else target_constraints)[cell]
                 for side in sides
-            }
+            },
         )
         for cell in sorted(cells)
     ])

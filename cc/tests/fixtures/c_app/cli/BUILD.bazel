@@ -7,16 +7,6 @@ load("//tools/testing:test_macros.bzl", "CLANG_FORMAT_ARGS", "dx_format_test")
 
 package(default_visibility = ["//cc/tests/fixtures/c_app:__subpackages__"])
 
-exports_files(
-    [
-        "cli.c",
-        "cli.h",
-        "cli_test.c",
-        "main.c",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 cc_library(
     name = "cli",
     srcs = ["cli.c"],
@@ -93,12 +83,12 @@ dx_format_test(
         "main.c",
     ],
     args = CLANG_FORMAT_ARGS,
-    config = "//:.clang-format",
+    config = "//core/quality/configs/clang_format:config.clang-format",
     tool = "@llvm//tools:clang-format",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = [

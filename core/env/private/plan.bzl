@@ -17,7 +17,7 @@ load(
 )
 load("//core/testing:providers.bzl", "DxSubjectInfo", "display_label")
 
-visibility(["//core/env", "//core/env/tests"])
+visibility(["//core/env"])
 
 DxEnvPlanInfo = provider(
     doc = "Normalized environment plan records: direct plus transitive collection.",

@@ -81,7 +81,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, nil)
 	}
-	outs := producedFiles(args)
+	outs := common.RuleOutputs(existingRules(args)...)
 	owns := func(r *rule.Rule) bool {
 		structFile := r.AttrString("struct")
 		return !strings.ContainsAny(structFile, ":/@") && !present[structFile] && !outs[structFile]
@@ -101,19 +101,6 @@ func sourceClaimed(args language.GenerateArgs, file string) bool {
 		}
 	}
 	return false
-}
-
-func producedFiles(args language.GenerateArgs) map[string]bool {
-	outs := make(map[string]bool)
-	for _, r := range existingRules(args) {
-		if out := r.AttrString("out"); out != "" {
-			outs[out] = true
-		}
-		for _, o := range r.AttrStrings("outs") {
-			outs[o] = true
-		}
-	}
-	return outs
 }
 
 func existingRules(args language.GenerateArgs) []*rule.Rule {

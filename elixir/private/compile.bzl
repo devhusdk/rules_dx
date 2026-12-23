@@ -107,7 +107,7 @@ def elixir_app(name, app_name, srcs, extra_apps = [], data = [], elixirc_opts = 
         extra_apps = ["elixir"] + extra_apps,
         modules_from_compile = True,
         deps = deps,
-        **(common | kwargs)
+        **(common | kwargs),
     )
     elixir_bytecode(
         name = name + "_beam_files",
@@ -117,7 +117,7 @@ def elixir_app(name, app_name, srcs, extra_apps = [], data = [], elixirc_opts = 
         dest = name + "/ebin",
         elixirc_opts = elixirc_opts,
         deps = deps,
-        **common
+        **common,
     )
     elixir_app_info(
         name = name,
@@ -128,5 +128,5 @@ def elixir_app(name, app_name, srcs, extra_apps = [], data = [], elixirc_opts = 
         license_files = native.glob(["LICENSE*"], allow_empty = True),
         priv = priv,
         deps = [_STDLIB] + deps,
-        **common
+        **common,
     )

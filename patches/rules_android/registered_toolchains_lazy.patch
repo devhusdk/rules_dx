@@ -1,4 +1,5 @@
 Upstream: held (bazelbuild/rules_android)
+Why: rules_android registers its Android and SDK toolchains and `@androidsdk` only as dev dependencies and their toolchain types are aliases to `@rules_dx//android/private/toolchain`, which registers the toolchains, and its Go requirements are `go_deps.module` tags instead of `go_deps.from_file`, which reads its `go.mod` in every build that evaluates `go_deps`, so a build without Android targets does not fetch the rules_android archive
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 index 5be4dae..382c521 100644

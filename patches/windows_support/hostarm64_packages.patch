@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/windows_support#24, hermeticbuild/windows_support#28
+Why: `@msvc_runtime` selects the `Hostarm64` MSVC packages and their dependencies when `host_tools` is set. Consumers get this patch through `@dx_windows_support`, which the `cc` extension loads; `override_repo` points `@llvm`'s `@msvc_runtime` at `@dx_msvc_runtime` and its `@windows_sdk` at `@dx_windows_sdk`.
 diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/extensions/msvc_runtime.bzl
 --- a/windows/private/extensions/msvc_runtime.bzl
 +++ b/windows/private/extensions/msvc_runtime.bzl

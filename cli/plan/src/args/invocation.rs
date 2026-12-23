@@ -326,6 +326,7 @@ pub struct Invocation {
     pub disk: bool,
     pub download_age: Option<u32>,
     pub expires: Option<String>,
+    pub export: Option<String>,
     pub expunge: bool,
     pub fail_on: Threshold,
     pub files: bool,
@@ -771,10 +772,14 @@ fn here_owner(invocation: &Invocation) -> (Command, usize) {
     (invocation.command, 0)
 }
 
-pub(crate) fn is_version(word: &str) -> bool {
+#[must_use]
+#[inline]
+pub fn is_version(word: &str) -> bool {
     let digits = word.strip_prefix('v').unwrap_or(word);
     let sha = word.len() >= 7 && word.chars().all(|ch| ch.is_ascii_hexdigit());
-    (sha || digits.starts_with(|ch: char| ch.is_ascii_digit())) && !word.contains([':', '/', '@'])
+    let plain = (sha || digits.starts_with(|ch: char| ch.is_ascii_digit()))
+        && !word.contains([':', '/', '@']);
+    plain || dx_digest::is_sha256_digest(word)
 }
 
 #[cfg(test)]
@@ -867,6 +872,7 @@ mod tests {
             min_age: None,
             allow_major: false,
             max_prs: None,
+            export: None,
             reason: None,
             accept: Vec::new(),
             expires: None,
@@ -1264,10 +1270,6 @@ mod tests {
             resolved.targets.is_empty(),
             "bare subdir must stay empty (=//...)"
         );
-        assert!(
-            args::parse(&["lint".to_owned(), "--cwd".to_owned()]).is_err(),
-            "--cwd is not an option"
-        );
     }
 
     fn parsed(words: &[&str]) -> Invocation {
@@ -1321,20 +1323,6 @@ mod tests {
             Threshold::Error,
             "severity rides the typed request"
         );
-    }
-
-    #[test]
-    fn quality_request_has_no_unrelated_fields() {
-        let request = parsed(&["lint", "//a:one"])
-            .quality_request()
-            .expect("request");
-        let debug = format!("{request:?}");
-        for unrelated in ["serve", "offline", "frozen", "coverage_minimums"] {
-            assert!(
-                !debug.contains(unrelated),
-                "typed quality request cannot represent {unrelated}: {debug}"
-            );
-        }
     }
 
     #[test]

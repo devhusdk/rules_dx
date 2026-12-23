@@ -457,6 +457,7 @@ fn each_schema_and_infra_tool_runs_its_exact_argv() {
             vec![
                 BIN,
                 "--check=/s",
+                "--quiet",
                 "--checklevel=Warning",
                 "--check_format=json",
                 "--check_out_path=/s/.dx-luals/check.json",

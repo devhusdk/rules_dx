@@ -7,7 +7,7 @@ import (
 )
 
 func TestSourceHelpers(t *testing.T) {
-	for src, want := range map[string]bool{"src/A.jl": true, "src/x/B.jl": true, "A.jl": false, "src/A.txt": false, "src/../A.jl": false, ":gen": false, "test/a.jl": false} {
+	for src, want := range map[string]bool{"src/A.jl": true, "src/x/B.jl": true, "ext/AExt.jl": true, "ext/AExt/AExt.jl": true, "ext/../A.jl": false, "A.jl": false, "src/A.txt": false, "src/../A.jl": false, ":gen": false, "test/a.jl": false} {
 		if got := IsSrc(src); got != want {
 			t.Errorf("IsSrc(%q) = %v, want %v", src, got, want)
 		}

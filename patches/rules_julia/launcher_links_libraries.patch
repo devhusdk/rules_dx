@@ -1,0 +1,108 @@
+Upstream: held (periareon/rules_julia)
+diff -ruN a/julia/private/rules_julia_common.jl b/julia/private/rules_julia_common.jl
+--- a/julia/private/rules_julia_common.jl
++++ b/julia/private/rules_julia_common.jl
+@@ -208,21 +208,25 @@
+ end
+ 
+ """
+-    make_launcher(key, root, cwd)
++    make_launcher(args, root, cwd)
+ 
+-Make a directory at `launcher_path(key)` holding `julia/`, a Julia installation
+-that runs the one at `root`, and `cwd/`, a working directory that mirrors `cwd`.
+-
+-Julia derives `Sys.BINDIR` from the real path of `libjulia`, so the
+-installation holds copies of `bin/julia` and `lib/libjulia.*`. Everything else,
+-in the installation and in the working directory, is a symbolic link.
++Make a directory for the command line `args` holding `julia/`, a Julia
++installation that runs the one at `root`, and `cwd/`, a working directory that
++mirrors `cwd`.
++
++Julia derives `Sys.BINDIR` from the real path of `libjulia` and opens the system
++image by its real path, so the installation holds copies of `bin/julia`,
++`lib/libjulia.*` and, unless `args` names another image with `--sysimage`,
++`lib/julia/sys.so`. Everything else, in the installation and in the working
++directory, is a symbolic link.
+ 
+ A directory left by a killed run is replaced. One in use, by the same action
+ in another build that shares the temporary directory, leaves this run a random
+ name of the same length, and an image that differs from the other build's.
+ """
+-function make_launcher(key::UInt64, root::String, cwd::String)
+-    launcher = launcher_path(key)
++function make_launcher(args::Vector{String}, root::String, cwd::String)
++    launcher = launcher_path(hash(join(args, '\0')))
++    opens_image = !any(startswith("--sysimage="), args)
+     while true
+         try
+             mkdir(launcher)
+@@ -243,12 +247,15 @@
+         for name in readdir(root)
+             name in ("bin", "lib") || symlink(joinpath(root, name), joinpath(julia, name))
+         end
+-        for dir in ("bin", "lib")
++        for dir in ("bin", "lib", joinpath("lib", "julia"))
+             mkdir(joinpath(julia, dir))
+             for name in readdir(joinpath(root, dir))
++                dir == "lib" && name == "julia" && continue
+                 src = joinpath(root, dir, name)
+                 dst = joinpath(julia, dir, name)
+-                if name == "julia" || startswith(name, "libjulia.")
++                if name == "julia" ||
++                   startswith(name, "libjulia.") ||
++                   (name == "sys.so" && opens_image)
+                     cp(src, dst; follow_symlinks = true)
+                 else
+                     symlink(src, dst)
+@@ -314,7 +321,7 @@
+     args = argv[2:end]
+     argv = [argv[1]; COLLECTOR_FLAGS; args]
+     launcher = try
+-        make_launcher(hash(join(args, '\0')), dirname(Sys.BINDIR), pwd())
++        make_launcher(args, dirname(Sys.BINDIR), pwd())
+     catch err
+         err isa Base.IOError || rethrow()
+         nothing
+diff -ruN a/julia/private/tests/heap/fixed_heap_addresses_test.jl b/julia/private/tests/heap/fixed_heap_addresses_test.jl
+--- a/julia/private/tests/heap/fixed_heap_addresses_test.jl
++++ b/julia/private/tests/heap/fixed_heap_addresses_test.jl
+@@ -48,7 +48,7 @@
+                 @test code_b == 0
+                 @test out_a == out_b
+ 
+-                libjulia, base, id, bindir, cwd, collections =
++                libjulia, base, id, bindir, cwd, collections, image, linked =
+                     split(out_a, '\n'; keepempty = false)
+                 @test parse(UInt, libjulia) != 0
+                 @test parse(UInt, base) != 0
+@@ -56,6 +56,8 @@
+                 launchers = joinpath(realpath(tempdir()), "rules_julia_")
+                 @test startswith(bindir, launchers)
+                 @test startswith(cwd, launchers)
++                @test startswith(image, launchers)
++                @test parse(Bool, linked)
+                 # The run collects where Julia can make collections depend
+                 # only on what it allocated, and does not collect otherwise.
+                 @test (parse(Int, collections) > 0) ==
+diff -ruN a/julia/private/tests/heap/heap_addresses.jl b/julia/private/tests/heap/heap_addresses.jl
+--- a/julia/private/tests/heap/heap_addresses.jl
++++ b/julia/private/tests/heap/heap_addresses.jl
+@@ -1,6 +1,7 @@
+ # Prints what the run depends on after `fixed_heap_addresses!` and 300 MB of
+-# garbage: where Julia is mapped, the id of a new object, the paths it sees and
+-# how many collections the garbage caused.
++# garbage: where Julia is mapped, the id of a new object, the paths it sees, how
++# many collections the garbage caused, the system image and whether the other
++# libraries are links.
+ 
+ include(ENV["RULES_JULIA_COMMON"])
+ 
+@@ -18,5 +19,7 @@
+ println(Sys.BINDIR)
+ println(pwd())
+ println(Base.gc_num().pause - COLLECTIONS)
++println(unsafe_string(Base.JLOptions().image_file))
++println(islink(joinpath(dirname(Sys.BINDIR), "lib", "julia", "libjulia-internal.so")))
+ 
+ exit(parse(Int, get(ENV, "HEAP_PROBE_EXIT", "0")))

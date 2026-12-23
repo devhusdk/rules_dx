@@ -14,10 +14,12 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/bazelbuild/bazel-gazelle/rule"
 	"github.com/bazelbuild/rules_go/go/runfiles"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 type conformanceRow struct {
@@ -30,6 +32,8 @@ type conformanceRow struct {
 	oldSrcs []string
 	oldKind string
 	oldName string
+
+	ownImports bool
 }
 
 const webScript = "export const x = 1;\n"
@@ -186,6 +190,7 @@ var conformanceRows = map[string]conformanceRow{
 		rel:   "crates/demo",
 		files: map[string]string{"src/lib.rs": "pub fn demo() {}\n"},
 		kind:  "rust_library", target: "demo", defs: "rust:defs.bzl",
+		ownImports: true,
 	},
 	"scala": {
 		files: map[string]string{"Demo.scala": "package demo\n\nclass Demo\n"},
@@ -199,6 +204,7 @@ var conformanceRows = map[string]conformanceRow{
 	"ocaml": {
 		files: map[string]string{"demo.ml": "let x = 1\n"},
 		kind:  "ocaml_module", target: "demo", defs: "ocaml:defs.bzl",
+		ownImports: true,
 	},
 	"swift": {
 		files: map[string]string{"Demo.swift": "import Foundation\n"},
@@ -323,9 +329,13 @@ func TestLanguageConformance(t *testing.T) {
 			t.Run("metadata", func(t *testing.T) { checkMetadata(t, name, row, newLang()) })
 			t.Run("inert", func(t *testing.T) { checkInert(t, row, newLang()) })
 			t.Run("stale", func(t *testing.T) { checkStaleSweep(t, row, newLang()) })
+			t.Run("deleted", func(t *testing.T) { checkDeletedSources(t, row, newLang) })
 			t.Run("kind_mismatch", func(t *testing.T) { checkKindMismatch(t, name, row, newLang()) })
 			t.Run("ignore_naming", func(t *testing.T) { checkIgnoreNaming(t, name, newLang()) })
 			t.Run("stale_ignore", func(t *testing.T) { checkStaleIgnore(t, name, row, newLang()) })
+			if !row.ownImports {
+				t.Run("resolve", func(t *testing.T) { checkResolve(t, name, row, newLang) })
+			}
 		})
 	}
 }
@@ -510,6 +520,19 @@ func checkStaleSweep(t *testing.T, row conformanceRow, lang language.Language) {
 	}
 }
 
+func checkDeletedSources(t *testing.T, row conformanceRow, newLang func() language.Language) {
+	file := fixture.Rerun(t, newLang, "",
+		fixture.Step{Write: row.files, Want: map[string]string{row.target: row.kind}},
+		fixture.Step{Remove: slices.Sorted(mapKeys(row.files))})
+	var left []string
+	for _, r := range file.Rules {
+		left = append(left, r.Name())
+	}
+	if len(left) != 0 {
+		t.Errorf("rules left without their sources = %v, want none, in\n%s", left, file.Format())
+	}
+}
+
 func checkKindMismatch(t *testing.T, name string, row conformanceRow, lang language.Language) {
 	lm := lifecycle(t, lang)
 	lm.Before(context.Background())
@@ -566,6 +589,54 @@ func checkStaleIgnore(t *testing.T, name string, row conformanceRow, lang langua
 	generateRow(t, lang, row, row.files, f)
 	lm.AfterResolvingDeps(context.Background())
 	wantErrorEntry(t, name, "stale # gazelle:dx_ignore_import", true)
+}
+
+func checkResolve(t *testing.T, name string, row conformanceRow, newLang func() language.Language) {
+	unresolved := []string{name + ": //app/sub: unresolved import \"missing\"; ", "; or add \"# gazelle:dx_ignore_import " + name + " missing\" to app/sub/BUILD.bazel"}
+	for _, tc := range []struct {
+		name            string
+		imports         []string
+		mapped, ignored bool
+		wantDep         bool
+		wantError       []string
+	}{
+		{name: "no import"},
+		{name: "unresolved", imports: []string{"missing"}, wantError: unresolved},
+		{name: "ignored by a parent", imports: []string{"missing"}, ignored: true},
+		{name: "mapped", imports: []string{"missing"}, mapped: true, wantDep: true},
+		{name: "mapped and ignored", imports: []string{"missing"}, mapped: true, ignored: true, wantError: []string{name + ": //app/sub: import \"missing\" has both an exact", " and ignore"}},
+	} {
+		lang := newLang()
+		lm := lifecycle(t, lang)
+		lm.Before(context.Background())
+		var mapping []rule.Directive
+		if tc.mapped {
+			mapping = []rule.Directive{{Key: "resolve", Value: name + " missing //mapped:dep"}}
+		}
+		c := fixture.ResolverConfig(t, mapping)
+		c.RepoRoot = t.TempDir()
+		if tc.ignored {
+			lang.Configure(c, "app", ignoreDirectives(name+" missing"))
+			lang.GenerateRules(language.GenerateArgs{Config: c, Dir: c.RepoRoot, Rel: "app"})
+		}
+		c = c.Clone()
+		lang.Configure(c, "app/sub", nil)
+		index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+		index.Finish()
+		r := rule.NewRule(row.kind, "sub")
+		lang.Resolve(c, index, nil, r, common.WrapImportSet(tc.imports), label.New("", "app/sub", "sub"))
+		lm.AfterResolvingDeps(context.Background())
+		if got := slices.Contains(r.AttrStrings("deps"), "//mapped:dep"); got != tc.wantDep {
+			t.Errorf("%s: deps = %v, want //mapped:dep there: %v", tc.name, r.AttrStrings("deps"), tc.wantDep)
+		}
+		got := common.Messages(common.Errors.Take())
+		if tc.wantError == nil && len(got) == 0 {
+			continue
+		}
+		if tc.wantError == nil || len(got) != 1 || !strings.HasPrefix(got[0], tc.wantError[0]) || !strings.HasSuffix(got[0], tc.wantError[1]) || len(got[0]) <= len(tc.wantError[0]+tc.wantError[1]) {
+			t.Errorf("%s: errors = %q, want %q", tc.name, got, tc.wantError)
+		}
+	}
 }
 
 func wantErrorEntry(t *testing.T, name, want string, contains bool) {

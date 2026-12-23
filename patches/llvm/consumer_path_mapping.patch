@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/hermetic-llvm)
+Why: The consumer toolchains of the GNU driver (Linux, macOS, MinGW, wasm and the default) tag the `clang` and `clang++` tools of the C, C++, Objective-C, Objective-C++, assembly, CLIF match and header module actions and the header parser `supports-path-mapping`, as the staged runtime toolchains do. With every module map reader tagged, the rules_cc `module_map_path_mapping.patch` path maps the module maps of consumer targets, and the toolchain's own module map, written by the module map generator for consumers, is path mapped too. Under `--experimental_output_paths=strip`, a consumer compile whose arguments and inputs differ only by configuration directory, such as one target compiled with and without the llvm coverage map features, or in a configuration that only a transition on an unrelated setting moved, gets one cache key. MSVC (`clang-cl`), UEFI and wasi component toolchains, linkstamp and LTO backend actions, archives and links stay unmapped (upstream: held (hermeticbuild/hermetic-llvm))
 
 diff --git a/runtimes/module_map.bzl b/runtimes/module_map.bzl
 --- a/runtimes/module_map.bzl

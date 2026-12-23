@@ -3,11 +3,10 @@ use std::path::Path;
 
 use dx_audit::advisory;
 use dx_audit::advisory_fetch;
-use dx_audit::advisory_live::{download, newest_on_disk, read_text};
+use dx_audit::advisory_live::{AdvisoryLoadError, download, newest_on_disk, read_text};
 use dx_audit::vuln::{Advisory, LockedPackage};
 use dx_error::DxError;
 
-use super::AuditError;
 use dx_update::discover::cargo;
 use dx_update::discover::pypi;
 use dx_update::discover::pypi::DEFAULT_BASE;
@@ -39,7 +38,7 @@ pub(super) fn load_yanked(
     today: &str,
     offline: bool,
     base: Option<&str>,
-) -> Result<Vec<Advisory>, AuditError> {
+) -> Result<Vec<Advisory>, AdvisoryLoadError> {
     let Some(family) = advisory::yanked_family(key) else {
         return Ok(Vec::new());
     };
@@ -57,7 +56,7 @@ pub(super) fn load_yanked(
             wanted
         });
     let file_name = format!("{family}.json");
-    let fetch_error = |detail: String| AuditError::AdvisoryFetch {
+    let fetch_error = |detail: String| AdvisoryLoadError::Fetch {
         set: label.to_owned(),
         family: family.to_owned(),
         detail,
@@ -70,7 +69,7 @@ pub(super) fn load_yanked(
     };
     let mut listed: BTreeMap<String, BTreeSet<String>> = if path.is_file() {
         serde_json::from_str(&read_text(&path, label)?).map_err(|error| {
-            AuditError::AdvisoryParse {
+            AdvisoryLoadError::Parse {
                 set: label.to_owned(),
                 detail: format!("{}: {error}", path.display()),
             }
@@ -84,7 +83,7 @@ pub(super) fn load_yanked(
         .collect();
     if !missing.is_empty() {
         if offline {
-            return Err(AuditError::OfflineRequired {
+            return Err(AdvisoryLoadError::OfflineRequired {
                 set: label.to_owned(),
                 detail: format!(
                     "{} has no yanked-version data for {}",

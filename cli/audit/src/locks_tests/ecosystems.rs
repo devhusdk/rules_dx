@@ -1,6 +1,6 @@
 use crate::locks::{
     cargo_lock_graph, package_lock_name, parse_cabal_freeze, parse_cargo_lock, parse_composer_lock,
-    parse_cpanfile_snapshot, parse_dub_selections, parse_fpm_lock, parse_gemfile_lock,
+    parse_cpanfile_snapshot, parse_dub_selections, parse_dx_lock, parse_gemfile_lock,
     parse_hex_lock, parse_julia_manifest, parse_luarocks_lock, parse_maven_install,
     parse_paket_lock, parse_psgallery_lock, parse_pubspec_lock, parse_uv_lock, split_pnpm_key,
     split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback,
@@ -482,19 +482,29 @@ fn uv_lock_package_without_a_version_is_kept_for_unassessed_reporting() {
 }
 
 #[test]
-fn fpm_lock_lists_dependency_versions() {
+fn dx_lock_lists_the_versions_of_its_set() {
     let text = r#"{"schema": 1, "packages": [{"name": "zeta", "version": "v1.2.0"}, {"name": "alpha", "version": "v0.1.0"}]}"#;
-    let packages = parse_fpm_lock(text).expect("parses");
-    let pairs: Vec<_> = packages
-        .iter()
-        .map(|pkg| (pkg.set.as_str(), pkg.name.as_str(), pkg.version.as_str()))
-        .collect();
-    assert_eq!(
-        pairs,
-        [("fpm", "alpha", "v0.1.0"), ("fpm", "zeta", "v1.2.0")]
-    );
-    drop(parse_fpm_lock(r#"{"packages": [{"name": "a"}]}"#).unwrap_err());
-    drop(parse_fpm_lock("[dependencies.a]\nversion = \"1\"\n").unwrap_err());
+    for set in ["fpm", "zig"] {
+        let packages = parse_dx_lock(set, text).expect("parses");
+        let pairs: Vec<_> = packages
+            .iter()
+            .map(|pkg| (pkg.set.as_str(), pkg.name.as_str(), pkg.version.as_str()))
+            .collect();
+        assert_eq!(pairs, [(set, "alpha", "v0.1.0"), (set, "zeta", "v1.2.0")]);
+        for bad in [
+            r#"{"packages": [{"name": "a"}]}"#,
+            "{}",
+            "[dependencies.a]\nversion = \"1\"\n",
+        ] {
+            let error = parse_dx_lock(set, bad).expect_err(bad);
+            assert!(
+                error
+                    .message()
+                    .starts_with(&format!("invalid {set} lock: ")),
+                "{error}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -570,6 +580,16 @@ fn julia_manifest_lists_packages_and_skips_stdlibs() {
 fn julia_manifest_format_one_is_refused() {
     let error = parse_julia_manifest("[[HTTP]]\nversion = \"1.10.4\"\n").unwrap_err();
     assert!(error.message().contains("format 1.0"), "{error}");
+}
+
+#[test]
+fn julia_manifest_formats_of_version_two_are_read() {
+    for (format, read) in [("2.0", true), ("2.1", true), ("3.0", false)] {
+        let text = format!(
+            "manifest_format = \"{format}\"\n[[deps.HTTP]]\nregistries = \"General\"\nversion = \"1.10.4\"\n[registries.General]\nurl = \"https://github.com/JuliaRegistries/General.git\"\n"
+        );
+        assert_eq!(parse_julia_manifest(&text).is_ok(), read, "{format}");
+    }
 }
 
 #[test]
@@ -685,7 +705,7 @@ fn repeated_entries_collapse_and_same_name_versions_sort() {
         ("p".to_owned(), "1.0".to_owned()),
         ("p".to_owned(), "2.0".to_owned()),
     ];
-    assert_eq!(key(parse_fpm_lock(rows).expect("fpm")), want);
+    assert_eq!(key(parse_dx_lock("fpm", rows).expect("fpm")), want);
     assert_eq!(key(parse_psgallery_lock(rows).expect("psgallery")), want);
     assert_eq!(key(parse_luarocks_lock(rows).expect("luarocks")), want);
 }

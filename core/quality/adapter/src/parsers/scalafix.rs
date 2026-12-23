@@ -1,5 +1,6 @@
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, hunk_counts, known, path_row_col,
+    FileFinding, ParseError, as_text, code_name, finding, hunk_counts, known, path_row_col,
+    unplaced,
 };
 use crate::{ColumnEncoding, Finding, LINE_END, TextPosition, ToolSeverity};
 
@@ -7,9 +8,9 @@ const TOOL: &str = "scalafix";
 const TEST_ERROR: i32 = 32;
 const LINT_ERROR: i32 = 64;
 const SEVERITIES: [(&str, ToolSeverity); 3] = [
-    (": error: [", ToolSeverity::Error),
-    (": warning: [", ToolSeverity::Warning),
-    (": info: [", ToolSeverity::Info),
+    ("error: [", ToolSeverity::Error),
+    ("warning: [", ToolSeverity::Warning),
+    ("info: [", ToolSeverity::Info),
 ];
 const EXIT_BITS: [(i32, &str); 6] = [
     (1i32, "unexpected error"),
@@ -21,12 +22,11 @@ const EXIT_BITS: [(i32, &str); 6] = [
 ];
 
 struct Lint<'input> {
-    column: u64,
-    line: u64,
     message: &'input str,
-    path: &'input str,
+    path: Option<&'input str>,
     rule: &'input str,
     severity: ToolSeverity,
+    start: TextPosition,
 }
 
 struct Hunk {
@@ -57,19 +57,24 @@ fn failure(code: i32, stdout: &str, stderr: &[u8]) -> ParseError {
 }
 
 fn lint_header(line: &str) -> Option<Lint<'_>> {
-    let (start, marker, severity) = SEVERITIES
+    let (offset, marker, severity) = SEVERITIES
         .iter()
         .filter_map(|&(marker, severity)| line.find(marker).map(|at| (at, marker, severity)))
         .min_by_key(|&(at, _, _)| at)?;
-    let (rule, message) = line.get(start + marker.len()..)?.split_once(']')?;
-    let (path, row, col) = path_row_col(line.get(..start)?)?;
+    let (rule, message) = line.get(offset + marker.len()..)?.split_once(']')?;
+    let place = line.get(..offset)?;
+    let (path, start) = if place.is_empty() {
+        (None, TextPosition::FILE)
+    } else {
+        let (path, row, column) = path_row_col(place.strip_suffix(": ")?)?;
+        (Some(path), TextPosition { column, line: row })
+    };
     Some(Lint {
-        column: col,
-        line: row,
         message: message.trim(),
         path,
         rule,
         severity,
+        start,
     })
 }
 
@@ -156,7 +161,6 @@ fn lint_finding(
     header: &str,
     files: &[&str],
 ) -> Result<FileFinding, ParseError> {
-    let file = known(TOOL, files, lint.path)?;
     let mut end = None;
     let mut message = lint.message.to_owned();
     let mut scan = *index;
@@ -168,8 +172,8 @@ fn lint_finding(
             && let Some(width) = caret_width(current)
         {
             end = Some(TextPosition {
-                line: lint.line,
-                column: lint.column + width,
+                line: lint.start.line,
+                column: lint.start.column + width,
             });
             for extra in lines.get(*index..scan - 1).into_iter().flatten() {
                 message.push('\n');
@@ -180,26 +184,24 @@ fn lint_finding(
         }
         scan += 1;
     }
-    if lint.line == 0 || lint.column == 0 || lint.rule.is_empty() {
+    if lint.rule.is_empty() {
         return Err(ParseError::shape(TOOL, format!("malformed lint: {header}")));
     }
-    Ok(FileFinding {
-        file: file.to_owned(),
-        finding: Finding {
-            tool_id: TOOL.to_owned(),
-            rule_id: lint.rule.to_owned(),
+    let rule = lint.rule.to_owned();
+    let mut found = match lint.path {
+        Some(path) => finding(
+            TOOL,
+            known(TOOL, files, path)?,
+            rule,
             message,
-            severity: lint.severity,
-            start: TextPosition {
-                line: lint.line,
-                column: lint.column,
-            },
-            end,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
-    })
+            lint.severity,
+            lint.start,
+            ColumnEncoding::Scalars,
+        ),
+        None => unplaced(TOOL, files, rule, message, lint.severity)?,
+    };
+    found.finding.end = end;
+    Ok(found)
 }
 
 fn diff_findings(
@@ -367,6 +369,15 @@ mod tests {
             Some(TextPosition { line: 3, column: 6 })
         );
         assert_eq!(findings[1].finding.message, "null");
+    }
+
+    #[test]
+    fn a_lint_without_a_position_is_on_the_first_file() {
+        let findings = parse("error: [DisableSyntax] no source\n", 64).expect("parsed");
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].file, FILE);
+        assert_eq!(findings[0].finding.rule_id, "DisableSyntax");
+        assert_eq!(findings[0].finding.message, "no source");
     }
 
     #[test]

@@ -1,19 +1,17 @@
 """Swift real quality aspects."""
 
 load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_make_aspect", "real_member", "real_target_tool")
+load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member", "real_target_tool")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "swift_format": {
-        "config": real_config_flag("//config:config_swift_format"),
         "kind": "setting",
         "resources": "tiny",
         "target_tool": real_target_tool("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//config:tool_swift_format_fallback"),
     },
     "swift_lint": {
-        "config": real_config_flag("//config:config_swift_lint"),
         "kind": "setting",
         "resources": "tiny",
         "target_tool": real_target_tool("swift_library, swift_binary or swift_test", "@rules_dx//swift:defs.bzl", "@rules_dx//config:tool_swift_lint_fallback"),
@@ -22,21 +20,16 @@ TOOLS = {
         "kind": "upstream",
         "resources": "heavy",
     },
+    "swiftlint": {
+        "kind": "file",
+        "resources": "tiny",
+    },
 }
 
 SHARD_SPECS = {
-    "real_swift_format": {
-        "capability": "format",
-        "doc": "Additive Swift format family aspect (swift-format).",
-    },
     "real_swift_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive Swift typecheck family aspect (swiftc -typecheck replay of the compile action).",
         "requires": [compile_check_aspect],
-    },
-    "real_swift_lint": {
-        "capability": "lint",
-        "doc": "Additive Swift lint family aspect (swift-lint).",
     },
 }
 

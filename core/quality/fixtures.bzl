@@ -1,6 +1,6 @@
 """Source fixtures for real aspects."""
 
-load("//core/modules:langs.bzl", "LANGS")
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "named_source_class_error")
 
@@ -153,6 +153,7 @@ def _real_source_target_impl(ctx):
     if len(converters) > 0:
         providers.append(QualityToolsInfo(
             tools = {name: info.files_to_run for name, info in converters.items()},
+            files = {name: info.files for name, info in converters.items()},
             runfiles = {name: info.default_runfiles.files for name, info in converters.items()},
         ))
     return providers

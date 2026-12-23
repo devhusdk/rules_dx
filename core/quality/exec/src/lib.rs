@@ -90,7 +90,7 @@ fn run(args: &[String]) -> Result<(), String> {
     let scratch_parent = env::temp_dir();
     let piped = parsed
         .hosted
-        .then(|| Piped::new(io::stdin().lock(), io::stdout().lock()));
+        .then(|| Piped::new(io::BufReader::new(io::stdin()), io::stdout().lock()));
     let host = piped.as_ref().map(|pipes| -> &dyn Host { pipes });
     parsed.pairs.iter().try_for_each(|pair| {
         run_hosted(

@@ -5,7 +5,7 @@ stage biome classes=jsx sources=matrix/jsx_dirty.jsx
 completed_rounds 2
 convergence STABLE
 initial 1
-initial WARNING biome - matrix/jsx_dirty.jsx 0 0 fixable=true "file is not formatted"
+initial WARNING biome - matrix/jsx_dirty.jsx - - fixable=true "file is not formatted"
 terminal 0
 replacements 1
 replacement matrix/jsx_dirty.jsx 21 67 ") {\n\tconst unused = 1;\n\treturn <div>Hello</div>;\n"

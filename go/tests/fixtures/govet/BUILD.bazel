@@ -19,6 +19,26 @@ go_library(
     tags = ["manual"],
 )
 
+_GATED_SRCS = [
+    "gated.go",
+    "gated_windows.go",
+]
+
+go_library(
+    name = "gated",
+    srcs = _GATED_SRCS,
+    importpath = "rules_dx/go/tests/fixtures/govet/gated",
+    tags = ["manual"],
+)
+
+go_library(
+    name = "gated_windows",
+    srcs = _GATED_SRCS,
+    importpath = "rules_dx/go/tests/fixtures/govet/gated",
+    platforms = ["windows_x86_64"],
+    tags = ["manual"],
+)
+
 go_library(
     name = "shadowed",
     srcs = ["shadow.go"],

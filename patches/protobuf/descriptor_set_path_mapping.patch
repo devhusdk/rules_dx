@@ -1,4 +1,5 @@
 Upstream: held (protocolbuffers/protobuf)
+Why: `proto_library` writes its descriptor set with `supports-path-mapping`, and `proto_common.compile` takes the `execution_requirements` of its action. Each `-I` comes from a source file through `map_each` instead of a `proto_source_root` string, as protocolbuffers/protobuf#31244 does, so Bazel maps it with the file. A `proto_library` that both a target and an exec tool reach, such as the Prost crates of the quality result writers or the BEP readers, writes one descriptor set under `--experimental_output_paths=strip` instead of one per configuration (upstream: held, protocolbuffers/protobuf; drop when a protobuf release maps `GenProtoDescriptorSet`)
 
 --- a/bazel/common/proto_common.bzl
 +++ b/bazel/common/proto_common.bzl

@@ -6,7 +6,7 @@ load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "file_path")
 load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
-load("//tools/docs/ir:shard.bzl", "extract_shard_action", "srcs_manifest")
+load("//tools/docs/ir:shard.bzl", "extract_shard_action", "scratch_path", "srcs_manifest")
 
 visibility("private")
 
@@ -76,12 +76,14 @@ dotnet_docs_collect_aspect = aspect(
 
 def _context_json(info, language, refs_file):
     framework_names = sorted([ref.basename for ref in info.framework_refs])
+    framework_refs = [ref.path for ref in info.framework_refs]
     if language == "fsharp":
         return {
             "assembly": info.assembly,
             "defines": sorted(info.defines),
             "dll": info.own_ref.path,
             "framework_ref_names": framework_names,
+            "framework_refs": framework_refs,
             "refs_file": refs_file.path,
             "srcs": sorted([src.path for src in info.srcs]),
             "xml": info.xml_docs.path,
@@ -91,7 +93,7 @@ def _context_json(info, language, refs_file):
         "assembly": info.assembly,
         "defines": sorted(info.defines),
         "framework_ref_names": framework_names,
-        "framework_refs": [ref.path for ref in info.framework_refs],
+        "framework_refs": framework_refs,
         "nullable_annotations": info.nullable in ("annotations", "enable"),
         "own_ref": info.own_ref.path,
         "refs_file": refs_file.path,
@@ -124,9 +126,8 @@ def dotnet_shard_action(ctx, info, package, stem, driver, extract):
     context = ctx.actions.declare_file(stem + ".context.json")
     ctx.actions.write(context, json.encode(_context_json(info, language, refs_file)))
     api_json = ctx.actions.declare_file("{}.{}.json".format(stem, language))
-    scratch = ctx.actions.declare_directory(stem + ".scratch")
+    inputs = [context, refs_file, info.own_ref] + info.srcs + info.framework_refs
     if language == "csharp":
-        inputs = [context, refs_file] + info.srcs + info.framework_refs + [info.own_ref]
         env = {
             "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
             "DOTNET_NOLOGO": "1",
@@ -138,7 +139,7 @@ def dotnet_shard_action(ctx, info, package, stem, driver, extract):
             "langversion=" + (info.langversion or "default"),
         ])
     else:
-        inputs = [context, refs_file] + info.srcs + [info.own_ref, info.xml_docs]
+        inputs.append(info.xml_docs)
         env = {
             "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
             "DOTNET_NOLOGO": "1",
@@ -151,9 +152,9 @@ def dotnet_shard_action(ctx, info, package, stem, driver, extract):
         ])
     ctx.actions.run(
         executable = driver,
-        arguments = [ctx.actions.args().add("--context", context).add("--scratch", scratch.path).add("--out", api_json)],
+        arguments = [ctx.actions.args().add("--context", context).add("--scratch", scratch_path(api_json, stem, ".scratch")).add("--out", api_json)],
         inputs = depset(inputs, transitive = [info.dep_refs]),
-        outputs = [api_json, scratch],
+        outputs = [api_json],
         env = env,
         mnemonic = "DxDocs" + language.capitalize() + "Api",
         resource_set = dx_heavy_resources,
@@ -167,4 +168,4 @@ def dotnet_shard_action(ctx, info, package, stem, driver, extract):
         ("--config", config),
     ]
     shard = extract_shard_action(ctx, extract, stem, "dotnet_extract", label, flags, [api_json, manifest])
-    return struct(shard = shard, api_json = api_json, manifest = manifest, scratch = scratch)
+    return struct(shard = shard, api_json = api_json, manifest = manifest)

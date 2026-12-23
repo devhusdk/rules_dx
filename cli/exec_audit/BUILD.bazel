@@ -32,6 +32,7 @@ rust_library(
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
+        "//cli/depcheck:depcheck_lib",
         "//cli/dx_config",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
@@ -85,6 +86,7 @@ rust_test(
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
+        "//cli/depcheck:depcheck_lib",
         "//cli/dx_config",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
@@ -113,11 +115,13 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_toml",
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",
     ],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 exports_files(
@@ -125,13 +129,6 @@ exports_files(
         "Cargo.toml",
     ],
     visibility = ["//visibility:public"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

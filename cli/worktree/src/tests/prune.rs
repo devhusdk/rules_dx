@@ -10,6 +10,7 @@ use crate::ops::PruneSkippedSlot;
 use alloc::sync::Arc;
 use core::sync::atomic::Ordering;
 use core::time::Duration;
+use dx_error::code::ErrorCode;
 use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -137,8 +138,8 @@ fn a_reused_slot_keeps_its_output_base_and_prune_deletes_orphaned_ones() {
     let pool = fixture.pool();
     let host = FakeHost::new();
     let roots = fixture.cache.join("bazel-root");
-    let kept = roots.join("aaa");
-    let orphan = roots.join("bbb");
+    let kept = bazel_dir(&roots, "aaa");
+    let orphan = bazel_dir(&roots, "bbb");
     fs::create_dir_all(&kept).expect("kept");
     host.roots.lock().expect("roots").push(roots);
     let me = who("s1", 10);
@@ -249,7 +250,7 @@ fn prune_apply_deletes_nothing_when_the_pool_lock_is_held_elsewhere() {
     let measured = host.disk_paths().len();
     let _held = pool.lock().expect("lock");
     let refused = ops::prune(&pool, &host, true, false, None);
-    assert_eq!(refused.expect_err("busy").code, "pool_busy");
+    assert_eq!(refused.expect_err("busy").code, ErrorCode::PoolBusy);
     assert!(first.path.exists());
     assert_eq!(
         host.disk_paths().len(),
@@ -553,9 +554,15 @@ fn prune_drops_source_builds_of_gone_checkouts_and_lists_live_ones_with_bases() 
     assert!(on_demand.bases.iter().any(|base| base.dir == live_base));
 
     let _pruned = ops::prune(&pool, &host, true, false, None).expect("prune");
-    assert!(!stale.exists() && emptied(&stale_base));
-    assert!(live.exists() && !emptied(&live_base));
-    assert!(running.exists() && !emptied(&running_base));
+    assert!(emptied(&stale) && emptied(&stale_base));
+    assert!(!emptied(&live) && !emptied(&live_base));
+    assert!(!emptied(&running) && !emptied(&running_base));
+    let next = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
+    assert_eq!(
+        next.bases,
+        [],
+        "an emptied source build is not listed again"
+    );
 }
 
 #[test]

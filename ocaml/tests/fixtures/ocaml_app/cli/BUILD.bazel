@@ -6,19 +6,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files(
-    [
-        "BUILD.bazel",
-        "exit_codes.sh",
-        "good.txt",
-        "malformed.txt",
-        "main.ml",
-        "over_limit.txt",
-        "report_without_astring.ml",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 ocaml_module(
     name = "main",
     struct = "main.ml",
@@ -67,7 +54,7 @@ ocaml_module(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

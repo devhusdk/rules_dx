@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -20,18 +21,16 @@ rust_library(
     ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "lsp_check",
-    srcs = ["src/main.rs"],
-    crate_name = "lsp_check",
-    crate_root = "src/main.rs",
-    visibility = ["//visibility:public"],
-    deps = [":lsp_check_lib"],
+    entry = "lsp_check::entry::run_process",
+    lib = ":lsp_check_lib",
 )
 
 binary_exit_test(
     name = "lsp_check_exit_test",
     args = [
+        "lsp_check",
         "--bogus",
     ],
     binary = ":lsp_check",
@@ -73,16 +72,13 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
 
 exports_files(
-    [
-        "src/lib.rs",
-        "src/main.rs",
-    ],
+    ["src/lib.rs"],
     visibility = ["//core/quality:__pkg__"],
 )
 

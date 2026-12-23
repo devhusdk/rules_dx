@@ -26,42 +26,48 @@ func claimedDirs(c *config.Config, dir string) map[string]string {
 	return Cached(c, "claims", dir, func() map[string]string { return loadClaimedDirs(c, dir) })
 }
 
-func loadClaimedDirs(c *config.Config, dir string) map[string]string {
+func BuildFile(c *config.Config, dir string) *rule.File {
 	for _, name := range c.ValidBuildFileNames {
-		file, err := rule.LoadFile(filepath.Join(absPath(c, dir), name), dir)
-		if err != nil {
-			continue
+		if file, err := rule.LoadFile(filepath.Join(absPath(c, dir), name), dir); err == nil {
+			return file
 		}
-		claimed := make(map[string]string)
-		for _, r := range file.Rules {
-			claim := func(src string) {
-				name, local := LocalSource(dir, src)
-				if !local || path.IsAbs(name) {
-					return
-				}
-				for parent := range Parents(path.Clean(name)) {
-					owned := path.Join(dir, parent)
-					if _, ok := claimed[owned]; !ok && parent != "" {
-						claimed[owned] = r.Name()
-					}
-				}
-			}
-			for _, key := range r.AttrKeys() {
-				build.Walk(r.Attr(key), func(x build.Expr, _ []build.Expr) {
-					switch x := x.(type) {
-					case *build.StringExpr:
-						claim(x.Value)
-					case *build.CallExpr:
-						for _, src := range globbedByDir(file, x) {
-							claim(src)
-						}
-					}
-				})
-			}
-		}
-		return claimed
 	}
 	return nil
+}
+
+func loadClaimedDirs(c *config.Config, dir string) map[string]string {
+	file := BuildFile(c, dir)
+	if file == nil {
+		return nil
+	}
+	claimed := make(map[string]string)
+	for _, r := range file.Rules {
+		claim := func(src string) {
+			name, local := LocalSource(dir, src)
+			if !local || path.IsAbs(name) {
+				return
+			}
+			for parent := range Parents(path.Clean(name)) {
+				owned := path.Join(dir, parent)
+				if _, ok := claimed[owned]; !ok && parent != "" {
+					claimed[owned] = r.Name()
+				}
+			}
+		}
+		for _, key := range r.AttrKeys() {
+			build.Walk(r.Attr(key), func(x build.Expr, _ []build.Expr) {
+				switch x := x.(type) {
+				case *build.StringExpr:
+					claim(x.Value)
+				case *build.CallExpr:
+					for _, src := range globbedByDir(file, x) {
+						claim(src)
+					}
+				}
+			})
+		}
+	}
+	return claimed
 }
 
 type AncestorOwnedNotice struct {

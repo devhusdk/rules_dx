@@ -70,16 +70,18 @@ func summary(result language.GenerateResult) string {
 func TestGenerateLibraryAndTest(t *testing.T) {
 	lang := NewLanguage()
 	result := generate(t, lang, "pkg", nil, map[string]string{
-		"Project.toml":     project("Demo", "Foo", testUUID) + "[extras]\nTest = \"" + testStd + "\"\n[targets]\ntest = [\"Test\"]\n",
-		"src/Demo.jl":      "module Demo\nend\n",
-		"src/sub/x.jl":     "",
-		"test/runtests.jl": "",
-		"test/b.jl":        "",
+		"Project.toml":                 project("Demo", "Foo", testUUID) + "[extras]\nTest = \"" + testStd + "\"\n[targets]\ntest = [\"Test\"]\n",
+		"src/Demo.jl":                  "module Demo\nend\n",
+		"src/sub/x.jl":                 "",
+		"ext/DemoBarExt.jl":            "",
+		"ext/DemoFooExt/DemoFooExt.jl": "",
+		"test/runtests.jl":             "",
+		"test/b.jl":                    "",
 	})
 	if lang.(*juliaLang).Failed() {
 		t.Fatal(errorsText(lang))
 	}
-	want := "julia_library:Demo:src/Demo.jl+src/sub/x.jl,julia_test:Demo_test:test/b.jl+test/runtests.jl"
+	want := "julia_library:Demo:ext/DemoBarExt.jl+ext/DemoFooExt/DemoFooExt.jl+src/Demo.jl+src/sub/x.jl,julia_test:Demo_test:test/b.jl+test/runtests.jl"
 	if got := summary(result); got != want {
 		t.Fatalf("rules = %s, want %s", got, want)
 	}
@@ -170,6 +172,7 @@ func TestGenerateErrors(t *testing.T) {
 		{"bad identifier", map[string]string{"Project.toml": "name = \"a-b\"\n"}, "", "not a Julia identifier"},
 		{"missing entry", map[string]string{"Project.toml": project("Demo"), "src/Other.jl": ""}, "", "no src/Demo.jl"},
 		{"nested build", map[string]string{"Project.toml": project("Demo"), "src/Demo.jl": "", "src/sub/BUILD.bazel": "", "src/sub/x.jl": ""}, "", "src/sub has its own BUILD file"},
+		{"nested build in ext", map[string]string{"Project.toml": project("Demo"), "src/Demo.jl": "", "ext/sub/BUILD.bazel": "", "ext/sub/x.jl": ""}, "", "ext/sub has its own BUILD file"},
 		{"foreign stdlib uuid", map[string]string{"Project.toml": project("Demo", "Test", testUUID), "src/Demo.jl": ""}, "", "standard library Test has"},
 		{"bad test target", map[string]string{"Project.toml": project("Demo") + "[targets]\ntest = [\"Test\"]\n", "src/Demo.jl": ""}, "", "not in [extras]"},
 		{"bad test project", map[string]string{"Project.toml": project("Demo"), "src/Demo.jl": "", "test/runtests.jl": "", "test/Project.toml": "[deps]\nX = 1\n"}, "", "test/Project.toml: [deps] X"},
@@ -212,6 +215,8 @@ func TestGenerateSkipsNestedPackage(t *testing.T) {
 func TestGenerateRemovesOnlyOwnedRules(t *testing.T) {
 	file := buildFile(t, `julia_library(name = "Old", srcs = ["src/Old.jl"])
 
+julia_library(name = "OldExt", srcs = ["ext/OldExt.jl", "src/Old.jl"])
+
 julia_library(name = "Gen", srcs = [":gen"])
 
 julia_test(name = "old_test", srcs = ["test/old.jl"])
@@ -223,7 +228,7 @@ julia_binary(name = "bin", srcs = ["src/Demo.jl"])
 	for _, r := range result.Empty {
 		empty = append(empty, r.Kind()+":"+r.Name())
 	}
-	if got := strings.Join(empty, ","); got != "julia_library:Old,julia_test:old_test" {
+	if got := strings.Join(empty, ","); got != "julia_library:Old,julia_library:OldExt,julia_test:old_test" {
 		t.Errorf("removed = %s", got)
 	}
 }

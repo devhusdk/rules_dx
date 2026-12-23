@@ -1,10 +1,10 @@
 """C, C++, Objective-C, CUDA and QML real quality aspects."""
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect", "staged_tidy_diagnostics")
+load("//cc/private:clang_syntax.bzl", "ClangSyntaxInfo", "clang_syntax_aspect", "staged_tidy_diagnostics", "windows_resource_files")
 load("//cc/private/quality:nvcc_syntax.bzl", "NvccSyntaxInfo", "nvcc_syntax_aspect")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "native_config_scratch_rel")
 
@@ -48,7 +48,6 @@ _qml_context_aspect = aspect(
 
 TOOLS = {
     "clang_format": {
-        "config": real_config_flag("//config:config_clang_format"),
         "kind": "file",
         "resources": "light",
     },
@@ -57,7 +56,6 @@ TOOLS = {
         "resources": "heavy",
     },
     "clang_tidy": {
-        "config": real_config_flag("//config:config_clang_tidy"),
         "kind": "upstream",
         "resources": "heavy",
     },
@@ -66,13 +64,11 @@ TOOLS = {
         "resources": "heavy",
     },
     "qmlformat": {
-        "config": real_config_flag("//config:config_qmlformat"),
         "fallback": "@rules_dx//config:tool_qmlformat_fallback",
         "kind": "setting",
         "resources": "light",
     },
     "qmllint": {
-        "config": real_config_flag("//config:config_qmllint"),
         "fallback": "@rules_dx//config:tool_qmllint_default",
         "kind": "setting",
         "resources": "tiny",
@@ -80,17 +76,10 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_cc_format": {
-        "capability": "format",
-        "doc": "Additive C/C++ format family aspect (clang-format).",
-    },
     "real_cc_lint": {
-        "capability": "lint",
-        "doc": "Additive C/C++ lint family aspect (clang-tidy).",
         "requires": [clang_syntax_aspect, _qml_context_aspect],
     },
     "real_cc_typecheck": {
-        "capability": "typecheck",
         "doc": "Additive C/C++/Objective-C/CUDA typecheck family aspect (compiler -fsyntax-only replay, nvcc -cuda replay).",
         "requires": [clang_syntax_aspect, nvcc_syntax_aspect, _qml_context_aspect],
     },
@@ -161,6 +150,8 @@ def _cc_sources(target, ctx):
     hdrs = getattr(ctx.rule.files, "hdrs", None)
     non_arc_srcs = getattr(ctx.rule.files, "non_arc_srcs", None)
     if srcs == None and hdrs == None and non_arc_srcs == None:
+        if hasattr(ctx.rule.files, "rc_files"):
+            return struct(files = windows_resource_files(ctx.rule.files), error = "")
         return struct(files = [], error = "upstream cc target has no readable srcs, hdrs or non_arc_srcs; unsupported ownership is unchecked, not clean")
     files = []
     for group in [srcs, hdrs, non_arc_srcs]:

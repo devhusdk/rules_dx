@@ -8,7 +8,6 @@ use crate::usage;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_ecosystems::{Ecosystem, Language};
 use dx_path::posix;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,7 +99,7 @@ pub fn find_missing_go(
     sources: &Path,
     excepted: &[String],
 ) -> Result<Vec<MissingDep>, DepcheckError> {
-    let text = fs::read_to_string(manifest).map_err(DepcheckError::ManifestIo)?;
+    let text = dx_conflict::read_to_string(manifest).map_err(DepcheckError::ManifestIo)?;
     let file = dx_gomod::parse_mod(&text).map_err(DepcheckError::ManifestParse)?;
     let mut found: BTreeMap<String, MissingDep> = BTreeMap::new();
     for path in go_files(sources)? {
@@ -305,16 +304,40 @@ mod tests {
             "nested/n.go",
             "package n\nimport \"github.com/g/h\"\n",
         );
+        for dir_name in ["vendor", "testdata", "node_modules", ".cache", "bazel-out"] {
+            write_file(
+                dir.path(),
+                &format!("{dir_name}/skipped.go"),
+                "package s\nimport \"github.com/i/j\"\n",
+            );
+        }
+        write_file(
+            dir.path(),
+            "util/util.go",
+            "package util\n\nimport (\n\t\"github.com/a/bc\"\n)\n\nvar table = []string{\n\t\"github.com/k/l\",\n}\n",
+        );
         let manifest = dir.path().join(manifest(Ecosystem::Go));
         let found = find_missing_go(&manifest, dir.path(), &[]).expect("find missing");
-        let got: Vec<(&str, usize)> = found
+        let got: Vec<(&str, &str, usize)> = found
             .iter()
-            .map(|item| (item.name.as_str(), item.line))
+            .map(|item| (item.name.as_str(), item.file.as_str(), item.line))
             .collect();
-        assert_eq!(got, vec![("github.com/c/d", 7), ("github.com/e/f", 10)]);
+        assert_eq!(
+            got,
+            [
+                ("github.com/a/bc", "util/util.go", 4),
+                ("github.com/c/d", "main.go", 7),
+                ("github.com/e/f", "main.go", 10),
+            ]
+        );
         let with_exception = find_missing_go(&manifest, dir.path(), &["github.com/e/f".into()])
             .expect("find missing");
-        assert_eq!(with_exception.len(), 1);
+        assert!(
+            with_exception
+                .iter()
+                .all(|item| item.name != "github.com/e/f")
+        );
+        assert_eq!(with_exception.len(), found.len() - 1);
     }
 
     fn manifest(eco: Ecosystem) -> &'static str {
@@ -375,7 +398,7 @@ mod tests {
                 (Ecosystem::Cargo.lockfile(), text),
                 (
                     "src/lib.rs",
-                    "mod time;\nuse serde::Serialize;\n\nfn f() {\n    itoa::Buffer::new();\n}\n",
+                    "mod time;\nuse serde::Serialize;\n\nfn f() {\n    itoa::Buffer::new();\n    time::now();\n}\n",
                 ),
                 (
                     &format!("member/{}", manifest(Ecosystem::Cargo)),
@@ -387,6 +410,41 @@ mod tests {
             Ecosystem::Cargo.lockfile(),
         );
         assert_eq!(got, vec!["itoa@src/lib.rs:5"]);
+    }
+
+    #[test]
+    fn an_excepted_package_is_not_missing() {
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
+        write_file(
+            dir.path(),
+            manifest(Ecosystem::Cargo),
+            "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        );
+        write_file(
+            dir.path(),
+            Ecosystem::Cargo.lockfile(),
+            "version = 3\n\n[[package]]\nname = \"itoa\"\nversion = \"1.0.0\"\nsource = \"registry+https://x\"\n\n[[package]]\nname = \"proc-macro2\"\nversion = \"1.0.0\"\nsource = \"registry+https://x\"\n",
+        );
+        write_file(
+            dir.path(),
+            "src/lib.rs",
+            "use itoa::Buffer;\nuse proc_macro2::Span;\n",
+        );
+        for (excepted, want) in [
+            (vec![], vec!["itoa", "proc-macro2"]),
+            (vec!["proc-macro2".to_owned()], vec!["itoa"]),
+        ] {
+            let found = find_missing(
+                Language::Rust,
+                &dir.path().join(manifest(Ecosystem::Cargo)),
+                &dir.path().join(Ecosystem::Cargo.lockfile()),
+                dir.path(),
+                &excepted,
+            )
+            .expect("find missing");
+            let names: Vec<&str> = found.iter().map(|item| item.name.as_str()).collect();
+            assert_eq!(names, want, "{excepted:?}");
+        }
     }
 
     #[test]

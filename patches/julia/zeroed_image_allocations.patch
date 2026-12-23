@@ -1,0 +1,49 @@
+Upstream: held (JuliaLang/julia)
+Why: Zeroes each allocation while Julia writes an image, because the image also stores bytes that no code has set: the unused slots of a `Memory` and the padding of a struct.
+--- a/src/gc-stock.c
++++ b/src/gc-stock.c
+@@ -427,6 +427,12 @@
+     jl_atomic_store_relaxed(&ptls->gc_tls_common.gc_num.free_acc, jl_atomic_load_relaxed(&ptls->gc_tls_common.gc_num.free_acc) + sz);
+ }
+ 
++STATIC_INLINE void zero_if_writing_image(void *p, size_t sz) JL_NOTSAFEPOINT
++{
++    if (__unlikely(jl_generating_output()))
++        memset(p, 0, sz);
++}
++
+ // big value list
+ 
+ // Size includes the tag and the tag field is undefined on return (must be set before the next GC safepoint)
+@@ -458,6 +464,7 @@
+     v->header = 0; // must be initialized (and not gc_bigval_sentinel_tag) or gc_big_object_link assertions will get confused
+ #endif
+     gc_big_object_link(ptls->gc_tls.heap.young_generation_of_bigvals, v);
++    zero_if_writing_image(jl_valueof(&v->header), sz - sizeof(jl_taggedvalue_t));
+     return jl_valueof(&v->header);
+ }
+ 
+@@ -752,6 +759,7 @@
+             pg->has_young = 1;
+         }
+         msan_allocated_memory(v, osize);
++        zero_if_writing_image(jl_valueof(v), osize - sizeof(jl_taggedvalue_t));
+         return jl_valueof(v);
+     }
+     // if the freelist is empty we reuse empty but not freed pages
+@@ -774,6 +782,7 @@
+     }
+     p->newpages = next;
+     msan_allocated_memory(v, osize);
++    zero_if_writing_image(jl_valueof(v), osize - sizeof(jl_taggedvalue_t));
+     return jl_valueof(v);
+ }
+ 
+@@ -3956,6 +3965,7 @@
+     SetLastError(last_error);
+ #endif
+     errno = last_errno;
++    zero_if_writing_image(b, allocsz);
+     // jl_gc_managed_malloc is currently always used for allocating array buffers.
+     maybe_record_alloc_to_profile((jl_value_t*)b, sz, (jl_datatype_t*)jl_buff_tag);
+     return b;

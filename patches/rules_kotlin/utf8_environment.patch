@@ -1,0 +1,78 @@
+Upstream: held (bazel-contrib/rules_kotlin)
+Why: The Kotlin builder actions run with `LC_CTYPE=C.UTF-8`, and with `en_US.UTF-8` only on a macOS exec platform. Without an installed `en_US.UTF-8` a Linux JVM falls back to ASCII file names, so the host's locale data decided whether a source with a non-ASCII name compiled (held for bazel-contrib/rules_kotlin)
+--- a/kotlin/internal/jvm/compile.bzl
++++ b/kotlin/internal/jvm/compile.bzl
+@@ -821,9 +821,7 @@
+         ),
+         arguments = [ctx.actions.args().add_all(toolchains.kt.builder_args), args],
+         progress_message = progress_message,
+-        env = {
+-            "LC_CTYPE": "en_US.UTF-8",  # For Java source files
+-        },
++        env = toolchains.kt.utf8_environment,
+         toolchain = _TOOLCHAIN_TYPE,
+     )
+ 
+--- a/kotlin/internal/toolchains.bzl
++++ b/kotlin/internal/toolchains.bzl
+@@ -50,6 +50,21 @@
+     "kt_kotlinc_options",
+ )
+ 
++_Utf8EnvironmentInfo = provider(
++    doc = "The environment that makes a JVM read and write file names as UTF-8.",
++    fields = {"environment": "dict of environment variables"},
++)
++
++def _kt_utf8_environment_impl(ctx):
++    return [_Utf8EnvironmentInfo(environment = {"LC_CTYPE": ctx.attr.lc_ctype})]
++
++_kt_utf8_environment = rule(
++    doc = "The UTF-8 locale of the platform this target is built for.",
++    attrs = {"lc_ctype": attr.string(mandatory = True)},
++    implementation = _kt_utf8_environment_impl,
++    provides = [_Utf8EnvironmentInfo],
++)
++
+ def _stdlib_providers(target, neverlink):
+     """One JavaInfo per Java output of a stdlib target.
+ 
+@@ -123,6 +138,7 @@
+         kotlinc_options = ctx.attr.kotlinc_options[KotlincOptions] if ctx.attr.kotlinc_options else None,
+         empty_jar = ctx.file._empty_jar,
+         empty_jdeps = ctx.file._empty_jdeps,
++        utf8_environment = ctx.attr._utf8_environment[_Utf8EnvironmentInfo].environment,
+         jacocorunner = ctx.attr.jacocorunner,
+         experimental_kover_enabled = ctx.attr.experimental_kover_enabled,
+         experimental_kover_agent = ctx.file.experimental_kover_agent,
+@@ -420,6 +436,12 @@
+             default = Label("//kotlin/settings:experimental_strict_associate_dependencies"),
+         ),
+         "_jvm_emit_jdeps": attr.label(default = "//kotlin/settings:jvm_emit_jdeps"),
++        "_utf8_environment": attr.label(
++            doc = """The environment of the builder actions.""",
++            cfg = "exec",
++            default = Label("//kotlin/internal:utf8_environment"),
++            providers = [_Utf8EnvironmentInfo],
++        ),
+     },
+     implementation = _kotlin_toolchain_impl,
+     provides = [platform_common.ToolchainInfo],
+@@ -631,6 +653,17 @@
+         visibility = ["//visibility:public"],
+     )
+ 
++    # glibc 2.35 and musl build C.UTF-8 in; en_US.UTF-8 works only where the host installed it.
++    # macOS has no C.UTF-8 and ships en_US.UTF-8.
++    _kt_utf8_environment(
++        name = "utf8_environment",
++        lc_ctype = select({
++            Label("@platforms//os:macos"): "en_US.UTF-8",
++            "//conditions:default": "C.UTF-8",
++        }),
++        visibility = ["//visibility:public"],
++    )
++
+     # Preserve the public toolchain-type label for existing consumers.
+     native.alias(
+         name = "kt_toolchain_type",

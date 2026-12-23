@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: the cc extension declares the MSVC and Windows SDK repositories from the pins file and the ids in dx_licenses)
+Why: `msvc_runtime.bzl` and `windows_sdk.bzl` export the repository functions and configure attributes that the `cc` extension calls. They read the Visual Studio installer manifest and Windows SDK integrity from the `pins` file when it is set, and are reproducible when their payloads are pinned by integrity, so `MODULE.bazel.lock` does not record them. The `msvc_runtime` repository fails unless the accepted license ids file, from the `license` tag or the `cc` extension, lists `visual-studio-build-tools`, and reads no environment variable. Stays rules_dx only: it wires the pins file, `dx_licenses` and the rules_dx `cc` extension
 diff --git a/windows/private/extensions/msvc_runtime.bzl b/windows/private/extensions/msvc_runtime.bzl
 --- a/windows/private/extensions/msvc_runtime.bzl
 +++ b/windows/private/extensions/msvc_runtime.bzl

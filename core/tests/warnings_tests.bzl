@@ -41,10 +41,10 @@ def warnings_tests(name):
     _probe_macro(name = name + "_unset")
     _probe_macro(name = name + "_true", warnings_as_errors = True)
     _probe_macro(name = name + "_false", warnings_as_errors = False)
-    _flag_on_test(name = name + "_flag_on", target_under_test = ":" + name + "_unset", expected = ["-Werror"])
-    _flag_off_test(name = name + "_flag_off", target_under_test = ":" + name + "_unset", expected = ["-w"])
-    _flag_off_test(name = name + "_attr_true_flag_off", target_under_test = ":" + name + "_true", expected = ["-Werror"])
-    _flag_on_test(name = name + "_attr_false_flag_on", target_under_test = ":" + name + "_false", expected = ["-w"])
+    _flag_on_test(name = name + "_flag_on", size = "small", target_under_test = ":" + name + "_unset", expected = ["-Werror"])
+    _flag_off_test(name = name + "_flag_off", size = "small", target_under_test = ":" + name + "_unset", expected = ["-w"])
+    _flag_off_test(name = name + "_attr_true_flag_off", size = "small", target_under_test = ":" + name + "_true", expected = ["-Werror"])
+    _flag_on_test(name = name + "_attr_false_flag_on", size = "small", target_under_test = ":" + name + "_false", expected = ["-w"])
     native.test_suite(
         name = name,
         tests = [

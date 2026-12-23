@@ -107,7 +107,7 @@ def _qt_impl(module_ctx):
                 requires = ["@" + module_repository_name(cell, required) + "//:BUILD.bazel" for required in MODULES[module].requires],
                 runtime_mirror = request.runtime_mirror,
                 seven_zip = json.encode(seven_zip_extractors(DATA["cells"])),
-                **windows
+                **windows,
             )
     qt_hub(
         name = HUB_NAME,

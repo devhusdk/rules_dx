@@ -1,19 +1,23 @@
 # gazelle:ignore
 load("@dx_crates//appimage_packer:data.bzl", "all_crate_deps")
 load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
-load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//appimage:__subpackages__"])
 
+_SRCS = [
+    "src/desktop.rs",
+    "src/lib.rs",
+    "src/squashfs.rs",
+]
+
 rust_library(
     name = "appimage_packer_lib",
-    srcs = ["src/lib.rs"],
+    srcs = _SRCS,
     crate_name = "appimage_packer",
     crate_root = "src/lib.rs",
-    target_compatible_with = except_on(["@platforms//os:windows"]),
     visibility = [
         "//appimage:__subpackages__",
         "//cli/cli:__pkg__",
@@ -24,32 +28,14 @@ rust_library(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/os_sys_core:dx_os_sys_core",
-        "//cli/process_core:dx_process_core",
     ],
 )
 
 subcommand_binary(
     name = "appimage_packer",
-    argv0_entry = "appimage_packer::run_by_argv0",
     entry = "appimage_packer::run",
     lib = ":appimage_packer_lib",
-    stderr = "expected at least 13 arguments, got 1",
-    target_compatible_with = except_on(["@platforms//os:windows"]),
-)
-
-rust_test(
-    name = "appimage_packer_file_test",
-    size = "small",
-    srcs = ["src/bin_appimage_packer_tests.rs"],
-    crate_name = "appimage_packer_file_test",
-    crate_root = "src/bin_appimage_packer_tests.rs",
-    data = [":appimage_packer"],
-    env = {"DX_APPIMAGE_PACKER": "$(rootpath :appimage_packer)"},
-    deps = [
-        ":appimage_packer_lib",
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
+    stderr = "expected at least 10 arguments, got 1",
 )
 
 rust_test(
@@ -66,22 +52,15 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
     visibility = ["//tools/ci:__pkg__"],
 )
 
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
 exports_files(
-    [
-        "src/lib.rs",
-    ],
+    _SRCS,
     visibility = [
         "//core/quality:__pkg__",
         "//tools/ci:__pkg__",

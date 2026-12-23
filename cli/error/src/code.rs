@@ -107,7 +107,7 @@ error_codes! {
     AuditFailed = "audit_failed" {
         cause: Operational,
         summary: "The security or license audit found a problem or could not finish.",
-        explanation: "The lines above name each finding and what stopped the audit. To accept a finding after a review, use `dx security --accept <advisory>` or `dx license --accept <package>` with `--reason` and `--expires`. dx writes the exception to `security.toml` or `license.toml`.",
+        explanation: "The lines above name each finding and what stopped the audit. To accept a finding after a review, use `dx security --accept <advisory> --reason <text> --expires <YYYY-MM-DD>`, or `dx license` with the same flags and `--accept <package>`. dx writes the exception to `security.toml` or `license.toml`.",
         next: "fix or accept the findings above and run the command again.",
     }
     BackendUnavailable = "backend_unavailable" {
@@ -227,8 +227,8 @@ error_codes! {
     CleanFailed = "clean_failed" {
         cause: Operational,
         summary: "dx could not remove its files from the workspace.",
-        explanation: "`dx clean` removes the state dx can rebuild, such as the `.dx` directory. A file it may not delete, or one another program holds open, stops it.",
-        next: "check that the workspace and .dx are readable and writable and run the command again.",
+        explanation: "`dx clean` removes the state dx can rebuild, which it keeps in `.cache/dx`. A file it may not delete, or one another program holds open, stops it.",
+        next: "check that the workspace and .cache/dx are readable and writable and run the command again.",
     }
     CollectionFailed = "collection_failed" {
         cause: Collection,
@@ -275,7 +275,7 @@ error_codes! {
     DirtySlot = "dirty_slot" {
         cause: Input,
         summary: "The worktree has changes that are not committed.",
-        explanation: "`dx worktree release` deletes or reuses the files of a worktree, so it stops when that would lose work. With `--force` it throws the changes away.",
+        explanation: "`dx worktree release` deletes or reuses the files of a worktree, so it stops when that would lose work. A file marked `--assume-unchanged` or `--skip-worktree` counts as changed, because git hides its changes. With `--force` it throws the changes away.",
         next: "commit the changes and run the command again.",
     }
     DiskFull = "disk_full" {
@@ -352,7 +352,7 @@ error_codes! {
         cause: Operational,
         summary: "dx hit a bug in itself and stopped.",
         explanation: "This is a fault in dx, not in your workspace. The message names the place in the dx source.",
-        next: "run `dx version` and report the bug with its output and the error above.",
+        next: "run `dx --version` and report the bug with its output and the error above.",
     }
     InvalidArguments = "invalid_arguments" {
         cause: Input,
@@ -398,7 +398,7 @@ error_codes! {
     }
     IoFailed = "io_failed" {
         cause: Host,
-        summary: "`dx worktree` could not read or write a file.",
+        summary: "dx could not read or write a file.",
         explanation: "The operating system refused the access. Common reasons are missing permissions and a disk that is full or read-only. The message has the reason it gave.",
         next: "fix the file error above and run the command again.",
     }
@@ -410,9 +410,9 @@ error_codes! {
     }
     LeaseChanged = "lease_changed" {
         cause: Operational,
-        summary: "Someone else leased the slot while dx was about to release it.",
-        explanation: "dx reads who holds a slot, then locks the slot and reads it again. The holder was not the same the second time, so dx left the slot alone.",
-        next: "run `dx worktree list` to see who holds the slot now.",
+        summary: "The slot was leased again or freed while dx was about to release it or take it over.",
+        explanation: "`dx worktree release` and `dx worktree add --force` read who holds a slot, then lock the slot and read it again. The lease was not the same the second time, so dx left the slot alone.",
+        next: "run `dx worktree list` to see who holds the slot now, and run the command again if you still need it.",
     }
     LockFailed = "lock_failed" {
         cause: Operational,
@@ -441,8 +441,8 @@ error_codes! {
     ManagedCommitFailed = "managed_commit_failed" {
         cause: Operational,
         summary: "dx could not save the environment it built.",
-        explanation: "`dx sync` builds your development environment and then puts it in the `.dx` directory in one step. The last step failed, so the old environment stays in place.",
-        next: "run `dx sync` again; if it still fails, check that .dx is writable.",
+        explanation: "`dx sync` builds your development environment and then puts it in the `.cache/dx` directory in one step. The last step failed, so the old environment stays in place.",
+        next: "run `dx sync` again; if it still fails, check that .cache/dx is writable.",
     }
     ModuleNotFound = "module_not_found" {
         cause: Bazel,
@@ -512,9 +512,9 @@ error_codes! {
     }
     NotACheckout = "not_a_checkout" {
         cause: Input,
-        summary: "The worktree has no `.git`, so dx can't tell what is in it.",
-        explanation: "Without `.git`, dx can't check for uncommitted or unpushed work, so it keeps the files. With `--force`, `dx worktree release` deletes them.",
-        next: "move what you need out of the worktree, then release it with `--force`.",
+        summary: "The worktree has no `.git` or its directory is missing, so dx can't tell what is in it.",
+        explanation: "Without `.git`, dx can't check for uncommitted or unpushed work, so it keeps the files. When the directory is missing, dx keeps what git still has of it, such as staged changes. With `--force`, `dx worktree release` gives both up.",
+        next: "move a missing directory back, or move what you need out of the worktree and release it with `--force`.",
     }
     NotARepository = "not_a_repository" {
         cause: Input,
@@ -568,7 +568,7 @@ error_codes! {
         cause: Input,
         summary: "The repository has as many slots as you allow, and none is free.",
         explanation: "`DX_WORKTREE_MAX_SLOTS` limits how many slots dx makes, because each one takes disk and memory. dx reuses a free slot when there is one, but not a slot with work that would be lost.",
-        next: "release a slot with `dx worktree release`, or raise `DX_WORKTREE_MAX_SLOTS`.",
+        next: "release a slot with `dx worktree release`, delete the slots that `dx worktree prune` lists, or raise `DX_WORKTREE_MAX_SLOTS`.",
     }
     PoolUnavailable = "pool_unavailable" {
         cause: Host,
@@ -587,6 +587,12 @@ error_codes! {
         summary: "dx could not start Bazel to look up your targets.",
         explanation: "dx runs the program named `bazel` on your PATH to find the targets for a scope. Bazelisk is a small launcher that downloads the Bazel version the workspace asks for.",
         next: "install Bazelisk as `bazel` and put it on PATH.",
+    }
+    RecordUnreadable = "record_unreadable" {
+        cause: Operational,
+        summary: "dx cannot read who holds a slot.",
+        explanation: "dx keeps a small JSON file for each slot with its branch and its holder. The message names the file that dx cannot read. dx counts that slot as in use, so it never hands the slot out or deletes it.",
+        next: "repair the file named above, or save what you need from the slot and run `dx worktree release --force` with its path.",
     }
     RecordUnwritable = "record_unwritable" {
         cause: Operational,
@@ -622,7 +628,7 @@ error_codes! {
         cause: Operational,
         summary: "dx could not read the files that describe a dependency set.",
         explanation: "dx knows which lock and which tool each kind of set uses from data that comes with rules_dx, and it reads some settings from the files of the set. The message names what is wrong.",
-        next: "fix the file named above, or run `dx upgrade` if it comes with rules_dx, and run the command again.",
+        next: "fix the file named above, or run `dx upgrade --apply` if it comes with rules_dx, and run the command again.",
     }
     SlotBusy = "slot_busy" {
         cause: Operational,
@@ -638,9 +644,9 @@ error_codes! {
     }
     SlotUnclean = "slot_unclean" {
         cause: Host,
-        summary: "dx could not delete the old files in a slot.",
-        explanation: "Before dx gives a slot to a new branch, it deletes the files git does not track. One of them can't be deleted, often because of its permissions or because a program has it open.",
-        next: "delete the files the message names and run the command again.",
+        summary: "dx could not make a slot ready for a new branch.",
+        explanation: "Before dx gives a slot to a new branch, it checks out the new commit and deletes the files git does not track. Git could not check out the commit, or a file can't be deleted, often because of its permissions or because a program has it open.",
+        next: "fix the problem the message names and run the command again.",
     }
     StaleGenerated = "stale_generated" {
         cause: Bazel,
@@ -687,7 +693,7 @@ error_codes! {
     UnpushedCommits = "unpushed_commits" {
         cause: Input,
         summary: "The worktree has commits that are on no remote.",
-        explanation: "Those commits are only on this machine, so dx keeps the worktree. With `--force`, `dx worktree release` frees it anyway. Commits on a branch stay on that branch, but commits on a detached `HEAD` are then hard to find.",
+        explanation: "Those commits are only on this machine, so dx keeps the worktree. The commits and stashes of its submodules count too, because they are deleted with it, and so does a submodule commit that only a tag holds. With `--force`, `dx worktree release` frees it anyway. Commits on a branch stay on that branch, but commits on a detached `HEAD` are then hard to find.",
         next: "push the commits and run the command again.",
     }
     UnreadableBep = "unreadable_bep" {

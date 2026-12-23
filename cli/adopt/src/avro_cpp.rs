@@ -3,6 +3,7 @@ use core::iter::once;
 use std::fs::read_to_string;
 use std::path::Path;
 
+use dx_error::DxError;
 use dx_module_bazel::{Call, ModuleFile, Value, include_rel, load_with_includes};
 
 use crate::AdoptError;
@@ -30,8 +31,12 @@ struct Found {
 }
 
 fn refuse(detail: impl Display) -> AdoptError {
+    refuse_at(DxError::failure(detail.to_string()))
+}
+
+fn refuse_at(detail: DxError) -> AdoptError {
     AdoptError::ModulePin {
-        detail: detail.to_string(),
+        detail,
         path: MODULE_FILE.to_owned(),
     }
 }
@@ -104,7 +109,7 @@ fn load_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> 
         read_to_string(root.join(rel))
             .map_err(|error| refuse(format!("cannot read included {label}: {error}")))
     };
-    load_with_includes(text, &read_include).map_err(|error| error.into_error(refuse))
+    load_with_includes(text, &read_include).map_err(|error| error.into_error(refuse_at))
 }
 
 fn plan_overrides(includes: &[ModuleFile], out: &mut String) -> Result<(), AdoptError> {

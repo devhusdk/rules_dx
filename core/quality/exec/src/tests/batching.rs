@@ -48,7 +48,7 @@ fn file_dirs_expand_to_the_parents_of_each_spawn() {
     let mut only = stage(&["a/x.toml", "a/y.toml", "b.toml"], None);
     only.checks = vec![step(running(vec![
         fake_tool(),
-        "args".to_owned(),
+        "echo".to_owned(),
         format!("src = [{FILE_DIRS}]"),
         FILES.to_owned(),
     ]))];
@@ -62,7 +62,7 @@ fn file_dirs_expand_to_the_parents_of_each_spawn() {
     assert_eq!(
         run.args,
         vec![
-            "args".to_owned(),
+            "echo".to_owned(),
             format!("src = ['{SCRATCH}', '{}']", scratch("a")),
             scratch("a/x.toml"),
             scratch("a/y.toml"),
@@ -77,7 +77,7 @@ fn joined_files_expand_inside_one_element_with_their_separator() {
     let mut only = stage(&["a.toml", "b.toml"], None);
     only.checks = vec![step(running(vec![
         fake_tool(),
-        "args".to_owned(),
+        "echo".to_owned(),
         format!("--input={FILES_JOINED},}}!"),
     ]))];
     let texts = [("a.toml", "a"), ("b.toml", "b")];
@@ -89,7 +89,7 @@ fn joined_files_expand_inside_one_element_with_their_separator() {
     assert_eq!(
         run.args,
         vec![
-            "args".to_owned(),
+            "echo".to_owned(),
             format!("--input={SCRATCH}{sep}a.toml,{SCRATCH}{sep}b.toml!"),
         ]
     );
@@ -132,4 +132,29 @@ fn a_check_budget_keeps_files_that_fit_in_one_spawn() {
         panic!("one run: {:?}", capture.runs)
     };
     assert_eq!(run.args.len(), 3usize);
+}
+
+#[test]
+fn a_check_budget_fills_each_spawn_and_keeps_the_path_order() {
+    let root = temp("check_filled_batches");
+    let names: Vec<String> = (0..120)
+        .map(|index| format!("{index:03}-{}.toml", "p".repeat(60)))
+        .collect();
+    let files: Vec<&str> = names.iter().map(String::as_str).collect();
+    let texts: Vec<(&str, &str)> = files.iter().map(|&file| (file, "a")).collect();
+    let mut only = stage(&files, None);
+    only.check_budget = Some(4_000);
+    let capture = run_plan(&root, &plan(&root, &texts, vec![only]));
+    let batches: Vec<&[String]> = capture.runs.iter().map(|run| &run.args[1..]).collect();
+    let [first, second, ..] = *batches.as_slice() else {
+        panic!("several runs: {batches:?}")
+    };
+    assert!(first.len() > 1, "{first:?}");
+    assert!(second.len() > 1, "{second:?}");
+    let sep = MAIN_SEPARATOR;
+    let want: Vec<String> = files
+        .iter()
+        .map(|file| format!("{SCRATCH}{sep}{file}"))
+        .collect();
+    assert_eq!(batches.concat(), want);
 }

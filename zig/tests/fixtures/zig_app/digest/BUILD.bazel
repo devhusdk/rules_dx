@@ -2,19 +2,15 @@
 load("@rules_dx//cc:defs.bzl", "cc_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//zig:defs.bzl", "zig_library", "zig_test")
+load("@rules_dx//zig/tests:translate_c_tests.bzl", "zig_translate_c_include_dirs_test")
 load("//core:platform_key.bzl", "on_windows")
 
 package(default_visibility = ["//zig/tests/fixtures/zig_app:__subpackages__"])
 
-exports_files(
-    [
-        "digest.c",
-        "digest.h",
-        "digest.zig",
-        "digest_test.zig",
-    ],
-    visibility = ["//visibility:public"],
-)
+exports_files([
+    "digest.zig",
+    "digest_test.zig",
+])
 
 cc_library(
     name = "digest_c",
@@ -37,11 +33,18 @@ zig_library(
 zig_test(
     name = "digest_test",
     main = "digest_test.zig",
+    visibility = ["//zig/tests:__pkg__"],
     deps = [":digest"],
 )
 
+zig_translate_c_include_dirs_test(
+    name = "translate_c_include_dirs_test",
+    size = "small",
+    target_under_test = ":digest_test",
+)
+
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = ["//:__pkg__"],

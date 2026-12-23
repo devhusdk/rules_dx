@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_apple#3160, bazelbuild/rules_apple#3161
+Why: Under coverage, `register_binary_linking_action` requests `llvm_coverage_map_format` and disables `gcc_coverage_map_format`, as rules_swift does for its binaries, so bundles with Swift deps link the clang profile runtime (upstream: bazelbuild/rules_apple#3161; drop when a rules_apple release has it).
 diff --git a/apple/internal/linking_support.bzl b/apple/internal/linking_support.bzl
 index b02406cc..b600f4f8 100644
 --- a/apple/internal/linking_support.bzl

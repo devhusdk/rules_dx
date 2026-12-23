@@ -1,7 +1,8 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
+load("@dx_langs//:langs.bzl", "LANGS", "NON_LANGUAGES")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_settings")
-load("//core/modules:langs.bzl", "LANGS", "NON_LANGUAGES")
+load("//core:test_runner.bzl", "test_runner_flag")
 load("//core/quality/artifacts:hub.bzl", "UNSUPPORTED_TOOLS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":limits.bzl", "LIMITS")
@@ -65,23 +66,20 @@ config_setting(
 )
 
 config_setting(
-    name = "clang_cl",
+    name = "msvc_libcxx",
     constraint_values = [
+        "@llvm//constraints/cxxstdlib:libcxx",
         "@llvm//constraints/windows/abi:msvc",
         "@platforms//os:windows",
     ],
-    flag_values = {"//cc:compiler": "llvm"},
-    visibility = ["//visibility:public"],
 )
 
-config_setting(
-    name = "clang_cl_msvcstl",
-    constraint_values = [
-        "@llvm//constraints/cxxstdlib:msvcstl",
-        "@llvm//constraints/windows/abi:msvc",
-        "@platforms//os:windows",
+selects.config_setting_group(
+    name = "clang_cl_libcxx",
+    match_all = [
+        ":msvc_libcxx",
+        "//cc:llvm_selected",
     ],
-    flag_values = {"//cc:compiler": "llvm"},
     visibility = ["//visibility:public"],
 )
 
@@ -124,10 +122,19 @@ selects.config_setting_group(
     visibility = ["//visibility:public"],
 )
 
+test_runner_flag(name = "test_runner_flag")
+
+config_setting(
+    name = "ios_without_test_runner",
+    constraint_values = ["@platforms//os:ios"],
+    flag_values = {":test_runner_flag": "false"},
+    visibility = ["//visibility:public"],
+)
+
 module_srcs(name = "module_srcs")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "limits.bzl",

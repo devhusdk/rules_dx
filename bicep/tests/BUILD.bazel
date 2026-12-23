@@ -4,6 +4,7 @@ load("//bicep:defs.bzl", "bicep_library", "bicep_registry_module")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load(":defs_tests.bzl", "registry_deps_test", "registry_unit_tests", "transitive_context_test")
+load(":registry_cache.bzl", "registry_cache")
 
 bicep_library(
     name = "lib",
@@ -55,12 +56,19 @@ failure_test(
 
 registry_unit_tests(name = "registry_unit")
 
-bicep_registry_module(
-    name = "registry_fixture",
+registry_cache(
+    name = "registry_cache",
     srcs = [
         "fixtures/registry/main.json",
         "fixtures/registry/manifest",
+        "fixtures/registry/metadata",
     ],
+    ref = "br:mcr.microsoft.com/bicep/dx/sized:1.0.0",
+)
+
+bicep_registry_module(
+    name = "registry_fixture",
+    srcs = [":registry_cache"],
 )
 
 bicep_library(
@@ -76,11 +84,12 @@ registry_deps_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "defs_tests.bzl",
+        "registry_cache.bzl",
     ],
     tags = ["corpus"],
 )
@@ -97,4 +106,15 @@ bicep_library(
     srcs = ["fixtures/module/strict_dirty.bicep"],
     tags = ["manual"],
     visibility = ["//core/quality/testdata:__pkg__"],
+)
+
+bicep_library(
+    name = "registry_dirty",
+    srcs = [
+        "fixtures/module/registry_mismatch.bicep",
+        "fixtures/module/registry_storage.bicep",
+    ],
+    tags = ["manual"],
+    visibility = ["//core/quality/testdata:__pkg__"],
+    deps = [":registry_fixture"],
 )

@@ -2,17 +2,8 @@ mod auto_sync;
 #[cfg(test)]
 mod changed_coverage_tests;
 
-mod ide_refresh;
-mod managed;
-mod managed_codegen;
-mod managed_env;
-mod managed_prepare;
-mod managed_staging;
-pub mod preset_sync;
-mod sync_prune;
 #[cfg(test)]
 pub(crate) mod test_support;
-mod umbrella;
 mod watch;
 #[cfg(test)]
 mod worktree_tests;
@@ -21,6 +12,7 @@ use dx_adopt::SourceTree;
 use dx_exec_adopt::AdoptEnv;
 use dx_exec_core::common;
 use dx_exec_core::common::LatchedOut;
+use dx_exec_sync::ide_refresh;
 use dx_output::OutputMode;
 use dx_process::runner::Holding;
 use dx_shipped_configs::SHIPPED_CONFIGS;
@@ -32,7 +24,6 @@ use dx_worktree::pool::{hold_busy, lease_for_workspace};
 use std::env;
 use std::path::Path;
 
-use dx_exec_core::common::remove_scratch;
 use dx_plan::args::{Command, Invocation};
 
 pub use dx_exec_core::audit_policy::AUDIT_TODAY_ENV;
@@ -291,10 +282,12 @@ fn execute_adoption(invocation: &Invocation, env: Env<'_>) -> i32 {
         AdoptEnv {
             err,
             out,
-            refresh_ide: &|| {
+            query_runner,
+            refresh_ide: &|bazel: &str| {
                 ide_refresh::refresh(
                     &SourceTree::changing(workspace),
                     query_runner,
+                    bazel,
                     &invocation.bazel_startup_options,
                 )
             },
@@ -389,7 +382,7 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         | Command::Explain
         | Command::Config => execute_adoption(invocation, env),
         Command::Watch => watch::execute_watch(invocation, env),
-        Command::Check => umbrella::execute_umbrella(invocation, env),
+        Command::Check => dx_exec_check::execute_umbrella(invocation, env),
         Command::Bench => dx_exec_bench::execute_bench(invocation, env),
         Command::Build
         | Command::Test
@@ -401,10 +394,11 @@ fn dispatch_inner(invocation: &Invocation, env: Env<'_>) -> i32 {
         Command::Clean => dx_exec_clean::execute_clean(
             invocation,
             env,
+            &|name| env::var_os(name),
             dx_atomic_fs::commit::DEFAULT_COMMIT_LOCK_TIMEOUT,
         ),
         Command::Lock => dx_exec_lock::execute_lock(invocation, env),
-        Command::Sync => managed::execute_managed(invocation, env),
+        Command::Sync => dx_exec_sync::execute_managed(invocation, env),
         Command::Security if invocation.verify.is_some() => {
             dx_exec_security::execute_verify(invocation, env)
         }

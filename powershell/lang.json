@@ -58,7 +58,6 @@
   "quality": {
     "bzl": "powershell/private/quality:powershell.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "psscriptanalyzer"
       ],

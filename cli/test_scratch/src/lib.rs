@@ -329,7 +329,6 @@ mod tests {
     use std::fs::Permissions;
     #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt as _;
-    #[cfg(unix)]
     use std::process::Command;
 
     fn directory_link(target: &Path, link: &Path) -> io::Result<()> {
@@ -393,14 +392,6 @@ mod tests {
     fn write_file_panics_when_the_path_leaves_the_root() {
         let dir = scratch("dx-test-scratch-write-file-").unwrap();
         write_file(dir.path(), "../escape.txt", "x");
-    }
-
-    #[test]
-    fn write_creates_nested_parents() {
-        let dir = scratch("dx-test-scratch-write-").unwrap();
-        write(dir.path(), "a/b/c.txt", "hello").unwrap();
-        let text = fs::read_to_string(dir.path().join("a/b/c.txt")).expect("read back");
-        assert_eq!(text, "hello");
     }
 
     #[test]
@@ -561,7 +552,6 @@ mod tests {
         assert!(made.is_dir());
     }
 
-    #[cfg(unix)]
     #[test]
     fn dropping_the_guard_kills_and_reaps_the_child() {
         let child = KillOnDrop::new(

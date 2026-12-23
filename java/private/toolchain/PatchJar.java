@@ -9,6 +9,8 @@ import java.util.Enumeration;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.jar.JarFile;
+import java.util.jar.Manifest;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
@@ -48,14 +50,23 @@ public final class PatchJar {
     try (StandardJavaFileManager files = javac.getStandardFileManager(null, null, null);
         InMemoryClasses memory = new InMemoryClasses(files, classes)) {
       List<String> options =
-          List.of(
-              "--release",
-              release,
-              "-g",
-              "-proc:none",
-              "-implicit:none",
-              "-classpath",
-              jar.toString());
+          new ArrayList<>(
+              List.of(
+                  "-source",
+                  release,
+                  "-target",
+                  release,
+                  "--system",
+                  System.getProperty("java.home"),
+                  "-g",
+                  "-proc:none",
+                  "-implicit:none",
+                  "-classpath",
+                  jar.toString()));
+      for (String exported : addExports(jar)) {
+        options.add("--add-exports");
+        options.add(exported + "=ALL-UNNAMED");
+      }
       List<Path> paths = new ArrayList<>();
       for (String source : sources) {
         paths.add(Path.of(source));
@@ -68,6 +79,16 @@ public final class PatchJar {
       }
     }
     return classes;
+  }
+
+  /** The JDK packages that the jar's manifest opens to its classes when it runs. */
+  private static List<String> addExports(Path jar) throws IOException {
+    try (JarFile file = new JarFile(jar.toFile())) {
+      Manifest manifest = file.getManifest();
+      String exports =
+          manifest == null ? null : manifest.getMainAttributes().getValue("Add-Exports");
+      return exports == null ? List.of() : List.of(exports.strip().split("\\s+"));
+    }
   }
 
   /** Copies the jar without the old classes of each compiled type, then adds the new ones. */

@@ -1,9 +1,9 @@
 """A quality tool whose runtime DLL sits in another directory than its binary, as a Windows toolchain's libraries do."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
 load(":all_languages.bzl", "real_python_lint_aspect")
 load(":request_args.bzl", "config_free", "quality_requests")
-load(":test_configs.bzl", "TEST_CONFIGS")
 
 visibility("private")
 
@@ -35,6 +35,6 @@ dll_dirs_test = analysistest.make(
     extra_target_under_test_aspects = [real_python_lint_aspect],
     config_settings = dict(
         {str(Label(flag)): value for flag, value in TEST_CONFIGS["default"].items()},
-        **{str(Label("//config:tool_ruff")): str(Label("//core/quality/testdata:dll_ruff"))}
+        **{str(Label("//config:tool_ruff")): str(Label("//core/quality/testdata:dll_ruff"))},
     ),
 )

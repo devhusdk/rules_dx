@@ -17,10 +17,7 @@ exports_files(
 
 quality_family(
     name = "rust_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["format"],
     family_id = "rust",
     lint = ["clippy"],
     typecheck = ["rustc"],

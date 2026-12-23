@@ -1,0 +1,84 @@
+Upstream: none (rules_dx only: rules_dx owns the Python toolchain types it registers toolchains for and registers them through //toolchains/python)
+Why: rules_python registers `@pythons_hub//:all`, `@rules_python_tools//toolchains:all` and `@uv//:all` only as dev dependencies, and its runtime, exec tools and C toolchain types are aliases to types in `@rules_dx//python/private/toolchain`. `@rules_dx//toolchains/python` registers their toolchains, so a build without Python targets fetches none of these hubs for toolchain resolution. A root module that wants the interpreters, the zipapp tools or the `uv` of rules_python registers those hubs itself. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
+
+diff --git a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -48,7 +48,10 @@ use_repo(
+     "rules_python_tools",
+ )
+ 
+-register_toolchains("@rules_python_tools//toolchains:all")
++register_toolchains(
++    "@rules_python_tools//toolchains:all",
++    dev_dependency = True,
++)
+ 
+ # We need to do another use_extension call to expose the "pythons_hub"
+ # repo.
+@@ -74,7 +77,10 @@ use_repo(
+ )
+ 
+ # This call registers the Python toolchains.
+-register_toolchains("@pythons_hub//:all")
++register_toolchains(
++    "@pythons_hub//:all",
++    dev_dependency = True,
++)
+ 
+ #####################
+ # Install twine for our own runfiles wheel publishing and allow bzlmod users to use it.
+@@ -521,7 +527,10 @@ uv.default(
+ )
+ use_repo(uv, "uv")
+ 
+-register_toolchains("@uv//:all")
++register_toolchains(
++    "@uv//:all",
++    dev_dependency = True,
++)
+ 
+ uv_dev = use_extension(
+     "//python/uv:uv.bzl",
+diff --git a/python/BUILD.bazel b/python/BUILD.bazel
+--- a/python/BUILD.bazel
++++ b/python/BUILD.bazel
+@@ -30,7 +30,6 @@ that @rules_python//python is only concerned with the core rules.
+ 
+ load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+ load("//python/private:distribution_filegroup.bzl", "distribution_filegroup")
+-load("//python/private:python_toolchain_type.bzl", "python_toolchain_type")
+ load(":current_py_toolchain.bzl", "current_py_toolchain")
+ 
+ package(default_visibility = ["//visibility:public"])
+@@ -116,12 +115,14 @@ alias(
+ 
+ # The toolchain type for Python rules. Provides a Python 2 and/or Python 3
+ # runtime.
+-python_toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@@//python/private/toolchain:toolchain_type",
+ )
+ 
+-toolchain_type(
++alias(
+     name = "exec_tools_toolchain_type",
++    actual = "@@//python/private/toolchain:exec_tools_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+diff --git a/python/cc/BUILD.bazel b/python/cc/BUILD.bazel
+--- a/python/cc/BUILD.bazel
++++ b/python/cc/BUILD.bazel
+@@ -43,8 +43,9 @@ current_py_cc_libs(
+     visibility = ["//visibility:public"],
+ )
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@@//python/private/toolchain:cc_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 

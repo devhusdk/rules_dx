@@ -1,14 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
 
-exports_files(
-    glob([
-        "lib/**",
-        "test/*",
-    ]) + ["BUILD.bazel"],
-    visibility = ["//visibility:public"],
-)
-
 APPS = ["//elixir/tests/fixtures/elixir_app:__subpackages__"]
 
 elixir_app(
@@ -32,7 +24,7 @@ elixir_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

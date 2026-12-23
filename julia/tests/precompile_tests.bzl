@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH", "JuliaInfo")
 
-visibility(["//julia/tests/fixtures/hello"])
+visibility(["//julia/tests", "//julia/tests/fixtures/hello"])
 
 def _precompile_impl(ctx):
     env = analysistest.begin(ctx)
@@ -32,6 +32,31 @@ def julia_precompile_test(name, target, package = ""):
         size = "small",
         target_under_test = target,
         package = package,
+        target_compatible_with = JULIA_COMPATIBLE_WITH,
+    )
+
+def _precompile_cpu_target_impl(ctx):
+    env = analysistest.begin(ctx)
+    expected = ctx.attr.cpu_target or ctx.attr._toolchain[platform_common.ToolchainInfo].cpu_target
+    actual = [a.env.get("JULIA_CPU_TARGET") for a in analysistest.target_actions(env) if a.mnemonic == "JuliaPrecompile"]
+    asserts.equals(env, [expected], actual)
+    return analysistest.end(env)
+
+_precompile_cpu_target_test = analysistest.make(
+    _precompile_cpu_target_impl,
+    attrs = {
+        "cpu_target": attr.string(),
+        "_toolchain": attr.label(default = Label("@rules_julia//julia:current_julia_toolchain")),
+    },
+)
+
+def julia_precompile_cpu_target_test(name, target, cpu_target = ""):
+    """Asserts target precompiles for cpu_target, or for the CPU targets of the toolchain when it is empty."""
+    _precompile_cpu_target_test(
+        name = name,
+        size = "small",
+        target_under_test = target,
+        cpu_target = cpu_target,
         target_compatible_with = JULIA_COMPATIBLE_WITH,
     )
 

@@ -1,9 +1,13 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "on_os")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskell_test")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
-load("//haskell/tests:toolchain_tests.bzl", "ghc_profiling_inputs_tests")
+load("//haskell/tests:toolchain_tests.bzl", "ghc_mach_o_tools_tests", "ghc_profiling_inputs_tests", "haskell_repl_tools_test", "hsc2hs_inputs_test")
+load("//rust:defs.bzl", "rust_test")
 
 cc_library(
     name = "probe_c",
@@ -36,6 +40,49 @@ ghc_profiling_inputs_tests(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
 )
 
+haskell_repl_tools_test(
+    name = "repl_tools_test",
+    size = "small",
+    repl = ":probe_upstream@repl",
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+)
+
+haskell_library(
+    name = "char_bits",
+    srcs = ["src/CharBits.hsc"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    deps = ["@dx_haskell_toolchains//lib:base"],
+)
+
+hsc2hs_inputs_test(
+    name = "hsc2hs_inputs_test",
+    library = ":char_bits_upstream",
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+)
+
+platform_transition_filegroup(
+    name = "char_bits_arm64",
+    testonly = True,
+    srcs = [":char_bits"],
+    target_compatible_with = cross_tests_compatible_with(),
+    target_platform = "//tools/platforms:linux_arm64",
+)
+
+build_test(
+    name = "char_bits_arm64_build_test",
+    size = "small",
+    target_compatible_with = cross_tests_compatible_with(),
+    targets = [":char_bits_arm64"],
+)
+
+ghc_mach_o_tools_tests(
+    name = "ghc_mach_o_tools",
+    size = "small",
+    binary = ":probe_bin_upstream",
+    library = ":probe_upstream",
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+)
+
 haskell_binary(
     name = "probe_bin",
     srcs = ["src/Main.hs"],
@@ -58,8 +105,39 @@ haskell_test(
     ],
 )
 
+rust_test(
+    name = "library_runpath_test",
+    size = "small",
+    srcs = ["library_runpath_test.rs"],
+    data = [
+        ":probe_upstream",
+        "//haskell:ghc_files",
+        "@haskell_exe_hackage//:hspec-discover",
+    ],
+    env = {
+        "CABAL_LIBRARY": "$(rootpaths @haskell_exe_hackage//:hspec-discover)",
+        "LIBRARY": "$(rootpaths :probe_upstream)",
+    },
+    tags = ["no-coverage"],
+    target_compatible_with = ["@platforms//os:linux"] + HASKELL_COMPATIBLE_WITH,
+    deps = [
+        "//tools/testing:dx_testing",
+        "//tools/testing:dx_testing_artifacts",
+    ],
+)
+
+haskell_test(
+    name = "char_bits_test",
+    srcs = ["test/CharBitsTest.hs"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    deps = [
+        ":char_bits",
+        "@dx_haskell_toolchains//lib:base",
+    ],
+)
+
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

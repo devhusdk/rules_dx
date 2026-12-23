@@ -1,6 +1,9 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@rules_dotnet//dotnet:defs.bzl", "fsharp_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/docs/dotnet:defs.bzl", "fsharp_doc_shard")
+load("//tools/docs/dotnet:testing.bzl", "fsharp_runfiles_only_doc_shard")
+load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
 package(default_visibility = VIS_TOOLS)
@@ -64,8 +67,38 @@ fsharp_doc_shard(
     tags = ["manual"],
 )
 
+fsharp_runfiles_only_doc_shard(
+    name = "ledger_runfiles_only_docs",
+    library = ":ledger",
+    package = "Dx.Fixture.FsLedger",
+    tags = ["manual"],
+    target_compatible_with = LINUX_X86_64,
+)
+
+[
+    filegroup(
+        name = docs + "_api_json",
+        srcs = [":" + docs],
+        output_group = "api_json",
+        tags = ["manual"],
+    )
+    for docs in [
+        "ledger_docs",
+        "ledger_runfiles_only_docs",
+    ]
+]
+
+diff_test(
+    name = "fsharp_api_declared_inputs_test",
+    size = "small",
+    failure_message = "The F# API JSON depends on .NET SDK files that are not inputs of the action.",
+    file1 = ":ledger_docs_api_json",
+    file2 = ":ledger_runfiles_only_docs_api_json",
+    target_compatible_with = LINUX_X86_64,
+)
+
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

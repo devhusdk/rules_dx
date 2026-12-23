@@ -1,19 +1,24 @@
-load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "except_on")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//core/testing:binary_check.bzl", "program_check_tests")
+load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_static_library", "rust_test")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":crate_build_script_tests.bzl", "raw_build_script_coverage_env_test", "raw_build_script_prefix_map_test")
+load(":crate_directories_tests.bzl", "crate_directories_test")
 load(":cross_link_tests.bzl", "cross_link_tests", "crt_link_tests", "pdb_link_tests")
 load(":cross_lint_fixtures.bzl", "cross_lint_fixture")
-load(":defs_tests.bzl", "rust_wrapper_registry_tests")
+load(":defs_tests.bzl", "rust_compile_data_tests", "rust_wrapper_registry_tests")
 load(":dep_srcs_tests.bzl", "crate_exports_macros_test", "dep_srcs_inputs_test", "diagnostics_dep_srcs_test", "rustc_check_dep_srcs_test")
 load(":identity_subject.bzl", "toolchain_identity_subject")
+load(":linkopts_tests.bzl", "linkopts_tests")
 load(":musl_toolchain_tests.bzl", "musl_toolchain_tests")
+load(":path_mapping_tests.bzl", "path_mapping_unmapped_test")
 load(":proc_macro_exec_tests.bzl", "proc_macro_exec_tests")
 load(":raw_crt_link_tests.bzl", "raw_crt_link_tests")
 load(":rust_clippy_tests.bzl", "rust_clippy_test_suite")
@@ -26,17 +31,19 @@ toolchain_identity_subject(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "crate_build_script_tests.bzl",
+        "crate_directories_tests.bzl",
         "cross_link_tests.bzl",
+        "fuzz_crt_tests.bzl",
         "fuzz_link_tests.bzl",
-        "host_build_test.bzl",
         "defs_tests.bzl",
         "dep_srcs_tests.bzl",
         "identity_subject.bzl",
+        "linkopts_tests.bzl",
         "musl_toolchain_tests.bzl",
         "path_mapping_tests.bzl",
         "proc_macro_exec_tests.bzl",
@@ -89,10 +96,20 @@ raw_build_script_prefix_map_test(
     target_under_test = "//tools/docs/rust/fixture:docs_fixture_build_script",
 )
 
+program_check_tests(
+    name = "binary_check",
+    programs = [
+        "//rust/tests/conformance:hello",
+        "//rust/tests/conformance:pass_subject_test",
+    ],
+)
+
 rust_wrapper_registry_tests(
     name = "wrapper_registry_tests",
     size = "small",
 )
+
+rust_compile_data_tests(name = "compile_data_test")
 
 toolchain_identity_tests(
     name = "identity",
@@ -170,6 +187,71 @@ raw_crt_link_tests(
     lib_src = "crt_link_lib.rs",
 )
 
+linkopts_tests(
+    name = "linkopts",
+    size = "small",
+    bin_src = "crt_link.rs",
+    lib_src = "crt_link_lib.rs",
+    script = "link.lds",
+)
+
+copy_file(
+    name = "generated_link_script",
+    src = "link.lds",
+    out = "generated_link.lds",
+)
+
+rust_test(
+    name = "generated_linker_input_test",
+    size = "small",
+    srcs = ["crt_link.rs"],
+    additional_linker_inputs = ["generated_link.lds"],
+    linkopts = ["-Wl,-T,$(execpath generated_link.lds)"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+path_mapping_unmapped_test(
+    name = "generated_linker_input_unmapped_test",
+    size = "small",
+    target_under_test = ":generated_linker_input_test_upstream",
+)
+
+rust_library(
+    name = "frameworks",
+    srcs = ["frameworks.rs"],
+    allow_unsafe_code = True,
+    linkopts = [
+        "-framework",
+        "Security",
+        "-framework",
+        "CoreFoundation",
+    ],
+    target_compatible_with = ["@platforms//os:macos"],
+)
+
+rust_static_library(
+    name = "two_frameworks",
+    srcs = ["two_frameworks.rs"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = [":frameworks"],
+)
+
+cc_library(
+    name = "two_frameworks_interface",
+    hdrs = ["two_frameworks.h"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = [":two_frameworks"],
+)
+
+cc_test(
+    name = "two_frameworks_test",
+    size = "small",
+    srcs = ["two_frameworks_test.c"],
+    tags = ["no-coverage"],
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = [":two_frameworks_interface"],
+)
+
 crate_exports_macros_test(
     name = "crate_exports_macros_test",
     size = "small",
@@ -182,6 +264,20 @@ crate_exports_macros_test(
     size = "small",
     exports_macros = False,
     target_under_test = "@dx_crates//aho-corasick-1.1.5",
+)
+
+crate_directories_test(
+    name = "crate_directories_test",
+    size = "small",
+    input = "tests",
+    target_under_test = "@dx_crates//anyhow-1.0.104",
+)
+
+crate_directories_test(
+    name = "crate_license_texts_test",
+    size = "small",
+    input = "src/polyfill/once_cell/LICENSE-MIT",
+    target_under_test = "@dx_crates//ring-0.17.14",
 )
 
 dep_srcs_inputs_test(
@@ -328,14 +424,21 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
-build_test(
-    name = "release_tools_build_test",
+rust_test(
+    name = "clippy_config_remap_test",
     size = "small",
-    target_compatible_with = except_on(["//rust/private/quality/tools:windows_arm64"]),
-    targets = [
-        "//rust/private/quality/tools:deadnix",
-        "//rust/private/quality/tools:selene",
+    srcs = ["clippy_config_remap_test.rs"],
+    crate_root = "clippy_config_remap_test.rs",
+    data = [
+        "@rules_rust//rust/toolchain:current_clippy_toolchain",
+        "@rules_rust//util/process_wrapper",
     ],
+    env = {
+        "CLIPPY_DRIVER": "$(CLIPPY_DRIVER_RLOCATIONPATH)",
+        "PROCESS_WRAPPER": "$(rlocationpath @rules_rust//util/process_wrapper)",
+    },
+    toolchains = ["@rules_rust//rust/toolchain:current_clippy_toolchain"],
+    deps = ["//tools/testing:dx_testing"],
 )
 
 test_suite(

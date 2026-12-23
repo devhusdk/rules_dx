@@ -9,12 +9,23 @@ package(default_visibility = ["//visibility:public"])
 
 [
     config_setting(
-        name = "cell_" + cell,
+        name = ("pinned_" if CELLS[cell].layout.compiler else "cell_") + cell,
         constraint_values = PINNED_CONSTRAINTS[cell],
-        flag_values = {"//cc:compiler": CELLS[cell].layout.compiler} if CELLS[cell].layout.compiler else {},
     )
     for cell in qualified_cells()
     if CELLS[cell].layout.os != "linux"
+]
+
+[
+    selects.config_setting_group(
+        name = "cell_" + cell,
+        match_all = [
+            ":pinned_" + cell,
+            "//cc:{}_selected".format(CELLS[cell].layout.compiler),
+        ],
+    )
+    for cell in qualified_cells()
+    if CELLS[cell].layout.compiler
 ]
 
 [
@@ -49,7 +60,7 @@ package(default_visibility = ["//visibility:public"])
 ]
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "libc.bzl",

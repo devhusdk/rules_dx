@@ -1,5 +1,6 @@
 use alloc::collections::BTreeMap;
 use dx_ecosystems::Language;
+use dx_error::line_at;
 use std::io::Error as IoError;
 use std::path::Path;
 use std::path::PathBuf;
@@ -21,8 +22,12 @@ pub enum DepcheckError {
     LockParse(String),
     #[error("unreadable lock: {0}")]
     LockRegex(#[source] regex::Error),
-    #[error("unreadable lock: {0}")]
-    LockToml(#[source] TomlError),
+    #[error("unreadable lock: {source}")]
+    LockToml {
+        line: Option<usize>,
+        #[source]
+        source: TomlError,
+    },
     #[error("unreadable manifest: {0}")]
     ManifestIo(#[source] IoError),
     #[error("unreadable manifest: {0}")]
@@ -31,8 +36,12 @@ pub enum DepcheckError {
     ManifestParse(String),
     #[error("unreadable manifest: {0}")]
     ManifestRegex(#[source] regex::Error),
-    #[error("unreadable manifest: {0}")]
-    ManifestToml(#[source] TomlError),
+    #[error("unreadable manifest: {source}")]
+    ManifestToml {
+        line: Option<usize>,
+        #[source]
+        source: TomlError,
+    },
     #[error("unreadable manifest: {0}")]
     ManifestVersion(#[source] dx_semver::VersionError),
     #[error("unreadable manifest: no maven coordinates")]
@@ -86,6 +95,36 @@ pub struct WorkspaceLocks<'a> {
     pub uv_manifest: &'a Path,
 }
 
+impl DepcheckError {
+    #[inline]
+    #[must_use]
+    pub fn line(&self) -> Option<usize> {
+        match *self {
+            Self::LockJson(ref error) | Self::ManifestJson(ref error) => Some(error.line()),
+            Self::LockToml { line, .. } | Self::ManifestToml { line, .. } => line,
+            _ => None,
+        }
+    }
+
+    pub(crate) fn lock_toml(text: &str) -> impl Fn(TomlError) -> Self {
+        move |source| Self::LockToml {
+            line: toml_line(text, &source),
+            source,
+        }
+    }
+
+    pub(crate) fn manifest_toml(text: &str) -> impl Fn(TomlError) -> Self {
+        move |source| Self::ManifestToml {
+            line: toml_line(text, &source),
+            source,
+        }
+    }
+}
+
+fn toml_line(text: &str, error: &TomlError) -> Option<usize> {
+    error.span().map(|span| line_at(text, span.start))
+}
+
 impl From<DepcheckError> for dx_error::DxError {
     #[inline]
     fn from(error: DepcheckError) -> Self {
@@ -95,12 +134,12 @@ impl From<DepcheckError> for dx_error::DxError {
                 Self::from_io(error.to_string(), source)
             }
             DepcheckError::SourcesIo { .. } => Self::infra(error.to_string()),
-            DepcheckError::ManifestToml(_)
+            DepcheckError::ManifestToml { .. }
             | DepcheckError::ManifestJson(_)
             | DepcheckError::ManifestRegex(_)
             | DepcheckError::ManifestParse(_)
             | DepcheckError::ManifestVersion(_)
-            | DepcheckError::LockToml(_)
+            | DepcheckError::LockToml { .. }
             | DepcheckError::LockJson(_)
             | DepcheckError::LockRegex(_)
             | DepcheckError::LockParse(_)

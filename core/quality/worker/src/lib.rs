@@ -3,7 +3,7 @@
 extern crate alloc;
 
 use alloc::sync::Arc;
-use dx_os_sys_core::args::expand_arguments;
+use dx_tool_sys::args::expand_arguments;
 use serde_json::{Map, Value};
 use std::io::{self, BufRead, Write};
 use std::sync::Mutex;

@@ -123,6 +123,9 @@ _UPSTREAM_BZL = [
     "@aspect_rules_ts//ts:defs",
     "@bazel_skylib//rules:copy_file",
     "@bazel_skylib//rules:run_binary",
+    "@dx_apple_xcode//:version.bzl",
+    "@dx_lang_settings//:defs.bzl",
+    "@dx_langs//:langs.bzl",
     "@dx_platforms//:host.bzl",
     "@dx_windows_support//windows:extensions",
     "@gazelle//:extensions",
@@ -227,6 +230,15 @@ bzl_srcs(
     for name, src in _STARLARK_DOCS.items()
 ]
 
+starlark_doc_extract(
+    name = "upstream_rules",
+    src = "upstream_rules.bzl",
+    deps = [
+        ":repo_bzl",
+        "@bazel_tools//tools:bzl_srcs",
+    ] + _UPSTREAM_BZL,
+)
+
 public_bzl(
     name = "public_bzl",
     srcs = ["//:module_srcs"],
@@ -236,7 +248,10 @@ write_file(
     name = "public_labels",
     out = "public_labels.txt",
     content = _STARLARK_SRCS + [""],
-    visibility = ["//docs:__pkg__"],
+    visibility = [
+        "//docs:__pkg__",
+        "//tools/ci:__pkg__",
+    ],
 )
 
 filegroup(
@@ -260,7 +275,10 @@ rust_test(
 rust_test(
     name = "bzl_visibility_test",
     size = "small",
-    srcs = ["bzl_visibility_test.rs"],
+    srcs = [
+        "bzl_sources.rs",
+        "bzl_visibility_test.rs",
+    ],
     crate_root = "bzl_visibility_test.rs",
     data = ["@dx_test_tags_sources//:sources.json"],
     env = {
@@ -274,14 +292,41 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "consumer_repos_test",
+    size = "small",
+    srcs = [
+        "bzl_sources.rs",
+        "consumer_repos_test.rs",
+    ],
+    crate_root = "consumer_repos_test.rs",
+    data = [
+        "@dx_test_tags_sources//:files.json",
+        "@dx_test_tags_sources//:sources.json",
+    ],
+    env = {
+        "DX_API_EXTRACTED": " ".join(_STARLARK_SRCS),
+        "DX_FILES_JSON": "$(rootpath @dx_test_tags_sources//:files.json)",
+        "DX_SOURCES_JSON": "$(rootpath @dx_test_tags_sources//:sources.json)",
+    },
+    deps = [
+        "//cli/module_bazel:dx_module_bazel",
+        "//cli/path:dx_path",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+        "@dx_crates//starlark_syntax",
+    ],
+)
+
 module_srcs(name = "module_srcs")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "bzl_srcs.bzl",
         "public_bzl.bzl",
+        "upstream_rules.bzl",
     ],
     tags = ["corpus"],
 )

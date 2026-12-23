@@ -14,13 +14,18 @@ def policy_unit_tests(name):
         checks = [
             expect_equal(
                 "generated_families_error accepts capability and disabled keys",
-                generated_families_error("p", {"python": {"disabled": ["audit"], "lint": ["ruff"]}}),
+                generated_families_error("p", {"python": {"disabled": ["format"], "lint": ["ruff"]}}),
                 "",
             ),
             expect_equal(
                 "generated_families_error rejects an unknown spec key",
                 generated_families_error("p", {"python": {"lints": ["ruff"]}}),
-                "dx_generated_policy (p): family 'python' has unknown key 'lints'; use one of lint, typecheck, format, audit, disabled",
+                "dx_generated_policy (p): family 'python' has unknown key 'lints'; use one of lint, typecheck, format, disabled",
+            ),
+            expect_equal(
+                "generated_families_error rejects an audit key",
+                generated_families_error("p", {"python": {"audit": ["ruff"]}}),
+                "dx_generated_policy (p): family 'python' has unknown key 'audit'; use one of lint, typecheck, format, disabled",
             ),
             expect_equal(
                 "merge_policy keeps the base without sections",
@@ -86,62 +91,48 @@ def policy_unit_tests(name):
     )
 
 EXPECTED_POLICY_OBSERVATIONS = """subject //core/quality/tests:disable_policy_under_test
-field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
 field disabled.python.typecheck=False
-field family.python.audit=
 field family.python.format=
 field family.python.lint=lint-a
 field family.python.typecheck=
 subject //core/quality/tests:extends_policy_under_test
-field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
 field disabled.python.typecheck=False
-field disabled.rust.audit=False
 field disabled.rust.format=False
 field disabled.rust.lint=False
 field disabled.rust.typecheck=False
-field family.python.audit=
 field family.python.format=
 field family.python.lint=lint-a
 field family.python.typecheck=
-field family.rust.audit=
 field family.rust.format=fmt-a
 field family.rust.lint=lint-a,lint-b
 field family.rust.typecheck=
 subject //core/quality/tests:override_policy_under_test
-field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
 field disabled.python.typecheck=False
-field disabled.rust.audit=False
 field disabled.rust.format=False
 field disabled.rust.lint=False
 field disabled.rust.typecheck=False
-field family.python.audit=
 field family.python.format=
 field family.python.lint=lint-b
 field family.python.typecheck=
-field family.rust.audit=
 field family.rust.format=fmt-a
 field family.rust.lint=lint-a,lint-b
 field family.rust.typecheck=
 subject //core/quality/tests:policy_under_test
-field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
 field disabled.python.typecheck=False
-field disabled.rust.audit=False
 field disabled.rust.format=False
 field disabled.rust.lint=False
 field disabled.rust.typecheck=False
-field family.python.audit=
 field family.python.format=
 field family.python.lint=lint-a
 field family.python.typecheck=
-field family.rust.audit=
 field family.rust.format=fmt-a
 field family.rust.lint=lint-a,lint-b
 field family.rust.typecheck="""
@@ -169,28 +160,22 @@ EXPECTED_PROFILE_OBSERVATIONS = "\n".join(
     ["subject //core/quality/tests:generated_policy_under_test"] +
     ["field %s=%s" % (key, _PROFILE_CONFIG_FIELDS[key]) for key in sorted(_PROFILE_CONFIG_FIELDS.keys())],
 ) + """
-field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
 field disabled.python.typecheck=False
-field family.python.audit=
 field family.python.format=
 field family.python.lint=lint-a
 field family.python.typecheck=
 subject //core/quality/tests:merged_generated_policy_under_test
-field disabled.python.audit=False
 field disabled.python.format=False
 field disabled.python.lint=False
 field disabled.python.typecheck=False
-field disabled.rust.audit=True
 field disabled.rust.format=False
 field disabled.rust.lint=False
 field disabled.rust.typecheck=False
-field family.python.audit=
 field family.python.format=
 field family.python.lint=ruff
 field family.python.typecheck=
-field family.rust.audit=
 field family.rust.format=rustfmt
 field family.rust.lint=clippy,typos
 field family.rust.typecheck=rustc"""

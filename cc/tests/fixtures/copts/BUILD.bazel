@@ -1,5 +1,4 @@
 load("//cc:defs.bzl", "cc_library", "cc_test")
-load("//cc/tests:defs_tests.bzl", "cc_param_file_test")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
@@ -90,15 +89,18 @@ cc_test(
 )
 
 cc_library(
-    name = "spaced_copts",
-    srcs = ["spaced_copts.c"],
-    hdrs = ["spaced_copts.h"],
-    copts = ["-DDX_SPACED=\"a b\""],
+    name = "spaced",
+    srcs = ["dir with space/spaced lib.cc"],
+    hdrs = ["dir with space/spaced.h"],
+    copts = ["'-DDX_SPACED_COPT=\"c \\\"d\\\"\"'"],
+    defines = ["'DX_SPACED_DEFINE=\"a \\\"b\\\"\"'"],
+    includes = ["dir with space"],
 )
 
-cc_param_file_test(
-    name = "spaced_copts_param_file_test",
-    target = ":spaced_copts_upstream",
+cc_test(
+    name = "spaced_test",
+    srcs = ["spaced test.cc"],
+    deps = [":spaced"],
 )
 
 exports_files([
@@ -108,15 +110,13 @@ exports_files([
     "select_copts.c",
     "select_copts.h",
     "select_copts_test.c",
-    "spaced_copts.c",
-    "spaced_copts.h",
     "strict.c",
     "strict.h",
     "strict_test.c",
 ])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

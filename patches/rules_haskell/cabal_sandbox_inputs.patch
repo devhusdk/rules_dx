@@ -1,0 +1,286 @@
+Stage GHC, the C toolchain and Python fewer times per action. runghc is a provider with GHC's files instead of a Python program with its own runfiles, cc_wrapper's runfiles leave out the C toolchain that the actions already list, and Cabal actions take python3 from cabal_wrapper's runfiles. That needs a runfiles tree, which Windows only has with --enable_runfiles; without one cabal_wrapper itself already stops with "Cannot find .runfiles directory". The REPL still gets the C toolchain from the Haskell toolchain, and hsc2hs lists it itself.
+Upstream: held (tweag/rules_haskell)
+--- a/haskell/cabal.bzl
++++ b/haskell/cabal.bzl
+@@ -7,6 +7,7 @@ load("@bazel_tools//tools/build_defs/repo:utils.bzl", "maybe", "read_netrc", "us
+ load("@rules_cc//cc:defs.bzl", "CcInfo", "cc_common")
+ load("@rules_dx//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_transition")
+ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
++load("@rules_python//python:py_executable_info.bzl", "PyExecutableInfo")
+ load(":cc.bzl", "cc_interop_info", "ghc_cc_program_args", "merge_objects_flags")
+ load(":haddock.bzl", "generate_unified_haddock_info")
+ load(":private/actions/info.bzl", "library_info_output_groups")
+@@ -30,6 +31,7 @@ load(
+     "relative_rpath_prefix",
+     "truly_relativize",
+ )
++load(":private/runghc.bzl", "RunghcInfo")
+ load(":private/validate_attrs.bzl", "typecheck_stackage_extradeps")
+ load(":private/versions.bzl", "check_bazel_version")
+ load(
+@@ -163,7 +165,11 @@ def _cabal_toolchain_info(hs, cc, workspace_name, runghc, darwin_tools, setup_de
+     )
+ 
+ def _python_dir(ctx):
+-    return ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.interpreter.dirname
++    """The directory of the interpreter in cabal_wrapper's runfiles, for the cc_wrapper that GHC and Cabal start."""
++    return paths.dirname(paths.join(
++        ctx.executable._cabal_wrapper.path + ".runfiles",
++        ctx.attr._cabal_wrapper[PyExecutableInfo].interpreter_path,
++    ))
+ 
+ def _darwin_tools(ctx, hs, cc):
+     if not hs.toolchain.is_darwin:
+@@ -641,7 +647,7 @@ def _haskell_cabal_library_impl(ctx):
+         flags = ctx.attr.flags,
+         generate_haddock = with_haddock,
+         cabal_wrapper = ctx.executable._cabal_wrapper,
+-        runghc = ctx.executable._runghc,
++        runghc = ctx.attr._runghc[RunghcInfo].runghc,
+         package_database = package_database,
+         verbose = ctx.attr.verbose,
+         is_library = True,
+@@ -680,9 +686,9 @@ def _haskell_cabal_library_impl(ctx):
+         executable = c.cabal_wrapper,
+         arguments = [json_args.path],
+         resource_set = _cabal_resource_set(ctx.files.srcs),
+-        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files, darwin_tools.files if darwin_tools else depset()]),
++        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.attr._runghc[RunghcInfo].files, darwin_tools.files if darwin_tools else depset()]),
+         tools = attr_tools +
+-                [c.cabal_wrapper, ctx.executable._runghc, hs.toolchain.cc_wrapper.as_tool] +
++                [c.cabal_wrapper, hs.toolchain.cc_wrapper.as_tool] +
+                 hs.tools_config.tools_for_ghc,
+         outputs = outputs,
+         env = c.env,
+@@ -851,9 +857,9 @@ haskell_cabal_library = rule(
+             default = Label("@rules_haskell//haskell:cabal_wrapper"),
+         ),
+         "_runghc": attr.label(
+-            executable = True,
+             cfg = "exec",
+             default = Label("@rules_haskell//haskell:runghc"),
++            providers = [RunghcInfo],
+         ),
+         "_llvm_ar": attr.label(
+             cfg = "exec",
+@@ -908,7 +914,6 @@ haskell_cabal_library = rule(
+     },
+     toolchains = use_cc_toolchain() + [
+         "@rules_haskell//haskell:toolchain",
+-        "@rules_python//python:toolchain_type",
+     ],
+     fragments = ["apple", "cpp"],
+     doc = """\
+@@ -1036,7 +1041,7 @@ def _haskell_cabal_binary_impl(ctx):
+         flags = ctx.attr.flags,
+         generate_haddock = False,
+         cabal_wrapper = ctx.executable._cabal_wrapper,
+-        runghc = ctx.executable._runghc,
++        runghc = ctx.attr._runghc[RunghcInfo].runghc,
+         package_database = package_database,
+         verbose = ctx.attr.verbose,
+         darwin_tools = darwin_tools,
+@@ -1057,14 +1062,14 @@ def _haskell_cabal_binary_impl(ctx):
+         executable = c.cabal_wrapper,
+         arguments = [json_args.path],
+         resource_set = _cabal_resource_set(ctx.files.srcs),
+-        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.toolchains["@rules_python//python:toolchain_type"].py3_runtime.files, darwin_tools.files if darwin_tools else depset()]),
++        inputs = depset([json_args], transitive = [c.inputs, find_cc_toolchain(ctx).all_files, ctx.attr._runghc[RunghcInfo].files, darwin_tools.files if darwin_tools else depset()]),
+         outputs = [
+             package_database,
+             binary,
+             data_dir,
+         ],
+         tools = attr_tools +
+-                [c.cabal_wrapper, ctx.executable._runghc, hs.toolchain.cc_wrapper.as_tool] +
++                [c.cabal_wrapper, hs.toolchain.cc_wrapper.as_tool] +
+                 hs.tools_config.tools_for_ghc,
+         env = c.env,
+         execution_requirements = execution_requirements,
+@@ -1163,9 +1168,9 @@ haskell_cabal_binary = rule(
+             default = Label("@rules_haskell//haskell:cabal_wrapper"),
+         ),
+         "_runghc": attr.label(
+-            executable = True,
+             cfg = "exec",
+             default = Label("@rules_haskell//haskell:runghc"),
++            providers = [RunghcInfo],
+         ),
+         "_llvm_ar": attr.label(
+             cfg = "exec",
+@@ -1208,7 +1213,6 @@ haskell_cabal_binary = rule(
+     },
+     toolchains = use_cc_toolchain() + [
+         "@rules_haskell//haskell:toolchain",
+-        "@rules_python//python:toolchain_type",
+     ],
+     fragments = ["apple", "cpp"],
+     doc = """\
+--- a/haskell/private/actions/process_hsc_file.bzl
++++ b/haskell/private/actions/process_hsc_file.bzl
+@@ -66,6 +66,7 @@ def process_hsc_file(hs, cc, hsc_flags, hsc_inputs, hsc_file):
+     hs.actions.run_shell(
+         inputs = depset(transitive = [
+             depset(cc.hdrs),
++            cc.files,
+             depset([hsc_file]),
+             depset(hsc_inputs),
+             depset(hs.toolchain.bindir),
+--- a/haskell/private/cc_wrapper.bzl
++++ b/haskell/private/cc_wrapper.bzl
+@@ -24,8 +24,12 @@ load("@rules_python//python:defs.bzl", "py_binary")
+ #
+ # Unfortunately, environment variables are not available in the IDE
+ # use-case, because we cannot specify environment variables at the
+-# hie-bios interface. To work around this limitation, we configure a
+-# fall-back cc-toolchain as a build-time dependency to cc_wrapper.
++# hie-bios interface. To work around this limitation, we configure
++# cc_wrapper with the path of a fall-back cc-toolchain. The Haskell
++# toolchain adds the files of that cc-toolchain to
++# `hs.toolchain.cc_wrapper.runfiles`, which only the REPL and hie-bios
++# rules use. They are not runfiles of cc_wrapper itself, because then
++# every action that runs cc_wrapper would stage them a second time.
+ #
+ # Note, Bazel will not resolve the desired cc-toolchain at this
+ # build-time dependency in case of cross-compilation. The cc_wrapper
+@@ -77,11 +81,7 @@ def _cc_wrapper_impl(ctx):
+     )
+     return [DefaultInfo(
+         files = depset([cc_wrapper]),
+-        runfiles = ctx.runfiles(
+-            files = ctx.files.otool + ctx.files.install_name_tool,
+-            transitive_files = cc_toolchain.all_files,
+-            collect_data = True,
+-        ),
++        runfiles = ctx.runfiles(files = ctx.files.otool + ctx.files.install_name_tool),
+     )]
+ 
+ _cc_wrapper = rule(
+--- a/haskell/private/runghc.bzl
++++ b/haskell/private/runghc.bzl
+@@ -1,77 +1,35 @@
+-load("@bazel_skylib//lib:paths.bzl", "paths")
+-load("@rules_python//python:defs.bzl", "py_binary")
++"""The runghc of the execution platform."""
+ 
+ # Note [Running Setup.hs when cross-compiling]
+ # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ #
+ # When cross compiling we interpret Setup.hs in the execution
+-# platform. In order to achieve this, we provide a runghc of a
++# platform. In order to achieve this, we provide the runghc of a
+ # toolchain targeting the execution platform.
+ #
+-# Producing a runghc wrapper with a custom rule, as defined here,
+-# allows to use it in rules which are using a Haskell toolchain for
+-# the target platform.
++# Resolving that toolchain in a separate rule, as defined here, allows
++# to depend on it with `cfg = "exec"` from rules which are using a
++# Haskell toolchain for the target platform.
+ #
+ 
+-def _runghc_wrapper_impl(ctx):
+-    hs_toolchain = ctx.toolchains["@rules_haskell//haskell:toolchain"]
+-
+-    f = hs_toolchain.tools.runghc
+-    runghc_runfile_path = paths.join(f.owner.workspace_name, f.owner.package, f.owner.name)
+-    runghc_wrapper_file = ctx.actions.declare_file(ctx.label.name)
+-    ctx.actions.write(
+-        output = runghc_wrapper_file,
+-        content = """\
+-#!/usr/bin/env python3
+-
+-import os
+-import subprocess
+-import sys
+-from python.runfiles import runfiles
+-
+-r = runfiles.Create()
+-
+-# Get the correct location first
+-ghc_location = r.Rlocation("{runghc}")
+-
+-# Clear out the environment so that downstream tools don't use the wrong
+-# runfiles environment. See the comment in cabal_wrapper.py for more details.
+-if "RUNFILES_DIR" in os.environ:
+-    del os.environ["RUNFILES_DIR"]
+-if "RUNFILES_MANIFEST_FILE" in os.environ:
+-    del os.environ["RUNFILES_MANIFEST_FILE"]
+-
+-subprocess.run([ghc_location] + sys.argv[1:], check=True)
+-""".format(runghc = runghc_runfile_path),
+-        is_executable = True,
+-    )
+-
+-    return [DefaultInfo(
+-        executable = runghc_wrapper_file,
+-        runfiles = ctx.runfiles(
+-            files = [runghc_wrapper_file, hs_toolchain.tools.runghc, hs_toolchain.cc_wrapper.executable] + hs_toolchain.bindir + hs_toolchain.libdir_inputs,
+-            transitive_files = hs_toolchain.cc_wrapper.runfiles.files,
+-        ),
+-    )]
++RunghcInfo = provider(
++    doc = "The runghc of a Haskell toolchain.",
++    fields = {
++        "runghc": "File, the runghc executable.",
++        "files": "depset of File, runghc and the GHC files it reads.",
++    },
++)
+ 
+-_runghc_wrapper = rule(
+-    executable = True,
+-    implementation = _runghc_wrapper_impl,
++def _runghc_impl(ctx):
++    hs_toolchain = ctx.toolchains["@rules_haskell//haskell:toolchain"]
++    files = depset([hs_toolchain.tools.runghc] + hs_toolchain.bindir + hs_toolchain.libdir_inputs)
++    return [
++        DefaultInfo(files = files),
++        RunghcInfo(runghc = hs_toolchain.tools.runghc, files = files),
++    ]
++
++runghc = rule(
++    implementation = _runghc_impl,
+     toolchains = ["@rules_haskell//haskell:toolchain"],
+-    doc = """Produces the runghc wrapper script.""",
++    doc = "Provides the runghc of the resolved Haskell toolchain.",
+ )
+-
+-def runghc(name, **kwargs):
+-    _runghc_wrapper(name = name + ".py")
+-    py_binary(
+-        name = name,
+-        srcs = [name + ".py"],
+-        data = [name + ".py"],
+-        legacy_create_init = 0,
+-        srcs_version = "PY3",
+-        python_version = "PY3",
+-        deps = [
+-            "@rules_python//python/runfiles",
+-        ],
+-        **kwargs
+-    )
+--- a/haskell/toolchain.bzl
++++ b/haskell/toolchain.bzl
+@@ -453,7 +453,10 @@ def _haskell_toolchain_impl(ctx):
+             cc_wrapper = struct(
+                 executable = cc_wrapper_files_to_run.executable,
+                 as_tool = cc_wrapper_files_to_run,
+-                runfiles = cc_wrapper_info.default_runfiles,
++                # See note [On configuring the cc_wrapper]
++                runfiles = cc_wrapper_info.default_runfiles.merge(
++                    ctx.runfiles(transitive_files = ctx.attr._cc_wrapper_cc_toolchain[DefaultInfo].files),
++                ),
+             ),
+             mode = ctx.var["COMPILATION_MODE"],
+             actions = struct(
+@@ -541,6 +544,10 @@ common_attrs = {
+         default = Label("@rules_haskell//haskell:cc_wrapper"),
+         executable = True,
+     ),
++    "_cc_wrapper_cc_toolchain": attr.label(
++        cfg = "exec",
++        default = Label("@rules_cc//cc:current_cc_toolchain"),
++    ),
+ }
+ 
+ _haskell_toolchain = rule(

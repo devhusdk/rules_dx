@@ -18,10 +18,10 @@ const INHERITED: [&str; 20] = [
     "GCOV",
     "LLVM_COV",
     "LLVM_PROFDATA",
-    "RUNFILES_DIR",
     "RUST_LLVM_COV",
     "TEST_BINARIES_FOR_LLVM_COV",
     "TEST_EXIT_CODE",
+    "TEST_SRCDIR",
     "TEST_UNDECLARED_OUTPUTS_DIR",
     "VERBOSE_COVERAGE",
 ];
@@ -96,6 +96,7 @@ impl Exec {
     fn collector(&self) -> Command {
         let mut command = self.command("DX_COLLECT_NATIVE");
         let _command = command
+            .arg("collect_native")
             .env("COVERAGE_DIR", &self.coverage)
             .env("ROOT", &self.root);
         command
@@ -161,7 +162,7 @@ fn the_objects_of_a_test_become_one_report() {
         write(&exec.root.join("testlogs/coverage.dat"), "SF:app/a.py\n");
         let cov = exec.tool("llvm", "llvm-cov", &EXPORTED);
         let output = command
-            .envs(runfiles_dir.map(|dir| ("RUNFILES_DIR", dir)))
+            .envs(runfiles_dir.map(|dir| ("TEST_SRCDIR", dir)))
             .env("COVERAGE_OUTPUT_FILE", "testlogs/coverage.dat")
             .env("LLVM_COV", &cov)
             .env("LLVM_PROFDATA", exec.tool("llvm", "llvm-profdata", &MERGED))
@@ -283,7 +284,7 @@ fn a_profile_of_another_llvm_is_read_by_the_tools_that_know_it() {
                 exec.tool("second", "llvm-profdata", &MERGED),
             )
             .env("DX_DATA_LLVM_OBJECTS", listed)
-            .env("RUNFILES_DIR", &runfiles)
+            .env("TEST_SRCDIR", &runfiles)
             .run_output()
             .expect("collect_native runs");
         assert_exit_code(&output, exit);
@@ -306,6 +307,7 @@ fn a_missing_setting_is_named() {
     let exec = Exec::new("collect-unset-");
     let output = exec
         .command("DX_COLLECT_NATIVE")
+        .arg("collect_native")
         .run_output()
         .expect("collect_native runs");
     assert_exit_code(&output, 1);

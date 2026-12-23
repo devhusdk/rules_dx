@@ -2,7 +2,7 @@
 
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerToolInfo")
 load("//erlang/private/quality:elixirc.bzl", "ElixircInfo", "elixirc_aspect")
 load("//erlang/private/quality:erlc.bzl", "ErlcInfo", "erlc_aspect")
@@ -11,7 +11,6 @@ visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quali
 
 TOOLS = {
     "credo": {
-        "config": real_config_flag("//config:config_credo"),
         "fallback": "@rules_dx//config:tool_credo_default",
         "kind": "setting",
         "resources": "medium",
@@ -27,7 +26,6 @@ TOOLS = {
         "resources": "medium",
     },
     "elvis": {
-        "config": real_config_flag("//config:config_elvis"),
         "fallback": "@rules_dx//config:tool_elvis_default",
         "kind": "setting",
         "resources": "medium",
@@ -42,7 +40,6 @@ TOOLS = {
         "resources": "medium",
     },
     "mix_format": {
-        "config": real_config_flag("//config:config_mix_format"),
         "fallback": "@rules_dx//config:tool_mix_format_default",
         "kind": "setting",
         "resources": "medium",
@@ -51,28 +48,8 @@ TOOLS = {
 }
 
 SHARD_SPECS = {
-    "real_erlang_format": {
-        "capability": "format",
-        "doc": "Additive Erlang format family aspect (erlfmt).",
-    },
-    "real_erlang_lint": {
-        "capability": "lint",
-        "doc": "Additive Erlang lint family aspect (elvis).",
-    },
     "real_erlang_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Erlang typecheck family aspect (dialyzer, erlc and elixirc warnings).",
         "requires": [erlc_aspect, elixirc_aspect],
-    },
-    "real_elixir_format": {
-        "capability": "format",
-        "doc": "Additive Elixir format family aspect (mix format).",
-        "shard": "elixir",
-    },
-    "real_elixir_lint": {
-        "capability": "lint",
-        "doc": "Additive Elixir lint family aspect (credo).",
-        "shard": "elixir",
     },
 }
 

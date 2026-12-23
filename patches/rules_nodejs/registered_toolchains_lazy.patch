@@ -1,0 +1,87 @@
+Upstream: none (rules_dx only: rules_dx owns the Node.js toolchain types and registers their toolchains through //toolchains/javascript)
+Why: rules_nodejs registers `@nodejs_toolchains` only as dev dependencies, and its toolchain types are aliases to types in `@rules_dx//javascript`. `@rules_dx//toolchains/javascript` registers the toolchains, so a build without Node.js targets fetches neither rules_nodejs nor the hub for toolchain resolution. There is no toolchain for Linux on s390x or ppc64le, which rules_dx does not support. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
+
+diff --git a/MODULE.bazel b/MODULE.bazel
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -27,37 +27,37 @@
+ # For each platform, `:<PLATFORM>_runtime_toolchain` should be registered before `:<PLATFORM>_toolchain`,
+ # https://github.com/bazel-contrib/rules_nodejs/blob/4c373209b058d46f2a5f9ab9f8abf11b161ae459/nodejs/repositories.bzl#L461/.
+ # See https://github.com/bazelbuild/bazel/issues/19645 and https://github.com/bazel-contrib/rules_nodejs/pull/3750 for more context.
+-register_toolchains("@nodejs_toolchains//:linux_amd64_runtime_toolchain")
++register_toolchains("@nodejs_toolchains//:linux_amd64_runtime_toolchain", dev_dependency = True)
+ 
+-register_toolchains("@nodejs_toolchains//:linux_amd64_toolchain")
++register_toolchains("@nodejs_toolchains//:linux_amd64_toolchain", dev_dependency = True)
+ 
+-register_toolchains("@nodejs_toolchains//:linux_arm64_runtime_toolchain")
++register_toolchains("@nodejs_toolchains//:linux_arm64_runtime_toolchain", dev_dependency = True)
+ 
+-register_toolchains("@nodejs_toolchains//:linux_arm64_toolchain")
++register_toolchains("@nodejs_toolchains//:linux_arm64_toolchain", dev_dependency = True)
+ 
+-register_toolchains("@nodejs_toolchains//:linux_s390x_runtime_toolchain")
++register_toolchains("@nodejs_toolchains//:linux_s390x_runtime_toolchain", dev_dependency = True)
+ 
+-register_toolchains("@nodejs_toolchains//:linux_s390x_toolchain")
++register_toolchains("@nodejs_toolchains//:linux_s390x_toolchain", dev_dependency = True)
+ 
+-register_toolchains("@nodejs_toolchains//:linux_ppc64le_runtime_toolchain")
++register_toolchains("@nodejs_toolchains//:linux_ppc64le_runtime_toolchain", dev_dependency = True)
+ 
+-register_toolchains("@nodejs_toolchains//:linux_ppc64le_toolchain")
++register_toolchains("@nodejs_toolchains//:linux_ppc64le_toolchain", dev_dependency = True)
+ 
+-register_toolchains("@nodejs_toolchains//:darwin_amd64_runtime_toolchain")
++register_toolchains("@nodejs_toolchains//:darwin_amd64_runtime_toolchain", dev_dependency = True)
+ 
+-register_toolchains("@nodejs_toolchains//:darwin_amd64_toolchain")
++register_toolchains("@nodejs_toolchains//:darwin_amd64_toolchain", dev_dependency = True)
+ 
+-register_toolchains("@nodejs_toolchains//:darwin_arm64_runtime_toolchain")
++register_toolchains("@nodejs_toolchains//:darwin_arm64_runtime_toolchain", dev_dependency = True)
+ 
+-register_toolchains("@nodejs_toolchains//:darwin_arm64_toolchain")
++register_toolchains("@nodejs_toolchains//:darwin_arm64_toolchain", dev_dependency = True)
+ 
+-register_toolchains("@nodejs_toolchains//:windows_amd64_runtime_toolchain")
++register_toolchains("@nodejs_toolchains//:windows_amd64_runtime_toolchain", dev_dependency = True)
+ 
+-register_toolchains("@nodejs_toolchains//:windows_amd64_toolchain")
++register_toolchains("@nodejs_toolchains//:windows_amd64_toolchain", dev_dependency = True)
+ 
+-register_toolchains("@nodejs_toolchains//:windows_arm64_runtime_toolchain")
++register_toolchains("@nodejs_toolchains//:windows_arm64_runtime_toolchain", dev_dependency = True)
+ 
+-register_toolchains("@nodejs_toolchains//:windows_arm64_toolchain")
++register_toolchains("@nodejs_toolchains//:windows_arm64_toolchain", dev_dependency = True)
+ 
+ ############
+ # Dev dependencies
+diff --git a/nodejs/BUILD.bazel b/nodejs/BUILD.bazel
+--- a/nodejs/BUILD.bazel
++++ b/nodejs/BUILD.bazel
+@@ -65,7 +65,10 @@
+ #
+ # Obtain the associated NodeInfo via:
+ #   ctx.toolchains["@bazel_tools//tools/jdk:toolchain_type"].nodeinfo
+-toolchain_type(name = "toolchain_type")
++alias(
++    name = "toolchain_type",
++    actual = "@@//javascript:toolchain_type",
++)
+ 
+ # (2) The Node runtime that executable Node outputs (e.g., js_binary) will run on.
+ #
+@@ -75,7 +78,10 @@
+ #
+ # Obtain the associated NodeRuntimeInfo via:
+ #   ctx.toolchains["@bazel_tools//tools/jdk:runtime_toolchain_type"].nodeinfo
+-toolchain_type(name = "runtime_toolchain_type")
++alias(
++    name = "runtime_toolchain_type",
++    actual = "@@//javascript:runtime_toolchain_type",
++)
+ 
+ # Points to toolchain[":runtime_toolchain_type"]
+ # Use this for executing and packaging Node applications for target platform (eg., js_binary, js_test or js_image_oci).

@@ -21,7 +21,6 @@
   "quality": {
     "bzl": "rego/private/quality:rego.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "regal",

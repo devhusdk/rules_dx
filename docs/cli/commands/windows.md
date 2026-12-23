@@ -43,7 +43,7 @@ build:windows "--shell_executable=C:/Program Files/Git/usr/bin/bash.exe"
 ## The dx shim
 
 The `dx` shim downloads the `dx` release that your `MODULE.bazel` names from
-GitHub and checks its sha256. It caches the binary in
+GitHub and checks it against the sha256 in `MODULE.bazel.lock`. It caches the binary in
 `%USERPROFILE%\.cache\dx`, or `DX_CACHE_DIR` or `XDG_CACHE_HOME` when set. It
 needs network access to `github.com` the first time. For proxy and custom CA setup, see
 [Corporate proxy and custom CA](../../proxy-and-ca.md).
@@ -53,6 +53,9 @@ needs network access to `github.com` the first time. For proxy and custom CA set
 You don't need the right to create symlinks. The consumer preset sets
 `build:windows --enable_runfiles`, which gives each program a runfiles tree, a directory with the
 files it needs at run time. Without symlinks, Bazel copies those files into the tree.
+
+Set that flag if you don't use the preset. Without it, Python programs, such as the one that
+runs Cabal, stop with `Cannot find .runfiles directory`.
 
 Symlinks save the disk space and time of the copies. To use them, turn on Developer Mode in
 Settings, under System, then For developers. Or grant the "Create symbolic links" right to your
@@ -108,12 +111,12 @@ git config --global core.longpaths true
 
 ## Defender exclusions
 
-Real-time scanning of the output root and `.dx` slows builds. Exclude both
+Real-time scanning of the output root and `.cache\dx` slows builds. Exclude both
 (administrator):
 
 ```powershell
 Add-MpPreference -ExclusionPath 'C:\bz'
-Add-MpPreference -ExclusionPath 'C:\path\to\your\repo\.dx'
+Add-MpPreference -ExclusionPath 'C:\path\to\your\repo\.cache\dx'
 ```
 
 Use the path from `--output_user_root` if you chose another one.

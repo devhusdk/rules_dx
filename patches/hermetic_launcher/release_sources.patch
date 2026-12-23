@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: lets //python/private/toolchain build the launcher with the release script, which the module does not export; goes with prefer_own_runfiles.patch)
+Why: Exports the release script and its sources. All three patches apply to the `dx_hermetic_launcher` source archive, a commit from just before hermetic_launcher 1.0.0 that `//python/private/toolchain` builds the Windows venv launcher from. The `hermetic_launcher` module keeps its own version. Drop the archive and all three patches when a hermetic_launcher release lets a launcher prefer its own runfiles and leaves console events to the launched program.
 diff --git a/BUILD.bazel b/BUILD.bazel
 index 04c80f3..ef16dcc 100644
 --- a/BUILD.bazel

@@ -4,12 +4,15 @@ use crate::host::{Host, Piped};
 use crate::schema::{Capture, FILES, SCRATCH};
 use crate::spawn::Output;
 use core::cell::RefCell;
+use core::time::Duration;
+use dx_test_wait::time_left;
 use dx_testing::fake_tool;
 use std::ffi::OsString;
 use std::fs;
-use std::io::{self, Cursor, Read as _, Write as _};
-use std::path::MAIN_SEPARATOR;
+use std::io::{self, BufReader, Cursor, Read as _, Write as _};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 
 fn args(items: &[&str]) -> Vec<OsString> {
     items.iter().map(OsString::from).collect()
@@ -19,22 +22,26 @@ fn args(items: &[&str]) -> Vec<OsString> {
 fn a_ran_answer_is_the_tool_output() {
     let mut sent = Vec::new();
     let out = Piped::new(Cursor::new(b"ran 3 2 1\nabe".to_vec()), &mut sent)
-        .call(&args(&["/bin/tool", "a \"b\""]))
+        .call(
+            &args(&["/bin/tool", "a \"b\""]),
+            Path::new("/s"),
+            time_left(),
+        )
         .expect("call")
         .expect("ran");
-    assert_eq!(out.code, Some(3i32));
+    assert_eq!(out.exit, Ok(3i32));
     assert_eq!(out.stdout, b"ab");
     assert_eq!(out.stderr, b"e");
     assert_eq!(
         String::from_utf8(sent).expect("utf8"),
-        "{\"argv\":[\"/bin/tool\",\"a \\\"b\\\"\"]}\n"
+        "{\"argv\":[\"/bin/tool\",\"a \\\"b\\\"\"],\"cwd\":\"/s\"}\n"
     );
 }
 
 #[test]
 fn a_spawn_answer_leaves_the_tool_to_be_spawned() {
     let answer = Piped::new(Cursor::new(b"spawn\n".to_vec()), io::sink())
-        .call(&args(&["/bin/tool"]))
+        .call(&args(&["/bin/tool"]), Path::new("/s"), time_left())
         .expect("call");
     assert!(answer.is_none(), "{answer:?}");
 }
@@ -43,7 +50,7 @@ fn a_spawn_answer_leaves_the_tool_to_be_spawned() {
 fn a_bad_or_short_answer_is_an_error() {
     for answer in [&b"what\n"[..], b"ran x 0 0\n", b"ran 0 4 0\nab", b""] {
         let err = Piped::new(Cursor::new(answer.to_vec()), io::sink())
-            .call(&args(&["/bin/tool"]))
+            .call(&args(&["/bin/tool"]), Path::new("/s"), time_left())
             .expect_err("bad answer");
         assert!(
             matches!(
@@ -55,16 +62,53 @@ fn a_bad_or_short_answer_is_an_error() {
     }
 }
 
+struct Silent(mpsc::Receiver<()>);
+
+impl io::Read for Silent {
+    fn read(&mut self, _buf: &mut [u8]) -> io::Result<usize> {
+        let _ended = self.0.recv();
+        Ok(0)
+    }
+}
+
+#[test]
+fn a_host_that_never_answers_fails_the_run_and_names_the_files() {
+    for (count, named) in [
+        (1usize, "0.toml"),
+        (
+            12,
+            "0.toml, 1.toml, 10.toml, 11.toml, 2.toml, 3.toml, 4.toml, 5.toml, 6.toml, 7.toml and 2 more",
+        ),
+    ] {
+        let root = temp("hosted_hang");
+        let names: Vec<String> = (0..count).map(|at| format!("{at}.toml")).collect();
+        let mut files: Vec<&str> = names.iter().map(String::as_str).collect();
+        files.sort_unstable();
+        let sources: Vec<(&str, &str)> = files.iter().map(|name| (*name, "A")).collect();
+        let planned = plan(&root, &sources, vec![stage(&files, None)]);
+        let (_open, silence) = mpsc::channel();
+        let host = Piped::new(BufReader::new(Silent(silence)), io::sink());
+        let err =
+            execute(&planned, &root, &root, Duration::ZERO, Some(&host)).expect_err("timeout");
+        assert_eq!(
+            err.0,
+            format!("fake: host: tool timed out after 0s on {named}")
+        );
+    }
+}
+
 struct Answering {
-    calls: RefCell<Vec<Vec<OsString>>>,
+    calls: RefCell<Vec<(Vec<OsString>, PathBuf)>>,
 }
 
 impl Host for Answering {
-    fn call(&self, argv: &[OsString]) -> io::Result<Option<Output>> {
-        self.calls.borrow_mut().push(argv.to_vec());
+    fn call(&self, argv: &[OsString], cwd: &Path, _limit: Duration) -> io::Result<Option<Output>> {
+        self.calls
+            .borrow_mut()
+            .push((argv.to_vec(), cwd.to_owned()));
         Ok(
             (argv.get(1).map(OsString::as_os_str) == Some("hosted".as_ref())).then(|| Output {
-                code: Some(7),
+                exit: Ok(2),
                 stderr: b"from host".to_vec(),
                 stdout: argv.get(2).map_or_else(Vec::new, |arg| {
                     arg.to_string_lossy().into_owned().into_bytes()
@@ -93,14 +137,7 @@ fn the_host_runs_what_it_answers_and_the_rest_is_spawned() {
     };
     let scratch = root.join("scratch");
     fs::create_dir_all(&scratch).expect("scratch parent");
-    let capture = execute(
-        &planned,
-        &root,
-        &scratch,
-        dx_test_wait::time_left(),
-        Some(&host),
-    )
-    .expect("execute");
+    let capture = execute(&planned, &root, &scratch, time_left(), Some(&host)).expect("execute");
     let runs: Vec<_> = capture
         .runs
         .iter()
@@ -118,11 +155,17 @@ fn the_host_runs_what_it_answers_and_the_rest_is_spawned() {
     assert_eq!(
         runs,
         [
-            (Some(7i32), file.as_bytes(), false),
+            (Some(2i32), file.as_bytes(), false),
             (Some(1i32), finding.as_bytes(), true),
         ]
     );
-    assert_eq!(host.calls.borrow().len(), 2usize);
+    let calls = host.calls.borrow();
+    assert_eq!(calls.len(), 2usize);
+    let (hosted_argv, hosted_cwd) = &calls[0];
+    assert_eq!(
+        Path::new(&hosted_argv[2]).parent(),
+        Some(hosted_cwd.as_path())
+    );
 }
 
 #[test]
@@ -134,6 +177,7 @@ fn the_binary_asks_its_host_on_stdin_and_stdout() {
     let capture_path = root.join("capture.json");
     let mut child = dx_test_scratch::KillOnDrop::new(
         Command::new(dx_testing::env_file("DX_QUALITY_EXEC"))
+            .arg("quality_exec")
             .arg("--hosted")
             .arg("--plan")
             .arg(&plan_path)

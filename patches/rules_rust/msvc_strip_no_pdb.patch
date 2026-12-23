@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/rules_rust)
+Why: An MSVC `bin`, `cdylib`, `dylib` or `proc-macro` link in a compilation mode whose `strip_level` is not `none` passes `/DEBUG:NONE` and declares no `.pdb`. rustc passes `/DEBUG` whatever the strip level, and under `/Brepro` the PDB's hash, which covers the object and library paths and so the configuration directory, becomes the PE's debug GUID and timestamp; an opt build of the same sources in another configuration gave other bytes. A crate whose `rustc_flags` set a debuginfo level keeps its `.pdb` (held for hermeticbuild/rules_rust)
 rustc passes /DEBUG to the MSVC linker whatever -Cstrip says, and under /Brepro the hash of the PDB, which names object and library paths, becomes the PE's debug GUID and timestamp. A link in a compilation mode that strips debug info now passes /DEBUG:NONE and declares no PDB, so its bytes follow from the sources alone. A crate whose rustc_flags set a debuginfo level keeps its PDB.
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 --- a/rust/private/rustc.bzl

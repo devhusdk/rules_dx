@@ -19,6 +19,7 @@ fn composer_set(locks: &[&str]) -> ResolvedSet {
         manifests: vec!["php/composer.json".to_owned()],
         locks: locks.iter().map(|lock| (*lock).to_owned()).collect(),
         repository: None,
+        unread: None,
     }
 }
 
@@ -151,6 +152,7 @@ fn cpan_set() -> ResolvedSet {
         manifests: vec![format!("app/{}", hub.manifest)],
         locks: vec![format!("app/{state}"), format!("app/{lock}")],
         repository: None,
+        unread: None,
     }
 }
 
@@ -256,6 +258,7 @@ fn julia_set() -> ResolvedSet {
             "app/Manifest.bazel.json".to_owned(),
         ],
         repository: None,
+        unread: None,
     }
 }
 

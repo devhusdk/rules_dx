@@ -1,0 +1,22 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//julia:defs.bzl", "julia_library")
+
+julia_library(
+    name = "Floor",
+    testonly = True,
+    srcs = ["src/Floor.jl"],
+    data = ["Project.toml"],
+    visibility = ["//julia/tests/fixtures/extension:__pkg__"],
+    deps = [
+        "//julia/tests/fixtures/extension/shapes:Shapes",
+        "//julia/tests/fixtures/extension/units:Units",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Project.toml"],
+)

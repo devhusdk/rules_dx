@@ -174,6 +174,7 @@ mod tests {
     fn schema_rejects_a_bad_setup() {
         let schema = lang_schema();
         let bad = serde_json::json!({"setup": {
+            "build_settings": "yes",
             "cc_toolchains": "yes",
             "extra": [],
             "flags": [""],
@@ -182,6 +183,7 @@ mod tests {
         }});
         let found = schema_problems(&bad, &schema);
         for want in [
+            "setup.build_settings: expected boolean",
             "setup.cc_toolchains: expected boolean",
             "setup.extra: not in the schema",
             "setup.flags: empty string",
@@ -560,9 +562,9 @@ mod tests {
                     (true, true) => problems.push(format!(
                         "{name}: {platform} is in both platforms and unsupported"
                     )),
-                    (false, false) => problems.push(format!(
-                        "{name}: {platform} needs a reason in unsupported, or \"unknown\""
-                    )),
+                    (false, false) => {
+                        problems.push(format!("{name}: {platform} needs a reason in unsupported"));
+                    }
                     (true, false) | (false, true) => {}
                 }
             }

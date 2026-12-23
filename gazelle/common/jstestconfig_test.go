@@ -43,15 +43,22 @@ func TestScanJSTestConfig(t *testing.T) {
 		{"serializers", "{ snapshotSerializers: ['enzyme-to-json/serializer'] }\n", []string{"enzyme-to-json/serializer"}},
 		{"otherKeys", "{ testMatch: ['./a'], reporters: ['./r'] }\n", nil},
 		{"inString", "const s = 'setupFiles: [\"./a\"]';\n", nil},
+		{"inTemplate", "{ banner: `setupFiles: ['./no'] ${x ? `}` : '`'}`, setupFiles: ['./a'] }\n", []string{"./a"}},
+		{"afterQuotesInRegex", "{ testRegex: [/[/'\"`]/], setupFiles: ['./a'] }\n", []string{"./a"}},
+		{"afterDivision", "{ testTimeout: a / b, setupFiles: ['./a'] }\n", []string{"./a"}},
+		{"valueInComment", "{ setupFiles /* c */: [/* './no', */ './a'] }\n", []string{"./a"}},
+		{"cutShort", "{ globalSetup: './g', setupFiles: ['./a'", []string{"./g"}},
 		{"inComment", "// setupFiles: ['./a']\n/* globalSetup: './g' */\n", nil},
 		{"empty string", "{ globalSetup: '' }\n", nil},
 	}
 	for _, tc := range cases {
-		var got []string
-		ScanJSTestConfig([]byte(tc.source), func(s string) { got = append(got, s) })
-		if !reflect.DeepEqual(got, tc.want) {
-			t.Errorf("%s: ScanJSTestConfig = %q, want %q", tc.name, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			var got []string
+			ScanJSTestConfig([]byte(tc.source), func(s string) { got = append(got, s) })
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("ScanJSTestConfig = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

@@ -25,10 +25,10 @@ inputs:
     description: Build flags, beyond BAZEL_CONFIG and BB_ARGS, that the job's later dx commands pass, so the dx build configures what they configure and they keep its analysis.
     required: false
     default: ""
-  prebuilt-distdir:
-    description: true, with build-dx, downloads the draft releases that cli/prebuilt/prebuilt.json pins into a directory every later Bazel command reads as --distdir, so a pull request tests the prebuilt bytes it uploaded before main publishes them. Reading a draft takes a GITHUB_TOKEN with contents write.
+  build-dx-targets:
+    description: Targets that the job's first dx command builds. The dx build makes them too, so their downloads run while dx compiles.
     required: false
-    default: "false"
+    default: ""
   windows-symlinks:
     description: on or off. The --windows_enable_symlinks mode of every Bazel server on Windows. off also takes the right to create symlinks from every later bash, pwsh and powershell step.
     required: false
@@ -186,6 +186,5 @@ runs:
       env:
         ACTION_PATH: ${{ github.action_path }}
         DX_BUILD_DX_FLAGS: ${{ inputs.build-dx-flags }}
-        DX_PREBUILT_DISTDIR: ${{ inputs.prebuilt-distdir }}
-        GH_TOKEN: ${{ inputs.prebuilt-distdir == 'true' && github.token || '' }}
+        DX_BUILD_DX_TARGETS: ${{ inputs.build-dx-targets }}
       run: bash "$(cygpath -u "$ACTION_PATH" 2>/dev/null || echo "$ACTION_PATH")/build_dx.sh"

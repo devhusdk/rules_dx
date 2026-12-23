@@ -18,7 +18,7 @@ use dx_plan::plan::{
     plan_checks_with_tests, plan_shared_build,
 };
 use dx_plan::resolve::{
-    QueryRunner, ResolveError, ResolvedScope, ScopedSources, exclude_inert, resolve,
+    QueryRunner, ResolveError, ResolvedScope, ScopedSources, exclude_inert, resolve_for_check,
 };
 use dx_process_core::{interrupted, lifecycle::deadline_passed};
 use std::io::Write;
@@ -39,6 +39,7 @@ pub struct SharedChecks {
 #[derive(Debug, Default)]
 pub(crate) struct Notified {
     pub(crate) bound_configs: bool,
+    pub(crate) unchecked: bool,
     pub(crate) unread: BTreeSet<String>,
 }
 
@@ -278,7 +279,7 @@ impl ScopeMemo {
         if let Some(known) = self.resolved.get(&key) {
             return Ok(known.clone());
         }
-        let found = resolve(targets, workspace, runner, startup)?;
+        let found = resolve_for_check(targets, workspace, runner, startup)?;
         drop(self.resolved.insert(key, found.clone()));
         Ok(found)
     }

@@ -1,5 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":binary_check.bzl", "ios_binary_check")
+load(":cell.bzl", "TARGET_PLATFORM")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -9,12 +11,21 @@ exports_files([
     "defs.bzl",
 ])
 
+ios_binary_check(
+    name = "binary_check",
+    platform = TARGET_PLATFORM,
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:ios"],
+    visibility = ["//visibility:public"],
+)
+
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "app.bzl",
         "app_validate.bzl",
+        "binary_check.bzl",
         "cell.bzl",
         "defs.bzl",
         "device.bzl",

@@ -44,18 +44,21 @@ fn bazel_env_changes_reach_only_bazel_and_yield_to_the_caller() {
             .map(|(key, value)| (key.to_owned(), value.map(OsStr::to_owned)))
             .collect()
     };
-    let mut bazel = Command::new(launcher_argv0());
-    apply_env_changes(&mut bazel, &changes);
-    assert_eq!(
-        envs(&bazel),
-        [
-            (OsString::from("BAZEL_SH"), None),
-            (
-                OsString::from("MALLOC_ARENA_MAX"),
-                Some(OsString::from("2"))
-            ),
-        ]
-    );
+    for program in [launcher_argv0(), "/opt/bin/bazelisk"] {
+        let mut bazel = Command::new(program);
+        apply_env_changes(&mut bazel, &changes);
+        assert_eq!(
+            envs(&bazel),
+            [
+                (OsString::from("BAZEL_SH"), None),
+                (
+                    OsString::from("MALLOC_ARENA_MAX"),
+                    Some(OsString::from("2"))
+                ),
+            ],
+            "{program}"
+        );
+    }
     let mut chosen = Command::new(launcher_argv0());
     let _: &mut Command = chosen.env("MALLOC_ARENA_MAX", "8");
     apply_env_changes(&mut chosen, &changes);
@@ -88,4 +91,21 @@ fn a_recorded_stop_signal_is_reported_with_its_exit_code() {
     }
     record_interrupt(2);
     assert_eq!(interrupted(), Some(2i32));
+}
+
+#[test]
+fn only_a_missing_or_exited_windows_process_is_not_alive() {
+    let error = io::Error::from_raw_os_error;
+    for (opened, alive) in [
+        (Ok(Ok(true)), true),
+        (Ok(Ok(false)), false),
+        (Ok(Err(error(87))), true),
+        (Err(error(87)), false),
+        (Err(error(5)), true),
+        (Err(error(8)), true),
+        (Err(io::Error::other("no code")), true),
+    ] {
+        let case = format!("{opened:?}");
+        assert_eq!(alive_on_windows(opened), alive, "{case}");
+    }
 }

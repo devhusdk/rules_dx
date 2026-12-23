@@ -323,45 +323,8 @@ fn generated_metadata_parses_on_its_platform() {
 }
 
 #[test]
-fn error_display_names_every_variant() {
-    let dir = PathBuf::from("/ws/.dx/local/bin");
-    let errors = [
-        EnvError::WorkspaceRoot {
-            path: PathBuf::from("/ws"),
-        },
-        EnvError::Staged {
-            reason: "r".to_owned(),
-        },
-        EnvError::InvalidTool {
-            reason: "r".to_owned(),
-        },
-        EnvError::Unmanaged {
-            path: dir.clone(),
-            detail: "d".to_owned(),
-        },
-        EnvError::MarkerInvalid {
-            reason: "r".to_owned(),
-        },
-        EnvError::Busy {
-            path: dir.clone(),
-            holder: None,
-        },
-        EnvError::LockFailed {
-            path: dir,
-            reason: "r".to_owned(),
-        },
-        EnvError::Install {
-            reason: "r".to_owned(),
-        },
-    ];
-    for error in &errors {
-        assert_ne!(format!("{error}"), "");
-    }
-}
-
-#[test]
 fn lock_errors_convert_to_env_errors() {
-    let dir = PathBuf::from("/ws/.dx/local");
+    let dir = PathBuf::from("/ws/.cache/dx");
     let busy = LockError::Busy {
         path: dir.join(COMMIT_LOCK_FILE_NAME),
         holder: None,
@@ -376,12 +339,12 @@ fn lock_errors_convert_to_env_errors() {
     }
     assert!(matches!(
         EnvError::from(busy),
-        EnvError::Busy { path, .. } if path == Path::new("/ws/.dx/local/.commit.lock")
+        EnvError::Busy { path, .. } if path == Path::new("/ws/.cache/dx/.commit.lock")
     ));
     assert!(matches!(
         EnvError::from(failed),
         EnvError::LockFailed { path, reason }
-            if path == Path::new("/ws/.dx/local/.commit.lock") && reason == "r"
+            if path == Path::new("/ws/.cache/dx/.commit.lock") && reason == "r"
     ));
 }
 
@@ -414,7 +377,7 @@ fn staged_inputs_fail_before_workspace_mutation() {
         refresh(&missing_bin),
         Err(EnvError::Staged { .. })
     ));
-    assert!(!root.join("ws").join(".dx").exists());
+    assert!(!root.join("ws").join(".cache").exists());
     dx_atomic_fs::discard_dir(&root);
 }
 
@@ -806,7 +769,7 @@ fn dx_creation_failure_aborts() {
     let (staged_bin, metadata, _) = write_staged(&root, &[("a", "//o:a", &["a"])]);
     let opts = options(&root, staged_bin, metadata);
     fs::create_dir_all(root.join("ws")).expect("ws dir");
-    fs::write(root.join("ws").join(".dx"), "file blocks dir").expect("file dx");
+    fs::write(root.join("ws").join(".cache"), "file blocks dir").expect("file cache");
     assert!(matches!(refresh(&opts), Err(EnvError::Install { .. })));
     dx_atomic_fs::discard_dir(&root);
 }

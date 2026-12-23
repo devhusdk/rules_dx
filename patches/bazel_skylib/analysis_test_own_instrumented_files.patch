@@ -1,4 +1,5 @@
 Upstream: bazelbuild/bazel-skylib#655, bazelbuild/bazel-skylib#656
+Why: Tests made by `analysistest.make` return an empty `InstrumentedFilesInfo` of their own on Bazel 9 and later, so `bazel coverage` no longer forwards the instrumented files and coverage metadata (`.gcno`) of the target under test and builds it, although the test only analyzes it Stays rules_dx only, since a consumer can have its own bazel_skylib override (upstream: bazelbuild/bazel-skylib#655, fixed by bazelbuild/bazel-skylib#656; drop when a bazel_skylib release has it)
 
 --- a/lib/unittest.bzl
 +++ b/lib/unittest.bzl

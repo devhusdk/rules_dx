@@ -1,5 +1,5 @@
 /// A circle.
-public struct Circle {
+public struct Circle: Sendable {
   /// The radius.
   public var radius: Double
 

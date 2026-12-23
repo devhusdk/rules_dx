@@ -1,6 +1,5 @@
 use alloc::collections::BTreeMap;
 use regex::Regex;
-use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
@@ -9,7 +8,7 @@ use super::put;
 
 #[inline]
 pub fn parse_powershell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let raw = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let raw = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let text = strip_comments(&raw);
     let start_re =
         Regex::new(r"(?i)\bRequiredModules\s*=\s*@?\(").map_err(DepcheckError::ManifestRegex)?;
@@ -98,6 +97,11 @@ pub fn parse_powershell_lock(path: &Path) -> Result<BTreeMap<String, String>, De
         .into_iter()
         .filter_map(|(name, version)| Some((name.to_lowercase(), version?)))
         .collect())
+}
+
+pub(crate) fn declares(requirements: &Path) -> Result<bool, DepcheckError> {
+    let raw = dx_conflict::read_to_string(requirements).map_err(DepcheckError::ManifestIo)?;
+    Ok(strip_comments(&raw).contains('='))
 }
 
 fn strip_comments(text: &str) -> String {

@@ -7,19 +7,7 @@ load("//rust:defs.bzl", "rust_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files(
-    [
-        "BUILD.bazel",
-        "l10n.yaml",
-        "profile.bzl",
-        "pubspec.lock",
-        "pubspec.yaml",
-    ] + glob([".dart_tool/*"]),
-    visibility = [
-        "//flutter/tests/fixtures/flutter_app:__subpackages__",
-        "//tools/testing/hermetic:__pkg__",
-    ],
-)
+exports_files(["pubspec.lock"])
 
 flutter_ios_app(
     name = "ios_app",
@@ -100,15 +88,9 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     testonly = True,
     markdown_srcs = ["README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "profile.bzl",

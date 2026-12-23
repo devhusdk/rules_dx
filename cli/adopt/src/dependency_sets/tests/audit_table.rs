@@ -1,7 +1,8 @@
 use super::found;
 use alloc::collections::BTreeSet;
 
-const AUDIT_UPDATE_DOC: &str = include_str!("../../../../../docs/cli/commands/audit-update.md");
+const DEPENDENCY_SETS_DOC: &str =
+    include_str!("../../../../../docs/cli/commands/dependency-sets.md");
 
 fn quoted(cell: &str) -> BTreeSet<&str> {
     cell.split('`').skip(1).step_by(2).collect()
@@ -12,8 +13,8 @@ fn base_name(path: &str) -> &str {
 }
 
 #[test]
-fn audit_update_hub_table_matches_rules_dx_lock_sets() {
-    let table = AUDIT_UPDATE_DOC
+fn dependency_sets_hub_table_matches_rules_dx_lock_sets() {
+    let table = DEPENDENCY_SETS_DOC
         .split_once("## Dependency Sets")
         .expect("Dependency Sets section")
         .1;

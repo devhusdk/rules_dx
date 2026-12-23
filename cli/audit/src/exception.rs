@@ -9,6 +9,8 @@ use serde::Deserialize;
 
 use crate::base::base_text;
 use crate::vuln::{AdvisoryKind, VersionScope};
+use dx_error::line_at;
+use globset::{Glob, GlobBuilder};
 use toml::de;
 
 pub use exception_apply::*;
@@ -56,6 +58,14 @@ pub struct UncoveredAcceptance {
 impl UncoveredAcceptance {
     #[must_use]
     #[inline]
+    pub fn covers_file(&self, path: &str) -> bool {
+        self.set == path
+            || path_glob(&self.set)
+                .is_some_and(|glob| glob.is_ok_and(|found| found.compile_matcher().is_match(path)))
+    }
+
+    #[must_use]
+    #[inline]
     pub fn entry_label(&self) -> String {
         or_unknown(&self.set).to_owned()
     }
@@ -91,7 +101,10 @@ impl SecurityPolicy {
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum SecurityProblem {
     #[error("security.toml is invalid: {message}")]
-    InvalidToml { message: String },
+    InvalidToml {
+        line: Option<usize>,
+        message: String,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -122,8 +135,14 @@ pub enum ExceptionProblem {
         set: String,
         today: String,
     },
+    #[error("uncovered acceptance for {set} is not a valid path pattern: {detail}")]
+    UncoveredBadPattern { detail: String, set: String },
     #[error("uncovered acceptance for {set} has invalid expiration {value:?}; want YYYY-MM-DD")]
     UncoveredInvalidDate { set: String, value: String },
+    #[error(
+        "uncovered acceptance for {set} matches no uncovered set, hub or file; remove it explicitly"
+    )]
+    UncoveredObsolete { set: String },
 }
 
 #[derive(Default, Deserialize, JsonSchema)]
@@ -188,18 +207,6 @@ pub(crate) fn or_unknown(value: &str) -> &str {
     if value.trim().is_empty() { "?" } else { value }
 }
 
-#[must_use]
-#[inline]
-pub fn line_of(text: &str, offset: usize) -> usize {
-    let end = offset.min(text.len());
-    1 + text
-        .as_bytes()
-        .iter()
-        .take(end)
-        .filter(|byte| **byte == b'\n')
-        .count()
-}
-
 #[inline]
 pub fn validate_exception(exception: &RiskException, today: &str) -> Result<(), ExceptionProblem> {
     for (field, value) in [
@@ -230,6 +237,11 @@ pub fn live_exceptions_for_set<'a>(
         .collect()
 }
 
+fn path_glob(set: &str) -> Option<Result<Glob, globset::Error>> {
+    set.contains(['*', '{'])
+        .then(|| GlobBuilder::new(set).literal_separator(true).build())
+}
+
 #[inline]
 pub fn validate_uncovered(
     acceptance: &UncoveredAcceptance,
@@ -242,6 +254,12 @@ pub fn validate_uncovered(
         if value.trim().is_empty() {
             return Err(ExceptionProblem::MissingUncoveredField { field });
         }
+    }
+    if let Some(Err(error)) = path_glob(&acceptance.set) {
+        return Err(ExceptionProblem::UncoveredBadPattern {
+            detail: error.kind().to_string(),
+            set: acceptance.set.clone(),
+        });
     }
     check_expiry(&acceptance.expires, today).map_err(|problem| match problem {
         ExceptionProblem::Expired {
@@ -260,6 +278,9 @@ pub fn validate_uncovered(
         ExceptionProblem::MissingUncoveredField { field } => {
             ExceptionProblem::MissingUncoveredField { field }
         }
+        ExceptionProblem::UncoveredBadPattern { detail, set } => {
+            ExceptionProblem::UncoveredBadPattern { detail, set }
+        }
         ExceptionProblem::UncoveredInvalidDate { set, value } => {
             ExceptionProblem::UncoveredInvalidDate { set, value }
         }
@@ -272,6 +293,7 @@ pub fn validate_uncovered(
             set,
             today: expired_today,
         },
+        ExceptionProblem::UncoveredObsolete { set } => ExceptionProblem::UncoveredObsolete { set },
         ExceptionProblem::Obsolete { advisory, package } => {
             ExceptionProblem::Obsolete { advisory, package }
         }
@@ -323,24 +345,30 @@ pub(crate) fn cargo_assess(scope: &str, version: &str) -> VersionScope {
 }
 
 fn parse_file(text: &str) -> Result<SecurityFile, SecurityProblem> {
-    toml::from_str(text).map_err(|error: de::Error| SecurityProblem::InvalidToml {
-        message: toml_message(text, &error, error.message().to_owned()),
+    toml::from_str(text).map_err(|error: de::Error| {
+        let line = toml_line(text, &error);
+        SecurityProblem::InvalidToml {
+            line,
+            message: toml_message(line, error.message()),
+        }
     })
 }
 
-pub(crate) fn toml_message(text: &str, error: &de::Error, message: String) -> String {
-    match error.span() {
-        Some(span) => format!(
-            "invalid TOML at line {}: {message}",
-            line_of(text, span.start)
-        ),
-        None => message,
+pub(crate) fn toml_line(text: &str, error: &de::Error) -> Option<usize> {
+    error.span().map(|span| line_at(text, span.start))
+}
+
+pub(crate) fn toml_message(line: Option<usize>, message: &str) -> String {
+    match line {
+        Some(line) => format!("invalid TOML at line {line}: {message}"),
+        None => message.to_owned(),
     }
 }
 
 #[inline]
 pub fn load_security(text: Option<&str>) -> Result<SecurityPolicy, SecurityProblem> {
     let base_body = base_text("security").ok_or_else(|| SecurityProblem::InvalidToml {
+        line: None,
         message: "the security base is missing".to_owned(),
     })?;
     let base = parse_file(base_body)?;
@@ -360,7 +388,7 @@ fn build_policy(text: &str, file: SecurityFile, base: SecurityFile) -> SecurityP
             .exception
             .into_iter()
             .map(|entry| {
-                let line = line_of(text, entry.span().start);
+                let line = line_at(text, entry.span().start);
                 RiskException {
                     line,
                     ..entry.into_inner()
@@ -372,7 +400,7 @@ fn build_policy(text: &str, file: SecurityFile, base: SecurityFile) -> SecurityP
             .uncovered
             .into_iter()
             .map(|entry| {
-                let line = line_of(text, entry.span().start);
+                let line = line_at(text, entry.span().start);
                 UncoveredAcceptance {
                     line,
                     ..entry.into_inner()

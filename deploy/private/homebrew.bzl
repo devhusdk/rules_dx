@@ -115,7 +115,7 @@ def homebrew_tap_deploy(
         release = release,
         repo = repo,
         tap = tap,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, [], build_mode, sbom, "", attrs)

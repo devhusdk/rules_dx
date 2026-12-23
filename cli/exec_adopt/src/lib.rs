@@ -8,7 +8,9 @@ mod copilot_md;
 mod explain;
 mod init;
 mod init_files;
+mod pinned_lock;
 mod status;
+mod status_environment;
 mod status_tools;
 mod status_unsupported;
 #[cfg(test)]
@@ -24,13 +26,15 @@ use std::io::Write;
 
 use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
+use dx_plan::resolve::QueryRunner;
 
 pub(crate) use dx_exec_core::common::{operational, pre_exec};
 
 pub struct AdoptEnv<'input> {
     pub err: &'input mut dyn Write,
     pub out: &'input mut dyn Write,
-    pub refresh_ide: &'input dyn Fn() -> Option<DxError>,
+    pub query_runner: &'input dyn QueryRunner,
+    pub refresh_ide: &'input dyn Fn(&str) -> Option<DxError>,
     pub registry: &'input dyn Fetch,
     pub runner: &'input dyn dx_process::Runner,
     pub workspace: &'input Path,
@@ -52,7 +56,7 @@ pub fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError {
         AdoptFailure::NotADirectory { ref path } => format!("{prefix}{path} is not a directory"),
         _ => error.to_string(),
     };
-    match *error {
+    let mapped = match *error {
         AdoptFailure::InitInvalidDir { .. }
         | AdoptFailure::InitInvalidModule { .. }
         | AdoptFailure::UnknownShell { .. }
@@ -67,7 +71,8 @@ pub fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError {
         | AdoptFailure::WatchSpawn { .. }
         | AdoptFailure::WorkspaceScan { .. } => DxError::infra(message),
         _ => DxError::failure(message),
-    }
+    };
+    mapped.with_location(error.location().map(|place| place.under(prefix)))
 }
 
 #[inline]
@@ -79,29 +84,15 @@ pub const fn summaries_suppressed(invocation: &Invocation) -> bool {
 #[must_use]
 #[inline]
 pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
-    let AdoptEnv {
-        err,
-        out,
-        refresh_ide,
-        registry,
-        runner,
-        workspace,
-    } = env;
     match invocation.command {
-        Command::Init => init::execute_init(invocation, workspace, out, err),
-        Command::Upgrade => upgrade::execute_upgrade(
-            invocation,
-            workspace,
-            runner,
-            registry,
-            refresh_ide,
-            out,
-            err,
-        ),
-        Command::Status => status::execute_status(invocation, workspace, out, err),
-        Command::Config => config::execute_config(invocation, workspace, out, err),
-        Command::Completion => completion::execute_completion(invocation, out, err),
-        Command::Explain => explain::execute_explain(invocation, out, err),
+        Command::Init => init::execute_init(invocation, env),
+        Command::Upgrade => upgrade::execute_upgrade(invocation, env),
+        Command::Status => {
+            status::execute_status(invocation, env.workspace, env.runner, env.out, env.err)
+        }
+        Command::Config => config::execute_config(invocation, env.workspace, env.out, env.err),
+        Command::Completion => completion::execute_completion(invocation, env.out, env.err),
+        Command::Explain => explain::execute_explain(invocation, env.out, env.err),
         Command::Security
         | Command::License
         | Command::Lint
@@ -123,7 +114,12 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
         | Command::Docs
         | Command::Worktree
         | Command::Fuzz
-        | Command::Fetch => pre_exec(invocation.output, out, err, "not an adoption command"),
+        | Command::Fetch => pre_exec(
+            invocation.output,
+            env.out,
+            env.err,
+            "not an adoption command",
+        ),
     }
 }
 
@@ -132,6 +128,7 @@ mod tests {
     use super::*;
     use crate::test_support::{Truncated, env, invocation, run};
     use dx_adopt::MODULE_VERSION;
+    use dx_error::Location;
     use std::fs;
 
     #[test]
@@ -168,6 +165,18 @@ mod tests {
             )
             .message(),
             "d/p is not a directory"
+        );
+    }
+
+    #[test]
+    fn from_adopt_places_the_error_under_the_prefix() {
+        let scratch = dx_test_scratch::tempdir("from-adopt-place-");
+        let root = scratch.path();
+        fs::write(root.join("dx.toml"), "[tools]\n[tools\n").expect("config");
+        let error = dx_config::load(root).expect_err("broken");
+        assert_eq!(
+            from_adopt("d/", &error.into()).location(),
+            Some(&Location::new("d/dx.toml").with_line(Some(2)))
         );
     }
 

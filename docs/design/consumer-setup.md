@@ -62,7 +62,7 @@ cargo.annotation(
 ## Root module
 
 - No `register_toolchains` or `register_execution_platforms` call is `dev_dependency`. A test that needs another toolchain selects it with a transition.
-- A repo that only a `dev_dependency` usage brings in is named only under `tests/`, `tools/` and `examples/`. No `<lang>/tests/consumer/` names one.
+- No public `.bzl` file, and no file it loads, names a repo that only a `dev_dependency` usage brings in. No `<lang>/tests/consumer/` names one.
 
 ## Defaults
 
@@ -107,8 +107,9 @@ What a consumer writes beyond its sources:
 
 ## Manifest
 
-- `setup` is a field of `<lang>/lang.json`. Its keys are `licenses`, `flags`, `hubs` and `cc_toolchains`.
+- `setup` is a field of `<lang>/lang.json`. Its keys are `licenses`, `flags`, `hubs`, `cc_toolchains` and `build_settings`.
 - `cc_toolchains` is true for a language whose rules need a C or C++ toolchain. When the workspace has a detected language and none sets it, `.dx/bazelrc` turns off the rules_dx C and C++ toolchains and Bazel's host detection on Linux and macOS.
+- `build_settings` is true for a language whose rule set has settings that a transition shared by other languages names. When the workspace has a detected language, `.dx/bazelrc` lists every such language it does not have in `DX_LANG_SETTINGS_OFF`, and those transitions leave its settings out.
 - `hubs` holds the ecosystem entries that `locks.md` fixes.
 - `dx init` reads `setup`. No Rust file repeats an extension label, a tag name or a rule-set version.
 

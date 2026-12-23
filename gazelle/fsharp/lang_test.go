@@ -29,26 +29,6 @@ func takeErrors(l *common.SingleLang) []string {
 	return common.Messages(common.Errors.Take())
 }
 
-func TestConfigureRoutesIgnoreDirectivesToTheSharedConfig(t *testing.T) {
-	cfg := config.New()
-	lang := newLang()
-	lang.Configure(cfg, "parent", &rule.File{Directives: []rule.Directive{
-		{Key: "other"},
-		{Key: "dx_ignore_import", Value: "fsharp Widget"},
-		{Key: "dx_ignore_import", Value: "fsharp"},
-	}})
-	if _, ok := cfg.Exts[languageName].(*common.IgnoreConfig); !ok {
-		t.Fatalf("ext = %T, want *common.IgnoreConfig", cfg.Exts[languageName])
-	}
-	entry := common.MatchingIgnore(cfg, languageName, "Widget")
-	if entry == nil || entry.Path != "parent" {
-		t.Fatalf("declared ignore = %+v", entry)
-	}
-	if errs := takeErrors(lang); len(errs) != 1 {
-		t.Fatalf("malformed directive accepted: %v", errs)
-	}
-}
-
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"Demo.fs", "Helper.fs", "notes.txt"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
@@ -400,65 +380,6 @@ func TestResolveBranches(t *testing.T) {
 		t.Errorf("unresolved errors = %v", errs)
 	}
 	l.Resolve(cfg, index, nil, r, nil, label.New("", "app", "app"))
-}
-
-func TestResolveOverride(t *testing.T) {
-	l := newLang()
-	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "fsharp fsharp Mapped //mapped:dep"}})
-	r := rule.NewRule(LibraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{"Mapped"}), label.New("", "app", "app"))
-	if got := strings.Join(r.AttrStrings("deps"), ","); got != "//mapped:dep" {
-		t.Errorf("override deps = %q", got)
-	}
-}
-
-func TestResolveIgnore(t *testing.T) {
-	l := newLang()
-	cfg := fixture.ResolverConfig(t, nil)
-	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import fsharp Dropped\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "app", file)
-	r := rule.NewRule(LibraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{"Dropped"}), label.New("", "app", "app"))
-	if r.Attr("deps") != nil {
-		t.Errorf("ignored import emitted deps = %v", r.AttrStrings("deps"))
-	}
-	l.AfterResolvingDeps(context.Background())
-	if l.Failed() {
-		t.Errorf("ignore errors = %v", takeErrors(l))
-	}
-}
-
-func TestResolveStaleIgnoreFails(t *testing.T) {
-	l := newLang()
-	cfg := fixture.ResolverConfig(t, nil)
-	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import fsharp Unused\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "app", file)
-	l.GenerateRules(language.GenerateArgs{Config: cfg, Rel: "app"})
-	l.AfterResolvingDeps(context.Background())
-	if msg := strings.Join(common.Messages(common.Errors.Take()), "\n"); !strings.Contains(msg, "stale # gazelle:dx_ignore_import") {
-		t.Fatalf("errors = %q, want stale ignore failure", msg)
-	}
-}
-
-func TestResolveMappingIgnoreConflict(t *testing.T) {
-	l := newLang()
-	cfg := fixture.ResolverConfig(t, []rule.Directive{{Key: "resolve", Value: "fsharp fsharp Mapped //mapped:dep"}})
-	file, err := rule.LoadData("BUILD.bazel", "app", []byte("# gazelle:dx_ignore_import fsharp Mapped\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	l.Configure(cfg, "app", file)
-	r := rule.NewRule(LibraryKind, "app")
-	l.Resolve(cfg, resolverIndex(l), nil, r, common.WrapImportSet([]string{"Mapped"}), label.New("", "app", "app"))
-	if errs := takeErrors(l); len(errs) != 1 || !strings.Contains(errs[0], "both an exact resolve mapping and ignore") {
-		t.Errorf("conflict errors = %v", errs)
-	}
 }
 
 func TestOrderSourcesByDependencyMissingContent(t *testing.T) {

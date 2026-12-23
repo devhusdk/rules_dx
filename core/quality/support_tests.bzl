@@ -233,9 +233,9 @@ def _toolchain_platforms():
         "qmllint": [name for name, cell in QT_CELLS.items() if not getattr(cell, "blocker", "")],
     }
 
-_CONFIG_INFRA_DOC_TOOLS = ["ansible_lint", "cfn_lint", "checkmake", "chktex", "cue", "deadnix", "djlint", "flatc", "gersemi", "gplint", "hadolint", "helm", "jsonnet_lint", "jsonnetfmt", "keep_sorted", "kubeconform", "latexindent", "nixfmt", "opa", "pkl", "redocly", "regal", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint"]
+_CONFIG_INFRA_DOC_TOOLS = ["ansible_lint", "asciidoctor", "cfn_lint", "checkmake", "chktex", "cue", "deadnix", "djlint", "flatc", "gersemi", "gplint", "hadolint", "helm", "jsonnet_lint", "jsonnetfmt", "keep_sorted", "kubeconform", "latexindent", "nixfmt", "opa", "pkl", "redocly", "regal", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint"]
 
-_COMPLETE_TOOLS = ["ansible_lint", "capnp", "cfn_lint", "checkmake", "chktex", "clang_format", "credo", "cue", "dart", "deadnix", "djlint", "elvis", "erlfmt", "flatc", "gersemi", "gofumpt", "gplint", "hadolint", "helm", "hlint", "jsonnet_lint", "jsonnetfmt", "julia_format", "julialint", "keep_sorted", "kubeconform", "latexindent", "mix_format", "modfmt", "nixfmt", "opa", "ormolu", "pkl", "pkl_lsp", "psscriptanalyzer", "qmlformat", "qmllint", "redocly", "regal", "rubocop", "rustfmt", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint", "zig_fmt"]
+_COMPLETE_TOOLS = ["ansible_lint", "asciidoctor", "capnp", "cfn_lint", "checkmake", "chktex", "clang_format", "credo", "cue", "dart", "deadnix", "djlint", "elvis", "erlfmt", "flatc", "gersemi", "gofumpt", "gplint", "hadolint", "helm", "hlint", "jsonnet_lint", "jsonnetfmt", "julia_format", "julialint", "keep_sorted", "kubeconform", "latexindent", "mix_format", "modfmt", "nixfmt", "opa", "ormolu", "pkl", "pkl_lsp", "psscriptanalyzer", "qmlformat", "qmllint", "redocly", "regal", "rubocop", "rustfmt", "shellcheck", "terraform", "thrift", "tflint", "trivy_config", "typstyle", "vale", "yamlfmt", "yamllint", "zig_fmt"]
 
 def _toolchain_checks():
     """Checks toolchain-supplied claims stay inside the toolchain and cover all platforms."""
@@ -292,6 +292,7 @@ def _record_checks(wired, artifact_platforms):
 
 def support_unit_tests(name):
     wired = real_wired_capabilities()
+    terraform = {r["capability"]: r["platforms"] for r in SUPPORT_RECORDS if r["tool"] == "terraform"}
     starlark_test(
         name = name,
         mode = "unit",
@@ -390,8 +391,8 @@ def support_unit_tests(name):
             ),
             expect_equal(
                 "terraform typecheck record covers the format platforms",
-                [r["platforms"] for r in SUPPORT_RECORDS if r["tool"] == "terraform" and r["capability"] == "typecheck"],
-                [r["platforms"] for r in SUPPORT_RECORDS if r["tool"] == "terraform" and r["capability"] == "format"],
+                terraform["typecheck"],
+                terraform["format"],
             ),
             expect_equal(
                 "support fills in artifact and execution defaults",
@@ -487,7 +488,12 @@ def support_unit_tests(name):
             expect_equal(
                 "unknown capability is rejected",
                 support_record_error({"artifact": "missing", "capability": "audit", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_x86_64"], "state": "known", "tool": "keep_sorted", "transport": "single"}),
-                "support: tool 'keep_sorted' has no 'audit' capability",
+                "support: unknown capability 'audit' for tool 'keep_sorted'",
+            ),
+            expect_equal(
+                "a capability the tool lacks is rejected",
+                support_record_error({"artifact": "missing", "capability": "format", "classes": ["text"], "context": "owned", "execution": "direct", "family": "text", "fix": "supported", "platforms": ["linux_x86_64"], "state": "known", "tool": "keep_sorted", "transport": "single"}),
+                "support: tool 'keep_sorted' has no 'format' capability",
             ),
             expect_equal(
                 "unclassified class is rejected",

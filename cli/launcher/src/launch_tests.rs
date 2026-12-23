@@ -540,19 +540,17 @@ fn env_dir_is_the_directory_of_the_runfiles_file() {
     assert!(out[0].1.ends_with("bin"));
 }
 
-#[cfg(unix)]
 #[test]
-fn real_program_resolves_symlinks() {
-    use std::os::unix::fs::symlink;
+fn real_program_resolves_directory_links() {
     let scratch = dx_test_scratch::tempdir("exec_launcher_real_program_");
     let tree = scratch.path().to_path_buf();
     fs::create_dir_all(tree.join("_main/real")).unwrap();
     fs::write(tree.join("_main/real/tool"), "").unwrap();
-    symlink(tree.join("_main/real/tool"), tree.join("_main/tool")).unwrap();
+    dx_os_sys_core::fs::link_dir(&tree.join("_main/real"), &tree.join("_main/linked")).unwrap();
     let resolver = Resolver::for_tree(&tree).unwrap();
-    let plain = parse("program=_main/tool\n").unwrap();
+    let plain = parse("program=_main/linked/tool\n").unwrap();
     assert!(!plain.real_program);
-    let real = parse("real_program=_main/tool\n").unwrap();
+    let real = parse("real_program=_main/linked/tool\n").unwrap();
     assert!(real.real_program);
     let planned = plan(&resolver, &real, &|_| None).unwrap();
     assert!(planned.program.ends_with("_main/real/tool"));
@@ -560,6 +558,20 @@ fn real_program_resolves_symlinks() {
         parse("program=a\nreal_program=b\n").unwrap_err().kind(),
         io::ErrorKind::InvalidData
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn real_program_resolves_file_links() {
+    let scratch = dx_test_scratch::tempdir("exec_launcher_real_program_file_");
+    let tree = scratch.path().to_path_buf();
+    fs::create_dir_all(tree.join("_main/real")).unwrap();
+    fs::write(tree.join("_main/real/tool"), "").unwrap();
+    std::os::unix::fs::symlink(tree.join("_main/real/tool"), tree.join("_main/tool")).unwrap();
+    let resolver = Resolver::for_tree(&tree).unwrap();
+    let real = parse("real_program=_main/tool\n").unwrap();
+    let planned = plan(&resolver, &real, &|_| None).unwrap();
+    assert!(planned.program.ends_with("_main/real/tool"));
 }
 
 #[test]

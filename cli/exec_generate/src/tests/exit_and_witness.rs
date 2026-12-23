@@ -115,6 +115,10 @@ impl dx_process::Runner for GazelleWrites<'_> {
         }
         self.inner.run(argv, cwd, env)
     }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.inner.vars()
+    }
 }
 
 #[test]

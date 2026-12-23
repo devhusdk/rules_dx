@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rs#412
+Why: Cargo workspace members and path dependencies outside the `Cargo.toml` directory, such as `../../tools/progenitor`, get a normalized Bazel package instead of an absolute path label
 diff --git a/rs/extensions.bzl b/rs/extensions.bzl
 --- a/rs/extensions.bzl
 +++ b/rs/extensions.bzl

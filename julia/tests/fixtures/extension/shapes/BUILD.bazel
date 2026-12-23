@@ -1,0 +1,22 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//julia:defs.bzl", "julia_library")
+
+julia_library(
+    name = "Shapes",
+    testonly = True,
+    srcs = [
+        "ext/ShapesCirclesExt.jl",
+        "ext/ShapesUnitsExt.jl",
+        "src/Shapes.jl",
+    ],
+    data = ["Project.toml"],
+    visibility = ["//julia/tests/fixtures/extension:__subpackages__"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Project.toml"],
+)

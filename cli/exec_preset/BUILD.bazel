@@ -1,0 +1,57 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI")
+
+package(default_visibility = VIS_CLI)
+
+rust_library(
+    name = "dx_exec_preset",
+    srcs = ["src/lib.rs"],
+    compile_data = ["//cli:clippy.toml"],
+    crate_name = "dx_exec_preset",
+    crate_root = "src/lib.rs",
+    deps = [
+        "//cli/adopt:dx_adopt",
+        "//cli/exec_core:dx_exec_core",
+        "//cli/generate:dx_shipped_configs",
+        "//cli/output:dx_output",
+        "//cli/plan:dx_plan",
+    ],
+)
+
+rust_test(
+    name = "dx_exec_preset_test",
+    size = "small",
+    compile_data = ["//cli:clippy.toml"],
+    crate = ":dx_exec_preset",
+    deps = [
+        "//cli/adopt:dx_adopt",
+        "//cli/exec_core:dx_exec_core",
+        "//cli/exec_worktree:dx_exec_worktree",
+        "//cli/generate:dx_shipped_configs",
+        "//cli/output:dx_output",
+        "//cli/plan:dx_plan",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+filegroup(
+    name = "rust_srcs",
+    srcs = glob(["src/**/*.rs"]),
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+exports_files(
+    ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)
+
+module_srcs(name = "module_srcs")

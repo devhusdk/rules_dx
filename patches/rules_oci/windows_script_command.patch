@@ -1,0 +1,226 @@
+Upstream: held (bazel-contrib/rules_oci)
+Why: On a Windows exec platform the actions of `oci_image`, `oci_image_index` and `oci_load` run the sh toolchain's shell with the script as its first argument. The `.bat` wrapper they used is gone, because Bazel refuses to pass quotes and other characters that `cmd.exe` parses to a batch file, and an `oci_image` without a `base` passes its platform as JSON. `//patches/rules_oci/tests:scratch_image_test` builds such an image and reads its platform back, and `windows_script_command_test` and `windows_index_script_command_test` next to it check on every host how Windows runs the image and index scripts.
+--- a/oci/private/image.bzl
++++ b/oci/private/image.bzl
+@@ -110,11 +110,12 @@
+     args.add(layer)
+     args.add(descriptor)
+     args.add(layer.owner)
++    command = util.script_command(ctx, ctx.executable._descriptor_sh)
+     ctx.actions.run(
+-        executable = util.maybe_wrap_launcher_for_windows(ctx, ctx.executable._descriptor_sh, name = "%s_descriptor_%s" % (ctx.label.name, idx)),
++        executable = command.executable,
+         inputs = [layer],
+         outputs = [descriptor],
+-        arguments = [args],
++        arguments = command.arguments + [args],
+         env = {
+             "HPATH": ":".join([
+                 zstd.zstdinfo.binary.dirname,
+@@ -128,7 +129,7 @@
+             zstd.zstdinfo.binary,
+             coreutils.coreutils_info.bin,
+             regctl.regctl_info.binary,
+-        ], transitive = [util.windows_launcher_runfiles(ctx).files]),
++        ], transitive = [command.tools]),
+         mnemonic = "OCIDescriptor",
+         progress_message = "OCI Descriptor %{input}",
+     )
+@@ -248,17 +249,18 @@
+         # This one is for Windows Git MSys
+         action_env["MSYS_NO_PATHCONV"] = "1"
+ 
++    command = util.script_command(ctx, builder)
+     ctx.actions.run(
+         inputs = depset(inputs, transitive = transitive_inputs),
+-        arguments = [args],
++        arguments = command.arguments + [args],
+         outputs = [output],
+         env = action_env,
+-        executable = util.maybe_wrap_launcher_for_windows(ctx, builder),
++        executable = command.executable,
+         tools = depset([
+             regctl.regctl_info.binary,
+             jq.jqinfo.bin,
+             coreutils.coreutils_info.bin,
+-        ], transitive = [util.windows_launcher_runfiles(ctx).files]),
++        ], transitive = [command.tools]),
+         mnemonic = "OCIImage",
+         progress_message = "OCI Image %{label}",
+         resource_set = resource_set(ctx.attr),
+--- a/oci/private/image_index.bzl
++++ b/oci/private/image_index.bzl
+@@ -132,12 +132,13 @@
+         args.add(ctx.file.annotations.path, format = "--annotations=%s")
+         inputs.append(ctx.file.annotations)
+ 
++    command = util.script_command(ctx, launcher)
+     ctx.actions.run(
+         inputs = inputs,
+-        arguments = [args],
++        arguments = command.arguments + [args],
+         outputs = [output],
+-        executable = util.maybe_wrap_launcher_for_windows(ctx, launcher),
+-        tools = depset([launcher, jq.jqinfo.bin, coreutils.coreutils_info.bin], transitive = [util.windows_launcher_runfiles(ctx).files]),
++        executable = command.executable,
++        tools = depset([launcher, jq.jqinfo.bin, coreutils.coreutils_info.bin], transitive = [command.tools]),
+         mnemonic = "OCIIndex",
+         progress_message = "OCI Index %{label}",
+         toolchain = None,
+--- a/oci/private/load.bzl
++++ b/oci/private/load.bzl
+@@ -187,14 +187,16 @@
+         transitive = [bsdtar.default.files],
+     )
+     mtree_outputs = [mtree_spec, manifest_json]
++    command = util.script_command(ctx, executable)
+     ctx.actions.run(
+-        executable = util.maybe_wrap_launcher_for_windows(ctx, executable),
++        executable = command.executable,
++        arguments = command.arguments,
+         inputs = mtree_inputs,
+         outputs = mtree_outputs,
+         tools = depset([
+             jq.jqinfo.bin,
+             coreutils.coreutils_info.bin,
+-        ], transitive = [util.windows_launcher_runfiles(ctx).files]),
++        ], transitive = [command.tools]),
+         mnemonic = "OCITarballManifest",
+     )
+ 
+@@ -224,7 +226,7 @@
+     runfiles = ctx.runfiles(runtime_deps, transitive_files = tar_inputs)
+     runfiles = runfiles.merge(ctx.attr.image[DefaultInfo].default_runfiles)
+     runfiles = runfiles.merge(ctx.attr._runfiles.default_runfiles)
+-    runfiles = runfiles.merge(util.windows_launcher_runfiles(ctx))
++    runfiles = runfiles.merge(util.windows_shell_runfiles(ctx))
+     if ctx.executable.loader:
+         runfiles = runfiles.merge(ctx.attr.loader.default_runfiles)
+ 
+--- a/oci/private/push.bzl
++++ b/oci/private/push.bzl
+@@ -229,7 +229,7 @@
+     runfiles = runfiles.merge(ctx.attr.image[DefaultInfo].default_runfiles)
+     runfiles = runfiles.merge(crane.default.default_runfiles)
+     runfiles = runfiles.merge(ctx.attr._runfiles.default_runfiles)
+-    runfiles = runfiles.merge(util.windows_launcher_runfiles(ctx))
++    runfiles = runfiles.merge(util.windows_shell_runfiles(ctx))
+ 
+     if util.is_windows_exec(ctx):
+         executable = create_windows_native_launcher_script(ctx, executable)
+--- a/oci/private/util.bzl
++++ b/oci/private/util.bzl
+@@ -1,6 +1,5 @@
+ """Utilities"""
+ 
+-load("@bazel_skylib//lib:paths.bzl", "paths")
+ load("@bazel_skylib//lib:versions.bzl", "versions")
+ load(":windows_utils.bzl", "IS_EXEC_PLATFORM_WINDOWS_ATTRS", "is_windows_exec")
+ 
+@@ -189,68 +188,43 @@
+         "\033[0;33mWARNING:\033[0m {}".format(message),
+     ], quiet = False)
+ 
+-def _maybe_wrap_launcher_for_windows(ctx, bash_launcher, name = None):
+-    """Windows cannot directly execute a shell script.
++def _windows_shell_runfiles(ctx):
++    """The runfiles of the sh toolchain's shell on a Windows exec platform, empty if the toolchain has only a path."""
++    if not is_windows_exec(ctx):
++        return ctx.runfiles()
++    sh_toolchain = ctx.toolchains["@bazel_tools//tools/sh:toolchain_type"]
++    if not getattr(sh_toolchain, "shell", None):
++        return ctx.runfiles()
++    return sh_toolchain.shell_runfiles
++
++def _script_command(ctx, script):
++    """How an action runs a shell script.
+ 
+-    Wrap with a .bat file that executes the shell script with a bash command.
+-    Based on create_windows_native_launcher_script from
+-    https://github.com/aspect-build/bazel-lib/blob/main/lib/windows_utils.bzl
+-    but without requiring that the script has a .runfiles folder.
++    Windows cannot directly execute a shell script, so there the action runs the shell itself. A .bat
++    wrapper would not do: cmd.exe parses its arguments again, so Bazel refuses to pass it quotes and
++    other special characters, which the arguments of a script may hold.
+ 
+     To use:
+     - add IS_EXEC_PLATFORM_WINDOWS_ATTRS to the rule attrs
+-    - make sure the bash_launcher is in the inputs to the action
++    - make sure the script is in the inputs to the action
+     - @bazel_tools//tools/sh:toolchain_type should appear in the rules toolchains
+-    - add windows_launcher_runfiles(ctx) to the action tools or the rule runfiles
++
++    Args:
++        ctx: rule context
++        script: the shell script to run
++    Returns:
++        a struct with the action's executable, the arguments that come before those of the script,
++        and a depset of tools
+     """
+     if not is_windows_exec(ctx):
+-        return bash_launcher
+-
+-    win_launcher = ctx.actions.declare_file("wrap_%s.bat" % (name or ctx.label.name))
+-    if bash_launcher.path.startswith(win_launcher.dirname + "/"):
+-        launcher = "%parent_dir%" + paths.relativize(bash_launcher.path, win_launcher.dirname)
+-    else:
+-        launcher = bash_launcher.path
++        return struct(executable = script, arguments = [], tools = depset())
+     sh_toolchain = ctx.toolchains["@bazel_tools//tools/sh:toolchain_type"]
+-    shell = getattr(sh_toolchain, "shell", None)
+-    if shell:
+-        bash_bin = "%parent_dir%" + "../" * len(win_launcher.dirname.split("/")) + shell.path
+-    else:
+-        bash_bin = sh_toolchain.path
+-    ctx.actions.write(
+-        output = win_launcher,
+-        content = r"""@echo off
+-SETLOCAL ENABLEEXTENSIONS
+-SETLOCAL ENABLEDELAYEDEXPANSION
+-set "parent_dir=%~dp0"
+-set "parent_dir=!parent_dir:\=/!"
+-for %%a in ("{bash_bin}") do set "bash_bin_dir=%%~dpa"
+-set PATH=%bash_bin_dir%;%PATH%
+-set args=%*
+-rem Escape \ and * in args before passing it with double quote
+-if defined args (
+-  set args=!args:\=\\\\!
+-  set args=!args:"=\"!
+-)
+-"{bash_bin}" -c "{launcher} !args!"
+-""".format(
+-            bash_bin = bash_bin,
+-            launcher = launcher,
+-        ),
+-        is_executable = True,
++    return struct(
++        executable = getattr(sh_toolchain, "shell", None) or sh_toolchain.path,
++        arguments = [script.path],
++        tools = _windows_shell_runfiles(ctx).files,
+     )
+ 
+-    return win_launcher
+-
+-def _windows_launcher_runfiles(ctx):
+-    """The runfiles of the shell that maybe_wrap_launcher_for_windows runs, empty if it runs a path."""
+-    if not is_windows_exec(ctx):
+-        return ctx.runfiles()
+-    sh_toolchain = ctx.toolchains["@bazel_tools//tools/sh:toolchain_type"]
+-    if not getattr(sh_toolchain, "shell", None):
+-        return ctx.runfiles()
+-    return sh_toolchain.shell_runfiles
+-
+ def _file_exists(rctx, path):
+     result = rctx.execute(["stat", path])
+     return result.return_code == 0
+@@ -345,8 +319,8 @@
+     sha256 = _sha256,
+     validate_image_platform = _validate_image_platform,
+     warning = _warning,
+-    maybe_wrap_launcher_for_windows = _maybe_wrap_launcher_for_windows,
+-    windows_launcher_runfiles = _windows_launcher_runfiles,
++    script_command = _script_command,
++    windows_shell_runfiles = _windows_shell_runfiles,
+     file_exists = _file_exists,
+     build_manifest_json = _build_manifest_json,
+     assert_crane_version_at_least = _assert_crane_version_at_least,

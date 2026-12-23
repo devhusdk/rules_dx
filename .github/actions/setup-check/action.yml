@@ -15,7 +15,7 @@ runs:
         free-disk: true
         build-dx: true
         build-dx-flags: --//config:cross_tests
+        build-dx-targets: //dx:generate_check
         local-cache: ${{ env.BAZEL_CONFIG == '' }}
         local-repo-contents-cache: false
-        prebuilt-distdir: true
         windows-symlinks: ${{ inputs.windows-symlinks }}

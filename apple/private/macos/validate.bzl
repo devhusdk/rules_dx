@@ -1,10 +1,8 @@
 """Checks for macOS application declarations."""
 
-load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors")
-load("//apple/private/provisioning:defs.bzl", "XCODE_LINEAGE", "ceiling_for")
-load("//apple/private/provisioning:validate.bzl", "provisioning_version_below", "provisioning_version_is_dotted")
+load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors", "min_os_errors")
 load("//core:cells.bzl", "compat_cases", "unsupported")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "MIN_OS_FLOOR", "PLATFORMS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 
 visibility(["//apple/tests"])
 
@@ -18,22 +16,28 @@ MACOS_SELECTION_COMPATIBLE_WITH = select({
     if PLATFORMS[platform]["os"] == "macos" and not PLATFORMS[platform]["supported"]
 } | {"//conditions:default": []})
 
+def macos_target(names):
+    """Returns names when they hold one platform a macOS app can move to, else [], which leaves the error to the selection target."""
+    if len(names) != 1:
+        return []
+    row = PLATFORMS.get(names[0])
+    return names if row == None or (row["os"] == "macos" and row["cpu"] in MACOS_ARCHES) else []
+
 def macos_default_app():
     """Returns the default macOS application composition."""
     return struct(
         arch = "arm64",
         bundle_id = "",
-        deployment = "",
         entitlements = "",
         entry = "",
         frameworks = [],
         library = "",
+        min_os = {},
         plugins = [],
         provisioning_profile = "",
         resources = [],
         srcs = [],
         version = "",
-        xcode_version = "",
     )
 
 def macos_plugin_errors(plugins):
@@ -48,31 +52,12 @@ def macos_plugin_errors(plugins):
         seen.append(plugin)
     return errors
 
-def _deployment_errors(deployment):
-    if deployment == "":
-        return ["apple_macos_app: deployment names the minimum macOS version"]
-    if not provisioning_version_is_dotted(deployment):
-        return ["apple_macos_app: deployment '" + deployment + "' is not a dotted version"]
-    errors = []
-    floor = MIN_OS_FLOOR["macos"]
-    if provisioning_version_below(deployment, floor):
-        errors.append("apple_macos_app: deployment '" + deployment + "' is below " + floor)
-    ceiling = ceiling_for("macosx")
-    if provisioning_version_below(ceiling, deployment):
-        errors.append("apple_macos_app: deployment '" + deployment + "' is above the Xcode 16 'macosx' ceiling " + ceiling)
-    return errors
-
 def macos_app_errors(config):
     """Returns one error string per rejected field of one macOS app composition."""
     errors = []
     if config.arch not in MACOS_ARCHES:
         errors.append("apple_macos_app: arch '" + config.arch + "' is outside macos: want " + ", ".join(MACOS_ARCHES))
-    errors.extend(_deployment_errors(config.deployment))
-    if config.xcode_version != "":
-        if not provisioning_version_is_dotted(config.xcode_version):
-            errors.append("apple_macos_app: xcode_version '" + config.xcode_version + "' is not a dotted version")
-        elif not config.xcode_version.startswith(XCODE_LINEAGE):
-            errors.append("apple_macos_app: xcode '" + config.xcode_version + "' is outside " + XCODE_LINEAGE.rstrip("."))
+    errors.extend(min_os_errors("apple_macos_app", "macos", config.min_os))
     errors.extend(bundle_id_errors("apple_macos_app", config.bundle_id))
     errors.extend(bundle_version_errors("apple_macos_app", config.version))
     errors.extend(macos_plugin_errors(config.plugins))

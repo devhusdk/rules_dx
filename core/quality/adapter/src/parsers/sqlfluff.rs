@@ -81,12 +81,6 @@ pub fn parse_sqlfluff(
                 errors += 1usize;
                 ToolSeverity::Error
             };
-            let end = match (violation.end_line_no, violation.end_line_pos) {
-                (Some(line), Some(column)) if line > 0 && column > 0 => {
-                    Some(TextPosition { column, line })
-                }
-                _ => None,
-            };
             findings.push(FileFinding {
                 file: checked.to_owned(),
                 finding: Finding {
@@ -95,10 +89,13 @@ pub fn parse_sqlfluff(
                     message: violation.description.trim().to_owned(),
                     severity,
                     start: TextPosition {
-                        line: violation.start_line_no.max(1),
-                        column: violation.start_line_pos.max(1),
+                        line: violation.start_line_no,
+                        column: violation.start_line_pos,
                     },
-                    end,
+                    end: Some(TextPosition::reported(
+                        violation.end_line_no,
+                        violation.end_line_pos,
+                    )),
                     suggestions: Vec::new(),
                     encoding: ColumnEncoding::Scalars,
                     related: Vec::new(),
@@ -126,6 +123,7 @@ pub fn parse_sqlfluff(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Place;
 
     const FILES: [&str; 2] = ["/s/sql/a.sql", "/s/sql/b.sql"];
 
@@ -185,7 +183,7 @@ mod tests {
         assert_eq!(findings[0].finding.rule_id, "TMP");
         assert_eq!(
             findings[0].finding.start,
-            TextPosition { line: 1, column: 1 }
+            TextPosition { line: 1, column: 0 }
         );
     }
 
@@ -199,7 +197,13 @@ mod tests {
         let findings = parse_sqlfluff(report.as_bytes(), b"", Some(0i32), &FILES).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
-        assert_eq!(findings[0].finding.end, None);
+        assert_eq!(
+            findings[0].finding.place(),
+            Place::Range {
+                end: None,
+                start: TextPosition { line: 2, column: 3 }
+            }
+        );
     }
 
     #[test]

@@ -25,7 +25,7 @@ def lock_tool(name, all_crate_deps = None, deps = [], launcher_compatible_with =
         crate_root = "src/resolve.rs",
         visibility = ["//cli/lock_tools:__pkg__"],
         deps = _DEPS + deps + (all_crate_deps(normal = True) if all_crate_deps else []),
-        **kwargs
+        **kwargs,
     )
     subcommand_binary(
         name = name,
@@ -60,15 +60,9 @@ def lock_tool(name, all_crate_deps = None, deps = [], launcher_compatible_with =
         ) if all_crate_deps else []),
     )
     real_source_target(
-        name = "corpus_starlark",
+        name = "corpus_sources",
         starlark_srcs = ["BUILD.bazel"],
         tags = ["corpus"],
+        toml_srcs = native.glob(["Cargo.toml"], allow_empty = True),
     )
-    manifest = native.glob(["Cargo.toml"], allow_empty = True)
-    if manifest:
-        real_source_target(
-            name = "corpus_toml",
-            tags = ["corpus"],
-            toml_srcs = manifest,
-        )
     module_srcs(name = "module_srcs")

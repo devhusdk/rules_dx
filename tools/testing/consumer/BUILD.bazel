@@ -94,6 +94,7 @@ rust_binary(
         ":prebuilt_guard",
         "//cli/adopt:dx_adopt",
         "//cli/families:dx_families",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing/nested:dx_nested",
         "@dx_crates//serde_json",
     ],
@@ -279,7 +280,7 @@ nested_bazel_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

@@ -154,8 +154,7 @@ pub(super) fn add_missing(
     query: &dyn QueryRunner,
     startup: &[String],
 ) -> Result<Vec<Added>, DxError> {
-    let items = update_unused::find_missing(workspace, resolved, query, startup)
-        .map_err(|error| DxError::failure(error.to_string()))?;
+    let items = update_unused::find_missing(workspace, resolved, query, startup)?;
     declare(workspace, resolved, items, fetch, false)
 }
 
@@ -263,6 +262,7 @@ mod tests {
                 locks: vec![lock.to_owned()],
                 scopes: Vec::new(),
                 repository: None,
+                unread: None,
             }),
             request: Selection::Full,
         }

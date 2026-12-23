@@ -120,7 +120,7 @@ fn apply_files(
     for file in files {
         staged.push(scaffold_dest_within_root(root, &file.path)?);
     }
-    let mut writes: Vec<(&Path, Cow<'_, str>)> = Vec::new();
+    let mut writes: Vec<(&str, &Path, Cow<'_, str>)> = Vec::new();
     for (file, dest) in files.iter().zip(staged.iter()) {
         if dest.exists() {
             if file.kind == FileKind::WriteOnce {
@@ -132,8 +132,7 @@ fn apply_files(
             match merge_existing(file, dest)? {
                 Merge::Same => {}
                 Merge::Changed(merged) => {
-                    writes.push((dest, Cow::Owned(merged)));
-                    applied.wrote.push(file.path.clone());
+                    writes.push((&file.path, dest, Cow::Owned(merged)));
                 }
                 Merge::Refused => applied.refused.push(file.path.clone()),
             }
@@ -148,14 +147,22 @@ fn apply_files(
                 parent: parent.display().to_string(),
             })?;
         }
-        writes.push((dest, Cow::Borrowed(&file.content)));
-        applied.wrote.push(file.path.clone());
+        writes.push((&file.path, dest, Cow::Borrowed(&file.content)));
     }
     let batch: Vec<(&Path, &[u8])> = writes
         .iter()
-        .map(|(dest, content)| (*dest, content.as_bytes()))
+        .map(|(_, dest, content)| (*dest, content.as_bytes()))
         .collect();
-    dx_atomic_fs::write_atomic_all(&batch).map_err(|(path, error)| AdoptError::WriteFile {
+    let outcome = dx_atomic_fs::write_atomic_all(&batch);
+    applied.wrote.extend(
+        writes
+            .iter()
+            .filter(|(_, dest, content)| {
+                outcome.is_ok() || dx_atomic_fs::holds(dest, content.as_bytes())
+            })
+            .map(|(path, ..)| (*path).to_owned()),
+    );
+    outcome.map_err(|(path, error)| AdoptError::WriteFile {
         detail: error.to_string(),
         path: path.display().to_string(),
     })

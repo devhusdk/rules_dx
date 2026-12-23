@@ -134,14 +134,14 @@ impl RefreshOutcome {
     pub fn message(self, count: usize, identity: &str) -> String {
         match self {
             Self::AlreadyCurrent => {
-                format!("dx sync: already current (.dx/local/bin {identity})")
+                format!("dx sync: already current (.cache/dx/bin {identity})")
             }
             Self::InstalledFresh => {
-                format!("dx sync: installed {count} tool(s) (.dx/local/bin {identity})")
+                format!("dx sync: installed {count} tool(s) (.cache/dx/bin {identity})")
             }
             Self::InstalledReplacement => {
                 format!(
-                    "dx sync: replaced managed tree with {count} tool(s) (.dx/local/bin {identity})"
+                    "dx sync: replaced managed tree with {count} tool(s) (.cache/dx/bin {identity})"
                 )
             }
         }

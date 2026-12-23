@@ -54,7 +54,7 @@ fn whole_file<'input>(
     let (file, text) = line.split_once(": ")?;
     files
         .contains(&checked_path(file, files))
-        .then_some((file, ":1: ", text))
+        .then_some((file, ":0: ", text))
 }
 
 fn located(line: &str) -> Option<(&str, &str, &str)> {
@@ -93,6 +93,7 @@ pub fn parse_erlc(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Place;
 
     const FILE: &str = "src/a.erl";
 
@@ -139,7 +140,7 @@ mod tests {
     }
 
     #[test]
-    fn erlc_shows_a_message_without_a_line_on_the_first_line() {
+    fn erlc_shows_a_message_without_a_line_on_the_file() {
         for (text, code, severity, message) in [
             (
                 "a.erl: undefined parse transform 'nope'\n",
@@ -159,11 +160,7 @@ mod tests {
             assert_eq!(found[0].file, FILE, "{text}");
             assert_eq!(found[0].finding.severity, severity, "{text}");
             assert_eq!(found[0].finding.message, message, "{text}");
-            assert_eq!(
-                (found[0].finding.start.line, found[0].finding.start.column),
-                (1, 1),
-                "{text}"
-            );
+            assert_eq!(found[0].finding.place(), Place::File, "{text}");
         }
     }
 

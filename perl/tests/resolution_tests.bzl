@@ -31,7 +31,7 @@ _forward = rule(
             "xs": ("//perl:xs", attr.bool(mandatory = True, doc = "Value of the xs flag.")),
         },
         constants = {"//perl/private:probe_flag": True},
-    )
+    ),
 )
 
 def _test_impl(ctx):

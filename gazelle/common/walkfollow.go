@@ -41,11 +41,11 @@ func walkFollow(fsys fs.FS, dir string, open []fs.FileInfo, fn func(name string,
 	}
 	for _, e := range entries {
 		name := path.Join(dir, e.Name())
-		info, dangling, err := followedDir(fsys, name, e)
+		info, skip, err := followedDir(fsys, name, e)
 		if err != nil {
 			return err
 		}
-		if dangling {
+		if skip {
 			continue
 		}
 		if info == nil {
@@ -71,10 +71,10 @@ func walkFollow(fsys fs.FS, dir string, open []fs.FileInfo, fn func(name string,
 	return nil
 }
 
-func followedDir(fsys fs.FS, name string, e fs.DirEntry) (info fs.FileInfo, dangling bool, err error) {
+func followedDir(fsys fs.FS, name string, e fs.DirEntry) (info fs.FileInfo, skip bool, err error) {
 	link := e.Type()&(fs.ModeSymlink|fs.ModeIrregular) != 0
 	if !e.IsDir() && !link {
-		return nil, false, nil
+		return nil, !regular(e.Type()), nil
 	}
 	info, err = fs.Stat(fsys, name)
 	if err != nil {
@@ -84,7 +84,7 @@ func followedDir(fsys fs.FS, name string, e fs.DirEntry) (info fs.FileInfo, dang
 		return nil, false, err
 	}
 	if !info.IsDir() {
-		return nil, false, nil
+		return nil, !regular(info.Mode()), nil
 	}
 	return info, false, nil
 }
@@ -144,7 +144,7 @@ const excludesKey = "dx_excludes"
 
 type excludeConfig struct {
 	rel      string
-	patterns []string
+	patterns [][]string
 }
 
 func ConfigureExcludes(c *config.Config, rel string, f *rule.File) {
@@ -156,7 +156,7 @@ func ConfigureExcludes(c *config.Config, rel string, f *rule.File) {
 	if f != nil {
 		for _, d := range f.Directives {
 			if d.Key == "exclude" {
-				patterns = append(patterns, path.Join(rel, d.Value))
+				patterns = append(patterns, globSegments(path.Join(rel, d.Value)+"/**")...)
 			}
 		}
 	}
@@ -168,14 +168,7 @@ func Excluded(c *config.Config, name string) bool {
 		return false
 	}
 	excludes, _ := c.Exts[excludesKey].(excludeConfig)
-	return slices.ContainsFunc(excludes.patterns, func(pattern string) bool {
-		for p := name; p != "." && p != "/"; p = path.Dir(p) {
-			if MatchGlob(pattern, p) {
-				return true
-			}
-		}
-		return false
-	})
+	return matchesSegments(excludes.patterns, name)
 }
 
 func expandBraces(pattern string) []string {
@@ -206,11 +199,22 @@ func expandBraces(pattern string) []string {
 	return []string{pattern}
 }
 
+func globSegments(pattern string) [][]string {
+	expanded := expandBraces(pattern)
+	out := make([][]string, len(expanded))
+	for i, p := range expanded {
+		out[i] = strings.Split(p, "/")
+	}
+	return out
+}
+
 func MatchGlob(pattern, name string) bool {
+	return matchesSegments(globSegments(pattern), name)
+}
+
+func matchesSegments(patterns [][]string, name string) bool {
 	segments := strings.Split(name, "/")
-	return slices.ContainsFunc(expandBraces(pattern), func(p string) bool {
-		return matchSegments(strings.Split(p, "/"), segments)
-	})
+	return slices.ContainsFunc(patterns, func(p []string) bool { return matchSegments(p, segments) })
 }
 
 func matchSegments(pat, segs []string) bool {

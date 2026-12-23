@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: aspect-build/tools_telemetry is archived and takes no fixes)
+Why: Root only. The report repository reads the `notice_version` fact from `MODULE.bazel.lock` instead of a `last_notice` attribute, so a lockfile recorded from scratch matches a re-recorded one; with no fact it still shows the notice and skips the upload. Upstream is archived
 
 --- a/extension.bzl
 +++ b/extension.bzl

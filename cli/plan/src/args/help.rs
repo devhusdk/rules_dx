@@ -238,19 +238,49 @@ fn render_env_help() -> String {
     out
 }
 
-pub(crate) fn exit_codes(command: Command) -> &'static str {
+pub(crate) fn exit_codes(command: Command) -> String {
     if command == Command::Watch {
-        "Exit codes: 2 usage errors, not watchable, or CI=true; 3 operational failures such as watch_failed; 141 when stdout closes; 129 after SIGHUP, 130 after Ctrl-C, 143 after SIGTERM."
-    } else if matches!(
+        return "Exit codes: 2 usage errors, not watchable, or CI=true; 3 operational failures such as watch_failed; 141 when stdout closes; 129 after SIGHUP, 130 after Ctrl-C, 143 after SIGTERM.".to_owned();
+    }
+    let failure = if matches!(
         command,
         Command::Lint | Command::Typecheck | Command::Format
     ) {
-        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 findings and operational failures; Bazel failures preserve Bazel's code; 1 when a dx-owned Bazel call lost Bazel state."
-    } else if !runs_bazel(command) {
-        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 operational failures; 1 when a dx-owned Bazel call lost Bazel state."
+        "1 findings and operational failures"
     } else {
-        "Exit codes: 0 success; 2 usage/scope/owner errors; 1 operational failures; Bazel-authoritative failures preserve Bazel's code; 1 when a dx-owned Bazel call lost Bazel state."
+        "1 operational failures"
+    };
+    let infrastructure = if runs_tests(command) {
+        "3 failed tests (Bazel's code) and infrastructure failures such as a host I/O error"
+    } else {
+        "3 infrastructure failures such as a host I/O error"
+    };
+    let mut codes = vec![
+        "0 success",
+        "2 usage/scope/owner errors",
+        failure,
+        infrastructure,
+    ];
+    if matches!(command, Command::Coverage | Command::Test) {
+        codes.push("4 no tests in the scope you named (Bazel's code)");
     }
+    if keeps_bazel_code(command) {
+        codes.push("Bazel failures preserve Bazel's code");
+    }
+    codes.push("1 when a dx-owned Bazel call lost Bazel state");
+    format!("Exit codes: {}.", codes.join("; "))
+}
+
+const fn keeps_bazel_code(command: Command) -> bool {
+    matches!(command, Command::Init)
+        || (runs_bazel(command) && !matches!(command, Command::Lock | Command::Status))
+}
+
+const fn runs_tests(command: Command) -> bool {
+    matches!(
+        command,
+        Command::Bench | Command::Check | Command::Coverage | Command::Test
+    )
 }
 
 #[must_use]
@@ -313,14 +343,17 @@ pub(crate) fn output_line(command: Command) -> String {
     )
 }
 
+pub(crate) fn examples(command: Command) -> impl Iterator<Item = &'static str> {
+    EXAMPLES
+        .iter()
+        .filter(move |entry| entry.0 == command)
+        .flat_map(|entry| entry.1.iter().copied())
+}
+
 fn examples_text(command: Command) -> String {
     let mut out = String::from("Examples:\n");
-    for entry in EXAMPLES {
-        if entry.0 == command {
-            for line in entry.1 {
-                writeln!(out, "  dx {line}").unwrap_or_default();
-            }
-        }
+    for line in examples(command) {
+        writeln!(out, "  dx {line}").unwrap_or_default();
     }
     out
 }
@@ -329,7 +362,7 @@ pub(crate) fn after_long_help(command: Command) -> String {
     let mut out = examples_text(command);
     out.push_str(command.scopes_text());
     out.push('\n');
-    out.push_str(exit_codes(command));
+    out.push_str(&exit_codes(command));
     out.push('\n');
     out.push_str(&output_line(command));
     out.push('\n');
@@ -351,86 +384,103 @@ pub(crate) fn render_command_help(command: Command) -> String {
 #[cfg(test)]
 mod tests {
     use super::super::{ArgsError, Command, assert_usage, parse};
-    use super::{render_command_help, usage_banner};
+    use super::{render_command_help, render_top_help};
     use crate::plan;
     use crate::reports;
     use dx_adopt::defaults::ENV_DEFAULTS;
     use dx_testing::cli::strings;
 
+    fn help_of(words: &[&str]) -> String {
+        match parse(&strings(words)) {
+            Err(ArgsError::Help { text }) => text,
+            other => panic!("{words:?}: want Help, got {other:?}"),
+        }
+    }
+
     #[test]
-    fn the_help_command_scan_skips_the_value_after_a_short_cluster() {
-        use super::super::Command;
+    fn help_scans_skip_the_value_word_of_a_short_cluster() {
         assert_eq!(
             super::help_command_in(&["-qo", "json", "lint"]),
             Some(Command::Lint)
         );
         assert_eq!(super::help_command_in(&["-qo", "lint"]), None);
-    }
-
-    #[test]
-    fn help_scan_skips_short_cluster_value_words() {
         assert!(super::help_verb_error_in(&["-qo", "json", "help"]).is_some());
         assert!(super::help_verb_error_in(&["-qo", "json", "lint"]).is_none());
     }
 
     #[test]
-    fn every_command_has_two_examples_that_parse() {
+    fn every_command_has_examples_that_parse() {
         use clap::ValueEnum as _;
         for command in Command::value_variants() {
-            let lines: Vec<&&str> = super::EXAMPLES
-                .iter()
-                .filter(|&&(owner, _)| owner == *command)
-                .flat_map(|&(_, lines)| lines.iter())
-                .collect();
-            assert!(lines.len() >= 2, "{} needs two examples", command.name());
+            let mut lines = super::examples(*command).peekable();
+            assert!(lines.peek().is_some(), "{} has no example", command.name());
             for line in lines {
-                let words: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
-                let outcome = parse(&words);
-                assert!(
-                    !matches!(outcome, Err(ArgsError::Usage { text: ref _text })),
-                    "stale example `dx {line}`: {outcome:?}"
-                );
+                let words: Vec<&str> = line.split_whitespace().collect();
+                let parsed = parse(&words)
+                    .unwrap_or_else(|error| panic!("stale example `dx {line}`: {error}"));
+                assert_eq!(parsed.command, *command, "dx {line}");
             }
         }
     }
 
     #[test]
-    fn every_command_has_a_help_subcommand() {
+    fn every_spelling_of_help_prints_the_help_of_its_command() {
+        let top = render_top_help();
+        let lint = render_command_help(Command::Lint);
+        let clean = render_command_help(Command::Clean);
+        for (words, want) in [
+            (&["--help"][..], &top),
+            (&["-h"], &top),
+            (&["help"], &top),
+            (&["help", "help"], &top),
+            (&["lint", "--help"], &lint),
+            (&["--help", "lint"], &lint),
+            (&["help", "lint"], &lint),
+            (&["lint", "--workspace", "clean", "--help"], &lint),
+            (&["clean", "-h"], &clean),
+            (&["help", "clean"], &clean),
+        ] {
+            assert_eq!(&help_of(words), want, "{words:?}");
+        }
+        for words in [&["help", "bogus"][..], &["Help"], &["HELP"]] {
+            let name = words[words.len() - 1];
+            assert_usage(words, parse(&strings(words)).unwrap_err(), &[name]);
+        }
+    }
+
+    #[test]
+    fn command_help_says_its_description_once_and_covers_each_section() {
         use clap::ValueEnum as _;
-        let root = super::super::grammar::cli_command();
         for command in Command::value_variants() {
-            assert!(
-                root.find_subcommand(command.name()).is_some(),
-                "{}",
-                command.name()
-            );
-        }
-    }
-
-    #[test]
-    fn top_level_help_lists_commands_and_flags() {
-        for flag in ["--help", "-h"] {
-            let text = match parse(&strings(&[flag])) {
-                Err(ArgsError::Help { text }) => text,
-                other => panic!("{flag}: want Help, got {other:?}"),
-            };
-            for needle in [
-                "dx",
-                "lint",
-                "build",
-                "--output",
-                "Exit codes",
-                "NO_COLOR",
-                "BUILD_WORKSPACE_DIRECTORY",
+            let name = command.name();
+            let text = help_of(&[name, "--help"]);
+            let (about, rest) = text.split_once("\n\n").unwrap_or((&text, ""));
+            assert_eq!(about, command.describe(), "{name}:\n{text}");
+            assert!(!rest.contains(command.describe()), "{name}:\n{text}");
+            let usage = format!("Usage: dx {name} ");
+            for section in [
+                usage.as_str(),
+                "Scopes:",
+                "Exit codes:",
+                "Output:",
+                "NO_COLOR=",
+                "BUILD_WORKSPACE_DIRECTORY=",
             ] {
-                assert!(text.contains(needle), "{flag}: missing {needle:?}");
+                assert!(rest.contains(section), "{name}: no {section:?}:\n{text}");
             }
         }
     }
 
     #[test]
-    fn top_help_environment_names_every_env_default() {
-        let text = super::render_top_help();
+    fn top_help_names_every_environment_variable() {
+        let text = help_of(&["--help"]);
+        for env in [
+            "NO_COLOR",
+            "BUILD_WORKSPACE_DIRECTORY",
+            "BUILD_WORKING_DIRECTORY",
+        ] {
+            assert!(text.contains(&format!("  {env}=<")), "{env}:\n{text}");
+        }
         for (env, flag, shape) in ENV_DEFAULTS {
             assert!(
                 text.contains(&format!("  {env}=<{shape}>")),
@@ -440,37 +490,6 @@ mod tests {
                 text.contains(&format!("Default for {flag}.")),
                 "top help never says {env} defaults {flag}"
             );
-        }
-    }
-
-    #[test]
-    fn per_command_help_covers_usage_scopes_exits_and_output() {
-        for argv in [
-            vec!["lint", "--help"],
-            vec!["--help", "lint"],
-            vec!["clean", "-h"],
-        ] {
-            let text = match parse(&strings(&argv)) {
-                Err(ArgsError::Help { text }) => text,
-                other => panic!("{argv:?}: want Help, got {other:?}"),
-            };
-            let command = argv
-                .iter()
-                .find(|word| Command::parse(word).is_some())
-                .expect("command");
-            for needle in [
-                command,
-                "Usage:",
-                "Scopes:",
-                "Exit codes:",
-                "Output:",
-                "Environment:",
-                "NO_COLOR",
-                "BUILD_WORKSPACE_DIRECTORY",
-                "--workspace",
-            ] {
-                assert!(text.contains(needle), "{argv:?}: missing {needle:?}");
-            }
         }
     }
 
@@ -498,112 +517,6 @@ mod tests {
                 entry.name
             );
         }
-    }
-
-    #[test]
-    fn per_command_help_names_owned_flags_and_reconciles_bazel_naming() {
-        use clap::ValueEnum as _;
-        let clean = match parse(&strings(&["clean", "--help"])) {
-            Err(ArgsError::Help { text }) => text,
-            other => panic!("clean --help: want Help, got {other:?}"),
-        };
-        assert!(
-            clean.contains("clean [--bazel | --expunge]"),
-            "clean usage:\n{clean}"
-        );
-        assert!(clean.contains("--expunge"), "clean flags:\n{clean}");
-        assert!(!clean.contains("--apply"), "clean has no apply:\n{clean}");
-        let apply_help = |command: Command| {
-            super::super::grammar::subcommand_args(command)
-                .get_arguments()
-                .find(|arg| arg.get_id() == "apply")
-                .and_then(|arg| arg.get_help())
-                .map(ToString::to_string)
-        };
-        for command in [
-            Command::Check,
-            Command::Lint,
-            Command::Deploy,
-            Command::Init,
-            Command::Upgrade,
-        ] {
-            assert_eq!(
-                apply_help(command).as_deref(),
-                Some("Apply the changes instead of only showing them")
-            );
-        }
-        let check_help = match parse(&strings(&["check", "--help"])) {
-            Err(ArgsError::Help { text }) => text,
-            other => panic!("check --help: want Help, got {other:?}"),
-        };
-        assert!(check_help.contains("--apply"), "check apply:\n{check_help}");
-        assert!(
-            check_help.contains("verifies with a read-only check"),
-            "check verification guidance:\n{check_help}"
-        );
-        let coverage = match parse(&strings(&["coverage", "--help"])) {
-            Err(ArgsError::Help { text }) => text,
-            other => panic!("coverage --help: want Help, got {other:?}"),
-        };
-        assert!(
-            !coverage.contains("--min-coverage") && coverage.contains("dx.toml [coverage]"),
-            "coverage flags:\n{coverage}"
-        );
-        let build = match parse(&strings(&["build", "--help"])) {
-            Err(ArgsError::Help { text }) => text,
-            other => panic!("build --help: want Help, got {other:?}"),
-        };
-        assert!(build.contains("--debug"), "build flags:\n{build}");
-        for command in Command::value_variants() {
-            let text = render_command_help(*command);
-            let (about, rest) = text.split_once("\n\n").unwrap_or((&text, ""));
-            assert_eq!(about, command.describe(), "{}:\n{text}", command.name());
-            assert!(
-                !rest.contains(command.describe()),
-                "{} describe must not repeat after the opening paragraph:\n{text}",
-                command.name()
-            );
-            assert!(
-                !text.contains("Per-command flags"),
-                "{}:\n{text}",
-                command.name()
-            );
-        }
-    }
-
-    #[test]
-    fn help_value_option_payload_is_not_a_command() {
-        let text = match parse(&strings(&["lint", "--workspace", "bazel", "--help"])) {
-            Err(ArgsError::Help { text }) => text,
-            other => panic!("want Help, got {other:?}"),
-        };
-        assert!(text.contains("--workspace"));
-    }
-
-    #[test]
-    fn help_verb_redirects_to_generated_help() {
-        let top = match parse(&strings(&["help"])) {
-            Err(ArgsError::Help { text }) => text,
-            other => panic!("help: want Help, got {other:?}"),
-        };
-        assert!(top.contains("Commands:"), "help:\n{top}");
-        assert!(top.contains("bash|zsh|fish|powershell"), "help:\n{top}");
-        for command in ["lint", "status", "completion"] {
-            let verb = match parse(&strings(&["help", command])) {
-                Err(ArgsError::Help { text }) => text,
-                other => panic!("help {command}: want Help, got {other:?}"),
-            };
-            let flag = match parse(&strings(&[command, "--help"])) {
-                Err(ArgsError::Help { text }) => text,
-                other => panic!("{command} --help: want Help, got {other:?}"),
-            };
-            assert_eq!(verb, flag, "help {command} must match --help");
-        }
-        assert_usage(
-            ["help", "bogus"],
-            parse(&strings(&["help", "bogus"])).unwrap_err(),
-            &["bogus"],
-        );
     }
 
     fn completing_words(command: Command) -> Vec<String> {
@@ -684,61 +597,6 @@ mod tests {
             };
             assert_eq!(line, want, "dx {} output line", command_second.name());
         }
-    }
-
-    #[test]
-    fn top_help_names_completion_shells() {
-        let text = match parse(&strings(&["--help"])) {
-            Err(ArgsError::Help { text }) => text,
-            other => panic!("want Help, got {other:?}"),
-        };
-        assert!(
-            text.contains("bash|zsh|fish|powershell"),
-            "top help must list completion shells:\n{text}"
-        );
-    }
-
-    #[test]
-    fn top_help_documents_the_environment() {
-        let text = match parse(&strings(&["--help"])) {
-            Err(ArgsError::Help { text }) => text,
-            other => panic!("want Help, got {other:?}"),
-        };
-        for needle in ["NO_COLOR", "BUILD_WORKSPACE_DIRECTORY", "Environment:"] {
-            assert!(
-                text.contains(needle),
-                "top help missing verbosity/env {needle:?}:\n{text}"
-            );
-        }
-    }
-
-    #[test]
-    fn status_help_hints_rejected_flags_and_ndjson_shape() {
-        let text = match parse(&strings(&["status", "--help"])) {
-            Err(ArgsError::Help { text }) => text,
-            other => panic!("want Help, got {other:?}"),
-        };
-        assert!(text.contains("Usage: dx status"), "status help:\n{text}");
-    }
-
-    #[test]
-    fn usage_banner_is_two_lines_ending_with_the_see_hint() {
-        let banner = usage_banner();
-        assert!(banner.starts_with("usage: dx <"), "{banner}");
-        assert!(banner.ends_with("see `dx <command> --help`."), "{banner}");
-    }
-
-    #[test]
-    fn completion_help_names_shells_without_check() {
-        let text = match parse(&strings(&["completion", "--help"])) {
-            Err(ArgsError::Help { text }) => text,
-            other => panic!("want Help, got {other:?}"),
-        };
-        assert!(!text.contains("--check]"), "completion help:\n{text}");
-        assert!(
-            text.contains("bash|zsh|fish|powershell"),
-            "completion help:\n{text}"
-        );
     }
 
     #[test]

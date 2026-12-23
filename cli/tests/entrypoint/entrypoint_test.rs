@@ -153,7 +153,7 @@ fn consumer_status_reports_each_check_and_fails_on_errors() {
     let unselected = check(
         "tools",
         "warning",
-        "unknown: no managed environment is selected in .dx/local/setups/current",
+        "unknown: no managed environment is selected in .cache/dx/setups/current",
         "dx sync",
     );
     let missing = if cfg!(windows) {
@@ -333,7 +333,7 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
             (
                 &"offline_required".into(),
                 &format!(
-                    "audit security: failed to assess {set}: no advisory data on disk for {set}: no {family} advisories under .dx/local/advisory (run once without --offline to download it)"
+                    "audit security: failed to assess {set}: no advisory data on disk for {set}: no {family} advisories under .cache/dx/advisory (run once without --offline to download it)"
                 )
                 .into()
             ),
@@ -349,7 +349,7 @@ fn consumer_dependency_sets_audit_and_reject_edit() {
     assert_eq!(
         notices,
         ["audit_license_clean"],
-        "license passes with no packages: {license}"
+        "license passes when every package has a license: {license}"
     );
     assert_eq!(
         finished(&license),

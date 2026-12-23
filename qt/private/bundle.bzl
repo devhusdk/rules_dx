@@ -152,5 +152,5 @@ def qt_bundle(name, binary, qml_modules = [], licenses = [], display = [], plugi
         needs = qt + "//:needs",
         qml_modules = qml_modules,
         runtime_plugins = [qt + "//:plugins_" + plugin for plugin in plugins],
-        **kwargs
+        **kwargs,
     )

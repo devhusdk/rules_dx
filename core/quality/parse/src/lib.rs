@@ -2,6 +2,15 @@
 
 extern crate alloc;
 
+pub mod action;
+pub mod clippy_fixes;
+pub mod delegated;
+pub mod entry;
+pub mod outcome;
+pub mod session;
+
+#[cfg(test)]
+mod result_tests;
 #[cfg(test)]
 mod tests;
 
@@ -11,16 +20,21 @@ use quality_adapter::dart_guard::dart_guard;
 use quality_adapter::dockerfile_guard::dockerfile_guard;
 use quality_adapter::parsers::actionlint::parse_actionlint;
 use quality_adapter::parsers::ansible_lint::parse_ansible_lint;
-use quality_adapter::parsers::bicep::{bicep_syntax_error, parse_bicep_format, parse_bicep_lint};
+use quality_adapter::parsers::avro::{avdl_imports, parse_avro};
+use quality_adapter::parsers::bicep::{
+    bicep_build_compile_error, bicep_syntax_error, parse_bicep_format, parse_bicep_lint,
+};
+use quality_adapter::parsers::buf::{parse_buf_breaking, parse_buf_format, parse_buf_lint};
 use quality_adapter::parsers::buildifier::parse_buildifier;
 use quality_adapter::parsers::capnp::parse_capnp;
 use quality_adapter::parsers::cfn_lint::parse_cfn_lint;
 use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_format::parse_clang_format;
 use quality_adapter::parsers::cmakelint::parse_cmakelint;
+use quality_adapter::parsers::container_structure_test::parse_container_structure_test;
 use quality_adapter::parsers::credo::parse_credo;
 use quality_adapter::parsers::csharpier::parse_csharpier;
-use quality_adapter::parsers::cue::parse_cue;
+use quality_adapter::parsers::cue::{VetFiles, parse_cue, parse_cue_vet};
 use quality_adapter::parsers::dart_analyze::{DartAnalyzeView, parse_dart_analyze};
 use quality_adapter::parsers::dart_format::parse_dart_format;
 use quality_adapter::parsers::deadnix::parse_deadnix;
@@ -37,6 +51,9 @@ use quality_adapter::parsers::gersemi::parse_gersemi;
 use quality_adapter::parsers::gofumpt::parse_gofumpt;
 use quality_adapter::parsers::google_java_format::parse_google_java_format;
 use quality_adapter::parsers::hadolint::parse_hadolint;
+use quality_adapter::parsers::helm::{
+    Chart, parse_helm_lint, parse_helm_template_error, split_rendered,
+};
 use quality_adapter::parsers::hlint::parse_hlint;
 use quality_adapter::parsers::jsonnet_lint::parse_jsonnet_lint;
 use quality_adapter::parsers::jsonnetfmt::parse_jsonnetfmt;
@@ -47,12 +64,14 @@ use quality_adapter::parsers::mbake::parse_mbake;
 use quality_adapter::parsers::mix_format::parse_mix_format;
 use quality_adapter::parsers::modfmt::parse_modfmt;
 use quality_adapter::parsers::nixfmt::parse_nixfmt;
-use quality_adapter::parsers::opa::parse_opa_fmt;
+use quality_adapter::parsers::opa::{parse_opa_check, parse_opa_fmt};
 use quality_adapter::parsers::ormolu::parse_ormolu;
-use quality_adapter::parsers::pkl::parse_pkl;
+use quality_adapter::parsers::pkl::{parse_pkl, parse_pkl_eval};
 use quality_adapter::parsers::pkl_lsp::parse_pkl_lsp;
 use quality_adapter::parsers::pmd::parse_pmd;
 use quality_adapter::parsers::qmlformat::parse_qmlformat;
+use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint};
+use quality_adapter::parsers::redocly::parse_redocly;
 use quality_adapter::parsers::regal::parse_regal;
 use quality_adapter::parsers::rustfmt::{UNFORMATTABLE, parse_rustfmt};
 use quality_adapter::parsers::sarif::parse_sarif;
@@ -63,24 +82,35 @@ use quality_adapter::parsers::sqlfluff::parse_sqlfluff;
 use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swift_format::parse_swift_format;
 use quality_adapter::parsers::swift_lint::parse_swift_lint;
+use quality_adapter::parsers::swiftlint::parse_swiftlint;
 use quality_adapter::parsers::terraform::parse_terraform;
+use quality_adapter::parsers::terraform_validate::{
+    parse_terraform_init, parse_terraform_validate,
+};
 use quality_adapter::parsers::tflint::parse_tflint;
 use quality_adapter::parsers::thrift::parse_thrift;
 use quality_adapter::parsers::topiary::parse_topiary;
+use quality_adapter::parsers::trivy_config::{Reported, parse_trivy_report, parse_trivy_source};
+use quality_adapter::parsers::trivy_image_config::parse_trivy_image_config;
 use quality_adapter::parsers::weeder::parse_weeder;
+use quality_adapter::parsers::zanuda::parse_zanuda;
 use quality_adapter::parsers::zig_ast_check::parse_zig_ast_check;
 use quality_adapter::parsers::zig_fmt::parse_zig_fmt;
 use quality_adapter::parsers::zizmor::parse_zizmor;
+use quality_adapter::perl_guard::perl_guard;
 use quality_adapter::zig_guard::zig_guard;
 use quality_adapter::{PlacementText, column_width, line_col_to_byte, place_finding_with};
 use quality_exec_schema::paths::lexical_normal;
 use quality_exec_schema::schema::{ParseStage, Run};
 use quality_exec_schema::scratch::Scratch;
 use quality_exec_schema::{Root, detokenized};
-use quality_finding::common::{FileFinding, ParseError};
-use quality_finding::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, known_lexical};
+use quality_finding::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
 use quality_manifest::kubernetes_preflight::{self, Document};
 use quality_manifest::problem::Problem;
+use quality_manifest::rendered::join_rel;
+use quality_notebook::{Notebook, PythonScript};
+use quality_parsers_markup::asciidoctor::parse_asciidoctor;
 use quality_parsers_markup::biome::{parse_biome_format, parse_biome_lint};
 use quality_parsers_markup::chktex::parse_chktex;
 use quality_parsers_markup::djlint::{djlint_ran, parse_djlint, parse_djlint_format};
@@ -94,7 +124,9 @@ use quality_parsers_markup::notebook_outputs::parse_notebook_outputs;
 use quality_parsers_markup::prettier::parse_prettier_check_with_sources;
 use quality_parsers_markup::remark::parse_remark;
 use quality_parsers_markup::stylelint::parse_stylelint;
-use quality_parsers_markup::taplo::{parse_taplo_format_check, parse_taplo_lint};
+use quality_parsers_markup::taplo::{
+    parse_taplo_format_check, parse_taplo_lint, taplo_schema_offline,
+};
 use quality_parsers_markup::tinymist::parse_tinymist;
 use quality_parsers_markup::tombi::parse_tombi;
 use quality_parsers_markup::typos::parse_typos;
@@ -103,7 +135,10 @@ use quality_parsers_markup::vale::parse_vale;
 use quality_parsers_markup::xml_check::parse_xml_check;
 use quality_parsers_markup::yamlfmt::parse_yamlfmt;
 use quality_parsers_markup::yamllint::parse_yamllint;
+use quality_parsers_scripting::jet::parse_jet;
 use quality_parsers_scripting::julia_format::parse_julia_format;
+use quality_parsers_scripting::julialint::parse_julialint;
+use quality_parsers_scripting::luals::parse_luals;
 use quality_parsers_scripting::perlcritic::parse_perlcritic;
 use quality_parsers_scripting::perltidy::parse_perltidy;
 use quality_parsers_scripting::phpcs::parse_phpcs;
@@ -119,7 +154,15 @@ use quality_parsers_scripting::shellcheck::parse_shellcheck;
 use quality_parsers_scripting::shfmt::parse_shfmt;
 use quality_parsers_scripting::sorbet::parse_sorbet;
 use quality_parsers_scripting::stylua::parse_stylua;
-use quality_preflight::{cloudformation_preflight, sqlfluff_preflight};
+use quality_parsers_scripting::ty::parse_ty;
+use quality_plan_types::cue::{cue_module_root, cue_module_roots};
+use quality_plan_types::{
+    DART_OPTIONS_REL, DART_REPORT_REL, DETEKT_REPORT_REL, KUBECONFORM_DOCS_REL, OCI_LAYOUT_DIR_REL,
+    TOMBI_REPORT_REL,
+};
+use quality_preflight::{
+    api_spec_preflight, cloudformation_preflight, sqlfluff_preflight, terraform_preflight,
+};
 use quality_result::proto::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -132,20 +175,21 @@ pub struct Output {
     pub stdout: Vec<u8>,
 }
 
-pub const DART_OPTIONS_REL: &str = "analysis_options.yaml";
-pub const DART_REPORT_REL: &str = ".dx-dart-report.json";
-pub const DETEKT_REPORT_REL: &str = ".dx-detekt/report.xml";
-pub const KUBECONFORM_DOCS_REL: &str = "dx-kubeconform/docs";
-pub const TOMBI_REPORT_REL: &str = "dx-tombi/report.json";
+pub const JET_REPORT_REL: &str = ".dx-jet/report.json";
+pub const JULIALINT_REPORT_REL: &str = ".dx-julialint/report.json";
+pub const LUALS_REPORT_REL: &str = ".dx-luals/check.json";
+pub const ZANUDA_REPORT_REL: &str = "dx-zanuda/out.jsonl";
 
 #[derive(Debug, Clone, Copy)]
 pub struct Batch<'a> {
     pub around: &'a [(&'a str, &'a str)],
     pub config: Option<&'a str>,
     pub cwd: &'a Path,
+    pub docs: &'a [(&'a str, &'a str)],
     pub names: &'a [&'a str],
     pub rels: &'a [&'a str],
     pub staged: &'a [&'a str],
+    pub subject: Option<&'a str>,
     pub texts: &'a [&'a [u8]],
 }
 
@@ -192,6 +236,11 @@ pub fn parse_output(
     let cwd = batch.cwd;
     let found = match parser {
         "actionlint" => parse_actionlint(&out.stdout, &out.stderr, out.code, names, cwd),
+        "asciidoctor" => {
+            return each_file(tool_id, batch, |name| {
+                parse_asciidoctor(&out.stderr, out.code, name)
+            });
+        }
         "ast_grep" => parse_sarif(
             "ast_grep",
             &out.stdout,
@@ -200,6 +249,7 @@ pub fn parse_output(
             ColumnEncoding::Scalars,
         ),
         "ansible_lint" => parse_ansible_lint(&out.stdout, &out.stderr, out.code, names),
+        "avro_tools" => return avro(tool_id, out, batch),
         "bicep" => return bicep_lint(tool_id, out, batch),
         "bicep_format" => {
             let (name, text) = sole_input(tool_id, batch)?;
@@ -209,6 +259,11 @@ pub fn parse_output(
         "biome" | "biome_format" => return biome(tool_id, parser, out, batch),
         "capnp" | "capnp_errors" | "flatc" | "flatc_errors" | "thrift" | "thrift_errors" => {
             return schema(tool_id, parser, out, batch);
+        }
+        "buf_breaking" | "buf_build" | "buf_lint" => return buf(tool_id, parser, out, batch),
+        "buf_format" => {
+            let (name, text) = sole_input(tool_id, batch)?;
+            parse_buf_format(&out.stdout, &out.stderr, out.code, text, name)
         }
         "buildifier" | "buildifier_format" => return buildifier(tool_id, parser, out, batch),
         "cfn_lint" => parse_cfn_lint(&out.stdout, &out.stderr, out.code, names),
@@ -227,20 +282,22 @@ pub fn parse_output(
         }
         "csharpier" => parse_csharpier(&out.stderr, out.code, names),
         "cue" => parse_cue(&out.stdout, &out.stderr, out.code, names, cwd),
+        "bicep_build" => return bicep_build(tool_id, out, batch),
+        "container_structure_test" => parse_container_structure_test(
+            &out.stdout,
+            &out.stderr,
+            out.code,
+            batch.subject.unwrap_or_default(),
+            names.first().copied().unwrap_or_default(),
+        ),
+        "cue_vet" => return cue_vet(tool_id, out, batch),
         "dart_format" => parse_dart_format(&out.stdout, &out.stderr, out.code, names),
         "dart_lint" | "dart_summaries_lint" | "dart_summaries_typecheck" | "dart_typecheck" => {
             return dart(tool_id, parser, out, batch);
         }
         "deadnix" => parse_deadnix(&out.stdout, &out.stderr, out.code, names),
         "detekt" => {
-            let report = written(tool_id, batch, DETEKT_REPORT_REL, |err| {
-                let first = String::from_utf8_lossy(&out.stderr);
-                format!(
-                    "no report (exit {:?}): {err}: {}",
-                    out.code,
-                    first.lines().next().unwrap_or("")
-                )
-            })?;
+            let report = report(tool_id, out, batch, DETEKT_REPORT_REL)?;
             parse_detekt(&report, out.code, names)
         }
         "dialyzer" => {
@@ -294,9 +351,17 @@ pub fn parse_output(
             })
         }
         "hlint" => parse_hlint(&out.stdout, &out.stderr, out.code, names),
+        "jet" => {
+            let report = report(tool_id, out, batch, JET_REPORT_REL)?;
+            parse_jet(&report, names)
+        }
         "jsonnet_lint" => parse_jsonnet_lint(&out.stdout, &out.stderr, out.code, names),
         "jsonnetfmt" => parse_jsonnetfmt(&out.stdout, &out.stderr, out.code, names),
         "julia_format" => parse_julia_format(&out.stdout, &out.stderr, out.code, names),
+        "julialint" => {
+            let report = report(tool_id, out, batch, JULIALINT_REPORT_REL)?;
+            parse_julialint(&report, out.code, names)
+        }
         "keep_sorted" => parse_keep_sorted_lint(&out.stdout, out.code, names),
         "ktfmt" => parse_ktfmt(&out.stdout, out.code, names),
         "kubeconform" => return kubeconform(tool_id, out, batch),
@@ -304,6 +369,10 @@ pub fn parse_output(
             return each_file(tool_id, batch, |name| {
                 parse_latexindent(&out.stdout, &out.stderr, out.code, &[name])
             });
+        }
+        "luals" => {
+            let report = report(tool_id, out, batch, LUALS_REPORT_REL)?;
+            parse_luals(&report, names)
         }
         "lychee" => return lychee(tool_id, out, batch),
         "markdown_check" => {
@@ -320,13 +389,26 @@ pub fn parse_output(
             let (name, text) = sole_input(tool_id, batch)?;
             parse_opa_fmt(&out.stdout, &out.stderr, out.code, text, name)
         }
+        "opa_check" => parse_opa_check(&out.stdout, &out.stderr, out.code, &known(batch)),
         "ormolu" => {
             return each_file(tool_id, batch, |name| {
                 parse_ormolu(&out.stdout, &out.stderr, out.code, &[name])
             });
         }
-        "perlcritic" => parse_perlcritic(&out.stdout, out.code, names),
+        "perlcritic" => {
+            let inputs = inputs(tool_id, batch)?;
+            parse_perlcritic(&out.stdout, out.code, names).map(|mut found| {
+                for (name, text) in inputs {
+                    found.extend(perl_guard(name, &String::from_utf8_lossy(text)));
+                }
+                found
+            })
+        }
         "pkl" => parse_pkl(&out.stdout, &out.stderr, out.code, names),
+        "pkl_eval" => {
+            let module = sole_name(tool_id, batch)?;
+            parse_pkl_eval(&out.stdout, &out.stderr, out.code, module, &known(batch))
+        }
         "pkl_lsp" => parse_pkl_lsp(&out.stdout, out.code, names),
         "pmd" => parse_pmd(&out.stdout, out.code, names),
         "prettier" => return prettier(tool_id, out, batch),
@@ -348,6 +430,9 @@ pub fn parse_output(
             };
             parse_qmlformat(&stdout, out.code, text, name)
         }
+        "qmllint" => parse_qmllint(&out.stdout, out.code, names, QmllintView::Lint),
+        "qmllint_typecheck" => parse_qmllint(&out.stdout, out.code, names, QmllintView::Typecheck),
+        "redocly" => return redocly(tool_id, out, batch),
         "remark" => parse_remark(&out.stdout, &out.stderr, out.code, names),
         "regal" => {
             return scratch_relative(tool_id, batch, true, |shown| {
@@ -361,19 +446,17 @@ pub fn parse_output(
         "scalafmt" => parse_scalafmt(&out.stdout, &out.stderr, out.code, names, cwd),
         "selene" => parse_selene(&out.stdout, out.code, names),
         "shellcheck" => parse_shellcheck(&out.stdout, out.code, names),
-        "shfmt" => parse_shfmt(&out.stdout, out.code, names),
+        "shfmt" => parse_shfmt(&out.stdout, &out.stderr, out.code, names),
         "sorbet" => parse_sorbet(&out.stderr, out.code, names),
         "spotbugs" => parse_spotbugs(&out.stdout, out.code, names),
         "sqlfluff" => {
             for (name, text) in inputs(tool_id, batch)? {
-                if let Ok(sql) = str::from_utf8(text) {
-                    sqlfluff_preflight::check_inline_config(sql).map_err(|err| {
-                        Failure::Execution {
-                            detail: format!("{err} (in {name})"),
-                            tool_id: tool_id.to_owned(),
-                        }
-                    })?;
-                }
+                sqlfluff_preflight::check_inline_config(text).map_err(|err| {
+                    Failure::Execution {
+                        detail: format!("{err} (in {name})"),
+                        tool_id: tool_id.to_owned(),
+                    }
+                })?;
             }
             parse_sqlfluff(&out.stdout, &out.stderr, out.code, names)
         }
@@ -392,9 +475,21 @@ pub fn parse_output(
             parse_swift_format(&out.stdout, &out.stderr, out.code, text, name)
         }
         "swift_lint" => parse_swift_lint(&out.stdout, &out.stderr, out.code, names),
+        "swiftlint" => parse_swiftlint(&out.stdout, &out.stderr, out.code, names),
         "taplo" => parse_taplo_lint(&out.stderr, out.code, names),
         "taplo_format" => parse_taplo_format_check(&out.stderr, out.code, names),
         "terraform" => parse_terraform(&out.stdout, &out.stderr, out.code, names, cwd),
+        "terraform_init" => parse_terraform_init(
+            &out.stdout,
+            &out.stderr,
+            out.code,
+            checked_dir(batch),
+            &known(batch),
+        ),
+        "terraform_preflight" => return terraform_preflight(tool_id, out, batch),
+        "terraform_validate" => {
+            parse_terraform_validate(&out.stdout, out.code, checked_dir(batch), &known(batch))
+        }
         "tflint" => {
             return scratch_relative(tool_id, batch, true, |shown| {
                 parse_tflint(&out.stdout, out.code, shown)
@@ -409,9 +504,27 @@ pub fn parse_output(
                     String::from_utf8_lossy(&out.stderr).trim()
                 )
             })?;
-            parse_tombi(&report, &out.stderr, out.code, names)
+            parse_tombi(&report, &out.stderr, out.code, names, config_dir(batch))
         }
         "topiary" => parse_topiary(&out.stdout, out.code, names),
+        "trivy_config" => parse_trivy_source(
+            &out.stdout,
+            &out.stderr,
+            out.code,
+            sole_name(tool_id, batch)?,
+        ),
+        "trivy_config_arm" => return trivy_arm(tool_id, out, batch),
+        "trivy_config_chart" => return trivy_chart(tool_id, out, batch),
+        "trivy_config_terraform" => return trivy_terraform(tool_id, out, batch),
+        "trivy_image_config" => parse_trivy_image_config(
+            &out.stdout,
+            &out.stderr,
+            out.code,
+            OCI_LAYOUT_DIR_REL,
+            batch.subject.unwrap_or_default(),
+            names.first().copied().unwrap_or_default(),
+        ),
+        "ty" => return ty(tool_id, out, batch),
         "typos" => parse_typos(&out.stdout, out.code, names),
         "typstyle" => parse_typstyle(&out.stdout, &out.stderr, out.code, names, cwd),
         "vale" => parse_vale(vale_report(out), out.code, names),
@@ -423,6 +536,10 @@ pub fn parse_output(
         "xml_check" => parse_xml_check(&out.stdout, out.code, names),
         "yamlfmt" => parse_yamlfmt(&out.stderr, out.code, names),
         "yamllint" => parse_yamllint(&out.stdout, out.code, names),
+        "zanuda" => {
+            let report = report(tool_id, out, batch, ZANUDA_REPORT_REL)?;
+            parse_zanuda(&report, &out.stderr, out.code, names)
+        }
         "zig_ast_check" => {
             let (name, text) = sole_input(tool_id, batch)?;
             let mut found = each_file(tool_id, batch, |only| {
@@ -445,16 +562,20 @@ pub fn parse_output(
     found.map_err(|err| failure(tool_id, err))
 }
 
+fn config_dir<'a>(batch: &Batch<'a>) -> &'a Path {
+    batch
+        .config
+        .and_then(|config| Path::new(config).parent())
+        .unwrap_or(batch.cwd)
+}
+
 fn biome(
     tool_id: &str,
     parser: &str,
     out: &Output,
     batch: &Batch<'_>,
 ) -> Result<Vec<FileFinding>, Failure> {
-    let cwd = batch
-        .config
-        .and_then(|config| Path::new(config).parent())
-        .unwrap_or(batch.cwd);
+    let cwd = config_dir(batch);
     let shown: Vec<Cow<'_, str>> = batch
         .names
         .iter()
@@ -490,7 +611,7 @@ fn buildifier(
     for mut found in reported {
         if found.finding.severity == ToolSeverity::Error {
             if let Some((_, text)) = texts.iter().find(|(name, _)| *name == found.file) {
-                clamp_to_text(&mut found, &String::from_utf8_lossy(text));
+                clamp_to_text(&mut found.finding, &String::from_utf8_lossy(text));
             }
             kept.push(found);
         } else if (parser == "buildifier_format") == found.finding.rule_id.is_empty() {
@@ -500,17 +621,35 @@ fn buildifier(
     Ok(kept)
 }
 
-fn clamp_to_text(found: &mut FileFinding, text: &str) {
-    let start = found.finding.start;
-    let encoding = found.finding.encoding;
+fn clamp_to_text(finding: &mut Finding, text: &str) {
+    let Place::Range { start, .. } = finding.place() else {
+        return;
+    };
+    let encoding = finding.encoding;
     if line_col_to_byte(text, start.line, start.column, encoding).is_some() {
         return;
     }
     let lines = u64::try_from(text.split_inclusive('\n').count().max(1)).unwrap_or(u64::MAX);
     let last = text.split_inclusive('\n').next_back().unwrap_or("");
     let body = last.strip_suffix('\n').unwrap_or(last);
-    found.finding.start.line = lines;
-    found.finding.start.column = column_width(body, encoding) + 1;
+    finding.start.line = lines;
+    finding.start.column = column_width(body, encoding) + 1;
+}
+
+fn clamp_to_line(finding: &mut Finding, text: &str) {
+    let Place::Range { start, .. } = finding.place() else {
+        return;
+    };
+    let encoding = finding.encoding;
+    if line_col_to_byte(text, start.line, start.column, encoding).is_some() {
+        return;
+    }
+    let line = usize::try_from(start.line - 1)
+        .ok()
+        .and_then(|index| text.lines().nth(index));
+    if let Some(line) = line {
+        finding.start.column = column_width(line, encoding) + 1;
+    }
 }
 
 fn dart(
@@ -560,16 +699,20 @@ fn exited_cleanly(tool_id: &str, out: &Output) -> Result<(), Failure> {
     if matches!(out.code, Some(0i32 | 1i32)) {
         return Ok(());
     }
+    Err(exit_failure(tool_id, "", out))
+}
+
+fn exit_failure(tool_id: &str, label: &str, out: &Output) -> Failure {
     let code = out
         .code
         .map_or_else(|| "signal".to_owned(), |code| code.to_string());
-    Err(Failure::Execution {
+    Failure::Execution {
         detail: format!(
-            "exit {code}: {}",
+            "{label}exit {code}: {}",
             String::from_utf8_lossy(&out.stderr).trim()
         ),
         tool_id: tool_id.to_owned(),
-    })
+    }
 }
 
 fn schema(
@@ -597,21 +740,335 @@ fn schema(
             (report.findings, report.dependencies)
         }
     };
-    if let Some(outside) = dependencies
-        .iter()
-        .find(|dependency| !lexical_normal(Path::new(dependency)).starts_with(batch.cwd))
-    {
-        return Err(Failure::Execution {
-            detail: format!("include '{outside}' is outside the declared inputs of {rel}"),
-            tool_id: tool_id.to_owned(),
-        });
-    }
+    inside_scratch(tool_id, rel, batch.cwd, &dependencies)?;
     if parser.ends_with("_errors") {
         found.retain(|each| each.finding.severity == ToolSeverity::Error);
     }
     for each in &mut found {
         name.clone_into(&mut each.file);
         each.finding.message = without_scratch_root(&each.finding.message, batch.cwd);
+    }
+    Ok(found)
+}
+
+fn inside_scratch(
+    tool_id: &str,
+    rel: &str,
+    root: &Path,
+    dependencies: &[String],
+) -> Result<(), Failure> {
+    dependencies
+        .iter()
+        .find(|dependency| !lexical_normal(Path::new(dependency)).starts_with(root))
+        .map_or(Ok(()), |outside| {
+            Err(Failure::Execution {
+                detail: format!("include '{outside}' is outside the declared inputs of {rel}"),
+                tool_id: tool_id.to_owned(),
+            })
+        })
+}
+
+fn avro(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+    let (name, text) = sole_input(tool_id, batch)?;
+    let path = Path::new(name);
+    if path.extension().is_some_and(|ext| ext == "avdl") {
+        let dir = path.parent().unwrap_or(batch.cwd);
+        let imports: Vec<String> = avdl_imports(&String::from_utf8_lossy(text))
+            .into_iter()
+            .map(|import| {
+                lexical_normal(&dir.join(import))
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        inside_scratch(tool_id, sole_rel(tool_id, batch)?, batch.cwd, &imports)?;
+    }
+    let mut found =
+        parse_avro(&out.stderr, out.code, &[name]).map_err(|err| failure(tool_id, err))?;
+    for each in &mut found {
+        each.finding.message = without_scratch_root(&each.finding.message, batch.cwd);
+    }
+    Ok(found)
+}
+
+fn buf(
+    tool_id: &str,
+    parser: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let text = |rel: &str| {
+        batch
+            .docs
+            .iter()
+            .find(|entry| entry.0 == rel)
+            .map(|entry| entry.1)
+    };
+    let owner = |import: &str| {
+        let content = text(import)?;
+        let base = Path::new(import).file_name();
+        let same: Vec<(&str, &str)> = batch
+            .rels
+            .iter()
+            .copied()
+            .zip(batch.names.iter().copied())
+            .filter(|(rel, _)| Path::new(rel).file_name() == base && text(rel) == Some(content))
+            .collect();
+        same.iter()
+            .find(|(rel, _)| rel.ends_with(import))
+            .or_else(|| same.first())
+            .map(|(_, name)| *name)
+    };
+    let mut copies: Vec<(&str, &str)> = Vec::new();
+    let mut imports: Vec<(String, &str)> = Vec::new();
+    for &(name, rel) in batch.around {
+        if let Some(owned) = owner(rel) {
+            copies.push((name, owned));
+            continue;
+        }
+        imports.push((name.to_owned(), rel));
+        if let Ok(relative) = Path::new(name).strip_prefix(batch.cwd) {
+            imports.push((relative.to_string_lossy().into_owned(), rel));
+        }
+    }
+    let checked: Vec<&str> = batch
+        .names
+        .iter()
+        .copied()
+        .chain(copies.iter().map(|copy| copy.0))
+        .collect();
+    let context: Vec<(&str, &str)> = imports
+        .iter()
+        .map(|(name, rel)| (name.as_str(), *rel))
+        .collect();
+    let mut found = match parser {
+        "buf_breaking" => parse_buf_breaking(&out.stdout, out.code, &checked, &context),
+        "buf_build" => parse_buf_lint(&out.stderr, out.code, &checked, &context),
+        _ => parse_buf_lint(&out.stdout, out.code, &checked, &context),
+    }
+    .map_err(|err| failure(tool_id, err))?;
+    for each in &mut found {
+        if let Some(copy) = copies.iter().find(|copy| copy.0 == each.file) {
+            copy.1.clone_into(&mut each.file);
+        }
+    }
+    Ok(found)
+}
+
+fn redocly(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+    let name = sole_name(tool_id, batch)?;
+    let rel = sole_rel(tool_id, batch)?;
+    let docs: BTreeMap<String, String> = batch
+        .docs
+        .iter()
+        .map(|(path, text)| ((*path).to_owned(), (*text).to_owned()))
+        .collect();
+    let problems = api_spec_preflight::check_root(rel, &docs);
+    if !problems.is_empty() {
+        return Ok(problems
+            .into_iter()
+            .map(|problem| preflight_finding(tool_id, name, problem))
+            .collect());
+    }
+    if out.stdout.iter().all(u8::is_ascii_whitespace) || !matches!(out.code, Some(0i32 | 1i32)) {
+        return Err(exit_failure(tool_id, &format!("{rel}: "), out));
+    }
+    parse_redocly(&out.stdout, out.code, name, batch.cwd, &known(batch))
+        .map_err(|err| failure(tool_id, err))
+}
+
+fn ty(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+    let checked: Vec<(String, &str, &[u8], &str)> = inputs(tool_id, batch)?
+        .into_iter()
+        .zip(batch.rels)
+        .map(|((name, text), rel)| {
+            let shown = if Path::new(rel).extension().is_some_and(|ext| ext == "ipynb") {
+                format!("{rel}.py")
+            } else {
+                (*rel).to_owned()
+            };
+            (shown, name, text, *rel)
+        })
+        .collect();
+    let shown: Vec<&str> = checked
+        .iter()
+        .map(|entry| entry.0.as_str())
+        .chain(batch.around.iter().map(|pair| pair.1))
+        .collect();
+    let mut found = Vec::new();
+    for mut each in parse_ty(&out.stdout, out.code, &shown).map_err(|err| failure(tool_id, err))? {
+        let Some((script, name, text, rel)) = checked.iter().find(|entry| entry.0 == each.file)
+        else {
+            continue;
+        };
+        if script != rel {
+            in_cell(tool_id, rel, text, &mut each.finding)?;
+        }
+        (*name).clone_into(&mut each.file);
+        found.push(each);
+    }
+    Ok(found)
+}
+
+fn in_cell(tool_id: &str, rel: &str, text: &[u8], finding: &mut Finding) -> Result<(), Failure> {
+    let Place::Range { end, start } = finding.place() else {
+        return Ok(());
+    };
+    let unreadable = |detail: String| Failure::Execution {
+        detail: format!("{rel}: {detail}"),
+        tool_id: tool_id.to_owned(),
+    };
+    let unplaced = || Failure::Unplaceable {
+        detail: format!("{rel}: finding outside a code cell"),
+        tool_id: tool_id.to_owned(),
+    };
+    let source = str::from_utf8(text).map_err(|err| unreadable(err.to_string()))?;
+    let notebook = Notebook::parse(source).map_err(|err| unreadable(err.to_string()))?;
+    let script: PythonScript = notebook
+        .python_script()
+        .ok_or_else(|| unreadable("unreadable cell source".to_owned()))?;
+    let (cell, row) = script.cell_row(start.line).ok_or_else(unplaced)?;
+    let place = |position: TextPosition| {
+        let (end_cell, end_row) = script.cell_row(position.line).ok_or_else(unplaced)?;
+        let (target_row, target_column) = if end_cell == cell {
+            (end_row, position.column)
+        } else {
+            (u64::MAX / 2, 1)
+        };
+        notebook
+            .locate(cell, target_row, target_column)
+            .map(|(line, column)| TextPosition { column, line })
+            .ok_or_else(unplaced)
+    };
+    finding.start = place(start)?;
+    finding.end = end.map(place).transpose()?;
+    finding.message = format!("cell {cell}, line {row}: {}", finding.message);
+    Ok(())
+}
+
+fn on_file(mut found: FileFinding, rendered: Option<&str>) -> FileFinding {
+    if let Some(path) = rendered {
+        found.finding.message = format!("rendered {path}: {}", found.finding.message);
+    }
+    found.finding.start = TextPosition::FILE;
+    found
+}
+
+#[inline]
+pub fn parse_helm(
+    tool_id: &str,
+    lint: &Output,
+    template: Option<&Output>,
+    documents: &[Output],
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let chart_root = batch.subject.unwrap_or_default();
+    let chart_yaml = join_rel(chart_root, "Chart.yaml");
+    let name_of = |rel: &str| {
+        batch
+            .rels
+            .iter()
+            .zip(batch.names)
+            .find(|(owned, _)| **owned == rel)
+            .map(|(_, name)| *name)
+    };
+    let fallback = name_of(&chart_yaml).ok_or_else(|| Failure::Execution {
+        detail: format!("{chart_yaml} is not among the staged files"),
+        tool_id: tool_id.to_owned(),
+    })?;
+    let staged: Vec<(&str, &str)> = batch
+        .rels
+        .iter()
+        .zip(batch.names)
+        .map(|(rel, name)| (*rel, *name))
+        .chain(batch.around.iter().map(|(name, rel)| (*rel, *name)))
+        .collect();
+    let chart = Chart {
+        dir: chart_root,
+        files: batch.rels,
+        values: &staged,
+    };
+    let mut found = parse_helm_lint(&lint.stdout, &lint.stderr, lint.code, &chart)
+        .map_err(|err| failure(tool_id, err))?;
+    match template {
+        None => {}
+        Some(template) if template.code == Some(0i32) => found.extend(rendered_findings(
+            tool_id,
+            template,
+            documents,
+            batch.cwd,
+            fallback,
+            &|path| name_of(&join_rel(chart_root, path)),
+        )?),
+        Some(template) => {
+            let failed = parse_helm_template_error(&template.stderr, &chart, &found)
+                .map_err(|err| failure(tool_id, err))?;
+            found.extend(failed);
+        }
+    }
+    for each in &mut found {
+        tool_id.clone_into(&mut each.finding.tool_id);
+        if let Some(name) = name_of(&each.file) {
+            name.clone_into(&mut each.file);
+        } else if !batch.names.contains(&each.file.as_str()) {
+            each.finding.message = format!("{} ({})", each.finding.message, each.file);
+            fallback.clone_into(&mut each.file);
+            each.finding.start = TextPosition::FILE;
+        }
+    }
+    Ok(found)
+}
+
+fn rendered_findings<'a>(
+    tool_id: &str,
+    template: &Output,
+    documents: &[Output],
+    cwd: &Path,
+    fallback: &'a str,
+    owner: &dyn Fn(&str) -> Option<&'a str>,
+) -> Result<Vec<FileFinding>, Failure> {
+    const VALIDATOR: &str = "kubeconform";
+    let rendered = split_rendered(&template.stdout).map_err(|err| failure(tool_id, err))?;
+    let mut found = Vec::new();
+    let mut together = Vec::new();
+    let mut alone = Vec::new();
+    for file in &rendered {
+        let checked = kubernetes_preflight::check_file(&file.path, file.text.as_bytes());
+        let known = owner(&file.path);
+        let name = known.unwrap_or(fallback);
+        let moved = known.is_none().then_some(file.path.as_str());
+        found.extend(
+            checked
+                .problems
+                .into_iter()
+                .map(|problem| on_file(preflight_finding(VALIDATOR, name, problem), moved)),
+        );
+        if moved.is_some() {
+            alone.push((moved, vec![(name, checked.documents)]));
+        } else {
+            together.push((name, checked.documents));
+        }
+    }
+    let batches: Vec<_> = core::iter::once((None, together))
+        .chain(alone)
+        .filter(|(_, files)| files.iter().any(|(_, texts)| !texts.is_empty()))
+        .collect();
+    if batches.len() != documents.len() {
+        return Err(Failure::Execution {
+            detail: format!(
+                "the chart renders {} document batches, but {VALIDATOR} checked {}",
+                batches.len(),
+                documents.len()
+            ),
+            tool_id: tool_id.to_owned(),
+        });
+    }
+    for ((moved, files), out) in batches.iter().zip(documents) {
+        found.extend(
+            document_findings(VALIDATOR, out, cwd, files)?
+                .into_iter()
+                .map(|each| on_file(each, *moved)),
+        );
     }
     Ok(found)
 }
@@ -670,7 +1127,7 @@ fn ruff(
 fn bicep_lint(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
     let name = sole_name(tool_id, batch)?;
     let rel = sole_rel(tool_id, batch)?;
-    let known = bicep_known(batch);
+    let known = known(batch);
     let reported =
         parse_bicep_lint(&out.stdout, out.code, &known).map_err(|err| failure(tool_id, err))?;
     let had_results = !reported.is_empty();
@@ -702,16 +1159,16 @@ fn bicep_syntax(
 ) -> Result<Vec<FileFinding>, Failure> {
     let name = sole_name(tool_id, batch)?;
     let rel = sole_rel(tool_id, batch)?;
-    let known = bicep_known(batch);
+    let known = known(batch);
     let linted =
         parse_bicep_lint(&out.stdout, out.code, &known).map_err(|err| failure(tool_id, err))?;
     match bicep_syntax_error(&linted, name) {
         Some(error) => {
-            let start = error.finding.start;
+            let shown = error.finding.start.shown_in(rel);
             Err(Failure::Execution {
                 detail: format!(
-                    "{rel}:{}:{} does not parse: {} {}",
-                    start.line, start.column, error.finding.rule_id, error.finding.message
+                    "{shown} does not parse: {} {}",
+                    error.finding.rule_id, error.finding.message
                 ),
                 tool_id: tool_id.to_owned(),
             })
@@ -720,7 +1177,7 @@ fn bicep_syntax(
     }
 }
 
-fn bicep_known<'a>(batch: &Batch<'a>) -> Vec<&'a str> {
+fn known<'a>(batch: &Batch<'a>) -> Vec<&'a str> {
     let mut known: Vec<&str> = batch
         .staged
         .iter()
@@ -731,13 +1188,312 @@ fn bicep_known<'a>(batch: &Batch<'a>) -> Vec<&'a str> {
     known
 }
 
+fn checked_dir<'a>(batch: &Batch<'a>) -> &'a Path {
+    batch
+        .names
+        .first()
+        .and_then(|name| Path::new(*name).parent())
+        .unwrap_or(batch.cwd)
+}
+
+fn bicep_build(
+    tool_id: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    if out.code == Some(0i32) || bicep_build_compile_error(&out.stderr) {
+        return Ok(Vec::new());
+    }
+    Err(Failure::Execution {
+        detail: format!(
+            "bicep build {} failed: {}",
+            batch.rels.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ),
+        tool_id: tool_id.to_owned(),
+    })
+}
+
+fn terraform_preflight(
+    tool_id: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let execution = |detail: String| Failure::Execution {
+        detail,
+        tool_id: tool_id.to_owned(),
+    };
+    let problems = match out.code {
+        Some(0) => return Ok(Vec::new()),
+        Some(terraform_preflight::EXIT_PROBLEMS) => {
+            terraform_preflight::parse_report(&String::from_utf8_lossy(&out.stdout))
+                .map_err(execution)?
+        }
+        code => {
+            return Err(execution(format!(
+                "{} exited {code:?}: {}",
+                terraform_preflight::SUBCOMMAND,
+                String::from_utf8_lossy(&out.stderr).trim()
+            )));
+        }
+    };
+    Ok(problems
+        .into_iter()
+        .map(|(file, problem)| {
+            let owned = batch.staged.iter().find(|name| Path::new(**name) == file);
+            let (name, line, column, message) = if let Some(name) = owned {
+                (*name, problem.line, problem.column, problem.message)
+            } else {
+                let shown = file
+                    .strip_prefix(batch.cwd)
+                    .unwrap_or(&file)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let first = batch.names.first().copied().unwrap_or_default();
+                let place = terraform_preflight::shown_at(&shown, problem.line);
+                let message = format!("{place}: {}", problem.message);
+                (first, 0, 0, message)
+            };
+            preflight_finding(
+                tool_id,
+                name,
+                Problem {
+                    column,
+                    line,
+                    message,
+                    rule: terraform_preflight::RULE_MODULE_SOURCE,
+                },
+            )
+        })
+        .collect())
+}
+
+fn trivy_reports(tool_id: &str, out: &Output) -> Result<Vec<Reported>, Failure> {
+    parse_trivy_report(&out.stdout, &out.stderr, out.code).map_err(|err| failure(tool_id, err))
+}
+
+fn trivy_arm(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+    let name = sole_name(tool_id, batch)?;
+    Ok(trivy_reports(tool_id, out)?
+        .into_iter()
+        .map(|Reported { mut found, .. }| {
+            name.clone_into(&mut found.file);
+            on_file(found, None)
+        })
+        .collect())
+}
+
+fn trivy_chart(
+    tool_id: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let chart = batch.cwd.join(batch.subject.unwrap_or_default());
+    let staged_as = |target: &str| {
+        batch.names.iter().copied().find(|name| {
+            Path::new(name)
+                .strip_prefix(&chart)
+                .is_ok_and(|rel| rel == Path::new(target))
+        })
+    };
+    trivy_reports(tool_id, out)?
+        .into_iter()
+        .map(|Reported { mut found, .. }| {
+            let target = found.file.replace('\\', "/");
+            let owner = staged_as(&target);
+            let rendered = owner.is_none() && target.starts_with("charts/");
+            let name = if rendered {
+                staged_as("Chart.yaml")
+            } else {
+                owner
+            }
+            .ok_or_else(|| {
+                failure(
+                    tool_id,
+                    ParseError::UnknownFile {
+                        path: found.file.clone(),
+                        tool: "trivy_config",
+                    },
+                )
+            })?;
+            name.clone_into(&mut found.file);
+            Ok(on_file(found, rendered.then_some(target.as_str())))
+        })
+        .collect()
+}
+
+fn trivy_terraform(
+    tool_id: &str,
+    out: &Output,
+    batch: &Batch<'_>,
+) -> Result<Vec<FileFinding>, Failure> {
+    let dir = batch
+        .names
+        .iter()
+        .filter_map(|name| Path::new(*name).parent())
+        .min_by_key(|dir| dir.components().count())
+        .unwrap_or(batch.cwd);
+    let known = known(batch);
+    let staged_as = |file: &str| {
+        known_lexical("trivy_config", &known, &dir.join(file).to_string_lossy())
+            .map_err(|err| failure(tool_id, err))
+    };
+    let mut findings = Vec::new();
+    for Reported { calls, mut found } in trivy_reports(tool_id, out)? {
+        if found.file.is_empty() {
+            let first = batch.names.first().copied().unwrap_or_default();
+            first.clone_into(&mut found.file);
+            if batch.names.len() > 1 {
+                let shown = dir
+                    .strip_prefix(batch.cwd)
+                    .unwrap_or(dir)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let place = if shown.is_empty() {
+                    "the workspace root"
+                } else {
+                    &shown
+                };
+                found.finding.message =
+                    format!("{} (Trivy names no file in {place})", found.finding.message);
+            }
+            findings.push(on_file(found, None));
+            continue;
+        }
+        if !terraform_preflight::is_terraform(Path::new(&found.file)) {
+            continue;
+        }
+        let target = staged_as(&found.file)?;
+        if batch.staged.contains(&target) {
+            target.clone_into(&mut found.file);
+        } else {
+            let caller = calls.iter().rev().flatten().find_map(|at| {
+                let name = staged_as(&at.file).ok()?;
+                batch.staged.contains(&name).then_some((name, at))
+            });
+            let Some((name, at)) = caller else {
+                for call in calls {
+                    let _call = call.map_err(|err| failure(tool_id, err))?;
+                }
+                continue;
+            };
+            let path = Path::new(target);
+            let shown = path
+                .strip_prefix(batch.cwd)
+                .unwrap_or(path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            let place = terraform_preflight::shown_at(&shown, found.finding.start.line);
+            found.finding.message = format!("{place}: {}", found.finding.message);
+            found.finding.start = at.start;
+            found.finding.end = at.end;
+            name.clone_into(&mut found.file);
+        }
+        findings.push(found);
+    }
+    Ok(findings)
+}
+
+fn cue_vet(tool_id: &str, out: &Output, batch: &Batch<'_>) -> Result<Vec<FileFinding>, Failure> {
+    let (Some(package), Some(checked)) = (batch.names.first(), batch.rels.first()) else {
+        return Err(Failure::Execution {
+            detail: "the run checks no file".to_owned(),
+            tool_id: tool_id.to_owned(),
+        });
+    };
+    let rel_of = |name: &str| {
+        let rel = Path::new(name).strip_prefix(batch.cwd).ok()?;
+        Some(rel.to_string_lossy().replace('\\', "/"))
+    };
+    let known = known(batch);
+    let rels: Vec<String> = known.iter().filter_map(|name| rel_of(name)).collect();
+    let modules = cue_module_roots(rels.iter().map(String::as_str));
+    let root = cue_module_root(&modules, checked);
+    let module_file = join_rel(&root, "cue.mod/module.cue");
+    let owned: Vec<(&str, String)> = batch
+        .staged
+        .iter()
+        .filter_map(|name| Some((*name, rel_of(name)?)))
+        .collect();
+    let module = owned
+        .iter()
+        .find(|(_, rel)| *rel == module_file)
+        .or_else(|| {
+            owned
+                .iter()
+                .filter(|(_, rel)| cue_module_root(&modules, rel) == root)
+                .min_by_key(|(_, rel)| rel.rsplit_once('/').map_or("", |(dir, _)| dir))
+        })
+        .map_or(*package, |(name, _)| *name);
+    let files = VetFiles {
+        known: &known,
+        module,
+        owned: batch.staged,
+        package,
+    };
+    parse_cue_vet(
+        &out.stdout,
+        &out.stderr,
+        out.code,
+        &files,
+        &batch.cwd.join(&root),
+    )
+    .map_err(|err| failure(tool_id, err))
+}
+
+fn reports_dependencies(parser: &str) -> bool {
+    matches!(
+        parser,
+        "cue_vet"
+            | "opa_check"
+            | "pkl_eval"
+            | "terraform_init"
+            | "terraform_validate"
+            | "trivy_config_terraform"
+    )
+}
+
+#[inline]
+pub fn owned_findings(
+    tool_id: &str,
+    found: Vec<FileFinding>,
+    staged: &[&str],
+    around: &[(&str, &str)],
+) -> Result<Vec<FileFinding>, Failure> {
+    let mut owned: Vec<FileFinding> = Vec::with_capacity(found.len());
+    let mut dependencies: BTreeSet<String> = BTreeSet::new();
+    for each in found {
+        let dependency = around
+            .iter()
+            .find(|pair| pair.0 == each.file && !staged.contains(&pair.0));
+        if let Some((_, rel)) = dependency {
+            let _unused = dependencies.insert(format!(
+                "{}: {}",
+                each.finding.start.shown_in(rel),
+                each.finding.message
+            ));
+        } else if !owned.contains(&each) {
+            owned.push(each);
+        }
+    }
+    if owned.is_empty() && !dependencies.is_empty() {
+        let shown: Vec<String> = dependencies.into_iter().collect();
+        return Err(Failure::Execution {
+            detail: format!(
+                "{tool_id} failed in dependencies before the owned files were checked: {}",
+                shown.join("; ")
+            ),
+            tool_id: tool_id.to_owned(),
+        });
+    }
+    Ok(owned)
+}
+
 fn kubeconform(
     tool_id: &str,
     out: &Output,
     batch: &Batch<'_>,
 ) -> Result<Vec<FileFinding>, Failure> {
-    let mut docs = batch.cwd.to_path_buf();
-    docs.extend(Path::new(KUBECONFORM_DOCS_REL).components());
     if batch.rels.len() != batch.names.len() {
         return Err(Failure::Execution {
             detail: format!(
@@ -753,8 +1509,19 @@ fn kubeconform(
         .zip(batch.rels)
         .map(|((name, text), rel)| (name, kubernetes_preflight::check_file(rel, text).documents))
         .collect();
+    document_findings(tool_id, out, batch.cwd, &checked)
+}
+
+fn document_findings(
+    tool_id: &str,
+    out: &Output,
+    cwd: &Path,
+    checked: &[(&str, Vec<Document>)],
+) -> Result<Vec<FileFinding>, Failure> {
+    let mut docs = cwd.to_path_buf();
+    docs.extend(Path::new(KUBECONFORM_DOCS_REL).components());
     let mut written: Vec<(String, &str, &Document)> = Vec::new();
-    for (name, documents) in &checked {
+    for (name, documents) in checked {
         for document in documents {
             let path = docs.join(format!("{}.yaml", written.len()));
             written.push((path.to_string_lossy().into_owned(), name, document));
@@ -956,6 +1723,19 @@ fn renamed<'a>(
         })
 }
 
+fn report(tool_id: &str, out: &Output, batch: &Batch<'_>, rel: &str) -> Result<Vec<u8>, Failure> {
+    written(tool_id, batch, rel, |err| {
+        format!(
+            "no report (exit {:?}): {err}: {}",
+            out.code,
+            String::from_utf8_lossy(&out.stderr)
+                .lines()
+                .next()
+                .unwrap_or("")
+        )
+    })
+}
+
 fn written(
     tool_id: &str,
     batch: &Batch<'_>,
@@ -1129,8 +1909,16 @@ pub fn place(
         let text = texts.get(workspace).ok_or_else(|| Failure::MissingFile {
             path: workspace.to_owned(),
         })?;
+        let mut finding = Cow::Borrowed(&each.finding);
+        if let Some(source) = files.get(workspace) {
+            match tool_id {
+                "actionlint" => clamp_to_line(finding.to_mut(), source),
+                "cue" => clamp_to_text(finding.to_mut(), source),
+                _ => {}
+            }
+        }
         diagnostics.push(
-            place_finding_with(&each.finding, workspace, text, |file| {
+            place_finding_with(&finding, workspace, text, |file| {
                 let name = by_workspace.get(file).or_else(|| by_absolute.get(file))?;
                 Some(((*name).to_owned(), texts.get(name)?))
             })
@@ -1145,7 +1933,7 @@ pub fn diagnose(
     stage: &ParseStage,
     runs: &[Run],
     files: &BTreeMap<String, String>,
-    around: &[&String],
+    around: &BTreeMap<&String, &String>,
     scratch: &Scratch,
     execroot: &str,
 ) -> Result<Vec<Diagnostic>, Failed> {
@@ -1191,13 +1979,18 @@ pub fn diagnose(
         .map(|pair| pair.1.to_string_lossy().into_owned())
         .collect();
     let staged: Vec<&str> = staged_names.iter().map(String::as_str).collect();
-    let around_names = around
+    let docs: Vec<(&str, &str)> = files
         .iter()
+        .chain(around.iter().map(|(rel, text)| (*rel, *text)))
+        .map(|(rel, text)| (rel.as_str(), text.as_str()))
+        .collect();
+    let around_names = around
+        .keys()
         .map(|rel| resolved(rel).map(|pair| pair.1.to_string_lossy().into_owned()))
         .collect::<Result<Vec<_>, _>>()?;
     let around: Vec<(&str, &str)> = around_names
         .iter()
-        .zip(around)
+        .zip(around.keys())
         .map(|(name, rel)| (name.as_str(), rel.as_str()))
         .collect();
     let parse_run = |run: &Run| -> Result<Vec<FileFinding>, Failed> {
@@ -1239,9 +2032,11 @@ pub fn diagnose(
             around: &around,
             config: config.as_deref(),
             cwd: root,
+            docs: &docs,
             names: &names,
             rels: &rels,
             staged: &staged,
+            subject: stage.subject.as_deref(),
             texts: &texts,
         };
         parse_output(tool_id, parser, &out, &batch).map_err(|failure| Failed {
@@ -1249,6 +2044,46 @@ pub fn diagnose(
             stderr: out.stderr.clone(),
         })
     };
+    if tool_id == "helm" {
+        let outputs = runs
+            .iter()
+            .map(|run| Ok((run.step, replayed(tool_id, run, root_text, execroot)?)))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(quiet)?;
+        let of_step = |step: u64| {
+            outputs
+                .iter()
+                .filter(move |output| output.0 == step)
+                .map(|output| output.1.clone())
+        };
+        let template = of_step(1).next();
+        let lint = of_step(0)
+            .next()
+            .filter(|_| template.is_some() || stage.parsers.len() == 1)
+            .ok_or_else(|| {
+                execution("the capture has no helm lint or helm template run".to_owned())
+            })?;
+        let documents: Vec<Output> = of_step(2).collect();
+        let rels: Vec<&str> = files.keys().map(String::as_str).collect();
+        let batch = Batch {
+            around: &around,
+            config: config.as_deref(),
+            cwd: root,
+            docs: &docs,
+            names: &staged,
+            rels: &rels,
+            staged: &staged,
+            subject: stage.subject.as_deref(),
+            texts: &[],
+        };
+        let found = parse_helm(tool_id, &lint, template.as_ref(), &documents, &batch).map_err(
+            |failure| Failed {
+                failure,
+                stderr: template.as_ref().unwrap_or(&lint).stderr.clone(),
+            },
+        )?;
+        return place(tool_id, &found, &pairs, files).map_err(quiet);
+    }
     let mut batches: Vec<(&Run, Vec<&Run>)> = Vec::new();
     let mut checked: BTreeSet<(u64, Option<&str>)> = BTreeSet::new();
     for run in runs {
@@ -1286,6 +2121,22 @@ pub fn diagnose(
         .zip(&staged)
         .flat_map(|((rel, text), name)| preflight(tool_id, rel, name, text.as_bytes()))
         .collect();
+    if tool_id == "taplo" {
+        let covered: BTreeSet<&str> = runs
+            .iter()
+            .flat_map(|run| run.batch.iter().map(String::as_str))
+            .collect();
+        found.extend(
+            files
+                .iter()
+                .zip(&staged)
+                .filter(|((rel, _), _)| !covered.contains(rel.as_str()))
+                .filter_map(|((_, text), name)| {
+                    quality_plan_types::json_schema::remote_schema(text.as_bytes())
+                        .map(|url| taplo_schema_offline(name, &url))
+                }),
+        );
+    }
     for (run, reruns) in batches {
         match parse_run(run) {
             Ok(batch) => found.extend(batch),
@@ -1296,6 +2147,13 @@ pub fn diagnose(
                 }
             }
         }
+    }
+    if stage
+        .parsers
+        .iter()
+        .any(|parser| reports_dependencies(parser))
+    {
+        found = owned_findings(tool_id, found, &staged, &around).map_err(quiet)?;
     }
     place(tool_id, &found, &pairs, files).map_err(quiet)
 }

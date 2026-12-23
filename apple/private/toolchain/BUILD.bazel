@@ -1,6 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/exec:defs.bzl", "exec_probe_toolchains")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":test_runner.bzl", "ios_simulator_test_runner")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -38,13 +39,65 @@ toolchain(
     toolchain_type = ":mac_tools_toolchain_type",
 )
 
+ios_simulator_test_runner(
+    name = "ios_simulator_test_runner",
+    device_type = "iPhone 16",
+    enter = "//apple/private/tools/simulator_enter",
+    target_compatible_with = ["@apple_support//constraints:simulator"],
+)
+
+[
+    toolchain(
+        name = "ios_simulator_{}_test_toolchain".format(cpu),
+        exec_compatible_with = [
+            "@platforms//cpu:" + cpu,
+            "@platforms//os:osx",
+        ],
+        target_compatible_with = [
+            "@apple_support//constraints:simulator",
+            "@platforms//cpu:" + cpu,
+            "@platforms//os:ios",
+        ],
+        target_settings = ["//apple:simulator_declared"],
+        toolchain = ":ios_simulator_test_runner",
+        toolchain_type = "@bazel_tools//tools/test:default_test_toolchain_type",
+    )
+    for cpu in [
+        "aarch64",
+        "x86_64",
+    ]
+]
+
+[
+    toolchain(
+        name = "ios_binary_check_{}_toolchain".format(cpu),
+        exec_compatible_with = ["@platforms//os:osx"],
+        target_compatible_with = [
+            "@platforms//cpu:" + cpu,
+            "@platforms//os:ios",
+        ],
+        toolchain = "//apple/private/ios:binary_check",
+        toolchain_type = "//core/exec:binary_check_toolchain_type",
+    )
+    for cpu in [
+        "aarch64",
+        "x86_64",
+    ]
+]
+
 module_srcs(
     name = "module_srcs",
-    srcs = ["BUILD.bazel"],
+    srcs = [
+        "BUILD.bazel",
+        "test_runner.bzl",
+    ],
 )
 
 real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "test_runner.bzl",
+    ],
     tags = ["corpus"],
 )

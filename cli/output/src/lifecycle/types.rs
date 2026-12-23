@@ -1,5 +1,6 @@
 use crate::diagnostics::Excerpt;
 use core::ops::Add;
+use dx_error::Location;
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,7 +43,6 @@ pub struct PlanFindingEvent {
     pub hint: String,
     pub kind: String,
     pub line: usize,
-    pub strength: String,
     pub subject: String,
 }
 
@@ -139,6 +139,7 @@ pub struct GenerationDetail<'a> {
 pub struct FailureFacts<'a> {
     pub cause: &'a str,
     pub excerpt: Option<&'a Excerpt>,
+    pub location: Option<&'a Location>,
     pub next: Option<&'a str>,
     pub status: Option<i32>,
 }

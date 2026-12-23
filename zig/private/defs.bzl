@@ -33,7 +33,7 @@ _DX_ZIG_EXEC_PROVIDES = DX_EXEC_PROVIDES + [QualityToolsInfo]
 _DX_ZIG_SOURCE_SPECS = [("zig", "zig")]
 _DX_ZIG_SOURCE_EXTS = [".zig"]
 
-_ZIG = dx_language_spec(what = "zig_*", quality_specs = _DX_ZIG_SOURCE_SPECS, allow_files = _DX_ZIG_SOURCE_EXTS, quality_tools = ZIG_QUALITY_TOOLS)
+_ZIG = dx_language_spec(what = "zig_*", quality_specs = _DX_ZIG_SOURCE_SPECS, allow_files = _DX_ZIG_SOURCE_EXTS, quality_tools = ZIG_QUALITY_TOOLS, wasm = True)
 
 _zig_library_forward = dx_library_forward_rule(
     _ZIG,
@@ -93,7 +93,7 @@ _zig_binary_forward = dx_executable_forward_rule(
 )
 
 def _zig_test_coverage(ctx, upstream):
-    """Runs the upstream Zig test under kcov on Linux, or reads its sancov PCs on macOS."""
+    """Runs the upstream Zig test under kcov on Linux, or reads its sancov PCs on macOS and Windows."""
     deps = [dep[_ZigModuleInfo].transitive_inputs for dep in ctx.attr.deps if _ZigModuleInfo in dep]
     sources = [f for f in depset(ctx.files.srcs, transitive = deps).to_list() if f.extension == "zig"]
     kcov = dx_kcov_test_coverage(ctx, upstream, sources, ["upstream", "deps"])
@@ -140,15 +140,22 @@ def _zigopts(kwargs):
         "//conditions:default": [],
     }) + kwargs.get("zigopts", [])
 
+def _llvm_strip():
+    """Returns the tool that strips the object of a binary or test before the link; under -c opt on macOS the linker otherwise records the random path of the object and its time."""
+    return select({
+        Label("//zig:macos_opt"): Label("@llvm//tools:llvm-strip"),
+        "//conditions:default": None,
+    })
+
 def zig_binary(name, *, srcs = None, main = None, visibility = None, allow_release_fast = False, **kwargs):
     """Minimal wrapper over zig_binary in ReleaseSafe. main is name.zig, else the single src."""
     kwargs = dx_without_warnings_attr(kwargs)
     main = dx_infer_main("zig_binary", name, main, srcs, dx_main_candidates(name, ".zig"))
-    upstream = dict(kwargs, main = main, tags = dx_upstream_tags(kwargs.get("tags", None)), zigopts = _zigopts(kwargs))
+    upstream = dict(kwargs, main = main, llvm_strip = _llvm_strip(), tags = dx_upstream_tags(kwargs.get("tags", None)), zigopts = _zigopts(kwargs))
     dx_wrap_binary(name, _zig_binary, _zig_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"allow_release_fast": allow_release_fast}, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, **kwargs)
 
 def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release_fast = False, **kwargs):
-    """Minimal wrapper over zig_test in ReleaseSafe. main is name.zig, else the single src; coverage builds add -fllvm, and -ffuzz on macOS."""
+    """Minimal wrapper over zig_test in ReleaseSafe. main is name.zig, else the single src; coverage builds add -fllvm, -ffuzz on macOS, and sancov guards with DWARF on Windows."""
     kwargs = dx_without_warnings_attr(kwargs)
     main = dx_infer_main("zig_test", name, main, srcs, dx_main_candidates(name, ".zig"))
     if dx_is_wasi_test("zig_test", name, kwargs.get("platforms")):
@@ -162,19 +169,22 @@ def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release
             extra_forward_kwargs = {"allow_release_fast": allow_release_fast},
             quality_srcs = dx_entry_quality_srcs(main, srcs),
             main = main,
-            **kwargs
+            **kwargs,
         )
         return
     upstream = dict(
         kwargs,
         main = main,
+        llvm_strip = _llvm_strip(),
         zigopts = _zigopts(kwargs) + select({
             Label("//zig:sancov_build"): ["-fllvm", "-ffuzz"],
+            Label("//zig:sancov_windows_build"): ["-fllvm", "-fsanitize-coverage-trace-pc-guard", "-gdwarf32"],
             Label("//zig:kcov_build"): ["-fllvm"],
             "//conditions:default": [],
         }),
         test_runner = select({
             Label("//zig:sancov_build"): Label("//zig/private:coverage_runner.zig"),
+            Label("//zig:sancov_windows_build"): Label("//zig/private:coverage_runner.zig"),
             "//conditions:default": kwargs.get("test_runner"),
         }),
         dsymutil = select({
@@ -190,7 +200,7 @@ def _zig_bench_binary(name, tags = None, **kwargs):
         name = name + "_unoptimized",
         tags = tags,
         allow_release_fast = True,
-        **kwargs
+        **kwargs,
     )
     _zig_configure_binary(
         name = name,

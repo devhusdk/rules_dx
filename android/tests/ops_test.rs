@@ -3,6 +3,7 @@ mod tests {
     use dx_android_ops::util::Captured;
     use dx_android_ops::{adb, apk_set, check, sign};
     use dx_testing::cli::strings;
+    use dx_testing::path_text;
     use std::fs;
 
     #[test]
@@ -68,6 +69,31 @@ mod tests {
             "--app and --activity name the component"
         );
         assert_eq!(error(&["--serial=e", "--op=wipe"]), "unknown op 'wipe'");
+    }
+
+    #[test]
+    fn adb_installs_the_apks_of_a_set_in_name_order() {
+        let scratch = dx_test_scratch::tempdir("apk_set");
+        let dir = scratch.path();
+        let flags = adb::parse(&strings(&[
+            "--serial=e",
+            "--op=install-multiple",
+            &format!("--apks={}", dir.display()),
+        ]))
+        .unwrap();
+        fs::write(dir.join("toc.pb"), "").unwrap();
+        fs::create_dir_all(dir.join("splits.apk")).unwrap();
+        assert_eq!(
+            adb::adb_args(&flags),
+            Err(format!("{} holds no APK", dir.display()))
+        );
+        let apks = ["base-hdpi.apk", "base-master.apk", "base-x86_64.apk"];
+        for index in [2, 0, 1] {
+            fs::write(dir.join(apks[index]), "").unwrap();
+        }
+        let mut wanted = strings(&["-s", "e", "install-multiple", "-r"]);
+        wanted.extend(apks.map(|apk| path_text(&dir.join(apk))));
+        assert_eq!(adb::adb_args(&flags), Ok(wanted));
     }
 
     #[test]
@@ -160,16 +186,38 @@ mod tests {
     }
 
     #[test]
-    fn check_refuses_a_dot_dot_member() {
-        let scratch = dx_test_scratch::tempdir("dot_dot_member");
-        let dir = scratch.path();
-        let package = dir.join("up.zip");
-        let mut writer = dx_archive_testing::RawZip::new();
-        writer
-            .add_file("../AndroidManifest.xml", b"manifest bytes")
-            .unwrap();
-        fs::write(&package, writer.finish().unwrap()).unwrap();
-        assert!(!check::entries_intact(&package));
+    fn check_refuses_an_apk_that_release_signing_cannot_use() {
+        let scratch = dx_test_scratch::tempdir("check_apk");
+        let bundletool = scratch.path().join("bundletool");
+        let apk = scratch.path().join("app.apk");
+        fs::write(&bundletool, "").unwrap();
+        let args = strings(&[&path_text(&bundletool), &path_text(&apk)]);
+        for (name, broken, wanted) in [
+            ("classes.dex", false, Some("has no AndroidManifest.xml")),
+            ("../AndroidManifest.xml", false, Some("has corrupt entries")),
+            ("AndroidManifest.xml", true, Some("has corrupt entries")),
+            ("AndroidManifest.xml", false, None),
+        ] {
+            let mut writer = dx_archive_testing::RawZip::new();
+            writer.add_file(name, b"package bytes").unwrap();
+            let mut bytes = writer.finish().unwrap();
+            if broken {
+                let at = bytes
+                    .windows(7)
+                    .position(|window| window == b"package")
+                    .unwrap();
+                bytes[at] ^= 0xff;
+            }
+            fs::write(&apk, bytes).unwrap();
+            let wanted_failure = wanted.map(|reason| (1, format!("{} {reason}", apk.display())));
+            assert_eq!(
+                check::run(&args)
+                    .err()
+                    .map(|failure| (failure.code, failure.message)),
+                wanted_failure,
+                "{name}, broken: {broken}"
+            );
+        }
     }
 
     #[test]

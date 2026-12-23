@@ -18,12 +18,14 @@ rust_test(
     crate_root = "release_scripts_test.rs",
     data = [
         "go_tools.sh",
+        "haskell_gmp_sources.sh",
         "haskell_tools.sh",
         "python_tools.sh",
         "verify_cells.sh",
     ],
     env = {
         "DX_GO_TOOLS_SH": "$(rootpath go_tools.sh)",
+        "DX_HASKELL_GMP_SOURCES_SH": "$(rootpath haskell_gmp_sources.sh)",
         "DX_HASKELL_TOOLS_SH": "$(rootpath haskell_tools.sh)",
         "DX_PYTHON_TOOLS_SH": "$(rootpath python_tools.sh)",
         "DX_VERIFY_CELLS_SH": "$(rootpath verify_cells.sh)",
@@ -45,7 +47,7 @@ real_source_target(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

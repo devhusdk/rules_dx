@@ -9,12 +9,19 @@ use std::path::{Path, PathBuf};
 const MONTH: u64 = 30 * DAY;
 
 fn scratch_base(host: &FakeHost, slot: &Path, name: &str, idle: u64) -> PathBuf {
-    let base = output_base(&slot.join(".tmp"), name, &slot.join("fixture"));
+    let base = slot.join(".tmp").join(name);
+    output_base_at(&base, &slot.join("fixture"));
     let _unused = host
         .base_used
         .lock()
         .expect("base used")
         .insert(base.clone(), host.now().saturating_sub(idle));
+    base
+}
+
+fn foreign_base(fixture: &Fixture, host: &FakeHost, slot: &Path, idle: u64) -> PathBuf {
+    let base = scratch_base(host, slot, "ob_foreign", idle);
+    output_base_at(&base, &fixture.main);
     base
 }
 
@@ -70,6 +77,7 @@ fn low_disk_drops_a_free_slots_scratch_bases_with_its_other_bases_and_keeps_serv
     let own = root_base(&fixture, &host, &path);
     let idle = scratch_base(&host, &path, "ob_idle", 0);
     let served = scratch_base(&host, &path, "ob_served", MONTH);
+    let foreign = foreign_base(&fixture, &host, &path, 0);
     host.servers
         .lock()
         .expect("servers")
@@ -79,6 +87,7 @@ fn low_disk_drops_a_free_slots_scratch_bases_with_its_other_bases_and_keeps_serv
     assert!(emptied(&own), "{message}");
     assert!(emptied(&idle), "{message}");
     assert!(!emptied(&served), "{message}");
+    assert!(!emptied(&foreign), "{message}");
     assert!(
         message.contains(&format!(
             "; removed the output bases of free slot(s) {slot};"
@@ -107,18 +116,20 @@ fn low_disk_drops_only_stale_idle_scratch_bases(claim: Claim) {
     let keep = matches!(claim, Claim::Leasing).then_some(slot);
     let own = root_base(&fixture, &host, &path);
     let fresh = scratch_base(&host, &path, "ob_fresh", MONTH - DAY);
-    let unknown = output_base(&path.join(".tmp"), "ob_unknown", &path);
+    let unknown = path.join(".tmp").join("ob_unknown");
+    output_base_at(&unknown, &path);
     let served = scratch_base(&host, &path, "ob_served", MONTH);
     host.servers
         .lock()
         .expect("servers")
         .push(server_for(70, &served));
     let stale = scratch_base(&host, &path, "ob_stale", MONTH);
+    let foreign = foreign_base(&fixture, &host, &path, MONTH);
     let reclaimed = reclaim_low(&pool, &host, keep);
     drop(busy);
     let message = &reclaimed.message;
     assert!(emptied(&stale), "{claim:?}: {message}");
-    for kept in [&own, &fresh, &unknown, &served] {
+    for kept in [&own, &foreign, &fresh, &unknown, &served] {
         assert!(!emptied(kept), "{claim:?}: {} {message}", kept.display());
     }
     assert!(
@@ -199,7 +210,8 @@ fn scratch_bases_are_kept_when_reclaim_cannot_vouch_for_them() {
                 let elsewhere = fixture.cache.join("elsewhere");
                 std::fs::create_dir_all(&elsewhere).expect("elsewhere");
                 dx_os_sys_core::fs::link_dir(&elsewhere, &path.join(".tmp")).expect("link");
-                let base = output_base(&path.join(".tmp"), "ob_stale", &path);
+                let base = path.join(".tmp").join("ob_stale");
+                output_base_at(&base, &path);
                 linked::link_out(&path, &base);
                 base
             }
@@ -262,7 +274,8 @@ fn low_disk_drops_stale_bases_two_levels_inside_any_slot() {
     let host = new_host();
     let (_slot, path) = add_slot(&pool, &host);
     let stale_at = |dir: &Path, name: &str, idle: u64| {
-        let base = output_base(dir, name, &path.join("fixture"));
+        let base = dir.join(name);
+        output_base_at(&base, &path.join("fixture"));
         let _unused = host
             .base_used
             .lock()

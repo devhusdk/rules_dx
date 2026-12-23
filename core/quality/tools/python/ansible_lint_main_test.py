@@ -121,7 +121,7 @@ class TestAnsibleLintMain:
                 assert dataloader.RE_TASKS.search("roles\\web\\tasks")
 
     def test_shims_on_path(self) -> None:
-        """The four ansible shims are executable and PATH points at them."""
+        """Every ansible shim is executable and PATH points at them."""
         with tempfile.TemporaryDirectory() as tmp:
             env = {"TMPDIR": tmp, "PATH": "/usr/bin"}
             shims = ansible_lint_main.prepare_env(env)
@@ -151,6 +151,9 @@ class TestAnsibleLintMain:
             with (
                 mock.patch.dict(os.environ, env, clear=True),
                 mock.patch.object(ansible_lint_main, "import_tool", return_value=entry),
+                mock.patch.object(ansible_lint_main, "name_modules_like_ansible"),
+                mock.patch.object(ansible_lint_main, "report_rule_errors"),
+                mock.patch.object(ansible_lint_main, "answer_without_ansible_commands"),
             ):
                 assert ansible_lint_main.main(argv) == 0
         return argv_seen, env_seen

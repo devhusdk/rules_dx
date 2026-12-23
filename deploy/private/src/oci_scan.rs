@@ -381,6 +381,16 @@ mod tests {
     }
 
     #[test]
+    fn a_failing_trivy_is_an_error_and_no_empty_report() {
+        use crate::test_support::{fake_env, stub_tool};
+        let scratch = scratch_dir();
+        let tool = stub_tool(scratch.path(), "fail");
+        let env = fake_env(&[("DX_TRIVY", tool.to_str())]);
+        let error = run_trivy(&env, &[]).expect_err("trivy failed");
+        assert!(matches!(error, ScanError::TrivyFailed { .. }), "{error}");
+    }
+
+    #[test]
     fn civil_dates_follow_the_calendar() {
         assert_eq!(civil_date(0), "1970-01-01");
         assert_eq!(civil_date(19_782), "2024-02-29");

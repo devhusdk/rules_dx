@@ -176,7 +176,7 @@ fn source_position(hunks: &[Hunk<'_>], file: &str, output: TextPosition) -> Text
             if output_line == output.line {
                 return if inserted {
                     TextPosition {
-                        line: source_line.saturating_sub(1).max(1),
+                        line: source_line.saturating_sub(1),
                         column: 1,
                     }
                 } else {
@@ -195,11 +195,7 @@ fn source_position(hunks: &[Hunk<'_>], file: &str, output: TextPosition) -> Text
         }
     }
     TextPosition {
-        line: output
-            .line
-            .saturating_add(removed)
-            .saturating_sub(added)
-            .max(1),
+        line: output.line.saturating_add(removed).saturating_sub(added),
         column: output.column,
     }
 }
@@ -219,7 +215,7 @@ fn rustfmt_location(place: &str) -> Result<Location<'_>, ParseError> {
         [line] => (line, 1, UNFORMATTABLE, false),
         _ => return Err(missing(TOOL, "error location", place)),
     };
-    if path.is_empty() || line == 0 || column == 0 {
+    if path.is_empty() {
         return Err(missing(TOOL, "error location", place));
     }
     Ok(Location {
@@ -427,7 +423,7 @@ mod tests {
         }
         assert_eq!(
             position("Diff in /s/x.rs:1:\n+use a;\n fn b() {}\n", 1),
-            TextPosition { line: 1, column: 1 }
+            TextPosition { line: 0, column: 1 }
         );
     }
 

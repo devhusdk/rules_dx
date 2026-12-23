@@ -203,12 +203,7 @@ pub fn openapi_root_problem(text: &str) -> Option<Problem> {
             }
         }
     };
-    Some(Problem {
-        column: 1,
-        line: 1,
-        message,
-        rule: RULE_ROOT,
-    })
+    Some(Problem::on_file(RULE_ROOT, message))
 }
 
 #[must_use]
@@ -236,20 +231,10 @@ pub fn ref_target(from: &str, reference: &str) -> Result<Option<String>, String>
             "$ref {reference} is not a relative path with forward slashes"
         ));
     }
-    let mut parts: Vec<&str> = from.split('/').collect();
-    let _unused = parts.pop();
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                if parts.pop().is_none() {
-                    return Err(format!("$ref {reference} escapes the workspace"));
-                }
-            }
-            other => parts.push(other),
-        }
-    }
-    Ok(Some(parts.join("/")))
+    let dir = from.rsplit_once('/').map_or("", |(dir, _)| dir);
+    dx_path_core::join_relative(dir, path)
+        .map(Some)
+        .ok_or_else(|| format!("$ref {reference} escapes the workspace"))
 }
 
 #[must_use]
@@ -264,15 +249,10 @@ pub fn check_root(root: &str, docs: &BTreeMap<String, String>) -> Vec<Problem> {
             if is_root {
                 problem
             } else {
-                Problem {
-                    column: 1,
-                    line: 1,
-                    message: format!(
-                        "{file}:{}:{}: {}",
-                        problem.line, problem.column, problem.message
-                    ),
-                    rule: problem.rule,
-                }
+                Problem::on_file(
+                    problem.rule,
+                    format!("{}: {}", problem.shown_in(&file), problem.message),
+                )
             }
         };
         let Some(text) = docs.get(&file) else {
@@ -286,12 +266,7 @@ pub fn check_root(root: &str, docs: &BTreeMap<String, String>) -> Vec<Problem> {
             }
         };
         if is_root && let Some(message) = root_problem(&scanned.root_keys) {
-            problems.push(Problem {
-                column: 1,
-                line: 1,
-                message,
-                rule: RULE_ROOT,
-            });
+            problems.push(Problem::on_file(RULE_ROOT, message));
         }
         for (reference, line, column) in scanned.refs {
             if is_remote(&reference) {
@@ -465,8 +440,43 @@ mod tests {
 
     #[test]
     fn api_spec_nested_version_keys_do_not_count() {
-        let problems = check_root("r.yaml", &docs(&[("r.yaml", "info:\n  openapi: 3.1.0\n")]));
-        assert_eq!(rules(&problems), [RULE_ROOT]);
+        for (name, text, want) in [
+            ("nested only", "info:\n  openapi: 3.1.0\n", &[RULE_ROOT][..]),
+            ("scalar", "openapi: 3.1.0\ninfo:\n  swagger: x\n", &[]),
+            ("mapping", "openapi: 3.1.0\ninfo:\n  swagger: {}\n", &[]),
+            ("sequence", "openapi: 3.1.0\nx:\n- swagger: []\n", &[]),
+            (
+                "alias",
+                "openapi: 3.1.0\nx: &a {}\ninfo:\n  swagger: *a\n",
+                &[],
+            ),
+            (
+                "root alias",
+                "x: &a 3.1.0\nopenapi: 3.1.0\nswagger: *a\n",
+                &[RULE_ROOT],
+            ),
+        ] {
+            let problems = check_root("r.yaml", &docs(&[("r.yaml", text)]));
+            assert_eq!(rules(&problems), want, "{name}: {problems:?}");
+        }
+    }
+
+    #[test]
+    fn api_spec_places_a_bad_ref_on_its_value() {
+        for (reference, rule) in [
+            ("gone.yaml", RULE_UNRESOLVED_REF),
+            ("../../x.yaml", RULE_UNRESOLVED_REF),
+            ("https://e.test/a.yaml", RULE_REMOTE_REF),
+        ] {
+            let text = format!("openapi: 3.1.0\nx:\n  $ref: {reference}\n");
+            let problems = check_root("r.yaml", &docs(&[("r.yaml", &text)]));
+            assert_eq!(rules(&problems), [rule], "{reference}");
+            assert_eq!(
+                (problems[0].line, problems[0].column),
+                (3, 9),
+                "{reference}"
+            );
+        }
     }
 
     #[test]
@@ -509,7 +519,7 @@ mod tests {
         ]);
         let problems = check_root("api/root.yaml", &files);
         assert_eq!(rules(&problems), [RULE_UNRESOLVED_REF]);
-        assert_eq!((problems[0].line, problems[0].column), (1, 1));
+        assert_eq!(problems[0].shown_in("api/root.yaml"), "api/root.yaml");
         assert!(
             problems[0].message.starts_with("api/frag.yaml:3:"),
             "{problems:?}"

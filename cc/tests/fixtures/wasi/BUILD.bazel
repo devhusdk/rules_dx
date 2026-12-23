@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/tests:no_coverage_tests.bzl", "upstream_coverage_test")
 
 package(
     default_testonly = True,
@@ -20,9 +21,27 @@ cc_binary(
     deps = [":area"],
 )
 
+platform(
+    name = "own_wasm32",
+    constraint_values = [
+        "@platforms//cpu:wasm32",
+        "@platforms//os:wasi",
+    ],
+)
+
+cc_binary(
+    name = "print_area_own_platform",
+    srcs = ["main.c"],
+    platforms = [":own_wasm32"],
+    deps = [":area"],
+)
+
 build_test(
     name = "print_area_build_test",
-    targets = [":print_area"],
+    targets = [
+        ":print_area",
+        ":print_area_own_platform",
+    ],
 )
 
 cc_test(
@@ -35,8 +54,34 @@ cc_test(
     deps = [":area"],
 )
 
+cc_binary(
+    name = "print_area_linux_arm64",
+    srcs = ["main.c"],
+    platforms = ["linux_arm64"],
+    tags = ["manual"],
+    deps = [":area"],
+)
+
+upstream_coverage_test(
+    name = "print_area_coverage_test",
+    enabled = False,
+    target_under_test = ":print_area",
+)
+
+upstream_coverage_test(
+    name = "print_area_own_platform_coverage_test",
+    enabled = False,
+    target_under_test = ":print_area_own_platform",
+)
+
+upstream_coverage_test(
+    name = "print_area_linux_arm64_coverage_test",
+    enabled = True,
+    target_under_test = ":print_area_linux_arm64",
+)
+
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

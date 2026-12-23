@@ -19,10 +19,16 @@
       "minProperties": 1,
       "additionalProperties": {"type": "string", "minLength": 1}
     },
+    "unmanaged_manifests": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
     "setup": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "build_settings": {"type": "boolean"},
         "cc_toolchains": {"type": "boolean"},
         "licenses": {
           "type": "array",
@@ -106,9 +112,8 @@
         "defaults": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["audit", "format", "lint", "typecheck"],
+          "required": ["format", "lint", "typecheck"],
           "properties": {
-            "audit": {"$ref": "#/$defs/strings"},
             "format": {"$ref": "#/$defs/strings"},
             "lint": {"$ref": "#/$defs/strings"},
             "typecheck": {"$ref": "#/$defs/strings"}
@@ -117,6 +122,11 @@
         "file_extensions": {"$ref": "#/$defs/strings"},
         "file_names": {"$ref": "#/$defs/strings"},
         "aspect_yaml_keys": {"$ref": "#/$defs/strings"},
+        "source_edges": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"$ref": "#/$defs/strings"}
+        },
         "licenses": {"$ref": "#/$defs/strings"},
         "capabilities": {
           "type": "array",

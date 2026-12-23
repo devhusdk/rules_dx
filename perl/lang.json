@@ -188,7 +188,6 @@
   "quality": {
     "bzl": "perl/private/quality:perl.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "perlcritic",

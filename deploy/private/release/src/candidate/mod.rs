@@ -14,10 +14,9 @@ pub use error::{CandidateError, GitError};
 pub use git::{ls_remote_output, read_git_state, remote_tag_commit};
 pub use module_file::{call_end, candidate_module_file, string_fields};
 pub use registry::stage_local_registry;
+pub use tree::ships;
 
-use crate::{
-    BCR_WANT_MODULE, RELEASE_REMOTE, bcr_candidate_version_error, bcr_source_url, bcr_strip_prefix,
-};
+use crate::{BCR_WANT_MODULE, bcr_candidate_version_error, bcr_source_url, bcr_strip_prefix};
 
 pub const PINS_PATH: &str = "cli/prebuilt/pins.bzl";
 
@@ -59,12 +58,6 @@ impl Candidate {
     #[inline]
     pub fn reference(&self) -> String {
         format!("refs/tags/{}", self.tag())
-    }
-
-    #[must_use]
-    #[inline]
-    pub const fn remote(&self) -> &'static str {
-        RELEASE_REMOTE
     }
 
     #[must_use]

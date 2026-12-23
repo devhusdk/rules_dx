@@ -60,26 +60,60 @@ filegroup(
 )
 """
 
-SWIFT_LINUX_TOOLS = [
-    "ld",
-    "llvm-cov",
-    "llvm-objdump",
-    "llvm-profdata",
-    "swift",
-    "swift-autolink-extract",
-    "swift-symbolgraph-extract",
-    "swiftc",
-]
+SWIFT_DRIVER_TOOLS = ["swift-autolink-extract", "swift-symbolgraph-extract", "swiftc"]
+
+SWIFT_LINUX_TOOLS = ["ld", "llvm-cov", "llvm-objdump", "llvm-profdata", "swift"] + SWIFT_DRIVER_TOOLS
 
 _TARGET_ONLY_DELETED = ["usr/bin", "usr/include", "usr/lib/swift/host", "usr/libexec", "usr/local", "usr/share"]
 
 _TARGET_LIB_DIRS = ["clang", "swift", "swift_static"]
 
+_EMBEDDED = "usr/lib/swift/embedded"
+
+_UNUSED_PREFIXES = (
+    "usr/bin/clangd",
+    "usr/bin/lldb",
+    "usr/bin/repl_swift",
+    "usr/bin/sourcekit-lsp",
+    "usr/bin/swift-build-sdk-interfaces",
+    "usr/lib/libLTO.",
+    "usr/lib/libSwiftSourceKit",
+    "usr/lib/liblldb.",
+    "usr/lib/libsourcekitd",
+    "usr/local/lib/python",
+    "usr/share/sourcekit-lsp",
+)
+
+def swift_linux_unused(paths):
+    """Returns the paths of LLDB, which needs a Python the archive does not hold, of the editor servers, of the Apple-only tools, and of the embedded standard library for other systems."""
+    return [
+        path
+        for path in paths
+        if path.startswith(_UNUSED_PREFIXES) or (path.startswith(_EMBEDDED + "/") and path.rpartition("/")[2].count("-") > 1 and "-linux-" not in path)
+    ]
+
+def _children(repository_ctx, directory):
+    return [directory + "/" + entry.basename for entry in repository_ctx.path(directory).readdir()]
+
+def _delete_unused(repository_ctx, target_only):
+    embedded = _children(repository_ctx, _EMBEDDED)
+    paths = embedded + [
+        path
+        for module in embedded
+        if module.endswith(".swiftmodule")
+        for path in _children(repository_ctx, module)
+    ]
+    if not target_only:
+        for directory in ["usr/bin", "usr/lib", "usr/local/lib", "usr/share"]:
+            paths.extend(_children(repository_ctx, directory))
+    for path in swift_linux_unused(paths):
+        repository_ctx.delete(path)
+
 _TARGET_ONLY_STUBS = SWIFT_LINUX_TOOLS + ["swift-driver", "swift-format", "swift-frontend"]
 
 def swift_target_only_stub(tool, cell):
     """Returns the script that stands in for one tool of a target-only repository and names why it cannot run."""
-    return "#!/bin/sh\necho '{tool}: the Swift toolchain of {cell} holds only its target runtime on a host of another cpu, so its tools are not fetched; run this action on a {cell} host.' >&2\nexit 1\n".format(
+    return "#!/bin/sh\necho '{tool}: the Swift toolchain of {cell} holds only its target runtime on this host, which cannot run its tools; run this action on a {cell} host.' >&2\nexit 1\n".format(
         tool = tool,
         cell = cell,
     )
@@ -129,7 +163,11 @@ SWIFT_HOST_LIBS = [
     "libzstd.so.1",
 ]
 
-def _swift_linux_impl(repository_ctx):
+def swift_linux_impl(repository_ctx):
+    """Unpacks the toolchain after looking up the host libraries, so a library repository that fails to fetch costs no download or extraction."""
+    host_libs = repository_ctx.path(repository_ctx.attr.libs.same_package_label("BUILD.bazel")).dirname.get_child("host_libs")
+    for lib in SWIFT_HOST_LIBS:
+        repository_ctx.watch(host_libs.get_child(lib))
     version = repository_ctx.attr.version
     prefix = "swift-{}-RELEASE-ubuntu22.04{}".format(version, "-aarch64" if repository_ctx.attr.cell == "linux_arm64" else "")
     fetch_pinned(
@@ -150,9 +188,9 @@ def _swift_linux_impl(repository_ctx):
             repository_ctx.file("usr/bin/" + tool, swift_target_only_stub(tool, repository_ctx.attr.cell), executable = True)
     elif not repository_ctx.path("usr/bin/llvm-strip").exists:
         repository_ctx.symlink("usr/bin/llvm-objcopy", "usr/bin/llvm-strip")
-    host_libs = repository_ctx.path(repository_ctx.attr.libs.same_package_label("BUILD.bazel")).dirname.get_child("host_libs")
+    _delete_unused(repository_ctx, target_only)
     for lib in SWIFT_HOST_LIBS:
-        repository_ctx.copy(host_libs.get_child(lib), "usr/lib/swift/linux/" + lib, watch_src = "yes")
+        repository_ctx.copy(host_libs.get_child(lib), "usr/lib/swift/linux/" + lib, watch_src = "no")
         if not target_only:
             repository_ctx.symlink("usr/lib/swift/linux/" + lib, "usr/lib/" + lib)
     if not repository_ctx.path("usr/bin/ld").exists:
@@ -162,14 +200,14 @@ def _swift_linux_impl(repository_ctx):
     return repository_ctx.repo_metadata(reproducible = True)
 
 swift_linux_repo = repository_rule(
-    implementation = _swift_linux_impl,
+    implementation = swift_linux_impl,
     attrs = {
         "cell": attr.string(mandatory = True, values = ["linux_arm64", "linux_x86_64"]),
         "libs": attr.label(mandatory = True, doc = "A file of the libraries repository whose `host_libs` are copied in for the tools to load."),
         "sha256": attr.string(mandatory = True),
-        "target_only": attr.bool(doc = "Keeps only the runtime, modules and clang resources a build for this cell reads, for a Linux host of the other cpu that cannot run the cell's tools; each tool is a script that fails naming that cause."),
+        "target_only": attr.bool(doc = "Keeps only the runtime, modules and clang resources a build for this cell reads, for a host that cannot run the cell's tools; each tool is a script that fails naming that cause."),
         "urls": attr.string_list(mandatory = True),
         "version": attr.string(mandatory = True),
     },
-    doc = "The sha256-pinned swift.org Ubuntu 22.04 toolchain, with the host libraries of its sysroot; target-only on a Linux host of the other cpu.",
+    doc = "The sha256-pinned swift.org Ubuntu 22.04 toolchain, with the host libraries of its sysroot; target-only on a host of another cell.",
 )

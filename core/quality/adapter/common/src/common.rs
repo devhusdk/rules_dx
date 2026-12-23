@@ -1,4 +1,4 @@
-use dx_path_core::host::Os;
+use dx_host::Os;
 use std::path::Path;
 
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
@@ -142,6 +142,64 @@ pub fn known<'input>(
             path: path.to_owned(),
             tool,
         })
+}
+
+fn exec_path(posix: &str) -> &str {
+    let below = posix
+        .rsplit_once("/execroot/")
+        .and_then(|(_, tail)| tail.split_once('/'))
+        .map_or(posix, |(_, rest)| rest);
+    below.strip_prefix("./").unwrap_or(below)
+}
+
+fn below_bin(exec_path: &str) -> Option<&str> {
+    let (_, output) = exec_path.strip_prefix("bazel-out/")?.split_once('/')?;
+    output.strip_prefix("bin/")
+}
+
+#[must_use]
+#[inline]
+pub fn checked_source<'input>(files: &[&'input str], path: &str) -> Option<&'input str> {
+    let posix = dx_path_core::posix_str(path);
+    let relative = exec_path(&posix);
+    [Some(posix.as_str()), Some(relative), below_bin(relative)]
+        .into_iter()
+        .flatten()
+        .find_map(|wanted| {
+            files
+                .iter()
+                .copied()
+                .find(|file| dx_path_core::posix_str(file) == wanted)
+        })
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum UnconfiguredPath {
+    BelowBin(String),
+    Source(String),
+}
+
+#[must_use]
+#[inline]
+pub fn unconfigured_path(path: &str) -> UnconfiguredPath {
+    let posix = dx_path_core::posix_str(path);
+    let relative = exec_path(&posix);
+    below_bin(relative).map_or_else(
+        || UnconfiguredPath::Source(relative.to_owned()),
+        |below| UnconfiguredPath::BelowBin(below.to_owned()),
+    )
+}
+
+#[must_use]
+#[inline]
+pub fn external_source(path: &str) -> bool {
+    let posix = dx_path_core::posix_str(path);
+    let relative = exec_path(&posix);
+    let below = below_bin(relative).unwrap_or(relative);
+    below.starts_with('/')
+        || dx_path_core::drive_rooted(below)
+        || below.starts_with("external/")
+        || below.starts_with("../")
 }
 
 #[inline]
@@ -393,12 +451,14 @@ pub fn numbered(
     line: &str,
     text: Option<&str>,
 ) -> Result<u64, ParseError> {
-    let number: i64 = text
-        .ok_or_else(|| missing(tool, what, line))?
-        .trim()
+    let number = text.ok_or_else(|| missing(tool, what, line))?.trim();
+    if number.is_empty() {
+        return Ok(0);
+    }
+    let parsed: i64 = number
         .parse()
         .map_err(|error| ParseError::shape(tool, format!("malformed {what}: {line}: {error}")))?;
-    Ok(number.max(1).unsigned_abs())
+    Ok(parsed.try_into().unwrap_or_default())
 }
 
 #[must_use]
@@ -426,6 +486,31 @@ pub fn finding(
             related: Vec::new(),
         },
     }
+}
+
+#[inline]
+pub fn unplaced(
+    tool: &'static str,
+    files: &[&str],
+    rule_id: String,
+    message: String,
+    severity: ToolSeverity,
+) -> Result<FileFinding, ParseError> {
+    let Some(file) = files.first() else {
+        return Err(ParseError::shape(
+            tool,
+            format!("no checked file to show this on: {message}"),
+        ));
+    };
+    Ok(finding(
+        tool,
+        file,
+        rule_id,
+        message,
+        severity,
+        TextPosition::FILE,
+        ColumnEncoding::Scalars,
+    ))
 }
 
 #[inline]
@@ -488,12 +573,6 @@ pub fn last_lines(output: &str) -> String {
         .and_then(|offset| joined.get(offset..))
         .filter(|tail| tail.len() < total);
     tail.map_or_else(|| joined.clone(), |tail| format!("...{tail}"))
-}
-
-#[must_use]
-#[inline]
-pub fn point(line: u64, column: u64) -> (TextPosition, Option<TextPosition>) {
-    (TextPosition { column, line }, None)
 }
 
 #[must_use]
@@ -613,22 +692,6 @@ fn rubocop_offense(
     checked: &str,
     off: &serde_json::Value,
 ) -> Result<FileFinding, ParseError> {
-    let line = off
-        .get("location")
-        .and_then(|line| line.get("line"))
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| ParseError::Shape {
-            detail: "missing line".to_owned(),
-            tool,
-        })?;
-    let col = off
-        .get("location")
-        .and_then(|location| location.get("column"))
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| ParseError::Shape {
-            detail: "missing column".to_owned(),
-            tool,
-        })?;
     let message = off
         .get("message")
         .and_then(|value| value.as_str())
@@ -656,27 +719,16 @@ fn rubocop_offense(
             });
         }
     };
-    if line == 0 || col == 0 {
-        return Err(ParseError::Shape {
-            detail: "positions must be nonzero".to_owned(),
-            tool,
-        });
-    }
-    let (start, end) = point(line, col);
-    Ok(FileFinding {
-        file: checked.to_owned(),
-        finding: Finding {
-            tool_id: tool.to_owned(),
-            rule_id: rule,
-            message,
-            severity,
-            start,
-            end,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
-    })
+    Ok(finding(
+        tool,
+        checked,
+        rule,
+        message,
+        severity,
+        off.get("location")
+            .map_or(TextPosition::FILE, json_position),
+        ColumnEncoding::Scalars,
+    ))
 }
 
 #[inline]
@@ -852,7 +904,7 @@ pub fn listed_paths(
             Spelling::Below(cwd) => known_relative(tool, files, cwd, path)?,
             Spelling::Exact => known(tool, files, path)?,
         };
-        findings.push(unformatted_at(tool, checked, 1, 1, ColumnEncoding::Scalars));
+        findings.push(unformatted_file(tool, checked));
     }
     Ok(findings)
 }
@@ -864,7 +916,6 @@ pub fn rewrite_format(
     code: Option<i32>,
     input: &[u8],
     file: &str,
-    encoding: ColumnEncoding,
 ) -> Result<Vec<FileFinding>, ParseError> {
     let _unused = as_text(tool, stdout)?;
     if code != Some(0i32) {
@@ -879,7 +930,7 @@ pub fn rewrite_format(
     if stdout == input {
         return Ok(Vec::new());
     }
-    Ok(vec![unformatted_at(tool, file, 1, 1, encoding)])
+    Ok(vec![unformatted_file(tool, file)])
 }
 
 #[inline]
@@ -894,17 +945,11 @@ pub fn json_text<'input>(
         .ok_or_else(|| ParseError::shape(tool, format!("missing {key}")))
 }
 
+#[must_use]
 #[inline]
-pub fn json_position(
-    tool: &'static str,
-    value: &serde_json::Value,
-    key: &str,
-) -> Result<u64, ParseError> {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_u64)
-        .map(|number| number.max(1))
-        .ok_or_else(|| ParseError::shape(tool, format!("missing {key}")))
+pub fn json_position(value: &serde_json::Value) -> TextPosition {
+    let number = |key: &str| value.get(key).and_then(serde_json::Value::as_u64);
+    TextPosition::reported(number("line"), number("column"))
 }
 
 #[inline]
@@ -941,15 +986,18 @@ fn unformatted(
     paths
         .iter()
         .map(|path| {
-            Ok(unformatted_at(
+            Ok(unformatted_file(
                 tool,
                 known_native_for(tool, files, path, os)?,
-                1,
-                1,
-                ColumnEncoding::Scalars,
             ))
         })
         .collect()
+}
+
+#[must_use]
+#[inline]
+pub fn unformatted_file(tool: &'static str, file: &str) -> FileFinding {
+    unformatted_at(tool, file, 0, 0, ColumnEncoding::Scalars)
 }
 
 #[must_use]
@@ -994,16 +1042,78 @@ pub fn strip_ansi(line: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use dx_path_core::host::Os;
+    use dx_host::Os;
     use std::path::Path;
 
     use super::{
-        FileFinding, ParseError, SHOWN_BYTES, SHOWN_LINES, Spelling, code_name, columned,
-        expect_harmless, extend_last, finding, known, known_native_for, known_relative, last_lines,
-        lines, located, missing, numbered, path_row_col, percent_decoded, prefixed, prefixed_for,
-        require_error, require_findings, row_col, uri_path,
+        FileFinding, ParseError, SHOWN_BYTES, SHOWN_LINES, Spelling, UnconfiguredPath,
+        checked_source, code_name, columned, expect_harmless, extend_last, external_source,
+        finding, json_position, known, known_native_for, known_relative, last_lines, lines,
+        located, missing, numbered, path_row_col, percent_decoded, prefixed, prefixed_for,
+        require_error, require_findings, row_col, unconfigured_path, unplaced, uri_path,
     };
-    use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+    use crate::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
+
+    #[test]
+    fn a_link_below_bin_is_the_checked_source_and_a_generated_file_is_none() {
+        let files = ["pkg/lib.rs", r"pkg\win.rs", "/s/lib.rs"];
+        for (path, checked) in [
+            ("pkg/lib.rs", Some("pkg/lib.rs")),
+            ("./pkg/lib.rs", Some("pkg/lib.rs")),
+            (r"pkg\lib.rs", Some("pkg/lib.rs")),
+            ("pkg/win.rs", Some(r"pkg\win.rs")),
+            ("/s/lib.rs", Some("/s/lib.rs")),
+            ("bazel-out/k8-fastbuild/bin/pkg/lib.rs", Some("pkg/lib.rs")),
+            (r"bazel-out\x64\bin\pkg\lib.rs", Some("pkg/lib.rs")),
+            ("/b/execroot/_main/pkg/lib.rs", Some("pkg/lib.rs")),
+            (
+                "/b/execroot/_main/bazel-out/k8-fastbuild/bin/pkg/lib.rs",
+                Some("pkg/lib.rs"),
+            ),
+            ("bazel-out/k8-fastbuild/bin/pkg/generated.rs", None),
+            ("bazel-out/k8-fastbuild/bin/other/pkg/lib.rs", None),
+            ("bazel-out/k8-fastbuild/bin/external/dep/pkg/lib.rs", None),
+            ("bazel-out/k8-fastbuild/testlogs/pkg/lib.rs", None),
+            ("external/dep/pkg/lib.rs", None),
+            ("other/pkg/lib.rs", None),
+        ] {
+            assert_eq!(checked_source(&files, path), checked, "{path}");
+        }
+    }
+
+    #[test]
+    fn an_unconfigured_path_does_not_name_the_configuration() {
+        let below = || UnconfiguredPath::BelowBin("pkg/x.rs".to_owned());
+        let source = || UnconfiguredPath::Source("pkg/x.rs".to_owned());
+        for (path, want) in [
+            ("bazel-out/k8-fastbuild/bin/pkg/x.rs", below()),
+            ("bazel-out/k8-opt-ST-1a2b/bin/pkg/x.rs", below()),
+            (r"bazel-out\x64\bin\pkg\x.rs", below()),
+            ("/b/execroot/_main/bazel-out/cfg/bin/pkg/x.rs", below()),
+            ("pkg/x.rs", source()),
+            ("/b/execroot/_main/pkg/x.rs", source()),
+        ] {
+            assert_eq!(unconfigured_path(path), want, "{path}");
+        }
+    }
+
+    #[test]
+    fn only_a_file_outside_the_workspace_is_external() {
+        for (path, external) in [
+            ("/rustc/abc/library/core/src/x.rs", true),
+            (r"C:\toolchain\x.rs", true),
+            ("external/dep/lib.rs", true),
+            ("../dep/lib.rs", true),
+            ("bazel-out/k8-fastbuild/bin/external/dep/lib.rs", true),
+            ("/b/execroot/_main/external/dep/lib.rs", true),
+            ("/b/execroot/_main/pkg/lib.rs", false),
+            ("bazel-out/k8-fastbuild/bin/pkg/generated.rs", false),
+            ("pkg/external/lib.rs", false),
+            ("clippy.toml", false),
+        ] {
+            assert_eq!(external_source(path), external, "{path}");
+        }
+    }
 
     #[test]
     fn a_line_that_is_not_known_to_be_harmless_is_an_error() {
@@ -1281,8 +1391,15 @@ mod tests {
     }
 
     #[test]
-    fn numbered_puts_a_position_outside_the_file_on_the_first_line() {
-        for (text, want) in [("-1", 1), ("0", 1), ("1", 1), ("7", 7)] {
+    fn numbered_reads_a_missing_or_negative_number_as_none() {
+        for (text, want) in [
+            ("", 0),
+            (" ", 0),
+            ("-1", 0),
+            ("0", 0),
+            ("7", 7),
+            (" 12 ", 12),
+        ] {
             assert_eq!(
                 numbered("elvis", "line", "l", Some(text)).expect("read"),
                 want,
@@ -1293,20 +1410,6 @@ mod tests {
 
     #[test]
     fn numbered_names_the_field_it_could_not_read() {
-        assert_eq!(
-            numbered("tsc", "line", "l", Some(" 12 ")).expect("read"),
-            12
-        );
-        assert_eq!(
-            numbered("tsc", "line", "l", Some(""))
-                .expect_err("empty")
-                .to_string(),
-            ParseError::shape(
-                "tsc",
-                "malformed line: l: cannot parse integer from empty string"
-            )
-            .to_string()
-        );
         assert_eq!(
             numbered("tsc", "line", "l", None)
                 .expect_err("absent")
@@ -1320,6 +1423,42 @@ mod tests {
             ParseError::shape("tsc", "malformed line: l: invalid digit found in string")
                 .to_string()
         );
+    }
+
+    #[test]
+    fn json_position_reads_absent_numbers_as_none() {
+        for (value, line, column) in [
+            (r#"{"line": 3, "column": 7}"#, 3, 7),
+            (r#"{"line": 3}"#, 3, 0),
+            (r#"{"line": null, "column": null}"#, 0, 0),
+            (r#"{"line": -1, "column": 0}"#, 0, 0),
+            ("null", 0, 0),
+        ] {
+            assert_eq!(
+                json_position(&serde_json::from_str(value).expect("json")),
+                TextPosition { column, line },
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_finding_without_a_file_is_shown_on_the_first_checked_file() {
+        let show = |files: &[&str]| {
+            unplaced(
+                "cue",
+                files,
+                "R1".to_owned(),
+                "import failed".to_owned(),
+                ToolSeverity::Error,
+            )
+        };
+        let found = show(&["/s/a.cue", "/s/b.cue"]).expect("shown");
+        assert_eq!(found.file, "/s/a.cue");
+        assert_eq!(found.finding.message, "import failed");
+        assert_eq!(found.finding.place(), Place::File);
+        let error = show(&[]).expect_err("nothing was checked");
+        assert!(error.to_string().contains("import failed"), "{error}");
     }
 
     #[test]
@@ -1598,9 +1737,29 @@ mod tests {
         let diff = b"--- a/x.go.orig\n+++ x.go\n@@ -1 +1 @@\n-a\n+b\n";
         let findings = super::diff_format("t", diff, Some(0i32), &["x.go"], super::DiffExit::Zero)
             .expect("parsed");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].file, "x.go");
-        assert_eq!(findings[0].finding.message, "file is not formatted");
+        assert_eq!(findings, [super::unformatted_file("t", "x.go")]);
+    }
+
+    #[test]
+    fn an_unformatted_file_is_a_finding_on_the_file() {
+        let found = super::unformatted_file("t", "x.go");
+        assert_eq!(found.file, "x.go");
+        assert_eq!(found.finding.message, "file is not formatted");
+        assert_eq!(found.finding.severity, ToolSeverity::Warning);
+        assert_eq!(found.finding.place(), Place::File);
+    }
+
+    #[test]
+    fn rewrite_format_reports_a_file_the_tool_would_change() {
+        for (input, want) in [
+            ("a = 1\n", vec![]),
+            ("a  =  1\n", vec![super::unformatted_file("t", "x.py")]),
+        ] {
+            let found =
+                super::rewrite_format("t", b"a = 1\n", Some(0i32), input.as_bytes(), "x.py")
+                    .expect("parsed");
+            assert_eq!(found, want, "{input}");
+        }
     }
 
     #[test]
@@ -1639,13 +1798,7 @@ mod tests {
         let findings =
             super::listed_paths("t", listed, Some(1i32), &["x.go"], &[], Spelling::Exact)
                 .expect("parsed");
-        assert_eq!(findings.len(), 1);
-        assert_eq!(findings[0].file, "x.go");
-        assert_eq!(findings[0].finding.message, "file is not formatted");
-        assert_eq!(
-            findings[0].finding.start,
-            TextPosition { line: 1, column: 1 }
-        );
+        assert_eq!(findings, [super::unformatted_file("t", "x.go")]);
         assert!(matches!(
             super::listed_paths("t", b"y.go\n", Some(1i32), &["x.go"], &[], Spelling::Exact),
             Err(ParseError::UnknownFile { path, .. }) if path == "y.go"

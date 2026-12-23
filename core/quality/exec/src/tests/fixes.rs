@@ -1,10 +1,13 @@
 use super::{command, fix, plan, run_plan, running, stage, step, temp};
 use crate::engine::ExecError;
 use crate::execute;
-use crate::schema::{Capture, CleanReport, Convergence, FixGroup, PathTool};
+use crate::schema::{
+    Capture, CleanReport, Convergence, FILES, FixGroup, PathTool, Report, Results, SCRATCH,
+};
 use alloc::collections::BTreeMap;
 use dx_testing::fake_tool;
 use std::env;
+use std::fs;
 
 #[test]
 fn a_match_newlines_fix_keeps_a_file_without_carriage_returns_without_them() {
@@ -58,6 +61,46 @@ fn a_fixer_whose_jvm_did_not_start_fails_the_stage() {
         err.0,
         "fake: the JVM did not start: Error occurred during initialization of VM\nUnable to load lib/modules"
     );
+}
+
+#[test]
+fn a_fixer_that_crashed_fails_the_stage_and_one_that_refused_keeps_the_file() {
+    let mut cases = vec![
+        ("crash", &[0, 1][..], Report::None, false),
+        ("crash", &[0, 1], Report::Files, false),
+        ("crash", &[0, 1], Report::Json, true),
+        ("crash", &[0, 2], Report::None, true),
+        ("error", &[0, 70], Report::Json, false),
+        ("error", &[0, 70], Report::Files, true),
+        ("error", &[0, 1], Report::None, true),
+        ("panic", &[0, 2], Report::None, true),
+        ("fatal", &[0, 2], Report::None, true),
+        ("bogus", &[0, 1, 2], Report::None, true),
+        ("bogus", &[0, 64], Report::None, false),
+    ];
+    if cfg!(unix) {
+        cases.push(("abort", &[0], Report::None, true));
+    }
+    for (index, (mode, codes, report, crashed)) in cases.into_iter().enumerate() {
+        let root = temp(&format!("fixer_crash_{index}"));
+        let mut failing = fix(mode, 24_000);
+        failing.results = Results {
+            codes: codes.to_vec(),
+            phrases: Vec::new(),
+            report,
+        };
+        let mut only = stage(&["a.toml"], Some(failing));
+        only.checks = Vec::new();
+        let planned = plan(&root, &[("a.toml", "low")], vec![only]);
+        let changed = execute(&planned, &root, &root, dx_test_wait::time_left(), None)
+            .map(|capture| capture.changed);
+        let label = format!("{mode} {codes:?} {report:?}: {changed:?}");
+        assert_eq!(changed.is_err(), crashed, "{label}");
+        assert!(
+            changed.is_err() || changed == Ok(BTreeMap::new()),
+            "{label}"
+        );
+    }
 }
 
 #[test]
@@ -142,35 +185,248 @@ fn a_fix_is_captured_and_checked_again() {
 }
 
 #[test]
-fn a_fix_that_flips_back_is_an_oscillation() {
-    let root = temp("flip");
-    let plan = plan(
-        &root,
-        &[("a.toml", "A")],
-        vec![stage(&["a.toml"], Some(fix("flip", 24_000)))],
-    );
-    let capture = run_plan(&root, &plan);
-    assert_eq!(capture.convergence, Convergence::Oscillation);
-    assert_eq!(capture.rounds, 2);
-    assert!(capture.changed.is_empty());
+fn rounds_end_stable_oscillating_or_at_the_limit() {
+    for (name, modes, limit, before, after, rounds, convergence) in [
+        (
+            "nothing to fix",
+            &["upper"][..],
+            4,
+            "LOW",
+            "LOW",
+            1,
+            Convergence::Stable,
+        ),
+        (
+            "settled",
+            &["upper"],
+            4,
+            "low",
+            "LOW",
+            2,
+            Convergence::Stable,
+        ),
+        (
+            "back at the source",
+            &["flip"],
+            4,
+            "A",
+            "A",
+            2,
+            Convergence::Oscillation,
+        ),
+        (
+            "back at the source within one round",
+            &["flip", "flip"],
+            4,
+            "A",
+            "A",
+            1,
+            Convergence::Oscillation,
+        ),
+        (
+            "back at an earlier round",
+            &["upper", "flip"],
+            4,
+            "low",
+            "LOW!",
+            3,
+            Convergence::Oscillation,
+        ),
+        (
+            "a new text every round",
+            &["append"],
+            4,
+            "A",
+            "A!!!!",
+            4,
+            Convergence::IterationLimit,
+        ),
+        (
+            "a change in the only round",
+            &["upper"],
+            1,
+            "low",
+            "LOW",
+            1,
+            Convergence::IterationLimit,
+        ),
+    ] {
+        let root = temp("rounds");
+        let stages = modes
+            .iter()
+            .map(|mode| stage(&["a.toml"], Some(fix(mode, 24_000))))
+            .collect();
+        let mut planned = plan(&root, &[("a.toml", before)], stages);
+        planned.max_rounds = limit;
+        let capture = run_plan(&root, &planned);
+        let text = capture.changed.get("a.toml").map_or(before, String::as_str);
+        assert_eq!(
+            (text, capture.rounds, capture.convergence),
+            (after, rounds, convergence),
+            "{name}"
+        );
+    }
 }
 
 #[test]
-fn a_rejected_batch_retries_each_file_alone() {
-    let root = temp("single");
-    let plan = plan(
+fn a_file_that_never_settles_keeps_no_other_file_from_its_fix() {
+    let root = temp("settles");
+    let stages = vec![
+        stage(&["a.toml", "b.toml"], Some(fix("upper", 24_000))),
+        stage(&["b.toml"], Some(fix("append", 24_000))),
+    ];
+    let capture = run_plan(
         &root,
-        &[("a.toml", "a"), ("b.toml", "b")],
-        vec![stage(&["a.toml", "b.toml"], Some(fix("single", 24_000)))],
+        &plan(&root, &[("a.toml", "low"), ("b.toml", "b")], stages),
     );
-    let capture = run_plan(&root, &plan);
+    assert_eq!(
+        (capture.rounds, capture.convergence),
+        (4, Convergence::IterationLimit)
+    );
     assert_eq!(
         capture.changed,
         BTreeMap::from([
-            ("a.toml".to_owned(), "A".to_owned()),
-            ("b.toml".to_owned(), "B".to_owned())
+            ("a.toml".to_owned(), "LOW".to_owned()),
+            ("b.toml".to_owned(), "B!!!!".to_owned()),
         ])
     );
+}
+
+#[test]
+fn a_later_round_fixes_only_the_files_that_changed() {
+    let root = temp("later_round");
+    let mut one_file = fix("single", 24_000);
+    one_file.results.codes = vec![0];
+    one_file.clean_report = CleanReport::Blank;
+    let mut first = stage(&["a.toml", "b.toml"], Some(one_file));
+    first.checks = vec![step(running(vec![
+        fake_tool(),
+        "echo".to_owned(),
+        String::new(),
+    ]))];
+    let second = stage(&["a.toml"], Some(fix("upper", 24_000)));
+    let capture = run_plan(
+        &root,
+        &plan(
+            &root,
+            &[("a.toml", "low"), ("b.toml", "kept")],
+            vec![first, second],
+        ),
+    );
+    assert_eq!(
+        (capture.rounds, capture.convergence),
+        (2, Convergence::Stable)
+    );
+    assert_eq!(
+        capture.changed,
+        BTreeMap::from([("a.toml".to_owned(), "LOW".to_owned())])
+    );
+}
+
+#[test]
+fn a_refused_fix_never_reaches_the_file() {
+    for (name, sources, want) in [
+        (
+            "each file of a refused batch is fixed again from its source",
+            &[("a.toml", "a"), ("b.toml", "b")][..],
+            &[("a.toml", "a!"), ("b.toml", "b!")][..],
+        ),
+        (
+            "a file that is refused again alone",
+            &[("a.toml", "a"), ("b.toml", "refused")],
+            &[("a.toml", "a!")],
+        ),
+        ("the only file", &[("a.toml", "refused")], &[]),
+    ] {
+        let root = temp("refused");
+        let files: Vec<&str> = sources.iter().map(|source| source.0).collect();
+        let mut planned = plan(
+            &root,
+            sources,
+            vec![stage(&files, Some(fix("append", 24_000)))],
+        );
+        planned.max_rounds = 1;
+        let changed: Vec<(String, String)> =
+            run_plan(&root, &planned).changed.into_iter().collect();
+        let owned: Vec<(String, String)> = want
+            .iter()
+            .map(|&(path, text)| (path.to_owned(), text.to_owned()))
+            .collect();
+        assert_eq!(changed, owned, "{name}");
+    }
+}
+
+#[test]
+fn a_fixer_that_writes_bytes_that_are_not_utf8_fails_the_stage() {
+    let err = noisy_fix_run("binary", false, &[]).expect_err("not UTF-8");
+    assert!(
+        err.0.starts_with("fake: fixed file is not UTF-8: "),
+        "{}",
+        err.0
+    );
+}
+
+#[test]
+fn a_fixer_that_cannot_start_or_loses_the_file_fails_the_stage() {
+    let root = temp("lost_fix");
+    let absent = root.join("absent-tool").to_str().expect("utf8").to_owned();
+    for (command, wanted) in [
+        (running(vec![absent, FILES.to_owned()]), "fake: spawn: "),
+        (command("delete"), "fake: re-read fixed file: "),
+    ] {
+        let mut broken = fix("upper", 24_000);
+        broken.command = command;
+        let mut only = stage(&["a.toml"], Some(broken));
+        only.checks = Vec::new();
+        let planned = plan(&root, &[("a.toml", "low")], vec![only]);
+        let err = execute(&planned, &root, &root, dx_test_wait::time_left(), None)
+            .expect_err("the fix failed");
+        assert!(err.0.starts_with(wanted), "{}", err.0);
+    }
+}
+
+#[test]
+fn a_clean_stage_still_fixes_what_another_stage_changed() {
+    for (name, first, second, before, rounds, after) in [
+        (
+            "an earlier stage in round one",
+            "upper",
+            "flip",
+            "low",
+            1,
+            "LOW!",
+        ),
+        (
+            "a later stage, seen in round two",
+            "flip",
+            "upper",
+            "low",
+            2,
+            "LOW!",
+        ),
+        ("no other stage", "upper", "flip", "LOW", 1, "LOW"),
+    ] {
+        let root = temp("clean_stage");
+        let stages = [first, second]
+            .into_iter()
+            .map(|mode| {
+                let mut fixer = fix(mode, 24_000);
+                let mut only = stage(&["a.toml"], None);
+                if mode == "flip" {
+                    fixer.clean_report = CleanReport::Blank;
+                    let argv = vec![fake_tool(), "echo".to_owned(), String::new()];
+                    only.checks = vec![step(running(argv))];
+                }
+                only.fix = Some(fixer);
+                only
+            })
+            .collect();
+        let mut planned = plan(&root, &[("a.toml", before)], stages);
+        planned.max_rounds = rounds;
+        let capture = run_plan(&root, &planned);
+        let text = capture.changed.get("a.toml").map_or(before, String::as_str);
+        assert_eq!(text, after, "{name}");
+    }
 }
 
 #[test]
@@ -179,12 +435,12 @@ fn each_fix_group_takes_only_the_batch_files_it_names() {
     let mut grouped = fix("upper", 24_000);
     grouped.groups = vec![
         FixGroup {
-            command: command("upper"),
-            files: vec!["a.toml".to_owned()],
-        },
-        FixGroup {
             command: command("single"),
             files: vec!["b.toml".to_owned(), "c.toml".to_owned()],
+        },
+        FixGroup {
+            command: command("upper"),
+            files: vec!["a.toml".to_owned()],
         },
     ];
     let names = ["a.toml", "b.toml", "c.toml", "d.toml"];
@@ -306,4 +562,51 @@ fn a_stage_without_check_runs_still_fixes() {
         capture.changed,
         BTreeMap::from([("a.toml".to_owned(), "LOW".to_owned())])
     );
+}
+
+#[test]
+fn a_config_that_is_also_checked_stays_staged_for_the_files_fixed_without_it() {
+    let copy = || {
+        running(vec![
+            fake_tool(),
+            "copy".to_owned(),
+            format!("{SCRATCH}/cfg.toml"),
+            FILES.to_owned(),
+        ])
+    };
+    let mut one_by_one = fix("copy", 24_000);
+    one_by_one.command = copy();
+    one_by_one.results.codes = vec![0, 64];
+    let mut grouped = fix("upper", 24_000);
+    grouped.groups = vec![
+        FixGroup {
+            command: copy(),
+            files: vec!["z.toml".to_owned()],
+        },
+        FixGroup {
+            command: command("upper"),
+            files: vec!["cfg.toml".to_owned()],
+        },
+    ];
+    for (name, fixer, config_after) in [
+        ("per_file_fallback", one_by_one, "low"),
+        ("later_round", grouped, "LOW"),
+    ] {
+        let root = temp(name);
+        let config = root.join("cfg.toml");
+        fs::write(&config, "low").expect("config");
+        let mut only = stage(&["cfg.toml", "z.toml"], Some(fixer));
+        only.checks = Vec::new();
+        only.tool_files = vec![(
+            "cfg.toml".to_owned(),
+            config.to_str().expect("utf8").to_owned(),
+        )];
+        let texts = [("cfg.toml", "low"), ("z.toml", "old")];
+        let capture = run_plan(&root, &plan(&root, &texts, vec![only]));
+        let after = |file: &str| capture.changed.get(file).map_or("low", String::as_str);
+        assert_eq!(capture.convergence, Convergence::Stable, "{name}");
+        assert_eq!(after("cfg.toml"), config_after, "{name}");
+        assert_eq!(after("z.toml"), config_after, "{name}");
+        assert!(capture.changed.contains_key("z.toml"), "{name}");
+    }
 }

@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:common.bzl", "collect_compile_info", "framework_preprocessor_symbols", "is_core_framework", "is_standard_framework")
 load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
-load("//core:resources.bzl", "dx_heavy_resources")
+load("//core:resources.bzl", "dx_node_resources")
 load("//core/quality:sources.bzl", "forwarded_upstream", "language_helper_admits", "single_target")
 load(":tfm.bzl", "merged_tfm_info")
 
@@ -133,7 +133,7 @@ def _fsc_impl(target, ctx):
         inputs = inputs,
         outputs = [log, status],
         env = {"DOTNET_CLI_HOME": runtime.dirname},
-        resource_set = dx_heavy_resources,
+        resource_set = dx_node_resources,
         toolchain = _TOOLCHAIN,
     )
     return [FscInfo(logs = [log], statuses = [status], tfms = [tfm])]

@@ -1,7 +1,7 @@
 package main;
 
 use strict;
-use warnings;
+use warnings FATAL => 'all';
 
 our $VERSION = '1.0';
 use English qw(-no_match_vars);

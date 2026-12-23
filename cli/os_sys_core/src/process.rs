@@ -187,11 +187,73 @@ pub fn die_with_parent(signo: i32) -> io::Result<()> {
 #[must_use]
 #[inline]
 pub fn stat_start(stat: &[u8]) -> Option<&[u8]> {
+    stat_fields(stat)?.nth(19)
+}
+
+#[cfg(target_os = "linux")]
+fn stat_fields(stat: &[u8]) -> Option<impl Iterator<Item = &[u8]>> {
     let close = stat.iter().rposition(|&byte| byte == b')')?;
-    stat.get(close.saturating_add(1)..)?
-        .split(u8::is_ascii_whitespace)
-        .filter(|field| !field.is_empty())
-        .nth(19)
+    let fields = stat.get(close.saturating_add(1)..)?;
+    Some(
+        fields
+            .split(u8::is_ascii_whitespace)
+            .filter(|field| !field.is_empty()),
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn stat_is_zombie(stat: &[u8]) -> bool {
+    stat_fields(stat).is_some_and(|mut fields| {
+        fields.next() == Some(b"Z") && matches!(fields.nth(16), Some(b"0" | b"1"))
+    })
+}
+
+#[cfg(target_os = "linux")]
+#[must_use]
+#[inline]
+pub fn zombie(pid: u32) -> bool {
+    fs::read(format!("/proc/{pid}/stat")).is_ok_and(|stat| stat_is_zombie(&stat))
+}
+
+#[cfg(target_os = "linux")]
+fn zombies_of_ended_group(pgid: i32) -> Option<Vec<u32>> {
+    let mut zombies = Vec::new();
+    for entry in fs::read_dir("/proc").ok()?.flatten() {
+        let Some(member) = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse::<i32>().ok())
+            .filter(|&member| group_of(member).is_ok_and(|group| group == pgid))
+            .and_then(|member| u32::try_from(member).ok())
+        else {
+            continue;
+        };
+        if !zombie(member) {
+            return None;
+        }
+        zombies.push(member);
+    }
+    Some(zombies)
+}
+
+#[cfg(target_os = "linux")]
+fn only_zombies(pgid: i32) -> bool {
+    let Some(first) = zombies_of_ended_group(pgid).filter(|zombies| !zombies.is_empty()) else {
+        return false;
+    };
+    zombies_of_ended_group(pgid)
+        .is_some_and(|second| second.iter().all(|member| first.contains(member)))
+}
+
+#[cfg(not(target_os = "linux"))]
+const fn only_zombies(_pgid: i32) -> bool {
+    false
+}
+
+#[must_use]
+#[inline]
+pub fn group_running(pgid: i32) -> bool {
+    pgid > 1i32 && probe(pgid.saturating_neg()) == Presence::Reachable && !only_zombies(pgid)
 }
 
 #[cfg(target_os = "linux")]

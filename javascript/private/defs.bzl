@@ -132,7 +132,7 @@ def javascript_wasm_bindgen_library(name, bindgen, deps = None, visibility = Non
         bindgen = bindgen,
         deps = deps or [],
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )
 
 def javascript_binary_rejection(kwargs):
@@ -190,7 +190,7 @@ def javascript_bench(name, *, srcs, main = None, node_modules, data = None, args
         data = list(data or []) + [node_modules],
         args = ["$(rootpath %s)" % _source_label(main or srcs[0])] + list(args or []),
         tags = merge_tags(tags, "dx-bench"),
-        **with_default_size(kwargs)
+        **with_default_size(kwargs),
     )
 
 def javascript_fuzz_test(name, *, srcs, main = None, node_modules, data = None, visibility = None, tags = None, **kwargs):
@@ -209,5 +209,5 @@ def javascript_fuzz_test(name, *, srcs, main = None, node_modules, data = None, 
             "data": [":" + name + "_bin", node_modules] + list(srcs) + list(data or []),
             "fixed_args": fixed_args,
         },
-        **kwargs
+        **kwargs,
     )

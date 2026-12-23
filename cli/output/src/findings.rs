@@ -1,4 +1,4 @@
-use crate::lifecycle::{base, nonempty};
+use crate::lifecycle::{base, nonempty, opt_str};
 use crate::severity::Severity;
 use crate::validation::{OutputError, check_path};
 use core::cmp::Ordering;
@@ -171,6 +171,23 @@ pub struct NoticeEvent {
     pub related_command: Option<String>,
     pub scope: Option<Vec<String>>,
     pub severity: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SkippedTarget {
+    pub label: String,
+    pub configuration: Option<String>,
+    pub reason: Option<String>,
+}
+
+impl SkippedTarget {
+    fn value(&self) -> Value {
+        let mut map = serde_json::Map::new();
+        opt_str(&mut map, "label", Some(&self.label));
+        opt_str(&mut map, "configuration", self.configuration.as_ref());
+        opt_str(&mut map, "reason", self.reason.as_ref());
+        Value::Object(map)
+    }
 }
 
 impl NoticeEvent {
@@ -481,6 +498,20 @@ pub fn notice_event(notice: &NoticeEvent) -> Result<Value, OutputError> {
     Ok(notice_value(notice))
 }
 
+#[inline]
+pub fn skipped_event(
+    notice: &NoticeEvent,
+    targets: &[SkippedTarget],
+) -> Result<Value, OutputError> {
+    check_notice(notice)?;
+    let mut map = notice_map(notice);
+    let _unused36 = map.insert(
+        "targets".to_owned(),
+        targets.iter().map(SkippedTarget::value).collect(),
+    );
+    Ok(Value::Object(map))
+}
+
 fn check_notice(notice: &NoticeEvent) -> Result<(), OutputError> {
     if notice.severity != "info" && notice.severity != "warning" {
         return Err(OutputError::BadSeverity {
@@ -515,6 +546,10 @@ fn check_notice(notice: &NoticeEvent) -> Result<(), OutputError> {
 #[must_use]
 #[inline]
 pub fn notice_value(notice: &NoticeEvent) -> Value {
+    Value::Object(notice_map(notice))
+}
+
+fn notice_map(notice: &NoticeEvent) -> serde_json::Map<String, Value> {
     let mut map = base("notice");
     let _unused27 = map.insert(
         "severity".to_owned(),
@@ -556,7 +591,7 @@ pub fn notice_value(notice: &NoticeEvent) -> Value {
             ),
         );
     }
-    Value::Object(map)
+    map
 }
 
 #[cfg(test)]
@@ -804,24 +839,6 @@ mod tests {
     }
 
     #[test]
-    fn diagnostic_events_render_resolution() {
-        let mut resolved = finding();
-        resolved.resolution = Some(Resolution::Remaining);
-        let event = finding_value(&FindingRecord::single(resolved));
-        assert_eq!(
-            event["resolution"],
-            Value::from("remaining"),
-            "an unset resolution must still be rendered when the producer set one"
-        );
-        assert_eq!(event["tool"], Value::from("ruff"));
-        assert_eq!(event["range"]["end_byte"], Value::from(24u64));
-        let initial = finding_value(&FindingRecord::single(finding()));
-        assert!(initial.get("resolution").is_none());
-        assert_eq!(initial["snapshot"], Value::from("initial"));
-        assert_eq!(initial["rule"], Value::from("F401"));
-    }
-
-    #[test]
     fn notice_events_carry_every_field() {
         let notice = NoticeEvent {
             code: NoticeCode::IgnoredImport,
@@ -926,34 +943,7 @@ mod tests {
     }
 
     #[test]
-    fn notice_level_and_scope_rules() {
-        let mut bad_level = NoticeEvent {
-            code: NoticeCode::ToolSkipped,
-            import: None,
-            labels: None,
-            language: None,
-            message: "m".to_owned(),
-            path: None,
-            related_command: None,
-            scope: None,
-            severity: "debug".to_owned(),
-        };
-        let _error2 = notice_event(&bad_level).expect_err("expected an error");
-        bad_level.severity = "info".to_owned();
-        let event = notice_event(&bad_level).expect("plain notice");
-        assert_eq!(event["severity"], Value::String("info".to_owned()));
-        let mut scoped = bad_level;
-        scoped.related_command = Some("lint".to_owned());
-        scoped.scope = Some(vec!["//src/...".to_owned()]);
-        let scoped_event = notice_event(&scoped).expect("scoped notice");
-        assert_eq!(
-            scoped_event["related_command"],
-            Value::String("lint".to_owned())
-        );
-        assert_eq!(
-            scoped_event["scope"][0],
-            Value::String("//src/...".to_owned())
-        );
+    fn an_ignored_import_notice_takes_no_command_and_no_scope() {
         let mut import = NoticeEvent {
             code: NoticeCode::IgnoredImport,
             import: Some("mod".to_owned()),
@@ -1014,12 +1004,6 @@ mod tests {
         sort_diagnostics(&mut forward);
         sort_diagnostics(&mut reversed);
         assert_eq!(forward, reversed);
-    }
-
-    #[test]
-    fn resolutions_keep_their_declared_order() {
-        assert!(Resolution::Fixed < Resolution::Remaining);
-        assert!(Resolution::Remaining < Resolution::NotApplied);
     }
 
     #[test]

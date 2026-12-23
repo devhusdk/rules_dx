@@ -1,7 +1,7 @@
 load("//core:platform_key.bzl", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml:defs.bzl", "ocaml_dune_library", "ocaml_module", "ocaml_test")
-load("//ocaml/tests:defs_tests.bzl", "ocaml_dune_not_cc_test", "ocaml_dune_runs_dx_test")
+load("//ocaml/tests:defs_tests.bzl", "ocaml_dune_compiler_headers_test", "ocaml_dune_not_cc_test", "ocaml_dune_runs_dx_test")
 load("//ocaml/tests/fixtures/native:defs.bzl", "sys_cell_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 
@@ -35,6 +35,12 @@ ocaml_dune_library(
 
 ocaml_dune_runs_dx_test(
     name = "farewell_runs_dx_test",
+    target_under_test = ":farewell",
+)
+
+ocaml_dune_compiler_headers_test(
+    name = "farewell_compiler_headers_test",
+    target_compatible_with = ["@platforms//os:linux"],
     target_under_test = ":farewell",
 )
 
@@ -76,7 +82,7 @@ rebuilt_identical_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

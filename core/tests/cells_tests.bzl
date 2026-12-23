@@ -4,7 +4,7 @@ load("//core:cells.bzl", "cell_cases", "cell_setting", "compat_cases", "tool_cas
 load("//core:pins_data.bzl", "PINS")
 load("//core:platform_key.bzl", "arch_name", "except_on", "on_os", "on_windows", "only_on", "path_list_separator", "platform_constraints", "platform_cpu", "platform_key", "target_is_macos", "target_is_windows")
 load("//core/modules:cuda.bzl", "CUDA_CELLS")
-load("//core/modules:platforms.bzl", "CPU_CONSTRAINTS", "HOST_PLATFORMS", "OS_CONSTRAINTS", "PLATFORMS")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
 load("//erlang/private/toolchain:pins.bzl", erlang_cells = "CELLS")
@@ -73,7 +73,6 @@ def _checks():
         expect_equal("path_list_separator is semicolon on windows and colon elsewhere", [path_list_separator(windows) for windows in [True, False]], [";", ":"]),
         expect_equal("arch_name maps aarch64 to arm64 and spells x86_64 as given", [arch_name("aarch64"), arch_name("x86_64"), arch_name("x86_64", "amd64"), arch_name("riscv64")], ["arm64", "x86_64", "amd64", ""]),
         expect_equal("target_is_macos reads the macos attr", [target_is_macos(_fake_ctx("_macos", held)) for held in [True, False]], [True, False]),
-        expect_equal("host constraints come from the os and cpu tables", {k: platform_constraints(k) for k in HOST_PLATFORMS}, {k: OS_CONSTRAINTS[PLATFORMS[k]["os"]] + [CPU_CONSTRAINTS[PLATFORMS[k]["cpu"]]] for k in HOST_PLATFORMS}),
     ]
 
 def _fake_ctx(attr_name, held):

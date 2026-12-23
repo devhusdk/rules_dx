@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#134, bazelbuild/rules_rust#4540
+Why: `--@rules_rust//rust/settings:transitive_srcs_in_inputs=true` gives `Rustc` and `RustcMetadata` the sources of every transitive non-proc-macro dependency that exports macros as inputs, and `cargo_dep_env` sets the new `DepInfo.transitive_srcs`. A `rust_library` with `exports_macros = False` and no `proc_macro_deps` stays out, since rustc never reads the source of a crate whose macros it does not expand. When `format_args!` expands inside a dependency's `macro_rules!`, rustc reads that dependency's source to place the format string spans, and the spans reach the crate's SVH; without the files as inputs a sandboxed or remote build writes a different crate from a local one under the same action key. The setting is off by default; the rules_dx Rust preset turns it on
 diff --git a/cargo/private/cargo_dep_env.bzl b/cargo/private/cargo_dep_env.bzl
 index b3b0a20..d02dc82 100644
 --- a/cargo/private/cargo_dep_env.bzl
@@ -151,7 +152,7 @@ diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
 index d84cdac..61e835f 100644
 --- a/rust/private/toolchain.bzl
 +++ b/rust/private/toolchain.bzl
-@@ -659,6 +659,7 @@ def _rust_toolchain_impl(ctx):
+@@ -695,6 +695,7 @@ def _rust_toolchain_impl(ctx):
          _cc_common_supports_path_mapping = ctx.attr._cc_common_supports_path_mapping[BuildSettingInfo].value,
          _experimental_use_coverage_metadata_files = ctx.attr._experimental_use_coverage_metadata_files[BuildSettingInfo].value,
          _toolchain_generated_sysroot = ctx.attr._toolchain_generated_sysroot[BuildSettingInfo].value,
@@ -159,7 +160,7 @@ index d84cdac..61e835f 100644
          _incompatible_do_not_include_data_in_compile_data = ctx.attr._incompatible_do_not_include_data_in_compile_data[IncompatibleFlagInfo].enabled,
          _incompatible_do_not_include_transitive_data_in_compile_inputs = ctx.attr._incompatible_do_not_include_transitive_data_in_compile_inputs[IncompatibleFlagInfo].enabled,
          _no_std = no_std,
-@@ -1003,6 +1004,10 @@ rust_toolchain = rule(
+@@ -1044,6 +1045,10 @@ rust_toolchain = rule(
                  "This flag is only relevant when used together with --@rules_rust//rust/settings:toolchain_generated_sysroot."
              ),
          ),

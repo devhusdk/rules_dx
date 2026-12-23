@@ -2,6 +2,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 load("@rules_dx//rust:defs.bzl", "rust_fuzz_test")
 load("//core:platform_key.bzl", "platform_constraints")
+load("//rust/tests:fuzz_crt_tests.bzl", "fuzz_crt_tests")
 load("//rust/tests:fuzz_link_tests.bzl", "fuzz_link_tests")
 
 package(
@@ -28,8 +29,14 @@ dx_fuzz_run_test(
     target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
+fuzz_crt_tests(
+    name = "parse_fuzz_crt",
+    fuzz_target = ":parse_fuzz",
+    seed = "corpus/planted",
+)
+
 real_source_target(
-    name = "corpus_toml",
+    name = "corpus_sources",
     testonly = True,
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],

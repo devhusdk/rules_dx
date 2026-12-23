@@ -6,7 +6,6 @@ use super::workflow::{
 };
 use super::{FileKind, ScaffoldFile, with_header};
 use crate::AdoptError;
-use crate::DX_VERSION;
 use crate::Ownership;
 use crate::SourceTree;
 use crate::families;
@@ -25,11 +24,11 @@ pub const GITHUB_SETTINGS_STEPS: [&str; 5] = [
 
 pub(crate) const ENVRC_CONTENT: &str = concat!(
     "# Puts the managed bin on PATH. Reloads when `dx sync` selects a new setup.\n",
-    "PATH_add .dx/local/bin\n",
-    "watch_file .dx/local/current\n",
+    "PATH_add .cache/dx/bin\n",
+    "watch_file .cache/dx/current\n",
 );
 
-pub(crate) const BAZELIGNORE_LINES: [&str; 1] = [".dx/local"];
+pub(crate) const BAZELIGNORE_LINES: [&str; 1] = [".cache/dx"];
 
 const GITATTRIBUTES_CONTENT: &str = concat!(
     "* text=auto eol=lf\n",
@@ -67,12 +66,6 @@ pub(crate) fn bazelignore_content() -> String {
     format!("{}\n", BAZELIGNORE_LINES.join("\n"))
 }
 
-#[must_use]
-#[inline]
-pub fn render_consumer_module_setup() -> String {
-    format!("bazel_dep(name = \"rules_dx\", version = \"{DX_VERSION}\")\n")
-}
-
 #[inline]
 pub(crate) fn validate_init_module(module_name: &str) -> Result<String, AdoptError> {
     let module = if module_name.is_empty() {
@@ -103,7 +96,7 @@ pub fn bazelignore_covers_dx(text: &str) -> bool {
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
         .map(|line| line.strip_prefix("./").unwrap_or(line))
         .map(|line| line.strip_suffix('/').unwrap_or(line))
-        .any(|line| line == state::DX_DIR || line == state::LOCAL_DIR)
+        .any(|line| line == state::CACHE_DIR || line == state::LOCAL_DIR)
 }
 
 #[inline]
@@ -125,18 +118,18 @@ pub fn plan_init_files_at(
 ) -> Result<Vec<ScaffoldFile>, AdoptError> {
     let provider = ci.unwrap_or_else(|| CiProvider::detect(root));
     let tree = SourceTree::settled(root);
-    let (branch, extensions, tools) = if root.is_dir() {
+    let branch = if provider == CiProvider::Github && root.is_dir() {
+        detect_default_branch(root)
+    } else {
+        DEFAULT_BRANCH_FALLBACK.to_owned()
+    };
+    let (extensions, tools) = if root.is_dir() {
         (
-            detect_default_branch(root),
-            families::file_extensions(&tree),
+            families::file_extensions(&tree).map_err(|error| AdoptError::path_io(root, &error))?,
             EditorTools::detect(&tree)?,
         )
     } else {
-        (
-            DEFAULT_BRANCH_FALLBACK.to_owned(),
-            BTreeSet::new(),
-            EditorTools::default(),
-        )
+        (BTreeSet::new(), EditorTools::default())
     };
     let mut files = plan_init_files_full(module_name, &branch, &extensions, &tools, provider)?;
     if !families::has_deployment(&tree)? {

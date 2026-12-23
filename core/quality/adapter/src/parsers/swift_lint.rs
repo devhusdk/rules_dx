@@ -1,4 +1,4 @@
-use dx_path_core::host::Os;
+use dx_host::Os;
 
 use crate::ToolSeverity;
 use crate::{ColumnEncoding, TextPosition};
@@ -58,9 +58,6 @@ fn diagnostic(line: &str, files: &[&str], os: Os) -> Result<FileFinding, ParseEr
     let (Ok(row_no), Ok(col_no)) = (row.parse::<u64>(), col.parse::<u64>()) else {
         return Err(bad("position is not a number"));
     };
-    if row_no == 0 || col_no == 0 {
-        return Err(bad("position is not 1-based"));
-    }
     let body = tail
         .trim()
         .strip_prefix("error:")
@@ -150,12 +147,6 @@ mod tests {
         let other = b"/s/c.swift:1:1: error: [Spacing] add 1 space\n";
         assert!(
             parse_swift_lint(b"", other, Some(1i32), &FILES)
-                .err()
-                .is_some()
-        );
-        let zero = b"/s/a.swift:0:1: error: [Spacing] add 1 space\n";
-        assert!(
-            parse_swift_lint(b"", zero, Some(1i32), &FILES)
                 .err()
                 .is_some()
         );

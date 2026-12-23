@@ -1,6 +1,7 @@
 use crate::host::{Host, Server, Snapshot, scan_output_bases};
 use crate::keep::{keep, keep_on_reuse};
 use crate::pool::{Pool, Record};
+use core::num::NonZeroUsize;
 use std::panic::resume_unwind;
 use std::thread;
 
@@ -112,7 +113,7 @@ pub(super) fn surplus_slots(
     pool: &Pool,
     host: &dyn Host,
     records: &[Record],
-    limit: &SurplusLimit,
+    limit: &SurplusLimit<'_>,
     procs: &Snapshot<'_>,
 ) -> Vec<u32> {
     let max = host.max_slots();
@@ -131,19 +132,53 @@ pub(super) fn surplus_slots(
     };
     let mut candidates: Vec<&Record> = records
         .iter()
-        .filter(|record| record.slot != limit.keep && !record.held && !record.health.broken)
+        .filter(|record| {
+            !limit.keep.contains(&record.slot) && !record.held && !record.health.broken
+        })
         .collect();
     candidates.sort_by_key(|record| (record.last_used, record.slot));
+    let mut unused = candidates
+        .into_iter()
+        .filter(|record| !in_use(pool, record, procs, &servers))
+        .map(|record| record.slot);
+    let at_once = thread::available_parallelism().map_or(1, NonZeroUsize::get);
     let mut picked = Vec::new();
-    for record in candidates {
-        if picked.len() == want || host.interrupted().is_some() {
+    while host.interrupted().is_none() {
+        // Why: no more slots than are still wanted, so that no check is for nothing.
+        let next: Vec<u32> = unused
+            .by_ref()
+            .take(want.saturating_sub(picked.len()).min(at_once))
+            .collect();
+        if next.is_empty() {
             break;
         }
-        if deletable(pool, host, record, procs, &servers) {
-            picked.push(record.slot);
-        }
+        picked.extend(without_work(pool, host, &next));
     }
     picked
+}
+
+fn without_work(pool: &Pool, host: &dyn Host, slots: &[u32]) -> Vec<u32> {
+    let empty = |slot: u32| keep_on_reuse(host, &pool.main, &pool.slot_path(slot)).is_none();
+    thread::scope(|scope| {
+        let mut workers = Vec::with_capacity(slots.len());
+        for slot in slots {
+            workers.push((*slot, scope.spawn(move || empty(*slot))));
+        }
+        workers
+            .into_iter()
+            .filter_map(|(slot, worker)| {
+                worker
+                    .join()
+                    .unwrap_or_else(|panic| resume_unwind(panic))
+                    .then_some(slot)
+            })
+            .collect()
+    })
+}
+
+fn in_use(pool: &Pool, record: &Record, procs: &Snapshot<'_>, servers: &[Server]) -> bool {
+    let path = pool.slot_path(record.slot);
+    pool.busy(record.slot) || procs.inside(&path) != Some(false) || server_in(servers, &path)
 }
 
 pub(super) fn deletable(
@@ -156,23 +191,24 @@ pub(super) fn deletable(
     if record.held || record.health.broken {
         return false;
     }
-    let path = pool.slot_path(record.slot);
-    if pool.busy(record.slot) || procs.inside(&path) != Some(false) || server_in(servers, &path) {
-        return false;
-    }
-    keep_on_reuse(host, &pool.main, &path).is_none()
+    !in_use(pool, record, procs, servers)
+        && keep_on_reuse(host, &pool.main, &pool.slot_path(record.slot)).is_none()
 }
 
-pub(super) fn delete_surplus(pool: &Pool, host: &dyn Host, keep: u32, low_disk: bool) {
-    let records = pool.records();
+pub(super) fn delete_surplus(pool: &Pool, host: &dyn Host, keep: &[u32], low_disk: bool) {
+    let Ok(records) = pool.read_records() else {
+        return;
+    };
     let total = records
+        .readable
         .iter()
         .filter(|record| !record.health.broken)
-        .count();
+        .count()
+        .saturating_add(records.unreadable.len());
     let picked = surplus_slots(
         pool,
         host,
-        &records,
+        &records.readable,
         &SurplusLimit {
             keep,
             low_disk,
@@ -196,8 +232,8 @@ pub(super) fn delete_surplus(pool: &Pool, host: &dyn Host, keep: u32, low_disk: 
         let Some(record) = pool.record(slot) else {
             continue;
         };
-        if slot != keep && deletable(pool, host, &record, &procs, &servers) {
-            drop(delete_slot(pool, host, slot, &bases, Some(&trash)));
+        if deletable(pool, host, &record, &procs, &servers) {
+            drop(delete_slot(pool, host, slot, &bases, Some(&trash), None));
         }
     }
 }

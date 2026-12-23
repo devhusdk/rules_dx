@@ -1,0 +1,46 @@
+Upstream: held (hermeticbuild/rules_zig)
+
+translate-c got every builtin include directory of the C++ toolchain with
+`-isystem`. The Apple toolchain lists the places Xcode can be installed in:
+`/Applications/`, `/Library/`, `/Users/$USER/Applications/` and
+`/Users/$USER/Library/Developer/`. The action key therefore held the user's
+name. An absolute directory is on the host and never an input of the action, so
+translate-c now gets only the relative ones, which lie in the execution root.
+
+translate-c finds the same headers on macOS. None of the directories above
+holds a header itself. The C library headers come from the Zig library, because
+rules_zig always passes `-target`. The standalone translate-c gets
+`usr/include` of the SDK from the `-isysroot` flag of the toolchain, in an
+argument of its own.
+
+diff --git a/zig/private/common/translate_c.bzl b/zig/private/common/translate_c.bzl
+--- a/zig/private/common/translate_c.bzl
++++ b/zig/private/common/translate_c.bzl
+@@ -93,6 +93,9 @@ def _include_path_for_file(file):
+ def _is_local_config_apple_cc(cc_toolchain):
+     return cc_toolchain and "local_config_apple_cc" in cc_toolchain.compiler_executable
+ 
++def _relative_include_directories(cc_toolchain):
++    return [path for path in cc_toolchain.built_in_include_directories if not (paths.is_absolute(path) or path.startswith("\\"))]
++
+ def _builtin_translate_c(*, ctx, zigtoolchaininfo, global_args, compilation_context, copts, copts_inputs, output_prefix):
+     inputs = list(copts_inputs)
+     transitive_inputs = [compilation_context.headers]
+@@ -126,7 +129,7 @@ def _builtin_translate_c(*, ctx, zigtoolchaininfo, global_args, compilation_cont
+     cc_toolchain, _ = find_cc_toolchain(ctx, mandatory = False)
+     if cc_toolchain:
+         transitive_inputs.append(cc_toolchain.all_files)
+-        args.add_all(cc_toolchain.built_in_include_directories, before_each = "-isystem")
++        args.add_all(_relative_include_directories(cc_toolchain), before_each = "-isystem")
+ 
+     args.add_all(copts)
+ 
+@@ -250,7 +253,7 @@ def _external_translate_c(*, ctx, zigtoolchaininfo, translatectoolchaininfo, com
+ 
+         transitive_inputs.append(cc_toolchain.all_files)
+         args.add_all(_sanitize_commandline(command_line))
+-        args.add_all(cc_toolchain.built_in_include_directories, before_each = "-isystem")
++        args.add_all(_relative_include_directories(cc_toolchain), before_each = "-isystem")
+ 
+         # If the toolchain specifies a sysroot, add the sysroot's /usr/include as an
+         # include path since that's where the toolchain's builtin headers are expected to be.

@@ -1098,6 +1098,13 @@ fn a_module_file_declared_for_this_platform_too_is_absent() {
         ],
         vec![("a/lib.rs", "#[cfg(windows)]\nuse b::c;\nmod nt;\n"), code],
         vec![("a/lib.rs", "#[cfg(feature = \"x\")]\nmod nt;\n"), code],
+        vec![
+            (
+                "a/lib.rs",
+                "#[cfg(windows)]\n#[path = \"/nt.rs\"]\nmod nt;\n",
+            ),
+            code,
+        ],
     ] {
         assert_eq!(
             absent_modules("linux_x86_64", &files),

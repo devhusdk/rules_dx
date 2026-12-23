@@ -1,5 +1,6 @@
 {
 	"$schema": "https://biomejs.dev/schemas/2.6.6/schema.json",
+	"extends": ["../../configs/biome/config.json"],
 	"files": {
 		"includes": [
 			"**",
@@ -14,18 +15,5 @@
 			"!!**/dist",
 			"!!**/release"
 		]
-	},
-	"linter": {
-		"enabled": true,
-		"rules": {
-			"preset": "recommended",
-			"style": {
-				"useTemplate": "error"
-			}
-		}
-	},
-	"formatter": {
-		"enabled": true,
-		"indentStyle": "tab"
 	}
 }

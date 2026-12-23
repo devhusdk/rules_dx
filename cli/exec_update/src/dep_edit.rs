@@ -8,11 +8,12 @@ use dx_adopt::dependency_sets::Selection;
 use dx_adopt::module_lock;
 use dx_adopt::module_lock::LockCheckError;
 use dx_ecosystems::UpdateSet;
-use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
+use dx_error::{DxError, Location};
 use dx_exec_core::common::{
     check_stdout_write, dependency_sets_failed, emit_built, emit_event, operational,
+    report_dx_error,
 };
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_exec_reports::uv_tools;
@@ -32,7 +33,9 @@ use dx_update::discover::cabal;
 use dx_update::edit::ConfiguredKind;
 use dx_update::edit::DepTarget;
 use dx_update::pins;
+use dx_update::pins::DigestSources;
 use std::env;
+use std::io;
 use std::io::Write;
 use std::path::Path;
 
@@ -45,6 +48,7 @@ pub(crate) struct EditVerb {
 }
 
 pub(crate) struct DepEdit<'input> {
+    pub digest_sources: DigestSources,
     pub edited: String,
     pub kept: String,
     pub selector: &'input str,
@@ -94,7 +98,7 @@ pub(crate) fn unknown_set_error(workspace: &Path, head: &str) -> String {
     )
 }
 
-const fn configured_kind(ecosystem: Ecosystem, foreign: bool) -> Option<ConfiguredKind> {
+pub(crate) const fn configured_kind(ecosystem: Ecosystem, foreign: bool) -> Option<ConfiguredKind> {
     match ecosystem {
         Ecosystem::Bazel => Some(ConfiguredKind::Bazel),
         Ecosystem::Uv if foreign => Some(ConfiguredKind::Uv),
@@ -261,15 +265,15 @@ pub(crate) fn preflight(
         ));
     }
     if let Some(refusal) = hub_gate_refusal(workspace, target) {
-        return Err(operational(
-            invocation,
+        return Err(report_dx_error(
+            invocation.output,
             out,
             err,
             verb.failure_code,
-            &format!(
+            &refusal.reworded(format!(
                 "cannot refresh {selector}: {refusal} (no {} performed)",
                 verb.noun
-            ),
+            )),
         ));
     }
     if (target.is_configured_bazel()
@@ -296,7 +300,7 @@ pub(crate) fn preflight(
     Ok(())
 }
 
-fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<String> {
+fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<DxError> {
     let configured = target.configured.as_ref()?;
     if !matches!(
         configured.kind,
@@ -307,14 +311,13 @@ fn hub_gate_refusal(workspace: &Path, target: &DepTarget) -> Option<String> {
     let registry = dependency_sets::load(workspace).ok()??;
     let set = registry.find(&configured.name)?;
     let set_next = ResolvedSet::of(set);
-    if let Err(error) = dependency_sets::check_files(workspace, &set_next, false) {
-        return Some(error.to_string());
-    }
-    if let Err(error) = dependency_sets::check_backend_settings(workspace, &set_next) {
-        return Some(error.to_string());
+    let checked = dependency_sets::check_files(workspace, &set_next, false)
+        .and_then(|()| dependency_sets::check_backend_settings(workspace, &set_next));
+    if let Err(error) = checked {
+        return Some((&error).into());
     }
     backend::host_env_refusal(&set_next, false, &|key| env::var_os(key).is_some())
-        .map(|error| error.coded())
+        .map(|error| DxError::failure(error.coded()))
 }
 
 fn write_failure(
@@ -322,17 +325,23 @@ fn write_failure(
     out: &mut dyn Write,
     err: &mut dyn Write,
     edit: &DepEdit<'_>,
-    manifest: &str,
+    manifest: Option<&str>,
+    error: &io::Error,
 ) -> i32 {
-    operational(
-        invocation,
+    let shown = manifest.unwrap_or("the manifests");
+    report_dx_error(
+        invocation.output,
         out,
         err,
         edit.verb.failure_code,
-        &format!(
-            "failed to {} {}: cannot write {manifest}",
-            edit.verb.noun, edit.selector
-        ),
+        &DxError::from_io(
+            format!(
+                "failed to {} {}: cannot write {shown}: {error}",
+                edit.verb.noun, edit.selector
+            ),
+            error,
+        )
+        .with_location(manifest.map(Location::new)),
     )
 }
 
@@ -356,8 +365,8 @@ pub(crate) fn write_and_refresh(
     for (manifest, text) in planned {
         match workspace::resolve_target_in_workspace(workspace, manifest) {
             Ok(target) => targets.push((target, text.as_bytes(), manifest)),
-            Err(_) => {
-                return write_failure(invocation, out, err, edit, manifest);
+            Err(error) => {
+                return write_failure(invocation, out, err, edit, Some(manifest.as_str()), &error);
             }
         }
     }
@@ -365,26 +374,46 @@ pub(crate) fn write_and_refresh(
         .iter()
         .map(|(target, bytes, _)| (target.as_path(), *bytes))
         .collect();
-    if let Err((failed, _)) = dx_atomic_fs::write_atomic_all(&batch) {
+    let pins_guard = (request.set == UpdateSet::Pins).then(|| {
+        let manifests = planned.iter().map(|(manifest, _)| manifest.as_str());
+        let data = pins::data_files(workspace);
+        let generated = data.iter().map(String::as_str);
+        FileGuard::take(
+            workspace,
+            manifests.chain([pins::QUALITY_LOCK]).chain(generated),
+        )
+    });
+    if let Err((failed, error)) = dx_atomic_fs::write_atomic_all(&batch) {
         let manifest = targets
             .iter()
             .find(|(target, _, _)| *target == failed)
-            .map_or("the manifests", |&(_, _, name)| name.as_str());
-        return write_failure(invocation, out, err, edit, manifest);
+            .map(|&(_, _, name)| name.as_str());
+        return write_failure(invocation, out, err, edit, manifest, &error);
     }
-    if request.set == UpdateSet::Pins
-        && let Err(error) = regenerate_pins_data(runner, workspace, &invocation.bazel_head())
-    {
-        return operational(
-            invocation,
-            out,
-            err,
-            verb.failure_code,
-            &format!(
-                "failed to {} {}: {error} ({})",
-                verb.noun, edit.selector, edit.kept
-            ),
-        );
+    let mut sources = edit.digest_sources.clone();
+    if let Some(guard) = pins_guard {
+        match regenerate_pins(
+            runner,
+            workspace,
+            &invocation.bazel_head(),
+            &request.package,
+        ) {
+            Ok(Some(locked)) if !locked.is_empty() => sources = locked,
+            Ok(_) => {}
+            Err(error) => {
+                let failure = with_rollback(error, &guard.restore(workspace));
+                return report_dx_error(
+                    invocation.output,
+                    out,
+                    err,
+                    verb.failure_code,
+                    &failure.reworded(format!(
+                        "failed to {} {}: {failure}",
+                        verb.noun, edit.selector
+                    )),
+                );
+            }
+        }
     }
     let manifest = planned
         .iter()
@@ -396,7 +425,8 @@ pub(crate) fn write_and_refresh(
         .join(", ");
     let manifest_ref = manifest.as_str();
     if !request.needs_update_refresh() {
-        return report_edit_only(edit, invocation, out, err, manifest_ref, verbose);
+        let edited = format!("{}{}", edit.edited, sources.note());
+        return report_edit_only(edit, &edited, invocation, (out, err), manifest_ref, verbose);
     }
     let Some((update_name, planned_refresh)) =
         refresh_plan(workspace, invocation, request, Some((runner, query_runner)))
@@ -444,32 +474,55 @@ pub(crate) fn write_and_refresh(
     )
 }
 
-fn regenerate_pins_data(
+pub(crate) fn regenerate_pins(
     runner: &dyn dx_process::Runner,
     workspace: &Path,
     head: &dx_process::BazelHead,
-) -> Result<(), DxError> {
-    if !workspace.join(pins::DATA_FILE).is_file() {
-        return Ok(());
+    package: &str,
+) -> Result<Option<DigestSources>, DxError> {
+    let mut generators = Vec::new();
+    if let (pins::QUALITY_FILE, Some(tool)) = pins::split(package) {
+        generators.push(vec![pins::QUALITY_LOCK_TARGET, "--", "--tool", tool]);
     }
-    let target = pins::DATA_TARGET;
-    let mut argv = head.argv("run");
-    argv.push(target.to_owned());
+    if workspace.join(pins::DATA_FILE).is_file() {
+        generators.push(vec![pins::DATA_TARGET]);
+        generators.push(vec![pins::GENERATED_TARGET]);
+    }
+    for args in &generators {
+        run_generator(runner, workspace, head, args)?;
+    }
+    if generators.is_empty() {
+        return Ok(None);
+    }
+    pins::locked_sources(workspace, package).map(Some)
+}
+
+fn run_generator(
+    runner: &dyn dx_process::Runner,
+    workspace: &Path,
+    head: &dx_process::BazelHead,
+    args: &[&str],
+) -> Result<(), DxError> {
+    let generator = args.join(" ");
+    let mut command = head.argv("run");
+    command.extend(args.iter().map(|&arg| arg.to_owned()));
     let status = runner
-        .run(&argv, workspace, &[])
-        .map_err(|error| DxError::from_io(format!("cannot run {target}"), &error))?;
+        .run(&command, workspace, &[])
+        .map_err(|error| DxError::from_io(format!("cannot run {generator}"), &error))?;
     match status.code {
         Some(0) => Ok(()),
-        Some(code) => Err(DxError::failure(format!("{target} exited {code}"))),
-        None => Err(DxError::failure(format!("{target} terminated by signal"))),
+        Some(code) => Err(DxError::failure(format!("{generator} exited {code}"))),
+        None => Err(DxError::failure(format!(
+            "{generator} terminated by signal"
+        ))),
     }
 }
 
 fn report_edit_only(
     edit: &DepEdit<'_>,
+    edited: &str,
     invocation: &Invocation,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
+    (out, err): (&mut dyn Write, &mut dyn Write),
     manifest: &str,
     verbose: bool,
 ) -> i32 {
@@ -479,11 +532,10 @@ fn report_edit_only(
         Err(error) => {
             return operational(invocation, out, err, verb.failure_code, &error.to_string());
         }
-        Ok(Some(follow_up)) => format!("{} ({follow_up})", edit.edited),
-        Ok(None) => format!(
-            "{} (then run preset flag-diff review plus `bazel build //...`)",
-            edit.edited
-        ),
+        Ok(Some(follow_up)) => format!("{edited} ({follow_up})"),
+        Ok(None) => {
+            format!("{edited} (then run preset flag-diff review plus `bazel build //...`)")
+        }
     };
     if invocation.output == OutputMode::Json {
         if let Err(exit) = emit_built(out, notice_event(&edited_notice(edit, manifest, &message))) {
@@ -558,7 +610,16 @@ fn report_plan_failure(
             err,
             manifest,
             ErrorCode::UpdateFailed,
-            &DxError::failure(unavailable.coded()),
+            &DxError::failure(unavailable.coded()).with_location(unavailable.location().cloned()),
+        ),
+        unread @ BackendError::Read { .. } => refresh_failed(
+            edit,
+            invocation,
+            out,
+            err,
+            manifest,
+            ErrorCode::UpdateFailed,
+            &DxError::from(unread),
         ),
     }
 }
@@ -671,14 +732,16 @@ fn run_refresh(
                 if !request.is_configured_bazel() {
                     return Ok(());
                 }
-                module_lock::check_general_only(&workspace.join(&lock)).map_err(|error| match error
-                {
-                    LockCheckError::Unreadable(message) => {
-                        DxError::infra(format!("{message} ({kept})"))
+                module_lock::check_general_only(&workspace.join(&lock)).map_err(|error| {
+                    match error {
+                        LockCheckError::Unreadable(message) => {
+                            DxError::infra(format!("{message} ({kept})"))
+                        }
+                        LockCheckError::Invalid(message) => {
+                            DxError::failure(format!("{message} ({kept})"))
+                        }
                     }
-                    LockCheckError::Invalid(message) => {
-                        DxError::failure(format!("{message} ({kept})"))
-                    }
+                    .with_location(Some(Location::new(lock.as_str())))
                 })
             });
             let message = format!(
@@ -706,7 +769,7 @@ fn guard_locks(workspace: &Path, name: &str, dir_lock: Option<&str>) -> FileGuar
 
 fn with_rollback(failure: DxError, rollback: &Rollback) -> DxError {
     match rollback.summary() {
-        Some(summary) => DxError::new(failure.kind(), format!("{}; {summary}", failure.message())),
+        Some(summary) => failure.reworded(format!("{}; {summary}", failure.message())),
         None => failure,
     }
 }
@@ -756,13 +819,12 @@ fn refresh_staged(
     };
     match super::staged::run_staged_core(run, workspace, subject, "refresh", &mut launch) {
         Ok(differing) => super::staged::write_outputs(workspace, differing).map_err(|error| {
-            DxError::new(
-                error.kind(),
-                format!("failed to refresh {subject}: {error} ({kept}){next}"),
-            )
+            error.reworded(format!(
+                "failed to refresh {subject}: {error} ({kept}){next}"
+            ))
         })?,
-        Err(super::staged::StagedError { message, .. }) => {
-            return Err(DxError::failure(format!("{message} ({kept}){next}")));
+        Err(super::staged::StagedError { error, .. }) => {
+            return Err(error.reworded(format!("{error} ({kept}){next}")));
         }
     }
     run.refresh.iter().try_for_each(|refresh| {
@@ -795,10 +857,10 @@ fn launch_refresh(
         })
         .collect();
     step::failure(tool, &runner.run(argv, cwd, &env_refs)).map_or(Ok(()), |failure| {
-        Err(DxError::failure(format!(
-            "failed to refresh {subject}: {} ({kept})",
-            failure.text
-        )))
+        Err(DxError::new(
+            failure.kind,
+            format!("failed to refresh {subject}: {} ({kept})", failure.text),
+        ))
     })
 }
 
@@ -869,6 +931,7 @@ fn refresh_failed(
             "fix the error above and run `{}`.",
             edit.target.refresh_command()
         ))
+        .with_location(error.location().cloned())
         .without_usage();
     failure.phase = Some("execute");
     let reported = report_failure(invocation.output, out, err, &failure);
@@ -1022,11 +1085,11 @@ fn manifest_need(ecosystem: Ecosystem, kind: ConfiguredKind) -> String {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
     mod pins_regeneration {
         use super::*;
-        use crate::test_env::NoQuery;
-        use crate::test_env::TestEnv;
+        use crate::test_env::{
+            CannotStart, ExitZero, LAUNCH_ERRORS, NoQuery, TestEnv, generator_of,
+        };
         use core::cell::RefCell;
         use std::fs;
 
@@ -1048,28 +1111,75 @@ mod tests {
             }
         }
 
-        fn pins_target() -> DepTarget {
-            DepTarget {
+        #[test]
+        fn a_pins_bump_says_where_the_digests_come_from() {
+            let env = TestEnv::new("pins-digests");
+            let url = "https://example.com/tool-1.0.0.zip";
+            let text =
+                format!(r#"{{"cells":{{"linux_x86_64":{{"urls":["{url}"]}}}},"version":"1.0.0"}}"#);
+            dx_test_scratch::write_file(&env.workspace, "pins.json", &text);
+            let no_requests = |asked: &str| Err(DxError::failure(format!("unexpected {asked}")));
+            let digest_sources =
+                pins::digest_sources(&env.workspace, "pins.json", &no_requests).unwrap();
+            let target = DepTarget {
                 set: UpdateSet::Pins,
-                package: "php".to_owned(),
+                package: "pins.json".to_owned(),
                 manifest: None,
                 configured: None,
+            };
+            for output in ["--output=text", "--output=json"] {
+                let words = ["update", "pins:pins.json", "1.0.0", "--apply", output];
+                let invocation = args::parse(&cli::strings(&words)).expect("parse");
+                let mut out = Vec::new();
+                let io = EditIo {
+                    workspace: &env.workspace,
+                    runner: &ExitZero,
+                    query_runner: &NoQuery,
+                    out: &mut out,
+                    err: &mut Vec::new(),
+                };
+                let bumped = DepEdit {
+                    digest_sources: digest_sources.clone(),
+                    ..edit(&target)
+                };
+                let planned = [("pins.json".to_owned(), text.clone())];
+                assert_eq!(
+                    write_and_refresh(&bumped, &invocation, io, &planned, true),
+                    0i32
+                );
+                let said = String::from_utf8(out).unwrap();
+                let source = format!("digest sources: own download compared with nothing: {url}");
+                assert!(said.contains(&source), "{output}: {said}");
             }
         }
 
-        fn bump(workspace: &Path, runner: &Regenerates) -> i32 {
-            let target = pins_target();
+        fn bump(workspace: &Path, runner: &dyn dx_process::Runner, package: &str) -> i32 {
+            bump_with_errors(workspace, runner, package).0
+        }
+
+        fn bump_with_errors(
+            workspace: &Path,
+            runner: &dyn dx_process::Runner,
+            package: &str,
+        ) -> (i32, String) {
+            let target = DepTarget {
+                set: UpdateSet::Pins,
+                package: package.to_owned(),
+                manifest: None,
+                configured: None,
+            };
             let invocation =
                 args::parse(&cli::strings(&["update", "pins:php", "9.9.9", "--apply"]))
                     .expect("parse");
+            let mut err = Vec::new();
             let io = EditIo {
                 workspace,
                 runner,
                 query_runner: &NoQuery,
                 out: &mut Vec::new(),
-                err: &mut Vec::new(),
+                err: &mut err,
             };
-            write_and_refresh(
+            let exit = write_and_refresh(
                 &edit(&target),
                 &invocation,
                 io,
@@ -1078,7 +1188,8 @@ mod tests {
                     "{\"version\": \"9.9.9\"}\n".to_owned(),
                 )],
                 false,
-            )
+            );
+            (exit, String::from_utf8(err).unwrap())
         }
 
         #[test]
@@ -1095,9 +1206,10 @@ mod tests {
                 seen: RefCell::default(),
                 code: 0,
             };
-            assert_eq!(bump(&env.workspace, &runner), 0i32);
+            assert_eq!(bump(&env.workspace, &runner, "php"), 0i32);
             let seen = runner.seen.borrow();
-            assert_eq!(seen.len(), 1, "{seen:?}");
+            let generators: Vec<_> = seen.iter().map(|run| generator_of(&run.0)).collect();
+            assert_eq!(generators, [[pins::DATA_TARGET], [pins::GENERATED_TARGET]]);
             assert_eq!(
                 seen[0].0.first().map(String::as_str),
                 dx_process::BazelHead::default()
@@ -1106,10 +1218,6 @@ mod tests {
                     .map(String::as_str)
             );
             assert!(seen[0].0.contains(&"run".to_owned()), "{seen:?}");
-            assert_eq!(
-                seen[0].0.last().map(String::as_str),
-                Some(pins::DATA_TARGET)
-            );
             assert!(
                 seen[0].1.contains("9.9.9"),
                 "pins.json is written before regenerating"
@@ -1127,8 +1235,167 @@ mod tests {
                 code: 3,
             };
             assert_eq!(
-                bump(&env.workspace, &runner),
+                bump(&env.workspace, &runner, "php"),
                 dx_process::operational_code()
+            );
+        }
+
+        fn bump_quality_tool(code: i32) -> (i32, Vec<Vec<String>>) {
+            let env = TestEnv::new("pins-quality-tool");
+            fs::create_dir_all(env.workspace.join("core")).unwrap();
+            fs::write(env.workspace.join(pins::DATA_FILE), "").unwrap();
+            fs::write(env.workspace.join("pins.json"), "{}\n").unwrap();
+            dx_test_scratch::write_file(&env.workspace, pins::QUALITY_LOCK, "{}\n");
+            let runner = Regenerates {
+                seen: RefCell::default(),
+                code,
+            };
+            let package = format!("{}#ruff", pins::QUALITY_FILE);
+            let exit = bump(&env.workspace, &runner, &package);
+            let runs = runner.seen.into_inner().into_iter();
+            let generators = runs.map(|(command, _)| generator_of(&command));
+            (exit, generators.collect())
+        }
+
+        #[test]
+        fn a_quality_tool_bump_locks_that_tool_before_it_regenerates_pins_data() {
+            let lock = cli::strings(&[pins::QUALITY_LOCK_TARGET, "--", "--tool", "ruff"]);
+            let data = cli::strings(&[pins::DATA_TARGET]);
+            let generated = cli::strings(&[pins::GENERATED_TARGET]);
+            assert_eq!(bump_quality_tool(0), (0i32, vec![lock, data, generated]));
+        }
+
+        #[test]
+        fn a_quality_tool_that_does_not_lock_fails_the_bump_before_pins_data() {
+            let (exit, runs) = bump_quality_tool(3);
+            assert_eq!(exit, dx_process::operational_code());
+            assert_eq!(runs.len(), 1, "{runs:?}");
+        }
+
+        struct LocksThenFails;
+
+        impl dx_process::Runner for LocksThenFails {
+            fn run(
+                &self,
+                argv: &[String],
+                cwd: &Path,
+                _env: &[(&str, &str)],
+            ) -> io::Result<dx_process::ChildStatus> {
+                let locks = argv.iter().any(|arg| arg == pins::QUALITY_LOCK_TARGET);
+                if locks {
+                    fs::write(cwd.join(pins::QUALITY_LOCK), "new lock\n")?;
+                }
+                Ok(dx_process::ChildStatus::exited(i32::from(!locks)))
+            }
+        }
+
+        #[test]
+        fn a_failed_bump_puts_the_pins_and_the_lock_back() {
+            let env = TestEnv::new("pins-rollback");
+            let lock = env.workspace.join(pins::QUALITY_LOCK);
+            let manifest = env.workspace.join("pins.json");
+            fs::create_dir_all(lock.parent().unwrap()).unwrap();
+            fs::write(env.workspace.join(pins::DATA_FILE), "").unwrap();
+            fs::write(&lock, "old lock\n").unwrap();
+            fs::write(&manifest, "{}\n").unwrap();
+            let package = format!("{}#ruff", pins::QUALITY_FILE);
+            let lock_fails = Regenerates {
+                seen: RefCell::default(),
+                code: 3,
+            };
+            let failing: [(&dyn dx_process::Runner, &str); 2] = [
+                (&lock_fails, "; pins.json (restored)"),
+                (
+                    &LocksThenFails,
+                    "; core/quality/artifacts/lock.json, pins.json (restored)",
+                ),
+            ];
+            for (runner, restored) in failing {
+                let (exit, err) = bump_with_errors(&env.workspace, runner, &package);
+                assert_eq!(exit, dx_process::operational_code());
+                assert!(err.contains(restored), "{err}");
+                assert!(!err.contains("kept"), "{err}");
+                assert_eq!(fs::read_to_string(&manifest).unwrap(), "{}\n");
+                assert_eq!(fs::read_to_string(&lock).unwrap(), "old lock\n");
+            }
+        }
+
+        struct FailsAfterPinsData;
+
+        impl dx_process::Runner for FailsAfterPinsData {
+            fn run(
+                &self,
+                argv: &[String],
+                cwd: &Path,
+                _env: &[(&str, &str)],
+            ) -> io::Result<dx_process::ChildStatus> {
+                let writes = argv.iter().any(|arg| arg == pins::DATA_TARGET);
+                if writes {
+                    for file in PINS_DATA {
+                        fs::write(cwd.join(file), "new\n")?;
+                    }
+                }
+                Ok(dx_process::ChildStatus::exited(i32::from(!writes)))
+            }
+        }
+
+        const PINS_DATA: [&str; 3] = [
+            "core/pins/dx_php.bzl",
+            pins::DATA_FILE,
+            "core/quality_pins_data.bzl",
+        ];
+
+        #[test]
+        fn a_generator_that_fails_after_pins_data_puts_pins_data_back() {
+            let env = TestEnv::new("pins-data-rollback");
+            for file in PINS_DATA.iter().chain(&["pins.json"]) {
+                dx_test_scratch::write_file(&env.workspace, file, "old\n");
+            }
+            let (exit, err) = bump_with_errors(&env.workspace, &FailsAfterPinsData, "php");
+            assert_eq!(exit, dx_process::operational_code());
+            assert!(err.contains(pins::GENERATED_TARGET), "{err}");
+            for file in PINS_DATA.iter().chain(&["pins.json"]) {
+                let text = fs::read_to_string(env.workspace.join(file)).unwrap();
+                assert_eq!(text, "old\n", "{file}");
+            }
+        }
+
+        #[test]
+        fn a_generator_that_cannot_start_exits_by_cause() {
+            for (kind, expected) in LAUNCH_ERRORS {
+                let env = TestEnv::new("pins-regenerate-cannot-start");
+                dx_test_scratch::write_file(&env.workspace, pins::DATA_FILE, "");
+                dx_test_scratch::write_file(&env.workspace, "pins.json", "{}\n");
+                assert_eq!(
+                    bump(&env.workspace, &CannotStart(kind), "php"),
+                    expected,
+                    "{kind:?}"
+                );
+            }
+        }
+
+        #[cfg(unix)]
+        #[test]
+        fn a_manifest_dx_cannot_write_exits_by_cause() {
+            use std::os::unix::fs::{PermissionsExt as _, symlink};
+            dx_test_scratch::obey_permissions();
+            let env = TestEnv::new("pins-read-only");
+            dx_test_scratch::write_file(&env.workspace, "pins.json", "{}\n");
+            let mode = |bits| fs::set_permissions(&env.workspace, fs::Permissions::from_mode(bits));
+            mode(0o555).unwrap();
+            let code = bump(&env.workspace, &ExitZero, "php");
+            mode(0o755).unwrap();
+            assert_eq!(code, dx_error::EXIT_INFRA);
+
+            let outside = TestEnv::new("pins-outside");
+            symlink(
+                env.workspace.join("pins.json"),
+                outside.workspace.join("pins.json"),
+            )
+            .unwrap();
+            assert_eq!(
+                bump(&outside.workspace, &ExitZero, "php"),
+                dx_error::EXIT_FAILURE
             );
         }
 
@@ -1140,16 +1407,13 @@ mod tests {
                 seen: RefCell::default(),
                 code: 0,
             };
-            assert_eq!(bump(&env.workspace, &runner), 0i32);
+            assert_eq!(bump(&env.workspace, &runner, "php"), 0i32);
             assert!(runner.seen.borrow().is_empty());
         }
     }
     use super::*;
     use dx_plan::args;
     use dx_testing::cli;
-    #[cfg(unix)]
-    use std::io;
-
     use std::io::ErrorKind;
 
     const VERB: EditVerb = EditVerb {
@@ -1181,6 +1445,7 @@ mod tests {
 
     fn edit(target: &DepTarget) -> DepEdit<'_> {
         DepEdit {
+            digest_sources: DigestSources::default(),
             verb: &VERB,
             target,
             selector: "cargo:anyhow",

@@ -1,4 +1,5 @@
 use dx_worktree::ops::{self, PrunePlan};
+use std::path::PathBuf;
 
 use super::add::render;
 use super::prune::{pruned, run_prune_output};
@@ -28,10 +29,16 @@ fn quiet_prune_prints_nothing_and_keeps_the_exit_code() {
 }
 
 #[test]
-fn prune_output_prints_kept_externals_with_nothing_to_prune() {
+fn prune_output_prints_what_it_keeps_with_nothing_to_prune() {
     let only_kept = built(|item0: &mut ops::Pruned| {
         item0.plan = built(|item1: &mut PrunePlan| {
             item1.kept_externals = pruned().plan.kept_externals;
+            item1.kept_bases = vec![ops::PruneKeptBase::new(
+                PathBuf::from("/bazel/install/abc"),
+                ops::BaseOwner::Install,
+                "hidden processes",
+                PathBuf::from("/bazel/install/abc"),
+            )];
         });
     });
     for words in [
@@ -42,7 +49,8 @@ fn prune_output_prints_kept_externals_with_nothing_to_prune() {
         assert_eq!(code, 0i32, "{words:?}");
         assert_eq!(
             text,
-            "kept external worktree (detached) (recent): /agent\n\
+            "kept install base (hidden processes): /bazel/install/abc\n\
+             kept external worktree (detached) (recent): /agent\n\
              kept external worktree o (unmerged): /open\n\
              dx worktree: nothing to prune\n",
             "{words:?}"

@@ -1,6 +1,8 @@
-use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
+use quality_finding::{ColumnEncoding, ToolSeverity};
 
-use quality_finding::common::{FileFinding, ParseError, as_text, code_name, excerpt, finding};
+use quality_finding::common::{
+    FileFinding, ParseError, as_text, code_name, excerpt, finding, json_position,
+};
 
 const TOOL: &str = "phpcs";
 
@@ -121,13 +123,6 @@ fn one(path: &str, message: &serde_json::Value) -> Result<(FileFinding, bool), P
             ));
         }
     };
-    let position = |key: &str| {
-        message
-            .get(key)
-            .and_then(serde_json::Value::as_u64)
-            .map(|value| value.max(1))
-            .ok_or_else(|| ParseError::shape(TOOL, format!("{path} message without {key}")))
-    };
     Ok((
         finding(
             TOOL,
@@ -135,10 +130,7 @@ fn one(path: &str, message: &serde_json::Value) -> Result<(FileFinding, bool), P
             format!("phpcs/{source}"),
             text.to_owned(),
             severity,
-            TextPosition {
-                line: position("line")?,
-                column: position("column")?,
-            },
+            json_position(message),
             ColumnEncoding::Scalars,
         ),
         is_error,

@@ -1,6 +1,6 @@
 use quality_finding::ToolSeverity;
 use quality_finding::common::{
-    FileFinding, ParseError, code_name, excerpt, finding, known, missing, unformatted_at,
+    FileFinding, ParseError, code_name, excerpt, finding, known, missing, unformatted_file,
 };
 use quality_finding::{ColumnEncoding, TextPosition};
 
@@ -114,7 +114,7 @@ fn add_logged_errors(
             String::new(),
             message.to_owned(),
             ToolSeverity::Error,
-            TextPosition { line: 1, column: 1 },
+            TextPosition::FILE,
             ColumnEncoding::Scalars,
         ));
     }
@@ -133,7 +133,7 @@ fn taplo_location(location: &str) -> Result<(&str, u64, u64), ParseError> {
         line_text.parse::<u64>(),
         column_text.parse::<u64>(),
     ) {
-        (false, Ok(line), Ok(column)) if line >= 1 && column >= 1 => Ok((path, line, column)),
+        (false, Ok(line), Ok(column)) => Ok((path, line, column)),
         _ => Err(ParseError::Shape {
             detail: format!("malformed error location: {location}"),
             tool: TOOL,
@@ -197,7 +197,7 @@ pub fn taplo_schema_offline(file: &str, url: &str) -> FileFinding {
             "not validated: the #:schema {url} can't be fetched offline; declare json_schema(url = \"{url}\", src = ...) with a checked-in copy and bind it through json_schemas"
         ),
         ToolSeverity::Warning,
-        TextPosition { line: 1, column: 1 },
+        TextPosition::FILE,
         ColumnEncoding::Scalars,
     )
 }
@@ -227,7 +227,7 @@ pub fn parse_taplo_format_check(
     match *files {
         [only] => {
             let checked = known(TOOL, files, only)?;
-            findings.push(unformatted_at(TOOL, checked, 1, 1, ColumnEncoding::Scalars));
+            findings.push(unformatted_file(TOOL, checked));
             Ok(findings)
         }
         _ => Err(ParseError::Shape {
@@ -275,18 +275,13 @@ mod tests {
 
     #[test]
     fn taplo_format_check_adds_unformatted_files() {
-        for stderr in [
-            &b" INFO collect\nERROR taplo:format_files: the file is not properly formatted path=\"/s/fmt.toml\"\n"[..],
-            b" INFO collect\n",
-            b"",
-        ] {
-            let findings =
-                parse_taplo_format_check(stderr, Some(1i32), &["/s/fmt.toml"]).expect("parsed");
-            assert_eq!(findings.len(), 1);
-            assert_eq!(findings[0].file, "/s/fmt.toml");
-            assert_eq!(findings[0].finding.message, "file is not formatted");
-            assert_eq!(findings[0].finding.severity, ToolSeverity::Warning);
-        }
+        let stderr = b" INFO collect\nERROR taplo:format_files: the file is not properly formatted path=\"/s/fmt.toml\"\n";
+        let unformatted =
+            parse_taplo_format_check(stderr, Some(1i32), &["/s/fmt.toml"]).expect("parsed");
+        assert_eq!(unformatted.len(), 1);
+        assert_eq!(unformatted[0].file, "/s/fmt.toml");
+        assert_eq!(unformatted[0].finding.message, "file is not formatted");
+        assert_eq!(unformatted[0].finding.severity, ToolSeverity::Warning);
         let findings = parse_taplo_format_check(
             TAPLO_DIRTY_STDERR.as_bytes(),
             Some(1i32),
@@ -348,7 +343,7 @@ mod tests {
                 ),
                 Some(vec![
                     BLOCK,
-                    ("/s/a.toml", 1, "stream did not contain valid UTF-8"),
+                    ("/s/a.toml", 0, "stream did not contain valid UTF-8"),
                 ]),
             ),
             (
@@ -356,7 +351,7 @@ mod tests {
                 "ERROR taplo:lint_files:lint_file: invalid schema directive error=relative URL without a base\n".to_owned(),
                 Some(vec![(
                     "/s/a.toml",
-                    1,
+                    0,
                     "invalid schema directive error=relative URL without a base",
                 )]),
             ),

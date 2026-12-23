@@ -139,7 +139,7 @@ fn untracked_and_gitignored_files_are_counted_without_any_repository() {
     write(root.path(), ".gitignore", "build.log\n").unwrap();
     write(root.path(), "build.log", "x\n").unwrap();
     write(root.path(), "new/file.txt", "x\n").unwrap();
-    write(root.path(), ".dx/local/state", "x\n").unwrap();
+    write(root.path(), ".cache/dx/state", "x\n").unwrap();
     let table = fresh(root.path());
     assert_eq!(paths(&table), [".gitignore", "build.log", "new/file.txt"]);
 }
@@ -404,4 +404,23 @@ fn an_unchanged_rescan_keeps_the_stat_cache_and_an_edit_or_a_racy_entry_rehashes
     let reverted = scan_at(root.path(), now + hour() * 3).unwrap();
     assert_eq!(diff(&edited, &reverted).modified, ["a.txt"]);
     assert_eq!(reverted, first);
+}
+
+#[test]
+fn only_the_bytes_a_stat_cache_stores_are_its_stored_form() {
+    let root = tempdir("dx-digest-stored-form-");
+    write(root.path(), "a.txt", "aaaa\n").unwrap();
+    let cache = root.path().join("cache");
+    let _digests = digests_cached_in(&cache, root.path(), &["a.txt".to_owned()]).unwrap();
+    let stored = fs::read(&cache).unwrap();
+    assert!(StatCache::is_stored_form(&stored));
+    let longer = [stored.as_slice(), b"mine"].concat();
+    let shorter = &stored[..stored.len() - 1];
+    for (name, bytes) in [
+        ("longer", longer.as_slice()),
+        ("shorter", shorter),
+        ("text", b"mine\n"),
+    ] {
+        assert!(!StatCache::is_stored_form(bytes), "{name}");
+    }
 }

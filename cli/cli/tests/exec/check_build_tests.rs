@@ -8,6 +8,7 @@ use dx_plan::plan;
 use dx_plan::resolve::RepositoryOptionsQuery;
 use dx_process::{ChildStatus, Runner};
 use serde_json::Value;
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -33,6 +34,10 @@ impl<R: Runner> Runner for EndedSharedBuild<R> {
         }
         let status = self.inner.run(argv, cwd, env)?;
         Ok(if shared { ended } else { status })
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.inner.vars()
     }
 }
 
@@ -73,6 +78,10 @@ fn both_ways(setup: impl Fn() -> (Harness, Events), words: &[&str]) -> BothWays 
         );
     }
     (runs, builds)
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.inner.vars()
+    }
 }
 
 fn leftover_events(harness: &Harness) -> Vec<String> {

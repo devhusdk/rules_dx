@@ -1,8 +1,8 @@
 use crate::{
     DepcheckError, LockVersions, parse_cc_lock, parse_cc_lock_sha, parse_cc_manifest, parse_d_lock,
-    parse_dotnet_manifest, parse_js_manifest, parse_julia_lock, parse_jvm_lock, parse_jvm_manifest,
-    parse_php_lock, parse_python_lock, parse_ruby_manifest, parse_rust_lock, parse_rust_manifest,
-    parse_swift_lock,
+    parse_dotnet_manifest, parse_haskell_lock, parse_js_manifest, parse_julia_lock, parse_jvm_lock,
+    parse_jvm_manifest, parse_ocaml_lock, parse_paren_lock, parse_perl_lock, parse_php_lock,
+    parse_python_lock, parse_ruby_manifest, parse_rust_lock, parse_rust_manifest, parse_swift_lock,
 };
 use alloc::collections::BTreeMap;
 use core::error::Error;
@@ -51,6 +51,16 @@ fn depcheck_errors_map_to_kinds() {
     ] {
         assert_eq!(DxError::from(error).kind(), kind);
     }
+}
+
+#[test]
+fn a_broken_file_is_reported_with_its_line() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let file = dir.path().join("broken.toml");
+    dx_testing::write(&file, "name = 1\n[broken\n");
+    let lock = parse_rust_lock(&file).expect_err("lock");
+    let manifest = parse_rust_manifest(&file).expect_err("manifest");
+    assert_eq!((lock.line(), manifest.line()), (Some(2), Some(2)));
 }
 
 #[test]
@@ -206,7 +216,7 @@ fn a_broken_lock_is_never_blamed_on_the_manifest() {
         assert!(
             matches!(
                 malformed,
-                Some(DepcheckError::LockJson(_) | DepcheckError::LockToml(_))
+                Some(DepcheckError::LockJson(_) | DepcheckError::LockToml { .. })
             ),
             "{name}: {malformed:?}"
         );
@@ -215,4 +225,56 @@ fn a_broken_lock_is_never_blamed_on_the_manifest() {
             "{name}: {missing:?}"
         );
     }
+}
+
+type Refuse = fn(&Path) -> Option<DepcheckError>;
+
+#[test]
+fn a_conflicted_file_is_refused_with_its_line() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let file = dir.path().join("conflicted");
+    let refusal = |ours: &str, theirs: &str, parse: Refuse| {
+        dx_testing::write(
+            &file,
+            format!("<<<<<<< HEAD\n{ours}\n=======\n{theirs}\n>>>>>>> branch\n"),
+        );
+        parse(&file).map(|error| error.to_string())
+    };
+    let want = "merge conflict marker on line 1; resolve the conflict first";
+    let cases: [(&str, &str, &str, Refuse); 4] = [
+        ("paren", "    rake (13.0.6)", "    rake (13.1.0)", |path| {
+            parse_paren_lock(path).err()
+        }),
+        (
+            "perl",
+            "    provides:\n      Moo 2.005004",
+            "    provides:\n      Moo 2.005005",
+            |path| parse_perl_lock(path).err(),
+        ),
+        (
+            "haskell",
+            "constraints: any.text ==2.0.2",
+            "constraints: any.text ==2.1",
+            |path| parse_haskell_lock(path).err(),
+        ),
+        (
+            "ocaml",
+            "depends: [\"fmt\" {= \"0.9.0\"}]",
+            "depends: [\"fmt\" {= \"0.10.0\"}]",
+            |path| parse_ocaml_lock(path).err(),
+        ),
+    ];
+    for (name, ours, theirs, parse) in cases {
+        assert_eq!(
+            refusal(ours, theirs, parse),
+            Some(format!("unreadable lock: {want}")),
+            "{name}"
+        );
+    }
+    assert_eq!(
+        refusal("gem \"rake\"", "gem \"rack\"", |path| {
+            parse_ruby_manifest(path).err()
+        }),
+        Some(format!("unreadable manifest: {want}"))
+    );
 }

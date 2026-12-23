@@ -12,6 +12,16 @@ create-missing = false
 default-theme = "light"
 preferred-dark-theme = "navy"
 site-url = "./"
+git-repository-url = "https://github.com/devhusdk/rules_dx"
+
+[output.html.fold]
+enable = true
+level = 0
+
+[output.html.print]
+enable = false
 
 [output.html.search]
 enable = true
+boost-title = 1
+boost-hierarchy = 4

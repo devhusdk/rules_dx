@@ -1,6 +1,6 @@
 """The lock tool of every language: the dx subcommand <lang>_lock and the resolver package its lang.json names."""
 
-load(":langs.bzl", "LANGS")
+load("@dx_langs//:langs.bzl", "LANGS")
 
 visibility(["//cli/...", "//tools/visibility"])
 

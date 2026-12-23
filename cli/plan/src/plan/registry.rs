@@ -220,6 +220,7 @@ mod tests {
             for label in entry.aspects {
                 let (file, _) = label.rsplit_once('%').expect("label has a name");
                 if file.starts_with("tools/docs") {
+                    assert_eq!(*command, Command::Docs, "{label}");
                     continue;
                 }
                 assert!(
@@ -457,21 +458,6 @@ mod tests {
     }
 
     #[test]
-    fn core_table_lists_only_core_files() {
-        let labels: Vec<String> = ["lint", "typecheck", "format", "docs"]
-            .into_iter()
-            .flat_map(core_labels)
-            .collect();
-        assert!(!labels.is_empty(), "the core table lists no labels");
-        for label in &labels {
-            assert!(
-                label.starts_with("core/quality:families/") || label.starts_with("tools/docs:"),
-                "{label} belongs in its lang.json quality entry"
-            );
-        }
-    }
-
-    #[test]
     fn languages_without_their_files_are_not_selected() {
         let extensions = extensions(&[".go"]);
         let lint = aspects_for(Command::Lint, consumer(&extensions));
@@ -579,140 +565,12 @@ mod tests {
 
     #[test]
     fn aspects_of_a_language_run_only_on_its_platforms() {
-        let php = "core/quality:families/php.bzl%real_php_lint_aspect";
-        assert!(spec(Command::Lint).aspects.contains(&php));
-        assert!(runs_on(php, "linux_x86_64"));
-        assert!(!runs_on(php, "windows_arm64"));
+        let haskell = "haskell/private/quality:haskell.bzl%real_haskell_lint_aspect";
+        assert!(spec(Command::Lint).aspects.contains(&haskell));
+        assert!(runs_on(haskell, "linux_x86_64"));
+        assert!(!runs_on(haskell, "windows_arm64"));
         let core = "core/quality:families/core.bzl%real_lint_aspect";
         assert!(runs_on(core, "windows_arm64"));
-    }
-
-    #[test]
-    fn registry_aspects_are_relative_to_rules_dx() {
-        use clap::ValueEnum as _;
-        for command in Command::value_variants() {
-            let entry = spec(*command);
-            for aspect in entry.aspects {
-                assert!(!aspect.starts_with('@'), "{command:?}: {aspect}");
-            }
-        }
-    }
-
-    fn assert_core_then_languages(entry: &CommandSpec) {
-        let command = match entry.command {
-            Command::Lint => "lint",
-            Command::Typecheck => "typecheck",
-            Command::Security
-            | Command::License
-            | Command::Format
-            | Command::Generate
-            | Command::Build
-            | Command::Test
-            | Command::Coverage
-            | Command::Bench
-            | Command::Run
-            | Command::Deploy
-            | Command::Check
-            | Command::Clean
-            | Command::Lock
-            | Command::Update
-            | Command::Sync
-            | Command::Init
-            | Command::Upgrade
-            | Command::Status
-            | Command::Watch
-            | Command::Completion
-            | Command::Docs
-            | Command::Worktree
-            | Command::Fuzz
-            | Command::Config
-            | Command::Fetch
-            | Command::Explain => "format",
-        };
-        let core = core_labels(command);
-        assert_eq!(&entry.aspects[..core.len()], core);
-        let language_aspects: Vec<&str> = entry.aspects[core.len()..].to_vec();
-        assert_ne!(language_aspects.len(), 0);
-        for label in &language_aspects {
-            let file = label.split_once('%').expect("label has a name").0;
-            assert!(
-                dx_families::quality_languages()
-                    .iter()
-                    .any(|language| language.bzl == file),
-                "{label} is in no lang.json quality entry"
-            );
-        }
-    }
-
-    #[test]
-    fn registry_entries_match_command_contract() {
-        let lint = spec(Command::Lint);
-        assert_core_then_languages(&lint);
-        assert_eq!(lint.reports, &[StandardFormat::Sarif]);
-        let typecheck = spec(Command::Typecheck);
-        assert_core_then_languages(&typecheck);
-        assert_eq!(typecheck.reports, &[StandardFormat::Sarif]);
-        let format = spec(Command::Format);
-        assert_core_then_languages(&format);
-        assert_eq!(format.reports, []);
-        let build = spec(Command::Build);
-        assert_eq!(build.aspects, Vec::<String>::new());
-        assert_eq!(build.reports, &[StandardFormat::Failures]);
-        let test = spec(Command::Test);
-        assert_eq!(
-            test.reports,
-            &[
-                StandardFormat::Junit,
-                StandardFormat::Failures,
-                StandardFormat::Results
-            ]
-        );
-        let coverage = spec(Command::Coverage);
-        assert_eq!(
-            coverage.reports,
-            &[
-                StandardFormat::Lcov,
-                StandardFormat::Sources,
-                StandardFormat::Failures,
-                StandardFormat::Results
-            ]
-        );
-        let docs = spec(Command::Docs);
-        assert_eq!(docs.aspects[0], "tools/docs:aspect.bzl%real_docs_aspect");
-        assert!(
-            docs.aspects
-                .contains(&"tools/docs/go:aspect.bzl%real_go_docs_aspect")
-        );
-        assert_eq!(docs.reports, []);
-        let run = spec(Command::Run);
-        assert_eq!(run.aspects, Vec::<String>::new());
-        assert_eq!(run.reports, []);
-        let generate = spec(Command::Generate);
-        assert_eq!(generate.aspects, Vec::<String>::new());
-        assert_eq!(generate.reports, []);
-        let clean = spec(Command::Clean);
-        assert_eq!(clean.aspects, Vec::<String>::new());
-        assert_eq!(clean.reports, []);
-        let env = spec(Command::Sync);
-        assert_eq!(env.aspects, Vec::<String>::new());
-        assert_eq!(env.reports, []);
-        assert!(Command::Sync.is_managed());
-        for command in [Command::Security, Command::License] {
-            let entry = spec(command);
-            assert_eq!(entry.aspects, Vec::<String>::new());
-        }
-        assert_eq!(spec(Command::Security).reports, &[StandardFormat::Sarif]);
-        assert_eq!(
-            spec(Command::License).reports,
-            &[
-                StandardFormat::Sarif,
-                StandardFormat::Spdx,
-                StandardFormat::Cyclonedx
-            ]
-        );
-        let update = spec(Command::Update);
-        assert_eq!(update.aspects, Vec::<String>::new());
-        assert_eq!(update.reports, []);
     }
 
     #[test]

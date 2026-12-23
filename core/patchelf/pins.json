@@ -13,6 +13,16 @@
       "urls": [
         "https://github.com/NixOS/patchelf/releases/download/0.19.3/patchelf-0.19.3-x86_64.tar.gz"
       ]
+    },
+    "macos_arm64": {
+      "binary": "bin/patchelf",
+      "ghcr_scope": "repository:homebrew/core/patchelf:pull",
+      "sha256": "ce4c7e8ae70eb6dca9823a6682be92d3a9caa5d9f0a105991e021b00092f553a",
+      "strip_prefix": "patchelf/0.19.3",
+      "type": "tar.gz",
+      "urls": [
+        "https://ghcr.io/v2/homebrew/core/patchelf/blobs/sha256:ce4c7e8ae70eb6dca9823a6682be92d3a9caa5d9f0a105991e021b00092f553a"
+      ]
     }
   },
   "version": "0.19.3"

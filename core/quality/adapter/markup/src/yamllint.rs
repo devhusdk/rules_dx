@@ -52,6 +52,7 @@ pub fn parse_yamllint(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use quality_finding::Place;
     const DIRTY: &str = "Sample.yaml:1:1: [warning] missing document start \"---\" (document-start)\nSample.yaml:2:7: [error] too few spaces after comma (commas)\nSample.yaml:2:2: [error] syntax error: expected ',', but got ':' (syntax)\n";
     #[test]
     fn yamllint_reports_level_message_and_rule() {
@@ -103,7 +104,7 @@ mod tests {
     }
 
     #[test]
-    fn yamllint_shows_a_finding_on_line_zero_on_the_first_line() {
+    fn yamllint_shows_a_finding_on_line_zero_on_the_file() {
         let findings = parse_yamllint(
             b"a.yaml:0:1: [error] missing document end \"...\" (document-end)\n",
             Some(1i32),
@@ -111,10 +112,7 @@ mod tests {
         )
         .expect("parsed");
         assert_eq!(findings[0].finding.rule_id, "document-end");
-        assert_eq!(
-            findings[0].finding.start,
-            TextPosition { line: 1, column: 1 }
-        );
+        assert_eq!(findings[0].finding.place(), Place::File);
     }
 
     #[test]

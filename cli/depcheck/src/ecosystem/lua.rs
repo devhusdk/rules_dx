@@ -1,6 +1,5 @@
 use alloc::collections::BTreeMap;
 use regex::Regex;
-use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
@@ -9,7 +8,7 @@ use super::put;
 
 #[inline]
 pub fn parse_lua_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let raw = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let raw = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let text = strip_comments(&raw);
     let table_re =
         Regex::new(r"\b(dependencies|build_dependencies|test_dependencies)\s*=\s*\{([^}]*)\}")

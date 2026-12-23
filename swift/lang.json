@@ -35,7 +35,8 @@
   },
   "tools": [
     "swift_format",
-    "swift_lint"
+    "swift_lint",
+    "swiftlint"
   ],
   "platforms": [
     "linux_arm64",
@@ -55,7 +56,7 @@
     }
   },
   "toolchains": {
-    "type": "@rules_swift//toolchains:toolchain_type",
+    "type": "@rules_dx//swift/private/toolchain:toolchain_type",
     "platforms": [
       "linux_arm64",
       "linux_x86_64"
@@ -65,14 +66,24 @@
     ],
     "side": "both",
     "pairs": "all",
-    "target": "@dx_swift_toolchain_impl//:swift_toolchain_{exec_swift}_{swift}",
+    "cross": [
+      [
+        "macos_arm64",
+        "linux_arm64"
+      ],
+      [
+        "macos_arm64",
+        "linux_x86_64"
+      ]
+    ],
+    "target": "@dx_swift_toolchain_impl//:swift_toolchain_{platform}",
     "target_settings": [
       "@rules_dx//config:toolchains_on"
     ],
     "extra": [
       {
         "name": "windows",
-        "type": "@rules_swift//toolchains:toolchain_type",
+        "type": "@rules_dx//swift/private/toolchain:toolchain_type",
         "side": "both",
         "platforms": [
           "windows_arm64",
@@ -88,12 +99,12 @@
   "quality": {
     "bzl": "swift/private/quality:swift.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "swift_format"
       ],
       "lint": [
         "swift_lint",
+        "swiftlint",
         "typos"
       ],
       "typecheck": []

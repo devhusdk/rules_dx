@@ -1,0 +1,367 @@
+{
+	"also": {
+		"jest_test": ["jest_test_rule"],
+		"py_binary": ["py_library_rule"],
+		"py_library": ["py_library_rule"],
+		"py_pytest_test": ["py_test", "py_library_rule"],
+		"py_test": ["py_library_rule"]
+	},
+	"internal": {
+		"ios_unit_test": ["platform_type"],
+		"jest_test": ["size", "timeout"],
+		"jest_test_rule": [
+			"auto_configure_reporting",
+			"bazel_haste_map_module",
+			"bazel_sequencer",
+			"bazel_snapshot_reporter",
+			"bazel_snapshot_resolver",
+			"enable_runfiles",
+			"entry_point",
+			"update_snapshots"
+		],
+		"js_binary": ["enable_runfiles"],
+		"js_test": ["enable_runfiles"],
+		"py_binary": ["venv"],
+		"py_test": ["venv"],
+		"rust_proc_macro": ["forwarded_by"]
+	},
+	"not_taken": {
+		"//apple:defs.bzl": {
+			"apple_ios_app_test": [
+				"collect_code_coverage",
+				"minimum_os_version",
+				"runner",
+				"test_host"
+			]
+		},
+		"//cuda:defs.bzl": {
+			"cuda_library": ["archs"],
+			"cuda_objects": ["archs"]
+		},
+		"//javascript:defs.bzl": {
+			"javascript_binary": ["entry_point"],
+			"javascript_test": ["entry_point"]
+		},
+		"//typescript:defs.bzl": {
+			"typescript_binary": ["entry_point"],
+			"typescript_library": ["extends"],
+			"typescript_test": ["entry_point"]
+		},
+		"//zig:defs.bzl": {
+			"zig_binary": ["llvm_strip"],
+			"zig_test": ["dsymutil", "llvm_strip"]
+		}
+	},
+	"not_wrapped": {
+		"//elixir:defs.bzl": {
+			"elixir_app": "elixir_app",
+			"ex_unit_test": "elixir_test"
+		},
+		"//erlang:defs.bzl": {
+			"ct_suite": "erlang_ct_suite_test",
+			"erlang_app": "erlang_app",
+			"erlang_bytecode": "erlang_bytecode",
+			"escript_archive": "erlang_escript_archive",
+			"eunit": "erlang_eunit_test",
+			"test_erlang_app": "erlang_test_app"
+		},
+		"//java:defs.bzl": {
+			"android_library": "java_library"
+		},
+		"//kotlin:defs.bzl": {
+			"kt_android_library": "kotlin_library"
+		}
+	},
+	"overrides": {
+		"//csharp:defs.bzl": [
+			{
+				"attribute": "target_frameworks",
+				"default": "[\"net10.0\"]",
+				"required": false,
+				"rules": ["csharp_binary", "csharp_library", "csharp_test"]
+			},
+			{
+				"attribute": "warnings_as_errors",
+				"type": "BOOLEAN",
+				"default": "True",
+				"doc": "Whether every compiler warning is an error. When you leave it out, the `//config:warnings_as_errors` setting of your repository decides, and that is on by default. This is not the list of warning codes that rules_dotnet takes.",
+				"rules": ["csharp_binary", "csharp_library", "csharp_test"]
+			},
+			{
+				"attribute": "treat_warnings_as_errors",
+				"default": "True",
+				"doc": "Use `warnings_as_errors` instead. When you leave this out, it follows `warnings_as_errors`. When you set both, this one wins.",
+				"rules": ["csharp_binary", "csharp_library", "csharp_test"]
+			},
+			{
+				"attribute": "nullable",
+				"default": "\"enable\"",
+				"rules": ["csharp_binary", "csharp_library", "csharp_test"]
+			}
+		],
+		"//fsharp:defs.bzl": [
+			{
+				"attribute": "target_frameworks",
+				"default": "[\"net10.0\"]",
+				"required": false,
+				"rules": ["fsharp_binary", "fsharp_library", "fsharp_test"]
+			},
+			{
+				"attribute": "warnings_as_errors",
+				"type": "BOOLEAN",
+				"default": "True",
+				"doc": "Whether every compiler warning is an error. When you leave it out, the `//config:warnings_as_errors` setting of your repository decides, and that is on by default. This is not the list of warning codes that rules_dotnet takes.",
+				"rules": ["fsharp_binary", "fsharp_library", "fsharp_test"]
+			},
+			{
+				"attribute": "treat_warnings_as_errors",
+				"default": "True",
+				"doc": "Use `warnings_as_errors` instead. When you leave this out, it follows `warnings_as_errors`. When you set both, this one wins.",
+				"rules": ["fsharp_binary", "fsharp_library", "fsharp_test"]
+			},
+			{
+				"attribute": "deps",
+				"note": "rules_dx adds `FSharp.Core`, unless your list has it already or is a `select()`.",
+				"rules": ["fsharp_binary", "fsharp_library", "fsharp_test"]
+			}
+		],
+		"//cc:defs.bzl": [
+			{
+				"attribute": "copts",
+				"note": "rules_dx puts warning flags such as `-Wall` and `-Wextra` before your list, so your flags win. Warnings are errors unless you set `warnings_as_errors = False`.",
+				"rules": ["cc_binary", "cc_library", "cc_test"]
+			},
+			{
+				"attribute": "cxxopts",
+				"note": "rules_dx puts more C++ warning flags before your list, so your flags win.",
+				"rules": ["cc_binary", "cc_library", "cc_test"]
+			},
+			{
+				"attribute": "conlyopts",
+				"note": "rules_dx puts more C warning flags before your list, so your flags win.",
+				"rules": ["cc_binary", "cc_library", "cc_test"]
+			},
+			{
+				"attribute": "linkopts",
+				"note": "On Linux, rules_dx puts `-Wl,--build-id=sha1` before your list.",
+				"rules": ["cc_binary"]
+			},
+			{
+				"attribute": "linkstatic",
+				"note": "The default is `True` on Windows and on WebAssembly.",
+				"rules": ["cc_test"]
+			}
+		],
+		"//cuda:defs.bzl": [
+			{
+				"attribute": "copts",
+				"note": "rules_dx adds nvcc warning flags and `-Werror=all-warnings,cross-execution-space-call` to your list. Set `warnings_as_errors = False` to leave out the `-Werror` flag.",
+				"rules": ["cuda_library", "cuda_objects"]
+			},
+			{
+				"attribute": "host_copts",
+				"note": "rules_dx adds host compiler warnings such as `-Wall` and `-Wextra` to your list, except on Windows.",
+				"rules": ["cuda_library", "cuda_objects"]
+			}
+		],
+		"//d:defs.bzl": [
+			{
+				"attribute": "dopts",
+				"note": "rules_dx adds `-w` and `-de` to your list. Set `warnings_as_errors = False` to leave out both. `-release` and `-boundscheck=off` need `unchecked_dopts = True`.",
+				"rules": ["d_binary", "d_library", "d_test"]
+			},
+			{
+				"attribute": "string_srcs",
+				"note": "Takes files as well as targets.",
+				"rules": ["d_binary", "d_library", "d_test"]
+			}
+		],
+		"//go:defs.bzl": [
+			{
+				"attribute": "copts",
+				"note": "With `cgo = True`, rules_dx adds `-Werror` to your list. Set `warnings_as_errors = False` to leave it out.",
+				"rules": ["go_binary", "go_library", "go_test"]
+			},
+			{
+				"attribute": "env",
+				"note": "rules_dx also sets `GO_TEST_WRAP_TESTV` to `1`, unless you set it.",
+				"rules": ["go_test"]
+			}
+		],
+		"//haskell:defs.bzl": [
+			{
+				"attribute": "ghcopts",
+				"note": "rules_dx adds `-Weverything` without a few noisy warnings, and `-Werror` to your list. Set `warnings_as_errors = False` to leave out `-Werror`.",
+				"rules": ["haskell_binary", "haskell_library", "haskell_test"]
+			}
+		],
+		"//java:defs.bzl": [
+			{
+				"attribute": "javacopts",
+				"note": "rules_dx adds `-Xlint:all,-processing,-serial`, `-parameters`, `-Werror` and Error Prone checks to your list. Set `warnings_as_errors = False` to leave out `-Werror` and turn the checks into warnings.",
+				"rules": ["java_binary", "java_library", "java_test"]
+			},
+			{
+				"attribute": "main_class",
+				"note": "When you leave it out, rules_dx works out the class from `srcs`, the target name and the package.",
+				"rules": ["java_binary"]
+			},
+			{
+				"attribute": "test_class",
+				"note": "When you leave it out, rules_dx works out the class from `srcs`, the target name and the package.",
+				"rules": ["java_test"]
+			},
+			{
+				"attribute": "main_class",
+				"note": "With `use_testrunner = False`, rules_dx works out the class when you leave it out.",
+				"rules": ["java_test"]
+			}
+		],
+		"//javascript:defs.bzl": [
+			{
+				"attribute": "data",
+				"note": "rules_dx adds `srcs` to your list.",
+				"rules": ["javascript_binary"]
+			},
+			{
+				"attribute": "chdir",
+				"note": "With the jest runner, the default is the package of `package_json`.",
+				"rules": ["javascript_test"]
+			},
+			{
+				"attribute": "auto_configure_reporters",
+				"note": "The jest runner does not accept `False`.",
+				"rules": ["javascript_test"]
+			},
+			{
+				"attribute": "fixed_args",
+				"note": "With the jest runner, rules_dx adds `--coverage=false` to your list, except under `bazel coverage`.",
+				"rules": ["javascript_test"]
+			}
+		],
+		"//typescript:defs.bzl": [
+			{
+				"attribute": "chdir",
+				"note": "With the jest runner, the default is the package of `package_json`.",
+				"rules": ["typescript_test"]
+			},
+			{
+				"attribute": "auto_configure_reporters",
+				"note": "The jest runner does not accept `False`.",
+				"rules": ["typescript_test"]
+			},
+			{
+				"attribute": "fixed_args",
+				"note": "With the jest runner, rules_dx adds `--coverage=false` to your list, except under `bazel coverage`.",
+				"rules": ["typescript_test"]
+			},
+			{
+				"attribute": "isolated_typecheck",
+				"default": "True",
+				"note": "The default is `False` when you do not set `tsconfig`.",
+				"rules": ["typescript_library"]
+			},
+			{
+				"attribute": "transpiler",
+				"default": "\"tsc\"",
+				"doc": "What writes the JavaScript files. `\"tsc\"` writes them in the same action that checks the types. You can also give a rule or macro with the signature `(name, srcs, **kwargs)`, which is often faster. It is not used when the project emits no JavaScript, such as with `no_emit = True` or `emit_declaration_only = True`.",
+				"rules": ["typescript_library"]
+			},
+			{
+				"attribute": "tsconfig",
+				"doc": "Label of the `tsconfig.json` file to use, or of a `typescript_config` target. When you leave it out, the `tsconfig.json` in the package of the target is used. A dictionary is not supported.",
+				"rules": ["typescript_library"]
+			},
+			{
+				"attribute": "tsc",
+				"default": "",
+				"note": "The default is the TypeScript compiler that rules_dx pins.",
+				"rules": ["typescript_library"]
+			},
+			{
+				"attribute": "validator",
+				"default": "",
+				"note": "The default is the tsconfig validator that rules_dx pins.",
+				"rules": ["typescript_library"]
+			},
+			{
+				"attribute": "tsc_worker",
+				"default": "",
+				"note": "The default is the TypeScript compiler worker that rules_dx pins.",
+				"rules": ["typescript_library"]
+			}
+		],
+		"//julia:defs.bzl": [
+			{
+				"attribute": "julia_flags",
+				"note": "rules_dx adds `--depwarn=error` and `--warn-overwrite=yes` to your list. Set `warnings_as_errors = False` to leave out both.",
+				"rules": ["julia_binary", "julia_test"]
+			}
+		],
+		"//kotlin:defs.bzl": [
+			{
+				"attribute": "kotlinc_opts",
+				"default": "",
+				"doc": "Kotlinc options to use when compiling this target. When you leave it out, rules_dx uses its own options, not those of the toolchain. Warnings are errors with either one, unless you set `warnings_as_errors = False`.",
+				"rules": ["kotlin_binary", "kotlin_library", "kotlin_test"]
+			},
+			{
+				"attribute": "test_class",
+				"note": "When you leave it out, rules_dx works out the class from `srcs` and the target name. It fails when it finds none and `main_class` is not set.",
+				"rules": ["kotlin_test"]
+			}
+		],
+		"//python:defs.bzl": [
+			{
+				"attribute": "interpreter_options",
+				"note": "rules_dx adds `-Werror` to your list. Set `warnings_as_errors = False` to leave it out.",
+				"rules": ["python_test"]
+			}
+		],
+		"//rust:defs.bzl": [
+			{
+				"attribute": "rustc_flags",
+				"note": "rules_dx adds `-Dwarnings` to your list. Set `warnings_as_errors = False` to leave it out.",
+				"rules": [
+					"rust_binary",
+					"rust_library",
+					"rust_proc_macro",
+					"rust_shared_library",
+					"rust_static_library",
+					"rust_test"
+				]
+			},
+			{
+				"attribute": "lint_config",
+				"note": "Cannot be combined with `allow_unsafe_code = True`.",
+				"rules": [
+					"rust_binary",
+					"rust_library",
+					"rust_proc_macro",
+					"rust_shared_library",
+					"rust_static_library",
+					"rust_test"
+				]
+			},
+			{
+				"attribute": "rustc_env",
+				"note": "rules_dx sets `CARGO_MANIFEST_DIR` to the package path, unless you set it.",
+				"rules": ["rust_test"]
+			}
+		],
+		"//scala:defs.bzl": [
+			{
+				"attribute": "scalacopts",
+				"note": "rules_dx adds `-deprecation`, `-feature` and `-Xfatal-warnings` to your list. Set `warnings_as_errors = False` to leave out `-Xfatal-warnings`.",
+				"rules": ["scala_binary", "scala_library", "scala_test"]
+			}
+		],
+		"//zig:defs.bzl": [
+			{
+				"attribute": "zigopts",
+				"note": "rules_dx puts `-j1` before your list, so your flags win.",
+				"rules": ["zig_binary", "zig_test"]
+			}
+		]
+	}
+}

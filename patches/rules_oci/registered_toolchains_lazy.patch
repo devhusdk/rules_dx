@@ -1,0 +1,97 @@
+Upstream: none (rules_dx only: rules_dx owns the crane and regctl toolchain types and registers their toolchains through //deploy/private/oci_toolchains)
+Why: rules_oci does not register its crane and regctl toolchains, and their toolchain types are aliases to `@rules_dx//deploy/private/oci_toolchains`, which registers a toolchain for each host platform, so a build without an image does not fetch rules_oci for toolchain resolution. Stays rules_dx only: toolchain types alias to rules_dx, which registers the toolchains
+
+diff --git a/MODULE.bazel b/MODULE.bazel
+index 24eb4a0..d6cd35c 100644
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -15,9 +15,20 @@ bazel_dep(name = "tar.bzl", version = "0.7.0")
+ 
+ oci = use_extension("//oci:extensions.bzl", "oci")
+ oci.toolchains()
+-use_repo(oci, "oci_crane_toolchains", "oci_regctl_toolchains")
+-
+-register_toolchains("@oci_crane_toolchains//:all", "@oci_regctl_toolchains//:all")
++use_repo(
++    oci,
++    "oci_crane_darwin_amd64",
++    "oci_crane_darwin_arm64",
++    "oci_crane_linux_amd64",
++    "oci_crane_linux_arm64",
++    "oci_crane_toolchains",
++    "oci_crane_windows_amd64",
++    "oci_regctl_darwin_amd64",
++    "oci_regctl_darwin_arm64",
++    "oci_regctl_linux_amd64",
++    "oci_regctl_linux_arm64",
++    "oci_regctl_windows_amd64",
++)
+ 
+ # Workaround https://github.com/aspect-build/bazel-lib/pull/832
+ zstd = use_extension("@aspect_bazel_lib//lib:extensions.bzl", "toolchains")
+diff --git a/oci/BUILD.bazel b/oci/BUILD.bazel
+index f1b48b4..2818016 100644
+--- a/oci/BUILD.bazel
++++ b/oci/BUILD.bazel
+@@ -9,13 +9,15 @@ exports_files(
+ # These are the targets rule authors should put in their "toolchains"
+ # attribute in order to get a crane/regctl executable for the correct platform.
+ # See https://docs.bazel.build/versions/main/toolchains.html#writing-rules-that-use-toolchains
+-toolchain_type(
++alias(
+     name = "crane_toolchain_type",
++    actual = "@@//deploy/private/oci_toolchains:crane_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+-toolchain_type(
++alias(
+     name = "regctl_toolchain_type",
++    actual = "@@//deploy/private/oci_toolchains:regctl_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+diff --git a/oci/private/toolchains/BUILD.bazel b/oci/private/toolchains/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/oci/private/toolchains/BUILD.bazel
+@@ -0,0 +1,18 @@
++[
++    alias(
++        name = "{}_{}".format(tool, platform),
++        actual = "@oci_{0}_{1}//:{0}_toolchain".format(tool, platform),
++        visibility = ["//visibility:public"],
++    )
++    for tool in [
++        "crane",
++        "regctl",
++    ]
++    for platform in [
++        "darwin_amd64",
++        "darwin_arm64",
++        "linux_amd64",
++        "linux_arm64",
++        "windows_amd64",
++    ]
++]
+diff --git a/oci/repositories.bzl b/oci/repositories.bzl
+--- a/oci/repositories.bzl
++++ b/oci/repositories.bzl
+@@ -20,7 +20,8 @@ load("@rules_oci//oci:toolchain.bzl", "crane_toolchain")
+ crane_toolchain(
+     name = "crane_toolchain", 
+     crane = "{binary}",
+-    version = "{version}"
++    version = "{version}",
++    visibility = ["//visibility:public"],
+ )
+ """
+ 
+@@ -63,6 +64,7 @@ load("@rules_oci//oci:toolchain.bzl", "regctl_toolchain")
+ regctl_toolchain(
+     name = "regctl_toolchain", 
+     regctl = "regctl{ext}",
++    visibility = ["//visibility:public"],
+ )
+ """
+ REGCTL_VERSION = "v0.8.0"

@@ -30,7 +30,6 @@
   "quality": {
     "bzl": "kotlin/private/quality:kotlin.bzl",
     "defaults": {
-      "audit": [],
       "format": [
         "ktfmt"
       ],

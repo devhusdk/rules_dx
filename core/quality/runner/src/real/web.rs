@@ -1,18 +1,13 @@
-use quality_adapter::json_schema::{self, Filetype, declared_schema};
 use quality_commands::commands;
 use quality_commands::launch::{LaunchError, ResolvedTool};
 use quality_exec_schema::file_url;
-use quality_finding::common::FileFinding;
-use quality_parsers_markup::taplo::{parse_taplo_lint, taplo_schema_offline};
+use quality_plan_types::json_schema;
 
-use super::check::{CheckCall, ToolDef};
 use super::split::{CheckInput, SplitCheck, required_config};
 use super::{
-    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, each_file_as, execution,
-    missing_base, parse_child, parse_resolved, parse_staged, parsed,
+    Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, execution, missing_base,
 };
 use core::slice;
-use std::fs;
 
 const TAPLO_SCHEMAS_REL: &str = "dx-taplo-schemas/schemas.json";
 
@@ -20,6 +15,7 @@ pub(super) const MARKDOWN_CHECK_DEFAULT_KINDS: &str =
     include_str!("../../../configs/markdown_check/config.txt");
 
 const PARSED: &[&str] = &[
+    "asciidoctor",
     "biome",
     "djlint",
     "eslint",
@@ -42,298 +38,13 @@ pub(super) fn parser(tool_id: &str, capability: &str) -> Option<&'static str> {
     }
 }
 
-pub(super) const TOOLS: &[ToolDef] = &[
-    ToolDef {
-        id: "markdown_check",
-        run: |backend, call| {
-            let tool_id = call.tool_id;
-            let tool = call.tool;
-            let scratch = &call.staged.scratch;
-            let pairs = &call.staged.pairs;
-            let specs: Vec<(&str, &Path)> = pairs
-                .iter()
-                .map(|pair| (pair.0.as_str(), pair.1.as_path()))
-                .collect();
-            let kind_text = match call.config {
-                Some(path) => fs::read_to_string(path)
-                    .map_err(|err| execution(tool_id, format!("read {}: {err}", path.display())))?,
-                None => MARKDOWN_CHECK_DEFAULT_KINDS.to_owned(),
-            };
-            let kinds: Vec<&str> = kind_text
-                .lines()
-                .filter(|line| !line.trim().is_empty())
-                .collect();
-            let invocation = commands::markdown_check(&tool.binary, &specs, &kinds);
-            let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parse_staged(call, "markdown_check", out, false)
-        },
-    },
-    ToolDef {
-        id: "taplo",
-        run: |backend, call| {
-            if call.capability == "typecheck" {
-                return taplo_typecheck(backend, call);
-            }
-            let tool_id = call.tool_id;
-            let tool = call.tool;
-            let scratch = &call.staged.scratch;
-            let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
-            let config = call.config;
-            let invocation = taplo_check_invocation(
-                &tool.binary,
-                call.capability,
-                &refs,
-                config,
-                scratch.root(),
-            );
-            let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            if call.capability != "format" {
-                return parse_staged(call, "taplo", out, false);
-            }
-            let batch = parse_staged(call, "taplo_format", out, false);
-            if batch.is_ok() || refs.len() < 2 {
-                return batch;
-            }
-            each_file_as(backend, call, "taplo_format", |path| {
-                commands::taplo_format(&tool.binary, slice::from_ref(&path), config, true)
-            })
-        },
-    },
-    ToolDef {
-        id: "tombi",
-        run: |backend, call| {
-            let tool_id = call.tool_id;
-            let tool = call.tool;
-            let scratch = &call.staged.scratch;
-            let refs: Vec<&Path> = call
-                .staged
-                .pairs
-                .iter()
-                .map(|pair| pair.1.as_path())
-                .collect();
-            let report = tombi_report(scratch.root());
-            if let Some(dir) = report.parent() {
-                fs::create_dir_all(dir).map_err(|err| {
-                    execution(tool_id, format!("create {}: {err}", dir.display()))
-                })?;
-            }
-            let cwd_rel = RealBackend::cwd_rel(tool_id, tool.config_rel.as_deref());
-            let invocation = if call.capability == "format" {
-                commands::tombi_format_check(&tool.binary, &refs, &report, &cwd_rel)
-            } else {
-                commands::tombi_lint(&tool.binary, &refs, &report, &cwd_rel)
-            };
-            let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parse_staged(call, tool_id, out, false)
-        },
-    },
-    ToolDef {
-        id: "vale",
-        run: |backend, call| {
-            let tool_id = call.tool_id;
-            let tool = call.tool;
-            let scratch = &call.staged.scratch;
-            let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
-            let names: Vec<String> = pairs
-                .iter()
-                .map(|pair| pair.1.to_string_lossy().into_owned())
-                .collect();
-            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let invocation = vale_check_invocation(tool, &refs, call.config)?;
-            let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parse_child(tool_id, "vale", out, &strs, scratch.root())
-        },
-    },
-    ToolDef {
-        id: "biome",
-        run: |backend, call| {
-            let tool_id = call.tool_id;
-            let tool = call.tool;
-            let scratch = &call.staged.scratch;
-            let refs: Vec<&Path> = call
-                .staged
-                .pairs
-                .iter()
-                .map(|pair| pair.1.as_path())
-                .collect();
-            let config_dir = RealBackend::biome_config_dir(tool, scratch)?;
-            let invocation = biome_check_invocation(tool, call.capability, &refs, &config_dir);
-            let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            let parser = parser(tool_id, call.capability).unwrap_or(tool_id);
-            parse_staged(call, parser, out, false)
-        },
-    },
-    ToolDef {
-        id: "eslint",
-        run: |backend, call| {
-            let tool_id = call.tool_id;
-            let tool = call.tool;
-            let scratch = &call.staged.scratch;
-            let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
-            let names: Vec<String> = pairs
-                .iter()
-                .map(|pair| pair.1.to_string_lossy().into_owned())
-                .collect();
-            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let config = call.config;
-            let launch = ResolvedTool::direct(tool_id, &tool.binary);
-            let invocation = match config {
-                Some(cfg) => commands::eslint_check(&launch, &refs, cfg)
-                    .map_err(|err| execution(tool_id, err.to_string()))?,
-                None => {
-                    return Err(missing_base(tool_id));
-                }
-            };
-            let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parse_child(tool_id, "eslint", out, &strs, scratch.root())
-        },
-    },
-    ToolDef {
-        id: "gplint",
-        run: |backend, call| {
-            let tool_id = call.tool_id;
-            let tool = call.tool;
-            let scratch = &call.staged.scratch;
-            let pairs = &call.staged.pairs;
-            let config = call.config;
-            let launch = ResolvedTool::direct(tool_id, &tool.binary);
-            let Some(cfg) = config else {
-                return Err(missing_base(tool_id));
-            };
-            let mut resolved: Vec<PathBuf> = Vec::with_capacity(pairs.len());
-            for pair in pairs {
-                let workspace = &pair.0;
-                let real = fs::canonicalize(&pair.1)
-                    .map_err(|err| execution(tool_id, format!("resolve {workspace}: {err}")))?;
-                resolved.push(dx_path_core::without_verbatim(&real));
-            }
-            let path_refs: Vec<&Path> = resolved.iter().map(PathBuf::as_path).collect();
-            let invocation = commands::gplint_check(&launch, &path_refs, cfg)
-                .map_err(|err| execution(tool_id, err.to_string()))?;
-            let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parse_resolved(call, "gplint", out, scratch.root(), &resolved)
-        },
-    },
-    ToolDef {
-        id: "stylelint",
-        run: |backend, call| {
-            let tool_id = call.tool_id;
-            let tool = call.tool;
-            let scratch = &call.staged.scratch;
-            let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
-            let names: Vec<String> = pairs
-                .iter()
-                .map(|pair| pair.1.to_string_lossy().into_owned())
-                .collect();
-            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let config = call.config;
-            let launch = ResolvedTool::direct(tool_id, &tool.binary);
-            let Some(cfg) = config else {
-                return Err(missing_base(tool_id));
-            };
-            let invocation = commands::stylelint_check(&launch, &refs, cfg)
-                .map_err(|err| execution(tool_id, err.to_string()))?;
-            let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parse_child(tool_id, "stylelint", out, &strs, scratch.root())
-        },
-    },
-    ToolDef {
-        id: "graphql_eslint",
-        run: |backend, call| {
-            let tool_id = call.tool_id;
-            let tool = call.tool;
-            let scratch = &call.staged.scratch;
-            let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
-            let names: Vec<String> = pairs
-                .iter()
-                .map(|pair| pair.1.to_string_lossy().into_owned())
-                .collect();
-            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let config = call.config;
-            let launch = ResolvedTool::direct(tool_id, &tool.binary);
-            let Some(cfg) = config else {
-                return Err(missing_base(tool_id));
-            };
-            let invocation = if call.capability == "typecheck" {
-                commands::graphql_typecheck(&launch, &refs, cfg, scratch.root())
-            } else {
-                commands::graphql_eslint_check(&launch, &refs, cfg, scratch.root())
-            }
-            .map_err(|err| execution(tool_id, err.to_string()))?;
-            let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parse_child(tool_id, "graphql_eslint", out, &strs, scratch.root())
-        },
-    },
-    ToolDef {
-        id: "prettier",
-        run: |backend, call| {
-            let tool_id = call.tool_id;
-            let tool = call.tool;
-            let scratch = &call.staged.scratch;
-            let refs: Vec<&Path> = call
-                .staged
-                .pairs
-                .iter()
-                .map(|pair| pair.1.as_path())
-                .collect();
-            let launch = ResolvedTool::direct(tool_id, &tool.binary);
-            let invocation = commands::prettier_check(&launch, &refs, call.config)
-                .map_err(|err| execution(tool_id, err.to_string()))?;
-            let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parse_staged(call, tool_id, out, true)
-        },
-    },
-    ToolDef {
-        id: "remark",
-        run: |backend, call| {
-            let tool_id = call.tool_id;
-            let tool = call.tool;
-            let scratch = &call.staged.scratch;
-            let pairs = &call.staged.pairs;
-            let refs: Vec<&Path> = pairs.iter().map(|pair| pair.1.as_path()).collect();
-            let names: Vec<String> = pairs
-                .iter()
-                .map(|pair| pair.1.to_string_lossy().into_owned())
-                .collect();
-            let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let config = call.config;
-            let launch = ResolvedTool::direct(tool_id, &tool.binary);
-            let invocation = commands::remark_check(&launch, &refs, config)
-                .map_err(|err| execution(tool_id, err.to_string()))?;
-            let out = backend.run(tool_id, tool, &invocation, scratch)?;
-            parse_child(tool_id, "remark", out, &strs, scratch.root())
-        },
-    },
-    ToolDef {
-        id: "djlint",
-        run: |backend, call| {
-            let tool = call.tool;
-            if call.capability != "format" && !tool.upstream_diagnostics.is_empty() {
-                return RealBackend::check_file_family_delegated(
-                    call.tool_id,
-                    tool,
-                    &call.staged.pairs,
-                );
-            }
-            let format = call.capability == "format";
-            let parser = if format { "djlint_format" } else { "djlint" };
-            each_file_as(backend, call, parser, |path| {
-                if format {
-                    commands::djlint_format_check(&tool.binary, &[path], call.config)
-                } else {
-                    commands::djlint_check(&tool.binary, &[path], call.config)
-                }
-            })
-        },
-    },
-];
-
 pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
+    SplitCheck {
+        each_file: true,
+        id: "asciidoctor",
+        invocation: Some(|input| Ok(commands::asciidoctor_check(&input.tool.binary, input.refs))),
+        per_file_on_failure: |_| false,
+    },
     SplitCheck {
         each_file: false,
         id: "biome",
@@ -466,28 +177,18 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
     },
 ];
 
-fn remote_schema(path: &Path) -> Option<String> {
-    let bytes = fs::read(path).ok()?;
-    remote_schema_of(&bytes)
-}
-
-fn remote_schema_of(bytes: &[u8]) -> Option<String> {
-    declared_schema(bytes, Filetype::Toml)
-        .filter(|url| url.starts_with("https://") || url.starts_with("http://"))
-}
-
 pub(super) fn taplo_typecheck_invocations(
     input: &CheckInput<'_>,
     files: &[(String, Vec<u8>)],
-) -> Result<Vec<Invocation>, RunnerError> {
+) -> Result<Vec<(Vec<String>, Invocation)>, RunnerError> {
     let stand_ins = taplo_stand_ins("taplo", input.tool, input.scratch_root)?;
     let root_url = file_url(&input.scratch_root.to_string_lossy());
-    let mut plain: Vec<PathBuf> = Vec::new();
-    let mut pinned: Vec<(PathBuf, String)> = Vec::new();
+    let mut plain: Vec<(String, PathBuf)> = Vec::new();
+    let mut pinned: Vec<(String, PathBuf, String)> = Vec::new();
     for file in files {
         let absolute = super::explicit_steps::staged_path(input.scratch_root, &file.0);
-        let Some(url) = remote_schema_of(&file.1) else {
-            plain.push(absolute);
+        let Some(url) = json_schema::remote_schema(&file.1) else {
+            plain.push((file.0.clone(), absolute));
             continue;
         };
         if let Some(local) = stand_ins
@@ -505,26 +206,26 @@ pub(super) fn taplo_typecheck_invocations(
                     ),
                 ));
             }
-            pinned.push((absolute, local));
+            pinned.push((file.0.clone(), absolute, local));
         }
     }
     let mut invocations = Vec::new();
     if !plain.is_empty() {
-        let refs: Vec<&Path> = plain.iter().map(PathBuf::as_path).collect();
-        invocations.push(commands::taplo_typecheck(
-            &input.tool.binary,
-            &refs,
-            input.config,
-            None,
+        let refs: Vec<&Path> = plain.iter().map(|file| file.1.as_path()).collect();
+        let invocation = commands::taplo_typecheck(&input.tool.binary, &refs, input.config, None);
+        invocations.push((
+            plain.iter().map(|file| file.0.clone()).collect(),
+            invocation,
         ));
     }
-    for pin in &pinned {
-        invocations.push(commands::taplo_typecheck(
+    for (name, path, schema) in &pinned {
+        let invocation = commands::taplo_typecheck(
             &input.tool.binary,
-            slice::from_ref(&pin.0.as_path()),
+            slice::from_ref(&path.as_path()),
             input.config,
-            Some(&pin.1),
-        ));
+            Some(schema),
+        );
+        invocations.push((vec![name.clone()], invocation));
     }
     Ok(invocations)
 }
@@ -547,56 +248,6 @@ fn taplo_stand_ins(
     )
     .map(Some)
     .map_err(|err| execution(tool_id, err))
-}
-
-fn taplo_typecheck(
-    backend: &RealBackend,
-    call: &CheckCall<'_>,
-) -> Result<Vec<FileFinding>, RunnerError> {
-    let tool_id = call.tool_id;
-    let tool = call.tool;
-    let scratch = &call.staged.scratch;
-    let stand_ins = taplo_stand_ins(tool_id, tool, scratch.root())?;
-    let mut plain: Vec<&Path> = Vec::new();
-    let mut pinned: Vec<(&Path, String)> = Vec::new();
-    let mut findings = Vec::new();
-    for pair in &call.staged.pairs {
-        let absolute = &pair.1;
-        let Some(url) = remote_schema(absolute) else {
-            plain.push(absolute);
-            continue;
-        };
-        match stand_ins
-            .as_ref()
-            .and_then(|config| json_schema::stand_in_url(config, &url))
-        {
-            Some(local) => pinned.push((absolute, local)),
-            None => findings.push(taplo_schema_offline(&absolute.to_string_lossy(), &url)),
-        }
-    }
-    let mut run = |files: &[&Path], schema: Option<&str>| -> Result<(), RunnerError> {
-        let names: Vec<String> = files
-            .iter()
-            .map(|path| path.to_string_lossy().into_owned())
-            .collect();
-        let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-        let invocation = commands::taplo_typecheck(&tool.binary, files, call.config, schema);
-        let out = backend.run(tool_id, tool, &invocation, scratch)?;
-        findings.extend(parsed(
-            tool_id,
-            parse_taplo_lint(&out.stderr, out.code, &strs),
-        )?);
-        Ok(())
-    };
-    if !plain.is_empty() {
-        run(&plain, None)?;
-    }
-    for pair in &pinned {
-        let path = &pair.0;
-        let local = &pair.1;
-        run(slice::from_ref(path), Some(local))?;
-    }
-    Ok(findings)
 }
 
 pub(super) fn vale_check_invocation(
@@ -655,5 +306,5 @@ fn bound_config<'input>(
 }
 
 pub(super) fn tombi_report(scratch_root: &Path) -> PathBuf {
-    scratch_root.join(quality_parse::TOMBI_REPORT_REL)
+    scratch_root.join(quality_plan_types::TOMBI_REPORT_REL)
 }

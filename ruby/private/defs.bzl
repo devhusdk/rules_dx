@@ -141,5 +141,5 @@ def ruby_bench(name, *, srcs = None, main = None, data = None, env = None, tags 
             DX_BENCH_SCRIPT = "$(rlocationpath %s)" % main,
         ),
         tags = merge_tags(tags, "dx-bench"),
-        **with_default_size(kwargs)
+        **with_default_size(kwargs),
     )

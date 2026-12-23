@@ -20,7 +20,7 @@ _resolved = rule(
 
 _forward = rule(
     doc = "Forwards the resolved toolchains built for an exec and target platform.",
-    **resolution_forward_args(_ResolvedInfo, constants = {"//d/private:probe_flag": True})
+    **resolution_forward_args(_ResolvedInfo, constants = {"//d/private:probe_flag": True}),
 )
 
 def _test_impl(ctx):

@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_android#541
+Why: The desugar config and aapt2 proto genrules extract with `@bazel_tools//third_party/ijar:zipper` instead of host `unzip`, so Android builds work on hosts without `unzip`, such as Windows (upstream: bazelbuild/rules_android#541; drop when a rules_android release has it)
 --- a/src/tools/java/com/google/devtools/build/android/proto/BUILD
 +++ b/src/tools/java/com/google/devtools/build/android/proto/BUILD
 @@ -25,8 +25,10 @@
@@ -16,7 +17,7 @@ Upstream: bazelbuild/rules_android#541
          "Configuration",
 --- a/tools/android/BUILD
 +++ b/tools/android/BUILD
-@@ -97,9 +97,11 @@
+@@ -102,9 +102,11 @@
          "@rules_android_maven//:com_android_tools_desugar_jdk_libs_configuration_nio",
      ],
      outs = ["full_desugar_jdk_libs_config.json"],
@@ -30,7 +31,7 @@ Upstream: bazelbuild/rules_android#541
      visibility = ["//visibility:public"],
  )
  
-@@ -109,9 +111,11 @@
+@@ -114,9 +116,11 @@
          "@rules_android_maven//:com_android_tools_desugar_jdk_libs_configuration_minimal",
      ],
      outs = ["minimal_desugar_jdk_libs_config.json"],

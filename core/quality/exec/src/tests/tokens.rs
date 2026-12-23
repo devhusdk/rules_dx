@@ -1,6 +1,6 @@
 use super::{copy_executable, plan, run_plan, running, stage, step, temp};
 use crate::engine::without_verbatim;
-use crate::schema::{EXECROOT, SCRATCH_PARENT, SCRATCH_URL, Step};
+use crate::schema::{EXECROOT, SCRATCH, SCRATCH_PARENT, SCRATCH_URL, Step};
 #[cfg(unix)]
 use crate::scratch::{SHORT_PREFIX, ShortTmp};
 use crate::{Root, detokenized, execute, expanded, file_url, scrubbed, sorted_json, tokenized};
@@ -88,7 +88,7 @@ fn a_short_tmp_command_gets_a_private_temp_dir_a_socket_fits_in() {
     let mut check = running(vec![fake_tool(), "env".to_owned(), "TMPDIR".to_owned()]);
     check.short_tmp = true;
     let mut printing = step(check);
-    printing.stdout_to = Some(format!("{EXECROOT}/printed.txt"));
+    printing.stdout_to = Some(format!("{EXECROOT}/printed.txt").into());
     only.checks = vec![printing];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     assert_eq!(capture.runs.len(), 1usize);
@@ -143,7 +143,18 @@ fn output_tokenizes_each_spelling_of_each_root_and_restores_the_roots_of_the_rep
         Root::execroot("/x"),
         Root::short_tmp("/t"),
     ];
-    let cases: [TokenCase<'_>; 13] = [
+    let macos = [
+        Root::execroot("/private/var/tmp/_bazel/execroot/_main"),
+        Root::scratch("/private/var/folders/T/dx-scratch-1"),
+    ];
+    let cases: [TokenCase<'_>; 14] = [
+        (
+            &macos,
+            &unix_replay,
+            r#"/private/var/folders/T/dx-scratch-1/a.swift "/var/folders/T/dx-scratch-1/b.swift" /var/tmp/_bazel/execroot/_main/c.swift"#,
+            r#"${scratch}/a.swift "${scratch}/b.swift" ${execroot}/c.swift"#,
+            r#"/w/dx-scratch-7/a.swift "/w/dx-scratch-7/b.swift" /x/c.swift"#,
+        ),
         (
             &windows,
             &windows_replay,
@@ -337,11 +348,18 @@ fn sorted_json_orders_keys_and_array_items_and_keeps_other_output() {
         r#"{"b": [2, 1], "a": 0}"#.to_owned(),
     ]);
     check.sort_json = true;
+    let report = format!("{SCRATCH}/report.json");
+    check.make_files = vec![(report.clone(), r#"{"d": [4, 3], "c": 0}"#.to_owned())];
+    check.outputs = vec![report.clone()];
     only.checks = vec![step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
     assert_eq!(
         String::from_utf8_lossy(&capture.runs[0].stdout),
         r#"{"a":0,"b":[1,2]}"#
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&capture.runs[0].files[&report]),
+        r#"{"c":0,"d":[3,4]}"#
     );
 }
 
@@ -350,7 +368,7 @@ fn a_capture_names_the_exec_root_and_its_real_copy_only_by_token() {
     let root = temp("capture-roots");
     let exec_root = joined(&root, &["sandbox", "1", "execroot", "_main"]);
     let real = joined(&root, &["out", "execroot", "_main"]);
-    let tool_name = dx_path_core::host::host_filename("tool");
+    let tool_name = dx_host::host_filename("tool");
     fs::create_dir_all(&exec_root).expect("exec root");
     fs::create_dir_all(real.join("bin")).expect("bin");
     copy_executable(Path::new(&fake_tool()), &real.join("bin").join(&tool_name))
@@ -371,7 +389,7 @@ fn a_capture_names_the_exec_root_and_its_real_copy_only_by_token() {
         .into_iter()
         .enumerate()
         .map(|(at, check)| Step {
-            stdout_to: Some(format!("{SCRATCH_PARENT}/printed-{at}.txt")),
+            stdout_to: Some(format!("{SCRATCH_PARENT}/printed-{at}.txt").into()),
             ..step(check)
         })
         .collect();
@@ -427,7 +445,7 @@ fn a_capture_names_the_short_tmp_only_by_token() {
     short.short_tmp = true;
     let mut only = stage(&["a.toml"], None);
     only.checks = vec![Step {
-        stdout_to: Some(format!("{SCRATCH_PARENT}/printed.txt")),
+        stdout_to: Some(format!("{SCRATCH_PARENT}/printed.txt").into()),
         ..step(short)
     }];
     let planned = plan(&root, &[("a.toml", "x")], vec![only]);
@@ -451,9 +469,7 @@ fn a_tool_in_an_external_repo_does_not_make_the_output_base_an_exec_root() {
     fs::create_dir_all(repo.join("bin")).expect("bin");
     copy_executable(
         Path::new(&fake_tool()),
-        &repo
-            .join("bin")
-            .join(dx_path_core::host::host_filename("tool")),
+        &repo.join("bin").join(dx_host::host_filename("tool")),
     )
     .expect("copy tool");
     dx_os_sys_core::fs::link_dir(&repo, &exec_root.join("external").join("repo"))
@@ -465,7 +481,7 @@ fn a_tool_in_an_external_repo_does_not_make_the_output_base_an_exec_root() {
     let mut echo = running(vec![
         format!(
             "{EXECROOT}/external/repo/bin/{}",
-            dx_path_core::host::host_filename("tool")
+            dx_host::host_filename("tool")
         ),
         "echo".to_owned(),
         output_text.clone(),

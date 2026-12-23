@@ -2,8 +2,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub const DX_DIR: &str = ".dx";
-pub const LOCAL_DIR: &str = ".dx/local";
+pub const CACHE_DIR: &str = ".cache";
+pub const LOCAL_DIR: &str = ".cache/dx";
+pub const KEPT_DIR: &str = ".dx/local";
 pub const PRESET: &str = ".dx/bazelrc";
+pub const USER_BAZELRC: &str = "user.bazelrc";
 
 pub const SETUPS: &str = "setups";
 pub const CURRENT: &str = "current";
@@ -90,7 +93,19 @@ pub fn dx_dir(workspace: &Path) -> PathBuf {
 #[must_use]
 #[inline]
 pub fn local_dir(workspace: &Path) -> PathBuf {
-    dx_dir(workspace).join("local")
+    workspace.join(CACHE_DIR).join("dx")
+}
+
+#[must_use]
+#[inline]
+pub fn in_dx_dirs(relative: &Path) -> bool {
+    relative.starts_with(DX_DIR) || relative.starts_with(LOCAL_DIR)
+}
+
+#[must_use]
+#[inline]
+pub fn is_dx_dir(dir: &Path) -> bool {
+    dir.ends_with(DX_DIR) || dir.ends_with(LOCAL_DIR)
 }
 
 #[must_use]
@@ -158,10 +173,28 @@ mod tests {
         let ws = Path::new("ws");
         let dir = local_dir(ws);
         let tail: Vec<_> = dir.components().rev().take(2).collect();
-        assert_eq!(tail[0].as_os_str(), "local");
-        assert_eq!(tail[1].as_os_str(), ".dx");
+        assert_eq!(tail[0].as_os_str(), "dx");
+        assert_eq!(tail[1].as_os_str(), CACHE_DIR);
         assert!(dir.starts_with(ws));
-        assert_eq!(LOCAL_DIR, format!("{DX_DIR}/local"));
+        assert_eq!(dir, ws.join(LOCAL_DIR));
+    }
+
+    #[test]
+    fn only_the_dirs_dx_owns_are_dx_dirs() {
+        for (path, inside, dir) in [
+            (".dx", true, true),
+            (".dx/bazelrc", true, false),
+            (".cache/dx", true, true),
+            (".cache/dx/bin/ruff", true, false),
+            (".cache", false, false),
+            (".cache/dxx", false, false),
+            (".cache/other/a.py", false, false),
+            ("sub/.cache/dx", false, true),
+            (".dxx", false, false),
+        ] {
+            assert_eq!(in_dx_dirs(Path::new(path)), inside, "{path}");
+            assert_eq!(is_dx_dir(Path::new(path)), dir, "{path}");
+        }
     }
 
     #[test]

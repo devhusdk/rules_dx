@@ -35,12 +35,14 @@ llvm++glibc+glibc
 llvm++glibc+glibc_2.28
 llvm++glibc+glibc_headers_x86_64-linux-gnu.2.28
 llvm++http_archive+toolchain-extra-prebuilts-linux-amd64
+llvm++http_archive+with_cfg.bzl
 llvm++kernel_headers+kernel_headers
 llvm++kernel_headers+linux_kernel_headers_x86.4.19.325
 llvm++llvm+llvm-project
 llvm++llvm+llvm_prebuilt_runtimes
 llvm++llvm+llvm_version
 llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-linux-amd64
+llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-resource-dir
 package_metadata+
 platforms
 platforms+host_platform+host_platform
@@ -50,11 +52,11 @@ rules_cc++compatibility_proxy+cc_compatibility_proxy
 rules_cc_autoconf+
 rules_dx+
 rules_dx++cc+dx_cc_toolchains
+rules_dx++dx_lang_settings+dx_lang_settings
 rules_dx++dx_licenses+dx_licenses
 rules_dx++dx_pins+dx_coreutils__linux_x86_64
 rules_dx++dx_pins+rules_cuda
 rules_dx++dx_prebuilt+dx_prebuilt
-rules_dx++dx_rust_settings+dx_rust_settings
 rules_dx++dx_toolchains+dx_toolchains
 rules_dx++python+dx_python_toolchains
 rules_dx++scala_config+dx_scala_toolchains
@@ -144,6 +146,5 @@ tar.bzl++toolchains+bsd_tar_toolchains_linux_amd64
 toml.bzl+
 toml2json+
 toml2json++http_file+toml2json_linux_amd64
-with_cfg.bzl+
 yq.bzl+
 yq.bzl++yq+yq_toolchains

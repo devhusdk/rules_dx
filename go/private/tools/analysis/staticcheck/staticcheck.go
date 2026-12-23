@@ -1,4 +1,3 @@
-/* Package staticcheck provides the staticcheck analyzer set. */
 package staticcheck
 
 import "rules_dx/go/private/tools/analysis/unit"

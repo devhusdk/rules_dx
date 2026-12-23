@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_cc#1037
+Why: The `CppModuleMap` action is path mapped when every tool of every action of the cc toolchain that can read a module map is tagged `supports-path-mapping`, leaving out actions gated by a feature the toolchain does not declare, so under `--experimental_output_paths=strip` the module maps of the staged libc++ and libc++abi builds name generated headers such as `__config_site` by their `bazel-out/cfg/` path and are the same in every configuration. The choice is per toolchain because dependents read a module map too, with their own features, and `layering_check` fails when a compile reads a module map that names paths from the other side of the mapping (upstream: bazelbuild/rules_cc#1037; drop when a rules_cc release has it)
 
 diff --git a/cc/private/compile/BUILD b/cc/private/compile/BUILD
 index c8e69b1..08738ea 100644
@@ -24,7 +25,7 @@ index 0ef544b..f91d776 100644
  load("@bazel_skylib//lib:paths.bzl", "paths")
  load(
      "//cc/common:cc_helper_internal.bzl",
-@@ -368,7 +369,8 @@ def _create_module_map_action(
+@@ -369,7 +370,8 @@ def _create_module_map_action(
          compiled_module,
          module_map_home_is_cwd,
          generate_submodules,
@@ -34,7 +35,7 @@ index 0ef544b..f91d776 100644
      content = actions.args()
      content.set_param_file_format("multiline")
      segments_to_exec_path = module_map.file.path.count("/")
-@@ -404,7 +406,10 @@ def _create_module_map_action(
+@@ -405,7 +407,10 @@ def _create_module_map_action(
      tree_artifacts += [h for h in public_textual_headers if h.is_directory]
      content.add_all(tree_artifacts, map_each = lambda x: None, allow_closure = True)
  
@@ -46,7 +47,7 @@ index 0ef544b..f91d776 100644
  
  def _init_cc_compilation_context(
          # DO NOT use ctx, this is a temporary placeholder
-@@ -426,6 +431,7 @@ def _init_cc_compilation_context(
+@@ -427,6 +432,7 @@ def _init_cc_compilation_context(
          strip_include_prefix,
          non_module_map_headers,
          cc_toolchain_compilation_context,
@@ -54,7 +55,7 @@ index 0ef544b..f91d776 100644
          defines,
          local_defines,
          public_textual_headers,
-@@ -608,6 +614,7 @@ def _init_cc_compilation_context(
+@@ -609,6 +615,7 @@ def _init_cc_compilation_context(
                  module_map_home_is_cwd = feature_configuration.is_enabled(feature_names.MODULE_MAP_HOME_CWD),
                  generate_submodules = feature_configuration.is_enabled(feature_names.GENERATE_SUBMODULES),
                  extern_dependencies = not feature_configuration.is_enabled(feature_names.MODULE_MAP_WITHOUT_EXTERN_MODULE),

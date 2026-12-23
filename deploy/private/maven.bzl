@@ -145,7 +145,7 @@ def maven_deploy(name, jar, pom, group, artifact = "", version = "", build_mode 
         pom = pom,
         sources = sources,
         version = version,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, [jar, pom] + ([sources] if sources else []) + ([javadoc] if javadoc else []), build_mode, sbom, size_budget, attrs)

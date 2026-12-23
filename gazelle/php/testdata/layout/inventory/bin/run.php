@@ -1,3 +1,3 @@
 <?php
 
-echo "script, not generated\n";
+echo "inventory\n";

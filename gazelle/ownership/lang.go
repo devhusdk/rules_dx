@@ -3,7 +3,6 @@ package ownership
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -209,37 +208,28 @@ func (c *headCache) read(name string) fileHead {
 		return head
 	}
 	head, err := readHead(filepath.Join(c.args.Dir, name))
-	if err != nil {
-		if isYAML(name) && !listedInFamily(c.args.File, name) {
-			fmt.Fprintf(os.Stderr, "%s: %s: skipped %s: %v\n", languageName, c.args.Rel, name, err)
-		} else {
-			common.FailRead(c.rep.Fail, languageName, c.args.Rel, name, err)
-		}
+	switch {
+	case err == nil:
+	case listedInFamily(c.args, name):
+		common.FailRead(c.rep.Fail, languageName, c.args.Rel, name, err)
+	case errors.Is(err, fs.ErrNotExist) || errors.Is(err, common.ErrNotRegular):
+	case isYAML(name):
+		fmt.Fprintf(os.Stderr, "%s: %s: skipped %s: %v\n", languageName, c.args.Rel, name, err)
+	default:
+		common.FailRead(c.rep.Fail, languageName, c.args.Rel, name, err)
 	}
 	c.heads[name] = head
 	return head
 }
 
 func readHead(name string) (fileHead, error) {
-	info, err := os.Stat(name)
-	if errors.Is(err, fs.ErrNotExist) || err == nil && !info.Mode().IsRegular() {
-		return fileHead{}, nil
-	}
-	if err != nil {
-		return fileHead{}, err
-	}
-	file, err := os.Open(name)
-	if err != nil {
-		return fileHead{}, err
-	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, sniffBytes))
+	data, err := common.ReadHead(name, sniffBytes)
 	return fileHead{data: data, ok: err == nil}, err
 }
 
-func listedInFamily(file *rule.File, name string) bool {
-	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return slices.ContainsFunc(families, func(f family) bool { return f.kind == r.Kind() }) && slices.Contains(common.LocalSources(file, r, "srcs"), name)
+func listedInFamily(args language.GenerateArgs, name string) bool {
+	return args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool {
+		return slices.ContainsFunc(families, func(f family) bool { return f.kind == r.Kind() }) && slices.Contains(common.ListedFiles(args, r, "srcs"), name)
 	})
 }
 

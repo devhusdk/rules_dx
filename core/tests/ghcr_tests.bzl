@@ -1,6 +1,6 @@
-"""Unit tests for the ghcr.io token helpers."""
+"""Unit tests for the ghcr.io download helpers."""
 
-load("//core:ghcr.bzl", "ghcr_headers")
+load("//core:ghcr.bzl", "fetch_cell", "ghcr_headers")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 
 visibility("private")
@@ -33,10 +33,47 @@ def _headers_checks():
         ]),
     ]
 
+_SCOPE = "repository:homebrew/core/patchelf:pull"
+
+def _fetch(scope, anonymous_works):
+    extracts = []
+
+    def download(**_options):
+        pass
+
+    def read(_path):
+        return '{"token": "t0k"}'
+
+    def delete(_path):
+        pass
+
+    def download_and_extract(url, output, stripPrefix, type, headers, allow_fail, **_options):
+        extracts.append([url, output, stripPrefix, type, headers, allow_fail])
+        return struct(success = bool(headers) or anonymous_works)
+
+    pin = {"sha256": "abc", "strip_prefix": "patchelf/1", "type": "tar.gz", "urls": ["https://ghcr.test/blob"]}
+    fetch_cell(
+        struct(name = "fake", delete = delete, download = download, download_and_extract = download_and_extract, read = read),
+        pin | ({"ghcr_scope": scope} if scope else {}),
+        output = "_tool",
+    )
+    return extracts
+
+def _fetch_checks():
+    def extract(headers, allow_fail):
+        return [["https://ghcr.test/blob"], "_tool", "patchelf/1", "tar.gz", headers, allow_fail]
+
+    token = {"Authorization": ["Bearer t0k"]}
+    return [
+        expect_equal("a pin without a scope is fetched once and must succeed", _fetch("", False), [extract({}, False)]),
+        expect_equal("an anonymous download that works needs no token", _fetch(_SCOPE, True), [extract({}, True)]),
+        expect_equal("a refused anonymous download is repeated with a token", _fetch(_SCOPE, False), [extract({}, True), extract(token, False)]),
+    ]
+
 def ghcr_unit_tests(name, size):
     starlark_test(
         name = name,
         size = size,
         mode = "unit",
-        checks = _headers_checks(),
+        checks = _headers_checks() + _fetch_checks(),
     )

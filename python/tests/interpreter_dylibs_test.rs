@@ -3,7 +3,7 @@ use dx_testing_artifacts::macho::{links, unresolved_loads};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const REPO: &str = "+python+python_3_12_aarch64_apple_darwin";
+const REPO: &str = "+python+python_aarch64_apple_darwin";
 const MODULES: &str = "import ctypes, decimal, hashlib, lzma, readline, sqlite3, ssl, zlib";
 
 fn walk(dir: &Path, found: &mut Vec<PathBuf>) {

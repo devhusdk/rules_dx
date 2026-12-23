@@ -1,5 +1,5 @@
+use dx_host::Os;
 use dx_os_sys_core::fs::{is_link, link_dir, link_file};
-use dx_path_core::host::Os;
 use std::fs;
 use std::io;
 use std::path::Path;

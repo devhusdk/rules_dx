@@ -1,4 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "platform_settings")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files([
@@ -10,14 +12,40 @@ exports_files([
     "pins.json",
 ])
 
-real_source_target(
-    name = "corpus_markdown",
-    markdown_srcs = ["README.md"],
-    tags = ["corpus"],
+platform_settings(
+    name = "platform_settings",
+    names = HOST_PLATFORMS,
+)
+
+alias(
+    name = "interpreter",
+    actual = select({
+        ":linux_arm64": "@python_aarch64_unknown_linux_gnu//:bin/python3",
+        ":linux_x86_64": "@python_x86_64_unknown_linux_gnu//:bin/python3",
+        ":macos_arm64": "@python_aarch64_apple_darwin//:bin/python3",
+        ":macos_x86_64": "@python_x86_64_apple_darwin//:bin/python3",
+        ":windows_arm64": "@python_aarch64_pc_windows_msvc//:python.exe",
+        ":windows_x86_64": "@python_x86_64_pc_windows_msvc//:python.exe",
+    }),
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "interpreter_files",
+    actual = select({
+        ":linux_arm64": "@python_aarch64_unknown_linux_gnu//:files",
+        ":linux_x86_64": "@python_x86_64_unknown_linux_gnu//:files",
+        ":macos_arm64": "@python_aarch64_apple_darwin//:files",
+        ":macos_x86_64": "@python_x86_64_apple_darwin//:files",
+        ":windows_arm64": "@python_aarch64_pc_windows_msvc//:files",
+        ":windows_x86_64": "@python_x86_64_pc_windows_msvc//:files",
+    }),
+    visibility = ["//visibility:public"],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    markdown_srcs = ["README.md"],
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

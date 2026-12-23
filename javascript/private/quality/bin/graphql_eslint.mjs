@@ -165,7 +165,7 @@ async function runTypecheck(schemaFiles, documentFiles, files) {
     const { line, column } = graphql.getLocation(loc.source, loc.end);
     return { endLine: line, endColumn: column };
   };
-  const fallback = files[0];
+  const [fallback] = files;
   const owner = (error) => {
     const name = error.nodes?.[0]?.loc?.source?.name ?? error.source?.name;
     return messages.has(name) ? name : fallback;
@@ -254,11 +254,6 @@ async function main() {
     }
     if (result.messages.some((message) => message.ruleId === null && message.fatal !== true)) {
       fail(`file ${file} was ignored: ${result.messages[0].message}`);
-    }
-    for (const message of result.messages) {
-      if (message.fatal === true && message.line === undefined) {
-        Object.assign(message, { line: 1, column: 1 });
-      }
     }
   }
   const formatter = await eslint.loadFormatter("json");

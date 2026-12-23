@@ -13,17 +13,6 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
-    "real_cue_format": {
-        "capability": "format",
-        "doc": "Additive CUE format family aspect (cue fmt).",
-    },
-    "real_cue_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive CUE typecheck family aspect (cue vet -c=false).",
-    },
-}
-
 HOOK_ORDER = ["cue"]
 
 HOOKS = {
@@ -32,7 +21,6 @@ HOOKS = {
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "cue",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

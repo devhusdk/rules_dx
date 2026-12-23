@@ -1,4 +1,4 @@
-load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_go//go:def.bzl", "go_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -29,18 +29,8 @@ go_library(
 
 language_generation_test(name = "generation_test")
 
-go_test(
-    name = "svelte_test",
-    size = "small",
-    srcs = [
-        "lang_test.go",
-    ],
-    embed = [":svelte"],
-    deps = ["//gazelle/common/fixture"],
-)
-
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = [
         "testdata/entries/README.md",
         "testdata/merge/README.md",
@@ -48,11 +38,6 @@ real_source_target(
         "testdata/relative_imports/README.md",
         "testdata/source_only/README.md",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

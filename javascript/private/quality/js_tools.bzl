@@ -18,6 +18,7 @@ TOOLS = [
             ships_config = True,
             suppressions = ["biome-ignore"],
             suppression_extensions = [".cjs", ".css", ".cts", ".js", ".json", ".jsonc", ".jsx", ".mjs", ".mts", ".ts", ".tsx"],
+            references = ["json:extends"],
             rule_keys = ["linter.rules"],
         ),
         severity = severity(categories = {

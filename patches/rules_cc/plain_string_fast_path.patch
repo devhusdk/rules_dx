@@ -1,0 +1,35 @@
+Upstream: held (bazelbuild/rules_cc)
+Why: A `copts`, `defines` or `linkopts` value without a space, tab, quote or backslash is used as it is, and a `cc_args` string without a brace is only escaped, instead of being read character by character. The flags stay the same
+diff --git a/cc/common/cc_helper.bzl b/cc/common/cc_helper.bzl
+--- a/cc/common/cc_helper.bzl
++++ b/cc/common/cc_helper.bzl
+@@ -760,9 +760,16 @@ def _get_expanded_env(ctx, additional_make_variable_substitutions):
+         )
+     return expanded_env
+ 
++_TOKENIZE_SPECIAL_CHARS = [" ", "\t", "'", "\"", "\\"]
++
+ # Implementation of Bourne shell tokenization.
+ # Tokenizes str and appends result to the options list.
+ def _tokenize(options, options_string):
++    if not any([c in options_string for c in _TOKENIZE_SPECIAL_CHARS]):
++        if options_string:
++            options.append(options_string)
++        return
++
+     token = []
+     force_token = False
+     quotation = "\0"
+diff --git a/cc/toolchains/impl/nested_args.bzl b/cc/toolchains/impl/nested_args.bzl
+--- a/cc/toolchains/impl/nested_args.bzl
++++ b/cc/toolchains/impl/nested_args.bzl
+@@ -346,6 +346,9 @@ def _format_target(target, fail = fail):
+     return "%%{path:%s}" % path
+ 
+ def _format_string(arg, format, used_vars, fail = fail):
++    if "{" not in arg and "}" not in arg:
++        return _escape(arg)
++
+     upto = 0
+     out = []
+     has_format = False

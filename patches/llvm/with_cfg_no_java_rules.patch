@@ -1,0 +1,69 @@
+Upstream: none (llvm only builds C++ rules with its own copy of with_cfg.bzl: other users of with_cfg.bzl need the providers of the Java rules)
+Why: llvm's own with_cfg.bzl no longer loads the providers of the Java rules. llvm uses it for C++ rules only, but the load made every build that reaches the llvm runtimes or tools fetch `rules_java`
+
+diff --git a/MODULE.bazel b/MODULE.bazel
+index ea55c2e..238df7a 100644
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -28,7 +28,10 @@ http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "ht
+ http_archive(
+     name = "with_cfg.bzl",
+     patch_args = ["-p1"],
+-    patches = ["//toolchain/runtimes:with_cfg_fixed_values.patch"],
++    patches = [
++        "//toolchain/runtimes:with_cfg_fixed_values.patch",
++        "//toolchain/runtimes:with_cfg_no_java_rules.patch",
++    ],
+     sha256 = "f4d688c1aaa2a4f41896f21e99562d9cae2910efe1e887fdd9b654a39a88b86e",
+     strip_prefix = "with_cfg.bzl-1.2.0",
+     urls = ["https://github.com/fmeum/with_cfg.bzl/releases/download/v1.2.0/with_cfg.bzl-v1.2.0.tar.gz"],
+diff --git a/toolchain/runtimes/with_cfg_no_java_rules.patch b/toolchain/runtimes/with_cfg_no_java_rules.patch
+new file mode 100644
+index 0000000..9d22a83
+--- /dev/null
++++ b/toolchain/runtimes/with_cfg_no_java_rules.patch
+@@ -0,0 +1,44 @@
++Upstream: none (llvm only builds C++ rules with its own copy of with_cfg.bzl: other users of with_cfg.bzl need the providers of the Java rules)
++
++diff --git a/with_cfg/private/BUILD.bazel b/with_cfg/private/BUILD.bazel
++index f06f983..67d8d4f 100644
++--- a/with_cfg/private/BUILD.bazel
+++++ b/with_cfg/private/BUILD.bazel
++@@ -79,7 +79,6 @@ bzl_library(
++     deps = [
++         "@rules_cc//cc/common",
++         "@rules_cc//cc/toolchains:toolchain_rules",
++-        "@rules_java//java/common",
++     ],
++ )
++ 
++diff --git a/with_cfg/private/rule_defaults.bzl b/with_cfg/private/rule_defaults.bzl
++index 222626c..fc163d5 100644
++--- a/with_cfg/private/rule_defaults.bzl
+++++ b/with_cfg/private/rule_defaults.bzl
++@@ -2,9 +2,6 @@ load("@bazel_features//:features.bzl", "bazel_features")
++ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
++ load("@rules_cc//cc/common:debug_package_info.bzl", "DebugPackageInfo")
++ load("@rules_cc//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")
++-load("@rules_java//java/common:java_common.bzl", "java_common")
++-load("@rules_java//java/common:java_info.bzl", "JavaInfo")
++-load("@rules_java//java/common:java_plugin_info.bzl", "JavaPluginInfo")
++ 
++ visibility("private")
++ 
++@@ -24,15 +21,10 @@ DEFAULT_PROVIDERS = [
++         CcInfo,
++         CcToolchainConfigInfo,
++         DebugPackageInfo,
++-        JavaInfo,
++-        JavaPluginInfo,
++         OutputGroupInfo,
++         bazel_features.globals.PyInfo,
++         bazel_features.globals.PyRuntimeInfo,
++         config_common.FeatureFlagInfo,
++-        java_common.BootClassPathInfo,
++-        java_common.JavaRuntimeInfo,
++-        java_common.JavaToolchainInfo,
++         platform_common.TemplateVariableInfo,
++         platform_common.ToolchainInfo,
++     ]

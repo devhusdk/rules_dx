@@ -48,7 +48,7 @@ starlark_test(
 
 oci_deploy(
     name = "app_image",
-    image_tar = "image.tar",
+    image_tar = "//deploy/private:oci_demo_tar",
     platforms = ["linux_x86_64"],
     sbom = ":app_sbom",
 )
@@ -110,18 +110,13 @@ field build_mode=release""",
 plain_file_sbom_tests(name = "plain_file_sbom_test")
 
 real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
-
-module_srcs(name = "module_srcs")
-
-real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "sbom_tests.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
 )
+
+module_srcs(name = "module_srcs")

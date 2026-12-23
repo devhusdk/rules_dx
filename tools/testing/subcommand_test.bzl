@@ -24,5 +24,5 @@ def subcommand_test(name, binary, subcommand, args = [_UNKNOWN_FLAG], stderr = _
             Label("//cli/test_scratch:dx_test_scratch"),
             Label("//tools/testing:dx_testing"),
         ],
-        **kwargs
+        **kwargs,
     )

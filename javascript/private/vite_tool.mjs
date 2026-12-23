@@ -7,6 +7,15 @@ import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 const DIAGNOSTICS = 1;
+const HASH_LENGTH = 16;
+const BIN = `/${process.env.BAZEL_BINDIR}/`;
+const SCOPE = ".bazel-bin";
+const BIN_LINK = path.join(SCOPE, "bin", path.sep);
+const NEUTRAL_SCOPE = {
+	".gitignore": "*\n",
+	"package.json": "{}\n",
+	"tsconfig.json": '{"compilerOptions":{"useDefineForClassFields":true}}\n',
+};
 
 process.env.ASTRO_TELEMETRY_DISABLED = "1";
 process.env.NO_COLOR = "1";
@@ -48,18 +57,30 @@ function scratchDir() {
 	return scratch;
 }
 
+function toPosix(file) {
+	return file.split(path.sep).join("/");
+}
+
 function workspacePath(prefix, root, file) {
 	const relative = path.relative(root, path.resolve(file));
+	if (relative.startsWith(BIN_LINK)) {
+		return toPosix(relative.slice(BIN_LINK.length));
+	}
 	const local = relative.startsWith("..") ? file : relative;
-	return path.posix.join(prefix, local.split(path.sep).join("/"));
+	return path.posix.join(prefix, toPosix(local));
+}
+
+function hideBinLink(root, text) {
+	return [path.join(root, BIN_LINK), BIN_LINK]
+		.flatMap((link) => [link, toPosix(link)])
+		.reduce((shown, link) => shown.replaceAll(link, ""), text);
 }
 
 function formatMessage(prefix, root, message) {
 	const loc = message.loc ?? {};
 	const place = message.place?.start ?? message.place ?? {};
-	const reason = stripVTControlCharacters(
-		String(message.reason ?? message.message ?? message),
-	)
+	const clean = (text) => hideBinLink(root, stripVTControlCharacters(text));
+	const reason = clean(String(message.reason ?? message.message ?? message))
 		.split("\n")[0]
 		.trim();
 	const quoted = /\((\d+):(\d+)(?:-\d+:\d+)?\)$/.exec(reason) ?? [];
@@ -73,41 +94,71 @@ function formatMessage(prefix, root, message) {
 	const rule = [message.source, message.ruleId].filter(Boolean).join(":");
 	const lines = [`${where.join(":")}: ${reason}${rule ? ` [${rule}]` : ""}`];
 	if (message.hint) {
-		lines.push(stripVTControlCharacters(String(message.hint)));
+		lines.push(clean(String(message.hint)));
 	}
 	if (!line && message.stack) {
 		lines.push(
-			stripVTControlCharacters(message.stack).replaceAll(`${root}${path.sep}`, `${prefix}/`),
+			clean(message.stack).replaceAll(`${root}${path.sep}`, `${prefix}/`),
 		);
 	}
 	return lines.join("\n");
 }
 
-function keepSourcePaths(root) {
+function pathInBin(file) {
+	const at = file.lastIndexOf(BIN);
+	return at < 0 ? undefined : file.slice(at + BIN.length);
+}
+
+function pathsInBuildTree(root, bin, file) {
+	const inBin = pathInBin(file);
+	const linked = inBin === undefined ? [] : [path.posix.join(bin, inBin)];
+	const modules = file.indexOf("/node_modules/");
+	if (modules >= 0) {
+		const parents = root.split("/");
+		return linked.concat(
+			parents.map(
+				(_, dropped) =>
+					parents.slice(0, parents.length - dropped).join("/") +
+					file.slice(modules),
+			),
+		);
+	}
+	const segments = file.split("/");
+	return linked.concat(
+		segments
+			.map((_, skipped) => path.posix.join(root, ...segments.slice(skipped)))
+			.slice(1),
+	);
+}
+
+function keepBuildTreePaths(root, bin) {
 	return {
-		name: "vite-tool:keep-source-paths",
+		name: "vite-tool:keep-build-tree-paths",
 		enforce: "pre",
 		async resolveId(source, importer, options) {
-			const resolved = await this.resolve(source, importer, {
-				...options,
-				skipSelf: true,
-			});
+			const resolve = (specifier) =>
+				this.resolve(specifier, importer, { ...options, skipSelf: true });
+			let resolved = await resolve(source);
+			if (!resolved) {
+				const dir =
+					source.startsWith(".") && importer
+						? path.posix.dirname(importer)
+						: "";
+				const inBin = pathInBin(path.posix.join(dir, source));
+				if (inBin !== undefined) {
+					resolved = await resolve(path.posix.join(bin, inBin));
+				}
+			}
 			if (!resolved || resolved.external) {
 				return resolved;
 			}
 			const [file] = resolved.id.split(/[?#]/, 1);
-			if (
-				!path.isAbsolute(file) ||
-				file.startsWith(`${root}/`) ||
-				file.includes("/node_modules/")
-			) {
+			if (!path.isAbsolute(file) || file.startsWith(`${root}/`)) {
 				return resolved;
 			}
-			const segments = file.split("/");
-			const locals = segments
-				.map((_, skipped) => path.posix.join(root, ...segments.slice(skipped)))
-				.slice(1)
-				.filter((candidate) => fs.existsSync(candidate));
+			const locals = pathsInBuildTree(root, bin, file).filter((candidate) =>
+				fs.existsSync(candidate),
+			);
 			const targets = await Promise.all(
 				locals.map((candidate) => this.resolve(candidate, undefined, { skipSelf: true })),
 			);
@@ -117,13 +168,34 @@ function keepSourcePaths(root) {
 	};
 }
 
+function hashSvelteStylesFrom(rootDir) {
+	return {
+		name: "vite-tool:hash-svelte-styles",
+		configResolved({ plugins }) {
+			const svelte = plugins.find(
+				({ name }) => name === "vite-plugin-svelte:config",
+			);
+			if (svelte) {
+				svelte.api.options.compilerOptions.rootDir ??= rootDir;
+			}
+		},
+	};
+}
+
 async function buildVite(prefix, outDir, config, ssrEntry) {
 	const root = process.cwd();
+	const bin = path.resolve(
+		root,
+		path.relative(process.env.VITE_TOOL_PACKAGE || ".", "."),
+	);
 	const vite = await importPackage("vite");
 	await reportErrors(prefix, root, () =>
 		vite.build({
 			root,
-			plugins: [keepSourcePaths(vite.normalizePath(root))],
+			plugins: [
+				keepBuildTreePaths(vite.normalizePath(root), vite.normalizePath(bin)),
+				hashSvelteStylesFrom(bin),
+			],
 			configFile: path.resolve(root, config),
 			cacheDir: path.join(scratchDir(), "vite"),
 			logLevel: "warn",
@@ -146,7 +218,7 @@ function materialize(root, out) {
 	if (path.join(execroot, relative) !== root) {
 		usage(`${root} does not end in ${relative}`);
 	}
-	const hash = createHash("sha256").update(relative).digest("hex").slice(0, 16);
+	const hash = createHash("sha256").update(relative).digest("hex").slice(0, HASH_LENGTH);
 	const base = path.join(fs.realpathSync.native(os.tmpdir()), `astro-src-${hash}`);
 	fs.rmSync(base, { recursive: true, force: true });
 	removeOnExit(base);
@@ -175,13 +247,27 @@ function materialize(root, out) {
 			break;
 		}
 	}
-	return copy;
+	return {
+		root: copy,
+		bin: linkOutsideAppScope(copy, path.join(execroot, bindir)),
+	};
+}
+
+function linkOutsideAppScope(root, target) {
+	const scope = path.join(root, SCOPE);
+	fs.mkdirSync(scope);
+	for (const [name, content] of Object.entries(NEUTRAL_SCOPE)) {
+		fs.writeFileSync(path.join(scope, name), content);
+	}
+	const link = path.join(scope, "bin");
+	fs.symlinkSync(target, link, "junction");
+	return link;
 }
 
 async function buildAstro(prefix, outDir, config) {
 	const astro = await importPackage("astro");
 	const scratch = scratchDir();
-	const root = materialize(process.cwd(), path.relative("", outDir));
+	const { root, bin } = materialize(process.cwd(), path.relative("", outDir));
 	await reportErrors(prefix, root, () =>
 		astro.build({
 			root,
@@ -190,7 +276,14 @@ async function buildAstro(prefix, outDir, config) {
 			cacheDir: path.join(scratch, "astro"),
 			logLevel: "warn",
 			telemetry: false,
-			vite: { cacheDir: path.join(scratch, "vite") },
+			vite: {
+				cacheDir: path.join(scratch, "vite"),
+				plugins: [
+					keepBuildTreePaths(toPosix(root), toPosix(bin)),
+					hashSvelteStylesFrom(root),
+				],
+				build: { rolldownOptions: { cwd: root } },
+			},
 		}),
 	);
 }
@@ -199,7 +292,7 @@ async function reportErrors(prefix, root, build) {
 	try {
 		await build();
 	} catch (error) {
-		const causes = Array.isArray(error?.errors) ? error.errors : [error];
+		const causes = error instanceof Object && Array.isArray(error.errors) ? error.errors : [error];
 		for (const cause of causes) {
 			process.stderr.write(`${formatMessage(prefix, root, cause)}\n`);
 		}

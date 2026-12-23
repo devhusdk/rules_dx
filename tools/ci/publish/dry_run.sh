@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -uo pipefail
-approve="${APPROVE:?}"
 version="${CELLS_VERSION?}"
 sha="${CELLS_SHA?}"
 workspace="${GITHUB_WORKSPACE:?}"
@@ -82,12 +81,11 @@ bazel run "${release}:publish_dry_run_check" -- \
   --release-tests-log "${stage}/release-tests.log" \
   --module-bazel "${workspace}/MODULE.bazel" \
   --verify-refusal-log "${stage}/verify-refusal.log" \
-  --approve "${approve}" \
   --report "${stage}/dry-run-report.json" | tee "${stage}/verification.txt" || status=$?
 {
   echo "## Publish dry-run report"
   echo ""
-  echo "- approved: \`${approve}\`; published: **no** (dry run never publishes)"
+  echo "- published: **no** (dry run never publishes)"
   echo "- release cells (\`release-cells.yml\`, version \`${version}\`, commit \`${sha}\`):"
   echo '```'
   cat "${stage}/verification.txt"

@@ -11,9 +11,12 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazel-contrib/bazel-gazelle/v2/merger"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
 func TestGoImportPath(t *testing.T) {
@@ -158,6 +161,17 @@ func TestCSharpImportsIndexProtoLibrary(t *testing.T) {
 	}
 }
 
+func TestBindings(t *testing.T) {
+	module := "use_repo(repos, \"" + rustRepo + "\", \"" + common.HubName("nuget") + "\")\n"
+	for _, name := range []string{"rules_go", "rules_python", "rules_java", "rules_cc", "grpc-java", "grpc", "rules_dx", "aspect_rules_ts"} {
+		module += "bazel_dep(name = \"" + name + "\")\n"
+	}
+	fixture.CheckBindings(t, NewLanguage, LibraryKind, "user.proto", map[string]string{
+		"MODULE.bazel":          module,
+		"tests/demo/user.proto": "package user;\noption go_package = \"example.com/user\";\nservice Users {}\n",
+	})
+}
+
 func TestReportsUnreadableFiles(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -206,6 +220,145 @@ func TestBrokenModuleMattersOnlyWithProtos(t *testing.T) {
 			common.Errors.Reset()
 			fixture.Generate(t, NewLanguage(), tc.files, regular)
 			fixture.WantErrors(t, common.Messages(common.Errors.Take()), tc.want...)
+		})
+	}
+}
+
+func TestBindingDepsMatchWrittenLabels(t *testing.T) {
+	l := NewLanguage()
+	resolver := l.(resolve.Resolver)
+	c := fixture.ResolverConfig(t, nil)
+	c.RepoRoot, c.RepoName = t.TempDir(), "repo"
+	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return resolver })
+	indexed := rule.EmptyFile("api/BUILD.bazel", "api")
+	lib := rule.NewRule(LibraryKind, "user_proto")
+	lib.SetAttr("srcs", []string{"user.proto"})
+	lib.Insert(indexed)
+	binding := rule.NewRule(csKind, "user_cs")
+	binding.SetAttr("proto", ":user_proto")
+	binding.Insert(indexed)
+	fixture.Write(t, c.RepoRoot, "api/user.proto", "")
+	for _, r := range indexed.Rules {
+		index.AddRule(c, r, indexed)
+	}
+	index.Finish()
+	for _, written := range []string{
+		`":user_cs",`,
+		`"user_cs",`,
+		`"//api:user_cs",`,
+		`"@//api:user_cs",`,
+		`"@@//api:user_cs",`,
+		`"@repo//api:user_cs",`,
+		`"@//api:user_cs",  # keep`,
+	} {
+		t.Run(written, func(t *testing.T) {
+			text := csKind + "(\n    name = \"cs\",\n    deps = [\n        \"" + csRuntime + "\",\n        " + written + "\n    ],\n)\n"
+			file, err := rule.LoadData("BUILD.bazel", "api", []byte(text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := string(file.Format())
+			r := rule.NewRule(csKind, "cs")
+			resolver.Resolve(c, index, nil, r, common.WrapImportSet([]string{"api/user.proto"}), label.New("repo", "api", "cs"))
+			merger.MergeFile(file, nil, []*rule.Rule{r}, merger.PostResolve, l.Kinds(), nil)
+			if got := string(file.Format()); got != want {
+				t.Errorf("merged to\n%s\nwant\n%s", got, want)
+			}
+		})
+	}
+}
+
+func TestBindingDepNeedsOneBinding(t *testing.T) {
+	binding := func(name string) string {
+		return goKind + "(name = \"" + name + "\", importpath = \"example.com/user\", proto = \":user_proto\")\n"
+	}
+	for _, tc := range []struct{ name, bindings, want string }{
+		{"none", "", "the proto_library has no Go binding; add option go_package to it"},
+		{"one", binding("user_go"), ""},
+		{"two", binding("user_go") + binding("other_go"), "//api:other_go, //api:user_go"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l := NewLanguage()
+			resolver := l.(resolve.Resolver)
+			c := fixture.ResolverConfig(t, nil)
+			c.RepoRoot = t.TempDir()
+			fixture.Write(t, c.RepoRoot, "api/user.proto", "")
+			file, err := rule.LoadData("api/BUILD.bazel", "api", []byte("proto_library(name = \"user_proto\", srcs = [\"user.proto\"])\n"+tc.bindings))
+			if err != nil {
+				t.Fatal(err)
+			}
+			index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return resolver })
+			for _, r := range file.Rules {
+				index.AddRule(c, r, file)
+			}
+			index.Finish()
+			r := rule.NewRule(goKind, "app_go")
+			resolver.Resolve(c, index, nil, r, common.WrapImportSet([]string{"api/user.proto"}), label.New("", "app", "app_go"))
+			if tc.want == "" {
+				fixture.WantRefusals(t, l, nil)
+				if got := r.AttrStrings("deps"); !slices.Equal(got, []string{"//api:user_go"}) {
+					t.Errorf("deps = %v, want //api:user_go", got)
+				}
+				return
+			}
+			got := fixture.Refusal(t, l)
+			fixture.WantRefusal(t, got, "api/user.proto")
+			fixture.WantRefusal(t, got, tc.want)
+			if r.Attr("deps") != nil {
+				t.Errorf("deps = %v, want none", r.AttrStrings("deps"))
+			}
+		})
+	}
+}
+
+func TestGeneratedBindingDepsMatchWrittenLabels(t *testing.T) {
+	for _, written := range []string{
+		`"api_proto",`,
+		`"@//api:api_proto",`,
+		`"@repo//api:api_proto",`,
+		`"api_proto",  # keep`,
+		`"@@//api:api_proto",  # keep`,
+	} {
+		t.Run(written, func(t *testing.T) {
+			l := NewLanguage()
+			args := fixture.Args(t, "api", map[string]string{
+				"MODULE.bazel":   "bazel_dep(name = \"rules_python\")\n",
+				"api/user.proto": "package api;\n",
+			}, []string{"user.proto"})
+			args.Config.RepoName = "repo"
+			result := l.GenerateRules(args)
+			i := slices.IndexFunc(result.Gen, func(r *rule.Rule) bool { return r.Kind() == pyKind })
+			if i < 0 {
+				t.Fatalf("no %s generated", pyKind)
+			}
+			r := result.Gen[i]
+			text := pyKind + "(\n    name = \"" + r.Name() + "\",\n    visibility = [\"//visibility:public\"],\n    deps = [\n        " + written + "\n    ],\n)\n"
+			file, err := rule.LoadData("BUILD.bazel", "api", []byte(text))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := string(file.Format())
+			merger.MergeFile(file, nil, []*rule.Rule{r}, merger.PreResolve, l.Kinds(), nil)
+			l.(resolve.Resolver).Resolve(args.Config, nil, nil, r, result.Imports[i], label.New("repo", "api", r.Name()))
+			merger.MergeFile(file, nil, []*rule.Rule{r}, merger.PostResolve, l.Kinds(), nil)
+			if got := string(file.Format()); got != want {
+				t.Errorf("merged to\n%s\nwant\n%s", got, want)
+			}
+		})
+	}
+}
+
+func TestResolvedDepsFillInConstants(t *testing.T) {
+	const resolve = "# gazelle:resolve protobuf dep/dep.proto //dep\n# gazelle:resolve protobuf win/win.proto //win\n"
+	for _, tc := range []struct{ name, top, deps, want string }{
+		{"list", "", `["//win:win"]`, `["//dep", "//win"]`},
+		{"constant", "COMMON = [\"//hand:x\"]\n", `COMMON`, `COMMON + ["//dep", "//win"]`},
+		{"constant with a dep", "COMMON = [\"@//dep\"]\n", `COMMON + ["//hand:x"]`, `COMMON + ["//hand:x", "//win"]`},
+		{"loaded constant", "load(\"//:x.bzl\", \"COMMON\")\n", `COMMON`, `COMMON`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.CheckMergedDeps(t, NewLanguage, map[string]string{"app.proto": "syntax = \"proto3\";\nimport \"dep/dep.proto\";\nimport \"win/win.proto\";\n"},
+				tc.top+resolve+"\nproto_library(\n    name = \"app_proto\",\n    srcs = [\"app.proto\"],\n    deps = "+tc.deps+",\n)\n", tc.want)
 		})
 	}
 }

@@ -1,9 +1,10 @@
 Upstream: hermeticbuild/rules_rust#128, bazelbuild/rules_rust#4545
+Why: `rustc_output_diagnostics` has `scope = "universal"`, so a crate built as an exec tool writes the same `.rustc-output` file and runs the same Rustc command as in the target configuration, and the two share a cache entry under `--experimental_output_paths=strip`
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 index 499c44e..a7550ee 100644
 --- a/rust/private/rustc.bzl
 +++ b/rust/private/rustc.bzl
-@@ -4149,6 +4149,7 @@ rustc_output_diagnostics = rule(
+@@ -4177,6 +4177,7 @@ rustc_output_diagnostics = rule(
          "You can find these using `bazel cquery`"
      ),
      implementation = _rustc_output_diagnostics_impl,

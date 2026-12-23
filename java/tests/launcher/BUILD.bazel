@@ -1,0 +1,72 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//config:cross_tests.bzl", "cross_tests_compatible_with")
+load("//core:platform_key.bzl", "except_on")
+load("//java:defs.bzl", "java_binary")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/testing/conformance:defs.bzl", "dx_cross_case")
+load(":defs.bzl", "source_launcher_binary")
+
+package(default_testonly = True)
+
+_CROSS_LINUX_AND_WINDOWS = cross_tests_compatible_with(runner = None) + except_on(["@platforms//os:macos"])
+
+_WINDOWS = [
+    "windows_arm64",
+    "windows_x86_64",
+]
+
+java_binary(
+    name = "app",
+    srcs = ["App.java"],
+    jvm_flags = ["-Dlauncher.attribute=set"],
+    main_class = "launcher.App",
+)
+
+source_launcher_binary(
+    name = "source_launcher_app",
+    binary = ":app",
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+rust_test(
+    name = "launcher_test",
+    size = "small",
+    srcs = ["launcher_test.rs"],
+    crate_name = "launcher_test",
+    crate_root = "launcher_test.rs",
+    data = [":source_launcher_app"],
+    env = {"LAUNCHER_APP": "$(rootpath :source_launcher_app)"},
+    target_compatible_with = ["@platforms//os:windows"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
+[
+    platform_transition_filegroup(
+        name = platform + "_launcher",
+        srcs = [":source_launcher_app"],
+        target_compatible_with = _CROSS_LINUX_AND_WINDOWS,
+        target_platform = "//tools/platforms:" + platform,
+    )
+    for platform in _WINDOWS
+]
+
+[
+    dx_cross_case(
+        name = platform + "_launcher_test",
+        size = "small",
+        platform = platform,
+        subject = ":%s_launcher" % platform,
+        target_compatible_with = _CROSS_LINUX_AND_WINDOWS,
+    )
+    for platform in _WINDOWS
+]
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    tags = ["corpus"],
+)

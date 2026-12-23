@@ -15,7 +15,7 @@ def dx_light_resources(_os_name, _inputs_size):
     return {"cpu": 0.5, "memory": 208}
 
 def dx_medium_resources(_os_name, _inputs_size):
-    """Resource set for actions whose heaviest tool is an interpreter, BEAM VM or Dart or Julia tool, measured up to 623 MB on one core."""
+    """Resource set for actions whose heaviest tool is an interpreter, BEAM VM or Dart or Julia tool, measured up to 623 MB on one core, or a Go check, measured up to 34 MB."""
     return {"cpu": 1, "memory": 512}
 
 def dx_dart_doc_resources(_os_name, inputs_size):
@@ -23,7 +23,7 @@ def dx_dart_doc_resources(_os_name, inputs_size):
     return {"cpu": 1, "memory": 512 if inputs_size < 1500 else 1536}
 
 def dx_node_resources(_os_name, _inputs_size):
-    """Resource set for a type-aware node or .NET linter, measured below 420 MB and 1.7 cores for a short burst."""
+    """Resource set for a type-aware node or .NET linter, measured below 420 MB and 1.7 cores for a short burst, or a tsc or fsc check, measured up to 237 MB."""
     return {"cpu": 1, "memory": 640}
 
 def dx_jvm_lint_resources(_os_name, _inputs_size):
@@ -39,7 +39,7 @@ def dx_check_resources(_os_name, _inputs_size):
     return {"cpu": 0, "memory": 16}
 
 def dx_syntax_resources(_os_name, _inputs_size):
-    """Resource set for a one-file compiler syntax check or clang-tidy run, which peaks at 359 MB on one core."""
+    """Resource set for a one-file compiler syntax check or clang-tidy run, which peaks at 359 MB on one core, or a replayed compile check, measured up to 177 MB."""
     return {"cpu": 1, "memory": 450}
 
 def dx_quality_worker_resources(_os_name, _inputs_size):
@@ -86,8 +86,7 @@ def dx_test_cpu(size, tags):
             return int(tag.rpartition(":")[2])
     return _HEAVY_TEST_CPU.get(size, 0)
 
-def dx_test_execution_info(cpu):
-    """Returns the testing.ExecutionInfo that reserves cpu CPUs for the test action alone, or no provider when cpu is 0."""
-    if not cpu:
-        return []
-    return [testing.ExecutionInfo({"resources:cpu:%d" % cpu: ""})]
+def dx_test_execution_info(cpu, requirements = {}):
+    """Returns the testing.ExecutionInfo that adds requirements and a reservation of cpu CPUs to the test action alone, or no provider when it would be empty."""
+    merged = requirements | ({"resources:cpu:%d" % cpu: ""} if cpu else {})
+    return [testing.ExecutionInfo(merged)] if merged else []

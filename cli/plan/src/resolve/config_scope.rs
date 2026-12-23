@@ -41,17 +41,8 @@ const INPUT_FLAGS: [&str; 6] = [
 #[must_use]
 #[inline]
 pub fn bound_config_files(scopes: &[String], workspace: &Path) -> Vec<String> {
-    if scopes.iter().any(|scope| scope == EVERYTHING) {
-        return Vec::new();
-    }
     let mut packages = PackageCache::default();
-    let files: Vec<(&String, String)> = scopes
-        .iter()
-        .filter(|scope| !scope.starts_with("//") && !scope.starts_with('@'))
-        .filter_map(|scope| {
-            let rel = normalize_rel(scope).ok()?;
-            workspace.join(&rel).is_file().then_some((rel, scope))
-        })
+    let files: Vec<(&String, String)> = file_scopes(scopes, workspace)
         .filter_map(|(rel, scope)| {
             let label = packages.file_label(workspace, &rel, scope).ok()?;
             Some((scope, label))
@@ -60,16 +51,37 @@ pub fn bound_config_files(scopes: &[String], workspace: &Path) -> Vec<String> {
     if files.is_empty() {
         return Vec::new();
     }
-    let Ok(flagged) = dx_adopt::bazelrc_flag_targets(workspace) else {
+    let Ok(mut bound) = dx_adopt::bazelrc_flag_targets(workspace) else {
         return Vec::new();
     };
-    if flagged.is_empty() {
-        return Vec::new();
-    }
+    bound.extend(dx_generate::root_config_names().map(|name| format!("//:{name}")));
     files
         .into_iter()
-        .filter(|(_, label)| flagged.contains(label))
+        .filter(|(_, label)| bound.contains(label))
         .map(|(scope, _)| scope.clone())
+        .collect()
+}
+
+fn file_scopes<'scope>(
+    scopes: &'scope [String],
+    workspace: &Path,
+) -> impl Iterator<Item = (String, &'scope String)> {
+    let everything = scopes.iter().any(|scope| scope == EVERYTHING);
+    scopes
+        .iter()
+        .filter(move |scope| !everything && !scope.starts_with("//") && !scope.starts_with('@'))
+        .filter_map(|scope| {
+            let rel = normalize_rel(scope).ok()?;
+            workspace.join(&rel).is_file().then_some((rel, scope))
+        })
+}
+
+#[must_use]
+#[inline]
+pub fn unchecked_files(scopes: &[String], workspace: &Path, owned: &[String]) -> Vec<String> {
+    file_scopes(scopes, workspace)
+        .filter(|(rel, _)| !owned.contains(rel))
+        .map(|(_, scope)| scope.clone())
         .collect()
 }
 
@@ -280,8 +292,8 @@ fn scoped_sources(
         let records = Records::parse(&result.stdout, rules_dx_root)?;
         Ok((result.code == Some(0i32), records))
     };
-    let (loaded, mut in_scope) = query(format!("set({})", quote_set(scopes)))?;
-    let inert = core::mem::take(&mut in_scope.inert);
+    let (loaded, in_scope) = query(format!("set({})", quote_set(scopes)))?;
+    let inert = in_scope.inert.clone();
     let mut members = in_scope.names.clone();
     let mut graph = vec![in_scope];
     let mut asked = BTreeSet::new();
@@ -431,7 +443,7 @@ fn owned_of(
         }
         return Some(owned);
     }
-    if FORWARDING_CLASSES.contains(&class.as_str()) {
+    if FORWARDING_CLASSES.contains(&class.as_str()) || records.inert.contains(name) {
         return Some(BTreeSet::new());
     }
     let mut owned = BTreeSet::new();
@@ -703,13 +715,13 @@ mod tests {
         write(
             scratch,
             ".bazelrc",
-            "build --@rules_rust//rust/settings:clippy.toml=//tools/workspace:clippy.toml\nbuild --@rules_dx//:policy=//.dx:policy\n",
+            "build --@rules_rust//rust/settings:clippy.toml=//tools/workspace:clippy.toml\n",
         )
         .unwrap();
+        write(scratch, "BUILD.bazel", "").unwrap();
+        write(scratch, "ruff.toml", "").unwrap();
         write(scratch, "tools/workspace/BUILD.bazel", "").unwrap();
         write(scratch, "tools/workspace/clippy.toml", "").unwrap();
-        write(scratch, ".dx/BUILD.bazel", "").unwrap();
-        write(scratch, ".dx/ruff.toml", "").unwrap();
         write(scratch, "pkg/BUILD.bazel", "").unwrap();
         write(scratch, "pkg/a.py", "").unwrap();
     }
@@ -722,6 +734,41 @@ mod tests {
         assert_eq!(
             bound_config_files(&strings(&["pkg", "tools/workspace/clippy.toml"]), root),
             strings(&["tools/workspace/clippy.toml"])
+        );
+    }
+
+    #[test]
+    fn a_root_tool_config_is_bound() {
+        let scratch = dx_test_scratch::tempdir("dx-config-scope-root-");
+        let root = scratch.path();
+        workspace(root);
+        write(root, "pkg/ruff.toml", "").unwrap();
+        assert_eq!(
+            bound_config_files(&strings(&["pkg/ruff.toml", "ruff.toml"]), root),
+            strings(&["ruff.toml"])
+        );
+    }
+
+    #[test]
+    fn a_file_scope_that_no_target_owns_is_unchecked() {
+        let scratch = dx_test_scratch::tempdir("dx-config-scope-unchecked-");
+        let root = scratch.path();
+        workspace(root);
+        let scopes = strings(&[
+            "pkg",
+            "//pkg:a.py",
+            "./pkg/a.py",
+            "tools/workspace/clippy.toml",
+        ]);
+        let owned = strings(&["tools/workspace/clippy.toml"]);
+        assert_eq!(
+            unchecked_files(&scopes, root, &owned),
+            strings(&["./pkg/a.py"])
+        );
+        let everything = strings(&["pkg/a.py", "//..."]);
+        assert_eq!(
+            unchecked_files(&everything, root, &[]),
+            Vec::<String>::new()
         );
     }
 

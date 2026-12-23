@@ -1,4 +1,5 @@
 Upstream: aspect-build/rules_js#3113, aspect-build/rules_js#3114
+Why: `NpmPackageExtract` reserves 0.25 CPU and 32 MB instead of Bazel's default 1 CPU and 250 MB, because a tar extract peaks near 17 MB and runs for milliseconds
 diff --git a/npm/private/npm_package_store.bzl b/npm/private/npm_package_store.bzl
 index dab5c134..90f88cba 100644
 --- a/npm/private/npm_package_store.bzl

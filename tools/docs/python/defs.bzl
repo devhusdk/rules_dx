@@ -53,7 +53,7 @@ def python_docs(name, library, book_toml, prose, package = "", docstyle = "googl
         library = library,
         package = package,
         docstyle = docstyle,
-        **kwargs
+        **kwargs,
     )
     docs_site(
         name = name,

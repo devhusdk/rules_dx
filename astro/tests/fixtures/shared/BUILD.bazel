@@ -1,0 +1,46 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//astro:defs.bzl", "astro_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+write_file(
+    name = "label",
+    out = "label.ts",
+    content = [
+        'import { Label } from "./types";',
+        "",
+        'export const typedLabel: Label = { text: "Typed package" };',
+        "",
+    ],
+)
+
+js_library(
+    name = "support",
+    srcs = [
+        "fields.ts",
+        "package.json",
+        "types.ts",
+        ":label",
+    ],
+)
+
+astro_library(
+    name = "shared",
+    srcs = [
+        "Badge.astro",
+        "Notice.astro",
+    ],
+    deps = [":support"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

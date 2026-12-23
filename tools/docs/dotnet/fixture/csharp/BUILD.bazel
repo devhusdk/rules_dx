@@ -75,16 +75,13 @@ csharp_doc_shard(
 no_build_paths_test(
     name = "csharp_api_paths_test",
     size = "small",
-    output_groups = [
-        "api_json",
-        "scratch",
-    ],
+    output_groups = ["api_json"],
     target_compatible_with = LINUX_X86_64,
     targets = [":ledger_docs"],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

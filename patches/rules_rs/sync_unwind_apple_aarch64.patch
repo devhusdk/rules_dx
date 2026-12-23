@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rs#437
+Why: The rustc toolchains pass `-Cforce-unwind-tables=no` before the user's `extra_rustc_flags` and `extra_exec_rustc_flags` to crates that run on AArch64 Apple platforms, so rustc emits unwind info only where unwinding needs it and without epilogue CFI, which compact unwind encodes, instead of asynchronous unwind tables, which leave nearly every function with a DWARF FDE in `__eh_frame`, and `ld` fails under `-fatal_warnings` once that section passes the 16 MiB it can reference from compact unwind
 diff --git a/rs/toolchains/declare_rustc_toolchains.bzl b/rs/toolchains/declare_rustc_toolchains.bzl
 --- a/rs/toolchains/declare_rustc_toolchains.bzl
 +++ b/rs/toolchains/declare_rustc_toolchains.bzl

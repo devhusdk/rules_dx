@@ -9,7 +9,6 @@ mod tests {
 
     struct FakeVerifier {
         absent: Vec<&'static str>,
-        cosign_ok: bool,
         files: HashMap<PathBuf, Vec<u8>>,
         gh_ok: bool,
         gh_policy: Option<(&'static str, &'static str)>,
@@ -19,7 +18,6 @@ mod tests {
         fn new() -> Self {
             Self {
                 files: HashMap::new(),
-                cosign_ok: true,
                 gh_ok: true,
                 absent: Vec::new(),
                 gh_policy: None,
@@ -40,11 +38,11 @@ mod tests {
             &self,
             _cosign: &str,
             bundle: &Path,
-            _identity: &str,
-            _issuer: &str,
+            identity: &str,
+            issuer: &str,
             subject: &Path,
         ) -> bool {
-            if !self.cosign_ok {
+            if (identity, issuer) != ("IDENT", "ISSUER") {
                 return false;
             }
             let subject_data = self.files.get(subject);
@@ -238,40 +236,15 @@ mod tests {
             let err2 = parse_args(&argv).expect_err("missing rejected");
             assert!(err2.0.contains(want), "want {want}, got {}", err2.0);
         }
-        let sbom_only = [
-            "dx_verify",
-            "--binary",
-            "/b",
-            "--bundle",
-            "/u",
-            "--identity",
-            "ID",
-            "--issuer",
-            "ISS",
-            "--sbom",
-            "/s",
-        ]
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>();
-        drop(parse_args(&sbom_only).expect_err("rejected"));
-        let notice_only = [
-            "dx_verify",
-            "--binary",
-            "/b",
-            "--bundle",
-            "/u",
-            "--identity",
-            "ID",
-            "--issuer",
-            "ISS",
-            "--notice",
-            "/n",
-        ]
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>();
-        drop(parse_args(&notice_only).expect_err("rejected"));
+        for (flag, want) in [
+            ("--sbom", "--sbom needs --sbom-bundle"),
+            ("--notice", "--notice needs --notice-manifest"),
+        ] {
+            let mut argv = base_argv();
+            argv.extend([flag, "/value"].map(str::to_owned));
+            let unpaired = parse_args(&argv).expect_err(flag);
+            assert!(unpaired.0.contains(want), "want {want}, got {unpaired}");
+        }
     }
 
     #[test]
@@ -286,13 +259,20 @@ mod tests {
 
     #[test]
     fn rejects_tampered_and_unapproved_signer() {
-        let args = valid_args();
-        let mut fake = valid_fake();
-        fake.write("/tmp/dx-fake", b"tampered");
-        drop(verify(&args, &fake).expect_err("rejected"));
-        let mut fake2 = valid_fake();
-        fake2.cosign_ok = false;
-        drop(verify(&args, &fake2).expect_err("rejected"));
+        let mut tampered = valid_fake();
+        tampered.write("/tmp/dx-fake", b"tampered");
+        let mut other_signer = valid_args();
+        other_signer.identity = "OTHER".to_owned();
+        let mut other_issuer = valid_args();
+        other_issuer.issuer = "OTHER".to_owned();
+        for (args, fake) in [
+            (valid_args(), tampered),
+            (other_signer, valid_fake()),
+            (other_issuer, valid_fake()),
+        ] {
+            let error = verify(&args, &fake).expect_err("rejected");
+            assert!(matches!(error, InstallError::CosignFailed), "{error:?}");
+        }
     }
 
     #[test]
@@ -320,7 +300,11 @@ mod tests {
         let out = verify(&args, &fake).expect("sbom valid");
         assert!(out.contains("SBOM publisher-identity OK"));
         fake.write("/tmp/sbom", b"tampered-sbom");
-        drop(verify(&args, &fake).expect_err("rejected"));
+        let error = verify(&args, &fake).expect_err("rejected");
+        assert!(
+            matches!(error, InstallError::SignatureFailed { subject: "SBOM" }),
+            "{error:?}"
+        );
     }
 
     fn notice_manifest_text() -> String {
@@ -643,7 +627,11 @@ mod tests {
         );
         let mut wrong_issuer = attestation_fake(false, true);
         wrong_issuer.gh_policy = Some(("IDENT", "OTHER"));
-        drop(verify(&attestation_args(), &wrong_issuer).expect_err("issuer mismatch"));
+        let err_issuer = verify(&attestation_args(), &wrong_issuer).expect_err("issuer mismatch");
+        assert!(
+            matches!(err_issuer, InstallError::AttestationFailed),
+            "{err_issuer:?}"
+        );
         let mut right_signer = attestation_fake(false, true);
         right_signer.gh_policy = Some(("IDENT", "ISSUER"));
         drop(verify(&attestation_args(), &right_signer).expect("policy forwarded"));

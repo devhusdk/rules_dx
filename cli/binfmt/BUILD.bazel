@@ -11,13 +11,8 @@ exports_files([
 ])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )
@@ -27,7 +22,10 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "dx_binfmt",
     crate_root = "src/lib.rs",
-    visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + ["//cc/tests/msvc_x86_64:__pkg__"],
+    visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + [
+        "//cc/tests/msvc_x86_64:__pkg__",
+        "//core/portable_git:__pkg__",
+    ],
     deps = all_crate_deps(normal = True),
 )
 

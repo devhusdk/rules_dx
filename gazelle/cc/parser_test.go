@@ -268,7 +268,6 @@ const char* s = R"(
 #include <android/native_activity.h>
 #endif
 `
-	got := lex([]byte(in)).systems
 	want := []SystemInclude{
 		{Path: "stdio.h"},
 		{Path: "android/log.h", Guarded: true},
@@ -277,11 +276,14 @@ const char* s = R"(
 		{Path: "android/elif.h", Guarded: true},
 		{Path: "android/native_activity.h"},
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("system includes = %+v, want %+v", got, want)
-	}
-	if q := lex([]byte(in)).quoted; !reflect.DeepEqual(q, []string{"local.h"}) {
-		t.Errorf("quoted includes = %v, want [local.h]", q)
+	for name, src := range map[string]string{"parsed": in, "scanned": in + "char c = 'a\n"} {
+		got := lex([]byte(src))
+		if !reflect.DeepEqual(got.systems, want) {
+			t.Errorf("%s: system includes = %+v, want %+v", name, got.systems, want)
+		}
+		if !reflect.DeepEqual(got.quoted, []string{"local.h"}) {
+			t.Errorf("%s: quoted includes = %v, want [local.h]", name, got.quoted)
+		}
 	}
 }
 

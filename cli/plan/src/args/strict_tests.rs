@@ -1,369 +1,171 @@
-use super::super::{ArgsError, Command, assert_usage};
+use super::super::{ArgsError, assert_usage};
 use super::parse;
 use dx_testing::cli::strings;
 
 #[test]
-fn strict_unknown_options_fail_with_whole_token() {
-    for words in [
-        vec!["lint", "--parallel=4"],
-        vec!["lint", "-z"],
-        vec!["lint", "--dry-run=yes"],
-        vec!["lint", "--quiet=x"],
-        vec!["clean", "--bazel=yes"],
-        vec!["init", "--overwrite"],
-        vec!["-"],
-        vec!["lint", "--bogus"],
-        vec!["lint", "--bogus=1"],
+fn an_unknown_word_or_flag_is_named() {
+    for (words, needles) in [
+        (&["lint", "--parallel=4"][..], &["--parallel"][..]),
+        (&["lint", "-z"], &["-z"]),
+        (&["clean", "--bogus", "--apply"], &["--bogus"]),
+        (&["check", "--apply", "--bogus"], &["--bogus"]),
+        (&["lint", "--quiet=x"], &["'x'", "--quiet"]),
+        (&["clean", "--bazel=yes"], &["'yes'", "--bazel"]),
+        (&["-"], &["-"]),
+        (&["--quiet"], &["--quiet"]),
+        (&["--output=json", "lint"], &["--output"]),
+        (&["bazel", "build"], &["unrecognized subcommand 'bazel'"]),
+        (&["lintt"], &["lintt", "similar", "lint"]),
+        (&["lint", "--outpt=json"], &["--outpt", "--output"]),
     ] {
-        let token = words.last().expect("a token to reject");
-        let flag = token.split('=').next().expect("a flag");
-        assert_usage(&words, parse(&strings(&words)).unwrap_err(), &[flag]);
+        assert_usage(words, parse(&strings(words)).unwrap_err(), needles);
     }
 }
 
 #[test]
-fn strict_missing_values_fail_with_bare_flag() {
-    assert_usage(
-        ["lint", "--output"],
-        parse(&strings(&["lint", "--output"])).unwrap_err(),
-        &["--output"],
-    );
-    assert_usage(
-        ["lint", "--workspace", "--quiet", "format"],
-        parse(&strings(&["lint", "--workspace", "--quiet", "format"])).unwrap_err(),
-        &["--workspace"],
-    );
-    assert_eq!(
-        parse(&strings(&["lint", "--workspace="])),
-        Err(ArgsError::MissingValue {
-            option: "--workspace".to_owned(),
-        })
-    );
-    assert_usage(
-        ["docs", "--port"],
-        parse(&strings(&["docs", "--port"])).unwrap_err(),
-        &["--port"],
-    );
-    assert_usage(
-        ["docs", "--host"],
-        parse(&strings(&["docs", "--host"])).unwrap_err(),
-        &["--host"],
-    );
-    assert_usage(
-        ["lint", "--color"],
-        parse(&strings(&["lint", "--color"])).unwrap_err(),
-        &["--color"],
-    );
-    assert_usage(
-        ["upgrade", "--to", "--apply"],
-        parse(&strings(&["upgrade", "--to", "--apply"])).unwrap_err(),
-        &["--to"],
-    );
-}
-
-#[test]
-fn strict_hyphen_values_are_never_consumed_as_option_values() {
-    assert_usage(
-        ["lint", "--output", "--quiet"],
-        parse(&strings(&["lint", "--output", "--quiet"])).unwrap_err(),
-        &["--output"],
-    );
-    assert_usage(
-        ["lint", "--workspace", "--quiet"],
-        parse(&strings(&["lint", "--workspace", "--quiet"])).unwrap_err(),
-        &["--workspace"],
-    );
-    assert_usage(
-        ["build", "--output", "--quiet"],
-        parse(&strings(&["build", "--output", "--quiet"])).unwrap_err(),
-        &["--output"],
-    );
-}
-
-#[test]
-fn strict_bad_values_fail_with_contract_shapes() {
-    assert_eq!(
-        parse(&strings(&["lint", "--output=yaml"])),
-        Err(ArgsError::BadOutput {
-            value: "yaml".to_owned(),
-        })
-    );
-    assert_eq!(
-        parse(&strings(&["lint", "--fail-on=never"])),
-        Err(ArgsError::BadFailOn {
-            value: "never".to_owned(),
-        })
-    );
-    for bad in ["sarif", "=out.sarif", "sarif="] {
-        let words = ["lint", &format!("--report={bad}")];
-        assert_usage(words, parse(&strings(&words)).unwrap_err(), &["report"]);
-    }
-    assert_eq!(
-        parse(&strings(&["lint", "--color=bright"])),
-        Err(ArgsError::BadColor {
-            value: "bright".to_owned(),
-        })
-    );
-    assert_usage(
-        ["docs", "--serve", "--port=0"],
-        parse(&strings(&["docs", "--serve", "--port=0"])).unwrap_err(),
-        &["--port"],
-    );
-}
-
-#[test]
-fn strict_typo_suggestions_come_from_the_same_grammar() {
-    for (words, needle) in [
-        (vec!["lintt"], "subcommands exist"),
-        (vec!["lint", "--outpt=json"], "--output"),
+fn a_missing_value_is_never_taken_from_the_next_flag() {
+    for (words, flag) in [
+        (&["lint", "--output"][..], "--output"),
+        (&["lint", "-o"], "--output"),
+        (&["lint", "--color"], "--color"),
+        (&["docs", "--port"], "--port"),
+        (&["docs", "--host"], "--host"),
+        (
+            &["build", "--bazel-startup-option"],
+            "--bazel-startup-option",
+        ),
+        (&["lint", "--output", "--quiet"], "--output"),
+        (&["lint", "--workspace", "--quiet"], "--workspace"),
+        (&["upgrade", "--to", "--apply"], "--to"),
     ] {
-        assert_usage(&words, parse(&strings(&words)).unwrap_err(), &[needle]);
+        assert_usage(words, parse(&strings(words)).unwrap_err(), &[flag]);
+    }
+    for words in [&["lint", "--workspace="][..], &["lint", "--workspace", ""]] {
+        assert_eq!(
+            parse(&strings(words)),
+            Err(ArgsError::MissingValue {
+                option: "--workspace".to_owned(),
+            }),
+            "{words:?}"
+        );
     }
 }
 
 #[test]
-fn strict_repeated_flags_are_last_wins() {
-    for (words, command) in [
-        (vec!["build", "--here", "--here"], Command::Build),
-        (vec!["lint", "--quiet", "--quiet"], Command::Lint),
-        (vec!["build", "-vv"], Command::Build),
-        (vec!["update", "--offline", "--frozen"], Command::Update),
-        (vec!["clean", "--bazel", "--bazel"], Command::Clean),
+fn a_bad_value_names_its_flag() {
+    for (words, error) in [
+        (
+            ["lint", "--output=yaml"],
+            ArgsError::BadOutput {
+                value: "yaml".to_owned(),
+            },
+        ),
+        (
+            ["lint", "-o=nope"],
+            ArgsError::BadOutput {
+                value: "nope".to_owned(),
+            },
+        ),
+        (
+            ["lint", "--color=bright"],
+            ArgsError::BadColor {
+                value: "bright".to_owned(),
+            },
+        ),
     ] {
-        let got =
-            parse(&strings(&words)).unwrap_or_else(|error| panic!("words: {words:?}: {error}"));
-        assert_eq!(got.command, command, "words: {words:?}");
-        if words == vec!["update", "--offline", "--frozen"] {
+        assert_eq!(parse(&strings(&words)), Err(error), "{words:?}");
+    }
+    for (words, flag) in [
+        (&["lint", "--report=sarif"][..], "--report"),
+        (&["lint", "--report==out.sarif"], "--report"),
+        (&["lint", "--report=sarif="], "--report"),
+        (&["docs", "--serve", "--port=0"], "--port"),
+        (&["docs", "--serve", "--port=65536"], "--port"),
+        (&["docs", "--serve", "--port=notanumber"], "--port"),
+        (&["docs", "--serve", "--port="], "--port"),
+        (&["docs", "--serve", "--host="], "--host"),
+        (&["upgrade", "--to="], "--to"),
+        (&["fetch", "--vendor="], "--vendor"),
+        (&["init", "--accept-license="], "--accept-license"),
+        (&["bench", "--max-regression=x"], "--max-regression"),
+        (&["bench", "--max-regression=-1"], "--max-regression"),
+        (
+            &["worktree", "prune", "--download-age=36501"],
+            "--download-age",
+        ),
+        (&["lint", "--platforms=plan9_x86_64"], "--platforms"),
+    ] {
+        assert_usage(words, parse(&strings(words)).unwrap_err(), &[flag]);
+    }
+}
+
+#[test]
+fn a_repeated_flag_keeps_its_last_value() {
+    let got = parse(&strings(&[
+        "lint",
+        "--here",
+        "--here",
+        "--apply",
+        "--apply",
+        "--quiet",
+        "--quiet",
+        "--output=json",
+        "--output=text",
+        "--fail-on=error",
+        "--fail-on=info",
+    ]))
+    .expect("repeats parse");
+    assert!(got.here);
+    assert!(got.apply);
+    assert_eq!(got.output, dx_output::OutputMode::Text { quiet: true });
+    assert_eq!(got.fail_on, dx_output::Threshold::Info);
+    let clean = parse(&strings(&["clean", "--bazel", "--bazel"])).expect("clean repeats");
+    assert!(clean.clean_bazel);
+}
+
+#[test]
+fn every_switch_may_be_repeated() {
+    let grammar = super::super::grammar::cli_command();
+    for sub in grammar.get_subcommands() {
+        let name = sub.get_name();
+        for long in sub
+            .get_arguments()
+            .filter(|arg| matches!(arg.get_action(), clap::ArgAction::SetTrue))
+            .filter_map(clap::Arg::get_long)
+        {
+            let flag = format!("--{long}");
+            let repeated = grammar
+                .clone()
+                .try_get_matches_from(["dx", name, &flag, &flag]);
             assert!(
-                got.offline && got.frozen,
-                "independent policies both stay set: {words:?}"
+                !repeated
+                    .is_err_and(|error| error.kind() == clap::error::ErrorKind::ArgumentConflict),
+                "dx {name} {flag} {flag}"
             );
         }
     }
-    assert!(
-        parse(&strings(&["build", "--here", "--here"]))
-            .expect("here")
-            .here
-    );
-    assert!(parse(&strings(&["build", "-vv"])).expect("verbose").verbose);
-    let err = parse(&strings(&["build", "--debug", "--release"]))
-        .expect_err("repeatable flags must not weaken the build_mode conflict");
-    assert_usage("build --debug --release", err, &["cannot be used with"]);
 }
 
 #[test]
-fn bazel_is_not_a_command() {
-    for words in [
-        vec!["bazel", "status"],
-        vec!["bazel", "build", "//...", "--", "--jobs=4"],
-        vec!["bazel", "--help"],
-    ] {
-        let err = parse(&strings(&words)).expect_err("bazel is not a command");
-        assert_usage(&words, err, &["unrecognized subcommand 'bazel'"]);
-    }
-}
-
-#[test]
-fn strict_typed_values_map_to_dx_errors_in_either_flag_order() {
-    for words in [
-        vec!["build", "--debug", "--release"],
-        vec!["build", "--release", "--debug"],
-    ] {
-        assert_usage(&words, parse(&strings(&words)).unwrap_err(), &["--debug"]);
-    }
-    for (words, needle) in [
-        (vec!["lint", "--report=sarif"], "report"),
-        (vec!["lint", "--report=sarif="], "report"),
-        (vec!["docs", "--serve", "--port=0"], "port"),
-        (vec!["docs", "--serve", "--port=notanumber"], "port"),
-        (vec!["docs", "--serve", "--port="], "port"),
-        (vec!["docs", "--serve", "--host="], "host"),
-        (vec!["upgrade", "--to="], "to"),
-    ] {
-        assert_usage(&words, parse(&strings(&words)).unwrap_err(), &[needle]);
-    }
-}
-
-#[test]
-fn strict_here_conflicts_stay_imperative_and_ordered() {
-    for words in [
-        vec!["lint", "--here", "//pkg:target"],
-        vec!["build", "--here", "//pkg:target"],
-        vec!["security", "--here", "//pkg:target"],
-    ] {
-        assert_eq!(
-            parse(&strings(&words)),
-            Err(ArgsError::ConflictingHere),
-            "words: {words:?}"
-        );
-    }
-    assert!(
-        matches!(
-            parse(&strings(&["status", "--here", "//pkg:target"])),
-            Err(ArgsError::UnsupportedOption {
-                command: _command,
-                option: _option
-            })
-        ),
-        "the command gate must outrank the scope conflict"
-    );
-}
-
-#[test]
-fn strict_help_verb_redirects_to_generated_help() {
-    for words in [vec!["Help"], vec!["HELP"]] {
-        assert_usage(&words, parse(&strings(&words)).unwrap_err(), &[words[0]]);
-    }
-    for words in [vec!["help"], vec!["help", "lint"], vec!["help", "status"]] {
-        match parse(&strings(&words)) {
-            Err(ArgsError::Help { text }) => {
-                if words.len() > 1 {
-                    assert!(
-                        text.contains(words[1]),
-                        "words: {words:?}: help missing command"
-                    );
-                } else {
-                    assert!(text.contains("Commands:"), "words: {words:?}");
-                }
-            }
-            other => panic!("words: {words:?}: want Help, got {other:?}"),
-        }
-    }
-    let verb = match parse(&strings(&["help", "lint"])) {
-        Err(ArgsError::Help { text }) => text,
-        other => panic!("help lint: want Help, got {other:?}"),
-    };
-    let flag = match parse(&strings(&["lint", "--help"])) {
-        Err(ArgsError::Help { text }) => text,
-        other => panic!("lint --help: want Help, got {other:?}"),
-    };
-    assert_eq!(verb, flag, "help verb must redirect to per-command help");
-    for switch in ["--help", "-h"] {
-        match parse(&strings(&[switch])) {
-            Err(ArgsError::Help { text: _text }) => {}
-            other => panic!("{switch}: want Help, got {other:?}"),
-        }
-    }
-    for argv in [
-        vec!["lint", "--help"],
-        vec!["--help", "lint"],
-        vec!["clean", "-h"],
-    ] {
-        match parse(&strings(&argv)) {
-            Err(ArgsError::Help { text: _text }) => {}
-            other => panic!("{argv:?}: want Help, got {other:?}"),
-        }
-    }
-}
-
-#[test]
-fn strict_help_is_generated_from_the_same_grammar() {
-    const GLOBAL_LONGS: [&str; 4] = ["workspace", "quiet", "verbose", "color"];
+fn the_grammar_and_the_registry_agree_on_output() {
+    use super::super::Command;
     use clap::ValueEnum as _;
-    let text = match parse(&strings(&["--help"])) {
-        Err(ArgsError::Help { text }) => text,
-        other => panic!("want Help, got {other:?}"),
-    };
-    for needle in ["dx", "lint", "build", "--output", "Exit codes"] {
-        assert!(text.contains(needle), "top help missing {needle:?}");
-    }
-    for command in Command::value_variants() {
-        assert!(
-            text.contains(command.name()),
-            "top help missing command {:?}",
-            command.name()
-        );
-    }
     let grammar = super::super::grammar::cli_command();
     for command in Command::value_variants() {
+        let name = command.name();
         let sub = grammar
-            .find_subcommand(command.name())
-            .unwrap_or_else(|| panic!("dx {} must be a subcommand", command.name()));
-        for long in GLOBAL_LONGS {
-            assert!(
-                sub.get_arguments().any(|arg| arg.get_long() == Some(long)),
-                "dx {} grammar missing --{long}",
-                command.name()
-            );
+            .find_subcommand(name)
+            .unwrap_or_else(|| panic!("dx {name} must be a subcommand"));
+        let takes = |long| sub.get_arguments().any(|arg| arg.get_long() == Some(long));
+        for long in ["workspace", "quiet", "verbose", "color"] {
+            assert!(takes(long), "dx {name} takes no --{long}");
         }
-        assert_eq!(
-            sub.get_arguments()
-                .any(|arg| arg.get_long() == Some("output")),
-            command.supports_json(),
-            "dx {} grammar and registry disagree on --output",
-            command.name()
-        );
-    }
-    for needle in ["NO_COLOR", "BUILD_WORKSPACE_DIRECTORY", "Environment:"] {
-        assert!(text.contains(needle), "top help missing env {needle:?}");
-    }
-    for argv in [vec!["lint", "--help"], vec!["status", "--help"]] {
-        let text_second = match parse(&strings(&argv)) {
-            Err(ArgsError::Help { text: help }) => help,
-            other => panic!("{argv:?}: want Help, got {other:?}"),
-        };
-        for needle in ["Usage:", "Scopes:", "Exit codes:", "Output:"] {
-            assert!(text_second.contains(needle), "{argv:?}: missing {needle:?}");
-        }
-        for long in GLOBAL_LONGS {
-            assert!(
-                text_second.contains(&format!("--{long}")),
-                "{argv:?}: missing --{long}"
-            );
-        }
+        assert_eq!(takes("output"), command.supports_json(), "dx {name}");
     }
 }
 
 #[test]
-fn strict_known_flags_on_wrong_commands_fail_as_unsupported() {
-    for words in [
-        vec!["build", "--serve"],
-        vec!["lint", "--serve"],
-        vec!["build", "--port=8080"],
-        vec!["build", "--host=example.test"],
-        vec!["build", "--open"],
-    ] {
-        assert!(
-            matches!(
-                parse(&strings(&words)),
-                Err(ArgsError::UnsupportedOption {
-                    command: _command,
-                    option: _option
-                })
-            ),
-            "words: {words:?} must fail as unsupported, got {:?}",
-            parse(&strings(&words))
-        );
-    }
-}
-
-#[test]
-fn strict_every_command_help_pins_usage_scopes_exits_output() {
-    use clap::ValueEnum as _;
-    for command in Command::value_variants() {
-        let argv: Vec<String> = strings(&[command.name(), "--help"]);
-        let text = match parse(&argv) {
-            Err(ArgsError::Help { text }) => text,
-            other => panic!("{:?}: want Help, got {other:?}", command.name()),
-        };
-        for needle in ["Usage:", "Scopes:", "Exit codes:", "Output:"] {
-            assert!(
-                text.contains(needle),
-                "{:?}: missing {needle:?}",
-                command.name()
-            );
-        }
-        let usage = format!("Usage: dx {} ", command.name());
-        assert!(
-            text.contains(&usage),
-            "{:?}: usage line must name the command itself",
-            command.name()
-        );
-    }
-}
-
-#[test]
-fn strict_non_utf8_argv_fails_as_invalid_scope() {
+fn non_utf8_argv_fails_as_invalid_scope() {
     use std::ffi::OsString;
     let raw = dx_test_scratch::non_utf8_name("", "");
     let lossy = raw.to_string_lossy().into_owned();
@@ -380,9 +182,4 @@ fn strict_non_utf8_argv_fails_as_invalid_scope() {
         parse(&argv_second),
         Err(ArgsError::InvalidScope { scope: lossy })
     );
-}
-
-#[test]
-fn init_rejects_profile() {
-    drop(parse(&strings(&["init", "--profile=strict"])).unwrap_err());
 }

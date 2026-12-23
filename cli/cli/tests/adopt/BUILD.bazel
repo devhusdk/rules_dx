@@ -32,13 +32,14 @@ rust_test(
     deps = [
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

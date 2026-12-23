@@ -6,10 +6,6 @@ pub const UPSTREAM_SCRIPT: &str = "patches/upstream.py";
 
 pub const UPSTREAM_TARGET: &str = "//patches:upstream";
 
-pub const README: &str = "patches/README.md";
-
-pub const GENERATED_TARGET: &str = "//patches:update_generated";
-
 const BCR_MERGED: &str = "the BCR";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -17,16 +13,6 @@ pub struct Patch {
     pub label: String,
     pub module: String,
     pub path: String,
-}
-
-impl Patch {
-    #[must_use]
-    #[inline]
-    pub fn file(&self) -> &str {
-        self.path
-            .rsplit_once('/')
-            .map_or(&self.path, |(_, file)| file)
-    }
 }
 
 fn patches(module: &ModuleFile) -> Vec<Patch> {
@@ -97,17 +83,6 @@ pub fn drop_patch(module: &str, patch: &Patch) -> Result<String, ModuleError> {
 
 #[must_use]
 #[inline]
-pub fn drop_readme_row(readme: &str, patch: &Patch) -> String {
-    let module = format!("| `{}` |", patch.module);
-    let file = format!("| `{}` |", patch.file());
-    readme
-        .split_inclusive('\n')
-        .filter(|line| !(line.starts_with(&module) && line.contains(&file)))
-        .collect()
-}
-
-#[must_use]
-#[inline]
 pub fn overrides_with_patches(module: &ModuleFile) -> BTreeMap<String, Vec<Patch>> {
     let mut found: BTreeMap<String, Vec<Patch>> = BTreeMap::new();
     for patch in patches(module) {
@@ -147,7 +122,6 @@ mod tests {
         let found = overrides_with_patches(&module());
         let paths: Vec<_> = found["m"].iter().map(|patch| patch.path.as_str()).collect();
         assert_eq!(paths, ["patches/m/a.patch", "patches/m/b.patch"]);
-        assert_eq!(found["m"][0].file(), "a.patch");
         assert!(!found.contains_key("plain"));
         let versions = override_versions(&module());
         assert_eq!(versions["m"], "1.0.0");
@@ -162,7 +136,6 @@ mod tests {
         .expect("parses");
         let patch = &overrides_with_patches(&module)["r"][0];
         assert_eq!(patch.path, "root.patch");
-        assert_eq!(patch.file(), "root.patch");
     }
 
     #[test]
@@ -189,14 +162,9 @@ mod tests {
     }
 
     #[test]
-    fn dropping_a_patch_edits_the_override_and_the_readme() {
+    fn dropping_a_patch_edits_the_override() {
         let patch = &overrides_with_patches(&module())["m"][0];
         let module = drop_patch(MODULE, patch).expect("drops");
         assert!(!module.contains("a.patch") && module.contains("b.patch"));
-        let readme = "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `a.patch` | a |\n| `m` | 1.0.0 | `b.patch` | b |\n| `n` | 1.0.0 | `a.patch` | n |\n";
-        assert_eq!(
-            drop_readme_row(readme, patch),
-            "| Module | Version | Patches | Why |\n| `m` | 1.0.0 | `b.patch` | b |\n| `n` | 1.0.0 | `a.patch` | n |\n",
-        );
     }
 }

@@ -21,7 +21,7 @@ julia_binary(
     srcs = ["doc_dump.jl"],
     target_compatible_with = JULIA_COMPATIBLE_WITH,
     visibility = ["//visibility:private"],
-    deps = ["@dx_julia_docs//:Documenter"],
+    deps = ["@dx_julia_tools//:Documenter"],
 )
 
 dx_julia_tool(
@@ -45,7 +45,7 @@ alias(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "aspect.bzl",

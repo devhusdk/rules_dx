@@ -13,6 +13,7 @@ rust_library(
         "src/dep_key.rs",
         "src/ecosystem/ansible.rs",
         "src/ecosystem/beam.rs",
+        "src/ecosystem/bicep.rs",
         "src/ecosystem/cc.rs",
         "src/ecosystem/common.rs",
         "src/ecosystem/dart.rs",
@@ -36,6 +37,7 @@ rust_library(
         "src/ecosystem/swift.rs",
         "src/ecosystem/zig.rs",
         "src/lib.rs",
+        "src/mdx.rs",
         "src/missing.rs",
         "src/toml_util.rs",
         "src/types.rs",
@@ -43,6 +45,7 @@ rust_library(
         "src/usage.rs",
         "src/version.rs",
     ],
+    compile_data = ["//haskell:pins.json"],
     crate_name = "dx_depcheck",
     crate_root = "src/lib.rs",
     deps = [
@@ -50,6 +53,7 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/families:dx_families",
         "//cli/gomod:dx_gomod",
+        "//cli/lock:dx_conflict",
         "//cli/path:dx_path",
         "//cli/semver:dx_semver",
         "@dx_crates//pep440_rs",
@@ -96,6 +100,7 @@ rust_test(
         "src/dep_key.rs",
         "src/ecosystem/ansible.rs",
         "src/ecosystem/beam.rs",
+        "src/ecosystem/bicep.rs",
         "src/ecosystem/cc.rs",
         "src/ecosystem/common.rs",
         "src/ecosystem/dart.rs",
@@ -119,6 +124,7 @@ rust_test(
         "src/ecosystem/swift.rs",
         "src/ecosystem/zig.rs",
         "src/lib.rs",
+        "src/mdx.rs",
         "src/missing.rs",
         "src/tests/consistency.rs",
         "src/tests/fixtures.rs",
@@ -137,6 +143,7 @@ rust_test(
         "src/usage.rs",
         "src/version.rs",
     ],
+    compile_data = ["//haskell:pins.json"],
     coverage_lib = ":depcheck_lib",
     crate_name = "dx_depcheck",
     crate_root = "src/lib.rs",
@@ -146,6 +153,7 @@ rust_test(
         "//cli/error:dx_error",
         "//cli/families:dx_families",
         "//cli/gomod:dx_gomod",
+        "//cli/lock:dx_conflict",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//cli/semver:dx_semver",
@@ -272,13 +280,8 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

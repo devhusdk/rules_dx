@@ -13,7 +13,10 @@ python_binary(
 
 exports_files(
     ["upstream.json"],
-    visibility = ["//docs:__pkg__"],
+    visibility = [
+        "//docs:__pkg__",
+        "//tools/docs/site:__pkg__",
+    ],
 )
 
 python_test(
@@ -29,7 +32,7 @@ python_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

@@ -50,6 +50,15 @@ python_binary(
 )
 
 python_binary(
+    name = "lock_type_dirty",
+    srcs = ["lock_type_dirty.py"],
+    dep_group = "hello",
+    main = "lock_type_dirty.py",
+    tags = ["manual"],
+    deps = ["@dx_pypi_fixtures//pytest"],
+)
+
+python_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.py"],
     data = ["data.txt"],
@@ -132,7 +141,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

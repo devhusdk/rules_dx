@@ -112,7 +112,7 @@ include it cannot load or an unknown lint is an error.
 
 ### Shipped config
 
-`dx generate` writes the shipped config to `.dx/local/config/dart/base.yaml`. It
+`dx generate` writes the shipped config to `.cache/dx/config/dart/base.yaml`. It
 uses the analyzer's own lint names.
 
 | Language modes | Lints |

@@ -63,7 +63,7 @@ def hex_deploy(name, srcs, package = "", version = "", tool = "mix", build_mode 
         package_name = pkg,
         tool = tool,
         version = version,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, srcs, build_mode, sbom, size_budget, attrs)

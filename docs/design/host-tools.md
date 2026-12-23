@@ -6,7 +6,7 @@ This page fixes how build actions, tests and launchers get a shell and POSIX too
 
 - An action or test never puts a host directory on `PATH`. `/usr/bin`, `/bin`, `/usr/local/bin`, the inherited `$PATH` and the Windows system root (`C:\Windows`, `System32`, `%SystemRoot%`) are host directories.
 - `PATH` holds only directories of declared inputs.
-- Xcode and the Apple SDK cannot be redistributed. `apple/private/tools/ops/src/xcode.rs` is the one file that names `/usr/bin/xcrun`, `/usr/bin/codesign`, `/usr/bin/security`, `/usr/bin/plutil` and `/usr/bin/ditto`. `DEVELOPER_DIR` comes from the configured `xcode_version`, never from `PATH`.
+- Xcode and the Apple SDK cannot be redistributed. `apple/private/tools/ops/src/xcode.rs` is the one file that names the paths of the macOS programs, such as `/usr/bin/xcrun`. Tools and tests take them from there. `DEVELOPER_DIR` comes from the configured `xcode_version`, never from `PATH`.
 - An action that needs no program from `PATH` sets `PATH=/dx_no_path`.
 - No action sets `use_default_shell_env = True`.
 
@@ -34,6 +34,13 @@ This page fixes how build actions, tests and launchers get a shell and POSIX too
 - Coreutils serves upstream `/bin/sh` scripts only. rules_dx code never calls an applet to do work it can do in Rust or Starlark.
 - Starlark cannot copy a file; a rule that needs a real copy calls `coreutils_copy`.
 - `grep`, `sed`, `awk`, `tar`, `gzip`, `find` and `xargs` are not coreutils and are not pinned. Code that needs them is rewritten in Rust.
+
+## Git
+
+- `//core/git` is the Git of every action and test: built from the pinned source on Linux and macOS, and PortableGit on Windows. `//core/git:files` lists all of its files.
+- A Rust test gets it from `//cli/test_git`. A program under test that starts `git` by name gets the `PATH` of `dx_test_git::path_with_git`.
+- The source build has no HTTP, no `git daemon` and no command written in Perl, Python or shell.
+- `.bazelrc` hides the machine's Git from the sandbox on Linux and macOS.
 
 ## Actions
 
@@ -80,12 +87,13 @@ A build, a test or `dx` takes only Bazel, the kernel and these rows from the mac
 | The `en_US.UTF-8` locale | macOS | npm extraction, packaging and Java compiles of upstream rules | Every macOS has it. |
 | `JAVA_HOME`, else `java` on `PATH` | All | Coursier, for a `maven.install` with no lock file and for a repin | A repository rule gets no toolchain. No action uses this Java. |
 | An installed clang | Linux, Windows | rules_cuda, when it writes its toolchain repository | Only `--@rules_cuda//cuda:compiler=clang` uses it, and rules_dx CUDA targets refuse that setting. |
-| `git` | Linux, macOS | `dx`, and tests that make a repository | `dx` works on the user's checkout, with the user's Git. On Windows it downloads a pinned one. |
+| `git` | Linux, macOS | `dx` | `dx` works on the user's checkout, with the user's Git. On Windows it uses the PortableGit pinned in `core/portable_git/pins.json`. |
 | `df`, `ps`, `awk`, `mkfifo` and similar programs | Linux, macOS | Tests of the scripts in `tools/ci` | The scripts run on a CI machine without Bazel. |
 
 ## Checks
 
 - Each converted rule has a test that fails when a host directory returns to its `PATH`.
+- An evidence run with `relocate` fails when the user name, home directory, locale, time zone, temp directory, `JAVA_HOME` or the path of a host tool found through `PATH` reaches an action key in its scope. `docs/design/test-guards.md` describes it.
 - `//core/coreutils:applet_probe_test` runs one applet by name with only the applet directory on `PATH`.
 
 ## Conversion order

@@ -1,6 +1,5 @@
 load("@dx_crates//dx_generate:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/quality:tools_gen.bzl", "config_tools_gen", "shipped_configs_gen")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -19,7 +18,7 @@ rust_library(
     srcs = [":tool_configs_gen"],
     crate_name = "dx_tool_configs",
     crate_root = ":tool_configs_gen",
-    visibility = VIS_CLI + VIS_QUALITY,
+    visibility = VIS_CLI + VIS_QUALITY + ["//tools/ci:__pkg__"],
 )
 
 shipped_configs_gen(
@@ -31,7 +30,7 @@ shipped_configs_gen(
 rust_library(
     name = "dx_shipped_configs",
     srcs = [":shipped_configs_gen"],
-    compile_data = ["//core/quality/configs:all"],
+    compile_data = ["//core/quality/configs:files"],
     crate_name = "dx_shipped_configs",
     crate_root = ":shipped_configs_gen",
     visibility = VIS_CLI + ["//tools/testing:__pkg__"],
@@ -42,7 +41,6 @@ rust_library(
     srcs = [
         "src/lib.rs",
         "src/references.rs",
-        "src/root_block.rs",
         "src/sync.rs",
     ],
     crate_name = "dx_generate",
@@ -57,7 +55,6 @@ rust_library(
         "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/families:dx_families",
-        "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
         "//tools/bazelrc:dx_preset",
@@ -71,27 +68,12 @@ rust_test(
         "src/lib.rs",
         "src/references.rs",
         "src/render_tests.rs",
-        "src/root_block.rs",
         "src/sync.rs",
         "src/sync_tests.rs",
     ],
     coverage_lib = ":dx_generate",
     crate_name = "dx_generate",
     crate_root = "src/lib.rs",
-    data = [
-        "//core/quality/tests/fixtures/generated_policy:BUILD.bazel",
-        "//gazelle/python:dx_generate_fixpoint_testdata",
-        "//gazelle/python:testdata/dx_generate_existing_exports/WORKSPACE",
-        "//gazelle/python:testdata/dx_generate_output/WORKSPACE",
-        "@dx_tools//:buildifier",
-    ],
-    env = {
-        "DX_BUILDIFIER": "$(rootpath @dx_tools//:buildifier)",
-        "DX_FIXPOINT_EXISTING_EXPORTS": "$(rootpath //gazelle/python:testdata/dx_generate_existing_exports/WORKSPACE)",
-        "DX_FIXPOINT_OUTPUT": "$(rootpath //gazelle/python:testdata/dx_generate_output/WORKSPACE)",
-        "DX_GENERATED_POLICY": "$(rootpath //core/quality/tests/fixtures/generated_policy:BUILD.bazel)",
-        "DX_TOOL_FLAGS": " ".join(TOOL_DEFAULTS),
-    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -102,23 +84,17 @@ rust_test(
         "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/families:dx_families",
-        "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
+        "//cli/rc:dx_rc",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/bazelrc:dx_preset",
-        "//tools/testing:dx_testing",
     ],
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

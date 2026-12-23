@@ -73,6 +73,7 @@ go_test(
     embed = [":ownership"],
     deps = [
         "//gazelle/common/fixture",
+        "//gazelle/common/linktest",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//v2/rule",

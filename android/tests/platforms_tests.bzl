@@ -1,6 +1,5 @@
-"""Android native tuple and API level coverage."""
+"""Android native tuple coverage."""
 
-load("//android/private/platforms:defs.bzl", "min_os_level")
 load("//android/private/platforms:validate.bzl", "TUPLES", "android_cxx_runtime_errors")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
@@ -18,9 +17,6 @@ def _platform_checks():
             cpu = "x86_64",
             rust_triple = "x86_64-linux-android",
         )),
-        expect_equal("an unset min_os means the floor", min_os_level({}), 0),
-        expect_equal("the floor is not set twice", min_os_level({"android": "31"}), 0),
-        expect_equal("a higher min_os wins", min_os_level({"android": "34"}), 34),
         expect_equal(
             "known runtimes are clean",
             [android_cxx_runtime_errors(runtime) for runtime in ["shared", "static", "none"]],

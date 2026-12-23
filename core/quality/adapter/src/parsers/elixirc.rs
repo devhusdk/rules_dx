@@ -29,7 +29,7 @@ fn owned<'input>(path: &str, files: &[&'input str]) -> Option<&'input str> {
 fn place(text: &str) -> (&str, TextPosition) {
     let mut parts = text.split(':').map(str::trim);
     let path = parts.next().unwrap_or_default();
-    let mut number = || parts.next().and_then(|part| part.parse().ok()).unwrap_or(1);
+    let mut number = || parts.next().and_then(|part| part.parse().ok()).unwrap_or(0);
     let line = number();
     let column = number();
     (path, TextPosition { column, line })
@@ -77,8 +77,7 @@ pub fn parse_elixirc(
                     format!("error without a location: {}", report.message),
                 ));
             };
-            let start = TextPosition { column: 1, line: 1 };
-            report.places.push((file, start));
+            report.places.push((file, TextPosition::FILE));
         }
         for (path, start) in report.places {
             let Some(file) = owned(path, files) else {
@@ -181,13 +180,13 @@ mod tests {
         for (places, wanted) in [
             (
                 "    \u{2514}\u{2500} lib/x.ex:3:10: Dxx.run/1\n    \u{2514}\u{2500} lib/y.ex:7: Dxy.run/1\n",
-                vec![("lib/x.ex", 3, 10), ("lib/y.ex", 7, 1)],
+                vec![("lib/x.ex", 3, 10), ("lib/y.ex", 7, 0)],
             ),
             (
                 "\u{2514}\u{2500} lib/y.ex: Dxy (module)\n",
-                vec![("lib/y.ex", 1, 1)],
+                vec![("lib/y.ex", 0, 0)],
             ),
-            ("\n", vec![("lib/x.ex", 1, 1)]),
+            ("\n", vec![("lib/x.ex", 0, 0)]),
         ] {
             let text = format!("{single}{places}\n{WARNINGS}");
             let found =

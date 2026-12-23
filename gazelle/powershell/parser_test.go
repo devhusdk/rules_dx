@@ -66,6 +66,12 @@ var parseCases = []parseCase{
 	{"after a path argument", "Invoke-Pester $PSScriptRoot/tests\nImport-Module After\n", false, "After"},
 	{"after a dot-sourced file", ". $PSScriptRoot/Private.ps1\nImport-Module After\n", false, "After"},
 	{"after a division", "$mean = $sum/$count\nif ($mean -gt $x/$y) { Import-Module Inner }\nImport-Module After\n", false, "After,Inner"},
+	{"comments in a continued list", "Import-Module A, # first\n  <# second #> 'B',\n  C\n", false, "A,B,C"},
+	{"comments in an array", "Import-Module @(\n  'A' # 'Decoy'\n  <# 'Decoy2' #>\n  'B'\n)\n", false, "A,B"},
+	{"comment in join-path", "Import-Module (Join-Path $PSScriptRoot 'Greet.psm1' <# 'Old.psm1' #>)\n", false, "Greet"},
+	{"value flag with a list", "Import-Module -Function Get-A, 'Get-B' -Name Greet -Alias c, d\n", false, "Greet"},
+	{"value flag before a name", "Import-Module -Function 'Get-A', 'Get-B' Greet\n", false, "Greet"},
+	{"requires with two tables", "#Requires -Modules @{ModuleName='A'; ModuleVersion='1.0'}, @{ModuleName='B'; GUID='x'}\n", false, "A,B"},
 	{"comma list in try block", "try {\n    Import-Module -Name PSScriptAnalyzer, Pester -ErrorAction Stop\n    Import-Module After\n} catch {\n    throw\n}\n", false, "After,PSScriptAnalyzer,Pester"},
 }
 

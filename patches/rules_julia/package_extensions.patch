@@ -1,0 +1,166 @@
+Upstream: held (periareon/rules_julia)
+--- a/julia/private/precompile.jl
++++ b/julia/private/precompile.jl
+@@ -24,21 +24,104 @@
+ """
+ 
+ """
+-    precompile_package(package)
++    precompile_package(package, depots) -> Vector{String}, Vector{String}
+ 
+-Write the cache of `package` to the first depot and load it.
++Write the cache of `package` to the first depot and load it, then do the same
++for the package extensions it completes. Return the names of those extensions
++and of the ones that failed. `depots` are the depots of the dependencies.
+ 
+ A cache is made in another process. The one `Base.require` starts does not get
+ `COLLECTOR_FLAGS`, so it collects at times that depend on the clock, which moves
+ the objects whose addresses order the image. `Base.compilecache` can pass flags.
++
++That process loads no extensions at first. Else the cache would name the build of
++each extension it used, and two packages that complete the same extension, each
++with a build of its own, could not be loaded together. A package that fails
++without the extensions of its dependencies uses them while it precompiles, so it
++gets a second try with them.
+ """
+-function precompile_package(package::String)
++function precompile_package(package::String, depots::Vector{String})
++    flags = collects_by_allocation() ? `$COLLECTOR_FLAGS -e $RUN_STDIN` : ``
++    names, failed = String[], String[]
++    Base.loadable_extensions = Base.PkgId[]
+     id = Base.identify_package(package)
+-    if id !== nothing && collects_by_allocation()
+-        flags = `$COLLECTOR_FLAGS -e $RUN_STDIN`
+-        Base.compilecache(id, stderr, stdout; flags)
++    if id !== nothing
++        try
++            Base.compilecache(id, stderr, stdout; flags, loadable_exts = Base.PkgId[])
++        catch
++            load_dependencies(depots)
++            isempty(ready_extensions()) && rethrow()
++            precompile_extensions!(names, failed, flags)
++            Base.compilecache(id, stderr, stdout; flags)
++        end
+     end
+     Base.require(Main, Symbol(package))
++    precompile_extensions!(names, failed, flags)
++    Base.loadable_extensions = nothing
++    return names, failed
++end
++
++"""
++    load_dependencies(depots)
++
++Load each package that has a cache in `depots`.
++"""
++function load_dependencies(depots::Vector{String})
++    names = Set{String}()
++    for depot in depots
++        dir = joinpath(depot, "compiled", "v$(VERSION.major).$(VERSION.minor)")
++        isdir(dir) && union!(names, first.(split.(readdir(dir), ".")))
++    end
++    for name in sort!(collect(names))
++        id = Base.identify_package(name)
++        # The name of an extension identifies no package.
++        id === nothing || Base.require(id)
++    end
++    return nothing
++end
++
++"""
++    ready_extensions()
++
++The package extensions whose packages are all loaded, each with those packages,
++in an order where an extension follows the ones that need only some of them.
++"""
++function ready_extensions()
++    loaded(packages) = all(id -> haskey(Base.loaded_modules, id), packages)
++    ready = [ext => ids for (ext, ids) in Base.EXT_PRIMED if loaded(ids)]
++    return sort!(ready; by = ((ext, ids),) -> (length(ids), ext.name))
++end
++
++"""
++    precompile_extensions!(names, failed, flags)
++
++Write a cache for each ready extension, unless a dependency's depot has one, and
++add its name to `names`. A trigger can be in the system image, as `LinearAlgebra`
++is, so that loading the extended package completes the extension.
++
++Julia loads a package without an extension that throws and reports the error, so
++the name of such an extension goes to `failed`.
++"""
++function precompile_extensions!(names::Vector{String}, failed::Vector{String}, flags::Cmd)
++    ready = ready_extensions()
++    for (ext, ids) in ready
++        (Base.isprecompiled(ext) || ext.name in failed) && continue
++        loadable_exts = Base.PkgId[other for (other, needs) in ready if needs ⊊ ids]
++        # Lets the other process find a trigger that the project of the extended
++        # package does not lead to.
++        Base.loading_extension = true
++        try
++            Base.compilecache(ext, stderr, stdout; flags, loadable_exts)
++            push!(names, ext.name)
++        catch err
++            showerror(stderr, err)
++            println(stderr)
++            push!(failed, ext.name)
++        finally
++            Base.loading_extension = false
++        end
++    end
++    return nothing
+ end
+ 
+ function main()
+@@ -61,6 +144,7 @@
+     # depots follow, then the bundled depots for stdlib caches.
+     copy!(DEPOT_PATH, [depot])
+     configure_depots!(tree, depots)
++    dependency_depots = [normpath(joinpath(tree, dir)) for dir in depots]
+     append_bundled_depots!(DEPOT_PATH)
+ 
+     copy!(LOAD_PATH, ["@stdlib"])
+@@ -72,21 +156,29 @@
+     # Julia prints precompilation progress; only surface it on failure or when
+     # debugging so successful actions stay quiet.
+     log = tempname()
+-    try
++    extensions, failed = try
+         if DEBUG
+-            precompile_package(package)
++            precompile_package(package, dependency_depots)
+         else
+             redirect_stdio(stdout = log, stderr = log) do
+-                precompile_package(package)
++                precompile_package(package, dependency_depots)
+             end
+         end
+     catch
+         isfile(log) && print(stderr, read(log, String))
+         rethrow()
+     end
++    if !isempty(failed)
++        isfile(log) && print(stderr, read(log, String))
++        println(
++            stderr,
++            "WARNING: Julia will load `$package` without these package extensions, " *
++            "which failed to precompile: " * join(failed, ", "),
++        )
++    end
+ 
+-    # Everything but the package itself must have been loaded from an existing
+-    # cache. Anything else in the output depot means a dependency's cache was
++    # Everything but the package and the extensions must have been loaded from an
++    # existing cache. Anything else in the output depot means a dependency's cache was
+     # rejected and the dependency was recompiled here, which would silently
+     # duplicate work at every level of the dependency graph.
+     found = false
+@@ -101,7 +193,7 @@
+         entry = length(parts) >= 2 ? parts[2] : parts[1]
+         if first(split(entry, ".")) == package
+             found = true
+-        else
++        elseif entry ∉ extensions
+             push!(unexpected, rel)
+         end
+     end

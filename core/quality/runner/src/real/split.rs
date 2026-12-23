@@ -2,17 +2,16 @@ use super::explicit_steps::{self, Explicit, Surroundings};
 use super::read_sources;
 use super::real_fix::{FixFiles, split_fix};
 use super::{
-    ChildOutput, Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands, exec,
-    execution, failed, scripting, staging, tool_env,
+    Invocation, RealBackend, RealTool, RunnerError, Scratch, cleaned, commands, exec, execution,
+    scripting, staging, tool_env,
 };
-use alloc::collections::{BTreeSet, VecDeque};
-use dx_path_core::host::Os;
+use alloc::collections::BTreeSet;
+use dx_host::Os;
 use quality_exec_schema::file_url;
 use quality_exec_schema::schema::{
-    Command, FILE_DIRS, FILES, Fix, FixGroup, PathTool, Run, SCRATCH, SCRATCH_JSON, SCRATCH_URL,
-    Stage, Step,
+    Command, FILE_DIRS, FILES, Fix, FixGroup, PathTool, SCRATCH, SCRATCH_JSON, SCRATCH_URL, Stage,
+    Step,
 };
-use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
@@ -60,119 +59,11 @@ pub(super) struct SplitCheck {
     pub per_file_on_failure: fn(&str) -> bool,
 }
 
-pub(crate) struct Replay {
-    runs: VecDeque<Run>,
-}
-
 struct Planned<'plan> {
     capability: &'plan str,
     check: &'plan SplitCheck,
     known: &'plan BTreeSet<String>,
     tool: &'plan RealTool,
-}
-
-impl Replay {
-    pub(crate) fn batches<'path>(
-        &self,
-        tool_id: &str,
-        scratch_root: &Path,
-        files: &[&'path Path],
-    ) -> Result<Vec<Vec<&'path Path>>, RunnerError> {
-        let root = text(tool_id, scratch_root.as_os_str())?;
-        let mut runs = self.runs.iter().filter(|run| !run.optional);
-        let mut rest = files;
-        let mut batches = Vec::new();
-        while !rest.is_empty() {
-            let run = runs.next().ok_or_else(|| {
-                execution(
-                    tool_id,
-                    "capture has no run for the remaining files".to_owned(),
-                )
-            })?;
-            let mut taken = 0usize;
-            for file in rest {
-                if !run
-                    .args
-                    .contains(&tokenized(tool_id, root, file.as_os_str())?)
-                {
-                    break;
-                }
-                taken = taken.saturating_add(1);
-            }
-            let (batch, tail) = rest
-                .split_at_checked(taken)
-                .filter(|_| taken > 0)
-                .ok_or_else(|| {
-                    execution(
-                        tool_id,
-                        format!("capture run {:?} checks none of the next files", run.args),
-                    )
-                })?;
-            batches.push(batch.to_vec());
-            rest = tail;
-        }
-        if batches.is_empty() {
-            batches.push(Vec::new());
-        }
-        Ok(batches)
-    }
-
-    pub(crate) fn finish(&self, producer: &str) -> Result<(), RunnerError> {
-        self.runs
-            .iter()
-            .find(|run| !run.optional)
-            .map_or(Ok(()), |run| {
-                Err(RunnerError::ToolOutput {
-                    detail: format!("capture run {:?} was never parsed", run.args),
-                    tool_id: producer.to_owned(),
-                })
-            })
-    }
-
-    pub(crate) fn new(runs: Vec<Run>) -> Self {
-        Self { runs: runs.into() }
-    }
-
-    pub(crate) fn next(
-        &mut self,
-        tool_id: &str,
-        argv: &[OsString],
-        scratch_root: &Path,
-    ) -> Result<ChildOutput, RunnerError> {
-        let root = text(tool_id, scratch_root.as_os_str())?;
-        let wanted = argv
-            .iter()
-            .skip(1)
-            .map(|arg| tokenized(tool_id, root, arg))
-            .collect::<Result<Vec<_>, _>>()?;
-        while let Some(run) = self.runs.pop_front() {
-            if run.args == wanted {
-                let cwd = env::current_dir()
-                    .map_err(|err| execution(tool_id, format!("exec root: {err}")))?;
-                let out =
-                    quality_parse::replayed(tool_id, &run, root, text(tool_id, cwd.as_os_str())?)
-                        .map_err(failed)?;
-                return Ok(ChildOutput {
-                    code: out.code,
-                    stderr: out.stderr,
-                    stdout: out.stdout,
-                });
-            }
-            if !run.optional {
-                return Err(execution(
-                    tool_id,
-                    format!(
-                        "capture ran {:?} where the parser expects {wanted:?}",
-                        run.args
-                    ),
-                ));
-            }
-        }
-        Err(execution(
-            tool_id,
-            format!("capture has no run for {wanted:?}"),
-        ))
-    }
 }
 
 pub(super) fn required_config<'input>(
@@ -202,8 +93,24 @@ pub(super) fn all_split_checks() -> impl Iterator<Item = &'static SplitCheck> {
         .chain(explicit_steps::SPLIT_CHECKS.iter())
 }
 
+#[cfg(test)]
+pub(crate) fn upstream_only_tools() -> BTreeSet<&'static str> {
+    all_split_checks()
+        .filter(|check| check.invocation.is_none())
+        .map(|check| check.id)
+        .collect()
+}
+
 fn spawns_check(check: &SplitCheck, tool: &RealTool) -> bool {
     check.invocation.is_some() && tool.upstream_diagnostics.is_empty()
+}
+
+pub(crate) fn is_delegated(
+    tool_id: &str,
+    capability: &str,
+    tool: &RealTool,
+) -> Result<bool, RunnerError> {
+    split_check(tool_id, capability).map(|check| !spawns_check(check, tool))
 }
 
 fn split_check(tool_id: &str, capability: &str) -> Result<&'static SplitCheck, RunnerError> {
@@ -248,6 +155,14 @@ fn planned_path_tools(tool_id: &str, tool: &RealTool) -> Result<Vec<PathTool>, R
             Ok(planned)
         })
         .collect()
+}
+
+fn ran_tool_id<'id>(tool_id: &'id str, tool: &'id RealTool, invocation: &Invocation) -> &'id str {
+    let program = invocation.argv.first().map(Path::new);
+    tool.path_tools
+        .iter()
+        .find(|helper| program == Some(helper.binary.as_path()))
+        .map_or(tool_id, |helper| helper.name.as_str())
 }
 
 fn planned_command(
@@ -486,20 +401,24 @@ fn split_stage_in(
         {
             explicit_steps::plan(tool_id, &input, &read_files, around, root)?
         }
-        Some(build) if spawns_check(check, tool) && read.spawns => {
+        Some(build) if spawns_check(check, tool) => {
             let mut invocations = vec![build(&input)?];
-            invocations.extend(later_steps(tool_id, &input)?);
-            Explicit {
-                invocations,
-                made: made_by_check(tool_id, &input, root)?,
-                ..Explicit::default()
+            if read.spawns {
+                invocations.extend(later_steps(tool_id, &input)?);
+                Explicit {
+                    invocations,
+                    made: made_by_check(tool_id, &input, root)?,
+                    ..Explicit::default()
+                }
+            } else {
+                Explicit::default()
             }
         }
         _ => Explicit::default(),
     };
     let Explicit {
         checked,
-        gates,
+        if_ok,
         invocations,
         made,
         rendered,
@@ -534,6 +453,7 @@ fn split_stage_in(
                 match_newlines: fixer.match_newlines,
                 outputs_only: fixer.outputs_only,
                 quiet_stderr: fixer.quiet_stderr,
+                results: tool_env::fix_results(tool_id),
                 command: planned_command(tool_id, tool, &fixer.invocation, root)?,
                 ..Fix::default()
             };
@@ -561,7 +481,10 @@ fn split_stage_in(
         }
         None => None,
     };
-    let mut stage = Stage::default();
+    let mut stage = Stage {
+        config: tool.config_rel.clone(),
+        ..Stage::default()
+    };
     let explicit = explicit_steps::is_explicit(tool_id, capability);
     stage.check_budget = match (
         check.each_file,
@@ -577,18 +500,19 @@ fn split_stage_in(
         (false, commands::ArgTransport::Batched | commands::ArgTransport::Single, _) => None,
     };
     for (at, found) in invocations.iter().enumerate() {
-        let gate = gates.get(at).copied().unwrap_or_default();
         let mut step = Step::default();
         let (step_tool_id, step_tool) = tools
             .get(at)
             .and_then(Option::as_ref)
             .map_or((tool_id, tool), |own| (own.0, &own.1));
         step.command = planned_command(step_tool_id, step_tool, found, root)?;
-        step.result_codes = tool_env::result_codes(step_tool_id);
+        step.results = tool_env::check_results(
+            ran_tool_id(step_tool_id, step_tool, found),
+            tool_env::subcommand(&found.argv),
+        );
         step.files = checked.get(at).cloned().flatten();
         step.rendered = rendered.get(at).cloned().flatten();
-        step.if_ok = gate.if_ok;
-        step.optional = gate.optional || explicit_steps::may_skip_spawns(tool_id);
+        step.if_ok = if_ok.get(at).copied().unwrap_or_default();
         step.stdout_to = captures.get(at).cloned().flatten();
         step.command.make_dirs.extend(made.dirs.iter().cloned());
         step.command.make_files.extend(made.files.iter().cloned());

@@ -158,12 +158,39 @@ func TestStringImports(t *testing.T) {
 		"outside": {"enum t = import(\"../x.txt\");\n", "outside this directory"},
 		"missing": {"enum t = import(\"nope.txt\");\n", "missing from this directory"},
 		"dynamic": {"enum t = import(name);\n", "not a string literal"},
+		"binary":  {"enum t = import(\"nope.txt\");\nvoid main() {}\n", "missing from this directory"},
 	} {
 		lang := NewLanguage()
 		generate(t, lang, "pkg", map[string]string{"a.d": tc.src}, "")
 		if !failed(lang) || !strings.Contains(errorsOf(lang), tc.want) {
 			t.Errorf("%s: errors = %q, want %q", name, errorsOf(lang), tc.want)
 		}
+	}
+}
+
+func TestStringImportsFromListedTargets(t *testing.T) {
+	const selected = `select({"//os:windows": ["//x:win.txt"], "//conditions:default": []})`
+	for name, value := range map[string]string{
+		"label":                       `["//x:banner.txt"]`,
+		"label marked keep":           "[\n        \"//x:banner.txt\",  # keep\n    ]",
+		"rule of another package":     `["//banner"]`,
+		"rule here":                   `[":texts"]`,
+		"bare name of a rule here":    `["texts"]`,
+		"computed list":               selected,
+		"label beside a computed one": `["//x:banner.txt"] + ` + selected,
+		"rule beside a computed list": `["texts"] + ` + selected,
+	} {
+		t.Run(name, func(t *testing.T) {
+			args := fixture.Args(t, "pkg", map[string]string{"pkg/main.d": "enum t = import(\"banner.txt\");\nvoid main() {}\n"}, []string{"main.d"})
+			build := "filegroup(\n    name = \"texts\",\n    srcs = [\"//x:texts\"],\n)\n\nd_binary(\n    name = \"main\",\n    srcs = [\"main.d\"],\n    string_srcs = " + value + ",\n)\n"
+			want, err := rule.LoadData("BUILD.bazel", "pkg", []byte(build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := string(fixture.Merge(t, NewLanguage, args, build).Format()), string(want.Format()); got != want {
+				t.Errorf("merged\n%s\nwant\n%s", got, want)
+			}
+		})
 	}
 }
 

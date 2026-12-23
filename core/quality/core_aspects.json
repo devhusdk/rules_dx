@@ -29,14 +29,13 @@
       "//core/quality:policy.bzl",
       "//core/quality:policy_subject.bzl",
       "//core/quality:quality_tool.bzl",
-      "//core/quality/testdata:config_subject.bzl",
       "//core/quality/testdata:runner_matrix_tests.bzl",
+      "//core/testing:config_subject.bzl",
       "//core/testing:defs.bzl",
       "//deploy/private:deployment.bzl",
       "//deploy/private:github.bzl",
       "//erlang/tests:escript_tool_tests.bzl",
       "//julia/private/runtime:defs.bzl",
-      "//patches/with_cfg:fixed_values_tests.bzl",
       "//platforms/tests:subject.bzl",
       "//rust/private/quality:lint_test.bzl",
       "//tools/ci:foreign_repos.bzl",
@@ -69,7 +68,6 @@
         "github_workflow"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "yamlfmt"
         ],
@@ -92,6 +90,22 @@
         ],
         "typecheck": [
           "real_typecheck_aspect"
+        ]
+      }
+    },
+    {
+      "bzl": "core/quality:families/core.bzl",
+      "file_extensions": [
+        ".adoc",
+        ".asc",
+        ".asciidoc"
+      ],
+      "tools": [
+        "asciidoctor"
+      ],
+      "aspects": {
+        "lint": [
+          "real_asciidoctor_lint_aspect"
         ]
       }
     },
@@ -245,7 +259,6 @@
         "nix"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "deadnix",
@@ -275,7 +288,6 @@
         "oci_image"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "trivy_image_config"
@@ -321,7 +333,6 @@
         "shell"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "shfmt"
         ],
@@ -355,7 +366,6 @@
         "text"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "keep_sorted",
@@ -397,7 +407,6 @@
         "xml"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "typos",
@@ -425,7 +434,6 @@
         "yaml"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "yamlfmt"
         ],
@@ -475,7 +483,6 @@
         "go_module"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "modfmt"
         ],
@@ -492,7 +499,6 @@
         "graphql"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "prettier"
         ],
@@ -513,7 +519,6 @@
         "html"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "prettier"
         ],
@@ -536,7 +541,6 @@
         "jsonc"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "biome"
         ],
@@ -556,11 +560,9 @@
         "jupyter"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
-          "notebook_outputs",
-          "typos"
+          "notebook_outputs"
         ],
         "typecheck": []
       }
@@ -572,7 +574,6 @@
         "markdown"
       ],
       "defaults": {
-        "audit": [],
         "format": [],
         "lint": [
           "lychee",
@@ -593,7 +594,6 @@
         "objcpp"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "clang_format"
         ],
@@ -612,7 +612,6 @@
         "protobuf"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "buf"
         ],
@@ -637,7 +636,6 @@
         "starlark"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "buildifier"
         ],
@@ -664,7 +662,6 @@
         "toml"
       ],
       "defaults": {
-        "audit": [],
         "format": [
           "tombi"
         ],

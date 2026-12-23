@@ -1,6 +1,6 @@
 """Quality taxonomy: every family with its file classes."""
 
-load("//core/modules:langs.bzl", "CORE_FAMILIES", "LANGS")
+load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS")
 
 visibility("private")
 

@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: goes with runtime_exec_configuration.patch and is dropped with it)
+Why: glibc `crt1.o` copies the `glibc_Scrt1.object` runtime target rather than its `Scrt1.o` output, so it builds in the runtime configuration and a build no longer configures the cc toolchain again for a target and an exec copy of the stage0 runtime (goes with `runtime_exec_configuration.patch` and is dropped together with it)
 glibc crt1.o copies the glibc_Scrt1.object runtime target instead of its Scrt1.o output, so it builds through the runtime consumer transitions.
 --- a/3rd_party/libc/glibc/glibc.BUILD.bazel
 +++ b/3rd_party/libc/glibc/glibc.BUILD.bazel

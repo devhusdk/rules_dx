@@ -342,7 +342,7 @@ fn stream_spec(
     } else {
         argv.to_vec()
     };
-    let (kept, stderr) = bazel_stderr(ui, capture);
+    let (kept, stderr) = bazel_stderr(ui, cwd, capture);
     let mut spec = StreamSpec::new(
         kept.iter().map(Into::into).collect(),
         cwd.to_path_buf(),
@@ -363,12 +363,12 @@ fn stream_spec(
     spec
 }
 
-fn bazel_stderr(argv: Vec<String>, capture: bool) -> (Vec<String>, StreamOutput) {
+fn bazel_stderr(argv: Vec<String>, cwd: &Path, capture: bool) -> (Vec<String>, StreamOutput) {
     let Some(program) = argv.first().map(AsRef::as_ref) else {
         return (argv, StreamOutput::Inherit);
     };
     if stderr_tail::wanted(program) {
-        stderr_tail::clear();
+        stderr_tail::start(cwd);
     }
     if !capture {
         return (argv, StreamOutput::Inherit);

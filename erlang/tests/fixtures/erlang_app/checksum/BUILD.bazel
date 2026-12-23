@@ -2,17 +2,6 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_bytecode", "erlang_erlc_opts", "erlang_eunit_test", "erlang_nif", "erlang_test_app")
 load("@rules_dx//erlang/private:defs.bzl", "DEFAULT_TEST_ERLC_OPTS")
 
-exports_files(
-    glob([
-        "c_src/*",
-        "src/*",
-    ]) + [
-        "BUILD.bazel",
-        "test/kv_checksum_tests.erl",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 erlang_nif(
     name = "kv_checksum_nif",
     srcs = [
@@ -58,7 +47,7 @@ erlang_eunit_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

@@ -1,0 +1,33 @@
+name: update-app-token
+description: Create a token of the update App that can write contents and pull requests, or fail with a message that names what the App or its secrets lack.
+inputs:
+  app-id:
+    description: The secret DX_UPDATE_APP_ID.
+    required: true
+  private-key:
+    description: The secret DX_UPDATE_APP_PRIVATE_KEY.
+    required: true
+outputs:
+  token:
+    description: The token. It lasts one hour, so create it right before its use.
+    value: ${{ steps.app.outputs.token }}
+runs:
+  using: composite
+  steps:
+    - if: ${{ inputs.app-id == '' || inputs.private-key == '' }}
+      shell: bash
+      env:
+        HAS_SECRETS: "false"
+      run: tools/ci/maintenance/app_token_missing.sh
+    - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+      id: app
+      with:
+        app-id: ${{ inputs.app-id }}
+        private-key: ${{ inputs.private-key }}
+        permission-contents: write
+        permission-pull-requests: write
+    - if: ${{ always() && steps.app.outcome == 'failure' }}
+      shell: bash
+      env:
+        HAS_SECRETS: "true"
+      run: tools/ci/maintenance/app_token_missing.sh

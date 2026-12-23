@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: java_grpc_library runs the prebuilt protoc-gen-grpc-java from Maven Central instead of compiling it and libprotoc from source)
+Why: `java_grpc_library` runs the `protoc-gen-grpc-java` release binary pinned in `java/pins.json` instead of building the plugin and libprotoc from source. Stays rules_dx only: grpc-java builds its plugin from source by design
 diff --git a/compiler/BUILD.bazel b/compiler/BUILD.bazel
 --- a/compiler/BUILD.bazel
 +++ b/compiler/BUILD.bazel

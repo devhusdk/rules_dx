@@ -3,6 +3,9 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(
     ":platforms_tests.bzl",
     "libc_analysis_tests",
+    "min_os_analysis_tests",
+    "min_os_library_tests",
+    "min_os_unit_tests",
     "move_analysis_tests",
     "move_unit_tests",
     "names_unit_tests",
@@ -40,11 +43,27 @@ libc_analysis_tests(
     size = "small",
 )
 
+min_os_unit_tests(
+    name = "min_os_unit",
+    size = "small",
+)
+
+min_os_analysis_tests(
+    name = "min_os_analysis",
+    size = "small",
+)
+
+min_os_library_tests(
+    name = "min_os_library",
+    size = "small",
+)
+
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "linted_library.bzl",
         "platforms_tests.bzl",
         "subject.bzl",
     ],

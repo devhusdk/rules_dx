@@ -427,7 +427,7 @@ def starlark_test(name, *, mode, checks = [], subjects = [], expected_observatio
         file_checks = file_checks,
         file_line_endings = file_line_endings,
         file_blocks = {label: json.encode(blocks) for label, blocks in file_blocks.items()},
-        **kwargs
+        **kwargs,
     )
 
 def load_tests(*check_functions):
@@ -438,7 +438,7 @@ def load_tests(*check_functions):
             name = name,
             mode = "load",
             checks = [check for function in check_functions for check in function()],
-            **kwargs
+            **kwargs,
         )
 
     return tests
@@ -458,7 +458,7 @@ def starlark_binary(name, *, mode, checks = [], subjects = [], expected_observat
         file_checks = file_checks,
         file_line_endings = file_line_endings,
         file_blocks = {label: json.encode(blocks) for label, blocks in file_blocks.items()},
-        **kwargs
+        **kwargs,
     )
 
 def target_test(check, **kwargs):

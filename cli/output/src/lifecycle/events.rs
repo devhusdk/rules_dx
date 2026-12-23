@@ -275,12 +275,6 @@ pub fn init_plan_event(finding: &PlanFindingEvent) -> Result<Value, OutputError>
     nonempty("after", &finding.after)?;
     nonempty("file", &finding.file)?;
     nonempty("hint", &finding.hint)?;
-    if finding.strength != "hard" && finding.strength != "advisory" {
-        return Err(OutputError::BadValue {
-            field: "init_plan strength",
-            value: finding.strength.clone(),
-        });
-    }
     let mut map = base("init_plan");
     for (key, value) in [
         ("kind", &finding.kind),
@@ -289,7 +283,6 @@ pub fn init_plan_event(finding: &PlanFindingEvent) -> Result<Value, OutputError>
         ("after", &finding.after),
         ("path", &finding.file),
         ("hint", &finding.hint),
-        ("strength", &finding.strength),
     ] {
         let _unused39 = map.insert(key.to_owned(), Value::String(value.clone()));
     }

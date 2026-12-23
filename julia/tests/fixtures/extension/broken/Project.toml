@@ -1,0 +1,9 @@
+name = "Broken"
+uuid = "7c9e1f54-d0a3-4b68-a2f7-e6481c3d5916"
+version = "0.1.0"
+
+[weakdeps]
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+
+[extensions]
+BrokenLinearAlgebraExt = "LinearAlgebra"

@@ -1,6 +1,7 @@
 load("@dx_npm_link//:defs.bzl", "npm_link_all_packages")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:json_schema.bzl", "json_schema", "json_schemas")
+load("//core/quality:tools.bzl", "CONFIG_FILES")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -15,6 +16,7 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:resolve rust chrono @dx_crates//chrono
 # gazelle:resolve rust serde @dx_crates//serde
 # gazelle:resolve rust serde_json @dx_crates//serde_json
+# gazelle:resolve rust thiserror @dx_crates//thiserror
 # gazelle:resolve rust similar @dx_crates//similar
 # gazelle:resolve rust tempfile @dx_crates//tempfile
 # gazelle:resolve rust zip @dx_crates//zip
@@ -43,12 +45,9 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude haskell/tests/fixtures/bench/bench_src
 # gazelle:exclude haskell/private/coverage/src
 # gazelle:exclude haskell/tests/fixtures/stack/src
-# gazelle:exclude tools/testing/hermetic/consumers/proto_bindings
 # gazelle:exclude tools/testing/hermetic/consumers/cc_fixture
-# gazelle:exclude tools/testing/hermetic/consumers/cpp_rust
-# gazelle:exclude tools/testing/hermetic/consumers/python
-# gazelle:exclude tools/testing/hermetic/consumers/scala_scalafix
 # gazelle:exclude flutter/tests/fixtures/flutter_app/ios/Runner
+# gazelle:exclude tools/api/entry_macros/ios/Runner
 # gazelle:exclude java/private/jmh
 # gazelle:exclude go/tests/fixtures
 # gazelle:exclude javascript/tests/fixtures
@@ -257,11 +256,14 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:exclude astro/tests/fixtures/app_config/configs
 # gazelle:exclude astro/tests/fixtures/app_config/src
 # gazelle:exclude astro/tests/fixtures/app_errors
+# gazelle:exclude astro/tests/fixtures/shared
+# gazelle:exclude astro/tests/fixtures/shared_sources
 # gazelle:exclude astro/tests/fixtures/typecheck
 # gazelle:exclude mdx/tests/fixtures/app
 # gazelle:exclude mdx/tests/fixtures/typecheck
 # gazelle:exclude svelte/tests/fixtures/app
 # gazelle:exclude svelte/tests/fixtures/app_errors
+# gazelle:exclude svelte/tests/fixtures/shared
 # gazelle:exclude svelte/tests/fixtures/typecheck
 # gazelle:exclude typescript/tests/tags
 # gazelle:exclude typescript/tests/fixtures/declarations
@@ -321,11 +323,8 @@ exports_files([
     ".bazelrc",
     ".bazelversion",
     ".buildifier.json",
-    ".clang-format",
     ".gitignore",
     ".npmrc",
-    ".scalafmt.conf",
-    ".shellcheckrc",
     "BUILD.bazel",
     "Cargo.lock",
     "Cargo.toml",
@@ -346,73 +345,21 @@ exports_files([
 ])
 
 filegroup(
+    name = "tool_configs",
+    testonly = True,
+    srcs = glob(
+        CONFIG_FILES,
+        allow_empty = True,
+    ),
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+filegroup(
     name = "audit_curator",
     srcs = ["license.toml"],
 )
 
-filegroup(
-    name = "lang_json",
-    srcs = [
-        "//android:lang.json",
-        "//ansible:lang.json",
-        "//api_spec:lang.json",
-        "//appimage:lang.json",
-        "//apple:lang.json",
-        "//asciidoc:lang.json",
-        "//astro:lang.json",
-        "//avro:lang.json",
-        "//bicep:lang.json",
-        "//capnproto:lang.json",
-        "//cc:lang.json",
-        "//cloudformation:lang.json",
-        "//cmake:lang.json",
-        "//csharp:lang.json",
-        "//cuda:lang.json",
-        "//d:lang.json",
-        "//dart:lang.json",
-        "//dockerfile:lang.json",
-        "//dotnet:lang.json",
-        "//elixir:lang.json",
-        "//erlang:lang.json",
-        "//flatbuffers:lang.json",
-        "//flutter:lang.json",
-        "//fortran:lang.json",
-        "//fsharp:lang.json",
-        "//go:lang.json",
-        "//haskell:lang.json",
-        "//helm:lang.json",
-        "//java:lang.json",
-        "//javascript:lang.json",
-        "//julia:lang.json",
-        "//kotlin:lang.json",
-        "//kubernetes:lang.json",
-        "//lua:lang.json",
-        "//make:lang.json",
-        "//mdx:lang.json",
-        "//msix:lang.json",
-        "//ocaml:lang.json",
-        "//perl:lang.json",
-        "//php:lang.json",
-        "//powershell:lang.json",
-        "//python:lang.json",
-        "//qt:lang.json",
-        "//rego:lang.json",
-        "//rst:lang.json",
-        "//ruby:lang.json",
-        "//rust:lang.json",
-        "//scala:lang.json",
-        "//sql:lang.json",
-        "//svelte:lang.json",
-        "//swift:lang.json",
-        "//terraform:lang.json",
-        "//thrift:lang.json",
-        "//typescript:lang.json",
-        "//vue:lang.json",
-        "//zig:lang.json",
-    ],
-)
-
-_SHIPPED_TEST_PACKAGES = [
+_MODULE_SRCS_TEST_PACKAGES = [
     "api_spec/tests",
     "appimage/tests",
     "apple/tests",
@@ -425,7 +372,6 @@ _SHIPPED_TEST_PACKAGES = [
     "cc/tests/gcc_linux_x86_64",
     "cc/tests/msvc_x86_64",
     "cli/tests/entrypoint",
-    "core/env/tests",
     "core/quality/artifacts/tests",
     "core/quality/artifacts/tests/hub",
     "core/quality/testdata",
@@ -436,6 +382,7 @@ _SHIPPED_TEST_PACKAGES = [
     "core/quality/tests/testdata/scalafix_aux",
     "core/quality/tests/testdata/spotbugs_owned",
     "core/tests",
+    "core/tests/fixtures/fuzz",
     "core/tests/negative",
     "csharp/tests/fixtures/roslyn",
     "cuda/tests",
@@ -445,6 +392,7 @@ _SHIPPED_TEST_PACKAGES = [
     "gazelle/protobuf/tests/grpc",
     "java/tests",
     "java/tests/fixtures/java_app/cli",
+    "julia/private/package_test",
     "kotlin/tests/fixtures/kotlin_app/cli",
     "platforms/tests",
     "python/tests",
@@ -471,12 +419,13 @@ module_srcs(
         "MODULE.bazel.lock",
         "license.toml",
         "security.toml",
-        ":lang_json",
-    ] + ["//{}:module_srcs".format(package) for package in _SHIPPED_TEST_PACKAGES],
+        "//core/modules:lang_json",
+    ] + ["//{}:module_srcs".format(package) for package in _MODULE_SRCS_TEST_PACKAGES],
 )
 
 filegroup(
     name = "packaging_root_data",
+    testonly = True,
     srcs = [
         "README.md",
         "//docs:github-ci.md",
@@ -484,14 +433,15 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
+    aspect_hints = [":json_schemas"],
     markdown_siblings = [
         "//docs:README.md",
         "//docs:adopting-existing-bazel.md",
         "//docs:adopting-without-bazel.md",
         "//docs:bazel-for-dx-users.md",
         "//docs:cli/commands/README.md",
-        "//docs:cli/commands/audit-update.md",
+        "//docs:cli/commands/audit.md",
         "//docs:cli/commands/init.md",
         "//docs:cli/commands/upgrade.md",
         "//docs:design/layout.md",
@@ -511,27 +461,24 @@ real_source_target(
         "CLAUDE.md",
         "RELEASING.md",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "MODULE.bazel",
-        "//.dx:BUILD.bazel",
         "//android/tests/fixtures/android_library:BUILD.bazel",
         "//android/tests/fixtures/android_library:android_library_tests.bzl",
         "//android/tests/fixtures/consumer_android:BUILD.bazel",
         "//android/tests/fixtures/rust_starter:BUILD.bazel",
         "//android/tests/fixtures/testonly_apk:BUILD.bazel",
+        "//android/tests:aar_import_tests.bzl",
         "//android/tests:ndk_runtime_libs_tests.bzl",
         "//apple/tests/fixtures/macos_bundle:BUILD.bazel",
         "//apple/tests/fixtures/macos_ledger:BUILD.bazel",
         "//apple/tests/fixtures/rules_apple_covmap:BUILD.bazel",
         "//apple/tests/fixtures/shared_core:BUILD.bazel",
+        "//apple/tests/fixtures/simulator_test:BUILD.bazel",
         "//apple/tests/fixtures/swift_app/main:BUILD.bazel",
         "//apple/tests/fixtures/swift_app:BUILD.bazel",
+        "//apple/tests/fixtures/swift_module_import:BUILD.bazel",
         "//apple/tests/fixtures/xcframework_share:BUILD.bazel",
         "//cc/tests/fixtures/bench:BUILD.bazel",
         "//cc/tests/fixtures/binary_args:BUILD.bazel",
@@ -577,6 +524,7 @@ real_source_target(
         "//core/quality/testdata/prose_dirty:BUILD.bazel",
         "//core/quality/testdata/ruby_owned:BUILD.bazel",
         "//core/quality/testdata/ruff_shipped:BUILD.bazel",
+        "//core/quality/testdata/rust_generated:BUILD.bazel",
         "//core/quality/testdata/rust_owned:BUILD.bazel",
         "//core/quality/testdata/shipped_clean:BUILD.bazel",
         "//core/quality/testdata/shipped_dirty:BUILD.bazel",
@@ -687,6 +635,7 @@ real_source_target(
         "//rust/tests/fixtures/consumer_web:BUILD.bazel",
         "//rust/tests/fixtures/dep_srcs:BUILD.bazel",
         "//rust/tests/fixtures/fuzz:BUILD.bazel",
+        "//rust/tests/fixtures/macos_minimum:BUILD.bazel",
         "//rust/tests/fixtures/out_dir_paths:BUILD.bazel",
         "//rust/tests/fixtures/proc_macro_exec:BUILD.bazel",
         "//rust/tests/fixtures/same_crate_name:BUILD.bazel",
@@ -696,32 +645,38 @@ real_source_target(
         "//toolchains/elixir:BUILD.bazel",
         "//toolchains/erlang:BUILD.bazel",
         "//toolchains/fortran:BUILD.bazel",
+        "//toolchains/go:BUILD.bazel",
         "//toolchains/haskell:BUILD.bazel",
+        "//toolchains/javascript:BUILD.bazel",
         "//toolchains/lua:BUILD.bazel",
         "//toolchains/msix:BUILD.bazel",
         "//toolchains/ocaml:BUILD.bazel",
         "//toolchains/perl:BUILD.bazel",
         "//toolchains/php:BUILD.bazel",
         "//toolchains/powershell:BUILD.bazel",
+        "//toolchains/python:BUILD.bazel",
         "//toolchains/ruby:BUILD.bazel",
+        "//toolchains/rust:BUILD.bazel",
         "//toolchains/swift:BUILD.bazel",
         "//toolchains/zig:BUILD.bazel",
         "//tools/docs/fortran/fixture:BUILD.bazel",
         "//tools/docs/python/fixture:BUILD.bazel",
-        "//tools/testing/hermetic:consumers/cpp_rust/cc_rs/crate.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/proto_bindings/root.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/proto_bindings/roundtrip/roundtrip.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/python/cli.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/python/core.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/python/root.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/python/service.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/scala_scalafix/app.BUILD.bazel",
-        "//tools/testing/hermetic:consumers/scala_scalafix/root.BUILD.bazel",
         "//gazelle/common/fixture:BUILD.bazel",
         "//gazelle/common/linktest:BUILD.bazel",
         "//gazelle/common/treetest:BUILD.bazel",
     ],
     tags = ["corpus"],
+    toml_srcs = [
+        "ruff.toml",
+        "rustfmt.toml",
+        "license.toml",
+        "security.toml",
+        "dx.toml",
+        "typos.toml",
+        "lychee.toml",
+        "clippy.toml",
+        "Cargo.toml",
+    ],
 )
 
 json_schema(
@@ -759,34 +714,7 @@ json_schemas(
 )
 
 real_source_target(
-    name = "corpus_toml",
-    aspect_hints = [":json_schemas"],
-    tags = ["corpus"],
-    toml_srcs = [
-        "ruff.toml",
-        "rustfmt.toml",
-        "license.toml",
-        "security.toml",
-        "dx.toml",
-        "typos.toml",
-        "lychee.toml",
-        "clippy.toml",
-        "Cargo.toml",
-    ],
-)
-
-real_source_target(
     name = "dotfile_toml",
     tags = ["corpus"],
     toml_srcs = [".gitleaks.toml"],
 )
-
-# dx:begin exports
-exports_files(
-    [
-        "lychee.toml",
-        "typos.toml",
-    ],
-    visibility = ["//.dx:__pkg__"],
-)
-# dx:end exports

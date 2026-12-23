@@ -1,6 +1,6 @@
 use core::str;
 use dx_error::DxError;
-use serde_sarif::sarif;
+use dx_sarif::Sarif;
 
 pub const TOOL_ENV_VAR: &str = "DX_GITLEAKS_BIN";
 
@@ -151,7 +151,7 @@ fn require_descriptions(text: &str, allowlists: &[toml::Value]) -> Result<(), Dx
 
 #[inline]
 pub fn triage_sarif(text: &str) -> Result<Vec<SecretFinding>, DxError> {
-    let document: sarif::Sarif = serde_json::from_str(text)
+    let document: Sarif = serde_json::from_str(text)
         .map_err(|error| DxError::failure(format!("invalid gitleaks SARIF: {error}")))?;
     let mut findings = Vec::new();
     for run in &document.runs {
@@ -467,17 +467,15 @@ paths = ['''vendor/.*''']
     #[test]
     fn sarif_triage_handles_empty_and_multi_run_fixtures() {
         let empty_runs = r#"{"version": "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json", "runs": []}"#;
-        let typed: sarif::Sarif =
-            serde_json::from_str(empty_runs).expect("schema-valid empty runs");
-        assert_eq!(typed.runs, Vec::<sarif::Run>::new());
+        let typed: Sarif = serde_json::from_str(empty_runs).expect("schema-valid empty runs");
+        assert_eq!(typed.runs, Vec::<dx_sarif::Run>::new());
         assert_eq!(
             triage_sarif(empty_runs).expect("empty runs"),
             Vec::<SecretFinding>::new()
         );
 
         let multi = r#"{"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/a", "message": {"text": "A"}}]}, {"tool": {"driver": {"name": "gitleaks"}}, "results": [{"ruleId": "gitleaks/b", "message": {"text": "B"}, "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/b.py"}}}]}]}]}"#;
-        let typed_multi: sarif::Sarif =
-            serde_json::from_str(multi).expect("schema-valid multi-run");
+        let typed_multi: Sarif = serde_json::from_str(multi).expect("schema-valid multi-run");
         assert_eq!(typed_multi.runs.len(), 2);
         let findings = triage_sarif(multi).expect("multi-run");
         assert_eq!(findings.len(), 2);

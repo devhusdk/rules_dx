@@ -1,4 +1,3 @@
-load("//core:platform_key.bzl", "except_on")
 load("//core/modules:versions.bzl", "RUBY_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
@@ -6,9 +5,10 @@ load("//ruby/private:gems_repo.bzl", "executable_names")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "ruby_wrapper_contract_tests")
-load(":toolchain_tests.bzl", "ruby_crlf_tests", "ruby_gems_frozen_tests", "ruby_metadata_tests", "ruby_ri_docs_tests", "ruby_toolchain_contract_tests")
+load(":toolchain_tests.bzl", "ruby_crlf_tests", "ruby_gems_frozen_tests", "ruby_generated_path_env_tests", "ruby_metadata_tests", "ruby_ri_docs_tests", "ruby_toolchain_contract_tests")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -92,7 +92,6 @@ rebuilt_identical_test(
     name = "bundle_install_rebuilt_identical_test",
     size = "medium",
     target = ":installed_gems",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 no_build_paths_test(
@@ -102,13 +101,32 @@ no_build_paths_test(
     targets = [":installed_gems"],
 )
 
+path_mapped_actions_test(
+    name = "bundle_install_path_mapping_test",
+    size = "small",
+    mnemonics = ["BundleInstall"],
+    target_under_test = "@gems",
+)
+
+ruby_generated_path_env_tests(
+    name = "bundle_install_generated_path_env_test",
+    size = "small",
+)
+
+alias(
+    name = "bundle_install_template",
+    actual = select({
+        "@platforms//os:windows": "@rules_ruby//ruby/private/bundle_install:bundle_install.cmd.tpl",
+        "//conditions:default": "@rules_ruby//ruby/private/bundle_install:bundle_install.sh.tpl",
+    }),
+)
+
 rust_test(
     name = "bundle_install_exit_status_test",
     size = "small",
     srcs = ["bundle_install_exit_status_test.rs"],
-    data = ["@rules_ruby//ruby/private/bundle_install:bundle_install.sh.tpl"],
-    env = {"TEMPLATE": "$(rlocationpath @rules_ruby//ruby/private/bundle_install:bundle_install.sh.tpl)"},
-    target_compatible_with = except_on(["@platforms//os:windows"]),
+    data = [":bundle_install_template"],
+    env = {"TEMPLATE": "$(rlocationpath :bundle_install_template)"},
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
@@ -127,7 +145,7 @@ test_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

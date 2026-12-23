@@ -78,6 +78,9 @@ rust_library(
         "src/outcome.rs",
         "src/patch_fix.rs",
         "src/pins.rs",
+        "src/pins/published.rs",
+        "src/pins/tags.rs",
+        "src/pins/tools.rs",
         "src/pins/ubuntu.rs",
         "src/policy.rs",
         "src/pr.rs",
@@ -189,6 +192,9 @@ rust_test(
         "src/outcome.rs",
         "src/patch_fix.rs",
         "src/pins.rs",
+        "src/pins/published.rs",
+        "src/pins/tags.rs",
+        "src/pins/tools.rs",
         "src/pins/ubuntu.rs",
         "src/policy.rs",
         "src/pr.rs",
@@ -223,41 +229,10 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-alias(
-    name = "python_interpreter",
-    actual = select({
-        "//core/env:linux_arm64": "@python_3_12_aarch64_unknown_linux_gnu//:bin/python3",
-        "//core/env:linux_x86_64": "@python_3_12_x86_64_unknown_linux_gnu//:bin/python3",
-        "//core/env:macos_arm64": "@python_3_12_aarch64_apple_darwin//:bin/python3",
-        "//core/env:macos_x86_64": "@python_3_12_x86_64_apple_darwin//:bin/python3",
-        "//core/env:windows_arm64": "@python_3_12_aarch64_pc_windows_msvc//:python.exe",
-        "//core/env:windows_x86_64": "@python_3_12_x86_64_pc_windows_msvc//:python.exe",
-    }),
-    visibility = ["//visibility:public"],
-)
-
-alias(
-    name = "python_files",
-    actual = select({
-        "//core/env:linux_arm64": "@python_3_12_aarch64_unknown_linux_gnu//:files",
-        "//core/env:linux_x86_64": "@python_3_12_x86_64_unknown_linux_gnu//:files",
-        "//core/env:macos_arm64": "@python_3_12_aarch64_apple_darwin//:files",
-        "//core/env:macos_x86_64": "@python_3_12_x86_64_apple_darwin//:files",
-        "//core/env:windows_arm64": "@python_3_12_aarch64_pc_windows_msvc//:files",
-        "//core/env:windows_x86_64": "@python_3_12_x86_64_pc_windows_msvc//:files",
-    }),
-    visibility = ["//visibility:public"],
 )
 
 exports_files(

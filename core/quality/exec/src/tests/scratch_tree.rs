@@ -39,6 +39,27 @@ fn scratch_resolve_rejects_escapes_and_normalizes_dots() {
 }
 
 #[test]
+fn scratch_copy_places_a_writable_file_and_rejects_escapes() {
+    let root = temp("copy");
+    let source = root.join("tool.plt");
+    fs::write(&source, "table").expect("source");
+    let mut locked = fs::metadata(&source).expect("metadata").permissions();
+    locked.set_readonly(true);
+    fs::set_permissions(&source, locked).expect("read-only source");
+    let scratch = Scratch::create(&root).expect("scratch");
+    let staged = scratch.copy("a/b/tool.plt", &source).expect("copy");
+    assert_eq!(staged, scratch.root().join("a/b/tool.plt"));
+    assert_eq!(fs::read_to_string(&staged).expect("staged"), "table");
+    fs::write(&staged, "changed").expect("the copy is writable");
+    assert_eq!(fs::read_to_string(&source).expect("source"), "table");
+    assert_eq!(
+        scratch.copy("../x", &source).expect_err("escape").kind(),
+        ErrorKind::InvalidInput
+    );
+    scratch.close().expect("close");
+}
+
+#[test]
 fn scratch_names_are_distinct_prefixed_and_under_the_parent() {
     let root = temp("names");
     let canonical = root.canonicalize().expect("canonical parent");
@@ -100,6 +121,24 @@ fn scratch_close_removes_a_read_only_tree() {
 }
 
 #[test]
+fn a_dropped_scratch_takes_its_read_only_tree_along() {
+    let root = temp("dropped_read_only");
+    let scratch = Scratch::create(&root).expect("scratch");
+    let tree = scratch.root().to_owned();
+    let locked = tree.join("locked");
+    fs::create_dir_all(&locked).expect("locked dir");
+    fs::write(locked.join("file"), b"x").expect("file");
+    for entry in [locked.join("file"), locked] {
+        let mut permissions = fs::metadata(&entry).expect("entry").permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&entry, permissions).expect("read-only");
+    }
+    dx_test_scratch::obey_permissions();
+    drop(scratch);
+    assert!(!tree.exists());
+}
+
+#[test]
 fn scratch_root_resolves_a_symlinked_parent() {
     let base = temp("linked");
     let real = base.join("real");
@@ -121,5 +160,63 @@ fn scratch_root_is_a_drive_path_with_backslashes() {
     let scratch = Scratch::create(&forward).expect("scratch");
     let text = scratch.root().to_string_lossy().into_owned();
     assert!(!text.contains('/') && !text.starts_with(r"\\"), "{text}");
+    scratch.close().expect("close");
+}
+
+#[cfg(unix)]
+#[test]
+fn scratch_never_writes_through_a_link() {
+    let root = temp("write_link");
+    let outside = root.join("outside");
+    fs::write(&outside, "kept").expect("outside file");
+    let scratch = Scratch::create(&root).expect("scratch");
+    std::os::unix::fs::symlink(&outside, scratch.root().join("link")).expect("link");
+    for refused in [
+        scratch.write("link", b"changed"),
+        scratch.copy("link", &outside),
+    ] {
+        assert_eq!(
+            refused.expect_err("a link is refused").kind(),
+            ErrorKind::InvalidInput
+        );
+    }
+    assert_eq!(fs::read_to_string(&outside).expect("outside"), "kept");
+    scratch.close().expect("close");
+}
+
+#[test]
+fn scratch_never_reaches_through_a_linked_directory() {
+    let root = temp("linked_directory");
+    let outside = root.join("outside");
+    fs::create_dir_all(&outside).expect("outside dir");
+    fs::write(outside.join("kept"), "kept").expect("outside file");
+    let scratch = Scratch::create(&root).expect("scratch");
+    fs::create_dir_all(scratch.root().join("sub")).expect("sub");
+    for link in ["evil", "sub/evil"] {
+        dx_os_sys_core::fs::link_dir(&outside, &scratch.root().join(link)).expect("link");
+        for name in ["pwned", "kept", "made/pwned"] {
+            let rel = format!("{link}/{name}");
+            for (action, outcome) in [
+                ("write", scratch.write(&rel, b"pwned").map(drop)),
+                ("copy", scratch.copy(&rel, &outside.join("kept")).map(drop)),
+                ("remove", scratch.remove(&rel)),
+            ] {
+                assert_eq!(
+                    outcome.expect_err("a linked directory is refused").kind(),
+                    ErrorKind::InvalidInput,
+                    "{action} {rel}"
+                );
+            }
+        }
+    }
+    let names: Vec<_> = fs::read_dir(&outside)
+        .expect("outside")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert_eq!(names, ["kept"]);
+    assert_eq!(
+        fs::read_to_string(outside.join("kept")).expect("kept"),
+        "kept"
+    );
     scratch.close().expect("close");
 }

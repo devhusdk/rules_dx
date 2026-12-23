@@ -7,8 +7,6 @@ load(":modules.bzl", "LAYOUTS", "MODULES")
 
 visibility(["//qt/tests"])
 
-VC_REDIST_VERSION = "14.50.35710"
-
 VCRUNTIME_FILES = ["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll"]
 
 SHARED_TARGETS = dict([(name, "qttools") for name in ["licenses", "runtime", "sbom"]] + [("needs", "qtbase")])
@@ -27,7 +25,7 @@ _CELL_PREFIX = "dx_qt_"
 
 _EXTRACT = "_extract"
 
-_SEVEN_ZIP = _EXTRACT + "/7zip"
+_SEVEN_ZIP = "_dx_7zip"
 
 _KINDS = {
     "list": "a list",
@@ -490,16 +488,27 @@ def _place_runtime(ctx, extractor, runtime):
             for text in ctx.path("licenses/" + package.license_from).readdir():
                 ctx.symlink(text, "licenses/" + package.name + "/" + text.basename)
 
+def vcruntime_dlls(ctx, runtime):
+    """Returns the VCRUNTIME_FILES in the MSVC repository whose BUILD.bazel file is runtime, and an error when it lacks one."""
+    versions = runtime.same_package_label("versions.bzl")
+    found = [line.partition(" = ")[2].strip("\"") for line in ctx.read(versions).splitlines() if line.startswith("VC_REDIST_VERSION = ")]
+    if len(found) != 1:
+        return [], "qt: " + str(versions) + " names " + str(len(found)) + " VC_REDIST_VERSION values, not one"
+    arch = "arm64" if "arm64" in ctx.attr.cell else "x64"
+    redist = ctx.path(runtime).dirname.get_child("sysroot/Contents/VC/Redist/MSVC/{}/{}".format(found[0], arch))
+    dlls = {dll.basename.lower(): dll for directory in (redist.readdir() if redist.exists else []) for dll in directory.readdir()}
+    missing = [name for name in VCRUNTIME_FILES if name not in dlls]
+    if missing:
+        return [], "qt: the " + ctx.attr.cell + " Qt cell ships the MSVC runtime, but " + str(redist) + " of the selected MSVC lacks " + ", ".join(missing)
+    return [dlls[name] for name in VCRUNTIME_FILES], ""
+
 def _place_vcruntime(ctx, runtime):
     """Copies the MSVC runtime DLLs from the repository whose BUILD.bazel file is runtime."""
-    arch = "arm64" if "arm64" in ctx.attr.cell else "x64"
-    redist = ctx.path(runtime).dirname.get_child("sysroot/Contents/VC/Redist/MSVC/{}/{}".format(VC_REDIST_VERSION, arch))
-    if not redist.exists:
-        return
-    for directory in redist.readdir():
-        for dll in directory.readdir():
-            if dll.basename.lower() in VCRUNTIME_FILES:
-                ctx.copy(dll, "bin/" + dll.basename)
+    dlls, error = vcruntime_dlls(ctx, runtime)
+    if error:
+        fail(error)
+    for dll in dlls:
+        ctx.copy(dll, "bin/" + dll.basename)
 
 def _normalize_frameworks(ctx):
     if not ctx.path("lib").exists:

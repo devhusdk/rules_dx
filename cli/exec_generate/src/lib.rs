@@ -10,12 +10,13 @@ mod wiring;
 
 use alloc::collections::BTreeSet;
 use core::ops::Range;
+use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     Env, PhaseEffects, PhaseKind, PhaseRun, bazel_failure_code, check_stdout_write,
     emit_bazel_exit, emit_built, emit_event, kept_child, operational_output, pre_exec,
-    resolve_failed, run_bazel_output,
+    report_dx_error, resolve_failed, run_bazel_output,
 };
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_output::{
@@ -32,7 +33,8 @@ use dx_plan::plan::{
     generate_scope_json, generate_scope_visits, intended_path, patch_path, plan_generate,
 };
 use dx_plan::reports::plan_reports;
-use dx_plan::resolve::{ResolvedScope, resolve_for_generate};
+use dx_plan::resolve::{ResolvedScope, module_head, resolve_for_generate};
+use dx_process::root_lock::require_workspace_registries_to_build;
 use dx_source_stamp::{SourceStamp, WorkspaceStamp};
 use dx_tool_resolve::Bazel as _;
 use locks::{crate_inputs_visited, lock_check_sets, lock_sets, resolver_sets, root_lock};
@@ -233,6 +235,21 @@ fn run_generate_request(
         Err(error) => return resolve_failed(request.common.output, env.out, env.err, &error),
     };
     let apply = request.applies();
+    if apply
+        && let Err(error) = require_workspace_registries_to_build(
+            env.workspace,
+            &module_head(&request.bazel_options, request.bazel_head().startup),
+            "build",
+        )
+    {
+        return report_dx_error(
+            request.common.output,
+            env.out,
+            env.err,
+            ErrorCode::LockFailed,
+            &DxError::new(error.kind(), error.to_string()),
+        );
+    }
     let workspace_stamp = (!apply).then(|| WorkspaceStamp::new(env.workspace));
     let clean_stamp = workspace_stamp
         .as_ref()
@@ -255,12 +272,16 @@ fn run_generate_request(
         (wiring, unlocked, Vec::new(), Vec::new())
     };
     let locks_from = wiring.notices.len();
-    let sets = resolver_sets(&mut env, &mut wiring);
+    let sets = resolver_sets(
+        &mut env,
+        &mut wiring,
+        unlocked.as_deref().unwrap_or_default(),
+    );
     if apply && let (Some(manifests), Some(found)) = (unlocked.as_deref(), sets.as_deref()) {
         lock_sets(request, &mut env, &mut wiring, found, manifests, &resolved);
     }
     let locks = locks_from..wiring.notices.len();
-    let checked = sets.as_deref().map(lock_check_sets);
+    let checked = sets.as_deref().and_then(lock_check_sets);
     let Generated {
         bazel_code,
         mut projected,

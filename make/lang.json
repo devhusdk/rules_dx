@@ -21,7 +21,6 @@
   "quality": {
     "bzl": "make/private/quality:make.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "checkmake",

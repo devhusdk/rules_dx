@@ -1,9 +1,12 @@
 use super::fixtures::{
     Fixture, Tool, batched_fixture, capture, check_argv, edited, joined, parsed, plan,
-    planned_from, run, scratch_path, staged_run, tool_request,
+    planned_from, run, scratch_path, staged_run, step_run, tool_request,
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT, TAPLO};
-use quality_exec::schema::{Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, SCRATCH_URL};
+use quality_exec::schema::{
+    Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, SCRATCH_URL, StdoutTo,
+};
+use quality_result::proto::QualityResult;
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -86,11 +89,10 @@ fn taplo_pins_the_local_stand_in_for_a_remote_schema_in_plan_and_parse() {
     );
 }
 
-#[test]
-fn trivy_config_scans_a_chart_directory_in_plan_and_parse() {
+fn chart_scan(file: &'static str, target: &str) -> QualityResult {
     let chart = Tool {
         class: "helm",
-        file: "charts/app/templates/pod.yaml",
+        file,
         id: "trivy_config",
     };
     let (dir, root, request) = tool_request(&chart, "lint", "kind: Pod\n");
@@ -113,16 +115,106 @@ fn trivy_config_scans_a_chart_directory_in_plan_and_parse() {
         request,
         root,
     };
-    let mut ran = run(argv[1..].to_vec(), 0i32, Vec::new());
-    ran.stdout = br#"{"Results":[{"Target":"templates/pod.yaml","Misconfigurations":[{"ID":"KSV001","Title":"privileged","Severity":"HIGH","CauseMetadata":{"StartLine":3}}]}]}"#.to_vec();
+    let mut ran = step_run(&planned, 0, 0i32);
+    ran.stdout = json!({"Results": [{"Target": target, "Misconfigurations": [{
+        "ID": "KSV001",
+        "Title": "privileged",
+        "Severity": "HIGH",
+        "CauseMetadata": {"StartLine": 3},
+    }]}]})
+    .to_string()
+    .into_bytes();
     let mut found = capture(vec![ran]);
     found.convergence = Convergence::Stable;
     found.rounds = 1;
-    let result = parsed(&fixture, &found).unwrap();
+    parsed(&fixture, &found).unwrap()
+}
+
+#[test]
+fn trivy_config_scans_a_chart_directory_in_plan_and_parse() {
+    let result = chart_scan("charts/app/templates/pod.yaml", "templates/pod.yaml");
     assert_eq!(result.initial_diagnostics.len(), 1, "{result:?}");
     assert_eq!(
         result.initial_diagnostics[0].path,
         "charts/app/templates/pod.yaml"
+    );
+}
+
+#[test]
+fn trivy_config_parse_reports_a_subchart_finding_on_chart_yaml() {
+    let result = chart_scan("charts/app/Chart.yaml", "charts/dep/templates/pod.yaml");
+    assert_eq!(result.initial_diagnostics.len(), 1, "{result:?}");
+    let found = &result.initial_diagnostics[0];
+    assert_eq!(found.path, "charts/app/Chart.yaml");
+    assert!(
+        found.message.contains("charts/dep/templates/pod.yaml"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn trivy_config_scans_a_terraform_module_with_its_dependency_module() {
+    let terraform = Tool {
+        class: "terraform",
+        file: "app/main.tf",
+        id: "trivy_config",
+    };
+    let (dir, root, request) = tool_request(&terraform, "lint", "module \"site\" {\n}\n");
+    let module = root.join("bucket.tf");
+    fs::write(&module, "# bucket\n").unwrap();
+    edited(&request, |doc| {
+        doc["resolves"] =
+            json!([{"workspace": "bucket/main.tf", "exec": module.to_str().unwrap()}]);
+        doc["tools"]["trivy_config"]["path_tools"] = json!([{
+            "name": "terraform_preflight",
+            "binary": "external/dx/dx",
+            "args": ["terraform_preflight"],
+        }]);
+    });
+    let (plan_path, planned) = planned_from(&root, &request);
+    let checks = &planned.stages[0].checks;
+    assert_eq!(checks.len(), 2, "one preflight, then one scan");
+    let problems = checks
+        .iter()
+        .map(|step| step.results.crash(1i32, &[b""], &[]));
+    assert_eq!(
+        problems.map(|crash| crash.is_none()).collect::<Vec<_>>(),
+        [true, false],
+        "the preflight exits 1 for a problem, trivy only when it could not run"
+    );
+    assert_eq!(
+        checks[1].command.argv.last(),
+        Some(&scratch_path(SCRATCH, "app"))
+    );
+    let fixture = Fixture {
+        _dir: dir,
+        plan: plan_path,
+        request,
+        root,
+    };
+    let mut scanned = step_run(&planned, 1, 0i32);
+    scanned.stdout = json!({"Results": [{"Target": "../bucket/main.tf", "Misconfigurations": [{
+        "ID": "AWS-0092",
+        "Title": "Public ACL",
+        "Severity": "HIGH",
+        "CauseMetadata": {"StartLine": 1, "EndLine": 1, "Occurrences": [{
+            "Resource": "module.site",
+            "Filename": "main.tf",
+            "Location": {"StartLine": 1, "EndLine": 2},
+        }]},
+    }]}]})
+    .to_string()
+    .into_bytes();
+    let mut found = capture(vec![step_run(&planned, 0, 0i32), scanned]);
+    found.convergence = Convergence::Stable;
+    found.rounds = 1;
+    let result = parsed(&fixture, &found).unwrap();
+    assert_eq!(result.initial_diagnostics.len(), 1, "{result:?}");
+    let reported = &result.initial_diagnostics[0];
+    assert_eq!(reported.path, "app/main.tf");
+    assert!(
+        reported.message.contains("bucket/main.tf:1"),
+        "{reported:?}"
     );
 }
 
@@ -160,7 +252,7 @@ fn scalafix_fixer_reads_the_semanticdb_jars_the_plan_stages() {
 }
 
 #[test]
-fn trivy_config_scans_the_arm_templates_of_the_bicep_files_that_compile() {
+fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
     let bicep = Tool {
         class: "bicep",
         file: "infra/a.bicep",
@@ -169,6 +261,7 @@ fn trivy_config_scans_the_arm_templates_of_the_bicep_files_that_compile() {
     let files = [
         ("infra/a.bicep", "param a string\n"),
         ("infra/b.bicep", "param b\n"),
+        ("infra/c.bicep", "param c string\n"),
     ];
     let fixture = batched_fixture(&bicep, "lint", &files);
     edited(&fixture.request, |doc| {
@@ -183,35 +276,76 @@ fn trivy_config_scans_the_arm_templates_of_the_bicep_files_that_compile() {
     .unwrap();
     let planned = Plan::from_json(&fs::read(&plan_path).unwrap()).unwrap();
     let checks = &planned.stages[0].checks;
-    assert_eq!(checks.len(), 3, "a build per file, then one scan");
-    let arm = |index: usize| format!("{SCRATCH}/dx-bicep-arm/{index}.json");
-    assert_eq!(checks[0].stdout_to.as_deref(), Some(arm(0).as_str()));
-    assert_eq!(checks[1].stdout_to.as_deref(), Some(arm(1).as_str()));
-    assert!(
-        checks[2].optional && checks[2].stdout_to.is_none(),
-        "{:?}",
-        checks[2]
-    );
-    assert_eq!(
-        checks[2].command.argv.last().map(String::as_str),
-        Some(scratch_path(SCRATCH, "dx-bicep-arm").as_str())
-    );
-    let args = |at: usize| checks[at].command.argv[1..].to_vec();
-    let mut built = run(args(0), 0i32, Vec::new());
-    built.stdout = b"{}".to_vec();
-    let broken = run(
-        args(1),
-        1i32,
-        b"/b.bicep(1,1) : Error BCP018: Expected the \"=\" character.".to_vec(),
-    );
-    let mut scanned = run(args(2), 0i32, Vec::new());
-    scanned.stdout = br#"{"Results":[{"Target":"0.json","Misconfigurations":[{"ID":"AVD-AZU-0001","Title":"open","Severity":"HIGH","CauseMetadata":{"StartLine":9}}]}]}"#.to_vec();
-    let mut found = capture(vec![built, broken, scanned]);
+    assert_eq!(checks.len(), 2 * files.len(), "a build and a scan per file");
+    let mut runs = Vec::new();
+    for (index, steps) in checks.chunks(2).enumerate() {
+        let template = format!("dx-bicep-arm/{index}.json");
+        let [build, scan] = steps else {
+            panic!("a build without its scan: {steps:?}");
+        };
+        assert!(!build.if_ok && scan.if_ok, "{steps:?}");
+        let checked = [files[index].0.to_owned()];
+        let located = format!("/s/{}(1,18) : Error BCP009: Expected a value", checked[0]);
+        assert_eq!(
+            build.results.crash(1i32, &[located.as_bytes()], &checked),
+            None
+        );
+        assert!(scan.results.crash(1i32, &[b""], &[]).is_some(), "{steps:?}");
+        let kept = StdoutTo {
+            arm_template: true,
+            path: format!("{SCRATCH}/{template}"),
+        };
+        assert_eq!(build.stdout_to, Some(kept));
+        assert_eq!(
+            scan.command.argv.last(),
+            Some(&scratch_path(SCRATCH, &template))
+        );
+        if index == 1 {
+            let mut broken = step_run(&planned, 2 * index, 1i32);
+            broken.stderr = b"/b.bicep(1,1) : Error BCP018: Expected the \"=\" character.".to_vec();
+            runs.push(broken);
+            continue;
+        }
+        let mut compiled = step_run(&planned, 2 * index, 0i32);
+        compiled.stdout = b"{}".to_vec();
+        let mut scanned = step_run(&planned, 2 * index + 1, 0i32);
+        scanned.stdout = json!({"Results": [
+            {"Target": "", "Misconfigurations": [{
+                "ID": format!("AZU-000{index}"),
+                "Title": "a default value",
+                "Severity": "HIGH",
+                "CauseMetadata": {"Provider": "Azure", "Service": "storage"},
+            }]},
+            {"Target": format!("{index}.json"), "Misconfigurations": [{
+                "ID": format!("AZU-001{index}"),
+                "Title": "a written value",
+                "Severity": "HIGH",
+                "CauseMetadata": {"StartLine": 9},
+            }]},
+        ]})
+        .to_string()
+        .into_bytes();
+        runs.extend([compiled, scanned]);
+    }
+    let mut found = capture(runs);
     found.convergence = Convergence::Stable;
     found.rounds = 1;
     let result = parsed(&fixture, &found).unwrap();
-    assert_eq!(result.initial_diagnostics.len(), 1, "{result:?}");
-    assert_eq!(result.initial_diagnostics[0].path, "infra/a.bicep");
+    let placed: Vec<(&str, &str)> = result
+        .initial_diagnostics
+        .iter()
+        .map(|diagnostic| (diagnostic.path.as_str(), diagnostic.rule_id.as_str()))
+        .collect();
+    assert_eq!(
+        placed,
+        [
+            ("infra/a.bicep", "AZU-0000"),
+            ("infra/a.bicep", "AZU-0010"),
+            ("infra/c.bicep", "AZU-0002"),
+            ("infra/c.bicep", "AZU-0012"),
+        ],
+        "{result:?}"
+    );
 }
 
 #[test]
@@ -272,7 +406,7 @@ fn cue_parse_sees_the_module_the_resolves_declare() {
         request,
         root,
     };
-    let mut clean = capture(vec![run(step.argv[1..].to_vec(), 0i32, Vec::new())]);
+    let mut clean = capture(vec![step_run(&planned, 0, 0i32)]);
     clean.convergence = Convergence::Stable;
     clean.rounds = 1;
     assert_eq!(
@@ -320,7 +454,7 @@ fn qmllint_takes_the_import_roots_the_qmldir_resolves_declare() {
     let report = format!(
         r#"{{"files":[{{"filename":{filename},"success":true,"warnings":[]}}],"revision":6}}"#
     );
-    let mut checked = run(step.argv[1..].to_vec(), 0i32, Vec::new());
+    let mut checked = step_run(&planned, 0, 0i32);
     checked.stdout = report.into_bytes();
     let mut clean = capture(vec![checked]);
     clean.convergence = Convergence::Stable;
@@ -360,10 +494,10 @@ fn pkl_lsp_names_its_companions_and_makes_its_home_in_the_plan() {
         .to_str()
         .unwrap()
         .to_owned();
-    assert_eq!(command.argv[4], java);
+    assert_eq!(command.argv[5], java);
     assert_eq!(command.resolve_args, vec![java]);
     assert_eq!(
-        command.argv[5],
+        command.argv[6],
         format!("-Duser.home={}", joined(".dx-pkl-lsp/home"))
     );
     let fixture = Fixture {
@@ -383,16 +517,21 @@ fn pkl_lsp_names_its_companions_and_makes_its_home_in_the_plan() {
 
 #[test]
 fn pkl_lsp_without_a_companion_has_no_plan() {
-    let (_dir, root, request) = pkl_lsp_request(&["java", "pkl-lsp.jar"]);
-    let err = plan(
-        request.to_str().unwrap(),
-        root.join("plan.json").to_str().unwrap(),
-    )
-    .unwrap_err();
-    assert!(
-        format!("{err:?}").contains("pkl_lsp needs the pkl-lsp-natives.jar companion"),
-        "{err:?}"
-    );
+    let companions = ["java", "pkl-lsp.jar", "pkl-lsp-natives.jar"];
+    for absent in companions {
+        let mut present = companions.to_vec();
+        present.retain(|name| *name != absent);
+        let (_dir, root, request) = pkl_lsp_request(&present);
+        let err = plan(
+            request.to_str().unwrap(),
+            root.join("plan.json").to_str().unwrap(),
+        )
+        .unwrap_err();
+        assert!(
+            err.contains(&format!("pkl_lsp needs the {absent} companion")),
+            "{err}"
+        );
+    }
 }
 
 pub(super) fn argv_pairs(argv: &[String], flag: &str) -> Vec<String> {

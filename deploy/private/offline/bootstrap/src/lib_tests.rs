@@ -7,6 +7,8 @@ use super::{
 use core::error::Error;
 use core::time::Duration;
 use dx_deploy_tools::Env;
+use dx_os_sys_core::fs::link_entry;
+use dx_path::host::Os;
 use std::fs;
 use std::fs::File;
 use std::time::SystemTime;
@@ -217,8 +219,7 @@ fn a_launcher_that_cannot_be_copied_is_reported() {
 fn a_bundle_without_a_manifest_is_refused() {
     let (root, options) = bundle_with_launcher("dx-bootstrap-nomanifest-", b"launcher");
     fs::remove_file(root.path().join("bazelisk").join("SHA256SUMS")).expect("remove manifest");
-    let manifest = fs::canonicalize(root.path())
-        .expect("root")
+    let manifest = dx_path::without_verbatim(&fs::canonicalize(root.path()).expect("root"))
         .join("bazelisk")
         .join("SHA256SUMS");
     assert_eq!(
@@ -369,8 +370,7 @@ fn fetched_day(root: &Path, day: &str) -> PathBuf {
 
 fn advisory_dir(options: &Options, day: &str) -> PathBuf {
     Path::new(&options.workspace)
-        .join(".dx")
-        .join("local")
+        .join(".cache/dx")
         .join("advisory")
         .join(day)
 }
@@ -380,7 +380,7 @@ fn bootstrap_without_advisory_data_installs_only_the_launcher() {
     let (root, options) = bundle_with_launcher("dx-bootstrap-launcher-only-", b"launcher");
     run(&options, "linux", "x86_64").expect("bootstrap");
     assert!(root.path().join("bin").join("bazel").is_file());
-    assert!(!Path::new(&options.workspace).join(".dx").exists());
+    assert!(!Path::new(&options.workspace).join(".cache").exists());
 }
 
 #[test]
@@ -440,7 +440,7 @@ fn advisory_data_that_is_not_a_fetched_day_is_refused_before_install() {
     );
     assert_eq!(
         error.to_string(),
-        format!("advisory dir must be a .dx/local/advisory/YYYY-MM-DD day: {raw}")
+        format!("advisory dir must be a .cache/dx/advisory/YYYY-MM-DD day: {raw}")
     );
     assert!(!root.path().join("bin").exists());
     options.advisory = Some("/nonexistent/advisory/2026-01-01".to_owned());
@@ -451,20 +451,24 @@ fn advisory_data_that_is_not_a_fetched_day_is_refused_before_install() {
 }
 
 #[test]
-#[cfg(unix)]
-fn a_symlink_in_advisory_data_is_refused() {
-    use std::os::unix::fs::symlink;
-    let (root, mut options) = bundle_with_launcher("dx-bootstrap-symlink-", b"launcher");
-    let fetched = fetched_day(root.path(), "2026-01-01");
-    let link = fetched.join("npm.json");
-    symlink(fetched.join("cargo.json"), &link).expect("symlink");
-    options.advisory = Some(fetched.to_string_lossy().into_owned());
-    let error = refusal(&options, "linux", "x86_64");
-    assert!(
-        matches!(error, BootstrapError::AdvisoryEntry(_)),
-        "{error:?}"
-    );
-    assert!(error.to_string().ends_with("npm.json"), "{error}");
+fn a_link_in_advisory_data_is_refused() {
+    let targets: &[&str] = if Os::host() == Os::Windows {
+        &["trivy"]
+    } else {
+        &["trivy", "cargo.json"]
+    };
+    for target in targets {
+        let (root, mut options) = bundle_with_launcher("dx-bootstrap-link-", b"launcher");
+        let fetched = fetched_day(root.path(), "2026-01-01");
+        let link = fetched.join("npm.json");
+        link_entry(&fetched.join(target), &link).expect("link");
+        options.advisory = Some(fetched.to_string_lossy().into_owned());
+        let error = refusal(&options, "linux", "x86_64");
+        assert!(
+            matches!(error, BootstrapError::AdvisoryEntry(ref path) if *path == link),
+            "{target}: {error:?}"
+        );
+    }
 }
 
 #[test]

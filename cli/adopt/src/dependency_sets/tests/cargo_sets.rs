@@ -36,10 +36,28 @@ fn cargo_hub_detail(module: &str, set: &ResolvedSet) -> String {
             detail,
             name: _name,
             repository: _repository,
-        }) => detail,
+        }) => detail.to_string(),
         other => panic!("expected UnsupportedCargoHub, got {other:?}"),
     }
 }
+
+#[test]
+fn a_module_that_does_not_parse_is_located_for_the_cargo_hub() {
+    let registry = cargo_sets();
+    let crates = ResolvedSet::of(registry.find("crates").expect("crates"));
+    let scratch = dx_test_scratch::tempdir("dx-dependency-sets-cargo-hub-");
+    fs::write(
+        scratch.path().join(MODULE_BAZEL),
+        "module(name = \"m\")\nx = = 1\n",
+    )
+    .expect("module");
+    let error = check_backend_settings(scratch.path(), &crates).expect_err("module");
+    assert_eq!(
+        error.location(),
+        Some(dx_error::Location::new(MODULE_BAZEL).with_line(Some(2)))
+    );
+}
+
 #[test]
 fn cargo_hubs_resolve_by_their_visible_name_and_refuse_everything_else() {
     let registry = cargo_sets();

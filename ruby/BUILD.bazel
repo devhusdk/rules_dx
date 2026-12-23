@@ -17,17 +17,12 @@ exports_files([
 ])
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_siblings = [
         "//docs:cli/commands/generate.md",
-        "//docs:cli/commands/quality.md",
+        "//docs:cli/commands/quality-tools.md",
     ],
     markdown_srcs = ["README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = [
         "BUILD.bazel",
         "defs.bzl",

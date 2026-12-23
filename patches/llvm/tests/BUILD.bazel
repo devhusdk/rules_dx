@@ -5,7 +5,7 @@ load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_shared_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:platforms.bzl", "GLIBC_FLOOR")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load(
     ":coverage_instrumentation_test.bzl",
@@ -243,6 +243,19 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
+rust_binary(
+    name = "unused_link_args",
+    testonly = True,
+    srcs = ["unused_link_args.rs"],
+    rustc_flags = ["-Clink-arg=-Werror=unused-command-line-argument"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+build_test(
+    name = "unused_link_args_test",
+    targets = [":unused_link_args"],
+)
+
 cc_library(
     name = "mingw_coff",
     testonly = True,
@@ -308,11 +321,6 @@ platform_transition_filegroup(
 build_test(
     name = "mingw_fuzzer_build_test",
     targets = [":mingw_fuzzer_windows_x86_64"],
-)
-
-test_suite(
-    name = "internal_symbolizer_linkmode_test",
-    tests = ["@llvm//tests/internal_symbolizer_linkmode:internal_symbolizer_linkmode_test"],
 )
 
 _LINUX_RUNTIMES = "linux_x86_64_gnu." + GLIBC_FLOOR
@@ -415,6 +423,15 @@ test_suite(
 )
 
 test_suite(
+    name = "runtime_debug_crt_test",
+    tests = [
+        "@llvm//tests/runtime_consumers:runtime_mingw_debug_test",
+        "@llvm//tests/runtime_consumers:runtime_msvc_debug_crt_test",
+        "@llvm//tests/runtime_consumers:runtime_other_os_debug_test",
+    ],
+)
+
+test_suite(
     name = "runtime_consumer_os_test",
     tests = [
         "@llvm//tests/runtime_consumers:runtime_macos_minimum_os_test",
@@ -452,7 +469,7 @@ test_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -645,7 +662,19 @@ no_copy_test(
 )
 
 no_copy_test(
+    name = "msvc_dynamic_debug_runtime_libraries_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_dynamic_debug_runtime_libraries",
+)
+
+no_copy_test(
     name = "msvc_static_runtime_libraries_test",
     size = "small",
     target_under_test = "@llvm//runtimes/msvc:msvc_static_runtime_libraries",
+)
+
+no_copy_test(
+    name = "msvc_static_debug_runtime_libraries_test",
+    size = "small",
+    target_under_test = "@llvm//runtimes/msvc:msvc_static_debug_runtime_libraries",
 )

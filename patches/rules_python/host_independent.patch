@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_python#4598
+Why: The `python` extension reads no host: each `_host` repo lists every platform's runtime and picks the host's when it is fetched, so the one lockfile entry `lock_extension.patch` records serves every host
 diff --git a/python/private/python.bzl b/python/private/python.bzl
 --- a/python/private/python.bzl
 +++ b/python/private/python.bzl

@@ -36,12 +36,19 @@ pub use dx_testing::cli::{
 };
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
+use std::ffi::OsString;
 use std::io;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process;
+
+#[must_use]
+pub fn runs_git(argv: &[String]) -> bool {
+    argv.first()
+        .is_some_and(|program| Path::new(program).file_stem() == Some("git".as_ref()))
+}
 
 #[must_use]
 pub fn invocation(words: &[&str]) -> Invocation {
@@ -229,7 +236,7 @@ impl QueryRunner for ScriptQuery {
     }
 
     fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-        if argv.first().map(String::as_str) == Some("git")
+        if runs_git(argv)
             && argv.iter().any(|arg| {
                 [
                     "--is-inside-work-tree",
@@ -246,7 +253,7 @@ impl QueryRunner for ScriptQuery {
             }
             return Ok(outputs.remove(0));
         }
-        if argv.first().map(String::as_str) == Some("git") {
+        if runs_git(argv) {
             self.git_calls.borrow_mut().push(argv.to_vec());
             let mut outputs = self.git_outputs.borrow_mut();
             if outputs.is_empty() {
@@ -428,6 +435,7 @@ impl<C: Cli> Harness<C> {
         let workspace = workspace_guard.path().to_path_buf();
         let temp = temp_guard.path().to_path_buf();
         let cwd = workspace.clone();
+        dx_test_git::pin_git();
         dx_testing::empty_git_repo(&workspace);
         let output_base = temp.join("output-base");
         std::fs::create_dir_all(output_base.join("external")).expect("output base");
@@ -520,6 +528,7 @@ impl<C: Cli> Harness<C> {
             free_disk_bytes: self.free_disk_bytes,
             seen: Rc::new(RefCell::new(Vec::new())),
             seen_env: Rc::clone(&self.seen_env),
+            vars: self.vars(),
         };
         let query = RepositoryOptionsQuery::new(&self.query, inv.raw_bazel_options());
         let mut env = self.env_with(&probe, out, err);
@@ -657,6 +666,7 @@ impl<C: Cli> Harness<C> {
                 seen_cwd: Rc::clone(&self.seen_cwd),
                 seen_env: Rc::clone(&self.seen_env),
                 skip_bep: self.skip_bep,
+                vars: self.vars(),
             };
         }
         let staged = self.staged_artifacts();
@@ -720,7 +730,18 @@ impl<C: Cli> Harness<C> {
             seen_cwd: Rc::clone(&self.seen_cwd),
             seen_env: Rc::clone(&self.seen_env),
             skip_bep: self.skip_bep,
+            vars: self.vars(),
         }
+    }
+
+    #[must_use]
+    pub fn home(&self) -> PathBuf {
+        self.temp.join("home")
+    }
+
+    #[must_use]
+    pub fn vars(&self) -> Vec<(OsString, OsString)> {
+        vec![("HOME".into(), self.home().into())]
     }
 
     pub fn staged_artifacts(&self) -> Vec<(PathBuf, Vec<u8>)> {
@@ -923,6 +944,7 @@ struct ArgvProbe {
     free_disk_bytes: Option<u64>,
     seen: Rc<RefCell<Vec<Vec<String>>>>,
     seen_env: SeenEnv,
+    vars: Vec<(OsString, OsString)>,
 }
 
 impl Runner for ArgvProbe {
@@ -940,6 +962,10 @@ impl Runner for ArgvProbe {
                 .collect(),
         );
         Ok(ChildStatus::new(self.codes[launch.min(last)], None))
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.vars.clone()
     }
 }
 
@@ -961,6 +987,7 @@ pub struct FakeRunner {
     pub seen_cwd: Rc<RefCell<Vec<PathBuf>>>,
     pub seen_env: SeenEnv,
     pub skip_bep: bool,
+    pub vars: Vec<(OsString, OsString)>,
 }
 
 impl Runner for FakeRunner {
@@ -1041,6 +1068,10 @@ impl Runner for FakeRunner {
         };
         Ok(ChildStatus::new(code, None))
     }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.vars.clone()
+    }
 }
 
 #[derive(Debug)]
@@ -1113,6 +1144,10 @@ impl<R: Runner> Runner for AspectRunner<R> {
             std::fs::write(bep, encode_bep(&lines.join("\n"))?)?;
         }
         Ok(ChildStatus::exited(i32::from(failed)))
+    }
+
+    fn vars(&self) -> Vec<(OsString, OsString)> {
+        self.inner.vars()
     }
 }
 

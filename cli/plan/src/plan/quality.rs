@@ -661,7 +661,6 @@ pub fn partition_provenance_options(options: &[String]) -> (Vec<String>, Vec<Str
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::args::{ArgsError, parse};
     use crate::plan::BAZEL_SETTINGS;
     use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;
     use crate::plan::resolved;
@@ -716,6 +715,7 @@ mod tests {
             ),
             (&["--copt=-DNDEBUG"], &["--copt=-DNDEBUG"], &[]),
             (&["--config=ci"], &["--config=ci"], &[]),
+            (&["--cpu", "k8"], &["--cpu", "k8"], &[]),
             (
                 &["--remote_cache=grpcs://cache.example/x"],
                 &["--remote_cache=grpcs://cache.example/x"],
@@ -788,6 +788,15 @@ mod tests {
                 &[],
             ),
             (&["--token=abc"], &[], &["--token"]),
+            (&["--token=abc", "//target"], &["//target"], &["--token"]),
+            (&["--token", "--config=ci"], &["--config=ci"], &["--token"]),
+            (&["--define", "--token=abc"], &["--define"], &["--token"]),
+            (
+                &["--action_env", "--config=ci"],
+                &["--action_env", "--config=ci"],
+                &[],
+            ),
+            (&["--//pkg:env=API_KEY=hunter2"], &[], &["--//pkg:env"]),
             (&["--define"], &["--define"], &[]),
         ];
         for &(input, want_safe, want_withheld) in cases {
@@ -1073,22 +1082,24 @@ mod tests {
         let rust = extensions(&[".rs"]);
         let found = bundles(&commands, Some(Consumer { extensions: &rust }));
         assert!(found.families.contains(&"core".to_owned()), "{found:?}");
-        for tool in ["biome", "docstrfmt", "vale"] {
+        for tool in ["asciidoctor", "biome", "docstrfmt", "vale"] {
             assert!(
                 !found.families.contains(&tool.to_owned()),
                 "{tool}: {found:?}"
             );
         }
         let docs = extensions(&[
+            ".adoc",
             ".json",
             ".md",
             ".rst",
+            "tool:asciidoctor",
             "tool:biome",
             "tool:docstrfmt",
             "tool:vale",
         ]);
         let found_second = bundles(&commands, Some(Consumer { extensions: &docs }));
-        for tool in ["biome", "docstrfmt", "vale"] {
+        for tool in ["asciidoctor", "biome", "docstrfmt", "vale"] {
             assert!(
                 found_second.families.contains(&tool.to_owned()),
                 "{tool}: {found_second:?}"
@@ -1253,17 +1264,6 @@ mod tests {
     }
 
     #[test]
-    fn protected_flags_find_keep_going_by_value() {
-        let required = required_options(Command::Lint, &[], "out/bep.json");
-        let flags = protected_flags(&required).expect("flags");
-        let keep_going = flags
-            .iter()
-            .find(|flag| flag.name == "keep_going")
-            .expect("keep_going guard");
-        assert_eq!(keep_going.required, Some(KEEP_GOING_FLAG.to_owned()));
-    }
-
-    #[test]
     fn protected_flags_reject_miswired_required_and_settings() {
         let mut required = required_options(Command::Lint, &[], "out/bep.json");
         required.retain(|option| option.as_str() != KEEP_GOING_FLAG);
@@ -1279,7 +1279,7 @@ mod tests {
         let plan = plan_build(
             Command::Lint,
             &resolved(&[]),
-            &strings(&["--jobs=4"]),
+            &strings(&["--jobs=4", "--config=x"]),
             "out/bep.json",
             &[],
         )
@@ -1293,8 +1293,10 @@ mod tests {
         let set = bundles(&[Command::Lint], None)
             .repo_env(&[])
             .expect("lint families");
-        let user = position("--jobs=4");
+        let user = position("--config=x").max(position("--jobs=4"));
         for required in [
+            DOWNLOAD_TOPLEVEL_FLAG,
+            "--build_event_binary_file_path_conversion=false",
             "--@rules_dx//config:clippy_output_diagnostics=true",
             "--@rules_dx//config:rustc_output_diagnostics=true",
             "--output_groups=dx_results,dx_skips",
@@ -1330,20 +1332,6 @@ mod tests {
         let label = position("//a:x");
         assert!(dx_flag < user_flag, "dx flag precedes override: {plan:?}");
         assert!(user_flag < label, "override precedes labels: {plan:?}");
-    }
-
-    #[test]
-    fn quality_plans_share_the_bazel_settings() {
-        for command in [Command::Lint, Command::Typecheck, Command::Format] {
-            let plan = plan_build(command, &resolved(&[]), &[], "out/bep.json", &[]).expect("plan");
-            for setting in BAZEL_SETTINGS {
-                assert_eq!(
-                    plan.argv.iter().filter(|arg| *arg == setting).count(),
-                    1,
-                    "{command:?} carries {setting}: {plan:?}"
-                );
-            }
-        }
     }
 
     #[test]
@@ -1503,78 +1491,65 @@ mod tests {
 
     #[test]
     fn conflicting_workflow_options_fail_before_execution() {
-        for conflicting in [
-            "--aspects=//other.bzl%aspect",
-            "--output_groups=other",
-            "--nokeep_going",
-            "--build_event_binary_file=out/other.json",
-            "--build_event_binary_file_path_conversion",
-            "--build_event_binary_file_path_conversion=true",
-            "--remote_download_minimal",
-            "--remote_download_outputs=minimal",
-            "--@rules_rust//rust/settings:clippy_output_diagnostics=false",
-            "--@rules_rust//rust/settings:clippy_output_diagnostics",
-            "--@rules_dx//config:clippy_output_diagnostics=false",
-            "--@rules_dx//config:clippy_output_diagnostics",
-        ] {
-            let err = plan_build(
+        for (command, conflicting) in [
+            (Command::Lint, "--aspects=//other.bzl%aspect"),
+            (Command::Lint, "--output_groups=other"),
+            (Command::Lint, "--nokeep_going"),
+            (Command::Lint, "--build_event_binary_file=out/other.json"),
+            (Command::Lint, "--build_event_binary_file_path_conversion"),
+            (
                 Command::Lint,
-                &resolved(&[]),
-                &strings(&[conflicting]),
-                "out/bep.json",
-                &[],
-            )
-            .expect_err("conflict must fail");
-            assert!(
-                err.kind() == ErrorKind::Usage,
-                "{conflicting} produced {err:?}"
-            );
-        }
-        for conflicting in [
-            "--@rules_rust//rust/settings:rustc_output_diagnostics=false",
-            "--@rules_rust//rust/settings:rustc_output_diagnostics",
-            "--@rules_dx//config:rustc_output_diagnostics=false",
-            "--@rules_dx//config:rustc_output_diagnostics",
+                "--build_event_binary_file_path_conversion=true",
+            ),
+            (Command::Lint, "--remote_download_minimal"),
+            (Command::Lint, "--remote_download_outputs=minimal"),
+            (
+                Command::Lint,
+                "--@rules_rust//rust/settings:clippy_output_diagnostics=false",
+            ),
+            (
+                Command::Lint,
+                "--@rules_rust//rust/settings:clippy_output_diagnostics",
+            ),
+            (
+                Command::Lint,
+                "--@rules_dx//config:clippy_output_diagnostics=false",
+            ),
+            (
+                Command::Lint,
+                "--@rules_dx//config:clippy_output_diagnostics",
+            ),
+            (
+                Command::Typecheck,
+                "--@rules_rust//rust/settings:rustc_output_diagnostics=false",
+            ),
+            (
+                Command::Typecheck,
+                "--@rules_rust//rust/settings:rustc_output_diagnostics",
+            ),
+            (
+                Command::Typecheck,
+                "--@rules_dx//config:rustc_output_diagnostics=false",
+            ),
+            (
+                Command::Typecheck,
+                "--@rules_dx//config:rustc_output_diagnostics",
+            ),
+            (Command::Lint, "--home_rc"),
         ] {
             let err = plan_build(
-                Command::Typecheck,
+                command,
                 &resolved(&[]),
                 &strings(&[conflicting]),
                 "out/bep.json",
                 &[],
             )
-            .expect_err("conflict must fail");
-            assert!(
-                err.kind() == ErrorKind::Usage,
+            .expect_err(conflicting);
+            assert_eq!(
+                err.kind(),
+                ErrorKind::Usage,
                 "{conflicting} produced {err:?}"
             );
-        }
-    }
-
-    #[test]
-    fn quality_required_flags_follow_user_config() {
-        let plan = plan_build(
-            Command::Lint,
-            &resolved(&[]),
-            &strings(&["--config=x"]),
-            "out/bep.json",
-            &[],
-        )
-        .expect("plan");
-        let position = |flag: &str| {
-            plan.argv
-                .iter()
-                .position(|arg| arg == flag)
-                .unwrap_or_else(|| panic!("{flag} is planned: {plan:?}"))
-        };
-        let config = position("--config=x");
-        for flag in [
-            DOWNLOAD_TOPLEVEL_FLAG,
-            KEEP_GOING_FLAG,
-            "--build_event_binary_file=out/bep.json",
-            "--build_event_binary_file_path_conversion=false",
-        ] {
-            assert!(position(flag) > config, "{flag}: {plan:?}");
         }
     }
 
@@ -1637,41 +1612,5 @@ mod tests {
                     .any(|arg| arg == "--build_event_binary_file_path_conversion=false")
             );
         }
-    }
-
-    #[test]
-    fn startup_options_are_rejected_as_command_options() {
-        let err = plan_build(
-            Command::Lint,
-            &resolved(&[]),
-            &strings(&["--home_rc"]),
-            "out/bep.json",
-            &[],
-        )
-        .expect_err("startup option must fail");
-        assert_eq!(err.kind(), ErrorKind::Usage);
-    }
-
-    #[test]
-    fn unsupported_report_format_fails_with_command_registry() {
-        let invocation = parse(&strings(&["lint", "--report=junit=out.xml"])).expect("parse");
-        let entry = spec(invocation.command);
-        assert!(
-            !entry.accepts_report(&invocation.reports[0].format),
-            "junit is not a lint report: {invocation:?}"
-        );
-        assert_eq!(
-            parse(&strings(&["format", "--report=sarif=out.sarif"])),
-            Err(ArgsError::UnsupportedOption {
-                command: "format",
-                option: "--report=sarif=out.sarif".to_owned(),
-            })
-        );
-        let words = ["lint", "--report=sarif"];
-        let error = parse(&strings(&words)).unwrap_err();
-        let ArgsError::Usage { ref text } = error else {
-            panic!("--report=sarif: want Usage, got {error:?}");
-        };
-        assert!(text.contains("report"), "{text}");
     }
 }

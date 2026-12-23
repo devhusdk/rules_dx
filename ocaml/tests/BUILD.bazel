@@ -36,6 +36,7 @@ test_suite(
         "//ocaml/tests/fixtures/native:example_ledger_test",
         "//ocaml/tests/fixtures/native:example_lexer_test",
         "//ocaml/tests/fixtures/native:greet_test",
+        "//ocaml/tests/fixtures/native:library_default_test",
         "//ocaml/tests/fixtures/native:native_coverage_test",
         "//ocaml/tests/fixtures/native:native_test",
         "//ocaml/tests/fixtures/native:stub_test",
@@ -49,6 +50,7 @@ test_suite(
         "//ocaml/tests/fixtures/runtime:greet_coverage_files_test",
         "//ocaml/tests/fixtures/runtime:greet_coverage_filter_test",
         "//ocaml/tests/fixtures/runtime:greet_test",
+        "//ocaml/tests/fixtures/runtime:library_default_test",
         "//ocaml/tests/fixtures/runtime:rewritten_test",
         "//ocaml/tests/fixtures/runtime:threads_test",
     ],
@@ -76,12 +78,12 @@ rust_test(
     data = [
         "//ocaml/coverage:bisect_driver_exe",
         "//ocaml/private/coverage:bisect_report",
-        "//ocaml/private/quality:zanuda",
+        "//ocaml/private/quality:zanuda_tool",
     ],
     env = {
         "BISECT_DRIVER": "$(rootpath //ocaml/coverage:bisect_driver_exe)",
         "BISECT_REPORT": "$(rootpath //ocaml/private/coverage:bisect_report)",
-        "ZANUDA": "$(rootpath //ocaml/private/quality:zanuda)",
+        "ZANUDA": "$(rootpath //ocaml/private/quality:zanuda_tool)",
     },
     tags = ["no-coverage"],
     target_compatible_with = ["@platforms//os:linux"],
@@ -99,7 +101,7 @@ rust_test(
         "//core/quality/configs/zanuda:config.txt",
         "//ocaml/private/quality:clean_cmts",
         "//ocaml/private/quality:dirty_cmts",
-        "//ocaml/private/quality:zanuda",
+        "//ocaml/private/quality:zanuda_tool",
         "@dx_ocaml_toolchains//:stdlib_cmi",
         "@dx_ocaml_toolchains//:stdlib_cmis",
     ],
@@ -107,7 +109,7 @@ rust_test(
         "CLEAN_LIST": "$(rootpath //ocaml/private/quality:clean_cmts)",
         "DIRTY_LIST": "$(rootpath //ocaml/private/quality:dirty_cmts)",
         "STDLIB_CMI": "$(rootpath @dx_ocaml_toolchains//:stdlib_cmi)",
-        "ZANUDA": "$(rootpath //ocaml/private/quality:zanuda)",
+        "ZANUDA": "$(rootpath //ocaml/private/quality:zanuda_tool)",
         "ZANUDA_CONFIG": "$(rootpath //core/quality/configs/zanuda:config.txt)",
     },
     tags = ["no-coverage"],
@@ -130,6 +132,17 @@ rust_test(
     },
     tags = ["no-coverage"],
     target_compatible_with = OCAML_COMPATIBLE_WITH,
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_test(
+    name = "dune_stub_paths_test",
+    size = "small",
+    srcs = ["dune_stub_paths_test.rs"],
+    data = ["//ocaml/tests/fixtures/dune_lib:farewell"],
+    env = {"OUTPUTS": "$(rootpaths //ocaml/tests/fixtures/dune_lib:farewell)"},
+    tags = ["no-coverage"],
+    target_compatible_with = ["@platforms//os:linux"],
     deps = ["//tools/testing:dx_testing"],
 )
 
@@ -217,6 +230,7 @@ rust_test(
     data = [
         ":ocamlc",
         ":warning_opts_json",
+        "@dx_ocaml_toolchains//:runtime_libs",
         "@dx_ocaml_toolchains//:stdlib_cmi",
         "@dx_ocaml_toolchains//:stdlib_cmis",
     ],
@@ -234,7 +248,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

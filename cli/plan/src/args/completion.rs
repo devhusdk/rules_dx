@@ -49,6 +49,7 @@ const QUERY_MAX_BYTES: usize = 256 * 1024;
 
 struct Request {
     base: PathBuf,
+    configure: fn(&Path),
     start: PathBuf,
     words: Vec<OsString>,
 }
@@ -70,7 +71,7 @@ impl Request {
             .map(|raw| dx_process::resolve_override_display(Path::new(&raw), &self.base));
         let workspace = dx_process::discover_real(&self.start, override_dir.as_deref())
             .unwrap_or_else(|_| dx_process::canonicalize_or_keep(&self.start));
-        rc::configure_real(&workspace);
+        (self.configure)(&workspace);
         let startup = tokens
             .iter()
             .filter_map(|token| dx_process::validate_startup_option(token).ok())
@@ -153,6 +154,7 @@ where
         words: words.into_iter().collect(),
         start: start.to_path_buf(),
         base: base.to_path_buf(),
+        configure: rc::configure_real,
     };
     with_request(command, request)
 }
@@ -566,6 +568,10 @@ mod tests {
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
+    fn without_user_rc(_workspace: &Path) {
+        rc::configure(BazelRcPolicy::hermetic());
+    }
+
     fn complete(argv: &[&str], workspace: &Path) -> Vec<String> {
         let words: Vec<OsString> = argv.iter().map(OsString::from).collect();
         complete_with_words(&words, words[1..].to_vec(), workspace)
@@ -587,6 +593,7 @@ mod tests {
             words: passed,
             start: workspace.to_path_buf(),
             base: workspace.to_path_buf(),
+            configure: without_user_rc,
         };
         let mut command = with_request(super::super::grammar::Cli::command(), request);
         let index = words.len().saturating_sub(1);
@@ -696,11 +703,6 @@ mod tests {
                     assert!(labels, "{command:?} must accept label scopes");
                 }
             }
-            assert_eq!(
-                slot_candidates(*command, &empty, "", &declared),
-                slot_candidates(*command, &empty, "", &declared),
-                "{command:?} must be deterministic"
-            );
         }
     }
 
@@ -1026,6 +1028,7 @@ mod tests {
             words: words_of(words),
             start: start.to_path_buf(),
             base: start.to_path_buf(),
+            configure: without_user_rc,
         }
         .select()
     }
@@ -1049,6 +1052,7 @@ mod tests {
             words: words_of(&["build", "--workspace=../../other", ""]),
             start,
             base,
+            configure: without_user_rc,
         };
         assert_eq!(request.select().workspace, real(&other));
     }

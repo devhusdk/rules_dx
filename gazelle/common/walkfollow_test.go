@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/devhusdk/rules_dx/gazelle/common/linktest"
 
@@ -183,6 +184,17 @@ func TestWalkFollowSkipsDanglingLinks(t *testing.T) {
 				t.Errorf("walk = %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+func TestWalkFollowSkipsPipesSocketsAndDevices(t *testing.T) {
+	fsys := fstest.MapFS{"src/a.txt": {}}
+	for name, mode := range map[string]fs.FileMode{"pipe": fs.ModeNamedPipe, "socket": fs.ModeSocket, "device": fs.ModeDevice | fs.ModeCharDevice} {
+		fsys["src/"+name] = &fstest.MapFile{Mode: mode}
+	}
+	fsys["src/placeholder"] = &fstest.MapFile{Mode: fs.ModeIrregular}
+	if got, want := walked(t, fsys, "src", ""), []string{"src/a.txt", "src/placeholder"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("walk = %v, want %v", got, want)
 	}
 }
 

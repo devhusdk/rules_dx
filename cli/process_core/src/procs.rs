@@ -5,6 +5,18 @@ use dx_os_sys::process::{self, Presence};
 use std::fs;
 
 #[cfg(target_os = "linux")]
+fn command_line(pid: u32) -> Option<String> {
+    let words = fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    Some(String::from_utf8_lossy(&words).into_owned())
+}
+
+// Why: macOS shows the name of another user's process, but not its arguments.
+#[cfg(target_os = "macos")]
+fn command_line(pid: u32) -> Option<String> {
+    parse_procargs(&macos::procargs(i32::try_from(pid).ok()?)?)
+}
+
+#[cfg(target_os = "linux")]
 #[inline]
 #[must_use]
 pub fn command_line_table() -> Vec<(u32, String)> {
@@ -14,10 +26,7 @@ pub fn command_line_table() -> Vec<(u32, String)> {
     entries
         .filter_map(Result::ok)
         .filter_map(|entry| entry.file_name().to_string_lossy().parse::<u32>().ok())
-        .filter_map(|pid| {
-            let cmdline = fs::read(format!("/proc/{pid}/cmdline")).ok()?;
-            Some((pid, String::from_utf8_lossy(&cmdline).into_owned()))
-        })
+        .filter_map(|pid| Some((pid, command_line(pid)?)))
         .collect()
 }
 
@@ -28,10 +37,8 @@ pub fn command_line_table() -> Vec<(u32, String)> {
     macos::all_pids()
         .unwrap_or_default()
         .into_iter()
-        .filter_map(|pid| {
-            let args = parse_procargs(&macos::procargs(pid)?)?;
-            Some((u32::try_from(pid).ok()?, args))
-        })
+        .filter_map(|pid| u32::try_from(pid).ok())
+        .filter_map(|pid| Some((pid, command_line(pid)?)))
         .collect()
 }
 
@@ -106,6 +113,12 @@ pub fn pid_alive(pid: u32) -> bool {
 
 #[inline]
 #[must_use]
+pub fn hidden(pid: u32) -> bool {
+    pid_alive(pid) && command_line(pid).is_none()
+}
+
+#[inline]
+#[must_use]
 pub fn start_time(pid: u32) -> Option<String> {
     process::start_time(pid)
 }
@@ -114,10 +127,7 @@ pub fn start_time(pid: u32) -> Option<String> {
 #[inline]
 #[must_use]
 pub fn zombie(pid: u32) -> bool {
-    fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
-        stat.rsplit_once(')')
-            .is_some_and(|(_, rest)| rest.trim_start().starts_with('Z'))
-    })
+    process::zombie(pid)
 }
 
 #[cfg(target_os = "macos")]

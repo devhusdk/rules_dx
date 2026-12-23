@@ -2,45 +2,37 @@
 mod tests {
     use dx_test_scratch::TempDir;
     use dx_testing::CommandExt as _;
-    use std::path::Path;
     use std::process::Command;
 
     fn run(script: &str, work: &TempDir) -> String {
+        run_with_temp(script, work, "temp")
+    }
+
+    fn run_with_temp(script: &str, work: &TempDir, temp: &str) -> String {
         let done = Command::new("bash")
             .arg(dx_testing::env_file(script))
             .current_dir(work.path())
             .env("GITHUB_BASE_REF", "main")
-            .env("RUNNER_TEMP", work.path().join("temp"))
+            .env("PATH", dx_test_git::path_with_git([]))
+            .env("RUNNER_TEMP", work.path().join(temp))
             .run_output()
             .unwrap_or_else(|error| panic!("run {script}: {error}"));
         dx_testing::assert_success(&done);
         dx_testing::exit_codes::stdout(&done)
     }
 
-    fn git(work: &Path, args: &[&str]) -> String {
-        let done = Command::new("git")
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
-            .args(["-c", "commit.gpgsign=false"])
-            .args(args)
-            .current_dir(work)
-            .run_output()
-            .expect("run git");
-        dx_testing::assert_success(&done);
-        dx_testing::exit_codes::stdout(&done).trim().to_owned()
-    }
-
     #[test]
     fn origin_head_names_the_first_parent_of_the_merge() {
         let work = dx_test_scratch::tempdir("pin-base");
-        let root = work.path();
-        drop(git(root, &["init", "-q", "-b", "topic"]));
-        drop(git(root, &["commit", "-q", "--allow-empty", "-m", "base"]));
-        let base = git(root, &["rev-parse", "HEAD"]);
-        drop(git(root, &["commit", "-q", "--allow-empty", "-m", "merge"]));
+        let git = |args: &[&str]| dx_test_git::git_ok(work.path(), work.path(), args);
+        dx_test_git::init_branch(work.path(), work.path(), "topic");
+        drop(git(&["commit", "-q", "--allow-empty", "-m", "base"]));
+        let base = git(&["rev-parse", "HEAD"]);
+        drop(git(&["commit", "-q", "--allow-empty", "-m", "merge"]));
         drop(run("DX_PIN_BASE_SH", &work));
-        assert_eq!(git(root, &["rev-parse", "origin/HEAD"]), base);
+        assert_eq!(git(&["rev-parse", "origin/HEAD"]), base);
         assert_eq!(
-            git(root, &["symbolic-ref", "refs/remotes/origin/HEAD"]),
+            git(&["symbolic-ref", "refs/remotes/origin/HEAD"]),
             "refs/remotes/origin/main"
         );
     }
@@ -81,6 +73,16 @@ mod tests {
         assert_eq!(dx_testing::read(&logs.join("test.log")), "log");
         assert!(!logs.join("test.xml").exists());
         assert!(!logs.join("test.outputs").exists());
+    }
+
+    #[test]
+    fn the_test_logs_reach_a_windows_runner_directory() {
+        let work = dx_test_scratch::tempdir("windows-test-logs");
+        dx_test_scratch::write_file(work.path(), "bazel-testlogs/a/test.log", "log");
+        let temp = r"D:\a\_temp";
+        assert_eq!(run_with_temp("DX_TEST_LOGS_SH", &work, temp), "");
+        let log = work.path().join(temp).join("test-logs/a/test.log");
+        assert_eq!(dx_testing::read(&log), "log");
     }
 
     #[test]

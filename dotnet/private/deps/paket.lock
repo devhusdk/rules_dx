@@ -32,7 +32,7 @@ NUGET
     dnlib (4.5)
     FSharp.Core (11.0.102)
     Gee.External.Capstone (2.3)
-    Google.Protobuf (3.37)
+    Google.Protobuf (3.37.1)
     Iced (1.22)
     Microsoft.ApplicationInsights (3.1.2)
       Azure.Monitor.OpenTelemetry.Exporter (>= 1.8)

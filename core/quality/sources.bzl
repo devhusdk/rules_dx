@@ -1,13 +1,13 @@
 """Quality source-ownership boundary."""
 
-load("//core/modules:langs.bzl", "LANGS")
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//core/modules:quality_members.bzl", "QUALITY_INERT")
 load(":taxonomy.bzl", "TAXONOMY_CLASSES")
 load(":tool_defs.bzl", "is_canonical_token")
 
 visibility("public")
 
-CAPABILITIES = ["lint", "typecheck", "format", "audit"]
+CAPABILITIES = ["lint", "typecheck", "format"]
 
 QualitySourcesInfo = provider(
     doc = "Directly owned repository sources keyed by semantic file class.",
@@ -23,6 +23,7 @@ QualityToolsInfo = provider(
     doc = "Quality tools a rule carries, keyed by tool ID.",
     fields = {
         "tools": "Dict[str, FilesToRunProvider]: tool ID to executable.",
+        "files": "Dict[str, depset[File]]: tool ID to its default outputs.",
         "runfiles": "Dict[str, depset[File]]: tool ID to its executable's runfiles, which a tool that finds files beside itself reads at their exec paths.",
         "unavailable": "List[str]: tool IDs whose executable is an unavailable stub on this platform.",
     },
@@ -69,13 +70,13 @@ def is_workspace_file(f):
     """Reports whether a file lives in the main repository."""
     return not f.short_path.startswith("../")
 
-def holds_workspace_source(rule_files):
-    """Reports whether a public rule attribute holds a main-repository file of an upstream source class."""
+def holds_workspace_source(rule_files, generated = True):
+    """Reports whether a public rule attribute holds a main-repository file of an upstream source class, counting generated files unless generated is False."""
     for name in dir(rule_files):
         if name.startswith("_"):
             continue
         for f in getattr(rule_files, name):
-            if f.extension in _UPSTREAM_CLASS_BY_EXTENSION and is_workspace_file(f):
+            if f.extension in _UPSTREAM_CLASS_BY_EXTENSION and is_workspace_file(f) and (generated or f.is_source):
                 return True
     return False
 

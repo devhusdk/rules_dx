@@ -177,6 +177,26 @@ rust_test(
 )
 
 rust_test(
+    name = "simulator_enter_test",
+    size = "small",
+    srcs = ["simulator_enter_test.rs"],
+    crate_root = "simulator_enter_test.rs",
+    data = [
+        "//apple/private/tools/simulator_enter",
+        "//tools/testing/process_probe",
+    ],
+    env = {
+        "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",
+        "DX_SIMULATOR_ENTER": "$(rootpath //apple/private/tools/simulator_enter)",
+    },
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
     name = "spawn_test",
     size = "small",
     srcs = ["spawn_test.rs"],
@@ -184,6 +204,7 @@ rust_test(
     deps = [
         ":fake",
         ":ops",
+        "//cli/error:dx_error",
     ],
 )
 
@@ -222,7 +243,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

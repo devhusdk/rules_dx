@@ -39,12 +39,7 @@ fn syntax(line: usize, col: usize, detail: &str) -> Problem {
 }
 
 fn root_problem(message: &str) -> Problem {
-    Problem {
-        column: 1,
-        line: 1,
-        message: message.to_owned(),
-        rule: RULE_ROOT,
-    }
+    Problem::on_file(RULE_ROOT, message.to_owned())
 }
 
 fn value_done(stack: &mut [Frame]) {
@@ -75,7 +70,7 @@ fn scan_scalar(out: &mut Scanned, stack: &mut [Frame], value: &str, start: saphy
         if merge_on_path || (stack.len() == 4 && in_metadata_config(stack)) {
             out.metadata_keys.push((
                 value.to_owned(),
-                start.line().max(1) as u64,
+                start.line() as u64,
                 start.col() as u64 + 1,
             ));
         }
@@ -114,7 +109,7 @@ fn scan_alias(
             "an alias used as a mapping key",
         ));
     }
-    let at = (start.line().max(1) as u64, start.col() as u64 + 1);
+    let at = (start.line() as u64, start.col() as u64 + 1);
     if stack.len() == 1 {
         out.root_alias = Some(at);
     }
@@ -234,9 +229,9 @@ fn scan_json(text: &str) -> Result<Scanned, Problem> {
         .pointer("/Metadata/cfn-lint/config")
         .and_then(serde_json::Value::as_object)
     {
-        out.metadata_keys = config.keys().map(|key| (key.clone(), 1, 1)).collect();
+        out.metadata_keys = config.keys().map(|key| (key.clone(), 0, 0)).collect();
     } else if value.pointer("/Metadata/cfn-lint/config").is_some() {
-        out.metadata_keys.push(("*non-mapping".to_owned(), 1, 1));
+        out.metadata_keys.push(("*non-mapping".to_owned(), 0, 0));
     }
     Ok(out)
 }
@@ -255,25 +250,23 @@ fn is_json(path: &str, text: &str) -> bool {
 fn decode(bytes: &[u8]) -> Result<&str, Problem> {
     if bytes.len() > MAX_TEMPLATE_BYTES {
         return Err(syntax(
-            1,
+            0,
             0,
             &format!("the file is larger than {MAX_TEMPLATE_BYTES} bytes"),
         ));
     }
     let text = core::str::from_utf8(bytes)
-        .map_err(|error| syntax(1, 0, &format!("the file is not UTF-8: {error}")))?;
+        .map_err(|error| syntax(0, 0, &format!("the file is not UTF-8: {error}")))?;
     Ok(text.strip_prefix('\u{feff}').unwrap_or(text))
 }
 
 #[must_use]
 pub fn check_template(path: &str, bytes: &[u8]) -> Option<Problem> {
     if path.contains(['*', '?', '[']) {
-        return Some(Problem {
-            column: 1,
-            line: 1,
-            message: format!("the path `{path}` has a glob character that cfn-lint would expand"),
-            rule: RULE_CONFIG,
-        });
+        return Some(Problem::on_file(
+            RULE_CONFIG,
+            format!("the path `{path}` has a glob character that cfn-lint would expand"),
+        ));
     }
     let text = match decode(bytes) {
         Ok(text) => text,
@@ -367,6 +360,22 @@ mod tests {
         }
         let json = r#"{"AWSTemplateFormatVersion":"1","Metadata":{"cfn-lint":{"config":{"custom_rules":"x"}}}}"#;
         assert_eq!(rule("t.json", json), Some(RULE_CONFIG));
+    }
+
+    #[test]
+    fn a_problem_without_a_position_is_on_the_file() {
+        for (path, text) in [
+            ("t.yaml", ""),
+            ("a*.yaml", BASE),
+            (
+                "t.json",
+                r#"{"Metadata":{"cfn-lint":{"config":{"custom_rules":"x"}}}}"#,
+            ),
+            ("t.json", r#"{"Metadata":{"cfn-lint":{"config":"x"}}}"#),
+        ] {
+            let problem = check_template(path, text.as_bytes()).expect(path);
+            assert_eq!(problem.shown_in(path), path, "{text}");
+        }
     }
 
     #[test]

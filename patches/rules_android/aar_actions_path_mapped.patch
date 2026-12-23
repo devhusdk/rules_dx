@@ -1,0 +1,240 @@
+Upstream: bazelbuild/rules_android#524, held (bazelbuild/rules_android)
+Why: The `aar_import` actions that extract the manifest, resources, jars and ProGuard rules, merge the jars and check the AAR, the manifest actions that raise or set the minimum SDK or add the test runner, and the actions that parse, merge and compile resources and assets support path mapping and pass every output path as a `File`, so the ABIs of an APK share the cache entries of these actions. The manifest and `lint.jar` are extracted with `@bazel_tools//third_party/ijar:zipper` instead of the host `unzip`, so an AAR imports on hosts without `unzip`, such as Windows. `AarNativeLibsFilter` stays per ABI, since it picks the libraries of one CPU. Compiling a generated resource with data binding stays unmapped, since its path holds two output roots and Bazel maps only the first in the staged file
+
+diff --git a/rules/aar_import/attrs.bzl b/rules/aar_import/attrs.bzl
+index e36ed73..ef785bc 100644
+--- a/rules/aar_import/attrs.bzl
++++ b/rules/aar_import/attrs.bzl
+@@ -76,6 +76,11 @@ ATTRS = _attrs.add(
+             cfg = "exec",
+             default = Label("//tools/jdk:current_java_runtime"),
+         ),
++        _zipper = attr.label(
++            cfg = "exec",
++            default = Label("@bazel_tools//third_party/ijar:zipper"),
++            executable = True,
++        ),
+         _manifest_merge_order = attr.label(
+             default = "//rules/flags:manifest_merge_order",
+         ),
+diff --git a/rules/aar_import/impl.bzl b/rules/aar_import/impl.bzl
+index 7faa899..9d285cf 100644
+--- a/rules/aar_import/impl.bzl
++++ b/rules/aar_import/impl.bzl
+@@ -34,7 +34,6 @@ load(
+ )
+ load(
+     "//rules:utils.bzl",
+-    "ANDROID_TOOLCHAIN_TYPE",
+     _get_android_sdk = "get_android_sdk",
+     _get_android_toolchain = "get_android_toolchain",
+     _utils = "utils",
+@@ -72,27 +71,30 @@ def extract_single_file(
+         filename,
+         unzip_tool,
+         create_empty_file = False):
++    args = ctx.actions.args()
++    args.add(unzip_tool.executable)
++    args.add(aar)
++    args.add(out_file)
+     ctx.actions.run_shell(
+         tools = [unzip_tool],
+         inputs = [aar],
+         outputs = [out_file],
+         command =
+             """
+-            if ! {create_empty_file} || {unzip_tool} -l {aar} | grep -q {file}; then
+-              {unzip_tool} -q {aar} {file} -d {dirname};
++            if ! {create_empty_file} || "$1" v "$2" | grep -q {file}; then
++              "$1" xf "$2" -d "${{3%/*}}" {file};
+            else
+-               touch {dirname}/{file};
++               touch "$3";
+            fi
+         """.format(
+-                unzip_tool = unzip_tool.executable.path,
+-                aar = aar.path,
+                 file = out_file.basename,
+-                dirname = out_file.dirname,
+                 create_empty_file = str(create_empty_file).lower(),
+             ),
++        arguments = [args],
+         mnemonic = "AarFileExtractor",
++        execution_requirements = {"supports-path-mapping": "1"},
+         progress_message = "Extracting %s from %%{input}" % filename,
+-        toolchain = ANDROID_TOOLCHAIN_TYPE,
++        toolchain = None,
+     )
+ 
+ def _extract_resources(
+@@ -103,14 +105,15 @@ def _extract_resources(
+         aar_resources_extractor_tool):
+     args = ctx.actions.args()
+     args.add("--input_aar", aar)
+-    args.add("--output_res_dir", out_resources_dir.path)
+-    args.add("--output_assets_dir", out_assets_dir.path)
++    args.add_all("--output_res_dir", [out_resources_dir], expand_directories = False)
++    args.add_all("--output_assets_dir", [out_assets_dir], expand_directories = False)
+     ctx.actions.run(
+         executable = aar_resources_extractor_tool,
+         arguments = [args],
+         inputs = [aar],
+         outputs = [out_resources_dir, out_assets_dir],
+         mnemonic = "AarResourcesExtractor",
++        execution_requirements = {"supports-path-mapping": "1"},
+         progress_message = "Extracting resources and assets from %{input}",
+         toolchain = None,
+     )
+@@ -193,7 +196,7 @@ def _extract_jars(
+         aar_embedded_jars_extractor_tool):
+     args = ctx.actions.args()
+     args.add("--input_aar", aar)
+-    args.add("--output_dir", out_jars_tree_artifact.path)
++    args.add_all("--output_dir", [out_jars_tree_artifact], expand_directories = False)
+     args.add("--build_target", ctx.label)
+     args.add("--output_singlejar_param_file", out_jars_params_file)
+     ctx.actions.run(
+@@ -202,6 +205,7 @@ def _extract_jars(
+         inputs = [aar],
+         outputs = [out_jars_tree_artifact, out_jars_params_file],
+         mnemonic = "AarEmbeddedJarsExtractor",
++        execution_requirements = {"supports-path-mapping": "1"},
+         progress_message = "Extracting classes.jar and libs/*.jar from %{input}",
+         toolchain = None,
+     )
+@@ -216,13 +220,14 @@ def _merge_jars(
+     args.add("--output", out_jar)
+     args.add("--dont_change_compression")
+     args.add("--normalize")
+-    args.add("@" + jars_param_file.path)
++    args.add(jars_param_file, format = "@%s")
+     ctx.actions.run(
+         executable = single_jar_tool,
+         arguments = [args],
+         inputs = [jars_tree_artifact, jars_param_file],
+         outputs = [out_jar],
+         mnemonic = "AarJarsMerger",
++        execution_requirements = {"supports-path-mapping": "1"},
+         progress_message = "Merging AAR embedded jars",
+         toolchain = None,
+     )
+@@ -291,6 +296,7 @@ def _create_import_deps_check(
+         ),
+         outputs = [jdeps_output],
+         mnemonic = "ImportDepsChecker",
++        execution_requirements = {"supports-path-mapping": "1"},
+         progress_message = "Checking the completeness of the deps for %{label}",
+     )
+ 
+@@ -405,6 +411,7 @@ def _validate_rule(
+         inputs = [aar, manifest],
+         outputs = [validation_output],
+         mnemonic = "ValidateAAR",
++        execution_requirements = {"supports-path-mapping": "1"},
+         progress_message = "Validating aar_import %{label}",
+         toolchain = None,
+     )
+@@ -457,6 +464,7 @@ def _collect_proguard(
+         inputs = [aar],
+         outputs = [out_proguard],
+         mnemonic = "AarEmbeddedProguardExtractor",
++        execution_requirements = {"supports-path-mapping": "1"},
+         progress_message = "Extracting proguard spec from %{input}",
+         toolchain = None,
+     )
+@@ -482,7 +490,7 @@ def impl(ctx):
+     validation_outputs = []
+ 
+     aar = _utils.only(ctx.files.aar)
+-    unzip_tool = _get_android_toolchain(ctx).unzip_tool.files_to_run
++    unzip_tool = ctx.attr._zipper.files_to_run
+     package = _java.resolve_package_from_label(ctx.label, ctx.attr.package)
+ 
+     # Extract the AndroidManifest.xml from the AAR.
+diff --git a/rules/busybox.bzl b/rules/busybox.bzl
+index 1f5fae9..90cc5a5 100644
+--- a/rules/busybox.bzl
++++ b/rules/busybox.bzl
+@@ -503,6 +503,7 @@ def _parse(
+         mnemonic = "ParseAndroidResources",
+         progress_message = "Parsing Android Resources in %{output}",
+         jvm_flags = _C1_ONLY_FLAGS,
++        supports_path_mapping = True,
+     )
+ 
+ def _make_merge_assets_flags(resources_node):
+@@ -590,6 +591,7 @@ def _merge_assets(
+         mnemonic = "MergeAndroidAssets",
+         progress_message = "Merging Android Assets in %{output}",
+         jvm_flags = _C1_ONLY_FLAGS,
++        supports_path_mapping = True,
+     )
+ 
+ def _validate_and_link(
+@@ -752,6 +754,10 @@ def _compile(
+         mnemonic = "CompileAndroidResources",
+         progress_message = "Compiling Android Resources in %{output}",
+         jvm_flags = _C1_ONLY_FLAGS,
++        # Data binding declares a generated resource below its whole exec path, so its path holds
++        # two output roots. Path mapping rewrites both in --resources, but only the first in the
++        # path of the staged file.
++        supports_path_mapping = not any(["/bazel-out/" in f.path for f in resource_files]),
+     )
+ 
+ def _make_merge_compiled_flags(resources_node_info):
+diff --git a/rules/resources.bzl b/rules/resources.bzl
+index dc4f14e..0b34fc8 100644
+--- a/rules/resources.bzl
++++ b/rules/resources.bzl
+@@ -226,6 +226,7 @@ def _add_g3itr(
+         inputs = [manifest, instrument_xslt],
+         outputs = [out_manifest],
+         mnemonic = "AddG3ITRStarlark",
++        execution_requirements = {"supports-path-mapping": "1"},
+         progress_message = "Adding G3ITR to test manifest for %{label}",
+         toolchain = None,
+     )
+@@ -1030,18 +1031,19 @@ def _bump_min_sdk(
+     log = ctx.actions.declare_file(
+         out_dir + "log.txt",
+     )
+-    args.add("-log", log.path)
++    args.add("-log", log)
+ 
+     out_manifest = ctx.actions.declare_file(
+         out_dir + manifest.path.split("/")[-1],
+     )
+-    args.add("-output", out_manifest.path)
++    args.add("-output", out_manifest)
+     ctx.actions.run(
+         executable = get_android_toolchain(ctx).android_kit.files_to_run,
+         inputs = [manifest],
+         outputs = [out_manifest, log],
+         arguments = ["minsdkfloor", args],
+         mnemonic = "BumpMinSdkFloor",
++        execution_requirements = {"supports-path-mapping": "1"},
+         progress_message = "Bumping up AndroidManifest min SDK %{label}",
+         toolchain = ANDROID_TOOLCHAIN_TYPE,
+     )
+@@ -1078,18 +1080,19 @@ def _set_default_min_sdk(
+     log = ctx.actions.declare_file(
+         out_dir + "log.txt",
+     )
+-    args.add("-log", log.path)
++    args.add("-log", log)
+ 
+     out_manifest = ctx.actions.declare_file(
+         out_dir + "AndroidManifest.xml",
+     )
+-    args.add("-output", out_manifest.path)
++    args.add("-output", out_manifest)
+     ctx.actions.run(
+         executable = get_android_toolchain(ctx).android_kit.files_to_run,
+         inputs = [manifest],
+         outputs = [out_manifest, log],
+         arguments = ["minsdkfloor", args],
+         mnemonic = "SetDefaultMinSdkFloor",
++        execution_requirements = {"supports-path-mapping": "1"},
+         progress_message = "Setting AndroidManifest min SDK to default %{label}",
+         toolchain = ANDROID_TOOLCHAIN_TYPE,
+     )

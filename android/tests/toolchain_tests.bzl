@@ -3,7 +3,7 @@
 load("//android/private/packaging:defs.bzl", "abi_transition_settings", "apk_manifest_text")
 load("//android/private/packaging:repos.bzl", "abi_errors", "abi_platforms", "app_id_errors", "manifest_lib_name")
 load("//android/private/packaging:validate.bzl", "android_aab_check_errors", "android_apk_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "min_os_errors")
-load("//android/private/sdk:archives.bzl", "NDK_RUNTIME_LIBS")
+load("//android/private/sdk:ndk_repo.bzl", "NDK_RUNTIME_LIBS", "ndk_kept", "ndk_toolchain_build")
 load("//android/private/sdk:repos.bzl", "ANDROID_NDK_RELEASE", "BUILD_TOOLS", "BUILD_TOOLS_ARCHIVE_PREFIX", "BUILD_TOOLS_ARCHIVE_SEPARATOR", "BUILD_TOOLS_ARTIFACTS", "BUNDLETOOL_REPOSITORY", "DEFAULT_MIRROR", "DEFAULT_PLATFORM_LEVEL", "EMULATOR_ARTIFACTS", "NDK_ARTIFACTS", "NDK_PREBUILT", "NDK_TOOL_SUFFIX", "PLATFORM_ARTIFACTS", "PLATFORM_TOOLS_ARCHIVE_PREFIX", "PLATFORM_TOOLS_ARTIFACTS", "REQUIRED_LICENSES", "SDK_HOSTS", "app_sdk_layout", "app_sdk_substitutions", "artifact_errors", "build_tools_no_match_error", "canonical_id_for", "default_request", "hub_build", "no_match_error", "package_repositories", "request_errors", "select_request", "url_for")
 load("//android/private/toolchain:repos.bzl", "toolchain_repo_errors")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "load_tests")
@@ -72,17 +72,17 @@ def _packaging_checks():
     checks.append(expect_equal(
         "low min_os errors",
         min_os_errors({"android": "29"}),
-        ["android_apk: min_os 29 is below 31"],
+        ["android_apk: min_os android 29 is below 31"],
     ))
     checks.append(expect_equal(
         "min_os errors for a version that is no API level",
         min_os_errors({"android": "14.0"}),
-        ["android_apk: min_os '14.0' is not an Android API level"],
+        ['android_apk: min_os android "14.0" is not a version string such as "31"'],
     ))
     checks.append(expect_equal(
         "min_os errors for another OS",
         min_os_errors({"ios": "17.0"}),
-        ["android_apk: min_os names 'ios': want android"],
+        ["android_apk: min_os names ios: use android"],
     ))
     checks.append(expect_equal(
         "valid manifest errors",
@@ -169,11 +169,11 @@ def _packaging_checks():
         android_aab_check_errors(["x86_64", "x86_64"], []),
         ["android_check: platforms holds duplicates"],
     ))
-    checks.append(expect_equal("abi transition keeps both flags", abi_transition_settings([], {}, {"//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}), {str(Label("//android:api_level")): 0, "//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}))
+    checks.append(expect_equal("abi transition keeps both flags", abi_transition_settings([], {}, {"//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}), {str(Label("//platforms:android_api_level")): 0, "//command_line_option:android_platforms": ["a"], "@rules_android//flags:android_platforms": ["b"]}))
     both = abi_transition_settings(["x86_64"], {"android": "33"}, {})
     checks.append(expect_equal("abi transition writes native and starlark flag", both["//command_line_option:android_platforms"], both["@rules_android//flags:android_platforms"]))
     checks.append(expect_equal("abi transition writes the one requested platform", both["//command_line_option:android_platforms"], abi_platforms(["x86_64"])))
-    checks.append(expect_equal("abi transition writes the API level", both[str(Label("//android:api_level"))], 33))
+    checks.append(expect_equal("abi transition writes the API level", both[str(Label("//platforms:android_api_level"))], 33))
     checks.append(expect_equal(
         "the floor and an unset min_os build in one configuration",
         abi_transition_settings(["x86_64"], {"android": "31"}, {}),
@@ -215,6 +215,36 @@ def _request(**kwargs):
         "extra_packages",
         "mirror",
     ]})
+
+def _deleted_ndk_inputs(host):
+    build = ndk_toolchain_build("extracted", host, NDK_PREBUILT[host], NDK_TOOL_SUFFIX[host])
+    named = [text.removesuffix("/**") for text in build.split("\"") if text.startswith("extracted/")]
+    kept = ndk_kept(host, "extracted/" + NDK_PREBUILT[host], NDK_TOOL_SUFFIX[host], ["aarch64", "x86_64"])
+    return [path for path in named if path not in kept and path + "/aarch64" not in kept]
+
+def _ndk_checks():
+    return [
+        expect_equal("an NDK repository keeps what its toolchain reads", {host: _deleted_ndk_inputs(host) for host in NDK_ARTIFACTS}, {host: [] for host in NDK_ARTIFACTS}),
+        expect_equal(
+            "an NDK repository keeps the clang runtimes of the Android CPUs rules_dx builds for",
+            [
+                path.rpartition("/")[2]
+                for path in ndk_kept("linux_x86_64", "ndk", "", [
+                    "aarch64",
+                    "arm",
+                    "i386",
+                    "libclang_rt.asan-aarch64-android.so",
+                    "libclang_rt.asan-arm-android.so",
+                    "libclang_rt.builtins-i686-android.a",
+                    "libclang_rt.builtins-x86_64-android.a",
+                    "libclang_rt.tsan-riscv64-android.a",
+                    "x86_64",
+                ])
+                if "/lib/linux/" in path
+            ],
+            ["aarch64", "libclang_rt.asan-aarch64-android.so", "libclang_rt.builtins-x86_64-android.a", "x86_64"],
+        ),
+    ]
 
 def _android_checks():
     checks = []
@@ -366,7 +396,7 @@ def _android_checks():
     }))
     return checks
 
-android_metadata_tests = load_tests(_android_checks)
+android_metadata_tests = load_tests(_android_checks, _ndk_checks)
 
 def _toolchain_checks():
     checks = []

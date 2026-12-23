@@ -15,10 +15,16 @@ const (
 	MacOSAppKind = "apple_macos_app"
 	appleDefs    = "apple:defs.bzl"
 	iosPlatform  = "ios_sim_arm64"
+	appSuffix    = "_app"
 	appVersion   = "1.0"
 )
 
-var appKindInfo = rule.KindInfo{NonEmptyAttrs: map[string]bool{"entry": true, "library": true, "srcs": true}}
+var appKindInfo = rule.KindInfo{
+	NonEmptyAttrs:  map[string]bool{"entry": true, "library": true, "srcs": true},
+	MergeableAttrs: map[string]bool{"entry": true},
+}
+
+var appKinds = map[string]rule.KindInfo{IOSAppKind: appKindInfo, MacOSAppKind: appKindInfo}
 
 func AppKind(src common.ParsedSource) string {
 	if !src.Main {
@@ -65,7 +71,7 @@ func BundleID(library string) string {
 }
 
 func appRule(kind, library string) *rule.Rule {
-	r := rule.NewRule(kind, library+"_app")
+	r := rule.NewRule(kind, library+appSuffix)
 	r.SetAttr("entry", ":"+library)
 	if kind == IOSAppKind {
 		r.SetAttr("platforms", []string{iosPlatform})

@@ -2,8 +2,8 @@
   "ecosystem": "cabal",
   "inputs": {
     "cabal.project": "b663d014f83febb5c75b6acfbab39e34c505c5237e3a439dd0690fe2a009bc5e",
-    "cabal.project.freeze": "40b931c7c524b6305ff63f6cbfb7a369dac2b04e9b9c0c2e8c3d77991fafa1e5",
-    "ghc_version": "17f2a65162fb15e8ea6071fcd3271ba8e09a28a0bed204c44a23bef08df34ba0"
+    "cabal.project.freeze": "cc8fbc69e006b7d89b5355da9da8a98619e57742e296a4a3835d43ce9f2fb9e1",
+    "ghc_version": "23cce1d8550369e28017a6e050262939408782e0a5c1e162a75d0957a01c9ddc"
   },
   "packages": [
     {
@@ -181,6 +181,11 @@
         "cabal_deps": [
           "base"
         ],
+        "cabal_platform_deps": {
+          "windows_x86_64": [
+            "filepath"
+          ]
+        },
         "cabal_revision": {
           "number": 0,
           "sha256": "ac44d2c00931dc20b01750da8c92ec443eb63a7231e8550188cb2ac2385f7feb"
@@ -573,9 +578,19 @@
           "exceptions",
           "filepath",
           "random",
-          "transformers",
-          "unix"
+          "transformers"
         ],
+        "cabal_platform_deps": {
+          "linux_arm64": [
+            "unix"
+          ],
+          "linux_x86_64": [
+            "unix"
+          ],
+          "macos_arm64": [
+            "unix"
+          ]
+        },
         "cabal_revision": {
           "number": 0,
           "sha256": "3a66c136f700dbf42f3c5000ca93e80b26dead51e54322c83272b236c1ec8ef1"

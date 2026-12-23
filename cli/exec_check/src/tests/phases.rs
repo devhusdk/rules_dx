@@ -1,0 +1,265 @@
+use super::super::PhaseCollector;
+use super::super::UMBRELLA_PHASES;
+use super::super::execute_test_phase;
+use super::super::stop_cause;
+use super::support::umbrella_invocation;
+use crate::test_support::Harness;
+use alloc::collections::BTreeSet;
+use core::slice;
+use dx_cli_testing::TestResultArgs;
+use dx_cli_testing::test_result_full_line;
+use dx_cli_testing::write_bep_artifact;
+use dx_exec_core::common::PhaseEffects;
+use dx_exec_core::common::PhaseKind;
+use dx_exec_quality::check_build::UmbrellaChecks;
+use dx_plan::args::BuildMode;
+use dx_plan::args::Command;
+use dx_plan::plan::BAZEL_SETTINGS;
+use dx_plan::plan::WorkflowVerb;
+use dx_plan::resolve::ResolvedScope;
+
+fn setting_args(argv: &[String]) -> BTreeSet<String> {
+    argv.iter()
+        .filter(|arg| arg.starts_with("--@"))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn umbrella_phases_and_test_share_the_bazel_settings() {
+    let resolved = ResolvedScope {
+        excluded: Vec::new(),
+        kept: Vec::new(),
+        scope: dx_process::Scope::Repository,
+        targets: Vec::new(),
+    };
+    let shared: BTreeSet<String> = BAZEL_SETTINGS.iter().map(ToString::to_string).collect();
+    let mut argvs = Vec::new();
+    for phase in UMBRELLA_PHASES {
+        let plan = if phase == Command::Generate {
+            dx_plan::plan::plan_generate(&resolved, &[], true, &[], Some("/tmp/dx.patch"))
+        } else {
+            dx_plan::plan::plan_build(phase, &resolved, &[], "/tmp/bep.json", &[])
+        };
+        argvs.push((format!("{phase:?}"), plan.expect("phase plan").argv));
+    }
+    let docs =
+        dx_plan::plan::plan_docs(&resolved, &[], "/tmp/bep.json", &[], None).expect("docs plan");
+    argvs.push(("docs".to_owned(), docs.argv));
+    let test = dx_plan::plan::plan_workflow(
+        WorkflowVerb::Test,
+        &resolved,
+        &[],
+        Some("/tmp/bep.json"),
+        Some(BuildMode::Dev),
+        &[],
+    )
+    .expect("test plan");
+    argvs.push(("test".to_owned(), test.argv));
+    let build_mode = BuildMode::Dev;
+    let label = "//app:bin".to_owned();
+    let planned = [
+        (
+            "run",
+            dx_plan::plan::plan_run(&label, &[], &[], build_mode, &[]),
+        ),
+        (
+            "run build",
+            dx_plan::plan::plan_run_build(slice::from_ref(&label), &[], build_mode, &[]),
+        ),
+        (
+            "deploy build",
+            dx_plan::plan::plan_deploy_build(&label, build_mode, &[]),
+        ),
+        (
+            "deploy run",
+            dx_plan::plan::plan_deploy_run(&label, &[], build_mode, &[]),
+        ),
+    ];
+    for (name, plan) in planned {
+        argvs.push((name.to_owned(), plan.expect("plan").argv));
+    }
+    let plan = dx_plan::plan::plan_managed(
+        Command::Sync,
+        &dx_setup::SetupScope::Repository,
+        &[],
+        "/tmp/bep.json",
+        &[],
+    )
+    .expect("managed plan");
+    argvs.push(("sync".to_owned(), plan.argv));
+    let cquery = dx_plan::plan::bazel_argv("cquery", &[], &[], &[], &[], &[]).expect("cquery argv");
+    argvs.push(("cquery".to_owned(), cquery));
+    for entry in &argvs {
+        let (name, argv) = (&entry.0, &entry.1);
+        assert_eq!(setting_args(argv), shared, "{name}: {argv:?}");
+    }
+}
+
+#[test]
+fn phase_results_complete_follows_kind() {
+    let collect = |code: i32, kind: PhaseKind| {
+        let mut collector = PhaseCollector::default();
+        for phase in UMBRELLA_PHASES {
+            collector.plan(phase, phase.name());
+        }
+        collector.plan(Command::Test, "test");
+        for index in 0..UMBRELLA_PHASES.len() {
+            collector.record_exit(index, 0, PhaseKind::Clean);
+        }
+        collector.record_exit(UMBRELLA_PHASES.len(), code, kind);
+        collector.skip_remaining(String::new());
+        collector.collect();
+        collector
+    };
+    let findings = collect(3i32, PhaseKind::Findings);
+    assert!(findings.complete(), "{:?}", findings.reasons());
+    assert!(findings.reasons().is_empty(), "{:?}", findings.reasons());
+    assert_eq!(findings.with_findings(), vec!["test"]);
+    for code in [1i32, 3i32] {
+        let incomplete = collect(code, PhaseKind::Incomplete);
+        assert!(!incomplete.complete());
+        assert_eq!(incomplete.reasons(), vec!["test failed".to_owned()]);
+        assert!(
+            incomplete.with_findings().is_empty(),
+            "{:?}",
+            incomplete.with_findings()
+        );
+    }
+}
+
+fn run_test_phase(harness: &Harness) -> (i32, PhaseKind) {
+    let request = umbrella_invocation(harness, &["check", "--output=text"])
+        .umbrella_request()
+        .expect("umbrella request");
+    let mut checks = UmbrellaChecks::verifying(&request, &[]);
+    let inv = umbrella_invocation(harness, &["test", "--output=text"]);
+    let runner = harness.runner();
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let run = execute_test_phase(
+        Command::Test,
+        &inv,
+        harness.env(&runner, &mut out, &mut err),
+        &mut checks,
+    );
+    assert_eq!(run.effects, PhaseEffects::default());
+    (run.code, run.kind)
+}
+
+#[test]
+fn phase_reads_dx_test_completeness() {
+    const FAILING_XML: &str = r#"<testsuites><testsuite name="s"><testcase name="fails" classname="c"><failure message="boom"/></testcase></testsuite></testsuites>"#;
+    let failed_line = |uri: String| {
+        test_result_full_line(&TestResultArgs {
+            label: "//a:t",
+            run: 1,
+            shard: 1,
+            attempt: 1,
+            status: "FAILED",
+            configuration: None,
+            cached: None,
+            duration_millis: None,
+            entries: &[(String::from("test.xml"), uri)],
+        })
+    };
+    let harness = Harness::new("umbrella-test-phase-findings");
+    let uri = write_bep_artifact(&harness, "test.xml", FAILING_XML.as_bytes());
+    let harness_9 = Harness {
+        bazel_code: 3,
+        raw_bep: Some(vec![failed_line(uri)]),
+        ..harness
+    };
+    assert_eq!(run_test_phase(&harness_9), (3i32, PhaseKind::Findings));
+
+    let harness_8 = Harness::new("umbrella-test-phase-missing");
+    let missing = format!("file://{}", harness_8.temp.join("absent.xml").display());
+    let harness_7 = Harness {
+        bazel_code: 3,
+        raw_bep: Some(vec![failed_line(missing)]),
+        ..harness_8
+    };
+    assert_eq!(run_test_phase(&harness_7), (3i32, PhaseKind::Incomplete));
+
+    let harness_6 = Harness {
+        bazel_code: 1,
+        ..Harness::new("umbrella-test-phase-build-failed")
+    };
+    assert_eq!(run_test_phase(&harness_6), (1i32, PhaseKind::Incomplete));
+}
+
+#[test]
+fn phase_reports_launch_failure_as_host() {
+    let harness = Harness {
+        io_error: true,
+        ..Harness::new("umbrella-test-phase-launch")
+    };
+    assert_eq!(run_test_phase(&harness), (1i32, PhaseKind::Host));
+
+    let harness_5 = Harness {
+        signalled: true,
+        ..Harness::new("umbrella-test-phase-signalled")
+    };
+    assert_eq!(run_test_phase(&harness_5), (1i32, PhaseKind::Host));
+
+    let harness_4 = Harness {
+        bazel_code: 1,
+        ..Harness::new("umbrella-test-phase-launch-build-failed")
+    };
+    assert_eq!(run_test_phase(&harness_4), (1i32, PhaseKind::Incomplete));
+}
+
+#[test]
+fn phase_reports_full_disk_as_host() {
+    let harness = Harness {
+        bazel_code: 36,
+        free_disk_bytes: Some(1 << 20i32),
+        ..Harness::new("umbrella-test-phase-disk-full")
+    };
+    assert_eq!(run_test_phase(&harness), (36i32, PhaseKind::Host));
+}
+
+#[test]
+fn phase_kind_stops_on_selection_host_cancel_or_failed_generate() {
+    for kind in [
+        PhaseKind::Clean,
+        PhaseKind::Findings,
+        PhaseKind::NonConvergence,
+        PhaseKind::Tool,
+        PhaseKind::Incomplete,
+        PhaseKind::Report,
+    ] {
+        assert!(kind.continues(false), "{kind:?}");
+        assert!(kind.continues(true), "{kind:?}");
+        assert!(!kind.stop_reason().is_empty(), "expected non-empty");
+    }
+    for kind in [
+        PhaseKind::Selection,
+        PhaseKind::Host,
+        PhaseKind::Cancelled,
+        PhaseKind::GenerateFailed,
+    ] {
+        assert!(!kind.continues(false), "{kind:?}");
+        assert!(!kind.continues(true), "{kind:?}");
+        assert!(!kind.stop_reason().is_empty(), "expected non-empty");
+    }
+    assert!(PhaseKind::Compile.continues(false));
+    assert!(!PhaseKind::Compile.continues(true));
+    assert_eq!(PhaseKind::Compile.stop_reason(), "failed to compile");
+}
+
+#[test]
+fn a_cancelled_shared_build_is_the_reason_later_phases_are_skipped() {
+    assert_eq!(
+        stop_cause("format", PhaseKind::Cancelled, false),
+        "build was cancelled"
+    );
+    assert_eq!(
+        stop_cause("format", PhaseKind::Cancelled, true),
+        "format was cancelled"
+    );
+    assert_eq!(
+        stop_cause("format", PhaseKind::Host, false),
+        "format failed to run its tools"
+    );
+}

@@ -6,12 +6,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files([
-    "BUILD.bazel",
-    "main.cc",
-    "output_test.cc",
-])
-
 cuda_binary(
     name = "cuda_app",
     srcs = ["main.cc"],
@@ -37,7 +31,7 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

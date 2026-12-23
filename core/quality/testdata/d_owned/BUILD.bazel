@@ -24,7 +24,6 @@ quality_family(
     name = "d_family",
     testonly = False,
     disabled = [
-        "audit",
         "format",
         "lint",
     ],

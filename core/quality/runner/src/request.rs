@@ -1,7 +1,7 @@
-use crate::StageSpec;
 pub use crate::real::PathTool;
 use crate::real::REAL_TOOLS;
 use alloc::collections::{BTreeMap, BTreeSet};
+use quality_plan_types::outcome::StageSpec;
 use serde::Deserialize;
 use std::path::PathBuf;
 
@@ -51,7 +51,7 @@ pub enum RequestError {
     ShadowedMapping { role: String, path: String },
     #[error("tool entry {tool:?} has neither a binary nor upstream diagnostics")]
     ToolWithoutBinary { tool: String },
-    #[error("unknown capability {capability:?}: want lint, typecheck, format, or audit")]
+    #[error("unknown capability {capability:?}: want lint, typecheck, or format")]
     UnknownCapability { capability: String },
     #[error("tool {tool:?} may not be given {name:?} on its PATH")]
     UnknownPathTool { tool: String, name: String },
@@ -514,7 +514,7 @@ pub fn parse_real_request(bytes: &[u8], lists: &Lists) -> Result<RealRequest, Re
         return Err(RequestError::EmptyProducer);
     }
     match doc.capability.as_str() {
-        "lint" | "typecheck" | "format" | "audit" => {}
+        "lint" | "typecheck" | "format" => {}
         _ => {
             return Err(RequestError::UnknownCapability {
                 capability: doc.capability.clone(),

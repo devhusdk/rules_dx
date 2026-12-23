@@ -1,3 +1,4 @@
+#[cfg(test)]
 extern crate alloc;
 
 pub mod after_first_line;

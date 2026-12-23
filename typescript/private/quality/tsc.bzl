@@ -3,7 +3,7 @@
 load("@aspect_rules_js//js:libs.bzl", "js_binary_lib")
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
 load("@aspect_rules_ts//ts/private:options.bzl", "OptionsInfo")
-load("//core:resources.bzl", "dx_heavy_resources")
+load("//core:resources.bzl", "dx_node_resources")
 load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
 
 visibility(["//core/quality", "//javascript/private/quality"])
@@ -97,7 +97,7 @@ def _tsc_js_run(ctx, target, name, framework, files, base):
             "JS_BINARY__STDOUT_OUTPUT_FILE": bin_relative(ctx, stdout),
             "JS_BINARY__EXIT_CODE_OUTPUT_FILE": bin_relative(ctx, status),
         },
-        resource_set = dx_heavy_resources,
+        resource_set = dx_node_resources,
     )
     return stdout, status
 
@@ -158,7 +158,7 @@ def _tsc_impl(target, ctx):
             "JS_BINARY__STDOUT_OUTPUT_FILE": bin_relative(ctx, stdout),
             "JS_BINARY__EXIT_CODE_OUTPUT_FILE": bin_relative(ctx, status),
         },
-        resource_set = dx_heavy_resources,
+        resource_set = dx_node_resources,
     )
     return [TscInfo(logs = [stdout], statuses = [status], inputs = inputs, tsconfig = tsconfig_path)]
 

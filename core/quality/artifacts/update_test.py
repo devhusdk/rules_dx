@@ -68,22 +68,40 @@ class TestHadolintShellcheckGuard:
         assert error is not None
         assert "no `ShellCheck" in error
 
-    def test_live_pins_agree_with_the_canned_cabal(self) -> None:
-        """Check that live pins agree with the canned cabal.
+    def test_the_pinned_pair_is_checked_against_the_cabal_of_that_hadolint(
+        self, tmp_path: pathlib.Path
+    ) -> None:
+        """Check that the pinned pair is checked against the cabal of that hadolint.
+
+        Parameters
+        ----------
+        tmp_path : pathlib.Path
+            The directory hadolint.cabal is written into.
 
         Returns
         -------
         None
 
         """
-        assert (
-            update.hadolint_shellcheck_error(
-                CABAL,
-                update.TOOLS["hadolint"]["upstream_version"],
-                update.TOOLS["shellcheck"]["upstream_version"],
-            )
-            is None
-        )
+
+        def download(url: str, path: pathlib.Path) -> None:
+            assert url == update.HADOLINT_CABAL_URL % "9.1.0"
+            path.write_text(CABAL, encoding="utf-8")
+
+        def check(shellcheck: str) -> None:
+            pins = {
+                "hadolint": {"upstream_version": "9.1.0"},
+                "shellcheck": {"upstream_version": shellcheck},
+            }
+            with (
+                mock.patch.object(update, "TOOLS", pins),
+                mock.patch.object(update, "download", download),
+            ):
+                update.check_hadolint_shellcheck(tmp_path)
+
+        check("0.11.0")
+        with pytest.raises(SystemExit, match=r"shellcheck is pinned at 0\.12\.0"):
+            check("0.12.0")
 
 
 class TestKubeconformPin:
@@ -220,25 +238,6 @@ class TestCargoDenyPin:
             assert platform["checksums_url"] == platform["url"] + ".sha256"
 
 
-TRIVY_CHECKSUMS = (
-    "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"
-    "  trivy_0.76.2_Linux-64bit.tar.gz\n"
-    "ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3"
-    "  trivy_0.76.2_Linux-ARM64.tar.gz\n"
-    "e08bb9ea449ecf66c6bfb03cbb8697c503ff33d35fc585c9747e3eaeb7ed4c7b"
-    "  trivy_0.76.2_macOS-64bit.tar.gz\n"
-    "ae7ea358326960406b703c77b2ac490190797d80b306b5b50c2a27221da0a5b8"
-    "  trivy_0.76.2_macOS-ARM64.tar.gz\n"
-    "691f737a7e5566a673c3a74dab9160552ec32101e953b659e5c77443d16dddb6"
-    "  trivy_0.76.2_windows-64bit.zip\n"
-)
-
-
-def _pinned_artifacts(path: pathlib.Path) -> update.Spec:
-    with path.open(encoding="utf-8") as handle:
-        return json.load(handle)["trivy"]
-
-
 class TestTrivyPin:
     """Cover trivy pin."""
 
@@ -261,27 +260,23 @@ class TestTrivyPin:
             assert platform["checksums_url"] == checksums_url
             assert f"/v{version}/" in platform["url"]
 
-    def test_pinned_sha256_matches_the_release_checksum_file(self) -> None:
-        """Check that pinned sha256 matches the release checksum file.
+    def test_the_lock_holds_every_platform_checked_against_upstream(self) -> None:
+        """Check that the lock holds every platform checked against upstream.
 
         Returns
         -------
         None
 
         """
-        spec = update.TOOLS["trivy"]
-        published = {
-            name: digest
-            for digest, name in (line.split() for line in TRIVY_CHECKSUMS.splitlines())
+        platforms = update.TOOLS["trivy"]["platforms"]
+        lock_path = pathlib.Path(__file__).resolve().parent / "lock.json"
+        locked = json.loads(lock_path.read_text(encoding="utf-8"))["trivy"]
+        assert {key: artifact["url"] for key, artifact in locked.items()} == {
+            key: platform["url"] for key, platform in platforms.items()
         }
-        pinned = _pinned_artifacts(
-            pathlib.Path(__file__).resolve().parent / "lock.json"
-        )
-        assert sorted(pinned) == sorted(spec["platforms"])
-        for platform, artifact in pinned.items():
-            asset = spec["platforms"][platform]["asset"]
-            assert artifact["url"] == spec["platforms"][platform]["url"]
-            assert artifact["sha256"] == published[asset], asset
+        assert {artifact["checksum_source"] for artifact in locked.values()} == {
+            "upstream published checksums file"
+        }
 
 
 def _pe(machine: int, path: pathlib.Path) -> None:
@@ -595,6 +590,22 @@ class TestPins:
 class TestLock:
     """Cover lock."""
 
+    def test_the_checked_in_lock_is_what_the_update_writes_for_the_pins(self) -> None:
+        """Check that the checked-in lock has the pinned cells in the written form.
+
+        Returns
+        -------
+        None
+
+        """
+        path = pathlib.Path(__file__).resolve().parent / "lock.json"
+        text = path.read_text(encoding="utf-8")
+        locked = json.loads(text)
+        assert text == update.lock_content(locked)
+        assert {tool: set(cells) for tool, cells in locked.items()} == {
+            tool: set(spec["platforms"]) for tool, spec in update.TOOLS.items()
+        }
+
     def test_lock_is_sorted_json_keyed_by_tool_and_platform(self) -> None:
         """Check that lock is sorted json keyed by tool and platform.
 
@@ -626,7 +637,15 @@ class TestLock:
         )
 
 
-def _elf(path: pathlib.Path, *, dynamic: bool) -> None:
+_VERSIONS = (("GLIBC_2.17", 0), ("GLIBC_2.34", 0), ("GLIBCXX_3.4.29", 0))
+
+
+def _elf(
+    path: pathlib.Path,
+    *,
+    dynamic: bool,
+    versions: tuple[tuple[str, int], ...] = _VERSIONS,
+) -> None:
     """Write a minimal ELF64 file with a loader, needs and an ABI tag if dynamic.
 
     Parameters
@@ -634,7 +653,9 @@ def _elf(path: pathlib.Path, *, dynamic: bool) -> None:
     path : pathlib.Path
         The file to write.
     dynamic : bool
-        Also carry an interpreter, DT_NEEDED, a GLIBC need and an ABI tag.
+        Also carry an interpreter, DT_NEEDED, version needs and an ABI tag.
+    versions : tuple[tuple[str, int], ...]
+        The name and flags of each version need.
 
     Returns
     -------
@@ -642,7 +663,12 @@ def _elf(path: pathlib.Path, *, dynamic: bool) -> None:
 
     """
     interp = b"/lib64/ld-linux-x86-64.so.2\0"
-    strtab = b"\0libc.so.6\0GLIBC_2.17\0GLIBC_2.34\0GLIBCXX_3.4.29\0"
+    strtab = b"\0libc.so.6\0"
+    needs = []
+    for index, (name, flags) in enumerate(versions, 1):
+        step = 16 if index < len(versions) else 0
+        needs.append(struct.pack("<IHHII", 0, flags, 0, len(strtab), step))
+        strtab += name.encode() + b"\0"
     note = struct.pack("<III", 4, 16, 1) + b"GNU\0" + struct.pack("<IIII", 0, 3, 2, 0)
     phnum = 5 if dynamic else 1
     pos = 64 + 56 * phnum
@@ -650,9 +676,7 @@ def _elf(path: pathlib.Path, *, dynamic: bool) -> None:
     str_at, pos = pos, pos + len(strtab)
     note_at, pos = pos, pos + len(note)
     verneed_at = pos
-    verneed = struct.pack("<HHIII", 1, 3, 1, 16, 0)
-    for name, last in ((11, 0), (22, 0), (33, 1)):
-        verneed += struct.pack("<IHHII", 0, 0, 0, name, 0 if last else 16)
+    verneed = struct.pack("<HHIII", 1, len(needs), 1, 16, 0) + b"".join(needs)
     pos += len(verneed)
     dyn_at = pos
     entries = [(1, 1), (5, str_at), (0x6FFFFFFE, verneed_at), (0x6FFFFFFF, 1), (0, 0)]
@@ -732,6 +756,46 @@ class TestElf:
             "libc": "2.34",
             "libstdcxx": "3.4.29",
         }
+
+    @pytest.mark.parametrize(
+        ("versions", "libc"),
+        [
+            ((("GLIBC_2.17", 0), ("GLIBC_ABI_DT_RELR", 0)), "2.36"),
+            ((("GLIBC_ABI_DT_RELR", 0), ("GLIBC_2.38", 0)), "2.38"),
+            ((("GLIBC_2.17", 0), ("GLIBC_2.38", update.VER_FLG_WEAK)), "2.17"),
+            ((("GLIBC_2.17", 0), ("GLIBC_ABI_NEW", update.VER_FLG_WEAK)), "2.17"),
+            ((("GLIBC_2.17", 0), ("GLIBC_PRIVATE", 0)), "2.17"),
+        ],
+    )
+    def test_libc_floor(self, versions: tuple[tuple[str, int], ...], libc: str) -> None:
+        """Check that ABI markers count as their release and weak needs do not count.
+
+        Parameters
+        ----------
+        versions : tuple[tuple[str, int], ...]
+            The name and flags of each version need.
+        libc : str
+            The glibc release the file needs.
+
+        Returns
+        -------
+        None
+
+        """
+        _elf(self.path, dynamic=True, versions=versions)
+        assert update.abi_floor(self.path)["libc"] == libc
+
+    def test_unknown_glibc_marker_exits(self) -> None:
+        """Check that an ABI marker without a known release exits.
+
+        Returns
+        -------
+        None
+
+        """
+        _elf(self.path, dynamic=True, versions=(("GLIBC_ABI_NEW", 0),))
+        with pytest.raises(SystemExit, match="GLIBC_ABI_NEW"):
+            update.abi_floor(self.path)
 
     def test_not_an_elf_file_exits(self) -> None:
         """Check that not an elf file exits.

@@ -403,7 +403,9 @@ func isLockVersion(s string) bool {
 }
 
 type cargoDeps struct {
-	pkg      string
+	from     label.Label
+	file     *rule.File
+	computed bool
 	owned    hubCrates
 	dropCall bool
 }
@@ -640,8 +642,8 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		}
 	}
 	for _, dep := range imports.inheritedDeps {
-		if pkg, target, ok := splitDepLabel(dep, from); ok && pkg == from.Pkg {
-			addLocalDep(deps, from, target)
+		if target := common.CanonicalLabel(from, dep); target.Repo == "" && target.Pkg == from.Pkg && !target.Relative {
+			addLocalDep(deps, from, target.Name)
 			continue
 		}
 		deps[dep] = true
@@ -661,35 +663,32 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	if len(aliases) > 0 {
 		r.SetAttr("aliases", aliasesUnionExpr{base: r.Attr("aliases"), extra: aliases})
 	}
-	for dep := range androidDeps {
-		if deps[dep] {
-			delete(androidDeps, dep)
-		}
+	labels := common.UnionLabels(from, slices.Sorted(maps.Keys(deps)))
+	listed := make(map[label.Label]bool, len(labels))
+	for _, dep := range labels {
+		listed[common.CanonicalLabel(from, dep)] = true
 	}
+	inList := func(dep string, _ bool) bool { return listed[common.CanonicalLabel(from, dep)] }
+	maps.DeleteFunc(androidDeps, inList)
 	platform := make(map[string][]string)
 	for constraint, set := range platformDeps {
-		for dep := range set {
-			if deps[dep] {
-				delete(set, dep)
-			}
-		}
+		maps.DeleteFunc(set, inList)
 		if len(set) > 0 {
 			platform[constraint] = slices.Sorted(maps.Keys(set))
 		}
 	}
-	labels := slices.Sorted(maps.Keys(deps))
 	android := slices.Sorted(maps.Keys(androidDeps))
-	if len(labels) == 0 && len(android) == 0 && len(platform) == 0 {
+	if len(labels) == 0 && len(android) == 0 && len(platform) == 0 && !imports.cargoDeps.computed {
 		return
 	}
 	policy := imports.cargoDeps
-	policy.pkg = from.Pkg
-	if len(android) > 0 || len(platform) > 0 {
+	policy.from = from
+	if len(android) > 0 || len(platform) > 0 || policy.computed {
 		switch existing := r.Attr("deps"); existing.(type) {
 		case nil:
 			r.SetAttr("deps", depsConcatExpr{extra: labels, android: android, platform: platform, policy: policy})
 		case *bzl.ListExpr:
-			r.SetAttr("deps", depsConcatExpr{extra: common.UnionStrings(r.AttrStrings("deps"), labels), android: android, platform: platform, policy: policy})
+			r.SetAttr("deps", depsConcatExpr{extra: common.UnionLabels(from, r.AttrStrings("deps"), labels), android: android, platform: platform, policy: policy})
 		default:
 			r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, android: android, platform: platform, policy: policy})
 		}
@@ -697,44 +696,18 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	}
 	switch existing := r.Attr("deps"); existing.(type) {
 	case nil:
-		r.SetAttr("deps", common.KeepSelects(from.Pkg, labels))
+		r.SetAttr("deps", common.KeepSelects(from, labels))
 	case *bzl.ListExpr:
-		r.SetAttr("deps", depsConcatExpr{extra: common.UnionStrings(r.AttrStrings("deps"), labels), policy: policy})
+		r.SetAttr("deps", depsConcatExpr{extra: common.UnionLabels(from, r.AttrStrings("deps"), labels), policy: policy})
 	default:
 		r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, policy: policy})
 	}
 }
 
 func addLocalDep(deps map[string]bool, from label.Label, name string) {
-	for dep := range deps {
-		if pkg, target, ok := splitDepLabel(dep, from); ok && pkg == from.Pkg && target == name {
-			delete(deps, dep)
-		}
-	}
+	local := label.New("", from.Pkg, name)
+	maps.DeleteFunc(deps, func(dep string, _ bool) bool { return common.CanonicalLabel(from, dep) == local })
 	deps[":"+name] = true
-}
-
-func splitDepLabel(dep string, from label.Label) (string, string, bool) {
-	rest := dep
-	if strings.HasPrefix(rest, "@") {
-		repo, after, found := strings.Cut(rest[1:], "//")
-		if !found || (repo != "" && repo != from.Repo) {
-			return "", "", false
-		}
-		rest = "//" + after
-	}
-	if strings.HasPrefix(rest, ":") {
-		return from.Pkg, rest[1:], true
-	}
-	pkgTarget := strings.TrimPrefix(rest, "//")
-	pkg, target, found := strings.Cut(pkgTarget, ":")
-	if !found {
-		if i := strings.LastIndex(pkg, "/"); i >= 0 {
-			return pkg, pkg[i+1:], true
-		}
-		return pkg, pkg, true
-	}
-	return pkg, target, true
 }
 
 func formatMatches(matches []resolve.FindResult) string { return common.FormatMatches(matches) }

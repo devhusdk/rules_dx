@@ -2,13 +2,12 @@
 
 load("//core/proto:proto_info.bzl", "ProtoInfo")
 load("//core/quality:family_hooks.bzl", "upstream_files")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_exec_line", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_exec_line", "real_make_aspect", "real_member", "real_resolve_list")
 
 visibility("public")
 
 TOOLS = {
     "buf": {
-        "config": real_config_flag("//config:config_buf"),
         "kind": "file",
         "resources": "light",
     },
@@ -20,17 +19,7 @@ _BUF_FORMAT_ATTRS = {
 
 SHARD_SPECS = {
     "real_protobuf_format": {
-        "capability": "format",
-        "doc": "Additive Protocol Buffers format family aspect (buf format).",
         "extra_attrs": _BUF_FORMAT_ATTRS,
-    },
-    "real_protobuf_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Protocol Buffers typecheck family aspect (buf build).",
-    },
-    "real_protobuf_lint": {
-        "capability": "lint",
-        "doc": "Additive Protocol Buffers lint family aspect (buf lint).",
     },
 }
 

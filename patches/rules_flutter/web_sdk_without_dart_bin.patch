@@ -1,4 +1,5 @@
 Upstream: held (aran/rules_flutter)
+Why: The repository of the Flutter web SDK leaves out the `bin` directory of the Dart SDK it holds. Web builds read only that SDK's `lib`; the host tools' repository has the Dart SDK they run (upstream: held (aran/rules_flutter))
 
 diff -ruN a/flutter/private/flutter_web_sdk_repo.bzl b/flutter/private/flutter_web_sdk_repo.bzl
 --- a/flutter/private/flutter_web_sdk_repo.bzl

@@ -7,127 +7,91 @@ visibility(["//docs", "//examples"])
 
 BOOK_TITLE = "rules_dx"
 
-BOOK_INTRO = (
-    "`rules_dx` is a Bazel developer platform with one `dx` CLI for build, test, " +
-    "lint, typecheck, format, generate, audit, and release tasks. " +
-    "Install Bazel via Bazelisk, then run `dx` through Bazel:"
-)
+BOOK_INTRO = """`rules_dx` gives you one `dx` command to build, test, lint, typecheck, format, generate, audit and release code in many languages. It runs on Bazel, a build tool that caches every step, and it fetches each language's toolchain for you.
 
-INDEX_LINK_LIST = "```sh" + "\n" + "bazel run @rules_dx//dx/launch:dx -- --help" + "\n" + "```"
+## Choose your start
+
+- **New project:** follow the [tutorial](docs/tutorial.md) from an empty directory to a passing `dx test`.
+- **Repo that already uses Bazel:** [add dx to it](docs/adopting-existing-bazel.md), one package at a time.
+- **Project without Bazel:** [move it to Bazel](docs/adopting-without-bazel.md) and keep your manifests and lock files.
+
+The install commands in the tutorial are for Linux x86_64. On macOS or Windows, install `dx` with the [README quickstart](https://github.com/devhusdk/rules_dx#quickstart), then continue the tutorial at [Start a workspace](docs/tutorial.md#start-a-workspace). On Windows, also read [Set up Windows](docs/cli/commands/windows.md).
+
+With `dx` installed, this command starts a new project in the directory `my-app`:
+
+```sh
+dx init --apply my-app
+```
+
+## Find a page
+
+The keys of `dx.toml` are on the [dx config](docs/cli/commands/config.md#dxtoml) page."""
+
+def _doc(title, path, nested = False):
+    return mdbook_page(title, "docs/" + path, "//docs:" + path, nested = nested)
+
+def _command(title, page):
+    return _doc(title, "cli/commands/" + page, nested = True)
 
 USER_BOOK = [
-    mdbook_index(BOOK_TITLE, BOOK_INTRO + "\n\n" + INDEX_LINK_LIST),
-    mdbook_section("Quickstart"),
-    mdbook_page("Documentation", "docs/README.md", "//docs:README.md"),
-    mdbook_page(
-        "Adopting rules_dx In An Existing Bazel Repo",
-        "docs/adopting-existing-bazel.md",
-        "//docs:adopting-existing-bazel.md",
-    ),
-    mdbook_page(
-        "Adopting rules_dx Without Bazel Experience",
-        "docs/adopting-without-bazel.md",
-        "//docs:adopting-without-bazel.md",
-    ),
-    mdbook_page("Tutorial", "docs/tutorial.md", "//docs:tutorial.md"),
-    mdbook_page("Bazel For dx Users", "docs/bazel-for-dx-users.md", "//docs:bazel-for-dx-users.md"),
-    mdbook_page("Proxy And CA Certificates", "docs/proxy-and-ca.md", "//docs:proxy-and-ca.md"),
-    mdbook_page("Use A Remote Cache", "docs/remote-cache.md", "//docs:remote-cache.md"),
-    mdbook_page("Use Your Own C/C++ Toolchain", "docs/own-cc-toolchain.md", "//docs:own-cc-toolchain.md"),
-    mdbook_page("Use JetBrains IDEs And Other Editors", "docs/editors.md", "//docs:editors.md"),
-    mdbook_section("Command Reference"),
-    mdbook_page(
-        "Command Reference",
-        "docs/cli/commands/README.md",
-        "//docs:cli/commands/README.md",
-    ),
-    mdbook_page(
-        "Build, Test, Coverage, Run",
-        "docs/cli/commands/build-test-coverage.md",
-        "//docs:cli/commands/build-test-coverage.md",
-    ),
-    mdbook_page("Deploy", "docs/cli/commands/deploy.md", "//docs:cli/commands/deploy.md"),
-    mdbook_page(
-        "Quality",
-        "docs/cli/commands/quality.md",
-        "//docs:cli/commands/quality.md",
-    ),
-    mdbook_page("Check", "docs/cli/commands/check.md", "//docs:cli/commands/check.md"),
-    mdbook_page(
-        "Clean",
-        "docs/cli/commands/clean.md",
-        "//docs:cli/commands/clean.md",
-    ),
-    mdbook_page("Lock", "docs/cli/commands/lock.md", "//docs:cli/commands/lock.md"),
-    mdbook_page("Fetch", "docs/cli/commands/fetch.md", "//docs:cli/commands/fetch.md"),
-    mdbook_page(
-        "Generate",
-        "docs/cli/commands/generate.md",
-        "//docs:cli/commands/generate.md",
-    ),
-    mdbook_page("Docs", "docs/cli/commands/docs.md", "//docs:cli/commands/docs.md"),
-    mdbook_page(
-        "Audit, Update",
-        "docs/cli/commands/audit-update.md",
-        "//docs:cli/commands/audit-update.md",
-    ),
-    mdbook_page(
-        "Config Reference",
-        "docs/cli/commands/config.md",
-        "//docs:cli/commands/config.md",
-    ),
-    mdbook_page(
-        "Sync",
-        "docs/cli/commands/sync.md",
-        "//docs:cli/commands/sync.md",
-    ),
-    mdbook_page("Init", "docs/cli/commands/init.md", "//docs:cli/commands/init.md"),
-    mdbook_page("Bazel Preset", "docs/bazel-preset.md", "//docs:bazel-preset.md"),
-    mdbook_page("Upgrade", "docs/cli/commands/upgrade.md", "//docs:cli/commands/upgrade.md"),
-    mdbook_page("Bench", "docs/cli/commands/bench.md", "//docs:cli/commands/bench.md"),
-    mdbook_page("Fuzz", "docs/cli/commands/fuzz.md", "//docs:cli/commands/fuzz.md"),
-    mdbook_page(
-        "Offline Bundle",
-        "docs/cli/commands/offline-bundle.md",
-        "//docs:cli/commands/offline-bundle.md",
-    ),
-    mdbook_page(
-        "Status",
-        "docs/cli/commands/status.md",
-        "//docs:cli/commands/status.md",
-    ),
-    mdbook_page("Watch", "docs/cli/commands/watch.md", "//docs:cli/commands/watch.md"),
-    mdbook_page("Windows", "docs/cli/commands/windows.md", "//docs:cli/commands/windows.md"),
-    mdbook_page("Worktree", "docs/cli/commands/worktree.md", "//docs:cli/commands/worktree.md"),
-    mdbook_page(
-        "Completion",
-        "docs/cli/commands/completion.md",
-        "//docs:cli/commands/completion.md",
-    ),
-    mdbook_page("Explain", "docs/cli/commands/explain.md", "//docs:cli/commands/explain.md"),
-    mdbook_page(
-        "Scope Defaults",
-        "docs/cli/commands/scope-defaults.md",
-        "//docs:cli/commands/scope-defaults.md",
-    ),
-    mdbook_section("CI"),
-    mdbook_page("GitHub CI", "docs/github-ci.md", "//docs:github-ci.md"),
-    mdbook_section("Support"),
-    mdbook_page("Support Matrix", "docs/support-matrix.md", "//docs:support-matrix.md"),
-    mdbook_page("Supported Surface", "docs/supported-surface.md", "//docs:supported-surface.md"),
-    mdbook_page("Quality Configs", "docs/quality-configs.md", "//docs:quality-configs.md"),
-    mdbook_page("Block Lint Suppression Comments", "docs/ast-grep.md", "//docs:ast-grep.md"),
-    mdbook_section("Languages"),
-] + [
-    mdbook_page(title, "docs/languages/%s.md" % lang, "//docs:languages/%s.md" % lang)
-    for lang, title in LANGUAGE_TITLES.items()
-] + [
-    mdbook_section("Examples"),
+    mdbook_index(BOOK_TITLE, BOOK_INTRO),
+    mdbook_section("Start"),
+    _doc("Tutorial", "tutorial.md"),
+    _doc("Bazel for dx users", "bazel-for-dx-users.md"),
+    _doc("Add dx to a Bazel repo", "adopting-existing-bazel.md"),
+    _doc("Move a project to Bazel", "adopting-without-bazel.md"),
+    _doc("Find a page by task", "README.md"),
+    mdbook_section("Guides"),
+    _doc("GitHub CI", "github-ci.md"),
     mdbook_page("Examples", "examples/README.md", "//examples:README.md"),
-    mdbook_page("Docs CI", "examples/docs-ci/README.md", "//examples:docs-ci/README.md"),
-    mdbook_page(
-        "GitLab CI",
-        "examples/gitlab-ci/README.md",
-        "//examples:gitlab-ci/README.md",
-    ),
+    mdbook_page("Docs CI", "examples/docs-ci/README.md", "//examples:docs-ci/README.md", nested = True),
+    mdbook_page("GitLab CI", "examples/gitlab-ci/README.md", "//examples:gitlab-ci/README.md", nested = True),
+    _doc("Use a remote cache", "remote-cache.md"),
+    _doc("Use a proxy or custom CA", "proxy-and-ca.md"),
+    _doc("Set up your editor", "editors.md"),
+    _doc("Use your own C/C++ toolchain", "own-cc-toolchain.md"),
+    _doc("Set up Windows", "cli/commands/windows.md"),
+    _doc("Work offline with a bundle", "cli/commands/offline-bundle.md"),
+    _doc("Block lint suppression comments", "ast-grep.md"),
+    mdbook_section("Commands"),
+    _doc("Overview", "cli/commands/README.md"),
+    _command("dx bench", "bench.md"),
+    _command("dx build", "build.md"),
+    _command("dx check", "check.md"),
+    _command("dx clean", "clean.md"),
+    _command("dx completion", "completion.md"),
+    _command("dx config, dx.toml", "config.md"),
+    _command("dx coverage", "coverage.md"),
+    _command("dx deploy", "deploy.md"),
+    _command("dx docs", "docs.md"),
+    _command("dx explain", "explain.md"),
+    _command("dx fetch", "fetch.md"),
+    _command("dx fuzz", "fuzz.md"),
+    _command("dx generate", "generate.md"),
+    _command("dx init", "init.md"),
+    _command("dx lint, typecheck, format", "quality.md"),
+    _command("dx lock", "lock.md"),
+    _command("dx run", "run.md"),
+    _command("dx security, license", "audit.md"),
+    _command("dx status", "status.md"),
+    _command("dx sync", "sync.md"),
+    _command("dx test", "test.md"),
+    _command("dx update", "update.md"),
+    _command("dx upgrade", "upgrade.md"),
+    _command("dx watch", "watch.md"),
+    _command("dx worktree", "worktree.md"),
+    mdbook_section("Reference"),
+    _doc("Command flags", "command-flags.md"),
+    _doc("Error codes", "error-codes.md"),
+    _doc("Dependency sets", "cli/commands/dependency-sets.md"),
+    _doc("Scope defaults", "cli/commands/scope-defaults.md"),
+    _doc("Quality tools", "cli/commands/quality-tools.md"),
+    _doc("Quality configs", "quality-configs.md"),
+    _doc("Bazel preset", "bazel-preset.md"),
+    _doc("Supported surface", "supported-surface.md"),
+    mdbook_section("Languages"),
+    _doc("Support matrix", "support-matrix.md"),
+] + [
+    _doc(title, "languages/%s.md" % lang, nested = True)
+    for lang, title in LANGUAGE_TITLES.items()
 ]

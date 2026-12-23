@@ -2,22 +2,23 @@ use alloc::collections::BTreeSet;
 use core::error;
 use core::fmt::{Debug, Display, Formatter};
 
-use crate::ModuleFile;
 use crate::types::Value;
+use crate::{MODULE_BAZEL, ModuleFile};
+use dx_error::{DxError, Location};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoadError<E> {
-    Parse(String),
+    Parse(DxError),
     Read(E),
 }
 
 impl<E> LoadError<E> {
     #[inline]
     #[must_use]
-    pub fn into_error<F: FnOnce(String) -> E>(self, parse: F) -> E {
+    pub fn into_error<F: FnOnce(DxError) -> E>(self, parse: F) -> E {
         match self {
             Self::Read(error) => error,
-            Self::Parse(message) => parse(message),
+            Self::Parse(error) => parse(error),
         }
     }
 }
@@ -27,7 +28,7 @@ impl<E: Display> Display for LoadError<E> {
     fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
         match *self {
             Self::Read(ref error) => error.fmt(f),
-            Self::Parse(ref message) => f.write_str(message),
+            Self::Parse(ref error) => Display::fmt(error, f),
         }
     }
 }
@@ -116,6 +117,13 @@ pub fn include_rel(module_dir: &str, label: &str) -> Result<String, String> {
     Ok(rel)
 }
 
+fn module_place(label: Option<&str>) -> Location {
+    match label {
+        Some(label) => Location::new(label_path(label).unwrap_or_else(|_| label.to_owned())),
+        None => Location::new(MODULE_BAZEL),
+    }
+}
+
 fn collect_module<E>(
     text: &str,
     label: Option<&str>,
@@ -123,11 +131,17 @@ fn collect_module<E>(
     seen: &mut BTreeSet<String>,
     files: &mut Vec<(Option<String>, ModuleFile)>,
 ) -> Result<(), LoadError<E>> {
+    let problem = |message: String, line: Option<usize>| {
+        LoadError::Parse(
+            DxError::failure(message).with_location(Some(module_place(label).with_line(line))),
+        )
+    };
     let module = ModuleFile::parse(text).map_err(|error| {
-        LoadError::Parse(match label {
+        let message = match label {
             Some(parent) => format!("{parent}: {error}"),
             None => error.to_string(),
-        })
+        };
+        problem(message, error.line())
     })?;
     let mut labels = Vec::new();
     for call in module.calls_named("include") {
@@ -139,24 +153,31 @@ fn collect_module<E>(
         {
             Some(include) => {
                 let _unused6 = include_parts(&include.value).map_err(|error| {
-                    LoadError::Parse(format!("{error} at MODULE.bazel line {}", call.line))
+                    problem(
+                        format!("{error} at MODULE.bazel line {}", call.line),
+                        Some(call.line),
+                    )
                 })?;
-                labels.push(include.value.clone());
+                labels.push((include.value.clone(), call.line));
             }
             None => {
-                return Err(LoadError::Parse(format!(
-                    "include at MODULE.bazel line {} needs a string literal label",
-                    call.line
-                )));
+                return Err(problem(
+                    format!(
+                        "include at MODULE.bazel line {} needs a string literal label",
+                        call.line
+                    ),
+                    Some(call.line),
+                ));
             }
         }
     }
     files.push((label.map(str::to_owned), module));
-    for include in labels {
+    for (include, line) in labels {
         if !seen.insert(include.clone()) {
-            return Err(LoadError::Parse(format!(
-                "MODULE.bazel includes {include} more than once"
-            )));
+            return Err(problem(
+                format!("MODULE.bazel includes {include} more than once"),
+                Some(line),
+            ));
         }
         let included = read_include(&include).map_err(LoadError::Read)?;
         collect_module(&included, Some(&include), read_include, seen, files)?;

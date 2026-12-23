@@ -2,6 +2,7 @@ use crate::dependency_sets::validation::{check_conflicts, hub_set};
 use crate::dependency_sets::{DependencySetsError, Ecosystem, Registry, discover_with_dirs};
 use alloc::collections::BTreeMap;
 use dx_testing::cli::strings;
+use std::io::ErrorKind;
 
 mod audit_table;
 mod cargo_sets;
@@ -11,6 +12,7 @@ mod hubs;
 #[cfg(unix)]
 mod link_confinement;
 mod maven_sets;
+mod members;
 mod module_loading;
 mod npm_sets;
 mod nuget_sets;
@@ -70,9 +72,9 @@ pub(super) fn discovered(
             files_next
                 .get(rel)
                 .cloned()
-                .ok_or_else(|| format!("{rel}: missing"))
+                .ok_or_else(|| ErrorKind::NotFound.into())
         },
-        &|_: &str| Vec::new(),
+        &|_: &str| Ok(Vec::new()),
         &|dir: &str| {
             Ok(files_next
                 .keys()

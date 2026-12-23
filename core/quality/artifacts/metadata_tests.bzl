@@ -2,8 +2,10 @@
 
 load("//core:pins.bzl", "is_sha256")
 load("//core:quality_pins_data.bzl", "quality_data")
+load("//core/modules:platforms.bzl", "HOST_GLIBC_FLOOR")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "expect_true", "starlark_test")
 load(":hub_render.bzl", "artifact_metadata_errors")
+load(":upstream_tests.bzl", "CHECKED_TOGETHER", "pins_slice")
 
 visibility(["//core/quality/artifacts/tests"])
 
@@ -32,6 +34,20 @@ FROZEN_SCHEMA_KEYS = [
     "url",
 ]
 
+def _release(version):
+    return [int(part) for part in version.split(".")]
+
+def _above_host_glibc(artifacts, floor):
+    """Lists the artifacts that need a newer glibc than the floor."""
+    return [
+        "%s %s_%s needs glibc %s" % (artifact["tool"], artifact["os"], artifact["cpu"], artifact["abi_floor"]["libc"])
+        for artifact in artifacts
+        if artifact["abi_floor"]["libc"] and _release(artifact["abi_floor"]["libc"]) > _release(floor)
+    ]
+
+def _sample(libc):
+    return {"abi_floor": {"libc": libc}, "cpu": "arm64", "os": "linux", "tool": "sample"}
+
 def _artifact_checks(artifact):
     label = "%s %s_%s" % (artifact.get("tool", "?"), artifact.get("os", "?"), artifact.get("cpu", "?"))
     size = artifact.get("size", 0)
@@ -55,9 +71,30 @@ def _download_checks(label, version, urls, sha256):
         checks.append(expect_true(label + " url carries version", version in url))
     return checks
 
+def _slice_checks(data):
+    """Checks that a tool's upstream test reads its own pins and no other tool's."""
+    checks = []
+    for tool, pins in data["dx_quality_pins"]["tools"].items():
+        files = pins_slice(data, tool)
+        read = json.decode(files["pins.json"])["tools"]
+        checks += [
+            expect_equal(tool + " upstream pins", read[tool], pins),
+            expect_equal(tool + " upstream lock", json.decode(files["lock.json"])[tool], data["dx_quality_tools"][tool]),
+            expect_equal(tool + " upstream tools", sorted(read), CHECKED_TOGETHER if tool in CHECKED_TOGETHER else [tool]),
+        ]
+    return checks
+
 def metadata_tests(name):
     """Declare the standalone-artifact metadata test."""
-    checks = [expect_equal("released artifacts carry valid metadata", artifact_metadata_errors(TOOL_ARTIFACTS), [])]
+    checks = [
+        expect_equal("released artifacts carry valid metadata", artifact_metadata_errors(TOOL_ARTIFACTS), []),
+        expect_equal("released artifacts run on the glibc in platforms/platforms.json", _above_host_glibc(TOOL_ARTIFACTS, HOST_GLIBC_FLOOR), []),
+        expect_equal(
+            "glibc releases compare as numbers and static tools need none",
+            _above_host_glibc([_sample(None), _sample("2.4"), _sample("2.35"), _sample("2.36")], "2.35"),
+            ["sample linux_arm64 needs glibc 2.36"],
+        ),
+    ]
     for artifact in TOOL_ARTIFACTS:
         checks += _artifact_checks(artifact)
 
@@ -65,6 +102,7 @@ def metadata_tests(name):
         if source["kind"] != "duniverse":
             checks += _download_checks(source["repo"], source["version"], source["urls"], source["sha256"])
     tools = [source["tool"] for source in TOOL_SOURCES]
+    checks += _slice_checks(quality_data())
     checks.append(expect_equal("source tools are unique", len(tools), len(depset(tools).to_list())))
     starlark_test(
         name = name,

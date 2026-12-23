@@ -1,20 +1,58 @@
-const CHURN = """
-module Churn
-const KEPT = Any[]
-for i in 1:100_000
-    ids = IdDict{Any,Int}(Ref(j) => j for j in 1:4)
-    i % 1_000 == 0 && push!(KEPT, ids)
-end
-println(Base.gc_num().pause)
-end
-"""
+const PACKAGES = Dict(
+    "Churn" => """
+    module Churn
+    const KEPT = Any[]
+    for i in 1:100_000
+        ids = IdDict{Any,Int}(Ref(j) => j for j in 1:4)
+        i % 1_000 == 0 && push!(KEPT, ids)
+    end
+    println(Base.gc_num().pause)
+    end
+    """,
+    "Leftover" => """
+    module Leftover
+    const BOXED = Ref{Any}()
+    box(ticks::UInt64) = (BOXED[] = ticks; nothing)
+    let ticks = parse(UInt64, ENV["DX_TICKS"])
+        box(ticks)
+        println(@allocated box(ticks))
+        BOXED[] = nothing
+        foreach(_ -> fill!(Memory{UInt8}(undef, 256), ticks % UInt8), 1:10_000)
+    end
+    GC.gc()
+    const KEPT = [Memory{UInt8}(undef, 256) for _ in 1:1_000]
 
-root, increment = ARGS
-write(joinpath(root, "Churn.jl"), CHURN)
+    # `flag` leaves bytes 1 to 7 unset, a `choice` of one byte leaves 17 to 23,
+    # and its selector leaves 25 to 31.
+    struct Padded
+        flag::Bool
+        number::Int64
+        choice::Union{UInt8,Int64}
+        name::Any
+    end
+    const PLAIN = Memory{Tuple{Bool,Int64}}(undef, 1)
+    const POINTERS = Memory{Padded}(undef, 1)
+    const FIELD = Ref(Padded(true, 1, 0x02, nothing))
+    PLAIN[1] = (true, 1)
+    POINTERS[1] = FIELD[]
+    let ticks = parse(UInt64, ENV["DX_TICKS"]) % UInt8
+        stray(start, offset) = unsafe_store!(Ptr{UInt8}(start) + offset, ticks)
+        stray(pointer(PLAIN), 1)
+        for offset in (1, 17, 25)
+            stray(pointer(POINTERS), offset)
+            stray(pointer_from_objref(FIELD), offset)
+        end
+    end
+    end
+    """,
+)
+
+root, package, increment = ARGS
+write(joinpath(root, "$package.jl"), PACKAGES[package])
 depot = joinpath(root, "depot")
 rm(depot; force = true, recursive = true)
 pushfirst!(DEPOT_PATH, depot)
 pushfirst!(LOAD_PATH, root)
 flags = `--gcthreads=1,0 --heap-size-hint=1T --heap-target-increment=$increment`
-images = Base.compilecache(Base.identify_package("Churn"), stderr, stdout; flags)
+images = Base.compilecache(Base.identify_package(package), stderr, stdout; flags)
 foreach(println, Iterators.filter(!isnothing, images))

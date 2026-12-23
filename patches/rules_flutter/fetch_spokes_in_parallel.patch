@@ -1,4 +1,5 @@
 Upstream: held (aran/rules_flutter)
+Why: The Android Maven requirements repository fetches the spoke repositories whose `flutter_android_maven_deps.json` it reads together (`repository_ctx.watch` with several labels) instead of one after the other, and reads each file without materializing its repository. Bazel fetches the repositories of one `watch` call in parallel since devhusdk/bazel#89 (upstream: held (aran/rules_flutter))
 
 diff -ruN a/flutter/private/android_plugin_maven.bzl b/flutter/private/android_plugin_maven.bzl
 --- a/flutter/private/android_plugin_maven.bzl

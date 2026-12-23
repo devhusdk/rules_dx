@@ -85,7 +85,7 @@ def nuget_deploy(name, nupkg, package = "", version = "", registry_url = NUGET_D
         package = pkg,
         registry_url = registry_url,
         version = version,
-        **attrs
+        **attrs,
     )
 
     tool_deployment(name, [nupkg], build_mode, sbom, size_budget, attrs)

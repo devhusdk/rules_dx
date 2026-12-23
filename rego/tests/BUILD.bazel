@@ -3,8 +3,8 @@
 
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:failure_test.bzl", "failure_test")
+load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
-load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
 load("//rego:defs.bzl", "rego_library", "rego_test")
 load("//rego/private:defs.bzl", "rego_exec")
 load("//rust:defs.bzl", "rust_test")
@@ -121,13 +121,14 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "defs_tests.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
 )
 
 genrule(
@@ -149,13 +150,6 @@ dx_direct_sources_test(
     name = "generated_src_skipped_test",
     expected = {"rego": ["app.rego"]},
     target_under_test = ":mixed_srcs",
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 no_coverage_build_scripts_test(

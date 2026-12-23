@@ -6,6 +6,8 @@ load("//python:defs.bzl", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":bundle.bzl", "python_tool_bundle")
 
+# gazelle:exclude native_wheels_test.py
+
 package(default_visibility = ["//core/quality:__subpackages__"])
 
 sh_binary(
@@ -25,12 +27,12 @@ python_test(
     runner = "plain",
 )
 
-_PLATFORMS = {
-    "linux_arm64": ("aarch64-unknown-linux-gnu", "python_3_12_aarch64_unknown_linux_gnu", False),
-    "linux_x86_64": ("x86_64-unknown-linux-gnu", "python_3_12_x86_64_unknown_linux_gnu", False),
-    "macos_arm64": ("aarch64-apple-darwin", "python_3_12_aarch64_apple_darwin", False),
-    "windows_arm64": ("aarch64-pc-windows-msvc", "python_3_12_aarch64_pc_windows_msvc", True),
-    "windows_x86_64": ("x86_64-pc-windows-msvc", "python_3_12_x86_64_pc_windows_msvc", True),
+_UV_PLATFORMS = {
+    "linux_arm64": "aarch64-unknown-linux-gnu",
+    "linux_x86_64": "x86_64-unknown-linux-gnu",
+    "macos_arm64": "aarch64-apple-darwin",
+    "windows_arm64": "aarch64-pc-windows-msvc",
+    "windows_x86_64": "x86_64-pc-windows-msvc",
 }
 
 _MODULES = {
@@ -51,20 +53,43 @@ _PROJECTS = {
 [
     python_tool_bundle(
         name = asset_name(tool, platform).removesuffix(".tar.gz"),
-        launcher = PYTHON_BUNDLE_TOOLS[tool].launcher,
         lock_file = _PROJECTS[tool][0] + ":uv.lock",
         package = _PROJECTS[tool][1],
         project = _PROJECTS[tool][0] + ":pyproject.toml",
-        python_files = "@{}//:files".format(_PLATFORMS[platform][1]),
-        python_marker = "@{}//:BUILD.bazel".format(_PLATFORMS[platform][1]),
         target_compatible_with = only_on(["//config:python_bundles_or_" + platform]),
         tool_main = "//core/quality/tools/python:{}_main.py".format(PYTHON_BUNDLE_TOOLS[tool].launcher),
         tool_modules = ["//core/quality/tools/python:tool_bootstrap.py"] + _MODULES.get(tool, []),
-        uv_platform = _PLATFORMS[platform][0],
-        windows = _PLATFORMS[platform][2],
+        uv_platform = _UV_PLATFORMS[platform],
     )
     for tool in sorted(PYTHON_BUNDLE_TOOLS)
     for platform in TOOLS[tool].platforms
+]
+
+[
+    python_test(
+        name = "native_wheels_test_" + platform,
+        size = "small",
+        srcs = ["native_wheels_test.py"],
+        data = [
+            "//python:interpreter",
+            "//python:interpreter_files",
+            bundle,
+        ],
+        env = {
+            "BUNDLE": "$(rootpath {})".format(bundle),
+            "INTERPRETER": "$(rootpath //python:interpreter)",
+        },
+        main = "native_wheels_test.py",
+        runner = "plain",
+        target_compatible_with = only_on(["//config:python_bundles_host_" + platform]),
+    )
+    for platform, bundle in [
+        (
+            platform,
+            ":" + asset_name("yamllint", platform).removesuffix(".tar.gz"),
+        )
+        for platform in TOOLS["yamllint"].platforms
+    ]
 ]
 
 filegroup(
@@ -83,7 +108,7 @@ real_source_target(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "bundle.bzl",

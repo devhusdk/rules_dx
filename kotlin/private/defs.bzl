@@ -101,7 +101,7 @@ def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):
         srcs,
         visibility = visibility,
         upstream_kwargs = upstream_kwargs,
-        **dx_without_warnings_attr(kwargs)
+        **dx_without_warnings_attr(kwargs),
     )
 
 def kotlin_bench(name, *, srcs, deps = None, tags = None, **kwargs):

@@ -1,7 +1,7 @@
 """The rules and parts of a language that run on fewer platforms than the language, from the limits of each lang.json."""
 
+load("@dx_langs//:langs.bzl", "LANGS")
 load("//core:cells.bzl", "compat_cases")
-load("//core/modules:langs.bzl", "LANGS")
 load("//core/modules:platforms.bzl", "PLATFORMS", "SUPPORTED_PLATFORMS")
 
 visibility("//...")

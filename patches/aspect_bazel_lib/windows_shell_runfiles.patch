@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/bazel-lib#1332
+Why: The Windows `.bat` launcher of `create_windows_native_launcher_script` runs the sh toolchain's `shell` file from runfiles when the toolchain has one, and its `path` otherwise, so `bats_test` and every caller start the pinned MSYS2 bash instead of `""`; `bats_test` adds the shell's runfiles
 diff --git a/lib/private/bats.bzl b/lib/private/bats.bzl
 index b5ab852..7fd4e45 100644
 --- a/lib/private/bats.bzl

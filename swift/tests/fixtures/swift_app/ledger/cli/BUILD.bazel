@@ -1,4 +1,4 @@
-load("//core:platform_key.bzl", "on_windows", "platform_constraints")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//swift:defs.bzl", "swift_binary")
@@ -49,16 +49,7 @@ rust_test(
     name = "usage_test",
     srcs = ["usage_test.rs"],
     data = [":ledger"],
-    env = on_windows(
-        {
-            "LEDGER": "$(rlocationpath :ledger)",
-            "WANT_EXIT": "160",
-        },
-        {
-            "LEDGER": "$(rlocationpath :ledger)",
-            "WANT_EXIT": "64",
-        },
-    ),
+    env = {"LEDGER": "$(rlocationpath :ledger)"},
     tags = ["block-network"],
     deps = ["//tools/testing:dx_testing"],
 )
@@ -84,7 +75,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

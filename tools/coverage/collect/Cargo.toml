@@ -11,10 +11,6 @@ path = "src/lib.rs"
 [dependencies]
 serde_json = "1"
 
-[[bin]]
-name = "collect_native"
-path = "src/main.rs"
-
 [[test]]
 name = "collect_process_test"
 path = "tests/collect_process_test.rs"

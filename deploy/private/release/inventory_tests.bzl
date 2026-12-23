@@ -1,5 +1,6 @@
 """Tests for the shipped crate inventory."""
 
+load("//core:license_text.bzl", "license_text_path")
 load("//core:package_metadata.bzl", "license_text_name")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//deploy/private:native_runtime.bzl", "native_runtime")
@@ -63,6 +64,11 @@ def inventory_unit_tests(name):
                 "license_text_name drops other files",
                 [license_text_name(n) for n in ["README.md", "Cargo.toml", "MYLICENSE"]],
                 [False, False, False],
+            ),
+            expect_equal(
+                "license_text_path keeps texts at any depth and every file of a license directory",
+                [license_text_path(n) for n in ["LICENSE", "LICENSES/MIT.txt", "src/zlib/LICENSE", "src/lib.rs", "docs/MYLICENSE"]],
+                [True, True, True, False, False],
             ),
             expect_equal(
                 "license_text_member keeps root texts and LICENSES/ files only",

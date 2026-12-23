@@ -1,0 +1,19 @@
+load("@rules_dx//rust:defs.bzl", "rust_build_script", "rust_library")
+
+# gazelle:exclude build.rs
+# gazelle:exclude src/lib.rs
+
+rust_build_script(
+    name = "generate",
+    srcs = ["build.rs"],
+    edition = "2021",
+)
+
+rust_library(
+    name = "core",
+    srcs = ["src/lib.rs"],
+    crate_name = "excluded_lib",
+    edition = "2021",
+    visibility = ["//visibility:public"],
+    deps = [":generate"],
+)

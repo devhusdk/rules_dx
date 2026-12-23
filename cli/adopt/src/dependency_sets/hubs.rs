@@ -1,10 +1,13 @@
 use super::MODULE_BAZEL;
 use super::discovery::{cargo_manifests, subdirs};
-use super::file_checks::in_dir;
+use super::file_checks::{in_dir, read_failed, read_or};
 use super::lock_files::cargo_lock;
 use super::types::{DependencySetsError, ResolvedSet};
-use crate::lock_hubs::pinned_by_rules_jvm_external;
+use crate::lock_hubs::{pinned_by_rules_jvm_external, root_match};
+use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Ecosystem;
+use dx_error::{DxError, Location};
+use dx_families::Hub;
 use std::fs;
 use std::path::Path;
 
@@ -22,26 +25,40 @@ pub fn cargo_fetch_repository(workspace: &Path, set: &ResolvedSet) -> Option<Str
     check_cargo_hub(workspace, set).ok()
 }
 
+fn load_modules(
+    workspace: &Path,
+    refused: &dyn Fn(DxError) -> DependencySetsError,
+) -> Result<Vec<dx_module_bazel::ModuleFile>, DependencySetsError> {
+    let unreadable = |rel: &str, detail: String| {
+        refused(DxError::failure(detail).with_location(Some(Location::new(rel))))
+    };
+    let root = fs::read_to_string(workspace.join(MODULE_BAZEL))
+        .map_err(read_or(MODULE_BAZEL, |error| {
+            unreadable(MODULE_BAZEL, format!("cannot read {MODULE_BAZEL}: {error}"))
+        }))?;
+    let read_include = |label: &str| {
+        let rel = dx_module_bazel::include_rel("", label)
+            .map_err(|error| refused(DxError::failure(error)))?;
+        fs::read_to_string(workspace.join(&rel)).map_err(read_or(&rel, |error| {
+            unreadable(&rel, format!("cannot read included {label}: {error}"))
+        }))
+    };
+    dx_module_bazel::load_with_includes(&root, &read_include)
+        .map_err(|error| error.into_error(refused))
+}
+
 pub(super) fn check_cargo_hub(
     workspace: &Path,
     set: &ResolvedSet,
 ) -> Result<String, DependencySetsError> {
     let repository = set.repository.clone().unwrap_or_default();
-    let unsupported = |detail: String| DependencySetsError::UnsupportedCargoHub {
+    let refused = |detail: DxError| DependencySetsError::UnsupportedCargoHub {
         detail,
         name: set.name.clone(),
         repository: repository.clone(),
     };
-    let root = fs::read_to_string(workspace.join(MODULE_BAZEL))
-        .map_err(|error| unsupported(format!("cannot read {MODULE_BAZEL}: {error}")))?;
-    let read_include = |label: &str| -> Result<String, dx_error::DxError> {
-        let rel = dx_module_bazel::include_rel("", label).map_err(dx_error::DxError::failure)?;
-        fs::read_to_string(workspace.join(rel)).map_err(|error| {
-            dx_error::DxError::failure(format!("cannot read included {label}: {error}"))
-        })
-    };
-    let modules = dx_module_bazel::load_with_includes(&root, &read_include)
-        .map_err(|error| unsupported(error.to_string()))?;
+    let unsupported = |detail: String| refused(DxError::failure(detail));
+    let modules = load_modules(workspace, &refused)?;
     let mut hubs = Vec::new();
     for (index, module) in modules.iter().enumerate() {
         let found = module
@@ -98,13 +115,12 @@ pub(super) fn check_cargo_hub(
     let cargo_toml = hub.cargo_toml.ok_or_else(|| {
         unsupported("the crate.from_cargo tag needs a literal cargo_toml".to_owned())
     })?;
-    let read =
-        |rel: &str| fs::read_to_string(workspace.join(rel)).map_err(|error| error.to_string());
+    let read = |rel: &str| fs::read_to_string(workspace.join(rel));
     let hub_manifests = cargo_manifests(
         &dx_module_bazel::label_path(cargo_toml).map_err(unsupported)?,
         &read,
         &subdirs(workspace),
-    );
+    )?;
     for manifest in &set.manifests {
         if !hub_manifests.contains(manifest) {
             return Err(unsupported(format!(
@@ -130,14 +146,36 @@ pub fn maven_resolver_set(workspace: &Path, set: &ResolvedSet) -> bool {
         && !pinned_by_rules_jvm_external(workspace, &set.locks)
 }
 
-#[must_use]
 #[inline]
-pub fn flutter_pub_set(workspace: &Path, ecosystem: Ecosystem, manifests: &[String]) -> bool {
-    ecosystem == Ecosystem::Pub
-        && manifests.first().is_some_and(|manifest| {
-            fs::read_to_string(workspace.join(manifest))
-                .is_ok_and(|text| text.lines().any(|line| line.trim() == "sdk: flutter"))
-        })
+pub fn flutter_pub_set(
+    workspace: &Path,
+    ecosystem: Ecosystem,
+    manifests: &[String],
+) -> Result<bool, DependencySetsError> {
+    let Some(manifest) = manifests.first().filter(|_| ecosystem == Ecosystem::Pub) else {
+        return Ok(false);
+    };
+    flutter_pubspec(workspace, manifest)
+}
+
+fn flutter_pubspec(workspace: &Path, manifest: &str) -> Result<bool, DependencySetsError> {
+    let pubspec =
+        if_exists(fs::read_to_string(workspace.join(manifest))).map_err(read_failed(manifest))?;
+    Ok(pubspec.is_some_and(|text| text.lines().any(|line| line.trim() == "sdk: flutter")))
+}
+
+#[inline]
+pub fn resolver_applies(
+    workspace: &Path,
+    hub: &Hub,
+    dir: &str,
+) -> Result<bool, DependencySetsError> {
+    let manifest = in_dir(dir, &hub.manifest);
+    let found = root_match(&workspace.join(dir), &hub.manifest).map_err(read_failed(&manifest))?;
+    if found.is_none() {
+        return Ok(false);
+    }
+    Ok(hub.ecosystem != "pub" || !flutter_pubspec(workspace, &manifest)?)
 }
 
 pub(super) fn check_maven_hub(
@@ -145,21 +183,13 @@ pub(super) fn check_maven_hub(
     set: &ResolvedSet,
 ) -> Result<MavenHub, DependencySetsError> {
     let repository = set.repository.clone().unwrap_or_default();
-    let unsupported = |detail: String| DependencySetsError::UnsupportedMavenHub {
+    let refused = |detail: DxError| DependencySetsError::UnsupportedMavenHub {
         detail,
         name: set.name.clone(),
         repository: repository.clone(),
     };
-    let root = fs::read_to_string(workspace.join(MODULE_BAZEL))
-        .map_err(|error| unsupported(format!("cannot read {MODULE_BAZEL}: {error}")))?;
-    let read_include = |label: &str| -> Result<String, dx_error::DxError> {
-        let rel = dx_module_bazel::include_rel("", label).map_err(dx_error::DxError::failure)?;
-        fs::read_to_string(workspace.join(rel)).map_err(|error| {
-            dx_error::DxError::failure(format!("cannot read included {label}: {error}"))
-        })
-    };
-    let modules = dx_module_bazel::load_with_includes(&root, &read_include)
-        .map_err(|error| unsupported(error.to_string()))?;
+    let unsupported = |detail: String| refused(DxError::failure(detail));
+    let modules = load_modules(workspace, &refused)?;
     let mut found = Vec::new();
     let mut used = false;
     for module in &modules {
@@ -221,22 +251,31 @@ pub fn check_lock_ready(workspace: &Path, set: &ResolvedSet) -> Result<(), Depen
         Ecosystem::Maven if maven_resolver_set(workspace, set) => Ok(()),
         Ecosystem::Maven => {
             let hub = check_maven_hub(workspace, set)?;
-            let unsupported = |detail: String| DependencySetsError::UnsupportedMavenHub {
-                detail,
-                name: set.name.clone(),
-                repository: set.repository.clone().unwrap_or_default(),
-            };
+            let unsupported =
+                |detail: String, file: Option<&str>| DependencySetsError::UnsupportedMavenHub {
+                    detail: DxError::failure(detail).with_location(file.map(Location::new)),
+                    name: set.name.clone(),
+                    repository: set.repository.clone().unwrap_or_default(),
+                };
             match hub.policy {
                 dx_module_bazel::RepinPolicy::Unset | dx_module_bazel::RepinPolicy::True => {}
                 dx_module_bazel::RepinPolicy::False | dx_module_bazel::RepinPolicy::Computed => {
                     return Err(unsupported(
                         "fail_if_repin_required must stay true so a stale lock fails the check"
                             .to_owned(),
+                        None,
                     ));
                 }
             }
-            let text = fs::read_to_string(workspace.join(&hub.lock))
-                .map_err(|error| unsupported(format!("cannot read {}: {error}", hub.lock)))?;
+            let text = fs::read_to_string(workspace.join(&hub.lock)).map_err(read_or(
+                &hub.lock,
+                |error| {
+                    unsupported(
+                        format!("cannot read {}: {error}", hub.lock),
+                        Some(&hub.lock),
+                    )
+                },
+            ))?;
             let signed = serde_json::from_str::<serde_json::Value>(&text)
                 .ok()
                 .and_then(|json| {
@@ -245,11 +284,14 @@ pub fn check_lock_ready(workspace: &Path, set: &ResolvedSet) -> Result<(), Depen
                 })
                 .unwrap_or(false);
             if !signed {
-                return Err(unsupported(format!(
-                    "{} has no {} signatures; run dx update --apply first",
-                    hub.lock,
-                    MAVEN_SIGNATURES.join(" and ")
-                )));
+                return Err(unsupported(
+                    format!(
+                        "{} has no {} signatures; run dx update --apply first",
+                        hub.lock,
+                        MAVEN_SIGNATURES.join(" and ")
+                    ),
+                    Some(&hub.lock),
+                ));
             }
             Ok(())
         }

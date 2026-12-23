@@ -7,16 +7,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files([
-    "BUILD.bazel",
-    "NOTICE.txt",
-    "dxappimage.desktop",
-    "dxappimage.png",
-    "greeting.txt",
-    "main.c",
-    "run_test.cc",
-])
-
 cc_binary(
     name = "dxappimage",
     srcs = ["main.c"],
@@ -57,7 +47,7 @@ cc_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

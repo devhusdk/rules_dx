@@ -78,5 +78,5 @@ def csharp_proto_library(name, proto, deps = None, visibility = None, **kwargs):
         srcs = [":" + name + "_srcs"],
         deps = deps,
         visibility = visibility,
-        **kwargs
+        **kwargs,
     )

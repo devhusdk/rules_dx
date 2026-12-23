@@ -4,16 +4,6 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files(
-    [
-        "BUILD.bazel",
-        "pure.cc",
-        "pure.h",
-        "pure_test.cc",
-    ],
-    visibility = ["//tools/testing/hermetic:__pkg__"],
-)
-
 cc_test(
     name = "pure_test",
     srcs = ["pure_test.cc"],
@@ -34,7 +24,7 @@ cc_library(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

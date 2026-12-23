@@ -5,7 +5,7 @@ stage shfmt classes=shell sources=matrix/shfmt_dirty.sh
 completed_rounds 2
 convergence STABLE
 initial 1
-initial WARNING shfmt - matrix/shfmt_dirty.sh 0 0 fixable=true "file is not formatted"
+initial WARNING shfmt - matrix/shfmt_dirty.sh - - fixable=true "file is not formatted"
 terminal 0
 replacements 1
 replacement matrix/shfmt_dirty.sh 26 44 "-n $1 ]]; then\n  "

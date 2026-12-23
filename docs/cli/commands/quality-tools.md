@@ -1,0 +1,396 @@
+# Quality tools
+
+This page helps you find which tools check your files, change a rule and swap in your own build of a tool.
+
+[`dx lint`, `dx typecheck` and `dx format`](quality.md) run these tools. To change a rule, start from a copy of the config that rules_dx ships:
+
+```sh
+dx config override ruff
+```
+
+This writes `ruff.toml` at the workspace root. Edit it and run `dx lint` again.
+
+Not every tool runs by default. [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the defaults of each language. To pick others, see [Choose tools](quality.md#choose-tools).
+
+## Change a rule
+
+rules_dx ships a strict config for many tools. The [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) names the file each tool reads and says which tools have a config you can copy. The shipped configs are in [`core/quality/configs`](https://github.com/devhusdk/rules_dx/tree/main/core/quality/configs), one directory per tool. Read them to see which rules are on.
+
+You can change a tool's config in three ways:
+
+- **Root file.** Put the tool's own config file, such as `ruff.toml`, at the workspace root. dx uses it for every target. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
+- **One target.** Wrap a config file in a `dx_tool_config` and list it in the `aspect_hints` of the target. Bazel passes `aspect_hints` on to the checks that run on that target.
+- **Every target, from any path.** Set `--@rules_dx//config:config_<tool>` in `.bazelrc` to a `dx_tool_config`. A `workspace_policy` you wrote yourself ignores this flag unless it sets `shipped_bases` or extends the default policy.
+
+```starlark
+load("@rules_dx//core:defs.bzl", "dx_tool_config")
+
+dx_tool_config(
+    name = "ruff_config",
+    src = "ruff.toml",
+    tool = "ruff",
+)
+```
+
+To skip a check for one target, add the tag `no-lint`, `no-format` or `no-typecheck`.
+
+## Tool config files
+
+Some tools have limits on what your config may say:
+
+- `ruff` resolves `src`, `exclude` and `per-file-ignores` against the directory of the config file.
+- The file that `extend` names in a root `ruff.toml`, the files that `extends` names in a root `biome.json`, and the `StylesPath` of a root `.vale.ini`, must be inside the repo. When one is missing, that tool fails and names the path.
+- `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `proto_library`.
+- The `regal` config may not set `capabilities.from.url`, or use YAML merge keys or tags. `capabilities.from.file` must be a relative path without `..`. You can also pin `capabilities.from.engine` and `version`.
+- `sqlfluff` ignores inline `noqa` comments.
+- `spotbugs` uses your config as an exclude filter and then reports low-confidence findings too.
+
+## Use your own build of a tool
+
+Wrap the program in a `dx_quality_tool` and point the tool's flag at it:
+
+```starlark
+# tools/BUILD.bazel
+load("@rules_dx//core:defs.bzl", "dx_quality_tool")
+
+dx_quality_tool(
+    name = "my_ruff",
+    binary = ":my_ruff_bin",
+)
+```
+
+```sh
+dx lint -- --@rules_dx//config:tool_ruff=//tools:my_ruff
+```
+
+Findings keep the tool's name. To use your build on every run, set the flag in `.bazelrc`.
+
+- The flag is `tool_<name>` for most tools. `errcheck`, `govet` and `staticcheck` share `tool_golint`. `trivy_config` and `trivy_image_config` share `tool_trivy`. `avro_tools` uses `tool_avro`.
+- Compilers and other tools that come from a Bazel toolchain, such as `clippy`, have no flag. Change the toolchain instead.
+- dx passes a subcommand name as the first argument to three tools: `quality_markdown` to `markdown_check`, `quality_notebook` to `notebook_outputs` and `quality_xml` to `xml_check`. Your own build must accept it.
+- A flag that names any other kind of target fails and tells you how to wrap it.
+- `@rules_dx//config:tool_<name>_default` is the build that rules_dx uses by default.
+
+## Native languages
+
+| Tool | Checks | Not on |
+| --- | --- | --- |
+| `clang_format` | Format C, C++, CUDA, Objective-C | |
+| `clang_tidy` | Lint C, C++, CUDA, Objective-C | Objective-C: not on Linux or Windows |
+| `clang_syntax` | Typecheck C, C++, Objective-C with `-fsyntax-only` | Objective-C: not on Linux or Windows |
+| `nvcc_syntax` | Typecheck CUDA with `nvcc -cuda` | |
+| `rustfmt` | Format Rust | |
+| `clippy` | Lint Rust | |
+| `rustc` | Typecheck Rust with `--emit=metadata`, without linking test or binary crates | |
+| `gofumpt` | Format Go | |
+| `govet`, `staticcheck`, `errcheck` | Lint Go | |
+| `gotype` | Typecheck Go | |
+| `modfmt` | Format `go.mod` | |
+| `zig_fmt` | Format Zig | |
+| `zig_ast_check` | Lint Zig | |
+| `zig` | Typecheck Zig | |
+| `dscanner` | Lint D | |
+| `ldc` | Typecheck D | |
+| `fortitude` | Lint Fortran | |
+| `flang` | Typecheck Fortran | |
+| `swift_format` | Format Swift | |
+| `swift_lint`, `swiftlint` | Lint Swift | |
+| `swiftc` | Typecheck Swift | |
+
+### C, C++, CUDA and Objective-C
+
+- `clang_syntax` and `nvcc_syntax` rerun your compile commands without writing objects. To turn one on, set `typecheck = ["clang_syntax"]` for the `cc` family or `typecheck = ["nvcc_syntax"]` for `cuda` in `dx.toml`. `nvcc_syntax` still compiles the device code, so it is slow.
+- For a library with only headers, `clang_syntax` parses each header on its own. In other libraries it checks headers through the sources that include them.
+- `clang_tidy` drops warnings in headers from external repos and in generated headers. A compile error there still fails.
+- `clang_tidy` fails on a compiler flag it can't model and names the flag.
+
+### Rust
+
+- `clippy` turns warnings into errors. Tests skip some lints, such as `unwrap_used`.
+- `#[allow]` is a finding. Use `#[expect(<lint>, reason = "...")]`.
+- A `clippy.toml` or `.clippy.toml` at the workspace root applies to every crate.
+- `unsafe` code is a finding. Set `allow_unsafe_code = True` on the target that needs it, and write a `// SAFETY:` comment on each `unsafe` block. It can't be combined with `lint_config`.
+
+### Go
+
+- `errcheck` also reports `_ = f()` and unchecked type assertions such as `v.(string)`.
+- `govet` runs two checks of dx's own. `exitdefer` warns about `os.Exit` or `log.Fatal` after a `defer` in the same block, because the deferred call never runs. `insecuretls` reports `InsecureSkipVerify: true` and `ssh.InsecureIgnoreHostKey()` outside test files, as an error. It accepts `InsecureSkipVerify` in a file that sets `VerifyConnection` or `VerifyPeerCertificate`.
+- `//lint:ignore` needs a reason after the rule.
+- `modfmt` runs on the `go_module` family.
+
+### Zig
+
+`zig_ast_check` also fails on these patterns:
+
+| Rule | Pattern |
+| --- | --- |
+| `catch_unreachable` | `catch unreachable` |
+| `empty_catch` | `catch {}` |
+| `debug_print` | `std.debug.print` outside a `test` block |
+| `todo_panic` | `@panic("TODO...")` |
+| `unsafe_cast` | `@ptrCast`, `@alignCast` or `@intCast` without a `// SAFETY:` comment |
+
+### Swift
+
+`swiftlint` runs next to `swift_lint` and looks for likely bugs. Rules that need SourceKit do not run.
+
+## JVM and .NET
+
+| Tool | Checks | Not on |
+| --- | --- | --- |
+| `google_java_format` | Format Java | |
+| `pmd`, `spotbugs` | Lint Java | |
+| `javac` | Typecheck Java | |
+| `ktfmt` | Format Kotlin | |
+| `detekt` | Lint Kotlin | |
+| `kotlinc` | Typecheck Kotlin | |
+| `scalafmt` | Format Scala | |
+| `scalafix` | Lint Scala | |
+| `scalac` | Typecheck Scala | |
+| `csharpier` | Format C# | |
+| `roslyn` | Lint C# | |
+| `csc` | Typecheck C# | |
+| `fantomas` | Format F# | |
+| `fsharplint` | Lint F# | |
+| `fsc` | Typecheck F# | |
+
+## Scripting languages
+
+| Tool | Checks | Not on |
+| --- | --- | --- |
+| `ruff` | Format and lint Python and Jupyter | |
+| `pydoclint` | Lint Python | |
+| `ty` | Typecheck Python and Jupyter | |
+| `rubocop` | Format and lint Ruby | |
+| `sorbet` | Typecheck Ruby | `windows_x86_64`, `windows_arm64` |
+| `phpcs` | Lint PHP | |
+| `phpstan` | Typecheck PHP | |
+| `perltidy` | Format Perl | |
+| `perlcritic` | Lint Perl | |
+| `stylua` | Format Lua | |
+| `selene` | Lint Lua | `windows_arm64` |
+| `luals` | Typecheck Lua | |
+| `julia_format` | Format Julia | |
+| `julialint` | Lint Julia | |
+| `jet` | Typecheck Julia | |
+| `mix_format` | Format Elixir | |
+| `credo` | Lint Elixir | |
+| `dialyzer` | Typecheck Erlang and Elixir | |
+| `erlfmt` | Format Erlang | |
+| `elvis` | Lint Erlang | |
+| `erlc` | Typecheck Erlang | |
+| `elixirc` | Typecheck Elixir | `windows_x86_64`, `windows_arm64` |
+| `ormolu` | Format Haskell | |
+| `hlint` | Lint Haskell | |
+| `weeder` | Lint Haskell for unused code | `windows_arm64` |
+| `ghc` | Typecheck Haskell | |
+| `topiary` | Format OCaml | |
+| `zanuda` | Lint OCaml | `windows_x86_64`, `windows_arm64` |
+| `ocaml` | Typecheck OCaml | |
+| `dart` | Format, lint and typecheck Dart | |
+| `psscriptanalyzer` | Format and lint PowerShell | |
+| `shfmt` | Format shell | |
+| `shellcheck` | Lint shell | |
+| `qmlformat` | Format QML | |
+| `qmllint` | Lint and typecheck QML | |
+
+### Ruby
+
+`dx lint` skips the `Layout` cops of `rubocop`, because `dx format` checks them.
+
+### PHP
+
+`phpstan` needs a rule and a reason in each ignore comment: `@phpstan-ignore return.type (why)`.
+
+### Perl
+
+`perlcritic` also fails on these patterns:
+
+| Rule | Pattern |
+| --- | --- |
+| `guard/reasonless_no_critic` | `## no critic (Policy)` with no reason. Add one: `## no critic (ProhibitNoStrict) # symbol table lookup` |
+| `guard/warnings_not_fatal` | `use warnings` without `FATAL => 'all'`. Write `use warnings FATAL => 'all';` |
+
+### Dart
+
+The lint check of `dart` also fails on these comments:
+
+| Rule | Pattern |
+| --- | --- |
+| `guard/ignore_for_file` | `// ignore_for_file:`. Put `// ignore: <code>` on the line instead |
+| `guard/ignore_type` | `// ignore: type=lint` or another `type=`. Name the diagnostic codes |
+
+### PowerShell
+
+`psscriptanalyzer` also fails on these patterns:
+
+| Rule | Pattern |
+| --- | --- |
+| `guard/script_preamble` | A script that does not start with `Set-StrictMode -Version Latest` (or `3.0`) and `$ErrorActionPreference = 'Stop'`. Files that hold definitions or Pester blocks and nothing else pass |
+| `guard/reasonless_suppression` | `SuppressMessageAttribute` without a `Justification` |
+| `guard/silenced_error` | `-ErrorAction SilentlyContinue` or `-ErrorAction Ignore` with no comment on the same line or the line above |
+
+### Shell
+
+- `shellcheck` follows `source` lines and reports its findings as warnings.
+- `shfmt` indents with two spaces and simplifies code. To keep code as it is, set `simplify = false` in your own config.
+
+### Erlang
+
+With warnings as errors on, `erlc` needs a `-spec` on every exported function outside tests. Functions that `leex` generates have none, so put `-compile(nowarn_missing_spec).` first in the `Erlang code.` section of the `.xrl` file. To turn warnings as errors off, set `warnings_as_errors = False` on the target.
+
+## Web
+
+| Tool | Checks | Not on |
+| --- | --- | --- |
+| `biome` | Format and lint JavaScript, TypeScript, JSON | |
+| `eslint` | Lint Astro, JavaScript, MDX, Svelte, TSX, TypeScript, Vue | |
+| `tsc` | Typecheck Astro, JavaScript, JSX, MDX, Svelte, TSX, TypeScript, Vue | |
+| `prettier` | Format Astro, CSS, SCSS, Less, HTML, Svelte, Vue, GraphQL, JSON5 | |
+| `stylelint` | Lint CSS, SCSS, Less | |
+| `graphql_eslint` | Lint and typecheck GraphQL | |
+| `remark` | Format MDX | |
+| `djlint` | Format and lint HTML templates | |
+
+## Config, data and build files
+
+| Tool | Checks | Not on |
+| --- | --- | --- |
+| `tombi` | Format and lint TOML | |
+| `taplo` | Format, lint and typecheck TOML. Typecheck [validates against a JSON schema](#toml-schemas-with-taplo) | |
+| `yamlfmt` | Format YAML, Ansible, Kubernetes manifests, GitHub workflows | |
+| `yamllint` | Lint YAML | |
+| `xml_check` | Check XML is well-formed | |
+| `prettier` | Format XML, Dockerfiles, Gherkin, PHP, Markdown, Avro, CloudFormation, Helm charts, API specs | |
+| `sqlfluff` | Format and lint SQL | |
+| `buildifier` | Format and lint Starlark | |
+| `cmakelint`, `gersemi` | Lint and format CMake | |
+| `checkmake`, `mbake` | Lint and format Make | |
+| `docstrfmt` | Format reStructuredText | |
+| `asciidoctor` | Lint the structure of AsciiDoc | |
+| `hadolint` | Lint Dockerfiles | |
+| `actionlint` | Lint GitHub workflows | |
+| `zizmor` | Lint GitHub workflows | |
+| `ansible_lint` | Lint Ansible | `windows_x86_64`, `windows_arm64` |
+| `kubeconform` | Validate Kubernetes manifests | |
+| `helm` | Lint Helm charts and validate rendered manifests | |
+| `terraform` | Format and typecheck Terraform | |
+| `tflint` | Lint Terraform | |
+| `bicep` | Format and lint Bicep | |
+| `cfn_lint` | Lint CloudFormation | |
+| `trivy_config` | Lint Dockerfiles, Kubernetes, Helm charts, Terraform, CloudFormation and Bicep for misconfigurations | |
+| `trivy_image_config` | Lint the config of an `oci_image_from_binary` image | |
+| `container_structure_test` | Typecheck an `oci_image_from_binary` image against its `structure_tests`, without a container runtime | |
+| `nixfmt` | Format Nix | `windows_x86_64`, `windows_arm64` |
+| `deadnix` | Lint Nix | `windows_arm64` |
+| `opa` | Format and typecheck Rego | |
+| `regal` | Lint Rego | |
+| `cue` | Format and typecheck CUE | |
+| `pkl` | Format and typecheck Pkl | |
+| `pkl_lsp` | Lint Pkl | |
+| `jsonnetfmt`, `jsonnet_lint` | Format and lint Jsonnet | |
+| `redocly` | Lint OpenAPI and AsyncAPI | |
+| `gplint` | Lint Gherkin | |
+| `notebook_outputs` | Lint Jupyter notebooks for stored outputs | |
+| `ast_grep` | Flag lint suppression comments such as `# noqa` and `eslint-disable` in CSS, JavaScript, JSON, Python, Ruby and TypeScript. Off by default. See [Block lint suppression comments](../../ast-grep.md) | |
+| `keep_sorted` | Lint `keep-sorted` blocks in text | |
+| `typos` | Spell check source, docs and text, file names included | |
+
+### Spelling
+
+`typos` accepts US and UK spelling. Add your own words to `typos.toml` at the workspace root. `--apply` fixes text but does not rename files.
+
+### TOML schemas with taplo
+
+`taplo` never downloads the schema that a remote `#:schema` line names. Check in a copy and bind it to the URL:
+
+```starlark
+load("@rules_dx//core:defs.bzl", "json_schema", "json_schemas")
+
+json_schema(
+    name = "security_schema",
+    src = "security.schema.json",
+    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json",
+)
+
+json_schemas(
+    name = "json_schemas",
+    schemas = [":security_schema"],
+)
+```
+
+List `:json_schemas` in the `aspect_hints` of the target that owns the TOML file. Without a copy, `dx typecheck` warns with `taplo/schema-offline` and does not validate the file.
+
+### Dockerfiles
+
+The shipped `hadolint` config turns inline ignores off, so `# hadolint ignore=` does not silence a finding. `hadolint` also fails on these patterns:
+
+| Rule | Pattern |
+| --- | --- |
+| `guard/reasonless_ignore` | `# hadolint ignore=` with no reason. If your own config allows ignores, write `# hadolint ignore=DL3008 # apt pins drift weekly` |
+| `guard/unpinned_image` | `FROM` an image without an `@sha256:` digest. `scratch` and earlier build stages pass |
+| `guard/tls_off` | `curl` or `wget` in `RUN` with certificate checks turned off |
+
+### Kubernetes
+
+The Kubernetes tools run on charts and on YAML files with top-level `apiVersion` and `kind` keys. `kubeconform` runs with `-strict`, so duplicate keys fail.
+
+### Terraform modules
+
+`trivy_config` and `terraform` typecheck follow local modules only. A `module` whose `source` is not a plain `./` or `../` path to files of the target gets a `dx/terraform-module-source` error, and the tools skip its directory. Copy the module into your repo and point `source` at it.
+
+A problem in a file of a dependency shows up on one of your files and names the other file.
+
+## Schema languages
+
+| Tool | Checks | Not on |
+| --- | --- | --- |
+| `buf` | Format, lint and typecheck (`buf build`) Protocol Buffers; [breaking changes](quality.md#breaking-protocol-buffers-changes) | |
+| `flatc` | Lint and typecheck FlatBuffers | |
+| `capnp` | Lint and typecheck Cap'n Proto | |
+| `thrift` | Lint and typecheck Thrift | |
+| `avro_tools` | Lint and typecheck Avro | |
+
+### FlatBuffers
+
+`flatc` lints each `flatbuffers_library`:
+
+```starlark
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_library")
+
+flatbuffers_library(
+    name = "order",
+    srcs = ["order.fbs"],
+    deps = ["//item"],
+)
+```
+
+List the libraries that your schemas include in `deps`. Otherwise the lint fails with `include '<path>' is outside the declared inputs of <schema>`.
+
+To catch breaking changes, compare a library with an older copy:
+
+```starlark
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_conform_test")
+
+flatbuffers_conform_test(
+    name = "order_conform_test",
+    baseline = "//api/v1:order",
+    library = ":order",
+)
+```
+
+`bazel test` then fails on a breaking change and prints the message from `flatc`. Set `root` and `baseline_root` when a library holds more than one schema.
+
+## Docs and markup
+
+| Tool | Checks | Not on |
+| --- | --- | --- |
+| `lychee` | Check links in Markdown, MDX, reStructuredText, AsciiDoc and HTML. External links need `dx lint --online` | |
+| `markdown_check` | Lint Markdown | |
+| `vale` | Lint prose in Markdown, AsciiDoc, reStructuredText | |
+| `typstyle` | Format Typst | |
+| `tinymist` | Lint Typst | |
+| `latexindent` | Format LaTeX | |
+| `chktex` | Lint LaTeX | |
+
+In the shipped `vale` config, findings of the `Dx` style are errors and the others are warnings. The `Dx` style reports markers such as `TODO`, placeholders and filler words.

@@ -462,7 +462,7 @@ mod tests {
         let scratch = workspace();
         let root = scratch.path();
         settled(root);
-        write(root, ".dx/local/other", "x").unwrap();
+        write(root, ".cache/dx/other", "x").unwrap();
         assert_eq!(stamp(root).read().as_deref(), Some(&b"clean\n"[..]));
     }
 
@@ -493,7 +493,7 @@ mod tests {
         let second = worktree(scratch.path(), "two", source.path());
         assert_eq!(stamp(&second).read().as_deref(), Some(&b"clean\n"[..]));
         assert!(
-            second.join(".dx/local/stamp").is_file(),
+            second.join(".cache/dx/stamp").is_file(),
             "the local stamp is seeded"
         );
     }
@@ -525,7 +525,7 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-resolve-shared-stamp-");
         let root = worktree(scratch.path(), "one", source.path());
         settled(&root);
-        assert!(root.join(".dx/local/stamp_stat_cache").is_file());
+        assert!(root.join(".cache/dx/stamp_stat_cache").is_file());
         let path = root.join("pkg/a.py");
         let modified = fs::metadata(&path).unwrap().modified().unwrap();
         fs::write(&path, "x = 2\n").unwrap();
@@ -535,7 +535,7 @@ mod tests {
             .unwrap()
             .set_modified(modified)
             .unwrap();
-        fs::remove_file(root.join(".dx/local/stamp")).unwrap();
+        fs::remove_file(root.join(".cache/dx/stamp")).unwrap();
         assert_eq!(stamp(&root).read(), None);
     }
 

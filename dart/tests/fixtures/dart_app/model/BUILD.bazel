@@ -2,21 +2,14 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//dart:defs.bzl", "dart_library", "dart_package_metadata")
 load("@rules_dx//dart/private:defs.bzl", "DART_COMPATIBLE_WITH")
 
+package(default_visibility = ["//dart/tests/fixtures/dart_app:__subpackages__"])
+
 dart_package_metadata(
     name = "pubspec-metadata",
     package_name = "model",
 )
 
 _PUBLIC = ["//visibility:public"]
-
-package(default_visibility = ["//dart/tests/fixtures/dart_app:__subpackages__"])
-
-exports_files(
-    glob([
-        "lib/**",
-    ]) + ["schema.json"] + ["BUILD.bazel"],
-    visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"],
-)
 
 genrule(
     name = "schema_g_dart",
@@ -39,7 +32,7 @@ dart_library(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

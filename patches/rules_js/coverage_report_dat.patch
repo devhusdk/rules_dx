@@ -1,4 +1,5 @@
 Upstream: aspect-build/rules_js#1806
+Why: `js_test` writes its coverage report to `COVERAGE_DIR` as a `.dat` file, the only name Bazel's own LCOV merger reads, so a test rule that wraps `js_test` and uses that merger reports coverage (upstream: aspect-build/rules_js#1806; drop when a rules_js release writes a `.dat` file)
 --- a/js/private/coverage/bundle/c8.js
 +++ b/js/private/coverage/bundle/c8.js
 @@ -4,7 +4,7 @@

@@ -1,4 +1,5 @@
 Upstream: held (bazelbuild/bazel-central-registry)
+Why: The overlay's packages default to a `package_metadata` with a `license` of the source's `COPYING` texts, so the source bundle of a prebuilt tool whose closure holds one of the module's targets carries the module's licence text (`docs/design/tool-prebuilts.md`) (held for bazelbuild/bazel-central-registry)
 diff -ruN a/BUILD.bazel b/BUILD.bazel
 --- a/BUILD.bazel
 +++ b/BUILD.bazel

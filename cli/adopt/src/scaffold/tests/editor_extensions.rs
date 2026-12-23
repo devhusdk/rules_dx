@@ -25,11 +25,11 @@ fn init_scaffold_covers_admitted_editors() {
     let parsed: Value = from_str(&settings.content).expect("valid JSON");
     assert_eq!(
         parsed["clangd.path"],
-        Value::from("${workspaceFolder}/.dx/local/bin/clangd")
+        Value::from("${workspaceFolder}/.cache/dx/bin/clangd")
     );
     assert_eq!(
         parsed["clangd.arguments"],
-        json!(["--compile-commands-dir=${workspaceFolder}/.dx/local/ide/cc"])
+        json!(["--compile-commands-dir=${workspaceFolder}/.cache/dx/ide/cc"])
     );
     assert_eq!(
         parsed["java.configuration.updateBuildConfiguration"],
@@ -157,7 +157,7 @@ fn extensions_read_the_config_dx_check_reads() {
     let base = editor_settings_value(&files, &EditorTools::default());
     assert_eq!(
         base["ruff.configuration"],
-        "${workspaceFolder}/.dx/local/config/ruff/base.toml"
+        "${workspaceFolder}/.cache/dx/config/ruff/base.toml"
     );
     let tools = EditorTools {
         eslint_config: "eslint.config.mjs".to_owned(),

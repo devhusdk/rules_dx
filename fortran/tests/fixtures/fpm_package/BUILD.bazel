@@ -1,0 +1,22 @@
+# gazelle:exclude src
+# gazelle:ignore
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//fortran:defs.bzl", "fortran_test")
+load("//fortran/private:defs.bzl", "fpm_package")
+
+fpm_package(
+    name = "fpm_package",
+)
+
+fortran_test(
+    name = "fpm_package_test",
+    srcs = ["fpm_package_test.f90"],
+    deps = [":fpm_package"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

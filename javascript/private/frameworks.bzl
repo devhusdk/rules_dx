@@ -170,7 +170,7 @@ def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, 
 def dx_framework_build(name, what, mnemonic, packages, srcs, config, node_modules, package_json = None, public = None, ssr_entry = None, deps = None, visibility = None, builder = "vite", **kwargs):
     """Builds a framework app into `<name>`, plus `<name>_ssr` when `ssr_entry` is set. `builder` is the vite_tool builder, `vite` or `astro`."""
     tags = kwargs.get("tags", [])
-    testonly = kwargs.get("testonly", False)
+    testonly = kwargs.get("testonly")
     compatible = kwargs.get("target_compatible_with", None)
     dist = name + "_dist"
     tool = _dx_framework_tool(name, tags, testonly)

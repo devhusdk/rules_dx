@@ -1,0 +1,72 @@
+name: tested-merge
+
+on:
+  workflow_call:
+    inputs:
+      number:
+        description: "Pull request to test together with main and merge."
+        type: number
+        required: true
+      sha:
+        description: "The commit that CI pushed as the head of the pull request. Any other head is not tested."
+        type: string
+        required: true
+    secrets:
+      BUILDBUDDY_API_KEY:
+        required: false
+      DX_UPDATE_APP_ID:
+        required: false
+      DX_UPDATE_APP_PRIVATE_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tested-merge
+  cancel-in-progress: false
+
+jobs:
+  first:
+    name: first round
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tested-merge-round.yml
+    with:
+      number: ${{ inputs.number }}
+      sha: ${{ inputs.sha }}
+      last: false
+    secrets:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      DX_UPDATE_APP_ID: ${{ secrets.DX_UPDATE_APP_ID }}
+      DX_UPDATE_APP_PRIVATE_KEY: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
+  second:
+    name: second round
+    needs: [first]
+    if: ${{ needs.first.outputs.main_moved == 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tested-merge-round.yml
+    with:
+      number: ${{ inputs.number }}
+      sha: ${{ needs.first.outputs.sha }}
+      last: false
+    secrets:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      DX_UPDATE_APP_ID: ${{ secrets.DX_UPDATE_APP_ID }}
+      DX_UPDATE_APP_PRIVATE_KEY: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
+  third:
+    name: third round
+    needs: [second]
+    if: ${{ needs.second.outputs.main_moved == 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tested-merge-round.yml
+    with:
+      number: ${{ inputs.number }}
+      sha: ${{ needs.second.outputs.sha }}
+      last: true
+    secrets:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      DX_UPDATE_APP_ID: ${{ secrets.DX_UPDATE_APP_ID }}
+      DX_UPDATE_APP_PRIVATE_KEY: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}

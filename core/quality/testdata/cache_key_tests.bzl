@@ -8,11 +8,11 @@ load("//core/quality:bundles.bzl", "format", "lint")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:real_core.bzl", "quality_execution_requirements")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
+load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
 load("//thrift:defs.bzl", "ThriftInfo")
 load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":exec_os.bzl", "ExecOsInfo")
 load(":request_args.bzl", "action_requests", "config_free", "quality_requests")
-load(":test_configs.bzl", "TEST_CONFIGS")
 
 visibility("private")
 
@@ -95,8 +95,26 @@ def _shard(plan, actions):
     tools = sorted([tool for request in action_requests(plan) for tool in request.doc["tools"]])
     return (execs, tools)
 
+def _runfiles_trees(action):
+    """Returns the runfiles trees an action stages, which only the tools it declares bring."""
+    return [f for f in action.inputs.to_list() if f.path.endswith(".runfiles")]
+
+def _check_plan_inputs(env, plan, parse, action, runtime):
+    """Checks the plan and parse leave the source binaries and runtime files they never open to the exec action and list every generated input of it but its tools' runfiles trees, so path mapping treats both alike."""
+    trees = _runfiles_trees(action)
+    staged = [f for f in action.inputs.to_list() if f not in trees]
+    plan_outputs = plan.outputs.to_list()
+    binaries = [config_free(tool["binary"]) for request in action_requests(plan) for tool in request.doc["tools"].values() if tool.get("binary")]
+    paths = {config_free(f.path): None for f in staged}
+    asserts.equals(env, [], [path for path in binaries if path not in paths], "%s does not stage the tools it launches" % action.mnemonic)
+    for step in [plan, parse]:
+        inputs = {f: None for f in step.inputs.to_list()}
+        asserts.equals(env, [], [f.path for f in staged if not f.is_source and f not in inputs and f not in plan_outputs and f.owner != _EXEC_BINARY], "%s stages generated files its %s does not list" % (action.mnemonic, step.mnemonic))
+        asserts.equals(env, [], [f.path for f in inputs if f.is_source and (f.path in binaries or [marker for marker in runtime if marker in f.basename])], "the %s of %s stages tool files it never opens" % (step.mnemonic, action.mnemonic))
+        asserts.equals(env, [], [f.path for f in trees if f in inputs], "%s declares the tools of %s, so its worker serves no other tool" % (step.mnemonic, action.mnemonic))
+
 def _exec_key_impl(ctx):
-    """Checks a split shard's exec action keys on its plans and quality_exec, never on the request, the runner, its adapters or cli crates."""
+    """Checks a split shard's exec action keys on its plans and quality_exec, never on the request, the runner, its adapters or cli crates, its plan on no tool file it only names, and its plan and parse on none of the tools it launches."""
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
     actions = target.actions
@@ -134,9 +152,12 @@ def _exec_key_impl(ctx):
                 for reader in readers:
                     names_read = _basenames(reader.inputs)
                     asserts.true(env, capture.replace("-capture.json", "-parse-plan.json") in names_read, "the parse of %s reads no parse plan" % capture)
+                    _check_plan_inputs(env, plan, reader, action, getattr(ctx.attr, "runtime", []))
                     asserts.equals(env, [], [n for n in names_read if n.endswith("-plan.json") and not n.endswith("-parse-plan.json")], "the parse of %s reads an exec plan" % capture)
             for marker in getattr(ctx.attr, "runtime", []):
                 asserts.true(env, len([n for n in names if marker in n]) > 0, "%s does not stage the tool runtime file %s" % (action.mnemonic, marker))
+            for marker in getattr(ctx.attr, "unused", []):
+                asserts.equals(env, [], [n for n in names if marker in n], "%s stages toolchain files its tool never loads" % action.mnemonic)
     return analysistest.end(env)
 
 quality_exec_key_test = analysistest.make(
@@ -154,12 +175,13 @@ quality_exec_key_family_test = analysistest.make(
 def _default_exec_key_test(aspect):
     """Makes an exec key test for one family aspect under the default workspace policy, which keeps every family capability on.
 
-    runtime names basename fragments of tool runtime files the exec action must stage.
+    runtime names basename fragments of tool runtime files the exec action must stage, unused those it must not.
     """
     return analysistest.make(
         _exec_key_impl,
         attrs = {
             "runtime": attr.string_list(),
+            "unused": attr.string_list(),
             "windows_arm64_exec_skipped": attr.bool(doc = "Whether a Windows arm64 execution platform skips the shard because its tool has no windows_arm64 build."),
             "_exec_os": attr.label(cfg = "exec", default = Label("//core/quality/testdata:exec_os"), providers = [ExecOsInfo]),
         },
@@ -213,7 +235,7 @@ quality_typecheck_split_rego_test = _typecheck_split_test(real_rego_typecheck_as
 quality_typecheck_split_terraform_test = _typecheck_split_test(real_terraform_typecheck_aspect, _typecheck_policy("terraform"))
 
 def _parse_inputs_impl(ctx):
-    """Checks the parse action lists every resolve file and resolve list the exec action stages, as the parse reads them to replay the full runner."""
+    """Checks the parse action lists every resolve file and resolve list the exec action stages, as the parse reads them to place findings."""
     env = analysistest.begin(ctx)
     actions = analysistest.target_under_test(env).actions
     parses = [a for a in actions if a.mnemonic == "DxQualityParse"]
@@ -234,7 +256,7 @@ quality_parse_inputs_capnp_test = analysistest.make(
 )
 
 def _plan_tool_files_impl(ctx):
-    """Checks the plan and parse actions list every tool file the request stages, as both read them outside the sandbox."""
+    """Checks the plan and parse actions list every tool file the request stages, as the plan reads them and a delegated stage names its reports among them."""
     env = analysistest.begin(ctx)
     actions = analysistest.target_under_test(env).actions
     plans = [a for a in actions if a.mnemonic == "DxQualityPlan"]
@@ -255,7 +277,7 @@ def _plan_tool_files_impl(ctx):
     asserts.true(env, len(parses) > 0, "no parse action")
     for parse in parses:
         parsed = [config_free(f.path) for f in parse.inputs.to_list()]
-        asserts.equals(env, [], [path for path in staged if path not in parsed], "parse does not list the tool files it reads")
+        asserts.equals(env, [], [path for path in staged if path not in parsed], "parse does not list the tool files a plan can name")
     return analysistest.end(env)
 
 def _plan_tool_files_test(aspect, config):

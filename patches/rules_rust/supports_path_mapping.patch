@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_rust#4554, bazelbuild/rules_rust#4526, bazelbuild/rules_rust#4565, hermeticbuild/rules_rust#187, hermeticbuild/rules_rust#190
+Why: Rustc, Clippy, Rustdoc and the rust-analyzer env file advertise `supports-path-mapping` again when `--@rules_rust//rust/settings:cc_common_supports_path_mapping` is set, for a Bazel that maps `cc_common` strings (bazelbuild/bazel#30789), as the pinned fork does. An action whose `LIB` names a generated directory, such as the source-built libc++ of clang-cl, stays unmapped because a toolchain rule formatted that string itself. The rules_dx Rust setup flags set it; the flag has `scope = "universal"` so exec-configured crates see it too. The flag files of a build script name its `OUT_DIR` and `CARGO_MANIFEST_DIR` relative to themselves, and `process_wrapper` resolves them where it reads the file, so a link search path into one, such as the import library of `windows_aarch64_msvc`, is mapped too, and neither the flag files nor the Rustc command line of a dependent names a configuration. A `$(execpath)` in `rustc_flags` or `rustc_env` turns mapping off only when it expands to a file in the output tree, so the `CARGO_MANIFEST_PATH` of `Cargo.toml` that rules_rs gives every crate keeps third-party crates mapped, and a crate built in several configurations of one platform is one cache entry. Those two parts are hermeticbuild/rules_rust#190, which covers `OUT_DIR` only, and bazelbuild/rules_rust#4565. Drop the patch when a rules_rs release has all four pull requests
 The build script part (hermeticbuild/rules_rust#190): the runner writes paths into the build script's OUT_DIR and its .crf directory (CARGO_MANIFEST_DIR) as ${arg_file_dir}/<directory>, relative to the flag file that names them, and process_wrapper replaces the token with the directory it reads the file from. Path mapped consumers find the directories, and neither the flag file nor the Rustc command line names a configuration. The location expansion part (bazelbuild/rules_rust#4565, hermeticbuild/rules_rust#187): a target stays mapped unless an expanded rustc_flags element or rustc_env value names a file in the output tree, so the $(execpath :Cargo.toml) that rules_rs gives every crate's CARGO_MANIFEST_PATH no longer turns path mapping off for every third-party crate.
 diff --git a/cargo/private/cargo_build_script_runner/bin.rs b/cargo/private/cargo_build_script_runner/bin.rs
 --- a/cargo/private/cargo_build_script_runner/bin.rs
@@ -428,7 +429,7 @@ diff --git a/rust/private/rustdoc_test.bzl b/rust/private/rustdoc_test.bzl
 diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
 --- a/rust/private/toolchain.bzl
 +++ b/rust/private/toolchain.bzl
-@@ -691,6 +691,7 @@ def _rust_toolchain_impl(ctx):
+@@ -692,6 +692,7 @@ def _rust_toolchain_impl(ctx):
          _experimental_use_cc_common_link = _experimental_use_cc_common_link(ctx),
          _experimental_use_global_allocator = experimental_use_global_allocator,
          _skip_fission_for_rust = ctx.attr._skip_fission_for_rust[BuildSettingInfo].value,
@@ -436,7 +437,7 @@ diff --git a/rust/private/toolchain.bzl b/rust/private/toolchain.bzl
          _experimental_use_coverage_metadata_files = ctx.attr._experimental_use_coverage_metadata_files[BuildSettingInfo].value,
          _toolchain_generated_sysroot = ctx.attr._toolchain_generated_sysroot[BuildSettingInfo].value,
          _incompatible_do_not_include_data_in_compile_data = ctx.attr._incompatible_do_not_include_data_in_compile_data[IncompatibleFlagInfo].enabled,
-@@ -977,6 +978,9 @@ rust_toolchain = rule(
+@@ -978,6 +979,9 @@ rust_toolchain = rule(
              doc = "The version of the Rust compiler (e.g. `1.94.1`).",
              default = "",
          ),

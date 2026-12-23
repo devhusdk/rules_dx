@@ -90,6 +90,22 @@ fn check(files: &[String]) -> io::Result<i32> {
     Ok(code)
 }
 
+fn append(files: &[String]) -> io::Result<i32> {
+    let mut refused = files.len() > 1;
+    for file in files {
+        refused |= fs::read_to_string(file)?.contains("refused");
+    }
+    let _written = rewrite(files, |text| format!("{text}!"))?;
+    Ok(if refused { 2i32 } else { 0i32 })
+}
+
+fn binary(files: &[String]) -> io::Result<i32> {
+    for file in files {
+        fs::write(file, [0xFF])?;
+    }
+    Ok(0)
+}
+
 fn run(args: &[String]) -> io::Result<i32> {
     let Some((mode, files)) = args.split_first() else {
         return Ok(64);
@@ -98,6 +114,14 @@ fn run(args: &[String]) -> io::Result<i32> {
         "check" => check(files),
         "single" if files.len() > 1 => Ok(2),
         "upper" | "single" => rewrite(files, str::to_ascii_uppercase),
+        "append" => append(files),
+        "binary" => binary(files),
+        "delete" => {
+            for file in files {
+                fs::remove_file(file)?;
+            }
+            Ok(0)
+        }
         "noisy" => {
             writeln!(io::stderr(), "warning: noisy")?;
             rewrite(files, str::to_ascii_uppercase)
@@ -116,10 +140,27 @@ fn run(args: &[String]) -> io::Result<i32> {
             Ok(70)
         }
         "abort" => process::abort(),
+        "killed" => Ok(137),
+        "panic" | "fatal" | "quote" => {
+            let trace = match mode.as_str() {
+                "panic" => "panic: boom\n\ngoroutine 1 [running]:\nmain.main()",
+                "fatal" => "fatal error: out of memory\n\nruntime stack:\nruntime.throw()",
+                _ => "a.toml:1:1: bad comment\ngoroutine 1 [running]:\nruntime stack:",
+            };
+            writeln!(io::stderr(), "{trace}")?;
+            Ok(2)
+        }
         "jvm" => {
             writeln!(
                 io::stdout(),
                 "Error occurred during initialization of VM\nUnable to load lib/modules"
+            )?;
+            Ok(1)
+        }
+        "launcher" => {
+            writeln!(
+                io::stderr(),
+                "Error: Could not find or load main class org.apache.avro.tool.Main"
             )?;
             Ok(1)
         }

@@ -75,7 +75,7 @@ pub(crate) fn pypi_main_checked(
     };
     let checked = pypi_check_pair(&wheel, sdist.as_deref()).and_then(|(project, version)| {
         if mode == ApiCheckMode::Off {
-            return Ok(());
+            return Ok(version);
         }
         let griffe = if api.griffe_rloc.is_empty() {
             None
@@ -93,10 +93,11 @@ pub(crate) fn pypi_main_checked(
             )?,
             None => Outcome::Skipped("griffe is not available".to_owned()),
         };
-        conclude("pypi_deploy", mode, &version, outcome).map_err(PypiError::ApiCheck)
+        conclude("pypi_deploy", mode, &version, outcome).map_err(PypiError::ApiCheck)?;
+        Ok(version)
     });
-    match checked {
-        Ok(()) => {}
+    let version = match checked {
+        Ok(version) => version,
         Err(PypiError::ApiCheck(error)) => {
             drop(writeln!(io::stderr(), "{error}"));
             return 1;
@@ -105,10 +106,12 @@ pub(crate) fn pypi_main_checked(
             drop(writeln!(io::stderr(), "pypi_deploy: {error}"));
             return 1;
         }
-    }
+    };
     if OwnerGate::requested(|key: &str| env.or_empty(key)) {
-        if let Err(error) = PYPI_GATE.authorize(|key: &str| env.or_empty(key)) {
-            drop(writeln!(io::stderr(), "{error}"));
+        if PYPI_GATE
+            .live_secrets(|key: &str| env.or_empty(key), Some(&version))
+            .is_none()
+        {
             return 1;
         }
         let credentials = pypi_credentials(pypi_auth(|key: &str| env.or_empty(key)), || {

@@ -196,16 +196,100 @@ mod tests {
     }
 
     #[test]
-    fn rejects_an_unparsable_license_through_the_spdx_crate() {
+    fn a_document_that_does_not_vouch_for_its_artifact_is_refused() {
+        type Break = fn(&mut SpdxDocument);
         let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
-        let mut doc = document("artifact.bin", digest);
-        doc.packages[0].license_concluded = "MIT AND".to_owned();
-        let err = document_error(&doc, "artifact.bin", digest).expect_err("bad expression");
-        assert!(matches!(err, SpdxError::License(_)), "{err:?}");
-        assert!(err.to_string().contains("licenseConcluded"), "got {err}");
-        doc.packages[0].license_concluded = "MIT".to_owned();
-        doc.packages[0].license_declared = NOASSERTION.to_owned();
-        document_error(&doc, "artifact.bin", digest).unwrap();
+        let no_package = || SpdxError::NoPackage {
+            digest: digest.to_owned(),
+        };
+        let package_digest = || SpdxError::PackageDigest {
+            digest: digest.to_owned(),
+            package: "dx".to_owned(),
+        };
+        let cases: [(&str, Break, SpdxError); 9] = [
+            (
+                "another SPDX version",
+                |doc| doc.version = "SPDX-2.2".to_owned(),
+                SpdxError::Version,
+            ),
+            (
+                "another document id",
+                |doc| doc.id = "SPDXRef-Other".to_owned(),
+                SpdxError::DocumentId,
+            ),
+            (
+                "a package without a name",
+                |doc| doc.packages.push(SpdxPackage::default()),
+                SpdxError::UnnamedPackage,
+            ),
+            ("no package", |doc| doc.packages.clear(), no_package()),
+            (
+                "a package of another build",
+                |doc| doc.packages[0].external_refs = vec![purl("dx", "0")],
+                no_package(),
+            ),
+            (
+                "a purl of another package",
+                |doc| {
+                    let own = doc.files[0].checksums[0].value.clone();
+                    doc.packages[0].external_refs = vec![purl("other", &own)];
+                },
+                no_package(),
+            ),
+            (
+                "a reference that is no purl",
+                |doc| doc.packages[0].external_refs[0].ref_type = "cpe23Type".to_owned(),
+                no_package(),
+            ),
+            (
+                "a package checksum of other bytes",
+                |doc| doc.packages[0].checksums = vec![checksum("0")],
+                package_digest(),
+            ),
+            (
+                "a package without a checksum",
+                |doc| doc.packages[0].checksums.clear(),
+                package_digest(),
+            ),
+        ];
+        for (name, spoil, expected) in cases {
+            let mut doc = document("artifact.bin", digest);
+            spoil(&mut doc);
+            assert_eq!(
+                document_error(&doc, "artifact.bin", digest),
+                Err(expected),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unparsable_license_is_refused_in_every_field() {
+        type Break = fn(&mut SpdxDocument);
+        let digest = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
+        let cases: [(&str, Break); 3] = [
+            ("dataLicense", |doc| {
+                doc.data_license = "MIT AND".to_owned();
+            }),
+            ("licenseConcluded", |doc| {
+                doc.packages[0].license_concluded = "MIT AND".to_owned();
+            }),
+            ("licenseDeclared", |doc| {
+                doc.packages[0].license_declared = "MIT AND".to_owned();
+            }),
+        ];
+        for (field, spoil) in cases {
+            let mut doc = document("artifact.bin", digest);
+            spoil(&mut doc);
+            let error = document_error(&doc, "artifact.bin", digest).expect_err(field);
+            assert!(
+                matches!(&error, SpdxError::License(text) if text.contains(field)),
+                "{field}: {error:?}"
+            );
+        }
+        let mut undeclared = document("artifact.bin", digest);
+        undeclared.packages[0].license_declared = NOASSERTION.to_owned();
+        document_error(&undeclared, "artifact.bin", digest).expect("no license is asserted");
     }
 
     #[test]

@@ -1,7 +1,7 @@
 use serde::Deserialize;
 
-use quality_finding::common::{FileFinding, ParseError, code_name, known, point};
-use quality_finding::{ColumnEncoding, Finding, ToolSeverity};
+use quality_finding::common::{FileFinding, ParseError, code_name, finding, known};
+use quality_finding::{ColumnEncoding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
 struct MarkdownLine {
@@ -56,21 +56,18 @@ pub fn parse_markdown_findings(
             });
         }
         let checked = known(TOOL, files, &parsed.path)?;
-        let (start, end) = point(parsed.line, 1);
-        findings.push(FileFinding {
-            file: checked.to_owned(),
-            finding: Finding {
-                tool_id: TOOL.to_owned(),
-                rule_id: parsed.kind,
-                message: parsed.message,
-                severity: ToolSeverity::Error,
-                start,
-                end,
-                suggestions: Vec::new(),
-                encoding: ColumnEncoding::Scalars,
-                related: Vec::new(),
+        findings.push(finding(
+            TOOL,
+            checked,
+            parsed.kind,
+            parsed.message,
+            ToolSeverity::Error,
+            TextPosition {
+                line: parsed.line,
+                column: 1,
             },
-        });
+            ColumnEncoding::Scalars,
+        ));
     }
     Ok(findings)
 }
@@ -78,7 +75,6 @@ pub fn parse_markdown_findings(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use quality_finding::TextPosition;
 
     #[test]
     fn markdown_parses_workspace_keyed_findings() {

@@ -169,26 +169,28 @@ rust_library(
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
+        "//cli/path_core:dx_path_core",
         "//cli/path_resolve:dx_path_resolve",
-        "//cli/portable_name:dx_portable_name",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",
+        "//core/quality/portable_name:dx_portable_name",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
-rust_binary(
+subcommand_binary(
     name = "deploy_tool",
-    srcs = ["src/bin_deploy_tool.rs"],
-    crate_name = "deploy_tool",
-    crate_root = "src/bin_deploy_tool.rs",
-    visibility = ["//visibility:public"],
-    deps = [":dx_deploy_tools"],
+    args_as = "named",
+    entry = "dx_deploy_tools::deploy_tool_main",
+    lib = ":dx_deploy_tools",
+    stderr = "deploy_tool: DX_DEPLOY_CONFIG not set",
 )
 
 binary_exit_test(
     name = "deploy_tool_exit_test",
     args = [
+        "deploy_tool",
         "--bogus",
     ],
     binary = ":deploy_tool",
@@ -224,6 +226,32 @@ rust_test(
     deps = [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+    ],
+)
+
+rust_test(
+    name = "pub_flutter_api_test",
+    size = "small",
+    srcs = ["pub_flutter_api_test.rs"],
+    crate_name = "pub_flutter_api_test",
+    data = [
+        "//deploy/tests/fixtures/pub_package:dx_pub_flutter_fixture_config",
+        "@dx_prebuilt//dx:deploy_tool",
+    ],
+    env = {
+        "DX_DEPLOY_TOOL": "$(rlocationpath @dx_prebuilt//dx:deploy_tool)",
+        "DX_PUB_CONFIG": "$(rlocationpath //deploy/tests/fixtures/pub_package:dx_pub_flutter_fixture_config)",
+    },
+    tags = ["block-network"],
+    target_compatible_with = select({
+        "//core/platforms:flutter": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    deps = [
+        "//cli/archive:dx_archive",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -301,6 +329,7 @@ rust_test(
         "src/crates/registry.rs",
         "src/crates/tests/api_check.rs",
         "src/crates/tests/cargo.rs",
+        "src/crates/tests/deploy.rs",
         "src/crates/tests/manifest.rs",
         "src/crates/tests/mod.rs",
         "src/crates/tests/registry.rs",
@@ -454,13 +483,15 @@ rust_test(
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
+        "//cli/path_core:dx_path_core",
         "//cli/path_resolve:dx_path_resolve",
-        "//cli/portable_name:dx_portable_name",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
         "//cli/semver:dx_semver",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/portable_name:dx_portable_name",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing:dx_testing",
     ],
 )
@@ -1215,7 +1246,7 @@ pypi_deploy(
 
 deploy_verify_test(
     name = "pypi_native_verify",
-    data = ["//cli/update:python_files"],
+    data = ["//python:interpreter_files"],
     files = {
         "DX_NATIVE_CONFIG": ":dx_native_probe_config",
         "DX_NATIVE_NOCORE_CONFIG": ":native_probe_nocore_config",
@@ -1223,7 +1254,7 @@ deploy_verify_test(
         "DX_NATIVE_PROG": ":dx_native_probe",
         "DX_NATIVE_WRONGABI_CONFIG": ":native_probe_wrongabi_config",
         "DX_NATIVE_WRONGABI_PROG": ":native_probe_wrongabi",
-        "DX_PYPI_PYTHON": "//cli/update:python_interpreter",
+        "DX_PYPI_PYTHON": "//python:interpreter",
         "DX_PYPI_UV": "@dx_tools//:uv",
     },
     mode = "pypi_native",
@@ -1261,13 +1292,13 @@ pypi_deploy(
 
 deploy_verify_test(
     name = "pypi_native_msvc_verify",
-    data = ["//cli/update:python_files"],
+    data = ["//python:interpreter_files"],
     files = {
         "DX_ARCHIVER": "@dx_prebuilt//dx:archiver",
         "DX_MSVC_CONFIG": ":native_probe_msvc_config",
         "DX_MSVC_NOTICE": "//deploy/private/native_probe/dx_native_probe:msvc_vcruntime_notice",
         "DX_MSVC_PROG": ":native_probe_msvc",
-        "DX_PYPI_PYTHON": "//cli/update:python_interpreter",
+        "DX_PYPI_PYTHON": "//python:interpreter",
         "DX_PYPI_UV": "@dx_tools//:uv",
     },
     mode = "pypi_native_msvc",
@@ -1320,14 +1351,14 @@ pypi_deploy(
 
 deploy_verify_test(
     name = "pypi_native_linked_verify",
-    data = ["//cli/update:python_files"],
+    data = ["//python:interpreter_files"],
     files = {
         "DX_LINKED_CONFIG": ":native_probe_linked_config",
         "DX_LINKED_NOTICE": "//deploy/private/native_probe/dx_native_probe:dx_probe_helper_notice",
         "DX_LINKED_PROG": ":native_probe_linked",
         "DX_NOLIB_CONFIG": ":native_probe_nolib_config",
         "DX_NOLIB_PROG": ":native_probe_nolib",
-        "DX_PYPI_PYTHON": "//cli/update:python_interpreter",
+        "DX_PYPI_PYTHON": "//python:interpreter",
         "DX_PYPI_UV": "@dx_tools//:uv",
     },
     mode = "pypi_native_linked",
@@ -1337,13 +1368,13 @@ deploy_verify_test(
 
 deploy_verify_test(
     name = "pypi_probe_verify",
-    data = ["//cli/update:python_files"],
+    data = ["//python:interpreter_files"],
     files = {
         "DX_PYPI_CONFIG": ":dx_pypi_probe_config",
         "DX_PYPI_MISMATCH_CONFIG": ":pypi_probe_mismatch_config",
         "DX_PYPI_MISMATCH_PROG": ":pypi_probe_mismatch",
         "DX_PYPI_PROG": ":dx_pypi_probe",
-        "DX_PYPI_PYTHON": "//cli/update:python_interpreter",
+        "DX_PYPI_PYTHON": "//python:interpreter",
         "DX_PYPI_RENAMED_CONFIG": ":pypi_probe_release_config",
         "DX_PYPI_RENAMED_PROG": ":pypi_probe_release",
         "DX_PYPI_UV": "@dx_tools//:uv",
@@ -1513,6 +1544,7 @@ crates_config_content_tests(name = "crates_config_content")
 
 rubygems_deploy(
     name = "rubygems_demo",
+    testonly = True,
     gem = "//deploy/tests/fixtures/ruby_gem:rubygems_demo_gem",
 )
 
@@ -1530,6 +1562,7 @@ deploy_verify_test(
 
 hex_deploy(
     name = "hex_demo",
+    testonly = True,
     srcs = ["//deploy/tests/fixtures/hex_package"],
 )
 
@@ -1837,7 +1870,8 @@ octopus_deploy(
 octopus_unit_tests(name = "octopus_unit")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    json_srcs = ["npm_demo/package.json"],
     starlark_srcs = [
         "BUILD.bazel",
         "archive.bzl",
@@ -1935,6 +1969,7 @@ real_source_target(
         "verify_test.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
 )
 
 real_source_target(
@@ -1944,18 +1979,6 @@ real_source_target(
         "pypi_probe/dx_pypi_probe/__main__.py",
     ],
     tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_json",
-    json_srcs = ["npm_demo/package.json"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(name = "module_srcs")

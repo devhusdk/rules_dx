@@ -1,3 +1,4 @@
+use core::fmt::Display;
 use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::Ecosystem;
@@ -69,6 +70,10 @@ impl<'tree> Wiring<'tree> {
     }
 }
 
+pub(super) fn unread(what: &str, error: &dyn Display) -> String {
+    format!("{what} not read; fix this, then run dx generate --apply again: {error}")
+}
+
 pub(super) fn wire_module<'tree>(
     request: &GenerateRequest,
     env: &mut Env<'tree>,
@@ -84,14 +89,18 @@ pub(super) fn wire_module<'tree>(
     let unlocked = match dx_adopt::unlocked_manifests(workspace) {
         Ok(unlocked) => unlocked,
         Err(error) => {
-            wiring.failed(env.err, format!("lock hubs not read: {error}"));
+            wiring.failed(env.err, unread("lock hubs", &error));
             return (wiring, None);
         }
     };
     let mut seeded_cargo = false;
     for manifest in &unlocked {
         let lock = lock_for(manifest);
-        if !apply {
+        let failure = resolver_hub(manifest)
+            .and_then(|hub| dependency_sets::resolver_applies(workspace, hub, ".").err());
+        if let Some(error) = failure {
+            wiring.failed(env.err, unread(manifest, &error));
+        } else if !apply {
             wiring.pending(
                 env.err,
                 format!("would create {lock}; run dx generate --apply"),
@@ -130,10 +139,14 @@ pub(super) fn wire_module<'tree>(
         "stanzas for the lock files at the root",
         hubs,
     );
-    seed_cargo_builds(env.tree, apply, env.err, &mut wiring);
+    let unread_locks = seed_cargo_builds(env.tree, apply, env.err, &mut wiring);
     wire_pnpm_settings(env.tree, apply, env.err, &mut wiring);
     wire_avro_cpp(env.tree, apply, env.err, &mut wiring);
-    if seeded_cargo {
+    if seeded_cargo
+        && !unread_locks
+            .iter()
+            .any(|lock| lock == Ecosystem::Cargo.lockfile())
+    {
         fill_cargo_lock(request, env, &mut wiring);
     }
     (wiring, Some(unlocked))
@@ -144,12 +157,22 @@ pub(super) fn seed_cargo_builds(
     apply: bool,
     err: &mut dyn Write,
     wiring: &mut Wiring<'_>,
-) {
+) -> Vec<String> {
     let workspace = tree.root();
-    for dir in dependency_sets::unbuilt_cargo_packages(tree) {
-        if dir == "." {
-            continue;
-        }
+    let mut unread_locks = Vec::new();
+    let Ok(packages) = dependency_sets::unbuilt_cargo_packages(tree) else {
+        return unread_locks;
+    };
+    for package in packages {
+        let dir = match package {
+            Ok(dir) if dir == "." => continue,
+            Ok(dir) => dir,
+            Err(broken) => {
+                wiring.failed(err, unread("Cargo packages", &broken.error));
+                unread_locks.extend(broken.locks);
+                continue;
+            }
+        };
         let build = format!("{dir}/BUILD.bazel");
         if !apply {
             wiring.pending(
@@ -162,6 +185,7 @@ pub(super) fn seed_cargo_builds(
             wiring.info(err, format!("wrote {build}"));
         }
     }
+    unread_locks
 }
 
 pub(super) fn wire_pnpm_settings(
@@ -174,7 +198,7 @@ pub(super) fn wire_pnpm_settings(
     let paths = match dx_adopt::plan_pnpm_settings(tree) {
         Ok(paths) => paths,
         Err(error) => {
-            wiring.failed(err, format!("pnpm settings not planned: {error}"));
+            wiring.failed(err, unread("pnpm settings", &error));
             return;
         }
     };

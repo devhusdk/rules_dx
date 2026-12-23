@@ -1,0 +1,56 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core:platform_key.bzl", "on_aarch64")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//:__subpackages__"])
+
+exports_files([
+    "pins.json",
+    "repo.bzl",
+])
+
+alias(
+    name = "git",
+    actual = on_aarch64(
+        "@dx_git__windows_arm64//:git",
+        "@dx_git__windows_x86_64//:git",
+    ),
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+alias(
+    name = "files",
+    actual = on_aarch64(
+        "@dx_git__windows_arm64//:files",
+        "@dx_git__windows_x86_64//:files",
+    ),
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
+rust_test(
+    name = "imports_test",
+    size = "small",
+    srcs = ["imports_test.rs"],
+    crate_name = "imports_test",
+    crate_root = "imports_test.rs",
+    data = [":files"],
+    env = {"DX_GIT_FILES": "$(rlocationpaths :files)"},
+    target_compatible_with = ["@platforms//os:windows"],
+    deps = [
+        "//cli/binfmt:dx_binfmt",
+        "//deploy/private:dx_deploy_tools",
+        "//tools/testing:dx_testing",
+    ],
+)
+
+module_srcs(name = "module_srcs")
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "repo.bzl",
+    ],
+    tags = ["corpus"],
+)

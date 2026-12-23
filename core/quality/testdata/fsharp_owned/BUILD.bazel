@@ -19,7 +19,6 @@ exports_files(
 
 quality_family(
     name = "fsharp_family",
-    disabled = ["audit"],
     family_id = "fsharp",
     format = ["fantomas"],
     lint = ["fsharplint"],

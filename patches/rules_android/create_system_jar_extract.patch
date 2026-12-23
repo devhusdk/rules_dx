@@ -1,4 +1,5 @@
 Upstream: bazelbuild/rules_android#541
+Why: `create_system.sh` extracts the core jar with the Java runtime's own `jar` tool instead of the host `unzip`, so `android_system` builds on hosts without `unzip`, such as Windows.
 --- a/tools/jdk/BUILD
 +++ b/tools/jdk/BUILD
 @@ -39,9 +39,6 @@

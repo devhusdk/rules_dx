@@ -11,7 +11,8 @@ use crate::{
     assert_exit_code, assert_success, assert_valid_json, copy_tree, expect_absent, expect_contains,
     fake_generate_bazel_path, for_each_parallel, forking, holding, parse_rootpaths, process_probe,
     read, read_json, resolve_runfiles, rlocation, rlocation_key, rules_dx_source, rules_dx_version,
-    run, snapshot_diff, starlark_const, wait_armed, workflow_paths, write, write_at, write_json,
+    run, runfiles_manifest, snapshot_diff, starlark_const, wait_armed, workflow_paths, write,
+    write_at, write_json,
 };
 #[cfg(unix)]
 use core::fmt::Write as _;
@@ -118,6 +119,7 @@ fn a_manifest_resolves_escaped_keys() {
         assert_eq!(read(&resolve_runfiles("pkg/a b.txt")), "spaced\n");
         assert_eq!(read(&resolve_runfiles("pkg/c\nd")), "escaped\n");
         assert_eq!(read(&resolve_runfiles("_main/pkg/plain.txt")), "plain\n");
+        assert_eq!(runfiles_manifest(), read(&dir.join("MANIFEST")));
         let raw = rlocation("_main/pkg/a\\sb.txt").expect_err("an escape is not a key");
         assert_eq!(
             raw.to_string(),
@@ -279,14 +281,12 @@ fn an_update_without_a_checkout_fails_and_names_the_staged_file() {
     perms.set_readonly(true);
     fs::set_permissions(&golden, perms).expect("read-only golden");
     let out = dir.path().join("out");
-    let nogit = dir.path().join("nogit");
     in_child(
         "tests::an_update_without_a_checkout_fails_and_names_the_staged_file",
         dir.path(),
         &[
             ("UPDATE_EXPECT", Path::new("1")),
             ("TEST_UNDECLARED_OUTPUTS_DIR", &out),
-            ("GIT_DIR", &nogit),
         ],
     );
 }
@@ -360,7 +360,7 @@ fn copy_tree_copies_nested_files_and_makes_read_only_ones_writable() {
             .permissions()
             .readonly()
     );
-    dx_os_sys_core::fs::make_writable(&from);
+    dx_tool_sys::fs::make_writable(&from);
 }
 
 #[test]

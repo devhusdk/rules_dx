@@ -1,6 +1,6 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//haskell/private/toolchain:pins.bzl", "GHC_VERSION")
+load("//haskell/private/toolchain:pins.bzl", "lock_ghc")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
@@ -16,7 +16,7 @@ exports_files([
 write_file(
     name = "ghc_version_file",
     out = "ghc_version",
-    content = [GHC_VERSION],
+    content = [lock_ghc()],
 )
 
 toolchain_type(
@@ -75,23 +75,17 @@ alias(
 ]
 
 real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-        "extensions.bzl",
-    ],
-    tags = ["corpus"],
-    visibility = ["//:__subpackages__"],
-)
-
-real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_siblings = [
         "//docs:cli/commands/quality.md",
         "//haskell/tests/fixtures/haskell_app:README.md",
     ],
     markdown_srcs = ["README.md"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+        "extensions.bzl",
+    ],
     tags = ["corpus"],
     visibility = ["//:__subpackages__"],
 )

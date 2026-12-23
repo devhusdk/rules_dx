@@ -234,6 +234,23 @@ fn a_declared_switch_on_the_call_that_sets_it_is_not_a_loss() {
 }
 
 #[test]
+fn a_declared_bazel_move_is_not_a_loss() {
+    let restarts = || {
+        observe(
+            ["bazel", "mod", "deps"].map(OsStr::new).into_iter(),
+            b"Killing running server because it is using another version of Bazel (8.4.2).\n",
+        );
+        recorded()
+            .iter()
+            .filter(|loss| loss.event.detail == OTHER_BAZEL)
+            .count()
+    };
+    assert_eq!(restarts(), 1);
+    expect_other_bazel();
+    assert_eq!(restarts(), 1);
+}
+
+#[test]
 fn switching_between_coverage_and_plain_runs_is_not_a_loss() {
     let discarded = |argv: &[&str], stderr: &str| {
         observe(argv.iter().map(OsStr::new), stderr.as_bytes());

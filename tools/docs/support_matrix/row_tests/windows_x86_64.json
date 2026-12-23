@@ -58,47 +58,5 @@
   "//tools/testing/consumer:svelte_consumer_test": [],
   "//tools/testing/consumer:typescript_consumer_test": [],
   "//tools/testing/consumer:vue_consumer_test": [],
-  "//tools/testing/consumer:zig_consumer_test": [],
-  "//tools/testing/hermetic:cpp_rust": [
-    "hermetic-consumer",
-    "hermetic-qualification",
-    "manual",
-    "no-coverage",
-    "no-sandbox",
-    "requires-network",
-    "resources:nested_bazel:1"
-  ],
-  "//tools/testing/hermetic:dart": [
-    "hermetic-golden"
-  ],
-  "//tools/testing/hermetic:flutter": [
-    "hermetic-golden"
-  ],
-  "//tools/testing/hermetic:lua": [
-    "hermetic-golden"
-  ],
-  "//tools/testing/hermetic:msix": [
-    "hermetic-golden"
-  ],
-  "//tools/testing/hermetic:ocaml": [
-    "hermetic-golden"
-  ],
-  "//tools/testing/hermetic:perl": [
-    "hermetic-golden"
-  ],
-  "//tools/testing/hermetic:qt_rust": [
-    "hermetic-golden"
-  ],
-  "//tools/testing/hermetic:qt_tasks": [
-    "hermetic-golden"
-  ],
-  "//tools/testing/hermetic:rust_wasi": [
-    "hermetic-golden"
-  ],
-  "//tools/testing/hermetic:scala_scalafix": [
-    "hermetic-golden"
-  ],
-  "//tools/testing/hermetic:zig": [
-    "hermetic-golden"
-  ]
+  "//tools/testing/consumer:zig_consumer_test": []
 }

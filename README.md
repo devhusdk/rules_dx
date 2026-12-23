@@ -70,7 +70,7 @@ You get:
 - One [`dx` CLI](docs/cli/commands/README.md) instead of per-language scripts.
 - Pinned toolchains, so nobody installs tools per machine.
 - Lint, format, and typecheck locally and in [CI](docs/github-ci.md).
-- Security and license audits with `dx security` and `dx license`; see [audit and update](docs/cli/commands/audit-update.md).
+- Security and license audits with `dx security` and `dx license`; see [security and license](docs/cli/commands/audit.md).
 - A CI workflow from `dx init --apply`; see [init](docs/cli/commands/init.md).
 - It replaces hand-picked rule-set versions, a Makefile or shell wrapper around Bazel, and CI config per language.
 
@@ -120,9 +120,9 @@ common --@rules_dx//config:prebuilt=false
 `cli/prebuilt/tools.bzl` lists every tool shipped prebuilt. The tools
 `rules_dx` writes are released with each version, and `pins.bzl` holds their
 sha256s under `PINS`, keyed by tool and then by `<os>_<cpu>`. A third-party
-tool marked `prebuilt` ships in its own release instead, which
-`cli/prebuilt/prebuilt.json` names together with the sha256 of each
-`<os>_<cpu>` binary.
+tool marked `prebuilt` ships in its own release instead. The `tools` of
+`cli/prebuilt/prebuilt.json` name that release and the sha256 of each
+`<os>_<cpu>` binary, and its `urls` say where to download it.
 
 The Gazelle binary behind `dx generate` works the same way. Each release
 ships a pure-Go `dx-gazelle-<os>-<cpu>` per platform, pinned under

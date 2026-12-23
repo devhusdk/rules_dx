@@ -2,8 +2,8 @@
 
 load("//core:cell_archive.bzl", "cell_repo")
 load("//core:cells.bzl", "compat_cases", "unsupported")
-load(":pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "MUSL_CELLS", "OS_LIBRARY_CELLS", "qualified_cells")
-load(":repos.bzl", "COMMON_LIBRARIES", "cell_matches_host")
+load(":pins.bzl", "ALL_CELLS", "CELLS", "CROSS_CELLS", "MUSL_CELLS", "qualified_cells")
+load(":repos.bzl", "cell_matches_host")
 
 visibility(["//haskell/tests"])
 
@@ -47,7 +47,7 @@ def hub_files(cells = CELLS, musl_cells = MUSL_CELLS, host_os = None, host_arch 
     arms = []
     all_cells = qualified_cells(musl_cells) + qualified_cells(cells)
     for cell in all_cells:
-        info = musl_cells[cell] if cell in musl_cells else cells[cell]
+        info = (musl_cells | cells)[cell]
         target = getattr(info, "target_compatible_with", info.exec_compatible_with)
         content.append("config_setting(\n    name = \"{}_platform\",\n    constraint_values = {},\n)\n".format(
             cell,
@@ -57,10 +57,11 @@ def hub_files(cells = CELLS, musl_cells = MUSL_CELLS, host_os = None, host_arch 
     content.append(_HUB_UNAVAILABLE.format(incompatible = unsupported("haskell")))
     for name in ["cabal", "ghc_exe", "ghc_files", "gmp", "licenses"]:
         content.append(_HUB_ALIAS.format(name = name, arms = "\n".join(arms).replace("{name}", name)))
-    libraries = {name: all_cells for name in COMMON_LIBRARIES}
-    for name in OS_LIBRARY_CELLS:
-        libraries[name] = [cell for cell in qualified_cells(musl_cells) if name in musl_cells[cell].os_libraries] + [cell for cell in qualified_cells(cells) if name in cells[cell].os_libraries]
-    for name, compatible in libraries.items():
+    libraries = {}
+    for cell in all_cells:
+        for name in (musl_cells | cells)[cell].boot_packages:
+            libraries.setdefault(name, []).append(cell)
+    for name, compatible in sorted(libraries.items()):
         content.append(_LIBRARY.format(name = name, compatible = repr(compat_cases([":{}_platform".format(cell) for cell in compatible], "haskell"))))
     return {
         "BUILD.bazel": "",

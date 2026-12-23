@@ -1,3 +1,4 @@
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -19,9 +20,33 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "flags.bzl",
+    ],
     tags = ["corpus"],
+)
+
+genrule(
+    name = "flags_generated",
+    srcs = ["config.txt"],
+    outs = ["flags.gen.bzl"],
+    cmd_bash = """{
+echo '\"\"\"Clippy flags of the shipped config, generated from config.txt.\"\"\"'
+echo
+echo 'visibility(["//config", "//core/testing", "//rust/private/quality"])'
+echo
+echo 'CLIPPY_FLAGS = ['
+tr -d '\\r' < $(execpath config.txt) | sed 's/.*/    "&",/'
+echo ']'
+} > $@""",
+)
+
+write_source_files(
+    name = "update_flags",
+    files = {"flags.bzl": ":flags_generated"},
+    visibility = ["//visibility:private"],
 )
 
 module_srcs(name = "module_srcs")

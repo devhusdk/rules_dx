@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: the prebuilt runtimes index lives in rules_dx, so rules_dx as root imports the hub that lists the pinned platforms as a dev dependency)
+Why: When rules_dx is the root module, the llvm extension imports the `llvm_prebuilt_runtimes` hub as a dev dependency next to `llvm-project`, so the pinned prebuilt runtimes are visible from rules_dx while a consumer without the patch still resolves rules_dx. Stays rules_dx only: the prebuilt runtimes index lives in rules_dx
 
 diff --git a/extensions/llvm.bzl b/extensions/llvm.bzl
 --- a/extensions/llvm.bzl

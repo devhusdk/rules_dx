@@ -1,0 +1,27 @@
+Upstream: none (rules_dx only: the licence file names come from //core:license_text.bzl)
+Why: A crate's target names each licence text, and each file of a directory such as `LICENSES/`, on its own, as `license_text_path` in `//core:license_text.bzl` tells them. The shipped crate inventory (`deploy/private/release/inventory.bzl`) and the source bundles of prebuilt tools (`tools/prebuilt/recipe.bzl`) find the texts by label, so a text inside a directory label would be missing from a release. Needs `crate_directories.patch`
+--- a/rs/private/rust_crate.bzl
++++ b/rs/private/rust_crate.bzl
+@@ -1,3 +1,4 @@
++load("@@//core:license_text.bzl", "license_text_path")
+ load("@package_metadata//licenses:defs.bzl", "license", "license_kind")
+ load("@package_metadata//rules:package_metadata.bzl", "package_metadata")
+ load(
+@@ -25,12 +26,15 @@ _NON_SOURCES = [
+ ]
+ 
+ def _crate_files(root_files):
+-    """Returns the files of the crate, with a directory that holds no root file and no other package as one label."""
++    """Returns the files of the crate, with a directory that holds no root file, license text or other package as one label."""
+     packages = native.subpackages(include = ["**"], allow_empty = True)
+ 
++    # License inventories read the texts by label.
++    texts = [file for file in native.glob(include = ["**"], exclude = _NON_SOURCES, allow_empty = True) if license_text_path(file)]
++
+     # An action cannot take a directory and a file in it, so list what is beside each root file.
+     listed = set()
+-    for file in root_files + [package + "/BUILD.bazel" for package in packages]:
++    for file in root_files + texts + [package + "/BUILD.bazel" for package in packages]:
+         segments = file.split("/")
+         listed.update(["/".join(segments[:end]) for end in range(1, len(segments))])
+     return native.glob(

@@ -190,11 +190,11 @@ def shipped_inventory(name, app, runtimes = [], **kwargs):
             name = name + "_runtimes",
             srcs = [":" + name],
             output_group = "runtimes",
-            **kwargs
+            **kwargs,
         )
     native.filegroup(
         name = name + "_texts",
         srcs = [":" + name],
         output_group = "texts",
-        **kwargs
+        **kwargs,
     )

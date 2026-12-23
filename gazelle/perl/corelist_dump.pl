@@ -1,7 +1,7 @@
 package main;
 
 use strict;
-use warnings;
+use warnings FATAL => 'all';
 use English qw(-no_match_vars);
 use Module::CoreList;
 

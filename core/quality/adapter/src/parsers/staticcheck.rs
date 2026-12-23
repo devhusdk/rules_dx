@@ -1,28 +1,10 @@
-use super::common::{FileFinding, ParseError, code_name, known};
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use super::common::{FileFinding, ParseError, code_name, finding, json_position, known, unplaced};
+use crate::{ColumnEncoding, ToolSeverity};
 
 const TOOL: &str = "staticcheck";
 
 fn json_fail(tool: &'static str, detail: String) -> ParseError {
     ParseError::Json { detail, tool }
-}
-
-fn position(value: &serde_json::Value, what: &str) -> Result<TextPosition, ParseError> {
-    let line = value
-        .get("line")
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| ParseError::shape(TOOL, format!("finding {what} lacks a line")))?;
-    let column = value
-        .get("column")
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| ParseError::shape(TOOL, format!("finding {what} lacks a column")))?;
-    if line == 0 || column == 0 {
-        return Err(ParseError::shape(
-            TOOL,
-            format!("finding {what} carries a zero position"),
-        ));
-    }
-    Ok(TextPosition { column, line })
 }
 
 #[inline]
@@ -72,19 +54,6 @@ pub fn parse_staticcheck(
             }
             None => return Err(ParseError::shape(TOOL, "finding lacks a severity")),
         };
-        let location = item
-            .get("location")
-            .ok_or_else(|| ParseError::shape(TOOL, "finding lacks a location"))?;
-        let path = location
-            .get("file")
-            .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| ParseError::shape(TOOL, "finding lacks a file"))?;
-        let checked = known(TOOL, files, path)?;
-        let start = position(location, "location")?;
-        let end = match item.get("end") {
-            Some(end) => position(end, "end").ok(),
-            None => None,
-        };
         let message = item
             .get("message")
             .and_then(serde_json::Value::as_str)
@@ -92,20 +61,24 @@ pub fn parse_staticcheck(
         if message.is_empty() {
             return Err(ParseError::shape(TOOL, "finding carries an empty message"));
         }
-        findings.push(FileFinding {
-            file: checked.to_owned(),
-            finding: Finding {
-                tool_id: TOOL.to_owned(),
-                rule_id: rule.to_owned(),
-                message: message.to_owned(),
+        let located = item.get("location").and_then(|location| {
+            let path = location.get("file")?.as_str()?;
+            (!path.is_empty()).then(|| (path, json_position(location)))
+        });
+        let mut found = match located {
+            Some((path, start)) => finding(
+                TOOL,
+                known(TOOL, files, path)?,
+                rule.to_owned(),
+                message.to_owned(),
                 severity,
                 start,
-                end,
-                suggestions: Vec::new(),
-                encoding: ColumnEncoding::Utf8,
-                related: Vec::new(),
-            },
-        });
+                ColumnEncoding::Utf8,
+            ),
+            None => unplaced(TOOL, files, rule.to_owned(), message.to_owned(), severity)?,
+        };
+        found.finding.end = item.get("end").map(json_position);
+        findings.push(found);
     }
     if findings.is_empty() && code != Some(0i32) {
         return Err(ParseError::shape(
@@ -119,6 +92,7 @@ pub fn parse_staticcheck(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Place;
 
     const DIRTY: &str = "{\"code\": \"SA4017\", \"severity\": \"error\", \"location\": {\"file\": \"go/tests/fixtures/staticcheck/Sample.go\", \"line\": 6, \"column\": 2}, \"end\": {\"file\": \"go/tests/fixtures/staticcheck/Sample.go\", \"line\": 6, \"column\": 31}, \"message\": \"Sprintf doesn't have side effects and its return value is ignored\"}";
 
@@ -229,7 +203,10 @@ mod tests {
         .expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.rule_id, "U1000");
-        assert!(findings[0].finding.end.is_none());
+        assert!(matches!(
+            findings[0].finding.place(),
+            Place::Range { end: None, .. }
+        ));
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
     }
 

@@ -2,33 +2,20 @@
 
 load("//bicep/private:providers.bzl", "BicepInfo")
 load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "bicep": {
-        "config": real_config_flag("//config:config_bicep"),
         "kind": "file",
         "resources": "medium",
     },
     "trivy_config": {
         "flag": "trivy",
         "classes": ["bicep"],
-        "config": real_config_flag("//config:config_trivy_config"),
         "kind": "file",
         "resources": "light",
-    },
-}
-
-SHARD_SPECS = {
-    "real_bicep_format": {
-        "capability": "format",
-        "doc": "Additive Bicep format family aspect (bicep format).",
-    },
-    "real_bicep_lint": {
-        "capability": "lint",
-        "doc": "Additive Bicep lint family aspect (bicep lint).",
     },
 }
 
@@ -70,7 +57,6 @@ HOOKS = {
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "bicep",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

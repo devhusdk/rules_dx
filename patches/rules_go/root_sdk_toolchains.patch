@@ -1,8 +1,9 @@
 Upstream: bazel-contrib/rules_go#4818
+Why: Other modules' Go SDKs register no toolchains for an exec platform the root SDK covers, so each configuration analyzes only the root SDK's Go toolchains (upstream: bazel-contrib/rules_go#4810; drop when a rules_go release has it)
 diff --git a/go/private/extensions.bzl b/go/private/extensions.bzl
 --- a/go/private/extensions.bzl
 +++ b/go/private/extensions.bzl
-@@ -119,6 +119,12 @@
+@@ -131,6 +131,12 @@
      },
  )
  
@@ -15,7 +16,7 @@ diff --git a/go/private/extensions.bzl b/go/private/extensions.bzl
  _from_file_tag = tag_class(
      doc = """Use a specific Go SDK version described by a `go.mod` or `go.work` file.  Optionally supply GOOS, GOARCH, and download from a customisable URL, and apply local patches or set experiments.""",
      attrs = _COMMON_TAG_ATTRS | {
-@@ -148,6 +154,15 @@
+@@ -160,6 +166,15 @@
  _MAX_NUM_TOOLCHAINS = 9999
  _TOOLCHAIN_INDEX_PAD_LENGTH = len(str(_MAX_NUM_TOOLCHAINS))
  
@@ -31,15 +32,15 @@ diff --git a/go/private/extensions.bzl b/go/private/extensions.bzl
  def _go_sdk_impl(ctx):
      nogo = DEFAULT_NOGO
      nogo_includes = NOGO_DEFAULT_INCLUDES
-@@ -246,6 +261,7 @@
-                 experiments = wrap_tag.experiments,
+@@ -259,6 +274,7 @@
+                 gofips140 = wrap_tag.gofips140,
              )
              toolchains.append(struct(
 +                root = module.is_root,
                  goos = wrap_tag.goos,
                  goarch = wrap_tag.goarch,
                  sdk_repo = name,
-@@ -319,6 +335,7 @@
+@@ -332,6 +348,7 @@
                  first_host_compatible_toolchain = first_host_compatible_toolchain or "@{}//:host_compatible_root_file".format(name)
  
              toolchains.append(struct(
@@ -47,7 +48,7 @@ diff --git a/go/private/extensions.bzl b/go/private/extensions.bzl
                  goos = download_tag.goos,
                  goarch = download_tag.goarch,
                  sdk_repo = name,
-@@ -356,6 +373,7 @@
+@@ -369,6 +386,7 @@
                      )
  
                      toolchains.append(struct(
@@ -55,7 +56,7 @@ diff --git a/go/private/extensions.bzl b/go/private/extensions.bzl
                          goos = goos,
                          goarch = goarch,
                          sdk_repo = default_name,
-@@ -383,6 +401,7 @@
+@@ -397,6 +415,7 @@
              )
  
              toolchains.append(struct(
@@ -63,7 +64,7 @@ diff --git a/go/private/extensions.bzl b/go/private/extensions.bzl
                  goos = "",
                  goarch = "",
                  sdk_repo = name,
-@@ -392,6 +411,8 @@
+@@ -406,6 +425,8 @@
              first_host_compatible_toolchain = first_host_compatible_toolchain or "@{}//:host_compatible_root_file".format(name)
  
      host_compatible_toolchain(name = "go_host_compatible_sdk_label", toolchain = first_host_compatible_toolchain)
@@ -72,7 +73,7 @@ diff --git a/go/private/extensions.bzl b/go/private/extensions.bzl
      if len(toolchains) > _MAX_NUM_TOOLCHAINS:
          fail("more than {} go_sdk tags are not supported".format(_MAX_NUM_TOOLCHAINS))
  
-@@ -492,6 +513,7 @@
+@@ -507,6 +528,7 @@
          "nogo": _nogo_tag,
          "wrap": _wrap_tag,
          "from_file": _from_file_tag,

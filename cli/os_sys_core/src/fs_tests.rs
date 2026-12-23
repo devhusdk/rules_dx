@@ -1,6 +1,6 @@
 use crate::fs::{
-    empty_output_base, is_link, is_remote, link_dir, link_entry, make_writable,
-    remove_install_base, space, try_lock_exclusive,
+    empty_output_base, is_link, is_remote, link_dir, link_entry, remove_install_base,
+    remove_install_base_after_open, space, try_lock_exclusive,
 };
 #[cfg(unix)]
 use crate::process;
@@ -60,38 +60,6 @@ fn link_entry_shares_files_and_directories_with_their_targets() {
         "late"
     );
     scratch.close().expect("cleanup");
-}
-
-#[test]
-fn make_writable_clears_read_only_entries_but_not_through_links() {
-    let scratch = dx_test_scratch::tempdir("dx-writable-tree-");
-    let tree = scratch.path().join("tree");
-    let outside = scratch.path().join("outside");
-    let kept = outside.join("kept.txt");
-    fs::create_dir_all(&tree).expect("tree");
-    fs::create_dir_all(&outside).expect("outside");
-    let read_only = |path: &Path| fs::metadata(path).expect("entry").permissions().readonly();
-    let set_read_only = |path: &Path| {
-        fs::write(path, "x").expect("file");
-        let mut permissions = fs::metadata(path).expect("file").permissions();
-        permissions.set_readonly(true);
-        fs::set_permissions(path, permissions).expect("read-only");
-    };
-    set_read_only(&tree.join("f"));
-    set_read_only(&kept);
-    link_dir(&outside, &tree.join("link")).expect("link");
-    make_writable(&tree);
-    assert!(!read_only(&tree.join("f")));
-    assert!(read_only(&kept), "a link target keeps its mode");
-    make_writable(&outside);
-    fs::remove_dir_all(&tree).expect("remove");
-    scratch.close().expect("cleanup");
-}
-
-#[test]
-fn make_writable_ignores_a_missing_path() {
-    let scratch = dx_test_scratch::tempdir("dx-writable-missing-");
-    make_writable(&scratch.path().join("absent"));
 }
 
 #[cfg(unix)]
@@ -346,6 +314,63 @@ fn an_install_base_goes_with_its_lock_only_while_no_process_holds_the_lock() {
     }
 }
 
+#[test]
+fn a_cleanup_locks_the_current_lock_file_after_another_cleanup_deleted_the_one_it_opened() {
+    for (client_extracts, expected) in [(true, (false, true, true)), (false, (true, false, false))]
+    {
+        let scratch = dx_test_scratch::tempdir("dx-install-base-relock-");
+        let dir = scratch.path().join("install");
+        let lock = scratch.path().join("install.lock");
+        let extract = || fs::create_dir_all(dir.join("embedded_tools")).expect("install base");
+        extract();
+        let mut client = None;
+        let mut other_cleanup = Some(|| {
+            assert!(remove_install_base(&dir, |path| fs::remove_dir_all(path).is_ok()));
+            assert!(!lock.exists());
+            extract();
+            fs::write(&lock, "").expect("lock of the client");
+            client_extracts.then(|| hold_shared(&lock))
+        });
+        let removed = remove_install_base_after_open(
+            &dir,
+            |path| {
+                let late = File::options().write(true).open(&lock).expect("lock");
+                assert!(
+                    !try_lock_exclusive(&late).expect("lock state"),
+                    "a client that starts now has to wait"
+                );
+                fs::remove_dir_all(path).is_ok()
+            },
+            || {
+                if let Some(run) = other_cleanup.take() {
+                    client = run();
+                }
+            },
+        );
+        drop(client);
+        assert_eq!(
+            (removed, dir.exists(), lock.exists()),
+            expected,
+            "client extracts: {client_extracts}"
+        );
+    }
+}
+
+#[test]
+fn an_install_base_stays_when_its_lock_file_goes_at_every_attempt() {
+    let scratch = dx_test_scratch::tempdir("dx-install-base-lost-");
+    let dir = scratch.path().join("install");
+    let lock = scratch.path().join("install.lock");
+    fs::create_dir_all(&dir).expect("install base");
+    let removed = remove_install_base_after_open(
+        &dir,
+        |path| fs::remove_dir_all(path).is_ok(),
+        || fs::remove_file(&lock).expect("another cleanup"),
+    );
+    assert!(!removed);
+    assert!(dir.exists());
+}
+
 #[derive(Debug, Clone, Copy)]
 struct BaseCase {
     before: LockBefore,
@@ -487,4 +512,38 @@ fn an_output_base_that_is_gone_counts_as_emptied() {
         || true,
         |_path| false
     ));
+}
+
+#[test]
+fn a_linked_output_base_and_its_target_stay_as_they_are() {
+    let names = |dir: &Path| {
+        let mut names: Vec<_> = fs::read_dir(dir)
+            .expect("target")
+            .map(|entry| entry.expect("entry").file_name())
+            .collect();
+        names.sort();
+        names
+    };
+    for before in [
+        LockBefore::Free,
+        LockBefore::HeldShared,
+        LockBefore::Missing,
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-output-base-linked-");
+        let target = scratch.path().join("target");
+        let link = scratch.path().join("link");
+        let lock = target.join("lock");
+        fs::create_dir_all(target.join("external")).expect("target");
+        fs::write(target.join("DO_NOT_BUILD_HERE"), "/workspace").expect("owner");
+        if !matches!(before, LockBefore::Missing) {
+            fs::write(&lock, "").expect("lock");
+        }
+        link_dir(&target, &link).expect("link");
+        let kept = names(&target);
+        let holder = matches!(before, LockBefore::HeldShared).then(|| hold_shared(&lock));
+        let gone = empty_output_base(&link, || true, |path| fs::remove_dir_all(path).is_ok());
+        drop(holder);
+        assert!(!gone && is_link(&link), "{before:?}");
+        assert_eq!(names(&target), kept, "{before:?}");
+    }
 }

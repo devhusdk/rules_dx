@@ -1,0 +1,73 @@
+load("@dx_crates//dx_tool_sys:data.bzl", "all_crate_deps")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:host_build_test.bzl", "host_build_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS", "VIS_TOOLS_CLI_TEST")
+
+package(default_visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + VIS_TOOLS_CLI_TEST)
+
+rust_library(
+    name = "dx_tool_sys",
+    srcs = [
+        "src/args.rs",
+        "src/fs.rs",
+        "src/job_object.rs",
+        "src/lib.rs",
+        "src/runfiles.rs",
+        "src/tree.rs",
+        "src/win32.rs",
+    ],
+    allow_unsafe_code = True,
+    crate_name = "dx_tool_sys",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(normal = True),
+)
+
+rust_test(
+    name = "dx_tool_sys_test",
+    size = "small",
+    srcs = [
+        "src/args.rs",
+        "src/args_tests.rs",
+        "src/fs.rs",
+        "src/fs_tests.rs",
+        "src/job_object.rs",
+        "src/job_object_tests.rs",
+        "src/lib.rs",
+        "src/runfiles.rs",
+        "src/runfiles_tests.rs",
+        "src/tree.rs",
+        "src/tree_tests.rs",
+        "src/win32.rs",
+        "src/win32_tests.rs",
+    ],
+    allow_unsafe_code = True,
+    coverage_lib = ":dx_tool_sys",
+    crate_name = "dx_tool_sys",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+host_build_test(
+    name = "host_build_test",
+    targets = [
+        ":dx_tool_sys",
+        ":dx_tool_sys_test",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

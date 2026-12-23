@@ -3,8 +3,9 @@ use dx_error::notice::NoticeCode;
 
 use crate::configs::stale_configs;
 use crate::host::{
-    DiskSpace, Download, Host, OutputBase, Server, Snapshot, download_stores, find_output_bases,
-    has_owner, linked_output_bases, path_key, scan_downloads, scan_output_bases,
+    DiskSpace, Download, Host, OutputBase, Server, Snapshot, aside_path, download_stores,
+    find_output_bases, has_owner, install_name, is_aside, is_moved, linked_output_bases,
+    moved_path, path_key, resolved, scan_downloads, scan_output_bases,
 };
 
 use crate::pool::{Pool, Record};
@@ -15,8 +16,8 @@ use std::path::{Path, PathBuf};
 
 use super::apply::drop_download;
 use super::plan::{
-    base_in_use, drop_binary, drop_config, free_slot_bases, last_activity, occupied, orphaned,
-    unpinned_bazel, unused_install_bases,
+    base_in_use, drop_binary, drop_config, free_slot_bases, install_occupied, last_activity,
+    occupied, orphaned, unpinned_bazel, unused_install_bases,
 };
 use super::release::{bases_of, stop_server};
 use super::slot::size;
@@ -74,6 +75,35 @@ pub(super) fn drop_base(host: &dyn Host, base: &OutputBase, trash: Option<&Trash
         },
         |dir| trash.is_some_and(|trash| trash.take(host, dir)) || host.remove_tree(dir),
     )
+}
+
+pub(super) fn drop_install_base(host: &dyn Host, dir: &Path) -> bool {
+    let unused = |place: &Path| {
+        host.servers_checked().is_some_and(|servers| {
+            install_occupied(host, &servers, &Snapshot::new(host), place) == Some(false)
+        })
+    };
+    if is_aside(dir) {
+        return unused(dir) && host.remove_tree(dir);
+    }
+    let Some(name) = install_name(dir) else {
+        return false;
+    };
+    let left = is_moved(dir);
+    let moved = if left {
+        dir.to_path_buf()
+    } else {
+        moved_path(dir, host.now())
+    };
+    let aside = aside_path(&moved);
+    remove_install_base(&dir.with_file_name(name), |install| {
+        // Why: Bazel deletes every `*.deleted` directory at once, so only an install that passed this check gets such a name.
+        (left || (unused(install) && host.move_tree(install, &moved)))
+            && ((unused(&moved) && host.move_tree(&moved, &aside)) || {
+                let _back = host.move_tree(&moved, install);
+                false
+            })
+    }) && host.remove_tree(&aside)
 }
 
 pub(super) fn drop_bases(host: &dyn Host, owned: &[&OutputBase]) -> bool {
@@ -162,7 +192,7 @@ pub(crate) fn reclaim_if_low(
         return Ok(None);
     };
     let lock = pool.lock()?;
-    let _unused17 = pool.forget_missing();
+    drop(pool.forget_missing(host, &lock));
     Ok(Some(reclaim_locked(pool, host, keep, low, &lock)))
 }
 
@@ -177,7 +207,7 @@ pub(super) fn reclaim_locked(
     let roots = host.output_roots(&servers);
     let mut bases = scan_output_bases(&roots);
     let checked = host.servers_checked();
-    let scratch = checked
+    let mut scratch = checked
         .as_deref()
         .map(|listed| scratch_bases(pool, listed, &bases))
         .unwrap_or_default();
@@ -185,6 +215,10 @@ pub(super) fn reclaim_locked(
         let hidden = hidden_bases(pool, listed, &roots, &bases, &scratch);
         bases.extend(hidden);
     }
+    scratch.retain(|(slot, base)| {
+        base.kept_because().is_none()
+            || resolved(&base.workspace).starts_with(resolved(&pool.slot_path(*slot)))
+    });
     let now = host.now();
     let mut orphans = 0usize;
     let mut stale_scratch = 0usize;
@@ -202,8 +236,8 @@ pub(super) fn reclaim_locked(
         }
     }
     let mut installs = 0usize;
-    for dir in unused_install_bases(&servers, &roots) {
-        if disk_low(host, &dir) && remove_install_base(&dir, |dir| host.remove_tree(dir)) {
+    for dir in unused_install_bases(host, &servers, &roots) {
+        if disk_low(host, &dir) && drop_install_base(host, &dir) {
             installs = installs.saturating_add(1);
         }
     }

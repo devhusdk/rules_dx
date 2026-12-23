@@ -3,11 +3,13 @@ use crate::host::{DiskSpace, Server};
 use crate::ops::PruneCache;
 use crate::ops::PruneKeptBase;
 use crate::ops::{self, State};
+use crate::pool::Pool;
 use core::sync::atomic::Ordering;
 use core::time::Duration;
+use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use super::*;
@@ -22,7 +24,7 @@ fn a_gone_holder_does_not_let_another_session_release_before_it_is_reclaimable()
     fs::write(added.path.join("a.txt"), "dirty\n").expect("dirty");
     let refused =
         ops::release(&pool, &host, &who("s2", 20), &added.path, false).expect_err("not yours");
-    assert_eq!(refused.code, "slot_leased");
+    assert_eq!(refused.code, ErrorCode::SlotLeased);
     assert_eq!(
         refused.message,
         format!(
@@ -98,6 +100,113 @@ fn a_dead_holder_with_a_clean_pushed_tree_is_reclaimed_after_the_quiet_period() 
 }
 
 #[test]
+fn a_slot_used_after_it_was_judged_reclaimable_is_not_reused() {
+    let edit: fn(&FakeHost, &Path) =
+        |_, path| fs::write(path.join("a.txt"), "edited\n").expect("edit");
+    let run_dx: fn(&FakeHost, &Path) = |host, path| {
+        let pool = Pool::open_slot(path).expect("pool");
+        finish_dx_at(host, run_dx_at(&pool, host, path));
+    };
+    let work_inside: fn(&FakeHost, &Path) = |host, path| host.occupy(path);
+    for (case, use_slot) in [
+        ("edit", edit),
+        ("dx command", run_dx),
+        ("process", work_inside),
+    ] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("first");
+        let second = ops::add(&pool, &host, &who("s2", 11), &create("feature/b")).expect("second");
+        host.advance(ops::STOP_GRACE_SECS);
+        let used = first.path.clone();
+        // Why: `add` judges the slots in order, so the check of the second holder comes after the first slot was judged.
+        *host.on_alive_check.lock().expect("hook") =
+            Some((11, Box::new(move |fake| use_slot(fake, &used))));
+        host.live(20);
+        let added = ops::add(&pool, &host, &who("s3", 20), &create("feature/c")).expect("add");
+        assert!(
+            host.on_alive_check.lock().expect("hook").is_none(),
+            "{case}"
+        );
+        assert_eq!(added.slot, second.slot, "{case}");
+        let kept = pool.record(first.slot).expect("record");
+        assert_eq!(kept.branch.as_deref(), Some("feature/a"), "{case}");
+        let text = fs::read_to_string(first.path.join("a.txt")).expect("read");
+        assert_eq!(text == "edited\n", case == "edit", "{case}: {text}");
+    }
+}
+
+#[test]
+fn a_branch_is_not_taken_over_from_a_slot_used_after_it_was_judged_reclaimable() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+    host.advance(ops::STOP_GRACE_SECS);
+    host.scan_script
+        .lock()
+        .expect("script")
+        .extend([Vec::new(), vec![first.path.clone()]]);
+    host.live(20);
+    let refused =
+        ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("used meanwhile");
+    assert_eq!(refused.code, ErrorCode::LeaseChanged);
+    let kept = pool.record(first.slot).expect("record");
+    assert_eq!(kept.session.as_deref(), Some("s1"));
+}
+
+#[test]
+fn work_saved_while_the_server_of_a_reclaimable_slot_stops_is_kept() {
+    for (file, takeover) in [
+        ("a.txt", false),
+        ("new.txt", false),
+        ("a.txt", true),
+        ("new.txt", true),
+    ] {
+        let case = (file, takeover);
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        let first = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("first");
+        let second = ops::add(&pool, &host, &who("s2", 11), &create("feature/b")).expect("second");
+        host.advance(ops::STOP_GRACE_SECS);
+        host.serve(70, &first.path);
+        let before = pool.record(first.slot).expect("record");
+        let work = first.path.join(file);
+        let saved = work.clone();
+        *host.on_shutdown.lock().expect("hook") = Some(Box::new(move || {
+            fs::write(saved, "saved\n").expect("save");
+        }));
+        host.live(20);
+        let me = who("s3", 20);
+        if takeover {
+            let refused = ops::add(&pool, &host, &me, &existing("feature/a")).expect_err("used");
+            assert_eq!(refused.code, ErrorCode::LeaseChanged, "{case:?}");
+        } else {
+            let added = ops::add(&pool, &host, &me, &create("feature/c")).expect("add");
+            assert_eq!(added.slot, second.slot, "{case:?}");
+        }
+        assert_eq!(host.shutdown_paths(), vec![first.path.clone()], "{case:?}");
+        assert_eq!(
+            fs::read_to_string(&work).expect("work"),
+            "saved\n",
+            "{case:?}"
+        );
+        let after = pool.record(first.slot).expect("record");
+        assert_eq!(after.session, before.session, "{case:?}");
+        assert_eq!(after.branch, before.branch, "{case:?}");
+        assert_eq!(after.leased_at, before.leased_at, "{case:?}");
+        assert_eq!(after.last_used, before.last_used, "{case:?}");
+        assert_eq!(
+            dx_test_git::git_ok(&first.path, &first.path, &["branch", "--show-current"]),
+            "feature/a",
+            "{case:?}"
+        );
+    }
+}
+
+#[test]
 fn a_slot_with_a_process_working_in_it_is_not_reclaimed() {
     let fixture = Fixture::new();
     let pool = fixture.pool();
@@ -139,17 +248,17 @@ fn a_slot_with_a_running_dx_command_is_not_reclaimed_or_released() {
     assert_eq!(slot_one(&listing).state, State::Held);
     assert!(slot_one(&listing).busy);
     let refused = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("busy");
-    assert_eq!(refused.code, "branch_held");
+    assert_eq!(refused.code, ErrorCode::BranchHeld);
     let mut forced = existing("feature/a");
     forced.force = true;
     let forced_refusal = ops::add(&pool, &host, &who("s2", 20), &forced).expect_err("busy");
-    assert_eq!(forced_refusal.code, "slot_busy");
+    assert_eq!(forced_refusal.code, ErrorCode::SlotBusy);
     let second = ops::add(&pool, &host, &who("s2", 20), &create("feature/b")).expect("second");
     assert_eq!(second.slot, 2);
     for force in [false, true] {
         let release_refusal =
             ops::release(&pool, &host, &who("s2", 20), &first.path, force).expect_err("busy");
-        assert_eq!(release_refusal.code, "slot_busy");
+        assert_eq!(release_refusal.code, ErrorCode::SlotBusy);
         assert_eq!(
             release_refusal.message,
             format!(
@@ -258,7 +367,7 @@ fn add_refuses_disk_full_after_reclaim() {
     let records = pool.records().len();
     host.script_disk(&fixture.cache, FULL);
     let error = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("full");
-    assert_eq!(error.code, "disk_full");
+    assert_eq!(error.code, ErrorCode::DiskFull);
     assert_eq!(
         error.message,
         format!(
@@ -386,7 +495,7 @@ fn full_disk_add_keeps_the_reused_slot_base_while_its_server_runs() {
     host.stubborn(84);
     host.script_space(&[FULL, FULL, FULL, FULL, OK]);
     let err = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("full");
-    assert_eq!(err.code, "disk_full");
+    assert_eq!(err.code, ErrorCode::DiskFull);
     assert!(!emptied(&base));
 }
 
@@ -418,7 +527,7 @@ fn full_small_disk_reclaims_free_slot_base_before_refusing() {
     let base = output_base(&roots, "a", &left_value.path);
     host.script_disk(&fixture.cache, TINY_FULL);
     let error = ops::add(&pool, &host, &me, &create("feature/b")).expect_err("full");
-    assert_eq!(error.code, "disk_full");
+    assert_eq!(error.code, ErrorCode::DiskFull);
     assert!(emptied(&base), "reclaim ran on a full disk over 10% free");
 }
 
@@ -430,7 +539,7 @@ fn full_small_disk_with_nothing_to_reclaim_refuses() {
     host.live(10);
     host.script_disk(&fixture.cache, TINY_FULL);
     let error = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect_err("full");
-    assert_eq!(error.code, "disk_full");
+    assert_eq!(error.code, ErrorCode::DiskFull);
 }
 
 #[test]
@@ -791,7 +900,7 @@ fn prune_reclaims_output_bases_of_removed_claude_worktree_checkouts() {
     let gone = fixture.cache.join("repo with space/.claude/worktrees/gone");
     fs::create_dir_all(&live).expect("live");
     for (name, workspace) in [("live", &live), ("gone", &gone)] {
-        let base = roots.join(name);
+        let base = bazel_dir(&roots, name);
         fs::create_dir_all(base.join("external")).expect("base");
         fs::write(
             base.join("DO_NOT_BUILD_HERE"),
@@ -815,7 +924,7 @@ fn prune_reclaims_output_bases_of_removed_claude_worktree_checkouts() {
     });
     let plan = ops::prune_plan(&pool, &host, ops::Trigger::LowDisk).expect("plan");
     assert_eq!(plan.bases.len(), 1);
-    assert_eq!(plan.bases[0].dir, roots.join("gone"));
+    assert_eq!(plan.bases[0].dir, bazel_dir(&roots, "gone"));
     assert_eq!(plan.bases[0].workspace, gone);
     assert_eq!(plan.bases[0].owner, ops::BaseOwner::Orphan);
     assert_eq!(plan.kept_bases.len(), 1);
@@ -823,8 +932,8 @@ fn prune_reclaims_output_bases_of_removed_claude_worktree_checkouts() {
     assert_eq!(plan.kept_bases[0].reason, "server");
     let _unused130 =
         ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
-    assert!(emptied(&roots.join("gone")));
-    assert!(!emptied(&roots.join("live")));
+    assert!(emptied(&bazel_dir(&roots, "gone")));
+    assert!(!emptied(&bazel_dir(&roots, "live")));
     assert!(!emptied(&served));
 }
 
@@ -836,7 +945,7 @@ fn list_skips_disk_unless_asked() {
     let me = who("s1", 10);
     let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
     let roots = fixture.cache.join("bazel-root");
-    let base = roots.join("aaa");
+    let base = bazel_dir(&roots, "aaa");
     fs::create_dir_all(&base).expect("base");
     fs::write(
         base.join("DO_NOT_BUILD_HERE"),

@@ -39,6 +39,7 @@ go_test(
     size = "small",
     srcs = ["lang_test.go"],
     embed = [":thrift"],
+    deps = ["//gazelle/common/fixture"],
 )
 
 module_srcs(name = "module_srcs")

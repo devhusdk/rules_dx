@@ -680,5 +680,132 @@ mod tests {
         gem_push(&Env::default(), &ok, &gem, "s3cret").expect("expected success");
         let recorded = fs::read_to_string(ok_dir.join("env.txt")).expect("env");
         assert!(recorded.contains("GEM_HOST_API_KEY=s3cret"), "{recorded}");
+        let args = fs::read_to_string(ok_dir.join("args.txt")).expect("args");
+        assert_eq!(args, format!("push\n{}\n", gem.display()));
+    }
+
+    #[cfg(unix)]
+    const APPROVED: &[(&str, &str)] = &[
+        ("RUBYGEMS_API_TOKEN", "s3cret"),
+        ("RUBYGEMS_PUBLISH_APPROVED", "1"),
+    ];
+
+    #[cfg(unix)]
+    fn run_main(dir: &Path, version: &str, env: &Env, failing: &str) -> (i32, Vec<String>) {
+        let runfiles = dir.join("runfiles");
+        drop(dx_testing::write_at(
+            &runfiles,
+            "demo.gemspec",
+            GEMSPEC.replace("1.2.3", version),
+        ));
+        drop(dx_testing::write_at(&runfiles, "lib/demo.rb", "x\n"));
+        drop(dx_testing::write_at(&runfiles, "ruby/ruby", ""));
+        let gem = runfiles.join("ruby/gem");
+        write_gem(&runfiles.join("ruby/gem.payload"), &["lib/demo.rb"]);
+        logging_script(
+            &gem,
+            &format!(
+                "case $1 in\nbuild) cp \"$0.payload\" \"$4\" ;;\n\
+                 push) cp \"$2\" \"$0.pushed\" ;;\nesac\n[ \"$1\" != '{failing}' ]"
+            ),
+        );
+        let code = rubygems_main(
+            env,
+            &["demo.gemspec".to_owned(), "lib/demo.rb".to_owned()],
+            "demo",
+            "",
+            "ruby/ruby",
+            &["prog".to_owned(), dx_testing::path_text(&dir.join("out"))],
+        );
+        let steps = script_calls(&gem)
+            .iter()
+            .filter_map(|call| call.split(' ').next().map(str::to_owned))
+            .collect();
+        (code, steps)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn live_run_pushes_the_built_gem_only_when_every_gate_passes() {
+        for (case, version, vars, failing, want, want_steps) in [
+            (
+                "approved",
+                "1.2.3",
+                APPROVED,
+                "",
+                0i32,
+                &["build", "push"][..],
+            ),
+            (
+                "push fails",
+                "1.2.3",
+                APPROVED,
+                "push",
+                1,
+                &["build", "push"],
+            ),
+            ("build fails", "1.2.3", APPROVED, "build", 1, &["build"]),
+            ("placeholder", "0.0.0", APPROVED, "", 1, &["build"]),
+            ("no approval", "1.2.3", &APPROVED[..1], "", 1, &[]),
+            ("no token", "1.2.3", &APPROVED[1..], "", 1, &[]),
+        ] {
+            let scratch = scratch_dir();
+            let dir = scratch.path();
+            let env = live_env(&dir.join("runfiles"), dir, vars);
+            let (code, steps) = run_main(dir, version, &env, failing);
+            assert_eq!(
+                (code, steps.as_slice()),
+                (want, &*own(want_steps)),
+                "{case}"
+            );
+            let ruby = dir.join("runfiles/ruby");
+            if want_steps.contains(&"push") {
+                assert_eq!(
+                    fs::read(ruby.join("gem.pushed")).expect("pushed"),
+                    fs::read(ruby.join("gem.payload")).expect("built"),
+                    "{case}"
+                );
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    fn own(words: &[&str]) -> Vec<String> {
+        words.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dry_run_stages_the_built_gem_and_pushes_nothing() {
+        let scratch = scratch_dir();
+        let dir = scratch.path();
+        let runfiles = dir.join("runfiles");
+        let env = launch_env(&runfiles, dir, APPROVED);
+        let (code, steps) = run_main(dir, "1.2.3", &env, "");
+        assert_eq!((code, steps), (0i32, own(&["build"])));
+        assert_eq!(
+            fs::read(dir.join("out/demo-1.2.3.gem")).expect("staged"),
+            fs::read(runfiles.join("ruby/gem.payload")).expect("built")
+        );
+    }
+
+    #[test]
+    fn a_ruby_without_gem_beside_it_fails() {
+        let scratch = scratch_dir();
+        let runfiles = scratch.path().join("runfiles");
+        for name in ["ruby/ruby", "demo.gemspec"] {
+            drop(dx_testing::write_at(&runfiles, name, GEMSPEC));
+        }
+        let env = fake_env(&[("RUNFILES_DIR", Some(&dx_testing::path_text(&runfiles)))]);
+        let out = dx_testing::path_text(&scratch.path().join("out"));
+        let code = rubygems_main(
+            &env,
+            &["demo.gemspec".to_owned()],
+            "demo",
+            "",
+            "ruby/ruby",
+            &["prog".to_owned(), out],
+        );
+        assert_eq!(code, 1i32);
     }
 }

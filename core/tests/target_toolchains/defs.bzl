@@ -14,5 +14,5 @@ def target_toolchain(name, target_settings = [], **kwargs):
     native.toolchain(
         name = name,
         target_settings = [":" + name + "_named"] + target_settings,
-        **kwargs
+        **kwargs,
     )

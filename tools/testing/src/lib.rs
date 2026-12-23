@@ -38,9 +38,9 @@ pub use fakes::{
 #[cfg(unix)]
 pub use files::shell_script;
 pub use files::{
-    cached_tree, canonical_tempdir, copy_executable, copy_test_logs, copy_tree, empty_git_repo,
-    executable_script, path_text, pinned_dir, read, read_bytes, read_json, shadow_tree, write,
-    write_at, write_json,
+    Staged, cached_tree, canonical_tempdir, copy_executable, copy_test_logs, copy_tree,
+    empty_git_repo, executable_script, path_text, pinned_dir, read, read_bytes, read_json,
+    shadow_tree, write, write_at, write_json,
 };
 pub use fork::{ForkGuard, for_each_parallel, forking, holding, serial, spawning};
 pub use jvm::{classpath, compile_jvm};
@@ -52,7 +52,8 @@ pub use process::{
 pub use rootpath::{RootPath, env_rootpath_ending, env_rootpaths, parse_rootpaths};
 pub use runfiles::{
     dx_binary, read_runfile, read_runfiles, resolve_runfiles, rlocation, rlocation_key,
-    rules_dx_runfiles, rules_dx_source, rules_dx_version, runfile_is_link, runfiles_root,
+    rules_dx_runfiles, rules_dx_source, rules_dx_version, runfile_is_link, runfiles_manifest,
+    runfiles_root,
 };
 pub use seeded::Seeded;
 pub use snapshot::{snapshot_diff, update_expect};

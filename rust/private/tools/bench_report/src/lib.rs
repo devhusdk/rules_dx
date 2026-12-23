@@ -15,7 +15,7 @@ fn parse_line(line: &str) -> Option<Row> {
     let trimmed = line.trim().strip_prefix("test ")?;
     let (name, timing) = trimmed.split_once(" ... bench:")?;
     let (mean, tail) = timing.trim().split_once(" ns/iter")?;
-    let stddev = tail.trim().strip_prefix("(+/-")?.strip_suffix(')')?;
+    let (stddev, _throughput) = tail.trim().strip_prefix("(+/-")?.split_once(')')?;
     Some(Row {
         iterations: "0".to_owned(),
         mean: number(mean)?,
@@ -56,6 +56,19 @@ mod tests {
             Some(
                 "{\"schema\":\"dx-bench/v1\",\"results\":[{\"name\":\"parse_small ns/iter\",\"unit\":\"ns/iter\",\"mean\":123,\"stddev\":4,\"iterations\":0},{\"name\":\"big ns/iter\",\"unit\":\"ns/iter\",\"mean\":1234567.5,\"stddev\":8901,\"iterations\":0}]}\n"
             )
+        );
+    }
+
+    #[test]
+    fn a_benchmark_that_counts_bytes_keeps_its_time() {
+        let text = "test parse ... bench:       1,500 ns/iter (+/- 20) = 682 MB/s\n";
+        let rows: Vec<_> = parse(text)
+            .into_iter()
+            .map(|row| (row.name, row.mean, row.stddev))
+            .collect();
+        assert_eq!(
+            rows,
+            [("parse".to_owned(), "1500".to_owned(), "20".to_owned())]
         );
     }
 

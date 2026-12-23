@@ -2,13 +2,6 @@ load("@rules_dx//android:defs.bzl", "android_adb_install", "android_adb_log", "a
 load("@rules_dx//flutter:defs.bzl", "flutter_android_app")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
-exports_files(
-    [
-        "BUILD.bazel",
-    ],
-    visibility = ["//tools/testing/hermetic:__pkg__"],
-)
-
 flutter_android_app(
     name = "apk",
     application = "//flutter/tests/fixtures/flutter_app/app:native",
@@ -45,7 +38,7 @@ android_adb_log(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

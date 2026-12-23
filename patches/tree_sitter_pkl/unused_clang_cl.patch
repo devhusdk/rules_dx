@@ -1,0 +1,14 @@
+Upstream: held (tree-sitter/tree-sitter)
+Why: `src/tree_sitter/parser.h` marks an unused variable with an MSVC pragma, which clang-cl ignores and then warns about `eof`. The patch gives clang-cl the attribute the other compilers get. It applies to the `jvm_tree_sitter_pkl` source archive that `core/quality/artifacts/pins.json` pins. Drop it when a tree-sitter-pkl release has a `parser.h` that does the same.
+clang-cl defines _MSC_VER but ignores MSVC's warning pragma, so the generated lexers warn about the unused variable eof.
+--- a/src/tree_sitter/parser.h
++++ b/src/tree_sitter/parser.h
+@@ -173,7 +173,7 @@
+  *  Lexer Macros
+  */
+ 
+-#ifdef _MSC_VER
++#if defined(_MSC_VER) && !defined(__clang__)
+ #define UNUSED __pragma(warning(suppress : 4101))
+ #else
+ #define UNUSED __attribute__((unused))

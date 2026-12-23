@@ -1,0 +1,23 @@
+load("@rules_dx//go:defs.bzl", "go_library")
+
+genrule(
+    name = "banner",
+    outs = ["banner.txt"],
+    cmd = "echo banner > $@",
+)
+
+genrule(
+    name = "write_version",
+    outs = ["version.txt"],
+    cmd = "echo 1 > $@",
+)
+
+go_library(
+    name = "embedded",
+    srcs = ["embedded.go"],
+    embedsrcs = [
+        "gone.txt",
+        "unused.txt",
+        ":banner",
+    ],
+)

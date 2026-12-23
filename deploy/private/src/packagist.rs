@@ -252,13 +252,9 @@ mod tests {
         let outdir = scratch.path().join("out");
         let argv = vec!["prog".to_owned(), outdir.to_string_lossy().into_owned()];
         let runfiles_dir = runfiles.to_string_lossy().into_owned();
-        let launch = |live: Option<&str>, package: &str| {
-            let env = fake_env(&[
-                ("RUNFILES_DIR", Some(runfiles_dir.as_str())),
-                ("DX_DEPLOY_LIVE", live),
-            ]);
+        let launch = |env: &Env, package: &str| {
             packagist_main(
-                &env,
+                env,
                 manifest_name(),
                 "demo",
                 package,
@@ -266,8 +262,14 @@ mod tests {
                 &argv,
             )
         };
-        assert_eq!(launch(None, "acme/demo"), 0i32);
-        assert_eq!(launch(None, "acme/other"), 1i32);
-        assert_eq!(launch(Some("1"), "acme/demo"), 1i32);
+        let env = fake_env(&[("RUNFILES_DIR", Some(runfiles_dir.as_str()))]);
+        assert_eq!(launch(&env, "acme/demo"), 0i32);
+        assert_eq!(launch(&env, "acme/other"), 1i32);
+        assert_needs_approval(
+            "packagist::tests::default_run_prints_the_plan_and_live_run_needs_approval",
+            &PACKAGIST_GATE,
+            &runfiles,
+            |unapproved| launch(unapproved, "acme/demo"),
+        );
     }
 }

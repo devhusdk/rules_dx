@@ -118,20 +118,31 @@ fn a_file_that_cannot_be_read_is_left_alone() {
 #[test]
 fn a_lock_replaced_by_an_escaping_link_is_restored_without_touching_the_target() {
     use std::os::unix::fs::symlink;
-    let outside = tempdir("file-guard-outside-");
-    write_file(outside.path(), "theirs", "theirs\n");
-    let scratch = tempdir("file-guard-link-");
-    let root = scratch.path();
-    write_file(root, LOCK, "old\n");
-    let guard = FileGuard::take(root, [LOCK]);
-    set_file(root, None);
-    symlink(outside.path().join("theirs"), root.join(LOCK)).expect("link");
-    assert_eq!(
-        guard.restore(root).summary().as_deref(),
-        Some("app/app.lock (restored)")
-    );
-    assert_eq!(read_file(root, LOCK), "old\n");
-    assert_eq!(read_file(outside.path(), "theirs"), "theirs\n");
+    for before in [Some("old\n"), None] {
+        let outside = tempdir("file-guard-outside-");
+        write_file(outside.path(), "theirs", "theirs\n");
+        let scratch = tempdir("file-guard-link-");
+        let root = scratch.path();
+        write_file(root, "app/app.toml", "manifest\n");
+        set_file(root, before);
+        let guard = FileGuard::take(root, [LOCK]);
+        set_file(root, None);
+        symlink(outside.path().join("theirs"), root.join(LOCK)).expect("link");
+        assert_eq!(
+            guard.restore(root).summary().as_deref(),
+            Some("app/app.lock (restored)"),
+            "{before:?}"
+        );
+        match (before, fs::symlink_metadata(root.join(LOCK))) {
+            (Some(text), Ok(found)) => {
+                assert!(found.is_file(), "{found:?}");
+                assert_eq!(read_file(root, LOCK), text);
+            }
+            (None, Err(_)) => {}
+            (_, found) => panic!("{before:?}: {found:?}"),
+        }
+        assert_eq!(read_file(outside.path(), "theirs"), "theirs\n");
+    }
 }
 
 #[test]
@@ -154,6 +165,7 @@ fn restore_all_leaves_a_manifest_that_other_sets_share() {
             manifests: vec![manifest.to_owned()],
             name: name.to_owned(),
             repository: None,
+            unread: None,
         },
     });
     let scratch = tempdir("apply-guard-");

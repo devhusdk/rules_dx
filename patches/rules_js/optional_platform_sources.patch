@@ -1,4 +1,5 @@
 Upstream: aspect-build/rules_js#3117, aspect-build/rules_js#3118
+Why: A package that the lockfile only reaches as an optional dependency and that names `os`, `cpu` or `libc` references its sources only on those platforms, from its store targets and its lifecycle target, so building or fetching them for another platform downloads nothing
 diff --git a/npm/extensions.bzl b/npm/extensions.bzl
 index a9843d5..785acd0 100644
 --- a/npm/extensions.bzl

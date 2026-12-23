@@ -455,12 +455,18 @@ fn security_toml_rejects_missing_and_unknown_keys() {
     let text = "[[exception]]\npackage = \"p\"\n";
     assert!(matches!(
         load(text),
-        Err(SecurityProblem::InvalidToml { message: _message })
+        Err(SecurityProblem::InvalidToml {
+            line: _line,
+            message: _message
+        })
     ));
     let text_2 = format!("{}\nextra = 1\n", security_toml(&[sample()]));
     assert!(matches!(
         load(&text_2),
-        Err(SecurityProblem::InvalidToml { message: _message })
+        Err(SecurityProblem::InvalidToml {
+            line: _line,
+            message: _message
+        })
     ));
 }
 
@@ -490,7 +496,10 @@ fn security_toml_loads_uncovered_acceptances() {
     let text_3 = format!("{text}extra = 1\n");
     assert!(matches!(
         load(&text_3),
-        Err(SecurityProblem::InvalidToml { message: _message })
+        Err(SecurityProblem::InvalidToml {
+            line: _line,
+            message: _message
+        })
     ));
 }
 
@@ -525,11 +534,34 @@ fn uncovered_acceptances_need_a_reason_and_a_live_expiry() {
 }
 
 #[test]
-fn line_of_counts_newlines_before_offset() {
-    assert_eq!(line_of("a\nb\nc", 0), 1);
-    assert_eq!(line_of("a\nb\nc", 2), 2);
-    assert_eq!(line_of("a\nb\nc", 4), 3);
-    assert_eq!(line_of("a", 99), 1);
+fn an_uncovered_entry_names_a_file_or_a_path_pattern() {
+    let entry = |set: &str| UncoveredAcceptance {
+        set: set.to_owned(),
+        reason: "Test data.".to_owned(),
+        expires: "2027-01-01".to_owned(),
+        line: 0,
+    };
+    for (set, path, covered) in [
+        ("app/Cargo.lock", "app/Cargo.lock", true),
+        ("app/[id]/Cargo.lock", "app/[id]/Cargo.lock", true),
+        ("app", "app/Cargo.lock", false),
+        ("**/testdata/**", "testdata/Cargo.lock", true),
+        ("**/testdata/**", "go/testdata/a/b/go.sum", true),
+        ("**/testdata/**", "go/testdata2/go.sum", false),
+        ("app/*", "app/Cargo.lock", true),
+        ("app/*", "app/web/Cargo.lock", false),
+        ("{app,web}/Cargo.lock", "web/Cargo.lock", true),
+        ("{app,web}/Cargo.lock", "api/Cargo.lock", false),
+    ] {
+        assert_eq!(entry(set).covers_file(path), covered, "{set} {path}");
+        assert_eq!(
+            validate_uncovered(&entry(set), "2026-10-24"),
+            Ok(()),
+            "{set}"
+        );
+    }
+    let problem = validate_uncovered(&entry("app/[*"), "2026-10-24").expect_err("bad pattern");
+    assert!(problem.to_string().contains("app/[*"), "{problem}");
 }
 
 #[test]
@@ -630,6 +662,9 @@ fn unknown_kinds_are_rejected() {
     let withdrawn = load("fail_on = [\"withdrawn\"]\n");
     assert!(matches!(
         withdrawn,
-        Err(SecurityProblem::InvalidToml { message: _message })
+        Err(SecurityProblem::InvalidToml {
+            line: _line,
+            message: _message
+        })
     ));
 }

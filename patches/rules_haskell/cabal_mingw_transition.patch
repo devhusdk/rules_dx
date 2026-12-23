@@ -10,7 +10,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
  load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
  load(":cc.bzl", "cc_interop_info", "ghc_cc_program_args")
  load(":haddock.bzl", "generate_unified_haddock_info")
-@@ -715,6 +716,7 @@
+@@ -753,6 +754,7 @@
  
  haskell_cabal_library = rule(
      _haskell_cabal_library_impl,
@@ -18,7 +18,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
      attrs = {
          "package_name": attr.string(
              doc = "Cabal package name. Defaults to name attribute.",
-@@ -771,6 +773,10 @@
+@@ -809,6 +811,10 @@
          "flags": attr.string_list(
              doc = "List of Cabal flags, will be passed to `Setup.hs configure --flags=...`.",
          ),
@@ -29,7 +29,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
          "_cabal_wrapper": attr.label(
              executable = True,
              cfg = "exec",
-@@ -974,6 +980,7 @@
+@@ -1018,6 +1024,7 @@
  haskell_cabal_binary = rule(
      _haskell_cabal_binary_impl,
      executable = True,
@@ -37,7 +37,7 @@ diff --git a/haskell/cabal.bzl b/haskell/cabal.bzl
      attrs = {
          "exe_name": attr.string(
              doc = "Cabal executable component name. Defaults to the value of the name attribute.",
-@@ -1023,6 +1030,10 @@
+@@ -1067,6 +1074,10 @@
              doc = """A haskell_cabal_args target with cabal specific settings for this package.""",
              providers = [[HaskellCabalArgsInfo]],
          ),

@@ -14,14 +14,17 @@ _EXPORTED = [
     "adopting-without-bazel.md",
     "bazel-for-dx-users.md",
     "cli/commands/README.md",
-    "cli/commands/audit-update.md",
-    "cli/commands/build-test-coverage.md",
+    "cli/commands/audit.md",
+    "cli/commands/build.md",
     "cli/commands/config.md",
+    "cli/commands/dependency-sets.md",
     "cli/commands/deploy.md",
     "cli/commands/fuzz.md",
     "cli/commands/generate.md",
     "cli/commands/init.md",
+    "cli/commands/quality-tools.md",
     "cli/commands/quality.md",
+    "cli/commands/update.md",
     "cli/commands/upgrade.md",
     "design/layout.md",
     "github-ci.md",
@@ -44,7 +47,7 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     testonly = True,
     markdown_siblings = [
         "//.github:workflows/README.md",
@@ -72,27 +75,33 @@ real_source_target(
         "ast-grep.md",
         "bazel-for-dx-users.md",
         "cli/commands/README.md",
-        "cli/commands/audit-update.md",
+        "cli/commands/audit.md",
         "cli/commands/bench.md",
-        "cli/commands/build-test-coverage.md",
+        "cli/commands/build.md",
         "cli/commands/check.md",
         "cli/commands/clean.md",
-        "cli/commands/fetch.md",
         "cli/commands/completion.md",
         "cli/commands/config.md",
+        "cli/commands/coverage.md",
+        "cli/commands/dependency-sets.md",
         "cli/commands/deploy.md",
         "cli/commands/docs.md",
         "cli/commands/explain.md",
-        "cli/commands/sync.md",
-        "cli/commands/generate.md",
-        "cli/commands/lock.md",
+        "cli/commands/fetch.md",
         "cli/commands/fuzz.md",
+        "cli/commands/generate.md",
         "cli/commands/init.md",
-        "cli/commands/upgrade.md",
+        "cli/commands/lock.md",
         "cli/commands/offline-bundle.md",
+        "cli/commands/quality-tools.md",
         "cli/commands/quality.md",
+        "cli/commands/run.md",
         "cli/commands/scope-defaults.md",
         "cli/commands/status.md",
+        "cli/commands/sync.md",
+        "cli/commands/test.md",
+        "cli/commands/update.md",
+        "cli/commands/upgrade.md",
         "cli/commands/watch.md",
         "cli/commands/windows.md",
         "cli/commands/worktree.md",
@@ -116,11 +125,6 @@ real_source_target(
         "design/locks.md",
         "design/test-budget.md",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
@@ -142,6 +146,18 @@ copy_file(
     name = "bazel_preset",
     src = "//tools/bazelrc:page.md",
     out = "bazel-preset.md",
+)
+
+copy_file(
+    name = "command_flags",
+    src = "//cli/cli:command-flags.md",
+    out = "command-flags.md",
+)
+
+copy_file(
+    name = "error_codes",
+    src = "//cli/cli:error-codes.md",
+    out = "error-codes.md",
 )
 
 genrule(

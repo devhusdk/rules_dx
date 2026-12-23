@@ -4,23 +4,6 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files(
-    [
-        "BOARD_NOTICE",
-        "NOTICE",
-        "board.cc",
-        "board_quick_test.cc",
-        "board_quick_test.h",
-        "browser_test.cc",
-        "browser_test.h",
-        "licenses/fmt/LICENSE",
-        "licenses/llvm/LICENSE.TXT",
-        "main.cc",
-        "tst_board.qml",
-    ],
-    visibility = ["//tools/testing/hermetic:__pkg__"],
-)
-
 qt_cc_binary(
     name = "tasks",
     srcs = ["main.cc"],
@@ -120,7 +103,7 @@ qt_consumer_archive(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

@@ -55,5 +55,5 @@ def native_test(name, src, visibility = None, test_rule = _native_forward_test, 
         testonly = True,
         upstream = src,
         visibility = visibility,
-        **(dx_test_forward_kwargs(kwargs) | dx_pick_kwargs(kwargs, ("data",)))
+        **(dx_test_forward_kwargs(kwargs) | dx_pick_kwargs(kwargs, ("data",))),
     )

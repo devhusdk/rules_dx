@@ -120,10 +120,15 @@ pub(super) fn tracked_orphans(
         .and_then(RuleGraph::require_complete)
         .map_err(|error| graph_failed(&error))?;
     let used = graph.main_repo_input_paths();
-    Ok(candidates
-        .into_iter()
-        .filter(|path| !used.contains(path))
-        .collect())
+    let mut orphans = Vec::new();
+    for path in candidates.into_iter().filter(|path| !used.contains(path)) {
+        let translation = dx_families::is_qt_translation_file(&workspace.join(&path))
+            .map_err(|error| Unavailable::Failed(format!("cannot read {path}: {error}")))?;
+        if translation != Some(true) {
+            orphans.push(path);
+        }
+    }
+    Ok(orphans)
 }
 
 #[cfg(test)]
@@ -332,6 +337,17 @@ mod tests {
             cli::graph_rule("//p:m", &["//p:manual.rs"], &["manual"]),
         ];
         assert_eq!(run(&dir, tracked, &rules), Ok(strings(&["p/orphan.rs"])));
+    }
+
+    #[test]
+    fn a_qt_translation_is_not_an_orphan() {
+        let dir = workspace(&["p/BUILD.bazel", "p/app.ts", "p/de.ts"], "");
+        fs::write(dir.path().join("p/de.ts"), "<!DOCTYPE TS>\n<TS/>\n").expect("write");
+        let rules = [cli::graph_rule("//p:lib", &[], &[])];
+        assert_eq!(
+            run(&dir, "p/app.ts\0p/de.ts\0", &rules),
+            Ok(strings(&["p/app.ts"]))
+        );
     }
 
     #[test]

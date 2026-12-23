@@ -1,5 +1,5 @@
 use super::configs::{STALE_CONFIG_SECS, stale_configs};
-use super::host::{Host as _, OutputBase};
+use super::host::{Host as _, OutputBase, UnseenServers};
 use super::ops;
 use super::pool::Pool;
 use crate::tests::*;
@@ -173,10 +173,9 @@ fn prune_keeps_a_stale_config_while_another_process_uses_its_output_base() {
 }
 
 #[test]
-fn prune_in_a_container_keeps_a_stale_config_of_a_server_it_cannot_see() {
+fn prune_keeps_a_stale_config_of_a_server_it_cannot_see() {
     prune_keeps_a_stale_config_of_a_base_in_use(|host, base| {
-        host.contained
-            .store(true, core::sync::atomic::Ordering::SeqCst);
+        *host.unseen.lock().expect("unseen") = UnseenServers::Any;
         name_a_server(base);
     });
 }

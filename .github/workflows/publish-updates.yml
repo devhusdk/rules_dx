@@ -1,0 +1,78 @@
+name: publish-updates
+
+on:
+  workflow_call:
+    secrets:
+      BUILDBUDDY_API_KEY:
+        required: false
+      DX_UPDATE_APP_ID:
+        required: false
+      DX_UPDATE_APP_PRIVATE_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  GIT_CONFIG_COUNT: "1"
+  GIT_CONFIG_KEY_0: init.defaultBranch
+  GIT_CONFIG_VALUE_0: main
+
+jobs:
+  publish:
+    name: open the pull requests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      merges: ${{ steps.publish.outputs.merges }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: updates
+          merge-multiple: true
+          path: ${{ runner.temp }}/updates
+      - name: Check that each patch changes only what an update may change
+        id: check
+        env:
+          UPDATES: ${{ runner.temp }}/updates
+        run: bash tools/ci/maintenance/check_updates.sh
+      - uses: ./.github/actions/update-app-token
+        id: app
+        if: ${{ !cancelled() && steps.check.outputs.branches != '' && steps.check.outputs.branches != '[]' }}
+        with:
+          app-id: ${{ secrets.DX_UPDATE_APP_ID }}
+          private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
+      - name: Open, update or close the pull requests
+        id: publish
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        env:
+          BASE: ${{ github.ref_name }}
+          BRANCHES: ${{ steps.check.outputs.branches }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          UPDATES: ${{ runner.temp }}/updates
+        run: bash tools/ci/maintenance/publish_updates.sh
+  merge:
+    name: merge
+    needs: [publish]
+    if: ${{ !cancelled() && needs.publish.outputs.merges != '' && needs.publish.outputs.merges != '[]' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        update: ${{ fromJSON(needs.publish.outputs.merges) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tested-merge.yml
+    with:
+      number: ${{ matrix.update.number }}
+      sha: ${{ matrix.update.sha }}
+    secrets:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      DX_UPDATE_APP_ID: ${{ secrets.DX_UPDATE_APP_ID }}
+      DX_UPDATE_APP_PRIVATE_KEY: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}

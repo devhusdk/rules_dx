@@ -1,14 +1,24 @@
-load("@dx_crates//dx_cli:data.bzl", "all_crate_deps")
 load("//core:platform_key.bzl", "on_windows")
+load("//core/pins:dx_portable_git.bzl", _PORTABLE_GIT = "DATA")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "github_deploy")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//rust/tests:defs_tests.bzl", "rust_msvc_opt_pdb_tests")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
+load("//tools/testing:crate_tests.bzl", "rust_msvc_opt_pdb_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
+
+_PORTABLE_GIT_ENV = {
+    "DX_PORTABLE_GIT_ARM64_PREFIX": _PORTABLE_GIT["cells"]["windows_arm64"]["prefix"],
+    "DX_PORTABLE_GIT_ARM64_SHA256": _PORTABLE_GIT["cells"]["windows_arm64"]["sha256"],
+    "DX_PORTABLE_GIT_ARM64_URL": _PORTABLE_GIT["cells"]["windows_arm64"]["urls"][0],
+    "DX_PORTABLE_GIT_VERSION": _PORTABLE_GIT["version"],
+    "DX_PORTABLE_GIT_X86_64_PREFIX": _PORTABLE_GIT["cells"]["windows_x86_64"]["prefix"],
+    "DX_PORTABLE_GIT_X86_64_SHA256": _PORTABLE_GIT["cells"]["windows_x86_64"]["sha256"],
+    "DX_PORTABLE_GIT_X86_64_URL": _PORTABLE_GIT["cells"]["windows_x86_64"]["urls"][0],
+}
 
 _EXEC_TEST_ENV = {
     "DX_ADVISORY_BASE": "file:///dx-test-advisory-mirror-absent",
@@ -32,16 +42,6 @@ rust_library(
         "src/after_first_line.rs",
         "src/exec.rs",
         "src/exec/auto_sync.rs",
-        "src/exec/ide_refresh.rs",
-        "src/exec/managed.rs",
-        "src/exec/managed_codegen.rs",
-        "src/exec/managed_env.rs",
-        "src/exec/managed_prepare.rs",
-        "src/exec/managed_staging.rs",
-        "src/exec/preset_sync.rs",
-        "src/exec/sync_prune.rs",
-        "src/exec/umbrella.rs",
-        "src/exec/umbrella_relay.rs",
         "src/exec/watch.rs",
         "src/lib.rs",
         "src/multicall.rs",
@@ -52,18 +52,15 @@ rust_library(
     compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_cli",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(normal = True) + [
+    rustc_env = _PORTABLE_GIT_ENV,
+    deps = [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/bep:dx_bep",
-        "//cli/codegen:dx_codegen",
-        "//cli/conventional:dx_conventional",
-        "//cli/dx_config",
-        "//cli/env_plan:dx_env_plan",
         "//cli/error:dx_error",
         "//cli/exec_adopt:dx_exec_adopt",
         "//cli/exec_audit:dx_exec_audit",
         "//cli/exec_bench:dx_exec_bench",
+        "//cli/exec_check:dx_exec_check",
         "//cli/exec_clean:dx_exec_clean",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_docs:dx_exec_docs",
@@ -72,13 +69,13 @@ rust_library(
         "//cli/exec_lock:dx_exec_lock",
         "//cli/exec_quality:dx_exec_quality",
         "//cli/exec_security:dx_exec_security",
+        "//cli/exec_sync:dx_exec_sync",
         "//cli/exec_update:dx_exec_update",
         "//cli/exec_workflow:dx_exec_workflow",
         "//cli/exec_worktree:dx_exec_worktree",
         "//cli/generate:dx_generate",
         "//cli/generate:dx_shipped_configs",
         "//cli/http:dx_http",
-        "//cli/ide:dx_ide",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
@@ -87,9 +84,10 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//cli/setup:dx_setup",
         "//cli/shim:dx_shim",
-        "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
         "//cli/worktree:dx_worktree",
+        "@dx_crates//serde_json",
+        "@dx_crates//sevenz-rust2",
     ],
 )
 
@@ -128,12 +126,14 @@ rust_binary(
         ":dx_cli",
         "//android/private/packaging/ops",
         "//api_spec/private/codegen",
+        "//appimage/private/tools/packer:appimage_packer_lib",
         "//capnproto/private/tools/capnpc_rust_dx",
         "//cli/codegen_shard",
         "//cli/compile_check:dx_compile_check",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_notices:dx_exec_notices",
+        "//cli/exec_preset:dx_exec_preset",
         "//cli/exec_quality:dx_exec_quality",
         "//cli/exec_update:dx_exec_update",
         "//cli/http:dx_http",
@@ -155,11 +155,11 @@ rust_binary(
         "//core/quality/lsp_check:lsp_check_lib",
         "//core/quality/markdown:quality_markdown_lib",
         "//core/quality/notebook:quality_notebook_lib",
+        "//core/quality/parse:quality_parse_lib",
         "//core/quality/runner:quality_runner_lib",
-        "//core/quality/runner:quality_runner_live",
+        "//core/quality/runner:quality_upstream_only",
         "//core/quality/tools/diff:diff_lib",
         "//core/quality/tools/xml:quality_xml_check",
-        "//core/quality/worker:quality_worker",
         "//deploy/private:dx_deploy_tools",
         "//deploy/private/release:dx_release_tools",
         "//deploy/private/symbols:dx_symbols",
@@ -198,7 +198,6 @@ rust_binary(
     ] + on_windows(
         [],
         [
-            "//appimage/private/tools/packer:appimage_packer_lib",
             "//apple/private/tools/ops",
             "//cli/os_sys:dx_os_sys",
         ],
@@ -254,6 +253,36 @@ genrule(
     visibility = ["//visibility:public"],
 )
 
+genrule(
+    name = "command_flags",
+    srcs = [":dx_man"],
+    outs = ["command-flags.md"],
+    cmd = "$(execpath :dx_man) $@",
+    target_compatible_with = select({
+        "//core/exec:native": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    visibility = [
+        "//cli/tests/entrypoint:__pkg__",
+        "//docs:__pkg__",
+    ],
+)
+
+genrule(
+    name = "error_codes",
+    srcs = [":dx_man"],
+    outs = ["error-codes.md"],
+    cmd = "$(execpath :dx_man) $@",
+    target_compatible_with = select({
+        "//core/exec:native": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+    visibility = [
+        "//cli/tests/entrypoint:__pkg__",
+        "//docs:__pkg__",
+    ],
+)
+
 rust_test(
     name = "dx_man_test",
     size = "small",
@@ -281,32 +310,7 @@ rust_test(
         "src/exec.rs",
         "src/exec/auto_sync.rs",
         "src/exec/changed_coverage_tests.rs",
-        "src/exec/ide_refresh.rs",
-        "src/exec/managed.rs",
-        "src/exec/managed_codegen.rs",
-        "src/exec/managed_env.rs",
-        "src/exec/managed_prepare.rs",
-        "src/exec/managed_staging.rs",
-        "src/exec/preset_sync.rs",
-        "src/exec/sync_prune.rs",
         "src/exec/test_support.rs",
-        "src/exec/umbrella.rs",
-        "src/exec/umbrella_relay.rs",
-        "src/exec/umbrella_tests/captures.rs",
-        "src/exec/umbrella_tests/check_phases.rs",
-        "src/exec/umbrella_tests/commits.rs",
-        "src/exec/umbrella_tests/findings.rs",
-        "src/exec/umbrella_tests/fix_failures.rs",
-        "src/exec/umbrella_tests/fix_verify.rs",
-        "src/exec/umbrella_tests/generate_rerun.rs",
-        "src/exec/umbrella_tests/locks.rs",
-        "src/exec/umbrella_tests/mod.rs",
-        "src/exec/umbrella_tests/phases.rs",
-        "src/exec/umbrella_tests/reports.rs",
-        "src/exec/umbrella_tests/resource_skips.rs",
-        "src/exec/umbrella_tests/rule_graph.rs",
-        "src/exec/umbrella_tests/runners.rs",
-        "src/exec/umbrella_tests/support.rs",
         "src/exec/watch.rs",
         "src/exec/watch_probe_tests.rs",
         "src/exec/watch_relaunch_tests.rs",
@@ -325,24 +329,22 @@ rust_test(
     crate_root = "src/lib.rs",
     data = glob(["src/**/*.rs"]) + _LAUNCHER_TEST_DATA,
     env = _LAUNCHER_TEST_ENV,
+    rustc_env = _PORTABLE_GIT_ENV,
     shard_count = 8,
     tags = ["resources:cpu:2"],
     deps = [
         ":dx_cli_testing",
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/bep:dx_bep",
         "//cli/bep/testing:dx_bep_testing",
         "//cli/codegen:dx_codegen",
-        "//cli/conventional:dx_conventional",
         "//cli/diff:dx_diff",
-        "//cli/dx_config",
         "//cli/ecosystems:dx_ecosystems",
-        "//cli/env_plan:dx_env_plan",
         "//cli/error:dx_error",
         "//cli/exec_adopt:dx_exec_adopt",
         "//cli/exec_audit:dx_exec_audit",
         "//cli/exec_bench:dx_exec_bench",
+        "//cli/exec_check:dx_exec_check",
         "//cli/exec_clean:dx_exec_clean",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_docs:dx_exec_docs",
@@ -351,6 +353,7 @@ rust_test(
         "//cli/exec_lock:dx_exec_lock",
         "//cli/exec_quality:dx_exec_quality",
         "//cli/exec_security:dx_exec_security",
+        "//cli/exec_sync:dx_exec_sync",
         "//cli/exec_test_reports:dx_exec_test_reports",
         "//cli/exec_update:dx_exec_update",
         "//cli/exec_workflow:dx_exec_workflow",
@@ -358,9 +361,7 @@ rust_test(
         "//cli/generate:dx_generate",
         "//cli/generate:dx_shipped_configs",
         "//cli/http:dx_http",
-        "//cli/ide:dx_ide",
         "//cli/lock_tools:dx_lock_tools",
-        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
@@ -372,16 +373,12 @@ rust_test(
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
-        "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
         "//cli/worktree:dx_worktree",
-        "//core/quality/result:quality_result",
         "//tools/testing:dx_testing",
         "@dx_crates//base64",
-        "@dx_crates//serde-sarif",
         "@dx_crates//serde_json",
         "@dx_crates//sevenz-rust2",
-        "@dx_crates//tracing",
     ] + on_windows(
         [],
         ["//cli/os_sys:dx_os_sys"],
@@ -412,6 +409,7 @@ rust_library(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/setup:dx_setup",
+        "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/result:quality_result",
         "//tools/testing:dx_testing",
@@ -430,7 +428,9 @@ rust_test(
         "tests/exec/audit.rs",
         "tests/exec/audit_consumer_tests/cargo_locks.rs",
         "tests/exec/audit_consumer_tests/image_findings.rs",
+        "tests/exec/audit_consumer_tests/license_sets.rs",
         "tests/exec/audit_consumer_tests/mod.rs",
+        "tests/exec/audit_consumer_tests/no_hubs.rs",
         "tests/exec/audit_consumer_tests/npm_locks.rs",
         "tests/exec/audit_consumer_tests/pinned_locks.rs",
         "tests/exec/audit_consumer_tests/python_findings.rs",
@@ -461,11 +461,11 @@ rust_test(
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//cli/sarif:dx_sarif",
         "//cli/sbom/schema:dx_sbom_schema",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-        "@dx_crates//serde-sarif",
         "@dx_crates//serde_json",
         "@dx_crates//toml",
     ],
@@ -536,6 +536,7 @@ rust_test(
         "tests/exec/managed_delivery_tests.rs",
         "tests/exec/output.rs",
         "tests/exec/quality_delivery_tests.rs",
+        "tests/exec/sync_tests.rs",
         "tests/exec/test_support.rs",
         "tests/exec/text_output_tests.rs",
         "tests/exec/workflow_delivery_tests.rs",
@@ -548,8 +549,11 @@ rust_test(
     deps = [
         ":dx_cli",
         ":dx_cli_testing",
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
         "//cli/bep/testing:dx_bep_testing",
+        "//cli/codegen:dx_codegen",
+        "//cli/env_plan:dx_env_plan",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_deploy:dx_exec_deploy",
@@ -557,6 +561,7 @@ rust_test(
         "//cli/exec_quality:dx_exec_quality",
         "//cli/exec_quality:dx_exec_quality_testing",
         "//cli/exec_reports:dx_exec_reports",
+        "//cli/exec_sync:dx_exec_sync",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
@@ -602,14 +607,15 @@ rust_test(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
+        "//cli/test_git:dx_test_git",
         "//core/quality/result:quality_result",
         "//tools/testing:dx_testing",
         "@dx_crates//serde_json",
     ] + on_windows(
         [],
         [
-            "//cli/os_sys:dx_os_sys",
             "//cli/test_scratch:dx_test_scratch",
+            "//core/quality/tool_sys:dx_tool_sys",
         ],
     ),
 )
@@ -744,20 +750,15 @@ exports_files(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
     ],
     tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",
     ],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

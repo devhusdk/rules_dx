@@ -65,42 +65,42 @@ DATA = {
     },
     "cells": {
         "linux_arm64": {
-            "sha256": "8e16954a07278e83de260489ed4af9bcca0e22ab7e99eb11de781ec6f01e95d9",
-            "strip_prefix": "OTP-29.1.2",
+            "sha256": "49297eff8170789f7cfe803b897701cbf0b99de2d999ca743fde54c0a3ccb161",
+            "strip_prefix": "OTP-29.2.1",
             "urls": [
-                "https://builds.hex.pm/builds/otp/arm64/ubuntu-22.04/OTP-29.1.2.tar.gz",
+                "https://builds.hex.pm/builds/otp/arm64/ubuntu-22.04/OTP-29.2.1.tar.gz",
             ],
         },
         "linux_x86_64": {
-            "sha256": "1df9e6285b4d14319a789176db60c273131abebdfa6b5474a084dba49b0e54a2",
-            "strip_prefix": "OTP-29.1.2",
+            "sha256": "b13ca3289953306d8e1969144502fa97e92c87c9d72b0d8401730206be7fcadb",
+            "strip_prefix": "OTP-29.2.1",
             "urls": [
-                "https://builds.hex.pm/builds/otp/amd64/ubuntu-22.04/OTP-29.1.2.tar.gz",
+                "https://builds.hex.pm/builds/otp/amd64/ubuntu-22.04/OTP-29.2.1.tar.gz",
             ],
         },
         "macos_arm64": {
-            "sha256": "579af3bb043e0692503f7f24c6e65b620bdf1802a13567a7247d1d18f1ec5470",
+            "sha256": "2b72de90a233f581f3abd9da0d2e3688b4adcbd43933a49cf6c129b8c7212c9e",
             "strip_prefix": "",
             "urls": [
-                "https://github.com/erlef/otp_builds/releases/download/OTP-29.1.2/OTP-29.1.2-macos-arm64.tar.gz",
+                "https://github.com/erlef/otp_builds/releases/download/OTP-29.2.1/OTP-29.2.1-macos-arm64.tar.gz",
             ],
         },
         "windows_arm64": {
-            "sha256": "4efe9772a84c6c1ef75377e9326815584958776c905f2bf687b62509e2d809c0",
+            "sha256": "de29ffc872567d271d1ef94a8d174dbfcd63e44700540e3130571ced09eabb8f",
             "strip_prefix": "",
             "urls": [
-                "https://github.com/erlang/otp/releases/download/OTP-29.1.2/otp_win64_29.1.2.zip",
+                "https://github.com/erlang/otp/releases/download/OTP-29.2.1/otp_win64_29.2.1.zip",
             ],
         },
         "windows_x86_64": {
-            "sha256": "4efe9772a84c6c1ef75377e9326815584958776c905f2bf687b62509e2d809c0",
+            "sha256": "de29ffc872567d271d1ef94a8d174dbfcd63e44700540e3130571ced09eabb8f",
             "strip_prefix": "",
             "urls": [
-                "https://github.com/erlang/otp/releases/download/OTP-29.1.2/otp_win64_29.1.2.zip",
+                "https://github.com/erlang/otp/releases/download/OTP-29.2.1/otp_win64_29.2.1.zip",
             ],
         },
     },
-    "erts_version": "17.1.1",
+    "erts_version": "17.1.4",
     "hex": {
         "dx_erlang_argparse": {
             "package": "argparse",
@@ -114,5 +114,5 @@ DATA = {
         },
     },
     "otp_release": "29",
-    "version": "29.1.2",
+    "version": "29.2.1",
 }

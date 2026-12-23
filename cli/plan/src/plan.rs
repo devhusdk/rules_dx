@@ -613,7 +613,7 @@ mod tests {
     }
 
     fn preset_with(families: &[&str]) -> String {
-        let mut text = dx_preset::render_with("rules_dx", Some(true));
+        let mut text = dx_preset::render("rules_dx");
         for (_, flags) in dx_families::setup_flags(families.iter().copied()) {
             for flag in flags {
                 text.push_str(&flag);

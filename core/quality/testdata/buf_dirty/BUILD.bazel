@@ -26,6 +26,14 @@ exports_files(
 ]
 
 proto_library(
+    name = "external_type_dirty",
+    testonly = True,
+    srcs = ["external_type_dirty.proto"],
+    tags = ["manual"],
+    deps = ["@bazel_build_event_stream//:analysis_cache_service_metadata_status_proto"],
+)
+
+proto_library(
     name = "stable_user",
     testonly = True,
     srcs = [

@@ -89,15 +89,29 @@ func TestDefinesMain(t *testing.T) {
 		src  string
 		want bool
 	}{
-		{"void", "void main() {}\n", true},
-		{"int with args", "int main(string[] args) { return 0; }\n", true},
+		{"plain", "void main() {}", true},
+		{"with args", "int main(string[] args) { return 0; }", true},
 		{"extern C", "extern(C) int main(int argc, char** argv) { return 0; }\n", true},
-		{"inside version", "version (linux) { void main() {} }\n", true},
-		{"attribute block", "@safe { void main() {} }\n", true},
-		{"struct method", "struct S { void main() {} }\nvoid f() {}\n", false},
-		{"class method", "class C { void main() {} }\n", false},
+		{"version", "version (linux) { void main() {} }", true},
+		{"version else", "version (a) {} else { void main() {} }", true},
+		{"else version", "version (a) {} else version (b) { void main() {} }", true},
+		{"debug", "debug { void main() {} }", true},
+		{"static if", "static if (true) { void main() {} }", true},
+		{"attribute block", "@safe { void main() {} }", true},
+		{"extern block", "extern (C) { void main() {} }", true},
+		{"version after import", "import std.stdio;\nversion (Posix) { void main() {} }", true},
+		{"version after selective import", "import std.stdio : writeln;\nversion (Posix) { void main() {} }", true},
+		{"static if on import expression", "static if (import(\"f\").length) { void main() {} }", true},
+		{"struct after import", "import a;\nstruct S { void main() {} }", false},
+		{"struct", "struct S { void main() {} }", false},
+		{"class", "class C { void main() {} }", false},
+		{"function body", "void f() { void main() {} }", false},
+		{"template", "template T() { void main() {} }", false},
+		{"version in struct", "struct S { version (a) { void main() {} } }", false},
+		{"call", "void f() { main(); }", false},
+		{"unittest", "unittest { void main() {} }", false},
+		{"none", "void other() {}", false},
 		{"word in body", "void f() { auto main = 1; }\n", false},
-		{"in unittest", "unittest { void main() {} }\n", false},
 		{"comment", "// void main() {}\n", false},
 		{"other name", "void mainly() {}\n", false},
 	}
@@ -120,9 +134,16 @@ func TestHasUnittest(t *testing.T) {
 }
 
 func TestAnalyzeReportsErrorLine(t *testing.T) {
-	_, err := Analyze([]byte("module a;\n\nstring x = \"open;\n"))
-	if err == nil || !strings.Contains(err.Error(), "line 3") {
-		t.Fatalf("Analyze error = %v, want a line 3 syntax error", err)
+	for _, tc := range []struct{ name, src, want string }{
+		{"open string", "module a;\n\nstring x = \"open;\n", "line 3"},
+		{"import without a name", "module a;\nimport ;\n", "line 2: malformed import"},
+		{"import without a semicolon", "module a;\n\nimport a.b\nvoid f() {}\n", "line 3: malformed import"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := Analyze([]byte(tc.src)); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Analyze error = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }
 

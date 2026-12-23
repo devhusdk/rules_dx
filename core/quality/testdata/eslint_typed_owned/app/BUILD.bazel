@@ -50,7 +50,10 @@ typescript_library(
     tags = ["corpus"],
     transpiler = "tsc",
     tsconfig = ":tsconfig",
-    deps = ["//core/quality/testdata/eslint_typed_owned/dep"],
+    deps = [
+        "//:node_modules/clsx",
+        "//core/quality/testdata/eslint_typed_owned/dep",
+    ],
 )
 
 typescript_binary(

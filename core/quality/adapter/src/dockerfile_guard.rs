@@ -290,7 +290,11 @@ mod tests {
     fn rules(source: &str) -> Vec<(String, u64)> {
         dockerfile_guard("Dockerfile", source)
             .into_iter()
-            .map(|entry| (entry.finding.rule_id, entry.finding.start.line))
+            .map(|entry| {
+                assert_eq!(entry.finding.severity, ToolSeverity::Error);
+                assert_eq!(entry.finding.encoding, ColumnEncoding::Utf8);
+                (entry.finding.rule_id, entry.finding.start.line)
+            })
             .collect()
     }
 
@@ -357,6 +361,21 @@ mod tests {
             one(UNPINNED_IMAGE, 2)
         );
         assert_eq!(rules("ARG BASE\nFROM ${BASE}\n"), one(UNPINNED_IMAGE, 2));
+        let digest = format!("@sha256:{}", "0".repeat(64));
+        assert_eq!(
+            rules(&format!(
+                "ARG NAME_1=busybox\nFROM r.io/$NAME_1:1{digest}\n"
+            )),
+            []
+        );
+        assert_eq!(
+            rules(&format!("FROM r.io/${{NAME}}{digest}\n")),
+            one(UNPINNED_IMAGE, 1)
+        );
+        assert_eq!(
+            rules("FROM busybox AS base\nARG IMAGE=base\nFROM $IMAGE\n"),
+            [one(UNPINNED_IMAGE, 1), one(UNPINNED_IMAGE, 3)].concat()
+        );
     }
 
     #[test]
@@ -382,6 +401,10 @@ mod tests {
         );
         assert_eq!(run("curl -fsSL https://x; ls -k"), []);
         assert_eq!(run("tar -xkf a.tar"), []);
+        assert_eq!(run("curl -fsSL https://x | tar -xkf -"), []);
+        assert_eq!(run("curl -fsSL https://kernel.org/k"), []);
+        assert_eq!(run("curl --keepalive-time 2 https://x"), []);
+        assert_eq!(run("wget -k https://x"), []);
     }
 
     #[test]
@@ -390,6 +413,21 @@ mod tests {
         let source =
             format!("FROM {pinned}\nRUN <<EOF\nFROM busybox\ncurl -k https://x\nEOF\nRUN true\n");
         assert_eq!(rules(&source), one(TLS_OFF, 2));
+        let two = format!(
+            "FROM {pinned}\r\nCOPY <<A <<-'B' /d/\r\nFROM a\r\nA\r\nFROM b\r\n\tB\r\nFROM busybox\r\n"
+        );
+        assert_eq!(rules(&two), one(UNPINNED_IMAGE, 7));
+    }
+
+    #[test]
+    fn a_comment_or_blank_line_does_not_end_an_instruction() {
+        let pinned = pinned_image();
+        let source =
+            format!("FROM {pinned}\nRUN curl \\\n  # the mirror\n\n  -k https://x\nFROM busybox\n");
+        assert_eq!(
+            rules(&source),
+            [one(TLS_OFF, 2), one(UNPINNED_IMAGE, 6)].concat()
+        );
     }
 
     #[test]

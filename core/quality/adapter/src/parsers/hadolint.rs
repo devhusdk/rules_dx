@@ -1,8 +1,8 @@
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, json_position, json_text, known_spelled, point,
+    FileFinding, ParseError, as_text, code_name, finding, json_position, json_text, known_spelled,
     require_findings,
 };
-use crate::{ColumnEncoding, Finding, ToolSeverity};
+use crate::{ColumnEncoding, ToolSeverity};
 
 const TOOL: &str = "hadolint";
 
@@ -70,24 +70,15 @@ pub fn parse_hadolint(
         if message.is_empty() {
             return Err(ParseError::shape(TOOL, "missing message"));
         }
-        let (start, end) = point(
-            json_position(TOOL, entry, "line")?,
-            json_position(TOOL, entry, "column")?,
-        );
-        findings.push(FileFinding {
-            file: checked.to_owned(),
-            finding: Finding {
-                tool_id: TOOL.to_owned(),
-                rule_id: rule_id.to_owned(),
-                message: message.to_owned(),
-                severity,
-                start,
-                end,
-                suggestions: Vec::new(),
-                encoding: ColumnEncoding::Scalars,
-                related: Vec::new(),
-            },
-        });
+        findings.push(finding(
+            TOOL,
+            checked,
+            rule_id.to_owned(),
+            message.to_owned(),
+            severity,
+            json_position(entry),
+            ColumnEncoding::Scalars,
+        ));
     }
     require_findings(TOOL, &findings, code)?;
     Ok(findings)

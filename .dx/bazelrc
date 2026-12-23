@@ -39,11 +39,8 @@ build --features=external_include_paths
 # Do the same for tools built in the exec configuration.
 build --host_features=external_include_paths
 
-# Pick Python wheels for the interpreter rules_dx registers, not rules_python's default.
-common --@rules_dx//config:python_version=3.12
-
-# Link CUDA code against the static CUDA runtime in every configuration, so tools built for the exec configuration below a CUDA target share one build.
-common --@rules_dx//config:cuda_runtime=@rules_dx//cuda:runtime
+# Keep the Zig cache in the execution root, not in a host directory that every build shares.
+common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache
 
 # Apply the linux, macos and windows config lines on matching hosts.
 common --enable_platform_specific_config
@@ -63,14 +60,32 @@ coverage --instrumentation_filter=^//
 # Instrument test targets so sources a test compiles itself are counted.
 coverage --instrument_test_targets
 
+# Run actions in UTC, so a local time that a tool writes does not depend on the time zone of this host. Java on Windows does not read TZ and keeps the zone of the host.
+common --action_env=TZ=UTC
+
+# Run host-tool actions in UTC too.
+common --host_action_env=TZ=UTC
+
+# Give tools that stamp their output the start of 1980, the first time a zip file can hold, in place of the current time.
+common --action_env=SOURCE_DATE_EPOCH=315532800
+
+# Give host-tool actions that time too.
+common --host_action_env=SOURCE_DATE_EPOCH=315532800
+
+# Give Python actions a fixed hash seed, so the order of a set is the same in every build.
+common --action_env=PYTHONHASHSEED=0
+
+# Give host-tool Python actions that seed too.
+common --host_action_env=PYTHONHASHSEED=0
+
+# On Linux, give actions only the system directories, so a program installed in /usr/local/bin cannot change a result.
+common:linux --action_env=PATH=/bin:/usr/bin
+
+# On Linux, give host-tool actions that PATH too.
+common:linux --host_action_env=PATH=/bin:/usr/bin
+
 # On Linux, make the host the rules_dx platform of this host, so host and per-platform builds of a target share one configuration.
 common:linux --host_platform=@rules_dx//tools/platforms:host_platform
-
-# On Linux, keep clang quiet about compile flags it ignores at link time.
-build:linux --linkopt=-Wno-unused-command-line-argument
-
-# On Linux, keep it quiet for host tools too.
-build:linux --host_linkopt=-Wno-unused-command-line-argument
 
 # On Linux, sandboxed actions have no network unless tagged requires-network.
 build:linux --sandbox_default_allow_network=false
@@ -84,9 +99,6 @@ common:windows --action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\
 # On Windows, give host-tool actions that PATH too.
 common:windows --host_action_env=PATH=/usr/bin;C:\\Windows;C:\\Windows\\System32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0
 
-# On Windows, keep the Zig cache in the execution root.
-common:windows --repo_env=RULES_ZIG_CACHE_PREFIX_WINDOWS=bazel-out/zig-cache
-
 # On Windows, give tests a runfiles directory instead of only a manifest.
 build:windows --enable_runfiles
 
@@ -98,6 +110,12 @@ common:windows --extra_execution_platforms=@rules_dx//tools/platforms:windows_ms
 
 # On Windows, name the MSVC-ABI host output directory wx.
 common:windows --override_platform_cpu_name=@rules_dx//tools/platforms:windows_msvc_host=wx
+
+# On macOS, give actions only the system directories, so a Homebrew program in /usr/local/bin cannot change a result.
+common:macos --action_env=PATH=/bin:/usr/bin
+
+# On macOS, give host-tool actions that PATH too.
+common:macos --host_action_env=PATH=/bin:/usr/bin
 
 # On macOS, make the host the rules_dx platform of this host too.
 common:macos --host_platform=@rules_dx//tools/platforms:host_platform
@@ -181,6 +199,9 @@ build --experimental_worker_sandbox_inmemory_tracking=DxQualityParse
 
 # Drop the configuration from output paths of actions that support it.
 common --experimental_output_paths=strip
+
+# Under --config=rules_xcodeproj, keep the configuration in output paths, since that config builds without a sandbox.
+common:rules_xcodeproj --experimental_output_paths=off
 
 # Compress remote cache transfers with zstd.
 common --remote_cache_compression
@@ -322,367 +343,14 @@ common:ci --disk_cache=
 # Under --config=ci, drop repository contents cache entries unused for 60 days.
 common:ci --repo_contents_cache_gc_max_age=60d
 
-# Compiler warnings fail the build.
-common --@rules_dx//config:warnings_as_errors=true
+# The families dx detects and dx.toml names.
+common --repo_env=DX_FAMILIES=api_spec,astro,avro,bicep,capnp,cc,cmake,core,d,dart,dockerfile,flatbuffers,fortran,go,go_module,graphql,haskell,helm,html,java,javascript,json,julia,jupyter,kotlin,lua,make,markdown,mdx,nix,ocaml,oci_image,perl,powershell,protobuf,python,qml,rego,rust,scala,shell,starlark,svelte,swift,terraform,text,thrift,toml,typescript,vue,xml,yaml,zig
 
-# The workspace policy dx generates from dx.toml.
-common --@rules_dx//config:workspace=//.dx:policy
-
-# The workspace tool configs.
-common --@rules_dx//config:config_biome=//.dx:biome
-common --@rules_dx//config:config_buildifier=//.dx:buildifier
-common --@rules_dx//config:config_clang_format=//.dx:clang_format
-common --@rules_dx//config:config_lychee=//.dx:lychee
-common --@rules_dx//config:config_ruff=//.dx:ruff
-common --@rules_dx//config:config_rustfmt=//.dx:rustfmt
-common --@rules_dx//config:config_scalafmt=//.dx:scalafmt
-common --@rules_dx//config:config_shellcheck=//.dx:shellcheck
-common --@rules_dx//config:config_typos=//.dx:typos
-
-# The tools no family runs.
-common --@rules_dx//config:tool_ansible_lint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_cfn_lint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_chktex=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_credo=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_csharpier=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_cue=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_dialyzer=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_djlint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_docstrfmt=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_elvis=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_erlfmt=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_fantomas=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_fsharplint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_gersemi=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_gplint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_graphql_eslint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_hlint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_jet=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_jsonnet_lint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_jsonnetfmt=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_julia_format=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_latexindent=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_mbake=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_mix_format=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_nixfmt=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_ormolu=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_perltidy=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_phpcs=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_phpstan=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_pkl=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_pkl_lsp=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_pydoclint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_qmlformat=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_rubocop=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_sorbet=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_sqlfluff=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_stylelint=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_stylua=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_terraform=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_tinymist=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_typstyle=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_vale=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_weeder=@rules_dx//config:off_tool
-common --@rules_dx//config:tool_zanuda=@rules_dx//config:off_tool
-
-# The clippy config.
-common --@rules_dx//config:clippy_flag=-Wclippy::assert_is_empty
-common --@rules_dx//config:clippy_flag=-Wclippy::assigning_clones
-common --@rules_dx//config:clippy_flag=-Wclippy::bool_to_int_with_if
-common --@rules_dx//config:clippy_flag=-Wclippy::borrow_as_ptr
-common --@rules_dx//config:clippy_flag=-Wclippy::case_sensitive_file_extension_comparisons
-common --@rules_dx//config:clippy_flag=-Wclippy::cast_lossless
-common --@rules_dx//config:clippy_flag=-Wclippy::cast_precision_loss
-common --@rules_dx//config:clippy_flag=-Wclippy::cast_ptr_alignment
-common --@rules_dx//config:clippy_flag=-Wclippy::checked_conversions
-common --@rules_dx//config:clippy_flag=-Wclippy::cloned_instead_of_copied
-common --@rules_dx//config:clippy_flag=-Wclippy::collapsible_else_if
-common --@rules_dx//config:clippy_flag=-Wclippy::comparison_chain
-common --@rules_dx//config:clippy_flag=-Wclippy::copy_iterator
-common --@rules_dx//config:clippy_flag=-Wclippy::decimal_bitwise_operands
-common --@rules_dx//config:clippy_flag=-Wclippy::default_trait_access
-common --@rules_dx//config:clippy_flag=-Wclippy::doc_broken_link
-common --@rules_dx//config:clippy_flag=-Wclippy::doc_comment_double_space_linebreaks
-common --@rules_dx//config:clippy_flag=-Wclippy::doc_link_with_quotes
-common --@rules_dx//config:clippy_flag=-Wclippy::doc_markdown
-common --@rules_dx//config:clippy_flag=-Wclippy::duration_suboptimal_units
-common --@rules_dx//config:clippy_flag=-Wclippy::elidable_lifetime_names
-common --@rules_dx//config:clippy_flag=-Wclippy::enum_glob_use
-common --@rules_dx//config:clippy_flag=-Wclippy::expl_impl_clone_on_copy
-common --@rules_dx//config:clippy_flag=-Wclippy::explicit_deref_methods
-common --@rules_dx//config:clippy_flag=-Wclippy::explicit_into_iter_loop
-common --@rules_dx//config:clippy_flag=-Wclippy::explicit_iter_loop
-common --@rules_dx//config:clippy_flag=-Wclippy::filter_map_next
-common --@rules_dx//config:clippy_flag=-Wclippy::flat_map_option
-common --@rules_dx//config:clippy_flag=-Wclippy::float_cmp
-common --@rules_dx//config:clippy_flag=-Wclippy::fn_params_excessive_bools
-common --@rules_dx//config:clippy_flag=-Wclippy::format_collect
-common --@rules_dx//config:clippy_flag=-Wclippy::format_push_string
-common --@rules_dx//config:clippy_flag=-Wclippy::if_not_else
-common --@rules_dx//config:clippy_flag=-Wclippy::ignore_without_reason
-common --@rules_dx//config:clippy_flag=-Wclippy::ignored_unit_patterns
-common --@rules_dx//config:clippy_flag=-Wclippy::implicit_clone
-common --@rules_dx//config:clippy_flag=-Wclippy::implicit_hasher
-common --@rules_dx//config:clippy_flag=-Wclippy::inconsistent_struct_constructor
-common --@rules_dx//config:clippy_flag=-Wclippy::index_refutable_slice
-common --@rules_dx//config:clippy_flag=-Wclippy::inefficient_to_string
-common --@rules_dx//config:clippy_flag=-Wclippy::inline_always
-common --@rules_dx//config:clippy_flag=-Wclippy::into_iter_without_iter
-common --@rules_dx//config:clippy_flag=-Wclippy::invalid_upcast_comparisons
-common --@rules_dx//config:clippy_flag=-Wclippy::ip_constant
-common --@rules_dx//config:clippy_flag=-Wclippy::items_after_statements
-common --@rules_dx//config:clippy_flag=-Wclippy::iter_filter_is_ok
-common --@rules_dx//config:clippy_flag=-Wclippy::iter_filter_is_some
-common --@rules_dx//config:clippy_flag=-Wclippy::iter_not_returning_iterator
-common --@rules_dx//config:clippy_flag=-Wclippy::iter_without_into_iter
-common --@rules_dx//config:clippy_flag=-Wclippy::large_digit_groups
-common --@rules_dx//config:clippy_flag=-Wclippy::large_stack_arrays
-common --@rules_dx//config:clippy_flag=-Wclippy::large_types_passed_by_value
-common --@rules_dx//config:clippy_flag=-Wclippy::linkedlist
-common --@rules_dx//config:clippy_flag=-Wclippy::macro_use_imports
-common --@rules_dx//config:clippy_flag=-Wclippy::manual_assert
-common --@rules_dx//config:clippy_flag=-Wclippy::manual_assert_eq
-common --@rules_dx//config:clippy_flag=-Wclippy::manual_bit_width
-common --@rules_dx//config:clippy_flag=-Wclippy::manual_ilog2
-common --@rules_dx//config:clippy_flag=-Wclippy::manual_instant_elapsed
-common --@rules_dx//config:clippy_flag=-Wclippy::manual_is_power_of_two
-common --@rules_dx//config:clippy_flag=-Wclippy::manual_is_variant_and
-common --@rules_dx//config:clippy_flag=-Wclippy::manual_let_else
-common --@rules_dx//config:clippy_flag=-Wclippy::manual_midpoint
-common --@rules_dx//config:clippy_flag=-Wclippy::manual_string_new
-common --@rules_dx//config:clippy_flag=-Wclippy::many_single_char_names
-common --@rules_dx//config:clippy_flag=-Wclippy::map_unwrap_or
-common --@rules_dx//config:clippy_flag=-Wclippy::match_bool
-common --@rules_dx//config:clippy_flag=-Wclippy::match_same_arms
-common --@rules_dx//config:clippy_flag=-Wclippy::match_wild_err_arm
-common --@rules_dx//config:clippy_flag=-Wclippy::maybe_infinite_iter
-common --@rules_dx//config:clippy_flag=-Wclippy::mismatching_type_param_order
-common --@rules_dx//config:clippy_flag=-Wclippy::missing_fields_in_debug
-common --@rules_dx//config:clippy_flag=-Wclippy::must_use_candidate
-common --@rules_dx//config:clippy_flag=-Wclippy::mut_mut
-common --@rules_dx//config:clippy_flag=-Wclippy::naive_bytecount
-common --@rules_dx//config:clippy_flag=-Wclippy::needless_bitwise_bool
-common --@rules_dx//config:clippy_flag=-Wclippy::needless_continue
-common --@rules_dx//config:clippy_flag=-Wclippy::needless_for_each
-common --@rules_dx//config:clippy_flag=-Wclippy::needless_pass_by_value
-common --@rules_dx//config:clippy_flag=-Wclippy::needless_raw_string_hashes
-common --@rules_dx//config:clippy_flag=-Wclippy::no_effect_underscore_binding
-common --@rules_dx//config:clippy_flag=-Wclippy::no_mangle_with_rust_abi
-common --@rules_dx//config:clippy_flag=-Wclippy::non_std_lazy_statics
-common --@rules_dx//config:clippy_flag=-Wclippy::nonminimal_bool
-common --@rules_dx//config:clippy_flag=-Wclippy::option_as_ref_cloned
-common --@rules_dx//config:clippy_flag=-Wclippy::option_option
-common --@rules_dx//config:clippy_flag=-Wclippy::overly_complex_bool_expr
-common --@rules_dx//config:clippy_flag=-Wclippy::ptr_as_ptr
-common --@rules_dx//config:clippy_flag=-Wclippy::ptr_cast_constness
-common --@rules_dx//config:clippy_flag=-Wclippy::ptr_offset_by_literal
-common --@rules_dx//config:clippy_flag=-Wclippy::pub_underscore_fields
-common --@rules_dx//config:clippy_flag=-Wclippy::range_minus_one
-common --@rules_dx//config:clippy_flag=-Wclippy::range_plus_one
-common --@rules_dx//config:clippy_flag=-Wclippy::redundant_closure_for_method_calls
-common --@rules_dx//config:clippy_flag=-Wclippy::redundant_else
-common --@rules_dx//config:clippy_flag=-Wclippy::ref_as_ptr
-common --@rules_dx//config:clippy_flag=-Wclippy::ref_binding_to_reference
-common --@rules_dx//config:clippy_flag=-Wclippy::ref_option
-common --@rules_dx//config:clippy_flag=-Wclippy::ref_option_ref
-common --@rules_dx//config:clippy_flag=-Wclippy::return_self_not_must_use
-common --@rules_dx//config:clippy_flag=-Wclippy::same_functions_in_if_condition
-common --@rules_dx//config:clippy_flag=-Wclippy::same_length_and_capacity
-common --@rules_dx//config:clippy_flag=-Wclippy::self_only_used_in_recursion
-common --@rules_dx//config:clippy_flag=-Wclippy::semicolon_if_nothing_returned
-common --@rules_dx//config:clippy_flag=-Wclippy::should_panic_without_expect
-common --@rules_dx//config:clippy_flag=-Wclippy::similar_names
-common --@rules_dx//config:clippy_flag=-Wclippy::single_char_pattern
-common --@rules_dx//config:clippy_flag=-Wclippy::single_match_else
-common --@rules_dx//config:clippy_flag=-Wclippy::stable_sort_primitive
-common --@rules_dx//config:clippy_flag=-Wclippy::str_split_at_newline
-common --@rules_dx//config:clippy_flag=-Wclippy::string_add_assign
-common --@rules_dx//config:clippy_flag=-Wclippy::struct_field_names
-common --@rules_dx//config:clippy_flag=-Wclippy::transmute_ptr_to_ptr
-common --@rules_dx//config:clippy_flag=-Wclippy::trivially_copy_pass_by_ref
-common --@rules_dx//config:clippy_flag=-Wclippy::unicode_not_nfc
-common --@rules_dx//config:clippy_flag=-Wclippy::uninlined_format_args
-common --@rules_dx//config:clippy_flag=-Wclippy::unnecessary_box_returns
-common --@rules_dx//config:clippy_flag=-Wclippy::unnecessary_debug_formatting
-common --@rules_dx//config:clippy_flag=-Wclippy::unnecessary_join
-common --@rules_dx//config:clippy_flag=-Wclippy::unnecessary_literal_bound
-common --@rules_dx//config:clippy_flag=-Wclippy::unnecessary_semicolon
-common --@rules_dx//config:clippy_flag=-Wclippy::unnecessary_trailing_comma
-common --@rules_dx//config:clippy_flag=-Wclippy::unnested_or_patterns
-common --@rules_dx//config:clippy_flag=-Wclippy::unreadable_literal
-common --@rules_dx//config:clippy_flag=-Wclippy::unsafe_derive_deserialize
-common --@rules_dx//config:clippy_flag=-Wclippy::unused_async
-common --@rules_dx//config:clippy_flag=-Wclippy::unused_async_trait_impl
-common --@rules_dx//config:clippy_flag=-Wclippy::unused_self
-common --@rules_dx//config:clippy_flag=-Wclippy::used_underscore_binding
-common --@rules_dx//config:clippy_flag=-Wclippy::used_underscore_items
-common --@rules_dx//config:clippy_flag=-Wclippy::verbose_bit_mask
-common --@rules_dx//config:clippy_flag=-Wclippy::wildcard_imports
-common --@rules_dx//config:clippy_flag=-Wclippy::with_capacity_zero
-common --@rules_dx//config:clippy_flag=-Wclippy::zero_sized_map_values
-common --@rules_dx//config:clippy_flag=-Wclippy::as_pointer_underscore
-common --@rules_dx//config:clippy_flag=-Wclippy::as_ptr_cast_mut
-common --@rules_dx//config:clippy_flag=-Wclippy::as_underscore
-common --@rules_dx//config:clippy_flag=-Wclippy::assertions_on_result_states
-common --@rules_dx//config:clippy_flag=-Wclippy::branches_sharing_code
-common --@rules_dx//config:clippy_flag=-Wclippy::cfg_not_test
-common --@rules_dx//config:clippy_flag=-Wclippy::clear_with_drain
-common --@rules_dx//config:clippy_flag=-Wclippy::clone_on_ref_ptr
-common --@rules_dx//config:clippy_flag=-Wclippy::coerce_container_to_any
-common --@rules_dx//config:clippy_flag=-Wclippy::collection_is_never_read
-common --@rules_dx//config:clippy_flag=-Wclippy::debug_assert_with_mut_call
-common --@rules_dx//config:clippy_flag=-Wclippy::default_union_representation
-common --@rules_dx//config:clippy_flag=-Wclippy::deref_by_slicing
-common --@rules_dx//config:clippy_flag=-Wclippy::derive_partial_eq_without_eq
-common --@rules_dx//config:clippy_flag=-Wclippy::disallowed_script_idents
-common --@rules_dx//config:clippy_flag=-Wclippy::doc_link_code
-common --@rules_dx//config:clippy_flag=-Wclippy::empty_drop
-common --@rules_dx//config:clippy_flag=-Wclippy::empty_enum_variants_with_brackets
-common --@rules_dx//config:clippy_flag=-Wclippy::empty_enums
-common --@rules_dx//config:clippy_flag=-Wclippy::empty_structs_with_brackets
-common --@rules_dx//config:clippy_flag=-Wclippy::equatable_if_let
-common --@rules_dx//config:clippy_flag=-Wclippy::float_cmp_const
-common --@rules_dx//config:clippy_flag=-Wclippy::fn_to_numeric_cast_any
-common --@rules_dx//config:clippy_flag=-Wclippy::future_not_send
-common --@rules_dx//config:clippy_flag=-Wclippy::if_then_some_else_none
-common --@rules_dx//config:clippy_flag=-Wclippy::imprecise_flops
-common --@rules_dx//config:clippy_flag=-Wclippy::iter_on_empty_collections
-common --@rules_dx//config:clippy_flag=-Wclippy::iter_on_single_items
-common --@rules_dx//config:clippy_flag=-Wclippy::iter_with_drain
-common --@rules_dx//config:clippy_flag=-Wclippy::large_include_file
-common --@rules_dx//config:clippy_flag=-Wclippy::large_stack_frames
-common --@rules_dx//config:clippy_flag=-Wclippy::lossy_float_literal
-common --@rules_dx//config:clippy_flag=-Wclippy::map_with_unused_argument_over_ranges
-common --@rules_dx//config:clippy_flag=-Wclippy::missing_asserts_for_indexing
-common --@rules_dx//config:clippy_flag=-Wclippy::mixed_read_write_in_expression
-common --@rules_dx//config:clippy_flag=-Wclippy::mutex_atomic
-common --@rules_dx//config:clippy_flag=-Wclippy::mutex_integer
-common --@rules_dx//config:clippy_flag=-Wclippy::needless_collect
-common --@rules_dx//config:clippy_flag=-Wclippy::needless_pass_by_ref_mut
-common --@rules_dx//config:clippy_flag=-Wclippy::needless_raw_strings
-common --@rules_dx//config:clippy_flag=-Wclippy::needless_type_cast
-common --@rules_dx//config:clippy_flag=-Wclippy::non_send_fields_in_send_ty
-common --@rules_dx//config:clippy_flag=-Wclippy::non_zero_suggestions
-common --@rules_dx//config:clippy_flag=-Wclippy::or_fun_call
-common --@rules_dx//config:clippy_flag=-Wclippy::partial_pub_fields
-common --@rules_dx//config:clippy_flag=-Wclippy::path_buf_push_overwrite
-common --@rules_dx//config:clippy_flag=-Wclippy::pathbuf_init_then_push
-common --@rules_dx//config:clippy_flag=-Wclippy::pointer_format
-common --@rules_dx//config:clippy_flag=-Wclippy::precedence_bits
-common --@rules_dx//config:clippy_flag=-Wclippy::rc_buffer
-common --@rules_dx//config:clippy_flag=-Wclippy::read_zero_byte_vec
-common --@rules_dx//config:clippy_flag=-Wclippy::redundant_clone
-common --@rules_dx//config:clippy_flag=-Wclippy::redundant_test_prefix
-common --@rules_dx//config:clippy_flag=-Wclippy::redundant_type_annotations
-common --@rules_dx//config:clippy_flag=-Wclippy::renamed_function_params
-common --@rules_dx//config:clippy_flag=-Wclippy::rest_pat_in_fully_bound_structs
-common --@rules_dx//config:clippy_flag=-Wclippy::return_and_then
-common --@rules_dx//config:clippy_flag=-Wclippy::same_name_method
-common --@rules_dx//config:clippy_flag=-Wclippy::search_is_some
-common --@rules_dx//config:clippy_flag=-Wclippy::set_contains_or_insert
-common --@rules_dx//config:clippy_flag=-Wclippy::shadow_unrelated
-common --@rules_dx//config:clippy_flag=-Wclippy::significant_drop_in_scrutinee
-common --@rules_dx//config:clippy_flag=-Wclippy::single_option_map
-common --@rules_dx//config:clippy_flag=-Wclippy::str_to_string
-common --@rules_dx//config:clippy_flag=-Wclippy::string_lit_as_bytes
-common --@rules_dx//config:clippy_flag=-Wclippy::string_lit_chars_any
-common --@rules_dx//config:clippy_flag=-Wclippy::suboptimal_flops
-common --@rules_dx//config:clippy_flag=-Wclippy::suspicious_xor_used_as_pow
-common --@rules_dx//config:clippy_flag=-Wclippy::too_long_first_doc_paragraph
-common --@rules_dx//config:clippy_flag=-Wclippy::trailing_empty_array
-common --@rules_dx//config:clippy_flag=-Wclippy::trait_duplication_in_bounds
-common --@rules_dx//config:clippy_flag=-Wclippy::transmute_undefined_repr
-common --@rules_dx//config:clippy_flag=-Wclippy::trivial_regex
-common --@rules_dx//config:clippy_flag=-Wclippy::tuple_array_conversions
-common --@rules_dx//config:clippy_flag=-Wclippy::type_repetition_in_bounds
-common --@rules_dx//config:clippy_flag=-Wclippy::uninhabited_references
-common --@rules_dx//config:clippy_flag=-Wclippy::unnecessary_rest_pattern
-common --@rules_dx//config:clippy_flag=-Wclippy::unnecessary_safety_comment
-common --@rules_dx//config:clippy_flag=-Wclippy::unnecessary_self_imports
-common --@rules_dx//config:clippy_flag=-Wclippy::unnecessary_struct_initialization
-common --@rules_dx//config:clippy_flag=-Wclippy::unneeded_field_pattern
-common --@rules_dx//config:clippy_flag=-Wclippy::unused_peekable
-common --@rules_dx//config:clippy_flag=-Wclippy::unused_rounding
-common --@rules_dx//config:clippy_flag=-Wclippy::unused_trait_names
-common --@rules_dx//config:clippy_flag=-Wclippy::use_self
-common --@rules_dx//config:clippy_flag=-Wclippy::useless_let_if_seq
-common --@rules_dx//config:clippy_flag=-Wclippy::verbose_file_reads
-common --@rules_dx//config:clippy_flag=-Wclippy::volatile_composites
-common --@rules_dx//config:clippy_flag=-Wclippy::while_float
-common --@rules_dx//config:clippy_flag=-Wclippy::dbg_macro
-common --@rules_dx//config:clippy_flag=-Dclippy::unwrap_used
-common --@rules_dx//config:clippy_flag=-Dclippy::expect_used
-common --@rules_dx//config:clippy_flag=-Dclippy::panic
-common --@rules_dx//config:clippy_flag=-Dclippy::unreachable
-common --@rules_dx//config:clippy_flag=-Dclippy::todo
-common --@rules_dx//config:clippy_flag=-Dclippy::unimplemented
-common --@rules_dx//config:clippy_flag=-Dclippy::exit
-common --@rules_dx//config:clippy_flag=-Dclippy::indexing_slicing
-common --@rules_dx//config:clippy_flag=-Dclippy::unwrap_in_result
-common --@rules_dx//config:clippy_flag=-Dclippy::panic_in_result_fn
-common --@rules_dx//config:clippy_flag=-Dclippy::get_unwrap
-common --@rules_dx//config:clippy_flag=-Dclippy::string_slice
-common --@rules_dx//config:clippy_flag=-Dclippy::fallible_impl_from
-common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_must_use
-common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_untyped
-common --@rules_dx//config:clippy_flag=-Dclippy::undocumented_unsafe_blocks
-common --@rules_dx//config:clippy_flag=-Dclippy::allow_attributes_without_reason
-common --@rules_dx//config:clippy_flag=-Dclippy::allow_attributes
-common --@rules_dx//config:clippy_flag=-Dclippy::match_wildcard_for_single_variants
-common --@rules_dx//config:clippy_flag=-Dclippy::let_underscore_future
-common --@rules_dx//config:clippy_flag=-Dclippy::unchecked_time_subtraction
-common --@rules_dx//config:clippy_flag=-Dclippy::large_futures
-common --@rules_dx//config:clippy_flag=-Dclippy::try_err
-common --@rules_dx//config:clippy_flag=-Dclippy::infinite_loop
-common --@rules_dx//config:clippy_flag=-Dclippy::cast_possible_truncation
-common --@rules_dx//config:clippy_flag=-Dclippy::cast_possible_wrap
-common --@rules_dx//config:clippy_flag=-Dclippy::cast_sign_loss
-common --@rules_dx//config:clippy_flag=-Dclippy::mem_forget
-common --@rules_dx//config:clippy_flag=-Dclippy::rc_mutex
-common --@rules_dx//config:clippy_flag=-Dclippy::multiple_unsafe_ops_per_block
-common --@rules_dx//config:clippy_flag=-Dclippy::string_add
-common --@rules_dx//config:clippy_flag=-Dclippy::create_dir
-common --@rules_dx//config:clippy_flag=-Dclippy::iter_over_hash_type
-common --@rules_dx//config:clippy_flag=-Dclippy::map_err_ignore
-common --@rules_dx//config:clippy_flag=-Dclippy::unused_result_ok
-common --@rules_dx//config:clippy_flag=-Dunsafe_code
-common --@rules_dx//config:clippy_flag=-Dunsafe_op_in_unsafe_fn
-common --@rules_dx//config:clippy_flag=-Dunused_must_use
-common --@rules_dx//config:clippy_flag=-Wunused_qualifications
-common --@rules_dx//config:clippy_flag=-Dmissing_docs
-common --@rules_dx//config:clippy_flag=-Dunused_results
-common --@rules_dx//config:clippy_flag=-Wunreachable_pub
-common --@rules_dx//config:clippy_flag=-Wmissing_debug_implementations
-common --@rules_dx//config:clippy_flag=-Wmissing_copy_implementations
-common --@rules_dx//config:clippy_flag=-Wtrivial_casts
-common --@rules_dx//config:clippy_flag=-Wtrivial_numeric_casts
-common --@rules_dx//config:clippy_flag=-Wunused_import_braces
-common --@rules_dx//config:clippy_flag=-Wunused_lifetimes
-common --@rules_dx//config:clippy_flag=-Wunit_bindings
-common --@rules_dx//config:clippy_flag=-Wsingle_use_lifetimes
-common --@rules_dx//config:clippy_flag=-Wvariant_size_differences
-common --@rules_dx//config:clippy_flag=-Wnon_ascii_idents
-common --@rules_dx//config:clippy_flag=-Wmeta_variable_misuse
-common --@rules_dx//config:clippy_flag=-Wlet_underscore_drop
-common --@rules_dx//config:clippy_flag=-Wexplicit_outlives_requirements
-common --@rules_dx//config:clippy_flag=-Wkeyword_idents
-common --@rules_dx//config:clippy_flag=-Wunused_macro_rules
-common --@rules_dx//config:clippy_flag=-Wunused_extern_crates
-common --@rules_dx//config:clippy_flag=-Wunnameable_types
-common --@rules_dx//config:clippy_flag=-Wredundant_lifetimes
-common --@rules_dx//config:clippy_flag=-Wredundant_imports
-common --@rules_dx//config:clippy_flag=-Wffi_unwind_calls
-common --@rules_dx//config:clippy_flag=-Wimpl_trait_redundant_captures
-common --@rules_dx//config:clippy_flag=-Wmacro_use_extern_crate
-common --@rules_dx//config:clippy_flag=-Wmissing_unsafe_on_extern
-common --@rules_dx//config:clippy_flag=-Wunsafe_attr_outside_unsafe
-common --@rules_dx//config:clippy_flag=-Welided_lifetimes_in_paths
-common --@rules_dx//config:clippy_flag=-Wderef_into_dyn_supertrait
-common --@rules_dx//config:clippy_flag=-Wclosure_returning_async_block
-common --@rules_dx//config:clippy_flag=-Dwarnings
+# The families dx.toml changes.
+common '--repo_env=DX_POLICY={"families":{"toml":{"format":["taplo"],"lint":["taplo","typos"]}}}'
 
 # The workspace clippy config.
-common --@rules_dx//config:clippy_toml=//:clippy.toml
+common --@rules_dx//config:clippy_toml=@rules_dx//config:workspace_clippy_toml
 
 # The java setup flags.
 build --javacopt=-Xlint:all

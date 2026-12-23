@@ -1,4 +1,4 @@
-use dx_path_core::host::Os;
+use dx_host::Os;
 use serde::Deserialize;
 
 use super::common::{FileFinding, ParseError, code_name, known_native_for};
@@ -34,14 +34,13 @@ fn severity(value: &str) -> Result<ToolSeverity, ParseError> {
     }
 }
 
-fn position(what: &str, at: &Position) -> Result<TextPosition, ParseError> {
-    if at.row == 0 || at.column == 0 {
-        return Err(ParseError::shape(TOOL, format!("zero {what} position")));
+impl Position {
+    fn text(&self) -> TextPosition {
+        TextPosition {
+            column: self.column,
+            line: self.row,
+        }
     }
-    Ok(TextPosition {
-        line: at.row,
-        column: at.column,
-    })
 }
 
 #[inline]
@@ -91,8 +90,8 @@ pub fn parse_fortitude_for(
                 rule_id: diagnostic.code.clone(),
                 message: diagnostic.message.clone(),
                 severity: severity(&diagnostic.severity)?,
-                start: position("start", &diagnostic.location)?,
-                end: Some(position("end", &diagnostic.end_location)?),
+                start: diagnostic.location.text(),
+                end: Some(diagnostic.end_location.text()),
                 suggestions: Vec::new(),
                 encoding: ColumnEncoding::Scalars,
                 related: Vec::new(),
@@ -177,12 +176,6 @@ mod tests {
         );
         assert!(
             parse_fortitude(DIRTY.as_bytes(), Some(1i32), &["/s/other.f90"])
-                .err()
-                .is_some()
-        );
-        let zero = DIRTY.replace(r#""column":1,"row":1"#, r#""column":0,"row":1"#);
-        assert!(
-            parse_fortitude(zero.as_bytes(), Some(1i32), &FILES)
                 .err()
                 .is_some()
         );

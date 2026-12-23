@@ -7,5 +7,6 @@ __pycache__/
 *.pyc
 .gradle/
 /build/
-/.dx/local/
+/.cache/dx/
 /.vscode/.rules_rust_analyzer/
+/user.bazelrc

@@ -1,0 +1,41 @@
+load("@rules_dx//go:defs.bzl", "go_bench", "go_library", "go_test")
+
+genrule(
+    name = "banner",
+    outs = ["banner.txt"],
+    cmd = "echo banner > $@",
+)
+
+genrule(
+    name = "write_version",
+    outs = ["version.txt"],
+    cmd = "echo 1 > $@",
+)
+
+go_library(
+    name = "embedded",
+    srcs = ["embedded.go"],
+    embedsrcs = [
+        ":banner",
+        "data.txt",
+        "static/home.txt",
+        "static/icons/star.txt",
+        "version.txt",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+go_test(
+    name = "embedded_test",
+    size = "small",
+    srcs = ["embedded_test.go"],
+    embed = [":embedded"],
+    embedsrcs = ["want.txt"],
+)
+
+go_bench(
+    name = "embedded_bench",
+    srcs = ["embedded_test.go"],
+    embed = [":embedded"],
+    embedsrcs = ["want.txt"],
+)

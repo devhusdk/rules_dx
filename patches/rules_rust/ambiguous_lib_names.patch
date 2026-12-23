@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#211
+Why: The aliases of native static libraries with the same file name are numbered in link order, such as `foo-0` and `foo-1`, instead of carrying a hash of the library's path. The hash covered the configuration directory, so such a link had another command line in each configuration and never shared a cache entry (hermeticbuild/rules_rust#211; drop when a rules_rs release has it)
 A link that needs such an alias was unmapped upstream; the hunk that lifts that has no counterpart in this release, which maps these links already. The new upstream tests are left out.
 diff --git a/rust/private/rustc.bzl b/rust/private/rustc.bzl
 --- a/rust/private/rustc.bzl

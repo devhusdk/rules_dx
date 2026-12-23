@@ -1,16 +1,40 @@
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::mem;
 use regex::Regex;
-use std::fs;
 use std::path::Path;
+use std::sync::OnceLock;
 
 use crate::{DepInfo, DepcheckError};
 
 use super::put;
 
+const PINS: &str = include_str!("../../../../haskell/pins.json");
+
+pub(crate) fn ships_with_ghc(name: &str) -> bool {
+    static PACKAGES: OnceLock<BTreeSet<String>> = OnceLock::new();
+    PACKAGES.get_or_init(boot_packages).contains(name)
+}
+
+fn boot_packages() -> BTreeSet<String> {
+    serde_json::from_str::<serde_json::Value>(PINS)
+        .ok()
+        .and_then(|pins| {
+            Some(
+                pins.get("boot_packages")?
+                    .as_object()?
+                    .values()
+                    .filter_map(serde_json::Value::as_object)
+                    .flat_map(serde_json::Map::keys)
+                    .cloned()
+                    .collect(),
+            )
+        })
+        .unwrap_or_default()
+}
+
 #[inline]
 pub fn parse_haskell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
     let mut package = String::new();
     let mut category = "prod";
     let mut in_depends = false;
@@ -113,7 +137,7 @@ fn haskell_spec(raw: &str) -> String {
 
 #[inline]
 pub fn parse_haskell_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = fs::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
     let freeze =
         Regex::new(r"(?:^|[\s,])(?:any\.|\w+:)?([A-Za-z0-9][A-Za-z0-9-]*)\s*==\s*([0-9][0-9.]*)")
             .map_err(DepcheckError::LockRegex)?;

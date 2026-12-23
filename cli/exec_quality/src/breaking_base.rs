@@ -1,7 +1,7 @@
 use dx_error::DxError;
 use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
 use dx_plan::args::BREAKING_AGAINST_OPTION;
-use dx_plan::resolve::{QueryRunner, merge_base};
+use dx_plan::resolve::{QueryRunner, commit_of, merge_base};
 use dx_process_core::capture;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -46,14 +46,18 @@ pub(crate) fn resolve_options(
 }
 
 fn build_image(reference: &str, context: &Context<'_>) -> Result<PathBuf, DxError> {
-    let sha = merge_base(
-        capture::git_program(),
-        context.workspace,
-        context.query_runner,
-        "HEAD",
-        reference,
-    )
-    .map_err(|error| DxError::infra(error.to_string()))?;
+    let git = capture::git_program();
+    let sha = commit_of(git, context.workspace, context.query_runner, reference)
+        .and_then(|commit| {
+            merge_base(
+                git,
+                context.workspace,
+                context.query_runner,
+                "HEAD",
+                &commit,
+            )
+        })
+        .map_err(|error| error.with_context(format!("--breaking-against={reference}")))?;
     let bazel = QueryBazel {
         query_runner: context.query_runner,
         workspace: context.workspace,
@@ -104,25 +108,32 @@ fn build_image(reference: &str, context: &Context<'_>) -> Result<PathBuf, DxErro
 mod tests {
     use super::*;
     use core::cell::RefCell;
+    use dx_error::ErrorKind;
     use dx_plan::resolve::QueryResult;
     use std::io;
+
+    type Answer = (Option<i32>, &'static str);
+
+    const COMMIT: Answer = (Some(0i32), "abc123\n");
 
     struct Fake {
         buf_code: i32,
         calls: RefCell<Vec<Vec<String>>>,
+        merge_base: Answer,
+        rev_parse: Answer,
     }
 
     impl QueryRunner for Fake {
         fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
             self.calls.borrow_mut().push(argv.to_vec());
-            let (code, stdout) = if argv.get(1).is_some_and(|word| word == "merge-base") {
-                (0i32, b"abc123\n".to_vec())
-            } else {
-                (self.buf_code, Vec::new())
+            let (code, stdout) = match argv.get(1).map(String::as_str) {
+                Some("rev-parse") => self.rev_parse,
+                Some("merge-base") => self.merge_base,
+                _ => (Some(self.buf_code), ""),
             };
             Ok(QueryResult {
-                code: Some(code),
-                stdout,
+                code,
+                stdout: stdout.as_bytes().to_vec(),
                 stderr: b"no such ref".to_vec(),
             })
         }
@@ -146,9 +157,20 @@ mod tests {
     }
 
     fn run(buf_code: i32, temp_dir: &Path) -> (Result<Vec<String>, DxError>, Vec<Vec<String>>) {
+        run_with(buf_code, COMMIT, COMMIT, temp_dir)
+    }
+
+    fn run_with(
+        buf_code: i32,
+        rev_parse: Answer,
+        merge_base: Answer,
+        temp_dir: &Path,
+    ) -> (Result<Vec<String>, DxError>, Vec<Vec<String>>) {
         let fake = Fake {
             calls: RefCell::new(Vec::new()),
             buf_code,
+            merge_base,
+            rev_parse,
         };
         let options = vec![
             "--keep_going".to_owned(),
@@ -197,6 +219,61 @@ mod tests {
             fs::read_to_string(repo.join("REPO.bazel")).expect("REPO.bazel"),
             ""
         );
+    }
+
+    #[test]
+    fn each_failure_exits_by_who_has_to_act_and_names_the_ref() {
+        for (name, buf_code, rev_parse, merge_base, kind) in [
+            (
+                "unknown ref",
+                0i32,
+                (Some(1i32), ""),
+                COMMIT,
+                ErrorKind::Usage,
+            ),
+            (
+                "negated ref",
+                0,
+                (Some(0), "^abc123\n"),
+                COMMIT,
+                ErrorKind::Usage,
+            ),
+            (
+                "no shared history",
+                0,
+                COMMIT,
+                (Some(1), ""),
+                ErrorKind::Usage,
+            ),
+            (
+                "rev-parse breaks",
+                0,
+                (Some(128), ""),
+                COMMIT,
+                ErrorKind::Infra,
+            ),
+            (
+                "rev-parse is killed",
+                0,
+                (None, ""),
+                COMMIT,
+                ErrorKind::Infra,
+            ),
+            (
+                "merge-base breaks",
+                0,
+                COMMIT,
+                (Some(128), ""),
+                ErrorKind::Infra,
+            ),
+            ("buf build fails", 1, COMMIT, COMMIT, ErrorKind::Failure),
+        ] {
+            let temp = dx_test_scratch::tempdir("dx-exec-quality-");
+            let (got, _) = run_with(buf_code, rev_parse, merge_base, temp.path());
+            let error = got.expect_err(name);
+            assert_eq!(error.kind(), kind, "{name}: {error}");
+            assert!(error.message().contains("origin/main"), "{name}: {error}");
+        }
     }
 
     #[test]

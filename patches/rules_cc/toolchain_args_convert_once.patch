@@ -1,0 +1,100 @@
+Upstream: held (bazelbuild/rules_cc)
+Why: `cc_toolchain` converts each `cc_args` to its legacy form once and shares the result between the actions it applies to, instead of converting it again for every action. The action configs and features stay the same
+diff --git a/cc/toolchains/impl/BUILD b/cc/toolchains/impl/BUILD
+--- a/cc/toolchains/impl/BUILD
++++ b/cc/toolchains/impl/BUILD
+@@ -138,10 +138,7 @@ bzl_library(
+ bzl_library(
+     name = "legacy_converter",
+     srcs = ["legacy_converter.bzl"],
+-    deps = [
+-        ":args_utils",
+-        "//cc:cc_toolchain_config_lib",
+-    ],
++    deps = ["//cc:cc_toolchain_config_lib"],
+ )
+ 
+ bzl_library(
+diff --git a/cc/toolchains/impl/legacy_converter.bzl b/cc/toolchains/impl/legacy_converter.bzl
+--- a/cc/toolchains/impl/legacy_converter.bzl
++++ b/cc/toolchains/impl/legacy_converter.bzl
+@@ -27,7 +27,6 @@ load(
+     legacy_tool_path = "tool_path",  # buildifier: disable=deprecated-function
+     legacy_with_feature_set = "with_feature_set",
+ )
+-load(":args_utils.bzl", "get_args_by_action")
+ 
+ visibility([
+     "//cc/toolchains/...",
+@@ -94,11 +93,11 @@ def convert_args(args, strip_actions = False):
+         env_sets = env_sets,
+     )
+ 
+-def _convert_args_sequence(args_sequence, strip_actions = False):
++def _convert_args_sequence(args_sequence):
+     flag_sets = []
+     env_sets = []
+     for args in args_sequence:
+-        legacy_args = convert_args(args, strip_actions)
++        legacy_args = convert_args(args)
+         flag_sets.extend(legacy_args.flag_sets)
+         env_sets.extend(legacy_args.env_sets)
+ 
+@@ -154,16 +153,14 @@ def convert_capability(capability):
+         enabled = False,
+     )
+ 
+-def _convert_tool_map(tool_map, args_by_action):
++def _convert_tool_map(tool_map, flag_sets_by_action):
+     action_configs = []
+     caps = {}
+     for action_type, tool in tool_map.configs.items():
+-        action_args = args_by_action.get(action_type.name, default = None)
+-        flag_sets = action_args.flag_sets if action_args != None else []
+         action_configs.append(legacy_action_config(
+             action_name = action_type.name,
+             enabled = True,
+-            flag_sets = flag_sets,
++            flag_sets = flag_sets_by_action.get(action_type.name, []),
+             tools = [convert_tool(tool)],
+             implies = [cap.feature.name for cap in tool.capabilities],
+         ))
+@@ -195,21 +192,21 @@ def convert_toolchain(toolchain):
+     # For that reason, there's additional logic in this function to ensure that the args are
+     # attached to the action configs directly, as that is the only way to ensure the correct
+     # ordering.
+-    args_by_action = {}
+-    for action, action_args in get_args_by_action(toolchain.args.args).items():
+-        args = args_by_action.setdefault(action.name, struct(flag_sets = [], env_sets = []))
+-        new_args = _convert_args_sequence(action_args, strip_actions = True)
+-        args.flag_sets.extend(new_args.flag_sets)
+-        args.env_sets.extend(new_args.env_sets)
++    flag_sets_by_action = {}
++    args_env_sets = []
++    for args in toolchain.args.args:
++        legacy_args = convert_args(args, strip_actions = True)
++        args_env_sets.extend(legacy_args.env_sets)
++        for action in args.actions.to_list():
++            flag_sets_by_action.setdefault(action.name, []).extend(legacy_args.flag_sets)
+ 
+-    toolchain_args = _convert_args_sequence(toolchain.args.args)
+     tool_env_sets = []
+     for action_type in sorted(toolchain.tool_map.configs.keys(), key = lambda action: action.name):
+         env_set = _convert_tool_env(toolchain.tool_map.configs[action_type], action_type.name)
+         if env_set:
+             tool_env_sets.append(env_set)
+ 
+-    action_configs, cap_features = _convert_tool_map(toolchain.tool_map, args_by_action)
++    action_configs, cap_features = _convert_tool_map(toolchain.tool_map, flag_sets_by_action)
+     features = [
+         convert_feature(feature, enabled = feature in toolchain.enabled_features)
+         for feature in toolchain.features
+@@ -221,7 +218,7 @@ def convert_toolchain(toolchain):
+         # conflict with the name of a feature the user creates.
+         name = "implied_by_always_enabled_env_sets",
+         enabled = True,
+-        env_sets = tool_env_sets + toolchain_args.env_sets,
++        env_sets = tool_env_sets + args_env_sets,
+     ))
+ 
+     cxx_builtin_include_directories = [

@@ -342,6 +342,8 @@ EMULATED_BY = json.decode("""{
 
 GLIBC_FLOOR = "2.28"
 
+HOST_GLIBC_FLOOR = "2.35"
+
 MIN_OS_FLOOR = json.decode("""{
   "android": "31",
   "ios": "17.0",

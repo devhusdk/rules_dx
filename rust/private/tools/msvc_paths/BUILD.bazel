@@ -1,5 +1,6 @@
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("@rules_rust//rust/private:rust.bzl", "rust_library_without_process_wrapper")
+load("//core:platform_key.bzl", "except_on", "on_windows")
 load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust/private:defs.bzl", "MSVC_LINK_FLAGS")
@@ -102,8 +103,33 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "tools_test",
+    size = "small",
+    srcs = ["tools_test.rs"],
+    crate_root = "tools_test.rs",
+    data = [
+        ":msvc_lib",
+        ":msvc_link",
+    ],
+    edition = "2024",
+    env = {
+        "MSVC_LIB": "$(rootpath :msvc_lib)",
+        "MSVC_LINK": "$(rootpath :msvc_link)",
+    },
+    rustc_flags = _RUSTC_FLAGS,
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    deps = on_windows(
+        [],
+        [
+            "//cli/test_scratch:dx_test_scratch",
+            "//tools/testing:dx_testing",
+        ],
+    ),
+)
+
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "linker_tool.bzl",

@@ -4,6 +4,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use dx_tool_sys::runfiles::{manifest_beside, manifest_for, runfiles_dir_beside, with_suffix};
 use runfiles::{Runfiles, RunfilesBuilder};
 
 #[derive(Debug)]
@@ -16,7 +17,7 @@ pub struct Resolver {
 impl Resolver {
     #[inline]
     pub fn for_binary(binary: &Path) -> io::Result<Self> {
-        let beside = tree_beside(binary);
+        let beside = runfiles_dir_beside(binary);
         if let Some(tree) = beside.as_ref().filter(|candidate| populated(candidate)) {
             return Self::new(Runfiles::builder().directory(tree), tree.clone(), true);
         }
@@ -232,35 +233,6 @@ pub fn launched_test_binary() -> Result<PathBuf, String> {
         .ok_or_else(|| format!("{key} is not in the runfiles"))
 }
 
-#[must_use]
-#[inline]
-pub fn manifest_beside(binary: &Path) -> Option<PathBuf> {
-    names_beside(binary)
-        .into_iter()
-        .map(|name| with_suffix(&name, ".runfiles_manifest"))
-        .find(|candidate| candidate.is_file())
-}
-
-fn names_beside(binary: &Path) -> Vec<PathBuf> {
-    let mut names = vec![binary.to_path_buf(), binary.with_extension("")];
-    if binary.extension().is_none() {
-        names.push(binary.with_extension("exe"));
-    }
-    names
-}
-
-#[must_use]
-#[inline]
-pub fn manifest_for(binary: &Path) -> PathBuf {
-    manifest_beside(binary).unwrap_or_else(|| with_suffix(binary, ".runfiles_manifest"))
-}
-
-#[must_use]
-#[inline]
-pub fn runfiles_dir_beside(binary: &Path) -> Option<PathBuf> {
-    tree_beside(binary)
-}
-
 fn read_manifest(manifest: &Path) -> io::Result<String> {
     fs::read_to_string(manifest)
         .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", manifest.display())))
@@ -287,13 +259,6 @@ fn tree_ancestor(exe: &Path) -> Option<PathBuf> {
     None
 }
 
-fn tree_beside(binary: &Path) -> Option<PathBuf> {
-    names_beside(binary)
-        .into_iter()
-        .map(|name| with_suffix(&name, ".runfiles"))
-        .find(|candidate| candidate.is_dir())
-}
-
 fn populated(tree: &Path) -> bool {
     fs::read_dir(tree).is_ok_and(|entries| {
         entries.flatten().any(|entry| {
@@ -303,12 +268,6 @@ fn populated(tree: &Path) -> bool {
             )
         })
     })
-}
-
-fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(suffix);
-    PathBuf::from(name)
 }
 
 #[cfg(test)]
@@ -399,38 +358,6 @@ mod tests {
         let dir = scratch.path().to_path_buf();
         let error = Resolver::for_tree(&dir.join("absent")).expect_err("no such tree");
         assert!(error.to_string().contains("no runfiles tree"), "{error}");
-    }
-
-    #[test]
-    fn a_missing_manifest_names_the_one_the_binary_asked_for() {
-        let missing = manifest_for(Path::new("/out/bin/prettier.exe"));
-        assert!(missing.ends_with("/out/bin/prettier.exe.runfiles_manifest"));
-    }
-
-    #[test]
-    fn a_suffixless_binary_keeps_its_name() {
-        let missing = manifest_for(Path::new("/out/bin/prettier"));
-        assert!(missing.ends_with("/out/bin/prettier.runfiles_manifest"));
-    }
-
-    #[test]
-    fn a_missing_tree_is_not_named() {
-        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-dir-missing-");
-        assert_eq!(
-            runfiles_dir_beside(&scratch.path().join("rst2html.exe")),
-            None
-        );
-    }
-
-    #[test]
-    fn a_bat_launcher_finds_the_tree_without_its_suffix() {
-        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-dir-bat-");
-        let dir = scratch.path().to_path_buf();
-        put(&dir, "x.runfiles/_main/pkg/tool.txt", "from the tree\n");
-        assert_eq!(
-            runfiles_dir_beside(&dir.join("x.bat")),
-            Some(dir.join("x.runfiles"))
-        );
     }
 
     #[test]
@@ -986,20 +913,6 @@ mod tests {
             error.to_string().contains("RepoMappingInvalidFormat"),
             "error text: {error}"
         );
-    }
-
-    #[test]
-    fn a_sibling_tree_and_manifest_are_found_under_a_non_utf8_path() {
-        let scratch = dx_test_scratch::tempdir("dx-path-runfiles-non-utf8-");
-        let parent = dx_test_scratch::create_non_utf8(scratch.path(), "d", "", |path| {
-            fs::create_dir_all(path.join("bin.runfiles"))
-        })
-        .expect("tree");
-        let binary = write_at(&parent, "bin", "binary\n");
-        let manifest = write_at(&parent, "bin.runfiles_manifest", "");
-        assert_eq!(tree_beside(&binary), Some(parent.join("bin.runfiles")));
-        assert_eq!(manifest_beside(&binary), Some(manifest.clone()));
-        assert_eq!(manifest_for(&binary), manifest);
     }
 
     fn found(resolver: &Resolver, key: &str) -> PathBuf {

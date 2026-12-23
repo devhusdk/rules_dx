@@ -1,0 +1,28 @@
+load("@rules_dx//rust:defs.bzl", "rust_build_script", "rust_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+rust_build_script(
+    name = "macos_minimum_build_script",
+    srcs = ["build.rs"],
+    crate_name = "macos_minimum_build_script",
+    crate_root = "build.rs",
+    edition = "2021",
+    pkg_name = "macos_minimum",
+    target_compatible_with = ["@platforms//os:macos"],
+    use_cc_toolchain = 1,
+    version = "0.1.0",
+)
+
+rust_test(
+    name = "macos_minimum_test",
+    size = "small",
+    srcs = ["macos_minimum_test.rs"],
+    edition = "2021",
+    min_os = {"macos": "15.0"},
+    target_compatible_with = ["@platforms//os:macos"],
+    deps = [":macos_minimum_build_script"],
+)

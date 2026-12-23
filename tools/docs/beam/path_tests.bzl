@@ -27,5 +27,5 @@ def beam_shard_path_test(name, target, language, **kwargs):
         name = name,
         target_under_test = target,
         mnemonic = "DxDocs" + language.capitalize(),
-        **kwargs
+        **kwargs,
     )

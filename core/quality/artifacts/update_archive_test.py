@@ -1,9 +1,11 @@
 """The updater rejects hostile archive members and extracts nothing else."""
 
+import base64
 import contextlib
 import dataclasses
 import hashlib
 import io
+import json
 import pathlib
 import stat
 import tarfile
@@ -25,6 +27,13 @@ README_SIZE = 3
 SHORT_BODY = 4
 EXPECTED_ATTEMPTS = 2
 UPSTREAM_TEST_SECONDS = 300
+ASSET = b"asset"
+ASSET_SHA256 = f"sha256:{hashlib.sha256(ASSET).hexdigest()}"
+ASSET_SHA512 = f"sha512-{base64.b64encode(hashlib.sha512(ASSET).digest()).decode()}"
+GITHUB_URL = "https://github.com/acme/demo/releases/download/v1.0/demo"
+GITHUB_API = "https://api.github.com/repos/acme/demo/releases/tags/v1.0"
+NPM_URL = "https://registry.npmjs.org/@acme/demo/-/demo-1.0.tgz"
+NPM_API = "https://registry.npmjs.org/@acme/demo/1.0"
 Build = Callable[[tarfile.TarFile], None]
 Dirs = tuple[pathlib.Path, pathlib.Path]
 
@@ -602,6 +611,249 @@ class TestUpdateArchive:
         }
         with pytest.raises(SystemExit, match="does not match published"):
             update.collect("demo", spec, self.tmp_path)
+
+    def write_lock(
+        self, url: str, served: dict[str, update.Json], *argv: str
+    ) -> tuple[list[str | None], list[str]]:
+        """Run the updater for one tool on two platforms.
+
+        Parameters
+        ----------
+        url : str
+            The URL both platforms download.
+        served : dict[str, update.Json]
+            The JSON document each API URL answers with.
+        *argv : str
+            Extra command-line arguments.
+
+        Returns
+        -------
+        tuple[list[str | None], list[str]]
+            The ``checksum_source`` of each platform and the API URLs read.
+
+        """
+        asked: list[str] = []
+
+        def download(asked_url: str, path: pathlib.Path) -> None:
+            if asked_url == url:
+                path.write_bytes(ASSET)
+                return
+            asked.append(asked_url)
+            path.write_text(json.dumps(served[asked_url]), encoding="utf-8")
+
+        cell = {
+            "asset": url.rsplit("/", 1)[1],
+            "url": url,
+            "kind": "raw",
+            "os": "macos",
+            "cpu": "arm64",
+            "executable": "demo",
+        }
+        tool = {
+            "upstream_version": "1.0",
+            "licenses": [],
+            "platforms": {"a": cell, "b": cell},
+        }
+        with (
+            mock.patch.object(update, "TOOLS", {"demo": tool}),
+            mock.patch.object(update, "source_dir", return_value=self.work),
+            mock.patch.object(update, "download", download),
+        ):
+            update.main(["--tool", "demo", *argv])
+        lock = json.loads((self.work / "lock.json").read_text(encoding="utf-8"))
+        return [entry["checksum_source"] for entry in lock["demo"].values()], asked
+
+    @pytest.mark.parametrize(
+        ("url", "api", "served", "source"),
+        [
+            (
+                GITHUB_URL,
+                GITHUB_API,
+                {"assets": [{"name": "demo", "digest": ASSET_SHA256}]},
+                "GitHub release asset digest (sha256)",
+            ),
+            (
+                GITHUB_URL,
+                GITHUB_API,
+                {"assets": [{"name": "demo", "digest": None}]},
+                None,
+            ),
+            (GITHUB_URL, GITHUB_API, {"assets": [{"name": "demo"}]}, None),
+            (GITHUB_URL, GITHUB_API, {"assets": []}, None),
+            (
+                NPM_URL,
+                NPM_API,
+                {"dist": {"integrity": ASSET_SHA512}},
+                "npm registry integrity (sha512)",
+            ),
+            (NPM_URL, NPM_API, {"dist": {}}, None),
+        ],
+    )
+    def test_the_lock_names_the_digest_a_download_was_compared_with(
+        self, url: str, api: str, served: update.Json, source: str | None
+    ) -> None:
+        """Check that a download nothing was compared with has no source.
+
+        Parameters
+        ----------
+        url : str
+            The URL the tool is downloaded from.
+        api : str
+            The URL that publishes the digest.
+        served : update.Json
+            The document ``api`` answers with.
+        source : str | None
+            The expected ``checksum_source``.
+
+        """
+        sources, asked = self.write_lock(url, {api: served})
+        assert sources == [source, source]
+        assert set(asked) == {api}
+        assert self.write_lock(url, {NPM_API: served}, "--verify-only")[0] == sources
+
+    @pytest.mark.parametrize(
+        ("url", "api", "listed", "unlisted"),
+        [
+            (
+                GITHUB_URL,
+                GITHUB_API,
+                {"assets": [{"name": "demo", "digest": ASSET_SHA256}]},
+                {"assets": [{"name": "demo", "digest": None}]},
+            ),
+            (NPM_URL, NPM_API, {"dist": {"integrity": ASSET_SHA512}}, {"dist": {}}),
+        ],
+    )
+    def test_a_download_that_lost_its_checksum_is_not_locked(
+        self, url: str, api: str, listed: update.Json, unlisted: update.Json
+    ) -> None:
+        """Check that a checksum that disappears stops the run and keeps the lock.
+
+        Parameters
+        ----------
+        url : str
+            The URL the tool is downloaded from.
+        api : str
+            The URL that publishes the digest.
+        listed : update.Json
+            The document with the digest.
+        unlisted : update.Json
+            The document without the digest.
+
+        """
+        assert self.write_lock(url, {api: unlisted})[0] == [None, None]
+        compared = self.write_lock(url, {api: listed})[0]
+        assert None not in compared
+        before = (self.work / "lock.json").read_bytes()
+        with pytest.raises(SystemExit, match="no checksum is published for demo on a"):
+            self.write_lock(url, {api: unlisted})
+        assert (self.work / "lock.json").read_bytes() == before
+
+    @pytest.mark.parametrize(
+        ("url", "api", "served"),
+        [
+            (
+                GITHUB_URL,
+                GITHUB_API,
+                {"assets": [{"name": "demo", "digest": "sha256:0"}]},
+            ),
+            (NPM_URL, NPM_API, {"dist": {"integrity": "sha512-AA=="}}),
+        ],
+    )
+    def test_a_download_with_another_digest_is_not_locked(
+        self, url: str, api: str, served: update.Json
+    ) -> None:
+        """Check that a digest mismatch stops the run before the lock is written.
+
+        Parameters
+        ----------
+        url : str
+            The URL the tool is downloaded from.
+        api : str
+            The URL that publishes the digest.
+        served : update.Json
+            The document ``api`` answers with.
+
+        """
+        with pytest.raises(SystemExit, match="does not match"):
+            self.write_lock(url, {api: served})
+        assert not (self.work / "lock.json").exists()
+
+    def test_verify_only_compares_the_lock_as_data(self) -> None:
+        """Check that verify only takes any layout of the lock but no other digest."""
+        served: dict[str, update.Json] = {
+            GITHUB_API: {"assets": [{"name": "demo", "digest": ASSET_SHA256}]}
+        }
+        locked = self.write_lock(GITHUB_URL, served)[0]
+        lock = self.work / "lock.json"
+        compact = json.dumps(json.loads(lock.read_text(encoding="utf-8")))
+        lock.write_text(compact, encoding="utf-8")
+        assert self.write_lock(GITHUB_URL, {}, "--verify-only")[0] == locked
+        digest = ASSET_SHA256.removeprefix("sha256:")
+        assert digest in compact
+        lock.write_text(compact.replace(digest, "0" * 64), encoding="utf-8")
+        with pytest.raises(SystemExit, match="stale or upstream bytes changed"):
+            self.write_lock(GITHUB_URL, {}, "--verify-only")
+
+    def test_a_run_killed_while_it_writes_does_not_block_the_next_run(self) -> None:
+        """Check that a half-written lock never takes the place of a whole one."""
+        served: dict[str, update.Json] = {
+            GITHUB_API: {"assets": [{"name": "demo", "digest": ASSET_SHA256}]}
+        }
+        locked = self.write_lock(GITHUB_URL, served)
+        lock = self.work / "lock.json"
+        before = lock.read_text(encoding="utf-8")
+        write_text = pathlib.Path.write_text
+
+        def die(path: pathlib.Path, data: str, encoding: str) -> int:
+            if path.parent != self.work:
+                return write_text(path, data, encoding=encoding)
+            write_text(path, data[: len(data) // 2], encoding=encoding)
+            raise KeyboardInterrupt
+
+        with (
+            mock.patch.object(pathlib.Path, "write_text", die),
+            pytest.raises(KeyboardInterrupt),
+        ):
+            self.write_lock(GITHUB_URL, served)
+        assert lock.read_text(encoding="utf-8") == before
+        assert self.write_lock(GITHUB_URL, served) == locked
+        assert [path.name for path in self.work.iterdir()] == ["lock.json"]
+
+    @pytest.mark.parametrize(
+        ("url", "sent"),
+        [
+            ("https://api.github.com/repos/acme/demo", "Bearer t"),
+            ("https://github.com/acme/demo", None),
+            ("https://api.github.com.example/", None),
+        ],
+    )
+    def test_only_the_github_api_gets_the_token(
+        self, url: str, sent: str | None
+    ) -> None:
+        """Check which hosts the GitHub token is sent to.
+
+        Parameters
+        ----------
+        url : str
+            The URL that is fetched.
+        sent : str | None
+            The expected ``Authorization`` header.
+
+        """
+        headers: list[str | None] = []
+
+        def urlopen(
+            request: urllib.request.Request, **_options: float | None
+        ) -> FakeResponse:
+            headers.append(request.get_header("Authorization"))
+            return fake_response(b"", 0)
+
+        self.stack.enter_context(
+            mock.patch.object(update.urllib.request, "urlopen", urlopen)
+        )
+        self.stack.enter_context(mock.patch.dict("os.environ", {"GH_TOKEN": "t"}))
+        update.download(url, self.tmp_path / "a")
+        assert headers == [sent]
 
     def test_tar_skips_links_when_asked(self) -> None:
         """Check that tar skips links when asked.

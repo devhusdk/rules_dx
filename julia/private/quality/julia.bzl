@@ -4,7 +4,7 @@ load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/quality:family_hooks.bzl", "stage", "without")
-load("//core/quality:real_core.bzl", "real_config", "real_config_flag", "real_context", "real_make_aspect", "real_member", "real_target_tool")
+load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_target_tool")
 
 visibility(["//core/quality/testdata", "//julia/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
@@ -17,7 +17,6 @@ TOOLS = {
         "resources": "heavy",
     },
     "julialint": {
-        "config": real_config_flag("//config:config_julialint"),
         "fallback": "@rules_dx//config:tool_julialint_default",
         "kind": "setting",
         "resources": "medium",
@@ -26,21 +25,6 @@ TOOLS = {
         "kind": "setting",
         "resources": "medium",
         "target_tool": real_target_tool("julia_library, julia_binary or julia_test", "@rules_dx//julia:defs.bzl", "@rules_dx//config:tool_julia_format_fallback"),
-    },
-}
-
-SHARD_SPECS = {
-    "real_julia_typecheck": {
-        "capability": "typecheck",
-        "doc": "Additive Julia typecheck family aspect (JET).",
-    },
-    "real_julia_format": {
-        "capability": "format",
-        "doc": "Additive Julia format family aspect (JuliaFormatter).",
-    },
-    "real_julia_lint": {
-        "capability": "lint",
-        "doc": "Additive Julia lint family aspect (JuliaWorkspaces).",
     },
 }
 
@@ -104,7 +88,6 @@ HOOKS = {"jet": _jet_hook}
 
 _CFG = real_config(
     tools = TOOLS,
-    shard_specs = SHARD_SPECS,
     shard = "julia",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,

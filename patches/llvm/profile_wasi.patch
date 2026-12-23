@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#1044
+Why: `compiler-rt:profile` has a WASI branch in both header selects, as `compiler-rt:builtins` does, so a coverage build that reaches a `wasip1_wasm32` target analyses instead of failing `implementation_deps doesn't match` (upstream: hermeticbuild/hermetic-llvm#916, fixed by hermeticbuild/hermetic-llvm#1044; drop when an llvm release has it).
 diff --git a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
 --- a/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel
 +++ b/3rd_party/llvm-project/x.x/compiler-rt/compiler-rt.BUILD.bazel

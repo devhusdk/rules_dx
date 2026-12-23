@@ -223,6 +223,12 @@ fn ci_without_the_workflow_call_is_left_untouched() {
 fn init_pins_the_dx_bazel_and_keeps_another_bazel() {
     let preset = format!("{}\n", dx_preset::PRESET_BAZEL_PIN);
     let older = preset.replace(dx_preset::PRESET_BAZEL_VERSION, "0.0.1");
+    let release = |suffix: &str| {
+        let (base, _) = dx_preset::PRESET_BAZEL_PIN
+            .split_once("-dx")
+            .expect("a dx release");
+        format!("{base}{suffix}\n")
+    };
     for (before, after) in [
         (None, preset.clone()),
         (Some(String::new()), preset.clone()),
@@ -231,6 +237,9 @@ fn init_pins_the_dx_bazel_and_keeps_another_bazel() {
             Some(older.replace('\n', "\r\n")),
             preset.replace('\n', "\r\n"),
         ),
+        (Some(release("-dx0")), preset.clone()),
+        (Some(release("-dx1000")), release("-dx1000")),
+        (Some(release("-custom")), release("-custom")),
         (Some("8.4.0\n".to_owned()), "8.4.0\n".to_owned()),
         (Some("me/8.4.0\n".to_owned()), "me/8.4.0\n".to_owned()),
     ] {

@@ -58,7 +58,6 @@
   "quality": {
     "bzl": "fortran/private/quality:fortran.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "fortitude",

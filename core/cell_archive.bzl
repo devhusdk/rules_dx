@@ -1,7 +1,7 @@
 """The repository rule that downloads one cell of a dx_pins.pin tool."""
 
 load(":fetch.bzl", "fetch_pin", "gem_extract")
-load(":ghcr.bzl", "ghcr_headers")
+load(":ghcr.bzl", "fetch_cell")
 
 visibility("//...")
 
@@ -25,11 +25,7 @@ def cell_fetch(rctx, tool, pin, build):
             required = [binary],
         )
     else:
-        archive_type = pin.get("type", "")
-        strip_prefix = pin.get("strip_prefix", "")
-        if not pin.get("ghcr_scope") or not fetch_pin(rctx, pin, type = archive_type, strip_prefix = strip_prefix, allow_fail = True).success:
-            headers = ghcr_headers(rctx, pin["ghcr_scope"]) if pin.get("ghcr_scope") else {}
-            fetch_pin(rctx, pin, type = archive_type, strip_prefix = strip_prefix, headers = headers)
+        fetch_cell(rctx, pin)
         for overlay in pin.get("overlays", []):
             fetch_pin(rctx, overlay, type = overlay.get("type", ""), strip_prefix = overlay.get("strip_prefix", ""))
         for path, content in pin.get("files", {}).items():

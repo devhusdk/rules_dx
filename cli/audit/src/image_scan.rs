@@ -312,6 +312,38 @@ mod tests {
         assert!(!covers(&exception("//other/...", "*"), label, found));
         assert!(!covers(&exception("//app/...", "*"), None, found));
         assert!(!covers(&exception("cargo", "*"), label, found));
+        for other in [
+            ImageFinding {
+                id: "CVE-2024-0002".to_owned(),
+                ..found.clone()
+            },
+            ImageFinding {
+                package: "zlib".to_owned(),
+                ..found.clone()
+            },
+        ] {
+            assert!(!covers(&exception("oci", "*"), label, &other), "{other:?}");
+        }
+    }
+
+    #[test]
+    fn a_download_starts_clean_after_an_interrupted_one() {
+        let dir = dx_test_scratch::tempdir("dx-audit-");
+        let day = dir.path().join(".cache/dx/advisory/2026-11-05");
+        for left in ["trivy.part", "trivy.prev"] {
+            fs::create_dir_all(day.join(left)).expect("directory");
+            fs::write(day.join(left).join("half"), "half").expect("file");
+        }
+        let cache = trivy_cache(Some(dir.path()), "2026-11-05", false, &|stage| {
+            assert!(!stage.join("half").exists(), "stage keeps old files");
+            fake_download(stage)
+        })
+        .expect("downloads")
+        .expect("cache");
+        assert!(installed(&cache));
+        assert!(!cache.join("half").exists());
+        assert!(!day.join("trivy.part").exists());
+        assert!(!day.join("trivy.prev").exists());
     }
 
     fn fake_download(stage: &Path) -> Result<(), DxError> {
@@ -333,7 +365,7 @@ mod tests {
         let first = trivy_cache(Some(root), "2026-11-05", false, &fake_download)
             .expect("downloads")
             .expect("cache");
-        assert_eq!(first, root.join(".dx/local/advisory/2026-11-05/trivy"));
+        assert_eq!(first, root.join(".cache/dx/advisory/2026-11-05/trivy"));
         let again = trivy_cache(Some(root), "2026-11-05", false, &never_download)
             .expect("reuses")
             .expect("cache");
@@ -345,7 +377,7 @@ mod tests {
         assert!(!first.exists(), "the older day is pruned");
         assert!(
             !root
-                .join(".dx/local/advisory/2026-11-06/trivy.part")
+                .join(".cache/dx/advisory/2026-11-06/trivy.part")
                 .exists()
         );
     }
@@ -362,7 +394,7 @@ mod tests {
         let cache = trivy_cache(Some(root), "2026-11-06", true, &never_download)
             .expect("offline")
             .expect("cache");
-        assert_eq!(cache, root.join(".dx/local/advisory/2026-11-01/trivy"));
+        assert_eq!(cache, root.join(".cache/dx/advisory/2026-11-01/trivy"));
     }
 
     #[test]
@@ -372,7 +404,7 @@ mod tests {
             .expect_err("empty download");
         assert!(error.to_string().contains("db/metadata.json"), "{error}");
         assert!(!installed(
-            &dir.path().join(".dx/local/advisory/2026-11-06/trivy")
+            &dir.path().join(".cache/dx/advisory/2026-11-06/trivy")
         ));
     }
 

@@ -26,7 +26,7 @@ mod tests {
 
     fn on_path() -> std::ffi::OsString {
         let dx = dx_testing::dx_binary();
-        dx_testing::path_prepended([dx.parent().expect("dx is in a directory")])
+        dx_test_git::path_with_git([dx.parent().expect("dx is in a directory").to_path_buf()])
     }
 
     fn run_hook(command: &str, cwd: &Path, env: &Env, stdin: &str) -> Out {

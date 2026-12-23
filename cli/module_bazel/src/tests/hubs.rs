@@ -118,6 +118,24 @@ fn cargo_hub_visible_name() {
 }
 
 #[test]
+fn maven_installs_follow_the_rules_dx_quality_extension() {
+    for label in ["//java:extensions.bzl", "@rules_dx//java:extensions.bzl"] {
+        let file = parse(&format!(
+            "tools = use_extension(\"{label}\", \"quality_maven\")\ntools.from_toml(name = \"pmd\", libs_versions_toml = \"//p:libs.versions.toml\")\ntools.install(name = \"pmd\", lock_file = \"//p:maven_install.json\")\n"
+        ));
+        assert_eq!(file.maven_from_tomls(), [("pmd", "//p:libs.versions.toml")]);
+        let installs = file.maven_installs().expect("installs");
+        assert_eq!(
+            installs
+                .iter()
+                .map(|install| (install.name, install.lock_file))
+                .collect::<Vec<_>>(),
+            [("pmd", Some("//p:maven_install.json"))]
+        );
+    }
+}
+
+#[test]
 fn maven_installs_follow_the_rules_jvm_external_extension() {
     let source = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(\n    artifacts = [\"a:b:1\"],\n    lock_file = \"//:maven_install.json\",\n)\nmaven.install(name = \"tool\", lock_file = \"//t:lock.json\", fail_if_repin_required = False)\nmaven.install(name = \"c\", fail_if_repin_required = FLAG)\nmaven.install(name = \"d\", fail_if_repin_required = True)\nfake = use_extension(\"@fake//:extensions.bzl\", \"maven\")\nfake.install(name = \"no\")\n";
     let view = |i: &MavenInstall<'_>| {

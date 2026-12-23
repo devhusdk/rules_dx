@@ -48,12 +48,7 @@ pub fn parse_fsharplint(
                 detail: err.to_string(),
                 tool: TOOL,
             })?;
-        if record.rule.is_empty()
-            || record.start_line == 0
-            || record.start_column == 0
-            || record.end_line == 0
-            || record.end_column == 0
-        {
+        if record.rule.is_empty() {
             return Err(ParseError::Shape {
                 detail: format!("malformed record: {trimmed}"),
                 tool: TOOL,

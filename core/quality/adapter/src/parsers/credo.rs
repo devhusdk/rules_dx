@@ -1,5 +1,7 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, known_spelled};
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, finding, json_position, known_spelled,
+};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "credo";
 const SUMMARY_PREFIX: &str = "dx-credo: ";
@@ -23,37 +25,6 @@ fn text<'input>(
     field(value, key, what)?
         .as_str()
         .ok_or_else(|| ParseError::shape(TOOL, format!("{what} {key} is not text")))
-}
-
-fn number(value: &serde_json::Value, key: &str) -> u64 {
-    value
-        .get(key)
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or(1)
-        .max(1)
-}
-
-fn finding(
-    file: &str,
-    rule_id: String,
-    message: &str,
-    severity: ToolSeverity,
-    start: TextPosition,
-) -> FileFinding {
-    FileFinding {
-        file: file.to_owned(),
-        finding: Finding {
-            tool_id: TOOL.to_owned(),
-            rule_id,
-            message: message.to_owned(),
-            severity,
-            start,
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Scalars,
-            related: Vec::new(),
-        },
-    }
 }
 
 fn invalid_files(stderr: &[u8]) -> Result<Vec<serde_json::Value>, ParseError> {
@@ -120,28 +91,27 @@ pub fn parse_credo(
             .strip_prefix("Credo.Check.")
             .unwrap_or(check_name);
         let file = known_spelled(TOOL, files, text(issue, "filename", "issue")?)?;
+        let number = |key: &str| issue.get(key).and_then(serde_json::Value::as_u64);
         findings.push(finding(
+            TOOL,
             file,
             format!("credo/{name}"),
-            text(issue, "message", "issue")?,
+            text(issue, "message", "issue")?.to_owned(),
             ToolSeverity::Warning,
-            TextPosition {
-                line: number(issue, "line_no"),
-                column: number(issue, "column"),
-            },
+            TextPosition::reported(number("line_no"), number("column")),
+            ColumnEncoding::Scalars,
         ));
     }
     for entry in &invalid {
         let file = known_spelled(TOOL, files, text(entry, "path", "invalid file")?)?;
         findings.push(finding(
+            TOOL,
             file,
             "credo/syntax".to_owned(),
-            text(entry, "message", "invalid file")?,
+            text(entry, "message", "invalid file")?.to_owned(),
             ToolSeverity::Error,
-            TextPosition {
-                line: number(entry, "line"),
-                column: number(entry, "column"),
-            },
+            json_position(entry),
+            ColumnEncoding::Scalars,
         ));
     }
     match (code, findings.is_empty()) {
@@ -184,10 +154,10 @@ mod tests {
     }
 
     #[test]
-    fn null_columns_default_to_one() {
+    fn an_issue_without_a_column_keeps_its_line() {
         let out = String::from_utf8_lossy(ISSUES).replace("\"column\":11", "\"column\":null");
         let found = parse_credo(out.as_bytes(), NONE, Some(1i32), FILES).expect("issues");
-        assert_eq!(found[0].finding.start.column, 1);
+        assert_eq!(found[0].finding.start, TextPosition { line: 1, column: 0 });
     }
 
     #[test]

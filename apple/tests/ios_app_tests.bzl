@@ -25,21 +25,19 @@ load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "load_tests")
 visibility("private")
 
 def _app(**kwargs):
-    base = ios_default_app(kwargs.get("environment", "simulator"))
+    base = ios_default_app(kwargs.get("platform", "ios_sim_arm64"))
     fields = [
-        "arch",
         "bundle_id",
-        "deployment",
         "entitlements",
         "entry",
-        "environment",
         "frameworks",
         "library",
+        "min_os",
+        "platform",
         "provisioning_profile",
         "resources",
         "srcs",
         "version",
-        "xcode_version",
     ]
     values = {key: kwargs.get(key, getattr(base, key)) for key in fields}
     if "bundle_id" not in kwargs:
@@ -50,25 +48,19 @@ def _app(**kwargs):
         values["library"] = "//share:share_rust"
     if "srcs" not in kwargs:
         values["srcs"] = ["main.m"]
-    if "deployment" not in kwargs:
-        values["deployment"] = "17.0"
-    if "xcode_version" not in kwargs:
-        values["xcode_version"] = "16.2"
     return struct(**values)
 
 def _framework(**kwargs):
     base = ios_default_xcframework()
-    fields = ["bundle_id", "bundle_name", "deployment", "hdrs", "library", "resources", "slices", "version", "xcode_version"]
+    fields = ["bundle_id", "bundle_name", "hdrs", "library", "min_os", "platforms", "resources", "version"]
     values = {key: kwargs.get(key, getattr(base, key)) for key in fields}
     defaults = {
         "bundle_id": "com.example.share",
         "bundle_name": "Share",
-        "deployment": "17.0",
         "hdrs": ["share_api.h"],
         "library": "//share:share_rust",
-        "slices": ["device/arm64", "simulator/arm64"],
+        "platforms": ["ios_arm64", "ios_sim_arm64"],
         "version": "1.0",
-        "xcode_version": "16.4",
     }
     for key, value in defaults.items():
         if key not in kwargs:
@@ -116,26 +108,26 @@ def _app_checks():
         ios_entitlement_errors("Share.plist"),
         ["apple_app: entitlements 'Share.plist' must be an .entitlements file"],
     ))
-    checks.append(expect_equal("unsigned simulator is clean", ios_signing_errors("simulator", ""), []))
+    checks.append(expect_equal("unsigned simulator is clean", ios_signing_errors("ios_sim_arm64", ""), []))
     checks.append(expect_equal(
         "provisioned simulator fails",
-        ios_signing_errors("simulator", "share.mobileprovision"),
+        ios_signing_errors("ios_sim_arm64", "share.mobileprovision"),
         ["apple_app: simulator builds sign ad hoc; leave provisioning_profile empty"],
     ))
     checks.append(expect_equal(
         "unprovisioned device fails",
-        ios_signing_errors("device", ""),
+        ios_signing_errors("ios_arm64", ""),
         ["apple_app: device builds need provisioning_profile, a .mobileprovision file"],
     ))
-    checks.append(expect_equal("provisioned device is clean", ios_signing_errors("device", "share.mobileprovision"), []))
+    checks.append(expect_equal("provisioned device is clean", ios_signing_errors("ios_arm64", "share.mobileprovision"), []))
     checks.append(expect_equal(
         "plist profile on device fails",
-        ios_signing_errors("device", "share.plist"),
+        ios_signing_errors("ios_arm64", "share.plist"),
         ["apple_app: provisioning_profile 'share.plist' must be a .mobileprovision file"],
     ))
     checks.append(expect_equal(
         "profile label on device fails",
-        ios_signing_errors("device", "//share:profile"),
+        ios_signing_errors("ios_arm64", "//share:profile"),
         ["apple_app: provisioning_profile '//share:profile' must be a .mobileprovision file"],
     ))
     checks.append(expect_equal(
@@ -162,7 +154,7 @@ def _app_checks():
     checks.append(expect_equal(
         "clean signed device app",
         ios_app_errors(_app(
-            environment = "device",
+            platform = "ios_arm64",
             provisioning_profile = "share.mobileprovision",
         )),
         [],
@@ -184,33 +176,19 @@ def _app_checks():
     ))
     checks.append(expect_contains(
         "unsigned device fails the app",
-        ios_app_errors(_app(environment = "device")),
+        ios_app_errors(_app(platform = "ios_arm64")),
         "apple_app: device builds need provisioning_profile, a .mobileprovision file",
     ))
     checks.append(expect_contains(
         "plist profile fails the device app",
-        ios_app_errors(_app(environment = "device", provisioning_profile = "share.plist")),
+        ios_app_errors(_app(platform = "ios_arm64", provisioning_profile = "share.plist")),
         "apple_app: provisioning_profile 'share.plist' must be a .mobileprovision file",
     ))
-    checks.append(expect_contains(
-        "missing deployment fails the app",
-        ios_app_errors(_app(deployment = "")),
-        "apple_app: deployment names the minimum iOS version",
-    ))
-    checks.append(expect_contains(
-        "deployment above the Xcode 16 ceiling fails the app",
-        ios_app_errors(_app(deployment = "19.0")),
-        "apple_ios: deployment_target '19.0' is above the Xcode 16 'iphonesimulator' ceiling 18.0",
-    ))
+    checks.append(expect_equal("min_os above the floor is clean", ios_app_errors(_app(min_os = {"ios": "18.0"})), []))
     checks.append(expect_contains(
         "missing entry fails the app",
         ios_app_errors(_app(srcs = [])),
         "apple_app: srcs needs the native entry point that calls UIApplicationMain, or entry names a Swift @main module",
-    ))
-    checks.append(expect_contains(
-        "device x86_64 names the simulator cell",
-        ios_app_errors(_app(environment = "device", arch = "x86_64")),
-        "apple_ios: device builds need arch 'arm64'; 'x86_64' runs on the simulator",
     ))
     _want = "ios_arm64, ios_sim_arm64, ios_sim_x86_64"
     _need_device = "apple_framework: framework needs the device platform ios_arm64"
@@ -232,22 +210,22 @@ def _app_checks():
     ))
     checks.append(expect_equal(
         "duplicate slices fail",
-        ios_slice_errors(["device/arm64", "simulator/arm64", "simulator/arm64"]),
+        ios_slice_errors(["ios_arm64", "ios_sim_arm64", "ios_sim_arm64"]),
         ["apple_framework: duplicate platform 'ios_sim_arm64'"],
     ))
     checks.append(expect_equal(
         "device-only slices fail",
-        ios_slice_errors(["device/arm64"]),
+        ios_slice_errors(["ios_arm64"]),
         [_need_sim],
     ))
     checks.append(expect_equal(
         "simulator-only slices fail",
-        ios_slice_errors(["simulator/arm64", "simulator/x86_64"]),
+        ios_slice_errors(["ios_sim_arm64", "ios_sim_x86_64"]),
         [_need_device],
     ))
     checks.append(expect_equal(
         "device plus simulator slices are clean",
-        ios_slice_errors(["device/arm64", "simulator/arm64", "simulator/x86_64"]),
+        ios_slice_errors(["ios_arm64", "ios_sim_arm64", "ios_sim_x86_64"]),
         [],
     ))
     checks.append(expect_equal("no framework resources are clean", ios_xcframework_resource_errors([]), []))
@@ -288,60 +266,49 @@ def _app_checks():
         ios_xcframework_errors(_framework(library = "")),
         "apple_framework: framework composes one Rust static library in library",
     ))
-    checks.append(expect_contains(
-        "missing framework deployment fails",
-        ios_xcframework_errors(_framework(deployment = "")),
-        "apple_framework: deployment names the minimum iOS version",
-    ))
-    checks.append(expect_contains(
-        "framework deployment above the Xcode 16 ceiling fails",
-        ios_xcframework_errors(_framework(deployment = "18.1")),
-        "apple_ios: deployment_target '18.1' is above the Xcode 16 'iphoneos' ceiling 18.0",
-    ))
-    checks.append(expect_contains(
-        "framework deployment below the floor fails",
-        ios_xcframework_errors(_framework(deployment = "16.4")),
-        "apple_ios: deployment_target '16.4' is below 17.0",
-    ))
-    checks.append(expect_contains(
-        "framework Xcode outside the lineage fails",
-        ios_xcframework_errors(_framework(xcode_version = "15.4")),
-        "apple_ios: xcode '15.4' is outside 16",
+    checks.append(expect_equal(
+        "framework min_os below the floor fails",
+        ios_xcframework_errors(_framework(min_os = {"ios": "16.4"})),
+        ["apple_framework: min_os ios 16.4 is below 17.0"],
     ))
     checks.append(expect_contains(
         "duplicate framework slice fails",
-        ios_xcframework_errors(_framework(slices = ["device/arm64", "simulator/arm64", "device/arm64"])),
+        ios_xcframework_errors(_framework(platforms = ["ios_arm64", "ios_sim_arm64", "ios_arm64"])),
         "apple_framework: duplicate platform 'ios_arm64'",
     ))
     checks.append(expect_contains(
         "non-iOS framework platform fails",
-        ios_xcframework_errors(_framework(slices = ["device/arm64", str(Label("@platforms//host"))])),
+        ios_xcframework_errors(_framework(platforms = ["ios_arm64", str(Label("@platforms//host"))])),
         "apple_framework: platform '" + str(Label("@platforms//host")) + "' is not an iOS platform: want ios_arm64, ios_sim_arm64, ios_sim_x86_64",
     ))
-    checks.append(expect_equal("declared simulator test is clean", ios_test_errors("iPhone 16", "18.5", "17.0"), []))
+    checks.append(expect_equal("declared simulator test is clean", ios_test_errors("iPhone 16", "18.5", {}), []))
     checks.append(expect_equal(
         "undeclared simulator test fails",
-        ios_test_errors("", "", ""),
+        ios_test_errors("", "", {}),
         [
             "apple_app_test: device_type names the simulator device, like 'iPhone 16'",
             "apple_app_test: os_version names the installed simulator runtime, like '18.5'",
-            "apple_app_test: deployment names the minimum iOS version of the host app",
         ],
     ))
     checks.append(expect_equal(
         "freeform runtime fails",
-        ios_test_errors("iPhone 16", "latest", "17.0"),
+        ios_test_errors("iPhone 16", "latest", {}),
         ["apple_app_test: os_version 'latest' is not a dotted version"],
     ))
     checks.append(expect_equal(
-        "test deployment below the floor fails",
-        ios_test_errors("iPhone 16", "18.5", "16.0"),
-        ["apple_ios: deployment_target '16.0' is below 17.0"],
+        "test min_os below the floor fails",
+        ios_test_errors("iPhone 16", "18.5", {"ios": "16.0"}),
+        ["apple_app_test: min_os ios 16.0 is below 17.0"],
     ))
     checks.append(expect_equal(
-        "runtime below the app deployment fails",
-        ios_test_errors("iPhone 16", "17.4", "18.0"),
-        ["apple_app_test: simulator runtime iOS 17.4 is below the app deployment 18.0"],
+        "runtime below min_os fails",
+        ios_test_errors("iPhone 16", "17.4", {"ios": "18.0"}),
+        ["apple_app_test: simulator runtime iOS 17.4 is below min_os 18.0"],
+    ))
+    checks.append(expect_equal(
+        "runtime below the floor fails",
+        ios_test_errors("iPhone 16", "16.4", {}),
+        ["apple_app_test: simulator runtime iOS 16.4 is below min_os 17.0"],
     ))
     checks.append(expect_equal("named simulator is clean", simulator_errors("iPhone 16"), []))
     checks.append(expect_equal(

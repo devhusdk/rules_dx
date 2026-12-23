@@ -15,7 +15,7 @@ const (
 
 var SupportedExts = []string{".avsc", ".avdl"}
 
-var include = regexp.MustCompile(`(?m)^\s*import\s+(?:idl|schema)\s+"([^"\n]+)"\s*;`)
+var include = regexp.MustCompile(common.QuotedString + `|\bimport\s+(?:idl|schema)\s*"([^"\n]+)"\s*;`)
 
 func ParseImports(content []byte) []string {
 	return common.ParseIDLStatements(content, include, false)

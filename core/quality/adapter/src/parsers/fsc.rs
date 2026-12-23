@@ -44,8 +44,8 @@ fn diagnostic(line: &str) -> Option<Diagnostic<'_>> {
     if let Some((severity, code, message)) = head(line) {
         return Some(Diagnostic {
             file: "",
-            line: 1,
-            column: 1,
+            line: 0,
+            column: 0,
             severity,
             code,
             message,
@@ -225,7 +225,7 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].file, FILE);
         assert_eq!(found[0].finding.rule_id, "FS2015");
-        assert_eq!(found[0].finding.start, TextPosition { line: 1, column: 1 });
+        assert_eq!(found[0].finding.start, TextPosition::FILE);
     }
 
     #[test]

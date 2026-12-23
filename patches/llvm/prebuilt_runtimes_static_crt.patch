@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/hermetic-llvm)
+Why: The prebuilt runtimes have a `windows_<cpu>_msvc_static_crt` archive per Windows platform, built with `static_link_msvcrt`, which applies where the features of a build link the static MSVC CRT, so a Windows host, whose exec tools link the static CRT, takes prebuilt runtimes too. The archive transition drops the CRT features of the configuration it starts from, so the plain Windows archive links the dynamic CRT on any host (upstream: held (hermeticbuild/hermetic-llvm))
 
 diff --git a/prebuilt/runtimes/archive.bzl b/prebuilt/runtimes/archive.bzl
 --- a/prebuilt/runtimes/archive.bzl

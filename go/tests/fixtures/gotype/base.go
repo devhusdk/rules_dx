@@ -1,4 +1,3 @@
-// Package base is a gotype fixture dependency.
 package base
 
 const Name = "base"

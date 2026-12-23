@@ -1,4 +1,5 @@
 Upstream: bazel-contrib/rules_go#4862
+Why: With Go 1.23 or later, the standard library's cgo archives (`net`, `os/user`, `plugin`, `runtime/cgo` and `internal/runtime/cgobench`) don't record the C toolchain's linker flags, which `GoLink` passes itself. The flags name output directories, so the archives differed in each configuration and every `GoCompilePkg` ran again in each one. A package keeps all the flags when dropping them would make a `go install` before Go 1.26.11 or 1.27.4 panic. `//patches/rules_go/tests:stdlib_unrecorded_ldflags_test` checks that no archive names an output directory, and `stdlib_drop_ldflags_test` which flags are dropped
 The cgo packages of the standard library record the C toolchain's linker flags, which name its output directories.
 --- a/go/tools/builders/filter_buildid.go
 +++ b/go/tools/builders/filter_buildid.go

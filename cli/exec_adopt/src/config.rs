@@ -3,8 +3,8 @@ use std::io::Write;
 use std::path::Path;
 
 use dx_diff::{FilePatch, PatchKind, render_patch};
-use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::{DxError, Location};
 use dx_generate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 use dx_output::{
     ConfigFileEvent, FinishedCounts, OutputMode, command_finished, command_started,
@@ -13,6 +13,7 @@ use dx_output::{
 use dx_plan::args::Invocation;
 
 use dx_adopt::ownership;
+use dx_atomic_fs::StagedFile;
 use dx_exec_core::common::{check_stdout_write, emit_built, report_dx_error};
 use dx_process_core::capture;
 use dx_process_core::capture::DEFAULT_TIMEOUT;
@@ -75,11 +76,14 @@ fn entry(workspace: &Path, config: &ToolConfig, root_files: &BTreeSet<String>) -
 }
 
 fn selected(workspace: &Path) -> Result<Vec<Entry>, DxError> {
-    let config = dx_config::load(workspace).map_err(|error| DxError::failure(error.to_string()))?;
-    let families = dx_adopt::detected_families(&dx_adopt::SourceTree::changing(workspace));
+    let config = dx_config::load(workspace)?;
+    let families = dx_adopt::detected_families(&dx_adopt::SourceTree::changing(workspace))
+        .map_err(|error| {
+            DxError::failure(error.to_string())
+                .with_location(Some(Location::within(workspace, error.path())))
+        })?;
     let root_files = root_names(workspace);
-    let tools = dx_generate::selected_configs(config.as_ref(), &families)
-        .map_err(|error| DxError::failure(error.to_string()))?;
+    let tools = dx_generate::selected_configs(config.as_ref(), &families)?;
     let mut entries: Vec<Entry> = tools
         .into_iter()
         .filter_map(|tool| entry(workspace, tool, &root_files))
@@ -172,16 +176,14 @@ pub(super) fn blob_sha(workspace: &Path, base: &str) -> Result<String, DxError> 
 fn override_tool(workspace: &Path, tool: &str) -> Result<String, DxError> {
     let config = tool_config(tool)?;
     let base = dx_generate::base_path(config).ok_or_else(|| DxError::failure("no base"))?;
+    let name = dx_generate::own_files(config).next().ok_or_else(|| {
+        DxError::usage(format!(
+            "dx reads no root config file for {tool}, so a copy of its base would have no effect"
+        ))
+    })?;
     if let Some(root) = dx_generate::root_file(config, &root_names(workspace)) {
-        return Err(DxError::failure(format!(
-            "{root} already exists; remove it first to override again"
-        )));
+        return Err(root_exists(root));
     }
-    let name = config
-        .files
-        .iter()
-        .find(|name| !name.contains('*'))
-        .ok_or_else(|| DxError::failure(format!("{tool} has no root file name to write")))?;
     let text = fs::read_to_string(workspace.join(&base)).map_err(|error| {
         DxError::from_io(format!("cannot read {base}: {error}; run dx sync"), &error)
     })?;
@@ -191,9 +193,28 @@ fn override_tool(workspace: &Path, tool: &str) -> Result<String, DxError> {
         let sha = blob_sha(workspace, &base)?;
         format!("{} dx: override of base {sha}\n", config.comment)
     };
-    dx_atomic_fs::write_atomic(&workspace.join(name), format!("{header}{text}").as_bytes())
+    write_new(workspace, name, &format!("{header}{text}"))?;
+    Ok(name.to_owned())
+}
+
+fn root_exists(name: &str) -> DxError {
+    DxError::failure(format!(
+        "{name} already exists; remove it first to override again"
+    ))
+}
+
+fn write_new(workspace: &Path, name: &str, text: &str) -> Result<(), DxError> {
+    let created = StagedFile::create(&workspace.join(name))
+        .and_then(|mut staged| {
+            staged.file_mut().write_all(text.as_bytes())?;
+            staged.commit_new()
+        })
         .map_err(|error| DxError::from_io(format!("cannot write {name}: {error}"), &error))?;
-    Ok((*name).to_owned())
+    if created {
+        Ok(())
+    } else {
+        Err(root_exists(name))
+    }
 }
 
 fn emit_files(
@@ -317,9 +338,12 @@ mod tests {
         ("a.py", ""),
         ("b.hs", ""),
         ("ruff.toml", "[lint]\nignore = [\"E501\"]\n"),
-        (".dx/local/config/ruff/base.toml", "[lint]\n"),
-        (".dx/local/config/hlint/base.yaml", "- warn: {name: x}\n"),
-        (".dx/local/config/stylelint/base.json", "{}\n"),
+        (".cache/dx/config/ast_grep/base.yml", "ruleDirs: []\n"),
+        (".cache/dx/config/pydoclint/base.toml", "[tool.pydoclint]\n"),
+        (".cache/dx/config/tsconfig/base.json", "{}\n"),
+        (".cache/dx/config/ruff/base.toml", "[lint]\n"),
+        (".cache/dx/config/hlint/base.yaml", "- warn: {name: x}\n"),
+        (".cache/dx/config/stylelint/base.json", "{}\n"),
     ];
 
     fn workspace(files: &[(&str, &str)]) -> dx_test_scratch::TempDir {
@@ -348,11 +372,11 @@ mod tests {
         let (code, out) = run(scratch.path(), &["config"]);
         assert_eq!(code, 0i32, "{out}");
         assert!(
-            out.contains("tombi  -  dx base .dx/local/config/tombi/base.toml\n"),
+            out.contains("tombi  -  dx base .cache/dx/config/tombi/base.toml\n"),
             "{out}"
         );
         assert!(
-            out.contains("ruff  ruff.toml  override of .dx/local/config/ruff/base.toml\n"),
+            out.contains("ruff  ruff.toml  override of .cache/dx/config/ruff/base.toml\n"),
             "{out}"
         );
         assert!(!out.contains("edited"), "{out}");
@@ -365,7 +389,7 @@ mod tests {
         let scratch = workspace(&files);
         let (_, out) = run(scratch.path(), &["config"]);
         assert!(
-            out.contains("ruff  ruff.toml  override of .dx/local/config/ruff/base.toml  edited\n"),
+            out.contains("ruff  ruff.toml  override of .cache/dx/config/ruff/base.toml  edited\n"),
             "{out}"
         );
     }
@@ -377,9 +401,9 @@ mod tests {
         let scratch = workspace(&files);
         let (code, out) = run(scratch.path(), &["config", "hlint"]);
         assert_eq!(code, 0i32);
-        assert_eq!(out, ".hlint.yaml\n.dx/local/config/hlint/base.yaml\n");
+        assert_eq!(out, ".hlint.yaml\n.cache/dx/config/hlint/base.yaml\n");
         let (_, out_2) = run(scratch.path(), &["config", "ruff"]);
-        assert_eq!(out_2, "ruff.toml\n.dx/local/config/ruff/base.toml\n");
+        assert_eq!(out_2, "ruff.toml\n.cache/dx/config/ruff/base.toml\n");
     }
 
     #[test]
@@ -416,7 +440,7 @@ mod tests {
         dx_test_git::init_main(scratch.path(), scratch.path());
         let (code, out) = run(scratch.path(), &["config", "override", "hlint"]);
         assert_eq!(code, 0i32, "{out}");
-        let sha = git(&["hash-object", ".dx/local/config/hlint/base.yaml"]);
+        let sha = git(&["hash-object", ".cache/dx/config/hlint/base.yaml"]);
         let text = fs::read_to_string(scratch.path().join(".hlint.yaml")).expect("root");
         assert_eq!(
             text,
@@ -484,7 +508,7 @@ mod tests {
         assert_eq!(event["role"], "root");
         assert_eq!(
             event["base"],
-            "override of .dx/local/config/hlint/base.yaml"
+            "override of .cache/dx/config/hlint/base.yaml"
         );
         assert!(event.get("patch").is_none(), "{out}");
         assert!(scratch.path().join(".hlint.yaml").is_file());
@@ -510,6 +534,44 @@ mod tests {
         let before = fs::read_to_string(&root).expect("root");
         assert_ne!(run(scratch.path(), &["config", "override", "ruff"]).0, 0i32);
         assert_eq!(fs::read_to_string(&root).expect("root"), before);
+    }
+
+    #[test]
+    fn a_root_file_that_appears_before_the_write_is_kept() {
+        let scratch = workspace(FILES);
+        let root = scratch.path().join("ruff.toml");
+        let before = fs::read_to_string(&root).expect("root");
+        let taken = write_new(scratch.path(), "ruff.toml", "new\n").expect_err("root file exists");
+        assert_eq!(taken.kind(), ErrorKind::Failure);
+        assert_eq!(fs::read_to_string(&root).expect("root"), before);
+    }
+
+    #[test]
+    fn override_keeps_a_root_tsconfig() {
+        let mut files = FILES.to_vec();
+        files.push(("tsconfig.json", "{\"files\": []}\n"));
+        let scratch = workspace(&files);
+        dx_test_git::init_main(scratch.path(), scratch.path());
+        assert_ne!(run(scratch.path(), &["config", "override", "tsc"]).0, 0i32);
+        assert_eq!(
+            fs::read_to_string(scratch.path().join("tsconfig.json")).expect("root"),
+            "{\"files\": []}\n"
+        );
+    }
+
+    #[test]
+    fn override_refuses_a_tool_without_a_root_file_dx_reads() {
+        let scratch = workspace(FILES);
+        let before = root_names(scratch.path());
+        for tool in ["ast_grep", "pydoclint", "tsc"] {
+            let (code, message) = run_err(scratch.path(), &["config", "override", tool]);
+            assert_eq!(code, 2i32, "{message}");
+            assert!(
+                message.contains(&format!("dx reads no root config file for {tool}")),
+                "{message}"
+            );
+        }
+        assert_eq!(root_names(scratch.path()), before);
     }
 
     #[test]

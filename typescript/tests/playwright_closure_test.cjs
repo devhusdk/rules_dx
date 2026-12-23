@@ -10,24 +10,28 @@ const DT_NEEDED = 1n;
 const DT_STRTAB = 5n;
 const PT_LOAD = 1;
 const PT_DYNAMIC = 2;
+const ELF_MAGIC = 0x7f454c46;
+const HEADER = { phoff: 32, phentsize: 54, phnum: 56 };
+const SEGMENT = { offset: 8, vaddr: 16, filesz: 32 };
+const DYNAMIC_ENTRY = { value: 8, size: 16 };
 
 function needed(file) {
 	const bytes = fs.readFileSync(file);
-	assert.equal(bytes.readUInt32BE(0), 0x7f454c46, `${file} is an ELF file`);
+	assert.equal(bytes.readUInt32BE(0), ELF_MAGIC, `${file} is an ELF file`);
 	assert.equal(bytes[4], 2, `${file} is 64-bit`);
 	assert.equal(bytes[5], 1, `${file} is little-endian`);
-	const phoff = Number(bytes.readBigUInt64LE(32));
-	const phentsize = bytes.readUInt16LE(54);
-	const phnum = bytes.readUInt16LE(56);
+	const phoff = Number(bytes.readBigUInt64LE(HEADER.phoff));
+	const phentsize = bytes.readUInt16LE(HEADER.phentsize);
+	const phnum = bytes.readUInt16LE(HEADER.phnum);
 	const loads = [];
 	let dynamic = null;
-	for (let i = 0; i < phnum; i++) {
+	for (let i = 0; i < phnum; i += 1) {
 		const at = phoff + i * phentsize;
 		const segment = {
 			type: bytes.readUInt32LE(at),
-			offset: bytes.readBigUInt64LE(at + 8),
-			vaddr: bytes.readBigUInt64LE(at + 16),
-			filesz: bytes.readBigUInt64LE(at + 32),
+			offset: bytes.readBigUInt64LE(at + SEGMENT.offset),
+			vaddr: bytes.readBigUInt64LE(at + SEGMENT.vaddr),
+			filesz: bytes.readBigUInt64LE(at + SEGMENT.filesz),
 		};
 		if (segment.type === PT_LOAD) {
 			loads.push(segment);
@@ -43,11 +47,11 @@ function needed(file) {
 	for (
 		let at = Number(dynamic.offset);
 		at < Number(dynamic.offset + dynamic.filesz);
-		at += 16
+		at += DYNAMIC_ENTRY.size
 	) {
 		entries.push({
 			tag: bytes.readBigInt64LE(at),
-			value: bytes.readBigUInt64LE(at + 8),
+			value: bytes.readBigUInt64LE(at + DYNAMIC_ENTRY.value),
 		});
 	}
 	const strtab = entries.find((entry) => entry.tag === DT_STRTAB).value;

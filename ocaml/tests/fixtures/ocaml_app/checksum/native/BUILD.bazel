@@ -7,16 +7,6 @@ _PUBLIC = ["//visibility:public"]
 
 package(default_visibility = _PUBLIC)
 
-exports_files(
-    [
-        "BUILD.bazel",
-        "checksum.c",
-        "checksum.h",
-        "checksum.ml",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 cc_library(
     name = "checksum_c",
     srcs = ["checksum.c"],
@@ -32,7 +22,7 @@ ocaml_module(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

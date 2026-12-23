@@ -22,7 +22,6 @@
   "quality": {
     "bzl": "cloudformation/private/quality:cloudformation.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "cfn_lint",

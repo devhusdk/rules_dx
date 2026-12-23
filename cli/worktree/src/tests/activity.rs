@@ -2,6 +2,7 @@
 use crate::host::Host as _;
 use crate::ops::{self, State};
 use core::sync::atomic::Ordering;
+use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use std::fs;
 use std::path::PathBuf;
@@ -154,7 +155,7 @@ fn a_dead_holder_with_a_dirty_tree_keeps_its_slot() {
             .is_some_and(|reason| reason.contains("uncommitted"))
     );
     let refused = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("held");
-    assert_eq!(refused.code, "branch_held");
+    assert_eq!(refused.code, ErrorCode::BranchHeld);
     assert!(
         refused.message.contains("uncommitted"),
         "{}",
@@ -191,7 +192,7 @@ fn a_dead_holder_with_unpushed_commits_keeps_its_slot() {
             .is_some_and(|reason| reason.contains("not pushed"))
     );
     let refused = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("held");
-    assert_eq!(refused.code, "branch_held");
+    assert_eq!(refused.code, ErrorCode::BranchHeld);
     let second = ops::add(&pool, &host, &who("s2", 20), &create("feature/b")).expect("second");
     assert_eq!(second.slot, 2);
 }
@@ -223,7 +224,7 @@ fn a_dead_holder_with_unpushed_commits_and_a_dirty_tree_reports_the_dirty_tree()
         Some("holder gone, tree has uncommitted changes")
     );
     let refused = ops::add(&pool, &host, &who("s2", 20), &existing("feature/a")).expect_err("held");
-    assert_eq!(refused.code, "branch_held");
+    assert_eq!(refused.code, ErrorCode::BranchHeld);
     assert!(
         refused
             .message
@@ -344,7 +345,7 @@ fn a_doubtful_scan_never_reuses_a_slot_with_work_in_it() {
     fs::write(second.path.join("notes.txt"), "y").expect("notes");
     host.max_slots.store(2, Ordering::SeqCst);
     let full = ops::add(&pool, &host, &me, &existing("feature/b")).expect_err("full");
-    assert_eq!(full.code, "pool_full");
+    assert_eq!(full.code, ErrorCode::PoolFull);
     assert!(first.path.join("wip.txt").exists());
     assert!(second.path.join("notes.txt").exists());
 }

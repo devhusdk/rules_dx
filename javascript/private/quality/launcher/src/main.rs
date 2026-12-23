@@ -7,19 +7,16 @@ use std::env;
 use std::ffi::OsString;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{self, Command};
 
-fn main() -> ExitCode {
-    match run() {
-        Ok(code) => code,
-        Err(error) => {
-            let _ignored: io::Result<()> = writeln!(io::stderr(), "js_launcher: {error}");
-            ExitCode::FAILURE
-        }
-    }
+fn main() {
+    process::exit(run().unwrap_or_else(|error| {
+        let _ignored: io::Result<()> = writeln!(io::stderr(), "js_launcher: {error}");
+        1i32
+    }));
 }
 
-fn run() -> io::Result<ExitCode> {
+fn run() -> io::Result<i32> {
     let own: Vec<String> = env::args().collect();
     let exe = own
         .first()
@@ -39,9 +36,7 @@ fn run() -> io::Result<ExitCode> {
                 .filter(|pair| env::var_os(&pair.0).is_none())
                 .cloned(),
         );
-    Ok(ExitCode::from(
-        lifecycle::run_command_streamed(&command)?.byte(),
-    ))
+    Ok(lifecycle::run_command_streamed(&command)?.shell_code())
 }
 
 fn prefixed_path(prefix: &Path) -> io::Result<OsString> {

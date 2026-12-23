@@ -4,7 +4,7 @@ use std::fs;
 use dx_adopt::SourceTree;
 use dx_adopt::preset::BAZELRC;
 use dx_output::{DiagnosticEvent, Severity};
-use dx_path::state::{LOCAL_DIR, PRESET};
+use dx_path::state::{DX_DIR, LOCAL_DIR, PRESET};
 use dx_plan::resolve::QueryRunner;
 use dx_shipped_configs::SHIPPED_CONFIGS;
 
@@ -41,7 +41,8 @@ pub(crate) fn findings(
             "--cached",
             "--modified",
             "--",
-            ".dx",
+            DX_DIR,
+            LOCAL_DIR,
             BAZELRC,
         ],
     ) else {
@@ -129,8 +130,6 @@ mod tests {
     use std::path::Path;
     use std::process::Command;
 
-    const GENERATED: &str = ".dx/BUILD.bazel";
-
     #[derive(Default)]
     struct Git {
         verbs: RefCell<Vec<String>>,
@@ -168,7 +167,7 @@ mod tests {
             dx_test_scratch::write(&root, "MODULE.bazel", "").unwrap();
             dx_test_scratch::write(&root, "dx.toml", "").unwrap();
             dx_test_scratch::write(&root, "pkg/a.py", "").unwrap();
-            dx_test_scratch::write(&root, ".gitignore", "/.dx/local/\n").unwrap();
+            dx_test_scratch::write(&root, ".gitignore", "/.cache/dx/\n").unwrap();
             let _unused2 = dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
                 dx_adopt::detected_families(&SourceTree::changing(&root))
             })
@@ -202,8 +201,8 @@ mod tests {
     fn a_workspace_below_the_repository_root_reads_its_own_dx() {
         let scratch = committed_in("e2e");
         let repo = scratch.path();
-        dx_test_scratch::write(repo, GENERATED, "root\n").unwrap();
-        drop(dx_test_git::git_ok(repo, repo, &["add", GENERATED]));
+        dx_test_scratch::write(repo, PRESET, "root\n").unwrap();
+        drop(dx_test_git::git_ok(repo, repo, &["add", PRESET]));
         drop(dx_test_git::git_ok(
             repo,
             repo,
@@ -211,8 +210,8 @@ mod tests {
         ));
         let root = repo.join("e2e");
         assert!(rules(&root, &[]).is_empty(), "{:?}", rules(&root, &[]));
-        dx_test_scratch::write(&root, GENERATED, "edited\n").unwrap();
-        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GENERATED.to_owned()))];
+        dx_test_scratch::write(&root, PRESET, "edited\n").unwrap();
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(PRESET.to_owned()))];
         assert_eq!(rules(&root, &[]), want);
     }
 
@@ -220,8 +219,8 @@ mod tests {
     fn a_hand_edit_is_drift() {
         let scratch = committed();
         let root = scratch.path();
-        dx_test_scratch::write(root, GENERATED, "edited\n").unwrap();
-        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GENERATED.to_owned()))];
+        dx_test_scratch::write(root, PRESET, "edited\n").unwrap();
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(PRESET.to_owned()))];
         assert_eq!(rules(root, &[]), want);
     }
 
@@ -229,11 +228,11 @@ mod tests {
     fn a_staged_edit_the_disk_no_longer_shows_is_drift() {
         let scratch = committed();
         let root = scratch.path();
-        let planned = fs::read(root.join(GENERATED)).unwrap();
-        dx_test_scratch::write(root, GENERATED, "edited\n").unwrap();
-        drop(dx_test_git::git_ok(root, root, &["add", GENERATED]));
-        fs::write(root.join(GENERATED), planned).unwrap();
-        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GENERATED.to_owned()))];
+        let planned = fs::read(root.join(PRESET)).unwrap();
+        dx_test_scratch::write(root, PRESET, "edited\n").unwrap();
+        drop(dx_test_git::git_ok(root, root, &["add", PRESET]));
+        fs::write(root.join(PRESET), planned).unwrap();
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(PRESET.to_owned()))];
         assert_eq!(rules(root, &[]), want);
     }
 
@@ -241,6 +240,8 @@ mod tests {
     fn the_check_runs_git_once_whatever_the_file_count() {
         let scratch = committed();
         let root = scratch.path();
+        dx_test_scratch::write(root, ".dx/notes.txt", "").unwrap();
+        drop(dx_test_git::git_ok(root, root, &["add", ".dx/notes.txt"]));
         let runner = Git::default();
         let found = findings(&SourceTree::changing(root), &runner, &[]);
         assert!(found.is_empty(), "{found:?}");
@@ -253,8 +254,8 @@ mod tests {
     fn a_deleted_file_is_drift() {
         let scratch = committed();
         let root = scratch.path();
-        fs::remove_file(root.join(GENERATED)).unwrap();
-        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GENERATED.to_owned()))];
+        fs::remove_file(root.join(PRESET)).unwrap();
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(PRESET.to_owned()))];
         assert_eq!(rules(root, &[]), want);
     }
 
@@ -262,8 +263,8 @@ mod tests {
     fn a_committed_edit_the_hook_rewrote_is_drift() {
         let scratch = committed();
         let root = scratch.path();
-        dx_test_scratch::write(root, GENERATED, "edited\n").unwrap();
-        drop(dx_test_git::git_ok(root, root, &["add", GENERATED]));
+        dx_test_scratch::write(root, PRESET, "edited\n").unwrap();
+        drop(dx_test_git::git_ok(root, root, &["add", PRESET]));
         drop(dx_test_git::git_ok(
             root,
             root,
@@ -273,8 +274,8 @@ mod tests {
             dx_adopt::detected_families(&SourceTree::changing(root))
         })
         .expect("hook");
-        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GENERATED.to_owned()))];
-        assert_eq!(rules(root, &[GENERATED.to_owned()]), want);
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(PRESET.to_owned()))];
+        assert_eq!(rules(root, &[PRESET.to_owned()]), want);
     }
 
     #[test]
@@ -286,11 +287,11 @@ mod tests {
             root,
             &["rm", "--quiet", "--cached", "-r", ".dx"],
         ));
-        dx_test_scratch::write(root, GENERATED, "edited\n").unwrap();
+        dx_test_scratch::write(root, PRESET, "edited\n").unwrap();
         assert!(
-            rules(root, &[GENERATED.to_owned()]).is_empty(),
+            rules(root, &[PRESET.to_owned()]).is_empty(),
             "{:?}",
-            rules(root, &[GENERATED.to_owned()])
+            rules(root, &[PRESET.to_owned()])
         );
     }
 

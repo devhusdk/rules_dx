@@ -2,7 +2,7 @@ use quality_finding::ToolSeverity;
 use quality_finding::{ColumnEncoding, TextPosition};
 
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, code_name, finding, located, missing,
+    FileFinding, ParseError, as_text, code_name, finding, located, missing, numbered,
 };
 
 const TOOL: &str = "chktex";
@@ -68,13 +68,9 @@ fn diagnostic(line: &str, files: &[&str]) -> Result<(FileFinding, i32), ParseErr
     let &[row_text, column_text, length_text, kind, rule, message_text] = fields.as_slice() else {
         return Err(missing(TOOL, "diagnostic", line));
     };
-    let number = |text: &str, least: u64| match text.parse::<u64>() {
-        Ok(value) if value >= least => Ok(value),
-        _ => Err(missing(TOOL, "position", line)),
-    };
-    let row = number(row_text, 1)?;
-    let column = number(column_text, 1)?;
-    let length = number(length_text, 0)?;
+    let row = numbered(TOOL, "line", line, Some(row_text))?;
+    let column = numbered(TOOL, "column", line, Some(column_text))?;
+    let length = numbered(TOOL, "length", line, Some(length_text))?;
     let (severity, level) = match kind {
         "Error" => (ToolSeverity::Error, 3i32),
         "Warning" => (ToolSeverity::Warning, 2i32),
@@ -202,7 +198,7 @@ mod tests {
                 .is_some()
         );
         assert!(
-            run("/s/doc/a.tex:0:1:0:Warning:1:m\n", "", Some(2i32))
+            run("/s/doc/a.tex:x:1:0:Warning:1:m\n", "", Some(2i32))
                 .err()
                 .is_some()
         );

@@ -13,8 +13,8 @@ use alloc::collections::BTreeSet;
 use dx_audit::locks::LicensedPackage;
 use dx_audit::outcome::FamilyOutcome;
 use dx_audit::outcome::FamilyStatus;
-use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::{DxError, Location};
 use dx_output::DiagnosticEvent;
 use dx_plan::args::Command;
 use dx_plan::args::Invocation;
@@ -27,6 +27,7 @@ pub(crate) struct LicenseResult {
     pub(crate) detail: String,
     pub(crate) diagnostics: Vec<DiagnosticEvent>,
     pub(crate) licensed: Vec<LicensedPackage>,
+    pub(crate) location: Option<Location>,
     pub(crate) status: FamilyStatus,
 }
 
@@ -40,7 +41,7 @@ pub(crate) struct AuditInputs<'input> {
     pub(crate) sets: &'input [AuditTarget<'input>],
     pub(crate) temp_dir: &'input Path,
     pub(crate) today: &'input str,
-    pub(crate) unowned: &'input [audit_uncovered::UnownedLock],
+    pub(crate) uncovered: &'input [audit_uncovered::Uncovered],
     pub(crate) workspace: &'input Path,
 }
 
@@ -50,6 +51,7 @@ pub(crate) struct FamilyRun {
     pub(crate) any_incomplete: bool,
     pub(crate) diagnostics: Vec<DiagnosticEvent>,
     pub(crate) family_codes: BTreeMap<String, ErrorCode>,
+    pub(crate) family_locations: BTreeMap<String, Location>,
     pub(crate) family_messages: BTreeMap<String, String>,
     pub(crate) licensed: Vec<LicensedPackage>,
     pub(crate) outcomes: Vec<FamilyOutcome>,
@@ -63,6 +65,7 @@ impl FamilyRun {
         status: FamilyStatus,
         detail: String,
         code: ErrorCode,
+        location: Option<Location>,
     ) {
         if status == FamilyStatus::Incomplete {
             self.any_incomplete = true;
@@ -71,6 +74,8 @@ impl FamilyRun {
             .extend([(family.as_str().to_owned(), detail)]);
         self.family_codes
             .extend([(family.as_str().to_owned(), code)]);
+        self.family_locations
+            .extend(location.map(|place| (family.as_str().to_owned(), place)));
         self.outcomes.push(FamilyOutcome { family, status });
     }
 }
@@ -130,7 +135,7 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
         scopes: audit.effective,
         excludes: audit.excludes,
         fail_on: invocation.fail_on,
-        unowned: audit.unowned,
+        uncovered: audit.uncovered,
         today: audit.today,
         offline: invocation.offline,
         query_runner: audit.query_runner,
@@ -138,6 +143,12 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
         bazel_options: invocation.raw_bazel_options(),
     });
     if let Some((specs, reason, expires)) = accept_request(invocation) {
+        let uncovered: Vec<&str> = result
+            .uncovered_sets
+            .iter()
+            .map(String::as_str)
+            .chain(audit.uncovered.iter().map(audit_uncovered::Uncovered::name))
+            .collect();
         run.accepted = Some(accept_security(
             audit.workspace,
             &Acceptance {
@@ -147,7 +158,7 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
                 today: audit.today,
             },
             &result.candidates,
-            &result.uncovered_sets,
+            &uncovered,
         ));
     }
     for tool in ["gitleaks", "trivy", "vuln"] {
@@ -159,6 +170,7 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
         result.status,
         result.detail,
         result.code,
+        result.location,
     );
 }
 
@@ -199,6 +211,7 @@ fn run_license_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &mu
         result.status,
         result.detail,
         result.code,
+        result.location,
     );
 }
 

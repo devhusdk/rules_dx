@@ -26,11 +26,12 @@ load("//core/quality:tools_gen_tests.bzl", "tools_gen_unit_tests")
 load("//core/quality:tools_tests.bzl", "tools_unit_tests")
 load("//core/quality:unavailable_tool_tests.bzl", "unavailable_tool_tests")
 load("//core/quality:unset_upstream_tests.bzl", "unset_upstream_analysis_tests")
+load("//core/quality:workspace_repo_tests.bzl", "workspace_repo_unit_tests")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
@@ -173,6 +174,8 @@ policy_analysis_tests(name = "policy_analysis")
 coverage_sources_analysis_tests(name = "coverage_sources_analysis_test")
 
 sources_registry_tests(name = "sources_registry")
+
+workspace_repo_unit_tests(name = "workspace_repo_unit")
 
 unset_upstream_analysis_tests(
     name = "unset_upstream_analysis",

@@ -28,6 +28,11 @@ dart_package_metadata(
     package_name = "conformance_type_dirty",
 )
 
+dart_package_metadata(
+    name = "conformance_lock_type_dirty-metadata",
+    package_name = "conformance_lock_type_dirty",
+)
+
 dart_library(
     name = "conformance",
     srcs = ["lib/greet.dart"],
@@ -53,6 +58,14 @@ dart_library(
     srcs = ["lib/type_dirty.dart"],
     package = ":conformance_type_dirty-metadata",
     tags = ["manual"],
+)
+
+dart_library(
+    name = "lock_type_dirty",
+    srcs = ["lib/lock_type_dirty.dart"],
+    package = ":conformance_lock_type_dirty-metadata",
+    tags = ["manual"],
+    deps = ["@dx_dart_deps//:collection"],
 )
 
 dart_binary(
@@ -139,7 +152,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

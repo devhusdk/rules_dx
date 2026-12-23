@@ -5,18 +5,11 @@ load("//tools/testing:test_macros.bzl", "CLANG_FORMAT_ARGS", "dx_format_test")
 
 package(default_visibility = ["//cc/tests/fixtures/c_app:__subpackages__"])
 
-exports_files(
-    [
-        "VERSION",
-        "linkage_test.cc",
-        "not_json.txt",
-        "store.c",
-        "store.h",
-        "store_test.c",
-        "stock.json",
-    ] + glob(["malformed/*.json"]),
-    visibility = ["//visibility:public"],
-)
+exports_files([
+    "malformed/negative.json",
+    "malformed/wrong_type.json",
+    "stock.json",
+])
 
 genrule(
     name = "store_build_h",
@@ -75,12 +68,12 @@ dx_format_test(
         "store_test.c",
     ],
     args = CLANG_FORMAT_ARGS,
-    config = "//:.clang-format",
+    config = "//core/quality/configs/clang_format:config.clang-format",
     tool = "@llvm//tools:clang-format",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = [

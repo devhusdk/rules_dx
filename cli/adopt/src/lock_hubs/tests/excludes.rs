@@ -1,4 +1,5 @@
 use super::{MODULE, expand, plan};
+#[cfg(unix)]
 use crate::AdoptError;
 use crate::lock_hubs::{LockHubs, MODULE_FILE, plan_lock_hubs};
 use dx_test_scratch::{TempDir, tempdir, write};

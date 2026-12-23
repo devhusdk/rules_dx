@@ -51,7 +51,7 @@ genrule(
 )
 "#;
 
-    const GENERATED: [&str; 2] = [".dx/", "third_party/rules_dx/"];
+    const GENERATED: [&str; 3] = [".cache/dx/", ".dx/", "third_party/rules_dx/"];
 
     struct Consumer {
         case: Case,

@@ -2,21 +2,19 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:lint_results.bzl", "lint_results")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/docs/ir:dx_extract_test.bzl", "dx_extract_test")
-load("//tools/docs/rust:site.bzl", "rust_docs_api", "rust_docs_site")
+load("//tools/docs/languages:pages.bzl", "LANGUAGE_TITLES")
+load("//tools/docs/rust:site.bzl", "rust_docs_site")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
-load(":render.bzl", "mdbook_book", "mdbook_check", "mdbook_page_list")
+load(":render.bzl", "mdbook_book", "mdbook_check")
 load(":site_tests.bzl", "site_file_tests", "site_unit_tests", "site_user_file_tests")
-load(":user/api.bzl", "PUBLIC_RUST_CRATES")
+load(":starlark_api.bzl", "starlark_api")
 load(":user/book.bzl", "USER_BOOK")
 
 package(default_visibility = VIS_TOOLS)
 
 exports_files(
-    [
-        "BUILD.bazel",
-        "user/api.bzl",
-    ],
+    ["BUILD.bazel"],
     visibility = VIS_TOOLS,
 )
 
@@ -65,13 +63,20 @@ rust_docs_site(
     source_url = "https://github.com/devhusdk/rules_dx/blob/main/",
 )
 
-rust_docs_api(
+starlark_api(
     name = "user_api",
-    testonly = True,
-    book_toml = "user/book.toml",
-    libraries = PUBLIC_RUST_CRATES,
-    prose = [page for page in mdbook_page_list(USER_BOOK)[1] if page],
+    areas = {
+        "core": "Shared",
+        "deploy": "Deploy",
+        "platforms": "Platform",
+    },
+    common_attributes = "//tools/docs/starlark:common-attributes.md",
+    languages = LANGUAGE_TITLES,
+    modules = ["//tools/api:starlark_docs"],
     source_url = "https://github.com/devhusdk/rules_dx/blob/main/",
+    upstream = "//tools/api:upstream_rules.binaryproto",
+    upstream_map = "//tools/docs/supported_surface:upstream.json",
+    upstream_notes = "//tools/docs/starlark:upstream-notes.json",
 )
 
 mdbook_book(
@@ -229,8 +234,8 @@ lint_results(
     name = "docs_lint_results",
     testonly = True,
     srcs = [
-        ":corpus_markdown",
-        "//docs:corpus_markdown",
+        ":corpus_sources",
+        "//docs:corpus_sources",
     ],
 )
 
@@ -310,29 +315,19 @@ site_user_file_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    markdown_srcs = [
+        "demo/demo_prose.md",
+        "demo/guide.md",
+    ],
     starlark_srcs = [
         "BUILD.bazel",
         "render.bzl",
         "site.bzl",
         "site_tests.bzl",
-        "user/api.bzl",
+        "starlark_api.bzl",
         "user/book.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_markdown",
-    markdown_srcs = [
-        "demo/demo_prose.md",
-        "demo/guide.md",
-    ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = [
         "demo/book.toml",

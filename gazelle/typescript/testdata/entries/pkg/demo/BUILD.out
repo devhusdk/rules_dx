@@ -6,11 +6,12 @@ filegroup(
     srcs = ["README.txt"],
 )
 
-# A hand-set nearest manifest must survive regeneration.
+# A hand-set nearest manifest and data must survive regeneration.
 typescript_test(
     name = "widget_test",
     size = "small",
     srcs = ["widget_test.ts"],
+    data = ["README.txt"],
     declaration = True,
     node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],

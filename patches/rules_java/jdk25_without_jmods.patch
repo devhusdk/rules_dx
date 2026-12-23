@@ -1,0 +1,64 @@
+Upstream: held (bazelbuild/rules_java)
+Why: `remotejdk_25` downloads the Eclipse Temurin build of the same OpenJDK version, which has no `jmods/`, instead of the Azul Zulu build, whose 88 MB `jmods/` directory no Java toolchain reads; Windows arm64 keeps Zulu, because Temurin has no build for it
+--- a/java/repositories.bzl
++++ b/java/repositories.bzl
+@@ -342,34 +342,34 @@
+     struct(
+         name = "remotejdk25_linux_aarch64",
+         target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:aarch64"],
+-        sha256 = "7f0c356813de315dbac44d1a2a2d61a5cab9d6ac8f2cdff6e32c994be5c02da1",
+-        strip_prefix = "zulu25.38.201-ca-jdk25.0.5.1-linux_aarch64",
+-        urls = ["https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-linux_aarch64.tar.gz", "https://mirror.bazel.build/cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-linux_aarch64.tar.gz"],
++        sha256 = "c37879e0d08eeb1baa69fcbb7758cd455b7b1c0ceab1e2a136ccb1713c530984",
++        strip_prefix = "jdk-25.0.5.1+2",
++        urls = ["https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1+2/OpenJDK25U-jdk_aarch64_linux_hotspot_25.0.5.1_2.tar.gz"],
+         version = "25",
+     ),
+     struct(
+         name = "remotejdk25_linux",
+         target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+-        sha256 = "fc7a3d9396b443134666b9cf7cd946b532dc1781f5350c725849ac50d16a7198",
+-        strip_prefix = "zulu25.38.201-ca-jdk25.0.5.1-linux_x64",
+-        urls = ["https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-linux_x64.tar.gz", "https://mirror.bazel.build/cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-linux_x64.tar.gz"],
++        sha256 = "760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0",
++        strip_prefix = "jdk-25.0.5.1+2",
++        urls = ["https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1+2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz"],
+         version = "25",
+     ),
+     struct(
+         name = "remotejdk25_macos_aarch64",
+         target_compatible_with = ["@platforms//os:macos", "@platforms//cpu:aarch64"],
+-        sha256 = "249d560d50703f71ae7c4f90c872a6e9c691e6207845786d5b18fd28d30b8fa3",
+-        strip_prefix = "zulu25.38.201-ca-jdk25.0.5.1-macosx_aarch64",
+-        urls = ["https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-macosx_aarch64.tar.gz", "https://mirror.bazel.build/cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-macosx_aarch64.tar.gz"],
++        sha256 = "248353ea41be39d5d2c1c67c7ce0ae4d1668966aacd0c5308464bc1be42f677b",
++        strip_prefix = "jdk-25.0.5.1+2",
++        urls = ["https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1+2/OpenJDK25U-jdk_aarch64_mac_hotspot_25.0.5.1_2.tar.gz"],
+         version = "25",
+         patch_cmds = ["ln -s Contents/Home/* ."],
+     ),
+     struct(
+         name = "remotejdk25_macos",
+         target_compatible_with = ["@platforms//os:macos", "@platforms//cpu:x86_64"],
+-        sha256 = "3f73b7ca70425d79fb9c5c697b92248731a13d43ff96d41bc74a56778e25e846",
+-        strip_prefix = "zulu25.38.201-ca-jdk25.0.5.1-macosx_x64",
+-        urls = ["https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-macosx_x64.tar.gz", "https://mirror.bazel.build/cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-macosx_x64.tar.gz"],
++        sha256 = "b4b96fb7b9babd1b4faab1238e1835d0d7dd77b0690d220643c749a9ac00db36",
++        strip_prefix = "jdk-25.0.5.1+2",
++        urls = ["https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1+2/OpenJDK25U-jdk_x64_mac_hotspot_25.0.5.1_2.tar.gz"],
+         version = "25",
+         patch_cmds = ["ln -s Contents/Home/* ."],
+     ),
+@@ -384,9 +384,9 @@
+     struct(
+         name = "remotejdk25_win",
+         target_compatible_with = ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+-        sha256 = "01c1c4cfe8c0e04a22a46d3cd1ddd18b9db9fb2a1b0a88ffd90e0aa57420845e",
+-        strip_prefix = "zulu25.38.201-ca-jdk25.0.5.1-win_x64",
+-        urls = ["https://cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-win_x64.zip", "https://mirror.bazel.build/cdn.azul.com/zulu/bin/zulu25.38.201-ca-jdk25.0.5.1-win_x64.zip"],
++        sha256 = "849d380ab0a64d9098e7d3a2de28beb73841c3b255c8284f019ccd8748c5eb5b",
++        strip_prefix = "jdk-25.0.5.1+2",
++        urls = ["https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1+2/OpenJDK25U-jdk_x64_windows_hotspot_25.0.5.1_2.zip"],
+         version = "25",
+     ),
+     struct(

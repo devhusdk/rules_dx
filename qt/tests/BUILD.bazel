@@ -14,6 +14,7 @@ load("//qt/private/toolchain:sdk.bzl", "QT_VERSION")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:child_runfiles.bzl", "child_runfiles")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load(":cell_tests.bzl", "qt_cell_tests")
 load(":rules_tests.bzl", "qt_rules_tests")
 load(":toolchain_tests.bzl", "qt_metadata_tests")
 
@@ -526,6 +527,8 @@ qt_metadata_tests(
 
 qt_rules_tests(name = "rules_test")
 
+qt_cell_tests(name = "cell_tests")
+
 rust_test(
     name = "tool_dylibs_test",
     size = "small",
@@ -553,13 +556,16 @@ starlark_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "cell_tests.bzl",
         "rules_tests.bzl",
         "toolchain_tests.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
     visibility = ["//tools/ci:__pkg__"],
 )
 
@@ -622,13 +628,6 @@ qt_cc_test(
         ("windows_arm64", "windows", "arm64", "", "Qt6Core.dll"),
     ]
 ]
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
 
 module_srcs(
     name = "module_srcs",

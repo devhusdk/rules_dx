@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -46,13 +47,17 @@ public final class Worker {
   /** One request run for its effects: the request lines, {@code output=} included. */
   @FunctionalInterface
   public interface Job {
-    /** Runs the request {@code lines}. */
-    void run(List<String> lines) throws IOException;
+    /**
+     * Runs the request {@code lines}, and opens jars that they do not name as {@code jars} has
+     * them. A {@link SpentException} stops the worker without an answer, so Bazel starts a fresh
+     * one for the next request.
+     */
+    void run(List<String> lines, JarCopies jars) throws IOException;
   }
 
   /** Runs one check tool and returns its process exit code. */
   public static int run(final String name, final List<String> args, final Check check) {
-    return runJob(name, args, lines -> handle(lines, check));
+    return runJob(name, args, (lines, jars) -> handle(lines, jars, check));
   }
 
   /** Runs one request driver and returns its process exit code. */
@@ -62,7 +67,7 @@ public final class Worker {
           name + ": worker stopped: ",
           STDERR,
           () -> {
-            serveJobs(name, System.in, STDOUT, job);
+            serveJobs(name, System.in, STDOUT, JarCopies.ofHost(), job);
             return null;
           });
     }
@@ -74,20 +79,31 @@ public final class Worker {
         name + ": ",
         STDERR,
         () -> {
-          job.run(Files.readAllLines(Path.of(args.get(0).substring(1)), StandardCharsets.UTF_8));
+          job.run(
+              Files.readAllLines(Path.of(args.get(0).substring(1)), StandardCharsets.UTF_8),
+              JarCopies.none());
           return null;
         });
   }
 
-  /** Answers work requests from {@code in} on {@code out} until {@code in} ends. */
+  /** Answers work requests from {@code input} on {@code out} until {@code input} ends. */
   public static void serve(
-      final String name, final InputStream input, final OutputStream out, final Check check)
+      final String name,
+      final InputStream input,
+      final OutputStream out,
+      final JarCopies jars,
+      final Check check)
       throws IOException {
-    serveJobs(name, input, out, lines -> handle(lines, check));
+    serveJobs(name, input, out, jars, (lines, opened) -> handle(lines, opened, check));
   }
 
-  private static void serveJobs(
-      final String name, final InputStream input, final OutputStream out, final Job job)
+  /** Answers work requests like {@link #serve}, each run for its effects. */
+  public static void serveJobs(
+      final String name,
+      final InputStream input,
+      final OutputStream out,
+      final JarCopies jars,
+      final Job job)
       throws IOException {
     final Reader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8));
     final ByteArrayOutputStream captured = new ByteArrayOutputStream();
@@ -102,17 +118,9 @@ public final class Worker {
           throw new IOException("work request is not a JSON object");
         }
         captured.reset();
-        final int exit = answer(name, request, capture, job);
+        final int exit = answer(name, request, capture, jars, job);
         capture.flush();
-        final String response =
-            "{\"exitCode\":"
-                + exit
-                + ",\"output\":"
-                + JsonText.quote(captured.toString(StandardCharsets.UTF_8))
-                + ",\"requestId\":"
-                + requestId(request)
-                + "}\n";
-        out.write(response.getBytes(StandardCharsets.UTF_8));
+        out.write(response(exit, jars.restored(captured.toByteArray()), request));
         out.flush();
       }
     } finally {
@@ -122,44 +130,69 @@ public final class Worker {
   }
 
   private static int answer(
-      final String name, final Map<?, ?> request, final PrintStream capture, final Job job) {
+      final String name,
+      final Map<?, ?> request,
+      final PrintStream capture,
+      final JarCopies jars,
+      final Job job)
+      throws SpentException {
     final List<String> lines = new ArrayList<>();
     if (request.get("arguments") instanceof List<?> arguments) {
       for (final Object argument : arguments) {
         lines.add(String.valueOf(argument));
       }
     }
-    return guarded(
-        name + ": ",
-        capture,
-        () -> {
-          job.run(lines);
-          return null;
-        });
+    final Optional<Throwable> failure =
+        failure(
+            () -> {
+              job.run(jars.request(lines, request.get("inputs")), jars);
+              return null;
+            });
+    if (failure.isPresent() && failure.get() instanceof SpentException spent) {
+      throw spent;
+    }
+    return logged(name + ": ", capture, failure);
   }
 
   private static int guarded(
       final String prefix, final PrintStream log, final Callable<Void> body) {
+    return logged(prefix, log, failure(body));
+  }
+
+  private static int logged(
+      final String prefix, final PrintStream log, final Optional<Throwable> failure) {
+    failure.ifPresent(err -> log.println(prefix + err));
+    return failure.isPresent() ? 1 : 0;
+  }
+
+  private static Optional<Throwable> failure(final Callable<Void> body) {
     final FutureTask<Void> task = new FutureTask<>(body);
     task.run();
     try {
       task.get();
-      return 0;
+      return Optional.empty();
     } catch (ExecutionException err) {
-      log.println(prefix + err.getCause());
-      return 1;
+      return Optional.ofNullable(err.getCause());
     } catch (InterruptedException err) {
       Thread.currentThread().interrupt();
-      log.println(prefix + err);
-      return 1;
+      return Optional.of(err);
     }
   }
 
-  private static long requestId(final Map<?, ?> request) {
-    return request.get("requestId") instanceof Number number ? number.longValue() : 0;
+  private static byte[] response(final int exit, final byte[] output, final Map<?, ?> request) {
+    final long id = request.get("requestId") instanceof Number number ? number.longValue() : 0;
+    return ("{\"exitCode\":"
+            + exit
+            + ",\"output\":"
+            + JsonText.quote(new String(output, StandardCharsets.UTF_8))
+            + ",\"requestId\":"
+            + id
+            + "}\n")
+        .getBytes(StandardCharsets.UTF_8);
   }
 
-  private static void handle(final List<String> lines, final Check check) throws IOException {
+  private static void handle(final List<String> lines, final JarCopies jars, final Check check)
+      throws IOException {
     String output = null;
     final List<String> request = new ArrayList<>();
     for (final String line : lines) {
@@ -172,6 +205,7 @@ public final class Worker {
     if (output == null) {
       throw new IOException("request has no output= line");
     }
-    Files.writeString(Path.of(output), check.run(request), StandardCharsets.UTF_8);
+    Files.write(
+        Path.of(output), jars.restored(check.run(request).getBytes(StandardCharsets.UTF_8)));
   }
 }

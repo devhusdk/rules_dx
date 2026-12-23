@@ -51,7 +51,6 @@
   "quality": {
     "bzl": "terraform/private/quality:terraform.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "tflint",

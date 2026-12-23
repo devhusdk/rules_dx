@@ -1,4 +1,4 @@
-load("//core/modules:versions.bzl", "JVM_CHECK_HEAP_FLAGS")
+load("//core/modules:versions.bzl", "JVM_HOST_FLAGS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_binary", "java_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -8,8 +8,15 @@ package(default_visibility = ["//:__subpackages__"])
 java_library(
     name = "jvm_host_lib",
     srcs = [
+        "src/dx/quality/host/ClassFile.java",
+        "src/dx/quality/host/Creations.java",
+        "src/dx/quality/host/ExitCall.java",
+        "src/dx/quality/host/ExitCallLoader.java",
         "src/dx/quality/host/HostedTool.java",
+        "src/dx/quality/host/Instructions.java",
+        "src/dx/quality/host/ToolFile.java",
         "src/dx/quality/host/ToolHost.java",
+        "src/dx/quality/host/ToolJars.java",
     ],
     deps = ["//java/private/quality/tools/worker"],
 )
@@ -17,7 +24,7 @@ java_library(
 java_binary(
     name = "jvm_host",
     srcs = ["src/dx/quality/host/HostMain.java"],
-    jvm_flags = JVM_CHECK_HEAP_FLAGS,
+    jvm_flags = JVM_HOST_FLAGS,
     main_class = "dx.quality.host.HostMain",
     visibility = [
         "//:__subpackages__",
@@ -30,7 +37,7 @@ java_binary(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

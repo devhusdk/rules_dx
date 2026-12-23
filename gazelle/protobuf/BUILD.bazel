@@ -40,6 +40,7 @@ go_library(
     ],
     deps = [
         "//gazelle/common",
+        "@com_github_bazelbuild_buildtools//build",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//repo",
@@ -65,6 +66,9 @@ go_test(
         "//gazelle/common/fixture",
         "@gazelle//config",
         "@gazelle//language",
+        "@gazelle//resolve",
+        "@gazelle//v2/label",
+        "@gazelle//v2/merger",
         "@gazelle//v2/rule",
     ],
 )

@@ -1,0 +1,82 @@
+load("@dx_crates//starlark_api:data.bzl", "all_crate_deps")
+load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
+load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
+
+# gazelle:resolve rust stardoc_output_proto //tools/docs/starlark:stardoc_output_rs
+
+package(default_visibility = VIS_TOOLS)
+
+exports_files([
+    "common-attributes.md",
+    "upstream-notes.json",
+])
+
+rust_prost_library(
+    name = "stardoc_output_rs",
+    proto = "@bazel_tools//src/main/protobuf:stardoc_output_proto",
+)
+
+rust_library(
+    name = "dx_starlark_api",
+    srcs = [
+        "src/html.rs",
+        "src/lib.rs",
+        "src/markdown.rs",
+        "src/module.rs",
+        "src/page.rs",
+        "src/upstream.rs",
+    ],
+    crate_name = "dx_starlark_api",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(normal = True) + [
+        ":stardoc_output_rs",
+        "//rust:prost",
+        "//tools/docs/ir/ir:documentation_ir",
+    ],
+)
+
+subcommand_binary(
+    name = "starlark_api",
+    entry = "dx_starlark_api::run_process",
+    lib = ":dx_starlark_api",
+)
+
+rust_test(
+    name = "dx_starlark_api_test",
+    size = "small",
+    srcs = [
+        "src/html.rs",
+        "src/lib.rs",
+        "src/lib_tests.rs",
+        "src/markdown.rs",
+        "src/module.rs",
+        "src/page.rs",
+        "src/upstream.rs",
+    ],
+    coverage_lib = ":dx_starlark_api",
+    crate_name = "dx_starlark_api",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        ":stardoc_output_rs",
+        "//rust:prost",
+        "//tools/docs/ir/ir:documentation_ir",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    json_srcs = ["upstream-notes.json"],
+    markdown_srcs = ["common-attributes.md"],
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

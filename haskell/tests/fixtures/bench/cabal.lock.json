@@ -3,8 +3,8 @@
   "inputs": {
     "bench.cabal": "4c5d47d89e2e7f2c0f45356b2dadb4e8c643c0aff3f7f0a0e1356c2a66e667c7",
     "cabal.project": "2068c625626934a1f9c50734b3465c9409fe3ecbd23ed86f98cda179b6e191de",
-    "cabal.project.freeze": "9c184c57e2790abc70dd1b83bf60fd10c444a7fa87838ac1419271f4191c3248",
-    "ghc_version": "17f2a65162fb15e8ea6071fcd3271ba8e09a28a0bed204c44a23bef08df34ba0"
+    "cabal.project.freeze": "dcaad7d7685aabdaef85f5af03528176512fad599f33cdfb1bb5dd0fc2f9470f",
+    "ghc_version": "23cce1d8550369e28017a6e050262939408782e0a5c1e162a75d0957a01c9ddc"
   },
   "packages": [
     {
@@ -246,9 +246,19 @@
           "optparse-applicative",
           "stm",
           "tagged",
-          "transformers",
-          "unix"
+          "transformers"
         ],
+        "cabal_platform_deps": {
+          "linux_arm64": [
+            "unix"
+          ],
+          "linux_x86_64": [
+            "unix"
+          ],
+          "macos_arm64": [
+            "unix"
+          ]
+        },
         "cabal_revision": {
           "number": 1,
           "sha256": "2065ef38e061551c7e3a997c4a4eac1b68dbf0553cc6177f01c8f7982f4cd375"

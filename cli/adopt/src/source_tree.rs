@@ -130,15 +130,27 @@ impl SourceTree {
     }
 
     #[inline]
-    pub fn sync_generated(&self, configs: ShippedConfigs<'_>) -> Result<SyncReport, SyncError> {
-        let (report, files) =
-            dx_generate::sync_files(&self.root, configs, &mut || detected_families(self))?;
-        if !report.written.is_empty() || !report.deleted.is_empty() {
+    pub fn sync_generated(
+        &self,
+        configs: ShippedConfigs<'_>,
+    ) -> (SyncReport, Result<(), SyncError>) {
+        let mut report = SyncReport::default();
+        let outcome = dx_generate::sync_files(
+            &self.root,
+            configs,
+            &mut || detected_families(self),
+            &mut report,
+        );
+        let changed = !report.written.is_empty() || !report.deleted.is_empty();
+        if changed {
             self.forget();
-        } else if self.keeps {
-            self.held().generated = Some(Arc::new(files));
         }
-        Ok(report)
+        let synced = outcome.map(|files| {
+            if self.keeps && !changed {
+                self.held().generated = Some(Arc::new(files));
+            }
+        });
+        (report, synced)
     }
 
     #[inline]
@@ -229,8 +241,7 @@ impl SourceTree {
         files.sort();
         let ignored = bazelignore(&self.root);
         files.retain(|path| {
-            path != state::DX_DIR
-                && !path.starts_with(".dx/")
+            !state::in_dx_dirs(Path::new(path))
                 && !ignored.iter().any(|dir| {
                     path.strip_prefix(dir.as_str())
                         .is_some_and(|rest| rest.starts_with('/'))
@@ -275,7 +286,7 @@ impl SourceTree {
     }
 }
 
-fn outside_repository(root: &Path) -> bool {
+pub(crate) fn outside_repository(root: &Path) -> bool {
     root.canonicalize().is_ok_and(|dir| {
         dir.ancestors()
             .all(|above| matches!(if_exists(above.join(".git").symlink_metadata()), Ok(None)))
@@ -396,14 +407,12 @@ mod tests {
         write(root.path(), "pkg/notes.txt", "").unwrap();
         let configs = empty_configs();
         let tree = SourceTree::settled(root.path());
-        assert_ne!(
-            tree.sync_generated(&configs).unwrap().written,
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            tree.sync_generated(&configs).unwrap(),
-            SyncReport::default()
-        );
+        let (first, synced) = tree.sync_generated(&configs);
+        synced.unwrap();
+        assert_ne!(first.written, Vec::<String>::new());
+        let (second, synced_again) = tree.sync_generated(&configs);
+        synced_again.unwrap();
+        assert_eq!(second, SyncReport::default());
         let planned = tree.generated(&configs).unwrap();
         for (rel, bytes) in planned.iter() {
             assert_eq!(fs::read(root.path().join(rel)).unwrap(), *bytes, "{rel}");
@@ -411,6 +420,26 @@ mod tests {
         write(root.path(), "pkg/a.py", "").unwrap();
         assert_eq!(tree.generated(&configs).unwrap(), planned);
         tree.forget();
+        assert_ne!(tree.generated(&configs).unwrap(), planned);
+    }
+
+    #[test]
+    fn a_failed_sync_reports_what_it_removed_and_forgets() {
+        let root = tempdir("dx-source-tree-failed-sync-");
+        write(root.path(), "MODULE.bazel", "").unwrap();
+        let configs = empty_configs();
+        let tree = SourceTree::settled(root.path());
+        tree.sync_generated(&configs).1.unwrap();
+        let planned = tree.generated(&configs).unwrap();
+        write(root.path(), "pkg/a.py", "").unwrap();
+        assert_eq!(tree.generated(&configs).unwrap(), planned);
+        write(root.path(), ".dx/stray", "").unwrap();
+        let bases = root.path().join(dx_generate::bases_dir());
+        fs::remove_dir_all(&bases).unwrap();
+        dx_testing::write(&bases, "in the way");
+        let (report, synced) = tree.sync_generated(&configs);
+        drop(synced.unwrap_err());
+        assert_eq!(report.deleted, [".dx/stray"]);
         assert_ne!(tree.generated(&configs).unwrap(), planned);
     }
 

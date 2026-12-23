@@ -1,0 +1,50 @@
+Upstream: held (bazelbuild/bazel)
+Why: Makes javac use only the jars Bazel passes. Before, javac also looked for the files that a jar's `Class-Path` manifest attribute names, and a Java library that depends on `scala-compiler.jar` got a `bad path element` warning, or an error with `-Werror`, for each missing one.
+JavaBuilder sets the javac option expandJarClassPaths=false so that javac ignores the Class-Path
+attribute of a jar's manifest, but no JDK reads that option. javac looks for the named files next to
+the jar and JavaBuilder's own -Xlint:path reports each one that is missing as a "bad path element",
+an error with -Werror. Override FSInfo.getJarClassPath, which javac calls for these files.
+Drop this patch and its dx_javabuilder_* pin when rules_java ships a java_tools release with the fix.
+--- a/file/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java
++++ b/file/src/java_tools/buildjar/java/com/google/devtools/build/buildjar/javac/BlazeJavacMain.java
+@@ -35,6 +35,7 @@
+ import com.sun.tools.javac.api.JavacTaskImpl;
+ import com.sun.tools.javac.api.JavacTool;
+ import com.sun.tools.javac.file.CacheFSInfo;
++import com.sun.tools.javac.file.FSInfo;
+ import com.sun.tools.javac.file.JavacFileManager;
+ import com.sun.tools.javac.main.Main.Result;
+ import com.sun.tools.javac.util.Context;
+@@ -109,7 +110,7 @@
+ 
+     Context context = new Context();
+     BlazeJavacStatistics.preRegister(context);
+-    CacheFSInfo.preRegister(context);
++    context.put(FSInfo.class, new DeclaredClassPathFsInfo());
+     setupBlazeJavaCompiler(arguments.plugins(), context);
+     BlazeJavacStatistics.Builder builder = context.get(BlazeJavacStatistics.Builder.class);
+ 
+@@ -126,7 +127,6 @@
+     Log.instance(context).setWriters(errWriter);
+     Options options = Options.instance(context);
+     options.put("-Xlint:path", "path");
+-    options.put("expandJarClassPaths", "false");
+ 
+     try (ClassloaderMaskingFileManager fileManager = new ClassloaderMaskingFileManager(context)) {
+ 
+@@ -380,4 +380,15 @@
+   }
+ 
+   private BlazeJavacMain() {}
++
++  /**
++   * Compiles against the jars Bazel passes and no others. javac otherwise adds the files that a
++   * jar's {@code Class-Path} manifest attribute names, which are not inputs of the action.
++   */
++  private static final class DeclaredClassPathFsInfo extends CacheFSInfo {
++    @Override
++    public List<Path> getJarClassPath(Path file) {
++      return ImmutableList.of();
++    }
++  }
+ }

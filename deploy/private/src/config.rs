@@ -265,6 +265,8 @@ pub(crate) struct PubConfig {
     #[serde(default)]
     pub dart_rloc: String,
     #[serde(default)]
+    pub flutter_apitool_rloc: String,
+    #[serde(default)]
     pub flutter_dart_rloc: String,
     #[serde(default)]
     pub flutter_root_rloc: String,
@@ -679,6 +681,7 @@ pub(crate) fn run_deploy_config(env: &Env, config: &DeployConfig, argv: &[String
                 baseline: &pub_config.api_baseline,
                 dart_rloc: &pub_config.dart_rloc,
                 apitool_rloc: &pub_config.apitool_rloc,
+                flutter_apitool_rloc: &pub_config.flutter_apitool_rloc,
                 flutter_dart_rloc: &pub_config.flutter_dart_rloc,
                 flutter_root_rloc: &pub_config.flutter_root_rloc,
                 package_dir: &pub_config.package_dir,
@@ -1196,7 +1199,12 @@ mod tests {
         let present = Env::from([(DEPLOY_CONFIG_ENV, text.as_str())]);
         let config = load_deploy_config::<DeployConfig>(&present);
         assert!(matches!(config, Ok(DeployConfig::Github(_))), "{config:?}");
-        let absent = Env::from([(DEPLOY_CONFIG_ENV, "/dx-absent/demo.deploy.json")]);
+        let missing = dir
+            .path()
+            .join("absent.json")
+            .to_string_lossy()
+            .into_owned();
+        let absent = Env::from([(DEPLOY_CONFIG_ENV, missing.as_str())]);
         let error = load_deploy_config::<DeployConfig>(&absent).expect_err("expected an error");
         assert!(matches!(error, ConfigError::Read { .. }), "{error:?}");
     }

@@ -18,6 +18,7 @@ import (
 type File struct {
 	Package  string
 	Imports  []string
+	Embeds   []string
 	Excluded bool
 }
 
@@ -44,17 +45,18 @@ func ParseFile(content []byte) (File, error) {
 		}
 		set[raw] = struct{}{}
 	}
-	return File{Package: f.Name.Name, Imports: slices.Sorted(maps.Keys(set))}, nil
+	file := File{Package: f.Name.Name, Imports: slices.Sorted(maps.Keys(set))}
+	if _, embeds := set["embed"]; embeds {
+		file.Embeds, err = embedPatterns(content)
+	}
+	return file, err
 }
 
-func HasBenchmarks(content []byte) bool {
+func HasBenchmarks(content []byte) (bool, error) {
 	if !bytes.Contains(content, []byte("Benchmark")) {
-		return false
+		return false, nil
 	}
 	f, err := parser.ParseFile(token.NewFileSet(), "source.go", content, parser.SkipObjectResolution)
-	if err != nil {
-		return false
-	}
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
 		if !ok || fn.Recv != nil || !strings.HasPrefix(fn.Name.Name, "Benchmark") || len(fn.Type.Params.List) != 1 {
@@ -69,10 +71,10 @@ func HasBenchmarks(content []byte) bool {
 			continue
 		}
 		if sel, ok := star.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "B" {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, err
 }
 
 func buildConstraint(f *ast.File) (constraint.Expr, error) {

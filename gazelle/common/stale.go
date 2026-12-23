@@ -1,0 +1,123 @@
+package common
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path"
+	"slices"
+	"strings"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/buildtools/build"
+)
+
+func dropOrphans(args language.GenerateArgs, result language.GenerateResult, kinds map[string]rule.KindInfo, written []*rule.Rule) language.GenerateResult {
+	removed := make(map[string]bool)
+	for _, empty := range result.Empty {
+		if existing := ExistingRule(args.File, empty.Kind(), empty.Name()); existing != nil && !hasKept(existing, kinds[existing.Kind()]) {
+			removed[existing.Name()] = true
+		}
+	}
+	for again := true; again; {
+		again = false
+		for _, want := range written {
+			existing := ExistingRule(args.File, want.Kind(), want.Name())
+			if existing == nil || removed[want.Name()] || ExistingRule(&rule.File{Rules: result.Gen}, want.Kind(), want.Name()) != nil || !SameAttrs(args.File, existing, want) {
+				continue
+			}
+			refs := siblings(args, existing)
+			orphan := slices.ContainsFunc(refs, func(name string) bool { return removed[name] })
+			if !orphan && len(refs) == 0 && len(ruleSources(args.File, existing)) == 0 {
+				orphan = !namedInFile(args.File, existing.Name(), removed) && !namedElsewhere(args, existing.Name())
+			}
+			if orphan {
+				removed[want.Name()], again = true, true
+				result.Empty = append(result.Empty, rule.NewRule(want.Kind(), want.Name()))
+			}
+		}
+	}
+	return result
+}
+
+func hasKept(r *rule.Rule, info rule.KindInfo) bool {
+	for attr := range info.NonEmptyAttrs {
+		expr := r.Attr(attr)
+		if expr == nil {
+			continue
+		}
+		kept := KeptAttr(r, attr)
+		build.Walk(expr, func(e build.Expr, _ []build.Expr) { kept = kept || rule.ShouldKeep(e) })
+		if kept {
+			return true
+		}
+	}
+	return false
+}
+
+func siblings(args language.GenerateArgs, r *rule.Rule) []string {
+	var names []string
+	for _, attr := range r.AttrKeys() {
+		for _, value := range stringsIn(r.Attr(attr)) {
+			if name, local := LocalSource(args.Rel, value); local && name != value {
+				names = append(names, name)
+			}
+		}
+	}
+	return names
+}
+
+func stringsIn(expr build.Expr) []string {
+	var values []string
+	build.Walk(expr, func(e build.Expr, _ []build.Expr) {
+		if s, ok := e.(*build.StringExpr); ok {
+			values = append(values, s.Value)
+		}
+	})
+	return values
+}
+
+func namedInFile(file *rule.File, name string, removed map[string]bool) bool {
+	return slices.ContainsFunc(file.File.Stmt, func(stmt build.Expr) bool {
+		if call, ok := stmt.(*build.CallExpr); ok {
+			if own := (&build.Rule{Call: call}).Name(); own == name || removed[own] {
+				return false
+			}
+		}
+		return slices.ContainsFunc(stringsIn(stmt), func(value string) bool {
+			return value == name || strings.Contains(value, ":"+name)
+		})
+	})
+}
+
+var errNamed = errors.New("named")
+
+func namedElsewhere(args language.GenerateArgs, name string) bool {
+	return Cached(args.Config, "named", args.Rel+":"+name, func() bool {
+		return WalkDir(args.Config, "", func(rel string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if d.IsDir() {
+				if rel != "" && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules") {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			reference := name
+			switch {
+			case path.Ext(rel) == ".bzl":
+			case slices.Contains(args.Config.ValidBuildFileNames, d.Name()) && strings.TrimSuffix(rel, d.Name()) != strings.TrimPrefix(args.Rel+"/", "/"):
+				reference = "//" + args.Rel + ":" + name
+			default:
+				return nil
+			}
+			content, err := os.ReadFile(absPath(args.Config, rel))
+			if err == nil && strings.Contains(string(content), reference) {
+				err = errNamed
+			}
+			return err
+		}) != nil
+	})
+}

@@ -1,7 +1,7 @@
 {
   "tools": {
     "buildifier": {
-      "version": "10.2.0",
+      "version": "10.3.0",
       "release_page": "https://github.com/bazel-contrib/buildtools/releases/tag/v{version}",
       "licenses": [
         {
@@ -121,66 +121,6 @@
           "url": "https://registry.npmjs.org/@biomejs/cli-win32-arm64/-/cli-win32-arm64-{version}.tgz",
           "kind": "tar.gz",
           "executable": "package/biome.exe"
-        }
-      }
-    },
-    "taplo": {
-      "version": "0.10.0",
-      "release_page": "https://github.com/tamasfe/taplo/releases/tag/{version}",
-      "licenses": [
-        {
-          "name": "MIT",
-          "source": "https://github.com/tamasfe/taplo/blob/{version}/LICENSE"
-        }
-      ],
-      "cells": {
-        "linux_x86_64": {
-          "os": "linux",
-          "cpu": "x86_64",
-          "asset": "taplo-linux-x86_64.gz",
-          "url": "https://github.com/tamasfe/taplo/releases/download/{version}/taplo-linux-x86_64.gz",
-          "kind": "gzip",
-          "executable": "taplo-x86_64"
-        },
-        "linux_arm64": {
-          "os": "linux",
-          "cpu": "arm64",
-          "asset": "taplo-linux-aarch64.gz",
-          "url": "https://github.com/tamasfe/taplo/releases/download/{version}/taplo-linux-aarch64.gz",
-          "kind": "gzip",
-          "executable": "taplo-aarch64"
-        },
-        "macos_arm64": {
-          "os": "macos",
-          "cpu": "arm64",
-          "asset": "taplo-darwin-aarch64.gz",
-          "url": "https://github.com/tamasfe/taplo/releases/download/{version}/taplo-darwin-aarch64.gz",
-          "kind": "gzip",
-          "executable": "taplo"
-        },
-        "macos_x86_64": {
-          "os": "macos",
-          "cpu": "x86_64",
-          "asset": "taplo-darwin-x86_64.gz",
-          "url": "https://github.com/tamasfe/taplo/releases/download/{version}/taplo-darwin-x86_64.gz",
-          "kind": "gzip",
-          "executable": "taplo"
-        },
-        "windows_x86_64": {
-          "os": "windows",
-          "cpu": "x86_64",
-          "asset": "taplo-windows-x86_64.zip",
-          "url": "https://github.com/tamasfe/taplo/releases/download/{version}/taplo-windows-x86_64.zip",
-          "kind": "zip",
-          "executable": "taplo.exe"
-        },
-        "windows_arm64": {
-          "os": "windows",
-          "cpu": "arm64",
-          "asset": "taplo-windows-aarch64.zip",
-          "url": "https://github.com/tamasfe/taplo/releases/download/{version}/taplo-windows-aarch64.zip",
-          "kind": "zip",
-          "executable": "taplo.exe"
         }
       }
     },
@@ -1090,7 +1030,7 @@
       }
     },
     "helm": {
-      "version": "4.3.1",
+      "version": "4.3.3",
       "release_page": "https://github.com/helm/helm/releases/tag/v{version}",
       "licenses": [
         {
@@ -2758,6 +2698,66 @@
         }
       }
     },
+    "swiftlint": {
+      "version": "0.65.1",
+      "release_page": "https://github.com/realm/SwiftLint/releases/tag/{version}",
+      "licenses": [
+        {
+          "name": "MIT",
+          "source": "https://github.com/realm/SwiftLint/blob/{version}/LICENSE"
+        }
+      ],
+      "cells": {
+        "linux_x86_64": {
+          "os": "linux",
+          "cpu": "x86_64",
+          "asset": "swiftlint_linux_amd64.zip",
+          "url": "https://github.com/realm/SwiftLint/releases/download/{version}/swiftlint_linux_amd64.zip",
+          "kind": "zip",
+          "executable": "swiftlint-static"
+        },
+        "linux_arm64": {
+          "os": "linux",
+          "cpu": "arm64",
+          "asset": "swiftlint_linux_arm64.zip",
+          "url": "https://github.com/realm/SwiftLint/releases/download/{version}/swiftlint_linux_arm64.zip",
+          "kind": "zip",
+          "executable": "swiftlint-static"
+        },
+        "macos_arm64": {
+          "os": "macos",
+          "cpu": "arm64",
+          "asset": "portable_swiftlint.zip",
+          "url": "https://github.com/realm/SwiftLint/releases/download/{version}/portable_swiftlint.zip",
+          "kind": "zip",
+          "executable": "swiftlint"
+        },
+        "macos_x86_64": {
+          "os": "macos",
+          "cpu": "x86_64",
+          "asset": "portable_swiftlint.zip",
+          "url": "https://github.com/realm/SwiftLint/releases/download/{version}/portable_swiftlint.zip",
+          "kind": "zip",
+          "executable": "swiftlint"
+        },
+        "windows_x86_64": {
+          "os": "windows",
+          "cpu": "x86_64",
+          "asset": "SwiftLint.amd64.zip",
+          "url": "https://github.com/realm/SwiftLint/releases/download/{version}/SwiftLint.amd64.zip",
+          "kind": "zip",
+          "executable": "swiftlint.exe"
+        },
+        "windows_arm64": {
+          "os": "windows",
+          "cpu": "arm64",
+          "asset": "SwiftLint.arm64.zip",
+          "url": "https://github.com/realm/SwiftLint/releases/download/{version}/SwiftLint.arm64.zip",
+          "kind": "zip",
+          "executable": "swiftlint.exe"
+        }
+      }
+    },
     "opa": {
       "version": "1.23.3",
       "release_page": "https://github.com/open-policy-agent/opa/releases/tag/v{version}",
@@ -3191,6 +3191,9 @@
           "name": "Apache-2.0",
           "source": "https://github.com/apple/tree-sitter-pkl/blob/v{version}/LICENSE.txt"
         }
+      ],
+      "patches": [
+        "//patches/tree_sitter_pkl:unused_clang_cl.patch"
       ],
       "repo": "jvm_tree_sitter_pkl",
       "sha256": "28e2ba932d889997488ab15635039b5f016292c12872a1f717f4ff11c4176ef8",

@@ -1,10 +1,9 @@
 use super::check::{
-    cue_module_file, cue_module_roots, cue_vet_group, cue_vet_spec, group_by_parent, pkl_load_only,
-    terraform_mirrors,
+    cue_module_file, cue_vet_group, cue_vet_spec, group_by_parent, pkl_load_only, terraform_mirrors,
 };
 use super::config_tools::{
-    ARM_DIR_REL, DOCKER_ARCHIVE_REL, OCI_LAYOUT_DIR_REL, helm_chart_root, preflight_binary,
-    preflight_invocation, structure_test_configs, trivy_severities,
+    ARM_DIR_REL, DOCKER_ARCHIVE_REL, helm_chart_root, preflight_binary, preflight_invocation,
+    structure_test_configs, terraform_scans, trivy_severities,
 };
 use super::schema::{breaking_image, check_buf_config, matching_import};
 use super::split::{CheckInput, SplitCheck, tokenized};
@@ -13,11 +12,13 @@ use super::staging::qml_import_roots_of_texts;
 use super::tool_env::Made;
 use super::{Invocation, PKL_LSP_HOME_REL, RealBackend, RealTool, RunnerError, execution};
 use crate::FileInput;
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::str::from_utf8;
 use quality_commands::commands;
 use quality_commands::launch::ResolvedTool;
-use quality_exec_schema::schema::{EXECROOT, Rendered, SCRATCH, SCRATCH_JSON};
+use quality_exec_schema::schema::{EXECROOT, Rendered, SCRATCH, SCRATCH_JSON, StdoutTo};
+use quality_plan_types::OCI_LAYOUT_DIR_REL;
+use quality_plan_types::cue::cue_module_roots;
 use quality_preflight::api_spec_preflight;
 use quality_preflight::terraform_preflight;
 use serde_json::Value;
@@ -64,20 +65,14 @@ pub(crate) struct Surroundings<'plan> {
     pub sources: &'plan [FileInput],
 }
 
-#[derive(Clone, Copy, Default)]
-pub(super) struct Gate {
-    pub if_ok: bool,
-    pub optional: bool,
-}
-
 #[derive(Default)]
 pub(super) struct Explicit {
     pub checked: Vec<Option<Vec<String>>>,
-    pub gates: Vec<Gate>,
+    pub if_ok: Vec<bool>,
     pub invocations: Vec<Invocation>,
     pub made: Made,
     pub rendered: Vec<Option<Rendered>>,
-    pub stdout_to: Vec<Option<String>>,
+    pub stdout_to: Vec<Option<StdoutTo>>,
     pub tools: Vec<Option<(&'static str, RealTool)>>,
 }
 
@@ -252,19 +247,8 @@ pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
     )
 }
 
-pub(crate) fn checks_staged_names(tool_id: &str) -> bool {
-    matches!(
-        tool_id,
-        "dialyzer" | "scalafix" | "spotbugs" | "weeder" | "zanuda"
-    )
-}
-
 pub(crate) fn reads_staged_names(tool_id: &str) -> bool {
     matches!(tool_id, "dialyzer" | "weeder")
-}
-
-pub(crate) fn may_skip_spawns(tool_id: &str) -> bool {
-    tool_id == "redocly"
 }
 
 fn text(tool_id: &str, name: &str, bytes: &[u8]) -> Result<String, RunnerError> {
@@ -310,10 +294,10 @@ pub(super) fn plan(
         "thrift" => thrift_steps(input, files, root, &mut made)?,
         "trivy_image_config" => trivy_steps(input, files, root, &mut made)?,
         "container_structure_test" => structure_test_steps(input, files, root, &mut made)?,
-        "cue" => cue_steps(input, files, around)?,
+        "cue" => return cue(input, files, around),
         "opa" => vec![opa_check_step(input, files, around.resolves)],
         "pkl" => pkl_steps(input, files, around.sources)?,
-        "taplo" => taplo_steps(input, files, around.sources)?,
+        "taplo" => return taplo(input, files, around.sources),
         "credo" => {
             let owned: Vec<PathBuf> = files
                 .iter()
@@ -369,8 +353,8 @@ pub(super) fn plan(
         )?],
         "sqlfluff" => return sqlfluff(input, files, root),
         "terraform" => return terraform(input, files, root),
-        "helm" => return super::helm::plan(input, root),
-        "trivy_config" => return trivy_config(input, files),
+        "helm" => return super::helm::plan(input, around.sources, root),
+        "trivy_config" => return trivy_config(input, files, around),
         "zanuda" => return zanuda(input, files, root),
         "jet" => return jet(input, files, root),
         "julialint" => return julialint(input, files, root),
@@ -383,7 +367,12 @@ pub(super) fn plan(
         }
     };
     let checked = match tool_id {
-        "capnp" | "flatc" | "thrift" => files.iter().map(|name| Some(vec![name.clone()])).collect(),
+        "avro_tools" | "capnp" | "flatc" | "pkl" | "redocly" | "thrift" => {
+            files.iter().map(|name| Some(vec![name.clone()])).collect()
+        }
+        "buf" if input.capability == "format" => {
+            files.iter().map(|name| Some(vec![name.clone()])).collect()
+        }
         "regal" => vec![Some(files.to_vec())],
         _ => Vec::new(),
     };
@@ -434,17 +423,25 @@ fn sqlfluff(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Expl
     Ok(explicit)
 }
 
-fn taplo_steps(
+fn taplo(
     input: &CheckInput<'_>,
     files: &[String],
     sources: &[FileInput],
-) -> Result<Vec<Invocation>, RunnerError> {
+) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "taplo";
     let mut read = Vec::with_capacity(files.len());
     for name in files {
         read.push((name.clone(), source(TOOL, name, sources)?.to_vec()));
     }
-    super::web::taplo_typecheck_invocations(input, &read)
+    let (checked, invocations) = super::web::taplo_typecheck_invocations(input, &read)?
+        .into_iter()
+        .map(|(names, invocation)| (Some(names), invocation))
+        .unzip();
+    Ok(Explicit {
+        checked,
+        invocations,
+        ..Explicit::default()
+    })
 }
 
 fn regal_steps(
@@ -905,30 +902,38 @@ fn opa_check_step(input: &CheckInput<'_>, files: &[String], resolves: &[String])
     commands::opa_check(&input.tool.binary, &refs)
 }
 
-fn cue_steps(
+fn cue(
     input: &CheckInput<'_>,
     files: &[String],
     around: &Surroundings<'_>,
-) -> Result<Vec<Invocation>, RunnerError> {
+) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "cue";
     let modules = cue_module_roots(
         files
             .iter()
-            .map(String::as_str)
-            .chain(around.resolves.iter().map(String::as_str)),
+            .chain(around.resolves)
+            .chain(around.siblings)
+            .map(String::as_str),
     );
-    let mut groups = BTreeSet::new();
+    let mut groups: BTreeMap<_, Vec<String>> = BTreeMap::new();
     for name in files.iter().filter(|name| !cue_module_file(name)) {
         let bytes = source(TOOL, name, around.sources)?;
-        let _unused = groups.insert(cue_vet_group(&modules, name, &text(TOOL, name, bytes)?));
+        groups
+            .entry(cue_vet_group(&modules, name, &text(TOOL, name, bytes)?))
+            .or_default()
+            .push(name.clone());
     }
-    Ok(groups
-        .iter()
-        .map(|entry| {
-            let target = cue_vet_spec(&entry.0, &entry.1, &entry.2);
-            commands::cue_vet(&input.tool.binary, &[Path::new(&target)], &entry.0)
-        })
-        .collect())
+    let mut explicit = Explicit::default();
+    for ((root, dir, package), members) in groups {
+        let target = cue_vet_spec(&root, &dir, &package);
+        explicit.invocations.push(commands::cue_vet(
+            &input.tool.binary,
+            &[Path::new(&target)],
+            &root,
+        ));
+        explicit.checked.push(Some(members));
+    }
+    Ok(explicit)
 }
 
 fn pkl_steps(
@@ -1064,7 +1069,7 @@ fn weeder_step(
     )])
 }
 
-fn source<'bytes>(
+pub(super) fn source<'bytes>(
     tool_id: &str,
     file: &str,
     sources: &'bytes [FileInput],
@@ -1297,15 +1302,13 @@ fn terraform(
         .map(|name| (name.clone(), staged_path(input.scratch_root, name)))
         .collect();
     let mut explicit = Explicit::default();
-    for dir in group_by_parent(input.scratch_root, &sources).keys() {
+    for (dir, members) in &group_by_parent(input.scratch_root, &sources) {
+        let checked: Vec<String> = members.iter().map(|member| member.1.clone()).collect();
+        explicit.checked.extend(vec![Some(checked); 3]);
         let abs_dir = if dir == "." {
             input.scratch_root.to_path_buf()
         } else {
             input.scratch_root.join(dir)
-        };
-        let gated = Gate {
-            if_ok: true,
-            optional: true,
         };
         explicit.invocations.push(preflight_invocation(
             preflight,
@@ -1313,17 +1316,17 @@ fn terraform(
             input.scratch_root,
             &[&abs_dir],
         ));
-        explicit.gates.push(Gate::default());
+        explicit.if_ok.push(false);
         explicit.invocations.push(commands::terraform_init(
             &input.tool.binary,
             &abs_dir,
             &mirror_refs,
         ));
-        explicit.gates.push(gated);
+        explicit.if_ok.push(true);
         explicit
             .invocations
             .push(commands::terraform_validate(&input.tool.binary, &abs_dir));
-        explicit.gates.push(gated);
+        explicit.if_ok.push(true);
     }
     explicit.made = made;
     Ok(explicit)
@@ -1343,27 +1346,31 @@ fn bicep_scan(
             bicep,
             &staged_path(input.scratch_root, name),
         ));
-        explicit.gates.push(Gate::default());
-        explicit
-            .stdout_to
-            .push(Some(format!("{SCRATCH}/{ARM_DIR_REL}/{index}.json")));
+        explicit.if_ok.push(false);
+        explicit.checked.extend(vec![Some(vec![name.clone()]); 2]);
+        let template = format!("{index}.json");
+        explicit.stdout_to.push(Some(StdoutTo {
+            arm_template: true,
+            path: format!("{SCRATCH}/{ARM_DIR_REL}/{template}"),
+        }));
+        explicit.invocations.push(commands::trivy_config_check(
+            &input.tool.binary,
+            &arm_dir.join(&template),
+            cache,
+            severities,
+        ));
+        explicit.if_ok.push(true);
+        explicit.stdout_to.push(None);
     }
-    explicit.invocations.push(commands::trivy_config_check(
-        &input.tool.binary,
-        &arm_dir,
-        cache,
-        severities,
-    ));
-    explicit.gates.push(Gate {
-        if_ok: false,
-        optional: true,
-    });
-    explicit.stdout_to.push(None);
     explicit.made.dirs.push(format!("{SCRATCH}/{ARM_DIR_REL}"));
     explicit
 }
 
-fn trivy_config(input: &CheckInput<'_>, files: &[String]) -> Result<Explicit, RunnerError> {
+fn trivy_config(
+    input: &CheckInput<'_>,
+    files: &[String],
+    around: &Surroundings<'_>,
+) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "trivy_config";
     let owned = trivy_severities(TOOL, input.tool, input.config)?;
     let severities: Vec<&str> = owned.iter().map(String::as_str).collect();
@@ -1391,35 +1398,50 @@ fn trivy_config(input: &CheckInput<'_>, files: &[String]) -> Result<Explicit, Ru
         ));
         return Ok(explicit);
     }
-    for name in files {
-        let file = staged_path(input.scratch_root, name);
-        if terraform_preflight::is_terraform(&file) {
-            explicit.invocations.push(preflight_invocation(
-                preflight_binary(TOOL, input.tool)?,
-                terraform_preflight::MODE_FILE,
-                input.scratch_root,
-                &[&file],
-            ));
-            explicit.gates.push(Gate::default());
-            explicit.invocations.push(commands::trivy_config_check(
-                &input.tool.binary,
-                &file,
-                &cache,
-                &severities,
-            ));
-            explicit.gates.push(Gate {
-                if_ok: true,
-                optional: false,
-            });
-        } else {
-            explicit.invocations.push(commands::trivy_config_check(
-                &input.tool.binary,
-                &file,
-                &cache,
-                &severities,
-            ));
-            explicit.gates.push(Gate::default());
-        }
+    let staged = |name: &String| staged_path(input.scratch_root, name);
+    let paths: Vec<PathBuf> = files.iter().map(staged).collect();
+    let around_paths: Vec<PathBuf> = around
+        .siblings
+        .iter()
+        .chain(around.resolves)
+        .map(staged)
+        .collect();
+    for scan in terraform_scans(&paths, &around_paths) {
+        let checked: Vec<String> = files
+            .iter()
+            .filter(|name| scan.files.contains(&staged(name)))
+            .cloned()
+            .collect();
+        explicit.checked.extend(vec![Some(checked); 2]);
+        let read: Vec<&Path> = scan.files.iter().map(PathBuf::as_path).collect();
+        explicit.invocations.push(preflight_invocation(
+            preflight_binary(TOOL, input.tool)?,
+            terraform_preflight::MODE_FILE,
+            input.scratch_root,
+            &read,
+        ));
+        explicit.if_ok.push(false);
+        explicit.invocations.push(commands::trivy_config_check(
+            &input.tool.binary,
+            &scan.dir,
+            &cache,
+            &severities,
+        ));
+        explicit.if_ok.push(true);
+    }
+    for (name, file) in files
+        .iter()
+        .zip(&paths)
+        .filter(|(_, path)| !terraform_preflight::is_terraform(path))
+    {
+        explicit.checked.push(Some(vec![name.clone()]));
+        explicit.invocations.push(commands::trivy_config_check(
+            &input.tool.binary,
+            file,
+            &cache,
+            &severities,
+        ));
+        explicit.if_ok.push(false);
     }
     Ok(explicit)
 }

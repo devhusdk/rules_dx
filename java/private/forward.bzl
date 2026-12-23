@@ -36,7 +36,7 @@ def jvm_binary_forward_rule(language, quiet_providers = [], **kwargs):
         dx_forward_spec(
             upstream_providers = [[JavaInfo]],
             quiet_providers = [JavaInfo] + quiet_providers,
-            **kwargs
+            **kwargs,
         ),
     )
 

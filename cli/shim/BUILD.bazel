@@ -13,7 +13,9 @@ rust_library(
         "src/fetch.rs",
         "src/head.rs",
         "src/lib.rs",
+        "src/module.rs",
         "src/own.rs",
+        "src/pin.rs",
         "src/protocol.rs",
         "src/run.rs",
         "src/spec.rs",
@@ -27,6 +29,7 @@ rust_library(
         "//cli/families:dx_families",
         "//cli/host_env:dx_host_env",
         "//cli/http:dx_http",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/process:dx_process",
@@ -36,11 +39,28 @@ rust_library(
     ],
 )
 
+config_setting(
+    name = "opt",
+    values = {"compilation_mode": "opt"},
+)
+
+genrule(
+    name = "own_dx_env",
+    srcs = ["//cli/cli:dx"],
+    outs = ["own_dx.env"],
+    cmd = "$(execpath @dx_prebuilt//dx:hasher) hasher $(execpath //cli/cli:dx) $@ && read -r hash _ < $@ && echo DX_SHIM_DX_SHA256=$$hash > $@",
+    tools = ["@dx_prebuilt//dx:hasher"],
+)
+
 rust_binary(
     name = "dx_shim_bin",
     srcs = ["src/main.rs"],
     crate_name = "dx",
     crate_root = "src/main.rs",
+    rustc_env_files = select({
+        ":opt": [":own_dx_env"],
+        "//conditions:default": [],
+    }),
     deps = [
         ":dx_shim",
     ],
@@ -53,7 +73,9 @@ rust_test(
         "src/fetch.rs",
         "src/head.rs",
         "src/lib.rs",
+        "src/module.rs",
         "src/own.rs",
+        "src/pin.rs",
         "src/protocol.rs",
         "src/protocol_tests.rs",
         "src/run.rs",
@@ -73,6 +95,7 @@ rust_test(
         "//cli/families:dx_families",
         "//cli/host_env:dx_host_env",
         "//cli/http:dx_http",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/process:dx_process",
@@ -92,7 +115,6 @@ rust_library(
     crate_root = "tests/support/server.rs",
     deps = [
         ":dx_shim",
-        "//cli/digest:dx_digest",
     ],
 )
 
@@ -129,9 +151,11 @@ rust_test(
     deps = [
         ":dx_shim",
         ":release_server",
+        "//cli/digest:dx_digest",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing:dx_testing",
     ] + on_windows(
         [],
@@ -150,16 +174,11 @@ exports_files(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 rust_binary(

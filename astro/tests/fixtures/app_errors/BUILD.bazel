@@ -1,26 +1,61 @@
+load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript:defs.bzl", "javascript_test")
+load("//javascript/private:windows_tool.bzl", "js_build_tool")
 
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
 )
 
+_APPS = [
+    "build_fail",
+    "import_fail",
+]
+
+js_binary(
+    name = "record_build",
+    data = ["//javascript/private:vite_tool_entry"],
+    entry_point = "record_build.mjs",
+    env = {"VITE_TOOL": "$(rlocationpath //javascript/private:vite_tool_entry)"},
+)
+
+js_build_tool(
+    name = "record_build_tool",
+    testonly = True,
+    tool = ":record_build",
+)
+
+[
+    js_run_binary(
+        name = app + "_build",
+        srcs = glob([
+            app + "/**",
+            "shared/**",
+        ]) + ["//:node_modules/astro"],
+        outs = [app + ".json"],
+        args = [
+            package_name() + "/" + app,
+            "$(rootpath " + app + ".json)",
+        ],
+        mnemonic = "AstroFailingBuild",
+        resource_set = "mem_2g",
+        tool = ":record_build_tool",
+    )
+    for app in _APPS
+]
+
 javascript_test(
     name = "build_errors_test",
     srcs = ["build_errors.test.js"],
-    data = glob(["build_fail/**"]) + [
-        "//:node_modules/astro",
-        "//javascript/private:vite_tool_entry",
-    ],
-    env = {"VITE_TOOL": "$(rlocationpath //javascript/private:vite_tool_entry)"},
+    data = [app + ".json" for app in _APPS],
     node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
     package_json = "//:package_json",
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

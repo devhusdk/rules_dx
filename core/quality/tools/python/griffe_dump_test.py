@@ -217,31 +217,33 @@ class TestStage:
             f"{self.root}/pkg/z.py\tpkg/z.py\t1\n",
         ]
 
-    def test_main_writes_the_manifest_and_dumps(self) -> None:
-        """The staging flags write the manifest and the dump, and empty the root."""
-        path = self.source("pkg/__init__.py", '"""Doc."""\n')
+    def run_main(self, text: str) -> int:
+        """Stage and dump package pkg with the given text over a stale root."""
+        path = self.source("pkg/__init__.py", text)
+        self.source("out/x.pyroot/pkg/stale.py", "def f(:\n")
         sources = self.base / "sources.txt"
         sources.write_text(f"{path}\tpkg/__init__.py\t0\n", encoding="utf-8")
         imports = self.base / "imports.txt"
         imports.write_text("", encoding="utf-8")
-        manifest = self.base / "srcs.tsv"
-        out = self.base / "out.json"
         argv = ["--root", self.root, "--package", "pkg", "--docstyle", "google"]
-        argv += [
-            "--out",
-            str(out),
-            "--sources",
-            str(sources),
-            "--imports",
-            str(imports),
-        ]
+        argv += ["--out", str(self.base / "out.json")]
+        argv += ["--sources", str(sources), "--imports", str(imports)]
         argv += ["--workspace", "ws", "--label", "//lib:docs", "--library", "//lib:pkg"]
-        argv += ["--manifest", str(manifest)]
-        assert griffe_dump.main(argv) == 0
-        assert (
-            manifest.read_text(encoding="utf-8")
-            == f"{self.root}/pkg/__init__.py\tpkg/__init__.py\t0\n"
-        )
-        document = json.loads(out.read_text(encoding="utf-8"))
+        argv += ["--manifest", str(self.base / "srcs.tsv")]
+        return griffe_dump.main(argv)
+
+    def test_main_writes_the_manifest_and_dumps(self) -> None:
+        """The staging flags write the manifest and the dump, and remove the root."""
+        assert self.run_main('"""Doc."""\n') == 0
+        assert (self.base / "srcs.tsv").read_text(
+            encoding="utf-8"
+        ) == f"{self.root}/pkg/__init__.py\tpkg/__init__.py\t0\n"
+        document = json.loads((self.base / "out.json").read_text(encoding="utf-8"))
         assert document["module"]["docstring"]["value"] == "Doc."
-        assert not list(pathlib.Path(self.root).iterdir())
+        assert not pathlib.Path(self.root).exists()
+
+    def test_main_removes_the_root_when_the_dump_fails(self) -> None:
+        """A failed dump leaves no staged source behind."""
+        assert self.run_main("def f(:\n") == 1
+        assert not (self.base / "out.json").exists()
+        assert not pathlib.Path(self.root).exists()

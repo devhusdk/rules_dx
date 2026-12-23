@@ -26,8 +26,8 @@ apple_macos_app(
     name = "ledger",
     srcs = ["main.m"],
     bundle_id = "com.example.ledger",
-    deployment = "14.0",
     library = ":ledger_rust",
+    min_os = {"macos": "15.0"},
     resources = ["entries.txt"],
     version = "2.3",
 )

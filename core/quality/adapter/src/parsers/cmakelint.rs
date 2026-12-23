@@ -1,5 +1,5 @@
-use super::common::{FileFinding, ParseError, as_text, code_name, point};
-use crate::{ColumnEncoding, Finding, ToolSeverity};
+use super::common::{FileFinding, ParseError, as_text, code_name, finding};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "cmakelint";
 
@@ -82,21 +82,18 @@ pub fn parse_cmakelint(
                 ),
             ));
         };
-        let (start, end) = point(number.max(1), 1);
-        findings.push(FileFinding {
-            file: file.to_owned(),
-            finding: Finding {
-                tool_id: TOOL.to_owned(),
-                rule_id: category.to_owned(),
-                message: message.to_owned(),
-                severity: ToolSeverity::Error,
-                start,
-                end,
-                suggestions: Vec::new(),
-                encoding: ColumnEncoding::Scalars,
-                related: Vec::new(),
+        findings.push(finding(
+            TOOL,
+            file,
+            category.to_owned(),
+            message.to_owned(),
+            ToolSeverity::Error,
+            TextPosition {
+                line: number,
+                column: 0,
             },
-        });
+            ColumnEncoding::Scalars,
+        ));
     }
     let totals: Vec<&str> = stderr_text
         .lines()
@@ -158,10 +155,9 @@ mod tests {
         assert_eq!(findings[0].finding.rule_id, "readability/wonkycase");
         assert_eq!(findings[0].finding.message, "Use lowercase commands");
         assert_eq!(findings[0].finding.start.line, 2);
-        assert_eq!(findings[0].finding.start.column, 1);
         assert_eq!(findings[0].finding.severity, ToolSeverity::Error);
         assert_eq!(findings[1].file, "sub/a.cmake");
-        assert_eq!(findings[1].finding.start.line, 1);
+        assert_eq!(findings[1].finding.start, TextPosition::FILE);
     }
 
     #[test]

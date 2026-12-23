@@ -128,9 +128,11 @@ rust_test(
 target_dx_tests(
     name = "target_dx",
     targets = {
+        "command_flags": "//cli/cli:command_flags",
         "completion_probe": "@dx_consumer_completion//:consumer_completion_probe",
         "dx_probe": "@dx_consumer_entry//:consumer_dx_probe",
         "env_tree": "//core/env:default_tree",
+        "error_codes": "//cli/cli:error_codes",
         "man_pages": "//cli/cli:man_pages",
         "scaffold_probe": "@dx_consumer_scaffold//:consumer_scaffold_probe",
         "sets_probe": "@dx_consumer_sets//:consumer_sets_probe",
@@ -139,7 +141,7 @@ target_dx_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -147,6 +149,7 @@ real_source_target(
         "target_dx_tests.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
     visibility = ["//tools/ci:__pkg__"],
 )
 
@@ -157,13 +160,6 @@ real_source_target(
         "entrypoint_test.rs",
     ],
     tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(

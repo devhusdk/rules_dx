@@ -2,7 +2,7 @@ use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
 use crate::config::DxConfig;
-use crate::curated_defaults_gen::{FAMILIES, OPT_IN_FAMILIES, TOOLS};
+use crate::curated_defaults_gen::{FAMILIES, OPT_IN_FAMILIES, SUPPORTED, TOOLS};
 
 #[must_use]
 pub fn dx_schema() -> String {
@@ -35,27 +35,31 @@ fn add_family_ids(schema: &mut Value) {
     );
 }
 
-fn tool_id_items() -> Value {
-    let edits: Vec<String> = TOOLS
+fn tool_id_items(tools: &[&str]) -> Value {
+    let edits: Vec<String> = tools
         .iter()
         .flat_map(|id| [format!("+{id}"), format!("-{id}")])
         .collect();
-    json!({ "anyOf": [{ "enum": TOOLS }, { "enum": edits }] })
+    json!({ "anyOf": [{ "enum": tools }, { "enum": edits }] })
 }
 
 fn add_tool_ids(schema: &mut Value) {
-    let items = tool_id_items();
-    for capability in ["lint", "format", "typecheck", "audit"] {
+    let Some(any_family) = schema.pointer("/definitions/FamilyConfig").cloned() else {
+        return;
+    };
+    for family in SUPPORTED {
+        let mut table = any_family.clone();
+        for capability in ["lint", "format", "typecheck"] {
+            set(
+                &mut table,
+                &["properties", capability, "items"],
+                tool_id_items(family.capability(capability)),
+            );
+        }
         set(
             schema,
-            &[
-                "definitions",
-                "FamilyConfig",
-                "properties",
-                capability,
-                "items",
-            ],
-            items.clone(),
+            &["properties", "families", "properties", family.id],
+            table,
         );
     }
     set(

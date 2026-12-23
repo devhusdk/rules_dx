@@ -110,21 +110,19 @@ fn drops_only_vendored_dirs_lines() {
 }
 
 #[test]
-fn copy_tree_follows_links_and_writes_over_read_only_files() {
+fn a_copy_of_read_only_files_is_writable() {
     let scratch = dx_test_scratch::tempdir("dx_dune_test-");
     let base = scratch.path();
-    let src = base.join("src");
-    fs::create_dir_all(src.join("d")).unwrap();
-    fs::write(src.join("d/f"), "x").unwrap();
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(src.join("d/f"), src.join("link")).unwrap();
-    let dst = base.join("dst");
-    copy_tree(&src, &dst).unwrap();
-    copy_tree(&src, &dst).unwrap();
-    assert_eq!(fs::read_to_string(dst.join("d/f")).unwrap(), "x");
-    #[cfg(unix)]
-    assert!(fs::symlink_metadata(dst.join("link")).unwrap().is_file());
-    fs::remove_dir_all(base).unwrap();
+    dx_test_scratch::write_file(base, "src/d/f", "x");
+    let source = base.join("src/d/f");
+    let mut permissions = fs::metadata(&source).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&source, permissions).unwrap();
+    copy_tree(&base.join("src"), &base.join("dst")).unwrap();
+    dx_tool_sys::fs::make_writable(&source);
+    let copied = fs::metadata(base.join("dst/d/f")).unwrap().permissions();
+    assert!(!copied.readonly());
+    assert_eq!(dx_test_scratch::read_file(base, "dst/d/f"), "x");
 }
 
 #[test]
@@ -152,7 +150,65 @@ fn link_args_carry_no_rpath() {
 #[test]
 fn prefix_map_encodes_separators() {
     assert_eq!(
-        path_prefix_map(Path::new("/a:b"), Path::new("/c=d")),
+        path_prefix_map(&[
+            ("/dx/scratch".to_owned(), "/c=d".into()),
+            ("/dx/root".to_owned(), "/a:b".into()),
+        ]),
         "/dx/scratch=/c%+d:/dx/root=/a%.b"
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_resolved_compiler_tree_maps_to_its_path_below_the_root() {
+    let base = dx_test_scratch::tempdir("dx_dune_test-");
+    let base = fs::canonicalize(base.path()).unwrap();
+    let real = base.join("output_base/external/ocaml");
+    let root = base.join("execroot");
+    dx_test_scratch::write_file(&real, "bin/ocamlopt.opt", "");
+    fs::create_dir_all(root.join("external/ocaml/bin")).unwrap();
+    std::os::unix::fs::symlink(
+        real.join("bin/ocamlopt.opt"),
+        root.join("external/ocaml/bin/ocamlopt.opt"),
+    )
+    .unwrap();
+    let prefixes = path_prefixes(
+        &root,
+        Path::new("/scratch"),
+        Path::new("external/ocaml/bin"),
+    )
+    .unwrap();
+    assert_eq!(
+        c_prefix_flags(&prefixes),
+        format!(
+            " -ffile-prefix-map=/scratch=/dx/scratch -ffile-prefix-map={}=/dx/root -ffile-prefix-map={}=/dx/root/external/ocaml",
+            root.display(),
+            real.display()
+        )
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_scratch_below_a_linked_temp_directory_has_its_resolved_path() {
+    let base = dx_test_scratch::tempdir("dx_dune_test-");
+    let real = fs::canonicalize(base.path()).unwrap().join("real");
+    let alias = base.path().join("alias");
+    fs::create_dir_all(&real).unwrap();
+    std::os::unix::fs::symlink(&real, &alias).unwrap();
+    let scratch = scratch_in(&alias).unwrap();
+    let path = scratch.path().to_owned();
+    assert_eq!(path.parent(), Some(real.as_path()));
+    assert!(path.is_dir());
+    drop(scratch);
+    assert!(!path.exists());
+}
+
+#[test]
+fn a_dune_workspace_file_of_the_tree_is_never_replaced() {
+    let scratch = dx_test_scratch::tempdir("dx_dune_test-");
+    let own = scratch.path().join("dune-workspace");
+    fs::write(&own, "(lang dune 3.0)\n").unwrap();
+    let _error = fix_library_default(scratch.path()).expect_err("expected an error");
+    assert_eq!(fs::read_to_string(&own).unwrap(), "(lang dune 3.0)\n");
 }

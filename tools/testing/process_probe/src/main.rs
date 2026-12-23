@@ -530,11 +530,12 @@ extern "C" fn mark_stop(signo: i32) {
     let fd = STOP_LOG.load(Ordering::SeqCst);
     // SAFETY: fd is the open log descriptor stored at startup and ManuallyDrop keeps it open.
     let mut log = ManuallyDrop::new(unsafe { File::from_raw_fd(fd) });
-    log.write_all(b"T").unwrap_or_default();
     // SAFETY: signal takes a null handler to restore the default action and is async-signal-safe.
     let _unused = unsafe { signal(signo, None) };
     // SAFETY: raise takes a plain integer and is async-signal-safe.
     let _unused_2 = unsafe { raise(signo) };
+    // Why: the raised stop is pending until this handler returns, so a SIGCONT sent after the byte always cancels or ends it.
+    log.write_all(b"T").unwrap_or_default();
 }
 
 #[cfg(unix)]

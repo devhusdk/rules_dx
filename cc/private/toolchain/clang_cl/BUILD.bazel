@@ -1,10 +1,10 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("@llvm//:case_insensitive_vfs.bzl", "case_insensitive_vfs_overlay")
 load("@rules_cc//cc/toolchains:args.bzl", "cc_args")
 load("@rules_cc//cc/toolchains/impl:documented_api.bzl", "cc_args_list")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/ci:foreign_repos.bzl", "foreign_repos_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":case_overlay.bzl", "case_overlay")
 load(":search_path.bzl", "search_path")
 load(":toolchains.bzl", "clang_cl_toolchains")
 
@@ -12,6 +12,13 @@ package(default_visibility = [
     "//:__subpackages__",
     "@dx_cc_toolchains//:__pkg__",
 ])
+
+_CRT_DEFAULT_LIBS = {
+    "dynamic": "msvcrt.lib",
+    "dynamic_debug": "msvcrtd.lib",
+    "static": "libcmt.lib",
+    "static_debug": "libcmtd.lib",
+}
 
 [
     search_path(
@@ -25,10 +32,7 @@ package(default_visibility = [
         ],
         target_compatible_with = ["@platforms//os:windows"],
     )
-    for crt in [
-        "dynamic",
-        "static",
-    ]
+    for crt in _CRT_DEFAULT_LIBS
 ]
 
 [
@@ -39,10 +43,7 @@ package(default_visibility = [
         env = {"LIB": "{lib}"},
         format = {"lib": ":%s_crt_link_lib_path" % crt},
     )
-    for crt in [
-        "dynamic",
-        "static",
-    ]
+    for crt in _CRT_DEFAULT_LIBS
 ]
 
 cc_args(
@@ -54,7 +55,9 @@ cc_args(
 cc_args_list(
     name = "crt_link_lib_env",
     args = select({
+        "@llvm//toolchain/features/msvc:debug_crt_config": [":dynamic_debug_crt_link_lib_env"],
         "@llvm//toolchain/features/msvc:static_crt_config": [":static_crt_link_lib_env"],
+        "@llvm//toolchain/features/msvc:static_debug_crt_config": [":static_debug_crt_link_lib_env"],
         "//conditions:default": [":dynamic_crt_link_lib_env"],
     }),
 )
@@ -98,7 +101,7 @@ selects.config_setting_group(
     ],
 )
 
-case_insensitive_vfs_overlay(
+case_overlay(
     name = "msvc_sdk_header_case_overlay",
     roots = [
         "@dx_msvc//:msvc_com_support_include",
@@ -111,13 +114,13 @@ case_insensitive_vfs_overlay(
     target_compatible_with = ["@platforms//os:windows"],
 )
 
-case_insensitive_vfs_overlay(
+case_overlay(
     name = "msvcstl_header_case_overlay",
     roots = ["@dx_msvc//:msvc_include"],
     target_compatible_with = ["@platforms//os:windows"],
 )
 
-case_insensitive_vfs_overlay(
+case_overlay(
     name = "msvc_sdk_library_case_overlay",
     roots = [
         "@dx_msvc//:winsdk_ucrt_lib",
@@ -202,29 +205,25 @@ cc_args(
         "com_support": "@dx_msvc//:msvc_com_libraries",
         "common_support": "@dx_msvc//:msvc_common_libraries",
         "dynamic_crt": "@dx_msvc//:msvc_dynamic_libraries",
+        "dynamic_debug_crt": "@dx_msvc//:msvc_dynamic_debug_libraries",
         "static_crt": "@dx_msvc//:msvc_static_libraries",
+        "static_debug_crt": "@dx_msvc//:msvc_static_debug_libraries",
         "winsdk_ucrt": "@dx_msvc//:winsdk_ucrt_lib",
         "winsdk_um": "@dx_msvc//:winsdk_um_lib",
     }.items()
 ]
 
-cc_args(
-    name = "dynamic_crt_default_lib",
-    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
-    args = [
-        "/clang:-Xlinker",
-        "/clang:/DEFAULTLIB:msvcrt.lib",
-    ],
-)
-
-cc_args(
-    name = "static_crt_default_lib",
-    actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
-    args = [
-        "/clang:-Xlinker",
-        "/clang:/DEFAULTLIB:libcmt.lib",
-    ],
-)
+[
+    cc_args(
+        name = crt + "_crt_default_lib",
+        actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
+        args = [
+            "/clang:-Xlinker",
+            "/clang:/DEFAULTLIB:" + default_lib,
+        ],
+    )
+    for crt, default_lib in _CRT_DEFAULT_LIBS.items()
+]
 
 cc_args(
     name = "msvcstl_suppress_default_libs",
@@ -235,6 +234,10 @@ cc_args(
             "/clang:/NODEFAULTLIB:msvcprt.lib",
             "/clang:-Xlinker",
             "/clang:/NODEFAULTLIB:libcpmt.lib",
+            "/clang:-Xlinker",
+            "/clang:/NODEFAULTLIB:msvcprtd.lib",
+            "/clang:-Xlinker",
+            "/clang:/NODEFAULTLIB:libcpmtd.lib",
         ],
         "//conditions:default": [],
     }),
@@ -264,9 +267,17 @@ cc_args_list(
         ":common_support_library_search_path",
         ":com_support_library_search_path",
     ] + select({
+        "@llvm//toolchain/features/msvc:debug_crt_config": [
+            ":dynamic_debug_crt_library_search_path",
+            ":dynamic_debug_crt_default_lib",
+        ],
         "@llvm//toolchain/features/msvc:static_crt_config": [
             ":static_crt_library_search_path",
             ":static_crt_default_lib",
+        ],
+        "@llvm//toolchain/features/msvc:static_debug_crt_config": [
+            ":static_debug_crt_library_search_path",
+            ":static_debug_crt_default_lib",
         ],
         "//conditions:default": [
             ":dynamic_crt_library_search_path",
@@ -302,9 +313,10 @@ clang_cl_toolchains(name = "clang_cl_toolchains")
 module_srcs(name = "module_srcs")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "case_overlay.bzl",
         "search_path.bzl",
         "toolchains.bzl",
     ],

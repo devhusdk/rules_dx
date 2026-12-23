@@ -1,23 +1,14 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//dart:defs.bzl", "dart_library", "dart_package_metadata", "dart_test")
 
+package(default_visibility = ["//dart/tests/fixtures/dart_app:__subpackages__"])
+
 dart_package_metadata(
     name = "pubspec-metadata",
     package_name = "ledger",
 )
 
 _PUBLIC = ["//visibility:public"]
-
-package(default_visibility = ["//dart/tests/fixtures/dart_app:__subpackages__"])
-
-exports_files(
-    glob([
-        "data/**",
-        "lib/**",
-        "test/**",
-    ]) + ["BUILD.bazel"],
-    visibility = ["@rules_dx//tools/testing/hermetic:__pkg__"],
-)
 
 filegroup(
     name = "items",
@@ -51,7 +42,7 @@ dart_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

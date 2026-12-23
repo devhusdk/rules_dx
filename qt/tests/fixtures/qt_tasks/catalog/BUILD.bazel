@@ -3,15 +3,6 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 
 package(default_visibility = ["//:__subpackages__"])
 
-exports_files(
-    [
-        "asset_catalog.cc",
-        "asset_catalog.h",
-        "assets.json",
-    ],
-    visibility = ["//tools/testing/hermetic:__pkg__"],
-)
-
 _VISIBILITY = ["//qt/tests/fixtures/qt_tasks:__subpackages__"]
 
 qt_qml_module(
@@ -25,7 +16,7 @@ qt_qml_module(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

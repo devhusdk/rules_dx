@@ -48,8 +48,8 @@ anything. The same file listed twice is packaged once.
 Outputs:
 
 - `<name>.AppImage`
-- `<name>.AppImage.identity.json`: app name and version, tool and runtime
-  versions, arch (`x86_64` or `aarch64`), runtime digest, interpreter, minimum
+- `<name>.AppImage.identity.json`: app name and version, arch
+  (`x86_64` or `aarch64`), runtime version and digest, interpreter, minimum
   glibc, image digest and a digest for every packaged file.
 
 Inside the image, `AppRun` is a link to `usr/bin/<app_name>`. The
@@ -86,14 +86,13 @@ APPDIR="$PWD/squashfs-root" squashfs-root/AppRun
 
 | Build host | Target platform | Run host |
 | --- | --- | --- |
-| Linux x86_64 or arm64 | `linux_x86_64` | Linux x86_64 |
-| Linux x86_64 or arm64 | `linux_arm64` | Linux arm64 |
+| Linux, macOS or Windows | `linux_x86_64` | Linux x86_64 |
+| Linux, macOS or Windows | `linux_arm64` | Linux arm64 |
 
 The run host needs at least the glibc in `min_glibc` of the identity file.
-Images are unsigned. On macOS and Windows the targets are incompatible, so
-`bazel build //...` skips them.
-
-Build for arm64 from any Linux host:
+Images are unsigned. On macOS and Windows `bazel build //...` skips the
+targets, because it builds for the host. Name the platform to build one from
+any host:
 
 ```sh
 dx build --platform linux_arm64 //pkg:app
@@ -109,13 +108,11 @@ two-package C app and runs it without FUSE.
 
 ## Toolchain
 
-Bazel downloads these tools on first use:
+Bazel downloads this tool on first use:
 
 | Tool | License |
 | --- | --- |
-| appimagetool | MIT |
 | type 2 runtime (x86_64, aarch64) | MIT |
-| mksquashfs | GPL-2.0-or-later |
 
 ## Platforms
 

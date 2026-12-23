@@ -1,10 +1,12 @@
 pub mod build_mode;
 pub mod command;
 pub mod completion;
+pub mod error_codes;
 pub mod grammar;
 pub mod help;
 pub mod invocation;
 pub mod parser;
+pub mod reference;
 pub mod test_tags;
 pub mod tokenizer;
 
@@ -14,16 +16,18 @@ pub use command::{Command, WorkflowVerb};
 pub use completion::{
     COMPLETE_VAR, COMPLETION_SHELLS, registers_callback, render_completion, try_complete,
 };
+pub use error_codes::error_code_reference;
 pub use grammar::{Agent, Ci, cli_command, man_page};
 pub use invocation::{
     AGENT_QUIET_FLAGS, CommonOptions, DISCARD_ANALYSIS_FLAGS, GenerateRequest, Invocation,
     OperationMode, QualityRequest, ReportRequest, UmbrellaOrigin, UmbrellaRequest, apply_here,
-    bare_scope_note, here_scope, stamp_options,
+    bare_scope_note, here_scope, is_version, stamp_options,
 };
 pub use parser::{
     BREAKING_AGAINST_OPTION, ci_ignores_env, early_output_flag, is_discovery_exempt,
     json_output_intent, parse, parse_with, parse_with_ci,
 };
+pub use reference::command_reference;
 pub use test_tags::{COVERAGE_EXCLUDED_TAGS, exclude_tags, require_tags, with_tags_of};
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

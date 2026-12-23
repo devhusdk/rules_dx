@@ -4,6 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_rust//extensions/prost/private:prost.bzl", "rust_prost_aspect")
 load("@rules_rust//rust:rust_common.bzl", "BuildInfo")
+load("//core:msvc_crt.bzl", "with_msvc_static_crt")
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/testing:defs.bzl", "target_test")
 load("//rust/private/quality:rust_clippy.bzl", "dx_clippy_aspect")
@@ -49,13 +50,17 @@ path_mapping_test = target_test(
 )
 
 def _path_mapping_clippy_impl(env, target):
-    _assert_mapped(env, _actions(target, ["Clippy"]).values(), "Clippy")
+    actions = _actions(target, ["Clippy"]).values()
+    _assert_mapped(env, actions, "Clippy")
+    for action in actions:
+        remapped = [action.argv[i + 1] for i, arg in enumerate(action.argv) if arg == "--remap-canonical-path"]
+        asserts.equals(env, ["clippy.toml"], [path.split("/")[-1] for path in remapped], "the canonical path of the Clippy config is not remapped: %s" % action.argv)
 
 def _assert_unmapped(env, actions, what):
     asserts.true(env, len(actions) > 0, "no %s action" % what)
     for action in actions:
         mapped = [arg for arg in action.argv if "bazel-out/cfg/" in arg]
-        asserts.equals(env, [], mapped, "%s is path mapped although its env names a generated file by its configuration path" % action.mnemonic)
+        asserts.equals(env, [], mapped, "%s is path mapped although it names a generated file by its configuration path" % action.mnemonic)
 
 def _path_mapping_unmapped_impl(env, target):
     _assert_unmapped(env, _actions(target, _RUSTC).values(), "Rustc or RustcMetadata")
@@ -115,13 +120,15 @@ _ExecPairInfo = provider(doc = "A crate in the target and in the exec configurat
 def _exec_pair_impl(ctx):
     return [_ExecPairInfo(target = ctx.attr.crate, exec = ctx.attr.exec_crate)]
 
+_EXEC_PAIR_ATTRS = {
+    "crate": attr.label(doc = "The crate in the target configuration."),
+    "exec_crate": attr.label(cfg = "exec", doc = "The same crate in the exec configuration."),
+}
+
 _exec_pair = rule(
     implementation = _exec_pair_impl,
     doc = "Builds one crate in the target and in the exec configuration.",
-    attrs = {
-        "crate": attr.label(doc = "The crate in the target configuration."),
-        "exec_crate": attr.label(cfg = "exec", doc = "The same crate in the exec configuration."),
-    },
+    attrs = _EXEC_PAIR_ATTRS,
 )
 
 def _assert_same_in_exec(env, subject, mnemonics):
@@ -158,9 +165,27 @@ path_mapping_doc_test_exec_test = target_test(
     config_settings = _PATH_MAPPING_SETTINGS | {"//command_line_option:collect_code_coverage": False},
 )
 
+_FEATURES = ["//command_line_option:features", "//command_line_option:host_features"]
+
+def _static_msvc_crt_impl(settings, _attr):
+    return {setting: with_msvc_static_crt(settings[setting]) for setting in _FEATURES}
+
+_static_msvc_crt = transition(
+    implementation = _static_msvc_crt_impl,
+    inputs = _FEATURES,
+    outputs = _FEATURES,
+)
+
+_static_msvc_crt_exec_pair = rule(
+    implementation = _exec_pair_impl,
+    cfg = _static_msvc_crt,
+    doc = "Builds one crate in the target and in the exec configuration, both with the static MSVC CRT.",
+    attrs = _EXEC_PAIR_ATTRS,
+)
+
 def path_mapping_doc_test_exec_pair_test(name, doc_test, size = "small"):
-    """Fails when doc_test runs rustdoc differently in the exec configuration."""
-    _exec_pair(name = name + "_pair", crate = doc_test, exec_crate = doc_test, testonly = True)
+    """Fails when doc_test runs rustdoc differently in the exec configuration, both with the static MSVC CRT, which .bazelrc gives exec tools alone."""
+    _static_msvc_crt_exec_pair(name = name + "_pair", crate = doc_test, exec_crate = doc_test, testonly = True)
     path_mapping_doc_test_exec_test(name = name, target_under_test = name + "_pair", size = size)
 
 def path_mapping_exec_pair_test(name, crate, size = "small"):

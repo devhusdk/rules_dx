@@ -11,7 +11,7 @@ load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_covera
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:rlocation.bzl", "runfiles_path")
-load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap_forward_kwargs")
+load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_forward_attrs", "dx_forward_data_attr", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_test_cpu_attr", "dx_test_cpu_execution_info", "dx_test_forward_kwargs", "dx_test_upstream_kwargs", "dx_upstream", "dx_upstream_tags", "dx_warnings_as_errors", "dx_without_platform_kwargs", "dx_wrap_forward_kwargs")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//ocaml/private/rules:binary.bzl", _ocaml_binary = "ocaml_binary")
 load("//ocaml/private/rules:lex.bzl", _ocaml_lex = "ocaml_lex")
@@ -262,12 +262,10 @@ def owned_sources(*files):
 
 def _library_shape(name, upstream_rule, forward_rule, srcs, visibility, kwargs, forward_extra = {}):
     kwargs = ocaml_with_defaults(kwargs)
-    upstream = dict(kwargs)
+    upstream = dx_without_platform_kwargs(kwargs)
     upstream["tags"] = dx_upstream_tags(kwargs.get("tags"))
-    upstream.pop("platforms", None)
-    upstream.pop("min_os", None)
     upstream_rule(name = name + "_upstream", visibility = ["//visibility:private"], **upstream)
-    forward_rule(name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, **dict(dx_wrap_forward_kwargs(kwargs), **forward_extra))
+    dx_declare_library(forward_rule, name = name, upstream = ":" + name + "_upstream", srcs = srcs, visibility = visibility, **dict(dx_wrap_forward_kwargs(kwargs), **forward_extra))
 
 def _strict_kwargs(kwargs):
     opts = warning_opts(bin_annot_opts(kwargs.get("opts")), kwargs.get("warnings_as_errors"))
@@ -326,14 +324,14 @@ def ocaml_fuzz_test(name, *, main = None, deps = None, visibility = None, tags =
         deps = deps,
         tags = tags,
         visibility = ["//visibility:private"],
-        **build
+        **build,
     )
     ocaml_test(
         name = name,
         main = ":" + name + "_bin",
         tags = merge_tags(tags, "dx-fuzz"),
         visibility = visibility,
-        **with_default_size(run)
+        **with_default_size(run),
     )
     dx_fuzz_runner(name, ":" + name, engine = "crowbar", visibility = visibility)
 
@@ -360,10 +358,10 @@ def ocaml_bench(name, *, main = None, deps = None, visibility = None, tags = Non
         deps = (deps or []) + [":" + name + "_dx_bench"],
         tags = tags,
         visibility = ["//visibility:private"],
-        **build
+        **build,
     )
     _test_shape(name, _ocaml_forward_bench_test, visibility, dict(
         main = ":" + name + "_bin",
         tags = merge_tags(tags, "dx-bench"),
-        **with_default_size(run)
+        **with_default_size(run),
     ))

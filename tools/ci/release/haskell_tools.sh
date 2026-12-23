@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-host="${HOST:?}"
+host="${PLATFORM:?}"
+host="${host/_/-}"
 out="${RUNNER_TEMP:?}/haskell-out"
 rm -rf "${out}"
 mkdir -p "${out}"

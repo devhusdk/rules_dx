@@ -1,4 +1,5 @@
 Upstream: held (hermeticbuild/rules_rust)
+Why: Bazel path mapping rewrites arguments and not environment values, so a Rustc, Clippy or Rustdoc action runs unmapped when any value in its environment, or any flag passed as a string, names a generated file; only `rustc_env`, `rustc_flags` and `LIB` were looked at. Clippy gets the directory of its config from a `--subst` argument, so it stays mapped with a generated `clippy.toml` (upstream: held, hermeticbuild/rules_rust; drop when a rules_rs release has it)
 Bazel path mapping rewrites the arguments of an action and not its environment. A crate action now runs unmapped when any environment value or string flag names a generated file, where only rustc_env, rustc_flags and LIB were looked at, and Clippy gets the directory of its config through a process wrapper substitution, so a generated clippy.toml is found when the action is mapped.
 diff --git a/rust/private/clippy.bzl b/rust/private/clippy.bzl
 --- a/rust/private/clippy.bzl

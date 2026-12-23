@@ -950,6 +950,54 @@ mod tests {
     }
 
     #[test]
+    fn a_live_run_reaches_the_server_only_when_every_gate_passes() {
+        let scratch = scratch_dir();
+        drop(fake_package(scratch.path()));
+        let server = HangupServer::start();
+        let url = format!("https://{}", server.host);
+        let runfiles = dx_testing::path_text(scratch.path());
+        let argv = [
+            "prog".to_owned(),
+            dx_testing::path_text(&scratch.path().join("out")),
+        ];
+        let launch = |version: &str, url_default: &str, vars: &[(&str, &str)]| {
+            let env: Env = [
+                ("DX_DEPLOY_LIVE", "1"),
+                ("RUNFILES_DIR", &runfiles),
+                ("OCTOPUS_URL", &url),
+            ]
+            .iter()
+            .chain(vars)
+            .copied()
+            .collect();
+            let spec = OctopusLaunch {
+                package_rloc: "p.1.0.0.tar.gz",
+                package: "p",
+                deploy_name: "p",
+                project: "p",
+                channel: "Default",
+                version,
+                deploy_to: &[],
+                space_default: "",
+                url_default,
+            };
+            octopus_main(&env, &spec, &argv)
+        };
+        let approval = ("OCTOPUS_PUBLISH_APPROVED", "1");
+        let approved = [approval, ("OCTOPUS_API_TOKEN", FAKE_KEY)];
+        for (name, version, vars) in [
+            ("no approval", "1.0.0", &approved[1..]),
+            ("no token", "1.0.0", &approved[..1]),
+            ("other version", "2.0.0", &approved),
+        ] {
+            assert_eq!(launch(version, "", vars), 1, "{name}");
+            assert!(!server.reached(), "{name}");
+        }
+        assert_eq!(launch("1.0.0", "https://default.invalid", &approved), 1);
+        assert!(server.reached());
+    }
+
+    #[test]
     fn live_publish_uploads_then_creates_and_deploys_the_release() {
         let fake = FakeOctopus::start(&[
             ("GET /api/spaces/all", 200, FAKE_SPACES),

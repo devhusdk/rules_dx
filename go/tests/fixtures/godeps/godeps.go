@@ -1,4 +1,3 @@
-// Package godeps depends on an external Go module.
 package godeps
 
 import "github.com/google/go-cmp/cmp"

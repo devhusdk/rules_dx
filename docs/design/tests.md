@@ -1,38 +1,38 @@
 # Tests design
 
-Every test target and test macro follows these rules.
+These rules hold for every test. `docs/design/test-guards.md` covers the guards that check them.
 
 ## Default set
 
-- Every test runs in the default set: `bazel test` on its package pattern selects it. A conformance subject is the one exception.
-- No test carries the `manual` tag, except a conformance subject.
+- `bazel test` on a package pattern runs every test in it. Only a conformance subject and the targets of `//tools/api/entry_macros` carry the `manual` tag.
 - A test for only some platforms says so with `target_compatible_with`, not a tag.
 
 ## Sandbox and cache
 
-- Every test runs sandboxed and has its result cached.
-- No test carries `local`, `no-sandbox`, `no-cache`, `no-remote` or `external`. Only a nested test carries `requires-network`.
-- A test reads only its declared inputs: never the checkout, the home directory or, except in a nested test, the network.
+- Every test runs sandboxed and has its result cached. No test carries `local`, `no-sandbox`, `no-cache`, `no-remote` or `exclusive`.
+- A resource that Bazel can count is declared with a `resources:<name>:<n>` tag.
+- A test reads only its declared inputs, never the checkout or the home directory.
 - A test writes only under `TEST_TMPDIR` and its declared outputs.
+
+## Network
+
+- Only a nested test and an upstream check reach another machine. Both carry `requires-network`.
+- An upstream check compares a file here with what a third party serves, such as license terms or release archives. Only a check whose answer changes while the file does not carries `external`, so Bazel runs it every time.
+- Any other test reaches only a server it starts or a declared device, over loopback. It carries `requires-network` only if a sandbox blocks that address.
 
 ## Host tools
 
 - Every program a test starts is a runfile or comes from a pinned toolchain checked by `sha256`.
 - A test starts a program by its runfiles path with an empty `PATH`.
-- The rules in `docs/design/host-tools.md` apply to tests.
-
-## Exclusive
-
-- `exclusive` is not allowed.
-- A resource that Bazel can count is declared with a `resources:<name>:<n>` tag.
+- `docs/design/host-tools.md` applies to tests.
 
 ## Devices
 
 - A test that needs a device the machine may lack is incompatible until the machine declares the device with build flags.
 - The declared device is an input of the test. The test fails when it finds another device.
 - Its rule behaviour is also proven by a unit, analysis or in-graph fixture test that needs no device.
-- An Android emulator is declared with `--@rules_dx//android:emulator_serial=<serial>`. A test that needs it reads the serial from `//android:declared_emulator` and is incompatible under `//android:emulator_undeclared`.
-- An iOS simulator runtime is declared with `--@rules_dx//apple:simulator_runtime=<version>`. A test that needs it reads the runtime and the Xcode version from `//apple:declared_simulator`, is incompatible under `//apple:simulator_undeclared`, and installs into the booted host template simulator, then uninstalls.
+- `--@rules_dx//android:emulator_serial=<serial>` declares an Android emulator. Its tests read the serial from `//android:declared_emulator` and are incompatible under `//android:emulator_undeclared`.
+- `--@rules_dx//apple:simulator_runtime=<version>` declares an iOS simulator runtime. Its tests read the runtime and the Xcode version from `//apple:declared_simulator` and are incompatible under `//apple:simulator_undeclared`. They install into the booted host template simulator, then uninstall.
 - A device test carries a `resources:<device>:1` tag. The root `.bazelrc` sets `--local_resources=<device>=<n>`.
 
 ## Test kinds
@@ -52,7 +52,6 @@ Nested | A test that runs a second Bazel in a consumer workspace. | No other kin
 ## Speed
 
 - The target is under 1 second per test.
-- Only a nested test starts a Bazel server.
 
 ## Expected failures
 
@@ -79,33 +78,32 @@ Test | Passes when
 `format_test` | The format aspect reports nothing on the clean fixture.
 `format_error_test` | The format aspect reports the unformatted fixture file.
 `lock_test` | The fixture binary imports a package pinned by the checked-in lockfile. The lock check rejects a lockfile without it.
-`cross_test` | The fixture binary, built for another platform of the language, has that platform's object format, OS and CPU. For an `.msix` package, the manifest's `ProcessorArchitecture` names that CPU and the packed executable has that format and CPU.
-`runfiles_test` | The fixture binary reads a `data` file through the language's runfiles library and prints it. With a `tree_only` reason, the manifest-only run must fail instead of pass, except on Windows, where the launcher finds its own runfiles directory.
+`cross_test` | The fixture binary, built for another platform of the language, has that platform's object format, OS and CPU. When the suite's `cross_runfile_platforms` says that the platform emulates another one for the language's runtime, such as Julia on `windows_arm64`, the CPU is the emulated one. For an `.msix` package, the manifest's `ProcessorArchitecture` names that CPU and the packed executable has that format and CPU.
+`runfiles_test` | The fixture binary reads a `data` file through the language's runfiles library and prints it. With a `tree_only` reason, the manifest-only run must fail, except on Windows, where the launcher finds its own runfiles directory.
 
-- A subject test is a fixture declared with the suite's `subject_rule`: a rule or macro of the language that declares a test target. It carries the `manual` tag.
+- A subject test is a fixture declared with the suite's `subject_rule`: a rule or macro of the language that declares a test target.
 - A language without one lists `pass_test`, `fail_test` and `coverage_test` in `not_applicable`.
 - A suite test is an in-graph fixture test with `size = "small"` that runs a subject from runfiles with Bazel's test environment.
-- A suite test is a `native_test` over a shared runner (`:runner`, `:cross_runner`). It passes `--ignored --exact` and `CASE_FILTER` from `tools/testing/conformance/defs.bzl`.
 - `lang.json` `platforms` is never empty. A suite test runs on each of them and is incompatible on any other.
 - The suite's `not_applicable` maps a test, or a test and platform, to a reason. Nothing else omits a suite test.
 - `tools/testing/conformance/pending.bzl` holds a `<lang> <test> <platform>` line per suite test that does not pass yet; `*` is every `lang.json` platform. Such a test is incompatible on that platform. The list only shrinks. A language without a suite has a `*` line for each test; its manifest rows are `pending`.
 - The suite declares `:manifest`, compatible on every platform, with no dependency on a suite test. It records the label, the reason or `pending` of each test on each platform.
-- `//tools/testing/conformance:manifest` depends on the `:manifest` of every language in `core/modules/langs.bzl`. A language without a suite fails its build.
-- `docs/support-matrix.md` takes each suite test cell from the manifest.
+- `//tools/testing/conformance:manifest` depends on the `:manifest` of every language in `@dx_langs//:langs.bzl`. A language without a suite fails its build.
+- The build of `docs/support-matrix.md` fails when the manifest lacks a suite test on one of a language's platforms.
 
 ## Wrapper upstream
 
 - A public test wrapper is the test. Its private `<name>_upstream` target is the executable the wrapper runs.
-- `native_test` has no `<name>_upstream` target. Its `upstream` is its `src`: an executable target, or a single executable file.
+- `native_test` has no `<name>_upstream` target. Its `upstream` is its `src`: an executable target or file.
 - `DX_UPSTREAM_TAG` in `core/wrapper.bzl` is `manual`. `dx_upstream_tags` is its only writer.
-- Every private upstream target carries `DX_UPSTREAM_TAG`. Nothing else does.
+- Every private upstream target carries it. Libraries with `min_os` are `manual` too.
 - Expected-tag data names the upstream tag as `DX_UPSTREAM_TAG`, never as a string.
 - A tag-forwarding probe uses a tag that is not banned.
 
 ## Bench and fuzz
 
 - A bench target is a test tagged `dx-bench`. It runs a bounded run that fits its size.
-- `dx bench` runs the same test and reads its `dx-bench.json`.
+- `dx bench` runs it and reads its `dx-bench.json`.
 - A fuzz target is a `testonly` binary tagged `dx-fuzz`. `dx fuzz` runs its `<name>_run` runner for a time budget.
 - No bench or fuzz macro adds `manual` to a target it declares.
 
@@ -116,7 +114,3 @@ Test | Passes when
 ## Duplicates
 
 - A test that cannot fail, or proves what another test already proves, is deleted.
-
-## Guard
-
-- `docs/design/test-guards.md` holds the rules of the guards that check these rules.

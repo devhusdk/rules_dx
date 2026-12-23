@@ -3,11 +3,11 @@ load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "platform_settings")
 load("//core/env/private:defs.bzl", "env_config", "env_metadata", "env_tool", "env_tree")
 load("//core/env/private:plan.bzl", "dx_env_shard", "env_plan_subject", "rust_env_shard")
-load("//core/env/tests:defs_tests.bzl", "env_config_analysis_tests", "env_defs_unit_tests", "env_tree_analysis_tests")
-load("//core/env/tests:plan_tests.bzl", "env_plan_analysis_tests", "env_plan_defs_unit_tests", "env_shard_argv_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":defs_tests.bzl", "env_config_analysis_tests", "env_defs_unit_tests", "env_tree_analysis_tests")
+load(":plan_tests.bzl", "env_plan_analysis_tests", "env_plan_defs_unit_tests", "env_shard_argv_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -185,12 +185,6 @@ env_tool(
 )
 
 env_tool(
-    name = "quality_markdown_tool",
-    bin_name = "quality_markdown",
-    executable = "@dx_prebuilt//:quality_markdown",
-)
-
-env_tool(
     name = "biome_tool",
     bin_name = "biome",
     executable = "@dx_tools//:biome",
@@ -245,7 +239,6 @@ env_config(
         ":doctor_tool",
         ":dx_tool",
         ":node_tool",
-        ":quality_markdown_tool",
         ":ruff_tool",
         ":shellcheck_tool",
     ],
@@ -257,8 +250,12 @@ env_tree(
 )
 
 real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs_tests.bzl",
+        "plan_tests.bzl",
+    ],
     tags = ["corpus"],
 )
 

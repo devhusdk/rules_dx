@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//julia:defs.bzl", "julia_library", "julia_test")
+load("@rules_dx//julia:defs.bzl", "julia_library", "julia_package_test", "julia_test")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -21,15 +21,15 @@ julia_test(
     deps = [":Stats"],
 )
 
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
+julia_package_test(
+    name = "stats_package_test",
+    lib = ":Stats",
 )
 
 real_source_target(
-    name = "corpus_toml",
+    name = "corpus_sources",
     testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Project.toml"],
 )

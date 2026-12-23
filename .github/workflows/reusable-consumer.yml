@@ -142,7 +142,8 @@ jobs:
       DX_LINK_CHECK_ONLINE: ${{ github.event_name != 'pull_request' && inputs.link_check_online }}
       DX_BUF_BREAKING: ${{ github.event_name == 'pull_request' && inputs.buf_breaking_on_pr }}
     steps:
-      - name: Check out files in parallel
+      - &parallel-checkout
+        name: Check out files in parallel
         env:
           GITHUB_TOKEN: ${{ github.token }}
           FETCH_DEPTH: ${{ github.event_name == 'pull_request' && '2' || '1' }}
@@ -214,6 +215,8 @@ jobs:
           bazelrc: |
             build --notrack_incremental_state
             build --nokeep_state_after_build
+            cquery --track_incremental_state
+            aquery --track_incremental_state
             ${{ env.BAZEL_CONFIG == '' && 'common --disk_cache_gc_max_size=2G --disk_cache_gc_idle_delay=0s' || '' }}
             ${{ runner.os == 'Windows' && env.BAZEL_CONFIG != '' && 'common --repository_cache=../_bazel-repo' || '' }}
       - *remote-cache-helper
@@ -221,12 +224,6 @@ jobs:
         name: Wait for the macOS disk cleanup
         if: ${{ runner.os == 'macOS' }}
         uses: devhusdk/rules_dx/.github/actions/free-disk-report@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
-      - &preset-layers
-        name: Write the Bazel preset layers
-        run: |
-          read -ra bazel_args <<<"${BB_ARGS-}"
-          set -- --lockfile_mode=error "${bazel_args[@]}"
-          bazel run "$@" @rules_dx//dx/launch:dx -- completion bash > /dev/null
       - name: Run the checks
         env:
           DX_CHECK_LINES: ${{ needs.validate.outputs.check_lines }}
@@ -298,7 +295,7 @@ jobs:
             fi
             case "$id" in
               test|build)
-                cp .dx/local/timings/report.json "$reports/profile-$id.json" 2>/dev/null || true
+                cp .cache/dx/timings/report.json "$reports/profile-$id.json" 2>/dev/null || true
                 ;;
             esac
             if [ "$rc" -eq 0 ]; then
@@ -495,6 +492,7 @@ jobs:
           line="runner: os=${RUNNER_OS:-unknown} arch=${RUNNER_ARCH:-unknown} image=${ImageOS:-unknown} version=${ImageVersion:-unknown} bazel=$(bazel --version 2>&1 | head -n 1 || true)"
           echo "$line" | tee -a "$GITHUB_STEP_SUMMARY" || true
   security-audit:
+    name: security-audit (${{ matrix.platform }})
     needs: [validate]
     concurrency:
       group: dx-ci-${{ github.workflow }}-${{ needs.validate.outputs.default_branch_push == 'true' && github.ref || github.run_id }}-${{ inputs.invocation_id }}-security-audit-${{ matrix.platform }}
@@ -510,16 +508,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Check out files in parallel
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 | tr -d '\n')"
-          echo "::add-mask::$auth"
-          git init --initial-branch=main "$GITHUB_WORKSPACE"
-          git -C "$GITHUB_WORKSPACE" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 -c http.extraheader="AUTHORIZATION: basic $auth" fetch --depth=1 --no-tags origin "$GITHUB_SHA"
-          git -C "$GITHUB_WORKSPACE" -c checkout.workers=0 checkout --force FETCH_HEAD
+      - *parallel-checkout
       - *free-macos-disk
       - uses: bazel-contrib/setup-bazel@104e3eea9447cdaa4b00d0fb46191a3985d26ab3 # v0.19.1
         with:
@@ -531,7 +520,6 @@ jobs:
           bazelrc: ${{ runner.os == 'Windows' && env.BAZEL_CONFIG != '' && 'common --repository_cache=../_bazel-repo' || '' }}
       - *remote-cache-helper
       - *free-disk-report
-      - *preset-layers
       - name: Resolve hermetic Gitleaks
         run: |
           read -ra bazel_args <<<"${BAZEL_CONFIG-} ${BB_ARGS-}"
@@ -605,7 +593,6 @@ jobs:
       - *checkout
       - *setup-bazel
       - *remote-cache-helper
-      - *preset-layers
       - name: Find the last fuzz corpus
         id: corpus
         env:
@@ -628,10 +615,10 @@ jobs:
           artifact-ids: ${{ steps.corpus.outputs.id }}
           run-id: ${{ steps.corpus.outputs.run }}
           github-token: ${{ github.token }}
-          path: .dx/local/fuzz
+          path: .cache/dx/fuzz
       - name: Drop crash inputs from the restored corpus
         if: ${{ steps.corpus.outputs.id != '' }}
-        run: find .dx/local/fuzz -type f -name 'crash-*' -delete
+        run: find .cache/dx/fuzz -type f -name 'crash-*' -delete
       - name: Fuzz the dx-fuzz targets
         env:
           FUZZ_TIME: ${{ inputs.fuzz_time }}
@@ -644,13 +631,13 @@ jobs:
         if: ${{ success() && github.ref == format('refs/heads/{0}', steps.corpus.outputs.branch) }}
         uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
         with:
-          path: .dx/local/fuzz
+          path: .cache/dx/fuzz
       - name: Upload the fuzz corpus
         if: ${{ always() && steps.scan-corpus.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.corpus.outputs.name }}
-          path: .dx/local/fuzz
+          path: .cache/dx/fuzz
           if-no-files-found: ignore
           retention-days: 30
           overwrite: true
@@ -659,13 +646,13 @@ jobs:
         if: ${{ failure() }}
         uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
         with:
-          path: .dx/local/fuzz
+          path: .cache/dx/fuzz
       - name: Upload the crashes
         if: ${{ always() && steps.scan-crashes.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dx-fuzz-crashes
-          path: .dx/local/fuzz/**/crash-*
+          path: .cache/dx/fuzz/**/crash-*
           if-no-files-found: ignore
           retention-days: 30
   deploy-dry-run:
@@ -685,7 +672,6 @@ jobs:
           persist-credentials: false
       - *setup-bazel
       - *remote-cache-helper
-      - *preset-layers
       - name: Dry run the release deployments
         shell: bash
         env:
@@ -710,7 +696,6 @@ jobs:
       - *checkout
       - *setup-bazel
       - *remote-cache-helper
-      - *preset-layers
       - name: Run the benchmarks
         shell: bash
         env:
@@ -739,13 +724,13 @@ jobs:
         if: ${{ github.event_name == 'push' && !cancelled() }}
         uses: devhusdk/rules_dx/.github/actions/assert-no-secret@2c79d159c4a695e38d8aa9554c605a29983877a4 # main
         with:
-          path: .dx/local/bench/last.json
+          path: .cache/dx/bench/last.json
       - name: Upload the results
         if: ${{ always() && steps.scan-bench.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dx-bench-linux_x86_64
-          path: .dx/local/bench/last.json
+          path: .cache/dx/bench/last.json
           if-no-files-found: ignore
           retention-days: 90
   dx-ci:

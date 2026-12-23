@@ -211,16 +211,20 @@ mod tests {
     }
 
     #[test]
-    fn active_records_and_generations_are_preserved() {
+    fn only_active_records_and_generations_are_preserved() {
         let current = record('1', '2');
         let active_record = record('3', '4');
-        let records = vec![current.clone(), active_record.clone()];
+        let idle = record('7', '8');
+        let records = vec![current.clone(), active_record.clone(), idle.clone()];
         let generations = vec![
             generation(GenerationUse::Environment, '3'),
             generation(GenerationUse::Generated, '4'),
+            generation(GenerationUse::Environment, '5'),
+            generation(GenerationUse::Environment, '7'),
+            generation(GenerationUse::Generated, '8'),
         ];
         let active_setup = vec![active_record.hex];
-        let active_generations = vec![digest('3'), digest('4')];
+        let active_generations = vec![digest('5')];
         let plan = plan_prune(PruneInputs {
             active_generation_hexes: &active_generations,
             active_setup_hexes: &active_setup,
@@ -231,8 +235,14 @@ mod tests {
             records: &records,
             unmanaged_names: &[],
         });
-        assert_eq!(plan.prune_setup_records, Vec::<String>::new());
-        assert_eq!(plan.prune_generations, Vec::<GenerationView>::new());
+        assert_eq!(plan.prune_setup_records, vec![idle.hex]);
+        assert_eq!(
+            plan.prune_generations,
+            vec![
+                generation(GenerationUse::Environment, '7'),
+                generation(GenerationUse::Generated, '8'),
+            ]
+        );
     }
 
     #[test]
@@ -288,13 +298,14 @@ mod tests {
     #[test]
     fn unknown_observation_keeps_current_and_previous_only() {
         let current = record('1', '2');
-        let previous = record('3', '2');
+        let previous = record('3', '4');
         let older = record('5', '6');
         let records = vec![current.clone(), previous.clone(), older.clone()];
         let generations = vec![
             generation(GenerationUse::Environment, '1'),
             generation(GenerationUse::Generated, '2'),
             generation(GenerationUse::Environment, '3'),
+            generation(GenerationUse::Generated, '4'),
             generation(GenerationUse::Environment, '5'),
             generation(GenerationUse::Generated, '6'),
         ];
@@ -314,7 +325,10 @@ mod tests {
         assert_eq!(plan.preserved_unobserved_setup_records, vec![previous.hex]);
         assert_eq!(
             plan.preserved_unobserved_generations,
-            vec![generation(GenerationUse::Environment, '3')]
+            vec![
+                generation(GenerationUse::Environment, '3'),
+                generation(GenerationUse::Generated, '4'),
+            ]
         );
     }
 

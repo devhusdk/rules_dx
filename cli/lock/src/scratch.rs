@@ -39,6 +39,11 @@ impl Scratch {
                 configured = configured.env(variable, self.root.path().join(dir));
             }
         }
+        if cfg!(windows)
+            && let Some(root) = env::var_os("SystemRoot")
+        {
+            let _kept = configured.env("SystemRoot", root);
+        }
         command
     }
 

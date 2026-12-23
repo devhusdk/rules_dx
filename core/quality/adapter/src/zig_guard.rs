@@ -469,6 +469,8 @@ mod tests {
         zig_guard("a.zig", source)
             .into_iter()
             .map(|frame| {
+                assert_eq!(frame.finding.severity, ToolSeverity::Error);
+                assert_eq!(frame.finding.encoding, ColumnEncoding::Utf8);
                 (
                     frame.finding.rule_id,
                     frame.finding.start.line,
@@ -699,6 +701,49 @@ mod tests {
             rules("const s = \"\u{e9}\"; const a = f() catch unreachable;\n"),
             one("catch_unreachable", 1, 31)
         );
+    }
+
+    #[test]
+    fn lookalikes_are_judged_by_what_they_are() {
+        for (name, source, want) in [
+            (
+                "a print after a block inside a test",
+                "test {\n    if (a) {}\n    std.debug.print(\"x\", .{});\n}\n",
+                hits(&[]),
+            ),
+            (
+                "another member of std with a print",
+                "fn f() void {\n    std.log.print(\"x\", .{});\n}\n",
+                hits(&[]),
+            ),
+            (
+                "another module imported under a name",
+                "const other = @import(\"other\");\nfn f() void {\n    other.debug.print(\"x\", .{});\n}\n",
+                hits(&[]),
+            ),
+            (
+                "the reason for the statement on the line above",
+                "const a = b; // SAFETY: about b.\nconst x: u8 = @intCast(n);\n",
+                one("unsafe_cast", 2, 15),
+            ),
+            (
+                "code after an escaped quote in a string",
+                "const s = \"\\\" catch {} \";\nf() catch {};\n",
+                one("empty_catch", 2, 5),
+            ),
+            (
+                "a quoted name with code in it",
+                "const @\"f() catch {}\" = 1;\n",
+                hits(&[]),
+            ),
+            (
+                "Windows line endings",
+                "// SAFETY: n fits.\r\nconst x: u8 = @intCast(n);\r\nf() catch {};\r\n",
+                one("empty_catch", 3, 5),
+            ),
+        ] {
+            assert_eq!(rules(source), want, "{name}");
+        }
     }
 
     #[test]

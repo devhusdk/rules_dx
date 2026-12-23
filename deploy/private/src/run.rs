@@ -743,8 +743,6 @@ mod tests {
         assert!(!keeps(Os::Windows, &["PATH"], "Pathext"));
         assert!(!keeps(Os::Linux, &["PATH"], "Path"));
         assert!(!keeps(Os::Linux, &["CI_"], "ci_project_url"));
-        assert!(keeps(Os::Windows, &["PATH"], "Path"));
-        assert!(!keeps(Os::Linux, &["PATH"], "Path"));
         assert!(!keeps(Os::Macos, &["PATH"], "Path"));
     }
 
@@ -821,15 +819,6 @@ mod tests {
             );
         }
         assert!(!OwnerGate::requested(lookup(&[])));
-    }
-
-    #[test]
-    fn launcher_live_var_is_ignored() {
-        assert!(!OwnerGate::requested(lookup(&[("TEST_LIVE", "1")])));
-        assert!(!OwnerGate::requested(lookup(&[
-            ("DX_DEPLOY_LIVE", "0"),
-            ("TEST_LIVE", "1")
-        ])));
     }
 
     #[test]

@@ -55,7 +55,7 @@ jobs:
       ARTIFACT_SUFFIX: ${{ matrix.platform }}${{ matrix.symlinks == 'off' && '-symlinks-off' || '' }}
     permissions:
       actions: read
-      contents: write
+      contents: read
     steps:
       - name: Record the job start
         run: echo "DX_JOB_STARTED=$(date +%s)" >> "$GITHUB_ENV"

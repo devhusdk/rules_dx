@@ -77,7 +77,7 @@ func TestParseImports(t *testing.T) {
 		{"singleString", "'require(\"./fake.astro\")';\n", nil},
 		{"templateInert", "`import './fake.astro'`;\n", nil},
 		{"regexInert", "const re = /import './fake.astro'/;\nconst x = 1;\n", nil},
-		{"unterminated", "\"abc\nimport y from './real.astro';\n", nil},
+		{"unterminated", "\"abc\nimport y from './real.astro';\n", []string{"real"}},
 		{"relativeNoExt", "import x from './helper';\n", []string{"helper"}},
 		{"relativeDir", "import x from './dir/';\n", []string{"dir"}},
 		{"multiline", "import {\n a,\n b\n} from './multi.astro';\n", []string{"multi"}},

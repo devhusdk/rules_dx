@@ -1,18 +1,19 @@
 use super::{
-    Asset, Built, GitHub, Pin, Pins, Release, Releases, built, built_for, checked, distdir,
-    parse_pins, parse_registry, pin_texts, prune, publish, push, release_name, render_pins, upload,
-    verify,
+    Asset, Built, GitHub, PLAN, Pin, PinFile, Pins, Published, Release, SIDECARS, SUMS, built,
+    checked, digests, parse_pins, parse_plan, parse_registry, parse_release, planned, publish,
+    push, release_name, render_pins, render_plan, render_sums, told_to_wait, verify, write_pins,
 };
 use dx_test_scratch::{tempdir, write_file};
 use std::collections::BTreeMap;
+use std::iter;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[derive(Default)]
 struct Fake {
     calls: Vec<String>,
-    open: Vec<String>,
-    releases: Releases,
+    corrupted: String,
+    releases: Vec<Release>,
 }
 
 fn names(files: &[PathBuf]) -> String {
@@ -24,40 +25,45 @@ fn names(files: &[PathBuf]) -> String {
 }
 
 impl GitHub for Fake {
-    fn releases(&mut self) -> Result<Releases, String> {
-        self.calls.push("releases".to_owned());
+    fn releases(&mut self) -> Result<Vec<Release>, String> {
         Ok(self.releases.clone())
     }
 
-    fn create(&mut self, tag: &str, notes: &str, files: &[PathBuf]) -> Result<(), String> {
+    fn create(&mut self, tag: &str, notes: &str, files: &[PathBuf]) -> Result<Release, String> {
         self.calls
             .push(format!("create {tag} [{notes}] {}", names(files)));
+        let mut created = held(tag, files, true);
+        if let Some(digest) = created.assets.get_mut(&self.corrupted) {
+            *digest = Some("sha256:00".to_owned());
+        }
+        Ok(created)
+    }
+
+    fn publish(&mut self, id: &str) -> Result<(), String> {
+        self.calls.push(format!("publish {id}"));
         Ok(())
     }
 
-    fn upload(&mut self, tag: &str, files: &[PathBuf]) -> Result<(), String> {
-        self.calls.push(format!("upload {tag} {}", names(files)));
+    fn delete(&mut self, id: &str) -> Result<(), String> {
+        self.calls.push(format!("delete {id}"));
+        self.releases.retain(|release| release.id != id);
         Ok(())
     }
+}
 
-    fn publish(&mut self, tag: &str, target: &str) -> Result<(), String> {
-        self.calls.push(format!("publish {tag} {target}"));
-        Ok(())
-    }
-
-    fn download(&mut self, tag: &str, names: &[String], _dir: &Path) -> Result<(), String> {
-        self.calls
-            .push(format!("download {tag} {}", names.join(" ")));
-        Ok(())
-    }
-
-    fn delete(&mut self, tag: &str) -> Result<(), String> {
-        self.calls.push(format!("delete {tag}"));
-        Ok(())
-    }
-
-    fn open_pins(&mut self) -> Result<Vec<String>, String> {
-        Ok(self.open.clone())
+fn held(tag: &str, files: &[PathBuf], draft: bool) -> Release {
+    Release {
+        assets: files
+            .iter()
+            .map(|file| {
+                let sha = dx_digest::sha256_file_hex(file).expect("digest");
+                (super::file_name(file), Some(format!("sha256:{sha}")))
+            })
+            .collect(),
+        draft,
+        id: format!("id-{tag}"),
+        published: None,
+        tag: tag.to_owned(),
     }
 }
 
@@ -80,12 +86,8 @@ fn write_all(dir: &Path, deadnix: &str) {
     write_asset(dir, "dx-maven-resolver-any.jar", "jar", "repo rules_dx\n");
 }
 
-fn release(draft: bool, body: &str, assets: &[&str]) -> Release {
-    Release {
-        assets: assets.iter().map(|name| (*name).to_owned()).collect(),
-        body: body.to_owned(),
-        draft,
-    }
+fn release(tag: &str, draft: bool) -> Release {
+    held(tag, &[], draft)
 }
 
 fn pin(release: &str, shas: &[(&str, &str)]) -> Pin {
@@ -298,167 +300,345 @@ fn verify_rejects_a_pin_whose_key_the_rebuild_does_not_build() {
     );
 }
 
-#[test]
-fn upload_changes_no_release_that_already_holds_every_built_file() {
-    let dir = tempdir("release-same");
-    let built = built_from(dir.path());
-    let mut gh = Fake::default();
-    for (tool, pin) in &built.pins {
-        let files = names(&built.files[tool]);
-        let assets: Vec<&str> = files.split(' ').collect();
-        drop(
-            gh.releases
-                .insert(pin.release.clone(), release(false, "", &assets)),
-        );
+fn public(built: &Built) -> Fake {
+    Fake {
+        releases: built
+            .pins
+            .iter()
+            .map(|(tool, pin)| held(&pin.release, &built.files[tool], false))
+            .collect(),
+        ..Fake::default()
     }
-    upload(&mut gh, &built, "notes").expect("upload");
-    assert_eq!(gh.calls, ["releases"]);
+}
+
+fn digest_of<'gh>(gh: &'gh mut Fake, name: &str) -> &'gh mut Option<String> {
+    gh.releases
+        .iter_mut()
+        .find_map(|release| release.assets.get_mut(name))
+        .expect("a published file")
+}
+
+fn publish_built(gh: &mut Fake, built: &Built) -> Result<Published, String> {
+    publish(gh, built, &digests(built)?, "notes")
 }
 
 #[test]
-fn upload_creates_a_missing_release_and_fills_one_that_lacks_assets() {
+fn publish_changes_no_public_release_that_holds_the_built_bytes() {
+    let dir = tempdir("release-same");
+    let built = built_from(dir.path());
+    let mut gh = public(&built);
+    assert_eq!(publish_built(&mut gh, &built), Ok(Published::default()));
+    assert_eq!(gh.calls, Vec::<String>::new());
+}
+
+#[test]
+fn publish_creates_a_missing_release_whole_and_replaces_only_its_left_over_drafts() {
     let dir = tempdir("release-new");
     let built = built_from(dir.path());
     let deadnix = built.pins["deadnix"].release.clone();
     let maven = built.pins["maven_resolver"].release.clone();
-    let mut gh = Fake::default();
-    drop(gh.releases.insert(
-        maven.clone(),
-        release(
-            true,
-            "",
-            &[
-                "dx-maven-resolver-any.jar",
-                "dx-maven-resolver-any.jar.SOURCE",
-            ],
-        ),
-    ));
-    upload(&mut gh, &built, &built_for("topic")).expect("upload");
+    let mut gh = Fake {
+        releases: vec![
+            Release {
+                id: "left-over".to_owned(),
+                ..release(&deadnix, true)
+            },
+            release("prebuilt-other-1", true),
+        ],
+        ..Fake::default()
+    };
+    let published = publish_built(&mut gh, &built).expect("publish");
+    assert_eq!(published.created, [deadnix.clone(), maven.clone()]);
     assert_eq!(
         gh.calls,
         [
-            "releases".to_owned(),
+            "delete left-over".to_owned(),
             format!(
-                "create {deadnix} [{}] dx-deadnix-linux-x86_64 dx-deadnix-linux-x86_64.SOURCE dx-deadnix-linux-x86_64.source.tar.gz dx-deadnix-linux-x86_64.licenses.tar.gz dx-deadnix-macos-arm64 dx-deadnix-macos-arm64.SOURCE dx-deadnix-macos-arm64.source.tar.gz dx-deadnix-macos-arm64.licenses.tar.gz",
-                built_for("topic")
+                "create {deadnix} [notes] {}",
+                names(&built.files["deadnix"])
             ),
+            format!("publish id-{deadnix}"),
             format!(
-                "upload {maven} dx-maven-resolver-any.jar.source.tar.gz dx-maven-resolver-any.jar.licenses.tar.gz"
+                "create {maven} [notes] {}",
+                names(&built.files["maven_resolver"])
             ),
+            format!("publish id-{maven}"),
         ]
     );
 }
 
 #[test]
-fn publish_publishes_the_pinned_drafts_and_fails_on_a_missing_release() {
-    let pins: Pins = [
-        ("a".to_owned(), pin("prebuilt-a-1", &[])),
-        ("b".to_owned(), pin("prebuilt-b-1", &[])),
-    ]
-    .into();
-    let mut gh = Fake::default();
-    drop(
-        gh.releases
-            .insert("prebuilt-a-1".to_owned(), release(true, "", &[])),
-    );
-    drop(
-        gh.releases
-            .insert("prebuilt-b-1".to_owned(), release(false, "", &[])),
-    );
-    assert_eq!(
-        publish(&mut gh, &pins, "abc").expect("publish"),
-        ["prebuilt-a-1"]
-    );
-    assert_eq!(gh.calls, ["releases", "publish prebuilt-a-1 abc"]);
-    drop(gh.releases.remove("prebuilt-b-1"));
-    let error = publish(&mut gh, &pins, "abc").expect_err("missing");
+fn publish_refuses_a_public_binary_with_another_or_no_digest_before_it_creates_anything() {
+    let dir = tempdir("release-digest");
+    let built = built_from(dir.path());
+    let name = "dx-deadnix-linux-x86_64";
+    for (digest, shown) in [(Some("sha256:00".to_owned()), "sha256:00"), (None, "none")] {
+        let mut gh = public(&built);
+        *digest_of(&mut gh, name) = digest;
+        drop(gh.releases.pop());
+        let error = publish_built(&mut gh, &built).expect_err("another digest");
+        assert!(
+            error.contains(&format!(
+                "{name} has digest {shown}, this run built sha256:"
+            )),
+            "{error}"
+        );
+        assert_eq!(gh.calls, Vec::<String>::new());
+    }
+}
+
+#[test]
+fn publish_refuses_a_public_release_that_lacks_any_file() {
+    let dir = tempdir("release-lacks");
+    let built = built_from(dir.path());
+    for suffix in iter::once("").chain(SIDECARS) {
+        let name = format!("dx-deadnix-linux-x86_64{suffix}");
+        let mut gh = public(&built);
+        for release in &mut gh.releases {
+            drop(release.assets.remove(&name));
+        }
+        let error = publish_built(&mut gh, &built).expect_err("a missing file");
+        assert!(error.ends_with(&format!(": {name} is missing")), "{error}");
+        assert_eq!(gh.calls, Vec::<String>::new());
+    }
+}
+
+#[test]
+fn publish_keeps_and_reports_a_public_sidecar_that_differs() {
+    let dir = tempdir("release-sidecar");
+    let built = built_from(dir.path());
+    let name = "dx-deadnix-linux-x86_64.source.tar.gz";
+    let mut gh = public(&built);
+    *digest_of(&mut gh, name) = Some("sha256:00".to_owned());
+    let published = publish_built(&mut gh, &built).expect("publish");
+    assert_eq!(gh.calls, Vec::<String>::new());
+    assert_eq!(published.created, Vec::<String>::new());
     assert!(
-        error.contains("prebuilt-b-1, which does not exist"),
-        "{error}"
+        matches!(published.kept.as_slice(), [line] if line.contains(name)),
+        "{published:?}"
     );
 }
 
 #[test]
-fn distdir_downloads_the_pinned_binaries_of_drafts_only() {
-    let pins: Pins = [
-        (
-            "deadnix".to_owned(),
-            pin(
-                "prebuilt-deadnix-1",
-                &[("linux_x86_64", "s"), ("macos_arm64", "s")],
-            ),
-        ),
-        (
-            "maven_resolver".to_owned(),
-            pin("prebuilt-maven_resolver-1", &[("any", "s")]),
-        ),
-    ]
-    .into();
-    let mut gh = Fake::default();
-    drop(
-        gh.releases
-            .insert("prebuilt-deadnix-1".to_owned(), release(true, "", &[])),
-    );
-    drop(gh.releases.insert(
-        "prebuilt-maven_resolver-1".to_owned(),
-        release(false, "", &[]),
-    ));
-    let downloaded = distdir(&mut gh, &registry(), &pins, Path::new("d")).expect("distdir");
-    assert_eq!(downloaded, ["prebuilt-deadnix-1"]);
-    assert_eq!(
-        gh.calls,
-        [
-            "releases",
-            "download prebuilt-deadnix-1 dx-deadnix-linux-x86_64 dx-deadnix-macos-arm64"
-        ]
-    );
-    drop(gh.releases.remove("prebuilt-deadnix-1"));
-    let error = distdir(&mut gh, &registry(), &pins, Path::new("d")).expect_err("unseen");
-    assert!(
-        error.contains("prebuilt-deadnix-1, which this token cannot see"),
-        "{error}"
-    );
-    let mut idle = Fake::default();
-    assert_eq!(
-        distdir(&mut idle, &registry(), &Pins::new(), Path::new("d")).expect("empty"),
-        Vec::<String>::new()
-    );
-    assert_eq!(idle.calls, Vec::<String>::new());
-}
-
-#[test]
-fn prune_deletes_the_drafts_of_the_closed_branch_that_no_open_branch_pins() {
-    let mut gh = Fake::default();
-    let mine = built_for("topic");
-    for (tag, draft, body) in [
-        ("prebuilt-a-1", true, mine.as_str()),
-        ("prebuilt-a-2", true, mine.as_str()),
-        ("prebuilt-a-3", false, mine.as_str()),
-        ("prebuilt-a-4", true, &built_for("topic-2")),
-        ("prebuilt-a-5", true, &built_for("main")),
+fn publish_leaves_a_draft_unpublished_when_github_holds_other_bytes() {
+    let dir = tempdir("release-corrupted");
+    let built = built_from(dir.path());
+    for name in [
+        "dx-deadnix-linux-x86_64",
+        "dx-deadnix-linux-x86_64.source.tar.gz",
     ] {
-        drop(
-            gh.releases
-                .insert(tag.to_owned(), release(draft, body, &[])),
+        let mut gh = Fake {
+            corrupted: name.to_owned(),
+            ..Fake::default()
+        };
+        let error = publish_built(&mut gh, &built).expect_err("corrupted");
+        assert!(error.contains(&format!("{name} has digest")), "{error}");
+        assert!(
+            !gh.calls.iter().any(|call| call.starts_with("publish ")),
+            "{:?}",
+            gh.calls
         );
     }
-    gh.open = vec![
-        render_pins(&[("a".to_owned(), pin("prebuilt-a-2", &[]))].into()),
-        "{}".to_owned(),
-    ];
-    assert_eq!(prune(&mut gh, &mine).expect("prune"), ["prebuilt-a-1"]);
-    assert_eq!(gh.calls, ["releases", "delete prebuilt-a-1"]);
-    gh.open = vec!["[]".to_owned()];
-    drop(prune(&mut gh, &mine).expect_err("a pins file that is not an object"));
 }
 
 #[test]
-fn a_ref_without_a_pins_file_pins_nothing() {
-    assert_eq!(
-        pin_texts(r#"{"pins0": {"text": "{}\n"}, "pins1": null}"#),
-        Ok(vec!["{}\n".to_owned()])
+fn a_refused_write_waits_only_as_long_as_github_says() {
+    let wait = |head: &str| told_to_wait(head, 1000).map(|wait| wait.as_secs());
+    for (head, seconds) in [
+        ("HTTP/2.0 403 Forbidden\nRetry-After: 60", Some(60)),
+        ("HTTP/2.0 429 Too Many\nretry-after: 0", Some(1)),
+        (
+            "HTTP/2.0 403 Forbidden\nX-Ratelimit-Remaining: 0\nX-Ratelimit-Reset: 1090",
+            Some(90),
+        ),
+        (
+            "HTTP/2.0 403 Forbidden\nX-Ratelimit-Remaining: 7\nX-Ratelimit-Reset: 1090",
+            None,
+        ),
+        ("HTTP/2.0 403 Forbidden", None),
+        ("HTTP/2.0 500 Oops\nRetry-After: 60", None),
+        ("", None),
+    ] {
+        assert_eq!(wait(head), seconds, "{head}");
+    }
+}
+
+fn write_plan(dir: &Path) -> Built {
+    let built = built_from(&dir.join("assets"));
+    write_file(dir, PLAN, &render_plan(&registry(), &built));
+    write_file(dir, SUMS, &render_sums(&digests(&built).expect("digests")));
+    built
+}
+
+fn read_plan(dir: &Path) -> Result<Built, String> {
+    planned(dir, &dir.join("assets"), &dir.join("assets")).map(|(built, _)| built)
+}
+
+fn replace(path: &Path, from: &str, to: &str) {
+    let text = std::fs::read_to_string(path).expect("read");
+    assert!(text.contains(from), "{text}");
+    std::fs::write(path, text.replace(from, to)).expect("write");
+}
+
+#[test]
+fn a_plan_gives_back_the_pins_of_the_files_it_names() {
+    let dir = tempdir("release-plan");
+    let built = write_plan(dir.path());
+    let planned = read_plan(dir.path()).expect("planned");
+    assert_eq!(planned.pins, built.pins);
+    assert_eq!(planned.files, built.files);
+}
+
+#[test]
+fn a_plan_with_a_forged_release_or_hash_or_other_bytes_is_refused() {
+    let dir = tempdir("release-forged");
+    let built = write_plan(dir.path());
+    let release = &built.pins["deadnix"].release;
+    replace(
+        &dir.path().join(PLAN),
+        release,
+        "prebuilt-deadnix-0123456789ab",
     );
-    drop(pin_texts(r#"{"pins0": {}}"#).expect_err("a ref without its text"));
+    let forged_name = read_plan(dir.path()).expect_err("a forged release");
+    assert!(
+        forged_name.contains("deadnix names release \"prebuilt-deadnix-0123456789ab\""),
+        "{forged_name}"
+    );
+
+    drop(write_plan(dir.path()));
+    let sha = dx_digest::sha256_hex(b"linux");
+    replace(&dir.path().join(SUMS), &sha, &"0".repeat(64));
+    let forged_hash = read_plan(dir.path()).expect_err("a forged hash");
+    assert!(forged_hash.contains(&sha), "{forged_hash}");
+
+    drop(write_plan(dir.path()));
+    write_file(
+        dir.path(),
+        "assets/dx-deadnix-linux-x86_64.source.tar.gz",
+        "other sources",
+    );
+    let other_sidecar = read_plan(dir.path()).expect_err("other sources");
+    assert!(
+        other_sidecar.contains("dx-deadnix-linux-x86_64.source.tar.gz"),
+        "{other_sidecar}"
+    );
+
+    drop(write_plan(dir.path()));
+    write_file(dir.path(), "assets/dx-deadnix-linux-x86_64", "other bytes");
+    drop(read_plan(dir.path()).expect_err("other bytes"));
+}
+
+#[test]
+fn a_plan_without_the_sources_or_licences_of_a_file_is_refused() {
+    let dir = tempdir("release-plan-gaps");
+    for suffix in SIDECARS {
+        let _built = write_plan(dir.path());
+        let name = format!("dx-deadnix-linux-x86_64{suffix}");
+        std::fs::remove_file(dir.path().join("assets").join(&name)).expect("remove");
+        let error = read_plan(dir.path()).expect_err("a missing sidecar");
+        assert!(error.contains(&name), "{error}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_plan_whose_file_is_a_link_in_either_build_is_refused() {
+    for build in ["assets", "second"] {
+        let dir = tempdir("release-plan-link");
+        let _built = write_plan(dir.path());
+        let _second = built_from(&dir.path().join("second"));
+        let file = dir.path().join(build).join("dx-deadnix-linux-x86_64");
+        let elsewhere = dir.path().join("elsewhere");
+        std::fs::rename(&file, &elsewhere).expect("rename");
+        std::os::unix::fs::symlink(&elsewhere, &file).expect("symlink");
+        assert_eq!(
+            planned(
+                dir.path(),
+                &dir.path().join("assets"),
+                &dir.path().join("second")
+            )
+            .expect_err("a link"),
+            "not a file but a link: dx-deadnix-linux-x86_64"
+        );
+    }
+}
+
+#[test]
+fn a_plan_names_only_plain_assets_and_tools_once() {
+    let entry = |name: &str, key: &str, release: &str, tool: &str| {
+        format!(r#""{name}": {{"key": "{key}", "release": "{release}", "tool": "{tool}"}}"#)
+    };
+    let good = entry("dx-a-1", "k", "r", "a");
+    drop(parse_plan(&format!("{{{good}}}")).expect("a good plan"));
+    let mut bad = vec![
+        "[]".to_owned(),
+        "{}".to_owned(),
+        r#"{"dx-a-1": {"key": "k", "tool": "a"}}"#.to_owned(),
+        format!("{{{good}, {}}}", entry("dx-a-2", "k", "r", "a")),
+        format!("{{{good}, {}}}", entry("dx-a-2", "l", "s", "a")),
+    ];
+    for name in [
+        "",
+        "a",
+        "--repo",
+        "dx-a/../../b",
+        "dx-a\\\\b",
+        "dx-a#label",
+        "dx-a*",
+        "dx-a\\n",
+        "dx-a.SOURCE",
+    ] {
+        bad.push(format!("{{{}}}", entry(name, "k", "r", "a")));
+    }
+    for tool in ["", "A", "a-b", "../a", "a b"] {
+        bad.push(format!("{{{}}}", entry("dx-a-1", "k", "r", tool)));
+    }
+    for key in ["", "a b", "a\\n", "../a"] {
+        bad.push(format!("{{{}}}", entry("dx-a-1", key, "r", "a")));
+    }
+    for plan in bad {
+        drop(parse_plan(&plan).expect_err(&plan));
+    }
+}
+
+#[test]
+fn a_listed_release_keeps_its_id_and_a_digest_github_does_not_have() {
+    let line = r#"{"id": 7, "tag": "t", "draft": true, "published": 9, "assets": [{"name": "a", "digest": "sha256:1"}, {"name": "b", "digest": null}]}"#;
+    assert_eq!(
+        parse_release(line),
+        Ok(Release {
+            assets: [
+                ("a".to_owned(), Some("sha256:1".to_owned())),
+                ("b".to_owned(), None)
+            ]
+            .into(),
+            draft: true,
+            id: "7".to_owned(),
+            published: Some(9),
+            tag: "t".to_owned(),
+        })
+    );
+    for bad in ["", "{}", r#"{"tag": "t", "draft": true, "assets": []}"#] {
+        drop(parse_release(bad).expect_err(bad));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn pins_are_never_written_through_a_link_of_the_branch() {
+    let text = r#"{"tools": {}, "urls": ["https://prebuilts/{release}/{asset}"]}"#;
+    for link in ["cli/prebuilt/prebuilt.json", "cli/prebuilt", "cli"] {
+        let dir = tempdir("release-pins-link");
+        write_file(dir.path(), "branch/cli/prebuilt/prebuilt.json", text);
+        let branch = dir.path().join("branch");
+        let elsewhere = dir.path().join("elsewhere");
+        std::fs::rename(branch.join(link), &elsewhere).expect("rename");
+        std::os::unix::fs::symlink(&elsewhere, branch.join(link)).expect("symlink");
+        let error = write_pins(&branch, Pins::new()).expect_err("a link");
+        assert!(error.contains("is a link to"), "{error}");
+        let kept = std::fs::read_to_string(branch.join("cli/prebuilt/prebuilt.json"));
+        assert_eq!(kept.expect("read"), text);
+    }
 }
 
 #[test]
@@ -467,26 +647,30 @@ fn pins_round_trip_and_reject_a_bad_entry() {
         key: Some("k1".to_owned()),
         ..pin("prebuilt-llvm_runtimes-1", &[("macos_aarch64", "s3")])
     };
-    let pins: Pins = [
-        (
-            "deadnix".to_owned(),
-            pin(
-                "prebuilt-deadnix-1",
-                &[("linux_x86_64", "s1"), ("macos_arm64", "s2")],
+    let pins = pin_file(
+        [
+            (
+                "deadnix".to_owned(),
+                pin(
+                    "prebuilt-deadnix-1",
+                    &[("linux_x86_64", "s1"), ("macos_arm64", "s2")],
+                ),
             ),
-        ),
-        ("llvm_runtimes".to_owned(), keyed),
-    ]
-    .into();
+            ("llvm_runtimes".to_owned(), keyed),
+        ]
+        .into(),
+    );
     let text = render_pins(&pins);
     assert_eq!(parse_pins(&text).expect("parse"), pins);
-    assert_eq!(render_pins(&Pins::new()), "{}\n");
     assert!(text.ends_with("}\n"));
     for bad in [
         "[]",
-        "{\"a\": {\"release\": 1, \"sha256\": {}}}",
-        "{\"a\": {\"release\": \"r\", \"sha256\": {\"k\": 1}}}",
-        "{\"a\": {\"key\": 1, \"release\": \"r\", \"sha256\": {}}}",
+        r#"{"tools": {}}"#,
+        r#"{"urls": []}"#,
+        r#"{"tools": {}, "urls": [1]}"#,
+        r#"{"tools": {"a": {"release": 1, "sha256": {}}}, "urls": []}"#,
+        r#"{"tools": {"a": {"release": "r", "sha256": {"k": 1}}}, "urls": []}"#,
+        r#"{"tools": {"a": {"key": 1, "release": "r", "sha256": {}}}, "urls": []}"#,
     ] {
         assert!(parse_pins(bad).is_err(), "{bad}");
     }
@@ -507,7 +691,18 @@ fn the_registry_names_each_prebuilt_asset_once() {
     );
 }
 
+fn pin_file(tools: Pins) -> PinFile {
+    PinFile {
+        tools,
+        urls: vec![
+            "https://b/{release}/{asset}".to_owned(),
+            "https://a/{release}/{asset}".to_owned(),
+        ],
+    }
+}
+
 fn git(dir: &Path, args: &[&str]) -> String {
+    dx_test_git::pin_git();
     let mut command = super::git(dir, args);
     let _configured: &mut Command = command
         .env("GIT_CONFIG_NOSYSTEM", "1")

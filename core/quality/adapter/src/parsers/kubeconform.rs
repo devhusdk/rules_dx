@@ -65,7 +65,7 @@ fn document<'input>(
 
 fn position(document: Option<&Document>, path: &str, message: &str) -> TextPosition {
     let Some(document) = document else {
-        return TextPosition { line: 1, column: 1 };
+        return TextPosition::FILE;
     };
     let named = message
         .strip_prefix(ADDITIONAL)
@@ -113,7 +113,7 @@ fn resource_findings(
             tool: TOOL,
         })?;
     let document = document(target, resource)?;
-    let start = document.map_or(TextPosition { line: 1, column: 1 }, |doc| TextPosition {
+    let start = document.map_or(TextPosition::FILE, |doc| TextPosition {
         line: doc.line,
         column: doc.column,
     });
@@ -319,17 +319,50 @@ mod tests {
 
     #[test]
     fn kubeconform_picks_the_document_by_identity() {
-        let text = "apiVersion: v1\nkind: Pod\nmetadata:\n  name: a\n---\napiVersion: v1\nkind: Service\nmetadata:\n  name: b\nspec:\n  ports: x\n";
+        let document = |version: &str, kind: &str, name: &str| {
+            format!("apiVersion: {version}\nkind: {kind}\nmetadata:\n  name: {name}\n")
+        };
+        let text = [
+            document("v1", "Pod", "a"),
+            document("v1", "Service", "a"),
+            document("v1", "Service", "b"),
+            document("v2", "Service", "b"),
+        ]
+        .join("---\n");
         let documents = check_file("m.yaml", text.as_bytes()).documents;
         let targets = [KubeconformTarget {
             documents: &documents,
             file: "k8s/m.yaml",
             reported: "k8s/m.yaml",
         }];
-        let out = r#"{"filename":"k8s/m.yaml","kind":"Service","name":"b","version":"v1","status":"statusInvalid","msg":"x","validationErrors":[{"path":"/spec/ports","msg":"expected array, but got string"}]}"#;
-        let findings =
-            parse_kubeconform(out.as_bytes(), b"", Some(1i32), &targets).expect("parsed");
-        assert_eq!(findings[0].finding.start.line, 11);
+        for (version, kind, name, line) in [
+            ("v1", "Pod", "a", 1),
+            ("v1", "Service", "a", 6),
+            ("v1", "Service", "b", 11),
+            ("v2", "Service", "b", 16),
+            ("v1", "Service", "generated", 6),
+        ] {
+            let out = serde_json::json!({
+                "filename": "k8s/m.yaml",
+                "kind": kind,
+                "msg": "",
+                "name": name,
+                "status": "statusInvalid",
+                "version": version,
+            })
+            .to_string();
+            let findings =
+                parse_kubeconform(out.as_bytes(), b"", Some(1i32), &targets).expect("parsed");
+            let shown: Vec<_> = findings
+                .iter()
+                .map(|found| (found.finding.start.line, found.finding.message.as_str()))
+                .collect();
+            assert_eq!(
+                shown,
+                [(line, "the resource does not match its schema")],
+                "{version} {kind} {name}"
+            );
+        }
     }
 
     #[test]

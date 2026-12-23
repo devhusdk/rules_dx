@@ -4,6 +4,7 @@ use crate::load_with_includes;
 use crate::load_with_includes_labeled;
 use crate::rules_dx_repo;
 use crate::rules_dx_repo_with;
+use dx_error::{DxError, Location};
 use dx_test_scratch::{tempdir, write};
 use std::fs;
 
@@ -92,6 +93,48 @@ fn nested_includes_load_in_order() {
         .flat_map(ModuleFile::calls)
         .filter(|ch| ch.name == "module");
     assert_eq!(modules.count(), 2);
+}
+
+#[test]
+fn a_problem_points_at_the_file_that_holds_it() {
+    let read = |label: &str| -> Result<String, DxError> {
+        Ok(match label {
+            "//deps:broken.MODULE.bazel" => "\n\nbazel_dep(name = \"a\",,)\n",
+            "//deps:computed.MODULE.bazel" => "x = 1\ninclude(x)\n",
+            "//deps:again.MODULE.bazel" => "\ninclude(\"//deps:again.MODULE.bazel\")\n",
+            other => panic!("read {other}"),
+        }
+        .to_owned())
+    };
+    for (root, file, line) in [
+        ("\nbazel_dep(name = \"a\",,)\n", "MODULE.bazel", 2),
+        ("\ninclude(x)\n", "MODULE.bazel", 2),
+        ("include(\"//deps:broken\")\n", "MODULE.bazel", 1),
+        (
+            "include(\"//deps:broken.MODULE.bazel\")\n",
+            "deps/broken.MODULE.bazel",
+            3,
+        ),
+        (
+            "include(\"//deps:computed.MODULE.bazel\")\n",
+            "deps/computed.MODULE.bazel",
+            2,
+        ),
+        (
+            "include(\"//deps:again.MODULE.bazel\")\n",
+            "deps/again.MODULE.bazel",
+            2,
+        ),
+    ] {
+        let error = load_with_includes(root, &read)
+            .expect_err("fails")
+            .into_error(|problem| problem);
+        assert_eq!(
+            error.location(),
+            Some(&Location::new(file).with_line(Some(line))),
+            "{root}"
+        );
+    }
 }
 
 #[test]

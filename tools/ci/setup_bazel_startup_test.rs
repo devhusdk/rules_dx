@@ -183,86 +183,6 @@ mod tests {
         assert!(!work.join(".bazelrc").exists());
     }
 
-    #[test]
-    fn no_github_cache_holds_the_nested_repository_cache() {
-        let action =
-            ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");
-        assert!(
-            action
-                .pointer("/inputs/persist-nested-repository-cache")
-                .is_none(),
-            "setup-bazel keeps a persist-nested-repository-cache input"
-        );
-        let steps = action
-            .pointer("/runs/steps")
-            .and_then(Value::as_array)
-            .expect("steps");
-        for step in steps {
-            let path = step
-                .pointer("/with/path")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
-            assert!(
-                !path.contains("dx-nested"),
-                "a setup-bazel step caches {path}"
-            );
-        }
-        let check =
-            ci_workflow::document(".github/actions/setup-check/action.yml").expect("action parses");
-        let setup = check
-            .pointer("/runs")
-            .map(ci_workflow::steps_of)
-            .unwrap_or_default()
-            .iter()
-            .find(|step| {
-                step.get("uses").and_then(Value::as_str) == Some("./.github/actions/setup-bazel")
-            })
-            .expect("setup-bazel step");
-        assert!(
-            setup
-                .pointer("/with/persist-nested-repository-cache")
-                .is_none()
-        );
-    }
-
-    fn contrib_setup_input(input: &str) -> Option<Value> {
-        let action =
-            ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");
-        action
-            .pointer("/runs/steps")
-            .and_then(Value::as_array)
-            .and_then(|steps| {
-                steps.iter().find(|step| {
-                    step.get("uses")
-                        .and_then(Value::as_str)
-                        .is_some_and(|uses| uses.starts_with("bazel-contrib/setup-bazel@"))
-                })
-            })
-            .expect("the bazel-contrib/setup-bazel step")
-            .pointer(&format!("/with/{input}"))
-            .cloned()
-    }
-
-    #[test]
-    fn no_github_cache_holds_the_repository_or_external_caches() {
-        for input in ["repository-cache", "external-cache"] {
-            assert_eq!(
-                contrib_setup_input(input),
-                Some(Value::Bool(false)),
-                "{input}: downloads come from the remote repository contents cache, not the GitHub cache"
-            );
-        }
-    }
-
-    #[test]
-    fn the_bazelisk_cache_stays_off() {
-        assert_eq!(
-            contrib_setup_input("bazelisk-cache"),
-            Some(Value::Bool(false)),
-            "the restored bazelisk cache is every Bazel version ever fetched, slower than downloading the pinned one"
-        );
-    }
-
     fn builds_dx(step: &Value) -> bool {
         let uses = step.get("uses").and_then(Value::as_str).unwrap_or_default();
         if uses == "./.github/actions/setup-bazel" {
@@ -278,53 +198,6 @@ mod tests {
                     .iter()
                     .any(builds_dx)
         })
-    }
-
-    #[test]
-    fn only_the_jobs_that_run_dx_build_it() {
-        let action =
-            ci_workflow::document(".github/actions/setup-bazel/action.yml").expect("action parses");
-        assert_eq!(
-            action
-                .pointer("/inputs/build-dx/default")
-                .and_then(Value::as_str),
-            Some("false"),
-            "a dx build costs minutes, so a job opts in"
-        );
-        let build = action
-            .pointer("/runs/steps")
-            .and_then(Value::as_array)
-            .and_then(|steps| {
-                steps.iter().find(|step| {
-                    step.get("run")
-                        .and_then(Value::as_str)
-                        .is_some_and(|run| run.contains("build_dx.sh"))
-                })
-            })
-            .expect("the dx build step");
-        assert_eq!(
-            build.get("if").and_then(Value::as_str),
-            Some("${{ inputs.build-dx == 'true' }}")
-        );
-        let mut building = Vec::new();
-        for (path, document) in ci_workflow::all().expect("workflows parse") {
-            for (job, value) in ci_workflow::jobs_of(&document) {
-                if ci_workflow::steps_of(value).iter().any(builds_dx) {
-                    building.push(format!("{path} {job}"));
-                }
-            }
-        }
-        building.sort();
-        assert_eq!(
-            building,
-            [
-                ".github/workflows/ci.yml check",
-                ".github/workflows/dx-update.yml update",
-                ".github/workflows/evidence.yml evidence",
-                ".github/workflows/lock-refresh.yml refresh",
-            ],
-            "only these jobs run dx from PATH; the rest run their tools through bazel"
-        );
     }
 
     #[test]
@@ -345,23 +218,6 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn a_check_job_keeps_no_repository_for_other_output_bases() {
-        let check =
-            ci_workflow::document(".github/actions/setup-check/action.yml").expect("action parses");
-        let shared = check
-            .pointer("/runs")
-            .map(ci_workflow::steps_of)
-            .unwrap_or_default()
-            .iter()
-            .find_map(|step| step.pointer("/with/local-repo-contents-cache"));
-        assert_eq!(
-            shared,
-            Some(&Value::Bool(false)),
-            "a check job has one output base, so sharing downloads whole repositories at the end of every command for nobody"
-        );
     }
 
     #[test]

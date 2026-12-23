@@ -151,7 +151,7 @@ func CustomRunnerTests(file *rule.File, other []*rule.Rule, kind, defaultRunner 
 	return names
 }
 
-func MergeStaleOwned(args language.GenerateArgs, result language.GenerateResult, kinds map[string]rule.KindInfo, owns func(*rule.Rule) bool) language.GenerateResult {
+func MergeStaleOwned(args language.GenerateArgs, result language.GenerateResult, kinds map[string]rule.KindInfo, owns func(*rule.Rule) bool, written ...*rule.Rule) language.GenerateResult {
 	desired := make(map[string]bool, len(result.Gen))
 	for _, r := range result.Gen {
 		desired[r.Kind()+"\x00"+r.Name()] = true
@@ -159,12 +159,12 @@ func MergeStaleOwned(args language.GenerateArgs, result language.GenerateResult,
 	if args.File == nil {
 		return result
 	}
-	consumesGenerated := ConsumesGenerated(args)
+	consumesGenerated, consumesUndeclared := ConsumesGenerated(args), consumesUndeclared(args, kinds)
 	for _, existing := range args.File.Rules {
 		if _, owned := kinds[existing.Kind()]; !owned || desired[existing.Kind()+"\x00"+existing.Name()] {
 			continue
 		}
-		if hasExcludedSource(args, existing) || HasComputedSources(existing) || consumesGenerated(existing) {
+		if hasExcludedSource(args, existing) || HasComputedSources(existing) || consumesGenerated(existing) || consumesUndeclared(existing) {
 			continue
 		}
 		if owns != nil && !owns(existing) {
@@ -172,7 +172,7 @@ func MergeStaleOwned(args language.GenerateArgs, result language.GenerateResult,
 		}
 		result.Empty = append(result.Empty, rule.NewRule(existing.Kind(), existing.Name()))
 	}
-	return result
+	return dropOrphans(args, result, kinds, written)
 }
 
 func HasComputedSources(r *rule.Rule) bool {
@@ -196,7 +196,10 @@ func hasExcludedSource(args language.GenerateArgs, r *rule.Rule) bool {
 
 func GeneratedBinary(r *rule.Rule, attr string) bool {
 	target, ok := strings.CutSuffix(r.Name(), BinaryName(""))
-	return ok && target != "" && slices.Contains(r.AttrStrings(attr), ":"+target)
+	main := path.Base(r.AttrString("main"))
+	return ok && target != "" && slices.ContainsFunc(r.AttrStrings(attr), func(library string) bool {
+		return library == ":"+target || library == ":"+strings.TrimSuffix(main, path.Ext(main))
+	})
 }
 
 func CoveredBinary(file *rule.File, kind, want string, covers func(*rule.Rule) bool) bool {
@@ -356,6 +359,9 @@ func StripBOM(content []byte) []byte {
 }
 
 func ReadSource(path string) ([]byte, error) {
+	if err := CheckRegular(path); err != nil {
+		return nil, err
+	}
 	content, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -375,6 +381,18 @@ type FailFunc = func(pkg PackageRef, format string, args ...interface{})
 
 func FailRead(fail FailFunc, languageName, pkg, file string, err error) {
 	fail(InPackage(pkg), "%s: %s: read %s: %v", languageName, pkg, file, err)
+}
+
+var noted sync.Map
+
+func NoteSkipped(languageName, name string, err error) {
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	note := fmt.Sprintf("%s: skipped %s: %v\n", languageName, name, err)
+	if _, repeated := noted.LoadOrStore(note, true); !repeated {
+		fmt.Fprint(os.Stderr, note)
+	}
 }
 
 func ReadReported(fail FailFunc, languageName, dir, pkg, file string) ([]byte, bool) {
@@ -965,7 +983,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	if r.Kind() != spec.WantKind {
 		return
 	}
-	defer KeepComputed(r, from.Pkg)
+	defer KeepComputed(r, from)
 	deps := make(map[string]bool)
 	add := func(dep label.Label) {
 		if dep == from || (spec.SkipDep != nil && spec.SkipDep(dep)) {
@@ -1069,13 +1087,8 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	for _, dep := range spec.Implicit {
 		deps[dep] = true
 	}
-	if len(deps) == 0 {
-		return
-	}
-	labels := slices.Sorted(maps.Keys(deps))
-	have := r.AttrStrings(spec.Attr)
-	if union := UnionStrings(have, labels); !slices.Equal(union, have) {
-		r.SetAttr(spec.Attr, union)
+	if union := UnionLabels(from, r.AttrStrings(spec.Attr), slices.Sorted(maps.Keys(deps))); len(union) > 0 {
+		r.SetAttr(spec.Attr, KeepSelects(from, union))
 	}
 }
 

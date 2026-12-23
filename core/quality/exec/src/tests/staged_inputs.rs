@@ -1,5 +1,6 @@
 use super::{plan, run_plan, running, stage, step, temp};
 use crate::engine::without_verbatim;
+use crate::execute;
 use crate::schema::{Capture, EXECROOT, SCRATCH, SCRATCH_JSON};
 use alloc::collections::BTreeMap;
 use dx_testing::fake_tool;
@@ -30,10 +31,7 @@ fn a_command_captures_the_files_it_wrote_from_the_files_the_plan_made() {
     let root = temp("outputs");
     let sep = MAIN_SEPARATOR;
     let report = format!("{SCRATCH}{sep}out{sep}report.txt");
-    let capture = copying(
-        &root,
-        vec![report.clone(), format!("{SCRATCH}{sep}out{sep}never.txt")],
-    );
+    let capture = copying(&root, vec![report.clone()]);
     let [ref run] = *capture.runs.as_slice() else {
         panic!("one run: {:?}", capture.runs)
     };
@@ -46,6 +44,58 @@ fn a_command_captures_the_files_it_wrote_from_the_files_the_plan_made() {
 }
 
 #[test]
+fn a_command_that_did_not_write_its_report_fails_with_what_it_printed() {
+    let sep = MAIN_SEPARATOR;
+    let report = format!("{SCRATCH}{sep}report.txt");
+    let reporting = |argv: &[&str]| {
+        let mut check = running(argv.iter().map(|&arg| arg.to_owned()).collect());
+        check.outputs = vec![report.clone()];
+        step(check)
+    };
+    let tool = fake_tool();
+    let input = format!("{SCRATCH}{sep}a.toml");
+    let writing = reporting(&[&tool, "copy", &input, &report]);
+    for (name, checks, printed) in [
+        (
+            "the only step",
+            vec![reporting(&[&tool, "echo", "no space left"])],
+            "no space left",
+        ),
+        (
+            "a step after one that wrote the same report",
+            vec![writing, reporting(&[&tool, "echo", "stack traceback:"])],
+            "stack traceback:",
+        ),
+    ] {
+        let root = temp("missing_report");
+        let mut only = stage(&["a.toml"], None);
+        only.checks = checks;
+        let planned = plan(&root, &[("a.toml", "x")], vec![only]);
+        let err = execute(&planned, &root, &root, dx_test_wait::time_left(), None)
+            .expect_err("no report");
+        assert_eq!(
+            err.0,
+            format!("fake: check did not write {report}: {printed}"),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn an_output_that_cannot_be_read_fails_the_check() {
+    let root = temp("unreadable_output");
+    let mut check = running(vec![fake_tool(), "stat".to_owned()]);
+    check.make_dirs = vec!["${scratch}/out".to_owned()];
+    check.outputs = vec!["${scratch}/out".to_owned()];
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![step(check)];
+    let planned = plan(&root, &[("a.toml", "x")], vec![only]);
+    let err = execute(&planned, &root, &root, dx_test_wait::time_left(), None)
+        .expect_err("a directory is not an output file");
+    assert!(err.0.starts_with("fake: read output "), "{}", err.0);
+}
+
+#[test]
 fn a_command_without_outputs_captures_no_files() {
     let root = temp("no_outputs");
     let capture = copying(&root, Vec::new());
@@ -53,12 +103,17 @@ fn a_command_without_outputs_captures_no_files() {
 }
 
 #[test]
-fn a_command_reads_the_tree_the_plan_copied_into_the_scratch() {
+fn every_command_reads_the_read_only_tree_the_plan_copied_into_the_scratch() {
     let root = temp("trees");
     let sep = MAIN_SEPARATOR;
     let source = root.join("layout");
     fs::create_dir_all(source.join("blobs")).expect("source tree");
-    fs::write(source.join("blobs").join("layer"), "bytes").expect("source file");
+    let layer = source.join("blobs").join("layer");
+    fs::write(&layer, "bytes").expect("source file");
+    let mut permissions = fs::metadata(&layer).expect("layer").permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&layer, permissions).expect("read-only layer");
+    dx_test_scratch::obey_permissions();
     let report = format!("{SCRATCH}{sep}out{sep}report.txt");
     let mut only = stage(&["a.toml"], None);
     let mut check = running(vec![
@@ -70,12 +125,12 @@ fn a_command_reads_the_tree_the_plan_copied_into_the_scratch() {
     check.make_dirs = vec![format!("{SCRATCH}{sep}out")];
     check.make_copies = vec![(source.display().to_string(), format!("{SCRATCH}{sep}in"))];
     check.outputs = vec![report.clone()];
-    only.checks = vec![step(check)];
+    only.checks = vec![step(check.clone()), step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    assert_eq!(
-        capture.runs[0].files,
-        BTreeMap::from([(report, b"bytes".to_vec())])
-    );
+    dx_tool_sys::fs::make_writable(&layer);
+    let files: Vec<_> = capture.runs.iter().map(|run| &run.files).collect();
+    let copied = BTreeMap::from([(report, b"bytes".to_vec())]);
+    assert_eq!(files, [&copied, &copied]);
 }
 
 #[test]
@@ -99,12 +154,11 @@ fn a_command_reads_only_the_semanticdb_members_the_plan_extracted_from_a_jar() {
     check.make_dirs = vec![format!("{SCRATCH}{sep}out")];
     check.make_extracts = vec![(jar.display().to_string(), format!("{SCRATCH}{sep}db"))];
     check.outputs = vec![report.clone()];
-    only.checks = vec![step(check)];
+    only.checks = vec![step(check.clone()), step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    assert_eq!(
-        capture.runs[0].files,
-        BTreeMap::from([(report, b"db".to_vec())])
-    );
+    let files: Vec<_> = capture.runs.iter().map(|run| &run.files).collect();
+    let read = BTreeMap::from([(report, b"db".to_vec())]);
+    assert_eq!(files, [&read, &read]);
 }
 
 #[test]

@@ -1,0 +1,7 @@
+edition = "2024";
+
+package b;
+
+import option "options/audit.proto";
+
+message B {}

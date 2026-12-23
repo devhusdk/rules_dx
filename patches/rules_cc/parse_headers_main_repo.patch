@@ -1,4 +1,5 @@
 Upstream: none (rules_dx only: header parsing checks the code a user owns, so rules_dx parses headers of main-repo targets only and leaves modules such as abseil, protobuf and grpc, whose BUILD files enable parse_headers, to their own CI)
+Why: `cc_common.compile` creates header parsing actions for targets of the main repository only, so modules such as abseil, protobuf and grpc, whose BUILD files enable header parsing, do not parse their headers in a rules_dx build. Stays rules_dx only: header parsing checks the code a user owns, and those modules check their own headers in their CI
 
 diff --git a/cc/private/compile/compile.bzl b/cc/private/compile/compile.bzl
 --- a/cc/private/compile/compile.bzl

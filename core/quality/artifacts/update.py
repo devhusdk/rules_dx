@@ -1,5 +1,6 @@
 """Regenerate checked-in artifact metadata."""
 
+import base64
 import gzip
 import hashlib
 import http.client
@@ -40,7 +41,25 @@ TLNET = "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-f
 TLPDB_URL = TLNET + "/tlpkg/texlive.tlpdb.xz"
 
 
-PINS_PATH = pathlib.Path(__file__).resolve().parent / "pins.json"
+def source_dir() -> pathlib.Path:
+    """Return the directory of pins.json and of the lock written next to it.
+
+    Returns
+    -------
+    pathlib.Path
+        The workspace copy under ``bazel run``, else ``DX_ARTIFACTS_DIR``, else this
+        file's directory.
+
+    """
+    workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
+    if workspace is not None and workspace != "":
+        return pathlib.Path(workspace) / "core" / "quality" / "artifacts"
+    return pathlib.Path(
+        os.environ.get("DX_ARTIFACTS_DIR") or pathlib.Path(__file__).resolve().parent
+    )
+
+
+PINS_PATH = source_dir() / "pins.json"
 LOCK_NAME = "lock.json"
 
 ZIP_CREATE_UNIX = 3
@@ -62,6 +81,8 @@ DT_VERDEF = 0x6FFFFFFC
 DT_VERDEFNUM = 0x6FFFFFFD
 DT_VERNEED = 0x6FFFFFFE
 DT_VERNEEDNUM = 0x6FFFFFFF
+VER_FLG_WEAK = 0x2
+GLIBC_ABI_VERSIONS = {"GLIBC_ABI_DT_RELR": "GLIBC_2.36"}
 NT_GNU_ABI_TAG = 1
 ELF_ABI_OS_LINUX = 0
 ELF_NOTE_HEADER = 12
@@ -77,6 +98,14 @@ SHA256_PARTS_BSD = 4
 SHA256_PARTS_GNU = 2
 TLPDB_NAME_PREFIX = "name "
 TLPDB_CHECKSUM_PREFIX = "containerchecksum "
+
+GITHUB_ASSET_URL = re.compile(
+    r"https://github\.com/([^/]+/[^/]+)/releases/download/(.+)/([^/]+)"
+)
+GITHUB_RELEASE_URL = "https://api.github.com/repos/%s/releases/tags/%s"
+GITHUB_DIGEST_SOURCE = "GitHub release asset digest (sha256)"
+NPM_ASSET_URL = re.compile(r"https://registry\.npmjs\.org/(.+)/-/[^/]+")
+NPM_VERSION_URL = "https://registry.npmjs.org/%s/%s"
 
 
 def expand(value: Json, version: str) -> Json:
@@ -167,12 +196,13 @@ def _fetch_once(url: str, path: pathlib.Path) -> None:
     if location == url:
         msg = f"refusing non-https fetch for {url!r}"
         raise ValueError(msg)
+    headers = {"User-Agent": "rules_dx-artifact-update"}
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", "")
+    if token and location.startswith("api.github.com/"):
+        headers["Authorization"] = f"Bearer {token}"
     with (
         urllib.request.urlopen(
-            urllib.request.Request(
-                f"https://{location}",
-                headers={"User-Agent": "rules_dx-artifact-update"},
-            ),
+            urllib.request.Request(f"https://{location}", headers=headers),
             timeout=FETCH_STALL_SECONDS,
         ) as response,
         path.open("wb") as out,
@@ -437,7 +467,7 @@ class ElfInfo(NamedTuple):
     needed : list[str]
         The DT_NEEDED library names.
     versions : list[str]
-        The symbol version names the file requires or defines.
+        The symbol version names the file defines or cannot start without.
     abi : str | None
         The GNU ABI tag, None when absent.
 
@@ -555,7 +585,8 @@ def _version_names(
         aux = pos + fields[table.aux_at]
         for _ in range(fields[table.aux_count]):
             values = struct.unpack_from(end + table.aux_header, data, aux)
-            names.append(_cstr(data, strtab + values[-2]))
+            if table.tag != DT_VERNEED or not values[1] & VER_FLG_WEAK:
+                names.append(_cstr(data, strtab + values[-2]))
             if not values[-1]:
                 break
             aux += values[-1]
@@ -663,6 +694,17 @@ def _highest_version(versions: list[str], prefix: str) -> str | None:
     return best[1] if best else None
 
 
+def _glibc_versions(path: pathlib.Path, versions: list[str]) -> list[str]:
+    known = [GLIBC_ABI_VERSIONS.get(version, version) for version in versions]
+    for version in known:
+        if version.startswith("GLIBC_ABI_"):
+            sys.exit(
+                f"update: {path} needs {version}; "
+                "add the glibc release that brought it to GLIBC_ABI_VERSIONS"
+            )
+    return known
+
+
 def abi_floor(path: pathlib.Path) -> AbiFloor:
     """Compute the kernel, libc and libstdc++ floor an ELF file needs.
 
@@ -682,7 +724,7 @@ def abi_floor(path: pathlib.Path) -> AbiFloor:
     if linkage == "static":
         return floor
     info = read_elf(path)
-    floor["libc"] = _highest_version(info.versions, "GLIBC_")
+    floor["libc"] = _highest_version(_glibc_versions(path, info.versions), "GLIBC_")
     floor["libstdcxx"] = _highest_version(info.versions, "GLIBCXX_")
     floor["kernel"] = info.abi
     return floor
@@ -826,21 +868,6 @@ def starlark(value: object, indent: int = 4) -> str:
     raise TypeError(msg)
 
 
-def source_dir() -> pathlib.Path:
-    """Return the checked-in artifacts directory the lock is written to.
-
-    Returns
-    -------
-    pathlib.Path
-        The workspace copy under ``bazel run``, else this file's directory.
-
-    """
-    workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
-    if workspace is not None and workspace != "":
-        return pathlib.Path(workspace) / "core" / "quality" / "artifacts"
-    return pathlib.Path(__file__).resolve().parent
-
-
 PYPI_JSON_URL = "https://pypi.org/pypi/%s/%s/json"
 
 
@@ -916,6 +943,11 @@ def tlpdb_checksum(package: str, workdir: pathlib.Path) -> str | None:
     return _TLPDB_CHECKSUMS.get(package)
 
 
+def _sha512(path: pathlib.Path) -> bytes:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha512").digest()
+
+
 def check_tlpdb(
     asset: str, package: str, path: pathlib.Path, workdir: pathlib.Path
 ) -> None:
@@ -937,15 +969,11 @@ def check_tlpdb(
     None
 
     """
-    digest = hashlib.sha512()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(FETCH_CHUNK), b""):
-            digest.update(chunk)
+    digest = _sha512(path).hex()
     expected = tlpdb_checksum(package, workdir)
-    if expected != digest.hexdigest():
+    if expected != digest:
         sys.exit(
-            f"update: {asset} sha512 {digest.hexdigest()} "
-            f"does not match texlive.tlpdb {expected}"
+            f"update: {asset} sha512 {digest} does not match texlive.tlpdb {expected}"
         )
 
 
@@ -957,7 +985,7 @@ def _zip_runtime_file(entry: Spec, workdir: pathlib.Path) -> Spec:
     entry : Spec
         The ``runtime`` entry of a platform spec.
     workdir : pathlib.Path
-        The directory the zip is downloaded into.
+        The directory that holds the tool's own zip.
 
     Returns
     -------
@@ -966,8 +994,6 @@ def _zip_runtime_file(entry: Spec, workdir: pathlib.Path) -> Spec:
 
     """
     archive_path = workdir / entry["asset"]
-    if not archive_path.exists():
-        download(entry["url"], archive_path)
     with zipfile.ZipFile(archive_path) as archive_file:
         member_digest = hashlib.sha256(archive_file.read(entry["member"])).hexdigest()
     return {
@@ -1078,14 +1104,28 @@ def published_digests(text: str, asset: str) -> dict[str, str]:
     return published
 
 
-def _verify_digest(tool: str, spec: Spec, digest: str, workdir: pathlib.Path) -> str:
+def _check_npm(package: str, tool: str, spec: Spec, workdir: pathlib.Path) -> bool:
+    json_path = workdir / "npm.json"
+    download(NPM_VERSION_URL % (package, TOOLS[tool]["upstream_version"]), json_path)
+    dist = json.loads(json_path.read_text(encoding="utf-8"))["dist"]
+    integrity = dist.get("integrity")
+    if integrity is None:
+        return False
+    encoded = base64.b64encode(_sha512(workdir / spec["asset"])).decode()
+    if f"sha512-{encoded}" not in integrity.split():
+        sys.exit(
+            f"update: {spec['asset']} sha512-{encoded} does not match npm {integrity}"
+        )
+    return True
+
+
+def _verify_digest(
+    tool: str, spec: Spec, digest: str, workdir: pathlib.Path
+) -> str | None:
     asset_path = workdir / spec["asset"]
+    checksum_source = None
     if "tlpdb" in spec:
         check_tlpdb(spec["asset"], spec["tlpdb"], asset_path, workdir)
-    checksum_source = (
-        "maintainer-established byte identity (upstream publishes no asset digests)"
-    )
-    if "tlpdb" in spec:
         checksum_source = "texlive.tlpdb containerchecksum (sha512)"
     if "checksums_url" in spec:
         checksums_path = workdir / "checksums.txt"
@@ -1112,7 +1152,74 @@ def _verify_digest(tool: str, spec: Spec, digest: str, workdir: pathlib.Path) ->
         if error is not None:
             sys.exit(error)
         checksum_source = "PyPI JSON API sha256 digest"
+    npm = NPM_ASSET_URL.fullmatch(spec["url"])
+    if npm is not None and _check_npm(npm[1], tool, spec, workdir):
+        checksum_source = "npm registry integrity (sha512)"
     return checksum_source
+
+
+def _github_digests(repo: str, tag: str) -> dict[str, str | None]:
+    with tempfile.TemporaryDirectory(
+        prefix="dx-artifacts-", dir=os.environ.get("TEST_TMPDIR")
+    ) as workdir:
+        path = pathlib.Path(workdir) / "release.json"
+        download(GITHUB_RELEASE_URL % (repo, tag), path)
+        assets = json.loads(path.read_text(encoding="utf-8"))["assets"]
+    return {asset["name"]: asset.get("digest") for asset in assets}
+
+
+def compare_github_digests(entries: Sequence[Spec]) -> None:
+    """Compare the entries nothing was compared with to their GitHub asset digest.
+
+    Parameters
+    ----------
+    entries : Sequence[Spec]
+        The lock entries; ``checksum_source`` is set on each one that matches.
+
+    Returns
+    -------
+    None
+
+    """
+    releases: dict[tuple[str, str], dict[str, str | None]] = {}
+    for entry in entries:
+        match = GITHUB_ASSET_URL.fullmatch(entry["url"])
+        if entry["checksum_source"] is not None or match is None:
+            continue
+        repo, tag, name = match.groups()
+        if (repo, tag) not in releases:
+            releases[repo, tag] = _github_digests(repo, tag)
+        published = releases[repo, tag].get(urllib.parse.unquote(name))
+        if published is None:
+            continue
+        if published != f"sha256:{entry['sha256']}":
+            sys.exit(
+                f"update: {name} digest sha256:{entry['sha256']} "
+                f"does not match GitHub {published}"
+            )
+        entry["checksum_source"] = GITHUB_DIGEST_SOURCE
+
+
+def _keep_github_source(lock: Spec, locked: Spec) -> None:
+    for tool, cells in lock.items():
+        for key, entry in cells.items():
+            source = locked.get(tool, {}).get(key, {}).get("checksum_source")
+            if entry["checksum_source"] is None and source == GITHUB_DIGEST_SOURCE:
+                entry["checksum_source"] = source
+
+
+def _dropped_source(lock: Spec, locked: Spec) -> str | None:
+    for tool, cells in lock.items():
+        for key, entry in cells.items():
+            source = locked.get(tool, {}).get(key, {}).get("checksum_source")
+            if entry["checksum_source"] is None and source is not None:
+                return (
+                    f"update: no checksum is published for {tool} on {key} "
+                    f"({entry['url']}), but the locked download was compared "
+                    f"with: {source}; delete that entry from {LOCK_NAME} to "
+                    "accept an unchecked download"
+                )
+    return None
 
 
 def _single_member(
@@ -1370,11 +1477,13 @@ def parse_args(argv: Sequence[str]) -> tuple[str | None, bool]:
 
 
 def _collect_platform(tool: str, spec: Spec) -> Spec:
-    with tempfile.TemporaryDirectory(prefix="dx-artifacts-") as workdir:
+    with tempfile.TemporaryDirectory(
+        prefix="dx-artifacts-", dir=os.environ.get("TEST_TMPDIR")
+    ) as workdir:
         return collect(tool, spec, pathlib.Path(workdir))
 
 
-def _collect_tools(only_tool: str | None, lock: Spec) -> None:
+def _collect_tools(only_tool: str | None, lock: Spec) -> list[Spec]:
     selected = [tool for tool in TOOLS if only_tool in (None, tool)]
     with ThreadPoolExecutor(max_workers=COLLECT_WORKERS) as pool:
         pending = {
@@ -1386,6 +1495,7 @@ def _collect_tools(only_tool: str | None, lock: Spec) -> None:
         }
         for tool, futures in pending.items():
             lock[tool] = {key: future.result() for key, future in futures.items()}
+    return [entry for tool in selected for entry in lock[tool].values()]
 
 
 def main(argv: Sequence[str]) -> None:
@@ -1406,22 +1516,33 @@ def main(argv: Sequence[str]) -> None:
     if not source.is_dir():
         sys.exit(f"update: source directory {str(source)!r} not found")
     if only_tool in (None, "hadolint", "shellcheck"):
-        with tempfile.TemporaryDirectory(prefix="dx-artifacts-") as workdir:
+        with tempfile.TemporaryDirectory(
+            prefix="dx-artifacts-", dir=os.environ.get("TEST_TMPDIR")
+        ) as workdir:
             check_hadolint_shellcheck(pathlib.Path(workdir))
     path = source / LOCK_NAME
-    lock: Spec = {}
-    if only_tool is not None and path.exists():
-        lock = json.loads(path.read_text(encoding="utf-8"))
-    _collect_tools(only_tool, lock)
-    content = lock_content(lock)
+    locked: Spec = {}
+    if path.exists():
+        locked = json.loads(path.read_text(encoding="utf-8"))
+    lock = {} if only_tool is None else dict(locked)
+    collected = _collect_tools(only_tool, lock)
+    if verify_only:
+        _keep_github_source(lock, locked)
+    else:
+        compare_github_digests(collected)
+        error = _dropped_source(lock, locked)
+        if error is not None:
+            sys.exit(error)
     if verify_only:
         if not path.exists():
             sys.exit(f"update: {path} is missing")
-        if path.read_text(encoding="utf-8") != content:
+        if lock != locked:
             sys.exit(f"update: {path} is stale or upstream bytes changed")
         sys.stdout.write(f"update: {LOCK_NAME} verified\n")
     else:
-        path.write_text(content, encoding="utf-8")
+        written = path.with_name(f"{path.name}.tmp")
+        written.write_text(lock_content(lock), encoding="utf-8")
+        written.replace(path)
         sys.stdout.write(f"update: wrote {path} ({len(lock)} tools)\n")
 
 

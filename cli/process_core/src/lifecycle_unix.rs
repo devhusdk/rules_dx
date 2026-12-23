@@ -1,6 +1,6 @@
 use super::Group;
 use super::{Command, Descendants, ExitStatus};
-use dx_os_sys::process::{Presence, SIGKILL, SIGTERM};
+use dx_os_sys::process::{SIGKILL, SIGTERM};
 use dx_os_sys::{errno, host, process, spawn, tty};
 use std::fs::File;
 use std::io;
@@ -130,7 +130,7 @@ pub(crate) fn force_stream(_child: &mut Child, _tree: &StreamTree, target: i32) 
 }
 
 pub(crate) fn tree_alive(target: i32) -> bool {
-    target != 0i32 && process::probe(target) == Presence::Reachable
+    process::group_running(target.saturating_neg())
 }
 
 pub(crate) fn terminal_foreground() -> bool {

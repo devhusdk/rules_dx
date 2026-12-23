@@ -1,4 +1,5 @@
 Upstream: held (grpc/grpc)
+Why: `cc_grpc_library` runs protoc from the resolved proto toolchain, the downloaded release binary, instead of building `@com_google_protobuf//:protoc` from source (upstream: held, grpc/grpc; drop when a grpc release resolves protoc through the proto toolchain)
 --- a/bazel/generate_cc.bzl
 +++ b/bazel/generate_cc.bzl
 @@ -29,6 +29,8 @@

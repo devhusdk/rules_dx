@@ -195,6 +195,15 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         "UNKNOWN"
     );
     assert!(!inventory_text_present(&unknown, &inventory));
+    let neighbour = LockedPackage {
+        name: "react-dom".to_owned(),
+        ..npm_pkgs[0].clone()
+    };
+    assert_eq!(
+        inventory_licenses(slice::from_ref(&neighbour), &inventory, "npm")[0].license,
+        "UNKNOWN"
+    );
+    assert!(!inventory_text_present(&neighbour, &inventory));
 }
 
 #[test]

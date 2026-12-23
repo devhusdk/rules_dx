@@ -12,21 +12,23 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family")
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
-load("//core/tests:no_coverage_tests.bzl", "no_coverage_build_scripts_test")
+load("//core/testing:config_subject.bzl", "config_subject")
+load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
+load("//core/testing:test_configs.bzl", "FOREIGN_EXEC_TOOLS", "QUALITY_TOOL_WRAPPERS")
 load("//java:defs.bzl", "java_library")
 load("//javascript/private/quality:defs.bzl", "js_tool_binary")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 load(":cache_key_tests.bzl", "quality_cache_key_shared_test", "quality_cache_key_test", "quality_closure_resolves_avro_test", "quality_closure_resolves_capnp_test", "quality_closure_resolves_thrift_test", "quality_exec_key_family_test", "quality_exec_key_lua_lint_test", "quality_exec_key_nix_lint_test", "quality_exec_key_python_format_test", "quality_exec_key_python_lint_test", "quality_exec_key_rust_format_test", "quality_exec_key_rust_lint_test", "quality_exec_key_test", "quality_exec_key_workspace_test", "quality_exec_key_xml_test", "quality_parse_inputs_capnp_test", "quality_plan_tool_files_dotnet_test", "quality_plan_tool_files_kubernetes_test", "quality_requirements_test", "quality_typecheck_runner_test", "quality_typecheck_split_erlang_test", "quality_typecheck_split_graphql_test", "quality_typecheck_split_rego_test", "quality_typecheck_split_terraform_test")
-load(":config_subject.bzl", "config_subject")
 load(":dll_tool.bzl", "dll_dirs_test", "dll_tool")
 load(":exec_os.bzl", "exec_os")
 load(":foreign_exec_tool.bzl", "foreign_exec_tool")
 load(":foreign_hint.bzl", "foreign_hint")
-load(":js_node_fixture.bzl", "ambiguous_nodes", "stub_launcher", "windows_failure_test", "windows_node", "windows_tool_files_test")
+load(":js_node_fixture.bzl", "ambiguous_nodes", "stub_launcher", "unix_tool_files_test", "windows_failure_test", "windows_node", "windows_tool_files_test")
 load(":real_aspect_subject.bzl", "real_aspect_subject", "real_docs_subject")
 load(":real_aspect_tests.bzl", "real_aspect_fixture_tests", "real_docs_tests")
+load(":real_captures.bzl", "lua_typecheck_capture_test")
 load(":real_result_cases.bzl", "real_result_cases")
 load(":real_results.bzl", "check_args")
 load(":real_typecheck_subject.bzl", "real_rust_lint_subject", "real_typecheck_subject")
@@ -35,7 +37,6 @@ load(":request_pair.bzl", "request_pair_test")
 load(":rmeta_typecheck_tests.bzl", "clippy_rmeta_inputs_test", "pipelined_rmeta_paths_test", "rmeta_typecheck_test")
 load(":runner_matrix_cases.bzl", "runner_matrix_cases")
 load(":target_tool_runfiles.bzl", "target_tool_runfiles_test")
-load(":test_configs.bzl", "FOREIGN_EXEC_TOOLS", "QUALITY_TOOL_WRAPPERS")
 load(":test_configs_test.bzl", "test_configs_test")
 load(
     ":tool_override_tests.bzl",
@@ -189,6 +190,7 @@ dx_tool_config(
 dx_tool_config(
     name = "biome_cfg",
     src = "biome_cfg/biome.json",
+    data = ["//core/quality/configs/biome:config.json"],
     tool = "biome",
 )
 
@@ -324,6 +326,11 @@ no_context_cc(
 )
 
 no_context_cc(
+    name = "fixture_upstream_cc_no_context_generated",
+    sources = [":upstream_generated_header"],
+)
+
+no_context_cc(
     name = "fixture_upstream_cc_sourceless",
 )
 
@@ -424,6 +431,11 @@ upstream_ownership_subject(
 )
 
 upstream_ownership_subject(
+    name = "upstream_cc_no_context_generated_subject",
+    target = ":fixture_upstream_cc_no_context_generated",
+)
+
+upstream_ownership_subject(
     name = "upstream_cc_no_context_subject",
     tags = ["manual"],
     target = ":fixture_upstream_cc_no_context",
@@ -441,6 +453,7 @@ upstream_ownership_tests(
         ":upstream_cc_configured_subject",
         ":upstream_cc_empty_subject",
         ":upstream_cc_generated_subject",
+        ":upstream_cc_no_context_generated_subject",
         ":upstream_cc_sourceless_subject",
         ":upstream_cc_subject",
         ":upstream_rust_subject",
@@ -942,6 +955,19 @@ windows_tool_files_test(
     target_under_test = ":windows_tool_subject",
 )
 
+js_tool_binary(
+    name = "unix_tool_subject",
+    entry_point = ":real_clean.js",
+    js_binary = ":stub_launcher",
+    tags = ["manual"],
+)
+
+unix_tool_files_test(
+    name = "unix_tool_files_test",
+    size = "small",
+    target_under_test = ":unix_tool_subject",
+)
+
 real_source_target(
     name = "fixture_real_json",
     aspect_hints = [":biome_cfg"],
@@ -1234,10 +1260,7 @@ tool_override_subject(
 
 quality_family(
     name = "qml_family",
-    disabled = [
-        "audit",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "qml",
     format = ["qmlformat"],
     lint = ["qmllint"],
@@ -1245,7 +1268,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_erlang_family",
-    disabled = ["audit"],
     family_id = "erlang",
     format = ["erlfmt"],
     lint = ["elvis"],
@@ -1257,7 +1279,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_elixir_family",
-    disabled = ["audit"],
     family_id = "elixir",
     format = ["mix_format"],
     lint = ["credo"],
@@ -1269,10 +1290,7 @@ quality_family(
 
 quality_family(
     name = "tool_override_perl_family",
-    disabled = [
-        "audit",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "perl",
     format = ["perltidy"],
     lint = ["perlcritic"],
@@ -1280,16 +1298,17 @@ quality_family(
 
 quality_family(
     name = "tool_override_swift_family",
-    disabled = ["audit"],
     family_id = "swift",
     format = ["swift_format"],
-    lint = ["swift_lint"],
+    lint = [
+        "swift_lint",
+        "swiftlint",
+    ],
     typecheck = ["swiftc"],
 )
 
 quality_family(
     name = "tool_override_zig_family",
-    disabled = ["audit"],
     family_id = "zig",
     format = ["zig_fmt"],
     lint = ["zig_ast_check"],
@@ -1298,7 +1317,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_julia_family",
-    disabled = ["audit"],
     family_id = "julia",
     format = ["julia_format"],
     lint = ["julialint"],
@@ -1307,7 +1325,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_php_family",
-    disabled = ["audit"],
     family_id = "php",
     format = ["prettier"],
     lint = ["phpcs"],
@@ -1316,10 +1333,7 @@ quality_family(
 
 quality_family(
     name = "tool_override_powershell_family",
-    disabled = [
-        "audit",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "powershell",
     format = ["psscriptanalyzer"],
     lint = ["psscriptanalyzer"],
@@ -1327,7 +1341,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_dart_family",
-    disabled = ["audit"],
     family_id = "dart",
     format = ["dart"],
     lint = ["dart"],
@@ -1336,7 +1349,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_lua_family",
-    disabled = ["audit"],
     family_id = "lua",
     format = ["stylua"],
     lint = ["selene"],
@@ -1345,7 +1357,6 @@ quality_family(
 
 quality_family(
     name = "tool_override_ruby_family",
-    disabled = ["audit"],
     family_id = "ruby",
     format = ["rubocop"],
     lint = ["rubocop"],
@@ -1574,6 +1585,16 @@ java_library(
 
 real_result_cases(name = "real_results")
 
+lua_typecheck_capture_test(
+    name = "luals_capture_test",
+    config = "shared",
+    contains = [
+        '"stdout":""',
+        "missing-global-doc",
+    ],
+    target = "//core/quality/testdata/luals_dirty:undocumented",
+)
+
 test_configs_test(name = "test_configs_test")
 
 quality_requirements_test(name = "quality_requirements_test")
@@ -1622,7 +1643,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"] + glob(
         ["*.bzl"],
         exclude = ["real_clean.bzl"],
@@ -1705,6 +1726,7 @@ quality_exec_key_rust_format_test(
     size = "small",
     runtime = ["rustc_driver"],
     target_under_test = ":fixture_upstream_rust",
+    unused = ["libcore-"],
 )
 
 quality_exec_key_rust_lint_test(
@@ -1777,7 +1799,7 @@ quality_exec_key_nix_lint_test(
 quality_exec_key_workspace_test(
     name = "quality_exec_key_starlark_test",
     size = "small",
-    target_under_test = "//core/quality/tests/fixtures/consumer_policy:corpus_starlark",
+    target_under_test = "//core/quality/tests/fixtures/consumer_policy:corpus_sources",
 )
 
 quality_exec_key_workspace_test(
@@ -2053,6 +2075,7 @@ module_srcs(
 
 write_source_files(
     name = "update_all_languages",
+    testonly = True,
     files = {"all_languages.bzl": "//core/modules:generated/all_languages.bzl"},
     visibility = ["//core/modules:__pkg__"],
 )
@@ -2061,27 +2084,6 @@ no_coverage_build_scripts_test(
     name = "runner_matrix_build_scripts_no_coverage_test",
     size = "small",
     target_under_test = ":matrix_gherkin_format_fail",
-)
-
-genrule(
-    name = "clippy_flags_generated",
-    srcs = ["//core/quality/configs/clippy:config.txt"],
-    outs = ["clippy_flags.gen.bzl"],
-    cmd_bash = """{
-echo '\"\"\"Clippy flags of the shipped config, generated from core/quality/configs/clippy.\"\"\"'
-echo
-echo 'visibility(\"private\")'
-echo
-echo 'CLIPPY_FLAGS = ['
-tr -d '\\r' < $(execpath //core/quality/configs/clippy:config.txt) | sed 's/.*/    "&",/'
-echo ']'
-} > $@""",
-)
-
-write_source_files(
-    name = "update_clippy_flags",
-    files = {"clippy_flags.bzl": ":clippy_flags_generated"},
-    visibility = ["//visibility:private"],
 )
 
 string_flag(

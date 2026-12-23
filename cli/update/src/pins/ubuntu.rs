@@ -1,4 +1,4 @@
-use super::{render, version_of};
+use super::{Newest, version_of};
 use crate::discover::Fetch;
 use alloc::collections::BTreeMap;
 use dx_error::DxError;
@@ -19,14 +19,18 @@ pub(super) fn suite(pins: &Value) -> Option<&str> {
     pins.get("suite").and_then(Value::as_str)
 }
 
-pub(super) fn latest(pins: &Value, suite: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
+pub(super) fn latest(pins: &Value, suite: &str, fetch: &dyn Fetch) -> Result<Newest, DxError> {
     let current = version_of(pins)?;
     let newest = newest_snapshot(suite, fetch)?;
     let moved = move_packages(pins, suite, &newest, fetch)?;
-    Ok(if moved.get("packages") == pins.get("packages") {
+    let version = if moved.get("packages") == pins.get("packages") {
         current.to_owned()
     } else {
         newest
+    };
+    Ok(Newest {
+        published: snapshot_day(&version),
+        version,
     })
 }
 
@@ -35,7 +39,7 @@ pub(super) fn rewrite(
     suite: &str,
     snapshot: &str,
     fetch: &dyn Fetch,
-) -> Result<Option<String>, DxError> {
+) -> Result<Option<Value>, DxError> {
     if version_of(pins)? == snapshot {
         return Ok(None);
     }
@@ -49,7 +53,7 @@ pub(super) fn rewrite(
     if let Some(version) = moved.get_mut("version") {
         *version = Value::String(snapshot.to_owned());
     }
-    render(&moved).map(Some)
+    Ok(Some(moved))
 }
 
 fn newest_snapshot(suite: &str, fetch: &dyn Fetch) -> Result<String, DxError> {
@@ -72,6 +76,12 @@ fn snapshot_id(date: &str) -> Option<String> {
         .position(|name| *name == month)?
         .checked_add(1)?;
     Some(format!("{year}{number:02}{day}T{}Z", time.replace(':', "")))
+}
+
+fn snapshot_day(snapshot: &str) -> Option<String> {
+    let (year, rest) = snapshot.split_at_checked(4)?;
+    let (month, day) = rest.get(..4)?.split_at_checked(2)?;
+    Some(format!("{year}-{month}-{day}"))
 }
 
 fn move_packages(
@@ -144,6 +154,7 @@ mod tests {
     use super::*;
     use crate::discover::Findings;
     use crate::pins;
+    use crate::pins::Rewritten;
 
     const PINS: &str = r#"{
   "packages": {
@@ -224,6 +235,10 @@ Description: foo
         pins::outdated("core/jammy/pins.json", text, "", "", fetch)
     }
 
+    fn rewrite(text: &str, snapshot: &str) -> Result<Option<Rewritten>, DxError> {
+        pins::rewrite("core/jammy/pins.json", text, None, snapshot, &archive)
+    }
+
     fn moved() -> String {
         PINS.replace("1.0-1_", "1.0-2_")
             .replace("main/f/foo", "main/f/foo-1")
@@ -239,6 +254,7 @@ Description: foo
         assert_eq!(found.candidates[0].package, "core/jammy/pins.json");
         assert_eq!(found.candidates[0].current, "20260301T000000Z");
         assert_eq!(found.candidates[0].latest, "20260406T090507Z");
+        assert_eq!(found.candidates[0].published.as_deref(), Some("2026-04-06"));
     }
 
     #[test]
@@ -257,24 +273,25 @@ Description: foo
 
     #[test]
     fn a_rewrite_moves_the_files_and_the_snapshot_together() {
-        let out = pins::rewrite(PINS, None, "20260406T090507Z", &archive).unwrap();
-        assert_eq!(out, Some(moved()));
+        let out = rewrite(PINS, "20260406T090507Z").unwrap().unwrap();
+        assert_eq!(out.text, moved());
         assert_eq!(
-            pins::rewrite(&moved(), None, "20260406T090507Z", &archive).unwrap(),
-            None
+            out.sources.to_string(),
+            "publisher checksum: linux_arm64, linux_x86_64"
         );
+        assert_eq!(rewrite(&moved(), "20260406T090507Z").unwrap(), None);
     }
 
     #[test]
     fn a_snapshot_that_has_not_happened_is_refused() {
-        let error = pins::rewrite(PINS, None, "20260406T090508Z", &archive).unwrap_err();
+        let error = rewrite(PINS, "20260406T090508Z").unwrap_err();
         assert!(error.to_string().contains("20260406T090507Z"), "{error}");
     }
 
     #[test]
     fn a_package_the_suite_dropped_is_named() {
         let gone = PINS.replace("libbar2\":", "libgone3\":");
-        let error = pins::rewrite(&gone, None, "20260406T090507Z", &archive).unwrap_err();
+        let error = rewrite(&gone, "20260406T090507Z").unwrap_err();
         assert!(error.to_string().contains("libgone3"), "{error}");
     }
 }

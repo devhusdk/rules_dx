@@ -18,7 +18,9 @@ rust_library(
         "src/init.rs",
         "src/init_files.rs",
         "src/lib.rs",
+        "src/pinned_lock.rs",
         "src/status.rs",
+        "src/status_environment.rs",
         "src/status_tools.rs",
         "src/status_unsupported.rs",
         "src/upgrade.rs",
@@ -39,10 +41,12 @@ rust_library(
         "//cli/families:dx_families",
         "//cli/generate:dx_generate",
         "//cli/generate:dx_shipped_configs",
+        "//cli/http:dx_http",
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
@@ -66,7 +70,9 @@ rust_test(
         "src/init.rs",
         "src/init_files.rs",
         "src/lib.rs",
+        "src/pinned_lock.rs",
         "src/status.rs",
+        "src/status_environment.rs",
         "src/status_tools.rs",
         "src/status_unsupported.rs",
         "src/test_support.rs",
@@ -96,11 +102,13 @@ rust_test(
         "//cli/families:dx_families",
         "//cli/generate:dx_generate",
         "//cli/generate:dx_shipped_configs",
+        "//cli/http:dx_http",
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
+        "//cli/path_resolve:dx_path_resolve",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
@@ -120,21 +128,16 @@ filegroup(
 )
 
 real_source_target(
-    name = "corpus_toml",
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 exports_files(
     ["Cargo.toml"],
     visibility = ["//visibility:public"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

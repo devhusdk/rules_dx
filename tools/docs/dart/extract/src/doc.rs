@@ -106,29 +106,21 @@ pub fn run(options: &DocOptions) -> Result<(), DartDocError> {
     let srcs = rows(&options.srcs)?;
     let plan = plan(&packages, &srcs, &options.own, &options.label)?;
     let scratch = Path::new(&options.scratch);
+    remove_scratch(scratch)?;
     let stage = scratch.join("stage");
     let result = stage_tree(&plan, &stage).and_then(|()| dart_doc(options, scratch, &stage));
-    let cleaned = empty_dir(scratch);
+    let cleaned = remove_scratch(scratch);
     result.and(cleaned)
 }
 
-fn empty_dir(dir: &Path) -> Result<(), DartDocError> {
-    let unread = |source| {
-        DartDocError::Io(PathIoError::Read {
+fn remove_scratch(dir: &Path) -> Result<(), DartDocError> {
+    match fs::remove_dir_all(dir) {
+        Err(source) if source.kind() != io::ErrorKind::NotFound => Err(DartDocError::Remove {
             path: dir.to_path_buf(),
             source,
-        })
-    };
-    for entry in fs::read_dir(dir).map_err(unread)? {
-        let path = entry.map_err(unread)?.path();
-        let removed = if path.is_dir() && !path.is_symlink() {
-            fs::remove_dir_all(&path)
-        } else {
-            fs::remove_file(&path)
-        };
-        removed.map_err(|source| DartDocError::Remove { path, source })?;
+        }),
+        Ok(()) | Err(_) => Ok(()),
     }
-    Ok(())
 }
 
 fn rows(path: &str) -> Result<Vec<(String, String)>, DartDocError> {

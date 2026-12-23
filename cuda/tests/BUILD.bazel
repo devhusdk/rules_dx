@@ -605,7 +605,7 @@ cc_toolchain_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -616,6 +616,7 @@ real_source_target(
         "runtime_tests.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
     visibility = ["//cuda:__pkg__"],
 )
 
@@ -628,13 +629,6 @@ cuda_runtime_tests(name = "runtime_test")
 cuda_license_gate_tests(
     name = "license_gate",
     size = "small",
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 cc_test(
@@ -741,6 +735,7 @@ dx_wrapper_contract_tests(
                         True,
                         "",
                         "",
+                        "",
                     ],
                 )),
                 "",
@@ -760,6 +755,7 @@ dx_wrapper_contract_tests(
                         False,
                         "",
                         "",
+                        "",
                     ],
                 )),
                 "",
@@ -774,6 +770,7 @@ dx_wrapper_contract_tests(
                     [
                         [],
                         False,
+                        "",
                         "",
                         "gcc",
                     ],
@@ -792,6 +789,7 @@ dx_wrapper_contract_tests(
                         False,
                         "",
                         "llvm",
+                        "",
                     ],
                 )),
                 "msvc",

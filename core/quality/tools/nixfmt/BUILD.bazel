@@ -1,9 +1,7 @@
-load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core:defs.bzl", "dx_lock_check")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
-load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
@@ -35,27 +33,8 @@ rust_test(
     ],
 )
 
-exec_tool(
-    name = "nixfmt_exec",
-    testonly = True,
-    target_compatible_with = only_on([
-        "//haskell/private/toolchain:cell_linux_arm64",
-        "//haskell/private/toolchain:cell_macos_arm64",
-    ]),
-    tool = "@haskell_nixfmt_hackage//:nixfmt-exe-nixfmt",
-)
-
-build_test(
-    name = "nixfmt_build_test",
-    target_compatible_with = only_on([
-        "//haskell/private/toolchain:cell_linux_arm64",
-        "//haskell/private/toolchain:cell_macos_arm64",
-    ]),
-    targets = [":nixfmt_exec"],
-)
-
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

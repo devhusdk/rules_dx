@@ -2,13 +2,15 @@ use super::RESOLVER_LOCKS;
 use super::lookup::{lock_of, manifest_of};
 use super::paths::root_match;
 use crate::AdoptError;
-use crate::module_pin::{read_error, read_if_exists, read_listed};
+use crate::module_pin::{parse_error, read_if_exists, read_listed};
+use dx_error::line_at;
 use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
-fn package_json(rel: &str, text: &str) -> Result<Value, AdoptError> {
-    serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(read_error(rel))
+pub(super) fn package_json(rel: &str, text: &str) -> Result<Value, AdoptError> {
+    serde_json::from_str(text.trim_start_matches('\u{feff}'))
+        .map_err(|error| parse_error(rel, Some(error.line()))(error))
 }
 
 pub(super) fn declares_dependency(root: &Path, rel: &str) -> Result<bool, AdoptError> {
@@ -51,10 +53,14 @@ pub fn unlocked_manifests(root: &Path) -> Result<Vec<&'static str>, AdoptError> 
         out.push(manifest_of("npm")?);
     }
     for ecosystem in RESOLVER_LOCKS {
-        if let Some(manifest) = root_match(root, manifest_of(ecosystem)?)
-            && root_match(root, lock_of(ecosystem)?).is_none()
-            && (ecosystem != "pub" || pubspec_declares_dependency(&root.join(manifest)))
-        {
+        let needs_lock = match root_match(root, manifest_of(ecosystem)?) {
+            Ok(Some(manifest)) => {
+                ecosystem != "pub" || pubspec_declares_dependency(&root.join(manifest))
+            }
+            Ok(None) => false,
+            Err(_) => true,
+        };
+        if needs_lock && matches!(root_match(root, lock_of(ecosystem)?), Ok(None)) {
             out.push(manifest_of(ecosystem)?);
         }
     }
@@ -69,7 +75,10 @@ fn wants_uv_lock(root: &Path) -> Result<bool, AdoptError> {
     let Some(text) = read_if_exists(root, manifest)? else {
         return Ok(false);
     };
-    let table = text.parse::<toml::Table>().map_err(read_error(manifest))?;
+    let table = text.parse::<toml::Table>().map_err(|error| {
+        let line = error.span().map(|span| line_at(&text, span.start));
+        parse_error(manifest, line)(error)
+    })?;
     let other = table
         .get("tool")
         .and_then(|tool| tool.as_table())

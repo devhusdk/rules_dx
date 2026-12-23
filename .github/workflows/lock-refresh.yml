@@ -18,41 +18,41 @@ env:
   GIT_CONFIG_VALUE_0: main
 
 jobs:
-  refresh:
-    name: refresh (open or update the lock pull request)
+  build:
+    name: build (refresh every lock)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
     env:
-      HAS_APP: ${{ secrets.DX_UPDATE_APP_ID != '' && secrets.DX_UPDATE_APP_PRIVATE_KEY != '' }}
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
       BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
-      BRANCH: locks/refresh
-      BASE: ${{ github.event.repository.default_branch }}
     steps:
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        id: app
-        if: env.HAS_APP == 'true'
-        with:
-          app-id: ${{ secrets.DX_UPDATE_APP_ID }}
-          private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Warn when the update App is not configured
-        if: env.HAS_APP != 'true'
-        run: bash tools/ci/maintenance/warn_app_missing.sh
       - uses: ./.github/actions/setup-bazel
         with:
           build-dx: true
       - name: Refresh every lock
         run: bash tools/ci/maintenance/refresh_locks.sh
-      - name: Open, update or close the lock pull request
+      - name: Make a patch of the changed locks
         env:
-          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: bash tools/ci/maintenance/lock_pull_request.sh
+          BASE: ${{ github.ref_name }}
+          UPDATES: ${{ runner.temp }}/updates
+        run: bash tools/ci/maintenance/export_locks.sh
+      - uses: ./.github/actions/upload-scanned
+        with:
+          name: updates
+          path: ${{ runner.temp }}/updates
+  publish:
+    name: publish
+    needs: [build]
+    if: ${{ github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/publish-updates.yml
+    secrets:
+      BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+      DX_UPDATE_APP_ID: ${{ secrets.DX_UPDATE_APP_ID }}
+      DX_UPDATE_APP_PRIVATE_KEY: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}

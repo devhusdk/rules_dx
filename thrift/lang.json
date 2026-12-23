@@ -20,9 +20,8 @@
     "pins.json"
   ],
   "quality": {
-    "bzl": "core/quality:families/thrift.bzl",
+    "bzl": "thrift/private/quality:thrift.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "thrift",

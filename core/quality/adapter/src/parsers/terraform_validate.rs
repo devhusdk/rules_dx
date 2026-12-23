@@ -1,6 +1,8 @@
 use std::path::Path;
 
-use super::common::{FileFinding, ParseError, as_text, code_name, finding, known_lexical};
+use super::common::{
+    FileFinding, ParseError, as_text, code_name, finding, json_position, known_lexical,
+};
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "terraform";
@@ -18,20 +20,6 @@ fn text_of(value: &serde_json::Value, key: &str) -> String {
         .unwrap_or_default()
         .trim()
         .to_owned()
-}
-
-fn position(value: Option<&serde_json::Value>) -> TextPosition {
-    let number = |key: &str| {
-        value
-            .and_then(|pos| pos.get(key))
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or(1)
-            .max(1)
-    };
-    TextPosition {
-        line: number("line"),
-        column: number("column"),
-    }
 }
 
 fn diagnostic(
@@ -67,11 +55,8 @@ fn diagnostic(
         .ok_or_else(|| ParseError::shape(TOOL, "range without filename"))?;
     let joined = dir.join(name);
     let file = known_lexical(TOOL, known, &joined.to_string_lossy())?;
-    let start = position(range.get("start"));
-    let end = range
-        .get("end")
-        .map(|end| position(Some(end)))
-        .filter(|end| (end.line, end.column) > (start.line, start.column));
+    let start = range.get("start").map_or(TextPosition::FILE, json_position);
+    let end = range.get("end").map(json_position);
     Ok(Diagnostic::Located(FileFinding {
         file: file.to_owned(),
         finding: Finding {
@@ -227,7 +212,7 @@ pub fn parse_terraform_validate(
                     "validate".to_owned(),
                     text,
                     ToolSeverity::Warning,
-                    TextPosition { line: 1, column: 1 },
+                    TextPosition::FILE,
                     ColumnEncoding::Scalars,
                 ));
             }

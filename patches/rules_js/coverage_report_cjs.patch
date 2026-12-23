@@ -1,4 +1,5 @@
 Upstream: held (aspect-build/rules_js)
+Why: `js_test` runs its coverage report generator as `coverage.cjs`, a copy of `coverage.js`, so node runs it as CommonJS even when a `package.json` with `"type": "module"` sits above it. That happens on Windows without symlinks, where the runfiles tree holds copies in the bindir and the root package's `package.json` is copied to the bindir root (upstream: held, aspect-build/rules_js)
 
 --- a/js/private/coverage/BUILD.bazel
 +++ b/js/private/coverage/BUILD.bazel

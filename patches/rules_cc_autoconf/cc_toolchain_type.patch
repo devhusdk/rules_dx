@@ -1,4 +1,5 @@
 Upstream: held (periareon/rules_cc_autoconf)
+Why: The compiler probes look up the C++ toolchain by the type that `use_cc_toolchain` of rules_cc declares, `@rules_cc//cc:toolchain_type` from Bazel 10 on, instead of always by `@bazel_tools//tools/cpp:toolchain_type` (held for periareon/rules_cc_autoconf)
 --- a/autoconf/private/autoconf_config.bzl
 +++ b/autoconf/private/autoconf_config.bzl
 @@ -4,6 +4,7 @@

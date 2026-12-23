@@ -13,7 +13,12 @@ const FORTITUDE_CHECK_TAIL: &[&str] = &[
 
 const DSCANNER_CHECK_ARGS: &[&str] = &["--styleCheck", "--errorFormat", DSCANNER_FORMAT];
 
+const ASCIIDOCTOR_CHECK_ARGS: &[&str] =
+    &["--out-file=-", "--failure-level=WARN", "--safe-mode=secure"];
+
 const TOPIARY_FIX_ARGS: &[&str] = &["--write"];
+
+const XML_CHECK_ARGS: &[&str] = &["quality_xml"];
 
 const JSONNETFMT_CHECK_ARGS: &[&str] = &["--test"];
 
@@ -30,6 +35,16 @@ const TYPSTYLE_FIX_ARGS: &[&str] = &["-i"];
 const LATEXINDENT_CHECK_ARGS: &[&str] = &["-k"];
 
 const LATEXINDENT_FIX_ARGS: &[&str] = &["-w"];
+
+const SWIFTLINT_ARGS: &[&str] = &[
+    "lint",
+    "--strict",
+    "--quiet",
+    "--no-cache",
+    "--disable-sourcekit",
+    "--reporter",
+    "json",
+];
 
 const ZIG_AST_CHECK_ARGS: &[&str] = &["ast-check", "--color", "off"];
 
@@ -61,6 +76,7 @@ const PERLTIDY_CHECK_ARGS: &[&str] = &[
 ];
 
 const PERLTIDY_FIX_ARGS: &[&str] = &[
+    "-nst",
     "-b",
     "-bext=/",
     "--standard-error-output",
@@ -110,7 +126,7 @@ pub fn dscanner_check(binary: &Path, files: &[&Path], config: &Path) -> Invocati
 
 #[must_use]
 pub fn xml_check(binary: &Path, files: &[&Path]) -> Invocation {
-    fixed(binary, &[], files, "")
+    fixed(binary, XML_CHECK_ARGS, files, "")
 }
 
 #[must_use]
@@ -124,7 +140,7 @@ pub fn topiary_fix(binary: &Path, files: &[&Path]) -> Invocation {
 }
 
 pub fn pkl_lsp_check(
-    lsp_check: &Path,
+    dx: &Path,
     java: &Path,
     jar: &Path,
     natives: &Path,
@@ -135,7 +151,8 @@ pub fn pkl_lsp_check(
     user_home.push(home);
     let classpath = std::env::join_paths([jar, natives])?;
     let mut argv = vec![
-        lsp_check.as_os_str().to_owned(),
+        dx.as_os_str().to_owned(),
+        OsString::from("lsp_check"),
         OsString::from("--language-id"),
         OsString::from("pkl"),
         OsString::from("--"),
@@ -173,6 +190,11 @@ pub fn tinymist_lint(binary: &Path, root: &Path, file: &Path) -> Invocation {
     head.push(root.as_os_str().to_owned());
     head.extend(TINYMIST_LINT_TAIL.iter().map(OsString::from));
     assemble(binary, head, &[file], "")
+}
+
+#[must_use]
+pub fn asciidoctor_check(binary: &Path, files: &[&Path]) -> Invocation {
+    fixed(binary, ASCIIDOCTOR_CHECK_ARGS, files, "")
 }
 
 #[must_use]
@@ -283,6 +305,11 @@ pub fn swift_lint(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invo
         files,
         "",
     )
+}
+
+#[must_use]
+pub fn swiftlint(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
+    optional_flag(binary, SWIFTLINT_ARGS, "--config", config, &[], files, "")
 }
 
 #[must_use]

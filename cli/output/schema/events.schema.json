@@ -81,7 +81,7 @@
           "const": 4
         },
         "minor": {
-          "const": 8
+          "const": 9
         }
       },
       "required": [
@@ -1217,6 +1217,13 @@
         "status": {
           "type": "integer"
         },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
         "excerpt": {
           "type": "string"
         },
@@ -1290,12 +1297,6 @@
         "hint": {
           "type": "string"
         },
-        "strength": {
-          "enum": [
-            "hard",
-            "advisory"
-          ]
-        },
         "line": {
           "type": "integer",
           "minimum": 0
@@ -1309,8 +1310,7 @@
         "before",
         "after",
         "path",
-        "hint",
-        "strength"
+        "hint"
       ],
       "additionalProperties": false
     },
@@ -1360,6 +1360,27 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "configuration": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "additionalProperties": false
           }
         }
       },
@@ -1905,8 +1926,7 @@
           "enum": [
             "lint",
             "format",
-            "typecheck",
-            "audit"
+            "typecheck"
           ]
         },
         "tools": {

@@ -318,12 +318,12 @@ def pipeline_unit_tests(name):
             ),
             expect_equal(
                 "upstream_tags keeps user tags in order and rewrites skip tags in place",
-                upstream_tags(["cpu:4", "no-format", "no-lint", "block-network", "no-typecheck", "no-audit"]),
-                ["cpu:4", "dx:no-format", "dx:no-lint", "block-network", "dx:no-typecheck", "dx:no-audit"],
+                upstream_tags(["cpu:4", "no-format", "no-lint", "block-network", "no-typecheck"]),
+                ["cpu:4", "dx:no-format", "dx:no-lint", "block-network", "dx:no-typecheck"],
             ),
             expect_equal(
                 "upstream_tags leaves no plain no-<capability> tag",
-                [tag for tag in upstream_tags(["no-audit", "no-format", "no-lint", "no-typecheck"]) if tag.startswith("no-")],
+                [tag for tag in upstream_tags(["no-format", "no-lint", "no-typecheck"]) if tag.startswith("no-")],
                 [],
             ),
             expect_equal(

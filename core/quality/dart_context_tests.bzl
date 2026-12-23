@@ -1,7 +1,7 @@
 """Unit tests for the Dart staging helpers."""
 
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":dart_context.bzl", "DART_ANALYZE", "DART_FORMAT", "dart_merge_packages", "dart_package_entries", "dart_pubspec_stub", "dart_pubspec_stubs")
+load(":dart_context.bzl", "DART_ANALYZE", "DART_FORMAT", "dart_config_packages", "dart_merge_packages", "dart_package_entry", "dart_pubspec_stubs")
 
 visibility(["//core/quality/tests"])
 
@@ -17,18 +17,28 @@ _PACKAGES = [
 
 _LINTS = _pkg("lints", "../dx_dart_deps+lints")
 
+def _entries(packages, mode):
+    return [json.decode(dart_package_entry(pkg)) for pkg in dart_config_packages(packages, mode)]
+
+def _stubs(packages):
+    return {stub.path: stub for stub in dart_pubspec_stubs(packages)}
+
 def dart_context_unit_tests(name):
     starlark_test(
         name = name,
         mode = "unit",
         checks = [
-            expect_equal("format lists in-repo packages only", [e["name"] for e in dart_package_entries(_PACKAGES, DART_FORMAT)], ["app", "lib_a"]),
-            expect_equal("format entry", dart_package_entries(_PACKAGES, DART_FORMAT)[0], {"languageVersion": "3.4", "name": "app", "packageUri": "lib/", "rootUri": "../"}),
-            expect_equal("analyze maps externals under _external", [e["rootUri"] for e in dart_package_entries(_PACKAGES, DART_ANALYZE)], ["../", "../_external/dx_dart_deps+collection", "../_external/repo/sub", "../pkgs/a"]),
-            expect_equal("missing language version is omitted", ["languageVersion" in e for e in dart_package_entries(_PACKAGES, DART_FORMAT) if e["name"] == "lib_a"], [False]),
-            expect_equal("stub lists sorted deps without itself", dart_pubspec_stub(_PACKAGES, "lib_a"), 'name: lib_a\nenvironment:\n  sdk: ">=3.0.0 <4.0.0"\ndependencies:\n  app: any\n  collection: any\n  sub: any\n'),
-            expect_equal("stub takes the package language version", '  sdk: "^3.4.0"' in dart_pubspec_stub(_PACKAGES, "app").split("\n"), True),
-            expect_equal("stubs sit at in-repo roots", [path for path, _ in dart_pubspec_stubs(_PACKAGES)], ["pubspec.yaml", "pkgs/a/pubspec.yaml"]),
-            expect_equal("config packages join the analyze entries", [e["name"] for e in dart_package_entries(dart_merge_packages(_PACKAGES, [_LINTS, _pkg("app", "")]), DART_ANALYZE)], ["app", "collection", "lints", "sub", "lib_a"]),
+            expect_equal("format lists in-repo packages only", [e["name"] for e in _entries(_PACKAGES, DART_FORMAT)], ["app", "lib_a"]),
+            expect_equal("format entry", _entries(_PACKAGES, DART_FORMAT)[0], {"languageVersion": "3.4", "name": "app", "packageUri": "lib/", "rootUri": "../"}),
+            expect_equal("analyze maps externals under _external", [e["rootUri"] for e in _entries(_PACKAGES, DART_ANALYZE)], ["../", "../_external/dx_dart_deps+collection", "../_external/repo/sub", "../pkgs/a"]),
+            expect_equal("missing language version is omitted", ["languageVersion" in e for e in _entries(_PACKAGES, DART_FORMAT) if e["name"] == "lib_a"], [False]),
+            expect_equal("an unnamed package gets a name of its own", [e["name"] for e in _entries([_pkg("", "pkgs/b"), _pkg("lib_a", "pkgs/a")], DART_FORMAT)], ["lib_a", "dx_package_1"]),
+            expect_equal("the first package at a root is listed", [e["name"] for e in _entries([_pkg("lib_a", "pkgs/a"), _pkg("lib_b", "pkgs/a")], DART_FORMAT)], ["lib_a"]),
+            expect_equal("a stub names its own package, then the others sorted", _stubs([_LINTS, _pkg("", "pkgs/b")] + _PACKAGES + _PACKAGES)["pkgs/a/pubspec.yaml"].own_name_first.to_list(), ["lib_a", "app", "collection", "lints", "sub"]),
+            expect_equal("the stub of an only package has no dependencies", _stubs([_pkg("app", "")])["pubspec.yaml"].own_name_first, None),
+            expect_equal("a stub without a language version takes any Dart 3", _stubs(_PACKAGES)["pkgs/a/pubspec.yaml"].header, 'name: lib_a\nenvironment:\n  sdk: ">=3.0.0 <4.0.0"'),
+            expect_equal("a stub takes the package language version", _stubs(_PACKAGES)["pubspec.yaml"].header, 'name: app\nenvironment:\n  sdk: "^3.4.0"'),
+            expect_equal("stubs sit at in-repo roots", [stub.path for stub in dart_pubspec_stubs(_PACKAGES)], ["pubspec.yaml", "pkgs/a/pubspec.yaml"]),
+            expect_equal("config packages join the analyze entries", [e["name"] for e in _entries(dart_merge_packages(_PACKAGES, [_LINTS, _pkg("app", "")]), DART_ANALYZE)], ["app", "collection", "lints", "sub", "lib_a"]),
         ],
     )

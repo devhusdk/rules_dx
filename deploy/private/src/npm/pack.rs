@@ -1,7 +1,8 @@
+use super::error::NpmError;
 use super::manifest_name;
 use super::policy::{npm_access_error, npm_provenance_error};
 use crate::Env;
-use crate::archive::{LISTING_LIMITS, basename, tar_archive};
+use crate::archive::{LISTING_LIMITS, archive_read_member, basename, tar_archive};
 use crate::config::stderr_line;
 use crate::stage::{package_relative_paths, resolve_runfile};
 use alloc::collections::BTreeMap;
@@ -40,6 +41,21 @@ pub(crate) fn npm_tar_members(tgz_path: &Path) -> io::Result<Vec<String>> {
         },
     )?;
     Ok(members)
+}
+
+pub(super) fn npm_manifest_version(manifest: &serde_json::Value) -> String {
+    manifest
+        .get("version")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .to_owned()
+}
+
+pub(super) fn npm_pack_version(tgz_path: &Path) -> Result<String, NpmError> {
+    let body = archive_read_member(tgz_path, &format!("package/{}", manifest_name()))
+        .map_err(NpmError::ManifestRead)?;
+    let manifest = serde_json::from_slice(&body).map_err(NpmError::ManifestJson)?;
+    Ok(npm_manifest_version(&manifest))
 }
 
 pub(super) fn parse_npm_feed(body: &str) -> io::Result<NpmFeed> {

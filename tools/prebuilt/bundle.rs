@@ -181,27 +181,15 @@ fn add_path(
     entry: &str,
     path: &Path,
 ) -> Result<(), String> {
-    let failed = |err: io::Error| format!("{}: {err}", path.display());
-    if fs::metadata(path).map_err(failed)?.is_dir() {
-        let mut names = fs::read_dir(path)
-            .map_err(failed)?
-            .map(|child| child.map(|child| child.file_name()))
-            .collect::<Result<Vec<_>, _>>()
+    let files = dx_tool_sys::tree::files_as(entry, path).map_err(|err| err.to_string())?;
+    for (name, file) in files {
+        let failed = |err: io::Error| format!("{}: {err}", file.display());
+        let mut opened = fs::File::open(&file).map_err(failed)?;
+        let size = opened.metadata().map_err(failed)?.len();
+        tar.add_file_from(&name, size, &mut opened, 0o644)
             .map_err(failed)?;
-        names.sort();
-        for name in names {
-            add_path(
-                tar,
-                &format!("{entry}/{}", name.to_string_lossy()),
-                &path.join(&name),
-            )?;
-        }
-        return Ok(());
     }
-    let mut file = fs::File::open(path).map_err(failed)?;
-    let size = file.metadata().map_err(failed)?.len();
-    tar.add_file_from(entry, size, &mut file, 0o644)
-        .map_err(failed)
+    Ok(())
 }
 
 fn tar_gz(members: &Members, root: &str) -> Result<Vec<u8>, String> {
@@ -467,15 +455,18 @@ mod tests {
     }
 
     #[test]
-    fn a_line_of_unknown_kind_or_shape_is_an_error() {
-        assert_eq!(
-            parse("frobnicate\tx\ty").map(|_| ()),
-            Err("bad line: frobnicate\tx\ty".to_owned())
-        );
-        assert_eq!(
-            parse("source\tx").map(|_| ()),
-            Err("bad line: source\tx".to_owned())
-        );
+    fn a_bad_line_or_a_member_named_twice_is_an_error() {
+        for (list, want) in [
+            ("frobnicate\tx\ty", "bad line: frobnicate\tx\ty"),
+            ("source\tx", "bad line: source\tx"),
+            ("source\tr/a.c\tx\nsource\tr/a.c\ty", "r/a.c is named twice"),
+            (
+                "text\tr/LICENSE\tx\ntext\tr/LICENSE\ty",
+                "r/LICENSE is named twice",
+            ),
+        ] {
+            assert_eq!(parse(list).map(|_| ()), Err(want.to_owned()));
+        }
     }
 
     #[test]

@@ -53,7 +53,9 @@ def _clean_report(producer, capability, stages):
 
 def _runner_matrix_test_impl(ctx):
     harness = ctx.executable._harness
-    runner = ctx.executable._runner
+    upstream_only = all([_request_stage(s)["tool"] in ctx.attr.upstream_tools for s in ctx.attr.stages])
+    runner_target = ctx.attr._upstream_runner if upstream_only else ctx.attr._runner
+    runner = runner_target[DefaultInfo].files_to_run.executable
     printer = ctx.executable._printer
 
     staged = {}
@@ -86,7 +88,7 @@ def _runner_matrix_test_impl(ctx):
             fail("runner_matrix_test: rustfmt_from_toolchain with an explicit rustfmt binary")
         _clippy_driver, rustfmt = rust_toolchain_tools(ctx)
         tools["rustfmt"] = rustfmt
-        tool_runtime = rust_toolchain_runtime_files(ctx)
+        tool_runtime = rust_toolchain_runtime_files(ctx, "rustfmt")
 
     tool_files = []
     for i, tool in enumerate(ctx.attr.toolfile_tools):
@@ -202,7 +204,7 @@ def _runner_matrix_test_impl(ctx):
     for i, name in enumerate(ctx.attr.tool_names):
         if JavaInfo in ctx.attr.tool_binaries[i]:
             launcher_env.append({"key": "RUNFILES_DIR", "tool": name, "value": "$TEST_SRCDIR"})
-    for launcher in ["eslint", "gplint", "graphql_eslint", "prettier", "redocly", "remark", "stylelint"]:
+    for launcher in ["asciidoctor", "eslint", "gplint", "graphql_eslint", "prettier", "redocly", "remark", "stylelint"]:
         if launcher in tools:
             launcher_env.append({"key": "JS_BINARY__NO_CD_BINDIR", "tool": launcher, "value": "1"})
     for entry in ctx.attr.tool_env:
@@ -282,7 +284,7 @@ def _runner_matrix_test_impl(ctx):
         ctx.attr.toolfile_group_srcs +
         ctx.attr.config_files +
         ctx.attr.upstream_srcs +
-        [ctx.attr._runner, ctx.attr._printer, ctx.attr._harness]
+        [runner_target, ctx.attr._printer, ctx.attr._harness]
     ):
         if DefaultInfo in target:
             runfiles = runfiles.merge(target[DefaultInfo].default_runfiles)
@@ -387,9 +389,15 @@ _runner_matrix_test = rule(
             doc = "Files written, by relative path, into the directory the runner's scratch dirs live under.",
         ),
         "_runner": attr.label(
+            default = "//core/quality/runner:matrix_runner",
+            executable = True,
+            cfg = config.exec(exec_group = "test"),
+        ),
+        "_upstream_runner": attr.label(
             default = "//core/quality/runner:quality_runner",
             executable = True,
             cfg = config.exec(exec_group = "test"),
+            doc = "Runs a case whose stages all read upstream diagnostics.",
         ),
         "_printer": attr.label(
             default = "//core/quality/result:print_result",
@@ -551,7 +559,7 @@ def runner_matrix_suite(name, cases, extra_cases = []):
             size = matrix_case_size(case),
             tags = ["no-coverage", "block-network"],
             target_compatible_with = compatible(case),
-            **forwarded
+            **forwarded,
         )
         tests.append(":" + case["name"])
     if goldens:

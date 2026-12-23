@@ -1,0 +1,49 @@
+Upstream: none (rules_dx only: --warn-overwrite=yes counts as an error, Julia only prints a warning)
+diff -ruN a/julia/private/entrypoint.jl b/julia/private/entrypoint.jl
+--- a/julia/private/entrypoint.jl
++++ b/julia/private/entrypoint.jl
+@@ -240,6 +240,35 @@
+     return main_full_path, include_paths
+ end
+ 
++function was_overwritten(method, start)
++    for found in Base._methods_by_ftype(method.sig, -1, Base.get_world_counter())
++        after = found.method
++        after.sig == method.sig && after.primary_world > start || continue
++        before = Base._methods_by_ftype(method.sig, -1, after.primary_world - 1)
++        return any(match -> match.method === method, before)
++    end
++    return false
++end
++
++function fail_on_overwritten_methods()
++    Base.JLOptions().warn_overwrite == 1 || return
++    start = Base.get_world_counter()
++    atexit() do code
++        overwritten = Method[]
++        Base.visit(Core.methodtable) do method
++            method isa Method &&
++                method.dispatch_status == 0 &&
++                was_overwritten(method, start) &&
++                push!(overwritten, method)
++        end
++        isempty(overwritten) && return
++        for method in overwritten
++            println(stderr, "ERROR: Method overwritten: ", method)
++        end
++        code == 0 && exit(1)
++    end
++end
++
+ end
+ 
+ # Run initialization and get the main script path and include paths
+@@ -252,6 +281,8 @@
+ RULES_JULIA_ORIGINAL_PROGRAM_FILE = PROGRAM_FILE
+ Core.eval(Base, :(PROGRAM_FILE = $RULES_JULIA_PROGRAM_FILE))
+ 
++RulesJuliaInit.fail_on_overwritten_methods()
++
+ # `include` is run through `invokelatest` so that the script's top-level
+ # expressions each observe the bindings defined before them. Wrapping the
+ # include in a single `try` expression pins the world age and, on Julia 1.12,

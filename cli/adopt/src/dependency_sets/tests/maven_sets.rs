@@ -50,7 +50,7 @@ fn hub_detail(result: Result<(), DependencySetsError>) -> String {
             detail,
             name: _name,
             repository: _repository,
-        }) => detail,
+        }) => detail.to_string(),
         other => panic!("expected UnsupportedMavenHub, got {other:?}"),
     }
 }

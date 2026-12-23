@@ -1,3 +1,4 @@
+use crate::profile_report;
 use crate::test_support::Harness;
 use dx_cli_testing::invocation;
 use dx_error::code::ErrorCode;
@@ -12,7 +13,7 @@ use std::process;
 #[test]
 fn profile_passes_the_trace_flag_and_reports_json_and_text() {
     let harness = Harness::new("build-profile");
-    let dir = harness.workspace.join(".dx").join("local").join("timings");
+    let dir = profile_report::dir(&harness.workspace);
     fs::create_dir_all(&dir).expect("dir");
     let id = plan::run_id(process::id(), 0, &harness.temp);
     let trace = dir.join(format!("{id}.json.gz"));
@@ -61,7 +62,7 @@ fn profile_passes_the_trace_flag_and_reports_json_and_text() {
 #[test]
 fn profile_reports_json_and_text_from_the_trace() {
     let harness = Harness::new("build-profile-report");
-    let dir = harness.workspace.join(".dx").join("local").join("timings");
+    let dir = profile_report::dir(&harness.workspace);
     fs::create_dir_all(&dir).expect("dir");
     let trace = dir.join("1.json.gz");
     let json =
@@ -119,7 +120,7 @@ fn profile_reports_json_and_text_from_the_trace() {
 fn a_trace_directory_that_cannot_be_made_stops_before_bazel() {
     for words in [["build", "--timings"], ["run", "--timings"]] {
         let harness = Harness::new("timings-no-dir");
-        harness.write_source(".dx/local/timings", "a file");
+        harness.write_source(".cache/dx/timings", "a file");
         let text = harness.probe_with(&invocation(&[words[0], words[1], "//app:bin"]), &[]);
         assert_ne!(text.code, 0i32);
         assert!(text.argv.is_empty(), "{:?}", text.argv);

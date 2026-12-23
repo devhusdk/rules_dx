@@ -407,7 +407,7 @@ fn wait_for_file(run: &mut Run, path: &Path) {
 
 fn recorded_groups(run: &Run) -> Vec<i32> {
     let prefix = format!("{}-", run.child.id());
-    fs::read_dir(run.dir().join("ws/.dx/local/leases/process-groups"))
+    fs::read_dir(run.dir().join("ws/.cache/dx/leases/process-groups"))
         .into_iter()
         .flatten()
         .flatten()
@@ -423,7 +423,7 @@ fn wait_for_lease(run: &mut Run, pgid: i32) {
         "no lease records group {pgid} while it runs\n{}",
         run.context()
     );
-    let groups = run.dir().join("ws/.dx/local/leases/process-groups/group");
+    let groups = run.dir().join("ws/.cache/dx/leases/process-groups/group");
     run_until(
         run,
         &groups,
@@ -709,7 +709,7 @@ fn the_next_run_stops_what_a_killed_dx_left_behind_from_a_query() {
             String::from_utf8_lossy(&next.stderr),
             fs::read_to_string(
                 run.dir()
-                    .join("ws/.dx/local/leases/process-groups/reaped.log")
+                    .join("ws/.cache/dx/leases/process-groups/reaped.log")
             )
             .unwrap_or_default()
         );
@@ -769,7 +769,7 @@ fn the_next_run_stops_what_a_killed_dx_left_behind() {
             String::from_utf8_lossy(&next.stderr),
             fs::read_to_string(
                 run.dir()
-                    .join("ws/.dx/local/leases/process-groups/reaped.log")
+                    .join("ws/.cache/dx/leases/process-groups/reaped.log")
             )
             .unwrap_or_default()
         );

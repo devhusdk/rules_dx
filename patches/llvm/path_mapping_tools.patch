@@ -1,9 +1,10 @@
 Upstream: hermeticbuild/hermetic-llvm#1076
+Why: Compiles in the staged runtime toolchains (compiler-rt, libunwind, libc++, libc++abi, and the stage0 glibc `c_nonshared` and `Scrt1.o`, MinGW CRT and wasi-libc objects) use `clang` and `clang++` tools tagged `supports-path-mapping` for the C, C++, Objective-C, Objective-C++, assembly and CLIF match actions, every action of those toolchains that reads module maps; MSVC (`clang-cl`) and wasi component runtime builds stay unmapped. Under `--experimental_output_paths=strip`, a staged compile whose arguments and inputs differ only by configuration directory gets the same cache key in each configuration, so moving the runtime configuration no longer reruns it. With every module map reader tagged, the rules_cc `module_map_path_mapping.patch` path maps the libc++ and libc++abi module maps too, so those compiles hit as well. The toolchain's own module map of the system headers is path mapped for the same toolchains, so compiles with generated musl, MinGW, wasi or libc++ headers hit too. Header parsing, header module, linkstamp and LTO backend actions, archives and links of the staged toolchains stay unmapped (upstream: hermeticbuild/hermetic-llvm#1076)
 
 diff --git a/runtimes/module_map.bzl b/runtimes/module_map.bzl
 --- a/runtimes/module_map.bzl
 +++ b/runtimes/module_map.bzl
-@@ -54,6 +54,8 @@
+@@ -54,6 +54,8 @@ def _module_map_impl(ctx):
      write_kwargs = {}
      if bazel_features.rules.write_action_has_mnemonic:
          write_kwargs["mnemonic"] = "CppModuleMap"
@@ -12,7 +13,7 @@ diff --git a/runtimes/module_map.bzl b/runtimes/module_map.bzl
  
      ctx.actions.write(
          output = module_map,
-@@ -81,6 +83,11 @@
+@@ -81,6 +83,11 @@ module_map = rule(
              cfg = "exec",
              executable = True,
          ),
@@ -24,10 +25,31 @@ diff --git a/runtimes/module_map.bzl b/runtimes/module_map.bzl
      },
  )
  
+diff --git a/toolchain/BUILD.bazel b/toolchain/BUILD.bazel
+--- a/toolchain/BUILD.bazel
++++ b/toolchain/BUILD.bazel
+@@ -649,6 +649,17 @@ cc_action_type_set(
+     visibility = ["//visibility:public"],
+ )
+ 
++cc_action_type_set(
++    name = "unmapped_staged_cpp_compile_actions",
++    actions = [":cpp_compile_actions_without_header_parsing"],
++    excludes = [
++        "@rules_cc//cc/toolchains/actions:clif_match",
++        "@rules_cc//cc/toolchains/actions:cpp_compile",
++        "@rules_cc//cc/toolchains/actions:objcpp_compile",
++    ],
++    visibility = ["//visibility:public"],
++)
++
+ declare_cc_toolchains()
+ 
+ declare_toolchains()
 diff --git a/toolchain/llvm/llvm.bzl b/toolchain/llvm/llvm.bzl
 --- a/toolchain/llvm/llvm.bzl
 +++ b/toolchain/llvm/llvm.bzl
-@@ -132,6 +132,19 @@
+@@ -156,6 +156,19 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo =
      BASE_TOOLS = TOOLS_WITHOUT_LINKER | {
          "@rules_cc//cc/toolchains/actions:link_actions": ":lld",
      }
@@ -47,7 +69,7 @@ diff --git a/toolchain/llvm/llvm.bzl b/toolchain/llvm/llvm.bzl
      UEFI_TOOLS_WITHOUT_LINKER = TOOLS_WITHOUT_LINKER | {
          "@rules_cc//cc/toolchains/actions:assembly_actions": ":uefi-clang",
          "@rules_cc//cc/toolchains/actions:c_compile": ":uefi-clang",
-@@ -230,7 +243,7 @@
+@@ -254,7 +267,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo =
  
      cc_tool_map(
          name = "staged_default_tools",
@@ -56,7 +78,7 @@ diff --git a/toolchain/llvm/llvm.bzl b/toolchain/llvm/llvm.bzl
              "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-ar",
          },
          visibility = ["//visibility:public"],
-@@ -238,7 +251,7 @@
+@@ -262,7 +275,7 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo =
  
      cc_tool_map(
          name = "staged_tools_with_libtool",
@@ -65,10 +87,11 @@ diff --git a/toolchain/llvm/llvm.bzl b/toolchain/llvm/llvm.bzl
              "@rules_cc//cc/toolchains/actions:ar_actions": ":llvm-libtool-darwin",
          },
          visibility = ["//visibility:public"],
-@@ -327,6 +340,28 @@
+@@ -350,6 +363,28 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo =
+         allowlist_include_directories = builtin_resource_allowlist_directories,
      )
  
-     cc_tool(
++    cc_tool(
 +        name = "path_mapped_clang",
 +        src = "bin/clang" + suffix,
 +        data = [
@@ -90,11 +113,10 @@ diff --git a/toolchain/llvm/llvm.bzl b/toolchain/llvm/llvm.bzl
 +        tags = ["supports-path-mapping"],
 +    )
 +
-+    cc_tool(
+     cc_tool(
          name = "clang-cl",
          src = "bin/clang-cl" + suffix,
-         data = [
-@@ -581,5 +616,15 @@
+@@ -626,5 +661,15 @@ def declare_llvm_targets(*, exec_os, exec_cpu, suffix = "", resource_dir_repo =
              "@llvm//toolchain:runtimes_all": "@llvm//tools/internal:module-map-generator",
              "//conditions:default": None,
          }),
@@ -110,24 +132,3 @@ diff --git a/toolchain/llvm/llvm.bzl b/toolchain/llvm/llvm.bzl
 +        }),
          visibility = ["//visibility:public"],
      )
-diff --git a/toolchain/BUILD.bazel b/toolchain/BUILD.bazel
---- a/toolchain/BUILD.bazel
-+++ b/toolchain/BUILD.bazel
-@@ -654,6 +654,17 @@
-     visibility = ["//visibility:public"],
- )
- 
-+cc_action_type_set(
-+    name = "unmapped_staged_cpp_compile_actions",
-+    actions = [":cpp_compile_actions_without_header_parsing"],
-+    excludes = [
-+        "@rules_cc//cc/toolchains/actions:clif_match",
-+        "@rules_cc//cc/toolchains/actions:cpp_compile",
-+        "@rules_cc//cc/toolchains/actions:objcpp_compile",
-+    ],
-+    visibility = ["//visibility:public"],
-+)
-+
- declare_toolchains()
- 
- declare_bootstrap_toolchains()

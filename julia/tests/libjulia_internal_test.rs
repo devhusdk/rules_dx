@@ -201,7 +201,12 @@ mod tests {
         dx_testing::rlocation(&rel).unwrap_or_else(|error| panic!("runfile {rel}: {error}"))
     }
 
-    fn package_image(root: &Path, heap_target_increment: &str) -> (u64, Vec<Vec<u8>>) {
+    fn package_image(
+        root: &Path,
+        package: &str,
+        heap_target_increment: &str,
+        ticks: &str,
+    ) -> (u64, Vec<Vec<u8>>) {
         let rel = env::var("DX_PACKAGE_IMAGE").expect("DX_PACKAGE_IMAGE must be set");
         let driver = dx_testing::resolve_runfiles(&rel);
         let run = dx_testing::run(
@@ -210,31 +215,42 @@ mod tests {
                 "--startup-file=no",
                 &driver.to_string_lossy(),
                 &root.to_string_lossy(),
+                package,
                 heap_target_increment,
             ],
-            &[],
+            &[("DX_TICKS", ticks)],
         )
         .expect("spawn julia");
         assert!(run.status.success(), "julia failed: {}", run.stderr);
         let mut lines = run.stdout.lines();
-        let collections = lines
+        let measured = lines
             .next()
             .and_then(|line| line.parse().ok())
-            .unwrap_or_else(|| panic!("collection count first, stdout: {}", run.stdout));
+            .unwrap_or_else(|| panic!("package's number first, stdout: {}", run.stdout));
         let images = lines
             .map(|path| fs::read(path).unwrap_or_else(|error| panic!("read {path}: {error}")))
             .collect();
-        (collections, images)
+        (measured, images)
     }
 
     #[test]
     fn package_images_do_not_depend_on_when_the_collector_runs() {
         let scratch = dx_test_scratch::tempdir("package_image");
-        let (few, rare) = package_image(scratch.path(), "4M");
-        let (many, frequent) = package_image(scratch.path(), "1M");
+        let (few, rare) = package_image(scratch.path(), "Churn", "4M", "0");
+        let (many, frequent) = package_image(scratch.path(), "Churn", "1M", "0");
         assert!(few < many, "collections: {few} at 4M, {many} at 1M");
         assert!(!rare.is_empty(), "no package image written");
         assert!(rare == frequent, "package images differ");
+    }
+
+    #[test]
+    fn package_images_do_not_depend_on_times_or_old_memory() {
+        let scratch = dx_test_scratch::tempdir("package_image");
+        let (short_box, short) = package_image(scratch.path(), "Leftover", "4M", "0200");
+        let (long_box, long) = package_image(scratch.path(), "Leftover", "4M", "4095");
+        assert_eq!(short_box, long_box, "bytes allocated to box a UInt64");
+        assert!(!short.is_empty(), "no package image written");
+        assert!(short == long, "package images differ");
     }
 
     #[test]

@@ -40,6 +40,7 @@ pub fn outdated(
                 continue;
             };
             let error = |reason: String| LookupError {
+                location: None,
                 package: package.clone(),
                 reason,
                 set: set.to_owned(),
@@ -79,7 +80,7 @@ pub fn outdated(
     found
 }
 
-fn name(location: &str) -> String {
+pub(crate) fn name(location: &str) -> String {
     let url = location.trim().trim_end_matches('/');
     let bare_url = url.strip_suffix(".git").unwrap_or(url);
     let plain_url = bare_url

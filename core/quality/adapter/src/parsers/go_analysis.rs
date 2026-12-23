@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use super::common::{FileFinding, ParseError, known, require_findings};
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use super::common::{FileFinding, ParseError, finding, known, require_findings, unplaced};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
@@ -20,12 +20,17 @@ struct Diagnostic {
 
 type Report = BTreeMap<String, BTreeMap<String, Analyzer>>;
 
-fn split_posn(posn: &str) -> Option<(&str, u64, u64)> {
-    let mut parts = posn.rsplitn(3, ':');
-    let column = parts.next()?.parse().ok()?;
-    let line = parts.next()?.parse().ok()?;
-    let file = parts.next()?;
-    (line > 0 && column > 0 && !file.is_empty()).then_some((file, line, column))
+fn split_posn(posn: &str) -> (&str, TextPosition) {
+    fn numbered(text: &str) -> Option<(&str, u64)> {
+        let (rest, number) = text.rsplit_once(':')?;
+        Some((rest, number.parse().ok()?))
+    }
+    let Some((rest, last)) = numbered(posn) else {
+        return (posn, TextPosition::FILE);
+    };
+    let (file, line, column) =
+        numbered(rest).map_or((rest, last, 0), |(file, line)| (file, line, last));
+    (file, TextPosition { column, line })
 }
 
 #[inline]
@@ -74,26 +79,19 @@ fn parse_report(
                     Analyzer::Diagnostics(diagnostics) => diagnostics,
                 };
                 for diagnostic in diagnostics {
-                    let Some((path, line, column)) = split_posn(&diagnostic.posn) else {
-                        return Err(ParseError::shape(
+                    let (path, start) = split_posn(&diagnostic.posn);
+                    findings.push(if matches!(path, "" | "-") {
+                        unplaced(tool, files, analyzer.clone(), diagnostic.message, severity)?
+                    } else {
+                        finding(
                             tool,
-                            format!("malformed position: {}", diagnostic.posn),
-                        ));
-                    };
-                    let file = known(tool, files, path)?;
-                    findings.push(FileFinding {
-                        file: file.to_owned(),
-                        finding: Finding {
-                            tool_id: tool.to_owned(),
-                            rule_id: analyzer.clone(),
-                            message: diagnostic.message,
+                            known(tool, files, path)?,
+                            analyzer.clone(),
+                            diagnostic.message,
                             severity,
-                            start: TextPosition { column, line },
-                            end: None,
-                            suggestions: Vec::new(),
-                            encoding: ColumnEncoding::Utf8,
-                            related: Vec::new(),
-                        },
+                            start,
+                            ColumnEncoding::Utf8,
+                        )
                     });
                 }
             }
@@ -159,15 +157,31 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unknown_files_bad_positions_and_bad_json() {
+    fn reads_every_form_of_a_go_position() {
+        for (posn, file, line, column) in [
+            ("go/b.go:7:2", "go/b.go", 7, 2),
+            ("go/b.go:7", "go/b.go", 7, 0),
+            ("go/b.go", "go/b.go", 0, 0),
+            ("-", "go/a.go", 0, 0),
+            ("", "go/a.go", 0, 0),
+        ] {
+            let out = format!(r#"{{"p":{{"x":[{{"posn":"{posn}","message":"m"}}]}}}}"#);
+            let files = ["go/a.go", "go/b.go"];
+            let findings =
+                parse_go_analysis("govet", out.as_bytes(), Some(0i32), &files).expect(posn);
+            assert_eq!(findings[0].file, file, "{posn}");
+            assert_eq!(
+                findings[0].finding.start,
+                TextPosition { column, line },
+                "{posn}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_unknown_files_and_bad_json() {
         assert!(
             parse_go_analysis("govet", DIRTY.as_bytes(), Some(0i32), &["other.go"])
-                .err()
-                .is_some()
-        );
-        let bad = br#"{"p":{"x":[{"posn":"nope","message":"m"}]}}"#;
-        assert!(
-            parse_go_analysis("govet", bad, Some(0i32), &["nope"])
                 .err()
                 .is_some()
         );

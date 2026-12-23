@@ -1,4 +1,5 @@
 Upstream: held (jmillikin/rules_m4)
+Why: `m4_repository` drops the `pure` attribute from GNU M4's void signal handler, which clang warns that it ignores (held for jmillikin/rules_m4)
 --- a/m4/rules/m4_repository.bzl
 +++ b/m4/rules/m4_repository.bzl
 @@ -161,6 +161,11 @@

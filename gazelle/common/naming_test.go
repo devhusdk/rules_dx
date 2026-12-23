@@ -1,6 +1,7 @@
 package common
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/bazelbuild/bazel-gazelle/config"
@@ -108,6 +109,19 @@ func TestClassIdentity(t *testing.T) {
 	for _, tc := range cases {
 		if got := ClassIdentity(tc.in, tc.exts); got != tc.want {
 			t.Errorf("ClassIdentity(%q, %v) = %q, want %q", tc.in, tc.exts, got, tc.want)
+		}
+	}
+}
+
+func TestUnionStrings(t *testing.T) {
+	for _, tc := range []struct{ a, b, want []string }{
+		{nil, nil, nil},
+		{[]string{"b", "a"}, nil, []string{"a", "b"}},
+		{nil, []string{"a", "a"}, []string{"a"}},
+		{[]string{"b", "a", "a"}, []string{"c", "a"}, []string{"a", "b", "c"}},
+	} {
+		if got := UnionStrings(tc.a, tc.b); !slices.Equal(got, tc.want) {
+			t.Errorf("UnionStrings(%q, %q) = %q, want %q", tc.a, tc.b, got, tc.want)
 		}
 	}
 }

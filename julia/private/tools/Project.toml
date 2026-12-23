@@ -1,10 +1,17 @@
-name = "format"
+name = "dx_julia_tools"
 version = "0.0.1"
 
 [deps]
+CoverageTools = "c36e975a-824b-4404-a568-ef97ca766997"
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
 JuliaFormatter = "98e50ef6-434e-11e9-1051-2b60c6c9e899"
+JuliaWorkspaces = "e554591c-7f10-434f-9f27-2097f62a04fd"
 Preferences = "21216c6a-2e73-6563-6e65-726566657250"
 
 [compat]
-JuliaFormatter = "=2.2.0"
-Preferences = "=1.5.0"
+CoverageTools = "=1.4.2"
+Documenter = "1"
+JuliaFormatter = "=2.14.12"
+JuliaWorkspaces = "=13.5.0"
+Preferences = "=1.6.1"

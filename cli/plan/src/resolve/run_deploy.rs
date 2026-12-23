@@ -539,7 +539,10 @@ const RELEASE_DEPLOYMENTS: &str = "release deployments";
 #[must_use]
 #[inline]
 pub fn release_deployments_query(universe: &str) -> String {
-    format!(r#"attr(tags, "[\[ ]release[,\]]", kind("^deployment rule$", {universe}))"#)
+    exclude::with_tag(
+        "release",
+        &format!(r#"kind("^deployment rule$", {universe})"#),
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -597,7 +600,7 @@ fn starlark_cquery_argv(
     .map_err(|error| {
         ResolveError::query(
             label,
-            QueryFailure::Prepare {
+            QueryFailure::Options {
                 detail: error.to_string(),
             },
         )

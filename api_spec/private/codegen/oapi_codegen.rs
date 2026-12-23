@@ -1,7 +1,7 @@
 use core::time::Duration;
 use std::env;
 use std::fs;
-use std::io::{self, ErrorKind, Write as _};
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -72,14 +72,9 @@ fn run(args: &[String]) -> Result<i32, String> {
     let cwd = env::current_dir().map_err(|error| format!("current directory: {error}"))?;
     let scratch = scratch_dir(&cwd, &parsed.out);
     let result = generate(&parsed, &cwd, &scratch);
-    let removed = match fs::remove_dir_all(&scratch) {
-        Err(error) if error.kind() != ErrorKind::NotFound => {
-            Err(format!("{}: {error}", scratch.display()))
-        }
-        _ => Ok(()),
-    };
+    let removed = dx_tool_sys::fs::remove_tree(&scratch);
     let code = result?;
-    removed?;
+    removed.map_err(|error| error.to_string())?;
     Ok(code)
 }
 

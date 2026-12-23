@@ -33,14 +33,12 @@ pub const STOP_GRACE_SECS: u64 = 30 * 60;
 
 const LINGER_STEP: Duration = Duration::from_millis(50);
 
-const SLOT_UNCLEAN: &str = "slot_unclean";
-
+const HIDDEN: &str = "hidden processes";
 const IN_USE: &str = "in use";
 const SOURCE_DIR: &str = "source";
 const SOURCE_CHECKOUT_FILE: &str = "checkout";
 const SOURCE_LOCK_FILE: &str = "lock";
 
-pub(crate) const USER_BAZELRC: &str = "user.bazelrc";
 const USER_BAZELRC_LIMIT: u64 = 1 << 20;
 pub(crate) const SLOT_BAZELRC_LIMIT: u64 = 2 << 20;
 pub(crate) const WORKTREE_INCLUDE: &str = ".worktreeinclude";
@@ -240,6 +238,7 @@ pub struct Listing {
     pub disk_bytes: Option<u64>,
     pub disk_cache_bytes: Option<u64>,
     pub rows: Vec<Row>,
+    pub warnings: Vec<Warning>,
 }
 
 impl Listing {
@@ -250,12 +249,14 @@ impl Listing {
         disk_bytes: Option<u64>,
         disk_cache_bytes: Option<u64>,
         rows: Vec<Row>,
+        warnings: Vec<Warning>,
     ) -> Self {
         Self {
             capacity,
             disk_bytes,
             disk_cache_bytes,
             rows,
+            warnings,
         }
     }
 }
@@ -266,17 +267,25 @@ pub struct PruneSlot {
     pub bytes: u64,
     pub idle_days: u64,
     pub path: PathBuf,
+    pub reason: Option<&'static str>,
     pub slot: u32,
 }
 
 impl PruneSlot {
     #[must_use]
     #[inline]
-    pub const fn new(bytes: u64, idle_days: u64, path: PathBuf, slot: u32) -> Self {
+    pub const fn new(
+        bytes: u64,
+        idle_days: u64,
+        path: PathBuf,
+        reason: Option<&'static str>,
+        slot: u32,
+    ) -> Self {
         Self {
             bytes,
             idle_days,
             path,
+            reason,
             slot,
         }
     }
@@ -489,6 +498,7 @@ pub struct Pruned {
     pub skipped_bases: Vec<PruneKeptBase>,
     pub skipped_caches: Vec<PruneSkippedCache>,
     pub skipped_slots: Vec<PruneSkippedSlot>,
+    pub warnings: Vec<Warning>,
 }
 
 impl Pruned {
@@ -500,6 +510,7 @@ impl Pruned {
         skipped_bases: Vec<PruneKeptBase>,
         skipped_caches: Vec<PruneSkippedCache>,
         skipped_slots: Vec<PruneSkippedSlot>,
+        warnings: Vec<Warning>,
     ) -> Self {
         Self {
             kept,
@@ -507,6 +518,7 @@ impl Pruned {
             skipped_bases,
             skipped_caches,
             skipped_slots,
+            warnings,
         }
     }
 }
@@ -558,17 +570,22 @@ enum Hold {
     Waiting(&'static str),
 }
 
-struct SurplusLimit {
-    keep: u32,
+struct SurplusLimit<'input> {
+    keep: &'input [u32],
     low_disk: bool,
     total: usize,
 }
 
 enum Missed {
+    Changed {
+        slot: u32,
+        warnings: Vec<Warning>,
+    },
     Failed(WorktreeError),
     Unclean {
         error: WorktreeError,
         slot: u32,
+        stuck: bool,
         warnings: Vec<Warning>,
     },
 }
@@ -579,10 +596,15 @@ impl From<WorktreeError> for Missed {
     }
 }
 
-struct Choice<'life_a> {
-    guard: Option<File>,
-    reclaimed: bool,
-    record: Option<&'life_a Record>,
+struct Taken {
+    _guard: File,
+    record: Record,
+}
+
+enum Take {
+    Busy,
+    Changed,
+    Ready(Box<Taken>),
 }
 
 enum Teardown {
@@ -604,10 +626,16 @@ struct Leftover {
 }
 
 pub use self::add::add;
+#[cfg(test)]
+pub(crate) use self::add::{adopt, give_back, remove_fresh_slot};
 pub(crate) use self::add::{check_branch, held_on, lease_locked, refresh};
 #[cfg(test)]
 pub(crate) use self::apply::prune_apply;
-pub(crate) use self::bazelrc::{open_regular, read_bounded, user_bazelrc, without_slot_block};
+#[cfg(test)]
+pub(crate) use self::bazelrc::{copy_includes, write_only_slot_settings};
+pub(crate) use self::bazelrc::{
+    open_regular, read_bounded, split_slot_block, user_bazelrc, without_slot_block,
+};
 pub(crate) use self::hold::holder_alive;
 #[cfg(test)]
 pub(crate) use self::hold::holder_running;
@@ -617,6 +645,8 @@ pub use self::plan::prune;
 pub(crate) use self::plan::prune_plan;
 #[cfg(test)]
 pub(crate) use self::reclaim::{low_disk, reclaim_if_low};
+#[cfg(test)]
+pub(crate) use self::release::release_held;
 pub use self::release::{claim, release};
 pub(crate) use self::release::{release_lease, stop_server};
 pub use self::slot::size;

@@ -1,6 +1,6 @@
 use core::sync::atomic::{AtomicU64, Ordering};
 use core::time::Duration;
-use dx_os_sys_core::fs::make_writable;
+use dx_tool_sys::fs::{make_writable, remove_tree};
 use std::env;
 use std::fs;
 use std::io;
@@ -44,6 +44,14 @@ impl Scratch {
     }
 
     #[inline]
+    pub fn copy(&self, rel: &str, from: &Path) -> io::Result<PathBuf> {
+        let mut source = fs::File::open(from)?;
+        let absolute = self.place(rel)?;
+        let _bytes = io::copy(&mut source, &mut fs::File::create(&absolute)?)?;
+        Ok(absolute)
+    }
+
+    #[inline]
     pub fn create(parent: &Path) -> io::Result<Self> {
         let mut last = io::Error::new(io::ErrorKind::AlreadyExists, "no free scratch name");
         for _ in 0..ATTEMPTS {
@@ -62,9 +70,36 @@ impl Scratch {
         Err(last)
     }
 
+    fn place(&self, rel: &str) -> io::Result<PathBuf> {
+        let absolute = self.resolve(Path::new(rel))?;
+        self.refuse_links(&absolute, rel)?;
+        if let Some(parent) = absolute.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        Ok(absolute)
+    }
+
+    fn refuse_links(&self, path: &Path, rel: &str) -> io::Result<()> {
+        let linked = path
+            .ancestors()
+            .take_while(|dir| *dir != self.root)
+            .any(|dir| fs::symlink_metadata(dir).is_ok_and(|meta| meta.file_type().is_symlink()));
+        if linked {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("mirror path escapes scratch via symlink: {rel}"),
+            ));
+        }
+        Ok(())
+    }
+
     #[inline]
     pub fn remove(&self, rel: &str) -> io::Result<()> {
-        match fs::remove_file(self.resolve(Path::new(rel))?) {
+        let absolute = self.resolve(Path::new(rel))?;
+        if let Some(parent) = absolute.parent() {
+            self.refuse_links(parent, rel)?;
+        }
+        match fs::remove_file(absolute) {
             Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
             Ok(()) | Err(_) => Ok(()),
         }
@@ -116,16 +151,7 @@ impl Scratch {
 
     #[inline]
     pub fn write(&self, rel: &str, bytes: &[u8]) -> io::Result<PathBuf> {
-        let absolute = self.resolve(Path::new(rel))?;
-        if let Some(parent) = absolute.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        if fs::symlink_metadata(&absolute).is_ok_and(|meta| meta.file_type().is_symlink()) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                format!("mirror path escapes scratch via symlink: {rel}"),
-            ));
-        }
+        let absolute = self.place(rel)?;
         fs::write(&absolute, bytes)?;
         Ok(absolute)
     }
@@ -134,7 +160,7 @@ impl Scratch {
 impl Drop for Scratch {
     #[inline]
     fn drop(&mut self) {
-        drop(fs::remove_dir_all(&self.root));
+        drop(remove_tree(&self.root));
     }
 }
 
@@ -176,7 +202,7 @@ impl ShortTmp {
 impl Drop for ShortTmp {
     #[inline]
     fn drop(&mut self) {
-        drop(fs::remove_dir_all(&self.0));
+        drop(remove_tree(&self.0));
     }
 }
 

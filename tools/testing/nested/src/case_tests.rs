@@ -2,9 +2,7 @@ use crate::case::{case, files_under, shared_case};
 use crate::consumer::consumer_module;
 use crate::session::{configure, release};
 use crate::testkit::{config, recorder};
-#[cfg(unix)]
 use std::env;
-#[cfg(unix)]
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -62,7 +60,6 @@ fn cases_reuse_one_workspace_and_a_kept_shared_case_keeps_it() {
     release();
 }
 
-#[cfg(unix)]
 #[test]
 fn refetched_runs_bazel_with_the_rules_log_flag_and_reads_no_fetch_from_a_missing_log() {
     let _session = SESSION.lock().unwrap_or_else(PoisonError::into_inner);

@@ -3,4 +3,6 @@ module main;
 import greet;
 import std.stdio;
 
-void main() { writeln(greeting()); }
+enum banner = import("banner.txt");
+
+void main() { writeln(banner, greeting()); }

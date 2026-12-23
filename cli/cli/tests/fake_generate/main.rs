@@ -63,6 +63,14 @@ fn bazel(args: &[String]) -> Result<Option<i32>, String> {
     if let Some(code) = logged(args)? {
         return Ok(Some(code));
     }
+    if matches!(args, [flag] if flag == "--version")
+        && let Ok(pin) = fs::read_to_string(".bazelversion")
+    {
+        let version = pin.trim().rsplit('/').next().unwrap_or_default();
+        writeln!(io::stdout(), "bazel {version}")
+            .map_err(|error| format!("write stdout: {error}"))?;
+        return Ok(Some(0));
+    }
     if let Some(code) = gazelle(args)? {
         return Ok(Some(code));
     }

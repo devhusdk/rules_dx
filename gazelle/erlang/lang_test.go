@@ -16,24 +16,49 @@ import (
 )
 
 func TestParseAppSrc(t *testing.T) {
-	got := ParseAppSrc([]byte(`%% {vsn, "0.0.0"}
-{application, kv_store, [
-    {description, "Key-value store."},
-    {vsn, "1.2.3"},
-    {mod, {kv_store_app, []}}
-]}.
-`))
-	want := AppSrc{Name: "kv_store", Version: "1.2.3", Description: "Key-value store.", Module: "kv_store_app"}
-	if got != want {
-		t.Fatalf("ParseAppSrc = %+v, want %+v", got, want)
+	full := AppSrc{Name: "kv_store", Version: "1.2.3", Description: "Key-value store.", Module: "kv_store_app"}
+	for _, tc := range []struct {
+		name, src string
+		want      AppSrc
+	}{
+		{"every field", "{application, kv_store, [\n    {description, \"Key-value store.\"},\n    {vsn, \"1.2.3\"},\n    {mod, {kv_store_app, []}}\n]}.\n", full},
+		{"fields in comments", "%% {application, old, [{vsn, \"0.0.0\"}]}.\n{application, kv_store, [\n    % {mod, {old_app, []}},\n    {description, \"Key-value store.\"}, % {vsn, \"0.0.0\"}\n    {vsn, \"1.2.3\"},\n    {mod, {kv_store_app, []}}\n]}.\n", full},
+		{"percent in a string", "{application, demo, [{description, \"100% Erlang\"}, {vsn, \"1.0\"}]}.\n", AppSrc{Name: "demo", Version: "1.0", Description: "100% Erlang"}},
+		{"percent in a quoted atom", "{application, demo, [{env, [{'a%b', 1}]}, {vsn, \"1.0\"}]}.\n", AppSrc{Name: "demo", Version: "1.0"}},
+		{"percent and quotes as characters", "{application, demo, [{env, [$%, $\", $', $\\\"]}, {vsn, \"1.0\"}, % {mod, {old_app, []}}\n{mod, {demo_app, []}}]}.\n", AppSrc{Name: "demo", Version: "1.0", Module: "demo_app"}},
+		{"escapes in a string", "{application, demo, [{description, \"5\\\" % off\\nin C:\\\\new\"}, {vsn, \"1.0\"}]}.\n", AppSrc{Name: "demo", Version: "1.0", Description: "5\" % off\nin C:\\new"}},
+		{"quoted atoms", "{application, 'kv-store', [{mod, {'Kv.App', []}}]}.\n", AppSrc{Name: "kv-store", Module: "Kv.App"}},
+		{"version from git", "{application, demo, [{vsn, git}]}.\n", AppSrc{Name: "demo"}},
+		{"cut short", "{application, demo, [{vsn, \"1.0", AppSrc{Name: "demo"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ParseAppSrc([]byte(tc.src)); got != tc.want {
+				t.Errorf("ParseAppSrc = %+v, want %+v", got, tc.want)
+			}
+		})
 	}
 }
 
-func TestParseAppSrcPercentInLiterals(t *testing.T) {
-	got := ParseAppSrc([]byte("{application, demo, [\n    {description, \"100% Erlang\"}, % note\n    {vsn, \"1.0\"}\n]}.\n"))
-	want := AppSrc{Name: "demo", Version: "1.0", Description: "100% Erlang"}
-	if got != want {
-		t.Fatalf("ParseAppSrc = %+v, want %+v", got, want)
+func TestGenerateRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name, build, demo, want string
+	}{
+		{"unnamed app", "erlang_app()\n", "-module(demo).\n", "erlang: pkg/demo: unnamed erlang_app; name the handwritten erlang_app"},
+		{"NIF named like the app", "", "-module(demo).\n-on_load(init/0).\ninit() -> erlang:load_nif(\"./erlang_app\", 0).\n", `erlang: pkg/demo: the NIF name "erlang_app" collides with the erlang_app target`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, "pkg/demo", map[string]string{
+				"pkg/demo/src/demo.app.src": "{application, demo, []}.\n",
+				"pkg/demo/src/demo.erl":     tc.demo,
+				"pkg/demo/c_src/demo.c":     "",
+			}, nil)
+			args.File = fixture.DirectivesFile(t, tc.build)
+			lang := NewLanguage()
+			if result := lang.GenerateRules(args); len(result.Gen) != 0 {
+				t.Errorf("generated %v, want nothing", result.Gen)
+			}
+			fixture.WantRefusal(t, fixture.Refusal(t, lang), tc.want)
+		})
 	}
 }
 
@@ -73,42 +98,6 @@ func TestStdLib(t *testing.T) {
 	}
 	if !IsOTPApp("ssl") || IsOTPApp("thoas") {
 		t.Error("IsOTPApp mismatch")
-	}
-}
-
-func TestOwns(t *testing.T) {
-	mk := func(kind, name string, srcs ...string) *rule.Rule {
-		r := rule.NewRule(kind, name)
-		r.SetAttr("srcs", srcs)
-		return r
-	}
-	if !Owns(mk(AppKind, "erlang_app", "src/a.erl", "src/a.hrl"), "demo") {
-		t.Error("generated app should be owned")
-	}
-	if Owns(mk(AppKind, "erlang_app", "src/a.erl", "other.erl"), "demo") {
-		t.Error("foreign source should not be owned")
-	}
-	if Owns(mk(AppKind, "", "src/a.erl"), "demo") {
-		t.Error("unnamed rule should not be owned")
-	}
-	if !Owns(mk(NifKind, "n", "c_src/a.c"), "demo") {
-		t.Error("generated nif should be owned")
-	}
-	for _, c := range []struct {
-		kind, name string
-		want       bool
-	}{
-		{TestAppKind, TestAppTarget, true},
-		{TestAppKind, "mine", false},
-		{OptsKind, TestOptsTarget, true},
-		{OptsKind, "erlang_erlc_opts", false},
-		{EunitKind, "demo_test", true},
-		{EunitKind, "eunit", false},
-		{EunitKind, "integration_test", false},
-	} {
-		if got := Owns(rule.NewRule(c.kind, c.name), "demo"); got != c.want {
-			t.Errorf("Owns(%s %q) = %v, want %v", c.kind, c.name, got, c.want)
-		}
 	}
 }
 

@@ -30,6 +30,7 @@ workspace_policy(
         "//core/quality/configs/luals:config",
         "//core/quality/configs/mbake:config",
         "//core/quality/configs/staticcheck:config",
+        "//core/quality/configs/swiftlint:config",
     ],
     configs = [
         ":policy_rubocop_config",
@@ -132,7 +133,6 @@ workspace_policy(
     quality_family(
         name = "%s_family" % family,
         disabled = [
-            "audit",
             "format",
             "typecheck",
         ],
@@ -146,10 +146,7 @@ workspace_policy(
 
 quality_family(
     name = "sql_family",
-    disabled = [
-        "audit",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "sql",
     format = ["sqlfluff"],
     lint = ["sqlfluff"],
@@ -157,10 +154,7 @@ quality_family(
 
 quality_family(
     name = "java_pmd_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["format"],
     family_id = "java",
     lint = ["pmd"],
     typecheck = ["javac"],
@@ -168,10 +162,7 @@ quality_family(
 
 quality_family(
     name = "kotlin_detekt_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["format"],
     family_id = "kotlin",
     lint = ["detekt"],
     typecheck = ["kotlinc"],
@@ -216,7 +207,6 @@ workspace_policy(
 quality_family(
     name = "typechecked_erlang_family",
     disabled = [
-        "audit",
         "format",
         "lint",
     ],
@@ -232,7 +222,6 @@ workspace_policy(
 quality_family(
     name = "typechecked_graphql_family",
     disabled = [
-        "audit",
         "format",
         "lint",
     ],
@@ -248,7 +237,6 @@ workspace_policy(
 quality_family(
     name = "typechecked_rego_family",
     disabled = [
-        "audit",
         "format",
         "lint",
     ],
@@ -264,7 +252,6 @@ workspace_policy(
 quality_family(
     name = "typechecked_terraform_family",
     disabled = [
-        "audit",
         "format",
         "lint",
     ],
@@ -337,12 +324,10 @@ quality_family(
 
 quality_family(
     name = "eslint_ts_family",
-    disabled = [
-        "format",
-        "typecheck",
-    ],
+    disabled = ["format"],
     family_id = "typescript",
     lint = ["eslint"],
+    typecheck = ["tsc"],
 )
 
 quality_family(
@@ -411,20 +396,20 @@ real_source_target(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
 
 quality_family(
     name = "terraform_family",
-    disabled = ["typecheck"],
     family_id = "terraform",
     format = ["terraform"],
     lint = [
         "tflint",
         "trivy_config",
     ],
+    typecheck = ["terraform"],
 )
 
 filegroup(
@@ -621,10 +606,7 @@ filegroup(
 
 quality_family(
     name = "jupyter_family",
-    disabled = [
-        "audit",
-        "typecheck",
-    ],
+    disabled = ["typecheck"],
     family_id = "jupyter",
     format = ["ruff"],
     lint = [
@@ -811,7 +793,6 @@ real_source_target(
 
 quality_family(
     name = "lua_family",
-    disabled = ["audit"],
     family_id = "lua",
     format = ["stylua"],
     lint = ["selene"],
@@ -825,7 +806,6 @@ real_source_target(
 
 quality_family(
     name = "avro_family",
-    disabled = ["audit"],
     family_id = "avro",
     format = ["prettier"],
     lint = ["avro_tools"],
@@ -834,10 +814,7 @@ quality_family(
 
 quality_family(
     name = "capnp_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["format"],
     family_id = "capnp",
     lint = ["capnp"],
     typecheck = ["capnp"],
@@ -845,10 +822,7 @@ quality_family(
 
 quality_family(
     name = "flatbuffers_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["format"],
     family_id = "flatbuffers",
     lint = ["flatc"],
     typecheck = ["flatc"],
@@ -856,10 +830,7 @@ quality_family(
 
 quality_family(
     name = "oci_image_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["format"],
     family_id = "oci_image",
     lint = ["trivy_image_config"],
     typecheck = ["container_structure_test"],
@@ -867,10 +838,7 @@ quality_family(
 
 quality_family(
     name = "thrift_family",
-    disabled = [
-        "audit",
-        "format",
-    ],
+    disabled = ["format"],
     family_id = "thrift",
     lint = ["thrift"],
     typecheck = ["thrift"],
@@ -932,7 +900,6 @@ real_source_target(
 
 quality_family(
     name = "protobuf_family",
-    disabled = ["audit"],
     family_id = "protobuf",
     format = ["buf"],
     lint = ["buf"],
@@ -952,7 +919,10 @@ quality_family(
         "typecheck",
     ],
     family_id = "asciidoc",
-    lint = ["vale"],
+    lint = [
+        "asciidoctor",
+        "vale",
+    ],
 )
 
 filegroup(
@@ -1033,4 +1003,54 @@ real_source_target(
     name = "hinted_py",
     aspect_hints = [":target_ruff_config"],
     python_srcs = ["clean.py"],
+)
+
+dx_tool_config(
+    name = "biome_source_config",
+    src = "checked_config/biome.json",
+    tool = "biome",
+)
+
+dx_tool_config(
+    name = "renamed_biome_config",
+    src = "config_source/strict.json",
+    tool = "biome",
+)
+
+dx_tool_config(
+    name = "renamed_biome_config_with_data",
+    src = "config_source/strict.json",
+    data = ["config_source/biome.json"],
+    tool = "biome",
+)
+
+config_setting(
+    name = "uses_shared_policy",
+    flag_values = {"//config:workspace": ":shared_policy"},
+)
+
+real_source_target(
+    name = "config_is_source",
+    aspect_hints = [":biome_source_config"],
+    json_srcs = ["checked_config/biome.json"],
+)
+
+real_source_target(
+    name = "config_over_source",
+    aspect_hints = select({
+        ":uses_shared_policy": [":renamed_biome_config"],
+        "//conditions:default": [],
+    }),
+    json_srcs = ["config_source/biome.json"],
+    tags = ["manual"],
+)
+
+real_source_target(
+    name = "config_over_its_data",
+    aspect_hints = select({
+        ":uses_shared_policy": [":renamed_biome_config_with_data"],
+        "//conditions:default": [],
+    }),
+    json_srcs = ["clean.json"],
+    tags = ["manual"],
 )

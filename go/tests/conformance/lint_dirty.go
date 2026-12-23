@@ -1,4 +1,3 @@
-// Package lintdirty has one staticcheck finding.
 package lintdirty
 
 func double(n int) int {

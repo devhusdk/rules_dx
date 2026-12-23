@@ -1,6 +1,6 @@
 package Tool;
 use strict;
-use warnings;
+use warnings FATAL => 'all';
 use File::Spec;
 use POSIX qw(floor);
 use parent 'Exporter';

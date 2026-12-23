@@ -1,4 +1,5 @@
 use crate::step;
+use dx_error::ErrorKind;
 
 #[test]
 fn check_summary_names_the_plain_update_command() {
@@ -63,6 +64,7 @@ fn backend_and_runner_failures_pick_status_and_lead() {
     assert_eq!(super::runner_status(None, "update", "go", ok()), ok());
     let exited = step::Failure {
         exited: true,
+        kind: ErrorKind::Failure,
         text: "`uv lock` exited 3".to_owned(),
     };
     assert_eq!(

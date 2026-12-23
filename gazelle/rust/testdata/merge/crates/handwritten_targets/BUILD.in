@@ -29,3 +29,35 @@ rust_test(
     size = "small",
     crate = "//other:lib",
 )
+
+rust_test(
+    name = "feature_test",
+    size = "small",
+    crate = ":handwritten_targets",
+    crate_features = ["extra"],
+)
+
+rust_test(
+    name = "alloc_test",
+    size = "small",
+    crate = ":handwritten_targets",
+    deps = ["//alloc"],
+)
+
+rust_test(
+    name = "named_test",
+    size = "small",
+    crate = ":handwritten_targets",
+    crate_name = "named",
+)
+
+rust_test(
+    name = "manual_test",
+    size = "small",
+    srcs = [
+        "src/lib.rs",
+        "src/deleted.rs",
+    ],
+    crate_root = "src/lib.rs",
+    tags = ["manual"],
+)

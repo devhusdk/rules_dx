@@ -19,9 +19,8 @@
   ],
   "pins": [],
   "quality": {
-    "bzl": "core/quality:families/avro.bzl",
+    "bzl": "avro/private/quality:avro.bzl",
     "defaults": {
-      "audit": [],
       "format": [],
       "lint": [
         "avro_tools",

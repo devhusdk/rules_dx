@@ -10,15 +10,16 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/exec:defs.bzl", "exec_only")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
+load(":case_overlay_tests.bzl", "case_overlay_tests")
 load(":clang_syntax_tests.bzl", "clang_syntax_unit_tests")
-load(":defs_tests.bzl", "cc_wrapper_contract_tests", "objc_library_tests", "objc_warnings_tests")
+load(":defs_tests.bzl", "cc_exec_tool_shared_test", "cc_selected_compiler_shared_test", "cc_wrapper_contract_tests", "objc_library_tests", "objc_warnings_tests")
 load(":failure_tests.bzl", "gcc_unsupported_tests")
 load(":header_language_tests.bzl", "header_language_analysis_tests")
 load(":hub_tests.bzl", "cc_hub_tests")
-load(":launcher_tests.bzl", "windows_arm64_launcher_test")
 load(":msvc_exec_tests.bzl", "msvc_exec_tests")
 load(":msvc_repos_tests.bzl", "msvc_repos_tests", "msvc_unaccepted_directory_tests", "msvc_unavailable_tests", "msvc_unsupported_tests")
 load(":msvc_toolchain_tests.bzl", "msvc_toolchain_tests", "msvc_version_tests")
@@ -304,6 +305,14 @@ cc_toolchain_identity_tests(name = "identity")
 
 gcc_unsupported_tests(name = "gcc_unsupported_test")
 
+program_check_tests(
+    name = "binary_check",
+    programs = [
+        "//cc/tests/conformance:hello",
+        "//cc/tests/conformance:pass_subject_test",
+    ],
+)
+
 [
     cc_toolchain_test(
         name = "%s_strict_clean_%s_test" % (compiler, language),
@@ -343,6 +352,19 @@ cc_toolchain_test(
     tags = ["row:cc_gcc"],
     target_compatible_with = platform_constraints("linux_x86_64"),
     test = "//cc/tests/fixtures/hello:hello_private_header_test",
+)
+
+cc_exec_tool_shared_test(
+    name = "gcc_exec_tool_shared_test",
+    compiler = "gcc",
+    platform = "//tools/platforms:linux_x86_64",
+    target_compatible_with = platform_constraints("linux_x86_64"),
+    tool = "//cc/tests/fixtures/hello",
+)
+
+cc_selected_compiler_shared_test(
+    name = "selected_compiler_shared_test",
+    test = "//cc/tests/fixtures/hello:hello_test",
 )
 
 cc_toolchain_test(
@@ -704,13 +726,6 @@ dx_coverage_test(
     target_compatible_with = platform_constraints("linux_x86_64"),
 )
 
-windows_arm64_launcher_test(
-    name = "java_binary_windows_arm64_launcher_test",
-    size = "small",
-    target_compatible_with = cross_tests_compatible_with(),
-    target_under_test = "//java/tests/conformance:hello",
-)
-
 test_suite(
     name = "toolchain_tests",
     tests = [
@@ -738,7 +753,6 @@ test_suite(
         ":identity_gcc_arm64",
         ":identity_gcc_arm64_native",
         ":identity_msvc",
-        ":java_binary_windows_arm64_launcher_test",
         ":llvm_asan_test",
         ":llvm_tsan_test",
         ":llvm_ubsan_test",
@@ -779,6 +793,8 @@ test_suite(
     ],
 )
 
+case_overlay_tests(name = "case_overlay")
+
 msvc_exec_tests(name = "msvc_exec")
 
 msvc_toolchain_tests(name = "msvc")
@@ -794,32 +810,27 @@ msvc_unavailable_tests(name = "msvc_unavailable")
 msvc_unsupported_tests(name = "msvc_unsupported")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "action_tests.bzl",
+        "case_overlay_tests.bzl",
         "clang_syntax_tests.bzl",
         "defs_tests.bzl",
         "failure_tests.bzl",
         "header_language_tests.bzl",
         "hub_tests.bzl",
         "identity_subject.bzl",
-        "launcher_tests.bzl",
         "msvc_repos_tests.bzl",
         "msvc_exec_tests.bzl",
         "msvc_toolchain_tests.bzl",
         "nvcc_syntax_tests.bzl",
         "resolved_toolchain.bzl",
+        "resource_dir.bzl",
         "toolchain_tests.bzl",
         "path_mapping_tests.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )
@@ -916,12 +927,12 @@ cc_library(
 
 path_mapping_tests(
     name = "path_mapping",
+    consumer = ":mapped_consumer",
     runtimes = [
         "@llvm-project//compiler-rt:clang_rt.builtins.static",
         "@llvm-project//libcxx:libcxx.static",
         "@llvm-project//libcxxabi:libcxxabi.static",
         "@llvm-project//libunwind:libunwind.static",
-        ":mapped_consumer",
     ],
 )
 

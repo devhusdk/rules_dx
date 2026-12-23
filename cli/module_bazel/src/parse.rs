@@ -21,12 +21,14 @@ const fn dialect() -> Dialect {
     }
 }
 
+fn error_line(error: &starlark_syntax::Error) -> Option<usize> {
+    error.span().map(|span| span.resolve_span().begin.line + 1)
+}
+
 pub(crate) fn parse_starlark(source: &str) -> Result<AstModule, ModuleError> {
     AstModule::parse("file.bzl", spaces_for_tabs(source), &Dialect::Extended).map_err(|error| {
         ModuleError::StarlarkSyntax {
-            line: error
-                .span()
-                .map_or(1, |span| span.resolve_span().begin.line + 1),
+            line: error_line(&error),
             message: error.without_diagnostic().to_string(),
         }
     })
@@ -412,9 +414,7 @@ impl ModuleFile {
     fn parse_with(source: &str, dialect: &Dialect, dicts: &Dicts) -> Result<Self, ModuleError> {
         let ast = AstModule::parse("MODULE.bazel", spaces_for_tabs(source), dialect).map_err(
             |error| ModuleError::Syntax {
-                line: error
-                    .span()
-                    .map_or(1, |span| span.resolve_span().begin.line + 1),
+                line: error_line(&error),
                 message: error.without_diagnostic().to_string(),
             },
         )?;

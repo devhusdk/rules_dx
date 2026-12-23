@@ -1,7 +1,7 @@
-"""Analysis tests for the Rust quality aspects on a platform with and one without a Rust toolchain."""
+"""Analysis tests for the Rust quality aspects with and without a Rust toolchain."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
+load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core/testing:source_free_subject.bzl", "source_free_subject")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect")
 load("//rust/private/toolchain:bindings.bzl", "rust_toolchain_toolchains", "rust_toolchain_tools")
@@ -35,10 +35,10 @@ def _missing_tools_impl(ctx):
     asserts.expect_failure(env, "no @rules_rust//rust:toolchain_type resolves for the target platform")
     return analysistest.end(env)
 
-_missing_tools_test = platform_analysistest(
+_missing_tools_test = analysistest.make(
     _missing_tools_impl,
     expect_failure = True,
-    config_settings = {"//command_line_option:platforms": str(Label("//tools/platforms:windows_x86_64_no_msvc"))},
+    config_settings = {str(Label("//config:toolchains")): False},
 )
 
 def _make(platform):
@@ -55,7 +55,7 @@ _linux_x86_64_test = _make("//tools/platforms:linux_x86_64")
 _linux_riscv64_test = _make("//tools/platforms:linux_riscv64")
 
 def rustfmt_platform_tests(name, size):
-    """Declares the format aspect tests for linux_x86_64 and linux_riscv64 and the missing-toolchain test for windows_x86_64_no_msvc."""
+    """Declares the format aspect tests for linux_x86_64 and linux_riscv64 and the test without a Rust toolchain."""
     source_free_subject(name = name + "_subject")
     _rustfmt_probe(name = name + "_probe", subject = ":" + name + "_subject")
     _linux_x86_64_test(name = name + "_linux_x86_64_test", size = size, target_under_test = ":" + name + "_probe")

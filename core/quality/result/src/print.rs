@@ -29,8 +29,7 @@ const fn capability_name(value: i32) -> &'static str {
         1 => "LINT",
         2 => "TYPECHECK",
         3 => "FORMAT",
-        4 => "AUDIT",
-        5 => "UNUSED",
+        4 => "UNUSED",
         _ => "UNKNOWN",
     }
 }

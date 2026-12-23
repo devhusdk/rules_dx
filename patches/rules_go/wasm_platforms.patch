@@ -1,4 +1,5 @@
 Upstream: held (bazel-contrib/rules_go)
+Why: The `wasip1_wasm` and `js_wasm` toolchains match a platform with `@platforms//os:wasi` or `@platforms//os:none` and `@platforms//cpu:wasm32`, so Go builds for the `wasip1_wasm32` and `web_wasm32` platforms every other language uses. Code for WebAssembly builds without cgo even when the platform has a C++ toolchain, since cgo has no WebAssembly port (held for bazel-contrib/rules_go)
 --- a/go/private/context.bzl
 +++ b/go/private/context.bzl
 @@ -1132,7 +1132,9 @@

@@ -3,6 +3,7 @@
 load("//core:archive_starlark.bzl", "copy_starlark")
 load("//core:cell_archive.bzl", "cell_fetch")
 load("//core:deb_closure.bzl", "deb_closure")
+load("//core:drop.bzl", "drop_paths", "unshipped_error")
 load("//core:fetch.bzl", "digest_error", "fetch_pinned", "gem_extract", "output_error")
 load("//core:fetch_files.bzl", "fetch_files")
 load("//core:pins_data.bzl", "PINS")
@@ -57,6 +58,20 @@ def _gem_extract_checks():
         ]),
     ]
 
+def _drop_paths_checks():
+    rctx = _fake_rctx(["bin/tool", "bin/viewer", "share/man"])
+    rctx.extract("tool.tar.xz", output = "sdk")
+    unshipped = unshipped_error(rctx, ["sdk/bin/tool", "sdk/bin/renamed", "sdk/share/info"])
+    drop_paths(rctx, ["sdk/bin/viewer", "sdk/share/man"], required = ["sdk/bin/tool"])
+    return [
+        expect_equal("drop_paths deletes the listed paths only", rctx.calls[1:], [
+            ["delete", "sdk/bin/viewer"],
+            ["delete", "sdk/share/man"],
+        ]),
+        expect_equal("a listed path the archive no longer ships is an error that names it", unshipped, "fake archive does not ship sdk/bin/renamed, sdk/share/info"),
+        expect_equal("shipped paths are no error", unshipped_error(rctx, ["sdk/bin/tool"]), ""),
+    ]
+
 def _fetch_fake():
     calls = []
 
@@ -87,16 +102,18 @@ def _fetch_pinned_checks():
         expect_equal("fetch_pinned returns the download result", retry.success, True),
     ]
 
-def _download_fake(calls):
+def _download_fake():
+    calls = []
+
     def download(url, output, sha256, canonical_id, block):
         calls.append(["download", url, output, sha256, canonical_id, block])
         return struct(wait = lambda: calls.append(["wait", output]))
 
-    return download
+    return calls, download
 
 def _fetch_files_checks():
-    calls = []
-    fetch_files(struct(name = "fake", download = _download_fake(calls)), [
+    calls, download = _download_fake()
+    fetch_files(struct(name = "fake", download = download), [
         struct(canonical_id = "dx-a", path = "a", sha256 = "abc", urls = ["https://a.test/a", "https://b.test/a"]),
         struct(canonical_id = "dx-b", path = "b", sha256 = "def", urls = ["https://a.test/b"]),
     ])
@@ -160,7 +177,7 @@ def _cell_fetch_checks():
     ]
 
 def _deb_fake():
-    calls = []
+    calls, download = _download_fake()
     present = {}
 
     def extract(archive, output):
@@ -190,7 +207,7 @@ def _deb_fake():
     def delete(target):
         calls.append(["delete", target])
 
-    return struct(name = "fake", calls = calls, download = _download_fake(calls), extract = extract, path = path, rename = rename, read = read, file = file, delete = delete)
+    return struct(name = "fake", calls = calls, download = download, extract = extract, path = path, rename = rename, read = read, file = file, delete = delete)
 
 def _deb_closure_checks():
     rctx = _deb_fake()
@@ -274,5 +291,5 @@ def repo_unit_tests(name):
             expect_equal("a jar pin with output is rejected", output_error("demo", "jar", "sub"), "demo: output is for archives only, not type jar"),
             expect_equal("an archive pin with output is accepted", output_error("demo", "zip", "sub"), ""),
             expect_equal("a file pin without output is accepted", output_error("demo", "file", ""), ""),
-        ] + _gem_extract_checks() + _fetch_pinned_checks() + _fetch_files_checks() + _cell_fetch_checks() + _deb_closure_checks() + _archive_starlark_checks(),
+        ] + _gem_extract_checks() + _drop_paths_checks() + _fetch_pinned_checks() + _fetch_files_checks() + _cell_fetch_checks() + _deb_closure_checks() + _archive_starlark_checks(),
     )

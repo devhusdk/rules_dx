@@ -1,7 +1,7 @@
 package Inventory::Ledger;
 
 use strict;
-use warnings;
+use warnings FATAL => 'all';
 
 our $VERSION = '0.01';
 

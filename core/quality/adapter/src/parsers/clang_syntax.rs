@@ -95,7 +95,14 @@ pub(super) fn locate<'input>(
         outer,
         outer_line,
         1,
-        format!("{relative}:{line_no}:{column}: {message}"),
+        format!(
+            "{}: {message}",
+            TextPosition {
+                column,
+                line: line_no
+            }
+            .shown_in(relative)
+        ),
     ))
 }
 

@@ -35,7 +35,7 @@ def sbom_release(name, artifact, package_name = "dx", supplier = "rules_dx", bui
         outs = [spdx],
         tools = ["//deploy/private/release:release_tool"],
         cmd = "$(execpath //deploy/private/release:release_tool) spdx $(execpath " + src_target + ") $(OUTS) " + genrule_arg(package_name) + " " + genrule_arg(supplier) + inventory_arg + runtimes_arg,
-        **kwargs
+        **kwargs,
     )
 
     native.genrule(
@@ -44,11 +44,11 @@ def sbom_release(name, artifact, package_name = "dx", supplier = "rules_dx", bui
         outs = [provenance],
         tools = ["//deploy/private/release:release_tool"],
         cmd = "$(execpath //deploy/private/release:release_tool) provenance $(execpath " + src_target + ") $(OUTS) " + genrule_arg(builder_id),
-        **kwargs
+        **kwargs,
     )
 
     native.filegroup(
         name = name,
         srcs = [":" + name + "_spdx", ":" + name + "_provenance"],
-        **kwargs
+        **kwargs,
     )

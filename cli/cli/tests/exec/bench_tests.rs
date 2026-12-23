@@ -136,7 +136,7 @@ fn bench_prints_the_table_and_writes_last_json() {
     );
     assert!(bazel.contains(&"//app:parse_bench".to_owned()), "{bazel:?}");
     let last =
-        fs::read_to_string(harness.workspace.join(".dx/local/bench/last.json")).expect("last.json");
+        fs::read_to_string(harness.workspace.join(".cache/dx/bench/last.json")).expect("last.json");
     let last_2: serde_json::Value = serde_json::from_str(&last).expect("json");
     assert_eq!(last_2["schema"], "dx-bench/v1");
     assert_eq!(last_2["targets"][0]["label"], "//app:parse_bench");
@@ -182,7 +182,7 @@ fn bench_reads_bytestream_test_outputs_through_info_roots() {
     assert!(
         harness_2
             .workspace
-            .join(".dx/local/bench/last.json")
+            .join(".cache/dx/bench/last.json")
             .exists()
     );
 }

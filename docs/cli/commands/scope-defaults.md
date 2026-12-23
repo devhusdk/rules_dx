@@ -29,7 +29,7 @@ dx test //pkg/...
 ## Scope shapes
 
 - Labels and patterns: `//...`, `//pkg:target`. Only `dx run` accepts `@repo//...`.
-- Files and directories: workspace-relative paths. A file resolves to the rules in its own package that use it, not to rules in other packages. A file that a `.bazelrc` flag names resolves to its owning targets only, and dx prints a `next:` line to run `dx check` to re-check everything that reads it. A directory becomes `//dir/...`. Paths with control characters are refused.
+- Files and directories: workspace-relative paths. A file resolves to the rules in its own package that use it, not to rules in other packages. `check`, `lint`, `typecheck` and `format` add the rules in that package that compile the same sources through another target, such as a `rust_test` with `crate` or a `go_test` with `embed`. A file that a `.bazelrc` flag names resolves to its owning targets only, and dx prints a `next:` line to run `dx check` to re-check everything that reads it. A directory becomes `//dir/...`. Paths with control characters are refused.
 - `--here`: the current directory tree, as `//path/...` (`//...` at the root). Under `bazel run` it uses `BUILD_WORKING_DIRECTORY`. It does not combine with scopes. Accepted by `build`, `test`, `coverage`, `fetch`, `bench`, `fuzz`, `lint`, `typecheck`, `format`, `generate`, `check`, `security`, `license`, and `docs`. `dx watch` takes it when the command it watches does.
 
 Targets that do not fit the target platform are skipped by `build`, `test`, `coverage`, `bench`, `fetch`, `lint`, `typecheck`, `format`, and `check`. Skipped tests report `skipped`. Pass `-- --noskip_incompatible_explicit_targets` to fail on them. `dx run` skips them when you name several targets, and fails when you name only one.
@@ -38,5 +38,6 @@ Targets that do not fit the target platform are skipped by `build`, `test`, `cov
 
 All exit `2` unless noted.
 
-- A failed `bazel query`: `query_failed`. A query that cannot start emits `query_launch_failed` and exits `1`.
+- A failed `bazel query`: `query_failed`. When a signal stopped the query or dx cannot read its output, the exit is `1`. When dx cannot read a path in the scope or write the file for the query, it is `3`. When Bazel itself broke, for example because it ran out of memory, dx keeps Bazel's code.
+- A query that cannot start: `query_launch_failed`, exit `1`.
 - `--plan-only` without a scope.

@@ -5,6 +5,7 @@ use crate::patch_drop::PatchDrops;
 use crate::update_pr::Rules;
 use crate::update_pr::Tools;
 use alloc::rc::Rc;
+use core::cell::Cell;
 use core::cell::RefCell;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_error::DxError;
@@ -39,6 +40,9 @@ pub(super) enum ForgeCall {
     ListOpen {
         base: String,
     },
+    RequiresCheck {
+        branch: String,
+    },
     SetAutoMerge {
         number: u64,
         on: bool,
@@ -51,7 +55,8 @@ pub(super) enum ForgeCall {
 struct Recorder {
     calls: Rc<RefCell<Vec<ForgeCall>>>,
     fail: Option<(String, String)>,
-    listing: serde_json::Value,
+    open: RefCell<Vec<OpenPr>>,
+    requires_check: Rc<Cell<bool>>,
 }
 
 impl Recorder {
@@ -100,7 +105,14 @@ impl Forge for Recorder {
                 title: title.to_owned(),
                 body: body.to_owned(),
             },
-        )
+        )?;
+        for pr in self.open.borrow_mut().iter_mut() {
+            if pr.number == number {
+                body.clone_into(&mut pr.body);
+                title.clone_into(&mut pr.title);
+            }
+        }
+        Ok(())
     }
 
     fn list_open(&self, base: &str) -> Result<Vec<OpenPr>, DxError> {
@@ -110,22 +122,17 @@ impl Forge for Recorder {
                 base: base.to_owned(),
             },
         )?;
-        Ok(self
-            .listing
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|pr| {
-                Some(OpenPr {
-                    number: pr.get("number")?.as_u64()?,
-                    head: pr.get("headRefName")?.as_str()?.to_owned(),
-                    cross_repository: pr
-                        .get("isCrossRepository")
-                        .and_then(serde_json::Value::as_bool)
-                        .unwrap_or(false),
-                })
-            })
-            .collect())
+        Ok(self.open.borrow().clone())
+    }
+
+    fn requires_check(&self, branch: &str) -> Result<bool, DxError> {
+        self.record(
+            "checks",
+            ForgeCall::RequiresCheck {
+                branch: branch.to_owned(),
+            },
+        )
+        .map(|()| self.requires_check.get())
     }
 
     fn set_auto_merge(&self, number: u64, on: bool) -> Result<(), DxError> {
@@ -147,6 +154,7 @@ pub(super) struct Fixture {
     _dir: dx_test_scratch::TempDir,
     calls: Rc<RefCell<Vec<ForgeCall>>>,
     pub(super) origin: PathBuf,
+    pub(super) requires_check: Rc<Cell<bool>>,
     pub(super) tools: Tools,
     pub(super) work: PathBuf,
 }
@@ -174,6 +182,11 @@ pub(super) fn fixture_failing(
         fs::create_dir_all(&work).expect("mkdir");
         dx_test_git::init_bare(&origin, root);
         dx_test_git::init_main(&work, &work);
+        drop(dx_test_git::git_ok(
+            &work,
+            &work,
+            &["config", "core.autocrlf", "false"],
+        ));
         fs::write(work.join(Ecosystem::Cargo.lockfile()), "a\n").expect("write");
         drop(dx_test_git::git_ok(&work, &work, &["add", "-A"]));
         drop(dx_test_git::git_ok(
@@ -207,8 +220,10 @@ pub(super) fn fixture_failing(
         ],
     ));
     if let Some(message) = hook {
-        let stub = dx_testing::stub_tool(&origin.join("hooks"), "reject-ref");
-        let path = origin.join("hooks/pre-receive");
+        let hooks = origin.join("hooks");
+        fs::create_dir_all(&hooks).expect("hooks dir");
+        let stub = dx_testing::stub_tool(&hooks, "reject-ref");
+        let path = hooks.join("pre-receive");
         dx_testing::executable_script(
             &path,
             &format!(
@@ -218,21 +233,38 @@ pub(super) fn fixture_failing(
         );
     }
     let calls = Rc::default();
+    let requires_check = Rc::new(Cell::new(true));
     let forge = Recorder {
         calls: Rc::clone(&calls),
-        listing: serde_json::from_str(list_output).expect("listing"),
+        open: RefCell::new(open_prs(list_output)),
         fail: fail.map(|(sub, message)| (sub.to_owned(), message.to_owned())),
+        requires_check: Rc::clone(&requires_check),
     };
     Fixture {
         tools: Tools {
-            git: PathBuf::from("git"),
+            git: dx_test_git::git_program().to_path_buf(),
             forge: Box::new(forge),
         },
         _dir: dir,
         work,
         origin,
         calls,
+        requires_check,
     }
+}
+
+fn open_prs(listing: &str) -> Vec<OpenPr> {
+    let listed: Vec<serde_json::Value> = serde_json::from_str(listing).expect("listing");
+    listed
+        .iter()
+        .map(|pr| OpenPr {
+            body: String::new(),
+            cross_repository: pr["isCrossRepository"] == true,
+            head: pr["headRefName"].as_str().expect("head").to_owned(),
+            number: pr["number"].as_u64().expect("number"),
+            title: String::new(),
+        })
+        .collect()
 }
 
 impl Fixture {
@@ -292,10 +324,15 @@ impl Fixture {
 }
 
 pub(super) fn plans() -> Vec<GroupPlan> {
-    plan(
-        &[Item {
+    set_plans(&["cargo"])
+}
+
+pub(super) fn set_plans(sets: &[&str]) -> Vec<GroupPlan> {
+    let items: Vec<Item> = sets
+        .iter()
+        .map(|&set| Item {
             candidate: Candidate {
-                set: "cargo".into(),
+                set: set.into(),
                 package: "serde".into(),
                 current: "1.0.0".into(),
                 latest: "2.0.0".into(),
@@ -306,18 +343,26 @@ pub(super) fn plans() -> Vec<GroupPlan> {
             },
             registry: Registry::Crates,
             untagged: false,
-        }],
-        &[],
-    )
+        })
+        .collect();
+    plan(&items, &[])
 }
 
 pub(super) fn scope() -> Scope {
     Scope::new(vec!["cargo".into(), "npm".into()])
 }
 
-pub(super) fn rules() -> Rules {
+pub(super) fn no_network(url: &str) -> Result<String, DxError> {
+    Err(DxError::failure(format!("unexpected {url}")))
+}
+
+pub(super) fn rules() -> Rules<'static> {
     Rules {
         automerge: Some(Level::Patch),
+        day: 0,
+        export: None,
+        fetch: &no_network,
+        fixes_advisory: &|_| false,
         max_prs: 5,
         patches: PatchDrops::default(),
     }

@@ -67,8 +67,7 @@ pub use preset::{
 pub use scaffold::{
     Applied, CONSUMER_WORKFLOW_PIN, CiProvider, FileKind, GITHUB_SETTINGS_STEPS,
     bazelignore_covers_dx, owned_file_drift, plan_init_files, plan_init_files_at,
-    preflight_destinations, refresh_scaffold, render_consumer_caller, render_consumer_module_setup,
-    render_gitlab_caller,
+    preflight_destinations, refresh_scaffold, render_consumer_caller, render_gitlab_caller,
 };
 pub use source_tree::SourceTree;
 pub use status::platform_key;

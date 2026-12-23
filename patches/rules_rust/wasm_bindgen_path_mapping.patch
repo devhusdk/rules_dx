@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#221
+Why: `RustWasmBindgen` passes its tool, output directory and snippets directory as files instead of path strings and has `supports-path-mapping`, so configurations share its output (hermeticbuild/rules_rust#221; drop when a rules_rs release has it)
 The upstream tests are left out.
 diff --git a/extensions/wasm_bindgen/private/wasm_bindgen.bzl b/extensions/wasm_bindgen/private/wasm_bindgen.bzl
 --- a/extensions/wasm_bindgen/private/wasm_bindgen.bzl

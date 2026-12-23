@@ -1,7 +1,7 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core:platform_key.bzl", "on_windows")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//rust/tests:defs_tests.bzl", "rust_test_srcs_split_tests")
+load("//tools/testing:crate_tests.bzl", "rust_test_srcs_split_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
 
@@ -38,7 +38,6 @@ rust_library(
     visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + [
         "//android/private/packaging/ops:__pkg__",
         "//api_spec/private/codegen:__pkg__",
-        "//appimage/private/tools/packer:__pkg__",
         "//apple/private/tools/ops:__pkg__",
         "//capnproto/private/tools/capnpc_rust_dx:__pkg__",
         "//cc/private/tools/context:__pkg__",
@@ -142,7 +141,7 @@ rust_test_srcs_split_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
     ],

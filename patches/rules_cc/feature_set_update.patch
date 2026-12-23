@@ -1,0 +1,16 @@
+Upstream: held (bazelbuild/rules_cc)
+Why: `cc_common.configure_features` collects the requested features with one set operation instead of a loop over every feature of the toolchain. The features and their order stay the same
+diff --git a/cc/private/toolchain_config/configure_features.bzl b/cc/private/toolchain_config/configure_features.bzl
+--- a/cc/private/toolchain_config/configure_features.bzl
++++ b/cc/private/toolchain_config/configure_features.bzl
+@@ -262,9 +262,7 @@ def configure_features(
+     if enable_propeller_optimize:
+         all_features.append(feature_names.PROPELLER_OPTIMIZE)
+ 
+-    for feature in all_features:
+-        if feature not in all_unsupported_features_set:
+-            all_requested_features_set.add(feature)
++    all_requested_features_set.update(set(all_features) - all_unsupported_features_set)
+ 
+     feature_configuration = cc_toolchain._toolchain_features.configure_features(
+         requested_features = list(all_requested_features_set),

@@ -20,5 +20,5 @@ def javascript_doc_shard(name, srcs, tsconfig, entry_points, package, deps = [],
         package = package,
         deps = deps,
         options = options,
-        **kwargs
+        **kwargs,
     )

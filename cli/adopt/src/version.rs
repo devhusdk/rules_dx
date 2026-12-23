@@ -92,7 +92,7 @@ pub fn parse_module_dependency(
         workspace_module: None,
     };
     let modules = load_with_includes(text, read_include)
-        .map_err(|error| error.into_error(DxError::failure))?;
+        .map_err(|error| error.into_error(|problem| problem))?;
     for call in modules.iter().flat_map(ModuleFile::calls) {
         let name = call.name.as_str();
         if name == "module" {
@@ -144,9 +144,8 @@ pub fn read_module_dependency(root: &Path) -> Result<ModuleDependency, AdoptErro
         fs::read_to_string(root.join(rel))
             .map_err(|err| DxError::infra(format!("cannot read included {label}: {err}")))
     };
-    parse_module_dependency(&text, &read_include).map_err(|error| AdoptError::LoadModuleFile {
-        detail: error.message().to_owned(),
-    })
+    parse_module_dependency(&text, &read_include)
+        .map_err(|detail| AdoptError::LoadModuleFile { detail })
 }
 
 #[inline]

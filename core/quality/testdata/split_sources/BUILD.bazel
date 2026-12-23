@@ -22,13 +22,69 @@ real_source_target(
 )
 
 real_source_target(
+    name = "typst_today",
+    typst_srcs = ["today.typ"],
+)
+
+real_source_target(
     name = "latex_clean",
     latex_srcs = ["clean.tex"],
 )
 
 real_source_target(
+    name = "latex_dirty",
+    latex_srcs = ["dirty.tex"],
+)
+
+real_source_target(
     name = "latex_unformatted",
     latex_srcs = ["unformatted.tex"],
+)
+
+real_source_target(
+    name = "haskell_clean",
+    haskell_srcs = ["Clean.hs"],
+)
+
+real_source_target(
+    name = "haskell_dirty",
+    haskell_srcs = ["Dirty.hs"],
+)
+
+real_source_target(
+    name = "haskell_unformatted",
+    haskell_srcs = ["Unformatted.hs"],
+)
+
+real_source_target(
+    name = "html_template_clean",
+    html_template_srcs = ["clean.jinja"],
+)
+
+real_source_target(
+    name = "html_template_dirty",
+    html_template_srcs = ["dirty.jinja"],
+)
+
+real_source_target(
+    name = "html_template_unformatted",
+    html_template_srcs = ["unformatted.jinja"],
+)
+
+real_source_target(
+    name = "toml_clean",
+    toml_srcs = ["clean.toml"],
+)
+
+real_source_target(
+    name = "toml_dirty",
+    toml_srcs = ["dirty.toml"],
+)
+
+real_source_target(
+    name = "toml_unformatted",
+    tags = ["manual"],
+    toml_srcs = ["unformatted.toml"],
 )
 
 real_source_target(
@@ -43,9 +99,16 @@ real_source_target(
 )
 
 quality_family(
+    name = "tombi_family",
+    disabled = ["typecheck"],
+    family_id = "toml",
+    format = ["tombi"],
+    lint = ["tombi"],
+)
+
+quality_family(
     name = "typst_lint_family",
     disabled = [
-        "audit",
         "format",
         "typecheck",
     ],
@@ -53,7 +116,21 @@ quality_family(
     lint = ["tinymist"],
 )
 
+quality_family(
+    name = "terraform_trivy_family",
+    disabled = [
+        "format",
+        "typecheck",
+    ],
+    family_id = "terraform",
+    lint = ["trivy_config"],
+)
+
 workspace_policy(
-    name = "typst_lint_policy",
-    families = [":typst_lint_family"],
+    name = "opt_in_policy",
+    families = [
+        ":terraform_trivy_family",
+        ":tombi_family",
+        ":typst_lint_family",
+    ],
 )

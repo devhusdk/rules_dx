@@ -66,6 +66,11 @@ func TestParseAndroidManifest(t *testing.T) {
 			wantErr: "made-up",
 		},
 		{
+			name:    "UTF-8 declared as UTF-16",
+			in:      `<?xml version="1.0" encoding="utf-16"?><manifest package="a.b"/>`,
+			wantErr: `"utf-16": the content is not UTF-16`,
+		},
+		{
 			name:    "wrong root",
 			in:      `<application/>`,
 			wantErr: "want <manifest>",

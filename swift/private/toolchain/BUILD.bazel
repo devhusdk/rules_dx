@@ -1,4 +1,5 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -12,6 +13,25 @@ exports_files([
     "repos.bzl",
     "toolchain.bzl",
 ])
+
+toolchain_type(name = "toolchain_type")
+
+toolchain_type(name = "sdk_toolchain_type")
+
+[
+    toolchain(
+        name = "%s_%s" % (prefix, arch),
+        exec_compatible_with = ["@platforms//os:osx"],
+        target_compatible_with = apple_constraints(arch),
+        toolchain = "@rules_swift//swift/toolchains:" + toolchain_name,
+        toolchain_type = toolchain_type_name,
+    )
+    for prefix, toolchain_name, toolchain_type_name in [
+        ("xcode", "xcode-toolchain", ":toolchain_type"),
+        ("xcode_sdk", "xcode-sdk-toolchain", ":sdk_toolchain_type"),
+    ]
+    for arch in APPLE_PLATFORMS
+]
 
 filegroup(
     name = "runtime_libs",
@@ -106,7 +126,7 @@ cc_library(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "archives.bzl",

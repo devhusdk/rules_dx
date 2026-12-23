@@ -1,7 +1,8 @@
 use dx_bep::{EventGap, EventLedger, for_each_event};
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::emit_built;
-use dx_output::{NoticeEvent, OutputMode, notice_event};
+use dx_output::{NoticeEvent, OutputMode, SkippedTarget, skipped_event};
+use dx_plan::plan::host_platform_key;
 use dx_platform_names::PLATFORM_LABEL_PREFIXES;
 use dx_platforms::UNSUPPORTED_HOSTS;
 use dx_unsupported::{HUB_TOOLS, LANGUAGES, LIMITS, Reasons, Subject};
@@ -24,7 +25,8 @@ pub fn read_skipped(bep: &Path) -> Vec<EventGap> {
         .collect()
 }
 
-fn subjects() -> impl Iterator<Item = &'static Subject> {
+#[inline]
+pub fn skip_subjects() -> impl Iterator<Item = &'static Subject> {
     LANGUAGES.iter().chain(HUB_TOOLS).chain(LIMITS)
 }
 
@@ -34,7 +36,18 @@ pub fn unsupported_reason(message: &str, host: &str) -> Option<String> {
     if !message.contains("explicitly requested") {
         return None;
     }
-    let subject = subjects().find(|subject| {
+    subject_reason(message, host)
+}
+
+fn skip_reason(detail: &str, host: &str) -> Option<String> {
+    subject_reason(detail, host).or_else(|| {
+        let (_, unmet) = detail.rsplit_once("<-- ")?;
+        Some(unmet.trim().to_owned())
+    })
+}
+
+fn subject_reason(message: &str, host: &str) -> Option<String> {
+    let subject = skip_subjects().find(|subject| {
         message.contains(&format!("//core/platforms:{}_unsupported", subject.name))
     })?;
     let title = subject.title;
@@ -89,6 +102,16 @@ pub fn unsupported_on(name: &str, reasons: Reasons, host: &str) -> Option<String
 }
 
 #[inline]
+#[must_use]
+pub fn skip_reason_on(subject: &Subject, host: &str) -> Option<String> {
+    if subject.platforms.is_empty() {
+        return reason_on(subject.reasons, host)
+            .map(|reason| format!("{} can be skipped. Reason: {reason}", subject.title));
+    }
+    unsupported_on(subject.title, subject.reasons, host)
+}
+
+#[inline]
 pub fn skipped_notice(
     output: OutputMode,
     platform: Option<&str>,
@@ -116,7 +139,22 @@ pub fn skipped_notice(
         OutputMode::Json => {
             let mut notice = NoticeEvent::info(NoticeCode::TargetsSkipped, message);
             notice.labels = Some(labels);
-            emit_built(out, notice_event(&notice))?;
+            let host = host_platform_key().unwrap_or_default();
+            let mut targets: Vec<SkippedTarget> = skipped
+                .iter()
+                .filter_map(|gap| {
+                    Some(SkippedTarget {
+                        label: gap.label.clone()?,
+                        configuration: gap.configuration.clone(),
+                        reason: gap
+                            .detail
+                            .as_ref()
+                            .and_then(|detail| skip_reason(detail, platform.unwrap_or(&host))),
+                    })
+                })
+                .collect();
+            targets.sort();
+            emit_built(out, skipped_event(&notice, &targets))?;
         }
         OutputMode::Text { quiet: _quiet } => {
             dx_output::write_stderr(err, format_args!("dx: {message}\n"));
@@ -132,12 +170,20 @@ mod tests {
     use serde_json::Value;
     use std::fs;
 
-    fn skipped_line(label: &str) -> String {
+    fn skipped_line(label: &str, configuration: &str, description: &str) -> String {
         serde_json::json!({
-            "id": {"targetCompleted": {"label": label, "configuration": {"id": "c"}}},
-            "aborted": {"reason": "SKIPPED"},
+            "id": {"targetCompleted": {"label": label, "configuration": {"id": configuration}}},
+            "aborted": {"reason": "SKIPPED", "description": description},
         })
         .to_string()
+    }
+
+    fn read_lines(lines: &[String]) -> Vec<EventGap> {
+        let scratch = dx_test_scratch::tempdir("dx-skipped-");
+        let bep = scratch.path().join("bep.bin");
+        let stream = dx_bep_testing::encode_stream(&lines.join("\n")).unwrap();
+        fs::write(&bep, stream).unwrap();
+        read_skipped(&bep)
     }
 
     fn gap(label: &str) -> EventGap {
@@ -145,6 +191,7 @@ mod tests {
             kind: "targetCompleted".to_owned(),
             label: Some(label.to_owned()),
             configuration: None,
+            detail: None,
             aspect: None,
             run: None,
             shard: None,
@@ -155,21 +202,16 @@ mod tests {
 
     #[test]
     fn reads_only_skipped_targets() {
-        let scratch = dx_test_scratch::tempdir("dx-skipped-");
-        let dir = scratch.path();
-        let bep = dir.join("bep.bin");
         let done = serde_json::json!({
             "id": {"targetCompleted": {"label": "//a:ok", "configuration": {"id": "c"}}},
             "completed": {"success": true},
         });
-        let text = format!(
-            "{}\n{}\n{}\n",
-            skipped_line("//a:x"),
-            skipped_line("//a:y"),
-            done
-        );
-        fs::write(&bep, dx_bep_testing::encode_stream(&text).unwrap()).unwrap();
-        assert_eq!(read_skipped(&bep).len(), 2);
+        let skipped = read_lines(&[
+            skipped_line("//a:x", "c", ""),
+            skipped_line("//a:y", "c", ""),
+            done.to_string(),
+        ]);
+        assert_eq!(skipped.len(), 2);
     }
 
     fn requested(language: &str, platform: &str) -> String {
@@ -180,7 +222,7 @@ mod tests {
 
     #[test]
     fn an_explicit_request_says_why_the_subject_is_unsupported() {
-        for subject in subjects() {
+        for subject in skip_subjects() {
             let runs_on = subject.platforms.join(", ");
             for &(platform, reason) in subject.reasons {
                 let expected = format!(
@@ -272,6 +314,13 @@ mod tests {
         );
     }
 
+    fn subject_reasons(name: &str) -> Reasons {
+        skip_subjects()
+            .find(|subject| subject.name == name)
+            .unwrap()
+            .reasons
+    }
+
     fn render(output: OutputMode, skipped: &[EventGap]) -> (String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         skipped_notice(output, None, &mut out, &mut err, skipped).unwrap();
@@ -310,6 +359,45 @@ mod tests {
             "skipped 2 targets incompatible with this platform; dx status lists what it lacks"
         );
         assert!(event.get("language").is_none(), "{event}");
+    }
+
+    #[test]
+    fn json_notice_gives_the_reason_for_each_label_and_configuration() {
+        let chain = |unmet: &str| {
+            format!(
+                "Target //a:x build was skipped.\nDependency chain:\n    //a:x (1a2b3c)\n    //a:dep (1a2b3c)   <-- target platform (@@//:board) didn't satisfy {unmet}"
+            )
+        };
+        let haskell = "constraints [@@platforms//:incompatible, @@rules_dx+//core/platforms:haskell_unsupported]";
+        let skipped = read_lines(&[
+            skipped_line("//b:z", "c1", "Target //b:z build was skipped."),
+            skipped_line("//a:x", "c2", &chain("constraint @@//:has_gpu")),
+            skipped_line("//a:x", "c1", &chain(haskell)),
+        ]);
+        let mut out = Vec::new();
+        skipped_notice(
+            OutputMode::Json,
+            Some("windows_arm64"),
+            &mut out,
+            &mut Vec::new(),
+            &skipped,
+        )
+        .unwrap();
+        let event: Value = serde_json::from_slice(&out).unwrap();
+        assert_eq!(event["labels"], serde_json::json!(["//a:x", "//b:z"]));
+        let language = unsupported_on("Haskell", subject_reasons("haskell"), "windows_arm64");
+        assert_eq!(
+            event["targets"],
+            serde_json::json!([
+                {"label": "//a:x", "configuration": "c1", "reason": language.unwrap()},
+                {
+                    "label": "//a:x",
+                    "configuration": "c2",
+                    "reason": "target platform (@@//:board) didn't satisfy constraint @@//:has_gpu"
+                },
+                {"label": "//b:z", "configuration": "c1"},
+            ])
+        );
     }
 
     #[test]

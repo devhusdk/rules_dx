@@ -130,19 +130,16 @@ appimage_package(
 filegroup(
     name = "libdup_a_files",
     srcs = ["fixtures/lib_a/libdup.so"],
-    target_compatible_with = _LINUX,
 )
 
 filegroup(
     name = "notice_files",
     srcs = ["fixtures/dxhello/NOTICE.txt"],
-    target_compatible_with = _LINUX,
 )
 
 filegroup(
     name = "greeting_files",
     srcs = ["fixtures/dxhello/greeting.txt"],
-    target_compatible_with = _LINUX,
 )
 
 appimage_package(
@@ -168,6 +165,7 @@ appimage_package(
 
 appimage_package(
     name = "root_data",
+    testonly = True,
     app_name = "dxhello",
     binary = ":any_cell_bin",
     data = ["//:packaging_root_data"],
@@ -201,14 +199,12 @@ failure_test(
 arm64_action_test(
     name = "arm64_action_test",
     arch = "aarch64",
-    target_compatible_with = _LINUX,
     target_under_test = ":arm64_cell",
 )
 
 x86_64_action_test(
     name = "x86_64_action_test",
     arch = "x86_64",
-    target_compatible_with = _LINUX,
     target_under_test = ":arm64_cell",
 )
 
@@ -218,20 +214,17 @@ data_paths_test(
         "README.md",
         "github-ci.md",
     ],
-    target_compatible_with = _LINUX,
     target_under_test = ":root_data",
 )
 
 unsupported_cpu_test(
     name = "riscv64_cell_fails",
     expected_failure_substring = "target platform is unsupported",
-    target_compatible_with = _LINUX,
     target_under_test = ":arm64_cell",
 )
 
 dedup_action_test(
     name = "dup_listed_action_test",
-    target_compatible_with = _LINUX,
     target_under_test = ":dup_listed",
 )
 
@@ -252,6 +245,58 @@ platform_transition_filegroup(
         ":greet_shared",
     ],
     target_platform = "//tools/platforms:linux_arm64",
+)
+
+platform_transition_filegroup(
+    name = "dup_listed_arm64",
+    srcs = [":dup_listed"],
+    target_platform = "//tools/platforms:linux_arm64",
+)
+
+rust_test(
+    name = "appimage_hosts_test",
+    size = "small",
+    srcs = ["appimage_hosts_test.rs"],
+    data = [
+        "fixtures/dxhello/NOTICE.txt",
+        "fixtures/dxhello/any.sh",
+        "fixtures/dxhello/dxhello.desktop",
+        "fixtures/dxhello/dxhello.png",
+        "fixtures/dxhello/greeting.txt",
+        "fixtures/lib_a/libdup.so",
+        ":dup_listed_arm64",
+        "@dx_appimage_tools//:runtime_aarch64",
+    ],
+    env = {
+        "DX_APPIMAGE_BINARY": "$(rootpath fixtures/dxhello/any.sh)",
+        "DX_APPIMAGE_DATA": "$(rootpath fixtures/dxhello/greeting.txt)",
+        "DX_APPIMAGE_DESKTOP": "$(rootpath fixtures/dxhello/dxhello.desktop)",
+        "DX_APPIMAGE_FILES": "$(rootpaths :dup_listed_arm64)",
+        "DX_APPIMAGE_ICON": "$(rootpath fixtures/dxhello/dxhello.png)",
+        "DX_APPIMAGE_LIB": "$(rootpath fixtures/lib_a/libdup.so)",
+        "DX_APPIMAGE_NOTICE": "$(rootpath fixtures/dxhello/NOTICE.txt)",
+        "DX_APPIMAGE_RUNTIME": "$(rootpath @dx_appimage_tools//:runtime_aarch64)",
+    },
+    tags = ["block-network"],
+    deps = [
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
+    ],
+)
+
+rust_test(
+    name = "appimage_tree_test",
+    size = "small",
+    srcs = ["appimage_tree_test.rs"],
+    data = [":runtime_native"],
+    env = {"DX_APPIMAGE_RUNTIME": "$(rootpath :runtime_native)"},
+    tags = ["block-network"],
+    target_compatible_with = _LINUX,
+    deps = [
+        "//appimage/private/tools/packer:appimage_packer_lib",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 rust_test(
@@ -307,21 +352,16 @@ appimage_metadata_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "cell_tests.bzl",
         "toolchain_tests.bzl",
     ],
     tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(

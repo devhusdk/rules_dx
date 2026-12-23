@@ -8,6 +8,7 @@ load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 # gazelle:exclude lock_main.go
 # gazelle:exclude lint_dirty.go
 # gazelle:exclude format_dirty.go
+# gazelle:exclude lock_type_dirty.go
 
 package(
     default_testonly = True,
@@ -32,6 +33,14 @@ go_library(
     srcs = ["format_dirty.go"],
     importpath = "rules_dx/go/tests/conformance/formatdirty",
     tags = ["manual"],
+)
+
+go_library(
+    name = "lock_type_dirty",
+    srcs = ["lock_type_dirty.go"],
+    importpath = "rules_dx/go/tests/conformance/locktypedirty",
+    tags = ["manual"],
+    deps = ["@com_github_google_go_cmp//cmp"],
 )
 
 go_binary(
@@ -96,7 +105,7 @@ dx_conformance_suite(
         "format_dirty": ":format_dirty",
         "format_source": "format_dirty.go",
         "lint_dirty": ":lint_dirty",
-        "lint_line": 10,
+        "lint_line": 9,
         "lint_rule": "SA4017",
         "lint_source": "lint_dirty.go",
     },
@@ -108,7 +117,7 @@ dx_conformance_suite(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
     ],

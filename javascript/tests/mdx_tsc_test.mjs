@@ -52,13 +52,11 @@ test("bad.mdx reports MDX positions", () => {
 	const lines = result.stdout
 		.split("\n")
 		.filter((line) => line.startsWith("bad.mdx("));
-	assert.equal(lines.length, 3, result.stdout);
-	for (const line of lines) {
-		assert.match(line, /^bad\.mdx\(\d+,\d+\): error TS\d+:/);
-	}
-	assert.match(lines[0], /^bad\.mdx\(1,/);
-	assert.match(lines[1], /^bad\.mdx\(3,/);
-	assert.match(lines[2], /^bad\.mdx\(7,/);
+	assert.deepEqual(
+		lines.map((line) => /^bad\.mdx\((\d+),\d+\): error TS\d+:/.exec(line)?.[1]),
+		["1", "3", "7"],
+		result.stdout,
+	);
 });
 
 test("clean.mdx passes", () => {

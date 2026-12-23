@@ -59,7 +59,10 @@ pub fn run(args: &[String]) -> u8 {
                     runner: &System,
                 };
                 let binary = launched_test_binary().map_err(usage)?;
-                spawn::run(&tools, &binary, rest, env::vars_os())
+                let directory = env::current_dir().map_err(|error| {
+                    usage(format!("cannot read the working directory: {error}"))
+                })?;
+                spawn::run(&tools, &binary, &directory, rest, env::vars_os())
             }),
         ),
         "swift" | "llvm-cov" | "llvm-profdata" => report(

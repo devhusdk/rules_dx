@@ -105,7 +105,7 @@ pub fn parse_msvc_syntax(
             let Some(file) = files.first().copied() else {
                 continue;
             };
-            (file, (1, 1))
+            (file, (0, 0))
         };
         findings.push(finding(
             TOOL,

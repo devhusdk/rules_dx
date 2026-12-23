@@ -211,8 +211,12 @@ fn cargo_toml_preserves_format_and_fails_closed() {
             "[dependencies]\nanyhow = { version = \"1.2.3\", features = [\"derive\"] } # keep\nserde = \"1\"\n",
         ),
         (
-            "[dependencies.anyhow]\nversion = \"1\"\nfeatures = [\"derive\"]\n",
-            "[dependencies.anyhow]\nversion = \"1.2.3\"\nfeatures = [\"derive\"]\n",
+            "[dependencies]\nanyhow = { version  =  \"1\" , optional = true }\n",
+            "[dependencies]\nanyhow = { version  =  \"1.2.3\" , optional = true }\n",
+        ),
+        (
+            "[dependencies.anyhow]\nversion = \"1\" # why\nfeatures = [\"derive\"]\n",
+            "[dependencies.anyhow]\nversion = \"1.2.3\" # why\nfeatures = [\"derive\"]\n",
         ),
         (
             "[dev-dependencies]\nanyhow = \"1\"\n",
@@ -228,27 +232,30 @@ fn cargo_toml_preserves_format_and_fails_closed() {
         Err(EditError::Ambiguous { count: 2, .. })
     ));
 
-    let cargo_5 = "[dependencies]\nanyhow = { git = \"https://example.com/repo\", tag = \"v1\" }\n";
-    assert!(matches!(
-        update.plan_edit(cargo_5),
-        Err(EditError::UnsupportedManifest { .. })
-    ));
-    let cargo_6 = "[dependencies]\nanyhow = { path = \"../anyhow\" }\n";
-    assert!(matches!(
-        update.plan_edit(cargo_6),
-        Err(EditError::UnsupportedManifest { .. })
-    ));
-
-    let cargo_7 = "[dependencies]\nanyhow = { workspace = true }\n";
-    assert!(matches!(
-        update.plan_edit(cargo_7),
-        Err(EditError::UnsupportedManifest { .. })
-    ));
-    let cargo_8 = "[dependencies]\nanyhow = { optional = true }\n";
-    assert!(matches!(
-        update.plan_edit(cargo_8),
-        Err(EditError::UnsupportedManifest { .. })
-    ));
+    for (keys, want) in [
+        (
+            "version = \"1\"|git = \"https://example.com/repo\"",
+            "is git/path-shaped",
+        ),
+        ("version = \"1\"|path = \"../anyhow\"", "is git/path-shaped"),
+        ("workspace = true", "inherits workspace version"),
+        ("optional = true", "has no version to widen"),
+        ("version = 1", "has no version to widen"),
+    ] {
+        let inline = format!(
+            "[dependencies]\nanyhow = {{ {} }}\n",
+            keys.replace('|', ", ")
+        );
+        let table = format!("[dependencies.anyhow]\n{}\n", keys.replace('|', "\n"));
+        for before in [inline, table] {
+            match update.plan_edit(&before) {
+                Err(EditError::UnsupportedManifest { reason, .. }) => {
+                    assert!(reason.contains(want), "{before}: {reason}");
+                }
+                other => panic!("{before}: {other:?}"),
+            }
+        }
+    }
 
     assert!(matches!(
         update.plan_edit("[dependencies\nanyhow = "),

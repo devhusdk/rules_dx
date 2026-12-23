@@ -46,5 +46,5 @@ def elixir_compile_test(name, target, app = "", dep = "", dep_present = False, f
         dep = dep,
         dep_present = dep_present,
         flag = flag,
-        **kwargs
+        **kwargs,
     )

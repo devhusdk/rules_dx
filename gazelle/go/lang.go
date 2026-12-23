@@ -24,10 +24,10 @@ var goManifestFile = common.ManifestName("go")
 const languageName = "go"
 
 var goKinds = map[string]rule.KindInfo{
-	LibraryKind:   common.LibraryKindInfo("importpath"),
-	BinaryKind:    common.LibraryKindInfo(),
-	TestKind:      common.LibraryKindInfo("embed"),
-	BenchmarkKind: common.LibraryKindInfo("embed"),
+	LibraryKind:   common.LibraryKindInfo("importpath", "embedsrcs"),
+	BinaryKind:    common.LibraryKindInfo("embedsrcs"),
+	TestKind:      common.LibraryKindInfo("embed", "embedsrcs"),
+	BenchmarkKind: common.LibraryKindInfo("embed", "embedsrcs"),
 }
 
 type goLang struct {
@@ -64,10 +64,10 @@ func (*goLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []resolve.I
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	var testSources []string
-	var benchSources []string
+	hasBench := false
 	files := make(map[string]File)
 	for _, name := range args.RegularFiles {
-		if !common.HasExt(name, SupportedExts) {
+		if !common.HasExt(name, SupportedExts) || ignoredByGo(name) {
 			continue
 		}
 		content, err := os.ReadFile(filepath.Join(args.Dir, name))
@@ -86,9 +86,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		files[name] = file
 		if IsTestSource(name) {
 			testSources = append(testSources, name)
-			if HasBenchmarks(content) {
-				benchSources = append(benchSources, name)
-			}
+			bench, err := HasBenchmarks(content)
+			hasBench = hasBench || bench || err != nil && hasKind(args.File, BenchmarkKind)
 			continue
 		}
 		sources = append(sources, name)
@@ -180,7 +179,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if len(testSources) > 0 {
 		claimants = append(claimants, Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
 	}
-	if len(benchSources) > 0 {
+	if hasBench {
 		claimants = append(claimants, Claimant{Name: benchName, Source: args.Rel, Kind: BenchmarkKind})
 	}
 	if err := checkClaims(args.File, args.OtherGen, claimants); err != nil {
@@ -189,35 +188,37 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	result := language.GenerateResult{}
+	add := func(r *rule.Rule, srcs, imports []string) {
+		r.SetAttr("srcs", srcs)
+		if err := setEmbedSources(args, r, files, srcs); err != nil {
+			rep.Fail(common.InPackage(args.Rel), "go: %s: list //go:embed files: %v", args.Rel, err)
+		}
+		result.Gen = append(result.Gen, r)
+		result.Imports = append(result.Imports, common.WrapImportSet(imports))
+	}
 	if !handwrittenBinary {
 		r := rule.NewRule(kind, name)
-		r.SetAttr("srcs", sources)
 		if !isMain {
 			if importpath, ok := goImportPath(args.Config, args.Rel, rep); ok {
 				r.SetAttr("importpath", importpath)
 			}
 		}
-		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(imports))
+		add(r, sources, imports)
 	}
 	if len(testSources) > 0 {
 		t := rule.NewRule(TestKind, testName)
 		common.SizeSmall(t)
-		t.SetAttr("srcs", testSrcs)
 		if !isMain {
 			t.SetAttr("embed", []string{":" + name})
 		}
-		result.Gen = append(result.Gen, t)
-		result.Imports = append(result.Imports, common.WrapImportSet(testImports))
+		add(t, testSrcs, testImports)
 	}
-	if len(benchSources) > 0 {
+	if hasBench {
 		b := rule.NewRule(BenchmarkKind, benchName)
-		b.SetAttr("srcs", testSrcs)
 		if !isMain {
 			b.SetAttr("embed", []string{":" + name})
 		}
-		result.Gen = append(result.Gen, b)
-		result.Imports = append(result.Imports, common.WrapImportSet(testImports))
+		add(b, testSrcs, testImports)
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
 	return mergeStale(args, result)

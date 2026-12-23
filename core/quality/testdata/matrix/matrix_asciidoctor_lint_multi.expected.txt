@@ -1,0 +1,15 @@
+producer //core/quality/testdata:matrix_asciidoctor_lint_multi
+capability LINT
+stages 1
+stage asciidoctor classes=asciidoc sources=matrix/asciidoctor_multi/clean.adoc,matrix/asciidoctor_multi/dirty.adoc
+completed_rounds 1
+convergence STABLE
+initial 3
+initial WARNING asciidoctor asciidoctor/lint matrix/asciidoctor_multi/dirty.adoc 17 17 fixable=false "section title out of sequence: expected level 2, got level 3"
+initial ERROR asciidoctor asciidoctor/lint matrix/asciidoctor_multi/dirty.adoc 41 41 fixable=false "dropping cells from incomplete row detected end of table"
+initial WARNING asciidoctor asciidoctor/lint matrix/asciidoctor_multi/dirty.adoc 50 50 fixable=false "unterminated listing block"
+terminal 3
+terminal WARNING asciidoctor asciidoctor/lint matrix/asciidoctor_multi/dirty.adoc 17 17 fixable=false "section title out of sequence: expected level 2, got level 3"
+terminal ERROR asciidoctor asciidoctor/lint matrix/asciidoctor_multi/dirty.adoc 41 41 fixable=false "dropping cells from incomplete row detected end of table"
+terminal WARNING asciidoctor asciidoctor/lint matrix/asciidoctor_multi/dirty.adoc 50 50 fixable=false "unterminated listing block"
+replacements 0

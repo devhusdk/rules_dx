@@ -1,4 +1,5 @@
 Upstream: hermeticbuild/rules_rust#127, bazelbuild/rules_rust#4434
+Why: Build scripts get `MACOSX_DEPLOYMENT_TARGET` and its per-OS siblings from the cc toolchain's `-target` triple, so cc-rs does not add an SDK-derived `-mmacosx-version-min=` that clashes with it under `-Werror`. Consumers get `common:macos --action_env=MACOSX_DEPLOYMENT_TARGET=14.0` from the dx preset
 diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
 index 92ce2dd..07b7c2f 100644
 --- a/cargo/private/cargo_build_script.bzl

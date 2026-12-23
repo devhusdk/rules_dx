@@ -1,7 +1,7 @@
 use super::Machine;
 use crate::rc::{
-    BazelRcColor, BazelRcPolicy, CacheGc, DISK_CACHE_GC_MAX_AGE, DISK_CACHE_GC_MAX_SIZE,
-    build_verb_options, configure_real, current,
+    BazelRcColor, BazelRcPolicy, CURRENT, CacheGc, DISK_CACHE_GC_MAX_AGE, DISK_CACHE_GC_MAX_SIZE,
+    build_verb_options, configure, current, read_file,
 };
 use crate::{
     ArgvPolicy, SharedSettingGuards, WORKFLOW_STARTUP_OPTS, WorkflowArgv, build_workflow_argv_with,
@@ -13,10 +13,36 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 #[test]
-fn configure_real_under_bazel_test_stays_hermetic() {
+fn a_bazel_test_is_configured_without_the_user_rc() {
     let _guard = dx_testing::serial();
-    configure_real(Path::new("/nonexistent-dx-workspace"));
-    assert_eq!(current(), &BazelRcPolicy::hermetic());
+    let home = dx_test_scratch::tempdir("dx-rc-home-");
+    fs::write(
+        home.path().join(".bazelrc"),
+        "build --disk_cache=/planted\n",
+    )
+    .expect("rc");
+    let policy = |bazel_test: &str| {
+        BazelRcPolicy::from_env(
+            &|name| match name {
+                "BAZEL_TEST" => Some(bazel_test.to_owned()),
+                "HOME" => Some(home.path().to_string_lossy().into_owned()),
+                _ => None,
+            },
+            &home.path().join("ws"),
+            &|path| {
+                path.starts_with(home.path())
+                    .then(|| read_file(path))
+                    .flatten()
+            },
+        )
+    };
+    assert_eq!(
+        policy("").bazel_disk_cache,
+        Some(PathBuf::from("/planted")),
+        "the planted rc is read outside a Bazel test"
+    );
+    configure(policy("1"));
+    assert_eq!(CURRENT.get(), Some(&BazelRcPolicy::hermetic()));
     assert_eq!(build_verb_options("build", &[]), <[String; 0]>::default());
 }
 

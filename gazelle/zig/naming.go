@@ -18,6 +18,8 @@ var TestSourceSuffixes = []string{"_test"}
 
 const LibraryKind = "zig_library"
 
+const BinaryKind = "zig_binary"
+
 const TestKind = "zig_test"
 
 var ManifestFile = common.ManifestName("zig")

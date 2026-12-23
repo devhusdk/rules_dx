@@ -263,9 +263,13 @@ func TestCudaMissingDirectiveUsesDefault(t *testing.T) {
 	}
 }
 
-func TestCudaMainRefuses(t *testing.T) {
-	lang, _ := cudaFixture(t, "", []string{"sm_89"}, map[string]string{"k.cu": "int main() { return 0; }\n"})
-	fixture.WantRefusal(t, fixture.Refusal(t, lang), "k.cu defines main")
+func TestCudaGenerateMain(t *testing.T) {
+	const main = "int main() { return 0; }\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"app.cu": main, "k.cu": "\n"}, Want: map[string]string{"demo_cuda.srcs": `["k.cu"]`, "app": CudaBinaryKind, "app.srcs": `["app.cu"]`, "app.gpu_archs": `["sm_89"]`, "app.deps": `[":demo_cuda"]`}},
+		fixture.Step{Replace: "srcs = [\"app.cu\"],\n    gpu_archs = [\"sm_89\"]", New: "srcs = [\"app.cu\"],\n    gpu_archs = [\"sm_120\"]", Write: map[string]string{"demo.cu": main}, Want: map[string]string{"demo_bin.srcs": `["demo.cu"]`, "app.gpu_archs": `["sm_120"]`, "demo": ""}},
+		fixture.Step{Remove: []string{"app.cu", "demo.cu"}, Want: map[string]string{"demo_cuda": CudaKind, "app": "", "demo_bin": ""}},
+	)
 }
 
 func TestCudaBinaryNameClashRefuses(t *testing.T) {

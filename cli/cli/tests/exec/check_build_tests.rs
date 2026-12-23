@@ -135,6 +135,68 @@ fn shared_phases_report_what_their_own_builds_report() {
 }
 
 #[test]
+fn the_files_of_a_rule_dx_does_not_know_are_named_once_in_a_check() {
+    let setup = || {
+        let harness = Harness::umbrella_clean("unrecognized-rule");
+        let mut events = Vec::new();
+        for (index, aspect) in [FORMAT_ASPECT, LINT_ASPECT, TYPECHECK_ASPECT]
+            .into_iter()
+            .enumerate()
+        {
+            events.extend(aspect_events(&harness, aspect, "", true));
+            let id = format!("unrecognized-{index}");
+            let uri = write_bep_artifact(
+                &harness,
+                &id,
+                b"perl_binary\ttools/a.pl\nperl_binary\tsrc/a.py\n",
+            );
+            events.push((
+                Some(aspect),
+                serde_json::json!({"id": {"namedSet": {"id": id}}, "namedSetOfFiles": {"files": [{"uri": uri}]}})
+                    .to_string(),
+            ));
+            events.push((
+                Some(aspect),
+                serde_json::json!({
+                    "id": {"targetCompleted": {"label": "//test:perl", "aspect": aspect}},
+                    "completed": {"success": true, "outputGroup": [{"name": "dx_unrecognized", "fileSets": [{"id": id}]}]},
+                })
+                .to_string(),
+            ));
+        }
+        (harness, events)
+    };
+    let (runs, _) = both_ways(
+        setup,
+        &["check", "//test:corpus", "//test:perl", "--output=json"],
+    );
+    let unchecked: Vec<Value> = runs[1]
+        .iter()
+        .flat_map(|run| json_events(&run.1))
+        .filter(|event| event["code"] == "files_unchecked")
+        .collect();
+    assert_eq!(unchecked.len(), 1, "{runs:?}");
+    assert_eq!(
+        unchecked[0]["scope"],
+        serde_json::json!(["tools/a.pl"]),
+        "a file that a result covers is not named: {unchecked:?}"
+    );
+    assert!(
+        unchecked[0]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("the rule perl_binary")),
+        "{unchecked:?}"
+    );
+    let (text, _) = both_ways(setup, &["check", "//test:corpus", "//test:perl"]);
+    assert!(
+        text[1][0].2.contains(
+            "dx: files_unchecked: dx does not know the rule perl_binary, so it did not check these files of its targets: tools/a.pl\nnext: declare these files"
+        ),
+        "{text:?}"
+    );
+}
+
+#[test]
 fn a_lint_failure_in_the_shared_build_leaves_format_and_typecheck_clean() {
     let (runs, builds) = both_ways(
         || mixed_findings("shared-lint-fails", false),

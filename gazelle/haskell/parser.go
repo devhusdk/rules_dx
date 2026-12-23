@@ -196,7 +196,7 @@ func Parse(content []byte) common.ParsedSource {
 			main = true
 		}
 	}
-	return common.ParsedSource{Main: main, Imports: slices.Sorted(maps.Keys(set))}
+	return common.ParsedSource{Main: main, Imports: slices.Sorted(maps.Keys(set)), Facts: src.module}
 }
 
 func ParseModule(content []byte) string { return parse(content).module }

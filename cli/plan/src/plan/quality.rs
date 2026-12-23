@@ -6,8 +6,8 @@ use dx_process::{
 use super::{
     BuildPlan, DOCS_SHARD_OUTPUT_GROUP, DOCS_SITE_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP,
     KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, REPORT_DOWNLOAD_REGEX_FLAG,
-    SKIP_INCOMPATIBLE_FLAG, SKIP_OUTPUT_GROUP, bep_guards, bep_options, dev_argv, download_flag,
-    download_guards,
+    SKIP_INCOMPATIBLE_FLAG, SKIP_OUTPUT_GROUP, UNRECOGNIZED_OUTPUT_GROUP, bep_guards, bep_options,
+    dev_argv, download_flag, download_guards,
     registry::{Consumer, aspects_for, runs_on, spec},
     rules_dx_label, with_global_policy,
     workflow::COVERAGE_ALL_TARGETS_FLAG,
@@ -404,7 +404,7 @@ fn selected_options(
     selection: Selection<'_>,
 ) -> Vec<String> {
     let aspects = bundle_labels(bundles);
-    let mut groups = format!("{OUTPUT_GROUP},{SKIP_OUTPUT_GROUP}");
+    let mut groups = format!("{OUTPUT_GROUP},{SKIP_OUTPUT_GROUP},{UNRECOGNIZED_OUTPUT_GROUP}");
     if selection.online {
         groups.push(',');
         groups.push_str(LINK_REQUEST_OUTPUT_GROUP);
@@ -970,11 +970,13 @@ mod tests {
             .expect("plan")
             .argv
         };
+        assert!(build(true).contains(
+            &"--output_groups=dx_results,dx_skips,dx_unrecognized,dx_link_requests".to_owned()
+        ));
         assert!(
-            build(true)
-                .contains(&"--output_groups=dx_results,dx_skips,dx_link_requests".to_owned())
+            build(false)
+                .contains(&"--output_groups=dx_results,dx_skips,dx_unrecognized".to_owned())
         );
-        assert!(build(false).contains(&"--output_groups=dx_results,dx_skips".to_owned()));
     }
 
     #[test]
@@ -1299,7 +1301,7 @@ mod tests {
             "--build_event_binary_file_path_conversion=false",
             "--@rules_dx//config:clippy_output_diagnostics=true",
             "--@rules_dx//config:rustc_output_diagnostics=true",
-            "--output_groups=dx_results,dx_skips",
+            "--output_groups=dx_results,dx_skips,dx_unrecognized",
             "--keep_going",
             "--build_event_binary_file=out/bep.json",
             set.as_str(),

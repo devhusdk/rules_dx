@@ -1,0 +1,19 @@
+load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library")
+
+zig_library(
+    name = "removed",
+    main = "keep.zig",
+    visibility = ["//visibility:public"],
+)
+
+zig_binary(
+    name = "old",
+    main = "old.zig",
+    deps = [":removed"],
+)
+
+zig_binary(
+    name = "server",
+    main = "deleted.zig",
+    tags = ["manual"],
+)

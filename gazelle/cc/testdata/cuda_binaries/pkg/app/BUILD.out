@@ -1,0 +1,16 @@
+load("@rules_dx//cuda:defs.bzl", "cuda_binary", "cuda_library")
+
+cuda_library(
+    name = "app_cuda",
+    srcs = ["greet.cu"],
+    hdrs = ["kernel.cuh"],
+    gpu_archs = ["sm_89"],
+    visibility = ["//visibility:public"],
+)
+
+cuda_binary(
+    name = "app_bin",
+    srcs = ["app.cu"],
+    gpu_archs = ["sm_89"],
+    deps = [":app_cuda"],
+)

@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::quality_emit::equivalent;
 use crate::quality_reconcile::{Conflict, Producer, reconcile};
+use crate::unrecognized::Unrecognized;
 use quality_result::{build_deps, decode_validated, proto};
 
 use dx_exec_core::common::{FileChange, apply_to_bytes, own_account};
@@ -107,6 +108,7 @@ pub(crate) struct Collected {
     pub terminal: Vec<DiagnosticEvent>,
     pub terminal_digests: BTreeMap<String, [u8; 32]>,
     pub tools: Vec<String>,
+    pub unrecognized: Unrecognized,
     pub unstable: Vec<Unstable>,
 }
 
@@ -145,6 +147,9 @@ impl Collected {
             if !self.tools.contains(&tool) {
                 self.tools.push(tool);
             }
+        }
+        for (kind, paths) in other.unrecognized {
+            self.unrecognized.entry(kind).or_default().extend(paths);
         }
         self.unstable.extend(other.unstable);
     }
@@ -817,5 +822,6 @@ pub(crate) fn collect_results_in(
         problems,
         quiet,
         skip_notes: BTreeMap::new(),
+        unrecognized: Unrecognized::new(),
     })
 }

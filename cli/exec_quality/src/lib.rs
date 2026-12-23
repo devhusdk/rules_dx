@@ -12,6 +12,7 @@ mod quality_reports;
 mod quality_security;
 pub mod quality_set;
 mod results;
+mod unrecognized;
 
 #[cfg(test)]
 #[path = "quality_skip_notes_tests.rs"]
@@ -348,10 +349,19 @@ pub(crate) fn read_skip_notes(
     foreign: &dx_bep::Foreign,
     workspace: &Path,
 ) -> SkipNotes {
-    let Ok(account) = own_account(events, SKIP_OUTPUT_GROUP, workspace, foreign) else {
-        return SkipNotes::new();
+    group_lines(events, SKIP_OUTPUT_GROUP, foreign, workspace)
+}
+
+pub(crate) fn group_lines(
+    events: &dx_bep::OutputEvents,
+    group: &str,
+    foreign: &dx_bep::Foreign,
+    workspace: &Path,
+) -> BTreeMap<String, BTreeSet<String>> {
+    let Ok(account) = own_account(events, group, workspace, foreign) else {
+        return BTreeMap::new();
     };
-    let mut notes = SkipNotes::new();
+    let mut notes: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for target in account.targets.iter().chain(&account.no_work) {
         for artifact in &target.artifacts {
             for line in String::from_utf8_lossy(&artifact.bytes).lines() {
@@ -509,7 +519,7 @@ fn run_quality_request(
         .collect();
     let notices = Notices {
         bound: &bound,
-        notified,
+        notified: &mut *notified,
         unchecked: &unchecked,
         unread: &marked.unread,
     };
@@ -538,6 +548,16 @@ fn run_quality_request(
     let stopped = build_run.stopped();
     let action_counts = build_run.actions;
     collected.complete = collected.complete && bazel_code == 0i32;
+    if collected.complete {
+        let unnamed = unrecognized::unnamed(
+            &collected.unrecognized,
+            &collected.original_digests,
+            &mut notified.unrecognized,
+        );
+        if let Err(exit) = unrecognized::notify(request, &mut env, &unnamed) {
+            return exit;
+        }
+    }
     let apply = request.applies();
     let settled = settle_changes(request, &env, fs, &mut collected, effects);
     let (emit_counts, reports_ok) = match emit_results(
@@ -1046,6 +1066,7 @@ fn collect_run(
         }
     };
     collected.skip_notes = read_skip_notes(&output_events, foreign, workspace);
+    collected.unrecognized = unrecognized::read(&output_events, foreign, workspace);
     if let Err(exit) = emit_skip_notes(request, env, &note_lines(&collected.skip_notes)) {
         events.discard();
         return Err(exit);

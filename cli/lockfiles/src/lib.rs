@@ -10,6 +10,7 @@ pub mod cpanfile;
 pub mod cpanfile_snapshot;
 pub mod dub;
 pub mod hub;
+pub mod opam;
 mod perl;
 pub mod pnpm;
 mod scan;
@@ -40,9 +41,13 @@ impl Error {
     }
 
     pub(crate) fn unreadable(what: &str, text: &str, line: usize) -> Self {
+        Self::at(line, &format!("cannot read the {what} {text:?}"))
+    }
+
+    pub(crate) fn at(line: usize, problem: &str) -> Self {
         Self {
             line: Some(line),
-            message: format!("cannot read the {what} {text:?} on line {line}"),
+            message: format!("{problem} on line {line}"),
         }
     }
 

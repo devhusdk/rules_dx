@@ -18,7 +18,7 @@ load("//core/quality:families/nix.bzl", _NIX_MEMBER = "MEMBER", _real_nix_format
 load("//core/quality:families/oci_image.bzl", _OCI_IMAGE_MEMBER = "MEMBER", _real_oci_image_lint_aspect = "real_oci_image_lint_aspect", _real_oci_image_typecheck_aspect = "real_oci_image_typecheck_aspect")
 load("//core/quality:families/pkl.bzl", _PKL_MEMBER = "MEMBER", _real_pkl_format_aspect = "real_pkl_format_aspect", _real_pkl_typecheck_aspect = "real_pkl_typecheck_aspect")
 load("//core/quality:families/protobuf.bzl", _PROTOBUF_MEMBER = "MEMBER", _PROTOBUF_RECOGNIZERS = "RECOGNIZERS", _real_protobuf_format_aspect = "real_protobuf_format_aspect", _real_protobuf_lint_aspect = "real_protobuf_lint_aspect", _real_protobuf_typecheck_aspect = "real_protobuf_typecheck_aspect")
-load("//core/quality:families/shell.bzl", _SHELL_MEMBER = "MEMBER", _real_shell_format_aspect = "real_shell_format_aspect", _real_shell_lint_aspect = "real_shell_lint_aspect")
+load("//core/quality:families/shell.bzl", _SHELL_MEMBER = "MEMBER", _SHELL_RECOGNIZER = "RECOGNIZER", _real_shell_format_aspect = "real_shell_format_aspect", _real_shell_lint_aspect = "real_shell_lint_aspect")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER", _real_text_lint_aspect = "real_text_lint_aspect")
 load("//core/quality:families/typst.bzl", _TYPST_MEMBER = "MEMBER", _real_typst_format_aspect = "real_typst_format_aspect", _real_typst_lint_aspect = "real_typst_lint_aspect")
 load("//core/quality:families/xml.bzl", _XML_MEMBER = "MEMBER", _real_xml_lint_aspect = "real_xml_lint_aspect")
@@ -44,7 +44,7 @@ load("//ocaml/private/quality:ocaml.bzl", _OCAML_MEMBER = "MEMBER", _real_ocaml_
 load("//perl/private/quality:perl.bzl", _PERL_MEMBER = "MEMBER", _real_perl_format_aspect = "real_perl_format_aspect", _real_perl_lint_aspect = "real_perl_lint_aspect")
 load("//php/private/quality:php.bzl", _PHP_MEMBER = "MEMBER", _real_php_lint_aspect = "real_php_lint_aspect", _real_php_typecheck_aspect = "real_php_typecheck_aspect")
 load("//powershell/private/quality:powershell.bzl", _POWERSHELL_MEMBER = "MEMBER", _real_powershell_format_aspect = "real_powershell_format_aspect", _real_powershell_lint_aspect = "real_powershell_lint_aspect")
-load("//python/private/quality:python.bzl", _PYTHON_MEMBER = "MEMBER", _real_python_format_aspect = "real_python_format_aspect", _real_python_lint_aspect = "real_python_lint_aspect", _real_python_typecheck_aspect = "real_python_typecheck_aspect")
+load("//python/private/quality:python.bzl", _PYTHON_MEMBER = "MEMBER", _PYTHON_RECOGNIZER = "RECOGNIZER", _real_python_format_aspect = "real_python_format_aspect", _real_python_lint_aspect = "real_python_lint_aspect", _real_python_typecheck_aspect = "real_python_typecheck_aspect")
 load("//rego/private/quality:rego.bzl", _REGO_MEMBER = "MEMBER", _real_rego_format_aspect = "real_rego_format_aspect", _real_rego_lint_aspect = "real_rego_lint_aspect", _real_rego_typecheck_aspect = "real_rego_typecheck_aspect")
 load("//ruby/private/quality:ruby.bzl", _RUBY_MEMBER = "MEMBER", _real_ruby_format_aspect = "real_ruby_format_aspect", _real_ruby_lint_aspect = "real_ruby_lint_aspect", _real_ruby_typecheck_aspect = "real_ruby_typecheck_aspect")
 load("//rust/private/quality:rust.bzl", _RUST_HARNESS_SOURCES = "harness_sources", _RUST_MEMBER = "MEMBER", _RUST_RECOGNIZER = "RECOGNIZER", _RUST_TOOLCHAIN = "TOOLCHAIN", _merge_inherited_sources = "merge_inherited_sources", _real_rust_format_aspect = "real_rust_format_aspect", _real_rust_lint_aspect = "real_rust_lint_aspect", _real_rust_typecheck_aspect = "real_rust_typecheck_aspect")
@@ -418,7 +418,7 @@ _FAMILY_MEMBERS = [_ANDROID_SDK_MEMBER, _ANSIBLE_MEMBER, _AVRO_MEMBER, _BICEP_ME
 
 _CFG = real_merged_config(
     [member.cfg for member in _FAMILY_MEMBERS],
-    source_recognizers = _PROTOBUF_RECOGNIZERS + [_RUST_RECOGNIZER, _CC_RECOGNIZER, _GO_RECOGNIZER, _JVM_RECOGNIZER],
+    source_recognizers = _PROTOBUF_RECOGNIZERS + [_RUST_RECOGNIZER, _CC_RECOGNIZER, _GO_RECOGNIZER, _JVM_RECOGNIZER, _PYTHON_RECOGNIZER, _SHELL_RECOGNIZER],
     harness_sources = _RUST_HARNESS_SOURCES,
     toolchain = _RUST_TOOLCHAIN,
     check_policy = True,

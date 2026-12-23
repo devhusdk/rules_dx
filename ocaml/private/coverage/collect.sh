@@ -4,13 +4,19 @@ set -uo pipefail
 f=bazel_tools/tools/bash/runfiles/runfiles.bash
 manifest_entry="$(grep -sm1 "^${f} " "${RUNFILES_MANIFEST_FILE:-/dev/null}" || true)"
 # shellcheck source=/dev/null
-source "${RUNFILES_DIR:-/dev/null}/${f}" 2>/dev/null || \
-  source "${manifest_entry#* }" 2>/dev/null || \
-  source "$0.runfiles/${f}" 2>/dev/null || \
-  { echo >&2 "ERROR: cannot find ${f}"; exit 1; }
+source "${RUNFILES_DIR:-/dev/null}/${f}" 2>/dev/null ||
+  source "${manifest_entry#* }" 2>/dev/null ||
+  source "$0.runfiles/${f}" 2>/dev/null ||
+  {
+    echo >&2 "ERROR: cannot find ${f}"
+    exit 1
+  }
 runfiles_export_envvars
 lib=$(rlocation rules_dx/tools/coverage/lib/runfile.sh)
-[[ -n "${lib}" ]] || { echo >&2 "ERROR: cannot find runfile.sh"; exit 1; }
+[[ -n ${lib} ]] || {
+  echo >&2 "ERROR: cannot find runfile.sh"
+  exit 1
+}
 # shellcheck source=/dev/null
 source "${lib}"
 
@@ -23,7 +29,7 @@ mkdir -p "${work}/data"
 BISECT_FILE="${work}/data/bisect" BISECT_SILENT=ERR "${upstream}" "$@"
 status=$?
 
-if ! compgen -G "${work}/data/*.coverage" > /dev/null; then
+if ! compgen -G "${work}/data/*.coverage" >/dev/null; then
   exit "${status}"
 fi
 : "${DX_BISECT_SOURCES:?}" "${DX_BISECT_REPORT:?}" "${DX_BISECT_WORKSPACE:?}" "${DX_TO_LCOV:?}" "${COVERAGE_DIR:?}"

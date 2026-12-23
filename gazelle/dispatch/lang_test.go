@@ -388,7 +388,7 @@ func TestConfigureRejectsUnknownIgnoreLanguage(t *testing.T) {
 		value string
 		want  string
 	}{
-		{value: "pyton requests", want: `unknown language "pyton"`},
+		{value: "cobol requests", want: `unknown language "cobol"`},
 		{value: "ts react", want: `unknown language "ts"`},
 		{value: "", want: "malformed"},
 		{value: "python requests"},
@@ -416,7 +416,7 @@ func TestConfigureRejectsUnknownIgnoreLanguage(t *testing.T) {
 	}
 	l := &dispatchLang{}
 	f := rule.EmptyFile("pkg/BUILD.bazel", "pkg")
-	f.Directives = []rule.Directive{{Key: "resolve", Value: "pyton requests //x"}}
+	f.Directives = []rule.Directive{{Key: "resolve", Value: "cobol requests //x"}}
 	l.Configure(testConfig(), "pkg", f)
 	if len(l.errors) != 0 {
 		t.Errorf("non-ignore directive errors = %v, want none", l.errors)
@@ -455,13 +455,13 @@ func TestAfterResolvingDepsFailsOnUnknownIgnoreLanguage(t *testing.T) {
 	t.Setenv(common.EnvIntendedManifest, out)
 	l := &dispatchLang{}
 	l.Before(context.Background())
-	l.Configure(testConfig(), "", ignoreFile("pyton requests"))
+	l.Configure(testConfig(), "", ignoreFile("cobol requests"))
 	code, errOut := stubExit(t)
 	l.AfterResolvingDeps(context.Background())
 	if *code != 1 {
 		t.Fatalf("exit code = %d, want 1", *code)
 	}
-	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, `unknown language "pyton"`) || !strings.Contains(errOut.String(), `unknown language "pyton"`) {
+	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, `unknown language "cobol"`) || !strings.Contains(errOut.String(), `unknown language "cobol"`) {
 		t.Fatalf("errors = %v, stderr = %q, want the unknown language", l.errors, errOut.String())
 	}
 	readFailedManifest(t, out)

@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
+    use std::path::Path;
 
     use serde_json::Value;
 
@@ -411,11 +412,34 @@ mod tests {
         const PATH: &str = ".github/workflows/prebuilt.yml";
         for reader in ["attest", "publish"] {
             let job = ci_workflow::job(PATH, reader).expect("a job that reads the digests");
-            let ids: Vec<&Value> = ci_workflow::steps_of(&job)
+            let (signed, named): (Vec<&Value>, Vec<&Value>) = ci_workflow::steps_of(&job)
                 .iter()
-                .filter_map(|step| step["with"].get("artifact-ids"))
-                .collect();
-            assert_eq!(ids, ["${{ needs.check.outputs.sums }}"], "{reader}");
+                .filter(|step| {
+                    step["uses"]
+                        .as_str()
+                        .is_some_and(|uses| uses.starts_with("actions/download-artifact@"))
+                })
+                .map(|step| &step["with"])
+                .partition(|with| with.get("artifact-ids").is_some());
+            let [list] = signed[..] else {
+                panic!("{reader} must download the one signed list by its ID: {signed:?}");
+            };
+            assert_eq!(
+                list["artifact-ids"], "${{ needs.check.outputs.sums }}",
+                "{reader}"
+            );
+            assert!(
+                reader != "attest" || named.is_empty(),
+                "{reader}: {named:?}"
+            );
+            let kept = Path::new(text_at(list, "/path"));
+            for with in named {
+                let path = Path::new(text_at(with, "/path"));
+                assert!(
+                    !kept.starts_with(path) && !path.starts_with(kept),
+                    "{reader} can replace the signed list: {with}"
+                );
+            }
             assert!(
                 job["needs"]
                     .as_array()

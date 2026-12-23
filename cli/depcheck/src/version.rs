@@ -73,6 +73,11 @@ pub fn satisfies_for(eco: Language, spec: &str, locked: &str) -> bool {
 
 pub(crate) fn satisfies_non_semver(spec: &str, locked: &str) -> bool {
     let mut text = normalize(spec);
+    if text.contains(',') {
+        return text
+            .split(',')
+            .all(|bound| satisfies_non_semver(bound, locked));
+    }
     let locked_norm = strip_v_prefix(locked.trim());
     let mut exact = false;
     if let Some(rest) = text.strip_prefix("==") {

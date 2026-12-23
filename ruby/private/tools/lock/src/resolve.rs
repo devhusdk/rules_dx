@@ -6,6 +6,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 use core::fmt::{self, Write as _};
 use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lockfiles::gemfile::{self, Argument, Statement};
 use dx_lockfiles::gemfile_lock;
 use std::fs;
 use std::io::{self, Cursor};
@@ -459,13 +460,14 @@ impl Version {
     }
 }
 
-fn check_ruby(rest: &str, failed: &dyn Fn(&str) -> Error) -> Result<(), Error> {
+fn check_ruby(args: &[Argument<'_>], failed: &dyn Fn(&str) -> Error) -> Result<(), Error> {
     let pinned = pinned_ruby();
     let version = Version::parse(&pinned)
         .ok_or_else(|| failed(&format!("the pinned Ruby {pinned:?} is not a version")))?;
-    for arg in rest.split(',') {
-        let Some(clause) = quoted(arg) else { continue };
-        let requirement = Requirement::parse(clause).map_err(|error| failed(&error.to_string()))?;
+    let positional = args.iter().filter(|arg| arg.key.is_empty());
+    for clause in positional.flat_map(|arg| &arg.literals) {
+        let requirement =
+            Requirement::parse(&clause.text).map_err(|error| failed(&error.to_string()))?;
         if !requirement.allows(&version) {
             return Err(failed(&format!(
                 "ruby {} does not allow the pinned Ruby {pinned}",
@@ -496,62 +498,42 @@ fn gem_deps(found: &Indexed) -> BTreeMap<String, serde_json::Value> {
 }
 
 fn gem_entry(
-    rest: &str,
-    groups: &[Vec<String>],
+    statement: &Statement<'_>,
     failed: &dyn Fn(&str) -> Error,
 ) -> Result<(String, Wanted), Error> {
-    let mut args = rest.split(',');
-    let name = args
-        .next()
-        .and_then(quoted)
+    let gem = statement
+        .gem()
         .ok_or_else(|| failed("gem has no quoted name"))?;
-    let mut requirements = Vec::new();
-    let mut own_groups = Vec::new();
-    while let Some(arg) = args.next() {
-        if let Some(clause) = quoted(arg) {
-            requirements
-                .push(Requirement::parse(clause).map_err(|error| failed(&error.to_string()))?);
-            continue;
-        }
-        let argument = arg.trim().trim_start_matches(':');
-        let (raw_key, value) = argument
-            .split_once("=>")
-            .or_else(|| argument.split_once(':'))
-            .ok_or_else(|| failed(&format!("gem {name} has the argument {argument:?}")))?;
-        let key = raw_key.trim();
-        match key {
-            "group" | "groups" => {
-                let mut joined = value.to_owned();
-                if joined.contains('[') {
-                    while !joined.contains(']') {
-                        let Some(next) = args.next() else { break };
-                        joined.push(',');
-                        joined.push_str(next);
-                    }
-                }
-                own_groups.extend(symbols(&joined));
+    let name = gem.name;
+    for arg in &statement.args {
+        match arg.key {
+            "" if arg.literals.is_empty() => {
+                return Err(failed(&format!(
+                    "gem {name} has the argument {:?}",
+                    arg.text
+                )));
             }
-            "require" | "platforms" | "platform" => {}
-            _ => {
+            "" | "group" | "groups" | "require" | "platforms" | "platform" => {}
+            key => {
                 return Err(failed(&format!(
                     "gem {name} uses {key}:, which is not supported; only rubygems.org gems can be locked"
                 )));
             }
         }
     }
+    let mut requirements = gem
+        .requirements
+        .iter()
+        .map(|clause| Requirement::parse(&clause.text))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| failed(&error.to_string()))?;
     if requirements.is_empty() {
         requirements.push(Requirement::parse(">= 0")?);
     }
-    let all: Vec<String> = groups
-        .iter()
-        .flatten()
-        .chain(&own_groups)
-        .cloned()
-        .collect();
     Ok((
-        name.to_owned(),
+        name,
         Wanted {
-            dev: is_dev(&all),
+            dev: gem.dev,
             requirements,
         },
     ))
@@ -658,57 +640,46 @@ pub fn info_url(name: &str) -> String {
     format!("{BASE}/info/{name}")
 }
 
-fn is_dev(groups: &[String]) -> bool {
-    !groups.is_empty()
-        && groups
-            .iter()
-            .all(|group| group == "development" || group == "test")
-}
-
 #[inline]
 pub fn parse_gemfile(text: &str) -> Result<BTreeMap<String, Wanted>, Error> {
     let mut gems = BTreeMap::new();
-    let mut groups: Vec<Vec<String>> = Vec::new();
-    for (number, raw) in text.lines().enumerate() {
-        let failed =
-            |message: &str| Error::new(format!("line {}: {message}", number.saturating_add(1)));
-        let line = raw.split_once('#').map_or(raw, |(code, _)| code).trim();
-        if line.is_empty() {
-            continue;
-        }
-        if line == "end" {
-            if groups.pop().is_none() {
-                return Err(failed("end without a group"));
-            }
-            continue;
-        }
-        let (word, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
-        match word {
+    let mut open = 0_usize;
+    for statement in gemfile::statements(text).map_err(|error| Error::new(error.to_string()))? {
+        let failed = |message: &str| Error::new(format!("line {}: {message}", statement.line));
+        match statement.word {
             "source" => {
-                let url = quoted(rest).ok_or_else(|| failed("source is not a quoted URL"))?;
+                let url = match *statement.args.as_slice() {
+                    [ref only] if only.key.is_empty() => only.literals.first(),
+                    _ => None,
+                };
+                let url = &url
+                    .ok_or_else(|| failed("source is not a quoted URL"))?
+                    .text;
                 if url.trim_end_matches('/') != BASE {
                     return Err(failed(&format!("source {url} is not {BASE}")));
                 }
             }
-            "ruby" => check_ruby(rest, &failed)?,
-            "group" => {
-                let names = rest
-                    .strip_suffix("do")
-                    .ok_or_else(|| failed("group without do"))?;
-                groups.push(symbols(names));
-            }
+            "ruby" => check_ruby(&statement.args, &failed)?,
+            "group" if !statement.block => return Err(failed("group without do")),
+            "group" => {}
             "gem" => {
-                let (name, wanted) = gem_entry(rest, &groups, &failed)?;
+                let (name, wanted) = gem_entry(&statement, &failed)?;
                 drop(gems.insert(name, wanted));
             }
-            _ => {
+            "end" => {
+                open = open
+                    .checked_sub(1)
+                    .ok_or_else(|| failed("end without a group"))?;
+            }
+            word => {
                 return Err(failed(&format!(
                     "{word} is not supported; only source, ruby, group and gem lines can be locked"
                 )));
             }
         }
+        open = open.saturating_add(usize::from(statement.block));
     }
-    if !groups.is_empty() {
+    if open > 0 {
         return Err(Error::new("a group has no end"));
     }
     Ok(gems)
@@ -793,18 +764,6 @@ fn previous_state(
     Ok((versions, lock.bundler.map(str::to_owned)))
 }
 
-fn quoted(text: &str) -> Option<&str> {
-    let trimmed = text.trim();
-    let inner = trimmed
-        .strip_prefix('"')
-        .and_then(|rest| rest.strip_suffix('"'))
-        .or_else(|| {
-            let rest = trimmed.strip_prefix('\'')?;
-            rest.strip_suffix('\'')
-        })?;
-    (!inner.contains(['"', '\''])).then_some(inner)
-}
-
 fn requirement_suffix(requirements: &[Requirement]) -> String {
     let mut clauses: Vec<String> = requirements
         .iter()
@@ -852,19 +811,4 @@ fn state_text(
         write!(text, "\nBUNDLED WITH\n   {version}\n").unwrap_or_default();
     }
     text
-}
-
-fn symbols(text: &str) -> Vec<String> {
-    text.split(',')
-        .map(|item| {
-            item.trim()
-                .trim_start_matches('[')
-                .trim_end_matches(']')
-                .trim()
-                .trim_start_matches(':')
-                .trim_matches(['"', '\''])
-                .to_owned()
-        })
-        .filter(|item| !item.is_empty())
-        .collect()
 }

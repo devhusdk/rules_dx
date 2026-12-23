@@ -600,10 +600,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         }
         Ecosystem::Ruby => {
             let _unused5 = acc.registries.insert(name.to_owned(), Registry::Rubygems);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let gemfiles = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                dx_lockfiles::gemfile::gems,
+            );
             acc.found.merge(ruby::outdated(
                 name,
-                &texts,
+                &gemfiles,
                 only,
                 prereleases,
                 ruby::DEFAULT_BASE,

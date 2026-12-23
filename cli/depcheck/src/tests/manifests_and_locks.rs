@@ -525,6 +525,29 @@ fn ruby_manifest_covers_gem_spec() {
 }
 
 #[test]
+fn a_gem_is_dev_only_where_every_group_is() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let manifest = dir.path().join("Gemfile");
+    dx_testing::write(
+        &manifest,
+        "gem \"rack\" # optional\ngroup :development, :test do\n  gem \"rake\"\n  gem \"rack\"\nend\ngem \"puma\", group: :production\n",
+    );
+    let found = parse_ruby_manifest(&manifest).expect("Gemfile");
+    let read: Vec<(&str, &str, bool)> = found
+        .values()
+        .map(|gem| (gem.raw.as_str(), gem.category.as_str(), gem.optional))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("puma", "prod", false),
+            ("rack", "prod", true),
+            ("rake", "dev", false)
+        ]
+    );
+}
+
+#[test]
 fn swift_lock_maps_each_pin_to_its_version_branch_or_revision() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let lock_path = dir.path().join("Package.resolved");

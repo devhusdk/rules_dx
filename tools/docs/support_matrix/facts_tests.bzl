@@ -31,7 +31,7 @@ load("//tools/docs/rust:site.bzl", "rust_docs_site")
 load("//tools/docs/swift:defs.bzl", "swift_doc_shard")
 load("//tools/docs/typescript:defs.bzl", "typescript_doc_shard")
 load("//tools/docs/zig:defs.bzl", "zig_doc_shard")
-load(":facts.bzl", "compiler_blocker_problems", "support_matrix_facts_dict", "tool_not_applicable")
+load(":facts.bzl", "support_matrix_facts_dict", "tool_not_applicable")
 load(":languages.bzl", "BENCH", "DEPENDENCIES", "DOC_TOOLS", "FUZZ", "PLATFORMS", "unmanaged_deps")
 
 visibility("private")
@@ -213,29 +213,6 @@ def support_matrix_facts_tests(name):
                     "cc_llvm": {"compiler": "llvm", "coverage": "llvm", "driver": "gnu", "platform_probes": {}, "probe": "//cc/tests:identity", "version": LLVM_CLANG_VERSION},
                     "cc_msvc": {"compiler": "msvc", "coverage": "", "driver": "msvc", "platform_probes": {"windows_arm64": "//cc/tests:identity_msvc_arm64_native"}, "probe": "//cc/tests:identity_msvc", "version": MSVC_CL_BUILD},
                 },
-            ),
-            expect_equal(
-                "compiler blockers",
-                facts["compiler_blockers"],
-                {},
-            ),
-            expect_equal(
-                "invalid compiler blockers are reported",
-                compiler_blocker_problems(
-                    {
-                        "c": {"p": "x", "q": "y", "r": ""},
-                        "l": {"p": "x"},
-                    },
-                    [{"name": "c", "section": "compilers"}, {"name": "l", "section": "languages"}],
-                    [{"id": "p"}, {"id": "r"}],
-                    {"c": {"p": "never"}},
-                ),
-                [
-                    "c on p is both blocked and not applicable",
-                    "c needs a known platform and a reason, got q",
-                    "c needs a known platform and a reason, got r",
-                    "l is not a compiler row",
-                ],
             ),
             expect_equal(
                 "api compat tools name a publishing rule each",

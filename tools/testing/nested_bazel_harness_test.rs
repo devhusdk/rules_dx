@@ -136,11 +136,16 @@ link = rule(implementation = _impl)
     }
 
     #[test]
-    fn switching_windows_symlinks_in_one_checkout_keeps_outputs_current() {
+    fn outputs_stay_current_in_every_windows_symlink_mode_the_outer_bazel_allows() {
         let config = nested::Config::from_env().unwrap_or_else(|error| panic!("config: {error}"));
-        let outer = config
-            .windows_symlinks
-            .unwrap_or(nested::WindowsSymlinks::On);
+        let modes: &[nested::WindowsSymlinks] = match config.windows_symlinks {
+            Some(nested::WindowsSymlinks::Off) => &[nested::WindowsSymlinks::Off],
+            _ => &[
+                nested::WindowsSymlinks::On,
+                nested::WindowsSymlinks::Off,
+                nested::WindowsSymlinks::On,
+            ],
+        };
         let case = nested::case("switch");
         case.write("MODULE.bazel", "module(name = \"switch\")\n");
         case.write(
@@ -206,21 +211,26 @@ copies(
         let info = case.bazel(&["info", "bazel-bin"]);
         assert!(info.status.success(), "{}", info.combined());
         let bin = PathBuf::from(info.stdout.trim());
-        for (mode, texts) in [
-            (outer, ["first", "second"]),
-            (nested::WindowsSymlinks::Off, ["second", "third"]),
-            (outer, ["third", "fourth"]),
-        ] {
-            for text in texts {
+        for (step, mode) in modes.iter().enumerate() {
+            for change in ["first", "second"] {
+                let text = format!("{change} text of step {step}");
                 case.write("data.txt", &format!("{text}\n"));
                 let build = case.bazel(&[
                     mode.startup_option(),
                     "build",
                     "--enable_runfiles",
                     "--nobuild_runfile_links",
+                    "--disk_cache=",
                     "//:copies",
                 ]);
                 assert!(build.status.success(), "{}", build.combined());
+                let link = bin.join("link");
+                assert_eq!(
+                    fs::symlink_metadata(&link).expect("link").is_symlink(),
+                    !cfg!(windows) || *mode == nested::WindowsSymlinks::On,
+                    "{} with {mode:?}",
+                    link.display()
+                );
                 for output in ["link", "read"] {
                     let actual = fs::read_to_string(bin.join(output))
                         .unwrap_or_else(|error| panic!("read {output}: {error}"));

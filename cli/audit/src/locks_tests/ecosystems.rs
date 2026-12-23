@@ -442,7 +442,12 @@ fn pubspec_lock_lists_hosted_packages() {
     assert_eq!(packages[0].set, "pub");
     assert_eq!(packages[0].name, "async");
     assert_eq!(packages[0].version, "2.11.0");
-    drop(parse_pubspec_lock("sdks: {}\n").unwrap_err());
+    let broken = text.replace("    source: hosted\n", "");
+    let error = parse_pubspec_lock(&broken).expect_err("no source");
+    assert_eq!(
+        error.message(),
+        "invalid lock: packages.async: missing field `source` at line 3 column 5"
+    );
 }
 
 #[test]

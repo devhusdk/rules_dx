@@ -3,6 +3,7 @@ extern crate alloc;
 use core::fmt;
 use dx_error::line_at;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use toml::Spanned;
 
 pub mod cabal;
@@ -17,6 +18,7 @@ pub mod hub;
 pub mod opam;
 mod perl;
 pub mod pnpm;
+pub mod pubspec_lock;
 mod scan;
 pub mod stack;
 pub mod uv;
@@ -102,4 +104,11 @@ fn read_toml<'text, T: Deserialize<'text>>(text: &'text str) -> Result<T, Error>
 
 fn spanned_error<T>(text: &str, value: &Spanned<T>, problem: &str) -> Error {
     Error::at(line_at(text, value.span().start), problem)
+}
+
+fn yaml<T: DeserializeOwned>(text: &str) -> Result<T, Error> {
+    yaml_serde::from_str(checked(text)?).map_err(|error| Error {
+        line: error.location().map(|location| location.line()),
+        message: error.to_string(),
+    })
 }

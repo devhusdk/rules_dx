@@ -2,6 +2,7 @@ use dx_error::DxError;
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp, strip_build};
 use core::cmp::Ordering;
+use dx_lockfiles::pubspec_lock::{Package, Source};
 use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://pub.dev";
@@ -9,13 +10,13 @@ pub const DEFAULT_BASE: &str = "https://pub.dev";
 #[inline]
 pub fn outdated(
     set: &str,
-    lockfiles: &[String],
+    locks: &[Vec<Package>],
     only: &[String],
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
-    let declared = lockfiles.iter().flat_map(|text| direct_hosted(text));
+    let declared = locks.iter().flat_map(|packages| direct_hosted(packages));
     compare_declared(set, declared, only, release_cmp, |name| {
         let url = format!("{base}/api/packages/{name}");
         let (latest, published) = fetch
@@ -30,48 +31,11 @@ pub fn outdated(
     })
 }
 
-fn direct_hosted(lock: &str) -> Vec<(String, String)> {
-    let mut out = Vec::new();
-    let mut in_packages = false;
-    let mut name = String::new();
-    let (mut direct, mut hosted, mut version) = (false, false, None::<String>);
-    let mut finish = |package: &str, is_direct: bool, is_hosted: bool, locked: Option<String>| {
-        if let (true, true, Some(resolved)) = (is_direct, is_hosted, locked) {
-            out.push((package.to_owned(), resolved));
-        }
-    };
-    for line in lock.lines() {
-        let indent = line.len().saturating_sub(line.trim_start().len());
-        let text = line.trim();
-        if text.is_empty() || text.starts_with('#') {
-            continue;
-        }
-        if indent == 0 {
-            finish(&name, direct, hosted, version.take());
-            (direct, hosted) = (false, false);
-            name.clear();
-            in_packages = text == "packages:";
-        } else if in_packages && indent == 2 {
-            finish(&name, direct, hosted, version.take());
-            (direct, hosted) = (false, false);
-            text.trim_end_matches(':')
-                .trim_matches('"')
-                .clone_into(&mut name);
-        } else if in_packages && indent == 4 {
-            let Some((key, value)) = text.split_once(':') else {
-                continue;
-            };
-            let trimmed_value = value.trim().trim_matches('"');
-            match key {
-                "dependency" => direct = trimmed_value.starts_with("direct"),
-                "source" => hosted = trimmed_value == "hosted",
-                "version" => version = Some(trimmed_value.to_owned()),
-                _ => {}
-            }
-        }
-    }
-    finish(&name, direct, hosted, version);
-    out
+fn direct_hosted(packages: &[Package]) -> impl Iterator<Item = (String, String)> {
+    packages
+        .iter()
+        .filter(|package| package.direct && package.source == Source::Hosted)
+        .map(|package| (package.name.clone(), package.version.clone()))
 }
 
 fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxError> {
@@ -160,6 +124,10 @@ sdks:
   dart: ">=3.0.0 <4.0.0"
 "#;
 
+    fn locks() -> [Vec<Package>; 1] {
+        [dx_lockfiles::pubspec_lock::packages(LOCK).expect("lock")]
+    }
+
     fn api(url: &str) -> Result<String, DxError> {
         let name = url
             .strip_prefix("https://pub.dev/api/packages/")
@@ -175,16 +143,13 @@ sdks:
 
     #[test]
     fn reads_only_direct_hosted_packages() {
-        let names: Vec<_> = direct_hosted(LOCK)
-            .into_iter()
-            .map(|(num, _)| num)
-            .collect();
+        let names: Vec<_> = direct_hosted(&locks()[0]).map(|(name, _)| name).collect();
         assert_eq!(names, ["old_pkg", "current_pkg", "pre_pkg"]);
     }
 
     #[test]
     fn lists_outdated_and_skips_current_and_non_hosted() {
-        let found = outdated("dart", &[LOCK.to_owned()], &[], false, DEFAULT_BASE, &api);
+        let found = outdated("dart", &locks(), &[], false, DEFAULT_BASE, &api);
         let listed: Vec<_> = found
             .candidates
             .iter()
@@ -201,12 +166,12 @@ sdks:
     #[test]
     fn prereleases_need_the_flag() {
         let only = ["pre_pkg".to_owned()];
-        let text = [LOCK.to_owned()];
+        let locked = locks();
         assert_eq!(
-            outdated("dart", &text, &only, false, DEFAULT_BASE, &api).candidates,
+            outdated("dart", &locked, &only, false, DEFAULT_BASE, &api).candidates,
             Vec::<Candidate>::new()
         );
-        let found = outdated("dart", &text, &only, true, DEFAULT_BASE, &api);
+        let found = outdated("dart", &locked, &only, true, DEFAULT_BASE, &api);
         assert_eq!(found.candidates[0].latest, "2.0.0-beta.1");
         assert!(found.candidates[0].prerelease);
     }

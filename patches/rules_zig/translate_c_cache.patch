@@ -1,13 +1,5 @@
 Upstream: held (hermeticbuild/rules_zig)
-
-`zig translate-c` compiles its translator from the Zig library sources into
-the global Zig cache the first time it runs, which takes 40 to 90 seconds.
-A sandboxed action starts with an empty `/tmp/zig-cache`, so every
-ZigTranslateC action paid that compile. The Zig toolchain now builds the
-translator once per execution platform into a cache directory, and each
-builtin translate-c action copies that directory into a cache of its own,
-since Zig writes to its cache even on a hit. The cache names no configuration,
-so its action is path mapped and configurations share one build.
+Why: translate-c compiles its translator on every run with an empty cache, 40 to 90 seconds, so the toolchain builds that cache once for all configurations
 
 diff --git a/zig/private/common/translate_c.bzl b/zig/private/common/translate_c.bzl
 --- a/zig/private/common/translate_c.bzl

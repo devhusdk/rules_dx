@@ -1,0 +1,12 @@
+load("@rules_dx//swift:defs.bzl", "swift_binary")
+
+swift_binary(
+    name = "one",
+    srcs = ["one.swift"],
+)
+
+swift_binary(
+    name = "two",
+    srcs = ["two.swift"],
+    deps = ["//pkg/app"],
+)

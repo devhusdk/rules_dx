@@ -54,6 +54,27 @@ func treeImports(tree *treesitter.Tree, rel string) []string {
 	return slices.Sorted(maps.Keys(set))
 }
 
+func requiredFiles(content []byte, rel string) []string {
+	tree := treesitter.Parse(grammar(), content)
+	defer tree.Release()
+	var files []string
+	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
+		if kind := tree.Type(n); kind != "call" && kind != "method_call" {
+			return true
+		}
+		name, req, ok := requireCall(tree, n)
+		switch {
+		case !ok:
+		case name == "require_relative":
+			files = append(files, "//"+path.Join(rel, strings.TrimSuffix(req, ".rb")))
+		default:
+			files = append(files, normalizeImport(req))
+		}
+		return true
+	})
+	return files
+}
+
 var loadErrorRescuers = map[string]bool{"LoadError": true, "ScriptError": true, "Exception": true}
 
 func loadErrorGuard(tree *treesitter.Tree, n *treesitter.Node) int {

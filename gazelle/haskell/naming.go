@@ -12,6 +12,8 @@ var TestSourceSuffixes = []string{"Spec", "Test", "Tests"}
 
 const LibraryKind = "haskell_library"
 
+const BinaryKind = "haskell_binary"
+
 func IsTestSource(name string) bool {
 	return common.IsTestSource(name, SupportedExts, TestSourceSuffixes)
 }

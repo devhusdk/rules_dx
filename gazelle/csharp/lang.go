@@ -1,6 +1,8 @@
 package csharp
 
 import (
+	"strings"
+
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazelbuild/bazel-gazelle/language"
@@ -25,7 +27,7 @@ func NewLanguage() language.Language {
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		MainRule:       BinaryKind,
-		Binaries:       &common.BinarySpec{FoldNames: true},
+		Binaries:       &common.BinarySpec{Clashes: strings.EqualFold},
 		Friends:        true,
 		DefsPackage:    "@rules_dx//csharp:defs.bzl",
 		UnresolvedHint: unresolvedHint,

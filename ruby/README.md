@@ -71,8 +71,8 @@ A test that sets `RUBYOPT` in `env` replaces this setup.
 
 ## Generate
 
-`dx generate` writes `ruby_library` and `ruby_test` targets from your `.rb`
-files and `require` lines. The
+`dx generate` writes `ruby_library`, `ruby_binary` and `ruby_test` targets from
+your `.rb` files and `require` lines. The
 [generate command page](../docs/cli/commands/generate.md) covers the flags.
 The `ruby/tests/fixtures/adopt_ruby` tree shows a full run.
 

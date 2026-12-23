@@ -2,6 +2,7 @@ package swift
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -51,4 +52,23 @@ func TestGenerateReportsAnUnreadableSourceOfAHandwrittenRule(t *testing.T) {
 		args.File = file
 		return args
 	})
+}
+
+func TestGenerateMain(t *testing.T) {
+	const main = "import demo\n\n@main\nstruct Tool {\n  static func main() {}\n}\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"Tool.swift": main, "Greet.swift": "public let greeting = 1\n"}, Want: map[string]string{"demo.srcs": `["Greet.swift"]`, "Tool": BinaryKind, "Tool.srcs": `["Tool.swift"]`, "Tool.deps": `[":demo"]`}},
+		fixture.Step{Write: map[string]string{"main.swift": "print(1)\n"}, Want: map[string]string{"demo.srcs": `["Greet.swift"]`, "Tool": BinaryKind, "main.srcs": `["main.swift"]`, "main.deps": `[":demo"]`}},
+		fixture.Step{Remove: []string{"Tool.swift", "main.swift"}, Want: map[string]string{"demo": LibraryKind, "Tool": "", "main": ""}},
+	)
+}
+
+func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
+	const build = "swift_binary(\n    name = \"cli\",\n    srcs = [\n        \"Options.swift\",\n        \"main.swift\",\n    ],\n)\n"
+	merged := fixture.Rerun(t, NewLanguage, build,
+		fixture.Step{Write: map[string]string{"Options.swift": "let x = 1\n", "main.swift": "print(x)\n", "Demo.swift": "public let y = 1\n"}, Want: map[string]string{"demo.srcs": `["Demo.swift"]`, "main": ""}},
+	)
+	if got := string(merged.Format()); !strings.Contains(got, build) {
+		t.Errorf("the handwritten binary changed in\n%s", got)
+	}
 }

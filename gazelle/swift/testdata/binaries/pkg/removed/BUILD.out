@@ -1,0 +1,14 @@
+load("@rules_dx//swift:defs.bzl", "swift_binary", "swift_library")
+
+swift_library(
+    name = "removed",
+    srcs = ["keep.swift"],
+    module_name = "removed",
+    visibility = ["//visibility:public"],
+)
+
+swift_binary(
+    name = "server",
+    srcs = ["deleted.swift"],
+    tags = ["manual"],
+)

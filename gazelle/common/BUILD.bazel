@@ -34,6 +34,7 @@ go_library(
         "ancestor.go",
         "android.go",
         "api.go",
+        "binarygen.go",
         "buildsnapshot.go",
         "classlang.go",
         "computed.go",

@@ -1,0 +1,24 @@
+load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
+
+java_binary(
+    name = "server",
+    srcs = ["Main.java"],
+    jvm_flags = ["-Xmx64m"],
+)
+
+java_binary(
+    name = "Worker",
+    srcs = ["Worker.java"],
+    jvm_flags = ["-Xmx32m"],
+    main_class = "tracing.Launcher",
+    deps = [
+        "//pkg/app",
+        "//third_party:tracing",
+    ],
+)
+
+java_library(
+    name = "existing",
+    srcs = ["Helper.java"],
+    visibility = ["//visibility:public"],
+)

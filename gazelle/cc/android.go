@@ -11,11 +11,10 @@ import (
 
 const androidPlatform = "@platforms//os:android"
 
-func androidAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) {
+func androidAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) (entry bool) {
 	names := slices.Sorted(maps.Keys(contents))
 	libs := make(map[string]bool)
 	unguarded := false
-	entry := false
 	for _, name := range names {
 		l := parsed.get(contents[name])
 		for _, inc := range l.systems {
@@ -47,7 +46,5 @@ func androidAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) {
 			"//conditions:default": {},
 		})
 	}
-	if entry {
-		r.SetAttr("alwayslink", true)
-	}
+	return entry
 }

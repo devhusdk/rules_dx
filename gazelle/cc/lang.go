@@ -46,6 +46,8 @@ var ccKinds = map[string]rule.KindInfo{
 	QtLibraryKind: qtLibraryKindInfo(),
 	TestKind:      common.LibraryKindInfo(),
 	QtTestKind:    common.LibraryKindInfo("modules"),
+	BinaryKind:    common.LibraryKindInfo(),
+	QtBinaryKind:  common.LibraryKindInfo("modules"),
 	CudaKind: rule.KindInfo{
 		NonEmptyAttrs: map[string]bool{"srcs": true, "hdrs": true},
 		MergeableAttrs: map[string]bool{
@@ -104,11 +106,12 @@ func NewLanguage() language.Language {
 		LibraryKind:  LibraryKind,
 		Kinds:        ccKinds,
 		DefsPackage:  "cc:defs.bzl",
-		ExtraKinds:   []string{CudaKind, TestKind, QtLibraryKind, QtTestKind},
+		ExtraKinds:   []string{CudaKind, TestKind, QtLibraryKind, QtTestKind, BinaryKind, QtBinaryKind},
 		KindDefs: map[string]string{
 			CudaKind:      "@rules_dx//cuda:defs.bzl",
 			QtLibraryKind: "@rules_dx//qt:defs.bzl",
 			QtTestKind:    "@rules_dx//qt:defs.bzl",
+			QtBinaryKind:  "@rules_dx//qt:defs.bzl",
 		},
 		IndexKinds:     []string{CudaKind, QtLibraryKind},
 		Directives:     []string{archsDirective},
@@ -213,7 +216,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		IsMainFile:   IsSource,
 		DirName:      DirTargetName,
 		DefinesMain:  func(content []byte) bool { return parsed.get(content).main },
-		MainRule:     "cc_binary",
+		MainRule:     BinaryKind,
 		MainPhrase:   "main-defining sources",
 		ParseImports: func(content []byte) []string { return parsed.get(content).resolvableIncludes(args.Config) },
 		MakeRule: func(name string, sources []string, headers []string) *rule.Rule {
@@ -227,13 +230,34 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 			return r
 		},
 		Extend: func(r *rule.Rule, _ []string, contents map[string][]byte) error {
-			androidAttrs(r, parsed, contents)
+			if androidAttrs(r, parsed, contents) {
+				r.SetAttr("alwayslink", true)
+			}
 			if usesQt(parsed, contents) {
 				r.SetKind(QtLibraryKind)
 				setMocHeaders(r, parsed, contents)
 				return setQtModules(args.File, r, parsed, contents, "core")
 			}
 			return nil
+		},
+		Binaries: &common.BinarySpec{
+			AltKinds: []string{QtBinaryKind},
+			Make: func(r, old *rule.Rule, src string, content []byte, _ common.ParsedSource) error {
+				one := map[string][]byte{src: content}
+				standard := []string{"core"}
+				if old == nil {
+					androidAttrs(r, parsed, one)
+					if usesQt(parsed, one) {
+						r.SetKind(QtBinaryKind)
+					}
+				} else if old.Attr("modules") != nil {
+					standard = nil
+				}
+				if r.Kind() != QtBinaryKind {
+					return nil
+				}
+				return setQtModules(args.File, r, parsed, one, standard...)
+			},
 		},
 		Tests: &common.TestSpec{
 			Kind:     TestKind,

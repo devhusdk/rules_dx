@@ -70,6 +70,7 @@ real_source_target(
         "testdata/keep_handwritten_library/README.md",
         "testdata/android_keep/README.md",
         "testdata/android_upstream/README.md",
+        "testdata/binaries/README.md",
         "testdata/compile_external/README.md",
         "testdata/computed_attrs/README.md",
         "testdata/entries/README.md",

@@ -1,0 +1,14 @@
+load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
+
+java_library(
+    name = "app",
+    srcs = ["Greet.java"],
+    visibility = ["//visibility:public"],
+)
+
+java_binary(
+    name = "app_bin",
+    srcs = ["app.java"],
+    main_class = "app.app",
+    deps = [":app"],
+)

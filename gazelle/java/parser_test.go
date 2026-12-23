@@ -124,6 +124,22 @@ func TestDefinesMainNestedClass(t *testing.T) {
 	}
 }
 
+func TestMainClass(t *testing.T) {
+	const main = "public static void main(String[] a) {}"
+	for _, tc := range []struct{ src, want string }{
+		{"class Main { " + main + " }", "Main"},
+		{"package demo; class Main { " + main + " }", "demo.Main"},
+		{"package demo; class Outer { static class Inner { " + main + " } }", "demo.Outer$Inner"},
+		{"package demo; class Main { static class Inner { " + main + " } " + main + " }", "demo.Main"},
+		{"package demo; class Helper {} interface Main { static void main(String[] a) {} }", "demo.Main"},
+		{"package demo; class Helper {}", ""},
+	} {
+		if got := Parse([]byte(tc.src)).MainClass; got != tc.want {
+			t.Errorf("%s: main class = %q, want %q", tc.src, got, tc.want)
+		}
+	}
+}
+
 func TestParseReportsPackageMainAndImports(t *testing.T) {
 	got := Parse([]byte("package demo;\n\nimport com.example.Widget;\n\npublic class Main {\n  public static void main(String[] args) {}\n}\n"))
 	if got.Package != "demo" || got.PackageErr != nil || !got.Main || !reflect.DeepEqual(got.Imports, []string{"com.example.Widget"}) {

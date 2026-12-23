@@ -88,13 +88,16 @@ func TestGenerateHeaderOnly(t *testing.T) {
 	}
 }
 
-func TestGenerateMainFails(t *testing.T) {
-	regular := []string{"demo.cc", "main.cc"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/demo.cc": "#include <string>\n",
-		"pkg/demo/main.cc": "#include <iostream>\nint main() { return 0; }\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "cc: pkg/demo: main.cc defines main;")
+func TestGenerateMainFollowsSources(t *testing.T) {
+	const main = "int main() { return 0; }\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"demo.cc": main}, Want: map[string]string{"demo_bin": BinaryKind, "demo_bin.srcs": `["demo.cc"]`, "demo_bin.deps": "", "demo": ""}},
+		fixture.Step{Write: map[string]string{"lib.cc": "int Lib() { return 0; }\n"}, Want: map[string]string{"demo": LibraryKind, "demo.srcs": `["lib.cc"]`, "demo_bin.deps": `[":demo"]`}},
+		fixture.Step{Write: map[string]string{"tool.cc": main}, Want: map[string]string{"tool": BinaryKind, "tool.deps": `[":demo"]`, "demo_bin": BinaryKind}},
+		fixture.Step{Replace: `srcs = ["tool.cc"],`, New: `srcs = ["tool.cc"], copts = ["-DTOOL"],`, Want: map[string]string{"tool.copts": `["-DTOOL"]`, "tool.deps": `[":demo"]`}},
+		fixture.Step{Remove: []string{"lib.cc"}, Want: map[string]string{"demo": "", "demo_bin.deps": "", "tool.deps": ""}},
+		fixture.Step{Remove: []string{"demo.cc", "tool.cc"}, Want: map[string]string{"demo_bin": "", "tool": BinaryKind}},
+	)
 }
 
 func TestImportsIndexNonTestHeaders(t *testing.T) {

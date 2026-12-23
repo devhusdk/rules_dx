@@ -1,0 +1,14 @@
+load("@rules_dx//java:defs.bzl", "java_binary")
+
+java_binary(
+    name = "One",
+    srcs = ["One.java"],
+    main_class = "tools.One",
+)
+
+java_binary(
+    name = "Two",
+    srcs = ["Two.java"],
+    main_class = "tools.Two",
+    deps = ["//pkg/app"],
+)

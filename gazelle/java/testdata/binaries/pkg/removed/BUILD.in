@@ -1,0 +1,20 @@
+load("@rules_dx//java:defs.bzl", "java_binary", "java_library")
+
+java_library(
+    name = "removed",
+    srcs = ["Keep.java"],
+    visibility = ["//visibility:public"],
+)
+
+java_binary(
+    name = "Old",
+    srcs = ["Old.java"],
+    main_class = "removed.Old",
+    deps = [":removed"],
+)
+
+java_binary(
+    name = "server",
+    srcs = ["Deleted.java"],
+    main_class = "removed.Deleted",
+)

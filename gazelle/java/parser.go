@@ -19,7 +19,11 @@ func Parse(content []byte) common.ParsedSource {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
 	pkg, err := treePackage(tree)
-	return common.ParsedSource{Package: pkg, PackageErr: err, Main: treeDefinesMain(tree), Imports: treeImports(tree)}
+	class, main := treeMainClass(tree)
+	if class != "" && pkg != "" {
+		class = pkg + "." + class
+	}
+	return common.ParsedSource{Package: pkg, PackageErr: err, Main: main, MainClass: class, Imports: treeImports(tree)}
 }
 
 func treeImports(tree *treesitter.Tree) []string {
@@ -72,35 +76,49 @@ func treePackage(tree *treesitter.Tree) (string, error) {
 	return names[0], nil
 }
 
-func treeDefinesMain(tree *treesitter.Tree) bool {
+func treeMainClass(tree *treesitter.Tree) (string, bool) {
+	var best []string
 	found := false
-	tree.Walk(tree.Root, func(n *treesitter.Node) bool {
-		if found {
-			return false
+	var visit func(n *treesitter.Node, classes []string)
+	visit = func(n *treesitter.Node, classes []string) {
+		switch tree.Type(n) {
+		case "class_declaration", "interface_declaration", "enum_declaration", "record_declaration":
+			if name := tree.FirstChild(n, "identifier"); name != nil {
+				classes = append(slices.Clone(classes), tree.Text(name))
+			}
+		case "method_declaration":
+			if isMainMethod(tree, n) && (!found || len(classes) < len(best)) {
+				best, found = classes, true
+			}
 		}
-		if tree.Type(n) != "method_declaration" {
-			return true
-		}
-		var name string
-		var static, void bool
 		for _, c := range n.Children() {
-			switch tree.Type(c) {
-			case "identifier":
-				name = tree.Text(c)
-			case "void_type":
-				void = true
-			case "modifiers":
-				for _, m := range c.Children() {
-					if tree.Type(m) == "static" {
-						static = true
-					}
+			visit(c, classes)
+		}
+	}
+	if tree.Root != nil {
+		visit(tree.Root, nil)
+	}
+	return strings.Join(best, "$"), found
+}
+
+func isMainMethod(tree *treesitter.Tree, method *treesitter.Node) bool {
+	var name string
+	var static, void bool
+	for _, c := range method.Children() {
+		switch tree.Type(c) {
+		case "identifier":
+			name = tree.Text(c)
+		case "void_type":
+			void = true
+		case "modifiers":
+			for _, m := range c.Children() {
+				if tree.Type(m) == "static" {
+					static = true
 				}
 			}
 		}
-		found = name == "main" && static && void
-		return !found
-	})
-	return found
+	}
+	return name == "main" && static && void
 }
 
 func importIdentity(dotted string, static, onDemand bool) string {

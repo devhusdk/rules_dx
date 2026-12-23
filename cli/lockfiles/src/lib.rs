@@ -2,6 +2,7 @@ extern crate alloc;
 
 use core::fmt;
 
+pub mod dub;
 mod scan;
 pub mod zon;
 
@@ -14,6 +15,13 @@ pub struct Error {
 }
 
 impl Error {
+    pub(crate) fn new(message: impl Into<String>) -> Self {
+        Self {
+            line: None,
+            message: message.into(),
+        }
+    }
+
     #[inline]
     #[must_use]
     pub const fn line(&self) -> Option<usize> {
@@ -33,11 +41,13 @@ impl core::error::Error for Error {}
 fn checked(text: &str) -> Result<&str, Error> {
     dx_conflict::conflict_in(text).map_or_else(
         || Ok(text.strip_prefix('\u{feff}').unwrap_or(text)),
-        |message| {
-            Err(Error {
-                line: None,
-                message,
-            })
-        },
+        |message| Err(Error::new(message)),
     )
+}
+
+fn json(text: &str) -> Result<serde_json::Value, Error> {
+    serde_json::from_str(text).map_err(|error| Error {
+        line: Some(error.line()),
+        message: error.to_string(),
+    })
 }

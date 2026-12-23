@@ -2098,6 +2098,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dx_lockfiles"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "dx_lsp"
 version = "0.0.0"
 dependencies = [

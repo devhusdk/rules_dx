@@ -1,11 +1,12 @@
 use alloc::collections::BTreeMap;
+use dx_lockfiles::dub::{self, Selection};
 use regex::Regex;
 use serde_json::Value;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
-use super::{lock_json, normalize_lower, put};
+use super::{normalize_lower, put};
 
 #[inline]
 pub fn parse_d_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
@@ -88,16 +89,16 @@ fn d_spec(raw: &str) -> String {
 
 #[inline]
 pub fn parse_d_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let data = lock_json(path)?;
-    let mut pkgs = BTreeMap::new();
-    for (name, value) in data
-        .get("versions")
-        .and_then(|found| found.as_object())
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    let selections = dub::selections(&text).map_err(DepcheckError::LockFile)?;
+    Ok(selections
         .into_iter()
-        .flatten()
-    {
-        let version = value.as_str().unwrap_or("*");
-        let _previous = pkgs.insert(normalize_lower(name), version.to_owned());
-    }
-    Ok(pkgs)
+        .map(|(name, selection)| {
+            let version = match selection {
+                Selection::Path | Selection::Repository(_) => "*".to_owned(),
+                Selection::Version(version) => version,
+            };
+            (normalize_lower(&name), version)
+        })
+        .collect())
 }

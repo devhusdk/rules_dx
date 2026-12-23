@@ -1,8 +1,7 @@
 use crate::locks::{
     cargo_lock_graph, package_lock_name, parse_cabal_freeze, parse_cargo_lock, parse_composer_lock,
     parse_cpanfile_snapshot, parse_dub_selections, parse_dx_lock, parse_gemfile_lock,
-    parse_hex_lock, parse_julia_manifest, parse_luarocks_lock, parse_maven_install,
-    parse_paket_lock, parse_psgallery_lock, parse_pubspec_lock, parse_uv_lock,
+    parse_julia_manifest, parse_maven_install, parse_paket_lock, parse_pubspec_lock, parse_uv_lock,
 };
 use crate::vuln;
 use crate::vuln::LockedPackage;
@@ -393,41 +392,6 @@ fn gemfile_lock_missing_gem_section_fails_closed() {
 }
 
 #[test]
-fn psgallery_lock_parses_every_locked_package_as_a_powershell_package() {
-    let text = "{\n  \"schema\": 1,\n  \"packages\": [\n    {\"name\": \"Pester\", \"version\": \"5.7.1\"},\n    {\"name\": \"PSScriptAnalyzer\", \"version\": \"1.25.0\"}\n  ]\n}\n";
-    let packages = parse_psgallery_lock(text).expect("parses");
-    assert_eq!(
-        packages
-            .iter()
-            .map(|package| (package.name.as_str(), package.version.as_str()))
-            .collect::<Vec<_>>(),
-        vec![("PSScriptAnalyzer", "1.25.0"), ("Pester", "5.7.1")]
-    );
-    assert!(
-        packages
-            .iter()
-            .all(|package| package.set == "powershell" && !package.is_git && !package.is_private)
-    );
-}
-
-#[test]
-fn psgallery_lock_missing_packages_or_versions_fails_closed() {
-    drop(parse_psgallery_lock("{\"schema\": 1}").unwrap_err());
-    drop(parse_psgallery_lock("{\"packages\": {}}").unwrap_err());
-    drop(parse_psgallery_lock("lockfileVersion: 9").unwrap_err());
-    drop(parse_psgallery_lock("").unwrap_err());
-    drop(parse_psgallery_lock("{\"packages\": [{\"name\": \"Pester\"}]}").unwrap_err());
-    drop(
-        parse_psgallery_lock("{\"packages\": [{\"name\": \"Pester\", \"version\": \"\"}]}")
-            .unwrap_err(),
-    );
-    assert_eq!(
-        parse_psgallery_lock("{\"packages\": []}").expect("an empty lock is valid"),
-        Vec::<LockedPackage>::new()
-    );
-}
-
-#[test]
 fn paket_lock_collapses_differently_cased_duplicates_and_keeps_spelling() {
     let text = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    newtonsoft.json (12.0.1)\nGROUP Test\nNUGET\n  remote: https://api.nuget.org/v3/index.json\n    Newtonsoft.Json (12.0.1)\n    Newtonsoft.Json.Bson (1.0.2)\n";
     let packages = parse_paket_lock(text).expect("parses");
@@ -464,7 +428,7 @@ fn uv_lock_package_without_a_version_is_kept_for_unassessed_reporting() {
 #[test]
 fn dx_lock_lists_the_versions_of_its_set() {
     let text = r#"{"schema": 1, "packages": [{"name": "zeta", "version": "v1.2.0"}, {"name": "alpha", "version": "v0.1.0"}]}"#;
-    for set in ["fpm", "zig"] {
+    for set in ["fpm", "hex", "luarocks", "powershell", "zig"] {
         let packages = parse_dx_lock(set, text).expect("parses");
         let pairs: Vec<_> = packages
             .iter()
@@ -582,25 +546,6 @@ fn julia_manifest_formats_of_version_two_are_read() {
 }
 
 #[test]
-fn hex_lock_lists_packages() {
-    let text = r#"{"ecosystem":"hex","packages":[{"name":"plug","version":"1.15.0"},{"name":"jason","version":"1.4.1"}]}"#;
-    let packages = parse_hex_lock(text).expect("parses");
-    let found: Vec<_> = packages
-        .iter()
-        .map(|pkg| (pkg.name.as_str(), pkg.version.as_str()))
-        .collect();
-    assert_eq!(found, [("jason", "1.4.1"), ("plug", "1.15.0")]);
-    assert!(packages.iter().all(|package| package.set == "hex"));
-}
-
-#[test]
-fn hex_lock_rejects_malformed_text() {
-    drop(parse_hex_lock(r#"{"packages": [{"name": "a"}]}"#).unwrap_err());
-    drop(parse_hex_lock("%{}").unwrap_err());
-    drop(parse_hex_lock("{}").unwrap_err());
-}
-
-#[test]
 fn composer_lock_lists_both_arrays_and_skips_branches() {
     let text = r#"{"packages":[{"name":"b/two","version":"v1.2.0"},{"name":"a/one","version":"2.0.0"},{"name":"c/br","version":"dev-main"}],"packages-dev":[{"name":"d/dev","version":"v0.5.1"}]}"#;
     let packages = parse_composer_lock(text).expect("parses");
@@ -628,57 +573,6 @@ fn composer_lock_lists_both_arrays_and_skips_branches() {
 }
 
 #[test]
-fn luarocks_lock_reads_the_packages() {
-    let text = r#"{"schema":1,"ecosystem":"luarocks","packages":[
-        {"name":"lua-cjson","version":"2.1.0.10-1"},
-        {"name":"inspect","version":"3.1.3-0"}]}"#;
-    let found: Vec<_> = parse_luarocks_lock(text)
-        .expect("parses")
-        .iter()
-        .map(|package| {
-            (
-                package.set.clone(),
-                package.name.clone(),
-                package.version.clone(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        found,
-        [
-            (
-                "luarocks".to_owned(),
-                "inspect".to_owned(),
-                "3.1.3-0".to_owned()
-            ),
-            (
-                "luarocks".to_owned(),
-                "lua-cjson".to_owned(),
-                "2.1.0.10-1".to_owned()
-            ),
-        ]
-    );
-}
-
-#[test]
-fn luarocks_lock_accepts_no_packages_and_rejects_malformed_input() {
-    assert_eq!(
-        parse_luarocks_lock(r#"{"packages":[]}"#).expect("parses"),
-        Vec::<LockedPackage>::new()
-    );
-    for bad in [
-        "",
-        "[",
-        "{}",
-        r#"{"packages":{}}"#,
-        r#"{"packages":[{"name":"inspect"}]}"#,
-        r#"{"packages":[{"name":"","version":"1-0"}]}"#,
-    ] {
-        drop(parse_luarocks_lock(bad).expect_err(bad));
-    }
-}
-
-#[test]
 fn repeated_entries_collapse_and_same_name_versions_sort() {
     let key = |packages: Vec<LockedPackage>| {
         packages
@@ -697,8 +591,6 @@ fn repeated_entries_collapse_and_same_name_versions_sort() {
         ("p".to_owned(), "2.0".to_owned()),
     ];
     assert_eq!(key(parse_dx_lock("fpm", rows).expect("fpm")), want);
-    assert_eq!(key(parse_psgallery_lock(rows).expect("psgallery")), want);
-    assert_eq!(key(parse_luarocks_lock(rows).expect("luarocks")), want);
 }
 
 #[test]

@@ -13,6 +13,7 @@ rust_library(
         "src/cpanfile.rs",
         "src/cpanfile_snapshot.rs",
         "src/dub.rs",
+        "src/hub.rs",
         "src/lib.rs",
         "src/perl.rs",
         "src/pnpm.rs",

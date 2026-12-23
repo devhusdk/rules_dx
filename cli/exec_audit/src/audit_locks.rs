@@ -191,10 +191,12 @@ fn parse_one_lock(
             _ => Ok(Vec::new()),
         },
         Ecosystem::Pub => locks::parse_pubspec_lock(text),
-        Ecosystem::Hex => locks::parse_hex_lock(text),
-        Ecosystem::Fpm | Ecosystem::Zig | Ecosystem::Ansible | Ecosystem::Bicep => {
-            locks::parse_dx_lock(ecosystem.name(), text)
-        }
+        Ecosystem::Fpm
+        | Ecosystem::Zig
+        | Ecosystem::Ansible
+        | Ecosystem::Bicep
+        | Ecosystem::Hex
+        | Ecosystem::PowerShell => locks::parse_dx_lock(ecosystem.name(), text),
         Ecosystem::Bazel => Ok(Vec::new()),
         Ecosystem::Dub => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::dub_selections()? => {
@@ -231,10 +233,9 @@ fn parse_one_lock(
             }
             _ => Ok(Vec::new()),
         },
-        Ecosystem::PowerShell => locks::parse_psgallery_lock(text),
         Ecosystem::LuaRocks => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::luarocks_lock()? => {
-                locks::parse_luarocks_lock(text)
+                locks::parse_dx_lock(ecosystem.name(), text)
             }
             _ => Ok(Vec::new()),
         },

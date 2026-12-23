@@ -1,0 +1,25 @@
+load("@rules_dx//ruby:defs.bzl", "ruby_binary", "ruby_library")
+
+ruby_binary(
+    name = "server",
+    srcs = ["server_main.rb"],
+    main = "server_main.rb",
+    tags = ["manual"],
+)
+
+ruby_binary(
+    name = "worker",
+    srcs = ["worker.rb"],
+    main = "worker.rb",
+    tags = ["manual"],
+    deps = [
+        "//pkg/app",
+        "//third_party:queue",
+    ],
+)
+
+ruby_library(
+    name = "existing",
+    srcs = ["helper.rb"],
+    visibility = ["//visibility:public"],
+)

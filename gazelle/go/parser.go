@@ -39,8 +39,8 @@ func ParseFile(content []byte) (File, error) {
 	}
 	set := make(map[string]struct{})
 	for _, imp := range f.Imports {
-		raw, err := strconv.Unquote(imp.Path.Value)
-		if err != nil || strings.TrimSpace(raw) == "" {
+		raw, unquoteErr := strconv.Unquote(imp.Path.Value)
+		if unquoteErr != nil || strings.TrimSpace(raw) == "" {
 			continue
 		}
 		set[raw] = struct{}{}
@@ -70,7 +70,7 @@ func HasBenchmarks(content []byte) (bool, error) {
 		if !ok {
 			continue
 		}
-		if sel, ok := star.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "B" {
+		if sel, selOK := star.X.(*ast.SelectorExpr); selOK && sel.Sel.Name == "B" {
 			return true, nil
 		}
 	}

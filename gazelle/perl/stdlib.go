@@ -10,7 +10,7 @@ var corelistText string
 
 var corelistSet = func() map[string]struct{} {
 	set := make(map[string]struct{})
-	for _, line := range strings.Split(corelistText, "\n") {
+	for line := range strings.SplitSeq(corelistText, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			set[line] = struct{}{}
 		}

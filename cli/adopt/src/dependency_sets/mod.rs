@@ -25,7 +25,7 @@ pub use self::hubs::{
 pub use self::layouts::{julia_target_label, missing_opam_lock, target_label_in};
 pub use self::lock_files::{
     cabal_freeze, cargo_lock, composer_lock, cpanfile_snapshot, dub_selections, gemfile_lock,
-    julia_manifest, luarocks_lock, mix_lock, package_resolved, paket_lock,
+    json_locks, julia_manifest, luarocks_lock, mix_lock, package_resolved, paket_lock,
 };
 pub use self::members::locked_members;
 pub use self::npm::npm_ignore_workspace;
@@ -42,7 +42,7 @@ pub const REBAR_CONFIG: &str = "rebar.config";
 
 pub const REBAR_LOCK: &str = "rebar.lock";
 
-pub const STACK_LOCK: &str = "stack.yaml.lock";
+pub const STACK_LOCK: &str = dx_lockfiles::stack::LOCK;
 
 pub const YARN_LOCK: &str = "yarn.lock";
 

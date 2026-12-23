@@ -87,6 +87,8 @@ SHARD_SPECS = {
     },
 }
 
+_NO_COMPILE = "the target has no C or C++ compile command"
+
 def _clang_info(target, what):
     if ClangSyntaxInfo not in target:
         if CcInfo not in target:
@@ -97,7 +99,7 @@ def _clang_info(target, what):
 def _clang_tidy_hook(target, _ctx, resolved, _capability, what, shared):
     info = _clang_info(target, what)
     if info == None:
-        return without(resolved, "clang_tidy")
+        return without(resolved, "clang_tidy", _NO_COMPILE)
     if info.tidy_error:
         fail(info.tidy_error)
     staged = [path for stage in resolved if stage["tool"] == "clang_tidy" for path in stage["sources"]]
@@ -109,7 +111,7 @@ def _clang_tidy_hook(target, _ctx, resolved, _capability, what, shared):
 def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):
     info = _clang_info(target, what)
     if info == None:
-        return without(resolved, "clang_syntax")
+        return without(resolved, "clang_syntax", _NO_COMPILE)
     tool_files = []
     inputs = []
     for i in range(len(info.diagnostics)):
@@ -146,9 +148,9 @@ def _qmllint_hook(target, _ctx, _resolved, _capability, _what, _shared):
     return real_context(resolve_pairs = pairs)
 
 def _cc_sources(target, ctx):
-    if CcInfo not in target:
-        return None
     srcs = getattr(ctx.rule.files, "srcs", None)
+    if CcInfo not in target:
+        return struct(files = srcs, error = "") if srcs != None and getattr(ctx.rule.attr, "cgo", False) else None
     hdrs = getattr(ctx.rule.files, "hdrs", None)
     non_arc_srcs = getattr(ctx.rule.files, "non_arc_srcs", None)
     if srcs == None and hdrs == None and non_arc_srcs == None:

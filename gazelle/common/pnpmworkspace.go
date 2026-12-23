@@ -65,14 +65,14 @@ func readNpmWorkspace(c *config.Config, dir string) npmWorkspace {
 func workspacePatterns(yaml string) []string {
 	var patterns []string
 	inPackages := false
-	for _, line := range strings.Split(yaml, "\n") {
+	for line := range strings.SplitSeq(yaml, "\n") {
 		trimmed := strings.TrimSpace(line)
 		switch {
 		case strings.HasPrefix(line, "packages:"):
 			rest := strings.TrimSpace(cutComment(strings.TrimPrefix(line, "packages:")))
 			inPackages = false
-			if strings.HasPrefix(rest, "[") {
-				for _, part := range strings.Split(strings.TrimSuffix(strings.TrimPrefix(rest, "["), "]"), ",") {
+			if after, ok := strings.CutPrefix(rest, "["); ok {
+				for part := range strings.SplitSeq(strings.TrimSuffix(after, "]"), ",") {
 					if item := cleanWorkspaceItem(part); item != "" {
 						patterns = append(patterns, item)
 					}
@@ -92,8 +92,8 @@ func workspacePatterns(yaml string) []string {
 }
 
 func cutComment(s string) string {
-	if i := strings.Index(s, " #"); i >= 0 {
-		return s[:i]
+	if before, _, ok := strings.Cut(s, " #"); ok {
+		return before
 	}
 	return s
 }

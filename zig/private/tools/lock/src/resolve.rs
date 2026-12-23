@@ -1,8 +1,6 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use dx_lock::{
-    Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
-};
+use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use dx_lockfiles::zon;
 use lzma_rust2::XzReader;
 use ruzstd::decoding::StreamingDecoder;
@@ -347,9 +345,7 @@ fn unchanged<'l>(old: &'l Lock, dependency: &Dependency) -> Option<&'l Package> 
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("zig") else {
-        return dx_lock::missing_hub("zig");
-    };
-    let spec = Spec::from(hub);
-    dx_lock::run_process(&spec, &Zig::new(&spec, &HttpFetch::new()), args)
+    dx_lock::run_hub("zig", Spec::from, args, |_, spec, http| {
+        Box::new(Zig::new(spec, http))
+    })
 }

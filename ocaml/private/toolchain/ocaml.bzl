@@ -41,6 +41,8 @@ _LINK_STDLIB = {
     "vm": [STDLIB + "/std_exit.cmo", STDLIB + "/stdlib.cma"],
 }
 
+_DRIVER_PREFIX = "conda-ocaml-"
+
 _NATIVE_CC_TOOLS = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"]
 
 def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = None, link_env = {}, lld = False, reproducible = False):
@@ -59,6 +61,7 @@ def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = No
     if macos:
         env["CONDA_OCAML_MKDLL"] = linker + " -shared -undefined dynamic_lookup"
         if "libtool" in archiver:
+            env["CONDA_OCAML_AR"] = _DRIVER_PREFIX + "ar"
             env["DX_OCAML_LIBTOOL"] = archiver
     if lld:
         env["CONDA_OCAML_MKEXE"] += " -fuse-ld=lld"
@@ -72,7 +75,7 @@ def cc_drivers(ctx):
     """Links dx under every program name ocamlopt calls and returns the links."""
     links = []
     for tool in _NATIVE_CC_TOOLS:
-        link = ctx.actions.declare_file(ctx.label.name + "_cc/conda-ocaml-" + tool)
+        link = ctx.actions.declare_file(ctx.label.name + "_cc/" + _DRIVER_PREFIX + tool)
         ctx.actions.symlink(output = link, target_file = ctx.executable._dx, is_executable = True)
         links.append(link)
     return links

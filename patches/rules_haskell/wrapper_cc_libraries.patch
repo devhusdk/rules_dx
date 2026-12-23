@@ -1,0 +1,28 @@
+Upstream: none (rules_dx only: follows the `upstream` attribute of the rules_dx wrappers)
+Why: `haskell_cc_libraries_aspect` follows the `upstream` attribute, so C libraries reach a Haskell target through a rules_dx wrapper
+
+diff --git a/haskell/private/cc_libraries.bzl b/haskell/private/cc_libraries.bzl
+--- a/haskell/private/cc_libraries.bzl
++++ b/haskell/private/cc_libraries.bzl
+@@ -423,6 +423,12 @@ def _haskell_cc_libraries_aspect_impl(target, ctx):
+         for attr in ["deps", "exports", "plugins"]
+         for dep in getattr(ctx.rule.attr, attr, [])
+         if HaskellCcLibrariesInfo in dep
++    ] + [
++        # dx wrappers forward one private upstream target, a list under a transition.
++        dep[HaskellCcLibrariesInfo]
++        for upstream in [getattr(ctx.rule.attr, "upstream", None)]
++        for dep in (upstream if type(upstream) == "list" else [upstream])
++        if type(dep) == "Target" and HaskellCcLibrariesInfo in dep
+     ])
+ 
+     cc_info = target[CcInfo] if CcInfo in target else None
+@@ -440,7 +446,7 @@ def _haskell_cc_libraries_aspect_impl(target, ctx):
+ 
+ haskell_cc_libraries_aspect = aspect(
+     implementation = _haskell_cc_libraries_aspect_impl,
+-    attr_aspects = ["deps", "narrowed_deps", "exports", "plugins"],
++    attr_aspects = ["deps", "narrowed_deps", "exports", "plugins", "upstream"],
+     provides = [HaskellCcLibrariesInfo],
+     required_aspect_providers = [HaskellProtobufInfo],
+     toolchains = [

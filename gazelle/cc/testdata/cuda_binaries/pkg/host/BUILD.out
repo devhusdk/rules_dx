@@ -1,0 +1,13 @@
+load("@rules_dx//cc:defs.bzl", "cc_binary")
+load("@rules_dx//cuda:defs.bzl", "cuda_binary")
+
+cc_binary(
+    name = "main",
+    srcs = ["main.cc"],
+)
+
+cuda_binary(
+    name = "main_bin",
+    srcs = ["main.cu"],
+    gpu_archs = ["sm_89"],
+)

@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
-load(":all_languages.bzl", "real_python_lint_aspect")
+load(":all_languages.bzl", "real_pkl_format_aspect", "real_python_lint_aspect")
 load(":request_args.bzl", "config_free", "quality_requests")
 
 visibility("private")
@@ -20,21 +20,33 @@ dll_tool = rule(
 )
 
 def _dll_dirs_impl(ctx):
+    """Checks the exec action stages the tool's DLL and the request names its directory."""
     env = analysistest.begin(ctx)
-    requests = quality_requests(analysistest.target_under_test(env).actions)
+    actions = analysistest.target_under_test(env).actions
+    requests = quality_requests(actions)
     asserts.true(env, len(requests) > 0, "no action on the target carries a request")
     for request in requests:
-        ruff = request.doc["tools"]["ruff"]
-        dirs = [config_free(line) for name in ruff.get("dll_lists", []) for line in request.lists[name] if line]
-        asserts.equals(env, 1, len(dirs), "ruff names one DLL directory: %s" % dirs)
-        asserts.true(env, len(dirs) == 1 and dirs[0].endswith("/core/quality/testdata/dll_ruff_bin/lib"), "ruff names the DLL directory: %s" % dirs)
+        tool = request.doc["tools"][ctx.attr.tool]
+        dirs = [config_free(line) for name in tool.get("dll_lists", []) for line in request.lists[name] if line]
+        asserts.equals(env, 1, len(dirs), "%s names one DLL directory: %s" % (ctx.attr.tool, dirs))
+        asserts.true(env, len(dirs) == 1 and dirs[0].endswith("/core/quality/testdata/dll_tool_bin/lib"), "%s names the DLL directory: %s" % (ctx.attr.tool, dirs))
+    execs = [a for a in actions if a.mnemonic.startswith("DxRealQuality")]
+    asserts.true(env, len(execs) > 0, "no exec action on the target")
+    for action in execs:
+        asserts.true(env, "runtime.dll" in [f.basename for f in action.inputs.to_list()], "%s does not stage the DLL of %s" % (action.mnemonic, ctx.attr.tool))
     return analysistest.end(env)
 
-dll_dirs_test = analysistest.make(
-    _dll_dirs_impl,
-    extra_target_under_test_aspects = [real_python_lint_aspect],
-    config_settings = dict(
-        {str(Label(flag)): value for flag, value in TEST_CONFIGS["default"].items()},
-        **{str(Label("//config:tool_ruff")): str(Label("//core/quality/testdata:dll_ruff"))},
-    ),
-)
+def _dll_dirs_test(aspect, tool, config):
+    return analysistest.make(
+        _dll_dirs_impl,
+        attrs = {"tool": attr.string(default = tool)},
+        extra_target_under_test_aspects = [aspect],
+        config_settings = dict(
+            {str(Label(flag)): value for flag, value in TEST_CONFIGS[config].items()},
+            **{str(Label("//config:tool_" + tool)): str(Label("//core/quality/testdata:dll_quality_tool"))},
+        ),
+    )
+
+dll_dirs_test = _dll_dirs_test(real_python_lint_aspect, "ruff", "default")
+
+dll_dirs_fallback_test = _dll_dirs_test(real_pkl_format_aspect, "pkl", "shared")

@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
-set +e; f=bazel_tools/tools/bash/runfiles/runfiles.bash
+set +e
+f=bazel_tools/tools/bash/runfiles/runfiles.bash
 # shellcheck source=/dev/null
-source "${RUNFILES_DIR:-/dev/null}/${f}" 2>/dev/null || \
-  source "$0.runfiles/${f}" 2>/dev/null || \
-  { echo >&2 "ERROR: cannot find ${f}"; exit 1; }; f=; set -e
+source "${RUNFILES_DIR:-/dev/null}/${f}" 2>/dev/null ||
+  source "$0.runfiles/${f}" 2>/dev/null ||
+  {
+    echo >&2 "ERROR: cannot find ${f}"
+    exit 1
+  }
+f=
+set -e
 runfiles_export_envvars
 name="$(basename "$0")"
 language="${name%_api_runfiles_only}"

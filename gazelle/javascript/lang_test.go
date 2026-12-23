@@ -58,6 +58,9 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 	if got := test.AttrString("node_modules"); got != common.RootNodeModules {
 		t.Errorf("test node_modules = %q, want %q", got, common.RootNodeModules)
 	}
+	if got := test.AttrString("size"); got != "small" {
+		t.Errorf("test size = %q, want small", got)
+	}
 	if got := test.AttrString("package_json"); got != common.RootPackageJSON {
 		t.Errorf("test package_json = %q, want %q", got, common.RootPackageJSON)
 	}
@@ -248,7 +251,8 @@ func resolverIndex(lang *common.SingleLang, entries ...struct {
 	pkg  string
 	name string
 	ext  string
-}) *resolve.RuleIndex {
+},
+) *resolve.RuleIndex {
 	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
 		if _, ok := javascriptKinds[r.Kind()]; ok {
 			return lang
@@ -795,7 +799,7 @@ func TestGenerateLinksNpmPackagesAtLockDirectory(t *testing.T) {
 	if len(result.Imports) != 1 {
 		t.Errorf("imports = %d, want 1", len(result.Imports))
 	}
-	loads := lang.(*common.SingleLang).Loads()
+	loads := common.MustAs[*common.SingleLang](lang).Loads()
 	found := false
 	for _, l := range loads {
 		if l.Name == "@npm//:defs.bzl" && len(l.Symbols) == 1 && l.Symbols[0] == "npm_link_all_packages" {

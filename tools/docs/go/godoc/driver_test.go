@@ -238,8 +238,8 @@ func TestMainWritesJSONOrFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	var decoded Output
-	if err := json.Unmarshal(data, &decoded); err != nil {
-		t.Fatal(err)
+	if unmarshalErr := json.Unmarshal(data, &decoded); unmarshalErr != nil {
+		t.Fatal(unmarshalErr)
 	}
 	if !decoded.Generated || !decoded.Items[0].Generated {
 		t.Fatal("the generated flag is lost")
@@ -252,7 +252,7 @@ func TestMainWritesJSONOrFails(t *testing.T) {
 	if lines := strings.Count(strings.TrimSpace(stderr.String()), "\n"); lines != 0 || stderr.Len() == 0 {
 		t.Fatalf("stderr: %q", stderr.String())
 	}
-	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+	if _, statErr := os.Stat(missing); !os.IsNotExist(statErr) {
 		t.Fatal("a failed run wrote output")
 	}
 	if code := Main([]string{"--srcs-file", manifest}, &stderr); code != 2 {

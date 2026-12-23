@@ -48,7 +48,7 @@ var ccKinds = map[string]rule.KindInfo{
 	QtTestKind:    common.LibraryKindInfo("modules"),
 	BinaryKind:    common.LibraryKindInfo(),
 	QtBinaryKind:  common.LibraryKindInfo("modules"),
-	CudaKind: rule.KindInfo{
+	CudaKind: {
 		NonEmptyAttrs: map[string]bool{"srcs": true, "hdrs": true},
 		MergeableAttrs: map[string]bool{
 			"srcs": true,
@@ -57,6 +57,7 @@ var ccKinds = map[string]rule.KindInfo{
 		},
 		ResolveAttrs: map[string]bool{"deps": true},
 	},
+	CudaBinaryKind: common.LibraryKindInfo(),
 }
 
 const archsDirective = "dx_cuda_gpu_archs"
@@ -106,12 +107,13 @@ func NewLanguage() language.Language {
 		LibraryKind:  LibraryKind,
 		Kinds:        ccKinds,
 		DefsPackage:  "cc:defs.bzl",
-		ExtraKinds:   []string{CudaKind, TestKind, QtLibraryKind, QtTestKind, BinaryKind, QtBinaryKind},
+		ExtraKinds:   []string{CudaKind, CudaBinaryKind, TestKind, QtLibraryKind, QtTestKind, BinaryKind, QtBinaryKind},
 		KindDefs: map[string]string{
-			CudaKind:      "@rules_dx//cuda:defs.bzl",
-			QtLibraryKind: "@rules_dx//qt:defs.bzl",
-			QtTestKind:    "@rules_dx//qt:defs.bzl",
-			QtBinaryKind:  "@rules_dx//qt:defs.bzl",
+			CudaKind:       "@rules_dx//cuda:defs.bzl",
+			CudaBinaryKind: "@rules_dx//cuda:defs.bzl",
+			QtLibraryKind:  "@rules_dx//qt:defs.bzl",
+			QtTestKind:     "@rules_dx//qt:defs.bzl",
+			QtBinaryKind:   "@rules_dx//qt:defs.bzl",
 		},
 		IndexKinds:     []string{CudaKind, QtLibraryKind},
 		Directives:     []string{archsDirective},
@@ -139,7 +141,7 @@ func isCudaLibraryHeader(name string) bool { return IsHeader(name) || IsCudaHead
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	owned := make(map[string]rule.KindInfo, len(kinds))
 	for k, v := range kinds {
-		if k != CudaKind {
+		if _, cuda := cudaKinds[k]; !cuda {
 			owned[k] = v
 		}
 	}
@@ -148,6 +150,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	parsed := lexCache{}
 	res := generateCc(args, owned, parsed, rep)
+	args.OtherGen = slices.Concat(args.OtherGen, res.Gen)
 	cuda := generateCuda(args, parsed, rep)
 	res.Gen = append(res.Gen, cuda.Gen...)
 	res.Imports = append(res.Imports, cuda.Imports...)
@@ -161,7 +164,7 @@ func setQtModules(file *rule.File, r *rule.Rule, parsed lexCache, contents map[s
 		return err
 	}
 	if file != nil {
-		if old, err := merger.Match(file.Rules, r, ccKinds[r.Kind()], nil); err == nil && old != nil {
+		if old, matchErr := merger.Match(file.Rules, r, ccKinds[r.Kind()], nil); matchErr == nil && old != nil {
 			if expr := old.Attr("modules"); expr != nil {
 				if _, literal := expr.(*build.ListExpr); !literal {
 					r.SetAttr("modules", expr)
@@ -206,6 +209,17 @@ func (l lexed) resolvableIncludes(c *config.Config) []string {
 	return imports
 }
 
+func libraryRule(kind, name string, sources, headers []string) *rule.Rule {
+	r := rule.NewRule(kind, name)
+	if len(sources) > 0 {
+		r.SetAttr("srcs", sources)
+	}
+	if len(headers) > 0 {
+		r.SetAttr("hdrs", headers)
+	}
+	return r
+}
+
 func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, parsed lexCache, rep common.Reporter) language.GenerateResult {
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
@@ -217,17 +231,9 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		DirName:      DirTargetName,
 		DefinesMain:  func(content []byte) bool { return parsed.get(content).main },
 		MainRule:     BinaryKind,
-		MainPhrase:   "main-defining sources",
 		ParseImports: func(content []byte) []string { return parsed.get(content).resolvableIncludes(args.Config) },
 		MakeRule: func(name string, sources []string, headers []string) *rule.Rule {
-			r := rule.NewRule(LibraryKind, name)
-			if len(sources) > 0 {
-				r.SetAttr("srcs", sources)
-			}
-			if len(headers) > 0 {
-				r.SetAttr("hdrs", headers)
-			}
-			return r
+			return libraryRule(LibraryKind, name, sources, headers)
 		},
 		Extend: func(r *rule.Rule, _ []string, contents map[string][]byte) error {
 			if androidAttrs(r, parsed, contents) {

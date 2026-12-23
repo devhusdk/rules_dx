@@ -67,6 +67,7 @@ func (e *AmbiguousError) Error() string {
 	}
 	return fmt.Sprintf("rust: ambiguous test context on %s: %s is not exactly #[cfg(test)]; disambiguate with #[cfg(test)] or move the item", e.What, e.Attr)
 }
+
 func ParseFacts(path string, content []byte) (*FileFacts, error) {
 	tree, err := parseSyntax(content)
 	if err != nil {
@@ -74,12 +75,12 @@ func ParseFacts(path string, content []byte) (*FileFacts, error) {
 	}
 	defer tree.release()
 	w := &walker{path: path, tree: tree}
-	if err := w.checkSyntax(); err != nil {
-		return nil, err
+	if checkErr := w.checkSyntax(); checkErr != nil {
+		return nil, checkErr
 	}
 	facts := &FileFacts{}
-	if err := w.items(tree.root, false, false, facts); err != nil {
-		return nil, err
+	if itemsErr := w.items(tree.root, false, false, facts); itemsErr != nil {
+		return nil, itemsErr
 	}
 	return facts, nil
 }
@@ -106,12 +107,12 @@ func tolerateError(e syntaxNode, anc []syntaxNode) bool {
 		}
 		region = []syntaxNode{e}
 	}
-	for i := len(anc) - 1; i >= 0; i-- {
-		switch anc[i].kind() {
+	for _, a := range slices.Backward(anc) {
+		switch a.kind() {
 		case "mod_item", "use_declaration", "extern_crate_declaration":
 			return false
 		case "foreign_mod_item":
-			tolerated = tolerated || anc[i].field("body").valid()
+			tolerated = tolerated || a.field("body").valid()
 		case "block", "impl_item", "trait_item", "struct_item", "union_item", "enum_item":
 			tolerated = true
 		}
@@ -173,9 +174,9 @@ func (w *walker) modHasName(e syntaxNode, anc []syntaxNode) bool {
 		toks := e.tokens()
 		return len(toks) > 1 && isIdentWord(toks[1])
 	}
-	for i := len(anc) - 1; i >= 0; i-- {
-		if anc[i].kind() == "mod_item" {
-			node = anc[i]
+	for _, a := range slices.Backward(anc) {
+		if a.kind() == "mod_item" {
+			node = a
 			break
 		}
 	}
@@ -398,8 +399,8 @@ func (w *walker) function(fn syntaxNode, attrs []syntaxNode, testScope, inFn boo
 	}
 	for _, field := range []string{"type_parameters", "parameters", "return_type", "body"} {
 		if n := fn.field(field); n.valid() {
-			if err := w.items(n, isTest, true, facts); err != nil {
-				return err
+			if itemsErr := w.items(n, isTest, true, facts); itemsErr != nil {
+				return itemsErr
 			}
 		}
 	}
@@ -407,8 +408,8 @@ func (w *walker) function(fn syntaxNode, attrs []syntaxNode, testScope, inFn boo
 		if c.kind() != "where_clause" {
 			continue
 		}
-		if err := w.items(c, isTest, true, facts); err != nil {
-			return err
+		if itemsErr := w.items(c, isTest, true, facts); itemsErr != nil {
+			return itemsErr
 		}
 	}
 	if isTest {
@@ -439,8 +440,8 @@ func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, fac
 	}
 	facts.Modules = append(facts.Modules, ModuleDecl{Name: name, Inline: true, CfgTest: cfgTest, DeclCfgTest: cfgTest})
 	sub := &FileFacts{}
-	if err := w.items(body, cfgTest, inFn, sub); err != nil {
-		return err
+	if itemsErr := w.items(body, cfgTest, inFn, sub); itemsErr != nil {
+		return itemsErr
 	}
 	seg := moduleFileName(name)
 	if pathOverride != "" {

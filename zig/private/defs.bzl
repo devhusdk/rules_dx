@@ -134,11 +134,8 @@ def zig_library(name, main, *, srcs = None, import_name = None, visibility = Non
     dx_wrap(name, _zig_library, _zig_library_forward, srcs, visibility = visibility, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, import_name = zig_import_name(name, import_name), **kwargs)
 
 def _zigopts(kwargs):
-    """Returns the zigopts of a binary or test after the defaults it can override; WebAssembly builds are single-threaded, since rules_zig asks for threads and the Zig standard library has none there."""
-    return ["-j1"] + select({
-        Label("@platforms//cpu:wasm32"): ["-fsingle-threaded"],
-        "//conditions:default": [],
-    }) + kwargs.get("zigopts", [])
+    """Returns the zigopts of a binary or test after the default it can override."""
+    return ["-j1"] + kwargs.get("zigopts", [])
 
 def _strip_link():
     """Returns whether to link the object of a binary or test without debug info; under -c opt on macOS the linker otherwise records the random path of the object and its time."""

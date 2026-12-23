@@ -65,7 +65,10 @@ apple_ios_app(
     platforms = ["ios_sim_arm64"],
     resources = ["entries.txt"],
     version = "1.4",
-    visibility = ["//apple/tests:__pkg__"],
+    visibility = [
+        "//apple/tests:__pkg__",
+        "//apple/tests/conformance:__pkg__",
+    ],
 )
 
 apple_ios_app(
@@ -87,6 +90,7 @@ apple_ios_app(
     provisioning_profile = "ledger_device.mobileprovision",
     resources = ["entries.txt"],
     version = "1.4",
+    visibility = ["//apple/tests/conformance:__pkg__"],
 )
 
 apple_ios_app_test(

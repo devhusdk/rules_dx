@@ -22,7 +22,7 @@ const (
 )
 
 func clsParsePackage(content []byte) string {
-	for _, line := range strings.Split(string(content), "\n") {
+	for line := range strings.SplitSeq(string(content), "\n") {
 		if pkg, ok := strings.CutPrefix(line, "package "); ok {
 			return strings.TrimSpace(pkg)
 		}
@@ -32,7 +32,7 @@ func clsParsePackage(content []byte) string {
 
 func clsParseImports(content []byte) []string {
 	var out []string
-	for _, line := range strings.Split(string(content), "\n") {
+	for line := range strings.SplitSeq(string(content), "\n") {
 		if imp, ok := strings.CutPrefix(line, "import "); ok {
 			out = append(out, strings.TrimSpace(imp))
 		}
@@ -296,12 +296,6 @@ func TestClassLangPackageErrors(t *testing.T) {
 	if !l.Failed() || len(result.Gen) != 0 || !strings.Contains(strings.Join(l.Errors(), "\n"), "parse package Demo.cls: two packages") {
 		t.Fatalf("library package error: gen = %d errors = %v", len(result.Gen), l.Errors())
 	}
-	l = NewClassLang(spec)
-	l.Before(context.Background())
-	result = clsGenerate(t, l, map[string]string{"Main.cls": "package bad\nmain()\n"})
-	if !l.Failed() || !strings.Contains(strings.Join(l.Errors(), "\n"), "Main.cls defines main") || strings.Contains(strings.Join(l.Errors(), "\n"), "parse package") {
-		t.Fatalf("main source: gen = %d errors = %v, want only the main refusal", len(result.Gen), l.Errors())
-	}
 }
 
 func TestClassLangIDFlags(t *testing.T) {
@@ -320,20 +314,6 @@ func TestClassLangIDFlags(t *testing.T) {
 		if got := clsImports(t, NewClassLang(spec), files); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("class=%v package=%v: index = %v, want %v", tc.class, tc.pkg, got, tc.want)
 		}
-	}
-}
-
-func TestClassLangMainRefusal(t *testing.T) {
-	l := NewClassLang(clsSpec())
-	l.Before(context.Background())
-	result := clsGenerate(t, l, map[string]string{"Main.cls": "package demo\nmain()\n"})
-	if len(result.Gen) != 0 || !l.Failed() {
-		t.Fatalf("gen = %d failed = %v", len(result.Gen), l.Failed())
-	}
-	l.AfterResolvingDeps(context.Background())
-	msgs := Messages(Errors.Take())
-	if len(msgs) != 1 || !strings.Contains(msgs[0], "cls: pkg/demo: Main.cls defines main; thin cls_binary entries stay handwritten, so split main-bearing sources") {
-		t.Fatalf("errors = %v", msgs)
 	}
 }
 
@@ -384,8 +364,8 @@ func TestClassLangOrderAndMakeRule(t *testing.T) {
 	}
 	l = NewClassLang(spec)
 	l.Before(context.Background())
-	if result := clsGenerate(t, l, files); len(result.Gen) != 0 || !l.Failed() {
-		t.Fatalf("order error ignored: gen = %d", len(result.Gen))
+	if failed := clsGenerate(t, l, files); len(failed.Gen) != 0 || !l.Failed() {
+		t.Fatalf("order error ignored: gen = %d", len(failed.Gen))
 	}
 	Errors.Reset()
 	l = NewClassLang(clsSpec())
@@ -427,8 +407,8 @@ func TestClassLangOrderSeesEachSourceParsedOnce(t *testing.T) {
 func TestClassLangCandidates(t *testing.T) {
 	spec := clsSpec()
 	spec.Candidates = func(name string) []string {
-		if i := strings.LastIndexByte(name, '.'); i >= 0 {
-			return []string{name[:i]}
+		if outer, _, ok := strings.CutLast(name, "."); ok {
+			return []string{outer}
 		}
 		return nil
 	}

@@ -60,8 +60,12 @@ GO_CASES = [
     _go_case("golint", "lint", "clean", "//go/tests/fixtures/golint:clean", ["errcheck", "govet", "staticcheck"], ["unchecked error", "non-constant format string", "SA4017"]),
     _go_case("golint", "lint", "dirty", "//go/tests/fixtures/golint:app", ["unchecked error", "non-constant format string", "app.go", "SA4017", "tagged_on.go"], ["gen.go"]),
     _go_case("errcheck", "lint", "override", "//go/tests/fixtures/errcheck:dirty", ["errcheck"], ["unchecked error"], config = "tool_overrides"),
+    _go_case("staticcheck", "lint", "upstream_dirty", "//go/tests/conformance:upstream_lint_dirty", ["SA4017"], []),
+    _go_case("gotype", "typecheck", "upstream_clean", "//go/tests/conformance:upstream_lint_dirty", ["gotype"], ["cannot use"]),
+    split_case("gofumpt", "format", "go", "upstream_unformatted", "//go/tests/conformance:upstream_format_dirty", "go/tests/conformance/format_dirty.go", "file is not formatted", config = "default"),
     split_case("gofumpt", "format", "go", "clean", "//go/tests/conformance:conformance", "go/tests/conformance/greet.go", "file is not formatted", config = "default"),
     split_case("gofumpt", "format", "go", "unformatted", "//go/tests/conformance:format_dirty", "go/tests/conformance/format_dirty.go", "file is not formatted", config = "default"),
+    split_case("clang_format", "format", "c", "upstream_cgo_clean", "//go/tests/fixtures/cgo:upstream_cgo", "go/tests/fixtures/cgo/add.c", "file is not formatted", config = "default"),
     split_case("modfmt", "format", "go", "clean", "//core/quality/testdata/split_sources:go_mod_clean", "core/quality/testdata/split_sources/mod_clean/go.mod", "file is not formatted", config = "default"),
     split_case("modfmt", "format", "go", "unformatted", "//core/quality/testdata/split_sources:go_mod_unformatted", "core/quality/testdata/split_sources/mod_dirty/go.mod", "file is not formatted", config = "default"),
 ]

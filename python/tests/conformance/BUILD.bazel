@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_py//py:defs.bzl", upstream_py_library = "py_library")
 load("//core:platform_key.bzl", "platform_settings")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//python/tests:dep_group_files.bzl", "dep_group_files")
@@ -33,6 +34,18 @@ python_library(
     testonly = True,
     srcs = ["format_dirty.py"],
     imports = ["."],
+    tags = ["manual"],
+)
+
+upstream_py_library(
+    name = "upstream_lint_dirty",
+    srcs = ["lint_dirty.py"],
+    tags = ["manual"],
+)
+
+upstream_py_library(
+    name = "upstream_format_dirty",
+    srcs = ["format_dirty.py"],
     tags = ["manual"],
 )
 

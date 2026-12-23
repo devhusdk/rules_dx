@@ -32,7 +32,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 	if got := strings.Join(lib.AttrStrings("srcs"), ","); got != "Demo.kt,Helper.kt" {
 		t.Errorf("library srcs = %q, want Demo.kt,Helper.kt", got)
 	}
-	got := result.Imports[0].(common.ImportSet)
+	got := common.MustAs[common.ImportSet](result.Imports[0])
 	if strings.Join(got.Names, ",") != "com.example.Widget" {
 		t.Errorf("library imports = %+v, want [com.example.Widget]", got.Names)
 	}
@@ -50,7 +50,7 @@ func TestGenerateTestTarget(t *testing.T) {
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "Demo.kt" {
 		t.Errorf("library srcs = %q, want Demo.kt", got)
 	}
-	if got := result.Imports[0].(common.ImportSet); len(got.Names) != 0 {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]); len(got.Names) != 0 {
 		t.Errorf("library imports = %+v, want empty", got.Names)
 	}
 	test := result.Gen[1]
@@ -63,7 +63,7 @@ func TestGenerateTestTarget(t *testing.T) {
 	if got := strings.Join(test.AttrStrings("deps"), ","); got != ":demo" {
 		t.Errorf("test deps = %q, want :demo", got)
 	}
-	if got := result.Imports[1].(common.ImportSet); strings.Join(got.Names, ",") != "com.example.OnlyByTest" {
+	if got := common.MustAs[common.ImportSet](result.Imports[1]); strings.Join(got.Names, ",") != "com.example.OnlyByTest" {
 		t.Errorf("test imports = %+v, want [com.example.OnlyByTest]", got.Names)
 	}
 }
@@ -154,7 +154,7 @@ func TestImportsIndexNonTestSources(t *testing.T) {
 }
 
 func TestResolveSkipsStdlibImports(t *testing.T) {
-	lang := NewLanguage().(*common.SingleLang)
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
 	fixture.ResolveImports(t, lang, LibraryKind, "", nil, "java.util.List")
 	if lang.Failed() {
 		t.Fatal("a stdlib import was reported")
@@ -177,7 +177,7 @@ func TestGenerateBOMDoesNotMixPackages(t *testing.T) {
 
 func resolveImports(t *testing.T, directives string, srcs map[string]string, imports ...string) (*rule.Rule, *common.SingleLang) {
 	t.Helper()
-	lang := NewLanguage().(*common.SingleLang)
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
 	return fixture.ResolveImports(t, lang, LibraryKind, directives, srcs, imports...), lang
 }
 

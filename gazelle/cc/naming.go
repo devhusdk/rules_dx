@@ -1,11 +1,12 @@
 package cc
 
 import (
-	"github.com/devhusdk/rules_dx/gazelle/common"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 var SupportedSrcExts = []string{".c", ".cc", ".cpp", ".cxx"}
@@ -24,6 +25,8 @@ const QtTestKind = "qt_cc_test"
 
 const CudaKind = "cuda_library"
 
+const CudaBinaryKind = "cuda_binary"
+
 const TestKind = "cc_test"
 
 const BinaryKind = "cc_binary"
@@ -32,9 +35,9 @@ const QtBinaryKind = "qt_cc_binary"
 
 func IsTestSource(name string) bool {
 	base := path.Base(name)
-	stem := base
-	if i := strings.LastIndexByte(base, '.'); i >= 0 {
-		stem = base[:i]
+	stem, _, ok := strings.CutLast(base, ".")
+	if !ok {
+		stem = base
 	}
 	return strings.HasSuffix(stem, "_test")
 }

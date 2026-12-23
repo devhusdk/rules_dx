@@ -1,7 +1,10 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_cc//cc:defs.bzl", upstream_cc_library = "cc_library")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("@rules_py//py:defs.bzl", upstream_py_binary = "py_binary")
 load("@rules_rust//rust:defs.bzl", upstream_rust_binary = "rust_binary", upstream_rust_library = "rust_library", upstream_rust_proc_macro = "rust_proc_macro")
 load("//cc:defs.bzl", dx_cc_library = "cc_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
@@ -21,8 +24,9 @@ load("//javascript/private/quality:defs.bzl", "js_tool_binary")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
-load(":cache_key_tests.bzl", "quality_cache_key_shared_test", "quality_cache_key_test", "quality_closure_resolves_avro_test", "quality_closure_resolves_capnp_test", "quality_closure_resolves_thrift_test", "quality_exec_key_family_test", "quality_exec_key_lua_lint_test", "quality_exec_key_nix_lint_test", "quality_exec_key_python_format_test", "quality_exec_key_python_lint_test", "quality_exec_key_rust_format_test", "quality_exec_key_rust_lint_test", "quality_exec_key_test", "quality_exec_key_workspace_test", "quality_exec_key_xml_test", "quality_parse_inputs_capnp_test", "quality_plan_tool_files_dotnet_test", "quality_plan_tool_files_kubernetes_test", "quality_requirements_test", "quality_step_key_test", "quality_typecheck_runner_test", "quality_typecheck_split_erlang_test", "quality_typecheck_split_graphql_test", "quality_typecheck_split_rego_test", "quality_typecheck_split_terraform_test")
-load(":dll_tool.bzl", "dll_dirs_test", "dll_tool")
+load(":attribute_shapes.bzl", "attribute_shapes")
+load(":cache_key_tests.bzl", "quality_cache_key_shared_test", "quality_cache_key_test", "quality_closure_resolves_avro_test", "quality_closure_resolves_capnp_test", "quality_closure_resolves_thrift_test", "quality_exec_key_family_test", "quality_exec_key_latex_lint_test", "quality_exec_key_lua_lint_test", "quality_exec_key_nix_lint_test", "quality_exec_key_python_format_test", "quality_exec_key_python_lint_test", "quality_exec_key_rust_format_test", "quality_exec_key_rust_lint_test", "quality_exec_key_test", "quality_exec_key_workspace_test", "quality_exec_key_xml_test", "quality_parse_inputs_capnp_test", "quality_plan_tool_files_dotnet_test", "quality_plan_tool_files_kubernetes_test", "quality_requirements_test", "quality_step_key_test", "quality_typecheck_runner_test", "quality_typecheck_split_erlang_test", "quality_typecheck_split_graphql_test", "quality_typecheck_split_rego_test", "quality_typecheck_split_terraform_test")
+load(":dll_tool.bzl", "dll_dirs_fallback_test", "dll_dirs_test", "dll_tool")
 load(":exec_os.bzl", "exec_os")
 load(":foreign_exec_tool.bzl", "foreign_exec_tool")
 load(":foreign_hint.bzl", "foreign_hint")
@@ -65,7 +69,7 @@ load(
     "zig_subject",
 )
 load(":unpipelined_fixture.bzl", "unpipelined_fixture")
-load(":upstream_ownership.bzl", "no_context_cc", "upstream_android_ownership_tests", "upstream_ownership_subject", "upstream_ownership_tests")
+load(":upstream_ownership.bzl", "no_context_cc", "upstream_android_ownership_tests", "upstream_cgo_ownership_tests", "upstream_ownership_subject", "upstream_ownership_tests")
 
 package(default_visibility = VIS_QUALITY)
 
@@ -293,6 +297,58 @@ upstream_rust_library(
     tags = ["manual"],
 )
 
+attribute_shapes(
+    name = "fixture_unrecognized_shapes",
+    label = "real_clean.js",
+    label_keyed_string_dict = {"real_clean.jsx": "text"},
+    label_list = ["real_clean.ts"],
+    label_list_dict = {"name": ["real_clean.tsx"]},
+    string_keyed_label_dict = {"name": "real_dirty.js"},
+    strings = ["real_clean.js"],
+    tags = ["manual"],
+)
+
+js_library(
+    name = "fixture_unrecognized_js",
+    srcs = ["real_dirty.js"],
+    tags = ["manual"],
+)
+
+js_library(
+    name = "fixture_unrecognized_js_blocked",
+    srcs = ["real_clean.tsx"],
+    tags = [
+        "manual",
+        "no-format",
+    ],
+)
+
+js_library(
+    name = "fixture_unrecognized_js_data",
+    data = ["real_dirty.js"],
+    tags = ["manual"],
+)
+
+js_library(
+    name = "fixture_unrecognized_js_upstream",
+    srcs = ["real_dirty.js"],
+    tags = ["manual"],
+)
+
+pkg_tar(
+    name = "fixture_packaged_script",
+    testonly = True,
+    srcs = ["//tools/coverage/conformance:upstream_lint_dirty"],
+    tags = ["manual"],
+)
+
+upstream_py_binary(
+    name = "fixture_upstream_py_binary",
+    srcs = ["real_clean.py"],
+    main = "real_clean.py",
+    tags = ["manual"],
+)
+
 upstream_cc_library(
     name = "fixture_upstream_cc",
     srcs = ["upstream_hello.cc"],
@@ -396,6 +452,60 @@ upstream_ownership_subject(
 )
 
 upstream_ownership_subject(
+    name = "upstream_go_subject",
+    testonly = True,
+    target = "//go/tests/conformance:upstream_format_dirty",
+)
+
+upstream_ownership_subject(
+    name = "upstream_go_generated_subject",
+    testonly = True,
+    target = "//go/tests/conformance:upstream_generated",
+)
+
+upstream_ownership_subject(
+    name = "upstream_go_test_subject",
+    testonly = True,
+    target = "//go/tests/conformance:upstream_test",
+)
+
+upstream_ownership_subject(
+    name = "upstream_cgo_subject",
+    testonly = True,
+    target = "//go/tests/fixtures/cgo:upstream_cgo",
+)
+
+upstream_ownership_subject(
+    name = "upstream_python_library_subject",
+    testonly = True,
+    target = "//python/tests/conformance:upstream_lint_dirty",
+)
+
+upstream_ownership_subject(
+    name = "upstream_python_binary_subject",
+    testonly = True,
+    target = ":fixture_upstream_py_binary",
+)
+
+upstream_ownership_subject(
+    name = "upstream_python_venv_subject",
+    testonly = True,
+    target = ":_fixture_upstream_py_binary.venv",
+)
+
+upstream_ownership_subject(
+    name = "upstream_shell_binary_subject",
+    testonly = True,
+    target = "//tools/coverage/conformance:upstream_lint_dirty",
+)
+
+upstream_ownership_subject(
+    name = "upstream_shell_library_subject",
+    testonly = True,
+    target = "//tools/coverage/conformance:upstream_library",
+)
+
+upstream_ownership_subject(
     name = "upstream_java_android_subject",
     testonly = True,
     target = "//android/tests/fixtures/android_library:java_raw",
@@ -458,8 +568,22 @@ upstream_ownership_tests(
         ":upstream_cc_no_context_generated_subject",
         ":upstream_cc_sourceless_subject",
         ":upstream_cc_subject",
+        ":upstream_go_generated_subject",
+        ":upstream_go_subject",
+        ":upstream_go_test_subject",
+        ":upstream_python_binary_subject",
+        ":upstream_python_library_subject",
+        ":upstream_python_venv_subject",
         ":upstream_rust_subject",
+        ":upstream_shell_binary_subject",
+        ":upstream_shell_library_subject",
     ],
+)
+
+upstream_cgo_ownership_tests(
+    name = "upstream_cgo_ownership_presence",
+    size = "small",
+    subjects = [":upstream_cgo_subject"],
 )
 
 upstream_android_ownership_tests(
@@ -1178,18 +1302,24 @@ real_aspect_fixture_tests(
 )
 
 dll_tool(
-    name = "dll_ruff_bin",
+    name = "dll_tool_bin",
 )
 
 dx_quality_tool(
-    name = "dll_ruff",
-    binary = ":dll_ruff_bin",
+    name = "dll_quality_tool",
+    binary = ":dll_tool_bin",
 )
 
 dll_dirs_test(
     name = "dll_dirs_test",
     size = "small",
     target_under_test = ":fixture_real_python",
+)
+
+dll_dirs_fallback_test(
+    name = "dll_dirs_fallback_test",
+    size = "small",
+    target_under_test = "//core/quality/tests/fixtures/consumer_policy:clean_pkl",
 )
 
 target_tool_runfiles_test(
@@ -1800,6 +1930,13 @@ quality_closure_resolves_avro_test(
     size = "small",
     kind = "avro",
     target_under_test = "//core/quality/testdata/depset_closure:avro_top",
+)
+
+quality_exec_key_latex_lint_test(
+    name = "quality_exec_key_latex_lint_test",
+    size = "small",
+    runtime = ["chktexrc"],
+    target_under_test = "//core/quality/tests/fixtures/consumer_policy:clean_latex",
 )
 
 quality_exec_key_nix_lint_test(

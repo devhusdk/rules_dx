@@ -51,7 +51,7 @@ type dubConfig struct {
 }
 
 func dubOf(c *config.Config) *dubConfig {
-	cfg, _ := c.Exts[dubExt].(*dubConfig)
+	cfg := common.As[*dubConfig](c.Exts[dubExt])
 	return cfg
 }
 
@@ -267,7 +267,7 @@ func libraryTest(args language.GenerateArgs, lib *rule.Rule, imports []string, s
 			continue
 		}
 		tested = tested || info.HasUnittest
-		if module, err := ModuleOf(args.Rel, path.Base(src), info.Module); err == nil {
+		if module, moduleErr := ModuleOf(args.Rel, path.Base(src), info.Module); moduleErr == nil {
 			own[module] = true
 		}
 	}
@@ -314,12 +314,12 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 			if err != nil {
 				return err
 			}
-			root, err := ImportRoot(args.Rel, src, info.Module)
+			importRoot, err := ImportRoot(args.Rel, src, info.Module)
 			if err != nil {
 				return err
 			}
-			if root != "." {
-				r.SetAttr("imports", []string{root})
+			if importRoot != "." {
+				r.SetAttr("imports", []string{importRoot})
 			}
 			return trackStringImports(args, r, map[string][]byte{src: content}, srcs)
 		}}
@@ -336,14 +336,19 @@ func generateDir(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep
 		},
 		DirName: DirTargetName,
 		DefinesMain: func(content []byte) bool {
-			info, _ := srcs.analyze(content)
+			info, err := srcs.analyze(content)
+			if err != nil {
+				return false
+			}
 			isBinary = isBinary || executable && info.DefinesMain
 			return info.DefinesMain && !executable
 		},
-		MainRule:   BinaryKind,
-		MainPhrase: "sources with a main function",
+		MainRule: BinaryKind,
 		ParseImports: func(content []byte) []string {
-			info, _ := srcs.analyze(content)
+			info, err := srcs.analyze(content)
+			if err != nil {
+				return nil
+			}
 			return info.Imports
 		},
 		Binaries: binaries,

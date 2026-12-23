@@ -2,6 +2,7 @@ package typescript
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,9 +26,7 @@ const jestManifest = "{\"devDependencies\": {\"jest-cli\": \"29.7.0\", \"jest-ju
 func generateFixture(t *testing.T, files map[string]string, regular []string) language.GenerateResult {
 	t.Helper()
 	withConfig := map[string]string{"tsconfig.json": "{}\n"}
-	for name, content := range files {
-		withConfig[name] = content
-	}
+	maps.Copy(withConfig, files)
 	return fixture.Generate(t, NewLanguage(), withConfig, regular)
 }
 
@@ -342,7 +341,8 @@ func resolverIndex(lang *typescriptLang, entries ...struct {
 	pkg  string
 	name string
 	ext  string
-}) *resolve.RuleIndex {
+},
+) *resolve.RuleIndex {
 	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
 		if _, ok := typescriptKinds[r.Kind()]; ok {
 			return lang
@@ -884,20 +884,6 @@ func TestGenerateKeepsNodeRunnerTestWithoutSource(t *testing.T) {
 	}
 }
 
-func TestTestSuffixCollision(t *testing.T) {
-	var claimants []Claimant
-	for _, src := range []string{"a.test.ts", "a.spec.ts"} {
-		name, err := TargetName(src)
-		if err != nil {
-			t.Fatal(err)
-		}
-		claimants = append(claimants, Claimant{Name: name, Source: src, Kind: libraryKind})
-	}
-	if err := common.CheckClaims(nil, nil, claimants); err == nil {
-		t.Error("a.test.ts and a.spec.ts both claim a_test, want collision error")
-	}
-}
-
 func generateAt(t *testing.T, root, rel string, regular ...string) (language.GenerateResult, *typescriptLang) {
 	t.Helper()
 	l := newLang()
@@ -937,8 +923,8 @@ func TestGenerateTSConfigTargetExtendsParent(t *testing.T) {
 		t.Fatalf("project = %v, want tsconfig :tsconfig", lib)
 	}
 	root2, _ := generateAt(t, root, "")
-	if cfg := ruleOf(root2, configKind, configName); cfg == nil || cfg.Attr("deps") != nil {
-		t.Errorf("root typescript_config = %v, want one without deps", cfg)
+	if rootCfg := ruleOf(root2, configKind, configName); rootCfg == nil || rootCfg.Attr("deps") != nil {
+		t.Errorf("root typescript_config = %v, want one without deps", rootCfg)
 	}
 }
 

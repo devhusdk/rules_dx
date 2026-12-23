@@ -126,12 +126,6 @@ pub(crate) fn no_dependency_sets() -> String {
     )
 }
 
-fn is_json(rel: &str) -> bool {
-    Path::new(rel)
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
-}
-
 fn expected_lock(ecosystem: Ecosystem) -> Result<ExpectedLock, AuditError> {
     Ok(match ecosystem {
         Ecosystem::Maven => Some(("a maven .json lock", None)),
@@ -191,10 +185,12 @@ fn parse_one_lock(
             _ => Ok(Vec::new()),
         },
         Ecosystem::Pub => locks::parse_pubspec_lock(text),
-        Ecosystem::Hex => locks::parse_hex_lock(text),
-        Ecosystem::Fpm | Ecosystem::Zig | Ecosystem::Ansible | Ecosystem::Bicep => {
-            locks::parse_dx_lock(ecosystem.name(), text)
-        }
+        Ecosystem::Fpm
+        | Ecosystem::Zig
+        | Ecosystem::Ansible
+        | Ecosystem::Bicep
+        | Ecosystem::Hex
+        | Ecosystem::PowerShell => locks::parse_dx_lock(ecosystem.name(), text),
         Ecosystem::Bazel => Ok(Vec::new()),
         Ecosystem::Dub => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::dub_selections()? => {
@@ -231,10 +227,9 @@ fn parse_one_lock(
             }
             _ => Ok(Vec::new()),
         },
-        Ecosystem::PowerShell => locks::parse_psgallery_lock(text),
         Ecosystem::LuaRocks => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::luarocks_lock()? => {
-                locks::parse_luarocks_lock(text)
+                locks::parse_dx_lock(ecosystem.name(), text)
             }
             _ => Ok(Vec::new()),
         },
@@ -326,15 +321,12 @@ pub(crate) fn lock_texts_for_configured(
         return Err(AuditError::LockMissing { rel });
     }
     let mut out = Vec::new();
-    let files = if set.ecosystem == Ecosystem::Go {
-        &set.manifests
-    } else {
-        &set.locks
+    let files: Vec<&String> = match set.ecosystem {
+        Ecosystem::Go => set.manifests.iter().collect(),
+        Ecosystem::Hex => dependency_sets::json_locks(set).collect(),
+        _ => set.locks.iter().collect(),
     };
     for rel in files {
-        if set.ecosystem == Ecosystem::Hex && !is_json(rel) {
-            continue;
-        }
         match read_workspace_text(workspace, rel) {
             Ok(text) => out.push((rel.clone(), text)),
             Err(AuditError::Read {

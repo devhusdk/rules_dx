@@ -23,8 +23,8 @@ func TestRuffHintDroppedWhenInitOwnsConfig(t *testing.T) {
 		t.Errorf("hints = %v, want only the user hint", got)
 	}
 	existing.SetAttr("aspect_hints", []string{":ruff_config"})
-	if got := withRuffHint(config.New(), existing, &ruffState{rel: "", initOwned: true}, ""); len(got) != 0 {
-		t.Errorf("root hints = %v, want none", got)
+	if rootHints := withRuffHint(config.New(), existing, &ruffState{rel: "", initOwned: true}, ""); len(rootHints) != 0 {
+		t.Errorf("root hints = %v, want none", rootHints)
 	}
 }
 

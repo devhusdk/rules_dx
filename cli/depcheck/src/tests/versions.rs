@@ -37,6 +37,63 @@ fn non_semver_ecosystems_keep_their_own_grammar() {
 }
 
 #[test]
+fn php_locks_are_ordered_and_matched_as_in_composer() {
+    for (spec, locked, want) in [
+        (">=2.4.6-p1", "2.4.6", false),
+        (">=2.4.6-p1", "2.4.6-p2", true),
+        (">2.4.6", "2.4.6-p1", true),
+        ("<=2.4.6", "2.4.6-p1", false),
+        (">=2.4.6-p2", "2.4.6-p10", true),
+        ("2.4.6", "2.4.6-p1", false),
+        ("^2.4.6", "2.4.6-p1", true),
+        ("^2.0@beta", "2.0.0-beta2", true),
+        ("^2.0-beta2", "2.0.0-beta1", false),
+        ("^1.2.3", "1.9.0", true),
+        ("^1.2 || ^2.0", "2.1.0", true),
+        ("^1.2 || ^2.0", "3.0.0", false),
+        ("1.0 - 2.0", "2.0.9", true),
+        ("1.2.*", "1.3.0", false),
+        ("^2.0@dev", "2.1.x-dev", true),
+        ("^2.0@dev", "3.x-dev", false),
+        ("2.0.x-dev as 2.0.0", "2.0.x-dev", true),
+        ("^1.0 || dev-main#0a1b2c", "dev-main", true),
+        ("dev-main", "dev-next", false),
+        ("dev-main", "1.0.0", false),
+        ("*", "dev-main", true),
+    ] {
+        assert_eq!(
+            satisfies_for(Language::Php, spec, locked),
+            want,
+            "{spec} {locked}"
+        );
+    }
+}
+
+#[test]
+fn perl_locks_are_ordered_as_in_perl() {
+    for (spec, locked, want) in [
+        (">= 1.9", "1.10", false),
+        (">= 1.10", "1.9", true),
+        (">= 1.2", "v1.200.0", true),
+        (">= 1.2", "v1.199.0", false),
+        (">= v1.9.0", "v1.10.0", true),
+        (">= 1.23", "1.23_01", true),
+        (">= 1.05, < 1.5", "1.10", true),
+        (">= 1.05, != 1.10, < 2", "1.100", false),
+        ("== 1.5", "1.500", true),
+        ("== 1.5", "1.50001", false),
+        (">= 1.0", "undef", false),
+        ("*", "undef", true),
+    ] {
+        assert_eq!(
+            satisfies_for(Language::Perl, spec, locked),
+            want,
+            "{spec} {locked}"
+        );
+    }
+}
+
+#[test]
 fn non_semver_grammar_fallback_arms() {
     assert!(versions_equal("x", "x"));
     assert!(!versions_equal("x", "y"));

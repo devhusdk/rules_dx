@@ -1,0 +1,43 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+dx_hello_output_test(
+    name = "output_test",
+    binary = ":Program",
+    expected = "hello binary",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+csharp_library(
+    name = "genbinary",
+    srcs = ["Greeter.cs"],
+    internals_visible_to = [
+        "Program",
+        "greeter_test",
+    ],
+)
+
+csharp_binary(
+    name = "Program",
+    srcs = ["Program.cs"],
+    deps = [":genbinary"],
+)
+
+csharp_test(
+    name = "greeter_test",
+    size = "small",
+    srcs = ["GreeterTest.cs"],
+    deps = [":genbinary"],
+)

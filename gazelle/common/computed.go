@@ -86,7 +86,7 @@ func parseGlob(call *build.CallExpr) globCall {
 			name = []string{"include", "exclude"}[i]
 		}
 		if assign, ok := arg.(*build.AssignExpr); ok {
-			if key, ok := assign.LHS.(*build.Ident); ok {
+			if key, keyOK := assign.LHS.(*build.Ident); keyOK {
 				name, arg = key.Name, assign.RHS
 			}
 		}
@@ -117,8 +117,8 @@ func matchesBelow(pat, dir []string) bool {
 	if pat[0] == "**" || len(dir) == 0 {
 		return true
 	}
-	ok, _ := path.Match(pat[0], dir[0])
-	return ok && matchesBelow(pat[1:], dir[1:])
+	ok, err := path.Match(pat[0], dir[0])
+	return err == nil && ok && matchesBelow(pat[1:], dir[1:])
 }
 
 func matchesAny(patterns []string, name string) bool {
@@ -130,7 +130,7 @@ func globSources(file *rule.File, call *build.CallExpr) []string {
 		return nil
 	}
 	if found, ok := globs.Load(call); ok {
-		return found.([]string)
+		return MustAs[[]string](found)
 	}
 	g := parseGlob(call)
 	dir := filepath.Dir(file.Path)
@@ -199,7 +199,7 @@ func ListedStrings(expr build.Expr) []string {
 	}
 	var listed []string
 	for _, item := range list.List {
-		if s, ok := item.(*build.StringExpr); ok {
+		if s, sOK := item.(*build.StringExpr); sOK {
 			listed = append(listed, s.Value)
 		}
 	}
@@ -238,7 +238,7 @@ func (m listMerger) Merge(old build.Expr) build.Expr {
 	}
 	found := make(map[label.Label]bool)
 	for _, item := range generated.List {
-		if s, ok := item.(*build.StringExpr); ok {
+		if s, sOK := item.(*build.StringExpr); sOK {
 			found[m.label(s.Value)] = true
 		}
 	}
@@ -251,7 +251,7 @@ func (m listMerger) Merge(old build.Expr) build.Expr {
 	wanted := &build.ListExpr{ForceMultiLine: generated.ForceMultiLine}
 	if m.entries != nil {
 		for _, item := range list.List {
-			if s, ok := item.(*build.StringExpr); ok && (found[m.label(s.Value)] || m.entries.handwritten(item, m.owns)) {
+			if s, sOK := item.(*build.StringExpr); sOK && (found[m.label(s.Value)] || m.entries.handwritten(item, m.owns)) {
 				wanted.List = append(wanted.List, item)
 				m.provide(provided, s.Value)
 			}
@@ -260,9 +260,9 @@ func (m listMerger) Merge(old build.Expr) build.Expr {
 	written := NewWrittenLabels(m.from, ListStrings(list))
 	var added []build.Expr
 	for _, item := range generated.List {
-		s, ok := item.(*build.StringExpr)
+		s, sOK := item.(*build.StringExpr)
 		switch {
-		case !ok:
+		case !sOK:
 			added = append(added, item)
 		case !m.provides(provided, s.Value):
 			added = append(added, written.Item(s.Value))
@@ -317,7 +317,7 @@ func insertSorted(list, added []build.Expr) []build.Expr {
 	for _, item := range added {
 		at := slices.IndexFunc(list, func(other build.Expr) bool {
 			s, ok := other.(*build.StringExpr)
-			return ok && s.Value > item.(*build.StringExpr).Value
+			return ok && s.Value > MustAs[*build.StringExpr](item).Value
 		})
 		if at < 0 {
 			at = len(list)
@@ -389,7 +389,7 @@ type computedAttrs struct {
 
 func markComputed(args language.GenerateArgs, kinds map[string]rule.KindInfo, gen []*rule.Rule) {
 	for r, old := range regenerated(args.File, gen) {
-		merged, _ := r.PrivateAttr(mergedKey).([]string)
+		merged := As[[]string](r.PrivateAttr(mergedKey))
 		computed := computedAttrs{file: args.File, resolved: kinds[r.Kind()].ResolveAttrs, old: make(map[string]build.Expr)}
 		for _, attr := range old.AttrKeys() {
 			if !kinds[r.Kind()].MergeableAttrs[attr] && !kinds[r.Kind()].ResolveAttrs[attr] || slices.Contains(merged, attr) {
@@ -408,7 +408,7 @@ func markComputed(args language.GenerateArgs, kinds map[string]rule.KindInfo, ge
 }
 
 func KeepComputed(r *rule.Rule, from label.Label) {
-	computed, _ := r.PrivateAttr(computedKey).(computedAttrs)
+	computed := As[computedAttrs](r.PrivateAttr(computedKey))
 	for attr, old := range computed.old {
 		generated := r.Attr(attr)
 		switch generated.(type) {

@@ -5,6 +5,7 @@ use std::process::Command;
 
 struct Newcomer {
     base: PathBuf,
+    bin: String,
     home: PathBuf,
     cwd: PathBuf,
     created: Vec<PathBuf>,
@@ -42,6 +43,10 @@ impl Newcomer {
         }
         Self {
             base: base.to_path_buf(),
+            bin: dx_testing::fake_generate_bazel_path(
+                &base.join("bin"),
+                &env_file("DX_FAKE_GENERATE"),
+            ),
             home,
             cwd,
             created: Vec::new(),
@@ -108,21 +113,14 @@ impl Newcomer {
     }
 
     fn dx(&self, args: &[&str]) {
-        let path = dx_testing::fake_generate_bazel_path(
-            &self.base.join("bin"),
-            &env_file("DX_FAKE_GENERATE"),
-        );
         let gazelle = path_text(&env_file("DX_GAZELLE_BIN"));
-        let home = path_text(&self.home);
         let envs = [
             ("DX_FAKE_GAZELLE", gazelle.as_str()),
-            ("PATH", path.as_str()),
-            ("HOME", home.as_str()),
-            ("USERPROFILE", home.as_str()),
+            ("PATH", self.bin.as_str()),
         ];
         let mut command =
             dx_testing::command_for(&dx_testing::dx_binary(), &envs).expect("dx command");
-        run(command
+        run(dx_testing::hermetic_env(&mut command, &self.home)
             .current_dir(&self.cwd)
             .args(args)
             .arg("--workspace")

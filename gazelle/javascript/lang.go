@@ -2,7 +2,6 @@ package javascript
 
 import (
 	"path"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -13,8 +12,10 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
-var npmManifestFile = common.ManifestName("npm")
-var npmLockFile = common.LockName("npm")
+var (
+	npmManifestFile = common.ManifestName("npm")
+	npmLockFile     = common.LockName("npm")
+)
 
 const (
 	languageName    = "javascript"
@@ -122,6 +123,13 @@ func configureExt(c *config.Config, rel string, f *rule.File, rep common.Reporte
 	c.Exts[npmHubKey] = true
 }
 
+var naming = common.JSNaming{
+	Language:   languageName,
+	TargetName: TargetName,
+	IsTest:     IsTestFile,
+	IsEntry:    IsEntryFile,
+}
+
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	for _, name := range args.RegularFiles {
@@ -157,35 +165,12 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	if len(sources) == 0 {
 		if member {
-			result = addPackage(result, nil)
+			result = common.AddNpmPackage(result, packageKind, packageName, nil)
 		}
 		return mergeStale(args, result)
 	}
 
-	type plan struct {
-		name  string
-		src   string
-		test  bool
-		entry bool
-		refs  []common.ImportRef
-	}
-	var plans []plan
-	for _, src := range sources {
-		content, err := common.ReadSource(filepath.Join(args.Dir, src))
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "javascript: %s: read %s: %v", args.Rel, src, err)
-			continue
-		}
-		name, err := TargetName(src)
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, err)
-			continue
-		}
-		p := plan{name: name, src: src, test: IsTestFile(src)}
-		p.entry = !p.test && IsEntryFile(src)
-		p.refs = common.JSImportRefs(common.ParseSourceImportRefs(src, content, path.Join(args.Rel, path.Dir(src))))
-		plans = append(plans, p)
-	}
+	plans := common.ReadJSSources(args, naming, sources, rep)
 	if rep.Failed() {
 		return language.GenerateResult{}
 	}
@@ -193,69 +178,55 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	claimants := make([]Claimant, 0, len(plans)*2)
 	for _, p := range plans {
 		kind := libraryKind
-		if p.test {
+		if p.Test {
 			kind = testKind
 		}
-		claimants = append(claimants, Claimant{Name: p.name, Source: p.src, Kind: kind})
-		if p.entry {
-			claimants = append(claimants, Claimant{Name: common.BinaryName(p.name), Source: p.src, Kind: binaryKind})
+		claimants = append(claimants, Claimant{Name: p.Name, Source: p.Src, Kind: kind})
+		if p.Entry {
+			claimants = append(claimants, Claimant{Name: common.BinaryName(p.Name), Source: p.Src, Kind: binaryKind})
 		}
 	}
-	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
-		rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, err)
+	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, checkErr)
 		return language.GenerateResult{}
 	}
 
-	plain := common.CustomRunnerTests(args.File, args.OtherGen, testKind, "jest")
-	var jest *common.JestSetup
+	jest := common.NewJestTests(args, testKind)
 	var libraries []string
 	for _, p := range plans {
-		if p.test {
-			if plain[p.name] {
+		if p.Test {
+			if jest.HasCustomRunner(p) {
 				continue
 			}
-			if jest == nil {
-				if jest, err = common.NewJestSetup(args.Config, args.Rel); err != nil {
-					rep.Fail(common.InPackage(args.Rel), "javascript: %s: %s generates a jest test; %v", args.Rel, p.src, err)
-					return language.GenerateResult{}
-				}
+			r, jestErr := jest.Rule(p)
+			if jestErr != nil {
+				rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, jestErr)
+				return language.GenerateResult{}
 			}
-			r := rule.NewRule(testKind, p.name)
-			r.SetAttr("srcs", []string{p.src})
-			jest.Apply(r)
 			result.Gen = append(result.Gen, r)
-			result.Imports = append(result.Imports, common.WrapRefImportSet(p.refs))
+			result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
 			continue
 		}
-		r := rule.NewRule(libraryKind, p.name)
-		r.SetAttr("srcs", []string{p.src})
-		libraries = append(libraries, ":"+p.name)
+		r := rule.NewRule(libraryKind, p.Name)
+		r.SetAttr("srcs", []string{p.Src})
+		libraries = append(libraries, ":"+p.Name)
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapRefImportSet(p.refs))
-		if p.entry && !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesEntry(p.src)) && !common.HasOwnMain(args, javascriptKinds, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.name)), IsEntryFile) {
-			bin := rule.NewRule(binaryKind, common.BinaryName(p.name))
-			bin.SetAttr("main", p.src)
-			bin.SetAttr("data", []string{":" + p.name})
+		result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
+		if p.Entry && !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.Name), servesEntry(p.Src)) && !common.HasOwnMain(args, javascriptKinds, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.Name)), IsEntryFile) {
+			bin := rule.NewRule(binaryKind, common.BinaryName(p.Name))
+			bin.SetAttr("main", p.Src)
+			bin.SetAttr("data", []string{":" + p.Name})
 			result.Gen = append(result.Gen, bin)
 			result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 		}
 	}
 	if member {
-		result = addPackage(result, libraries)
+		result = common.AddNpmPackage(result, packageKind, packageName, libraries)
 	}
 	common.MarkFixtureTestonly(args, slices.DeleteFunc(slices.Clone(result.Gen), func(r *rule.Rule) bool {
 		return r.Kind() == linkKind
 	})...)
 	return mergeStale(args, result)
-}
-
-func addPackage(result language.GenerateResult, libraries []string) language.GenerateResult {
-	pkg := rule.NewRule(packageKind, packageName)
-	pkg.SetAttr("srcs", append([]string{npmManifestFile}, libraries...))
-	pkg.SetAttr("visibility", []string{"//visibility:public"})
-	result.Gen = append(result.Gen, pkg)
-	result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
-	return result
 }
 
 func hasTypeScript(files []string) bool {

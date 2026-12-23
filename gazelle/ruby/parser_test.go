@@ -75,11 +75,11 @@ func TestParseImportsBlockCommentsAndEmptyInert(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("parseImports = %v, want %v", got, want)
 	}
-	if got := parseImports([]byte("require \" \"\nrequire \"json\"\n"), ""); !reflect.DeepEqual(got, want) {
-		t.Errorf("parseImports blank require = %v, want %v", got, want)
+	if imports := parseImports([]byte("require \" \"\nrequire \"json\"\n"), ""); !reflect.DeepEqual(imports, want) {
+		t.Errorf("parseImports blank require = %v, want %v", imports, want)
 	}
-	if got := parseImports([]byte("require \"./local\"\nrequire \"json\"\n"), ""); !reflect.DeepEqual(got, want) {
-		t.Errorf("parseImports relative require = %v, want %v", got, want)
+	if imports := parseImports([]byte("require \"./local\"\nrequire \"json\"\n"), ""); !reflect.DeepEqual(imports, want) {
+		t.Errorf("parseImports relative require = %v, want %v", imports, want)
 	}
 }
 

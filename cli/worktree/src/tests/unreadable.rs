@@ -265,7 +265,7 @@ fn a_file_that_cannot_be_read_is_an_error_naming_it_and_not_an_absent_file() {
         }),
         ("Bazelisk download", |fixture, _slot| {
             let home = fixture.cache.join("bazelisk");
-            let named = home.join("downloads/metadata/bazelbuild/bazel-9.0.0-linux-x86_64");
+            let named = bazel_metadata(&home, "bazelbuild", "9.0.0");
             let unpinned = move || {
                 bazelisk::unpinned(&home, &[], 0)
                     .err()

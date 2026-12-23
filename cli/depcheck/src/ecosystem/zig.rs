@@ -30,5 +30,5 @@ pub fn parse_zig_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depc
 
 #[inline]
 pub fn parse_zig_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    super::locked_versions(path)
+    super::locked_versions(path, str::to_owned)
 }

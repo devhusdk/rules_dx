@@ -2,13 +2,20 @@ extern crate alloc;
 
 use core::fmt;
 
+pub mod cabal;
+mod cabal_fields;
+pub mod cabal_freeze;
 pub mod composer;
 pub mod cpanfile;
 pub mod cpanfile_snapshot;
 pub mod dub;
+pub mod hub;
+pub mod opam;
 mod perl;
 pub mod pnpm;
 mod scan;
+pub mod stack;
+mod version_range;
 pub mod zon;
 
 pub use scan::code_chars;
@@ -19,11 +26,28 @@ pub struct Error {
     message: String,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Pin {
+    pub name: String,
+    pub version: String,
+}
+
 impl Error {
     pub(crate) fn new(message: impl Into<String>) -> Self {
         Self {
             line: None,
             message: message.into(),
+        }
+    }
+
+    pub(crate) fn unreadable(what: &str, text: &str, line: usize) -> Self {
+        Self::at(line, &format!("cannot read the {what} {text:?}"))
+    }
+
+    pub(crate) fn at(line: usize, problem: &str) -> Self {
+        Self {
+            line: Some(line),
+            message: format!("{problem} on line {line}"),
         }
     }
 
@@ -48,6 +72,11 @@ fn checked(text: &str) -> Result<&str, Error> {
         || Ok(text.strip_prefix('\u{feff}').unwrap_or(text)),
         |message| Err(Error::new(message)),
     )
+}
+
+fn is_version(text: &str) -> bool {
+    text.split('.')
+        .all(|part| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_digit()))
 }
 
 fn json(text: &str) -> Result<serde_json::Value, Error> {

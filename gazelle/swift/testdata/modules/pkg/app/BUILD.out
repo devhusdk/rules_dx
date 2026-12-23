@@ -1,4 +1,4 @@
-load("@rules_dx//swift:defs.bzl", "swift_library")
+load("@rules_dx//swift:defs.bzl", "swift_binary", "swift_library")
 
 filegroup(
     name = "assets",
@@ -11,4 +11,10 @@ swift_library(
     module_name = "app",
     visibility = ["//visibility:public"],
     deps = ["//pkg/greeter"],
+)
+
+swift_binary(
+    name = "main",
+    srcs = ["main.swift"],
+    deps = [":app"],
 )

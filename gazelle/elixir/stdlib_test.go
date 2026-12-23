@@ -11,7 +11,7 @@ import (
 func TestStdlibList(t *testing.T) {
 	var names []string
 	header := ""
-	for _, line := range strings.Split(strings.TrimSpace(stdlibModulesText), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(stdlibModulesText), "\n") {
 		if strings.HasPrefix(line, "#") {
 			header = line
 			continue
@@ -43,8 +43,8 @@ func TestStdlibList(t *testing.T) {
 	var pins struct {
 		Version string `json:"version"`
 	}
-	if err := json.Unmarshal(data, &pins); err != nil {
-		t.Fatal(err)
+	if unmarshalErr := json.Unmarshal(data, &pins); unmarshalErr != nil {
+		t.Fatal(unmarshalErr)
 	}
 	if !strings.HasPrefix(header, "# Elixir "+pins.Version+":") {
 		t.Fatalf("stdlib_modules.txt header %q does not match pins.json version %s; regenerate it", header, pins.Version)

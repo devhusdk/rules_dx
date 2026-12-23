@@ -26,7 +26,7 @@ const UPSTREAM_FLAGS: [Flag; 3] = [
     ),
 ];
 
-const TOOLCHAIN_FLAGS: [Flag; 4] = [
+const TOOLCHAIN_FLAGS: [Flag; 3] = [
     (
         "common --@rules_dx//config:toolchains=true",
         "Resolve the toolchains rules_dx registers for shared toolchain types.",
@@ -38,10 +38,6 @@ const TOOLCHAIN_FLAGS: [Flag; 4] = [
     (
         "build --host_features=external_include_paths",
         "Do the same for tools built in the exec configuration.",
-    ),
-    (
-        "common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache",
-        "Keep the Zig cache in the execution root, not in a host directory that every build shares.",
     ),
 ];
 
@@ -923,19 +919,6 @@ mod tests {
         let flags = rendered_flag_lines(&render("my_dx"));
         assert!(!flags.contains("build --experimental_worker_multiplex_sandboxing"));
         assert!(!flags.contains("build:windows --experimental_worker_multiplex_sandboxing"));
-    }
-
-    #[test]
-    fn every_host_keeps_the_zig_cache_in_the_execution_root() {
-        let rendered = render("my_dx");
-        let zig_cache: Vec<&str> = flag_sequence(&rendered)
-            .into_iter()
-            .filter(|flag| flag.contains("RULES_ZIG_CACHE_PREFIX"))
-            .collect();
-        assert_eq!(
-            zig_cache,
-            ["common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache"]
-        );
     }
 
     #[test]

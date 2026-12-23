@@ -28,15 +28,14 @@ def jvm_library_forward_rule(language, required_providers = [], quiet_providers 
         ),
     )
 
-def jvm_binary_forward_rule(language, quiet_providers = [], **kwargs):
-    """Returns the binary forward rule; quiet_providers go next to JavaInfo, kwargs are further dx_forward_spec fields."""
+def jvm_binary_forward_rule(language, quiet_providers = []):
+    """Returns the binary forward rule; quiet_providers go next to JavaInfo."""
     return dx_executable_forward_rule(
         language,
         "executable",
         dx_forward_spec(
             upstream_providers = [[JavaInfo]],
             quiet_providers = [JavaInfo] + quiet_providers,
-            **kwargs,
         ),
     )
 

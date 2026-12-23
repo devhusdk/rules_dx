@@ -47,8 +47,8 @@ func Analyze(content []byte) (Info, error) {
 		return Info{}, err
 	}
 	p := &scanner{toks: toks, imports: map[string]bool{}, strs: map[string]bool{}}
-	if err := p.run(); err != nil {
-		return Info{}, err
+	if runErr := p.run(); runErr != nil {
+		return Info{}, runErr
 	}
 	p.info.Imports = slices.Sorted(maps.Keys(p.imports))
 	p.info.StringImports = slices.Sorted(maps.Keys(p.strs))

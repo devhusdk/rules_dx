@@ -7,11 +7,11 @@ mod tests {
     use dx_families as _;
     use dx_lock::{Archive, Error, Lock, Package, SCHEMA};
     use dx_lock_testing::TempDir;
+    use dx_lockfiles::stack::{self, Snapshot};
     use haskell_lock::{
-        Freeze, GhcTree, Revisions, StackLock, StackPackage, boot_versions, check_stack_pins,
-        fetch_packages, freeze_text, index_state, locked_ghc, package_confs, packages,
-        pins_follow_ghc, plan_pins, remote_packages, remote_tarballs, revisions, stack_lock,
-        stack_pins, target_settings,
+        Freeze, GhcTree, Revisions, boot_versions, check_stack_pins, fetch_packages, freeze_text,
+        index_state, locked_ghc, package_confs, packages, pins_follow_ghc, plan_pins,
+        remote_packages, remote_tarballs, revisions, stack_lock, stack_pins, target_settings,
     };
     use serde_json::{Value, json};
     use std::env;
@@ -25,7 +25,7 @@ mod tests {
 
     const PROJECT: &str = "packages: https://example.com/a-1.tar.gz\n  ./b\n  https://example.com/c-2.tar.gz\nindex-state: 2026-10-01T00:00:00Z\nsource: https://example.com/d.tar.gz\n";
 
-    const SNAPSHOT: &[u8] = b"packages:\n- hackage: safe-0.3.21@sha256:aaaa,1\n  pantry-tree:\n    sha256: bbbb\n    size: 2\n- hackage: split-0.2.4@sha256:cccc,3\n";
+    const SNAPSHOT: &[u8] = b"compiler: ghc-9.10.1\npackages:\n- hackage: safe-0.3.21@sha256:aaaa,1\n  pantry-tree:\n    sha256: bbbb\n    size: 2\n- hackage: split-0.2.4@sha256:cccc,3\n";
 
     fn index() -> Vec<u8> {
         let mut writer = dx_archive_testing::RawTar::new();
@@ -215,8 +215,8 @@ mod tests {
     #[test]
     fn equal_freezes_merge_to_the_same_file() {
         let mut merged = Freeze::default();
-        merged.merge(Freeze::parse(FREEZE_LINUX));
-        merged.merge(Freeze::parse(FREEZE_LINUX));
+        merged.merge(Freeze::parse(FREEZE_LINUX).expect("freeze"));
+        merged.merge(Freeze::parse(FREEZE_LINUX).expect("freeze"));
         assert_eq!(merged.text(), FREEZE_LINUX);
     }
 
@@ -229,7 +229,7 @@ mod tests {
         ] {
             let mut merged = Freeze::default();
             for freeze in order {
-                merged.merge(Freeze::parse(freeze));
+                merged.merge(Freeze::parse(freeze).expect("freeze"));
             }
             assert_eq!(merged.text(), want);
         }
@@ -238,7 +238,7 @@ mod tests {
     #[test]
     fn the_next_platform_starts_from_versions_without_flags() {
         assert_eq!(
-            Freeze::parse(FREEZE_WINDOWS).pins(),
+            Freeze::parse(FREEZE_WINDOWS).expect("freeze").pins(),
             "constraints: any.Win32 ==2.14.2.1,\n             any.base ==4.21.3.0,\n             any.split ==0.2.5,\n             any.text ==2.1.4\n"
         );
         assert_eq!(Freeze::default().pins(), "");
@@ -371,10 +371,18 @@ mod tests {
         .into();
         let locked = BTreeSet::from(["Cabal-syntax", "split"]);
         assert_eq!(
-            pins_follow_ghc(freeze, &installed, &locked),
+            pins_follow_ghc(freeze, &installed, &locked).expect("freeze"),
             "active-repositories: hackage.haskell.org:merge\nconstraints: any.Cabal-syntax ==3.16.1.0,\n             any.base ==4.21.3.0,\n             base +flag,\n             any.split ==0.2.5,\n             any.text ==2.1.4\nindex-state: hackage.haskell.org 2026-10-01T00:00:00Z\n"
         );
-        assert_eq!(pins_follow_ghc(freeze, &BTreeMap::new(), &locked), freeze);
+        assert_eq!(
+            pins_follow_ghc(freeze, &BTreeMap::new(), &locked).expect("freeze"),
+            freeze
+        );
+        assert_refused(
+            "a freeze that ends inside an entry",
+            pins_follow_ghc("constraints: any.base ==\n", &installed, &locked),
+            "on line 1",
+        );
     }
 
     fn tarball(url: &str) -> Vec<u8> {
@@ -568,11 +576,14 @@ mod tests {
         let lock = stack_lock(&stack_text(&digest, &cabal)).expect("stack lock");
         assert_eq!(
             lock.snapshots,
-            vec![("https://example.invalid/lts.yaml".to_owned(), digest)]
+            vec![Snapshot {
+                sha256: digest,
+                url: "https://example.invalid/lts.yaml".to_owned(),
+            }]
         );
         assert_eq!(
             lock.packages,
-            vec![StackPackage {
+            vec![stack::Package {
                 cabal_sha256: Some(cabal),
                 name: "split".to_owned(),
                 version: "0.2.5".to_owned(),
@@ -619,6 +630,16 @@ mod tests {
             (
                 "only the original of a snapshot",
                 "packages: []\nsnapshots:\n- original:\n    sha256: 0\n    url: https://example.invalid/lts.yaml\n".to_owned(),
+                "missing field `completed`",
+            ),
+            (
+                "a snapshot file",
+                "packages: []\nsnapshots:\n- completed:\n    filepath: ../own.yaml\n".to_owned(),
+                "the snapshot ../own.yaml is a file",
+            ),
+            (
+                "no snapshot",
+                "packages: []\nsnapshots: []\n".to_owned(),
                 "names no completed snapshot",
             ),
         ] {
@@ -631,13 +652,13 @@ mod tests {
         let plan = plan();
         let pins = plan_pins(&plan);
         assert_eq!(pins.get("splitmix").map(String::as_str), Some("0.1.1"));
-        let pinned = |cabal: &str| StackLock {
-            packages: vec![StackPackage {
+        let pinned = |cabal: &str| stack::Lock {
+            packages: vec![stack::Package {
                 cabal_sha256: Some(cabal.to_owned()),
                 name: "splitmix".to_owned(),
                 version: "0.1.1".to_owned(),
             }],
-            snapshots: Vec::new(),
+            ..stack::Lock::default()
         };
         check_stack_pins(&plan, &pinned(&dx_digest::sha256_hex(SPLITMIX))).expect("same sha256");
         let error = check_stack_pins(&plan, &pinned(&"2".repeat(64))).expect_err("mismatch");
@@ -757,10 +778,10 @@ esac
             assert!(!run.dir.path().join("linux.start").exists());
             assert_eq!(
                 read("windows.start").trim(),
-                Freeze::parse(FREEZE_LINUX).pins().trim()
+                Freeze::parse(FREEZE_LINUX).expect("freeze").pins().trim()
             );
-            let mut merged = Freeze::parse(FREEZE_LINUX);
-            merged.merge(Freeze::parse(FREEZE_WINDOWS));
+            let mut merged = Freeze::parse(FREEZE_LINUX).expect("freeze");
+            merged.merge(Freeze::parse(FREEZE_WINDOWS).expect("freeze"));
             assert_eq!(
                 dx_testing::read(&run.scratch.set().join("cabal.project.freeze")),
                 merged.text()

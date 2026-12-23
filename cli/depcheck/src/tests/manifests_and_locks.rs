@@ -174,8 +174,8 @@ fn fortran_manifest_reads_tables_and_versions() {
 fn haskell_lock_reads_freeze_and_stack() {
     let root = testdata_root().join("haskell/mixed/cabal.project.freeze");
     let lock = parse_haskell_lock(&root).expect("parse");
-    assert_eq!(lock["text"], "2.0.2");
-    assert_eq!(lock["hspec"], "2.10.10");
+    assert_eq!(lock["text"], ["2.0.2"]);
+    assert_eq!(lock["hspec"], ["2.10.10"]);
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let stack = dir.path().join("stack.yaml.lock");
     dx_testing::write(
@@ -184,8 +184,14 @@ fn haskell_lock_reads_freeze_and_stack() {
     );
     assert_eq!(
         parse_haskell_lock(&stack).expect("parse")["acme-widgets"],
-        "1.2.3"
+        ["1.2.3"]
     );
+    let broken = dir.path().join("cabal.project.freeze");
+    dx_testing::write(&broken, "index-state: x\n");
+    assert!(matches!(
+        parse_haskell_lock(&broken),
+        Err(crate::DepcheckError::LockFile(_))
+    ));
 }
 
 #[test]

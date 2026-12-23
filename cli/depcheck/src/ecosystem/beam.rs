@@ -74,7 +74,7 @@ pub fn parse_elixir_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, D
 
 #[inline]
 pub fn parse_hex_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    super::locked_versions_or_zero(path)
+    super::locked_versions(path, normalize_lower)
 }
 
 fn bracket_list(text: &str, from: usize) -> Option<&str> {

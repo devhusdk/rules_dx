@@ -45,7 +45,7 @@ func generateWithBuild(t *testing.T, lang language.Language, files map[string]st
 	return lang.GenerateRules(args)
 }
 
-func failed(lang language.Language) bool { return lang.(*zigLang).Failed() }
+func failed(lang language.Language) bool { return common.MustAs[*zigLang](lang).Failed() }
 
 func TestGenerateLibraryWithRootAndSources(t *testing.T) {
 	lang := NewLanguage()
@@ -65,7 +65,7 @@ func TestGenerateLibraryWithRootAndSources(t *testing.T) {
 	if got := strings.Join(lib.AttrStrings("srcs"), ","); got != "util.zig" {
 		t.Errorf("srcs = %q, want util.zig", got)
 	}
-	if got := result.Imports[0].(common.ImportSet).Names; strings.Join(got, ",") != "fmt_lib" {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; strings.Join(got, ",") != "fmt_lib" {
 		t.Errorf("imports = %v, want [fmt_lib]", got)
 	}
 	if lib.Attr("extra_srcs") != nil {
@@ -168,8 +168,8 @@ func TestGenerateKeepsHandWrittenExtraSrcs(t *testing.T) {
 			t.Fatal(err)
 		}
 		merged := fixture.Merge(t, NewLanguage, args, fmt.Sprintf(content, listed))
-		if got, want := build.FormatString(merged.Rules[0].Attr("extra_srcs")), build.FormatString(wanted.Stmt[0].(*build.AssignExpr).RHS); got != want {
-			t.Errorf("extra_srcs = %s merged into %s, want %s", listed, got, want)
+		if got, formatted := build.FormatString(merged.Rules[0].Attr("extra_srcs")), build.FormatString(common.MustAs[*build.AssignExpr](wanted.Stmt[0]).RHS); got != formatted {
+			t.Errorf("extra_srcs = %s merged into %s, want %s", listed, got, formatted)
 		}
 	}
 }
@@ -182,18 +182,39 @@ func TestGenerateSkipsTheCModule(t *testing.T) {
 	if failed(lang) || len(result.Gen) != 1 {
 		t.Fatalf("generated %d rules (failed=%v), want 1", len(result.Gen), failed(lang))
 	}
-	if got := result.Imports[0].(common.ImportSet).Names; len(got) != 0 {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; len(got) != 0 {
 		t.Errorf("imports = %v, want none", got)
 	}
 }
 
-func TestGenerateMainFails(t *testing.T) {
-	lang := NewLanguage()
-	result := generate(t, lang, map[string]string{
-		"greet.zig": "pub fn main() void {}\n",
-	})
-	if len(result.Gen) != 0 || !failed(lang) {
-		t.Fatalf("generated %d rules for a main file, want 0 with a recorded failure", len(result.Gen))
+func TestGenerateMain(t *testing.T) {
+	const main = "pub fn main() void {}\n"
+	const mainWithUtil = "const util = @import(\"util.zig\");\n\n" + main
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"cli.zig": main, "root.zig": ""}, Want: map[string]string{"demo.main": `"root.zig"`, "cli": BinaryKind, "cli.main": `"cli.zig"`, "cli.deps": `[":demo"]`}},
+		fixture.Step{Write: map[string]string{"cli.zig": mainWithUtil, "util.zig": ""}, Want: map[string]string{"demo.srcs": `["util.zig"]`, "cli.srcs": `["util.zig"]`, "cli.deps": `[":demo"]`}},
+		fixture.Step{Write: map[string]string{"cli.zig": main}, Want: map[string]string{"demo.srcs": `["util.zig"]`, "cli.main": `"cli.zig"`, "cli.srcs": ""}},
+		fixture.Step{Remove: []string{"cli.zig"}, Want: map[string]string{"demo": LibraryKind, "cli": ""}},
+	)
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"cli.zig": mainWithUtil, "util.zig": ""}, Want: map[string]string{"demo": "", "cli.srcs": `["util.zig"]`}},
+		fixture.Step{Write: map[string]string{"other.zig": "const util = @import(\"util.zig\");\n", "demo.zig": ""}, Want: map[string]string{"demo.srcs": `["other.zig","util.zig"]`, "cli.srcs": `["util.zig"]`, "cli.deps": `[":demo"]`}},
+	)
+	fixture.Rerun(t, NewLanguage, "zig_library(\n    name = \"demo\",\n    main = \"util.zig\",\n)\n",
+		fixture.Step{Write: map[string]string{"cli.zig": mainWithUtil, "util.zig": ""}, Want: map[string]string{"demo.main": `"util.zig"`, "cli.srcs": `["util.zig"]`}},
+	)
+	fixture.Rerun(t, NewLanguage, "zig_binary(\n    name = \"cli\",\n    srcs = [\"extra.zig\"],\n    main = \"cli.zig\",\n    tags = [\"manual\"],\n)\n",
+		fixture.Step{Write: map[string]string{"cli.zig": mainWithUtil, "util.zig": "", "extra.zig": ""}, Want: map[string]string{"cli.srcs": `["extra.zig","util.zig"]`, "cli.deps": ""}},
+	)
+}
+
+func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
+	const build = "zig_binary(\n    name = \"app\",\n    main = \"start.zig\",\n)\n"
+	merged := fixture.Rerun(t, NewLanguage, build,
+		fixture.Step{Write: map[string]string{"start.zig": "export fn _start() void {}\n", "root.zig": ""}, Want: map[string]string{"demo.main": `"root.zig"`, "demo.srcs": ""}},
+	)
+	if got := string(merged.Format()); !strings.Contains(got, build) {
+		t.Errorf("the handwritten binary changed in\n%s", got)
 	}
 }
 
@@ -226,7 +247,7 @@ func TestImportsUseImportNameOrTargetName(t *testing.T) {
 func resolveWith(t *testing.T, libs map[string]*rule.Rule, imports []string) (*rule.Rule, language.Language) {
 	t.Helper()
 	lang := NewLanguage()
-	lang.(*zigLang).Before(context.Background())
+	common.MustAs[*zigLang](lang).Before(context.Background())
 	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 	for pkg, lib := range libs {
@@ -255,7 +276,7 @@ func TestResolveFindsLibraryByImportName(t *testing.T) {
 
 func TestUnresolvedImportFailsGeneration(t *testing.T) {
 	_, lang := resolveWith(t, nil, []string{"missing"})
-	lang.(*zigLang).AfterResolvingDeps(context.Background())
+	common.MustAs[*zigLang](lang).AfterResolvingDeps(context.Background())
 	msg := strings.Join(common.Messages(common.Errors.Take()), "\n")
 	if !strings.Contains(msg, `unresolved import "missing"`) {
 		t.Fatalf("errors = %q, want the unresolved import", msg)
@@ -325,4 +346,27 @@ func TestGenerateIgnoresTheManifestOfAPackageWithoutSources(t *testing.T) {
 	lang := NewLanguage()
 	fixture.GenerateAt(t, lang, "", map[string]string{ManifestFile + "/file": "", "docs.md": ""}, []string{ManifestFile, "docs.md"})
 	fixture.WantRefusals(t, lang, nil)
+}
+
+func TestGenerateKeepsSourcesOfInFileTests(t *testing.T) {
+	const build = "zig_test(\n    name = \"demo_unit\",\n    main = \"demo.zig\",\n)\n"
+	merged := fixture.Rerun(t, NewLanguage, "zig_library(\n    name = \"demo\",\n    srcs = [\"util.zig\"],\n    main = \"demo.zig\",\n)\n\n"+build,
+		fixture.Step{Write: map[string]string{"demo.zig": "const util = @import(\"util.zig\");\n\ntest \"demo\" {}\n", "util.zig": ""}, Want: map[string]string{"demo.main": `"demo.zig"`, "demo.srcs": `["util.zig"]`}},
+		fixture.Step{Write: map[string]string{"more.zig": ""}, Want: map[string]string{"demo.main": `"demo.zig"`, "demo.srcs": `["more.zig","util.zig"]`}},
+	)
+	if got := string(merged.Format()); !strings.Contains(got, build) {
+		t.Errorf("the handwritten test changed in\n%s", got)
+	}
+}
+
+func TestGenerateMainImportedByLibrary(t *testing.T) {
+	const main = "pub fn main() void {}\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"root.zig": "const util = @import(\"util.zig\");\n", "util.zig": "const cli = @import(\"cli.zig\");\n", "cli.zig": main}, Want: map[string]string{"demo.main": `"root.zig"`, "demo.srcs": `["cli.zig","util.zig"]`, "cli.main": `"cli.zig"`, "cli.deps": `[":demo"]`}},
+		fixture.Step{Write: map[string]string{"util.zig": ""}, Want: map[string]string{"demo.srcs": `["util.zig"]`, "cli.main": `"cli.zig"`}},
+	)
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"root.zig": "const cli = @import(\"cli.zig\");\n", "cli.zig": main}, Want: map[string]string{"demo.main": `"root.zig"`, "demo.srcs": `["cli.zig"]`, "cli.deps": `[":demo"]`}},
+		fixture.Step{Remove: []string{"root.zig"}, Want: map[string]string{"demo": "", "cli": BinaryKind, "cli.main": `"cli.zig"`, "cli.deps": ""}},
+	)
 }

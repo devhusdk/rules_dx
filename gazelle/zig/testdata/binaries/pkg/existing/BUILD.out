@@ -1,0 +1,23 @@
+load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library")
+
+zig_binary(
+    name = "server",
+    main = "server_main.zig",
+    tags = ["manual"],
+)
+
+zig_binary(
+    name = "worker",
+    main = "worker.zig",
+    tags = ["manual"],
+    deps = [
+        "//pkg/app",
+        "//third_party:queue",
+    ],
+)
+
+zig_library(
+    name = "existing",
+    main = "helper.zig",
+    visibility = ["//visibility:public"],
+)

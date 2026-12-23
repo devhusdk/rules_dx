@@ -23,7 +23,7 @@ import (
 )
 
 type Reporter interface {
-	Fail(pkg PackageRef, format string, args ...interface{})
+	Fail(pkg PackageRef, format string, args ...any)
 	Failed() bool
 }
 
@@ -225,7 +225,7 @@ func ExportedFiles(file *rule.File) map[string]bool {
 			continue
 		}
 		for _, item := range list.List {
-			if s, ok := item.(*build.StringExpr); ok {
+			if s, sOK := item.(*build.StringExpr); sOK {
 				files[s.Value] = true
 			}
 		}
@@ -377,7 +377,7 @@ func ReadOptional(path string) ([]byte, error) {
 	return content, err
 }
 
-type FailFunc = func(pkg PackageRef, format string, args ...interface{})
+type FailFunc = func(pkg PackageRef, format string, args ...any)
 
 func FailRead(fail FailFunc, languageName, pkg, file string, err error) {
 	fail(InPackage(pkg), "%s: %s: read %s: %v", languageName, pkg, file, err)
@@ -468,12 +468,13 @@ type SingleDirSpec struct {
 	IsSource     func(name string) bool
 	IsHeader     func(name string) bool
 	IsMainFile   func(name string) bool
+	IsEntryFile  func(name string) bool
 	DirName      func(dir string) (string, error)
+	NameSuffix   string
 	RootHint     func(args language.GenerateArgs) string
 	Parse        func(content []byte) ParsedSource
 	DefinesMain  func(content []byte) bool
 	MainRule     string
-	MainPhrase   string
 	ParseImports func(content []byte) []string
 	IsStdLib     func(name string) bool
 	Candidates   func(name string) []string
@@ -484,6 +485,7 @@ type SingleDirSpec struct {
 	Tests        *TestSpec
 	Binaries     *BinarySpec
 	Parsed       map[string]ParsedSource
+	Friends      bool
 }
 
 func (spec SingleDirSpec) parseSource(content []byte, main bool) ParsedSource {
@@ -495,8 +497,10 @@ func (spec SingleDirSpec) parseSource(content []byte, main bool) ParsedSource {
 	return ParsedSource{Main: main && spec.DefinesMain(content), Imports: spec.ParseImports(content)}
 }
 
-func (spec SingleDirSpec) isMainFile(name string) bool {
-	return spec.IsMainFile == nil || spec.IsMainFile(name)
+func (spec SingleDirSpec) parseFile(name string, content []byte) ParsedSource {
+	parsed := spec.parseSource(content, spec.IsMainFile == nil || spec.IsMainFile(name))
+	parsed.Main = parsed.Main || spec.IsEntryFile != nil && spec.IsEntryFile(name)
+	return parsed
 }
 
 func (spec SingleDirSpec) unresolvedImports(args language.GenerateArgs, imports []string, implicit func(string) bool) []string {
@@ -535,15 +539,18 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		}
 	}
 	libName := sync.OnceValue(func() string {
-		name, _ := dirLibraryName(args, spec)
+		name, err := dirLibraryName(args, spec)
+		if err != nil {
+			return ""
+		}
 		return name
 	})
 	binaries := make(generatedBinaries)
 	if spec.Binaries != nil {
-		binaries = spec.generatedBinaries(args, kinds, libName())
+		binaries = spec.generatedBinaries(args, kinds)
 	}
 	if len(sources) > 0 || len(headers) > 0 || len(binaries) > 0 {
-		claimed := handwrittenSources(args.File, kinds, func(kind, name string) bool {
+		claimed := handwrittenSources(args.File, kinds, spec.binaryKind, func(kind, name string) bool {
 			if spec.binaryKind(kind) {
 				return binaries.named(name)
 			}
@@ -613,7 +620,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		}
 		imports := spec.Wrap(names)
 		if set, ok := imports.(ImportSet); ok {
-			set.Optional = binaries[main.src].optionalImports(ruleLabel(args, lib.name))
+			set.Optional = binaries[main.src].optionalImports(ruleLabel(args, lib.name), spec.Binaries.Implicit)
 			imports = set
 		}
 		plans = append(plans, plannedRule{
@@ -705,6 +712,12 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 			return testOwns(r) && (byName == nil || byName(r))
 		}
 	}
+	if lib.empty {
+		inner := owns
+		owns = func(r *rule.Rule) bool {
+			return entries.brokenLibrary(r, spec.LibraryKind, lib.name) || inner == nil || inner(r)
+		}
+	}
 	owns = withoutNestedSources(args, spec.ownsBinaries(args, kinds, lib, binaries, owns))
 	if owns != nil {
 		claimed := make(map[string]string, len(claimants))
@@ -722,6 +735,13 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 	result = MergeStaleOwned(args, result, kinds, owns)
 	for _, p := range plans[:planned] {
 		dropRemovedDeps(args, p.rule, result.Empty)
+	}
+	if hasLib && spec.Friends {
+		dependents := make([]*rule.Rule, 0, len(plans))
+		for _, p := range plans {
+			dependents = append(dependents, p.rule)
+		}
+		setFriends(args, lib.rule, dependents, result.Empty)
 	}
 	return result
 }
@@ -769,7 +789,7 @@ type dirLibrary struct {
 	launchable map[string]bool
 }
 
-func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, regenerated func(kind, name string) bool) map[string]bool {
+func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, binary func(kind string) bool, regenerated func(kind, name string) bool) map[string]bool {
 	named := make(map[string]bool)
 	if file == nil || file.File == nil {
 		return named
@@ -780,23 +800,25 @@ func handwrittenSources(file *rule.File, kinds map[string]rule.KindInfo, regener
 			return
 		}
 		attrs := []string{"srcs", "hdrs", "moc_hdrs", "main", "struct"}
-		if fn, ok := call.X.(*build.Ident); ok {
+		if fn, fnOK := call.X.(*build.Ident); fnOK {
 			if _, owned := kinds[fn.Name]; owned {
 				if regenerated(fn.Name, ruleName(call)) {
 					return
 				}
-				attrs = []string{"srcs", "hdrs", "moc_hdrs"}
+				if !binary(fn.Name) {
+					attrs = []string{"srcs", "hdrs", "moc_hdrs"}
+				}
 			} else if fn.Name == "filegroup" {
 				return
 			}
 		}
 		for _, arg := range call.List {
-			assign, ok := arg.(*build.AssignExpr)
-			if !ok {
+			assign, assignOK := arg.(*build.AssignExpr)
+			if !assignOK {
 				continue
 			}
-			key, ok := assign.LHS.(*build.Ident)
-			if !ok || !slices.Contains(attrs, key.Name) {
+			key, assignOK := assign.LHS.(*build.Ident)
+			if !assignOK || !slices.Contains(attrs, key.Name) {
 				continue
 			}
 			for _, src := range ExprSources(file, assign.RHS) {
@@ -815,8 +837,8 @@ func ruleName(call *build.CallExpr) string {
 		if !ok {
 			continue
 		}
-		if key, ok := assign.LHS.(*build.Ident); ok && key.Name == "name" {
-			if s, ok := assign.RHS.(*build.StringExpr); ok {
+		if key, keyOK := assign.LHS.(*build.Ident); keyOK && key.Name == "name" {
+			if s, sOK := assign.RHS.(*build.StringExpr); sOK {
 				return s.Value
 			}
 		}
@@ -894,13 +916,15 @@ func ExistingLibraryName(file *rule.File, kind string, sources []string) (string
 
 func dirLibraryName(args language.GenerateArgs, spec SingleDirSpec) (string, error) {
 	if args.Rel != "" {
-		return spec.DirName(args.Rel)
+		name, err := spec.DirName(args.Rel)
+		return name + spec.NameSuffix, err
 	}
 	var hints []string
 	if spec.RootHint != nil {
 		hints = append(hints, spec.RootHint(args))
 	}
-	return PackageTargetName(args, hints...)
+	name, err := PackageTargetName(args, hints...)
+	return name + spec.NameSuffix, err
 }
 
 func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources, headers []string, binaries generatedBinaries, rep Reporter) (dirLibrary, bool) {
@@ -919,12 +943,12 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 	parsedSources := make(map[string]ParsedSource, len(sources))
 	var raw []string
 	for _, file := range append(append([]string{}, sources...), headers...) {
-		content, err := ReadSource(filepath.Join(args.Dir, file))
-		if err != nil {
-			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", spec.LanguageName, args.Rel, file, err)
+		content, readErr := ReadSource(filepath.Join(args.Dir, file))
+		if readErr != nil {
+			rep.Fail(InPackage(args.Rel), "%s: %s: read %s: %v", spec.LanguageName, args.Rel, file, readErr)
 			continue
 		}
-		parsed := spec.parseSource(content, spec.isMainFile(file))
+		parsed := spec.parseFile(file, content)
 		if parsed.Main {
 			if owned[file] && binaries[file].Rule == nil {
 				skipped[file] = true
@@ -936,13 +960,10 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 					continue
 				}
 				mains = append(mains, mainSource{src: file, content: content, parsed: parsed})
-				if !spec.Binaries.MainClass {
+				if !spec.Binaries.staysInLibrary(file, parsed) {
 					skipped[file] = true
 					continue
 				}
-			} else {
-				rep.Fail(InPackage(args.Rel), "%s: %s: %s defines main; thin %s entries stay handwritten, so split %s into their own directory before adopting generation", spec.LanguageName, args.Rel, file, spec.MainRule, spec.MainPhrase)
-				continue
 			}
 		}
 		contents[file] = content
@@ -1025,8 +1046,8 @@ func generateDirLibrary(args language.GenerateArgs, spec SingleDirSpec, sources,
 	lib := makeRule(name, ordered, headers)
 	lib.SetKind(spec.LibraryKind)
 	if spec.Extend != nil {
-		if err := spec.Extend(lib, args.RegularFiles, contents); err != nil {
-			rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, err)
+		if extendErr := spec.Extend(lib, args.RegularFiles, contents); extendErr != nil {
+			rep.Fail(InPackage(args.Rel), "%s: %s: %v", spec.LanguageName, args.Rel, extendErr)
 			return dirLibrary{}, false
 		}
 	}
@@ -1081,6 +1102,10 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 	optional := func(ref ImportRef) bool {
 		return ref.Optional || (spec.Optional != nil && spec.Optional(ref.Root))
 	}
+	dependsOn := func(target label.Label) bool {
+		target = CanonicalLabel(from, target.String())
+		return slices.ContainsFunc(r.AttrStrings(spec.Attr), func(dep string) bool { return CanonicalLabel(from, dep) == target })
+	}
 	for _, ref := range refs {
 		name := ref.Root
 		var matches []resolve.FindResult
@@ -1127,7 +1152,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 			if spec.MarkUsed(name) {
 				continue
 			}
-			if known, ok := spec.WellKnown[name]; ok && !ref.Relative {
+			if known, knownOK := spec.WellKnown[name]; knownOK && !ref.Relative {
 				if lbl, err := label.Parse(known); err == nil {
 					add(lbl)
 					continue
@@ -1159,7 +1184,7 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 			}
 			spec.FailUnresolved(from, name, hint)
 		default:
-			if slices.ContainsFunc(matches, func(m resolve.FindResult) bool { return m.Label == from }) {
+			if slices.ContainsFunc(matches, func(m resolve.FindResult) bool { return m.Label == from || dependsOn(m.Label) }) {
 				continue
 			}
 			if optional(ref) {
@@ -1203,8 +1228,8 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 		}
 		kimp := resolve.ImportSpec{Lang: spec.LanguageName, Imp: key}
 		if key != name {
-			if override, found := resolve.FindRuleWithOverride(c, kimp, spec.LanguageName); found {
-				add(override)
+			if mapping, mappingFound := resolve.FindRuleWithOverride(c, kimp, spec.LanguageName); mappingFound {
+				add(mapping)
 				mappedKey = true
 				break
 			}
@@ -1224,8 +1249,8 @@ func lookupOwn(c *config.Config, ix *resolve.RuleIndex, spec ResolveSpec, ref Im
 		mapped := false
 		for _, cand := range cands {
 			cimp := resolve.ImportSpec{Lang: spec.LanguageName, Imp: cand}
-			if override, found := resolve.FindRuleWithOverride(c, cimp, spec.LanguageName); found {
-				add(override)
+			if mapping, mappingFound := resolve.FindRuleWithOverride(c, cimp, spec.LanguageName); mappingFound {
+				add(mapping)
 				mapped = true
 				break
 			}

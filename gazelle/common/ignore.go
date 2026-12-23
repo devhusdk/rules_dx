@@ -98,8 +98,8 @@ func DeclaredIgnores(languageName, rel string, f *rule.File) ([]*IgnoreEntry, []
 
 func MatchingIgnore(c *config.Config, languageName, name string) *IgnoreEntry {
 	ignores := InheritedIgnores(c, languageName)
-	for i := len(ignores) - 1; i >= 0; i-- {
-		if entry := ignores[i]; entry != nil && entry.Value == name {
+	for _, entry := range slices.Backward(ignores) {
+		if entry != nil && entry.Value == name {
 			return entry
 		}
 	}

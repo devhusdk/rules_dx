@@ -10,7 +10,7 @@ load("//core/quality:real_core.bzl", "quality_execution_requirements")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
 load("//thrift:defs.bzl", "ThriftInfo")
-load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_rust_typecheck_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
+load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_latex_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_rust_typecheck_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":exec_os.bzl", "ExecOsInfo")
 load(":request_args.bzl", "action_requests", "config_free", "quality_requests")
 
@@ -172,8 +172,8 @@ quality_exec_key_family_test = analysistest.make(
     config_settings = _SHARED,
 )
 
-def _default_exec_key_test(aspect):
-    """Makes an exec key test for one family aspect under the default workspace policy, which keeps every family capability on.
+def _default_exec_key_test(aspect, config = _DEFAULT):
+    """Makes an exec key test for one family aspect, unless config says otherwise under the default workspace policy.
 
     runtime names basename fragments of tool runtime files the exec action must stage, unused those it must not.
     """
@@ -186,7 +186,7 @@ def _default_exec_key_test(aspect):
             "_exec_os": attr.label(cfg = "exec", default = Label("//core/quality/testdata:exec_os"), providers = [ExecOsInfo]),
         },
         extra_target_under_test_aspects = [aspect],
-        config_settings = _DEFAULT,
+        config_settings = config,
     )
 
 quality_exec_key_python_format_test = _default_exec_key_test(real_python_format_aspect)
@@ -200,6 +200,8 @@ quality_exec_key_rust_lint_test = _default_exec_key_test(real_rust_lint_aspect)
 quality_exec_key_xml_test = _default_exec_key_test(real_xml_lint_aspect)
 
 quality_exec_key_lua_lint_test = _default_exec_key_test(real_lua_lint_aspect)
+
+quality_exec_key_latex_lint_test = _default_exec_key_test(real_latex_lint_aspect, _SHARED)
 
 quality_exec_key_nix_lint_test = _default_exec_key_test(real_nix_lint_aspect)
 

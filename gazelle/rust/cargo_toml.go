@@ -210,8 +210,8 @@ func cargoDepEntryFrom(manifestPath, key, keyPath string, value any) (*cargoDepE
 			return nil, err
 		}
 		if raw, ok := v["workspace"]; ok {
-			b, ok := raw.(bool)
-			if !ok {
+			b, bOK := raw.(bool)
+			if !bOK {
 				return nil, fmt.Errorf("rust: %s: %s.workspace must be true or false", manifestPath, keyPath)
 			}
 			entry.workspace = &b

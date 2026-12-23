@@ -1,0 +1,6 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_binary")
+
+csharp_binary(
+    name = "Program",
+    srcs = ["Program.cs"],
+)

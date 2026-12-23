@@ -232,11 +232,6 @@
 				"attribute": "auto_configure_reporters",
 				"note": "The jest runner does not accept `False`.",
 				"rules": ["javascript_test"]
-			},
-			{
-				"attribute": "fixed_args",
-				"note": "With the jest runner, rules_dx adds `--coverage=false` to your list, except under `bazel coverage`.",
-				"rules": ["javascript_test"]
 			}
 		],
 		"//typescript:defs.bzl": [
@@ -248,11 +243,6 @@
 			{
 				"attribute": "auto_configure_reporters",
 				"note": "The jest runner does not accept `False`.",
-				"rules": ["typescript_test"]
-			},
-			{
-				"attribute": "fixed_args",
-				"note": "With the jest runner, rules_dx adds `--coverage=false` to your list, except under `bazel coverage`.",
 				"rules": ["typescript_test"]
 			},
 			{

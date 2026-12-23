@@ -1,0 +1,47 @@
+Upstream: held (hermeticbuild/rules_zig)
+Why: The Zig cache defaults to `bazel-out/zig-cache` in the execution root, not to a host directory under `/tmp`, `/var/tmp` or `C:\Temp` that every build on the machine shares
+
+diff --git a/zig/private/common/zig_cache.bzl b/zig/private/common/zig_cache.bzl
+--- a/zig/private/common/zig_cache.bzl
++++ b/zig/private/common/zig_cache.bzl
+@@ -5,10 +5,10 @@
+ VAR_CACHE_PREFIX_MACOS = "RULES_ZIG_CACHE_PREFIX_MACOS"
+ VAR_CACHE_PREFIX_WINDOWS = "RULES_ZIG_CACHE_PREFIX_WINDOWS"
+ 
+-DEFAULT_CACHE_PREFIX = "/tmp/zig-cache"
+-DEFAULT_CACHE_PREFIX_LINUX = "/tmp/zig-cache"
+-DEFAULT_CACHE_PREFIX_MACOS = "/var/tmp/zig-cache"
+-DEFAULT_CACHE_PREFIX_WINDOWS = "C:\\Temp\\zig-cache"
++DEFAULT_CACHE_PREFIX = "bazel-out/zig-cache"
++DEFAULT_CACHE_PREFIX_LINUX = "bazel-out/zig-cache"
++DEFAULT_CACHE_PREFIX_MACOS = "bazel-out/zig-cache"
++DEFAULT_CACHE_PREFIX_WINDOWS = "bazel-out/zig-cache"
+ 
+ def env_zig_cache_prefix(environ, platform):
+     """Determine the appropriate Zig cache prefix for the given platform.
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -93,15 +93,16 @@
+ 
+ #### Zig Cache
+ 
+-The Zig compiler caches intermediate outputs on disk. This cache is shared and
+-persisted between Bazel builds and build actions. You can configure the cache
++The Zig compiler caches intermediate outputs on disk. By default the cache is in
++the execution root, so a sandboxed action starts with an empty one. To share and
++persist it between builds, set an absolute path. You can configure the cache
+ directory using the following set of environment variables, you can configure
+ them through Bazel by using the `--repo_env` flag.
+ 
+-- `RULES_ZIG_CACHE_PREFIX_LINUX`: Cache directory on Linux, default `/tmp/zig-cache`.
+-- `RULES_ZIG_CACHE_PREFIX_MACOS`: Cache directory on MacOS, default `/var/tmp/zig-cache`.
+-- `RULES_ZIG_CACHE_PREFIX_WINDOWS`: Cache directory on Windows, default `C:\Temp\zig-cache`.
+-- `RULES_ZIG_CACHE_PREFIX`: Cache directory fall-back for all platforms, default `/tmp/zig-cache`.
++- `RULES_ZIG_CACHE_PREFIX_LINUX`: Cache directory on Linux, default `bazel-out/zig-cache`.
++- `RULES_ZIG_CACHE_PREFIX_MACOS`: Cache directory on MacOS, default `bazel-out/zig-cache`.
++- `RULES_ZIG_CACHE_PREFIX_WINDOWS`: Cache directory on Windows, default `bazel-out/zig-cache`.
++- `RULES_ZIG_CACHE_PREFIX`: Cache directory fall-back for all platforms, default `bazel-out/zig-cache`.
+ 
+ > [!Note]
+ > On Bazel 7 and above you need to explicitly allow persistence in the sandbox.

@@ -3545,7 +3545,6 @@ crate.annotation(
         "@rules_dx//patches/taplo-common:flush_log_lines.patch",
     ],
     repositories = ["dx_taplo_crates"],
-    version = "0.6.0",
 )
 crate.from_cargo(
     name = "dx_taplo_crates",

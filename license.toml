@@ -322,6 +322,26 @@ texts = [
 ]
 
 [[inventory]]
+package = "system-configuration"
+set = "cargo"
+license = "MIT OR Apache-2.0"
+versions = "=0.5.1"
+texts = [
+  { url = "https://raw.githubusercontent.com/mullvad/system-configuration-rs/56e415eb24b0897bef96a9a38fe7883cfbe2bb94/LICENSE-MIT", sha256 = "35b228510156c3d7bf94b129c81b7e3cc72d347586e632be15686232b342562a" },
+  { url = "https://raw.githubusercontent.com/mullvad/system-configuration-rs/56e415eb24b0897bef96a9a38fe7883cfbe2bb94/LICENSE-APACHE", sha256 = "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2" },
+]
+
+[[inventory]]
+package = "system-configuration-sys"
+set = "cargo"
+license = "MIT OR Apache-2.0"
+versions = "=0.5.0"
+texts = [
+  { url = "https://raw.githubusercontent.com/mullvad/system-configuration-rs/1bc323a12552359f5e26b56d52aa29b3449c09ec/LICENSE-MIT", sha256 = "35b228510156c3d7bf94b129c81b7e3cc72d347586e632be15686232b342562a" },
+  { url = "https://raw.githubusercontent.com/mullvad/system-configuration-rs/1bc323a12552359f5e26b56d52aa29b3449c09ec/LICENSE-APACHE", sha256 = "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2" },
+]
+
+[[inventory]]
 package = "taplo"
 set = "cargo"
 license = "MIT"

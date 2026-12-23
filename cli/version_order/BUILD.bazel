@@ -1,0 +1,45 @@
+load("@dx_crates//dx_version_order:data.bzl", "all_crate_deps")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI")
+
+package(default_visibility = VIS_CLI)
+
+rust_library(
+    name = "dx_version_order",
+    srcs = [
+        "src/composer.rs",
+        "src/cpan.rs",
+        "src/lib.rs",
+        "src/numbers.rs",
+        "src/opam.rs",
+    ],
+    crate_name = "dx_version_order",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(normal = True),
+)
+
+rust_test(
+    name = "dx_version_order_test",
+    size = "small",
+    crate = ":dx_version_order",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+exports_files(
+    ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)
+
+module_srcs(name = "module_srcs")

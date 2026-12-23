@@ -1,12 +1,17 @@
-use super::{Candidate, Fetch, Findings, LookupError, github_repo, release_cmp, wanted};
+use super::{Candidate, Fetch, Findings, LookupError, github_repo, wanted};
 use alloc::collections::BTreeMap;
-use core::cmp::Ordering;
 use dx_error::DxError;
+use dx_version_order::ComposerVersion;
 use serde_json::Value;
 
 pub const DEFAULT_BASE: &str = "https://repo.packagist.org";
 
-type Release = (String, Option<String>, bool, Option<String>);
+struct Release {
+    order: ComposerVersion,
+    published: Option<String>,
+    repo: Option<String>,
+    version: String,
+}
 
 #[inline]
 pub fn outdated(
@@ -31,32 +36,28 @@ pub fn outdated(
             continue;
         };
         let url = format!("{base}/p2/{name}.json");
-        let release = fetch
-            .get(&url)
-            .and_then(|body| newest(&body, &name, prereleases));
-        let (latest, published, prerelease, repo) = match release {
-            Ok(parsed) => parsed,
-            Err(reason) => {
-                found.errors.push(LookupError {
-                    location: None,
-                    set: set.to_owned(),
-                    package: name,
-                    reason: reason.to_string(),
-                });
-                continue;
-            }
-        };
-        if release_cmp(&latest, current) == Ordering::Greater {
-            found.candidates.push(Candidate {
+        let release = installed_order(current).and_then(|installed| {
+            let latest = newest(&fetch.get(&url)?, &name, prereleases)?;
+            Ok((latest.order > installed).then_some(latest))
+        });
+        match release {
+            Ok(Some(latest)) => found.candidates.push(Candidate {
                 set: set.to_owned(),
                 package: name,
                 current: current.clone(),
-                latest,
-                published,
-                prerelease,
-                repo,
+                prerelease: latest.order.is_prerelease(),
+                latest: latest.version,
+                published: latest.published,
+                repo: latest.repo,
                 tags: None,
-            });
+            }),
+            Ok(None) => {}
+            Err(reason) => found.errors.push(LookupError {
+                location: None,
+                set: set.to_owned(),
+                package: name,
+                reason: reason.to_string(),
+            }),
         }
     }
     found
@@ -102,11 +103,9 @@ fn locked_versions(locks: &[String]) -> BTreeMap<String, String> {
     out
 }
 
-fn is_prerelease(version: &str) -> bool {
-    let lower = version.to_ascii_lowercase();
-    ["alpha", "beta", "rc", "dev"]
-        .iter()
-        .any(|word| lower.contains(word))
+fn installed_order(version: &str) -> Result<ComposerVersion, DxError> {
+    ComposerVersion::parse(version)
+        .ok_or_else(|| DxError::failure(format!("cannot order the installed version {version:?}")))
 }
 
 fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError> {
@@ -125,8 +124,8 @@ fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError>
                 return None;
             }
             let bare_version = version.strip_prefix('v').unwrap_or(version);
-            let prerelease = is_prerelease(bare_version);
-            if prerelease && !prereleases {
+            let order = ComposerVersion::parse(bare_version)?;
+            if order.is_prerelease() && !prereleases {
                 return None;
             }
             let repo = entry
@@ -134,14 +133,14 @@ fn newest(body: &str, name: &str, prereleases: bool) -> Result<Release, DxError>
                 .and_then(|source| source.get("url"))
                 .and_then(Value::as_str)
                 .and_then(github_repo);
-            Some((
-                bare_version.to_owned(),
-                entry.get("time").and_then(Value::as_str).map(str::to_owned),
-                prerelease,
+            Some(Release {
+                order,
+                published: entry.get("time").and_then(Value::as_str).map(str::to_owned),
                 repo,
-            ))
+                version: bare_version.to_owned(),
+            })
         })
-        .max_by(|first, second| release_cmp(&first.0, &second.0))
+        .max_by(|first, second| first.order.cmp(&second.order))
         .ok_or_else(|| DxError::failure("no stable version"))
 }
 
@@ -228,5 +227,55 @@ mod tests {
     fn the_package_filter_limits_lookups() {
         let found = run(&["acme/fresh".to_owned()], false);
         assert!(found.candidates.is_empty() && found.errors.is_empty());
+    }
+
+    fn offered(installed: &str, published: &[&str], prereleases: bool) -> Findings {
+        let entries: Vec<Value> = published
+            .iter()
+            .map(|version| serde_json::json!({"version": version}))
+            .collect();
+        let body = serde_json::json!({"packages": {"acme/shop": entries}}).to_string();
+        let lock = serde_json::json!({
+            "packages": [{"name": "acme/shop", "version": installed}],
+        });
+        outdated(
+            "php",
+            &[r#"{"require":{"acme/shop":"^1.0"}}"#.to_owned()],
+            &[lock.to_string()],
+            &[],
+            prereleases,
+            DEFAULT_BASE,
+            &|_: &str| Ok(body.clone()),
+        )
+    }
+
+    #[test]
+    fn suffixes_follow_the_stability_order_of_composer() {
+        for (installed, published, prereleases, expected) in [
+            ("2.4.6-p1", ["2.4.5", "2.4.6"], false, None),
+            ("2.4.6", ["2.4.6", "2.4.6-p1"], false, Some("2.4.6-p1")),
+            (
+                "2.4.6-p1",
+                ["2.4.6-p2", "2.4.6-p10"],
+                false,
+                Some("2.4.6-p10"),
+            ),
+            ("0.9.0", ["0.9.0", "1.0.0-b1"], false, None),
+            ("0.9.0", ["0.9.0", "1.0.0-a1"], false, None),
+            ("0.9.0", ["1.0.0-a2", "1.0.0-b1"], true, Some("1.0.0-b1")),
+            ("1.0.0-RC1", ["1.0.0-beta2", "1.0.0"], false, Some("1.0.0")),
+        ] {
+            let found = offered(installed, &published, prereleases);
+            let latest = found.candidates.first().map(|item| item.latest.as_str());
+            assert_eq!(latest, expected, "{installed} with {published:?}");
+        }
+    }
+
+    #[test]
+    fn an_installed_version_without_an_order_is_an_error() {
+        let found = offered("2.0.0-beta2.1", &["1.9.0"], false);
+        assert!(found.candidates.is_empty());
+        assert_eq!(found.errors.len(), 1);
+        assert_eq!(found.errors[0].package, "acme/shop");
     }
 }

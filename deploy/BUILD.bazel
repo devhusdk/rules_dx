@@ -32,16 +32,7 @@ module_srcs(
 )
 
 real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "defs.bzl",
-    ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_siblings = [
         "//docs:cli/commands/deploy.md",
         "//examples/shared-rust:README.md",
@@ -50,11 +41,10 @@ real_source_target(
         "//qt:README.md",
     ],
     markdown_srcs = ["README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

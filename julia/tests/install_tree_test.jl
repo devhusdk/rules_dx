@@ -32,7 +32,8 @@ end
     )
     root = joinpath(work, "tree")
     installed = Common.install_tree(manifest, root; keep = !=("r/src/Other.jl"))
-    @test installed == Dict("r/src/Foo.jl" => file, "r/stdlib" => dirname(dir))
+    @test installed ==
+          Dict("r/src/Foo.jl" => abspath(file), "r/stdlib" => abspath(dirname(dir)))
     @test readdir(joinpath(root, "r", "src")) == ["Foo.jl"]
     @test read(joinpath(root, "r", "src", "Foo.jl"), String) == "foo"
     @test read(joinpath(root, "r", "stdlib", "Bar", "Bar.jl"), String) == "bar"

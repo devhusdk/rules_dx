@@ -10,7 +10,6 @@ def binary_exit_test(name, binary, args, exit_code, output, **kwargs):
         name = name,
         size = "small",
         crate = Label("//tools/testing:binary_exit_test_crate"),
-        crate_name = "binary_exit_test",
         data = [binary],
         env = {
             "DX_BINARY": "$(rootpath " + binary + ")",

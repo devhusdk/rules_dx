@@ -7,3 +7,4 @@ dependencies = ["docstrfmt>=2.2.1,<3"]
 
 [tool.uv]
 constraint-dependencies = ["libcst<1.9"]
+override-dependencies = ["docutils>=0.23.1"]

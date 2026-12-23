@@ -19,4 +19,4 @@ dependencies = [
 ]
 
 [tool.uv]
-constraint-dependencies = ["cryptography<50"]
+override-dependencies = ["markdown>=3.8.1"]

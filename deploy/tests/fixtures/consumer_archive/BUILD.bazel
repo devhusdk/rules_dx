@@ -102,7 +102,6 @@ consumer_archive(
 rust_test(
     name = "consumer_release_zip_verify",
     crate = ":zip_verify_crate",
-    crate_name = "consumer_release_zip_verify",
     data = [
         ":consumer_release_zip_archive",
         ":consumer_release_zip_checksum",
@@ -135,7 +134,6 @@ consumer_archive(
 rust_test(
     name = "consumer_runtime_release_verify",
     crate = ":zip_verify_crate",
-    crate_name = "consumer_runtime_release_verify",
     data = [
         ":consumer_runtime_release",
         ":consumer_runtime_release_checksum",
@@ -223,7 +221,6 @@ consumer_archive(
 rust_test(
     name = "consumer_native_runtime_release_verify",
     crate = ":zip_verify_crate",
-    crate_name = "consumer_native_runtime_release_verify",
     data = [
         ":consumer_native_runtime_release_archive",
         ":consumer_native_runtime_release_checksum",

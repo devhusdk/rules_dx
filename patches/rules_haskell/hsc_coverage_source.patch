@@ -1,0 +1,13 @@
+Make a .hsc file an input of the compile action under coverage. With -fhpc GHC reads the modification time of the source that the LINE pragmas name, which for hsc2hs's output is the .hsc file, and the sandbox did not have it: "getModificationTime:getFileStatus: does not exist".
+Upstream: held (tweag/rules_haskell)
+--- a/haskell/private/actions/compile.bzl
++++ b/haskell/private/actions/compile.bzl
+@@ -277,7 +277,7 @@
+         args,
+     )
+ 
+-    input_files = []
++    input_files = [s for s in srcs if hs.coverage_enabled and s.extension == "hsc"]
+     if extra_ldflags_file:
+         args.add("-optl@{}".format(extra_ldflags_file.path))
+         input_files.append(extra_ldflags_file)

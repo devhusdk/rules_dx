@@ -1725,6 +1725,7 @@ dx_pins.archive(
         "//patches/rules_haskell:cabal_ghc_directories.patch",
         "//patches/rules_haskell:cabal_sandbox_inputs.patch",
         "//patches/rules_haskell:hsc2hs_cross_compile.patch",
+        "//patches/rules_haskell:hsc_coverage_source.patch",
         "//patches/rules_haskell:cabal_resource_dir.patch",
         "//patches/rules_haskell:cc_wrapper_libdir_rpath.patch",
     ],

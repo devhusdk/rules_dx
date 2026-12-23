@@ -108,6 +108,26 @@ mod tests {
     }
 
     #[test]
+    fn a_preopen_hides_the_files_beside_it() {
+        let output = run(
+            &[],
+            &[("DX_WASI_PROBE", "/data/secret.txt")],
+            &[("/data", "")],
+        );
+        expect(
+            &output,
+            0,
+            [
+                "argv=[]",
+                "declared=<unset>",
+                "hostile=hidden",
+                "data=staged input",
+                "probe=no-access",
+            ],
+        );
+    }
+
+    #[test]
     fn dollar_literals() {
         let output = run(
             &["--price", "$5", "$(BINDIR)"],

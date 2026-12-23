@@ -41,22 +41,6 @@ reason = "Pulled by elliptic-curve 0.13.8 and cx448 0.1.1, which need crypto-big
 expires = "2027-01-24"
 
 [[exception]]
-advisory = "GHSA-g6cj-pr64-35w5"
-package = "cryptography"
-set = "dx_quality_pypi-python"
-versions = "=49.0.0"
-reason = "Pinned only in core/quality/tools/python/uv.lock, a lint-time tool environment that is not shipped; the fix needs cryptography 50."
-expires = "2027-01-28"
-
-[[exception]]
-advisory = "PYSEC-2026-3552"
-package = "cryptography"
-set = "dx_quality_pypi-python"
-versions = "=49.0.0"
-reason = "Same finding as GHSA-g6cj-pr64-35w5; core/quality/tools/python/uv.lock is a lint-time tool environment that is not shipped."
-expires = "2027-01-28"
-
-[[exception]]
 advisory = "GHSA-g98v-hv3f-hcfr"
 package = "atty"
 set = "dx_quality_crates"
@@ -193,67 +177,123 @@ reason = "Pulled by taplo-common 0.6.0, whose keys are URLs with a Drop that doe
 expires = "2027-05-03"
 
 [[exception]]
-advisory = "GHSA-8c42-7qj2-3j46"
-package = "io.netty:netty-codec-http"
-set = "maven"
-versions = "[4.2.16.Final]"
-reason = "Declared by grpc-java for its Netty transport, which nothing here builds. Not shipped."
+advisory = "JLSEC-2026-2507"
+package = "LibGit2_jll"
+set = "dx_julia_tools"
+versions = "=1.9.7+0"
+reason = "Ships inside Julia; no Julia 1.13 release has libgit2 1.9.8. The attack needs a crafted git repository, and builds open none."
 expires = "2027-06-01"
 
 [[exception]]
-advisory = "GHSA-c4c3-7fpv-j4q5"
-package = "io.netty:netty-handler"
-set = "maven"
-versions = "[4.2.16.Final]"
-reason = "Declared by grpc-java for its Netty transport, which nothing here builds. Not shipped."
+advisory = "JLSEC-2026-2508"
+package = "LibGit2_jll"
+set = "dx_julia_tools"
+versions = "=1.9.7+0"
+reason = "Ships inside Julia; no Julia 1.13 release has libgit2 1.9.8. The attack needs a crafted git repository, and builds open none."
 expires = "2027-06-01"
 
 [[exception]]
-advisory = "GHSA-fccg-mwvh-qqg4"
-package = "io.netty:netty-handler"
-set = "maven"
-versions = "[4.2.16.Final]"
-reason = "Declared by grpc-java for its Netty transport, which nothing here builds. Not shipped."
+advisory = "JLSEC-2026-2507"
+package = "LibGit2_jll"
+set = "dx_julia_package_test"
+versions = "=1.9.7+0"
+reason = "Ships inside Julia; no Julia 1.13 release has libgit2 1.9.8. The attack needs a crafted git repository, and builds open none."
 expires = "2027-06-01"
 
 [[exception]]
-advisory = "GHSA-w33c-445m-f8w7"
-package = "com.squareup.okio:okio"
-set = "maven"
-versions = "[2.10.0]"
-reason = "Declared by grpc-java for its OkHttp transport, which nothing here builds. Not shipped."
+advisory = "JLSEC-2026-2508"
+package = "LibGit2_jll"
+set = "dx_julia_package_test"
+versions = "=1.9.7+0"
+reason = "Ships inside Julia; no Julia 1.13 release has libgit2 1.9.8. The attack needs a crafted git repository, and builds open none."
 expires = "2027-06-01"
 
 [[exception]]
-advisory = "GHSA-2qp4-g3q3-f92w"
-package = "org.jetbrains.kotlin:kotlin-stdlib"
-set = "maven"
-versions = "[1.4.20]"
-reason = "Declared by grpc-java for its OkHttp transport, which nothing here builds. Not shipped."
+advisory = "JLSEC-2026-2507"
+package = "LibGit2_jll"
+set = "julia_app_pkgs"
+versions = "=1.9.7+0"
+reason = "Ships inside Julia; no Julia 1.13 release has libgit2 1.9.8. The attack needs a crafted git repository, and builds open none."
 expires = "2027-06-01"
 
 [[exception]]
-advisory = "GHSA-cqj8-47ch-rvvq"
-package = "org.jetbrains.kotlin:kotlin-stdlib"
-set = "maven"
-versions = "[1.4.20]"
-reason = "Declared by grpc-java for its OkHttp transport, which nothing here builds. Not shipped."
+advisory = "JLSEC-2026-2508"
+package = "LibGit2_jll"
+set = "julia_app_pkgs"
+versions = "=1.9.7+0"
+reason = "Ships inside Julia; no Julia 1.13 release has libgit2 1.9.8. The attack needs a crafted git repository, and builds open none."
 expires = "2027-06-01"
 
 [[exception]]
-advisory = "GHSA-5q95-hrpc-m3w3"
-package = "org.jline:jline-reader"
-set = "dx_scala3_test"
-versions = "[3.29.0]"
-reason = "Needs a crafted HISTORY_IGNORE variable in the Scala console. Only a test uses the compiler, and it never starts the console."
+advisory = "JLSEC-2026-217"
+package = "OpenSSL_jll"
+set = "dx_julia_tools"
+versions = "=3.5.10+0"
+reason = "Windows only, rated low by OpenSSL: the default configuration directory may be writable by other users. Ships inside Julia; no Julia 1.13 release has the fixed build."
 expires = "2027-06-01"
 
 [[exception]]
-advisory = "GHSA-735f-pc8j-v9w8"
-package = "com.google.protobuf:protobuf-java"
-set = "dx_scalafix"
-versions = "[3.19.6]"
-reason = "Needs a crafted protobuf message. scalafix reads only the SemanticDB files that the Scala compiler wrote in the same build."
+advisory = "JLSEC-2026-217"
+package = "OpenSSL_jll"
+set = "dx_julia_package_test"
+versions = "=3.5.10+0"
+reason = "Windows only, rated low by OpenSSL: the default configuration directory may be writable by other users. Ships inside Julia; no Julia 1.13 release has the fixed build."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "JLSEC-2026-217"
+package = "OpenSSL_jll"
+set = "julia_app_pkgs"
+versions = "=3.5.10+0"
+reason = "Windows only, rated low by OpenSSL: the default configuration directory may be writable by other users. Ships inside Julia; no Julia 1.13 release has the fixed build."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "JLSEC-2026-2409"
+package = "Git_jll"
+set = "dx_julia_tools"
+versions = "=2.56.0+0"
+reason = "Applies only to the 32-bit Windows build of Git, which has no fixed release. Pulled by Documenter, which only reads docstrings here and never runs git."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "JLSEC-2026-2411"
+package = "OpenSSH_jll"
+set = "dx_julia_tools"
+versions = "=10.6.2+0"
+reason = "Applies only to the Windows build of OpenSSH, which has no fixed release. Pulled by Documenter, which only reads docstrings here and never runs ssh."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "JLSEC-2026-2412"
+package = "OpenSSH_jll"
+set = "dx_julia_tools"
+versions = "=10.6.2+0"
+reason = "Applies only to the Windows build of OpenSSH, which has no fixed release. Pulled by Documenter, which only reads docstrings here and never runs ssh."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "JLSEC-2026-2413"
+package = "OpenSSH_jll"
+set = "dx_julia_tools"
+versions = "=10.6.2+0"
+reason = "Applies only to the Windows build of OpenSSH, which has no fixed release. Pulled by Documenter, which only reads docstrings here and never runs ssh."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "JLSEC-2026-2414"
+package = "OpenSSH_jll"
+set = "dx_julia_tools"
+versions = "=10.6.2+0"
+reason = "Applies only to the Windows build of OpenSSH, which has no fixed release. Pulled by Documenter, which only reads docstrings here and never runs ssh."
+expires = "2027-06-01"
+
+[[exception]]
+advisory = "JLSEC-2026-2415"
+package = "OpenSSH_jll"
+set = "dx_julia_tools"
+versions = "=10.6.2+0"
+reason = "Applies only to the Windows build of OpenSSH, which has no fixed release. Pulled by Documenter, which only reads docstrings here and never runs ssh."
 expires = "2027-06-01"
 
 [[uncovered]]

@@ -584,15 +584,12 @@ fn compare(
     differences
 }
 
-fn publish(
-    gh: &mut dyn GitHub,
-    built: &Built,
+fn public_state<'a>(
+    releases: &[Release],
+    built: &'a Built,
     digests: &BTreeMap<String, String>,
-    notes: &str,
-) -> Result<Published, String> {
-    let releases = gh.releases()?;
-    let mut published = Published::default();
-    let mut errors = Vec::new();
+) -> (Differences, Vec<(&'a str, &'a [PathBuf])>) {
+    let mut differences = Differences::default();
     let mut absent = Vec::new();
     for (tool, pin) in &built.pins {
         let files = built.files.get(tool).map(Vec::as_slice).unwrap_or_default();
@@ -601,18 +598,67 @@ fn publish(
             .find(|release| release.tag == pin.release && !release.draft)
         {
             Some(release) => {
-                let differences = compare(release, files, digests);
-                errors.extend(differences.errors);
-                published.kept.extend(differences.sidecars);
+                let found = compare(release, files, digests);
+                differences.errors.extend(found.errors);
+                differences.sidecars.extend(found.sidecars);
             }
-            None => absent.push((&pin.release, files)),
+            None => absent.push((pin.release.as_str(), files)),
         }
     }
+    (differences, absent)
+}
+
+fn release_repos(urls: &[String]) -> Result<Vec<&str>, String> {
+    let repos: Vec<&str> = urls
+        .iter()
+        .filter_map(|url| {
+            url.strip_prefix("https://github.com/")?
+                .strip_suffix("/releases/download/{release}/{asset}")
+        })
+        .collect();
+    if repos.is_empty() {
+        return Err(format!("{PINS}: urls names no GitHub release"));
+    }
+    Ok(repos)
+}
+
+fn verify_public(
+    releases: &[Release],
+    repo: &str,
+    built: &Built,
+    digests: &BTreeMap<String, String>,
+) -> Result<Vec<String>, String> {
+    let (Differences { errors, sidecars }, absent) = public_state(releases, built, digests);
+    let errors: Vec<String> = absent
+        .iter()
+        .map(|&(tag, _)| format!("{tag}: no public release"))
+        .chain(errors)
+        .map(|error| format!("{repo}: {error}"))
+        .collect();
+    if errors.is_empty() {
+        Ok(sidecars)
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+
+fn publish(
+    gh: &mut dyn GitHub,
+    built: &Built,
+    digests: &BTreeMap<String, String>,
+    notes: &str,
+) -> Result<Published, String> {
+    let releases = gh.releases()?;
+    let (Differences { errors, sidecars }, absent) = public_state(&releases, built, digests);
     if !errors.is_empty() {
         return Err(errors.join("\n"));
     }
+    let mut published = Published {
+        created: Vec::new(),
+        kept: sidecars,
+    };
     for (tag, files) in absent {
-        for draft in releases.iter().filter(|release| &release.tag == tag) {
+        for draft in releases.iter().filter(|release| release.tag == tag) {
             gh.delete(&draft.id)?;
         }
         let draft = gh.create(tag, notes, files)?;
@@ -622,7 +668,7 @@ fn publish(
             return Err(differences.join("\n"));
         }
         gh.publish(&draft.id)?;
-        published.created.push(tag.clone());
+        published.created.push(tag.to_owned());
     }
     Ok(published)
 }
@@ -698,6 +744,13 @@ struct GhCli {
 }
 
 impl GhCli {
+    fn new(repo: &str) -> Self {
+        Self {
+            repo: repo.to_owned(),
+            waited: Duration::ZERO,
+        }
+    }
+
     fn read(&self, path: &str, args: &[&str]) -> Result<String, String> {
         let mut command = Command::new("gh");
         let _configured: &mut Command = command
@@ -853,6 +906,13 @@ fn read_pins(dir: &Path) -> Result<PinFile, String> {
     parse_pins(&fs::read_to_string(dir.join(PINS)).map_err(|err| format!("{PINS}: {err}"))?)
 }
 
+fn render_kept(sidecars: &[String]) -> String {
+    sidecars
+        .iter()
+        .flat_map(|line| ["\nkept the published file, ", line])
+        .collect()
+}
+
 fn write(path: &Path, text: &str) -> Result<(), String> {
     fs::write(path, text).map_err(|err| format!("{}: {err}", path.display()))
 }
@@ -872,12 +932,6 @@ fn write_pins(dir: &Path, tools: Pins) -> Result<(), String> {
 fn run(args: &[String]) -> Result<String, String> {
     let (command, rest) = args.split_first().ok_or_else(|| USAGE.to_owned())?;
     let options = options(rest)?;
-    let github = || {
-        required(&options, "repo").map(|repo| GhCli {
-            repo: repo.to_owned(),
-            waited: Duration::ZERO,
-        })
-    };
     let registry = parse_registry(REGISTRY)?;
     match command.as_str() {
         "plan" => {
@@ -899,15 +953,13 @@ fn run(args: &[String]) -> Result<String, String> {
                 required(&options, "commit")?,
                 required(&options, "run")?
             );
-            let published = publish(&mut github()?, &built, &digests, &notes)?;
-            let mut lines = vec![format!("published: {}", published.created.join(" "))];
-            lines.extend(
-                published
-                    .kept
-                    .iter()
-                    .map(|line| format!("kept the published file, {line}")),
-            );
-            Ok(lines.join("\n"))
+            let mut gh = GhCli::new(required(&options, "repo")?);
+            let published = publish(&mut gh, &built, &digests, &notes)?;
+            Ok(format!(
+                "published: {}{}",
+                published.created.join(" "),
+                render_kept(&published.kept)
+            ))
         }
         "pin" => {
             let (built, _digests) = planned(
@@ -921,12 +973,21 @@ fn run(args: &[String]) -> Result<String, String> {
             Ok(format!("pushed new pins: {pushed}"))
         }
         "verify" => {
-            let built = built_twice(&registry, &options)?;
+            let mut built = built_twice(&registry, &options)?;
             let manifest = required(&options, "manifest")?;
-            let subjects = verify(&registry, &built, &read_pins(Path::new("."))?.tools)?;
+            let pins = read_pins(Path::new("."))?;
+            let subjects = verify(&registry, &built, &pins.tools)?;
+            built.pins.retain(|tool, _| pins.tools.contains_key(tool));
+            let digests = digests(&built)?;
+            let mut kept = Vec::new();
+            for repo in release_repos(&pins.urls)? {
+                let releases = GhCli::new(repo).releases()?;
+                kept.extend(verify_public(&releases, repo, &built, &digests)?);
+            }
             write(Path::new(manifest), &subjects)?;
             Ok(format!(
-                "the rebuild matches every pin of {PINS}; wrote {manifest}"
+                "the rebuild and the public releases match every pin of {PINS}; wrote {manifest}{}",
+                render_kept(&kept)
             ))
         }
         _ => Err(USAGE.to_owned()),

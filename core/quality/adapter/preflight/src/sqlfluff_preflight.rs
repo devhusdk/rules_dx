@@ -39,6 +39,10 @@ const BANNED_KEYS: &[&str] = &[
     "loader_search_path",
 ];
 
+const PYTHON_LINE_BREAKS: &[char] = &[
+    '\n', '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}', '\u{2029}',
+];
+
 const BANNED_SECTIONS: &[&str] = &["sqlfluff:templater:dbt", "sqlfluff:templater:python"];
 
 const SQL_PROVIDERS: &str = include_str!("../../../../../sql/private/providers.bzl");
@@ -160,7 +164,11 @@ fn check(text: &str) -> Result<(), String> {
 }
 
 pub fn check_inline_config(sql: &str) -> Result<(), String> {
-    for (index, raw) in sql.lines().enumerate() {
+    let body = sql
+        .strip_prefix('\u{feff}')
+        .unwrap_or(sql)
+        .replace("\r\n", "\n");
+    for (index, raw) in body.split(PYTHON_LINE_BREAKS).enumerate() {
         let mut line = raw.trim_start();
         let Some(rest) = ["--", "#", "/*"]
             .iter()
@@ -324,6 +332,34 @@ mod tests {
         }
         check_inline_config("-- sqlfluff:disable:LT01\nselect 1 -- library_path\n").unwrap();
         check_inline_config("-- library_path is a name\n").unwrap();
+    }
+
+    #[test]
+    fn inline_directives_are_found_after_every_python_line_break() {
+        let directive = "-- sqlfluff:templater:jinja:library_path:/d";
+        for (before, number) in [
+            ("", 1),
+            ("\u{feff}", 1),
+            ("select 1\n", 2),
+            ("select 1\r", 2),
+            ("select 1\r\n", 2),
+            ("select 1\n\r", 3),
+            ("select 1\u{b}", 2),
+            ("select 1\u{c}", 2),
+            ("select 1\u{1c}", 2),
+            ("select 1\u{1d}", 2),
+            ("select 1\u{1e}", 2),
+            ("select 1\u{85}", 2),
+            ("select 1\u{2028}", 2),
+            ("select 1\u{2029}", 2),
+        ] {
+            let err = check_inline_config(&format!("{before}{directive}\n")).expect_err(before);
+            assert!(
+                err.contains(&format!("on line {number}: `library_path`")),
+                "{before:?}: {err}"
+            );
+        }
+        check_inline_config(&format!("select 1\u{1f}{directive}\n")).unwrap();
     }
 
     #[test]

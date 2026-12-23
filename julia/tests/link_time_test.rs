@@ -25,7 +25,11 @@ mod tests {
         for path in found {
             let data = fs::read(&path).expect("read image");
             let image = PeFile64::parse(&*data).expect("parse PE");
-            let linked = image.nt_headers().file_header.time_date_stamp.get(LittleEndian);
+            let linked = image
+                .nt_headers()
+                .file_header
+                .time_date_stamp
+                .get(LittleEndian);
             assert_eq!(linked, 0, "{} holds its link time", path.display());
         }
     }

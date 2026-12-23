@@ -208,7 +208,15 @@ async function buildVite(prefix, outDir, config, ssrEntry) {
 	);
 }
 
-function materialize(root, out) {
+function declaredInputs() {
+	const list = process.env.VITE_TOOL_INPUTS;
+	if (!list) {
+		usage("VITE_TOOL_INPUTS does not name the list of the inputs");
+	}
+	return fs.readFileSync(list, "utf8").split("\n").filter(Boolean);
+}
+
+function materialize(root) {
 	const bindir = process.env.BAZEL_BINDIR;
 	if (!bindir) {
 		usage("BAZEL_BINDIR is not set; run vite_tool through js_run_binary");
@@ -224,11 +232,7 @@ function materialize(root, out) {
 	removeOnExit(base);
 	const copy = path.join(base, relative);
 	fs.mkdirSync(copy, { recursive: true });
-	const skip = new Set(["node_modules", out]);
-	for (const entry of fs.readdirSync(root)) {
-		if (skip.has(entry)) {
-			continue;
-		}
+	for (const entry of declaredInputs()) {
 		fs.cpSync(path.join(root, entry), path.join(copy, entry), {
 			recursive: true,
 			dereference: true,
@@ -267,7 +271,7 @@ function linkOutsideAppScope(root, target) {
 async function buildAstro(prefix, outDir, config) {
 	const astro = await importPackage("astro");
 	const scratch = scratchDir();
-	const { root, bin } = materialize(process.cwd(), path.relative("", outDir));
+	const { root, bin } = materialize(process.cwd());
 	await reportErrors(prefix, root, () =>
 		astro.build({
 			root,

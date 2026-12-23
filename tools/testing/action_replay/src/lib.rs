@@ -1,6 +1,6 @@
 #[cfg(target_os = "macos")]
 use dx_apple_ops::xcode::{APPLICATIONS, XCODE_SELECT, XCRUN, developer_dir};
-use dx_os_sys_core::fs::{link_dir, link_file};
+use dx_os_sys_core::fs::{is_link, link_dir, link_file};
 use dx_process_core::capture::run_checked;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -95,9 +95,20 @@ fn stage_input(exec_path: &str, source: &Path, dest: &Path) -> io::Result<()> {
     fs::copy(source, dest).map(drop)
 }
 
+fn stage_link(runfile: &str, dest: &Path) -> io::Result<()> {
+    if is_link(dest) {
+        return Ok(());
+    }
+    let target = dx_testing_base::runfile_link_target(runfile)?;
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    link_dir(&target, dest)
+}
+
 fn copy_input(source: &Path, dest: &Path) -> io::Result<()> {
     if source.is_dir() {
-        dx_testing::copy_tree(source, dest);
+        dx_testing_base::copy_tree(source, dest);
         return Ok(());
     }
     if let Some(parent) = dest.parent() {
@@ -129,6 +140,19 @@ fn mapped(path: &str, strip: bool) -> String {
     }
 }
 
+// Why: a command that is not mapped can name bazel-out/cfg too, as the new prefix of -fdebug-prefix-map.
+fn is_path_mapped(argv: &[String], outputs: &Value) -> bool {
+    let names = |root: &str| argv.iter().any(|arg| arg.contains(root));
+    names("bazel-out/cfg/")
+        && !list(outputs).iter().any(|out| {
+            let path = text(&out[0]);
+            let configuration = path
+                .strip_prefix("bazel-out/")
+                .and_then(|tail| tail.split_once('/'));
+            configuration.is_some_and(|(name, _)| names(&format!("bazel-out/{name}/")))
+        })
+}
+
 fn stage_trees(action: &Value, tools: &Value, root: &Path, strip: bool) -> Result<(), String> {
     for tree in list(&action["runfiles_trees"]) {
         let tool = text(tree);
@@ -138,9 +162,14 @@ fn stage_trees(action: &Value, tools: &Value, root: &Path, strip: bool) -> Resul
             .map(|input| mapped(&text(&input[0]), strip))
             .ok_or_else(|| format!("{tool} is not an input"))?;
         let base = root.join(format!("{executable}.runfiles"));
-        for path in list(&tools[&tool]) {
-            let path = text(path);
-            let source = dx_testing::rlocation(&path).map_err(|err| err.to_string())?;
+        for entry in list(&tools[&tool]) {
+            let path = text(&entry[0]);
+            if entry[1].as_bool().unwrap_or_default() {
+                stage_link(&path, &base.join(&path))
+                    .map_err(|err| format!("stage {path}: {err}"))?;
+                continue;
+            }
+            let source = dx_testing_base::rlocation(&path).map_err(|err| err.to_string())?;
             link(&source, &base.join(&path)).map_err(|err| format!("stage {path}: {err}"))?;
         }
     }
@@ -290,6 +319,18 @@ fn program_command(root: &Path, program: &str) -> Command {
     Command::new(staged_program(root, program))
 }
 
+#[cfg(windows)]
+fn system_env() -> impl Iterator<Item = (&'static str, OsString)> {
+    ["SYSTEMDRIVE", "SYSTEMROOT"]
+        .into_iter()
+        .filter_map(|key| env::var_os(key).map(|value| (key, value)))
+}
+
+#[cfg(not(windows))]
+fn system_env() -> [(&'static str, OsString); 0] {
+    []
+}
+
 fn other_host(root: &Path) -> Result<[(&'static str, OsString); 4], String> {
     let home = root.join("home");
     fs::create_dir_all(&home).map_err(|err| format!("{}: {err}", home.display()))?;
@@ -311,11 +352,16 @@ pub fn replay(
     let tools = &manifest["tools"];
     let staged = text(&manifest["staged"]);
     let argv: Vec<String> = list(&action["argv"]).iter().map(text).collect();
-    let strip = argv.iter().any(|arg| arg.contains("bazel-out/cfg/"));
+    let strip = is_path_mapped(&argv, &action["outputs"]);
     for input in list(&action["inputs"]) {
         let exec_path = text(&input[0]);
         let path = mapped(&exec_path, strip);
-        let source = dx_testing::rlocation(&format!("{staged}/{exec_path}"))
+        if input[3].as_bool().unwrap_or_default() {
+            stage_link(&text(&input[1]), &root.join(&path))
+                .map_err(|err| format!("stage {path}: {err}"))?;
+            continue;
+        }
+        let source = dx_testing_base::rlocation(&format!("{staged}/{exec_path}"))
             .map_err(|err| err.to_string())?;
         let source = match *surroundings {
             Surroundings::MovedRepositories(dir) if exec_path.starts_with("external/") => {
@@ -351,6 +397,7 @@ pub fn replay(
     let _unused = command
         .current_dir(root)
         .env_clear()
+        .envs(system_env())
         .envs(["TMPDIR", "TMP", "TEMP"].map(|key| (key, &tmp)));
     if matches!(surroundings, Surroundings::OtherHost) {
         let _other = command.envs(other_host(root)?);
@@ -462,7 +509,7 @@ pub fn staged_outputs(action: &Value, manifest: &Value) -> Result<Outputs, Strin
     let mut written = Outputs::new();
     for out in list(&action["outputs"]) {
         let exec_path = text(&out[0]);
-        let path = dx_testing::rlocation(&format!("{staged}/{exec_path}"))
+        let path = dx_testing_base::rlocation(&format!("{staged}/{exec_path}"))
             .map_err(|err| err.to_string())?;
         read_output(&path, exec_path, &mut written)
             .map_err(|err| format!("{}: {err}", path.display()))?;
@@ -471,22 +518,24 @@ pub fn staged_outputs(action: &Value, manifest: &Value) -> Result<Outputs, Strin
 }
 
 #[inline]
-pub fn run_each<T: Send>(count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
-    let next = AtomicUsize::new(0);
-    let workers = thread::available_parallelism().map_or(1, usize::from);
+pub fn run_each<T: Send>(workers: usize, count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let workers = workers.min(count);
+    let next = AtomicUsize::new(workers);
     let done = Mutex::new(Vec::with_capacity(count));
-    let take = || {
-        while let Some(job) = Some(next.fetch_add(1, Ordering::Relaxed)).filter(|job| *job < count)
-        {
+    let take = |first: usize| {
+        let mut job = first;
+        while job < count {
             let result = work(job);
             done.lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push((job, result));
+            job = next.fetch_add(1, Ordering::Relaxed);
         }
     };
+    let take = &take;
     thread::scope(|scope| {
-        for _worker in 0..workers.min(count) {
-            let _running = scope.spawn(take);
+        for first in 0..workers {
+            let _running = scope.spawn(move || take(first));
         }
     });
     let mut done = done.into_inner().unwrap_or_else(PoisonError::into_inner);

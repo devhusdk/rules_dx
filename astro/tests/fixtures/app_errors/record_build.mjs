@@ -5,12 +5,17 @@ import path from "node:path";
 
 const RUN_DETAILS = /^\d\d:\d\d:\d\d |\bin [\d.]+m?s$|^ +at .*\n/gm;
 
-const [app, out] = process.argv.slice(2);
+const [app, out, ...inputs] = process.argv.slice(2);
 const tool = path.resolve(
 	process.env.RUNFILES_DIR ?? process.env.JS_BINARY__RUNFILES,
 	process.env.VITE_TOOL,
 );
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "record-build-"));
+const list = path.join(tmp, "inputs");
+fs.writeFileSync(
+	list,
+	inputs.map((input) => path.relative(app, input)).join("\n"),
+);
 try {
 	const { error, signal, status, stderr } = spawnSync(
 		process.execPath,
@@ -23,6 +28,7 @@ try {
 				TEMP: tmp,
 				TMP: tmp,
 				TMPDIR: tmp,
+				VITE_TOOL_INPUTS: list,
 				VITE_TOOL_PACKAGE: app,
 			},
 		},

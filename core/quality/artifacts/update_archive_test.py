@@ -545,6 +545,33 @@ class TestUpdateArchive:
         assert out.read_bytes() == b"abcd"
         assert len(calls) == EXPECTED_ATTEMPTS
 
+    def test_download_reports_a_failed_attempt_before_it_waits(self) -> None:
+        """Check that a run killed between attempts still shows what failed.
+
+        Returns
+        -------
+        None
+
+        """
+        self.fetch(OSError("reset"), fake_response(b"abcd", SHORT_BODY))
+        stderr = self.stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+        shown: list[str] = []
+        self.stack.enter_context(
+            mock.patch.object(
+                update.time,
+                "sleep",
+                side_effect=lambda _seconds: shown.append(stderr.getvalue()),
+            )
+        )
+        update.download("https://example.com/a", self.tmp_path / "a")
+        assert shown == [
+            (
+                "update: attempt 1 of 3 failed for 'https://example.com/a': "
+                "OSError('reset')\n"
+            )
+        ]
+        assert stderr.getvalue() == shown[0]
+
     def test_download_fails_when_every_attempt_fails(self) -> None:
         """Check that download fails when every attempt fails.
 

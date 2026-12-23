@@ -33,6 +33,11 @@ dx_conformance_suite(
     expected = "",
     failing_case = "",
     failing_test = ":conformance",
+    identical = {
+        "compiles": ["DxMsix"],
+        "given_toolchains": ["cc"],
+        "targets": [":conformance"],
+    },
     lang = "msix",
     not_applicable = {
         "build_test": "msix_package is not executable; an MSIX runs only after install",

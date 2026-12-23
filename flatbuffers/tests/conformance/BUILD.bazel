@@ -29,6 +29,22 @@ dx_conformance_suite(
     expected = "",
     failing_case = "",
     failing_test = ":conformance",
+    identical = {
+        "compiles": [
+            "CppCompile",
+            "Javac",
+            "Rustc",
+        ],
+        "given_toolchains": [
+            "cc",
+            "rust",
+        ],
+        "targets": [
+            ":conformance_cc",
+            ":conformance_java",
+            ":conformance_rust",
+        ],
+    },
     lang = "flatbuffers",
     not_applicable = {
         "build_test": "flatbuffers has no binary rule",

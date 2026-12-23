@@ -89,6 +89,10 @@ dx_conformance_suite(
     expected = "hello world",
     failing_case = "TestFailingCase",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["GoCompilePkg"],
+        "given_toolchains": ["cc"],
+    },
     lang = "go",
     lock = {
         "binary": ":lock_hello",

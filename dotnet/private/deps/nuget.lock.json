@@ -1380,10 +1380,10 @@
       {
         "archives": [
           {
-            "sha256": "59ffe65ade67ad9d886267f877b634a450363cb81b94e19db9ca4c36461416f6",
+            "sha256": "96eaebf79675b8a13e6c4add85e1fa1e327adae950aceedcc008fd46d70d33cf",
             "type": "zip",
             "urls": [
-              "https://api.nuget.org/v3-flatcontainer/yamldotnet/18.1.0/yamldotnet.18.1.0.nupkg"
+              "https://api.nuget.org/v3-flatcontainer/yamldotnet/18.1.2/yamldotnet.18.1.2.nupkg"
             ]
           }
         ],
@@ -1392,13 +1392,13 @@
           "nuget_frameworks": [
             "net10.0"
           ],
-          "nuget_sha512": "sha512-uexuIxt7kIGaWlp+Kj5VTtEAEiBflxLokLafpX9XDQKb2jaTddiolLlHbFcXZrmFxe6va0dLrpu51HtZQnSrzg=="
+          "nuget_sha512": "sha512-lR1zX7HbKlNMyjGXZ83oNhqdIBh7GsGw7TZi0O6SSmUty/AESi+xWmUeTKryX03ZWA+mlwm0+aPs/nc46/JURQ=="
         },
         "name": "YamlDotNet",
         "provides": [
           "YamlDotNet"
         ],
-        "version": "18.1.0"
+        "version": "18.1.2"
       }
     ],
     "docs_fsharp": [
@@ -4278,10 +4278,10 @@
       {
         "archives": [
           {
-            "sha256": "efb4116efc788602d167da9bc086c65d97cb32fd4624110eb00e3ff88e57c8c8",
+            "sha256": "017dfc648fb2acd4d3d0e9e650a43725fdbedf2cd3cef9ce07da4246a9eee5ed",
             "type": "zip",
             "urls": [
-              "https://api.nuget.org/v3-flatcontainer/system.text.json/10.0.14/system.text.json.10.0.14.nupkg"
+              "https://api.nuget.org/v3-flatcontainer/system.text.json/10.0.16/system.text.json.10.0.16.nupkg"
             ]
           }
         ],
@@ -4290,13 +4290,13 @@
           "nuget_frameworks": [
             "net10.0"
           ],
-          "nuget_sha512": "sha512-swrFDRqf2gCM/hIHRjbMnbD5bYeh2s9esC6RSE9Qr8uAyLqPqNVcqTO1Tns4WEkMQ2r7Lyz22Idh8kV/oUOJHw=="
+          "nuget_sha512": "sha512-lkg1Ck+NIPXdhd7u7ke0x1wPkOvgjE8SYFdOk99XJPE58H5epYPbhn17VidGmKtp5XiN5g4+tDIbrEKYSmvOzw=="
         },
         "name": "System.Text.Json",
         "provides": [
           "System.Text.Json"
         ],
-        "version": "10.0.14"
+        "version": "10.0.16"
       },
       {
         "archives": [
@@ -4617,7 +4617,7 @@
   },
   "inputs": {
     "paket.dependencies": "401314c6077cc1c5a4627132a11eeae8df0b076c4312e230480d8854e9f97760",
-    "paket.lock": "8005c01f4e7761f28d83066088fadc1e3c1b080e06100dd21c11c91f3db878a5"
+    "paket.lock": "fedd4bd0a0ce669b4d0eac157ff76e47567d8183bf03c3b88981852415b99122"
   },
   "packages": [],
   "schema": 1

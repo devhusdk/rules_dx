@@ -103,6 +103,7 @@ OVERRIDES = json.decode("""[
       "llvm/path_mapping_tools.patch",
       "llvm/toolchain_reset.patch",
       "llvm/mingw_import_libraries_configuration.patch",
+      "llvm/mingw_import_libraries_batched.patch",
       "llvm/consumer_path_mapping.patch",
       "llvm/prebuilt_runtimes_index_root.patch",
       "llvm/runtime_platform.patch",
@@ -296,6 +297,7 @@ OVERRIDES = json.decode("""[
       "rules_android/aar_actions_path_mapped.patch",
       "rules_android/bundle_keystore_properties.patch",
       "rules_android/create_system_jar_extract.patch",
+      "rules_android/databinding_generated_path.patch",
       "rules_android/dex_forwarded_deps.patch",
       "rules_android/java8_dex_runfiles.patch",
       "rules_android/jvm_no_initial_heap.patch",
@@ -356,7 +358,8 @@ OVERRIDES = json.decode("""[
       "rules_swift/windows_msvc_runtime_library.patch",
       "rules_swift/registered_toolchains_lazy.patch",
       "rules_swift/module_map_output_root.patch",
-      "rules_swift/windows_unused_files.patch"
+      "rules_swift/windows_unused_files.patch",
+      "rules_swift/configuration_free_outputs.patch"
     ],
     "version": "4.5.0"
   },

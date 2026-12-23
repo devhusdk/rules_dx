@@ -73,6 +73,7 @@ dx_conformance_suite(
     failing_case = "failing_case",
     failing_pattern = "not ok 1 - {case}",
     failing_test = ":fail_subject_test",
+    identical = {"compiles_nothing": "the binary is its sources and files that Bazel writes"},
     lang = "perl",
     lock = {
         "binary": ":lock_hello",

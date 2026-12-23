@@ -1,34 +1,25 @@
-"""Cross lint binaries over one Rust target for some hosts, run from Linux by the cross lint test."""
+"""Cross lint binaries over one Rust target for every host, run from Linux by the cross lint test."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust/private/quality:lint_test.bzl", "cross_lint_binary")
-load("//rust/private/quality:target_lint.bzl", "clippy_host")
+load("//rust/private/quality:target_lint.bzl", "cross_lint_targets")
 
 visibility(["//rust/tests/conformance"])
 
-def cross_lint_fixture(name, target, hosts):
-    """Declares name, the cross lint binaries of target for each of hosts, and name_env, their clippy env files in the same order."""
-    binaries = []
-    for host in hosts:
-        binary = "%s_%s" % (name, host)
-        cross_lint_binary(
-            name = binary,
-            testonly = True,
-            host = clippy_host(),
-            lint_host = host,
-            target_compatible_with = ["@platforms//os:linux"],
-            targets = [target],
-        )
-        binaries.append(":" + binary)
-    native.filegroup(
+def cross_lint_fixture(name, target, target_compatible_with = None):
+    """Declares name, the cross lint binary of target for every host, and name_env, its clippy env file; target_compatible_with is that of target."""
+    cross_lint_binary(
         name = name,
         testonly = True,
-        srcs = binaries,
+        platforms = HOST_PLATFORMS,
+        target_compatible_with = ["@platforms//os:linux"],
+        targets = cross_lint_targets(name, target, target_compatible_with),
     )
     native.filegroup(
         name = name + "_env",
         testonly = True,
-        srcs = binaries,
+        srcs = [":" + name],
         output_group = "clippy_env",
     )
 

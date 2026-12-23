@@ -1,0 +1,33 @@
+load("//core:platform_key.bzl", "on_windows")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
+
+rust_library(
+    name = "dx_testing_base",
+    testonly = True,
+    srcs = [
+        "src/lib.rs",
+        "src/runfiles.rs",
+        "src/tree.rs",
+    ],
+    crate_name = "dx_testing_base",
+    crate_root = "src/lib.rs",
+    visibility = VIS_TOOLS_PUBLIC,
+    deps = [
+        "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/path_resolve:dx_path_resolve",
+    ] + on_windows(
+        ["//core/quality/tool_sys:dx_tool_sys"],
+        [],
+    ),
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

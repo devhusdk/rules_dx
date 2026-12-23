@@ -1,2 +1,5 @@
 [libraries]
+org-jline-jline-reader = { module = "org.jline:jline-reader", version = "3.30.17" }
+org-jline-jline-terminal = { module = "org.jline:jline-terminal", version = "3.30.17" }
+org-jline-jline-terminal-jni = { module = "org.jline:jline-terminal-jni", version = "3.30.17" }
 org-scala-lang-scala3-compiler-3 = { module = "org.scala-lang:scala3-compiler_3", version = "3.3.9" }

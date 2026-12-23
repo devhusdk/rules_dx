@@ -34,6 +34,7 @@ dx_conformance_suite(
         "fail_test": "cloudformation has no test rule",
         "format_error_test": "cloudformation has no formatter",
         "format_test": "cloudformation has no formatter",
+        "identical_test": "cloudformation has only lint and format; nothing is built",
         "lock_test": "cloudformation has no package manager",
         "pass_test": "cloudformation has no test rule",
         "runfiles_test": "cloudformation has no binary rule",

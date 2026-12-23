@@ -37,6 +37,16 @@ dx_conformance_suite(
     expected = "",
     failing_case = "",
     failing_test = ":conformance",
+    identical = {
+        "compiles": [
+            "AvroCpp",
+            "AvroJava",
+        ],
+        "targets": [
+            ":conformance_cc",
+            ":conformance_java",
+        ],
+    },
     lang = "avro",
     not_applicable = {
         "build_test": "avro has no binary rule",

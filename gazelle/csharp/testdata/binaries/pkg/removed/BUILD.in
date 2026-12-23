@@ -1,0 +1,19 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_binary", "csharp_library")
+
+csharp_library(
+    name = "removed",
+    srcs = ["Keep.cs"],
+    visibility = ["//visibility:public"],
+)
+
+csharp_binary(
+    name = "Old",
+    srcs = ["Old.cs"],
+    deps = [":removed"],
+)
+
+csharp_binary(
+    name = "server",
+    srcs = ["Deleted.cs"],
+    nowarn = ["CS0168"],
+)

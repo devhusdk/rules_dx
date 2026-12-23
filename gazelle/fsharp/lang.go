@@ -19,6 +19,8 @@ var SupportedExts = []string{".fs", ".fsi"}
 
 const LibraryKind = "fsharp_library"
 
+const BinaryKind = "fsharp_binary"
+
 const TestKind = "fsharp_test"
 
 func TestTargetName(src string) (string, error) { return common.SnakeName(src, SupportedExts) }
@@ -27,7 +29,9 @@ func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
-		MainRule:       "fsharp_binary",
+		MainRule:       BinaryKind,
+		Binaries:       &common.BinarySpec{FoldNames: true},
+		Friends:        true,
 		DefsPackage:    "@rules_dx//fsharp:defs.bzl",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Exts:           SupportedExts,

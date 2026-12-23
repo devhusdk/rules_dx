@@ -1,0 +1,14 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_binary", "csharp_library")
+
+csharp_library(
+    name = "folded",
+    srcs = ["Greet.cs"],
+    internals_visible_to = ["Folded_bin"],
+    visibility = ["//visibility:public"],
+)
+
+csharp_binary(
+    name = "Folded_bin",
+    srcs = ["Folded.cs"],
+    deps = [":folded"],
+)

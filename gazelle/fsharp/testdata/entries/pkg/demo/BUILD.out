@@ -13,6 +13,7 @@ fsharp_library(
         "Helper.fs",
         "Main.fs",
     ],
+    internals_visible_to = ["helper_test"],
     visibility = ["//visibility:public"],
 )
 

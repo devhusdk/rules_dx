@@ -189,7 +189,7 @@ func Rerun(t *testing.T, newLanguage func() language.Language, build string, ste
 		build = strings.Replace(build, step.Replace, step.New, 1)
 		Write(t, dir, "BUILD.bazel", build)
 		args := Args(t, rel, nil, nil)
-		args.Config.RepoRoot, args.Dir = root, dir
+		args.Config.RepoRoot, args.Config.RepoName, args.Dir = root, "demo_repo", dir
 		args.Config.Exts = map[string]any{}
 		entries, err := os.ReadDir(dir)
 		if err != nil {

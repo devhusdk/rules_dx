@@ -176,13 +176,13 @@ const PKL: ToolCase = ToolCase {
     dirty: exit(
         1,
         "",
-        "\u{2013}\u{2013} Pkl Error \u{2013}\u{2013}\nBoom.\n\n1 | x\n    ^\nat m#x (file://${scratch}/app/main.pkl, line 1)\n",
+        "\u{2013}\u{2013} Pkl Error \u{2013}\u{2013}\nBoom.\n\n1 | x\n    ^\nat m#x (${scratch_url}/app/main.pkl, line 1)\n",
     ),
     failures: &[(
         exit(
             1,
             "",
-            "\u{2013}\u{2013} Pkl Error \u{2013}\u{2013}\nBoom.\n\n1 | x\n    ^\nat m#x (file://${scratch}/app/lib/dep.pkl, line 1)\n",
+            "\u{2013}\u{2013} Pkl Error \u{2013}\u{2013}\nBoom.\n\n1 | x\n    ^\nat m#x (${scratch_url}/app/lib/dep.pkl, line 1)\n",
         ),
         "pkl",
     )],

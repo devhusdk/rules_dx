@@ -14,8 +14,6 @@ _PLATFORMS = "//command_line_option:platforms"
 
 _NATIVE_LIBS_ACTION = "AarNativeLibsFilter"
 
-_PER_ABI_ACTIONS = [_NATIVE_LIBS_ACTION, "JavaIjar"]
-
 _per_abi_transition = transition(
     implementation = lambda _settings, _attr: {
         abi: {_PLATFORMS: [platform]}
@@ -84,13 +82,13 @@ def _commands(target):
     }
 
 def _shared_actions_impl(env, subject):
-    """Fails unless the ABIs differ only in the native library filter and in the jar stamp of rules_java, which is not path mapped."""
+    """Fails unless the ABIs differ only in the native library filter."""
     commands = [_commands(target) for target in subject[_PerAbiInfo].targets.values()]
     asserts.true(env, len(commands) > 1, "want an import per ABI")
     for other in commands[1:]:
         asserts.equals(env, sorted(commands[0]), sorted(other), "the ABIs run other actions")
         differing = {key[0]: None for key, command in commands[0].items() if other.get(key) != command}
-        asserts.equals(env, _PER_ABI_ACTIONS, sorted(differing), "actions that run once per ABI")
+        asserts.equals(env, [_NATIVE_LIBS_ACTION], sorted(differing), "actions that run once per ABI")
 
 _shared_actions_test = target_test(_shared_actions_impl)
 
@@ -99,7 +97,7 @@ def _shared_inputs(target):
     return {
         f.path: f
         for action in target.actions
-        if action.argv and action.mnemonic not in _PER_ABI_ACTIONS
+        if action.argv and action.mnemonic != _NATIVE_LIBS_ACTION
         for f in action.inputs.to_list()
     }
 

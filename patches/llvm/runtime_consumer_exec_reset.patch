@@ -33,15 +33,15 @@ index 36dd670..8155521 100644
      attr_aspects = ["actual"],
  )
  
--def _settings(table, coverage):
-+def _settings(table, coverage, exec_overwritten):
-     return transition_settings(table) | {
+-def _settings(coverage):
++def _settings(coverage, exec_overwritten):
+     return {
          "//command_line_option:collect_code_coverage": coverage,
          "//command_line_option:instrument_test_targets": coverage,
          "//command_line_option:instrumentation_filter": "^//tests[/:]" if coverage else "-/javatests[/:],-/test/java[/:]",
 -    }
 -
--_OUTPUTS = _settings(RUNTIME_RESET_SETTINGS, False).keys()
+-_OUTPUTS = _settings(False).keys()
 +    } | exec_overwritten
 +
 +# Options that the exec transition overwrites. The platforms differ only in a
@@ -72,15 +72,15 @@ index 36dd670..8155521 100644
 +    "//command_line_option:strip": "never",
 +}
 +
-+_OUTPUTS = _settings(RUNTIME_RESET_SETTINGS, False, _EXEC_OVERWRITTEN_PLAIN).keys()
++_OUTPUTS = _settings(False, _EXEC_OVERWRITTEN_PLAIN).keys()
  
  def _plain_impl(_settings_in, _attr):
--    return _settings(RUNTIME_RESET_SETTINGS, False)
-+    return _settings(RUNTIME_RESET_SETTINGS, False, _EXEC_OVERWRITTEN_PLAIN)
+-    return _settings(False)
++    return _settings(False, _EXEC_OVERWRITTEN_PLAIN)
  
  def _carried_impl(_settings_in, _attr):
--    return _settings(RUNTIME_RESET_CARRIED, True)
-+    return _settings(RUNTIME_RESET_CARRIED, True, _EXEC_OVERWRITTEN_CARRIED)
+-    return _settings(True)
++    return _settings(True, _EXEC_OVERWRITTEN_CARRIED)
  
  _plain_transition = transition(
      implementation = _plain_impl,

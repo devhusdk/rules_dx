@@ -66,3 +66,31 @@ diff --git a/runtimes/BUILD.bazel b/runtimes/BUILD.bazel
  )
  
  [
+diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
+--- a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
++++ b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
+@@ -89,6 +89,16 @@ _windows_static_crt_test = analysistest.
+     config_settings = {_PLATFORM: _WINDOWS_PLATFORM, "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"]},
+ )
+ 
++_windows_static_crt_source_mode_test = analysistest.make(
++    _file_test_impl,
++    attrs = _file_test_attrs,
++    config_settings = {
++        _PLATFORM: _WINDOWS_PLATFORM,
++        "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"],
++        "@@//config:prebuilt": False,
++    },
++)
++
+ _dbg_test = analysistest.make(
+     _file_test_impl,
+     attrs = _file_test_attrs,
+@@ -179,6 +189,7 @@ def prebuilt_runtimes_tests(name, with_i
+         tests["static_crt_index_static_crt"] = (_windows_static_crt_test, with_static_crt_index, "prebuilt.txt")
+         tests["static_crt_index_dynamic_crt"] = (_windows_test, with_static_crt_index, "source.txt")
+         tests["static_crt_index_static_debug_crt"] = (_windows_static_debug_crt_test, with_static_crt_index, "source.txt")
++        tests["static_crt_index_source_mode"] = (_windows_static_crt_source_mode_test, with_static_crt_index, "source.txt")
+     _exec_probe(
+         name = name + "_exec_probe",
+         tool = with_index,

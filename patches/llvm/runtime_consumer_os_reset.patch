@@ -1,6 +1,6 @@
 Upstream: hermeticbuild/hermetic-llvm#1069
 Why: The runtimes keep the macOS minimum OS only for macOS consumers and the MSVC CRT features only for Windows consumers, and reset `--xcode_version_config` to the Bazel default, so Linux consumers that carry these settings from apple, rust and test transitions share one runtime build. The runtime exec rule reads the consumer OS through a `select()` (upstream: hermeticbuild/hermetic-llvm#1069; drop when a hermetic-llvm release has it)
-hermeticbuild/hermetic-llvm#1069 is stacked on hermeticbuild/hermetic-llvm#1022; this patch targets the rules_dx form of runtime_configuration.bzl.
+hermeticbuild/hermetic-llvm#1069 is stacked on hermeticbuild/hermetic-llvm#1022.
 
 diff --git a/tests/runtime_consumers/BUILD.bazel b/tests/runtime_consumers/BUILD.bazel
 --- a/tests/runtime_consumers/BUILD.bazel
@@ -150,7 +150,7 @@ diff --git a/tests/runtime_reset/runtime_reset_test.bzl b/tests/runtime_reset/ru
      "//command_line_option:instrumentation_filter",
 +    "//command_line_option:xcode_version_config",
      "//runtimes:linkmode",
- ] + transition_settings(RUNTIME_RESET_SETTINGS).keys()
+ ]
  
 diff --git a/toolchain/runtimes/runtime_configuration.bzl b/toolchain/runtimes/runtime_configuration.bzl
 --- a/toolchain/runtimes/runtime_configuration.bzl
@@ -202,6 +202,6 @@ diff --git a/toolchain/runtimes/with_cfg_runtimes_common.bzl b/toolchain/runtime
      "instrumentation_filter": "-/javatests[/:],-/test/java[/:]",
 +    # The runtimes never read Xcode, so they keep the Bazel default.
 +    "xcode_version_config": str(Label("@bazel_tools//tools/cpp:host_xcodes")),
- } | DX_RUNTIME_RESET_SETTINGS
+ }
  
  def runtime_reset_transition_settings():

@@ -1,7 +1,7 @@
-use quality_finding::common::FileFinding;
+use quality_finding::common::{FileFinding, finding};
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "hadolint";
 
@@ -21,7 +21,7 @@ pub fn dockerfile_guard(file: &str, source: &str) -> Vec<FileFinding> {
     let mut findings = Vec::new();
     let (instructions, ignores) = split(source);
     for (line, column) in ignores {
-        findings.push(finding(
+        findings.push(guard_finding(
             file,
             line,
             column,
@@ -53,7 +53,7 @@ pub fn dockerfile_guard(file: &str, source: &str) -> Vec<FileFinding> {
                     continue;
                 };
                 if !pinned(image, &args, &stages) {
-                    findings.push(finding(
+                    findings.push(guard_finding(
                         file,
                         instruction.line,
                         1,
@@ -71,7 +71,7 @@ pub fn dockerfile_guard(file: &str, source: &str) -> Vec<FileFinding> {
             }
             "RUN" => {
                 if let Some(flag) = tls_off(&rest) {
-                    findings.push(finding(
+                    findings.push(guard_finding(
                         file,
                         instruction.line,
                         1,
@@ -262,21 +262,16 @@ fn tls_off(words: &[&str]) -> Option<String> {
     None
 }
 
-fn finding(file: &str, line: u64, column: u64, rule: &str, message: String) -> FileFinding {
-    FileFinding {
-        file: file.to_owned(),
-        finding: Finding {
-            tool_id: TOOL.to_owned(),
-            rule_id: rule.to_owned(),
-            message,
-            severity: ToolSeverity::Error,
-            start: TextPosition { column, line },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Utf8,
-            related: Vec::new(),
-        },
-    }
+fn guard_finding(file: &str, line: u64, column: u64, rule: &str, message: String) -> FileFinding {
+    finding(
+        TOOL,
+        file,
+        rule.to_owned(),
+        message,
+        ToolSeverity::Error,
+        TextPosition { column, line },
+        ColumnEncoding::Utf8,
+    )
 }
 
 #[cfg(test)]

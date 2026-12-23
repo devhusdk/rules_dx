@@ -2,7 +2,7 @@ use quality_finding::ToolSeverity;
 use quality_finding::{ColumnEncoding, TextPosition};
 
 use quality_finding::common::{
-    FileFinding, ParseError, as_text, code_name, finding, known, numbered,
+    FileFinding, ParseError, as_text, exit_agrees, finding, known, numbered,
 };
 
 const TOOL: &str = "perlcritic";
@@ -21,15 +21,7 @@ pub fn parse_perlcritic(
     for line in text.lines() {
         out.push(violation(line, files)?);
     }
-    match (code, out.is_empty()) {
-        (Some(0), true) | (Some(2), false) => Ok(out),
-        (Some(0), false) => Err(shape(format!(
-            "exit 0 with {} violation lines (want none)",
-            out.len()
-        ))),
-        (Some(2), true) => Err(shape("exit 2 without a violation line".to_owned())),
-        _ => Err(shape(format!("exit {} (want 0 or 2)", code_name(code)))),
-    }
+    exit_agrees(TOOL, out, code, 2, "violation")
 }
 
 fn shape(detail: String) -> ParseError {

@@ -93,7 +93,6 @@ exports_files(
         "all_languages.bzl",
         "biome_cfg/biome.json",
         "biome_profiles/biome.json",
-        "buildifier_cfg/.buildifier.json",
         "runner_matrix_tests.bzl",
         "ruff.toml",
         "stylelint_cfg/profile.stylelintrc.json",
@@ -128,12 +127,6 @@ dx_tool_config(
     src = "vale_test.ini",
     data = ["styles/Dx/Markers.yml"],
     tool = "vale",
-)
-
-dx_tool_config(
-    name = "buildifier_cfg",
-    src = "buildifier_cfg/.buildifier.json",
-    tool = "buildifier",
 )
 
 dx_tool_config(
@@ -589,7 +582,7 @@ upstream_android_ownership_tests(
 
 real_source_target(
     name = "fixture_real_starlark",
-    aspect_hints = [":buildifier_cfg"],
+    aspect_hints = ["//core/quality/configs/buildifier:config"],
     starlark_srcs = ["real_clean.bzl"],
 )
 
@@ -629,7 +622,7 @@ real_source_target(
 
 real_source_target(
     name = "fixture_real_mixed",
-    aspect_hints = [":buildifier_cfg"],
+    aspect_hints = ["//core/quality/configs/buildifier:config"],
     rust_srcs = ["clean.rs"],
     starlark_srcs = ["real_clean.bzl"],
     toml_srcs = ["real_clean.toml"],
@@ -637,7 +630,7 @@ real_source_target(
 
 real_source_target(
     name = "fixture_real_no_lint",
-    aspect_hints = [":buildifier_cfg"],
+    aspect_hints = ["//core/quality/configs/buildifier:config"],
     rust_srcs = ["clean.rs"],
     starlark_srcs = ["real_clean.bzl"],
     tags = ["no-lint"],
@@ -645,7 +638,7 @@ real_source_target(
 
 real_source_target(
     name = "fixture_real_no_format",
-    aspect_hints = [":buildifier_cfg"],
+    aspect_hints = ["//core/quality/configs/buildifier:config"],
     rust_srcs = ["clean.rs"],
     starlark_srcs = ["real_clean.bzl"],
     tags = ["no-format"],

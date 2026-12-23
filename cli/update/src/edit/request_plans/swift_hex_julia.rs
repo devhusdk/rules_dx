@@ -1,7 +1,7 @@
-use crate::discover::swiftpm;
 use crate::edit::request::EditError;
 use crate::edit::request::WidenVersion;
 use dx_adopt::lock_hubs::manifest_of;
+use dx_lockfiles::package_resolved::url_name;
 use toml_edit::Item;
 
 pub(crate) fn plan_package_swift(
@@ -35,7 +35,7 @@ pub(crate) fn plan_package_swift(
         let Some(url) = swift_string_after(call, "url:") else {
             continue;
         };
-        let location = swiftpm::name(url.0);
+        let location = url_name(url.0);
         let declared = if package.contains('/') {
             location.as_str()
         } else {

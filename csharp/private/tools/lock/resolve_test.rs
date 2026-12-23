@@ -134,21 +134,20 @@ NUGET
         for (state, want) in [
             (
                 "GITHUB\n  remote: owner/repo\n",
-                "line 1: a GITHUB section has no NuGet archive",
+                "a GITHUB section has no NuGet archive on line 1",
             ),
             (
                 "NUGET\n  remote: https://example.com/v3/index.json\n",
-                "line 2: remote https://example.com/v3/index.json is not https://api.nuget.org/v3/index.json",
+                "remote https://example.com/v3/index.json is not https://api.nuget.org/v3/index.json on line 2",
             ),
             (
-                "NUGET\n\n    Beta 2.0.0\n",
-                "line 3: \"Beta 2.0.0\" is no package",
+                "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    Beta 2.0.0\n",
+                "cannot read the line \"Beta 2.0.0\" on line 3",
             ),
             (
-                "NUGET\n      Gamma (>= 1.0)\n",
-                "line 2: a dependency before its package",
+                "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    Beta (2.0.0)\n    beta (2.0.1)\n",
+                "a second entry for beta on line 4",
             ),
-            ("NUGET\n     Beta (2.0.0)\n", "line 2: unexpected indent 5"),
         ] {
             let error = lock_groups(state).expect_err(state);
             assert_eq!(error.to_string(), want);

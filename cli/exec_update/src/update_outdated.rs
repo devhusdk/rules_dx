@@ -849,10 +849,17 @@ fn collect_swiftpm(acc: &mut Acc, cx: &Ctx<'_>) {
         .filter(|lock| lock.rsplit('/').next() == Some(lock_name))
         .cloned()
         .collect();
-    let texts = read_texts(workspace, name, &resolved, &mut acc.reads);
+    let pins = read_files(
+        workspace,
+        name,
+        &resolved,
+        &mut acc.reads,
+        dx_lockfiles::package_resolved::pins,
+    )
+    .concat();
     acc.found.merge(swiftpm::outdated(
         name,
-        &texts,
+        &pins,
         only,
         prereleases,
         swiftpm::DEFAULT_BASE,
@@ -922,8 +929,20 @@ fn collect_julia(acc: &mut Acc, cx: &Ctx<'_>) {
         .collect();
     acc.found.merge(julia::outdated(
         name,
-        &read_texts(workspace, name, &target.set.manifests, &mut acc.reads),
-        &read_texts(workspace, name, &manifests, &mut acc.reads),
+        &read_files(
+            workspace,
+            name,
+            &target.set.manifests,
+            &mut acc.reads,
+            dx_lockfiles::julia::project,
+        ),
+        &read_files(
+            workspace,
+            name,
+            &manifests,
+            &mut acc.reads,
+            dx_lockfiles::julia::packages,
+        ),
         only,
         prereleases,
         julia::DEFAULT_BASE,
@@ -2630,6 +2649,27 @@ pub(crate) mod tests {
                 "depends: [\n  \"fmt\" {= \"1\"}\n=======\n]\n",
             ),
             (
+                Ecosystem::SwiftPm,
+                "app/Package.swift",
+                "app/Package.resolved",
+                "app/Package.resolved",
+                "{\n  \"pins\": [],\n  \"version\": 1\n}\n",
+            ),
+            (
+                Ecosystem::Julia,
+                "app/Project.toml",
+                "app/Manifest.toml",
+                "app/Manifest.toml",
+                "manifest_format = \"2.1\"\n\n[[deps.A]]\nuuid = 1\n",
+            ),
+            (
+                Ecosystem::Julia,
+                "app/Project.toml",
+                "app/Manifest.toml",
+                "app/Project.toml",
+                "name = \"P\"\n[deps]\nA = 1\n",
+            ),
+            (
                 Ecosystem::LuaRocks,
                 "app/app-1.0-1.rockspec",
                 "app/luarocks.lock.json",
@@ -2645,8 +2685,13 @@ pub(crate) mod tests {
             ),
         ] {
             let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            let empty = if ecosystem == Ecosystem::Julia {
+                "manifest_format = \"2.1\"\n[deps]\n"
+            } else {
+                "{\"packages\": []}"
+            };
             for valid in [manifest, lock] {
-                dx_test_scratch::write_file(dir.path(), valid, "{\"packages\": []}");
+                dx_test_scratch::write_file(dir.path(), valid, empty);
             }
             dx_test_scratch::write_file(dir.path(), file, broken);
             let target = dependency_sets::ResolvedTarget {

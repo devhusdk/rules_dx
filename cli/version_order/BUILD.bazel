@@ -1,4 +1,3 @@
-load("@dx_crates//dx_version_order:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -17,17 +16,12 @@ rust_library(
     ],
     crate_name = "dx_version_order",
     crate_root = "src/lib.rs",
-    deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "dx_version_order_test",
     size = "small",
     crate = ":dx_version_order",
-    deps = all_crate_deps(
-        normal = True,
-        normal_dev = True,
-    ),
 )
 
 real_source_target(

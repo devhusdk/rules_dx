@@ -91,8 +91,8 @@ mod tests {
             "2.4.6.1",
             "2.4.10",
         ];
-        for pair in ascending.windows(2) {
-            assert!(parse(pair[0]) < parse(pair[1]), "{pair:?}");
+        for (lower, higher) in ascending.iter().zip(ascending.iter().skip(1)) {
+            assert!(parse(lower) < parse(higher), "{lower} and {higher}");
         }
     }
 

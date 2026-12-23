@@ -87,8 +87,8 @@ mod tests {
             ["v1.2.2", "v1.2.3-TRIAL", "v1.2.3-TRIAL2", "v1.2.3"],
             ["1.22", "1.23-TRIAL", "1.23-TRIAL10", "1.23"],
         ] {
-            for pair in ascending.windows(2) {
-                assert!(parse(pair[0]) < parse(pair[1]), "{pair:?}");
+            for (lower, higher) in ascending.iter().zip(ascending.iter().skip(1)) {
+                assert!(parse(lower) < parse(higher), "{lower} and {higher}");
             }
         }
     }

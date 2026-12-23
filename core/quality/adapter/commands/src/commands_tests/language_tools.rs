@@ -669,6 +669,7 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
             vec![
                 BIN,
                 "--profile=/scratch/.perltidyrc",
+                "-nst",
                 "-b",
                 "-bext=/",
                 "--standard-error-output",

@@ -5,7 +5,7 @@ use dx_error::stdio;
 use dx_path::host::Os;
 use dx_path::state;
 use notify::{Config, ErrorKind, PollWatcher, RecommendedWatcher, RecursiveMode};
-use notify_debouncer_mini::Config as DebounceConfig;
+use notify_debouncer_mini::{Config as DebounceConfig, DebounceEventResult, DebouncedEventBatch};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process;
@@ -41,9 +41,6 @@ pub const WATCH_DEBOUNCE_MS: u64 = 200;
 
 const WATCH_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
-// Why: notify reports nothing when Windows ends the read on a removed root, so a wait has to look for itself.
-const WATCH_ROOT_CHECK: Duration = Duration::from_millis(100);
-
 const WATCH_SETTLE: Duration = Duration::from_millis(2 * WATCH_DEBOUNCE_MS);
 
 const WATCH_SETTLE_CAP: Duration = Duration::from_millis(10 * WATCH_DEBOUNCE_MS);
@@ -65,7 +62,7 @@ pub struct ChangeWatcher(Backend);
 pub struct WatchSession {
     bazelignore: Vec<PathBuf>,
     canonical_root: PathBuf,
-    events: Receiver<Result<Vec<notify_debouncer_mini::DebouncedEvent>, notify::Error>>,
+    events: Receiver<DebounceEventResult>,
     polling: bool,
     reports: Vec<PathBuf>,
     root: PathBuf,
@@ -210,11 +207,8 @@ impl WatchSession {
         self.polling
     }
 
-    fn receive(
-        &self,
-        batch: Result<Vec<notify_debouncer_mini::DebouncedEvent>, notify::Error>,
-    ) -> Result<Vec<PathBuf>, AdoptError> {
-        let paths = batch_paths(batch)?;
+    fn receive(&self, batch: DebounceEventResult) -> Result<Vec<PathBuf>, AdoptError> {
+        let paths = batch_paths(&self.root, batch)?;
         let mut watches = self.watches.lock().unwrap_or_else(PoisonError::into_inner);
         for path in &paths {
             let Ok(relative) = path.strip_prefix(&self.root) else {
@@ -315,12 +309,13 @@ impl WatchSession {
     pub fn wait(&self, timeout: Duration) -> Result<Vec<PathBuf>, AdoptError> {
         let deadline = from_now(timeout);
         let mut paths = loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            let received = self.events.recv_timeout(left.min(WATCH_ROOT_CHECK));
+            let received = self
+                .events
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()));
             self.check_root()?;
             let coalesced = match received {
                 Ok(batch) => self.coalesce(self.receive(batch)?),
-                Err(RecvTimeoutError::Timeout) => Vec::new(),
+                Err(RecvTimeoutError::Timeout) => return Ok(Vec::new()),
                 Err(error) => {
                     return Err(AdoptError::WatchFailed {
                         detail: error.to_string(),
@@ -359,14 +354,21 @@ impl WatchSession {
     }
 }
 
-fn batch_paths(
-    batch: Result<Vec<notify_debouncer_mini::DebouncedEvent>, notify::Error>,
-) -> Result<Vec<PathBuf>, AdoptError> {
-    batch
-        .map(|events| events.into_iter().map(|event| event.path).collect())
-        .map_err(|error| AdoptError::WatchFailed {
+fn batch_paths(root: &Path, batch: DebounceEventResult) -> Result<Vec<PathBuf>, AdoptError> {
+    match batch {
+        Ok(DebouncedEventBatch::Events(events)) => {
+            Ok(events.into_iter().map(|event| event.path).collect())
+        }
+        // Why: any other batch means that changes were missed, so the whole root counts as changed.
+        Ok(_) => Ok(vec![root.to_path_buf()]),
+        Err(error) if skips_an_entry(root, &error) => {
+            stdio::eprint_line(format_args!("not watched: {error}"));
+            Ok(Vec::new())
+        }
+        Err(error) => Err(AdoptError::WatchFailed {
             detail: watch_error(&error),
-        })
+        }),
+    }
 }
 
 #[must_use]
@@ -528,6 +530,13 @@ pub fn should_watch_path(relative: &Path) -> bool {
     !root_ignored && !probe && !names.iter().any(|name| name == ".git")
 }
 
+// Why: notify names the entry it could not watch and goes on with the others, but an error that ends a watch names the root or nothing.
+fn skips_an_entry(root: &Path, error: &notify::Error) -> bool {
+    !matches!(error.kind, ErrorKind::MaxFilesWatch)
+        && !error.paths.is_empty()
+        && error.paths.iter().all(|path| path != root)
+}
+
 fn unescape_mount_point(field: &str) -> String {
     let mut out = String::with_capacity(field.len());
     let mut rest = field;
@@ -550,16 +559,13 @@ fn unescape_mount_point(field: &str) -> String {
 }
 
 fn watch_error(error: &notify::Error) -> String {
-    match error.kind {
-        ErrorKind::MaxFilesWatch => format!(
+    if matches!(error.kind, ErrorKind::MaxFilesWatch) {
+        format!(
             "{error}; raise fs.inotify.max_user_watches, for example \
              `sudo sysctl fs.inotify.max_user_watches=524288`"
-        ),
-        ErrorKind::Generic(_)
-        | ErrorKind::Io(_)
-        | ErrorKind::PathNotFound
-        | ErrorKind::WatchNotFound
-        | ErrorKind::InvalidConfig(_) => error.to_string(),
+        )
+    } else {
+        error.to_string()
     }
 }
 
@@ -810,16 +816,60 @@ mod tests {
     }
 
     #[test]
+    fn missed_changes_count_as_a_change_of_the_root() {
+        let scratch = dx_test_scratch::tempdir("dx-watch-missed-");
+        let mut session = WatchSession::start(scratch.path(), &[], false).expect("session starts");
+        let (batches, events) = channel();
+        session.events = events;
+        batches
+            .send(Ok(DebouncedEventBatch::Rescan))
+            .expect("rescan batch");
+        let trigger = session.wait(dx_test_wait::time_left()).expect("wait");
+        assert_eq!(trigger, [scratch.path().to_path_buf()]);
+    }
+
+    #[test]
+    fn only_an_error_about_one_entry_keeps_the_session() {
+        let root = Path::new("/ws");
+        let denied = || Error::io(std::io::ErrorKind::PermissionDenied.into());
+        let entry = root.join("private");
+        assert!(skips_an_entry(root, &denied().add_path(entry.clone())));
+        assert!(!skips_an_entry(
+            root,
+            &denied().add_path(root.to_path_buf())
+        ));
+        assert!(!skips_an_entry(root, &denied()));
+        assert!(!skips_an_entry(
+            root,
+            &Error::new(ErrorKind::MaxFilesWatch).add_path(entry)
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_directory_does_not_end_the_session() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let scratch = dx_test_scratch::tempdir("dx-watch-unreadable-");
+        let private = scratch.path().join("private");
+        fs::create_dir_all(&private).expect("private directory");
+        let allow = |mode| {
+            fs::set_permissions(&private, fs::Permissions::from_mode(mode)).expect("permissions");
+        };
+        allow(0o000);
+        let session = WatchSession::start(scratch.path(), &[], false).expect("session starts");
+        fs::write(scratch.path().join("sentinel.txt"), "x").expect("write");
+        let seen = wait_for(&session, "sentinel.txt");
+        allow(0o755);
+        assert!(!seen.is_empty(), "the readable part is still watched");
+    }
+
+    #[test]
     fn session_fails_once_its_root_is_removed() {
-        for silent in [false, true] {
+        for force_poll in [false, true] {
             let scratch = dx_test_scratch::tempdir("dx-watch-root-gone-");
             let root = scratch.path().join("ws");
             fs::create_dir_all(&root).expect("watch root");
-            let mut session = WatchSession::start(&root, &[], false).expect("session starts");
-            let (_batches, events) = channel();
-            if silent {
-                session.events = events;
-            }
+            let session = WatchSession::start(&root, &[], force_poll).expect("session starts");
             fs::remove_dir_all(&root).expect("remove root");
             let error = dx_test_wait::within(
                 "the wait on a removed root ending",
@@ -830,7 +880,7 @@ mod tests {
             .expect_err("a removed root is an observer failure");
             assert!(
                 matches!(&error, AdoptError::WatchFailed { detail } if detail.contains("watch root removed")),
-                "silent {silent}: {error:?}"
+                "polling {force_poll}: {error:?}"
             );
         }
     }
@@ -951,10 +1001,13 @@ mod tests {
         let mut session = WatchSession::start(&root, &[], false).expect("session starts");
         let (batches, events) = channel();
         session.events = events;
-        let batch = |name: &str| -> notify_debouncer_mini::DebounceEventResult {
+        let batch = |name: &str| -> DebounceEventResult {
             let path = root.join(name);
             fs::write(&path, name).expect("write");
-            Ok(vec![DebouncedEvent::new(path, DebouncedEventKind::Any)])
+            Ok(DebouncedEventBatch::Events(vec![DebouncedEvent::new(
+                path,
+                DebouncedEventKind::Any,
+            )]))
         };
         batches.send(batch("a.txt")).expect("first batch");
         batches.send(batch("b.txt")).expect("second batch");

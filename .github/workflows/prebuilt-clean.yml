@@ -1,0 +1,54 @@
+name: prebuilt-clean
+
+on:
+  workflow_dispatch:
+    inputs:
+      delete:
+        description: Delete the releases that the run lists, not only list them
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  clean:
+    name: clean
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: update-app
+    concurrency:
+      group: prebuilt-clean-${{ inputs.delete && 'delete' || github.run_id }}
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-bazel
+        with:
+          local-repo-contents-cache: false
+      - name: Name the repository of the releases
+        id: repo
+        run: bash tools/prebuilt/release_repo.sh "$GITHUB_REPOSITORY_OWNER" >> "$GITHUB_OUTPUT"
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        id: prebuilts
+        if: ${{ inputs.delete }}
+        with:
+          app-id: ${{ secrets.DX_UPDATE_APP_ID }}
+          private-key: ${{ secrets.DX_UPDATE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.repo.outputs.prebuilts }}
+          permission-contents: write
+      - name: List the releases that are older than 30 days and never pinned, and delete them when asked
+        env:
+          DELETE: ${{ inputs.delete }}
+          GH_TOKEN: ${{ github.token }}
+          PREBUILTS: ${{ steps.repo.outputs.prebuilts }}
+          RELEASES_TOKEN: ${{ steps.prebuilts.outputs.token || github.token }}
+        run: bash tools/prebuilt/release.sh clean --repo "$GITHUB_REPOSITORY_OWNER/$PREBUILTS" --source "$GITHUB_REPOSITORY" --dir . --older-than-days 30 --delete "$DELETE"

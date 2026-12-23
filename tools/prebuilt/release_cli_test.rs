@@ -24,6 +24,9 @@ id=${id#"$releases"/}
 id=${id%%/*}
 case "$2 $* " in
   "$releases "*" --paginate "*) find listed -type f -exec cat {} + ;;
+  "repos/owner/source/pulls?state=open&"*" --paginate "*) cat pulls ;;
+  "repos/owner/source/actions/workflows/prebuilt.yml/runs?"*" --paginate "*) cat runs ;;
+  "repos/owner/repo/git/refs/tags/"*" --method DELETE "*) say '204 No Content' '' ;;
   "$releases "*" --method POST "*)
     id=$(wc -l < calls)
     tag=${7#tag_name=}
@@ -40,6 +43,7 @@ case "$2 $* " in
     say '200 OK' '' ;;
   "$releases/$id "*" --method DELETE "*)
     rm "held/$id"
+    [ ! -f meanwhile ] || . ./meanwhile
     say '204 No Content' '' ;;
   *) echo "unexpected: $*" >&2; exit 1 ;;
 esac
@@ -460,6 +464,288 @@ esac
             "{stderr}"
         );
         assert!(!workspace.0.path().join("tampered.txt").exists());
+    }
+
+    fn name(tool: &str) -> String {
+        format!("prebuilt-{tool}-0123456789ab")
+    }
+
+    fn days_ago(days: u64) -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("a time")
+            .as_secs()
+            - days * 24 * 60 * 60
+    }
+
+    struct History(Workspace);
+
+    impl History {
+        fn new() -> Self {
+            let history = Self(Workspace::new());
+            let commit = |tool: &str| history.commit(tool);
+            let git = |args: &[&str]| history.git(args);
+            history.0.branch();
+            commit("replaced");
+            commit("current");
+            git(&["push", "--quiet", "origin", "HEAD:refs/heads/main"]);
+            git(&["checkout", "--quiet", "-b", "main"]);
+
+            for tool in ["tagged", "branched", "merged", "pulled", "closed"] {
+                git(&["checkout", "--quiet", "-b", tool, "main"]);
+                commit(tool);
+            }
+            git(&["push", "--quiet", "origin", "tagged:refs/tags/v1"]);
+            git(&["push", "--quiet", "origin", "branched"]);
+            git(&["push", "--quiet", "origin", "pulled:refs/pull/7/head"]);
+            git(&["push", "--quiet", "origin", "closed:refs/pull/8/head"]);
+            git(&["checkout", "--quiet", "main"]);
+            git(&["merge", "--quiet", "-s", "ours", "-m", "ours", "merged"]);
+            git(&["push", "--quiet", "origin", "main"]);
+            history.clone_origin(&[]);
+            write_file(history.0.0.path(), "pulls", "7\n");
+            write_file(history.0.0.path(), "runs", "");
+            for (id, tool) in [
+                "replaced", "current", "tagged", "branched", "merged", "pulled", "closed", "never",
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                history.hold(id, &name(tool), false, Some(days_ago(31)));
+            }
+            history.hold(20, &name("recent"), false, Some(days_ago(29)));
+            history.hold(21, "v1.0.0", false, Some(days_ago(400)));
+            history.hold(22, &name("draft"), true, None);
+            history
+        }
+
+        fn git(&self, args: &[&str]) {
+            let _done = self.0.git(&[&["-C", "branch"], args].concat());
+        }
+
+        fn commit(&self, tool: &str) {
+            self.commit_at(PINS, tool);
+        }
+
+        fn commit_at(&self, path: &str, tool: &str) {
+            let pins = serde_json::json!({
+                "tools": {"tool": {"release": name(tool), "sha256": {}}},
+                "urls": ["https://github.com/owner/repo/releases/download/{release}/{asset}"],
+            });
+            write_file(
+                self.0.0.path(),
+                &format!("branch/{path}"),
+                &pins.to_string(),
+            );
+            self.git(&["commit", "--quiet", "-a", "-m", tool]);
+        }
+
+        fn clone_origin(&self, options: &[&str]) {
+            let url = format!("file://{}", self.0.0.path().join("origin.git").display());
+            let clone = [
+                &["clone", "--quiet", "--branch", "main"],
+                options,
+                &[&url, "clone"],
+            ];
+            let _done = self.0.git(&clone.concat());
+        }
+
+        fn hold(&self, id: usize, tag: &str, draft: bool, published: Option<u64>) {
+            let release = serde_json::json!({
+                "assets": [], "draft": draft, "id": id, "published": published, "tag": tag,
+            });
+            write_file(
+                self.0.0.path(),
+                &format!("held/{id}"),
+                &format!("{release}\n"),
+            );
+        }
+
+        fn clean(&self, delete: &[&str]) -> Output {
+            self.0.list_held();
+            let clean = [
+                "clean",
+                "--repo",
+                "owner/repo",
+                "--source",
+                "owner/source",
+                "--dir",
+                "clone",
+                "--older-than-days",
+                "30",
+            ];
+            self.0.run(&[&clean[..], delete].concat())
+        }
+
+        fn deletes(&self) -> Vec<String> {
+            self.0
+                .calls("api ")
+                .into_iter()
+                .filter(|call| call.contains(" DELETE "))
+                .collect()
+        }
+    }
+
+    #[test]
+    fn clean_deletes_only_old_releases_that_nothing_ever_pinned_and_only_when_told() {
+        let history = History::new();
+        let doomed = [name("closed"), name("never")];
+        let before = history.0.releases();
+        for list_only in [&[][..], &["--delete", "false"]] {
+            let listed = history.clean(list_only);
+            dx_testing::assert_success(&listed);
+            let stdout = String::from_utf8_lossy(&listed.stdout);
+            let plan = stdout.lines().last().expect("a list");
+            assert!(
+                plan.starts_with("deleted nothing, would delete 2: "),
+                "{plan}"
+            );
+            assert!(doomed.iter().all(|tag| plan.contains(tag)), "{plan}");
+            assert_eq!(history.deletes(), Vec::<String>::new());
+            assert_eq!(history.0.releases(), before);
+        }
+
+        dx_testing::assert_success(&history.clean(&["--delete", "true"]));
+        let kept = before
+            .into_iter()
+            .filter(|(tag, _)| !doomed.contains(tag))
+            .collect::<BTreeSet<_>>();
+        assert_eq!(history.0.releases(), kept);
+        assert_eq!(history.deletes().len(), 2 * doomed.len());
+        for tag in &doomed {
+            let gone = format!("api repos/owner/repo/git/refs/tags/{tag} ");
+            assert_eq!(history.0.calls(&gone).len(), 1);
+        }
+    }
+
+    #[test]
+    fn a_failed_query_a_shallow_clone_or_lost_pins_delete_nothing() {
+        let history = History::new();
+        let refused = |reason: &str| {
+            let done = history.clean(&["--delete", "true"]);
+            dx_testing::assert_exit_code(&done, 1);
+            let stderr = dx_testing::exit_codes::stderr(&done);
+            assert!(stderr.contains(reason), "{stderr}");
+            assert_eq!(history.deletes(), Vec::<String>::new());
+        };
+        write_file(history.0.0.path(), "refused", "pulls");
+        refused("refused");
+        write_file(history.0.0.path(), "refused", "nothing is refused");
+        write_file(history.0.0.path(), "pulls", "9\n");
+        refused("refs/pull/9/head");
+        write_file(history.0.0.path(), "pulls", "7\n");
+
+        let present = history.0.read(&format!("clone/{PINS}"));
+        write_file(
+            history.0.0.path(),
+            &format!("clone/{PINS}"),
+            &present.replace(&name("current"), &name("unknown")),
+        );
+        refused(&format!(
+            "lacks the present pins of {PINS}: {}",
+            name("unknown")
+        ));
+
+        std::fs::remove_dir_all(history.0.0.path().join("clone")).expect("remove");
+        history.clone_origin(&["--depth", "1"]);
+        refused("shallow clone");
+    }
+
+    #[test]
+    fn a_pin_that_only_an_old_path_of_the_file_ever_held_is_kept() {
+        let history = History::new();
+        let git = |args: &[&str]| history.git(args);
+        git(&["checkout", "--quiet", "-b", "old", "main"]);
+        git(&["mv", PINS, "pins-of-old.json"]);
+        history.commit_at("pins-of-old.json", "never");
+        git(&["push", "--quiet", "origin", "old:refs/tags/v0"]);
+        git(&["mv", "pins-of-old.json", PINS]);
+        history.commit("current");
+        git(&["push", "--quiet", "origin", "old:refs/heads/main"]);
+        dx_testing::assert_success(&history.clean(&["--delete", "true"]));
+        let left = history.0.releases();
+        assert!(left.contains(&(name("never"), false)), "{left:?}");
+        assert!(!left.contains(&(name("closed"), false)), "{left:?}");
+    }
+
+    #[test]
+    fn a_pull_request_opened_during_the_deletion_keeps_what_it_pins() {
+        let history = History::new();
+        for (pull, tool) in [("9", "closed"), ("10", "never")] {
+            history.git(&["checkout", "--quiet", "-b", pull, "main"]);
+            history.commit(tool);
+            history.git(&[
+                "push",
+                "--quiet",
+                "origin",
+                &format!("{pull}:refs/pull/{pull}/head"),
+            ]);
+        }
+        write_file(
+            history.0.0.path(),
+            "meanwhile",
+            "printf '7\\n9\\n10\\n' > pulls\n",
+        );
+        let done = history.clean(&["--delete", "true"]);
+        dx_testing::assert_success(&done);
+        let stdout = String::from_utf8_lossy(&done.stdout);
+        assert!(
+            stdout.contains("kept, pinned since the list 1: "),
+            "{stdout}"
+        );
+        assert_eq!(history.deletes().len(), 2);
+    }
+
+    #[test]
+    fn a_deletion_stops_while_a_run_may_publish() {
+        const RUN: &str = "https://run/1";
+        let history = History::new();
+        let stopped = |deletes: usize| {
+            let done = history.clean(&["--delete", "true"]);
+            dx_testing::assert_exit_code(&done, 1);
+            let stderr = dx_testing::exit_codes::stderr(&done);
+            assert!(
+                stderr.contains(&format!("has not finished: {RUN}")),
+                "{stderr}"
+            );
+            assert_eq!(history.deletes().len(), deletes);
+        };
+        write_file(history.0.0.path(), "runs", RUN);
+        dx_testing::assert_success(&history.clean(&[]));
+        stopped(0);
+        write_file(history.0.0.path(), "runs", "");
+        write_file(
+            history.0.0.path(),
+            "meanwhile",
+            &format!("echo {RUN} > runs\n"),
+        );
+        stopped(2);
+    }
+
+    #[test]
+    fn a_deletion_that_github_tells_to_wait_fails_at_once() {
+        let history = History::new();
+        write_file(history.0.0.path(), "limited", "DELETE");
+        let done = history.clean(&["--delete", "true"]);
+        dx_testing::assert_exit_code(&done, 1);
+        assert_eq!(history.deletes().len(), 1);
+    }
+
+    #[test]
+    fn a_clean_that_fails_names_what_it_deleted() {
+        let history = History::new();
+        write_file(
+            history.0.0.path(),
+            "refused",
+            &format!("tags/{}", name("closed")),
+        );
+        let done = history.clean(&["--delete", "true"]);
+        dx_testing::assert_exit_code(&done, 1);
+        let stderr = dx_testing::exit_codes::stderr(&done);
+        assert!(
+            stderr.contains(&format!("{} failed, deleted ", name("closed"))),
+            "{stderr}"
+        );
     }
 
     #[test]

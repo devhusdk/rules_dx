@@ -57,7 +57,7 @@ pub fn parse(input: &str) -> Result<GemfileLock<'_>, Error> {
                     });
                 })
                 .is_some(),
-            (6, _) if in_specs => pinned(body).is_none(),
+            (6, _) if in_specs => is_dependency(body),
             _ => false,
         };
         if !is_read {
@@ -75,9 +75,18 @@ fn is_word(text: &str) -> bool {
     !text.is_empty() && !text.contains(|ch: char| ch.is_whitespace() || "():".contains(ch))
 }
 
-fn pinned(body: &str) -> Option<(&str, &str)> {
+fn split(body: &str) -> Option<(&str, &str)> {
     let (name, version) = body.strip_suffix(')')?.split_once(" (")?;
-    (is_word(name) && is_word(version)).then_some((name, version))
+    is_word(name).then_some((name, version))
+}
+
+fn pinned(body: &str) -> Option<(&str, &str)> {
+    split(body).filter(|(_, version)| is_word(version))
+}
+
+fn is_dependency(body: &str) -> bool {
+    is_word(body)
+        || split(body).is_some_and(|(_, wanted)| wanted.starts_with(['!', '<', '=', '>', '~']))
 }
 
 #[cfg(test)]
@@ -191,6 +200,10 @@ BUNDLED WITH
             ("    nokogiri (1.16.0)", "\tnokogiri (1.16.0)", 21),
             ("rubygems.org/\n  specs:\n", "rubygems.org/\n", 20),
             ("racc (>= 1.4, < 2.0)", "racc (1.4)", 22),
+            ("racc (>= 1.4, < 2.0)", "racc (1.4", 22),
+            ("racc (>= 1.4, < 2.0)", "racc 1.4)", 22),
+            ("racc (>= 1.4, < 2.0)", "racc (1.4 .0)", 22),
+            ("racc (>= 1.4, < 2.0)", "racc (>= 1.4", 22),
             ("      stringio", "        stringio", 23),
             ("  own!", "    own (0.1)", 32),
             ("   2.5.0", "   2.5.0\n   2.6.0", 54),

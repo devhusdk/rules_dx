@@ -2,6 +2,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
+load(":upstream_tests.bzl", "pins_upstream_tests")
 
 package(default_visibility = VIS_QUALITY)
 
@@ -19,7 +20,6 @@ python_library(
 python_binary(
     name = "update",
     srcs = ["update.py"],
-    data = ["pins.json"],
     main = "update.py",
 )
 
@@ -38,19 +38,7 @@ python_test(
     ],
 )
 
-python_test(
-    name = "pins_upstream_test",
-    size = "medium",
-    srcs = ["update.py"],
-    args = ["--verify-only"],
-    data = [
-        "lock.json",
-        "pins.json",
-    ],
-    main = "update.py",
-    runner = "plain",
-    tags = ["requires-network"],
-)
+pins_upstream_tests(name = "pins_upstream_test")
 
 exports_files(
     [
@@ -61,6 +49,7 @@ exports_files(
         exclude = [
             "extension.bzl",
             "metadata_tests.bzl",
+            "upstream_tests.bzl",
         ],
     ),
 )
@@ -91,6 +80,7 @@ real_source_target(
         "hub_render.bzl",
         "metadata_tests.bzl",
         "tool_repo.bzl",
+        "upstream_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = VIS_QUALITY + ["//tools/ci:__pkg__"],

@@ -1,7 +1,7 @@
 use crate::DepcheckError;
 use crate::consistency;
 use crate::dep_key::normalize_dep_key;
-use crate::ecosystem::{ansible, bicep, haskell, js, jvm, rust};
+use crate::ecosystem::{ansible, bicep, haskell, js, jvm, powershell, rust};
 use crate::usage;
 use alloc::collections::BTreeSet;
 use dx_ecosystems::{Ecosystem, Language};
@@ -60,6 +60,7 @@ pub fn declares_any(ecosystem: Ecosystem, manifest: &Path) -> Result<bool, Depch
         Ecosystem::Bicep => return bicep::declares(manifest),
         Ecosystem::Cargo => return rust::declares(manifest),
         Ecosystem::Maven => return jvm::declares(manifest),
+        Ecosystem::PowerShell => return powershell::declares(manifest),
         Ecosystem::Ansible if ansible::declares_roles(manifest)? => return Ok(true),
         _ => {}
     }
@@ -72,7 +73,7 @@ pub fn declares_any(ecosystem: Ecosystem, manifest: &Path) -> Result<bool, Depch
         let deps = consistency::load_manifest(language, manifest)?;
         if deps.iter().any(|(name, dep)| match ecosystem {
             Ecosystem::Npm => !dep.peer && !js::is_local(&dep.spec),
-            Ecosystem::Cabal => name != haskell::COMPILER_PACKAGE,
+            Ecosystem::Cabal => !haskell::ships_with_ghc(name),
             _ => !dep.peer,
         }) {
             return Ok(true);

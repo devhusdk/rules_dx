@@ -1004,3 +1004,53 @@ real_source_target(
     aspect_hints = [":target_ruff_config"],
     python_srcs = ["clean.py"],
 )
+
+dx_tool_config(
+    name = "biome_source_config",
+    src = "checked_config/biome.json",
+    tool = "biome",
+)
+
+dx_tool_config(
+    name = "renamed_biome_config",
+    src = "config_source/strict.json",
+    tool = "biome",
+)
+
+dx_tool_config(
+    name = "renamed_biome_config_with_data",
+    src = "config_source/strict.json",
+    data = ["config_source/biome.json"],
+    tool = "biome",
+)
+
+config_setting(
+    name = "uses_shared_policy",
+    flag_values = {"//config:workspace": ":shared_policy"},
+)
+
+real_source_target(
+    name = "config_is_source",
+    aspect_hints = [":biome_source_config"],
+    json_srcs = ["checked_config/biome.json"],
+)
+
+real_source_target(
+    name = "config_over_source",
+    aspect_hints = select({
+        ":uses_shared_policy": [":renamed_biome_config"],
+        "//conditions:default": [],
+    }),
+    json_srcs = ["config_source/biome.json"],
+    tags = ["manual"],
+)
+
+real_source_target(
+    name = "config_over_its_data",
+    aspect_hints = select({
+        ":uses_shared_policy": [":renamed_biome_config_with_data"],
+        "//conditions:default": [],
+    }),
+    json_srcs = ["clean.json"],
+    tags = ["manual"],
+)

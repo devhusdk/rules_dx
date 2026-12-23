@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const target = process.argv[2];
+const [, , target] = process.argv;
 if (!target) {
 	process.stderr.write("usage: bench_driver.mjs <bench module>\n");
 	process.exit(2);
@@ -21,7 +21,7 @@ await bench.run();
 
 const results = [];
 for (const task of bench.tasks) {
-	const result = task.result;
+	const { result } = task;
 	if (result?.state !== "completed") {
 		process.stderr.write(
 			`benchmark ${task.name} did not complete: ${result?.state}\n`,

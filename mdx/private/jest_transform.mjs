@@ -12,7 +12,7 @@ async function processAsync(src, filename, options) {
 		{ value: src, path: filename },
 		{ SourceMapGenerator, development: false, jsxImportSource: "preact" },
 	);
-	const map = file.map;
+	const { map } = file;
 	map.sources = [filename];
 	map.sourcesContent = [src];
 	return { code: String(file.value), map };

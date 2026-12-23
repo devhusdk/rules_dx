@@ -3,6 +3,8 @@ import { isAbsolute, relative } from "node:path";
 import { inspect } from "node:util";
 import * as td from "typedoc";
 
+const AFTER_CONFIG_FILES = 300;
+
 const ExitCodes = {
   Ok: 0,
   OptionError: 1,
@@ -118,7 +120,7 @@ async function main() {
     app = await td.Application.bootstrap({}, [
       new td.ArgumentsReader(0),
       new FilteredTSConfigReader(),
-      new td.ArgumentsReader(300).ignoreErrors(),
+      new td.ArgumentsReader(AFTER_CONFIG_FILES).ignoreErrors(),
     ]);
     const exitCode = await run(app);
     const { errorCount, warningCount } = app.logger;

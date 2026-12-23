@@ -1,6 +1,7 @@
 use super::{fix, plan, run_plan, running, stage, step, temp};
+use crate::engine::execute_on;
 use crate::schema::FILES;
-use crate::{execute, spawn};
+use crate::{Os, execute, spawn};
 use core::time::Duration;
 use dx_testing::fake_tool;
 use std::ffi::OsString;
@@ -147,6 +148,44 @@ fn a_hung_tool_times_out() {
 }
 
 #[test]
+fn an_argv_over_the_windows_limit_is_refused_before_the_tool_starts() {
+    for (os, limit, starts) in [
+        (Os::Windows, Some(8), false),
+        (Os::Windows, Some(32_000), true),
+        (Os::Windows, None, true),
+        (Os::Linux, Some(8), true),
+        (Os::Macos, Some(8), true),
+    ] {
+        let root = temp("argv_limit");
+        let marker = root.join("started");
+        let mut only = stage(&["a.toml"], None);
+        let mut long = running(vec![
+            fake_tool(),
+            "copy".to_owned(),
+            FILES.to_owned(),
+            marker.to_str().expect("utf8").to_owned(),
+        ]);
+        long.argv_limit = limit;
+        only.checks = vec![step(long)];
+        let planned = plan(&root, &[("a.toml", "A")], vec![only]);
+        let got = execute_on(os, &planned, &root, &root, dx_test_wait::time_left(), None);
+        assert_eq!(marker.exists(), starts, "{os:?} {limit:?}");
+        match got {
+            Ok(_) => assert!(starts, "{os:?} {limit:?}"),
+            Err(err) => {
+                assert!(!starts, "{os:?} {limit:?}: {}", err.0);
+                assert!(
+                    err.0
+                        .starts_with("fake: selection too large for one fake spawn: "),
+                    "{}",
+                    err.0
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn a_failed_run_leaves_no_scratch_behind() {
     let root = temp("leak");
     let parent = root.join("parent");
@@ -170,4 +209,35 @@ fn a_timeout_kills_the_grandchild_that_holds_stdout_open() {
         .collect();
     let err = { spawn::run(&argv, &root, &env, Duration::from_millis(200)).expect_err("timeout") };
     assert_eq!(err.kind(), ErrorKind::TimedOut);
+}
+
+#[test]
+fn a_program_that_does_not_exist_fails_the_stage() {
+    let root = temp("missing_program");
+    let program = root.join("absent-tool");
+    let mut only = stage(&["a.toml"], None);
+    only.checks = vec![step(running(vec![
+        program.to_str().expect("utf8").to_owned(),
+        FILES.to_owned(),
+    ]))];
+    let planned = plan(&root, &[("a.toml", "A")], vec![only]);
+    let err = execute(&planned, &root, &root, dx_test_wait::time_left(), None)
+        .expect_err("missing program");
+    assert!(err.0.starts_with("fake: spawn: "), "{}", err.0);
+}
+
+#[test]
+fn a_tool_file_that_is_also_a_source_holds_the_text_of_the_round() {
+    let root = temp("config_source");
+    let config = root.join("cfg.toml");
+    fs::write(&config, "low").expect("config");
+    let mut only = stage(&["cfg.toml"], Some(fix("upper", 24_000)));
+    only.tool_files = vec![(
+        "cfg.toml".to_owned(),
+        config.to_str().expect("utf8").to_owned(),
+    )];
+    let capture = run_plan(&root, &plan(&root, &[("cfg.toml", "low")], vec![only]));
+    let codes: Vec<Option<i32>> = capture.runs.iter().map(|run| run.code).collect();
+    assert_eq!(capture.changed["cfg.toml"], "LOW");
+    assert_eq!(codes, [Some(1i32), Some(0i32)]);
 }

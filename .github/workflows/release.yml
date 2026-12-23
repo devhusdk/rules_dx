@@ -45,8 +45,8 @@ jobs:
     uses: ./.github/workflows/release-tools.yml
 
   prebuilt:
-    name: prebuilt (${{ matrix.platform }})
-    timeout-minutes: 180
+    name: prebuilt (${{ matrix.platform }}, ${{ matrix.build }})
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
@@ -54,6 +54,7 @@ jobs:
       fail-fast: false
       matrix:
         platform: ${{ fromJSON('["linux_x86_64","linux_arm64","macos_arm64","macos_x86_64","windows_x86_64","windows_arm64"]') }}
+        build: [first, second]
     runs-on: ${{ fromJSON('{"linux_x86_64":"ubuntu-latest","linux_arm64":"ubuntu-24.04-arm","macos_arm64":"macos-15","macos_x86_64":"macos-15-intel","windows_x86_64":"windows-latest","windows_arm64":"windows-11-arm"}')[matrix.platform] }}
     permissions:
       contents: read
@@ -68,8 +69,8 @@ jobs:
           local-repo-contents-cache: false
       - name: Rebuild the prebuilt tools of this host from scratch and stage their assets
         env:
-          BAZEL_CONFIG: ""
-        run: bash tools/prebuilt/build.sh "$RUNNER_TEMP/dx-prebuilt"
+          BUILD: ${{ matrix.build }}
+        run: bash tools/prebuilt/build.sh "$BUILD" "$RUNNER_TEMP/dx-prebuilt"
       - name: Report the background disk cleanup without failing the build
         if: ${{ !cancelled() }}
         uses: ./.github/actions/free-disk-report
@@ -77,7 +78,7 @@ jobs:
           on-failure: warning
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: prebuilt-rebuild-${{ matrix.platform }}
+          name: prebuilt-${{ matrix.build }}-${{ matrix.platform }}
           path: ${{ runner.temp }}/dx-prebuilt
           if-no-files-found: error
 
@@ -98,11 +99,18 @@ jobs:
           local-repo-contents-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: prebuilt-rebuild-*
+          pattern: prebuilt-first-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
           merge-multiple: true
           path: ${{ runner.temp }}/dx-prebuilt
-      - name: Check the rebuilt binaries against cli/prebuilt/prebuilt.json and list them for the attestation
-        run: bash tools/prebuilt/release.sh verify --assets "$RUNNER_TEMP/dx-prebuilt" --manifest "$RUNNER_TEMP/dx-prebuilt-sha256sums.txt"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: prebuilt-second-{linux_x86_64,linux_arm64,macos_arm64,macos_x86_64,windows_x86_64,windows_arm64}
+          merge-multiple: true
+          path: ${{ runner.temp }}/dx-prebuilt-second
+      - name: Compare both rebuilds, check them against cli/prebuilt/prebuilt.json and the public releases, and list the binaries for the attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/prebuilt/release.sh verify --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --manifest "$RUNNER_TEMP/dx-prebuilt-sha256sums.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dx-prebuilt-sha256sums

@@ -183,12 +183,7 @@ fn upgrade_moves_an_older_pin_to_this_dx() {
     ];
     let module_file = root.join("MODULE.bazel");
     let module = read(&module_file);
-    let built = module
-        .split("bazel_dep(name = \"rules_dx\", version = \"")
-        .nth(1)
-        .and_then(|rest| rest.split('"').next())
-        .expect("MODULE.bazel pins rules_dx")
-        .to_owned();
+    let built = pinned_version(&root);
     let older = "0.0.0-older";
     write(&module_file, module.replace(&built, older));
     let check = dx_with_env(&root, &home, &["upgrade", "--to", &built], &env);
@@ -328,4 +323,176 @@ fn init_is_idempotent_beside_the_manifest_of_one_language() {
     ] {
         assert_init_is_idempotent_beside(name, text);
     }
+}
+
+const MIRROR: &str = "common --registry=file:///mirror\n";
+const PRIVATE: &str = "common --registry=file:///private\n";
+const USER_IMPORT: &str = "try-import %workspace%/user.bazelrc\n";
+const GENERATE: &[&str] = &["generate", "--apply"];
+
+fn dx_logged(root: &Path, home: &Path, words: &[&str]) -> (Out, String) {
+    let log = home.join("bazel.log");
+    write(&log, "");
+    let log_path = log.display().to_string();
+    let env = [("BAZEL_TEST", ""), ("DX_FAKE_BAZEL_LOG", log_path.as_str())];
+    let out = dx_with_env(root, home, words, &env);
+    (out, read(&log))
+}
+
+fn without_dx_state(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut files = snapshot(root);
+    files.retain(|path, _| !path.starts_with(".cache/dx") && path != Path::new(".dx/bazelrc"));
+    files
+}
+
+fn locked_module(root: &Path) {
+    write(&root.join("MODULE.bazel"), "module(name = \"app\")\n");
+    write(&root.join("BUILD.bazel"), "");
+    write(&root.join("MODULE.bazel.lock"), "{}\n");
+}
+
+fn pinned_version(root: &Path) -> String {
+    read(&root.join("MODULE.bazel"))
+        .split("bazel_dep(name = \"rules_dx\", version = \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("MODULE.bazel pins rules_dx")
+        .to_owned()
+}
+
+#[test]
+fn a_registry_of_one_machine_stops_dx_before_bazel_runs() {
+    let config = "common:m --registry=file:///mirror\n";
+    let with_config: &[&str] = &["generate", "--apply", "--", "--config=m"];
+    for (name, home_rc, workspace_rc, user_rc, words, in_home) in [
+        ("lock", MIRROR, "", "", &["lock"][..], true),
+        ("generate", MIRROR, "", "", GENERATE, true),
+        ("config", config, "", "", with_config, true),
+        ("user", "", USER_IMPORT, MIRROR, GENERATE, false),
+        ("user-lock", "", USER_IMPORT, MIRROR, &["lock"][..], false),
+    ] {
+        let (_guard, root, home) = setup(&format!("adopt-registry-{name}"));
+        locked_module(&root);
+        write(&root.join(".bazelrc"), workspace_rc);
+        write(&root.join("user.bazelrc"), user_rc);
+        write(&home.join(".bazelrc"), home_rc);
+        let before = without_dx_state(&root);
+        let (out, calls) = dx_logged(&root, &home, words);
+        assert_eq!(out.code, 1i32, "{name}: {}", out.stderr);
+        assert_eq!(calls, "", "{name}");
+        let named = if in_home {
+            home.join(".bazelrc")
+        } else {
+            root.join("user.bazelrc")
+        };
+        let line = format!("{}:1", named.display());
+        assert!(out.stderr.contains(&line), "{name}: {}", out.stderr);
+        assert!(!out.stderr.contains("file:///"), "{name}: {}", out.stderr);
+        assert_eq!(before, without_dx_state(&root), "{name}");
+    }
+}
+
+#[test]
+fn a_registry_in_an_imported_file_stops_dx_only_when_git_ignores_the_file() {
+    for (name, ignored) in [("shared", ""), ("ignored", "local.bazelrc\n")] {
+        let (_guard, root, home) = setup(&format!("adopt-registry-git-{name}"));
+        locked_module(&root);
+        dx_test_git::init_main(&root, &home);
+        write(&root.join(".gitignore"), ignored);
+        write(&root.join(".bazelrc"), "import %workspace%/local.bazelrc\n");
+        write(&root.join("local.bazelrc"), PRIVATE);
+        let bin = home.parent().expect("base").join("fake-bin");
+        let path = dx_test_git::path_with_git([bin]);
+        let path_text = path.to_str().expect("utf-8 PATH");
+        let env = [("BAZEL_TEST", ""), ("PATH", path_text)];
+        let out = dx_with_env(&root, &home, &["lock"], &env);
+        let line = format!("{}:1", root.join("local.bazelrc").display());
+        let stops = !ignored.is_empty();
+        assert_eq!(out.code, i32::from(stops), "{name}: {}", out.stderr);
+        assert_eq!(out.stderr.contains(&line), stops, "{name}: {}", out.stderr);
+    }
+}
+
+#[test]
+fn init_works_in_a_folder_that_an_outer_repository_ignores() {
+    let (_guard, root, home) = setup("adopt-ignored-workspace");
+    let base = home.parent().expect("base");
+    dx_test_git::init_main(base, &home);
+    write(&base.join(".gitignore"), "/app/\n");
+    let path = dx_test_git::path_with_git([base.join("fake-bin")]);
+    let path_text = path.to_str().expect("utf-8 PATH");
+    let ceiling = base.parent().and_then(Path::to_str).expect("utf-8 base");
+    let env = [
+        ("BAZEL_TEST", ""),
+        ("GIT_CEILING_DIRECTORIES", ceiling),
+        ("PATH", path_text),
+    ];
+    let out = dx_with_env(&root, &home, &["init", "--apply"], &env);
+    assert_eq!(out.code, 0i32, "{}", out.stderr);
+}
+
+#[test]
+fn a_registry_of_the_workspace_keeps_the_lock_refreshing() {
+    for (name, words) in [("lock", &["lock"][..]), ("generate", GENERATE)] {
+        let (_guard, root, home) = setup(&format!("adopt-private-{name}"));
+        locked_module(&root);
+        write(&root.join(".bazelrc"), PRIVATE);
+        write(&home.join(".bazelrc"), MIRROR);
+        let (out, calls) = dx_logged(&root, &home, words);
+        assert!(
+            calls.contains("--lockfile_mode=update"),
+            "{name}: {}",
+            out.stderr
+        );
+        assert_eq!(read(&root.join(".bazelrc")), PRIVATE, "{name}");
+    }
+}
+
+#[test]
+fn an_upgrade_to_the_same_version_stops_before_it_refreshes_files() {
+    let (_guard, root, home) = setup("adopt-registry-upgrade");
+    init(&root, &home);
+    let version = pinned_version(&root);
+    write(&root.join("MODULE.bazel.lock"), "{}\n");
+    write(&root.join(".bazelrc"), "");
+    write(&home.join(".bazelrc"), MIRROR);
+    let words = ["upgrade", "--to", version.as_str(), "--apply"];
+    let (out, calls) = dx_logged(&root, &home, &words);
+    assert_eq!(out.code, 1i32, "{}", out.stderr);
+    let line = format!("{}:1", home.join(".bazelrc").display());
+    assert!(out.stderr.contains(&line), "{}", out.stderr);
+    assert_eq!(calls, "");
+    assert_eq!(read(&root.join(".bazelrc")), "");
+    assert_eq!(read(&root.join("MODULE.bazel.lock")), "{}\n");
+}
+
+#[test]
+fn init_beside_a_home_registry_lists_the_central_one_and_refreshes_the_lock() {
+    let (_guard, root, home) = setup("adopt-registry-init");
+    init(&root, &home);
+    let pin = read(&root.join(".bazelversion"));
+    let (_other, repo, _) = setup("adopt-registry-init-old");
+    locked_module(&repo);
+    write(&repo.join(".bazelversion"), "devhusdk/9.0.0-dx1\n");
+    write(&home.join(".bazelrc"), MIRROR);
+    let (out, calls) = dx_logged(&repo, &home, &["init", "--apply"]);
+    assert_eq!(out.code, 0i32, "{}", out.stderr);
+    assert_eq!(read(&repo.join(".bazelversion")), pin);
+    assert!(calls.contains("--lockfile_mode=update"), "{calls}");
+    let rc = read(&repo.join(".bazelrc"));
+    assert!(
+        rc.contains("common --registry=https://bcr.bazel.build\n"),
+        "{rc}"
+    );
+}
+
+#[test]
+fn init_keeps_the_registries_of_a_repo_that_lists_its_own() {
+    let (_guard, root, home) = setup("adopt-registry-init-private");
+    locked_module(&root);
+    write(&root.join(".bazelrc"), PRIVATE);
+    init(&root, &home);
+    let rc = read(&root.join(".bazelrc"));
+    assert_eq!(rc.matches("--registry").count(), 1, "{rc}");
+    assert!(rc.contains(PRIVATE), "{rc}");
 }

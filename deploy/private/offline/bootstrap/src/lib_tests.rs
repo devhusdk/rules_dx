@@ -219,8 +219,7 @@ fn a_launcher_that_cannot_be_copied_is_reported() {
 fn a_bundle_without_a_manifest_is_refused() {
     let (root, options) = bundle_with_launcher("dx-bootstrap-nomanifest-", b"launcher");
     fs::remove_file(root.path().join("bazelisk").join("SHA256SUMS")).expect("remove manifest");
-    let manifest = fs::canonicalize(root.path())
-        .expect("root")
+    let manifest = dx_path::without_verbatim(&fs::canonicalize(root.path()).expect("root"))
         .join("bazelisk")
         .join("SHA256SUMS");
     assert_eq!(

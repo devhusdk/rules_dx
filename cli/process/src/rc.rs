@@ -5,11 +5,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use crate::remote_cache::{RemoteCache, RemoteState};
-use crate::{DiskSpace, WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
+use crate::{BazelHead, DiskSpace, WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 
 use dx_error::stdio;
 use dx_path::host::Os;
-use dx_rc::{flag_value, import_path, sets_flag, unquote};
+use dx_rc::{REGISTRY_FLAG, flag_value, import_path, sets_flag, unquote};
 use std::env;
 use std::fs;
 use std::io::Error;
@@ -1031,16 +1031,93 @@ pub fn downloader_config(
 ) -> Option<PathBuf> {
     let lines = dx_rc::load_rc(env_get, workspace, read_file, read_user_rc, startup_options);
     let effective = dx_rc::effective_options(&lines, "run", options);
-    let mut last = None;
-    for (index, token) in effective.iter().enumerate() {
-        let next = effective.get(index.saturating_add(1)).map(String::as_str);
-        if let Some(value) = flag_value(token, next, "--downloader_config") {
-            last = Some(value);
-        }
-    }
-    last.map(unquote)
+    last_value(&effective, "--downloader_config")
         .filter(|value| !value.is_empty())
         .map(|value| import_path(value, workspace))
+}
+
+fn last_value<'options>(options: &'options [String], flag: &str) -> Option<&'options str> {
+    options
+        .iter()
+        .enumerate()
+        .filter_map(|(index, option)| {
+            let next = options.get(index.saturating_add(1)).map(String::as_str);
+            flag_value(option, next, flag)
+        })
+        .next_back()
+        .map(unquote)
+}
+
+fn registries(lines: &[dx_rc::Line], verb: &str, flags: &[String]) -> Vec<String> {
+    let options = dx_rc::effective_options(lines, verb, flags);
+    options
+        .iter()
+        .enumerate()
+        .filter_map(|(index, option)| {
+            let next = options.get(index.saturating_add(1)).map(String::as_str);
+            flag_value(option, next, REGISTRY_FLAG).map(|url| unquote(url).to_owned())
+        })
+        .collect()
+}
+
+#[must_use]
+#[inline]
+pub fn outside_registry(
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    git_ignores: &dyn Fn(&Path) -> bool,
+    head: &BazelHead,
+    verb: &str,
+) -> Option<String> {
+    let every = dx_rc::load_rc(env_get, workspace, read_file, true, &head.startup);
+    let used = registries(&every, verb, &head.options);
+    if used.is_empty() {
+        return None;
+    }
+    let own = dx_rc::own_rc(workspace, read_file, git_ignores);
+    let wanted = registries(&own, verb, &[]);
+    if used == wanted || (!wanted.is_empty() && used.starts_with(&wanted)) {
+        return None;
+    }
+    let own_files: HashSet<&Path> = own.iter().map(dx_rc::Line::source).collect();
+    let adds_registry = |index: usize| {
+        let mut others = every.clone();
+        drop(others.remove(index));
+        registries(&others, verb, &head.options) != used
+    };
+    let line = every
+        .iter()
+        .enumerate()
+        .filter(|entry| !own_files.contains(entry.1.source()) && adds_registry(entry.0))
+        .map(|entry| entry.1)
+        .min_by_key(|line| {
+            !line
+                .tokens()
+                .iter()
+                .any(|token| sets_flag(token, REGISTRY_FLAG))
+        });
+    Some(line.map_or_else(
+        || "the command line".to_owned(),
+        |found| format!("{}:{}", found.source().display(), found.number()),
+    ))
+}
+
+#[must_use]
+#[inline]
+pub fn creates_lock(
+    env_get: &dyn Fn(&str) -> Option<String>,
+    workspace: &Path,
+    read_file: &dyn Fn(&Path) -> Option<String>,
+    head: &BazelHead,
+    verb: &str,
+) -> bool {
+    let lines = dx_rc::load_rc(env_get, workspace, read_file, true, &head.startup);
+    let options = dx_rc::effective_options(&lines, verb, &head.options);
+    !matches!(
+        last_value(&options, "--lockfile_mode"),
+        Some("off" | "error")
+    )
 }
 
 const OVERRIDE_FLAGS: [&str; 3] = [
@@ -1072,7 +1149,7 @@ pub fn resolution_paths(
                 return None;
             }
             let next = tokens.get(index.saturating_add(1)).map(String::as_str);
-            if flag_value(token, next, "--registry")
+            if flag_value(token, next, REGISTRY_FLAG)
                 .is_some_and(|url| unquote(url).starts_with("file:"))
             {
                 return None;

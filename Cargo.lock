@@ -1673,6 +1673,7 @@ version = "0.0.0"
 dependencies = [
  "cargo-lock",
  "chrono",
+ "globset",
  "jsonschema",
  "mvn_version",
  "nodejs-semver",
@@ -4614,7 +4615,6 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
- "tempfile",
  "thiserror 2.0.20",
 ]
 

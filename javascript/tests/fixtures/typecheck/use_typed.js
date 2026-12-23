@@ -1,3 +1,3 @@
 import { parse } from "./typed.js";
 
-export const parsed = parse(42);
+export const parsed = parse(10);

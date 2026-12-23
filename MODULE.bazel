@@ -82,6 +82,7 @@ rules_rust.patch(
         "//patches/rules_rust:registered_toolchains_lazy.patch",
         "//patches/rules_rust:staticlib_user_link_flags.patch",
         "//patches/rules_rust:linkopts_path_mapping.patch",
+        "//patches/rules_rust:clippy_config_remap.patch",
     ],
     strip = 1,
 )
@@ -642,6 +643,7 @@ single_version_override(
     patches = [
         "//patches/rules_java:cc_common_bzl_library.patch",
         "//patches/rules_java:registered_toolchains_lazy.patch",
+        "//patches/rules_java:jdk25_without_jmods.patch",
     ],
     version = "10.0.0",
 )
@@ -1774,6 +1776,7 @@ dx_pins.archive(
         "//patches/rules_julia:fixed_working_directory.patch",
         "//patches/rules_julia:package_extensions.patch",
         "//patches/rules_julia:package_cpu_target.patch",
+        "//patches/rules_julia:runtime_directories.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -2453,6 +2456,7 @@ single_version_override(
         "//patches/rules_dart:summary_analyzer_json.patch",
         "//patches/rules_dart:vm_service_snapshot.patch",
         "//patches/rules_dart:fetch_library_dependencies_in_parallel.patch",
+        "//patches/rules_dart:fetch_pubspec_reader_inputs_in_parallel.patch",
     ],
     version = "0.12.1",
 )
@@ -3091,6 +3095,7 @@ single_version_override(
         "//patches/rules_py:default_python_version.patch",
         "//patches/rules_py:registered_toolchains_lazy.patch",
         "//patches/rules_py:wheel_platform_floors.patch",
+        "//patches/rules_py:stdlib_bytecode.patch",
     ],
     version = "2.0.0-rc1",
 )
@@ -3381,6 +3386,18 @@ sdist_cargo_vendor.crates(
     package = "rpds-py",
 )
 use_repo(sdist_cargo_vendor, "dx_rust_sdist_crates")
+
+_used_interpreter = use_repo_rule("//python/tests:stdlib_bytecode_repo.bzl", "used_interpreter")
+
+_used_interpreter(
+    name = "dx_used_python",
+    dev_dependency = True,
+    imported = [
+        "dbm/ndbm.py",
+        "turtle.py",
+    ],
+    interpreter = "@python_x86_64_unknown_linux_gnu//:BUILD.bazel",
+)
 
 toolchains = use_extension("@rules_rs//rs/toolchains:module_extension.bzl", "toolchains")
 toolchains.toolchain(

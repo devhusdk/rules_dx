@@ -12,7 +12,7 @@ load("//julia/private/quality:julia.bzl", "jet_project_line", "jet_source_line")
 load("//julia/private/runtime:defs.bzl", "SOURCE_EXEC_COMPATIBLE_WITH", "source_exec_compatible_with")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
-load(":defs_tests.bzl", "julia_wrapper_contract_tests")
+load(":defs_tests.bzl", "julia_shared_directories_test", "julia_wrapper_contract_tests")
 load(":precompile_tests.bzl", "julia_depots", "julia_precompile_cpu_target_test")
 load(":resolved_toolchain.bzl", "resolved_source_julia_toolchain")
 
@@ -182,6 +182,11 @@ starlark_test(
         ),
     ],
     mode = "unit",
+)
+
+julia_shared_directories_test(
+    name = "shared_directories_test",
+    target = "//julia/private/runtime:source_julia",
 )
 
 resolved_source_julia_toolchain(

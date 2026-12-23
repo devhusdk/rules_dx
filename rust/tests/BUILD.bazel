@@ -424,6 +424,23 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
+rust_test(
+    name = "clippy_config_remap_test",
+    size = "small",
+    srcs = ["clippy_config_remap_test.rs"],
+    crate_root = "clippy_config_remap_test.rs",
+    data = [
+        "@rules_rust//rust/toolchain:current_clippy_toolchain",
+        "@rules_rust//util/process_wrapper",
+    ],
+    env = {
+        "CLIPPY_DRIVER": "$(CLIPPY_DRIVER_RLOCATIONPATH)",
+        "PROCESS_WRAPPER": "$(rlocationpath @rules_rust//util/process_wrapper)",
+    },
+    toolchains = ["@rules_rust//rust/toolchain:current_clippy_toolchain"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
 test_suite(
     name = "fixture_tests",
     testonly = True,

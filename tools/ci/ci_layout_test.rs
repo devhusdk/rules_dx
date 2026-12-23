@@ -9,13 +9,8 @@ mod tests {
     const ROUND: &str = ".github/workflows/tested-merge-round.yml";
     const EXPECTED: &[&str] = &[
         ".github/workflows/ci.yml:check",
-        ".github/workflows/ci.yml:check-update",
         ".github/workflows/docs.yml:docs",
-        ".github/workflows/prebuilt.yml:app",
-        ".github/workflows/prebuilt.yml:build",
-        ".github/workflows/prebuilt.yml:prune",
-        ".github/workflows/prebuilt.yml:publish",
-        ".github/workflows/prebuilt.yml:upload",
+        ".github/workflows/prebuilt-pins.yml:attested",
     ];
 
     fn runs_on_changes(triggers: &Value) -> bool {
@@ -35,7 +30,7 @@ mod tests {
     }
 
     #[test]
-    fn changes_run_the_check_the_docs_and_the_prebuilt_jobs() {
+    fn changes_run_only_the_check_the_docs_and_the_check_of_the_prebuilt_pins() {
         let mut found = Vec::new();
         for (path, document) in ci_workflow::all().expect("workflows parse") {
             let triggers = ci_workflow::triggers(&path).expect("workflow has triggers");
@@ -284,7 +279,7 @@ mod tests {
     }
 
     #[test]
-    fn a_branch_of_an_update_gets_the_whole_check_with_a_token_that_only_reads() {
+    fn every_change_gets_the_one_check_with_a_token_that_only_reads() {
         let document = ci_workflow::document(".github/workflows/ci.yml").expect("ci.yml parses");
         let jobs = ci_workflow::jobs_of(&document);
         let started = |action: &str, head: &str, reference: &str| -> Vec<(&str, u8)> {
@@ -301,29 +296,13 @@ mod tests {
                 })
                 .collect()
         };
-        for branch in ["dx-update/tool", "locks/refresh"] {
-            for (head, reference) in [(branch, "7/merge"), ("", branch)] {
-                assert_eq!(
-                    started("synchronize", head, reference),
-                    [("check-update", 1)],
-                    "{branch}"
-                );
+        for branch in ["dx-update/tool", "locks/refresh", "fix"] {
+            for (action, head, reference) in [("synchronize", branch, "7/merge"), ("", "", branch)]
+            {
+                assert_eq!(started(action, head, reference), [("check", 1)], "{branch}");
             }
             assert_eq!(started("closed", branch, "7/merge"), []);
         }
-        for (head, reference) in [("fix", "7/merge"), ("", "main"), ("", "locks/other")] {
-            assert_eq!(started("", head, reference), [("check", 2)], "{reference}");
-        }
-        assert_eq!(started("closed", "fix", "7/merge"), []);
-        let shared = |name: &str| -> Value {
-            let mut job = ci_workflow::job(".github/workflows/ci.yml", name).expect("a job");
-            let fields = job.as_object_mut().expect("a mapping");
-            for own in ["if", "permissions"] {
-                drop(fields.remove(own).expect("a field of its own"));
-            }
-            job
-        };
-        assert_eq!(shared("check-update"), shared("check"));
     }
 
     #[test]
@@ -355,6 +334,194 @@ mod tests {
             Value::Array(ref items) => items.iter().any(names_app_secret),
             Value::Object(ref fields) => fields.values().any(names_app_secret),
             Value::Null | Value::Bool(_) | Value::Number(_) => false,
+        }
+    }
+
+    #[test]
+    fn no_prebuilt_job_runs_code_of_the_branch_where_it_can_read_the_app_key() {
+        const PATH: &str = ".github/workflows/prebuilt.yml";
+        let document = ci_workflow::document(PATH).expect("workflow parses");
+        assert!(!names_app_secret(&document["env"]));
+        let mut on_branch = 0;
+        let mut with_key = 0;
+        for (job, body) in ci_workflow::jobs_of(&document) {
+            let steps = ci_workflow::steps_of(body);
+            let refs: Vec<&Value> = steps
+                .iter()
+                .map(|step| &step["with"])
+                .filter(|with| with.get("ref").is_some())
+                .collect();
+            if refs.iter().any(|with| with.get("path").is_none()) {
+                on_branch += 1;
+                assert!(!names_app_secret(body), "{job} can read the App's key");
+                assert!(body.get("environment").is_none(), "{job}");
+            }
+            if !names_app_secret(body) {
+                continue;
+            }
+            with_key += 1;
+            assert_eq!(body["environment"], "update-app", "{job}");
+            for with in refs {
+                let path = text_at(with, "/path");
+                for step in steps {
+                    let runs_there = ["/uses", "/working-directory"].iter().any(|key| {
+                        step.pointer(key)
+                            .and_then(Value::as_str)
+                            .is_some_and(|at| at.trim_start_matches("./").starts_with(path))
+                    });
+                    assert!(!runs_there, "{job} runs code of the branch: {step}");
+                }
+            }
+        }
+        assert!(on_branch > 0, "no job builds the branch");
+        assert!(with_key > 0, "no job holds the App's key");
+    }
+
+    #[test]
+    fn the_prebuilt_files_are_attested_before_they_are_public_by_a_job_that_runs_no_code() {
+        const PATH: &str = ".github/workflows/prebuilt.yml";
+        let document = ci_workflow::document(PATH).expect("workflow parses");
+        let mut signers = Vec::new();
+        for (job, body) in ci_workflow::jobs_of(&document) {
+            if granted(&document, body)["id-token"] != "write" {
+                continue;
+            }
+            for step in ci_workflow::steps_of(body) {
+                let uses = text_at(step, "/uses");
+                assert!(
+                    ["actions/attest@", "actions/download-artifact@"]
+                        .iter()
+                        .any(|action| uses.starts_with(action)),
+                    "{job}: {step}"
+                );
+            }
+            signers.push(job);
+        }
+        assert_eq!(signers, ["attest"]);
+        let needs = &document["jobs"]["publish"]["needs"];
+        assert!(
+            needs
+                .as_array()
+                .is_some_and(|needs| needs.contains(&Value::from("attest")))
+        );
+    }
+
+    #[test]
+    fn the_digests_that_are_attested_come_only_from_a_job_that_runs_the_code_of_main() {
+        const PATH: &str = ".github/workflows/prebuilt.yml";
+        let attest = ci_workflow::job(PATH, "attest").expect("attest job");
+        let ids: Vec<&Value> = ci_workflow::steps_of(&attest)
+            .iter()
+            .filter(|step| text_at(step, "/uses").starts_with("actions/download-artifact@"))
+            .map(|step| &step["with"]["artifact-ids"])
+            .collect();
+        assert_eq!(ids, ["${{ needs.check.outputs.sums }}"]);
+        let check = ci_workflow::job(PATH, "check").expect("check job");
+        assert_eq!(
+            check["outputs"]["sums"],
+            "${{ steps.sums.outputs.artifact-id }}"
+        );
+        let steps = ci_workflow::steps_of(&check);
+        let upload = steps
+            .iter()
+            .find(|step| step["id"] == "sums")
+            .expect("the step that uploads the digests");
+        assert!(text_at(upload, "/uses").starts_with("actions/upload-artifact@"));
+        let checkouts: Vec<&Value> = steps
+            .iter()
+            .filter(|step| {
+                step["uses"]
+                    .as_str()
+                    .is_some_and(|uses| uses.starts_with("actions/checkout@"))
+            })
+            .collect();
+        assert_eq!(checkouts.len(), 1);
+        assert!(checkouts[0]["with"].get("ref").is_none());
+    }
+
+    #[test]
+    fn the_prebuilt_cleanup_holds_the_app_key_only_when_it_is_told_to_delete() {
+        const PATH: &str = ".github/workflows/prebuilt-clean.yml";
+        let triggers = ci_workflow::triggers(PATH).expect("workflow has triggers");
+        assert_eq!(
+            triggers["workflow_dispatch"]["inputs"]["delete"]["default"],
+            false
+        );
+        let job = ci_workflow::job(PATH, "clean").expect("clean job");
+        assert_eq!(job["environment"], "update-app");
+        let keyed: Vec<&Value> = ci_workflow::steps_of(&job)
+            .iter()
+            .filter(|step| names_app_secret(step))
+            .collect();
+        assert_eq!(keyed.len(), 1);
+        let publish =
+            ci_workflow::job(".github/workflows/prebuilt.yml", "publish").expect("publish job");
+        let publishing = text_at(&publish, "/concurrency/group");
+        for (delete, deletes) in [("", false), ("true", true)] {
+            let context = [("inputs.delete", delete), ("github.run_id", "1")];
+            assert_eq!(
+                truthy(&evaluate(text_at(keyed[0], "/if"), &context)),
+                deletes
+            );
+            let group = interpolate(text_at(&job, "/concurrency/group"), &context);
+            assert_ne!(group, publishing, "a cleanup can cancel a waiting publish");
+        }
+    }
+
+    #[test]
+    fn the_prebuilt_downloads_take_no_artifact_that_the_builds_do_not_name() {
+        for (path, builder, readers) in [
+            (
+                ".github/workflows/prebuilt.yml",
+                "build",
+                &["gather", "check", "publish"][..],
+            ),
+            (
+                ".github/workflows/release.yml",
+                "prebuilt",
+                &["prebuilt-verify"],
+            ),
+        ] {
+            let build = ci_workflow::job(path, builder).expect("a build job");
+            let matrix = &build["strategy"]["matrix"];
+            let platforms = evaluate(text_at(matrix, "/platform"), &[]);
+            let named: Vec<&str> = ci_workflow::steps_of(&build)
+                .iter()
+                .filter_map(|step| step["with"]["name"].as_str())
+                .collect();
+            let mut uploaded = BTreeSet::new();
+            for set in matrix["build"].as_array().expect("builds") {
+                for platform in platforms.as_array().expect("platforms") {
+                    let context = [
+                        ("matrix.build", set.as_str().expect("a build")),
+                        ("matrix.platform", platform.as_str().expect("a platform")),
+                    ];
+                    uploaded.extend(named.iter().map(|name| interpolate(name, &context)));
+                }
+            }
+            assert_eq!(uploaded.len(), 12, "{path}: {uploaded:?}");
+            for reader in readers {
+                let job = ci_workflow::job(path, reader).expect("a job that downloads");
+                let downloaded: Vec<String> = ci_workflow::steps_of(&job)
+                    .iter()
+                    .filter_map(|step| step["with"]["pattern"].as_str())
+                    .flat_map(|pattern| {
+                        let (stem, listed) = pattern
+                            .strip_suffix('}')
+                            .and_then(|open| open.split_once('{'))
+                            .expect("a pattern that lists its names");
+                        listed
+                            .split(',')
+                            .map(move |platform| format!("{stem}{platform}"))
+                    })
+                    .collect();
+                assert_eq!(downloaded.len(), uploaded.len(), "{path} {reader}");
+                assert_eq!(
+                    downloaded.into_iter().collect::<BTreeSet<_>>(),
+                    uploaded,
+                    "{path} {reader}"
+                );
+            }
         }
     }
 

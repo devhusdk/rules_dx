@@ -1,4 +1,5 @@
 use super::{Batch, Failure, failure, place};
+use crate::clippy_fixes::ClippyFixes;
 use quality_adapter::dockerfile_guard::dockerfile_guard;
 use quality_adapter::parsers::checkmake::parse_checkmake;
 use quality_adapter::parsers::clang_syntax::parse_clang_syntax;
@@ -23,7 +24,7 @@ use quality_adapter::parsers::qmllint::{QmllintView, parse_qmllint_report};
 use quality_adapter::parsers::roslyn::{
     UNUSED_REFERENCE_RULE, parse_csc, parse_roslyn, parse_unused_references,
 };
-use quality_adapter::parsers::rust::{parse_clippy, parse_rustc};
+use quality_adapter::parsers::rust::{parse_clippy, parse_rustc, parse_unplaced};
 use quality_adapter::parsers::rust_unused_deps::UnusedDependency;
 use quality_adapter::parsers::staticcheck::parse_staticcheck;
 use quality_adapter::parsers::swiftc::parse_swiftc;
@@ -130,6 +131,15 @@ impl<'files> Upstream<'files> {
         Ok(findings)
     }
 
+    fn joined(&self) -> Vec<u8> {
+        let mut stream = Vec::new();
+        for report in &self.reports {
+            stream.extend_from_slice(&report.bytes);
+            stream.push(b'\n');
+        }
+        stream
+    }
+
     fn ending(&self, suffix: &str) -> Option<&Report> {
         self.reports
             .iter()
@@ -179,6 +189,7 @@ pub fn diagnose(
     planned: &UpstreamReports,
     files: &BTreeMap<String, String>,
     scratch: &Scratch,
+    clippy_fixes: &ClippyFixes,
 ) -> Result<Vec<Diagnostic>, Failure> {
     let tool_files = planned
         .files
@@ -218,9 +229,9 @@ pub fn diagnose(
         subject: None,
         texts: &texts,
     };
-    let found = findings(tool_id, capability, &upstream, &batch)?;
+    let found = findings(tool_id, capability, &upstream, &batch, clippy_fixes)?;
     let mut diagnostics = place(tool_id, &found, &pairs, files)?;
-    diagnostics.extend(build_dep_diagnostics(tool_id, &upstream)?);
+    diagnostics.extend(pathless_diagnostics(tool_id, &upstream, &rels)?);
     Ok(diagnostics)
 }
 
@@ -239,6 +250,7 @@ pub fn findings(
     capability: &str,
     upstream: &Upstream<'_>,
     batch: &Batch<'_>,
+    clippy_fixes: &ClippyFixes,
 ) -> Result<Vec<FileFinding>, Failure> {
     let rels = batch.rels;
     let compile_check = |parse: LogParser| {
@@ -269,7 +281,7 @@ pub fn findings(
             supplied(tool_id, upstream)?;
             upstream.each(tool_id, |bytes| parse_clang_tidy(bytes, Some(0i32), rels))
         }
-        "clippy" => clippy(tool_id, upstream, rels),
+        "clippy" => clippy(tool_id, upstream, rels).map(|found| clippy_fixes.remaining(found)),
         "csc" => pivots(&PivotLog::csc_sarif(parse_csc)),
         "deadnix" => upstream.each(tool_id, |bytes| parse_deadnix(bytes, &[], Some(0i32), rels)),
         "djlint" if capability != "format" => {
@@ -599,7 +611,32 @@ fn tsc(tool_id: &str, upstream: &Upstream<'_>, rels: &[&str]) -> Result<Vec<File
 }
 
 #[inline]
-pub fn build_dep_diagnostics(
+pub fn pathless_diagnostics(
+    tool_id: &str,
+    upstream: &Upstream<'_>,
+    rels: &[&str],
+) -> Result<Vec<Diagnostic>, Failure> {
+    let mut found = build_dep_diagnostics(tool_id, upstream)?;
+    let unplaced = match tool_id {
+        "clippy" => parsed(tool_id, parse_unplaced("clippy", &upstream.joined(), rels))?,
+        "rustc" => parsed(tool_id, parse_unplaced("rustc", &upstream.joined(), rels))?,
+        _ => Vec::new(),
+    };
+    found.extend(
+        unplaced
+            .into_iter()
+            .map(|FileFinding { file, finding }| Diagnostic {
+                severity: finding.severity.proto(),
+                message: format!("{}: {}", finding.start.shown_in(&file), finding.message),
+                tool_id: finding.tool_id,
+                rule_id: finding.rule_id,
+                ..Default::default()
+            }),
+    );
+    Ok(found)
+}
+
+fn build_dep_diagnostics(
     tool_id: &str,
     upstream: &Upstream<'_>,
 ) -> Result<Vec<Diagnostic>, Failure> {
@@ -648,14 +685,9 @@ pub fn build_dep_diagnostics(
 }
 
 fn rust_unused(tool_id: &str, upstream: &Upstream<'_>) -> Result<Vec<UnusedDependency>, Failure> {
-    let mut stream = Vec::new();
-    for report in &upstream.reports {
-        stream.extend_from_slice(&report.bytes);
-        stream.push(b'\n');
-    }
     parsed(
         tool_id,
-        rust_unused_deps::parse_unused_dependencies(&stream),
+        rust_unused_deps::parse_unused_dependencies(&upstream.joined()),
     )
 }
 

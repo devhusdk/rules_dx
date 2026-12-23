@@ -154,12 +154,11 @@ fn a_command_reads_only_the_semanticdb_members_the_plan_extracted_from_a_jar() {
     check.make_dirs = vec![format!("{SCRATCH}{sep}out")];
     check.make_extracts = vec![(jar.display().to_string(), format!("{SCRATCH}{sep}db"))];
     check.outputs = vec![report.clone()];
-    only.checks = vec![step(check)];
+    only.checks = vec![step(check.clone()), step(check)];
     let capture = run_plan(&root, &plan(&root, &[("a.toml", "x")], vec![only]));
-    assert_eq!(
-        capture.runs[0].files,
-        BTreeMap::from([(report, b"db".to_vec())])
-    );
+    let files: Vec<_> = capture.runs.iter().map(|run| &run.files).collect();
+    let read = BTreeMap::from([(report, b"db".to_vec())]);
+    assert_eq!(files, [&read, &read]);
 }
 
 #[test]

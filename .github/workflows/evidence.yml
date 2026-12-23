@@ -113,7 +113,7 @@ jobs:
       BAZEL_CONFIG: ${{ secrets.BUILDBUDDY_API_KEY != '' && '--config=ci' || '' }}
       BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Free disk space
         if: ${{ inputs.android && matrix.platform == 'linux_x86_64' }}

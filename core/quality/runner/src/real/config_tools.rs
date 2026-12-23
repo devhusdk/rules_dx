@@ -399,7 +399,11 @@ pub(super) const TOOLS: &[ToolDef] = &[
             let config = call.config;
             let (refs, names) = super::single_run::paths(call);
             let strs: Vec<&str> = names.iter().map(String::as_str).collect();
-            let collections = RealBackend::ansible_collection_dirs(tool_id, tool, scratch)?;
+            let collections = RealBackend::ansible_collection_dirs(
+                tool_id,
+                &super::staging::staged_names(tool),
+                scratch,
+            )?;
             let collection_refs: Vec<&Path> = collections.iter().map(PathBuf::as_path).collect();
             let context = commands::AnsibleLintContext {
                 config,
@@ -569,7 +573,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         id: "ansible_lint",
         invocation: Some(|input| {
             let collections =
-                RealBackend::ansible_collection_dirs("ansible_lint", input.tool, input.scratch)?;
+                RealBackend::ansible_collection_dirs("ansible_lint", input.staged, input.scratch)?;
             let collection_refs: Vec<&Path> = collections.iter().map(PathBuf::as_path).collect();
             let context = commands::AnsibleLintContext {
                 config: input.config,

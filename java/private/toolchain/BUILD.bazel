@@ -8,12 +8,12 @@ load("@rules_java//java:repositories.bzl", "JAVA_TOOLS_CONFIG")
 load("@rules_java//java/toolchains:java_package_configuration.bzl", "java_package_configuration")
 load("@rules_java//toolchains:default_java_toolchain.bzl", "bootclasspath", "default_java_toolchain")
 load("//core:pins_data.bzl", "ARCHIVES")
-load("//core:platform_key.bzl", "platform_settings")
+load("//core:platform_key.bzl", "platform_constraints", "platform_settings")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "starlark_test")
 load("//java/private/toolchain/hub:versions.bzl", "DX_LANGUAGE_VERSIONS")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":exec_java_runtime.bzl", "exec_java_runtime")
-load(":java_toolchain_tests.bzl", "java_class_files_test", "java_coverage_sandboxing_test", "java_multiplex_sandboxing_test", "patched_jar_runtime_test")
+load(":java_toolchain_tests.bzl", "java_class_files_test", "java_coverage_sandboxing_test", "java_multiplex_sandboxing_test", "jdk_without_jmods_test", "patched_jar_runtime_test")
 load(":patched_jar.bzl", "patched_jar")
 
 package_group(
@@ -111,6 +111,22 @@ _BOOTCLASSPATHS = {
         target_under_test = ":toolchain_jdk_%s" % version,
     )
     for version in DX_LANGUAGE_VERSIONS
+]
+
+[
+    jdk_without_jmods_test(
+        name = "jdk_without_jmods_%s_test" % platform,
+        size = "small",
+        target_compatible_with = platform_constraints(platform),
+        target_under_test = "@remotejdk%s_%s//:jdk-jmods" % (JAVA_MAJOR, repo),
+    )
+    for platform, repo in {
+        "linux_arm64": "linux_aarch64",
+        "linux_x86_64": "linux",
+        "macos_arm64": "macos_aarch64",
+        "macos_x86_64": "macos",
+        "windows_x86_64": "win",
+    }.items()
 ]
 
 java_class_files_test(

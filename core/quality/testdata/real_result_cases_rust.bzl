@@ -2,6 +2,26 @@
 
 visibility("private")
 
+def _generated_case(name, target, tool, capability, found, contains = [], absent = []):
+    """A target whose generated input makes rules_rust compile links to its sources; found is the file and start byte of each finding."""
+    package = "core/quality/testdata/rust_generated"
+    return {
+        "name": "real_result_" + name,
+        "target": "//{}:{}".format(package, target),
+        "config": "shared",
+        "tool": tool,
+        "capability": capability,
+        "class": "rust",
+        "contains": contains,
+        "absent": absent,
+        "diagnostics": [{"tool": tool, "path": package + "/" + path, "start_byte": start} for path, start in found],
+        "typecheck_subject": capability == "typecheck",
+        "linux_arm64": True,
+        "macos_arm64": True,
+        "windows_x86_64": True,
+        "windows_arm64": True,
+    }
+
 RUST_CASES = [
     {
         "name": "real_result_clippy_pedantic",
@@ -115,4 +135,27 @@ RUST_CASES = [
         "windows_x86_64": True,
         "windows_arm64": True,
     },
+    _generated_case("clippy_generated_data_library", "library", "clippy", "lint", [("library.rs", 92)]),
+    _generated_case("clippy_generated_data_binary", "binary", "clippy", "lint", [("binary.rs", 72)]),
+    _generated_case("clippy_generated_data_test", "library_test", "clippy", "lint", [("library.rs", 92), ("library.rs", 193)]),
+    _generated_case("clippy_generated_data_native_test", "native_library_test", "clippy", "lint", [("library.rs", 92), ("library.rs", 193)]),
+    _generated_case("rustc_generated_data_test", "library_test", "rustc", "typecheck", [("library.rs", 283)]),
+    _generated_case(
+        "clippy_generated_source",
+        "includes_generated",
+        "clippy",
+        "lint",
+        [],
+        contains = ["generated file core/quality/testdata/rust_generated/generated.rs:2:5: ", "clippy::len_zero"],
+        absent = ["bazel-out/"],
+    ),
+    _generated_case(
+        "clippy_generated_data_included",
+        "includes_checked_in",
+        "clippy",
+        "lint",
+        [],
+        contains = ["core/quality/testdata/rust_generated/included.rs:2:5: ", "clippy::len_zero"],
+        absent = ["bazel-out/", "generated file"],
+    ),
 ]

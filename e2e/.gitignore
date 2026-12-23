@@ -9,3 +9,4 @@ __pycache__/
 /build/
 /.cache/dx/
 /.vscode/.rules_rust_analyzer/
+/user.bazelrc

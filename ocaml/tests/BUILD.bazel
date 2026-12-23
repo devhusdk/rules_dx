@@ -135,6 +135,17 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
+rust_test(
+    name = "dune_stub_paths_test",
+    size = "small",
+    srcs = ["dune_stub_paths_test.rs"],
+    data = ["//ocaml/tests/fixtures/dune_lib:farewell"],
+    env = {"OUTPUTS": "$(rootpaths //ocaml/tests/fixtures/dune_lib:farewell)"},
+    tags = ["no-coverage"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["//tools/testing:dx_testing"],
+)
+
 [
     dx_dune_bootstrap(
         name = "dune_" + copy,

@@ -41,7 +41,25 @@ TLNET = "https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-f
 TLPDB_URL = TLNET + "/tlpkg/texlive.tlpdb.xz"
 
 
-PINS_PATH = pathlib.Path(__file__).resolve().parent / "pins.json"
+def source_dir() -> pathlib.Path:
+    """Return the directory of pins.json and of the lock written next to it.
+
+    Returns
+    -------
+    pathlib.Path
+        The workspace copy under ``bazel run``, else ``DX_ARTIFACTS_DIR``, else this
+        file's directory.
+
+    """
+    workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
+    if workspace is not None and workspace != "":
+        return pathlib.Path(workspace) / "core" / "quality" / "artifacts"
+    return pathlib.Path(
+        os.environ.get("DX_ARTIFACTS_DIR") or pathlib.Path(__file__).resolve().parent
+    )
+
+
+PINS_PATH = source_dir() / "pins.json"
 LOCK_NAME = "lock.json"
 
 ZIP_CREATE_UNIX = 3
@@ -850,21 +868,6 @@ def starlark(value: object, indent: int = 4) -> str:
     raise TypeError(msg)
 
 
-def source_dir() -> pathlib.Path:
-    """Return the checked-in artifacts directory the lock is written to.
-
-    Returns
-    -------
-    pathlib.Path
-        The workspace copy under ``bazel run``, else this file's directory.
-
-    """
-    workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY")
-    if workspace is not None and workspace != "":
-        return pathlib.Path(workspace) / "core" / "quality" / "artifacts"
-    return pathlib.Path(__file__).resolve().parent
-
-
 PYPI_JSON_URL = "https://pypi.org/pypi/%s/%s/json"
 
 
@@ -1156,7 +1159,9 @@ def _verify_digest(
 
 
 def _github_digests(repo: str, tag: str) -> dict[str, str | None]:
-    with tempfile.TemporaryDirectory(prefix="dx-artifacts-") as workdir:
+    with tempfile.TemporaryDirectory(
+        prefix="dx-artifacts-", dir=os.environ.get("TEST_TMPDIR")
+    ) as workdir:
         path = pathlib.Path(workdir) / "release.json"
         download(GITHUB_RELEASE_URL % (repo, tag), path)
         assets = json.loads(path.read_text(encoding="utf-8"))["assets"]
@@ -1472,7 +1477,9 @@ def parse_args(argv: Sequence[str]) -> tuple[str | None, bool]:
 
 
 def _collect_platform(tool: str, spec: Spec) -> Spec:
-    with tempfile.TemporaryDirectory(prefix="dx-artifacts-") as workdir:
+    with tempfile.TemporaryDirectory(
+        prefix="dx-artifacts-", dir=os.environ.get("TEST_TMPDIR")
+    ) as workdir:
         return collect(tool, spec, pathlib.Path(workdir))
 
 
@@ -1509,7 +1516,9 @@ def main(argv: Sequence[str]) -> None:
     if not source.is_dir():
         sys.exit(f"update: source directory {str(source)!r} not found")
     if only_tool in (None, "hadolint", "shellcheck"):
-        with tempfile.TemporaryDirectory(prefix="dx-artifacts-") as workdir:
+        with tempfile.TemporaryDirectory(
+            prefix="dx-artifacts-", dir=os.environ.get("TEST_TMPDIR")
+        ) as workdir:
             check_hadolint_shellcheck(pathlib.Path(workdir))
     path = source / LOCK_NAME
     locked: Spec = {}
@@ -1524,16 +1533,15 @@ def main(argv: Sequence[str]) -> None:
         error = _dropped_source(lock, locked)
         if error is not None:
             sys.exit(error)
-    content = lock_content(lock)
     if verify_only:
         if not path.exists():
             sys.exit(f"update: {path} is missing")
-        if path.read_text(encoding="utf-8") != content:
+        if lock != locked:
             sys.exit(f"update: {path} is stale or upstream bytes changed")
         sys.stdout.write(f"update: {LOCK_NAME} verified\n")
     else:
         written = path.with_name(f"{path.name}.tmp")
-        written.write_text(content, encoding="utf-8")
+        written.write_text(lock_content(lock), encoding="utf-8")
         written.replace(path)
         sys.stdout.write(f"update: wrote {path} ({len(lock)} tools)\n")
 

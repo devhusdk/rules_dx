@@ -39,7 +39,6 @@ const SOURCE_DIR: &str = "source";
 const SOURCE_CHECKOUT_FILE: &str = "checkout";
 const SOURCE_LOCK_FILE: &str = "lock";
 
-pub(crate) const USER_BAZELRC: &str = "user.bazelrc";
 const USER_BAZELRC_LIMIT: u64 = 1 << 20;
 pub(crate) const SLOT_BAZELRC_LIMIT: u64 = 2 << 20;
 pub(crate) const WORKTREE_INCLUDE: &str = ".worktreeinclude";
@@ -571,8 +570,8 @@ enum Hold {
     Waiting(&'static str),
 }
 
-struct SurplusLimit {
-    keep: u32,
+struct SurplusLimit<'input> {
+    keep: &'input [u32],
     low_disk: bool,
     total: usize,
 }

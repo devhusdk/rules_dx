@@ -16,6 +16,11 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
+exports_files(
+    ["prebuilt.json"],
+    visibility = ["//tools/prebuilt:__pkg__"],
+)
+
 module_srcs(
     name = "module_srcs",
     srcs = [

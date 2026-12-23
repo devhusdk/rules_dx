@@ -512,24 +512,13 @@ pub(super) fn cargo_manifests(
         if member.is_empty() || member == "." {
             continue;
         }
-        let rels = if member.contains(GLOB_META) {
-            let glob = GlobBuilder::new(member)
-                .literal_separator(true)
-                .build()
-                .map_err(|error| DependencySetsError::InvalidToml {
-                    detail: format!("workspace.members: {error}"),
-                    line: None,
-                    rel: cargo_toml.to_owned(),
-                })?;
-            glob_dirs(&dir, &glob, dirs)?
-                .into_iter()
-                .filter(|rel| !excluded.iter().any(|ex| under(rel, ex)))
-                .collect()
-        } else {
-            vec![member.to_owned()]
-        };
-        for rel in rels {
-            let manifest = in_dir(&in_dir(&dir, &rel), Ecosystem::Cargo.manifest_name());
+        let is_glob = member.contains(GLOB_META);
+        for rel in member_dirs(cargo_toml, &dir, member, dirs)? {
+            if is_glob && excluded.iter().any(|ex| under(&rel, ex)) {
+                continue;
+            }
+            let listed = in_dir(&in_dir(&dir, &rel), Ecosystem::Cargo.manifest_name());
+            let manifest = dx_path_core::join_relative("", &listed).unwrap_or(listed);
             if !manifests.contains(&manifest) && present(read, &manifest) {
                 manifests.push(manifest);
             }
@@ -539,6 +528,27 @@ pub(super) fn cargo_manifests(
 }
 
 const GLOB_META: [char; 4] = ['*', '?', '[', '{'];
+
+pub(super) fn member_dirs(
+    manifest: &str,
+    dir: &str,
+    member: &str,
+    dirs: &dyn Fn(&str) -> io::Result<Vec<String>>,
+) -> Result<Vec<String>, DependencySetsError> {
+    let path = member.trim_start_matches("./");
+    if !path.contains(GLOB_META) {
+        return Ok(vec![path.to_owned()]);
+    }
+    let glob = GlobBuilder::new(path)
+        .literal_separator(true)
+        .build()
+        .map_err(|error| DependencySetsError::InvalidToml {
+            detail: format!("workspace.members: {error}"),
+            line: None,
+            rel: manifest.to_owned(),
+        })?;
+    glob_dirs(dir, &glob, dirs)
+}
 
 fn glob_dirs(
     dir: &str,
@@ -606,7 +616,7 @@ pub(super) fn subdirs(workspace: &Path) -> impl Fn(&str) -> io::Result<Vec<Strin
     names_in(workspace, |entry| Ok(entry.file_type()?.is_dir()))
 }
 
-fn file_names(workspace: &Path) -> impl Fn(&str) -> io::Result<Vec<String>> {
+pub(super) fn file_names(workspace: &Path) -> impl Fn(&str) -> io::Result<Vec<String>> {
     names_in(workspace, |entry| Ok(!entry.path().is_dir()))
 }
 

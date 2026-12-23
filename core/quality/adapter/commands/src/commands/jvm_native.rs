@@ -46,7 +46,7 @@ const DIALYZER_ARGS: &[&str] = &[
 
 const PHPCS_ARGS: &[&str] = &["--report=json", "-q", "--no-colors", "--no-cache"];
 
-const LUALS_ARGS: &[&str] = &["--checklevel=Warning", "--check_format=json"];
+const LUALS_ARGS: &[&str] = &["--quiet", "--checklevel=Warning", "--check_format=json"];
 
 const SORBET_ARGS: &[&str] = &[
     "--no-config",

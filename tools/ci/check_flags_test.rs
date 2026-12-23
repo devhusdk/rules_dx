@@ -150,62 +150,6 @@ mod tests {
     }
 
     #[test]
-    fn the_prebuilt_distdir_runs_the_release_tool_of_the_dx_build() {
-        let dir = dx_test_scratch::tempdir("check-build-dx-distdir");
-        let work = dir.path();
-        let out = work.join("out");
-        fs::create_dir_all(out.join("cli/cli")).expect("out dir");
-        fs::write(out.join("cli/cli/dx"), "dx").expect("dx");
-        fs::create_dir_all(out.join("tools/prebuilt")).expect("release dir");
-        let ran = work.join("ran");
-        dx_testing::executable_script(
-            &out.join("tools/prebuilt/release"),
-            &format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n", ran.display()),
-        );
-        let calls = work.join("calls");
-        dx_testing::shell_script(
-            &work.join("bazel"),
-            &format!(
-                "shift\nprintf '%s\\n' \"$@\" > '{calls}'\nln -s '{out}' bazel-bin\n",
-                calls = calls.display(),
-                out = out.display()
-            ),
-        );
-        let done = Command::new("bash")
-            .arg(dx_testing::env_file("DX_BUILD_DX_SH"))
-            .current_dir(work)
-            .env_clear()
-            .env("PATH", env::var_os("PATH").unwrap_or_default())
-            .env("BAZEL_BIN", work.join("bazel"))
-            .env("RUNNER_TEMP", work)
-            .env("GITHUB_PATH", work.join("github_path"))
-            .env("GITHUB_REPOSITORY", "owner/repo")
-            .env("DX_PREBUILT_DISTDIR", "true")
-            .run_output()
-            .expect("run build_dx.sh");
-        dx_testing::assert_success(&done);
-        let built = dx_testing::read(&calls);
-        let targets: Vec<&str> = built
-            .lines()
-            .filter(|word| word.starts_with("//"))
-            .collect();
-        assert_eq!(targets, ["//cli/cli:dx", "//tools/prebuilt:release"]);
-        let distdir = work.join("dx-prebuilt-distdir");
-        assert_eq!(
-            dx_testing::read(&ran).lines().collect::<Vec<_>>(),
-            [
-                "distdir",
-                "--repo",
-                "owner/repo",
-                "--dir",
-                &distdir.display().to_string(),
-                "--rc",
-                "user.bazelrc"
-            ]
-        );
-    }
-
-    #[test]
     fn the_ci_dx_build_configures_what_the_check_configures() {
         let action =
             ci_workflow::document(".github/actions/setup-check/action.yml").expect("action parses");

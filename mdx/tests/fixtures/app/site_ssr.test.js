@@ -14,7 +14,7 @@ let meta;
 beforeAll(async () => {
 	const entry = fs.readdirSync(ssr).find((name) => /\.m?js$/.test(name));
 	const module = await import(pathToFileURL(path.join(ssr, entry)).href);
-	meta = module.meta;
+	({ meta } = module);
 	document.body.innerHTML = `<div id="app">${module.render()}</div>`;
 });
 

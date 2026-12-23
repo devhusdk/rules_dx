@@ -667,7 +667,7 @@ def real_upstream_direct_sources(recognizers, target, ctx):
             continue
         recognized = True
         if found.error != "":
-            if not holds_workspace_source(ctx.rule.files):
+            if not holds_workspace_source(ctx.rule.files, generated = False):
                 continue
             return (True, {}, found.error)
         files.extend(found.files)
@@ -749,6 +749,9 @@ def _shared_stages(target, capability):
         return ([], None, None)
     return (resolved, found.direct_files, found.path_to_file)
 
+def _harness(cfg, target, capability, direct_sources):
+    return cfg.harness_sources(target, capability, direct_sources) if cfg.harness_sources != None else None
+
 def real_resolved_stages(cfg, target, ctx, capability, what):
     """Resolves one target's pipeline stages for the real shards."""
     policy = ctx.attr._policy[QualityPolicyInfo]
@@ -763,11 +766,9 @@ def real_resolved_stages(cfg, target, ctx, capability, what):
     own_paths = {}
     if QualitySourcesInfo in target:
         direct_sources = target[QualitySourcesInfo].direct_sources
-        harness = cfg.harness_sources(target, capability, direct_sources) if cfg.harness_sources != None else None
+        harness = _harness(cfg, target, capability, direct_sources)
         if harness == None:
             return _shared_stages(target, capability)
-        own_paths = aspect_direct_maps(direct_sources, what)[2]
-        direct_sources = harness.sources
     else:
         if target.label.name.endswith("_upstream"):
             return ([], None, None)
@@ -777,6 +778,10 @@ def real_resolved_stages(cfg, target, ctx, capability, what):
         if not recognized:
             return ([], None, None)
         direct_sources = derived
+        harness = _harness(cfg, target, capability, direct_sources)
+    if harness != None:
+        own_paths = aspect_direct_maps(direct_sources, what)[2]
+        direct_sources = harness.sources
     (target_classes, direct_files, direct_paths, path_to_file) = aspect_direct_maps(direct_sources, what)
     if len(target_classes) == 0:
         return ([], None, None)
@@ -793,6 +798,31 @@ def _staged(known, ws_path):
         if ws_path in files:
             return files[ws_path]
     return None
+
+def _is_same_file(f, other):
+    """Returns whether two Files are one workspace file, which @dx_workspace links under a second label."""
+    if f == other:
+        return True
+    return f.is_source and other.is_source and native_config_scratch_rel(f.short_path) == native_config_scratch_rel(other.short_path)
+
+def _config_files(tool, hint, known, what):
+    """Returns where a bound config is staged and the (path, File) pairs of its closure, none at a path of another File in known."""
+    source_rel = native_config_scratch_rel(hint.config.short_path)
+    if source_rel == None:
+        fail("native_config (%s): config %s for %s escapes the scratch" % (tool, hint.config.short_path, what))
+    config_rel = staged_config_rel(tool, source_rel)
+    closure = {}
+    for f in sorted(hint.closure.to_list(), key = lambda f: f.short_path):
+        rel = native_config_scratch_rel(f.short_path)
+        if rel == None:
+            fail("native_config (%s): file %s for %s escapes the scratch" % (tool, f.short_path, what))
+        if f == hint.config:
+            rel = config_rel
+        staged_as = _staged([closure] + known, rel)
+        if staged_as != None and not _is_same_file(f, staged_as):
+            fail("native_config (%s): %s would stage two different files at %s: %s and %s; rename one or move the config to a directory of its own" % (tool, what, rel, staged_as.path, f.path))
+        closure[rel] = f
+    return (config_rel, closure.items())
 
 def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_suffix, has_toolchain, shard_name, splits, what):
     (resolved, direct_files, path_to_file) = real_resolved_stages(cfg, target, ctx, capability, what)
@@ -967,19 +997,10 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             staged_inputs.extend(found.transitive_inputs)
         config_rel = None
         if tool in configs_by_tool:
-            hint = configs_by_tool[tool]
-            source_rel = native_config_scratch_rel(hint.config.short_path)
-            if source_rel == None:
-                fail("native_config (%s): config %s for %s escapes the scratch" % (tool, hint.config.short_path, what))
-            config_rel = staged_config_rel(tool, source_rel)
-            for f in sorted(hint.closure.to_list(), key = lambda f: f.short_path):
-                closure_rel = native_config_scratch_rel(f.short_path)
-                if closure_rel == None:
-                    fail("native_config (%s): file %s for %s escapes the scratch" % (tool, f.short_path, what))
-                if f == hint.config:
-                    closure_rel = config_rel
-                tool_files.append((closure_rel, f))
-                inputs.append(f)
+            checked = {path: path_to_file[path] for stage in resolved if stage["tool"] == tool for path in stage["sources"] if path in path_to_file}
+            (config_rel, config_files) = _config_files(tool, configs_by_tool[tool], [checked, sibling_pairs, resolve_pairs], what)
+            tool_files.extend(config_files)
+            inputs.extend([f for (_, f) in config_files])
         if found != None:
             if found.with_config != None:
                 late = found.with_config(configs_by_tool.get(tool), config_rel)

@@ -12,8 +12,14 @@ JS_CASES = [
         binary = BIOME_BINARY,
         source_class = "javascript",
         src = ":real_clean.js",
-        config = ":biome_cfg/biome.json",
         platforms = ["linux_x86_64"],
+        toolfile_tools = ["biome", "biome"],
+        toolfile_srcs = [
+            ":biome_cfg/biome.json",
+            "//core/quality/configs/biome:config.json",
+        ],
+        config_tools = ["biome"],
+        config_files = [":biome_cfg/biome.json"],
     ),
     matrix_case(
         name = "matrix_javascript_eslint_pass",

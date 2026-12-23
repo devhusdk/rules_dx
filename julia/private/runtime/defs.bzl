@@ -24,12 +24,6 @@ _COPIED_TREES = [
     "share/julia/terminfo",
 ]
 
-def _copied_tree(rel):
-    for tree in _COPIED_TREES:
-        if rel.startswith(tree + "/"):
-            return tree
-    return None
-
 def source_exec_compatible_with(downloaded, source_constraints):
     """Returns the exec constraints of the source toolchain: none when @dx_prebuilt downloads julia_internal for linux_x86_64, else source_constraints."""
     if "linux_x86_64" in downloaded.get("julia_internal", []):
@@ -137,17 +131,16 @@ def _julia_source_toolchain_impl(ctx):
     internal = alias_dir + _LIBRARY
     aliases = [alias_dir + "libjulia-internal.so", internal.rpartition(".")[0]]
     tree = {}
-    copied = {}
     links = []
     for f in stock.all_files.to_list():
         if not f.path.startswith(root):
             fail("{} lies outside the Julia tree {}".format(f.path, root))
         rel = f.path[len(root):]
-        copied_tree = _copied_tree(rel)
-        if copied_tree:
-            copied.setdefault(copied_tree, []).append(f)
-            continue
         if rel in tree:
+            continue
+        if rel in _COPIED_TREES:
+            tree[rel] = ctx.actions.declare_directory(ctx.label.name + "/" + rel)
+            coreutils_copy_tree(ctx, f.path, [f], tree[rel], "JuliaRuntimeCopy")
             continue
         out = ctx.actions.declare_file(ctx.label.name + "/" + rel)
         tree[rel] = out
@@ -164,9 +157,6 @@ def _julia_source_toolchain_impl(ctx):
         fail("the Julia toolchain ships no " + internal)
     for rel in links:
         ctx.actions.symlink(output = tree[rel], target_file = tree[internal])
-    for rel, srcs in copied.items():
-        tree[rel] = ctx.actions.declare_directory(ctx.label.name + "/" + rel)
-        coreutils_copy_tree(ctx, root + rel, srcs, tree[rel], "JuliaRuntimeCopy")
 
     julia = tree[stock.julia.path[len(root):]]
     make_variable_info = platform_common.TemplateVariableInfo({

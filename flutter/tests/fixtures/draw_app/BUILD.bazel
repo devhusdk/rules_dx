@@ -1,0 +1,79 @@
+load("@bazel_lib//lib:transitions.bzl", "platform_transition_filegroup")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//dart:defs.bzl", "dart_package_metadata")
+load("@rules_dx//flutter:defs.bzl", "flutter_android_app", "flutter_application", "flutter_library", "flutter_web_app", "flutter_web_bundle")
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_visibility = ["//flutter/tests:__subpackages__"])
+
+dart_package_metadata(
+    name = "draw_app-metadata",
+    package_name = "draw_app",
+)
+
+write_file(
+    name = "side_g_dart",
+    out = "lib/side.g.dart",
+    content = [
+        "part of 'side.dart';",
+        "",
+        "const double _side = 8;",
+        "",
+    ],
+)
+
+flutter_library(
+    name = "side",
+    srcs = [
+        "lib/side.dart",
+        ":side_g_dart",
+    ],
+    package = ":draw_app-metadata",
+    shaders = ["shaders/square.frag"],
+)
+
+flutter_application(
+    name = "draw",
+    main = "lib/draw.dart",
+    package = ":draw_app-metadata",
+    deps = [
+        ":side",
+        "@dx_flutter_deps//:flutter",
+    ],
+)
+
+flutter_web_app(
+    name = "web",
+    application = ":draw",
+)
+
+flutter_web_bundle(
+    name = "web_canvaskit",
+    application = ":draw",
+    compiler = "dart2js",
+    pwa = False,
+    renderer = "canvaskit",
+    use_local_canvaskit = True,
+)
+
+flutter_android_app(
+    name = "apk",
+    application = ":draw",
+    application_id = "dk.devhus.draw",
+    platforms = ["android_x86_64"],
+    tags = ["manual"],
+)
+
+platform_transition_filegroup(
+    name = "apk_bundle",
+    srcs = [":__apk_apk_bundle"],
+    tags = ["manual"],
+    target_platform = "//android:x86_64",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

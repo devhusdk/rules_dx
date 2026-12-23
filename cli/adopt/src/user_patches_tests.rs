@@ -508,6 +508,16 @@ fn every_shipped_patch_reaches_a_consumer_of_its_module() {
     }
 }
 
+#[test]
+fn no_shipped_patch_is_marked_for_the_root_module() {
+    for Patch { file, text } in MODULES.iter().flat_map(|shipped| shipped.patches) {
+        assert!(
+            !text.lines().any(|line| line.starts_with("Scope:")),
+            "{file} is only for rules_dx itself"
+        );
+    }
+}
+
 fn llvm_include(module: &str) -> ModuleFile {
     let (_dir, plan) = plan_for(module, &[LLVM]);
     ModuleFile::parse(edited(&plan, INCLUDE)).expect("parses")

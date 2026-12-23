@@ -21,7 +21,7 @@ A patch for a repository that rules_dx fetches itself, such as `rules_haskell`, 
 
 Bazel applies a `single_version_override` only in the root module and reads its patches from the root repository, so `dx generate --apply` copies the patches into a consumer's `third_party/rules_dx/`, writes the same overrides into `third_party/rules_dx/rules_dx.MODULE.bazel`, and includes that file from the consumer's `MODULE.bazel`.
 
-When a patch only makes sense in the rules_dx repository itself, add the line `Scope: root` below its `Upstream:` line. `dx generate` then leaves the patch out of `rules_dx.MODULE.bazel`.
+When a module override patch only makes sense in the rules_dx repository itself, add the line `Scope: root` below its `Upstream:` line. `dx generate` then leaves the patch out of `rules_dx.MODULE.bazel`. The build fails when the line is on any other patch, below the start of the diff, or when a header has a key other than `Upstream`, `Why` and `Scope`.
 
 Give the package of a module you patch for the first time `exports_files(glob(["*.patch"], allow_empty = True))`. An override cannot use `patch_cmds`; write a patch. A module that rules_dx depends on only as a `dev_dependency`, or has no `bazel_dep` on, is patched in a consumer only when its `MODULE.bazel` has a `bazel_dep` on it.
 

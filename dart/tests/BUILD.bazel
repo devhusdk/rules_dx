@@ -9,7 +9,7 @@ load(":quality_tests.bzl", "package_files_test")
 load(":summary_analyzer.bzl", "summary_analyzer_tool")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",

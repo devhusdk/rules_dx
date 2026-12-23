@@ -71,27 +71,12 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    json_srcs = ["upstream-notes.json"],
+    markdown_srcs = ["common-attributes.md"],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_json",
-    json_srcs = ["upstream-notes.json"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-real_source_target(
-    name = "corpus_markdown",
-    markdown_srcs = ["common-attributes.md"],
-    tags = ["corpus"],
 )
 
 module_srcs(name = "module_srcs")

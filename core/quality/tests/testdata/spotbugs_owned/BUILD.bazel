@@ -16,6 +16,7 @@ java_library(
     name = "dep",
     srcs = ["Dirty.java"],
     tags = ["manual"],
+    visibility = ["//java/tests:__pkg__"],
 )
 
 java_library(

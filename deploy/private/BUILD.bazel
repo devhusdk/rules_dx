@@ -1870,7 +1870,8 @@ octopus_deploy(
 octopus_unit_tests(name = "octopus_unit")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    json_srcs = ["npm_demo/package.json"],
     starlark_srcs = [
         "BUILD.bazel",
         "archive.bzl",
@@ -1968,6 +1969,7 @@ real_source_target(
         "verify_test.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
 )
 
 real_source_target(
@@ -1977,18 +1979,6 @@ real_source_target(
         "pypi_probe/dx_pypi_probe/__main__.py",
     ],
     tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_json",
-    json_srcs = ["npm_demo/package.json"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(name = "module_srcs")

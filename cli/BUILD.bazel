@@ -4,20 +4,15 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//:__subpackages__"])
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+    toml_srcs = ["clippy.toml"],
 )
 
 exports_files(
     ["clippy.toml"],
     visibility = ["//visibility:public"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
-    toml_srcs = ["clippy.toml"],
 )
 
 module_srcs(name = "module_srcs")

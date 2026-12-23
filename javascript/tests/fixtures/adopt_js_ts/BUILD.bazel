@@ -3,23 +3,11 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 package(default_visibility = ["//:__subpackages__"])
 
 real_source_target(
-    name = "corpus_markdown",
-    testonly = True,
-    markdown_srcs = ["README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_json",
+    name = "corpus_sources",
     testonly = True,
     json_srcs = ["package.json"],
+    markdown_srcs = ["README.md"],
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
 

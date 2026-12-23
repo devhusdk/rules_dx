@@ -15,7 +15,7 @@ func TestGenerateStopsForAListedLinkToADirectory(t *testing.T) {
 	const (
 		library  = "rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n    crate_root = \"src/lib.rs\",\n    visibility = [\"//visibility:public\"],\n)\n"
 		smoke    = "rust_test(\n    name = \"smoke\",\n    srcs = [\"tests/smoke.rs\"],\n    crate_root = \"tests/smoke.rs\",\n    deps = [\"//hand:x\"],\n)\n"
-		markdown = "# gazelle:dx_rust_corpus true\nreal_source_target(\n    name = \"corpus_markdown\",\n    markdown_srcs = [\"a.md\"],\n    tags = [\"corpus\", \"hand\"],\n)\n"
+		markdown = "# gazelle:dx_rust_corpus true\nreal_source_target(\n    name = \"corpus_sources\",\n    markdown_srcs = [\"a.md\"],\n    tags = [\"corpus\", \"hand\"],\n)\n"
 		fixtures = "real_source_target(\n    name = \"fixtures\",\n    markdown_srcs = [\"a.md\"],\n)\n"
 		data     = "filegroup(\n    name = \"docs\",\n    srcs = [\"a.md\"],\n)\n"
 		manifest = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"

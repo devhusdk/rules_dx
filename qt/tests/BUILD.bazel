@@ -556,7 +556,8 @@ starlark_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
+    testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "cell_tests.bzl",
@@ -564,6 +565,7 @@ real_source_target(
         "toolchain_tests.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
     visibility = ["//tools/ci:__pkg__"],
 )
 
@@ -626,13 +628,6 @@ qt_cc_test(
         ("windows_arm64", "windows", "arm64", "", "Qt6Core.dll"),
     ]
 ]
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
-)
 
 module_srcs(
     name = "module_srcs",

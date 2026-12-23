@@ -1068,7 +1068,7 @@ impl RealBackend {
         };
         let runs = super::sqlfluff::plan_sqlfluff(tool_id, tool, scratch, &config, refs)?;
         for file in refs {
-            if let Ok(text) = fs::read_to_string(file) {
+            if let Ok(text) = fs::read(file) {
                 sqlfluff_preflight::check_inline_config(&text)
                     .map_err(|err| execution(tool_id, format!("{err} (in {})", file.display())))?;
             }

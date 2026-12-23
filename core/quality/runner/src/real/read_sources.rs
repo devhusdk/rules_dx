@@ -91,10 +91,8 @@ pub(super) fn facts(
         }
         "sqlfluff" => {
             for file in &files {
-                if let Ok(sql) = str::from_utf8(bytes_of(file)?) {
-                    sqlfluff_preflight::check_inline_config(sql)
-                        .map_err(|error| execution(tool_id, format!("{error} (in {file})")))?;
-                }
+                sqlfluff_preflight::check_inline_config(bytes_of(file)?)
+                    .map_err(|error| execution(tool_id, format!("{error} (in {file})")))?;
             }
             Ok(Facts {
                 documents: Vec::new(),

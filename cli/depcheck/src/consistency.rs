@@ -7,8 +7,8 @@ use crate::{DepInfo, DepcheckError, LockVersions, WorkspaceLocks};
 use alloc::collections::BTreeMap;
 use core::fmt::Write;
 use dx_ecosystems::Language;
-use dx_error::DxError;
 use dx_error::stdio::counted;
+use dx_error::{DxError, Location};
 use std::path::Path;
 
 type DepLoader = fn(Language, &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError>;
@@ -132,13 +132,13 @@ pub(crate) fn check_pair(
     if matches!(pair.eco, Language::Js | Language::Ts) {
         return match check_pnpm(&deps, pair.manifest, pair.lock) {
             Ok(failures) => report(pair.eco, deps.len(), &failures, stdout, stderr),
-            Err(err) => Err(reported(stderr, err.into())),
+            Err(err) => Err(reported(stderr, located(err, pair.lock))),
         };
     }
     let pkgs = match (pair.load_pkgs)(pair.eco, pair.lock) {
         Ok(pkgs) => pkgs,
         Err(err) => {
-            return Err(reported(stderr, err.into()));
+            return Err(reported(stderr, located(err, pair.lock)));
         }
     };
     let cc_lock_sha = if pair.eco == Language::Cc {
@@ -147,6 +147,17 @@ pub(crate) fn check_pair(
         BTreeMap::new()
     };
     check_maps(pair.eco, &deps, &pkgs, &cc_lock_sha, stdout, stderr)
+}
+
+fn located(error: DepcheckError, lock: &Path) -> DxError {
+    if !error.is_in_lock() {
+        return error.into();
+    }
+    let path = lock.display().to_string();
+    let line = error.line();
+    DxError::from(error)
+        .with_context(&path)
+        .with_location(Some(Location::new(path).with_line(line)))
 }
 
 fn check_pnpm(

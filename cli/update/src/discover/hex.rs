@@ -9,14 +9,13 @@ pub const DEFAULT_BASE: &str = "https://hex.pm";
 #[inline]
 pub fn outdated(
     set: &str,
-    lockfiles: &[String],
+    pins: &[(String, String)],
     only: &[String],
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
-    let declared = lockfiles.iter().flat_map(|text| locked_packages(text));
-    compare_declared(set, declared, only, release_cmp, |name| {
+    compare_declared(set, pins.iter().cloned(), only, release_cmp, |name| {
         let url = format!("{base}/api/packages/{name}");
         let (latest, published) = fetch
             .get(&url)
@@ -28,21 +27,6 @@ pub fn outdated(
             version: latest,
         }))
     })
-}
-
-fn locked_packages(lock: &str) -> Vec<(String, String)> {
-    let Ok(json) = serde_json::from_str::<Value>(lock) else {
-        return Vec::new();
-    };
-    json.get("packages")
-        .and_then(Value::as_array)
-        .map_or(&[][..], Vec::as_slice)
-        .iter()
-        .filter_map(|package| {
-            let field = |key: &str| package.get(key).and_then(Value::as_str);
-            Some((field("name")?.to_owned(), field("version")?.to_owned()))
-        })
-        .collect()
 }
 
 fn newest(body: &str, prereleases: bool) -> Result<(String, Option<String>), DxError> {
@@ -84,11 +68,11 @@ mod tests {
     use crate::discover::Candidate;
     use crate::discover::LookupError;
 
-    const LOCK: &str = r#"{"ecosystem":"hex","packages":[
-  {"name":"jason","version":"1.4.0"},
-  {"name":"current","version":"2.0.0"},
-  {"name":"pre","version":"1.0.0"}
-]}"#;
+    fn pins() -> Vec<(String, String)> {
+        [("jason", "1.4.0"), ("current", "2.0.0"), ("pre", "1.0.0")]
+            .map(|(name, version)| (name.to_owned(), version.to_owned()))
+            .to_vec()
+    }
 
     fn api(url: &str) -> Result<String, DxError> {
         let name = url
@@ -104,18 +88,8 @@ mod tests {
     }
 
     #[test]
-    fn reads_every_locked_package() {
-        let names: Vec<_> = locked_packages(LOCK)
-            .into_iter()
-            .map(|(num, _)| num)
-            .collect();
-        assert_eq!(names, ["jason", "current", "pre"]);
-        assert_eq!(locked_packages("not json"), Vec::<(String, String)>::new());
-    }
-
-    #[test]
     fn lists_outdated_and_skips_current() {
-        let found = outdated("deps", &[LOCK.to_owned()], &[], false, DEFAULT_BASE, &api);
+        let found = outdated("deps", &pins(), &[], false, DEFAULT_BASE, &api);
         let listed: Vec<_> = found
             .candidates
             .iter()
@@ -132,26 +106,20 @@ mod tests {
     #[test]
     fn prereleases_need_the_flag() {
         let only = ["pre".to_owned()];
-        let text = [LOCK.to_owned()];
         assert_eq!(
-            outdated("deps", &text, &only, false, DEFAULT_BASE, &api).candidates,
+            outdated("deps", &pins(), &only, false, DEFAULT_BASE, &api).candidates,
             Vec::<Candidate>::new()
         );
-        let found = outdated("deps", &text, &only, true, DEFAULT_BASE, &api);
+        let found = outdated("deps", &pins(), &only, true, DEFAULT_BASE, &api);
         assert_eq!(found.candidates[0].latest, "2.0.0-rc.1");
         assert!(found.candidates[0].prerelease);
     }
 
     #[test]
     fn a_failed_lookup_is_reported() {
-        let found = outdated(
-            "deps",
-            &[LOCK.to_owned()],
-            &[],
-            false,
-            DEFAULT_BASE,
-            &|_: &str| Err(DxError::failure("down")),
-        );
+        let found = outdated("deps", &pins(), &[], false, DEFAULT_BASE, &|_: &str| {
+            Err(DxError::failure("down"))
+        });
         assert_eq!(found.errors.len(), 3);
     }
 }

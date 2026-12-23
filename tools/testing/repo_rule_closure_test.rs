@@ -128,6 +128,7 @@ mod tests {
             "deploy/private/release/inventory_texts.bzl",
             &["core/fetch_files.bzl"],
         ),
+        ("elixir/private/hex.bzl", &["core/fetch_files.bzl"]),
         (
             "elixir/private/lock/hex_repo.bzl",
             &["core/fetch_files.bzl", "elixir/private/hex.bzl"],

@@ -328,7 +328,7 @@ impl Engine<'_> {
                 batch_targets.push(path.clone());
                 batch_files.push(file.clone());
             }
-            Self::stage(session, stage, current, &batch_targets)?;
+            self.stage(session, (index, stage), current, &batch_targets)?;
             let accepted = self.spawn_fix(stage, fix, session, &batch_targets, &batch_files)?;
             if accepted || batch_files.len() == 1 {
                 for (path, file) in batch_targets.iter().zip(&batch_files) {
@@ -342,7 +342,7 @@ impl Engine<'_> {
                 continue;
             }
             for (path, file) in batch_targets.iter().zip(&batch_files) {
-                Self::stage(session, stage, current, slice::from_ref(path))?;
+                self.stage(session, (index, stage), current, slice::from_ref(path))?;
                 let text = if self.spawn_fix(
                     stage,
                     fix,
@@ -763,8 +763,9 @@ impl Engine<'_> {
     }
 
     fn stage(
+        &self,
         session: &mut Session,
-        stage: &Stage,
+        (index, stage): (usize, &Stage),
         current: &Texts,
         targets: &[String],
     ) -> Result<(), ExecError> {
@@ -782,7 +783,11 @@ impl Engine<'_> {
                     .map_err(|err| failed(tool, format!("unstage {path}: {err}")))?;
             }
         }
-        for path in targets {
+        let tool_files = self.tool_files.get(index).into_iter().flatten();
+        let configs = tool_files
+            .map(|pair| &pair.0)
+            .filter(|path| stage.files.contains(path));
+        for path in targets.iter().chain(configs) {
             let text = current
                 .get(path)
                 .ok_or_else(|| ExecError(format!("missing file {path:?}")))?;

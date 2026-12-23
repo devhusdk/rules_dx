@@ -239,7 +239,7 @@ fn consumer_unassessed_sources_are_incomplete_not_clean() {
 }
 
 #[test]
-fn consumer_a_locked_version_uv_refuses_is_incomplete() {
+fn consumer_unparseable_locked_version_is_incomplete() {
     let lock = lock_with(&registry_package("django", "banana"));
     let (code, out, _, err) = audited("version", &lock, Some(DJANGO_ADVISORY), &[]);
     assert_ne!(code, 0i32, "{out}{err}");
@@ -247,7 +247,7 @@ fn consumer_a_locked_version_uv_refuses_is_incomplete() {
         error_event(&out),
         (
             "audit_failed".to_owned(),
-            "audit security: could not parse apps/frontend/uv.lock: invalid lock: package `django` has an invalid version `banana` on line 12"
+            "audit security: incomplete assessment: django in pypi-frontend (unsupported version syntax)"
                 .to_owned()
         ),
         "{out}"

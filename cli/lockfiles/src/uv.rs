@@ -1,38 +1,20 @@
-use alloc::collections::{BTreeMap, BTreeSet};
-use core::str::FromStr as _;
+use alloc::collections::BTreeMap;
 use dx_ecosystems::pep503_name;
-use pep440_rs::Version;
 use serde::Deserialize;
-use toml::{Spanned, Value};
+use toml::Spanned;
 
 use crate::{Error, checked, read_toml, spanned_error};
 
-const LOCK_KEYS: [(&str, &str); 13] = [
-    ("conflicts", "array"),
-    ("distribution", "array"),
-    ("environment-markers", "array"),
-    ("manifest", "table"),
-    ("options", "table"),
-    ("package", "array"),
-    ("required-markers", "array"),
-    ("requires-preview-features", "array"),
-    ("requires-python", "string"),
-    ("resolution-markers", "array"),
-    ("revision", "integer"),
-    ("supported-markers", "array"),
-    ("version", "integer"),
-];
 const LOCK_VERSION: i64 = 1;
-const SUBDIRECTORY: &str = "subdirectory";
 
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Source {
     Directory(String),
     Editable(String),
-    Git(String),
-    Path(String),
+    Git,
+    Path,
     Registry(String),
-    Url(String),
+    Url,
     Virtual(String),
 }
 
@@ -61,14 +43,14 @@ struct Document {
 #[derive(Default, Deserialize)]
 struct Manifest {
     #[serde(default)]
-    members: Vec<Spanned<String>>,
+    members: Vec<String>,
 }
 
 #[derive(Deserialize)]
 struct Entry {
     name: Spanned<String>,
     source: Spanned<BTreeMap<String, String>>,
-    version: Option<Spanned<String>>,
+    version: Option<String>,
 }
 
 impl Source {
@@ -79,7 +61,7 @@ impl Source {
             Self::Directory(ref path) | Self::Editable(ref path) | Self::Virtual(ref path) => {
                 Some(path)
             }
-            Self::Git(_) | Self::Path(_) | Self::Registry(_) | Self::Url(_) => None,
+            Self::Git | Self::Path | Self::Registry(_) | Self::Url => None,
         }
     }
 }
@@ -95,112 +77,44 @@ pub fn lock(input: &str) -> Result<Lock, Error> {
         );
         return Err(spanned_error(text, &document.version, &problem));
     }
-    check_keys(text)?;
-    let members = document
-        .manifest
-        .members
-        .iter()
-        .map(|member| normalized(text, member))
-        .collect::<Result<_, _>>()?;
-    let mut seen = BTreeSet::new();
-    let mut packages = Vec::new();
-    for entry in &document.package {
-        let package = package(text, entry)?;
-        let key = (
-            package.name.clone(),
-            package.version.clone(),
-            package.source.clone(),
-        );
-        if !seen.insert(key) {
-            let problem = format!("package `{}` is listed twice", package.name);
-            return Err(spanned_error(text, &entry.name, &problem));
-        }
-        packages.push(package);
-    }
-    Ok(Lock { members, packages })
-}
-
-fn check_keys(text: &str) -> Result<(), Error> {
-    let root: BTreeMap<String, Spanned<Value>> = read_toml(text)?;
-    for (key, value) in &root {
-        let found = value.get_ref().type_str();
-        let problem = match LOCK_KEYS.iter().find(|(known, _)| known == key) {
-            Some(&(_, wanted)) if wanted == found => continue,
-            Some(&(_, wanted)) => format!("`{key}` must be a TOML {wanted}, not {found}"),
-            None => format!("unknown key `{key}`"),
-        };
-        return Err(spanned_error(text, value, &problem));
-    }
-    Ok(())
-}
-
-fn package(text: &str, entry: &Entry) -> Result<Package, Error> {
-    let name = normalized(text, &entry.name)?;
-    let source = source(entry.source.get_ref()).ok_or_else(|| {
-        let problem = format!("package `{name}` has an unknown source");
-        spanned_error(text, &entry.source, &problem)
-    })?;
-    if entry.version.is_none() && source.source_tree().is_none() {
-        let problem = format!("package `{name}` has no version");
-        return Err(spanned_error(text, &entry.name, &problem));
-    }
-    let version = entry
-        .version
-        .as_ref()
-        .map(|version| {
-            Version::from_str(version.get_ref())
-                .map(|_valid| version.get_ref().clone())
-                .map_err(|_error| {
-                    let problem = format!(
-                        "package `{name}` has an invalid version `{}`",
-                        version.get_ref()
-                    );
-                    spanned_error(text, version, &problem)
-                })
-        })
-        .transpose()?;
-    Ok(Package {
-        name,
-        source,
-        version,
+    let members = document.manifest.members.iter();
+    Ok(Lock {
+        members: members.map(|member| pep503_name(member)).collect(),
+        packages: document
+            .package
+            .into_iter()
+            .map(|entry| package(text, entry))
+            .collect::<Result<_, _>>()?,
     })
 }
 
-fn normalized(text: &str, name: &Spanned<String>) -> Result<String, Error> {
-    let given = name.get_ref();
-    let edge = |ch: Option<char>| ch.is_some_and(|found| found.is_ascii_alphanumeric());
-    let valid = edge(given.chars().next())
-        && edge(given.chars().next_back())
-        && given
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'));
-    if valid {
-        return Ok(pep503_name(given));
+fn package(text: &str, entry: Entry) -> Result<Package, Error> {
+    let name = pep503_name(entry.name.get_ref());
+    if name.is_empty() {
+        return Err(spanned_error(text, &entry.name, "a package has no name"));
     }
-    let problem = format!("invalid package name `{given}`");
-    Err(spanned_error(text, name, &problem))
+    let source = entry.source.get_ref().iter().find_map(source);
+    Ok(Package {
+        source: source.ok_or_else(|| {
+            let problem = format!("package `{name}` has an unknown source");
+            spanned_error(text, &entry.source, &problem)
+        })?,
+        name,
+        version: entry.version,
+    })
 }
 
-fn source(table: &BTreeMap<String, String>) -> Option<Source> {
-    let mut kinds = table.iter().filter(|(key, _)| *key != SUBDIRECTORY);
-    let (kind, value) = kinds.next()?;
-    if kinds.next().is_some()
-        || value.is_empty()
-        || (table.contains_key(SUBDIRECTORY) && kind != "url")
-    {
-        return None;
+fn source((kind, value): (&String, &String)) -> Option<Source> {
+    match kind.as_str() {
+        "directory" => Some(Source::Directory(value.clone())),
+        "editable" => Some(Source::Editable(value.clone())),
+        "git" => Some(Source::Git),
+        "path" => Some(Source::Path),
+        "registry" => Some(Source::Registry(value.clone())),
+        "url" => Some(Source::Url),
+        "virtual" => Some(Source::Virtual(value.clone())),
+        _ => None,
     }
-    let build = match kind.as_str() {
-        "directory" => Source::Directory,
-        "editable" => Source::Editable,
-        "git" => Source::Git,
-        "path" => Source::Path,
-        "registry" => Source::Registry,
-        "url" => Source::Url,
-        "virtual" => Source::Virtual,
-        _ => return None,
-    };
-    Some(build(value.clone()))
 }
 
 #[cfg(test)]
@@ -250,21 +164,9 @@ mod tests {
                 found("tree", Some("1.0"), Source::Directory("tree".to_owned())),
                 found("idna", Some("3.7"), pypi()),
                 found("idna", Some("3.10"), pypi()),
-                found(
-                    "forked",
-                    Some("1!2.0rc1"),
-                    Source::Git("https://example.com/forked?rev=1#1".to_owned()),
-                ),
-                found(
-                    "wheel",
-                    Some("1.0"),
-                    Source::Path("wheel-1.0-py3-none-any.whl".to_owned()),
-                ),
-                found(
-                    "direct",
-                    Some("1.0+local"),
-                    Source::Url("https://example.com/direct.zip".to_owned()),
-                ),
+                found("forked", Some("1!2.0rc1"), Source::Git),
+                found("wheel", Some("1.0"), Source::Path),
+                found("direct", Some("1.0+local"), Source::Url),
             ],
         };
         for form in [
@@ -280,135 +182,75 @@ mod tests {
     }
 
     #[test]
+    fn what_uv_may_add_or_repeat_is_accepted() {
+        let part = |dir: &str| {
+            entry(
+                "a",
+                "1.0",
+                &format!("{{ url = \"https://x/a.zip\", subdirectory = \"{dir}\" }}"),
+            )
+        };
+        let text = format!("version = 1\nnew-key = 1\n{}{}", part("one"), part("two"));
+        let package = found("a", Some("1.0"), Source::Url);
+        assert_eq!(
+            lock(&text).map(|read| read.packages),
+            Ok(vec![package.clone(), package])
+        );
+    }
+
+    #[test]
     fn only_source_trees_have_a_path_in_the_workspace() {
         let path = || "x".to_owned();
         for (source, wanted) in [
             (Source::Directory(path()), Some("x")),
             (Source::Editable(path()), Some("x")),
             (Source::Virtual(path()), Some("x")),
-            (Source::Git(path()), None),
-            (Source::Path(path()), None),
+            (Source::Git, None),
+            (Source::Path, None),
             (Source::Registry(path()), None),
-            (Source::Url(path()), None),
+            (Source::Url, None),
         ] {
             assert_eq!(source.source_tree(), wanted, "{source:?}");
         }
     }
 
     #[test]
-    fn a_lock_it_does_not_understand_is_an_error_with_its_line() {
-        let good = entry("a", "1.0", PYPI);
-        let sourced = |source: &str| entry("a", "1.0", source);
-        let packages = [
+    fn a_lock_that_would_lose_a_package_is_an_error() {
+        for (text, message, line) in [
+            (String::new(), "missing field `version`", Some(1)),
+            ("not toml [[[".to_owned(), "expected", Some(1)),
+            ("version = 1\n>>>>>>> theirs\n".to_owned(), "conflict", None),
             (
-                format!("[[package]]\nversion = \"1.0\"\nsource = {PYPI}\n"),
-                "missing field `name`",
-                2,
-            ),
-            (
-                format!("[[package]]\nname = \"a\"\nsource = {PYPI}\n"),
-                "`a` has no version",
-                3,
-            ),
-            (
-                "[[package]]\nname = \"a\"\nversion = \"1.0\"\n".to_owned(),
-                "missing field `source`",
-                2,
-            ),
-            (
-                format!("[[package]]\nname = 1\nversion = \"1.0\"\nsource = {PYPI}\n"),
-                "invalid type",
-                3,
-            ),
-            (
-                format!("[[package]]\nname = \"a\"\nversion = 1.0\nsource = {PYPI}\n"),
-                "invalid type",
-                4,
-            ),
-            (entry("", "1.0", PYPI), "invalid package name ``", 3),
-            (entry("a b", "1.0", PYPI), "invalid package name `a b`", 3),
-            (entry("-a", "1.0", PYPI), "invalid package name `-a`", 3),
-            (entry("a", "", PYPI), "`a` has an invalid version ``", 4),
-            (
-                entry("a", "banana", PYPI),
-                "`a` has an invalid version `banana`",
-                4,
-            ),
-            (sourced("\"https://pypi.org/simple\""), "invalid type", 5),
-            (sourced("{}"), "`a` has an unknown source", 5),
-            (
-                sourced("{ mystery = \"x\" }"),
-                "`a` has an unknown source",
-                5,
-            ),
-            (sourced("{ registry = 1 }"), "invalid type", 5),
-            (
-                sourced("{ registry = \"\" }"),
-                "`a` has an unknown source",
-                5,
-            ),
-            (
-                sourced("{ git = \"https://x\", url = \"https://x\" }"),
-                "`a` has an unknown source",
-                5,
-            ),
-            (
-                sourced("{ git = \"https://x\", subdirectory = \"y\" }"),
-                "`a` has an unknown source",
-                5,
-            ),
-            (
-                sourced("{ subdirectory = \"y\" }"),
-                "`a` has an unknown source",
-                5,
-            ),
-            (format!("{good}{good}"), "`a` is listed twice", 7),
-            (
-                format!("{good}{}", entry("A", "1.0", PYPI)),
-                "`a` is listed twice",
-                7,
-            ),
-        ];
-        let tops = [
-            ("", "missing field `version`", Some(1)),
-            ("not toml [[[", "expected", Some(1)),
-            ("version = 1\n>>>>>>> theirs\n", "conflict", None),
-            ("version = \"1\"\n", "invalid type", Some(1)),
-            ("version = 0\n", "unsupported uv.lock version 0", Some(1)),
-            ("\nversion = 2\n", "unsupported uv.lock version 2", Some(2)),
-            (
-                "\r\nversion = 2\r\n",
+                "\r\nversion = 2\r\n".to_owned(),
                 "unsupported uv.lock version 2",
                 Some(2),
             ),
-            ("version = 1\nversion = 1\n", "duplicate key", Some(2)),
-            ("version = 1\nextra = 1\n", "unknown key `extra`", Some(2)),
             (
-                "version = 1\nrevision = \"3\"\n",
-                "`revision` must be a TOML integer, not string",
+                "version = 1\npackage = [\"a\"]\n".to_owned(),
+                "invalid type",
                 Some(2),
             ),
-            ("version = 1\npackage = \"a\"\n", "invalid type", Some(2)),
-            ("version = 1\npackage = [\"a\"]\n", "invalid type", Some(2)),
-            ("version = 1\nmanifest = 1\n", "invalid type", Some(2)),
             (
-                "version = 1\n[manifest]\nmembers = [\n \"a\",\n 1,\n]\n",
-                "invalid type",
-                Some(5),
+                format!("version = 1\n[[package]]\nsource = {PYPI}\n"),
+                "missing field `name`",
+                Some(2),
             ),
             (
-                "version = 1\n[manifest]\nmembers = [\"a b\"]\n",
-                "invalid package name `a b`",
+                "version = 1\n[[package]]\nname = \"a\"\n".to_owned(),
+                "missing field `source`",
+                Some(2),
+            ),
+            (
+                format!("version = 1\n{}", entry("", "1.0", PYPI)),
+                "a package has no name",
                 Some(3),
             ),
-        ];
-        let cases = tops
-            .into_iter()
-            .map(|(text, message, line)| (text.to_owned(), message, line))
-            .chain(packages.into_iter().map(|(text, message, line)| {
-                (format!("version = 1\n{text}"), message, Some(line))
-            }));
-        for (text, message, line) in cases {
+            (
+                format!("version = 1\n{}", entry("a", "1.0", "{ mystery = \"x\" }")),
+                "`a` has an unknown source",
+                Some(5),
+            ),
+        ] {
             let error = lock(&text).expect_err(&text);
             assert!(error.to_string().contains(message), "{text}\n{error}");
             assert_eq!(error.line(), line, "{text}\n{error}");

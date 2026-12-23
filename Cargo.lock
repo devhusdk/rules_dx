@@ -2102,7 +2102,6 @@ name = "dx_lockfiles"
 version = "0.0.0"
 dependencies = [
  "cargo-lock",
- "pep440_rs",
  "serde",
  "serde_json",
  "toml",

@@ -100,7 +100,7 @@ use_repo(crate, "crates")
 - A check runs `bazel fetch --repo=@<visible hub name>` and writes nothing. A `Cargo.lock` that no longer matches its manifests fails with `` `bazel fetch` exited <code> ``. A check with a package is unsupported.
 - `--apply` with `--offline` or `--frozen` fails with `offline_required` or `frozen_locked`.
 - Bazel evaluates every `crate.from_cargo` hub together, so one stale hub fails the check of every cargo set. Update the stale set first.
-- dx reads `Cargo.lock` versions 1 to 4, as Cargo writes them. A lock with an unknown key, a wrong value or a dependency it does not list is an error that names the file and the line. `dx generate` reports it too, and does not repair it.
+- dx reads `Cargo.lock` versions 1 to 4. A lock it cannot read is an error, in `dx generate` too, which does not repair it.
 - `dx security` matches `Cargo.lock` crates against the `cargo` advisories. `dx license` reads each crate's own license. A path or git crate can need `[[inventory]]` with `set = "cargo"`.
 
 ## maven
@@ -170,7 +170,7 @@ export "$(dx tool_resolve --label @rules_dx//python:interpreter --var DX_UV_PYTH
 - The set is unsupported when your shell sets `UV_INDEX_URL`, `UV_EXTRA_INDEX_URL`, `UV_DEFAULT_INDEX`, `UV_INDEX`, `UV_FIND_LINKS`, `UV_NO_INDEX`, `UV_INDEX_STRATEGY`, `UV_CONFIG_FILE`, `UV_EXCLUDE_NEWER`, `UV_INSECURE_HOST` or `UV_NO_BUILD_ISOLATION`.
 - A `uv.toml` in the set directory or a parent inside the workspace makes the set unsupported. So does a `pyproject.toml` with `[tool.uv.workspace]` in such a parent. A `[tool.uv]` key other than `sources`, `workspace`, `dev-dependencies`, `default-groups`, `conflicts`, `package`, `managed`, `override-dependencies` or `constraint-dependencies` also makes the set unsupported.
 - `set:package` without a version is unsupported: the set refreshes as a whole.
-- dx reads `uv.lock` version 1, any revision. A package without a name or a known source, or a registry package without a PEP 440 version, is an error that names the file and the line.
+- dx reads `uv.lock` version 1, any revision. A package without a name or a known source is an error that names the file and the line.
 - `dx security` matches every `uv.lock` package against the `pypi` advisories with PEP 440 versions and PEP 503 names. Workspace members are skipped. Packages from git, path, url, directory or a registry other than pypi.org are unassessed and the run exits `1`. A `security.toml` exception uses `set = "<name>"` and a PEP 440 `versions` range.
 
 ## go

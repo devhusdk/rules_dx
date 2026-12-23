@@ -350,7 +350,7 @@ fn uv_lock_rejects_malformed_documents() {
 
 #[test]
 fn uv_lock_package_without_a_version_is_kept_for_unassessed_reporting() {
-    let text = "version = 1\n[[package]]\nname = \"dyn\"\nsource = { directory = \"dyn\" }\n";
+    let text = "version = 1\n[[package]]\nname = \"dyn\"\nsource = { registry = \"https://pypi.org/simple\" }\n";
     let packages = parse_uv_lock(text).expect("parses");
     assert_eq!(packages.len(), 1);
     assert_eq!(packages[0].version, "");

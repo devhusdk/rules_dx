@@ -22,12 +22,12 @@ pub fn parse_uv_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             {
                 continue;
             }
-            Source::Git(_) => (true, false),
+            Source::Git => (true, false),
             Source::Registry(ref url) => (false, !is_pypi(url)),
             Source::Directory(_)
             | Source::Editable(_)
-            | Source::Path(_)
-            | Source::Url(_)
+            | Source::Path
+            | Source::Url
             | Source::Virtual(_) => (false, true),
         };
         out.push(LockedPackage {

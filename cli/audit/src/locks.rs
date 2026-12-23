@@ -163,34 +163,3 @@ pub fn sort_unique(out: &mut Vec<LockedPackage>) {
     out.sort_by(|left, right| identity(left).cmp(&identity(right)));
     out.dedup_by(|later, earlier| identity(later) == identity(earlier));
 }
-
-pub(crate) fn indent_of(line: &str) -> usize {
-    line.len().saturating_sub(line.trim_start().len())
-}
-
-pub(crate) fn split_paren_spec(line: &str) -> Option<(&str, &str)> {
-    for (open, _) in line.rmatch_indices('(') {
-        let Some((name_part, tail)) = line.split_at_checked(open) else {
-            continue;
-        };
-        let Some(rest) = tail.strip_prefix('(') else {
-            continue;
-        };
-        let Some(close) = rest.find(['(', ')']) else {
-            continue;
-        };
-        let Some((version_part, after)) = rest.split_at_checked(close) else {
-            continue;
-        };
-        if close == 0 || !after.starts_with(')') {
-            continue;
-        }
-        let name = name_part.trim();
-        let version = version_part.trim();
-        if name.is_empty() || version.is_empty() {
-            return None;
-        }
-        return Some((name, version));
-    }
-    None
-}

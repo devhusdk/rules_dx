@@ -6,14 +6,13 @@ use crate::{
     parse_d_manifest, parse_dotnet_manifest, parse_elixir_manifest, parse_erlang_manifest,
     parse_fortran_manifest, parse_haskell_lock, parse_haskell_manifest, parse_julia_lock,
     parse_julia_manifest, parse_jvm_lock, parse_jvm_manifest, parse_lua_lock, parse_lua_manifest,
-    parse_maven_artifacts_list, parse_ocaml_manifest, parse_paket_lock, parse_paren_lock,
-    parse_perl_lock, parse_perl_manifest, parse_php_lock, parse_php_manifest,
-    parse_powershell_manifest, parse_ruby_manifest, parse_swift_lock, parse_swift_manifest,
+    parse_maven_artifacts_list, parse_ocaml_manifest, parse_paket_lock, parse_perl_lock,
+    parse_perl_manifest, parse_php_lock, parse_php_manifest, parse_powershell_manifest,
+    parse_ruby_lock, parse_ruby_manifest, parse_swift_lock, parse_swift_manifest,
     parse_zig_manifest,
 };
 use alloc::collections::BTreeMap;
 use dx_ecosystems::Language;
-use std::fs;
 
 #[test]
 fn ansible_manifest_reads_named_and_bare_collections() {
@@ -381,22 +380,6 @@ fn ocaml_manifest_reads_filters_and_skips_tools() {
 }
 
 #[test]
-fn paren_lock_skips_non_package_lines() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let lock = dir.path().join("x.lock");
-    fs::write(
-        &lock,
-        "GEM\n  remote: https://example.invalid\n    Foo.Bar (1.2.3 )\n      Dep.Only (>= 1.0)\n",
-    )
-    .expect("write");
-    let pkgs = parse_paren_lock(&lock).expect("parse");
-    assert_eq!(
-        pkgs,
-        BTreeMap::from([("foo.bar".to_owned(), "1.2.3".to_owned())])
-    );
-}
-
-#[test]
 fn perl_lock_maps_provided_modules() {
     let root = testdata_root().join("perl/mixed/cpanfile.snapshot");
     let lock = parse_perl_lock(&root).expect("parse");
@@ -507,9 +490,15 @@ fn ruby_lock_parses_specs() {
         &dir.path().join("Gemfile.lock"),
         "GEM\n  remote: https://rubygems.org/\n  specs:\n    diff-lcs (1.5.0)\n    rspec (3.13.0)\n",
     );
-    let pkgs = parse_paren_lock(&dir.path().join("Gemfile.lock")).expect("parse");
+    let lock = dir.path().join("Gemfile.lock");
+    let pkgs = parse_ruby_lock(&lock).expect("parse");
     assert_eq!(pkgs["rspec"], "3.13.0");
     assert_eq!(pkgs["diff-lcs"], "1.5.0");
+    dx_testing::write(&lock, "GEM\n  specs:\n    rspec\n");
+    assert!(matches!(
+        parse_ruby_lock(&lock),
+        Err(crate::DepcheckError::LockFile(_))
+    ));
 }
 
 #[test]

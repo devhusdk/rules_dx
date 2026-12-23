@@ -315,14 +315,6 @@ fn gemfile_lock_git_and_path_specs_are_incomplete_never_dropped() {
 }
 
 #[test]
-fn gemfile_lock_missing_gem_section_fails_closed() {
-    drop(parse_gemfile_lock("pnpm-lock.yaml:\n  lockfileVersion: 9\n").unwrap_err());
-    drop(parse_gemfile_lock("").unwrap_err());
-    drop(parse_gemfile_lock("PLATFORMS\n  ruby\n").unwrap_err());
-    drop(parse_gemfile_lock("GEM\n  remote: https://rubygems.org/\n").unwrap());
-}
-
-#[test]
 fn paket_lock_collapses_differently_cased_duplicates_and_keeps_spelling() {
     let text = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    newtonsoft.json (12.0.1)\nGROUP Test\nNUGET\n  remote: https://api.nuget.org/v3/index.json\n    Newtonsoft.Json (12.0.1)\n    Newtonsoft.Json.Bson (1.0.2)\n";
     let packages = parse_paket_lock(text).expect("parses");

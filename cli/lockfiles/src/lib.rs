@@ -14,6 +14,7 @@ pub mod composer;
 pub mod cpanfile;
 pub mod cpanfile_snapshot;
 pub mod dub;
+pub mod gemfile_lock;
 pub mod hub;
 pub mod opam;
 pub mod paket;

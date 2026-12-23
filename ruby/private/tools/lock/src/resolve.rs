@@ -6,6 +6,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 use core::fmt::{self, Write as _};
 use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lockfiles::gemfile_lock;
 use std::fs;
 use std::io::{self, Cursor};
 
@@ -286,9 +287,9 @@ impl Resolver for Ruby<'_> {
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let root = parse_gemfile(&manifest)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let (previous, bundled) = read(&self.state)
-            .map(|text| previous_state(&text))
-            .unwrap_or_default();
+        let state = read(&self.state).unwrap_or_default();
+        let (previous, bundled) = previous_state(&state)
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
         let mut listed = BTreeMap::new();
         let mut chosen: BTreeMap<String, Indexed> = BTreeMap::new();
         let mut settled = false;
@@ -776,32 +777,20 @@ fn nested_root<'text>(rest: &'text str, top: &'text str, sub: &str) -> &'text st
         .unwrap_or(top)
 }
 
-fn previous_state(text: &str) -> (BTreeMap<String, String>, Option<String>) {
-    let mut versions = BTreeMap::new();
-    let mut bundled = None;
-    let mut section = "";
-    for line in text.lines() {
-        if !line.starts_with(' ') {
-            section = line.trim();
-            continue;
-        }
-        if section == "BUNDLED WITH" {
-            bundled = Some(line.trim().to_owned());
-            continue;
-        }
-        if section != "GEM" || line.starts_with("      ") || !line.starts_with("    ") {
-            continue;
-        }
-        if let Some((name, version)) = line
-            .trim()
-            .strip_suffix(')')
-            .and_then(|entry| entry.split_once(" ("))
-            && !version.contains('-')
-        {
-            drop(versions.insert(name.to_owned(), version.to_owned()));
-        }
+fn previous_state(
+    text: &str,
+) -> Result<(BTreeMap<String, String>, Option<String>), dx_lockfiles::Error> {
+    if text.trim().is_empty() {
+        return Ok((BTreeMap::new(), None));
     }
-    (versions, bundled)
+    let lock = gemfile_lock::parse(text)?;
+    let versions = lock
+        .gems
+        .iter()
+        .filter(|gem| gem.section == "GEM" && !gem.version.contains('-'))
+        .map(|gem| (gem.name.to_owned(), gem.version.to_owned()))
+        .collect();
+    Ok((versions, lock.bundler.map(str::to_owned)))
 }
 
 fn quoted(text: &str) -> Option<&str> {

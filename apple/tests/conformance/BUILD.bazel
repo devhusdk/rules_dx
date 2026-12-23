@@ -61,6 +61,12 @@ dx_conformance_suite(
             "cc",
             "rust",
         ],
+        "targets": [
+            "//apple/tests/fixtures/macos_bundle:desk_app",
+            "//apple/tests/fixtures/swift_app:ledger_app",
+            "//apple/tests/fixtures/swift_app:ledger_device",
+            "//apple/tests/fixtures/xcframework_share:share",
+        ],
     },
     lang = "apple",
     not_applicable = {

@@ -43,8 +43,8 @@ julia identical_test linux_arm64 #19942 JuliaPrecompile:.ji JuliaPrecompile:.so
 julia identical_test macos_arm64 #19942 JuliaPrecompile:.dylib JuliaPrecompile:.dylib.yml JuliaPrecompile:.ji JuliaPrecompile:Info.plist
 julia identical_test windows_arm64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.ji
 julia identical_test windows_x86_64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.ji
-msix identical_test windows_arm64 #19942 CppCompile:.d intermittent DxMsix:conformance.msix DxMsix:conformance.msix.identity.json because makeappx stores the current time in steps of two seconds
-msix identical_test windows_x86_64 #19942 CppCompile:.d intermittent DxMsix:conformance.msix DxMsix:conformance.msix.identity.json because makeappx stores the current time in steps of two seconds
+msix identical_test windows_arm64 #19942 CppCompile:.d
+msix identical_test windows_x86_64 #19942 CppCompile:.d
 qt identical_test windows_arm64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb
 qt identical_test windows_x86_64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb
 swift identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello

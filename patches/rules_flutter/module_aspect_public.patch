@@ -1,0 +1,15 @@
+Upstream: none (rules_dx only: the replay test needs the aspect itself)
+Scope: root
+Why: `flutter_test` compiles the kernel modules of its dependencies in actions of `flutter_module_aspect`. Another aspect sees those actions only when it names that same aspect in `requires`, and a second one made with `dart_module_aspect` fails because both provide `DartModuleInfo`
+
+--- a/flutter/private/flutter_module.bzl
++++ b/flutter/private/flutter_module.bzl
+@@ -12,7 +12,7 @@
+ load("@rules_dart//dart:utils.bzl", "dart_kernel_runtime", "dart_module_aspect")
+ load("//flutter/private:exec_groups.bzl", "FLUTTER_EXEC_TOOLS")
+ 
+-visibility("//flutter/...")
++visibility("public")
+ 
+ # The libraries whose classes' `toString` an optimized build reduces to the
+ # default, as flutter_tools' `buildModeOptions` asks for profile and release.

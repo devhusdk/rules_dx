@@ -25,13 +25,21 @@ AspectReplayInfo = provider(
 
 _JSON_CONFIG = {"head": "--config", "prefix": "", "size": 1}
 
+_PROGRAM_ASSETS = {"prefix": "--program-assets=", "start": "--format", "tail": 0}
+
 _PARAM_FILES = {
     "CargoBuildScriptRun": {"head": "options", "prefix": "--cargo_manifest_args=@", "tail": 0},
     "CopyToDirectory": {"head": 0, "prefix": "@", "tail": 0},
     "CSharpCompile": {"head": "/csc.dll", "prefix": "@", "tail": 0},
+    "DartEntryKernel": {"head": 3, "prefix": "@", "tail": 0},
+    "DartLinkKernel": {"head": 1, "prefix": "@", "tail": 0},
+    "DartModule": {"head": 3, "prefix": "@", "tail": 0},
     "FSharpCompile": {"head": "/fsc.dll", "prefix": "@", "tail": 0},
     "FSharpFsc": {"head": "/fsc.dll", "prefix": "@", "tail": 0},
+    "FlutterAndroidNativeLibs": _PROGRAM_ASSETS,
     "FlutterAssetBundle": _JSON_CONFIG,
+    "FlutterIOSDroppedFrameworks": _PROGRAM_ASSETS,
+    "FlutterNativeAssetsManifest": _PROGRAM_ASSETS,
     "FlutterNotices": _JSON_CONFIG,
     "FlutterWebBundle": _JSON_CONFIG,
     "FlutterWebExtract": _JSON_CONFIG,
@@ -67,10 +75,12 @@ def _param_file(action):
     if action.argv[0].split("/")[-1].removesuffix(".exe") == "jvm_host":
         return {"head": 0, "prefix": "@", "tail": 0}
     spec = _PARAM_FILES.get(action.mnemonic)
-    if spec == None or type(spec["head"]) == "int":
+    if spec == None or type(spec.get("head")) == "int":
         return spec
     args = action.argv[1:]
-    if spec["head"] == "options":
+    if "start" in spec:
+        heads = [i for i, arg in enumerate(args) if arg == spec["start"]]
+    elif spec["head"] == "options":
         heads = [i for i, arg in enumerate(args) if not arg.startswith("--")] + [len(args)]
     else:
         heads = [i + 1 for i, arg in enumerate(args) if arg.endswith(spec["head"])]

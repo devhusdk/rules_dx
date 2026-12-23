@@ -700,6 +700,7 @@ single_version_override(
         "//patches/rules_kotlin:options_capabilities_target.patch",
         "//patches/rules_kotlin:windows_shell_runfiles.patch",
         "//patches/rules_kotlin:utf8_environment.patch",
+        "//patches/rules_kotlin:binary_coverage_runfiles.patch",
     ],
     version = "2.5.0",
 )
@@ -1512,6 +1513,8 @@ dx_pins.archive(
         "//patches/rules_zig:translate_c_absolute_include_dirs.patch",
         "//patches/rules_zig:strip_link.patch",
         "//patches/rules_zig:proc_self_cwd.patch",
+        "//patches/rules_zig:wasm32_single_threaded.patch",
+        "//patches/rules_zig:cache_in_execution_root.patch",
     ],
     pins = "//zig:pins.json",
     starlark = "BUILD.bazel",
@@ -3204,7 +3207,10 @@ bazel_dep(name = "aspect_rules_jest", version = "0.26.0")
 single_version_override(
     module_name = "aspect_rules_jest",
     patch_strip = 1,
-    patches = ["//patches/aspect_rules_jest:coverage_workspace_paths.patch"],
+    patches = [
+        "//patches/aspect_rules_jest:coverage_workspace_paths.patch",
+        "//patches/aspect_rules_jest:coverage_configuration.patch",
+    ],
     version = "0.26.0",
 )
 

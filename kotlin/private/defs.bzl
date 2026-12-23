@@ -17,28 +17,13 @@ _GENERATED_LIBRARY_KWARGS = {"javac_opts": Label("//kotlin/private:javac_warning
 
 _KOTLIN_STDLIB = Label("@rules_kotlin//kotlin/compiler:kotlin-stdlib")
 
-_KT_TOOLCHAIN_TYPE = "@rules_kotlin//kotlin/internal:kt_toolchain_type"
-
-def _kotlin_coverage_runfiles(ctx):
-    """Returns the Jacoco runner runfiles the upstream launcher needs under coverage."""
-    if not ctx.configuration.coverage_enabled:
-        return None
-    runner = ctx.toolchains[_KT_TOOLCHAIN_TYPE].jacocorunner
-    if runner == None:
-        return None
-    return ctx.runfiles(transitive_files = runner.files)
-
 _DX_KOTLIN_SOURCE_SPECS = [("kotlin", ["kt", "kts"]), ("java", "java")]
 
 _KOTLIN = dx_language_spec(what = "kotlin_*", quality_specs = _DX_KOTLIN_SOURCE_SPECS, allow_files = True)
 
 _kotlin_library_forward = jvm_library_forward_rule(_KOTLIN, required_providers = [(KtJvmInfo, "KtJvmInfo")])
 
-_kotlin_binary_forward = jvm_binary_forward_rule(
-    _KOTLIN,
-    coverage_runfiles = _kotlin_coverage_runfiles,
-    toolchains = [_KT_TOOLCHAIN_TYPE],
-)
+_kotlin_binary_forward = jvm_binary_forward_rule(_KOTLIN)
 
 _kotlin_forward_test = jvm_test_forward_rule(_KOTLIN)
 

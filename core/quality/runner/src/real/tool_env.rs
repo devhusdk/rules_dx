@@ -386,17 +386,22 @@ pub(super) fn fix_results(tool_id: &str) -> Results {
 }
 
 pub(super) fn sort_json(tool_id: &str) -> bool {
-    tool_id == "lychee"
+    matches!(tool_id, "luals" | "lychee")
 }
 
 pub(super) fn scrub(tool_id: &str) -> Vec<String> {
     let patterns: &[&str] = match tool_id {
         "biome" => &[r#""duration":#"#, r#""scannerDuration":#"#],
+        "cfn_lint" => &[r#"Id": "*-*-*-*-*""#],
         "checkmake" => &["#/#/# #:#:# ", "Running rule '*'..."],
         "container_structure_test" => &[r#"time="*""#],
+        "csharpier" => &["files in #ms."],
         "dart" => &["in #.# seconds"],
+        "dialyzer" => &["done in #m#.#s"],
         "lychee" => &[r#""secs": #"#, r#""nanos": #"#],
         "redocly" => &["validated in #ms"],
+        "sqlfluff" => &[r#""timings": {*}"#],
+        "terraform" => &[r#""@timestamp":"*""#],
         "trivy_config" | "trivy_image_config" => &[r#""ReportID": "*""#, r#""CreatedAt": "*""#],
         _ => &[],
     };

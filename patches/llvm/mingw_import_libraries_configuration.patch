@@ -1,5 +1,5 @@
-Upstream: none (rules_dx only: goes with runtime_exec_configuration.patch and is dropped with it)
-Why: The MinGW import libraries read only the CPU, so every consumer takes them from one stage0 configuration of the llvm Windows platform of its CPU, instead of analysing and building all of them once per consumer configuration. Stays rules_dx only: it goes with `runtime_exec_configuration.patch` and is dropped with it
+Upstream: held (hermeticbuild/hermetic-llvm)
+Why: The MinGW import libraries read only the CPU, so every consumer takes them from one stage0 configuration of the llvm Windows platform of its CPU, instead of analysing and building all of them once per consumer configuration. It goes with `runtime_exec_configuration.patch` and is dropped with it
 The MinGW import libraries read only the CPU, so every consumer takes them from one stage0 configuration per CPU instead of building all of them in its own.
 
 diff --git a/runtimes/mingw/BUILD.bazel b/runtimes/mingw/BUILD.bazel

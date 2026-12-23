@@ -1,4 +1,5 @@
-Upstream: none (rules_dx only: depends on the rules_cc cc_common target that exists in our pinned rules_cc)
+Upstream: held (periareon/rules_julia)
+Why: The bzl_library depends on the rules_cc target that holds `cc_common.bzl`
 --- a/julia/private/BUILD.bazel
 +++ b/julia/private/BUILD.bazel
 @@ -38,6 +38,6 @@

@@ -1,0 +1,33 @@
+Upstream: none (rules_dx only: rules_dx owns the Android toolchain types and registers the toolchains)
+Why: The Android and SDK toolchain types are aliases to `@rules_dx//android/private/toolchain`, which registers the toolchains, so a build without Android targets does not fetch the rules_android archive to resolve them
+
+diff --git a/toolchains/android/BUILD b/toolchains/android/BUILD
+index 941fbe1..b70cc56 100644
+--- a/toolchains/android/BUILD
++++ b/toolchains/android/BUILD
+@@ -13,8 +13,9 @@ filegroup(
+ )
+ 
+ # Android Toolchain Type
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@@//android/private/toolchain:android_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+diff --git a/toolchains/android_sdk/BUILD b/toolchains/android_sdk/BUILD
+index fda8241..d3b360f 100644
+--- a/toolchains/android_sdk/BUILD
++++ b/toolchains/android_sdk/BUILD
+@@ -11,8 +11,9 @@ filegroup(
+ )
+ 
+ # Android SDK Toolchain Type
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@@//android/private/toolchain:android_sdk_toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 

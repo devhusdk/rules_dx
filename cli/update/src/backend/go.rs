@@ -1,25 +1,14 @@
 use super::{
-    BackendError, BackendPlan, CheckPlan, GO_HOST_ENV, GO_HOST_ENV_REASON, Path, ResolvedSet,
-    Selection, UvClosure, go_staged, go_whole_graph,
+    BackendError, BackendPlan, CheckPlan, GO_HOST_ENV, GO_HOST_ENV_REASON, Request, ResolvedSet,
+    Selection, go_staged, go_whole_graph,
 };
 
-pub(super) fn plan(
-    _workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    frozen: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<BackendPlan, BackendError> {
-    match *request {
+pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request { set, selection, .. } = *request;
+    match *selection {
         Selection::Full => {
-            if frozen {
-                return Err(BackendError::FrozenLocked {
-                    set: set.name.clone(),
-                });
-            }
-            Ok(BackendPlan::Staged(go_staged(set, head, offline)?))
+            request.unfrozen()?;
+            Ok(BackendPlan::Staged(go_staged(request)?))
         }
         Selection::Packages(_) => Err(BackendError::Unsupported {
             set: set.name.clone(),
@@ -28,16 +17,10 @@ pub(super) fn plan(
     }
 }
 
-pub(super) fn check(
-    _workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<CheckPlan, BackendError> {
-    match *request {
-        Selection::Full => Ok(CheckPlan::Staged(go_staged(set, head, offline)?)),
+pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
+    let Request { set, selection, .. } = *request;
+    match *selection {
+        Selection::Full => Ok(CheckPlan::Staged(go_staged(request)?)),
         Selection::Packages(_) => Err(BackendError::Unsupported {
             set: set.name.clone(),
             reason: go_whole_graph()?,

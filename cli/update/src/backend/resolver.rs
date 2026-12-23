@@ -1,4 +1,6 @@
-use super::{BackendError, BackendPlan, CheckPlan, Ecosystem, Path, ResolvedSet, Selection, bazel};
+use super::{
+    BackendError, BackendPlan, CheckPlan, Ecosystem, Path, Request, ResolvedSet, Selection, bazel,
+};
 
 pub(super) fn resolver(set: &ResolvedSet) -> Result<&'static str, BackendError> {
     dx_families::hub(set.ecosystem.name())
@@ -90,49 +92,38 @@ fn upgrade_flags<'input>(
     }
 }
 
-pub(super) fn plan(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    frozen: bool,
-    head: &dx_process::BazelHead,
-) -> Result<BackendPlan, BackendError> {
-    if offline {
-        return Err(BackendError::OfflineRequired {
-            set: set.name.clone(),
-        });
-    }
-    if frozen {
-        return Err(BackendError::FrozenLocked {
-            set: set.name.clone(),
-        });
-    }
-    let flags = upgrade_flags(set, request)?;
+pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
+    request.online()?;
+    request.unfrozen()?;
+    let flags = upgrade_flags(set, selection)?;
     Ok(BackendPlan::Run {
         argv: resolver_argv(workspace, set, head, &flags)?,
         env: Vec::new(),
     })
 }
 
-pub(super) fn check(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    head: &dx_process::BazelHead,
-) -> Result<CheckPlan, BackendError> {
-    if matches!(request, Selection::Packages(_)) {
+pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
+    if matches!(selection, Selection::Packages(_)) {
         return Err(BackendError::Unsupported {
             set: set.name.clone(),
             reason: "the lock step checks the whole set; select the set without a package",
         });
     }
-    if offline {
-        return Err(BackendError::OfflineRequired {
-            set: set.name.clone(),
-        });
-    }
+    request.online()?;
     Ok(CheckPlan::Run {
         argv: resolver_argv(workspace, set, head, &["--check"])?,
         env: Vec::new(),

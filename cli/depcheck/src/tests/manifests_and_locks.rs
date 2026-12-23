@@ -405,11 +405,45 @@ fn perl_manifest_reads_phases_and_skips_perl() {
 }
 
 #[test]
+fn perl_manifest_reads_statements_not_lines() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let cpanfile = dir.path().join("cpanfile");
+    dx_testing::write(
+        &cpanfile,
+        "on 'test' => sub { requires 'Test::Deep', '1.1'; };\nrequires(\n    'Moo',\n    '== 2.005',\n);\nrequires 'Try::Tiny'; requires 'Path::Tiny' => 0.1;\n",
+    );
+    let deps = parse_perl_manifest(&cpanfile).expect("parse");
+    let found: Vec<_> = deps
+        .iter()
+        .map(|(name, info)| (name.as_str(), info.category.as_str(), info.spec.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("Moo", "prod", "== 2.005"),
+            ("Path::Tiny", "prod", ">= 0.1"),
+            ("Test::Deep", "dev", ">= 1.1"),
+            ("Try::Tiny", "prod", "*"),
+        ]
+    );
+}
+
+#[test]
 fn php_lock_reads_both_package_lists() {
     let lock = testdata_root().join("php/mixed/composer.lock");
     let parsed = parse_php_lock(&lock).expect("parse");
     assert_eq!(parsed["monolog/monolog"], "3.5.0");
     assert_eq!(parsed["phpunit/phpunit"], "10.5.9");
+}
+
+#[test]
+fn a_php_lock_without_its_packages_is_an_error() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let lock = dir.path().join("composer.lock");
+    for text in ["[]", "{\"packages\": [{\"name\": \"psr/log\"}]}"] {
+        dx_testing::write(&lock, text);
+        assert!(parse_php_lock(&lock).is_err(), "{text}");
+    }
 }
 
 #[test]

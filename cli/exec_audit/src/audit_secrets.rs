@@ -1,3 +1,4 @@
+use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_audit::backend;
 use dx_audit::backend::BackendPlan;
 use dx_audit::secrets;
@@ -75,17 +76,9 @@ fn scoped_secrets_config(
     ignored.extend(excluded_dirs(&excludes));
     let patterns = ignored_path_patterns(&ignored);
     let in_config = |error: DxError| error.with_location(Some(Location::new(CONFIG_FILE_NAME)));
-    let user_path = workspace.join(CONFIG_FILE_NAME);
-    let user = if user_path.is_file() {
-        Some(fs::read_to_string(&user_path).map_err(|error| {
-            in_config(DxError::from_io(
-                format!("cannot read {CONFIG_FILE_NAME}: {error}"),
-                &error,
-            ))
-        })?)
-    } else {
-        None
-    };
+    let user = read_to_string_if_exists(&workspace.join(CONFIG_FILE_NAME))
+        .map_err(io::Error::from)
+        .map_err(|error| in_config(DxError::from_io(error.to_string(), &error)))?;
     let text = scoped_config(user.as_deref(), &patterns).map_err(in_config)?;
     let path = temp_dir.join(format!("audit-gitleaks-{pid}-{nonce}.toml"));
     dx_atomic_fs::write_scratch(&path, text.as_bytes()).map_err(|error| {

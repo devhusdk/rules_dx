@@ -1,15 +1,8 @@
-use super::{BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Selection, UvClosure};
+use super::{BackendError, BackendPlan, CheckPlan, Request, Selection};
 
-pub(super) fn plan(
-    _workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    _offline: bool,
-    _frozen: bool,
-    _head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<BackendPlan, BackendError> {
-    match *request {
+pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request { set, selection, .. } = *request;
+    match *selection {
         Selection::Full => Ok(BackendPlan::Noop),
         Selection::Packages(_) => Err(BackendError::Unsupported {
             set: set.name.clone(),
@@ -18,15 +11,9 @@ pub(super) fn plan(
     }
 }
 
-pub(super) fn check(
-    _workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    _offline: bool,
-    _head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<CheckPlan, BackendError> {
-    match *request {
+pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
+    let Request { set, selection, .. } = *request;
+    match *selection {
         Selection::Full => Ok(CheckPlan::Pinned),
         Selection::Packages(_) => Err(BackendError::Unsupported {
             set: set.name.clone(),

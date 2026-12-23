@@ -14,7 +14,10 @@ lock_tool(
         "GOLDEN": "testdata/golden.lock.json",
         "TEXT_CSV": "testdata/Text-CSV-2.06.tar.gz",
     },
-    deps = ["//cli/lockfiles:dx_lockfiles"],
+    deps = [
+        "//cli/families:dx_families",
+        "//cli/lockfiles:dx_lockfiles",
+    ],
 )
 
 rust_test(

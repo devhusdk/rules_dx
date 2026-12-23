@@ -7,14 +7,12 @@ use alloc::rc::Rc;
 use core::cmp::Ordering;
 use core::fmt::{self, Write as _};
 use core::mem;
-use dx_lock::{
-    Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
-};
+use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use dx_semver::Version;
 use md5::{Digest as _, Md5};
 use serde_json::{Map, Value, json};
 use std::fs;
-use std::io::{self, Cursor, Write as _};
+use std::io::Cursor;
 use std::path::PathBuf;
 
 pub const METADATA: &str = "https://repo.packagist.org/p2";
@@ -1648,24 +1646,15 @@ fn requirements<'set>(
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let (paths, rest) = match dx_lock::tool_paths(args, &["--php-version"]) {
-        Ok(split) => split,
-        Err(error) => {
-            drop(writeln!(io::stderr(), "php_lock: {error}"));
-            return 2i32;
-        }
-    };
-    let Some(php_version) = paths.into_iter().next() else {
-        return 2i32;
-    };
-    let Some(hub) = dx_families::hub("composer") else {
-        return dx_lock::missing_hub("composer");
-    };
-    let spec = Spec::from(hub);
-    dx_lock::run_process(
-        &spec,
-        &Php::new(&spec, php_version, &HttpFetch::new()),
-        &rest,
+    dx_lock::with_tools(
+        "php_lock",
+        ["--php-version"],
+        args,
+        |[php_version], rest| {
+            dx_lock::run_hub("composer", Spec::from, rest, |_, spec, http| {
+                Box::new(Php::new(spec, php_version, http))
+            })
+        },
     )
 }
 

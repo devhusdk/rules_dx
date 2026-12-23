@@ -160,9 +160,5 @@ pub fn parse_requirements(text: &str) -> Result<Vec<(String, String)>, Error> {
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("ansible") else {
-        return dx_lock::missing_hub("ansible");
-    };
-    let spec = Spec::from(hub);
-    dx_lock::run_process(&spec, &Ansible, args)
+    dx_lock::run_hub("ansible", Spec::from, args, |_, _, _| Box::new(Ansible))
 }

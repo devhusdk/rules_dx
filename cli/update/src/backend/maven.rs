@@ -1,30 +1,20 @@
 use super::{
     BackendError, BackendPlan, CheckPlan, MAVEN_COURSIER_ENV, MAVEN_ONE_PACKAGE, MAVEN_REPIN_ENV,
-    Path, ResolvedSet, Selection, UvClosure, configured_fetch_argv, maven_env, maven_pin_argv,
+    Request, ResolvedSet, Selection, configured_fetch_argv, maven_env, maven_pin_argv,
     maven_repository,
 };
 
-pub(super) fn plan(
-    _workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    frozen: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<BackendPlan, BackendError> {
-    match *request {
+pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request {
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
+    match *selection {
         Selection::Full => {
-            if offline {
-                return Err(BackendError::OfflineRequired {
-                    set: set.name.clone(),
-                });
-            }
-            if frozen {
-                return Err(BackendError::FrozenLocked {
-                    set: set.name.clone(),
-                });
-            }
+            request.online()?;
+            request.unfrozen()?;
             Ok(BackendPlan::Run {
                 argv: maven_pin_argv(head, maven_repository(set)?),
                 env: maven_env(true),
@@ -37,15 +27,15 @@ pub(super) fn plan(
     }
 }
 
-pub(super) fn check(
-    _workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<CheckPlan, BackendError> {
-    match *request {
+pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
+    let Request {
+        set,
+        selection,
+        offline,
+        head,
+        ..
+    } = *request;
+    match *selection {
         Selection::Full => {
             let repository = maven_repository(set)?;
             Ok(CheckPlan::Run {

@@ -1,6 +1,6 @@
 use super::resolver::resolver;
 use super::{
-    BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Run, Selection, StagedRun, UvClosure,
+    BackendError, BackendPlan, CheckPlan, Path, Request, ResolvedSet, Run, Selection, StagedRun,
     hex_staged, hex_whole_lock, is_rebar, rebar_staged, resolver_run_argv,
 };
 
@@ -23,42 +23,37 @@ fn with_refresh(
     })
 }
 
-pub(super) fn plan(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    frozen: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<BackendPlan, BackendError> {
+pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
     let rebar = is_rebar(set)?;
-    if frozen {
-        return Err(BackendError::FrozenLocked {
-            set: set.name.clone(),
-        });
-    }
+    request.unfrozen()?;
     if rebar {
-        let args = match *request {
+        let args = match *selection {
             Selection::Full => vec!["upgrade".to_owned(), "--all".to_owned()],
             Selection::Packages(ref packages) => {
                 vec!["upgrade".to_owned(), packages.join(",")]
             }
         };
         Ok(BackendPlan::Staged(with_refresh(
-            rebar_staged(set, head, offline, &args)?,
+            rebar_staged(request, &args)?,
             workspace,
             set,
             head,
             &[],
         )?))
     } else {
-        let packages = match *request {
+        let packages = match *selection {
             Selection::Full => vec!["--all".to_owned()],
             Selection::Packages(ref packages) => packages.clone(),
         };
         Ok(BackendPlan::Staged(with_refresh(
-            hex_staged(set, head, offline, "deps.update", &packages)?,
+            hex_staged(request, "deps.update", &packages)?,
             workspace,
             set,
             head,
@@ -67,18 +62,18 @@ pub(super) fn plan(
     }
 }
 
-pub(super) fn check(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<CheckPlan, BackendError> {
+pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
     let rebar = is_rebar(set)?;
-    match *request {
+    match *selection {
         Selection::Full if rebar => Ok(CheckPlan::Staged(with_refresh(
-            rebar_staged(set, head, offline, &["lock".to_owned()])?,
+            rebar_staged(request, &["lock".to_owned()])?,
             workspace,
             set,
             head,
@@ -89,7 +84,7 @@ pub(super) fn check(
             reason: "rebar3 lock checks the whole rebar.lock; select the set without a package",
         }),
         Selection::Full => Ok(CheckPlan::Staged(with_refresh(
-            hex_staged(set, head, offline, "deps.get", &[])?,
+            hex_staged(request, "deps.get", &[])?,
             workspace,
             set,
             head,

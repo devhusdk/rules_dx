@@ -115,7 +115,7 @@ class TestAppliedPatches:
         found = json.loads(
             Path(os.environ["MODULE_PATCHES"]).read_text(encoding="utf-8")
         )
-        patches = Path(os.environ["PATCHES_BZL"]).parent
+        patches = Path(os.environ["MODULE_PATCHES"]).parent
         missing = [
             patch
             for entry in found["overrides"] + found["tags"]
@@ -145,7 +145,7 @@ class TestAppliedPatches:
             Path(os.environ["MODULE_PATCHES"]).read_text(encoding="utf-8")
         )
         assert found["pruned"], "MODULE.bazel patches no archive that drops files"
-        patches = Path(os.environ["PATCHES_BZL"]).parent
+        patches = Path(os.environ["MODULE_PATCHES"]).parent
         missing = [
             f"{archive['name']}: {archive['patches'][index]} edits {path}"
             for archive in found["pruned"]
@@ -197,20 +197,22 @@ class TestAppliedPatches:
 
     def test_every_applied_patch_is_test_data(self) -> None:
         """Check module_srcs holds every applied patch."""
-        patches = Path(os.environ["PATCHES_BZL"]).parent
+        patches = Path(os.environ["MODULE_PATCHES"]).parent
         missing = [path for path in applied_patches() if not (patches / path).is_file()]
         assert missing == [], f"module_srcs lacks {missing}"
 
     def test_consumer_patches_do_not_depend_on_rules_dx(self) -> None:
         """Check consumer patches do not depend on rules dx."""
-        paths = os.environ["USER_PATCHES"].split()
-        assert paths, "USER_PATCHES names no patch"
+        module = Path(os.environ["MODULE_PATCHES"])
+        overrides = json.loads(module.read_text(encoding="utf-8"))["overrides"]
+        paths = [patch for override in overrides for patch in override["patches"]]
+        assert paths, "MODULE.bazel overrides no module with a patch"
         found: list[str] = []
         for path in paths:
             found += [
                 f"{path}: {text}"
                 for text in rules_dx_dependencies(
-                    Path(path).read_text(encoding="utf-8")
+                    (module.parent / path).read_text(encoding="utf-8")
                 )
             ]
         assert found == [], (

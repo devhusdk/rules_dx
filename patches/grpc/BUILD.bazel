@@ -20,15 +20,6 @@ real_source_target(
 
 module_srcs(name = "module_srcs")
 
-filegroup(
-    name = "patches",
-    srcs = glob(
-        ["*.patch"],
-        allow_empty = True,
-    ),
-    visibility = ["//:__subpackages__"],
-)
-
 grpc_include_tests(
     name = "include_test",
     target = "@grpc//:grpc++",

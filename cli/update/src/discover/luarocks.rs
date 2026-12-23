@@ -1,4 +1,4 @@
-use super::{Candidate, Fetch, Findings, LookupError, wanted};
+use super::{Fetch, Findings, Latest, LookupError, compare_declared, wanted};
 use core::cmp::Ordering;
 use dx_error::DxError;
 use serde_json::Value;
@@ -32,10 +32,8 @@ pub fn outdated(
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
-    let mut found = Findings::default();
-    let wanted_pins: Vec<_> = pins.iter().filter(|entry| wanted(only, &entry.0)).collect();
-    if wanted_pins.is_empty() {
-        return found;
+    if !pins.iter().any(|pin| wanted(only, &pin.0)) {
+        return Findings::default();
     }
     let manifest = fetch.get(&format!("{base}/{MANIFEST}")).and_then(|body| {
         serde_json::from_str::<Value>(&body).map_err(|error| DxError::failure(error.to_string()))
@@ -43,6 +41,7 @@ pub fn outdated(
     let manifest_json = match manifest {
         Ok(parsed) => parsed,
         Err(reason) => {
+            let mut found = Findings::default();
             found.errors.push(LookupError {
                 location: None,
                 package: MANIFEST.to_owned(),
@@ -52,41 +51,23 @@ pub fn outdated(
             return found;
         }
     };
-    for entry in wanted_pins {
-        let (name, current) = (&entry.0, &entry.1);
-        let Some(versions) = manifest_json
+    compare_declared(set, pins.iter().cloned(), only, version_cmp, |name| {
+        let versions = manifest_json
             .get("repository")
-            .and_then(|repository| repository.get(name.as_str()))
+            .and_then(|repository| repository.get(name))
             .and_then(Value::as_object)
-        else {
-            found.errors.push(LookupError {
-                location: None,
-                package: name.clone(),
-                reason: format!("{name} is not in {MANIFEST}"),
-                set: set.to_owned(),
-            });
-            continue;
-        };
-        let newest = versions
+            .ok_or_else(|| DxError::failure(format!("{name} is not in {MANIFEST}")))?;
+        Ok(versions
             .keys()
             .filter(|version| prereleases || !is_prerelease(version))
-            .max_by(|first, second| version_cmp(first, second));
-        if let Some(latest) = newest
-            && version_cmp(latest, current) == Ordering::Greater
-        {
-            found.candidates.push(Candidate {
-                current: current.clone(),
-                latest: latest.clone(),
-                package: name.clone(),
-                prerelease: is_prerelease(latest),
+            .max_by(|first, second| version_cmp(first, second))
+            .map(|version| Latest {
+                prerelease: is_prerelease(version),
                 published: None,
                 repo: None,
-                set: set.to_owned(),
-                tags: None,
-            });
-        }
-    }
-    found
+                version: version.clone(),
+            }))
+    })
 }
 
 fn delta(word: &str) -> i64 {
@@ -153,6 +134,7 @@ pub fn version_cmp(lhs: &str, rhs: &str) -> Ordering {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Candidate;
     use super::*;
 
     const MANIFEST_JSON: &str = r#"{"repository":{

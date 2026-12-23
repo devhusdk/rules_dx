@@ -1,8 +1,9 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_rust//rust:defs.bzl", "rust_doc_test")
-load("//core:platform_key.bzl", "except_on")
+load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_key.bzl", "except_on", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_proc_macro", "rust_test")
+load("//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_library", "rust_proc_macro", "rust_test")
 load("//rust/tests:cross_lint_fixtures.bzl", "cross_lint_absent")
 load("//rust/tests:path_mapping_tests.bzl", "path_mapping_tests")
 load("//rust/tests:rust_clippy_tests.bzl", "clippy_out_dir_test", "clippy_unsafe_code_test", "delegated_clippy_lint_test")
@@ -39,12 +40,95 @@ rust_library(
 )
 
 rust_library(
+    name = "lint_one_host",
+    srcs = ["lint_one_host.rs"],
+    crate_root = "lint_one_host.rs",
+    edition = "2024",
+    tags = ["manual"],
+)
+
+rust_library(
     name = "lint_not_windows",
     srcs = ["greet.rs"],
     crate_root = "greet.rs",
     edition = "2024",
     target_compatible_with = except_on(["@platforms//os:windows"]),
 )
+
+rust_library(
+    name = "lint_undeclared",
+    srcs = ["lint_undeclared.rs"],
+    crate_root = "lint_undeclared.rs",
+    edition = "2024",
+    tags = ["manual"],
+    deps = [":lint_not_windows"],
+)
+
+rust_library(
+    name = "lint_undeclared_indirect",
+    srcs = ["lint_undeclared_indirect.rs"],
+    crate_root = "lint_undeclared_indirect.rs",
+    edition = "2024",
+    tags = ["manual"],
+    deps = [":lint_undeclared"],
+)
+
+rust_library(
+    name = "lint_undeclared_partly",
+    srcs = ["lint_undeclared.rs"],
+    crate_root = "lint_undeclared.rs",
+    edition = "2024",
+    tags = ["manual"],
+    target_compatible_with = except_on(["//core/env:windows_arm64"]),
+    deps = [":lint_not_windows"],
+)
+
+rust_build_script(
+    name = "lint_not_windows_build_script",
+    srcs = ["lint_build_script.rs"],
+    crate_name = "lint_not_windows_build_script",
+    crate_root = "lint_build_script.rs",
+    edition = "2024",
+    pkg_name = "lint_undeclared_build_script",
+    tags = ["manual"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    version = "0.1.0",
+)
+
+rust_library(
+    name = "lint_undeclared_build_script",
+    srcs = ["greet.rs"],
+    crate_root = "greet.rs",
+    edition = "2024",
+    tags = ["manual"],
+    deps = [":lint_not_windows_build_script"],
+)
+
+rust_library(
+    name = "lint_selected_dep",
+    srcs = ["lint_selected_dep.rs"],
+    crate_root = "lint_selected_dep.rs",
+    edition = "2024",
+    deps = on_windows(
+        [],
+        [":lint_not_windows"],
+    ),
+)
+
+[
+    failure_test(
+        name = crate + "_exclusion_test",
+        expected_failure_substring = "%s depends on @@//rust/tests/conformance:%s, which target_compatible_with excludes from %s" % (crate, dep, host),
+        target = ":" + crate + "_lint_test",
+        target_compatible_with = except_on(["@platforms//os:windows"]),
+    )
+    for crate, (dep, host) in {
+        "lint_undeclared": ("lint_not_windows", "windows_arm64"),
+        "lint_undeclared_build_script": ("lint_not_windows_build_script", "windows_arm64"),
+        "lint_undeclared_indirect": ("lint_not_windows", "windows_arm64"),
+        "lint_undeclared_partly": ("lint_not_windows", "windows_x86_64"),
+    }.items()
+]
 
 cross_lint_absent(
     name = "lint_runtime_input",

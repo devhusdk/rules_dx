@@ -1,0 +1,96 @@
+#[cfg(test)]
+mod tests {
+    use dx_testing::{CommandExt as _, env_file, env_text};
+    use std::process::Command;
+
+    fn run(toy: &str) -> (bool, String) {
+        let dir = dx_test_scratch::tempdir("rebuilt-identical");
+        let output = Command::new(env_file(&format!("DX_{toy}_TEST")))
+            .env(
+                "DX_REBUILT_IDENTICAL_MANIFEST",
+                env_text(&format!("DX_{toy}_MANIFEST")),
+            )
+            .env_remove("TEST_UNDECLARED_OUTPUTS_DIR")
+            .current_dir(dir.path())
+            .run_output()
+            .expect("run the test");
+        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+        (output.status.success(), stderr)
+    }
+
+    const FAILURES: &[(&str, &[&str])] = &[
+        ("ASPECT_INPUT", &[UNSEEN, "_no_action.note of "]),
+        ("COMPILE_DATA", &["_random_random.txt (", REPLAY]),
+        ("EXTERNAL_INPUT", &[UNSEEN, "defs.note of "]),
+        ("EXTERNAL_INTERMEDIATE", &["defs.note (", REPLAY]),
+        (
+            "HIDDEN_TOOL",
+            &["RebuiltIdenticalToy, and it cannot be replayed: runfiles tree"],
+        ),
+        ("INTERMEDIATE", &["_intermediate_random.txt (", REPLAY]),
+        ("NO_ACTION", &["no spawn action"]),
+        ("OUTPUT_PATH", &["_output_path_output_path.txt (", REBUILD]),
+        ("RANDOM", &["_random_random.txt (", REPLAY]),
+        ("TEMPLATE", &[UNSEEN, "_template of "]),
+        ("TIME_ZONE", &["differs from byte 5: ", REPLAY]),
+        (
+            "TIME_ZONE_DEFAULT_ENV",
+            &["differs from byte 5: ", REBUILD, "RebuiltIdenticalToy"],
+        ),
+        ("TOOL_OUTPUT", &["both builds use one output of "]),
+        ("TREE", &["_tree_random/sub/file (", REPLAY]),
+        ("TWO_CONFIGURATIONS", &["_random_in_opt.txt (", REPLAY]),
+        ("UNMAPPED", &["_unmapped_random.txt (", REBUILD]),
+        ("UNMAPPED_INPUT", &["_unmapped_random.txt (", REBUILD]),
+        (
+            "UNSTABLE_MAPPED",
+            &["both builds share the unstable RebuiltIdenticalToy of "],
+        ),
+        (
+            "UNSTABLE_MISSING",
+            &["no action has the unstable mnemonic Missing"],
+        ),
+        (
+            "UNSTABLE_OUTPUT",
+            &[
+                "the unstable RebuiltIdenticalToy of ",
+                " writes a default output: ",
+            ],
+        ),
+    ];
+
+    const REBUILD: &str = "in the first build and the second build of";
+
+    const REPLAY: &str = "in the build and the replay of";
+
+    const UNSEEN: &str = "no action the test sees writes ";
+
+    #[test]
+    fn each_unstable_or_unchecked_target_fails_for_only_that_reason() {
+        for (toy, reasons) in FAILURES {
+            let (passed, stderr) = run(toy);
+            assert!(!passed, "{toy} passed");
+            assert!(!stderr.is_empty(), "{toy} failed without a message");
+            for line in stderr.lines() {
+                for reason in *reasons {
+                    assert!(line.contains(reason), "{toy}: no {reason:?} in {line}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_stable_target_passes() {
+        for toy in [
+            "EXTERNAL_GIVEN",
+            "FIXED",
+            "FIXED_TREE",
+            "LISTED_TOOL",
+            "MODE",
+            "TWO_STABLE_CONFIGURATIONS",
+            "UNSTABLE_INTERMEDIATE",
+        ] {
+            assert_eq!(run(toy), (true, String::new()), "{toy}");
+        }
+    }
+}

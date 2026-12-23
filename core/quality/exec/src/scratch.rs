@@ -72,21 +72,34 @@ impl Scratch {
 
     fn place(&self, rel: &str) -> io::Result<PathBuf> {
         let absolute = self.resolve(Path::new(rel))?;
+        self.refuse_links(&absolute, rel)?;
         if let Some(parent) = absolute.parent() {
             fs::create_dir_all(parent)?;
         }
-        if fs::symlink_metadata(&absolute).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        Ok(absolute)
+    }
+
+    fn refuse_links(&self, path: &Path, rel: &str) -> io::Result<()> {
+        let linked = path
+            .ancestors()
+            .take_while(|dir| *dir != self.root)
+            .any(|dir| fs::symlink_metadata(dir).is_ok_and(|meta| meta.file_type().is_symlink()));
+        if linked {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!("mirror path escapes scratch via symlink: {rel}"),
             ));
         }
-        Ok(absolute)
+        Ok(())
     }
 
     #[inline]
     pub fn remove(&self, rel: &str) -> io::Result<()> {
-        match fs::remove_file(self.resolve(Path::new(rel))?) {
+        let absolute = self.resolve(Path::new(rel))?;
+        if let Some(parent) = absolute.parent() {
+            self.refuse_links(parent, rel)?;
+        }
+        match fs::remove_file(absolute) {
             Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
             Ok(()) | Err(_) => Ok(()),
         }

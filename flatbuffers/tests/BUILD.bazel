@@ -211,13 +211,14 @@ flatbuffers_undeclared_rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
         "failure_tests.bzl",
     ],
     tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
     visibility = ["//:__pkg__"],
 )
 
@@ -254,13 +255,6 @@ rust_test(
     srcs = ["conform_schema_paths_test.rs"],
     data = [":conform_added_field_test_conform"],
     env = {"CONFORM_DIR": "$(rootpath :conform_added_field_test_conform)"},
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
-    toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(

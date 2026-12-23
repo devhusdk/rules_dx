@@ -51,7 +51,7 @@ erlang_metadata_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -125,8 +125,9 @@ dialyzer_plt(
 rebuilt_identical_test(
     name = "plt_identical_test",
     size = "small",
-    target = ":small_plt",
+    given_toolchains = ["coreutils"],
     target_compatible_with = ERLANG_COMPATIBLE_WITH + LINUX_X86_64,
+    targets = [":small_plt"],
 )
 
 elixirc_logs(
@@ -139,6 +140,7 @@ elixirc_logs(
 rebuilt_identical_test(
     name = "elixirc_logs_identical_test",
     size = "small",
-    target = ":warns_elixirc_logs",
+    given_toolchains = ["coreutils"],
     target_compatible_with = ELIXIR_COMPATIBLE_WITH + LINUX_X86_64,
+    targets = [":warns_elixirc_logs"],
 )

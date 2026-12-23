@@ -248,6 +248,7 @@ rust_test(
     data = [
         "deny.toml",
         "//:Cargo.lock",
+        "//core/quality/tools/taplo:Cargo.lock",
         "//rust/private/quality/tools:Cargo.lock",
         "//rust/tests/fixtures/hello:Cargo.lock",
         "//thrift/private/crates:Cargo.lock",
@@ -280,6 +281,7 @@ rust_test(
     data = [
         "deny.toml",
         "//:Cargo.lock",
+        "//core/quality/tools/taplo:Cargo.lock",
         "//rust/private/quality/tools:Cargo.lock",
         "//rust/tests/fixtures/hello:Cargo.lock",
         "//thrift/private/crates:Cargo.lock",
@@ -569,7 +571,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "foreign_repos.bzl",
@@ -577,11 +579,6 @@ real_source_target(
         "repos_tests.bzl",
         "test_tags_sources.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = [
         "Cargo.toml",

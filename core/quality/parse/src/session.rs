@@ -1,12 +1,13 @@
 use crate::clippy_fixes::ClippyFixes;
 use crate::delegated::Upstream;
-use crate::outcome::{FileInput, RunnerError, StageSpec, assemble, stage_subset, validate_request};
+use crate::outcome::{assemble, stage_subset, validate_request};
 use crate::{Failure, delegated, diagnose};
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cell::RefCell;
 use core::{mem, str};
 use quality_exec_schema::schema::{ParsePlan, ParseStage, Run, UpstreamReports};
 use quality_exec_schema::scratch::Scratch;
+use quality_plan_types::outcome::{FileInput, RunnerError, StageSpec, cleaned, execution};
 use quality_result::proto::{Convergence, Diagnostic, QualityResult};
 use std::env;
 use std::path::{Path, PathBuf};
@@ -339,15 +340,6 @@ pub fn run_stages_with(
 
 #[inline]
 #[must_use]
-pub fn execution(tool_id: &str, detail: String) -> RunnerError {
-    RunnerError::ToolExecution {
-        tool_id: tool_id.to_owned(),
-        detail,
-    }
-}
-
-#[inline]
-#[must_use]
 pub fn failed(failure: Failure) -> RunnerError {
     match failure {
         Failure::Execution { detail, tool_id } => RunnerError::ToolExecution { detail, tool_id },
@@ -419,14 +411,6 @@ fn with_stderr(err: RunnerError, stderr: &[u8]) -> RunnerError {
         | RunnerError::MissingFile { .. }
         | RunnerError::UnplaceableFinding { .. }) => other,
     }
-}
-
-#[inline]
-pub fn cleaned<T>(tool_id: &str, scratch: Scratch, value: T) -> Result<T, RunnerError> {
-    scratch
-        .close()
-        .map_err(|err| execution(tool_id, format!("scratch cleanup: {err}")))?;
-    Ok(value)
 }
 
 #[cfg(test)]

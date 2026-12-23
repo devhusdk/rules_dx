@@ -51,7 +51,7 @@ go_test(
 )
 
 real_source_target(
-    name = "corpus_markdown",
+    name = "corpus_sources",
     markdown_srcs = [
         "testdata/entries/README.md",
         "testdata/keep_handwritten_library/README.md",
@@ -64,11 +64,6 @@ real_source_target(
         "testdata/source_only/README.md",
         "testdata/unqualified_ref/README.md",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

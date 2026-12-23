@@ -34,6 +34,7 @@ clippy_diagnostics(
 rebuilt_identical_test(
     name = "clippy_diagnostics_identical_test",
     size = "small",
-    target = ":long_type_diagnostics",
+    given_toolchains = ["rust"],
     target_compatible_with = LINUX_X86_64,
+    targets = [":long_type_diagnostics"],
 )

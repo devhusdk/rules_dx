@@ -253,6 +253,13 @@ fn group_alive(pgid: i32) -> bool {
     probe(pgid.saturating_neg()) == Presence::Reachable
 }
 
+fn all_exited(leader: i32, locks: &[&Path]) -> bool {
+    wait_until_gone(leader, Duration::ZERO, &[])
+        && locks
+            .iter()
+            .all(|lock| fs::File::open(lock).expect("alive lock").try_lock().is_ok())
+}
+
 fn kill_group(pgid: i32) {
     drop(signal(pgid.saturating_neg(), SIGKILL));
 }
@@ -300,7 +307,7 @@ fn stop_signal_stops_the_build_and_its_descendants(signo: i32, words: &[&str]) {
     assert_eq!(run_dirs(&run).len(), 1, "{}", run.context());
     run.signal(signo);
     let status = run.exit();
-    let alive_4 = group_alive(build);
+    let stopped = all_exited(build, &[alive.as_path()]);
     kill_group(build);
     assert_eq!(
         status.signal(),
@@ -308,7 +315,7 @@ fn stop_signal_stops_the_build_and_its_descendants(signo: i32, words: &[&str]) {
         "{signo} {words:?}: {status:?}\n{}",
         run.context()
     );
-    assert!(!alive_4, "{signo} {words:?}: owned processes survived");
+    assert!(stopped, "{signo} {words:?}: owned processes survived");
     assert!(!run.dir().join("descendant").exists());
     assert!(!run.dir().join("build").exists());
     assert_eq!(
@@ -367,7 +374,7 @@ fn a_stop_signal_to_dx_alone_stops_a_hanging_query_and_its_descendants() {
         );
         run.signal(signo);
         let status = run.exit();
-        let alive_3 = group_alive(query);
+        let stopped = all_exited(query, &[alive.as_path()]);
         kill_group(query);
         assert_eq!(
             status.signal(),
@@ -375,7 +382,7 @@ fn a_stop_signal_to_dx_alone_stops_a_hanging_query_and_its_descendants() {
             "{signo}: {status:?}\n{}",
             run.context()
         );
-        assert!(!alive_3, "{signo}: the query group survived");
+        assert!(stopped, "{signo}: the query group survived");
         assert!(!run.dir().join("descendant").exists());
         assert!(!run.dir().join("query").exists());
         assert_eq!(
@@ -822,10 +829,10 @@ fn a_stop_after_bazel_exits_reaps_the_descendant_holding_stdout() {
     wait_until_exited(build);
     run.signal(SIGTERM);
     let status = run.exit();
-    let alive_2 = group_alive(build);
+    let stopped = all_exited(build, &[alive.as_path()]);
     kill_group(build);
     assert_eq!(status.signal(), Some(SIGTERM), "{}", run.context());
-    assert!(!alive_2, "the descendant holding stdout survived");
+    assert!(stopped, "the descendant holding stdout survived");
     assert!(!run.dir().join("descendant").exists());
     assert!(String::from_utf8_lossy(&run.stderr()).contains("early"));
     assert_eq!(finished_exit(&json_events(&run.stdout())), None);
@@ -847,10 +854,10 @@ fn stopping_one_worktree_leaves_another_running() {
     let kept_build = kept.build_pid();
     stopped.signal(SIGTERM);
     let status = stopped.exit();
-    let stopped_alive = group_alive(stopped_build);
+    let build_exited = all_exited(stopped_build, &[]);
     kill_group(stopped_build);
     assert_eq!(status.signal(), Some(SIGTERM), "{}", stopped.context());
-    assert!(!stopped_alive);
+    assert!(build_exited);
     assert!(
         group_alive(kept_build),
         "the other worktree's build was hit"

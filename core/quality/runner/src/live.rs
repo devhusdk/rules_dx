@@ -1,9 +1,9 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use quality_parse::action::{ParseInputs, parse_request};
-use quality_parse::entry::{RunnerError, read_sources};
-use quality_runner::entry;
-use quality_runner::split;
+use quality_plan_types::entry::{RunnerError, read_sources};
+use quality_runner::request::RealRequest;
+use quality_runner::{entry, split};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,11 @@ pub fn run_request(
     output: &str,
     shard: Option<&str>,
 ) -> Result<(), RunnerError> {
-    let request = entry::read_request(request_path)?;
+    run(&entry::read_request(request_path)?, output, shard)
+}
+
+#[inline]
+pub fn run(request: &RealRequest, output: &str, shard: Option<&str>) -> Result<(), RunnerError> {
     let files = read_sources(&request.sources)?;
     let scratch_parent = request
         .scratch_parent
@@ -34,7 +38,7 @@ pub fn run_request(
         parse_plan: &parse_plan_path,
         scratch_parent: &scratch_parent,
     };
-    let ran = split::plan_request(&request, Some(&files), &outputs)
+    let ran = split::plan_request(request, Some(&files), &outputs)
         .and_then(|()| {
             quality_exec::run_files(
                 Path::new(&plan_path),

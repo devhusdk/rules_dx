@@ -55,7 +55,9 @@ A scope picks what to check. Pass a label such as `//pkg:target` (one Bazel targ
 - dx also keeps using the tools of every language an earlier check in the same worktree used, so later commands do not fetch or analyze them again. `dx clean` empties that set.
 - The generate phase writes only the `BUILD` files of packages in scope. A file or `//pkg:target` is its own package. `//pkg/...` or a directory is the tree under it.
 - A path that dx cannot check fails the run with exit `2` before the format, lint and typecheck phases, also when other paths in the scope can be checked. A file that no target uses reports `no_owner`. A directory with no `BUILD` file in it or below it reports `invalid_scope`. The message names the path. With `--apply`, the generate phase first writes the `BUILD` files, so a new source file that it adds to a target is checked in the same run.
-- A file selects the targets that use it. dx reports every finding of those targets, also in their other files, and `--apply` writes those fixes. A target tagged `manual` that uses the file only through an aspect, such as a lint tool, is left out unless no other target uses the file.
+- A file selects the targets in its own package that use it, and the tests and other targets there that compile it through one of them, such as a `rust_test` with `crate` or a `go_test` with `embed`. dx reports every finding of all these targets, also in their other files, and `--apply` writes those fixes.
+- When none of the selected targets checks the file, such as a file listed only in a `filegroup`, dx warns with `files_unchecked`. Run `dx check //...` to include the targets of other packages.
+- A target tagged `manual` that uses the file only through an aspect, such as a lint tool, is left out unless no other target uses the file.
 - A `# gazelle:exclude` directive does not exclude a directory from checks: its `BUILD`, `.bzl` and `MODULE.bazel` files are still formatted and linted. A package under that directory needs `exports_files` for these files, and Bazel names a missing one. To leave a directory out, list it in `.bazelignore`.
 
 Read [Scope defaults](scope-defaults.md) for details.

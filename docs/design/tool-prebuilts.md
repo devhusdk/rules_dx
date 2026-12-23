@@ -71,7 +71,7 @@ The releases live in `devhusdk/rules_dx_prebuilts`, so the version releases of `
 - `gather` runs `release plan` of the branch, built without the remote cache. It compares both builds of every file. It refuses the assets when a tool lacks one or its `.SOURCE` has an `unlicensed` line. The plan names each asset's tool, platform and release, `prebuilt-<tool>-<digest>` from the sha256 of each asset, and lists the sha256 of every file.
 - `check` runs only code of `main`, built without the remote cache, and holds no secret. `release check` compares both builds again, checks the plan against the files and lists the sha256 of every file as it computed them.
 - `attest` signs the sha256 of every file that `check` listed, sources and licence texts included, in two attestations stored in `rules_dx`: the build provenance, which names the workflow run on `main`, and one of type `https://github.com/devhusdk/rules_dx/prebuilt-source/v1` with the branch and the commit that were built. It checks out nothing and runs before `publish`. It takes the list by the artifact ID that `check` returned, so an artifact that branch code uploads cannot replace it. A signature proves that both build jobs of this run, which run the code of that commit, handed over the same bytes. It does not prove that the commit was reviewed or what its code did to make them.
-- `publish` is the only job that writes releases and pins. It runs only code of `main`, built without the remote cache that branch jobs can write, and it treats the plan and the assets as untrusted: `release publish` compares both builds again, since the branch can change the comparison that `gather` runs, computes every hash and release name again and stops at the first difference.
+- `publish` is the only job that writes releases and pins. It runs only code of `main`, built without the remote cache that branch jobs can write, and it treats the plan and the assets as untrusted: `release publish` compares both builds again, since the branch can change the comparison that `gather` runs, computes every hash and release name again and stops at the first difference. It also takes the list that `attest` signed, by the same artifact ID, and refuses a file that the list lacks or names with another sha256, and a list that names a file it lacks, so it uploads no unsigned file.
   - A public release never changes. When it holds the built bytes, nothing happens. A different binary, or a missing file, fails the run before anything is created. A different source or licence bundle is kept and reported.
   - A missing release is created as a draft with all its files and becomes public only when GitHub reports the expected digest of each. A run that stops halfway leaves whole public releases and at most a draft, which the next run replaces. When GitHub limits the writes and names a time, the tool waits that long, 30 minutes in all, and sends the same request again. Any other refusal ends the run.
   - `release pin` then writes the pins on top of the branch, which may have moved since, with the update App token, so the push starts CI. If the branch changed the pins in the meantime, the job fails and pushes nothing: dispatch again.
@@ -130,6 +130,7 @@ Tool | Licence | Upstream ships | linux_x86_64 | linux_arm64 | macos_arm64 | win
 nixfmt | MPL-2.0 | one static Linux x86_64 binary | up | rel | rel | no
 deadnix | GPL-3.0 | source only | rel | rel | rel | rel
 selene | MPL-2.0 | Linux x86_64, macOS and Windows x86_64 zips | rel | rel | rel | rel
+taplo | MIT | static Linux, macOS and Windows binaries | rel | rel | rel | rel
 kcov | GPL-2.0 | source only | rel | rel | no | no
 zanuda | LGPL-3.0 | source only | rel | rel | rel | no
 odoc | ISC | source only | rel | rel | rel | no
@@ -140,6 +141,7 @@ core Python tools | per wheel | wheels on PyPI | rel | rel | rel | rel
 
 - nixfmt: the executable depends on the `unix` package, so no Windows host is supported.
 - selene: upstream zips lack the Lua 5.2 to 5.4 parsers. The default `std = "lua53+lua54"` (`lua/private/quality/selene.toml`) needs them, so every host is release-built from `@dx_selene_src`. Gate it on `//lua/tests:selene_smoke_test`.
+- taplo: the upstream binaries exit before they write their last log lines, so findings are lost. `patches/taplo-common` flushes each line, so every host is release-built. Gate it on `//core/quality/tools/taplo/tests:findings_test`.
 - zanuda and odoc read `.cmt` files of the consumer's OCaml, whose toolchain has no Windows cell. Both are built for the single pinned OCaml, so the binaries match the OCaml a consumer compiles with.
 - weeder reads `.hie` files and is built with the consumer's GHC. `windows_arm64` is unsupported.
 - hlint, ormolu and nixfmt: the prebuilt recipe builds `@haskell_<tool>_hackage` for each `rel` cell, against musl on linux arm64, and ships the licence texts of the locked source archive.

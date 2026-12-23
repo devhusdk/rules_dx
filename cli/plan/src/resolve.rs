@@ -23,9 +23,11 @@ pub mod types;
 pub use classify::first_line;
 pub(crate) use classify::{classify_generate_scopes, classify_scopes, files_graph, parse_owners};
 pub use codegen_expand::expand_codegen_roots;
-pub use config_scope::{ScopedSources, Widened, bound_config_files};
+pub use config_scope::{ScopedSources, Widened, bound_config_files, unchecked_files};
 pub use dx_tree_digest::digest_table::Table;
-pub use entry::{exclude_test_support, resolve, resolve_for_generate, resolve_for_test};
+pub use entry::{
+    exclude_test_support, resolve, resolve_for_check, resolve_for_generate, resolve_for_test,
+};
 #[cfg(test)]
 pub(crate) use fake_query::{BazelPackages, FakeQuery, GitRunner};
 pub use fetch_options::{fetch_options, module_head, repository_options};

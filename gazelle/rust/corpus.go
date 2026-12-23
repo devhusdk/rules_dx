@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/rule"
@@ -25,13 +26,7 @@ const corpusKind = "real_source_target"
 
 const corpusDirective = "dx_rust_corpus"
 
-func isGeneratedCorpusName(name string) bool {
-	switch name {
-	case "corpus_markdown", "corpus_starlark", "corpus_toml", "corpus_json":
-		return true
-	}
-	return false
-}
+const corpusName = "corpus_sources"
 
 const corpusTag = "corpus"
 
@@ -92,11 +87,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 	}
 	fixtureOwned := map[string]bool{}
 	for _, r := range existing {
-		if r.Kind() != corpusKind {
-			continue
-		}
-		name := r.Name()
-		if strings.HasPrefix(name, "corpus_") {
+		if r.Kind() != corpusKind || r.Name() == corpusName {
 			continue
 		}
 		for _, attr := range []string{"javascript_srcs", "jsx_srcs", "typescript_srcs", "tsx_srcs", "json_srcs", "python_srcs", "python_stub_srcs", "rust_srcs", "starlark_srcs", "toml_srcs", "markdown_srcs"} {
@@ -111,11 +102,16 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 	for src := range foreignCorpusFiles(args.Config, rel) {
 		fixtureOwned[src] = true
 	}
+	current := existing[corpusName]
+	if current != nil && current.Kind() != corpusKind {
+		return plan
+	}
+	if current == nil {
+		current = rule.NewRule(corpusKind, corpusName)
+	}
 	siblingSet := map[string]bool{}
-	if r, ok := existing["corpus_markdown"]; ok && r.Kind() == corpusKind {
-		for _, s := range r.AttrStrings("markdown_siblings") {
-			siblingSet[s] = true
-		}
+	for _, s := range current.AttrStrings("markdown_siblings") {
+		siblingSet[s] = true
 	}
 	localSiblings := map[string]bool{}
 	for s := range siblingSet {
@@ -177,31 +173,20 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 		return nil
 	})
 	if args.File != nil {
-		for _, label := range excludedStarlark(args, plan.fail) {
-			add("starlark", label)
+		for _, file := range excludedStarlark(args, plan.fail) {
+			add("starlark", file)
 		}
 	}
-	if r, ok := existing["corpus_json"]; ok && r.Kind() == corpusKind {
-		for _, src := range r.AttrStrings("json_srcs") {
-			if src == "" || strings.Contains(src, "*") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@") || strings.HasPrefix(src, ":") {
-				continue
-			}
-			if fixtureOwned[src] || localSiblings[src] {
-				continue
-			}
-			if !seen["json\x00"+src] {
-				seen["json\x00"+src] = true
-				collected["json"] = append(collected["json"], src)
-			}
+	for _, src := range current.AttrStrings("json_srcs") {
+		if src == "" || strings.Contains(src, "*") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@") || strings.HasPrefix(src, ":") {
+			continue
 		}
+		add("json", src)
 	}
-	for typ, attr := range map[string]string{"markdown": "markdown_srcs", "starlark": "starlark_srcs", "toml": "toml_srcs", "json": "json_srcs"} {
-		if r, ok := existing["corpus_"+typ]; ok && r.Kind() == corpusKind {
-			for _, src := range r.AttrStrings(attr) {
-				if strings.HasPrefix(src, "//") && !seen[typ+"\x00"+src] {
-					seen[typ+"\x00"+src] = true
-					collected[typ] = append(collected[typ], src)
-				}
+	for typ := range collected {
+		for _, src := range current.AttrStrings(typ + "_srcs") {
+			if strings.HasPrefix(src, "//") {
+				add(typ, src)
 			}
 		}
 	}
@@ -223,43 +208,29 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 	if onlySelf && args.File == nil && !hasOtherGen {
 		return plan
 	}
-	ownedElsewhere := func(typ string) bool {
-		r, ok := existing["corpus_"+typ]
-		return ok && r.Kind() != corpusKind
-	}
-	emit := func(typ, attr string, srcs []string) {
-		if len(srcs) == 0 || ownedElsewhere(typ) {
-			return
+	r := rule.NewRule(corpusKind, corpusName)
+	for typ, srcs := range collected {
+		attr := typ + "_srcs"
+		old := current.Attr(attr)
+		if _, literal := old.(*bzl.ListExpr); len(srcs) > 0 || old != nil && !literal {
+			r.SetAttr(attr, common.KeepSelects(label.New("", rel, corpusName), srcs))
 		}
-		r := rule.NewRule(corpusKind, "corpus_"+typ)
-		r.SetAttr(attr, srcs)
-		r.SetAttr("tags", corpusTags(existing["corpus_"+typ]))
-		if typ == "markdown" {
-			if len(siblings) > 0 {
-				r.SetAttr("markdown_siblings", siblings)
-			}
-		}
-		plan.gen = append(plan.gen, r)
 	}
-	emit("markdown", "markdown_srcs", collected["markdown"])
-	if len(collected["markdown"]) == 0 && len(siblings) > 0 && !ownedElsewhere("markdown") {
-		r := rule.NewRule(corpusKind, "corpus_markdown")
+	if len(siblings) > 0 {
 		r.SetAttr("markdown_siblings", siblings)
-		r.SetAttr("tags", corpusTags(existing["corpus_markdown"]))
-		plan.gen = append(plan.gen, r)
 	}
-	emit("starlark", "starlark_srcs", collected["starlark"])
-	emit("toml", "toml_srcs", collected["toml"])
-	emit("json", "json_srcs", collected["json"])
+	if r.IsEmpty(corpusKinds()[corpusKind]) {
+		return plan
+	}
+	r.SetAttr("tags", corpusTags(current))
+	plan.gen = append(plan.gen, r)
 	return plan
 }
 
 func corpusTags(existing *rule.Rule) []string {
 	set := map[string]bool{corpusTag: true}
-	if existing != nil && existing.Kind() == corpusKind {
-		for _, tag := range existing.AttrStrings("tags") {
-			set[tag] = true
-		}
+	for _, tag := range existing.AttrStrings("tags") {
+		set[tag] = true
 	}
 	return slices.Sorted(maps.Keys(set))
 }
@@ -499,7 +470,7 @@ func indexForeignCorpus(c *config.Config) map[string]map[string]bool {
 			common.NoteSkipped(languageName, rel, err)
 			return nil
 		}
-		if !bytes.Contains(data, []byte("\"corpus_")) {
+		if !bytes.Contains(data, []byte("\""+corpusName+"\"")) {
 			return nil
 		}
 		file, err := rule.LoadData(name, "", data)
@@ -507,7 +478,7 @@ func indexForeignCorpus(c *config.Config) map[string]map[string]bool {
 			return nil
 		}
 		for _, r := range file.Rules {
-			if r.Kind() != corpusKind || !isGeneratedCorpusName(r.Name()) {
+			if r.Kind() != corpusKind || r.Name() != corpusName {
 				continue
 			}
 			for _, attr := range r.AttrKeys() {

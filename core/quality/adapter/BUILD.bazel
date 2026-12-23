@@ -18,7 +18,6 @@ rust_library(
     srcs = [
         "src/dart_guard.rs",
         "src/dockerfile_guard.rs",
-        "src/json_schema.rs",
         "src/lib.rs",
         "src/parsers/actionlint.rs",
         "src/parsers/ansible_lint.rs",
@@ -130,6 +129,7 @@ rust_library(
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/host:dx_host",
         "//core/quality/manifest:quality_manifest_lib",
+        "//core/quality/plan_types:quality_plan_types",
         "//core/quality/result:quality_result",
     ],
 )
@@ -152,6 +152,7 @@ rust_test(
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/host:dx_host",
         "//core/quality/manifest:quality_manifest_lib",
+        "//core/quality/plan_types:quality_plan_types",
         "//core/quality/result:quality_result",
     ],
 )
@@ -186,16 +187,11 @@ exports_files(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(

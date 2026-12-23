@@ -1,20 +1,14 @@
-use quality_adapter::parsers::helm::split_rendered;
-use quality_finding::common::FileFinding;
 use std::path::{Component, Path, PathBuf};
 
 use quality_commands::commands;
 use quality_exec_schema::scratch::Scratch;
-use quality_manifest::rendered::{document_batches, join_rel};
+use quality_manifest::rendered::join_rel;
 use quality_manifest::yaml_index::scan_yaml;
 
-use super::check::{CheckCall, ToolDef};
 use super::explicit_steps::{Explicit, source};
 use super::kubeconform::docs_dir;
 use super::split::{CheckInput, tokenized};
-use super::{
-    ChildOutput, RealBackend, RealTool, RunnerError, StagedPair, StagedScratch, execution, failed,
-    parsed, with_batch,
-};
+use super::{RealTool, RunnerError, execution};
 use crate::FileInput;
 use quality_exec_schema::schema::{FILES, Rendered};
 
@@ -22,113 +16,11 @@ const RENDERED_REL: &str = "dx-helm/rendered.yaml";
 const CONTEXT_REL: &str = "dx-helm/context.json";
 const STATE_REL: &str = "dx-helm";
 
-pub(super) const TOOL: ToolDef = ToolDef {
-    id: "helm",
-    run: RealBackend::check_helm,
-};
-
 struct HelmContext {
     chart_root: String,
     namespace: String,
     release: String,
     values: Vec<String>,
-}
-
-impl RealBackend {
-    pub(super) fn check_helm(&self, call: &CheckCall<'_>) -> Result<Vec<FileFinding>, RunnerError> {
-        let tool_id = call.tool_id;
-        let tool = call.tool;
-        let scratch = &call.staged.scratch;
-        if !tool.upstream_diagnostics.is_empty() {
-            return Err(execution(
-                tool_id,
-                "helm has no delegated mode; upstream diagnostics are not accepted".to_owned(),
-            ));
-        }
-        let context = helm_context(tool_id, tool)?;
-        let Some(config_path) = call.config else {
-            return Err(execution(
-                tool_id,
-                "helm needs a kubernetes_schemas config".to_owned(),
-            ));
-        };
-        let config_bytes = std::fs::read(config_path)
-            .map_err(|err| execution(tool_id, format!("read config: {err}")))?;
-        let (kube, kubeconform_binary) = kube_inputs(tool_id, tool, config_path, &config_bytes)?;
-        let (chart_abs, value_paths) = chart_paths(tool_id, scratch, &context)?;
-        let value_refs: Vec<&Path> = value_paths.iter().map(PathBuf::as_path).collect();
-        let helm = helm_tool(tool_id, tool, scratch)?;
-        let lint = commands::helm_lint(
-            &helm.binary,
-            &chart_abs,
-            &value_refs,
-            &kube.kubernetes_version,
-        );
-        let linted = output(self.run(tool_id, &helm, &lint, scratch)?);
-        let every: Vec<&StagedPair> = call.staged.pairs.iter().collect();
-        let chart_yaml = std::fs::read(staged_chart_yaml(tool_id, call.staged, &context)?)
-            .map_err(|err| execution(tool_id, format!("read Chart.yaml: {err}")))?;
-        if is_library(&chart_yaml) {
-            return with_batch(call, &every, |batch| {
-                quality_parse::parse_helm(tool_id, &linted, None, &[], batch).map_err(failed)
-            });
-        }
-        let template = commands::helm_template(
-            &helm.binary,
-            &context.release,
-            &context.namespace,
-            &chart_abs,
-            &value_refs,
-            &kube.kubernetes_version,
-        );
-        let templated = output(self.run(tool_id, &helm, &template, scratch)?);
-        let mut documents = Vec::new();
-        if templated.code == Some(0i32) {
-            let kubeconform = kubeconform_tool(kubeconform_binary);
-            let rendered = parsed(tool_id, split_rendered(&templated.stdout))?;
-            let owns = |path: &str| call.staged.pairs.iter().any(|pair| pair.0 == path);
-            for texts in document_batches(&rendered, &context.chart_root, &owns) {
-                documents.push(output(self.run_documents(
-                    "kubeconform",
-                    &kubeconform,
-                    scratch,
-                    config_path,
-                    &texts,
-                )?));
-            }
-        }
-        with_batch(call, &every, |batch| {
-            quality_parse::parse_helm(tool_id, &linted, Some(&templated), &documents, batch)
-                .map_err(failed)
-        })
-    }
-}
-
-fn output(out: ChildOutput) -> quality_parse::Output {
-    quality_parse::Output {
-        code: out.code,
-        stderr: out.stderr,
-        stdout: out.stdout,
-    }
-}
-
-fn staged_chart_yaml<'staged>(
-    tool_id: &str,
-    staged: &'staged StagedScratch,
-    context: &HelmContext,
-) -> Result<&'staged Path, RunnerError> {
-    let chart_yaml = join_rel(&context.chart_root, "Chart.yaml");
-    staged
-        .pairs
-        .iter()
-        .find(|pair| pair.0 == chart_yaml)
-        .map(|pair| pair.1.as_path())
-        .ok_or_else(|| {
-            execution(
-                tool_id,
-                format!("{chart_yaml} is not among the staged files"),
-            )
-        })
 }
 
 fn is_library(chart_yaml: &[u8]) -> bool {

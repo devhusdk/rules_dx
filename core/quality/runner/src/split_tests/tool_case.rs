@@ -1,4 +1,6 @@
+use super::fixtures::slashed;
 use super::shard::{KILLED, Out, Planned, Shard, Texts, commands};
+use quality_commands::exec;
 use quality_exec::schema::Command;
 use quality_result::proto::{Diagnostic, Severity};
 
@@ -29,7 +31,7 @@ pub(super) fn arguments(command: &Command) -> Vec<String> {
         .argv
         .iter()
         .skip(1)
-        .map(|arg| arg.replace('\\', "/"))
+        .map(|arg| slashed(arg))
         .collect()
 }
 
@@ -37,8 +39,12 @@ pub(super) fn tool_env(command: &Command) -> Vec<(&str, String)> {
     command
         .env
         .iter()
-        .filter(|pair| !["TMPDIR", "TEMP", "TMP", "LANG", "TZ"].contains(&pair.0.as_str()))
-        .map(|pair| (pair.0.as_str(), pair.1.replace('\\', "/")))
+        .filter(|pair| {
+            let key = pair.0.as_str();
+            !["TMPDIR", "TEMP", "TMP", "LANG"].contains(&key)
+                && exec::FIXED_ENV.iter().all(|fixed| fixed.0 != key)
+        })
+        .map(|pair| (pair.0.as_str(), slashed(&pair.1)))
         .collect()
 }
 
@@ -126,7 +132,7 @@ impl ToolCase {
         let planned = self.shard.planned();
         for &(out, wanted) in self.failures.iter().chain(&[(KILLED, "was killed by")]) {
             let error = planned.checked(&self.first(&planned, out)).unwrap_err();
-            assert!(error.contains(wanted), "{id}: {error}");
+            assert!(slashed(&error).contains(wanted), "{id}: {error}");
         }
     }
 

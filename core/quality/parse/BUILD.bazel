@@ -31,10 +31,10 @@ rust_library(
         "//core/quality/exec:quality_exec_schema",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
+        "//core/quality/plan_types:quality_plan_types",
         "//core/quality/result:quality_result",
         "//core/quality/worker:quality_worker",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
     ],
 )
 
@@ -68,10 +68,10 @@ rust_test(
         "//core/quality/host:dx_host",
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
+        "//core/quality/plan_types:quality_plan_types",
         "//core/quality/result:quality_result",
         "//core/quality/worker:quality_worker",
         "@dx_crates//serde_json",
-        "@dx_crates//thiserror",
     ],
 )
 
@@ -103,7 +103,7 @@ crate_allowlist_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

@@ -1,9 +1,11 @@
 use super::core_tools::{checked, diagnosed, mapped, refused, staged};
 use super::fixtures::{
-    Request, Tool, edited, joined, parsed, plan_fixture, scratch_path, stable, stage_tool_files,
-    tool_request,
+    Request, Tool, edited, joined, parsed, plan_fixture, scratch_path, slashed, stable,
+    stage_tool_files, tool_request,
 };
-use quality_exec::schema::{EXECROOT, Run, SCRATCH, SCRATCH_JSON};
+use super::shard::made_file;
+use super::tool_case::arguments;
+use quality_exec::schema::{Run, SCRATCH_JSON};
 use quality_result::proto::Diagnostic;
 use serde_json::{Value, json};
 
@@ -166,33 +168,30 @@ fn dart_summary_run(
 fn dart_analyzes_against_its_summaries() {
     let (_fixture, planned) = plan_fixture(dart_with_summaries("typecheck"));
     let command = &planned.stages[0].checks[0].command;
-    let summary = |rel: &str| scratch_path(EXECROOT, rel);
-    let list: String = [
-        "--sdk-summary".to_owned(),
-        summary("sums/sdk.sum"),
-        "--summary".to_owned(),
-        summary("sums/flutter.sum"),
-        "--summary".to_owned(),
-        summary("sums/meta.sum"),
-    ]
-    .map(|line| format!("{line}\n"))
-    .concat();
-    assert_eq!(command.make_files, [(joined(".dx-dart-summaries"), list)]);
+    assert_eq!(command.make_files.len(), 1);
+    assert_eq!(
+        slashed(made_file(command, "${scratch}/.dx-dart-summaries")),
+        concat!(
+            "--sdk-summary\n${execroot}/sums/sdk.sum\n",
+            "--summary\n${execroot}/sums/flutter.sum\n",
+            "--summary\n${execroot}/sums/meta.sum\n",
+        )
+    );
     assert_eq!(command.argv[0], "bin/summary_analyzer");
     assert_eq!(
-        command.argv[1..9],
+        arguments(command)[..9],
         [
-            "analyze".to_owned(),
-            "--project".to_owned(),
-            SCRATCH.to_owned(),
-            format!("@{}", joined(".dx-dart-summaries")),
-            "--json".to_owned(),
-            joined(DART_REPORT),
-            "--no-plugins".to_owned(),
-            "--".to_owned(),
+            "analyze",
+            "--project",
+            "${scratch}",
+            "@${scratch}/.dx-dart-summaries",
+            "--json",
+            "${scratch}/.dx-dart-report.json",
+            "--no-plugins",
+            "--",
+            "${scratch}/analysis_options.yaml",
         ]
     );
-    assert_eq!(command.argv[9], joined(DART_OPTIONS));
     assert_eq!(command.outputs, [joined(DART_REPORT)]);
 }
 
@@ -264,7 +263,7 @@ fn xml_check_reports_parse_errors_and_never_trusts_a_failed_run() {
         let bytes = text.as_bytes().to_vec();
         let (mut stdout, mut stderr) = (String::new(), String::new());
         let code = quality_xml_check::run_cli(
-            &[staged(XML_CHECK.file)],
+            &[json_file(XML_CHECK.file)],
             &|_| {
                 if readable {
                     Ok(bytes.clone())
@@ -372,7 +371,7 @@ fn perltidy_reads_no_profile_and_its_fix_keeps_a_file_it_could_not_parse() {
     assert_eq!(stage.check_budget, Some(0));
     assert_eq!(stage.checks[0].command.argv[1], "--noprofile");
     let fix = stage.fix.as_ref().unwrap();
-    assert_eq!(fix.command.argv[1..3], ["--noprofile", "-b"]);
+    assert_eq!(fix.command.argv[1..4], ["--noprofile", "-nst", "-b"]);
     let refusal = b"a.pm:1: final indentation level: 1\n";
     assert_eq!(fix.results.crash(2, &[refusal], &stage.files), None);
 }

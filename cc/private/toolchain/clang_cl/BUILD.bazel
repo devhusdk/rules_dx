@@ -313,7 +313,7 @@ clang_cl_toolchains(name = "clang_cl_toolchains")
 module_srcs(name = "module_srcs")
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "case_overlay.bzl",

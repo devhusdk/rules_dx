@@ -122,6 +122,11 @@
         "file_extensions": {"$ref": "#/$defs/strings"},
         "file_names": {"$ref": "#/$defs/strings"},
         "aspect_yaml_keys": {"$ref": "#/$defs/strings"},
+        "source_edges": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"$ref": "#/$defs/strings"}
+        },
         "licenses": {"$ref": "#/$defs/strings"},
         "capabilities": {
           "type": "array",

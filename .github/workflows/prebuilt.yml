@@ -241,7 +241,7 @@ jobs:
 
   publish:
     name: publish
-    needs: [resolve, attest]
+    needs: [resolve, check, attest]
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: update-app
@@ -277,6 +277,10 @@ jobs:
         with:
           name: plan
           path: ${{ runner.temp }}/dx-plan
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.check.outputs.sums }}
+          path: ${{ runner.temp }}/dx-sums
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: prebuilts
         with:
@@ -285,12 +289,12 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: ${{ needs.resolve.outputs.prebuilts }}
           permission-contents: write
-      - name: Compare both builds again, check the files against the plan and publish the releases that are missing
+      - name: Compare both builds again, check the files against the plan and the attested sha256 and publish the releases that are missing
         env:
           COMMIT: ${{ needs.resolve.outputs.commit }}
           GH_TOKEN: ${{ steps.prebuilts.outputs.token }}
           PREBUILTS: ${{ needs.resolve.outputs.prebuilts }}
-        run: '"$RUNNER_TEMP/release" publish --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --repo "$GITHUB_REPOSITORY_OWNER/$PREBUILTS" --commit "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT" --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"'
+        run: '"$RUNNER_TEMP/release" publish --assets "$RUNNER_TEMP/dx-prebuilt" --second "$RUNNER_TEMP/dx-prebuilt-second" --plan "$RUNNER_TEMP/dx-plan" --attested "$RUNNER_TEMP/dx-sums/sha256sums.txt" --repo "$GITHUB_REPOSITORY_OWNER/$PREBUILTS" --commit "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT" --run "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"'
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: branch
         with:

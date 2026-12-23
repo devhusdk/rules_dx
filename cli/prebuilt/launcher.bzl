@@ -10,7 +10,7 @@ visibility("public")
 def launcher_hub(name, modules, pins):
     """Returns struct(assets, build): the launcher downloads of hub name and its BUILD text."""
     root = any([mod.name == "rules_dx" and mod.is_root for mod in modules])
-    assets = plan_assets("launcher", DX_VERSION, {} if root else pins, URL_TEMPLATE, {}, exe = "launcher", repo_prefix = name + "_")
+    assets = plan_assets("launcher", DX_VERSION, {} if root else pins, [URL_TEMPLATE], {}, exe = "launcher", repo_prefix = name + "_")
     build = with_native_tools("", {"launcher": assets}, consumer = not root)
     return struct(assets = assets, build = build)
 

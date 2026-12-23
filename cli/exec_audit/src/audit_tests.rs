@@ -163,6 +163,32 @@ fn opam_set_audits_the_opam_locked_files_only() {
 }
 
 #[test]
+fn a_malformed_gemfile_lock_is_named_with_its_line() {
+    let set = ResolvedSet {
+        dir: String::new(),
+        ecosystem: Ecosystem::Ruby,
+        locks: vec!["app/Gemfile.lock".to_owned()],
+        manifests: Vec::new(),
+        name: "app_gems".to_owned(),
+        repository: None,
+        unread: None,
+    };
+    let locks = vec![(
+        "app/Gemfile.lock".to_owned(),
+        "GEM\n  specs:\n   a (1.0)\n".to_owned(),
+    )];
+    let message = parse_locked_for_configured(&set, &locks)
+        .err()
+        .map(|error| error.to_string());
+    assert_eq!(
+        message.as_deref(),
+        Some(
+            "could not parse app/Gemfile.lock: invalid Gemfile.lock: cannot read the line \"a (1.0)\" on line 3"
+        )
+    );
+}
+
+#[test]
 fn a_malformed_paket_lock_is_named_with_its_line() {
     let set = ResolvedSet {
         dir: String::new(),

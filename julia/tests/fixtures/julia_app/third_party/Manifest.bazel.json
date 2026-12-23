@@ -4,7 +4,7 @@
       "Bzip2": [
         {
           "lazy": false,
-          "sha256": "3218fc0573eaeed4590522491413193e5dbf3ada89c66cf63b73290493172ff0",
+          "sha256": "87cf27d87bff6338c482edf74e481bdbb4cfebe6c453b5aac7f693c25162fa47",
           "tags": {
             "arch": "aarch64",
             "os": "macos",
@@ -12,38 +12,38 @@
           },
           "tree_hash": "60feaefea3bab73ac86dd12321345d134fc9648d",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.aarch64-apple-darwin20.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.aarch64-apple-darwin20.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "26fdc6d9f2139e4b9dc931a4f8a6fb85681e09e664c50ccc00a27362d60f7537",
+          "sha256": "20444b80b5f614525fe0acd5bfdfc292dfed0bad9cc8efa602cea6c0e374a042",
           "tags": {
             "arch": "aarch64",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "11b6dfa0b4e38ef287badcb6f36690ffb44d1fda",
+          "tree_hash": "a7a9c614ddd96d67a82cc603dc0c91e07016b2c7",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.aarch64-linux-gnu.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.aarch64-linux-gnu.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "aacc8180c0e575459f2c97311ef7040a76a097414ae67433ac9a64ae05419da8",
+          "sha256": "2180628ce4cc09bb5112fdcfc43493bf13d4a73caba4dd3b3cae4be6bab24f5e",
           "tags": {
             "arch": "aarch64",
             "libc": "musl",
             "os": "linux"
           },
-          "tree_hash": "25e7aac8db698d5bea232f4d92e912e16807c80d",
+          "tree_hash": "92a6ecf731194dc426c28f46df069743090d46fa",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.aarch64-linux-musl.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.aarch64-linux-musl.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "77179e988c3db1ccc3da68b0127e4b725f111eb8084a0198f3c2f22b5d44cdde",
+          "sha256": "1e088427eae01d4f71f5a11fbd4cbdaf8ba20b696b68cc2ab7d614e449fe623a",
           "tags": {
             "arch": "aarch64",
             "os": "freebsd",
@@ -51,172 +51,172 @@
           },
           "tree_hash": "8fe257d4cf2fd0bf0d944f008553ae78c4345a6a",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.aarch64-unknown-freebsd14.1.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.aarch64-unknown-freebsd14.1.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "6324162aabd32cd45cd582ca8862d4c971120c2c464a170d61da7436e1762d69",
+          "sha256": "25dd9225f83fe5999cf09ce8b882f5ae5b1ce4576cc25c1a722825f5121a4ad8",
           "tags": {
             "arch": "armv6l",
             "call_abi": "eabihf",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "92ceac172d6d69953d4bda1e47797495cd0be9ba",
+          "tree_hash": "d85e76680361d4c7f0c447370a8a308524577637",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.armv6l-linux-gnueabihf.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.armv6l-linux-gnueabihf.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "9a23d023e3b9d6b8de0d484b3c619455db42229ef4e9b8896a20b6d7ad66a718",
+          "sha256": "c7ece0d203e2bf4ea973535204c5b9da240b8cde3933c47c4f6efed39bed6490",
           "tags": {
             "arch": "armv6l",
             "call_abi": "eabihf",
             "libc": "musl",
             "os": "linux"
           },
-          "tree_hash": "0c4d87ccebadbfb8d37dac21dbe6636f13244b62",
+          "tree_hash": "d034464560733991ea0bf913c79904d03c4059dd",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.armv6l-linux-musleabihf.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.armv6l-linux-musleabihf.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "19d0d2cfc62b1798c18c98e7c022c60a5ec1f4bb051b2d02ad64aae9fae36a91",
+          "sha256": "62e72d8435b4673600e506b984ab048e44331e94f449607fd007bd6141375fec",
           "tags": {
             "arch": "armv7l",
             "call_abi": "eabihf",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "f98fb78f6baa2e159f665321f30107485466633d",
+          "tree_hash": "9755359114b752f93dc093f78e8fa816fe727841",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.armv7l-linux-gnueabihf.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.armv7l-linux-gnueabihf.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "51d8987fb3afdecf76096c4f7fb0749430937a514c2d2cb82f8877be2209d903",
+          "sha256": "1e40d19057ea727c25ea52cd373ddbb47878970acf7242d3a53cf259937c02b2",
           "tags": {
             "arch": "armv7l",
             "call_abi": "eabihf",
             "libc": "musl",
             "os": "linux"
           },
-          "tree_hash": "df39a38f61c4b0381453e494f2ff0a4b20921479",
+          "tree_hash": "c0df178e48be4e430f628d0497fc57d3593e9a83",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.armv7l-linux-musleabihf.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.armv7l-linux-musleabihf.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "06314795882790a0520c5bdc6081adc134667fcc04160e11b7f19470f5cbd94f",
+          "sha256": "5ead8dc1638dca27d4ee39d9aacb45272528dea6cbbe179582383582938e762a",
           "tags": {
             "arch": "i686",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "903fd2e4b97f27b4daa431924191682a76e004a0",
+          "tree_hash": "42e5c534b1a21b40c36f12b7af22ad63c5db12ef",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.i686-linux-gnu.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.i686-linux-gnu.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "67b0ca6a1a4ed84735029107a471c5a4f8d19c5248a3575d0226847fd0c9e38f",
+          "sha256": "57e272ee21f6cfecea0c39f5a1954b5db478241cee703554479a26a56e5a98c0",
           "tags": {
             "arch": "i686",
             "libc": "musl",
             "os": "linux"
           },
-          "tree_hash": "2bb1f5caa3b71a0a7da1f9c41f2f6953bed406d8",
+          "tree_hash": "abb275ccb3ee3c0720a832cb0a1349d957a94396",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.i686-linux-musl.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.i686-linux-musl.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "ab130a05d4affcf850ed9b3bd314904cb7f1006de91381bfa99b8ff0f02ac692",
+          "sha256": "218e55d5cec6c33753552c7f6401b9e94c8edd5345c7ccae8088c64002ef426c",
           "tags": {
             "arch": "i686",
             "libc": "msvcrt",
             "os": "windows"
           },
-          "tree_hash": "910dbcb7a7bfff6d189d3ae1b5e414b2e2d30220",
+          "tree_hash": "82150d35fe05e98ed46559e428513bc7570d8e67",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.i686-w64-mingw32.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.i686-w64-mingw32.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "a2514f18fe12f288bb6af55db9ba74054f83638444b222ae2be28d2692682cf2",
+          "sha256": "2f0195145dc164ca4cee18a6bb8927ded673b7d6f011128d79d4142c802886cf",
           "tags": {
             "arch": "powerpc64le",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "1c7589fbcca138a5147342ccc7e2a3a68b4628e6",
+          "tree_hash": "225b17a101c607658d80af43ef50a37403c7a91b",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.powerpc64le-linux-gnu.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.powerpc64le-linux-gnu.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "e4cae10566d3dc0e3c9b3d5c81143a71cdffa8206504d5ce99a494173b700633",
+          "sha256": "c30f17d7a86b1b6c564f28718d7a27657a11215c72f7cd7c4613f0730349f72c",
           "tags": {
             "arch": "riscv64",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "118def0137d2b8fedfb966935b7cefd05057aad7",
+          "tree_hash": "c08fcdebf9ca9e52869dbadbede24d33827adfdf",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.riscv64-linux-gnu.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.riscv64-linux-gnu.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "485647750c5d8ee2f023c68739769bfaba129b86ce0d187a8c21a04ec965b295",
+          "sha256": "7e132b42f6d42a788121587aa7740dd097a7664c19ed00fdcf5ac6c8d449c57f",
           "tags": {
             "arch": "x86_64",
             "os": "macos",
-            "os_version": "20.0.0"
+            "os_version": "14.0.0"
           },
-          "tree_hash": "cdf8028e483aca9dcc4344d168de8657eff31265",
+          "tree_hash": "239dc8f31dd4cb1007dbdc8db4eeedc6394a1b71",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.x86_64-apple-darwin20.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.x86_64-apple-darwin14.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "f36eafab97a81edb05e5e6bb05c6f9640f924d81361a854c62daf535ba48bfd2",
+          "sha256": "bc64d85ecaa56d28878b5742367944dff5ff2e8f38f1ced1b06b15c251e5763c",
           "tags": {
             "arch": "x86_64",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "2eb005233fa31b83b2c52cbd5af50c487427158a",
+          "tree_hash": "16b34aa52a0f04b9b2d564334ff16a850734495b",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.x86_64-linux-gnu.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.x86_64-linux-gnu.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "512295f694afd2a26a1b1610bb26527da7f9b1c70f1dde3b8f247e167f425d90",
+          "sha256": "1cb8c1e6caab6f98103cd7ac9e6c8c5489f5c4291adcfbb9eaaf4534c69c0c8b",
           "tags": {
             "arch": "x86_64",
             "libc": "musl",
             "os": "linux"
           },
-          "tree_hash": "002ca27318042d91f50c71909a5119da7d277448",
+          "tree_hash": "20f5100ef4c32b54521bfc2bbf1ed120e824eef1",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.x86_64-linux-musl.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.x86_64-linux-musl.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "2f56def2e0f9f6ef306b7c3f7f6641c683a1bb5c2b4edb250e2ea54479a311dc",
+          "sha256": "f053f2ae8326cfe91b527452a5d40b440df9ac9f0292f54e1815a3716cd76e32",
           "tags": {
             "arch": "x86_64",
             "os": "freebsd",
@@ -224,500 +224,500 @@
           },
           "tree_hash": "073921f85b7132b886c7373cd5301eaeed4a8db3",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.x86_64-unknown-freebsd14.1.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.x86_64-unknown-freebsd14.1.tar.gz"
           ]
         },
         {
           "lazy": false,
-          "sha256": "0719e2b6616900d1ccc713ee6c5ccaeb033b4ed9d4b1950e6d386571cb518054",
+          "sha256": "816364d8c212d0c1b6d4a5a027f79250df12ad1a9dab7b28cbfd07365404e46a",
           "tags": {
             "arch": "x86_64",
             "libc": "msvcrt",
             "os": "windows"
           },
-          "tree_hash": "4feb6013ec49e7a92f74a1fd717bef937f5c5dd4",
+          "tree_hash": "cdd7b2e78c68e6ce914d653039715bc047d2fbda",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2.v1.0.10.x86_64-w64-mingw32.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2.v1.0.11.x86_64-w64-mingw32.tar.gz"
           ]
         }
       ],
       "Bzip2-build_log": [
         {
           "lazy": true,
-          "sha256": "c03a9577c929357d49b1aa44a421dc8ed66f448469fb2a13165b8e67579d05da",
+          "sha256": "92148c267975104baf9036a5f0fb276d68a3e03be5a861e5ff47934d463e9abe",
           "tags": {
             "arch": "aarch64",
             "os": "macos",
             "os_version": "20.0.0"
           },
-          "tree_hash": "d24b39edcce28697c66cde372ef0f95796ee6939",
+          "tree_hash": "a783775a5ac180e401973fa1a01f766087235acd",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.aarch64-apple-darwin20.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.aarch64-apple-darwin20.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "348ca802b051f52eae1ecbf0d1f74eaa53279bd5d90928fdb4b4d5dae27445b5",
+          "sha256": "a5c76d6cf905522b00b034144b6f681b239cc7d1893893fdc5f139caf492e9d5",
           "tags": {
             "arch": "aarch64",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "ea8a042eaf1155619ea4c60b565aebe9bed47af8",
+          "tree_hash": "f3fbbe66b9a356930c506218e009040abeeb5ff0",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.aarch64-linux-gnu.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.aarch64-linux-gnu.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "0cad8bc53bb7708d2090b8314f7fc662bb46ef72ba76c9fbe4805f30d78cea7b",
+          "sha256": "31099c7b2cab1de7893fc1322d94a9e652ef44ea5d4bc3d30831ca4c3d2b24ca",
           "tags": {
             "arch": "aarch64",
             "libc": "musl",
             "os": "linux"
           },
-          "tree_hash": "dfce0c6e79644c6ddd10641335043bb6e0a2a166",
+          "tree_hash": "a9b1a7e29c59e7f749c14891049a80dcd68fed28",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.aarch64-linux-musl.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.aarch64-linux-musl.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "7ac30ef66cc023cc13d1ad717d1d767b2d3dde3b9821df71c7b3a4083aaa25f0",
+          "sha256": "5ce01afad6e5141c8d0e5e74d421ab1877cdba5bd8ffb565ba7889d834969d10",
           "tags": {
             "arch": "aarch64",
             "os": "freebsd",
             "os_version": "14.1.0"
           },
-          "tree_hash": "72b4f6f4f3f17de3e00bcee220c624d5659058f6",
+          "tree_hash": "daf5ff9f49201a304d9da6ffc024e725766df03e",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.aarch64-unknown-freebsd14.1.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.aarch64-unknown-freebsd14.1.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "fe290d79610368cd346a4aab6f4930da62a70dd1fab88691882f899d2334c502",
+          "sha256": "0f88cb195077690420a3a40ec41001c8e95a09ace494cee65cd7a74357af0371",
           "tags": {
             "arch": "armv6l",
             "call_abi": "eabihf",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "a50257cd9a66abc2721ea3d1da759f83386f0a23",
+          "tree_hash": "795763c8c30b0ce3df107efc5f7b4fd93a96e70d",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.armv6l-linux-gnueabihf.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.armv6l-linux-gnueabihf.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "144149a798b2a8306770b3ae6c5e170d45c237f46236a99a16e207c5a7312942",
+          "sha256": "1c7ad01ce9438f778b531377076654da4b3d7992d56f98f3bfef5a5b0a9e8315",
           "tags": {
             "arch": "armv6l",
             "call_abi": "eabihf",
             "libc": "musl",
             "os": "linux"
           },
-          "tree_hash": "065648995fe871c5bbe1e2fce0cf7e1b8b60860d",
+          "tree_hash": "e86c9297fdcad21947f84b0194148d4255f84ae8",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.armv6l-linux-musleabihf.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.armv6l-linux-musleabihf.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "115c32f9aad562380a98b80fc6643836e5c2e253ff7256b542908d4839765bec",
+          "sha256": "f174966ebf5638bee5d5db2b2278cc9611e42532911cfff1dc259f02c127de1f",
           "tags": {
             "arch": "armv7l",
             "call_abi": "eabihf",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "83ddfbe49a01845592eb223be42d7b740040f25d",
+          "tree_hash": "d776f2dd04129b09a76da6a550f05783a41e8a54",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.armv7l-linux-gnueabihf.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.armv7l-linux-gnueabihf.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "95a82342f27bc6c160f9131bccc327cea28dd29b8bae23b43a4f0006d93991be",
+          "sha256": "b84a9a19678746330fe9ccea5a763daef15f77e3b184815a0125209acf0d8ffa",
           "tags": {
             "arch": "armv7l",
             "call_abi": "eabihf",
             "libc": "musl",
             "os": "linux"
           },
-          "tree_hash": "be0e5d213bf9dee9710e5d6cc4c98933033d7d7c",
+          "tree_hash": "e4b283b3bc05e0c2afdc08989b34052f8bf42334",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.armv7l-linux-musleabihf.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.armv7l-linux-musleabihf.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "1733ebb1d6e5a16d2562d86961c154e5b96fd0a30c3e29d4fe9d7e0068ad2509",
+          "sha256": "db70e3d4abba102d7bc5d90c530c914d14712271c04f11c661b4a937fc4cfaa8",
           "tags": {
             "arch": "i686",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "0dbf32bbd8f2af51155e74e7d14852b9df69b1dc",
+          "tree_hash": "ef3a06c6e23957d1ad04135a88ff0fb7c89ddde3",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.i686-linux-gnu.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.i686-linux-gnu.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "fba9cdebc1b734d234e6290b803cf7ebea2b608256de274b48be6a8d9adaf514",
+          "sha256": "fa83879fd64eb065750b0546b0f95f6398a2e28ba5ece997640fa3ee552516d5",
           "tags": {
             "arch": "i686",
             "libc": "musl",
             "os": "linux"
           },
-          "tree_hash": "1424922fd5c4648ebe0fa7ae85cdc79c494dc92e",
+          "tree_hash": "c6d25a1f8bdc674d67205cc7d1f416f07ef59e56",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.i686-linux-musl.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.i686-linux-musl.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "9bacbb5a2703963a82f1af1f96fda7d5d379537e4dc95eb268cedde6187838eb",
+          "sha256": "3d0ded0801be63b25444bcd6e3b2126e3a5677d30ba5d514bb3e8589b25d91cc",
           "tags": {
             "arch": "i686",
             "libc": "msvcrt",
             "os": "windows"
           },
-          "tree_hash": "ad204b05c66a17888c52973d3dce7ceccc8502b1",
+          "tree_hash": "14d64351cb993a42c4b6455aa81a46ddaf9212e0",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.i686-w64-mingw32.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.i686-w64-mingw32.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "d3c71bbf67f8c9eabaea8db1635052a59196c55bb8855980e02371b32dcf3958",
+          "sha256": "5a5e3ccbbc5caa00fcb049e6bade243f1ef750cef7a5801fe47a654e7ba6f3ce",
           "tags": {
             "arch": "powerpc64le",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "aea2b1ad3ef287ebdf73bfe3b888aa294c72782c",
+          "tree_hash": "3468706c30e20119b909a4931c509d04076bb020",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.powerpc64le-linux-gnu.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.powerpc64le-linux-gnu.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "707391e9078c66953911381a75c561c5501bf7b04ccd9cffe1b15df1fdcbcbc7",
+          "sha256": "16fad5d4e5b67e60dbaa9874354131707a4b39e909804ff0478d6ae615cf52a8",
           "tags": {
             "arch": "riscv64",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "0d0069f4a301a17d3dd265f5ca8d130652c5d5fd",
+          "tree_hash": "949f42b65b5af42a6ef1ab201eb155c726759cbf",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.riscv64-linux-gnu.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.riscv64-linux-gnu.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "1b13f8d66d1bb15f1e37a38b3c673726b5defced220c282a33a529551c8b8a6a",
+          "sha256": "8738cb7269504353318afd6a527dfa348b7f5d3ab0de2faae0de0031368579d0",
           "tags": {
             "arch": "x86_64",
             "os": "macos",
-            "os_version": "20.0.0"
+            "os_version": "14.0.0"
           },
-          "tree_hash": "ecb4ca919ac77ee8176a220334a495bd8c18f161",
+          "tree_hash": "cb529671099cf8f063d56d33ce953ba3d4a85206",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.x86_64-apple-darwin20.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.x86_64-apple-darwin14.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "18737db608b04596ac262f037349fae078d20362b2dcdfd3075271459f7516d0",
+          "sha256": "e0a1a503bcdaf7af2739aac1095b0a2abcc692f570f4c66314b9870cfadf1906",
           "tags": {
             "arch": "x86_64",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "c0ad65f701ced37817820bba95e7010a43787b17",
+          "tree_hash": "c43c281a21c3cb9540901a9000f4a16cd6e85758",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.x86_64-linux-gnu.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.x86_64-linux-gnu.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "be43ca061de8485cc16413222dee5d00be2d07721908bc52cf6463268e6282fd",
+          "sha256": "e00d458f6d5b29e899848e49c5540348effa90d3c0c8bf5b92e81c1b4f7e9887",
           "tags": {
             "arch": "x86_64",
             "libc": "musl",
             "os": "linux"
           },
-          "tree_hash": "b3a49de7ba3dfe8beabdeeaffb2dd75db03d3e03",
+          "tree_hash": "37258ba55c57e57c34805d47c6a6d7b1d33a161f",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.x86_64-linux-musl.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.x86_64-linux-musl.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "9bbc73fa132d471eef64493beb57e4a214c2b66c1913a83cecaf5643c812df98",
+          "sha256": "708a57e1a03b7576fdebeef8179fff909ebec625d6f95920cf8f440c248aec33",
           "tags": {
             "arch": "x86_64",
             "os": "freebsd",
             "os_version": "14.1.0"
           },
-          "tree_hash": "4717a90d55578573b0bb620d90355740a8aa1873",
+          "tree_hash": "7c9d06bed14b43475b8d8092f2127ab48221322f",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.x86_64-unknown-freebsd14.1.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.x86_64-unknown-freebsd14.1.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "22deabe2d423cbdb0596f09dcb0932d294a53e50bacccc8239d3372927c0e93a",
+          "sha256": "d2a67e1c13355db97b268713c60e6d5cfb911a42a1bdea33c09f643657ce1788",
           "tags": {
             "arch": "x86_64",
             "libc": "msvcrt",
             "os": "windows"
           },
-          "tree_hash": "86383a2d34b2a3a63813bb8e7c9932d891f01922",
+          "tree_hash": "f659ea09e56656cd630606a795ed4f56aada65f3",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-build_log.v1.0.10.x86_64-w64-mingw32.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-build_log.v1.0.11.x86_64-w64-mingw32.tar.gz"
           ]
         }
       ],
       "Bzip2-extract_log": [
         {
           "lazy": true,
-          "sha256": "5f052186fe6564cc1f94c77c67b428235f7c432991cdddc3601793b5e0be93d2",
+          "sha256": "10ae536fe8290da0ca46ba466a10801ce123ca8e2bfae731d8ee8c366d0f8c5f",
           "tags": {
             "arch": "aarch64",
             "os": "macos",
             "os_version": "20.0.0"
           },
-          "tree_hash": "0d50780cdc45911825d65a8937174055889f2f3e",
+          "tree_hash": "80c851229af633cf7ebf2a60d32d9835cae4351b",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.aarch64-apple-darwin20.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.aarch64-apple-darwin20.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "5e1d1724f96f709e43acb8e93e089b2a98cdf5f7479c2edf3ad625e48534635b",
+          "sha256": "56e0288992a1c097285421902fa24e784697f44380bbb169dcb8d9dc930c99d7",
           "tags": {
             "arch": "aarch64",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "1ecc365da9566590e4b95e2f003da8297ee8b722",
+          "tree_hash": "40e46586484d760bddc795beff063f2bbb826ded",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.aarch64-linux-gnu.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.aarch64-linux-gnu.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "82fa7420c422e6bc2938dfae477bda5c3a41aa94739d4e3818a3d1d6c99786c8",
+          "sha256": "c1b64d7ef7f89fd7097888e22118990a85592569fcb69fff9887a4c75355f7c4",
           "tags": {
             "arch": "aarch64",
             "libc": "musl",
             "os": "linux"
           },
-          "tree_hash": "b4293a0db5a5ac0ef59bafb0f365b7dd19bf263f",
+          "tree_hash": "921e0f7eb71c073ea74563d5d8792cf4941e49ef",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.aarch64-linux-musl.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.aarch64-linux-musl.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "2adac31984f2733710c189963a055eb7117c3ac44a5675ac30dcf07ddc358d4f",
+          "sha256": "9a4bcc51f5c6e400a2331f6fbdc9794d173906262850ac6e76cb8d316c94471d",
           "tags": {
             "arch": "aarch64",
             "os": "freebsd",
             "os_version": "14.1.0"
           },
-          "tree_hash": "2c94a567604c39622b40b328f2ed6a2ce7fa9a34",
+          "tree_hash": "c44d1685eb40c1c68aca1148165cf27d1e0880e1",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.aarch64-unknown-freebsd14.1.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.aarch64-unknown-freebsd14.1.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "9895305051c18ac0b0aa4e8879ec2ea7c277effc2b7cc6aaf835187aa3adda7c",
+          "sha256": "ca67c003668ae796b23b3fdbb55470c845a403b5de04a6b4fb688ca044fe90d9",
           "tags": {
             "arch": "armv6l",
             "call_abi": "eabihf",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "82925f2b774578d981ca31be8ba5a029d8cd0949",
+          "tree_hash": "32c2d343dcf03a467b23c6c220aaf3aef5a4ae28",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.armv6l-linux-gnueabihf.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.armv6l-linux-gnueabihf.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "4959f645cea9f271504404882c7ff3b17aa6c6fc19fb03a296a6041835615f5e",
+          "sha256": "cff8456e5aa400c76c466624237d002267568d57fb995e5e2c45cafe69ce1ccc",
           "tags": {
             "arch": "armv6l",
             "call_abi": "eabihf",
             "libc": "musl",
             "os": "linux"
           },
-          "tree_hash": "8e4536ace95d45ed05d373f19e3fa3fffe18d082",
+          "tree_hash": "989b618073091546fbc2cca688ef795d14ac856e",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.armv6l-linux-musleabihf.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.armv6l-linux-musleabihf.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "594caf91564ca3a5e6fe5deebc6ea04819b7a8ca6c40dd78b2723d8d17e5d913",
+          "sha256": "5b6d9de214d45d231c58dfbc944a15115aaf13cdd14f61168cfde73c4f7b448b",
           "tags": {
             "arch": "armv7l",
             "call_abi": "eabihf",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "130ae9f4dbd179b3181178487d9138253ca7fccd",
+          "tree_hash": "a4a911973b33a55333f639f251e514fec7aa0a60",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.armv7l-linux-gnueabihf.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.armv7l-linux-gnueabihf.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "8357a72497165eb581f6a0371897f9729c477ecc4f8bf28a7e50c84e08cb36cf",
+          "sha256": "9b670971b0c02ab5a8b9f3f7c408b6e17129da40b8af4a2a8347dee91fd090a8",
           "tags": {
             "arch": "armv7l",
             "call_abi": "eabihf",
             "libc": "musl",
             "os": "linux"
           },
-          "tree_hash": "6fc2f204b4f92d417697de0e0b8c46526ab4ceb2",
+          "tree_hash": "94400f384caac8819581901577e1a19a4b4723e1",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.armv7l-linux-musleabihf.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.armv7l-linux-musleabihf.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "a68d97b1ebd86017a1a67d6f802ad6b82b77368d8169a1b45040b763464ec211",
+          "sha256": "3cbb6aa86586402da6ba33db84f043100acd418fa9d35dc404e5fc62a5def345",
           "tags": {
             "arch": "i686",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "f06f04baeb0eb0829d44b1e48df653f5b17d8994",
+          "tree_hash": "0a2d6fcf2fd446f5a6504f9bf82590bd54ebb097",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.i686-linux-gnu.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.i686-linux-gnu.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "7802c2623522d443cf7eb32ec5a08c78ac1184c20fb4ac4ed8586e89bfe39e78",
+          "sha256": "d70400fad869fa0d0c1d18d27351868d139a6472c72ae2e8c299ef5495cd68e1",
           "tags": {
             "arch": "i686",
             "libc": "musl",
             "os": "linux"
           },
-          "tree_hash": "bedde9bd0bdcb6ce0bb080dd17bd8d405512740e",
+          "tree_hash": "6226d7832e522e8e0ab60e28802a790ef14e03ff",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.i686-linux-musl.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.i686-linux-musl.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "3f68ccacb3cbe931faade995fa9b0b9a20e9a3af06ec4b95d4437e92a75f279b",
+          "sha256": "876b7cdc8a655afe8baacfdad3e0678882845b51db43dc6c830c0c9d470cbd3f",
           "tags": {
             "arch": "i686",
             "libc": "msvcrt",
             "os": "windows"
           },
-          "tree_hash": "d3a015f99e769f6b006008e202186bbd7e9540fd",
+          "tree_hash": "4d177cc0b857ef2c3aa110fd4466274ab52ebd17",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.i686-w64-mingw32.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.i686-w64-mingw32.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "8220963187979020b9f3de6f8dfe3653c80183f76e0ecee9287beff28e595b52",
+          "sha256": "aed66360a969f195fffe9ef953b15297366162b64f9f8f7f7943d3fca7b2a42b",
           "tags": {
             "arch": "powerpc64le",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "915def6bcb7808ce709ac74a1ef0bd393bb956ac",
+          "tree_hash": "866b88d8e033ed78ae511d39d091c78cee1c3783",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.powerpc64le-linux-gnu.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.powerpc64le-linux-gnu.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "6f8f199c4e322ed29d6a3b575aaced6ce759baa590bfa3aa3074d25ad3c14e6e",
+          "sha256": "c40c9eb76b0c049ef677b6b1631fb9f8e47babf82439a87feed573d5783c4e39",
           "tags": {
             "arch": "riscv64",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "83be54cb281dd639ea45c9ebd9a2d7a73f8ab8cf",
+          "tree_hash": "5716ebff662e68ec5514d2ae2786a89cfa316270",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.riscv64-linux-gnu.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.riscv64-linux-gnu.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "19e169b7277f01489e979a06b849477b016a611709c5469b9953e8cc1798ccd5",
+          "sha256": "460e5799316c6f16ae2861bb9b928812d5b7807b9a801893c66eecb2c0ac8695",
           "tags": {
             "arch": "x86_64",
             "os": "macos",
-            "os_version": "20.0.0"
+            "os_version": "14.0.0"
           },
-          "tree_hash": "3f8dfd737b436bda421252356bf8935b4661caca",
+          "tree_hash": "8c0fcf4736641c588551864b6bc6f73bf3d29c54",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.x86_64-apple-darwin20.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.x86_64-apple-darwin14.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "e2304bfd829c6ba068d058d61186023f8da7bb0256e573a55e07c4c200c68c5c",
+          "sha256": "22733ec0c6cf1179fd023418508448d07284abc15279c211c46c913677241e87",
           "tags": {
             "arch": "x86_64",
             "libc": "glibc",
             "os": "linux"
           },
-          "tree_hash": "c037df7199790da612752faf38a26ded5a6cf64b",
+          "tree_hash": "4cfaf05cd19b39badf8a494a0c3420a4b02c9dd5",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.x86_64-linux-gnu.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.x86_64-linux-gnu.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "3fb632a29ba73d869d5cf34835ee8f8771026c061ae5a35ad61021b256581486",
+          "sha256": "fc0517a0b70614f1cd417a113f5e9a254259e8ebc8b28bcf7ec51589535f1d06",
           "tags": {
             "arch": "x86_64",
             "libc": "musl",
             "os": "linux"
           },
-          "tree_hash": "0feb65aa884052e52e019d8f9c2c62b65358c99a",
+          "tree_hash": "5b213a4405395a3f154b2743efc912452f8475a9",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.x86_64-linux-musl.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.x86_64-linux-musl.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "c87d972804b1e38eb655576991a42cac87969e9de54741b1bc2d5701dfe092b9",
+          "sha256": "e04d436a73bc269e4aa7fc7fc05682384d73207ab28089152041c305671d95a5",
           "tags": {
             "arch": "x86_64",
             "os": "freebsd",
             "os_version": "14.1.0"
           },
-          "tree_hash": "ad0a571b5b47439919166949336dd90a2768064b",
+          "tree_hash": "691be57a1a46046781e7f13a82c6a3d7b5a66979",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.x86_64-unknown-freebsd14.1.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.x86_64-unknown-freebsd14.1.tar.gz"
           ]
         },
         {
           "lazy": true,
-          "sha256": "68e5f20b52d41195ba536dad2d3e2aec282b585e8b7f58fb954ad94f17e07bae",
+          "sha256": "47854ede1b141259b4bda9b76ef93a9141e84e3d8d95b39c8a67f6fe0b6dfa88",
           "tags": {
             "arch": "x86_64",
             "libc": "msvcrt",
             "os": "windows"
           },
-          "tree_hash": "4370a8f6ebb05da2bd1a438368108f698e134768",
+          "tree_hash": "d595a8fe55de10308630c2ee5e686f984791ae3b",
           "urls": [
-            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.10/Bzip2-extract_log.v1.0.10.x86_64-w64-mingw32.tar.gz"
+            "https://github.com/JuliaBinaryWrappers/Bzip2_jll.jl/releases/download/Bzip2-v1.0.11/Bzip2-extract_log.v1.0.11.x86_64-w64-mingw32.tar.gz"
           ]
         }
       ]
@@ -727,12 +727,12 @@
       "LazyJLLWrappers",
       "Libdl"
     ],
-    "integrity": "sha256-SsqGSE7A1iE0UkDALlWy//3z3piNScHnk0u64K0zyWA=",
+    "integrity": "sha256-s/F+yuqjNA8zUteo4vx/QjC+jwpHpNJ3RvOPEYryxFY=",
     "urls": [
-      "https://pkg.julialang.org/package/6e34b625-4abd-537c-b88f-471c36dfa7a0/4d0b66ab0ba8ed6fccfd82631775b22fc1f6823a"
+      "https://pkg.julialang.org/package/6e34b625-4abd-537c-b88f-471c36dfa7a0/55ec717e96f2198bdc7b46a82cee80437526ae84"
     ],
     "uuid": "6e34b625-4abd-537c-b88f-471c36dfa7a0",
-    "version": "1.0.10"
+    "version": "1.0.11"
   },
   "LazyJLLWrappers": {
     "deps": [

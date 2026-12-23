@@ -9,7 +9,7 @@ use dx_digest::blake3 as digest;
 use dx_exec_core::common::PhaseEffects;
 use dx_exec_core::common::PhaseKind;
 use dx_exec_core::common::PhaseRun;
-use dx_plan::resolve::rule_graph::QUERY_FLAGS;
+use dx_plan::resolve::rule_graph::query_flags;
 use dx_testing::cli;
 use quality_result::proto;
 use quality_result::proto::FileSnapshot;
@@ -325,11 +325,107 @@ fn file_scope_resolves_to_owners_before_planning() {
     let graphs = calls
         .iter()
         .filter(|argv| {
-            argv.windows(QUERY_FLAGS.len())
-                .any(|flags| flags.iter().eq(QUERY_FLAGS.iter()))
+            argv.windows(query_flags().len())
+                .any(|flags| flags.iter().eq(query_flags().iter()))
         })
         .count();
     assert_eq!(graphs, 1, "one rule graph query: {calls:?}");
+}
+
+#[test]
+fn file_scope_checks_the_test_that_compiles_its_library() {
+    let test = serde_json::json!({"type": "RULE", "rule": {
+        "name": "//pkg:lib_test",
+        "ruleClass": "rust_test",
+        "ruleInput": ["//pkg:lib"],
+        "attribute": [{"name": "crate", "stringValue": "//pkg:lib"}],
+    }});
+    for command in ["lint", "check"] {
+        let harness = Harness::new(&format!("file-scope-crate-{command}"));
+        harness.write_source("pkg/BUILD.bazel", "");
+        harness.write_source("pkg/a.rs", "pub fn a() {}\n");
+        harness.query.script_graph(&[
+            graph_rule("//pkg:lib", &["//pkg:a.rs"], &[]),
+            test.to_string(),
+        ]);
+        harness.query.stand_sources(0, &["//pkg:a.rs"]);
+        let (_, out, err) = harness.run(&[command, "pkg/a.rs"]);
+        assert!(
+            cli::plan_summaries(&out).contains(&("lint analysis", "//pkg:lib //pkg:lib_test")),
+            "{command}: {out}{err}"
+        );
+        assert!(!err.contains("files_unchecked"), "{command}: {out}{err}");
+    }
+}
+
+fn filegroup_only_harness(name: &str) -> Harness {
+    let harness = Harness::new(name);
+    harness.write_source("pkg/BUILD.bazel", "");
+    harness.write_source("pkg/a.rs", "pub fn a() {}\n");
+    harness.query.script_graph(&[cli::graph_rule_of_kind(
+        "//pkg:sources",
+        "filegroup",
+        &["//pkg:a.rs"],
+        &[],
+    )]);
+    harness.query.stand_sources(0, &[]);
+    harness
+}
+
+#[test]
+fn a_file_that_no_selected_target_checks_is_named_with_the_scope_that_covers_it() {
+    for (row, words) in [
+        &["lint", "pkg/a.rs", "--output=text"][..],
+        &["lint", "pkg/a.rs", "--quiet"],
+        &["check", "pkg/a.rs", "--output=text"],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let harness = filegroup_only_harness(&format!("unchecked-text-{row}"));
+        let (_, out, err) = harness.run(words);
+        assert_eq!(
+            err.matches("dx: files_unchecked: ").count(),
+            1,
+            "{words:?}: {out}{err}"
+        );
+        assert!(
+            err.contains("dx reports nothing about them: pkg/a.rs\nnext: run `dx check //...` "),
+            "{words:?}: {out}{err}"
+        );
+        assert!(
+            harness
+                .query
+                .calls
+                .borrow()
+                .iter()
+                .flatten()
+                .all(|arg| !arg.contains("//...")),
+            "{words:?} loads only the package of the file"
+        );
+    }
+}
+
+#[test]
+fn json_names_a_file_that_no_selected_target_checks() {
+    let harness = filegroup_only_harness("unchecked-json");
+    let (_, out, err) = harness.run(&["lint", "pkg/a.rs", "--output=json"]);
+    let events = json_events(&out);
+    let notices = events_of_kind(&events, "notice");
+    assert_eq!(notices.len(), 1, "{out}{err}");
+    assert_eq!(notices[0]["code"], "files_unchecked", "{out}{err}");
+    assert_eq!(notices[0]["severity"], "warning", "{out}{err}");
+    assert_eq!(
+        notices[0]["scope"],
+        serde_json::json!(["pkg/a.rs"]),
+        "{out}{err}"
+    );
+    assert!(
+        notices[0]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("`dx check //...`")),
+        "{out}{err}"
+    );
 }
 
 #[test]

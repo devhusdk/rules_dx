@@ -17,19 +17,9 @@ js_library(
 npm_link_all_packages(name = "node_modules")
 
 real_source_target(
-    name = "corpus_markdown",
-    markdown_srcs = ["README.md"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = ["BUILD.bazel"],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_json",
+    name = "corpus_sources",
     json_srcs = ["package.json"],
+    markdown_srcs = ["README.md"],
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

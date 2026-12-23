@@ -1,0 +1,127 @@
+Upstream: held (periareon/rules_julia)
+Why: a `pkg_annotation` takes `omit_deps`, so JuliaWorkspaces, whose patch removes the formatters and the JSON-RPC client, is precompiled without waiting for those packages
+--- a/julia/pkg/extensions.bzl
++++ b/julia/pkg/extensions.bzl
+@@ -79,6 +79,10 @@
+             doc = "The name of the package to annotate, or `*` for every package (then `version` must be `*` too).",
+             mandatory = True,
+         ),
++        "omit_deps": attr.string_list(
++            doc = "Names of dependencies the package is built without, for a package whose `patches` remove their use. Naming a package it does not depend on is an error.",
++            mandatory = False,
++        ),
+         "patch_args": attr.string_list(
+             doc = "Arguments to pass to the patch tool. See `http_archive.patch_args`",
+             mandatory = False,
+@@ -137,6 +141,8 @@
+                 fail("{}: {}".format(tag, spec.error))
+ 
+             annotation_data = {}
++            if annotation_attrs.omit_deps:
++                annotation_data["omit_deps"] = annotation_attrs.omit_deps
+             if annotation_attrs.patches:
+                 annotation_data["patches"] = annotation_attrs.patches
+             if annotation_attrs.patch_args:
+@@ -210,14 +216,14 @@
+ 
+ ### Annotations
+ 
+-A `pkg_annotation` changes how a package is fetched, not what resolves. It applies to every
++A `pkg_annotation` changes how a package is fetched and built, not what resolves. It applies to every
+ package whose name is its `dep` and whose version is its `version` exactly or satisfies it as a
+ Julia version specifier; `version` defaults to `*`, every version, and `dep = "*"` names every
+ package.
+ 
+ An annotation applies to every `from_manifest` hub of the module declaring it, and to no other
+-module's. When several match one package they merge, in the order declared: `patches` and
+-`patch_args` by concatenation, and for `patch_tool` the last to set it wins. Two annotations
++module's. When several match one package they merge, in the order declared: `omit_deps`,
++`patches` and `patch_args` by concatenation, and for `patch_tool` the last to set it wins. Two annotations
+ with the same `dep` and `version` are an error. The labels in `patches` resolve in the module
+ declaring it.
+ """,
+--- a/julia/pkg/private/pkg.bzl
++++ b/julia/pkg/private/pkg.bzl
+@@ -465,8 +465,8 @@
+ def merge_annotations(annotations, name, version):
+     """Merge the annotations which apply to one version of a package.
+ 
+-    Every matching annotation is applied in the order declared: `patches` and
+-    `patch_args` are concatenated and the last `patch_tool` wins.
++    Every matching annotation is applied in the order declared: `omit_deps`,
++    `patches` and `patch_args` are concatenated and the last `patch_tool` wins.
+ 
+     Args:
+         annotations (list): `struct(dep, version, ranges, data)` values in the
+@@ -493,8 +493,8 @@
+         if merged == None:
+             merged = {}
+         for key, value in annotation.data.items():
+-            if key == "patches":
+-                merged[key] = merged.get(key, []) + [patch for patch in value if patch not in merged.get(key, [])]
++            if key in ["omit_deps", "patches"]:
++                merged[key] = merged.get(key, []) + [item for item in value if item not in merged.get(key, [])]
+             elif key == "patch_args":
+                 merged[key] = merged.get(key, []) + list(value)
+             else:
+@@ -535,12 +535,17 @@
+         if not uuid:
+             fail("Package {} missing UUID in lockfile".format(package_name))
+ 
+-        # Filter dependencies to only include packages in this graph
+-        deps = [dep for dep in all_deps if dep in all_package_names]
+-
+         repo_name = "{}__{}".format(prefix, package_name)
+         annotation = merge_annotations(annotations, package_name, version)
+ 
++        omit_deps = (annotation or {}).get("omit_deps", [])
++        for dep in omit_deps:
++            if dep not in all_deps:
++                fail("`omit_deps` of package {} names {}, which it does not depend on".format(package_name, dep))
++
++        # Filter dependencies to only include packages in this graph
++        deps = [dep for dep in all_deps if dep in all_package_names and dep not in omit_deps]
++
+         artifacts = _artifact_repositories(
+             hub = attrs.name,
+             prefix = prefix,
+--- a/julia/pkg/tests/annotations/annotations_test.bzl
++++ b/julia/pkg/tests/annotations/annotations_test.bzl
+@@ -52,16 +52,17 @@
+ 
+     annotations = [
+         _annotation("*", "*", {"patch_tool": "gpatch"}),
+-        _annotation("Foo", "*", {"patch_args": ["-p1"], "patches": ["any.patch", "shared.patch"]}),
++        _annotation("Foo", "*", {"omit_deps": ["Bar"], "patch_args": ["-p1"], "patches": ["any.patch", "shared.patch"]}),
+         _annotation("Foo", "1", {"patch_args": ["-p1"], "patch_tool": "patch", "patches": ["one.patch", "shared.patch"]}),
+-        _annotation("Foo", "2", {"patches": ["two.patch"]}),
++        _annotation("Foo", "2", {"omit_deps": ["Bar", "Baz"], "patches": ["two.patch"]}),
+     ]
+ 
+-    # Everything matching is applied in declaration order: `patches` and
+-    # `patch_args` concatenate and the last `patch_tool` wins.
++    # Everything matching is applied in declaration order: `omit_deps`, `patches`
++    # and `patch_args` concatenate and the last `patch_tool` wins.
+     asserts.equals(
+         env,
+         {
++            "omit_deps": ["Bar"],
+             "patch_args": ["-p1", "-p1"],
+             "patch_tool": "patch",
+             "patches": ["any.patch", "shared.patch", "one.patch"],
+@@ -71,6 +72,7 @@
+     asserts.equals(
+         env,
+         {
++            "omit_deps": ["Bar", "Baz"],
+             "patch_args": ["-p1"],
+             "patch_tool": "gpatch",
+             "patches": ["any.patch", "shared.patch", "two.patch"],
+@@ -80,6 +82,7 @@
+     asserts.equals(
+         env,
+         {
++            "omit_deps": ["Bar"],
+             "patch_args": ["-p1"],
+             "patch_tool": "gpatch",
+             "patches": ["any.patch", "shared.patch"],

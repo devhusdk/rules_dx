@@ -1506,7 +1506,8 @@ dx_pins.archive(
         "//patches/rules_zig:zig_package_host_attrs.patch",
         "//patches/rules_zig:translate_c_cache.patch",
         "//patches/rules_zig:translate_c_absolute_include_dirs.patch",
-        "//patches/rules_zig:strip_object.patch",
+        "//patches/rules_zig:strip_link.patch",
+        "//patches/rules_zig:proc_self_cwd.patch",
     ],
     pins = "//zig:pins.json",
     starlark = "BUILD.bazel",
@@ -1812,8 +1813,10 @@ dx_pins.archive(
         "//patches/rules_julia:package_collector_flags.patch",
         "//patches/rules_julia:fixed_working_directory.patch",
         "//patches/rules_julia:package_extensions.patch",
+        "//patches/rules_julia:omit_deps.patch",
         "//patches/rules_julia:package_cpu_target.patch",
         "//patches/rules_julia:runtime_directories.patch",
+        "//patches/rules_julia:link_time.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -2695,8 +2698,16 @@ julia_pkg.pkg_annotation(
 )
 julia_pkg.pkg_annotation(
     dep = "JuliaWorkspaces",
+    omit_deps = [
+        "JSONRPC",
+        "JuliaFormatter",
+        "Runic",
+    ],
     patch_args = ["-p1"],
-    patches = ["//julia/private/tools/patches:JuliaWorkspaces.patch"],
+    patches = [
+        "//julia/private/tools/patches:JuliaWorkspaces.patch",
+        "//julia/private/tools/patches:JuliaWorkspaces_lint.patch",
+    ],
 )
 julia_pkg.pkg_annotation(
     dep = "JSON",

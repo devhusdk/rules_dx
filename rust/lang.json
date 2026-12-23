@@ -184,6 +184,11 @@
     "file_extensions": [
       ".rs"
     ],
+    "source_edges": {
+      "crate": [
+        "rust_test"
+      ]
+    },
     "capabilities": [
       "format",
       "lint",

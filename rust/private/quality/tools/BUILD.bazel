@@ -139,17 +139,12 @@ alias(
 ]
 
 real_source_target(
-    name = "corpus_toml",
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+    ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )
 
 module_srcs(name = "module_srcs")
-
-real_source_target(
-    name = "corpus_starlark",
-    starlark_srcs = [
-        "BUILD.bazel",
-    ],
-    tags = ["corpus"],
-)

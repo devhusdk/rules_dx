@@ -21,18 +21,18 @@ def fixtures_unit_tests(name):
             expect_equal(
                 "markdown_sibling_error rejects siblings without markdown sources",
                 markdown_sibling_error(
-                    "//q:corpus_markdown",
+                    "//q:corpus_sources",
                     [_sibling("q/doc.proto"), _sibling("q/ir/src/lib.rs")],
                     [],
                 ),
-                "real_source_target (//q:corpus_markdown): markdown_siblings " +
+                "real_source_target (//q:corpus_sources): markdown_siblings " +
                 "needs markdown_srcs; siblings are link targets for checked " +
                 "markdown, never sources",
             ),
             expect_equal(
                 "markdown_sibling_error accepts siblings beside markdown sources",
                 markdown_sibling_error(
-                    "//q:corpus_markdown",
+                    "//q:corpus_sources",
                     [_sibling("q/README.md")],
                     ["README.md"],
                 ),
@@ -41,23 +41,23 @@ def fixtures_unit_tests(name):
             expect_equal(
                 "markdown_sibling_error rejects generated siblings",
                 markdown_sibling_error(
-                    "//q:corpus_markdown",
+                    "//q:corpus_sources",
                     [_sibling("q/README.md"), _sibling("q/matrix.md", is_source = False)],
                     ["README.md"],
                 ),
-                "real_source_target (//q:corpus_markdown): markdown_siblings " +
+                "real_source_target (//q:corpus_sources): markdown_siblings " +
                 "holds generated files, which are missing when the source is " +
                 "read on GitHub; link to the page's site URL instead of " +
                 "q/matrix.md",
             ),
             expect_equal(
                 "markdown_sibling_error accepts markdown sources alone",
-                markdown_sibling_error("//q:corpus_markdown", [], ["README.md"]),
+                markdown_sibling_error("//q:corpus_sources", [], ["README.md"]),
                 "",
             ),
             expect_equal(
                 "markdown_sibling_error accepts a target with neither",
-                markdown_sibling_error("//q:corpus_starlark", [], []),
+                markdown_sibling_error("//q:corpus_sources", [], []),
                 "",
             ),
             expect_equal(

@@ -91,6 +91,13 @@
     "file_extensions": [
       ".go"
     ],
+    "source_edges": {
+      "embed": [
+        "go_binary",
+        "go_library",
+        "go_test"
+      ]
+    },
     "capabilities": [
       "format",
       "lint",

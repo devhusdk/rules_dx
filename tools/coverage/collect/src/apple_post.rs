@@ -72,7 +72,8 @@ fn collect_report(tools: &Tools) -> Result<(), String> {
         }
         String::new()
     };
-    fs::write(&output, report).map_err(|error| format!("cannot write {}: {error}", output.display()))
+    fs::write(&output, report)
+        .map_err(|error| format!("cannot write {}: {error}", output.display()))
 }
 
 fn export(

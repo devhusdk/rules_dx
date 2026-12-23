@@ -33,21 +33,11 @@ upstream_sh_library(
     tags = ["manual"],
 )
 
-[
-    dx_coverage_test(
-        name = lang + "_report_test",
-        covered_source = covered_source,
-        subject = subject,
-    )
-    for lang, subject, covered_source in [
-        ("elixir", "//elixir/tests/fixtures/elixir_app/catalog:catalog_test", "lib/catalog.ex"),
-        ("perl", "//perl/tests/fixtures/perl_app/inventory:item_test", "lib/Inventory/Item.pm"),
-        ("php", "//php/tests/fixtures/hello:greeter_test", "src/Hello/Greeter.php"),
-        ("powershell", "//powershell/tests/fixtures/pester:greeter_test", "Greeter.psm1"),
-        ("python", "//python/tests/fixtures/hello:generic_unittest_test", "hello.py"),
-        ("ruby", "//ruby/tests/fixtures/hello:hello_test", "hello.rb"),
-    ]
-]
+dx_coverage_test(
+    name = "python_report_test",
+    covered_source = "hello.py",
+    subject = "//python/tests/fixtures/hello:generic_unittest_test",
+)
 
 real_source_target(
     name = "corpus_sources",

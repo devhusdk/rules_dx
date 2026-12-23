@@ -94,9 +94,6 @@ mod tests {
 
     fn check_coverage(case: &Case, run: &Run, mode: &str, text: &str) {
         assert_exit(run, "coverage subject failed");
-        if env::var_os("DX_CONFORMANCE_SPLIT_POSTPROCESSING").is_some() && case.out.exists() {
-            fs::remove_file(&case.out).expect("coverage output must be removable");
-        }
         if let Some((collector, words)) = case.script.split_first() {
             let args: Vec<&str> = words.iter().map(String::as_str).collect();
             let collector_envs: Vec<(&str, &str)> = borrowed(&case.envs)

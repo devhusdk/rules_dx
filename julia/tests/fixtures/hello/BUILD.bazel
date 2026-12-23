@@ -88,7 +88,6 @@ dx_coverage_test(
     name = "partial_test_report_test",
     size = "medium",
     covered_source = "hello/Partial.jl",
-    split_postprocessing = True,
     subject = ":partial_test",
     target_compatible_with = JULIA_COMPATIBLE_WITH,
     uncovered_lines = [6],

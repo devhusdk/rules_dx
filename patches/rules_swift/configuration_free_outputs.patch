@@ -1,24 +1,24 @@
 Upstream: held (bazelbuild/rules_swift)
-Why: Objects and `.swiftmodule` files do not name the output directory of the configuration, so they are the same in every configuration
+Why: Objects and `.swiftmodule` files do not name the output directory of the configuration, so they are the same in every configuration. The compiler still skips code generation for an object that did not change
 --- a/swift/toolchains/config/compile_config.bzl
 +++ b/swift/toolchains/config/compile_config.bzl
-@@ -557,6 +557,15 @@
+@@ -557,6 +557,15 @@ def compile_action_configs(
              ],
          ),
  
-+        # The hash that lets swiftc skip an unchanged object names the object's
++        # The hash that lets swiftc skip an unchanged object covers the object's
 +        # path, so the object would differ between configurations.
 +        ActionConfigInfo(
 +            actions = [SWIFT_ACTION_COMPILE],
 +            configurators = [
-+                add_arg("-Xfrontend", "-disable-incremental-llvm-codegen"),
++                add_arg("-Xwrapped-swift=-no-module-hash"),
 +            ],
 +        ),
 +
          # Make paths written into debug info workspace-relative.
          ActionConfigInfo(
              actions = all_compile_action_names() + [
-@@ -578,6 +587,7 @@
+@@ -578,6 +587,7 @@ def compile_action_configs(
                  SWIFT_ACTION_COMPILE_MODULE_INTERFACE,
              ],
              configurators = [
@@ -26,7 +26,7 @@ Why: Objects and `.swiftmodule` files do not name the output directory of the co
                  add_arg("-Xwrapped-swift=-file-prefix-pwd-is-dot"),
              ],
              features = [SWIFT_FEATURE_FILE_PREFIX_MAP],
-@@ -971,18 +981,12 @@
+@@ -971,18 +981,12 @@ def compile_action_configs(
          ),
          ActionConfigInfo(
              actions = all_compile_action_names() + [SWIFT_ACTION_DUMP_AST],
@@ -47,7 +47,7 @@ Why: Objects and `.swiftmodule` files do not name the output directory of the co
              not_features = [SWIFT_FEATURE_USE_EXPLICIT_SWIFT_MODULE_MAP],
          ),
          ActionConfigInfo(
-@@ -1721,6 +1725,27 @@
+@@ -1721,6 +1725,27 @@ def _swift_layering_check_configurator(prerequisites, args):
          inputs = [prerequisites.deps_modules_file],
      )
  
@@ -75,7 +75,7 @@ Why: Objects and `.swiftmodule` files do not name the output directory of the co
  def _global_module_cache_path_map_fn(file):
      """Returns the path of the global module cache in the root of a file.
  
-@@ -2289,55 +2314,6 @@
+@@ -2289,55 +2314,6 @@ def _disable_autolink_framework_copts(library_path):
          ],
      )
  
@@ -131,7 +131,7 @@ Why: Objects and `.swiftmodule` files do not name the output directory of the co
  def _swift_module_search_path_map_fn(module):
      """Returns the path to the directory containing a `.swiftmodule` file.
  
-@@ -2424,37 +2400,12 @@
+@@ -2424,37 +2400,12 @@ def _dependencies_swiftmodules_and_swiftdocs_configurator(prerequisites, args):
                   prerequisites.direct_swiftdocs,
      )
  
@@ -174,12 +174,285 @@ Why: Objects and `.swiftmodule` files do not name the output directory of the co
      args.add_all(
          prerequisites.transitive_modules,
          format_each = "-I%s",
+--- a/tools/worker/BUILD
++++ b/tools/worker/BUILD
+@@ -38,6 +38,7 @@ cc_library(
+         ],
+     }),
+     deps = [
++        ":module_hash",
+         ":swift_runner",
+         ":worker_protocol",
+         "//tools/common:file_system",
+@@ -76,6 +77,24 @@ cc_library(
+     }),
+ )
+ 
++cc_library(
++    name = "module_hash",
++    srcs = ["module_hash.cc"],
++    hdrs = ["module_hash.h"],
++    copts = selects.with_or({
++        ("//tools:clang-cl", "//tools:msvc"): [
++            "/std:c++17",
++        ],
++        "//conditions:default": [
++            "-std=c++17",
++        ],
++    }),
++    deps = [
++        "//tools/common:file_system",
++        "@abseil-cpp//absl/strings",
++    ],
++)
++
+ cc_library(
+     name = "pcm_hermetic_runner",
+     srcs = ["pcm_hermetic_runner.cc"],
+--- /dev/null
++++ b/tools/worker/module_hash.cc
+@@ -0,0 +1,196 @@
++// Copyright 2026 The Bazel Authors. All rights reserved.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//    http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++
++#include "tools/worker/module_hash.h"
++
++#include <cstdint>
++#include <cstring>
++#include <fstream>
++#include <iterator>
++#include <string>
++#include <utility>
++#include <vector>
++
++#include "absl/strings/string_view.h"
++#include "tools/common/file_system.h"
++
++namespace bazel_rules_swift {
++
++namespace {
++
++// Offsets and sizes in an object. Every object format read here is little
++// endian, like the hosts that the worker runs on.
++using Ranges = std::vector<std::pair<uint64_t, uint64_t>>;
++
++// Returns the integer at `offset`, or 0 if it is outside of the object.
++template <typename T>
++uint64_t Read(absl::string_view object, uint64_t offset) {
++  T value = 0;
++  if (offset <= object.size() && sizeof(T) <= object.size() - offset) {
++    std::memcpy(&value, object.data() + offset, sizeof(T));
++  }
++  return value;
++}
++
++// Returns whether the object has `name` at `offset`, followed by a NUL unless
++// the name fills its field of `width` bytes.
++bool HasName(absl::string_view object, uint64_t offset, absl::string_view name,
++             uint64_t width) {
++  if (offset > object.size() ||
++      object.substr(offset, name.size()) != name) {
++    return false;
++  }
++  return name.size() == width ||
++         (offset + name.size() < object.size() &&
++          object[offset + name.size()] == '\0');
++}
++
++Ranges FindInElf(absl::string_view object) {
++  constexpr absl::string_view kName = ".swift_modhash";
++  const uint64_t headers = Read<uint64_t>(object, 40);
++  const uint64_t header_size = Read<uint16_t>(object, 58);
++  uint64_t count = Read<uint16_t>(object, 60);
++  uint64_t names_index = Read<uint16_t>(object, 62);
++  // An object with too many sections for these fields stores both numbers in
++  // its first section header.
++  if (count == 0) {
++    count = Read<uint64_t>(object, headers + 32);
++  }
++  if (names_index == 0xffff) {
++    names_index = Read<uint32_t>(object, headers + 40);
++  }
++  const uint64_t names =
++      Read<uint64_t>(object, headers + names_index * header_size + 24);
++  Ranges ranges;
++  for (uint64_t i = 0; i < count; ++i) {
++    const uint64_t header = headers + i * header_size;
++    if (header_size == 0 || header >= object.size()) {
++      break;
++    }
++    if (HasName(object, names + Read<uint32_t>(object, header), kName,
++                kName.size() + 1)) {
++      ranges.emplace_back(Read<uint64_t>(object, header + 24),
++                          Read<uint64_t>(object, header + 32));
++    }
++  }
++  return ranges;
++}
++
++Ranges FindInMachO(absl::string_view object) {
++  constexpr uint64_t kSegmentCommand = 0x19;
++  const uint64_t commands = Read<uint32_t>(object, 16);
++  uint64_t command = 32;
++  Ranges ranges;
++  for (uint64_t i = 0; i < commands && command < object.size(); ++i) {
++    if (Read<uint32_t>(object, command) == kSegmentCommand) {
++      const uint64_t sections = Read<uint32_t>(object, command + 64);
++      for (uint64_t j = 0; j < sections; ++j) {
++        const uint64_t section = command + 72 + j * 80;
++        if (section >= object.size()) {
++          break;
++        }
++        if (HasName(object, section, "__swift_modhash", 16) &&
++            HasName(object, section + 16, "__LLVM", 16)) {
++          ranges.emplace_back(Read<uint32_t>(object, section + 48),
++                              Read<uint64_t>(object, section + 40));
++        }
++      }
++    }
++    command += Read<uint32_t>(object, command + 4);
++  }
++  return ranges;
++}
++
++Ranges FindInCoff(absl::string_view object, bool is_big) {
++  constexpr absl::string_view kName = ".sw5hash";
++  const uint64_t sections =
++      is_big ? Read<uint32_t>(object, 44) : Read<uint16_t>(object, 2);
++  const uint64_t headers = is_big ? 56 : 20;
++  Ranges ranges;
++  for (uint64_t i = 0; i < sections; ++i) {
++    const uint64_t header = headers + i * 40;
++    if (header >= object.size()) {
++      break;
++    }
++    if (HasName(object, header, kName, 8)) {
++      ranges.emplace_back(Read<uint32_t>(object, header + 20),
++                          Read<uint32_t>(object, header + 16));
++    }
++  }
++  if (ranges.empty()) {
++    return ranges;
++  }
++
++  // The symbol of a section holds a checksum of its contents, which is 0 for
++  // cleared contents.
++  const uint64_t symbols = Read<uint32_t>(object, is_big ? 48 : 8);
++  const uint64_t count = Read<uint32_t>(object, is_big ? 52 : 12);
++  const uint64_t symbol_size = is_big ? 20 : 18;
++  for (uint64_t i = 0; i < count; ++i) {
++    const uint64_t symbol = symbols + i * symbol_size;
++    if (symbol >= object.size()) {
++      break;
++    }
++    const uint64_t auxiliaries =
++        Read<uint8_t>(object, symbol + symbol_size - 1);
++    if (auxiliaries > 0 && HasName(object, symbol, kName, 8)) {
++      ranges.emplace_back(symbol + symbol_size + 8, 4);
++    }
++    i += auxiliaries;
++  }
++  return ranges;
++}
++
++Ranges FindModuleHash(absl::string_view object) {
++  constexpr absl::string_view kElf64("\x7f" "ELF\x02\x01", 6);
++  if (object.substr(0, kElf64.size()) == kElf64) {
++    return FindInElf(object);
++  }
++  const uint64_t magic = Read<uint32_t>(object, 0);
++  if (magic == 0xfeedfacf) {
++    return FindInMachO(object);
++  }
++  if (magic == 0xffff0000) {
++    return FindInCoff(object, /*is_big=*/true);
++  }
++  const uint64_t machine = Read<uint16_t>(object, 0);
++  if (machine == 0x8664 || machine == 0xaa64) {
++    return FindInCoff(object, /*is_big=*/false);
++  }
++  return {};
++}
++
++}  // namespace
++
++bool ClearModuleHash(const std::filesystem::path& object) {
++  std::fstream stream(LongPath(object),
++                      std::ios::in | std::ios::out | std::ios::binary);
++  const std::string contents{std::istreambuf_iterator<char>(stream),
++                             std::istreambuf_iterator<char>()};
++  if (stream.bad() || !stream.is_open()) {
++    return false;
++  }
++  stream.clear();
++  for (const auto& [offset, size] : FindModuleHash(contents)) {
++    if (offset > contents.size() || size > contents.size() - offset) {
++      return false;
++    }
++    stream.seekp(static_cast<std::streamoff>(offset));
++    stream << std::string(size, '\0');
++  }
++  stream.close();
++  return !stream.fail();
++}
++
++}  // namespace bazel_rules_swift
+--- /dev/null
++++ b/tools/worker/module_hash.h
+@@ -0,0 +1,31 @@
++// Copyright 2026 The Bazel Authors. All rights reserved.
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++//    http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++
++#ifndef BUILD_BAZEL_RULES_SWIFT_TOOLS_WORKER_MODULE_HASH_H_
++#define BUILD_BAZEL_RULES_SWIFT_TOOLS_WORKER_MODULE_HASH_H_
++
++#include <filesystem>
++
++namespace bazel_rules_swift {
++
++// Clears the hash that the compiler stores in an object to skip code generation
++// when it writes the same module to the same path again. The hash covers that
++// path. An object without the hash is left as it is.
++//
++// Returns false if the object cannot be read or written.
++bool ClearModuleHash(const std::filesystem::path& object);
++
++}  // namespace bazel_rules_swift
++
++#endif  // BUILD_BAZEL_RULES_SWIFT_TOOLS_WORKER_MODULE_HASH_H_
 --- a/tools/worker/swift_runner.cc
 +++ b/tools/worker/swift_runner.cc
-@@ -698,6 +698,16 @@
+@@ -698,6 +698,21 @@ bool SwiftRunner::ProcessArgument(
        add_prefix_map_flags("-file-prefix-map");
        return true;
      }
++    if (wrapped_arg == "-no-module-hash") {
++      consumer("-Xfrontend");
++      consumer("-disable-incremental-llvm-codegen");
++      return true;
++    }
 +    if (absl::ConsumePrefix(&wrapped_arg, "-file-prefix-map-in-pwd=")) {
 +      // The compiler makes some search paths absolute and keeps others as they
 +      // were given, so map both spellings.
@@ -193,3 +466,79 @@ Why: Objects and `.swiftmodule` files do not name the output directory of the co
      if (absl::ConsumePrefix(&wrapped_arg, "-resource-dir=")) {
        std::string resource_dir(wrapped_arg);
        bazel_placeholder_substitutions_.Apply(resource_dir);
+--- a/tools/worker/swift_runner.h
++++ b/tools/worker/swift_runner.h
+@@ -74,6 +74,12 @@ extern bool ArgumentEnablesWMO(const std::string& arg);
+ //     Indicates that the toolchain supports incremental file hashing. The
+ //     persistent worker enables it only for incremental compilations. Other
+ //     invocations consume this argument.
++//
++// -Xwrapped-swift=-no-module-hash
++//     Leaves the hash that the compiler uses to skip code generation out of the
++//     objects, because it covers their path. The persistent worker keeps it in
++//     the incremental storage area and clears it in the copies for Bazel. Other
++//     invocations turn it off in the compiler.
+ class SwiftRunner {
+  public:
+   // Create a new spawner that launches a Swift tool with the given arguments.
+--- a/tools/worker/work_processor.cc
++++ b/tools/worker/work_processor.cc
+@@ -28,12 +28,14 @@
+ #include <string>
+ 
+ #include "tools/common/file_system.h"
++#include "tools/worker/module_hash.h"
+ #include "tools/worker/output_file_map.h"
+ #include "tools/worker/swift_runner.h"
+ #include "tools/worker/worker_protocol.h"
+ 
+ namespace {
+ 
++using bazel_rules_swift::ClearModuleHash;
+ using bazel_rules_swift::LongPath;
+ 
+ bool copy_file(const std::filesystem::path& from,
+@@ -144,6 +146,7 @@ void WorkProcessor::ProcessWorkRequest(
+   bool is_dump_ast = false;
+   bool enable_incremental_file_hashing = false;
+   bool avoid_source_info = false;
++  bool clear_module_hash = false;
+ 
+   std::string prev_arg;
+   for (const auto& arg : request.arguments) {
+@@ -159,6 +162,8 @@ void WorkProcessor::ProcessWorkRequest(
+       is_wmo = true;
+     } else if (arg == "-Xwrapped-swift=-enable-incremental-file-hashing") {
+       enable_incremental_file_hashing = true;
++    } else if (arg == "-Xwrapped-swift=-no-module-hash") {
++      clear_module_hash = true;
+     }
+     prev_arg = arg;
+   }
+@@ -205,6 +210,11 @@ void WorkProcessor::ProcessWorkRequest(
+     if (arg == "-Xwrapped-swift=-enable-incremental-file-hashing") {
+       continue;
+     }
++    // The objects in the incremental storage area keep the hash, so that the
++    // compiler can still skip code generation for them.
++    if (is_incremental && arg == "-Xwrapped-swift=-no-module-hash") {
++      continue;
++    }
+     if (is_incremental && prev_arg == "-output-file-map") {
+       processed_args.push_back(incremental_file_map_path);
+     } else if (is_incremental && module_output_flags.count(prev_arg)) {
+@@ -345,6 +355,14 @@ void WorkProcessor::ProcessWorkRequest(
+         FinalizeWorkRequest(request, response, EXIT_FAILURE, stderr_stream);
+         return;
+       }
++      if (clear_module_hash &&
++          std::filesystem::path(declared_path).extension() == ".o" &&
++          !ClearModuleHash(declared_path)) {
++        stderr_stream << "swift_worker: Could not clear the module hash in "
++                      << declared_path << "\n";
++        FinalizeWorkRequest(request, response, EXIT_FAILURE, stderr_stream);
++        return;
++      }
+     }
+ 
+     auto temporary_inputs_path = incremental_inputs_path;

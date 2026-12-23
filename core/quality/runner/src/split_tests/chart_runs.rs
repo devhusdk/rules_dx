@@ -225,10 +225,10 @@ fn helm_without_all_it_needs_or_with_an_unknown_exit_is_never_clean() {
         let error = shard.refused_with(with_kubeconform);
         assert!(error.contains(wanted), "{error}");
     }
-    let error = HELM.refused();
+    let refused = HELM.refused();
     assert!(
-        error.contains("helm needs the kubeconform companion binary"),
-        "{error}"
+        refused.contains("helm needs the kubeconform companion binary"),
+        "{refused}"
     );
     let planned = helm(HELM.files);
     for (outs, wanted) in [
@@ -250,8 +250,8 @@ fn helm_without_all_it_needs_or_with_an_unknown_exit_is_never_clean() {
         fs::write(&upstream, "{}").unwrap();
         doc["tools"]["helm"]["upstream"] = json!([upstream.to_str().unwrap()]);
     });
-    let error = delegated.checked(&[]).unwrap_err();
-    assert!(error.contains("no delegated mode"), "{error}");
+    let unsupported = delegated.checked(&[]).unwrap_err();
+    assert!(unsupported.contains("no delegated mode"), "{unsupported}");
 }
 
 #[test]

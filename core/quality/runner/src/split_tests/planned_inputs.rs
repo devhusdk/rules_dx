@@ -181,7 +181,6 @@ fn bicep_reads_the_bound_config_with_its_cache_and_modules_in_the_scratch_home()
             files: &[("infra/a.bicep", "param name string\n")],
             id: "bicep",
             tool_files: &[(MODULE, "{}")],
-            ..LINT
         }
         .planned();
         assert_eq!(planned.steps().len(), steps, "{capability}");

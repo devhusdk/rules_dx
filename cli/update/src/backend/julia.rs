@@ -1,27 +1,18 @@
 use super::{
-    BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Run, Selection, UvClosure, bazel,
-    dependency_sets, julia_env, lang_command, set_dir,
+    BackendError, BackendPlan, CheckPlan, Request, Run, Selection, bazel, dependency_sets,
+    julia_env, lang_command, set_dir,
 };
 
-pub(super) fn plan(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    frozen: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<BackendPlan, BackendError> {
-    if offline {
-        return Err(BackendError::OfflineRequired {
-            set: set.name.clone(),
-        });
-    }
-    if frozen {
-        return Err(BackendError::FrozenLocked {
-            set: set.name.clone(),
-        });
-    }
+pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
+    request.online()?;
+    request.unfrozen()?;
     let Some(resolve) = dependency_sets::julia_target_label(workspace, set, "julia_pkg_resolve")?
     else {
         return Err(BackendError::Unsupported {
@@ -35,7 +26,7 @@ pub(super) fn plan(
         "--",
         dir.as_str(),
     ];
-    if let Selection::Packages(ref packages) = *request {
+    if let Selection::Packages(ref packages) = *selection {
         update.extend(packages.iter().map(String::as_str));
     }
     Ok(BackendPlan::Sequence(vec![
@@ -50,21 +41,17 @@ pub(super) fn plan(
     ]))
 }
 
-pub(super) fn check(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    head: &dx_process::BazelHead,
-    _closure: &UvClosure,
-) -> Result<CheckPlan, BackendError> {
-    match *request {
+pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
+    let Request {
+        workspace,
+        set,
+        selection,
+        head,
+        ..
+    } = *request;
+    match *selection {
         Selection::Full => {
-            if offline {
-                return Err(BackendError::OfflineRequired {
-                    set: set.name.clone(),
-                });
-            }
+            request.online()?;
             let Some(test) =
                 dependency_sets::julia_target_label(workspace, set, "julia_pkg_resolve_test")?
             else {

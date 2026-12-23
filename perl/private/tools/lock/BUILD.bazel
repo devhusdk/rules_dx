@@ -5,11 +5,16 @@ load("//rust:defs.bzl", "rust_test")
 
 lock_tool(
     name = "perl_lock",
+    test_deps = [
+        "//cli/lockfiles:dx_lockfiles",
+        "//tools/testing:dx_testing",
+    ],
     test_files = {
         "CLONE_PP": "testdata/Clone-PP-1.09.tar.gz",
         "GOLDEN": "testdata/golden.lock.json",
         "TEXT_CSV": "testdata/Text-CSV-2.06.tar.gz",
     },
+    deps = ["//cli/lockfiles:dx_lockfiles"],
 )
 
 rust_test(

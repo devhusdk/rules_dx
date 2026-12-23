@@ -1,5 +1,5 @@
 use alloc::collections::BTreeMap;
-use regex::Regex;
+use dx_lockfiles::cpanfile;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
@@ -9,54 +9,30 @@ use super::put;
 #[inline]
 pub fn parse_perl_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let on_re = Regex::new(r#"^on\s*\(?\s*['"]?(\w+)"#).map_err(DepcheckError::ManifestRegex)?;
-    let req_re = Regex::new(
-        r#"^(requires|recommends|suggests|test_requires|build_requires|configure_requires)\s*\(?\s*['"]([\w:]+)['"]\s*(?:(?:,|=>)\s*(?:['"]([^'"]*)['"]|([\w.]+)))?"#,
-    )
-    .map_err(DepcheckError::ManifestRegex)?;
     let mut deps = BTreeMap::new();
-    let mut phase = String::new();
-    for rawline in text.lines() {
-        let line = rawline.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        if let Some(caps) = on_re.captures(line) {
-            caps[1].clone_into(&mut phase);
-            continue;
-        }
-        if line.starts_with('}') {
-            phase.clear();
-            continue;
-        }
-        let Some(caps) = req_re.captures(line) else {
-            continue;
-        };
-        let name = caps[2].to_owned();
-        if name == "perl" {
-            continue;
-        }
-        let version = caps
-            .get(3)
-            .or_else(|| caps.get(4))
-            .map_or("", |found| found.as_str());
-        let category = match (&caps[1], phase.as_str()) {
+    for requirement in cpanfile::requirements(&text).map_err(DepcheckError::ManifestFile)? {
+        let name = requirement.module;
+        let keyword = requirement.keyword.as_str();
+        let category = match (keyword, requirement.phase.as_str()) {
             ("test_requires", _) | (_, "test" | "develop" | "author") => "dev",
             ("build_requires" | "configure_requires", _) | (_, "build" | "configure") => "build",
             _ => "prod",
         };
+        let version = requirement
+            .version
+            .map_or_else(String::new, |found| found.text);
         put(
             &mut deps,
             name.clone(),
             DepInfo {
                 category: category.to_owned(),
-                optional: matches!(&caps[1], "recommends" | "suggests"),
+                optional: matches!(keyword, "recommends" | "suggests"),
                 package: String::new(),
                 peer: false,
                 platform: false,
                 raw: name,
                 sha256: String::new(),
-                spec: perl_spec(version),
+                spec: perl_spec(&version),
             },
         );
     }

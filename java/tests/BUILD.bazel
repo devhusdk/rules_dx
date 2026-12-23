@@ -249,7 +249,7 @@ rust_test(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
@@ -259,14 +259,8 @@ real_source_target(
         "jvm_aspects.bzl",
     ],
     tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    testonly = True,
-    tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(

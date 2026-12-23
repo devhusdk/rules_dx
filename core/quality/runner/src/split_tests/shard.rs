@@ -3,6 +3,7 @@ use super::fixtures::{
 };
 use super::tool_case::arguments;
 use alloc::collections::BTreeMap;
+use quality_commands::exec;
 use quality_exec::quoted_parent_dirs;
 use quality_exec::schema::{
     Capture, Command, Convergence, FILE_DIRS, FILES, Fix, Plan, Run, SCRATCH, SCRATCH_JSON,
@@ -365,8 +366,10 @@ fn assert_hermetic(id: &str, command: &Command) {
         ("TEMP", SCRATCH),
         ("TMP", SCRATCH),
         ("LANG", "C.UTF-8"),
-        ("TZ", "UTC"),
-    ] {
+    ]
+    .into_iter()
+    .chain(exec::FIXED_ENV)
+    {
         assert_eq!(env_value(command, key), Some(value), "{id}: {key}");
     }
     for key in ["HOME", "USERPROFILE"] {

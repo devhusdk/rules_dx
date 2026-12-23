@@ -65,12 +65,16 @@ rust_test(
     coverage_lib = ":quality_commands",
     crate_name = "quality_commands",
     crate_root = "src/lib.rs",
+    data = ["//python/private/ide:python_tool"],
+    env = {"DX_TEST_PYTHON": "$(rootpath //python/private/ide:python_tool)"},
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
     ) + [
         "//cli/generate:dx_tool_configs",
         "//cli/path_core:dx_path_core",
+        "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
         "//core/quality/exec:quality_exec_schema",
         "//core/quality/host:dx_host",
         "//tools/testing:dx_testing",
@@ -83,16 +87,11 @@ exports_files(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
-    visibility = ["//tools/ci:__pkg__"],
-)
-
-real_source_target(
-    name = "corpus_toml",
-    tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

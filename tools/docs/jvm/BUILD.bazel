@@ -165,7 +165,7 @@ scala_version_tests(
 )
 
 real_source_target(
-    name = "corpus_starlark",
+    name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
         "aspect.bzl",
@@ -173,11 +173,6 @@ real_source_target(
         "scala_version_tests.bzl",
         "shard.bzl",
     ],
-    tags = ["corpus"],
-)
-
-real_source_target(
-    name = "corpus_toml",
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
 )

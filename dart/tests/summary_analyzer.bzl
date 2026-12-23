@@ -1,6 +1,6 @@
 """The summary analyzer that dx's Dart lint and typecheck run, as one file a test can run."""
 
-load("//dart/private:providers.bzl", "DartSummaryAnalyzerInfo")
+load("@rules_dart//dart:providers.bzl", "DartSummaryAnalyzerInfo")
 
 visibility("private")
 

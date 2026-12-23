@@ -1,6 +1,7 @@
 """Validators for the github deploy rule."""
 
-load(":validate.bzl", "NAME_CHARS", "only_chars")
+load("//core:packaging.bzl", "only_chars")
+load(":validate.bzl", "NAME_CHARS")
 
 visibility("private")
 

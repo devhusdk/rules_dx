@@ -198,7 +198,6 @@ fn stdout_conflict(error: OutputError) -> ReportError {
         | OutputError::UnexpectedReason { .. }
         | OutputError::NotAnEvent
         | OutputError::UnregisteredEvent { .. }
-        | OutputError::UnsupportedSchema { .. }
         | OutputError::Io { .. }
         | OutputError::BadCorrelation { .. }) => ReportError::UnexpectedOutputConflict {
             detail: unexpected.to_string(),

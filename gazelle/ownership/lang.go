@@ -320,7 +320,7 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 	removed := removedTargets(args)
 	binary := soleBinary(args, removed)
 	stale := func(existing *rule.Rule) bool {
-		return !common.HasKept(existing, kinds[existing.Kind()]) &&
+		return !common.HasKeptAttr(existing) &&
 			(appimageStale(existing, args.RegularFiles, removed) || msixStale(existing, args.RegularFiles, removed))
 	}
 	gen := appimageRules(args, binary)

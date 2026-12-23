@@ -4,11 +4,9 @@ load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "native_launch_descript
 load("//core:platform_key.bzl", "exe_name", "target_is_windows")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils")
 load(":defs.bzl", "otp_tool_binary_impl")
-load(":providers.bzl", "DialyzerToolInfo", "OtpToolInfo", _DialyzerPltInfo = "DialyzerPltInfo")
+load(":providers.bzl", "DialyzerPltInfo", "DialyzerToolInfo", "OtpToolInfo")
 
 visibility(["//elixir/private/tools", "//erlang/private/tools", "//erlang/tests"])
-
-DialyzerPltInfo = _DialyzerPltInfo
 
 otp_tool_binary = rule(
     implementation = otp_tool_binary_impl,

@@ -130,7 +130,7 @@ fn seed_cpan_set(harness: &Harness) {
     harness.write_source(&cpan_manifest(), CPANFILE);
     harness.write_source(
         &format!("pl/{state}"),
-        "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  Text-CSV-2.06\n",
+        "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  Text-CSV-2.06\n    pathname: I/IS/ISHIGAKI/Text-CSV-2.06.tar.gz\n",
     );
     harness.write_source(
         &format!("pl/{lock}"),

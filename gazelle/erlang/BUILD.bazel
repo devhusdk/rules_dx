@@ -51,7 +51,7 @@ run_binary(
 write_source_files(
     name = "update_otp_modules",
     files = {"otp_modules.txt": "generated/otp_modules.txt"},
-    visibility = ["//visibility:private"],
+    visibility = ["//core/modules:__pkg__"],
 )
 
 language_generation_test(name = "generation_test")

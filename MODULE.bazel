@@ -30,6 +30,7 @@ single_version_override(
         "//patches/rules_rs:patched_out_dependencies.patch",
         "//patches/rules_rs:crate_directories.patch",
         "//patches/rules_rs:crate_license_texts.patch",
+        "//patches/rules_rs:libfuzzer_sys_windows_abort.patch",
     ],
     version = "0.2.7",
 )
@@ -1056,6 +1057,9 @@ use_repo(dx_platforms, "dx_platforms")
 
 dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
+
+dx_module_file = use_extension("//core/modules:extensions.bzl", "dx_module_file")
+use_repo(dx_module_file, "dx_module_file")
 
 dx_licenses = use_extension("//core:extensions.bzl", "dx_licenses")
 use_repo(dx_licenses, "dx_licenses")

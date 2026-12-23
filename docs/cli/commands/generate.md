@@ -102,7 +102,7 @@ Reports: none.
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Stale files, or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
+| `1` | Stale files, or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step, or a `[generate]` target, that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
 | `2` | Usage or scope error. |
 | `3` | dx could not create its temporary or profile directory. |
 | Bazel's code | Bazel failed. |
@@ -171,6 +171,24 @@ Without `--apply`, dx prints `dx: Cargo.toml members are out of date: <changes>;
 
 When a `BUILD` file has an `avro_cc_library`, or `MODULE.bazel` has `bazel_dep(name = "rules_cc")` and the module holds a `.avsc` or `.avdl` file, `dx generate --apply` adds what `MODULE.bazel` lacks of `bazel_dep(name = "avro-cpp", version = ...)`, `avro_cc = use_extension("@rules_dx//avro:extensions.bzl", "avro_cc")`, `override_repo(avro_cc, dx_avro_cpp = "avro-cpp")`, and a `single_version_override` for `fmt`. The avro-cpp patch comes from the rules_dx patches below. An override you wrote for either module is left alone. A second run changes nothing.
 
+## Your own generated files
+
+When a target of yours writes files you commit, such as a `write_source_files` target, list it in `dx.toml`:
+
+```toml
+[generate]
+targets = ["//tools:update"]
+```
+
+`dx generate --apply` then runs `bazel run` on each target, in order, after it wrote the `BUILD` files. `dx check --apply` does the same.
+
+- The targets run only when the scope reaches the workspace root, such as the default scope. `dx generate --apply svc/` runs none.
+- Without `--apply`, none runs. The tests of a `write_source_files` target report a stale file.
+- When a target fails, dx prints `dx: [generate] target <label> exited <code>`, runs the next one, and exits `1`.
+- When a target is incompatible with your platform, dx prints `dx: [generate] target <label> not run: it is incompatible with this platform` and goes on.
+- When a target reads a file that another target writes, list the other target first.
+- When a language extension fails, none runs.
+
 ## Patches from rules_dx
 
 Some modules rules_dx depends on need a fix their newest release lacks. `dx generate --apply` and `dx init --apply` give your build the same patches rules_dx tests with. Without them Bazel fails to load rules_dx, for example with `unknown attribute 'target_settings' provided`. The commands do this:
@@ -196,7 +214,7 @@ Every dx command except `init`, `status` and `upgrade` first brings `.dx` in ste
 - The `.dx/bazelrc` preset, with the language families of the tree and what `dx.toml` changes.
 - The tool bases under `.cache/dx/config/`.
 
-Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`, except `.dx/local`.
+Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`. dx keeps no files in `.dx/local`: if that directory holds anything, the sync fails before it changes a file. An outdated `dx` on your `PATH` may still write there, so install the current one, move out what you need and delete the directory.
 
 - A `.dx` file that a root tool config still names is kept, with `dx: warning: <file> references <path>, which dx does not render; kept it`.
 - A named path that does not exist prints `dx: warning: <file> references <path>, which does not exist`.

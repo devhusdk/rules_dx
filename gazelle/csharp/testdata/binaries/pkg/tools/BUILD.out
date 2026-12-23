@@ -1,0 +1,12 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_binary")
+
+csharp_binary(
+    name = "One",
+    srcs = ["One.cs"],
+)
+
+csharp_binary(
+    name = "Two",
+    srcs = ["Two.cs"],
+    deps = ["//pkg/app"],
+)

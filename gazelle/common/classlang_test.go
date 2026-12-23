@@ -22,7 +22,7 @@ const (
 )
 
 func clsParsePackage(content []byte) string {
-	for _, line := range strings.Split(string(content), "\n") {
+	for line := range strings.SplitSeq(string(content), "\n") {
 		if pkg, ok := strings.CutPrefix(line, "package "); ok {
 			return strings.TrimSpace(pkg)
 		}
@@ -32,7 +32,7 @@ func clsParsePackage(content []byte) string {
 
 func clsParseImports(content []byte) []string {
 	var out []string
-	for _, line := range strings.Split(string(content), "\n") {
+	for line := range strings.SplitSeq(string(content), "\n") {
 		if imp, ok := strings.CutPrefix(line, "import "); ok {
 			out = append(out, strings.TrimSpace(imp))
 		}
@@ -384,8 +384,8 @@ func TestClassLangOrderAndMakeRule(t *testing.T) {
 	}
 	l = NewClassLang(spec)
 	l.Before(context.Background())
-	if result := clsGenerate(t, l, files); len(result.Gen) != 0 || !l.Failed() {
-		t.Fatalf("order error ignored: gen = %d", len(result.Gen))
+	if failed := clsGenerate(t, l, files); len(failed.Gen) != 0 || !l.Failed() {
+		t.Fatalf("order error ignored: gen = %d", len(failed.Gen))
 	}
 	Errors.Reset()
 	l = NewClassLang(clsSpec())
@@ -427,8 +427,8 @@ func TestClassLangOrderSeesEachSourceParsedOnce(t *testing.T) {
 func TestClassLangCandidates(t *testing.T) {
 	spec := clsSpec()
 	spec.Candidates = func(name string) []string {
-		if i := strings.LastIndexByte(name, '.'); i >= 0 {
-			return []string{name[:i]}
+		if outer, _, ok := strings.CutLast(name, "."); ok {
+			return []string{outer}
 		}
 		return nil
 	}

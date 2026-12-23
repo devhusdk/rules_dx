@@ -301,7 +301,7 @@ func addPytestPlugins(tree *treesitter.Tree, add func(string)) {
 			}
 		default:
 			if v, ok := pythonString(tree, right); ok {
-				for _, name := range strings.Split(v, ",") {
+				for name := range strings.SplitSeq(v, ",") {
 					addName(name)
 				}
 			}

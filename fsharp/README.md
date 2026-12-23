@@ -32,6 +32,9 @@ after every sibling it uses:
 - a sibling's file-level module (`module Demo.Types`), by `open` or by name;
 - a sibling found by `open`, matched by file name.
 
+A file with an `[<EntryPoint>]` function gets its own `fsharp_binary` that
+depends on the library of the directory.
+
 A `Name.fsi` signature file goes right before its `Name.fs`. A `.fsi` without
 a matching `.fs` fails. When two files need each other, generation stops and
 names one edge, for example `A.fs -> B.fs (B)`. Split the directory or list

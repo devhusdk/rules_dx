@@ -1,0 +1,12 @@
+load("@rules_dx//fsharp:defs.bzl", "fsharp_binary")
+
+fsharp_binary(
+    name = "One",
+    srcs = ["One.fs"],
+)
+
+fsharp_binary(
+    name = "Two",
+    srcs = ["Two.fs"],
+    deps = ["//pkg/app"],
+)

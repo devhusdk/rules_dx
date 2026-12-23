@@ -291,7 +291,7 @@ func TestGazelleLanguagePackagesAreRegistered(t *testing.T) {
 		registered[name] = true
 	}
 	found := map[string]bool{}
-	for _, name := range strings.Fields(string(subpackages)) {
+	for name := range strings.FieldsSeq(string(subpackages)) {
 		found[name] = true
 		if !registered[name] {
 			t.Errorf("gazelle/%s is not in GAZELLE_LANGUAGES or GAZELLE_SUPPORT_PACKAGES in gazelle/languages.bzl", name)
@@ -414,7 +414,7 @@ func checkMetadata(t *testing.T, name string, row conformanceRow, lang language.
 	wantRenamed := make([]rule.LoadInfo, len(loads))
 	for i, load := range loads {
 		wantRenamed[i] = load
-		if rest, ok := strings.CutPrefix(load.Name, "@rules_dx//"); ok {
+		if rest, restOK := strings.CutPrefix(load.Name, "@rules_dx//"); restOK {
 			wantRenamed[i].Name = "@renamed_dx//" + rest
 		}
 	}

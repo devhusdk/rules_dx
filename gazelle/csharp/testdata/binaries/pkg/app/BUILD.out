@@ -1,0 +1,14 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_binary", "csharp_library")
+
+csharp_library(
+    name = "app",
+    srcs = ["Greet.cs"],
+    internals_visible_to = ["app_bin"],
+    visibility = ["//visibility:public"],
+)
+
+csharp_binary(
+    name = "app_bin",
+    srcs = ["app.cs"],
+    deps = [":app"],
+)

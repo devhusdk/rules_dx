@@ -22,7 +22,7 @@ func generate(t *testing.T, files map[string]string, build string) (language.Gen
 	root := t.TempDir()
 	dir := filepath.Join(root, "pkg", "greet")
 	regular := treetest.Write(t, dir, files)
-	args := language.GenerateArgs{Config: &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]interface{}{}}, Dir: dir, Rel: "pkg/greet", RegularFiles: regular}
+	args := language.GenerateArgs{Config: &config.Config{RepoRoot: root, ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]any{}}, Dir: dir, Rel: "pkg/greet", RegularFiles: regular}
 	if build != "" {
 		f, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "pkg/greet", []byte(build))
 		if err != nil {
@@ -32,7 +32,7 @@ func generate(t *testing.T, files map[string]string, build string) (language.Gen
 	}
 	common.ConfigureExcludes(args.Config, args.Rel, args.File)
 	lang := NewLanguage()
-	lm := lang.(language.LifecycleManager)
+	lm := common.MustAs[language.LifecycleManager](lang)
 	lm.Before(context.Background())
 	result := lang.GenerateRules(args)
 	lm.AfterResolvingDeps(context.Background())
@@ -165,7 +165,7 @@ func TestGenerateShipsRelativelyImportedPackageFiles(t *testing.T) {
 		if r.Kind() == MetadataKind || r.Kind() == LibraryKind {
 			continue
 		}
-		if got := result.Imports[i].(common.ImportSet).Names; strings.Join(got, ",") != "greet" {
+		if got := common.MustAs[common.ImportSet](result.Imports[i]).Names; strings.Join(got, ",") != "greet" {
 			t.Errorf("%s imports %v, want the library that ships lib/src/a.dart", r.Name(), got)
 		}
 	}

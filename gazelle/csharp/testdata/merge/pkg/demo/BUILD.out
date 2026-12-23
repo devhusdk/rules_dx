@@ -13,6 +13,7 @@ csharp_library(
         "extra/Kept.cs",  # keep
     ],
     data = ["README.txt"],
+    internals_visible_to = ["demo_test"],
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )

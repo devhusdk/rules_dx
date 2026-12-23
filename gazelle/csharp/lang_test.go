@@ -35,7 +35,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 	if got := strings.Join(lib.AttrStrings("srcs"), ","); got != "Demo.cs,Helper.cs" {
 		t.Errorf("library srcs = %q, want Demo.cs,Helper.cs", got)
 	}
-	got := result.Imports[0].(common.ImportSet)
+	got := common.MustAs[common.ImportSet](result.Imports[0])
 	if strings.Join(got.Names, ",") != "Acme.Widget" {
 		t.Errorf("library imports = %+v, want [Acme.Widget]", got.Names)
 	}
@@ -53,7 +53,7 @@ func TestGenerateTestSourcesBecomeTestRules(t *testing.T) {
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "Demo.cs" {
 		t.Errorf("library srcs = %q, want Demo.cs", got)
 	}
-	if got := result.Imports[0].(common.ImportSet); len(got.Names) != 0 {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]); len(got.Names) != 0 {
 		t.Errorf("library imports = %+v, want empty", got.Names)
 	}
 	test := result.Gen[1]
@@ -74,22 +74,89 @@ func TestGenerateMixedPackagesFail(t *testing.T) {
 	fixture.WantRefusal(t, got, "csharp: pkg/demo: mixed packages Alpha, Beta in one directory;")
 }
 
-func TestGenerateMainFails(t *testing.T) {
-	regular := []string{"Demo.cs", "Main.cs"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/Demo.cs": "namespace Demo;\n\nclass Demo {}\n",
-		"pkg/demo/Main.cs": "namespace Demo;\n\nclass Main {\n  static void Main(string[] args) {}\n}\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "csharp: pkg/demo: Main.cs defines main;")
+func TestGenerateMainFollowsSources(t *testing.T) {
+	const main = "using Demo;\n\nHelper.Run();\n"
+	const helper = "namespace Demo;\n\npublic static class Helper {\n  public static void Run() {}\n}\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"Program.cs": main, "Helper.cs": helper}, Want: map[string]string{"demo.srcs": `["Helper.cs"]`, "Program": BinaryKind, "Program.srcs": `["Program.cs"]`, "Program.deps": `[":demo"]`}},
+		fixture.Step{Write: map[string]string{"Program.cs": "class Program {\n  private static async Task Main(string[] args) => await Task.Yield();\n}\n"}, Want: map[string]string{"Program": BinaryKind, "Program.srcs": `["Program.cs"]`}},
+		fixture.Step{Write: map[string]string{"Tool.cs": "class Program {\n  static void Main() {}\n}\n"}, Want: map[string]string{"demo.srcs": `["Helper.cs"]`, "Program": BinaryKind, "Tool.srcs": `["Tool.cs"]`}},
+		fixture.Step{Remove: []string{"Program.cs", "Tool.cs"}, Want: map[string]string{"demo": LibraryKind, "Program": "", "Tool": ""}},
+	)
 }
 
-func TestGenerateTopLevelStatementsFail(t *testing.T) {
-	regular := []string{"Demo.cs", "Program.cs"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/Demo.cs":    "namespace Demo;\n\nclass Demo {}\n",
-		"pkg/demo/Program.cs": "using System;\n\nConsole.WriteLine(\"hi\");\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "csharp: pkg/demo: Program.cs defines main;")
+func TestGenerateMainInFileWithoutStem(t *testing.T) {
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{".cs": "return 0;\n"}, Want: map[string]string{"_bin.srcs": `[".cs"]`}},
+		fixture.Step{Remove: []string{".cs"}, Want: map[string]string{"_bin": ""}},
+	)
+}
+
+func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
+	const build = "csharp_binary(\n    name = \"cli\",\n    srcs = [\n        \"Options.cs\",\n        \"Program.cs\",\n    ],\n    out = \"cli\",\n)\n"
+	merged := fixture.Rerun(t, NewLanguage, build,
+		fixture.Step{Write: map[string]string{"Options.cs": "class Options {}\n", "Program.cs": "new Options();\n", "Demo.cs": "class Demo {}\n"}, Want: map[string]string{"cli": BinaryKind, "demo.srcs": `["Demo.cs"]`, "Program": ""}},
+	)
+	if got := string(merged.Format()); !strings.Contains(got, build) {
+		t.Errorf("the handwritten binary changed in\n%s", got)
+	}
+}
+
+func TestGenerateMainAndTestsSeeInternals(t *testing.T) {
+	for _, tc := range []struct{ name, main, library string }{
+		{"internal type and member", "Helper.Run();\n", "static class Helper {\n  internal static void Run() {}\n}\n"},
+		{"public getter with an internal setter", "Console.WriteLine(new Item().Name);\n", "public class Item {\n  public string Name { get; internal set; } = \"\";\n}\n"},
+		{"public factory with an internal constructor", "Item.Create();\n", "public class Item {\n  internal Item() {}\n  public static Item Create() => new();\n}\n"},
+		{"target-typed new of another type", "List<int> l = new();\n", "public class Item {\n  internal Item() {}\n}\n"},
+		{"own names equal to internal members", "class Program {\n  static void Main(string[] args) {\n    var count = args.Length;\n    Parse();\n  }\n  static void Parse() {}\n}\n", "public class Item {\n  internal int count, Length;\n  internal void Parse() {}\n}\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, NewLanguage, "",
+				fixture.Step{Write: map[string]string{"Program.cs": tc.main, "Library.cs": tc.library, "LibraryTest.cs": "class LibraryTest {}\n"}, Want: map[string]string{
+					"demo.srcs": `["Library.cs"]`, "demo.internals_visible_to": `["Program","library_test"]`, "Program.deps": `[":demo"]`, "library_test.deps": `[":demo"]`,
+				}},
+			)
+		})
+	}
+}
+
+func TestGenerateFriendsFollowTargets(t *testing.T) {
+	const build = `csharp_library(
+    name = "demo",
+    srcs = ["Library.cs"],
+    internals_visible_to = ["Handwritten"],
+)
+
+csharp_binary(
+    name = "Program",
+    srcs = ["Program.cs"],
+    out = "cli",
+    deps = [":demo"],
+)
+`
+	const main = "class Program {\n  static void Main() {}\n}\n"
+	fixture.Rerun(t, NewLanguage, build,
+		fixture.Step{Write: map[string]string{"Program.cs": main, "Tool.cs": main, "Library.cs": "class Library {}\n", "LibraryTest.cs": "class LibraryTest {}\n"}, Want: map[string]string{
+			"demo.internals_visible_to": `["Handwritten","cli","Tool","library_test"]`,
+		}},
+		fixture.Step{Remove: []string{"Tool.cs", "LibraryTest.cs"}, Want: map[string]string{"demo.internals_visible_to": `["Handwritten","cli"]`, "Tool": "", "library_test": ""}},
+	)
+	fixture.Rerun(t, NewLanguage, "FRIENDS = [\"Handwritten\"]\n\ncsharp_library(\n    name = \"demo\",\n    srcs = [\"Library.cs\"],\n    internals_visible_to = FRIENDS,\n)\n",
+		fixture.Step{Write: map[string]string{"Program.cs": main, "Library.cs": "class Library {}\n"}, Want: map[string]string{"demo.internals_visible_to": "FRIENDS"}},
+	)
+	for attr, want := range map[string]string{
+		"": "",
+		"    internals_visible_to = [\"Handwritten, PublicKey=0024\"],\n": `["Handwritten,PublicKey=0024"]`,
+	} {
+		fixture.Rerun(t, NewLanguage, "csharp_library(\n    name = \"demo\",\n    srcs = [\"Library.cs\"],\n"+attr+"    keyfile = \"demo.snk\",\n)\n",
+			fixture.Step{Write: map[string]string{"Program.cs": main, "Library.cs": "class Library {}\n", "LibraryTest.cs": "class LibraryTest {}\n"}, Want: map[string]string{
+				"demo.internals_visible_to": want, "library_test.deps": `[":demo"]`,
+			}},
+		)
+	}
+	fixture.Rerun(t, NewLanguage, "csharp_library(\n    name = \"demo\",\n    srcs = [\"Library.cs\"],\n    internals_visible_to = [\"Handwritten\"] + select({\"//:x\": [\"Other\"], \"//conditions:default\": []}),\n)\n",
+		fixture.Step{Write: map[string]string{"Program.cs": main, "Library.cs": "class Library {}\n"}, Want: map[string]string{"demo.internals_visible_to": `["Handwritten","Program"]+select({"//:x":["Other"],"//conditions:default":[]})`}},
+	)
 }
 
 func TestImportsIndexNonTestSources(t *testing.T) {
@@ -122,7 +189,7 @@ func TestImportsIndexNonTestSources(t *testing.T) {
 }
 
 func TestResolveSkipsStdlibImports(t *testing.T) {
-	lang := NewLanguage().(*common.SingleLang)
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
 	lang.Before(context.Background())
 	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
@@ -140,7 +207,7 @@ func TestResolveNamespaceExactParentAndAmbiguous(t *testing.T) {
 	fixture.Write(t, root, "split/a/A.cs", "namespace Acme.Split;\n\nclass A {}\n")
 	fixture.Write(t, root, "split/b/B.cs", "namespace Acme.Split;\n\nclass B {}\n")
 	setup := func() (*common.SingleLang, *config.Config, *resolve.RuleIndex) {
-		lang := NewLanguage().(*common.SingleLang)
+		lang := common.MustAs[*common.SingleLang](NewLanguage())
 		lang.Before(context.Background())
 		cfg := fixture.ResolverConfig(t, nil)
 		index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
@@ -239,7 +306,7 @@ func TestGenerateRootPackage(t *testing.T) {
 
 func TestResolveNuGetNamespaceUsesMappingAndFailsWhenUnmapped(t *testing.T) {
 	setup := func(directives string) (*common.SingleLang, *config.Config, *resolve.RuleIndex) {
-		lang := NewLanguage().(*common.SingleLang)
+		lang := common.MustAs[*common.SingleLang](NewLanguage())
 		lang.Before(context.Background())
 		cfg := fixture.ResolverConfig(t, fixture.DirectivesFile(t, directives).Directives)
 		return lang, cfg, resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
@@ -276,7 +343,7 @@ func TestGenerateBOMKeepsUsing(t *testing.T) {
 	if len(result.Imports) != 1 {
 		t.Fatalf("generated %d import sets, want 1", len(result.Imports))
 	}
-	got := result.Imports[0].(common.ImportSet)
+	got := common.MustAs[common.ImportSet](result.Imports[0])
 	if strings.Join(got.Names, ",") != "Acme.Shared" {
 		t.Errorf("imports = %+v, want [Acme.Shared]", got.Names)
 	}

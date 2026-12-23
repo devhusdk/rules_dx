@@ -69,8 +69,8 @@ func ParseAndroidManifest(content []byte) (AndroidManifest, error) {
 					default:
 						continue
 					}
-					n, err := strconv.Atoi(strings.TrimSpace(a.Value))
-					if err != nil {
+					n, atoiErr := strconv.Atoi(strings.TrimSpace(a.Value))
+					if atoiErr != nil {
 						return AndroidManifest{}, fmt.Errorf("android:%s %q is not an integer", a.Name.Local, a.Value)
 					}
 					*dst = n

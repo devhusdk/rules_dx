@@ -42,10 +42,10 @@ func checkAndroid(args language.GenerateArgs, fail common.FailFunc) {
 			report(": " + err.Error())
 			continue
 		}
-		if pkg, ok := effectivePackage(r); ok && m.Package != "" && m.Package != pkg {
+		if pkg, pkgOK := effectivePackage(r); pkgOK && m.Package != "" && m.Package != pkg {
 			report(" declares package " + strconv.Quote(m.Package) + ", want " + strconv.Quote(pkg) + "; set custom_package or fix the manifest")
 		}
-		if api, ok := minOSLevel(r.Attr("min_os")); ok && m.MinSDK != 0 && api != m.MinSDK {
+		if api, apiOK := minOSLevel(r.Attr("min_os")); apiOK && m.MinSDK != 0 && api != m.MinSDK {
 			report(" declares minSdkVersion " + strconv.Itoa(m.MinSDK) + ", but min_os is " + strconv.Itoa(api))
 		}
 	}

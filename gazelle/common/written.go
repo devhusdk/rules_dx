@@ -85,7 +85,7 @@ func constant(stmts []build.Expr, name string) (value build.Expr, before []build
 		if !ok {
 			continue
 		}
-		if target, ok := assign.LHS.(*build.Ident); !ok || target.Name != name {
+		if target, targetOK := assign.LHS.(*build.Ident); !targetOK || target.Name != name {
 			continue
 		}
 		if value != nil || assign.Op != "=" {

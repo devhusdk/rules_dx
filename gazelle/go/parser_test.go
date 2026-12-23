@@ -76,7 +76,7 @@ func TestParseFilePackage(t *testing.T) {
 	if err != nil || got.Package != "demo" {
 		t.Errorf("ParseFile = %+v, %v; want package demo, nil", got, err)
 	}
-	if _, err := ParseFile([]byte("package\n")); err == nil {
+	if _, parseErr := ParseFile([]byte("package\n")); parseErr == nil {
 		t.Fatal("ParseFile succeeded on an unparseable package clause")
 	}
 }

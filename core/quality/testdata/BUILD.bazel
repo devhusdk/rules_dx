@@ -396,6 +396,24 @@ upstream_ownership_subject(
 )
 
 upstream_ownership_subject(
+    name = "upstream_go_subject",
+    testonly = True,
+    target = "//go/tests/conformance:upstream_format_dirty",
+)
+
+upstream_ownership_subject(
+    name = "upstream_go_generated_subject",
+    testonly = True,
+    target = "//go/tests/conformance:upstream_generated",
+)
+
+upstream_ownership_subject(
+    name = "upstream_go_test_subject",
+    testonly = True,
+    target = "//go/tests/conformance:upstream_test",
+)
+
+upstream_ownership_subject(
     name = "upstream_java_android_subject",
     testonly = True,
     target = "//android/tests/fixtures/android_library:java_raw",
@@ -458,6 +476,9 @@ upstream_ownership_tests(
         ":upstream_cc_no_context_generated_subject",
         ":upstream_cc_sourceless_subject",
         ":upstream_cc_subject",
+        ":upstream_go_generated_subject",
+        ":upstream_go_subject",
+        ":upstream_go_test_subject",
         ":upstream_rust_subject",
     ],
 )

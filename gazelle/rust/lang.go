@@ -57,9 +57,7 @@ func isLibraryKind(kind string) bool {
 var registeredKinds = map[string]rule.KindInfo{moduleSrcsKind: {}}
 
 func init() {
-	for kind, info := range corpusKinds() {
-		rustKinds[kind] = info
-	}
+	maps.Copy(rustKinds, corpusKinds())
 	maps.Copy(registeredKinds, rustKinds)
 }
 
@@ -151,7 +149,7 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	cratesHub := ""
 	mapped := make(map[label.Label]bool)
 	if raw, ok := c.Exts[languageName]; ok {
-		parent := raw.(*rustConfig)
+		parent := common.MustAs[*rustConfig](raw)
 		corpus = parent.corpus
 		moduleSrcs = parent.moduleSrcs
 		cratesHub = parent.cratesHub
@@ -191,7 +189,7 @@ func (l *rustLang) Configure(c *config.Config, rel string, file *rule.File) {
 	}
 	l.ignores = append(l.ignores, declared...)
 	inherited := common.MergeIgnores(common.InheritedIgnores(c, languageName), declared)
-	c.Exts[languageName] = &rustConfig{IgnoreConfig: common.IgnoreConfig{Ignores: inherited}, corpus: corpus, moduleSrcs: moduleSrcs, cratesHub: cratesHub, mapped: mapped}
+	c.Exts[languageName] = &rustConfig{Ignores: inherited, corpus: corpus, moduleSrcs: moduleSrcs, cratesHub: cratesHub, mapped: mapped}
 }
 
 func resolvedCrate(directive rule.Directive) (string, bool) {
@@ -225,7 +223,7 @@ func cratesHub(c *config.Config) string {
 	return ""
 }
 
-func (l *rustLang) fail(pkg common.PackageRef, format string, args ...interface{}) {
+func (l *rustLang) fail(pkg common.PackageRef, format string, args ...any) {
 	l.errors = append(l.errors, common.GenerationError{Language: languageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
 }
 
@@ -371,8 +369,8 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 			return language.GenerateResult{}
 		}
 		trees[root] = tree
-		if err := claimSources(owners, root, root != roots.LibRoot, tree); err != nil {
-			l.fail(common.InPackage(args.Rel), "%v", err)
+		if claimErr := claimSources(owners, root, root != roots.LibRoot, tree); claimErr != nil {
+			l.fail(common.InPackage(args.Rel), "%v", claimErr)
 			return language.GenerateResult{}
 		}
 	}
@@ -421,12 +419,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 }
 
 func hasCargoManifest(args language.GenerateArgs) bool {
-	for _, name := range args.RegularFiles {
-		if name == cargoManifestFile {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(args.RegularFiles, cargoManifestFile)
 }
 
 func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targetImports {
@@ -450,8 +443,8 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		l.fail(common.InPackage(args.Rel), "%v", err)
 		return language.GenerateResult{}
 	}
-	if err := setIncludes(args, result.Gen); err != nil {
-		l.fail(common.InPackage(args.Rel), "%v", err)
+	if setErr := setIncludes(args, result.Gen); setErr != nil {
+		l.fail(common.InPackage(args.Rel), "%v", setErr)
 		return language.GenerateResult{}
 	}
 	for i, r := range result.Gen {
@@ -467,10 +460,10 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		if !ok {
 			continue
 		}
-		if to, ok := names.renamed[current.siblingLib]; ok {
+		if to, toOK := names.renamed[current.siblingLib]; toOK {
 			current.siblingLib = to
 		}
-		if to, ok := names.renamed[current.scriptDep]; ok {
+		if to, toOK := names.renamed[current.scriptDep]; toOK {
 			current.scriptDep = to
 		}
 		current.cargoDeps.file = args.File
@@ -827,8 +820,8 @@ func plainStrings(e bzl.Expr) []string {
 	}
 	out := []string{}
 	for _, item := range list.List {
-		str, ok := item.(*bzl.StringExpr)
-		if !ok {
+		str, strOK := item.(*bzl.StringExpr)
+		if !strOK {
 			return nil
 		}
 		out = append(out, str.Value)

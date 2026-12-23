@@ -1,0 +1,14 @@
+load("@rules_dx//csharp:defs.bzl", "csharp_binary")
+
+csharp_binary(
+    name = "server",
+    srcs = ["Main.cs"],
+    nowarn = ["CS0168"],
+)
+
+csharp_binary(
+    name = "Worker",
+    srcs = ["Worker.cs"],
+    nowarn = ["CS0168"],
+    deps = ["//third_party:queue"],
+)

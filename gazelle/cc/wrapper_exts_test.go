@@ -37,7 +37,7 @@ func bzlValue(t *testing.T, envVar, name string) bzl.Expr {
 		if !ok {
 			continue
 		}
-		if ident, ok := assign.LHS.(*bzl.Ident); ok && ident.Name == name {
+		if ident, identOK := assign.LHS.(*bzl.Ident); identOK && ident.Name == name {
 			return assign.RHS
 		}
 	}
@@ -52,7 +52,7 @@ func dictValue(t *testing.T, expr bzl.Expr, key string) bzl.Expr {
 		t.Fatalf("%s is not a dict literal", bzl.FormatString(expr))
 	}
 	for _, entry := range dict.List {
-		if name, ok := entry.Key.(*bzl.StringExpr); ok && name.Value == key {
+		if name, nameOK := entry.Key.(*bzl.StringExpr); nameOK && name.Value == key {
 			return entry.Value
 		}
 	}
@@ -68,8 +68,8 @@ func stringList(t *testing.T, expr bzl.Expr) []string {
 	}
 	out := make([]string, 0, len(list.List))
 	for _, item := range list.List {
-		value, ok := item.(*bzl.StringExpr)
-		if !ok {
+		value, valueOK := item.(*bzl.StringExpr)
+		if !valueOK {
 			t.Fatalf("%s is not a string literal", bzl.FormatString(item))
 		}
 		out = append(out, value.Value)

@@ -172,8 +172,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if nifName != "" {
 		claimants = append(claimants, common.Claimant{Name: nifName, Source: args.Rel, Kind: NifKind})
 	}
-	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
-		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", err)
+	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
+		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr)
 	}
 	defined := make(map[string]bool)
 	for _, src := range erls {

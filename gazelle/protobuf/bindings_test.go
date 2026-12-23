@@ -77,7 +77,7 @@ func TestGenerateReadsEachSourceOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	lang := NewLanguage().(*protoLang)
+	lang := common.MustAs[*protoLang](NewLanguage())
 	c := &config.Config{RepoRoot: root}
 	result := generateRules(language.GenerateArgs{Config: c, Dir: dir, Rel: "api", RegularFiles: []string{"a.proto", "b.proto"}}, kinds, lang.files, lang)
 	var got []string
@@ -134,7 +134,7 @@ func TestBindingImports(t *testing.T) {
 	}
 	for kind, want := range cases {
 		var got []string
-		for _, spec := range NewLanguage().(*protoLang).bindingImports(c, binding(kind, "deps"), f) {
+		for _, spec := range common.MustAs[*protoLang](NewLanguage()).bindingImports(c, binding(kind, "deps"), f) {
 			got = append(got, spec.Imp)
 		}
 		if !slices.Equal(got, want) {
@@ -152,7 +152,7 @@ func TestCSharpImportsIndexProtoLibrary(t *testing.T) {
 	cs := rule.NewRule(csKind, "api_proto_cs")
 	cs.SetAttr("proto", ":api_proto")
 	var got []string
-	for _, spec := range NewLanguage().(*protoLang).csImports(c, cs, f) {
+	for _, spec := range common.MustAs[*protoLang](NewLanguage()).csImports(c, cs, f) {
 		got = append(got, spec.Imp)
 	}
 	want := []string{"cs_proto:@repo//api:api_proto"}
@@ -195,7 +195,7 @@ func TestReportsUnreadableFiles(t *testing.T) {
 				common.Errors.Reset()
 				lang := NewLanguage()
 				lang.Imports(&config.Config{RepoRoot: root}, binding, f)
-				lang.(language.LifecycleManager).AfterResolvingDeps(context.Background())
+				common.MustAs[language.LifecycleManager](lang).AfterResolvingDeps(context.Background())
 				fixture.WantErrors(t, common.Messages(common.Errors.Take()), tc.want...)
 			})
 		}
@@ -226,7 +226,7 @@ func TestBrokenModuleMattersOnlyWithProtos(t *testing.T) {
 
 func TestBindingDepsMatchWrittenLabels(t *testing.T) {
 	l := NewLanguage()
-	resolver := l.(resolve.Resolver)
+	resolver := common.MustAs[resolve.Resolver](l)
 	c := fixture.ResolverConfig(t, nil)
 	c.RepoRoot, c.RepoName = t.TempDir(), "repo"
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return resolver })
@@ -279,7 +279,7 @@ func TestBindingDepNeedsOneBinding(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l := NewLanguage()
-			resolver := l.(resolve.Resolver)
+			resolver := common.MustAs[resolve.Resolver](l)
 			c := fixture.ResolverConfig(t, nil)
 			c.RepoRoot = t.TempDir()
 			fixture.Write(t, c.RepoRoot, "api/user.proto", "")
@@ -339,7 +339,7 @@ func TestGeneratedBindingDepsMatchWrittenLabels(t *testing.T) {
 			}
 			want := string(file.Format())
 			merger.MergeFile(file, nil, []*rule.Rule{r}, merger.PreResolve, l.Kinds(), nil)
-			l.(resolve.Resolver).Resolve(args.Config, nil, nil, r, result.Imports[i], label.New("repo", "api", r.Name()))
+			common.MustAs[resolve.Resolver](l).Resolve(args.Config, nil, nil, r, result.Imports[i], label.New("repo", "api", r.Name()))
 			merger.MergeFile(file, nil, []*rule.Rule{r}, merger.PostResolve, l.Kinds(), nil)
 			if got := string(file.Format()); got != want {
 				t.Errorf("merged to\n%s\nwant\n%s", got, want)

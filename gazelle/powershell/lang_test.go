@@ -66,16 +66,16 @@ func names(result language.GenerateResult) string {
 func TestGenerateLibraryAndTests(t *testing.T) {
 	lang := NewLanguage()
 	result := generateArgs(t, lang, "pkg/greet", nil, greetPackage)
-	if lang.(*pwshLang).Failed() {
+	if common.MustAs[*pwshLang](lang).Failed() {
 		t.Fatal("generation failed")
 	}
 	if got, want := names(result), "powershell_library:greet:Greet.psd1+Greet.psm1,powershell_test:greet_test:Greet.Tests.ps1"; got != want {
 		t.Fatalf("rules = %s, want %s", got, want)
 	}
-	if got := result.Imports[0].(common.ImportSet).Names; strings.Join(got, ",") != "Microsoft.PowerShell.Utility,Shared" {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; strings.Join(got, ",") != "Microsoft.PowerShell.Utility,Shared" {
 		t.Errorf("library imports = %v; want own modules dropped", got)
 	}
-	if got := result.Imports[1].(common.ImportSet).Names; strings.Join(got, ",") != "Greet,Pester" {
+	if got := common.MustAs[common.ImportSet](result.Imports[1]).Names; strings.Join(got, ",") != "Greet,Pester" {
 		t.Errorf("test imports = %v", got)
 	}
 	if result.Gen[0].Attr("testonly") != nil {
@@ -93,13 +93,13 @@ func TestGenerateLibraryShipsDotSourcedHelpers(t *testing.T) {
 	}
 	lang := NewLanguage()
 	result := generateArgs(t, lang, "pkg/greet", nil, files)
-	if lang.(*pwshLang).Failed() {
+	if common.MustAs[*pwshLang](lang).Failed() {
 		t.Fatal("generation failed")
 	}
 	if got, want := names(result), "powershell_library:greet:Format.ps1+Greet.psm1+Private.ps1,powershell_test:greet_test:Greet.Tests.ps1"; got != want {
 		t.Fatalf("rules = %s, want %s", got, want)
 	}
-	if got := result.Imports[0].(common.ImportSet).Names; strings.Join(got, ",") != "Shared" {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; strings.Join(got, ",") != "Shared" {
 		t.Errorf("library imports = %v; want the helpers' imports without the library's own module", got)
 	}
 }
@@ -131,7 +131,7 @@ powershell_library(name = "mixed", srcs = ["Greet.psm1", "helpers.ps1"])
 `)
 	lang := NewLanguage()
 	result := generateArgs(t, lang, "pkg/greet", file, greetPackage)
-	if lang.(*pwshLang).Failed() {
+	if common.MustAs[*pwshLang](lang).Failed() {
 		t.Fatal("generation failed")
 	}
 	var empty []string
@@ -150,7 +150,7 @@ powershell_binary(name = "greet", srcs = ["Hello.ps1"], deps = [":greet_lib"])
 `)
 	lang := NewLanguage()
 	result := generateArgs(t, lang, "pkg/greet", file, greetPackage)
-	if lang.(*pwshLang).Failed() {
+	if common.MustAs[*pwshLang](lang).Failed() {
 		t.Fatal("generation failed")
 	}
 	if got, want := names(result), "powershell_library:greet_lib:Greet.psd1+Greet.psm1,powershell_test:greet_test:Greet.Tests.ps1"; got != want {
@@ -186,7 +186,7 @@ func TestGenerateFailsOnNameClaimedByHandwrittenRule(t *testing.T) {
 	if len(result.Gen) != 0 {
 		t.Fatalf("generated %s, want none", names(result))
 	}
-	lang.(*pwshLang).AfterResolvingDeps(context.Background())
+	common.MustAs[*pwshLang](lang).AfterResolvingDeps(context.Background())
 	msg := strings.Join(common.Messages(common.Errors.Take()), "\n")
 	for _, want := range []string{`"greet" is claimed by generated powershell_library(pkg/greet) and existing powershell_binary`, "# gazelle:exclude"} {
 		if !strings.Contains(msg, want) {
@@ -208,7 +208,7 @@ func TestImportsDedupeModuleAndManifest(t *testing.T) {
 }
 
 func TestResolveModuleNamesAreCaseSensitive(t *testing.T) {
-	lang := NewLanguage().(*pwshLang)
+	lang := common.MustAs[*pwshLang](NewLanguage())
 	cfg := fixture.ResolverConfig(t, nil)
 	lang.Configure(cfg, "app", nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
@@ -231,7 +231,7 @@ func TestResolveModuleNamesAreCaseSensitive(t *testing.T) {
 }
 
 func TestResolveMapsRunfilesModuleToRulesDx(t *testing.T) {
-	lang := NewLanguage().(*pwshLang)
+	lang := common.MustAs[*pwshLang](NewLanguage())
 	cfg := fixture.ResolverConfig(t, nil)
 	lang.Configure(cfg, "app", nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })

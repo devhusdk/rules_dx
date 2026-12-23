@@ -44,7 +44,8 @@ go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
 go_sdk.download(version = "1.27.5")
 ```
 
-Without it, Bazel uses the SDK that `rules_go` registers.
+Without it, Bazel uses the Go version that rules_dx pins.
+Building Gazelle from source needs Go 1.27 or later.
 
 ### cgo
 

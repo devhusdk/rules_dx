@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"slices"
 	"sort"
@@ -29,7 +30,7 @@ func unionApparentLoads(moduleToApparentName func(string) string) []rule.LoadInf
 func unionApparentLoadsFrom(langs []language.Language, moduleToApparentName func(string) string) []rule.LoadInfo {
 	var loads []rule.LoadInfo
 	for _, lang := range langs {
-		loads = append(loads, lang.(language.ModuleAwareLanguage).ApparentLoads(moduleToApparentName)...)
+		loads = append(loads, common.MustAs[language.ModuleAwareLanguage](lang).ApparentLoads(moduleToApparentName)...)
 	}
 	return loads
 }
@@ -166,7 +167,7 @@ func (l *dispatchLang) Configure(c *config.Config, rel string, f *rule.File) {
 	}
 }
 
-func (l *dispatchLang) fail(pkg common.PackageRef, format string, args ...interface{}) {
+func (l *dispatchLang) fail(pkg common.PackageRef, format string, args ...any) {
 	l.errors = append(l.errors, common.GenerationError{Language: languageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
 }
 
@@ -235,7 +236,7 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 }
 
 func reportFailure(all []common.GenerationError) {
-	fmt.Fprintln(stderr, "Generation failed:\n"+strings.Join(common.Report(all), "\n"))
+	log.New(stderr, "", 0).Print("Generation failed:\n" + strings.Join(common.Report(all), "\n"))
 	exitProcess(1)
 }
 

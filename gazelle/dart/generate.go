@@ -63,7 +63,6 @@ type entry struct {
 	main    string
 	srcs    []string
 	imports []string
-	rule    *rule.Rule
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
@@ -94,9 +93,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		root string
 		out  *[]string
 	}{{"lib", &lib}, {"bin", &bin}, {"test", &test}} {
-		files, err := dartFiles(args, group.root)
-		if err != nil {
-			fail("%v", err)
+		files, dartErr := dartFiles(args, group.root)
+		if dartErr != nil {
+			fail("%v", dartErr)
 			return language.GenerateResult{}
 		}
 		*group.out = files
@@ -133,14 +132,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		for len(queue) > 0 {
 			file := queue[0]
 			queue = queue[1:]
-			src, err := common.ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file)))
-			if err != nil {
-				fail("read %s: %v", file, err)
+			src, readErr := common.ReadSource(filepath.Join(args.Dir, filepath.FromSlash(file)))
+			if readErr != nil {
+				fail("read %s: %v", file, readErr)
 				continue
 			}
-			dirs, err := ParseDirectives(src)
-			if err != nil {
-				fail("%s: %v", file, err)
+			dirs, readErr := ParseDirectives(src)
+			if readErr != nil {
+				fail("%s: %v", file, readErr)
 				continue
 			}
 			for _, d := range dirs {
@@ -250,8 +249,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	for _, e := range entries {
 		claims = append(claims, common.Claimant{Name: e.name, Source: path.Join(args.Rel, e.main), Kind: e.kind})
 	}
-	if err := common.CheckClaims(args.File, args.OtherGen, claims); err != nil {
-		fail("%v", err)
+	if checkErr := common.CheckClaims(args.File, args.OtherGen, claims); checkErr != nil {
+		fail("%v", checkErr)
 		return language.GenerateResult{}
 	}
 	result := language.GenerateResult{}

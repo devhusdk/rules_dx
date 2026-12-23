@@ -2,6 +2,7 @@ package ruby
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -31,8 +32,8 @@ func LoadPath(pkg, src string) string {
 	}
 	full := path.Join(pkg, dir)
 	segs := strings.Split(full, "/")
-	for i := len(segs) - 1; i >= 0; i-- {
-		if segs[i] == "lib" {
+	for i, seg := range slices.Backward(segs) {
+		if seg == "lib" {
 			return path.Join(strings.Join(segs[i+1:], "/"), stem)
 		}
 	}

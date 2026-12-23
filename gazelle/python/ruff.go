@@ -63,7 +63,7 @@ func ruffAt(c *config.Config) *ruffState {
 	if c == nil {
 		return nil
 	}
-	state, _ := c.Exts[ruffExt].(*ruffState)
+	state := common.As[*ruffState](c.Exts[ruffExt])
 	return state
 }
 

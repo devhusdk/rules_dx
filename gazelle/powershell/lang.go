@@ -55,7 +55,7 @@ func NewLanguage() language.Language {
 	})}
 }
 
-func (l *pwshLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {
+func (l *pwshLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
 	external := spec.External
 	spec.External = func(name string) ([]label.Label, string) {
@@ -126,7 +126,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			return language.GenerateResult{}
 		}
 		var err error
-		if kept, ok := common.ExistingLibraryName(args.File, LibraryKind, libSrcs); ok {
+		if kept, keptOK := common.ExistingLibraryName(args.File, LibraryKind, libSrcs); keptOK {
 			name = kept
 		} else if name, err = common.PackageTargetName(args); err != nil {
 			rep.Fail(common.InPackage(args.Rel), "powershell: %s: %v", args.Rel, err)

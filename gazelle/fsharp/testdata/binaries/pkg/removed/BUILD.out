@@ -1,0 +1,14 @@
+load("@rules_dx//fsharp:defs.bzl", "fsharp_binary", "fsharp_library")
+
+fsharp_library(
+    name = "removed",
+    # do not sort: F# compile order, dependencies first
+    srcs = ["Keep.fs"],
+    visibility = ["//visibility:public"],
+)
+
+fsharp_binary(
+    name = "server",
+    srcs = ["Deleted.fs"],
+    nowarn = ["CS0168"],
+)

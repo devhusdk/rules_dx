@@ -98,9 +98,7 @@ func uuidTable(path, table string, raw map[string]any) (map[string]string, error
 func (p Project) TestDeps(override *Project) map[string]string {
 	out := make(map[string]string)
 	if override != nil {
-		for name, id := range override.Deps {
-			out[name] = id
-		}
+		maps.Copy(out, override.Deps)
 	} else {
 		for _, name := range p.Test {
 			out[name] = p.Extras[name]

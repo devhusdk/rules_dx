@@ -13,10 +13,10 @@ var (
 
 func ModuleDeps(repoRoot string) map[string]bool {
 	if deps, ok := moduleDeps.Load(repoRoot); ok {
-		return deps.(map[string]bool)
+		return MustAs[map[string]bool](deps)
 	}
 	deps, _ := moduleDeps.LoadOrStore(repoRoot, readModuleDeps(repoRoot))
-	return deps.(map[string]bool)
+	return MustAs[map[string]bool](deps)
 }
 
 func readModuleDeps(repoRoot string) map[string]bool {
@@ -34,10 +34,10 @@ func readModuleDeps(repoRoot string) map[string]bool {
 
 func ModuleRepos(repoRoot string) map[string]bool {
 	if repos, ok := moduleRepos.Load(repoRoot); ok {
-		return repos.(map[string]bool)
+		return MustAs[map[string]bool](repos)
 	}
 	repos, _ := moduleRepos.LoadOrStore(repoRoot, readModuleRepos(repoRoot))
-	return repos.(map[string]bool)
+	return MustAs[map[string]bool](repos)
 }
 
 func readModuleRepos(repoRoot string) map[string]bool {
@@ -48,7 +48,7 @@ func readModuleRepos(repoRoot string) map[string]bool {
 		}
 		for _, arg := range call.List[1:] {
 			if assign, ok := arg.(*build.AssignExpr); ok {
-				if lhs, ok := assign.LHS.(*build.Ident); ok {
+				if lhs, lhsOK := assign.LHS.(*build.Ident); lhsOK {
 					repos[lhs.Name] = true
 				}
 				continue

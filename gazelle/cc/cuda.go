@@ -64,7 +64,7 @@ func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Report
 
 	var archs []string
 	if args.Config != nil {
-		archs, _ = args.Config.Exts[archsDirective].([]string)
+		archs = common.As[[]string](args.Config.Exts[archsDirective])
 	}
 	if len(archs) == 0 {
 		archs = defaultCudaArchs
@@ -73,9 +73,9 @@ func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Report
 	seen := map[string]bool{}
 	var imports []string
 	for _, f := range append(append([]string{}, srcs...), hdrs...) {
-		content, err := common.ReadSource(filepath.Join(args.Dir, f))
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "cc: %s: read %s: %v", args.Rel, f, err)
+		content, readErr := common.ReadSource(filepath.Join(args.Dir, f))
+		if readErr != nil {
+			rep.Fail(common.InPackage(args.Rel), "cc: %s: read %s: %v", args.Rel, f, readErr)
 			continue
 		}
 		l := parsed.get(content)
@@ -106,8 +106,8 @@ func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Report
 			}
 		}
 	}
-	if err := common.CheckClaims(args.File, args.OtherGen, []common.Claimant{{Name: name, Source: args.Rel, Kind: CudaKind}}); err != nil {
-		rep.Fail(common.InPackage(args.Rel), "cc: %s: %v", args.Rel, err)
+	if checkErr := common.CheckClaims(args.File, args.OtherGen, []common.Claimant{{Name: name, Source: args.Rel, Kind: CudaKind}}); checkErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "cc: %s: %v", args.Rel, checkErr)
 		return language.GenerateResult{}
 	}
 

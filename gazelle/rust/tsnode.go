@@ -2,8 +2,11 @@ package rust
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"sync"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/rust"
@@ -28,7 +31,7 @@ type syntaxNode struct {
 func parseSyntax(src []byte) (*syntaxTree, error) { return parseRange(src, 0, len(src)) }
 
 func parseRange(src []byte, lo, hi int) (*syntaxTree, error) {
-	p := parserPool.Get().(*ts.Parser)
+	p := common.MustAs[*ts.Parser](parserPool.Get())
 	defer parserPool.Put(p)
 	tree, err := p.Parse(src[lo:hi])
 	if err != nil {
@@ -89,7 +92,7 @@ func (n syntaxNode) findError(anc []syntaxNode, skip func(e syntaxNode, anc []sy
 	if !n.n.HasErrorOrMissing() {
 		return syntaxNode{}, nil, false
 	}
-	anc = append(anc[:len(anc):len(anc)], n)
+	anc = append(slices.Clip(anc), n)
 	for _, c := range n.children() {
 		if e, a, ok := c.findError(anc, skip); ok {
 			return e, a, true

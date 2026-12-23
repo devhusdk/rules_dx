@@ -113,8 +113,8 @@ func declaredModules(c *config.Config, pkg string) map[string][]string {
 		})
 		declared := make(map[string][]string)
 		for _, file := range files {
-			facts, err := sources.facts(file, file)
-			if err != nil {
+			facts, factsErr := sources.facts(file, file)
+			if factsErr != nil {
 				continue
 			}
 			for _, m := range facts.Modules {
@@ -213,7 +213,7 @@ func sourcesOfOtherRules(args language.GenerateArgs, candidates map[string]bool,
 			takeNamed(stmt)
 			if loop, ok := stmt.(*bzl.Comprehension); ok && callsTestKind(loop.Body) {
 				for _, clause := range loop.Clauses {
-					if each, ok := clause.(*bzl.ForClause); ok {
+					if each, eachOK := clause.(*bzl.ForClause); eachOK {
 						takeGlobbed(each.X)
 					}
 				}

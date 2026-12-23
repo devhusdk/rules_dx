@@ -67,6 +67,21 @@ python_test(
 )
 
 python_test(
+    name = "site_merge_test",
+    size = "small",
+    srcs = ["site_merge_test.py"],
+    dep_group = "dx-python-tools",
+    main = "site_merge_test.py",
+    package_collisions = "ignore",
+    runner = "plain",
+    visibility = ["//python/tests/conformance:__pkg__"],
+    deps = [
+        "@dx_quality_pypi//cssbeautifier",
+        "@dx_quality_pypi//jsbeautifier",
+    ],
+)
+
+python_test(
     name = "stdlib_bytecode_test",
     size = "small",
     srcs = ["stdlib_bytecode_test.py"],

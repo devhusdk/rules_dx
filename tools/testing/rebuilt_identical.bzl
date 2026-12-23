@@ -5,7 +5,7 @@ load("//core:platform_key.bzl", "exe_name", "target_is_windows", "windows_os_att
 load("//core:rlocation.bzl", "rlocation_path")
 load(":action_replay.bzl", "ReplayInfo", "STAGED", "full_replay_aspect", "is_exec", "replay_tool", "skip_reason")
 
-visibility(["//core/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//fsharp/...", "//julia/...", "//ocaml/...", "//ruby/...", "//rust/...", "//tools/...", "//zig/..."])
+visibility(["//core/...", "//d/...", "//elixir/...", "//erlang/...", "//fortran/...", "//fsharp/...", "//julia/...", "//ocaml/...", "//rust/...", "//tools/...", "//zig/..."])
 
 _ACTION_ENV = "//command_line_option:action_env"
 

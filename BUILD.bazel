@@ -129,7 +129,6 @@ exports_files([
     ".bazelignore",
     ".bazelrc",
     ".bazelversion",
-    ".buildifier.json",
     ".gitignore",
     ".npmrc",
     "BUILD.bazel",

@@ -33,13 +33,12 @@ rust_test(
     name = "buildifier_config_test",
     srcs = ["buildifier_config_test.rs"],
     data = [
-        "//:.buildifier.json",
-        "//core/quality/testdata:buildifier_cfg/.buildifier.json",
+        "//core/quality/configs/buildifier:config.json",
         "@dx_tools//:buildifier",
     ],
     env = {
         "BUILDIFIER": "$(rootpath @dx_tools//:buildifier)",
-        "CONFIGS": "$(rootpath //:.buildifier.json) $(rootpath //core/quality/testdata:buildifier_cfg/.buildifier.json)",
+        "CONFIG": "$(rootpath //core/quality/configs/buildifier:config.json)",
     },
     tags = ["no-coverage"],
     deps = [

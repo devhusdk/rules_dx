@@ -188,6 +188,13 @@ pub(crate) fn kept_base_line(base: &ops::PruneKeptBase) -> String {
             base.dir.display()
         );
     }
+    if base.owner == ops::BaseOwner::Bazel {
+        return format!(
+            "kept every Bazel version ({}): {}",
+            base.reason,
+            base.dir.display()
+        );
+    }
     if let ops::BaseOwner::Slot(slot) = base.owner {
         return format!(
             "kept output base of free slot {slot} ({}): {}",

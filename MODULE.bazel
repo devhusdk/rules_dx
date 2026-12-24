@@ -1861,6 +1861,7 @@ dx_pins.archive(
         "//patches/rules_julia:coverage_from_source.patch",
         "//patches/rules_julia:fixed_host_inputs.patch",
         "//patches/rules_julia:precompiled_entrypoint.patch",
+        "//patches/rules_julia:windows_launcher_reads.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",

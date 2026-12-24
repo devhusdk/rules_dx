@@ -11,7 +11,7 @@ load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_exe
 load("//core/quality:sources.bzl", "CAPABILITIES", "OWN_REPO", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "language_source_class", "own_source_files", "quality_admits", "spec_extensions", "spec_source_files", "unregistered_kind", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
-load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "staged_config_rel", "takes_config")
+load("//core/quality/private:native_config_impl.bzl", "CONFIG_TOOL_ALIASES", "DxNativeConfigInfo", "bound_config_targets", "collect_native_configs", "missing_required_config_error", "native_config_scratch_rel", "policy_config_targets", "preferred_config_rels", "staged_config_rel", "takes_config")
 
 visibility(["//android/...", "//ansible/...", "//avro/...", "//bicep/...", "//capnproto/...", "//cc/...", "//cloudformation/...", "//cmake/...", "//core/...", "//d/...", "//dart/...", "//dockerfile/...", "//dotnet/...", "//erlang/...", "//flatbuffers/...", "//fortran/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kotlin/...", "//kubernetes/...", "//lua/...", "//make/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//python/...", "//rego/...", "//ruby/...", "//rust/...", "//scala/...", "//sql/...", "//swift/...", "//terraform/...", "//thrift/...", "//zig/...", "@dx_quality//..."])
 
@@ -815,8 +815,13 @@ def _config_files(tool, hint, known, what):
     if source_rel == None:
         fail("native_config (%s): config %s for %s escapes the scratch" % (tool, hint.config.short_path, what))
     config_rel = staged_config_rel(tool, source_rel)
+    nested = [
+        entry.file
+        for entry in hint.nested
+        if [folder for folder in entry.folders if [path for path in known[0] if path.startswith(folder + "/")]]
+    ]
     closure = {}
-    for f in sorted(hint.closure.to_list(), key = lambda f: f.short_path):
+    for f in sorted(hint.closure.to_list() + nested, key = lambda f: f.short_path):
         rel = native_config_scratch_rel(f.short_path)
         if rel == None:
             fail("native_config (%s): file %s for %s escapes the scratch" % (tool, f.short_path, what))
@@ -826,6 +831,10 @@ def _config_files(tool, hint, known, what):
         if staged_as != None and not _is_same_file(f, staged_as):
             fail("native_config (%s): %s would stage two different files at %s: %s and %s; rename one or move the config to a directory of its own" % (tool, what, rel, staged_as.path, f.path))
         closure[rel] = f
+    for rel in preferred_config_rels(tool, config_rel):
+        preferred = _staged([closure] + known, rel)
+        if preferred != None:
+            fail("native_config (%s): %s would read %s instead of the bound %s; rename one or move the config to a directory of its own" % (tool, what, preferred.path, hint.config.path))
     return (config_rel, closure.items())
 
 def _skip_groups(ctx, target, stem, notes):

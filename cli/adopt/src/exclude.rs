@@ -24,6 +24,10 @@ fn exclude_line(text: &str) -> Result<Option<usize>, (usize, String)> {
     Ok(found)
 }
 
+pub(crate) fn is_excluded(text: &str) -> bool {
+    matches!(exclude_line(text), Ok(Some(_)))
+}
+
 #[inline]
 pub fn excluded_scopes(tree: &SourceTree) -> Result<Vec<String>, DxError> {
     let mut scopes = Vec::new();

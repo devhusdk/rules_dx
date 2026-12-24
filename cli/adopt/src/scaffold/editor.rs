@@ -58,9 +58,7 @@ pub(super) const GOPLS: &str = include_str!("../../../../core/quality/configs/go
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct EditorTools {
-    pub(crate) biome_config: String,
     pub(crate) eslint_config: String,
-    pub(crate) ruff_config: String,
     pub(crate) selected: Option<BTreeSet<String>>,
     pub(crate) stylelint_config: String,
 }
@@ -84,14 +82,12 @@ impl EditorTools {
             .map(|tool| tool.id.to_owned())
             .collect();
         Ok(Self {
-            biome_config: root_file(&["biome.json", "biome.jsonc"]),
             eslint_config: root_file(&[
                 "eslint.config.mjs",
                 "eslint.config.js",
                 "eslint.config.cjs",
                 "eslint.config.ts",
             ]),
-            ruff_config: root_file(&["ruff.toml", ".ruff.toml"]),
             selected: Some(selected),
             stylelint_config: root_file(&[
                 ".stylelintrc.json",
@@ -200,10 +196,6 @@ fn add_language_settings(settings: &mut Value, extensions: &BTreeSet<String>, to
     if tools.is_selected("ruff")
         && let Some(map) = python.as_object_mut()
     {
-        drop(map.insert(
-            "ruff.configuration".to_owned(),
-            config("ruff", &tools.ruff_config).into(),
-        ));
         drop(map.insert("ruff.path".to_owned(), json!([bin("ruff")])));
     }
     add(&[".py", ".pyi"], python);
@@ -223,12 +215,6 @@ fn add_language_settings(settings: &mut Value, extensions: &BTreeSet<String>, to
         && let Some(map) = js.as_object_mut()
     {
         drop(map.insert("biome.lsp.bin".to_owned(), bin("biome").into()));
-        if !tools.biome_config.is_empty() {
-            drop(map.insert(
-                "biome.configurationPath".to_owned(),
-                config("biome", &tools.biome_config).into(),
-            ));
-        }
     }
     add(JS_FILES, js);
     if tools.is_selected("stylelint") {

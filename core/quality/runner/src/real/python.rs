@@ -1,4 +1,4 @@
-use quality_commands::commands;
+use quality_commands::commands::{self, RuffConfig};
 
 use super::split::SplitCheck;
 use super::{Invocation, Path, RealBackend, RealTool, RunnerError, execution};
@@ -78,6 +78,17 @@ pub(super) fn notebook_text(
     }
 }
 
+pub(super) fn ruff_config<'path>(
+    tool: &RealTool,
+    config: Option<&'path Path>,
+) -> RuffConfig<'path> {
+    match (tool.config_rel.as_deref(), config) {
+        (Some("ruff.toml" | ".ruff.toml"), _) => RuffConfig::Nearest,
+        (_, Some(path)) => RuffConfig::File(path),
+        (_, None) => RuffConfig::Isolated,
+    }
+}
+
 pub(super) fn ruff_check_invocation(
     tool: &RealTool,
     format: bool,
@@ -86,9 +97,10 @@ pub(super) fn ruff_check_invocation(
     dirs: Option<&str>,
 ) -> Invocation {
     let cwd_rel = RealBackend::cwd_rel("ruff", tool.config_rel.as_deref());
+    let ruff_config = ruff_config(tool, config);
     if format {
-        commands::ruff_format_check(&tool.binary, files, config, dirs, &cwd_rel)
+        commands::ruff_format_check(&tool.binary, files, ruff_config, dirs, &cwd_rel)
     } else {
-        commands::ruff_check(&tool.binary, files, config, dirs, &cwd_rel)
+        commands::ruff_check(&tool.binary, files, ruff_config, dirs, &cwd_rel)
     }
 }

@@ -1,5 +1,5 @@
+use crate::configs::detected;
 use crate::dependency_sets::{self, DependencySetsError, Registry};
-use crate::families::detected_families;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::fmt;
@@ -141,12 +141,8 @@ impl SourceTree {
         configs: ShippedConfigs<'_>,
     ) -> (SyncReport, Result<(), SyncError>) {
         let mut report = SyncReport::default();
-        let outcome = dx_generate::sync_files(
-            &self.root,
-            configs,
-            &mut || detected_families(self),
-            &mut report,
-        );
+        let outcome =
+            dx_generate::sync_files(&self.root, configs, &mut || detected(self), &mut report);
         let changed = !report.written.is_empty() || !report.deleted.is_empty();
         if changed {
             self.forget();
@@ -165,7 +161,7 @@ impl SourceTree {
             return Ok(Arc::clone(files));
         }
         let files = Arc::new(dx_generate::plan(&self.root, configs, &mut || {
-            detected_families(self)
+            detected(self)
         })?);
         if self.keeps {
             self.held().generated = Some(Arc::clone(&files));
@@ -236,12 +232,17 @@ impl SourceTree {
     }
 
     fn list(&self) -> Result<Listing, PathIoError> {
+        let made = dx_generate::made_by_dx(&self.root)?;
+        let written = |path: &String| !made.contains(path.as_str());
         let git = self.git_listing();
-        let mut files: Vec<String> = match git.as_ref() {
-            Some(listed) => paths(&listed.tracked)
-                .chain(paths(&listed.untracked))
-                .collect(),
-            None => dx_tree_digest::walk(&self.root, false, &[]),
+        let mut files: Vec<String> = if let Some(listed) = git.as_ref() {
+            paths(&listed.tracked)
+                .chain(paths(&listed.untracked).filter(written))
+                .collect()
+        } else {
+            let mut files = dx_tree_digest::walk(&self.root, false, &[]);
+            files.retain(written);
+            files
         };
         files.sort();
         let ignored = IgnoredDirs::read(&self.root)?;

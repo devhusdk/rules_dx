@@ -57,7 +57,7 @@ pub fn bound_config_files(scopes: &[String], workspace: &Path) -> Vec<String> {
     bound.extend(dx_generate::root_config_names().map(|name| format!("//:{name}")));
     files
         .into_iter()
-        .filter(|(_, label)| bound.contains(label))
+        .filter(|(scope, label)| bound.contains(label) || dx_generate::is_nested_config(scope))
         .map(|(scope, _)| scope.clone())
         .collect()
 }
@@ -738,14 +738,18 @@ mod tests {
     }
 
     #[test]
-    fn a_root_tool_config_is_bound() {
+    fn a_root_tool_config_and_a_nested_one_that_a_tool_reads_are_bound() {
         let scratch = dx_test_scratch::tempdir("dx-config-scope-root-");
         let root = scratch.path();
         workspace(root);
         write(root, "pkg/ruff.toml", "").unwrap();
+        write(root, "pkg/typos.toml", "").unwrap();
         assert_eq!(
-            bound_config_files(&strings(&["pkg/ruff.toml", "ruff.toml"]), root),
-            strings(&["ruff.toml"])
+            bound_config_files(
+                &strings(&["pkg/ruff.toml", "pkg/typos.toml", "ruff.toml"]),
+                root
+            ),
+            strings(&["pkg/ruff.toml", "ruff.toml"])
         );
     }
 

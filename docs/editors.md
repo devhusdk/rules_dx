@@ -73,6 +73,9 @@ The settings use the `.cache/dx/bin` links for `ruff.path`, `biome.lsp.bin`,
 `shellcheck.executablePath` and `clangd.path`. ruff, biome and shellcheck are
 only set when a selected language runs them.
 
+ruff and biome find their config themselves: the [root file](cli/commands/config.md#root-files) or
+the one in the nearest folder above the source file.
+
 ## VS Code extensions
 
 `dx init --apply` recommends one VS Code extension per language with files in

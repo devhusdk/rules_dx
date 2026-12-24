@@ -9,6 +9,7 @@ use dx_plan::resolve::QueryRunner;
 use dx_shipped_configs::SHIPPED_CONFIGS;
 
 use dx_exec_core::common::git_output;
+use dx_generate::GITIGNORE;
 
 const TOOL: &str = "dx";
 const DRIFT_RULE: &str = "dx/generated-drift";
@@ -44,6 +45,7 @@ pub(crate) fn findings(
             DX_DIR,
             LOCAL_DIR,
             BAZELRC,
+            GITIGNORE,
         ],
     ) else {
         return Vec::new();
@@ -63,7 +65,14 @@ pub(crate) fn findings(
     for path in &tracked {
         let Some(bytes) = planned.get(path) else {
             if rewritten.contains(path) {
-                found.push(drift(path, "is not rendered by the generator any more"));
+                found.push(drift(
+                    path,
+                    if path == GITIGNORE {
+                        "does not list the files dx makes"
+                    } else {
+                        "is not rendered by the generator any more"
+                    },
+                ));
             }
             continue;
         };
@@ -168,7 +177,7 @@ mod tests {
             dx_test_scratch::write(&root, "pkg/a.py", "").unwrap();
             dx_test_scratch::write(&root, ".gitignore", "/.cache/dx/\n").unwrap();
             let _unused2 = dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
-                dx_adopt::detected_families(&SourceTree::changing(&root))
+                dx_adopt::detected(&SourceTree::changing(&root))
             })
             .expect("sync");
             dx_test_git::init_main(repo, repo);
@@ -270,11 +279,21 @@ mod tests {
             &["commit", "--quiet", "-m", "edit"],
         ));
         let _unused10 = dx_generate::sync(root, SHIPPED_CONFIGS, &mut || {
-            dx_adopt::detected_families(&SourceTree::changing(root))
+            dx_adopt::detected(&SourceTree::changing(root))
         })
         .expect("hook");
         let want = vec![(Some(DRIFT_RULE.to_owned()), Some(PRESET.to_owned()))];
         assert_eq!(rules(root, &[PRESET.to_owned()]), want);
+    }
+
+    #[test]
+    fn an_ignore_list_the_hook_rewrote_is_drift() {
+        let scratch = committed();
+        let root = scratch.path();
+        dx_test_scratch::write(root, GITIGNORE, "/.cache/dx/\n").unwrap();
+        assert_eq!(rules(root, &[]), Vec::new());
+        let want = vec![(Some(DRIFT_RULE.to_owned()), Some(GITIGNORE.to_owned()))];
+        assert_eq!(rules(root, &[GITIGNORE.to_owned()]), want);
     }
 
     #[test]

@@ -104,7 +104,7 @@ def curated_defaults_unit_tests(name):
                     "| `ast_grep` | none | `*.yml` | none |",
                     "| `clippy` | `.clippy.toml`, `clippy.toml` | none | none |",
                     "| `eslint` | `eslint.config.mjs`, `eslint.config.js`, `eslint.config.cjs` | `*.js`, `*.mjs`, `*.cjs` | `eslint.config.mjs` |",
-                    "| `ruff` | `ruff.toml`, `.ruff.toml` | `*.toml` | `ruff.toml` |",
+                    "| `ruff` | `.ruff.toml`, `ruff.toml` | `*.toml` | `ruff.toml` |",
                     "| `tsc` | none | none | none |",
                 ],
             ),

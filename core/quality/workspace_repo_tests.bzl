@@ -3,7 +3,7 @@
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "config_candidates", "flag_tools", "normalized", "off_flags", "referenced_paths", "selected_tools", "workspace_build", "workspace_defs")
+load(":workspace_repo.bzl", "config_candidates", "flag_tools", "folder_files", "normalized", "off_flags", "owned_folders", "owned_root", "plain_json", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
 
 visibility(["//core/quality/tests"])
 
@@ -20,8 +20,20 @@ package(default_visibility = ["//visibility:public"])
 dx_tool_config(
     name = "ruff",
     src = "ruff.toml",
+    allow_generated = True,
     data = ["lint/base.toml"],
+    nested = {
+        "a/b.toml": "a,c",
+        "a/ruff.toml": "a",
+        "c/ruff.toml": "c",
+        "ruff_unbound_0": "c",
+    },
     tool = "ruff",
+)
+
+unbound_reference(
+    name = "ruff_unbound_0",
+    message = "no more",
 )
 
 dx_tool_config(
@@ -64,9 +76,24 @@ extend = "lint/base.toml"
 extend = "table.toml"
 """
 
+_NESTED = {
+    "a": tool_binding("a/ruff.toml", ["a/b.toml", "lint/base.toml"]),
+    "c": tool_binding("c/ruff.toml", ["a/b.toml"], ["no more"]),
+}
+
+_COMMENTED = """// "extends": "./no.json"
+{
+  /* a, } */
+  "$schema": "https://biomejs.dev/schema.json", // "x"
+  "quote": "a \\"// b",
+  "extends": ["./yes.json",],
+}
+"""
+
 def workspace_repo_unit_tests(name):
     ids = [tool.id for tool in TOOLS]
     configs = {tool.id: config_candidates(tool.config) for tool in TOOLS}
+    biome = [tool.config for tool in TOOLS if tool.id == "biome"][0]
     starlark_test(
         name = name,
         mode = "unit",
@@ -94,7 +121,7 @@ def workspace_repo_unit_tests(name):
             expect_equal(
                 "a tool binds root files of its own suffix, never a shared manifest",
                 [configs["ruff"], configs["clippy"]],
-                [["ruff.toml", ".ruff.toml"], []],
+                [[".ruff.toml", "ruff.toml"], []],
             ),
             expect_equal(
                 "TOML references count above the first table, outside comments",
@@ -121,6 +148,46 @@ def workspace_repo_unit_tests(name):
                 [["./configs/base.json"], ["configs/base.jsonc", "../up"], [], [], []],
             ),
             expect_equal(
+                "JSON configs may hold comments and trailing commas",
+                [referenced_paths("json:extends", _COMMENTED), json.decode(plain_json(_COMMENTED))["quote"]],
+                [["./yes.json"], "a \"// b"],
+            ),
+            expect_equal(
+                "biome takes a config below the root for a second root config unless it says otherwise",
+                [
+                    root_problem(biome, path, text) != ""
+                    for path, text in [
+                        ("web/biome.json", "{}"),
+                        ("web/biome.jsonc", "{\"root\": true, /* c */}"),
+                        ("web/biome.json", "{\"extends\": [\"../biome.json\"]}"),
+                        ("web/biome.json", "{\"root\": false}"),
+                        ("web/biome.json", "{\"extends\": \"//\"}"),
+                        ("web/biome.json", "not json"),
+                        ("web/.biome.json", "{}"),
+                    ]
+                ],
+                [True, True, True, False, False, False, False],
+            ),
+            expect_equal(
+                "a reference in a folder resolves from that folder",
+                [normalized(value, "a/b") for value in ["../ruff.toml", "c.toml", "../../../up.toml"]],
+                ["a/ruff.toml", "a/b/c.toml", None],
+            ),
+            expect_equal(
+                "the root and each folder take the name the tool prefers among the files of the user",
+                [
+                    owned_root(configs["ruff"], ["a/.ruff.toml", "ruff.toml"]),
+                    owned_root(configs["ruff"], ["a/ruff.toml"]),
+                    owned_folders(configs["ruff"], ["a/ruff.toml", "a/.ruff.toml", "b/c/ruff.toml", "biome.json", "ruff.toml"]),
+                ],
+                ["ruff.toml", None, {"a": "a/.ruff.toml", "b/c": "b/c/ruff.toml"}],
+            ),
+            expect_equal(
+                "a file bound for every folder is not bound per folder",
+                folder_files(_NESTED, ["lint/base.toml"]),
+                {"a/b.toml": ["a", "c"], "a/ruff.toml": ["a"], "c/ruff.toml": ["c"]},
+            ),
+            expect_equal(
                 "references resolve from the workspace root and never leave it",
                 [normalized(value) for value in ["./a//b/../c.toml", "a\\b.toml", "../up.toml", "/abs.toml", "C:/abs.toml", "."]],
                 ["a/c.toml", "a/b.toml", None, None, None, None],
@@ -128,7 +195,10 @@ def workspace_repo_unit_tests(name):
             expect_equal(
                 "the BUILD file binds each config with what it references, and with an error for what it cannot",
                 workspace_build(
-                    {"ruff": ("ruff.toml", ["lint/base.toml"], []), "vale": (".vale.ini", [], ["no \"styles\"", "no `more`"])},
+                    {
+                        "ruff": tool_binding("ruff.toml", ["lint/base.toml"], [], _NESTED),
+                        "vale": tool_binding(".vale.ini", [], ["no \"styles\"", "no `more`"]),
+                    },
                     {"disabled": ["shell"], "families": {"python": {"lint": ["ruff"]}}},
                     "clippy.toml",
                 ),
@@ -136,7 +206,7 @@ def workspace_repo_unit_tests(name):
             ),
             expect_equal(
                 "defs.bzl names the bound tools and the unused flags",
-                [line for line in workspace_defs({"ruff": ("ruff.toml", [], [])}, ["tool_trivy", "tool_ty"]).splitlines() if line.startswith("CONFIG_TOOLS") or "tool_" in line],
+                [line for line in workspace_defs({"ruff": tool_binding("ruff.toml")}, ["tool_trivy", "tool_ty"]).splitlines() if line.startswith("CONFIG_TOOLS") or "tool_" in line],
                 ["CONFIG_TOOLS = [\"ruff\"]", "    \"tool_trivy\",", "    \"tool_ty\","],
             ),
         ],

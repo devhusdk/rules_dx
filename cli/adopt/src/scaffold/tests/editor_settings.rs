@@ -72,34 +72,12 @@ fn a_bad_tag_is_an_error() {
     );
 }
 
-#[test]
-fn ruff_configuration_follows_the_root_file() {
-    let root = dx_test_scratch::tempdir("ruff-config");
-    fs::write(root.path().join("app.py"), "").expect("write");
-    let none = EditorTools::detect(&SourceTree::changing(root.path())).expect("detect");
-    assert_eq!(none.ruff_config, "");
-    let py: BTreeSet<String> = [".py".to_owned()].into();
-    let settings: Value = from_str(&render_editor_settings(&py, &none)).expect("json");
-    assert_eq!(
-        settings["ruff.configuration"],
-        "${workspaceFolder}/.cache/dx/config/ruff/base.toml"
-    );
-    fs::write(root.path().join("ruff.toml"), "").expect("write");
-    let tools = EditorTools::detect(&SourceTree::changing(root.path())).expect("detect");
-    assert_eq!(tools.ruff_config, "ruff.toml");
-    let settings_with: Value = from_str(&render_editor_settings(&py, &tools)).expect("json");
-    assert_eq!(
-        settings_with["ruff.configuration"],
-        "${workspaceFolder}/ruff.toml"
-    );
-}
-
 fn settings_of(extensions: &[&str], tools: &EditorTools) -> Value {
     from_str(&render_editor_settings(&tree(extensions), tools)).expect("json")
 }
 
 #[test]
-fn eslint_stylelint_and_biome_follow_root_files_or_the_base() {
+fn eslint_and_stylelint_follow_root_files_or_the_base() {
     let base = settings_of(&[".ts", ".css"], &EditorTools::default());
     assert_eq!(
         base["eslint.options"]["overrideConfigFile"],
@@ -109,9 +87,7 @@ fn eslint_stylelint_and_biome_follow_root_files_or_the_base() {
         base["stylelint.configFile"],
         "${workspaceFolder}/.cache/dx/config/stylelint/base.json"
     );
-    assert!(base.get("biome.configurationPath").is_none());
     let tools = EditorTools {
-        biome_config: "biome.json".to_owned(),
         eslint_config: "eslint.config.js".to_owned(),
         stylelint_config: ".stylelintrc.json".to_owned(),
         ..EditorTools::default()
@@ -125,12 +101,20 @@ fn eslint_stylelint_and_biome_follow_root_files_or_the_base() {
         root["stylelint.configFile"],
         "${workspaceFolder}/.stylelintrc.json"
     );
-    assert_eq!(
-        root["biome.configurationPath"],
-        "${workspaceFolder}/biome.json"
-    );
     let ts_only = settings_of(&[".ts"], &tools);
     assert!(ts_only.get("stylelint.configFile").is_none());
+}
+
+#[test]
+fn ruff_and_biome_find_their_config_themselves() {
+    let settings = settings_of(&[".py", ".ts"], &EditorTools::default());
+    let keys: Vec<&String> = settings
+        .as_object()
+        .expect("settings")
+        .keys()
+        .filter(|key| key.starts_with("ruff.") || key.starts_with("biome."))
+        .collect();
+    assert_eq!(keys, ["biome.lsp.bin", "ruff.path"]);
 }
 
 #[test]
@@ -153,7 +137,6 @@ fn deselected_tools_lose_their_keys_and_recommendations() {
             "files.watcherExclude",
             "python.analysis.extraPaths",
             "python.defaultInterpreterPath",
-            "ruff.configuration",
             "ruff.path",
             "search.exclude",
             "typescript.tsdk",

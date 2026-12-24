@@ -17,7 +17,12 @@ def native_config_impl(ctx, tool_id):
     config = ctx.file.src
     config_path = config.path if config else ""
     config_is_source = config.is_source if config else False
-    data = [struct(path = f.path, is_source = f.is_source) for f in ctx.files.data]
+    nested = [
+        struct(file = f, folders = folders.split(","))
+        for target, folders in ctx.attr.nested.items()
+        for f in target[DefaultInfo].files.to_list()
+    ]
+    data = [struct(path = f.path, is_source = f.is_source) for f in ctx.files.data + [entry.file for entry in nested]]
     err = native_config_error(tool_id, config_path, config_is_source, data, ctx.attr.allow_generated)
     if err != "":
         fail(err + " (in " + str(ctx.label) + ")")
@@ -27,6 +32,7 @@ def native_config_impl(ctx, tool_id):
         DxNativeConfigInfo(
             closure = closure,
             config = config,
+            nested = nested,
             tool_id = tool_id,
         ),
     ]
@@ -40,6 +46,10 @@ NATIVE_CONFIG_ATTRS = {
         doc = "Extra files the tool reads alongside its config.",
         allow_files = True,
         default = [],
+    ),
+    "nested": attr.label_keyed_string_dict(
+        doc = "Configs in folders below src and the files they name, each with the comma-separated folders whose sources need it.",
+        allow_files = True,
     ),
     "src": attr.label(
         doc = "Config file the tool reads, normally a checked-in source.",

@@ -356,9 +356,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     if generate_code != 0i32 {
         return generate_code;
     }
-    match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
-        dx_adopt::detected_families(&tree)
-    }) {
+    match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || dx_adopt::detected(&tree)) {
         Ok(_) => 0,
         Err(error) => {
             dx_output::write_stderr(

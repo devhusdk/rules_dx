@@ -383,13 +383,14 @@ fn ruff(fix: &FixInput<'_>) -> Result<Invocation, RunnerError> {
         ..
     } = *fix.check;
     let cwd_rel = RealBackend::cwd_rel("ruff", tool.config_rel.as_deref());
+    let ruff_config = super::python::ruff_config(tool, config);
     Ok(if fix.formats() {
-        commands::ruff_format_fix(&tool.binary, refs, config, Some(dirs), &cwd_rel)
+        commands::ruff_format_fix(&tool.binary, refs, ruff_config, Some(dirs), &cwd_rel)
     } else {
         commands::ruff_fix(
             &tool.binary,
             refs,
-            config,
+            ruff_config,
             Some(dirs),
             &cwd_rel,
             fix.unsafe_fixes,

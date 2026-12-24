@@ -1,0 +1,28 @@
+Upstream: none (rules_dx only: rules_dx owns the autoconf toolchain type and registers its toolchain through //cc/private/toolchain/autoconf)
+Why: rules_cc_autoconf does not register its gnulib toolchain, and its toolchain type is an alias to `@rules_dx//cc/private/toolchain/autoconf`, which registers that toolchain, so a build without an autoconf check does not fetch rules_cc_autoconf for toolchain resolution. Stays rules_dx only: the toolchain type aliases to rules_dx, which registers the toolchain
+
+--- a/autoconf/BUILD.bazel
++++ b/autoconf/BUILD.bazel
+@@ -1,7 +1,8 @@
+ load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+ 
+-toolchain_type(
++alias(
+     name = "toolchain_type",
++    actual = "@@//cc/private/toolchain/autoconf:toolchain_type",
+     visibility = ["//visibility:public"],
+ )
+ 
+--- a/MODULE.bazel
++++ b/MODULE.bazel
+@@ -29,10 +29,6 @@
+ )
+ 
+ register_toolchains(
+-    "//gnulib/toolchain",
+-)
+-
+-register_toolchains(
+     "//autoconf/tests/gnu:autotools_toolchain",
+     dev_dependency = True,
+ )

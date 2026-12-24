@@ -1,6 +1,6 @@
 """A test that runs a prebuilt executable and carries the dx test_cpu and resource tags."""
 
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:wrapper.bzl", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_pick_kwargs", "dx_test_forward_kwargs")
 
 visibility(["//..."])
@@ -42,6 +42,7 @@ def native_test_rule(llvm_cov = None, llvm_profdata = None):
             upstream_aspects = [dx_data_coverage_aspect],
             upstream_allow_files = True,
             coverage_providers = _native_test_coverage,
+            coverage_tools = dx_native_coverage_tools(),
             toolchains = dx_native_coverage_toolchains(),
         ),
     )

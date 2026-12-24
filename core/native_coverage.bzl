@@ -1,5 +1,6 @@
 """Native (C/C++/LLVM) coverage collection for wrapper rules."""
 
+load(":coverage_tools.bzl", "coverage_tool")
 load(":platform_key.bzl", "exe_name", "macos_os_attr", "target_is_macos")
 load(":wrapper.bzl", "DxDataCoverageInfo", "dx_data_coverage_info", "dx_forwarded_run_environment")
 
@@ -39,26 +40,15 @@ def dx_toolchain_tool(cc_toolchain, basename):
     return dx_toolchain_tools(cc_toolchain, [basename]).get(basename)
 
 def dx_native_coverage_attrs():
-    """Returns the attributes native (C/C++/LLVM) coverage collection needs. Bazel itself runs the tool of an attribute named _collect_cc_coverage, without the collect_native argument and also for a test without native code."""
+    """Returns the attributes native (C/C++/LLVM) coverage collection needs besides dx_native_coverage_tools()."""
+    return {"_macos": macos_os_attr()}
+
+def dx_native_coverage_tools():
+    """Returns the coverage tools native (C/C++/LLVM) coverage collection needs. Bazel itself runs the tool of an attribute named _collect_cc_coverage, without the collect_native argument and also for a test without native code."""
     return {
-        "_collect_native": attr.label(
-            default = Label("@dx_prebuilt//dx:collect_native"),
-            executable = True,
-            cfg = config.exec(exec_group = "test"),
-        ),
-        "_macos": macos_os_attr(),
-        "_llvm_cov": attr.label(
-            default = Label("@llvm//tools:llvm-cov"),
-            executable = True,
-            allow_files = True,
-            cfg = config.exec(exec_group = "test"),
-        ),
-        "_llvm_profdata": attr.label(
-            default = Label("@llvm//tools:llvm-profdata"),
-            executable = True,
-            allow_files = True,
-            cfg = config.exec(exec_group = "test"),
-        ),
+        "collect_native": coverage_tool(Label("@dx_prebuilt//dx:collect_native"), cfg = config.exec(exec_group = "test")),
+        "llvm_cov": coverage_tool(Label("@llvm//tools:llvm-cov"), allow_files = True, cfg = config.exec(exec_group = "test")),
+        "llvm_profdata": coverage_tool(Label("@llvm//tools:llvm-profdata"), allow_files = True, cfg = config.exec(exec_group = "test")),
     }
 
 def dx_gcov_tool(cc_toolchain):
@@ -83,7 +73,7 @@ def dx_profile_tools_conflict(profiled):
 
 def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_profdata = None, tool_runfiles = None, data = None, test_binary = False):
     """Returns coverage providers that collect native LLVM or gcov coverage, over the data targets too when data is set, and over the test binary when test_binary is set or nothing lists objects."""
-    collector = ctx.executable._collect_native
+    collector = ctx.executable.collect_native
     cc_toolchain = _cc_toolchain(ctx)
     gcov_tool = None
     cc_cov = None
@@ -101,8 +91,8 @@ def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_p
         if macos and toolchain_cov and toolchain_profdata:
             cc_cov = toolchain_cov
             cc_profdata = toolchain_profdata
-        llvm_cov = llvm_cov or (None if macos else toolchain_cov) or ctx.executable._llvm_cov
-        llvm_profdata = llvm_profdata or (None if macos else toolchain_profdata) or ctx.executable._llvm_profdata
+        llvm_cov = llvm_cov or (None if macos else toolchain_cov) or ctx.executable.llvm_cov
+        llvm_profdata = llvm_profdata or (None if macos else toolchain_profdata) or ctx.executable.llvm_profdata
         metadata = [collector, llvm_cov, llvm_profdata] + ([cc_cov, cc_profdata] if cc_cov else [])
     infos = [upstream[DxDataCoverageInfo]] if DxDataCoverageInfo in upstream else []
     if data != None:

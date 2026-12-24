@@ -22,12 +22,15 @@ use crate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 
 pub type ShippedConfigs<'configs> = &'configs [(&'configs str, &'configs str)];
 
+pub const GITLAB_CI: &str = ".gitlab-ci.yml";
+
 const CLIPPY_FILES: [&str; 2] = [".clippy.toml", "clippy.toml"];
 
 #[derive(Debug)]
 pub struct Inputs {
     pub configs: BTreeSet<String>,
     pub families: BTreeSet<String>,
+    pub gitlab: bool,
     pub repo: String,
     pub settings: Settings,
 }
@@ -66,6 +69,16 @@ impl<'configs> Tool<'configs> {
                 })?,
         };
         Ok(Self { config, shipped })
+    }
+}
+
+#[must_use]
+#[inline]
+pub const fn generated_attributes(gitlab: bool) -> &'static str {
+    if gitlab {
+        "linguist-generated=true gitlab-generated"
+    } else {
+        "linguist-generated=true"
     }
 }
 
@@ -177,11 +190,26 @@ pub fn render(
         .iter()
         .filter_map(|tool| Some((base_path(tool.config)?, tool.shipped.as_bytes().to_vec())))
         .collect();
-    let _unused1 = out.insert(
-        dx_preset::PRESET_FILE.to_owned(),
-        bazelrc(inputs, &detected, &tools).into_bytes(),
-    );
+    out.extend([
+        (
+            dx_preset::PRESET_FILE.to_owned(),
+            bazelrc(inputs, &detected, &tools).into_bytes(),
+        ),
+        (
+            state::ATTRIBUTES.to_owned(),
+            gitattributes(inputs.gitlab).into_bytes(),
+        ),
+    ]);
     Ok(out)
+}
+
+fn gitattributes(gitlab: bool) -> String {
+    let attributes = generated_attributes(gitlab);
+    state::RENDERED
+        .iter()
+        .filter_map(|path| path.strip_prefix(state::DX_DIR))
+        .flat_map(|pattern| [pattern, " ", attributes, "\n"])
+        .collect()
 }
 
 fn bazelrc(inputs: &Inputs, detected: &BTreeSet<String>, tools: &[Tool<'_>]) -> String {

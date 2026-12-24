@@ -158,6 +158,28 @@ pub fn tag(root: &Path, sandbox: &Path, name: &str) {
     drop(git_ok(root, sandbox, &["tag", name]));
 }
 
+#[inline]
+#[must_use]
+pub fn paths_with_attribute(
+    root: &Path,
+    attribute: &str,
+    value: &str,
+    paths: &[&str],
+) -> Vec<String> {
+    init_main(root, root);
+    let mut args = vec!["check-attr", "-z", attribute, "--"];
+    args.extend(paths);
+    let output = git_ok(root, root, &args);
+    let fields: Vec<&str> = output.split('\0').collect();
+    fields
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .filter(|[_, _, found]| *found == value)
+        .map(|[path, _, _]| (*path).to_owned())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

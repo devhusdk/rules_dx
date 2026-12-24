@@ -80,6 +80,7 @@ rust_library(
     rustc_env_files = ["//rust:build_script_cc_env_rustc_env"],
     visibility = VIS_CLI + [
         "//.devcontainer:__pkg__",
+        "//core/modules:__pkg__",
         "//core/quality:__pkg__",
         "//core/quality/tests:__pkg__",
         "//deploy/private/release:__pkg__",

@@ -22,7 +22,7 @@ use crate::scaffold::workflow::CiProvider;
 use crate::scaffold::workflow::render_consumer_caller;
 use crate::source_tree::empty_configs;
 use dx_module_bazel::IgnoredDirs;
-use dx_path::state::{DX_DIR, LOCAL_DIR, PRESET};
+use dx_path::state::{DX_DIR, LOCAL_DIR};
 #[cfg(unix)]
 use dx_testing::CommandExt as _;
 use serde_json::{Value, from_str};
@@ -255,33 +255,20 @@ fn gitattributes_is_written_once() {
     scratch.close().expect("cleanup");
 }
 
-fn with_attribute(attributes: &str, attribute: &str, paths: &[&str]) -> Vec<String> {
+fn with_attribute(attributes: &str, attribute: &str, value: &str, paths: &[&str]) -> Vec<String> {
     let scratch = dx_test_scratch::tempdir("dx-adopt-attributes-");
-    let root = scratch.path();
-    fs::write(root.join(".gitattributes"), attributes).expect("attributes");
-    dx_test_git::init_main(root, root);
-    let mut args = vec!["check-attr", "-z", attribute, "--"];
-    args.extend(paths);
-    let output = dx_test_git::git_ok(root, root, &args);
-    let fields: Vec<&str> = output.split('\0').collect();
-    fields
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .filter(|[_, _, value]| matches!(*value, "set" | "true"))
-        .map(|[path, _, _]| (*path).to_owned())
-        .collect()
+    dx_testing::write(&scratch.path().join(".gitattributes"), attributes);
+    dx_test_git::paths_with_attribute(scratch.path(), attribute, value, paths)
 }
 
 #[test]
 fn scaffolded_attributes_mark_only_generated_files() {
     let generated = [
-        PRESET,
         "MODULE.bazel.lock",
         "services/api/uv.lock",
+        "services/api/poetry.lock",
         "infra/.terraform.lock.hcl",
         "third_party/ocaml/app.opam.locked",
-        "third_party/rules_dx/BUILD.bazel",
     ];
     let by_hand = [
         ".bazelrc",
@@ -304,11 +291,11 @@ fn scaffolded_attributes_mark_only_generated_files() {
             .expect("gitattributes")
             .content;
         assert_eq!(
-            with_attribute(attributes, "linguist-generated", &paths),
+            with_attribute(attributes, "linguist-generated", "true", &paths),
             generated
         );
         assert_eq!(
-            with_attribute(attributes, "gitlab-generated", &paths),
+            with_attribute(attributes, "gitlab-generated", "set", &paths),
             gitlab
         );
     }
@@ -320,14 +307,12 @@ fn rules_dx_marks_its_own_lock_files() {
         fs::read_to_string(dx_testing::env_file("DX_GITATTRIBUTES")).expect("attributes");
     let names: Vec<String> = generated_patterns()
         .iter()
-        .filter(|pattern| !pattern.starts_with('/'))
         .map(|pattern| pattern.replace('*', "app"))
         .collect();
-    let mut generated = vec![PRESET];
-    generated.extend(names.iter().map(String::as_str));
+    let generated: Vec<&str> = names.iter().map(String::as_str).collect();
     let paths = [generated.as_slice(), &[".bazelrc", "MODULE.bazel"]].concat();
     assert_eq!(
-        with_attribute(&attributes, "linguist-generated", &paths),
+        with_attribute(&attributes, "linguist-generated", "true", &paths),
         generated
     );
 }

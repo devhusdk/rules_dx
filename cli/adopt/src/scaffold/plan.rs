@@ -1,8 +1,7 @@
 use super::editor::{EditorTools, render_editor_recommendations, render_editor_settings};
 use super::workflow::{
-    CONSUMER_WORKFLOW_PATH, CiProvider, DEFAULT_BRANCH_FALLBACK, GITLAB_CI_PATH,
-    RELEASE_WORKFLOW_PATH, detect_default_branch, render_consumer_caller_for, render_gitlab_caller,
-    render_release_caller,
+    CONSUMER_WORKFLOW_PATH, CiProvider, DEFAULT_BRANCH_FALLBACK, RELEASE_WORKFLOW_PATH,
+    detect_default_branch, render_consumer_caller_for, render_gitlab_caller, render_release_caller,
 };
 use super::{FileKind, ScaffoldFile, with_header};
 use crate::AdoptError;
@@ -10,8 +9,9 @@ use crate::Ownership;
 use crate::SourceTree;
 use crate::build_output::BAZEL_LOCK;
 use crate::families;
-use crate::user_patches;
 use alloc::collections::BTreeSet;
+use core::iter;
+use dx_generate::{GITLAB_CI, generated_attributes};
 use dx_module_bazel::REPO_BAZEL;
 use dx_path::state;
 use dx_preset::PRESET_BAZEL_PIN;
@@ -63,20 +63,14 @@ pub(crate) fn devcontainer_json() -> String {
     )
 }
 
-pub(super) fn generated_patterns() -> Vec<String> {
-    let dirs = [state::DX_DIR, user_patches::DIR].map(|dir| format!("/{dir}/**"));
-    let locks = dx_ecosystems::managed_locks();
-    dirs.into_iter()
-        .chain([BAZEL_LOCK.to_owned()])
-        .chain(locks.into_iter().map(str::to_owned))
+pub(super) fn generated_patterns() -> Vec<&'static str> {
+    iter::once(BAZEL_LOCK)
+        .chain(dx_ecosystems::supported_locks())
         .collect()
 }
 
 fn gitattributes_content(provider: CiProvider) -> String {
-    let attributes = match provider {
-        CiProvider::Gitlab => "linguist-generated=true gitlab-generated",
-        CiProvider::Github | CiProvider::None => "linguist-generated=true",
-    };
+    let attributes = generated_attributes(provider == CiProvider::Gitlab);
     let generated = generated_patterns()
         .iter()
         .flat_map(|pattern| [pattern, " ", attributes, "\n"])
@@ -235,7 +229,7 @@ pub(super) fn plan_init_files_full(
         CiProvider::Gitlab => files.push(ScaffoldFile {
             content: render_gitlab_caller(),
             kind: FileKind::GitlabPin,
-            path: GITLAB_CI_PATH.to_owned(),
+            path: GITLAB_CI.to_owned(),
         }),
         CiProvider::None => {}
     }

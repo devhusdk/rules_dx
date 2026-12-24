@@ -41,7 +41,7 @@ The wrapped command and its scopes, resolved again on each iteration. Only `buil
 
 ## Behavior
 
-- dx ignores changes under `.cache/dx/`, `.dx/bazelrc`, `.git/`, and `bazel-*` in the workspace, and the wrapped command's `--report` files. Edits to `BUILD` and `MODULE.bazel` files rerun the command.
+- dx ignores changes under `.cache/dx/`, the files dx writes in `.dx/`, `.git/`, and `bazel-*` in the workspace, and the wrapped command's `--report` files. Edits to `BUILD` and `MODULE.bazel` files rerun the command.
 - Changes made during a run queue one more iteration, except under `run`. Iterations never overlap. A failing command does not stop the watch.
 - `watch run` restarts the app on each change. The old app and its children get `SIGTERM`, then are killed after 10 seconds. The app gets no stdin. An app that exits on its own is relaunched on the next change.
 - If nothing arrives for 30 s but `git status` shows a change, watch prints one line suggesting `--poll`. Network mounts and containers often miss inotify events.

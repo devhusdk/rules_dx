@@ -115,7 +115,7 @@ fn writes_the_include_and_the_patches_once() {
     );
     assert_eq!(module_text(&plan), INCLUDING);
     assert_eq!(edited(&plan, INCLUDE), FOO_INCLUDE);
-    assert_eq!(plan.edits[0].new, "* -text\n");
+    assert_eq!(plan.edits[0].new, "* -text linguist-generated=true\n");
     assert_eq!(
         plan.edits[1].new,
         "# Managed by dx generate; it rewrites this directory.\n\nexports_files([\"foo.fix.patch\"])\n"

@@ -1,12 +1,16 @@
 use console::{Key, Style, Term, measure_text_width, truncate_str};
+use dx_os_sys::keyboard;
 use dx_process_core::interrupted;
 use std::io;
 use std::io::{ErrorKind, IsTerminal as _};
 
 const END_OF_INPUT: char = '\u{4}';
 
+type Reading<Answer> = Result<(Answer, String), String>;
+
 pub(crate) trait Screen {
     fn columns(&self) -> usize;
+    fn discard_typed(&mut self) -> io::Result<()>;
     fn erase_line(&mut self) -> io::Result<()>;
     fn erase_lines_above(&mut self, count: usize) -> io::Result<()>;
     fn read_key(&mut self) -> io::Result<Key>;
@@ -17,6 +21,10 @@ pub(crate) trait Screen {
 impl Screen for Term {
     fn columns(&self) -> usize {
         usize::from(self.size().1)
+    }
+
+    fn discard_typed(&mut self) -> io::Result<()> {
+        keyboard::discard_typed(io::stdin())
     }
 
     fn erase_line(&mut self) -> io::Result<()> {
@@ -49,7 +57,7 @@ impl Screen for Term {
 }
 
 pub(crate) fn on_a_terminal() -> bool {
-    io::stdin().is_terminal()
+    keyboard::is_keyboard(io::stdin())
         && io::stdout().is_terminal()
         && io::stderr().is_terminal()
         && !console::is_dumb()
@@ -98,30 +106,26 @@ impl<'screen> Prompt<'screen> {
         }
     }
 
-    fn key_after_text(&mut self) -> io::Result<Key> {
-        match self.key() {
-            Ok(key) => Ok(key),
-            Err(error) => {
-                self.screen.write("\n")?;
-                Err(error)
-            }
-        }
-    }
-
-    pub(crate) fn confirm(&mut self, question: &str, default: bool) -> io::Result<bool> {
-        let keys = if default { "[Y/n]" } else { "[y/N]" };
-        let asked = self.paint(Style::new().bold(), question);
-        self.screen.write(&format!("{asked} {keys} "))?;
-        let answer = loop {
-            match self.key_after_text()? {
-                Key::Char('y' | 'Y') => break true,
-                Key::Char('n' | 'N') => break false,
-                Key::Enter => break default,
-                _ => {}
-            }
+    pub(crate) fn confirm(&mut self, question: &str, default: Option<bool>) -> io::Result<bool> {
+        let keys = match default {
+            Some(true) => "[Y/n]",
+            Some(false) => "[y/N]",
+            None => "[y/n]",
         };
-        self.screen.write(if answer { "yes\n" } else { "no\n" })?;
-        Ok(answer)
+        let asked = format!("{} {keys}\n", self.paint(Style::new().bold(), question));
+        self.typed(&asked, &|typed| {
+            let answer = match typed.to_lowercase().as_str() {
+                "" => default,
+                "y" | "yes" => Some(true),
+                "n" | "no" => Some(false),
+                _ => None,
+            };
+            match answer {
+                Some(true) => Ok((true, "yes".to_owned())),
+                Some(false) => Ok((false, "no".to_owned())),
+                None => Err("type y or n, then press Enter".to_owned()),
+            }
+        })
     }
 
     pub(crate) fn line(
@@ -130,9 +134,37 @@ impl<'screen> Prompt<'screen> {
         default: &str,
         check: &dyn Fn(&str) -> Result<(), String>,
     ) -> io::Result<String> {
-        let asked = self.paint(Style::new().bold(), question);
-        self.screen
-            .write(&format!("{asked}\n(Enter keeps {default})\n"))?;
+        let bold = self.paint(Style::new().bold(), question);
+        self.typed(&format!("{bold}\n(Enter keeps {default})\n"), &|typed| {
+            let answer = if typed.is_empty() { default } else { typed };
+            check(answer).map(|()| (answer.to_owned(), answer.to_owned()))
+        })
+    }
+
+    fn typed<Answer>(
+        &mut self,
+        asked: &str,
+        read: &dyn Fn(&str) -> Reading<Answer>,
+    ) -> io::Result<Answer> {
+        self.screen.discard_typed()?;
+        self.screen.write(asked)?;
+        loop {
+            let row = self.typed_row()?;
+            match read(row.trim()) {
+                Ok((answer, shown)) => {
+                    self.screen.erase_line()?;
+                    self.screen.write(&format!("  {shown}\n"))?;
+                    return Ok(answer);
+                }
+                Err(problem) => {
+                    self.screen.discard_typed()?;
+                    self.screen.write(&format!("\n  {problem}\n"))?;
+                }
+            }
+        }
+    }
+
+    fn typed_row(&mut self) -> io::Result<String> {
         let mut typed = String::new();
         loop {
             let room = self.screen.columns().saturating_sub(4);
@@ -144,25 +176,15 @@ impl<'screen> Prompt<'screen> {
             }
             self.screen.erase_line()?;
             self.screen.write(&format!("> {seen}"))?;
-            match self.key_after_text()? {
-                Key::Enter => {
-                    let answer = if typed.trim().is_empty() {
-                        default
-                    } else {
-                        typed.trim()
-                    };
+            match self.key() {
+                Ok(Key::Enter) => return Ok(typed),
+                Ok(Key::Backspace) => drop(typed.pop()),
+                Ok(Key::Char(letter)) if !letter.is_control() => typed.push(letter),
+                Ok(_) => {}
+                Err(error) => {
                     self.screen.write("\n")?;
-                    match check(answer) {
-                        Ok(()) => return Ok(answer.to_owned()),
-                        Err(problem) => {
-                            self.screen.write(&format!("  {problem}\n"))?;
-                            typed.clear();
-                        }
-                    }
+                    return Err(error);
                 }
-                Key::Backspace => drop(typed.pop()),
-                Key::Char(letter) if !letter.is_control() => typed.push(letter),
-                _ => {}
             }
         }
     }
@@ -210,6 +232,7 @@ impl<'screen> Prompt<'screen> {
         marks: Option<&mut Vec<bool>>,
     ) -> io::Result<()> {
         let asked = self.paint(Style::new().bold(), question);
+        self.screen.discard_typed()?;
         self.screen.write(&format!("{asked}\n"))?;
         self.screen.show_cursor(false)?;
         let picked = self.pick_rows(labels, cursor, marks);

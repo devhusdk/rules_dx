@@ -1,10 +1,14 @@
 use super::{Questions, asks};
 use crate::prompt::Prompt;
-use crate::prompt::tests::Script;
-use crate::test_support::{adopt, invocation, run, run_shipped};
+use crate::prompt::tests::{Script, typed};
+use crate::test_support::{
+    BAZEL_PIN, BAZELISK, Bazels, PATCHES, STALE_BAZEL, adopt, invocation, run, run_bazels,
+};
 use alloc::collections::BTreeSet;
 use console::Key;
 use dx_plan::args::{Agent, Ci, Invocation};
+use dx_process::root_lock::ROOT_LOCK;
+use dx_worktree::setup;
 use std::fs;
 use std::path::Path;
 
@@ -25,10 +29,10 @@ impl Asked {
         }
     }
 
-    fn created(&self) -> BTreeSet<&str> {
+    fn listed(&self, label: &str) -> BTreeSet<&str> {
         self.screen
             .shown
-            .split("\nCreate ")
+            .split(&format!("\n{label} "))
             .nth(1)
             .unwrap_or_default()
             .lines()
@@ -43,11 +47,15 @@ impl Asked {
 }
 
 fn ask_on(platform: &str, words: &[&str], root: &Path, keys: &[Key]) -> Asked {
-    let mut screen = Script::new(keys);
+    ask_with(platform, words, root, Script::new(keys))
+}
+
+fn ask_with(platform: &str, words: &[&str], root: &Path, mut screen: Script) -> Asked {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let chosen = Questions {
         err: &mut err,
         out: &mut out,
+        patches: PATCHES,
         platform: Some(platform),
         prompt: Prompt::new(&mut screen, false),
         workspace: root,
@@ -70,6 +78,10 @@ fn is_empty(root: &Path) -> bool {
 
 fn enters(count: usize) -> Vec<Key> {
     vec![Key::Enter; count]
+}
+
+fn enters_then_yes(count: usize) -> Vec<Key> {
+    [enters(count), typed("y")].concat()
 }
 
 #[test]
@@ -96,14 +108,8 @@ fn only_a_text_check_at_a_terminal_outside_ci_asks() {
 fn the_choices_write_what_the_same_flags_write() {
     let scratch = dx_test_scratch::tempdir("dx-init-ask-");
     let root = scratch.path();
-    let keys = [
-        Key::Char(' '),
-        Key::Enter,
-        Key::ArrowDown,
-        Key::Enter,
-        Key::Char('n'),
-        Key::Char('y'),
-    ];
+    let picks = vec![Key::Char(' '), Key::Enter, Key::ArrowDown, Key::Enter];
+    let keys = [picks, typed("n"), typed("y")].concat();
     let asked = ask(&["init"], root, &keys);
     let chosen = asked.chosen();
     assert!(is_empty(root), "questions wrote files");
@@ -119,41 +125,152 @@ fn the_choices_write_what_the_same_flags_write() {
         .expect("command");
     let words: Vec<&str> = command.split(' ').collect();
     let flags = dx_test_scratch::tempdir("dx-init-flags-");
-    let (flag_code, flag_out, flag_err) = run_shipped(&invocation(&words), flags.path());
-    let (code, out, err) = run_shipped(chosen, root);
+    let (flag_code, flag_out, flag_err) = run(&invocation(&words), flags.path());
+    let (code, out, err) = run(chosen, root);
     assert_eq!((code, flag_code), (0i32, 0i32), "{err}{flag_err}");
     assert_eq!(out, flag_out);
     assert!(root.join(".claude/settings.json").is_file());
     assert!(root.join(".gitlab-ci.yml").is_file());
     assert!(!root.join(".github/workflows/ci.yml").exists());
-    let patches = asked
-        .screen
-        .shown
-        .lines()
-        .find_map(|line| line.strip_prefix("Also writes the rules_dx patches in "))
-        .and_then(|line| line.strip_suffix('.'))
-        .expect("patch directory");
-    let (under_patches, wrote): (BTreeSet<&str>, BTreeSet<&str>) = out
-        .lines()
-        .filter_map(|line| line.strip_prefix("wrote "))
-        .partition(|path| Path::new(path).starts_with(patches));
-    assert_ne!(under_patches, BTreeSet::new());
-    assert_eq!(asked.created(), wrote);
+}
+
+type Case<'text> = (
+    &'text str,
+    &'text [(&'text str, &'text str)],
+    &'text [&'text str],
+    &'text [&'text str],
+);
+
+#[test]
+fn the_summary_lists_exactly_the_files_that_the_write_touches() {
+    let module = format!(
+        "bazel_dep(name = \"rules_dx\", version = \"{}\")\n",
+        dx_adopt::MODULE_VERSION
+    );
+    let allow_only = {
+        let mut settings: serde_json::Value =
+            serde_json::from_str(&setup::settings_text(&setup::CLAUDE)).expect("settings");
+        let _allowed = settings
+            .as_object_mut()
+            .and_then(|object| object.remove("permissions"));
+        settings.to_string()
+    };
+    let module = module.as_str();
+    let cases: [Case<'_>; 7] = [
+        ("fresh", &[], &[], &[]),
+        (
+            "module",
+            &[("MODULE.bazel", module)],
+            &["MODULE.bazel"],
+            &[],
+        ),
+        (
+            "hub",
+            &[
+                ("MODULE.bazel", "module(name = \"app\")\n"),
+                ("Cargo.toml", "[package]\nname = \"app\"\n"),
+                ("Cargo.lock", "version = 4\n"),
+            ],
+            &["MODULE.bazel"],
+            &[],
+        ),
+        (
+            "hooks",
+            &[
+                (".codex/hooks.json", "{}\n"),
+                (".gemini/settings.json", "[]\n"),
+            ],
+            &[".codex/hooks.json"],
+            &[],
+        ),
+        (
+            "allow",
+            &[(".claude/settings.json", &allow_only)],
+            &[".claude/settings.json"],
+            &[],
+        ),
+        (
+            "stale",
+            &[
+                ("MODULE.bazel", module),
+                (".dx/old/stale.toml", "old\n"),
+                ("third_party/rules_dx/old.patch", "old\n"),
+                ("third_party/rules_dx/BUILD.bazel", "old\n"),
+            ],
+            &["MODULE.bazel", "third_party/rules_dx/BUILD.bazel"],
+            &[".dx/old/stale.toml", "third_party/rules_dx/old.patch"],
+        ),
+        (
+            "pin",
+            &[
+                ("MODULE.bazel", module),
+                (BAZEL_PIN, STALE_BAZEL),
+                (ROOT_LOCK, "{}\n"),
+            ],
+            &["MODULE.bazel", BAZEL_PIN, ROOT_LOCK],
+            &[],
+        ),
+    ];
+    for (case, files, changed, removed) in cases {
+        for dir in ["", "demo"] {
+            let scratch = dx_test_scratch::tempdir("dx-init-ask-summary-");
+            let root = scratch.path();
+            for (path, text) in files {
+                dx_testing::write(&root.join(dir).join(path), text);
+            }
+            let mut words = vec!["init", "--ci=none", "--no-generate"];
+            if !dir.is_empty() {
+                words.push(dir);
+            }
+            let asks_for_dir = dir.is_empty()
+                && !files.is_empty()
+                && files.iter().all(|file| file.0 != "MODULE.bazel");
+            let keys = enters_then_yes(1 + usize::from(asks_for_dir));
+            let asked = ask(&words, root, &keys);
+            let shown = |label: &str| asked.listed(label);
+            assert_eq!(shown("Change"), changed.iter().copied().collect(), "{case}");
+            assert_eq!(shown("Delete"), removed.iter().copied().collect(), "{case}");
+            assert!(shown("Create").is_disjoint(&shown("Change")), "{case}");
+
+            let (code, out, err) = run_bazels(asked.chosen(), root, &Bazels::only(BAZELISK));
+            assert_eq!(code, 0i32, "{case}: {err}");
+            let below = |verb: &str| -> BTreeSet<String> {
+                out.lines()
+                    .filter_map(|line| line.strip_prefix(verb))
+                    .map(|path| {
+                        path.strip_prefix(&format!("{dir}/"))
+                            .unwrap_or(path)
+                            .to_owned()
+                    })
+                    .collect()
+            };
+            let owned = |labels: &[&str]| -> BTreeSet<String> {
+                let paths = labels.iter().flat_map(|label| shown(label));
+                paths.map(str::to_owned).collect()
+            };
+            assert_eq!(
+                owned(&["Create", "Change"]),
+                below("wrote "),
+                "{case}: {err}"
+            );
+            assert_eq!(owned(&["Delete"]), below("removed "), "{case}");
+        }
+    }
 }
 
 #[test]
 fn a_flag_answers_its_question() {
     for (words, questions) in [
-        (&["init"][..], 4),
-        (&["init", "--agents=codex"], 3),
-        (&["init", "--ci=none"], 3),
-        (&["init", "--no-generate"], 3),
-        (&["init", "--agents=codex", "--ci=none", "--no-generate"], 1),
+        (&["init"][..], 3),
+        (&["init", "--agents=codex"], 2),
+        (&["init", "--ci=none"], 2),
+        (&["init", "--no-generate"], 2),
+        (&["init", "--agents=codex", "--ci=none", "--no-generate"], 0),
     ] {
         let scratch = dx_test_scratch::tempdir("dx-init-ask-flag-");
-        let asked = ask(words, scratch.path(), &enters(9));
+        let asked = ask(words, scratch.path(), &enters_then_yes(questions));
         assert!(asked.chosen().applies());
-        assert_eq!(asked.screen.reads, questions, "{words:?}");
+        assert_eq!(asked.screen.unread(), 0, "{words:?}");
     }
 }
 
@@ -164,7 +281,7 @@ fn existing_files_preselect_their_choice() {
     fs::write(root.join("CLAUDE.md"), "# Notes\n").expect("claude");
     fs::write(root.join(".gitlab-ci.yml"), "stages: []\n").expect("gitlab");
     fs::write(root.join("MODULE.bazel"), "module(name = \"app\")\n").expect("module");
-    let asked = ask(&["init"], root, &enters(4));
+    let asked = ask(&["init"], root, &enters_then_yes(3));
     assert_eq!(asked.chosen().agents, [Agent::Claude]);
     assert_eq!(asked.chosen().ci, Some(Ci::Gitlab));
 }
@@ -188,11 +305,24 @@ fn cancelling_any_question_writes_nothing_and_exits_130() {
 #[test]
 fn no_at_the_end_writes_nothing() {
     let scratch = dx_test_scratch::tempdir("dx-init-ask-no-");
-    let mut keys = enters(3);
-    keys.push(Key::Char('n'));
+    let keys = [enters(3), typed("no")].concat();
     let asked = ask(&["init"], scratch.path(), &keys);
     assert_eq!(asked.exit(), 1i32);
     assert!(is_empty(scratch.path()));
+}
+
+#[test]
+fn writing_needs_a_yes_typed_after_the_summary() {
+    let scratch = dx_test_scratch::tempdir("dx-init-ask-early-");
+    let early = [typed("no"), typed("y")].concat();
+    for last in [vec![early.clone()], vec![early, enters(3)]] {
+        let mut keys = vec![enters(1), enters(1)];
+        keys.extend(last);
+        let asked = ask_with(HOST, &["init"], scratch.path(), Script::at_once(keys));
+        assert_eq!(asked.exit(), 130i32);
+        assert!(asked.screen.shown.contains("Write these files?"));
+        assert!(is_empty(scratch.path()));
+    }
 }
 
 #[test]
@@ -214,8 +344,7 @@ fn a_license_is_accepted_only_by_an_explicit_yes() {
     assert!(!refused_tree.path().join("MODULE.bazel").exists());
 
     let tree = source("dx-init-ask-accepted-");
-    let mut keys = vec![Key::Enter];
-    keys.extend(vec![Key::Char('y'); 9]);
+    let keys = [enters(1), vec![typed("y"); 9].concat()].concat();
     let accepted = ask_on(LICENSED_HOST, &words, tree.path(), &keys);
     let ids = &accepted.chosen().accept_license;
     assert_ne!(ids, &Vec::<String>::new());
@@ -240,7 +369,12 @@ fn a_license_is_accepted_only_by_an_explicit_yes() {
     given.extend(ids.iter().map(|id| format!("--accept-license={id}")));
     let given_words: Vec<&str> = given.iter().map(String::as_str).collect();
     let given_tree = source("dx-init-ask-given-");
-    let answered = ask_on(LICENSED_HOST, &given_words, given_tree.path(), &enters(2));
+    let answered = ask_on(
+        LICENSED_HOST,
+        &given_words,
+        given_tree.path(),
+        &enters_then_yes(1),
+    );
     assert_eq!(&answered.chosen().accept_license, ids);
 }
 
@@ -268,10 +402,7 @@ fn a_directory_with_files_asks_where_to_go() {
     let scratch = dx_test_scratch::tempdir("dx-init-ask-dir-");
     let root = scratch.path();
     fs::write(root.join("notes.txt"), "mine\n").expect("notes");
-    let mut keys: Vec<Key> = "../out".chars().map(Key::Char).collect();
-    keys.push(Key::Enter);
-    keys.extend("demo".chars().map(Key::Char));
-    keys.extend(enters(5));
+    let keys = [typed("../out"), typed("demo"), enters_then_yes(3)].concat();
     let asked = ask(&["init"], root, &keys);
     assert_eq!(asked.chosen().targets, ["demo"]);
     let (code, _out, err) = run(asked.chosen(), root);
@@ -279,9 +410,9 @@ fn a_directory_with_files_asks_where_to_go() {
     assert!(root.join("demo/MODULE.bazel").is_file());
     assert!(!root.join("MODULE.bazel").exists());
 
-    let here = ask(&["init"], root, &enters(5));
+    let here = ask(&["init"], root, &enters_then_yes(4));
     assert_eq!(here.chosen().targets, Vec::<String>::new());
-    let given = ask(&["init", "other"], root, &enters(4));
+    let given = ask(&["init", "other"], root, &enters_then_yes(3));
     assert_eq!(given.chosen().targets, ["other"]);
 }
 
@@ -320,16 +451,8 @@ fn the_finished_screen_reads_as_questions_and_answers() {
     adopt(root);
     fs::remove_file(root.join("REPO.bazel")).expect("remove");
     fs::write(root.join("AGENTS.md"), "# Mine\n").expect("agents");
-    let keys = [
-        Key::Char(' '),
-        Key::ArrowDown,
-        Key::Char(' '),
-        Key::Enter,
-        Key::Enter,
-        Key::Enter,
-        Key::Enter,
-    ];
-    let asked = ask(&["init"], root, &keys);
+    let keys = [Key::Char(' '), Key::ArrowDown, Key::Char(' ')];
+    let asked = ask(&["init"], root, &[&keys[..], &enters_then_yes(3)].concat());
     assert!(asked.chosen().applies());
     assert_eq!(
         asked.screen.shown,
@@ -338,9 +461,10 @@ Which agent tools do you use?
   claude, codex
 Which CI provider do you use?
   github
-Run `dx generate --apply` after init? [Y/n] yes
+Run `dx generate --apply` after init? [Y/n]
+  yes
 
-Create 4 files:
+Create 8 files:
   (root)
     CLAUDE.md
     REPO.bazel
@@ -348,17 +472,24 @@ Create 4 files:
     .claude/settings.json
   .codex
     .codex/hooks.json
+  third_party
+    third_party/rules_dx/.gitattributes
+    third_party/rules_dx/BUILD.bazel
+    third_party/rules_dx/foo.fix.patch
+    third_party/rules_dx/rules_dx.MODULE.bazel
 
-Change 1 file:
+Change 2 files:
   (root)
     AGENTS.md
+    MODULE.bazel
 
-Then `dx generate --apply` writes its files, and the rules_dx patches in third_party/rules_dx.
+Then `dx generate --apply` writes its own files and may change these again.
 
 The same without questions:
   dx init --apply --ci=github --agents=claude,codex
 
-Write these files? [Y/n] yes
+Write these files? [y/n]
+  yes
 "
     );
 }

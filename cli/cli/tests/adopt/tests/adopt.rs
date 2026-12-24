@@ -508,7 +508,7 @@ fn init_keeps_the_registries_of_a_repo_that_lists_its_own() {
 #[cfg(unix)]
 mod terminal {
     use super::{dx_command, setup, snapshot};
-    use dx_os_sys::{spawn, tty};
+    use dx_os_sys::{process, spawn, tty};
     use dx_test_scratch::KillOnDrop;
     use dx_test_wait::{child_exits, time_left};
     use std::ffi::OsStr;
@@ -584,11 +584,19 @@ mod terminal {
         assert_eq!(stopped.exit(), Some(130i32));
         assert!(snapshot(&root).is_empty());
 
+        let mut ended = Terminal::init(&root, &home);
+        ended.answer("(arrows move, space", b"");
+        let pid = i32::try_from(ended.child.id()).expect("pid");
+        process::signal(pid, 15i32).expect("signal");
+        ended.master.write_all(b"x").expect("key");
+        assert_eq!(ended.exit(), Some(143i32));
+        assert!(snapshot(&root).is_empty());
+
         let mut finished = Terminal::init(&root, &home);
         finished.answer("(arrows move, space", b" \r");
         finished.answer("(arrows move, Enter", b"\x1b[B\r");
-        finished.answer("after init?", b"y");
-        finished.answer("Write these files?", b"y");
+        finished.answer("after init?", b"no\ry\r");
+        finished.answer("Write these files?", b"y\r");
         assert_eq!(finished.exit(), Some(0i32));
         assert!(root.join(".claude/settings.json").is_file());
         assert!(root.join(".gitlab-ci.yml").is_file());

@@ -5,13 +5,12 @@ use super::unlocked::{declares_dependency, package_json};
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
 use crate::includes::module_include;
-use crate::module_deps::rules_dx_repo;
 use crate::module_pin::{ModuleEdit, read_error, read_if_exists, read_listed};
 use crate::source_tree::{Listing, SourceTree};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
 use dx_families::Hub;
-use dx_module_bazel::{Arg, ModuleFile, NewTag, Value};
+use dx_module_bazel::{Arg, ModuleFile, NewTag, Value, rules_dx_repo_in};
 use dx_platforms::RUST_TRIPLES;
 use std::fs;
 use std::path::Path;
@@ -507,7 +506,15 @@ fn binds_name(file: &ModuleFile, eco: &Hub) -> bool {
 
 #[inline]
 pub fn plan_lock_hubs(tree: &SourceTree) -> Result<LockHubs, AdoptError> {
-    plan_with(tree, |plan| {
+    match read_if_exists(tree.root(), MODULE_FILE)? {
+        Some(text) => plan_lock_hubs_over(tree, text),
+        None => Ok(LockHubs::default()),
+    }
+}
+
+#[inline]
+pub fn plan_lock_hubs_over(tree: &SourceTree, module: String) -> Result<LockHubs, AdoptError> {
+    plan_over(tree, module, |plan| {
         plan.report_missing_locks();
         plan.cargo()?;
         plan.uv()?;
@@ -549,10 +556,18 @@ fn plan_with(
     tree: &SourceTree,
     run: impl FnOnce(&mut Planner<'_>) -> Result<(), AdoptError>,
 ) -> Result<LockHubs, AdoptError> {
+    match read_if_exists(tree.root(), MODULE_FILE)? {
+        Some(text) => plan_over(tree, text, run),
+        None => Ok(LockHubs::default()),
+    }
+}
+
+fn plan_over(
+    tree: &SourceTree,
+    text: String,
+    run: impl FnOnce(&mut Planner<'_>) -> Result<(), AdoptError>,
+) -> Result<LockHubs, AdoptError> {
     let root = tree.root();
-    let Some(text) = read_if_exists(root, MODULE_FILE)? else {
-        return Ok(LockHubs::default());
-    };
     let loaded = dx_module_bazel::load_with_includes_labeled(&text, &|label: &str| {
         module_include(root, label)
     })
@@ -562,7 +577,7 @@ fn plan_with(
     let mut plan = Planner {
         files: &files,
         notes: Vec::new(),
-        repo: rules_dx_repo(root)?,
+        repo: rules_dx_repo_in(files.iter().copied()),
         root,
         text: text.clone(),
         tree,

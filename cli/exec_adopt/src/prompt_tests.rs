@@ -7,32 +7,43 @@ use std::io::ErrorKind;
 pub(crate) struct Script {
     pub(crate) columns: usize,
     pub(crate) cursor_shown: bool,
-    keys: VecDeque<Key>,
+    keys: VecDeque<VecDeque<Key>>,
     pub(crate) reads: usize,
     pub(crate) shown: String,
+    typed: VecDeque<Key>,
     writes: Vec<String>,
 }
 
 impl Script {
     pub(crate) fn new(keys: &[Key]) -> Self {
+        Self::at_once(keys.iter().map(|key| vec![key.clone()]))
+    }
+
+    pub(crate) fn at_once(keys: impl IntoIterator<Item = Vec<Key>>) -> Self {
         Self {
             columns: 80,
             cursor_shown: true,
-            keys: keys.iter().cloned().collect(),
+            keys: keys.into_iter().map(VecDeque::from).collect(),
             reads: 0,
             shown: String::new(),
+            typed: VecDeque::new(),
             writes: Vec::new(),
         }
     }
 
     pub(crate) fn unread(&self) -> usize {
-        self.keys.len()
+        self.keys.iter().map(VecDeque::len).sum::<usize>() + self.typed.len()
     }
 }
 
 impl Screen for Script {
     fn columns(&self) -> usize {
         self.columns
+    }
+
+    fn discard_typed(&mut self) -> io::Result<()> {
+        self.typed.clear();
+        Ok(())
     }
 
     fn erase_line(&mut self) -> io::Result<()> {
@@ -52,7 +63,10 @@ impl Screen for Script {
 
     fn read_key(&mut self) -> io::Result<Key> {
         self.reads += 1;
-        self.keys
+        if self.typed.is_empty() {
+            self.typed = self.keys.pop_front().unwrap_or_default();
+        }
+        self.typed
             .pop_front()
             .ok_or_else(|| io::Error::from(ErrorKind::UnexpectedEof))
     }
@@ -69,23 +83,58 @@ impl Screen for Script {
     }
 }
 
-fn typed(text: &str) -> Vec<Key> {
+pub(crate) fn typed(text: &str) -> Vec<Key> {
     text.chars().map(Key::Char).chain([Key::Enter]).collect()
 }
 
 #[test]
-fn confirm_takes_y_n_or_the_default() {
-    for (key, default, answer) in [
-        (Key::Char('y'), false, true),
-        (Key::Char('Y'), false, true),
-        (Key::Char('n'), true, false),
-        (Key::Enter, true, true),
-        (Key::Enter, false, false),
+fn confirm_takes_a_typed_answer_or_the_default() {
+    for (text, default, answer) in [
+        ("y", Some(false), true),
+        ("YES", None, true),
+        ("n", Some(true), false),
+        ("no", None, false),
+        ("", Some(true), true),
+        ("", Some(false), false),
     ] {
-        let mut screen = Script::new(&[Key::Char('q'), key.clone()]);
+        let mut screen = Script::new(&typed(text));
         let got = Prompt::new(&mut screen, false).confirm("Go?", default);
-        assert_eq!(got.expect("answer"), answer, "{key:?} {default}");
+        assert_eq!(got.expect("answer"), answer, "{text:?} {default:?}");
         assert_eq!(screen.unread(), 0);
+        let shown = if answer { "\n  yes\n" } else { "\n  no\n" };
+        assert!(screen.shown.ends_with(shown), "{:?}", screen.shown);
+    }
+}
+
+#[test]
+fn confirm_asks_again_until_the_answer_is_clear() {
+    let keys = [typed(""), typed("nope"), typed("y")].concat();
+    let mut screen = Script::new(&keys);
+    let got = Prompt::new(&mut screen, false).confirm("Go?", None);
+    assert!(got.expect("answer"));
+    assert_eq!(
+        screen.shown,
+        "Go? [y/n]\n> \n  type y or n, then press Enter\n> nope\n  type y or n, then press Enter\n  yes\n"
+    );
+}
+
+#[test]
+fn keys_typed_before_a_question_never_answer_it() {
+    type Asked = fn(&mut Prompt<'_>) -> io::Result<()>;
+    let questions: [Asked; 4] = [
+        |prompt| prompt.confirm("Q", Some(true)).map(drop),
+        |prompt| prompt.choose_one("Q", &["a"], 0).map(drop),
+        |prompt| prompt.choose_many("Q", &["a"], vec![true]).map(drop),
+        |prompt| prompt.line("Q", ".", &|_| Ok(())).map(drop),
+    ];
+    for question in questions {
+        let mut early = typed("no");
+        early.extend(typed("y"));
+        let mut screen = Script::at_once([early]);
+        let mut prompt = Prompt::new(&mut screen, false);
+        assert!(!prompt.confirm("First?", None).expect("answer"));
+        let error = question(&mut prompt).expect_err("nothing was typed after the question");
+        assert!(is_cancel(&error), "{error}");
     }
 }
 
@@ -135,7 +184,7 @@ fn a_line_is_edited_checked_and_asked_again() {
     assert_eq!(got.expect("answer"), "x");
     assert_eq!(
         screen.shown,
-        "Name?\n(Enter keeps .)\n> bad\n  not that\n> x\n"
+        "Name?\n(Enter keeps .)\n> bad\n  not that\n  x\n"
     );
     let mut kept = Script::new(&[Key::Enter]);
     let default = Prompt::new(&mut kept, false).line("Name?", ".", &check);
@@ -186,7 +235,7 @@ fn every_way_to_cancel_ends_the_question_and_shows_the_cursor() {
     ] {
         type Asked = fn(&mut Prompt<'_>) -> io::Result<()>;
         let questions: [Asked; 4] = [
-            |prompt| prompt.confirm("Q", true).map(drop),
+            |prompt| prompt.confirm("Q", Some(true)).map(drop),
             |prompt| prompt.choose_one("Q", &["a"], 0).map(drop),
             |prompt| prompt.choose_many("Q", &["a"], vec![true]).map(drop),
             |prompt| prompt.line("Q", ".", &|_| Ok(())).map(drop),

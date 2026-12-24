@@ -110,17 +110,27 @@ fn rules_dx_repo_with<E>(
     read_include: &dyn Fn(&str) -> Result<String, E>,
 ) -> Result<String, E> {
     let root = ModuleFile::parse(module_text).ok();
-    let repo = match root.as_ref().and_then(repo_in_file) {
-        Some(repo) => Some(repo.to_owned()),
-        None => match load_with_includes(module_text, read_include) {
-            Ok(files) => files.iter().find_map(repo_in_file).map(str::to_owned),
-            Err(LoadError::Parse(_)) => None,
-            Err(LoadError::Read(error)) => return Err(error),
-        },
-    };
-    Ok(repo
+    if root
+        .as_ref()
+        .is_some_and(|file| repo_in_file(file).is_some())
+    {
+        return Ok(rules_dx_repo_in(root.as_ref()));
+    }
+    match load_with_includes(module_text, read_include) {
+        Ok(files) => Ok(rules_dx_repo_in(&files)),
+        Err(LoadError::Parse(_)) => Ok(RULES_DX.to_owned()),
+        Err(LoadError::Read(error)) => Err(error),
+    }
+}
+
+#[inline]
+pub fn rules_dx_repo_in<'file>(files: impl IntoIterator<Item = &'file ModuleFile>) -> String {
+    files
+        .into_iter()
+        .find_map(repo_in_file)
         .filter(|name| valid_repo_name(name))
-        .unwrap_or_else(|| RULES_DX.to_owned()))
+        .unwrap_or(RULES_DX)
+        .to_owned()
 }
 
 #[must_use]

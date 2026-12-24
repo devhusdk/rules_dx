@@ -1,15 +1,16 @@
 use super::{
     BAZEL_PIN, Licenses, Target, ci_name, grouped, invalid_module_code, license_failure,
-    license_ids, licenses, locked_pin, validate_init_args,
+    license_ids, licenses, locked_pin, plan_module, validate_init_args,
 };
 use crate::from_adopt;
 use crate::init_files;
-use crate::init_files::{Drift, agent_paths, provider};
+use crate::init_files::{InitFile, agent_paths, provider};
 use crate::prompt::{Prompt, is_cancel, on_a_terminal};
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use clap::ValueEnum as _;
 use console::Term;
-use dx_adopt::{AdoptError, CiProvider, user_patches};
+use dx_adopt::user_patches::{MODULES, Module};
+use dx_adopt::{AdoptError, CiProvider};
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_error::stdio::counted;
@@ -18,6 +19,7 @@ use dx_exec_core::failure::cancel;
 use dx_output::OutputMode;
 use dx_plan::args::{Agent, Ci, Command, Invocation};
 use dx_process::root_lock::ROOT_LOCK;
+use dx_process_core::interrupted;
 use std::io;
 use std::io::Write;
 use std::path::Path;
@@ -38,13 +40,14 @@ impl From<io::Error> for Stop {
 }
 
 struct Planned {
-    drift: Drift,
+    files: Vec<InitFile>,
     target: Target,
 }
 
 struct Questions<'ask, 'screen> {
     err: &'ask mut dyn Write,
     out: &'ask mut dyn Write,
+    patches: &'ask [Module],
     platform: Option<&'ask str>,
     prompt: Prompt<'screen>,
     workspace: &'ask Path,
@@ -74,6 +77,7 @@ pub fn ask_init(
     let questions = Questions {
         err,
         out,
+        patches: MODULES,
         platform: dx_adopt::host_platform(),
         prompt: Prompt::new(&mut term, dx_output::color_enabled()),
         workspace,
@@ -88,9 +92,7 @@ fn check_of(chosen: &Invocation) -> Invocation {
     check
 }
 
-fn listed(label: &str, prefix: &str, mut paths: Vec<String>) -> String {
-    paths.sort();
-    paths.dedup();
+fn listed(label: &str, prefix: &str, paths: &BTreeSet<String>) -> String {
     if paths.is_empty() {
         return String::new();
     }
@@ -104,30 +106,14 @@ fn listed(label: &str, prefix: &str, mut paths: Vec<String>) -> String {
     format!("\n{label} {count}{place}:\n{}", grouped("", &all))
 }
 
-fn edited(target: &Target, drift: &Drift, accepting: bool) -> Result<Vec<String>, AdoptError> {
-    let root = target.root.as_path();
-    let mut edited = Vec::new();
-    if root.join(MODULE).exists()
-        && (accepting
-            || dx_adopt::plan_lock_hubs(&dx_adopt::SourceTree::changing(root))?
-                .edit
-                .is_some())
-    {
-        edited.push(MODULE.to_owned());
-    }
-    if locked_pin(root)?.is_some() && drift.stale.iter().any(|path| path == BAZEL_PIN) {
-        edited.push(ROOT_LOCK.to_owned());
-    }
-    Ok(edited)
-}
-
 impl Questions<'_, '_> {
     fn answered(mut self, invocation: &Invocation) -> Result<Invocation, i32> {
         match self.ask(invocation) {
             Ok(chosen) => Ok(chosen),
             Err(Stop::Exit(code)) => Err(code),
             Err(Stop::Input(error)) if is_cancel(&error) => {
-                Err(cancel(invocation.output, self.out, self.err, CTRL_C))
+                let signo = interrupted().unwrap_or(CTRL_C);
+                Err(cancel(invocation.output, self.out, self.err, signo))
             }
             Err(Stop::Input(error)) => {
                 let problem = DxError::from_io(format!("dx init: the terminal: {error}"), &error);
@@ -161,23 +147,24 @@ impl Questions<'_, '_> {
         {
             self.directory(&mut chosen, &blocker)?;
         }
-        let Planned { drift, target } = self.planned(&chosen)?;
+        let Planned { files, target } = self.planned(&chosen)?;
+        let drift = init_files::drift(&target.root, "", &files);
         let open = self.open_licenses(&chosen, &target)?;
         if drift.settled() && open.new.is_empty() {
             return Ok(check_of(&chosen));
         }
-        self.preflight(&chosen, &target)?;
+        self.preflight(&chosen, &target, &files)?;
         self.agents(&mut chosen, &target.root)?;
         self.ci(&mut chosen, &target.root)?;
         self.licenses(&mut chosen, &target, open)?;
         if !chosen.no_generate {
             chosen.no_generate = !self
                 .prompt
-                .confirm("Run `dx generate --apply` after init?", true)?;
+                .confirm("Run `dx generate --apply` after init?", Some(true))?;
         }
         let summary = self.summary(&chosen)?;
         self.prompt.show(&summary)?;
-        if self.prompt.confirm("Write these files?", true)? {
+        if self.prompt.confirm("Write these files?", None)? {
             return Ok(chosen);
         }
         self.prompt.show("dx init wrote nothing.\n")?;
@@ -194,15 +181,16 @@ impl Questions<'_, '_> {
         let files = target
             .plan()
             .map_err(|error| refused(&target.prefix, &error))?;
-        let drift = init_files::drift(&target.root, "", &files);
-        Ok(Planned { drift, target })
+        Ok(Planned { files, target })
     }
 
-    fn preflight(&mut self, chosen: &Invocation, target: &Target) -> Result<(), Stop> {
-        target
-            .plan()
-            .map_err(|error| from_adopt(&target.prefix, &error))
-            .and_then(|files| init_files::preflight(&target.root, &target.prefix, &files))
+    fn preflight(
+        &mut self,
+        chosen: &Invocation,
+        target: &Target,
+        files: &[InitFile],
+    ) -> Result<(), Stop> {
+        init_files::preflight(&target.root, &target.prefix, files)
             .and_then(|()| init_files::check_module_version(&target.root))
             .map_err(|error| self.failed(chosen, &error))
     }
@@ -295,7 +283,10 @@ impl Questions<'_, '_> {
                 "Needed for {}: license {id}\n  {terms}\n",
                 needing.join(", ")
             ))?;
-            if !self.prompt.confirm("Do you accept its terms?", false)? {
+            if !self
+                .prompt
+                .confirm("Do you accept its terms?", Some(false))?
+            {
                 break;
             }
             chosen.accept_license.push(id);
@@ -309,29 +300,32 @@ impl Questions<'_, '_> {
     }
 
     fn summary(&mut self, chosen: &Invocation) -> Result<String, Stop> {
-        let Planned { drift, target } = self.planned(chosen)?;
-        self.preflight(chosen, &target)?;
+        let Planned { files, target } = self.planned(chosen)?;
+        self.preflight(chosen, &target, &files)?;
         let new = self.open_licenses(chosen, &target)?.new;
-        let edited = edited(&target, &drift, !new.is_empty());
-        let mut changed = edited.map_err(|error| {
-            let failure = from_adopt(&target.prefix, &error);
+        let (root, prefix) = (target.root.as_path(), target.prefix.as_str());
+        let mut writes = plan_module(root, prefix, &files, &new, Some(self.patches))
+            .map_err(|error| from_adopt(prefix, &error))
+            .and_then(|module| init_files::writes(root, prefix, &files, &module))
+            .map_err(|error| self.failed(chosen, &error))?;
+        let pin = locked_pin(root).map_err(|error| {
+            let failure = from_adopt(prefix, &error);
             self.failed(chosen, &failure)
         })?;
-        changed.extend(drift.stale);
-        let created = drift.missing.into_iter().chain(drift.absent).collect();
-        let patches = format!("{}{}", target.prefix, user_patches::DIR);
+        if pin.is_some() && writes.changed.contains(BAZEL_PIN) {
+            let _listed = writes.changed.insert(ROOT_LOCK.to_owned());
+        }
         let rest = if chosen.no_generate {
-            format!("Also writes the rules_dx patches in {patches}.")
+            ""
         } else {
-            format!(
-                "Then `dx generate --apply` writes its files, and the rules_dx patches in {patches}."
-            )
+            "\nThen `dx generate --apply` writes its own files and may change these again.\n"
         };
         Ok(format!(
-            "{}{}\n{rest}\n\nThe same without questions:\n  {}\n\n",
-            listed("Create", &target.prefix, created),
-            listed("Change", &target.prefix, changed),
-            target.full_command(chosen)
+            "{}{}{}{rest}\nThe same without questions:\n  {}\n\n",
+            listed("Create", prefix, &writes.created),
+            listed("Change", prefix, &writes.changed),
+            listed("Delete", prefix, &writes.removed),
+            target.full_command(chosen, cfg!(windows))
         ))
     }
 }

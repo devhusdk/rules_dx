@@ -32,7 +32,7 @@ At a terminal, `dx init` [asks what to write](#questions). Everywhere else it ch
 
 ## Questions
 
-`dx init` asks when stdin, stdout and stderr are all terminals. It never asks with `--apply`, `--quiet` or `--output json`, in CI, or when `TERM` is `dumb`. It then checks, or writes with `--apply`.
+`dx init` asks when stdin, stdout and stderr are all terminals. On Windows, a Git Bash window without ConPTY does not count as one. It never asks with `--apply`, `--quiet` or `--output json`, in CI, or when `TERM` is `dumb`. It then checks, or writes with `--apply`.
 
 A flag you give answers its question. Each question starts at what init would pick:
 
@@ -44,11 +44,11 @@ A flag you give answers its question. Each question starts at what init would pi
 | Do you accept its terms? | a language in the tree needs a [license](#licenses) that you have not accepted | no | `--accept-license` |
 | Run `dx generate --apply` after init? | always | yes | `--no-generate` |
 
-Move with the arrow keys, mark an agent tool with space, and press Enter to confirm. Press `y` or `n` at a yes-or-no question.
+Move with the arrow keys, mark an agent tool with space, and press Enter to confirm. At a yes-or-no question, type `y` or `n` and press Enter. Enter alone takes the answer it starts at. Keys you press before a question appears do not answer it.
 
-Init then lists the files it would create and change, names the directory of the [patches from rules_dx](generate.md#patches-from-rules_dx), prints the same command with flags, and asks `Write these files?`. Yes does what that command does. No writes nothing and exits `1`.
+Init then lists every file it would create, change or delete, with the [patches from rules_dx](generate.md#patches-from-rules_dx). It prints the same command with flags and asks `Write these files?`. This question has no default: type `y` or `n`. Yes does what that command does. No writes nothing and exits `1`.
 
-Press Ctrl-C or Esc at any question to stop. Init then writes nothing and exits `130`.
+Press Ctrl-C or Esc at any question to stop. Init then writes nothing and exits `130`. When another signal stops it, it exits with 128 plus the signal number, such as `143` for SIGTERM.
 
 When every file is current, `dx init` asks nothing and prints the [check](#output). The same holds when only absent paths remain.
 

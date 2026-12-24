@@ -45,6 +45,8 @@ In `sub/biome.json`, set `"root": false`. Without it, `dx check` and biome fail 
 }
 ```
 
+`dx check` also needs `"root": false` in a subfolder that `files.includes` of the root `biome.json` leaves out, though plain biome skips that folder.
+
 Biome does not read `.biome.json` or `.biome.jsonc` in a subfolder. Name the file `biome.json` or `biome.jsonc`.
 
 dx does not read `[tool.ruff]` in `pyproject.toml`, and warns when it finds one. Move it to a `ruff.toml` in the same folder.

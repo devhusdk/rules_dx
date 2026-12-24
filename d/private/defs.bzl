@@ -2,6 +2,7 @@
 
 load("@rules_d//d:defs.bzl", _d_binary = "d_binary", _d_library = "d_library", _d_test = "d_test")
 load("@rules_d//d/private:providers.bzl", _DInfo = "DInfo")
+load("//core:coverage_tools.bzl", "coverage_tool")
 load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:native_test.bzl", "native_test")
@@ -54,7 +55,7 @@ def _d_test_coverage(ctx, upstream):
     )
     sources = depset(ctx.files.srcs, transitive = [dep[DInfo].interface_srcs for dep in ctx.attr.deps if DInfo in dep])
     exe = upstream[DefaultInfo].files_to_run.executable
-    launcher = ctx.attr._d_coverage_launcher[0][DefaultInfo]
+    launcher = ctx.attr.d_coverage_launcher[0][DefaultInfo]
     env = {}
     env["DX_D_COVERAGE_UPSTREAM"] = rlocation_path(ctx, exe)
     env["DX_RUNTIME_TOOL"] = "d_coverage"
@@ -62,7 +63,7 @@ def _d_test_coverage(ctx, upstream):
         instrumented = instrumented,
         env = dx_forwarded_run_environment(upstream, env),
         runfiles = ctx.runfiles(files = [exe], transitive_files = sources).merge(launcher.default_runfiles),
-        executable = ctx.executable._d_coverage_launcher,
+        executable = ctx.executable.d_coverage_launcher,
     )
 
 _d_forward_test = dx_executable_forward_rule(
@@ -72,13 +73,9 @@ _d_forward_test = dx_executable_forward_rule(
         provides = _D_EXEC_PROVIDES,
         extra_attrs = dx_lcov_merger_attr() | {
             "deps": attr.label_list(doc = "Dependencies of the wrapped test, whose sources count for coverage."),
-            "_d_coverage_launcher": attr.label(
-                default = Label("@dx_prebuilt//:runtime"),
-                executable = True,
-                cfg = no_coverage_transition,
-            ),
         },
         coverage_providers = _d_test_coverage,
+        coverage_tools = {"d_coverage_launcher": coverage_tool(Label("@dx_prebuilt//:runtime"), cfg = no_coverage_transition)},
     ),
 )
 

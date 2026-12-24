@@ -57,8 +57,8 @@ pub use licenses::{
 pub use load_graph::bazelrc_flag_targets;
 pub use loaded_deps::plan_loaded_deps;
 pub use lock_hubs::{
-    LockHubs, PNPM_SETTINGS, RESOLVER_LOCKS, ResolverSet, plan_lock_hubs, plan_pnpm_settings,
-    plan_pnpm_tool, resolver_sets, unlocked_manifests,
+    LockHubs, PNPM_SETTINGS, RESOLVER_LOCKS, ResolverSet, plan_lock_hubs, plan_lock_hubs_over,
+    plan_pnpm_settings, plan_pnpm_tool, resolver_sets, unlocked_manifests,
 };
 pub use module_deps::{is_rules_dx_root, module_deps};
 pub use module_pin::{
@@ -81,7 +81,7 @@ pub use status::platform_key;
 pub use status::{StatusCheck, observed_status_checks, render_status_text};
 pub use upgrade::{
     UpgradeIntent, base_changes, merge_override, override_conflict_message,
-    override_missing_base_message, upgrade_retry_command,
+    override_missing_base_message, upgrade_retry,
 };
 pub use user_patches::{UserPatches, plan_user_patches};
 pub use version::{

@@ -23,6 +23,9 @@ You need a directory with `.cabal` files and a `cabal.project` that sets
 
    `@hackage` is a hub: one Bazel repository that holds a target for every
    locked package.
+   Cabal compiles the packages with `-O1`. For tools that take longer to build
+   than to run, set `unoptimized = True` on `cabal.lock`: a `fastbuild` build
+   then compiles them with `-O0`.
 2. Run `dx generate --apply`. It writes `cabal.project.freeze` and
    `cabal.lock.json` beside `cabal.project`.
 3. Depend on `@hackage//:<package>` for a library, or on

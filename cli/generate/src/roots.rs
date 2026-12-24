@@ -238,7 +238,12 @@ impl Roots {
             .map(|config| (config.root_name, config.root_text))
     }
 
-    pub(crate) fn apply(mut self, root: &Path, report: &mut SyncReport) -> Result<(), SyncError> {
+    pub(crate) fn apply(
+        mut self,
+        root: &Path,
+        write: bool,
+        report: &mut SyncReport,
+    ) -> Result<(), SyncError> {
         report.warnings.append(&mut self.notes);
         let ignore = self.ignore.as_deref().map(|text| (GITIGNORE, text));
         for (name, text) in ignore.into_iter().chain(self.files()) {
@@ -246,10 +251,16 @@ impl Roots {
             if dx_atomic_fs::holds(&path, text.as_bytes()) {
                 continue;
             }
-            dx_atomic_fs::write_atomic(&path, text.as_bytes()).map_err(io_error(&path))?;
+            if write {
+                dx_atomic_fs::write_atomic(&path, text.as_bytes()).map_err(io_error(&path))?;
+            }
             report.written.push(name.to_owned());
         }
         for name in self.delete {
+            if !write {
+                report.deleted.push(name.to_owned());
+                continue;
+            }
             let path = root.join(name);
             match fs::remove_file(&path) {
                 Ok(()) => report.deleted.push(name.to_owned()),

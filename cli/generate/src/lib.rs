@@ -13,7 +13,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 
 pub use crate::references::dx_paths;
 pub use crate::roots::{Detected, GITIGNORE, is_config_name, is_nested_config, made_by_dx};
-pub use crate::sync::{SyncError, SyncReport, plan, plan_with, sync, sync_files};
+pub use crate::sync::{SyncError, SyncReport, plan, plan_changes, plan_with, sync, sync_files};
 use dx_error::DxError;
 use dx_path::state;
 use dx_settings::Settings;

@@ -27,6 +27,16 @@ fn closure() -> UvClosure {
     }
 }
 
+fn uv_workspace(settings: &str) -> dx_test_scratch::TempDir {
+    let scratch = dx_test_scratch::tempdir("uv_backend");
+    dx_test_scratch::write_file(
+        scratch.path(),
+        "apps/frontend/pyproject.toml",
+        &format!("[project]\nname = \"frontend\"\nversion = \"0.1.0\"\n{settings}"),
+    );
+    scratch
+}
+
 fn assert_uv_argv(argv: &[String], check: bool, offline: bool) {
     assert_eq!(argv.first(), Some(&abs("uv")));
     assert_eq!(argv.get(1).map(String::as_str), Some("lock"));
@@ -51,8 +61,9 @@ fn assert_uv_argv(argv: &[String], check: bool, offline: bool) {
 #[test]
 fn configured_uv_plans_run_the_pinned_closure_in_the_set_directory() {
     let set = configured_set("apps/frontend");
+    let scratch = uv_workspace("");
     let BackendPlan::Run { argv, .. } = plan_configured(&Request {
-        workspace: ws(),
+        workspace: scratch.path(),
         set: &set,
         selection: &Selection::Full,
         offline: false,
@@ -68,7 +79,7 @@ fn configured_uv_plans_run_the_pinned_closure_in_the_set_directory() {
         let CheckPlan::Run {
             argv: check_argv, ..
         } = check_configured(&Request {
-            workspace: ws(),
+            workspace: scratch.path(),
             set: &set,
             selection: &Selection::Full,
             offline,
@@ -81,6 +92,42 @@ fn configured_uv_plans_run_the_pinned_closure_in_the_set_directory() {
             panic!("expected a run");
         };
         assert_uv_argv(&check_argv, true, offline);
+    }
+}
+
+#[test]
+fn configured_uv_plans_apply_the_per_package_build_settings() {
+    let set = configured_set("apps/frontend");
+    let scratch = uv_workspace(
+        "[tool.uv]\nno-build-package = [\"grpcio\", \"grpcio-tools\"]\nno-binary-package = [\"rpds-py\"]\n",
+    );
+    let request = Request {
+        workspace: scratch.path(),
+        set: &set,
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &closure(),
+    };
+    let BackendPlan::Run { argv: updated, .. } =
+        plan_configured(&request).expect("configured update")
+    else {
+        panic!("expected a run");
+    };
+    let CheckPlan::Run { argv: checked, .. } =
+        check_configured(&request).expect("configured check")
+    else {
+        panic!("expected a run");
+    };
+    for argv in [updated, checked] {
+        for flag in [
+            "--no-build-package=grpcio",
+            "--no-build-package=grpcio-tools",
+            "--no-binary-package=rpds-py",
+        ] {
+            assert!(argv.iter().any(|arg| arg == flag), "{flag}: {argv:?}");
+        }
     }
 }
 
@@ -333,8 +380,9 @@ fn frozen_configured_update_is_locked_while_check_passes_through() {
         error.coded(),
         "frozen_locked: cannot change frontend resolution while frozen (re-run without --frozen to allow resolver changes)"
     );
+    let scratch = uv_workspace("");
     let checked = check_configured(&Request {
-        workspace: ws(),
+        workspace: scratch.path(),
         set: &set,
         selection: &Selection::Full,
         offline: false,

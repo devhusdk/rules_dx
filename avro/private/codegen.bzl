@@ -47,16 +47,17 @@ def _import_flag(entry):
 def _generate_cc(ctx, target, schemas):
     pkg = target.label.package
     unique = _unique_name(target.label)
-    subdir = unique + "_avro_cc/"
+    subdir = target.label.name + "_avro_cc/"
     include = (pkg + "/" if pkg else "") + target.label.name + ".hh"
     namespace = ctx.rule.attr.cc_namespace
     imports = depset(order = "postorder", transitive = [dep[SchemaCcInfo].imports for dep in ctx.rule.attr.deps])
     imported = depset(transitive = [dep[AvroInfo].transitive_srcs for dep in ctx.rule.attr.deps])
-    union = _union(ctx, target.label, depset(schemas.direct_srcs), subdir + unique + ".avsc", imported)
+    union = _union(ctx, target.label, depset(schemas.direct_srcs), "_avro_cc/" + unique + ".avsc", imported)
     header = ctx.actions.declare_file(subdir + include)
     args = ctx.actions.args()
     args.add("-i", union)
     args.add("-o", header)
+    args.add("--guard", "DX_AVRO_" + unique.upper())
     if namespace:
         args.add("-n", namespace)
     args.add_all(imports, map_each = _import_flag)

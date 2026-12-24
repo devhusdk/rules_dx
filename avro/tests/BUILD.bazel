@@ -16,6 +16,7 @@ load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":defs_tests.bzl", "avro_cc_path_mapping_test", "avro_library_tests")
 
@@ -139,6 +140,24 @@ cc_test(
     deps = [":names_cc"],
 )
 
+rust_test(
+    name = "cc_union_names_test",
+    size = "small",
+    srcs = ["cc_union_names_test.rs"],
+    data = [
+        "fixtures/same_names.avsc",
+        "@dx_avro_cpp//:avrogencpp",
+    ],
+    env = {
+        "AVROGENCPP": "$(rootpath @dx_avro_cpp//:avrogencpp)",
+        "SCHEMA": "$(rootpath fixtures/same_names.avsc)",
+    },
+    deps = [
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 avro_cc_path_mapping_test(
     name = "cc_path_mapping_test",
     size = "small",
@@ -164,7 +183,7 @@ codegen_shard_argv_test(
     name = "point_cc_shard_argv_test",
     size = "small",
     entries = [
-        "gen/avro/tests/point.hh|gen||avro/tests/avro_47_tests_58_point_avro_cc/avro/tests/point.hh",
+        "gen/avro/tests/point.hh|gen||avro/tests/point_avro_cc/avro/tests/point.hh",
     ],
     language = "cpp",
     output = "avro/tests/point_cc.dxcodegen.pb",
@@ -176,8 +195,8 @@ codegen_shard_argv_test(
     name = "shapes_cc_shard_argv_test",
     size = "small",
     entries = [
-        "gen/avro/tests/ring.hh|gen||avro/tests/avro_47_tests_58_ring_avro_cc/avro/tests/ring.hh",
-        "gen/avro/tests/shape.hh|gen||avro/tests/avro_47_tests_58_shape_avro_cc/avro/tests/shape.hh",
+        "gen/avro/tests/ring.hh|gen||avro/tests/ring_avro_cc/avro/tests/ring.hh",
+        "gen/avro/tests/shape.hh|gen||avro/tests/shape_avro_cc/avro/tests/shape.hh",
     ],
     language = "cpp",
     output = "avro/tests/shapes_cc.dxcodegen.pb",

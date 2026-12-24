@@ -3,7 +3,7 @@ use crate::git;
 use crate::host::Host;
 use crate::keep::unchanged_bazelrc;
 use crate::written;
-use std::fs::{self, File};
+use std::fs::{self, File, Metadata};
 use std::io::Read as _;
 use std::io::{self, ErrorKind};
 use std::path::Path;
@@ -17,9 +17,31 @@ pub(crate) fn copy_includes(
     main: &Path,
     dest: &Path,
 ) -> Result<usize, WorktreeError> {
-    let patterns = main.join(WORKTREE_INCLUDE);
-    if !patterns.is_file() {
-        return Ok(0);
+    let included = included_files(main)?;
+    let mut copied = Vec::new();
+    for relative in &included {
+        let from = main.join(relative);
+        if !from.is_file() {
+            continue;
+        }
+        let to = dest.join(relative);
+        if let Some(parent) = to.parent() {
+            fs::create_dir_all(parent).map_err(WorktreeError::from)?;
+        }
+        if let Some(digest) = written::copy(&from, &to).map_err(WorktreeError::from)? {
+            copied.push((relative.as_str(), digest));
+        }
+    }
+    if let Some(text) = copy_user_bazelrc(host, main, dest)? {
+        copied.push((USER_BAZELRC, dx_digest::sha256_hex(text.as_bytes())));
+    }
+    written::remember(dest, &copied).map_err(WorktreeError::from)?;
+    Ok(copied.len())
+}
+
+fn included_files(main: &Path) -> Result<Vec<String>, WorktreeError> {
+    if !main.join(WORKTREE_INCLUDE).is_file() {
+        return Ok(Vec::new());
     }
     let matched = git::run(
         main,
@@ -31,38 +53,38 @@ pub(crate) fn copy_includes(
             "--exclude-from=.worktreeinclude",
         ],
     )?;
-    let ignored = if matched.is_empty() {
-        String::new()
+    if matched.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ignored =
+        git::run_with_input(main, &["check-ignore", "-z", "--stdin"], matched.as_bytes())?;
+    Ok(ignored
+        .split('\0')
+        .filter(|name| !name.is_empty() && *name != USER_BAZELRC)
+        .map(str::to_owned)
+        .collect())
+}
+
+fn copy_user_bazelrc(
+    host: &dyn Host,
+    main: &Path,
+    dest: &Path,
+) -> Result<Option<String>, WorktreeError> {
+    if !ignores_user_bazelrc(dest) {
+        return Ok(None);
+    }
+    let from = main.join(USER_BAZELRC);
+    if from.is_file() {
+        let (user, source) = user_bazelrc_and_metadata(&from).map_err(WorktreeError::from)?;
+        return write_slot_bazelrc(host, dest, &user, &source);
+    }
+    let absent =
+        fs::symlink_metadata(&from).is_err_and(|error| error.kind() == ErrorKind::NotFound);
+    if absent {
+        write_only_slot_settings(host, dest)
     } else {
-        git::run_with_input(main, &["check-ignore", "-z", "--stdin"], matched.as_bytes())?
-    };
-    let takes = || slot_takes_user_bazelrc(dest, &patterns);
-    let mut copied = Vec::new();
-    for relative in ignored.split('\0').filter(|name| !name.is_empty()) {
-        let from = main.join(relative);
-        if !from.is_file() {
-            continue;
-        }
-        let to = dest.join(relative);
-        if let Some(parent) = to.parent() {
-            fs::create_dir_all(parent).map_err(WorktreeError::from)?;
-        }
-        if relative == USER_BAZELRC {
-            let user = user_bazelrc(&from).map_err(WorktreeError::from)?;
-            if let Some(text) = write_slot_bazelrc(host, dest, &user)? {
-                copied.push((relative, dx_digest::sha256_hex(text.as_bytes())));
-            }
-        } else if let Some(digest) = written::copy(&from, &to).map_err(WorktreeError::from)? {
-            copied.push((relative, digest));
-        }
+        Ok(None)
     }
-    let main_rc_absent = fs::symlink_metadata(main.join(USER_BAZELRC))
-        .is_err_and(|error| error.kind() == ErrorKind::NotFound);
-    if main_rc_absent && let Some(text) = write_only_slot_settings(host, dest, &takes)? {
-        copied.push((USER_BAZELRC, dx_digest::sha256_hex(text.as_bytes())));
-    }
-    written::remember(dest, &copied).map_err(WorktreeError::from)?;
-    Ok(copied.len())
 }
 
 pub(super) fn refresh_slot_bazelrc(
@@ -70,29 +92,30 @@ pub(super) fn refresh_slot_bazelrc(
     main: &Path,
     dest: &Path,
 ) -> Result<(), WorktreeError> {
-    let patterns = main.join(WORKTREE_INCLUDE);
-    if !patterns.is_file() {
+    if !ignores_user_bazelrc(dest) {
         return Ok(());
     }
-    let takes = || slot_takes_user_bazelrc(dest, &patterns);
     let to = dest.join(USER_BAZELRC);
     match fs::symlink_metadata(&to) {
         Ok(meta) if meta.is_file() => {
             let text = read_bounded(&to, SLOT_BAZELRC_LIMIT).map_err(WorktreeError::from)?;
             let user = without_slot_block(&to, &text).map_err(WorktreeError::from)?;
-            if takes() {
-                let copies = written::copies(dest)?;
-                let recorded = copies.get(USER_BAZELRC).map(String::as_str);
-                let ours = unchanged_bazelrc(host, &main.join(USER_BAZELRC), dest, &text, recorded);
-                let next = with_slot_block(&host.slot_rc(dest), &user);
-                if written::replace(&to, &text, &next).map_err(WorktreeError::from)? && ours {
-                    remember_bazelrc(dest, &next)?;
-                }
+            let copies = written::copies(dest)?;
+            let recorded = copies.get(USER_BAZELRC).map(String::as_str);
+            let ours = unchanged_bazelrc(host, &main.join(USER_BAZELRC), dest, &text, recorded);
+            let next = with_slot_block(&host.slot_rc(dest), &user);
+            let source = fs::metadata(main.join(USER_BAZELRC)).ok();
+            let wrote = match source.filter(Metadata::is_file) {
+                Some(source) => written::replace_private(&to, &text, &next, &source),
+                None => written::replace(&to, &text, &next),
+            };
+            if wrote.map_err(WorktreeError::from)? && ours {
+                remember_bazelrc(dest, &next)?;
             }
             Ok(())
         }
         Err(error) if error.kind() == ErrorKind::NotFound => {
-            if let Some(text) = write_only_slot_settings(host, dest, &takes)? {
+            if let Some(text) = write_only_slot_settings(host, dest)? {
                 remember_bazelrc(dest, &text)?;
             }
             Ok(())
@@ -110,30 +133,26 @@ fn remember_bazelrc(dest: &Path, text: &str) -> Result<(), WorktreeError> {
 pub(crate) fn write_only_slot_settings(
     host: &dyn Host,
     dest: &Path,
-    takes: &dyn Fn() -> bool,
 ) -> Result<Option<String>, WorktreeError> {
     let to = dest.join(USER_BAZELRC);
     if !written::create(&to, "").map_err(WorktreeError::from)? {
         return Ok(None);
     }
-    if takes()
-        && let Some(text) = add_slot_settings(host, dest, "")?.filter(|wrote| !wrote.is_empty())
-    {
-        return Ok(Some(text));
-    }
-    if dx_atomic_fs::holds(&to, b"") {
+    let text = add_slot_settings(host, dest, "")?.filter(|wrote| !wrote.is_empty());
+    if text.is_none() && dx_atomic_fs::holds(&to, b"") {
         fs::remove_file(&to).map_err(WorktreeError::from)?;
     }
-    Ok(None)
+    Ok(text)
 }
 
 fn write_slot_bazelrc(
     host: &dyn Host,
     dest: &Path,
     user: &str,
+    source: &Metadata,
 ) -> Result<Option<String>, WorktreeError> {
     let to = dest.join(USER_BAZELRC);
-    if !written::create(&to, user).map_err(WorktreeError::from)? {
+    if !written::create_like(&to, user, source).map_err(WorktreeError::from)? {
         return Ok(None);
     }
     add_slot_settings(host, dest, user)
@@ -150,9 +169,8 @@ fn add_slot_settings(
     Ok(wrote.then_some(text))
 }
 
-pub(super) fn slot_takes_user_bazelrc(dest: &Path, patterns: &Path) -> bool {
-    git::included(dest, patterns).is_ok_and(|names| names.iter().any(|name| name == USER_BAZELRC))
-        && git::run(dest, &["check-ignore", "--quiet", USER_BAZELRC]).is_ok()
+fn ignores_user_bazelrc(dest: &Path) -> bool {
+    git::run(dest, &["check-ignore", "--quiet", USER_BAZELRC]).is_ok()
 }
 
 pub(super) fn with_slot_block(block: &[String], user: &str) -> String {
@@ -217,18 +235,29 @@ pub(crate) fn open_regular(path: &Path) -> io::Result<(File, u64)> {
 }
 
 pub(crate) fn user_bazelrc(from: &Path) -> io::Result<String> {
-    let text = read_bounded(from, USER_BAZELRC_LIMIT)?;
-    Ok(without_output_base(&without_slot_block(from, &text)?))
+    user_bazelrc_and_metadata(from).map(|(user, _)| user)
+}
+
+fn user_bazelrc_and_metadata(from: &Path) -> io::Result<(String, Metadata)> {
+    let (file, len) = open_regular(from)?;
+    let source = file.metadata()?;
+    let text = read_open(from, file, len, USER_BAZELRC_LIMIT)?;
+    let user = without_output_base(&without_slot_block(from, &text)?);
+    Ok((user, source))
 }
 
 pub(crate) fn read_bounded(path: &Path, limit: u64) -> io::Result<String> {
+    let (file, len) = open_regular(path)?;
+    read_open(path, file, len, limit)
+}
+
+fn read_open(path: &Path, file: File, len: u64, limit: u64) -> io::Result<String> {
     let too_large = || {
         io::Error::new(
             ErrorKind::InvalidData,
             format!("{} is larger than {limit} bytes", path.display()),
         )
     };
-    let (file, len) = open_regular(path)?;
     if len > limit {
         return Err(too_large());
     }

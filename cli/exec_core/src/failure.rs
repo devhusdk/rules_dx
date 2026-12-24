@@ -455,6 +455,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use dx_adopt::SourceTree;
     use dx_process::broken_pipe_code;
 
     struct BrokenPipe;
@@ -713,7 +714,8 @@ mod tests {
             "x()\n\n\n# dx:excluded\n",
         )
         .expect("write");
-        let error = dx_plan::resolve::exclude::load(scratch.path()).expect_err("broken");
+        let error = dx_plan::resolve::exclude::load(&SourceTree::changing(scratch.path()))
+            .expect_err("broken");
         let event = error_event_of(&Failure::resolve(&error)).expect("event");
         assert_eq!(event["code"], "invalid_config");
         assert_eq!(event["file"], "pkg/BUILD.bazel");

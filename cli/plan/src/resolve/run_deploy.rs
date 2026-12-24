@@ -514,6 +514,7 @@ mod tests {
         assert_eq!(without.size_stamp, "out/stamp");
     }
 }
+use dx_adopt::SourceTree;
 use std::path::Path;
 
 use super::classify::classify_run_scopes;
@@ -840,7 +841,12 @@ pub fn release_deployments(
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<ReleaseDeployments, ResolveError> {
-    let scope = resolve(&[pattern.to_owned()], workspace, runner, startup_options)?;
+    let scope = resolve(
+        &[pattern.to_owned()],
+        &SourceTree::changing(workspace),
+        runner,
+        startup_options,
+    )?;
     let expression = release_deployments_query(&exclude::query_set(&scope));
     let result = run_partial_query_file(
         &expression,

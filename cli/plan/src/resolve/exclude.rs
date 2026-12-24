@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use dx_adopt::SourceTree;
 use dx_path::pattern::pattern_covers;
 
@@ -7,8 +5,8 @@ use super::{ResolveError, ResolvedScope, quote_set, rule_graph::is_pattern};
 use core::mem;
 
 #[inline]
-pub fn load(workspace: &Path) -> Result<Vec<String>, ResolveError> {
-    dx_adopt::excluded_scopes(&SourceTree::settled(workspace)).map_err(ResolveError::Config)
+pub fn load(tree: &SourceTree) -> Result<Vec<String>, ResolveError> {
+    dx_adopt::excluded_scopes(tree).map_err(ResolveError::Config)
 }
 
 #[must_use]

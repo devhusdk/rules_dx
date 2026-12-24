@@ -185,7 +185,7 @@ fn execute_checked(
         Ok(reports) => reports,
         Err(message) => return pre_exec(invocation.output, out, err, &message),
     };
-    let resolved = match resolve_scope(invocation, workspace, query_runner, out, err) {
+    let resolved = match resolve_scope(invocation, tree, query_runner, out, err) {
         Ok(resolved) => resolved,
         Err(exit) => return exit,
     };
@@ -645,34 +645,24 @@ fn workflow_options(
 
 fn resolve_scope(
     invocation: &Invocation,
-    workspace: &Path,
+    tree: &SourceTree,
     query_runner: &dyn QueryRunner,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<ResolvedScope, i32> {
     let startup_options = &invocation.bazel_startup_options;
     let resolved = match invocation.command {
-        Command::Build | Command::Fetch => resolve(
-            &invocation.targets,
-            workspace,
-            query_runner,
-            startup_options,
-        ),
-        Command::Test => resolve_for_test(
-            &invocation.targets,
-            workspace,
-            query_runner,
-            startup_options,
-        ),
-        Command::Coverage => resolve_for_test(
-            &invocation.targets,
-            workspace,
-            query_runner,
-            startup_options,
-        )
-        .and_then(|resolved| {
-            exclude_test_support(resolved, workspace, query_runner, startup_options)
-        }),
+        Command::Build | Command::Fetch => {
+            resolve(&invocation.targets, tree, query_runner, startup_options)
+        }
+        Command::Test => resolve_for_test(&invocation.targets, tree, query_runner, startup_options),
+        Command::Coverage => {
+            resolve_for_test(&invocation.targets, tree, query_runner, startup_options).and_then(
+                |resolved| {
+                    exclude_test_support(resolved, tree.root(), query_runner, startup_options)
+                },
+            )
+        }
         _ => {
             return Err(pre_exec(
                 invocation.output,

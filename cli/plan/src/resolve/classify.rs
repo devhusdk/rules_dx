@@ -372,6 +372,7 @@ mod tests {
     use crate::resolve::FakeQuery;
     use crate::resolve::NeverQuery;
     use crate::resolve::QueryResult;
+    use crate::resolve::tree;
     use crate::resolve::types::KEEP_GOING_PARTIAL;
     use dx_testing::cli::{graph_rule, graph_rule_with_aspect, graph_stdout, strings};
 
@@ -402,7 +403,7 @@ mod tests {
         write(&workspace, "pkg/deep/BUILD.bazel", "").unwrap();
         let query = NeverQuery;
         for scope in ["//empty/...", "empty", "empty/sub"] {
-            let err = resolve(&strings(&[scope]), &workspace, &query, &[]).unwrap_err();
+            let err = resolve(&strings(&[scope]), &tree(&workspace), &query, &[]).unwrap_err();
             assert_eq!(
                 err,
                 ResolveError::NoTargets {
@@ -412,12 +413,13 @@ mod tests {
             );
         }
         let missing_err =
-            resolve(&strings(&["//missing/..."]), &workspace, &query, &[]).unwrap_err();
+            resolve(&strings(&["//missing/..."]), &tree(&workspace), &query, &[]).unwrap_err();
         assert!(
             matches!(missing_err, ResolveError::NoTargets { .. }),
             "{missing_err:?}"
         );
-        let ok = resolve(&strings(&["//pkg/..."]), &workspace, &query, &[]).expect("resolve");
+        let ok =
+            resolve(&strings(&["//pkg/..."]), &tree(&workspace), &query, &[]).expect("resolve");
         assert_eq!(ok.targets, strings(&["//pkg/..."]));
     }
 
@@ -429,13 +431,24 @@ mod tests {
         write(&workspace, "cli/plan/BUILD.bazel", "").unwrap();
         write(&workspace, "cli/notes/file.txt", "x").unwrap();
         let query = NeverQuery;
-        let err = resolve(&strings(&["//cli/worktre/..."]), &workspace, &query, &[]).unwrap_err();
+        let err = resolve(
+            &strings(&["//cli/worktre/..."]),
+            &tree(&workspace),
+            &query,
+            &[],
+        )
+        .unwrap_err();
         assert!(
             err.to_string().ends_with("; did you mean //cli/worktree?"),
             "{err}"
         );
-        let far_err =
-            resolve(&strings(&["//cli/zzzzzz/..."]), &workspace, &query, &[]).unwrap_err();
+        let far_err = resolve(
+            &strings(&["//cli/zzzzzz/..."]),
+            &tree(&workspace),
+            &query,
+            &[],
+        )
+        .unwrap_err();
         assert!(!far_err.to_string().contains("did you mean"), "{far_err}");
     }
 
@@ -444,7 +457,7 @@ mod tests {
         let query = NeverQuery;
         let scratch = dx_test_scratch::tempdir("dx-resolve-test-empty-");
         let workspace = scratch.path().to_path_buf();
-        let got = resolve(&[], &workspace, &query, &[]).expect("resolve");
+        let got = resolve(&[], &tree(&workspace), &query, &[]).expect("resolve");
         assert_eq!(got.scope, Scope::Repository);
         assert_eq!(got.targets, strings(&["//..."]));
     }
@@ -456,7 +469,7 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "b/BUILD.bazel", "").unwrap();
         let input = strings(&["//b/...", "//a:one", "@repo//c/..."]);
-        let err = resolve(&input, &workspace, &query, &[]).expect_err("external must fail");
+        let err = resolve(&input, &tree(&workspace), &query, &[]).expect_err("external must fail");
         assert_eq!(
             err,
             ResolveError::ExternalScope {
@@ -464,7 +477,7 @@ mod tests {
             }
         );
         let plain_input = strings(&["//b/...", "//a:one"]);
-        let got = resolve(&plain_input, &workspace, &query, &[]).expect("resolve");
+        let got = resolve(&plain_input, &tree(&workspace), &query, &[]).expect("resolve");
         assert_eq!(got.scope, Scope::Labels(strings(&["//b/...", "//a:one"])));
         assert_eq!(got.targets, strings(&["//b/...", "//a:one"]));
     }
@@ -474,7 +487,8 @@ mod tests {
         let query = NeverQuery;
         let scratch = dx_test_scratch::tempdir("dx-resolve-test-relative-");
         let workspace = scratch.path().to_path_buf();
-        let err = resolve(&strings(&[":corpus"]), &workspace, &query, &[]).expect_err("relative");
+        let err =
+            resolve(&strings(&[":corpus"]), &tree(&workspace), &query, &[]).expect_err("relative");
         assert_eq!(
             err,
             ResolveError::RelativeLabel {
@@ -495,7 +509,8 @@ mod tests {
             graph_rule("//pkg:extra", &["//pkg:a.py"], &[]),
             graph_rule("//pkg:other", &["//pkg:b.py"], &[]),
         ]))]);
-        let got = resolve(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect("resolve");
+        let got =
+            resolve(&strings(&["pkg/a.py"]), &tree(&workspace), &query, &[]).expect("resolve");
         assert_eq!(
             got.targets,
             strings(&["//pkg:extra", "//pkg:lib"]),
@@ -551,7 +566,7 @@ mod tests {
         };
         let got = resolve(
             &strings(&["tool/driver.escript"]),
-            &workspace,
+            &tree(&workspace),
             &query(),
             &[],
         )
@@ -567,7 +582,7 @@ mod tests {
         );
         let only = resolve(
             &strings(&["fixtures/only_manual.py"]),
-            &workspace,
+            &tree(&workspace),
             &query(),
             &[],
         )
@@ -579,7 +594,7 @@ mod tests {
         );
         let both = resolve(
             &strings(&["tool/driver.escript", "fixtures/only_manual.py"]),
-            &workspace,
+            &tree(&workspace),
             &query(),
             &[],
         )
@@ -607,7 +622,13 @@ mod tests {
             &["//pkg:my file.py"],
             &[],
         )]))]);
-        let got = resolve(&strings(&["pkg/my file.py"]), &workspace, &query, &[]).expect("resolve");
+        let got = resolve(
+            &strings(&["pkg/my file.py"]),
+            &tree(&workspace),
+            &query,
+            &[],
+        )
+        .expect("resolve");
         assert_eq!(got.targets, strings(&["//pkg:lib"]));
         let calls = query.calls();
         assert_eq!(calls.len(), 1);
@@ -629,8 +650,13 @@ mod tests {
             graph_rule("//pkg:lib", &["//pkg:a.py"], &[]),
             graph_rule("//pkg:extra", &["//pkg:b.py"], &[]),
         ]))]);
-        let got =
-            resolve(&strings(&["pkg/b.py", "pkg/a.py"]), &workspace, &query, &[]).expect("resolve");
+        let got = resolve(
+            &strings(&["pkg/b.py", "pkg/a.py"]),
+            &tree(&workspace),
+            &query,
+            &[],
+        )
+        .expect("resolve");
         assert_eq!(got.targets, strings(&["//pkg:extra", "//pkg:lib"]));
         let calls = query.calls();
         assert_eq!(calls.len(), 1, "one rule graph query covers every file");
@@ -651,8 +677,13 @@ mod tests {
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         write(&workspace, "pkg/b.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok("\n"), FakeQuery::ok("\n")]);
-        let err = resolve(&strings(&["pkg/a.py", "pkg/b.py"]), &workspace, &query, &[])
-            .expect_err("orphans");
+        let err = resolve(
+            &strings(&["pkg/a.py", "pkg/b.py"]),
+            &tree(&workspace),
+            &query,
+            &[],
+        )
+        .expect_err("orphans");
         assert_eq!(
             err,
             ResolveError::NoOwner {
@@ -680,7 +711,7 @@ mod tests {
         let query = FakeQuery::new(vec![rules(), rules()]);
         let err = resolve(
             &strings(&["pkg/owned.py", "pkg/orphan.py", "pkg/my orphan.py"]),
-            &workspace,
+            &tree(&workspace),
             &query,
             &[],
         )
@@ -714,7 +745,7 @@ mod tests {
         let query = FakeQuery::new(vec![packages, main]);
         let got = resolve(
             &strings(&["pkg/a.py", "pkg/exported.json"]),
-            &workspace,
+            &tree(&workspace),
             &query,
             &[],
         )
@@ -750,7 +781,7 @@ mod tests {
                     )])
                 };
                 let query = FakeQuery::new(vec![partial(), partial()]);
-                resolve(&strings(&[file]), &workspace, &query, &[])
+                resolve(&strings(&[file]), &tree(&workspace), &query, &[])
             };
             let healthy = run("a/main.py").unwrap_or_else(|err| panic!("{error}: {err:?}"));
             assert_eq!(healthy.targets, strings(&["//a:lib"]), "{error}");
@@ -782,8 +813,13 @@ mod tests {
             graph_rule("//pkg:lib", &["//pkg:a.py", "//pkg:b.py"], &[]),
             graph_rule("//pkg:extra", &["//pkg:a.py"], &[]),
         ]))]);
-        let got =
-            resolve(&strings(&["pkg/a.py", "pkg/b.py"]), &workspace, &query, &[]).expect("resolve");
+        let got = resolve(
+            &strings(&["pkg/a.py", "pkg/b.py"]),
+            &tree(&workspace),
+            &query,
+            &[],
+        )
+        .expect("resolve");
         assert_eq!(got.targets, strings(&["//pkg:extra", "//pkg:lib"]));
         assert_eq!(query.calls().len(), 1);
     }
@@ -795,8 +831,13 @@ mod tests {
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/a.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok("\n"), FakeQuery::ok("\n")]);
-        let err = resolve(&strings(&["pkg/a.py", "pkg/a.py"]), &workspace, &query, &[])
-            .expect_err("orphans");
+        let err = resolve(
+            &strings(&["pkg/a.py", "pkg/a.py"]),
+            &tree(&workspace),
+            &query,
+            &[],
+        )
+        .expect_err("orphans");
         assert_eq!(
             err,
             ResolveError::NoOwner {
@@ -816,7 +857,7 @@ mod tests {
         let query = FakeQuery::new(vec![FakeQuery::ok("\n"), FakeQuery::ok("\n")]);
         let err = resolve(
             &strings(&["//z:z", "pkg/orphan.py"]),
-            &workspace,
+            &tree(&workspace),
             &query,
             &[],
         )
@@ -841,7 +882,7 @@ mod tests {
         let query = NeverQuery;
         let err = resolve(
             &strings(&["pkg/a.py", "docs/guide.md"]),
-            &workspace,
+            &tree(&workspace),
             &query,
             &[],
         )
@@ -864,7 +905,7 @@ mod tests {
             graph_rule("//:lib", &["//:top.py"], &[]),
             graph_rule("//pkg:lib", &["//pkg:top.py"], &[]),
         ]))]);
-        let got = resolve(&strings(&["top.py"]), &workspace, &query, &[]).expect("resolve");
+        let got = resolve(&strings(&["top.py"]), &tree(&workspace), &query, &[]).expect("resolve");
         assert_eq!(got.targets, strings(&["//:lib"]));
     }
 
@@ -883,7 +924,8 @@ mod tests {
             graph_rule("//pkg:real", &["//pkg:a.py"], &[]),
             graph_rule("//decoy:not_real", &["//decoy:a.py"], &[]),
         ]))]);
-        let got = resolve(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect("resolve");
+        let got =
+            resolve(&strings(&["pkg/a.py"]), &tree(&workspace), &query, &[]).expect("resolve");
         assert_eq!(got.targets, strings(&["//pkg:real"]));
     }
 
@@ -895,7 +937,7 @@ mod tests {
         write(&workspace, "src/nested/BUILD.bazel", "").unwrap();
         write(&workspace, "src/top.py", "x = 1\n").unwrap();
         let query = NeverQuery;
-        let got = resolve(&strings(&["src"]), &workspace, &query, &[]).expect("resolve");
+        let got = resolve(&strings(&["src"]), &tree(&workspace), &query, &[]).expect("resolve");
         assert_eq!(got.targets, strings(&["//src/..."]));
         assert_eq!(got.scope, Scope::ResolvedOwners(strings(&["//src/..."])));
     }
@@ -906,7 +948,7 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;
         for root in [".", "./"] {
-            let got = resolve(&strings(&[root]), &workspace, &query, &[]).expect("resolve");
+            let got = resolve(&strings(&[root]), &tree(&workspace), &query, &[]).expect("resolve");
             assert_eq!(got.targets, strings(&["//..."]), "root {root}");
         }
     }
@@ -922,8 +964,13 @@ mod tests {
             &["//pkg:a.py"],
             &[],
         )]))]);
-        let got =
-            resolve(&strings(&["//z:z", "pkg/a.py"]), &workspace, &query, &[]).expect("resolve");
+        let got = resolve(
+            &strings(&["//z:z", "pkg/a.py"]),
+            &tree(&workspace),
+            &query,
+            &[],
+        )
+        .expect("resolve");
         assert_eq!(got.targets, strings(&["//pkg:lib", "//z:z"]));
         assert_eq!(
             got.scope,
@@ -937,21 +984,21 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-resolve-test-missing-");
         let workspace = scratch.path().to_path_buf();
         assert_eq!(
-            resolve(&strings(&["nope.py"]), &workspace, &query, &[]).expect_err("missing"),
+            resolve(&strings(&["nope.py"]), &tree(&workspace), &query, &[]).expect_err("missing"),
             ResolveError::PathNotFound {
                 scope: "nope.py".to_owned(),
             }
         );
         for escaping in ["/abs/path.py", "../escape.py", "pkg/../../escape.py"] {
             assert_eq!(
-                resolve(&strings(&[escaping]), &workspace, &query, &[]).expect_err("escape"),
+                resolve(&strings(&[escaping]), &tree(&workspace), &query, &[]).expect_err("escape"),
                 ResolveError::OutsideWorkspace {
                     scope: escaping.to_owned(),
                 }
             );
         }
         assert_eq!(
-            resolve(&strings(&[""]), &workspace, &query, &[]).expect_err("empty"),
+            resolve(&strings(&[""]), &tree(&workspace), &query, &[]).expect_err("empty"),
             ResolveError::EmptyScope
         );
     }
@@ -987,11 +1034,11 @@ mod tests {
             for (command, result) in [
                 (
                     "resolve",
-                    resolve(&scopes, root, &NeverQuery, &[]).map(drop),
+                    resolve(&scopes, &tree(root), &NeverQuery, &[]).map(drop),
                 ),
                 (
                     "test",
-                    resolve_for_test(&scopes, root, &NeverQuery, &[]).map(drop),
+                    resolve_for_test(&scopes, &tree(root), &NeverQuery, &[]).map(drop),
                 ),
                 (
                     "run",
@@ -1022,7 +1069,7 @@ mod tests {
             "pkg/dir\u{1}t",
         ] {
             assert_eq!(
-                resolve(&strings(&[scope]), &workspace, &query, &[])
+                resolve(&strings(&[scope]), &tree(&workspace), &query, &[])
                     .expect_err("control character"),
                 ResolveError::UnsupportedName {
                     scope: scope.to_owned(),
@@ -1051,7 +1098,7 @@ mod tests {
         )]))]);
         let got = resolve(
             &strings(&["pkg/na\u{ef}ve file.py"]),
-            &workspace,
+            &tree(&workspace),
             &query,
             &[],
         )
@@ -1064,7 +1111,7 @@ mod tests {
         let never_query = NeverQuery;
         let dir_got = resolve(
             &strings(&["src/\u{fc}n\u{ef}code dir"]),
-            &workspace,
+            &tree(&workspace),
             &never_query,
             &[],
         )
@@ -1082,8 +1129,8 @@ mod tests {
         write(&workspace, "pkg/BUILD.bazel", "").unwrap();
         write(&workspace, "pkg/orphan.py", "x = 1\n").unwrap();
         let query = FakeQuery::new(vec![FakeQuery::ok("\n"), FakeQuery::ok("\n")]);
-        let err =
-            resolve(&strings(&["pkg/orphan.py"]), &workspace, &query, &[]).expect_err("orphan");
+        let err = resolve(&strings(&["pkg/orphan.py"]), &tree(&workspace), &query, &[])
+            .expect_err("orphan");
         assert_eq!(
             err,
             ResolveError::NoOwner {
@@ -1151,8 +1198,13 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "docs/guide.md", "# guide\n").unwrap();
         write(&workspace, "other/BUILD.bazel", "").unwrap();
-        let err = resolve(&strings(&["docs/guide.md"]), &workspace, &NeverQuery, &[])
-            .expect_err("no package");
+        let err = resolve(
+            &strings(&["docs/guide.md"]),
+            &tree(&workspace),
+            &NeverQuery,
+            &[],
+        )
+        .expect_err("no package");
         assert_eq!(
             err,
             ResolveError::NotAPackage {

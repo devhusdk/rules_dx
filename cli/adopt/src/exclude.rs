@@ -1,5 +1,6 @@
 use dx_error::{DxError, Location};
 
+use crate::error::path_problem;
 use crate::source_tree::SourceTree;
 
 const EXCLUDE: &str = "# dx:exclude";
@@ -26,7 +27,10 @@ fn exclude_line(text: &str) -> Result<Option<usize>, (usize, String)> {
 #[inline]
 pub fn excluded_scopes(tree: &SourceTree) -> Result<Vec<String>, DxError> {
     let mut scopes = Vec::new();
-    for build in tree.build_files().iter() {
+    let builds = tree
+        .build_files()
+        .map_err(|error| path_problem(tree.root(), &error))?;
+    for build in builds.iter() {
         let rel = build.rel.as_str();
         let place = Location::new(rel);
         let text = build.text.as_deref().map_err(|error| {

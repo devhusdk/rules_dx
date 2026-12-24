@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use dx_adopt::SourceTree;
 use dx_process::Scope;
 
 use super::{
@@ -17,14 +18,14 @@ enum FileTargets {
 #[inline]
 pub fn resolve(
     scopes: &[String],
-    workspace: &Path,
+    tree: &SourceTree,
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<ResolvedScope, ResolveError> {
-    let excludes = exclude::load(workspace)?;
+    let excludes = exclude::load(tree)?;
     let resolved = expand(
         scopes,
-        workspace,
+        tree.root(),
         runner,
         startup_options,
         FileTargets::Owners,
@@ -35,14 +36,14 @@ pub fn resolve(
 #[inline]
 pub fn resolve_for_check(
     scopes: &[String],
-    workspace: &Path,
+    tree: &SourceTree,
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<ResolvedScope, ResolveError> {
-    let excludes = exclude::load(workspace)?;
+    let excludes = exclude::load(tree)?;
     let resolved = expand(
         scopes,
-        workspace,
+        tree.root(),
         runner,
         startup_options,
         FileTargets::Checked,
@@ -53,15 +54,15 @@ pub fn resolve_for_check(
 #[inline]
 pub fn resolve_for_generate(
     scopes: &[String],
-    workspace: &Path,
+    tree: &SourceTree,
 ) -> Result<ResolvedScope, ResolveError> {
-    let excludes = exclude::load(workspace)?;
+    let excludes = exclude::load(tree)?;
     let resolved = if scopes.is_empty() {
         whole_repo()
     } else if scopes.iter().all(|scope| scope.starts_with("//")) {
-        labels(classify_generate_scopes(scopes, workspace)?)
+        labels(classify_generate_scopes(scopes, tree.root())?)
     } else {
-        owners(classify_generate_scopes(scopes, workspace)?)
+        owners(classify_generate_scopes(scopes, tree.root())?)
     };
     exclude::apply(resolved, &excludes, scopes)
 }
@@ -69,14 +70,14 @@ pub fn resolve_for_generate(
 #[inline]
 pub fn resolve_for_test(
     scopes: &[String],
-    workspace: &Path,
+    tree: &SourceTree,
     runner: &dyn QueryRunner,
     startup_options: &[String],
 ) -> Result<ResolvedScope, ResolveError> {
-    let excludes = exclude::load(workspace)?;
+    let excludes = exclude::load(tree)?;
     let resolved = expand(
         scopes,
-        workspace,
+        tree.root(),
         runner,
         startup_options,
         FileTargets::Tests,
@@ -166,7 +167,7 @@ fn expand(
 mod tests {
     use super::*;
     use crate::resolve::rule_graph::packages_expression;
-    use crate::resolve::{BazelPackages, FakeQuery, NeverQuery, QueryFailure, QueryResult};
+    use crate::resolve::{BazelPackages, FakeQuery, NeverQuery, QueryFailure, QueryResult, tree};
     use core::cell::RefCell;
     use dx_test_scratch::write;
     use dx_testing::cli::{graph_rule, graph_rule_of_kind, graph_stdout, strings};
@@ -236,15 +237,16 @@ mod tests {
         write(&workspace, "svc/new.py", "x = 1\n").unwrap();
         write(&workspace, "top.py", "x = 1\n").unwrap();
         write(&workspace, "fresh/deep/a.txt", "x").unwrap();
-        let got = resolve_for_generate(&strings(&["svc/new.py"]), &workspace).expect("file");
+        let got = resolve_for_generate(&strings(&["svc/new.py"]), &tree(&workspace)).expect("file");
         assert_eq!(got.targets, strings(&["//svc:all"]));
         let got_second =
-            resolve_for_generate(&strings(&["top.py"]), &workspace).expect("root file");
+            resolve_for_generate(&strings(&["top.py"]), &tree(&workspace)).expect("root file");
         assert_eq!(got_second.targets, strings(&["//:all"]));
-        let got_third = resolve_for_generate(&strings(&["fresh", "//other/..."]), &workspace)
-            .expect("dir and label");
+        let got_third =
+            resolve_for_generate(&strings(&["fresh", "//other/..."]), &tree(&workspace))
+                .expect("dir and label");
         assert_eq!(got_third.targets, strings(&["//fresh/...", "//other/..."]));
-        let err = resolve_for_generate(&strings(&["missing.py"]), &workspace).unwrap_err();
+        let err = resolve_for_generate(&strings(&["missing.py"]), &tree(&workspace)).unwrap_err();
         assert!(
             matches!(err, ResolveError::PathNotFound { scope: ref _scope }),
             "{err:?}"
@@ -264,7 +266,7 @@ mod tests {
         write(&workspace, "other/BUILD.bazel", "").unwrap();
         let got = resolve_for_test(
             &strings(&["pkg/a.py", "//other/..."]),
-            &workspace,
+            &tree(&workspace),
             &query,
             &[],
         )
@@ -298,7 +300,7 @@ mod tests {
         let query = FakeQuery::new(vec![rules(), rules()]);
         let err = resolve_for_test(
             &strings(&["pkg/a.py", "pkg/orphan.py"]),
-            &workspace,
+            &tree(&workspace),
             &query,
             &[],
         )
@@ -325,10 +327,11 @@ mod tests {
             graph_rule_of_kind("//pkg:unit", "py_test", &["//pkg:lib"], &[]),
         ];
         let scope = strings(&["pkg/a.py"]);
-        let owners = resolve(&scope, &workspace, &BazelPackages::new(&rules), &[]).expect("owners");
+        let owners =
+            resolve(&scope, &tree(&workspace), &BazelPackages::new(&rules), &[]).expect("owners");
         assert_eq!(owners.targets, strings(&["//pkg:lib"]));
-        let tests =
-            resolve_for_test(&scope, &workspace, &BazelPackages::new(&rules), &[]).expect("tests");
+        let tests = resolve_for_test(&scope, &tree(&workspace), &BazelPackages::new(&rules), &[])
+            .expect("tests");
         assert_eq!(tests.targets, strings(&["//pkg:unit"]));
     }
 
@@ -357,10 +360,11 @@ mod tests {
             graph_rule_of_kind("//pkg:unit", "swift_test", &["//pkg:lib"], &[]),
         ];
         let scope = strings(&["pkg/a.swift"]);
-        let owners = resolve(&scope, &workspace, &BazelPackages::new(&rules), &[]).expect("owners");
+        let owners =
+            resolve(&scope, &tree(&workspace), &BazelPackages::new(&rules), &[]).expect("owners");
         assert_eq!(owners.targets, strings(&["//pkg:lib_min_os"]));
-        let tests =
-            resolve_for_test(&scope, &workspace, &BazelPackages::new(&rules), &[]).expect("tests");
+        let tests = resolve_for_test(&scope, &tree(&workspace), &BazelPackages::new(&rules), &[])
+            .expect("tests");
         assert_eq!(tests.targets, strings(&["//pkg:unit"]));
     }
 
@@ -382,11 +386,11 @@ mod tests {
         ];
         let scope = strings(&["pkg/a.rs"]);
         let query = BazelPackages::new(&rules);
-        let checked = resolve_for_check(&scope, &workspace, &query, &[]).expect("check");
+        let checked = resolve_for_check(&scope, &tree(&workspace), &query, &[]).expect("check");
         assert_eq!(checked.targets, strings(&["//pkg:lib", "//pkg:lib_test"]));
-        let tested = resolve_for_test(&scope, &workspace, &query, &[]).expect("test");
+        let tested = resolve_for_test(&scope, &tree(&workspace), &query, &[]).expect("test");
         assert_eq!(tested.targets, strings(&["//pkg:lib_test"]));
-        let built = resolve(&scope, &workspace, &query, &[]).expect("build");
+        let built = resolve(&scope, &tree(&workspace), &query, &[]).expect("build");
         assert_eq!(built.targets, strings(&["//pkg:lib"]));
     }
 
@@ -399,7 +403,10 @@ mod tests {
         let query = Routed {
             expressions: RefCell::new(Vec::new()),
         };
-        drop(resolve_for_test(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect("resolve"));
+        drop(
+            resolve_for_test(&strings(&["pkg/a.py"]), &tree(&workspace), &query, &[])
+                .expect("resolve"),
+        );
         assert_eq!(
             *query.expressions.borrow(),
             [packages_expression(&strings(&["//pkg:a.py"]))]
@@ -415,8 +422,8 @@ mod tests {
         let query = Routed {
             expressions: RefCell::new(Vec::new()),
         };
-        let got =
-            resolve_for_test(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect("resolve");
+        let got = resolve_for_test(&strings(&["pkg/a.py"]), &tree(&workspace), &query, &[])
+            .expect("resolve");
         assert_eq!(got.targets, strings(&["//pkg:e2e", "//pkg:unit"]));
         assert_eq!(got.scope, Scope::ResolvedOwners(got.targets.clone()));
     }
@@ -431,8 +438,13 @@ mod tests {
         let query = Routed {
             expressions: RefCell::new(Vec::new()),
         };
-        let got =
-            resolve(&strings(&["pkg/a.py", "pkg/b.py"]), &workspace, &query, &[]).expect("resolve");
+        let got = resolve(
+            &strings(&["pkg/a.py", "pkg/b.py"]),
+            &tree(&workspace),
+            &query,
+            &[],
+        )
+        .expect("resolve");
         assert_eq!(got.targets, strings(&["//pkg:lib"]));
         assert_eq!(got.scope, Scope::ResolvedOwners(strings(&["//pkg:lib"])));
         assert_eq!(
@@ -447,8 +459,13 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         let query = NeverQuery;
         write(&workspace, "b/BUILD.bazel", "").unwrap();
-        let got = resolve_for_test(&strings(&["//a:one", "//b/..."]), &workspace, &query, &[])
-            .expect("resolve");
+        let got = resolve_for_test(
+            &strings(&["//a:one", "//b/..."]),
+            &tree(&workspace),
+            &query,
+            &[],
+        )
+        .expect("resolve");
         assert_eq!(got.targets, strings(&["//a:one", "//b/..."]));
         assert_eq!(got.scope, Scope::Labels(strings(&["//a:one", "//b/..."])));
     }
@@ -459,7 +476,8 @@ mod tests {
         let workspace = scratch.path().to_path_buf();
         write(&workspace, "app/BUILD.bazel", "").expect("build file");
         let query = NeverQuery;
-        let got = resolve_for_test(&strings(&["app"]), &workspace, &query, &[]).expect("dir");
+        let got =
+            resolve_for_test(&strings(&["app"]), &tree(&workspace), &query, &[]).expect("dir");
         assert_eq!(got.targets, strings(&["//app/..."]));
     }
 

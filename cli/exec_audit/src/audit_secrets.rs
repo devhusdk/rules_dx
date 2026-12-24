@@ -1,3 +1,4 @@
+use dx_adopt::SourceTree;
 use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_audit::backend;
 use dx_audit::backend::BackendPlan;
@@ -70,7 +71,7 @@ fn scoped_secrets_config(
 ) -> Result<String, DxError> {
     use dx_audit::secrets::{ignored_path_patterns, scoped_config};
     let mut ignored = ignored_paths(query_runner, workspace);
-    let excludes = exclude::load(workspace).map_err(|error| {
+    let excludes = exclude::load(&SourceTree::changing(workspace)).map_err(|error| {
         DxError::failure(error.to_string()).with_location(error.location().cloned())
     })?;
     ignored.extend(excluded_dirs(&excludes));

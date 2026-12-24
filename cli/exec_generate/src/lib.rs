@@ -233,7 +233,7 @@ fn run_generate_request(
         Ok(_) => {}
         Err(error) => return pre_exec(request.common.output, env.out, env.err, &error.to_string()),
     }
-    let resolved = match resolve_for_generate(&request.targets, env.workspace) {
+    let resolved = match resolve_for_generate(&request.targets, env.tree) {
         Ok(resolved) => resolved,
         Err(error) => return resolve_failed(request.common.output, env.out, env.err, &error),
     };

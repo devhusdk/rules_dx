@@ -265,12 +265,13 @@ mod tests {
             .collect()
     }
 
-    fn bazelignored_dirs(text: &str) -> Vec<String> {
+    fn ignored_dot_dirs(text: &str) -> Vec<String> {
         let mut dirs: Vec<String> = text
             .lines()
             .map(str::trim)
-            .filter(|line| line.starts_with('.') && !line.starts_with(".."))
-            .map(|line| line.trim_end_matches('/').to_owned())
+            .filter_map(|line| line.strip_prefix('"')?.split_once('"'))
+            .filter(|(dir, _)| dir.starts_with('.'))
+            .map(|(dir, _)| dir.to_owned())
             .collect();
         dirs.sort();
         dirs.dedup();
@@ -280,18 +281,17 @@ mod tests {
     #[test]
     fn dx_state_dir_is_ignored_by_git_bazel_and_editors() {
         let gitignore = read_runfiles(".gitignore");
-        let bazelignore = read_runfiles(".bazelignore");
+        let repo_bazel = read_runfiles("REPO.bazel");
         let biome = read_runfiles("biome.json");
         assert!(
             ignored_dir(&gitignore, LOCAL_DIR),
             ".gitignore never ignores {LOCAL_DIR}/"
         );
         assert!(
-            bazelignore
-                .lines()
-                .map(str::trim)
-                .any(|line| !line.is_empty() && Path::new(LOCAL_DIR).starts_with(line)),
-            ".bazelignore never ignores {LOCAL_DIR}/"
+            ignored_dot_dirs(&repo_bazel)
+                .iter()
+                .any(|dir| Path::new(LOCAL_DIR).starts_with(dir)),
+            "REPO.bazel never ignores {LOCAL_DIR}/"
         );
         for dir in [DX_DIR, CACHE_DIR] {
             assert!(
@@ -303,21 +303,21 @@ mod tests {
 
     #[test]
     fn every_dot_dir_bazel_ignores_is_ignored_by_git_and_editors() {
-        let bazelignore = read_runfiles(".bazelignore");
+        let repo_bazel = read_runfiles("REPO.bazel");
         let gitignore = read_runfiles(".gitignore");
         let biome = read_runfiles("biome.json");
         let force_ignored = biome_force_ignored(&biome);
-        let dirs = bazelignored_dirs(&bazelignore);
-        assert!(!dirs.is_empty(), ".bazelignore lists no dot dirs");
+        let dirs = ignored_dot_dirs(&repo_bazel);
+        assert!(!dirs.is_empty(), "REPO.bazel lists no dot dirs");
         for dir in dirs {
             assert!(
                 dir == PRESET || ignored_dir(&gitignore, &dir),
-                ".gitignore never ignores {dir}/ listed in .bazelignore"
+                ".gitignore never ignores {dir}/ listed in REPO.bazel"
             );
             let top = dir.split('/').next().unwrap_or(&dir);
             assert!(
                 force_ignored.contains(&format!("!!**/{top}")),
-                "biome.json files.includes never force-ignores {dir} listed in .bazelignore"
+                "biome.json files.includes never force-ignores {dir} listed in REPO.bazel"
             );
         }
     }

@@ -243,19 +243,15 @@ fn preview_lines(preview: &Preview<'_>, files: &[init_files::InitFile]) -> (Vec<
         lines.extend(module_lines(edit, to));
     }
     let mut counted = 0;
-    let mut notes = Vec::new();
     if dx_adopt::version_pin_matches_module(to, dx_adopt::MODULE_VERSION) {
         for entry in init_files::drift(workspace, "", files).stale {
             let path = entry.split(" (").next().unwrap_or(&entry);
-            if path == "MODULE.bazel" {
-            } else if files
+            if files
                 .iter()
                 .any(|file| file.path == path && init_files::refreshable(workspace, file))
             {
                 lines.push(format!("{entry}: refresh"));
                 counted += 1;
-            } else {
-                notes.push(format!("note: {entry}: fix by hand"));
             }
         }
     } else {
@@ -270,7 +266,6 @@ fn preview_lines(preview: &Preview<'_>, files: &[init_files::InitFile]) -> (Vec<
     if edits_module || (counted > 0 && workspace.join(ROOT_LOCK).is_file()) {
         lines.push(format!("then: {REFRESH}"));
     }
-    lines.extend(notes);
     (lines, counted)
 }
 
@@ -295,15 +290,10 @@ fn preview_upgrade(preview: &Preview<'_>, out: &mut dyn Write, err: &mut dyn Wri
             return json_pin(invocation, out, "check", to, None)
                 .map_or_else(|exit| exit, |()| 0i32);
         }
-        if !summaries_suppressed(invocation) {
-            if let Err(exit) = check_stdout_write(writeln!(out, "upgrade current: {to}")) {
-                return exit;
-            }
-            if !lines.is_empty()
-                && let Err(exit) = check_stdout_write(writeln!(out, "{}", lines.join("\n")))
-            {
-                return exit;
-            }
+        if !summaries_suppressed(invocation)
+            && let Err(exit) = check_stdout_write(writeln!(out, "upgrade current: {to}"))
+        {
+            return exit;
         }
         return 0;
     }
@@ -1241,22 +1231,17 @@ mod tests {
     }
 
     #[test]
-    fn check_does_not_stay_pending_on_a_bazelignore_without_dx() {
+    fn apply_adds_what_an_existing_repo_bazel_lacks() {
         let (_scratch, root) = pinned("dx-adopt-upgrade-ignore-", module());
-        fs::write(root.join(".bazelignore"), "node_modules\n").expect("ignore");
-        let (code, out, err) = run(&upgrade(&[]), &root);
+        fs::write(
+            root.join("REPO.bazel"),
+            "ignore_directories([\"vendor\"])\n",
+        )
+        .expect("ignore");
+        let (code, out, err) = run(&upgrade(&["--apply"]), &root);
         assert_eq!(code, 0i32, "{out}{err}");
-        let lines: Vec<&str> = out.lines().collect();
-        assert!(
-            lines.contains(&format!("upgrade current: {}", module()).as_str()),
-            "{out}"
-        );
-        assert!(
-            lines
-                .iter()
-                .any(|line| line.starts_with("note: .bazelignore: fix by hand")),
-            "{out}"
-        );
+        let ignored = dx_module_bazel::IgnoredDirs::read(&root).expect("reads");
+        assert!(ignored.ignores(".cache/dx") && ignored.ignores("vendor"));
     }
 
     #[test]

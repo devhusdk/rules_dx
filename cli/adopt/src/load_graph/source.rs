@@ -1,9 +1,11 @@
+use crate::error::path_problem;
 use crate::families::{self, Listed};
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
 use core::str;
 use core::time::Duration;
 use dx_error::{DxError, Location};
+use dx_module_bazel::IgnoredDirs;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -70,38 +72,6 @@ pub(super) fn read(workspace: &Path, rel: &str) -> Result<Option<String>, DxErro
 }
 
 #[inline]
-pub fn read_bazelignore(workspace: &Path) -> Result<Vec<String>, DxError> {
-    let Some(text) = read(workspace, ".bazelignore")? else {
-        return Ok(Vec::new());
-    };
-    let mut out = Vec::new();
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let line = line.strip_prefix("./").unwrap_or(line);
-        let line = line.trim_end_matches('/');
-        if line.is_empty() || line == "." {
-            continue;
-        }
-        out.push(line.to_owned());
-    }
-    Ok(out)
-}
-
-#[inline]
-#[must_use]
-pub fn is_ignored(rel: &str, ignores: &[String]) -> bool {
-    ignores.iter().any(|prefix| {
-        rel == prefix
-            || rel
-                .strip_prefix(prefix.as_str())
-                .is_some_and(|rest| rest.starts_with('/'))
-    })
-}
-
-#[inline]
 pub fn walk_workspace(
     workspace: &Path,
     skip: &[&str],
@@ -117,7 +87,7 @@ pub fn walk_workspace(
 }
 
 pub(super) fn list_workspace(workspace: &Path, skip: &[&str]) -> Result<Vec<Listed>, DxError> {
-    let ignores = read_bazelignore(workspace)?;
+    let ignores = IgnoredDirs::read(workspace).map_err(|error| path_problem(workspace, &error))?;
     let mut listed = Vec::new();
     let mut dirs: Vec<String> = vec![String::new()];
     while let Some(dir) = dirs.pop() {
@@ -137,7 +107,7 @@ pub(super) fn list_workspace(workspace: &Path, skip: &[&str]) -> Result<Vec<List
                 .file_type()
                 .map_err(|error| DxError::infra(format!("cannot read {rel}: {error}")))?;
             if kind.is_dir() {
-                if !skip.contains(&name.as_str()) && !is_ignored(&rel, &ignores) {
+                if !skip.contains(&name.as_str()) && !ignores.ignores(&rel) {
                     dirs.push(rel);
                 }
             } else {

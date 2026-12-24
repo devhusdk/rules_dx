@@ -1831,6 +1831,7 @@ dx_pins.archive(
         "//patches/rules_julia:link_time.patch",
         "//patches/rules_julia:launcher_host_names.patch",
         "//patches/rules_julia:coverage_from_source.patch",
+        "//patches/rules_julia:fixed_host_inputs.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -3261,7 +3262,6 @@ npm.npm_translate_lock(
     npmrc = "//:.npmrc",
     patches = {"gplint": ["//patches/gplint:lint_files_in_order.patch"]},
     pnpm_lock = "//javascript/private/quality:pnpm-lock.yaml",
-    verify_node_modules_ignored = "//:.bazelignore",
 )
 use_repo(npm, "dx_npm_tools")
 
@@ -3270,13 +3270,11 @@ npm_dev.npm_translate_lock(
     name = "dx_npm",
     npmrc = "//:.npmrc",
     pnpm_lock = "//:pnpm-lock.yaml",
-    verify_node_modules_ignored = "//:.bazelignore",
 )
 npm_dev.npm_translate_lock(
     name = "dx_js_node_app",
     npmrc = "//:.npmrc",
     pnpm_lock = "//javascript/tests/fixtures/node_app:pnpm-lock.yaml",
-    verify_node_modules_ignored = "//:.bazelignore",
 )
 use_repo(
     npm_dev,

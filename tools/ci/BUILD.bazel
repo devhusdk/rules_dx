@@ -482,11 +482,11 @@ rust_test(
     crate_name = "config_consistency_test",
     crate_root = "config_consistency_test.rs",
     data = [
-        "//:.bazelignore",
         "//:.bazelrc",
         "//:.gitignore",
         "//:.vale.ini",
         "//:MODULE.bazel.lock",
+        "//:REPO.bazel",
         "//:biome.json",
         "//:clippy.toml",
         "//.github:actions",

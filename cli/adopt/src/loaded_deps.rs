@@ -322,7 +322,7 @@ mod tests {
     fn ignored_directories_are_not_read() {
         let hubs = plan(&[
             ("MODULE.bazel", MODULE),
-            (".bazelignore", "vendor\n"),
+            ("REPO.bazel", "ignore_directories([\"vendor\"])\n"),
             (
                 "vendor/BUILD.bazel",
                 "load(\"@aspect_rules_ts//ts:defs.bzl\", \"ts_project\")\n",

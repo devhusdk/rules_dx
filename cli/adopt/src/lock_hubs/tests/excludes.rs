@@ -94,9 +94,9 @@ fn an_exclude_glob_counts() {
 }
 
 #[test]
-fn a_bazelignored_folder_is_not_planned() {
+fn an_ignored_folder_is_not_planned() {
     let hubs = plan(&[
-        (".bazelignore", "web\n"),
+        ("REPO.bazel", "ignore_directories([\"web\"])\n"),
         (expand("web/<npm:lock>"), ""),
         (
             expand("web/<npm:manifest>"),

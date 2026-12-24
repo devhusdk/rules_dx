@@ -536,8 +536,11 @@ impl Resolver for Php<'_> {
             }
         }
         let state = lock_state(&document, stability, &locked, &locked_dev);
-        fs::write(scratch.set().join(&self.state), to_php_json(&state))
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
+        dx_atomic_fs::write_scratch(
+            &scratch.set().join(&self.state),
+            to_php_json(&state).as_bytes(),
+        )
+        .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
         Ok(Resolution {
             groups: BTreeMap::new(),
             packages,

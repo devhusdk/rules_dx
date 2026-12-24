@@ -367,9 +367,9 @@ impl Resolver for Ruby<'_> {
         for (name, package) in &mut packages {
             package.dev = !runtime.contains(name);
         }
-        fs::write(
-            scratch.set().join(&self.state),
-            state_text(&root, &chosen, bundled.as_deref()),
+        dx_atomic_fs::write_scratch(
+            &scratch.set().join(&self.state),
+            state_text(&root, &chosen, bundled.as_deref()).as_bytes(),
         )
         .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
         Ok(Resolution {

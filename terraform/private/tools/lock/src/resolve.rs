@@ -207,8 +207,11 @@ impl Resolver for Terraform<'_> {
                 (None, None) => self.package(source, &constraint)?,
             });
         }
-        fs::write(scratch.set().join(&self.state), state(&packages, &wanted))
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
+        dx_atomic_fs::write_scratch(
+            &scratch.set().join(&self.state),
+            state(&packages, &wanted).as_bytes(),
+        )
+        .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
         Ok(Resolution {
             groups: BTreeMap::new(),
             packages,

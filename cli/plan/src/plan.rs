@@ -146,7 +146,7 @@ pub(crate) fn bazel_argv_under(
         ));
     }
     let settings = SharedSettingGuards::new(rules_dx_repo(), bazel_command, rust_settings())?;
-    dx_process::build_workflow_argv_with(
+    dx_plan_argv::workflow_argv(
         policy,
         WorkflowArgv::new(bazel_command, settings)
             .with_user_options(user_options)

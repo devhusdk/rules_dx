@@ -1,10 +1,9 @@
 load("@dx_crates//dx_plan:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
+load("//cli:defs.bzl", "rust_library")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_QUALITY_CLI")
-
-# gazelle:map_kind rust_library rust_library @rules_dx//rust:defs.bzl
 
 package(default_visibility = VIS_CLI)
 
@@ -107,6 +106,7 @@ rust_library(
         "//cli/os_sys:dx_os_sys",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
+        "//cli/plan_argv:dx_plan_argv",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/sarif:dx_sarif",
@@ -248,6 +248,7 @@ rust_test(
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
+        "//cli/plan_argv:dx_plan_argv",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/sarif:dx_sarif",

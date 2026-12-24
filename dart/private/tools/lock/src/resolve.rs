@@ -91,11 +91,14 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
         return Ok(Outcome::Stale);
     }
     let scratch = Scratch::new().map_err(|error| error.to_string())?;
-    fs::write(scratch.set().join(&request.manifest), &manifest)
+    dx_atomic_fs::write_scratch(&scratch.set().join(&request.manifest), &manifest)
         .map_err(|error| format!("{}: {error}", request.manifest))?;
     if let Some(text) = current.as_ref() {
-        fs::write(scratch.set().join(&request.lock), without_marker(text))
-            .map_err(|error| format!("{}: {error}", request.lock))?;
+        dx_atomic_fs::write_scratch(
+            &scratch.set().join(&request.lock),
+            without_marker(text).as_bytes(),
+        )
+        .map_err(|error| format!("{}: {error}", request.lock))?;
     }
     let mut command = scratch.command(dart);
     let args = pub_args(upgrade);
@@ -113,7 +116,8 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
     let resolved = fs::read_to_string(&resolved_path)
         .map_err(|error| format!("dart pub {verb} wrote no {}: {error}", request.lock))?;
     let marked = with_marker(&without_marker(&resolved), &digest);
-    fs::write(&lock_path, &marked).map_err(|error| format!("{}: {error}", lock_path.display()))?;
+    dx_atomic_fs::write_atomic(&lock_path, marked.as_bytes())
+        .map_err(|error| format!("{}: {error}", lock_path.display()))?;
     Ok(Outcome::Written)
 }
 

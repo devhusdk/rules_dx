@@ -13,6 +13,7 @@ lock_tool(
     ],
     deps = [
         "//cli/archive:dx_archive",
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/lockfiles:dx_lockfiles",
         "@dx_crates//serde_json",

@@ -104,7 +104,12 @@ pub(super) fn refresh_slot_bazelrc(
             let recorded = copies.get(USER_BAZELRC).map(String::as_str);
             let ours = unchanged_bazelrc(host, &main.join(USER_BAZELRC), dest, &text, recorded);
             let next = with_slot_block(&host.slot_rc(dest), &user);
-            if written::replace(&to, &text, &next).map_err(WorktreeError::from)? && ours {
+            let source = fs::metadata(main.join(USER_BAZELRC)).ok();
+            let wrote = match source.filter(Metadata::is_file) {
+                Some(source) => written::replace_private(&to, &text, &next, &source),
+                None => written::replace(&to, &text, &next),
+            };
+            if wrote.map_err(WorktreeError::from)? && ours {
                 remember_bazelrc(dest, &next)?;
             }
             Ok(())

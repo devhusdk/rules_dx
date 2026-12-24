@@ -1942,6 +1942,42 @@ mod unix {
     }
 
     #[test]
+    fn a_refresh_leaves_no_copy_wider_than_its_source() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let new_setting = "startup --max_idle_secs=5";
+        for (source_mode, copy_mode, changed, expected) in [
+            (0o600, 0o644, false, 0o600),
+            (0o600, 0o644, true, 0o600),
+            (0o644, 0o600, false, 0o600),
+            (0o644, 0o600, true, 0o600),
+        ] {
+            let case = format!("{source_mode:o} {copy_mode:o} changed={changed}");
+            let fixture = Fixture::new();
+            ignore_user_bazelrc(&fixture);
+            let source = fixture.main.join("user.bazelrc");
+            fs::write(&source, MAIN_BAZELRC).expect("bazelrc");
+            fs::set_permissions(&source, Permissions::from_mode(source_mode)).expect("mode");
+            let pool = fixture.pool();
+            let host = FakeHost::new();
+            let me = who("s1", 10);
+            let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+            let copy = added.path.join("user.bazelrc");
+            let before = fs::read_to_string(&copy).expect("copied");
+            fs::set_permissions(&copy, Permissions::from_mode(copy_mode)).expect("mode");
+            if changed {
+                *host.slot_rc.lock().expect("slot rc") = vec![new_setting.to_owned()];
+            }
+            let _again = ops::add(&pool, &host, &me, &existing("feature/a")).expect("again");
+            let after = fs::read_to_string(&copy).expect("refreshed");
+            assert_eq!(after != before, changed, "{case}");
+            assert_eq!(after.contains(new_setting), changed, "{case}");
+            assert!(after.ends_with(SLOT_BAZELRC), "{case}");
+            let mode = fs::metadata(&copy).expect("copy").permissions().mode() & 0o777;
+            assert_eq!(mode, expected, "{case}");
+        }
+    }
+
+    #[test]
     fn add_copies_user_bazelrc_only_from_a_bounded_regular_file() {
         let fixture = Fixture::new();
         ignore_user_bazelrc(&fixture);

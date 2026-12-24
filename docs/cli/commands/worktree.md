@@ -271,8 +271,8 @@ do not count, and for `add` the shells that started it do not either.
 `.worktreeinclude` there matches. It follows links, and skips a `user.bazelrc` that is not a regular file.
 
 `user.bazelrc` can hold a key, so `add` writes it only when Git ignores it in the slot. Without that line in
-`.gitignore`, the slot gets neither the copy nor the settings below. A new copy is
-never open to more users than the original.
+`.gitignore`, the slot gets neither the copy nor the settings below. The copy is
+never open to more users than the original; `add` also corrects a copy that is.
 
 `add` also writes the slot's Bazel settings into the slot's `user.bazelrc`, between two
 `# dx: worktree slot settings` lines, so plain `bazel` runs with the same settings as `dx`: the server's idle

@@ -386,12 +386,18 @@ func TestPackagesGoWithTheirFiles(t *testing.T) {
 msix_package(name = "demo_msix", binary = ":demo", identity_name = "Demo", logo = "logo.png", notice = ["LICENSE"], publisher = "CN=Demo", version = "1.0.0.0")
 `
 	changed := strings.NewReplacer(`version = "1.0")`, `version = "2.0")`, `logo = "logo.png"`, `tags = ["mine"], logo = "logo.png"`).Replace(generated)
+	tagged := strings.ReplaceAll(generated, `binary = `, `tags = ["mine"], binary = `)
 	commented := strings.NewReplacer("appimage_package(", "# ours\nappimage_package(", "msix_package(", "# ours\nmsix_package(").Replace(generated)
 	own := strings.NewReplacer(`identity_name = "Demo"`, `identity_name = "Mine"`, `icon = "app.svg"`, `icon = "mine.svg"`).Replace(generated)
 	files := []string{"LICENSE", msixManifest, "app.desktop", "app.svg", "logo.png"}
 	for _, tc := range []struct{ name, build, gone, want string }{
 		{"notice", generated, "LICENSE", "app_appimage demo_msix"},
 		{"icon", generated, "app.svg", "app_appimage"},
+		{"desktop file", generated, "app.desktop", "app_appimage"},
+		{"manifest", generated, msixManifest, "demo_msix"},
+		{"desktop file of a changed package", tagged, "app.desktop", ""},
+		{"manifest of a changed package", tagged, msixManifest, ""},
+		{"desktop file of a commented package", commented, "app.desktop", ""},
 		{"notice of changed packages", changed, "LICENSE", ""},
 		{"icon of a changed package", changed, "app.svg", ""},
 		{"notice of commented packages", commented, "LICENSE", ""},
@@ -408,7 +414,9 @@ msix_package(name = "demo_msix", binary = ":demo", identity_name = "Demo", logo 
 					regular = append(regular, name)
 				}
 			}
-			present["pkg/demo/"+msixManifest] = testMsixManifest
+			if tc.gone != msixManifest {
+				present["pkg/demo/"+msixManifest] = testMsixManifest
+			}
 			args := fixture.Args(t, "pkg/demo", present, regular)
 			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte("go_binary(name = \"demo\")\n"+tc.build))
 			if err != nil {

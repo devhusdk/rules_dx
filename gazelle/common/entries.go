@@ -258,6 +258,8 @@ func SameAttrs(file *rule.File, existing, want *rule.Rule) bool {
 	})
 }
 
+const CompileOrderComment = "# do not sort: F# compile order, dependencies first"
+
 func Commented(file *rule.File, r *rule.Rule) bool {
 	found := false
 	build.Walk(file.File.Stmt[r.Index()], func(e build.Expr, _ []build.Expr) {
@@ -277,7 +279,7 @@ func Commented(file *rule.File, r *rule.Rule) bool {
 			comments = append(comments, &e.End.Comments)
 		}
 		for _, c := range comments {
-			found = found || len(c.Before)+len(c.Suffix)+len(c.After) > 0
+			found = found || slices.ContainsFunc(slices.Concat(c.Before, c.Suffix, c.After), func(c build.Comment) bool { return c.Token != CompileOrderComment })
 		}
 	})
 	return found

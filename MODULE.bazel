@@ -2445,6 +2445,7 @@ single_version_override(
         "//patches/rules_swift:module_map_output_root.patch",
         "//patches/rules_swift:windows_unused_files.patch",
         "//patches/rules_swift:configuration_free_outputs.patch",
+        "//patches/rules_swift:windows_response_file_quoting.patch",
     ],
     version = "4.5.0",
 )

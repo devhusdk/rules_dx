@@ -68,9 +68,9 @@ rust_test(
     srcs = [
         "src/lib.rs",
         "src/references.rs",
+        "src/render_tests.rs",
         "src/roots.rs",
         "src/roots_tests.rs",
-        "src/render_tests.rs",
         "src/sync.rs",
         "src/sync_tests.rs",
     ],

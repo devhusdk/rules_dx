@@ -4,7 +4,7 @@ use std::process;
 
 fn main() {
     let args: Vec<String> = env::args().skip(2).collect();
-    process::exit(quality_worker::main_with("quality_runner", run, &args));
+    process::exit(quality_worker::main_with("matrix_runner", run, &args));
 }
 
 fn run(args: &[String]) -> Result<(), String> {

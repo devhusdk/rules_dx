@@ -371,8 +371,8 @@ fn parse_rejects_malformed_flags() {
     for (argv, wanted) in [
         (vec!["--bogus"], "unknown argument --bogus"),
         (
-            vec!["--output", "o", "--json={}"],
-            "unknown argument --json={}",
+            vec!["--output", "o", "--request", "r.json"],
+            "unknown argument --request",
         ),
         (vec!["--capture", "c"], "--capture comes before --output"),
         (vec!["--output"], "--output needs a value"),

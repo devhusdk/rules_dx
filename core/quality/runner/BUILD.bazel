@@ -1,10 +1,7 @@
 load("@dx_crates//quality_runner:data.bzl", "all_crate_deps")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:tools_gen.bzl", "tools_support_gen")
-load("//core/quality/exec:crate_allowlist_tests.bzl", "QUALITY_RUNNER_CRATES", "crate_allowlist_test")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
@@ -105,65 +102,6 @@ rust_test(
         "//core/quality/request:quality_request",
         "@dx_crates//serde_json",
     ],
-)
-
-rust_library(
-    name = "quality_upstream_only",
-    srcs = ["src/upstream.rs"],
-    crate_name = "quality_upstream_only",
-    crate_root = "src/upstream.rs",
-    visibility = VIS_QUALITY + ["//cli/cli:__pkg__"],
-    deps = [
-        ":quality_runner_lib",
-        "//core/quality/parse:quality_parse_lib",
-        "//core/quality/plan_types:quality_plan_types",
-        "//core/quality/request:quality_request",
-        "//core/quality/worker:quality_worker",
-    ],
-)
-
-rust_test(
-    name = "quality_upstream_only_test",
-    size = "small",
-    crate = ":quality_upstream_only",
-    deps = [
-        ":quality_runner_lib",
-        "//cli/test_scratch:dx_test_scratch",
-        "//core/quality/parse:quality_parse_lib",
-        "//core/quality/plan_types:quality_plan_types",
-        "//core/quality/request:quality_request",
-        "//core/quality/result:quality_result",
-        "//core/quality/worker:quality_worker",
-        "@dx_crates//serde_json",
-    ],
-)
-
-subcommand_binary(
-    name = "quality_runner",
-    entry = "quality_upstream_only::run_cli",
-    lib = ":quality_upstream_only",
-)
-
-crate_allowlist_test(
-    name = "crate_allowlist_test",
-    size = "small",
-    allowed = QUALITY_RUNNER_CRATES,
-    required = [
-        "quality_exec_schema",
-        "quality_upstream_only",
-    ],
-    target_under_test = ":quality_runner",
-)
-
-binary_exit_test(
-    name = "quality_runner_exit_test",
-    args = [
-        "quality_runner",
-        "--bogus",
-    ],
-    binary = ":quality_runner",
-    exit_code = 1,
-    output = "quality_runner: unknown argument --bogus",
 )
 
 rust_binary(
@@ -308,7 +246,6 @@ rust_test(
         "DX_TOOLS_SUPPORT_JSON": "$(rlocationpath :tools_support)",
     },
     deps = [
-        ":quality_upstream_only",
         "//cli/generate:dx_tool_configs",
         "//cli/test_scratch:dx_test_scratch",
         "//core/modules:dx_platforms",

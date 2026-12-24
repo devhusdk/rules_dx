@@ -8,7 +8,6 @@ visibility([
     "//core/quality/exec",
     "//core/quality/parse",
     "//core/quality/plan",
-    "//core/quality/runner",
     "//core/quality/tools/xml",
 ])
 
@@ -35,6 +34,8 @@ QUALITY_PARSE_CRATES = _SHARED_CRATES + [
     "quality_parsers_scripting",
     "quality_plan_types",
     "quality_preflight",
+    "quality_real_tools",
+    "quality_request",
     "quality_result",
     "quality_xml_check",
     "result_proto",
@@ -55,8 +56,6 @@ QUALITY_PLAN_CRATES = [
     "quality_runner",
     "quality_worker",
 ]
-
-QUALITY_RUNNER_CRATES = QUALITY_PARSE_CRATES + QUALITY_PLAN_CRATES + ["quality_upstream_only"]
 
 def _crate_allowlist_impl(ctx):
     """Checks every crate of this repository the binary links is allowed and the required ones are linked."""

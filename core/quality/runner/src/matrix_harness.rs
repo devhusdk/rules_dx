@@ -806,8 +806,14 @@ fn run() -> Result<(), HarnessError> {
         path: display(&paths.params),
         detail: error.to_string(),
     })?;
+    let runner_name = plan
+        .runner
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
     let argv = [
-        "quality_runner".to_owned(),
+        runner_name.clone(),
         format!("@{}", display(&paths.params)),
     ];
     let runner_out = run_child(&plan.runner, &argv, "runner")?;
@@ -818,9 +824,9 @@ fn run() -> Result<(), HarnessError> {
             });
         }
         let raw =
-            runner_error_text(&runner_out.stderr).ok_or_else(|| HarnessError::RunnerFailed {
+            runner_error_text(&runner_out.stderr, &runner_name).ok_or_else(|| HarnessError::RunnerFailed {
                 detail: format!(
-                    "runner {} without a quality_runner error: {}",
+                    "runner {} without a {runner_name} error: {}",
                     runner_out.status, runner_out.stderr
                 ),
             })?;
@@ -876,10 +882,10 @@ fn runfiles_root(resolver: &Resolver) -> PathBuf {
 
 #[must_use]
 #[inline]
-pub fn runner_error_text(stderr: &str) -> Option<String> {
-    const MARKER: &str = "quality_runner: ";
-    let line = stderr.lines().rev().find(|line| line.contains(MARKER))?;
-    let (_, message) = line.rsplit_once(MARKER)?;
+pub fn runner_error_text(stderr: &str, runner_name: &str) -> Option<String> {
+    let marker = format!("{runner_name}: ");
+    let line = stderr.lines().rev().find(|line| line.contains(&marker))?;
+    let (_, message) = line.rsplit_once(&marker)?;
     Some(format!("{}\n", message.trim_end()))
 }
 
@@ -1306,7 +1312,7 @@ mod tests {
             expected: PathBuf::from("/runfiles/expected.txt"),
             manifest,
             printer: PathBuf::from("/runfiles/print_result"),
-            runner: PathBuf::from("/runfiles/quality_runner"),
+            runner: PathBuf::from("/runfiles/quality_parse"),
             siblings: vec![(
                 "matrix/lib.rs".to_owned(),
                 PathBuf::from("/runfiles/matrix_lib.rs"),
@@ -1361,12 +1367,16 @@ mod tests {
 
     #[test]
     fn runner_error_text_strips_the_log_prefix() {
-        let stderr = "note\n\u{1b}[31mERROR\u{1b}[0m quality_runner: quality_runner: pipeline failed: boom  \n";
+        let stderr = "note\n\u{1b}[31mERROR\u{1b}[0m quality_parse: quality_parse: pipeline failed: boom  \n";
         assert_eq!(
-            runner_error_text(stderr).as_deref(),
+            runner_error_text(stderr, "quality_parse").as_deref(),
             Some("pipeline failed: boom\n")
         );
-        assert_eq!(runner_error_text("panicked at main.rs\n"), None);
+        assert_eq!(runner_error_text(stderr, "matrix_runner"), None);
+        assert_eq!(
+            runner_error_text("panicked at main.rs\n", "quality_parse"),
+            None
+        );
     }
 
     #[test]
@@ -1412,7 +1422,7 @@ mod tests {
                     "upstream_keys": [],
                 }
             },
-            "runner_key": "rules_dx/quality_runner",
+            "runner_key": "rules_dx/quality_parse",
             "printer_key": "rules_dx/print_result",
             "expected_key": "rules_dx/expected.txt",
             "update_file": "matrix_probe.expected.update",

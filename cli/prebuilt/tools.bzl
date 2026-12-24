@@ -118,7 +118,6 @@ DX_SUBCOMMANDS = {
     "quality_notebook": "@rules_dx//core/quality/notebook:quality_notebook",
     "quality_parse": "@rules_dx//core/quality/parse:quality_parse",
     "quality_plan": "@rules_dx//core/quality/plan:quality_plan",
-    "quality_runner": "@rules_dx//core/quality/runner:quality_runner",
     "quality_xml": "@rules_dx//core/quality/tools/xml:quality_xml",
     "release_tool": "@rules_dx//deploy/private/release:release_tool_subcommand",
     "release_tree": "@rules_dx//cli/release_tree:release_tree_subcommand",

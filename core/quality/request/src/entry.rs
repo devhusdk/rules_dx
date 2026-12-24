@@ -18,10 +18,24 @@ pub fn read_request(request_path: &str) -> Result<RealRequest, RunnerError> {
 }
 
 #[derive(Debug, Default)]
-struct Pending {
-    flags: Flags,
-    json: String,
-    lists: Lists,
+pub struct Group {
+    pub flags: Flags,
+    pub json: String,
+    pub lists: Lists,
+}
+
+impl Group {
+    #[inline]
+    #[must_use]
+    pub fn has_request(&self) -> bool {
+        !self.json.is_empty() || !self.lists.is_empty()
+    }
+
+    #[inline]
+    pub fn request(&self) -> Result<RealRequest, String> {
+        request::parse_real_request(self.json.as_bytes(), &self.lists)
+            .map_err(|error| format!("invalid request: {error}"))
+    }
 }
 
 #[derive(Debug)]
@@ -31,8 +45,8 @@ pub struct Invocation {
 }
 
 #[inline]
-pub fn invocations(args: &[String], names: &[&str]) -> Result<Vec<Invocation>, String> {
-    let mut groups: Vec<Pending> = Vec::new();
+pub fn groups(args: &[String], names: &[&str]) -> Result<Vec<Group>, String> {
+    let mut groups: Vec<Group> = Vec::new();
     let mut list: Option<String> = None;
     let mut remaining = args.iter();
     while let Some(arg) = remaining.next() {
@@ -44,7 +58,7 @@ pub fn invocations(args: &[String], names: &[&str]) -> Result<Vec<Invocation>, S
             return Err(format!("unknown argument {arg}"));
         }
         if arg == "--output" {
-            groups.push(Pending::default());
+            groups.push(Group::default());
             list = None;
         }
         let group = groups
@@ -68,14 +82,17 @@ pub fn invocations(args: &[String], names: &[&str]) -> Result<Vec<Invocation>, S
             group.flags.take(arg, remaining.next())?;
         }
     }
-    groups
+    Ok(groups)
+}
+
+#[inline]
+pub fn invocations(args: &[String], names: &[&str]) -> Result<Vec<Invocation>, String> {
+    groups(args, names)?
         .into_iter()
         .map(|group| {
-            let request = request::parse_real_request(group.json.as_bytes(), &group.lists)
-                .map_err(|error| format!("invalid request: {error}"))?;
             Ok(Invocation {
+                request: group.request()?,
                 flags: group.flags,
-                request,
             })
         })
         .collect()

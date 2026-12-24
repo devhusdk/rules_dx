@@ -9,6 +9,73 @@ fn listed(text: &str) -> Listed {
 }
 
 #[test]
+fn each_output_starts_a_group_and_a_malformed_command_line_is_refused() {
+    let grouped = |args: &[&str]| {
+        let owned: Vec<String> = args.iter().map(ToString::to_string).collect();
+        groups(&owned, &["--output", "--shard"])
+    };
+    let split = grouped(&[
+        "--output",
+        "a",
+        "--shard",
+        "s",
+        "--output",
+        "b",
+        "--json={}",
+        "--output",
+        "c",
+        "--list=l",
+    ])
+    .expect("groups");
+    let read: Vec<_> = split
+        .iter()
+        .map(|group| {
+            (
+                group.flags.required("--output"),
+                group.flags.optional("--shard"),
+                group.has_request(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            (Ok("a"), Some("s"), false),
+            (Ok("b"), None, true),
+            (Ok("c"), None, true),
+        ]
+    );
+    assert_eq!(
+        split[1].flags.required("--shard"),
+        Err("missing --shard".to_owned())
+    );
+    for (args, message) in [
+        (&["--bogus"][..], "unknown argument --bogus"),
+        (&["--shard", "s"][..], "--shard comes before --output"),
+        (&["--json={}"][..], "--json={} comes before --output"),
+        (&["--output"][..], "--output needs a value"),
+        (
+            &["--output", "a", "--shard", "s", "--shard", "t"][..],
+            "--shard given twice",
+        ),
+        (
+            &["--output", "a", "--line=x"][..],
+            "--line=x comes before --list",
+        ),
+        (
+            &["--output", "a", "--list=l", "--output", "b", "--line=x"][..],
+            "--line=x comes before --list",
+        ),
+        (
+            &["--output", "a", "--list=l", "--line=x", "--list=l"][..],
+            "list l given twice",
+        ),
+    ] {
+        assert_eq!(grouped(args).expect_err("refused"), message, "{args:?}");
+    }
+}
+
+#[test]
 fn request_failures_name_the_request() {
     let scratch = dx_test_scratch::tempdir("absent_request");
     let missing = scratch.path().join("quality_runner_absent_request.json");

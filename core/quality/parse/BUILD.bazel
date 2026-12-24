@@ -32,6 +32,7 @@ rust_library(
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/plan_types:quality_plan_types",
+        "//core/quality/request:quality_request",
         "//core/quality/result:quality_result",
         "//core/quality/worker:quality_worker",
         "@dx_crates//serde_json",
@@ -43,6 +44,7 @@ rust_test(
     size = "small",
     srcs = [
         "src/action.rs",
+        "src/action_tests.rs",
         "src/clippy_fixes.rs",
         "src/delegated.rs",
         "src/entry.rs",
@@ -69,6 +71,7 @@ rust_test(
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/notebook:quality_notebook_lib",
         "//core/quality/plan_types:quality_plan_types",
+        "//core/quality/request:quality_request",
         "//core/quality/result:quality_result",
         "//core/quality/worker:quality_worker",
         "@dx_crates//serde_json",

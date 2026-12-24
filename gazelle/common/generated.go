@@ -160,7 +160,9 @@ func (e *Entries) AllGone(r *rule.Rule, attrs []string, isEntry func(file string
 
 func LostEntry(args language.GenerateArgs, kinds map[string]rule.KindInfo, isEntry func(file string) bool, written ...string) func(*rule.Rule) bool {
 	entries := NewEntries(args, kinds)
-	return func(r *rule.Rule) bool { return entries.AllGone(r, sourceAttrs, isEntry) && entries.Unedited(r, written...) }
+	return func(r *rule.Rule) bool {
+		return entries.AllGone(r, sourceAttrs, isEntry) && entries.Unedited(r, written...)
+	}
 }
 
 func (e *Entries) editedBinary(r *rule.Rule, target string) bool {

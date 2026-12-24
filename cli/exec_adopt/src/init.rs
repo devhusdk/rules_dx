@@ -1,3 +1,5 @@
+pub(crate) mod questions;
+
 use dx_error::stdio::counted;
 use std::io::Write;
 
@@ -21,6 +23,7 @@ use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
 use dx_adopt::Applied;
+use dx_adopt::NeededLicense;
 use dx_adopt::user_patches::Module;
 use dx_atomic_fs::path_io::{read_if_exists, read_to_string_if_exists};
 use dx_error::code::ErrorCode;
@@ -28,6 +31,7 @@ use dx_error::{DxError, Location};
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_module_bazel::ModuleFile;
 use dx_plan::args::Ci;
+use dx_plan::plan::shell_quote;
 use dx_process::operational_code;
 use dx_process::root_lock::ROOT_LOCK;
 use std::fs;
@@ -63,10 +67,14 @@ impl Target {
     }
 
     fn apply_command(&self) -> String {
+        self.apply_command_in(&self.dir)
+    }
+
+    fn apply_command_in(&self, dir: &str) -> String {
         let mut command = "dx init".to_owned();
-        if !self.dir.is_empty() {
+        if !dir.is_empty() {
             command.push(' ');
-            command.push_str(&self.dir);
+            command.push_str(dir);
         }
         command.push_str(" --apply");
         if let Some(ci) = self.ci {
@@ -77,6 +85,27 @@ impl Target {
             let names: Vec<&str> = self.agents.iter().map(|agent| agent.name()).collect();
             command.push_str(" --agents=");
             command.push_str(&names.join(","));
+        }
+        command
+    }
+
+    fn full_command(&self, invocation: &Invocation) -> String {
+        let dir = if self.dir.is_empty() {
+            String::new()
+        } else {
+            shell_quote(&self.dir)
+        };
+        let mut command = self.apply_command_in(&dir);
+        for id in &invocation.accept_license {
+            command.push_str(" --accept-license=");
+            command.push_str(id);
+        }
+        if invocation.no_generate {
+            command.push_str(" --no-generate");
+        }
+        if let Some(ref workspace) = invocation.workspace {
+            command.push_str(" --workspace=");
+            command.push_str(&shell_quote(workspace));
         }
         command
     }
@@ -144,11 +173,12 @@ const fn ci_name(ci: Ci) -> &'static str {
     }
 }
 
-fn license_ids(
-    given: &[String],
-    root: &Path,
-    platform: Option<&str>,
-) -> Result<BTreeSet<String>, DxError> {
+struct Licenses {
+    missing: Vec<NeededLicense>,
+    new: BTreeSet<String>,
+}
+
+fn licenses(given: &[String], root: &Path, platform: Option<&str>) -> Result<Licenses, DxError> {
     let place = Location::new("MODULE.bazel");
     let module = dx_module_bazel::read_module(&root.join("MODULE.bazel"))
         .map_err(|error| DxError::failure(error.to_string()).with_location(Some(place.clone())))?;
@@ -158,13 +188,31 @@ fn license_ids(
     })?;
     let accepted = dx_adopt::accepted_license_ids(&parsed);
     let given_ids: BTreeSet<String> = given.iter().cloned().collect();
-    let missing: Vec<String> = platform
+    let missing = platform
         .map(|platform| dx_adopt::needed_licenses(&dx_adopt::SourceTree::changing(root), platform))
         .transpose()
         .map_err(|error| from_adopt("", &AdoptError::path_io(root, &error)))?
         .unwrap_or_default()
         .into_iter()
         .filter(|needed| !given_ids.contains(&needed.id) && !accepted.contains(&needed.id))
+        .collect();
+    Ok(Licenses {
+        missing,
+        new: given_ids.difference(&accepted).cloned().collect(),
+    })
+}
+
+fn license_ids(
+    given: &[String],
+    root: &Path,
+    platform: Option<&str>,
+) -> Result<BTreeSet<String>, DxError> {
+    let Licenses { missing, new } = licenses(given, root, platform)?;
+    if missing.is_empty() {
+        return Ok(new);
+    }
+    let clauses: Vec<String> = missing
+        .iter()
         .map(|needed| {
             format!(
                 "{} needs license {}; accept it with --accept-license {}",
@@ -172,10 +220,7 @@ fn license_ids(
             )
         })
         .collect();
-    if !missing.is_empty() {
-        return Err(DxError::failure(missing.join("; ")));
-    }
-    Ok(given_ids.difference(&accepted).cloned().collect())
+    Err(DxError::failure(clauses.join("; ")))
 }
 
 fn write_license_accept(root: &Path, ids: &BTreeSet<String>) -> Result<bool, AdoptError> {
@@ -281,6 +326,23 @@ fn placed_under(prefix: &str, error: DxError) -> DxError {
     error.with_location(place)
 }
 
+fn license_failure(
+    invocation: &Invocation,
+    target: &Target,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    error: &DxError,
+) -> i32 {
+    let worded = error.reworded(format!("dx init: {}", error.message()));
+    report_dx_error(
+        invocation.output,
+        out,
+        err,
+        ErrorCode::InitFailed,
+        &placed_under(&target.prefix, worded),
+    )
+}
+
 fn locked_pin(root: &Path) -> Result<Option<Vec<u8>>, AdoptError> {
     if !root.join(ROOT_LOCK).exists() {
         return Ok(None);
@@ -313,16 +375,7 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
     let licenses = match license_ids(&invocation.accept_license, root, dx_adopt::host_platform()) {
         Ok(ids) => ids,
         Err(error) => {
-            return report_dx_error(
-                invocation.output,
-                out,
-                err,
-                ErrorCode::InitFailed,
-                &placed_under(
-                    &target.prefix,
-                    error.reworded(format!("dx init: {}", error.message())),
-                ),
-            );
+            return license_failure(invocation, &target, out, err, &error);
         }
     };
     let planned = match target.plan() {
@@ -456,14 +509,14 @@ fn next_steps(runner: &str, adopting: bool) -> String {
     }
 }
 
-fn render_creation_plan(prefix: &str, paths: &[&String], apply: &str) -> String {
+fn grouped(prefix: &str, paths: &[&String]) -> String {
     let mut groups: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for path in paths {
         let relative = path.strip_prefix(prefix).unwrap_or(path);
         let group = relative.split_once('/').map_or("(root)", |(top, _)| top);
         groups.entry(group).or_default().push(relative);
     }
-    let mut text = format!("would create {}:\n", counted(paths.len(), "file", "files"));
+    let mut text = String::new();
     for (group, files) in &groups {
         text.push_str("  ");
         text.push_str(group);
@@ -474,10 +527,15 @@ fn render_creation_plan(prefix: &str, paths: &[&String], apply: &str) -> String 
             text.push('\n');
         }
     }
-    text.push_str("run `");
-    text.push_str(apply);
-    text.push_str("` to create them\n");
     text
+}
+
+fn render_creation_plan(prefix: &str, paths: &[&String], apply: &str) -> String {
+    format!(
+        "would create {}:\n{}run `{apply}` to create them\n",
+        counted(paths.len(), "file", "files"),
+        grouped(prefix, paths)
+    )
 }
 
 fn absent_message(absent: &[String], apply: &str) -> String {
@@ -586,6 +644,7 @@ fn check_init(
         }
     };
     let wiring = init_files::drift(workspace, &target.prefix, &files);
+    let wired = wiring.settled();
     let missing: Vec<String> = prefixed(&target.prefix, wiring.missing).collect();
     let stale: Vec<String> = prefixed(&target.prefix, wiring.stale).collect();
     let absent: Vec<String> = prefixed(&target.prefix, wiring.absent).collect();
@@ -610,8 +669,7 @@ fn check_init(
     {
         return exit;
     }
-    let settled =
-        missing.is_empty() && stale.is_empty() && other.is_empty() && invalid_pin.is_none();
+    let settled = wired && invalid_pin.is_none();
     let current = settled && absent.is_empty();
     if let Err(exit) = emit_check_plan(invocation, target, plan.as_ref(), json, current, out) {
         return exit;

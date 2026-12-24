@@ -9,6 +9,7 @@ mod explain;
 mod init;
 mod init_files;
 mod pinned_lock;
+mod prompt;
 mod status;
 mod status_environment;
 mod status_tools;
@@ -28,6 +29,8 @@ use std::io::Write;
 use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
 use dx_plan::resolve::QueryRunner;
+
+pub use init::questions::ask_init;
 
 pub(crate) use dx_exec_core::common::{operational, pre_exec};
 

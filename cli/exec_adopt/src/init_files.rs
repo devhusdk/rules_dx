@@ -74,6 +74,10 @@ pub(super) struct Drift {
 }
 
 impl Drift {
+    pub(super) const fn settled(&self) -> bool {
+        self.missing.is_empty() && self.stale.is_empty() && self.other.is_empty()
+    }
+
     fn unreadable(&mut self, path: &str, message: String) {
         self.unread.push(path.to_owned());
         self.other.push(message);
@@ -102,7 +106,7 @@ fn io_error(error: &io::Error) -> DxError {
     DxError::from_io(error.to_string(), error)
 }
 
-const fn provider(ci: Ci) -> CiProvider {
+pub(super) const fn provider(ci: Ci) -> CiProvider {
     match ci {
         Ci::Github => CiProvider::Github,
         Ci::Gitlab => CiProvider::Gitlab,
@@ -110,7 +114,7 @@ const fn provider(ci: Ci) -> CiProvider {
     }
 }
 
-const fn agent_paths(agent: Agent) -> &'static [&'static str] {
+pub(super) const fn agent_paths(agent: Agent) -> &'static [&'static str] {
     match agent {
         Agent::Claude => &[setup::SETTINGS, claude_md::FILE],
         Agent::Codex => &[setup::CODEX.path],
@@ -245,7 +249,7 @@ pub(super) fn sync_generated(
     })
 }
 
-fn check_module_version(root: &Path) -> Result<(), DxError> {
+pub(super) fn check_module_version(root: &Path) -> Result<(), DxError> {
     match dx_adopt::module_rules_dx_version(root) {
         Some(pinned)
             if !dx_adopt::version_pin_matches_module(&pinned, dx_adopt::MODULE_VERSION) =>

@@ -2985,18 +2985,22 @@ cabal = use_extension("//haskell:extensions.bzl", "cabal")
 cabal.lock(
     name = "haskell_weeder_hackage",
     lock = "//haskell/private/tools/weeder:cabal.lock.json",
+    unoptimized = True,
 )
 cabal.lock(
     name = "haskell_nixfmt_hackage",
     lock = "//core/quality/tools/nixfmt:cabal.lock.json",
+    unoptimized = True,
 )
 cabal.lock(
     name = "haskell_hlint_hackage",
     lock = "//haskell/private/tools/hlint:cabal.lock.json",
+    unoptimized = True,
 )
 cabal.lock(
     name = "haskell_ormolu_hackage",
     lock = "//haskell/private/tools/ormolu:cabal.lock.json",
+    unoptimized = True,
 )
 use_repo(cabal, "haskell_hlint_hackage", "haskell_nixfmt_hackage", "haskell_ormolu_hackage", "haskell_weeder_hackage")
 

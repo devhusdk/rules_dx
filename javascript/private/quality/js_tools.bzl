@@ -16,6 +16,7 @@ TOOLS = [
             files = ["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"],
             ext = "json",
             extend_base = "{\n\t\"extends\": [\"./{base}\"]\n}\n",
+            root_key = "root",
             stage_native = True,
             ships_config = True,
             suppressions = ["biome-ignore"],

@@ -25,6 +25,7 @@ _SOURCES = [
     "//core/quality:unbound_reference.bzl",
     "//core/quality:workspace_extension.bzl",
     "//core/quality:workspace_repo.bzl",
+    "//core/quality/configs/biome:config.json",
     "//core/quality/configs/ruff:config.toml",
     "//core/quality/private:native_config_impl.bzl",
 ]

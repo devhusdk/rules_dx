@@ -150,6 +150,19 @@ def referenced_paths(spec, text):
             found += _values(syntax, value.strip())
     return found
 
+def root_problem(config, path, text):
+    """Returns why a config below the root stops its tool, or an empty string: the tool takes it for a second root config."""
+    key = config.root_key
+    if not key or path.rpartition("/")[2].startswith("."):
+        return ""
+    settings = json.decode(plain_json(text), default = None)
+    if type(settings) != "dict" or settings.get("extends") == "//" or settings.get(key) not in [None, True]:
+        return ""
+    return "%s: add `\"%s\": false`, because the workspace root has a config too" % (path, key)
+
+def _label(path):
+    return ":" + path if path.startswith("@") else path
+
 def _list(items, indent):
     if len(items) < 2:
         return json.encode(items)
@@ -194,7 +207,7 @@ package(default_visibility = ["//visibility:public"])
     for tool in sorted(configs):
         binding = configs[tool]
         unbound = {tool + "_unbound": binding.problems} if binding.problems else {}
-        nested = {path: ",".join(folders) for path, folders in folder_files(binding.nested, [binding.src] + binding.data).items()}
+        nested = {_label(path): ",".join(folders) for path, folders in folder_files(binding.nested, [binding.src] + binding.data).items()}
         nested_unbound = {}
         for folder in sorted(binding.nested):
             if binding.nested[folder].problems:
@@ -205,7 +218,7 @@ package(default_visibility = ["//visibility:public"])
         if unbound or nested_unbound:
             text += "    allow_generated = True,\n"
         if binding.data or unbound:
-            text += "    data = %s,\n" % _list(binding.data + unbound.keys(), 4)
+            text += "    data = %s,\n" % _list([_label(path) for path in binding.data] + unbound.keys(), 4)
         if nested:
             text += "    nested = %s,\n" % _dict(nested, 4)
         text += "    tool = %s,\n)\n" % json.encode(tool)
@@ -255,7 +268,8 @@ def _binding(rctx, tool, file, given):
     if not tool.config.references:
         return tool_binding(file)
     found = {}
-    problems = []
+    problem = root_problem(tool.config, file, rctx.read(rctx.workspace_root.get_child(file))) if "/" in file else ""
+    problems = [problem] if problem else []
     pending = [file]
     read = {}
     for _ in range(_MAX_ENTRIES):

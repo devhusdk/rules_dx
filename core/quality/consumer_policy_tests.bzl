@@ -269,7 +269,14 @@ def policy_config_tests(name):
             expected_failure_substring = "two different files at %sbiome.json: %sbiome.json and %sstrict.json" % (config_source, config_source, config_source),
             target_under_test = fixtures + target,
         )
+    _config_collision_test(
+        name = name + "_behind_source",
+        size = "small",
+        expected_failure_substring = "would read %sbiome.json instead of the bound" % config_source,
+        target_under_test = fixtures + "config_behind_source",
+    )
     native.test_suite(name = name, tests = [
+        name + "_behind_source",
         name + "_is_source",
         name + "_over_its_data",
         name + "_over_source",

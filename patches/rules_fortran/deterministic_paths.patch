@@ -1,11 +1,14 @@
 Upstream: held (miinso/rules_fortran)
+
+diff --git a/fortran/private/compile.bzl b/fortran/private/compile.bzl
+index 5a82067..0fd7438 100644
 --- a/fortran/private/compile.bzl
 +++ b/fortran/private/compile.bzl
-@@ -129,6 +129,7 @@
-             transitive = [depset(input_module_dirs), toolchain.all_files],
+@@ -510,6 +510,7 @@ def compile_fortran(ctx, toolchain, src, modules, copts, defines = [], includes
+             transitive = [modules, toolchain.all_files],
          ),
          outputs = [obj, module_output_dir],
 +        env = {"PWD": "/proc/self/cwd"},
          mnemonic = "FortranCompile",
          progress_message = "Compiling Fortran {}".format(src.short_path),
-     )
+         toolchain = "@rules_fortran//fortran:toolchain_type",

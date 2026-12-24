@@ -1,7 +1,10 @@
 Upstream: held (bazel-contrib/rules_cuda)
+
+diff --git a/cuda/private/template_helper.bzl b/cuda/private/template_helper.bzl
+index 1e3d851..b485724 100644
 --- a/cuda/private/template_helper.bzl
 +++ b/cuda/private/template_helper.bzl
-@@ -356,7 +356,6 @@ def _generate_toolchain_build(repository_ctx, cuda):
+@@ -358,7 +358,6 @@ def _generate_toolchain_build(repository_ctx, cuda):
          "%{bin2c_label}": cuda.bin2c_label,
          "%{fatbinary_label}": cuda.fatbinary_label,
          "%{ptxas_label}": cuda.ptxas_label,
@@ -9,6 +12,8 @@ Upstream: held (bazel-contrib/rules_cuda)
      }
      if cuda.cicc_label:
          substitutions["# %{cicc_line}"] = "cicc = " + repr(cuda.cicc_label)
+diff --git a/cuda/private/templates/BUILD.toolchain_nvcc_msvc b/cuda/private/templates/BUILD.toolchain_nvcc_msvc
+index b4f3bcf..96b85fc 100644
 --- a/cuda/private/templates/BUILD.toolchain_nvcc_msvc
 +++ b/cuda/private/templates/BUILD.toolchain_nvcc_msvc
 @@ -27,7 +27,6 @@ cuda_toolchain_config(
@@ -19,6 +24,8 @@ Upstream: held (bazel-contrib/rules_cuda)
      # %{nvcc_version_major_line}
      # %{nvcc_version_minor_line}
      toolchain_identifier = "nvcc",
+diff --git a/cuda/private/toolchain_configs/nvcc_msvc.bzl b/cuda/private/toolchain_configs/nvcc_msvc.bzl
+index 3119e04..2b6ec73 100644
 --- a/cuda/private/toolchain_configs/nvcc_msvc.bzl
 +++ b/cuda/private/toolchain_configs/nvcc_msvc.bzl
 @@ -42,6 +42,7 @@ def _impl(ctx):
@@ -40,7 +47,7 @@ Upstream: held (bazel-contrib/rules_cuda)
              ),
          ] + env_sets_nvcc_profile,
      )
-@@ -709,7 +708,7 @@ cuda_toolchain_config = rule(
+@@ -733,7 +732,7 @@ cuda_toolchain_config = rule(
          "toolchain_identifier": attr.string(values = ["nvcc"], mandatory = True),
          "nvcc_version_major": attr.int(doc = "The CUDA Toolkit major version, e.g, 11 for 11.6"),
          "nvcc_version_minor": attr.int(doc = "The CUDA Toolkit minor version, e.g, 6 for 11.6"),
@@ -49,14 +56,16 @@ Upstream: held (bazel-contrib/rules_cuda)
          "_cc_toolchain": attr.label(default = "@bazel_tools//tools/cpp:current_cc_toolchain"),  # legacy behaviour
      },
      provides = [CudaToolchainConfigInfo],
+diff --git a/tests/toolchain_configs/BUILD.bazel b/tests/toolchain_configs/BUILD.bazel
+index 261bf93..54a3cf1 100644
 --- a/tests/toolchain_configs/BUILD.bazel
 +++ b/tests/toolchain_configs/BUILD.bazel
 @@ -1,7 +1,7 @@
  load("@bazel_skylib//rules:write_file.bzl", "write_file")
  load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")
  load("//cuda:defs.bzl", "cuda_toolchain_config_clang", "cuda_toolchain_config_nvcc", "cuda_toolchain_config_nvcc_msvc", "cuda_toolkit_info")
--load(":environment_test.bzl", "assembled_root_test", "clang_cuda_path_test", "environment_test", "msvc_device_link_flags_test", "runtime_libraries_test")
-+load(":environment_test.bzl", "assembled_root_test", "clang_cuda_path_test", "environment_test", "msvc_device_link_flags_test", "runtime_libraries_test", "tmp_test")
+-load(":environment_test.bzl", "assembled_root_test", "clang_cuda_path_test", "environment_test", "msvc_device_link_flags_test", "relative_source_path_test", "runtime_libraries_test")
++load(":environment_test.bzl", "assembled_root_test", "clang_cuda_path_test", "environment_test", "msvc_device_link_flags_test", "relative_source_path_test", "runtime_libraries_test", "tmp_test")
  
  # Analysis-only archive fixtures; no compiler or GPU is needed by these tests.
  [
@@ -86,6 +95,8 @@ Upstream: held (bazel-contrib/rules_cuda)
  # In particular, the non-MSVC config must accept Windows execution (e.g. Clang).
  [
      environment_test(
+diff --git a/tests/toolchain_configs/environment_test.bzl b/tests/toolchain_configs/environment_test.bzl
+index f83ebe6..2be21bc 100644
 --- a/tests/toolchain_configs/environment_test.bzl
 +++ b/tests/toolchain_configs/environment_test.bzl
 @@ -36,6 +36,26 @@ environment_test = unittest.make(

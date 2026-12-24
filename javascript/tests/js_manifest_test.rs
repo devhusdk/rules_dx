@@ -159,6 +159,36 @@ fn a_program_without_a_runfiles_directory_reads_its_data_from_a_complete_tree() 
     assert_eq!(read(&envs), built);
     fs::remove_dir_all(&built).expect("tree");
     fs::create_dir_all(&built).expect("emptied tree");
-    assert_eq!(read(&envs), built);
+    read(&envs);
     scratch.close().expect("cleanup");
+}
+
+#[test]
+fn a_tree_that_another_launch_completes_first_is_used_and_kept() {
+    let data = env::var("DX_JS_SPACED_DATA").expect("DX_JS_SPACED_DATA");
+    let program = path_text(&env_rlocation("DX_JS_SPACED_PROGRAM"));
+    let rival = serde_json::to_string(&[program.as_str(), "read", &data]).expect("rival");
+    let hook = path_text(&env_rlocation("DX_JS_LATE_RIVAL")).replace('\\', "/");
+    let options = format!("--require \"{hook}\"");
+    for incomplete in [false, true] {
+        let scratch = dx_test_scratch::tempdir("js-rival-");
+        let temporary = path_text(scratch.path());
+        let read = |envs: &[(&str, &str)]| {
+            let envs = [&[("TEST_TMPDIR", temporary.as_str())], envs].concat();
+            let run = from_a_manifest("DX_JS_SPACED_PROGRAM", &["read", &data], false, &envs);
+            assert_success(&run);
+            run.stdout.lines().next().expect("root line").to_owned()
+        };
+        if incomplete {
+            let tree = read(&[]);
+            fs::remove_dir_all(&tree).expect("tree");
+            fs::create_dir_all(Path::new(&tree).join("left")).expect("incomplete tree");
+        }
+        let used = read(&[("NODE_OPTIONS", &options), ("DX_JS_RIVAL", &rival)]);
+        assert!(
+            Path::new(&used).join("rival").is_file(),
+            "incomplete tree: {incomplete}: {used}"
+        );
+        scratch.close().expect("cleanup");
+    }
 }

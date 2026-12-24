@@ -1,5 +1,5 @@
 Upstream: held (aspect-build/rules_js)
-Why: On Windows a `js_binary` always gets the hermetic launcher, a native `.exe` that needs no bash and no batch file. When there is no runfiles tree, that launcher finds node, npm, the entry point and the coverage reporter through the runfiles manifest; when the runfiles directory itself is missing, it uses the tree of the test that starts it or builds one from the manifest, as the bash launcher does; and `bazel test` and `bazel run` start in the output tree. Not reported upstream yet; drop when a rules_js release does all of this
+Why: On Windows a `js_binary` always gets the hermetic launcher, a native `.exe` that needs no bash and no batch file. When there is no runfiles tree, that launcher finds node, npm, the entry point and the coverage reporter through the runfiles manifest; when the runfiles directory itself is missing, it uses the tree of the test that starts it or builds one from the manifest, as the bash launcher does; a console event such as Ctrl-C leaves the program its cleanup and its exit code; and `bazel test` and `bazel run` start in the output tree. Not reported upstream yet; drop when a rules_js release does all of this
 diff --git a/docs/hermetic_launcher.md b/docs/hermetic_launcher.md
 index 5064769..62a8cd7 100644
 --- a/docs/hermetic_launcher.md
@@ -234,7 +234,7 @@ index e824115..bdc96b1 100644
              return
          }
 diff --git a/js/private/node-bootstrap/util.cjs b/js/private/node-bootstrap/util.cjs
-index c113752..f22e9ec 100644
+index c113752..96b31a1 100644
 --- a/js/private/node-bootstrap/util.cjs
 +++ b/js/private/node-bootstrap/util.cjs
 @@ -139,11 +139,8 @@ function checkExecutableFile(what, p) {
@@ -251,7 +251,7 @@ index c113752..f22e9ec 100644
      if (!bindir) {
          logFatal(
              'BAZEL_BINDIR must be set in the environment to the makevar $(BINDIR) to resolve a path in the Bazel output tree'
-@@ -156,25 +153,182 @@ function resolveExecrootBinPath(
+@@ -156,25 +153,192 @@ function resolveExecrootBinPath(
      return `${execroot}/${bindir}/${shortPath}`
  }
  
@@ -361,15 +361,28 @@ index c113752..f22e9ec 100644
 +        entries.push([key, found, Boolean(state)])
 +    }
 +
-+    const base = privateTempDir()
-+    const tree = path.join(base, hash.digest('hex').slice(0, 32))
-+    const marker = '.js_binary_runfiles_complete'
-+    const complete = () => fs.existsSync(path.join(tree, marker))
-+    if (complete()) {
-+        return tree
-+    }
++    // An incomplete tree keeps its name and the next one is used. Moving or deleting it could
++    // hit the complete tree of a launch that replaced it since this one looked.
++    const name = path.join(privateTempDir(), hash.digest('hex').slice(0, 32))
++    for (let n = 0; ; n++) {
++        const tree = n ? `${name}.${n}` : name
++        if (isCompleteTree(tree) || placeRunfilesTree(tree, entries)) {
++            return tree
++        }
+     }
+-    return `${execroot}/${shortPath}`
++}
 +
-+    const building = fs.mkdtempSync(path.join(base, 'tmp.'))
++const COMPLETE_TREE_MARKER = '.js_binary_runfiles_complete'
++
++function isCompleteTree(tree) {
++    return fs.existsSync(path.join(tree, COMPLETE_TREE_MARKER))
++}
++
++// Build a runfiles tree next to `tree` and rename it into place. Returns whether `tree` is
++// complete, built here or by another launch, or false when an incomplete tree has the name.
++function placeRunfilesTree(tree, entries) {
++    const building = fs.mkdtempSync(path.join(path.dirname(tree), 'tmp.'))
 +    try {
 +        for (const [key, found, linkable] of entries) {
 +            const file = path.join(building, key)
@@ -383,23 +396,20 @@ index c113752..f22e9ec 100644
 +                fs.symlinkSync(path.resolve(tree, found), file, 'junction')
 +            }
 +        }
-+        fs.writeFileSync(path.join(building, marker), '')
-+        if (!complete()) {
-+            fs.rmSync(tree, { recursive: true, force: true })
++        fs.writeFileSync(path.join(building, COMPLETE_TREE_MARKER), '')
++        fs.renameSync(building, tree)
++        return true
++    } catch (e) {
++        if (isCompleteTree(tree)) {
++            return true
 +        }
-+        try {
-+            fs.renameSync(building, tree)
-+        } catch (e) {
-+            // Another launch may have built it first.
-+            if (!complete()) {
-+                throw e
-+            }
++        if (!fs.existsSync(tree)) {
++            throw e
 +        }
++        return false
 +    } finally {
 +        fs.rmSync(building, { recursive: true, force: true })
-     }
--    return `${execroot}/${shortPath}`
-+    return tree
++    }
 +}
 +
 +function linkOrCopy(target, file) {
@@ -444,7 +454,24 @@ index c113752..f22e9ec 100644
  }
  
  // ==============================================================================
-@@ -232,6 +386,7 @@ module.exports = {
+@@ -199,8 +363,15 @@ function forwardSignals(child) {
+         }
+     }
+ 
+-    for (const signal of ['SIGTERM', 'SIGINT']) {
++    // A Windows console sends its events to the program as well, and child.kill() would end the
++    // program during its cleanup, so there this process only has to outlive them.
++    for (const signal of IS_WINDOWS
++        ? ['SIGINT', 'SIGBREAK']
++        : ['SIGTERM', 'SIGINT']) {
+         const handler = () => {
++            if (IS_WINDOWS) {
++                return
++            }
+             stopForwarding(signal)
+             try {
+                 child.kill(signal)
+@@ -232,6 +403,7 @@ module.exports = {
      exitWith,
      expandEnvRefs,
      fatal,
@@ -452,7 +479,7 @@ index c113752..f22e9ec 100644
      forwardSignals,
      isDirectory,
      isExecutable,
-@@ -242,6 +397,7 @@ module.exports = {
+@@ -242,6 +414,7 @@ module.exports = {
      logFatal,
      logInfo,
      resolveExecrootBinPath,

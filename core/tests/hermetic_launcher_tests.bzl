@@ -1,4 +1,4 @@
-"""Analysis test that Windows arm64 resolves the hermetic_launcher stub toolchains."""
+"""Analysis tests of the hermetic_launcher toolchains that Windows resolves."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:platform_analysistest.bzl", "platform_target_test")
@@ -18,25 +18,34 @@ def _probe_impl(ctx):
 
 _probe = rule(implementation = _probe_impl, toolchains = [_TEMPLATE, _FINALIZER])
 
-def _impl(env, target):
-    info = target[_ProbeInfo]
-    template = info.template.basename
-    finalizer = info.finalizer.basename
-    asserts.equals(env, "runfiles-stub-aarch64-windows.exe", template)
-    asserts.equals(env, "finalize-stub-aarch64-windows.exe", finalizer)
+def _check(cpu):
+    def impl(env, target):
+        info = target[_ProbeInfo]
+        for kind, file in [("runfiles-stub", info.template), ("finalize-stub", info.finalizer)]:
+            asserts.equals(env, "python/private/toolchain/venv_launcher/bin/{}-{}-windows.exe".format(kind, cpu), file.short_path)
 
-_WINDOWS_ARM64 = [str(Label("//tools/platforms:windows_arm64_no_msvc"))]
+    return impl
+
+def _config(platform):
+    platforms = [str(platform)]
+    return {
+        "//command_line_option:extra_execution_platforms": platforms,
+        "//command_line_option:platforms": platforms,
+    }
 
 _windows_arm64_test = platform_target_test(
-    _impl,
-    config_settings = {
-        "//command_line_option:platforms": _WINDOWS_ARM64,
-        "//command_line_option:extra_execution_platforms": _WINDOWS_ARM64,
-    },
+    _check("aarch64"),
+    config_settings = _config(Label("//tools/platforms:windows_arm64_no_msvc")),
+)
+
+_windows_x86_64_test = platform_target_test(
+    _check("x86_64"),
+    config_settings = _config(Label("//tools/platforms:windows_x86_64_no_msvc")),
 )
 
 def hermetic_launcher_tests(name, size = "small"):
-    """Instantiates the Windows arm64 launcher toolchain analysis test."""
+    """Instantiates the launcher toolchain analysis tests of both Windows CPUs."""
     _probe(name = name + "_subject")
-    _windows_arm64_test(name = name + "_test", size = size, target_under_test = ":" + name + "_subject")
-    native.test_suite(name = name, tests = [":" + name + "_test"])
+    _windows_arm64_test(name = name + "_arm64_test", size = size, target_under_test = ":" + name + "_subject")
+    _windows_x86_64_test(name = name + "_x86_64_test", size = size, target_under_test = ":" + name + "_subject")
+    native.test_suite(name = name, tests = [name + "_arm64_test", name + "_x86_64_test"])

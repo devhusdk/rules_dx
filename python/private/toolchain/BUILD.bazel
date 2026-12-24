@@ -22,6 +22,19 @@ toolchain(
     toolchain_type = ":venv_launcher_toolchain_type",
 )
 
+[
+    toolchain(
+        name = "stub_%s_toolchain" % kind,
+        target_compatible_with = ["@platforms//os:windows"],
+        toolchain = "//python/private/toolchain/venv_launcher:stub",
+        toolchain_type = "@hermetic_launcher//launcher:%s_toolchain_type" % kind,
+    )
+    for kind in [
+        "finalizer",
+        "template",
+    ]
+]
+
 module_srcs(
     name = "module_srcs",
     srcs = ["BUILD.bazel"],

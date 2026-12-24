@@ -747,11 +747,13 @@ fn run_round(
         )
     };
     let collected = collect_run(request, env, kind, &events);
-    if collected.is_err() && build_run.stopped() {
-        *kind = PhaseKind::Host;
-    }
     if let Some(checks) = shared_checks {
         checks.finish_read();
+    }
+    if collected.is_err() && (build_run.stopped() || server_died(build_run.code())) {
+        *kind = PhaseKind::Host;
+        report_bazel_failure(request, env, &build_run)?;
+        return Err(build_run.code());
     }
     Ok((collected?, build_run))
 }

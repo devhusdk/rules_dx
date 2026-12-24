@@ -1194,6 +1194,9 @@ fn a_bazel_host_failure_ends_the_phase_as_host() {
     crashed.bazel_code = 37i32;
     let mut out_of_memory = Harness::new("phase-kind-out-of-memory");
     out_of_memory.bazel_code = 33i32;
+    let mut crashed_unread = Harness::new("phase-kind-crashed-unread");
+    crashed_unread.bazel_code = 37i32;
+    crashed_unread.skip_bep = true;
     let mut launch_failed = Harness::new("phase-kind-launch-failed");
     launch_failed.io_error = true;
     let mut signalled = Harness::new("phase-kind-signalled");
@@ -1202,6 +1205,7 @@ fn a_bazel_host_failure_ends_the_phase_as_host() {
         (disk_full, 36i32),
         (crashed, 37i32),
         (out_of_memory, 33i32),
+        (crashed_unread, 37i32),
         (launch_failed, 1i32),
         (signalled, 1i32),
     ] {
@@ -1210,9 +1214,11 @@ fn a_bazel_host_failure_ends_the_phase_as_host() {
             "//test:corpus".to_owned(),
             harness.valid_result(vec![], vec![]),
         ));
-        let run = quality_phase(&harness, &["format", "--output=text"]);
-        assert_eq!(run.code, code, "{:?}", run.kind);
-        assert_eq!(run.kind, PhaseKind::Host, "exit {code}");
+        for phase in ["format", "lint", "typecheck"] {
+            let run = quality_phase(&harness, &[phase, "--output=text"]);
+            assert_eq!(run.code, code, "{phase}: {:?}", run.kind);
+            assert_eq!(run.kind, PhaseKind::Host, "{phase}: exit {code}");
+        }
     }
 }
 

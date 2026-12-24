@@ -54,7 +54,7 @@ dx fuzz [--output json] [--here] [--budget <duration>] [--jobs <n>] [scope ...]
 
 Pass labels, patterns such as `//pkg/...`, or workspace-relative files or directories. With no scope, `dx fuzz` runs `//...`, the whole repository. `--here` runs the current directory tree instead.
 
-Only targets tagged `dx-fuzz` run. A target tagged `manual` runs only when a scope names its label, not when a pattern such as `//...` or `:all` matches it. Targets under `[scope] exclude` in `dx.toml` are skipped. Targets run one after another.
+Only targets tagged `dx-fuzz` run. A target tagged `manual` runs only when a scope names its label, not when a pattern such as `//...` or `:all` matches it. Targets in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are skipped. Targets run one after another.
 
 ## Declare a fuzz target
 

@@ -3,11 +3,9 @@ mod scope_exclude_tests {
     use super::*;
     use dx_error::code::ErrorCode;
 
-    const DX_TOML: &str = "[scope]\nexclude = [\"//third_party/...\"]\n";
-
     fn excluding_harness(name: &str) -> Harness {
         let mut harness = Harness::new(name);
-        harness.write_source("dx.toml", DX_TOML);
+        harness.write_source("third_party/BUILD.bazel", "# dx:exclude\n");
         harness.write_source("src/a.py", "x = 1\n");
         drop(harness.results.insert(
             "//test:corpus".to_owned(),
@@ -59,13 +57,13 @@ mod scope_exclude_tests {
     #[test]
     fn a_bad_exclude_fails_before_bazel_runs() {
         let harness = Harness::new("exclude-bad");
-        harness.write_source("dx.toml", "[scope]\nexclude = [\"oops\"]\n");
+        harness.write_source("pkg/BUILD.bazel", "# dx:excluded\n");
         let (code, _, err) = harness.run(&["build", "--output=text"]);
         assert_eq!(code, 2i32, "{err}");
         assert_eq!(
             err,
             format!(
-                "dx: invalid_config: dx.toml: invalid label pattern \"oops\"\n{}\n",
+                "dx: invalid_config: pkg/BUILD.bazel:1: dx does not know `# dx:excluded`; write `# dx:exclude` to exclude the folder\n{}\n",
                 ErrorCode::InvalidConfig.next()
             )
         );

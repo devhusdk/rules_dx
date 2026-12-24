@@ -66,7 +66,7 @@ A scope is a dependency set name, a package or a target. A target is something B
   - A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `PSGallery.requirements.psd1`, `requirements*.txt` or `*.cabal`, if it declares an external dependency or dx cannot parse it. Packages that ship with GHC, such as `base` and `text`, do not count.
   - A Maven, Cargo or npm hub without a lock file.
 - An [`[[uncovered]]`](#securitytoml) entry in `security.toml` that names the file or the hub makes both commands pass over it.
-- That search skips git-ignored files, `node_modules` and the packages in `exclude` of [`dx.toml`](config.md). It does read nested Bazel modules, which are directories with their own `MODULE.bazel`. Run dx in such a directory to check it, and accept its files here with an `[[uncovered]]` pattern such as `e2e/**`. The search does not know `pom.xml`, `build.gradle`, `.csproj`, `Pipfile`, `Chart.yaml` or Terraform files, so a workspace with only those passes unchecked.
+- That search skips git-ignored files, `node_modules` and folders with [`# dx:exclude`](config.md#leave-out-a-folder). It does read nested Bazel modules, which are directories with their own `MODULE.bazel`. Run dx in such a directory to check it, and accept its files here with an `[[uncovered]]` pattern such as `e2e/**`. The search does not know `pom.xml`, `build.gradle`, `.csproj`, `Pipfile`, `Chart.yaml` or Terraform files, so a workspace with only those passes unchecked.
 
 ## Output
 
@@ -122,7 +122,7 @@ Both commands share these.
   - `vuln/unowned-lock`: a lock file without a set, such as `Cargo.lock`, `poetry.lock` or `powershell.lock.json`.
   - `vuln/unowned-manifest`: a manifest without a set, such as `requirements.txt`, that declares an external dependency or that dx cannot parse.
   - `vuln/unlocked-hub`: a hub without a lock file, such as `maven.install` without `lock_file`.
-- An `[[uncovered]]` entry silences such a finding. Its `set` is the hub name, the file path, or a pattern that matches the path. The search is the one in [Scopes](#scopes). A manifest that belongs to the workspace of an audited lock is not reported, such as a pnpm, uv, Cargo, Dart or Julia workspace member, an app of an Elixir umbrella or a package of `cabal.project`. dx does not recognise these, so accept them: a Cargo path dependency that `members` does not list, a Go module reached by `replace`, a local Swift package, a path package of `composer.json`, and an umbrella app whose `apps_path` or `apps` is not a literal. Members of a set that [`dx.toml`](config.md) excludes are reported too. A link counts only if dx does not already audit or report the file it points to.
+- An `[[uncovered]]` entry silences such a finding. Its `set` is the hub name, the file path, or a pattern that matches the path. The search is the one in [Scopes](#scopes). A manifest that belongs to the workspace of an audited lock is not reported, such as a pnpm, uv, Cargo, Dart or Julia workspace member, an app of an Elixir umbrella or a package of `cabal.project`. dx does not recognise these, so accept them: a Cargo path dependency that `members` does not list, a Go module reached by `replace`, a local Swift package, a path package of `composer.json`, and an umbrella app whose `apps_path` or `apps` is not a literal. Members of a set in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are reported too. A link counts only if dx does not already audit or report the file it points to.
 - Each advisory has a kind: `vulnerability`, `unsound`, `unmaintained` or `notice`. Only kinds in `fail_on` of `security.toml` fail the run. By default every kind fails.
 - Critical, high and unscored advisories are errors, medium and moderate ones are warnings and low ones are info. `--fail-on` decides which fail the run.
 
@@ -143,7 +143,7 @@ A yanked version is one its author withdrew from the registry.
 - Without a `.gitleaks.toml`, the scan uses the default Gitleaks rules.
 - A `.gitleaks.toml` in the workspace root must set `useDefault = true` under `[extend]`. Allowlists go in `[[allowlists]]`; an `[allowlist]` table is refused. Every `[[allowlists]]` entry needs a non-empty `description`. The file is reported as a warning.
 - A `.gitleaksignore` file has no effect.
-- Files git ignores are skipped, and so are directories listed as `//dir/...` under `[scope] exclude` in [`dx.toml`](config.md#dxtoml-scope). Outside git, every other file is scanned.
+- Files git ignores are skipped, and so are folders with [`# dx:exclude`](config.md#leave-out-a-folder). Outside git, every other file is scanned.
 
 To export the Gitleaks path:
 
@@ -157,7 +157,7 @@ When the scope holds `oci_deploy` targets, the rule that publishes a container i
 
 - trivy is `DX_TRIVY` when set, else `@rules_dx//core/quality/artifacts:trivy`.
 - Each image adds one line, such as `image //app:image: 0 critical, 2 high, 0 medium, 0 low, 0 unscored`. Each finding has the rule `trivy/<advisory>`.
-- Images under `[scope] exclude` in [`dx.toml`](config.md#dxtoml-scope) are skipped.
+- Images in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are skipped.
 - Findings take the severities of [lock file advisories](#vulnerabilities).
 - An `[[exception]]` covers an image finding when its `set` is `oci` or a label pattern that matches the `oci_deploy` target, such as `//app/...`.
 - With no `oci_deploy` in scope, nothing is built and the output is unchanged.

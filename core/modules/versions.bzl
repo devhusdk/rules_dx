@@ -66,6 +66,11 @@ JVM_CHECK_HEAP_FLAGS = [
     "-XX:MaxHeapFreeRatio=30",
 ]
 
+SHORT_RUN_JVM_FLAGS = [
+    "-XX:+UseSerialGC",
+    "-XX:TieredStopAtLevel=1",
+]
+
 GOOGLE_JAVA_FORMAT_JVM_FLAGS = [
     "--add-exports=jdk.compiler/com.sun.tools.javac.%s=ALL-UNNAMED" % package
     for package in ["api", "code", "file", "parser", "tree", "util"]

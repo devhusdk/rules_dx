@@ -201,7 +201,6 @@ use std::path::{Path, PathBuf};
 
 use crate::disk;
 use crate::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
-use dx_config::LoadProblem;
 use dx_error::{DxError, Location};
 use dx_process::{Scope, bazel_place};
 
@@ -278,7 +277,7 @@ pub struct ResolvedScope {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ResolveError {
     #[error(
-        "every target in {scopes} is excluded by dx.toml [scope] exclude: name a label explicitly to run it anyway",
+        "every target in {scopes} is excluded by `# dx:exclude`: name a label explicitly to run it anyway",
         scopes = scopes.join(" ")
     )]
     AllExcluded { scopes: Vec<String> },
@@ -376,13 +375,6 @@ impl ResolveError {
             } => location.as_ref(),
             _ => None,
         }
-    }
-}
-
-impl From<LoadProblem> for ResolveError {
-    #[inline]
-    fn from(problem: LoadProblem) -> Self {
-        Self::Config(problem.into())
     }
 }
 

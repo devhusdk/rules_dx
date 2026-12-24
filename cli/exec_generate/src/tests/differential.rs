@@ -326,14 +326,14 @@ impl World {
             }
             8 => {
                 let ignored =
-                    fs::read_to_string(self.workspace().join(".bazelignore")).unwrap_or_default();
+                    fs::read_to_string(self.workspace().join("REPO.bazel")).unwrap_or_default();
                 let text = if ignored.contains("proto") {
                     ""
                 } else {
-                    "proto\n"
+                    "ignore_directories([\"proto\"])\n"
                 };
-                self.write(".bazelignore", text);
-                ("toggle proto in .bazelignore".to_owned(), Expect::Miss)
+                self.write("REPO.bazel", text);
+                ("toggle proto in REPO.bazel".to_owned(), Expect::Miss)
             }
             9 => {
                 let text = format!("D = {}\n", self.rng.below(1000));

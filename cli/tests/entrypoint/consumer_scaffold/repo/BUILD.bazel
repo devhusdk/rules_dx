@@ -37,7 +37,7 @@ echo "exit=0" >> "$(execpath init_dir_reapply.txt)"
 cmp "$$root/module.orig" "$$foreign/myproj/MODULE.bazel"
 "$$public" init --apply --no-generate --workspace "$$fortree" > "$(execpath init_apply.txt)" 2>&1
 echo "exit=0" >> "$(execpath init_apply.txt)"
-grep -q "wrote .bazelignore" "$(execpath init_apply.txt)"
+grep -q "wrote REPO.bazel" "$(execpath init_apply.txt)"
 grep -q 'name = "mine"' "$$fortree/MODULE.bazel"
 if "$$public" init --workspace "$$checktree" > "$(execpath init_check.txt)" 2>&1; then
   echo "check-mode applied a scaffold" >&2

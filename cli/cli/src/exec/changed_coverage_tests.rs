@@ -233,10 +233,10 @@ fn gate_cases() -> Vec<GateCase> {
             sources: &[("src/b.py", b"b = 1\n")],
             shallow: false,
             git: changes(&diff_adding("src/b.py", 1, 1), ""),
-            minimum: 0,
+            minimum: 1,
             code: 1,
             gate: with(
-                gate("incomplete", AGAINST, 0, (0, 0)),
+                gate("incomplete", AGAINST, 1, (0, 0)),
                 "uninstrumented",
                 serde_json::json!(["src/b.py"]),
             ),
@@ -253,10 +253,10 @@ fn gate_cases() -> Vec<GateCase> {
             sources: &[("src/b.py", b"b = 1\n")],
             shallow: false,
             git: changes("", "src/b.py\0.dx/state\0"),
-            minimum: 0,
+            minimum: 1,
             code: 1,
             gate: with(
-                gate("incomplete", AGAINST, 0, (0, 0)),
+                gate("incomplete", AGAINST, 1, (0, 0)),
                 "uninstrumented",
                 serde_json::json!(["src/b.py"]),
             ),
@@ -382,7 +382,10 @@ fn seeded(case: &GateCase, mode: &str, gated: bool) -> Harness {
     }
     if gated {
         script(&harness, &case.git);
-        coverage_minimums(&harness, &format!("min_changed_lines = {}", case.minimum));
+        coverage_minimums(
+            &harness,
+            &format!("coverage_min_changed_lines = {}", case.minimum),
+        );
     }
     harness
 }
@@ -463,9 +466,9 @@ fn the_changed_lines_come_from_a_relative_diff_against_the_merge_base() {
 }
 
 #[test]
-fn check_coverage_phase_applies_the_dx_toml_minimum() {
+fn check_coverage_phase_applies_the_configured_minimum() {
     let harness_101 = gate_harness("cov-threshold-config-check", OWNS_A, HALF_LCOV);
-    harness_101.write_source("dx.toml", "[coverage]\nmin = 80\n");
+    coverage_minimums(&harness_101, "coverage_min = 80");
     let check = dx_plan::args::apply_here(
         &invocation(&["check", "--coverage", "--output=json", "//..."]),
         &harness_101.workspace,
@@ -594,7 +597,7 @@ fn unreadable_untracked_source_is_unavailable() {
     dx_test_scratch::obey_permissions();
     let unreadable = fs::read(&full).expect_err("the mode forbids reading");
     script(&harness, &changes("", "src/n.py\0"));
-    coverage_minimums(&harness, "min_changed_lines = 60");
+    coverage_minimums(&harness, "coverage_min_changed_lines = 60");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
     assert_eq!(

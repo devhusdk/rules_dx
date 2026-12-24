@@ -54,13 +54,6 @@ const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
 
 const TOML_EDITOR_EXTENSION: &str = "tamasfe.even-better-toml";
 
-const TOML_ASSOCIATIONS_KEY: &str = "evenBetterToml.schema.associations";
-
-const DX_TOML_PATTERN: &str = "/dx\\.toml$";
-
-const DX_TOML_SCHEMA_URL: &str =
-    "https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json";
-
 pub(super) const GOPLS: &str = include_str!("../../../../core/quality/configs/gopls/gopls.json");
 
 #[derive(Clone, Debug, Default)]
@@ -76,7 +69,7 @@ impl EditorTools {
     #[inline]
     pub(crate) fn detect(tree: &SourceTree) -> Result<Self, AdoptError> {
         let root = tree.root();
-        let config = dx_config::load(root)?;
+        let settings = dx_settings::load(root).map_err(|detail| AdoptError::Settings { detail })?;
         let root_file = |names: &[&str]| {
             names
                 .iter()
@@ -86,10 +79,7 @@ impl EditorTools {
         };
         let families =
             crate::detected_families(tree).map_err(|error| AdoptError::path_io(root, &error))?;
-        let selected = dx_generate::selected_configs(config.as_ref(), &families)
-            .map_err(|error| AdoptError::DxConfig {
-                detail: error.into(),
-            })?
+        let selected = dx_generate::selected_configs(&settings, &families)
             .iter()
             .map(|tool| tool.id.to_owned())
             .collect();
@@ -164,7 +154,6 @@ pub(super) fn editor_settings_value(extensions: &BTreeSet<String>, tools: &Edito
     let mut settings = json!({
         "files.watcherExclude": excludes,
         "search.exclude": excludes,
-        TOML_ASSOCIATIONS_KEY: {DX_TOML_PATTERN: DX_TOML_SCHEMA_URL},
     });
     add_language_settings(&mut settings, extensions, tools);
     add_compiler_settings(&mut settings, extensions);

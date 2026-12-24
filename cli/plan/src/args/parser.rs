@@ -773,7 +773,7 @@ where
         platform,
         all_platforms,
         platforms: listed_platforms,
-        coverage_minimums: dx_config::CoverageConfig::default(),
+        coverage_minimums: dx_settings::CoverageMinimums::default(),
         targets,
         bazel_options,
         app_args,

@@ -79,7 +79,7 @@ mod tests {
         (
             "core/quality/workspace_repo.bzl",
             "dx_workspace_repo",
-            "reads the root tool configs of the workspace, DX_FAMILIES and DX_POLICY",
+            "reads the root tool configs of the workspace and DX_FAMILIES",
         ),
         (
             "core/repo.bzl",

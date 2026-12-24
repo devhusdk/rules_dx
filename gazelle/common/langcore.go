@@ -571,7 +571,7 @@ func GenerateSingleDir(args language.GenerateArgs, kinds map[string]rule.KindInf
 		name, err := spec.Tests.Name(src)
 		return err == nil && left[name]
 	})
-	testOwns := ownsGeneratedTest(spec.Tests)
+	testOwns := ownsGeneratedTest(args, kinds, spec.Tests)
 	if len(left) > 0 {
 		generated := testOwns
 		testOwns = func(r *rule.Rule) bool { return !left[r.Name()] && generated(r) }

@@ -8,7 +8,7 @@ use dx_lcov::LcovError;
 use dx_lcov::{AddedLines, CellAccount, all_lines, changed_account, parse_added_lines};
 use dx_output::{ChangedLineCoverageEvent, OutputMode};
 use dx_plan::resolve::QueryRunner;
-use dx_plan::resolve::base::{PlanError, named_base};
+use dx_plan::resolve::base::named_base;
 use std::fs;
 use std::io::ErrorKind;
 use std::io::Write;
@@ -170,8 +170,7 @@ fn verdict(gate: &ChangedGate<'_>, minimum: u32) -> Verdict {
     };
     let (branch, merge_base) = match named_base(gate.workspace, gate.runner) {
         Ok(named) => named,
-        Err(PlanError::Git(message)) => return unavailable(event, message),
-        Err(PlanError::Resolve(error)) => return unavailable(event, error.to_string()),
+        Err(message) => return unavailable(event, message),
     };
     event.base = branch;
     event.merge_base.clone_from(&merge_base);

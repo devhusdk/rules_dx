@@ -250,7 +250,7 @@ func TestGeneratedTestAcceptsAltKinds(t *testing.T) {
 	if !spec.generatedTest(r) {
 		t.Errorf("generatedTest(%s) = false, want true", r.Kind())
 	}
-	if !ownsGeneratedTest(spec)(r) {
+	if !ownsGeneratedTest(language.GenerateArgs{}, nil, spec)(r) {
 		t.Errorf("ownsGeneratedTest(%s) = false, want true", r.Kind())
 	}
 }

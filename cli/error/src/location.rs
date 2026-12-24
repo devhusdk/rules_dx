@@ -113,19 +113,19 @@ mod tests {
 
     #[test]
     fn under_moves_only_relative_files() {
-        let place = Location::new("dx.toml").with_line(Some(2));
+        let place = Location::new("security.toml").with_line(Some(2));
         assert_eq!(
             place.under("app/"),
-            Location::new("app/dx.toml").with_line(Some(2))
+            Location::new("app/security.toml").with_line(Some(2))
         );
-        let whole = std::env::temp_dir().join("dx.toml");
+        let whole = std::env::temp_dir().join("security.toml");
         let outside = Location::new(whole.to_string_lossy());
         assert_eq!(outside.clone().under("app/"), outside);
     }
 
     #[test]
     fn line_zero_is_not_a_known_line() {
-        let place = Location::new("dx.toml");
+        let place = Location::new("security.toml");
         assert_eq!(place.clone().with_line(Some(3)).line(), Some(3));
         assert_eq!(place.clone().with_line(Some(0)), place);
     }

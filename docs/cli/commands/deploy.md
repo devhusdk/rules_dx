@@ -49,7 +49,7 @@ Without `--apply`, dx builds the target, then runs its launcher with `DX_DEPLOY_
 
 A plain executable target that is not a deploy rule is only built in a dry run.
 
-With a pattern such as `//...`, dx dry runs every `deployment` tagged `release` in it, one after another. Targets under `[scope] exclude` in `dx.toml` are skipped. A package that does not load is skipped, its Bazel error is printed, and the run exits `1`. When the pattern holds no release deployment, dx prints `no release deployments in <pattern>` and exits `0`.
+With a pattern such as `//...`, dx dry runs every `deployment` tagged `release` in it, one after another. Targets in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are skipped. A package that does not load is skipped, its Bazel error is printed, and the run exits `1`. When the pattern holds no release deployment, dx prints `no release deployments in <pattern>` and exits `0`.
 
 ## Publish
 

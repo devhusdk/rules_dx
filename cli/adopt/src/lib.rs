@@ -6,6 +6,7 @@ pub mod cargo_members;
 pub mod defaults;
 pub mod dependency_sets;
 pub mod error;
+mod exclude;
 pub mod families;
 pub mod git_changes;
 pub mod includes;
@@ -33,6 +34,7 @@ pub mod watch;
 pub use avro_cpp::plan_avro_cpp;
 pub use cargo_members::{CargoMembers, cargo_lock_is_stale, plan_cargo_members};
 pub use error::AdoptError;
+pub use exclude::excluded_scopes;
 pub use families::{
     FileSnapshot, QualityMarks, SnapshotHandle, consumer_file_extensions, consumer_quality_marks,
     content_marks, detected_families, families_of, file_extensions, owned_quality_marks,
@@ -68,9 +70,9 @@ pub use preset::{
     preset_paths, write_preset,
 };
 pub use scaffold::{
-    Applied, CONSUMER_WORKFLOW_PIN, CiProvider, FileKind, GITHUB_SETTINGS_STEPS,
-    bazelignore_covers_dx, owned_file_drift, plan_init_files, plan_init_files_at,
-    preflight_destinations, refresh_scaffold, render_consumer_caller, render_gitlab_caller,
+    Applied, CONSUMER_WORKFLOW_PIN, CiProvider, FileKind, GITHUB_SETTINGS_STEPS, owned_file_drift,
+    plan_init_files, plan_init_files_at, preflight_destinations, refresh_scaffold,
+    render_consumer_caller, render_gitlab_caller,
 };
 pub use source_tree::SourceTree;
 pub use status::platform_key;

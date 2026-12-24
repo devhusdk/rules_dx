@@ -102,7 +102,7 @@ Reports: none.
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Stale files, or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step, or a `[generate]` target, that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
+| `1` | Stale files, or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step, or one of the `generate_targets`, that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
 | `2` | Usage or scope error. |
 | `3` | dx could not create its temporary or profile directory. |
 | Bazel's code | Bazel failed. |
@@ -163,7 +163,7 @@ When the root `Cargo.toml` has a `[workspace]`, `dx generate --apply` keeps its 
 - It drops a member whose `Cargo.toml` is gone, also from `default-members`. Globs stay as they are.
 - It then runs `cargo update --workspace` when `Cargo.lock` is not empty, so the lock matches. When that fails, `Cargo.toml` is left as it was.
 - It also runs `cargo update --workspace` when `Cargo.lock` lacks a member or still has a dropped one, for example after an interrupted run.
-- It leaves out a crate with its own `[workspace]` or a `package.workspace` key, a crate below another workspace or Bazel module, a vendored crate (one with a `.cargo-checksum.json`), and a crate under the workspace `exclude`, a `# gazelle:exclude` or `.bazelignore`. It also skips directories named `testdata`, `fixtures`, `fixture`, `examples`, `target` or `node_modules`, or whose name starts with `.` or `bazel-`. List such a crate yourself.
+- It leaves out a crate with its own `[workspace]` or a `package.workspace` key, a crate below another workspace or Bazel module, a vendored crate (one with a `.cargo-checksum.json`), and a crate under the workspace `exclude`, a `# gazelle:exclude` or `ignore_directories` in `REPO.bazel`. It also skips directories named `testdata`, `fixtures`, `fixture`, `examples`, `target` or `node_modules`, or whose name starts with `.` or `bazel-`. List such a crate yourself.
 
 Without `--apply`, dx prints `dx: Cargo.toml members are out of date: <changes>; run dx generate --apply` or `dx: Cargo.lock is out of step with the Cargo workspace members; run dx generate --apply` and exits `1`.
 
@@ -173,19 +173,18 @@ When a `BUILD` file has an `avro_cc_library`, or `MODULE.bazel` has `bazel_dep(n
 
 ## Your own generated files
 
-When a target of yours writes files you commit, such as a `write_source_files` target, list it in `dx.toml`:
+When a target of yours writes files you commit, such as a `write_source_files` target, list it in `MODULE.bazel`:
 
-```toml
-[generate]
-targets = ["//tools:update"]
+```starlark
+dx.settings(generate_targets = ["//tools:update"])
 ```
 
 `dx generate --apply` then runs `bazel run` on each target, in order, after it wrote the `BUILD` files. `dx check --apply` does the same.
 
 - The targets run only when the scope reaches the workspace root, such as the default scope. `dx generate --apply svc/` runs none.
 - Without `--apply`, none runs. The tests of a `write_source_files` target report a stale file.
-- When a target fails, dx prints `dx: [generate] target <label> exited <code>`, runs the next one, and exits `1`.
-- When a target is incompatible with your platform, dx prints `dx: [generate] target <label> not run: it is incompatible with this platform` and goes on.
+- When a target fails, dx prints `dx: generate_targets: <label> exited <code>`, runs the next one, and exits `1`.
+- When a target is incompatible with your platform, dx prints `dx: generate_targets: <label> not run: it is incompatible with this platform` and goes on.
 - When a target reads a file that another target writes, list the other target first.
 - When a language extension fails, none runs.
 
@@ -209,9 +208,9 @@ dx owns `third_party/rules_dx/` and deletes any other file in it. To keep a modu
 
 ## The `.dx` tree
 
-Every dx command except `init`, `status` and `upgrade` first brings `.dx` in step with `dx.toml`. It writes:
+Every dx command except `init`, `status` and `upgrade` first brings `.dx` in step with the `dx` tags in `MODULE.bazel`. It writes:
 
-- The `.dx/bazelrc` preset, with the language families of the tree and what `dx.toml` changes.
+- The `.dx/bazelrc` preset, with the languages of the tree and of the `dx.tools` tags.
 - The tool bases under `.cache/dx/config/`.
 
 Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`. dx keeps no files in `.dx/local`: if that directory holds anything, the sync fails before it changes a file. An outdated `dx` on your `PATH` may still write there, so install the current one, move out what you need and delete the directory.

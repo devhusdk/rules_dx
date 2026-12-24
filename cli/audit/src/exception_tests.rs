@@ -87,6 +87,27 @@ fn malformed_dates_fail_validation() {
 }
 
 #[test]
+fn an_expiry_needs_a_real_date_written_as_year_month_day() {
+    assert_eq!(check_expiry("2030-01-01", "2029-12-31"), Ok(()));
+    for bad in [
+        "",
+        "2030-1-1",
+        "2030-13-01",
+        "2030-02-30",
+        "20300101",
+        "0000-01-01",
+    ] {
+        assert_eq!(
+            check_expiry(bad, "2029-01-01"),
+            Err(ExceptionProblem::InvalidDate {
+                value: bad.to_owned()
+            }),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
 fn expiry_boundary_fails_on_the_date_itself() {
     let exception = sample();
     assert_eq!(

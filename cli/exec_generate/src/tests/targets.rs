@@ -1,13 +1,17 @@
 use super::exit_and_witness::GazelleWrites;
 use super::lock_wiring::module_lock_workspace;
 use super::*;
+use dx_test_scratch::dx_module;
 
 const TARGETS: [&str; 2] = ["//tools:update", "//docs:update"];
 
 fn workspace(name: &str, mode: &str) -> Harness {
     let harness = module_lock_workspace(name, mode, "{}\n");
     harness.write_source("sub/BUILD.bazel", "");
-    harness.write_source("dx.toml", &format!("[generate]\ntargets = {TARGETS:?}\n"));
+    harness.write_source(
+        "MODULE.bazel",
+        &dx_module(&format!("dx.settings(generate_targets = {TARGETS:?})")),
+    );
     harness
 }
 
@@ -110,7 +114,7 @@ fn a_failed_target_fails_the_run_and_the_next_one_still_runs() {
     assert_eq!(runs(&harness), TARGETS);
     assert_eq!(
         dx_notes(&err),
-        TARGETS.map(|target| format!("[generate] target {target} exited 4"))
+        TARGETS.map(|target| format!("generate_targets: {target} exited 4"))
     );
 }
 
@@ -140,30 +144,30 @@ fn an_incompatible_target_is_skipped_with_a_notice() {
     assert_eq!(
         dx_notes(&err),
         TARGETS.map(|target| format!(
-            "[generate] target {target} not run: it is incompatible with this platform"
+            "generate_targets: {target} not run: it is incompatible with this platform"
         ))
     );
 }
 
-const INVALID: &str = "[generate]\ntargets = \"//tools:update\"\n";
+const INVALID: &str = "dx.settings(generate_targets = [\"tools:update\"])";
 
 #[test]
-fn an_invalid_dx_toml_stops_the_run_before_gazelle() {
+fn an_invalid_setting_stops_the_run_before_gazelle() {
     let harness = workspace("generate-targets-invalid", "default");
-    harness.write_source("dx.toml", INVALID);
+    harness.write_source("MODULE.bazel", &dx_module(INVALID));
     let (code, out, err) = harness.run(&["generate", "--apply"]);
     assert_eq!(code, 2i32, "{out}{err}");
-    assert!(err.contains("invalid_config: dx.toml:2:11:"), "{err}");
+    assert!(err.contains("invalid_config: MODULE.bazel:2:"), "{err}");
     assert!(harness.build_argv.borrow().is_empty(), "{err}");
 }
 
 #[test]
-fn a_dx_toml_that_breaks_during_the_run_fails_the_apply() {
+fn a_setting_that_breaks_during_the_run_fails_the_apply() {
     let harness = workspace("generate-targets-broken", "default");
     let runner = GazelleWrites {
-        file: "dx.toml",
+        file: "MODULE.bazel",
         inner: harness.runner(),
-        text: INVALID,
+        text: &dx_module(INVALID),
         workspace: &harness.workspace,
     };
     let mut err = Vec::new();
@@ -177,7 +181,7 @@ fn a_dx_toml_that_breaks_during_the_run_fails_the_apply() {
     assert_eq!(code, 1i32, "{text}");
     assert_eq!(runs(&harness), Vec::<String>::new());
     assert!(
-        text.contains("[generate] targets not run: dx.toml:2:11:"),
+        text.contains("generate_targets not run: MODULE.bazel:2:"),
         "{text}"
     );
 }
@@ -198,7 +202,7 @@ fn json_output_reports_a_failed_target_as_a_wiring_notice() {
         .collect();
     assert_eq!(
         messages,
-        TARGETS.map(|target| format!("[generate] target {target} exited 4"))
+        TARGETS.map(|target| format!("generate_targets: {target} exited 4"))
     );
 }
 
@@ -219,6 +223,6 @@ fn a_target_that_does_not_launch_fails_the_apply() {
     assert_eq!(code, 1i32, "{text}");
     assert_eq!(
         dx_notes(&text),
-        TARGETS.map(|target| format!("[generate] target {target}: no such launcher"))
+        TARGETS.map(|target| format!("generate_targets: {target}: no such launcher"))
     );
 }

@@ -1,5 +1,4 @@
 use dx_atomic_fs::path_io::PathIoError;
-use dx_config::LoadProblem;
 use dx_error::{DxError, Location};
 use std::path::Path;
 
@@ -8,8 +7,6 @@ use std::path::Path;
 pub enum AdoptError {
     #[error("create parent {parent}: {detail}")]
     CreateParent { detail: String, parent: String },
-    #[error("{detail}")]
-    DxConfig { detail: DxError },
     #[error("refuses empty version")]
     EmptyVersion,
     #[error("generate .dx: {detail}")]
@@ -45,6 +42,8 @@ pub enum AdoptError {
     ReadModuleFile { detail: String },
     #[error("scaffold path escapes the workspace root: {path}")]
     ScaffoldEscapesRoot { path: String },
+    #[error("{detail}")]
+    Settings { detail: DxError },
     #[error("unknown shell {shell:?}: want bash|zsh|fish|powershell")]
     UnknownShell { shell: String },
     #[error("watch failed: {detail}")]
@@ -64,12 +63,12 @@ impl AdoptError {
     #[must_use]
     pub fn location(&self) -> Option<Location> {
         match *self {
-            Self::DxConfig { ref detail }
-            | Self::Generate { ref detail }
+            Self::Generate { ref detail }
             | Self::LoadModuleFile { ref detail }
             | Self::ModulePin { ref detail, .. }
             | Self::ParseFile { ref detail, .. }
-            | Self::PathIo { ref detail } => detail.location().cloned(),
+            | Self::PathIo { ref detail }
+            | Self::Settings { ref detail } => detail.location().cloned(),
             Self::ReadFile { ref path, .. } if Path::new(path).is_relative() => {
                 Some(Location::new(path.as_str()))
             }
@@ -82,19 +81,14 @@ impl AdoptError {
     #[must_use]
     pub fn path_io(root: &Path, error: &PathIoError) -> Self {
         Self::PathIo {
-            detail: DxError::failure(error.to_string())
-                .with_location(Some(Location::within(root, error.path()))),
+            detail: path_problem(root, error),
         }
     }
 }
 
-impl From<LoadProblem> for AdoptError {
-    #[inline]
-    fn from(problem: LoadProblem) -> Self {
-        Self::DxConfig {
-            detail: problem.into(),
-        }
-    }
+pub(crate) fn path_problem(root: &Path, error: &PathIoError) -> DxError {
+    DxError::from_io(error.to_string(), error.io_error())
+        .with_location(Some(Location::within(root, error.path())))
 }
 
 #[cfg(test)]

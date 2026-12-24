@@ -52,7 +52,7 @@ fn coverage_skips_a_blank_tracefile_beside_a_valid_one() {
             ..harness
         };
         let harness_110 = owning_a(harness_111);
-        coverage_minimums(&harness_110, "min = 100");
+        coverage_minimums(&harness_110, "coverage_min = 100");
         let run = coverage_run(&harness_110, &[]);
         assert_eq!(run.code, 0i32, "{name}: {}", run.out);
         assert_eq!(run.verdicts, [verdict("pass", 1, 1, Some(100))], "{name}");
@@ -63,7 +63,7 @@ fn coverage_skips_a_blank_tracefile_beside_a_valid_one() {
 fn coverage_min_coverage_passes_at_threshold() {
     let harness = Harness::coverage("cov-threshold-ok", MINIMAL_LCOV.as_bytes());
     let harness_107 = owning_a(harness);
-    coverage_minimums(&harness_107, "min = 100");
+    coverage_minimums(&harness_107, "coverage_min = 100");
     let run = coverage_run(&harness_107, &[]);
     assert_eq!(run.code, 0i32, "{}", run.out);
     assert_eq!(run.verdicts, [verdict("pass", 1, 1, Some(100))]);
@@ -103,7 +103,7 @@ fn coverage_merges_the_lcov_each_language_test_writes() {
             Harness::coverage("cov-language", lcov.as_bytes()),
             &format!("v2 cell linux_x86_64\nprod source {source}\n"),
         );
-        coverage_minimums(&harness, &format!("min = {minimum}"));
+        coverage_minimums(&harness, &format!("coverage_min = {minimum}"));
         let run = coverage_run(&harness, &[]);
         assert_eq!(run.code, 0i32, "{source}: {}", run.out);
         assert_eq!(
@@ -115,10 +115,10 @@ fn coverage_merges_the_lcov_each_language_test_writes() {
 }
 
 #[test]
-fn coverage_minimum_comes_from_dx_toml() {
+fn coverage_minimum_comes_from_the_settings() {
     let harness = Harness::coverage("cov-threshold-config", HALF_LCOV.as_bytes());
     let harness_102 = with_sources(harness, PY_SOURCES);
-    harness_102.write_source("dx.toml", "[coverage]\nmin = 80\n");
+    coverage_minimums(&harness_102, "coverage_min = 80");
     let run = coverage_run(&harness_102, &[]);
     assert_eq!(run.code, 1i32, "{}", run.out);
     assert_eq!(run.errors, ["coverage_below_minimum"], "{}", run.out);
@@ -126,9 +126,9 @@ fn coverage_minimum_comes_from_dx_toml() {
 }
 
 #[test]
-fn coverage_rejects_an_out_of_range_dx_toml_minimum() {
+fn coverage_rejects_an_out_of_range_minimum() {
     let harness = Harness::coverage("cov-threshold-config-bad", HALF_LCOV.as_bytes());
-    harness.write_source("dx.toml", "[coverage]\nmin = 101\n");
+    coverage_minimums(&harness, "coverage_min = 101");
     let run = coverage_run(&harness, &[]);
     assert_eq!(run.code, 2i32, "{}", run.out);
     assert_eq!(run.errors, ["invalid_config"], "{}", run.out);
@@ -138,7 +138,7 @@ fn coverage_rejects_an_out_of_range_dx_toml_minimum() {
 fn coverage_min_coverage_fails_below_threshold() {
     let harness = Harness::coverage("cov-threshold-low", HALF_LCOV.as_bytes());
     let harness_100 = with_sources(harness, PY_SOURCES);
-    coverage_minimums(&harness_100, "min = 80");
+    coverage_minimums(&harness_100, "coverage_min = 80");
     let run = coverage_run(&harness_100, &[]);
     assert_eq!(run.code, 1i32, "{}", run.out);
     assert_eq!(run.errors, ["coverage_below_minimum"], "{}", run.out);
@@ -149,7 +149,7 @@ fn coverage_min_coverage_fails_below_threshold() {
 fn coverage_min_coverage_fails_without_executable_lines() {
     let harness = Harness::coverage("cov-threshold-empty", b"SF:src/a.py\nend_of_record\n");
     let harness_98 = with_sources(harness, PY_SOURCES);
-    coverage_minimums(&harness_98, "min = 80");
+    coverage_minimums(&harness_98, "coverage_min = 80");
     let run = coverage_run(&harness_98, &[]);
     assert_eq!(run.code, 1i32, "{}", run.out);
     assert_eq!(run.errors, ["coverage_below_minimum"], "{}", run.out);
@@ -174,7 +174,7 @@ fn coverage_min_coverage_rejects_invalid_markers() {
         ..harness
     };
     let harness_96 = with_sources(harness_97, "v2 cell linux_x86_64\nprod source src/lib.rs\n");
-    coverage_minimums(&harness_96, "min = 80");
+    coverage_minimums(&harness_96, "coverage_min = 80");
     let run = coverage_run(&harness_96, &[]);
     assert_eq!(run.code, 1i32, "{}", run.out);
     assert_eq!(
@@ -206,7 +206,7 @@ fn coverage_min_coverage_counts_d_sources() {
         harness_95,
         "v2 cell linux_x86_64\nprod source src/adder.d\n",
     );
-    coverage_minimums(&harness_94, "min = 80");
+    coverage_minimums(&harness_94, "coverage_min = 80");
     let run = coverage_run(&harness_94, &[]);
     assert_eq!(run.code, 1i32, "{}", run.out);
     assert_eq!(run.errors, ["coverage_below_minimum"], "{}", run.out);

@@ -66,13 +66,13 @@ fn failure_events_carry_cause_status_and_excerpt() {
         &FailureFacts {
             cause: "input",
             excerpt: None,
-            location: Some(&Location::new("dx.toml")),
+            location: Some(&Location::new("security.toml")),
             next: None,
             status: None,
         },
     )
     .expect("event");
-    assert_eq!(whole_file["file"], "dx.toml");
+    assert_eq!(whole_file["file"], "security.toml");
     assert_eq!(whole_file.get("line"), None);
     let _error41 = failure_event(
         ErrorCode::InvalidScope,

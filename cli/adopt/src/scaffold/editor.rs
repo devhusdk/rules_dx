@@ -76,7 +76,7 @@ impl EditorTools {
     #[inline]
     pub(crate) fn detect(tree: &SourceTree) -> Result<Self, AdoptError> {
         let root = tree.root();
-        let config = dx_config::load(root)?;
+        let settings = dx_settings::load(root).map_err(|detail| AdoptError::Settings { detail })?;
         let root_file = |names: &[&str]| {
             names
                 .iter()
@@ -86,10 +86,7 @@ impl EditorTools {
         };
         let families =
             crate::detected_families(tree).map_err(|error| AdoptError::path_io(root, &error))?;
-        let selected = dx_generate::selected_configs(config.as_ref(), &families)
-            .map_err(|error| AdoptError::DxConfig {
-                detail: error.into(),
-            })?
+        let selected = dx_generate::selected_configs(&settings, &families)
             .iter()
             .map(|tool| tool.id.to_owned())
             .collect();

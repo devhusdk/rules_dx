@@ -1,6 +1,5 @@
 load("@dx_crates//dx_config:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:dx_config_gen.bzl", "dx_config_gen")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
@@ -15,11 +14,6 @@ exports_files(
     visibility = ["//visibility:public"],
 )
 
-dx_config_gen(
-    name = "curated_defaults_gen",
-    out = "src/curated_defaults_gen.rs",
-)
-
 rust_library(
     name = "dx_config",
     srcs = [
@@ -27,14 +21,9 @@ rust_library(
         "src/conventions.rs",
         "src/lib.rs",
         "src/schema.rs",
-        "src/select.rs",
     ],
-    compile_data = [":curated_defaults_gen"],
     crate_name = "dx_config",
     crate_root = "src/lib.rs",
-    rustc_env = {
-        "DX_CURATED_DEFAULTS_GEN": "$(execpath :curated_defaults_gen)",
-    },
     visibility = VIS_CLI,
     deps = all_crate_deps(normal = True) + [
         "//cli/error:dx_error",
@@ -53,16 +42,10 @@ rust_test(
         "src/lib.rs",
         "src/schema.rs",
         "src/schema_tests.rs",
-        "src/select.rs",
-        "src/select_tests.rs",
     ],
-    compile_data = [":curated_defaults_gen"],
     coverage_lib = ":dx_config",
     crate_name = "dx_config",
     crate_root = "src/lib.rs",
-    rustc_env = {
-        "DX_CURATED_DEFAULTS_GEN": "$(execpath :curated_defaults_gen)",
-    },
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

@@ -15,7 +15,7 @@ dx format --apply
 dx lint --apply //apps/web/...
 ```
 
-Which tools run depends on the languages in your repo. You can [choose other tools](#choose-tools) in `dx.toml`. [Quality tools](quality-tools.md) lists the tools and shows how to change a rule.
+Which tools run depends on the languages in your repo. You can [choose other tools](#choose-tools) in `MODULE.bazel`. [Quality tools](quality-tools.md) lists the tools and shows how to change a rule.
 
 More examples:
 
@@ -158,41 +158,33 @@ expires = "2027-06-01"
 
 ## Choose tools
 
-Pick the tools in `dx.toml` at the workspace root:
+Pick the tools in `MODULE.bazel` at the workspace root:
 
-```toml
-skip_tools = ["typos"]
-
-[families.python]
-lint = ["+pydoclint"]
-
-[families.toml]
-format = ["taplo"]
-lint = ["taplo"]
-
-[families.go]
-disabled = true
-
-[scope]
-exclude = ["//third_party/..."]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.settings(skip_tools = ["typos"])
+dx.tools(language = "python", lint = ["+pydoclint"])
+dx.tools(
+    language = "toml",
+    format = ["taplo"],
+    lint = ["taplo"],
+)
+dx.tools(language = "go", disabled = True)
 ```
 
-A family is a language or file type, such as `python` or `toml`.
-
-- A plain list replaces the default tools of that family.
+- A plain list replaces the default tools of that language.
 - A list where each entry starts with `+` or `-` adds to the defaults or removes from them.
-- An empty list, such as `format = []`, turns that check off for the family.
-- `disabled = true` turns the whole family off.
-- `skip_tools` drops a tool from every family.
-- `[scope] exclude` leaves targets out.
+- An empty list, such as `format = []`, turns that check off for the language.
+- `disabled = True` turns the whole language off.
+- `skip_tools` drops a tool from every language.
 
-Changes apply on the next run. dx writes your choices to `.dx/`; do not edit files there. See the [`dx.toml` reference](config.md#dxtoml) for every key.
+Changes apply on the next run, of `dx` and of plain `bazel`. See the [`dx.tools` reference](config.md#dxtools) for every attribute. To leave targets out, use [`[scope]` in `dx.toml`](config.md#dxtoml-scope).
 
 ### Default tools
 
-[Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the default tools of each family. A family that is not in that table, such as `csharp` or `ruby`, runs no tool until you list some under `[families.<id>]`.
+[Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the default tools of each language. A language that is not in that table, such as `csharp` or `ruby`, runs no tool until you list some in a `dx.tools` tag.
 
-dx finds a family by its files. Some families, such as `kubernetes`, have no file name of their own. Their targets can skip tools, and dx prints a note for each. To run the tools, add an empty `[families.kubernetes]` table to `dx.toml`. To drop the notes, set `disabled = true` there.
+dx finds a language by its files. Some languages, such as `kubernetes`, have no file name of their own. Their targets can skip tools, and dx prints a note for each. To run the tools, add `dx.tools(language = "kubernetes")` to `MODULE.bazel`. To drop the notes, add `disabled = True` to that tag.
 
 ## Lint for other platforms
 

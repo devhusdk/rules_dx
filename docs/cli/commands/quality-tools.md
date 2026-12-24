@@ -99,7 +99,7 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 ### C, C++, CUDA and Objective-C
 
-- `clang_syntax` and `nvcc_syntax` rerun your compile commands without writing objects. To turn one on, set `typecheck = ["clang_syntax"]` for the `cc` family or `typecheck = ["nvcc_syntax"]` for `cuda` in `dx.toml`. `nvcc_syntax` still compiles the device code, so it is slow.
+- `clang_syntax` and `nvcc_syntax` rerun your compile commands without writing objects. To turn one on, set `typecheck = ["clang_syntax"]` for `cc` or `typecheck = ["nvcc_syntax"]` for `cuda` in a [`dx.tools` tag](config.md#dxtools). `nvcc_syntax` still compiles the device code, so it is slow.
 - For a library with only headers, `clang_syntax` parses each header on its own. In other libraries it checks headers through the sources that include them.
 - `clang_tidy` drops warnings in headers from external repos and in generated headers. A compile error there still fails.
 - `clang_tidy` fails on a compiler flag it can't model and names the flag.

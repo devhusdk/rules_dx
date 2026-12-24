@@ -4,14 +4,12 @@ This page helps you stop `# noqa`, `eslint-disable`, `biome-ignore`, `rubocop:di
 
 ## Turn it on
 
-Add `ast_grep` to the lint tools of each family you want checked, in `dx.toml`:
+Add `ast_grep` to the lint tools of each family you want checked, in `MODULE.bazel`:
 
-```toml
-[families.python]
-lint = ["+ast_grep"]
-
-[families.typescript]
-lint = ["+ast_grep"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "python", lint = ["+ast_grep"])
+dx.tools(language = "typescript", lint = ["+ast_grep"])
 ```
 
 Then run the check:

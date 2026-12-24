@@ -81,12 +81,15 @@ The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 
 ## Quality
 
-`topiary` and `typos` run by default. Turn on the others in `dx.toml`:
+`topiary` and `typos` run by default. Turn on the others in `MODULE.bazel`:
 
-```toml
-[families.ocaml]
-lint = ["+zanuda"]
-typecheck = ["+ocaml"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(
+    language = "ocaml",
+    lint = ["+zanuda"],
+    typecheck = ["+ocaml"],
+)
 ```
 
 | Command | Tool | Notes |

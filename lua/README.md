@@ -165,15 +165,15 @@ of plain `require` calls, found with a Lua parser.
 ## Quality
 
 `selene` and `typos` lint Lua and `luals` typechecks it by default. Turn on
-the `stylua` formatter in `dx.toml`:
+the `stylua` formatter in `MODULE.bazel`:
 
-```toml
-[families.lua]
-format = ["+stylua"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "lua", format = ["+stylua"])
 ```
 
-The [config reference](../docs/cli/commands/config.md#dxtoml) covers
-`dx.toml`. Bind a tool's config with `dx_tool_config` from
+The [config reference](../docs/cli/commands/config.md#dxtools) covers
+`dx.tools`. Bind a tool's config with `dx_tool_config` from
 `@rules_dx//core:defs.bzl`.
 
 ### Format with StyLua

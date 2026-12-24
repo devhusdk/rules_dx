@@ -30,7 +30,7 @@ _DEFAULT_TOOLS = [
     "",
     "## Default tools",
     "",
-    "Each family runs these tools unless `dx.toml` changes them. Families outside this table are opt-in.",
+    "Each language runs these tools unless a `dx.tools` tag in `MODULE.bazel` changes them. Languages outside this table are opt-in.",
     "",
 ]
 

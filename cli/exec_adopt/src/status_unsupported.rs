@@ -108,21 +108,20 @@ mod tests {
     }
 
     #[test]
-    fn dx_toml_can_select_every_tool_with_a_gap() {
+    fn a_tag_can_select_every_tool_with_a_gap() {
         for tool in TOOLS {
-            let text = format!(
-                "[families.{}]\n{} = [\"{}\"]\n",
+            let settings = dx_settings::parse(&format!(
+                "dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"{}\", {} = [\"{}\"])\n",
                 tool.family, tool.capability, tool.name
-            );
-            let config = dx_config::config::parse(&text).expect("config");
-            let selection = dx_config::effective(Some(&config)).expect("selection");
-            let family = selection.families.get(tool.family).expect("family");
-            let selected = match tool.capability {
-                "lint" => &family.lint,
-                "format" => &family.format,
-                _ => &family.typecheck,
-            };
-            assert_eq!(*selected, [tool.name]);
+            ))
+            .expect("settings");
+            let selected: Vec<&String> = settings.families[tool.family]
+                .capabilities()
+                .into_iter()
+                .filter(|(capability, _)| *capability == tool.capability)
+                .flat_map(|(_, tools)| tools)
+                .collect();
+            assert_eq!(selected, [tool.name]);
         }
     }
 }

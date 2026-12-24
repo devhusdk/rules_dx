@@ -28,12 +28,12 @@ dx format --apply
 dx lint
 ```
 
-To lint with `eslint` too, add it in `dx.toml`. dx binds an
+To lint with `eslint` too, add it in `MODULE.bazel`. dx binds an
 `eslint.config.mjs` at the workspace root:
 
-```toml
-[families.javascript]
-lint = ["+eslint"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "javascript", lint = ["+eslint"])
 ```
 
 ## Bench and fuzz

@@ -480,6 +480,7 @@ exports_files([
     "lock.schema.json",
     "module_file_repo.bzl",
     "platforms.bzl",
+    "quality_members.bzl",
     "toolchain_indexes.bzl",
     "versions.bzl",
 ])

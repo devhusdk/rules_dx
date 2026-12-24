@@ -2,7 +2,6 @@ load("@rules_kotlin//kotlin:core.bzl", "kt_javac_options", "kt_kotlinc_options")
 load("//core:wrapper.bzl", "dx_warnings_as_errors")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":defs.bzl", "kotlin_warnings_as_errors_opts")
 
 package(default_visibility = ["//kotlin:__subpackages__"])
 
@@ -10,13 +9,15 @@ kt_kotlinc_options(
     name = "base_opts",
     api_version = "2.3",
     language_version = "2.3",
+    visibility = ["//visibility:public"],
     x_jsr_305 = "strict",
 )
 
-kotlin_warnings_as_errors_opts(
+kt_kotlinc_options(
     name = "warnings_as_errors",
+    base = ":base_opts",
     visibility = ["//visibility:public"],
-    warnings_as_errors = dx_warnings_as_errors({}, True, False)[1],
+    warn = dx_warnings_as_errors({}, "error", None)[1],
 )
 
 kt_javac_options(

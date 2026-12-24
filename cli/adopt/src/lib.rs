@@ -55,8 +55,8 @@ pub use licenses::{
 pub use load_graph::bazelrc_flag_targets;
 pub use loaded_deps::plan_loaded_deps;
 pub use lock_hubs::{
-    LockHubs, PNPM_SETTINGS, RESOLVER_LOCKS, ResolverSet, plan_lock_hubs, plan_pnpm_settings,
-    plan_pnpm_tool, resolver_sets, unlocked_manifests,
+    LockHubs, PNPM_SETTINGS, RESOLVER_LOCKS, ResolverSet, plan_lock_hubs, plan_lock_hubs_over,
+    plan_pnpm_settings, plan_pnpm_tool, resolver_sets, unlocked_manifests,
 };
 pub use module_deps::{is_rules_dx_root, module_deps};
 pub use module_pin::{

@@ -11,6 +11,7 @@ pub use dx_os_sys_core::fs;
 pub mod host;
 #[cfg(unix)]
 pub mod job;
+pub mod keyboard;
 #[cfg(windows)]
 pub use dx_tool_sys::job_object;
 #[cfg(target_os = "macos")]
@@ -37,6 +38,9 @@ mod console_tests;
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 #[path = "exit_tests.rs"]
 mod exit_tests;
+#[cfg(test)]
+#[path = "keyboard_tests.rs"]
+mod keyboard_tests;
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod lib_tests;

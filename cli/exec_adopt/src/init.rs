@@ -1,3 +1,5 @@
+pub(crate) mod questions;
+
 use dx_error::stdio::counted;
 use std::io::Write;
 
@@ -21,15 +23,20 @@ use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
 use dx_adopt::Applied;
-use dx_adopt::user_patches::Module;
+use dx_adopt::ModuleEdit;
+use dx_adopt::NeededLicense;
+use dx_adopt::user_patches;
+use dx_adopt::user_patches::{Module, UserPatches};
 use dx_atomic_fs::path_io::{read_if_exists, read_to_string_if_exists};
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, Location};
 use dx_exec_core::failure::{Failure, report_failure};
-use dx_module_bazel::ModuleFile;
+use dx_module_bazel::{MODULE_BAZEL, ModuleFile};
 use dx_plan::args::Ci;
+use dx_plan::plan::shell_quote;
 use dx_process::operational_code;
 use dx_process::root_lock::ROOT_LOCK;
+use dx_process_core::shell::windows_word;
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -63,10 +70,14 @@ impl Target {
     }
 
     fn apply_command(&self) -> String {
+        self.apply_command_in(&self.dir)
+    }
+
+    fn apply_command_in(&self, dir: &str) -> String {
         let mut command = "dx init".to_owned();
-        if !self.dir.is_empty() {
+        if !dir.is_empty() {
             command.push(' ');
-            command.push_str(&self.dir);
+            command.push_str(dir);
         }
         command.push_str(" --apply");
         if let Some(ci) = self.ci {
@@ -77,6 +88,28 @@ impl Target {
             let names: Vec<&str> = self.agents.iter().map(|agent| agent.name()).collect();
             command.push_str(" --agents=");
             command.push_str(&names.join(","));
+        }
+        command
+    }
+
+    fn full_command(&self, invocation: &Invocation, windows: bool) -> String {
+        let quoted = if windows { windows_word } else { shell_quote };
+        let dir = if self.dir.is_empty() {
+            String::new()
+        } else {
+            quoted(&self.dir)
+        };
+        let mut command = self.apply_command_in(&dir);
+        for id in &invocation.accept_license {
+            command.push_str(" --accept-license=");
+            command.push_str(id);
+        }
+        if invocation.no_generate {
+            command.push_str(" --no-generate");
+        }
+        if let Some(ref workspace) = invocation.workspace {
+            command.push_str(" --workspace=");
+            command.push_str(&quoted(workspace));
         }
         command
     }
@@ -144,11 +177,12 @@ const fn ci_name(ci: Ci) -> &'static str {
     }
 }
 
-fn license_ids(
-    given: &[String],
-    root: &Path,
-    platform: Option<&str>,
-) -> Result<BTreeSet<String>, DxError> {
+struct Licenses {
+    missing: Vec<NeededLicense>,
+    new: BTreeSet<String>,
+}
+
+fn licenses(given: &[String], root: &Path, platform: Option<&str>) -> Result<Licenses, DxError> {
     let place = Location::new("MODULE.bazel");
     let module = dx_module_bazel::read_module(&root.join("MODULE.bazel"))
         .map_err(|error| DxError::failure(error.to_string()).with_location(Some(place.clone())))?;
@@ -158,13 +192,31 @@ fn license_ids(
     })?;
     let accepted = dx_adopt::accepted_license_ids(&parsed);
     let given_ids: BTreeSet<String> = given.iter().cloned().collect();
-    let missing: Vec<String> = platform
+    let missing = platform
         .map(|platform| dx_adopt::needed_licenses(&dx_adopt::SourceTree::changing(root), platform))
         .transpose()
         .map_err(|error| from_adopt("", &AdoptError::path_io(root, &error)))?
         .unwrap_or_default()
         .into_iter()
         .filter(|needed| !given_ids.contains(&needed.id) && !accepted.contains(&needed.id))
+        .collect();
+    Ok(Licenses {
+        missing,
+        new: given_ids.difference(&accepted).cloned().collect(),
+    })
+}
+
+fn license_ids(
+    given: &[String],
+    root: &Path,
+    platform: Option<&str>,
+) -> Result<BTreeSet<String>, DxError> {
+    let Licenses { missing, new } = licenses(given, root, platform)?;
+    if missing.is_empty() {
+        return Ok(new);
+    }
+    let clauses: Vec<String> = missing
+        .iter()
         .map(|needed| {
             format!(
                 "{} needs license {}; accept it with --accept-license {}",
@@ -172,58 +224,71 @@ fn license_ids(
             )
         })
         .collect();
-    if !missing.is_empty() {
-        return Err(DxError::failure(missing.join("; ")));
-    }
-    Ok(given_ids.difference(&accepted).cloned().collect())
+    Err(DxError::failure(clauses.join("; ")))
 }
 
-fn write_license_accept(root: &Path, ids: &BTreeSet<String>) -> Result<bool, AdoptError> {
+fn with_licenses(text: String, ids: &BTreeSet<String>) -> Result<String, AdoptError> {
     if ids.is_empty() {
-        return Ok(false);
+        return Ok(text);
     }
-    let old = read_to_string_if_exists(&root.join("MODULE.bazel"))
-        .map_err(|error| AdoptError::path_io(root, &error))?
-        .unwrap_or_default();
-    let mut new = old.clone();
-    if !new.is_empty() && !new.ends_with('\n') {
-        new.push('\n');
-    }
-    let parsed = ModuleFile::parse(&old).map_err(|error| AdoptError::ModulePin {
+    let parsed = ModuleFile::parse(&text).map_err(|error| AdoptError::ModulePin {
         detail: DxError::failure(error.to_string())
-            .with_location(Some(Location::new("MODULE.bazel").with_line(error.line()))),
-        path: "MODULE.bazel".to_owned(),
+            .with_location(Some(Location::new(MODULE_BAZEL).with_line(error.line()))),
+        path: MODULE_BAZEL.to_owned(),
     })?;
-    new.push_str(&dx_adopt::render_license_accept(&parsed, ids));
-    dx_adopt::write_edit_or_create(
-        root,
-        &dx_adopt::ModuleEdit {
-            new,
-            old,
-            path: "MODULE.bazel".to_owned(),
-        },
-    )?;
-    Ok(true)
+    let accept = dx_adopt::render_license_accept(&parsed, ids);
+    let gap = if text.is_empty() || text.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    Ok(format!("{text}{gap}{accept}"))
 }
 
-fn write_user_patches(
+fn plan_module(
     root: &Path,
     prefix: &str,
-    patches: &[Module],
-    applied: &mut Applied,
-    notes: &mut Vec<String>,
-) -> Result<(), AdoptError> {
-    let plan = dx_adopt::user_patches::plan_with(root, patches)?;
-    let mut wrote = Vec::new();
-    let result = dx_adopt::user_patches::apply(root, &plan, &mut wrote);
-    notes.extend(plan.notes);
-    for path in wrote {
-        let entry = init_files::prefix_entry(prefix, &path);
-        if !applied.wrote.contains(&entry) {
-            applied.wrote.push(entry);
+    files: &[InitFile],
+    licenses: &BTreeSet<String>,
+    patches: Option<&[Module]>,
+) -> Result<UserPatches, AdoptError> {
+    let on_disk = read_to_string_if_exists(&root.join(MODULE_BAZEL))
+        .map_err(|error| AdoptError::path_io(root, &error))?;
+    let planned = || files.iter().find(|file| file.path == MODULE_BAZEL);
+    let Some(old) = on_disk.or_else(|| planned().map(|file| file.content.clone())) else {
+        return Ok(UserPatches::default());
+    };
+    let mut plan = UserPatches::default();
+    let mut text = old.clone();
+    if root.is_dir() {
+        let tree = dx_adopt::SourceTree::changing(root);
+        let hubs = dx_adopt::plan_lock_hubs_over(&tree, text.clone())?;
+        plan.notes.extend(prefixed(prefix, hubs.notes));
+        if let Some(edit) = hubs.edit {
+            text = edit.new;
         }
     }
-    result
+    text = with_licenses(text, licenses)?;
+    if let Some(modules) = patches {
+        let vendored = user_patches::plan_over(root, text.clone(), modules)?;
+        for edit in vendored.edits {
+            if edit.path == MODULE_BAZEL {
+                text = edit.new;
+            } else {
+                plan.edits.push(edit);
+            }
+        }
+        plan.notes.extend(vendored.notes);
+        plan.removals = vendored.removals;
+    }
+    if text != old {
+        plan.edits.push(ModuleEdit {
+            new: text,
+            old,
+            path: MODULE_BAZEL.to_owned(),
+        });
+    }
+    Ok(plan)
 }
 
 fn prefixed(prefix: &str, paths: Vec<String>) -> impl Iterator<Item = String> + '_ {
@@ -281,6 +346,23 @@ fn placed_under(prefix: &str, error: DxError) -> DxError {
     error.with_location(place)
 }
 
+fn license_failure(
+    invocation: &Invocation,
+    target: &Target,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    error: &DxError,
+) -> i32 {
+    let worded = error.reworded(format!("dx init: {}", error.message()));
+    report_dx_error(
+        invocation.output,
+        out,
+        err,
+        ErrorCode::InitFailed,
+        &placed_under(&target.prefix, worded),
+    )
+}
+
 fn locked_pin(root: &Path) -> Result<Option<Vec<u8>>, AdoptError> {
     if !root.join(ROOT_LOCK).exists() {
         return Ok(None);
@@ -313,16 +395,7 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
     let licenses = match license_ids(&invocation.accept_license, root, dx_adopt::host_platform()) {
         Ok(ids) => ids,
         Err(error) => {
-            return report_dx_error(
-                invocation.output,
-                out,
-                err,
-                ErrorCode::InitFailed,
-                &placed_under(
-                    &target.prefix,
-                    error.reworded(format!("dx init: {}", error.message())),
-                ),
-            );
+            return license_failure(invocation, &target, out, err, &error);
         }
     };
     let planned = match target.plan() {
@@ -349,27 +422,27 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
             );
         }
     };
+    let module = match plan_module(
+        root,
+        &target.prefix,
+        &planned,
+        &licenses,
+        invocation.no_generate.then_some(patches),
+    ) {
+        Ok(module) => module,
+        Err(error) => {
+            let failure = from_adopt(&target.prefix, &error);
+            return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &failure);
+        }
+    };
     let mut result = init_files::apply(
         root,
         &target.prefix,
         &planned,
-        Mode::Create,
+        Mode::Create(&module),
         &mut applied,
         &mut notes,
-    )
-    .and_then(|()| {
-        let module = format!("{}MODULE.bazel", target.prefix);
-        let wrote = write_license_accept(root, &licenses)
-            .map_err(|error| from_adopt(&target.prefix, &error))?;
-        if wrote && !applied.wrote.contains(&module) {
-            applied.wrote.push(module);
-        }
-        if invocation.no_generate {
-            write_user_patches(root, &target.prefix, patches, &mut applied, &mut notes)
-                .map_err(|error| from_adopt(&target.prefix, &error))?;
-        }
-        Ok(())
-    });
+    );
     if let Some(old) = old_pin.filter(|old| locked_pin(root).ok().flatten().as_ref() != Some(old)) {
         let mut refreshed = Vec::new();
         result = result
@@ -456,14 +529,14 @@ fn next_steps(runner: &str, adopting: bool) -> String {
     }
 }
 
-fn render_creation_plan(prefix: &str, paths: &[&String], apply: &str) -> String {
+fn grouped(prefix: &str, paths: &[&String]) -> String {
     let mut groups: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for path in paths {
         let relative = path.strip_prefix(prefix).unwrap_or(path);
         let group = relative.split_once('/').map_or("(root)", |(top, _)| top);
         groups.entry(group).or_default().push(relative);
     }
-    let mut text = format!("would create {}:\n", counted(paths.len(), "file", "files"));
+    let mut text = String::new();
     for (group, files) in &groups {
         text.push_str("  ");
         text.push_str(group);
@@ -474,10 +547,15 @@ fn render_creation_plan(prefix: &str, paths: &[&String], apply: &str) -> String 
             text.push('\n');
         }
     }
-    text.push_str("run `");
-    text.push_str(apply);
-    text.push_str("` to create them\n");
     text
+}
+
+fn render_creation_plan(prefix: &str, paths: &[&String], apply: &str) -> String {
+    format!(
+        "would create {}:\n{}run `{apply}` to create them\n",
+        counted(paths.len(), "file", "files"),
+        grouped(prefix, paths)
+    )
 }
 
 fn absent_message(absent: &[String], apply: &str) -> String {
@@ -586,6 +664,7 @@ fn check_init(
         }
     };
     let wiring = init_files::drift(workspace, &target.prefix, &files);
+    let wired = wiring.settled();
     let missing: Vec<String> = prefixed(&target.prefix, wiring.missing).collect();
     let stale: Vec<String> = prefixed(&target.prefix, wiring.stale).collect();
     let absent: Vec<String> = prefixed(&target.prefix, wiring.absent).collect();
@@ -610,8 +689,7 @@ fn check_init(
     {
         return exit;
     }
-    let settled =
-        missing.is_empty() && stale.is_empty() && other.is_empty() && invalid_pin.is_none();
+    let settled = wired && invalid_pin.is_none();
     let current = settled && absent.is_empty();
     if let Err(exit) = emit_check_plan(invocation, target, plan.as_ref(), json, current, out) {
         return exit;
@@ -669,8 +747,8 @@ fn check_init(
 mod tests {
 
     use super::{
-        BAZEL_PIN, DX_RUNNER, license_ids, locked_pin, next_steps, placed_under,
-        write_license_accept,
+        BAZEL_PIN, DX_RUNNER, Target, license_ids, locked_pin, next_steps, placed_under,
+        plan_module,
     };
     use crate::agents;
     use crate::execute_adoption;
@@ -1443,12 +1521,32 @@ mod tests {
     }
 
     #[test]
+    fn the_shown_command_is_quoted_for_the_shell_of_the_host() {
+        let scratch = dx_test_scratch::tempdir("dx-init-quoted-");
+        let words = ["init", "my app", "--apply", r"--workspace=C:\my work\"];
+        let chosen = invocation(&words);
+        let target = Target::resolve(&chosen, scratch.path()).expect("target");
+        for (windows, expected) in [
+            (
+                true,
+                "dx init \"my app\" --apply --workspace=\"C:\\my work\\\\\"",
+            ),
+            (
+                false,
+                "dx init 'my app' --apply --workspace='C:\\my work\\'",
+            ),
+        ] {
+            assert_eq!(target.full_command(&chosen, windows), expected);
+        }
+    }
+
+    #[test]
     fn license_accept_stops_at_a_module_file_it_cannot_read() {
         let scratch = dx_test_scratch::tempdir("dx-init-module-dir-");
         let module = scratch.path().join("MODULE.bazel");
         fs::create_dir_all(&module).expect("a directory as the module file");
-        let error = write_license_accept(scratch.path(), &BTreeSet::from(["x".to_owned()]))
-            .expect_err("unreadable");
+        let ids = BTreeSet::from(["x".to_owned()]);
+        let error = plan_module(scratch.path(), "", &[], &ids, None).expect_err("unreadable");
         let message = error.to_string();
         assert!(
             message.starts_with(&format!("cannot read {}: ", module.display())),

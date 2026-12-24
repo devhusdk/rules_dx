@@ -1,4 +1,4 @@
-use super::{join, quote, word};
+use super::{join, quote, windows_word, word};
 
 #[test]
 fn quote_survives_spaces_and_quotes() {
@@ -14,6 +14,23 @@ fn word_matches_the_allowlist() {
     assert_eq!(word("my repo"), "'my repo'");
     assert_eq!(word("a$b"), "'a$b'");
     assert_eq!(word(""), "''");
+}
+
+#[test]
+fn a_windows_word_reads_the_same_in_cmd_and_powershell() {
+    for (word, expected) in [
+        ("my-app", "my-app"),
+        ("my app", "\"my app\""),
+        ("it's", "\"it's\""),
+        ("a&b", "\"a&b\""),
+        ("@dx", "\"@dx\""),
+        ("", "\"\""),
+        (r"C:\work", r"C:\work"),
+        (r"C:\my work", "\"C:\\my work\""),
+        (r"C:\my work\", "\"C:\\my work\\\\\""),
+    ] {
+        assert_eq!(windows_word(word), expected, "{word}");
+    }
 }
 
 #[test]

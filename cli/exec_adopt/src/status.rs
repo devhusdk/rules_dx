@@ -183,25 +183,17 @@ fn owned_files(workspace: &Path) -> Result<Vec<OwnedFileEvent>, dx_error::DxErro
     let files = init_files::plan(workspace, "refresh", dx_adopt::is_fresh_dir(workspace), &[])
         .map_err(|error| super::from_adopt("", &error))?;
     let drift = init_files::drift(workspace, "", &files);
-    let named = |list: &[String], path: &str| {
-        list.iter().any(|entry| {
-            entry == path
-                || entry
-                    .strip_prefix(path)
-                    .is_some_and(|rest| rest.starts_with(' '))
-        })
-    };
     Ok(files
         .iter()
         .map(|file| {
             let owns = file.ownership();
-            let state = if named(&drift.missing, &file.path) {
+            let state = if init_files::named(&drift.missing, &file.path) {
                 "missing"
-            } else if named(&drift.unread, &file.path) {
+            } else if init_files::named(&drift.unread, &file.path) {
                 "unreadable"
-            } else if named(&drift.absent, &file.path) {
+            } else if init_files::named(&drift.absent, &file.path) {
                 "absent"
-            } else if named(&drift.stale, &file.path) {
+            } else if init_files::named(&drift.stale, &file.path) {
                 "stale"
             } else if owns == Ownership::Once {
                 "yours"

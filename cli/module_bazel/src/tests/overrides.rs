@@ -241,10 +241,40 @@ fn a_patch_list_bound_to_a_name_reads_and_drops_like_a_literal() {
 }
 
 #[test]
+fn added_patch_lists_read_and_drop_like_one_literal() {
+    let source = "_PATCHES = [\n    \"//patches/m:a.patch\",\n    \"//patches/m:b.patch\",\n]\n\nsingle_version_override(\n    module_name = \"m\",\n    patches = _PATCHES + [\"//patches/m:c.patch\"],\n    version = \"1.0.0\",\n)\n";
+    let module = parse(source);
+    assert_eq!(
+        module
+            .single_version_override("m")
+            .expect("found")
+            .str_list("patches"),
+        [
+            "//patches/m:a.patch",
+            "//patches/m:b.patch",
+            "//patches/m:c.patch"
+        ]
+    );
+    assert_eq!(
+        module
+            .without_override_patch("m", "//patches/m:a.patch")
+            .expect("drops"),
+        source.replace("    \"//patches/m:a.patch\",\n", ""),
+    );
+    assert_eq!(
+        module
+            .without_override_patch("m", "//patches/m:c.patch")
+            .expect("drops"),
+        source.replace("[\"//patches/m:c.patch\"]", "[]"),
+    );
+}
+
+#[test]
 fn a_name_bound_twice_or_to_a_non_list_stays_an_identifier() {
     for source in [
         "_P = [\"//patches/m:a.patch\"]\n_P = []\nsingle_version_override(module_name = \"m\", patches = _P)\n",
         "_P = \"//patches/m:a.patch\"\nsingle_version_override(module_name = \"m\", patches = _P)\n",
+        "_P = [\"//patches/m:a.patch\"]\nsingle_version_override(module_name = \"m\", patches = _P + OTHER)\n",
         "_P = [_P]\nsingle_version_override(module_name = \"m\", patches = _P)\n",
     ] {
         let module = parse(source);

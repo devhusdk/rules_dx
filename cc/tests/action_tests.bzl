@@ -98,9 +98,7 @@ def _gcc_path_impl(env, target):
 _gcc_path_test = platform_target_test(_gcc_path_impl, config_settings = {_COMPILER: "gcc"})
 
 def _gcc_unused_files_impl(env, target):
-    libraries = target[DefaultInfo].files.to_list()
-    asserts.true(env, len(libraries) > 0, "the pinned GCC ships no libraries")
-    asserts.equals(env, [], [f.path for f in libraries if "gprofng" in f.path])
+    asserts.equals(env, [], [f.short_path for f in target[DefaultInfo].files.to_list()])
 
 _gcc_unused_files_test = platform_target_test(_gcc_unused_files_impl)
 
@@ -148,7 +146,7 @@ def cc_action_tests(name, compile_target, link_target):
         name = name + "_gcc_unused_files",
         size = "small",
         target_compatible_with = _LINUX_X86_64,
-        target_under_test = "@dx_gcc_linux_x86_64//:lib",
+        target_under_test = "@dx_gcc_unused_files//:files",
     )
     tests.append(name + "_gcc_unused_files")
     native.test_suite(name = name, tests = tests, testonly = True)

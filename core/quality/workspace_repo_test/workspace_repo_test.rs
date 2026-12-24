@@ -114,7 +114,7 @@ def dx_generated_policy(name, **_kwargs):
             edits: &[("a/ruff.toml", "extend = \"no.toml\"\n")],
             name: "a config in a folder that names a missing file",
             nested: &["a/ruff.toml", "ruff_unbound_0"],
-            ruff: Err("a/ruff.toml: the ruff reference `no.toml`"),
+            ruff: Ok(&[BASE, "ruff.toml"]),
             vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
         },
     ];

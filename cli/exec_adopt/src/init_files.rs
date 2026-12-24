@@ -1,4 +1,4 @@
-use alloc::collections::{BTreeMap, BTreeSet};
+use alloc::collections::BTreeMap;
 use std::path::Path;
 
 use dx_adopt::scaffold::ScaffoldFile;
@@ -57,6 +57,7 @@ impl InitFile {
             },
             Kind::Preset | Kind::ClaudeImport | Kind::CopilotInstructions => Ownership::Lines,
             Kind::Generated if self.path == "BUILD.bazel" => Ownership::Block,
+            Kind::Generated if dx_generate::is_config_name(&self.path) => Ownership::Extends,
             Kind::Generated => Ownership::Whole,
             Kind::Hooks => Ownership::Keys,
             Kind::AgentsBlock => Ownership::Block,
@@ -230,9 +231,11 @@ pub(super) fn sync_generated(
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
     let (report, synced) = dx_adopt::SourceTree::changing(root).sync_generated(SHIPPED_CONFIGS);
-    applied
-        .wrote
-        .extend(report.written.iter().map(|path| format!("{prefix}{path}")));
+    for path in report.written.iter().map(|path| format!("{prefix}{path}")) {
+        if !applied.wrote.contains(&path) {
+            applied.wrote.push(path);
+        }
+    }
     applied.wrote.extend(
         report
             .deleted

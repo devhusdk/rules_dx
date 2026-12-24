@@ -3,12 +3,13 @@
 mod roots_tests;
 use alloc::borrow::Cow;
 use alloc::collections::{BTreeMap, BTreeSet};
+use core::iter;
 use dx_atomic_fs::path_io::{self, PathIoError};
 use std::fs;
 use std::io;
 use std::path::Path;
 
-use crate::sync::{SyncError, SyncReport, io_error};
+use crate::sync::{SyncError, SyncReport, io_error, is_absent};
 use crate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 use crate::{bases_dir, config_dir, own_files, root_config_names, root_file};
 
@@ -78,7 +79,7 @@ pub(crate) fn record_path(config: &ToolConfig) -> String {
 pub(crate) struct Roots {
     delete: Vec<&'static str>,
     ignore: Option<String>,
-    pub listed: BTreeSet<String>,
+    pub(crate) listed: BTreeSet<String>,
     made: Vec<&'static ToolConfig>,
     notes: Vec<String>,
     owned: BTreeSet<String>,
@@ -91,7 +92,9 @@ impl Roots {
         selected: &[&'static ToolConfig],
     ) -> Result<Self, SyncError> {
         let ignore = path_io::read_if_exists(&root.join(GITIGNORE))?;
-        let ignored = ignore.as_deref().map_or(Ok(Block::default()), Block::parse);
+        let ignored = ignore
+            .as_deref()
+            .map_or_else(|| Ok(Block::default()), Block::parse);
         let made = made_by_dx(root)?;
         let mut roots = Self {
             owned: configs,
@@ -219,14 +222,16 @@ impl Roots {
             .map(|config| (record_path(config), config.root_text.as_bytes().to_vec()))
     }
 
-    pub(crate) fn apply(self, root: &Path, report: &mut SyncReport) -> Result<(), SyncError> {
-        report.warnings.extend(self.notes);
-        let ignore = self.ignore.as_deref().map(|text| (GITIGNORE, text));
-        let made = self
-            .made
+    pub(crate) fn files(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.made
             .iter()
-            .map(|config| (config.root_name, config.root_text));
-        for (name, text) in ignore.into_iter().chain(made) {
+            .map(|config| (config.root_name, config.root_text))
+    }
+
+    pub(crate) fn apply(mut self, root: &Path, report: &mut SyncReport) -> Result<(), SyncError> {
+        report.warnings.append(&mut self.notes);
+        let ignore = self.ignore.as_deref().map(|text| (GITIGNORE, text));
+        for (name, text) in ignore.into_iter().chain(self.files()) {
             let path = root.join(name);
             if dx_atomic_fs::holds(&path, text.as_bytes()) {
                 continue;
@@ -249,7 +254,7 @@ impl Roots {
 fn is_present(path: &Path) -> Result<bool, SyncError> {
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(true),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) if is_absent(&error) => Ok(false),
         Err(error) => Err(io_error(path)(error)),
     }
 }
@@ -329,10 +334,9 @@ impl<'text> Block<'text> {
                 text.push_str(newline);
             }
             let entries = names.iter().map(|name| Cow::from(format!("/{name}")));
-            for line in [Cow::from(BLOCK_BEGIN)]
-                .into_iter()
+            for line in iter::once(Cow::from(BLOCK_BEGIN))
                 .chain(entries)
-                .chain([Cow::from(BLOCK_END)])
+                .chain(iter::once(Cow::from(BLOCK_END)))
             {
                 text.push_str(&line);
                 text.push_str(newline);

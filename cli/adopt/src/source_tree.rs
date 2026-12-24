@@ -228,17 +228,14 @@ impl SourceTree {
     fn list(&self) -> Result<Listing, PathIoError> {
         let made = dx_generate::made_by_dx(&self.root)?;
         let written = |path: &String| !made.contains(path.as_str());
-        let (mut files, untracked) = match self.git_listing() {
-            Some((tracked, untracked)) => {
-                let mut files: Vec<String> = paths(&tracked).collect();
-                files.extend(paths(&untracked).filter(written));
-                (files, Some(untracked))
-            }
-            None => {
-                let mut files = dx_tree_digest::walk(&self.root, false, &[]);
-                files.retain(written);
-                (files, None)
-            }
+        let (mut files, untracked) = if let Some((tracked, untracked)) = self.git_listing() {
+            let mut files: Vec<String> = paths(&tracked).collect();
+            files.extend(paths(&untracked).filter(written));
+            (files, Some(untracked))
+        } else {
+            let mut files = dx_tree_digest::walk(&self.root, false, &[]);
+            files.retain(written);
+            (files, None)
         };
         files.sort();
         let ignored = IgnoredDirs::read(&self.root)?;

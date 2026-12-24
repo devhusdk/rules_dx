@@ -187,7 +187,7 @@ pub fn plan(
     configs: ShippedConfigs<'_>,
     detect: &mut Detect<'_>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
-    plan_from(root, &Snapshot::take(root)?, configs, detect).map(|planned| planned.0)
+    plan_from(root, &Snapshot::take(root)?, configs, detect).map(all_files)
 }
 
 #[inline]
@@ -198,7 +198,16 @@ pub fn plan_with(
     detect: &mut Detect<'_>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
     let tree = Tree { planned, root };
-    plan_from(root, &Snapshot::take_with(&tree)?, configs, detect).map(|made| made.0)
+    plan_from(root, &Snapshot::take_with(&tree)?, configs, detect).map(all_files)
+}
+
+fn all_files((mut files, roots): (BTreeMap<String, Vec<u8>>, Roots)) -> BTreeMap<String, Vec<u8>> {
+    files.extend(
+        roots
+            .files()
+            .map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec())),
+    );
+    files
 }
 
 fn plan_from(
@@ -296,7 +305,7 @@ fn is_not_found(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::NotFound
 }
 
-fn is_absent(error: &io::Error) -> bool {
+pub(crate) fn is_absent(error: &io::Error) -> bool {
     matches!(
         error.kind(),
         io::ErrorKind::NotFound | io::ErrorKind::NotADirectory

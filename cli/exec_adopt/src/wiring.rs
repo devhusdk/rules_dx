@@ -192,7 +192,7 @@ mod tests {
         assert_eq!(code, 0i32);
         assert_eq!(
             out,
-            "wrote demo/.bazelrc\nwrote demo/.gitignore\nwrote demo/.claude/settings.json\nwrote demo/.codex/hooks.json\nwrote demo/.gemini/settings.json\nwrote demo/.github/hooks/dx.json\nwrote demo/AGENTS.md\nwrote demo/CLAUDE.md\nwrote demo/.github/copilot-instructions.md\nwrote demo/.cache/dx/config/lychee/base.toml\nwrote demo/.cache/dx/config/typos/base.toml\nwrote demo/.dx/bazelrc\n"
+            "wrote demo/.bazelrc\nwrote demo/.gitignore\nwrote demo/.claude/settings.json\nwrote demo/.codex/hooks.json\nwrote demo/.gemini/settings.json\nwrote demo/.github/hooks/dx.json\nwrote demo/AGENTS.md\nwrote demo/CLAUDE.md\nwrote demo/.github/copilot-instructions.md\nwrote demo/biome.json\nwrote demo/.cache/dx/config/biome/base.json\nwrote demo/.cache/dx/config/biome/root.json\nwrote demo/.cache/dx/config/lychee/base.toml\nwrote demo/.cache/dx/config/typos/base.toml\nwrote demo/.dx/bazelrc\n"
         );
         fs::write(root.join(".claude/settings.json"), "{\"hooks\": {}}\n").expect("seed");
         let (rerun_code, rerun_out, rerun_err) =

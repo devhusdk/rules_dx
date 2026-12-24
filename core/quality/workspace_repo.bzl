@@ -320,11 +320,18 @@ def _bind(rctx, tool, owned):
 
 def _link(rctx, path):
     """Puts a file at its workspace path in this repo: a shipped base, or the user's file."""
-    rctx.symlink(_BASES[path] if path in _BASES else rctx.workspace_root.get_child(path), path)
+    if path in _BASES:
+        rctx.watch(_BASES[path])
+        rctx.symlink(_BASES[path], path)
+    else:
+        rctx.symlink(rctx.workspace_root.get_child(path), path)
 
 def _dx_workspace_repo_impl(rctx):
     families = rctx.getenv("DX_FAMILIES")
-    listed = [path for path in (rctx.getenv("DX_CONFIGS") or "").split(",") if path]
+    given = rctx.getenv("DX_CONFIGS")
+    if families != None and given == None:
+        fail("an older dx wrote .dx/bazelrc, so it does not list your config files. Run `dx check --apply` and commit .dx/bazelrc.")
+    listed = [path for path in (given or "").split(",") if path]
     for path in listed:
         rctx.watch(rctx.workspace_root.get_child(path))
     owned = [path for path in listed if rctx.workspace_root.get_child(path).exists]

@@ -170,7 +170,7 @@ fn a_failed_sync_still_reports_what_it_removed() {
         matches!(&error, SyncError::Io { path, .. } if *path == bases),
         "{error:?}"
     );
-    assert_eq!(report.deleted, [".dx/stray"]);
+    assert_eq!(report.deleted, ["ruff.toml", ".dx/stray"]);
     assert!(!root.join(".dx/stray").exists());
 }
 
@@ -281,7 +281,13 @@ fn planning_over_unwritten_files_matches_planning_after_writing_them() {
     for (path, text) in &planned {
         write(&root, path, text).expect("write");
     }
-    let after = plan(&root, SHIPPED_CONFIGS, &mut detect).expect("plan after writing");
+    let mut detect_written = || {
+        Ok(Detected {
+            configs: ["clippy.toml".to_owned()].into(),
+            ..detect()?
+        })
+    };
+    let after = plan(&root, SHIPPED_CONFIGS, &mut detect_written).expect("plan after writing");
     assert_eq!(
         before.keys().collect::<Vec<_>>(),
         after.keys().collect::<Vec<_>>()

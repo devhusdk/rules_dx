@@ -4,6 +4,39 @@ Use this page to see which config file each tool reads and to set up the `dx` ta
 
 `security.toml` and `license.toml` live in the workspace root, the directory that holds `MODULE.bazel`. Both are optional. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]`, `[[uncovered]]` or `[[inventory]]` entry, every key whose default is `none` is required.
 
+## Root files
+
+When a language in the repo uses ruff or biome, dx writes a config for it in the workspace root. The file extends the config rules_dx ships, so plain `ruff` and `biome` and your editor use the same rules as `dx check`:
+
+```toml
+# Made by dx, ignored by git. Edit it to make it yours, then run dx and commit it.
+extend = ".cache/dx/config/ruff/base.toml"
+```
+
+To change a rule, edit the file. For example, add `line-length = 120`. Then run any dx command, such as `dx check`. dx tells you that the file is now yours:
+
+```text
+dx: ruff.toml: you changed this, so it is now yours. Commit ruff.toml and .gitignore.
+```
+
+Commit `.dx/bazelrc` too. It lists your config files, so Bazel uses the same ones on every machine.
+
+- To go back, delete the file and run dx.
+- When you already have a config for the tool, such as `.ruff.toml` or `biome.jsonc`, dx writes none.
+- After a fresh clone, run dx once so that plain tools and your editor find the config. Bazel needs no dx run.
+- A service that never runs dx, such as a review bot, cannot read a committed file that extends `.cache/dx/config/`.
+
+### Config in a subfolder
+
+`sub/ruff.toml` or `sub/biome.json` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. dx never changes it. To start from the rules of the repo, extend the root file:
+
+```toml
+extend = "../ruff.toml"
+line-length = 80
+```
+
+dx does not read `[tool.ruff]` in `pyproject.toml`, and warns when it finds one. Move it to a `ruff.toml` in the same folder.
+
 ## `dx config`
 
 Lists the config file each tool reads and the base dx writes for it under `.cache/dx/config/`.
@@ -31,7 +64,7 @@ dx config [<tool> | diff <tool> | override <tool>] [--output text|json]
 | `dx config diff <tool>` | Prints a unified diff from the base to the root file. The `dx: override of base` header line is ignored. Prints nothing when the copy is unchanged. |
 | `dx config override <tool>` | Copies the base to the tool's root file and adds a `dx: override of base <sha>` comment on top. `<sha>` is the git blob sha of the base. The copy for some tools, such as `buildifier`, gets no header, so `dx upgrade` leaves it alone. This is the only form that writes. |
 
-The copy does not refer to the base, so an editor plugin with its own tool binary reads it without dx. `dx config override <tool>` refuses when the root file already exists. Remove it first. It also fails for a tool your workspace does not use, and for a tool whose root config dx does not read, such as `tsc`.
+The copy does not refer to the base, so an editor plugin with its own tool binary reads it without dx. `dx config override <tool>` replaces a root file dx made. It refuses when the root file is yours. Remove it first. It also fails for a tool your workspace does not use, and for a tool whose root config dx does not read, such as `tsc`.
 
 ### Output
 
@@ -87,7 +120,7 @@ Scopes: none. `dx config` takes a tool name, not scopes.
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | `override` when the root file already exists, a missing base file, or `dx` tags in `MODULE.bazel` that are not valid. |
+| `1` | `override` when the root file is yours, a missing base file, or `dx` tags in `MODULE.bazel` that are not valid. |
 | `2` | Usage error: an unknown tool, `diff` on a tool with no root file, `override` for a tool whose root config dx does not read, a missing tool name, or an extra word. |
 | `3` | dx could not run git or read a file. |
 

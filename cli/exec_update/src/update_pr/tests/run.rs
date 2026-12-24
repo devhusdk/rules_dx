@@ -7,7 +7,7 @@ use crate::update_outdated::tests::DirFetch;
 use crate::update_pr::Advisories;
 use crate::update_pr::pull_request::BaseCheck;
 use crate::update_pr::pull_request::apply_updates;
-use crate::update_pr::report::emit;
+use crate::update_pr::report::report_end;
 use crate::update_pr::run;
 use crate::update_pr::tests::fixtures::Fixture;
 use crate::update_pr::tests::fixtures::fixture_at;
@@ -569,7 +569,9 @@ fn an_update_that_fixes_an_advisory_is_urgent() {
 
 #[test]
 fn nothing_outdated_prints_one_line() {
-    let mut out = Vec::new();
-    emit(&mut out, &[], false, 0).expect("emit");
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let exit = report_end(&mut out, &mut err, &[], &Findings::default(), false);
+    assert_eq!(exit, 0i32);
     assert_eq!(String::from_utf8_lossy(&out), "nothing is outdated\n");
+    assert_eq!(String::from_utf8_lossy(&err), "");
 }

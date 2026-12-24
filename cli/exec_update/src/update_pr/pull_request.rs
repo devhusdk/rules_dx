@@ -152,6 +152,14 @@ pub(super) fn publish(
     let closed = close_stale(tools, rules, stale);
     let mut open_count = kept.len();
     let mut outcomes = Vec::new();
+    let mut finish = |branch: &str, result: Result<String, DxError>| {
+        let outcome = Outcome {
+            branch: branch.to_owned(),
+            result,
+        };
+        (rules.report)(&outcome);
+        outcomes.push(outcome);
+    };
     let mut base_check = BaseCheck::default();
     let ordered = if plans_next.len() > 1 {
         longest_waiting_first(plans_next, &last_updates(&git)?, rules.day)
@@ -162,17 +170,14 @@ pub(super) fn publish(
     for group in &ordered {
         let existing = kept.iter().find(|pr| pr.head == group.branch);
         if existing.is_none() && open_count >= rules.max_prs {
-            outcomes.push(Outcome {
-                branch: group.branch.clone(),
-                result: Ok(format!("skipped: --max-prs={} reached", rules.max_prs)),
-            });
+            finish(
+                &group.branch,
+                Ok(format!("skipped: --max-prs={} reached", rules.max_prs)),
+            );
             continue;
         }
         if matches!(base_check, BaseCheck::Fails) && !mends_the_base(group, rules) {
-            outcomes.push(Outcome {
-                branch: group.branch.clone(),
-                result: Err(DxError::failure(BASE_FAILS)),
-            });
+            finish(&group.branch, Err(DxError::failure(BASE_FAILS)));
             continue;
         }
         let ctx = Target {
@@ -206,14 +211,10 @@ pub(super) fn publish(
                 }
             }
         }
-        outcomes.push(Outcome {
-            branch: group.branch.clone(),
-            result,
-        });
-        outcomes.extend(failed.into_iter().map(|(_, error)| Outcome {
-            branch: group.branch.clone(),
-            result: Err(error),
-        }));
+        finish(&group.branch, result);
+        for (_, error) in failed {
+            finish(&group.branch, Err(error));
+        }
     }
     if left_base {
         let _unused1 = git(&["checkout", &base])?;
@@ -233,10 +234,12 @@ fn close_stale(tools: &Tools, rules: &Rules<'_>, stale: Vec<OpenPr>) -> Vec<Outc
                     .close(number, &head, NO_UPDATES_LEFT)
                     .map(|()| format!("closed #{number}")),
             };
-            Outcome {
+            let outcome = Outcome {
                 branch: head,
                 result,
-            }
+            };
+            (rules.report)(&outcome);
+            outcome
         })
         .collect()
 }

@@ -12,15 +12,17 @@ mod tests {
         os: &'static str,
         spawn_mb: u64,
         total_kb: u64,
+        worker_mb: u64,
     }
 
-    const HOSTS: [Host; 5] = [
+    const HOSTS: [Host; 6] = [
         Host {
             os: "Linux",
             arch: "X64",
             total_kb: 16_373_760,
             spawn_mb: 5276,
             heap_mb: 7995,
+            worker_mb: 1183,
         },
         Host {
             os: "Linux",
@@ -28,6 +30,15 @@ mod tests {
             total_kb: 16_373_760,
             spawn_mb: 5276,
             heap_mb: 7995,
+            worker_mb: 1183,
+        },
+        Host {
+            os: "Linux",
+            arch: "X64",
+            total_kb: 8_388_608,
+            spawn_mb: 2703,
+            heap_mb: 3441,
+            worker_mb: 512,
         },
         Host {
             os: "Windows",
@@ -35,6 +46,7 @@ mod tests {
             total_kb: 16_776_192,
             spawn_mb: 5406,
             heap_mb: 9441,
+            worker_mb: 0,
         },
         Host {
             os: "macOS",
@@ -42,6 +54,7 @@ mod tests {
             total_kb: 14_680_064,
             spawn_mb: 3584,
             heap_mb: 9216,
+            worker_mb: 0,
         },
         Host {
             os: "macOS",
@@ -49,6 +62,7 @@ mod tests {
             total_kb: 7_340_032,
             spawn_mb: 1433,
             heap_mb: 4096,
+            worker_mb: 0,
         },
     ];
 
@@ -96,7 +110,7 @@ mod tests {
     }
 
     #[test]
-    fn the_server_heap_and_local_actions_fit_in_runner_memory_with_room_to_spare() {
+    fn the_server_heap_workers_and_local_actions_fit_in_runner_memory_with_room_to_spare() {
         for host in HOSTS {
             let label = format!("{} {}", host.os, host.arch);
             let (rc, env) = run(&host);
@@ -115,12 +129,16 @@ mod tests {
             }
             if host.os == "Linux" {
                 lines.push("startup --host_jvm_args=-XX:+UseParallelGC".to_owned());
+                lines.push(format!(
+                    "build --experimental_total_worker_memory_limit_mb={}",
+                    host.worker_mb
+                ));
             }
             lines.push(format!("common --local_resources=memory={}", host.spawn_mb));
             assert_eq!(rc.lines().collect::<Vec<_>>(), lines, "{label}");
             assert_eq!(env, format!("DX_BAZEL_HEAP={}m\n", host.heap_mb), "{label}");
             assert!(
-                host.heap_mb + host.spawn_mb + RESERVE_MB <= host.total_kb >> 10,
+                host.heap_mb + host.spawn_mb + host.worker_mb + RESERVE_MB <= host.total_kb >> 10,
                 "{label} overcommits"
             );
         }

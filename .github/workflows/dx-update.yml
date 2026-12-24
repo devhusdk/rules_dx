@@ -34,13 +34,20 @@ jobs:
       - uses: ./.github/actions/setup-bazel
         with:
           build-dx: true
+          free-disk: true
+          local-repo-contents-cache: false
       - name: Use the BuildBuddy remote cache
         run: bash tools/ci/remote_cache_rc.sh
       - name: Make a patch for each update
         timeout-minutes: 240
         env:
           GH_TOKEN: ${{ github.token }}
-        run: dx update --pr --allow-major --automerge=all --export="${RUNNER_TEMP}/updates"
+        run: exec tools/ci/disk_watch.sh dx update --pr --allow-major --automerge=all --export="${RUNNER_TEMP}/updates"
+      - name: Report the background disk cleanup without failing the build
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/free-disk-report
+        with:
+          on-failure: warning
       - uses: ./.github/actions/upload-scanned
         if: ${{ !cancelled() }}
         with:

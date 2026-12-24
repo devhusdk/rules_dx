@@ -6,7 +6,8 @@ use dx_error::notice::NoticeCode;
 use dx_error::{EXIT_INFRA, ErrorKind};
 use dx_exec_core::common::check_stdout_write;
 use dx_exec_core::common::emit_built;
-use dx_exec_core::failure::report_problems;
+use dx_exec_core::failure::report_next;
+use dx_exec_core::failure::report_problem;
 use dx_output::FinishedCounts;
 use dx_output::NoticeEvent;
 use dx_output::command_finished;
@@ -16,42 +17,6 @@ use dx_update::discover::Candidate;
 use dx_update::discover::Findings;
 use dx_update::pr::change;
 use std::io::Write;
-
-pub(super) fn report_outcomes(
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    outcomes: &[Outcome],
-    found: &Findings,
-    json: bool,
-) -> i32 {
-    let failures: Vec<String> = outcomes
-        .iter()
-        .filter_map(|outcome| {
-            let reason = outcome.result.as_ref().err()?;
-            Some(format!("{}: {reason}", outcome.branch))
-        })
-        .collect();
-    let infra = found.io_failed
-        || outcomes.iter().any(|outcome| {
-            outcome
-                .result
-                .as_ref()
-                .is_err_and(|error| error.kind() == ErrorKind::Infra)
-        });
-    let exit = if infra {
-        EXIT_INFRA
-    } else {
-        i32::from(!failures.is_empty() || !found.errors.is_empty())
-    };
-    report_lookups(err, ErrorCode::UpdatePrLookupFailed, &found.errors);
-    if let Err(code) = emit(out, outcomes, json, exit) {
-        return code;
-    }
-    if !json {
-        report_problems(err, ErrorCode::UpdatePrFailed, &failures);
-    }
-    exit
-}
 
 pub(super) fn emit_skip(
     out: &mut dyn Write,
@@ -73,44 +38,68 @@ pub(super) fn emit_skip(
     }
 }
 
-pub(super) fn emit(
+pub(super) fn report_outcome(
     out: &mut dyn Write,
-    outcomes: &[Outcome],
+    err: &mut dyn Write,
+    outcome: &Outcome,
     json: bool,
-    exit: i32,
 ) -> Result<(), i32> {
-    if outcomes.is_empty() && !json {
-        return check_stdout_write(writeln!(out, "nothing is outdated"));
-    }
-    for outcome in outcomes {
-        match (outcome.result.as_ref(), json) {
-            (Ok(message), true) => emit_built(
-                out,
-                notice_event(&NoticeEvent {
-                    scope: Some(vec![outcome.branch.clone()]),
-                    ..NoticeEvent::info(
-                        NoticeCode::UpdatePr,
-                        format!("{}: {message}", outcome.branch),
-                    )
-                }),
-            )?,
-            (Err(reason), true) => emit_built(
-                out,
-                error_event(
-                    ErrorCode::UpdatePrFailed,
-                    &format!("{}: {reason}", outcome.branch),
-                    None,
-                    None,
-                    Some("execute"),
-                ),
-            )?,
-            (Ok(message), false) => {
-                check_stdout_write(writeln!(out, "{}: {message}", outcome.branch))?;
-            }
-            (Err(_), false) => {}
+    let branch = &outcome.branch;
+    match (outcome.result.as_ref(), json) {
+        (Ok(message), true) => emit_built(
+            out,
+            notice_event(&NoticeEvent {
+                scope: Some(vec![branch.clone()]),
+                ..NoticeEvent::info(NoticeCode::UpdatePr, format!("{branch}: {message}"))
+            }),
+        ),
+        (Err(reason), true) => emit_built(
+            out,
+            error_event(
+                ErrorCode::UpdatePrFailed,
+                &format!("{branch}: {reason}"),
+                None,
+                None,
+                Some("execute"),
+            ),
+        ),
+        (Ok(message), false) => check_stdout_write(writeln!(out, "{branch}: {message}")),
+        (Err(reason), false) => {
+            report_problem(
+                err,
+                ErrorCode::UpdatePrFailed,
+                &format!("{branch}: {reason}"),
+            );
+            Ok(())
         }
     }
-    if json {
+}
+
+pub(super) fn report_end(
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    outcomes: &[Outcome],
+    found: &Findings,
+    json: bool,
+) -> i32 {
+    let failed = outcomes.iter().any(|outcome| outcome.result.is_err());
+    let infra = found.io_failed
+        || outcomes.iter().any(|outcome| {
+            outcome
+                .result
+                .as_ref()
+                .is_err_and(|error| error.kind() == ErrorKind::Infra)
+        });
+    let exit = if infra {
+        EXIT_INFRA
+    } else {
+        i32::from(failed || !found.errors.is_empty())
+    };
+    if failed && !json {
+        report_next(err, ErrorCode::UpdatePrFailed);
+    }
+    report_lookups(err, ErrorCode::UpdatePrLookupFailed, &found.errors);
+    let written = if json {
         emit_built(
             out,
             Ok(command_finished(
@@ -120,7 +109,11 @@ pub(super) fn emit(
                     ..FinishedCounts::default()
                 },
             )),
-        )?;
-    }
-    Ok(())
+        )
+    } else if outcomes.is_empty() {
+        check_stdout_write(writeln!(out, "nothing is outdated"))
+    } else {
+        Ok(())
+    };
+    written.err().unwrap_or(exit)
 }

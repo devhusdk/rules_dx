@@ -75,7 +75,7 @@ mod tests {
             .unwrap();
         }
         let replay_scratch = dx_test_scratch::tempdir("replay");
-        let base = short_base(replay_scratch.path(), part).unwrap();
+        let base = short_base(replay_scratch.path()).unwrap();
         let actions = part_of(&manifest, "actions", part);
         let kept = env::var_os("TEST_UNDECLARED_OUTPUTS_DIR").map(PathBuf::from);
         let mut problems = Vec::new();

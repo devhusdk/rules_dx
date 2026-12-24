@@ -371,16 +371,18 @@ impl Drop for Base {
 
 #[cfg(windows)]
 #[inline]
-pub fn short_base(scratch: &Path, part: usize) -> Result<Base, String> {
+pub fn short_base(scratch: &Path) -> Result<Base, String> {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
     let volume = scratch.ancestors().last().unwrap_or(scratch);
-    let base = volume.join(format!("dxr{}p{part}", std::process::id()));
+    let number = NEXT.fetch_add(1, Ordering::Relaxed);
+    let base = volume.join(format!("dxr{}p{number}", std::process::id()));
     fs::create_dir_all(&base).map_err(|err| format!("create {}: {err}", base.display()))?;
     Ok(Base(base))
 }
 
 #[cfg(not(windows))]
 #[inline]
-pub fn short_base(scratch: &Path, _part: usize) -> Result<Base, String> {
+pub fn short_base(scratch: &Path) -> Result<Base, String> {
     Ok(Base(scratch.to_path_buf()))
 }
 

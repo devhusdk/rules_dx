@@ -22,7 +22,6 @@ load("//core/modules:versions.bzl", "RUST_EDITION")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST", "single_target")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint", "with_lint_hosts")
-load(":build_script_cc_env.bzl", "BUILD_SCRIPT_CC_ENV")
 load(":upstream.bzl", "RUST_LIBSTDCXX_ATTRS", "cpp_runtime_transition", "rust_upstream", _rust_binary_rule = "rust_binary", _rust_cdylib_library = "rust_cdylib_library", _rust_test_rule = "rust_test")
 
 visibility(["//rust", "//rust/private/tools/msvc_paths", "//rust/tests"])
@@ -40,7 +39,6 @@ _LIBSTDCXX_READY = Label("//core/platforms:libstdcxx_dynamic_runtime")
 _INCOMPATIBLE = Label("@platforms//:incompatible")
 _UNWIND = Label("//rust/private:unwind")
 _LIBCXX_MSVC = Label("//rust/private:libcxx_msvc")
-_BUILD_SCRIPT_CC_ENV = Label("//rust:build_script_cc_env")
 _NO_COVERAGE_FEATURES = ["-coverage", "-gcc_coverage_map_format", "-llvm_coverage_map_format"]
 _MSVC = Label("//core/platforms:msvc")
 MSVC_LINK_FLAGS = ["-Clink-arg=kernel32.lib", "-Clink-arg=ntdll.lib"]
@@ -275,28 +273,15 @@ def rust_allow_unsafe_code(rule, name, kwargs, allow_unsafe_code):
         fail(rule + " //" + native.package_name() + ":" + name + ": set allow_unsafe_code or lint_config, not both")
     return dict(kwargs, lint_config = UNSAFE_CODE_ALLOWED)
 
-def rust_build_script(name, build_script_env = None, toolchains = None, use_cc_toolchain = None, allow_unsafe_code = False, **kwargs):
-    """`rust_build_script`, a `cargo_build_script` whose build script gets `HOST_*` and `TARGET_*` cc tools and flags from rules_dx. allow_unsafe_code = True lets the build script use unsafe code."""
+def rust_build_script(name, allow_unsafe_code = False, **kwargs):
+    """`rust_build_script`, a `cargo_build_script` that rules_dx lints and keeps out of coverage. allow_unsafe_code = True lets the build script use unsafe code."""
     kwargs = rust_allow_unsafe_code("rust_build_script", name, kwargs, allow_unsafe_code)
-    env = dict(build_script_env or {})
-    toolchains = list(toolchains or [])
-    if use_cc_toolchain not in [0, False]:
-        user = env
-        env = dict(BUILD_SCRIPT_CC_ENV)
-        env.update(user)
-        for flags in ["CFLAGS", "CXXFLAGS"]:
-            if flags in user:
-                env[flags] = BUILD_SCRIPT_CC_ENV[flags] + " " + user[flags]
-        toolchains.append(_BUILD_SCRIPT_CC_ENV)
     features = list(kwargs.pop("features", []))
     features += [f for f in _NO_COVERAGE_FEATURES if f not in features]
     rust_target_lint(name + "_", kwargs | {"target_compatible_with": None})
     _cargo_build_script(
         name = name,
-        build_script_env = env,
         features = features,
-        toolchains = toolchains,
-        use_cc_toolchain = use_cc_toolchain,
         **with_lint_hosts(name, kwargs),
     )
 

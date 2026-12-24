@@ -83,6 +83,7 @@ rules_rust.patch(
         "//patches/rules_rust:staticlib_user_link_flags.patch",
         "//patches/rules_rust:linkopts_path_mapping.patch",
         "//patches/rules_rust:clippy_config_remap.patch",
+        "//patches/rules_rust:build_script_host_target_cc.patch",
     ],
     strip = 1,
 )
@@ -3533,25 +3534,6 @@ use_repo(
 crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
 crate.annotation(
     build_script_env = {
-        "AR_aarch64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
-        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
-        "CC_PREFER_CLANG_CL_OVER_MSVC": "$(DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC)",
-        "CFLAGS": "$(DX_BS_CFLAGS)",
-        "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
-        "HOST_AR": "$(DX_BS_HOST_AR)",
-        "HOST_CC": "$(DX_BS_HOST_CC)",
-        "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
-        "HOST_CXX": "$(DX_BS_HOST_CXX)",
-        "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
-        "TARGET_AR": "$(DX_BS_TARGET_AR)",
-        "TARGET_CC": "$(DX_BS_TARGET_CC)",
-        "TARGET_CXX": "$(DX_BS_TARGET_CXX)",
-    },
-    build_script_toolchains = ["//rust:build_script_cc_env"],
-    crate = "*",
-)
-crate.annotation(
-    build_script_env = {
         "CFLAGS_aarch64_apple_darwin": "-fno-profile-instr-generate -fno-coverage-mapping",
         "OPT_LEVEL": "3",
     },
@@ -3584,9 +3566,10 @@ crate.annotation(
 )
 crate.annotation_select(
     build_script_env = {
-        "CC_aarch64_pc_windows_msvc": "$(DX_BS_CLANG_CL)",
+        "CC_aarch64_pc_windows_msvc": "$(execpath @llvm//tools:clang-cl)",
         "CFLAGS_aarch64_pc_windows_msvc": "/WX-",
     },
+    build_script_tools = ["@llvm//tools:clang-cl"],
     crate = "ring",
     repositories = ["dx_crates"],
     triples = ["aarch64-pc-windows-msvc"],

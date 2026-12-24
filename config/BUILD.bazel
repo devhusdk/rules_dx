@@ -230,6 +230,11 @@ alias(
 )
 
 alias(
+    name = "msvc_librarian",
+    actual = "@rules_rust//cargo/settings:msvc_librarian",
+)
+
+alias(
     name = "cc_common_supports_path_mapping",
     actual = "@rules_rust//rust/settings:cc_common_supports_path_mapping",
 )

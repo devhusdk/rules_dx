@@ -5,13 +5,17 @@ use dx_path::label::repo_of;
 
 use super::labels::main_repo;
 use super::module_roots::main_repo_names;
+use crate::error::path_problem;
 use crate::source_tree::SourceTree;
 
 #[inline]
 pub fn build_file_labels(tree: &SourceTree) -> Result<BTreeSet<String>, DxError> {
     let names = main_repo_names(tree.root())?;
     let mut out = BTreeSet::new();
-    for build in tree.build_files().iter() {
+    let builds = tree
+        .build_files()
+        .map_err(|error| path_problem(tree.root(), &error))?;
+    for build in builds.iter() {
         let place = || Location::new(build.rel.as_str());
         let source = build.text.as_deref().map_err(|error| {
             DxError::infra(format!("cannot read {}: {error}", build.rel))

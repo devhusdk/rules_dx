@@ -47,7 +47,12 @@ fn walk_skips_ignored_dirs_and_symlinks() {
     let scratch = dx_test_scratch::tempdir("dx-load-skip-");
     let root = scratch.path();
     write(root, "MODULE.bazel", "module(name = \"demo\")\n").unwrap();
-    write(root, ".bazelignore", "# comment\n./node_modules/\n").unwrap();
+    write(
+        root,
+        "REPO.bazel",
+        "ignore_directories([\"**/node_modules\"])\n",
+    )
+    .unwrap();
     write(
         root,
         "node_modules/x/BUILD.bazel",

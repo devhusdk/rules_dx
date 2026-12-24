@@ -163,7 +163,7 @@ When the root `Cargo.toml` has a `[workspace]`, `dx generate --apply` keeps its 
 - It drops a member whose `Cargo.toml` is gone, also from `default-members`. Globs stay as they are.
 - It then runs `cargo update --workspace` when `Cargo.lock` is not empty, so the lock matches. When that fails, `Cargo.toml` is left as it was.
 - It also runs `cargo update --workspace` when `Cargo.lock` lacks a member or still has a dropped one, for example after an interrupted run.
-- It leaves out a crate with its own `[workspace]` or a `package.workspace` key, a crate below another workspace or Bazel module, a vendored crate (one with a `.cargo-checksum.json`), and a crate under the workspace `exclude`, a `# gazelle:exclude` or `.bazelignore`. It also skips directories named `testdata`, `fixtures`, `fixture`, `examples`, `target` or `node_modules`, or whose name starts with `.` or `bazel-`. List such a crate yourself.
+- It leaves out a crate with its own `[workspace]` or a `package.workspace` key, a crate below another workspace or Bazel module, a vendored crate (one with a `.cargo-checksum.json`), and a crate under the workspace `exclude`, a `# gazelle:exclude` or `ignore_directories` in `REPO.bazel`. It also skips directories named `testdata`, `fixtures`, `fixture`, `examples`, `target` or `node_modules`, or whose name starts with `.` or `bazel-`. List such a crate yourself.
 
 Without `--apply`, dx prints `dx: Cargo.toml members are out of date: <changes>; run dx generate --apply` or `dx: Cargo.lock is out of step with the Cargo workspace members; run dx generate --apply` and exits `1`.
 

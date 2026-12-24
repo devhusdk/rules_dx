@@ -1,20 +1,31 @@
 use super::FileKind;
+use super::plan::IGNORED_DIRS;
 use super::workflow::{
     CONSUMER_WORKFLOW_OWNER, CONSUMER_WORKFLOW_PIN, CONSUMER_WORKFLOW_REPO, repin_gitlab_line,
 };
 use dx_merge::jsonc;
 use dx_merge::yaml_scalar;
+use dx_module_bazel::{ModuleError, with_ignored_dirs};
 use dx_preset::PRESET_BAZEL_PIN;
 use dx_semver::Version;
+
+#[derive(Debug, thiserror::Error)]
+pub(super) enum MergeError {
+    #[error(transparent)]
+    Merge(#[from] dx_merge::Error),
+    #[error(transparent)]
+    RepoBazel(#[from] ModuleError),
+}
 
 pub(super) fn merge_owned(
     kind: FileKind,
     existing: &str,
     generated: &str,
-) -> Result<String, dx_merge::Error> {
+) -> Result<String, MergeError> {
     match kind {
         FileKind::Generated => Ok(generated.to_owned()),
-        FileKind::WriteOnce | FileKind::Bazelignore => Ok(existing.to_owned()),
+        FileKind::WriteOnce => Ok(existing.to_owned()),
+        FileKind::RepoBazel => Ok(with_ignored_dirs(existing, &IGNORED_DIRS)?),
         FileKind::BazelPin => {
             let pin = existing.trim_start().lines().next().unwrap_or_default();
             Ok(if pin.is_empty() {

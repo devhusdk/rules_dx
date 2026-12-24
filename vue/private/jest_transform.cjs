@@ -7,7 +7,7 @@ function withSources(map, filename, src) {
 	if (!map) {
 		return undefined;
 	}
-	map.sources = [filename];
+	map.sources = [path.basename(filename)];
 	map.sourcesContent = [src];
 	return map;
 }

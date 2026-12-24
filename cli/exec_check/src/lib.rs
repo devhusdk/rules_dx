@@ -31,7 +31,8 @@ use dx_output::{
 use dx_plan::args::{Command, Invocation, ReportRequest, UmbrellaRequest};
 use dx_plan::plan::spec;
 use dx_plan::reports::{StandardFormat, plan_reports};
-use dx_plan::resolve::base::{PlanError, base_commit, base_expected};
+use dx_plan::resolve::base::base_commit;
+use dx_plan::resolve::shallow_clone;
 use dx_plan::resolve::{MemoizedGraphQuery, QueryRunner};
 use dx_process::{Runner, operational_code};
 use dx_process_core::interrupted;
@@ -321,7 +322,7 @@ struct Base<'input> {
     command: &'static str,
     edit_commit_json: Option<&'input str>,
     fix_apply: bool,
-    fork_point: &'input Result<String, PlanError>,
+    fork_point: &'input Result<String, String>,
     mode: &'static str,
     nonce: u64,
     pid: u32,
@@ -1647,7 +1648,7 @@ fn finish_umbrella(
     {
         match base.fork_point {
             Ok(commit) => Some(commit.as_str()),
-            Err(error) if commits_enabled(base.workspace) && base_expected(base.workspace) => {
+            Err(error) if commits_enabled(base.workspace) && shallow_clone(base.workspace) => {
                 base_unavailable = true;
                 if let Err(exit) = report_unavailable_base(error, request.common.output, out, err) {
                     run.stdout_exit = Some(exit);
@@ -1797,26 +1798,18 @@ fn lint_commits(
 }
 
 fn commits_enabled(workspace: &Path) -> bool {
-    matches!(
-        dx_config::load(workspace),
-        Ok(Some(config)) if config.check.commits == Some(dx_config::CommitsPolicy::Conventional)
-    )
+    dx_settings::load(workspace).is_ok_and(|settings| settings.conventional_commits)
 }
 
 fn report_unavailable_base(
-    error: &PlanError,
+    error: &str,
     output: OutputMode,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), i32> {
-    let (message, location) = match error {
-        PlanError::Git(message) => (message.clone(), None),
-        PlanError::Resolve(resolve) => (resolve.to_string(), resolve.location().cloned()),
-    };
-    let message = format!("commits: {message}");
+    let message = format!("commits: {error}");
     if output == OutputMode::Json {
-        let failure = Failure::new(ErrorCode::CommitsUnavailable, &message, operational_code())
-            .with_location(location);
+        let failure = Failure::new(ErrorCode::CommitsUnavailable, &message, operational_code());
         emit_event(out, &error_event_of(&failure)?)
     } else {
         report_problems(err, ErrorCode::CommitsUnavailable, &[message]);

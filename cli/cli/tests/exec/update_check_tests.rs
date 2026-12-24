@@ -26,12 +26,3 @@ fn update_names_a_manifest_without_a_lock() {
         "{err}"
     );
 }
-
-#[test]
-fn update_ignores_a_stray_dx_toml() {
-    let harness = Harness::new("update-stray-dx-toml");
-    harness.write_source("dx.toml", "[[dependency_set]]\nname = \"x\"\nnot toml {{");
-    let (code, _, err) = harness.run(&["update"]);
-    assert_eq!(code, 2i32, "{err}");
-    assert!(err.contains("no dependency sets"), "{err}");
-}

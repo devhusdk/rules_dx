@@ -5,15 +5,15 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::time::Duration;
 use dx_atomic_fs::lease;
 use dx_atomic_fs::path_io::PathIoError;
-use dx_config::config;
 use dx_error::{DxError, Location};
+use dx_module_bazel::MODULE_BAZEL;
 use dx_path::state;
+use dx_settings::Settings;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::tools_gen::TOOL_CONFIGS;
-use dx_config::LoadProblem;
 
 use crate::{GenerateError, Inputs, ShippedConfigs, bases_dir, references, render};
 
@@ -34,12 +34,12 @@ pub enum SyncError {
     Generate(#[from] GenerateError),
     #[error("{}: {source}", path.display())]
     Io { path: PathBuf, source: io::Error },
-    #[error("{0}")]
-    Load(#[from] LoadProblem),
     #[error(transparent)]
     Module(#[from] PathIoError),
     #[error("{}: dx keeps no files here, but an outdated dx on your PATH may still write some; install the current dx, move out what you need, then delete it", path.display())]
     NotDxState { path: PathBuf },
+    #[error("{0}")]
+    Settings(DxError),
 }
 
 impl SyncError {
@@ -51,7 +51,7 @@ impl SyncError {
             Self::Io { ref path, .. } | Self::NotDxState { ref path } => {
                 Location::within(root, path)
             }
-            Self::Load(problem) => return problem.into(),
+            Self::Settings(problem) => return problem,
             Self::Module(ref error) => Location::within(root, error.path()),
         };
         DxError::failure(self.to_string()).with_location(Some(place))
@@ -70,10 +70,10 @@ impl Stale<'_> {
 }
 
 struct Snapshot {
-    config: Option<Vec<u8>>,
     dx_refs: BTreeMap<String, Vec<String>>,
     repo: String,
     root_files: BTreeSet<String>,
+    settings: Settings,
 }
 
 struct Tree<'input> {
@@ -82,24 +82,26 @@ struct Tree<'input> {
 }
 
 impl Tree<'_> {
-    fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
-        let path = self.root.join(name);
-        match fs::read(&path) {
-            Ok(bytes) => Ok(Some(bytes)),
-            Err(error) if is_absent(&error) => {
-                Ok(self.planned.get(name).map(|text| text.clone().into_bytes()))
-            }
-            Err(error) => Err(io_error(&path)(error)),
-        }
+    fn planned_module(&self) -> Option<&str> {
+        self.planned
+            .get(MODULE_BAZEL)
+            .filter(|_| !self.root.join(MODULE_BAZEL).exists())
+            .map(String::as_str)
     }
 
     fn repo(&self) -> Result<String, SyncError> {
-        match self.planned.get("MODULE.bazel") {
-            Some(text) if !self.root.join("MODULE.bazel").exists() => {
-                Ok(dx_module_bazel::rules_dx_repo_of(text))
-            }
-            _ => Ok(dx_module_bazel::rules_dx_repo(self.root)?),
+        match self.planned_module() {
+            Some(text) => Ok(dx_module_bazel::rules_dx_repo_of(text)),
+            None => Ok(dx_module_bazel::rules_dx_repo(self.root)?),
         }
+    }
+
+    fn settings(&self) -> Result<Settings, SyncError> {
+        match self.planned_module() {
+            Some(text) => dx_settings::parse(text),
+            None => dx_settings::load(self.root),
+        }
+        .map_err(SyncError::Settings)
     }
 
     fn names(&self) -> Result<BTreeSet<String>, SyncError> {
@@ -127,7 +129,6 @@ impl Snapshot {
 
     fn take_with(tree: &Tree<'_>) -> Result<Self, SyncError> {
         let root = tree.root;
-        let config = tree.read("dx.toml")?;
         let root_files = tree.names()?;
         let mut dx_refs = BTreeMap::new();
         for name in TOOL_CONFIGS
@@ -149,10 +150,10 @@ impl Snapshot {
             }
         }
         Ok(Self {
-            config,
             dx_refs,
             repo: tree.repo()?,
             root_files,
+            settings: tree.settings()?,
         })
     }
 }
@@ -184,7 +185,7 @@ pub fn sync_files(
     let _lock =
         lease::acquire_exclusive_at(&lock_path, LOCK_TIMEOUT).map_err(io_error(&lock_path))?;
     let snapshot = Snapshot::take(root)?;
-    let files = plan_from(root, &snapshot, configs, detect)?;
+    let files = plan_from(&snapshot, configs, detect)?;
     write_files(root, &snapshot, &files, report)?;
     Ok(files)
 }
@@ -195,7 +196,7 @@ pub fn plan(
     configs: ShippedConfigs<'_>,
     detect: &mut Detect<'_>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
-    plan_from(root, &Snapshot::take(root)?, configs, detect)
+    plan_from(&Snapshot::take(root)?, configs, detect)
 }
 
 #[inline]
@@ -206,30 +207,19 @@ pub fn plan_with(
     detect: &mut Detect<'_>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
     let tree = Tree { planned, root };
-    plan_from(root, &Snapshot::take_with(&tree)?, configs, detect)
+    plan_from(&Snapshot::take_with(&tree)?, configs, detect)
 }
 
 fn plan_from(
-    root: &Path,
     snapshot: &Snapshot,
     configs: ShippedConfigs<'_>,
     detect: &mut Detect<'_>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
-    let config = match &snapshot.config {
-        None => None,
-        Some(bytes) => {
-            let text = core::str::from_utf8(bytes).map_err(|error| LoadProblem::Read {
-                path: root.join("dx.toml").display().to_string(),
-                message: error.to_string(),
-            })?;
-            Some(config::parse(text)?)
-        }
-    };
     let inputs = Inputs {
-        config,
-        repo: snapshot.repo.clone(),
         families: detect()?,
+        repo: snapshot.repo.clone(),
         root_files: snapshot.root_files.clone(),
+        settings: snapshot.settings.clone(),
     };
     Ok(render(&inputs, configs)?)
 }

@@ -18,7 +18,6 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/conventional:dx_conventional",
-        "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_generate:dx_exec_generate",
@@ -30,6 +29,7 @@ rust_library(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/sarif:dx_sarif",
+        "//cli/settings:dx_settings",
     ],
 )
 
@@ -67,7 +67,6 @@ rust_test(
         "//cli/adopt:dx_adopt",
         "//cli/cli:dx_cli_testing",
         "//cli/conventional:dx_conventional",
-        "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_generate:dx_exec_generate",
@@ -79,6 +78,7 @@ rust_test(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/sarif:dx_sarif",
+        "//cli/settings:dx_settings",
         "//cli/setup:dx_setup",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",

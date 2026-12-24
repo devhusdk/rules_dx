@@ -681,7 +681,6 @@ mod tests {
         fs::write(root.join("license.toml"), "[policy]\nblocked = []\n").expect("licenses");
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
         assert_eq!(code, 0i32, "{err}");
-        assert!(!root.join("dx.toml").exists());
         assert!(!root.join("security.toml").exists());
         assert!(!root.join(".dx/config/licenses").exists());
         assert!(!root.join(".dx/config/security").exists());

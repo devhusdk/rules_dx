@@ -155,13 +155,16 @@ own rules: the current namespace and the `use` aliases.
 
 ## Quality
 
-No tool checks PHP until you turn it on in `dx.toml`:
+No tool checks PHP until you turn it on in `MODULE.bazel`:
 
-```toml
-[families.php]
-format = ["prettier"]
-lint = ["phpcs", "typos"]
-typecheck = ["phpstan"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(
+    language = "php",
+    format = ["prettier"],
+    lint = ["phpcs", "typos"],
+    typecheck = ["phpstan"],
+)
 ```
 
 | Tool | What it does | Override flag |

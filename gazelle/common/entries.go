@@ -253,12 +253,14 @@ func (e *Entries) Gone(file string) bool {
 
 func SameAttrs(file *rule.File, existing, want *rule.Rule) bool {
 	keys := existing.AttrKeys()
-	return !commented(file, existing) && len(keys) == len(want.AttrKeys()) && !slices.ContainsFunc(keys, func(key string) bool {
-		return key != "name" && (KeptAttr(existing, key) || !sameExpr(existing.Attr(key), want.Attr(key)))
+	return !Commented(file, existing) && len(keys) == len(want.AttrKeys()) && !slices.ContainsFunc(keys, func(key string) bool {
+		return key != "name" && (KeptAttr(existing, key) || !SameExpr(existing.Attr(key), want.Attr(key)))
 	})
 }
 
-func commented(file *rule.File, r *rule.Rule) bool {
+const CompileOrderComment = "# do not sort: F# compile order, dependencies first"
+
+func Commented(file *rule.File, r *rule.Rule) bool {
 	found := false
 	build.Walk(file.File.Stmt[r.Index()], func(e build.Expr, _ []build.Expr) {
 		comments := []*build.Comments{e.Comment()}
@@ -277,16 +279,16 @@ func commented(file *rule.File, r *rule.Rule) bool {
 			comments = append(comments, &e.End.Comments)
 		}
 		for _, c := range comments {
-			found = found || len(c.Before)+len(c.Suffix)+len(c.After) > 0
+			found = found || slices.ContainsFunc(slices.Concat(c.Before, c.Suffix, c.After), func(c build.Comment) bool { return c.Token != CompileOrderComment })
 		}
 	})
 	return found
 }
 
-func sameExpr(a, b build.Expr) bool {
+func SameExpr(a, b build.Expr) bool {
 	if list, ok := a.(*build.ListExpr); ok {
 		other, otherOK := b.(*build.ListExpr)
-		return otherOK && slices.EqualFunc(list.List, other.List, sameExpr)
+		return otherOK && slices.EqualFunc(list.List, other.List, SameExpr)
 	}
 	return !rule.ShouldKeep(a) && build.FormatString(a) == build.FormatString(b)
 }

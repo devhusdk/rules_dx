@@ -53,7 +53,7 @@ Analyzed revision: `abc123` | Run: https://github.example/devhusdk/rules_dx/acti
 
 Gate exit: 0 (comment never changes this outcome).
 
-Changed-line gate: not run (dx.toml sets no [coverage] min_changed_lines, or coverage stopped first)
+Changed-line gate: not run (`dx.settings` in MODULE.bazel sets no `coverage_min_changed_lines`, or coverage stopped first)
 
 LCOV: Bazel-owned combined report for this cell (see workflow run 1).
 
@@ -209,7 +209,7 @@ fn a_changed_line_line_never_changes_a_passing_exit() {
         beside_clean_run(&render(&cell)),
         (
             vec![
-                "Changed-line gate: not run (dx.toml sets no [coverage] min_changed_lines, or coverage stopped first)"
+                "Changed-line gate: not run (`dx.settings` in MODULE.bazel sets no `coverage_min_changed_lines`, or coverage stopped first)"
             ],
             vec!["Changed-line gate: changed-line coverage fail: 1/2 lines"]
         )

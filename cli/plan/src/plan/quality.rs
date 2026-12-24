@@ -664,7 +664,7 @@ mod tests {
     use crate::plan::BAZEL_SETTINGS;
     use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;
     use crate::plan::resolved;
-    use crate::resolve::{FakeQuery, resolve};
+    use crate::resolve::{FakeQuery, resolve, tree};
     use dx_error::ErrorKind;
     use dx_process::rc::BazelRcPolicy;
     use dx_testing::cli::{graph_rule, graph_stdout, strings};
@@ -1379,8 +1379,9 @@ mod tests {
             extra.clone(),
         ]))]);
         let reversed = FakeQuery::new(vec![FakeQuery::ok(&graph_stdout(&[extra, lib]))]);
-        let first = resolve(&strings(&["pkg/a.py"]), &root, &forward, &[]).expect("forward");
-        let second = resolve(&strings(&["pkg/a.py"]), &root, &reversed, &[]).expect("reversed");
+        let first = resolve(&strings(&["pkg/a.py"]), &tree(&root), &forward, &[]).expect("forward");
+        let second =
+            resolve(&strings(&["pkg/a.py"]), &tree(&root), &reversed, &[]).expect("reversed");
         assert_eq!(first.targets, second.targets);
         assert_eq!(first.targets, strings(&["//pkg:extra", "//pkg:lib"]));
         let first_plan =

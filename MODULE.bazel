@@ -402,6 +402,7 @@ single_version_override(
         "//patches/rules_go:wasm_platforms.patch",
         "//patches/rules_go:cc_common_bzl_library.patch",
         "//patches/rules_go:registered_toolchains_lazy.patch",
+        "//patches/rules_go:stdlib_path_mapping.patch",
     ],
     version = "0.66.0",
 )
@@ -1069,8 +1070,29 @@ use_repo(dx_licenses, "dx_licenses")
 dx_quality = use_extension("//core:extensions.bzl", "dx_quality")
 use_repo(dx_quality, "dx_quality")
 
-dx_workspace = use_extension("//core:extensions.bzl", "dx_workspace")
-use_repo(dx_workspace, "dx_workspace")
+dx = use_extension("//core:extensions.bzl", "dx")
+dx.settings(
+    cache_key_header = "x-buildbuddy-api-key",
+    coverage_min = 100,
+    generate_targets = [
+        "//core/modules:update_lang_projections",
+        "//core/quality:tools_registry",
+        "//core/modules:update_all",
+    ],
+)
+dx.tools(language = "jupyter")
+dx.tools(language = "oci_image")
+dx.tools(language = "protobuf")
+dx.tools(
+    format = ["taplo"],
+    language = "toml",
+    lint = [
+        "taplo",
+        "typos",
+    ],
+)
+dx.tools(language = "xml")
+use_repo(dx, "dx_workspace")
 
 apple = use_extension("//apple:extensions.bzl", "apple")
 use_repo(apple, "dx_apple_xcode")
@@ -1831,6 +1853,7 @@ dx_pins.archive(
         "//patches/rules_julia:link_time.patch",
         "//patches/rules_julia:launcher_host_names.patch",
         "//patches/rules_julia:coverage_from_source.patch",
+        "//patches/rules_julia:fixed_host_inputs.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -2421,6 +2444,7 @@ single_version_override(
         "//patches/rules_swift:module_map_output_root.patch",
         "//patches/rules_swift:windows_unused_files.patch",
         "//patches/rules_swift:configuration_free_outputs.patch",
+        "//patches/rules_swift:windows_response_file_quoting.patch",
     ],
     version = "4.5.0",
 )

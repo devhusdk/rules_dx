@@ -1,4 +1,159 @@
 Upstream: held (periareon/rules_julia)
+Why: Bazel names the configuration in output paths, so a package had one cache entry for each configuration, such as the exec and the target one of a tool. The `JuliaPrecompile` action is path mapped, and the drivers keep the output path out of what they write.
+--- a/julia/private/artifact.bzl
++++ b/julia/private/artifact.bzl
+@@ -168,7 +168,7 @@
+         ctx,
+         toolchain_info = toolchain_info,
+         driver = ctx.file._driver,
+-        arguments = args,
++        arguments = [args],
+         inputs = depset([manifest] + entries.values()),
+         outputs = [tarball, artifacts_toml],
+         mnemonic = "JuliaArtifact",
+--- a/julia/private/julia_common.bzl
++++ b/julia/private/julia_common.bzl
+@@ -536,16 +536,15 @@
+         ),
+     ]
+ 
+-def _write_runfiles_manifest(ctx, name, files):
+-    """Write a manifest of `rlocationpath execpath` lines for build-time drivers.
++def _runfiles_manifest_args(ctx, files):
++    """The `rlocationpath execpath` lines of a manifest for build-time drivers.
+ 
+     Args:
+         ctx: Rule context.
+-        name (str): Basename of the manifest file.
+         files (depset[File]): The files to list.
+ 
+     Returns:
+-        File: The manifest.
++        Args: One line for each file.
+     """
+     workspace_name = ctx.workspace_name
+ 
+@@ -555,9 +554,21 @@
+     args = ctx.actions.args()
+     args.set_param_file_format("multiline")
+     args.add_all(files, map_each = manifest_line, allow_closure = True, expand_directories = False)
++    return args
++
++def _write_runfiles_manifest(ctx, name, files):
++    """Write a manifest of `rlocationpath execpath` lines for build-time drivers.
++
++    Args:
++        ctx: Rule context.
++        name (str): Basename of the manifest file.
++        files (depset[File]): The files to list.
+ 
++    Returns:
++        File: The manifest.
++    """
+     manifest = ctx.actions.declare_file(name)
+-    ctx.actions.write(output = manifest, content = args)
++    ctx.actions.write(output = manifest, content = _runfiles_manifest_args(ctx, files))
+     return manifest
+ 
+ def _run_driver(
+@@ -572,14 +583,15 @@
+         julia_flags = [],
+         env = {},
+         resource_set = None,
+-        toolchain = TOOLCHAIN_TYPE):
++        toolchain = TOOLCHAIN_TYPE,
++        path_mapped = False):
+     """Run one of the Julia build-time driver scripts.
+ 
+     Args:
+         ctx: Rule context.
+         toolchain_info (ToolchainInfo): The Julia toolchain.
+         driver (File): The driver script.
+-        arguments (Args): Arguments for the driver.
++        arguments (list[Args]): Arguments for the driver.
+         inputs (depset[File]): Action inputs.
+         outputs (list[File]): Action outputs.
+         mnemonic (str): Action mnemonic.
+@@ -588,13 +600,16 @@
+         resource_set (callable): Optional `resource_set` for the action.
+         toolchain (Label): The toolchain type `toolchain_info` was resolved
+             from, or None when it comes from an attribute.
++        path_mapped (bool): Whether every output path in `arguments` and in the
++            files they name is one Bazel can map, so that configurations with
++            the same inputs share a cache entry.
+     """
+     julia_args = ctx.actions.args()
+     julia_args.add("--startup-file=no")
+     julia_args.add_all(julia_flags)
+     julia_args.add(driver)
+ 
+-    kwargs = {}
++    kwargs = {"execution_requirements": {"supports-path-mapping": "1"}} if path_mapped else {}
+     if resource_set:
+         kwargs["resource_set"] = resource_set
+ 
+@@ -602,7 +617,7 @@
+         mnemonic = mnemonic,
+         progress_message = "{} %{{label}}".format(mnemonic),
+         executable = toolchain_info.julia,
+-        arguments = [julia_args, arguments],
++        arguments = [julia_args] + arguments,
+         inputs = inputs,
+         tools = depset([driver, ctx.file._rules_julia_common], transitive = [toolchain_info.all_files]),
+         outputs = outputs,
+@@ -644,22 +659,27 @@
+         name = name + ".precompile",
+         artifact_depots = artifact_depots,
+     )
+-    manifest = _write_runfiles_manifest(ctx, "{}.precompile_manifest".format(name), runfiles.files)
+ 
+     args = ctx.actions.args()
+     args.add("--config", config)
+-    args.add("--manifest", manifest)
+-    args.add("--depot", depot.path)
++    args.add_all("--depot", [depot], expand_directories = False)
+     args.add("--package", name)
+ 
++    # A parameter file, because Bazel maps the paths in it as it does those of
++    # the command line.
++    args.add("--manifest")
++    manifest = _runfiles_manifest_args(ctx, runfiles.files)
++    manifest.use_param_file("%s", use_always = True)
++
+     _run_driver(
+         ctx,
+         toolchain_info = exec_toolchain_info,
+         driver = ctx.file._precompiler,
+-        arguments = args,
+-        inputs = depset([config, manifest], transitive = [runfiles.files]),
++        arguments = [args, manifest],
++        inputs = depset([config], transitive = [runfiles.files]),
+         outputs = [depot],
+         mnemonic = "JuliaPrecompile",
++        path_mapped = True,
+         julia_flags = ["--compiled-modules=yes", "--pkgimages=yes"] + _codegen_flags(ctx, toolchain_info),
+         # Package images otherwise target the build host's CPU, which a
+         # machine with a different CPU (e.g. a remote executor) rejects.
+--- a/julia/private/standalone.bzl
++++ b/julia/private/standalone.bzl
+@@ -113,7 +113,7 @@
+         toolchain_info = toolchain_info,
+         toolchain = TOOLCHAIN_TYPE,
+         driver = ctx.file._sysimage_driver,
+-        arguments = args,
++        arguments = [args],
+         inputs = depset(
+             [config, manifest] + ctx.files.precompile_statements,
+             transitive = [contents.runfiles.files],
+@@ -167,7 +167,7 @@
+         ctx,
+         toolchain_info = toolchain_info,
+         driver = ctx.file._link_driver,
+-        arguments = args,
++        arguments = [args],
+         inputs = depset([archive]),
+         outputs = [sysimage],
+         mnemonic = "JuliaLink",
 --- a/julia/private/precompile.jl
 +++ b/julia/private/precompile.jl
 @@ -17,17 +17,14 @@

@@ -2,12 +2,12 @@ mode, common, root = ARGS
 include(common)
 
 if mode == "files"
-    for args in (String[], ["--sysimage=sys.so"])
+    for args in ([root], ["--sysimage=sys.so", root])
         println(first(make_launcher(args, root, pwd())))
     end
 elseif mode == "shared"
     ccall(:umask, Cuint, (Cuint,), 0o077)
-    launcher, claim = make_launcher(String[], root, pwd())
+    launcher, claim = make_launcher([root], root, pwd())
     left_over = joinpath(launcher, "left_over")
     path = lock_path(launcher)
     println(filemode(path) & 0o777 == 0o644)
@@ -23,11 +23,24 @@ elseif mode == "shared"
     touch(left_over)
     touch(path)
     chmod(path, 0o444)
-    again, claim = make_launcher(String[], root, pwd())
+    again, claim = make_launcher([root], root, pwd())
     println(again == launcher && !ispath(left_over))
     remove_launcher(again, claim)
     println(!ispath(launcher) && !ispath(path))
+elseif mode == "unusable"
+    launcher_path(::UInt64) = joinpath(root, "missing", "launcher")
+    fixed_heap_addresses!()
+elseif mode == "temporary"
+    launcher_path(::UInt64) = joinpath(launcher_parent(joinpath(root, "missing")), "launcher")
+    fixed_heap_addresses!()
+    foreach(println, (dirname(dirname(dirname(Sys.BINDIR))), dirname(tempname())))
 elseif mode == "home"
     fixed_heap_addresses!()
     println(homedir() == joinpath(dirname(dirname(Sys.BINDIR)), "home"))
+elseif mode == "heap"
+    fixed_heap_addresses!()
+    foreach(println, sort!(collect(keys(ENV))))
+    println(tempdir())
+    println(Sys.BINDIR)
+    println(objectid(Ref(1)))
 end

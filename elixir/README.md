@@ -84,13 +84,16 @@ What `dx generate` reads and skips:
 
 ## Quality
 
-No tool checks Elixir until you turn it on in `dx.toml`:
+No tool checks Elixir until you turn it on in `MODULE.bazel`:
 
-```toml
-[families.elixir]
-format = ["mix_format"]
-lint = ["credo", "typos"]
-typecheck = ["dialyzer"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(
+    language = "elixir",
+    format = ["mix_format"],
+    lint = ["credo", "typos"],
+    typecheck = ["dialyzer"],
+)
 ```
 
 ### Formatting

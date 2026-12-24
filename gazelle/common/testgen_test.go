@@ -89,7 +89,10 @@ func ruleSummary(rules []*rule.Rule) string {
 
 func existingFile(rules ...*rule.Rule) *rule.File {
 	f := rule.EmptyFile("BUILD.bazel", "")
-	f.Rules = append(f.Rules, rules...)
+	for _, r := range rules {
+		r.Insert(f)
+	}
+	f.Sync()
 	return f
 }
 
@@ -250,7 +253,7 @@ func TestGeneratedTestAcceptsAltKinds(t *testing.T) {
 	if !spec.generatedTest(r) {
 		t.Errorf("generatedTest(%s) = false, want true", r.Kind())
 	}
-	if !ownsGeneratedTest(spec)(r) {
+	if !ownsGeneratedTest(language.GenerateArgs{}, nil, spec)(r) {
 		t.Errorf("ownsGeneratedTest(%s) = false, want true", r.Kind())
 	}
 }

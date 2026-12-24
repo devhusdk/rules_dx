@@ -1440,19 +1440,26 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 		byName[existing.Name()] = existing
 	}
 	handwritten := func(r *rule.Rule) bool {
-		return !couldHaveGenerated(args, edition, r, gen) || setsOwnCrate(args.File, r, gen)
+		return !couldHaveGenerated(args, edition, r, gen, r.AttrKeys()) || setsOwnCrate(args.File, r, gen)
+	}
+	entries := common.NewEntries(args, rustKinds)
+	edited := func(r *rule.Rule) bool {
+		return common.Commented(args.File, r) || !couldHaveGenerated(args, edition, r, gen, entries.EditedAttrs(r))
 	}
 	var stays func(existing *rule.Rule, seen map[string]bool) bool
 	stays = func(existing *rule.Rule, seen map[string]bool) bool {
 		if existing.Kind() == corpusKind {
 			return true
 		}
-		if common.HasComputedSources(existing) || rivals[existing] || consumesGenerated(existing) ||
-			slices.ContainsFunc(existing.AttrStrings("srcs"), func(src string) bool { return unclaimed[path.Join(args.Rel, src)] }) {
+		if common.HasComputedSources(existing) || rivals[existing] || consumesGenerated(existing) {
 			return true
 		}
+		ownsFiles := slices.ContainsFunc(existing.AttrStrings("srcs"), func(src string) bool { return unclaimed[path.Join(args.Rel, src)] })
 		if lacksCrate(existing, gone) {
-			return false
+			return edited(existing) || ownsFiles && !namedAfterCrate(existing)
+		}
+		if ownsFiles {
+			return true
 		}
 		if lacksCrate(existing, missing) {
 			return handwritten(existing)
@@ -1467,7 +1474,7 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 				return true
 			}
 			if !desired[ruleKey(target)] {
-				return stays(target, seen)
+				return stays(target, seen) || edited(existing)
 			}
 		}
 		return handwritten(existing)
@@ -1577,7 +1584,7 @@ func closestRule(args language.GenerateArgs, edition string, r *rule.Rule, match
 		if effectiveCrateName(existing) == effectiveCrateName(r) {
 			score += 2
 		}
-		if couldHaveGenerated(args, edition, existing, []*rule.Rule{r}) {
+		if couldHaveGenerated(args, edition, existing, []*rule.Rule{r}, existing.AttrKeys()) {
 			score++
 		}
 		if score > best {
@@ -1633,7 +1640,10 @@ func importedCrates(imports targetImports, test bool) map[string]bool {
 	return used
 }
 
-func couldHaveGenerated(args language.GenerateArgs, edition string, r *rule.Rule, gen []*rule.Rule) bool {
+func couldHaveGenerated(args language.GenerateArgs, edition string, r *rule.Rule, gen []*rule.Rule, attrs []string) bool {
+	if r.Attr(compileDataAttr) != nil && !lostItsCrate(args, r) {
+		return false
+	}
 	if slices.ContainsFunc(r.AttrStrings("srcs"), func(src string) bool {
 		name, _ := common.LocalSource(args.Rel, src)
 		return name != src
@@ -1661,11 +1671,8 @@ func couldHaveGenerated(args language.GenerateArgs, edition string, r *rule.Rule
 		})
 	}
 	info := rustKinds[r.Kind()]
-	return !slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
-		if attr == compileDataAttr {
-			return !lostItsCrate(args, r)
-		}
-		managed := attr == "name" || info.MergeableAttrs[attr] || info.ResolveAttrs[attr]
+	return !slices.ContainsFunc(attrs, func(attr string) bool {
+		managed := attr == "name" || attr == compileDataAttr || info.MergeableAttrs[attr] || info.ResolveAttrs[attr]
 		return !managed && !sameValue(fresh.Attr(attr), r.Attr(attr)) && !copied(attr)
 	})
 }
@@ -1690,6 +1697,11 @@ func setsOwnCrate(file *rule.File, r *rule.Rule, gen []*rule.Rule) bool {
 		return false
 	}
 	return !copied(func(twin *rule.Rule) bool { return sameValue(twin.Attr("deps"), deps) })
+}
+
+func namedAfterCrate(r *rule.Rule) bool {
+	name, crate := crateNameEscaper.Replace(r.Name()), r.AttrString("crate_name")
+	return crate != "" && slices.Contains([]string{crate, crate + "_lib", common.BinaryName(crate), common.UnitTestName(crate), common.UnitTestName(common.BinaryName(crate))}, name)
 }
 
 func hasUnitTestName(file *rule.File, r *rule.Rule) bool {

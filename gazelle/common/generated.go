@@ -13,7 +13,7 @@ import (
 	"github.com/bazelbuild/buildtools/build"
 )
 
-var sourceAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src"}
+var sourceAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src", "declaration_srcs", "struct", "sig"}
 
 func ruleSources(file *rule.File, r *rule.Rule) []string {
 	var out []string
@@ -125,13 +125,173 @@ func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *r
 	return own || entries.classify(srcs[0]) != FileEntry
 }
 
-var binaryAttrs = []string{"main", "name", "testonly", "tsconfig"}
+type attrCheck func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool
+
+func anyValue(language.GenerateArgs, *rule.Rule, build.Expr) bool { return true }
+
+func onlyValue(want any) attrCheck {
+	expr := rule.ExprFromValue(want)
+	return func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool { return SameExpr(value, expr) }
+}
+
+func textValue(match func(args language.GenerateArgs, r *rule.Rule, value string) bool) attrCheck {
+	return func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+		text, ok := value.(*build.StringExpr)
+		return ok && match(args, r, text.Value)
+	}
+}
+
+func ofKinds(check attrCheck, kinds ...string) attrCheck {
+	return func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+		return slices.Contains(kinds, r.Kind()) && check(args, r, value)
+	}
+}
+
+func anyOf(checks ...attrCheck) attrCheck {
+	return func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+		return slices.ContainsFunc(checks, func(check attrCheck) bool { return check(args, r, value) })
+	}
+}
+
+var binaryAttrs = map[string]attrCheck{
+	"main":     anyValue,
+	"name":     anyValue,
+	"testonly": onlyValue(true),
+	"tsconfig": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
+		return strings.HasSuffix(value, ":tsconfig")
+	}),
+}
+
+var writtenAttrs = map[string]attrCheck{
+	"alwayslink": func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+		return SameExpr(value, rule.ExprFromValue(true)) && slices.ContainsFunc(r.AttrKeys(), func(attr string) bool { return GeneratedAndroidAttr(attr, r.Attr(attr)) })
+	},
+	"app_description": anyValue,
+	"app_module":      anyValue,
+	"app_name":        anyValue,
+	"app_version":     anyValue,
+	"bundle_id":       anyValue,
+	"compile_data":    ofKinds(anyValue, "rust_library", "rust_binary", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test", "rust_bench", "rust_build_script"),
+	"config": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
+		return slices.Contains(JestConfigs, value)
+	}),
+	"crate_features": ofKinds(onlyValue([]string{}), "rust_build_script"),
+	"data": func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
+	},
+	"declaration":   onlyValue(true),
+	"edition":       anyValue,
+	"emit_warnings": ofKinds(onlyValue(true), "rust_build_script"),
+	"gpu_archs": func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		return SameExpr(value, rule.ExprFromValue(CudaArchs(args.Config)))
+	},
+	"main_function": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
+		return strings.HasSuffix(value, ".main")
+	}),
+	"module_name": textValue(func(_ language.GenerateArgs, r *rule.Rule, value string) bool {
+		return strings.TrimPrefix(value, "_") == strings.TrimPrefix(r.Name(), "_")
+	}),
+	"node_modules": onlyValue(RootNodeModules),
+	"node_options": onlyValue([]string{"--experimental-vm-modules"}),
+	"package_json": onlyValue(RootPackageJSON),
+	"pkg_name":     ofKinds(anyValue, "rust_build_script"),
+	"platforms":    anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
+	"runner":       onlyValue("plain"),
+	"size":         onlyValue("small"),
+	"test_class": textValue(func(args language.GenerateArgs, r *rule.Rule, value string) bool {
+		class := value[strings.LastIndex(value, ".")+1:]
+		return slices.ContainsFunc(ruleSources(args.File, r), func(src string) bool {
+			return ClassIdentity(path.Base(src), []string{path.Ext(src)}) == class
+		})
+	}),
+	"tool":                  onlyValue("ruff"),
+	"use_cc_toolchain":      ofKinds(onlyValue(1), "rust_build_script"),
+	"use_default_shell_env": ofKinds(onlyValue(0), "rust_build_script"),
+	"use_libtest_harness":   onlyValue(false),
+	"version":               anyOf(onlyValue("1.0"), ofKinds(anyValue, "rust_build_script", "msix_package")),
+	"visibility": anyOf(onlyValue([]string{"//visibility:public"}), ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		return SameExpr(value, rule.ExprFromValue([]string{"//" + args.Rel + ":__subpackages__"}))
+	}, "dx_tool_config")),
+}
 
 func (e *Entries) editedAttrs(r *rule.Rule, generated func(attr string, value build.Expr) bool) bool {
-	return commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
-		return KeptAttr(r, attr) || !e.kinds[r.Kind()].MergeableAttrs[attr] && !slices.Contains(binaryAttrs, attr) &&
-			(generated == nil || !generated(attr, r.Attr(attr)))
+	return Commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool { return e.editedAttr(r, attr, generated) })
+}
+
+func (e *Entries) editedAttr(r *rule.Rule, attr string, generated func(attr string, value build.Expr) bool) bool {
+	if KeptAttr(r, attr) {
+		return true
+	}
+	if check := binaryAttrs[attr]; check != nil {
+		return !check(e.args, r, r.Attr(attr))
+	}
+	_, text := r.Attr(attr).(*build.StringExpr)
+	if e.kinds[r.Kind()].MergeableAttrs[attr] && (!text || generated == nil || writtenAttrs[attr] == nil) {
+		return false
+	}
+	return generated == nil || !e.kinds[r.Kind()].ResolveAttrs[attr] && !generated(attr, r.Attr(attr))
+}
+
+func (e *Entries) written(r *rule.Rule) func(attr string, value build.Expr) bool {
+	return func(attr string, value build.Expr) bool {
+		check := writtenAttrs[attr]
+		return GeneratedAndroidAttr(attr, value) || check != nil && check(e.args, r, value)
+	}
+}
+
+func (e *Entries) EditedAttrs(r *rule.Rule) []string {
+	return slices.DeleteFunc(r.AttrKeys(), func(attr string) bool { return !e.editedAttr(r, attr, e.written(r)) })
+}
+
+func (e *Entries) Unedited(r *rule.Rule) bool { return !e.editedAttrs(r, e.written(r)) }
+
+func (e *Entries) outlivesSources(r *rule.Rule) bool {
+	return !HasSourceOnDisk(e.args, r) && (e.namesLabel(ruleSources(e.args.File, r)) || !e.Unedited(r))
+}
+
+func (e *Entries) namesLabel(srcs []string) bool {
+	return slices.ContainsFunc(srcs, func(src string) bool {
+		name, local := LocalSource(e.args.Rel, src)
+		return !local || name != src
 	})
+}
+
+func (e *Entries) AllGone(r *rule.Rule, attrs []string, isEntry func(file string) bool) bool {
+	found := false
+	for _, attr := range attrs {
+		for _, src := range ExprSources(e.args.File, r.Attr(attr)) {
+			if name, _ := e.localName(src); !isEntry(name) {
+				continue
+			}
+			if !e.Gone(src) {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
+}
+
+func LostRule(args language.GenerateArgs, kinds map[string]rule.KindInfo, isEntry func(file string) bool, couldWrite func(r *rule.Rule, files []string) bool) func(*rule.Rule) bool {
+	entries := NewEntries(args, kinds)
+	return func(r *rule.Rule) bool {
+		files := ruleSources(args.File, r)
+		return !entries.namesLabel(files) && entries.AllGone(r, sourceAttrs, isEntry) && entries.Unedited(r) && couldWrite(r, files)
+	}
+}
+
+func LostPackageBinary(args language.GenerateArgs, kinds map[string]rule.KindInfo, kind string, isSource func(file string) bool, targetName func() (string, error)) func(*rule.Rule) bool {
+	return LostRule(args, kinds, isSource, func(r *rule.Rule, files []string) bool {
+		if r.Kind() != kind || !AllMatch(files, isSource) {
+			return false
+		}
+		name, err := targetName()
+		return err == nil && r.Name() == name
+	})
+}
+
+func AllMatch(files []string, match func(file string) bool) bool {
+	return !slices.ContainsFunc(files, func(file string) bool { return !match(file) })
 }
 
 func (e *Entries) editedBinary(r *rule.Rule, target string) bool {

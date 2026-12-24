@@ -28,7 +28,7 @@ hint to require it directly.
 | Lint | `errcheck`, `govet`, `staticcheck`, `typos` |
 | Typecheck | `gotype` |
 
-To change the tools, set `[families.go]` in `dx.toml`.
+To change the tools, add a `dx.tools(language = "go", ...)` tag to `MODULE.bazel`.
 
 ## Toolchain
 

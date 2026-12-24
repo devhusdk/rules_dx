@@ -165,7 +165,7 @@ filegroup(
 
 dx_unavailable_tool(
     name = "off_tool_stub",
-    message = "off because no selected family runs it; add [families.<id>] to dx.toml to run it",
+    message = "off because no selected language runs it; add a dx.tools tag for the language to MODULE.bazel and run `dx init --apply`",
     tool = "off_tool",
 )
 

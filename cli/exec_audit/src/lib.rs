@@ -52,6 +52,7 @@ use crate::audit_reports::text_summary;
 use crate::audit_reports::write_reports;
 use crate::audit_uncovered::{AuditTree, Uncovered};
 use core::mem;
+use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets;
 use dx_adopt::dependency_sets::{DependencySet, ResolvedSet};
 use dx_audit::DEFAULT_SCOPE;
@@ -114,20 +115,21 @@ fn check_uncovered(workspace: &Path, found: &[Uncovered], today: &str) -> Result
 
 fn load_audit(
     invocation: &Invocation,
-    workspace: &Path,
+    tree: &SourceTree,
     effective: &[String],
     query_runner: &dyn QueryRunner,
     today: &str,
 ) -> Result<LoadedAudit, Failure> {
+    let workspace = tree.root();
     let maybe_registry =
         dependency_sets::load(workspace).map_err(|error| Failure::dependency_sets(&error))?;
-    let excludes = exclude::load(workspace).map_err(|error| Failure::resolve(&error))?;
+    let excludes = exclude::load(tree).map_err(|error| Failure::resolve(&error))?;
     let Some(registry) = maybe_registry else {
         if effective.iter().any(|scope| scope != DEFAULT_SCOPE) {
             return Err(Failure::invalid_arguments(&no_dependency_sets()));
         }
-        let tree = AuditTree::new(workspace, &excludes, query_runner);
-        let uncovered = audit_uncovered::find_uncovered(&tree, &BTreeSet::new())
+        let sources = AuditTree::new(workspace, &excludes, query_runner);
+        let uncovered = audit_uncovered::find_uncovered(&sources, &BTreeSet::new())
             .map_err(|error| Failure::dependency_sets(&error))?;
         let accepting = invocation.command == Command::Security && !invocation.accept.is_empty();
         if !accepting {
@@ -163,8 +165,8 @@ fn load_audit(
             .chain(&members)
             .map(String::as_str)
             .collect();
-        let tree = AuditTree::new(workspace, &excludes, query_runner);
-        audit_uncovered::find_uncovered(&tree, &owned)
+        let sources = AuditTree::new(workspace, &excludes, query_runner);
+        audit_uncovered::find_uncovered(&sources, &owned)
             .map_err(|error| Failure::dependency_sets(&error))?
     } else {
         Vec::new()
@@ -216,7 +218,7 @@ pub fn execute_audit(invocation: &Invocation, env: Env<'_>) -> i32 {
         .any(|report| report.destination == Destination::Stdout);
     let verbose = invocation.chatty() && !stdout_report;
     let today = audit_policy::today_utc(audit_today);
-    let loaded = match load_audit(invocation, workspace, &effective, query_runner, &today) {
+    let loaded = match load_audit(invocation, env.tree, &effective, query_runner, &today) {
         Ok(loaded) => loaded,
         Err(failure) => return report_failure(invocation.output, out, err, &failure),
     };

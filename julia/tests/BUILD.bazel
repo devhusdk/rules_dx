@@ -277,9 +277,16 @@ rust_test(
 )
 
 julia_depots(
-    name = "formatter_depots",
+    name = "commonmark_depots",
     testonly = True,
-    library = "@dx_julia_tools//:JuliaFormatter",
+    library = "@dx_julia_tools//:CommonMark",
+    target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
+)
+
+julia_depots(
+    name = "working_directory_depots",
+    testonly = True,
+    library = "//julia/tests/fixtures/hello:WorkingDirectory",
     target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
 )
 
@@ -287,7 +294,10 @@ rebuilt_identical_test(
     name = "precompile_identical_test",
     size = "small",
     target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
-    targets = [":formatter_depots"],
+    targets = [
+        ":commonmark_depots",
+        ":working_directory_depots",
+    ],
 )
 
 julia_sysimage(

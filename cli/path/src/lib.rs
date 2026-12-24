@@ -1,5 +1,6 @@
 pub mod bazel_package;
 pub mod label;
+pub mod pattern;
 pub mod state;
 
 pub use dx_host as host;

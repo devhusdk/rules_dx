@@ -51,11 +51,11 @@ A wrong digest fails the fetch.
 ## Quality
 
 `perlcritic` and `typos` lint Perl by default. Turn on the `perltidy`
-formatter in `dx.toml`:
+formatter in `MODULE.bazel`:
 
-```toml
-[families.perl]
-format = ["+perltidy"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "perl", format = ["+perltidy"])
 ```
 
 | Role | Tool | Settings |

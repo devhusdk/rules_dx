@@ -4,7 +4,7 @@ use dx_process::describe_scope;
 
 use super::{BuildPlan, dev_argv, rules_dx_label, with_global_policy, workflow_scope_labels};
 use crate::resolve::ResolvedScope;
-use dx_config::conventions;
+use dx_path::pattern::recursive_dir;
 
 pub const GENERATE_ENV_INTENDED: &str = "DX_GENERATE_INTENDED";
 pub const GENERATE_ENV_SCOPE: &str = "DX_GENERATE_SCOPE";
@@ -154,7 +154,7 @@ pub fn generate_exclude_dirs(resolved: &ResolvedScope) -> Vec<String> {
     let mut dirs: Vec<String> = resolved
         .excluded
         .iter()
-        .filter_map(|pattern| conventions::recursive_dir(pattern))
+        .filter_map(|pattern| recursive_dir(pattern))
         .map(str::to_owned)
         .collect();
     dirs.sort();

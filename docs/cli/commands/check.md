@@ -78,7 +78,7 @@ Read [Scope defaults](scope-defaults.md) for details.
 - With `--apply`, dx runs `generate` again after `typecheck` when a phase wrote a file.
 - A check of `//...`, named or by default, ends with a `test` phase that runs every test. A check of a narrower scope has no `test` phase. `--apply` skips it.
 - With `--coverage`, a `coverage` phase runs every test that takes coverage once, under coverage. The `test` phase runs only the tests tagged `no-coverage`, `dx-no-coverage-collector`, `manual` or `resources:nested_bazel:1`, and builds only what they need. The `coverage` phase builds every other target. No test runs in both phases.
-- The `coverage` phase applies the minimums in `dx.toml [coverage]`, the same gate `dx coverage` applies. The changed-line minimum compares against the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. See [Coverage minimums](coverage.md#coverage-minimums).
+- The `coverage` phase applies the minimums in `MODULE.bazel`, the same gate `dx coverage` applies. The changed-line minimum compares against the merge base of `HEAD` with the default branch. See [Coverage minimums](coverage.md#coverage-minimums).
 - A `test` or `coverage` phase with no tests is skipped.
 - The `test` and `coverage` phases print a failed test as soon as it finishes, with the last 40 lines of its `test.log`, as in [`dx test`](test.md#output). They print `dx: <phase>: <finished>/<total> tests finished, <failed> failed, <elapsed>` on stderr every 60 seconds. When the tests run in the shared build, Bazel's own progress lines show instead, and dx prints the failed tests in the `test` phase.
 - When you cancel a `test` or `coverage` phase, dx prints the count line and `dx: <phase>: not finished: <labels>` on stderr.
@@ -86,18 +86,17 @@ Read [Scope defaults](scope-defaults.md) for details.
 
 ### Commit messages
 
-Set this in `dx.toml` to lint commit subjects:
+Set this in `MODULE.bazel` to lint commit subjects:
 
-```toml
-[check]
-commits = "conventional"
+```starlark
+dx.settings(commits = "conventional")
 ```
 
-Then `dx check` checks every commit subject since the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. When `[git] base` is set but is not in the Git history, or the clone is shallow, the run fails with `commits_unavailable` and exits `1`. Without `[git] base`, a checkout with no Git history or no merge base skips the check. It does not run under `--apply`. Without the key, it is off.
+Then `dx check` checks every commit subject since the merge base of `HEAD` with the default branch: `origin/HEAD`, else `main` or `master`. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. When the clone is shallow and dx finds no merge base, the run fails with `commits_unavailable` and exits `1`. Any other checkout with no Git history or no merge base skips the check. It does not run under `--apply`. Without the setting, it is off.
 
 ### Released patch fixes
 
-In a workspace with `patches/upstream.py`, as in rules_dx itself, `dx check` reads the `Upstream:` line of each patch of a `single_version_override` whose version changed since the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. It runs `//patches:upstream` for them. A patch whose upstream fixes are all in a release at or below the new version is a `warning`, and the run exits `1`. When `//patches:upstream` cannot run, dx prints a warning and goes on. It does not run under `--apply`.
+In a workspace with `patches/upstream.py`, as in rules_dx itself, `dx check` reads the `Upstream:` line of each patch of a `single_version_override` whose version changed since the merge base of `HEAD` with the default branch. It runs `//patches:upstream` for them. A patch whose upstream fixes are all in a release at or below the new version is a `warning`, and the run exits `1`. When `//patches:upstream` cannot run, dx prints a warning and goes on. It does not run under `--apply`.
 
 ### Build output check
 
@@ -108,11 +107,10 @@ Before any phase, `dx check` fails when your change adds build output or a large
 - a new file under a `build/` directory that has no `BUILD`, `BUILD.bazel`, `pom.xml`, `CMakeLists.txt`, `build.gradle`, `Cargo.toml`, `package.json`, `go.mod` or `pyproject.toml` in it. A `build/` directory is kept when the `Cargo.toml` beside it sets `build = "build/..."`;
 - a changed file over 1 MiB. Lock files such as `MODULE.bazel.lock` are exempt.
 
-To keep such a path, list it in `dx.toml`. An entry ending in `/` keeps everything under that directory:
+To keep such a path, list it in `MODULE.bazel`. An entry ending in `/` keeps everything under that directory:
 
-```toml
-[large_files]
-allow = ["assets/video.mp4", "testdata/big/"]
+```starlark
+dx.settings(allowed_large_files = ["assets/video.mp4", "testdata/big/"])
 ```
 
 A path the check finds fails the run with `build_output_in_change` and exit `1`, before Bazel starts. When `git` fails, dx exits `3` with `build_output_git_failed`. Outside a Git checkout, this check is skipped.

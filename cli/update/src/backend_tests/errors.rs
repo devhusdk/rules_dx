@@ -53,10 +53,10 @@ fn backend_error_names_its_code_once() {
         ),
         (
             BackendError::Hubs {
-                detail: DxError::failure("dx.toml: bad"),
+                detail: DxError::failure("MODULE.bazel: bad"),
             },
             ErrorCode::SetupHubs,
-            "dx.toml: bad",
+            "MODULE.bazel: bad",
         ),
     ];
     let got: Vec<(ErrorCode, String)> = cases

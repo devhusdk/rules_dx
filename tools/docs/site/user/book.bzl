@@ -25,7 +25,7 @@ dx init --apply my-app
 
 ## Find a page
 
-The keys of `dx.toml` are on the [dx config](docs/cli/commands/config.md#dxtoml) page."""
+The `dx` tags of `MODULE.bazel` are on the [dx config](docs/cli/commands/config.md#modulebazel) page."""
 
 def _doc(title, path, nested = False):
     return mdbook_page(title, "docs/" + path, "//docs:" + path, nested = nested)
@@ -60,7 +60,7 @@ USER_BOOK = [
     _command("dx check", "check.md"),
     _command("dx clean", "clean.md"),
     _command("dx completion", "completion.md"),
-    _command("dx config, dx.toml", "config.md"),
+    _command("dx config, MODULE.bazel", "config.md"),
     _command("dx coverage", "coverage.md"),
     _command("dx deploy", "deploy.md"),
     _command("dx docs", "docs.md"),

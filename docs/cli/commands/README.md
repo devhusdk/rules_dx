@@ -163,7 +163,7 @@ dx lint //... --output=json
   `failed` otherwise.
 - Commands that run Bazel write events while they run. `dx <command> --help`
   marks them.
-- An `error` event has a `file` when the problem is in one, such as a `dx.toml`
+- An `error` event has a `file` when the problem is in one, such as a `MODULE.bazel`
   or `BUILD.bazel` that does not parse, and a `line` when dx knows it. The path
   is relative to the workspace root. A file outside the workspace has its
   absolute path.

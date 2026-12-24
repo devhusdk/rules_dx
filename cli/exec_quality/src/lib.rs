@@ -491,7 +491,7 @@ fn run_quality_request(
         .resolve(
             &request.targets,
             &request.bazel_startup_options,
-            env.workspace,
+            env.tree,
             env.query_runner,
         )
         .and_then(|resolved| {

@@ -60,12 +60,15 @@ from the pinned toolchain. Both are on by default and enable every
 `swift-format` rule in both tools, including `AllPublicDeclarationsHaveDocumentation`
 and `OmitExplicitReturns`. `swiftlint` is on by default too and reports likely
 bugs that `swift-format` and the compiler miss.
-Turn them off in `dx.toml`:
+Turn them off in `MODULE.bazel`:
 
-```toml
-[families.swift]
-format = ["-swift_format"]
-lint = ["-swift_lint", "-swiftlint"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(
+    language = "swift",
+    format = ["-swift_format"],
+    lint = ["-swift_lint", "-swiftlint"],
+)
 ```
 
 Then run them:
@@ -77,11 +80,11 @@ dx lint
 
 ### Typecheck
 
-`swiftc` typechecks Swift. It is off by default. Turn it on in `dx.toml`:
+`swiftc` typechecks Swift. It is off by default. Turn it on in `MODULE.bazel`:
 
-```toml
-[families.swift]
-typecheck = ["+swiftc"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "swift", typecheck = ["+swiftc"])
 ```
 
 `dx typecheck` then replays the `SwiftCompile` action of each

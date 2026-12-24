@@ -46,6 +46,7 @@ _PARAM_FILES = {
     "FlutterWebTemplate": _JSON_CONFIG,
     "JavaDeployJar": {"head": 0, "prefix": "@", "tail": 0},
     "JavaLauncherMaker": {"head": 1, "prefix": "", "tail": 1},
+    "JuliaPrecompile": {"head": "--manifest", "prefix": "", "tail": 0},
 }
 
 _EDGES = [

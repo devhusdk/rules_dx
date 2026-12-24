@@ -56,13 +56,16 @@ with `haskell_cabal_binary`. Haddock is off for these packages.
 ## Quality
 
 Only `typos` checks Haskell by default. Turn on the Haskell tools in
-`dx.toml`:
+`MODULE.bazel`:
 
-```toml
-[families.haskell]
-format = ["+ormolu"]
-lint = ["+hlint"]
-typecheck = ["+ghc"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(
+    language = "haskell",
+    format = ["+ormolu"],
+    lint = ["+hlint"],
+    typecheck = ["+ghc"],
+)
 ```
 
 `ormolu` formats, `hlint` lints and `ghc` typechecks with `ghc -fno-code`.

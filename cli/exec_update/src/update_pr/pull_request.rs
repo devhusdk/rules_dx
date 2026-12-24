@@ -441,18 +441,11 @@ fn commit_all(git: &Git<'_>, group: &GroupPlan) -> Result<(), DxError> {
     Ok(())
 }
 
-fn refresh_tracking(git: &Git<'_>, branch: &str) {
-    let tracking = format!("refs/remotes/origin/{branch}");
-    let fetched = git(&[
-        "fetch",
-        "origin",
-        &format!("+refs/heads/{branch}:{tracking}"),
-    ]);
-    if fetched.is_err()
-        && let Err(error) = git(&["update-ref", "-d", &tracking])
-    {
-        tracing::info!(%error, %tracking, "cannot delete the stale tracking ref");
-    }
+fn refresh_tracking(git: &Git<'_>, branch: &str) -> Result<(), DxError> {
+    // Why: Git fails when a named branch is gone from the remote, but not when a pattern matches nothing.
+    let refspec = format!("+refs/heads/{branch}*:refs/remotes/origin/{branch}*");
+    let _fetched = git(&["fetch", "--prune", "origin", &refspec])?;
+    Ok(())
 }
 
 fn remote_unchanged(git: &Git<'_>, branch: &str, sha: &str) -> bool {
@@ -496,11 +489,11 @@ fn publish_one(
         (base_check, &mut *failed),
     )?;
     let _unused4 = git(&["add", "-A"])?;
-    if git(&["status", "--porcelain"])?.trim().is_empty() {
+    let numstat = git(&["diff", "--cached", "--numstat", sha])?;
+    if numstat.trim().is_empty() {
         return Ok("nothing to change".to_owned());
     }
     commit_all(&git, &group)?;
-    let numstat = git(&["diff", "--numstat", sha, "HEAD"])?;
     let skipped = failed.iter().map(|(candidate, _)| candidate);
     let mut text = body(&group, &lock_numstat(&numstat, locks));
     let before = |path: &str| git(&["show", &format!("{sha}:{path}")]);
@@ -515,7 +508,7 @@ fn publish_one(
         });
         return export::update(dir, &git, (branch, sha), &record);
     }
-    refresh_tracking(&git, branch);
+    refresh_tracking(&git, branch)?;
     let unchanged = existing.is_some() && remote_unchanged(&git, branch, sha);
     if !unchanged && !push(tools, root, branch)? {
         return Ok(WORKFLOW_SKIP.to_owned());

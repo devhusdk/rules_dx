@@ -201,7 +201,7 @@ pub fn render(inputs: &Inputs) -> String {
         .map(str::trim)
         .find(|line| !line.is_empty())
         .unwrap_or(
-            "not run (dx.toml sets no [coverage] min_changed_lines, or coverage stopped first)",
+            "not run (`dx.settings` in MODULE.bazel sets no `coverage_min_changed_lines`, or coverage stopped first)",
         );
     let status = if dx_rc == "0" { "PASS" } else { "FAIL" };
     let run = &inputs.run;

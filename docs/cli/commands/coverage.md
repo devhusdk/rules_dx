@@ -108,23 +108,24 @@ See [Exit codes](README.md#exit-codes) for the codes every command shares.
 
 ## Coverage minimums
 
-Set the minimums in `dx.toml`. No flag sets them. `dx coverage` and [`dx check --coverage`](check.md) both read them:
+Set the minimums in `MODULE.bazel`. No flag sets them. `dx coverage` and [`dx check --coverage`](check.md) both read them:
 
-```toml
-[coverage]
-min = 80
-min_changed_lines = 90
+```starlark
+dx.settings(
+    coverage_min = 80,
+    coverage_min_changed_lines = 90,
+)
 ```
 
-See [`[coverage]`](config.md#dxtoml-coverage) for the keys.
+See [`dx.settings`](config.md#dxsettings) for every setting.
 
 ### All lines
 
-`min` is the lowest percent of lines your tests must reach. It counts the production sources of the targets in the scope and of what they depend on, also outside your patterns. Test code does not count.
+`coverage_min` is the lowest percent of lines your tests must reach. It counts the production sources of the targets in the scope and of what they depend on, also outside your patterns. Test code does not count.
 
 A pass prints `dx: coverage 83.38% (1204/1444 lines) meets minimum 80% on <platform>`, with the platform it measured, such as `linux_x86_64`. Too little coverage exits `1` with `coverage_below_minimum`, and so does a scope with no lines to count.
 
-With `min` set, these `coverage_sources_incomplete` problems also fail the run. Without it, they are warnings:
+With `coverage_min` set, these `coverage_sources_incomplete` problems also fail the run. Without it, they are warnings:
 
 - A production source that no test reported.
 - A path in the coverage data that no target owns.
@@ -141,7 +142,7 @@ An unreported source is a problem when it is in a package of your scope. With `/
 
 ### Changed lines
 
-`min_changed_lines` is the lowest percent of the lines you added that your tests must reach. It counts the lines since your branch left the base branch, including uncommitted and untracked files. The base is `[git] base` in `dx.toml`, else the default branch.
+`coverage_min_changed_lines` is the lowest percent of the lines you added that your tests must reach. It counts the lines since your branch left the default branch, including uncommitted and untracked files. The default branch is `origin/HEAD`, else `main` or `master`.
 
 - Below the minimum, the run exits `1` with `changed_line_coverage_below_minimum`. Text output then also prints `changed_line_uncovered: <path>:<line>` for each added line that no test reached.
 - A changed source that is missing from the coverage data fails with `changed_line_coverage_incomplete`.
@@ -196,7 +197,7 @@ Write the marker in a comment of the file's language:
 | `--` | Haskell and Lua |
 | `(* *)` | OCaml |
 
-A marker that covers no measured line is a problem, and so are markers that exclude every measured line of a file. With `min` set, both fail the run. In Rust, a marker on code that this platform does not compile is fine.
+A marker that covers no measured line is a problem, and so are markers that exclude every measured line of a file. With `coverage_min` set, both fail the run. In Rust, a marker on code that this platform does not compile is fine.
 
 ## Stop a coverage run
 

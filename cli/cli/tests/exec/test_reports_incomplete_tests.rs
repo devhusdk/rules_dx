@@ -162,7 +162,7 @@ fn coverage_gives_no_verdict_on_incomplete_evidence() {
         },
     ] {
         let harness = evidence.harness();
-        coverage_minimums(&harness, "min = 100");
+        coverage_minimums(&harness, "coverage_min = 100");
         let run = coverage_run(&harness, &[]);
         assert_eq!(run.code, 1i32, "{}: {}", evidence.name, run.out);
         assert_eq!(
@@ -245,7 +245,7 @@ fn coverage_superseded_attempt_is_not_required() {
         ..harness
     };
     let harness_77 = owning_a(harness_78);
-    coverage_minimums(&harness_77, "min = 100");
+    coverage_minimums(&harness_77, "coverage_min = 100");
     let run = coverage_run(&harness_77, &[]);
     assert_eq!(run.code, 0i32, "{}", run.out);
     assert_eq!(run.errors, Vec::<String>::new(), "{}", run.out);
@@ -288,7 +288,7 @@ fn coverage_uninstrumented_test_does_not_demand_coverage() {
         ..harness
     };
     let harness_74 = owning_a(harness_75);
-    coverage_minimums(&harness_74, "min = 100");
+    coverage_minimums(&harness_74, "coverage_min = 100");
     let run = coverage_run(&harness_74, &[]);
     assert_eq!(run.code, 0i32, "{}", run.out);
     assert_eq!(run.errors, Vec::<String>::new(), "{}", run.out);

@@ -1,0 +1,54 @@
+Upstream: held (bazelbuild/rules_swift)
+Why: On Windows the worker no longer doubles the backslashes of an argument in a response file. The Swift tools read them literally there, so `-coverage-prefix-map` and `-file-prefix-map` named a directory with doubled backslashes, matched no path, and coverage reports named absolute sources. Not posted upstream yet; drop when a rules_swift release has it
+--- a/tools/worker/swift_runner.cc
++++ b/tools/worker/swift_runner.cc
+@@ -51,6 +51,33 @@
+ 
+ using namespace bazel_rules_swift;
+ 
++// Quotes an argument the way the Swift tools read it from a response file. On
++// Windows they follow the rules of the Microsoft C runtime, where a backslash is
++// an escape character only in a run of backslashes before a double quote.
++static std::string QuoteForResponseFile(const std::string& arg) {
++  std::string result = "\"";
++#if defined(_WIN32)
++  size_t backslashes = 0;
++  for (auto ch : arg) {
++    if (ch == '"') {
++      result.append(backslashes + 1, '\\');
++    }
++    backslashes = ch == '\\' ? backslashes + 1 : 0;
++    result.push_back(ch);
++  }
++  result.append(backslashes, '\\');
++#else
++  for (auto ch : arg) {
++    if (ch == '"' || ch == '\\') {
++      result.push_back('\\');
++    }
++    result.push_back(ch);
++  }
++#endif
++  result.push_back('"');
++  return result;
++}
++
+ // Creates a temporary file and writes the given arguments to it, one per line.
+ // A leading -frontend is passed outside the response file by
+ // ArgsWithResponseFile because some swift-driver versions select the invocation
+@@ -69,14 +96,7 @@
+     // When Clang/Swift write out a response file to communicate from driver to
+     // frontend, they just quote every argument to be safe; we duplicate that
+     // instead of trying to be "smarter" and only quoting when necessary.
+-    response_file_stream << '"';
+-    for (auto ch : arg) {
+-      if (ch == '"' || ch == '\\') {
+-        response_file_stream << '\\';
+-      }
+-      response_file_stream << ch;
+-    }
+-    response_file_stream << "\"\n";
++    response_file_stream << QuoteForResponseFile(arg) << '\n';
+   }
+ 
+   response_file_stream.close();

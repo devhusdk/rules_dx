@@ -11,7 +11,6 @@ fn hubless(name: &str) -> Harness {
     let harness = Harness::new(&format!("audit-no-hubs-{name}"));
     harness.write_source("MODULE.bazel", "module(name = \"rules_demo\")\n");
     harness.write_source("MODULE.bazel.lock", "{}\n");
-    harness.write_source("dx.toml", "");
     harness
 }
 
@@ -320,7 +319,7 @@ fn a_lock_dx_cannot_reach_directly_is_an_error() {
 fn excluded_and_ignored_files_are_not_audited() {
     let lock = Ecosystem::Cargo.lockfile();
     let excluded = hubless("excluded");
-    excluded.write_source("dx.toml", "[scope]\nexclude = [\"//examples/...\"]\n");
+    excluded.write_source("examples/BUILD.bazel", "# dx:exclude\n");
     excluded.write_source(&format!("examples/app/{lock}"), "");
     assert_clean(&excluded, "excluded");
     excluded.write_source(&format!("app/{lock}"), "");

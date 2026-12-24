@@ -249,7 +249,7 @@ fn fresh_clone_regenerates_dx_on_first_command() {
         assert!(!text.trim().is_empty(), "{} is empty", path.display());
     }
     let paths: Vec<String> = after.keys().map(|path| dx_path::posix(path)).collect();
-    assert_eq!(paths, [".dx/bazelrc"]);
+    assert_eq!(paths, [".dx/.gitattributes", ".dx/bazelrc"]);
 }
 
 #[test]
@@ -355,7 +355,7 @@ fn dx_logged(root: &Path, home: &Path, words: &[&str]) -> (Out, String) {
 
 fn without_dx_state(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut files = snapshot(root);
-    files.retain(|path, _| !path.starts_with(".cache/dx") && path != Path::new(".dx/bazelrc"));
+    files.retain(|path, _| !path.starts_with(".cache/dx") && !path.starts_with(".dx"));
     files
 }
 

@@ -243,6 +243,7 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 | Path | dx owns | What `dx init --apply` updates |
 | --- | --- | --- |
 | `.dx/bazelrc` | whole | Generated from the files in the tree and the `dx` tags in `MODULE.bazel`; commit it like a lockfile. [`dx check`](check.md) fails when the committed copy is missing or differs. Rewritten when it differs, by `dx init --apply`, `dx upgrade --apply` and every other dx command except `status`, `completion` and `worktree`. It names the families found in the tree and the tags in `--repo_env=DX_FAMILIES`, and your own tool configs in `--repo_env=DX_CONFIGS`. From these and the tags, `@rules_dx//config` defaults to the policy of the workspace, to each root tool config such as `ruff.toml`, and to `off_tool` for each tool no selected family runs, so Bazel never fetches it. A `--@rules_dx//config:` flag in your root `.bazelrc` wins. When the tree or a tag names a language and no language there needs a C or C++ toolchain, it also sets `--repo_env=DX_CC_TOOLCHAINS=off` and turns off Bazel's host C and C++ toolchain detection on Linux and macOS, so Bazel registers and fetches no C or C++ toolchain there. Add `dx.tools(language = "cc")` to `MODULE.bazel` to keep them, for example for a Python sdist with native code. When the tree or a tag names a language, it also sets `--repo_env=DX_LANG_SETTINGS_OFF=` to those of Go, Python, Rust and Scala that it does not have, so Bazel does not fetch their rule sets for the settings alone. |
+| `.dx/.gitattributes` | whole | Marks the files dx writes in `.dx/` as generated, so GitHub collapses them in pull request diffs, and GitLab too when the repo has a `.gitlab-ci.yml`. It works next to a root `.gitattributes` of your own. Commit it. |
 | `.bazelrc` | lines | Created when missing. A `try-import %workspace%/.dx/bazelrc` line is added at the top when no line names it, with `common --registry=https://bcr.bazel.build` below it when nothing sets `--registry`, and `try-import %workspace%/user.bazelrc` at the bottom when no line names it. Other lines stay. |
 | `MODULE.bazel` | lines | Written in a fresh directory. |
 | `.bazelversion` | pin | Written when missing. Only an older `devhusdk/` version is updated, together with an existing `MODULE.bazel.lock`. Any other version is kept. |
@@ -254,7 +255,7 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 | `biome.json`, `ruff.toml` | extends | Written when a language in the tree uses the tool and you have no root config for it. dx deletes an unedited one when no language uses the tool. |
 | `BUILD.bazel` | once | Written when the root has neither `BUILD` nor `BUILD.bazel`. Never rewritten. |
 | `.devcontainer/devcontainer.json` | pin | Written when missing. Only the `image` and the bazel feature version are updated, and only while they still name the image and feature dx wrote. Another image or feature is kept. |
-| `.gitattributes` | once | Written when missing. Never rewritten. `.gitattributes` sets `* text=auto eol=lf` and CRLF for `*.bat`, `*.cmd` and `*.ps1`. |
+| `.gitattributes` | once | Written when missing. Never rewritten. `.gitattributes` sets `* text=auto eol=lf` and CRLF for `*.bat`, `*.cmd` and `*.ps1`. It also marks `MODULE.bazel.lock` and the lock files of the package ecosystems dx supports as generated, so GitHub collapses them in pull request diffs. GitLab does so too when you pass `--ci gitlab`, or when dx finds `.gitlab-ci.yml` or a GitLab `origin` remote. An existing file gets no marks for lock files. |
 | `.vscode/settings.json` | once | Written when missing. Never rewritten. |
 | `.github/workflows/ci.yml` | pin | Written when missing. Only the `uses:` pin of the rules_dx workflow is updated. |
 | `.gitlab-ci.yml` | pin | Written with `--ci gitlab` when missing. Only the commit in the template `remote:` URL is updated. |
@@ -380,7 +381,8 @@ missing or out of date. Plain `bazel` skips the import while the file does not e
   file may then be deleted. The import is added only when no line, active or
   commented, names `.dx/bazelrc`.
 - `dx check` fails when git tracks a `.bazelrc` that imports `.dx/bazelrc` and
-  does not track `.dx/bazelrc`, when the tracked copy is stale or edited, or
+  does not track both `.dx/bazelrc` and `.dx/.gitattributes`, when a tracked
+  copy is stale or edited, or
   when git tracks a file in `.cache/dx/`.
 - If the root `.bazelrc` repeats lines the preset owns, or is a symlink, apply
   prints a note and adds no import.

@@ -45,7 +45,7 @@ Without `--to`, `dx upgrade` reads `modules/rules_dx/metadata.json` from the reg
 4. The `uses:` pin in an existing `.github/workflows/ci.yml`. The caller carries no version input.
 5. The version in an existing `.bazelversion`, when it is an older `devhusdk/` version. Any other version stays, also a newer `devhusdk/` one.
 6. The dx block of an existing `AGENTS.md`.
-7. A stale `.dx/bazelrc` preset. `.bazelrc` is untouched.
+7. A stale `.dx/bazelrc` preset or `.dx/.gitattributes`. `.bazelrc` is untouched.
 8. Missing dx entries in existing hooks files, and the `AGENTS.md` import in an existing `CLAUDE.md`.
 9. An existing `MODULE.bazel.lock` again, with the Bazel that the refreshed `.bazelversion` names.
 10. Editor files in `.cache/dx/ide/`. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.

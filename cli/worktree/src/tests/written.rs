@@ -351,7 +351,9 @@ fn release_names_files_that_only_look_like_those_of_dx() {
         }),
         ("beside the preset", ".dx/bazelrc.txt", |slot| {
             append(&slot.main_file(".git/info/exclude"), ".dx/\n");
-            dx_testing::write(&slot.path.join(state::PRESET), "x\n");
+            for file in state::RENDERED {
+                dx_testing::write(&slot.path.join(file), "x\n");
+            }
             dx_testing::write(&slot.path.join(".dx/bazelrc.txt"), "x\n");
         }),
         ("in an ignored .dx/local", ".dx/local/dx_build", |slot| {

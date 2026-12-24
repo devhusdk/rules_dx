@@ -16,7 +16,7 @@ use crate::source_tree::GitListing;
 
 pub const MAX_FILE_BYTES: u64 = 0x10_0000;
 
-const BAZEL_LOCK: &str = "MODULE.bazel.lock";
+pub(crate) const BAZEL_LOCK: &str = "MODULE.bazel.lock";
 
 pub const BUILD_OUTPUT_DIRS: [&str; 4] = ["target", "node_modules", "__pycache__", ".gradle"];
 

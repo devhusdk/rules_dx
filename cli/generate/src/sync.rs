@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use crate::roots::{Roots, made_by_dx, planned_configs};
 use crate::tools_gen::TOOL_CONFIGS;
 use crate::{
-    Detected, GenerateError, Inputs, ShippedConfigs, bases_dir, references, render,
+    Detected, GITLAB_CI, GenerateError, Inputs, ShippedConfigs, bases_dir, references, render,
     selected_configs,
 };
 
@@ -251,6 +251,7 @@ fn plan_from(
     let inputs = Inputs {
         configs: roots.listed.clone(),
         families: detected.families,
+        gitlab: root.join(GITLAB_CI).exists(),
         repo: snapshot.repo.clone(),
         settings: snapshot.settings.clone(),
     };

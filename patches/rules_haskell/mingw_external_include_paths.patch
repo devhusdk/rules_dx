@@ -1,0 +1,42 @@
+Pass the include directories of external repositories with -isystem when the external_include_paths feature is requested. The config for the MinGW compiler of GHC did not define the feature, so Bazel passed them with -iquote and -I, and a warning in a header of another module failed a target that compiles with -Werror.
+Upstream: held (tweag/rules_haskell)
+--- a/haskell/cc_toolchain_config.bzl
++++ b/haskell/cc_toolchain_config.bzl
+@@ -106,6 +106,28 @@
+             ),
+         ],
+     )
++    external_include_paths_feature = feature(
++        name = "external_include_paths",
++        flag_sets = [
++            flag_set(
++                actions = [
++                    ACTION_NAMES.preprocess_assemble,
++                    ACTION_NAMES.linkstamp_compile,
++                    ACTION_NAMES.c_compile,
++                    ACTION_NAMES.cpp_compile,
++                    ACTION_NAMES.cpp_header_parsing,
++                    ACTION_NAMES.cpp_module_compile,
++                ],
++                flag_groups = [
++                    flag_group(
++                        flags = ["-isystem", "%{external_include_paths}"],
++                        iterate_over = "external_include_paths",
++                        expand_if_available = "external_include_paths",
++                    ),
++                ],
++            ),
++        ],
++    )
+     return cc_common.create_cc_toolchain_config_info(
+         ctx = ctx,
+         toolchain_identifier = "ghc_windows_mingw64",
+@@ -118,7 +140,7 @@
+         abi_libc_version = "local",
+         tool_paths = tool_paths,
+         artifact_name_patterns = artifact_name_patterns,
+-        features = [default_link_flags_feature, no_canonical_paths_feature],
++        features = [default_link_flags_feature, no_canonical_paths_feature, external_include_paths_feature],
+     )
+ 
+ cc_toolchain_config = rule(

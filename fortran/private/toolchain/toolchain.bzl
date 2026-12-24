@@ -23,7 +23,6 @@ def toolchain_fields(compiler, archiver, all_files, runtime_ccinfo, compiler_fla
         "preprocessor_flags": [],
         "runtime_ccinfo": runtime_ccinfo,
         "runtime_libraries": [],
-        "supports_module_path": True,
     }
 
 def deployment_flags(minimum_os):

@@ -381,7 +381,8 @@ missing or out of date. Plain `bazel` skips the import while the file does not e
   file may then be deleted. The import is added only when no line, active or
   commented, names `.dx/bazelrc`.
 - `dx check` fails when git tracks a `.bazelrc` that imports `.dx/bazelrc` and
-  does not track `.dx/bazelrc`, when the tracked copy is stale or edited, or
+  does not track both `.dx/bazelrc` and `.dx/.gitattributes`, when a tracked
+  copy is stale or edited, or
   when git tracks a file in `.cache/dx/`.
 - If the root `.bazelrc` repeats lines the preset owns, or is a symlink, apply
   prints a note and adds no import.

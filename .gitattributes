@@ -3,6 +3,7 @@
 *.cmd text eol=crlf
 tools/docs/ruby/fixture/crlf/shapes.rb -text
 tools/docs/powershell/fixture/Ledger/Public/Test-LedgerBalance.ps1 -text
+patches/rules_julia/precompiled_entrypoint.patch -text
 MODULE.bazel.lock linguist-generated=true
 *.opam.locked linguist-generated=true
 .terraform.lock.hcl linguist-generated=true

@@ -13,7 +13,7 @@ load("//julia/private/quality:julia.bzl", "jet_project_line", "jet_source_line")
 load("//julia/private/runtime:defs.bzl", "SOURCE_EXEC_COMPATIBLE_WITH", "source_exec_compatible_with")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
-load(":defs_tests.bzl", "julia_listed_runfiles_test", "julia_shared_directories_test", "julia_wrapper_contract_tests")
+load(":defs_tests.bzl", "julia_entrypoint_depot_test", "julia_listed_runfiles_test", "julia_shared_directories_test", "julia_wrapper_contract_tests")
 load(":precompile_tests.bzl", "julia_depots", "julia_precompile_cpu_target_test")
 load(":resolved_toolchain.bzl", "resolved_source_julia_toolchain")
 
@@ -206,6 +206,24 @@ julia_test(
     deps = ["@rules_julia//julia/runfiles"],
 )
 
+julia_test(
+    name = "entrypoint_cache_test",
+    srcs = ["entrypoint_cache_test.jl"],
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+)
+
+julia_entrypoint_depot_test(
+    name = "cached_entrypoint_depot_test",
+    expected = True,
+    target = ":entrypoint_cache_test",
+)
+
+julia_entrypoint_depot_test(
+    name = "standalone_entrypoint_depot_test",
+    expected = False,
+    target = "//julia/tests/fixtures/hello/app:hello_standalone",
+)
+
 resolved_source_julia_toolchain(
     name = "source_toolchain_resolved",
     testonly = True,
@@ -290,12 +308,20 @@ julia_depots(
     target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
 )
 
+julia_depots(
+    name = "entrypoint_depot",
+    testonly = True,
+    library = "@rules_julia//julia/private:RulesJuliaInit",
+    target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
+)
+
 rebuilt_identical_test(
     name = "precompile_identical_test",
     size = "small",
     target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
     targets = [
         ":commonmark_depots",
+        ":entrypoint_depot",
         ":working_directory_depots",
     ],
 )

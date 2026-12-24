@@ -789,9 +789,20 @@ rust_test(name = "extra_test", crate = ":extra")`, nil},
 rust_binary(name = "extra", srcs = ["src/main.rs"], crate_root = "src/main.rs", linker_script = "link.ld")`, nil},
 		{"build script with features", script, lib + generatedScript + `rust_build_script(name = "extra", srcs = ["build.rs"], crate_features = ["x"], crate_root = "build.rs", pkg_name = "demo")`, nil},
 		{"copy of the build script", script, lib + generatedScript + strings.Replace(generatedScript, "demo_build_script", "extra", 1), []string{"extra"}},
-		{"binary without its source", library, lib + unit + `rust_binary(name = "gone", srcs = ["src/gone.rs"], crate_root = "src/gone.rs", data = ["x.txt"], tags = ["manual"])
-rust_test(name = "gone_test", crate = ":gone", tags = ["manual"])`, []string{"gone", "gone_test"}},
-		{"binary without its crate root", library, lib + unit + `rust_binary(name = "gone", srcs = ["src/gone.rs", "src/lib.rs"], crate_root = "src/gone.rs", tags = ["manual"])`, []string{"gone"}},
+		{"binary without its source", library, lib + unit + `rust_binary(name = "gone", srcs = ["src/gone.rs"], crate_root = "src/gone.rs", edition = "2018")
+rust_test(name = "gone_test", size = "small", crate = ":gone")`, []string{"gone", "gone_test"}},
+		{"changed binary without its source", library, lib + unit + `rust_binary(name = "gone", srcs = ["src/gone.rs"], crate_root = "src/gone.rs", data = ["x.txt"], tags = ["manual"])
+rust_test(name = "gone_test", size = "small", crate = ":gone")`, nil},
+		{"changed test of a binary without its source", library, lib + unit + `rust_binary(name = "gone", srcs = ["src/gone.rs"], crate_root = "src/gone.rs")
+rust_test(name = "gone_test", crate = ":gone", tags = ["manual"])`, []string{"gone"}},
+		{"binary under a comment without its source", library, lib + unit + `rust_binary(
+    name = "gone",
+    # ours
+    srcs = ["src/gone.rs"],
+    crate_root = "src/gone.rs",
+)`, nil},
+		{"binary without its crate root", library, lib + unit + `rust_binary(name = "gone", srcs = ["src/gone.rs", "src/lib.rs"], crate_root = "src/gone.rs")`, []string{"gone"}},
+		{"changed binary without its crate root", library, lib + unit + `rust_binary(name = "gone", srcs = ["src/gone.rs", "src/lib.rs"], crate_root = "src/gone.rs", tags = ["manual"])`, nil},
 		{"library of a source from a macro", library, lib + unit + `write_rust(name = "gen")
 rust_library(name = "extra", srcs = ["gen.rs"], data = ["x.txt"])
 rust_test(name = "extra_test", crate = ":extra")`, nil},
@@ -989,19 +1000,24 @@ func generateExisting(t *testing.T, files map[string]string, existing []*rule.Ru
 	var f *rule.File
 	if existing != nil {
 		f = rule.EmptyFile("BUILD.bazel", "crates/demo")
-		f.Rules = append(f.Rules, existing...)
+		for _, r := range existing {
+			r.Insert(f)
+		}
+		f.Sync()
 	}
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(language.GenerateArgs{
+	args := withSubdirs(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "crates", "demo"),
 		Rel:          "crates/demo",
 		File:         f,
 		RegularFiles: regular,
-	}))
+	})
+	result := l.GenerateRules(args)
 	if len(l.errors) != 0 {
 		t.Fatalf("errors = %v", l.errors)
 	}
+	fixture.CheckUnedited(t, l, args, result.Gen)
 	return result
 }
 

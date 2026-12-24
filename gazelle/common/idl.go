@@ -109,9 +109,10 @@ func addIDLBindings(spec IDLSpec, args language.GenerateArgs, result language.Ge
 	if args.File == nil {
 		return result
 	}
+	entries := NewEntries(args, idlBindingKinds(spec))
 	for _, existing := range args.File.Rules {
 		key := existing.Kind() + "\x00" + existing.Name()
-		if owned[key] && !generated[key] {
+		if owned[key] && !generated[key] && entries.Unedited(existing) {
 			result.Empty = append(result.Empty, rule.NewRule(existing.Kind(), existing.Name()))
 		}
 	}

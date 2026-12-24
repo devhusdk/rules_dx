@@ -1,5 +1,5 @@
 Upstream: held (periareon/rules_julia)
-Why: builds images with the environment of the action, a launcher in `/tmp` and one stack limit. The host's variables, `TMPDIR` and stack limit changed where objects lie in the heap, so one action wrote different images, and a cached one differed from a local one. Images store the real path of the launcher, so `TMPDIR`, which periareon/rules_julia#68 made its parent, is that only on a host where `/tmp` is not writable, and images built there can still differ
+Why: builds images with the environment of the action, a launcher in `/tmp` and one stack limit. The host's variables, `TMPDIR` and stack limit changed where objects lie in the heap, so one action wrote different images, and a cached one differed from a local one. Images store the real path of the launcher, so `TMPDIR`, which periareon/rules_julia#68 made its parent, is that only on a host where `/tmp` is not writable, and images built there can still differ.
 --- a/julia/private/julia_common.bzl
 +++ b/julia/private/julia_common.bzl
 @@ -598,6 +598,18 @@

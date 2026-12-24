@@ -49,7 +49,7 @@ _kcov_upstream = transition(
 
 def _fortran_test_coverage(ctx, upstream):
     """Runs the upstream Fortran test under kcov on Linux."""
-    deps = [dep[FortranInfo].transitive_sources for dep in ctx.attr.deps if FortranInfo in dep]
+    deps = [dep[InstrumentedFilesInfo].instrumented_files for dep in ctx.attr.deps if InstrumentedFilesInfo in dep]
     sources = [f for f in depset(ctx.files.srcs, transitive = deps).to_list() if "." + f.extension in _SOURCE_EXTS]
     return dx_kcov_test_coverage(ctx, upstream, sources, ["upstream", "deps"])
 

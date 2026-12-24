@@ -1,0 +1,142 @@
+Upstream: held (periareon/rules_julia)
+Why: cmd.exe reads a batch file from disk again for every line and scans it for every `call` or `goto` label, about 3300 reads for one start. Each read can give up the CPU, so on a machine with busy CPUs a start waited 30 s and more. The launcher finds its files in one pass over the manifest now
+--- a/julia/private/binary_wrapper.bat.tpl
++++ b/julia/private/binary_wrapper.bat.tpl
+@@ -1,80 +1,48 @@
+ @ECHO OFF
+-
+ SETLOCAL ENABLEEXTENSIONS
+ SETLOCAL ENABLEDELAYEDEXPANSION
+-
+-@REM Bootstrap runfiles location if not already set
+-if "%RUNFILES_DIR%"=="" if "%RUNFILES_MANIFEST_FILE%"=="" (
+-    if exist "%~f0.runfiles\" (
+-        set "RUNFILES_DIR=%~f0.runfiles"
+-    ) else if exist "%~f0.exe.runfiles\" (
+-        set "RUNFILES_DIR=%~f0.exe.runfiles"
+-    ) else if exist "%~f0.runfiles_manifest" (
+-        set "RUNFILES_MANIFEST_FILE=%~f0.runfiles_manifest"
+-    ) else if exist "%~f0.exe.runfiles_manifest" (
+-        set "RUNFILES_MANIFEST_FILE=%~f0.exe.runfiles_manifest"
++if "%RUNFILES_DIR%%RUNFILES_MANIFEST_FILE%"=="" for %%d in ("%~f0.runfiles" "%~f0.exe.runfiles") do if not defined RUNFILES_DIR if exist "%%~d\" set "RUNFILES_DIR=%%~d"
++if defined RUNFILES_MANIFEST_FILE if not exist "!RUNFILES_MANIFEST_FILE!" set "RUNFILES_MANIFEST_FILE="
++if defined RUNFILES_DIR for %%m in ("!RUNFILES_DIR!\MANIFEST" "!RUNFILES_DIR!_manifest") do if not defined RUNFILES_MANIFEST_FILE if exist "%%~m" set "RUNFILES_MANIFEST_FILE=%%~m"
++for %%m in ("%~f0.runfiles\MANIFEST" "%~f0.runfiles_manifest" "%~f0.exe.runfiles_manifest") do if not defined RUNFILES_MANIFEST_FILE if exist "%%~m" set "RUNFILES_MANIFEST_FILE=%%~m"
++if defined RUNFILES_DIR if not exist "!RUNFILES_DIR!\" set "RUNFILES_DIR="
++for %%v in (INTERPRETER ENTRYPOINT CONFIG MAIN INIT_DEPOT SYSIMAGE_PATH SYSIMAGE_FLAGS) do set "%%v="
++if defined RUNFILES_MANIFEST_FILE (
++    set "RUNFILES_MANIFEST_FILE=!RUNFILES_MANIFEST_FILE:/=\!"
++    if not defined RUNFILES_DIR for %%s in (\MANIFEST _manifest) do if /i "!RUNFILES_MANIFEST_FILE:~-9!"=="%%s" if exist "!RUNFILES_MANIFEST_FILE:~0,-9!\" set "RUNFILES_DIR=!RUNFILES_MANIFEST_FILE:~0,-9!"
++    for /F "usebackq tokens=1,*" %%i in ("!RUNFILES_MANIFEST_FILE!") do (
++        if "%%i"=="{interpreter}" set "INTERPRETER=%%j"
++        if "%%i"=="{entrypoint}" set "ENTRYPOINT=%%j"
++        if "%%i"=="{config}" set "CONFIG=%%j"
++        if "%%i"=="{main}" set "MAIN=%%j"
++        if "%%i"=="{init_depot}" set "INIT_DEPOT=%%j"
++        if "%%i"=="{sysimage}" set "SYSIMAGE_PATH=%%j"
+     )
++    for %%v in (INTERPRETER ENTRYPOINT CONFIG MAIN INIT_DEPOT SYSIMAGE_PATH) do if defined %%v set "%%v=!%%v:/=\!"
+ )
+-
+-call :runfiles_export_envvars
+-
+-call :rlocation "{interpreter}" INTERPRETER
+-call :rlocation "{entrypoint}" ENTRYPOINT
+-call :rlocation "{config}" CONFIG
+-call :rlocation "{main}" MAIN
+-set "INIT_DEPOT={init_depot}"
+-if not "%INIT_DEPOT%"=="" call :rlocation "%INIT_DEPOT%" INIT_DEPOT
+-
+-@REM Scratch depot for any run-time compilation. Never write into the output tree.
++if not defined INTERPRETER call :rlocation "{interpreter}" INTERPRETER
++if not defined ENTRYPOINT call :rlocation "{entrypoint}" ENTRYPOINT
++if not defined CONFIG call :rlocation "{config}" CONFIG
++if not defined MAIN call :rlocation "{main}" MAIN
++if not defined INIT_DEPOT if not "{init_depot}"=="" call :rlocation "{init_depot}" INIT_DEPOT
++if not defined SYSIMAGE_PATH if not "{sysimage}"=="" call :rlocation "{sysimage}" SYSIMAGE_PATH
++if defined SYSIMAGE_PATH set "SYSIMAGE_FLAGS="--sysimage=!SYSIMAGE_PATH!""
+ if defined TEST_TMPDIR (
+     set "WRITABLE_DEPOT=%TEST_TMPDIR%\rules_julia_depot"
+ ) else (
+     set "WRITABLE_DEPOT=%TEMP%\rules_julia_depot"
+ )
+-
+-@REM Unset `RUNFILES_DIR` if the directory does not exist.
+-if not "%RUNFILES_DIR%"=="" (
+-    if not exist "%RUNFILES_DIR%" (
+-        set "RUNFILES_DIR="
+-    )
+-)
+-
+-@REM The trailing empty entry expands to Julia's bundled depots (stdlib caches)
+-@REM and excludes the user depot.
+ set "JULIA_DEPOT_PATH=%WRITABLE_DEPOT%;"
+-
+-@REM Only the active project and the stdlib are visible. Library include paths
+-@REM are appended by the entrypoint. Nothing from the caller's shell leaks in.
+ set "JULIA_LOAD_PATH=@;@stdlib"
+ set "JULIA_PROJECT="
+-
+ set "JULIA_PKG_PRECOMPILE_AUTO=0"
+-
+-@REM Check if BAZEL_TEST is set in the environment and if so set JULIA_PKG_OFFLINE=true
+ if defined BAZEL_TEST (
+     set "JULIA_PKG_OFFLINE=true"
+ )
+-
+-@REM Libraries are precompiled at build time and found via DEPOT_PATH. Tests
+-@REM never write caches: anything without a build-time cache is evaluated from
+-@REM source. `bazel run` keeps a persistent scratch depot and may compile into it.
+-@REM Override with RULES_JULIA_COMPILED_MODULES=yes|no|existing|strict.
+ set "COMPILED_MODULES=yes"
+ if defined BAZEL_TEST set "COMPILED_MODULES={test_compiled_modules}"
+ if not "%RULES_JULIA_COMPILED_MODULES%"=="" set "COMPILED_MODULES=%RULES_JULIA_COMPILED_MODULES%"
+-
+-@REM Optional custom system image.
+-set "SYSIMAGE={sysimage}"
+-set "SYSIMAGE_FLAGS="
+-if not "%SYSIMAGE%"=="" (
+-    call :rlocation "%SYSIMAGE%" SYSIMAGE_PATH
+-    set "SYSIMAGE_FLAGS=--sysimage=!SYSIMAGE_PATH!"
+-)
+-
+-@REM Flags for the interpreter itself: code generation settings, then `julia_flags`.
+ set "JULIA_FLAGS={julia_flags}"
+-
+-@REM Execute Julia with the entrypoint
+ "%INTERPRETER%" ^
+     %SYSIMAGE_FLAGS% ^
+     %JULIA_FLAGS% ^
+@@ -88,6 +56,32 @@ set "JULIA_FLAGS={julia_flags}"
+     %*
+ exit /b %ERRORLEVEL%
+ 
++@REM cmd.exe reads this file from disk again for every line it runs, and a `call`
++@REM or `goto` reads on until it finds the label. Each read can give up the CPU,
++@REM so on a busy machine hundreds of them take minutes. The code above is
++@REM therefore short, has its notes down here, finds all files in one pass over
++@REM the manifest, and calls the runfiles library only for a file that is not
++@REM listed as such, as one below a directory or with a space in its path.
++@REM
++@REM Scratch depot for any run-time compilation. Never write into the output tree.
++@REM
++@REM The trailing empty entry expands to Julia's bundled depots (stdlib caches)
++@REM and excludes the user depot.
++@REM
++@REM Only the active project and the stdlib are visible. Library include paths
++@REM are appended by the entrypoint. Nothing from the caller's shell leaks in.
++@REM
++@REM Check if BAZEL_TEST is set in the environment and if so set JULIA_PKG_OFFLINE=true
++@REM
++@REM Libraries are precompiled at build time and found via DEPOT_PATH. Tests
++@REM never write caches: anything without a build-time cache is evaluated from
++@REM source. `bazel run` keeps a persistent scratch depot and may compile into it.
++@REM Override with RULES_JULIA_COMPILED_MODULES=yes|no|existing|strict.
++@REM
++@REM Flags for the interpreter itself: code generation settings, then `julia_flags`.
++@REM
++@REM Execute Julia with the entrypoint
++
+ @REM The runfiles library (`runfiles.bat` from rules_batch) is appended below
+ @REM at build time. Nothing may run past the `exit /b` above: `:rlocation`
+ @REM and `:runfiles_export_envvars` are only ever reached via `call`.

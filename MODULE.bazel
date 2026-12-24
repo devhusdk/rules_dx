@@ -2548,6 +2548,7 @@ single_version_override(
         "//patches/rules_dart:vm_service_snapshot.patch",
         "//patches/rules_dart:fetch_library_dependencies_in_parallel.patch",
         "//patches/rules_dart:fetch_pubspec_reader_inputs_in_parallel.patch",
+        "//patches/rules_dart:relative_imports_across_targets.patch",
     ],
     version = "0.12.1",
 )

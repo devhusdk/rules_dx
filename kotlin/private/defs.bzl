@@ -15,8 +15,6 @@ visibility(["//kotlin"])
 
 _GENERATED_LIBRARY_KWARGS = {"javac_opts": Label("//kotlin/private:javac_warnings_off")}
 
-_KOTLIN_STDLIB = Label("@rules_kotlin//kotlin/compiler:kotlin-stdlib")
-
 _DX_KOTLIN_SOURCE_SPECS = [("kotlin", ["kt", "kts"]), ("java", "java")]
 
 _KOTLIN = dx_language_spec(what = "kotlin_*", quality_specs = _DX_KOTLIN_SOURCE_SPECS, allow_files = True)
@@ -42,9 +40,7 @@ def _kotlin_declare_warnings_as_errors_opts(name, kwargs):
 def kotlin_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over kt_jvm_library."""
     _kotlin_declare_warnings_as_errors_opts(name, kwargs)
-
-    # Why: an APK dexes only the jars of targets it reaches through deps, and the toolchain's standard library is not one.
-    upstream_kwargs = jvm_android_kwargs(srcs, kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs), runtime_deps = [_KOTLIN_STDLIB])
+    upstream_kwargs = jvm_android_kwargs(srcs, kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs))
     dx_wrap(name, _kt_jvm_library, _kotlin_library_forward, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, **dx_without_warnings_attr(kwargs))
 
 def kotlin_binary(name, *, srcs = None, visibility = None, **kwargs):

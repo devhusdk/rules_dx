@@ -1,5 +1,5 @@
-Pass the include directories of external repositories with -isystem when the external_include_paths feature is requested. The config for the MinGW compiler of GHC did not define the feature, so Bazel passed them with -iquote and -I, and a warning in a header of another module failed a target that compiles with -Werror.
 Upstream: held (tweag/rules_haskell)
+Why: Pass the include directories of external repositories with -isystem when the external_include_paths feature is requested. The config for the MinGW compiler of GHC did not define the feature, so Bazel passed them with -iquote and -I, and a warning in a header of another module failed a target that compiles with -Werror.
 --- a/haskell/cc_toolchain_config.bzl
 +++ b/haskell/cc_toolchain_config.bzl
 @@ -106,6 +106,28 @@

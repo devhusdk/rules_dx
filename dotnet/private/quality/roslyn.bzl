@@ -48,6 +48,10 @@ def _bound_config(attrs, ctx, label):
         fail("roslyn: %s has no roslyn config; bind a dx_tool_config(tool = \"roslyn\") or a policy with the dx base" % label)
     return target[DxNativeConfigInfo].config, target[DxNativeConfigInfo].closure
 
+def _missing_analyzers(attrs, enabled, paths):
+    """Returns the paths of the SDK analyzers that the target's own compile does not run."""
+    return [path for path in paths if not enabled or path.rpartition("/")[2] in attrs.excluded_analyzers]
+
 def _roslyn_impl(target, ctx):
     attrs = ctx.rule.attr
     if not is_csharp_compilation(attrs):
@@ -96,14 +100,23 @@ def _roslyn_impl(target, ctx):
 
     args = ctx.actions.args()
     args.add("--status", status)
-    if not (attrs.run_analyzers and resolve_enable_net_analyzers(ctx.rule)):
-        args.add(sdk_analyzers + "/Microsoft.CodeAnalysis.NetAnalyzers.dll", format = "/analyzer:%s")
-        args.add(sdk_analyzers + "/Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll", format = "/analyzer:%s")
+    net_analyzers = attrs.run_analyzers and resolve_enable_net_analyzers(ctx.rule)
+    code_style = attrs.run_analyzers and resolve_enforce_code_style_in_build(ctx.rule)
+    codestyle = csc.path.replace("/Roslyn/bincore/csc.dll", "/Sdks/Microsoft.NET.Sdk/codestyle/cs")
+    args.add_all(_missing_analyzers(attrs, net_analyzers, [
+        sdk_analyzers + "/Microsoft.CodeAnalysis.NetAnalyzers.dll",
+        sdk_analyzers + "/Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll",
+    ]), format_each = "/analyzer:%s")
+    args.add_all(_missing_analyzers(attrs, code_style, [
+        codestyle + "/Microsoft.CodeAnalysis.CodeStyle.dll",
+        codestyle + "/Microsoft.CodeAnalysis.CSharp.CodeStyle.dll",
+    ]), format_each = "/analyzer:%s")
+    if not net_analyzers:
         args.add(sdk_analyzers + "/build/config/analysislevel_" + level + "_default.globalconfig", format = "/analyzerconfig:%s")
-    if not (attrs.run_analyzers and resolve_enforce_code_style_in_build(ctx.rule)):
-        codestyle = csc.path.replace("/Roslyn/bincore/csc.dll", "/Sdks/Microsoft.NET.Sdk/codestyle/cs")
-        args.add(codestyle + "/Microsoft.CodeAnalysis.CodeStyle.dll", format = "/analyzer:%s")
-        args.add(codestyle + "/Microsoft.CodeAnalysis.CSharp.CodeStyle.dll", format = "/analyzer:%s")
+    analyzer_configs = [] if attrs.run_analyzers else ctx.rule.files.analyzer_configs
+    additionalfiles = [] if attrs.run_analyzers else ctx.rule.files.additionalfiles
+    args.add_all(analyzer_configs, format_each = "/analyzerconfig:%s")
+    args.add_all(additionalfiles, format_each = "/additionalfile:%s")
     args.add_all(trimmer, format_each = "/analyzer:%s")
     config, config_closure = _bound_config(attrs, ctx, target.label)
     args.add(config, format = "/analyzerconfig:%s")
@@ -117,7 +130,7 @@ def _roslyn_impl(target, ctx):
     args.use_param_file("@%s", use_always = True)
 
     inputs = depset(
-        direct = [runtime, csc, declared] + assembly_info + trimmer,
+        direct = [runtime, csc, declared] + assembly_info + trimmer + analyzer_configs + additionalfiles,
         transitive = [
             config_closure,
             compile_info.compile_inputs,

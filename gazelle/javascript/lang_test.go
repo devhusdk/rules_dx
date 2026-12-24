@@ -112,15 +112,31 @@ func TestGenerateRelativeStdlibCollision(t *testing.T) {
 	}
 }
 
-func TestGenerateSkipsESLintConfigs(t *testing.T) {
-	result := fixture.Generate(t, NewLanguage(), map[string]string{
-		"pkg/demo/eslint.config.cjs": "module.exports = [];\n",
-		"pkg/demo/eslint.config.js":  "import root from \"../eslint.config.mjs\";\nexport default [...root];\n",
-		"pkg/demo/eslint.config.mjs": "import base from \"../../.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n",
-		"pkg/demo/app.js":            "export const x = 1;\n",
-	}, []string{"app.js", "eslint.config.cjs", "eslint.config.js", "eslint.config.mjs"})
-	if len(result.Gen) != 1 || result.Gen[0].Name() != "app" {
-		t.Errorf("generated %d rules, want only app", len(result.Gen))
+func TestGenerateESLintConfigTargets(t *testing.T) {
+	const base = "import base from \"./.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n"
+	const nested = "import root from \"../../eslint.config.mjs\";\nexport default [...root];\n"
+	const own = "import js from \"@eslint/js\";\nexport default [js.configs.recommended];\n"
+	cases := []struct {
+		name string
+		root string
+		pkg  string
+		want int
+	}{
+		{"extends the base", own, "import base from \"../../.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n", 0},
+		{"extends a root config that extends the base", base, nested, 0},
+		{"extends a root config of its own", own, nested, 1},
+		{"extends nothing of dx", base, own, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result := fixture.Generate(t, NewLanguage(), map[string]string{
+				"eslint.config.mjs":          tc.root,
+				"pkg/demo/eslint.config.mjs": tc.pkg,
+			}, []string{"eslint.config.mjs"})
+			if len(result.Gen) != tc.want {
+				t.Errorf("generated %d rules, want %d", len(result.Gen), tc.want)
+			}
+		})
 	}
 }
 

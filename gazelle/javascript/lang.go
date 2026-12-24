@@ -2,6 +2,7 @@ package javascript
 
 import (
 	"path"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -131,13 +132,39 @@ var naming = common.JSNaming{
 	IsEntry:    IsEntryFile,
 }
 
-// Why: they import the base that `dx sync` writes and git ignores, so no target can provide their imports.
+const syncState = ".cache/dx/"
+
 var eslintConfigs = []string{"eslint.config.cjs", "eslint.config.js", "eslint.config.mjs"}
+
+func extendsSyncState(c *config.Config, refs []common.ImportRef, seen map[string]bool) (bool, error) {
+	for _, ref := range refs {
+		if !ref.Relative {
+			continue
+		}
+		if strings.HasPrefix(ref.Root, syncState) {
+			return true, nil
+		}
+		file := ref.Root + ref.ModuleExt
+		if seen[file] || !slices.Contains(eslintConfigs, path.Base(file)) {
+			continue
+		}
+		seen[file] = true
+		content, err := common.ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(file)))
+		if err != nil {
+			return false, err
+		}
+		found, err := extendsSyncState(c, common.ParseImportRefs(content, path.Dir(file)), seen)
+		if found || err != nil {
+			return found, err
+		}
+	}
+	return false, nil
+}
 
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	for _, name := range args.RegularFiles {
-		if common.HasExt(name, SupportedExts) && !slices.Contains(eslintConfigs, name) {
+		if common.HasExt(name, SupportedExts) {
 			sources = append(sources, name)
 		}
 	}
@@ -175,6 +202,17 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	plans := common.ReadJSSources(args, naming, sources, rep)
+	// Why: git ignores the base that `dx sync` writes, so no target can provide it to a config that extends it.
+	plans = slices.DeleteFunc(plans, func(p common.JSSource) bool {
+		if !slices.Contains(eslintConfigs, p.Src) {
+			return false
+		}
+		extends, readErr := extendsSyncState(args.Config, p.Refs, map[string]bool{})
+		if readErr != nil {
+			rep.Fail(common.InPackage(args.Rel), "javascript: %s: %s: %v", args.Rel, p.Src, readErr)
+		}
+		return extends
+	})
 	if rep.Failed() {
 		return language.GenerateResult{}
 	}

@@ -15,14 +15,23 @@ _COMPILER_ATTRS = {
     "_avro_union": attr.label(default = Label("@dx_prebuilt//:avro_union"), executable = True, cfg = "exec"),
 }
 
-def _union(ctx, label, schemas, path):
+def _unique_name(label):
+    """Spells a label as an identifier no other label has, even in one case, so that names made from it stay distinct."""
+    text = "%s//%s:%s" % (label.repo_name, label.package, label.name) if label.repo_name else "%s:%s" % (label.package, label.name)
+    return "".join([
+        char if char.isdigit() or (char.isalpha() and char.islower()) else "_%d_" % hash(char)
+        for char in text.elems()
+    ])
+
+def _union(ctx, label, schemas, path, imported = depset()):
     union = ctx.actions.declare_file(path)
     args = ctx.actions.args()
     args.add(union)
     args.add_all(schemas)
+    args.add_all(imported, before_each = "--import")
     ctx.actions.run(
         executable = ctx.executable._avro_union,
-        inputs = schemas,
+        inputs = depset(transitive = [schemas, imported]),
         outputs = [union],
         arguments = [args],
         execution_requirements = {"supports-path-mapping": "1"},
@@ -37,11 +46,13 @@ def _import_flag(entry):
 
 def _generate_cc(ctx, target, schemas):
     pkg = target.label.package
-    subdir = target.label.name + "_avro_cc/"
+    unique = _unique_name(target.label)
+    subdir = unique + "_avro_cc/"
     include = (pkg + "/" if pkg else "") + target.label.name + ".hh"
     namespace = ctx.rule.attr.cc_namespace
     imports = depset(order = "postorder", transitive = [dep[SchemaCcInfo].imports for dep in ctx.rule.attr.deps])
-    union = _union(ctx, target.label, schemas.transitive_srcs, subdir + include.removesuffix(".hh").replace("/", "_") + ".avsc")
+    imported = depset(transitive = [dep[AvroInfo].transitive_srcs for dep in ctx.rule.attr.deps])
+    union = _union(ctx, target.label, depset(schemas.direct_srcs), subdir + unique + ".avsc", imported)
     header = ctx.actions.declare_file(subdir + include)
     args = ctx.actions.args()
     args.add("-i", union)

@@ -1,0 +1,19 @@
+# gazelle:ignore
+load("//avro:defs.bzl", "avro_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
+
+package(default_visibility = ["//avro/tests:__subpackages__"])
+
+avro_library(
+    name = "user_created",
+    srcs = ["user_created.avsc"],
+    cc_namespace = "dx_names",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    visibility = ["//:__pkg__"],
+)

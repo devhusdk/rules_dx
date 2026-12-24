@@ -1,5 +1,10 @@
 # gazelle:ignore
 # gazelle:dx_ignore_import cc avro/tests/base.hh
+# gazelle:dx_ignore_import cc avro/tests/fixtures/chain/a/point.hh
+# gazelle:dx_ignore_import cc avro/tests/fixtures/chain/b/point.hh
+# gazelle:dx_ignore_import cc avro/tests/fixtures/chain/c/path.hh
+# gazelle:dx_ignore_import cc avro/tests/fixtures/names/user/created.hh
+# gazelle:dx_ignore_import cc avro/tests/fixtures/names/user_created.hh
 # gazelle:dx_ignore_import cc avro/tests/marker.hh
 # gazelle:dx_ignore_import cc avro/tests/point.hh
 # gazelle:dx_ignore_import cc avro/tests/ring.hh
@@ -95,6 +100,45 @@ cc_test(
     ],
 )
 
+avro_cc_library(
+    name = "chain_cc",
+    deps = [
+        "//avro/tests/fixtures/chain/a:point",
+        "//avro/tests/fixtures/chain/b:point",
+        "//avro/tests/fixtures/chain/c:path",
+    ],
+)
+
+cc_test(
+    name = "cc_import_chain_test",
+    srcs = ["cc_import_chain_test.cc"],
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
+    linkstatic = True,
+    deps = [":chain_cc"],
+)
+
+avro_cc_library(
+    name = "names_cc",
+    deps = [
+        "//avro/tests/fixtures/names:user_created",
+        "//avro/tests/fixtures/names/user:created",
+    ],
+)
+
+cc_test(
+    name = "cc_label_names_test",
+    srcs = ["cc_label_names_test.cc"],
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
+    linkstatic = True,
+    deps = [":names_cc"],
+)
+
 avro_cc_path_mapping_test(
     name = "cc_path_mapping_test",
     size = "small",
@@ -120,7 +164,7 @@ codegen_shard_argv_test(
     name = "point_cc_shard_argv_test",
     size = "small",
     entries = [
-        "gen/avro/tests/point.hh|gen||avro/tests/point_avro_cc/avro/tests/point.hh",
+        "gen/avro/tests/point.hh|gen||avro/tests/avro_47_tests_58_point_avro_cc/avro/tests/point.hh",
     ],
     language = "cpp",
     output = "avro/tests/point_cc.dxcodegen.pb",
@@ -132,8 +176,8 @@ codegen_shard_argv_test(
     name = "shapes_cc_shard_argv_test",
     size = "small",
     entries = [
-        "gen/avro/tests/ring.hh|gen||avro/tests/ring_avro_cc/avro/tests/ring.hh",
-        "gen/avro/tests/shape.hh|gen||avro/tests/shape_avro_cc/avro/tests/shape.hh",
+        "gen/avro/tests/ring.hh|gen||avro/tests/avro_47_tests_58_ring_avro_cc/avro/tests/ring.hh",
+        "gen/avro/tests/shape.hh|gen||avro/tests/avro_47_tests_58_shape_avro_cc/avro/tests/shape.hh",
     ],
     language = "cpp",
     output = "avro/tests/shapes_cc.dxcodegen.pb",

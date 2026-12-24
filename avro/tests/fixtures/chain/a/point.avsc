@@ -1,0 +1,1 @@
+{"type": "record", "name": "Point", "namespace": "dx.a", "fields": [{"name": "x", "type": "int"}]}

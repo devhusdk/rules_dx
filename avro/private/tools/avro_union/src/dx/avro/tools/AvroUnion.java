@@ -8,32 +8,62 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.apache.avro.AvroRuntimeException;
 import org.apache.avro.AvroTypeException;
 import org.apache.avro.Schema;
 import org.apache.avro.SchemaParseException;
 import org.apache.avro.idl.IdlReader;
 
-/** Writes every named type of the given .avsc and .avdl files once, as one union schema. */
+/**
+ * Writes every named type of the given .avsc and .avdl files once, as one union schema. Types of
+ * imported files are defined where a type uses them and are not branches of the union.
+ */
 public final class AvroUnion {
   private AvroUnion() {}
 
   /** Writes the union schema. */
   public static void main(final String[] args) throws IOException {
-    List<Path> pending = Arrays.stream(args).skip(1).map(Paths::get).toList();
-    if (pending.isEmpty()) {
-      throw new IllegalArgumentException("usage: AvroUnion <out.avsc> <in.avsc|in.avdl>...");
+    final List<Path> own = new ArrayList<>();
+    final List<Path> imports = new ArrayList<>();
+    final Iterator<String> rest = Arrays.stream(args).skip(1).iterator();
+    while (rest.hasNext()) {
+      final String arg = rest.next();
+      if (arg.equals("--import") && rest.hasNext()) {
+        imports.add(Paths.get(rest.next()));
+      } else {
+        own.add(Paths.get(arg));
+      }
+    }
+    if (own.isEmpty()) {
+      throw new IllegalArgumentException(
+          "usage: AvroUnion <out.avsc> <in.avsc|in.avdl>... [--import <in.avsc|in.avdl>]...");
     }
     final Map<String, Schema> known = Collections.synchronizedMap(new LinkedHashMap<>());
+    parseAll(imports, known);
+    final Set<String> imported = Set.copyOf(known.keySet());
+    parseAll(own, known);
+    final List<Schema> branches =
+        known.entrySet().stream()
+            .filter(entry -> !imported.contains(entry.getKey()))
+            .map(Map.Entry::getValue)
+            .toList();
+    final Schema union =
+        branches.isEmpty() ? Schema.create(Schema.Type.NULL) : Schema.createUnion(branches);
+    Files.writeString(Paths.get(args[0]), union.toString(), StandardCharsets.UTF_8);
+  }
+
+  private static void parseAll(final List<Path> inputs, final Map<String, Schema> known)
+      throws IOException {
+    List<Path> pending = inputs;
     while (!pending.isEmpty()) {
       pending = parseResolvable(pending, known);
     }
-    final Schema union = Schema.createUnion(new ArrayList<>(known.values()));
-    Files.writeString(Paths.get(args[0]), union.toString(), StandardCharsets.UTF_8);
   }
 
   private static List<Path> parseResolvable(

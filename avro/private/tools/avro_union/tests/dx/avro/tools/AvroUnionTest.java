@@ -4,10 +4,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import org.apache.avro.Schema;
 
 /**
- * Checks that AvroUnion merges shared imports, reads schemas in any order and rejects conflicting
- * type names.
+ * Checks that AvroUnion merges shared imports, reads schemas in any order, leaves imported types
+ * out of the union and rejects conflicting type names.
  */
 public final class AvroUnionTest {
   /** An Avro schema of record Point. */
@@ -48,6 +50,8 @@ public final class AvroUnionTest {
       throw new AssertionError("shared import written twice: " + union);
     }
 
+    checkImports(dir, point, ring, trail);
+
     final String[] conflicting = {
       dir.resolve("clash.avsc").toString(), point.toString(), clash.toString()
     };
@@ -60,6 +64,27 @@ public final class AvroUnionTest {
       return;
     }
     throw new AssertionError("conflicting dx.t.Point was accepted");
+  }
+
+  private static void checkImports(
+      final Path dir, final Path point, final Path ring, final Path trail) throws IOException {
+    final Path importing = dir.resolve("importing.avsc");
+    AvroUnion.main(
+        new String[] {
+          importing.toString(), ring.toString(), trail.toString(), "--import", point.toString()
+        });
+    final List<String> branches =
+        new Schema.Parser()
+            .parse(importing.toFile()).getTypes().stream().map(Schema::getFullName).toList();
+    if (!branches.equals(List.of("dx.t.Ring", "dx.t.Trail"))) {
+      throw new AssertionError("unexpected branches: " + branches);
+    }
+
+    final Path empty = dir.resolve("empty.avsc");
+    AvroUnion.main(new String[] {empty.toString(), point.toString(), "--import", point.toString()});
+    if (new Schema.Parser().parse(empty.toFile()).getType() != Schema.Type.NULL) {
+      throw new AssertionError("a file that only imports has types of its own");
+    }
   }
 
   private static Path write(final Path dir, final String name, final String text)

@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -19,8 +18,6 @@ pub struct DxConfig {
     #[serde(default)]
     pub coverage: CoverageConfig,
     #[serde(default)]
-    pub families: BTreeMap<String, FamilyConfig>,
-    #[serde(default)]
     pub generate: GenerateConfig,
     #[serde(default)]
     pub git: GitConfig,
@@ -28,8 +25,6 @@ pub struct DxConfig {
     pub large_files: LargeFiles,
     #[serde(default)]
     pub scope: Scope,
-    #[serde(default)]
-    pub skip_tools: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
@@ -132,19 +127,6 @@ pub enum CommitsPolicy {
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct FamilyConfig {
-    #[serde(default)]
-    pub disabled: bool,
-    #[serde(default)]
-    pub format: Option<Vec<String>>,
-    #[serde(default)]
-    pub lint: Option<Vec<String>>,
-    #[serde(default)]
-    pub typecheck: Option<Vec<String>>,
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct Scope {
     #[serde(default)]
     pub exclude: Vec<String>,
@@ -228,7 +210,7 @@ pub fn load(workspace: &Path) -> Result<Option<DxConfig>, LoadProblem> {
     parse(&text).map(Some)
 }
 
-pub(crate) const FILE: &str = "dx.toml";
+const FILE: &str = "dx.toml";
 
 static LAST_PARSED: Mutex<Option<(String, DxConfig)>> = Mutex::new(None);
 

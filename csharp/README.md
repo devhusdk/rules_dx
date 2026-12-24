@@ -55,13 +55,16 @@ The `csharp/tests/fixtures/adopt_csharp` tree shows a full run.
 ## Quality
 
 `csharpier` formats, `roslyn` lints and `csc` typechecks. None of them runs
-until you turn it on in `dx.toml`:
+until you turn it on in `MODULE.bazel`:
 
-```toml
-[families.csharp]
-format = ["csharpier"]
-lint = ["roslyn", "typos"]
-typecheck = ["csc"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(
+    language = "csharp",
+    format = ["csharpier"],
+    lint = ["roslyn", "typos"],
+    typecheck = ["csc"],
+)
 ```
 
 dx fetches all three, so you install nothing:

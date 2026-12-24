@@ -135,13 +135,12 @@ fn execute_with(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) 
 mod tests {
     use super::*;
     use crate::test_support::{Truncated, env, invocation, run};
-    use dx_adopt::MODULE_VERSION;
+    use dx_adopt::{AdoptError as AdoptFailure, MODULE_VERSION};
     use dx_error::Location;
     use std::fs;
 
     #[test]
     fn from_adopt_classifies_by_cause() {
-        use dx_adopt::AdoptError as AdoptFailure;
         use dx_error::ErrorKind;
         let kind = |error: AdoptFailure| from_adopt("", &error).kind();
         assert_eq!(
@@ -180,11 +179,11 @@ mod tests {
     fn from_adopt_places_the_error_under_the_prefix() {
         let scratch = dx_test_scratch::tempdir("from-adopt-place-");
         let root = scratch.path();
-        fs::write(root.join("dx.toml"), "[tools]\n[tools\n").expect("config");
-        let error = dx_config::load(root).expect_err("broken");
+        fs::write(root.join("MODULE.bazel"), "\nmodule(\n").expect("module");
+        let detail = dx_settings::load(root).expect_err("broken");
         assert_eq!(
-            from_adopt("d/", &error.into()).location(),
-            Some(&Location::new("d/dx.toml").with_line(Some(2)))
+            from_adopt("d/", &AdoptFailure::Settings { detail }).location(),
+            Some(&Location::new("d/MODULE.bazel").with_line(Some(3)))
         );
     }
 

@@ -3,6 +3,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_go//go:def.bzl", "go_binary")
 load("//core/modules:versions.bzl", "GO_SDK_VERSION")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":deprecated_deps_tests.bzl", "no_deprecated_deps_test")
 load(":pure_attribute_tests.bzl", "pure_attribute_exec_tools_shared_test")
 load(":stdlib_archives.bzl", "go_stdlib_archives")
@@ -46,6 +47,69 @@ rust_test(
     crate_root = "stdlib_unrecorded_ldflags_test.rs",
     data = [":stdlib_archives"],
     env = {"DX_GO_STDLIB": "$(rootpath :stdlib_archives)"},
+    deps = ["//tools/testing:dx_testing"],
+)
+
+path_mapped_actions_test(
+    name = "stdlib_path_mapping_test",
+    size = "small",
+    mnemonics = [
+        "GoStdlib",
+        "GoStdlibList",
+    ],
+    target_under_test = "@rules_go//:stdlib",
+)
+
+filegroup(
+    name = "stdlib_cache",
+    testonly = True,
+    srcs = [":stdlib_archives"],
+    output_group = "cache",
+)
+
+filegroup(
+    name = "stdlib_package_list",
+    testonly = True,
+    srcs = [":stdlib_archives"],
+    output_group = "package_list",
+)
+
+rust_test(
+    name = "stdlib_package_list_test",
+    size = "small",
+    srcs = ["stdlib_package_list_test.rs"],
+    crate_root = "stdlib_package_list_test.rs",
+    data = [
+        ":stdlib_cache",
+        ":stdlib_package_list",
+    ],
+    env = {
+        "DX_GO_CACHE": "$(rootpath :stdlib_cache)",
+        "DX_GO_CACHE_EXECPATH": "$(execpath :stdlib_cache)",
+        "DX_GO_PACKAGE_LIST": "$(rootpath :stdlib_package_list)",
+    },
+    deps = ["//tools/testing:dx_testing"],
+)
+
+rust_binary(
+    name = "print_env",
+    testonly = True,
+    srcs = ["print_env.rs"],
+)
+
+rust_test(
+    name = "stdlib_output_dirs_test",
+    size = "small",
+    srcs = ["stdlib_output_dirs_test.rs"],
+    crate_root = "stdlib_output_dirs_test.rs",
+    data = [
+        ":print_env",
+        "@@%s//:builder" % HOST_COMPATIBLE_SDK.repo_name,
+    ],
+    env = {
+        "DX_GO_BUILDER": "$(rootpath @@%s//:builder)" % HOST_COMPATIBLE_SDK.repo_name,
+        "DX_PRINT_ENV": "$(rootpath :print_env)",
+    },
     deps = ["//tools/testing:dx_testing"],
 )
 

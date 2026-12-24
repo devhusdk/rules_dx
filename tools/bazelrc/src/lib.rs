@@ -628,7 +628,7 @@ pub fn render(repo: &str) -> String {
 const PAGE_INTRO: &str = "# Bazel preset\n\n\
 `dx init --apply` writes these lines to `.dx/bazelrc`, and each dx command keeps the file up to date. \
 Set a flag again in `user.bazelrc` or `~/.bazelrc` to change its value. \
-Lines that depend on `dx.toml` are listed in [Init](cli/commands/init.md).\n";
+Lines that depend on the workspace are listed in [Init](cli/commands/init.md).\n";
 
 #[must_use]
 #[inline]

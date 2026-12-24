@@ -346,11 +346,8 @@ common:ci --disk_cache=
 # Under --config=ci, drop repository contents cache entries unused for 60 days.
 common:ci --repo_contents_cache_gc_max_age=60d
 
-# The families dx detects and dx.toml names.
+# The families dx detects and dx.tools names.
 common --repo_env=DX_FAMILIES=api_spec,astro,avro,bicep,capnp,cc,cmake,core,d,dart,dockerfile,flatbuffers,fortran,go,go_module,graphql,haskell,helm,html,java,javascript,json,julia,jupyter,kotlin,lua,make,markdown,mdx,nix,ocaml,oci_image,perl,powershell,protobuf,python,qml,rego,rust,scala,shell,starlark,svelte,swift,terraform,text,thrift,toml,typescript,vue,xml,yaml,zig
-
-# The families dx.toml changes.
-common '--repo_env=DX_POLICY={"families":{"toml":{"format":["taplo"],"lint":["taplo","typos"]}}}'
 
 # The workspace clippy config.
 common --@rules_dx//config:clippy_toml=@rules_dx//config:workspace_clippy_toml

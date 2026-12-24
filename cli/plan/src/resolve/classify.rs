@@ -182,7 +182,7 @@ fn suggest_packages(rel: &str, workspace: &Path) -> Vec<String> {
         let name = entry.file_name().to_string_lossy().into_owned();
         let dir = entry.path();
         let has_build = dir.join("BUILD").is_file() || dir.join("BUILD.bazel").is_file();
-        let distance = dx_config::edit_distance(&missing, &name);
+        let distance = edit_distance(&missing, &name);
         if dir.is_dir() && has_build && distance <= 2 {
             ranked.push((distance, name));
         }
@@ -200,6 +200,27 @@ fn suggest_packages(rel: &str, workspace: &Path) -> Vec<String> {
             }
         })
         .collect()
+}
+
+fn edit_distance(source: &str, target: &str) -> usize {
+    let b_chars: Vec<char> = target.chars().collect();
+    let mut row: Vec<usize> = (0..=b_chars.len()).collect();
+    for (i, ca) in source.chars().enumerate() {
+        let mut previous = i;
+        let mut left = i + 1;
+        for (cell, cb) in row.iter_mut().skip(1).zip(&b_chars) {
+            let held = *cell;
+            left = (previous + usize::from(ca != *cb))
+                .min(left + 1)
+                .min(held + 1);
+            *cell = left;
+            previous = held;
+        }
+        if let Some(first) = row.first_mut() {
+            *first = i + 1;
+        }
+    }
+    row.last().copied().unwrap_or_default()
 }
 
 fn has_build_file_under(dir: &Path) -> bool {
@@ -356,6 +377,21 @@ mod tests {
 
     fn file_label(workspace: &Path, rel: &str, scope: &str) -> Result<String, ResolveError> {
         PackageCache::default().file_label(workspace, rel, scope)
+    }
+
+    #[test]
+    fn edit_distance_counts_changed_characters() {
+        for (source, target, want) in [
+            ("", "", 0),
+            ("", "abc", 3),
+            ("abc", "", 3),
+            ("abc", "abc", 0),
+            ("pythn", "python", 1),
+            ("kitten", "sitting", 3),
+            ("\u{e6}b", "ab", 1),
+        ] {
+            assert_eq!(edit_distance(source, target), want, "{source} {target}");
+        }
     }
 
     #[test]

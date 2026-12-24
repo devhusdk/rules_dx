@@ -1,11 +1,14 @@
 import 'dart:ui';
 
-import 'package:draw_app/side.dart';
 import 'package:flutter/foundation.dart';
+
+import 'side.dart';
 
 /// Paints one square with a shader.
 Future<void> main() async {
-  final program = await FragmentProgram.fromAsset('shaders/square.frag');
+  final FragmentProgram program = await FragmentProgram.fromAsset(
+    'shaders/square.frag',
+  );
   final recorder = PictureRecorder();
   Canvas(recorder).drawRect(
     const Rect.fromLTWH(0, 0, side, side),

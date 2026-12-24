@@ -8,19 +8,15 @@ fn message(text: &str) -> String {
 fn a_full_file_parses() {
     let config = parse(
         r#"
-[families.rust]
-lint = ["clippy"]
-disabled = false
+[coverage]
+min = 80
 
 [scope]
 exclude = ["//third_party/..."]
 "#,
     )
     .unwrap();
-    assert_eq!(
-        config.families["rust"].lint.as_deref(),
-        Some(["clippy".to_owned()].as_slice())
-    );
+    assert_eq!(config.coverage.min, Some(80));
     assert_eq!(config.scope.exclude, ["//third_party/..."]);
 }
 
@@ -28,7 +24,7 @@ exclude = ["//third_party/..."]
 fn a_problem_points_at_its_line_only_when_the_parser_knows_it() {
     for (text, line) in [
         ("[scope]\nskip = []", Some(2)),
-        ("\nskip_tools = [", Some(2)),
+        ("\nscope = [", Some(2)),
         ("[coverage]\nmin = 101", None),
         ("[scope]\nexclude = [\"third_party\"]", None),
     ] {
@@ -42,8 +38,8 @@ fn a_missing_file_is_no_config() {
     let scratch = dx_test_scratch::tempdir("dx_config_");
     let dir = scratch.path().to_path_buf();
     assert_eq!(load(&dir).unwrap(), None);
-    std::fs::write(dir.join("dx.toml"), "skip_tools = [\"typos\"]\n").unwrap();
-    assert_eq!(load(&dir).unwrap().unwrap().skip_tools, ["typos"]);
+    std::fs::write(dir.join("dx.toml"), "[scope]\nexclude = [\"//a/...\"]\n").unwrap();
+    assert_eq!(load(&dir).unwrap().unwrap().scope.exclude, ["//a/..."]);
 }
 
 #[test]
@@ -52,13 +48,13 @@ fn every_load_sees_the_file_as_it_is_now() {
     let dir = scratch.path().to_path_buf();
     let file = dir.join("dx.toml");
     for _ in 0..2 {
-        for tool in ["typos", "ruff"] {
-            std::fs::write(&file, format!("skip_tools = [\"{tool}\"]\n")).unwrap();
+        for pattern in ["//a/...", "//b/..."] {
+            std::fs::write(&file, format!("[scope]\nexclude = [\"{pattern}\"]\n")).unwrap();
             for _ in 0..2 {
-                assert_eq!(load(&dir).unwrap().unwrap().skip_tools, [tool]);
+                assert_eq!(load(&dir).unwrap().unwrap().scope.exclude, [pattern]);
             }
         }
-        std::fs::write(&file, "skip_tools = 1\n").unwrap();
+        std::fs::write(&file, "scope = 1\n").unwrap();
         for _ in 0..2 {
             assert!(matches!(load(&dir), Err(LoadProblem::Invalid { .. })));
         }
@@ -121,24 +117,17 @@ fn the_cache_table_names_a_remote_cache_and_its_header() {
 
 #[test]
 fn every_problem_names_dx_toml_once() {
-    let top = "expected one of `cache`, `check`, `coverage`, `families`, `generate`, `git`, `large_files`, `scope`, `skip_tools`";
+    let top =
+        "expected one of `cache`, `check`, `coverage`, `generate`, `git`, `large_files`, `scope`";
     let cases = [
         ("colour = 1", format!("dx.toml:1:1: unknown field `colour`, {top}")),
-        (
-            "[families.go]\nlnit = []",
-            "dx.toml:2:1: unknown field `lnit`, expected one of `disabled`, `format`, `lint`, `typecheck`".to_owned(),
-        ),
-        (
-            "[families.python]\naudit = [\"ruff\"]",
-            "dx.toml:2:1: unknown field `audit`, expected one of `disabled`, `format`, `lint`, `typecheck`".to_owned(),
-        ),
         ("[scope]\nskip = []", "dx.toml:2:1: unknown field `skip`, expected `exclude`".to_owned()),
         (
-            "skip_tools = []\n\nskip_tool = []\n",
-            format!("dx.toml:3:1: unknown field `skip_tool`, {top}"),
+            "[git]\n\n[families]\n",
+            format!("dx.toml:3:2: unknown field `families`, {top}"),
         ),
         ("[coverage]\nmin []\n", "dx.toml:2:5: invalid TOML: key with no value, expected `=`".to_owned()),
-        ("skip_tools = [", "dx.toml:1:15: invalid TOML: unclosed array, expected `]`".to_owned()),
+        ("scope = [", "dx.toml:1:10: invalid TOML: unclosed array, expected `]`".to_owned()),
         (
             "[scope]\nexclude = [\"third_party\"]",
             "dx.toml: invalid label pattern \"third_party\"".to_owned(),

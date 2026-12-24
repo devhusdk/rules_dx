@@ -75,11 +75,11 @@ d_binary(
 Packages from the `@dub` hub keep their warnings as warnings.
 
 `dscanner` and `typos` lint D by default. To typecheck with the D compiler,
-turn on `ldc` in `dx.toml`:
+turn on `ldc` in `MODULE.bazel`:
 
-```toml
-[families.d]
-typecheck = ["+ldc"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "d", typecheck = ["+ldc"])
 ```
 
 `dx format` has no D formatter.

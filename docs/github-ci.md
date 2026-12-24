@@ -99,7 +99,7 @@ The other jobs:
 | `fuzz`, `bench`, `deploy dry run` | Run when their inputs are set. |
 | `dx-ci (aggregate)` | Reports the result of `validate`, `checks` and `security-audit`. On a push to the default branch, it passes a host whose job a newer push superseded. |
 
-Every check runs on every call. A skipped required job fails `dx-ci`. To turn a tool off, set it under `[families.<id>]` in `dx.toml` (see [Choose tools](cli/commands/quality.md#choose-tools)). CI and local runs then agree.
+Every check runs on every call. A skipped required job fails `dx-ci`. To turn a tool off, change it in a `dx.tools` tag in `MODULE.bazel` (see [Choose tools](cli/commands/quality.md#choose-tools)). CI and local runs then agree.
 
 ### Queues
 

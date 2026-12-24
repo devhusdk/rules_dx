@@ -82,7 +82,7 @@ def workspace_repo_unit_tests(name):
                 ["ruff", "ty", "typos"],
             ),
             expect_equal(
-                "dx.toml replaces the tools of a family, adds one and turns one off",
+                "a policy replaces the tools of a family, adds one and turns one off",
                 selected_tools(["extra", "python", "shell"], {"disabled": ["shell"], "families": {"extra": {"lint": ["vale"]}, "python": {"lint": ["ruff"]}}}, _DEFAULTS),
                 ["ruff", "vale"],
             ),

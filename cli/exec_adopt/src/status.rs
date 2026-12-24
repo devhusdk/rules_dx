@@ -24,12 +24,14 @@ use dx_adopt::Ownership;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common;
 use dx_exec_notices::remote_cache;
+use dx_module_bazel::MODULE_BAZEL;
 use dx_path::host::Os;
 use dx_plan::args::grammar;
 use dx_plan::plan;
 use dx_plan::reports;
 use dx_process::Runner;
 use dx_process::remote_cache::{Credential, RemoteState, RemoteStatus, SWITCH_ENV};
+use dx_settings::Settings;
 use dx_worktree::pool::lease_for_workspace;
 use std::env;
 use std::fs;
@@ -231,21 +233,13 @@ fn problem_check(name: &str, detail: String) -> dx_adopt::StatusCheck {
     }
 }
 
-fn family_tools(
-    selection: &dx_config::Selection,
-    detected: &BTreeSet<String>,
-) -> Vec<FamilyToolsEvent> {
+fn family_tools(settings: &Settings, detected: &BTreeSet<String>) -> Vec<FamilyToolsEvent> {
     let mut events = Vec::new();
-    for (id, family) in &selection.families {
+    for (id, family) in &settings.families {
         if !detected.contains(id) {
             continue;
         }
-        let capabilities = [
-            ("lint", &family.lint),
-            ("format", &family.format),
-            ("typecheck", &family.typecheck),
-        ];
-        for (capability, tools) in capabilities {
+        for (capability, tools) in family.capabilities() {
             if !tools.is_empty() {
                 events.push(FamilyToolsEvent {
                     family: id.clone(),
@@ -259,13 +253,13 @@ fn family_tools(
 }
 
 fn bindings(workspace: &Path) -> Bindings {
-    let config = match dx_config::load(workspace) {
-        Ok(config) => config,
+    let settings = match dx_settings::load(workspace) {
+        Ok(settings) => settings,
         Err(error) => {
             return Bindings {
                 configs: Vec::new(),
                 tools: Vec::new(),
-                problems: vec![problem_check("dx.toml", error.to_string())],
+                problems: vec![problem_check(MODULE_BAZEL, error.to_string())],
             };
         }
     };
@@ -280,14 +274,7 @@ fn bindings(workspace: &Path) -> Bindings {
         }
     };
     let mut problems = Vec::new();
-    let selection = dx_config::effective(config.as_ref());
-    let tools = match &selection {
-        Ok(selection) => family_tools(selection, &families),
-        Err(error) => {
-            problems.push(problem_check("dx.toml", error.to_string()));
-            Vec::new()
-        }
-    };
+    let tools = family_tools(&settings, &families);
     let mut root_files = BTreeSet::new();
     match fs::read_dir(workspace) {
         Ok(entries) => {
@@ -304,27 +291,17 @@ fn bindings(workspace: &Path) -> Bindings {
             ));
         }
     }
-    let configs = if selection.is_err() {
-        Vec::new()
-    } else {
-        match dx_generate::bound_configs(config.as_ref(), &families, &root_files) {
-            Ok(configs) => configs
-                .into_iter()
-                .map(|(tool, file)| ConfigFileEvent {
-                    tool: tool.to_owned(),
-                    file,
-                    role: "root".to_owned(),
-                    base: None,
-                    edited: None,
-                    patch: None,
-                })
-                .collect(),
-            Err(error) => {
-                problems.push(problem_check("dx.toml", error.to_string()));
-                Vec::new()
-            }
-        }
-    };
+    let configs = dx_generate::bound_configs(&settings, &families, &root_files)
+        .into_iter()
+        .map(|(tool, file)| ConfigFileEvent {
+            tool: tool.to_owned(),
+            file,
+            role: "root".to_owned(),
+            base: None,
+            edited: None,
+            patch: None,
+        })
+        .collect();
     Bindings {
         configs,
         problems,
@@ -985,7 +962,7 @@ mod tests {
     }
 
     #[test]
-    fn status_without_dx_toml_lists_no_config() {
+    fn status_without_a_root_config_lists_none() {
         let out = status_with(&[], &["status"]);
         assert!(
             text_lines(&out)
@@ -1000,8 +977,10 @@ mod tests {
         let files = [
             ("a.py", "x = 1\n"),
             (
-                "dx.toml",
-                "skip_tools = [\"typos\"]\n[families.python]\nformat = [\"-ruff\"]\n",
+                "MODULE.bazel",
+                &module_with(
+                    "dx.settings(skip_tools = [\"typos\"])\ndx.tools(language = \"python\", format = [\"-ruff\"])",
+                ),
             ),
         ];
         let out = status_with(&files, &["status"]);
@@ -1029,42 +1008,31 @@ mod tests {
         assert_eq!(lint["tools"], serde_json::json!(["ruff"]));
     }
 
-    #[test]
-    fn status_warns_about_a_dx_toml_it_cannot_load() {
-        for text in ["skip_tools = [\n", "nosuchkey = 1\n"] {
-            let files = [("dx.toml", text)];
-            let out = status_with(&files, &["status"]);
-            assert_eq!(
-                check_line(&out, "dx.toml").map(|line| line.0),
-                Some("warn"),
-                "{text}: {out}"
-            );
-            let json = json_events(&status_with(&files, &["status", "--output=json"]));
-            let check = json
-                .iter()
-                .find(|event| event["event"] == "status" && event["name"] == "dx.toml")
-                .expect("dx.toml status event");
-            assert_eq!(check["severity"], "warning", "{text}");
-        }
+    fn module_with(tags: &str) -> String {
+        format!(
+            "bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\ndx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\n{tags}\n"
+        )
     }
 
     #[test]
-    fn status_warns_about_an_unknown_family() {
-        let files = [("dx.toml", "[families.nosuchfamily]\nlint = []\n")];
-        let out = status_with(&files, &["status", "--output=json"]);
-        let events = json_events(&out);
-        let config: Vec<(&str, &str)> = events
-            .iter()
-            .filter(|event| event["event"] == "status" && event["name"] == "dx.toml")
-            .filter_map(|event| Some((event["severity"].as_str()?, event["detail"].as_str()?)))
-            .collect();
-        assert!(
-            matches!(
-                config[..],
-                [("warning", detail)] if detail.contains("unknown family `nosuchfamily`")
-            ),
-            "{out}"
-        );
+    fn status_warns_about_settings_it_cannot_load() {
+        for (tag, want) in [
+            ("dx.tools(language = \"nope\")", "unknown language `nope`"),
+            ("dx.tool(language = \"go\")", "`dx` has no tag `tool`"),
+        ] {
+            let module = module_with(tag);
+            let files = [("MODULE.bazel", module.as_str())];
+            let events = json_events(&status_with(&files, &["status", "--output=json"]));
+            let found: Vec<(&str, &str)> = events
+                .iter()
+                .filter(|event| event["event"] == "status" && event["name"] == "MODULE.bazel")
+                .filter_map(|event| Some((event["severity"].as_str()?, event["detail"].as_str()?)))
+                .collect();
+            assert!(
+                matches!(found[..], [("warning", detail)] if detail.contains(want)),
+                "{tag}: {found:?}"
+            );
+        }
     }
 
     #[test]
@@ -1376,11 +1344,11 @@ mod tests {
     }
 
     #[test]
-    fn status_files_with_an_unloadable_dx_toml_fails_with_init_failed() {
+    fn status_files_with_unloadable_settings_fails_with_init_failed() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-files-config-");
         let root = scratch.path().to_path_buf();
         write_module(&root);
-        fs::write(root.join("dx.toml"), "skip_tools = [\n").expect("config");
+        fs::write(root.join("MODULE.bazel"), module_with("dx.tools()")).expect("module");
         let (code, _out, err) = run(&invocation(&["status", "--files"]), &root);
         assert_eq!(code, 1i32, "{err}");
         assert_eq!(error_codes(&err), ["init_failed"], "{err}");

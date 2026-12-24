@@ -66,13 +66,16 @@ List your packages in a `paket.dependencies` file. Then:
 ## Quality
 
 `fantomas` formats, `fsharplint` lints and `fsc` typechecks. None of them runs
-until you turn it on in `dx.toml`:
+until you turn it on in `MODULE.bazel`:
 
-```toml
-[families.fsharp]
-format = ["fantomas"]
-lint = ["fsharplint", "typos"]
-typecheck = ["fsc"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(
+    language = "fsharp",
+    format = ["fantomas"],
+    lint = ["fsharplint", "typos"],
+    typecheck = ["fsc"],
+)
 ```
 
 dx fetches all three, so you install nothing:

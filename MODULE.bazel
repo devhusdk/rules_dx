@@ -402,6 +402,7 @@ single_version_override(
         "//patches/rules_go:wasm_platforms.patch",
         "//patches/rules_go:cc_common_bzl_library.patch",
         "//patches/rules_go:registered_toolchains_lazy.patch",
+        "//patches/rules_go:stdlib_path_mapping.patch",
     ],
     version = "0.66.0",
 )
@@ -1069,8 +1070,20 @@ use_repo(dx_licenses, "dx_licenses")
 dx_quality = use_extension("//core:extensions.bzl", "dx_quality")
 use_repo(dx_quality, "dx_quality")
 
-dx_workspace = use_extension("//core:extensions.bzl", "dx_workspace")
-use_repo(dx_workspace, "dx_workspace")
+dx = use_extension("//core:extensions.bzl", "dx")
+dx.tools(language = "jupyter")
+dx.tools(language = "oci_image")
+dx.tools(language = "protobuf")
+dx.tools(
+    format = ["taplo"],
+    language = "toml",
+    lint = [
+        "taplo",
+        "typos",
+    ],
+)
+dx.tools(language = "xml")
+use_repo(dx, "dx_workspace")
 
 apple = use_extension("//apple:extensions.bzl", "apple")
 use_repo(apple, "dx_apple_xcode")

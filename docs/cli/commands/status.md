@@ -57,7 +57,7 @@ None. A scope is a usage error.
 | `unsupported.<rule>` | The same for each rule or compiler that runs on fewer platforms than its language, such as `unsupported.cc_msvc`, and for each target that some builds skip on every platform, such as `unsupported.cuda_without_gpu`. |
 | `unsupported.tool_<tool>` | The same for each pinned tool with no release for this host. |
 | `unsupported.<family>.<tool>` | The same for each tool this host lacks, from the detected, enabled families. |
-| `dx.toml` | `warn` when `dx.toml` does not parse or its tool selection is not valid. |
+| `MODULE.bazel` | `warn` when the `dx` tags in `MODULE.bazel` are not valid. |
 | `workspace` | `warn` when dx cannot list the workspace root. |
 
 `ok` passes. `warn` does not fail. `error` fails, and its hint is the fix.
@@ -104,6 +104,6 @@ next: follow the hint of each failed check and run `dx status` again.
 | Code | Meaning |
 | --- | --- |
 | `0` | All checks pass. |
-| `1` | A check failed, or `--files` could not plan the files dx init owns, for example when `dx.toml` does not parse. |
+| `1` | A check failed, or `--files` could not plan the files dx init owns, for example when a `dx` tag in `MODULE.bazel` is not valid. |
 | `2` | Usage error. |
 | `3` | `--files` could not read a file it needs to plan the files dx init owns. |

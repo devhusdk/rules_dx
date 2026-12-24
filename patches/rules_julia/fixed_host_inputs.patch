@@ -1,5 +1,5 @@
 Upstream: held (periareon/rules_julia)
-Why: builds images with the environment of the action, a launcher in `/tmp` and one stack limit. The host's variables, `TMPDIR` and stack limit changed where objects lie in the heap, so one action wrote different images, and a cached one differed from a local one.
+Why: builds images with the environment of the action, a launcher in `/tmp` and one stack limit. The host's variables, `TMPDIR` and stack limit changed where objects lie in the heap, so one action wrote different images, and a cached one differed from a local one. Images store the real path of the launcher, so `TMPDIR`, which periareon/rules_julia#68 made its parent, is that only on a host where `/tmp` is not writable, and images built there can still differ
 --- a/julia/private/julia_common.bzl
 +++ b/julia/private/julia_common.bzl
 @@ -598,6 +598,18 @@
@@ -43,28 +43,35 @@ Why: builds images with the environment of the action, a launcher in `/tmp` and 
  
 --- a/julia/private/rules_julia_common.jl
 +++ b/julia/private/rules_julia_common.jl
-@@ -202,6 +202,9 @@
+@@ -197,6 +197,11 @@
  
  const ADDR_NO_RANDOMIZE = Culong(0x0040000)
  const LOCK_EX = Cint(2)
 +const RLIMIT_STACK = Cint(3)
++const W_OK = Cint(2)
++const X_OK = Cint(1)
 +# The default soft limit of Linux.
 +const STACK_BYTES = UInt64(8 << 20)
  
  # Collector flags for the re-run process, on Julia 1.13 and later. They make
  # every collection depend only on what the process allocated: one collector
-@@ -223,8 +226,8 @@
- # So it is named after the command line without the configuration: the same in
+@@ -219,7 +224,14 @@
  # every build of an action, also in two configurations of one build, and different
  # for actions with other command lines.
--launcher_path(key::UInt64) =
+ launcher_path(key::UInt64) =
 -    joinpath(tempdir(), "rules_julia_" * string(key; base = 16, pad = 16))
-+# It is always in `/tmp`: `TMPDIR` comes from the host and is not in the action key.
-+launcher_path(key::UInt64) = "/tmp/rules_julia_" * string(key; base = 16, pad = 16)
++    joinpath(launcher_parent("/tmp"), "rules_julia_" * string(key; base = 16, pad = 16))
++
++# The directory launchers are made in: `fixed`, although the host can name another
++# one in `TMPDIR`, because images store the path and the action key does not have
++# `TMPDIR`. A host where `fixed` is not writable gets its temporary directory, and
++# images that differ from those of other hosts.
++launcher_parent(fixed::String) =
++    ccall(:access, Cint, (Cstring, Cint), fixed, W_OK | X_OK) == 0 ? fixed : tempdir()
  
  # A command line without the configurations that Bazel names in output paths
  # (`bazel-out/<configuration>/bin`).
-@@ -400,6 +403,21 @@
+@@ -395,6 +407,21 @@
  end
  
  """
@@ -86,17 +93,18 @@ Why: builds images with the environment of the action, a launcher in `/tmp` and 
      fixed_heap_addresses!()
  
  On Linux, re-run the current process with address space randomization off,
-@@ -414,6 +432,9 @@
+@@ -409,6 +436,10 @@
  strings and lie in Bazel's output base, so the run is from `make_launcher`. The
  home directory is another, which Julia takes from the user's account when `HOME`
  is not set, so the run gets the one in the launcher.
 +The number of environment variables and the stack limit move the heap too. Both
 +come from the host as well, so the run gets only the variables the action
-+declares, which `RULES_JULIA_ENV` names, and `STACK_BYTES` of stack.
++declares, which `RULES_JULIA_ENV` names, and `STACK_BYTES` of stack. Its `TMPDIR`
++is the directory the launcher is in.
  Child processes, such as the one `Base.require` starts to precompile a
  package, inherit the address space and the installation. Their working directory
  is another one in the launcher, which the drivers change to first
-@@ -458,17 +479,19 @@
+@@ -453,17 +484,21 @@
      catch err
          err isa Union{Base.IOError,SystemError} || rethrow()
          error(
@@ -104,9 +112,10 @@ Why: builds images with the environment of the action, a launcher in `/tmp` and 
 -            "name, and this one cannot be used: $(sprint(showerror, err)). Make the " *
 -            "temporary directory writable, or remove what a killed build of another " *
 -            "user left there.",
-+            "Julia images are built from a directory in `/tmp` with a fixed name, and " *
-+            "this one cannot be used: $(sprint(showerror, err)). Make `/tmp` writable, " *
-+            "or remove what a killed build of another user left there.",
++            "Julia images are built from a directory with a fixed name in `/tmp`, or in " *
++            "`TMPDIR` if `/tmp` is not writable, and this one cannot be used: " *
++            "$(sprint(showerror, err)). Make one of the two writable, or remove what a " *
++            "killed build of another user left there.",
          )
      end
      status = try
@@ -116,6 +125,7 @@ Why: builds images with the environment of the action, a launcher in `/tmp` and 
 -        cmd = addenv(cmd, "HOME" => joinpath(launcher, "home"))
 +        env = Dict(String(name) => ENV[name] for name in split(ENV["RULES_JULIA_ENV"]))
 +        env["HOME"] = joinpath(launcher, "home")
++        env["TMPDIR"] = dirname(launcher)
 +        cmd = setenv(cmd, env; dir = cmd.dir)
 +        fixed_stack_limit!()
          process = run(ignorestatus(cmd))

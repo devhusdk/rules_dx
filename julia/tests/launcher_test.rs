@@ -98,6 +98,15 @@ mod tests {
     }
 
     #[test]
+    fn a_host_without_a_writable_tmp_builds_in_its_temporary_directory() {
+        let scratch = dx_test_scratch::tempdir("julia_launcher");
+        let temporary = fs::canonicalize(scratch.path()).expect("real path");
+        let host = temporary.to_string_lossy();
+        let seen = launcher_on("temporary", scratch.path(), "8192", &[("TMPDIR", &*host)]);
+        assert_eq!(seen, format!("{host}\n{host}\n"));
+    }
+
+    #[test]
     fn the_run_has_a_home_directory_in_the_launcher() {
         let scratch = dx_test_scratch::tempdir("julia_launcher");
         let seen = launcher("home", scratch.path());

@@ -30,6 +30,10 @@ elseif mode == "shared"
 elseif mode == "unusable"
     launcher_path(::UInt64) = joinpath(root, "missing", "launcher")
     fixed_heap_addresses!()
+elseif mode == "temporary"
+    launcher_path(::UInt64) = joinpath(launcher_parent(joinpath(root, "missing")), "launcher")
+    fixed_heap_addresses!()
+    foreach(println, (dirname(dirname(dirname(Sys.BINDIR))), dirname(tempname())))
 elseif mode == "home"
     fixed_heap_addresses!()
     println(homedir() == joinpath(dirname(dirname(Sys.BINDIR)), "home"))

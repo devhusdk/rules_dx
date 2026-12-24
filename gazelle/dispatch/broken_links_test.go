@@ -39,7 +39,7 @@ func TestGenerateStopsBeforeARuleGoesWithABrokenLink(t *testing.T) {
 		{"rule of another kind", "cc", `filegroup(name = "mine", srcs = ["a.cc"])`, "a.cc", missing, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := freshConfig(t)
+			c := freshConfig(t.TempDir())
 			dir := filepath.Join(c.RepoRoot, "pkg")
 			if err := os.MkdirAll(filepath.Join(dir, directory), 0o755); err != nil {
 				t.Fatal(err)

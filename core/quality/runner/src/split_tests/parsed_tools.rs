@@ -246,7 +246,7 @@ fn a_notebook_the_tool_cannot_read_fails_the_plan() {
     ] {
         let (_dir, root, request) = tool_request(tool, capability, text);
         let output = root.join("plan.json");
-        match plan(request.to_str().unwrap(), output.to_str().unwrap()) {
+        match plan(&request, output.to_str().unwrap()) {
             Err(error) => {
                 assert!(refused, "{} {capability}: {error}", tool.id);
                 assert!(
@@ -599,11 +599,7 @@ fn planning_refuses_a_bad_cfn_lint_config_when_no_template_reaches_the_tool() {
         entry["config"] = json!(mirror);
         entry["files"] = json!([{"mirror_rel": mirror, "exec": bound.to_str().unwrap()}]);
     });
-    let error = plan(
-        request.to_str().unwrap(),
-        root.join("plan.json").to_str().unwrap(),
-    )
-    .unwrap_err();
+    let error = plan(&request, root.join("plan.json").to_str().unwrap()).unwrap_err();
     assert!(
         error.contains("cfn_lint config key `bogus` is not allowed"),
         "{error}"

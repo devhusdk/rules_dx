@@ -200,6 +200,7 @@ func Rerun(t *testing.T, newLanguage func() language.Language, build string, ste
 		return strings.NewReplacer(",\n]", "]", ",\n}", "}", "\n", "", " ", "").Replace(bzl.FormatString(expr))
 	}
 	var merged *rule.File
+	var written string
 	for i, step := range steps {
 		WriteAll(t, dir, step.Write)
 		for _, name := range step.Remove {
@@ -211,10 +212,15 @@ func Rerun(t *testing.T, newLanguage func() language.Language, build string, ste
 			t.Fatalf("step %d: %q is not in\n%s", i, step.Replace, build)
 		}
 		build = strings.Replace(build, step.Replace, step.New, 1)
-		Write(t, dir, "BUILD.bazel", build)
-		args := Args(t, rel, nil, nil)
-		args.Config.RepoRoot, args.Config.RepoName, args.Dir = root, "demo_repo", dir
-		args.Config.Exts = map[string]any{}
+		if i == 0 || build != written {
+			Write(t, dir, "BUILD.bazel", build)
+			written = build
+		}
+		args := language.GenerateArgs{
+			Config: &config.Config{RepoRoot: root, RepoName: "demo_repo", ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]any{}},
+			Dir:    dir,
+			Rel:    rel,
+		}
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			t.Fatal(err)

@@ -1,6 +1,6 @@
 use super::{
     Outputs, config_stripped, different, is_mapped_at_execution, is_path_mapped, keep_pair,
-    link_input, run_each, same_output, staged_outputs, zip_entries,
+    link_input, run_each, same_output, short_base, staged_outputs, zip_entries,
 };
 use dx_os_sys_core::fs::is_link;
 use serde_json::json;
@@ -171,6 +171,18 @@ fn a_tree_differs_in_each_file_that_is_changed_missing_or_extra() {
         ["bazel/changed", "replayed/changed"].map(|name| dx_testing::read(&kept.join(name))),
         ["a", "b"]
     );
+}
+
+#[test]
+fn a_dropped_base_leaves_the_other_bases_of_the_process() {
+    let scratches = ["first", "second"].map(dx_test_scratch::tempdir);
+    let [first, second] = scratches
+        .each_ref()
+        .map(|scratch| short_base(scratch.path()).unwrap());
+    let kept = second.path().join("kept");
+    dx_testing::write(&kept, "kept");
+    drop(first);
+    assert_eq!(dx_testing::read(&kept), "kept");
 }
 
 #[test]

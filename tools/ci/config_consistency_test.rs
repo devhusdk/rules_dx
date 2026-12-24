@@ -6,8 +6,8 @@ mod tests {
     use configparser::ini::Ini;
     use dx_path::state::{LOCAL_DIR, PRESET};
     use dx_rc::{Line, load_rc};
-    use dx_testing::{read_runfiles, runfiles_root};
     use dx_shipped_configs::SHIPPED_CONFIGS;
+    use dx_testing::{read_runfiles, runfiles_root};
     use dx_tool_configs::{TOOL_CONFIGS, ToolConfig};
     use starlark_syntax as _;
     use std::{fs, path::Path};

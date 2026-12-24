@@ -364,8 +364,8 @@ fn a_file_staged_like_a_private_one_is_private_from_the_start() {
     fs::write(&source, "source\n").expect("source");
     chmod(&source, 0o600);
     let dest = scratch.path().join("dest");
-    let like = fs::metadata(&source).expect("metadata");
-    let staged = StagedFile::create_like(&dest, &like).expect("stage");
+    let like = fs::metadata(&source).expect("metadata").permissions();
+    let staged = StagedFile::create_with(&dest, &like).expect("stage");
     assert_eq!(mode_of(staged.path()), 0o600);
     assert!(staged.commit_new().expect("commit"));
     assert_eq!(mode_of(&dest), 0o600);

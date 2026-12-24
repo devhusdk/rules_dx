@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::fs::{self, File, Metadata};
+use std::fs::{self, File, Metadata, Permissions};
 use std::io::{self, Read, Write as _};
 use std::path::Path;
 
@@ -48,7 +48,7 @@ pub(crate) fn create(file: &Path, text: &str) -> io::Result<bool> {
 }
 
 pub(crate) fn create_like(file: &Path, text: &str, source: &Metadata) -> io::Result<bool> {
-    commit_text(StagedFile::create_like(file, source)?, text)
+    commit_text(StagedFile::create_with(file, &source.permissions())?, text)
 }
 
 fn commit_text(mut staged: StagedFile, text: &str) -> io::Result<bool> {
@@ -72,35 +72,37 @@ pub(crate) fn replace_private(
     after: &str,
     source: &Metadata,
 ) -> io::Result<bool> {
-    if !is_wider(&fs::metadata(file)?, source) {
+    let Some(narrowed) = narrowed(&fs::metadata(file)?, source) else {
         return replace(file, before, after);
-    }
+    };
     if !dx_atomic_fs::holds(file, before.as_bytes()) {
         return Ok(false);
     }
-    let mut staged = StagedFile::create_like(file, source)?;
+    let mut staged = StagedFile::create_with(file, &narrowed)?;
     staged.file_mut().write_all(after.as_bytes())?;
     staged.commit()?;
     Ok(true)
 }
 
 #[cfg(unix)]
-fn is_wider(file: &Metadata, source: &Metadata) -> bool {
+fn narrowed(file: &Metadata, source: &Metadata) -> Option<Permissions> {
     use std::os::unix::fs::PermissionsExt as _;
-    file.permissions().mode() & !source.permissions().mode() & 0o777 != 0
+    let mode = file.permissions().mode() & 0o777;
+    let shared = mode & source.permissions().mode();
+    (shared != mode).then(|| Permissions::from_mode(shared))
 }
 
 #[cfg(not(unix))]
-fn is_wider(_file: &Metadata, _source: &Metadata) -> bool {
-    false
+fn narrowed(_file: &Metadata, _source: &Metadata) -> Option<Permissions> {
+    None
 }
 
 pub(crate) fn copy(from: &Path, to: &Path) -> io::Result<Option<String>> {
     let source = File::open(from)?;
-    let like = source.metadata()?;
-    let mut staged = StagedFile::create_like(to, &like)?;
+    let permissions = source.metadata()?.permissions();
+    let mut staged = StagedFile::create_with(to, &permissions)?;
     let target = staged.file_mut();
-    target.set_permissions(like.permissions())?;
+    target.set_permissions(permissions)?;
     let digest = dx_digest::sha256_reader_hex(Tee { source, target })?;
     Ok(staged.commit_new()?.then_some(digest))
 }

@@ -1950,6 +1950,8 @@ mod unix {
             (0o600, 0o644, true, 0o600),
             (0o644, 0o600, false, 0o600),
             (0o644, 0o600, true, 0o600),
+            (0o444, 0o600, false, 0o400),
+            (0o444, 0o600, true, 0o400),
         ] {
             let case = format!("{source_mode:o} {copy_mode:o} changed={changed}");
             let fixture = Fixture::new();
@@ -1972,8 +1974,15 @@ mod unix {
             assert_eq!(after != before, changed, "{case}");
             assert_eq!(after.contains(new_setting), changed, "{case}");
             assert!(after.ends_with(SLOT_BAZELRC), "{case}");
-            let mode = fs::metadata(&copy).expect("copy").permissions().mode() & 0o777;
-            assert_eq!(mode, expected, "{case}");
+            let mode_of = || fs::metadata(&copy).expect("copy").permissions().mode() & 0o777;
+            assert_eq!(mode_of(), expected, "{case}");
+            let later_setting = "startup --max_idle_secs=7";
+            *host.slot_rc.lock().expect("slot rc") = vec![later_setting.to_owned()];
+            let _later = ops::add(&pool, &host, &me, &existing("feature/a")).expect("later");
+            let later = fs::read_to_string(&copy).expect("refreshed again");
+            assert!(later.contains(later_setting), "{case}");
+            assert!(later.ends_with(SLOT_BAZELRC), "{case}");
+            assert_eq!(mode_of(), expected, "{case} later");
         }
     }
 

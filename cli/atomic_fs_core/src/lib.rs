@@ -88,10 +88,10 @@ impl StagedFile {
     }
 
     #[inline]
-    pub fn create_like(dest: &Path, source: &fs::Metadata) -> io::Result<Self> {
+    pub fn create_with(dest: &Path, permissions: &fs::Permissions) -> io::Result<Self> {
         Ok(Self {
             dest: dest.to_owned(),
-            staging: staging_with(dest, &|path| open_staging_like(path, source))?,
+            staging: staging_with(dest, &|path| open_staging_with(path, permissions))?,
         })
     }
 
@@ -143,13 +143,13 @@ pub(crate) fn create_dirs(dir: &Path) -> io::Result<()> {
 }
 
 #[cfg(unix)]
-fn open_staging_like(path: &Path, source: &fs::Metadata) -> io::Result<File> {
+fn open_staging_with(path: &Path, permissions: &fs::Permissions) -> io::Result<File> {
     use std::os::unix::fs::PermissionsExt as _;
-    open_staging(path, source.permissions().mode() & 0o777)
+    open_staging(path, permissions.mode() & 0o777)
 }
 
 #[cfg(not(unix))]
-fn open_staging_like(path: &Path, _source: &fs::Metadata) -> io::Result<File> {
+fn open_staging_with(path: &Path, _permissions: &fs::Permissions) -> io::Result<File> {
     open_staging(path, 0o600)
 }
 

@@ -51,8 +51,7 @@ the host needs only `bash`.
 
 ### Warnings
 
-Warnings fail the build by default. Each rule adds the upstream
-`treat_warnings_as_errors` feature to `features`. On one target, set
+Warnings fail the build by default. On one target, set
 `warnings_as_errors = False` to allow warnings, or `True` to always fail on
 them. To allow warnings in the whole repository, add this line to `.bazelrc`,
 the file of Bazel flags at the root of your repository:

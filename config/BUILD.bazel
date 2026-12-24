@@ -37,6 +37,11 @@ config_setting(
     flag_values = {":warnings_as_errors": "true"},
 )
 
+config_setting(
+    name = "warnings_as_errors_off",
+    flag_values = {":warnings_as_errors": "false"},
+)
+
 cross_tests_flag(name = "cross_tests")
 
 cross_tests_flag(name = "python_bundles")
@@ -192,16 +197,6 @@ alias(
 alias(
     name = "clippy_flag",
     actual = "@rules_rust//rust/settings:clippy_flag",
-)
-
-alias(
-    name = "extra_rustc_flags",
-    actual = "@rules_rust//rust/settings:extra_rustc_flags",
-)
-
-alias(
-    name = "extra_exec_rustc_flags",
-    actual = "@rules_rust//rust/settings:extra_exec_rustc_flags",
 )
 
 alias(

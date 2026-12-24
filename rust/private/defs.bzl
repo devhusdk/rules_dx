@@ -279,10 +279,11 @@ def rust_build_script(name, allow_unsafe_code = False, **kwargs):
     features = list(kwargs.pop("features", []))
     features += [f for f in _NO_COVERAGE_FEATURES if f not in features]
     rust_target_lint(name + "_", kwargs | {"target_compatible_with": None})
+    kwargs, rustc_flags = dx_warnings_as_errors(with_lint_hosts(name, kwargs), ["-Dwarnings"])
     _cargo_build_script(
         name = name,
         features = features,
-        **with_lint_hosts(name, kwargs),
+        **dx_append_flags(kwargs, "rustc_flags", rustc_flags),
     )
 
 def _with_linkopts(name, kwargs, testonly = None):

@@ -1,4 +1,4 @@
-load("@rules_dotnet//dotnet:defs.bzl", upstream_fsharp_library = "fsharp_library")
+load("@rules_dotnet//dotnet:defs.bzl", upstream_fsharp_binary = "fsharp_binary", upstream_fsharp_library = "fsharp_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
 load("//fsharp:defs.bzl", "fsharp_binary", "fsharp_library", "fsharp_test")
@@ -102,6 +102,7 @@ rid_tests(
     name = "rid_test",
     srcs = ["Hello.fs"],
     binary = fsharp_binary,
+    upstream_binary = upstream_fsharp_binary,
     deps = [
         ":greet",
         "@nuget//fsharp.core",

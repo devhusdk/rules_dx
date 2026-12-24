@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_javascript_biome_below_config_lint
+capability LINT
+stages 1
+stage biome classes=javascript sources=core/quality/testdata/biome_cfg/below.js,matrix/outside.js
+completed_rounds 1
+convergence STABLE
+initial 2
+initial WARNING biome lint/suspicious/noDebugger core/quality/testdata/biome_cfg/below.js 0 8 fixable=false "This is an unexpected use of the debugger statement."
+initial WARNING biome lint/suspicious/noDebugger matrix/outside.js 0 8 fixable=false "This is an unexpected use of the debugger statement."
+terminal 2
+terminal WARNING biome lint/suspicious/noDebugger core/quality/testdata/biome_cfg/below.js 0 8 fixable=false "This is an unexpected use of the debugger statement."
+terminal WARNING biome lint/suspicious/noDebugger matrix/outside.js 0 8 fixable=false "This is an unexpected use of the debugger statement."
+replacements 0

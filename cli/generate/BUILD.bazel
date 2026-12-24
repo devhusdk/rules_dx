@@ -19,7 +19,7 @@ rust_library(
     srcs = [":tool_configs_gen"],
     crate_name = "dx_tool_configs",
     crate_root = ":tool_configs_gen",
-    visibility = VIS_CLI + VIS_QUALITY + ["//tools/ci:__pkg__"],
+    visibility = VIS_CLI + VIS_QUALITY,
 )
 
 shipped_configs_gen(

@@ -577,6 +577,12 @@ fn dx_snapshot(workspace: &Path) -> Result<BTreeMap<String, Vec<u8>>, DxError> {
     let bases = dx_generate::bases_dir();
     let snapshot = || -> io::Result<BTreeMap<String, Vec<u8>>> {
         let mut files = BTreeMap::new();
+        for entry in TOOL_CONFIGS.iter().flat_map(|config| config.shipped) {
+            let path = format!("{bases}/{}", entry.0);
+            if let Some(bytes) = read_if_exists(&workspace.join(&path))? {
+                let _new = files.insert(path, bytes);
+            }
+        }
         for dir in paths_in(&workspace.join(&bases))? {
             for path in paths_in(&dir)? {
                 let (Some(tool), Some(name)) = (dir.file_name(), path.file_name()) else {

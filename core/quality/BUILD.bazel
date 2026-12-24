@@ -4,7 +4,6 @@ load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":fixtures.bzl", "real_source_target")
 load(":hosted_env.bzl", "HOSTED_ENV")
-load(":native_config.bzl", "dx_tool_config")
 load(":unsupported_rs.bzl", "unsupported_rs")
 
 package(default_visibility = ["//:__subpackages__"])
@@ -66,13 +65,6 @@ rust_library(
         "//cli/exec_adopt:__pkg__",
         "//cli/exec_reports:__pkg__",
     ],
-)
-
-dx_tool_config(
-    name = "corpus_vale_config",
-    src = "//:.vale.ini",
-    data = ["//core/quality/configs/vale:dx_styles"],
-    tool = "vale",
 )
 
 real_source_target(

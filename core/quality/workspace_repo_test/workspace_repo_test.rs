@@ -43,7 +43,7 @@ def dx_generated_policy(name, **_kwargs):
         vale: &'static [&'static str],
     }
 
-    const STEPS: [Step; 9] = [
+    const STEPS: [Step; 10] = [
         Step {
             configs: ".vale.ini,ruff.toml",
             edits: &[
@@ -131,6 +131,26 @@ def dx_generated_policy(name, **_kwargs):
             ruff: Ok(&["@cfg/base.toml", "ruff.toml"]),
             vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
         },
+        Step {
+            configs: ".vale.ini,docs/.vale.ini,ruff.toml",
+            edits: &[
+                (
+                    ".vale.ini",
+                    "StylesPath = .cache/dx/config/vale/styles\n[*]\nDx.Filler = NO\n",
+                ),
+                ("docs/.vale.ini", "StylesPath = no\n"),
+            ],
+            name: "a config on the shipped vale styles, and one in a folder that vale does not read",
+            nested: &[],
+            ruff: Ok(&["@cfg/base.toml", "ruff.toml"]),
+            vale: &[
+                ".cache/dx/config/vale/styles/.vale-config/base.ini",
+                ".cache/dx/config/vale/styles/Dx/Filler.yml",
+                ".cache/dx/config/vale/styles/Dx/Markers.yml",
+                ".cache/dx/config/vale/styles/Dx/Placeholders.yml",
+                ".vale.ini",
+            ],
+        },
     ];
 
     #[track_caller]
@@ -184,8 +204,12 @@ def dx_generated_policy(name, **_kwargs):
         for source in dx_testing::env_rootpaths("DX_WORKSPACE_REPO_SOURCES") {
             let text = dx_testing::must(fs::read_to_string(source.resolve()), source.as_str());
             case.write(source.as_str(), &text);
-            let package = source.parent().expect("a source inside a package");
-            case.write(package.join("BUILD.bazel").as_str(), "");
+            let folder = source.parent().expect("a source inside a package");
+            let package = folder
+                .as_str()
+                .split_once("/styles/")
+                .map_or(folder.as_str(), |(package, _)| package);
+            case.write(format!("{package}/BUILD.bazel"), "");
         }
         case.write("core/BUILD.bazel", "");
         case.write("core/defs.bzl", CORE_DEFS);

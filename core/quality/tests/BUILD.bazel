@@ -110,7 +110,7 @@ policy_subject(
 
 dx_generated_policy(
     name = "fixture_generated_policy",
-    configs = ["//core/quality:corpus_vale_config"],
+    configs = ["//core/quality/testdata:vale_cfg"],
     defaults = False,
     families = {"python": {"lint": ["lint-a"]}},
     visibility = ["//tools/testing:__pkg__"],

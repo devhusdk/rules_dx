@@ -49,7 +49,7 @@ To skip a check for one target, add the tag `no-lint`, `no-format` or `no-typech
 Some tools have limits on what your config may say:
 
 - `ruff` resolves `src`, `exclude` and `per-file-ignores` against the directory of the config file.
-- The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, and the `StylesPath` of a root `.vale.ini`, must be inside the repo. `ruff.toml` and `biome.json` may also name their base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
+- The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, and the `StylesPath` of a `.vale.ini`, must be inside the repo. They may also name the base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
 - `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `proto_library`.
 - The `regal` config may not set `capabilities.from.url`, or use YAML merge keys or tags. `capabilities.from.file` must be a relative path without `..`. You can also pin `capabilities.from.engine` and `version`.
 - `sqlfluff` ignores inline `noqa` comments.
@@ -403,4 +403,4 @@ flatbuffers_conform_test(
 | `latexindent` | Format LaTeX | |
 | `chktex` | Lint LaTeX | |
 
-In the shipped `vale` config, findings of the `Dx` style are errors and the others are warnings. The `Dx` style reports markers such as `TODO`, placeholders and filler words.
+In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO`, placeholders and filler words.

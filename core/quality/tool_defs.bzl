@@ -20,6 +20,10 @@ def config(
         config_dir = "",
         comment = "",
         extend_base = "",
+        base_file = "",
+        base_files = [],
+        root_name = "",
+        root_only = False,
         root_key = "",
         pyproject_table = "",
         references = [],
@@ -34,14 +38,18 @@ def config(
         suppressions = [],
         suppression_extensions = [],
         rule_keys = []):
-    """Returns a tool's config metadata."""
+    """Returns a tool's config metadata; base_file and the base_files it needs are paths in the tool's shipped config folder, and root_only is for a tool that reads one config per run."""
     if binds_base == None:
         binds_base = ships_config and kind == "file"
     if binds_base and (kind != "file" or not ships_config):
         fail("config: binds_base needs a ships_config tool of kind file")
     if extend_base and not binds_base:
         fail("config: extend_base needs a tool with a base")
+    if base_files and not base_file:
+        fail("config: base_files needs a base_file")
     return struct(
+        base_file = base_file,
+        base_files = base_files,
         comment = comment,
         ext = ext,
         extend_base = extend_base,
@@ -53,6 +61,8 @@ def config(
         pyproject_table = pyproject_table,
         references = references,
         root_key = root_key,
+        root_name = root_name,
+        root_only = root_only,
         rule_keys = rule_keys,
         stage_native = stage_native,
         suffixes = suffixes,

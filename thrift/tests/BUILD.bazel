@@ -178,6 +178,7 @@ rust_test(
         ":base_rs",
         ":shapes_rs",
         ":track_rs",
+        "//thrift/tests/fixtures/same:same_rs",
     ],
 )
 

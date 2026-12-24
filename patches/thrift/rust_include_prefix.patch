@@ -1,5 +1,5 @@
 Upstream: held (apache/thrift)
-Why: Adds the option `rs:include_prefix:FILE=PREFIX`, so the Rust code of a schema imports the module of the included FILE from another crate. Each `thrift_rust_library` compiles only its own schemas, so the crates of two schemas share the types of a schema both include.
+Why: Adds the option `rs:include_prefix:FILE=PREFIX`, so the Rust code of a schema names the types of the included FILE by their full path in another crate. Each `thrift_rust_library` compiles only its own schemas, so the crates of two schemas share the types of a schema both include. The full path also keeps schemas of one file name apart.
 --- a/compiler/cpp/src/thrift/generate/t_rs_generator.cc
 +++ b/compiler/cpp/src/thrift/generate/t_rs_generator.cc
 @@ -45,6 +45,7 @@
@@ -26,85 +26,93 @@ Why: Adds the option `rs:include_prefix:FILE=PREFIX`, so the Rust code of a sche
        } else {
          throw "unknown option rs:" + iter->first;
        }
-@@ -107,6 +117,13 @@
+@@ -107,6 +117,18 @@
    // Use --gen rs:crate_prefix=super when generated files are in a submodule.
    string crate_prefix_;
  
-+  // Rust path prefixes for the imports of single files, by the absolute path of the file.
++  // Rust path prefixes for the code of single files, by the absolute path of the file.
 +  // Use --gen rs:include_prefix:FILE=PREFIX when the code of FILE is in another crate.
 +  map<string, string> include_prefixes_;
 +
-+  // Returns the path of the module that holds the module generated for a program.
-+  string rust_parent_module(const t_program* program);
++  // Returns the full path of the module generated for a program, with a trailing "::", if the
++  // program has an include_prefix, and "" otherwise. Such a program is not imported by name,
++  // because it can have the name of this program or of another include.
++  string rust_prefixed_module(const t_program* program);
++
++  // Returns the path of the module generated for a program, relative to the generated code.
++  string rust_namespace(const t_program* program);
 +
    // File to which generated code is written.
    ofstream_with_content_based_conditional_update f_gen_;
  
-@@ -604,14 +621,14 @@
-   // Basically, I have to find the closure of all the services and include their modules at the
-   // top-level
- 
--  set<pair<string, string>> referenced_modules; // set<module, namespace>
-+  set<pair<string, string>> referenced_modules; // set<module, parent module>
- 
-   // first, start by adding explicit thrift includes
+@@ -610,8 +632,10 @@
    const vector<t_program*> includes = get_program()->get_includes();
    vector<t_program*>::const_iterator includes_iter;
    for (includes_iter = includes.begin(); includes_iter != includes.end(); ++includes_iter) {
-     referenced_modules.insert(
+-    referenced_modules.insert(
 -        std::make_pair((*includes_iter)->get_name(), (*includes_iter)->get_namespace("rs")));
-+        std::make_pair((*includes_iter)->get_name(), rust_parent_module(*includes_iter)));
++    if (rust_prefixed_module(*includes_iter).empty()) {
++      referenced_modules.insert(
++          std::make_pair((*includes_iter)->get_name(), (*includes_iter)->get_namespace("rs")));
++    }
    }
  
    // next, recursively iterate through all the services and add the names of any programs they
-@@ -627,17 +644,8 @@
-     set<pair<string, string>>::iterator module_iter;
-     for (module_iter = referenced_modules.begin(); module_iter != referenced_modules.end();
-          ++module_iter) {
--      string module_name((*module_iter).first);
--
--      string module_namespace((*module_iter).second);
--      string_replace(module_namespace, ".", "::");
--
--      if (module_namespace.empty()) {
--        f_gen_ << "use " << crate_prefix_ << "::" << rust_snake_case(module_name) << ";" << '\n';
--      } else {
--        f_gen_ << "use " << crate_prefix_ << "::" << module_namespace << "::"
--               << rust_snake_case(module_name) << ";" << '\n';
--      }
-+      f_gen_ << "use " << (*module_iter).second << "::" << rust_snake_case((*module_iter).first)
-+             << ";" << '\n';
-     }
-     f_gen_ << '\n';
-   }
-@@ -650,12 +658,20 @@
+@@ -648,7 +672,8 @@
+     set<pair<string, string>>& referenced_modules) {
+   t_service* extends = tservice->get_extends();
    if (extends) {
-     if (extends->get_program() != get_program()) {
+-    if (extends->get_program() != get_program()) {
++    if (extends->get_program() != get_program()
++        && rust_prefixed_module(extends->get_program()).empty()) {
        referenced_modules.insert(std::make_pair(extends->get_program()->get_name(),
--                                               extends->get_program()->get_namespace("rs")));
-+                                               rust_parent_module(extends->get_program())));
+                                                extends->get_program()->get_namespace("rs")));
      }
-     compute_service_referenced_modules(extends, referenced_modules);
-   }
+@@ -3247,19 +3272,30 @@
  }
  
-+string t_rs_generator::rust_parent_module(const t_program* program) {
-+  const map<string, string>::const_iterator prefix = include_prefixes_.find(program->get_path());
-+  const string crate = prefix == include_prefixes_.end() ? crate_prefix_ : prefix->second;
-+  string module_namespace = program->get_namespace("rs");
-+  string_replace(module_namespace, ".", "::");
-+  return module_namespace.empty() ? crate : crate + "::" + module_namespace;
+ string t_rs_generator::rust_namespace(t_service* tservice) {
+-  if (tservice->get_program()->get_name() != get_program()->get_name()) {
+-    return rust_snake_case(tservice->get_program()->get_name()) + "::";
+-  } else {
+-    return "";
+-  }
++  return rust_namespace(tservice->get_program());
+ }
+ 
+ string t_rs_generator::rust_namespace(t_type* ttype) {
+-  if (ttype->get_program()->get_name() != get_program()->get_name()) {
+-    return rust_snake_case(ttype->get_program()->get_name()) + "::";
+-  } else {
++  return rust_namespace(ttype->get_program());
 +}
 +
- void t_rs_generator::close_generator() {
-   f_gen_.close();
++string t_rs_generator::rust_namespace(const t_program* program) {
++  const string prefixed_module = rust_prefixed_module(program);
++  if (!prefixed_module.empty() || program->get_name() == get_program()->get_name()) {
++    return prefixed_module;
++  }
++  return rust_snake_case(program->get_name()) + "::";
++}
++
++string t_rs_generator::rust_prefixed_module(const t_program* program) {
++  const map<string, string>::const_iterator prefix = include_prefixes_.find(program->get_path());
++  if (prefix == include_prefixes_.end()) {
+     return "";
+   }
++  string module_namespace = program->get_namespace("rs");
++  string_replace(module_namespace, ".", "::");
++  return prefix->second + "::" + (module_namespace.empty() ? "" : module_namespace + "::")
++         + rust_snake_case(program->get_name()) + "::";
  }
-@@ -3418,4 +3434,7 @@
+ 
+ bool t_rs_generator::is_reserved(const string& name) {
+@@ -3418,4 +3454,7 @@
      "Rust",
      "    crate_prefix=p:  Rust path prefix for cross-file imports (default: crate).\n"
      "                     Use 'super' when generated files are in a submodule.\n"
 +    "    include_prefix:FILE=p:\n"
-+    "                     Rust path prefix for imports of FILE, instead of crate_prefix.\n"
++    "                     Rust path prefix for the types of FILE, instead of an import.\n"
 +    "                     Use '::name' when the code of FILE is in the crate 'name'.\n"
  )
 --- a/compiler/cpp/src/thrift/main.h

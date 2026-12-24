@@ -122,7 +122,7 @@ def _rust_srcs_impl(ctx):
         args.add("--own", src.short_path)
     for dep in crates:
         for path in dep.schemas:
-            args.add("--provide", path + "=" + dep.crate_name)
+            args.add("--provide", path + "=" + dep.name)
     ctx.actions.run(
         executable = ctx.executable._capnpc_rust_dx,
         toolchain = None,

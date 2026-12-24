@@ -5,6 +5,10 @@ mod tests {
     use chain_rs::b_generated::dx::chain::B;
     use chain_rs::c_generated::dx::chain::{C, CArgs, root_as_c};
     use flatbuffers::FlatBufferBuilder;
+    use same_a::dx::same::a::Point as IncludedPoint;
+    use same_b::dx::same::b::Size;
+    use same_rs::common_generated::dx::same::{Pair, Point as OwnPoint};
+    use same_rs::user_generated::dx::same::{User, UserArgs, root_as_user};
     use shapes_rs::dx::api::{Shape, ShapeArgs, root_as_shape};
     use track_rs::dx::track::{Detail, Track, TrackArgs, root_as_track};
 
@@ -54,5 +58,20 @@ mod tests {
         builder.finish(c_offset, None);
         let c = root_as_c(builder.finished_data()).expect("c");
         assert_eq!(c.b().expect("b").a().x(), 7);
+    }
+
+    #[test]
+    fn schemas_and_crates_of_one_name_stay_apart() {
+        let args = UserArgs {
+            point: Some(&IncludedPoint::new(1)),
+            size: Some(&Size::new(2)),
+        };
+        let mut builder = FlatBufferBuilder::new();
+        let user_offset = User::create(&mut builder, &args);
+        builder.finish(user_offset, None);
+        let user = root_as_user(builder.finished_data()).expect("user");
+        let pair = Pair::new(&OwnPoint::new(3), user.point().expect("point"));
+        assert_eq!((pair.own().y(), pair.included().x()), (3, 1));
+        assert_eq!(user.size().expect("size").w(), 2);
     }
 }

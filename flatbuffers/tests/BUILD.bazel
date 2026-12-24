@@ -328,6 +328,10 @@ rust_test(
 rust_test(
     name = "rust_shared_types_test",
     srcs = ["rs_shared_types_test.rs"],
+    aliases = {
+        "//flatbuffers/tests/fixtures/same/a/v1:v1_rust": "same_a",
+        "//flatbuffers/tests/fixtures/same/b/v1:v1_rust": "same_b",
+    },
     deps = [
         ":base_rs",
         ":chain_a_rs",
@@ -335,6 +339,9 @@ rust_test(
         ":shapes_rs",
         ":track_rs",
         "//flatbuffers:runtime_rust",
+        "//flatbuffers/tests/fixtures/same:same_rs",
+        "//flatbuffers/tests/fixtures/same/a/v1:v1_rust",
+        "//flatbuffers/tests/fixtures/same/b/v1:v1_rust",
     ],
 )
 

@@ -2,9 +2,15 @@ use std::io::{BufRead as _, BufReader, Read as _, Seek as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Condvar, Mutex};
 
+use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+use rustls::{ServerConfig, ServerConnection, StreamOwned};
+
 use super::*;
 
 const CA: &str = include_str!("../testdata/ca.pem");
+const SERVER_CA: &str = include_str!("../testdata/server_ca.pem");
+const SERVER_CERT: &[u8] = include_bytes!("../testdata/server.der");
+const SERVER_KEY: &[u8] = include_bytes!("../testdata/server_key.der");
 
 #[derive(Clone)]
 enum Reply {
@@ -434,6 +440,70 @@ fn the_ca_bundle_replaces_the_os_trust_store() {
         root_certs(&no_env),
         Ok(RootCerts::PlatformVerifier)
     ));
+}
+
+fn start_tls() -> String {
+    let server_config = ServerConfig::builder_with_provider(Arc::new(ring_provider::provider()))
+        .with_safe_default_protocol_versions()
+        .expect("protocol versions")
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![CertificateDer::from(SERVER_CERT)],
+            PrivatePkcs8KeyDer::from(SERVER_KEY).into(),
+        )
+        .expect("server configuration");
+    let config = Arc::new(server_config);
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let url = format!("https://{}/a", listener.local_addr().expect("address"));
+    let _unused = thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { return };
+            let connection = ServerConnection::new(Arc::clone(&config)).expect("server connection");
+            let _unused = thread::spawn(move || answer_tls(StreamOwned::new(connection, stream)));
+        }
+    });
+    url
+}
+
+fn answer_tls(stream: StreamOwned<ServerConnection, TcpStream>) {
+    let mut reader = BufReader::new(stream);
+    let mut line = String::new();
+    while line != "\r\n" {
+        line.clear();
+        if !matches!(reader.read_line(&mut line), Ok(1..)) {
+            return;
+        }
+    }
+    let mut tls = reader.into_inner();
+    let _unused = tls
+        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nalpha")
+        .and_then(|()| {
+            tls.conn.send_close_notify();
+            tls.flush()
+        });
+}
+
+fn get_trusting(url: &str, ca: &str) -> Result<Vec<u8>, Error> {
+    let dir = dx_test_scratch::tempdir("dx-http-");
+    let path = dir.path().join("ca.pem");
+    fs::write(&path, ca).expect("write");
+    Client::with_env(once(), bundle_env(&path))
+        .expect("client")
+        .bytes(url, &[], 1024)
+}
+
+#[test]
+fn a_server_with_a_certificate_from_the_ca_bundle_is_trusted() {
+    assert_eq!(get_trusting(&start_tls(), SERVER_CA), Ok(b"alpha".to_vec()));
+}
+
+#[test]
+fn a_server_with_a_certificate_from_another_ca_is_rejected() {
+    let error = get_trusting(&start_tls(), CA).expect_err("an untrusted CA");
+    assert!(
+        matches!(&error, Error::Transport { message, .. } if message.contains("UnknownIssuer")),
+        "{error}"
+    );
 }
 
 #[test]

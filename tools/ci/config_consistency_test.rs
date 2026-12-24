@@ -6,6 +6,7 @@ mod tests {
     use configparser::ini::Ini;
     use dx_path::state::{LOCAL_DIR, PRESET};
     use dx_rc::{Line, load_rc};
+    use dx_shipped_configs::SHIPPED_CONFIGS;
     use dx_testing::{read_runfiles, runfiles_root};
     use dx_tool_configs::{TOOL_CONFIGS, ToolConfig};
     use starlark_syntax as _;
@@ -279,11 +280,24 @@ mod tests {
             .collect()
     }
 
+    fn shipped_text(tool: &ToolConfig) -> String {
+        if tool.shipped.is_empty() {
+            let suffix = tool.suffixes.first().expect("a config suffix");
+            return read_runfiles(&format!("core/quality/configs/{}/config{suffix}", tool.id));
+        }
+        SHIPPED_CONFIGS
+            .iter()
+            .find(|config| config.0 == tool.shipped)
+            .unwrap_or_else(|| panic!("no shipped config {}", tool.shipped))
+            .1
+            .to_owned()
+    }
+
     #[test]
     fn root_configs_differ_from_the_shipped_ones() {
         let root = runfiles_root();
         let mut compared = 0_usize;
-        for tool in TOOL_CONFIGS.iter().filter(|tool| !tool.shipped.is_empty()) {
+        for tool in TOOL_CONFIGS.iter().filter(|tool| tool.ships_config) {
             for file in tool.files {
                 let Ok(text) = fs::read_to_string(root.join(file)) else {
                     continue;
@@ -291,7 +305,7 @@ mod tests {
                 compared = compared.saturating_add(1);
                 assert_ne!(
                     settings(tool, &text),
-                    settings(tool, tool.shipped),
+                    settings(tool, &shipped_text(tool)),
                     "{file} repeats the config rules_dx ships for {}; delete it",
                     tool.id
                 );

@@ -24,6 +24,7 @@ Commit `.dx/bazelrc` too. It lists your config files, so Bazel uses the same one
 - To go back, delete the file and run dx.
 - When you already have a config for the tool, such as `.ruff.toml` or `biome.jsonc`, dx writes none.
 - After a fresh clone, run dx once so that plain tools and your editor find the config. Bazel needs no dx run.
+- Plain ruff and your editor take the Python version from `requires-python` in `pyproject.toml`. `dx check` does not. Set `target-version` in `ruff.toml` to use one version everywhere.
 - A service that never runs dx, such as a review bot, cannot read a committed file that extends `.cache/dx/config/`.
 
 ### Config in a subfolder

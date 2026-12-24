@@ -103,14 +103,14 @@ def native_config_unit_tests(name):
                 "'.js', '.mjs', '.cjs', got cfg/eslint.config.json",
             ),
             expect_equal(
-                "native_config_error rejects biome.jsonc",
+                "native_config_error rejects biome.yaml",
                 native_config_error(
                     "biome",
-                    "cfg/biome.jsonc",
+                    "cfg/biome.yaml",
                     True,
                     [],
                 ),
-                "native_config (biome): src must end in '.json', got cfg/biome.jsonc",
+                "native_config (biome): src must end in one of '.json', '.jsonc', got cfg/biome.yaml",
             ),
             expect_equal(
                 "native_config_error accepts a checked-in config",

@@ -33,8 +33,9 @@ def config(
         init_order = 0,
         suppressions = [],
         suppression_extensions = [],
-        rule_keys = []):
-    """Returns a tool's config metadata."""
+        rule_keys = [],
+        lists_findings = False):
+    """Returns a tool's config metadata; lists_findings marks a config that quotes the text its tool reports, so the tool never checks it."""
     if binds_base == None:
         binds_base = ships_config and kind == "file"
     if binds_base and (kind != "file" or not ships_config):
@@ -50,6 +51,7 @@ def config(
         files = files,
         init_order = init_order,
         kind = kind,
+        lists_findings = lists_findings,
         pyproject_table = pyproject_table,
         references = references,
         root_key = root_key,

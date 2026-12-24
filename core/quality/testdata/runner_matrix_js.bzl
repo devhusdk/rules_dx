@@ -40,6 +40,28 @@ JS_CASES = [
         config_tools = ["biome"],
         config_files = [":biome_narrow/biome.json"],
     ),
+] + [
+    matrix_case(
+        name = "matrix_javascript_biome_below_config_" + capability,
+        capability = capability,
+        tool = "biome",
+        binary = BIOME_BINARY,
+        source_class = "javascript",
+        generated = {
+            "core/quality/testdata/biome_cfg/below.js": "debugger\n",
+            "matrix/outside.js": "debugger\n",
+        },
+        platforms = ["linux_x86_64"],
+        toolfile_tools = ["biome", "biome"],
+        toolfile_srcs = [
+            ":biome_cfg/biome.json",
+            "//core/quality/configs/biome:config.json",
+        ],
+        config_tools = ["biome"],
+        config_files = [":biome_cfg/biome.json"],
+    )
+    for capability in ["format", "lint"]
+] + [
     matrix_case(
         name = "matrix_javascript_eslint_pass",
         capability = "lint",

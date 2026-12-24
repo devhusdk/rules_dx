@@ -539,6 +539,7 @@ TOOLS = [
             ext = "toml",
             comment = "#",
             ships_config = True,
+            lists_findings = True,
         ),
         severity = severity(default = "warning"),
         support = [

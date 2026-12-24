@@ -1,6 +1,6 @@
 load("@dx_crates//dx_generate:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:defs.bzl", "rust_library")
+load("//cli:rust.bzl", "rust_library")
 load("//core/quality:tools_gen.bzl", "config_tools_gen", "shipped_configs_gen")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")

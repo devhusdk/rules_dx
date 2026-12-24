@@ -9,6 +9,8 @@ poll=${DX_DISK_WATCH_POLL_SECONDS:-15}
 floor_gb=${DX_DISK_WATCH_FLOOR_GB:-3}
 meminfo=${DX_DISK_WATCH_MEMINFO:-/proc/meminfo}
 mem_floor_mb=${DX_DISK_WATCH_MEM_FLOOR_MB:-1536}
+mem_stop_mb=${DX_DISK_WATCH_MEM_STOP_MB:-640}
+swap_stop_mb=${DX_DISK_WATCH_SWAP_STOP_MB:-64}
 pressure=${DX_DISK_WATCH_PRESSURE:-/proc/pressure}
 proc_root=${DX_DISK_WATCH_PROC:-/proc}
 ticks=${DX_DISK_WATCH_TICKS-}
@@ -64,14 +66,19 @@ nap_once() {
   fi
 }
 
-available_mb() {
+memory_mb() {
   if [[ -r ${meminfo} ]]; then
-    awk '/^MemAvailable:/ { print int($2 / 1024) }' "${meminfo}"
+    awk '/^MemAvailable:/ { avail = int($2 / 1024) } /^SwapFree:/ { swap = int($2 / 1024) } END { print avail, swap + 0 }' "${meminfo}"
   fi
 }
 
+stop() {
+  trap '' TERM
+  kill -TERM -- "-$1" 2> /dev/null || true
+}
+
 watch() {
-  local last=${SECONDS} nap="" free_kb avail_mb low_at=""
+  local last=${SECONDS} nap="" free_kb memory avail_mb swap_mb low_at="" exhausted=0
   trap 'kill "${nap}" 2> /dev/null; exit 0' TERM
   while true; do
     nap_once &
@@ -82,14 +89,24 @@ watch() {
     if ((free_kb < floor_gb * 1024 * 1024)); then
       report "less than ${floor_gb} GB free, stopping the command so the runner can still write its log"
       echo "::error::less than ${floor_gb} GB of disk left; see the disk watch lines for what grew"
-      trap '' TERM
-      kill -TERM -- "-$1" 2> /dev/null || true
+      stop "$1"
       if [[ ${#found[@]} -gt 0 ]]; then
         timeout 30 du -xsh "${found[@]}" 2> /dev/null || true
       fi
       return
     fi
-    avail_mb=$(available_mb)
+    memory=$(memory_mb)
+    read -r avail_mb swap_mb <<< "${memory}"
+    if [[ -n ${avail_mb} ]] && ((avail_mb < mem_stop_mb && swap_mb < swap_stop_mb)); then
+      exhausted=$((exhausted + 1))
+    else
+      exhausted=0
+    fi
+    if ((exhausted == 2)); then
+      echo "::error::less than ${mem_stop_mb} MB of memory and no swap left, stopping the command so the runner can still write its log; see the disk watch lines for the largest processes"
+      stop "$1"
+      return
+    fi
     if [[ -n ${avail_mb} ]] && ((avail_mb < mem_floor_mb)) && [[ -z ${low_at} || $((SECONDS - low_at)) -ge 60 ]]; then
       low_memory
       low_at=${SECONDS}

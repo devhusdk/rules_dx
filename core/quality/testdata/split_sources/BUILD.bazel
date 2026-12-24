@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family", "workspace_policy")
 
 package(default_visibility = ["//core/quality/testdata:__pkg__"])
@@ -79,6 +80,22 @@ real_source_target(
 real_source_target(
     name = "toml_dirty",
     toml_srcs = ["dirty.toml"],
+)
+
+dx_tool_config(
+    name = "word_list",
+    src = "word_list.toml",
+    tool = "typos",
+)
+
+real_source_target(
+    name = "toml_with_word_list",
+    aspect_hints = [":word_list"],
+    tags = ["manual"],
+    toml_srcs = [
+        "spelling.toml",
+        "word_list.toml",
+    ],
 )
 
 real_source_target(

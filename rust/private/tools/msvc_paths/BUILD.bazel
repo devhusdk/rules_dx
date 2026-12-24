@@ -6,6 +6,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust/private:defs.bzl", "MSVC_LINK_FLAGS")
 load("//rust/private:upstream.bzl", "rust_binary_without_process_wrapper")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":librarian_tool.bzl", "librarian_tool")
 load(":linker_tool.bzl", "linker_tool")
 
 _RUSTC_FLAGS = select({
@@ -65,6 +66,8 @@ linker_tool(
     tool = "@dx_prebuilt//:msvc_link",
 )
 
+filegroup(name = "no_librarian")
+
 filegroup(name = "no_linker")
 
 alias(
@@ -85,10 +88,18 @@ rust_binary(
     deps = [":msvc_paths"],
 )
 
+librarian_tool(
+    name = "msvc_lib_exec",
+    tool = "@dx_prebuilt//dx:msvc_lib",
+)
+
 alias(
-    name = "clang_cl",
-    actual = "@llvm//tools:clang-cl",
-    visibility = ["//visibility:public"],
+    name = "toolchain_librarian",
+    actual = select({
+        "//core/platforms:msvc": ":msvc_lib_exec",
+        "//conditions:default": ":no_librarian",
+    }),
+    visibility = ["//rust:__pkg__"],
 )
 
 rust_test(
@@ -132,6 +143,7 @@ real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "librarian_tool.bzl",
         "linker_tool.bzl",
     ],
     tags = ["corpus"],

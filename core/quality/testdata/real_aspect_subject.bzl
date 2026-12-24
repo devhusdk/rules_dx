@@ -327,6 +327,8 @@ real_core_aspect_subject = real_subject_rule(_CORE_ASPECTS)
 
 real_asciidoc_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_asciidoctor_lint_aspect])
 
+real_toml_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_text_lint_aspect])
+
 REAL_SUBJECT_BY_CLASS = {
     "api_spec": real_js_aspect_subject,
     "asciidoc": real_asciidoc_aspect_subject,
@@ -382,7 +384,7 @@ REAL_SUBJECT_BY_CLASS = {
     "sql": real_sql_aspect_subject,
     "swift": _real_aspect_subject,
     "starlark": real_core_aspect_subject,
-    "toml": real_core_aspect_subject,
+    "toml": real_toml_aspect_subject,
     "typescript": real_js_aspect_subject,
     "thrift": _real_aspect_subject,
     "typst": _real_aspect_subject,

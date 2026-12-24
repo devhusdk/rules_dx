@@ -1,7 +1,9 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc/toolchains:cc_toolchain.bzl", "cc_toolchain")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_haskell//haskell:cc_toolchain_config.bzl", "cc_toolchain_config")
+load(":include_path_tests.bzl", "external_include_paths_test")
 
 filegroup(name = "empty")
 
@@ -25,6 +27,25 @@ cc_toolchain(
     toolchain_identifier = "mingw_cc_test",
 )
 
+toolchain(
+    name = "registered_toolchain",
+    toolchain = ":toolchain",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
+
+cc_library(
+    name = "external",
+    srcs = ["external.cc"],
+    tags = ["manual"],
+    deps = ["@cc_parse_headers_external//:warning_header"],
+)
+
+external_include_paths_test(
+    name = "external_include_paths_test",
+    size = "small",
+    target_under_test = ":external",
+)
+
 build_test(
     name = "mingw_cc_test",
     targets = [
@@ -36,6 +57,9 @@ build_test(
 real_source_target(
     name = "corpus_sources",
     testonly = True,
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "include_path_tests.bzl",
+    ],
     tags = ["corpus"],
 )

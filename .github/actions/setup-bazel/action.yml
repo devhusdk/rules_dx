@@ -29,6 +29,10 @@ inputs:
     description: Targets that the job's first dx command builds. The dx build makes them too, so their downloads run while dx compiles.
     required: false
     default: ""
+  cap-workers:
+    description: Limit Bazel's persistent workers to the memory that the server heap, local actions and the reserve leave over. Workers over the limit restart, so only a job that runs many checks on one server turns it on.
+    required: false
+    default: "false"
   windows-symlinks:
     description: on or off. The --windows_enable_symlinks mode of every Bazel server on Windows. off also takes the right to create symlinks from every later bash, pwsh and powershell step.
     required: false
@@ -118,6 +122,8 @@ runs:
         nested-root: ${{ runner.os == 'Windows' && 'D:/dx-nested' || '/var/tmp/dx-nested' }}
     - name: Split runner memory between the Bazel server and local actions
       shell: bash
+      env:
+        DX_CAP_WORKERS: ${{ inputs.cap-workers }}
       run: bash tools/ci/memory_budget.sh
     - name: Free preinstalled macOS content rules_dx does not use
       if: ${{ inputs.free-disk == 'true' && runner.os == 'macOS' }}

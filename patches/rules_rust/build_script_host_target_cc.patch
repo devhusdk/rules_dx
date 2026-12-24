@@ -1,0 +1,255 @@
+Upstream: held (bazelbuild/rules_rust)
+Why: `cargo_build_script` sets the `TARGET_*` and `HOST_*` tools and the `HOST_*` flags that the `cc` crate reads, from the target and the exec cc toolchain, so a crate that cross-compiles builds its host objects with the exec toolchain. It makes cc-rs use the clang-cl of the toolchain, not an installed cl.exe, and `--@rules_rust//cargo/settings:msvc_librarian` names a wrapper for the MSVC archiver
+diff --git a/cargo/private/cargo_build_script.bzl b/cargo/private/cargo_build_script.bzl
+--- a/cargo/private/cargo_build_script.bzl
++++ b/cargo/private/cargo_build_script.bzl
+@@ -27,6 +27,7 @@
+ # buildifier: disable=bzl-visibility
+ load(
+     "//rust/private:utils.bzl",
++    "UNSUPPORTED_FEATURES",
+     "dedent",
+     "deduplicate",
+     "expand_dict_value_locations",
+@@ -443,6 +444,93 @@
+         result = " ".join(_pwd_flags(get_linker_args(value.linker_config)))
+     return value.prefix + result + value.suffix
+ 
++_CC_TOOL_ACTIONS = {
++    "AR": ACTION_NAMES.cpp_link_static_library,
++    "CC": ACTION_NAMES.c_compile,
++    "CXX": ACTION_NAMES.cpp_compile,
++}
++
++def _cc_tools(ctx, cc_toolchain, feature_configuration):
++    """Returns the execroot-relative `AR`, `CC` and `CXX` of a cc toolchain.
++
++    Args:
++        ctx (ctx): The rule's context object.
++        cc_toolchain (CcToolchainInfo): The toolchain to query.
++        feature_configuration (FeatureConfiguration): Its feature configuration.
++
++    Returns:
++        dict[str, struct]: The analysis time `path`, the environment `value` and the `files` beyond the toolchain's of each tool.
++    """
++    tools = {}
++    for name, action_name in _CC_TOOL_ACTIONS.items():
++        path = cc_common.get_tool_for_action(
++            feature_configuration = feature_configuration,
++            action_name = action_name,
++        )
++        files = depset()
++        if name == "AR" and paths.basename(path or cc_toolchain.ar_executable).find("libtool") != -1:
++            # cc-rs passes cq and s, and llvm-ar enables deterministic archives by default.
++            # Empty ARFLAGS provides the rcsD behavior used by @llvm's C++ toolchain
++            # without passing a second archive operation to llvm-ar.
++            path = ctx.file._llvm_ar.path
++            value = _lazy_env("path", file = ctx.file._llvm_ar)
++            files = ctx.attr._llvm_ar[DefaultInfo].files
++        elif name == "AR" and not path:
++            # Many C/C++ toolchains are missing an action_config for AR because
++            # one was never included in the unix_cc_toolchain_config.
++            path = cc_toolchain.ar_executable
++            value = path
++        else:
++            value = _lazy_env("cc_tool", feature_configuration = feature_configuration, action_name = action_name)
++        tools[name] = struct(path = path, value = value, files = files)
++    return tools
++
++def _absolute_cc_tools(prefix, tools, overridden = {}):
++    """Returns the `<prefix><tool>` variables of `_cc_tools`, except for the tools named in `overridden`."""
++    env = {}
++    for name, tool in tools.items():
++        if name in overridden or not tool.path:
++            continue
++        pwd = "${pwd}/" if _should_prefix_pwd(tool.path) else ""
++        if type(tool.value) == "string":
++            env[prefix + name] = pwd + tool.value
++        else:
++            env[prefix + name] = struct(**(structs.to_dict(tool.value) | {"prefix": pwd}))
++    return env
++
++def _prefix_map_args(abi, compiler):
++    if abi != "msvc":
++        # gcc forwards only the `-fdebug-prefix-map` spelling to a separate
++        # `as`, so without it `.S` sources keep an absolute `DW_AT_comp_dir`.
++        return ["-ffile-prefix-map=${pwd}=.", "-fdebug-prefix-map=${pwd}=."]
++    if compiler == "clang-cl":
++        return ["/clang:-ffile-prefix-map=${pwd}=."]
++    return []
++
++def _exec_cc_env(ctx, toolchain, cc_toolchain):
++    """Returns the `HOST_*` variables cc-rs reads when a cross-compiled crate's build script compiles for the host, and the files they need."""
++    feature_configuration = cc_common.configure_features(
++        ctx = ctx,
++        cc_toolchain = cc_toolchain,
++        requested_features = ctx.features,
++        unsupported_features = UNSUPPORTED_FEATURES + ctx.disabled_features,
++    )
++    tools = _cc_tools(ctx, cc_toolchain, feature_configuration)
++    env = _absolute_cc_tools("HOST_", tools)
++    variables = cc_common.create_compile_variables(
++        feature_configuration = feature_configuration,
++        cc_toolchain = cc_toolchain,
++    )
++    for name, action_name in {"HOST_CFLAGS": ACTION_NAMES.c_compile, "HOST_CXXFLAGS": ACTION_NAMES.cpp_compile}.items():
++        env[name] = _lazy_env(
++            "cc_flags",
++            feature_configuration = feature_configuration,
++            action_name = action_name,
++            variables = variables,
++            extra_args = _prefix_map_args(toolchain.exec_triple.abi, cc_toolchain.compiler),
++        )
++    return env, [cc_toolchain.all_files] + [tool.files for tool in tools.values()]
++
+ def _env_arg(entry):
+     return "--env={}={}".format(entry.key, _lazy_env_value(entry.value))
+ 
+@@ -600,38 +688,40 @@
+ 
+         toolchain_tools.append(cc_toolchain.all_files)
+ 
+-        env["CC"] = _lazy_env("cc_tool", feature_configuration = feature_configuration, action_name = ACTION_NAMES.c_compile)
+-        env["CXX"] = _lazy_env("cc_tool", feature_configuration = feature_configuration, action_name = ACTION_NAMES.cpp_compile)
+-        ar = cc_common.get_tool_for_action(
+-            feature_configuration = feature_configuration,
+-            action_name = ACTION_NAMES.cpp_link_static_library,
+-        )
+-
+-        if paths.basename(ar or cc_toolchain.ar_executable).find("libtool") != -1:
+-            # cc-rs passes cq and s, and llvm-ar enables deterministic archives by default.
+-            # Empty ARFLAGS provides the rcsD behavior used by @llvm's C++ toolchain
+-            # without passing a second archive operation to llvm-ar.
+-            env["AR"] = _lazy_env("path", file = ctx.file._llvm_ar)
+-            env["ARFLAGS"] = ""
+-            toolchain_tools.append(ctx.attr._llvm_ar[DefaultInfo].files)
+-        elif ar:
+-            env["AR"] = _lazy_env("cc_tool", feature_configuration = feature_configuration, action_name = ACTION_NAMES.cpp_link_static_library)
+-        else:
+-            # Many C/C++ toolchains are missing an action_config for AR because
+-            # one was never included in the unix_cc_toolchain_config.
+-            env["AR"] = cc_toolchain.ar_executable
++        cc_tools = _cc_tools(ctx, cc_toolchain, feature_configuration)
++        env.update({name: tool.value for name, tool in cc_tools.items()})
++        toolchain_tools.extend([tool.files for tool in cc_tools.values()])
++
++        # cc-rs reads `HOST_*` when it compiles for `HOST`, `TARGET_*` for any other
++        # target, and both before the plain name, so a plain tool in
++        # `build_script_env` replaces the ones derived from the same toolchain.
++        env.update(_absolute_cc_tools("TARGET_", cc_tools, ctx.attr.build_script_env))
++        cross = toolchain.target_flag_value != toolchain.exec_triple.str
++        if not cross:
++            env.update(_absolute_cc_tools("HOST_", cc_tools, ctx.attr.build_script_env))
++        elif cc_common.CcToolchainInfo in ctx.attr._exec_cc_toolchain:
++            exec_env, exec_files = _exec_cc_env(ctx, toolchain, ctx.attr._exec_cc_toolchain[cc_common.CcToolchainInfo])
++            env.update(exec_env)
++            toolchain_tools.extend(exec_files)
++
++        if toolchain.target_abi == "msvc":
++            if cc_toolchain.compiler == "clang-cl":
++                # Otherwise cc-rs gives clang-cl the environment of an installed cl.exe.
++                env["CC_PREFER_CLANG_CL_OVER_MSVC"] = "1"
++            librarian = ctx.files._msvc_librarian
++            if librarian and "AR" not in ctx.attr.build_script_env:
++                triples = ([toolchain.target_triple] if toolchain.target_triple else []) + ([toolchain.exec_triple] if toolchain.exec_triple.abi == "msvc" else [])
++                for triple in triples:
++                    env["AR_" + triple.str.replace("-", "_")] = _lazy_env("path", prefix = "${pwd}/", file = librarian[0])
++                toolchain_tools.extend([
++                    ctx.attr._msvc_librarian[DefaultInfo].files,
++                    ctx.attr._msvc_librarian[DefaultInfo].default_runfiles.files,
++                ])
+ 
+         # Populate CFLAGS and CXXFLAGS that cc-rs relies on when building from source, in particular
+         # to determine the deployment target when building for apple platforms (`macosx-version-min`
+         # for example, itself derived from the `macos_minimum_os` Bazel argument).
+-        if toolchain.target_abi != "msvc":
+-            # gcc forwards only the `-fdebug-prefix-map` spelling to a separate
+-            # `as`, so without it `.S` sources keep an absolute `DW_AT_comp_dir`.
+-            prefix_map_args = ["-ffile-prefix-map=${pwd}=.", "-fdebug-prefix-map=${pwd}=."]
+-        elif cc_toolchain.compiler == "clang-cl":
+-            prefix_map_args = ["/clang:-ffile-prefix-map=${pwd}=."]
+-        else:
+-            prefix_map_args = []
++        prefix_map_args = _prefix_map_args(toolchain.target_abi, cc_toolchain.compiler)
+         cc_c_args = cc_common.get_memory_inefficient_command_line(
+             feature_configuration = feature_configuration,
+             action_name = ACTION_NAMES.c_compile,
+@@ -1001,7 +1091,10 @@
+                 added to the action inputs and the `CC`, `CXX`, `AR`,
+                 `CFLAGS`, `CXXFLAGS`, `LDFLAGS`, and `INCLUDE` environment
+                 variables are populated from that toolchain (matching Cargo's
+-                normal behavior).
++                normal behavior). `TARGET_CC`, `TARGET_CXX` and `TARGET_AR` name
++                the same tools. `HOST_CC`, `HOST_CXX` and `HOST_AR` name them too,
++                or with `HOST_CFLAGS` and `HOST_CXXFLAGS` describe the exec
++                platform's `cc_toolchain` when cross-compiling.
+ 
+                 When disabled, the `cc_toolchain` is not requested for the
+                 build script action. This can significantly shrink the input
+@@ -1050,6 +1143,10 @@
+         "_emit_build_script_warnings": attr.label(
+             default = Label("//cargo/settings:emit_build_script_warnings"),
+         ),
++        "_exec_cc_toolchain": attr.label(
++            default = Label("@rules_cc//cc:optional_current_cc_toolchain"),
++            cfg = "exec",
++        ),
+         "_experimental_symlink_execroot": attr.label(
+             default = Label("//cargo/settings:experimental_symlink_execroot"),
+         ),
+@@ -1058,6 +1155,9 @@
+             default = Label("@llvm//tools:llvm-ar"),
+             cfg = "exec",
+         ),
++        "_msvc_librarian": attr.label(
++            default = Label("//cargo/settings:msvc_librarian"),
++        ),
+         "_out_dir_volatile_file_basenames": attr.label(
+             default = Label("//cargo/settings:out_dir_volatile_file_basenames"),
+         ),
+diff --git a/cargo/settings/BUILD.bazel b/cargo/settings/BUILD.bazel
+--- a/cargo/settings/BUILD.bazel
++++ b/cargo/settings/BUILD.bazel
+@@ -6,6 +6,7 @@
+     "debug_std_streams_output_group",
+     "emit_build_script_warnings",
+     "experimental_symlink_execroot",
++    "msvc_librarian",
+     "out_dir_volatile_file_basenames",
+     "use_cc_toolchain",
+     "use_default_shell_env",
+@@ -37,6 +38,8 @@
+ 
+ experimental_symlink_execroot()
+ 
++msvc_librarian()
++
+ use_default_shell_env()
+ 
+ out_dir_volatile_file_basenames()
+diff --git a/cargo/settings/settings.bzl b/cargo/settings/settings.bzl
+--- a/cargo/settings/settings.bzl
++++ b/cargo/settings/settings.bzl
+@@ -86,6 +86,22 @@
+         values = ["on", "auto", "off"],
+     )
+ 
++# buildifier: disable=unnamed-macro
++def msvc_librarian():
++    """A flag naming the archiver that `cargo_build_script` gives cc-rs for the MSVC triples, in `AR_<triple>`, instead of the archiver of the `cc_toolchain`.
++
++    The build script finds the archiver of the `cc_toolchain` in `TARGET_AR`, so the
++    file can wrap it. Without a file, the default, `AR_<triple>` is not set.
++    """
++    native.filegroup(
++        name = "no_msvc_librarian",
++    )
++    native.label_flag(
++        name = "msvc_librarian",
++        build_setting_default = ":no_msvc_librarian",
++        scope = "universal",
++    )
++
+ def out_dir_volatile_file_basenames():
+     """A flag which determines what file basenames are removed from `OUT_DIR` by `cargo_build_script` actions to make the `_bs.out_dir` TreeArtifact deterministic.
+ 

@@ -128,8 +128,8 @@ fn load_audit(
         if effective.iter().any(|scope| scope != DEFAULT_SCOPE) {
             return Err(Failure::invalid_arguments(&no_dependency_sets()));
         }
-        let tree = AuditTree::new(workspace, &excludes, query_runner);
-        let uncovered = audit_uncovered::find_uncovered(&tree, &BTreeSet::new())
+        let sources = AuditTree::new(workspace, &excludes, query_runner);
+        let uncovered = audit_uncovered::find_uncovered(&sources, &BTreeSet::new())
             .map_err(|error| Failure::dependency_sets(&error))?;
         let accepting = invocation.command == Command::Security && !invocation.accept.is_empty();
         if !accepting {
@@ -165,8 +165,8 @@ fn load_audit(
             .chain(&members)
             .map(String::as_str)
             .collect();
-        let tree = AuditTree::new(workspace, &excludes, query_runner);
-        audit_uncovered::find_uncovered(&tree, &owned)
+        let sources = AuditTree::new(workspace, &excludes, query_runner);
+        audit_uncovered::find_uncovered(&sources, &owned)
             .map_err(|error| Failure::dependency_sets(&error))?
     } else {
         Vec::new()

@@ -734,7 +734,7 @@ fn a_github_token_never_reaches_a_rewritten_mirror() {
     fs::write(&config, format!("rewrite (.*) {}/$1\n", server.url)).expect("write");
     let client = Client::downloads_with(quick(), Some(&config), no_env)
         .expect("client")
-        .with_github_token(Some("secret".to_owned()));
+        .with_github_token(|| Some("secret".to_owned()));
     let body = client
         .text("https://api.github.com/repos/o/r/releases", &[], 1024)
         .expect("mirror");
@@ -787,15 +787,16 @@ fn github_requests_carry_the_token_and_the_json_body() {
 
 #[test]
 fn a_github_token_goes_to_api_github_only() {
-    let with_token = client(quick()).with_github_token(Some("t".to_owned()));
+    let with_token = client(quick()).with_github_token(|| Some("t".to_owned()));
     let api = "https://api.github.com/repos/o/r/releases/latest";
     assert_eq!(with_token.github_bearer(api), Some("Bearer t".to_owned()));
     assert_eq!(client(quick()).github_bearer(api), None);
+    let unasked = client(quick()).with_github_token(|| panic!("asked for the token"));
     for other in [
         "https://bcr.bazel.build/x",
         "https://api.github.com.evil.io/x",
         "http://api.github.com/x",
     ] {
-        assert_eq!(with_token.github_bearer(other), None, "{other}");
+        assert_eq!(unasked.github_bearer(other), None, "{other}");
     }
 }

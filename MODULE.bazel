@@ -136,7 +136,7 @@ single_version_override(
     version = "1.12.0.bcr.1",
 )
 
-# Why: Raises avro-cpp's fmt to a release with the libc++ include fix. Consumer fix: #6592
+# Why: Raises avro-cpp's fmt to a release with the libc++ include fix. Consumer fix: #20158
 # floor: equals tested; dev only, avro-cpp builds with fmt 12
 bazel_dep(name = "fmt", version = "12.2.0.bcr.1", dev_dependency = True)
 

@@ -154,7 +154,7 @@ _PROFILE_CONFIG_FIELDS = {
     "config." + tool_id: "shipped:" + directory
     for tool_id, directory in base_dirs().items()
     if tool_id not in CONFIG_REQUIRED_TOOLS
-} | {"config.vale": "core/quality/testdata/vale_test.ini"}
+} | {"config.ruff": "shipped:rustfmt"}
 
 EXPECTED_PROFILE_OBSERVATIONS = "\n".join(
     ["subject //core/quality/tests:generated_policy_under_test"] +

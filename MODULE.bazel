@@ -1086,6 +1086,10 @@ dx.settings(
     ],
 )
 dx.tools(language = "jupyter")
+dx.tools(
+    language = "markdown",
+    lint = ["+vale"],
+)
 dx.tools(language = "oci_image")
 dx.tools(language = "protobuf")
 dx.tools(

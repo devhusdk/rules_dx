@@ -12,10 +12,22 @@ use crate::table::{AttrSpec, FamilyTools, Kind, Overlap, TagSpec};
 
 """
 
-_KINDS = {"flag": "Flag", "list": "List", "text": "Text"}
+_KINDS = {
+    "choice": "Choice",
+    "flag": "Flag",
+    "header": "Header",
+    "list": "List",
+    "paths": "Paths",
+    "percent": "Percent",
+    "targets": "Targets",
+    "text": "Text",
+}
 
 def _slice(ids):
     return "&[" + ", ".join(['"%s"' % id for id in ids]) + "]"
+
+def _kind(row):
+    return "Kind::%s%s" % (_KINDS[row.kind], "(%s)" % _slice(row.choices) if row.choices else "")
 
 def _families(name, families):
     out = "pub(crate) const %s: &[FamilyTools] = &[\n" % name
@@ -31,7 +43,7 @@ def _tags():
     for name, tag in sorted(TAGS.items()):
         out += "    TagSpec {\n        name: \"%s\",\n        attrs: &[\n" % name
         for key, row in sorted(tag.attrs.items()):
-            out += "            AttrSpec { name: \"%s\", kind: Kind::%s, required: %s },\n" % (key, _KINDS[row.kind], "true" if row.required else "false")
+            out += "            AttrSpec { name: \"%s\", kind: %s, required: %s, wanted: \"%s\" },\n" % (key, _kind(row), "true" if row.required else "false", row.wanted)
         out += "        ],\n    },\n"
     return out + "];\n\n"
 

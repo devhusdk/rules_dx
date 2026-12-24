@@ -40,7 +40,6 @@ fn consumer_harness(name: &str, module: &str, with_locks: bool) -> Harness {
     let id = COUNTER.fetch_add(1, Ordering::SeqCst);
     let harness = Harness::new(&format!("audit-consumer-{name}-{id}"));
     harness.write_source("MODULE.bazel", module);
-    harness.write_source("dx.toml", "");
     seed_yanked(&harness, "pypi", &["anyio", "django", "sqlparse"]);
     if module.contains("uv.project(") {
         for dir in ["apps/frontend", "services/worker"] {

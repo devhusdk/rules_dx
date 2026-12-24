@@ -1,6 +1,7 @@
 use std::io::{self, Write};
 use std::path::Path;
 
+use dx_adopt::SourceTree;
 use dx_atomic_fs::path_io;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
@@ -49,13 +50,13 @@ fn newest_crash(workspace: &Path, dir: &str) -> io::Result<Option<String>> {
 #[inline]
 pub fn execute_fuzz(invocation: &Invocation, env: Env<'_>) -> i32 {
     let Env {
-        workspace,
+        workspace: _workspace,
         runner,
         query_runner,
         out,
         err,
         temp_dir: _temp_dir,
-        tree: _tree,
+        tree,
         pid: _pid,
         nonce: _nonce,
         ci: _ci,
@@ -68,7 +69,7 @@ pub fn execute_fuzz(invocation: &Invocation, env: Env<'_>) -> i32 {
     if json && let Err(exit) = emit_started(invocation, out) {
         return exit;
     }
-    let code = match fuzz_targets(invocation, workspace, runner, query_runner, out, err) {
+    let code = match fuzz_targets(invocation, tree, runner, query_runner, out, err) {
         Ok(code) => code,
         Err(exit) => return exit,
     };
@@ -142,17 +143,18 @@ fn report_runner_failure(
 
 fn fuzz_targets(
     invocation: &Invocation,
-    workspace: &Path,
+    tree: &SourceTree,
     runner: &dyn Runner,
     query_runner: &dyn QueryRunner,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<i32, i32> {
+    let workspace = tree.root();
     let startup = &invocation.bazel_startup_options;
     let seconds = invocation.budget.as_deref().map_or(DEFAULT_SECONDS, |raw| {
         fuzz_seconds(raw).unwrap_or(DEFAULT_SECONDS)
     });
-    let scope = match resolve(&invocation.targets, workspace, query_runner, startup) {
+    let scope = match resolve(&invocation.targets, tree, query_runner, startup) {
         Ok(scope) => scope,
         Err(error) => return Err(resolve_failed(invocation.output, out, err, &error)),
     };

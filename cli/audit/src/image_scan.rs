@@ -13,7 +13,7 @@ use crate::vuln;
 use core::time::Duration;
 use dx_atomic_fs::commit;
 use dx_atomic_fs::lease;
-use dx_config::conventions;
+use dx_path::pattern::pattern_covers;
 
 const FETCH_TIMEOUT: Duration = Duration::from_mins(15);
 const LOCK_NAME: &str = "trivy.lock";
@@ -150,7 +150,7 @@ pub fn parse_report(json: &str) -> Result<Vec<ImageFinding>, DxError> {
 #[inline]
 pub fn covers(exception: &RiskException, label: Option<&str>, found: &ImageFinding) -> bool {
     let set_matches = exception.set == IMAGE_SET
-        || label.is_some_and(|name| conventions::pattern_covers(&exception.set, name));
+        || label.is_some_and(|name| pattern_covers(&exception.set, name));
     set_matches
         && exception.advisory == found.id
         && exception.package == found.package

@@ -15,6 +15,7 @@ const EXTENSION: &str = "dx";
 pub(crate) enum Attr {
     Flag(bool),
     List(Vec<String>),
+    Number(i32),
     Text(String),
 }
 
@@ -45,6 +46,22 @@ impl Tag {
         }
     }
 
+    pub(crate) fn items(&self, key: &str) -> Vec<String> {
+        match self.attrs.get(key) {
+            Some(Attr::List(items)) => items.clone(),
+            _ => Vec::new(),
+        }
+    }
+
+    pub(crate) fn percent(&self, key: &str) -> Option<u32> {
+        match self.attrs.get(key) {
+            Some(&Attr::Number(number)) => {
+                u32::try_from(number).ok().filter(|percent| *percent > 0)
+            }
+            _ => None,
+        }
+    }
+
     pub(crate) fn text(&self, key: &str) -> &str {
         match self.attrs.get(key) {
             Some(Attr::Text(text)) => text,
@@ -53,14 +70,15 @@ impl Tag {
     }
 }
 
-fn read_attr(kind: Kind, value: &Value) -> Result<Attr, &'static str> {
+fn read_attr(kind: Kind, value: &Value) -> Option<Attr> {
     match kind {
         Kind::Flag => match value.as_ident() {
-            Some("True") => Ok(Attr::Flag(true)),
-            Some("False") => Ok(Attr::Flag(false)),
-            _ => Err("`True` or `False`"),
+            Some("True") => Some(Attr::Flag(true)),
+            Some("False") => Some(Attr::Flag(false)),
+            _ => None,
         },
-        Kind::List => value
+        Kind::Percent => value.as_int().map(Attr::Number),
+        Kind::List | Kind::Paths | Kind::Targets => value
             .as_list()
             .and_then(|items| {
                 items
@@ -68,12 +86,10 @@ fn read_attr(kind: Kind, value: &Value) -> Result<Attr, &'static str> {
                     .map(|item| Some(item.as_str_literal()?.value.clone()))
                     .collect::<Option<Vec<_>>>()
             })
-            .map(Attr::List)
-            .ok_or("a list of strings"),
-        Kind::Text => value
+            .map(Attr::List),
+        Kind::Choice(_) | Kind::Header | Kind::Text => value
             .as_str_literal()
-            .map(|literal| Attr::Text(literal.value.clone()))
-            .ok_or("a string"),
+            .map(|literal| Attr::Text(literal.value.clone())),
     }
 }
 
@@ -95,7 +111,7 @@ fn read_tag(spec: &TagSpec, call: &Call) -> Result<BTreeMap<&'static str, Attr>,
             ));
         };
         let read = read_attr(attr.kind, value)
-            .map_err(|wanted| format!("`{key}` of {tag} must be {wanted}, written out"))?;
+            .ok_or_else(|| format!("`{key}` of {tag} must be {}, written out", attr.wanted))?;
         let _unique = attrs.insert(attr.name, read);
     }
     let missing = |attr: &&AttrSpec| attr.required && !attrs.contains_key(attr.name);

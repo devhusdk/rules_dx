@@ -307,16 +307,16 @@ fn a_memo_resolves_a_scope_once() {
     let targets = vec!["//pkg:a".to_owned()];
     let mut memo = super::ScopeMemo::default();
     let first = memo
-        .resolve(&targets, &[], root, &NoQueries)
+        .resolve(&targets, &[], &SourceTree::changing(root), &NoQueries)
         .expect("first");
-    dx_test_scratch::write(root, "dx.toml", "[scope]\nexclude = [\"//pkg:a\"]\n").unwrap();
+    dx_test_scratch::write(root, "pkg/BUILD.bazel", "# dx:exclude\n").unwrap();
     assert_eq!(
-        memo.resolve(&targets, &[], root, &NoQueries)
+        memo.resolve(&targets, &[], &SourceTree::changing(root), &NoQueries)
             .expect("again"),
         first
     );
     let fresh = super::ScopeMemo::default()
-        .resolve(&targets, &[], root, &NoQueries)
+        .resolve(&targets, &[], &SourceTree::changing(root), &NoQueries)
         .expect("fresh");
     assert_ne!(fresh, first);
 }

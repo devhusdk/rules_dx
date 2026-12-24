@@ -6,6 +6,7 @@ mod settings_table_gen {
 }
 mod table;
 mod tags;
+mod values;
 
 #[cfg(test)]
 mod settings_tests;
@@ -44,10 +45,21 @@ impl FamilySelection {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CoverageMinimums {
+    pub min: Option<u32>,
+    pub min_changed_lines: Option<u32>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Settings {
+    pub allowed_large_files: Vec<String>,
+    pub cache_key_header: Option<String>,
+    pub conventional_commits: bool,
+    pub coverage: CoverageMinimums,
     pub disabled: BTreeSet<String>,
     pub families: BTreeMap<String, FamilySelection>,
+    pub generate_targets: Vec<String>,
     pub named: BTreeSet<String>,
 }
 

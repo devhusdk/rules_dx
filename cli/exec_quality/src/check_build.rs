@@ -259,7 +259,7 @@ impl ScopeMemo {
         let mut union: BTreeSet<String> = targets.iter().cloned().collect();
         let wanted = union.len();
         for pending in core::mem::take(&mut self.ahead) {
-            if let Ok(scope) = self.resolve(&pending, startup, tree.root(), runner) {
+            if let Ok(scope) = self.resolve(&pending, startup, tree, runner) {
                 union.extend(scope.targets);
             }
         }
@@ -273,14 +273,14 @@ impl ScopeMemo {
         &mut self,
         targets: &[String],
         startup: &[String],
-        workspace: &Path,
+        tree: &SourceTree,
         runner: &dyn QueryRunner,
     ) -> Result<ResolvedScope, ResolveError> {
         let key = (targets.to_vec(), startup.to_vec());
         if let Some(known) = self.resolved.get(&key) {
             return Ok(known.clone());
         }
-        let found = resolve_for_check(targets, workspace, runner, startup)?;
+        let found = resolve_for_check(targets, tree, runner, startup)?;
         drop(self.resolved.insert(key, found.clone()));
         Ok(found)
     }
@@ -409,7 +409,7 @@ impl SharedChecks {
                     memo.resolve(
                         &tests.targets,
                         &request.bazel_startup_options,
-                        env.workspace,
+                        env.tree,
                         env.query_runner,
                     )
                     .is_ok_and(|scope| {
@@ -427,7 +427,7 @@ impl SharedChecks {
                             .resolve(
                                 &pending.targets,
                                 &request.bazel_startup_options,
-                                env.workspace,
+                                env.tree,
                                 env.query_runner,
                             )
                             .ok()?;

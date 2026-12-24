@@ -7,10 +7,8 @@ use crate::base::base_text;
 use crate::exception::{ExceptionProblem, check_expiry, toml_line, toml_message};
 use crate::license_expr::Tier;
 use crate::vuln;
-use dx_config::conventions;
-use dx_config::conventions::ConventionProblem;
-use dx_config::conventions::pattern_covers;
 use dx_error::line_at;
+use dx_path::pattern::{is_valid_pattern, pattern_covers};
 use toml::de;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -488,12 +486,11 @@ fn build_policy(
         .distribution
         .internal
         .iter()
-        .find(|entry| !conventions::is_valid_pattern(entry))
+        .find(|entry| !is_valid_pattern(entry))
     {
-        let problem = ConventionProblem::BadPattern { value: bad.clone() };
         return Err(PolicyProblem::InvalidLicensesToml {
             line: None,
-            message: format!("[distribution] internal: {problem}"),
+            message: format!("[distribution] internal: invalid label pattern {bad:?}"),
         });
     }
     policy.tables.validate()?;

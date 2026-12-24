@@ -10,9 +10,6 @@ use alloc::collections::BTreeSet;
 use serde_json::{Value, from_str, json};
 use std::fs;
 
-const SCHEMA_URL: &str =
-    "https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json";
-
 #[test]
 fn editor_settings_are_pretty_and_only_for_the_repo_families() {
     let java: BTreeSet<String> = [".java".to_owned()].into();
@@ -28,7 +25,6 @@ fn editor_settings_are_pretty_and_only_for_the_repo_families() {
     assert_eq!(
         value,
         json!({
-            "evenBetterToml.schema.associations": {"/dx\\.toml$": SCHEMA_URL},
             "files.watcherExclude": {"**/.cache/dx/ide/**": true, "**/bazel-*/**": true},
             "java.configuration.updateBuildConfiguration": "manual",
             "java.jdt.ls.java.home": "${workspaceFolder}/.cache/dx/ide/jdk/home",
@@ -53,7 +49,6 @@ fn go_files_get_the_gopls_view() {
     assert_eq!(
         none,
         json!({
-            "evenBetterToml.schema.associations": {"/dx\\.toml$": SCHEMA_URL},
             "files.watcherExclude": {"**/.cache/dx/ide/**": true, "**/bazel-*/**": true},
             "search.exclude": {"**/.cache/dx/ide/**": true, "**/bazel-*/**": true},
         })
@@ -155,7 +150,6 @@ fn deselected_tools_lose_their_keys_and_recommendations() {
     assert_eq!(
         after_keys,
         [
-            "evenBetterToml.schema.associations",
             "files.watcherExclude",
             "python.analysis.extraPaths",
             "python.defaultInterpreterPath",
@@ -195,7 +189,7 @@ fn deselected_tools_lose_their_keys_and_recommendations() {
 }
 
 #[test]
-fn editor_files_point_dx_toml_at_the_released_schema() {
+fn editor_recommendations_name_the_base_and_language_extensions() {
     let files = tree(&[".rs"]);
     let recs: Value = from_str(&render_editor_recommendations(
         &files,
@@ -210,12 +204,6 @@ fn editor_files_point_dx_toml_at_the_released_schema() {
             "rust-lang.rust-analyzer",
         ]})
     );
-    let settings = render_editor_settings(&files, &EditorTools::default());
-    let parsed: Value = from_str(&settings).expect("json");
-    let url = parsed["evenBetterToml.schema.associations"]["/dx\\.toml$"]
-        .as_str()
-        .expect("url");
-    assert_eq!(url, SCHEMA_URL);
 }
 
 #[test]

@@ -356,7 +356,7 @@ fn members_of_an_excluded_set_are_reported_until_accepted() {
     let harness = dub_harness("excluded-members");
     let npm = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n";
     harness.write_source("MODULE.bazel", &format!("{DUB_MODULE}{npm}"));
-    harness.write_source("dx.toml", "[scope]\nexclude = [\"//web/...\"]\n");
+    harness.write_source("web/BUILD.bazel", "# dx:exclude\n");
     harness.write_source(
         "web/pnpm-lock.yaml",
         "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  ../shared: {}\n",

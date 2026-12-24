@@ -1,7 +1,12 @@
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Kind {
+    Choice(&'static [&'static str]),
     Flag,
+    Header,
     List,
+    Paths,
+    Percent,
+    Targets,
     Text,
 }
 
@@ -10,6 +15,7 @@ pub(crate) struct AttrSpec {
     pub kind: Kind,
     pub name: &'static str,
     pub required: bool,
+    pub wanted: &'static str,
 }
 
 #[derive(Clone, Copy, Debug)]

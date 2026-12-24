@@ -1,6 +1,6 @@
 use dx_atomic_fs::path_io::read_to_string_if_exists;
+use dx_audit::exception::{ExceptionProblem, check_expiry};
 use dx_audit::vuln;
-use dx_config::conventions;
 use dx_error::{DxError, Location};
 use dx_update::accept;
 use dx_update::accept::Entry;
@@ -38,8 +38,12 @@ pub(super) struct Acceptance<'input> {
 
 impl Acceptance<'_> {
     fn check(&self) -> Result<(), DxError> {
-        conventions::check_exception(self.reason, self.expires, self.today)
-            .map_err(|problem| DxError::usage(format!("--accept: {problem}")))
+        let checked = if self.reason.trim().is_empty() {
+            Err(ExceptionProblem::MissingField { field: "reason" })
+        } else {
+            check_expiry(self.expires, self.today)
+        };
+        checked.map_err(|problem| DxError::usage(format!("--accept: {problem}")))
     }
 
     fn rest(&self) -> Vec<(&'static str, String)> {

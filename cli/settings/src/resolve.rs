@@ -3,10 +3,11 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use dx_error::{DxError, Location};
 use dx_module_bazel::MODULE_BAZEL;
 
-use crate::settings_table_gen::{DEFAULTS, OVERLAPS, SUPPORTED, TOOLS};
+use crate::settings_table_gen::{DEFAULTS, OVERLAPS, SUPPORTED, TAGS, TOOLS};
 use crate::table::FamilyTools;
 use crate::tags::{Tag, failure};
-use crate::{FamilySelection, Settings, choices, language_ids};
+use crate::values::misfit;
+use crate::{CoverageMinimums, FamilySelection, Settings, choices, language_ids};
 
 fn row<'table>(table: &'table [FamilyTools], language: &str) -> Option<&'table FamilyTools> {
     table.iter().find(|row| row.id == language)
@@ -95,10 +96,10 @@ fn overlap(families: &BTreeMap<String, FamilySelection>) -> Option<(&'static str
     })
 }
 
-fn skipped_tools(tags: &[Tag]) -> Result<&[String], DxError> {
+fn workspace_tag(tags: &[Tag]) -> Result<Option<&Tag>, DxError> {
     let mut found = tags.iter().filter(|tag| tag.name == "settings");
     let Some(settings) = found.next() else {
-        return Ok(&[]);
+        return Ok(None);
     };
     if let Some(second) = found.next() {
         return Err(failure(
@@ -106,6 +107,27 @@ fn skipped_tools(tags: &[Tag]) -> Result<&[String], DxError> {
             "the workspace has more than one `settings` tag; merge them into one",
         ));
     }
+    for spec in TAGS.iter().filter(|spec| spec.name == settings.name) {
+        for attr in spec.attrs {
+            let value = settings.attrs.get(attr.name);
+            if let Some(part) = value.and_then(|value| misfit(attr, value)) {
+                return Err(failure(
+                    &settings.place,
+                    &format!(
+                        "`{}` of `dx.settings` must be {}, not `{part}`",
+                        attr.name, attr.wanted
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(Some(settings))
+}
+
+fn skipped_tools(settings: Option<&Tag>) -> Result<&[String], DxError> {
+    let Some(settings) = settings else {
+        return Ok(&[]);
+    };
     let skipped = settings.list("skip_tools").unwrap_or_default();
     match skipped.iter().find(|tool| !TOOLS.contains(&tool.as_str())) {
         Some(tool) => Err(failure(
@@ -120,7 +142,8 @@ fn skipped_tools(tags: &[Tag]) -> Result<&[String], DxError> {
 }
 
 pub(crate) fn resolve(tags: &[Tag]) -> Result<Settings, DxError> {
-    let skipped = skipped_tools(tags)?;
+    let settings = workspace_tag(tags)?;
+    let skipped = skipped_tools(settings)?;
     let known = language_ids();
     let mut named: BTreeMap<&str, &Location> = BTreeMap::new();
     let mut disabled = BTreeSet::new();
@@ -169,9 +192,21 @@ pub(crate) fn resolve(tags: &[Tag]) -> Result<Settings, DxError> {
             &message,
         ));
     }
+    let items = |key: &str| settings.map(|tag| tag.items(key)).unwrap_or_default();
+    let percent = |key: &str| settings?.percent(key);
+    let text = |key: &str| settings.map_or("", |tag| tag.text(key));
+    let header = text("cache_key_header");
     Ok(Settings {
+        allowed_large_files: items("allowed_large_files"),
+        cache_key_header: (!header.is_empty()).then(|| header.to_owned()),
+        conventional_commits: text("commits") == "conventional",
+        coverage: CoverageMinimums {
+            min: percent("coverage_min"),
+            min_changed_lines: percent("coverage_min_changed_lines"),
+        },
         disabled,
         families,
+        generate_targets: items("generate_targets"),
         named: named.into_keys().map(str::to_owned).collect(),
     })
 }

@@ -148,10 +148,9 @@ fn output_dir(root: &Path, path: &str) -> Result<Option<String>, AdoptError> {
 }
 
 fn allowed(root: &Path) -> Result<Vec<String>, AdoptError> {
-    let config = dx_config::load(root)?;
-    Ok(config
-        .map(|settings| settings.large_files.allow)
-        .unwrap_or_default())
+    dx_settings::load(root)
+        .map(|settings| settings.allowed_large_files)
+        .map_err(|detail| AdoptError::Settings { detail })
 }
 
 fn is_lock_file(path: &str) -> bool {
@@ -218,7 +217,7 @@ fn classify_kinds(
                 BuildOutputFinding {
                     path: path.clone(),
                     reason: format!(
-                        "{} bytes is over the {MAX_FILE_BYTES} byte limit; add it to [large_files] allow in dx.toml to keep it",
+                        "{} bytes is over the {MAX_FILE_BYTES} byte limit; add it to `allowed_large_files` of `dx.settings` in MODULE.bazel to keep it",
                         meta.len()
                     ),
                 },
@@ -366,6 +365,7 @@ mod tests {
     use dx_process_core::capture::run_checked;
 
     use super::*;
+    use dx_test_scratch::dx_module;
 
     struct Fixture {
         _sandbox: dx_test_scratch::TempDir,
@@ -391,6 +391,7 @@ mod tests {
             .expect("canonical")
             .join("repo");
         fs::create_dir_all(&repo).expect("dir");
+        fs::write(repo.join("MODULE.bazel"), "").expect("module");
         Fixture {
             _sandbox: sandbox,
             repo,
@@ -574,8 +575,8 @@ mod tests {
         fs::write(root.join("kept.bin"), &big).expect("kept");
         fs::write(root.join("small.txt"), "x").expect("small");
         fs::write(
-            root.join("dx.toml"),
-            "[large_files]\nallow = [\"kept.bin\"]\n",
+            root.join("MODULE.bazel"),
+            dx_module("dx.settings(allowed_large_files = [\"kept.bin\"])"),
         )
         .expect("allow");
         fs::write(root.join("MODULE.bazel.lock"), &big).expect("lock");
@@ -591,17 +592,21 @@ mod tests {
         .expect("hub");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].path, "big.bin");
-        assert!(findings[0].reason.contains("dx.toml"));
+        assert!(findings[0].reason.contains("allowed_large_files"));
     }
 
     #[test]
-    fn broken_dx_toml_is_an_error() {
+    fn a_broken_setting_is_an_error() {
         let root = temp();
-        fs::write(root.join("dx.toml"), "[large_files\n").expect("toml");
+        fs::write(
+            root.join("MODULE.bazel"),
+            dx_module("dx.settings(allowed_large_files = [\"/x\"])"),
+        )
+        .expect("module");
         let error = classify(&root, &[("big.bin".to_owned(), true)]).expect_err("broken");
         assert_eq!(
             error.to_string(),
-            "dx.toml:1:13: invalid TOML: unclosed table, expected `]`"
+            "MODULE.bazel:2: `allowed_large_files` of `dx.settings` must be a list of paths from the workspace root, with a `/` at the end of a folder, not `/x`"
         );
     }
 
@@ -746,10 +751,13 @@ mod tests {
         dx_testing::write(&root.join("target/a"), b"x");
         dx_testing::write(&root.join("big.bin"), big());
         dx_testing::write(&root.join("vendor/big2.bin"), big());
-        let toml = |allow: &str| format!("[large_files]\nallow = [{allow}]\n").into_bytes();
-        dx_testing::write(&root.join("dx.toml"), toml("\"target/a\", \"vendor/\""));
+        let allow = |paths: &str| {
+            let module = dx_module(&format!("dx.settings(allowed_large_files = [{paths}])"));
+            dx_testing::write(&root.join("MODULE.bazel"), module);
+        };
+        allow("\"target/a\", \"vendor/\"");
         assert_eq!(found(&root), ["big.bin"]);
-        dx_testing::write(&root.join("dx.toml"), toml("\"vendor\""));
+        allow("\"vendor\"");
         assert_eq!(found(&root), ["big.bin", "target/a", "vendor/big2.bin"]);
     }
 

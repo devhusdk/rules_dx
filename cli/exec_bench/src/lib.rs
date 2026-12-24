@@ -513,7 +513,7 @@ fn plan_bench(invocation: &Invocation, env: &mut Env<'_>) -> Result<(BuildPlan, 
     let workspace = env.workspace;
     let resolved = resolve_for_test(
         &invocation.targets,
-        workspace,
+        env.tree,
         env.query_runner,
         &invocation.bazel_startup_options,
     )

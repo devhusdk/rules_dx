@@ -54,13 +54,6 @@ const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
 
 const TOML_EDITOR_EXTENSION: &str = "tamasfe.even-better-toml";
 
-const TOML_ASSOCIATIONS_KEY: &str = "evenBetterToml.schema.associations";
-
-const DX_TOML_PATTERN: &str = "/dx\\.toml$";
-
-const DX_TOML_SCHEMA_URL: &str =
-    "https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json";
-
 pub(super) const GOPLS: &str = include_str!("../../../../core/quality/configs/gopls/gopls.json");
 
 #[derive(Clone, Debug, Default)]
@@ -161,7 +154,6 @@ pub(super) fn editor_settings_value(extensions: &BTreeSet<String>, tools: &Edito
     let mut settings = json!({
         "files.watcherExclude": excludes,
         "search.exclude": excludes,
-        TOML_ASSOCIATIONS_KEY: {DX_TOML_PATTERN: DX_TOML_SCHEMA_URL},
     });
     add_language_settings(&mut settings, extensions, tools);
     add_compiler_settings(&mut settings, extensions);

@@ -46,4 +46,10 @@ mod tests {
         let found = rule_ids("DX_DESIGN_SARIF");
         assert!(found.contains("CA1008"), "{found:?}");
     }
+
+    #[test]
+    fn a_signed_target_with_a_resource_has_no_compiler_errors() {
+        let found = rule_ids("DX_SIGNED_SARIF");
+        assert!(!found.iter().any(|id| id.starts_with("CS")), "{found:?}");
+    }
 }

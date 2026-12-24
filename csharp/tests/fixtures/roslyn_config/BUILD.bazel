@@ -33,9 +33,24 @@ csharp_library(
     aspect_hints = [":config"],
 )
 
+csharp_library(
+    name = "signed",
+    testonly = True,
+    srcs = ["Signed.cs"],
+    out = "Signed",
+    compiler_options = ["/publicsign+"],
+    keyfile = "public.snk",
+    resources = ["greeting.txt"],
+)
+
 roslyn_sarif(
     name = "design_sarif",
     dep = ":design",
+)
+
+roslyn_sarif(
+    name = "signed_sarif",
+    dep = ":signed",
 )
 
 rust_test(
@@ -43,8 +58,14 @@ rust_test(
     size = "small",
     srcs = ["roslyn_config_test.rs"],
     crate_root = "roslyn_config_test.rs",
-    data = [":design_sarif"],
-    env = {"DX_DESIGN_SARIF": "$(rootpath :design_sarif)"},
+    data = [
+        ":design_sarif",
+        ":signed_sarif",
+    ],
+    env = {
+        "DX_DESIGN_SARIF": "$(rootpath :design_sarif)",
+        "DX_SIGNED_SARIF": "$(rootpath :signed_sarif)",
+    },
     tags = ["no-coverage"],
     deps = ["@rules_dx//tools/testing:dx_testing"],
 )

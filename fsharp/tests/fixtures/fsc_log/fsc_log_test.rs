@@ -31,4 +31,11 @@ mod tests {
         assert!(net8.contains("Matrix.fs(7,9): warning FS1182"), "{net8:?}");
         assert!(!net10.contains("FS1182"), "{net10:?}");
     }
+
+    #[test]
+    fn a_signed_target_with_a_resource_has_no_diagnostics() {
+        let text = dx_testing::read(&dx_testing::env_file("DX_FSC_SIGNED_LOG"));
+        let text = text.trim_matches(|ch: char| ch.is_whitespace() || ch == '\u{feff}');
+        assert!(text.is_empty(), "{text:?}");
+    }
 }

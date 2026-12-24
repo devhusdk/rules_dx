@@ -2,6 +2,7 @@
 	"analyzers": {
 		"core": {
 			"rules": {
+				// use-recent-api-versions: project input, it compares API versions with today's date
 				// use-recent-module-versions: project input, it queries the module registry over the network
 				"adminusername-should-not-be-literal": { "level": "error" },
 				"artifacts-parameters": { "level": "warning" },
@@ -45,7 +46,6 @@
 				"use-description-types": { "level": "warning" },
 				"use-description-vars": { "level": "warning" },
 				"use-parent-property": { "level": "warning" },
-				"use-recent-api-versions": { "level": "warning" },
 				"use-recent-az-powershell-version": { "level": "warning" },
 				"use-recognized-resource-type": { "level": "warning" },
 				"use-resource-id-functions": { "level": "warning" },

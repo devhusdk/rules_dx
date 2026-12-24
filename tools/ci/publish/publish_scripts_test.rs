@@ -231,6 +231,7 @@ mod tests {
                 harness = with_archive(harness, &format!("{asset}.tar.gz"));
                 harness = harness.file(&format!("out/dx-shim-{cell}"), RELEASED_DX_SHA256);
             }
+            harness = harness.file(&format!("out/dx-quality-exec-{cell}-LICENSE"), "notice");
         }
         for asset in others.iter().map(|entry| entry[2]).chain([
             "dx-haskell-gmp-LICENSE",

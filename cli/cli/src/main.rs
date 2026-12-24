@@ -289,7 +289,6 @@ fn run_as_tool() -> Option<i32> {
     };
     Some(match tool {
         Tool::Runner => quality_upstream_only::run_cli(&lossy(args)),
-        Tool::QualityExec => quality_exec::run_cli(&lossy(args)),
         Tool::QualityParse => quality_parse::action::parse_cli(&lossy(args)),
         Tool::QualityPlan => quality_runner::split::plan_cli(&lossy(args)),
         Tool::Markdown => quality_markdown::entry::run_process(&lossy(args)),

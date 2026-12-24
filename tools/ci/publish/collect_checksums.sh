@@ -93,7 +93,7 @@ for platform in "${platforms[@]}"; do
     exit 1
   fi
   add_with_sum "${shim}"
-  natives=(launcher go ldoc-main runtime)
+  natives=(launcher go ldoc-main quality-exec runtime)
   if [[ ${platform} == windows_* ]]; then
     natives+=(msvc-link)
     add_archive "${asset}-pdb.zip"
@@ -102,6 +102,7 @@ for platform in "${platforms[@]}"; do
     add_with_sum "dx-${native}-${cell}"
     cat "dx-${native}-${cell}.sha256" >> "${sums}"
   done
+  add_listed "${sums}" "dx-quality-exec-${cell}-LICENSE"
 done
 add_listed "${sums}" dx-ldoc-main-LICENSE
 for jar in avro-union dokka-extract javac-check javadoc-extract jmh-generate jvm-host kotlinc-check scalac-check scaladoc-extract; do

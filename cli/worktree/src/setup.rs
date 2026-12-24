@@ -70,6 +70,7 @@ pub struct HookFile {
 #[derive(Debug, Default)]
 #[non_exhaustive]
 pub struct Outcome {
+    pub mergeable: Vec<&'static str>,
     pub missing: Vec<(&'static str, Vec<String>)>,
     pub missing_allow: Vec<String>,
     pub unparsable: Vec<&'static str>,
@@ -344,8 +345,9 @@ fn sync(
             Vec::new()
         };
         let missing = missing_entries(file, &existing);
-        if write && (!missing.is_empty() || !rules.is_empty()) {
+        if !missing.is_empty() || !rules.is_empty() {
             match merge(file, &existing) {
+                Ok(_) if !write => outcome.mergeable.push(file.path),
                 Ok(merged) => {
                     if written::replace(&path, &existing, &merged)? {
                         outcome.wrote.push(file.path.to_owned());
@@ -490,6 +492,7 @@ mod tests {
         assert_eq!(path, CLAUDE.path);
         assert!(missing.iter().any(|entry| entry.contains("WorktreeCreate")));
         assert_eq!(outcome.missing_allow, allow_rules());
+        assert_eq!(outcome.mergeable, [CLAUDE.path]);
         assert_eq!(
             fs::read_to_string(dir.path().join(CLAUDE.path)).expect("read"),
             USER_SETTINGS

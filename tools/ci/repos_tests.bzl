@@ -162,6 +162,7 @@ def _checks():
         expect_true("e2e preset", e2e_generated("e2e/.dx")),
         expect_true("e2e sub-workspace preset", e2e_generated("e2e/root_only_tag/.dx")),
         expect_true("e2e lock", e2e_generated("e2e/root_only_tag/MODULE.bazel.lock")),
+        expect_true("e2e root config", e2e_generated("e2e/ruff.toml")),
         expect_true("e2e rules_dx wiring", e2e_generated("e2e/third_party/rules_dx")),
         expect_false("e2e module", e2e_generated("e2e/MODULE.bazel")),
         expect_false("e2e other third_party", e2e_generated("e2e/third_party/zlib")),

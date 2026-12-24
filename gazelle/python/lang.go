@@ -247,16 +247,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(sources)
 	ruff := ruffAt(args.Config)
-	if ruff != nil && ruff.err != nil {
-		if len(sources) > 0 || common.ExistingRule(args.File, ruffKind, ruffName) != nil {
-			rep.Fail(common.InPackage(ruff.rel), "python: %v", ruff.err)
-			return language.GenerateResult{}
-		}
-		ruff = nil
-	}
 	var result language.GenerateResult
-	if ruff != nil && ruff.rel == args.Rel && !ruff.initOwned {
-		result.Gen = append(result.Gen, ruffRule(ruff, args.Rel))
+	if ruff.bindsIn(args.Rel) {
+		result.Gen = append(result.Gen, ruffRule(ruff))
 		result.Imports = append(result.Imports, common.WrapImportSet(nil))
 	}
 	if len(sources) == 0 {
@@ -425,7 +418,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if r.Kind() == ruffKind {
 			continue
 		}
-		if hints := withRuffHint(args.Config, common.ExistingRule(args.File, r.Kind(), r.Name()), ruff, args.Rel); len(hints) > 0 {
+		if hints := withRuffHint(common.ExistingRule(args.File, r.Kind(), r.Name()), ruff, args.Rel); len(hints) > 0 {
 			r.SetAttr("aspect_hints", hints)
 		}
 		if r.Kind() != testKind {
@@ -598,7 +591,7 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult) lang
 		case binaryKind:
 			return common.GeneratedBinary(r, "deps") && !common.HasOwnMain(args, pythonKinds, r, IsEntryFile)
 		case ruffKind:
-			return r.AttrString("tool") == ruffTool
+			return generatedRuffRule(r)
 		}
 		return true
 	})

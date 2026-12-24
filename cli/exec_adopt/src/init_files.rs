@@ -2,12 +2,12 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use dx_adopt::scaffold::ScaffoldFile;
-use dx_adopt::{AdoptError, Applied, FileKind, Ownership};
+use dx_adopt::{AdoptError, Applied, FileKind, Ownership, UserPatches};
 use dx_plan::args::{Agent, Ci};
 use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_worktree::setup;
 
-use dx_atomic_fs::path_io::read_if_exists;
+use dx_atomic_fs::path_io::{PathIoError, read_if_exists};
 use dx_error::{DxError, Location};
 
 use super::claude_md::State;
@@ -30,8 +30,8 @@ pub(super) enum Kind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Mode {
-    Create,
+pub(super) enum Mode<'plan> {
+    Create(&'plan UserPatches),
     Refresh,
 }
 
@@ -57,6 +57,7 @@ impl InitFile {
             },
             Kind::Preset | Kind::ClaudeImport | Kind::CopilotInstructions => Ownership::Lines,
             Kind::Generated if self.path == "BUILD.bazel" => Ownership::Block,
+            Kind::Generated if dx_generate::is_config_name(&self.path) => Ownership::Extends,
             Kind::Generated => Ownership::Whole,
             Kind::Hooks => Ownership::Keys,
             Kind::AgentsBlock => Ownership::Block,
@@ -74,6 +75,10 @@ pub(super) struct Drift {
 }
 
 impl Drift {
+    pub(super) const fn settled(&self) -> bool {
+        self.missing.is_empty() && self.stale.is_empty() && self.other.is_empty()
+    }
+
     fn unreadable(&mut self, path: &str, message: String) {
         self.unread.push(path.to_owned());
         self.other.push(message);
@@ -102,7 +107,7 @@ fn io_error(error: &io::Error) -> DxError {
     DxError::from_io(error.to_string(), error)
 }
 
-const fn provider(ci: Ci) -> CiProvider {
+pub(super) const fn provider(ci: Ci) -> CiProvider {
     match ci {
         Ci::Github => CiProvider::Github,
         Ci::Gitlab => CiProvider::Gitlab,
@@ -110,7 +115,7 @@ const fn provider(ci: Ci) -> CiProvider {
     }
 }
 
-const fn agent_paths(agent: Agent) -> &'static [&'static str] {
+pub(super) const fn agent_paths(agent: Agent) -> &'static [&'static str] {
     match agent {
         Agent::Claude => &[setup::SETTINGS, claude_md::FILE],
         Agent::Codex => &[setup::CODEX.path],
@@ -208,17 +213,26 @@ fn generated(
     planned: &BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
     dx_generate::plan_with(root, planned, SHIPPED_CONFIGS, &mut || {
-        let mut families = if root.is_dir() {
-            dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))?
-        } else {
-            BTreeSet::new()
-        };
-        families.extend(dx_adopt::families_of(planned.keys().map(String::as_str)));
-        Ok(families)
+        detected(root, planned)
     })
     .map_err(|error| AdoptError::Generate {
         detail: error.in_workspace(root),
     })
+}
+
+fn detected(
+    root: &Path,
+    planned: &BTreeMap<String, String>,
+) -> Result<dx_generate::Detected, PathIoError> {
+    let mut detected = if root.is_dir() {
+        dx_adopt::detected(&dx_adopt::SourceTree::changing(root))?
+    } else {
+        dx_generate::Detected::default()
+    };
+    detected
+        .families
+        .extend(dx_adopt::families_of(planned.keys().map(String::as_str)));
+    Ok(detected)
 }
 
 pub(super) fn sync_generated(
@@ -228,9 +242,11 @@ pub(super) fn sync_generated(
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
     let (report, synced) = dx_adopt::SourceTree::changing(root).sync_generated(SHIPPED_CONFIGS);
-    applied
-        .wrote
-        .extend(report.written.iter().map(|path| format!("{prefix}{path}")));
+    for path in report.written.iter().map(|path| format!("{prefix}{path}")) {
+        if !applied.wrote.contains(&path) {
+            applied.wrote.push(path);
+        }
+    }
     applied.wrote.extend(
         report
             .deleted
@@ -245,7 +261,7 @@ pub(super) fn sync_generated(
     })
 }
 
-fn check_module_version(root: &Path) -> Result<(), DxError> {
+pub(super) fn check_module_version(root: &Path) -> Result<(), DxError> {
     match dx_adopt::module_rules_dx_version(root) {
         Some(pinned)
             if !dx_adopt::version_pin_matches_module(&pinned, dx_adopt::MODULE_VERSION) =>
@@ -309,15 +325,16 @@ pub(super) fn apply(
     root: &Path,
     prefix: &str,
     files: &[InitFile],
-    mode: Mode,
+    mode: Mode<'_>,
     applied: &mut Applied,
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
     check_module_version(root)?;
     let has = |wanted: fn(&Kind) -> bool| files.iter().any(|file| wanted(&file.kind));
-    if mode == Mode::Refresh {
-        return refresh(root, prefix, files, applied, notes);
-    }
+    let module = match mode {
+        Mode::Create(module) => module,
+        Mode::Refresh => return refresh(root, prefix, files, applied, notes),
+    };
     let prefixed = |paths: Vec<String>| paths.into_iter().map(|path| format!("{prefix}{path}"));
     let scaffold: Vec<ScaffoldFile> = files
         .iter()
@@ -345,7 +362,7 @@ pub(super) fn apply(
     applied.wrote.extend(prefixed(own.wrote));
     applied.refused.extend(prefixed(own.refused));
     written.map_err(|error| from_adopt(prefix, &error))?;
-    wire_module(root, prefix, applied, notes)?;
+    write_module(root, prefix, module, applied, notes)?;
     if has(|kind| *kind == Kind::Preset) {
         let mut preset = Applied::default();
         let mut preset_notes = Vec::new();
@@ -398,20 +415,23 @@ pub(super) fn apply(
     sync_generated(root, prefix, applied, notes)
 }
 
-fn wire_module(
+fn write_module(
     root: &Path,
     prefix: &str,
+    module: &UserPatches,
     applied: &mut Applied,
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
-    let hubs = dx_adopt::plan_lock_hubs(&dx_adopt::SourceTree::changing(root))
-        .map_err(|error| from_adopt(prefix, &error))?;
-    notes.extend(hubs.notes.iter().map(|note| format!("{prefix}{note}")));
-    if let Some(edit) = hubs.edit {
-        dx_adopt::write_module_edit(root, &edit).map_err(|error| from_adopt(prefix, &error))?;
-        applied.wrote.push(format!("{prefix}{}", edit.path));
+    notes.extend(module.notes.iter().cloned());
+    let mut wrote = Vec::new();
+    let result = dx_adopt::user_patches::apply(root, module, &mut wrote);
+    for path in wrote {
+        let entry = prefix_entry(prefix, &path);
+        if !applied.wrote.contains(&entry) {
+            applied.wrote.push(entry);
+        }
     }
-    Ok(())
+    result.map_err(|error| from_adopt(prefix, &error))
 }
 
 fn refresh(
@@ -487,6 +507,68 @@ pub(super) fn refreshable(root: &Path, file: &InitFile) -> bool {
     root.join(&file.path).exists()
         && file.kind != Kind::Scaffold(FileKind::WriteOnce)
         && file.path != "MODULE.bazel"
+}
+
+pub(super) fn named(list: &[String], path: &str) -> bool {
+    list.iter().any(|entry| {
+        entry == path
+            || entry
+                .strip_prefix(path)
+                .is_some_and(|rest| rest.starts_with(' '))
+    })
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Writes {
+    pub(super) changed: BTreeSet<String>,
+    pub(super) created: BTreeSet<String>,
+    pub(super) removed: BTreeSet<String>,
+}
+
+pub(super) fn writes(
+    root: &Path,
+    prefix: &str,
+    files: &[InitFile],
+    module: &UserPatches,
+) -> Result<Writes, DxError> {
+    let drift = drift(root, prefix, files);
+    let hooks = setup::inspect(root, &hook_paths(files)).map_err(|error| io_error(&error))?;
+    let planned = files
+        .iter()
+        .filter(|file| file.kind != Kind::Generated)
+        .map(|file| (file.path.clone(), file.content.clone()))
+        .collect();
+    let synced = dx_generate::plan_changes(root, &planned, SHIPPED_CONFIGS, &mut || {
+        detected(root, &planned)
+    })
+    .map_err(|error| {
+        let detail = error.in_workspace(root);
+        from_adopt(prefix, &AdoptError::Generate { detail })
+    })?;
+    let mut writes = Writes {
+        changed: files
+            .iter()
+            .filter(|file| file.kind != Kind::Hooks && named(&drift.stale, &file.path))
+            .map(|file| file.path.clone())
+            .chain(hooks.mergeable.into_iter().map(str::to_owned))
+            .collect(),
+        created: drift.missing.into_iter().chain(drift.absent).collect(),
+        removed: module
+            .removals
+            .iter()
+            .cloned()
+            .chain(synced.deleted)
+            .collect(),
+    };
+    let edited = module.edits.iter().map(|edit| edit.path.clone());
+    for path in edited.chain(synced.written) {
+        let _listed = if root.join(&path).exists() {
+            writes.changed.insert(path)
+        } else {
+            writes.created.insert(path)
+        };
+    }
+    Ok(writes)
 }
 
 pub(super) fn drift(root: &Path, prefix: &str, files: &[InitFile]) -> Drift {

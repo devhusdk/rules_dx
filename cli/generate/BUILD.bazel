@@ -41,6 +41,7 @@ rust_library(
     srcs = [
         "src/lib.rs",
         "src/references.rs",
+        "src/roots.rs",
         "src/sync.rs",
     ],
     crate_name = "dx_generate",
@@ -68,6 +69,8 @@ rust_test(
         "src/lib.rs",
         "src/references.rs",
         "src/render_tests.rs",
+        "src/roots.rs",
+        "src/roots_tests.rs",
         "src/sync.rs",
         "src/sync_tests.rs",
     ],

@@ -170,7 +170,7 @@ fn staged_release_consumer_is_a_generate_fixed_point() {
         "init rewrote the root BUILD.bazel"
     );
     let planned = dx_generate::plan(root, &empty_configs(), &mut || {
-        crate::detected_families(&crate::SourceTree::changing(root))
+        crate::detected(&crate::SourceTree::changing(root))
     })
     .expect("generate");
     assert!(

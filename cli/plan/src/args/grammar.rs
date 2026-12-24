@@ -587,14 +587,14 @@ flag_group! {
 
 flag_group! {
     AcceptLicenseFlag, {
-        #[arg(long = "accept-license", value_name = "ID", value_parser = non_empty, help = "Accept this license id in `MODULE.bazel` (needs --apply; repeatable)")]
+        #[arg(long = "accept-license", value_name = "ID", value_parser = non_empty, help = "Accept this license id in `MODULE.bazel` (needs --apply outside a terminal; repeatable)")]
         accept_license: Vec<String>,
     }
 }
 
 flag_group! {
     NoGenerateFlag, {
-        #[arg(long = "no-generate", overrides_with = "no_generate", help = "Write the files and the rules_dx patches, but skip the generate that `dx init --apply` ends with")]
+        #[arg(long = "no-generate", overrides_with = "no_generate", help = "Write the files and the rules_dx patches, but skip the generate that `dx init` ends with")]
         no_generate: bool,
     }
 }

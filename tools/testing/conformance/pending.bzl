@@ -24,14 +24,14 @@ cuda identical_test windows_x86_64 #19942 CppArchive:.lib CppCompile:.obj CppLin
 d identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello
 d identical_test windows_arm64 #19942 Dcompile:conformance_upstream.lib
 d identical_test windows_x86_64 #19942 Dcompile:conformance_upstream.lib
-elixir cross_test windows_x86_64 #13111
-erlang cross_test windows_x86_64 #13111
+elixir cross_test windows_x86_64 #20156
+erlang cross_test windows_x86_64 #20156
 flatbuffers identical_test linux_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test windows_arm64 #19942 CppCompile:.d CppCompile:cc_roundtrip_test.obj CppLink:cc_roundtrip_test_upstream.exe ExecutableSymlink:cc_roundtrip_test.exe Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test windows_x86_64 #19942 CppCompile:.d CppCompile:cc_roundtrip_test.obj CppLink:cc_roundtrip_test_upstream.exe ExecutableSymlink:cc_roundtrip_test.exe Javac:.jdeps Turbine:.jdeps
-fortran cross_test * #13558
+fortran cross_test * #20156
 fortran identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello FortranArchive:libgreet_upstream.a FortranArchive:libhello_upstream_fortran.a FortranCompile:greet_f90.o FortranCompile:hello_f90.o
 haskell identical_test windows_x86_64 #19942 ExecutableSymlink:conformance/hello.exe HaskellBuildBinary:Main.hi HaskellLinkBinary:hello_upstream.exe
 java identical_test linux_arm64 #19942 Javac:hello_upstream.jdeps

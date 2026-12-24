@@ -104,12 +104,12 @@ PINS = {
                 "version": "21.1.8",
             },
             "rules_fortran": {
-                "sha256": "63e5468dce5e681be1fccbd77b297b71fd4623ff82ebea995ad6d973c3af44df",
-                "strip_prefix": "rules_fortran-7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc",
+                "sha256": "94328baa9c49617dcd9f203b4d1bbacdb5b04e939ea08d21023ce3bb940aedfa",
+                "strip_prefix": "rules_fortran-366f16ba04e0f6560b319b85db17132a273223f1",
                 "urls": [
-                    "https://github.com/miinso/rules_fortran/archive/7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc.tar.gz",
+                    "https://github.com/miinso/rules_fortran/archive/366f16ba04e0f6560b319b85db17132a273223f1.tar.gz",
                 ],
-                "version": "7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc",
+                "version": "366f16ba04e0f6560b319b85db17132a273223f1",
             },
         },
         "cells": {
@@ -1861,12 +1861,12 @@ ARCHIVES = {
         "version": "2.6.1",
     },
     "rules_cuda": {
-        "sha256": "9a48de90be77dc07cae2eba84f704fd46f57bec2b2a6682185c975d343ecc583",
-        "strip_prefix": "rules_cuda-240c4bedab5bdbfe1e9115e337c3a59fb1341634",
+        "sha256": "9d08a159ee787c62028d8db738b448796e2dbdae56969135836993c2a3e18aa7",
+        "strip_prefix": "rules_cuda-0488dd782551ef94a17debfe9531a0a3900292bc",
         "urls": [
-            "https://github.com/bazel-contrib/rules_cuda/archive/240c4bedab5bdbfe1e9115e337c3a59fb1341634.tar.gz",
+            "https://github.com/bazel-contrib/rules_cuda/archive/0488dd782551ef94a17debfe9531a0a3900292bc.tar.gz",
         ],
-        "version": "240c4bedab5bdbfe1e9115e337c3a59fb1341634",
+        "version": "0488dd782551ef94a17debfe9531a0a3900292bc",
     },
     "rules_d": {
         "sha256": "537cb099e1daec4ddb18e9c39d5be2b80d1cbbdad6dde62e09f3f7ee2a0f8bee",
@@ -1885,20 +1885,20 @@ ARCHIVES = {
         "version": "0.23.0",
     },
     "rules_fortran": {
-        "sha256": "63e5468dce5e681be1fccbd77b297b71fd4623ff82ebea995ad6d973c3af44df",
-        "strip_prefix": "rules_fortran-7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc",
+        "sha256": "94328baa9c49617dcd9f203b4d1bbacdb5b04e939ea08d21023ce3bb940aedfa",
+        "strip_prefix": "rules_fortran-366f16ba04e0f6560b319b85db17132a273223f1",
         "urls": [
-            "https://github.com/miinso/rules_fortran/archive/7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc.tar.gz",
+            "https://github.com/miinso/rules_fortran/archive/366f16ba04e0f6560b319b85db17132a273223f1.tar.gz",
         ],
-        "version": "7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc",
+        "version": "366f16ba04e0f6560b319b85db17132a273223f1",
     },
     "rules_haskell": {
-        "sha256": "1f4d99b9291952d84d2e1a8e5f5f07d84a0d99a1825f8b999609804e66e44da3",
-        "strip_prefix": "rules_haskell-ad02a18874275effa00617000354fe58f9fb5ebe",
+        "sha256": "44b6573f55008fd20813e41f462799e8cb9ba094efec1124c8b64c2474b8ca91",
+        "strip_prefix": "rules_haskell-4a7c826a71e62169504426aece2486c47363430b",
         "urls": [
-            "https://github.com/tweag/rules_haskell/archive/ad02a18874275effa00617000354fe58f9fb5ebe.tar.gz",
+            "https://github.com/tweag/rules_haskell/archive/4a7c826a71e62169504426aece2486c47363430b.tar.gz",
         ],
-        "version": "ad02a18874275effa00617000354fe58f9fb5ebe",
+        "version": "4a7c826a71e62169504426aece2486c47363430b",
     },
     "rules_julia": {
         "sha256": "791f7b6f3368922d24fbda3de268655e9bc102f3d91fb9dbc5992984bf92c73b",

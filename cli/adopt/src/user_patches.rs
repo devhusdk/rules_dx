@@ -167,9 +167,18 @@ pub fn plan_with<'src>(
     root: &Path,
     modules: impl IntoIterator<Item = &'src Module>,
 ) -> Result<UserPatches, AdoptError> {
-    let Some(text) = read_if_exists(root, MODULE_FILE)? else {
-        return Ok(UserPatches::default());
-    };
+    match read_if_exists(root, MODULE_FILE)? {
+        Some(text) => plan_over(root, text, modules),
+        None => Ok(UserPatches::default()),
+    }
+}
+
+#[inline]
+pub fn plan_over<'src>(
+    root: &Path,
+    text: String,
+    modules: impl IntoIterator<Item = &'src Module>,
+) -> Result<UserPatches, AdoptError> {
     let mut files = load_modules(root, &text)?.into_iter();
     let Some(file) = files.next() else {
         return Ok(UserPatches::default());

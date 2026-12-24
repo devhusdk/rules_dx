@@ -2,14 +2,16 @@ package python
 
 import (
 	"path"
+	"slices"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/devhusdk/rules_dx/gazelle/common"
-	"github.com/pelletier/go-toml/v2"
 )
 
 var uvManifestFile = common.ManifestName("uv")
+
+var ruffFiles = []string{".ruff.toml", "ruff.toml"}
 
 const (
 	ruffKind   = common.ToolConfigKind
@@ -20,86 +22,73 @@ const (
 )
 
 type ruffState struct {
-	rel       string
-	file      string
-	initOwned bool
-	err       error
+	rel   string
+	file  string
+	stale []string
 }
 
-func (s *ruffState) label() string { return "//" + s.rel + ":" + ruffName }
+func ruffLabel(rel string) string { return "//" + rel + ":" + ruffName }
 
-func ruffFile(c *config.Config, rel string) (string, error) {
-	for _, name := range []string{".ruff.toml", "ruff.toml"} {
-		if common.Exists(c, path.Join(rel, name)) {
-			return name, nil
+func generatedRuffRule(r *rule.Rule) bool {
+	src := r.AttrString("src")
+	return r.Name() == ruffName && r.AttrString("tool") == ruffTool && (src == uvManifestFile || slices.Contains(ruffFiles, src))
+}
+
+func configureRuff(c *config.Config, rel string, f *rule.File, _ common.Reporter) {
+	state := *ruffAt(c)
+	if !common.BindsRootConfigs(c) {
+		for _, name := range ruffFiles {
+			if common.Exists(c, path.Join(rel, name)) {
+				state.rel, state.file = rel, name
+				break
+			}
 		}
 	}
-	manifest := path.Join(rel, uvManifestFile)
-	if !common.IsFile(c, manifest) {
-		return "", nil
+	if old := common.ExistingRule(f, ruffKind, ruffName); old != nil && generatedRuffRule(old) && !state.bindsIn(rel) {
+		state.stale = append(slices.Clone(state.stale), ruffLabel(rel))
 	}
-	var raw struct {
-		Tool map[string]any `toml:"tool"`
-	}
-	err := common.ReadManifest(c.RepoRoot, manifest, func(content []byte) error { return toml.Unmarshal(content, &raw) })
-	if err != nil {
-		return uvManifestFile, err
-	}
-	if _, ok := raw.Tool["ruff"]; ok {
-		return uvManifestFile, nil
-	}
-	return "", nil
-}
-
-func configureRuff(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
-	if file, err := ruffFile(c, rel); file != "" {
-		state := &ruffState{rel: rel, file: file, err: err}
-		state.initOwned = rel == "" && file != uvManifestFile && common.BindsRootConfigs(c)
-		c.Exts[ruffExt] = state
-	}
+	c.Exts[ruffExt] = &state
 }
 
 func ruffAt(c *config.Config) *ruffState {
 	if c == nil {
-		return nil
+		return &ruffState{}
 	}
-	state := common.As[*ruffState](c.Exts[ruffExt])
-	return state
+	if state := common.As[*ruffState](c.Exts[ruffExt]); state != nil {
+		return state
+	}
+	return &ruffState{}
 }
 
-func ruffRule(state *ruffState, rel string) *rule.Rule {
+func (s *ruffState) bindsIn(rel string) bool { return s.file != "" && s.rel == rel }
+
+func ruffRule(state *ruffState) *rule.Rule {
 	r := rule.NewRule(ruffKind, ruffName)
 	r.SetAttr("src", state.file)
 	r.SetAttr("tool", ruffTool)
-	r.SetAttr("visibility", []string{"//" + rel + ":__subpackages__"})
+	r.SetAttr("visibility", []string{"//" + state.rel + ":__subpackages__"})
 	return r
 }
 
-func withRuffHint(c *config.Config, existing *rule.Rule, state *ruffState, rel string) []string {
+func withRuffHint(existing *rule.Rule, state *ruffState, rel string) []string {
+	absolute := func(hint string) string {
+		if hint == ":"+ruffName {
+			return ruffLabel(rel)
+		}
+		return hint
+	}
 	var hints []string
 	if existing != nil {
-		hints = existing.AttrStrings("aspect_hints")
+		hints = slices.DeleteFunc(existing.AttrStrings("aspect_hints"), func(hint string) bool {
+			return slices.Contains(state.stale, absolute(hint))
+		})
 	}
-	if state == nil {
+	bound := ruffLabel(state.rel)
+	if state.file == "" || slices.ContainsFunc(hints, func(hint string) bool { return absolute(hint) == bound }) {
 		return hints
 	}
-	if state.initOwned {
-		var kept []string
-		for _, hint := range hints {
-			if hint != state.label() && !(rel == "" && hint == ":"+ruffName) {
-				kept = append(kept, hint)
-			}
-		}
-		return kept
-	}
-	label := state.label()
 	if state.rel == rel {
-		label = ":" + ruffName
+		return append(hints, ":"+ruffName)
 	}
-	for _, hint := range hints {
-		if hint == label || hint == state.label() {
-			return hints
-		}
-	}
-	return append(hints, label)
+	return append(hints, bound)
 }

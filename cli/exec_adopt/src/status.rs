@@ -12,6 +12,7 @@ use dx_output::{
 use dx_plan::args::grammar::advertises_passthrough;
 use dx_plan::args::{Command, Invocation};
 
+use super::config;
 use super::init_files;
 use super::init_files::Drift;
 use super::operational;
@@ -35,7 +36,6 @@ use dx_process::remote_cache::{Credential, OFF_ENV, RemoteState, RemoteStatus};
 use dx_settings::Settings;
 use dx_worktree::pool::lease_for_workspace;
 use std::env;
-use std::fs;
 use std::path::Path;
 
 struct Bindings {
@@ -183,25 +183,17 @@ fn owned_files(workspace: &Path) -> Result<Vec<OwnedFileEvent>, dx_error::DxErro
     let files = init_files::plan(workspace, "refresh", dx_adopt::is_fresh_dir(workspace), &[])
         .map_err(|error| super::from_adopt("", &error))?;
     let drift = init_files::drift(workspace, "", &files);
-    let named = |list: &[String], path: &str| {
-        list.iter().any(|entry| {
-            entry == path
-                || entry
-                    .strip_prefix(path)
-                    .is_some_and(|rest| rest.starts_with(' '))
-        })
-    };
     Ok(files
         .iter()
         .map(|file| {
             let owns = file.ownership();
-            let state = if named(&drift.missing, &file.path) {
+            let state = if init_files::named(&drift.missing, &file.path) {
                 "missing"
-            } else if named(&drift.unread, &file.path) {
+            } else if init_files::named(&drift.unread, &file.path) {
                 "unreadable"
-            } else if named(&drift.absent, &file.path) {
+            } else if init_files::named(&drift.absent, &file.path) {
                 "absent"
-            } else if named(&drift.stale, &file.path) {
+            } else if init_files::named(&drift.stale, &file.path) {
                 "stale"
             } else if owns == Ownership::Once {
                 "yours"
@@ -276,22 +268,10 @@ fn bindings(workspace: &Path) -> Bindings {
     };
     let mut problems = Vec::new();
     let tools = family_tools(&settings, &families);
-    let mut root_files = BTreeSet::new();
-    match fs::read_dir(workspace) {
-        Ok(entries) => {
-            root_files.extend(
-                entries.filter_map(|entry| {
-                    Some(entry.ok()?.file_name().to_string_lossy().into_owned())
-                }),
-            );
-        }
-        Err(error) => {
-            problems.push(problem_check(
-                "workspace",
-                format!("cannot list the workspace: {error}"),
-            ));
-        }
-    }
+    let root_files = config::root_names(workspace).unwrap_or_else(|error| {
+        problems.push(problem_check("workspace", error.to_string()));
+        BTreeSet::new()
+    });
     let configs = dx_generate::bound_configs(&settings, &families, &root_files)
         .into_iter()
         .map(|(tool, file)| ConfigFileEvent {
@@ -631,6 +611,7 @@ mod tests {
     use dx_worktree::setup::CLAUDE;
     use dx_worktree::setup::CODEX;
     use std::collections::BTreeMap;
+    use std::fs;
     use std::io::{self, ErrorKind};
 
     #[test]

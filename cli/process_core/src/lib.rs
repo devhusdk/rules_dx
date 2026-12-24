@@ -20,11 +20,17 @@ mod procs_tests;
 pub mod shell;
 pub mod state_loss;
 
+#[cfg(unix)]
+use core::sync::atomic::fence;
 use core::sync::atomic::{AtomicI32, Ordering};
+#[cfg(unix)]
+use dx_os_sys::fd;
 use dx_path::host::Os;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::io;
+#[cfg(unix)]
+use std::os::fd::{AsFd, OwnedFd};
 use std::process::Command;
 use std::sync::OnceLock;
 
@@ -42,6 +48,9 @@ pub const WORKTREE_SESSION_ENV: &str = "DX_WORKTREE_SESSION";
 const ERROR_INVALID_PARAMETER: i32 = 87;
 
 static BAZEL_ENV: OnceLock<Vec<(&'static str, EnvChange)>> = OnceLock::new();
+
+#[cfg(unix)]
+static WAKE: OnceLock<(OwnedFd, OwnedFd)> = OnceLock::new();
 
 static INTERRUPT: AtomicI32 = AtomicI32::new(0);
 
@@ -136,6 +145,37 @@ pub fn with_program(program: &str, mut argv: Vec<String>) -> Vec<String> {
 #[inline]
 pub fn record_interrupt(signo: i32) {
     INTERRUPT.store(signo, Ordering::SeqCst);
+    #[cfg(unix)]
+    {
+        fence(Ordering::SeqCst);
+        if let Some(wake) = WAKE.get() {
+            let _full = fd::write_byte(&wake.1);
+        }
+    }
+}
+
+// Why: a signal that lands after the check and before the wait must still end the wait, so the handler leaves a byte that nobody reads.
+#[cfg(unix)]
+#[inline]
+pub fn wait_for_input<Input>(input: Input) -> io::Result<()>
+where
+    Input: AsFd,
+{
+    let wake = if let Some(wake) = WAKE.get() {
+        wake
+    } else {
+        let pipe = fd::pipe_nonblocking()?;
+        WAKE.get_or_init(|| pipe)
+    };
+    // Why: with the fence in record_interrupt, a stop on another thread sees the pipe or is seen here.
+    fence(Ordering::SeqCst);
+    while interrupted().is_none() {
+        match fd::wait_either(&input, &wake.0) {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            ended => return ended,
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

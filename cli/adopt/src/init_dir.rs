@@ -24,6 +24,12 @@ fn segment_reason(segment: &str) -> Option<String> {
     if segment.contains(['<', '>', ':', '"', '|', '?', '*']) {
         return Some("directories never contain '<', '>', ':', '\"', '|', '?' or '*'".to_owned());
     }
+    if segment.contains(['%', '$', '`']) {
+        return Some(
+            "directories never contain '%', '$' or '`' (a shell expands them in a pasted command); rename it, or run `dx init` inside it"
+                .to_owned(),
+        );
+    }
     if segment.ends_with(' ') || segment.ends_with('.') {
         return Some("directory segments never end with a space or '.'".to_owned());
     }
@@ -219,6 +225,18 @@ mod tests {
                     .to_string()
                     .starts_with("invalid directory for dx init: "),
                 "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn directories_refuse_what_a_shell_expands() {
+        for name in ["%NAME%", "$x", "teams/$(cmd)", "`cmd`"] {
+            assert_eq!(
+                validate_init_dir(name).expect_err(name).to_string(),
+                format!(
+                    "invalid directory for dx init: {name:?}: directories never contain '%', '$' or '`' (a shell expands them in a pasted command); rename it, or run `dx init` inside it"
+                )
             );
         }
     }

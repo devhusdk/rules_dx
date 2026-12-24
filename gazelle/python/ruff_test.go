@@ -4,7 +4,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common/treetest"
@@ -14,38 +13,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
-
-func TestRuffHintDroppedWhenInitOwnsConfig(t *testing.T) {
-	existing := rule.NewRule(libraryKind, "lib")
-	existing.SetAttr("aspect_hints", []string{"//:user_hint", "//:ruff_config"})
-	got := withRuffHint(config.New(), existing, &ruffState{rel: "", initOwned: true}, "pkg")
-	if strings.Join(got, ",") != "//:user_hint" {
-		t.Errorf("hints = %v, want only the user hint", got)
-	}
-	existing.SetAttr("aspect_hints", []string{":ruff_config"})
-	if rootHints := withRuffHint(config.New(), existing, &ruffState{rel: "", initOwned: true}, ""); len(rootHints) != 0 {
-		t.Errorf("root hints = %v, want none", rootHints)
-	}
-}
-
-func TestRuffHintKeptForNestedOverrideWhenInitOwned(t *testing.T) {
-	root := t.TempDir()
-	writeFile(t, filepath.Join(root, "ruff.toml"), "line-length = 100\n")
-	writeFile(t, filepath.Join(root, "pkg", "ruff.toml"), "line-length = 80\n")
-	writeFile(t, filepath.Join(root, ".dx", "bazelrc"), "common --repo_env=DX_FAMILIES=python\n")
-	cfg := config.New()
-	cfg.RepoRoot = root
-	configureRuff(cfg, "", nil, nil)
-	nested := cfg.Clone()
-	configureRuff(nested, "pkg", nil, nil)
-	if ruffAt(nested).initOwned {
-		t.Fatal("nested override marked init-owned")
-	}
-	got := withRuffHint(nested, nil, ruffAt(nested), "pkg")
-	if strings.Join(got, ",") != ":ruff_config" {
-		t.Errorf("override hints = %v, want [:ruff_config]", got)
-	}
-}
 
 func TestRuffConfigKeepsHandwrittenData(t *testing.T) {
 	const build = `dx_tool_config(
@@ -71,74 +38,62 @@ func TestRuffConfigKeepsHandwrittenData(t *testing.T) {
 	}
 }
 
-func TestConfigureRuffInitOwned(t *testing.T) {
+func TestRuffHintsFollowWhoBindsTheConfig(t *testing.T) {
+	const generated = "dx_tool_config(name = \"ruff_config\", src = \"ruff.toml\", tool = \"ruff\")\n"
+	const manifest = "dx_tool_config(name = \"ruff_config\", src = \"pyproject.toml\", tool = \"ruff\")\n"
+	const handwritten = "dx_tool_config(name = \"ruff_config\", src = \"strict.toml\", tool = \"ruff\")\n"
 	for _, tc := range []struct {
-		file, text, rc string
-		want           bool
+		name       string
+		byDx       bool
+		files      []string
+		root, pkg  string
+		hints      []string
+		want       []string
+		generates  bool
+		wantsStale bool
 	}{
-		{"ruff.toml", "line-length = 100\n", "common --repo_env=DX_FAMILIES=python\n", true},
-		{"ruff.toml", "line-length = 100\n", "build --verbose_failures\n", false},
-		{uvManifestFile, "[tool.ruff]\n", "common --repo_env=DX_FAMILIES=python\n", false},
-	} {
-		root := t.TempDir()
-		writeFile(t, filepath.Join(root, tc.file), tc.text)
-		writeFile(t, filepath.Join(root, ".dx", "bazelrc"), tc.rc)
-		cfg := config.New()
-		cfg.RepoRoot = root
-		configureRuff(cfg, "", nil, nil)
-		if got := ruffAt(cfg).initOwned; got != tc.want {
-			t.Errorf("%s with %q: initOwned = %v, want %v", tc.file, tc.rc, got, tc.want)
-		}
-		if got := withRuffHint(cfg, nil, ruffAt(cfg), "pkg"); (len(got) == 0) != tc.want {
-			t.Errorf("%s with %q: hints = %v", tc.file, tc.rc, got)
-		}
-	}
-}
-
-func TestUnreadablePyproject(t *testing.T) {
-	const existing = "dx_tool_config(name = \"ruff_config\", src = \"pyproject.toml\", tool = \"ruff\")\n"
-	for _, tc := range []struct {
-		name    string
-		rel     string
-		files   map[string]string
-		build   string
-		wantErr bool
-	}{
-		{"sources below need it", "pkg", map[string]string{"a.py": "x = 1\n"}, "", true},
-		{"an existing rule needs it", "", nil, existing, true},
-		{"a nearer ruff.toml replaces it", "pkg", map[string]string{"a.py": "x = 1\n", "ruff.toml": ""}, "", false},
-		{"nothing needs it", "", nil, "", false},
+		{name: "the root file", files: []string{"ruff.toml"}, hints: []string{"//:user"}, want: []string{"//:user", "//:ruff_config"}},
+		{name: "a nearer file wins", files: []string{"ruff.toml", "pkg/ruff.toml"}, want: []string{":ruff_config"}, generates: true},
+		{name: "a hint that is there already", files: []string{"pkg/.ruff.toml"}, pkg: generated, hints: []string{"//pkg:ruff_config"}, want: []string{"//pkg:ruff_config"}, generates: true},
+		{name: "pyproject.toml is not a ruff config", files: []string{"pyproject.toml"}},
+		{name: "a rule for pyproject.toml goes away", files: []string{"pyproject.toml"}, root: manifest, hints: []string{"//:user", "//:ruff_config"}, want: []string{"//:user"}},
+		{name: "dx binds the root and nested files", byDx: true, files: []string{"ruff.toml", "pkg/ruff.toml"}, root: generated, pkg: generated, hints: []string{"//:user", ":ruff_config", "//:ruff_config"}, want: []string{"//:user"}, wantsStale: true},
+		{name: "a rule for a file of another name stays", byDx: true, files: []string{"ruff.toml"}, pkg: handwritten, hints: []string{":ruff_config"}, want: []string{":ruff_config"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
-			writeFile(t, filepath.Join(root, uvManifestFile), "[tool.ruff\n")
-			dir := filepath.Join(root, tc.rel)
-			regular := treetest.Write(t, dir, tc.files)
+			for _, name := range tc.files {
+				writeFile(t, filepath.Join(root, name), "[tool.ruff]\n")
+			}
+			writeFile(t, filepath.Join(root, "pkg", "lib.py"), "x = 1\n")
+			if tc.byDx {
+				writeFile(t, filepath.Join(root, ".dx", "bazelrc"), "common --repo_env=DX_FAMILIES=python\n")
+			}
+			load := func(rel, text string) *rule.File {
+				file, err := rule.LoadData("BUILD.bazel", rel, []byte(text))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return file
+			}
 			cfg := config.New()
 			cfg.RepoRoot = root
-			lang := newLang()
-			lang.Configure(cfg, "", nil)
-			if tc.rel != "" {
-				cfg = cfg.Clone()
-				lang.Configure(cfg, tc.rel, nil)
+			configureRuff(cfg, "", load("", tc.root), nil)
+			nested := cfg.Clone()
+			file := load("pkg", tc.pkg)
+			configureRuff(nested, "pkg", file, nil)
+			existing := rule.NewRule(libraryKind, "lib")
+			existing.SetAttr("aspect_hints", tc.hints)
+			if got := withRuffHint(existing, ruffAt(nested), "pkg"); !slices.Equal(got, tc.want) {
+				t.Errorf("hints = %v, want %v", got, tc.want)
 			}
-			file, err := rule.LoadData("BUILD.bazel", tc.rel, []byte(tc.build))
-			if err != nil {
-				t.Fatal(err)
+			result := newLang().GenerateRules(language.GenerateArgs{Config: nested, Dir: filepath.Join(root, "pkg"), Rel: "pkg", File: file, RegularFiles: []string{"lib.py"}})
+			isConfig := func(r *rule.Rule) bool { return r.Kind() == ruffKind }
+			if got := slices.ContainsFunc(result.Gen, isConfig); got != tc.generates {
+				t.Errorf("generates a ruff_config = %v, want %v", got, tc.generates)
 			}
-			result := lang.GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: tc.rel, File: file, RegularFiles: regular})
-			msg := strings.Join(lang.Errors(), "\n")
-			if !tc.wantErr {
-				if msg != "" {
-					t.Errorf("errors = %q, want none", msg)
-				}
-				return
-			}
-			if !strings.Contains(msg, uvManifestFile) {
-				t.Errorf("errors = %q, want the unreadable pyproject.toml", msg)
-			}
-			if len(result.Gen) != 0 || len(result.Empty) != 0 {
-				t.Errorf("gen = %v, empty = %v, want neither", result.Gen, result.Empty)
+			if got := slices.ContainsFunc(result.Empty, isConfig); got != tc.wantsStale {
+				t.Errorf("removes the ruff_config = %v, want %v", got, tc.wantsStale)
 			}
 		})
 	}

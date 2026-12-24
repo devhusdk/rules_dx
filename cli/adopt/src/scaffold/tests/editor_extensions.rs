@@ -154,18 +154,11 @@ fn cmake_lists_alone_brings_the_cmake_extension() {
 fn extensions_read_the_config_dx_check_reads() {
     let mut files = all_families();
     let _: bool = files.insert(".sh".to_owned());
-    let base = editor_settings_value(&files, &EditorTools::default());
-    assert_eq!(
-        base["ruff.configuration"],
-        "${workspaceFolder}/.cache/dx/config/ruff/base.toml"
-    );
     let tools = EditorTools {
         eslint_config: "eslint.config.mjs".to_owned(),
-        ruff_config: "ruff.toml".to_owned(),
         ..EditorTools::default()
     };
     let root = editor_settings_value(&files, &tools);
-    assert_eq!(root["ruff.configuration"], "${workspaceFolder}/ruff.toml");
     assert_eq!(
         root["eslint.options"]["overrideConfigFile"],
         "${workspaceFolder}/eslint.config.mjs"

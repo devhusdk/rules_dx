@@ -131,6 +131,7 @@ rust_binary(
         "//cli/codegen_shard",
         "//cli/compile_check:dx_compile_check",
         "//cli/error:dx_error",
+        "//cli/exec_adopt:dx_exec_adopt",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_notices:dx_exec_notices",
         "//cli/exec_preset:dx_exec_preset",

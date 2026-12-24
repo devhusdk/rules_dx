@@ -90,7 +90,7 @@ def with_default_modules(lang, texts, template, version):
 
 def e2e_generated(path):
     """True when dx generate or Bazel writes the e2e path, so @dx_consumer_fixtures//:e2e.json leaves it out."""
-    return path.rpartition("/")[2] in (".dx", "MODULE.bazel.lock") or path.endswith("/third_party/rules_dx")
+    return path.rpartition("/")[2] in (".dx", "MODULE.bazel.lock", "biome.json", "ruff.toml") or path.endswith("/third_party/rules_dx")
 
 def _without_e2e_generated(readdir):
     def filtered(path):

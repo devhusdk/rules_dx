@@ -688,7 +688,7 @@ dx_wrapper_contract_tests(
                 "tsconfig": "tsconfig.json",
                 "extends": "other.json",
             }),
-            "typescript_library derives extends from a tsconfig file; omit extends, " +
+            "a tsconfig file already sets extends; omit extends, " +
             "name the same file as tsconfig, or pass a dictionary tsconfig.",
         ),
         expect_equal(

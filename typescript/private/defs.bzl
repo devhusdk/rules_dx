@@ -143,7 +143,7 @@ def typescript_scoped_tsconfig_rejection(kwargs):
                 "got a value that is neither.")
     extends = kwargs.get("extends", None)
     if type(tsconfig) != "dict" and extends != None and extends != tsconfig:
-        return ("typescript_library derives extends from a tsconfig file; omit extends, " +
+        return ("a tsconfig file already sets extends; omit extends, " +
                 "name the same file as tsconfig, or pass a dictionary tsconfig.")
     return None
 
@@ -258,7 +258,7 @@ def typescript_binary_forward_kwargs(data, kwargs):
         run_kwargs["data"] = list(data)
     return dx_binary_forward_kwargs(run_kwargs)
 
-def typescript_binary(name, *, srcs = None, main = None, deps = None, data = None, tsconfig = None, transpiler = None, declaration = None, size = "small", visibility = None, **kwargs):
+def typescript_binary(name, *, srcs = None, main = None, deps = None, data = None, tsconfig = None, extends = None, transpiler = None, declaration = None, size = "small", visibility = None, **kwargs):
     """Minimal wrapper over js_binary for TypeScript sources: compiles srcs with a private ts_project and runs the compiled main. main is name.ts, name.mts or name.cts, else the only src. size is the size of the typecheck test."""
     kwargs = dx_without_warnings_attr(kwargs)
     srcs = list(srcs or [])
@@ -273,7 +273,7 @@ def typescript_binary(name, *, srcs = None, main = None, deps = None, data = Non
     rejection = typescript_binary_rejection(srcs, entry)
     if rejection != None:
         fail(rejection)
-    _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration, None, kwargs, testonly = kwargs.get("testonly", None), size = size)
+    _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, None, kwargs, testonly = kwargs.get("testonly", None), size = size)
     upstream_kwargs = typescript_binary_upstream_kwargs(name, entry, deps, data, kwargs)
     _js_binary(
         name = name + "_upstream",
@@ -294,13 +294,15 @@ def typescript_test_rejection(runner, node_modules, main, kwargs):
     """Returns the rejection for bad typescript_test arguments, or None."""
     return node_test_runner_rejection("typescript_test", runner, node_modules, main, kwargs)
 
-def _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration, declaration_srcs, kwargs, testonly = True, size = "small"):
+def _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, declaration_srcs, kwargs, testonly = True, size = "small"):
     """Declares the private ts_project for one TypeScript test or binary; size is the size of its typecheck test."""
     ts_kwargs = {}
     if deps != None:
         ts_kwargs["deps"] = list(deps)
     if tsconfig != None:
         ts_kwargs["tsconfig"] = tsconfig
+    if extends != None:
+        ts_kwargs["extends"] = extends
     ts_kwargs["transpiler"] = typescript_transpiler(transpiler)
     ts_kwargs.update(typescript_inner_kwargs(kwargs))
     user_tags = ts_kwargs.get("tags", None)
@@ -332,7 +334,7 @@ def _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration
             size = size,
         )
 
-def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, deps = None, tsconfig = None, transpiler = None, declaration = None, declaration_srcs = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
+def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, deps = None, tsconfig = None, extends = None, transpiler = None, declaration = None, declaration_srcs = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Minimal wrapper over jest_test, or js_test with runner = "node", for TypeScript sources. runner defaults to "jest"; declaration_srcs are outside quality ownership."""
     kwargs = dx_without_warnings_attr(kwargs)
     srcs = srcs or []
@@ -345,7 +347,7 @@ def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
     runner_rejection = typescript_test_rejection(runner, node_modules, main, kwargs)
     if runner_rejection != None:
         fail(runner_rejection)
-    _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration, declaration_srcs, kwargs)
+    _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, declaration_srcs, kwargs)
     if runner == "node":
         upstream = _js_test
         upstream_kwargs = {"entry_point": main}

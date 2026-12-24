@@ -15,9 +15,9 @@ match `paths` in the nearest `tsconfig.json` resolve to local targets.
 `typescript_binary` compiles `srcs` and runs the compiled `main`, which must be
 a `.ts`, `.mts` or `.cts` file in `srcs`. Without `main`, it runs the source
 named after the target, such as `<name>.ts`, or its only source. The binary
-also takes `deps`, `data`, `args`, `env`, `tsconfig`, `transpiler` and
-`declaration`. Do not set `entry_point`: it comes from `main`, and setting it
-fails.
+also takes `deps`, `data`, `args`, `env`, `tsconfig`, `extends`, `transpiler`
+and `declaration`. Do not set `entry_point`: it comes from `main`, and setting
+it fails.
 
 `tsconfig` is a `tsconfig.json` file, a `typescript_config` target or a
 dictionary with the content of a `tsconfig.json`. dx compiles only the sources

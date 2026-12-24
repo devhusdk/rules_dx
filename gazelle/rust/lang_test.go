@@ -1006,16 +1006,18 @@ func generateExisting(t *testing.T, files map[string]string, existing []*rule.Ru
 		f.Sync()
 	}
 	l := &rustLang{}
-	result := l.GenerateRules(withSubdirs(language.GenerateArgs{
+	args := withSubdirs(language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root},
 		Dir:          filepath.Join(root, "crates", "demo"),
 		Rel:          "crates/demo",
 		File:         f,
 		RegularFiles: regular,
-	}))
+	})
+	result := l.GenerateRules(args)
 	if len(l.errors) != 0 {
 		t.Fatalf("errors = %v", l.errors)
 	}
+	fixture.CheckUnedited(t, l, args, result.Gen)
 	return result
 }
 

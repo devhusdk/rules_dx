@@ -141,6 +141,18 @@ func textValue(match func(args language.GenerateArgs, r *rule.Rule, value string
 	}
 }
 
+func ofKinds(check attrCheck, kinds ...string) attrCheck {
+	return func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+		return slices.Contains(kinds, r.Kind()) && check(args, r, value)
+	}
+}
+
+func anyOf(checks ...attrCheck) attrCheck {
+	return func(args language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+		return slices.ContainsFunc(checks, func(check attrCheck) bool { return check(args, r, value) })
+	}
+}
+
 var binaryAttrs = map[string]attrCheck{
 	"main":     anyValue,
 	"name":     anyValue,
@@ -151,17 +163,25 @@ var binaryAttrs = map[string]attrCheck{
 }
 
 var writtenAttrs = map[string]attrCheck{
+	"alwayslink": func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
+		return SameExpr(value, rule.ExprFromValue(true)) && slices.ContainsFunc(r.AttrKeys(), func(attr string) bool { return GeneratedAndroidAttr(attr, r.Attr(attr)) })
+	},
 	"app_description": anyValue,
 	"app_module":      anyValue,
 	"app_name":        anyValue,
 	"app_version":     anyValue,
+	"bundle_id":       anyValue,
+	"compile_data":    ofKinds(anyValue, "rust_library", "rust_binary", "rust_proc_macro", "rust_shared_library", "rust_static_library", "rust_test", "rust_bench", "rust_build_script"),
 	"config": textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
 		return slices.Contains(JestConfigs, value)
 	}),
+	"crate_features": ofKinds(onlyValue([]string{}), "rust_build_script"),
 	"data": func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
 	},
-	"declaration": onlyValue(true),
+	"declaration":   onlyValue(true),
+	"edition":       anyValue,
+	"emit_warnings": ofKinds(onlyValue(true), "rust_build_script"),
 	"gpu_archs": func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue(CudaArchs(args.Config)))
 	},
@@ -174,7 +194,8 @@ var writtenAttrs = map[string]attrCheck{
 	"node_modules": onlyValue(RootNodeModules),
 	"node_options": onlyValue([]string{"--experimental-vm-modules"}),
 	"package_json": onlyValue(RootPackageJSON),
-	"platforms":    onlyValue([]string{"android"}),
+	"pkg_name":     ofKinds(anyValue, "rust_build_script"),
+	"platforms":    anyOf(onlyValue([]string{"android"}), ofKinds(onlyValue([]string{"ios_sim_arm64"}), "apple_ios_app")),
 	"runner":       onlyValue("plain"),
 	"size":         onlyValue("small"),
 	"test_class": textValue(func(args language.GenerateArgs, r *rule.Rule, value string) bool {
@@ -183,35 +204,49 @@ var writtenAttrs = map[string]attrCheck{
 			return ClassIdentity(path.Base(src), []string{path.Ext(src)}) == class
 		})
 	}),
-	"visibility": onlyValue([]string{"//visibility:public"}),
+	"tool":                  onlyValue("ruff"),
+	"use_cc_toolchain":      ofKinds(onlyValue(1), "rust_build_script"),
+	"use_default_shell_env": ofKinds(onlyValue(0), "rust_build_script"),
+	"use_libtest_harness":   onlyValue(false),
+	"version":               anyOf(onlyValue("1.0"), ofKinds(anyValue, "rust_build_script", "msix_package")),
+	"visibility": anyOf(onlyValue([]string{"//visibility:public"}), ofKinds(func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
+		return SameExpr(value, rule.ExprFromValue([]string{"//" + args.Rel + ":__subpackages__"}))
+	}, "dx_tool_config")),
 }
 
 func (e *Entries) editedAttrs(r *rule.Rule, generated func(attr string, value build.Expr) bool) bool {
-	return Commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
-		if KeptAttr(r, attr) {
-			return true
-		}
-		if check := binaryAttrs[attr]; check != nil {
-			return !check(e.args, r, r.Attr(attr))
-		}
-		_, text := r.Attr(attr).(*build.StringExpr)
-		if e.kinds[r.Kind()].MergeableAttrs[attr] && (!text || generated == nil || writtenAttrs[attr] == nil) {
-			return false
-		}
-		return generated == nil || !generated(attr, r.Attr(attr))
-	})
+	return Commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool { return e.editedAttr(r, attr, generated) })
 }
 
-func (e *Entries) Unedited(r *rule.Rule) bool {
-	return !e.editedAttrs(r, func(attr string, value build.Expr) bool {
+func (e *Entries) editedAttr(r *rule.Rule, attr string, generated func(attr string, value build.Expr) bool) bool {
+	if KeptAttr(r, attr) {
+		return true
+	}
+	if check := binaryAttrs[attr]; check != nil {
+		return !check(e.args, r, r.Attr(attr))
+	}
+	_, text := r.Attr(attr).(*build.StringExpr)
+	if e.kinds[r.Kind()].MergeableAttrs[attr] && (!text || generated == nil || writtenAttrs[attr] == nil) {
+		return false
+	}
+	return generated == nil || !e.kinds[r.Kind()].ResolveAttrs[attr] && !generated(attr, r.Attr(attr))
+}
+
+func (e *Entries) written(r *rule.Rule) func(attr string, value build.Expr) bool {
+	return func(attr string, value build.Expr) bool {
 		check := writtenAttrs[attr]
 		return GeneratedAndroidAttr(attr, value) || check != nil && check(e.args, r, value)
-	})
+	}
 }
 
+func (e *Entries) EditedAttrs(r *rule.Rule) []string {
+	return slices.DeleteFunc(r.AttrKeys(), func(attr string) bool { return !e.editedAttr(r, attr, e.written(r)) })
+}
+
+func (e *Entries) Unedited(r *rule.Rule) bool { return !e.editedAttrs(r, e.written(r)) }
+
 func (e *Entries) outlivesSources(r *rule.Rule) bool {
-	srcs := ruleSources(e.args.File, r)
-	return len(srcs) > 0 && !HasSourceOnDisk(e.args, r) && (e.namesLabel(srcs) || !e.Unedited(r))
+	return !HasSourceOnDisk(e.args, r) && (e.namesLabel(ruleSources(e.args.File, r)) || !e.Unedited(r))
 }
 
 func (e *Entries) namesLabel(srcs []string) bool {

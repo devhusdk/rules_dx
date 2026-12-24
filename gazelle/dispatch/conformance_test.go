@@ -463,14 +463,17 @@ func generateRow(t *testing.T, lang language.Language, row conformanceRow, files
 	c := freshConfig(t)
 	lang.Configure(c, row.relPath(), f)
 	dir, regular, subdirs := writeRowFiles(t, c.RepoRoot, row.relPath(), files, row.inertFiles())
-	return lang.GenerateRules(language.GenerateArgs{
+	args := language.GenerateArgs{
 		Config:       c,
 		Dir:          dir,
 		Rel:          row.relPath(),
 		File:         f,
 		RegularFiles: regular,
 		Subdirs:      subdirs,
-	})
+	}
+	result := lang.GenerateRules(args)
+	fixture.CheckUnedited(t, lang, args, result.Gen)
+	return result
 }
 
 func staleFile(row conformanceRow, directives ...rule.Directive) *rule.File {

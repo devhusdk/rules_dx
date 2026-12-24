@@ -118,6 +118,21 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a build script and a test without a harness go with their files", lang: "rust",
+			steps: []fixture.Step{
+				{
+					Write: files{
+						"Cargo.toml":     "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\nbuild = \"build.rs\"\n\n[[test]]\nname = \"plain\"\npath = \"tests/plain.rs\"\nharness = false\n",
+						"src/lib.rs":     "pub fn f() {}\n",
+						"build.rs":       "fn main() {}\n",
+						"tests/plain.rs": "fn main() {}\n",
+					},
+					Want: files{"demo_build_script": "rust_build_script", "plain.use_libtest_harness": "False"},
+				},
+				{Write: files{"Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"}, Remove: []string{"build.rs", "tests/plain.rs"}, Want: files{"demo": "rust_library", "demo_build_script": "", "plain": ""}},
+			},
+		},
+		{
 			name: "a binary goes with main.rs", lang: "rust",
 			steps: []fixture.Step{
 				{
@@ -384,6 +399,16 @@ erlang_erlc_opts`,
 			},
 		},
 		{
+			name: "a changed npm package stays without package.json", lang: "javascript",
+			steps: []fixture.Step{
+				{
+					Write: files{"../../pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "../../pnpm-workspace.yaml": "packages:\n  - pkg/*\n", "package.json": "{}\n", "a.js": "export const a = 1;\n"},
+					Want:  files{"pkg": "npm_package", "pkg.srcs": `["package.json",":a"]`},
+				},
+				{Replace: `name = "pkg",`, New: `name = "pkg", tags = ["manual"],`, Remove: []string{"package.json"}, Want: files{"a": "javascript_library", "pkg": "npm_package"}},
+			},
+		},
+		{
 			name: "the npm package goes with package.json", lang: "typescript",
 			steps: []fixture.Step{
 				{
@@ -391,6 +416,16 @@ erlang_erlc_opts`,
 					Want:  files{"pkg": "npm_package", "pkg.srcs": `["package.json",":a"]`},
 				},
 				{Remove: []string{"package.json"}, Want: files{"a": "typescript_library", "pkg": ""}},
+			},
+		},
+		{
+			name: "a changed npm package stays without package.json", lang: "typescript",
+			steps: []fixture.Step{
+				{
+					Write: files{"../../tsconfig.json": "{}\n", "../../pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "../../pnpm-workspace.yaml": "packages:\n  - pkg/*\n", "package.json": "{}\n", "a.ts": "export const a = 1;\n"},
+					Want:  files{"pkg": "npm_package", "pkg.srcs": `["package.json",":a"]`},
+				},
+				{Replace: `name = "pkg",`, New: `name = "pkg", tags = ["manual"],`, Remove: []string{"package.json"}, Want: files{"a": "typescript_library", "pkg": "npm_package"}},
 			},
 		},
 		{
@@ -846,6 +881,11 @@ func TestDeletedSources(t *testing.T) {
 		{"ocaml", "gone", "ocaml_module", `struct = "gone.ml", sig = "gone.mli"`, `struct = "gone.ml", opts = ["-w"]`},
 		{"python", "gone", "python_library", `srcs = ["gone.py"], imports = [".."]`, `srcs = ["gone.py"], imports = [".."], data = ["a.txt"]`},
 		{"julia", "gone_test", "julia_test", `srcs = ["test/gone_test.jl"], size = "small"`, `srcs = ["test/gone_test.jl"], size = "large"`},
+		{"python", "ruff_config", "dx_tool_config", `src = "ruff.toml", tool = "ruff", visibility = ["//pkg/demo:__subpackages__"]`, `src = "ruff.toml", tool = "ruff", visibility = ["//other:__pkg__"]`},
+		{"protobuf", "demo_proto", "proto_library", `srcs = ["gone.proto"], option_deps = ["//options:options_proto"]`, `srcs = ["gone.proto"], option_deps = ["//options:options_proto"], tags = ["manual"]`},
+		{"cc", "demo", "cc_library", `srcs = ["gone.cc"], alwayslink = True, target_compatible_with = ["@platforms//os:android"]`, `srcs = ["gone.cc"], alwayslink = True`},
+		{"rust", "demo_build_script", "rust_build_script", `srcs = ["build.rs"], crate_features = [], crate_name = "demo_build_script", crate_root = "build.rs", edition = "2021", emit_warnings = True, pkg_name = "demo", use_cc_toolchain = 1, use_default_shell_env = 0, version = "0.1.0"`, `srcs = ["build.rs"], crate_features = ["x"], crate_name = "demo_build_script", crate_root = "build.rs", edition = "2021", pkg_name = "demo"`},
+		{"rust", "plain", "rust_test", `srcs = ["tests/plain.rs"], crate_root = "tests/plain.rs", edition = "2021", size = "small", use_libtest_harness = False`, `srcs = ["tests/plain.rs"], crate_root = "tests/plain.rs", rustc_flags = ["-g"], use_libtest_harness = False`},
 		{"elixir", "demo", "elixir_app", `srcs = ["lib/gone.ex"], app_name = "demo", app_version = "1"`, `srcs = ["lib/gone.ex"], app_name = "demo", priv = ["a.txt"]`},
 	} {
 		for _, state := range []struct{ attrs, want string }{{tc.attrs, ""}, {tc.changed, tc.kind}} {

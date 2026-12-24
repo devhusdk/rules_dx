@@ -113,8 +113,8 @@ def _checks():
         expect_equal("a product with another name is an alias", _attrs(targets["Lib"], ["actual"]), struct(kind = "alias", actual = ":LibCore")),
         expect_equal("the only product is the package label", _attrs(targets["lib-pkg"], ["actual"]), struct(kind = "alias", actual = ":Lib")),
         expect_equal(
-            "a C target is a cc_library with its include directory and interop hint",
-            _attrs(c_targets["CCore"], ["srcs", "hdrs", "defines", "includes", "aspect_hints"]),
+            "a C target is a cc_library with its include directory and interop hint that does not fail on upstream warnings",
+            _attrs(c_targets["CCore"], ["srcs", "hdrs", "defines", "includes", "aspect_hints", "warnings_as_errors"]),
             struct(
                 kind = "cc_library",
                 srcs = _call("+", ["Sources/CCore/ccore.c"], _call("glob", ["Sources/CCore/private/**/*.h"])),
@@ -122,6 +122,7 @@ def _checks():
                 defines = [],
                 includes = ["Sources/CCore/include", "Sources/CCore/private"],
                 aspect_hints = [":CCore_hint"],
+                warnings_as_errors = False,
             ),
         ),
         expect_equal("the interop hint names the C module", _attrs(c_targets["CCore_hint"], ["module_name"]), struct(kind = "swift_interop_hint", module_name = "CCore")),

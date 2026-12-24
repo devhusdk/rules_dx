@@ -3,7 +3,7 @@
 load("//cc/private/toolchain:select.bzl", "toolchain_transition")
 load("//rust:defs.bzl", "rust_test")
 
-visibility(["//core/tests/fixtures/warnings", "//flutter/tests/...", "//haskell/tests/...", "//julia/tests/...", "//ocaml/tests/...", "//rust/tests/..."])
+visibility(["//cc/tests/...", "//core/tests/fixtures/warnings", "//flutter/tests/...", "//haskell/tests/...", "//julia/tests/...", "//ocaml/tests/...", "//rust/tests/..."])
 
 _ActionsInfo = provider(doc = "The actions of one target.", fields = {"actions": "List of actions."})
 

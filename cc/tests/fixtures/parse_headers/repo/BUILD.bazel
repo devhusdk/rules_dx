@@ -6,3 +6,16 @@ cc_library(
     features = ["parse_headers"],
     visibility = ["//visibility:public"],
 )
+
+cc_library(
+    name = "warning_header",
+    hdrs = ["warning.h"],
+    visibility = ["//visibility:public"],
+)
+
+cc_library(
+    name = "prefixed_warning_header",
+    hdrs = ["warning.h"],
+    include_prefix = "stripped",
+    visibility = ["//visibility:public"],
+)

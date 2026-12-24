@@ -35,6 +35,7 @@ load(
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/toolchains:cc_toolchain_config_info.bzl", "CcToolchainConfigInfo")
 load("@rules_cc//cc/toolchains:feature_injection.bzl", "FeatureInfo", "convert_feature")
+load("//cc/private/toolchain:external_include_paths.bzl", "external_include_paths_feature")
 
 visibility("public")
 
@@ -454,6 +455,7 @@ def _impl(ctx):
     features = [
         default_compile_flags_feature,
         include_paths_feature,
+        external_include_paths_feature(),
         library_search_directories_feature,
         default_link_flags_feature,
         linker_lld_feature,

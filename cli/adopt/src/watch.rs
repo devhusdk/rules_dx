@@ -104,9 +104,8 @@ impl notify::Watcher for ChangeWatcher {
             if let Ok(ref found) = event
                 && !live
             {
-                let marker = is_start_marker(found);
-                live = marker || created.elapsed() >= WATCH_START_GRACE;
-                if !live || marker {
+                live = ends_start(found, created.elapsed());
+                if !live {
                     return;
                 }
             }
@@ -408,6 +407,11 @@ pub fn coalesce_watch_paths(roots: &[&Path], mut paths: Vec<PathBuf>) -> Vec<Pat
     paths
 }
 
+// Why: the marker itself passes too, so that a wait checks for a root that was removed before it.
+fn ends_start(event: &notify::Event, waited: Duration) -> bool {
+    is_start_marker(event) || waited >= WATCH_START_GRACE
+}
+
 #[must_use]
 #[inline]
 pub const fn is_change(kind: &notify::EventKind) -> bool {
@@ -627,6 +631,20 @@ mod tests {
             mountinfo,
             Path::new("/mnt/my\\040share/ws")
         ));
+    }
+
+    #[test]
+    fn the_start_marker_or_the_grace_ends_the_start() {
+        use notify::event::{CreateKind, EventKind, RemoveKind};
+        let event = |kind, path: &str| Event::new(kind).add_path(PathBuf::from(path));
+        let gone = event(EventKind::Remove(RemoveKind::Any), "/ws");
+        let marker = event(
+            EventKind::Create(CreateKind::File),
+            "/ws/.dx-watch-start-1-0",
+        );
+        assert!(!ends_start(&gone, Duration::ZERO));
+        assert!(ends_start(&gone, WATCH_START_GRACE));
+        assert!(ends_start(&marker, Duration::ZERO));
     }
 
     #[test]

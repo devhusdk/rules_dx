@@ -120,7 +120,10 @@ bazel_dep(name = "rules_cc_autoconf", version = "0.39.0")
 single_version_override(
     module_name = "rules_cc_autoconf",
     patch_strip = 1,
-    patches = ["//patches/rules_cc_autoconf:cc_toolchain_type.patch"],
+    patches = [
+        "//patches/rules_cc_autoconf:cc_toolchain_type.patch",
+        "//patches/rules_cc_autoconf:registered_toolchains_lazy.patch",
+    ],
     version = "0.39.0",
 )
 
@@ -966,6 +969,8 @@ use_repo(osx, "macos_sdk")
 register_toolchains("//toolchains/haskell:all")
 
 register_toolchains("@dx_cc_toolchains//:all")
+
+register_toolchains("//cc/private/toolchain/autoconf:all")
 
 register_toolchains("//cc/private/toolchain/resource_compiler:all")
 

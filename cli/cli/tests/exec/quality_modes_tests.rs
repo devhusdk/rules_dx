@@ -1218,6 +1218,19 @@ fn a_bazel_host_failure_ends_the_phase_as_host() {
             let run = quality_phase(&harness, &[phase, "--output=text"]);
             assert_eq!(run.code, code, "{phase}: {:?}", run.kind);
             assert_eq!(run.kind, PhaseKind::Host, "{phase}: exit {code}");
+            let (exit, out, _) = harness.run(&[phase, "--output=json"]);
+            assert_eq!(exit, code, "{out}");
+            let events = json_events(&out);
+            let ends: Vec<&serde_json::Value> = events_of_kind(&events, "command_finished")
+                .into_iter()
+                .map(|event| &event["exit_code"])
+                .collect();
+            assert_eq!(ends, [&serde_json::json!(code)], "{out}");
+            assert_eq!(
+                events.last().expect("last")["event"],
+                "command_finished",
+                "{out}"
+            );
         }
     }
 }

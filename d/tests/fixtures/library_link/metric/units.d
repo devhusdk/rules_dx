@@ -1,7 +1,18 @@
 module metric.units;
 
-/// Returns the area of a square with the given side.
-double squared(double side)
+/// Squares a length.
+///
+/// Params:
+///     side = the length in metres
+///
+/// Returns: the area in square metres
+double squared(double side) pure @safe
 {
     return side * side;
+}
+
+///
+@safe unittest
+{
+    assert(squared(3) == 9, "three metres squared are nine");
 }

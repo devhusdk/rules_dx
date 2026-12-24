@@ -2,7 +2,7 @@ module units_test;
 
 import imperial.units;
 
-unittest
+@safe unittest
 {
-    assert(metres(0) == 0);
+    assert(metres(0) == 0, "no feet are no metres");
 }

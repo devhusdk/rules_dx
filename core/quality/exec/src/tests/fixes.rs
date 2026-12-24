@@ -610,3 +610,55 @@ fn a_config_that_is_also_checked_stays_staged_for_the_files_fixed_without_it() {
         assert!(capture.changed.contains_key("z.toml"), "{name}");
     }
 }
+
+#[test]
+fn a_fixer_reads_the_context_that_the_check_reads() {
+    let root = temp("fix_context");
+    let module = root.join("module.toml");
+    fs::write(&module, "context").expect("module");
+    let mut fixer = fix("copy", 24_000);
+    fixer.command = running(vec![
+        fake_tool(),
+        "copy".to_owned(),
+        format!("{SCRATCH}/lib/module.toml"),
+        FILES.to_owned(),
+    ]);
+    fixer.results.codes = vec![0, 64];
+    let mut only = stage(&["a.toml"], Some(fixer));
+    only.checks = Vec::new();
+    let mut planned = plan(&root, &[("a.toml", "old")], vec![only]);
+    drop(planned.context.insert(
+        "lib/module.toml".to_owned(),
+        module.to_str().expect("utf8").to_owned(),
+    ));
+    assert_eq!(
+        run_plan(&root, &planned).changed,
+        BTreeMap::from([("a.toml".to_owned(), "context".to_owned())])
+    );
+}
+
+#[test]
+fn a_placeholder_stays_empty_when_the_context_has_its_file() {
+    let root = temp("fix_placeholder");
+    let module = root.join("module.toml");
+    fs::write(&module, "context").expect("module");
+    let mut fixer = fix("copy", 24_000);
+    fixer.command = running(vec![
+        fake_tool(),
+        "copy".to_owned(),
+        format!("{SCRATCH}/module.toml"),
+        FILES.to_owned(),
+    ]);
+    let mut only = stage(&["a.toml"], Some(fixer));
+    only.checks = Vec::new();
+    only.placeholders = vec!["module.toml".to_owned()];
+    let mut planned = plan(&root, &[("a.toml", "old")], vec![only]);
+    drop(planned.context.insert(
+        "module.toml".to_owned(),
+        module.to_str().expect("utf8").to_owned(),
+    ));
+    assert_eq!(
+        run_plan(&root, &planned).changed,
+        BTreeMap::from([("a.toml".to_owned(), String::new())])
+    );
+}

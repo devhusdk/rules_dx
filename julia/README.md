@@ -47,6 +47,9 @@ Add `platforms = ["x86_64-linux", "aarch64-macos"]` to fetch artifacts only for 
 
 A package precompiles without the extensions of its dependencies, unless it fails without them. So a constant such as `const X = Foo.has(1)` keeps the value that `Foo` gives without its extension. Call `Foo.has(1)` in a function instead.
 
+Precompiling a package fails with `--spawn_strategy=local`. See
+[Builds without a sandbox](../docs/bazel-for-dx-users.md#builds-without-a-sandbox).
+
 ## Generate
 
 `dx generate` reads `Project.toml` and the nearest `Manifest.bazel.json`

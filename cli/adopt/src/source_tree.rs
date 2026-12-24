@@ -235,15 +235,14 @@ impl SourceTree {
         let made = dx_generate::made_by_dx(&self.root)?;
         let written = |path: &String| !made.contains(path.as_str());
         let git = self.git_listing();
-        let mut files: Vec<String> = match git.as_ref() {
-            Some(listed) => paths(&listed.tracked)
+        let mut files: Vec<String> = if let Some(listed) = git.as_ref() {
+            paths(&listed.tracked)
                 .chain(paths(&listed.untracked).filter(written))
-                .collect(),
-            None => {
-                let mut files = dx_tree_digest::walk(&self.root, false, &[]);
-                files.retain(written);
-                files
-            }
+                .collect()
+        } else {
+            let mut files = dx_tree_digest::walk(&self.root, false, &[]);
+            files.retain(written);
+            files
         };
         files.sort();
         let ignored = IgnoredDirs::read(&self.root)?;

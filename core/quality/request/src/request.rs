@@ -1,7 +1,6 @@
-pub use crate::real::PathTool;
-use crate::real::REAL_TOOLS;
 use alloc::collections::{BTreeMap, BTreeSet};
 use quality_plan_types::outcome::StageSpec;
+use quality_real_tools::REAL_TOOLS;
 use serde::Deserialize;
 use std::path::PathBuf;
 
@@ -77,6 +76,13 @@ struct EnvDoc {
 struct MappingDoc {
     exec: String,
     workspace: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PathTool {
+    pub args: Vec<String>,
+    pub binary: PathBuf,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

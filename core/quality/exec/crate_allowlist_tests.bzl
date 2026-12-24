@@ -51,6 +51,7 @@ QUALITY_PLAN_CRATES = [
     "quality_plan_types",
     "quality_preflight",
     "quality_real_tools",
+    "quality_request",
     "quality_runner",
     "quality_worker",
 ]

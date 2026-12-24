@@ -1,7 +1,8 @@
 use quality_parse::action::parse_upstream;
 use quality_plan_types::entry::{RunnerError, read_sources};
-use quality_runner::request::RealRequest;
-use quality_runner::{entry, split};
+use quality_request::entry::invocations;
+use quality_request::request::RealRequest;
+use quality_runner::split;
 use std::env;
 use std::path::PathBuf;
 
@@ -13,7 +14,7 @@ pub fn run_cli(args: &[String]) -> i32 {
 
 #[inline]
 pub fn run_args(args: &[String]) -> Result<(), String> {
-    for invocation in entry::invocations(args, &["--output", "--shard"])? {
+    for invocation in invocations(args, &["--output", "--shard"])? {
         run_request(
             &invocation.request,
             invocation.flags.required("--output")?,

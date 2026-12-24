@@ -1,4 +1,4 @@
-use quality_runner::entry;
+use quality_request::entry::invocations;
 use std::env;
 use std::process;
 
@@ -8,7 +8,7 @@ fn main() {
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    for invocation in entry::invocations(args, &["--output", "--shard"])? {
+    for invocation in invocations(args, &["--output", "--shard"])? {
         quality_runner_live::run(
             &invocation.request,
             invocation.flags.required("--output")?,

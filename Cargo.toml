@@ -195,6 +195,7 @@ members = [
   "core/quality/adapter/scripting",
   "core/quality",
   "core/quality/adapter/preflight",
+  "core/quality/request",
   "core/quality/result",
   "core/quality/runner",
   "core/quality/tests/adapters",

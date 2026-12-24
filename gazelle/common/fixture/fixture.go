@@ -55,7 +55,28 @@ func Args(t testing.TB, rel string, files map[string]string, regular []string) l
 
 func GenerateAt(t testing.TB, lang language.Language, rel string, files map[string]string, regular []string) language.GenerateResult {
 	t.Helper()
-	return lang.GenerateRules(Args(t, rel, files, regular))
+	args := Args(t, rel, files, regular)
+	result := lang.GenerateRules(args)
+	CheckUnedited(t, lang, args, result.Gen)
+	return result
+}
+
+var ambiguousAttrs = []string{"alwayslink"}
+
+func CheckUnedited(t testing.TB, lang language.Language, args language.GenerateArgs, gen []*rule.Rule) {
+	t.Helper()
+	entries := common.NewEntries(args, lang.Kinds())
+	for _, r := range gen {
+		if args.File != nil && slices.ContainsFunc(args.File.Rules, func(old *rule.Rule) bool { return old.Name() == r.Name() }) {
+			continue
+		}
+		for _, attr := range entries.EditedAttrs(r) {
+			if slices.Contains(ambiguousAttrs, attr) {
+				continue
+			}
+			t.Errorf("%s(%s) is generated with %s = %s, which counts as an edit", r.Kind(), r.Name(), attr, bzl.FormatString(r.Attr(attr)))
+		}
+	}
 }
 
 func Merge(t testing.TB, newLanguage func() language.Language, args language.GenerateArgs, build string) *rule.File {
@@ -71,6 +92,7 @@ func Merge(t testing.TB, newLanguage func() language.Language, args language.Gen
 		if got := Refusals(t, lang); len(got) != 0 {
 			t.Fatalf("refusals = %#v, want none", got)
 		}
+		CheckUnedited(t, lang, args, result.Gen)
 		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
 		return file
 	}
@@ -110,9 +132,11 @@ func MergeDeps(t testing.TB, newLanguage func() language.Language, files map[str
 			before.Before(context.Background())
 		}
 		lang.Configure(cfg, rel, file)
-		result := lang.GenerateRules(language.GenerateArgs{
+		args := language.GenerateArgs{
 			Config: cfg, Dir: filepath.Join(root, rel), Rel: rel, File: file, RegularFiles: regular, Subdirs: slices.Compact(subdirs),
-		})
+		}
+		result := lang.GenerateRules(args)
+		CheckUnedited(t, lang, args, result.Gen)
 		merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, lang.Kinds(), nil)
 		index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
 		for _, r := range file.Rules {
@@ -229,12 +253,15 @@ func GenerateRoot(t testing.TB, lang language.Language, repoName string, files m
 	t.Helper()
 	root := t.TempDir()
 	regular := treetest.Write(t, root, files)
-	return lang.GenerateRules(language.GenerateArgs{
+	args := language.GenerateArgs{
 		Config:       &config.Config{RepoRoot: root, RepoName: repoName},
 		Dir:          root,
 		Rel:          "",
 		RegularFiles: regular,
-	})
+	}
+	result := lang.GenerateRules(args)
+	CheckUnedited(t, lang, args, result.Gen)
+	return result
 }
 
 func CheckRootLibrary(t *testing.T, lang language.Language, kind string, files map[string]string, srcs string) {

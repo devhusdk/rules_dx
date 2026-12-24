@@ -210,7 +210,7 @@ func cudaFixture(t *testing.T, build string, archs []string, files map[string]st
 	regular := treetest.Write(t, dir, files)
 	cfg := &config.Config{RepoRoot: root, Exts: map[string]any{}}
 	if archs != nil {
-		cfg.Exts[archsDirective] = archs
+		cfg.Exts[common.CudaArchsDirective] = archs
 	}
 	var f *rule.File
 	if build != "" {
@@ -268,7 +268,7 @@ func TestCudaGenerateMain(t *testing.T) {
 	fixture.Rerun(t, NewLanguage, "",
 		fixture.Step{Write: map[string]string{"app.cu": main, "k.cu": "\n"}, Want: map[string]string{"demo_cuda.srcs": `["k.cu"]`, "app": CudaBinaryKind, "app.srcs": `["app.cu"]`, "app.gpu_archs": `["sm_89"]`, "app.deps": `[":demo_cuda"]`}},
 		fixture.Step{Replace: "srcs = [\"app.cu\"],\n    gpu_archs = [\"sm_89\"]", New: "srcs = [\"app.cu\"],\n    gpu_archs = [\"sm_120\"]", Write: map[string]string{"demo.cu": main}, Want: map[string]string{"demo_bin.srcs": `["demo.cu"]`, "app.gpu_archs": `["sm_120"]`, "demo": ""}},
-		fixture.Step{Remove: []string{"app.cu", "demo.cu"}, Want: map[string]string{"demo_cuda": CudaKind, "app": "", "demo_bin": ""}},
+		fixture.Step{Remove: []string{"app.cu", "demo.cu"}, Want: map[string]string{"demo_cuda": CudaKind, "app": CudaBinaryKind, "demo_bin": ""}},
 	)
 }
 

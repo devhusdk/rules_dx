@@ -306,6 +306,8 @@ When several libraries declare an import, the run fails as ambiguous, unless the
 
 ## Generated targets by language
 
+When you delete every source of a generated rule, Gazelle removes the rule. A rule you changed stays: one with a comment, or with an attribute or value Gazelle would not write.
+
 Gazelle sets these attributes only when the rule lacks them. Set one yourself to keep your value. Gazelle never removes them. A rule marked `# keep` owns the sources in its `srcs`; Gazelle generates no rule for them.
 
 When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds only the dependencies it lacks. Gazelle reads a constant only when the same BUILD file assigns it once. For any other constant or call it adds nothing and prints the dependencies to check.

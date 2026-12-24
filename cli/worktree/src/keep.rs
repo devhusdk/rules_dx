@@ -267,7 +267,8 @@ fn left_by_person(
         })
         .filter(|file| {
             let ours = generated.contains(file.as_str())
-                || (included.contains(file) && unchanged_copy(host, main, checkout, file, &copies));
+                || ((file == state::USER_BAZELRC || included.contains(file))
+                    && unchanged_copy(host, main, checkout, file, &copies));
             !ours
         })
         .collect()

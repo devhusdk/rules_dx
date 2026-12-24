@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
 type TestSpec struct {
@@ -53,6 +54,9 @@ func (t *TestSpec) generatedTest(r *rule.Rule) bool {
 		return false
 	}
 	srcs := r.AttrStrings("srcs")
+	if r.Attr("srcs") == nil {
+		srcs = []string{r.AttrString("main")}
+	}
 	if len(srcs) != 1 || !isLocalTestSrc(srcs[0]) || !t.IsSource(srcs[0]) {
 		return false
 	}
@@ -107,14 +111,15 @@ func handwrittenTestSources(file *rule.File, t *TestSpec) map[string]bool {
 	return named
 }
 
-func ownsGeneratedTest(t *TestSpec) func(*rule.Rule) bool {
+func ownsGeneratedTest(args language.GenerateArgs, kinds map[string]rule.KindInfo, t *TestSpec) func(*rule.Rule) bool {
 	if t == nil {
 		return nil
 	}
+	entries := NewEntries(args, kinds)
 	return func(r *rule.Rule) bool {
 		if !t.generatedKind(r.Kind()) {
 			return true
 		}
-		return t.generatedTest(r)
+		return t.generatedTest(r) && (r.Attr("srcs") != nil || entries.Unedited(r))
 	}
 }

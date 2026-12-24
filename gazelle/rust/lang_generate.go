@@ -1447,12 +1447,15 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 		if existing.Kind() == corpusKind {
 			return true
 		}
-		if common.HasComputedSources(existing) || rivals[existing] || consumesGenerated(existing) ||
-			slices.ContainsFunc(existing.AttrStrings("srcs"), func(src string) bool { return unclaimed[path.Join(args.Rel, src)] }) {
+		if common.HasComputedSources(existing) || rivals[existing] || consumesGenerated(existing) {
 			return true
 		}
+		ownsFiles := slices.ContainsFunc(existing.AttrStrings("srcs"), func(src string) bool { return unclaimed[path.Join(args.Rel, src)] })
 		if lacksCrate(existing, gone) {
-			return false
+			return ownsFiles && !(namedAfterCrate(existing) && couldHaveGenerated(args, edition, existing, gen) && !common.Commented(args.File, existing))
+		}
+		if ownsFiles {
+			return true
 		}
 		if lacksCrate(existing, missing) {
 			return handwritten(existing)
@@ -1690,6 +1693,11 @@ func setsOwnCrate(file *rule.File, r *rule.Rule, gen []*rule.Rule) bool {
 		return false
 	}
 	return !copied(func(twin *rule.Rule) bool { return sameValue(twin.Attr("deps"), deps) })
+}
+
+func namedAfterCrate(r *rule.Rule) bool {
+	name, crate := crateNameEscaper.Replace(r.Name()), r.AttrString("crate_name")
+	return crate != "" && slices.Contains([]string{crate, crate + "_lib", common.BinaryName(crate), common.UnitTestName(crate), common.UnitTestName(common.BinaryName(crate))}, name)
 }
 
 func hasUnitTestName(file *rule.File, r *rule.Rule) bool {

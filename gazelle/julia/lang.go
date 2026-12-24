@@ -115,7 +115,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return fail("%v", err)
 	}
 	if project.Name == "" {
-		return language.GenerateResult{}
+		lost := common.LostRule(args, kinds, func(file string) bool { return IsSrc(file) || IsTestSrc(file) }, couldWrite)
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, lost)
 	}
 	srcs, err := listSources(args, SrcDir)
 	if err != nil {

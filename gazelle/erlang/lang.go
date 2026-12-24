@@ -258,12 +258,18 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult, kinds map[string]rule.KindInfo) language.GenerateResult {
 	gone, written := common.OwnsByName(args, ""), writtenTests(args.File)
+	lostApp := common.LostRule(args, kinds, IsErlSource, func(r *rule.Rule, files []string) bool {
+		return r.Name() == AppTarget && common.AllMatch(files, func(file string) bool { return IsAppSource(file) || IsAppHeader(file) })
+	})
+	lostNif := common.LostRule(args, kinds, IsNifSource, func(r *rule.Rule, files []string) bool {
+		return namedByApp(args.File, r.Name()) && common.AllMatch(files, func(file string) bool { return IsNifSource(file) || IsNifHeader(file) })
+	})
 	return common.MergeStaleOwned(args, result, kinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case AppKind:
-			return gone(r)
+			return gone(r) || lostApp(r)
 		case NifKind:
-			return gone(r) || slices.ContainsFunc(result.Gen, func(gen *rule.Rule) bool {
+			return gone(r) || lostNif(r) || slices.ContainsFunc(result.Gen, func(gen *rule.Rule) bool {
 				return gen.Kind() == NifKind && common.SameAttrs(args.File, r, gen)
 			})
 		case TestAppKind, BytecodeKind:
@@ -273,6 +279,12 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult, kind
 		}
 		return false
 	}, written...)
+}
+
+func namedByApp(file *rule.File, nif string) bool {
+	return slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
+		return r.Kind() == AppKind && slices.Equal(r.AttrStrings("nifs"), []string{":" + nif})
+	})
 }
 
 func writtenTests(file *rule.File) []*rule.Rule {

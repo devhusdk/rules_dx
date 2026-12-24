@@ -111,7 +111,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	sort.Strings(modules)
 	sort.Strings(tests)
 	if len(modules) == 0 && len(tests) == 0 {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, Owns)
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, owns(args, kinds))
 	}
 	var claimants []common.Claimant
 	name := ""
@@ -167,7 +167,15 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(script.Imports))
 	}
-	return common.MergeStaleOwned(args, result, kinds, Owns)
+	return common.MergeStaleOwned(args, result, kinds, owns(args, kinds))
+}
+
+func owns(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(*rule.Rule) bool {
+	lost := common.LostRule(args, kinds, func(file string) bool { return strings.HasSuffix(file, ModuleExt) }, func(r *rule.Rule, files []string) bool {
+		name, err := common.PackageTargetName(args)
+		return r.Kind() == LibraryKind && err == nil && r.Name() == name && common.AllMatch(files, isLibrarySource)
+	})
+	return func(r *rule.Rule) bool { return Owns(r) || lost(r) }
 }
 
 func scanLibrary(args language.GenerateArgs, modules []string, present, own map[string]bool, rep common.Reporter) (srcs, imports []string, ok bool) {

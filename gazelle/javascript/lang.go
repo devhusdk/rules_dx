@@ -23,6 +23,7 @@ const (
 	testKind        = "javascript_test"
 	binaryKind      = "javascript_binary"
 	linkKind        = "npm_link_all_packages"
+	linkName        = "node_modules"
 	packageKind     = "npm_package"
 	packageJSONName = "package_json"
 	packageName     = "pkg"
@@ -34,7 +35,7 @@ var javascriptKinds = map[string]rule.KindInfo{
 	libraryKind: common.LibraryKindInfo(),
 	testKind:    testKindInfo(),
 	binaryKind:  binaryKindInfo(),
-	linkKind:    {},
+	linkKind:    {NonEmptyAttrs: map[string]bool{}},
 	packageKind: {
 		NonEmptyAttrs:  map[string]bool{"srcs": true},
 		MergeableAttrs: map[string]bool{"srcs": true},
@@ -145,7 +146,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 	if common.IsFile(args.Config, path.Join(args.Rel, npmLockFile)) || member {
-		link := rule.NewRule(linkKind, "node_modules")
+		link := rule.NewRule(linkKind, linkName)
 		result.Gen = append(result.Gen, link)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
 	}
@@ -247,9 +248,12 @@ func servesEntry(entry string) func(*rule.Rule) bool {
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
 	result = common.DropPackageWithoutManifest(args, javascriptKinds, result, packageKind, packageName)
+	entries := common.NewEntries(args, javascriptKinds)
 	return common.MergeStaleOwned(args, result, javascriptKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
-		case linkKind, packageKind:
+		case linkKind:
+			return r.Name() == linkName && entries.Gone(npmManifestFile) && entries.Unedited(r)
+		case packageKind:
 			return false
 		case testKind:
 			return r.AttrString("runner") == ""

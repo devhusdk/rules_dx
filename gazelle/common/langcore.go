@@ -152,13 +152,14 @@ func CustomRunnerTests(file *rule.File, other []*rule.Rule, kind, defaultRunner 
 }
 
 func MergeStaleOwned(args language.GenerateArgs, result language.GenerateResult, kinds map[string]rule.KindInfo, owns func(*rule.Rule) bool, written ...*rule.Rule) language.GenerateResult {
-	desired := make(map[string]bool, len(result.Gen))
+	desired, renewed := make(map[string]bool, len(result.Gen)), make(map[string]bool, len(result.Gen))
 	for _, r := range result.Gen {
-		desired[r.Kind()+"\x00"+r.Name()] = true
+		desired[r.Kind()+"\x00"+r.Name()], renewed[r.Name()] = true, true
 	}
 	if args.File == nil {
 		return result
 	}
+	entries := NewEntries(args, kinds)
 	consumesGenerated, consumesUndeclared := ConsumesGenerated(args), consumesUndeclared(args, kinds)
 	for _, existing := range args.File.Rules {
 		if _, owned := kinds[existing.Kind()]; !owned || desired[existing.Kind()+"\x00"+existing.Name()] {
@@ -167,7 +168,7 @@ func MergeStaleOwned(args language.GenerateArgs, result language.GenerateResult,
 		if hasExcludedSource(args, existing) || HasComputedSources(existing) || consumesGenerated(existing) || consumesUndeclared(existing) {
 			continue
 		}
-		if owns != nil && !owns(existing) {
+		if owns != nil && !owns(existing) || !renewed[existing.Name()] && entries.outlivesSources(existing) {
 			continue
 		}
 		result.Empty = append(result.Empty, rule.NewRule(existing.Kind(), existing.Name()))

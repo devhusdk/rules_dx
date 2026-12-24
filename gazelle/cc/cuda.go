@@ -18,13 +18,7 @@ var cudaKinds = map[string]rule.KindInfo{
 }
 
 func generateCuda(args language.GenerateArgs, parsed lexCache, rep common.Reporter) language.GenerateResult {
-	var archs []string
-	if args.Config != nil {
-		archs = common.As[[]string](args.Config.Exts[archsDirective])
-	}
-	if len(archs) == 0 {
-		archs = defaultCudaArchs
-	}
+	archs := common.CudaArchs(args.Config)
 	res := common.GenerateSingleDir(args, cudaKinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  CudaKind,

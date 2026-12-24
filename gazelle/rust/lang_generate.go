@@ -1442,6 +1442,9 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 	handwritten := func(r *rule.Rule) bool {
 		return !couldHaveGenerated(args, edition, r, gen) || setsOwnCrate(args.File, r, gen)
 	}
+	edited := func(r *rule.Rule) bool {
+		return common.Commented(args.File, r) || !couldHaveGenerated(args, cmp.Or(r.AttrString("edition"), edition), r, gen)
+	}
 	var stays func(existing *rule.Rule, seen map[string]bool) bool
 	stays = func(existing *rule.Rule, seen map[string]bool) bool {
 		if existing.Kind() == corpusKind {
@@ -1452,7 +1455,7 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 		}
 		ownsFiles := slices.ContainsFunc(existing.AttrStrings("srcs"), func(src string) bool { return unclaimed[path.Join(args.Rel, src)] })
 		if lacksCrate(existing, gone) {
-			return ownsFiles && !(namedAfterCrate(existing) && couldHaveGenerated(args, edition, existing, gen) && !common.Commented(args.File, existing))
+			return edited(existing) || ownsFiles && !namedAfterCrate(existing)
 		}
 		if ownsFiles {
 			return true
@@ -1470,7 +1473,7 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 				return true
 			}
 			if !desired[ruleKey(target)] {
-				return stays(target, seen)
+				return stays(target, seen) || edited(existing)
 			}
 		}
 		return handwritten(existing)

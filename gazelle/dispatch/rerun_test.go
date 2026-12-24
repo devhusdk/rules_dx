@@ -103,7 +103,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 						"api_test.compile_data":       `["a.txt"]`,
 					},
 				},
-				{Remove: []string{"tests/api.rs"}, Want: files{"demo_slow": "rust_library", "demo_slow_test": "rust_test", "api_slow_test": "", "api_test": ""}},
+				{Remove: []string{"tests/api.rs"}, Want: files{"demo_slow": "rust_library", "demo_slow_test": "rust_test", "api_slow_test": "rust_test", "api_test": ""}},
 			},
 		},
 		{
@@ -362,6 +362,13 @@ erlang_erlc_opts`,
 			},
 		},
 		{
+			name: "a config with no config above goes with its file", lang: "typescript",
+			steps: []fixture.Step{
+				{Write: files{"tsconfig.json": "{}\n", "a.ts": "export const a = 1;\n"}, Want: files{"tsconfig": "typescript_config", "a": "typescript_library"}},
+				{Remove: []string{"tsconfig.json", "a.ts"}, Want: files{"tsconfig": "", "a": ""}},
+			},
+		},
+		{
 			name: "a config that someone changed stays without its file", lang: "typescript",
 			build: "typescript_config(\n    name = \"tsconfig\",\n    testonly = True,\n    src = \"tsconfig.json\",\n)\n",
 			steps: []fixture.Step{{Want: files{"tsconfig.src": `"tsconfig.json"`}}},
@@ -410,6 +417,20 @@ erlang_erlc_opts`,
 					Want:   files{"demo_proto.srcs": `["account.proto"]`, "demo_java_proto": "java_proto_library"},
 				},
 				{Remove: []string{"account.proto"}, Want: files{"demo_proto": "", "demo_java_proto": ""}},
+			},
+		},
+		{
+			name: "a changed binding outlives its schema", lang: "protobuf",
+			steps: []fixture.Step{
+				{
+					Write: files{"../../MODULE.bazel": "bazel_dep(name = \"rules_java\")\nbazel_dep(name = \"aspect_rules_ts\")\n", "user.proto": "syntax = \"proto3\";\npackage user;\n"},
+					Want:  files{"demo_proto": "proto_library", "demo_java_proto": "java_proto_library", "demo_proto_ts": "typescript_proto_library"},
+				},
+				{Replace: "name = \"demo_java_proto\",", New: "name = \"demo_java_proto\",\n    tags = [\"manual\"],", Want: files{"demo_java_proto": "java_proto_library"}},
+				{
+					Replace: "name = \"demo_proto_ts\",", New: "name = \"demo_proto_ts\",\n    tags = [\"manual\"],",
+					Remove: []string{"user.proto"}, Want: files{"demo_proto": "", "demo_java_proto": "java_proto_library", "demo_proto_ts": "typescript_proto_library"},
+				},
 			},
 		},
 		{
@@ -597,7 +618,7 @@ erlang_erlc_opts`,
 				},
 				{Write: files{"b.fbs": "table B {}\n"}, Want: files{"demo.srcs": `["a.fbs","b.fbs"]`, "demo_cc": "flatbuffers_cc_library", "demo_rust": ""}},
 				{Remove: []string{"a.fbs"}, Want: files{"demo.srcs": `["b.fbs"]`, "demo_rust": "flatbuffers_rust_library"}},
-				{Remove: []string{"b.fbs"}, Want: files{"demo": "", "demo_cc": "", "demo_rust": ""}},
+				{Replace: "name = \"demo_cc\",", New: "name = \"demo_cc\",\n    tags = [\"manual\"],", Remove: []string{"b.fbs"}, Want: files{"demo": "", "demo_cc": "flatbuffers_cc_library", "demo_rust": ""}},
 			},
 		},
 		{
@@ -804,6 +825,35 @@ erlang_erlc_opts`,
 		t.Run(tc.lang+"/"+tc.name, func(t *testing.T) {
 			fixture.Rerun(t, composedByName()[tc.lang], tc.build, tc.steps...)
 		})
+	}
+}
+
+func TestDeletedSources(t *testing.T) {
+	for _, tc := range []struct{ lang, name, kind, attrs, changed string }{
+		{"cc", "gone_test", "cc_test", `srcs = ["gone_test.cc"], size = "small"`, `srcs = ["gone_test.cc"], size = "large"`},
+		{"cc", "demo", "cc_library", `srcs = ["gone.cc"]`, `srcs = ["gone.cc", "//x:other.c"]`},
+		{"cc", "demo", "cc_library", `hdrs = ["gone.h"]`, `hdrs = ["gone.h"], defines = ["X"]`},
+		{"cc", "demo", "cc_library", `srcs = ["gone.cc"], testonly = True`, `srcs = ["gone.cc"], testonly = False`},
+		{"cc", "demo", "cc_library", `srcs = ["gone.cc"], target_compatible_with = ["@platforms//os:android"]`, `srcs = ["gone.cc"], target_compatible_with = ["@platforms//os:linux"]`},
+		{"cc", "demo_cuda", "cuda_library", `srcs = ["gone.cu"], gpu_archs = ["sm_89"]`, `srcs = ["gone.cu"], gpu_archs = ["sm_120"]`},
+		{"java", "gone_test", "java_test", `srcs = ["GoneTest.java"], test_class = "demo.GoneTest"`, `srcs = ["GoneTest.java"], test_class = "demo.AllTests"`},
+		{"java", "demo", "java_library", `srcs = ["Gone.java"], platforms = ["android"]`, `srcs = ["Gone.java"], platforms = ["jvm"]`},
+		{"haskell", "Gone", "haskell_binary", `srcs = ["Gone.hs"], main_function = "Gone.main"`, `srcs = ["Gone.hs"], main_function = "Gone.run"`},
+		{"swift", "demo", "swift_library", `srcs = ["Gone.swift"], module_name = "demo"`, `srcs = ["Gone.swift"], module_name = "Other"`},
+		{"typescript", "gone", "typescript_library", `srcs = ["gone.ts"], declaration = True, tsconfig = "//:tsconfig"`, `srcs = ["gone.ts"], declaration = True, tsconfig = "//:strict"`},
+		{"typescript", "gone", "typescript_library", `declaration_srcs = ["gone.d.ts"]`, `declaration_srcs = ["gone.d.ts"], tags = ["manual"]`},
+		{"javascript", "gone_test", "javascript_test", `srcs = ["gone.test.js"], node_modules = "//:node_modules", package_json = "//:package_json"`, `srcs = ["gone.test.js"], node_modules = "//web:node_modules", package_json = "//:package_json"`},
+		{"ocaml", "gone", "ocaml_module", `struct = "gone.ml", sig = "gone.mli"`, `struct = "gone.ml", opts = ["-w"]`},
+		{"python", "gone", "python_library", `srcs = ["gone.py"], imports = [".."]`, `srcs = ["gone.py"], imports = [".."], data = ["a.txt"]`},
+		{"julia", "gone_test", "julia_test", `srcs = ["test/gone_test.jl"], size = "small"`, `srcs = ["test/gone_test.jl"], size = "large"`},
+		{"elixir", "demo", "elixir_app", `srcs = ["lib/gone.ex"], app_name = "demo", app_version = "1"`, `srcs = ["lib/gone.ex"], app_name = "demo", priv = ["a.txt"]`},
+	} {
+		for _, state := range []struct{ attrs, want string }{{tc.attrs, ""}, {tc.changed, tc.kind}} {
+			t.Run(tc.lang+"/"+state.attrs, func(t *testing.T) {
+				build := tc.kind + "(name = \"" + tc.name + "\", " + state.attrs + ")\n"
+				fixture.Rerun(t, composedByName()[tc.lang], build, fixture.Step{Want: map[string]string{tc.name: state.want}})
+			})
+		}
 	}
 }
 

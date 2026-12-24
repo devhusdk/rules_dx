@@ -336,8 +336,9 @@ func addProtoRefs(args language.GenerateArgs, result language.GenerateResult, en
 	}
 	result.Gen = append(result.Gen, refs...)
 	result.Imports = append(result.Imports, refImports...)
+	entries := common.NewEntries(args, kinds)
 	for _, r := range result.Empty {
-		if r.Kind() == LibraryKind {
+		if existing := common.ExistingRule(args.File, kind, r.Name()+suffix); r.Kind() == LibraryKind && existing != nil && entries.Unedited(existing) {
 			result.Empty = append(result.Empty, rule.NewRule(kind, r.Name()+suffix))
 		}
 	}

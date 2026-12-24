@@ -3,6 +3,7 @@ package dispatch
 import (
 	"context"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -330,6 +331,7 @@ func TestLanguageConformance(t *testing.T) {
 			t.Run("inert", func(t *testing.T) { checkInert(t, row, newLang()) })
 			t.Run("stale", func(t *testing.T) { checkStaleSweep(t, row, newLang()) })
 			t.Run("deleted", func(t *testing.T) { checkDeletedSources(t, row, newLang) })
+			t.Run("changed", func(t *testing.T) { checkChangedRules(t, row, newLang) })
 			t.Run("kind_mismatch", func(t *testing.T) { checkKindMismatch(t, name, row, newLang()) })
 			t.Run("ignore_naming", func(t *testing.T) { checkIgnoreNaming(t, name, newLang()) })
 			t.Run("stale_ignore", func(t *testing.T) { checkStaleIgnore(t, name, row, newLang()) })
@@ -477,11 +479,10 @@ func staleFile(row conformanceRow, directives ...rule.Directive) *rule.File {
 	if row.oldSrcs != nil {
 		old.SetAttr("srcs", row.oldSrcs)
 	}
-	f.Rules = append(f.Rules,
-		old,
-		rule.NewRule("filegroup", "keep"),
-		rule.NewRule(row.kind, row.target),
-	)
+	for _, r := range []*rule.Rule{old, rule.NewRule("filegroup", "keep"), rule.NewRule(row.kind, row.target)} {
+		r.Insert(f)
+	}
+	f.Sync()
 	f.Directives = directives
 	return f
 }
@@ -530,6 +531,19 @@ func checkDeletedSources(t *testing.T, row conformanceRow, newLang func() langua
 	}
 	if len(left) != 0 {
 		t.Errorf("rules left without their sources = %v, want none, in\n%s", left, file.Format())
+	}
+}
+
+func checkChangedRules(t *testing.T, row conformanceRow, newLang func() language.Language) {
+	name := fmt.Sprintf("    name = %q,\n", row.target)
+	for change, attrs := range map[string]string{"attribute": name + "    tags = [\"manual\"],\n", "comment": "    # ours\n" + name} {
+		t.Run(change, func(t *testing.T) {
+			want := map[string]string{row.target: row.kind}
+			fixture.Rerun(t, newLang, "",
+				fixture.Step{Write: row.files, Want: want},
+				fixture.Step{Replace: name, New: attrs, Want: want},
+				fixture.Step{Remove: slices.Sorted(mapKeys(row.files)), Want: want})
+		})
 	}
 }
 

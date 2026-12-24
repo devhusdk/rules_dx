@@ -166,8 +166,9 @@ func addBindings(args language.GenerateArgs, result language.GenerateResult, fil
 			}
 		}
 	}
+	entries := common.NewEntries(args, kinds)
 	for _, existing := range args.File.Rules {
-		if key := existing.Kind() + "\x00" + existing.Name(); stale[key] && !desired[key] {
+		if key := existing.Kind() + "\x00" + existing.Name(); stale[key] && !desired[key] && entries.Unedited(existing) {
 			result.Empty = append(result.Empty, rule.NewRule(existing.Kind(), existing.Name()))
 		}
 	}

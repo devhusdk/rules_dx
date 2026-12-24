@@ -63,6 +63,29 @@ the files a target can read at run time its runfiles.
 - There is no network by default. A test that needs it must say so, for
   example with the `requires-network` tag.
 
+## Builds without a sandbox
+
+Bazel normally runs each command in a sandbox, a separate directory with only
+the files the command declares. The way it runs a command is called a strategy,
+and the `local` strategy uses no sandbox.
+
+Some commands, such as C++ compiles and the precompilation of Julia packages,
+fail if `local` is the only strategy Bazel can use for them. This can happen
+with `--spawn_strategy=local`, or with `no-sandbox` but not `no-remote` in the
+`tags` of the target:
+
+```text
+JuliaPrecompile spawn, which requires sandboxing due to path mapping, cannot be executed with any of the available strategies
+```
+
+To fix it, add this line to `.bazelrc`:
+
+```text
+common --experimental_output_paths=off
+```
+
+You do not need this line for rules_xcodeproj.
+
 ## Test caching
 
 `(cached) PASSED` means the inputs of the test did not change since the last

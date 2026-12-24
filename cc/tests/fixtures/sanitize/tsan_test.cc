@@ -1,42 +1,71 @@
-#include <cstdio>
-#include <cstring>
+#include <sys/socket.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <array>
+#include <cstddef>
 #include <string>
 #include <thread>
 
-#if defined(__has_feature)
-#if __has_feature(thread_sanitizer)
-#define DX_TSAN 1
-#endif
-#endif
-#ifdef __SANITIZE_THREAD__
-#define DX_TSAN 1
-#endif
-#ifndef DX_TSAN
-#error "expected ThreadSanitizer to be enabled"
-#endif
-
 namespace {
-int shared_counter = 0;
+constexpr int kIncrements = 1000;
+constexpr std::size_t kBufferSize = 512;
 
 int race() {
-  std::thread t1([] { for (int i = 0; i < 1000; ++i) ++shared_counter; });
-  std::thread t2([] { for (int i = 0; i < 1000; ++i) ++shared_counter; });
-  t1.join();
-  t2.join();
-  return 0;
+  int counter = 0;
+  const auto increment = [&counter] {
+    for (int i = 0; i < kIncrements; ++i) {
+      ++counter;
+    }
+  };
+  std::thread first(increment);
+  std::thread second(increment);
+  first.join();
+  second.join();
+  return counter < 0 ? 1 : 0;
 }
-}  // namespace
 
-int main(int argc, char** argv) {
-  if (argc > 1) return race();
-
-  std::string command = std::string("\"") + argv[0] + "\" race 2>&1";
-  FILE* pipe = popen(command.c_str(), "r");
-  if (pipe == nullptr) return 2;
+std::string read_all(int descriptor) {
   std::string output;
-  char buffer[512];
-  while (fgets(buffer, sizeof buffer, pipe) != nullptr) output += buffer;
-  int status = pclose(pipe);
-  bool reported = output.find("ThreadSanitizer: data race") != std::string::npos;
-  return (reported && status != 0) ? 0 : 1;
+  std::array<char, kBufferSize> buffer{};
+  ssize_t count = read(descriptor, buffer.data(), buffer.size());
+  while (count > 0) {
+    output.append(buffer.data(), static_cast<std::size_t>(count));
+    count = read(descriptor, buffer.data(), buffer.size());
+  }
+  return output;
+}
+
+int run() {
+  std::array<int, 2> ends{};
+  if (socketpair(AF_UNIX, SOCK_STREAM, 0, ends.data()) != 0) {
+    return 2;
+  }
+  const auto [reader, writer] = ends;
+  const pid_t child = fork();
+  if (child < 0) {
+    return 2;
+  }
+  if (child == 0) {
+    return dup2(writer, STDERR_FILENO) < 0 ? 2 : race();
+  }
+  close(writer);
+  const std::string output = read_all(reader);
+  int status = 0;
+  if (waitpid(child, &status, 0) != child) {
+    return 2;
+  }
+  const bool reported =
+      output.find("ThreadSanitizer: data race") != std::string::npos;
+  return reported && status != 0 ? 0 : 1;
+}
+} // namespace
+
+int main() {
+  try {
+    return run();
+  } catch (...) {
+    return 2;
+  }
 }

@@ -1,0 +1,23 @@
+load("//cc:defs.bzl", "cc_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_build_script", "rust_library")
+load(":defs.bzl", "warning_tests")
+
+# gazelle:ignore
+warning_tests(
+    name = "warnings",
+    cases = {
+        "cc_unused": (cc_library, "unused.cc", "", "CppCompile", "error: unused variable 'unused'"),
+        "rust_unused": (rust_library, "unused.rs", "", "Rustc", "error: unused variable: `unused`"),
+        "rust_script_unused": (rust_build_script, "unused_script.rs", "_", "Rustc", "error: unused variable: `unused`"),
+    },
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    tags = ["corpus"],
+)

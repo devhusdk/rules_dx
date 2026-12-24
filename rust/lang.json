@@ -22,8 +22,6 @@
       "build --@rules_dx//config:rustc_output_diagnostics=true",
       "build:windows --@rules_dx//config:toolchain_linker_preference=rust",
       "build --@rules_dx//config:transitive_srcs_in_inputs=true",
-      "build --@rules_dx//config:extra_rustc_flags=--deny=warnings",
-      "build --@rules_dx//config:extra_exec_rustc_flags=--deny=warnings",
       "build --@rules_dx//config:cc_common_supports_path_mapping=true"
     ],
     "hubs": [

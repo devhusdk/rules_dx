@@ -165,13 +165,15 @@ function Invoke-Pack {
         $process.WaitForExit()
         $exit = $process.ExitCode
         $stderr = $errors.Result
-    } else {
+    }
+    else {
         $console = [Console]::Error
         $captured = [System.IO.StringWriter]::new()
         [Console]::SetError($captured)
         try {
             $output = & $pack $request | Out-String
-        } finally {
+        }
+        finally {
             [Console]::SetError($console)
         }
         $exit = $LASTEXITCODE

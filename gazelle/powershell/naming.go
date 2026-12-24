@@ -2,6 +2,7 @@ package powershell
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -51,6 +52,10 @@ func TestTargetName(src string) (string, error) {
 }
 
 func isLocalSrc(src string) bool { return src != "" && !strings.ContainsAny(src, "/:\\") }
+
+func isLibrarySource(name string) bool {
+	return isLocalSrc(name) && !IsTestSource(name) && slices.Contains([]string{ModuleExt, ManifestExt, ".ps1"}, path.Ext(name))
+}
 
 func Owns(r *rule.Rule) bool {
 	srcs := r.AttrStrings("srcs")

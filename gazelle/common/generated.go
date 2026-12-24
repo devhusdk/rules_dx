@@ -125,13 +125,67 @@ func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *r
 	return own || entries.classify(srcs[0]) != FileEntry
 }
 
+var manifestAttrs = []string{"app_description", "app_module", "app_name", "app_version"}
+
 var binaryAttrs = []string{"main", "name", "testonly", "tsconfig"}
 
 func (e *Entries) editedAttrs(r *rule.Rule, generated func(attr string, value build.Expr) bool) bool {
-	return commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
+	return Commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
 		return KeptAttr(r, attr) || !e.kinds[r.Kind()].MergeableAttrs[attr] && !slices.Contains(binaryAttrs, attr) &&
 			(generated == nil || !generated(attr, r.Attr(attr)))
 	})
+}
+
+func (e *Entries) Unedited(r *rule.Rule) bool {
+	return !e.editedAttrs(r, func(attr string, value build.Expr) bool {
+		return slices.Contains(manifestAttrs, attr) ||
+			attr == "runner" && SameExpr(value, rule.ExprFromValue("plain")) ||
+			attr == "data" && SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")})) ||
+			attr == "size" && SameExpr(value, rule.ExprFromValue("small")) ||
+			attr == "visibility" && SameExpr(value, rule.ExprFromValue([]string{"//visibility:public"}))
+	})
+}
+
+func (e *Entries) AllGone(r *rule.Rule, attrs []string, isEntry func(file string) bool) bool {
+	found := false
+	for _, attr := range attrs {
+		for _, src := range ExprSources(e.args.File, r.Attr(attr)) {
+			if name, _ := e.localName(src); !isEntry(name) {
+				continue
+			}
+			if !e.Gone(src) {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
+}
+
+func LostRule(args language.GenerateArgs, kinds map[string]rule.KindInfo, isEntry func(file string) bool, couldWrite func(r *rule.Rule, files []string) bool) func(*rule.Rule) bool {
+	entries := NewEntries(args, kinds)
+	return func(r *rule.Rule) bool {
+		files := ruleSources(args.File, r)
+		labeled := slices.ContainsFunc(files, func(src string) bool {
+			name, local := LocalSource(args.Rel, src)
+			return !local || name != src
+		})
+		return !labeled && entries.AllGone(r, sourceAttrs, isEntry) && entries.Unedited(r) && couldWrite(r, files)
+	}
+}
+
+func LostPackageBinary(args language.GenerateArgs, kinds map[string]rule.KindInfo, kind string, isSource func(file string) bool, targetName func() (string, error)) func(*rule.Rule) bool {
+	return LostRule(args, kinds, isSource, func(r *rule.Rule, files []string) bool {
+		if r.Kind() != kind || !AllMatch(files, isSource) {
+			return false
+		}
+		name, err := targetName()
+		return err == nil && r.Name() == name
+	})
+}
+
+func AllMatch(files []string, match func(file string) bool) bool {
+	return !slices.ContainsFunc(files, func(file string) bool { return !match(file) })
 }
 
 func (e *Entries) editedBinary(r *rule.Rule, target string) bool {

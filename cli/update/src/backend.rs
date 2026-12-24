@@ -1075,12 +1075,14 @@ fn closure_path(
 }
 
 fn configured_uv_argv(
-    set: &ResolvedSet,
-    closure: &UvClosure,
+    request: &Request<'_>,
     check: bool,
     offline: bool,
 ) -> Result<Vec<String>, BackendError> {
-    uv_lock_argv(&set.name, &set.dir, closure, check, offline)
+    let set = request.set;
+    let mut argv = uv_lock_argv(&set.name, &set.dir, request.closure, check, offline)?;
+    argv.extend(dependency_sets::uv_package_flags(request.workspace, set)?);
+    Ok(argv)
 }
 
 #[inline]

@@ -49,6 +49,35 @@ fn uv_settings_allow_project_metadata_only() {
 }
 
 #[test]
+fn uv_package_settings_that_are_not_package_names_are_unsupported() {
+    let registry = two_uv();
+    let frontend = ResolvedSet::of(registry.find("frontend").expect("frontend"));
+    for (name, value, supported) in [
+        ("names", "[\"grpcio\"]", true),
+        ("text", "\"grpcio\"", false),
+        ("number", "[1]", false),
+    ] {
+        let scratch = settings_workspace(
+            name,
+            &format!("[tool.uv]\nno-build-package = {value}\n"),
+            None,
+        );
+        assert_eq!(
+            check_backend_settings(scratch.path(), &frontend),
+            if supported {
+                Ok(())
+            } else {
+                Err(DependencySetsError::UnsupportedSettings {
+                    detail: "apps/frontend/pyproject.toml sets [tool.uv] no-build-package to something other than package names".to_owned(),
+                    name: "frontend".to_owned(),
+                })
+            },
+            "{value}"
+        );
+    }
+}
+
+#[test]
 fn uv_config_files_in_the_set_or_its_parents_are_unsupported() {
     let registry = two_uv();
     let frontend = ResolvedSet::of(registry.find("frontend").expect("frontend"));

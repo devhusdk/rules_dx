@@ -297,12 +297,13 @@ fn preview_upgrade(preview: &Preview<'_>, out: &mut dyn Write, err: &mut dyn Wri
         }
         return 0;
     }
-    let retry = dx_adopt::upgrade_retry_command(
+    let retry = dx_adopt::upgrade_retry(
         to,
         &dx_adopt::UpgradeIntent {
             apply: true,
             workspace: invocation.workspace.clone(),
         },
+        cfg!(windows),
     );
     let mut message = if rerun && !edits_module {
         format!("pin {to} has stale files")
@@ -319,7 +320,7 @@ fn preview_upgrade(preview: &Preview<'_>, out: &mut dyn Write, err: &mut dyn Wri
         }
     }
     let failure = Failure::new(ErrorCode::UpgradePending, &message, operational_code())
-        .with_next(format!("run `{retry}`."));
+        .with_next(format!("{retry}."));
     fail(invocation, out, err, &failure)
 }
 
@@ -433,14 +434,14 @@ fn upgrade_with(
         Ok(files) => files,
         Err(error) => return refuse(invocation, out, err, &from_adopt("", &error)),
     };
-    let retry = dx_adopt::upgrade_retry_command(to, &intent);
+    let retry = dx_adopt::upgrade_retry(to, &intent, cfg!(windows));
     let landed =
         |stdout: &mut dyn Write, stderr: &mut dyn Write, wrote: &[String], what: &DxError| {
             let _closed = show_wrote(invocation, stdout, wrote);
             let message = format!("pinned {to} but {}", what.message());
             let failure = upgrade_failed(&message, what.exit_code())
                 .with_location(what.location().cloned())
-                .with_next(format!("fix the error above and run `{retry}`."));
+                .with_next(format!("fix the error above and {retry}."));
             fail(invocation, stdout, stderr, &failure)
         };
     let mut wrote = Vec::new();
@@ -737,9 +738,28 @@ mod tests {
         event_kinds, invocation, json_events, run, run_shipped, run_with,
     };
     use dx_process::ChildStatus;
-    use dx_testing::cli::{dx_notes, next_steps, stderr_diagnostics};
+    use dx_testing::cli::{dx_notes, next_steps, pasted_words, stderr_diagnostics};
     use dx_worktree::setup::HOOK_FILES;
     use std::fs;
+
+    #[test]
+    fn the_shown_upgrade_parses_to_the_same_workspace() {
+        for workspace in ["-ws", "my repo", "$x", "%NAME%", "it's"] {
+            for windows in [false, true] {
+                let intent = dx_adopt::UpgradeIntent {
+                    apply: true,
+                    workspace: Some(workspace.to_owned()),
+                };
+                let shown = dx_adopt::upgrade_retry("2.0.0", &intent, windows);
+                let command = shown.split('`').nth(1).expect("command");
+                let words = pasted_words(command, windows);
+                let words: Vec<&str> = words.iter().map(String::as_str).collect();
+                let again = invocation(&words[1..]);
+                assert_eq!(again.workspace.as_deref(), Some(workspace), "{shown}");
+                assert!(again.apply, "{shown}");
+            }
+        }
+    }
 
     const OLD: &str = "0.0.0-alpha.1";
     const STALE_AGENTS: &str = "# Mine\n<!-- dx:begin -->\n- old\n<!-- dx:end -->\nTail.\n";
@@ -887,7 +907,7 @@ mod tests {
             &root,
             "",
             &plan,
-            Mode::Create,
+            Mode::Create(&dx_adopt::UserPatches::default()),
             &mut applied,
             &mut Vec::new(),
         )

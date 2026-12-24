@@ -4,18 +4,13 @@ use super::{
 };
 
 pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
-    let Request {
-        set,
-        selection,
-        closure,
-        ..
-    } = *request;
+    let Request { set, selection, .. } = *request;
     match *selection {
         Selection::Full => {
             request.online()?;
             request.unfrozen()?;
             Ok(BackendPlan::Run {
-                argv: configured_uv_argv(set, closure, false, false)?,
+                argv: configured_uv_argv(request, false, false)?,
                 env: vec![],
             })
         }
@@ -31,12 +26,11 @@ pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
         set,
         selection,
         offline,
-        closure,
         ..
     } = *request;
     match *selection {
         Selection::Full => Ok(CheckPlan::Run {
-            argv: configured_uv_argv(set, closure, true, offline)?,
+            argv: configured_uv_argv(request, true, offline)?,
             env: vec![],
         }),
         Selection::Packages(_) => Err(BackendError::Unsupported {

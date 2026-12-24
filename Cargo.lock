@@ -1847,6 +1847,7 @@ name = "dx_exec_adopt"
 version = "0.0.0"
 dependencies = [
  "clap",
+ "console",
  "serde_json",
  "tracing",
 ]

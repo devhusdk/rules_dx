@@ -2,18 +2,18 @@
 
 Use `dx init` to start a new rules_dx workspace, or to add dx to a tree you already have.
 
-In an empty directory, with `dx` installed as in the [tutorial](../../tutorial.md#install):
+With `dx` installed as in the [tutorial](../../tutorial.md#install), run it in your directory and answer the questions:
 
 ```sh
-dx init --apply
+dx init
+dx init my-app
 ```
 
 Then add your code and run [`dx generate --apply`](generate.md).
 
-In an existing tree, check first, then write:
+In a script, or when you know what you want, use the flags. This asks nothing:
 
 ```sh
-dx init
 dx init --apply
 dx init --apply my-app
 dx init --apply --agents claude --ci github
@@ -28,7 +28,29 @@ Run `dx init` again to see drift.
 dx init [--apply] [--agents <list>] [--ci <provider>] [--no-generate] [--accept-license <id>] [dir]
 ```
 
-`dx init` checks by default and writes nothing. `--apply` writes the files.
+At a terminal, `dx init` [asks what to write](#questions). Everywhere else it checks and writes nothing. `--apply` writes the files and asks nothing.
+
+## Questions
+
+`dx init` asks when stdin, stdout and stderr are all terminals. On Windows, a Git Bash window without ConPTY does not count as one. It never asks with `--apply`, `--quiet` or `--output json`, in CI, or when `TERM` is `dumb`. It then checks, or writes with `--apply`.
+
+A flag you give answers its question. Each question starts at what init would pick:
+
+| Question | Asked when | Starts at | Flag |
+| --- | --- | --- | --- |
+| Which directory should dx set up? | The current directory has files and no `MODULE.bazel` | the current directory | `[dir]` |
+| Which agent tools do you use? | always | the tools whose files exist | `--agents` |
+| Which CI provider do you use? | always | the [provider init finds](#ci-files) | `--ci` |
+| Do you accept its terms? | a language in the tree needs a [license](#licenses) that you have not accepted | no | `--accept-license` |
+| Run `dx generate --apply` after init? | always | yes | `--no-generate` |
+
+Move with the arrow keys, mark an agent tool with space, and press Enter to confirm. At a yes-or-no question, type `y` or `n` and press Enter. Enter alone takes the answer it starts at. Keys you press before a question appears do not answer it.
+
+Init then lists every file it would create, change or delete, with the [patches from rules_dx](generate.md#patches-from-rules_dx). It prints the same command with flags, for PowerShell only when it says so, and asks `Write these files?`. This question has no default: type `y` or `n`. Yes does what that command does. No writes nothing and exits `1`.
+
+Press Ctrl-C or Esc at any question to stop. Init then writes nothing and exits `130`. When another signal stops it, it exits with 128 plus the signal number, such as `143` for SIGTERM.
+
+When every file is current, `dx init` asks nothing and prints the [check](#output). The same holds when only absent paths remain.
 
 ## Flags
 
@@ -37,8 +59,8 @@ dx init [--apply] [--agents <list>] [--ci <provider>] [--no-generate] [--accept-
 | `--apply` | Write the files instead of only checking. |
 | `--agents <list>` | Add the files of these agent tools, as a comma list: `claude`, `codex`, `gemini`, `copilot`. |
 | `--ci <provider>` | Write the CI files of this provider: `github`, `gitlab` or `none`. |
-| `--no-generate` | With `--apply`, write the files and the [patches from rules_dx](generate.md#patches-from-rules_dx), then stop before the rest of `dx generate`. |
-| `--accept-license <id>` | With `--apply`, accept this license id in `MODULE.bazel`. Repeatable. |
+| `--no-generate` | Write the files and the [patches from rules_dx](generate.md#patches-from-rules_dx), then stop before the rest of `dx generate`. |
+| `--accept-license <id>` | Accept this license id in `MODULE.bazel`. Outside a terminal, it needs `--apply`. Repeatable. |
 | `-o, --output text\|json` | Choose the output format. |
 | `--workspace <dir>` | Use this workspace directory. |
 | `-q, --quiet` | Hide summaries. |
@@ -48,9 +70,9 @@ dx init [--apply] [--agents <list>] [--ci <provider>] [--no-generate] [--accept-
 
 ## Scopes
 
-One optional directory, relative to the workspace. It defaults to the current directory. `--apply` creates it when it is missing. Bazel labels and patterns are not scopes. A second directory is a usage error.
+One optional directory, relative to the workspace. It defaults to the current directory. Init creates it when it is missing. Bazel labels and patterns are not scopes. A second directory is a usage error.
 
-The module name is the directory name, lowercased, with every run of other characters folded to `_`. For the current directory it is `my_project`. An absolute path, a `..` segment, or a name with no letter `a` to `z` fails before any file is written.
+The module name is the directory name, lowercased, with every run of other characters folded to `_`. For the current directory it is `my_project`. An absolute path, a `..` segment, a name with `%`, `$` or a backtick, or a name with no letter `a` to `z` fails before any file is written. To set up a directory whose name fails, run `dx init` inside it.
 
 ## New and existing trees
 
@@ -76,9 +98,9 @@ Init writes no `dx` tags in `MODULE.bazel`, no root tool config such as `ruff.to
 
 Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's `MODULE.bazel` is ignored, so a dependency can never accept a license for you.
 
-The ids are `android-sdk-license`, `apple-xcode-license`, `cuda-eula`, `visual-studio-build-tools` and `windows-sdk-buildtools`. An unknown id, or the flag without `--apply`, is a usage error.
+The ids are `android-sdk-license`, `apple-xcode-license`, `cuda-eula`, `visual-studio-build-tools` and `windows-sdk-buildtools`. An unknown id is a usage error. So is the flag without `--apply` when init does not ask.
 
-When a language in the tree needs a license id on this host that is neither given nor in `MODULE.bazel`, `--apply` writes nothing and fails:
+When a language in the tree needs a license id on this host that is neither given nor in `MODULE.bazel`, `--apply` writes nothing and fails. At a terminal, `dx init` shows the id and a link to the terms, and asks. If you say no, it fails the same way:
 
 ```text
 dx: init_failed: dx init: cc needs license visual-studio-build-tools; accept it with --accept-license visual-studio-build-tools
@@ -104,7 +126,7 @@ The CI caller pins the `rules_dx` reusable workflow at a reviewed commit.
 
 ## Agent files
 
-Init writes agent tool files only for the agents you name with `--agents`. Without it, init writes the `AGENTS.md` block and no tool file. To add a tool's files later, run `dx init --apply --agents <tool>`. Running it again changes nothing.
+Init writes agent tool files only for the agents you choose or name with `--agents`. Without any, init writes the `AGENTS.md` block and no tool file. To add a tool's files later, run `dx init --apply --agents <tool>`. Running it again changes nothing.
 
 Each agent gets the `dx worktree` hooks:
 
@@ -147,7 +169,7 @@ The editor settings point at the managed interpreter and tools, with host-native
 
 ## Output
 
-Without `--apply`, init checks every file it would write. It flags:
+The questions and the file list go to stderr. When init does not ask and you give no `--apply`, it checks every file it would write. It flags:
 
 - a missing preset import;
 - a non-semver `rules_dx` version in `MODULE.bazel`;
@@ -195,9 +217,10 @@ dx: <path> (absent-only, left untouched)
 | Code | Meaning |
 | --- | --- |
 | `0` | The check passed, perhaps naming absent paths on stderr, or `--apply` succeeded. |
-| `1` | The check found drift, `--apply` failed on content dx refuses, or a needed license id is not accepted. |
+| `1` | The check found drift, `--apply` failed on content dx refuses, a needed license id is not accepted, or you answered no to `Write these files?`. |
 | `2` | Usage error, including an extra positional, an unknown flag, or an invalid directory. |
 | `3` | `--apply` could not read, write or start something. |
+| `130` | You stopped at a question. Nothing was written. |
 | `141` | `--apply` wrote every file but stdout closed early. |
 
 ## Fixed file set

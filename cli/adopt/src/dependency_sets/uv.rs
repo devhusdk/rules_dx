@@ -19,6 +19,11 @@ const UV_PROJECT_KEYS: &[&str] = &[
     "workspace",
 ];
 
+const UV_PACKAGE_FLAGS: &[(&str, &str)] = &[
+    ("no-binary-package", "--no-binary-package"),
+    ("no-build-package", "--no-build-package"),
+];
+
 pub(super) fn check_uv_settings(
     workspace: &Path,
     set: &ResolvedSet,
@@ -52,40 +57,15 @@ pub(super) fn check_uv_settings(
         };
     }
     for manifest in &set.manifests {
-        let resolved = workspace::resolve_in_workspace(workspace, manifest).map_err(|error| {
-            if error.kind() == ErrorKind::InvalidInput {
-                DependencySetsError::OutsideWorkspace {
-                    name: set.name.clone(),
-                    path: manifest.clone(),
-                    rel: MODULE_BAZEL.to_owned(),
-                }
-            } else {
-                DependencySetsError::Read {
-                    detail: error.to_string(),
-                    rel: manifest.clone(),
-                }
-            }
-        })?;
-        let bytes = fs::read(resolved).map_err(|error| DependencySetsError::Read {
-            detail: error.to_string(),
-            rel: manifest.clone(),
-        })?;
-        let text = String::from_utf8(bytes).map_err(|error| DependencySetsError::NotUtf8 {
-            detail: error.to_string(),
-            rel: manifest.clone(),
-        })?;
-        let table = toml_table(manifest, &text)?;
-        let unsupported: Vec<&str> = table
-            .get("tool")
-            .and_then(|tool| tool.get("uv"))
-            .and_then(toml::Value::as_table)
-            .map(|uv| {
-                uv.keys()
-                    .map(String::as_str)
-                    .filter(|key| !UV_PROJECT_KEYS.contains(key))
-                    .collect()
+        let uv = tool_uv(workspace, set, manifest)?;
+        let unsupported: Vec<&str> = uv
+            .keys()
+            .map(String::as_str)
+            .filter(|key| {
+                !UV_PROJECT_KEYS.contains(key)
+                    && !UV_PACKAGE_FLAGS.iter().any(|&(applied, _)| applied == *key)
             })
-            .unwrap_or_default();
+            .collect();
         if !unsupported.is_empty() {
             return Err(DependencySetsError::UnsupportedSettings {
                 detail: format!("{manifest} sets [tool.uv] {}", unsupported.join(", ")),
@@ -93,5 +73,84 @@ pub(super) fn check_uv_settings(
             });
         }
     }
-    Ok(())
+    uv_package_flags(workspace, set).map(|_flags| ())
+}
+
+fn tool_uv(
+    workspace: &Path,
+    set: &ResolvedSet,
+    manifest: &str,
+) -> Result<toml::Table, DependencySetsError> {
+    let resolved = workspace::resolve_in_workspace(workspace, manifest).map_err(|error| {
+        if error.kind() == ErrorKind::InvalidInput {
+            DependencySetsError::OutsideWorkspace {
+                name: set.name.clone(),
+                path: manifest.to_owned(),
+                rel: MODULE_BAZEL.to_owned(),
+            }
+        } else {
+            DependencySetsError::Read {
+                detail: error.to_string(),
+                rel: manifest.to_owned(),
+            }
+        }
+    })?;
+    let bytes = fs::read(resolved).map_err(|error| DependencySetsError::Read {
+        detail: error.to_string(),
+        rel: manifest.to_owned(),
+    })?;
+    let text = String::from_utf8(bytes).map_err(|error| DependencySetsError::NotUtf8 {
+        detail: error.to_string(),
+        rel: manifest.to_owned(),
+    })?;
+    Ok(toml_table(manifest, &text)?
+        .remove("tool")
+        .and_then(|mut tool| tool.as_table_mut()?.remove("uv"))
+        .and_then(|uv| match uv {
+            toml::Value::Table(table) => Some(table),
+            _ => None,
+        })
+        .unwrap_or_default())
+}
+
+#[inline]
+pub fn uv_package_flags(
+    workspace: &Path,
+    set: &ResolvedSet,
+) -> Result<Vec<String>, DependencySetsError> {
+    let mut flags = Vec::new();
+    for manifest in &set.manifests {
+        let uv = tool_uv(workspace, set, manifest)?;
+        for &(key, flag) in UV_PACKAGE_FLAGS {
+            for package in package_names(set, manifest, key, uv.get(key))? {
+                flags.push(format!("{flag}={package}"));
+            }
+        }
+    }
+    Ok(flags)
+}
+
+fn package_names(
+    set: &ResolvedSet,
+    manifest: &str,
+    key: &str,
+    value: Option<&toml::Value>,
+) -> Result<Vec<String>, DependencySetsError> {
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    value
+        .as_array()
+        .and_then(|names| {
+            names
+                .iter()
+                .map(|name| name.as_str().map(str::to_owned))
+                .collect()
+        })
+        .ok_or_else(|| DependencySetsError::UnsupportedSettings {
+            detail: format!(
+                "{manifest} sets [tool.uv] {key} to something other than package names"
+            ),
+            name: set.name.clone(),
+        })
 }

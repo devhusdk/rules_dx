@@ -89,8 +89,24 @@ fn a_recorded_stop_signal_is_reported_with_its_exit_code() {
         assert!(RecordStop::handle(CtrlEvent::Interrupt));
         assert_eq!(interrupted(), Some(2_i32));
     }
+    #[cfg(unix)]
+    let quiet = {
+        use std::io::{Read as _, Write as _};
+
+        let (mut quiet, mut typing) = io::pipe().expect("pipe");
+        typing.write_all(b"k").expect("key");
+        wait_for_input(&quiet).expect("a typed key ends the wait");
+        quiet.read_exact(&mut [0u8]).expect("key");
+        (quiet, typing)
+    };
     record_interrupt(2);
     assert_eq!(interrupted(), Some(2i32));
+    #[cfg(unix)]
+    {
+        wait_for_input(&quiet.0).expect("a stop before the check ends the wait");
+        let wake = WAKE.get().expect("the first wait opened the pipe");
+        fd::wait_either(&quiet.0, &wake.0).expect("a stop after the check ends the wait");
+    }
 }
 
 #[test]

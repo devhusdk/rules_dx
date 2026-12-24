@@ -11,7 +11,7 @@ pub use dx_tool_configs as tools_gen;
 use alloc::collections::{BTreeMap, BTreeSet};
 
 pub use crate::references::dx_paths;
-pub use crate::sync::{SyncError, SyncReport, plan, plan_with, sync, sync_files};
+pub use crate::sync::{SyncError, SyncReport, plan, plan_deleted, plan_with, sync, sync_files};
 use dx_error::DxError;
 use dx_path::state;
 use dx_settings::Settings;

@@ -7,17 +7,16 @@ use dx_plan::args::{Agent, Ci};
 use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_worktree::setup;
 
-use dx_atomic_fs::path_io::{read_if_exists, read_to_string_if_exists};
+use dx_atomic_fs::path_io::read_if_exists;
 use dx_error::{DxError, Location};
 
 use super::claude_md::State;
 use super::{agents, claude_md, copilot_md, from_adopt};
 use dx_adopt::CiProvider;
 use dx_adopt::scaffold;
-use std::fs;
 use std::io;
 
-const ESSENTIAL: [&str; 3] = [".gitignore", ".bazelignore", "MODULE.bazel"];
+const ESSENTIAL: [&str; 3] = [".gitignore", "REPO.bazel", "MODULE.bazel"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -49,7 +48,7 @@ impl InitFile {
             Kind::Scaffold(kind) => match kind {
                 FileKind::WriteOnce if self.path == "MODULE.bazel" => Ownership::Lines,
                 FileKind::WriteOnce => Ownership::Once,
-                FileKind::Bazelignore => Ownership::Lines,
+                FileKind::RepoBazel => Ownership::Lines,
                 FileKind::BazelPin
                 | FileKind::CiPin(_)
                 | FileKind::GitlabPin
@@ -338,13 +337,6 @@ pub(super) fn apply(
         .collect();
     let mut own = Applied::default();
     let written = scaffold::apply_scaffold(root, &scaffold, &mut own);
-    if let Ok(Some(text)) = read_to_string_if_exists(&root.join(".bazelignore"))
-        && !dx_adopt::bazelignore_covers_dx(&text)
-    {
-        notes.push(format!(
-            "{prefix}.bazelignore lacks .cache/dx; add the dx lines so Bazel skips dx state"
-        ));
-    }
     if dx_adopt::dx_config_git_ignored(root) {
         notes.push(format!(
             "{prefix}.gitignore hides generated .dx files; ignore only /.cache/dx/ so the others are committed"
@@ -494,7 +486,6 @@ pub(super) fn has_generated(root: &Path, files: &[InitFile]) -> bool {
 pub(super) fn refreshable(root: &Path, file: &InitFile) -> bool {
     root.join(&file.path).exists()
         && file.kind != Kind::Scaffold(FileKind::WriteOnce)
-        && file.kind != Kind::Scaffold(FileKind::Bazelignore)
         && file.path != "MODULE.bazel"
 }
 
@@ -538,12 +529,6 @@ pub(super) fn drift(root: &Path, prefix: &str, files: &[InitFile]) -> Drift {
                     Ok(false) => {}
                     Ok(true) => drift.stale.push(file.path.clone()),
                     Err(error) => drift.unreadable(path, format!("{prefix}{error}")),
-                }
-                if path == ".bazelignore"
-                    && fs::read_to_string(root.join(path))
-                        .is_ok_and(|text| !dx_adopt::bazelignore_covers_dx(&text))
-                {
-                    drift.stale.push(file.path.clone());
                 }
             }
             Kind::Preset => {
@@ -1022,7 +1007,7 @@ mod tests {
         let root = scratch.path();
         adopt_for_every_agent(root);
         assert_eq!(drift_of(root), super::Drift::default());
-        fs::write(root.join(".bazelignore"), "node_modules\n").expect("ignore");
+        fs::write(root.join("REPO.bazel"), "repo()\n").expect("ignore");
         fs::write(root.join("AGENTS.md"), "# Mine\n").expect("agents");
         fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("claude");
         let path = dx_adopt::preset_paths().remove(0);
@@ -1042,12 +1027,7 @@ mod tests {
             assert!(drift.stale.contains(file), "{file}: {drift:?}");
         }
         let stale = drift.stale.join("\n");
-        for want in [
-            ".bazelignore",
-            "AGENTS.md",
-            "lacks @AGENTS.md",
-            path.as_str(),
-        ] {
+        for want in ["REPO.bazel", "AGENTS.md", "lacks @AGENTS.md", path.as_str()] {
             assert!(stale.contains(want), "{want}: {stale}");
         }
         scratch.close().expect("cleanup");

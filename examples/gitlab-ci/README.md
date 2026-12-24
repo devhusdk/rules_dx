@@ -88,10 +88,10 @@ Add to `.gitignore`:
 reports/
 ```
 
-Add to `.bazelignore`:
+Add to the `ignore_directories` list in `REPO.bazel`:
 
-```text
-.cache
+```python
+".cache",
 ```
 
 ## Reports

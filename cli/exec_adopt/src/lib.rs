@@ -19,7 +19,7 @@ mod upgrade;
 mod wiring;
 
 use dx_adopt::user_patches::{MODULES, Module};
-use dx_error::DxError;
+use dx_error::{DxError, ErrorKind};
 use dx_update::discover::Fetch;
 use std::path::Path;
 
@@ -71,6 +71,9 @@ pub fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError {
         | AdoptFailure::ReadModuleFile { .. }
         | AdoptFailure::WatchSpawn { .. }
         | AdoptFailure::WorkspaceScan { .. } => DxError::infra(message),
+        AdoptFailure::PathIo { ref detail } if detail.kind() == ErrorKind::Infra => {
+            DxError::infra(message)
+        }
         _ => DxError::failure(message),
     };
     mapped.with_location(error.location().map(|place| place.under(prefix)))

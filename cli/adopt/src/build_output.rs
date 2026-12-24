@@ -8,6 +8,7 @@ use dx_process_core::capture::{Captured, DEFAULT_TIMEOUT, RunError, run_captured
 
 use crate::AdoptError;
 use crate::SourceTree;
+use crate::error::path_problem;
 use crate::git_changes::{ChangeKind, dedupe_changes, parse_name_status_nul};
 use crate::lock_hubs::manifest_of;
 use crate::module_pin::read_listed;
@@ -253,7 +254,11 @@ fn lfs_paths(git: &Git<'_>, paths: &[String]) -> Result<BTreeSet<String>, DxErro
 }
 
 fn untracked(git: &Git<'_>) -> Result<Option<Vec<u8>>, DxError> {
-    if let Some(listed) = git.tree.listing().untracked.clone() {
+    let listing = git
+        .tree
+        .listing()
+        .map_err(|error| path_problem(git.tree.root(), &error))?;
+    if let Some(listed) = listing.untracked.clone() {
         return Ok(Some(listed));
     }
     let Some(inside) = git.run(&["rev-parse", "--is-inside-work-tree"])? else {

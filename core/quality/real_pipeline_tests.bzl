@@ -1034,7 +1034,7 @@ def unsupported_platform_analysis_tests(name):
     )
     _marked_tool_subject(
         name = name + "_zanuda_tool_subject",
-        platform = str(Label("//core/quality/tests/all_languages:unsupported_tool_platform")),
+        platform = str(Label("//tools/platforms:macos_x86_64")),
         tags = ["manual"],
         target = "//ocaml/private/quality:zanuda_tool",
         testonly = True,
@@ -1046,7 +1046,7 @@ def unsupported_platform_analysis_tests(name):
     )
     _marked_tool_subject(
         name = name + "_swift_format_tool_subject",
-        platform = str(Label("//core/quality/tests/all_languages:unsupported_tool_platform")),
+        platform = str(Label("//tools/platforms:macos_x86_64")),
         tags = ["manual"],
         target = "//swift/private/tools:swift_format",
         testonly = True,

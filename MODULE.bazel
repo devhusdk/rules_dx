@@ -136,7 +136,7 @@ single_version_override(
     version = "1.12.0.bcr.1",
 )
 
-# Why: Raises avro-cpp's fmt to a release with the libc++ include fix. Consumer fix: #6592
+# Why: Raises avro-cpp's fmt to a release with the libc++ include fix. Consumer fix: #20158
 # floor: equals tested; dev only, avro-cpp builds with fmt 12
 bazel_dep(name = "fmt", version = "12.2.0.bcr.1", dev_dependency = True)
 
@@ -1722,16 +1722,17 @@ dx_pins.archive(
         "rules_haskell_nix",
         "rules_haskell_tests",
         "run-bazel",
+        "scripts",
         "serve-docs.sh",
         "shell.nix",
         "stackage_snapshot.json",
         "stackage_snapshot.yaml",
         "stackage_snapshot_9.10.3.json",
         "stackage_snapshot_9.10.3.yaml",
-        "stackage_snapshot_9.6.5.json",
-        "stackage_snapshot_9.6.5.yaml",
-        "stackage_snapshot_9.8.2.json",
-        "stackage_snapshot_9.8.2.yaml",
+        "stackage_snapshot_9.6.7.json",
+        "stackage_snapshot_9.6.7.yaml",
+        "stackage_snapshot_9.8.4.json",
+        "stackage_snapshot_9.8.4.yaml",
         "start",
         "tests",
         "tools/BUILD.bazel",
@@ -1825,12 +1826,12 @@ dx_pins.archive(
         ".gitignore",
         "MODULE.bazel",
         "docs",
+        "e2e",
         "examples",
         "test",
     ],
     patches = [
         "//patches/rules_fortran:toolchain_type_alias.patch",
-        "//patches/rules_fortran:cc_common_bzl_library.patch",
         "//patches/rules_fortran:deterministic_paths.patch",
     ],
     pins = "//fortran:pins.json",
@@ -1887,7 +1888,6 @@ dx_pins.archive(
         "//patches/rules_cuda:msvc_external_include_paths.patch",
         "//patches/rules_cuda:component_closure.patch",
         "//patches/rules_cuda:msvc_action_tmp.patch",
-        "//patches/rules_cuda:relative_source_path.patch",
         "//patches/rules_cuda:configuration_free_debug_info.patch",
     ],
     pins = "//cuda:pins.json",

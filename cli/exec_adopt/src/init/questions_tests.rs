@@ -1,4 +1,5 @@
 use super::{Questions, asks};
+use crate::config::tool_config;
 use crate::prompt::Prompt;
 use crate::prompt::tests::{Script, typed};
 use crate::test_support::{
@@ -156,7 +157,12 @@ fn the_summary_lists_exactly_the_files_that_the_write_touches() {
         settings.to_string()
     };
     let module = module.as_str();
-    let cases: [Case<'_>; 7] = [
+    let ignore = dx_adopt::preset_files()
+        .into_iter()
+        .find_map(|(path, text)| (path == dx_generate::GITIGNORE).then_some(text))
+        .expect("ignore lines");
+    let ruff = tool_config("ruff").expect("ruff").root_text;
+    let cases: [Case<'_>; 8] = [
         ("fresh", &[], &[], &[]),
         (
             "module",
@@ -209,6 +215,23 @@ fn the_summary_lists_exactly_the_files_that_the_write_touches() {
             ],
             &["MODULE.bazel", BAZEL_PIN, ROOT_LOCK],
             &[],
+        ),
+        (
+            "roots",
+            &[
+                ("MODULE.bazel", module),
+                (dx_generate::GITIGNORE, &ignore),
+                ("biome.json", "{}\n"),
+                (".cache/dx/config/biome/root.json", "{}\n"),
+                ("ruff.toml", ruff),
+            ],
+            &[
+                "MODULE.bazel",
+                dx_generate::GITIGNORE,
+                "biome.json",
+                ".cache/dx/config/biome/root.json",
+            ],
+            &["ruff.toml"],
         ),
     ];
     for (case, files, changed, removed) in cases {

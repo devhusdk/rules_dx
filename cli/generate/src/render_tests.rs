@@ -11,10 +11,10 @@ fn settings(tags: &str) -> Settings {
     .expect("valid tags")
 }
 
-fn inputs(tags: &str, families: &[&str], root_files: &[&str]) -> Inputs {
+fn inputs(tags: &str, families: &[&str], configs: &[&str]) -> Inputs {
     Inputs {
         repo: "rules_dx".to_owned(),
-        root_files: root_files.iter().map(|file| (*file).to_owned()).collect(),
+        configs: configs.iter().map(|file| (*file).to_owned()).collect(),
         families: families.iter().map(|family| (*family).to_owned()).collect(),
         settings: settings(tags),
     }
@@ -222,10 +222,16 @@ fn the_rc_holds_the_detected_families_and_their_flags() {
             .chain(named.iter().map(String::as_str))
             .collect();
         let families: Vec<&str> = detected.iter().copied().collect();
-        let mut expected: BTreeSet<(String, String)> = BTreeSet::from([(
-            "common".to_owned(),
-            format!("--repo_env=DX_FAMILIES={}", families.join(",")),
-        )]);
+        let mut expected: BTreeSet<(String, String)> = BTreeSet::from([
+            (
+                "common".to_owned(),
+                format!("--repo_env=DX_FAMILIES={}", families.join(",")),
+            ),
+            (
+                "common".to_owned(),
+                "--repo_env=DX_CONFIGS=a/ruff.toml,ruff.toml".to_owned(),
+            ),
+        ]);
         for (_, flags) in dx_families::setup_flags(detected.iter().copied()) {
             expected.extend(rc_pairs(&flags.join("\n")));
         }
@@ -240,10 +246,13 @@ fn the_rc_holds_the_detected_families_and_their_flags() {
         if case.cc_off {
             expected.extend(rc_pairs(&dx_preset::render_cc_off("rules_dx")));
         }
-        let found: BTreeSet<(String, String)> =
-            generated_rc(&rendered(&inputs(case.tags, case.families, &[])))
-                .into_iter()
-                .collect();
+        let found: BTreeSet<(String, String)> = generated_rc(&rendered(&inputs(
+            case.tags,
+            case.families,
+            &["ruff.toml", "a/ruff.toml"],
+        )))
+        .into_iter()
+        .collect();
         assert_eq!(found, expected, "{detected:?}");
     }
 }

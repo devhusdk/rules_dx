@@ -2,13 +2,22 @@
 
 This page helps you find which tools check your files, change a rule and swap in your own build of a tool.
 
-[`dx lint`, `dx typecheck` and `dx format`](quality.md) run these tools. To change a rule, start from a copy of the config that rules_dx ships:
+[`dx lint`, `dx typecheck` and `dx format`](quality.md) run these tools. To change a ruff or biome rule, edit the `ruff.toml` or `biome.json` that dx wrote in the workspace root:
 
-```sh
-dx config override ruff
+```toml
+extend = ".cache/dx/config/ruff/base.toml"
+line-length = 120
 ```
 
-This writes `ruff.toml` at the workspace root. Edit it and run `dx lint` again.
+Run `dx lint` again. See [Root files](config.md#root-files).
+
+For another tool, start from a copy of the config that rules_dx ships:
+
+```sh
+dx config override taplo
+```
+
+This writes `.taplo.toml` in the workspace root. Edit it and run `dx lint` again.
 
 Not every tool runs by default. [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the defaults of each language. To pick others, see [Choose tools](quality.md#choose-tools).
 
@@ -16,9 +25,10 @@ Not every tool runs by default. [Quality configs](https://devhusdk.github.io/rul
 
 rules_dx ships a strict config for many tools. The [config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files) names the file each tool reads and says which tools have a config you can copy. The shipped configs are in [`core/quality/configs`](https://github.com/devhusdk/rules_dx/tree/main/core/quality/configs), one directory per tool. Read them to see which rules are on.
 
-You can change a tool's config in three ways:
+You can change a tool's config in four ways:
 
 - **Root file.** Put the tool's own config file, such as `ruff.toml`, at the workspace root. dx uses it for every target. For some tools, `dx config override <tool>` writes the file for you. The config table lists them. It fails when the file already exists.
+- **Subfolder.** For ruff and biome, put the config file in a folder. It applies to the files below it. A `biome.json` in a folder [needs `"root": false`](config.md#config-in-a-subfolder).
 - **One target.** Wrap a config file in a `dx_tool_config` and list it in the `aspect_hints` of the target. Bazel passes `aspect_hints` on to the checks that run on that target.
 - **Every target, from any path.** Set `--@rules_dx//config:config_<tool>` in `.bazelrc` to a `dx_tool_config`. A `workspace_policy` you wrote yourself ignores this flag unless it sets `shipped_bases` or extends the default policy.
 
@@ -39,7 +49,7 @@ To skip a check for one target, add the tag `no-lint`, `no-format` or `no-typech
 Some tools have limits on what your config may say:
 
 - `ruff` resolves `src`, `exclude` and `per-file-ignores` against the directory of the config file.
-- The file that `extend` names in a root `ruff.toml`, the files that `extends` names in a root `biome.json`, and the `StylesPath` of a root `.vale.ini`, must be inside the repo. When one is missing, that tool fails and names the path.
+- The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, and the `StylesPath` of a root `.vale.ini`, must be inside the repo. `ruff.toml` and `biome.json` may also name their base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
 - `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `proto_library`.
 - The `regal` config may not set `capabilities.from.url`, or use YAML merge keys or tags. `capabilities.from.file` must be a relative path without `..`. You can also pin `capabilities.from.engine` and `version`.
 - `sqlfluff` ignores inline `noqa` comments.

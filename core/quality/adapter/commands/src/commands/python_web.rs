@@ -58,26 +58,37 @@ const REMARK_FIX_TAIL: &[&str] = &["--write"];
 
 pub const PRETTIER_DX_CONFIG: &str = "--dx-config=";
 
+#[derive(Debug, Clone, Copy)]
+pub enum RuffConfig<'path> {
+    File(&'path Path),
+    Isolated,
+    Nearest,
+}
+
 fn ruff_base(
     binary: &Path,
     subcommand: &str,
-    config: Option<&Path>,
+    config: RuffConfig<'_>,
     files: &[&Path],
     dirs: Option<&str>,
 ) -> Vec<OsString> {
     let mut argv = vec![binary.as_os_str().to_owned(), OsString::from(subcommand)];
-    if let Some(path) = config {
-        argv.push(OsString::from("--config"));
-        argv.push(path.as_os_str().to_owned());
-    } else {
-        argv.push(OsString::from("--isolated"));
-        if let Some(list) = dirs
-            .map(str::to_owned)
-            .or_else(|| quality_exec_schema::quoted_parent_dirs(files.iter().copied()))
-        {
+    match config {
+        RuffConfig::File(path) => {
             argv.push(OsString::from("--config"));
-            argv.push(OsString::from(format!("src = [{list}]")));
+            argv.push(path.as_os_str().to_owned());
         }
+        RuffConfig::Isolated => {
+            argv.push(OsString::from("--isolated"));
+            if let Some(list) = dirs
+                .map(str::to_owned)
+                .or_else(|| quality_exec_schema::quoted_parent_dirs(files.iter().copied()))
+            {
+                argv.push(OsString::from("--config"));
+                argv.push(OsString::from(format!("src = [{list}]")));
+            }
+        }
+        RuffConfig::Nearest => {}
     }
     argv.extend(RUFF_HERMETIC_TAIL.iter().map(OsString::from));
     argv
@@ -86,7 +97,7 @@ fn ruff_base(
 pub fn ruff_check(
     binary: &Path,
     files: &[&Path],
-    config: Option<&Path>,
+    config: RuffConfig<'_>,
     dirs: Option<&str>,
     cwd_rel: &str,
 ) -> Invocation {
@@ -98,7 +109,7 @@ pub fn ruff_check(
 pub fn ruff_fix(
     binary: &Path,
     files: &[&Path],
-    config: Option<&Path>,
+    config: RuffConfig<'_>,
     dirs: Option<&str>,
     cwd_rel: &str,
     unsafe_fixes: bool,
@@ -114,7 +125,7 @@ pub fn ruff_fix(
 pub fn ruff_format_check(
     binary: &Path,
     files: &[&Path],
-    config: Option<&Path>,
+    config: RuffConfig<'_>,
     dirs: Option<&str>,
     cwd_rel: &str,
 ) -> Invocation {
@@ -127,7 +138,7 @@ pub fn ruff_format_check(
 pub fn ruff_format_fix(
     binary: &Path,
     files: &[&Path],
-    config: Option<&Path>,
+    config: RuffConfig<'_>,
     dirs: Option<&str>,
     cwd_rel: &str,
 ) -> Invocation {

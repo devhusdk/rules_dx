@@ -88,7 +88,7 @@ discover and flycheck launchers that `dx sync` copies to
 - every `BUILD.bazel`, and `.dx/bazelrc`
 - `AGENTS.md`, `.vscode/` and `.devcontainer/`
 - `.github/workflows/` or `.gitlab-ci.yml`, and the agent files from `--agents`
-- root tool configs such as `ruff.toml`, when you write them
+- root tool configs such as `ruff.toml`, when you write or edit them
 
 Do not commit the paths `dx init` adds to `.gitignore`. The full file list is
 in [`dx init`](cli/commands/init.md).

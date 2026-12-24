@@ -55,10 +55,19 @@ pub(super) fn root_names(workspace: &Path) -> Result<BTreeSet<String>, DxError> 
     let paths = read_dir(workspace)
         .map_err(io::Error::from)
         .map_err(|error| DxError::from_io(error.to_string(), &error))?;
+    let made = made_by_dx(workspace)?;
     Ok(paths
         .iter()
         .filter_map(|path| Some(path.file_name()?.to_string_lossy().into_owned()))
+        .filter(|name| !made.contains(name.as_str()))
         .collect())
+}
+
+fn made_by_dx(workspace: &Path) -> Result<BTreeSet<&'static str>, DxError> {
+    dx_generate::made_by_dx(workspace).map_err(|error| {
+        DxError::failure(error.to_string())
+            .with_location(Some(Location::within(workspace, error.path())))
+    })
 }
 
 fn entry(
@@ -169,7 +178,7 @@ fn diff(workspace: &Path, entry: &Entry) -> Result<String, DxError> {
     .map_err(|error| DxError::failure(error.to_string()))
 }
 
-fn tool_config(tool: &str) -> Result<&'static ToolConfig, DxError> {
+pub(super) fn tool_config(tool: &str) -> Result<&'static ToolConfig, DxError> {
     TOOL_CONFIGS
         .iter()
         .find(|config| config.id == tool && dx_generate::base_path(config).is_some())
@@ -192,11 +201,14 @@ pub(super) fn blob_sha(workspace: &Path, base: &str) -> Result<String, DxError> 
 fn override_tool(workspace: &Path, tool: &str) -> Result<String, DxError> {
     let config = tool_config(tool)?;
     let base = dx_generate::base_path(config).ok_or_else(|| DxError::failure("no base"))?;
-    let name = dx_generate::own_files(config).next().ok_or_else(|| {
-        DxError::usage(format!(
-            "dx reads no root config file for {tool}, so a copy of its base would have no effect"
-        ))
-    })?;
+    let name = Some(config.root_name)
+        .filter(|name| !name.is_empty())
+        .or_else(|| dx_generate::own_files(config).next())
+        .ok_or_else(|| {
+            DxError::usage(format!(
+                "dx reads no root config file for {tool}, so a copy of its base would have no effect"
+            ))
+        })?;
     if let Some(root) = dx_generate::root_file(config, &root_names(workspace)?) {
         return Err(root_exists(root));
     }
@@ -209,7 +221,13 @@ fn override_tool(workspace: &Path, tool: &str) -> Result<String, DxError> {
         let sha = blob_sha(workspace, &base)?;
         format!("{} dx: override of base {sha}\n", config.comment)
     };
-    write_new(workspace, name, &format!("{header}{text}"))?;
+    let copy = format!("{header}{text}");
+    if made_by_dx(workspace)?.contains(name) {
+        dx_atomic_fs::write_atomic(&workspace.join(name), copy.as_bytes())
+            .map_err(|error| cannot_write(name, &error))?;
+    } else {
+        write_new(workspace, name, &copy)?;
+    }
     Ok(name.to_owned())
 }
 
@@ -219,13 +237,17 @@ fn root_exists(name: &str) -> DxError {
     ))
 }
 
+fn cannot_write(name: &str, error: &io::Error) -> DxError {
+    DxError::from_io(format!("cannot write {name}: {error}"), error)
+}
+
 fn write_new(workspace: &Path, name: &str, text: &str) -> Result<(), DxError> {
     let created = StagedFile::create(&workspace.join(name))
         .and_then(|mut staged| {
             staged.file_mut().write_all(text.as_bytes())?;
             staged.commit_new()
         })
-        .map_err(|error| DxError::from_io(format!("cannot write {name}: {error}"), &error))?;
+        .map_err(|error| cannot_write(name, &error))?;
     if created {
         Ok(())
     } else {
@@ -575,6 +597,24 @@ mod tests {
         let before = fs::read_to_string(&root).expect("root");
         assert_ne!(run(scratch.path(), &["config", "override", "ruff"]).0, 0i32);
         assert_eq!(fs::read_to_string(&root).expect("root"), before);
+    }
+
+    #[test]
+    fn override_replaces_a_root_file_dx_made() {
+        let scratch = workspace(FILES);
+        let root = scratch.path();
+        dx_test_git::init_main(root, root);
+        let config = tool_config("ruff").expect("ruff");
+        fs::write(root.join("ruff.toml"), config.root_text).expect("stub");
+        assert!(!root_names(root).expect("names").contains("ruff.toml"));
+        let (code, out) = run(root, &["config", "override", "ruff"]);
+        assert_eq!((code, out.trim()), (0i32, "ruff.toml"));
+        let copy = fs::read_to_string(root.join("ruff.toml")).expect("copy");
+        assert_eq!(
+            ownership::split_override_header(&copy).1,
+            fs::read_to_string(root.join(".cache/dx/config/ruff/base.toml")).expect("base")
+        );
+        assert!(root_names(root).expect("names").contains("ruff.toml"));
     }
 
     #[test]

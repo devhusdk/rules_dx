@@ -13,11 +13,14 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::roots::{Roots, made_by_dx, planned_configs};
 use crate::tools_gen::TOOL_CONFIGS;
+use crate::{
+    Detected, GenerateError, Inputs, ShippedConfigs, bases_dir, references, render,
+    selected_configs,
+};
 
-use crate::{GenerateError, Inputs, ShippedConfigs, bases_dir, references, render};
-
-type Detect<'run> = dyn FnMut() -> Result<BTreeSet<String>, PathIoError> + 'run;
+type Detect<'run> = dyn FnMut() -> Result<Detected, PathIoError> + 'run;
 
 const LOCK_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -72,8 +75,8 @@ impl Stale<'_> {
 
 struct Snapshot {
     dx_refs: BTreeMap<String, Vec<String>>,
+    planned_configs: BTreeSet<String>,
     repo: String,
-    root_files: BTreeSet<String>,
     settings: Settings,
 }
 
@@ -104,20 +107,6 @@ impl Tree<'_> {
         }
         .map_err(SyncError::Settings)
     }
-
-    fn names(&self) -> Result<BTreeSet<String>, SyncError> {
-        let mut names = match root_names(self.root) {
-            Err(SyncError::Io { source, .. }) if is_absent(&source) => BTreeSet::new(),
-            listed => listed?,
-        };
-        names.extend(
-            self.planned
-                .keys()
-                .filter_map(|path| path.split('/').next())
-                .map(str::to_owned),
-        );
-        Ok(names)
-    }
 }
 
 impl Snapshot {
@@ -129,24 +118,24 @@ impl Snapshot {
     }
 
     fn take_with(tree: &Tree<'_>) -> Result<Self, SyncError> {
-        let root_files = tree.names()?;
         Ok(Self {
             dx_refs: dx_refs(tree.root)?,
+            planned_configs: planned_configs(tree.planned).collect(),
             repo: tree.repo()?,
-            root_files,
             settings: tree.settings()?,
         })
     }
 }
 
 fn dx_refs(root: &Path) -> Result<BTreeMap<String, Vec<String>>, SyncError> {
+    let made = made_by_dx(root)?;
     let mut refs = BTreeMap::new();
     for name in TOOL_CONFIGS
         .iter()
         .flat_map(|tool| tool.files.iter())
         .filter(|name| !name.contains('*'))
     {
-        if refs.contains_key(*name) || !root.join(name).is_file() {
+        if refs.contains_key(*name) || made.contains(name) || !root.join(name).is_file() {
             continue;
         }
         let path = root.join(name);
@@ -162,7 +151,7 @@ fn dx_refs(root: &Path) -> Result<BTreeMap<String, Vec<String>>, SyncError> {
     Ok(refs)
 }
 
-fn io_error(path: &Path) -> impl FnOnce(io::Error) -> SyncError {
+pub(crate) fn io_error(path: &Path) -> impl FnOnce(io::Error) -> SyncError {
     let path = path.to_path_buf();
     move |source| SyncError::Io { path, source }
 }
@@ -189,7 +178,9 @@ pub fn sync_files(
     let _lock =
         lease::acquire_exclusive_at(&lock_path, LOCK_TIMEOUT).map_err(io_error(&lock_path))?;
     let snapshot = Snapshot::take(root)?;
-    let files = plan_from(&snapshot, configs, detect)?;
+    let (files, roots) = plan_from(root, &snapshot, configs, detect)?;
+    refuse_old_state(root)?;
+    roots.apply(root, true, report)?;
     write_files(root, &snapshot, &files, report)?;
     Ok(files)
 }
@@ -200,7 +191,7 @@ pub fn plan(
     configs: ShippedConfigs<'_>,
     detect: &mut Detect<'_>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
-    plan_from(&Snapshot::take(root)?, configs, detect)
+    plan_from(root, &Snapshot::take(root)?, configs, detect).map(all_files)
 }
 
 #[inline]
@@ -211,28 +202,61 @@ pub fn plan_with(
     detect: &mut Detect<'_>,
 ) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
     let tree = Tree { planned, root };
-    plan_from(&Snapshot::take_with(&tree)?, configs, detect)
+    plan_from(root, &Snapshot::take_with(&tree)?, configs, detect).map(all_files)
+}
+
+fn all_files((mut files, roots): (BTreeMap<String, Vec<u8>>, Roots)) -> BTreeMap<String, Vec<u8>> {
+    files.extend(
+        roots
+            .files()
+            .map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec())),
+    );
+    files
 }
 
 #[inline]
-pub fn plan_deleted(root: &Path, rendered: &BTreeSet<&str>) -> Result<Vec<String>, SyncError> {
+pub fn plan_changes(
+    root: &Path,
+    planned: &BTreeMap<String, String>,
+    configs: ShippedConfigs<'_>,
+    detect: &mut Detect<'_>,
+) -> Result<SyncReport, SyncError> {
     let mut report = SyncReport::default();
-    delete_stale(root, &dx_refs(root)?, rendered, false, &mut report)?;
-    Ok(report.deleted)
+    let snapshot = Snapshot::take_with(&Tree { planned, root })?;
+    let (files, roots) = plan_from(root, &snapshot, configs, detect)?;
+    roots.apply(root, false, &mut report)?;
+    let rendered = files.keys().map(String::as_str).collect();
+    delete_stale(root, &snapshot.dx_refs, &rendered, false, &mut report)?;
+    report.written.extend(
+        files
+            .iter()
+            .filter(|(rel, bytes)| !dx_atomic_fs::holds(&root.join(rel), bytes))
+            .map(|(rel, _)| rel.clone()),
+    );
+    Ok(report)
 }
 
 fn plan_from(
+    root: &Path,
     snapshot: &Snapshot,
     configs: ShippedConfigs<'_>,
     detect: &mut Detect<'_>,
-) -> Result<BTreeMap<String, Vec<u8>>, SyncError> {
+) -> Result<(BTreeMap<String, Vec<u8>>, Roots), SyncError> {
+    let mut detected = detect()?;
+    detected
+        .configs
+        .extend(snapshot.planned_configs.iter().cloned());
+    let selected = selected_configs(&snapshot.settings, &detected.families);
+    let roots = Roots::plan(root, detected.configs, &selected)?;
     let inputs = Inputs {
-        families: detect()?,
+        configs: roots.listed.clone(),
+        families: detected.families,
         repo: snapshot.repo.clone(),
-        root_files: snapshot.root_files.clone(),
         settings: snapshot.settings.clone(),
     };
-    Ok(render(&inputs, configs)?)
+    let mut files = render(&inputs, configs)?;
+    files.extend(roots.records());
+    Ok((files, roots))
 }
 
 fn delete_stale(
@@ -290,7 +314,6 @@ fn write_files(
     files: &BTreeMap<String, Vec<u8>>,
     report: &mut SyncReport,
 ) -> Result<(), SyncError> {
-    refuse_old_state(root)?;
     let rendered = files.keys().map(String::as_str).collect();
     delete_stale(root, &snapshot.dx_refs, &rendered, true, report)?;
     let mut pending = Vec::new();
@@ -322,7 +345,7 @@ fn is_not_found(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::NotFound
 }
 
-fn is_absent(error: &io::Error) -> bool {
+pub(crate) fn is_absent(error: &io::Error) -> bool {
     matches!(
         error.kind(),
         io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
@@ -403,15 +426,4 @@ fn remove_stale(
         };
     }
     Ok(empty && !top)
-}
-
-fn root_names(root: &Path) -> Result<BTreeSet<String>, SyncError> {
-    fs::read_dir(root)
-        .map_err(io_error(root))?
-        .map(|entry| {
-            entry
-                .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                .map_err(io_error(root))
-        })
-        .collect()
 }

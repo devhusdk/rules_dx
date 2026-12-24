@@ -12,6 +12,7 @@ use dx_output::{
 use dx_plan::args::grammar::advertises_passthrough;
 use dx_plan::args::{Command, Invocation};
 
+use super::config;
 use super::init_files;
 use super::init_files::Drift;
 use super::operational;
@@ -35,7 +36,6 @@ use dx_process::remote_cache::{Credential, OFF_ENV, RemoteState, RemoteStatus};
 use dx_settings::Settings;
 use dx_worktree::pool::lease_for_workspace;
 use std::env;
-use std::fs;
 use std::path::Path;
 
 struct Bindings {
@@ -268,22 +268,10 @@ fn bindings(workspace: &Path) -> Bindings {
     };
     let mut problems = Vec::new();
     let tools = family_tools(&settings, &families);
-    let mut root_files = BTreeSet::new();
-    match fs::read_dir(workspace) {
-        Ok(entries) => {
-            root_files.extend(
-                entries.filter_map(|entry| {
-                    Some(entry.ok()?.file_name().to_string_lossy().into_owned())
-                }),
-            );
-        }
-        Err(error) => {
-            problems.push(problem_check(
-                "workspace",
-                format!("cannot list the workspace: {error}"),
-            ));
-        }
-    }
+    let root_files = config::root_names(workspace).unwrap_or_else(|error| {
+        problems.push(problem_check("workspace", error.to_string()));
+        BTreeSet::new()
+    });
     let configs = dx_generate::bound_configs(&settings, &families, &root_files)
         .into_iter()
         .map(|(tool, file)| ConfigFileEvent {
@@ -623,6 +611,7 @@ mod tests {
     use dx_worktree::setup::CLAUDE;
     use dx_worktree::setup::CODEX;
     use std::collections::BTreeMap;
+    use std::fs;
     use std::io::{self, ErrorKind};
 
     #[test]

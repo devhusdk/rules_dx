@@ -1,4 +1,5 @@
 mod references;
+mod roots;
 mod sync;
 extern crate alloc;
 #[cfg(test)]
@@ -11,7 +12,8 @@ pub use dx_tool_configs as tools_gen;
 use alloc::collections::{BTreeMap, BTreeSet};
 
 pub use crate::references::dx_paths;
-pub use crate::sync::{SyncError, SyncReport, plan, plan_deleted, plan_with, sync, sync_files};
+pub use crate::roots::{Detected, GITIGNORE, is_config_name, is_nested_config, made_by_dx};
+pub use crate::sync::{SyncError, SyncReport, plan, plan_changes, plan_with, sync, sync_files};
 use dx_error::DxError;
 use dx_path::state;
 use dx_settings::Settings;
@@ -24,9 +26,9 @@ const CLIPPY_FILES: [&str; 2] = [".clippy.toml", "clippy.toml"];
 
 #[derive(Debug)]
 pub struct Inputs {
+    pub configs: BTreeSet<String>,
     pub families: BTreeSet<String>,
     pub repo: String,
-    pub root_files: BTreeSet<String>,
     pub settings: Settings,
 }
 
@@ -198,10 +200,17 @@ fn bazelrc(inputs: &Inputs, detected: &BTreeSet<String>, tools: &[Tool<'_>]) -> 
         families.join(",")
     )
     .unwrap_or_default();
+    let configs: Vec<&str> = inputs.configs.iter().map(String::as_str).collect();
+    writeln!(
+        text,
+        "\n# Your own config files that dx check uses.\ncommon --repo_env=DX_CONFIGS={}",
+        configs.join(",")
+    )
+    .unwrap_or_default();
     if tools.iter().any(|tool| tool.config.kind == "flags")
         && CLIPPY_FILES
             .iter()
-            .any(|name| inputs.root_files.contains(*name))
+            .any(|name| inputs.configs.contains(*name))
     {
         writeln!(
             text,

@@ -89,6 +89,37 @@ fn a_tool_that_finds_its_config_from_its_directory_runs_where_the_config_is() {
 }
 
 #[test]
+fn ruff_finds_a_root_config_and_the_nested_ones_itself() {
+    for (config, wanted) in [
+        ("ruff.toml", None),
+        (".ruff.toml", None),
+        ("lint/ruff.toml", Some("${scratch}/lint/ruff.toml")),
+        (
+            "_external/r/ruff.toml",
+            Some("${scratch}/_external/r/ruff.toml"),
+        ),
+    ] {
+        for capability in ["lint", "format"] {
+            let planned = Shard {
+                capability,
+                config: Some((config, "")),
+                ..RUFF
+            }
+            .planned();
+            for command in commands(&planned.plan) {
+                let argv = arguments(command);
+                let passed = argv
+                    .iter()
+                    .position(|arg| *arg == "--config")
+                    .map(|at| argv[at + 1].as_str());
+                assert_eq!(passed, wanted, "{capability} {config}");
+                assert!(argv.iter().all(|arg| *arg != "--isolated"), "{argv:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_finding_starts_at_the_byte_of_its_line_and_column() {
     let cases: [(Shard, Out<'_>, u64); 2] = [
         (

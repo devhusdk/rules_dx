@@ -7,7 +7,7 @@ use dx_plan::args::{Agent, Ci};
 use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_worktree::setup;
 
-use dx_atomic_fs::path_io::read_if_exists;
+use dx_atomic_fs::path_io::{PathIoError, read_if_exists};
 use dx_error::{DxError, Location};
 
 use super::claude_md::State;
@@ -57,6 +57,7 @@ impl InitFile {
             },
             Kind::Preset | Kind::ClaudeImport | Kind::CopilotInstructions => Ownership::Lines,
             Kind::Generated if self.path == "BUILD.bazel" => Ownership::Block,
+            Kind::Generated if dx_generate::is_config_name(&self.path) => Ownership::Extends,
             Kind::Generated => Ownership::Whole,
             Kind::Hooks => Ownership::Keys,
             Kind::AgentsBlock => Ownership::Block,
@@ -212,17 +213,26 @@ fn generated(
     planned: &BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
     dx_generate::plan_with(root, planned, SHIPPED_CONFIGS, &mut || {
-        let mut families = if root.is_dir() {
-            dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))?
-        } else {
-            BTreeSet::new()
-        };
-        families.extend(dx_adopt::families_of(planned.keys().map(String::as_str)));
-        Ok(families)
+        detected(root, planned)
     })
     .map_err(|error| AdoptError::Generate {
         detail: error.in_workspace(root),
     })
+}
+
+fn detected(
+    root: &Path,
+    planned: &BTreeMap<String, String>,
+) -> Result<dx_generate::Detected, PathIoError> {
+    let mut detected = if root.is_dir() {
+        dx_adopt::detected(&dx_adopt::SourceTree::changing(root))?
+    } else {
+        dx_generate::Detected::default()
+    };
+    detected
+        .families
+        .extend(dx_adopt::families_of(planned.keys().map(String::as_str)));
+    Ok(detected)
 }
 
 pub(super) fn sync_generated(
@@ -232,9 +242,11 @@ pub(super) fn sync_generated(
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
     let (report, synced) = dx_adopt::SourceTree::changing(root).sync_generated(SHIPPED_CONFIGS);
-    applied
-        .wrote
-        .extend(report.written.iter().map(|path| format!("{prefix}{path}")));
+    for path in report.written.iter().map(|path| format!("{prefix}{path}")) {
+        if !applied.wrote.contains(&path) {
+            applied.wrote.push(path);
+        }
+    }
     applied.wrote.extend(
         report
             .deleted
@@ -521,12 +533,15 @@ pub(super) fn writes(
 ) -> Result<Writes, DxError> {
     let drift = drift(root, prefix, files);
     let hooks = setup::inspect(root, &hook_paths(files)).map_err(|error| io_error(&error))?;
-    let rendered = files
+    let planned = files
         .iter()
-        .filter(|file| file.kind == Kind::Generated)
-        .map(|file| file.path.as_str())
+        .filter(|file| file.kind != Kind::Generated)
+        .map(|file| (file.path.clone(), file.content.clone()))
         .collect();
-    let deleted = dx_generate::plan_deleted(root, &rendered).map_err(|error| {
+    let synced = dx_generate::plan_changes(root, &planned, SHIPPED_CONFIGS, &mut || {
+        detected(root, &planned)
+    })
+    .map_err(|error| {
         let detail = error.in_workspace(root);
         from_adopt(prefix, &AdoptError::Generate { detail })
     })?;
@@ -538,14 +553,20 @@ pub(super) fn writes(
             .chain(hooks.mergeable.into_iter().map(str::to_owned))
             .collect(),
         created: drift.missing.into_iter().chain(drift.absent).collect(),
-        removed: module.removals.iter().cloned().chain(deleted).collect(),
+        removed: module
+            .removals
+            .iter()
+            .cloned()
+            .chain(synced.deleted)
+            .collect(),
     };
-    for edit in &module.edits {
-        if root.join(&edit.path).exists() {
-            let _listed = writes.changed.insert(edit.path.clone());
+    let edited = module.edits.iter().map(|edit| edit.path.clone());
+    for path in edited.chain(synced.written) {
+        let _listed = if root.join(&path).exists() {
+            writes.changed.insert(path)
         } else {
-            let _listed = writes.created.insert(edit.path.clone());
-        }
+            writes.created.insert(path)
+        };
     }
     Ok(writes)
 }

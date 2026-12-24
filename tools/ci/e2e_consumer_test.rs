@@ -143,6 +143,12 @@ genrule(
             self.case.capture(command, "nested bazel")
         }
 
+        fn ignores(&self, rel: &str) -> bool {
+            self.kept[".gitignore"]
+                .lines()
+                .any(|line| line.strip_prefix('/') == Some(rel))
+        }
+
         fn changed_kept_files(&self) -> Vec<String> {
             let mut changed = Vec::new();
             for (path, bytes) in self.case.files() {
@@ -153,6 +159,7 @@ genrule(
                 match self.kept.get(&rel) {
                     Some(text) if text.as_bytes() == bytes => {}
                     Some(_) => changed.push(format!("changed {rel}")),
+                    None if self.ignores(&rel) => {}
                     None => changed.push(format!("added {rel}")),
                 }
             }

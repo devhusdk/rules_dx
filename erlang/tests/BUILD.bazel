@@ -100,9 +100,11 @@ test_suite(
         "//erlang/tests/fixtures/runtime:eunit",
         "//erlang/tests/fixtures/runtime:eunit_coverage_test",
         "//erlang/tests/fixtures/runtime:eunit_erl_libs_test",
+        "//erlang/tests/fixtures/runtime:eunit_native_collector_test",
         "//erlang/tests/fixtures/runtime:export_all_SUITE",
         "//erlang/tests/fixtures/runtime:nif_coverage_test",
         "//erlang/tests/fixtures/runtime:nif_cpp_coverage_test",
+        "//erlang/tests/fixtures/runtime:nif_native_collector_test",
         "//erlang/tests/fixtures/tags:tags_test",
     ],
 )
@@ -116,6 +118,7 @@ dialyzer_plt(
     ],
     dialyzer = "//erlang/private/tools:dialyzer_bin",
     escript = "//erlang/private/tools:escript_bin",
+    tags = ["manual"],
 )
 
 rebuilt_identical_test(

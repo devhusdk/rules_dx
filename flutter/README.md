@@ -73,6 +73,9 @@ source. To declare a docs target yourself, use `dart_doc_shard` from
   downloads.
 - `flutter_ios_app` and every target it creates build only on a macOS host.
   Other hosts skip them as incompatible.
+  The app is always a Flutter debug build. Build it with `-c dbg` to debug its
+  native code or to attach `flutter_bazel`. Other builds leave out what these
+  need.
 
 ### Profile builds
 

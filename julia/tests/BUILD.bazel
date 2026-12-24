@@ -294,6 +294,7 @@ julia_sysimage(
     name = "greet_sysimage",
     testonly = True,
     cpu_target = "generic",
+    tags = ["manual"],
     target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
     deps = ["//julia/tests/fixtures/hello:Greet"],
 )

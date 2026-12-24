@@ -350,7 +350,7 @@ dx_wrapper_contract_tests(
             [
                 ["--x"],
                 [
-                    ":b_ts",
+                    ":b_ts_upstream",
                     "//d",
                     "x.txt",
                 ],
@@ -938,6 +938,7 @@ test_suite(
         "//typescript/tests/fixtures/playwright:hello_test",
         "//typescript/tests/fixtures/root_dir/app:app_gate_exit_test",
         "//typescript/tests/fixtures/root_dir/app:app_gate_manual_test",
+        "//typescript/tests/fixtures/typecheck_config:alias_test",
         "//typescript/tests/fixtures/typecheck_config:config_test",
     ],
 )

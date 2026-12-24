@@ -2,4 +2,9 @@
 name = "dx-python-tools-test"
 version = "0.0.0"
 requires-python = ">=3.12"
-dependencies = ["cmakelint>=1.4.3", "griffelib>=2.4.1", "pytest>=9.0.4"]
+dependencies = [
+  "cmakelint>=1.4.3",
+  "griffelib>=2.4.1",
+  "pydoclint>=0.9.1",
+  "pytest>=9.0.4",
+]

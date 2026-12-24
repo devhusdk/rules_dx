@@ -15,6 +15,17 @@ DATA_CASES = [
         platforms = ["linux_x86_64"],
     ),
     matrix_case(
+        name = "matrix_starlark_lint_undocumented_arg_pass",
+        capability = "lint",
+        tool = "buildifier",
+        binary = "@dx_tools//:buildifier",
+        source_class = "starlark",
+        generated = {
+            "matrix/starlark_undocumented_arg.bzl": "\"\"\"Doubles numbers.\"\"\"\n\ndef double(number):\n    \"\"\"Doubles a number.\n\n    The caller passes an integer.\n    \"\"\"\n    first = number\n    second = first\n    third = second\n    fourth = third\n    fifth = fourth\n    return fifth * 2\n",
+        },
+        platforms = ["linux_x86_64"],
+    ),
+    matrix_case(
         name = "matrix_starlark_lint_fail",
         capability = "lint",
         tool = "buildifier",

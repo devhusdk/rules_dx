@@ -22,6 +22,14 @@ impl QueryRunner for NoQuery {
     }
 }
 
+pub(crate) struct NoBazel;
+
+impl QueryRunner for NoBazel {
+    fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        Err(io::Error::other("no bazel"))
+    }
+}
+
 pub(crate) struct ExitZero;
 
 impl Runner for ExitZero {

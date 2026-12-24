@@ -132,6 +132,8 @@ fn module_error(package: &str) -> impl Fn(ModuleError) -> EditError + '_ {
         | ModuleError::ComputedCargoHub { .. }
         | ModuleError::ComputedMavenHub { .. }
         | ModuleError::ComputedHub { .. }
+        | ModuleError::ComputedIgnore { .. }
+        | ModuleError::IgnorePattern { .. }
         | ModuleError::UnsafeString { .. }
         | ModuleError::AlreadyDeclared { .. }
         | ModuleError::NoInsertPoint { .. }

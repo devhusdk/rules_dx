@@ -546,6 +546,63 @@ fn parity_consistency_missing_lock_is_actionable() {
 }
 
 #[test]
+fn paket_requirements_are_compared_whole_and_within_their_group() {
+    let two_groups = "nuget A 11.0.102\ngroup Lint\nnuget A 10.1.201\nnuget B 1.0.0\n";
+    for (manifest, main, lint, want) in [
+        ("nuget A = 3.2.4\n", "3.2.4", "", 0),
+        ("nuget A = 3.2.4\n", "3.2.5", "", 1),
+        ("nuget A >= 1.0 < 2.0\n", "1.5.0", "", 0),
+        ("nuget A >= 1.0 < 2.0\n", "2.5.0", "", 1),
+        ("nuget A ~> 1.0 >= 1.0.3\n", "1.0.2", "", 1),
+        ("nuget A @~> 1.2 framework: net10.0\n", "1.3.0", "", 0),
+        ("nuget A !~> 1.2 rc // note\n", "2.0.0", "", 1),
+        ("nuget A prerelease\n", "2.0.0", "", 0),
+        ("nuget A 1.0.0$\n", "1.0.0", "", 1),
+        (
+            two_groups,
+            "11.0.102",
+            "    A (10.1.201)\n    B (1.0.0)\n",
+            0,
+        ),
+        (
+            two_groups,
+            "10.1.201",
+            "    A (10.1.201)\n    B (1.0.0)\n",
+            1,
+        ),
+        (
+            two_groups,
+            "11.0.102",
+            "    A (11.0.102)\n    B (1.0.0)\n",
+            1,
+        ),
+        (two_groups, "11.0.102", "    B (1.0.0)\n", 1),
+    ] {
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
+        let paths = [
+            dir.path().join("paket.dependencies"),
+            dir.path().join("paket.lock"),
+        ];
+        let source = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n";
+        dx_testing::write(&paths[0], manifest);
+        dx_testing::write(
+            &paths[1],
+            format!("{source}    A ({main})\n\nGROUP Lint\n{source}{lint}"),
+        );
+        let mut out = String::new();
+        let mut err = String::new();
+        let code = exit_code(cmd_consistency(
+            Language::Csharp,
+            &paths[0],
+            &paths[1],
+            &mut out,
+            &mut err,
+        ));
+        assert_eq!(code, want, "{manifest}{main} {lint}{err}");
+    }
+}
+
+#[test]
 fn parity_consistency_truth_table() {
     for eco in [
         Language::Rust,
@@ -623,6 +680,53 @@ fn ruby_consistency_accepts_pessimistic() {
             &mut err,
         ));
         assert_eq!(code, want, "{locked} {err}");
+    }
+}
+
+#[test]
+fn every_gem_is_compared_with_all_its_requirements() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let manifest = dir.path().join("Gemfile");
+    let lock = dir.path().join("Gemfile.lock");
+    dx_testing::write(&lock, "GEM\n  specs:\n    rake (13.2.1)\n");
+    let stale = Some("stale lock entry for 'rake'");
+    for (gems, want) in [
+        ("gem(\"rake\", \"~> 13.0\")", None),
+        ("gem(\"rake\", \"~> 12.0\")", stale),
+        ("gem \"rake\", \">= 1\", \"< 14\"", None),
+        ("gem \"rake\", \">= 1\",\n  \"< 2\"", stale),
+        (
+            "if new\n  gem \"rake\", \"~> 14.0\"\nelse\n  gem \"rake\", \"~> 13.0\"\nend",
+            None,
+        ),
+        (
+            "if new\n  gem \"rake\", \"~> 13.0\"\nelse\n  gem \"rake\", \"~> 12.0\", group: :test\nend",
+            None,
+        ),
+        (
+            "if new\n  gem \"rake\", \"~> 14.0\"\nelse\n  gem \"rake\", \"~> 12.0\"\nend",
+            Some("manifest requires ~> 14.0 || ~> 12.0, lock has 13.2.1"),
+        ),
+        (
+            "gem \"rake\"\ngem name",
+            Some("a gem without a quoted name on line 2"),
+        ),
+    ] {
+        dx_testing::write(&manifest, format!("{gems}\n"));
+        let mut err = String::new();
+        let result = cmd_consistency(
+            Language::Ruby,
+            &manifest,
+            &lock,
+            &mut String::new(),
+            &mut err,
+        );
+        let problem = result.err().map(|error| format!("{err}{error}"));
+        assert_eq!(problem.is_some(), want.is_some(), "{gems} {problem:?}");
+        assert!(
+            problem.unwrap_or_default().contains(want.unwrap_or("")),
+            "{gems} {err}"
+        );
     }
 }
 

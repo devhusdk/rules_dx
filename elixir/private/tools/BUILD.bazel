@@ -65,6 +65,7 @@ dialyzer_plt(
     dialyzer = "//erlang/private/tools:dialyzer_bin",
     escript = "//erlang/private/tools:escript_bin",
     plts = ["//erlang/private/tools:otp_core_plt"],
+    tags = ["manual"],
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 

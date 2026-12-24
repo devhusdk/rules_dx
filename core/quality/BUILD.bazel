@@ -17,12 +17,6 @@ exports_files([
     "families/*.bzl",
 ]))
 
-exports_files([
-    "corpus_vale.ini",
-    "corpus_styles/Dx/Launcher.yml",
-    "corpus_styles/Dx/Markers.yml",
-])
-
 write_source_files(
     name = "tools_registry",
     files = {"tools_registry.bzl": "//tools/quality:tools_registry"},
@@ -33,13 +27,12 @@ rust_test(
     name = "buildifier_config_test",
     srcs = ["buildifier_config_test.rs"],
     data = [
-        "//:.buildifier.json",
-        "//core/quality/testdata:buildifier_cfg/.buildifier.json",
+        "//core/quality/configs/buildifier:config.json",
         "@dx_tools//:buildifier",
     ],
     env = {
         "BUILDIFIER": "$(rootpath @dx_tools//:buildifier)",
-        "CONFIGS": "$(rootpath //:.buildifier.json) $(rootpath //core/quality/testdata:buildifier_cfg/.buildifier.json)",
+        "CONFIG": "$(rootpath //core/quality/configs/buildifier:config.json)",
     },
     tags = ["no-coverage"],
     deps = [
@@ -77,11 +70,8 @@ rust_library(
 
 dx_tool_config(
     name = "corpus_vale_config",
-    src = "corpus_vale.ini",
-    data = [
-        "corpus_styles/Dx/Launcher.yml",
-        "corpus_styles/Dx/Markers.yml",
-    ],
+    src = "//:.vale.ini",
+    data = ["//core/quality/configs/vale:dx_styles"],
     tool = "vale",
 )
 

@@ -9,4 +9,4 @@ name = "dx_test_wait"
 path = "src/lib.rs"
 
 [dependencies]
-notify = "8"
+notify = "9"

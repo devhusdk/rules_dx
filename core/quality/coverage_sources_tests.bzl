@@ -18,12 +18,12 @@ _ZIG_COVERAGE_COMPATIBLE_WITH = only_on([Label("@platforms//os:linux"), Label("@
 _KCOV_COVERAGE_COMPATIBLE_WITH = only_on([Label("@platforms//os:linux")])
 
 _VUE_TEST_ROWS = ["test source vue/tests/fixtures/hello/" + name for name in [
+    "helper.js",
     "Hello.test.js",
     "HelloGreeting.vue",
     "OptionsGreeting.vue",
     "StaticGreeting.vue",
     "TypedGreeting.vue",
-    "helper.js",
 ]]
 
 def _coverage_fixture_impl(ctx):

@@ -1,21 +1,21 @@
 # gazelle:ignore
-load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
 
-js_library(
+javascript_library(
     name = "runner",
     srcs = ["runner.cjs"],
 )
 
-js_library(
+javascript_library(
     name = "pins",
     srcs = ["pins.cjs"],
 )
 
-js_library(
+javascript_library(
     name = "chromium_env",
     srcs = ["chromium_env.cjs"],
 )

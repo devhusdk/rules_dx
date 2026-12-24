@@ -1,8 +1,8 @@
 use crate::edit::request::EditError;
 use crate::edit::request::WidenVersion;
-use core::iter;
 use core::ops::Range;
 use dx_error::DxError;
+use dx_lockfiles::paket;
 
 const PAKET_OPERATORS: [&str; 7] = [">=", "<=", "==", "~>", "@>", ">", "<"];
 
@@ -86,35 +86,8 @@ pub(crate) fn plan_paket_dependencies(
     Ok(out)
 }
 
-pub(crate) fn paket_tokens(line: &str) -> Vec<(usize, usize, &str)> {
-    let body = line.trim_end_matches(['\n', '\r']);
-    let mut tokens: Vec<(usize, usize, &str)> = Vec::new();
-    let mut start = None;
-    for (index, ch) in body.char_indices().chain(iter::once((body.len(), ' '))) {
-        match (start, ch.is_whitespace()) {
-            (None, false) => start = Some(index),
-            (Some(from), true) => {
-                let Some(token) = body.get(from..index) else {
-                    return tokens;
-                };
-                if token.starts_with('#') || token.starts_with("//") {
-                    return tokens;
-                }
-                if let Some((lead, _)) = token.split_once('#') {
-                    tokens.push((from, from.saturating_add(lead.len()), lead));
-                    return tokens;
-                }
-                tokens.push((from, index, token));
-                start = None;
-            }
-            _ => {}
-        }
-    }
-    tokens
-}
-
 fn paket_line_targets_package(line: &str, package: &str) -> bool {
-    let tokens = paket_tokens(line);
+    let tokens = paket::words(line);
     match *tokens.as_slice() {
         [(_, _, kind), (_, _, id), ..] => {
             kind.eq_ignore_ascii_case("nuget") && id.eq_ignore_ascii_case(package)
@@ -139,7 +112,7 @@ fn is_paket_version(token: &str) -> bool {
 }
 
 fn parse_paket_declaration(line: &str) -> Result<PaketDeclaration<'_>, DxError> {
-    let tokens = paket_tokens(line);
+    let tokens = paket::words(line);
     let (id, rest) = match *tokens.as_slice() {
         [(_, _, kind), (_, _, id), ref rest @ ..] if kind.eq_ignore_ascii_case("nuget") => {
             (id, rest)

@@ -1,0 +1,14 @@
+"""Quality classes of the sources of JavaScript and TypeScript targets."""
+
+visibility(["//javascript/private/...", "//typescript/private/..."])
+
+JS_SOURCE_SPECS = [("javascript", ["js", "mjs", "cjs"]), ("jsx", "jsx")]
+
+JS_LIBRARY_SOURCE_SPECS = JS_SOURCE_SPECS + [("css", "css"), ("scss", "scss"), ("less", "less"), ("html", "html"), ("graphql", ["graphql", "gql"]), ("json5", "json5"), ("jsonc", "jsonc")]
+
+TS_DECLARATION_SUFFIXES = [".d.ts", ".d.mts", ".d.cts"]
+
+TS_SOURCE_SPECS = [
+    ("typescript", ["ts", "mts", "cts"], TS_DECLARATION_SUFFIXES),
+    ("tsx", "tsx"),
+]

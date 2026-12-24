@@ -2260,8 +2260,9 @@ func withSubdirs(args language.GenerateArgs) language.GenerateArgs {
 
 func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 	root := t.TempDir()
-	fixture.Write(t, root, "BUILD.bazel", "# gazelle:exclude fixtures\n# gazelle:exclude ignored\n# gazelle:exclude *.d\n")
-	fixture.Write(t, root, ".bazelignore", "# comment\nignored\n")
+	fixture.Write(t, root, "BUILD.bazel", "# gazelle:exclude fixtures\n# gazelle:exclude ignored\n# gazelle:exclude listed\n# gazelle:exclude *.d\n")
+	fixture.Write(t, root, ".bazelignore", "# comment\nlisted\n")
+	fixture.Write(t, root, "REPO.bazel", "repo()\n\nignore_directories([\n    \"ignored\",\n    \"**/repo\",\n])\n")
 	fixture.Write(t, root, "fixtures/loose.bzl", "")
 	fixture.Write(t, root, "fixtures/app/BUILD.bazel", "real_source_target(\n    name = \"own\",\n    starlark_srcs = [\"owned.bzl\"],\n)\n")
 	fixture.Write(t, root, "fixtures/app/defs.bzl", "")
@@ -2275,8 +2276,10 @@ func TestCorpusListsStarlarkOfExcludedPackages(t *testing.T) {
 	fixture.Write(t, root, "fixtures/globbed/fixture.bzl", "")
 	fixture.Write(t, root, "fixtures/globbed/deep/a/b/rule.bzl", "")
 	fixture.Write(t, root, "fixtures/globbed/sub/loose.bzl", "")
+	fixture.Write(t, root, "fixtures/app/repo/BUILD.bazel", "")
 	fixture.Write(t, root, "ignored/BUILD.bazel", "")
-	file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte("# gazelle:exclude fixtures\n# gazelle:exclude ignored\n# gazelle:exclude *.d\n"))
+	fixture.Write(t, root, "listed/BUILD.bazel", "")
+	file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte("# gazelle:exclude fixtures\n# gazelle:exclude ignored\n# gazelle:exclude listed\n# gazelle:exclude *.d\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2344,20 +2347,45 @@ func TestFinishPackageRemovesOnlyItsOwnStaleCorpus(t *testing.T) {
 	}
 }
 
-func TestCorpusReportsAnUnreadableBazelignore(t *testing.T) {
-	fixture.CheckReads(t, NewLanguage, ".bazelignore", func(t *testing.T) language.GenerateArgs {
-		build := "# gazelle:exclude fixtures\n"
-		args := fixture.Args(t, "", map[string]string{
-			".bazelignore":         "ignored\n",
-			"BUILD.bazel":          build,
-			"fixtures/BUILD.bazel": "",
-		}, []string{"BUILD.bazel"})
-		file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), "", []byte(build))
-		if err != nil {
-			t.Fatal(err)
-		}
-		args.File = file
-		args.Config.Exts = map[string]any{languageName: &rustConfig{corpus: true}}
-		return args
-	})
+func ignoringArgs(t *testing.T, file, text string) language.GenerateArgs {
+	build := "# gazelle:exclude fixtures\n"
+	args := fixture.Args(t, "", map[string]string{
+		file:                   text,
+		"BUILD.bazel":          build,
+		"fixtures/BUILD.bazel": "",
+	}, []string{"BUILD.bazel"})
+	loaded, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), "", []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = loaded
+	args.Config.Exts = map[string]any{languageName: &rustConfig{corpus: true}}
+	return args
+}
+
+func TestCorpusReportsAnUnreadableIgnoreFile(t *testing.T) {
+	for file, text := range map[string]string{
+		".bazelignore": "ignored\n",
+		"REPO.bazel":   "ignore_directories([\"ignored\"])\n",
+	} {
+		t.Run(file, func(t *testing.T) {
+			fixture.CheckReads(t, NewLanguage, file, func(t *testing.T) language.GenerateArgs {
+				return ignoringArgs(t, file, text)
+			})
+		})
+	}
+}
+
+func TestCorpusReportsAComputedIgnoreList(t *testing.T) {
+	for _, text := range []string{
+		"ignore_directories(DIRS)\n",
+		"ignore_directories([\"a\", B])\n",
+		"ignore_directories([\n",
+	} {
+		args := ignoringArgs(t, "REPO.bazel", text)
+		common.CacheDirs(args.Config)
+		lang := NewLanguage()
+		fixture.GenerateAndFinish(lang, args)
+		fixture.WantRefusals(t, lang, []string{": read REPO.bazel: "})
+	}
 }

@@ -63,7 +63,7 @@ pub(crate) fn notify(
 ) -> Result<(), i32> {
     for (kind, paths) in unnamed {
         let message = format!(
-            "dx does not know the rule {kind}, so it did not check these files of its targets: {}",
+            "dx did not check these files, because it does not know how the rule {kind} uses them: {}",
             paths.join(" ")
         );
         if request.common.output == OutputMode::Json {

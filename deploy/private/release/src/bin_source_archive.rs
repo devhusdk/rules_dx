@@ -1,6 +1,5 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
-use std::ffi::OsString;
 use std::path::PathBuf;
 
 use dx_atomic_fs::path_io;
@@ -40,12 +39,6 @@ fn parse_source_archive_args(argv: &[String]) -> Option<SourceArchiveInputs<'_>>
         out_dir: PathBuf::from(out_dir),
         overrides,
     })
-}
-
-fn workspace_dir_of(value: Option<OsString>) -> Option<PathBuf> {
-    value
-        .map(PathBuf::from)
-        .filter(|path| !path.as_os_str().is_empty() && path.is_absolute())
 }
 
 fn write_with(
@@ -88,7 +81,7 @@ fn run(argv: &[String], env: &Env) -> i32 {
             "<tag> <commit> <out-dir> [--pins FILE]",
         );
     };
-    let repo = workspace_dir_of(env.var_os("BUILD_WORKSPACE_DIRECTORY").map(OsString::from));
+    let repo = dx_release_tools::workspace_dir(env);
     match write_with(&inputs, repo) {
         Ok(text) => {
             print!("{text}");
@@ -171,19 +164,6 @@ mod tests {
                 .to_string()
                 .starts_with("source_archive: cannot read /nope/p.bzl: "),
             "{error}"
-        );
-    }
-
-    #[test]
-    fn workspace_dir_must_be_absolute_and_non_empty() {
-        assert_eq!(workspace_dir_of(None), None);
-        assert_eq!(workspace_dir_of(Some(OsString::new())), None);
-        assert_eq!(workspace_dir_of(Some(OsString::from("rel"))), None);
-        let scratch = dx_test_scratch::tempdir("dx-release-");
-        let absolute = scratch.path().to_path_buf();
-        assert_eq!(
-            workspace_dir_of(Some(absolute.clone().into_os_string())),
-            Some(absolute)
         );
     }
 

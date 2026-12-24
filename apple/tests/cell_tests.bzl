@@ -21,7 +21,13 @@ _IOS_DEVICE = str(Label("@apple_support//platforms:ios_arm64"))
 
 _MACOS = str(Label("@apple_support//platforms:macos_arm64"))
 
+_COMPILATION_MODE = "//command_line_option:compilation_mode"
+
 _COMPILER = str(Label("//cc:compiler"))
+
+_COVERAGE = "//command_line_option:collect_code_coverage"
+
+_LINKOPT = "//command_line_option:linkopt"
 
 _TARGET_COMPILER = str(Label("//cc:target_compiler"))
 
@@ -116,7 +122,9 @@ _AppConfigInfo = provider(
     doc = "The settings one app configuration resolves.",
     fields = {
         "compiler": "The //cc:compiler value.",
+        "coverage": "Whether the configuration collects coverage.",
         "identity": "The signing_certificate_name value.",
+        "linkopts": "The --linkopt values.",
         "target_compiler": "The //cc:target_compiler value.",
     },
 )
@@ -124,13 +132,16 @@ _AppConfigInfo = provider(
 def _app_config_probe_impl(ctx):
     return [_AppConfigInfo(
         compiler = ctx.attr._compiler[BuildSettingInfo].value,
+        coverage = ctx.configuration.coverage_enabled,
         identity = ctx.attr._identity[BuildSettingInfo].value,
+        linkopts = ctx.fragments.cpp.linkopts,
         target_compiler = ctx.attr._target_compiler[BuildSettingInfo].value,
     )]
 
 app_config_probe = rule(
     implementation = _app_config_probe_impl,
     doc = "Reports the compilers and the rules_apple signing identity of its configuration.",
+    fragments = ["cpp"],
     attrs = {
         "_compiler": attr.label(default = _COMPILER),
         "_identity": attr.label(default = _SIGNING_CERTIFICATE),
@@ -150,6 +161,11 @@ def _app_config_subject(cfg):
     )
 
 ios_app_config_subject = _app_config_subject(ios_app_transition())
+
+unless_debug_config_subject = _app_config_subject(ios_app_transition(
+    {_COMPILATION_MODE: "dbg"},
+    unless_debug = {_COVERAGE: True, _LINKOPT: ["-Wl,-S"]},
+))
 
 macos_app_config_subject = _app_config_subject(macos_app_transition)
 
@@ -171,3 +187,25 @@ def app_config_test(name, target_under_test, **kwargs):
     """Asserts apps build with Xcode and sign ad hoc even when another compiler and a signing identity are set."""
     kwargs.setdefault("size", "small")
     _app_config_test(name = name, target_under_test = target_under_test, **kwargs)
+
+def _unless_debug_config_impl(env, target):
+    asserts.true(env, target[_AppConfigInfo].coverage)
+    asserts.equals(env, ["-Wl,-given", "-Wl,-S"], target[_AppConfigInfo].linkopts)
+
+unless_debug_config_test = target_test(
+    _unless_debug_config_impl,
+    config_settings = {_COVERAGE: False, _LINKOPT: ["-Wl,-given"]},
+)
+
+def _debug_config_impl(env, target):
+    asserts.false(env, target[_AppConfigInfo].coverage)
+    asserts.equals(env, ["-Wl,-given"], target[_AppConfigInfo].linkopts)
+
+debug_config_test = target_test(
+    _debug_config_impl,
+    config_settings = {
+        _COMPILATION_MODE: "dbg",
+        _COVERAGE: False,
+        _LINKOPT: ["-Wl,-given"],
+    },
+)

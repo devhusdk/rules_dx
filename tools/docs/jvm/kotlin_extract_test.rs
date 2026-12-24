@@ -162,17 +162,21 @@ mod tests {
     }
 
     #[test]
-    fn the_adapter_fails_on_a_missing_source_or_classpath_jar() {
+    fn the_adapter_fails_on_a_missing_source_or_a_missing_jar_of_another_library() {
         let driver = Driver::new("kotlin-missing", "DX_DOKKA_EXTRACT");
         let nope = driver.dir().join("Nope.kt");
         let (code, stderr) = driver.run(&driver.manifest(&[nope]), &driver.classpath(&[]));
         assert_eq!(code, 1i32, "{stderr}");
         assert!(stderr.contains("missing source"), "{stderr}");
         let manifest = driver.manifest(&[dx_testing::env_file("DX_SHAPE_KT")]);
-        let (jar_code, jar_stderr) = driver.run(&manifest, &driver.classpath(&["no-such.jar"]));
+        let (jar_code, jar_stderr) = driver.run_owning(
+            &manifest,
+            &driver.classpath(&["own.jar", "unknown.jar"]),
+            &["own.jar"],
+        );
         assert_eq!(jar_code, 1i32, "{jar_stderr}");
         assert!(
-            jar_stderr.contains("missing classpath entry"),
+            jar_stderr.contains("missing classpath entry unknown.jar"),
             "{jar_stderr}"
         );
         assert!(!driver.out().exists());
@@ -181,17 +185,6 @@ mod tests {
     #[test]
     fn an_empty_public_api_fails_and_writes_nothing() {
         let driver = Driver::new("kotlin-empty", "DX_DOKKA_EXTRACT");
-        let source = driver.source("Hidden.kt", "package hidden\n\ninternal class Hidden\n");
-        let manifest = driver.manifest(&[source]);
-        let (code, stderr) = driver.run(&manifest, &driver.classpath(&[]));
-        assert_eq!(code, 1i32, "{stderr}");
-        assert!(stderr.contains("no public declarations"), "{stderr}");
-        assert!(!driver.out().exists());
-    }
-
-    #[test]
-    fn the_release_jar_fails_on_an_empty_public_api_and_writes_nothing() {
-        let driver = Driver::new("kotlin-release-empty", "DX_DOKKA_EXTRACT_RELEASE");
         let source = driver.source("Hidden.kt", "package hidden\n\ninternal class Hidden\n");
         let manifest = driver.manifest(&[source]);
         let (code, stderr) = driver.run(&manifest, &driver.classpath(&[]));

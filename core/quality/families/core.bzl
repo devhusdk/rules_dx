@@ -180,6 +180,7 @@ _CFG = real_config(
     shard_specs = SHARD_SPECS,
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
+    every_language = True,
 )
 
 def _group_member(group):

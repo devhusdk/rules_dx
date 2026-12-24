@@ -1,7 +1,7 @@
 """Native (C/C++/LLVM) coverage collection for wrapper rules."""
 
 load(":platform_key.bzl", "exe_name", "macos_os_attr", "target_is_macos")
-load(":wrapper.bzl", "DxDataCoverageInfo", "dx_collect_cc_coverage_attr", "dx_data_coverage_info", "dx_forwarded_run_environment")
+load(":wrapper.bzl", "DxDataCoverageInfo", "dx_data_coverage_info", "dx_forwarded_run_environment")
 
 visibility(["//cc/...", "//core/...", "//deploy/...", "//erlang/...", "//ocaml/...", "//qt/...", "//rust/...", "//swift/...", "//tools/coverage/..."])
 
@@ -39,8 +39,13 @@ def dx_toolchain_tool(cc_toolchain, basename):
     return dx_toolchain_tools(cc_toolchain, [basename]).get(basename)
 
 def dx_native_coverage_attrs():
-    """Returns the attributes native (C/C++/LLVM) coverage collection needs."""
-    return dx_collect_cc_coverage_attr() | {
+    """Returns the attributes native (C/C++/LLVM) coverage collection needs. Bazel itself runs the tool of an attribute named _collect_cc_coverage, without the collect_native argument and also for a test without native code."""
+    return {
+        "_collect_native": attr.label(
+            default = Label("@dx_prebuilt//dx:collect_native"),
+            executable = True,
+            cfg = config.exec(exec_group = "test"),
+        ),
         "_macos": macos_os_attr(),
         "_llvm_cov": attr.label(
             default = Label("@llvm//tools:llvm-cov"),
@@ -78,7 +83,7 @@ def dx_profile_tools_conflict(profiled):
 
 def dx_native_test_coverage(ctx, upstream, gcov = False, llvm_cov = None, llvm_profdata = None, tool_runfiles = None, data = None, test_binary = False):
     """Returns coverage providers that collect native LLVM or gcov coverage, over the data targets too when data is set, and over the test binary when test_binary is set or nothing lists objects."""
-    collector = ctx.executable._collect_cc_coverage
+    collector = ctx.executable._collect_native
     cc_toolchain = _cc_toolchain(ctx)
     gcov_tool = None
     cc_cov = None

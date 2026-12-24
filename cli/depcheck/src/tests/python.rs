@@ -57,15 +57,20 @@ name = "hello"
 dependencies = ["pytest>=7", "win-only; sys_platform=='win32'", "plain"]
 
 [project.optional-dependencies]
-extra = ["opt-dep==1.0"]
+extra = ["opt-dep==1.0", "win-extra; os_name=='nt'"]
 
 [dependency-groups]
-dev = ["helper==2.0"]
+dev = ["helper==2.0", "mac-dev; sys_platform=='darwin'"]
 "#,
     );
     let deps = parse_python_manifest(&man).expect("parse");
     assert_eq!(deps["pytest"].category, "prod");
-    assert!(deps["win_only"].platform);
+    let platform: Vec<&str> = deps
+        .iter()
+        .filter(|(_, dep)| dep.platform)
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(platform, ["mac_dev", "win_extra", "win_only"]);
     assert!(deps["opt_dep"].optional);
     assert_eq!(deps["helper"].category, "dev");
 }

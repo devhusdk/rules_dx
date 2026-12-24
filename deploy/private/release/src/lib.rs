@@ -38,6 +38,7 @@ pub use dx_release_notice::{
 };
 
 use dx_atomic_fs::path_io::{self, PathIoError};
+use dx_deploy_tools::Env;
 use dx_deploy_tools::signing::{CosignError, check_pin, sign_one};
 pub use dx_deploy_tools::signing::{
     CosignPin, cosign_git_version, sign_argv as signing_sign_argv, signing_version_ok,
@@ -1088,6 +1089,14 @@ pub fn sbom_verify_files(
     provenance::statement_error(&statement, &base, &digest, builder)
         .map_err(SbomError::Provenance)?;
     Ok(format!("sbom OK: SPDX-2.3 + SLSA v1 bind {digest}\n"))
+}
+
+#[inline]
+#[must_use]
+pub fn workspace_dir(env: &Env) -> Option<PathBuf> {
+    env.var_os("BUILD_WORKSPACE_DIRECTORY")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
 }
 
 #[cfg(test)]

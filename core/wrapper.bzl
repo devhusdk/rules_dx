@@ -7,9 +7,9 @@ load("//core:rlocation.bzl", "rlocation_path")
 load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", "dx_test_runner_error")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
+load("//core/quality:carried_tools.bzl", "carried_tool_attrs", "carried_tool_providers")
 load("//core/quality:pipeline.bzl", "upstream_tags")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "quality_sources_info", "single_target")
-load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
+load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "quality_sources_info", "single_target", "spec_source_files")
 load("//platforms/private:min_os.bzl", "min_os_kwargs")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 
@@ -114,14 +114,7 @@ def dx_quality_sources(files, specs, label):
     order = []
     for spec in specs:
         key = spec[0]
-        exts = spec[1] if type(spec[1]) == "list" else [spec[1]]
-        excludes = tuple(spec[2]) if len(spec) > 2 else ()
-        spec_files = spec[3] if len(spec) > 3 else files
-        matched = [
-            f
-            for f in spec_files
-            if f.is_source and f.extension in exts and not f.basename.endswith(excludes)
-        ]
+        matched = spec_source_files(spec[3] if len(spec) > 3 else files, spec)
         if key not in buckets:
             buckets[key] = []
             order.append(key)
@@ -239,16 +232,6 @@ def dx_lcov_merger_attr():
         ),
     }
 
-def dx_collect_cc_coverage_attr():
-    """Returns the C/C++ coverage collector attribute for test forwarders."""
-    return {
-        "_collect_cc_coverage": attr.label(
-            default = Label("@dx_prebuilt//dx:collect_native"),
-            executable = True,
-            cfg = config.exec(exec_group = "test"),
-        ),
-    }
-
 DxProfileToolsInfo = provider(
     doc = "The LLVM tools that read the coverage profiles one executable writes, when it carries another LLVM's profile runtime than the cc toolchain's.",
     fields = {
@@ -320,28 +303,6 @@ def dx_forward_attrs(allow_files, upstream_providers, extra_attrs = None, upstre
     if extra_attrs:
         attrs.update(extra_attrs)
     return attrs
-
-def _dx_tool_attrs(quality_tools):
-    attrs = {}
-    for tool_id, label in (quality_tools or {}).items():
-        attrs["_dx_tool_" + tool_id] = attr.label(default = label, cfg = "exec", executable = True)
-    return attrs
-
-def _dx_tools_providers(ctx, quality_tools):
-    if not quality_tools:
-        return []
-    tools = {}
-    files = {}
-    runfiles = {}
-    unavailable = []
-    for tool_id in quality_tools:
-        tool = getattr(ctx.attr, "_dx_tool_" + tool_id)
-        tools[tool_id] = tool[DefaultInfo].files_to_run
-        files[tool_id] = tool[DefaultInfo].files
-        runfiles[tool_id] = tool[DefaultInfo].default_runfiles.files
-        if DxUnavailableToolInfo in tool:
-            unavailable.append(tool_id)
-    return [QualityToolsInfo(tools = tools, files = files, runfiles = runfiles, unavailable = unavailable)]
 
 def _dx_quality_files(ctx, extra_quality_attrs):
     files = list(ctx.files.srcs)
@@ -447,7 +408,7 @@ def _dx_forward_rule_attrs(language, spec, platforms_attrs):
         upstream_aspects = spec.upstream_aspects,
         upstream_allow_files = spec.upstream_allow_files,
     )
-    attrs.update(_dx_tool_attrs(language.quality_tools))
+    attrs.update(carried_tool_attrs(language.quality_tools))
     attrs.update(platforms_attrs)
     attrs["_wasm"] = attr.bool(default = language.wasm)
     return attrs
@@ -478,7 +439,7 @@ def dx_library_forward_rule(language, spec):
             [upstream[DefaultInfo]] +
             _dx_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs, instrument_srcs) +
             [dx_quality_sources(_dx_quality_files(ctx, extra_quality_attrs), quality_specs, str(ctx.label))] +
-            _dx_tools_providers(ctx, quality_tools) +
+            carried_tool_providers(ctx, quality_tools) +
             (extra_providers(ctx, upstream) if extra_providers else [])
         )
 
@@ -635,7 +596,7 @@ def dx_executable_forward_rule(language, kind, spec):
             dx_forwarded_quiet(upstream, quiet_providers) +
             _dx_coverage_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs, coverage) +
             [dx_quality_sources(_dx_quality_files(ctx, extra_quality_attrs), quality_specs, str(ctx.label))] +
-            _dx_tools_providers(ctx, quality_tools) +
+            carried_tool_providers(ctx, quality_tools) +
             (extra_providers(ctx, upstream) if extra_providers else [])
         )
         if launcher_info != None:

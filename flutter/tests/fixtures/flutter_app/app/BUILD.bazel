@@ -74,7 +74,6 @@ flutter_application(
     main = "lib/main.dart",
     package = ":pubspec-metadata",
     visibility = [
-        "//flutter/tests/conformance:__pkg__",
         "//flutter/tests/fixtures/flutter_app:__pkg__",
         "//flutter/tests/fixtures/flutter_app/android:__pkg__",
         "//flutter/tests/fixtures/flutter_app/failures:__pkg__",
@@ -89,7 +88,6 @@ flutter_web_app(
     name = "web",
     application = ":native",
     visibility = [
-        "//flutter/tests/conformance:__pkg__",
         "//flutter/tests/fixtures/flutter_app:__subpackages__",
     ],
 )
@@ -120,7 +118,6 @@ flutter_web_bundle(
     renderer = "canvaskit",
     use_local_canvaskit = True,
     visibility = [
-        "//flutter/tests/conformance:__pkg__",
         "//flutter/tests/fixtures/flutter_app/web:__pkg__",
     ],
 )

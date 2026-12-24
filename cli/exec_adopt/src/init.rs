@@ -161,10 +161,7 @@ fn license_ids(
     let missing: Vec<String> = platform
         .map(|platform| dx_adopt::needed_licenses(&dx_adopt::SourceTree::changing(root), platform))
         .transpose()
-        .map_err(|error| {
-            DxError::failure(error.to_string())
-                .with_location(Some(Location::within(root, error.path())))
-        })?
+        .map_err(|error| from_adopt("", &AdoptError::path_io(root, &error)))?
         .unwrap_or_default()
         .into_iter()
         .filter(|needed| !given_ids.contains(&needed.id) && !accepted.contains(&needed.id))
@@ -707,13 +704,6 @@ mod tests {
             .collect()
     }
 
-    fn advice(err: &str) -> Vec<&str> {
-        dx_notes(err)
-            .into_iter()
-            .filter(|note| !note.ends_with(" (absent-only, left untouched)"))
-            .collect()
-    }
-
     fn ids(ids: &[&str]) -> BTreeSet<String> {
         ids.iter().map(|id| (*id).to_owned()).collect()
     }
@@ -1136,46 +1126,50 @@ mod tests {
     }
 
     #[test]
-    fn init_check_reports_a_bazelignore_without_dx_as_stale() {
-        let scratch = dx_test_scratch::tempdir("dx-adopt-init-bazelignore-stale-");
+    fn init_adds_what_an_existing_repo_bazel_lacks_and_leaves_bazelignore_alone() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-repo-bazel-");
         let root = scratch.path().to_path_buf();
         adopt(&root);
         let check = invocation(&["init"]);
         assert_eq!(run(&check, &root).0, 0i32);
-        fs::write(root.join(".bazelignore"), "node_modules\n").expect("edit");
+        let own = "repo(default_visibility = [])\n";
+        fs::write(root.join("REPO.bazel"), own).expect("edit");
+        fs::write(root.join(".bazelignore"), "vendor\n").expect("edit");
         let (code, _out, err) = run(&check, &root);
         assert_eq!(code, 1i32);
         assert_eq!(
             stderr_diagnostics(&err),
-            [("init_failed", "init drift: stale .bazelignore")],
+            [("init_failed", "init drift: stale REPO.bazel")],
             "{err}"
+        );
+        let applied = run(&invocation(&["init", "--apply"]), &root);
+        assert_eq!(applied.0, 0i32, "{}", applied.2);
+        assert_eq!(run(&check, &root).0, 0i32);
+        let text = fs::read_to_string(root.join("REPO.bazel")).expect("read");
+        assert!(text.starts_with(own), "{text}");
+        let ignored = dx_module_bazel::IgnoredDirs::read(&root).expect("reads");
+        assert!(ignored.ignores(".cache/dx") && ignored.ignores("vendor"));
+        assert_eq!(
+            fs::read_to_string(root.join(".bazelignore")).expect("read"),
+            "vendor\n"
         );
     }
 
     #[test]
-    fn init_notes_an_existing_bazelignore_without_dx() {
-        let inv = invocation(&["init", "--apply"]);
-        let scratch = dx_test_scratch::tempdir("dx-adopt-init-bazelignore-");
+    fn init_names_a_repo_bazel_it_cannot_read() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-repo-bazel-computed-");
         let root = scratch.path().to_path_buf();
-        fs::write(root.join(".bazelignore"), "node_modules\n").expect("seed");
-        let (code, _out, err) = run(&inv, &root);
-        assert_eq!(code, 0i32, "{err}");
-        assert_eq!(
-            advice(&err),
-            [".bazelignore lacks .cache/dx; add the dx lines so Bazel skips dx state"],
+        let computed = "ignore_directories([\"a\"] + [\"b\"])\n";
+        fs::write(root.join("REPO.bazel"), computed).expect("seed");
+        let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
+        assert_eq!(code, 1i32, "{err}");
+        assert!(
+            err.contains("REPO.bazel") && err.contains("string literals"),
             "{err}"
         );
         assert_eq!(
-            fs::read_to_string(root.join(".bazelignore")).expect("read"),
-            "node_modules\n"
-        );
-        fs::write(root.join(".bazelignore"), "node_modules\n.cache/dx\n").expect("seed");
-        let (code_12, _out_6, err_7) = run(&inv, &root);
-        assert_eq!(code_12, 0i32, "{err_7}");
-        assert!(advice(&err_7).is_empty(), "{err_7}");
-        assert_eq!(
-            fs::read_to_string(root.join(".bazelignore")).expect("read"),
-            "node_modules\n.cache/dx\n"
+            fs::read_to_string(root.join("REPO.bazel")).expect("read"),
+            computed
         );
     }
 
@@ -1420,7 +1414,7 @@ mod tests {
             .collect();
         assert_eq!(names, [Some("demo_app")], "{module}");
         assert!(dir.join(".bazelversion").is_file());
-        assert!(dir.join(".bazelignore").is_file());
+        assert!(dir.join("REPO.bazel").is_file());
         assert!(!root.join(".dx").exists(), "the parent stays untouched");
         let (code_19, out_10, err_10) = run(&invocation(&["init", "nested/Demo App"]), &root);
         assert_eq!(code_19, 0i32, "{err_10}");
@@ -1643,7 +1637,7 @@ mod tests {
         assert_eq!(code, 0i32, "{err}");
         for path in [
             ".gitignore",
-            ".bazelignore",
+            "REPO.bazel",
             ".envrc",
             ".devcontainer/devcontainer.json",
             ".vscode/settings.json",
@@ -1668,7 +1662,7 @@ mod tests {
             let (code_22, out, err_13) = run(&check, &root);
             assert_eq!(code_22, 0i32, "{path}: {out}{err_13}");
         }
-        for path in [".gitignore", ".bazelignore"] {
+        for path in [".gitignore", "REPO.bazel"] {
             let saved = fs::read(root.join(path)).expect("read");
             fs::remove_file(root.join(path)).expect("remove");
             let (code_23, _out_8, err_14) = run(&check, &root);
@@ -1773,9 +1767,9 @@ mod tests {
     fn an_apply_that_fails_before_the_first_write_claims_nothing() {
         assert_a_failed_apply_lists_its_changes_and_a_retry_finishes(
             &[],
-            &|root| fs::create_dir_all(root.join(".bazelignore")).expect("directory in the way"),
-            &|root| fs::remove_dir(root.join(".bazelignore")).expect("clear the way"),
-            ".bazelignore",
+            &|root| fs::create_dir_all(root.join("REPO.bazel")).expect("directory in the way"),
+            &|root| fs::remove_dir(root.join("REPO.bazel")).expect("clear the way"),
+            "REPO.bazel",
             ErrorKind::Infra.exit_code(),
         );
     }

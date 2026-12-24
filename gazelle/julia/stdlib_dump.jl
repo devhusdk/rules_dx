@@ -1,4 +1,4 @@
-using TOML
+import TOML
 
 function stdlibs()
     lines = String[]
@@ -23,7 +23,7 @@ function main(args)
         foreach(l -> println(stderr, "missing: ", l), missing_lines)
         foreach(l -> println(stderr, "extra: ", l), extra_lines)
         out = get(ENV, "TEST_UNDECLARED_OUTPUTS_DIR", "")
-        isempty(out) || write(joinpath(out, "stdlib.txt"), join(want, "\n") * "\n")
+        isempty(out) || write(joinpath(out, "stdlib.txt"), string(join(want, "\n"), "\n"))
         return 1
     end
     foreach(println, want)

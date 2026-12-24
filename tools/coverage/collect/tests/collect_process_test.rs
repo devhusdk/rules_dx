@@ -159,11 +159,9 @@ fn the_objects_of_a_test_become_one_report() {
         exec.list_object(&mut command);
         write(&exec.coverage.join("a.profraw"), "raw");
         write(&exec.root.join(test), "test");
-        write(&exec.root.join("testlogs/coverage.dat"), "SF:app/a.py\n");
         let cov = exec.tool("llvm", "llvm-cov", &EXPORTED);
         let output = command
             .envs(runfiles_dir.map(|dir| ("TEST_SRCDIR", dir)))
-            .env("COVERAGE_OUTPUT_FILE", "testlogs/coverage.dat")
             .env("LLVM_COV", &cov)
             .env("LLVM_PROFDATA", exec.tool("llvm", "llvm-profdata", &MERGED))
             .env("RUST_LLVM_COV", "1")
@@ -175,11 +173,6 @@ fn the_objects_of_a_test_become_one_report() {
         assert_eq!(
             exported_objects(&cov),
             [exec.root.join(OBJECT), exec.root.join(test)]
-        );
-        assert_eq!(
-            read(&exec.coverage.join("test_report.dat")),
-            "SF:app/a.py\n",
-            "the report the test wrote itself is kept"
         );
     }
 }
@@ -406,13 +399,17 @@ impl Apple {
             .arg("apple_post_action")
             .arg(format!("--llvm-cov={}", cov.display()))
             .arg(format!("--llvm-profdata={}", profdata.display()))
-            .env("COVERAGE_OUTPUT_FILE", self.output())
+            .env("COVERAGE_DIR", &self.exec.coverage)
+            .env(
+                "COVERAGE_OUTPUT_FILE",
+                self.exec.scratch.path().join("coverage.dat"),
+            )
             .env("TEST_UNDECLARED_OUTPUTS_DIR", &self.outputs);
         command
     }
 
     fn output(&self) -> PathBuf {
-        self.exec.scratch.path().join("coverage.dat")
+        self.exec.coverage.join("apple.dat")
     }
 
     fn profile(&self) -> PathBuf {

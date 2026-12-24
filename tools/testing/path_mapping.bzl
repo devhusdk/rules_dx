@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
-visibility(["//android/tests", "//api_spec/tests", "//apple/tests", "//avro/tests", "//capnproto/tests", "//elixir/tests/conformance", "//erlang/tests", "//erlang/tests/conformance", "//flatbuffers/tests", "//ocaml/tests/fixtures/negative", "//patches/rules_jvm_external", "//ruby/tests", "//rust/tests/fixtures/wasm_bindgen", "//scala/tests/conformance", "//thrift/tests", "//zig/tests"])
+visibility(["//android/tests", "//api_spec/tests", "//apple/tests", "//avro/tests", "//capnproto/tests", "//elixir/tests/conformance", "//erlang/tests", "//erlang/tests/conformance", "//flatbuffers/tests", "//ocaml/tests/fixtures/negative", "//patches/rules_go/tests", "//patches/rules_jvm_external", "//ruby/tests", "//rust/tests/fixtures/wasm_bindgen", "//scala/tests/conformance", "//thrift/tests", "//zig/tests"])
 
 _OUTPUT_ROOT = "bazel-out/"
 
@@ -21,13 +21,14 @@ def _impl(ctx):
             mapped = [arg for arg in action.argv if _OUTPUT_ROOT + _MAPPED_ROOT in arg]
             asserts.true(env, len(mapped) > 0, "%s is not path mapped: %s" % (mnemonic, action.argv))
             asserts.equals(env, [], _configuration_paths(action.argv), "%s is path mapped but keeps configuration paths" % mnemonic)
+            asserts.equals(env, [], _configuration_paths(action.env.values()), "%s is path mapped but its environment keeps configuration paths" % mnemonic)
     return analysistest.end(env)
 
 def path_mapped_actions_rule(config_settings = {}, aspects = [], attrs = {}):
     """Returns the path_mapped_actions_test rule for a target analyzed with config_settings and aspects; attrs holds the attributes the aspects read."""
     return analysistest.make(
         _impl,
-        doc = "Fails unless every action with one of mnemonics is path mapped and keeps no configuration path in its arguments.",
+        doc = "Fails unless every action with one of mnemonics is path mapped and keeps no configuration path in its arguments and environment.",
         attrs = {"mnemonics": attr.string_list(mandatory = True, doc = "The mnemonics to check; the target must have an action of each.")} | attrs,
         config_settings = {"//command_line_option:experimental_output_paths": "strip"} | config_settings,
         extra_target_under_test_aspects = aspects,

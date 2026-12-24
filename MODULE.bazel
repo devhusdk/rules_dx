@@ -402,6 +402,7 @@ single_version_override(
         "//patches/rules_go:wasm_platforms.patch",
         "//patches/rules_go:cc_common_bzl_library.patch",
         "//patches/rules_go:registered_toolchains_lazy.patch",
+        "//patches/rules_go:stdlib_path_mapping.patch",
     ],
     version = "0.66.0",
 )

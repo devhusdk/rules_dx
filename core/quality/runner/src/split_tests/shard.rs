@@ -1,5 +1,6 @@
 use super::fixtures::{
-    Fixture, Tool, capture, edited, parsed, plan, planned_from, scratch_path, slashed, tool_request,
+    Fixture, Request, Tool, capture, edited, parsed, plan, planned_from, scratch_path, slashed,
+    tool_request,
 };
 use super::tool_case::arguments;
 use alloc::collections::BTreeMap;
@@ -86,10 +87,7 @@ pub(super) fn staged(root: &Path, files: &[(&str, &str)]) -> Value {
 }
 
 impl Shard {
-    fn requested(
-        &self,
-        edit: impl FnOnce(&Path, &mut Value),
-    ) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
+    fn requested(&self, edit: impl FnOnce(&Path, &mut Value)) -> Request {
         let tool = Tool {
             class: self.class,
             file: self.files[0].0,
@@ -127,7 +125,7 @@ impl Shard {
     pub(super) fn refused_with(&self, edit: impl FnOnce(&Path, &mut Value)) -> String {
         let (_dir, root, request) = self.requested(edit);
         let output = root.join("plan.json");
-        let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).expect_err(&format!(
+        let error = plan(&request, output.to_str().unwrap()).expect_err(&format!(
             "{} {} with {:?}",
             self.id, self.capability, self.config
         ));

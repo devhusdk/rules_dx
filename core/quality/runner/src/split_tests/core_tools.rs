@@ -105,7 +105,7 @@ fn paths(edits: &[FileEdits]) -> Vec<&str> {
 
 pub(super) fn refused(made: &Request) -> String {
     let output = made.1.join("plan.json");
-    let error = plan(made.2.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
+    let error = plan(&made.2, output.to_str().unwrap()).unwrap_err();
     assert!(!output.exists());
     error
 }

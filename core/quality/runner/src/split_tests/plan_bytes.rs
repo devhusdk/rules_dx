@@ -589,7 +589,7 @@ fn tools_parsed_from_plan_instructions_keep_their_exec_plan_bytes() {
             });
         }
         let output = root.join("plan.json");
-        plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap();
+        plan(&request, output.to_str().unwrap()).unwrap();
         let bytes = fs::read(&output).unwrap();
         let mut planned = Plan::from_json(&bytes).unwrap();
         assert_eq!(planned.to_json().as_bytes(), bytes, "{}", tool.id);

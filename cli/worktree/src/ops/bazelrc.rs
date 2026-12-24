@@ -3,7 +3,7 @@ use crate::git;
 use crate::host::Host;
 use crate::keep::unchanged_bazelrc;
 use crate::written;
-use std::fs::{self, File};
+use std::fs::{self, File, Metadata};
 use std::io::Read as _;
 use std::io::{self, ErrorKind};
 use std::path::Path;
@@ -75,8 +75,8 @@ fn copy_user_bazelrc(
     }
     let from = main.join(USER_BAZELRC);
     if from.is_file() {
-        let user = user_bazelrc(&from).map_err(WorktreeError::from)?;
-        return write_slot_bazelrc(host, dest, &user);
+        let (user, source) = user_bazelrc_and_metadata(&from).map_err(WorktreeError::from)?;
+        return write_slot_bazelrc(host, dest, &user, &source);
     }
     let absent =
         fs::symlink_metadata(&from).is_err_and(|error| error.kind() == ErrorKind::NotFound);
@@ -144,9 +144,10 @@ fn write_slot_bazelrc(
     host: &dyn Host,
     dest: &Path,
     user: &str,
+    source: &Metadata,
 ) -> Result<Option<String>, WorktreeError> {
     let to = dest.join(USER_BAZELRC);
-    if !written::create(&to, user).map_err(WorktreeError::from)? {
+    if !written::create_like(&to, user, source).map_err(WorktreeError::from)? {
         return Ok(None);
     }
     add_slot_settings(host, dest, user)
@@ -229,18 +230,29 @@ pub(crate) fn open_regular(path: &Path) -> io::Result<(File, u64)> {
 }
 
 pub(crate) fn user_bazelrc(from: &Path) -> io::Result<String> {
-    let text = read_bounded(from, USER_BAZELRC_LIMIT)?;
-    Ok(without_output_base(&without_slot_block(from, &text)?))
+    user_bazelrc_and_metadata(from).map(|(user, _)| user)
+}
+
+fn user_bazelrc_and_metadata(from: &Path) -> io::Result<(String, Metadata)> {
+    let (file, len) = open_regular(from)?;
+    let source = file.metadata()?;
+    let text = read_open(from, file, len, USER_BAZELRC_LIMIT)?;
+    let user = without_output_base(&without_slot_block(from, &text)?);
+    Ok((user, source))
 }
 
 pub(crate) fn read_bounded(path: &Path, limit: u64) -> io::Result<String> {
+    let (file, len) = open_regular(path)?;
+    read_open(path, file, len, limit)
+}
+
+fn read_open(path: &Path, file: File, len: u64, limit: u64) -> io::Result<String> {
     let too_large = || {
         io::Error::new(
             ErrorKind::InvalidData,
             format!("{} is larger than {limit} bytes", path.display()),
         )
     };
-    let (file, len) = open_regular(path)?;
     if len > limit {
         return Err(too_large());
     }

@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::fs::{self, File};
+use std::fs::{self, File, Metadata};
 use std::io::{self, Read, Write as _};
 use std::path::Path;
 
@@ -44,7 +44,14 @@ impl Read for Tee<'_> {
 }
 
 pub(crate) fn create(file: &Path, text: &str) -> io::Result<bool> {
-    let mut staged = StagedFile::create(file)?;
+    commit_text(StagedFile::create(file)?, text)
+}
+
+pub(crate) fn create_like(file: &Path, text: &str, source: &Metadata) -> io::Result<bool> {
+    commit_text(StagedFile::create_like(file, source)?, text)
+}
+
+fn commit_text(mut staged: StagedFile, text: &str) -> io::Result<bool> {
     staged.file_mut().write_all(text.as_bytes())?;
     staged.commit_new()
 }
@@ -61,9 +68,10 @@ pub(crate) fn replace(file: &Path, before: &str, after: &str) -> io::Result<bool
 
 pub(crate) fn copy(from: &Path, to: &Path) -> io::Result<Option<String>> {
     let source = File::open(from)?;
-    let mut staged = StagedFile::create(to)?;
+    let like = source.metadata()?;
+    let mut staged = StagedFile::create_like(to, &like)?;
     let target = staged.file_mut();
-    target.set_permissions(source.metadata()?.permissions())?;
+    target.set_permissions(like.permissions())?;
     let digest = dx_digest::sha256_reader_hex(Tee { source, target })?;
     Ok(staged.commit_new()?.then_some(digest))
 }

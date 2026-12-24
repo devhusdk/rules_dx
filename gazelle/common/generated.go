@@ -128,10 +128,39 @@ func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *r
 var binaryAttrs = []string{"main", "name", "testonly", "tsconfig"}
 
 func (e *Entries) editedAttrs(r *rule.Rule, generated func(attr string, value build.Expr) bool) bool {
-	return commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
+	return Commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
 		return KeptAttr(r, attr) || !e.kinds[r.Kind()].MergeableAttrs[attr] && !slices.Contains(binaryAttrs, attr) &&
 			(generated == nil || !generated(attr, r.Attr(attr)))
 	})
+}
+
+func (e *Entries) Unedited(r *rule.Rule, written ...string) bool {
+	return !e.editedAttrs(r, func(attr string, value build.Expr) bool {
+		return slices.Contains(written, attr) ||
+			attr == "size" && slices.Equal(ListedStrings(value), []string{"small"}) ||
+			attr == "visibility" && slices.Equal(ListedStrings(value), []string{"//visibility:public"})
+	})
+}
+
+func (e *Entries) AllGone(r *rule.Rule, attrs []string, isEntry func(file string) bool) bool {
+	found := false
+	for _, attr := range attrs {
+		for _, src := range ExprSources(e.args.File, r.Attr(attr)) {
+			if name, _ := e.localName(src); !isEntry(name) {
+				continue
+			}
+			if !e.Gone(src) {
+				return false
+			}
+			found = true
+		}
+	}
+	return found
+}
+
+func LostEntry(args language.GenerateArgs, kinds map[string]rule.KindInfo, isEntry func(file string) bool, written ...string) func(*rule.Rule) bool {
+	entries := NewEntries(args, kinds)
+	return func(r *rule.Rule) bool { return entries.AllGone(r, sourceAttrs, isEntry) && entries.Unedited(r, written...) }
 }
 
 func (e *Entries) editedBinary(r *rule.Rule, target string) bool {

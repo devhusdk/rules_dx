@@ -53,6 +53,9 @@ func (t *TestSpec) generatedTest(r *rule.Rule) bool {
 		return false
 	}
 	srcs := r.AttrStrings("srcs")
+	if r.Attr("srcs") == nil {
+		srcs = []string{r.AttrString("main")}
+	}
 	if len(srcs) != 1 || !isLocalTestSrc(srcs[0]) || !t.IsSource(srcs[0]) {
 		return false
 	}

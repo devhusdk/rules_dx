@@ -115,7 +115,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return fail("%v", err)
 	}
 	if project.Name == "" {
-		return language.GenerateResult{}
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
 	}
 	srcs, err := listSources(args, SrcDir)
 	if err != nil {

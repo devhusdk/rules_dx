@@ -584,12 +584,19 @@ func ownerName(file *rule.File, kind, src string) string {
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	lost := common.LostEntry(args, pythonKinds, func(file string) bool { return strings.HasSuffix(file, ".py") }, "runner")
+	lostOwnFile := func(r *rule.Rule) bool {
+		return lost(r) && slices.ContainsFunc(common.LocalSources(args.File, r, "srcs"), func(src string) bool {
+			name, err := TargetName(src)
+			return err == nil && name == r.Name()
+		})
+	}
 	return common.MergeStaleOwned(args, result, pythonKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case libraryKind:
-			return common.OwnsByName(args, "")(r)
+			return common.OwnsByName(args, "")(r) || lostOwnFile(r)
 		case testKind:
-			return r.AttrString("runner") == ""
+			return r.AttrString("runner") == "" || r.AttrString("runner") == "plain" && lostOwnFile(r)
 		case binaryKind:
 			return common.GeneratedBinary(r, "deps") && !common.HasOwnMain(args, pythonKinds, r, IsEntryFile)
 		case ruffKind:

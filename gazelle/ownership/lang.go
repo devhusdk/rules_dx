@@ -319,9 +319,10 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	removed := removedTargets(args)
 	binary := soleBinary(args, removed)
+	entries := common.NewEntries(args, kinds)
 	stale := func(existing *rule.Rule) bool {
 		return !common.HasKeptAttr(existing) &&
-			(appimageStale(existing, args.RegularFiles, removed) || msixStale(existing, args.RegularFiles, removed))
+			(appimageStale(existing, args.RegularFiles, removed) || msixStale(existing, args.RegularFiles, removed) || lostFiles(entries, existing, args.RegularFiles))
 	}
 	gen := appimageRules(args, binary)
 	if r := msixRule(args, binary, stale, rep); r != nil {
@@ -429,13 +430,7 @@ func appimageRules(args language.GenerateArgs, binary string) []*rule.Rule {
 		if !ok || name == "" || strings.Contains(name, "/") {
 			continue
 		}
-		icon := ""
-		for _, ext := range []string{".png", ".svg"} {
-			if slices.Contains(args.RegularFiles, name+ext) {
-				icon = name + ext
-				break
-			}
-		}
+		icon := appimageIcon(args.RegularFiles, name)
 		if icon == "" || handwrittenAppimage(args.File, desktop) {
 			continue
 		}
@@ -488,6 +483,30 @@ func appimageStale(existing *rule.Rule, files []string, removed map[string]bool)
 	binary := strings.TrimPrefix(existing.AttrString("binary"), ":")
 	desktop := existing.AttrString("desktop")
 	return existing.Kind() == appimageKind && existing.Name() == strings.TrimSuffix(desktop, ".desktop")+appimageSuffix && (removed[binary] || !slices.Contains(files, desktop))
+}
+
+func appimageIcon(files []string, name string) string {
+	for _, ext := range []string{".png", ".svg"} {
+		if slices.Contains(files, name+ext) {
+			return name + ext
+		}
+	}
+	return ""
+}
+
+func lostFiles(entries *common.Entries, existing *rule.Rule, files []string) bool {
+	listed := func(string) bool { return true }
+	lostNotice := len(noticeFiles(files)) == 0 && entries.AllGone(existing, []string{"notice"}, listed)
+	switch existing.Kind() {
+	case appimageKind:
+		app := existing.AttrString("app_name")
+		lostIcon := appimageIcon(files, app) == "" && entries.AllGone(existing, []string{"icon"}, listed)
+		return (lostNotice || lostIcon) && existing.Name() == app+appimageSuffix && existing.AttrString("desktop") == app+".desktop" &&
+			existing.AttrString("version") == appimageVersion && entries.Unedited(existing, "app_name", "version")
+	case msixKind:
+		return lostNotice && existing.Name() == strings.TrimPrefix(existing.AttrString("binary"), ":")+msixSuffix && entries.Unedited(existing)
+	}
+	return false
 }
 
 func ociImageNames(file *rule.File) []string {

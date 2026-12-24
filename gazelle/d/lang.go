@@ -225,10 +225,10 @@ func (l *dLang) generateRules(args language.GenerateArgs, kinds map[string]rule.
 	if rep.Failed() {
 		return res
 	}
-	return addTest(args, res, srcs)
+	return addTest(args, kinds, res, srcs)
 }
 
-func addTest(args language.GenerateArgs, res language.GenerateResult, srcs *dirSources) language.GenerateResult {
+func addTest(args language.GenerateArgs, kinds map[string]rule.KindInfo, res language.GenerateResult, srcs *dirSources) language.GenerateResult {
 	desired := make(map[string]bool)
 	if len(res.Gen) > 0 && res.Gen[0].Kind() == LibraryKind {
 		libImports, _ := common.UnwrapImportSet(res.Imports[0])
@@ -242,7 +242,11 @@ func addTest(args language.GenerateArgs, res language.GenerateResult, srcs *dirS
 		return r.Kind() == TestKind && (desired[r.Name()] || !strings.HasSuffix(r.Name(), "_test")) ||
 			r.Kind() == BinaryKind && !generatedBinary(args.File, r.Name())
 	})
-	return res
+	lost := common.LostEntry(args, kinds, isSupported)
+	return common.MergeStaleOwned(args, res, kinds, func(r *rule.Rule) bool {
+		name, err := common.PackageTargetName(args)
+		return r.Kind() == BinaryKind && err == nil && r.Name() == name && !generatedBinary(args.File, name) && lost(r)
+	})
 }
 
 func generatedBinary(file *rule.File, name string) bool {

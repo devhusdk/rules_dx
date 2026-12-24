@@ -253,12 +253,12 @@ func (e *Entries) Gone(file string) bool {
 
 func SameAttrs(file *rule.File, existing, want *rule.Rule) bool {
 	keys := existing.AttrKeys()
-	return !commented(file, existing) && len(keys) == len(want.AttrKeys()) && !slices.ContainsFunc(keys, func(key string) bool {
+	return !Commented(file, existing) && len(keys) == len(want.AttrKeys()) && !slices.ContainsFunc(keys, func(key string) bool {
 		return key != "name" && (KeptAttr(existing, key) || !sameExpr(existing.Attr(key), want.Attr(key)))
 	})
 }
 
-func commented(file *rule.File, r *rule.Rule) bool {
+func Commented(file *rule.File, r *rule.Rule) bool {
 	found := false
 	build.Walk(file.File.Stmt[r.Index()], func(e build.Expr, _ []build.Expr) {
 		comments := []*build.Comments{e.Comment()}

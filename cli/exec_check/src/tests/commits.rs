@@ -1,6 +1,8 @@
 use super::super::PhaseCollector;
 use super::support::merged_runs;
 use super::support::staged_runner;
+use super::support::start_from_commit;
+use super::support::start_from_empty_commit;
 use super::support::umbrella_invocation;
 use crate::test_support::Harness;
 use alloc::collections::BTreeMap;
@@ -79,9 +81,7 @@ fn commits_harness(name: &str, tags: &str, subject: &str) -> (Harness, Invocatio
     let harness = Harness::umbrella_clean(name);
     let root = harness.workspace.clone();
     let git = |args: &[&str]| dx_test_git::git_ok(&root, &root, args);
-    dx_test_git::init_main(&root, &root);
-    drop(git(&["commit", "-q", "--allow-empty", "-m", "base"]));
-    let base = git(&["rev-parse", "HEAD"]);
+    let base = start_from_empty_commit(&harness);
     harness.write_source("MODULE.bazel", &dx_module(tags));
     drop(git(&["add", "MODULE.bazel"]));
     drop(git(&["commit", "-q", "-m", subject]));
@@ -122,13 +122,7 @@ fn check_skips_the_commits_phase_without_the_key() {
 
 fn unscripted_base_harness(name: &str, tags: &str) -> (Harness, Invocation) {
     let harness = Harness::umbrella_clean(name);
-    let root = harness.workspace.clone();
-    dx_test_git::init_main(&root, &root);
-    drop(dx_test_git::git_ok(
-        &root,
-        &root,
-        &["commit", "-q", "--allow-empty", "-m", "update stuff"],
-    ));
+    let _base = start_from_empty_commit(&harness);
     harness.write_source("MODULE.bazel", &dx_module(tags));
     harness.write_source("test/BUILD.bazel", "");
     harness.query.script_checkout_git(0, "true\n");
@@ -160,12 +154,14 @@ fn patches_harness(name: &str, version: &str, output: &str) -> (Harness, Invocat
     let harness = Harness::umbrella_clean(name);
     let root = harness.workspace.clone();
     let git = |args: &[&str]| dx_test_git::git_ok(&root, &root, args);
-    dx_test_git::init_main(&root, &root);
-    harness.write_source("MODULE.bazel", PATCHED_MODULE);
-    harness.write_source("patches/upstream.py", "");
-    drop(git(&["add", "-A"]));
-    drop(git(&["commit", "-q", "-m", "base"]));
-    let base = git(&["rev-parse", "HEAD"]);
+    let base = start_from_commit(
+        &harness,
+        "dx-exec-check-test-patched-commit-",
+        &[
+            ("MODULE.bazel", PATCHED_MODULE),
+            ("patches/upstream.py", ""),
+        ],
+    );
     harness.write_source("MODULE.bazel", &PATCHED_MODULE.replace("1.0.0", version));
     drop(git(&["commit", "-q", "-am", "bump m"]));
     harness.query.script_git(0, "");

@@ -46,7 +46,7 @@ A flag you give answers its question. Each question starts at what init would pi
 
 Move with the arrow keys, mark an agent tool with space, and press Enter to confirm. At a yes-or-no question, type `y` or `n` and press Enter. Enter alone takes the answer it starts at. Keys you press before a question appears do not answer it.
 
-Init then lists every file it would create, change or delete, with the [patches from rules_dx](generate.md#patches-from-rules_dx). It prints the same command with flags and asks `Write these files?`. This question has no default: type `y` or `n`. Yes does what that command does. No writes nothing and exits `1`.
+Init then lists every file it would create, change or delete, with the [patches from rules_dx](generate.md#patches-from-rules_dx). It prints the same command with flags, for PowerShell only when it says so, and asks `Write these files?`. This question has no default: type `y` or `n`. Yes does what that command does. No writes nothing and exits `1`.
 
 Press Ctrl-C or Esc at any question to stop. Init then writes nothing and exits `130`. When another signal stops it, it exits with 128 plus the signal number, such as `143` for SIGTERM.
 
@@ -72,7 +72,7 @@ When every file is current, `dx init` asks nothing and prints the [check](#outpu
 
 One optional directory, relative to the workspace. It defaults to the current directory. Init creates it when it is missing. Bazel labels and patterns are not scopes. A second directory is a usage error.
 
-The module name is the directory name, lowercased, with every run of other characters folded to `_`. For the current directory it is `my_project`. An absolute path, a `..` segment, or a name with no letter `a` to `z` fails before any file is written.
+The module name is the directory name, lowercased, with every run of other characters folded to `_`. For the current directory it is `my_project`. An absolute path, a `..` segment, a name with `%`, `$` or a backtick, or a name with no letter `a` to `z` fails before any file is written. To set up a directory whose name fails, run `dx init` inside it.
 
 ## New and existing trees
 

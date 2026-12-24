@@ -10,6 +10,10 @@ alias(
     testonly = True,
     actual = select({cell_setting("//d/private/toolchain", cell): "@dx_d_toolchains__%s//:dmd" % cell for cell in D_CELLS}),
     target_compatible_with = D_COMPATIBLE_WITH,
+    visibility = [
+        "//d/tests:__pkg__",
+        "//d/tests/conformance:__pkg__",
+    ],
 )
 
 rust_test(

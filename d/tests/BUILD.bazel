@@ -7,6 +7,7 @@ load("//d/private:defs.bzl", "D_CELLS", "D_COMPATIBLE_WITH", "D_COVERAGE_COLLECT
 load("//d/private:kwargs.bzl", "d_kwargs", "d_unchecked_dopts")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":dscanner_tests.bzl", "dscanner_tests")
 load(":hub_tests.bzl", "dub_hub_tests")
@@ -150,11 +151,31 @@ no_build_paths_test(
     ],
 )
 
+path_mapped_actions_test(
+    name = "d_library_path_mapping_test",
+    size = "small",
+    mnemonics = ["Dcompile"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+    target_under_test = "@dx_d_libdparse//:dparse",
+)
+
+path_mapped_actions_test(
+    name = "d_binary_path_mapping_test",
+    size = "small",
+    mnemonics = ["Dcompile"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+    target_under_test = "@dx_d_dscanner//:dscanner",
+)
+
 rebuilt_identical_test(
     name = "d_compile_rebuilt_identical_test",
     size = "small",
+    compiles = ["Dcompile"],
+    intermittent = {"Dcompile:/libdparse.a": "LDC keeps the addresses of the symbols it retains from one module of a library to the next, so it retains a string of a later module that gets such an address"},
+    pending = "#19942",
     target_compatible_with = D_COMPATIBLE_WITH + ["@platforms//os:linux"],
     targets = ["@dx_d_libdparse//:dparse"],
+    tools = ["//d/tests/fixtures/d_app/diagnostics:ldc"],
 )
 
 real_source_target(

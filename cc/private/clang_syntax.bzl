@@ -60,7 +60,7 @@ _DROP_WITH_VALUE = ["-o", "-MF", "-MT", "-MQ", "--serialize-diagnostics"]
 _LAYERING_FLAGS = ["-fmodules-strict-decluse", "-fmodules-decluse"]
 _LAYERING_PREFIXES = ("-fmodule-map-file=", "-fmodule-name=")
 _GCC_ONLY = ["-fno-canonical-system-headers", "-fcanonical-system-headers", "-fno-diagnostics-show-caret", "-fdiagnostics-color=never"]
-_MSVC_DROP_PREFIXES = ["Fo", "Fd", "Fe", "Fa", "Fp", "Fi", "showIncludes", "sourceDependencies"]
+_MSVC_DROP_PREFIXES = ("/Fo", "/Fd", "/Fe", "/Fa", "/Fp", "/Fi", "/showIncludes", "/sourceDependencies")
 
 _MSVC_DEP_FLAGS = ["-MMD", "-MG", "-MP", "/clang:-MD", "/clang:-MMD", "/clang:-MG", "/clang:-MP"]
 _MSVC_DEP_WITH_VALUE = ["-MF", "-MQ", "/clang:-MF", "/clang:-MT", "/clang:-MQ"]
@@ -70,7 +70,7 @@ def _layering(arg):
     return arg in _LAYERING_FLAGS or arg.startswith(_LAYERING_PREFIXES)
 
 def _msvc_dropped(arg):
-    return len(arg) > 1 and arg[0] in "/-" and arg[1:].startswith(tuple(_MSVC_DROP_PREFIXES))
+    return ("/" + arg[1:] if arg.startswith("-") else arg).startswith(_MSVC_DROP_PREFIXES)
 
 def _msvc_syntax_argv(argv, src, identity):
     out = []

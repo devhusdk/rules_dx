@@ -1,5 +1,6 @@
+load("//cli:defs.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -11,7 +12,6 @@ rust_library(
         "src/docs_index.rs",
         "src/lib.rs",
     ],
-    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_docs",
     crate_root = "src/lib.rs",
     deps = [
@@ -35,7 +35,6 @@ rust_library(
 rust_test(
     name = "dx_exec_docs_test",
     size = "small",
-    compile_data = ["//cli:clippy.toml"],
     crate = ":dx_exec_docs",
     deps = [
         "//cli/adopt:dx_adopt",

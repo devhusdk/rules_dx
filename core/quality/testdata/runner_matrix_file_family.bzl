@@ -2544,7 +2544,7 @@ FILE_FAMILY_CASES = [
         binary = "//core/quality/tools/python:sqlfluff",
         source_class = "sql",
         generated = {
-            "matrix/sql_broken/a.sql": "select from (\n",
+            "matrix/sql_broken/a.sql": "query from (\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_cfg/.sqlfluff",

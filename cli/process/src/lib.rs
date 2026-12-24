@@ -223,7 +223,7 @@ impl BazelHead {
     #[must_use]
     #[inline]
     pub fn argv(&self, verb: &str) -> Vec<String> {
-        let mut argv = current().command_with(&self.startup, verb, &self.options);
+        let mut argv = current().verb_argv(&self.startup, verb, &self.options);
         if takes_shared_settings(verb) {
             argv.extend(self.settings.iter().cloned());
         }
@@ -756,7 +756,7 @@ impl SettinglessVerb {
 #[must_use]
 #[inline]
 pub fn settingless_argv(verb: SettinglessVerb, startup_options: &[String]) -> Vec<String> {
-    current().command_with(startup_options, verb.name(), &[])
+    current().verb_argv(startup_options, verb.name(), &[])
 }
 
 #[cfg(test)]
@@ -1126,7 +1126,7 @@ pub fn build_workflow_argv_with(
     let canonical = check_protected(user_options, protected)?;
     let mut argv = policy
         .rc
-        .command_with(startup_options, bazel_command, &canonical);
+        .verb_argv(startup_options, bazel_command, &canonical);
     argv.extend(required_options.iter().cloned());
     if labels.iter().any(|label| label.starts_with('-')) {
         argv.push("--".to_owned());

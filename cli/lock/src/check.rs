@@ -151,7 +151,7 @@ pub fn run_check_process(args: &[String]) -> i32 {
         .transpose()
         .and_then(|lock| fresh(&parsed.ecosystem, lock.as_deref(), &parsed.inputs));
     match checked {
-        Ok(true) => match fs::write(&parsed.stamp, b"") {
+        Ok(true) => match dx_atomic_fs::write_scratch(&parsed.stamp, b"") {
             Ok(()) => 0,
             Err(error) => {
                 stdio::eprint_line(format_args!(

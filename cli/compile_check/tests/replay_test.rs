@@ -205,7 +205,7 @@ fn failures(env: &Env) -> Result<(), String> {
         "unknown option must fail",
     )?;
 
-    let unwritable = env.path("no/such/dir/g.log");
+    let unwritable = format!("{}/g.log", env.me);
     ensure_eq(
         &dx_compile_check::run_process(&[
             unwritable,

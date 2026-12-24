@@ -7,7 +7,8 @@ use std::path::Path;
 use std::process::{self, Command, ExitCode};
 
 fn write(path: &str, text: &str) -> Result<(), String> {
-    fs::write(path, text).map_err(|error| format!("write {path}: {error}"))
+    dx_atomic_fs::write_scratch(Path::new(path), text.as_bytes())
+        .map_err(|error| format!("write {path}: {error}"))
 }
 
 fn gazelle(args: &[String]) -> Result<Option<i32>, String> {

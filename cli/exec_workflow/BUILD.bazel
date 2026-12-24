@@ -1,6 +1,7 @@
 load("@dx_crates//dx_exec_workflow:data.bzl", "all_crate_deps")
+load("//cli:defs.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -14,7 +15,6 @@ rust_library(
         "src/run.rs",
         "src/test_filter.rs",
     ],
-    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_workflow",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -53,7 +53,6 @@ rust_test(
         "src/test_support.rs",
     ],
     compile_data = [
-        "//cli:clippy.toml",
         "src/testdata/bazel_build_metrics.json",
         "src/testdata/bazel_profile.json",
     ],

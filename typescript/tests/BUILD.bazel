@@ -11,7 +11,6 @@ load("//typescript/private:kwargs.bzl", "typescript_forward_kwargs", "typescript
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "CHROMIUM_VERSION", "PLAYWRIGHT_VERSION")
 load(":playwright_tests.bzl", "playwright_compatibility_tests")
-load(":windows_tool_tests.bzl", "windows_select_stub_toolchains", "windows_tool_tests")
 
 package(
     default_testonly = True,
@@ -19,13 +18,6 @@ package(
 )
 
 playwright_compatibility_tests(name = "playwright_compatibility_tests")
-
-windows_tool_tests(
-    name = "windows_tool_tests",
-    size = "small",
-)
-
-windows_select_stub_toolchains(name = "windows_select_stub")
 
 build_test(
     name = "windows_ts_actions_build_test",
@@ -55,14 +47,10 @@ build_test(
 test_suite(
     name = "windows_ts_actions",
     tests = [
-        ":windows_tool_tests",
         ":windows_ts_actions_build_test",
-        "//astro/tests/fixtures/app_config:build_tool_tests",
-        "//svelte/tests/fixtures/app:build_tool_tests",
         "//svelte/tests/fixtures/typecheck:clean_exit_test",
         "//svelte/tests/fixtures/typecheck:clean_stdout_test",
         "//typescript/tests/fixtures/hello:hello_typecheck_test",
-        "//typescript/tests/fixtures/hello:ts_project_tool_tests",
     ],
 )
 
@@ -134,7 +122,6 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "playwright_tests.bzl",
-        "windows_tool_tests.bzl",
     ],
     tags = ["corpus"],
 )

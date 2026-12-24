@@ -1,3 +1,5 @@
+load("@aspect_rules_js//js:defs.bzl", "js_binary")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/modules:versions.bzl", "NODE_VERSION_PREFIX")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript:defs.bzl", "javascript_test")
@@ -5,6 +7,7 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":defs_tests.bzl", "javascript_wrapper_contract_tests")
 load(":dev_hub_tests.bzl", "dev_hub_tests")
+load(":launcher_tests.bzl", "native_js_binary", "windows_launcher_tests")
 load(":libc_tests.bzl", "libc_select_tests")
 load(":platform_store_tests.bzl", "platform_store_tests")
 load(":runfiles_tests.bzl", "js_runfiles_probe")
@@ -86,26 +89,55 @@ rust_test(
     ],
 )
 
+windows_launcher_tests(
+    name = "windows_launcher_tests",
+    targets = {
+        "eslint": "//javascript/private/quality/bin:eslint",
+        "protoc_gen_es": "//javascript/private/quality/bin:protoc_gen_es",
+        "tsc": "//javascript/private/quality/typescript:tsc",
+    },
+)
+
+write_file(
+    name = "spaced_entry",
+    testonly = True,
+    out = "spaced entry.cjs",
+    content = ["console.log(process.argv[2]);"],
+)
+
+js_binary(
+    name = "spaced",
+    testonly = True,
+    entry_point = ":spaced_entry",
+)
+
+native_js_binary(
+    name = "native_spaced",
+    testonly = True,
+    binary = ":spaced",
+)
+
+native_js_binary(
+    name = "native_tsc",
+    testonly = True,
+    binary = "//javascript/private/quality/typescript:tsc",
+)
+
 rust_test(
-    name = "js_launcher_test",
+    name = "js_manifest_test",
     size = "small",
-    srcs = ["js_launcher_test.rs"],
-    crate_root = "js_launcher_test.rs",
+    srcs = ["js_manifest_test.rs"],
+    crate_root = "js_manifest_test.rs",
     data = [
-        "//core/env:node",
-        "//javascript/private/quality/launcher:js_launcher",
-        "@aspect_rules_js//js/private/node-bootstrap:bootstrap.cjs",
-        "@aspect_rules_js//js/private/node-bootstrap:fs.cjs",
-        "@aspect_rules_js//js/private/node-bootstrap:util.cjs",
+        ":native_spaced",
+        ":native_tsc",
     ],
     env = {
-        "DX_JS_BOOTSTRAP": "$(rlocationpath @aspect_rules_js//js/private/node-bootstrap:bootstrap.cjs)",
-        "DX_JS_LAUNCHER": "$(rlocationpath //javascript/private/quality/launcher:js_launcher)",
-        "DX_JS_NODE": "$(rlocationpath //core/env:node)",
+        "DX_JS_PACKAGE_PROGRAM": "$(rlocationpath :native_tsc)",
+        "DX_JS_SPACED_PROGRAM": "$(rlocationpath :native_spaced)",
     },
     deps = [
         "//cli/test_scratch:dx_test_scratch",
-        "//javascript/private/quality/launcher:dx_js_launcher",
         "//tools/testing:dx_testing",
     ],
 )
@@ -158,6 +190,7 @@ real_source_target(
         "BUILD.bazel",
         "dev_hub_tests.bzl",
         "defs_tests.bzl",
+        "launcher_tests.bzl",
         "libc_tests.bzl",
         "platform_store_tests.bzl",
         "runfiles_tests.bzl",

@@ -3226,7 +3226,6 @@ single_version_override(
         "//patches/rules_js:windows_shell_runfiles.patch",
         "//patches/rules_js:libc_select.patch",
         "//patches/rules_js:optional_platform_sources.patch",
-        "//patches/rules_js:windows_drive_self.patch",
         "//patches/rules_js:windows_extract_in_repo.patch",
         "//patches/rules_js:coverage_report_dat.patch",
         "//patches/rules_js:coverage_source_maps.patch",
@@ -3235,6 +3234,7 @@ single_version_override(
         "//patches/rules_js:coverage_report_cjs.patch",
         "//patches/rules_js:hub_links_text.patch",
         "//patches/rules_js:launcher_bindir.patch",
+        "//patches/rules_js:windows_hermetic_launcher.patch",
     ],
     version = "3.6.1",
 )

@@ -54,7 +54,7 @@ js_run_binary(
     mnemonic = "DxTypedoc",
     stderr = "unexported.stderr",
     stdout = "unexported.stdout",
-    tool = "//javascript/private/quality/bin:typedoc_tool",
+    tool = "//javascript/private/quality/bin:typedoc",
 )
 
 typedoc_inputs(
@@ -133,7 +133,7 @@ _ALIAS = [
             chdir = package_name(),
             mnemonic = "DxTypedoc",
             patch_node_fs = patch_node_fs,
-            tool = "//javascript/private/quality/bin:typedoc_tool",
+            tool = "//javascript/private/quality/bin:typedoc",
         ),
     ]
     for name, declared, undeclared, entry_points, patch_node_fs in [

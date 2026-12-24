@@ -101,7 +101,6 @@ members = [
   "cli/http",
   "cli/ide",
   "deploy/private/install",
-  "javascript/private/quality/launcher",
   "cli/lcov",
   "cli/lock",
   "cli/lockfiles",

@@ -7,7 +7,7 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//core/modules:versions.bzl", "JULIA_RUNTIME_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "fake_file", "starlark_test")
-load("//julia:defs.bzl", "julia_test")
+load("//julia:defs.bzl", "julia_binary", "julia_test")
 load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("//julia/private/quality:julia.bzl", "jet_project_line", "jet_source_line")
 load("//julia/private/runtime:defs.bzl", "SOURCE_EXEC_COMPATIBLE_WITH", "source_exec_compatible_with")
@@ -224,13 +224,20 @@ julia_entrypoint_depot_test(
     target = "//julia/tests/fixtures/hello/app:hello_standalone",
 )
 
+julia_binary(
+    name = "launcher_probe",
+    testonly = True,
+    srcs = ["launcher_probe.jl"],
+    target_compatible_with = JULIA_COMPATIBLE_WITH + _WINDOWS,
+)
+
 rust_test(
     name = "windows_launcher_test",
     size = "small",
     srcs = ["windows_launcher_test.rs"],
     crate_root = "windows_launcher_test.rs",
-    data = [":entrypoint_cache_test"],
-    env = {"DX_PROGRAM": "$(rlocationpath :entrypoint_cache_test)"},
+    data = [":launcher_probe"],
+    env = {"DX_PROGRAM": "$(rlocationpath :launcher_probe)"},
     target_compatible_with = JULIA_COMPATIBLE_WITH + _WINDOWS,
     deps = ["//tools/testing:dx_testing"],
 )

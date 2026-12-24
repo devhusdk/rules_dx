@@ -10,7 +10,8 @@ thrift_library(
 )
 
 thrift_rust_library(
-    name = "v1_rust",
+    name = "_1_rust",
+    crate_name = "v1_rust",
     library = ":v1",
 )
 

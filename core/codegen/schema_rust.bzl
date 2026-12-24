@@ -85,11 +85,13 @@ def schema_rust_crate_info(ctx, modules, reexported = []):
     )
 
 def _crate_names(deps):
-    """Returns a unique Rust name for each of deps, by label: the target name, which two packages can share, with a number when it is taken."""
+    """Returns a unique Rust name for each of deps, by label: the target name, which two packages can share, after an underscore when it starts with a digit and with a number when it is taken."""
     names = {}
     for dep in deps:
         label = native.package_relative_label(dep)
         stem = "".join([c if c.isalnum() else "_" for c in label.name.elems()])
+        if stem[0].isdigit():
+            stem = "_" + stem
         name = stem
         for i in range(2, len(deps) + 2):
             if name not in names.values():

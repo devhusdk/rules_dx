@@ -20,8 +20,8 @@ thrift_rust_library(
     name = "same_rs",
     library = ":same",
     deps = [
-        "//thrift/tests/fixtures/same/a/v1:v1_rust",
-        "//thrift/tests/fixtures/same/b/v1:v1_rust",
+        "//thrift/tests/fixtures/same/a/v1:1_rust",
+        "//thrift/tests/fixtures/same/b/v1:_1_rust",
     ],
 )
 

@@ -1774,6 +1774,7 @@ dx_pins.archive(
         "//patches/rules_haskell:cc_wrapper_libdir_rpath.patch",
         "//patches/rules_haskell:configuration_free_outputs.patch",
         "//patches/rules_haskell:mingw_external_include_paths.patch",
+        "//patches/rules_haskell:external_headers.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",

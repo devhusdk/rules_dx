@@ -19,3 +19,10 @@ cc_library(
     include_prefix = "stripped",
     visibility = ["//visibility:public"],
 )
+
+cc_library(
+    name = "prefixed_answer_header",
+    hdrs = ["answer.h"],
+    include_prefix = "prefixed",
+    visibility = ["//visibility:public"],
+)

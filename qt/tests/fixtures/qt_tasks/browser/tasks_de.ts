@@ -20,7 +20,7 @@
     <name>Main</name>
     <message>
         <source>%1 of %2 tasks open</source>
-        <translation>%1 von %2 Aufgaben offen</translation>
+        <translation>%1 von %2 Aufgaben unerledigt</translation>
     </message>
 </context>
 </TS>

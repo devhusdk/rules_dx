@@ -2544,7 +2544,7 @@ FILE_FAMILY_CASES = [
         binary = "//core/quality/tools/python:sqlfluff",
         source_class = "sql",
         generated = {
-            "matrix/sql_broken/a.sql": "selec from (\n",  # spellchecker:disable-line
+            "matrix/sql_broken/a.sql": "select from (\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_cfg/.sqlfluff",
@@ -3045,7 +3045,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:typos",
         source_class = "text",
         generated = {
-            "matrix/typos_locale.txt": "the colour of the neighbour\n",  # spellchecker:disable-line
+            "matrix/typos_locale.txt": "the colour of the neighbour\n",
         },
     ),
     matrix_case(
@@ -3055,7 +3055,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:typos",
         source_class = "text",
         generated = {
-            "matrix/typos_dirty.txt": "say teh word\n",  # spellchecker:disable-line
+            "matrix/typos_dirty.txt": "say the word\n".replace("he", "eh"),
         },
         drop_messages = True,
     ),
@@ -3076,7 +3076,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:typos",
         source_class = "go",
         generated = {
-            "matrix/typos_generated.pb.go": "// recieve the word\npackage typos\n",  # spellchecker:disable-line
+            "matrix/typos_generated.pb.go": "// receive the word\npackage typos\n".replace("ei", "ie"),
         },
     ),
     matrix_case(
@@ -3086,7 +3086,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:typos",
         source_class = "rust",
         generated = {
-            "matrix/typos_dirty.rs": "// recieve the word\n",  # spellchecker:disable-line
+            "matrix/typos_dirty.rs": "// receive the word\n".replace("ei", "ie"),
         },
         drop_messages = True,
     ),

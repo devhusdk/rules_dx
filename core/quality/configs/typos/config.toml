@@ -1,6 +1,36 @@
 [default]
 check-filename = true
 check-file = true
+extend-ignore-re = ["scalar-leafs"]
+
+[default.extend-identifiers]
+cmo = "cmo"
+EDE = "EDE"
+excpt = "excpt"
+Fo = "Fo"
+implicits = "implicits"
+is_writeable = "is_writeable"
+mak = "mak"
+parenthese_conditions = "parenthese_conditions"
+passin = "passin"
+Q_INVOKABLE = "Q_INVOKABLE"
+secur32 = "secur32"
+squirl = "squirl"
+stream_bucket_make_writeable = "stream_bucket_make_writeable"
+Varifier = "Varifier"
+Wwarning = "Wwarning"
+Wwarnings = "Wwarnings"
+xdescribe = "xdescribe"
+
+[default.extend-words]
+caf = "caf"
+flate = "flate"
+intoto = "intoto"
+paket = "paket"
+seh = "seh"
+thr = "thr"
+udid = "udid"
+vertica = "vertica"
 
 [files]
 ignore-hidden = false

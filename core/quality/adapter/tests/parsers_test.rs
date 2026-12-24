@@ -857,7 +857,7 @@ mod tests {
             code: 1i32,
             file: "a.js",
             name: "biome",
-            output: r#"{"summary":{"errors":1,"warnings":0,"infos":0},"diagnostics":[{"severity":"error","message":"This is an unexpected use of the debugger statement.","category":"lint/suspicious/noDebugger","location":{"path":"a.js","start":{"line":1,"column":15},"end":{"line":1,"column":24}},"advices":[]}],"command":"lint"}"#,
+            output: r#"{"summary":{"errors":1,"warnings":0,"infos":0},"diagnostics":[{"severity":"error","message":"This is an unexpected use of the debugger statement.","category":"lint/suspicious/noDebugger","location":{"path":"a.js","start":{"line":1,"column":15},"end":{"line":1,"column":24}}}],"command":"lint"}"#,
             parse: |out, code, files| biome::parse_biome_lint(out, code, files),
             text: "var a = \"é😀\"; debugger;\n",
             want: &[(
@@ -1037,10 +1037,10 @@ mod tests {
             code: 2i32,
             file: "a.txt",
             name: "typos",
-            output: r#"{"type":"typo","path":"a.txt","line_num":1,"byte_offset":9,"typo":"remvoe","corrections":["remove"]}"#,
+            output: r#"{"type":"typo","path":"a.txt","line_num":1,"byte_offset":9,"typo":"colour","corrections":["color"]}"#,
             parse: |out, code, files| typos::parse_typos(out, code, files),
-            text: "x é😀 remvoe\n",
-            want: &[("", ToolSeverity::Warning, "remvoe")],
+            text: "x é😀 colour\n",
+            want: &[("", ToolSeverity::Warning, "colour")],
         },
         RealRun {
             code: 1i32,

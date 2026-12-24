@@ -12,6 +12,7 @@ rust_library(
     srcs = [
         "src/cc.rs",
         "src/dotnet.rs",
+        "src/eslint.rs",
         "src/go.rs",
         "src/jdk.rs",
         "src/lib.rs",

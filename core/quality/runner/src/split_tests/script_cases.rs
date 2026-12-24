@@ -273,7 +273,7 @@ const BIOME_FORMAT: ToolCase = ToolCase {
 const ESLINT: ToolCase = ToolCase {
     args: &[
         "-c",
-        "${scratch}/eslint.config.mjs",
+        "${scratch}/cfg/eslint.config.mjs",
         "-f",
         "json",
         "${files}",
@@ -292,7 +292,7 @@ const ESLINT: ToolCase = ToolCase {
     fix: Some(ToolFix {
         args: &[
             "-c",
-            "${scratch}/eslint.config.mjs",
+            "${scratch}/cfg/eslint.config.mjs",
             "-f",
             "json",
             "--fix",
@@ -308,7 +308,7 @@ const ESLINT: ToolCase = ToolCase {
     )],
     shard: Shard {
         class: "javascript",
-        config: Some(("eslint.config.mjs", "export default [];")),
+        config: Some(("cfg/eslint.config.mjs", "export default [];")),
         files: &[("src/a.js", "const unusedVar = 1;\n")],
         id: "eslint",
         ..CHECK_ONLY.shard

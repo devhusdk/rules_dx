@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use dx_adopt::SourceTree;
 use dx_error::DxError;
 use dx_output::{NoticeEvent, OutputMode, notice_event};
-use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_plan::resolve::{QueryResult, QueryRunner, quote_set};
 
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{emit_built, flush_out};
@@ -36,7 +36,8 @@ impl BazelBuild<'_> {
         drop(self.run(&self.argv("build", options, labels)?)?);
         let mut cquery_options = options.to_vec();
         cquery_options.push("--output=files".to_owned());
-        let files = self.run(&self.argv("cquery", &cquery_options, labels)?)?;
+        let expression = format!("set({})", quote_set(labels));
+        let files = self.run(&self.argv("cquery", &cquery_options, &[expression])?)?;
         let output_base = self.info("output_base")?;
         let execution_root = self.info("execution_root")?;
         Ok(files
@@ -122,7 +123,11 @@ pub fn refresh(
         Ok(extensions) => extensions,
         Err(error) => return Some(DxError::failure(format!("ide refresh failed: {error}"))),
     };
-    match dx_ide::refresh(tree.root(), &extensions, &bazel) {
+    let tools = match dx_adopt::selected_tools(tree) {
+        Ok(tools) => tools,
+        Err(error) => return Some(DxError::failure(format!("ide refresh failed: {error}"))),
+    };
+    match dx_ide::refresh(tree.root(), &extensions, &tools, &bazel) {
         Ok(report) => report.warning().map(DxError::failure),
         Err(error) => Some(DxError::new(
             error.kind(),
@@ -208,7 +213,7 @@ mod tests {
                 workspace: Path::new("/w"),
             };
             let built = ide.build(&strings(&["//ide:tool"]))?;
-            assert_eq!(ide.build_group(&strings(&["//a"]), "group")?, built);
+            assert_eq!(ide.build_group(&strings(&["//b", "//a"]), "group")?, built);
             assert_eq!(ide.execution_root()?, Path::new("/base/execroot/_main"));
             ide.aquery("//a").map(|_| built)
         });
@@ -225,6 +230,10 @@ mod tests {
         assert_eq!(
             launches.iter().map(|argv| verb(argv)).collect::<Vec<_>>(),
             ["build", "cquery", "info", "build", "cquery", "aquery"]
+        );
+        assert_eq!(
+            launches[4].last().map(String::as_str),
+            Some("set(\"//a\" \"//b\")")
         );
         for argv in &launches {
             assert_eq!(argv[0], "/opt/bazelisk", "{argv:?}");

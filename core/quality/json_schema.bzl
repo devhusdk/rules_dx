@@ -116,6 +116,7 @@ def _json_schemas_impl(ctx):
             closure = closure,
             config = config,
             nested = [],
+            packages = [],
             tool_id = "check_jsonschema",
         ),
     ]

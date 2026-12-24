@@ -157,7 +157,8 @@ fn eslint_columns_are_utf16_units() {
         "export default [{ rules: { \"no-undef\": \"error\" } }];\n",
     );
     let launch = ResolvedTool::direct("eslint", &env_file("DX_ESLINT"));
-    let invocation = commands::eslint_check(&launch, &[file.as_path()], &config).expect("argv");
+    let invocation =
+        commands::eslint_check(&launch, &[file.as_path()], Some(&config)).expect("argv");
     let out = run(&invocation, dir);
     let name = file.to_str().expect("utf-8 path");
     let findings = parse_eslint(out.stdout.as_bytes(), out.code, &[name])

@@ -16,7 +16,23 @@ def _ruff_shipped_case(name, contains, absent):
         "absent": absent,
     }
 
+def _eslint_packages_case(name, target, contains):
+    return {
+        "name": "real_result_eslint_packages_" + name,
+        "target": "//core/quality/testdata/eslint_packages" + target,
+        "config": "shared",
+        "tool": "eslint",
+        "capability": "lint",
+        "class": "javascript",
+        "macos_arm64": True,
+        "windows_x86_64": True,
+        "contains": contains,
+        "absent": ["Fatal error"],
+    }
+
 SCRIPTING_CASES = [
+    _eslint_packages_case("root", ":app", ["eslint_packages/app.js", "acme/words"]),
+    _eslint_packages_case("nested", "/sub:app", ["eslint_packages/sub/app.js", "acme/words", "scoped/short"]),
     _ruff_shipped_case("clean", ["ruff_shipped/clean.py"], ["D413", "D417", "F401", "Failed to"]),
     shipped_dirty_case("julialint", "julia", "julia", ["Dirty.jl", "ambiguous `.` syntax"], ["Fatal error"]),
     _ruff_shipped_case("undocumented_param", ["ruff_shipped/undocumented_param.py", "D417"], []),

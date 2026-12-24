@@ -2,6 +2,7 @@ package javascript
 
 import (
 	"path"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -131,6 +132,35 @@ var naming = common.JSNaming{
 	IsEntry:    IsEntryFile,
 }
 
+const syncState = ".cache/dx/"
+
+var eslintConfigs = []string{"eslint.config.cjs", "eslint.config.js", "eslint.config.mjs"}
+
+func extendsSyncState(c *config.Config, refs []common.ImportRef, seen map[string]bool) (bool, error) {
+	for _, ref := range refs {
+		if !ref.Relative {
+			continue
+		}
+		if strings.HasPrefix(ref.Root, syncState) {
+			return true, nil
+		}
+		file := ref.Root + ref.ModuleExt
+		if ref.ModuleExt == "" || seen[file] {
+			continue
+		}
+		seen[file] = true
+		content, err := common.ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(file)))
+		if err != nil {
+			return false, err
+		}
+		found, err := extendsSyncState(c, common.ParseImportRefs(content, path.Dir(file)), seen)
+		if found || err != nil {
+			return found, err
+		}
+	}
+	return false, nil
+}
+
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	for _, name := range args.RegularFiles {
@@ -172,6 +202,19 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	plans := common.ReadJSSources(args, naming, sources, rep)
+	// Why: git ignores the base that `dx sync` writes, so no target can provide it to a config or a helper that extends it.
+	plans = slices.DeleteFunc(plans, func(p common.JSSource) bool {
+		if !slices.Contains(eslintConfigs, p.Src) {
+			return slices.ContainsFunc(p.Refs, func(ref common.ImportRef) bool {
+				return ref.Relative && strings.HasPrefix(ref.Root, syncState)
+			})
+		}
+		extends, readErr := extendsSyncState(args.Config, p.Refs, map[string]bool{})
+		if readErr != nil {
+			rep.Fail(common.InPackage(args.Rel), "javascript: %s: %s: %v", args.Rel, p.Src, readErr)
+		}
+		return extends
+	})
 	if rep.Failed() {
 		return language.GenerateResult{}
 	}

@@ -10,6 +10,8 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+const PATH_ENV: [&str; 2] = ["DX_BUF_BREAKING_AGAINST", "DX_CONFIG_PACKAGE"];
+
 pub(crate) fn split_tool(
     tool_id: &str,
     entry: &RequestTool,
@@ -39,7 +41,7 @@ pub(crate) fn split_tool(
             .env
             .iter()
             .map(|pair| {
-                if tool_id == "buf" && pair.0 == "DX_BUF_BREAKING_AGAINST" {
+                if PATH_ENV.contains(&pair.0.as_str()) {
                     (
                         pair.0.clone(),
                         Path::new(EXECROOT)

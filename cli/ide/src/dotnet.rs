@@ -1,9 +1,9 @@
-use crate::{Ctx, Plugin, link};
+use crate::{Ctx, Needs, Plugin, link};
 use dx_error::DxError;
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "dotnet",
-    extensions: &["cs", "fs", "fsi", "fsx"],
+    needs: Needs::Files(&["cs", "fs", "fsi", "fsx"]),
     commands: &[("csharp", "dotnet_tool"), ("fsharp", "dotnet_tool")],
     outputs: &["root"],
     write,

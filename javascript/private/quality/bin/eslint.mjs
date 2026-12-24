@@ -1,23 +1,10 @@
 import * as nodeModule from "node:module";
-import { dirname, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-const MANAGED = [
-	"@eslint-react/eslint-plugin",
-	"@eslint/js",
-	"@typescript-eslint/parser",
-	"astro-eslint-parser",
-	"eslint",
-	"eslint-plugin-astro",
-	"eslint-plugin-mdx",
-	"eslint-plugin-react-hooks",
-	"eslint-plugin-svelte",
-	"eslint-plugin-vue",
-	"globals",
-	"svelte-eslint-parser",
-	"typescript-eslint",
-	"vue-eslint-parser",
-];
+const require = nodeModule.createRequire(import.meta.url);
+const MANAGED = require("./eslint_packages.json");
 const NOT_FOUND = ["ERR_MODULE_NOT_FOUND", "MODULE_NOT_FOUND"];
 
 if (typeof nodeModule.registerHooks !== "function") {
@@ -32,20 +19,68 @@ const managed = (specifier) =>
 		(name) => specifier === name || specifier.startsWith(`${name}/`),
 	);
 
+const { DX_CONFIG_PACKAGE: link, DX_CONFIG_PACKAGE_PATH: linkPath } =
+	process.env;
+const linkedRoot = link?.slice(0, -linkPath.length);
+const workspace = realpathSync(process.cwd());
+
+const workspacePath = (url) => {
+	if (!url?.startsWith("file:")) {
+		return null;
+	}
+	const file = fileURLToPath(url);
+	const path = relative(
+		workspace,
+		join(realpathSync(dirname(file)), basename(file)),
+	);
+	const outside =
+		isAbsolute(path) ||
+		path.split(sep).some((part) => part === ".." || part === "node_modules");
+	return outside ? null : path;
+};
+
+const importedPackage = (specifier) =>
+	/^(?:@[^/:]+\/)?[^./#@:][^/:]*(?=\/|$)/.exec(specifier)?.[0];
+
+const notFound = (error) => NOT_FOUND.includes(error?.code);
+
 nodeModule.registerHooks({
 	resolve(specifier, context, nextResolve) {
+		const name = importedPackage(specifier);
+		const ours = managed(specifier);
+		const importer =
+			name && !ours && !nodeModule.isBuiltin(specifier)
+				? workspacePath(context.parentURL)
+				: null;
+		if (importer && linkedRoot) {
+			try {
+				const parentURL = pathToFileURL(join(linkedRoot, importer)).href;
+				return nextResolve(specifier, { ...context, parentURL });
+			} catch (error) {
+				if (!notFound(error)) {
+					throw error;
+				}
+			}
+		}
 		try {
 			return nextResolve(specifier, context);
 		} catch (error) {
-			if (!managed(specifier) || !NOT_FOUND.includes(error?.code)) {
+			if (!notFound(error)) {
 				throw error;
 			}
-			return nextResolve(specifier, { ...context, parentURL: import.meta.url });
+			if (ours) {
+				return nextResolve(specifier, {
+					...context,
+					parentURL: import.meta.url,
+				});
+			}
+			if (importer) {
+				error.message = `${importer.replaceAll(sep, "/")} imports ${name}, which dx cannot find. Add ${name} to package.json, update the lockfile and run \`dx generate\`.`;
+			}
+			throw error;
 		}
 	},
 });
 
-const eslintRoot = dirname(
-	nodeModule.createRequire(import.meta.url).resolve("eslint/package.json"),
-);
+const eslintRoot = dirname(require.resolve("eslint/package.json"));
 await import(pathToFileURL(join(eslintRoot, "bin", "eslint.js")).href);

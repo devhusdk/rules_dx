@@ -815,8 +815,13 @@ def _config_files(tool, hint, known, what):
     if source_rel == None:
         fail("native_config (%s): config %s for %s escapes the scratch" % (tool, hint.config.short_path, what))
     config_rel = staged_config_rel(tool, source_rel)
+    nested = [
+        entry.file
+        for entry in hint.nested
+        if [folder for folder in entry.folders if [path for path in known[0] if path.startswith(folder + "/")]]
+    ]
     closure = {}
-    for f in sorted(hint.closure.to_list(), key = lambda f: f.short_path):
+    for f in sorted(hint.closure.to_list() + nested, key = lambda f: f.short_path):
         rel = native_config_scratch_rel(f.short_path)
         if rel == None:
             fail("native_config (%s): file %s for %s escapes the scratch" % (tool, f.short_path, what))

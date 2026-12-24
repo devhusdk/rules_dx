@@ -919,7 +919,7 @@ mod tests {
         let (scratch, root) = pinned(prefix, OLD);
         dx_test_scratch::write(&root, source, "").unwrap();
         let _unused = dx_generate::sync(&root, dx_shipped_configs::SHIPPED_CONFIGS, &mut || {
-            dx_adopt::detected_families(&dx_adopt::SourceTree::changing(&root))
+            dx_adopt::detected(&dx_adopt::SourceTree::changing(&root))
         })
         .expect("sync");
         (scratch, root)

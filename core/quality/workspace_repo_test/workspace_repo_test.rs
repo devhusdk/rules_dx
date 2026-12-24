@@ -30,54 +30,99 @@ def dx_generated_policy(name, **_kwargs):
 
     const FAMILIES: &str = "--repo_env=DX_FAMILIES=markdown,python";
 
+    const BASE: &str = ".cache/dx/config/ruff/base.toml";
+
     struct Step {
+        configs: &'static str,
         edits: &'static [(&'static str, &'static str)],
         name: &'static str,
+        nested: &'static [&'static str],
         ruff: Result<&'static [&'static str], &'static str>,
         vale: &'static [&'static str],
     }
 
-    const STEPS: [Step; 5] = [
+    const STEPS: [Step; 8] = [
         Step {
+            configs: ".vale.ini,ruff.toml",
             edits: &[
                 ("ruff.toml", "extend = \"configs/base.toml\"\n"),
                 (".vale.ini", "StylesPath = styles\n"),
                 ("styles/Dx/First.yml", "extends: existence\n"),
             ],
             name: "a reference to a missing file",
+            nested: &[],
             ruff: Err("configs/base.toml"),
             vale: &[".vale.ini", "styles/Dx/First.yml"],
         },
         Step {
+            configs: ".vale.ini,ruff.toml",
             edits: &[("configs/base.toml", "line-length = 100\n")],
             name: "the missing file is written",
+            nested: &[],
             ruff: Ok(&["configs/base.toml", "ruff.toml"]),
             vale: &[".vale.ini", "styles/Dx/First.yml"],
         },
         Step {
+            configs: ".vale.ini,ruff.toml",
             edits: &[("styles/Dx/Second.yml", "extends: existence\n")],
             name: "a new file under the vale styles",
+            nested: &[],
             ruff: Ok(&["configs/base.toml", "ruff.toml"]),
             vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
         },
         Step {
+            configs: ".vale.ini,ruff.toml",
             edits: &[("configs/BUILD.bazel", ""), ("styles/Dx/BUILD.bazel", "")],
             name: "a package around the referenced files",
+            nested: &[],
             ruff: Ok(&["configs/base.toml", "ruff.toml"]),
             vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
         },
         Step {
+            configs: ".vale.ini,ruff.toml",
             edits: &[("ruff.toml", "extend = \"../shared/ruff.toml\"\n")],
             name: "a reference to a file outside the repo",
+            nested: &[],
             ruff: Err("../shared/ruff.toml"),
+            vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
+        },
+        Step {
+            configs: ".vale.ini,ruff.toml",
+            edits: &[(
+                "ruff.toml",
+                "extend = \".cache/dx/config/ruff/base.toml\"\nline-length = 100\n",
+            )],
+            name: "a config on the shipped base, which is not in the workspace",
+            nested: &[],
+            ruff: Ok(&[BASE, "ruff.toml"]),
+            vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
+        },
+        Step {
+            configs: ".vale.ini,a/ruff.toml,gone/ruff.toml",
+            edits: &[
+                ("a/BUILD.bazel", ""),
+                ("a/ruff.toml", "extend = \"b.toml\"\n"),
+                ("a/b.toml", "extend = \"../ruff.toml\"\n"),
+            ],
+            name: "a config in a folder on the root file that dx makes",
+            nested: &["a/b.toml", "a/ruff.toml"],
+            ruff: Ok(&[BASE, "ruff.toml"]),
+            vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
+        },
+        Step {
+            configs: ".vale.ini,a/ruff.toml",
+            edits: &[("a/ruff.toml", "extend = \"no.toml\"\n")],
+            name: "a config in a folder that names a missing file",
+            nested: &["a/ruff.toml", "ruff_unbound_0"],
+            ruff: Err("a/ruff.toml: the ruff reference `no.toml`"),
             vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
         },
     ];
 
     #[track_caller]
-    fn bound(case: &nested::Case, tool: &str, step: &str) -> BTreeSet<String> {
+    fn bound(case: &nested::Case, configs: &str, tool: &str, step: &str) -> BTreeSet<String> {
         let target = format!("@dx_workspace//:{tool}");
-        let files = case.bazel(&["cquery", FAMILIES, "--output=files", &target]);
+        let files = case.bazel(&["cquery", FAMILIES, configs, "--output=files", &target]);
         assert!(
             files.status.success(),
             "{step}: {target}:\n{}",
@@ -87,6 +132,23 @@ def dx_generated_policy(name, **_kwargs):
             .stdout
             .lines()
             .filter_map(|line| line.split_once("+dx_workspace/"))
+            .map(|(_, path)| path.to_owned())
+            .collect()
+    }
+
+    #[track_caller]
+    fn nested_files(case: &nested::Case, configs: &str, step: &str) -> BTreeSet<String> {
+        let labels = case.bazel(&[
+            "query",
+            FAMILIES,
+            configs,
+            "labels(nested, @dx_workspace//:ruff)",
+        ]);
+        assert!(labels.status.success(), "{step}:\n{}", labels.combined());
+        labels
+            .stdout
+            .lines()
+            .filter_map(|line| line.split_once("dx_workspace//:"))
             .map(|(_, path)| path.to_owned())
             .collect()
     }
@@ -115,11 +177,18 @@ def dx_generated_policy(name, **_kwargs):
                 case.write(path, text);
             }
             let name = step.name;
-            assert_eq!(bound(&case, "vale", name), set(step.vale), "{name}: vale");
-            let vale = case.bazel(&["build", FAMILIES, "@dx_workspace//:vale"]);
+            let configs = format!("--repo_env=DX_CONFIGS={}", step.configs);
+            let nested = nested_files(&case, &configs, name);
+            assert_eq!(nested, set(step.nested), "{name}: nested");
+            assert_eq!(
+                bound(&case, &configs, "vale", name),
+                set(step.vale),
+                "{name}: vale"
+            );
+            let vale = case.bazel(&["build", FAMILIES, &configs, "@dx_workspace//:vale"]);
             assert!(vale.status.success(), "{name}:\n{}", vale.combined());
-            let files = bound(&case, "ruff", name);
-            let ruff = case.bazel(&["build", FAMILIES, "@dx_workspace//:ruff"]);
+            let files = bound(&case, &configs, "ruff", name);
+            let ruff = case.bazel(&["build", FAMILIES, &configs, "@dx_workspace//:ruff"]);
             match step.ruff {
                 Ok(paths) => {
                     assert_eq!(files, set(paths), "{name}: ruff");

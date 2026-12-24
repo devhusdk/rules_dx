@@ -12,8 +12,10 @@ TOOLS = [
             "lint": ["javascript", "json", "jsonc", "jsx", "typescript", "tsx"],
         },
         config = config(
-            suffixes = [".json"],
-            files = ["biome.json"],
+            suffixes = [".json", ".jsonc"],
+            files = ["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"],
+            ext = "json",
+            extend_base = "{\n\t\"extends\": [\"./{base}\"]\n}\n",
             stage_native = True,
             ships_config = True,
             suppressions = ["biome-ignore"],

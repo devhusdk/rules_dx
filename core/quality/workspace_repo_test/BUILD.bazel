@@ -15,6 +15,7 @@ _SOURCES = [
     "//core/quality:curated_defaults.bzl",
     "//core/quality:native_config.bzl",
     "//core/quality:overlaps.bzl",
+    "//core/quality:root_config.bzl",
     "//core/quality:settings.bzl",
     "//core/quality:sources.bzl",
     "//core/quality:taxonomy.bzl",
@@ -24,6 +25,7 @@ _SOURCES = [
     "//core/quality:unbound_reference.bzl",
     "//core/quality:workspace_extension.bzl",
     "//core/quality:workspace_repo.bzl",
+    "//core/quality/configs/ruff:config.toml",
     "//core/quality/private:native_config_impl.bzl",
 ]
 

@@ -115,6 +115,7 @@ def _json_schemas_impl(ctx):
         DxNativeConfigInfo(
             closure = closure,
             config = config,
+            nested = [],
             tool_id = "check_jsonschema",
         ),
     ]

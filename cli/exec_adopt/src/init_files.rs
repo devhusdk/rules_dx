@@ -208,13 +208,15 @@ fn generated(
     planned: &BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
     dx_generate::plan_with(root, planned, SHIPPED_CONFIGS, &mut || {
-        let mut families = if root.is_dir() {
-            dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))?
+        let mut detected = if root.is_dir() {
+            dx_adopt::detected(&dx_adopt::SourceTree::changing(root))?
         } else {
-            BTreeSet::new()
+            dx_generate::Detected::default()
         };
-        families.extend(dx_adopt::families_of(planned.keys().map(String::as_str)));
-        Ok(families)
+        detected
+            .families
+            .extend(dx_adopt::families_of(planned.keys().map(String::as_str)));
+        Ok(detected)
     })
     .map_err(|error| AdoptError::Generate {
         detail: error.in_workspace(root),

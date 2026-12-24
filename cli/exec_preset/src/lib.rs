@@ -22,18 +22,14 @@ pub fn sync_preset(invocation: &Invocation, tree: &SourceTree, err: &mut dyn Wri
     }
     let (report, synced) = tree.sync_generated(SHIPPED_CONFIGS);
     common::record_preset_rewritten(report.written.iter().chain(&report.deleted).cloned());
-    match synced {
-        Ok(()) => {
-            for warning in report.warnings {
-                dx_output::write_stderr(err, format_args!("{warning}\n"));
-            }
-        }
-        Err(error) => {
-            dx_output::write_stderr(
-                err,
-                format_args!("dx: warning: .dx not refreshed: {error}\n"),
-            );
-        }
+    for warning in report.warnings {
+        dx_output::write_stderr(err, format_args!("{warning}\n"));
+    }
+    if let Err(error) = synced {
+        dx_output::write_stderr(
+            err,
+            format_args!("dx: warning: .dx not refreshed: {error}\n"),
+        );
     }
 }
 

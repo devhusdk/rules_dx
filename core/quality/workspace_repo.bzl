@@ -2,6 +2,7 @@
 
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
+load("//core/quality:root_config.bzl", "base_path", "root_name", "root_text", "shipped_path")
 load("//core/quality:tools.bzl", "TOOLS")
 
 visibility(["//core/..."])
@@ -24,6 +25,12 @@ _SKIPPED_DIRS = [".cache/dx", ".dx"]
 _SKIPPED_NAMES = [".git", "BUILD", "BUILD.bazel", "node_modules"]
 
 _MAX_ENTRIES = 1000000
+
+_BASES = {
+    base_path(tool): Label("//core/quality/configs/%s:%s" % tuple(shipped_path(tool).split("/")))
+    for tool in TOOLS
+    if base_path(tool)
+}
 
 def flag_tools(flag):
     """Returns the tool ids that run the binary of a //config:tool_<name> flag, or None for a flag that is never off."""
@@ -60,12 +67,12 @@ def config_candidates(config):
         if "*" not in name and [suffix for suffix in config.suffixes if name.endswith(suffix)]
     ]
 
-def normalized(value):
-    """Returns the workspace-relative form of a referenced path, or None when it leaves the workspace."""
+def normalized(value, folder = ""):
+    """Returns the workspace-relative form of a path that a file in folder names, or None when it leaves the workspace."""
     value = value.replace("\\", "/")
     if value.startswith("/") or ":" in value:
         return None
-    parts = []
+    parts = folder.split("/") if folder else []
     for part in value.split("/"):
         if part in ["", "."]:
             continue
@@ -86,8 +93,39 @@ def _values(syntax, value):
     inner, closed, _ = value[1:].partition(quote)
     return [inner] if closed else []
 
+def plain_json(text):
+    """Returns JSON text without its comments and trailing commas."""
+    out = []
+    pending = ""
+    at = 0
+    for _ in range(len(text)):
+        if at >= len(text):
+            break
+        char = text[at]
+        if char == "/" and text[at + 1:at + 2] in ["/", "*"]:
+            close = "\n" if text[at + 1] == "/" else "*/"
+            end = text.find(close, at + 2)
+            at = len(text) if end < 0 else end + len(close)
+        elif char == "\"":
+            end = at + 1
+            for _ in range(len(text)):
+                if text[end:end + 1] in ["\"", ""]:
+                    break
+                end += 2 if text[end] == "\\" else 1
+            out.append(pending + text[at:end + 1])
+            pending = ""
+            at = end + 1
+        else:
+            if char == ",":
+                pending = char
+            elif not char.isspace():
+                out.append(char if char in "]}" else pending + char)
+                pending = ""
+            at += 1
+    return "".join(out)
+
 def _json_paths(key, text):
-    config = json.decode(text, default = None)
+    config = json.decode(plain_json(text), default = None)
     value = config.get(key) if type(config) == "dict" else None
     return [
         item
@@ -126,24 +164,53 @@ def _family_entry(family, selection):
     lines = ["            %s: %s,\n" % (json.encode(key), _list(fields[key], 12)) for key in sorted(fields)]
     return "        %s: {\n%s        },\n" % (json.encode(family), "".join(lines))
 
+def tool_binding(src, data = [], problems = [], nested = {}):
+    """Returns what a tool binds: its config, the files that one names, why other names are unbound, and the same per folder with a config of its own."""
+    return struct(data = data, nested = nested, problems = problems, src = src)
+
+def folder_files(nested, bound):
+    """Maps each file that the nested bindings need, and that is not bound for every folder, to the folders that need it."""
+    folders = {}
+    for folder in sorted(nested):
+        for path in [nested[folder].src] + nested[folder].data:
+            if path not in bound:
+                folders.setdefault(path, []).append(folder)
+    return folders
+
+def _unbound(name, problems):
+    return "\nunbound_reference(\n    name = %s,\n    message = %s,\n)\n" % (json.encode(name), json.encode("\n".join(problems)))
+
+def _dict(items, indent):
+    pad = " " * indent
+    return "{\n" + "".join(["%s    %s: %s,\n" % (pad, json.encode(key), json.encode(items[key])) for key in sorted(items)]) + pad + "}"
+
 def workspace_build(configs, policy, clippy_toml):
-    """Renders the BUILD file; configs maps a tool id to its config file, the files that one references and why its other references are unbound."""
+    """Renders the BUILD file; configs maps a tool id to its tool_binding()."""
     text = """load("@rules_dx//core:defs.bzl", "dx_generated_policy", "dx_tool_config")
 load("@rules_dx//core/quality:unbound_reference.bzl", "unbound_reference")
 
 package(default_visibility = ["//visibility:public"])
 """
     for tool in sorted(configs):
-        src, data, problems = configs[tool]
-        unbound = [tool + "_unbound"] if problems else []
-        text += "\ndx_tool_config(\n    name = %s,\n    src = %s,\n" % (json.encode(tool), json.encode(src))
-        if unbound:
+        binding = configs[tool]
+        unbound = {tool + "_unbound": binding.problems} if binding.problems else {}
+        nested = {path: ",".join(folders) for path, folders in folder_files(binding.nested, [binding.src] + binding.data).items()}
+        nested_unbound = {}
+        for folder in sorted(binding.nested):
+            if binding.nested[folder].problems:
+                name = "%s_unbound_%d" % (tool, len(nested_unbound))
+                nested_unbound[name] = binding.nested[folder].problems
+                nested[name] = folder
+        text += "\ndx_tool_config(\n    name = %s,\n    src = %s,\n" % (json.encode(tool), json.encode(binding.src))
+        if unbound or nested_unbound:
             text += "    allow_generated = True,\n"
-        if data or unbound:
-            text += "    data = %s,\n" % _list(data + unbound, 4)
+        if binding.data or unbound:
+            text += "    data = %s,\n" % _list(binding.data + unbound.keys(), 4)
+        if nested:
+            text += "    nested = %s,\n" % _dict(nested, 4)
         text += "    tool = %s,\n)\n" % json.encode(tool)
-        for name in unbound:
-            text += "\nunbound_reference(\n    name = %s,\n    message = %s,\n)\n" % (json.encode(name), json.encode("\n".join(problems)))
+        for name, problems in (unbound | nested_unbound).items():
+            text += _unbound(name, problems)
     text += "\nfilegroup(\n    name = \"clippy_config\",\n    srcs = %s,\n)\n" % _list([clippy_toml] if clippy_toml else [], 4)
     text += "\ndx_generated_policy(\n    name = \"policy\",\n"
     if policy.get("disabled"):
@@ -183,43 +250,84 @@ def _files_under(rctx, path):
             found.append(current)
     fail("%s holds more than %d files" % (path, _MAX_ENTRIES))
 
-def _referenced_files(rctx, tool, file):
-    """Returns the workspace files a root config names, and an error for each path that a fresh clone cannot read."""
+def _binding(rctx, tool, file, given):
+    """Returns the tool_binding() of one config: the files it names, through other configs too for a tool that extends its base; given lists files the repo makes itself."""
     if not tool.config.references:
-        return [], []
-    text = rctx.read(rctx.workspace_root.get_child(file))
+        return tool_binding(file)
     found = {}
     problems = []
-    for spec in tool.config.references:
-        for value in referenced_paths(spec, text):
-            path = normalized(value)
+    pending = [file]
+    read = {}
+    for _ in range(_MAX_ENTRIES):
+        if not pending:
+            break
+        current = pending.pop()
+        if current in read:
+            continue
+        read[current] = True
+        text = rctx.read(rctx.workspace_root.get_child(current))
+        folder = current.rpartition("/")[0]
+        for value in [value for spec in tool.config.references for value in referenced_paths(spec, text)]:
+            path = normalized(value, folder)
             problem = ""
             files = []
             if path == None:
                 problem = "it points outside the repo"
-            elif (path + "/").startswith(".cache/dx/"):
-                problem = "it is local state that a fresh clone does not have; run `dx config override`"
+            elif path in _BASES or path in given:
+                files = [path]
+            elif (path + "/").startswith(_SKIPPED_DIRS[0] + "/"):
+                problem = "it is local state that a fresh clone does not have"
             else:
                 rctx.watch(rctx.workspace_root.get_child(path))
                 files = _files_under(rctx, path)
                 if not files:
                     problem = "no such file or directory in the workspace"
+                elif tool.config.extend_base:
+                    pending += files
             if problem:
-                problems.append("%s: the %s reference `%s` cannot be bound: %s" % (file, tool.id, value, problem))
+                problems.append("%s: the %s reference `%s` cannot be bound: %s" % (current, tool.id, value, problem))
             found.update({path: True for path in files})
-    return sorted(found), problems
+    return tool_binding(file, [path for path in sorted(found) if path != file], problems)
 
-def _root_file(rctx, names):
-    """Returns the first of the names that is a file in the workspace root, or None."""
+def owned_root(names, owned):
+    """Returns the first of the names that the user owns in the workspace root, or None."""
+    return ([name for name in names if name in owned] or [None])[0]
+
+def owned_folders(names, owned):
+    """Maps each folder below the root to the first of the names that the user owns in it."""
+    folders = {}
     for name in names:
-        path = rctx.workspace_root.get_child(name)
-        rctx.watch(path)
-        if path.exists and not path.is_dir:
-            return name
-    return None
+        for path in owned:
+            folder, _, base = path.rpartition("/")
+            if folder and base == name:
+                folders.setdefault(folder, path)
+    return folders
+
+def _bind(rctx, tool, owned):
+    """Returns the tool_binding() of a tool, or None when the user owns no config of it."""
+    names = config_candidates(tool.config)
+    root = owned_root(names, owned)
+    folders = owned_folders(names, owned) if tool.config.extend_base else {}
+    if not root and not folders:
+        return None
+    given = [] if root else [root_name(tool)]
+    nested = {folder: _binding(rctx, tool, path, given) for folder, path in folders.items()}
+    if root:
+        binding = _binding(rctx, tool, root, given)
+        return tool_binding(root, binding.data, binding.problems, nested)
+    rctx.file(root_name(tool), root_text(tool))
+    return tool_binding(root_name(tool), [base_path(tool)], [], nested)
+
+def _link(rctx, path):
+    """Puts a file at its workspace path in this repo: a shipped base, or the user's file."""
+    rctx.symlink(_BASES[path] if path in _BASES else rctx.workspace_root.get_child(path), path)
 
 def _dx_workspace_repo_impl(rctx):
     families = rctx.getenv("DX_FAMILIES")
+    listed = [path for path in (rctx.getenv("DX_CONFIGS") or "").split(",") if path]
+    for path in listed:
+        rctx.watch(rctx.workspace_root.get_child(path))
+    owned = [path for path in listed if rctx.workspace_root.get_child(path).exists]
     policy = json.decode(rctx.attr.policy)
     configs = {}
     off = []
@@ -231,16 +339,17 @@ def _dx_workspace_repo_impl(rctx):
             if tool.id not in selected:
                 continue
             if tool.config.kind == "flags":
-                clippy_toml = _root_file(rctx, CLIPPY_FILES)
-            file = _root_file(rctx, config_candidates(tool.config))
-            if file:
-                data, problems = _referenced_files(rctx, tool, file)
-                configs[tool.id] = (file, data, problems)
+                clippy_toml = owned_root(CLIPPY_FILES, owned)
+            binding = _bind(rctx, tool, owned)
+            if binding:
+                configs[tool.id] = binding
     linked = {clippy_toml: True} if clippy_toml else {}
-    for src, data, _ in configs.values():
-        linked.update({path: True for path in [src] + data})
+    for binding in configs.values():
+        for part in [binding] + binding.nested.values():
+            linked.update({path: True for path in [part.src] + part.data})
     for path in sorted(linked):
-        rctx.symlink(rctx.workspace_root.get_child(path), path)
+        if not rctx.path(path).exists:
+            _link(rctx, path)
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", workspace_build(configs, policy, clippy_toml))
     rctx.file("defs.bzl", workspace_defs(configs, off))
@@ -251,6 +360,6 @@ dx_workspace_repo = repository_rule(
     attrs = {
         "policy": attr.string(default = "{}", doc = "JSON of the disabled families and of the tools of each family that differs from the curated defaults."),
     },
-    environ = ["DX_FAMILIES"],
-    doc = "Binds the policy and the root tool configs of the families that `dx` lists in .dx/bazelrc; without --repo_env=DX_FAMILIES it binds no config and turns no tool off.",
+    environ = ["DX_CONFIGS", "DX_FAMILIES"],
+    doc = "Binds the policy and the tool configs that `dx` lists in .dx/bazelrc for the families it lists there; without --repo_env=DX_FAMILIES it binds no config and turns no tool off.",
 )

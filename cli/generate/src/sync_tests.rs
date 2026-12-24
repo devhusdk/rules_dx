@@ -12,7 +12,8 @@ const RUFF_BASE: &str = ".cache/dx/config/ruff/base.toml";
 fn sync_with(root: &Path, families: &[&str], count: &mut usize) -> Result<SyncReport, SyncError> {
     let mut detect = || {
         *count += 1;
-        Ok(families.iter().map(|family| (*family).to_owned()).collect())
+        let names: BTreeSet<String> = families.iter().map(|family| (*family).to_owned()).collect();
+        Ok(names.into())
     };
     sync(root, SHIPPED_CONFIGS, &mut detect)
 }
@@ -161,7 +162,7 @@ fn a_failed_sync_still_reports_what_it_removed() {
     let error = sync_files(
         root,
         SHIPPED_CONFIGS,
-        &mut || Ok(BTreeSet::new()),
+        &mut || Ok(Detected::default()),
         &mut report,
     )
     .expect_err("a file in the way of the bases");
@@ -254,7 +255,7 @@ fn concurrent_full_syncs_both_succeed() {
 #[test]
 fn plan_writes_nothing() {
     let dir = workspace();
-    let mut detect = || Ok(BTreeSet::from(["python".to_owned()]));
+    let mut detect = || Ok(BTreeSet::from(["python".to_owned()]).into());
     let files = plan(dir.path(), SHIPPED_CONFIGS, &mut detect).expect("plan");
     assert!(files.contains_key(RUFF_BASE), "{:?}", files.keys());
     assert!(!dir.path().join(".dx").exists());
@@ -274,7 +275,7 @@ fn planning_over_unwritten_files_matches_planning_after_writing_them() {
     .into_iter()
     .map(|(path, text)| (path.to_owned(), text))
     .collect();
-    let mut detect = || Ok(BTreeSet::from(["python".to_owned(), "rust".to_owned()]));
+    let mut detect = || Ok(BTreeSet::from(["python".to_owned(), "rust".to_owned()]).into());
     let before =
         plan_with(&root, &planned, SHIPPED_CONFIGS, &mut detect).expect("plan before writing");
     for (path, text) in &planned {

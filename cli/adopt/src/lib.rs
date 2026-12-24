@@ -3,6 +3,7 @@ extern crate alloc;
 pub mod avro_cpp;
 pub mod build_output;
 pub mod cargo_members;
+mod configs;
 pub mod defaults;
 pub mod dependency_sets;
 pub mod error;
@@ -33,6 +34,7 @@ pub mod watch;
 
 pub use avro_cpp::plan_avro_cpp;
 pub use cargo_members::{CargoMembers, cargo_lock_is_stale, plan_cargo_members};
+pub use configs::detected;
 pub use error::AdoptError;
 pub use exclude::excluded_scopes;
 pub use families::{

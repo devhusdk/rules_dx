@@ -11,10 +11,10 @@ fn settings(tags: &str) -> Settings {
     .expect("valid tags")
 }
 
-fn inputs(tags: &str, families: &[&str], root_files: &[&str]) -> Inputs {
+fn inputs(tags: &str, families: &[&str], configs: &[&str]) -> Inputs {
     Inputs {
         repo: "rules_dx".to_owned(),
-        root_files: root_files.iter().map(|file| (*file).to_owned()).collect(),
+        configs: configs.iter().map(|file| (*file).to_owned()).collect(),
         families: families.iter().map(|family| (*family).to_owned()).collect(),
         settings: settings(tags),
     }

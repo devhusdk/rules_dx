@@ -19,6 +19,7 @@ def config(
         ext = "",
         config_dir = "",
         comment = "",
+        extend_base = "",
         pyproject_table = "",
         references = [],
         kind = "file",
@@ -37,9 +38,12 @@ def config(
         binds_base = ships_config and kind == "file"
     if binds_base and (kind != "file" or not ships_config):
         fail("config: binds_base needs a ships_config tool of kind file")
+    if extend_base and not binds_base:
+        fail("config: extend_base needs a tool with a base")
     return struct(
         comment = comment,
         ext = ext,
+        extend_base = extend_base,
         extensions = extensions,
         family = family,
         files = files,

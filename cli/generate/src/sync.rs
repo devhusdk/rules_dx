@@ -300,7 +300,7 @@ fn delete_stale(
     let packages: Vec<String> = TOOL_CONFIGS
         .iter()
         .filter_map(base_path)
-        .filter(|base| files.contains_key(base))
+        .filter(|base| rendered.contains(base.as_str()))
         .filter_map(|base| {
             let (dir, _) = base.rsplit_once('/')?;
             Some(format!("{dir}/{}", state::NODE_MODULES))

@@ -22,7 +22,7 @@ async function processAsync(src, filename, options) {
 	const map = JSON.parse(
 		typeof result.map === "string" ? result.map : JSON.stringify(result.map),
 	);
-	map.sources = [filename];
+	map.sources = [path.basename(filename)];
 	map.sourcesContent = [src];
 	return { code: result.code, map };
 }

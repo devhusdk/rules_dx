@@ -2,6 +2,7 @@ use core::fmt::Display;
 use core::iter::once;
 use std::path::Path;
 
+use dx_atomic_fs::path_io::PathIoError;
 use dx_error::DxError;
 use dx_module_bazel::{Call, ModuleFile, Value};
 
@@ -41,8 +42,8 @@ fn refuse_at(detail: DxError) -> AdoptError {
     }
 }
 
-fn scan(tree: &SourceTree) -> Found {
-    let listing = tree.listing();
+fn scan(tree: &SourceTree) -> Result<Found, PathIoError> {
+    let listing = tree.listing()?;
     let visible = |rel: &str| {
         !rel.split('/').any(|name| {
             name.starts_with('.')
@@ -50,7 +51,7 @@ fn scan(tree: &SourceTree) -> Found {
                 || matches!(name, "node_modules" | "target")
         }) && !listing.in_nested_module(rel)
     };
-    let avro_cc = tree.build_files().iter().any(|build| {
+    let avro_cc = tree.build_files()?.iter().any(|build| {
         build.text.as_deref().is_ok_and(|text| {
             text.contains("avro_cc_library")
                 && visible(&build.rel)
@@ -64,7 +65,7 @@ fn scan(tree: &SourceTree) -> Found {
                 ext.eq_ignore_ascii_case("avsc") || ext.eq_ignore_ascii_case("avdl")
             }) && visible(rel)
         });
-    Found { avro_cc, schema }
+    Ok(Found { avro_cc, schema })
 }
 
 fn overrides(file: &ModuleFile, binding: &str) -> bool {
@@ -128,7 +129,7 @@ pub fn plan_avro_cpp(tree: &SourceTree) -> Result<AvroCpp, AdoptError> {
     let Some(text) = read_if_exists(root, MODULE_FILE)? else {
         return Ok(AvroCpp::default());
     };
-    let found = scan(tree);
+    let found = scan(tree).map_err(|error| AdoptError::path_io(tree.root(), &error))?;
     if !found.avro_cc && !found.schema {
         return Ok(AvroCpp::default());
     }

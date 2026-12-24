@@ -17,6 +17,7 @@ use core::str;
 use dx_adopt::dependency_sets;
 use dx_ecosystems::UpdateSet;
 use dx_error::code::ErrorCode;
+use dx_module_bazel::IgnoredDirs;
 use dx_path::bazel_package;
 use dx_process::rc;
 use dx_process_core::lifecycle;
@@ -260,40 +261,12 @@ fn is_workspace_root(dir: &Path) -> bool {
     dir.join("MODULE.bazel").is_file()
 }
 
-fn read_bazelignore(workspace: &Path) -> Vec<String> {
-    let Ok(text) = fs::read_to_string(workspace.join(".bazelignore")) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    for line in text.lines() {
-        let line_second = line.trim();
-        if line_second.is_empty() || line_second.starts_with('#') {
-            continue;
-        }
-        let line_third = line_second.strip_prefix("./").unwrap_or(line_second);
-        let line_fourth = line_third.trim_end_matches('/');
-        if line_fourth.is_empty() || line_fourth == "." {
-            continue;
-        }
-        out.push(line_fourth.to_owned());
-    }
-    out.sort();
-    out.dedup();
-    out
-}
-
-fn is_ignored(rel: &str, ignores: &[String]) -> bool {
-    ignores
-        .iter()
-        .any(|prefix| rel == prefix || rel.starts_with(&format!("{prefix}/")))
-}
-
 fn in_excluded_dir(workspace: &Path, package: &str) -> bool {
     let rel = package.strip_prefix("//").unwrap_or(package);
     if rel.is_empty() {
         return false;
     }
-    if is_ignored(rel, &read_bazelignore(workspace)) {
+    if IgnoredDirs::read(workspace).is_ok_and(|ignored| ignored.ignores(rel)) {
         return true;
     }
     let mut prefix = PathBuf::new();
@@ -485,7 +458,9 @@ fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize
     if current.contains(':') {
         return Vec::new();
     }
-    let ignores = read_bazelignore(workspace);
+    let Ok(ignored) = IgnoredDirs::read(workspace) else {
+        return Vec::new();
+    };
     let mut patterns: Vec<String> = Vec::new();
     let mut stack: Vec<PathBuf> = vec![workspace.to_path_buf()];
     let mut visited: usize = 0;
@@ -501,7 +476,7 @@ fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize
             && let Ok(rel) = dir.strip_prefix(workspace)
         {
             let rel_second = dx_path::posix(rel);
-            if !rel_second.is_empty() && is_ignored(&rel_second, &ignores) {
+            if !rel_second.is_empty() && ignored.ignores(&rel_second) {
                 continue;
             }
         }
@@ -537,9 +512,6 @@ fn label_candidates_from_workspace(workspace: &Path, current: &str, limit: usize
                 Ok(rel) if rel.as_os_str().is_empty() => {}
                 Ok(rel) => {
                     let rel_third = dx_path::posix(rel);
-                    if is_ignored(&rel_third, &ignores) {
-                        continue;
-                    }
                     let pattern = format!("//{rel_third}/...");
                     if pattern.starts_with(current) {
                         patterns.push(pattern);
@@ -1157,7 +1129,7 @@ mod tests {
     }
 
     #[test]
-    fn bazelignore_excludes_listed_dirs() {
+    fn ignored_dirs_are_not_offered() {
         let scratch = module_workspace();
         let root = scratch.path();
         fs::write(root.join("BUILD.bazel"), "").expect("marker");
@@ -1165,7 +1137,11 @@ mod tests {
             fs::create_dir_all(root.join(dir)).expect("mkdir");
             fs::write(root.join(format!("{dir}/BUILD.bazel")), "").expect("marker");
         }
-        fs::write(root.join(".bazelignore"), "ignored\n# kept stays\n").expect("ignore");
+        fs::write(
+            root.join("REPO.bazel"),
+            "ignore_directories([\"ignored\"])\n",
+        )
+        .expect("ignore");
         let got = label_candidates_from_workspace(root, "", 100);
         assert!(
             got.iter().any(|value| value == "//kept/..."),
@@ -1175,11 +1151,6 @@ mod tests {
             !got.iter().any(|value| value.starts_with("//ignored")),
             "ignored leaves: {got:?}"
         );
-        let ignores = read_bazelignore(root);
-        assert_eq!(ignores, vec!["ignored".to_owned()]);
-        assert!(is_ignored("ignored", &ignores));
-        assert!(is_ignored("ignored/nested", &ignores));
-        assert!(!is_ignored("kept", &ignores));
     }
 
     #[test]
@@ -1356,7 +1327,11 @@ mod tests {
         ] {
             fs::write(root.join(file), "").expect("marker");
         }
-        fs::write(root.join(".bazelignore"), "ignored\n").expect("ignore");
+        fs::write(
+            root.join("REPO.bazel"),
+            "ignore_directories([\"ignored\"])\n",
+        )
+        .expect("ignore");
         let seen: RefCell<Vec<String>> = RefCell::new(Vec::new());
         let query = |_: &Path, package: &str| {
             seen.borrow_mut().push(package.to_owned());

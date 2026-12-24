@@ -126,11 +126,16 @@ A new `.claude/settings.json` also carries a `permissions.allow` list for the re
 
 The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `/build/`, `/.cache/dx/`, `/.vscode/.rules_rust_analyzer/` and `/user.bazelrc`.
 
-The `.bazelignore` lists `.cache/dx`. An existing `.bazelignore` is left alone. If it lists neither `.cache` nor `.cache/dx`, `dx init --apply` prints this to stderr:
+The `REPO.bazel` tells Bazel and dx which directories to skip:
 
-```text
-dx: .bazelignore lacks .cache/dx; add the dx lines so Bazel skips dx state
+```python
+ignore_directories([
+    "**/node_modules",
+    ".cache/dx",
+])
 ```
+
+Add your own directories to the list. `*` matches any name and `**` any number of directories. Write the list as plain strings: dx stops with an error when it is computed. dx also skips the directories in a `.bazelignore`, as Bazel does, and never changes that file.
 
 If the `.gitignore` ignores a generated `.dx` file, it prints:
 
@@ -152,7 +157,7 @@ Without `--apply`, init checks every file it would write. It flags:
 
 It looks at the agent tool files only when they exist or `--agents` names their agent, so a deleted tool file is not drift.
 
-A missing `.gitignore`, `.bazelignore` or `MODULE.bazel`, or a missing file of an agent named with `--agents`, is missing drift. Any other planned file that is gone, such as `AGENTS.md`, `.vscode/settings.json` or `.github/workflows/ci.yml`, is absent.
+A missing `.gitignore`, `REPO.bazel` or `MODULE.bazel`, or a missing file of an agent named with `--agents`, is missing drift. Any other planned file that is gone, such as `AGENTS.md`, `.vscode/settings.json` or `.github/workflows/ci.yml`, is absent.
 
 When nothing is missing, stale, absent or invalid and the `rules_dx` version is valid, the check prints `init current: <module>` to stdout, naming the module that `MODULE.bazel` declares.
 
@@ -219,7 +224,7 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 | `MODULE.bazel` | lines | Written in a fresh directory. |
 | `.bazelversion` | pin | Written when missing. Only an older `devhusdk/` version is updated, together with an existing `MODULE.bazel.lock`. Any other version is kept. |
 | `.gitignore` | lines | Written when missing. An existing file gets each line of the list above that no line covers appended. |
-| `.bazelignore` | lines | Written when missing. |
+| `REPO.bazel` | lines | Written when missing. An existing file gets each pattern of the list above that no pattern covers added to its `ignore_directories`. The rest stays. |
 | `.envrc` | once | Written when missing. Never rewritten. Holds `PATH_add .cache/dx/bin` and `watch_file .cache/dx/current`; it never runs dx. When the file exists, `dx init --apply` prints those two lines to add to it. |
 | `.vscode/extensions.json` | once | Written when missing. Never rewritten. |
 | `.cache/dx/config/` | whole | Generated, not committed: a `base.<ext>` for each tool of a language found in the tree. dx removes the files under `.dx` that it does not generate. |

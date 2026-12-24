@@ -90,7 +90,7 @@ impl Case {
             &dx_preset::render(dx_preset::DEFAULT_REPO),
         );
         case.write(".bazelrc", &format!("{}\n", dx_preset::import_line()));
-        case.write(".bazelignore", ".dx\n");
+        case.write("REPO.bazel", "ignore_directories([\".dx\"])\n");
         case
     }
 

@@ -1,0 +1,5 @@
+ignore_directories([
+    "**/node_modules",
+    ".cache/dx",
+    "root_only_tag",
+])

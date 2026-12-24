@@ -61,12 +61,11 @@ MODULE.bazel: rules_dx <old> -> <to>
 <path>: refresh
 <path>: refreshed by rules_dx <to>
 then: bazel mod deps --lockfile_mode=update
-note: <entry>: fix by hand
 ```
 
 The `MODULE.bazel` line appears only when `MODULE.bazel` would change. The `then:` line appears only when `MODULE.bazel` would change, or when a file would and there is a `MODULE.bazel.lock`.
 
-`<path>: refresh` names a stale file when this binary is `<to>`. When `--to` is another version, that version's binary writes the files and this one cannot compare them, so it lists every existing file the refresh may rewrite as `refreshed by rules_dx <to>`, and the check stays pending. `note:` lines (for example a `.bazelignore` without `.cache/dx`) are files refresh never rewrites; they do not keep the check pending.
+`<path>: refresh` names a stale file when this binary is `<to>`. When `--to` is another version, that version's binary writes the files and this one cannot compare them, so it lists every existing file the refresh may rewrite as `refreshed by rules_dx <to>`, and the check stays pending.
 
 Then:
 

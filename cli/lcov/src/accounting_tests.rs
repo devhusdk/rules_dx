@@ -794,19 +794,10 @@ fn orphan_candidates_keep_covered_languages_only() {
         "types/api.ts",
         "README.md",
         ".dx/state/x.rs",
-        "vendor/dep/x.rs",
-        "vendored/x.rs",
     ]);
-    let ignored = strings(&["vendor"]);
     assert_eq!(
-        orphan_candidates(&tracked, &ignored),
-        strings(&[
-            "a/main.go",
-            "b/lib.rs",
-            "include/api.h",
-            "types/api.ts",
-            "vendored/x.rs"
-        ])
+        orphan_candidates(&tracked),
+        strings(&["a/main.go", "b/lib.rs", "include/api.h", "types/api.ts"])
     );
 }
 
@@ -1112,16 +1103,6 @@ fn a_module_file_declared_for_this_platform_too_is_absent() {
             "{files:?}"
         );
     }
-}
-
-#[test]
-fn orphan_candidates_accept_ignored_prefixes_with_slashes() {
-    let tracked = strings(&["vendor/x.rs", "vendored/x.rs", "a.rs"]);
-    let ignored = strings(&["vendor/", "./third_party//", "/", ""]);
-    assert_eq!(
-        orphan_candidates(&tracked, &ignored),
-        strings(&["a.rs", "vendored/x.rs"])
-    );
 }
 
 #[test]

@@ -4,6 +4,7 @@ pub mod identity;
 extern crate alloc;
 
 mod edits;
+mod ignored;
 mod includes;
 mod locks;
 mod maven;
@@ -22,6 +23,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
+pub use ignored::{IgnoredDirs, REPO_BAZEL, with_ignored_dirs};
 pub use includes::{
     LoadError, include_rel, label_path, load_with_includes, load_with_includes_labeled,
 };

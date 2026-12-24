@@ -80,6 +80,12 @@ julia_library(
     srcs = ["Partial.jl"],
 )
 
+julia_library(
+    name = "WorkingDirectory",
+    testonly = True,
+    srcs = ["WorkingDirectory.jl"],
+)
+
 rust_binary(
     name = "compiled_data",
     testonly = True,

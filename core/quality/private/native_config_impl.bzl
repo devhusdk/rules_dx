@@ -52,6 +52,12 @@ _STAGED_CONFIG_FILES = {tool.id: tool.config.files for tool in TOOLS if tool.con
 
 _BASE_DIRS = {tool.id: tool.config.config_dir or tool.id for tool in TOOLS if tool.config.binds_base}
 
+_LISTS_FINDINGS = {tool.id: True for tool in TOOLS if tool.config.lists_findings}
+
+def lists_findings(tool_id):
+    """Returns whether a tool's config quotes the text the tool reports, so the tool must not check its own config."""
+    return tool_id in _LISTS_FINDINGS
+
 def base_dirs():
     """Returns tool ID to its directory under core/quality/configs for every tool whose shipped config is bound as its base."""
     return _BASE_DIRS

@@ -1,6 +1,7 @@
 """Thin dx wrappers over the owned PHP rules."""
 
 load("//cli/launcher:defs.bzl", "write_native_launcher")
+load("//core:coverage_tools.bzl", "coverage_tool")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:no_coverage.bzl", "no_coverage_transition")
@@ -49,7 +50,7 @@ def _php_test_coverage(ctx, upstream):
         fail(str(ctx.label) + ": the target platform has no PHP that loads PCOV")
     pcov = ctx.attr._php_pcov[PhpPcovInfo]
     test = upstream[PhpTestInfo]
-    runner = ctx.executable._coverage_run
+    runner = ctx.executable.coverage_run
     path = lambda f: runfiles_path(ctx.workspace_name, f.short_path)
     descriptor = coverage_descriptor(
         path(runner),
@@ -63,7 +64,7 @@ def _php_test_coverage(ctx, upstream):
     launcher, _, runfiles = write_native_launcher(ctx, descriptor, launcher_name = "_" + ctx.label.name + ".coverage/" + ctx.label.name + "_upstream")
     runfiles = runfiles.merge_all([
         ctx.runfiles(files = [pcov.pcov, runner] + pcov.extensions, transitive_files = pcov.files),
-        ctx.attr._coverage_run[0][DefaultInfo].default_runfiles,
+        ctx.attr.coverage_run[0][DefaultInfo].default_runfiles,
     ])
     return struct(
         instrumented = upstream[InstrumentedFilesInfo],
@@ -77,18 +78,19 @@ _php_forward_test = dx_executable_forward_rule(
     "test",
     dx_forward_spec(
         extra_attrs = dx_lcov_merger_attr() | NATIVE_LAUNCHER_ATTRS | {
-            "_coverage_run": attr.label(
-                default = Label("@dx_prebuilt//:runtime"),
-                executable = True,
-                cfg = no_coverage_transition,
-                doc = "dx-runtime, whose php_coverage helper runs PHPUnit under PCOV and converts its Clover report to LCOV.",
-            ),
             "_php_pcov": attr.label(
                 default = Label("//php/private/coverage:runtime"),
                 doc = "The PHP that loads PCOV, under coverage only.",
             ),
         },
         coverage_providers = _php_test_coverage,
+        coverage_tools = {
+            "coverage_run": coverage_tool(
+                Label("@dx_prebuilt//:runtime"),
+                cfg = no_coverage_transition,
+                doc = "dx-runtime, whose php_coverage helper runs PHPUnit under PCOV and converts its Clover report to LCOV.",
+            ),
+        },
     ),
 )
 

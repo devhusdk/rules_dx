@@ -38,6 +38,7 @@ def declare_packages(mctx, tag):
             sha256 = archive["sha256"],
             strip_prefix = archive.get("strip_prefix", ""),
             tools = tool_labels(tag.name, package, cells),
+            unoptimized = tag.unoptimized,
             urls = archive["urls"],
             version = package["version"],
         )

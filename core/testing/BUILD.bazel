@@ -22,6 +22,7 @@ real_source_target(
         "build_text.bzl",
         "config_subject.bzl",
         "configured_srcs.bzl",
+        "coverage_tools_test.bzl",
         "defs.bzl",
         "gate_test.bzl",
         "host_placeholder.bzl",

@@ -641,6 +641,16 @@ fn run() -> i32 {
         Ok(workspace) => workspace,
         Err(code) => return code,
     };
+    invocation = match dx_exec_adopt::ask_init(
+        invocation,
+        &workspace,
+        is_ci,
+        &mut io::stdout().lock(),
+        &mut io::stderr(),
+    ) {
+        Ok(chosen) => chosen,
+        Err(code) => return code,
+    };
     dx_exec_quality::quality_set::carry_remembered(&mut invocation, &workspace);
     let pid = process::id();
     let (temp_dir, nonce) = match make_run_dir(&invocation, &env::temp_dir()) {

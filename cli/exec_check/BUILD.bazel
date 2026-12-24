@@ -82,6 +82,7 @@ rust_test(
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/result:quality_result",
+        "//tools/testing:dx_testing",
     ],
 )
 

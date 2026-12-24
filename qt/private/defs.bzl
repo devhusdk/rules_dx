@@ -5,7 +5,8 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION", "CcCoverageProbeInfo")
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
+load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initializer")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:platform_key.bzl", "on_os", "on_windows")
 load(
     "//core:wrapper.bzl",
@@ -179,7 +180,7 @@ def _qt_executable_forward_impl(ctx):
     gui = _links_gui(upstream)
     extra = ctx.files.qml_imports + ctx.files.plugins + (ctx.files.fonts + ctx.files.platform_plugins if gui else [])
     run_environment = _run_environment(ctx, gui)
-    if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "_collect_native"):
+    if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "collect_native"):
         toolchain = find_cc_toolchain(ctx, mandatory = False)
         compiler = toolchain.compiler if toolchain else ""
         reason = qt_coverage_failure(compiler, ctx.attr._coverage_probe[0][CcCoverageProbeInfo].llvm)
@@ -232,9 +233,10 @@ _qt_forward_test = rule(
     implementation = _qt_test_forward_impl,
     doc = "Forwards a Qt test and owns only its hand-written sources.",
     test = True,
+    initializer = coverage_tools_initializer(dx_native_coverage_tools()),
     cfg = QT_PLATFORM_TRANSITION,
     provides = [DefaultInfo, QualitySourcesInfo, RunEnvironmentInfo],
-    attrs = dict(_EXECUTABLE_ATTRS, _headless = attr.bool(default = True), upstream = attr.label(mandatory = True, providers = [CcInfo], cfg = CC_COVERAGE_TRANSITION, doc = "Private rules_cc test."), _coverage_probe = attr.label(default = Label("//cc/private:coverage_probe"), cfg = CC_COVERAGE_TRANSITION), **(QT_PLATFORMS_ATTR | dx_lcov_merger_attr() | dx_native_coverage_attrs() | dx_forward_data_attr() | dx_run_env_attrs() | dx_test_cpu_attr())),
+    attrs = dict(_EXECUTABLE_ATTRS, _headless = attr.bool(default = True), upstream = attr.label(mandatory = True, providers = [CcInfo], cfg = CC_COVERAGE_TRANSITION, doc = "Private rules_cc test."), _coverage_probe = attr.label(default = Label("//cc/private:coverage_probe"), cfg = CC_COVERAGE_TRANSITION), **(QT_PLATFORMS_ATTR | dx_lcov_merger_attr() | dx_native_coverage_attrs() | coverage_tool_attrs(dx_native_coverage_tools()) | dx_forward_data_attr() | dx_run_env_attrs() | dx_test_cpu_attr())),
     exec_groups = {"test": exec_group()},
     toolchains = dx_native_coverage_toolchains(),
 )

@@ -38,17 +38,16 @@ package at a time.
    Bazel before that step: it also writes the patches that rules_dx needs, and
    without them Bazel fails to load rules_dx.
 
-5. Preview what `dx init` would write, write it, then run your tests again:
+5. Run `dx init`, answer its questions, then run your tests again:
 
    ```sh
    dx init
-   dx init --apply
    bazel test //...
    ```
 
-   `dx init --apply` keeps your `MODULE.bazel`. It ends by running
-   `dx generate --apply`, which writes `BUILD.bazel` files. Add `--no-generate`
-   to skip that step. Commit `MODULE.bazel.lock`, the file where Bazel records
+   `dx init` lists the files before it writes them. It keeps your `MODULE.bazel`. It ends by running
+   `dx generate --apply`, which writes `BUILD.bazel` files. Answer no to that
+   question to skip the step. Commit `MODULE.bazel.lock`, the file where Bazel records
    the exact versions it resolved.
 
 6. Build your existing targets through `dx`:

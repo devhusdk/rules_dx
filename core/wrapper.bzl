@@ -1,6 +1,7 @@
 """Shared wrapper-forwarder plumbing for language rules."""
 
 load("//cli/launcher:defs.bzl", "native_launch_descriptor_path")
+load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initializer")
 load("//core:platform.bzl", "LIBRARY_MIN_OS_SUFFIX", "LIBRARY_PLATFORMS_ATTRS", "PLATFORMS_ATTRS", "check_library_min_os", "moved_platform_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
 load("//core:rlocation.bzl", "rlocation_path")
@@ -354,6 +355,7 @@ def dx_forward_spec(
         validate = None,
         coverage_runfiles = None,
         coverage_providers = None,
+        coverage_tools = None,
         cfg = None,
         sibling_files = None,
         launcher = None):
@@ -375,13 +377,14 @@ def dx_forward_spec(
         validate = validate,
         coverage_runfiles = coverage_runfiles,
         coverage_providers = coverage_providers,
+        coverage_tools = coverage_tools or {},
         cfg = cfg,
         sibling_files = sibling_files,
         launcher = launcher,
     )
 
 _DX_LIBRARY_ONLY_FIELDS = ["instrument_srcs"]
-_DX_EXECUTABLE_ONLY_FIELDS = ["upstream_allow_files", "coverage_runfiles", "coverage_providers", "cfg", "sibling_files", "launcher"]
+_DX_EXECUTABLE_ONLY_FIELDS = ["upstream_allow_files", "coverage_runfiles", "coverage_providers", "coverage_tools", "cfg", "sibling_files", "launcher"]
 
 def dx_forward_spec_error(spec, kind):
     """Returns why spec cannot build a forward rule of kind ("library", "executable" or "test"), or "" when it can."""
@@ -389,7 +392,7 @@ def dx_forward_spec_error(spec, kind):
         return "dx wrapper: unknown runtime '" + spec.runtime + "': want \"mandatory\" or \"besteffort\""
     rejected = _DX_EXECUTABLE_ONLY_FIELDS if kind == "library" else _DX_LIBRARY_ONLY_FIELDS
     for field in rejected:
-        if getattr(spec, field) not in [None, [], False]:
+        if getattr(spec, field) not in [None, [], {}, False]:
             return "dx_forward_spec: " + field + " does not apply to " + kind + " rules"
     return ""
 
@@ -612,6 +615,8 @@ def dx_executable_forward_rule(language, kind, spec):
     attrs.update(dx_run_env_attrs())
     if kind == "test":
         attrs.update(dx_test_cpu_attr())
+    attrs.update(coverage_tool_attrs(spec.coverage_tools))
+    initializer = coverage_tools_initializer(spec.coverage_tools)
     toolchains = language.toolchains + spec.toolchains
     if sibling_files != None:
         toolchains = toolchains + [COREUTILS_TOOLCHAIN_TYPE]
@@ -620,6 +625,7 @@ def dx_executable_forward_rule(language, kind, spec):
             implementation = _impl,
             doc = "Forwards one " + what + " executable with dx quality sources.",
             executable = True,
+            initializer = initializer,
             cfg = cfg,
             provides = spec.provides,
             attrs = attrs,
@@ -628,6 +634,7 @@ def dx_executable_forward_rule(language, kind, spec):
     return rule(
         implementation = _impl,
         test = True,
+        initializer = initializer,
         cfg = cfg,
         provides = spec.provides,
         attrs = attrs,

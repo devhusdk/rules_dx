@@ -178,7 +178,7 @@ fn diff(workspace: &Path, entry: &Entry) -> Result<String, DxError> {
     .map_err(|error| DxError::failure(error.to_string()))
 }
 
-fn tool_config(tool: &str) -> Result<&'static ToolConfig, DxError> {
+pub(super) fn tool_config(tool: &str) -> Result<&'static ToolConfig, DxError> {
     TOOL_CONFIGS
         .iter()
         .find(|config| config.id == tool && dx_generate::base_path(config).is_some())

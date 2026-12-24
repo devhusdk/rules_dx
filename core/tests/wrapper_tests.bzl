@@ -46,6 +46,11 @@ def wrapper_forward_spec_tests(name, size):
                 "dx_forward_spec: coverage_providers does not apply to library rules",
             ),
             expect_equal(
+                "library rejects coverage tools",
+                dx_forward_spec_error(dx_forward_spec(coverage_tools = {"tool": None}), "library"),
+                "dx_forward_spec: coverage_tools does not apply to library rules",
+            ),
+            expect_equal(
                 "test rejects instrumented srcs",
                 dx_forward_spec_error(dx_forward_spec(instrument_srcs = True), "test"),
                 "dx_forward_spec: instrument_srcs does not apply to test rules",

@@ -26,6 +26,34 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process;
 
+pub(super) fn start_from_commit(
+    harness: &Harness,
+    key: &'static str,
+    files: &[(&str, &str)],
+) -> String {
+    let repository = dx_testing::cached_tree(key, |root| {
+        dx_testing::empty_git_repo(root);
+        for &(rel, text) in files {
+            dx_testing::write(&root.join(rel), text);
+        }
+        // Why: Git starts one more process for upkeep after every commit.
+        dx_testing::write(&root.join(".git/config"), "[maintenance]\n\tauto = false\n");
+        for args in [
+            &["add", "-A"][..],
+            &["commit", "-q", "--allow-empty", "-m", "base"],
+        ] {
+            let _done = dx_test_git::git_ok(root, root, args);
+        }
+    });
+    dx_testing::copy_tree(repository, &harness.workspace);
+    let head = harness.workspace.join(".git/refs/heads/main");
+    dx_testing::read(&head).trim().to_owned()
+}
+
+pub(super) fn start_from_empty_commit(harness: &Harness) -> String {
+    start_from_commit(harness, "dx-exec-check-test-empty-commit-", &[])
+}
+
 pub(super) struct RewriteOnWrite {
     pub(super) capture: PathBuf,
     pub(super) done: bool,

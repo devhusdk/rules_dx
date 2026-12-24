@@ -706,6 +706,7 @@ single_version_override(
         "//patches/rules_kotlin:windows_shell_runfiles.patch",
         "//patches/rules_kotlin:utf8_environment.patch",
         "//patches/rules_kotlin:binary_coverage_runfiles.patch",
+        "//patches/rules_kotlin:options_base.patch",
     ],
     version = "2.5.0",
 )

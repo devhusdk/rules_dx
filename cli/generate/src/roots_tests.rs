@@ -217,3 +217,30 @@ fn a_ruff_table_in_a_manifest_is_named() {
         }
     }
 }
+
+#[test]
+fn an_eslint_config_dx_check_cannot_read_is_never_shadowed() {
+    const ROOT: &str = "eslint.config.mjs";
+    let on = format!(
+        "{MODULE}dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"javascript\", lint = [\"eslint\"])\n"
+    );
+    let sync_js = |root: &Path| {
+        let mut detect = || {
+            Ok(Detected {
+                families: ["javascript".to_owned()].into(),
+                ..Detected::default()
+            })
+        };
+        sync(root, SHIPPED_CONFIGS, &mut detect).expect("sync")
+    };
+    for found in ["eslint.config.ts", "eslint.config.mts", ".eslintrc.json"] {
+        let dir = workspace(&[]);
+        let root = dir.path();
+        write(root, "MODULE.bazel", &on).expect("module");
+        assert_eq!(sync_js(root).warnings, Vec::<String>::new());
+        assert!(root.join(ROOT).is_file());
+        write(root, found, "").expect("config");
+        assert_one_warning(&sync_js(root), &[found, ROOT]);
+        assert!(!root.join(ROOT).exists(), "{found}");
+    }
+}

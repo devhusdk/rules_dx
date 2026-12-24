@@ -1,3 +1,4 @@
+use crate::error::AdoptError;
 use crate::exclude::is_excluded;
 use crate::families::detected_families;
 use crate::source_tree::{Listing, SourceTree};
@@ -22,6 +23,17 @@ pub fn detected(tree: &SourceTree) -> Result<Detected, PathIoError> {
         configs,
         families: detected_families(tree)?,
     })
+}
+
+#[inline]
+pub fn selected_tools(tree: &SourceTree) -> Result<BTreeSet<String>, AdoptError> {
+    let root = tree.root();
+    let settings = dx_settings::load(root).map_err(|detail| AdoptError::Settings { detail })?;
+    let families = detected_families(tree).map_err(|error| AdoptError::path_io(root, &error))?;
+    Ok(dx_generate::selected_configs(&settings, &families)
+        .iter()
+        .map(|tool| tool.id.to_owned())
+        .collect())
 }
 
 fn in_excluded_folder(

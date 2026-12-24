@@ -20,7 +20,12 @@ def base_path(tool):
 
 def root_name(tool):
     """Returns the name of the root config that dx writes for a tool, or an empty string."""
-    return [name for name in tool.config.files if not name.startswith(".")][0] if tool.config.extend_base else ""
+    config = tool.config
+    return [
+        name
+        for name in config.files
+        if not name.startswith(".") and name.endswith("." + config.ext)
+    ][0] if config.extend_base else ""
 
 def root_text(tool):
     """Returns the text of the root config that only extends the tool's base, or an empty string."""

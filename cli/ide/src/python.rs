@@ -4,7 +4,7 @@ use dx_lockfiles::uv;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use crate::{Ctx, Plugin, link};
+use crate::{Ctx, Needs, Plugin, link};
 use std::fs;
 
 const SITE_PACKAGES: &str = "site-packages";
@@ -12,7 +12,7 @@ const OUTPUT_GROUP: &str = "install_dir";
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "python",
-    extensions: &["py"],
+    needs: Needs::Files(&["py"]),
     commands: &[("python", "python_tool")],
     outputs: &["python", SITE_PACKAGES],
     write,

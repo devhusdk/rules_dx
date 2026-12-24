@@ -2,6 +2,7 @@ extern crate alloc;
 
 mod cc;
 mod dotnet;
+mod eslint;
 mod go;
 mod jdk;
 mod link;
@@ -11,6 +12,7 @@ mod typescript;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_error::DxError;
+use dx_path::state::{CONFIG, LOCAL_DIR};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -55,6 +57,7 @@ const PLUGINS: &[&Plugin] = &[
     &cc::PLUGIN,
     &jdk::PLUGIN,
     &dotnet::PLUGIN,
+    &eslint::PLUGIN,
     &go::PLUGIN,
     &rust_analyzer::PLUGIN,
 ];
@@ -77,10 +80,16 @@ impl fmt::Debug for Ctx<'_> {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub enum Needs {
+    Files(&'static [&'static str]),
+    Tool(&'static str),
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct Plugin {
     pub commands: &'static [(&'static str, &'static str)],
-    pub extensions: &'static [&'static str],
     pub name: &'static str,
+    pub needs: Needs,
     pub outputs: &'static [&'static str],
     pub write: fn(&Ctx<'_>) -> Result<(), DxError>,
 }
@@ -98,6 +107,22 @@ impl Plugin {
                     })
             })
             .collect()
+    }
+
+    fn dir(&self) -> String {
+        match self.needs {
+            Needs::Files(_) => format!("{IDE_DIR}/{}", self.name),
+            Needs::Tool(tool) => format!("{LOCAL_DIR}/{CONFIG}/{tool}"),
+        }
+    }
+
+    fn is_needed(&self, extensions: &BTreeSet<String>, tools: &BTreeSet<String>) -> bool {
+        match self.needs {
+            Needs::Files(own) => own
+                .iter()
+                .any(|item| extensions.contains(&format!(".{item}"))),
+            Needs::Tool(tool) => tools.contains(tool),
+        }
     }
 }
 
@@ -140,26 +165,23 @@ struct State {
 pub fn refresh(
     workspace: &Path,
     extensions: &BTreeSet<String>,
+    tools: &BTreeSet<String>,
     runner: &dyn Runner,
 ) -> Result<Report, DxError> {
-    refresh_with(workspace, extensions, runner, PLUGINS)
+    refresh_with(workspace, extensions, tools, runner, PLUGINS)
 }
 
 fn refresh_with(
     workspace: &Path,
     extensions: &BTreeSet<String>,
+    tools: &BTreeSet<String>,
     runner: &dyn Runner,
     plugins: &[&Plugin],
 ) -> Result<Report, DxError> {
     let active: Vec<&Plugin> = plugins
         .iter()
         .copied()
-        .filter(|plugin| {
-            plugin
-                .extensions
-                .iter()
-                .any(|item| extensions.contains(&format!(".{item}")))
-        })
+        .filter(|plugin| plugin.is_needed(extensions, tools))
         .collect();
     let digest = inputs_digest(workspace, &active);
     let state_path = workspace.join(STATE_FILE);
@@ -193,7 +215,7 @@ fn refresh_with(
     for plugin in &active {
         let result = match built.as_ref() {
             Ok(outputs) => {
-                let dir = workspace.join(IDE_DIR).join(plugin.name);
+                let dir = workspace.join(plugin.dir());
                 (plugin.write)(&Ctx {
                     dir: &dir,
                     outputs,
@@ -274,8 +296,10 @@ fn write_state(
 
 fn remove_stale(workspace: &Path, all: &[&Plugin], active: &[&Plugin]) {
     for plugin in all {
-        if !active.iter().any(|item| item.name == plugin.name) {
-            dx_atomic_fs::discard_dir(workspace.join(IDE_DIR).join(plugin.name));
+        if matches!(plugin.needs, Needs::Files(_))
+            && !active.iter().any(|item| item.name == plugin.name)
+        {
+            dx_atomic_fs::discard_dir(workspace.join(plugin.dir()));
         }
     }
 }
@@ -296,10 +320,11 @@ pub fn failed_plugins(workspace: &Path) -> Option<Vec<(String, String)>> {
 }
 
 fn missing_outputs_of(workspace: &Path, plugin: &Plugin) -> Vec<String> {
+    let dir = plugin.dir();
     plugin
         .outputs
         .iter()
-        .map(|output| format!("{IDE_DIR}/{}/{output}", plugin.name))
+        .map(|output| format!("{dir}/{output}"))
         .filter(|path| std::fs::symlink_metadata(workspace.join(path)).is_err())
         .collect()
 }
@@ -321,6 +346,7 @@ pub fn missing_outputs(workspace: &Path) -> Vec<String> {
 mod tests {
     use super::*;
     use core::cell::Cell;
+    use dx_path::state::NODE_MODULES;
 
     const AQUERY: &str = r#"{"targets":[{"id":1,"label":"//:a"}],"actions":[{"mnemonic":"CppCompile","arguments":["clang","-c","a.cc"],"targetId":1}]}"#;
 
@@ -425,7 +451,7 @@ mod tests {
     }
 
     fn refresh(root: &Path, runner: &dyn Runner) -> Result<Report, DxError> {
-        super::refresh(root, &extensions(root), runner)
+        super::refresh(root, &extensions(root), &BTreeSet::new(), runner)
     }
 
     fn refresh_with(
@@ -433,7 +459,7 @@ mod tests {
         runner: &dyn Runner,
         plugins: &[&Plugin],
     ) -> Result<Report, DxError> {
-        super::refresh_with(root, &extensions(root), runner, plugins)
+        super::refresh_with(root, &extensions(root), &BTreeSet::new(), runner, plugins)
     }
 
     fn fail(_: &Ctx<'_>) -> Result<(), DxError> {
@@ -561,7 +587,7 @@ mod tests {
         let runner = fake(root);
         let bad = Plugin {
             commands: &[],
-            extensions: &["bad"],
+            needs: Needs::Files(&["bad"]),
             name: "bad",
             outputs: &[],
             write: fail,
@@ -616,6 +642,36 @@ mod tests {
             std::fs::read_link(root.join(".cache/dx/ide/typescript/lib")).expect("link"),
             runner.lib.join("lib")
         );
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn eslint_packages_go_next_to_the_base_only_when_eslint_runs() {
+        let scratch = dx_test_scratch::tempdir("dx-ide-eslint-");
+        let root = scratch.path();
+        std::fs::write(root.join("a.js"), "").expect("js");
+        let modules = root.join("store").join(NODE_MODULES);
+        let mut runner = fake(root);
+        runner.lib = modules.join("eslint");
+        std::fs::create_dir_all(&runner.lib).expect("package");
+        let with = |tools: &[&str]| {
+            let tools = tools.iter().map(|&tool| tool.to_owned()).collect();
+            super::refresh(root, &extensions(root), &tools, &runner).expect("refresh")
+        };
+        assert_eq!(with(&["biome"]).failed, []);
+        assert_eq!(runner.calls.get(), 0);
+        assert!(!root.join(".cache/dx/config").exists());
+        assert_eq!(with(&["biome", "eslint"]).failed, []);
+        let link = root.join(".cache/dx/config/eslint/node_modules");
+        assert_eq!(std::fs::read_link(&link).expect("link"), modules);
+        assert!(!with(&["biome", "eslint"]).ran);
+        dx_test_scratch::remove_directory_link(&link).expect("delete");
+        assert_eq!(
+            missing_outputs(root),
+            [".cache/dx/config/eslint/node_modules"]
+        );
+        assert!(with(&["biome", "eslint"]).ran);
+        assert_eq!(runner.calls.get(), 2);
         scratch.close().expect("cleanup");
     }
 
@@ -775,7 +831,7 @@ mod tests {
         std::fs::write(root.join("app.ts"), "").expect("ts");
         let plugin = Plugin {
             commands: &[("nope", "nope")],
-            extensions: &["ts"],
+            needs: Needs::Files(&["ts"]),
             name: "bogus",
             outputs: &[],
             write: fail,

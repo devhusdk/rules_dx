@@ -77,26 +77,17 @@ fn settings_of(extensions: &[&str], tools: &EditorTools) -> Value {
 }
 
 #[test]
-fn eslint_and_stylelint_follow_root_files_or_the_base() {
+fn stylelint_follows_its_root_file_or_the_base() {
     let base = settings_of(&[".ts", ".css"], &EditorTools::default());
-    assert_eq!(
-        base["eslint.options"]["overrideConfigFile"],
-        "${workspaceFolder}/.cache/dx/config/eslint/base.mjs"
-    );
     assert_eq!(
         base["stylelint.configFile"],
         "${workspaceFolder}/.cache/dx/config/stylelint/base.json"
     );
     let tools = EditorTools {
-        eslint_config: "eslint.config.js".to_owned(),
         stylelint_config: ".stylelintrc.json".to_owned(),
         ..EditorTools::default()
     };
     let root = settings_of(&[".ts", ".css"], &tools);
-    assert_eq!(
-        root["eslint.options"]["overrideConfigFile"],
-        "${workspaceFolder}/eslint.config.js"
-    );
     assert_eq!(
         root["stylelint.configFile"],
         "${workspaceFolder}/.stylelintrc.json"
@@ -106,15 +97,27 @@ fn eslint_and_stylelint_follow_root_files_or_the_base() {
 }
 
 #[test]
-fn ruff_and_biome_find_their_config_themselves() {
+fn ruff_biome_and_eslint_find_their_config_themselves() {
     let settings = settings_of(&[".py", ".ts"], &EditorTools::default());
     let keys: Vec<&String> = settings
         .as_object()
         .expect("settings")
         .keys()
-        .filter(|key| key.starts_with("ruff.") || key.starts_with("biome."))
+        .filter(|key| {
+            ["ruff.", "biome.", "eslint."]
+                .iter()
+                .any(|tool| key.starts_with(tool))
+        })
         .collect();
-    assert_eq!(keys, ["biome.lsp.bin", "ruff.path"]);
+    assert_eq!(
+        keys,
+        [
+            "biome.lsp.bin",
+            "eslint.nodePath",
+            "eslint.runtime",
+            "ruff.path"
+        ]
+    );
 }
 
 #[test]
@@ -243,7 +246,7 @@ fn selected_tools_point_at_the_synced_binaries() {
         format!("{bin}/shellcheck")
     );
     assert_eq!(value["clangd.path"], format!("{bin}/clangd"));
-    assert_eq!(value["eslint.runtime"], format!("{bin}/node"));
+    assert_eq!(value["eslint.runtime"], ".cache/dx/bin/node");
     let tools = EditorTools {
         selected: Some(BTreeSet::new()),
         ..EditorTools::default()
@@ -294,6 +297,14 @@ fn editor_settings_point_only_at_plugin_outputs() {
         let rel = path.strip_prefix(&base).expect(path);
         assert!(dx_ide::OUTPUTS.contains(&rel), "{path}");
     }
+    assert_eq!(
+        value["eslint.nodePath"],
+        format!(
+            "{}/eslint/{}",
+            dx_generate::bases_dir(),
+            dx_path::state::NODE_MODULES
+        )
+    );
     let extra = value["python.analysis.extraPaths"][0]
         .as_str()
         .expect("extraPaths");

@@ -30,9 +30,9 @@ javascript_library(
     visibility = ["//javascript/tests:__pkg__"],
 )
 
-js_binary(
-    name = "eslint_generated",
-    data = [
+js_library(
+    name = "eslint_packages",
+    deps = [
         "//javascript/private/quality:node_modules/@eslint-react/eslint-plugin",
         "//javascript/private/quality:node_modules/@eslint/js",
         "//javascript/private/quality:node_modules/@typescript-eslint/parser",
@@ -49,6 +49,11 @@ js_binary(
         "//javascript/private/quality:node_modules/typescript-eslint",
         "//javascript/private/quality:node_modules/vue-eslint-parser",
     ],
+)
+
+js_binary(
+    name = "eslint_generated",
+    data = [":eslint_packages"],
     entry_point = "eslint.mjs",
 )
 

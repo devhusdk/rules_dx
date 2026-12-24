@@ -6,7 +6,7 @@ Use this page to see which config file each tool reads and to set up the `dx` ta
 
 ## Root files
 
-When a language in the repo uses ruff or biome, dx writes a config for it in the workspace root. The file extends the config rules_dx ships, so plain `ruff` and `biome` and your editor use the same rules as `dx check`:
+When a language in the repo uses ruff, biome or eslint, dx writes a config for it in the workspace root. The file extends the config rules_dx ships, so the plain tools and your editor use the same rules as `dx check`:
 
 ```toml
 # Made by dx, ignored by git. Edit it to make it yours, then run dx and commit it.
@@ -23,6 +23,8 @@ Commit `.dx/bazelrc` too. It lists your config files, so Bazel uses the same one
 
 - To go back, delete the file and run dx.
 - When you already have a config for the tool, such as `.ruff.toml` or `biome.jsonc`, dx writes none.
+- dx warns about an ESLint config that `dx check` cannot read, such as `eslint.config.ts` or `.eslintrc.json`, and writes none next to it. Move its rules to `eslint.config.mjs`.
+- `dx sync` installs the plugins of the shipped ESLint config in `.cache/dx/config/eslint/node_modules`. In your own config, import the plugins you add from your own packages.
 - After a fresh clone, run dx once so that plain tools and your editor find the config. Bazel needs no dx run.
 - Plain ruff and your editor take the Python version from `requires-python` in `pyproject.toml`. `dx check` does not. Set `target-version` in `ruff.toml` to use one version everywhere.
 - A service that never runs dx, such as a review bot, cannot read a committed file that extends `.cache/dx/config/`.
@@ -43,6 +45,14 @@ In `sub/biome.json`, set `"root": false`. Without it, `dx check` and biome fail 
   "root": false,
   "extends": ["../biome.json"]
 }
+```
+
+ESLint uses only the nearest config. In `sub/eslint.config.mjs`, import the root file:
+
+```js
+import root from "../eslint.config.mjs";
+
+export default [...root, { rules: { "no-console": "error" } }];
 ```
 
 `dx check` also needs `"root": false` in a subfolder that `files.includes` of the root `biome.json` leaves out, though plain biome skips that folder.

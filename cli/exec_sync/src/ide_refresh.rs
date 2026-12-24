@@ -123,7 +123,11 @@ pub fn refresh(
         Ok(extensions) => extensions,
         Err(error) => return Some(DxError::failure(format!("ide refresh failed: {error}"))),
     };
-    match dx_ide::refresh(tree.root(), &extensions, &bazel) {
+    let tools = match dx_adopt::selected_tools(tree) {
+        Ok(tools) => tools,
+        Err(error) => return Some(DxError::failure(format!("ide refresh failed: {error}"))),
+    };
+    match dx_ide::refresh(tree.root(), &extensions, &tools, &bazel) {
         Ok(report) => report.warning().map(DxError::failure),
         Err(error) => Some(DxError::new(
             error.kind(),

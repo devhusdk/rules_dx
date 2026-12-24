@@ -24,6 +24,8 @@ _SKIPPED_DIRS = [".cache/dx", ".dx"]
 
 _SKIPPED_NAMES = [".git", "BUILD", "BUILD.bazel", "node_modules"]
 
+_JS_IMPORTS = ["from", "import", "import(", "require("]
+
 _MAX_ENTRIES = 1000000
 
 _BASES = {
@@ -133,9 +135,24 @@ def _json_paths(key, text):
         if type(item) == "string" and (item.startswith(".") or item.endswith(".json") or item.endswith(".jsonc"))
     ]
 
+def _js_paths(text):
+    found = []
+    for line in text.splitlines():
+        if line.strip()[:2] in ["//", "/*"]:
+            continue
+        for quote in ["\"", "'"]:
+            parts = line.split(quote)
+            for before, value in zip(parts, parts[1:-1]):
+                before = before.replace(" ", "")
+                if value.startswith(".") and [word for word in _JS_IMPORTS if before.endswith(word)]:
+                    found.append(value)
+    return found
+
 def referenced_paths(spec, text):
-    """Lists the values of a `toml:<key>`, `ini:<key>` or `json:<key>` reference spec in a config file; TOML keys count above the first table, JSON values that name a package do not count."""
+    """Lists the values of a `toml:<key>`, `ini:<key>`, `json:<key>` or `js` reference spec in a config file; TOML keys count above the first table, JSON values and JavaScript imports that name a package do not count."""
     syntax, _, key = spec.partition(":")
+    if syntax == "js":
+        return _js_paths(text)
     if syntax == "json":
         return _json_paths(key, text)
     found = []

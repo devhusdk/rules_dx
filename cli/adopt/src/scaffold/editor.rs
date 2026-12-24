@@ -43,6 +43,8 @@ const SHELL_FILES: &[&str] = &[".sh", ".bash"];
 
 const LOCAL_BIN: &str = ".cache/dx/bin";
 
+const ESLINT_PACKAGES: &str = ".cache/dx/config/eslint/node_modules";
+
 const CSS_FILES: &[&str] = &[".css", ".scss", ".less"];
 
 const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
@@ -58,7 +60,6 @@ pub(super) const GOPLS: &str = include_str!("../../../../core/quality/configs/go
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct EditorTools {
-    pub(crate) eslint_config: String,
     pub(crate) selected: Option<BTreeSet<String>>,
     pub(crate) stylelint_config: String,
 }
@@ -67,7 +68,6 @@ impl EditorTools {
     #[inline]
     pub(crate) fn detect(tree: &SourceTree) -> Result<Self, AdoptError> {
         let root = tree.root();
-        let settings = dx_settings::load(root).map_err(|detail| AdoptError::Settings { detail })?;
         let root_file = |names: &[&str]| {
             names
                 .iter()
@@ -75,20 +75,8 @@ impl EditorTools {
                 .map(|name| (*name).to_owned())
                 .unwrap_or_default()
         };
-        let families =
-            crate::detected_families(tree).map_err(|error| AdoptError::path_io(root, &error))?;
-        let selected = dx_generate::selected_configs(&settings, &families)
-            .iter()
-            .map(|tool| tool.id.to_owned())
-            .collect();
         Ok(Self {
-            eslint_config: root_file(&[
-                "eslint.config.mjs",
-                "eslint.config.js",
-                "eslint.config.cjs",
-                "eslint.config.ts",
-            ]),
-            selected: Some(selected),
+            selected: Some(crate::selected_tools(tree)?),
             stylelint_config: root_file(&[
                 ".stylelintrc.json",
                 "stylelint.config.mjs",
@@ -203,12 +191,10 @@ fn add_language_settings(settings: &mut Value, extensions: &BTreeSet<String>, to
     if tools.is_selected("eslint")
         && let Some(map) = js.as_object_mut()
     {
-        drop(map.insert("eslint.runtime".to_owned(), bin("node").into()));
+        drop(map.insert("eslint.nodePath".to_owned(), ESLINT_PACKAGES.into()));
         drop(map.insert(
-            "eslint.options".to_owned(),
-            json!({
-                "overrideConfigFile": config("eslint", &tools.eslint_config),
-            }),
+            "eslint.runtime".to_owned(),
+            format!("{LOCAL_BIN}/node").into(),
         ));
     }
     if tools.is_selected("biome")

@@ -802,6 +802,7 @@ const vueStrict = [
 ];
 
 export default defineConfig(
+	{ ignores: [".cache/dx/"] },
 	{ languageOptions: { globals: { ...globals.browser, ...globals.node } } },
 	{
 		files: ["**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs", ...typescriptFiles],

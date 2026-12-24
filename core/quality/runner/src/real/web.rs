@@ -77,7 +77,7 @@ pub(super) const SPLIT_CHECKS: &[SplitCheck] = &[
         each_file: false,
         id: "eslint",
         invocation: Some(|input| {
-            let config = bound_config("eslint", input)?;
+            let config = eslint_config(input.tool, input.config)?;
             launched("eslint", input, |launch| {
                 commands::eslint_check(launch, input.refs, config)
             })
@@ -296,6 +296,18 @@ fn launched(
 ) -> Result<Invocation, RunnerError> {
     build(&ResolvedTool::direct(tool_id, &input.tool.binary))
         .map_err(|err| execution(tool_id, err.to_string()))
+}
+
+pub(super) fn eslint_config<'path>(
+    tool: &RealTool,
+    config: Option<&'path Path>,
+) -> Result<Option<&'path Path>, RunnerError> {
+    let path = config.ok_or_else(|| missing_base("eslint"))?;
+    let finds_it = matches!(
+        tool.config_rel.as_deref(),
+        Some("eslint.config.js" | "eslint.config.mjs" | "eslint.config.cjs")
+    );
+    Ok((!finds_it).then_some(path))
 }
 
 fn bound_config<'input>(

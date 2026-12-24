@@ -90,6 +90,19 @@ _COMMENTED = """// "extends": "./no.json"
 }
 """
 
+_JS = """// import no from "./no.mjs";
+import base from "./.cache/dx/config/eslint/base.mjs";
+import plugin from "eslint-plugin-vue";
+import {
+  first,
+} from './multi.mjs';
+import "../side.js";
+const lazy = await import("./lazy.mjs");
+const old = require('./old.cjs');
+export * from "./again.mjs"; export { default } from "./twice.mjs";
+export default [...base, { files: ["./src/**"], rules: { quotes: ["error", "double"] } }];
+"""
+
 def workspace_repo_unit_tests(name):
     ids = [tool.id for tool in TOOLS]
     configs = {tool.id: config_candidates(tool.config) for tool in TOOLS}
@@ -151,6 +164,11 @@ def workspace_repo_unit_tests(name):
                 "JSON configs may hold comments and trailing commas",
                 [referenced_paths("json:extends", _COMMENTED), json.decode(plain_json(_COMMENTED))["quote"]],
                 [["./yes.json"], "a \"// b"],
+            ),
+            expect_equal(
+                "JavaScript references are the relative files a config imports",
+                referenced_paths("js", _JS),
+                ["./.cache/dx/config/eslint/base.mjs", "./multi.mjs", "../side.js", "./lazy.mjs", "./old.cjs", "./again.mjs", "./twice.mjs"],
             ),
             expect_equal(
                 "biome takes a config below the root for a second root config unless it says otherwise",

@@ -78,13 +78,17 @@ TOOLS = [
         config = config(
             suffixes = [".js", ".mjs", ".cjs"],
             files = [
-                "eslint.config.mjs",
                 "eslint.config.js",
+                "eslint.config.mjs",
                 "eslint.config.cjs",
                 "eslint.config.ts",
+                "eslint.config.mts",
+                "eslint.config.cts",
                 ".eslintrc*",
             ],
             ext = "mjs",
+            extend_base = "import base from \"./{base}\";\n\nexport default [...base];\n",
+            references = ["js"],
             comment = "//",
             init_order = 2,
             family = "js",

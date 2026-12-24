@@ -154,15 +154,7 @@ fn cmake_lists_alone_brings_the_cmake_extension() {
 fn extensions_read_the_config_dx_check_reads() {
     let mut files = all_families();
     let _: bool = files.insert(".sh".to_owned());
-    let tools = EditorTools {
-        eslint_config: "eslint.config.mjs".to_owned(),
-        ..EditorTools::default()
-    };
-    let root = editor_settings_value(&files, &tools);
-    assert_eq!(
-        root["eslint.options"]["overrideConfigFile"],
-        "${workspaceFolder}/eslint.config.mjs"
-    );
+    let root = editor_settings_value(&files, &EditorTools::default());
     let gopls: Value = from_str(GOPLS).expect("gopls json");
     for (key, view) in gopls.as_object().into_iter().flatten() {
         assert_eq!(&root[key.as_str()], view, "{key}");

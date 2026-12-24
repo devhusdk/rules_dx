@@ -233,12 +233,18 @@ pub fn biome_lint_fix(
     assemble(binary, head, files, "")
 }
 
+fn eslint_config(config: Option<&Path>) -> Vec<OsString> {
+    config.map_or_else(Vec::new, |path| {
+        vec![OsString::from("-c"), path.as_os_str().to_owned()]
+    })
+}
+
 pub fn eslint_check(
     launch: &ResolvedTool,
     files: &[&Path],
-    config: &Path,
+    config: Option<&Path>,
 ) -> Result<Invocation, LaunchError> {
-    let mut args = vec![OsString::from("-c"), config.as_os_str().to_owned()];
+    let mut args = eslint_config(config);
     args.extend(ESLINT_MIDDLE.iter().map(OsString::from));
     launch.resolve(&args, files)
 }
@@ -246,9 +252,9 @@ pub fn eslint_check(
 pub fn eslint_fix(
     launch: &ResolvedTool,
     files: &[&Path],
-    config: &Path,
+    config: Option<&Path>,
 ) -> Result<Invocation, LaunchError> {
-    let mut args = vec![OsString::from("-c"), config.as_os_str().to_owned()];
+    let mut args = eslint_config(config);
     args.extend(ESLINT_FIX_SUFFIX.iter().map(OsString::from));
     launch.resolve(&args, files)
 }

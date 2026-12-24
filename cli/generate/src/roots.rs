@@ -130,9 +130,19 @@ impl Roots {
             if kept.contains(name) || roots.owned.contains(name) {
                 continue;
             }
-            if selected.iter().any(|tool| tool.id == config.id)
-                && root_file(config, &roots.owned).is_none()
-            {
+            let wanted = selected.iter().any(|tool| tool.id == config.id)
+                && root_file(config, &roots.owned).is_none();
+            let unread = if wanted {
+                unread_file(root, config)?
+            } else {
+                None
+            };
+            if let Some(found) = &unread {
+                roots.notes.push(format!(
+                    "dx: warning: dx check does not read {found}; move its rules to {name}"
+                ));
+            }
+            if wanted && unread.is_none() {
                 roots.made.push(config);
             } else if made.contains(name) {
                 roots.delete.push(name);
@@ -257,6 +267,36 @@ fn is_present(path: &Path) -> Result<bool, SyncError> {
         Err(error) if is_absent(&error) => Ok(false),
         Err(error) => Err(io_error(path)(error)),
     }
+}
+
+fn unread_file(root: &Path, config: &ToolConfig) -> Result<Option<String>, SyncError> {
+    let own: BTreeSet<&str> = own_files(config).collect();
+    let unread: Vec<&str> = config
+        .files
+        .iter()
+        .copied()
+        .filter(|name| !own.contains(name))
+        .collect();
+    if unread.is_empty() {
+        return Ok(None);
+    }
+    let mut found = None;
+    for entry in fs::read_dir(root).map_err(io_error(root))? {
+        let name = entry
+            .map_err(io_error(root))?
+            .file_name()
+            .to_string_lossy()
+            .into_owned();
+        if unread.iter().any(|pattern| {
+            pattern
+                .strip_suffix('*')
+                .map_or(name == **pattern, |prefix| name.starts_with(prefix))
+        }) && found.as_ref().is_none_or(|first| name < *first)
+        {
+            found = Some(name);
+        }
+    }
+    Ok(found)
 }
 
 fn read_names(config: &'static ToolConfig) -> impl Iterator<Item = &'static str> {

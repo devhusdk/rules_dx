@@ -3,6 +3,43 @@ pub fn strings(words: &[&str]) -> Vec<String> {
     words.iter().map(ToString::to_string).collect()
 }
 
+// Why: a printed command is only right when the shell hands dx the words that were meant.
+#[must_use]
+#[inline]
+pub fn pasted_words(command: &str, windows: bool) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = None::<String>;
+    let mut cells = command.chars().peekable();
+    while let Some(cell) = cells.next() {
+        match cell {
+            ' ' => words.extend(word.take()),
+            '\'' | '"' => {
+                let mut text = String::new();
+                while let Some(inner) = cells.next() {
+                    let single = |mark: char| matches!(mark, '\'' | '\u{2018}'..='\u{201b}');
+                    if windows && cell == '\'' && single(inner) {
+                        if cells.next_if(|&next| single(next)).is_none() {
+                            break;
+                        }
+                    } else if inner == cell {
+                        break;
+                    }
+                    text.push(inner);
+                }
+                if windows {
+                    let ending = text.len() - text.trim_end_matches('\\').len();
+                    text.truncate(text.len() - ending / 2);
+                }
+                word.get_or_insert_default().push_str(&text);
+            }
+            '\\' if !windows => word.get_or_insert_default().extend(cells.next()),
+            _ => word.get_or_insert_default().push(cell),
+        }
+    }
+    words.extend(word);
+    words
+}
+
 #[must_use]
 #[inline]
 pub fn graph_rule(name: &str, inputs: &[&str], tags: &[&str]) -> String {

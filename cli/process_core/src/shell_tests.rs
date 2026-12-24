@@ -1,4 +1,7 @@
-use super::{join, powershell_only, quote, windows_word, word};
+use super::{
+    join, powershell_only, quote, shell_note, windows_word, word, word_for, workspace_flag,
+};
+use dx_testing::cli::pasted_words;
 
 #[test]
 fn quote_survives_spaces_and_quotes() {
@@ -50,6 +53,39 @@ fn a_word_that_double_quotes_cannot_hold_is_literal_in_powershell() {
     }
     for word in ["my app", "it's", r"C:\my work\", "a&b"] {
         assert!(!powershell_only(word), "{word}");
+    }
+}
+
+#[test]
+fn a_pasted_word_is_the_same_word() {
+    for text in [
+        "",
+        "-ws",
+        "my app",
+        "it's $x",
+        "it\u{2019}s $x",
+        "a\u{201d}; b",
+        r"C:\my work\",
+        r"C:\%NAME%\",
+    ] {
+        for windows in [false, true] {
+            assert_eq!(pasted_words(&word_for(text, windows), windows), [text]);
+            assert_eq!(
+                pasted_words(&workspace_flag(text, windows), windows),
+                [format!("--workspace={text}")]
+            );
+        }
+    }
+}
+
+#[test]
+fn only_windows_names_the_shell_of_a_word() {
+    for (text, windows, expected) in [
+        ("%NAME%", true, " in PowerShell"),
+        ("%NAME%", false, ""),
+        ("my app", true, ""),
+    ] {
+        assert_eq!(shell_note(&["plain", text], windows), expected, "{text}");
     }
 }
 

@@ -3,7 +3,7 @@ use dx_plan::args::QualityRequest;
 use dx_plan::plan::quality;
 
 use dx_plan::plan::shell_quote;
-use dx_process_core::shell::host_word;
+use dx_process_core::shell::{shell_note, workspace_flag};
 
 pub const EVIDENCE_GAP_NEXT: &str =
     "next: fix the test or coverage problem reported above and run the command again.";
@@ -79,9 +79,7 @@ fn echoed(options: &[String]) -> (Vec<String>, bool) {
     (words, changed)
 }
 
-#[inline]
-#[must_use]
-pub fn command_line(request: &QualityRequest, apply: bool) -> String {
+fn command_line(request: &QualityRequest, apply: bool, windows: bool) -> String {
     let command = match request.origin.as_ref() {
         Some(origin) => origin.command,
         None => request.command,
@@ -91,8 +89,7 @@ pub fn command_line(request: &QualityRequest, apply: bool) -> String {
         words.push("--apply".to_owned());
     }
     if let Some(workspace) = request.workspace.as_ref() {
-        words.push("--workspace".to_owned());
-        words.push(host_word(workspace));
+        words.push(workspace_flag(workspace, windows));
     }
     for option in echoed(&request.bazel_startup_options).0 {
         words.push(shell_quote(&format!("--bazel-startup-option={option}")));
@@ -123,9 +120,14 @@ pub fn omitted_options(request: &QualityRequest) -> bool {
 #[inline]
 #[must_use]
 pub fn apply_hint(request: &QualityRequest, files: usize) -> String {
+    apply_hint_for(request, files, cfg!(windows))
+}
+
+fn apply_hint_for(request: &QualityRequest, files: usize, windows: bool) -> String {
     let mut line = format!(
-        "{files} file(s) need changes. Apply them with: {}",
-        command_line(request, true)
+        "{files} file(s) need changes. Apply them{} with: {}",
+        shell_note(request.workspace.as_deref().as_slice(), windows),
+        command_line(request, true, windows)
     );
     if omitted_options(request) {
         line.push_str(" (add your credential options again)");
@@ -136,7 +138,15 @@ pub fn apply_hint(request: &QualityRequest, files: usize) -> String {
 #[inline]
 #[must_use]
 pub fn rerun_hint(request: &QualityRequest, action: &str) -> String {
-    let mut line = format!("next: {action}, then run: {}", command_line(request, false));
+    rerun_hint_for(request, action, cfg!(windows))
+}
+
+fn rerun_hint_for(request: &QualityRequest, action: &str, windows: bool) -> String {
+    let mut line = format!(
+        "next: {action}, then run{}: {}",
+        shell_note(request.workspace.as_deref().as_slice(), windows),
+        command_line(request, false, windows)
+    );
     if omitted_options(request) {
         line.push_str(" (add your credential options again)");
     }
@@ -180,17 +190,30 @@ mod tests {
 
     #[test]
     fn apply_command_keeps_workspace_scope_and_configuration() {
-        let workspace = host_word("/repo dir/it's");
-        assert_eq!(
-            command_line(&request(), true),
-            format!("dx lint --apply --workspace {workspace} //a:one '//b c:d' -- --config=ci")
-        );
-        assert_eq!(
-            apply_hint(&request(), 2),
-            format!(
-                "2 file(s) need changes. Apply them with: dx lint --apply --workspace {workspace} //a:one '//b c:d' -- --config=ci"
-            )
-        );
+        for (workspace, windows, shell, shown) in [
+            ("/repo dir/it's", false, "", r"'/repo dir/it'\''s'"),
+            ("/repo dir/it's", true, "", "\"/repo dir/it's\""),
+            ("/%NAME%", true, " in PowerShell", "'/%NAME%'"),
+            ("-ws", false, "", "-ws"),
+        ] {
+            let mut scoped = request();
+            scoped.workspace = Some(workspace.to_owned());
+            let rest = format!("--workspace={shown} //a:one '//b c:d' -- --config=ci");
+            assert_eq!(
+                apply_hint_for(&scoped, 2, windows),
+                format!("2 file(s) need changes. Apply them{shell} with: dx lint --apply {rest}")
+            );
+            assert_eq!(
+                rerun_hint_for(&scoped, "fix it", windows),
+                format!("next: fix it, then run{shell}: dx lint {rest}")
+            );
+            let words = cli::pasted_words(&command_line(&scoped, true, windows), windows);
+            let words: Vec<&str> = words.iter().map(String::as_str).collect();
+            let again = request_of(&words[1..]);
+            assert_eq!(again.workspace, scoped.workspace);
+            assert_eq!(again.targets, scoped.targets);
+            assert_eq!(again.bazel_options, scoped.bazel_options);
+        }
     }
 
     fn umbrella(command: Command, targets: &[&str]) -> QualityRequest {
@@ -206,7 +229,7 @@ mod tests {
     fn umbrella_hints_name_the_umbrella_command_and_user_scope() {
         let patterns = umbrella(Command::Check, &["//a/..."]);
         assert_eq!(
-            command_line(&patterns, true),
+            command_line(&patterns, true, false),
             "dx check --apply //a/... -- --config=ci"
         );
         assert_eq!(
@@ -232,7 +255,7 @@ mod tests {
             "--remote_header=Authorization=Bearer abc".to_owned(),
             "--config=ci".to_owned(),
         ];
-        let line = command_line(&secret, true);
+        let line = command_line(&secret, true, false);
         assert!(!line.contains("abc") && !line.contains("Bearer"), "{line}");
         assert!(line.ends_with("-- --config=ci"), "{line}");
         assert!(apply_hint(&secret, 1).ends_with("(add your credential options again)"));
@@ -293,10 +316,10 @@ mod tests {
             "//pkg:extra",
         ]);
         assert!(
-            command_line(&secret, false)
+            command_line(&secret, false, false)
                 .ends_with("-- --keep_going --config=ci --define version=1.2 //pkg:extra"),
             "{}",
-            command_line(&secret, false)
+            command_line(&secret, false, false)
         );
         assert!(omitted_options(&secret));
     }

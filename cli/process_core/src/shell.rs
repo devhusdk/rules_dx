@@ -48,11 +48,28 @@ pub fn windows_word(word: &str) -> String {
 
 #[inline]
 #[must_use]
-pub fn host_word(text: &str) -> String {
-    if cfg!(windows) {
+pub fn word_for(text: &str, windows: bool) -> String {
+    if windows {
         windows_word(text)
     } else {
         word(text)
+    }
+}
+
+// Why: clap takes a separate value that starts with a dash for another flag.
+#[inline]
+#[must_use]
+pub fn workspace_flag(workspace: &str, windows: bool) -> String {
+    format!("--workspace={}", word_for(workspace, windows))
+}
+
+#[inline]
+#[must_use]
+pub fn shell_note(words: &[&str], windows: bool) -> &'static str {
+    if windows && words.iter().any(|text| powershell_only(text)) {
+        " in PowerShell"
+    } else {
+        ""
     }
 }
 

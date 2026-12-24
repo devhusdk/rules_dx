@@ -72,7 +72,7 @@ When every file is current, `dx init` asks nothing and prints the [check](#outpu
 
 One optional directory, relative to the workspace. It defaults to the current directory. Init creates it when it is missing. Bazel labels and patterns are not scopes. A second directory is a usage error.
 
-The module name is the directory name, lowercased, with every run of other characters folded to `_`. For the current directory it is `my_project`. An absolute path, a `..` segment, a name with `%`, `$` or a backtick, or a name with no letter `a` to `z` fails before any file is written.
+The module name is the directory name, lowercased, with every run of other characters folded to `_`. For the current directory it is `my_project`. An absolute path, a `..` segment, a name with `%`, `$` or a backtick, or a name with no letter `a` to `z` fails before any file is written. To set up a directory whose name fails, run `dx init` inside it.
 
 ## New and existing trees
 

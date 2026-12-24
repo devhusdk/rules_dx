@@ -33,10 +33,9 @@ use dx_error::{DxError, Location};
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_module_bazel::{MODULE_BAZEL, ModuleFile};
 use dx_plan::args::Ci;
-use dx_plan::plan::shell_quote;
 use dx_process::operational_code;
 use dx_process::root_lock::ROOT_LOCK;
-use dx_process_core::shell::{host_word, powershell_only, windows_word};
+use dx_process_core::shell::{shell_note, word_for, workspace_flag};
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -70,14 +69,17 @@ impl Target {
     }
 
     fn apply_command(&self) -> String {
-        self.apply_command_in(host_word)
+        self.apply_command_for(cfg!(windows))
     }
 
-    fn apply_command_in(&self, quoted: fn(&str) -> String) -> String {
+    fn apply_command_for(&self, windows: bool) -> String {
         let mut command = "dx init".to_owned();
         if !self.dir.is_empty() {
             command.push(' ');
-            command.push_str(&quoted(&self.dir));
+            if self.dir.starts_with('-') {
+                command.push_str("./");
+            }
+            command.push_str(&word_for(&self.dir, windows));
         }
         command.push_str(" --apply");
         if let Some(ci) = self.ci {
@@ -93,8 +95,7 @@ impl Target {
     }
 
     fn full_command(&self, invocation: &Invocation, windows: bool) -> String {
-        let quoted = if windows { windows_word } else { shell_quote };
-        let mut command = self.apply_command_in(quoted);
+        let mut command = self.apply_command_for(windows);
         for id in &invocation.accept_license {
             command.push_str(" --accept-license=");
             command.push_str(id);
@@ -103,19 +104,15 @@ impl Target {
             command.push_str(" --no-generate");
         }
         if let Some(ref workspace) = invocation.workspace {
-            command.push_str(" --workspace=");
-            command.push_str(&quoted(workspace));
+            command.push(' ');
+            command.push_str(&workspace_flag(workspace, windows));
         }
         command
     }
 
     fn same_command(&self, invocation: &Invocation, windows: bool) -> String {
-        let mut words = invocation.workspace.iter().chain([&self.dir]);
-        let shell = if windows && words.any(|word| powershell_only(word)) {
-            " in PowerShell"
-        } else {
-            ""
-        };
+        let workspace = invocation.workspace.as_deref().unwrap_or_default();
+        let shell = shell_note(&[workspace, &self.dir], windows);
         format!(
             "The same without questions{shell}:\n  {}\n",
             self.full_command(invocation, windows)
@@ -771,8 +768,9 @@ mod tests {
     use dx_error::{DxError, ErrorKind, Location};
     use dx_process::pre_exec_code;
     use dx_process::root_lock::ROOT_LOCK;
+    use dx_process_core::shell::word_for;
     use dx_testing::cli::next_steps as next_lines;
-    use dx_testing::cli::{dx_notes, stderr_diagnostics};
+    use dx_testing::cli::{dx_notes, pasted_words, stderr_diagnostics};
     use dx_worktree::setup;
     use std::fs;
     use std::path::Path;
@@ -1479,7 +1477,7 @@ mod tests {
             Some(
                 format!(
                     "run `dx init {} --apply` to create them",
-                    dx_process_core::shell::host_word("nested/Demo App")
+                    word_for("nested/Demo App", cfg!(windows))
                 )
                 .as_str()
             ),
@@ -1551,6 +1549,33 @@ mod tests {
             ),
         ] {
             assert_eq!(target.full_command(&chosen, windows), expected);
+        }
+    }
+
+    #[test]
+    fn the_shown_command_parses_to_the_same_choices() {
+        let scratch = dx_test_scratch::tempdir("dx-init-parsed-");
+        for (dir, workspace) in [
+            ("./-foo", "-ws"),
+            ("./-my app", "my repo"),
+            ("it's/-foo", "$(x)"),
+            ("a&b", "%NAME%"),
+        ] {
+            let mut chosen =
+                invocation(&["init", dir, "--apply", "--agents=claude", "--ci=github"]);
+            chosen.workspace = Some(workspace.to_owned());
+            let target = Target::resolve(&chosen, scratch.path()).expect("target");
+            for windows in [false, true] {
+                let shown = target.full_command(&chosen, windows);
+                let words = pasted_words(&shown, windows);
+                let words: Vec<&str> = words.iter().map(String::as_str).collect();
+                let again = invocation(&words[1..]);
+                assert_eq!(again.targets, [dir], "{shown}");
+                assert_eq!(again.workspace, chosen.workspace, "{shown}");
+                assert_eq!(again.agents, chosen.agents, "{shown}");
+                assert_eq!(again.ci, chosen.ci, "{shown}");
+                assert!(again.apply, "{shown}");
+            }
         }
     }
 

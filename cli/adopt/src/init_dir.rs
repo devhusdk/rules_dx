@@ -26,7 +26,7 @@ fn segment_reason(segment: &str) -> Option<String> {
     }
     if segment.contains(['%', '$', '`']) {
         return Some(
-            "directories never contain '%', '$' or '`' (a shell expands them in a pasted command)"
+            "directories never contain '%', '$' or '`' (a shell expands them in a pasted command); rename it, or run `dx init` inside it"
                 .to_owned(),
         );
     }
@@ -235,7 +235,7 @@ mod tests {
             assert_eq!(
                 validate_init_dir(name).expect_err(name).to_string(),
                 format!(
-                    "invalid directory for dx init: {name:?}: directories never contain '%', '$' or '`' (a shell expands them in a pasted command)"
+                    "invalid directory for dx init: {name:?}: directories never contain '%', '$' or '`' (a shell expands them in a pasted command); rename it, or run `dx init` inside it"
                 )
             );
         }

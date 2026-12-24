@@ -26,7 +26,7 @@ def _dx_ldmd2_impl(ctx):
 
 dx_ldmd2 = rule(
     implementation = _dx_ldmd2_impl,
-    doc = "Runs the pinned ldmd2 with the runtime closure directory as LD_LIBRARY_PATH.",
+    doc = "Runs the pinned ldmd2, which writes no working directory into debug info, with the runtime closure directory as LD_LIBRARY_PATH.",
     executable = True,
     attrs = dict({
         "compiler": attr.label(allow_single_file = True, mandatory = True, doc = "The ldmd2 executable."),

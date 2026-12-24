@@ -171,8 +171,6 @@ rebuilt_identical_test(
     name = "d_compile_rebuilt_identical_test",
     size = "small",
     compiles = ["Dcompile"],
-    intermittent = {"Dcompile:/libdparse.a": "LDC keeps the addresses of the symbols it retains from one module of a library to the next, so it retains a string of a later module that gets such an address"},
-    pending = "#19942",
     target_compatible_with = D_COMPATIBLE_WITH + ["@platforms//os:linux"],
     targets = ["@dx_d_libdparse//:dparse"],
     tools = ["//d/tests/fixtures/d_app/diagnostics:ldc"],

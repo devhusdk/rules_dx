@@ -38,7 +38,6 @@ def _unix_cell(cell, linkopts, runtime):
         phobos = "lib/libphobos2-ldc.a",
         runtime = runtime,
         runtime_deps = [],
-        wrapper = True,
     )
 
 def _windows_cell(cell, lib, compiler_flags = [], data_globs = [], addon = None):
@@ -56,7 +55,6 @@ def _windows_cell(cell, lib, compiler_flags = [], data_globs = [], addon = None)
         phobos = lib + "/phobos2-ldc.lib",
         runtime = [],
         runtime_deps = ["//d/private/toolchain:msvc_iso_stdio"],
-        wrapper = False,
     )
 
 _LINUX_RUNTIME = ["gcc-12-base", "libgcc-s1", "zlib1g"]

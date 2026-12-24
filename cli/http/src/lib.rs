@@ -3,6 +3,7 @@ extern crate alloc;
 pub mod github;
 mod proxy;
 mod rewrites;
+mod ring_provider;
 
 #[cfg(test)]
 mod lib_tests;
@@ -22,7 +23,6 @@ use ureq::tls::{PemItem, RootCerts, TlsConfig, TlsProvider};
 use ureq::typestate::WithBody;
 
 use proxy::Proxies;
-use rustls::crypto::ring;
 use std::env;
 use std::fs;
 use std::thread;
@@ -393,7 +393,7 @@ impl Client {
         let proxies = Proxies::from_env(&env);
         let tls = TlsConfig::builder()
             .provider(TlsProvider::Rustls)
-            .unversioned_rustls_crypto_provider(Arc::new(ring::default_provider()))
+            .unversioned_rustls_crypto_provider(Arc::new(ring_provider::provider()))
             .root_certs(root_certs(&env)?)
             .build();
         let agent = ureq::Agent::config_builder()

@@ -1,4 +1,6 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@dx_crates//dx_http:data.bzl", http_crate_deps = "all_crate_deps")
+load("@dx_crates//dx_shim:data.bzl", shim_crate_deps = "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//core:failure_test.bzl", "failure_test")
@@ -16,6 +18,7 @@ load(":defs_tests.bzl", "rust_compile_data_tests", "rust_wrapper_registry_tests"
 load(":dep_srcs_tests.bzl", "crate_exports_macros_test", "dep_srcs_inputs_test", "diagnostics_dep_srcs_test", "rustc_check_dep_srcs_test")
 load(":identity_subject.bzl", "toolchain_identity_subject")
 load(":linkopts_tests.bzl", "linkopts_tests")
+load(":member_crates.bzl", "member_crate")
 load(":musl_toolchain_tests.bzl", "musl_toolchain_tests")
 load(":path_mapping_tests.bzl", "path_mapping_unmapped_test")
 load(":proc_macro_exec_tests.bzl", "proc_macro_exec_tests")
@@ -43,6 +46,7 @@ real_source_target(
         "dep_srcs_tests.bzl",
         "identity_subject.bzl",
         "linkopts_tests.bzl",
+        "member_crates.bzl",
         "musl_toolchain_tests.bzl",
         "path_mapping_tests.bzl",
         "proc_macro_exec_tests.bzl",
@@ -79,7 +83,10 @@ ide_acquisition_test(
 raw_build_script_coverage_env_test(
     name = "crate_build_script_coverage_env_test",
     size = "small",
-    target_under_test = "@dx_crates//anyhow-1.0.104",
+    target_under_test = member_crate(
+        shim_crate_deps(normal = True),
+        "serde_json",
+    ),
 )
 
 raw_build_script_coverage_env_test(
@@ -256,28 +263,40 @@ crate_exports_macros_test(
     name = "crate_exports_macros_test",
     size = "small",
     exports_macros = True,
-    target_under_test = "@dx_crates//anyhow-1.0.104",
+    target_under_test = member_crate(
+        shim_crate_deps(normal = True),
+        "serde_json",
+    ),
 )
 
 crate_exports_macros_test(
     name = "crate_no_exported_macros_test",
     size = "small",
     exports_macros = False,
-    target_under_test = "@dx_crates//aho-corasick-1.1.5",
+    target_under_test = member_crate(
+        shim_crate_deps(normal = True),
+        "semver",
+    ),
 )
 
 crate_directories_test(
     name = "crate_directories_test",
     size = "small",
     input = "tests",
-    target_under_test = "@dx_crates//anyhow-1.0.104",
+    target_under_test = member_crate(
+        shim_crate_deps(normal = True),
+        "serde_json",
+    ),
 )
 
 crate_directories_test(
     name = "crate_license_texts_test",
     size = "small",
     input = "src/polyfill/once_cell/LICENSE-MIT",
-    target_under_test = "@dx_crates//ring-0.17.14",
+    target_under_test = member_crate(
+        http_crate_deps(normal = True),
+        "ring",
+    ),
 )
 
 dep_srcs_inputs_test(

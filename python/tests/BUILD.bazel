@@ -12,7 +12,7 @@ load("//python/private:defs.bzl", "python_main", "python_main_rejection", "pytho
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":dep_group_tests.bzl", "dep_group_tests")
+load(":dep_group_tests.bzl", "dep_group_tests", "hub_install_dirs_test")
 load(":exec_python_version_tests.bzl", "exec_python_version_test", "exec_tool", "python_version_probe")
 load(":exec_tools_tests.bzl", "py_exec_tools_toolchain_test", "resolved_py_exec_tools_toolchain")
 load(":fuzz_gate_tests.bzl", "python_fuzz_gate_tests")
@@ -31,6 +31,15 @@ package(default_visibility = ["//:__subpackages__"])
 dep_group_tests(
     name = "dep_group_unknown_test",
     target = "@dx_pypi_sdist//dep_group:_unknown_group",
+)
+
+hub_install_dirs_test(
+    name = "hub_install_dirs_test",
+    hub = "@dx_pypi_fixtures",
+    packages = [
+        "click",
+        "pytest_benchmark",
+    ],
 )
 
 python_test(

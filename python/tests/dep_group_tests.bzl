@@ -60,3 +60,25 @@ def dep_group_reset_test(name, target, file):
         reference = target,
         target_under_test = target,
     )
+
+def _install_dirs_impl(ctx):
+    env = analysistest.begin(ctx)
+    paths = [f.path for f in analysistest.target_under_test(env)[DefaultInfo].files.to_list()]
+    for package in ctx.attr.packages:
+        asserts.true(env, any(["__%s__" % package in path for path in paths]), "no install tree of %s in %s" % (package, paths))
+    return analysistest.end(env)
+
+_install_dirs_test = analysistest.make(
+    _install_dirs_impl,
+    attrs = {"packages": attr.string_list(mandatory = True)},
+)
+
+def hub_install_dirs_test(name, hub, packages):
+    """Asserts that the hub gives the install trees of packages, which different dep_groups have, with no dep_group selected."""
+    _install_dirs_test(
+        name = name,
+        size = "small",
+        testonly = True,
+        packages = packages,
+        target_under_test = hub + "//:install_dirs",
+    )

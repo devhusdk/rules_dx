@@ -3307,7 +3307,7 @@ npm.npm_translate_lock(
     name = "dx_npm_tools",
     patches = {
         "gplint": ["//patches/gplint:lint_files_in_order.patch"],
-        "stylelint": ["//patches/stylelint:fallback_dirs.patch"],
+        "stylelint": ["//patches/stylelint:bundled_packages.patch"],
         "typedoc": ["//patches/typedoc:relative_symbol_paths.patch"],
     },
     pnpm_lock = "//javascript/private/quality:pnpm-lock.yaml",

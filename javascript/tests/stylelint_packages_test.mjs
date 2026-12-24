@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tool = path.join(here, "../private/quality/bin/stylelint.mjs");
@@ -103,3 +104,43 @@ for (const missing of [
 		);
 	});
 }
+
+test("a package installed above a fallback directory is not found", async () => {
+	const lookup = createRequire(tool).resolve(
+		"stylelint/lib/utils/getModulePath.mjs",
+	);
+	const { default: getModulePath, setFallbackDirs } = await import(
+		pathToFileURL(lookup).href
+	);
+	const root = fs.mkdtempSync(path.join(process.env.TEST_TMPDIR, "above-"));
+	const bundled = path.join(root, "home", "bundled");
+	const config = path.join(root, "config");
+	fs.mkdirSync(config);
+	const install = (dir, name) => {
+		const home = path.join(dir, "node_modules", name);
+		fs.mkdirSync(home, { recursive: true });
+		fs.writeFileSync(
+			path.join(home, "package.json"),
+			JSON.stringify({ main: "index.json", name, version: "1.0.0" }),
+		);
+		fs.writeFileSync(path.join(home, "index.json"), "{}");
+	};
+	for (const name of ["stylelint-config-in", "@scope/in"]) {
+		install(bundled, name);
+	}
+	for (const name of ["stylelint-config-stray", "@scope/stray"]) {
+		install(path.dirname(bundled), name);
+	}
+	setFallbackDirs([bundled]);
+	for (const name of ["stylelint-config-in", "@scope/in"]) {
+		assert.equal(
+			path.basename(path.dirname(getModulePath(config, name, config))),
+			path.basename(name),
+		);
+	}
+	for (const name of ["stylelint-config-stray", "@scope/stray"]) {
+		assert.throws(() => getModulePath(config, name, config), {
+			message: new RegExp(`^Could not find "${name}"`, "u"),
+		});
+	}
+});

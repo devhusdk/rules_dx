@@ -60,24 +60,20 @@ var ccKinds = map[string]rule.KindInfo{
 	CudaBinaryKind: common.LibraryKindInfo(),
 }
 
-const archsDirective = "dx_cuda_gpu_archs"
-
-var defaultCudaArchs = []string{"sm_89"}
-
 func configureCuda(c *config.Config, rel string, f *rule.File, rep common.Reporter) {
 	if f == nil {
 		return
 	}
 	for _, d := range f.Directives {
-		if d.Key != archsDirective {
+		if d.Key != common.CudaArchsDirective {
 			continue
 		}
 		archs := strings.Fields(d.Value)
 		if len(archs) == 0 {
-			rep.Fail(common.InPackage(rel), "cc: %s: # gazelle:%s needs at least one arch", rel, archsDirective)
+			rep.Fail(common.InPackage(rel), "cc: %s: # gazelle:%s needs at least one arch", rel, common.CudaArchsDirective)
 			continue
 		}
-		c.Exts[archsDirective] = archs
+		c.Exts[common.CudaArchsDirective] = archs
 	}
 }
 
@@ -116,7 +112,7 @@ func NewLanguage() language.Language {
 			QtBinaryKind:   "@rules_dx//qt:defs.bzl",
 		},
 		IndexKinds:     []string{CudaKind, QtLibraryKind},
-		Directives:     []string{archsDirective},
+		Directives:     []string{common.CudaArchsDirective},
 		ConfigureExt:   configureCuda,
 		ImportAttr:     "hdrs",
 		Identity:       HeaderIdentity,
@@ -248,7 +244,7 @@ func generateCc(args language.GenerateArgs, kinds map[string]rule.KindInfo, pars
 		},
 		Binaries: &common.BinarySpec{
 			AltKinds:  []string{QtBinaryKind},
-			Generated: generatedAndroidAttr,
+			Generated: common.GeneratedAndroidAttr,
 			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, content []byte, _ common.ParsedSource) error {
 				one := map[string][]byte{src: content}
 				standard := []string{"core"}

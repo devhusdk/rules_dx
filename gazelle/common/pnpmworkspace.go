@@ -36,7 +36,7 @@ func DropPackageWithoutManifest(args language.GenerateArgs, kinds map[string]rul
 	}
 	srcs := existing.AttrStrings("srcs")
 	entries := NewEntries(args, kinds)
-	if slices.Contains(srcs, npmManifestFile) && !slices.ContainsFunc(srcs, func(src string) bool {
+	if entries.Unedited(existing) && slices.Contains(srcs, npmManifestFile) && !slices.ContainsFunc(srcs, func(src string) bool {
 		return !entries.Gone(src) && (entries.classify(src) != LabelEntry || entries.generated(src))
 	}) {
 		result.Empty = append(result.Empty, rule.NewRule(kind, name))

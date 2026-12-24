@@ -38,6 +38,7 @@ go_library(
         "buildsnapshot.go",
         "classlang.go",
         "computed.go",
+        "cuda.go",
         "deps.go",
         "directive.go",
         "dirs.go",

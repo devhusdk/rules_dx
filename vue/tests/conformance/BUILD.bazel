@@ -2,7 +2,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript:defs.bzl", "javascript_library")
 
 # gazelle:ignore
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test")
 load("//vue:defs.bzl", "vue_library", "vue_test")
 
 package(
@@ -60,6 +60,13 @@ vue_test(
     node_modules = "//:node_modules",
     package_json = "//:package_json",
     tags = ["manual"],
+)
+
+dx_coverage_test(
+    name = "component_coverage_test",
+    size = "small",
+    covered_source = "conformance/HelloWorld.vue",
+    subject = ":pass_subject_test",
 )
 
 dx_conformance_suite(

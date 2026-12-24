@@ -145,7 +145,7 @@ impl HttpFetch {
     fn new(config: Option<&Path>) -> Self {
         Self(
             dx_http::Client::for_downloads(http_settings(), config)
-                .map(|client| client.with_github_token(dx_process::github_token())),
+                .map(|client| client.with_github_token(dx_process::github_token)),
         )
     }
 }

@@ -52,7 +52,7 @@ func NewLanguage() language.Language {
 			r.SetSortedAttrs([]string{"deps"})
 			r.SetAttr("srcs", newCompileOrder(sources))
 			if comments := r.AttrComments("srcs"); comments != nil {
-				comments.Before = append(comments.Before, bzl.Comment{Token: "# do not sort: F# compile order, dependencies first"})
+				comments.Before = append(comments.Before, bzl.Comment{Token: common.CompileOrderComment})
 			}
 			return r
 		},

@@ -220,10 +220,9 @@ func TestMergeStale(t *testing.T) {
 		t.Errorf("nil file stale = %v", got.Empty)
 	}
 	f := rule.EmptyFile("BUILD.bazel", "pkg")
-	f.Rules = append(f.Rules,
-		rule.NewRule(libraryKind, "old"),
-		rule.NewRule("filegroup", "keep"),
-	)
+	rule.NewRule(libraryKind, "old").Insert(f)
+	rule.NewRule("filegroup", "keep").Insert(f)
+	f.Sync()
 	kept := rule.NewRule(libraryKind, "demo")
 	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}})
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {

@@ -145,7 +145,7 @@ def go_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
         tags = tags,
         visibility = visibility,
         binary_kwargs = {"srcs": srcs},
-        runner_kwargs = {"src": Label("//go/private:bench_run")},
+        runner_kwargs = {"src": Label("//go/private/bench:bench_run")},
         pass_binary = True,
         argv = ["-test.bench=.", "-test.run=^$$", "-test.benchmem", "-test.count=1"],
     )

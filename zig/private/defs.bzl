@@ -9,8 +9,8 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "single_target")
-load("//tools/coverage/kcov:kcov.bzl", "KCOV_UPSTREAM_SETTINGS", "dx_kcov_attrs", "dx_kcov_test_coverage", "kcov_upstream_settings")
-load("//tools/coverage/sancov:sancov.bzl", "dx_sancov_attrs", "dx_sancov_test_coverage")
+load("//tools/coverage/kcov:kcov.bzl", "KCOV_UPSTREAM_SETTINGS", "dx_kcov_attrs", "dx_kcov_test_coverage", "dx_kcov_tools", "kcov_upstream_settings")
+load("//tools/coverage/sancov:sancov.bzl", "dx_sancov_attrs", "dx_sancov_test_coverage", "dx_sancov_tools")
 load(":mode.bzl", "ZigOptsInfo", "ZigReleaseFastInfo", "zig_opts_aspect")
 
 visibility(["//zig", "//zig/tests"])
@@ -113,6 +113,7 @@ _zig_forward_test = dx_executable_forward_rule(
         upstream_aspects = [zig_opts_aspect],
         validate = _validate_release_fast,
         coverage_providers = _zig_test_coverage,
+        coverage_tools = dx_kcov_tools() | dx_sancov_tools(),
     ),
 )
 
@@ -218,6 +219,6 @@ def zig_bench(name, *, srcs = None, main = None, visibility = None, tags = None,
         tags = tags,
         visibility = visibility,
         binary_kwargs = {"main": main, "srcs": srcs},
-        runner_kwargs = {"src": Label("//zig/private:bench_run")},
+        runner_kwargs = {"src": Label("//zig/private/bench:bench_run")},
         pass_binary = True,
     )

@@ -85,7 +85,7 @@ diff --git a/zig/settings/BUILD.bazel b/zig/settings/BUILD.bazel
 -    build_setting_default = "auto",
 -    values = MODE_VALUES,
 -    visibility = ["//zig/config/mode:__pkg__"],
-+    actual = "@@//zig/private/toolchain:mode",
++    actual = "@rules_dx//zig/private/toolchain:mode",
 +    visibility = ["//visibility:public"],
  )
  
@@ -100,7 +100,7 @@ diff --git a/zig/settings/BUILD.bazel b/zig/settings/BUILD.bazel
 -    build_setting_default = "compilation_mode",
 -    values = AUTO_MODE_VALUES,
 -    visibility = ["//zig/config/mode:__pkg__"],
-+    actual = "@@//zig/private/toolchain:auto_mode",
++    actual = "@rules_dx//zig/private/toolchain:auto_mode",
 +    visibility = ["//visibility:public"],
  )
  

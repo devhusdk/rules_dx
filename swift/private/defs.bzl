@@ -11,7 +11,7 @@ load("@rules_swift//swift:swift_test.bzl", _swift_test = "swift_test")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_lib", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_reset_transition")
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test", "native_test_rule")
 load("//core:platform.bzl", "platforms_transition")
 load("//core:platform_key.bzl", "on_os")
@@ -143,6 +143,7 @@ _swift_forward_test = dx_executable_forward_rule(
         extra_providers = _swift_profile_tools,
         upstream_cfg = swift_platforms_transition,
         coverage_providers = _swift_test_coverage,
+        coverage_tools = dx_native_coverage_tools(),
         toolchains = dx_native_coverage_toolchains() + binary_check_toolchains(),
         cfg = dx_msvc_crt_reset_transition,
         sibling_files = dx_runtime_dlls,

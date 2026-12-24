@@ -107,12 +107,18 @@ fn init_in_an_empty_dir() {
         "security.toml",
         "license.toml",
         "ruff.toml",
-        "biome.json",
         "rustfmt.toml",
         "eslint.config.js",
     ] {
         assert!(!root.join(file).exists(), "init wrote {file}");
     }
+    assert!(root.join("biome.json").is_file(), "init writes JSON files");
+    assert!(
+        read(&root.join(".gitignore"))
+            .lines()
+            .any(|line| line == "/biome.json"),
+        "git ignores the biome.json that dx made"
+    );
     assert!(
         read(&root.join(".bazelversion")).starts_with("devhusdk/"),
         "a fresh consumer pins the patched Bazel"

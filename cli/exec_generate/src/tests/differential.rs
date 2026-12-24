@@ -1,11 +1,15 @@
 use super::*;
 use core::cell::Cell;
+use core::iter::repeat_n;
 use dx_testing::Seeded;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 const SEEDS: usize = 3;
 const EDIT_KINDS: usize = 24;
+
+// Why: with this deal one run adds a proto directory while proto is ignored.
+const DEAL: u64 = 13;
 
 // Why: these edits undo themselves or build on their first change, so their second time is a case of its own.
 const TWICE: &[usize] = &[0, 7, 8, 17, 18, 19, 21];
@@ -465,15 +469,21 @@ impl World {
 }
 
 fn deck(seed: usize, rng: &mut Seeded) -> Vec<usize> {
-    let mut left: Vec<usize> = (0..EDIT_KINDS)
-        .chain(TWICE.iter().copied())
-        .filter(|kind| kind % SEEDS == seed % SEEDS)
-        .collect();
-    let mut deck = Vec::with_capacity(left.len());
+    let dealt = shuffled((0..EDIT_KINDS).collect(), &mut Seeded::new(DEAL));
+    let kinds = dealt
+        .into_iter()
+        .skip(seed % SEEDS)
+        .step_by(SEEDS)
+        .flat_map(|kind| repeat_n(kind, 1 + usize::from(TWICE.contains(&kind))));
+    shuffled(kinds.collect(), rng)
+}
+
+fn shuffled(mut left: Vec<usize>, rng: &mut Seeded) -> Vec<usize> {
+    let mut mixed = Vec::with_capacity(left.len());
     while !left.is_empty() {
-        deck.push(left.swap_remove(rng.below(left.len())));
+        mixed.push(left.swap_remove(rng.below(left.len())));
     }
-    deck
+    mixed
 }
 
 fn put(root: &Path, rel: &str, text: &str) {

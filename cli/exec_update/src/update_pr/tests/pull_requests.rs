@@ -1111,6 +1111,51 @@ fn a_workflow_push_refusal_skips_the_group() {
 }
 
 #[test]
+fn a_failed_fetch_fails_its_group_before_the_push() {
+    let fx = fixture("[]");
+    let git = |args: &[&str]| dx_test_git::git_ok(&fx.work, &fx.work, args);
+    let origin = dx_path::posix(&fx.origin);
+    let missing = format!("{origin}-missing");
+    let _pushurl = git(&["config", "remote.origin.pushurl", &origin]);
+    let mut apply = editing(fx.work.clone(), None);
+    let mut step = |words: &[String]| {
+        let cargo = git(&["rev-parse", "--abbrev-ref", "HEAD"]).trim() == "dx-update/cargo";
+        let url = if cargo { &missing } else { &origin };
+        let _url = git(&["config", "remote.origin.url", url]);
+        apply(words)
+    };
+    let got = publish(
+        &fx.work,
+        &fx.tools,
+        &two_plans(),
+        &two_scope(),
+        &rules(),
+        &[],
+        &mut step,
+    )
+    .expect("publish");
+    let result = |branch: &str| {
+        &got.iter()
+            .find(|outcome| outcome.branch == branch)
+            .expect("outcome")
+            .result
+    };
+    let failure = result("dx-update/cargo").as_ref().expect_err("a failure");
+    assert!(
+        failure.message().contains("origin.git-missing"),
+        "{failure}"
+    );
+    let other = result("dx-update/github-actions").as_ref();
+    assert!(
+        other.is_ok_and(|text| text.starts_with("opened")),
+        "{other:?}"
+    );
+    assert_eq!(fx.created(), ["dx-update/github-actions"]);
+    let pushed = dx_test_git::git_ok(&fx.origin, &fx.origin, &["branch", "--list"]);
+    assert!(!pushed.contains("dx-update/cargo"), "{pushed}");
+}
+
+#[test]
 fn other_push_rejections_still_fail() {
     let fx = fixture_with_hook("[]", Some("denied by policy"));
     let mut step = editing(fx.work.clone(), None);

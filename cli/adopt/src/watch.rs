@@ -43,6 +43,8 @@ pub const WATCH_DEBOUNCE_MS: u64 = 200;
 
 const WATCH_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
+const WATCH_ROOT_CHECK: Duration = Duration::from_millis(500);
+
 const WATCH_SETTLE: Duration = Duration::from_millis(2 * WATCH_DEBOUNCE_MS);
 
 const WATCH_SETTLE_CAP: Duration = Duration::from_millis(10 * WATCH_DEBOUNCE_MS);
@@ -104,8 +106,9 @@ impl notify::Watcher for ChangeWatcher {
             if let Ok(ref found) = event
                 && !live
             {
-                live = ends_start(found, created.elapsed());
-                if !live {
+                let marker = is_start_marker(found);
+                live = marker || created.elapsed() >= WATCH_START_GRACE;
+                if !live || marker {
                     return;
                 }
             }
@@ -317,15 +320,22 @@ impl WatchSession {
 
     #[inline]
     pub fn wait(&self, timeout: Duration) -> Result<Vec<PathBuf>, AdoptError> {
+        self.wait_on(timeout, |limit| self.events.recv_timeout(limit))
+    }
+
+    fn wait_on(
+        &self,
+        timeout: Duration,
+        mut receive: impl FnMut(Duration) -> Result<DebounceEventResult, RecvTimeoutError>,
+    ) -> Result<Vec<PathBuf>, AdoptError> {
         let deadline = from_now(timeout);
         let mut paths = loop {
-            let received = self
-                .events
-                .recv_timeout(deadline.saturating_duration_since(Instant::now()));
+            let left = deadline.saturating_duration_since(Instant::now());
+            let received = receive(left.min(WATCH_ROOT_CHECK));
             self.check_root()?;
             let coalesced = match received {
                 Ok(batch) => self.coalesce(self.receive(batch)?),
-                Err(RecvTimeoutError::Timeout) => return Ok(Vec::new()),
+                Err(RecvTimeoutError::Timeout) => Vec::new(),
                 Err(error) => {
                     return Err(AdoptError::WatchFailed {
                         detail: error.to_string(),
@@ -343,7 +353,7 @@ impl WatchSession {
         let mut quiet = from_now(WATCH_SETTLE);
         loop {
             let left = quiet.min(cap).saturating_duration_since(Instant::now());
-            match self.events.recv_timeout(left) {
+            match receive(left) {
                 Ok(batch) => {
                     let more = self.coalesce(self.receive(batch)?);
                     if !more.is_empty() {
@@ -405,11 +415,6 @@ pub fn coalesce_watch_paths(roots: &[&Path], mut paths: Vec<PathBuf>) -> Vec<Pat
     paths.sort();
     paths.dedup();
     paths
-}
-
-// Why: the marker itself passes too, so that a wait checks for a root that was removed before it.
-fn ends_start(event: &notify::Event, waited: Duration) -> bool {
-    is_start_marker(event) || waited >= WATCH_START_GRACE
 }
 
 #[must_use]
@@ -631,20 +636,6 @@ mod tests {
             mountinfo,
             Path::new("/mnt/my\\040share/ws")
         ));
-    }
-
-    #[test]
-    fn the_start_marker_or_the_grace_ends_the_start() {
-        use notify::event::{CreateKind, EventKind, RemoveKind};
-        let event = |kind, path: &str| Event::new(kind).add_path(PathBuf::from(path));
-        let gone = event(EventKind::Remove(RemoveKind::Any), "/ws");
-        let marker = event(
-            EventKind::Create(CreateKind::File),
-            "/ws/.dx-watch-start-1-0",
-        );
-        assert!(!ends_start(&gone, Duration::ZERO));
-        assert!(ends_start(&gone, WATCH_START_GRACE));
-        assert!(ends_start(&marker, Duration::ZERO));
     }
 
     #[test]
@@ -903,22 +894,35 @@ mod tests {
 
     #[test]
     fn session_fails_once_its_root_is_removed() {
-        for force_poll in [false, true] {
+        for (force_poll, silent) in [(false, false), (false, true), (true, false)] {
+            let case = format!("polling {force_poll}, no event {silent}");
             let scratch = dx_test_scratch::tempdir("dx-watch-root-gone-");
             let root = scratch.path().join("ws");
             fs::create_dir_all(&root).expect("watch root");
             let session = WatchSession::start(&root, &[], force_poll).expect("session starts");
             fs::remove_dir_all(&root).expect("remove root");
-            let error = dx_test_wait::within(
-                "the wait on a removed root ending",
-                dx_test_wait::time_left(),
-                move || session.wait(Duration::from_secs(3600)),
-            )
-            .expect("the wait ends long before its timeout")
-            .expect_err("a removed root is an observer failure");
+            let mut received = false;
+            let error = session
+                .wait_on(Duration::from_secs(3600), |limit| {
+                    assert!(
+                        limit <= WATCH_ROOT_CHECK,
+                        "{case}: the wait blocks for {limit:?} without a check of its root"
+                    );
+                    assert!(
+                        !received,
+                        "{case}: the wait goes on after its root is removed"
+                    );
+                    received = true;
+                    if silent {
+                        Err(RecvTimeoutError::Timeout)
+                    } else {
+                        session.events.recv_timeout(limit)
+                    }
+                })
+                .expect_err("a removed root is an observer failure");
             assert!(
                 matches!(&error, AdoptError::WatchFailed { detail } if detail.contains("watch root removed")),
-                "polling {force_poll}: {error:?}"
+                "{case}: {error:?}"
             );
         }
     }

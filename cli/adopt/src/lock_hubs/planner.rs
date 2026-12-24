@@ -1,6 +1,6 @@
 use super::lookup::{hub_of, lock_of, manifest_of, refuse, refuse_at};
 use super::paths::{Excludes, dir_label, in_dir, root_label, root_match, skipped_dir};
-use super::tags::{build_script_cc_env_annotation, string, tag};
+use super::tags::{string, tag};
 use super::unlocked::{declares_dependency, package_json};
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
@@ -104,23 +104,20 @@ impl Planner<'_> {
         if covered {
             return Ok(());
         }
-        let tags = vec![
-            tag(
-                "from_cargo",
-                vec![
-                    ("name", string(&cargo.hub)),
-                    ("cargo_lock", string(&lock)),
-                    ("cargo_toml", string(&root_label(manifest_of("cargo")?))),
-                    ("incompatible_no_root_alias_targets", Arg::Bool(true)),
-                    ("incompatible_no_root_crate_data", Arg::Bool(true)),
-                    (
-                        "platform_triples",
-                        Arg::List(RUST_TRIPLES.map(str::to_owned).to_vec()),
-                    ),
-                ],
-            ),
-            build_script_cc_env_annotation(&self.repo),
-        ];
+        let tags = vec![tag(
+            "from_cargo",
+            vec![
+                ("name", string(&cargo.hub)),
+                ("cargo_lock", string(&lock)),
+                ("cargo_toml", string(&root_label(manifest_of("cargo")?))),
+                ("incompatible_no_root_alias_targets", Arg::Bool(true)),
+                ("incompatible_no_root_crate_data", Arg::Bool(true)),
+                (
+                    "platform_triples",
+                    Arg::List(RUST_TRIPLES.map(str::to_owned).to_vec()),
+                ),
+            ],
+        )];
         self.add(cargo, &tags, &[cargo.hub.as_str()])
     }
 

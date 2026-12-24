@@ -78,7 +78,6 @@ rust_library(
     ],
     crate_name = "dx_adopt",
     crate_root = "src/lib.rs",
-    rustc_env_files = ["//rust:build_script_cc_env_rustc_env"],
     visibility = VIS_CLI + [
         "//.devcontainer:__pkg__",
         "//core/modules:__pkg__",
@@ -262,7 +261,6 @@ rust_test(
         "DX_PYTHON": "$(rootpath //python:interpreter)",
         "DX_SHELLCHECK": "$(rootpath @dx_tools//:shellcheck)",
     },
-    rustc_env_files = ["//rust:build_script_cc_env_rustc_env"],
     visibility = VIS_CLI + [
         "//tools/ci:__pkg__",
         "//tools/docs/support_matrix:__pkg__",

@@ -17,7 +17,7 @@ This page fixes what a consumer writes to use rules_dx, and what rules_dx writes
 - A consumer has one `bazel_dep`: `rules_dx`. A rule-set user writes `bazel_dep(name = "rules_<lang>")` and needs no dx setup.
 - A consumer writes no override, `override_repo`, `inject_repo`, `register_toolchains` or `use_repo_rule` for a rules_dx language.
 - Every extension a consumer uses is in `@rules_dx//<lang>:extensions.bzl` or `@rules_dx//core:extensions.bzl`. No consumer names an upstream rule set.
-- `dx init` writes three kinds of tag: a dependency hub, the crate hub annotation and a license. A user writes any other tag to change a default.
+- `dx init` writes two kinds of tag: a dependency hub and a license. A user writes any other tag to change a default.
 
 ## Dependency hubs
 
@@ -28,32 +28,7 @@ This page fixes what a consumer writes to use rules_dx, and what rules_dx writes
 ## Crate hubs
 
 - `@rules_dx//rust:extensions.bzl` `cargo` is the rules_rs `crate` extension. A hub name is unique across modules, and its `use_repo` name is the hub name, because the hub's `defs.bzl` returns `@<hub>//` label strings.
-- A consumer hub that builds crates with a `build.rs` that calls `cc` adds one annotation next to its `cargo.from_cargo` tag:
-
-```starlark
-cargo.annotation(
-    build_script_env = {
-        "AR_aarch64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
-        "AR_x86_64_pc_windows_msvc": "$(DX_BS_MSVC_LIB)",
-        "CC_PREFER_CLANG_CL_OVER_MSVC": "$(DX_BS_CC_PREFER_CLANG_CL_OVER_MSVC)",
-        "CFLAGS": "$(DX_BS_CFLAGS)",
-        "CXXFLAGS": "$(DX_BS_CXXFLAGS)",
-        "HOST_AR": "$(DX_BS_HOST_AR)",
-        "HOST_CC": "$(DX_BS_HOST_CC)",
-        "HOST_CFLAGS": "$(DX_BS_HOST_CFLAGS)",
-        "HOST_CXX": "$(DX_BS_HOST_CXX)",
-        "HOST_CXXFLAGS": "$(DX_BS_HOST_CXXFLAGS)",
-        "TARGET_AR": "$(DX_BS_TARGET_AR)",
-        "TARGET_CC": "$(DX_BS_TARGET_CC)",
-        "TARGET_CXX": "$(DX_BS_TARGET_CXX)",
-    },
-    build_script_toolchains = ["@rules_dx//rust:build_script_cc_env"],
-    crate = "*",
-)
-```
-
-- `dx init` writes it with every hub.
-- `CC_PREFER_CLANG_CL_OVER_MSVC` is `1` when the target cc tool is clang-cl for an MSVC triple, and empty otherwise. cc-rs then looks for `clang-cl.exe` rather than `cl.exe`, so it does not give the hermetic clang-cl the `LIB`, `INCLUDE` and `PATH` of a Visual Studio installed on the host, or print that installation's `atlmfc` lib dir as a link search path, which the build script runner rejects.
+- A `build.rs` that calls `cc` gets the hermetic compilers from the rules_rust patches. No hub has an annotation for them.
 
 ## Patched dependencies
 

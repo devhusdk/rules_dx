@@ -1,0 +1,90 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//typescript:defs.bzl", "typescript_library")
+load("//typescript/private/quality:tsc_report.bzl", "tsc_report", "tsc_stdout_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+_TSCONFIG = {
+    "compilerOptions": {
+        "declaration": True,
+        "isolatedDeclarations": True,
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "strict": True,
+        "target": "ES2022",
+    },
+}
+
+typescript_library(
+    name = "port",
+    srcs = ["port.ts"],
+    declaration = True,
+    transpiler = "tsc",
+    tsconfig = _TSCONFIG,
+)
+
+typescript_library(
+    name = "half",
+    srcs = ["half.ts"],
+    declaration = True,
+    declaration_srcs = ["@dx_typescript_sources//:limit.d.ts"],
+    extends = "@dx_typescript_sources//:strict",
+    transpiler = "tsc",
+    tsconfig = {},
+)
+
+build_test(
+    name = "build_test",
+    size = "small",
+    targets = [
+        ":half",
+        ":port",
+    ],
+)
+
+typescript_library(
+    name = "wrong",
+    srcs = ["wrong.ts"],
+    declaration = True,
+    tags = ["manual"],
+    transpiler = "tsc",
+    tsconfig = _TSCONFIG,
+)
+
+[
+    tsc_report(
+        name = name + "_report",
+        kind = "stdout",
+        target = ":" + name,
+    )
+    for name in [
+        "half",
+        "port",
+        "wrong",
+    ]
+]
+
+[
+    tsc_stdout_test(
+        name = name + "_type_test",
+        diagnostics = diagnostics,
+        expected = "clean.stdout.expected",
+        report = ":" + name + "_report",
+    )
+    for name, diagnostics in {
+        "half": "",
+        "port": "",
+        "wrong": """wrong.ts(1,14): error TS2322: Type 'number' is not assignable to type 'string'.
+""",
+    }.items()
+]
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

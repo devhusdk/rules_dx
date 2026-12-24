@@ -1,0 +1,21 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:public"],
+)
+
+typescript_config(
+    name = "strict",
+    src = "strict.tsconfig.json",
+)
+
+write_file(
+    name = "limit",
+    out = "limit.d.ts",
+    content = [
+        "declare var limit: number;",
+        "",
+    ],
+)

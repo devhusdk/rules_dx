@@ -5,7 +5,10 @@ load("@rules_dx//julia:defs.bzl", "julia_library", "julia_standalone_binary")
 
 package(
     default_testonly = True,
-    default_visibility = ["//julia/tests/fixtures/hello:__pkg__"],
+    default_visibility = [
+        "//julia/tests:__pkg__",
+        "//julia/tests/fixtures/hello:__pkg__",
+    ],
 )
 
 julia_library(

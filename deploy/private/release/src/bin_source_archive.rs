@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use std::path::PathBuf;
 
 use dx_atomic_fs::path_io;

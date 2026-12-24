@@ -2192,6 +2192,24 @@ func TestCorpusLeavesFilesAHandWrittenTargetLists(t *testing.T) {
 	}
 }
 
+func TestCorpusLeavesFilesDxMade(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, ".gitignore", "/Cargo.toml.bak\n# dx:end\n# dx:begin\n/ruff.toml\n# dx:end\n/Cargo.toml\n")
+	fixture.Write(t, root, "BUILD.bazel", "")
+	fixture.Write(t, root, "Cargo.toml", "")
+	fixture.Write(t, root, "ruff.toml", "")
+	fixture.Write(t, root, "tool/ruff.toml", "")
+	plan := planCorpus(language.GenerateArgs{
+		Config:       &config.Config{RepoRoot: root},
+		Dir:          root,
+		OtherGen:     []*rule.Rule{rule.NewRule("filegroup", "files")},
+		RegularFiles: []string{"BUILD.bazel", "Cargo.toml", "ruff.toml", "tool/ruff.toml"},
+	})
+	if len(plan.gen) != 1 || !reflect.DeepEqual(plan.gen[0].AttrStrings("toml_srcs"), []string{"Cargo.toml", "tool/ruff.toml"}) {
+		t.Errorf("generated %v with errors %v, want one target without the root ruff.toml", plan.gen, plan.errs)
+	}
+}
+
 func TestCorpusLeavesFilesAnotherPackagesCorpusTargetLists(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "lang/BUILD.bazel", "")

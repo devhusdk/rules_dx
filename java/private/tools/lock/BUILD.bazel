@@ -41,6 +41,7 @@ lock_tool(
         "REPO": "//java/tests/fixtures/maven_lock:maven/com/example/lib/2.0/lib-2.0.pom",
     },
     deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",
     ],

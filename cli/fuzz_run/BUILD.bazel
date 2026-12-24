@@ -1,5 +1,6 @@
+load("//cli:defs.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
@@ -13,6 +14,7 @@ rust_library(
     crate_root = "src/lib.rs",
     visibility = ["//cli/runtime:__pkg__"],
     deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
         "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
@@ -31,6 +33,7 @@ rust_test(
     crate_name = "dx_fuzz_run",
     crate_root = "src/lib.rs",
     deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
         "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",

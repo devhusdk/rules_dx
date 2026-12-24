@@ -1,2 +1,0 @@
-extend = "core/quality/configs/ruff/config.toml"
-target-version = "py312"

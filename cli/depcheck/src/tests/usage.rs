@@ -13,7 +13,7 @@ use std::path::Path;
 #[test]
 fn a_source_whose_name_is_not_utf8_is_scanned() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let _source = dx_test_scratch::create_non_utf8(dir.path(), "caf", ".rs", |path| {
+    let _source = dx_test_scratch::create_non_utf8(dir.path(), "name", ".rs", |path| {
         fs::write(path, "use serde::Serialize;\n")
     })
     .expect("write");

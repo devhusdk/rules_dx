@@ -1,6 +1,7 @@
 load("@dx_crates//dx_audit:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//cli:defs.bzl", "rust_binary", "rust_library")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -208,7 +209,10 @@ rust_binary(
     srcs = ["src/bin_config_schemas.rs"],
     crate_name = "config_schemas",
     crate_root = "src/bin_config_schemas.rs",
-    deps = [":dx_audit"],
+    deps = [
+        ":dx_audit",
+        "//cli/atomic_fs:dx_atomic_fs",
+    ],
 )
 
 genrule(

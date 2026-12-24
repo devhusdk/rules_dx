@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use core::fmt::Write as _;
 use dx_process_core::lifecycle::run_command_streamed;
 use std::env;

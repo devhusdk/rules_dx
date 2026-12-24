@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use std::env;
 use std::ffi::OsString;
 use std::process;

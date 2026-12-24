@@ -20,6 +20,7 @@ lock_tool(
     },
     deps = [
         "//cli/archive:dx_archive",
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/version_order:dx_version_order",
         "//core/quality/portable_name:dx_portable_name",

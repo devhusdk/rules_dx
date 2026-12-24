@@ -5,7 +5,7 @@ use core::time::Duration;
 #[cfg(unix)]
 use std::collections::BTreeSet;
 use std::fs::File;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
 #[cfg(test)]
@@ -208,7 +208,7 @@ where
     Content: AsRef<[u8]>,
 {
     let path = target.as_ref();
-    if let Err(error) = fs::write(path, content) {
+    if let Err(error) = File::create(path).and_then(|mut file| file.write_all(content.as_ref())) {
         tracing::info!(path = %path.display(), %error, "cannot write hint file");
     }
 }
@@ -307,7 +307,6 @@ fn write_staged(path: &Path, content: &[u8], durability: Durability) -> io::Resu
 }
 
 fn stage(path: &Path, content: &[u8]) -> io::Result<tempfile::NamedTempFile> {
-    use std::io::Write as _;
     let mut staging = staging_for(path)?;
     #[cfg(unix)]
     {

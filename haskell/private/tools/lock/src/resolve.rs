@@ -150,7 +150,7 @@ impl Resolver for Cabal {
             old,
             &|url| http.bytes(url),
         )?;
-        fs::write(set.join(&hub.manifest), localized)
+        dx_atomic_fs::write_scratch(&set.join(&hub.manifest), localized.as_bytes())
             .map_err(|error| Error::new(format!("{}: {error}", hub.manifest)))?;
         let stack_locked = match fs::read(set.join(stack::LOCK)) {
             Ok(bytes) => Some(stack_lock(&String::from_utf8_lossy(&bytes))?),
@@ -163,7 +163,7 @@ impl Resolver for Cabal {
             .ok_or_else(|| Error::new("the hub names no state file"))?;
         let freeze = set.join(state_file);
         let write = |contents: String| {
-            fs::write(&freeze, contents)
+            dx_atomic_fs::write_scratch(&freeze, contents.as_bytes())
                 .map_err(|error| Error::new(format!("{}: {error}", freeze.display())))
         };
         let Ghc { platforms, version } =

@@ -69,7 +69,7 @@ def _data(path, name):
         return True
     if name == "lang.json":
         return path.count("/") == 1
-    if name == "pins.json" or path in (".bazelrc", ".dx/bazelrc"):
+    if name == "pins.json" or path in (".bazelrc", ".dx/.gitattributes", ".dx/bazelrc"):
         return True
     return path.startswith(".github/workflows/") and name.endswith((".yml", ".yaml"))
 

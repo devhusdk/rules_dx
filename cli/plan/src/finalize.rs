@@ -412,7 +412,7 @@ mod tests {
     fn base64_vectors() {
         assert_eq!(decode_b64("").unwrap(), b"");
         assert_eq!(decode_b64("Zg==").unwrap(), b"f");
-        assert_eq!(decode_b64("Zm8=").unwrap(), b"fo");
+        assert_eq!(decode_b64("Z28=").unwrap(), b"go");
         assert_eq!(decode_b64("Zm9v").unwrap(), b"foo");
         assert_eq!(decode_b64("Zm9vYmFy").unwrap(), b"foobar");
         assert_eq!(decode_b64("+/8=").unwrap(), vec![0xFB, 0xFF]);

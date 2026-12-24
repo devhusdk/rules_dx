@@ -31,6 +31,7 @@ use dx_atomic_fs::path_io::{read_if_exists, read_to_string_if_exists};
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, Location};
 use dx_exec_core::failure::{Failure, report_failure};
+use dx_generate::GITLAB_CI;
 use dx_module_bazel::{MODULE_BAZEL, ModuleFile};
 use dx_plan::args::Ci;
 use dx_process::operational_code;
@@ -275,7 +276,9 @@ fn plan_module(
     }
     text = with_licenses(text, licenses)?;
     if let Some(modules) = patches {
-        let vendored = user_patches::plan_over(root, text.clone(), modules)?;
+        let gitlab =
+            root.join(GITLAB_CI).exists() || files.iter().any(|file| file.path == GITLAB_CI);
+        let vendored = user_patches::plan_over(root, text.clone(), modules, gitlab)?;
         for edit in vendored.edits {
             if edit.path == MODULE_BAZEL {
                 text = edit.new;
@@ -1651,6 +1654,62 @@ mod tests {
         assert_eq!(code, 0i32, "{err}");
         assert!(wrote(&out).contains(&".bazelversion"), "{out}");
         assert!(root.join(".bazelversion").is_file());
+    }
+
+    #[test]
+    fn git_marks_the_files_dx_generates_beside_any_root_gitattributes() {
+        let marked = [
+            ".dx/.gitattributes",
+            ".dx/bazelrc",
+            "third_party/rules_dx/.gitattributes",
+            "third_party/rules_dx/BUILD.bazel",
+            "third_party/rules_dx/any.patch",
+            "third_party/rules_dx/rules_dx.MODULE.bazel",
+        ];
+        let paths = [
+            &marked[..],
+            &[
+                ".bazelrc",
+                ".dx/config/ruff/extra.toml",
+                "MODULE.bazel",
+                "third_party/BUILD.bazel",
+            ],
+        ]
+        .concat();
+        for (own, ci, gitlab) in [
+            (None, "--ci=github", &[][..]),
+            (Some("* text=auto\n"), "--ci=github", &[]),
+            (None, "--ci=gitlab", &marked),
+            (Some("* text=auto\n"), "--ci=gitlab", &marked),
+        ] {
+            let scratch = dx_test_scratch::tempdir("dx-adopt-init-attributes-");
+            let root = scratch.path();
+            if let Some(text) = own {
+                fs::write(root.join(".gitattributes"), text).expect("own attributes");
+            }
+            let init = invocation(&["init", "--apply", "--no-generate", ci]);
+            let (code, _, err) = run_shipped(&init, root);
+            assert_eq!(code, 0i32, "{err}");
+            let with = |attribute, value| {
+                dx_test_git::paths_with_attribute(root, attribute, value, &paths)
+            };
+            assert_eq!(with("linguist-generated", "true"), marked, "{own:?} {ci}");
+            assert_eq!(with("gitlab-generated", "set"), gitlab, "{own:?} {ci}");
+            assert_eq!(with("text", "unset"), marked[2..], "{own:?} {ci}");
+            if let Some(text) = own {
+                let kept = fs::read_to_string(root.join(".gitattributes")).expect("attributes");
+                assert_eq!(kept, text);
+            }
+            let (report, synced) = dx_adopt::SourceTree::changing(root)
+                .sync_generated(dx_shipped_configs::SHIPPED_CONFIGS);
+            synced.expect("sync");
+            assert_eq!(report, dx_generate::SyncReport::default(), "{own:?} {ci}");
+            assert_eq!(
+                dx_adopt::plan_user_patches(root).expect("plan"),
+                dx_adopt::UserPatches::default(),
+                "{own:?} {ci}"
+            );
+        }
     }
 
     #[test]

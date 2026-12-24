@@ -16,8 +16,8 @@ use std::path::{Path, PathBuf};
 use crate::roots::{Roots, made_by_dx, planned_configs};
 use crate::tools_gen::TOOL_CONFIGS;
 use crate::{
-    Detected, GenerateError, Inputs, ShippedConfigs, base_path, bases_dir, references, render,
-    selected_configs,
+    Detected, GITLAB_CI, GenerateError, Inputs, ShippedConfigs, base_path, bases_dir, references,
+    render, selected_configs,
 };
 
 type Detect<'run> = dyn FnMut() -> Result<Detected, PathIoError> + 'run;
@@ -251,6 +251,7 @@ fn plan_from(
     let inputs = Inputs {
         configs: roots.listed.clone(),
         families: detected.families,
+        gitlab: root.join(GITLAB_CI).exists(),
         repo: snapshot.repo.clone(),
         settings: snapshot.settings.clone(),
     };

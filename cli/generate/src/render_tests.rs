@@ -1,4 +1,5 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use dx_path::state;
 use dx_settings::Settings;
 use dx_shipped_configs::SHIPPED_CONFIGS;
 
@@ -17,6 +18,7 @@ fn inputs(tags: &str, families: &[&str], configs: &[&str]) -> Inputs {
         configs: configs.iter().map(|file| (*file).to_owned()).collect(),
         families: families.iter().map(|family| (*family).to_owned()).collect(),
         settings: settings(tags),
+        gitlab: false,
     }
 }
 
@@ -111,7 +113,7 @@ fn the_bases_are_those_of_the_tools_the_detected_families_run() {
         let out = rendered(&case);
         let shipped: BTreeMap<String, &str> = out
             .iter()
-            .filter(|entry| entry.0 != dx_preset::PRESET_FILE)
+            .filter(|entry| !state::RENDERED.contains(&entry.0.as_str()))
             .map(|(path, bytes)| {
                 let text = core::str::from_utf8(bytes).expect("utf-8");
                 (path.clone(), text)
@@ -122,9 +124,10 @@ fn the_bases_are_those_of_the_tools_the_detected_families_run() {
 }
 
 #[test]
-fn a_tree_without_families_gets_only_the_rc() {
+fn a_tree_without_families_gets_only_the_dx_dir() {
     let out = rendered(&inputs("", &[], &["ruff.toml", "clippy.toml"]));
-    assert_eq!(out.keys().collect::<Vec<_>>(), [dx_preset::PRESET_FILE]);
+    let paths: BTreeSet<&str> = out.keys().map(String::as_str).collect();
+    assert_eq!(paths, BTreeSet::from(state::RENDERED));
     assert_eq!(rendered_env(&out, "DX_FAMILIES").as_deref(), Some(""));
 }
 

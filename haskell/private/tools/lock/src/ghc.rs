@@ -92,7 +92,8 @@ impl GhcTree {
         })?;
         let lib = self.root.join("lib");
         let write = |path: PathBuf, text: &str| {
-            fs::write(&path, text).map_err(|error| failed(&path, &error))
+            dx_atomic_fs::write_scratch(&path, text.as_bytes())
+                .map_err(|error| failed(&path, &error))
         };
         write(lib.join("settings"), &retargeted)?;
         let database = lib.join("package.conf.d");

@@ -214,6 +214,10 @@ fn blocking_files(host: &dyn Host, main: &Path, checkout: &Path) -> Vec<String> 
     found
 }
 
+fn rendered(path: &Path) -> bool {
+    state::RENDERED.iter().any(|file| path.starts_with(file))
+}
+
 fn left_by_person(
     host: &dyn Host,
     main: &Path,
@@ -223,14 +227,14 @@ fn left_by_person(
     let mut left = Vec::new();
     for entry in entries {
         let path = Path::new(entry.trim_end_matches('/'));
-        if path == Path::new(state::PRESET) {
+        if rendered(path) {
             continue;
         }
         if path == Path::new(state::DX_DIR) {
             left.extend(
                 files_under(checkout, entry)
                     .into_iter()
-                    .filter(|file| !Path::new(file).starts_with(state::PRESET)),
+                    .filter(|file| !rendered(Path::new(file))),
             );
         } else if let Ok(inside) = path.strip_prefix(state::LOCAL_DIR) {
             left.extend(user_local(checkout, inside));
@@ -251,6 +255,7 @@ fn left_by_person(
         Vec::new()
     };
     let copies = written::copies(checkout).unwrap_or_default();
+    let generated = dx_generate::made_by_dx(checkout).unwrap_or_default();
     left.iter()
         .flat_map(|entry| {
             // Why: git names a wholly ignored directory only once, so the copies in it are looked up one by one.
@@ -261,7 +266,9 @@ fn left_by_person(
             }
         })
         .filter(|file| {
-            !(included.contains(file) && unchanged_copy(host, main, checkout, file, &copies))
+            let ours = generated.contains(file.as_str())
+                || (included.contains(file) && unchanged_copy(host, main, checkout, file, &copies));
+            !ours
         })
         .collect()
 }

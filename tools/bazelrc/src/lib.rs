@@ -342,16 +342,16 @@ const RESOURCE_FLAGS: [Flag; 30] = [
         "Drop repository cache downloads unused for 30 days.",
     ),
     (
-        "common --experimental_repository_cache_gc_idle_delay=2m",
-        "Collect the repository cache downloads once the server has idled for 2 minutes.",
+        "common --experimental_repository_cache_gc_idle_delay=10s",
+        "Collect the repository cache downloads once the server has idled for 10 seconds, since servers in use rarely idle for longer.",
     ),
     (
         "common --repo_contents_cache_gc_max_size=80G",
         "Keep the repository contents cache under 80 GB of file contents, about 85 GiB on disk.",
     ),
     (
-        "common --repo_contents_cache_gc_idle_delay=2m",
-        "Collect the repository contents cache once the server has idled for 2 minutes.",
+        "common --repo_contents_cache_gc_idle_delay=10s",
+        "Collect the repository contents cache once the server has idled for 10 seconds, since servers in use rarely idle for longer.",
     ),
     (
         "common --repo_contents_cache_gc_min_free_space=20G",

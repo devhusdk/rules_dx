@@ -7,6 +7,8 @@ pub const LOCAL_DIR: &str = ".cache/dx";
 pub const NODE_MODULES: &str = "node_modules";
 pub const KEPT_DIR: &str = ".dx/local";
 pub const PRESET: &str = ".dx/bazelrc";
+pub const ATTRIBUTES: &str = ".dx/.gitattributes";
+pub const RENDERED: [&str; 2] = [PRESET, ATTRIBUTES];
 pub const USER_BAZELRC: &str = "user.bazelrc";
 
 pub const SETUPS: &str = "setups";

@@ -107,6 +107,11 @@ fn appended(original: &str, lines: &[String]) -> String {
     text
 }
 
+fn write(path: &str, text: &str) -> Result<(), String> {
+    dx_atomic_fs::write_scratch(Path::new(path), text.as_bytes())
+        .map_err(|error| format!("{path}: {error}"))
+}
+
 fn apply_append(step: &mut [String], append: &Append) -> Result<(), String> {
     let missing = || format!("no file at argv[{}] to append to", append.idx);
     let slot = step.get_mut(append.idx).ok_or_else(missing)?;
@@ -114,8 +119,7 @@ fn apply_append(step: &mut [String], append: &Append) -> Result<(), String> {
         return Err(missing());
     }
     let original = fs::read_to_string(slot.as_str()).map_err(|error| format!("{slot}: {error}"))?;
-    fs::write(&append.dest, appended(&original, &append.lines))
-        .map_err(|error| format!("{}: {error}", append.dest))?;
+    write(&append.dest, &appended(&original, &append.lines))?;
     slot.clone_from(&append.dest);
     Ok(())
 }
@@ -199,7 +203,6 @@ fn run(replay: &Replay) -> Result<(), String> {
         }
     };
     let log = aliased(&String::from_utf8_lossy(&raw), &replay.aliases);
-    fs::write(&replay.log, log).map_err(|error| format!("{}: {error}", replay.log))?;
-    fs::write(&replay.status, format!("{code}\n"))
-        .map_err(|error| format!("{}: {error}", replay.status))
+    write(&replay.log, &log)?;
+    write(&replay.status, &format!("{code}\n"))
 }

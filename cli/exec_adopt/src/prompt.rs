@@ -3,6 +3,8 @@ use dx_os_sys::keyboard;
 use dx_process_core::interrupted;
 use std::io;
 use std::io::{ErrorKind, IsTerminal as _};
+#[cfg(unix)]
+use std::os::fd::AsFd as _;
 
 const END_OF_INPUT: char = '\u{4}';
 
@@ -37,6 +39,12 @@ impl Screen for Term {
 
     // Why: between two reads the terminal turns Ctrl-C into a signal, which dx only records.
     fn read_key(&mut self) -> io::Result<Key> {
+        #[cfg(unix)]
+        let stdin = io::stdin();
+        #[cfg(unix)]
+        let _raw = keyboard::Raw::new(stdin.as_fd())?;
+        #[cfg(unix)]
+        dx_process_core::wait_for_input(&stdin)?;
         if interrupted().is_some() {
             return Ok(Key::CtrlC);
         }

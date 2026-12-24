@@ -4,7 +4,7 @@ use core::str::from_utf8;
 use dx_generate::base_path;
 use dx_generate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 use dx_merge::merge3::{Labels, Merge3, merge3};
-use dx_process_core::shell::word as shell_word;
+use dx_process_core::shell::{host_word, word as shell_word};
 
 use crate::ownership::split_override_header;
 use crate::rule_keys::{rule_report, rule_settings};
@@ -24,7 +24,7 @@ pub fn upgrade_retry_command(to: &str, intent: &UpgradeIntent) -> String {
     }
     if let Some(workspace) = intent.workspace.as_ref() {
         command.push_str(" --workspace ");
-        command.push_str(&shell_word(workspace));
+        command.push_str(&host_word(workspace));
     }
     command
 }
@@ -260,7 +260,10 @@ mod tests {
         };
         assert_eq!(
             upgrade_retry_command("2.0.0", &intent),
-            "dx upgrade --to 2.0.0 --apply --workspace 'my repo'"
+            format!(
+                "dx upgrade --to 2.0.0 --apply --workspace {}",
+                host_word("my repo")
+            )
         );
     }
 }

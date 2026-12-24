@@ -36,7 +36,7 @@ use dx_plan::args::Ci;
 use dx_plan::plan::shell_quote;
 use dx_process::operational_code;
 use dx_process::root_lock::ROOT_LOCK;
-use dx_process_core::shell::windows_word;
+use dx_process_core::shell::{host_word, powershell_only, windows_word};
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -70,14 +70,14 @@ impl Target {
     }
 
     fn apply_command(&self) -> String {
-        self.apply_command_in(&self.dir)
+        self.apply_command_in(host_word)
     }
 
-    fn apply_command_in(&self, dir: &str) -> String {
+    fn apply_command_in(&self, quoted: fn(&str) -> String) -> String {
         let mut command = "dx init".to_owned();
-        if !dir.is_empty() {
+        if !self.dir.is_empty() {
             command.push(' ');
-            command.push_str(dir);
+            command.push_str(&quoted(&self.dir));
         }
         command.push_str(" --apply");
         if let Some(ci) = self.ci {
@@ -94,12 +94,7 @@ impl Target {
 
     fn full_command(&self, invocation: &Invocation, windows: bool) -> String {
         let quoted = if windows { windows_word } else { shell_quote };
-        let dir = if self.dir.is_empty() {
-            String::new()
-        } else {
-            quoted(&self.dir)
-        };
-        let mut command = self.apply_command_in(&dir);
+        let mut command = self.apply_command_in(quoted);
         for id in &invocation.accept_license {
             command.push_str(" --accept-license=");
             command.push_str(id);
@@ -112,6 +107,19 @@ impl Target {
             command.push_str(&quoted(workspace));
         }
         command
+    }
+
+    fn same_command(&self, invocation: &Invocation, windows: bool) -> String {
+        let mut words = invocation.workspace.iter().chain([&self.dir]);
+        let shell = if windows && words.any(|word| powershell_only(word)) {
+            " in PowerShell"
+        } else {
+            ""
+        };
+        format!(
+            "The same without questions{shell}:\n  {}\n",
+            self.full_command(invocation, windows)
+        )
     }
 
     fn plan(&self) -> Result<Vec<InitFile>, AdoptError> {
@@ -1468,7 +1476,13 @@ mod tests {
         assert_eq!(code, 1i32, "{err}");
         assert_eq!(
             out.lines().last(),
-            Some("run `dx init nested/Demo App --apply` to create them"),
+            Some(
+                format!(
+                    "run `dx init {} --apply` to create them",
+                    dx_process_core::shell::host_word("nested/Demo App")
+                )
+                .as_str()
+            ),
             "{out}"
         );
         assert!(!root.join("nested").exists(), "check must not write");
@@ -1537,6 +1551,35 @@ mod tests {
             ),
         ] {
             assert_eq!(target.full_command(&chosen, windows), expected);
+        }
+    }
+
+    #[test]
+    fn a_workspace_that_cmd_would_expand_is_shown_for_powershell() {
+        let scratch = dx_test_scratch::tempdir("dx-init-expanding-");
+        for (path, windows, expected) in [
+            (
+                r"C:\$x",
+                true,
+                " in PowerShell:\n  dx init --apply --workspace='C:\\$x'\n",
+            ),
+            (
+                r"C:\a b",
+                true,
+                ":\n  dx init --apply --workspace=\"C:\\a b\"\n",
+            ),
+            (
+                "/a/$(x)",
+                false,
+                ":\n  dx init --apply --workspace='/a/$(x)'\n",
+            ),
+        ] {
+            let chosen = invocation(&["init", "--apply", &format!("--workspace={path}")]);
+            let target = Target::resolve(&chosen, scratch.path()).expect("target");
+            assert_eq!(
+                target.same_command(&chosen, windows),
+                format!("The same without questions{expected}")
+            );
         }
     }
 

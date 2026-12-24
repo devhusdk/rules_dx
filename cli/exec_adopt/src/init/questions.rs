@@ -321,11 +321,11 @@ impl Questions<'_, '_> {
             "\nThen `dx generate --apply` writes its own files and may change these again.\n"
         };
         Ok(format!(
-            "{}{}{}{rest}\nThe same without questions:\n  {}\n\n",
+            "{}{}{}{rest}\n{}\n",
             listed("Create", prefix, &writes.created),
             listed("Change", prefix, &writes.changed),
             listed("Delete", prefix, &writes.removed),
-            target.full_command(chosen, cfg!(windows))
+            target.same_command(chosen, cfg!(windows))
         ))
     }
 }

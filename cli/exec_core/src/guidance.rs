@@ -3,6 +3,7 @@ use dx_plan::args::QualityRequest;
 use dx_plan::plan::quality;
 
 use dx_plan::plan::shell_quote;
+use dx_process_core::shell::host_word;
 
 pub const EVIDENCE_GAP_NEXT: &str =
     "next: fix the test or coverage problem reported above and run the command again.";
@@ -91,7 +92,7 @@ pub fn command_line(request: &QualityRequest, apply: bool) -> String {
     }
     if let Some(workspace) = request.workspace.as_ref() {
         words.push("--workspace".to_owned());
-        words.push(shell_quote(workspace));
+        words.push(host_word(workspace));
     }
     for option in echoed(&request.bazel_startup_options).0 {
         words.push(shell_quote(&format!("--bazel-startup-option={option}")));
@@ -179,13 +180,16 @@ mod tests {
 
     #[test]
     fn apply_command_keeps_workspace_scope_and_configuration() {
+        let workspace = host_word("/repo dir/it's");
         assert_eq!(
             command_line(&request(), true),
-            "dx lint --apply --workspace '/repo dir/it'\\''s' //a:one '//b c:d' -- --config=ci"
+            format!("dx lint --apply --workspace {workspace} //a:one '//b c:d' -- --config=ci")
         );
         assert_eq!(
             apply_hint(&request(), 2),
-            "2 file(s) need changes. Apply them with: dx lint --apply --workspace '/repo dir/it'\\''s' //a:one '//b c:d' -- --config=ci"
+            format!(
+                "2 file(s) need changes. Apply them with: dx lint --apply --workspace {workspace} //a:one '//b c:d' -- --config=ci"
+            )
         );
     }
 

@@ -1,4 +1,4 @@
-use super::{join, quote, windows_word, word};
+use super::{join, powershell_only, quote, windows_word, word};
 
 #[test]
 fn quote_survives_spaces_and_quotes() {
@@ -25,11 +25,43 @@ fn a_windows_word_reads_the_same_in_cmd_and_powershell() {
         ("a&b", "\"a&b\""),
         ("@dx", "\"@dx\""),
         ("", "\"\""),
+        ("it\u{2019}s", "\"it\u{2019}s\""),
         (r"C:\work", r"C:\work"),
         (r"C:\my work", "\"C:\\my work\""),
         (r"C:\my work\", "\"C:\\my work\\\\\""),
     ] {
         assert_eq!(windows_word(word), expected, "{word}");
+    }
+}
+
+#[test]
+fn a_word_that_double_quotes_cannot_hold_is_literal_in_powershell() {
+    for (word, expected) in [
+        (r"C:\%NAME%", r"'C:\%NAME%'"),
+        (r"C:\$x", r"'C:\$x'"),
+        (r"C:\$(cmd)", r"'C:\$(cmd)'"),
+        (r"C:\`cmd`\", r"'C:\`cmd`\\'"),
+        ("it's $x", "'it''s $x'"),
+        ("it\u{2019}s $x", "'it\u{2019}\u{2019}s $x'"),
+        ("a\u{201d}; b", "'a\u{201d}; b'"),
+    ] {
+        assert!(powershell_only(word), "{word}");
+        assert_eq!(windows_word(word), expected, "{word}");
+    }
+    for word in ["my app", "it's", r"C:\my work\", "a&b"] {
+        assert!(!powershell_only(word), "{word}");
+    }
+}
+
+#[test]
+fn a_posix_word_never_expands() {
+    for (text, expected) in [
+        ("/a/%NAME%", "/a/%NAME%"),
+        ("/a/$x", "'/a/$x'"),
+        ("/a/$(cmd)", "'/a/$(cmd)'"),
+        ("/a/`cmd`", "'/a/`cmd`'"),
+    ] {
+        assert_eq!(word(text), expected);
     }
 }
 

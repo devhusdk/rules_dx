@@ -22,27 +22,23 @@ const DOWNLOAD_FLAGS: [&str; 4] = [
     "--remote_download_minimal",
     "--remote_download_all",
 ];
-const UPLOAD_FLAGS: [&str; 2] = [
-    "--remote_upload_local_results",
-    "--noremote_upload_local_results",
-];
 const COMPRESSION_FLAGS: [&str; 2] = ["--remote_cache_compression", "--noremote_cache_compression"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct RemoteCache {
     pub header: Option<String>,
-    pub upload: bool,
+    pub rc_credentials: bool,
     pub url: String,
 }
 
 impl RemoteCache {
     #[must_use]
     #[inline]
-    pub const fn new(url: String, header: Option<String>, upload: bool) -> Self {
+    pub const fn new(url: String, header: Option<String>, rc_credentials: bool) -> Self {
         Self {
             header,
-            upload,
+            rc_credentials,
             url,
         }
     }
@@ -53,11 +49,13 @@ pub enum Credential {
     Env(&'static str),
     File(PathBuf),
     NotNeeded,
+    RcFiles,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RemoteStatus {
     Active(Credential),
+    HelperFailed(String),
     MissingKey(Option<PathBuf>),
     TurnedOff,
 }
@@ -97,6 +95,8 @@ impl RemoteState {
             .find(|path| read_file(path).is_some_and(|key| !key.trim().is_empty()))
         {
             RemoteStatus::Active(Credential::File(path.clone()))
+        } else if cache.rc_credentials {
+            RemoteStatus::Active(Credential::RcFiles)
         } else {
             RemoteStatus::MissingKey(key_files.first().cloned())
         };
@@ -136,7 +136,7 @@ impl RemoteState {
     #[must_use]
     #[inline]
     pub fn options(&self, user_sets: &dyn Fn(&str) -> bool) -> Vec<String> {
-        let mut options = vec![format!("--remote_cache={}", self.cache.url)];
+        let mut options = Vec::new();
         if !COMPRESSION_FLAGS.into_iter().any(user_sets) {
             options.push("--remote_cache_compression".to_owned());
         }
@@ -146,9 +146,6 @@ impl RemoteState {
         ]);
         if !DOWNLOAD_FLAGS.into_iter().any(user_sets) {
             options.push("--remote_download_toplevel".to_owned());
-        }
-        if !self.cache.upload && !UPLOAD_FLAGS.into_iter().any(user_sets) {
-            options.push("--noremote_upload_local_results".to_owned());
         }
         if let Some(helper) = self.helper.as_ref() {
             options.push(format!(
@@ -161,10 +158,17 @@ impl RemoteState {
     }
 
     #[inline]
-    pub fn ensure_helper(&mut self, cache_dir: &Path) -> io::Result<()> {
-        let (Some(header), RemoteStatus::Active(_)) = (self.cache.header.as_deref(), &self.status)
+    pub fn ensure_helper(&mut self, cache_dir: Option<&Path>) -> io::Result<()> {
+        let (Some(header), RemoteStatus::Active(Credential::Env(_) | Credential::File(_))) =
+            (self.cache.header.as_deref(), &self.status)
         else {
             return Ok(());
+        };
+        let Some(cache_dir) = cache_dir else {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "no user cache directory",
+            ));
         };
         let os = Os::host();
         let extension = if os == Os::Windows { "cmd" } else { "sh" };
@@ -219,7 +223,7 @@ impl RemoteState {
 #[must_use]
 #[inline]
 pub fn endpoint(url: &str) -> Option<(String, u16)> {
-    let (scheme, rest) = url.split_once("://")?;
+    let (scheme, rest) = url.split_once("://").unwrap_or(("grpcs", url));
     let default_port = match scheme {
         "grpcs" | "https" => 443,
         "grpc" | "http" => 80,

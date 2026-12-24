@@ -178,7 +178,7 @@ dx.tools(language = "go", disabled = True)
 - `disabled = True` turns the whole language off.
 - `skip_tools` drops a tool from every language.
 
-Changes apply on the next run, of `dx` and of plain `bazel`. See the [`dx.tools` reference](config.md#dxtools) for every attribute. To leave targets out, use [`[scope]` in `dx.toml`](config.md#dxtoml-scope).
+Changes apply on the next run, of `dx` and of plain `bazel`. See the [`dx.tools` reference](config.md#dxtools) for every attribute. To leave a folder out, use [`# dx:exclude`](config.md#leave-out-a-folder).
 
 ### Default tools
 

@@ -272,7 +272,7 @@ a `user.bazelrc` that is not a regular file.
 `add` also writes the slot's Bazel settings into the slot's `user.bazelrc`, between two
 `# dx: worktree slot settings` lines, so plain `bazel` runs with the same settings as `dx`: the server's idle
 timeout and heap, the disk cache and its cleanup, and the worker memory limit.
-The remote cache from `dx.toml` is not among them; only `dx` commands use it.
+The key of the remote cache is not among them; only `dx` commands use it.
 
 - Your own lines follow and win. A setting you already make is left out.
 - Each `add` writes the settings again and keeps your lines.

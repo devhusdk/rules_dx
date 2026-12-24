@@ -67,6 +67,12 @@ impl Drop for KillOnDrop {
     }
 }
 
+#[must_use]
+#[inline]
+pub fn dx_module(tags: &str) -> String {
+    format!("dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\n{tags}\n")
+}
+
 fn fnv1a(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in bytes {

@@ -35,7 +35,7 @@ use dx_plan::plan::{
     generate_scope_json, generate_scope_visits, intended_path, patch_path, plan_generate,
 };
 use dx_plan::reports::plan_reports;
-use dx_plan::resolve::{ResolvedScope, module_head, resolve_for_generate};
+use dx_plan::resolve::{ResolveError, ResolvedScope, module_head, resolve_for_generate};
 use dx_process::root_lock::require_workspace_registries_to_build;
 use dx_source_stamp::{SourceStamp, WorkspaceStamp};
 use dx_tool_resolve::Bazel as _;
@@ -237,6 +237,10 @@ fn run_generate_request(
         Ok(resolved) => resolved,
         Err(error) => return resolve_failed(request.common.output, env.out, env.err, &error),
     };
+    if let Err(error) = dx_settings::load(env.workspace) {
+        let invalid = ResolveError::Config(error);
+        return resolve_failed(request.common.output, env.out, env.err, &invalid);
+    }
     let apply = request.applies();
     if apply
         && let Err(error) = require_workspace_registries_to_build(

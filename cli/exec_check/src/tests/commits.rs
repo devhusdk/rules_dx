@@ -13,13 +13,14 @@ use dx_plan::args::Invocation;
 use dx_plan::reports;
 use dx_process::ChildStatus;
 use dx_process::Runner;
+use dx_test_scratch::dx_module;
 use serde_json::Value;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::Path;
 
-const COMMITS_ON: &str = "[check]\ncommits = \"conventional\"\n";
+const COMMITS_ON: &str = "dx.settings(commits = \"conventional\")";
 
 const PATCHED_MODULE: &str = "single_version_override(\n    module_name = \"m\",\n    patch_strip = 1,\n    patches = [\"//patches/m:a.patch\"],\n    version = \"1.0.0\",\n)\n";
 
@@ -74,15 +75,15 @@ fn script_base(harness: &Harness, base: &str) {
     harness.query.script_git(0, &format!("{base}\n"));
 }
 
-fn commits_harness(name: &str, config: &str, subject: &str) -> (Harness, Invocation) {
+fn commits_harness(name: &str, tags: &str, subject: &str) -> (Harness, Invocation) {
     let harness = Harness::umbrella_clean(name);
     let root = harness.workspace.clone();
     let git = |args: &[&str]| dx_test_git::git_ok(&root, &root, args);
     dx_test_git::init_main(&root, &root);
     drop(git(&["commit", "-q", "--allow-empty", "-m", "base"]));
     let base = git(&["rev-parse", "HEAD"]);
-    harness.write_source("dx.toml", config);
-    drop(git(&["add", "dx.toml"]));
+    harness.write_source("MODULE.bazel", &dx_module(tags));
+    drop(git(&["add", "MODULE.bazel"]));
     drop(git(&["commit", "-q", "-m", subject]));
     script_base(&harness, &base);
     let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=text"]);
@@ -119,7 +120,7 @@ fn check_skips_the_commits_phase_without_the_key() {
     assert!(!err.contains("conventional"), "{err}");
 }
 
-fn unscripted_base_harness(name: &str, config: &str) -> (Harness, Invocation) {
+fn unscripted_base_harness(name: &str, tags: &str) -> (Harness, Invocation) {
     let harness = Harness::umbrella_clean(name);
     let root = harness.workspace.clone();
     dx_test_git::init_main(&root, &root);
@@ -128,7 +129,7 @@ fn unscripted_base_harness(name: &str, config: &str) -> (Harness, Invocation) {
         &root,
         &["commit", "-q", "--allow-empty", "-m", "update stuff"],
     ));
-    harness.write_source("dx.toml", config);
+    harness.write_source("MODULE.bazel", &dx_module(tags));
     harness.write_source("test/BUILD.bazel", "");
     harness.query.script_checkout_git(0, "true\n");
     let inv = umbrella_invocation(&harness, &["check", "//test:corpus", "--output=text"]);
@@ -136,21 +137,19 @@ fn unscripted_base_harness(name: &str, config: &str) -> (Harness, Invocation) {
 }
 
 #[test]
-fn check_fails_when_the_configured_base_is_not_in_history() {
-    let config = format!("{COMMITS_ON}[git]\nbase = \"gone\"\n");
-    let (harness, inv) = unscripted_base_harness("umbrella-commits-gone", &config);
+fn check_fails_when_a_shallow_clone_hides_the_base() {
+    let (harness, inv) = unscripted_base_harness("umbrella-commits-shallow", COMMITS_ON);
+    harness.write_source(".git/shallow", "");
     let (code, out, err) = harness.execute_with(&inv, &harness.runner());
     assert_eq!(code, 1i32, "{out}{err}");
     assert!(
-        err.contains(
-            "dx: commits_unavailable: commits: dx.toml [git] base \"gone\" does not name a commit\nnext: "
-        ),
+        err.contains("dx: commits_unavailable: commits: git history is shallow"),
         "{err}"
     );
 }
 
 #[test]
-fn check_skips_commits_without_a_configured_base_or_merge_base() {
+fn check_skips_commits_without_a_default_branch() {
     let (harness, inv) = unscripted_base_harness("umbrella-commits-no-base", COMMITS_ON);
     let (code, out, err) = harness.execute_with(&inv, &harness.runner());
     assert_eq!(code, 0i32, "{out}{err}");

@@ -10,8 +10,21 @@ visibility(["//core/..."])
 
 DEFAULT = ["default"]
 
-def _attr(kind, doc, required = False):
-    return struct(doc = doc, kind = kind, required = required)
+_HEADER_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+_WANTED = {
+    "flag": "`True` or `False`",
+    "header": "an HTTP header name of letters, digits, `-` and `_`",
+    "list": "a list of strings",
+    "paths": "a list of paths from the workspace root, with a `/` at the end of a folder",
+    "percent": "a whole number from 0 to 100",
+    "targets": "a list of targets written as `//package:name`",
+    "text": "a string",
+}
+
+def _attr(kind, doc, required = False, choices = []):
+    wanted = " or ".join(["`%s`" % choice for choice in choices]) or _WANTED[kind]
+    return struct(choices = choices, doc = doc, kind = kind, required = required, wanted = wanted)
 
 def _tools_attr(capability):
     return _attr("list", "The %s tools: a full list, or `+tool` and `-tool` edits of the default list. `[]` runs none." % capability)
@@ -19,6 +32,12 @@ def _tools_attr(capability):
 TAGS = {
     "settings": struct(
         attrs = {
+            "allowed_large_files": _attr("paths", "Files over the size limit that `dx check` accepts. An entry that ends in `/` covers a folder."),
+            "cache_key_header": _attr("header", "The request header that carries the key of the remote cache."),
+            "commits": _attr("choice", "The commit message style that `dx check` requires.", choices = ["conventional"]),
+            "coverage_min": _attr("percent", "The lowest line coverage that passes. `0` sets no minimum."),
+            "coverage_min_changed_lines": _attr("percent", "The lowest line coverage of the changed lines that passes. `0` sets no minimum."),
+            "generate_targets": _attr("targets", "Targets that `dx generate --apply` runs, in this order."),
             "skip_tools": _attr("list", "Tools that no language runs."),
         },
         doc = "Settings of the whole workspace.",
@@ -48,6 +67,10 @@ def _tag_attr(row):
         return attr.bool(doc = row.doc)
     if row.kind == "list":
         return attr.string_list(default = DEFAULT, doc = row.doc)
+    if row.kind in ["paths", "targets"]:
+        return attr.string_list(doc = row.doc)
+    if row.kind == "percent":
+        return attr.int(doc = row.doc)
     return attr.string(doc = row.doc, mandatory = row.required)
 
 def settings_tag_classes():
@@ -61,6 +84,41 @@ def _choices(ids):
     if not ids:
         return "leave the list empty"
     return "choose from " + ", ".join(["`%s`" % id for id in ids])
+
+def _is_plain_path(path):
+    return "\\" not in path and not [part for part in path.split("/") if part in ["", ".", "..", "..."]]
+
+def _is_target(label):
+    package, colon, name = label.removeprefix("//").partition(":")
+    return (
+        label.startswith("//") and
+        not [char for char in label.elems() if char.isspace()] and
+        colon and
+        name not in ["*", "all", "all-targets"] and
+        ":" not in name and
+        _is_plain_path(name) and
+        (not package or _is_plain_path(package))
+    )
+
+def _misfits(row, value):
+    """Returns the parts of a value that the setting does not allow."""
+    if row.kind == "percent":
+        return [] if value >= 0 and value <= 100 else [value]
+    if row.kind == "choice":
+        return [] if value in [""] + row.choices else [value]
+    if row.kind == "header":
+        return [value] if [char for char in value.elems() if char not in _HEADER_CHARS] else []
+    if row.kind == "paths":
+        return [path for path in value if not _is_plain_path(path.removesuffix("/"))]
+    if row.kind == "targets":
+        return [target for target in value if not _is_target(target)]
+    return []
+
+def _value_error(tag):
+    for key, row in sorted(TAGS["settings"].attrs.items()):
+        for misfit in _misfits(row, getattr(tag, key)):
+            return "`%s` of `dx.settings` must be %s, not `%s`" % (key, row.wanted, misfit)
+    return ""
 
 def _pick(language, capability, entries, catalog):
     """Returns the tools one list selects and an error."""
@@ -98,6 +156,9 @@ def resolve(tools, settings, catalog = CATALOG):
         return _failure("the workspace has more than one `settings` tag; merge them into one", settings[1])
     skipped = []
     for tag in settings:
+        error = _value_error(tag)
+        if error:
+            return _failure(error, tag)
         skipped = [] if tag.skip_tools == DEFAULT else tag.skip_tools
         for tool in skipped:
             if tool not in catalog.tools:

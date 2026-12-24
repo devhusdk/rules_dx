@@ -36,6 +36,8 @@ _ERRORS = {
     "a mixed list": ([tools(language = "go", lint = ["+typos", "golint"])], [], "language `go` mixes `+`/`-` entries with plain tool names in `lint`; use either a full list or only `+tool` and `-tool` entries"),
     "a second settings tag": ([], [settings(), settings(skip_tools = ["typos"])], "the workspace has more than one `settings` tag; merge them into one"),
     "a second tag of a language": ([tools(language = "go"), tools(language = "go", lint = [])], [], "language `go` has more than one `tools` tag; merge them into one"),
+    "a setting out of range": ([], [settings(coverage_min = -1)], "`coverage_min` of `dx.settings` must be a whole number from 0 to 100, not `-1`"),
+    "a setting with an unknown choice": ([], [settings(commits = "angular")], "`commits` of `dx.settings` must be `conventional`, not `angular`"),
     "a tool of no language": ([], [settings(skip_tools = ["nope"])], "`skip_tools` names the unknown tool `nope`; choose from `biome`, `eslint`, `gofmt`, `golint`, `prettier`, `stylua`, `tsc`, `typos`"),
     "a tool the language lacks": ([tools(language = "web", lint = ["-golint"])], [], "language `web` has no `lint` tool `golint`; choose from `biome`, `eslint`"),
     "a tool where the language has none": ([tools(language = "lua", lint = ["typos"])], [], "language `lua` has no `lint` tool `typos`; leave the list empty"),

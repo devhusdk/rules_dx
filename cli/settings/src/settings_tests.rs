@@ -5,7 +5,7 @@ use dx_error::Location;
 use dx_test_scratch::{tempdir, write};
 use serde::Deserialize;
 
-use crate::{FamilySelection, Settings, load, parse};
+use crate::{CoverageMinimums, FamilySelection, Settings, load, parse};
 
 const CASES: &str = include_str!(env!("DX_SETTINGS_CASES"));
 
@@ -19,6 +19,16 @@ struct Tools {
 }
 
 #[derive(Deserialize)]
+struct Values {
+    allowed_large_files: Vec<String>,
+    cache_key_header: String,
+    commits: String,
+    coverage_min: u32,
+    coverage_min_changed_lines: u32,
+    generate_targets: Vec<String>,
+}
+
+#[derive(Deserialize)]
 struct Case {
     disabled: BTreeSet<String>,
     error: String,
@@ -26,6 +36,7 @@ struct Case {
     line: Option<usize>,
     name: String,
     named: BTreeSet<String>,
+    settings: serde_json::Value,
     text: String,
 }
 
@@ -75,9 +86,19 @@ fn dx_reads_every_case_as_bazel_does() {
         let mut families = defaults.clone();
         families.extend(selections(case.families));
         families.retain(|id, _| !case.disabled.contains(id));
+        let values: Values = serde_json::from_value(case.settings).expect(&case.name);
+        let percent = |value: u32| (value > 0).then_some(value);
         let want = Settings {
+            allowed_large_files: values.allowed_large_files,
+            cache_key_header: Some(values.cache_key_header).filter(|header| !header.is_empty()),
+            conventional_commits: !values.commits.is_empty(),
+            coverage: CoverageMinimums {
+                min: percent(values.coverage_min),
+                min_changed_lines: percent(values.coverage_min_changed_lines),
+            },
             disabled: case.disabled,
             families,
+            generate_targets: values.generate_targets,
             named: case.named,
         };
         assert_eq!(found, Ok(want), "{}", case.name);
@@ -93,7 +114,7 @@ fn a_tag_that_bazel_rejects_is_an_error_with_the_allowed_names() {
         ),
         (
             "dx.settings(skip_tool = [])",
-            "`dx.settings` has no attribute `skip_tool`; choose from `skip_tools`",
+            "`dx.settings` has no attribute `skip_tool`; choose from `allowed_large_files`, `cache_key_header`, `commits`, `coverage_min`, `coverage_min_changed_lines`, `generate_targets`, `skip_tools`",
         ),
         ("dx.tools(lint = [])", "`dx.tools` needs `language`"),
         (
@@ -113,8 +134,16 @@ fn a_tag_that_bazel_rejects_is_an_error_with_the_allowed_names() {
             "`disabled` of `dx.tools` must be `True` or `False`, written out",
         ),
         (
+            "dx.settings(coverage_min = -1)",
+            "`coverage_min` of `dx.settings` must be a whole number from 0 to 100, written out",
+        ),
+        (
+            "dx.settings(commits = True)",
+            "`commits` of `dx.settings` must be `conventional`, written out",
+        ),
+        (
             "dx.settings([\"typos\"])",
-            "`dx.settings` takes only `name = value` arguments; choose from `skip_tools`",
+            "`dx.settings` takes only `name = value` arguments; choose from `allowed_large_files`, `cache_key_header`, `commits`, `coverage_min`, `coverage_min_changed_lines`, `generate_targets`, `skip_tools`",
         ),
     ] {
         assert_eq!(

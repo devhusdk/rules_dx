@@ -705,17 +705,18 @@ mod tests {
     }
 
     #[test]
-    fn a_broken_dx_toml_is_named_with_its_line() {
+    fn an_unknown_mark_is_named_with_its_line() {
         let scratch = dx_test_scratch::tempdir("dx-failure-place-");
-        std::fs::write(
-            scratch.path().join("dx.toml"),
-            "[scope]\nexclude = [\n\nx\n",
+        dx_test_scratch::write(
+            scratch.path(),
+            "pkg/BUILD.bazel",
+            "x()\n\n\n# dx:excluded\n",
         )
         .expect("write");
         let error = dx_plan::resolve::exclude::load(scratch.path()).expect_err("broken");
         let event = error_event_of(&Failure::resolve(&error)).expect("event");
         assert_eq!(event["code"], "invalid_config");
-        assert_eq!(event["file"], "dx.toml");
+        assert_eq!(event["file"], "pkg/BUILD.bazel");
         assert_eq!(event["line"], 4u64);
         let unplaced = error_event_of(&Failure::resolve(&ResolveError::EmptyScope)).expect("event");
         assert_eq!((unplaced.get("file"), unplaced.get("line")), (None, None));

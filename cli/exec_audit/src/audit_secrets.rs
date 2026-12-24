@@ -4,10 +4,10 @@ use dx_audit::backend::BackendPlan;
 use dx_audit::secrets;
 use dx_audit::secrets::CONFIG_FILE_NAME;
 use dx_audit::secrets::SecretFinding;
-use dx_config::conventions;
 use dx_error::{DxError, Location};
 use dx_output::DiagnosticEvent;
 use dx_output::Severity;
+use dx_path::pattern::recursive_dir;
 use dx_plan::resolve::QueryRunner;
 use dx_plan::resolve::exclude;
 use dx_process_core::capture;
@@ -47,7 +47,7 @@ fn gitleaks_path(
 pub fn excluded_dirs(excludes: &[String]) -> Vec<String> {
     excludes
         .iter()
-        .filter_map(|pattern| conventions::recursive_dir(pattern))
+        .filter_map(|pattern| recursive_dir(pattern))
         .map(|dir| format!("{dir}/"))
         .collect()
 }

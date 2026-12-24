@@ -104,7 +104,6 @@ fn init_in_an_empty_dir() {
         assert!(root.join(file).is_file(), "missing {file}");
     }
     for file in [
-        "dx.toml",
         "security.toml",
         "license.toml",
         "ruff.toml",
@@ -149,7 +148,6 @@ fn init_in_an_existing_module() {
     write(&root.join("BUILD.bazel"), "");
     init(&root, &home);
     assert_eq!(read(&root.join("MODULE.bazel")), module);
-    assert!(!root.join("dx.toml").exists(), "init wrote dx.toml");
     let check = dx(&root, &home, &["init"]);
     assert_eq!(check.code, 0i32, "{}", check.stderr);
 }

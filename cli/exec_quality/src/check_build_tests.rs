@@ -309,7 +309,7 @@ fn a_memo_resolves_a_scope_once() {
     let first = memo
         .resolve(&targets, &[], root, &NoQueries)
         .expect("first");
-    dx_test_scratch::write(root, "dx.toml", "[scope]\nexclude = [\"//pkg:a\"]\n").unwrap();
+    dx_test_scratch::write(root, "pkg/BUILD.bazel", "# dx:exclude\n").unwrap();
     assert_eq!(
         memo.resolve(&targets, &[], root, &NoQueries)
             .expect("again"),

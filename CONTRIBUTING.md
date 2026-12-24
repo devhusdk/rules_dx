@@ -118,7 +118,13 @@ git add MODULE.bazel.lock
 
 ## Use the remote cache
 
-`dx.toml` names the BuildBuddy cache. Store your BuildBuddy API key once per machine. Every checkout and worktree slot then uses the cache. dx also finds a key in `BUILDBUDDY_API_KEY` or `~/.config/buildbuddy/key`. Otherwise paste the key at the prompt:
+Turn on the BuildBuddy cache in your main checkout. New worktree slots copy the line. With a read-only key, write `bb-ro` instead of `bb`:
+
+```sh
+echo 'common --config=bb' >> user.bazelrc
+```
+
+Then store your BuildBuddy API key once per machine. dx also finds a key in `BUILDBUDDY_API_KEY` or `~/.config/buildbuddy/key`. Otherwise paste the key at the prompt:
 
 ```sh
 (umask 077; mkdir -p ~/.config/dx/remote-cache; read -rs key; printf '%s\n' "$key" > ~/.config/dx/remote-cache/remote.buildbuddy.io)
@@ -139,7 +145,7 @@ Use these steps when you or an agent start from a fresh Linux checkout, such as 
    dx --version
    ```
 
-   With a read-only key in `BUILDBUDDY_API_KEY`, `DX_REMOTE_CACHE_READ_ONLY=1` in the environment and `remote.buildbuddy.io` reachable, the first build and every later one read the remote cache, as [Use the remote cache](#use-the-remote-cache) says. Without the remote cache, on 4 CPUs and 8 GB of memory, the first build takes about 9 minutes. It uses up to 4.5 GB of memory and about 7 GB of disk.
+   With a read-only key in `BUILDBUDDY_API_KEY`, `common --config=bb-ro` in `user.bazelrc` and `remote.buildbuddy.io` reachable, the first build and every later one read the remote cache, as [Use the remote cache](#use-the-remote-cache) says. Without the remote cache, on 4 CPUs and 8 GB of memory, the first build takes about 9 minutes. It uses up to 4.5 GB of memory and about 7 GB of disk.
 
    With the read-only remote cache, on 4 CPUs and 15 GB of memory, the first build takes about 3 minutes.
 
@@ -166,7 +172,7 @@ Use these steps when you or an agent start from a fresh Linux checkout, such as 
 
 Without user namespaces, Bazel uses `processwrapper-sandbox` instead of `linux-sandbox` on its own. You need no flag.
 
-Without a key, leave `--config=bb` and `--config=ci` off. With a key, `dx` already uses the remote cache.
+Without a key, leave `--config=bb` and `--config=ci` off.
 
 ## Add a language
 

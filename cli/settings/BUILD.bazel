@@ -33,6 +33,7 @@ rust_library(
         "src/resolve.rs",
         "src/table.rs",
         "src/tags.rs",
+        "src/values.rs",
     ],
     compile_data = [
         ":settings_cases",
@@ -59,6 +60,7 @@ rust_test(
         "src/settings_tests.rs",
         "src/table.rs",
         "src/tags.rs",
+        "src/values.rs",
     ],
     compile_data = [
         ":settings_cases",

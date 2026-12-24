@@ -173,19 +173,18 @@ When a `BUILD` file has an `avro_cc_library`, or `MODULE.bazel` has `bazel_dep(n
 
 ## Your own generated files
 
-When a target of yours writes files you commit, such as a `write_source_files` target, list it in `dx.toml`:
+When a target of yours writes files you commit, such as a `write_source_files` target, list it in `MODULE.bazel`:
 
-```toml
-[generate]
-targets = ["//tools:update"]
+```starlark
+dx.settings(generate_targets = ["//tools:update"])
 ```
 
 `dx generate --apply` then runs `bazel run` on each target, in order, after it wrote the `BUILD` files. `dx check --apply` does the same.
 
 - The targets run only when the scope reaches the workspace root, such as the default scope. `dx generate --apply svc/` runs none.
 - Without `--apply`, none runs. The tests of a `write_source_files` target report a stale file.
-- When a target fails, dx prints `dx: [generate] target <label> exited <code>`, runs the next one, and exits `1`.
-- When a target is incompatible with your platform, dx prints `dx: [generate] target <label> not run: it is incompatible with this platform` and goes on.
+- When a target fails, dx prints `dx: generate_targets: <label> exited <code>`, runs the next one, and exits `1`.
+- When a target is incompatible with your platform, dx prints `dx: generate_targets: <label> not run: it is incompatible with this platform` and goes on.
 - When a target reads a file that another target writes, list the other target first.
 - When a language extension fails, none runs.
 

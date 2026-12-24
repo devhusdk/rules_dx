@@ -1464,8 +1464,11 @@ pub fn test_flaky_summary_line(label: &str) -> String {
     .to_string()
 }
 
-pub fn coverage_minimums<C: Cli>(harness: &Harness<C>, table: &str) {
-    harness.write_source("dx.toml", &format!("[coverage]\n{table}\n"));
+pub fn coverage_minimums<C: Cli>(harness: &Harness<C>, setting: &str) {
+    harness.write_source(
+        "MODULE.bazel",
+        &dx_test_scratch::dx_module(&format!("dx.settings({setting})")),
+    );
 }
 
 pub fn commit_clean_pair<C: Cli>(harness: &Harness<C>, env: char, gen_id: char) -> String {

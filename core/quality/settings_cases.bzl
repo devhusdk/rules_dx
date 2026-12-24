@@ -5,7 +5,16 @@ load(":settings.bzl", "CATALOG", "DEFAULT", "TAGS", "resolve")
 
 visibility(["//cli/settings", "//core/quality"])
 
-_UNSET = {"flag": False, "list": DEFAULT, "text": ""}
+_UNSET = {
+    "choice": "",
+    "flag": False,
+    "header": "",
+    "list": DEFAULT,
+    "paths": [],
+    "percent": 0,
+    "targets": [],
+    "text": "",
+}
 
 def _tag(name):
     def make(**attrs):
@@ -17,6 +26,18 @@ def _tag(name):
 settings = _tag("settings")
 
 tools = _tag("tools")
+
+_MISFITS = {
+    "allowed_large_files": [[""], ["/"], ["/data/"], ["./data"], ["data//model.bin"], ["ok", "../data"], ["data\\model.bin"]],
+    "cache_key_header": ["x key", "x-key:"],
+    "commits": ["angular"],
+    "coverage_min": [101],
+    "coverage_min_changed_lines": [1000],
+    "generate_targets": [
+        ["//ok:ok", target]
+        for target in ["", "//a", "//a:", ":a", "a:b", "//a:all", "//a:*", "//a:all-targets", "//a/...:b", "//a:b:c", "//a//b:c", "//a:../b", "//a:b c", "@a//b:c"]
+    ],
+}
 
 _CASES = {
     "a default list": [tools(language = "python", lint = DEFAULT)],
@@ -36,10 +57,25 @@ _CASES = {
     "an unknown removed tool": [tools(language = "rust", lint = ["-yamllint"])],
     "an unknown skipped tool": [settings(skip_tools = ["nope"]), tools(language = "pythn")],
     "added and removed tools": [tools(language = "python", lint = ["+pydoclint", "-ruff"])],
+    "every other setting": [settings(
+        allowed_large_files = ["data/model one.bin", "vendor/"],
+        cache_key_header = "x-Some_key-1",
+        commits = "conventional",
+        coverage_min = 100,
+        coverage_min_changed_lines = 1,
+        generate_targets = ["//:root", "//tools/gen:out/file.txt"],
+    )],
     "no tag": [],
     "no tool of a capability": [tools(language = "erlang", lint = ["-dialyzer"])],
     "two owners of a concern": [tools(language = "go"), tools(language = "javascript", lint = ["eslint", "biome"])],
 }
+
+def _misfits():
+    return {
+        "`%s` as %r" % (key, value): [tools(language = "go"), settings(**{key: value})]
+        for key, values in _MISFITS.items()
+        for value in values
+    }
 
 def _every_tool():
     return {
@@ -56,7 +92,7 @@ def settings_cases():
     """Returns the default tools and one row per case: its MODULE.bazel text, and what it changes in them or the error and its line."""
     defaults = resolve([], []).families
     rows = []
-    for name, tags in (_CASES | _every_tool()).items():
+    for name, tags in (_CASES | _every_tool() | _misfits()).items():
         lines = ["dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")"]
         for tag in tags:
             lines.append("dx.%s(%s)" % (tag.tag, ", ".join(["%s = %r" % item for item in tag.written.items()])))
@@ -64,6 +100,7 @@ def settings_cases():
             [tag for tag in tags if tag.tag == "tools"],
             [tag for tag in tags if tag.tag == "settings"],
         )
+        workspace = ([tag for tag in tags if tag.tag == "settings"] or [settings()])[0]
         blamed = [i for i, tag in enumerate(tags) if found.tag == tag]
         rows.append({
             "disabled": found.disabled,
@@ -72,6 +109,7 @@ def settings_cases():
             "line": blamed[-1] + 2 if blamed else None,
             "name": name,
             "named": sorted({tag.language: True for tag in tags if tag.tag == "tools"}),
+            "settings": {key: getattr(workspace, key) for key in TAGS["settings"].attrs if key != "skip_tools"},
             "text": "\n".join(lines) + "\n",
         })
     return {"cases": rows, "defaults": defaults}

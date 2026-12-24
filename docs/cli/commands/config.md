@@ -1,8 +1,8 @@
 # Config Reference
 
-Use this page to see which config file each tool reads and to set up the `dx` tags in `MODULE.bazel`, `dx.toml`, `security.toml` and `license.toml`.
+Use this page to see which config file each tool reads and to set up the `dx` tags in `MODULE.bazel`, `security.toml` and `license.toml`.
 
-All three files live in the workspace root, the directory that holds `MODULE.bazel`. All three are optional. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]`, `[[uncovered]]` or `[[inventory]]` entry, every key whose default is `none` is required.
+`security.toml` and `license.toml` live in the workspace root, the directory that holds `MODULE.bazel`. Both are optional. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]`, `[[uncovered]]` or `[[inventory]]` entry, every key whose default is `none` is required.
 
 ## `dx config`
 
@@ -93,11 +93,14 @@ Scopes: none. `dx config` takes a tool name, not scopes.
 
 ## MODULE.bazel
 
-Picks the tools of each language. dx and plain `bazel` both read these tags:
+Holds the settings of the workspace and the tools of each language. dx and plain `bazel` both read these tags:
 
 ```starlark
 dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
-dx.settings(skip_tools = ["typos"])
+dx.settings(
+    coverage_min = 80,
+    skip_tools = ["typos"],
+)
 dx.tools(language = "rust", lint = ["clippy"])
 dx.tools(language = "go", disabled = True)
 ```
@@ -106,7 +109,7 @@ Without a tag, every language found in the tree runs its default tools with the 
 
 - Only the tags of the root module count, also those in a file it includes with `include()`.
 - Write each tag as a plain call with literal values. dx rejects a tag in a list comprehension or with a computed value.
-- An unknown name fails the run with the file and line of the tag.
+- An unknown name or a value that is not allowed fails the run with the file and line of the tag.
 
 ### dx.settings
 
@@ -114,6 +117,12 @@ Settings of the whole workspace. Write it at most once.
 
 | Attribute | Type | Default | Meaning |
 |---|---|---|---|
+| `allowed_large_files` | list of strings | `[]` | Paths the [build output check](check.md#build-output-check) accepts. An entry that ends in `/` covers a folder. Lock files are always accepted. |
+| `cache_key_header` | string | none | The HTTP header that carries the key of the [remote cache](../../remote-cache.md), such as `"x-buildbuddy-api-key"`. Left out, dx sends no key. |
+| `commits` | string | off | `"conventional"` makes `dx check` report each [commit subject](check.md#commit-messages) that is not a conventional commit. |
+| `coverage_min` | integer | `0` | Lowest percent, 0 to 100, of lines your tests must reach. `0` sets no minimum. See [Coverage minimums](coverage.md#coverage-minimums). |
+| `coverage_min_changed_lines` | integer | `0` | Lowest percent, 0 to 100, of the lines you added that your tests must reach. `0` sets no minimum. |
+| `generate_targets` | list of strings | `[]` | Targets `dx generate --apply` runs, in this order, written as `//package:name`. See [Your own generated files](generate.md#your-own-generated-files). |
 | `skip_tools` | list of strings | `[]` | Tools dropped from every language, such as `["typos"]`. |
 
 ### dx.tools
@@ -138,79 +147,15 @@ MODULE.bazel:9: language `yaml` has no `format` tool `yamllint`; choose from `ya
 
 A tool that does not run on your platform is still a valid choice.
 
-## dx.toml
+## Leave out a folder
 
-Holds the other settings of dx. Start the file with the `#:schema` line below. An editor with a TOML schema plugin then completes every key. The schema is [`dx.schema.json`](https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json), a release asset.
+Write this line in the `BUILD.bazel` file of the folder:
 
-```toml
-#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json
-
-[scope]
-exclude = ["//third_party/..."]
+```starlark
+# dx:exclude
 ```
 
-### dx.toml top level
-
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `scope` | table | empty | What dx leaves out. |
-| `large_files` | table | empty | Files the large-file check skips. |
-| `check` | table | empty | Extra checks for `dx check`. |
-| `generate` | table | empty | Targets that refresh your own generated files. See below. |
-| `git` | table | empty | The base branch of the commit subject check, the released patch check and `min_changed_lines`. See below. |
-| `coverage` | table | empty | Coverage minimums. See below. |
-| `cache` | table | empty | The remote cache every build uses. See below. |
-
-### dx.toml `[scope]`
-
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `exclude` | array of strings | `[]` | Bazel label patterns dx leaves out. A target is one thing Bazel builds, and a label names it, such as `//app:server`. `//third_party/...` means every target under `third_party/`. |
-
-### dx.toml `[large_files]`
-
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `allow` | array of strings | `[]` | Paths or `dir/` prefixes the large-file check skips. Lock files are always skipped. |
-
-### dx.toml `[check]`
-
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `commits` | string | off | `"conventional"` makes `dx check` report each commit subject since the merge base that is not a conventional commit. See [Check](check.md). |
-
-### dx.toml `[generate]`
-
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `targets` | array of strings | `[]` | Labels of the targets `dx generate --apply` runs after it wrote the `BUILD` files, in this order. See [Your own generated files](generate.md#your-own-generated-files). |
-
-### dx.toml `[git]`
-
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `base` | string | detected | The branch, such as `"origin/develop"`, whose merge base with `HEAD` the commit subject check and the released patch check of `dx check` and `min_changed_lines` start from. Left out, dx uses `origin/HEAD`, else `main` or `master`. |
-
-### dx.toml `[coverage]`
-
-`dx coverage` and the coverage phase of `dx check --coverage` both apply these minimums. A minimum left out is not checked. See [Coverage](coverage.md#coverage-minimums).
-
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `min` | integer | off | Whole percent, 0 to 100, of the eligible lines of the production sources in scope. Below it the run exits `1`. |
-| `min_changed_lines` | integer | off | Whole percent, 0 to 100, of the executable lines added since the merge base with `[git] base`, else the default branch. Below it the run exits `1`. It needs that base in the Git history. |
-
-### dx.toml `[cache]`
-
-dx adds the remote cache to every `build`, `test`, `coverage` and `run` in every checkout and worktree slot. See [Use a remote cache](../../remote-cache.md).
-
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `remote` | string | off | The cache URL: `grpcs://`, `grpc://`, `https://` or `http://`. It must not hold a key. |
-| `header` | string | none | The HTTP header that carries the key, such as `"x-buildbuddy-api-key"`. Left out, dx sends no key. |
-| `upload` | boolean | `true` | Upload local results to the cache. `false` only reads it. |
-
-dx reads the key from `DX_REMOTE_CACHE_KEY`, else from `~/.config/dx/remote-cache/<host>`. For `*.buildbuddy.io`, dx also reads `BUILDBUDDY_API_KEY` and `~/.config/buildbuddy/key`. Never put the key in `dx.toml`. `DX_REMOTE_CACHE=off` turns the cache off for one run.
+dx then leaves out every target in that folder and below it. The line is an error in the `BUILD.bazel` file of the workspace root, and so is any other line that starts with `# dx:` and a word.
 
 ## security.toml
 

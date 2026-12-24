@@ -4,10 +4,10 @@ use dx_exec_reports::lock_tools;
 use dx_plan::args::GenerateRequest;
 
 pub(super) fn run_targets(request: &GenerateRequest, env: &mut Env<'_>, wiring: &mut Wiring<'_>) {
-    let targets = match dx_config::load(env.workspace) {
-        Ok(config) => config.map_or_else(Vec::new, |config| config.generate.targets),
+    let targets = match dx_settings::load(env.workspace) {
+        Ok(settings) => settings.generate_targets,
         Err(error) => {
-            wiring.failed(env.err, format!("[generate] targets not run: {error}"));
+            wiring.failed(env.err, format!("generate_targets not run: {error}"));
             return;
         }
     };
@@ -21,19 +21,19 @@ pub(super) fn run_targets(request: &GenerateRequest, env: &mut Env<'_>, wiring: 
                 wiring.info(
                     env.err,
                     format!(
-                        "[generate] target {target} not run: it is incompatible with this platform"
+                        "generate_targets: {target} not run: it is incompatible with this platform"
                     ),
                 );
             }
             Ok(status) => wiring.failed(
                 env.err,
                 format!(
-                    "[generate] target {target} exited {}",
+                    "generate_targets: {target} exited {}",
                     lock_tools::exit_text(status.code)
                 ),
             ),
             Err(error) => {
-                wiring.failed(env.err, format!("[generate] target {target}: {error}"));
+                wiring.failed(env.err, format!("generate_targets: {target}: {error}"));
             }
         }
     }

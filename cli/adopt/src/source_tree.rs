@@ -181,8 +181,8 @@ impl SourceTree {
             .iter()
             .filter(|rel| matches!(rel.rsplit('/').next(), Some("BUILD" | "BUILD.bazel")))
             .filter_map(|rel| {
-                let text = match fs::read_to_string(self.root.join(rel)) {
-                    Ok(text) => Ok(text),
+                let text = match fs::read(self.root.join(rel)) {
+                    Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
                     Err(error)
                         if matches!(
                             error.kind(),

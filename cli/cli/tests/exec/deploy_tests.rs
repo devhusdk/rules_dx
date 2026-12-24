@@ -90,7 +90,7 @@ fn deploy_pattern_dry_runs_each_release_deployment_and_names_the_failed_one_even
                 deploy_query_output("True|release|None|True"),
             ],
         );
-        harness.write_source("dx.toml", "[scope]\nexclude = [\"//vendor/...\"]\n");
+        harness.write_source("vendor/BUILD.bazel", "# dx:exclude\n");
         let inv = invocation(words);
         let mut err = Vec::new();
         let run = harness.probe_streams(

@@ -146,7 +146,6 @@ exports_files([
     "pnpm-workspace.yaml",
     "license.toml",
     "security.toml",
-    "dx.toml",
 ])
 
 filegroup(
@@ -477,18 +476,10 @@ real_source_target(
         "ruff.toml",
         "license.toml",
         "security.toml",
-        "dx.toml",
         "typos.toml",
         "clippy.toml",
         "Cargo.toml",
     ],
-)
-
-json_schema(
-    name = "dx_schema",
-    src = "//cli/dx_config:schema/dx.schema.json",
-    files = [],
-    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json",
 )
 
 json_schema(
@@ -512,7 +503,6 @@ json_schema(
 json_schemas(
     name = "json_schemas",
     schemas = [
-        ":dx_schema",
         ":licenses_schema",
         ":security_schema",
     ],

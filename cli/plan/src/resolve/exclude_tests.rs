@@ -162,36 +162,22 @@ fn support_query_spares_tests_suites_and_named_labels() {
 }
 
 #[test]
-fn load_reads_dx_toml_and_rejects_a_bad_pattern() {
+fn load_reads_the_marked_build_files_and_rejects_an_unknown_mark() {
     let scratch = dx_test_scratch::tempdir("dx-resolve-exclude-");
     let root = scratch.path();
-    assert_eq!(load(root).expect("missing file"), Vec::<String>::new());
-    write(
-        root,
-        "dx.toml",
-        "[scope]\nexclude = [\"//third_party/...\"]\n",
-    )
-    .unwrap();
+    assert_eq!(load(root).expect("no marks"), Vec::<String>::new());
+    write(root, "third_party/BUILD.bazel", "# dx:exclude\n").unwrap();
     assert_eq!(load(root).expect("load"), strings(&["//third_party/..."]));
-    write(root, "dx.toml", "[scope]\nexclude = [\"third_party\"]\n").unwrap();
-    let err = load(root).expect_err("bad pattern");
+    write(root, "third_party/BUILD.bazel", "# dx:excluded\n").unwrap();
+    let err = load(root).expect_err("unknown mark");
     assert!(matches!(&err, ResolveError::Config(_)), "{err}");
-    assert_eq!(
-        err.to_string(),
-        "dx.toml: invalid label pattern \"third_party\""
-    );
 }
 
 #[test]
-fn resolve_applies_dx_toml_excludes_for_every_entry_point() {
+fn resolve_applies_excludes_for_every_entry_point() {
     let scratch = dx_test_scratch::tempdir("dx-resolve-exclude-entry-");
     let root = scratch.path();
-    write(
-        root,
-        "dx.toml",
-        "[scope]\nexclude = [\"//third_party/...\"]\n",
-    )
-    .unwrap();
+    write(root, "third_party/BUILD.bazel", "# dx:exclude\n").unwrap();
     let query = super::super::NeverQuery;
     let whole = super::super::resolve(&[], root, &query, &[]).expect("resolve");
     assert_eq!(whole.targets, strings(&["//..."]));

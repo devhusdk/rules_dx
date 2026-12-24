@@ -19,7 +19,6 @@ rust_library(
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/host_env:dx_host_env",
@@ -27,6 +26,7 @@ rust_library(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
+        "//cli/settings:dx_settings",
         "//cli/worktree:dx_worktree",
     ],
 )
@@ -42,7 +42,6 @@ rust_test(
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/cli:dx_cli_testing",
-        "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/host_env:dx_host_env",
@@ -50,6 +49,7 @@ rust_test(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
+        "//cli/settings:dx_settings",
         "//cli/worktree:dx_worktree",
     ] + on_windows(
         [],

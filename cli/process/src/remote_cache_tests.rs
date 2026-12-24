@@ -8,7 +8,7 @@ const URL: &str = "grpcs://remote.buildbuddy.io";
 const HEADER: &str = "x-buildbuddy-api-key";
 
 fn buildbuddy() -> RemoteCache {
-    RemoteCache::new(URL.to_owned(), Some(HEADER.to_owned()), true)
+    RemoteCache::new(URL.to_owned(), Some(HEADER.to_owned()), false)
 }
 
 fn resolve(env: &[(&str, &str)], files: &[(&Path, &str)]) -> RemoteState {
@@ -38,7 +38,8 @@ fn endpoints_default_their_port_by_scheme() {
     );
     assert_eq!(endpoint("http://cache"), Some(("cache".to_owned(), 80)));
     assert_eq!(endpoint("grpcs://user:pw@cache"), None);
-    assert_eq!(endpoint("cache:9092"), None);
+    assert_eq!(endpoint("cache:9092"), Some(("cache".to_owned(), 9092)));
+    assert_eq!(endpoint("unix:/run/cache.sock"), None);
     assert_eq!(endpoint("grpcs://"), None);
     assert_eq!(
         endpoint("grpc://[::1]:9092"),
@@ -120,13 +121,25 @@ fn the_environment_wins_over_the_key_file_and_a_blank_file_counts_as_missing() {
         resolve(&[home, (SWITCH_ENV, "off"), (KEY_ENV, "k3y")], &[]).status,
         RemoteStatus::TurnedOff
     );
-    let open = RemoteState::resolve(
-        RemoteCache::new("grpc://cache.local".to_owned(), None, true),
-        &|_| None,
-        &|_| None,
-    )
-    .expect("state");
-    assert_eq!(open.status, RemoteStatus::Active(Credential::NotNeeded));
+    for (header, rc_credentials, want) in [
+        (None, true, Credential::NotNeeded),
+        (Some(HEADER.to_owned()), true, Credential::RcFiles),
+    ] {
+        let mut state = RemoteState::resolve(
+            RemoteCache::new(URL.to_owned(), header, rc_credentials),
+            &|_| None,
+            &|_| None,
+        )
+        .expect("state");
+        assert_eq!(state.status, RemoteStatus::Active(want));
+        state.ensure_helper(None).expect("no helper is needed");
+        assert_eq!(state.helper, None);
+    }
+    assert!(
+        resolve(&[home, (KEY_ENV, "k3y")], &[])
+            .ensure_helper(None)
+            .is_err()
+    );
 }
 
 #[test]
@@ -159,7 +172,7 @@ fn the_written_helper_prints_the_header_bazel_reads() {
     let mut state = resolve(&[], &[]);
     state.status = RemoteStatus::Active(Credential::File(key.clone()));
     state.key_files = vec![scratch.path().join("missing"), key];
-    state.ensure_helper(scratch.path()).unwrap();
+    state.ensure_helper(Some(scratch.path())).unwrap();
     let helper = state.helper.clone().expect("helper");
     assert!(helper.starts_with(scratch.path()));
     let run = |env: &[(&str, &str)]| {

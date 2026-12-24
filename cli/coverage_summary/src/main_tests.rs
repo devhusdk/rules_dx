@@ -57,7 +57,7 @@ fn the_comment_is_written_and_appended_to_the_step_summary() {
         "{body}"
     );
     assert!(
-        body.contains("Changed-line gate: not run (dx.toml sets no [coverage] min_changed_lines"),
+        body.contains("Changed-line gate: not run (`dx.settings` in MODULE.bazel sets no `coverage_min_changed_lines`"),
         "{body}"
     );
     let summary = fs::read_to_string(temp.join("summary.md")).expect("summary");

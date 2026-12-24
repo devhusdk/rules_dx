@@ -1,5 +1,4 @@
 use dx_atomic_fs::path_io::PathIoError;
-use dx_config::LoadProblem;
 use dx_error::{DxError, Location};
 use std::path::Path;
 
@@ -8,8 +7,6 @@ use std::path::Path;
 pub enum AdoptError {
     #[error("create parent {parent}: {detail}")]
     CreateParent { detail: String, parent: String },
-    #[error("{detail}")]
-    DxConfig { detail: DxError },
     #[error("refuses empty version")]
     EmptyVersion,
     #[error("generate .dx: {detail}")]
@@ -66,8 +63,7 @@ impl AdoptError {
     #[must_use]
     pub fn location(&self) -> Option<Location> {
         match *self {
-            Self::DxConfig { ref detail }
-            | Self::Generate { ref detail }
+            Self::Generate { ref detail }
             | Self::LoadModuleFile { ref detail }
             | Self::ModulePin { ref detail, .. }
             | Self::ParseFile { ref detail, .. }
@@ -87,15 +83,6 @@ impl AdoptError {
         Self::PathIo {
             detail: DxError::failure(error.to_string())
                 .with_location(Some(Location::within(root, error.path()))),
-        }
-    }
-}
-
-impl From<LoadProblem> for AdoptError {
-    #[inline]
-    fn from(problem: LoadProblem) -> Self {
-        Self::DxConfig {
-            detail: problem.into(),
         }
     }
 }

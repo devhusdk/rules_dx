@@ -2,12 +2,13 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::path_io::{PathIoError, read_to_string_if_exists};
+use dx_error::DxError;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::ActionTally;
 use dx_output::{NoticeEvent, OutputMode, write_stderr};
 use dx_plan::args::{Command, Invocation};
 use dx_process::rc::BazelRcPolicy;
-use dx_process::remote_cache::{RemoteCache, RemoteStatus};
+use dx_process::remote_cache::RemoteStatus;
 use serde_json::{Value, json};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -30,13 +31,9 @@ impl LastRun {
     }
 }
 
-#[must_use]
 #[inline]
-pub fn configured(workspace: &Path) -> Option<RemoteCache> {
-    let cache = dx_config::load(workspace).ok().flatten()?.cache;
-    cache
-        .remote
-        .map(|url| RemoteCache::new(url, cache.header, cache.upload))
+pub fn key_header(workspace: &Path) -> Result<Option<String>, DxError> {
+    dx_settings::load(workspace).map(|settings| settings.cache_key_header)
 }
 
 #[inline]
@@ -66,7 +63,9 @@ pub fn warn_if_off(
                 RemoteStatus::MissingKey(path) => {
                     path.as_ref().map(|file| file.display().to_string())
                 }
-                RemoteStatus::Active(_) | RemoteStatus::TurnedOff => None,
+                RemoteStatus::Active(_)
+                | RemoteStatus::HelperFailed(_)
+                | RemoteStatus::TurnedOff => None,
             });
         let event = dx_output::notice_value(&NoticeEvent {
             path: key_file,
@@ -119,23 +118,22 @@ fn parse_last_run(text: &str) -> Option<LastRun> {
 mod tests {
     use super::*;
     use dx_cli_testing::invocation as parsed;
-    use dx_process::remote_cache::RemoteState;
 
     fn policy(env: &[(&str, &str)]) -> BazelRcPolicy {
-        let mut policy = BazelRcPolicy::hermetic();
-        let cache = RemoteCache::new(
-            "grpcs://remote.buildbuddy.io".to_owned(),
-            Some("x-buildbuddy-api-key".to_owned()),
-            true,
-        );
-        policy.remote = RemoteState::resolve(
-            cache,
-            &|name| {
-                env.iter()
-                    .find(|(key, _)| *key == name)
-                    .map(|(_, value)| (*value).to_owned())
-            },
-            &|_| None,
+        let env_get = |name: &str| {
+            env.iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| (*value).to_owned())
+        };
+        let read = |path: &Path| {
+            (path == Path::new("/ws/.bazelrc"))
+                .then(|| "common --remote_cache=grpcs://remote.buildbuddy.io\n".to_owned())
+        };
+        let mut policy = BazelRcPolicy::from_env(&env_get, Path::new("/ws"), &read);
+        policy.use_remote_cache(
+            &|| Ok(Some("x-buildbuddy-api-key".to_owned())),
+            &env_get,
+            &read,
         );
         policy
     }

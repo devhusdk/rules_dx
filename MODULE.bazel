@@ -3275,6 +3275,7 @@ single_version_override(
     patches = [
         "//patches/aspect_rules_ts:exec_platform_os.patch",
         "//patches/aspect_rules_ts:validator_options_file.patch",
+        "//patches/aspect_rules_ts:tsconfig_dict_extends.patch",
     ],
     version = "3.10.1",
 )
@@ -3840,6 +3841,12 @@ _fixture_repo(
     name = "dx_typescript_docs_consumer",
     dev_dependency = True,
     path = "tools/docs/typescript/fixture/consumer/repo",
+)
+
+_fixture_repo(
+    name = "dx_typescript_sources",
+    dev_dependency = True,
+    path = "typescript/tests/fixtures/dict_tsconfig/repo",
 )
 
 _consumer_dx_repo = use_repo_rule("//cli/tests/entrypoint:repos.bzl", "consumer_dx_repo")

@@ -35,6 +35,8 @@ use_repo(gcc_toolchains, "my_gcc_x86_64")
 register_toolchains("@my_gcc_x86_64//:all")
 ```
 
+Then run `dx generate --apply`. It patches `gcc_toolchain` with the fixes that rules_dx uses for its own GCC.
+
 ### Coverage and sanitizers with GCC
 
 To collect coverage under GCC, pass `--compiler=gcc` (or `--@rules_dx//cc:compiler=gcc`) with `--collect_code_coverage`. Coverage settings follow that flag, not the toolchain Bazel picked. Without it, the build stops with a message that names the flag.

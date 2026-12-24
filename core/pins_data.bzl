@@ -1261,6 +1261,14 @@ ARCHIVES = {
         ],
         "version": "26.12.11",
     },
+    "dx_gcc_toolchain": {
+        "sha256": "4bba3c6639c575d56529f6bffd30aa3c9c33e678f06514e64bb36c1790790203",
+        "strip_prefix": "gcc-toolchain-0.13.0",
+        "urls": [
+            "https://github.com/f0rmiga/gcc-toolchain/releases/download/0.13.0/gcc-toolchain-0.13.0.tar.gz",
+        ],
+        "version": "0.13.0",
+    },
     "dx_hermetic_launcher": {
         "sha256": "b97f9c83015530e7146f9dc3f1f4098f6e2ebccf68380f9bb2a548d962d04ef0",
         "strip_prefix": "hermetic-launcher-0dc01c7a8a4656afb921fd99e1d1014e24daf104",

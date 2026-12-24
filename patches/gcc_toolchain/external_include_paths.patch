@@ -1,0 +1,36 @@
+Upstream: held (f0rmiga/gcc-toolchain)
+Why: The toolchain defines `external_include_paths`, so headers of other modules are system headers and their warnings never fail a `-Werror` target
+diff --git a/toolchain/cc_toolchain_config.bzl b/toolchain/cc_toolchain_config.bzl
+--- a/toolchain/cc_toolchain_config.bzl
++++ b/toolchain/cc_toolchain_config.bzl
+@@ -418,6 +418,22 @@ def _impl(ctx):
+         ],
+     )
+ 
++    external_include_paths_feature = feature(
++        name = "external_include_paths",
++        flag_sets = [
++            flag_set(
++                actions = preprocessor_compile_actions,
++                flag_groups = [
++                    flag_group(
++                        flags = ["-isystem", "%{external_include_paths}"],
++                        iterate_over = "external_include_paths",
++                        expand_if_available = "external_include_paths",
++                    ),
++                ],
++            ),
++        ],
++    )
++
+     library_search_directories_feature = feature(
+         name = "library_search_directories",
+         flag_sets = [
+@@ -576,6 +592,7 @@ def _impl(ctx):
+         [
+             default_compile_flags_feature,
+             include_paths_feature,
++            external_include_paths_feature,
+             library_search_directories_feature,
+             default_link_flags_feature,
+             linker_lld_feature,

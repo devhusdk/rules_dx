@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use core::fmt;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -225,7 +223,7 @@ impl<'a> Swift<'a> {
             "{{\n  \"pins\" : [\n{}\n  ],\n  \"version\" : 3\n}}\n",
             entries.join(",\n")
         );
-        std::fs::write(scratch.set().join(&self.state), state)
+        dx_atomic_fs::write_scratch(&scratch.set().join(&self.state), state.as_bytes())
             .map_err(|error| Error::new(format!("{}: {error}", self.state)))
     }
 }

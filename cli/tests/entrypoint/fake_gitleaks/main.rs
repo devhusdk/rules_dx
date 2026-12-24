@@ -1,6 +1,6 @@
 use std::env;
-use std::fs;
 use std::io;
+use std::path::Path;
 
 const CLEAN_SARIF: &str = r#"{"version": "2.1.0", "runs": []}"#;
 
@@ -9,5 +9,5 @@ fn main() -> io::Result<()> {
         .skip_while(|arg| arg != "--report-path")
         .nth(1)
         .ok_or_else(|| io::Error::other("--report-path is missing"))?;
-    fs::write(report, CLEAN_SARIF)
+    dx_atomic_fs::write_scratch(Path::new(&report), CLEAN_SARIF.as_bytes())
 }

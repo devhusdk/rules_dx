@@ -71,6 +71,27 @@ fn removing_a_tool_deletes_its_base() {
 }
 
 #[test]
+fn the_eslint_packages_stay_as_long_as_eslint_is_on() {
+    let on = "dx.tools(language = \"javascript\", lint = [\"eslint\"])";
+    let dir = workspace();
+    let root = dir.path();
+    add_tag(&dir, on);
+    let sync = || sync_with(root, &["javascript"], &mut 0).expect("sync");
+    let _first = sync();
+    let store = root.join("store");
+    write(&store, "kept.txt", "x").unwrap();
+    let packages = root.join(".cache/dx/config/eslint/node_modules");
+    let kind = dx_atomic_fs::PointerKind::Directory;
+    dx_atomic_fs::replace_pointer(&store, &packages, kind).expect("link");
+    assert_eq!(sync(), SyncReport::default());
+    assert!(packages.is_dir());
+    add_tag(&dir, "");
+    let _last = sync();
+    assert!(!root.join(".cache/dx/config/eslint").exists());
+    assert!(store.join("kept.txt").is_file());
+}
+
+#[test]
 fn editing_a_tag_rerenders() {
     let dir = synced();
     add_tag(&dir, "dx.tools(language = \"lua\")");

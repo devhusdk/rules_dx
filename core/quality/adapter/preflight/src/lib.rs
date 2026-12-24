@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 pub mod api_spec_preflight;
 pub mod buf_preflight;
 pub mod cloudformation_preflight;

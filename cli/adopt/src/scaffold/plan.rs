@@ -1,15 +1,17 @@
 use super::editor::{EditorTools, render_editor_recommendations, render_editor_settings};
 use super::workflow::{
-    CONSUMER_WORKFLOW_PATH, CiProvider, DEFAULT_BRANCH_FALLBACK, GITLAB_CI_PATH,
-    RELEASE_WORKFLOW_PATH, detect_default_branch, render_consumer_caller_for, render_gitlab_caller,
-    render_release_caller,
+    CONSUMER_WORKFLOW_PATH, CiProvider, DEFAULT_BRANCH_FALLBACK, RELEASE_WORKFLOW_PATH,
+    detect_default_branch, render_consumer_caller_for, render_gitlab_caller, render_release_caller,
 };
 use super::{FileKind, ScaffoldFile, with_header};
 use crate::AdoptError;
 use crate::Ownership;
 use crate::SourceTree;
+use crate::build_output::BAZEL_LOCK;
 use crate::families;
 use alloc::collections::BTreeSet;
+use core::iter;
+use dx_generate::{GITLAB_CI, generated_attributes};
 use dx_module_bazel::REPO_BAZEL;
 use dx_path::state;
 use dx_preset::PRESET_BAZEL_PIN;
@@ -31,7 +33,7 @@ pub(crate) const ENVRC_CONTENT: &str = concat!(
 
 pub(super) const IGNORED_DIRS: [&str; 2] = ["**/node_modules", state::LOCAL_DIR];
 
-const GITATTRIBUTES_CONTENT: &str = concat!(
+const EOL_ATTRIBUTES: &str = concat!(
     "* text=auto eol=lf\n",
     "*.bat text eol=crlf\n",
     "*.cmd text eol=crlf\n",
@@ -59,6 +61,21 @@ pub(crate) fn devcontainer_json() -> String {
         ),
         dx = dx_families::DX,
     )
+}
+
+pub(super) fn generated_patterns() -> Vec<&'static str> {
+    iter::once(BAZEL_LOCK)
+        .chain(dx_ecosystems::supported_locks())
+        .collect()
+}
+
+fn gitattributes_content(provider: CiProvider) -> String {
+    let attributes = generated_attributes(provider == CiProvider::Gitlab);
+    let generated = generated_patterns()
+        .iter()
+        .flat_map(|pattern| [pattern, " ", attributes, "\n"])
+        .collect::<String>();
+    format!("{EOL_ATTRIBUTES}{generated}")
 }
 
 fn repo_bazel_content() -> String {
@@ -163,7 +180,11 @@ pub(super) fn plan_init_files_full(
             path: REPO_BAZEL.to_owned(),
         },
         ScaffoldFile {
-            content: with_header(Ownership::Once, ".gitattributes", GITATTRIBUTES_CONTENT),
+            content: with_header(
+                Ownership::Once,
+                ".gitattributes",
+                &gitattributes_content(provider),
+            ),
             kind: FileKind::WriteOnce,
             path: ".gitattributes".to_owned(),
         },
@@ -208,7 +229,7 @@ pub(super) fn plan_init_files_full(
         CiProvider::Gitlab => files.push(ScaffoldFile {
             content: render_gitlab_caller(),
             kind: FileKind::GitlabPin,
-            path: GITLAB_CI_PATH.to_owned(),
+            path: GITLAB_CI.to_owned(),
         }),
         CiProvider::None => {}
     }

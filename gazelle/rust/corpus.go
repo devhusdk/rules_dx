@@ -165,6 +165,11 @@ func planCorpus(args language.GenerateArgs) *corpusPlan {
 	for src := range foreignCorpusFiles(args.Config, rel) {
 		fixtureOwned[src] = true
 	}
+	if rel == "" {
+		for _, name := range madeByDx(args.Config.RepoRoot, plan.fail) {
+			fixtureOwned[name] = true
+		}
+	}
 	current := existing[corpusName]
 	if current != nil && current.Kind() != corpusKind {
 		return plan
@@ -301,6 +306,24 @@ func skipCorpusFile(slash string) bool {
 		strings.HasSuffix(slash, ".lock") ||
 		strings.HasPrefix(base, ".") ||
 		strings.Contains(slash, ".local.")
+}
+
+func madeByDx(root string, fail common.FailFunc) []string {
+	data, _ := common.ReadReported(fail, languageName, root, "", ".gitignore")
+	var names []string
+	inBlock := false
+	for line := range strings.SplitSeq(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case line == "# dx:begin":
+			inBlock = true
+		case inBlock && line == "# dx:end":
+			return names
+		case inBlock:
+			names = append(names, strings.TrimPrefix(line, "/"))
+		}
+	}
+	return names
 }
 
 func checkRegular(c *config.Config, name string, entry fs.DirEntry) error {

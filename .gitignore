@@ -63,3 +63,8 @@ opencode.json
 
 target/
 /swift/tests/fixtures/swift_app/.build/
+# dx:begin
+/ruff.toml
+/eslint.config.mjs
+/biome.json
+# dx:end

@@ -1501,24 +1501,36 @@ fn a_slot_that_failed_to_delete_counts_against_the_limit_until_it_is_gone() {
 }
 
 #[test]
-fn the_generated_preset_does_not_keep_a_slot() {
-    let fixture = Fixture::new();
-    ignore_dx_local(&fixture);
-    let pool = fixture.pool();
-    let host = FakeHost::new();
-    host.live(10);
-    let me = who("s1", 10);
-    let first = ops::add(&pool, &host, &me, &create("preset/a")).expect("a");
-    let preset = first.path.join(state::PRESET);
-    fs::create_dir_all(preset.parent().expect("dir")).expect("dx dir");
-    fs::write(&preset, "common --config=generated\n").expect("preset");
-    assert_eq!(
-        keep(&host, &pool.main, &first.path),
-        None,
-        "dx rewrites the preset on its next run"
-    );
-    let released = ops::release(&pool, &host, &me, &first.path, false).expect("release");
-    assert!(!released.already_free);
+fn the_files_dx_renders_do_not_keep_a_slot() {
+    for committed in [false, true] {
+        let fixture = Fixture::new();
+        if committed {
+            commit_in(&fixture.main, state::PRESET);
+            drop(dx_test_git::git_ok(
+                &fixture.main,
+                &fixture.main,
+                &["push", "--quiet", "origin", "HEAD:main"],
+            ));
+        } else {
+            ignore_dx_local(&fixture);
+        }
+        let pool = fixture.pool();
+        let host = FakeHost::new();
+        host.live(10);
+        let me = who("s1", 10);
+        let first = ops::add(&pool, &host, &me, &create("preset/a")).expect("a");
+        fs::create_dir_all(first.path.join(state::DX_DIR)).expect("dx dir");
+        for file in state::RENDERED {
+            fs::write(first.path.join(file), "generated\n").expect(file);
+        }
+        assert_eq!(
+            keep(&host, &pool.main, &first.path),
+            None,
+            "dx rewrites these files on its next run, committed preset: {committed}"
+        );
+        let released = ops::release(&pool, &host, &me, &first.path, false).expect("release");
+        assert!(!released.already_free);
+    }
 }
 
 fn assert_reuse_keeps(cases: [Leftover; 3]) {

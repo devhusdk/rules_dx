@@ -1,0 +1,27 @@
+load("@rules_dx//rust:defs.bzl", "rust_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+# gazelle:map_kind rust_library rust_library @rules_dx//rust:defs.bzl
+
+package(default_visibility = ["//visibility:private"])
+
+rust_library(
+    name = "dx_plan_argv",
+    srcs = ["src/lib.rs"],
+    crate_name = "dx_plan_argv",
+    crate_root = "src/lib.rs",
+    visibility = ["//cli/plan:__pkg__"],
+    deps = [
+        "//cli/error:dx_error",
+        "//cli/process:dx_process",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

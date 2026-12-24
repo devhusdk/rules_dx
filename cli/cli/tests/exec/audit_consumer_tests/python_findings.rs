@@ -262,7 +262,7 @@ fn consumer_one_version_from_two_sources_is_assessed_for_each() {
 }
 
 #[test]
-fn consumer_unparseable_locked_version_is_incomplete() {
+fn consumer_unparsable_locked_version_is_incomplete() {
     let lock = lock_with(&registry_package("django", "banana"));
     let (code, out, _, err) = audited("version", &lock, Some(DJANGO_ADVISORY), &[]);
     assert_ne!(code, 0i32, "{out}{err}");

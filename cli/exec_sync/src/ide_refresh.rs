@@ -147,13 +147,24 @@ pub fn refresh(request: &Request<'_>, announce: &dyn Fn(&str)) -> Option<DxError
         Ok(extensions) => extensions,
         Err(error) => return Some(DxError::failure(format!("ide refresh failed: {error}"))),
     };
+    let tools = match dx_adopt::selected_tools(tree) {
+        Ok(tools) => tools,
+        Err(error) => return Some(DxError::failure(format!("ide refresh failed: {error}"))),
+    };
     let starting = |plugins: &[&str]| {
         announce(&format!(
             "updating the editor files for {}; this can download and install the locked packages",
             plugins.join(", ")
         ));
     };
-    match dx_ide::refresh(tree.root(), &extensions, &bazel, request.failed, &starting) {
+    match dx_ide::refresh(
+        tree.root(),
+        &extensions,
+        &tools,
+        &bazel,
+        request.failed,
+        &starting,
+    ) {
         Ok(report) => report.warning().map(DxError::failure),
         Err(error) => Some(DxError::new(
             error.kind(),

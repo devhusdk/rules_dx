@@ -242,11 +242,15 @@ fn cases() -> Vec<(&'static str, Invocation)> {
         ),
         (
             "eslint check",
-            eslint_check(&eslint, &[js], eslint_config).expect("eslint check"),
+            eslint_check(&eslint, &[js], Some(eslint_config)).expect("eslint check"),
+        ),
+        (
+            "eslint check nearest",
+            eslint_check(&eslint, &[js], None).expect("eslint check nearest"),
         ),
         (
             "eslint fix",
-            eslint_fix(&eslint, &[js], eslint_config).expect("eslint fix"),
+            eslint_fix(&eslint, &[js], Some(eslint_config)).expect("eslint fix"),
         ),
         (
             "prettier check",
@@ -969,6 +973,11 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
             "",
         ),
         (
+            "eslint check nearest",
+            vec![BIN, "-f", "json", "/scratch/src/a.js"],
+            "",
+        ),
+        (
             "eslint fix",
             vec![
                 BIN,
@@ -1283,7 +1292,7 @@ fn js_tools_without_a_program_fail_before_any_spawn() {
             eslint_check(
                 &tool("eslint"),
                 &[],
-                Path::new("/scratch/cfg/eslint.config.js")
+                Some(Path::new("/scratch/cfg/eslint.config.js"))
             ),
             remark_check(&tool("remark"), &[Path::new("/scratch/docs/a.mdx")], None),
         ],

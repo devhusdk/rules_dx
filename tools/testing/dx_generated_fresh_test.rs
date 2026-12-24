@@ -7,14 +7,15 @@ mod tests {
             dx_adopt::detected(&dx_adopt::SourceTree::changing(&root))
         })
         .unwrap_or_else(|error| panic!("dx generate: {error}"));
-        let path = ".dx/bazelrc";
         let files = dx_testing::read_json(&dx_testing::env_file("DX_FILES_JSON")).unwrap();
-        let have = files[path]
-            .as_str()
-            .unwrap_or_else(|| panic!("the snapshot has no {path}"));
-        assert!(
-            planned.get(path).map(Vec::as_slice) == Some(have.as_bytes()),
-            "{path} differs from the dx generate output; run `dx check --apply`"
-        );
+        for path in dx_path::state::RENDERED {
+            let have = files[path]
+                .as_str()
+                .unwrap_or_else(|| panic!("the snapshot has no {path}"));
+            assert!(
+                planned.get(path).map(Vec::as_slice) == Some(have.as_bytes()),
+                "{path} differs from the dx generate output; run `dx check --apply`"
+            );
+        }
     }
 }

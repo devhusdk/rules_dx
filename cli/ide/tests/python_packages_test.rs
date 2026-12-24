@@ -50,8 +50,15 @@ mod tests {
             "version = 1\n[[package]]\nname = \"click\"\nversion = \"8\"\nsource = { registry = \"x\" }\n",
         );
         let extensions = BTreeSet::from([".py".to_owned()]);
-        let report = dx_ide::refresh(root, &extensions, &Built, Failed::Keep, &|_plugins| {})
-            .expect("refresh");
+        let report = dx_ide::refresh(
+            root,
+            &extensions,
+            &BTreeSet::new(),
+            &Built,
+            Failed::Keep,
+            &|_plugins| {},
+        )
+        .expect("refresh");
         assert_eq!(report.failed, []);
         assert_eq!(dx_ide::missing_outputs(root), Vec::<String>::new());
         let site = root.join(dx_ide::IDE_DIR).join("python/site-packages");

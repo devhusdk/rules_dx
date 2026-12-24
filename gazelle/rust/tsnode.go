@@ -82,19 +82,19 @@ func lineCol(src []byte, off int) (line, col int) {
 	return line, col
 }
 
-func (n syntaxNode) findError(anc []syntaxNode, skip func(e syntaxNode, anc []syntaxNode) bool) (syntaxNode, []syntaxNode, bool) {
+func (n syntaxNode) findError(ancestors []syntaxNode, skip func(e syntaxNode, ancestors []syntaxNode) bool) (syntaxNode, []syntaxNode, bool) {
 	if n.n.IsError() || n.n.IsMissing() {
-		if skip != nil && skip(n, anc) {
+		if skip != nil && skip(n, ancestors) {
 			return syntaxNode{}, nil, false
 		}
-		return n, anc, true
+		return n, ancestors, true
 	}
 	if !n.n.HasErrorOrMissing() {
 		return syntaxNode{}, nil, false
 	}
-	anc = append(slices.Clip(anc), n)
+	ancestors = append(slices.Clip(ancestors), n)
 	for _, c := range n.children() {
-		if e, a, ok := c.findError(anc, skip); ok {
+		if e, a, ok := c.findError(ancestors, skip); ok {
 			return e, a, true
 		}
 	}

@@ -1,6 +1,7 @@
 load("@dx_crates//dx_adopt:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//cli:defs.bzl", "rust_library")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -80,6 +81,7 @@ rust_library(
     rustc_env_files = ["//rust:build_script_cc_env_rustc_env"],
     visibility = VIS_CLI + [
         "//.devcontainer:__pkg__",
+        "//core/modules:__pkg__",
         "//core/quality:__pkg__",
         "//core/quality/tests:__pkg__",
         "//deploy/private/release:__pkg__",
@@ -235,6 +237,7 @@ rust_test(
     crate_root = "src/lib.rs",
     data = glob(["src/*.rs"]) + [
         "//:.bazelversion",
+        "//:.gitattributes",
         "//:MODULE.bazel",
         "//:package.json",
         "//core/coreutils:applets",
@@ -255,6 +258,7 @@ rust_test(
         "DX_CONSUMER_TEMPLATE": "$(rootpath //deploy/private/release:consumer/consumer.BUILD.bazel)",
         "DX_COREUTILS": "$(rootpaths //core/coreutils:applets)",
         "DX_GAZELLE": "$(rootpath @dx_gazelle//:gazelle)",
+        "DX_GITATTRIBUTES": "$(rootpath //:.gitattributes)",
         "DX_PYTHON": "$(rootpath //python:interpreter)",
         "DX_SHELLCHECK": "$(rootpath @dx_tools//:shellcheck)",
     },

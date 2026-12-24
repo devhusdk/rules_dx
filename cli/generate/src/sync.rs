@@ -16,8 +16,8 @@ use std::path::{Path, PathBuf};
 use crate::roots::{Roots, made_by_dx, planned_configs};
 use crate::tools_gen::TOOL_CONFIGS;
 use crate::{
-    Detected, GenerateError, Inputs, ShippedConfigs, bases_dir, references, render,
-    selected_configs,
+    Detected, GITLAB_CI, GenerateError, Inputs, ShippedConfigs, base_path, bases_dir, references,
+    render, selected_configs,
 };
 
 type Detect<'run> = dyn FnMut() -> Result<Detected, PathIoError> + 'run;
@@ -251,6 +251,7 @@ fn plan_from(
     let inputs = Inputs {
         configs: roots.listed.clone(),
         families: detected.families,
+        gitlab: root.join(GITLAB_CI).exists(),
         repo: snapshot.repo.clone(),
         settings: snapshot.settings.clone(),
     };
@@ -297,6 +298,16 @@ fn delete_stale(
             ));
         }
     }
+    let packages: Vec<String> = TOOL_CONFIGS
+        .iter()
+        .filter_map(base_path)
+        .filter(|base| rendered.contains(base.as_str()))
+        .filter_map(|base| {
+            let (dir, _) = base.rsplit_once('/')?;
+            Some(format!("{dir}/{}", state::NODE_MODULES))
+        })
+        .collect();
+    keep.extend(packages.iter().map(String::as_str));
     let stale = Stale {
         erase,
         keep: &keep,
@@ -339,6 +350,13 @@ fn write_files(
             .map(|&(_, _, rel)| rel.clone()),
     );
     outcome.map_err(|(path, source)| SyncError::Io { path, source })
+}
+
+fn remove_file_or_link(path: &Path) -> io::Result<()> {
+    let removed = fs::remove_file(path);
+    #[cfg(windows)]
+    let removed = removed.or_else(|error| fs::remove_dir(path).map_err(|_| error));
+    removed
 }
 
 fn is_not_found(error: &io::Error) -> bool {
@@ -410,7 +428,7 @@ fn remove_stale(
         } else if !keep.erase {
             deleted.push(child);
         } else {
-            match fs::remove_file(&path) {
+            match remove_file_or_link(&path) {
                 Ok(()) => deleted.push(child),
                 Err(error) if is_not_found(&error) => {}
                 Err(error) => return Err(io_error(&path)(error)),

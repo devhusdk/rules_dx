@@ -4,7 +4,7 @@ use std::fs;
 use dx_adopt::SourceTree;
 use dx_adopt::preset::BAZELRC;
 use dx_output::{DiagnosticEvent, Severity};
-use dx_path::state::{DX_DIR, LOCAL_DIR, PRESET};
+use dx_path::state::{DX_DIR, LOCAL_DIR, PRESET, RENDERED};
 use dx_plan::resolve::QueryRunner;
 use dx_shipped_configs::SHIPPED_CONFIGS;
 
@@ -81,17 +81,23 @@ pub(crate) fn findings(
             found.push(drift(path, "differs from the generator output"));
         }
     }
+    let uncommitted: Vec<&str> = RENDERED
+        .into_iter()
+        .filter(|path| !tracked.contains(*path))
+        .collect();
     if tracked.contains(BAZELRC)
-        && !tracked.contains(PRESET)
+        && !uncommitted.is_empty()
         && dx_adopt::inspect_preset(workspace).is_ok_and(|state| state.is_imported())
     {
-        found.push(finding(
-            DRIFT_RULE,
-            PRESET,
-            format!(
-                "{PRESET} is not committed, but {BAZELRC} imports it; commit it, and remove any .gitignore line that matches it"
-            ),
-        ));
+        found.extend(uncommitted.into_iter().map(|path| {
+            finding(
+                DRIFT_RULE,
+                path,
+                format!(
+                    "{path} is not committed, but {BAZELRC} imports {PRESET}; commit it, and remove any {GITIGNORE} line that matches it"
+                ),
+            )
+        }));
     }
     found
 }
@@ -133,6 +139,7 @@ fn finding(rule: &str, path: &str, message: String) -> DiagnosticEvent {
 mod tests {
     use super::*;
     use core::cell::RefCell;
+    use dx_path::state::ATTRIBUTES;
     use dx_plan::resolve::QueryResult;
     use dx_process_core::capture;
     use std::io;
@@ -326,33 +333,36 @@ mod tests {
     }
 
     #[test]
-    fn an_imported_preset_must_be_committed() {
+    fn the_files_beside_an_imported_preset_must_be_committed() {
         let import = dx_adopt::preset_files()
             .into_iter()
             .find_map(|(path, text)| (path == BAZELRC).then_some(text))
             .unwrap();
-        let missing = vec![(Some(DRIFT_RULE.to_owned()), Some(PRESET.to_owned()))];
-        for (rc, add, want) in [
-            (import.clone(), true, missing),
-            (import.clone(), false, Vec::new()),
-            (
-                import.replace("try-import", "# try-import"),
-                true,
-                Vec::new(),
-            ),
+        let commented = import.replace("try-import", "# try-import");
+        for (rc, add, untracked, reported) in [
+            (&import, true, &[PRESET][..], true),
+            (&import, true, &[ATTRIBUTES], true),
+            (&import, true, &RENDERED, true),
+            (&import, false, &RENDERED, false),
+            (&commented, true, &RENDERED, false),
         ] {
             let scratch = committed();
             let root = scratch.path();
             drop(dx_test_git::git_ok(
                 root,
                 root,
-                &["rm", "--quiet", "--cached", PRESET],
+                &[&["rm", "--quiet", "--cached"], untracked].concat(),
             ));
-            dx_test_scratch::write(root, BAZELRC, &rc).unwrap();
+            dx_test_scratch::write(root, BAZELRC, rc).unwrap();
             if add {
                 drop(dx_test_git::git_ok(root, root, &["add", BAZELRC]));
             }
-            assert_eq!(rules(root, &[]), want, "{rc:?} added: {add}");
+            let want: Vec<_> = untracked
+                .iter()
+                .filter(|_| reported)
+                .map(|path| (Some(DRIFT_RULE.to_owned()), Some((*path).to_owned())))
+                .collect();
+            assert_eq!(rules(root, &[]), want, "{rc:?} added: {add} {untracked:?}");
         }
     }
 }

@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 pub mod asciidoctor;
 pub mod biome;
 pub mod chktex;

@@ -1,5 +1,6 @@
 use super::with_header;
 use crate::Ownership;
+use dx_generate::GITLAB_CI;
 use dx_process_core::capture::{self, outside_repository};
 use std::path::Path;
 use std::sync::OnceLock;
@@ -13,8 +14,6 @@ pub(crate) const CONSUMER_WORKFLOW_PATH: &str = ".github/workflows/reusable-cons
 pub const CONSUMER_WORKFLOW_PIN: &str = "48d2f34fc3783e9ce7c521cf5a83a4124d013bda";
 
 pub(crate) const RELEASE_WORKFLOW_PATH: &str = ".github/workflows/reusable-release.yml";
-
-pub(crate) const GITLAB_CI_PATH: &str = ".gitlab-ci.yml";
 
 const GITLAB_TEMPLATE_URL: &str = "https://raw.githubusercontent.com/devhusdk/rules_dx/";
 
@@ -33,7 +32,7 @@ impl CiProvider {
     #[must_use]
     #[inline]
     pub fn detect(root: &Path) -> Self {
-        if root.join(GITLAB_CI_PATH).exists() {
+        if root.join(GITLAB_CI).exists() {
             return Self::Gitlab;
         }
         if root.join(".github/workflows/ci.yml").exists() {
@@ -135,7 +134,7 @@ pub fn render_gitlab_caller() -> String {
     let body = format!(
         "include:\n  - remote: {GITLAB_TEMPLATE_URL}{CONSUMER_WORKFLOW_PIN}{GITLAB_TEMPLATE_PATH}\n"
     );
-    with_header(Ownership::Pin, GITLAB_CI_PATH, &body)
+    with_header(Ownership::Pin, GITLAB_CI, &body)
 }
 
 #[must_use]

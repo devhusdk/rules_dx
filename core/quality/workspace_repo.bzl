@@ -24,6 +24,12 @@ _SKIPPED_DIRS = [".cache/dx", ".dx"]
 
 _SKIPPED_NAMES = [".git", "BUILD", "BUILD.bazel", "node_modules"]
 
+_JS_IMPORTS = ["from", "import", "import(", "require("]
+
+_DEPENDENCY_KEYS = ["dependencies", "devDependencies", "optionalDependencies"]
+
+_ESLINT_PACKAGES = Label("//javascript/private/quality/bin:eslint_packages.json")
+
 _MAX_ENTRIES = 1000000
 
 _BASES = {
@@ -133,9 +139,39 @@ def _json_paths(key, text):
         if type(item) == "string" and (item.startswith(".") or item.endswith(".json") or item.endswith(".jsonc"))
     ]
 
+def _js_imports(text):
+    found = []
+    for line in text.splitlines():
+        if line.strip()[:2] in ["//", "/*"]:
+            continue
+        for quote in ["\"", "'"]:
+            parts = line.split(quote)
+            for before, value in zip(parts, parts[1:-1]):
+                before = before.replace(" ", "")
+                if [word for word in _JS_IMPORTS if before.endswith(word)]:
+                    found.append(value)
+    return found
+
+def imported_packages(text):
+    """Lists the packages that the imports of a JavaScript file name, without subpaths and `node:` modules."""
+    packages = {}
+    for value in _js_imports(text):
+        if value and value[0] not in "./#" and ":" not in value:
+            packages["/".join(value.split("/")[:2 if value.startswith("@") else 1])] = True
+    return sorted(packages)
+
+def links_package(package, manifest, build):
+    """Returns whether a folder lists an npm package in the text of its package.json and links it in the text of its BUILD file."""
+    listed = json.decode(manifest, default = None)
+    if type(listed) != "dict" or not [key for key in _DEPENDENCY_KEYS if package in (listed.get(key) or {})]:
+        return False
+    return "npm_link_all_packages(" in build or "\"node_modules/%s\"" % package in build
+
 def referenced_paths(spec, text):
-    """Lists the values of a `toml:<key>`, `ini:<key>` or `json:<key>` reference spec in a config file; TOML keys count above the first table, JSON values that name a package do not count."""
+    """Lists the values of a `toml:<key>`, `ini:<key>`, `json:<key>` or `js` reference spec in a config file; TOML keys count above the first table, JSON values and JavaScript imports that name a package do not count."""
     syntax, _, key = spec.partition(":")
+    if syntax == "js":
+        return [value for value in _js_imports(text) if value.startswith(".")]
     if syntax == "json":
         return _json_paths(key, text)
     found = []
@@ -177,9 +213,9 @@ def _family_entry(family, selection):
     lines = ["            %s: %s,\n" % (json.encode(key), _list(fields[key], 12)) for key in sorted(fields)]
     return "        %s: {\n%s        },\n" % (json.encode(family), "".join(lines))
 
-def tool_binding(src, data = [], problems = [], nested = {}):
-    """Returns what a tool binds: its config, the files that one names, why other names are unbound, and the same per folder with a config of its own."""
-    return struct(data = data, nested = nested, problems = problems, src = src)
+def tool_binding(src, data = [], problems = [], nested = {}, packages = []):
+    """Returns what a tool binds: its config, the files that one names, why other names are unbound, the same per folder with a config of its own, and the labels of the npm packages it imports."""
+    return struct(data = data, nested = nested, packages = packages, problems = problems, src = src)
 
 def folder_files(nested, bound):
     """Maps each file that the nested bindings need, and that is not bound for every folder, to the folders that need it."""
@@ -188,6 +224,15 @@ def folder_files(nested, bound):
         for path in [nested[folder].src] + nested[folder].data:
             if path not in bound:
                 folders.setdefault(path, []).append(folder)
+    return folders
+
+def package_folders(binding):
+    """Maps each npm package that a tool's configs import to the folders that need it, "" for all."""
+    folders = {label: [""] for label in binding.packages}
+    for folder in sorted(binding.nested):
+        for label in binding.nested[folder].packages:
+            if label not in binding.packages:
+                folders.setdefault(label, []).append(folder)
     return folders
 
 def _unbound(name, problems):
@@ -221,6 +266,9 @@ package(default_visibility = ["//visibility:public"])
             text += "    data = %s,\n" % _list([_label(path) for path in binding.data] + unbound.keys(), 4)
         if nested:
             text += "    nested = %s,\n" % _dict(nested, 4)
+        packages = {label: ",".join(folders) for label, folders in package_folders(binding).items()}
+        if packages:
+            text += "    packages = %s,\n" % _dict(packages, 4)
         text += "    tool = %s,\n)\n" % json.encode(tool)
         for name, problems in (unbound | nested_unbound).items():
             text += _unbound(name, problems)
@@ -263,6 +311,30 @@ def _files_under(rctx, path):
             found.append(current)
     fail("%s holds more than %d files" % (path, _MAX_ENTRIES))
 
+def _text(rctx, path):
+    """Returns the text of a workspace file, or an empty string when there is none."""
+    file = rctx.workspace_root.get_child(path)
+    rctx.watch(file)
+    return rctx.read(file) if file.exists and not file.is_dir else ""
+
+def _package_label(rctx, package, folder):
+    """Returns the label that links an npm package for a config in folder, or None when no folder up to the root lists and links it."""
+    parts = folder.split("/") if folder else []
+    for depth in range(len(parts), -1, -1):
+        at = "/".join(parts[:depth])
+        prefix = at + "/" if at else ""
+        manifest = _text(rctx, prefix + "package.json")
+        if manifest and links_package(package, manifest, _text(rctx, prefix + "BUILD.bazel") or _text(rctx, prefix + "BUILD")):
+            return "@@//%s:node_modules/%s" % (at, package)
+    return None
+
+def _package_labels(rctx, text, folder):
+    """Lists the labels of the user's own packages that a config in folder imports; eslint.mjs reports the ones without a label."""
+    packages = imported_packages(text)
+    shipped = json.decode(rctx.read(_ESLINT_PACKAGES)) if packages else []
+    labels = [_package_label(rctx, package, folder) for package in packages if package not in shipped]
+    return [label for label in labels if label]
+
 def _binding(rctx, tool, file, given):
     """Returns the tool_binding() of one config: the files it names, through other configs too for a tool that extends its base; given lists files the repo makes itself."""
     if not tool.config.references:
@@ -271,6 +343,7 @@ def _binding(rctx, tool, file, given):
     problem = root_problem(tool.config, file, rctx.read(rctx.workspace_root.get_child(file))) if "/" in file else ""
     problems = [problem] if problem else []
     pending = [file]
+    packages = {}
     read = {}
     for _ in range(_MAX_ENTRIES):
         if not pending:
@@ -281,6 +354,8 @@ def _binding(rctx, tool, file, given):
         read[current] = True
         text = rctx.read(rctx.workspace_root.get_child(current))
         folder = current.rpartition("/")[0]
+        if "js" in tool.config.references:
+            packages.update({label: True for label in _package_labels(rctx, text, folder)})
         for value in [value for spec in tool.config.references for value in referenced_paths(spec, text)]:
             path = normalized(value, folder)
             problem = ""
@@ -301,7 +376,7 @@ def _binding(rctx, tool, file, given):
             if problem:
                 problems.append("%s: the %s reference `%s` cannot be bound: %s" % (current, tool.id, value, problem))
             found.update({path: True for path in files})
-    return tool_binding(file, [path for path in sorted(found) if path != file], problems)
+    return tool_binding(file, [path for path in sorted(found) if path != file], problems, packages = sorted(packages))
 
 def owned_root(names, owned):
     """Returns the first of the names that the user owns in the workspace root, or None."""
@@ -328,7 +403,7 @@ def _bind(rctx, tool, owned):
     nested = {folder: _binding(rctx, tool, path, given) for folder, path in folders.items()}
     if root:
         binding = _binding(rctx, tool, root, given)
-        return tool_binding(root, binding.data, binding.problems, nested)
+        return tool_binding(root, binding.data, binding.problems, nested, binding.packages)
     rctx.file(root_name(tool), root_text(tool))
     return tool_binding(root_name(tool), [base_path(tool)], [], nested)
 

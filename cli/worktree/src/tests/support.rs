@@ -1012,10 +1012,8 @@ pub(crate) fn rebuilt_state(slot: &Path) -> PathBuf {
 }
 
 pub(crate) fn ignore_dx_local(fixture: &Fixture) {
-    dx_testing::write(
-        &fixture.main.join(".git/info/exclude"),
-        ".cache/dx/\n.dx/bazelrc\n",
-    );
+    let ignored = [&[".cache/dx/"], &state::RENDERED[..]].concat().join("\n");
+    dx_testing::write(&fixture.main.join(".git/info/exclude"), &ignored);
 }
 
 #[cfg(unix)]

@@ -6,6 +6,7 @@ use quality_commands::launch::{LaunchError, ResolvedTool};
 use quality_exec_schema::schema::{CleanReport, FILES};
 
 use super::split::CheckInput;
+use super::web::eslint_config;
 use super::{
     BTreeSet, Invocation, Path, PathBuf, RealBackend, RunnerError, execution, missing_base,
 };
@@ -67,7 +68,7 @@ const FIX_SPECS: &[FixSpec] = &[
         let CheckInput {
             config, refs, tool, ..
         } = *fix.check;
-        let config = config.ok_or_else(|| missing_base("eslint"))?;
+        let config = eslint_config(tool, config)?;
         launched("eslint", &tool.binary, |launch| {
             commands::eslint_fix(launch, refs, config)
         })

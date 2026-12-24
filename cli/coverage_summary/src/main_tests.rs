@@ -97,7 +97,8 @@ fn a_write_failure_names_the_path() {
     let scratch = dx_test_scratch::tempdir("coverage-summary-fail");
     let temp = scratch.path();
     let mut args = cli(temp, "");
-    args.runner_temp = temp.join("missing");
+    args.runner_temp = temp.join("file");
+    fs::write(&args.runner_temp, "").expect("file");
     let err = write(&args).expect_err("fails").to_string();
     assert!(err.contains("coverage_comment.md"), "{err}");
 }

@@ -5,7 +5,7 @@ use dx_lockfiles::uv;
 use std::path::{Path, PathBuf};
 
 use crate::link::link_exact;
-use crate::{Ctx, Plugin, link};
+use crate::{Ctx, Needs, Plugin, link};
 use std::ffi::OsString;
 use std::{fs, io};
 
@@ -17,7 +17,7 @@ type Groups = BTreeMap<String, Vec<PathBuf>>;
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "python",
-    extensions: &["py"],
+    needs: Needs::Files(&["py"]),
     commands: &[("python", "python_tool")],
     outputs: &["python", SITE_PACKAGES],
     write,

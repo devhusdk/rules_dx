@@ -37,6 +37,17 @@ ide_acquisition_test(
 )
 
 javascript_test(
+    name = "eslint_packages_test",
+    size = "small",
+    data = [
+        "//javascript/private/quality/bin:eslint_mjs",
+        "//javascript/private/quality/bin:eslint_packages",
+    ],
+    main = "eslint_packages_test.mjs",
+    runner = "node",
+)
+
+javascript_test(
     name = "graphql_eslint_config_test",
     size = "small",
     data = ["//javascript/private/quality/bin:graphql_eslint_mjs"],

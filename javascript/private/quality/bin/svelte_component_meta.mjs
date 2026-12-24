@@ -8,6 +8,7 @@ import {
 	clean,
 	componentNames,
 	entryFile,
+	hasFlag,
 	installLoadGuard,
 	lineOf,
 	parseArgs,
@@ -188,7 +189,7 @@ async function main() {
 			exported &&
 			checker
 				.getTypeOfSymbol(
-					exported.flags & ts.SymbolFlags.Alias
+					hasFlag(exported.flags, ts.SymbolFlags.Alias)
 						? checker.getAliasedSymbol(exported)
 						: exported,
 				)

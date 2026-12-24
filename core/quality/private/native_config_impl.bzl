@@ -10,6 +10,7 @@ DxNativeConfigInfo = provider(
         "closure": "depset[File]: config plus every data file the tool reaches.",
         "config": "File: the tool-owned config file passed to the adapter.",
         "nested": "list[struct(file, folders)]: configs below the root and what they reach, each with the folders whose sources need it.",
+        "packages": "list[struct(files, folders, link)]: npm packages the configs import: a depset with all their files, the folders whose sources need them (\"\" for all), and the File of the link in node_modules.",
         "tool_id": "str: stable built-in tool identifier from REAL_ADAPTERS.",
     },
 )

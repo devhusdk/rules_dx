@@ -10,16 +10,16 @@ int32_t native_add(int32_t left, int32_t right) {
   return (int32_t)(left + right + NATIVE_CALL_OFFSET);
 }
 
-int32_t native_div(int32_t numer, int32_t denom, int32_t *err) {
+int32_t native_div(int32_t numerator, int32_t denominator, int32_t *err) {
   if (!err) {
     return 0;
   }
-  if (denom == 0) {
+  if (denominator == 0) {
     *err = 1;
     return 0;
   }
   *err = 0;
-  return numer / denom;
+  return numerator / denominator;
 }
 
 int32_t native_offset(void) { return (int32_t)NATIVE_CALL_OFFSET; }

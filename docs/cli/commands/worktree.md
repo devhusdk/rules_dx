@@ -236,6 +236,7 @@ These ignored files do not count:
 - `bazel-*` links.
 - Files that `add` copied into the slot and you did not change. `add` records the digest of each one. A copy
   without that record must match the file in the main checkout.
+- Root config files that dx made and you did not change, such as `ruff.toml` and `biome.json`.
 - `.cache/dx/`, except your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and
   `remote_cache.bazelrc`.
 

@@ -105,6 +105,30 @@ def julia_listed_runfiles_test(name, target):
         target_compatible_with = JULIA_COMPATIBLE_WITH,
     )
 
+def _entrypoint_depot_impl(ctx):
+    env = analysistest.begin(ctx)
+    runfiles = analysistest.target_under_test(env)[DefaultInfo].default_runfiles.files
+    inputs = [action.inputs for action in analysistest.target_actions(env)]
+    used = {f.basename: None for f in depset(transitive = [runfiles] + inputs).to_list()}
+    asserts.true(env, "RulesJuliaInit.jl" in used)
+    asserts.equals(env, ctx.attr.expected, "RulesJuliaInit.depot" in used)
+    return analysistest.end(env)
+
+_entrypoint_depot_test = analysistest.make(
+    _entrypoint_depot_impl,
+    attrs = {"expected": attr.bool(mandatory = True)},
+)
+
+def julia_entrypoint_depot_test(name, target, expected):
+    """Asserts whether a program builds or ships the compile cache of the entrypoint."""
+    _entrypoint_depot_test(
+        name = name,
+        size = "small",
+        expected = expected,
+        target_under_test = target,
+        target_compatible_with = JULIA_COMPATIBLE_WITH,
+    )
+
 def julia_wrapper_contract_tests(name):
     """Declares the Julia wrapper contract tests."""
     dx_wrapper_contract_tests(

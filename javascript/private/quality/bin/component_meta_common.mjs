@@ -176,9 +176,13 @@ function unwrap(text) {
   return text.slice(1, -1);
 }
 
+export function hasFlag(flags, flag) {
+  return Math.floor(flags / flag) % 2 === 1;
+}
+
 export function propMember(ts, checker, symbol, where) {
   const text = checker.typeToString(checker.getTypeOfSymbol(symbol), undefined, ts.TypeFormatFlags.NoTruncation);
-  const required = (symbol.flags & ts.SymbolFlags.Optional) === 0;
+  const required = !hasFlag(symbol.flags, ts.SymbolFlags.Optional);
   const member = {
     name: symbol.name,
     description: docText(ts, checker, symbol),

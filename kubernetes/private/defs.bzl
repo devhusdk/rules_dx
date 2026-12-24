@@ -102,6 +102,7 @@ def _kubernetes_schemas_impl(ctx):
             closure = closure,
             config = config,
             nested = [],
+            packages = [],
             tool_id = "kubeconform",
         ),
     ]

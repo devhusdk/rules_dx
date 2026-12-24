@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 mod lst;
 
 use dx_path_resolve::Resolver;

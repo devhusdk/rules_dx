@@ -10,6 +10,7 @@ import {
 	docTags,
 	docText,
 	entryFile,
+	hasFlag,
 	installLoadGuard,
 	parseArgs,
 	readConfig,
@@ -126,10 +127,9 @@ function exportsOf(ts, options, { file, content, entry }) {
 		if (symbol.name === "default") {
 			continue;
 		}
-		const target =
-			symbol.flags & ts.SymbolFlags.Alias
-				? checker.getAliasedSymbol(symbol)
-				: symbol;
+		const target = hasFlag(symbol.flags, ts.SymbolFlags.Alias)
+			? checker.getAliasedSymbol(symbol)
+			: symbol;
 		const declaration = symbol.declarations?.[0] ?? target.declarations?.[0];
 		const type = declaration
 			? checker.getTypeOfSymbolAtLocation(target, declaration)

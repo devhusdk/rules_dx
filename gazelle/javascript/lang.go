@@ -131,10 +131,13 @@ var naming = common.JSNaming{
 	IsEntry:    IsEntryFile,
 }
 
+// Why: they import the base that `dx sync` writes and git ignores, so no target can provide their imports.
+var eslintConfigs = []string{"eslint.config.cjs", "eslint.config.js", "eslint.config.mjs"}
+
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	for _, name := range args.RegularFiles {
-		if common.HasExt(name, SupportedExts) {
+		if common.HasExt(name, SupportedExts) && !slices.Contains(eslintConfigs, name) {
 			sources = append(sources, name)
 		}
 	}

@@ -112,6 +112,18 @@ func TestGenerateRelativeStdlibCollision(t *testing.T) {
 	}
 }
 
+func TestGenerateSkipsESLintConfigs(t *testing.T) {
+	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"pkg/demo/eslint.config.cjs": "module.exports = [];\n",
+		"pkg/demo/eslint.config.js":  "import root from \"../eslint.config.mjs\";\nexport default [...root];\n",
+		"pkg/demo/eslint.config.mjs": "import base from \"../../.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n",
+		"pkg/demo/app.js":            "export const x = 1;\n",
+	}, []string{"app.js", "eslint.config.cjs", "eslint.config.js", "eslint.config.mjs"})
+	if len(result.Gen) != 1 || result.Gen[0].Name() != "app" {
+		t.Errorf("generated %d rules, want only app", len(result.Gen))
+	}
+}
+
 func TestGenerateFailures(t *testing.T) {
 	cases := []struct {
 		name    string

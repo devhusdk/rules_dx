@@ -129,7 +129,6 @@ exports_files([
     ".bazelversion",
     ".gitattributes",
     ".gitignore",
-    ".npmrc",
     "BUILD.bazel",
     "Cargo.lock",
     "Cargo.toml",
@@ -200,7 +199,6 @@ module_srcs(
     name = "module_srcs",
     srcs = [
         ".bazelversion",
-        ".npmrc",
         "BUILD.bazel",
         "Cargo.lock",
         "Cargo.toml",
@@ -490,10 +488,4 @@ json_schemas(
         ":licenses_schema",
         ":security_schema",
     ],
-)
-
-real_source_target(
-    name = "dotfile_toml",
-    tags = ["corpus"],
-    toml_srcs = [".gitleaks.toml"],
 )

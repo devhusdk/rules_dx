@@ -67,4 +67,5 @@ target/
 /ruff.toml
 /eslint.config.mjs
 /biome.json
+/.vale.ini
 # dx:end

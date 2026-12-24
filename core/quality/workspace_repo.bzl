@@ -2,7 +2,7 @@
 
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
-load("//core/quality:root_config.bzl", "base_path", "root_name", "root_text", "shipped_path")
+load("//core/quality:root_config.bzl", "base_path", "root_name", "root_text", "shipped_files")
 load("//core/quality:tools.bzl", "TOOLS")
 
 visibility(["//core/..."])
@@ -33,10 +33,14 @@ _ESLINT_PACKAGES = Label("//javascript/private/quality/bin:eslint_packages.json"
 _MAX_ENTRIES = 1000000
 
 _BASES = {
-    base_path(tool): Label("//core/quality/configs/%s:%s" % tuple(shipped_path(tool).split("/")))
+    path: Label("//core/quality/configs/%s:%s" % tuple(shipped.split("/", 1)))
     for tool in TOOLS
-    if base_path(tool)
+    for path, shipped in shipped_files(tool).items()
 }
+
+def bases_at(path):
+    """Lists the shipped base files at or below a workspace path."""
+    return [base for base in _BASES if (base + "/").startswith(path + "/")]
 
 def flag_tools(flag):
     """Returns the tool ids that run the binary of a //config:tool_<name> flag, or None for a flag that is never off."""
@@ -362,8 +366,8 @@ def _binding(rctx, tool, file, given):
             files = []
             if path == None:
                 problem = "it points outside the repo"
-            elif path in _BASES or path in given:
-                files = [path]
+            elif bases_at(path) or path in given:
+                files = bases_at(path) or [path]
             elif (path + "/").startswith(_SKIPPED_DIRS[0] + "/"):
                 problem = "it is local state that a fresh clone does not have"
             else:
@@ -371,8 +375,8 @@ def _binding(rctx, tool, file, given):
                 files = _files_under(rctx, path)
                 if not files:
                     problem = "no such file or directory in the workspace"
-                elif tool.config.extend_base:
-                    pending += files
+                elif tool.config.extend_base and files == [path]:
+                    pending.append(path)
             if problem:
                 problems.append("%s: the %s reference `%s` cannot be bound: %s" % (current, tool.id, value, problem))
             found.update({path: True for path in files})
@@ -396,7 +400,7 @@ def _bind(rctx, tool, owned):
     """Returns the tool_binding() of a tool, or None when the user owns no config of it."""
     names = config_candidates(tool.config)
     root = owned_root(names, owned)
-    folders = owned_folders(names, owned) if tool.config.extend_base else {}
+    folders = owned_folders(names, owned) if tool.config.extend_base and not tool.config.root_only else {}
     if not root and not folders:
         return None
     given = [] if root else [root_name(tool)]

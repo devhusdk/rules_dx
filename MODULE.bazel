@@ -1086,6 +1086,10 @@ dx.settings(
     ],
 )
 dx.tools(language = "jupyter")
+dx.tools(
+    language = "markdown",
+    lint = ["+vale"],
+)
 dx.tools(language = "oci_image")
 dx.tools(language = "protobuf")
 dx.tools(
@@ -4319,7 +4323,6 @@ use_repo(
     "dx_vale_macos_x86_64",
     "dx_vale_windows_arm64",
     "dx_vale_windows_x86_64",
-    "dx_vale_write_good",
     "dx_wasmtime_linux_arm64",
     "dx_wasmtime_linux_x86_64",
     "dx_wasmtime_macos_arm64",

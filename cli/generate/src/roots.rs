@@ -293,16 +293,14 @@ fn unread_file(root: &Path, config: &ToolConfig) -> Result<Option<String>, SyncE
     }
     let mut found = None;
     for entry in fs::read_dir(root).map_err(io_error(root))? {
-        let name = entry
-            .map_err(io_error(root))?
-            .file_name()
-            .to_string_lossy()
-            .into_owned();
+        let entry = entry.map_err(io_error(root))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
         if unread.iter().any(|pattern| {
             pattern
                 .strip_suffix('*')
                 .map_or(name == **pattern, |prefix| name.starts_with(prefix))
         }) && found.as_ref().is_none_or(|first| name < *first)
+            && entry.path().is_file()
         {
             found = Some(name);
         }
@@ -322,8 +320,10 @@ pub fn is_nested_config(path: &str) -> bool {
 }
 
 fn nested_in(config: &ToolConfig, path: &str) -> bool {
-    path.rsplit_once('/')
-        .is_some_and(|(_, base)| own_files(config).any(|name| name == base))
+    !config.root_only
+        && path
+            .rsplit_once('/')
+            .is_some_and(|(_, base)| own_files(config).any(|name| name == base))
 }
 
 #[derive(Debug, Default)]

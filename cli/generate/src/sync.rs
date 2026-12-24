@@ -355,7 +355,10 @@ fn write_files(
 fn remove_file_or_link(path: &Path) -> io::Result<()> {
     let removed = fs::remove_file(path);
     #[cfg(windows)]
-    let removed = removed.or_else(|error| fs::remove_dir(path).map_err(|_| error));
+    let removed = match removed {
+        Err(error) if fs::remove_dir(path).is_err() => Err(error),
+        Ok(()) | Err(_) => Ok(()),
+    };
     removed
 }
 

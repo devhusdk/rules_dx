@@ -6,7 +6,7 @@ Use this page to see which config file each tool reads and to set up the `dx` ta
 
 ## Root files
 
-When a language in the repo uses ruff, biome or eslint, dx writes a config for it in the workspace root. The file extends the config rules_dx ships, so the plain tools and your editor use the same rules as `dx check`:
+When a language in the repo uses ruff, biome, eslint or vale, dx writes a config for it in the workspace root. The file extends the config rules_dx ships, so the plain tools and your editor use the same rules as `dx check`:
 
 ```toml
 # Made by dx, ignored by git. Edit it to make it yours, then run dx and commit it.
@@ -22,7 +22,9 @@ dx: ruff.toml: you changed this, so it is now yours. Commit ruff.toml and .gitig
 Commit `.dx/bazelrc` too. It lists your config files, so Bazel uses the same ones on every machine.
 
 - To go back, delete the file and run dx.
-- When you already have a config for the tool, such as `.ruff.toml` or `biome.jsonc`, dx writes none.
+- When you already have a config for the tool, such as `.ruff.toml`, `biome.jsonc` or `_vale.ini`, dx writes none.
+- To turn off a shipped vale rule, add it to `.vale.ini`, such as `Dx.Filler = NO` below `[*]`. To add your own styles, or `Packages`, set `StylesPath` to a folder in your repo. The shipped rules then no longer apply. Copy the ones you want to keep from `.cache/dx/config/vale/styles`.
+- dx warns about a vale config named `.vale` or `_vale`, and writes none next to it. Move its rules to `.vale.ini`.
 - dx warns about an ESLint config that `dx check` cannot read, such as `eslint.config.ts` or `.eslintrc.json`, and writes none next to it. Move its rules to `eslint.config.mjs`.
 - `dx sync` installs the plugins of the shipped ESLint config in `.cache/dx/config/eslint/node_modules`. To add a plugin to your own config, add it to `package.json`, update `pnpm-lock.yaml`, run `dx generate` and import it by name. `dx check` then runs it at the version in your lockfile. For the packages that the shipped config imports, `dx check` always uses its own versions.
 - After a fresh clone, run dx once so that plain tools and your editor find the config. Bazel needs no dx run.
@@ -57,6 +59,8 @@ export default [...root, { rules: { "no-console": "error" } }];
 
 `dx check` also needs `"root": false` in a subfolder that `files.includes` of the root `biome.json` leaves out, though plain biome skips that folder.
 
+Vale reads one config per run, the one in the workspace root. dx does not read a `.vale.ini` in a subfolder.
+
 Biome does not read `.biome.json` or `.biome.jsonc` in a subfolder. Name the file `biome.json` or `biome.jsonc`.
 
 dx does not read `[tool.ruff]` in `pyproject.toml`, and warns when it finds one. Move it to a `ruff.toml` in the same folder.
@@ -88,7 +92,7 @@ dx config [<tool> | diff <tool> | override <tool>] [--output text|json]
 | `dx config diff <tool>` | Prints a unified diff from the base to the root file. The `dx: override of base` header line is ignored. Prints nothing when the copy is unchanged. |
 | `dx config override <tool>` | Copies the base to the tool's root file and adds a `dx: override of base <sha>` comment on top. `<sha>` is the git blob sha of the base. The copy for some tools, such as `buildifier`, gets no header, so `dx upgrade` leaves it alone. This is the only form that writes. |
 
-The copy does not refer to the base, so an editor plugin with its own tool binary reads it without dx. `dx config override <tool>` replaces a root file dx made. It refuses when the root file is yours. Remove it first. It also fails for a tool your workspace does not use, and for a tool whose root config dx does not read, such as `tsc`.
+The copy does not refer to the base, so an editor plugin with its own tool binary reads it without dx. `dx config override <tool>` replaces a root file dx made. It refuses when the root file is yours. Remove it first. It also fails for a tool your workspace does not use, for a tool whose root config dx does not read, such as `tsc`, and for `vale`. Edit `.vale.ini` instead.
 
 ### Output
 

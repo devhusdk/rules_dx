@@ -50,7 +50,7 @@ impl From<GenerateError> for DxError {
 
 struct Tool<'configs> {
     config: &'static ToolConfig,
-    shipped: &'configs str,
+    files: BTreeMap<String, &'configs str>,
 }
 
 impl<'configs> Tool<'configs> {
@@ -58,17 +58,20 @@ impl<'configs> Tool<'configs> {
         config: &'static ToolConfig,
         configs: ShippedConfigs<'configs>,
     ) -> Result<Self, GenerateError> {
-        let shipped = match config.shipped {
-            "" => "",
-            path => configs
-                .iter()
-                .find(|entry| entry.0 == path)
-                .map(|entry| entry.1)
-                .ok_or_else(|| GenerateError::MissingConfig {
-                    path: path.to_owned(),
-                })?,
-        };
-        Ok(Self { config, shipped })
+        let files = config
+            .shipped
+            .iter()
+            .map(|entry| {
+                configs
+                    .iter()
+                    .find(|found| found.0 == entry.1)
+                    .map(|found| (written_path(entry.0), found.1))
+                    .ok_or_else(|| GenerateError::MissingConfig {
+                        path: entry.1.to_owned(),
+                    })
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self { config, files })
     }
 }
 
@@ -91,8 +94,11 @@ pub fn bases_dir() -> String {
 #[must_use]
 #[inline]
 pub fn base_path(config: &ToolConfig) -> Option<String> {
-    (config.kind == "file" && config.ships_config && !config.ext.is_empty())
-        .then(|| format!("{}/{}/base.{}", bases_dir(), config_dir(config), config.ext))
+    config.shipped.first().map(|entry| written_path(entry.0))
+}
+
+fn written_path(path: &str) -> String {
+    format!("{}/{path}", bases_dir())
 }
 
 #[must_use]
@@ -188,7 +194,8 @@ pub fn render(
         .collect::<Result<_, _>>()?;
     let mut out: BTreeMap<String, Vec<u8>> = tools
         .iter()
-        .filter_map(|tool| Some((base_path(tool.config)?, tool.shipped.as_bytes().to_vec())))
+        .flat_map(|tool| &tool.files)
+        .map(|(path, text)| (path.clone(), text.as_bytes().to_vec()))
         .collect();
     out.extend([
         (

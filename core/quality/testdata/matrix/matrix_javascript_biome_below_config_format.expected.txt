@@ -1,0 +1,13 @@
+producer //core/quality/testdata:matrix_javascript_biome_below_config_format
+capability FORMAT
+stages 1
+stage biome classes=javascript sources=core/quality/testdata/biome_cfg/below.js,matrix/outside.js
+completed_rounds 2
+convergence STABLE
+initial 2
+initial WARNING biome - core/quality/testdata/biome_cfg/below.js - - fixable=true "file is not formatted"
+initial WARNING biome - matrix/outside.js - - fixable=true "file is not formatted"
+terminal 0
+replacements 2
+replacement core/quality/testdata/biome_cfg/below.js 8 8 ";"
+replacement matrix/outside.js 8 8 ";"

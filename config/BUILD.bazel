@@ -37,6 +37,11 @@ config_setting(
     flag_values = {":warnings_as_errors": "true"},
 )
 
+config_setting(
+    name = "warnings_as_errors_off",
+    flag_values = {":warnings_as_errors": "false"},
+)
+
 cross_tests_flag(name = "cross_tests")
 
 cross_tests_flag(name = "python_bundles")

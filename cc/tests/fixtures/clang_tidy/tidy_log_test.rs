@@ -17,7 +17,7 @@ mod tests {
             );
         }
         assert!(
-            text.contains("Dirty.c:5:5: error: do not use 'else' after 'return'"),
+            text.contains("Dirty.c:7:5: error: do not use 'else' after 'return'"),
             "{text}"
         );
     }

@@ -120,7 +120,10 @@ bazel_dep(name = "rules_cc_autoconf", version = "0.39.0")
 single_version_override(
     module_name = "rules_cc_autoconf",
     patch_strip = 1,
-    patches = ["//patches/rules_cc_autoconf:cc_toolchain_type.patch"],
+    patches = [
+        "//patches/rules_cc_autoconf:cc_toolchain_type.patch",
+        "//patches/rules_cc_autoconf:registered_toolchains_lazy.patch",
+    ],
     version = "0.39.0",
 )
 
@@ -402,6 +405,7 @@ single_version_override(
         "//patches/rules_go:wasm_platforms.patch",
         "//patches/rules_go:cc_common_bzl_library.patch",
         "//patches/rules_go:registered_toolchains_lazy.patch",
+        "//patches/rules_go:stdlib_path_mapping.patch",
     ],
     version = "0.66.0",
 )
@@ -968,6 +972,8 @@ register_toolchains("//toolchains/haskell:all")
 
 register_toolchains("@dx_cc_toolchains//:all")
 
+register_toolchains("//cc/private/toolchain/autoconf:all")
+
 register_toolchains("//cc/private/toolchain/resource_compiler:all")
 
 register_toolchains("//core/exec:all")
@@ -1071,8 +1077,29 @@ use_repo(dx_licenses, "dx_licenses")
 dx_quality = use_extension("//core:extensions.bzl", "dx_quality")
 use_repo(dx_quality, "dx_quality")
 
-dx_workspace = use_extension("//core:extensions.bzl", "dx_workspace")
-use_repo(dx_workspace, "dx_workspace")
+dx = use_extension("//core:extensions.bzl", "dx")
+dx.settings(
+    cache_key_header = "x-buildbuddy-api-key",
+    coverage_min = 100,
+    generate_targets = [
+        "//core/modules:update_lang_projections",
+        "//core/quality:tools_registry",
+        "//core/modules:update_all",
+    ],
+)
+dx.tools(language = "jupyter")
+dx.tools(language = "oci_image")
+dx.tools(language = "protobuf")
+dx.tools(
+    format = ["taplo"],
+    language = "toml",
+    lint = [
+        "taplo",
+        "typos",
+    ],
+)
+dx.tools(language = "xml")
+use_repo(dx, "dx_workspace")
 
 apple = use_extension("//apple:extensions.bzl", "apple")
 use_repo(apple, "dx_apple_xcode")
@@ -1813,6 +1840,7 @@ dx_pins.archive(
     name = "rules_julia",
     patches = [
         "//patches/rules_julia:in_process_resolve_test.patch",
+        "//patches/rules_julia:link_runfiles.patch",
         "//patches/rules_julia:locate_installed_package.patch",
         "//patches/rules_julia:rules_dx_aliases.patch",
         "//patches/rules_julia:cc_common_bzl_library.patch",
@@ -1834,6 +1862,7 @@ dx_pins.archive(
         "//patches/rules_julia:link_time.patch",
         "//patches/rules_julia:launcher_host_names.patch",
         "//patches/rules_julia:coverage_from_source.patch",
+        "//patches/rules_julia:fixed_host_inputs.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -1944,6 +1973,7 @@ dx_pins.archive(
     dropped = ["MODULE.bazel"],
     patches = [
         "//patches/rules_ruby:coverage.patch",
+        "//patches/rules_ruby:coverage_dir.patch",
         "//patches/rules_ruby:reproducible_install.patch",
         "//patches/rules_ruby:reproducible_windows_install.patch",
         "//patches/rules_ruby:path_mapped_install.patch",
@@ -2423,6 +2453,7 @@ single_version_override(
         "//patches/rules_swift:module_map_output_root.patch",
         "//patches/rules_swift:windows_unused_files.patch",
         "//patches/rules_swift:configuration_free_outputs.patch",
+        "//patches/rules_swift:windows_response_file_quoting.patch",
     ],
     version = "4.5.0",
 )
@@ -2958,18 +2989,22 @@ cabal = use_extension("//haskell:extensions.bzl", "cabal")
 cabal.lock(
     name = "haskell_weeder_hackage",
     lock = "//haskell/private/tools/weeder:cabal.lock.json",
+    unoptimized = True,
 )
 cabal.lock(
     name = "haskell_nixfmt_hackage",
     lock = "//core/quality/tools/nixfmt:cabal.lock.json",
+    unoptimized = True,
 )
 cabal.lock(
     name = "haskell_hlint_hackage",
     lock = "//haskell/private/tools/hlint:cabal.lock.json",
+    unoptimized = True,
 )
 cabal.lock(
     name = "haskell_ormolu_hackage",
     lock = "//haskell/private/tools/ormolu:cabal.lock.json",
+    unoptimized = True,
 )
 use_repo(cabal, "haskell_hlint_hackage", "haskell_nixfmt_hackage", "haskell_ormolu_hackage", "haskell_weeder_hackage")
 
@@ -3220,6 +3255,7 @@ single_version_override(
     patches = [
         "//patches/aspect_rules_jest:coverage_workspace_paths.patch",
         "//patches/aspect_rules_jest:coverage_configuration.patch",
+        "//patches/aspect_rules_jest:coverage_data_deps.patch",
     ],
     version = "0.26.0",
 )
@@ -3262,7 +3298,6 @@ npm.npm_translate_lock(
     npmrc = "//:.npmrc",
     patches = {"gplint": ["//patches/gplint:lint_files_in_order.patch"]},
     pnpm_lock = "//javascript/private/quality:pnpm-lock.yaml",
-    verify_node_modules_ignored = "//:.bazelignore",
 )
 use_repo(npm, "dx_npm_tools")
 
@@ -3271,13 +3306,11 @@ npm_dev.npm_translate_lock(
     name = "dx_npm",
     npmrc = "//:.npmrc",
     pnpm_lock = "//:pnpm-lock.yaml",
-    verify_node_modules_ignored = "//:.bazelignore",
 )
 npm_dev.npm_translate_lock(
     name = "dx_js_node_app",
     npmrc = "//:.npmrc",
     pnpm_lock = "//javascript/tests/fixtures/node_app:pnpm-lock.yaml",
-    verify_node_modules_ignored = "//:.bazelignore",
 )
 use_repo(
     npm_dev,

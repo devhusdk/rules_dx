@@ -1,10 +1,10 @@
 use crate::{
     DepcheckError, LockVersions, ecosystem::beam::parse_hex_lock, parse_ansible_lock,
-    parse_cc_lock, parse_cc_lock_sha, parse_cc_manifest, parse_d_lock, parse_dotnet_manifest,
-    parse_fortran_lock, parse_haskell_lock, parse_js_manifest, parse_julia_lock, parse_jvm_lock,
-    parse_jvm_manifest, parse_lua_lock, parse_ocaml_lock, parse_paren_lock, parse_perl_lock,
-    parse_php_lock, parse_powershell_lock, parse_python_lock, parse_ruby_manifest, parse_rust_lock,
-    parse_rust_manifest, parse_swift_lock, parse_zig_lock,
+    parse_cc_lock, parse_cc_lock_sha, parse_cc_manifest, parse_d_lock, parse_dart_lock,
+    parse_dotnet_manifest, parse_fortran_lock, parse_haskell_lock, parse_js_manifest,
+    parse_julia_lock, parse_jvm_lock, parse_jvm_manifest, parse_lua_lock, parse_ocaml_lock,
+    parse_perl_lock, parse_php_lock, parse_powershell_lock, parse_python_lock, parse_ruby_lock,
+    parse_ruby_manifest, parse_rust_lock, parse_rust_manifest, parse_swift_lock, parse_zig_lock,
 };
 use alloc::collections::BTreeMap;
 use core::error::Error;
@@ -208,6 +208,7 @@ fn a_broken_lock_is_never_blamed_on_the_manifest() {
     for (name, [malformed, missing]) in [
         ("cc", flat(parse_cc_lock)),
         ("d", flat(parse_d_lock)),
+        ("dart", versions(parse_dart_lock)),
         ("julia", flat(parse_julia_lock)),
         ("jvm", flat(parse_jvm_lock)),
         ("perl", flat(parse_perl_lock)),
@@ -219,11 +220,7 @@ fn a_broken_lock_is_never_blamed_on_the_manifest() {
         assert!(
             matches!(
                 malformed,
-                Some(
-                    DepcheckError::LockFile(_)
-                        | DepcheckError::LockJson(_)
-                        | DepcheckError::LockToml { .. }
-                )
+                Some(DepcheckError::LockFile(_) | DepcheckError::LockJson(_))
             ),
             "{name}: {malformed:?}"
         );
@@ -279,8 +276,8 @@ fn a_conflicted_file_is_refused_with_its_line() {
     };
     let want = "merge conflict marker on line 1; resolve the conflict first";
     let cases: [(&str, &str, &str, Refuse); 4] = [
-        ("paren", "    rake (13.0.6)", "    rake (13.1.0)", |path| {
-            parse_paren_lock(path).err()
+        ("ruby", "    rake (13.0.6)", "    rake (13.1.0)", |path| {
+            parse_ruby_lock(path).err()
         }),
         (
             "perl",

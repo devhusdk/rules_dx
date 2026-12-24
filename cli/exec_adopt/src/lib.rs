@@ -18,7 +18,8 @@ mod test_support;
 mod upgrade;
 mod wiring;
 
-use dx_error::DxError;
+use dx_adopt::user_patches::{MODULES, Module};
+use dx_error::{DxError, ErrorKind};
 use dx_update::discover::Fetch;
 use std::path::Path;
 
@@ -70,6 +71,9 @@ pub fn from_adopt(prefix: &str, error: &dx_adopt::AdoptError) -> DxError {
         | AdoptFailure::ReadModuleFile { .. }
         | AdoptFailure::WatchSpawn { .. }
         | AdoptFailure::WorkspaceScan { .. } => DxError::infra(message),
+        AdoptFailure::PathIo { ref detail } if detail.kind() == ErrorKind::Infra => {
+            DxError::infra(message)
+        }
         _ => DxError::failure(message),
     };
     mapped.with_location(error.location().map(|place| place.under(prefix)))
@@ -84,9 +88,13 @@ pub const fn summaries_suppressed(invocation: &Invocation) -> bool {
 #[must_use]
 #[inline]
 pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
+    execute_with(invocation, env, MODULES)
+}
+
+fn execute_with(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) -> i32 {
     match invocation.command {
-        Command::Init => init::execute_init(invocation, env),
-        Command::Upgrade => upgrade::execute_upgrade(invocation, env),
+        Command::Init => init::execute_init(invocation, env, patches),
+        Command::Upgrade => upgrade::execute_upgrade(invocation, env, patches),
         Command::Status => {
             status::execute_status(invocation, env.workspace, env.runner, env.out, env.err)
         }
@@ -127,13 +135,12 @@ pub fn execute_adoption(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
 mod tests {
     use super::*;
     use crate::test_support::{Truncated, env, invocation, run};
-    use dx_adopt::MODULE_VERSION;
+    use dx_adopt::{AdoptError as AdoptFailure, MODULE_VERSION};
     use dx_error::Location;
     use std::fs;
 
     #[test]
     fn from_adopt_classifies_by_cause() {
-        use dx_adopt::AdoptError as AdoptFailure;
         use dx_error::ErrorKind;
         let kind = |error: AdoptFailure| from_adopt("", &error).kind();
         assert_eq!(
@@ -172,11 +179,11 @@ mod tests {
     fn from_adopt_places_the_error_under_the_prefix() {
         let scratch = dx_test_scratch::tempdir("from-adopt-place-");
         let root = scratch.path();
-        fs::write(root.join("dx.toml"), "[tools]\n[tools\n").expect("config");
-        let error = dx_config::load(root).expect_err("broken");
+        fs::write(root.join("MODULE.bazel"), "\nmodule(\n").expect("module");
+        let detail = dx_settings::load(root).expect_err("broken");
         assert_eq!(
-            from_adopt("d/", &error.into()).location(),
-            Some(&Location::new("d/dx.toml").with_line(Some(2)))
+            from_adopt("d/", &AdoptFailure::Settings { detail }).location(),
+            Some(&Location::new("d/MODULE.bazel").with_line(Some(3)))
         );
     }
 

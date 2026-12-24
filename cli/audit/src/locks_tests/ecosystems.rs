@@ -1,5 +1,5 @@
 use crate::locks::{
-    cargo_lock_graph, package_lock_name, parse_cabal_freeze, parse_cargo_lock, parse_composer_lock,
+    package_lock_name, parse_cabal_freeze, parse_cargo_lock, parse_composer_lock,
     parse_cpanfile_snapshot, parse_dub_selections, parse_dx_lock, parse_gemfile_lock,
     parse_julia_manifest, parse_maven_install, parse_paket_lock, parse_pubspec_lock, parse_uv_lock,
 };
@@ -177,75 +177,6 @@ version = "0.0.0"
 }
 
 #[test]
-fn cargo_lock_graph_keeps_dependencies_and_members() {
-    let text = r#"
-version = 3
-
-[[package]]
-name = "app"
-version = "0.1.0"
-dependencies = [
- "tokio",
- "windows-sys 0.52.0",
-]
-
-[[package]]
-name = "tokio"
-version = "1.40.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2b070231665d27ad9ec9b8df639893f46727666c6767db40317fbe920a5d998"
-dependencies = [
- "windows-sys 0.59.0",
-]
-
-[[package]]
-name = "windows-sys"
-version = "0.52.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-
-[[package]]
-name = "windows-sys"
-version = "0.59.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-"#;
-    let graph = cargo_lock_graph(text).expect("parses");
-    let names: Vec<(&str, &str)> = graph
-        .iter()
-        .map(|entry| (entry.name.as_str(), entry.version.as_str()))
-        .collect();
-    assert_eq!(
-        names,
-        [
-            ("app", "0.1.0"),
-            ("tokio", "1.40.0"),
-            ("windows-sys", "0.52.0"),
-            ("windows-sys", "0.59.0"),
-        ]
-    );
-    assert_eq!(graph[0].source, None);
-    assert_eq!(
-        graph[0].dependencies,
-        [
-            ("tokio".to_owned(), "1.40.0".to_owned()),
-            ("windows-sys".to_owned(), "0.52.0".to_owned()),
-        ]
-    );
-    assert_eq!(
-        graph[1].checksum.as_deref(),
-        Some("e2b070231665d27ad9ec9b8df639893f46727666c6767db40317fbe920a5d998")
-    );
-    assert_eq!(
-        graph[1].source.as_deref(),
-        Some("registry+https://github.com/rust-lang/crates.io-index")
-    );
-    assert_eq!(
-        graph[1].dependencies,
-        [("windows-sys".to_owned(), "0.59.0".to_owned())]
-    );
-    drop(cargo_lock_graph("version = 4\n").unwrap_err());
-}
-
-#[test]
 fn cargo_lock_malformed_fails_closed() {
     drop(parse_cargo_lock("not toml [[[ ").unwrap_err());
     drop(parse_cargo_lock("version = 4\n").unwrap_err());
@@ -384,14 +315,6 @@ fn gemfile_lock_git_and_path_specs_are_incomplete_never_dropped() {
 }
 
 #[test]
-fn gemfile_lock_missing_gem_section_fails_closed() {
-    drop(parse_gemfile_lock("pnpm-lock.yaml:\n  lockfileVersion: 9\n").unwrap_err());
-    drop(parse_gemfile_lock("").unwrap_err());
-    drop(parse_gemfile_lock("PLATFORMS\n  ruby\n").unwrap_err());
-    drop(parse_gemfile_lock("GEM\n  remote: https://rubygems.org/\n").unwrap());
-}
-
-#[test]
 fn paket_lock_collapses_differently_cased_duplicates_and_keeps_spelling() {
     let text = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    newtonsoft.json (12.0.1)\nGROUP Test\nNUGET\n  remote: https://api.nuget.org/v3/index.json\n    Newtonsoft.Json (12.0.1)\n    Newtonsoft.Json.Bson (1.0.2)\n";
     let packages = parse_paket_lock(text).expect("parses");
@@ -511,12 +434,17 @@ fn pubspec_lock_lists_hosted_packages() {
     assert_eq!(packages[0].set, "pub");
     assert_eq!(packages[0].name, "async");
     assert_eq!(packages[0].version, "2.11.0");
-    drop(parse_pubspec_lock("sdks: {}\n").unwrap_err());
+    let broken = text.replace("    source: hosted\n", "");
+    let error = parse_pubspec_lock(&broken).expect_err("no source");
+    assert_eq!(
+        error.message(),
+        "invalid lock: packages.async: missing field `source` at line 3 column 5"
+    );
 }
 
 #[test]
 fn julia_manifest_lists_packages_and_skips_stdlibs() {
-    let text = "manifest_format = \"2.0\"\n[[deps.HTTP]]\nuuid = \"cd3eb016-35fb-5094-929b-558a96fad6f3\"\nversion = \"1.10.4\"\n[[deps.Dates]]\nuuid = \"ade2ca70-3891-5945-98fb-dc099432e06a\"\n[[deps.Foo]]\nversion = \"0.2.0\"\n[[deps.Foo]]\nversion = \"0.1.0\"\n";
+    let text = "manifest_format = \"2.0\"\n[[deps.HTTP]]\nuuid = \"cd3eb016-35fb-5094-929b-558a96fad6f3\"\nversion = \"1.10.4\"\n[[deps.Dates]]\nuuid = \"ade2ca70-3891-5945-98fb-dc099432e06a\"\n[[deps.Foo]]\nuuid = \"00000000-0000-0000-0000-000000000001\"\nversion = \"0.2.0\"\n[[deps.Foo]]\nuuid = \"00000000-0000-0000-0000-000000000002\"\nversion = \"0.1.0\"\n";
     let packages = parse_julia_manifest(text).expect("parses");
     let found: Vec<(&str, &str)> = packages
         .iter()
@@ -527,22 +455,6 @@ fn julia_manifest_lists_packages_and_skips_stdlibs() {
         [("Foo", "0.1.0"), ("Foo", "0.2.0"), ("HTTP", "1.10.4")]
     );
     assert!(packages.iter().all(|package| package.set == "julia"));
-}
-
-#[test]
-fn julia_manifest_format_one_is_refused() {
-    let error = parse_julia_manifest("[[HTTP]]\nversion = \"1.10.4\"\n").unwrap_err();
-    assert!(error.message().contains("format 1.0"), "{error}");
-}
-
-#[test]
-fn julia_manifest_formats_of_version_two_are_read() {
-    for (format, read) in [("2.0", true), ("2.1", true), ("3.0", false)] {
-        let text = format!(
-            "manifest_format = \"{format}\"\n[[deps.HTTP]]\nregistries = \"General\"\nversion = \"1.10.4\"\n[registries.General]\nurl = \"https://github.com/JuliaRegistries/General.git\"\n"
-        );
-        assert_eq!(parse_julia_manifest(&text).is_ok(), read, "{format}");
-    }
 }
 
 #[test]

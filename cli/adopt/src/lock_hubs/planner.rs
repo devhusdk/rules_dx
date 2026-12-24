@@ -4,12 +4,12 @@ use super::tags::{build_script_cc_env_annotation, string, tag};
 use super::unlocked::{declares_dependency, package_json};
 use super::{LockHubs, MODULE_FILE};
 use crate::AdoptError;
+use crate::includes::module_include;
 use crate::module_deps::rules_dx_repo;
 use crate::module_pin::{ModuleEdit, read_error, read_if_exists, read_listed};
 use crate::source_tree::{Listing, SourceTree};
 use alloc::sync::Arc;
 use core::cell::OnceCell;
-use dx_error::{DxError, Location};
 use dx_families::Hub;
 use dx_module_bazel::{Arg, ModuleFile, NewTag, Value};
 use dx_platforms::RUST_TRIPLES;
@@ -170,7 +170,15 @@ impl Planner<'_> {
     }
 
     fn lock_dirs(&self, lock: &str, manifest: &str) -> Result<Vec<String>, AdoptError> {
-        let listing = self.tree_files.get_or_init(|| self.tree.listing());
+        let listing = if let Some(listing) = self.tree_files.get() {
+            Arc::clone(listing)
+        } else {
+            let listing = self
+                .tree
+                .listing()
+                .map_err(|error| AdoptError::path_io(self.root, &error))?;
+            Arc::clone(self.tree_files.get_or_init(|| listing))
+        };
         let mut candidates: Vec<&str> = listing
             .files
             .iter()
@@ -545,15 +553,10 @@ fn plan_with(
     let Some(text) = read_if_exists(root, MODULE_FILE)? else {
         return Ok(LockHubs::default());
     };
-    let read_include = |label: &str| -> Result<String, DxError> {
-        let rel = dx_module_bazel::include_rel("", label).map_err(DxError::failure)?;
-        fs::read_to_string(root.join(&rel)).map_err(|error| {
-            DxError::failure(format!("cannot read {rel}: {error}"))
-                .with_location(Some(Location::new(rel)))
-        })
-    };
-    let loaded = dx_module_bazel::load_with_includes_labeled(&text, &read_include)
-        .map_err(|error| refuse_at(error.into_error(|problem| problem)))?;
+    let loaded = dx_module_bazel::load_with_includes_labeled(&text, &|label: &str| {
+        module_include(root, label)
+    })
+    .map_err(|error| error.into_error(refuse_at))?;
     let files: Vec<&ModuleFile> = loaded.iter().map(|entry| &entry.1).collect();
 
     let mut plan = Planner {

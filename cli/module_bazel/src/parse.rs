@@ -1,4 +1,4 @@
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::collections::HashMap;
 
 use starlark_syntax::codemap::Span;
@@ -359,6 +359,78 @@ fn line_of(ast: &AstModule, span: Span) -> usize {
     ast.file_span(span).resolve_span().begin.line + 1
 }
 
+fn parse_module(source: &str, dialect: &Dialect) -> Result<AstModule, ModuleError> {
+    AstModule::parse("MODULE.bazel", spaces_for_tabs(source), dialect).map_err(|error| {
+        ModuleError::Syntax {
+            line: error_line(&error),
+            message: error.without_diagnostic().to_string(),
+        }
+    })
+}
+
+struct ExtensionUses<'file> {
+    ast: &'file AstModule,
+    bindings: &'file BTreeSet<&'file str>,
+    calls: &'file [Call],
+    labels: &'file [String],
+    name: &'file str,
+}
+
+impl ExtensionUses<'_> {
+    fn creates(&self, expr: &AstExpr) -> bool {
+        let scope = Scope {
+            dicts: &Dicts::new(),
+            lists: HashMap::new(),
+        };
+        let Some(call) =
+            read_call(self.ast, expr, &scope, None).filter(|call| call.name == "use_extension")
+        else {
+            return false;
+        };
+        let label = extension_arg(&call, 0, "extension_bzl_file");
+        let name = extension_arg(&call, 1, "extension_name");
+        let ours = label.map(|text| self.labels.iter().any(|own| own == text));
+        let named = name.map(|text| text == self.name);
+        matches!(
+            (ours, named),
+            (Some(true), Some(true) | None) | (None, Some(true))
+        )
+    }
+
+    fn is_read(&self, expr: &AstExpr) -> bool {
+        let start = offset(expr.span.begin().get());
+        self.calls.iter().any(|call| match call.name.as_str() {
+            "use_extension" => {
+                call.span.start == start
+                    && call
+                        .binding
+                        .as_deref()
+                        .is_some_and(|binding| self.bindings.contains(binding))
+            }
+            "use_repo" | "override_repo" | "inject_repo" => call.span.contains(&start),
+            name => {
+                call.span.start == start
+                    && name.split_once('.').is_some_and(|(proxy, tag)| {
+                        self.bindings.contains(proxy) && !tag.contains('.')
+                    })
+            }
+        })
+    }
+
+    fn unread(&self, expr: &AstExpr) -> Option<usize> {
+        let used = match expr.node {
+            ExprP::Identifier(ref ident) => self.bindings.contains(ident.node.ident.as_str()),
+            _ => self.creates(expr),
+        };
+        if used && !self.is_read(expr) {
+            return Some(line_of(self.ast, expr.span));
+        }
+        let mut unread = None;
+        expr.visit_expr(|child| unread = unread.or_else(|| self.unread(child)));
+        unread
+    }
+}
+
 impl ModuleFile {
     #[inline]
     pub fn identifier_reads(&self) -> Result<BTreeMap<String, usize>, ModuleError> {
@@ -373,6 +445,31 @@ impl ModuleFile {
         let mut reads = BTreeMap::new();
         ast.statement().visit_expr(|expr| walk(expr, &mut reads));
         Ok(reads)
+    }
+
+    #[inline]
+    pub fn unread_extension_use(
+        &self,
+        labels: &[String],
+        name: &str,
+    ) -> Result<Option<usize>, ModuleError> {
+        let bindings: BTreeSet<&str> = labels
+            .iter()
+            .flat_map(|label| self.extension_bindings(label, name))
+            .map(|(binding, _)| binding)
+            .collect();
+        let uses = ExtensionUses {
+            ast: &parse_module(&self.source, &dialect())?,
+            bindings: &bindings,
+            calls: &self.calls,
+            labels,
+            name,
+        };
+        let mut unread = None;
+        uses.ast.statement().visit_expr(|expr| {
+            unread = unread.or_else(|| uses.unread(expr));
+        });
+        Ok(unread)
     }
 
     #[inline]
@@ -412,12 +509,7 @@ impl ModuleFile {
     }
 
     fn parse_with(source: &str, dialect: &Dialect, dicts: &Dicts) -> Result<Self, ModuleError> {
-        let ast = AstModule::parse("MODULE.bazel", spaces_for_tabs(source), dialect).map_err(
-            |error| ModuleError::Syntax {
-                line: error_line(&error),
-                message: error.without_diagnostic().to_string(),
-            },
-        )?;
+        let ast = parse_module(source, dialect)?;
         let mut calls = Vec::new();
         let scope = Scope {
             dicts,

@@ -1,19 +1,4 @@
 {
 	"$schema": "https://biomejs.dev/schemas/2.6.6/schema.json",
-	"extends": ["../../configs/biome/config.json"],
-	"files": {
-		"includes": [
-			"**",
-			"!**/node_modules",
-			"!!**/.cache",
-			"!!**/.direnv",
-			"!!**/.tmp",
-			"!!**/__pycache__",
-			"!!**/.ruff_cache",
-			"!!**/.opencode",
-			"!!**/bazel-*",
-			"!!**/dist",
-			"!!**/release"
-		]
-	}
+	"extends": ["../../configs/biome/config.json"]
 }

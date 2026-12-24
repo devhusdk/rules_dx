@@ -9,9 +9,15 @@ mod tests {
 dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
-dx_workspace_repo = use_repo_rule("//core/quality:workspace_repo.bzl", "dx_workspace_repo")
+dx = use_extension("//core:extensions.bzl", "dx")
+dx.tools(language = "markdown", format = [], lint = ["vale"])
+dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = [])
+use_repo(dx, "dx_workspace")
+"#;
 
-dx_workspace_repo(name = "dx_workspace")
+    const EXTENSIONS: &str = r#"load("//core/quality:workspace_extension.bzl", _dx = "dx")
+
+dx = _dx
 "#;
 
     const CORE_DEFS: &str = r#"load("//core/quality:native_config.bzl", _dx_tool_config = "dx_tool_config")
@@ -23,8 +29,6 @@ def dx_generated_policy(name, **_kwargs):
 "#;
 
     const FAMILIES: &str = "--repo_env=DX_FAMILIES=markdown,python";
-
-    const POLICY: &str = r#"--repo_env=DX_POLICY={"families":{"markdown":{"lint":["vale"]},"python":{"lint":["ruff"]}}}"#;
 
     struct Step {
         edits: &'static [(&'static str, &'static str)],
@@ -73,7 +77,7 @@ def dx_generated_policy(name, **_kwargs):
     #[track_caller]
     fn bound(case: &nested::Case, tool: &str, step: &str) -> BTreeSet<String> {
         let target = format!("@dx_workspace//:{tool}");
-        let files = case.bazel(&["cquery", FAMILIES, POLICY, "--output=files", &target]);
+        let files = case.bazel(&["cquery", FAMILIES, "--output=files", &target]);
         assert!(
             files.status.success(),
             "{step}: {target}:\n{}",
@@ -104,6 +108,7 @@ def dx_generated_policy(name, **_kwargs):
         }
         case.write("core/BUILD.bazel", "");
         case.write("core/defs.bzl", CORE_DEFS);
+        case.write("core/extensions.bzl", EXTENSIONS);
 
         for step in STEPS {
             for (path, text) in step.edits {
@@ -111,10 +116,10 @@ def dx_generated_policy(name, **_kwargs):
             }
             let name = step.name;
             assert_eq!(bound(&case, "vale", name), set(step.vale), "{name}: vale");
-            let vale = case.bazel(&["build", FAMILIES, POLICY, "@dx_workspace//:vale"]);
+            let vale = case.bazel(&["build", FAMILIES, "@dx_workspace//:vale"]);
             assert!(vale.status.success(), "{name}:\n{}", vale.combined());
             let files = bound(&case, "ruff", name);
-            let ruff = case.bazel(&["build", FAMILIES, POLICY, "@dx_workspace//:ruff"]);
+            let ruff = case.bazel(&["build", FAMILIES, "@dx_workspace//:ruff"]);
             match step.ruff {
                 Ok(paths) => {
                     assert_eq!(files, set(paths), "{name}: ruff");
@@ -129,6 +134,19 @@ def dx_generated_policy(name, **_kwargs):
                     );
                 }
             }
+        }
+
+        let tag = "dx.tools(language = \"pythn\")\n";
+        case.write("MODULE.bazel", &format!("{MODULE}{tag}"));
+        let bad = case.bazel(&["build", FAMILIES, "@dx_workspace//:vale"]);
+        let place = format!("MODULE.bazel:{}:", MODULE.lines().count() + 1);
+        assert!(!bad.status.success(), "a bad tag builds");
+        for want in [place.as_str(), "unknown language `pythn`; choose from"] {
+            assert!(
+                bad.combined().contains(want),
+                "no `{want}`:\n{}",
+                bad.combined()
+            );
         }
     }
 }

@@ -413,6 +413,7 @@ write_source_files(
     additional_update_targets = [
         ":update_pins_data",
         "//core/quality/testdata:update_all_languages",
+        "//core/quality/testdata:update_prebuilt_guard",
         ":update_toolchains",
         "//tools/testing/conformance:update_quality",
     ],
@@ -479,6 +480,7 @@ exports_files([
     "lock.schema.json",
     "module_file_repo.bzl",
     "platforms.bzl",
+    "quality_members.bzl",
     "toolchain_indexes.bzl",
     "versions.bzl",
 ])

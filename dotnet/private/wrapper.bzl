@@ -5,7 +5,7 @@ load("//core:platform.bzl", "moved_platform_transition")
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_lcov_merger_attr", "dx_setdefaults", "dx_warnings_as_errors")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS", "PLATFORMS")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//dotnet/private/coverage:coverage.bzl", "dx_dotnet_coverage_aspect", "dx_dotnet_coverage_attrs", "dx_dotnet_test_coverage")
+load("//dotnet/private/coverage:coverage.bzl", "dx_dotnet_coverage_aspect", "dx_dotnet_coverage_attrs", "dx_dotnet_coverage_tools", "dx_dotnet_test_coverage")
 load("//tools/platforms:defs.bzl", "moved_host_platform")
 
 visibility(["//csharp/private", "//dotnet/tests", "//fsharp/private"])
@@ -88,6 +88,7 @@ def dotnet_test_forward_spec(extra_attrs = {}):
         cfg = _dotnet_transition,
         upstream_aspects = [dx_dotnet_coverage_aspect],
         coverage_providers = dx_dotnet_test_coverage,
+        coverage_tools = dx_dotnet_coverage_tools(),
     )
 
 def dotnet_with_defaults(kwargs):

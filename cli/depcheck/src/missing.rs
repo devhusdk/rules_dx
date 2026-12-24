@@ -2,11 +2,13 @@ use crate::DepcheckError;
 use crate::consistency;
 use crate::dep_key;
 use crate::ecosystem::beam;
+use crate::ecosystem::python;
+use crate::ecosystem::rust;
 use crate::ecosystem::swift;
-use crate::toml_util::parse_toml_lock;
 use crate::usage;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_ecosystems::{Ecosystem, Language};
+use dx_lockfiles::uv::Source;
 use dx_path::posix;
 use std::path::{Path, PathBuf};
 
@@ -191,16 +193,26 @@ fn go_imports(text: &str) -> Result<Vec<(usize, String)>, DepcheckError> {
 
 fn lock_packages(eco: Language, lock: &Path) -> Result<Vec<String>, DepcheckError> {
     match eco {
-        Language::Rust => registry_packages(lock, eco),
-        Language::Python => Ok(registry_packages(lock, eco)?
+        Language::Rust => Ok(rust::locked_packages(lock)?
+            .into_iter()
+            .filter(|package| package.source.is_some())
+            .map(|package| package.name)
+            .collect()),
+        Language::Python => Ok(python::locked_packages(lock)?
             .iter()
-            .map(|name| crate::normalize_py(name))
+            .filter(|package| {
+                matches!(
+                    package.source,
+                    Source::Git | Source::Registry(_) | Source::Url
+                )
+            })
+            .map(|package| crate::normalize_py(&package.name))
             .collect()),
         Language::Js | Language::Ts => Ok(crate::parse_pnpm_lock(lock)?
             .package_names()
             .into_iter()
             .collect()),
-        Language::Ruby => Ok(crate::parse_paren_lock(lock)?.into_keys().collect()),
+        Language::Ruby => Ok(crate::parse_ruby_lock(lock)?.into_keys().collect()),
         Language::Perl => Ok(crate::parse_perl_lock(lock)?.into_keys().collect()),
         Language::Julia => Ok(crate::parse_julia_lock(lock)?.into_keys().collect()),
         Language::Zig => Ok(crate::parse_zig_lock(lock)?.into_keys().collect()),
@@ -228,33 +240,6 @@ fn lock_packages(eco: Language, lock: &Path) -> Result<Vec<String>, DepcheckErro
         | Language::Fsharp
         | Language::Cc => Ok(Vec::new()),
     }
-}
-
-fn registry_packages(lock: &Path, eco: Language) -> Result<Vec<String>, DepcheckError> {
-    let data = parse_toml_lock(lock)?;
-    let mut out = Vec::new();
-    for item in data
-        .get("package")
-        .and_then(|value| value.as_array())
-        .into_iter()
-        .flatten()
-    {
-        let Some(name) = item.get("name").and_then(|value| value.as_str()) else {
-            continue;
-        };
-        let external = match (eco, item.get("source")) {
-            (Language::Python, Some(source)) => {
-                source.get("registry").is_some()
-                    || source.get("git").is_some()
-                    || source.get("url").is_some()
-            }
-            (_, source) => source.is_some(),
-        };
-        if external {
-            out.push(name.to_owned());
-        }
-    }
-    Ok(out)
 }
 
 #[cfg(test)]

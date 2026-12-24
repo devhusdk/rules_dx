@@ -78,8 +78,6 @@ pub use locks_uv::*;
 
 #[cfg(test)]
 pub(crate) use locks_npm::package_lock_name;
-#[cfg(test)]
-pub(crate) use locks_paket::split_paket_line;
 
 #[inline]
 pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
@@ -152,38 +150,17 @@ pub(crate) fn conflict_free(input: &str) -> Result<&str, DxError> {
         })
 }
 
-pub(crate) fn sort_unique(out: &mut Vec<LockedPackage>) {
-    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
-    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
-}
-
-pub(crate) fn indent_of(line: &str) -> usize {
-    line.len().saturating_sub(line.trim_start().len())
-}
-
-pub(crate) fn split_paren_spec(line: &str) -> Option<(&str, &str)> {
-    for (open, _) in line.rmatch_indices('(') {
-        let Some((name_part, tail)) = line.split_at_checked(open) else {
-            continue;
-        };
-        let Some(rest) = tail.strip_prefix('(') else {
-            continue;
-        };
-        let Some(close) = rest.find(['(', ')']) else {
-            continue;
-        };
-        let Some((version_part, after)) = rest.split_at_checked(close) else {
-            continue;
-        };
-        if close == 0 || !after.starts_with(')') {
-            continue;
-        }
-        let name = name_part.trim();
-        let version = version_part.trim();
-        if name.is_empty() || version.is_empty() {
-            return None;
-        }
-        return Some((name, version));
+#[inline]
+pub fn sort_unique(out: &mut Vec<LockedPackage>) {
+    fn identity(package: &LockedPackage) -> (&str, &str, bool, bool, Option<&str>) {
+        (
+            &package.name,
+            &package.version,
+            package.is_git,
+            package.is_private,
+            package.platform.as_deref(),
+        )
     }
-    None
+    out.sort_by(|left, right| identity(left).cmp(&identity(right)));
+    out.dedup_by(|later, earlier| identity(later) == identity(earlier));
 }

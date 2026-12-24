@@ -147,6 +147,15 @@ fn non_semver_grammar_settles_caret_and_exact() {
 
 #[test]
 fn non_semver_grammar_settles_tilde_and_range() {
+    for (spec, locked, want) in [
+        ("~> 1.0, >= 1.0.3", "1.0.2", false),
+        ("~> 1.0, >= 1.0.3", "1.4.0", true),
+        (">= 1.0, ~> 1.2", "1.3.0", true),
+        (">= 1.0, ~> 1.2", "2.0.0", false),
+        (">= 1.0, < 2.0", "2.0.0", false),
+    ] {
+        assert_eq!(satisfies_non_semver(spec, locked), want, "{spec} {locked}");
+    }
     assert!(satisfies_non_semver("~1.2.3", "1.2.9"));
     assert!(!satisfies_non_semver("~1.2.3", "1.3.0"));
     assert!(satisfies_non_semver(">=7", "8.0.0"));
@@ -226,21 +235,27 @@ dependencies = ["upper>=1.0,<2.0", "excluded!=1.2", "compatible~=1.4", "any"]
     dx_testing::write(
         &lock,
         r#"
+version = 1
+
 [[package]]
 name = "upper"
 version = "2.5.0"
+source = { registry = "https://pypi.org/simple" }
 
 [[package]]
 name = "excluded"
 version = "1.3.0"
+source = { registry = "https://pypi.org/simple" }
 
 [[package]]
 name = "compatible"
 version = "1.5.0"
+source = { registry = "https://pypi.org/simple" }
 
 [[package]]
 name = "any"
 version = "0.1.0rc1"
+source = { registry = "https://pypi.org/simple" }
 "#,
     );
     let mut out = String::new();

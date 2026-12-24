@@ -3,6 +3,7 @@ extern crate alloc;
 #[path = "user_patches_tests.rs"]
 mod tests;
 use crate::AdoptError;
+use crate::includes::module_include;
 use crate::module_pin;
 use crate::module_pin::{ModuleEdit, read_error, read_if_exists};
 use alloc::collections::BTreeSet;
@@ -403,13 +404,12 @@ fn rooted_labels(line: &str) -> String {
 }
 
 fn load_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> {
-    let read_include = |label: &str| -> Result<String, AdoptError> {
+    let read_include = |label: &str| {
         if label == INCLUDE_LABEL {
-            return Ok(String::new());
+            Ok(String::new())
+        } else {
+            module_include(root, label)
         }
-        let rel = dx_module_bazel::include_rel("", label).map_err(refuse)?;
-        fs::read_to_string(root.join(rel))
-            .map_err(|error| refuse(format!("cannot read included {label}: {error}")))
     };
     dx_module_bazel::load_with_includes(text, &read_include)
         .map_err(|error| error.into_error(refuse_at))

@@ -87,6 +87,7 @@ version = "2.0.48"
 [[package]]
 name = "syn"
 version = "2.0.48"
+source = "git+https://example.com/syn#abc"
 "#,
     );
     let pkgs = parse_rust_lock(&lock).expect("parse");
@@ -268,6 +269,12 @@ fn rust_manifest_same_crate_in_two_tables() {
         ),
         (
             "[dev-dependencies]\nfoo = \"2\"\n\n[target.'cfg(unix)'.dependencies]\nfoo = \"4\"\n",
+            "prod",
+            "4",
+            true,
+        ),
+        (
+            "[target.'cfg(unix)'.dependencies]\nfoo = { version = \"4\", optional = true }\n",
             "prod",
             "4",
             true,

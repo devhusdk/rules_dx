@@ -59,5 +59,5 @@ split = fn name -> name |> System.fetch_env!() |> String.split(",", trim: true) 
 DxCover.start(
   split.("DX_ELIXIR_COVER_APPS"),
   split.("DX_ELIXIR_COVER_SOURCES"),
-  System.fetch_env!("COVERAGE_OUTPUT_FILE")
+  Path.join(System.fetch_env!("COVERAGE_DIR"), "elixir.dat")
 )

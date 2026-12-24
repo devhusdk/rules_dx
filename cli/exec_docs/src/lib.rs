@@ -197,10 +197,9 @@ pub fn execute_docs_with(
 }
 
 fn plan_docs_build(invocation: &Invocation, env: &mut Env<'_>) -> Result<DocsPlan, i32> {
-    let workspace = env.workspace;
     let resolved = resolve(
         &invocation.targets,
-        workspace,
+        env.tree,
         env.query_runner,
         &invocation.bazel_startup_options,
     )

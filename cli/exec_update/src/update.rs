@@ -738,24 +738,16 @@ mod update_check;
 mod tests {
     use super::*;
     use crate::test_env::{
-        CannotStart, Content, ExitZero, HUBS, Hub, LAUNCH_ERRORS, TestEnv, UNUSABLE_MANIFESTS, UV,
+        CannotStart, Content, ExitZero, HUBS, Hub, LAUNCH_ERRORS, NoBazel, TestEnv,
+        UNUSABLE_MANIFESTS, UV,
     };
     use dx_adopt::dependency_sets::{DependencySet, Ecosystem};
     use dx_plan::args::parse;
-    use dx_plan::resolve::QueryResult;
     use dx_process::{BazelHead, ChildStatus, Runner};
     use std::fs;
     #[cfg(unix)]
     use std::fs::Permissions;
     use std::io;
-
-    struct NoQuery;
-
-    impl QueryRunner for NoQuery {
-        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-            Err(io::Error::other("no bazel"))
-        }
-    }
 
     fn workspace(manifest: &str, source: &str) -> (dx_test_scratch::TempDir, Registry) {
         let dir = dx_test_scratch::tempdir("dx-exec-update-");
@@ -816,7 +808,7 @@ mod tests {
         let code = add_missing(
             &json_invocation("--add-missing"),
             dir.path(),
-            &NoQuery,
+            &NoBazel,
             &registry,
             &fetch,
             &mut out,
@@ -842,7 +834,7 @@ mod tests {
             let code = prune_unused(
                 &json_invocation("--prune"),
                 dir.path(),
-                &NoQuery,
+                &NoBazel,
                 &registry,
                 &mut out,
                 &mut err,
@@ -975,7 +967,7 @@ mod tests {
         let code = prune_unused(
             &json_invocation("--prune"),
             dir.path(),
-            &NoQuery,
+            &NoBazel,
             &registry,
             &mut out,
             &mut err,

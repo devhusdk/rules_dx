@@ -13,8 +13,6 @@ use std::fs;
 use std::io;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::time;
-use std::time::SystemTime;
 
 const TRIVY_CHILD_ENV_EXTRA: &[&str] = &["XDG_CACHE_HOME", "TRIVY_"];
 
@@ -115,31 +113,6 @@ pub(crate) fn summary(findings: &[ImageFinding], floor: &str) -> Vec<String> {
     lines
 }
 
-pub(crate) fn today() -> String {
-    let seconds = SystemTime::now()
-        .duration_since(time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs());
-    civil_date(i64::try_from(seconds / 86_400).unwrap_or(i64::MAX))
-}
-
-fn civil_date(days: i64) -> String {
-    let shifted = days + 719_468;
-    let era = shifted.div_euclid(146_097);
-    let day_of_era = shifted.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_index = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
-    let month = if month_index < 10 {
-        month_index + 3
-    } else {
-        month_index - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}")
-}
-
 pub(crate) fn scan_layout(
     layout: &Path,
     floor: &str,
@@ -153,11 +126,12 @@ pub(crate) fn scan_layout(
             .map(drop)
             .map_err(|error| DxError::infra(format!("trivy database download: {error}")))
     };
-    let cache = trivy_cache(workspace, &today(), false, &download).map_err(ScanError::Audit)?;
+    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let cache = trivy_cache(workspace, &today, false, &download).map_err(ScanError::Audit)?;
     let report = run(&trivy_args(layout, &severities, cache.as_deref(), None))?;
     let findings = parse_report(&report).map_err(ScanError::Audit)?;
     let toml = workspace.and_then(|root| fs::read_to_string(root.join("security.toml")).ok());
-    apply_exceptions(findings, label, toml.as_deref(), &today())
+    apply_exceptions(findings, label, toml.as_deref(), &today)
 }
 
 pub(crate) fn run_trivy(env: &Env, args: &[OsString]) -> Result<String, ScanError> {
@@ -388,11 +362,5 @@ mod tests {
         let env = fake_env(&[("DX_TRIVY", tool.to_str())]);
         let error = run_trivy(&env, &[]).expect_err("trivy failed");
         assert!(matches!(error, ScanError::TrivyFailed { .. }), "{error}");
-    }
-
-    #[test]
-    fn civil_dates_follow_the_calendar() {
-        assert_eq!(civil_date(0), "1970-01-01");
-        assert_eq!(civil_date(19_782), "2024-02-29");
     }
 }

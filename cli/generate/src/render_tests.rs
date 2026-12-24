@@ -1,16 +1,22 @@
 use alloc::collections::{BTreeMap, BTreeSet};
-use dx_config::config;
+use dx_settings::Settings;
 use dx_shipped_configs::SHIPPED_CONFIGS;
-use serde_json::{Value, json};
 
 use crate::{GenerateError, Inputs, render};
 
-fn inputs(toml: Option<&str>, families: &[&str], root_files: &[&str]) -> Inputs {
+fn settings(tags: &str) -> Settings {
+    dx_settings::parse(&format!(
+        "dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\n{tags}"
+    ))
+    .expect("valid tags")
+}
+
+fn inputs(tags: &str, families: &[&str], root_files: &[&str]) -> Inputs {
     Inputs {
-        config: toml.map(|text| config::parse(text).expect("valid dx.toml")),
         repo: "rules_dx".to_owned(),
         root_files: root_files.iter().map(|file| (*file).to_owned()).collect(),
         families: families.iter().map(|family| (*family).to_owned()).collect(),
+        settings: settings(tags),
     }
 }
 
@@ -55,12 +61,6 @@ fn rendered_env(out: &BTreeMap<String, Vec<u8>>, name: &str) -> Option<String> {
     )
 }
 
-pub(super) fn policy_of(text: Option<String>) -> Value {
-    text.map_or(Value::Null, |text| {
-        serde_json::from_str(&text).expect("DX_POLICY is JSON")
-    })
-}
-
 fn rendered(inputs: &Inputs) -> BTreeMap<String, Vec<u8>> {
     let once = render(inputs, SHIPPED_CONFIGS).expect("renders");
     assert_eq!(
@@ -81,7 +81,7 @@ fn shipped(path: &str) -> &'static str {
 
 #[test]
 fn a_selected_tool_without_its_shipped_config_is_an_error() {
-    let error = render(&inputs(None, &["rust"], &[]), &[]).expect_err("no contents");
+    let error = render(&inputs("", &["rust"], &[]), &[]).expect_err("no contents");
     assert!(
         matches!(error, GenerateError::MissingConfig { .. }),
         "{error}"
@@ -90,23 +90,24 @@ fn a_selected_tool_without_its_shipped_config_is_an_error() {
 
 #[test]
 fn the_bases_are_those_of_the_tools_the_detected_families_run() {
-    for (toml, families) in [
-        (None, &["python", "core", "rust"][..]),
-        (Some(""), &["python"]),
-        (Some("[families.lua]\nformat = [\"stylua\"]\n"), &["rust"]),
+    for (tags, families) in [
+        ("", &["python", "core", "rust"][..]),
         (
-            Some("[families.python]\ndisabled = true\n"),
+            "dx.tools(language = \"lua\", format = [\"stylua\"])\n",
+            &["rust"],
+        ),
+        (
+            "dx.tools(language = \"python\", disabled = True)\n",
             &["python", "core"],
         ),
     ] {
-        let case = inputs(toml, families, &["ruff.toml"]);
-        let selected = crate::selected_configs(case.config.as_ref(), &case.families)
-            .expect("the selected tools");
+        let case = inputs(tags, families, &["ruff.toml"]);
+        let selected = crate::selected_configs(&case.settings, &case.families);
         let want: BTreeMap<String, &str> = selected
             .iter()
             .filter_map(|config| Some((crate::base_path(config)?, shipped(config.shipped))))
             .collect();
-        assert!(!want.is_empty(), "{toml:?}");
+        assert!(!want.is_empty(), "{tags}");
         let out = rendered(&case);
         let shipped: BTreeMap<String, &str> = out
             .iter()
@@ -116,77 +117,38 @@ fn the_bases_are_those_of_the_tools_the_detected_families_run() {
                 (path.clone(), text)
             })
             .collect();
-        assert_eq!(shipped, want, "{toml:?}");
+        assert_eq!(shipped, want, "{tags}");
     }
 }
 
 #[test]
 fn a_tree_without_families_gets_only_the_rc() {
-    let out = rendered(&inputs(None, &[], &["ruff.toml", "clippy.toml"]));
+    let out = rendered(&inputs("", &[], &["ruff.toml", "clippy.toml"]));
     assert_eq!(out.keys().collect::<Vec<_>>(), [dx_preset::PRESET_FILE]);
     assert_eq!(rendered_env(&out, "DX_FAMILIES").as_deref(), Some(""));
 }
 
-struct PolicyCase {
-    toml: &'static str,
-    detected: &'static [&'static str],
-    families: &'static str,
-    policy: Value,
-}
-
 #[test]
-fn the_rc_carries_what_dx_toml_changes_in_the_default_policy() {
-    let cases = [
-        PolicyCase {
-            toml: "",
-            detected: &["python"],
-            families: "python",
-            policy: Value::Null,
-        },
-        PolicyCase {
-            toml: "[families.cc]\n",
-            detected: &["python"],
-            families: "cc,python",
-            policy: Value::Null,
-        },
-        PolicyCase {
-            toml: "[families.lua]\nformat = [\"stylua\"]\nlint = []\ntypecheck = []\n",
-            detected: &[],
-            families: "lua",
-            policy: json!({"families": {"lua": {"format": ["stylua"]}}}),
-        },
-        PolicyCase {
-            toml: "[families.css]\nformat = [\"prettier\"]\n",
-            detected: &["python"],
-            families: "css,python",
-            policy: json!({"families": {"css": {"format": ["prettier"]}}}),
-        },
-        PolicyCase {
-            toml: "[families.python]\nlint = [\"pydoclint\", \"ruff\"]\nformat = [\"ruff\"]\ntypecheck = []\n",
-            detected: &["python", "core"],
-            families: "core,python",
-            policy: json!({"families": {"python": {"format": ["ruff"], "lint": ["pydoclint", "ruff"]}}}),
-        },
-        PolicyCase {
-            toml: "[families.python]\ndisabled = true\n",
-            detected: &["python", "core"],
-            families: "core",
-            policy: json!({"disabled": ["python"]}),
-        },
-    ];
-    for case in cases {
-        let out = rendered(&inputs(Some(case.toml), case.detected, &[]));
+fn the_rc_names_the_detected_and_the_tagged_families() {
+    for (tags, detected, families) in [
+        ("", &["python"][..], "python"),
+        ("dx.tools(language = \"cc\")\n", &["python"], "cc,python"),
+        (
+            "dx.tools(language = \"lua\", format = [\"stylua\"])\n",
+            &[],
+            "lua",
+        ),
+        (
+            "dx.tools(language = \"python\", disabled = True)\n",
+            &["python", "core"],
+            "core",
+        ),
+    ] {
+        let out = rendered(&inputs(tags, detected, &[]));
         assert_eq!(
             rendered_env(&out, "DX_FAMILIES").as_deref(),
-            Some(case.families),
-            "{}",
-            case.toml
-        );
-        assert_eq!(
-            policy_of(rendered_env(&out, "DX_POLICY")),
-            case.policy,
-            "{}",
-            case.toml
+            Some(families),
+            "{tags}"
         );
     }
 }
@@ -194,7 +156,7 @@ fn the_rc_carries_what_dx_toml_changes_in_the_default_policy() {
 #[test]
 fn a_root_clippy_toml_is_bound_for_rust() {
     let bound = |families: &[&str], roots: &[&str]| {
-        generated_rc(&rendered(&inputs(None, families, roots)))
+        generated_rc(&rendered(&inputs("", families, roots)))
             .iter()
             .filter_map(|pair| setting(&pair.1))
             .filter(|entry| entry.0 == "clippy_toml")
@@ -212,10 +174,10 @@ fn a_root_clippy_toml_is_bound_for_rust() {
 }
 
 struct RcCase {
-    toml: Option<&'static str>,
     families: &'static [&'static str],
     cc_off: bool,
     settings_off: &'static [&'static str],
+    tags: &'static str,
 }
 
 const fn rc_case(
@@ -224,10 +186,10 @@ const fn rc_case(
     settings_off: &'static [&'static str],
 ) -> RcCase {
     RcCase {
-        toml: None,
         families,
         cc_off,
         settings_off,
+        tags: "",
     }
 }
 
@@ -247,23 +209,17 @@ fn the_rc_holds_the_detected_families_and_their_flags() {
         rc_case(&[], false, &[]),
         rc_case(&["core", "json", "markdown"], false, &[]),
         RcCase {
-            toml: Some("[families.cc]\n"),
+            tags: "dx.tools(language = \"cc\")\n",
             ..rc_case(&["python"], false, &["go", "rust", "scala"])
         },
     ];
     for case in cases {
-        let named = case
-            .toml
-            .map(|text| config::parse(text).expect("valid dx.toml"));
+        let named = settings(case.tags).named;
         let detected: BTreeSet<&str> = case
             .families
             .iter()
             .copied()
-            .chain(
-                named
-                    .iter()
-                    .flat_map(|named| named.families.keys().map(String::as_str)),
-            )
+            .chain(named.iter().map(String::as_str))
             .collect();
         let families: Vec<&str> = detected.iter().copied().collect();
         let mut expected: BTreeSet<(String, String)> = BTreeSet::from([(
@@ -285,7 +241,7 @@ fn the_rc_holds_the_detected_families_and_their_flags() {
             expected.extend(rc_pairs(&dx_preset::render_cc_off("rules_dx")));
         }
         let found: BTreeSet<(String, String)> =
-            generated_rc(&rendered(&inputs(case.toml, case.families, &[])))
+            generated_rc(&rendered(&inputs(case.tags, case.families, &[])))
                 .into_iter()
                 .collect();
         assert_eq!(found, expected, "{detected:?}");

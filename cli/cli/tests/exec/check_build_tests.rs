@@ -190,7 +190,7 @@ fn the_files_of_a_rule_dx_does_not_know_are_named_once_in_a_check() {
     let (text, _) = both_ways(setup, &["check", "//test:corpus", "//test:perl"]);
     assert!(
         text[1][0].2.contains(
-            "dx: files_unchecked: dx does not know the rule perl_binary, so it did not check these files of its targets: tools/a.pl\nnext: declare these files"
+            "dx: files_unchecked: dx did not check these files, because it does not know how the rule perl_binary uses them: tools/a.pl\nnext: declare these files"
         ),
         "{text:?}"
     );

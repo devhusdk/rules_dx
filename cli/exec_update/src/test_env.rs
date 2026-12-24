@@ -22,6 +22,14 @@ impl QueryRunner for NoQuery {
     }
 }
 
+pub(crate) struct NoBazel;
+
+impl QueryRunner for NoBazel {
+    fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        Err(io::Error::other("no bazel"))
+    }
+}
+
 pub(crate) struct ExitZero;
 
 impl Runner for ExitZero {
@@ -128,7 +136,7 @@ pub(crate) const HUBS: &[Hub] = &[
         ecosystem: Ecosystem::Julia,
         locks: &[
             ("Manifest.bazel.json", "{}"),
-            ("Manifest.toml", "manifest_format = \"2.1\"\n"),
+            ("Manifest.toml", "manifest_format = \"2.1\"\n[deps]\n"),
         ],
         module: [
             r#"pkg = use_extension("@rules_julia//julia/pkg:extensions.bzl", "pkg")"#,

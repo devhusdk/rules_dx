@@ -4,10 +4,11 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS", "cc_coverage_settings")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
+load("//core:coverage_tools.bzl", "coverage_tool", "coverage_tool_attrs", "coverage_tools_initializer")
 load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz.bzl", "dx_fuzz_runner")
 load("//core:fuzz_bench.bzl", "merge_tags", "split_test_kwargs", "with_default_size")
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_test_coverage")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
 load("//core:rlocation.bzl", "runfiles_path")
@@ -149,7 +150,7 @@ def _coverage_launcher(ctx, upstream, inner, files, native, runtime_runfiles = [
     manifest = ctx.actions.declare_file(ctx.label.name + ".bisect_sources")
     ctx.actions.write(manifest, "".join([f.short_path + "\n" for f in sources]))
     report = ctx.attr._bisect_report[DefaultInfo]
-    to_lcov = ctx.attr._bisect_to_lcov[0][DefaultInfo]
+    to_lcov = ctx.attr.bisect_to_lcov[0][DefaultInfo]
     env = dict(_run_environment_info(ctx, upstream).environment)
     env.update(native.env)
     env.update({
@@ -229,17 +230,23 @@ _ocaml_forward_binary = rule(
     attrs = _launcher_attrs(),
 )
 
+_COVERAGE_TOOLS = dx_native_coverage_tools() | {
+    "bisect_to_lcov": coverage_tool(Label("@dx_prebuilt//:runtime"), cfg = no_coverage_transition),
+}
+
+_COVERAGE_INITIALIZER = coverage_tools_initializer(_COVERAGE_TOOLS)
+
 def _test_attrs():
-    return _launcher_attrs(dx_lcov_merger_attr() | dx_native_coverage_attrs() | dx_test_cpu_attr() | {
+    return _launcher_attrs(dx_lcov_merger_attr() | dx_native_coverage_attrs() | dx_test_cpu_attr() | coverage_tool_attrs(_COVERAGE_TOOLS) | {
         "_bisect_collect": attr.label(default = "//ocaml/private/coverage:collect", executable = True, cfg = "target"),
         "_bisect_report": attr.label(default = "//ocaml/private/coverage:report_or_none", cfg = "target"),
-        "_bisect_to_lcov": attr.label(default = "//ocaml/private/coverage:to_lcov_or_none", cfg = no_coverage_transition),
     })
 
 _ocaml_forward_test = rule(
     implementation = _test_impl,
     doc = "Runs one OCaml test, bytecode on the pinned ocamlrun.",
     test = True,
+    initializer = _COVERAGE_INITIALIZER,
     cfg = moved_platform_transition(),
     provides = [DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
     toolchains = dx_native_coverage_toolchains(),
@@ -250,6 +257,7 @@ _ocaml_forward_bench_test = rule(
     implementation = _test_impl,
     doc = "Runs one native OCaml benchmark: the target and everything below it build with the sys emitter.",
     test = True,
+    initializer = _COVERAGE_INITIALIZER,
     cfg = _native,
     provides = [DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
     toolchains = dx_native_coverage_toolchains(),

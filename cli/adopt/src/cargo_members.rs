@@ -4,6 +4,7 @@ use std::iter;
 use std::path::Path;
 
 use dx_atomic_fs::path_io::if_exists;
+use dx_lockfiles::cargo::{self, Package};
 use globset::{GlobBuilder, GlobMatcher};
 use toml_edit::{Array, DocumentMut, Item, TableLike, Value, value};
 
@@ -112,7 +113,9 @@ fn workspace_crates(
     kept_out: &[String],
 ) -> Result<BTreeMap<String, Option<toml::Table>>, AdoptError> {
     let root = tree.root();
-    let listing = tree.listing();
+    let listing = tree
+        .listing()
+        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
     let top = manifest(root, "")?.unwrap_or_default();
     let mut open: Vec<String> = cargo_workspace_manifests(root)
         .map_err(parse_error(MANIFEST, None))?
@@ -166,7 +169,9 @@ fn missing(
         .map(|glob| glob.compile_matcher())
         .collect();
     let crates = workspace_crates(tree, kept_out)?;
-    let listing = tree.listing();
+    let listing = tree
+        .listing()
+        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
     let mut excludes = Excludes::new(tree.root());
     let mut found = Vec::new();
     for file in &listing.files {
@@ -351,36 +356,18 @@ fn package_name(table: &toml::Table) -> Option<&str> {
     table.get("package")?.get("name")?.as_str()
 }
 
-fn locked_name(package: &toml::Table) -> Option<&str> {
-    package.get("name")?.as_str()
-}
-
-fn lock_matches(lock: &toml::Table, members: &BTreeSet<&str>) -> bool {
-    let packages: Vec<&toml::Table> = lock
-        .get("package")
-        .and_then(toml::Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(toml::Value::as_table)
-        .collect();
+fn lock_matches(packages: &[Package], members: &BTreeSet<&str>) -> bool {
     let local: BTreeSet<&str> = packages
         .iter()
-        .filter(|package| !package.contains_key("source"))
-        .filter_map(|package| locked_name(package))
+        .filter(|package| package.source.is_none())
+        .map(|package| package.name.as_str())
         .collect();
     let mut needs: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for package in &packages {
-        if let Some(name) = locked_name(package) {
-            needs.entry(name).or_default().extend(
-                package
-                    .get("dependencies")
-                    .and_then(toml::Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(toml::Value::as_str)
-                    .filter_map(|dependency| dependency.split_whitespace().next()),
-            );
-        }
+    for package in packages {
+        needs
+            .entry(&package.name)
+            .or_default()
+            .extend(package.dependencies.iter().map(String::as_str));
     }
     let mut reached = BTreeSet::new();
     let mut open: Vec<&str> = members.iter().copied().collect();
@@ -399,12 +386,11 @@ pub fn cargo_lock_is_stale(tree: &SourceTree) -> Result<bool, AdoptError> {
     else {
         return Ok(false);
     };
-    let Some(lock) = read_if_exists(root, LOCK)?
-        .filter(|text| !text.is_empty())
-        .and_then(|text| text.parse::<toml::Table>().ok())
-    else {
+    let Some(lock) = read_if_exists(root, LOCK)?.filter(|text| !text.is_empty()) else {
         return Ok(false);
     };
+    let packages =
+        cargo::packages(&lock).map_err(|error| parse_error(LOCK, error.line())(error))?;
     let kept_out: Vec<String> = workspace
         .get("exclude")
         .and_then(toml::Value::as_array)
@@ -424,7 +410,7 @@ pub fn cargo_lock_is_stale(tree: &SourceTree) -> Result<bool, AdoptError> {
             None => return Ok(false),
         }
     }
-    Ok(!lock_matches(&lock, &members))
+    Ok(!lock_matches(&packages, &members))
 }
 
 #[inline]
@@ -486,6 +472,7 @@ pub fn plan_cargo_members(tree: &SourceTree) -> Result<Option<CargoMembers>, Ado
 mod tests {
     use super::{CargoMembers, cargo_lock_is_stale, plan_cargo_members};
     use crate::{AdoptError, SourceTree};
+    use dx_error::Location;
     use dx_test_scratch::{tempdir, write};
 
     const CRATE: &str = "[package]\nname = \"a\"\n";
@@ -615,7 +602,11 @@ mod tests {
                 Some(("a/Cargo.toml", "[workspace]\n")),
             ),
             ("a/b/Cargo.toml", CRATE, Some(("a/MODULE.bazel", ""))),
-            ("a/b/Cargo.toml", CRATE, Some((".bazelignore", "a\n"))),
+            (
+                "a/b/Cargo.toml",
+                CRATE,
+                Some(("REPO.bazel", "ignore_directories([\"a\"])\n")),
+            ),
             (
                 "a/b/Cargo.toml",
                 CRATE,
@@ -630,12 +621,12 @@ mod tests {
 
     #[test]
     fn a_lock_is_stale_when_it_lacks_a_member_or_keeps_a_gone_one() {
-        let one =
-            "[[package]]\nname = \"one\"\ndependencies = [\n \"outside\",\n \"serde 1.0.0\",\n]\n";
-        let outside = "[[package]]\nname = \"outside\"\n";
-        let serde = "[[package]]\nname = \"serde\"\nsource = \"registry\"\n";
-        let two = "[[package]]\nname = \"two\"\n";
-        let gone = "[[package]]\nname = \"gone\"\ndependencies = [\"two\"]\n";
+        let one = "[[package]]\nname = \"one\"\nversion = \"0.1.0\"\ndependencies = [\n \"outside\",\n \"serde 1.0.0\",\n]\n";
+        let outside = "[[package]]\nname = \"outside\"\nversion = \"0.1.0\"\n";
+        let serde =
+            "[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://x\"\n";
+        let two = "[[package]]\nname = \"two\"\nversion = \"0.1.0\"\n";
+        let gone = "[[package]]\nname = \"gone\"\nversion = \"0.1.0\"\ndependencies = [\"two\"]\n";
         for (lock, stale) in [
             (vec![one, outside, serde, two], false),
             (vec![one, outside, serde], true),
@@ -645,12 +636,11 @@ mod tests {
                     one,
                     outside,
                     serde,
-                    "[[package]]\nname = \"two\"\nsource = \"registry\"\n",
+                    "[[package]]\nname = \"two\"\nversion = \"0.1.0\"\nsource = \"registry+https://x\"\n",
                 ],
                 true,
             ),
             (vec![], false),
-            (vec!["[[package\n"], false),
         ] {
             let dir = tempdir("cargo_lock");
             for (rel, text) in [
@@ -668,6 +658,24 @@ mod tests {
                 cargo_lock_is_stale(&SourceTree::changing(dir.path())),
                 Ok(stale),
                 "{lock:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_broken_lock_is_an_error_with_its_line() {
+        let dir = tempdir("cargo_lock");
+        write(dir.path(), "Cargo.toml", "[workspace]\n").expect("write");
+        for (text, line) in [
+            ("version = 4\n[[package\n", 2),
+            ("version = 4\n[[package]]\nname = \"one\"\n", 2),
+        ] {
+            write(dir.path(), "Cargo.lock", text).expect("write");
+            let error = cargo_lock_is_stale(&SourceTree::changing(dir.path())).expect_err(text);
+            assert_eq!(
+                error.location(),
+                Some(Location::new("Cargo.lock").with_line(Some(line))),
+                "{text}"
             );
         }
     }

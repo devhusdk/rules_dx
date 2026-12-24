@@ -297,8 +297,7 @@ pub(crate) fn parse_locked_for_configured(
         by_package = fresh;
         all.append(&mut packages);
     }
-    all.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
-    all.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
+    locks::sort_unique(&mut all);
     let fallback = locks
         .first()
         .map_or_else(|| "unknown lockfile".to_owned(), |entry| entry.0.clone());

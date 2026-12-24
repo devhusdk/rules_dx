@@ -726,6 +726,7 @@ pub(super) fn emit_json(out: &mut dyn Write, unused: &[Unused]) -> Result<(), i3
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_env::NoBazel;
     use dx_adopt::dependency_sets::{DependencySet, DependencySetsError};
     use dx_adopt::lock_hubs;
     use dx_error::ErrorKind;
@@ -733,14 +734,6 @@ mod tests {
     use dx_test_scratch::write_file;
     use std::io;
     use std::sync::Mutex;
-
-    struct NoQuery;
-
-    impl QueryRunner for NoQuery {
-        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
-            Err(io::Error::other("no bazel"))
-        }
-    }
 
     struct Labels<'input>(&'input str);
 
@@ -1080,11 +1073,11 @@ mod tests {
             ("org.slf4j:slf4j-api", 6)
         );
         assert!(
-            find(root, &resolved, &NoQuery, &[])
+            find(root, &resolved, &NoBazel, &[])
                 .expect("hubs")
                 .is_empty(),
             "{:?}",
-            find(root, &resolved, &NoQuery, &[]).expect("hubs")
+            find(root, &resolved, &NoBazel, &[]).expect("hubs")
         );
     }
 
@@ -1167,7 +1160,7 @@ mod tests {
             "[package]\nname = \"x\"\n\n[dependencies]\nserde = \"1\"\nregex = \"1\"\n",
         );
         write_file(root, "rs/src/lib.rs", "use serde::Serialize;\n");
-        let found = find(root, &resolved, &NoQuery, &[]).expect("hubs");
+        let found = find(root, &resolved, &NoBazel, &[]).expect("hubs");
         let names: Vec<&str> = found.iter().map(|unit| unit.name.as_str()).collect();
         assert_eq!(names, ["regex"]);
     }
@@ -1200,7 +1193,7 @@ mod tests {
                 &format!("web/{}", manifest_of(Ecosystem::Npm)),
             ),
         ];
-        let found = find(root, &resolved, &NoQuery, &[]).expect("hubs");
+        let found = find(root, &resolved, &NoBazel, &[]).expect("hubs");
         let mut out = Vec::new();
         emit_text(&mut out, &found).unwrap();
         assert_eq!(
@@ -1230,7 +1223,7 @@ mod tests {
                 .map(|unit| unit.name)
                 .collect()
         };
-        assert_eq!(names(&NoQuery), ["github.com/a/b", "github.com/c/d"]);
+        assert_eq!(names(&NoBazel), ["github.com/a/b", "github.com/c/d"]);
         let labeled = Labels("@@gazelle++go_deps+com_github_a_b//pkg:pkg\n");
         assert_eq!(names(&labeled), ["github.com/c/d"]);
     }
@@ -1261,11 +1254,11 @@ mod tests {
             "missing: crates: regex (used by //app:bin)\n"
         );
         assert!(
-            find_missing(root, &resolved, &NoQuery, &[])
+            find_missing(root, &resolved, &NoBazel, &[])
                 .expect("hubs")
                 .is_empty(),
             "{:?}",
-            find_missing(root, &resolved, &NoQuery, &[]).expect("hubs")
+            find_missing(root, &resolved, &NoBazel, &[]).expect("hubs")
         );
     }
 
@@ -1301,7 +1294,7 @@ mod tests {
             "version = 3\n\n[[package]]\nname = \"regex\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
         );
         write_file(root, "rs/src/lib.rs", "use regex::Regex;\n");
-        let by_import = find_missing(root, &resolved, &NoQuery, &[]).expect("hubs");
+        let by_import = find_missing(root, &resolved, &NoBazel, &[]).expect("hubs");
         assert_eq!(by_import.len(), 1);
         assert!(matches!(by_import[0].via, Via::Import { .. }));
         let labels = at_hub("cargo", "@{hub}//regex:regex\n");
@@ -1348,9 +1341,9 @@ mod tests {
                 Content::Missing => {}
                 Content::Text(text) => fs::write(&path, text).unwrap(),
             }
-            assert_unread(find(root, &resolved, &NoQuery, &[]), kind, &manifest);
+            assert_unread(find(root, &resolved, &NoBazel, &[]), kind, &manifest);
             assert_unread(
-                find_missing(root, &resolved, &NoQuery, &[]),
+                find_missing(root, &resolved, &NoBazel, &[]),
                 kind,
                 &manifest,
             );
@@ -1360,7 +1353,7 @@ mod tests {
         let resolved = cargo_set(root, "[package]\nname = \"x\"\n");
         write_file(root, &lock, "[[package\n");
         assert_unread(
-            find_missing(root, &resolved, &NoQuery, &[]),
+            find_missing(root, &resolved, &NoBazel, &[]),
             ErrorKind::Failure,
             &lock,
         );
@@ -1389,8 +1382,8 @@ mod tests {
             "package main\n\nimport \"github.com/c/d\"\n",
         );
         resolved.push(target("go", Ecosystem::Go, &go));
-        let unused = find(root, &resolved, &NoQuery, &[]).expect("unused");
-        let missing = find_missing(root, &resolved, &NoQuery, &[]).expect("missing");
+        let unused = find(root, &resolved, &NoBazel, &[]).expect("unused");
+        let missing = find_missing(root, &resolved, &NoBazel, &[]).expect("missing");
         assert_eq!(
             unused
                 .iter()
@@ -1431,7 +1424,7 @@ mod tests {
         write_file(root, "d/source/app.d", "module app;\n\nimport semver;\n");
         let mut resolved = target("d", Ecosystem::Dub, &manifest);
         resolved.set.locks = locks.map(str::to_owned).to_vec();
-        let found = find_missing(root, &[resolved], &NoQuery, &[]).expect("missing");
+        let found = find_missing(root, &[resolved], &NoBazel, &[]).expect("missing");
         let named: Vec<&str> = found.iter().map(|dep| dep.name.as_str()).collect();
         assert_eq!(named, ["semver"]);
     }
@@ -1455,7 +1448,7 @@ mod tests {
             Ecosystem::Go,
             &format!("svc/{}", manifest_of(Ecosystem::Go)),
         )];
-        let found = find_missing(root, &resolved, &NoQuery, &[]).expect("hubs");
+        let found = find_missing(root, &resolved, &NoBazel, &[]).expect("hubs");
         let mut out = Vec::new();
         emit_missing_text(&mut out, &found).unwrap();
         assert_eq!(

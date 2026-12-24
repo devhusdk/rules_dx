@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core/testing:coverage_tools_test.bzl", "coverage_tools_test")
 load("@rules_dx//tools/coverage/kcov:kcov_tests.bzl", "dx_kcov_env_test")
 load("@rules_dx//zig:defs.bzl", "zig_library", "zig_test")
 
@@ -25,6 +26,11 @@ dx_kcov_env_test(
     sancov_platforms = ["//tools/platforms:macos_arm64"],
     target = ":calc_test",
     upstream = "calc_test_upstream",
+)
+
+coverage_tools_test(
+    name = "calc_test_tools_test",
+    target = ":calc_test",
 )
 
 real_source_target(

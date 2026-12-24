@@ -1,5 +1,6 @@
 use core::fmt::Debug;
 use core::slice::SliceIndex;
+use std::path::Path;
 
 use crate::types::{ModuleError, Str, Value};
 
@@ -113,4 +114,19 @@ pub(crate) fn listed<'life_a>(items: &'life_a [Value], value: &str) -> Option<&'
         .iter()
         .filter_map(Value::as_str_literal)
         .find(|literal| literal.value == value)
+}
+
+#[must_use]
+#[inline]
+pub fn starlark_string(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+#[must_use]
+#[inline]
+pub fn local_rules_dx(checkout: &Path) -> String {
+    format!(
+        "local_path_override(\n    module_name = \"rules_dx\",\n    path = {},\n)\n",
+        starlark_string(&checkout.to_string_lossy()),
+    )
 }

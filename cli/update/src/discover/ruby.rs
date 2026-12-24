@@ -1,26 +1,22 @@
 use dx_error::DxError;
 
-use super::{
-    Fetch, Findings, Latest, compare_declared, github_repo, release_cmp, semver_cmp, unquote,
-};
+use super::{Fetch, Findings, Latest, compare_declared, github_repo, release_cmp, semver_cmp};
 use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
+use dx_lockfiles::gemfile::Gem;
 
 pub const DEFAULT_BASE: &str = "https://rubygems.org";
 
 #[inline]
 pub fn outdated(
     set: &str,
-    gemfiles: &[String],
+    gemfiles: &[Vec<Gem>],
     only: &[String],
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
-    let declared = gemfiles
-        .iter()
-        .flat_map(|text| text.lines())
-        .filter_map(declaration);
+    let declared = gemfiles.iter().flatten().filter_map(declaration);
     let mut found = compare_declared(set, declared, only, release_cmp, |name| {
         let url = format!("{base}/api/v1/versions/{name}.json");
         let (latest, published, prerelease) = fetch
@@ -59,23 +55,19 @@ fn repository(base: &str, name: &str, fetch: &dyn Fetch) -> Option<String> {
     })
 }
 
-fn declaration(line: &str) -> Option<(String, String)> {
-    let rest = line.trim().strip_prefix("gem ")?;
-    let mut args = rest.split(',').map(str::trim);
-    let name = unquote(args.next()?)?;
-    let mut best: Option<&str> = None;
-    for arg in args {
-        let Some(requirement) = unquote(arg) else {
-            break;
-        };
-        let literal = requirement.trim_start_matches(['>', '<', '=', '~', ' ']);
-        if literal.starts_with(|ch: char| ch.is_ascii_digit())
-            && best.is_none_or(|second| semver_cmp(literal, second) == Ordering::Greater)
-        {
-            best = Some(literal);
-        }
-    }
-    best.map(|current| (name.to_owned(), current.to_owned()))
+fn declaration(gem: &Gem) -> Option<(String, String)> {
+    gem.requirements
+        .iter()
+        .map(|bound| bound.text.trim_start_matches(['>', '<', '=', '~', ' ']))
+        .filter(|literal| literal.starts_with(|ch: char| ch.is_ascii_digit()))
+        .reduce(|best, literal| {
+            if semver_cmp(literal, best) == Ordering::Greater {
+                literal
+            } else {
+                best
+            }
+        })
+        .map(|current| (gem.name.clone(), current.to_owned()))
 }
 
 pub(crate) fn newest(
@@ -107,8 +99,9 @@ pub(crate) fn newest(
 mod tests {
     use super::*;
     use crate::discover::Candidate;
+    use dx_lockfiles::gemfile;
 
-    const GEMFILE: &str = "source 'https://rubygems.org'\ngem 'rake'\ngem \"rails\", \"~> 7.0\", \">= 7.0.4\"\ngem 'fresh', '2.0', require: false\ngem 'gone', '1.0'\n  gem 'nokogiri', '>= 1.0'\n";
+    const GEMFILE: &str = "source 'https://rubygems.org'\ngem 'rake'\ngem \"rails\", \"~> 7.0\", \">= 7.0.4\"\ngem 'fresh', '2.0', require: false\ngem 'gone', '1.0'\n  gem('nokogiri', '>= 1.0')\n";
 
     fn api(url: &str) -> Result<String, DxError> {
         let path = url.strip_prefix("https://rubygems.org/").unwrap_or(url);
@@ -129,7 +122,7 @@ mod tests {
     fn run(only: &[String]) -> Findings {
         outdated(
             "ruby",
-            &[GEMFILE.to_owned()],
+            &[gemfile::gems(GEMFILE).expect("Gemfile")],
             only,
             false,
             DEFAULT_BASE,
@@ -142,7 +135,7 @@ mod tests {
         let only = ["rails".to_owned()];
         let found = outdated(
             "ruby",
-            &[GEMFILE.to_owned()],
+            &[gemfile::gems(GEMFILE).expect("Gemfile")],
             &only,
             true,
             DEFAULT_BASE,
@@ -190,7 +183,12 @@ mod tests {
 
     #[test]
     fn the_highest_literal_pads_short_versions_and_ranks_prereleases_below_releases() {
-        let current = |line: &str| declaration(line).map(|(_, version)| version);
+        let current = |line: &str| {
+            let gems = gemfile::gems(line).expect("gem");
+            gems.first()
+                .and_then(declaration)
+                .map(|(_, version)| version)
+        };
         assert_eq!(
             current(r#"gem "foo", ">= 1.2", "< 1.2.0""#).as_deref(),
             Some("1.2")

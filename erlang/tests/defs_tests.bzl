@@ -6,6 +6,7 @@ load("//core:cells.bzl", "cell_cases")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:failure_test.bzl", "failure_test", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_target_test")
+load("//core:platform_key.bzl", "strip_exe")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "starlark_test")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "erlang_nif", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_priv", "release_priv_path")
@@ -148,6 +149,24 @@ _macos_nif_coverage_test = platform_target_test(
 def erlang_macos_nif_coverage_test(name, target):
     """Asserts a test of a NIF app passes the macOS cc toolchain's llvm tools to the coverage collector, on hosts that have an Erlang exec toolchain."""
     _macos_nif_coverage_test(name = name, size = "small", target_under_test = target, target_compatible_with = ERLANG_COMPATIBLE_WITH)
+
+def _native_collector_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = actions_with_mnemonic(env, "TestRunner")
+    asserts.equals(env, 1, len(actions), "expected one TestRunner action")
+    collectors = [f.path for action in actions for f in action.inputs.to_list() if strip_exe(f.basename) == "collect_native"]
+    asserts.equals(env, 1 if ctx.attr.native else 0, len(collectors), "only a test of a NIF runs the native coverage collector: %s" % collectors)
+    return analysistest.end(env)
+
+_native_collector_test = analysistest.make(
+    _native_collector_impl,
+    attrs = {"native": attr.bool(mandatory = True)},
+    config_settings = coverage_subject_settings(),
+)
+
+def erlang_native_collector_test(name, target, native):
+    """Asserts `bazel coverage` runs the native coverage collector for a test of a NIF only."""
+    _native_collector_test(name = name, size = "small", target_under_test = target, native = native, target_compatible_with = ERLANG_COMPATIBLE_WITH)
 
 def _release_layout_impl(ctx):
     env = analysistest.begin(ctx)

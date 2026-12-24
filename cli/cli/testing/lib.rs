@@ -435,6 +435,7 @@ impl<C: Cli> Harness<C> {
         let workspace = workspace_guard.path().to_path_buf();
         let temp = temp_guard.path().to_path_buf();
         let cwd = workspace.clone();
+        dx_atomic_fs::skip_flushes();
         dx_test_git::pin_git();
         dx_testing::empty_git_repo(&workspace);
         let output_base = temp.join("output-base");
@@ -1464,8 +1465,11 @@ pub fn test_flaky_summary_line(label: &str) -> String {
     .to_string()
 }
 
-pub fn coverage_minimums<C: Cli>(harness: &Harness<C>, table: &str) {
-    harness.write_source("dx.toml", &format!("[coverage]\n{table}\n"));
+pub fn coverage_minimums<C: Cli>(harness: &Harness<C>, setting: &str) {
+    harness.write_source(
+        "MODULE.bazel",
+        &dx_test_scratch::dx_module(&format!("dx.settings({setting})")),
+    );
 }
 
 pub fn commit_clean_pair<C: Cli>(harness: &Harness<C>, env: char, gen_id: char) -> String {

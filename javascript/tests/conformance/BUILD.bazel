@@ -1,3 +1,4 @@
+load("@aspect_rules_js//js:defs.bzl", upstream_js_binary = "js_binary", upstream_js_library = "js_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:ignore
@@ -23,6 +24,18 @@ javascript_library(
 javascript_library(
     name = "format_dirty",
     srcs = ["format_dirty.js"],
+    tags = ["manual"],
+)
+
+upstream_js_library(
+    name = "upstream_format_dirty",
+    srcs = ["format_dirty.js"],
+    tags = ["manual"],
+)
+
+upstream_js_binary(
+    name = "upstream_lint_dirty",
+    entry_point = "lint_dirty.js",
     tags = ["manual"],
 )
 

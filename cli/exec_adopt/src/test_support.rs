@@ -1,6 +1,7 @@
 use super::init_files;
 use super::init_files::Drift;
-use super::{AdoptEnv, Invocation, execute_adoption};
+use super::{AdoptEnv, Invocation, execute_adoption, execute_with};
+use dx_adopt::user_patches::{Module, Patch};
 use dx_error::DxError;
 use dx_plan::resolve::{QueryResult, QueryRunner};
 use dx_process::root_lock::ROOT_LOCK;
@@ -61,6 +62,17 @@ impl Runner for Recorder {
 pub(crate) const BAZEL_PIN: &str = ".bazelversion";
 pub(crate) const STALE_BAZEL: &str = "devhusdk/0.0.1-dx1\n";
 pub(crate) const APPLIED_LOCK: &str = "{\"lockFileVersion\": 1}\n";
+
+pub(crate) const PATCHES: &[Module] = &[Module {
+    name: "foo",
+    version: "2.0.0",
+    patch_strip: 1,
+    opt_in: false,
+    patches: &[Patch {
+        file: "fix.patch",
+        text: "Upstream: o/foo#1\n--- a/x\n+++ b/x\n",
+    }],
+}];
 
 pub(crate) const BAZELISK: &str = "/opt/bazelisk";
 
@@ -185,6 +197,7 @@ pub(crate) fn env<'a>(
     out: &'a mut dyn Write,
     err: &'a mut dyn Write,
 ) -> AdoptEnv<'a> {
+    dx_atomic_fs::skip_flushes();
     AdoptEnv {
         workspace: root,
         runner: &NoRunner,
@@ -196,8 +209,32 @@ pub(crate) fn env<'a>(
     }
 }
 
+pub(crate) fn adopt(root: &Path) {
+    copy_adopted("dx-adopted-", &["init", "--apply"], root);
+}
+
+pub(crate) fn adopt_for_every_agent(root: &Path) {
+    let init = ["init", "--apply", "--agents=claude,codex,gemini,copilot"];
+    copy_adopted("dx-adopted-every-agent-", &init, root);
+}
+
+fn copy_adopted(key: &'static str, init: &[&str], root: &Path) {
+    let adopted = dx_testing::cached_tree(key, |dir| {
+        let (code, _out, err) = run(&invocation(init), dir);
+        assert_eq!(code, 0i32, "{err}");
+    });
+    dx_testing::copy_tree(adopted, root);
+}
+
 pub(crate) fn run(inv: &Invocation, root: &Path) -> (i32, String, String) {
     run_with(inv, root, &NoRunner)
+}
+
+pub(crate) fn run_shipped(inv: &Invocation, root: &Path) -> (i32, String, String) {
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let code = execute_adoption(inv, env(root, &mut out, &mut err));
+    spoken(code, out, err)
 }
 
 pub(crate) fn run_with(
@@ -207,12 +244,13 @@ pub(crate) fn run_with(
 ) -> (i32, String, String) {
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = execute_adoption(
+    let code = execute_with(
         inv,
         AdoptEnv {
             runner,
             ..env(root, &mut out, &mut err)
         },
+        PATCHES,
     );
     spoken(code, out, err)
 }
@@ -220,13 +258,14 @@ pub(crate) fn run_with(
 pub(crate) fn run_bazels(inv: &Invocation, root: &Path, bazels: &Bazels) -> (i32, String, String) {
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = execute_adoption(
+    let code = execute_with(
         inv,
         AdoptEnv {
             runner: bazels,
             query_runner: bazels,
             ..env(root, &mut out, &mut err)
         },
+        PATCHES,
     );
     spoken(code, out, err)
 }

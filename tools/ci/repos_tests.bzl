@@ -1,18 +1,20 @@
 """Coverage of the walks behind @dx_test_tags_sources and @dx_consumer_fixtures."""
 
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
-load(":repos.bzl", "api_skipped", "consumer_fixture_paths", "e2e_generated", "ignored_paths", "link_files", "skipped", "snapshot_paths", "walk", "with_default_modules")
+load(":repos.bzl", "api_skipped", "consumer_fixture_paths", "e2e_generated", "ignored_patterns", "link_files", "skipped", "snapshot_paths", "walk", "with_default_modules")
 
 visibility("private")
 
-_BAZELIGNORE = """node_modules
-.claude/
-.cache/dx
-.tmp
+_REPO_BAZEL = """repo(default_visibility = [])
 
-bin
-rules_dx
-cli/entrypoint/consumer_sets/repo
+ignore_directories([
+    "**/repo",
+    "*/tests/consumer",
+    ".cache/dx",
+    ".claude",
+    "bin*",
+    "rules_dx",
+])
 """
 
 def _file(name):
@@ -77,7 +79,7 @@ def _walk(tree, roots = [""]):
         listed.append(path)
         return tree[path]
 
-    result = walk(ignored_paths(_BAZELIGNORE), readdir, roots)
+    result = walk(ignored_patterns(_REPO_BAZEL), readdir, roots)
     return struct(directories = result.directories, files = result.files, listed = sorted(listed))
 
 def _unchanged(name, directory, entry):
@@ -106,12 +108,12 @@ def _link_events(copies):
     return events
 
 def _checks():
-    ignored = ignored_paths(_BAZELIGNORE)
+    ignored = ignored_patterns(_REPO_BAZEL)
     before = _walk(_TREE)
     edited = _walk(_with("tools/ci", _file("test.bzl")))
     rooted = _walk(_TREE, ["cli/entrypoint", "tools/ci"])
     return [
-        expect_equal("ignored paths", sorted(ignored.keys()), [".cache/dx", ".claude", ".tmp", "bin", "cli/entrypoint/consumer_sets/repo", "node_modules", "rules_dx"]),
+        expect_equal("ignored patterns", ignored, [["**", "repo"], ["*", "tests", "consumer"], [".cache", "dx"], [".claude"], ["bin*"], ["rules_dx"]]),
         expect_true("ignored path", skipped(".cache/dx", _dir("dx"), ignored)),
         expect_true("git directory", skipped(".git", _dir(".git"), ignored)),
         expect_true("output symlink", skipped("bazel-rules_dx", _link("bazel-rules_dx"), ignored)),
@@ -123,9 +125,14 @@ def _checks():
         expect_false("source directory", skipped("tools/ci", _dir("ci"), ignored)),
         expect_false("source file", skipped("tools/ci/repos.bzl", _file("repos.bzl"), ignored)),
         expect_false("ignored name below the root", skipped("tools/bin", _dir("bin"), ignored)),
-        expect_true("ignored consumer directory", skipped("go/tests/consumer", _dir("consumer"), {"go/tests/consumer": True})),
-        expect_true("ignored non-consumer directory", skipped("go/tests/fixtures", _dir("fixtures"), {"go/tests/fixtures": True})),
-        expect_true("ignored consumer node_modules", skipped("javascript/tests/consumer/node_modules", _dir("node_modules"), {"javascript/tests/consumer/node_modules": True})),
+        expect_true("ignored consumer directory", skipped("go/tests/consumer", _dir("consumer"), ignored)),
+        expect_false("consumer directory two levels down", skipped("tools/go/tests/consumer", _dir("consumer"), ignored)),
+        expect_false("tests directory", skipped("go/tests", _dir("tests"), ignored)),
+        expect_true("ignored name at the root", skipped("repo", _dir("repo"), ignored)),
+        expect_true("ignored name at any depth", skipped("go/tests/fixtures/a/repo", _dir("repo"), ignored)),
+        expect_false("longer name", skipped("go/repository", _dir("repository"), ignored)),
+        expect_true("ignored name start", skipped("bin2", _dir("bin2"), ignored)),
+        expect_false("source file with an ignored name", skipped("go/repo", _file("repo"), ignored)),
         expect_equal(
             "consumer fixture text files by language",
             consumer_fixture_paths(["go/tests/consumer/BUILD.bazel", "go/tests/consumer/pkg/a.go", "msix/tests/consumer/BUILD.bazel", "msix/tests/consumer/logo.png"]),

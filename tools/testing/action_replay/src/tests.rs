@@ -1,6 +1,6 @@
 use super::{
-    Outputs, config_stripped, different, is_path_mapped, keep_pair, link_input, run_each,
-    same_output, staged_outputs, zip_entries,
+    Outputs, config_stripped, different, is_mapped_at_execution, is_path_mapped, keep_pair,
+    link_input, run_each, same_output, staged_outputs, zip_entries,
 };
 use dx_os_sys_core::fs::is_link;
 use serde_json::json;
@@ -22,6 +22,60 @@ fn a_command_that_names_its_own_output_directory_is_not_path_mapped() {
         "-o",
         "bazel-out/k8-fastbuild/bin/a.o",
     ]));
+}
+
+#[test]
+fn an_action_is_mapped_late_when_inputs_that_share_a_mapped_path_are_alike() {
+    let scratch = dx_test_scratch::tempdir("mapped-late");
+    for (path, content) in [
+        ("k8/bin/same", "a"),
+        ("k8-exec/bin/same", "a"),
+        ("k8/bin/other", "a"),
+        ("k8-exec/bin/other", "b"),
+        ("k8/bin/tree/file", "a"),
+        ("k8-exec/bin/tree/file", "a"),
+        ("k8-exec/bin/tree/extra", "a"),
+    ] {
+        let file = scratch.path().join("bazel-out").join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, content).unwrap();
+    }
+    let is_mapped = |sibling: &str, inputs: &[&str], output: &str| {
+        let inputs: Vec<_> = inputs
+            .iter()
+            .map(|input| json!([format!("bazel-out/{input}"), "", false, false]))
+            .collect();
+        let action = json!({
+            "inputs": inputs,
+            "outputs": [[format!("bazel-out/{output}"), false]],
+            "mnemonic": "Make",
+        });
+        let manifest = json!({"actions": [action, {
+            "argv": ["make", sibling],
+            "mnemonic": "Make",
+            "outputs": [["bazel-out/k8/bin/sibling", false]],
+        }]});
+        is_mapped_at_execution(&action, &manifest, |path| Ok(scratch.path().join(path))).unwrap()
+    };
+    let mapped_sibling = "bazel-out/cfg/bin/sibling";
+    let same = ["k8/bin/same", "k8-exec/bin/same"];
+    assert!(is_mapped(mapped_sibling, &same, "k8/bin/out"));
+    assert!(!is_mapped("bazel-out/k8/bin/sibling", &same, "k8/bin/out"));
+    assert!(!is_mapped(mapped_sibling, &same[..1], "k8/bin/out"));
+    assert!(!is_mapped(
+        mapped_sibling,
+        &["k8-exec/bin/same"],
+        "k8/bin/same"
+    ));
+    for name in ["other", "tree"] {
+        let both = [format!("k8/bin/{name}"), format!("k8-exec/bin/{name}")];
+        let [target, exec] = both.each_ref().map(String::as_str);
+        assert!(!is_mapped(
+            mapped_sibling,
+            &[same[0], same[1], target, exec],
+            "k8/bin/out"
+        ));
+    }
 }
 
 #[test]
@@ -173,7 +227,7 @@ fn a_zipped_tree_is_listed_file_by_file_under_its_path_in_the_tree() {
 #[cfg(unix)]
 mod unix {
     use crate::{link, program_command, stage_input};
-    use dx_os_sys_core::fs::is_link;
+    use dx_os_sys_core::fs::{is_link, link_dir, link_file};
     use dx_process_core::capture::run_checked;
     use std::fs;
     use std::path::Path;
@@ -193,6 +247,46 @@ mod unix {
             stage_input(exec_path, &source, &dest).unwrap();
             assert_eq!(fs::read_to_string(&dest).unwrap(), exec_path);
             assert_eq!(is_link(&dest), linked, "{exec_path}");
+        }
+    }
+
+    #[test]
+    fn a_tree_bazel_wrote_is_one_link_per_file_to_where_the_file_is() {
+        let scratch = dx_test_scratch::tempdir("replay-tree");
+        let real = scratch.path().join("real");
+        for name in ["a.h", "sub/b.h", "elsewhere/c.h"] {
+            dx_testing::write(&real.join("tree").join(name), name);
+        }
+        dx_testing::write(&real.join("target.h"), "linked.h");
+        link_file(&real.join("target.h"), &real.join("tree/linked.h")).unwrap();
+        let source = scratch.path().join("runfiles");
+        link_dir(&real.join("tree"), &source).unwrap();
+        let resolved = fs::canonicalize(&real).unwrap();
+        for (case, earlier) in [("new", None), ("beside_a_file", Some("sub/b.h"))] {
+            let root = scratch.path().join(case);
+            let dest = root.join("bazel-out/tree");
+            if let Some(name) = earlier {
+                dx_testing::write(&dest.join(name), "earlier");
+            }
+            stage_input("bazel-out/tree", &source, &dest).unwrap();
+            for (name, target) in [
+                ("a.h", "tree/a.h"),
+                ("sub/b.h", "tree/sub/b.h"),
+                ("elsewhere/c.h", "tree/elsewhere/c.h"),
+                ("linked.h", "target.h"),
+            ] {
+                let staged = dest.join(name);
+                if earlier == Some(name) {
+                    assert_eq!(fs::read_to_string(&staged).unwrap(), "earlier", "{case}");
+                } else {
+                    assert_eq!(
+                        fs::read_link(&staged).unwrap(),
+                        resolved.join(target),
+                        "{case}"
+                    );
+                }
+                assert!(!is_link(staged.parent().unwrap()), "{case}: {name}");
+            }
         }
     }
 

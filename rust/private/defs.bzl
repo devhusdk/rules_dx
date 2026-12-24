@@ -10,7 +10,7 @@ load("//core:cells.bzl", "unsupported")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_validate")
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_KWARGS")
 load("//core:platform.bzl", "msvc_crt_static_flag")
@@ -247,6 +247,7 @@ _rust_forward_test = dx_executable_forward_rule(
         upstream_aspects = [dx_data_coverage_aspect, dx_msvc_crt_aspect],
         validate = dx_msvc_crt_validate,
         coverage_providers = dx_native_test_coverage,
+        coverage_tools = dx_native_coverage_tools(),
         toolchains = dx_native_coverage_toolchains() + binary_check_toolchains(),
         runtime = "mandatory",
         sibling_files = dx_runtime_dlls,

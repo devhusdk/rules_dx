@@ -5,7 +5,7 @@ use core::slice;
 use core::sync::atomic::{AtomicUsize, Ordering};
 use core::time::Duration;
 use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, Selection};
-use dx_adopt::loaded_deps::included_modules;
+use dx_adopt::includes::included_modules;
 use dx_atomic_fs::path_io::if_exists;
 use dx_audit::locks;
 use dx_ecosystems::UpdateSet;
@@ -145,7 +145,7 @@ impl HttpFetch {
     fn new(config: Option<&Path>) -> Self {
         Self(
             dx_http::Client::for_downloads(http_settings(), config)
-                .map(|client| client.with_github_token(dx_process::github_token())),
+                .map(|client| client.with_github_token(dx_process::github_token)),
         )
     }
 }
@@ -600,10 +600,16 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
         }
         Ecosystem::Ruby => {
             let _unused5 = acc.registries.insert(name.to_owned(), Registry::Rubygems);
-            let texts = read_texts(workspace, name, &target.set.manifests, &mut acc.reads);
+            let gemfiles = read_files(
+                workspace,
+                name,
+                &target.set.manifests,
+                &mut acc.reads,
+                dx_lockfiles::gemfile::gems,
+            );
             acc.found.merge(ruby::outdated(
                 name,
-                &texts,
+                &gemfiles,
                 only,
                 prereleases,
                 ruby::DEFAULT_BASE,
@@ -849,10 +855,17 @@ fn collect_swiftpm(acc: &mut Acc, cx: &Ctx<'_>) {
         .filter(|lock| lock.rsplit('/').next() == Some(lock_name))
         .cloned()
         .collect();
-    let texts = read_texts(workspace, name, &resolved, &mut acc.reads);
+    let pins = read_files(
+        workspace,
+        name,
+        &resolved,
+        &mut acc.reads,
+        dx_lockfiles::package_resolved::pins,
+    )
+    .concat();
     acc.found.merge(swiftpm::outdated(
         name,
-        &texts,
+        &pins,
         only,
         prereleases,
         swiftpm::DEFAULT_BASE,
@@ -922,8 +935,20 @@ fn collect_julia(acc: &mut Acc, cx: &Ctx<'_>) {
         .collect();
     acc.found.merge(julia::outdated(
         name,
-        &read_texts(workspace, name, &target.set.manifests, &mut acc.reads),
-        &read_texts(workspace, name, &manifests, &mut acc.reads),
+        &read_files(
+            workspace,
+            name,
+            &target.set.manifests,
+            &mut acc.reads,
+            dx_lockfiles::julia::project,
+        ),
+        &read_files(
+            workspace,
+            name,
+            &manifests,
+            &mut acc.reads,
+            dx_lockfiles::julia::packages,
+        ),
         only,
         prereleases,
         julia::DEFAULT_BASE,
@@ -1014,10 +1039,16 @@ fn collect_pub_dev(acc: &mut Acc, cx: &Ctx<'_>) {
         ..
     } = *cx;
     let _unused18 = acc.registries.insert(name.to_owned(), Registry::PubDev);
-    let texts = read_texts(workspace, name, &target.set.locks, &mut acc.reads);
+    let locks = read_files(
+        workspace,
+        name,
+        &target.set.locks,
+        &mut acc.reads,
+        dx_lockfiles::pubspec_lock::packages,
+    );
     acc.found.merge(pub_dev::outdated(
         name,
-        &texts,
+        &locks,
         only,
         prereleases,
         pub_dev::DEFAULT_BASE,
@@ -2546,6 +2577,11 @@ pub(crate) mod tests {
                 "app/dub.selections.json",
                 "{\n  \"versions\": [\n",
             ),
+            (
+                Ecosystem::Pub,
+                "app/pubspec.lock",
+                "packages:\n  a:\n    source: hosted\n    version: \"1.0.0\"\n",
+            ),
         ] {
             let hub = HUBS
                 .iter()
@@ -2619,16 +2655,49 @@ pub(crate) mod tests {
                 "depends: [\n  \"fmt\" {= \"1\"}\n=======\n]\n",
             ),
             (
+                Ecosystem::SwiftPm,
+                "app/Package.swift",
+                "app/Package.resolved",
+                "app/Package.resolved",
+                "{\n  \"pins\": [],\n  \"version\": 1\n}\n",
+            ),
+            (
+                Ecosystem::Julia,
+                "app/Project.toml",
+                "app/Manifest.toml",
+                "app/Manifest.toml",
+                "manifest_format = \"2.1\"\n\n[[deps.A]]\nuuid = 1\n",
+            ),
+            (
+                Ecosystem::Julia,
+                "app/Project.toml",
+                "app/Manifest.toml",
+                "app/Project.toml",
+                "name = \"P\"\n[deps]\nA = 1\n",
+            ),
+            (
                 Ecosystem::LuaRocks,
                 "app/app-1.0-1.rockspec",
                 "app/luarocks.lock.json",
                 "app/luarocks.lock.json",
                 "{\n  \"packages\": [\n",
             ),
+            (
+                Ecosystem::Pub,
+                "app/pubspec.yaml",
+                "app/pubspec.lock",
+                "app/pubspec.lock",
+                "packages:\n  a:\n    source: hosted\n    version: \"1.0.0\"\n",
+            ),
         ] {
             let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            let empty = if ecosystem == Ecosystem::Julia {
+                "manifest_format = \"2.1\"\n[deps]\n"
+            } else {
+                "{\"packages\": []}"
+            };
             for valid in [manifest, lock] {
-                dx_test_scratch::write_file(dir.path(), valid, "{\"packages\": []}");
+                dx_test_scratch::write_file(dir.path(), valid, empty);
             }
             dx_test_scratch::write_file(dir.path(), file, broken);
             let target = dependency_sets::ResolvedTarget {

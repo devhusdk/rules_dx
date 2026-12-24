@@ -1,7 +1,0 @@
-# dx: override of base 1272e90f798d21e4240db28dc9d672292f61b046
-timeout = 10
-max_retries = 1
-max_redirects = 5
-
-# Why: lychee reads an MDX attribute such as src={logo} as a link to a local file named by the braces.
-exclude = ["^file:.*/%7B[^/]*%7D$"]

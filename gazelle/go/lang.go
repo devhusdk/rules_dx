@@ -99,7 +99,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 	if len(sources) == 0 && len(testSources) == 0 {
-		return mergeStale(args, language.GenerateResult{})
+		return mergeStale(args, language.GenerateResult{}, rep)
 	}
 	if len(sources) == 0 {
 		rep.Fail(common.InPackage(args.Rel), "go: %s: test sources %s without non-test sources; add the package sources to this directory or split the tests before adopting generation", args.Rel, strings.Join(testSources, ", "))
@@ -227,15 +227,20 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		add(b, testSrcs, testImports)
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
-	return mergeStale(args, result)
+	return mergeStale(args, result, rep)
 }
 
 func checkClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) error {
 	return common.CheckClaims(file, other, claimants)
 }
 
-func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
-	return common.MergeStaleOwned(args, result, goKinds, func(r *rule.Rule) bool { return r.Kind() != BinaryKind })
+func mergeStale(args language.GenerateArgs, result language.GenerateResult, rep common.Reporter) language.GenerateResult {
+	lost := common.LostPackageBinary(args, goKinds, BinaryKind, func(file string) bool { return common.HasExt(file, SupportedExts) }, func() (string, error) {
+		return common.PackageTargetName(args, goRootHint(args, rep))
+	})
+	return common.MergeStaleOwned(args, result, goKinds, func(r *rule.Rule) bool {
+		return r.Kind() != BinaryKind || lost(r)
+	})
 }
 
 func hasKind(file *rule.File, kind string) bool {

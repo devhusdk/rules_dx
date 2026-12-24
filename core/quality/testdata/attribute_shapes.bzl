@@ -8,6 +8,7 @@ def _attribute_shapes_impl(_ctx):
 attribute_shapes = rule(
     implementation = _attribute_shapes_impl,
     attrs = {
+        "data": attr.label_list(allow_files = True, doc = "Files for run time."),
         "label": attr.label(allow_single_file = True, doc = "One source."),
         "label_keyed_string_dict": attr.label_keyed_string_dict(allow_files = True, doc = "Text by source."),
         "label_list": attr.label_list(allow_files = True, doc = "Several sources."),

@@ -15,28 +15,6 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
-func stderrOf(t *testing.T, run func()) []string {
-	t.Helper()
-	file, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() {
-		if closeErr := file.Close(); closeErr != nil {
-			t.Error(closeErr)
-		}
-	}()
-	original := os.Stderr
-	os.Stderr = file
-	defer func() { os.Stderr = original }()
-	run()
-	content, err := os.ReadFile(file.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return slices.Collect(strings.Lines(string(content)))
-}
-
 func TestGenerateStopsOnlyForUnreadableFilesItNeeds(t *testing.T) {
 	link := func(target string) func(string) error {
 		return func(name string) error { return os.Symlink(target, name) }

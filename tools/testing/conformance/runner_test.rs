@@ -13,7 +13,7 @@ mod tests {
         process::Command,
     };
 
-    const COVERAGE_VARS: [&str; 7] = [
+    const COVERAGE_VARS: [&str; 8] = [
         "COVERAGE",
         "COVERAGE_DIR",
         "COVERAGE_MANIFEST",
@@ -21,11 +21,12 @@ mod tests {
         "GCOV_PREFIX",
         "JAVA_COVERAGE_FILE",
         "LLVM_PROFILE_FILE",
+        "SPLIT_COVERAGE_POST_PROCESSING",
     ];
 
     struct Case {
         envs: Vec<(String, String)>,
-        out: PathBuf,
+        manifest: String,
         raw: PathBuf,
         runfiles: String,
         script: Vec<String>,
@@ -38,21 +39,6 @@ mod tests {
         key: String,
         path: PathBuf,
         vars: Vec<(String, String)>,
-    }
-
-    fn append_matching<F>(report: &mut String, dir: &Path, wanted: F)
-    where
-        F: Fn(&str) -> bool,
-    {
-        let entries =
-            fs::read_dir(dir).unwrap_or_else(|error| panic!("read {}: {error}", dir.display()));
-        for entry in entries.flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if wanted(&name) {
-                report.push('\n');
-                report.push_str(&fs::read_to_string(entry.path()).unwrap_or_default());
-            }
-        }
     }
 
     fn assert_exit(run: &Run, message: &str) {
@@ -129,6 +115,8 @@ mod tests {
         }
         let report = collect_report(case).replace('\\', "/");
         let source = format!("/{text}");
+        let manifest =
+            fs::read_to_string(&case.manifest).expect("coverage manifest must be readable");
         if mode == "coverage_off" {
             assert_eq!(
                 hits(&report, &source),
@@ -138,17 +126,21 @@ mod tests {
             return;
         }
         assert!(
-            sources(&report).iter().any(|name| name.ends_with(&source)),
-            "no SF: for {text} in:\n{report}"
+            sources(&report)
+                .iter()
+                .any(|name| name.ends_with(&source) && manifest.lines().any(|line| line == *name)),
+            "no SF: for {text} with a path of the coverage manifest in:\n{report}\nmanifest:\n{manifest}"
         );
         assert!(
             hits(&report, &source) > 0u64,
             "no covered lines in {text}:\n{report}"
         );
         let missed = misses(&report, &source);
-        assert!(
-            missed.is_empty(),
-            "lines {missed:?} of {text} never ran:\n{report}"
+        let uncovered = env::var("DX_CONFORMANCE_UNCOVERED").unwrap_or_default();
+        let expected: Vec<&str> = uncovered.split_whitespace().collect();
+        assert_eq!(
+            missed, expected,
+            "lines of {text} that never ran:\n{report}"
         );
     }
 
@@ -174,12 +166,13 @@ mod tests {
     }
 
     fn collect_report(case: &Case) -> String {
-        let mut report = fs::read_to_string(&case.out).unwrap_or_default();
-        append_matching(&mut report, &case.raw, |name| has_extension(name, "dat"));
-        append_matching(&mut report, &case.tmp, |name| {
-            name.starts_with("coverage") && has_extension(name, "dat")
-        });
-        report
+        fs::read_dir(&case.raw)
+            .expect("coverage dir must be readable")
+            .map(|entry| entry.expect("coverage dir entry must be readable").path())
+            .filter(|path| path.extension().is_some_and(|extension| extension == "dat"))
+            .map(|path| fs::read_to_string(path).expect("coverage report must be text"))
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     fn collector_command(value: &str) -> Vec<String> {
@@ -461,7 +454,6 @@ mod tests {
         let runfiles = env::var("RUNFILES_DIR").unwrap_or_else(|_| srcdir.clone());
         let cov = tmp.join("cov");
         let raw = cov.join("raw");
-        let out = cov.join("coverage.dat");
         let collecting = mode == "coverage" || mode == "coverage_off";
         let mut envs = vec![
             var("TEST_TMPDIR", &tmp.to_string_lossy()),
@@ -472,8 +464,12 @@ mod tests {
             fs::create_dir_all(&raw).expect("coverage dir must be creatable");
             envs.push(var("COVERAGE", "1"));
             envs.push(var("COVERAGE_DIR", &raw.to_string_lossy()));
-            envs.push(var("COVERAGE_OUTPUT_FILE", &out.to_string_lossy()));
+            envs.push(var(
+                "COVERAGE_OUTPUT_FILE",
+                &cov.join("coverage.dat").to_string_lossy(),
+            ));
             envs.push(var("COVERAGE_MANIFEST", &listing.coverage_manifest));
+            envs.push(var("SPLIT_COVERAGE_POST_PROCESSING", "1"));
             envs.push(var(
                 "JAVA_COVERAGE_FILE",
                 &raw.join("jvcov.dat").to_string_lossy(),
@@ -505,7 +501,7 @@ mod tests {
         }
         Case {
             envs,
-            out,
+            manifest: listing.coverage_manifest,
             raw,
             runfiles,
             script,

@@ -1,20 +1,32 @@
 extern crate alloc;
 
 use core::fmt;
+use dx_error::line_at;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use toml::Spanned;
 
 pub mod cabal;
 mod cabal_fields;
 pub mod cabal_freeze;
+pub mod cargo;
 pub mod composer;
 pub mod cpanfile;
 pub mod cpanfile_snapshot;
 pub mod dub;
+pub mod gemfile;
+pub mod gemfile_lock;
 pub mod hub;
+pub mod julia;
 pub mod opam;
+pub mod package_resolved;
+pub mod paket;
 mod perl;
 pub mod pnpm;
+pub mod pubspec_lock;
 mod scan;
 pub mod stack;
+pub mod uv;
 mod version_range;
 pub mod zon;
 
@@ -82,6 +94,26 @@ fn is_version(text: &str) -> bool {
 fn json(text: &str) -> Result<serde_json::Value, Error> {
     serde_json::from_str(text).map_err(|error| Error {
         line: Some(error.line()),
+        message: error.to_string(),
+    })
+}
+
+fn read_toml<'text, T: Deserialize<'text>>(text: &'text str) -> Result<T, Error> {
+    toml::from_str(text).map_err(|error| {
+        error.span().map_or_else(
+            || Error::new(error.message()),
+            |span| Error::at(line_at(text, span.start), error.message()),
+        )
+    })
+}
+
+fn spanned_error<T>(text: &str, value: &Spanned<T>, problem: &str) -> Error {
+    Error::at(line_at(text, value.span().start), problem)
+}
+
+fn yaml<T: DeserializeOwned>(text: &str) -> Result<T, Error> {
+    yaml_serde::from_str(checked(text)?).map_err(|error| Error {
+        line: error.location().map(|location| location.line()),
         message: error.to_string(),
     })
 }

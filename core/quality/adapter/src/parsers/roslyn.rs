@@ -1,9 +1,10 @@
 use crate::ColumnEncoding;
 use serde_json::Value;
 
-use super::common::{FileFinding, ParseError, percent_decoded};
+use super::common::{FileFinding, ParseError};
 use super::rust_unused_deps::UnusedDependency;
 use super::sarif::{file_url_path, parse_sarif, suppressed};
+use dx_path_core::percent_decoded;
 
 const TOOL: &str = "roslyn";
 
@@ -91,7 +92,7 @@ fn keep_locations(result: &mut Value, files: &[&str]) -> bool {
             return true;
         }
         if !uri.starts_with("file:") {
-            let decoded = percent_decoded(uri).replace('\\', "/");
+            let decoded = String::from_utf8_lossy(&percent_decoded(uri)).replace('\\', "/");
             let spelled = |file: &&str| file.replace('\\', "/");
             let exact = files.iter().find(|file| spelled(file) == decoded);
             let tail = format!("/{decoded}");

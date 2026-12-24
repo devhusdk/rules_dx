@@ -12,7 +12,7 @@ write_file(
     name = "label",
     out = "label.ts",
     content = [
-        'import { Label } from "./types";',
+        'import type { Label } from "./types";',
         "",
         'export const typedLabel: Label = { text: "Typed package" };',
         "",

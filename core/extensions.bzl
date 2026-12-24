@@ -1,11 +1,11 @@
-"""The core module extensions: dx_pins, dx_licenses, dx_quality, dx_workspace, dx_prebuilt and dx_gazelle."""
+"""The core module extensions: dx_pins, dx_licenses, dx_quality, dx, dx_prebuilt and dx_gazelle."""
 
 load("//cli/prebuilt:extension.bzl", _dx_prebuilt = "dx_prebuilt")
 load("//cli/prebuilt:gazelle.bzl", _dx_gazelle = "dx_gazelle")
 load("//core:pins_data.bzl", "ARCHIVES", "DATA", "PINS", "QUALITY_NAMES", "TOOLCHAINS")
 load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
 load("//core/quality:bundle_repo.bzl", _dx_quality_repo = "dx_quality_repo")
-load("//core/quality:workspace_repo.bzl", "dx_workspace_repo")
+load("//core/quality:workspace_extension.bzl", _dx = "dx")
 load(":archive_starlark.bzl", "archive_starlark")
 load(":cell_archive.bzl", "cell_archive_rule", "cell_repo")
 load(":exec_alias_hub.bzl", "exec_alias_hub")
@@ -191,14 +191,7 @@ dx_quality = module_extension(
     doc = "Creates @dx_quality, whose bundles.bzl is made lazily from --repo_env=DX_QUALITY_SET; load it only through //core/quality:bundles.bzl.",
 )
 
-def _dx_workspace_impl(mctx):
-    dx_workspace_repo(name = "dx_workspace")
-    return mctx.extension_metadata(reproducible = True)
-
-dx_workspace = module_extension(
-    implementation = _dx_workspace_impl,
-    doc = "Creates @dx_workspace, the quality policy and root tool configs of the workspace being built; load it only through //config.",
-)
+dx = _dx
 
 dx_prebuilt = _dx_prebuilt
 

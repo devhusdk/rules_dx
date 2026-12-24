@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 _DROP = re.compile(r"<(script|style|noscript)\b.*?</\1\s*>", re.DOTALL | re.IGNORECASE)
+_ARTICLE = re.compile(r"<article\b.*</article\s*>", re.DOTALL | re.IGNORECASE)
 _TAG = re.compile(r"<[^>]*>")
 _SPACE = re.compile(r"\s+")
 _EXPECTED_ARGC = 2
@@ -20,8 +21,9 @@ def terms_text(body: bytes, content_type: str) -> bytes:
     """Return the bytes the pinned hash covers."""
     if "html" not in content_type.lower():
         return body
-    text = body.decode("utf-8", errors="replace")
-    text = _TAG.sub(" ", _DROP.sub(" ", text))
+    text = _DROP.sub(" ", body.decode("utf-8", errors="replace"))
+    article = _ARTICLE.search(text)
+    text = _TAG.sub(" ", article.group() if article else text)
     return _SPACE.sub(" ", html.unescape(text)).strip().encode("utf-8")
 
 

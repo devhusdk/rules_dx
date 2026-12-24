@@ -51,11 +51,11 @@ A wrong digest fails the fetch.
 ## Quality
 
 `perlcritic` and `typos` lint Perl by default. Turn on the `perltidy`
-formatter in `dx.toml`:
+formatter in `MODULE.bazel`:
 
-```toml
-[families.perl]
-format = ["+perltidy"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "perl", format = ["+perltidy"])
 ```
 
 | Role | Tool | Settings |
@@ -77,7 +77,7 @@ Perl has no type checker in dx, so the Perl rules tag every target
 
 `dx coverage` runs each `perl_test` with a statement collector that loads in
 every Perl the test starts. It writes LCOV for the instrumented sources to
-`$COVERAGE_OUTPUT_FILE`. You do not need Devel::Cover.
+`$COVERAGE_DIR`. You do not need Devel::Cover.
 
 ## Platforms
 

@@ -1236,9 +1236,8 @@ pub fn warn_scope_excluded(
     kept: &[String],
 ) -> Result<(), i32> {
     for label in kept {
-        let message = format!(
-            "{label} is excluded by dx.toml [scope] exclude; running it because it was named"
-        );
+        let message =
+            format!("{label} is excluded by `# dx:exclude`; running it because it was named");
         dx_output::write_stderr(
             err,
             format_args!("dx: {}: {message}\n", NoticeCode::ScopeExcluded.name()),

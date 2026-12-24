@@ -15,6 +15,7 @@ load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//javascript:defs.bzl", "javascript_binary")
 load("//javascript/private:drivers.bzl", "javascript_driver")
+load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES", "TS_SOURCE_SPECS")
 load("//javascript/private:windows_tool.bzl", "js_build_tool")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "PLAYWRIGHT_VERSION", "playwright_compatible_with")
@@ -59,13 +60,9 @@ _DX_TS_LIBRARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_DX_TS_SOURCE_SPECS = [
-    ("typescript", ["ts", "mts", "cts"], [".d.ts", ".d.mts", ".d.cts"]),
-    ("tsx", "tsx"),
-]
 _DX_TS_SOURCE_EXTS = [".ts", ".tsx", ".mts", ".cts"]
 
-_TYPESCRIPT = dx_language_spec(what = "typescript_*", quality_specs = _DX_TS_SOURCE_SPECS, allow_files = _DX_TS_SOURCE_EXTS)
+_TYPESCRIPT = dx_language_spec(what = "typescript_*", quality_specs = TS_SOURCE_SPECS, allow_files = _DX_TS_SOURCE_EXTS)
 
 _typescript_library_forward = dx_library_forward_rule(
     _TYPESCRIPT,
@@ -76,11 +73,9 @@ _typescript_library_forward = dx_library_forward_rule(
     ),
 )
 
-_DX_TS_DECLARATION_SUFFIXES = [".d.ts", ".d.mts", ".d.cts"]
-
 def _is_declaration(src):
     """Returns whether a source path is an inert declaration file."""
-    for suffix in _DX_TS_DECLARATION_SUFFIXES:
+    for suffix in TS_DECLARATION_SUFFIXES:
         if src.endswith(suffix):
             return True
     return False
@@ -345,7 +340,7 @@ def typescript_binary_upstream_kwargs(name, entry, deps, data, kwargs):
     out = dx_binary_upstream_kwargs(kwargs, None)
     out.pop("aspect_hints", None)
     out["entry_point"] = ":" + typescript_compiled_entry(entry).lstrip(":")
-    out["data"] = [":" + name + "_ts"] + list(deps or []) + list(data or [])
+    out["data"] = [":" + name + "_ts_upstream"] + list(deps or []) + list(data or [])
     return out
 
 def typescript_binary_forward_kwargs(data, kwargs):
@@ -380,12 +375,12 @@ def typescript_binary(name, *, srcs = None, main = None, deps = None, data = Non
         name = name,
         upstream = name + "_upstream",
         srcs = srcs,
-        ts_project = name + "_ts",
+        ts_project = name + "_ts_upstream",
         visibility = visibility,
         **typescript_binary_forward_kwargs(data, kwargs),
     )
 
-_typescript_test = node_test_forward_rule("typescript_*", _DX_TS_SOURCE_EXTS, _DX_TS_SOURCE_SPECS, _TS_PROJECT_ATTR)
+_typescript_test = node_test_forward_rule("typescript_*", _DX_TS_SOURCE_EXTS, TS_SOURCE_SPECS, _TS_PROJECT_ATTR)
 
 def typescript_test_rejection(runner, node_modules, main, kwargs):
     """Returns the rejection for bad typescript_test arguments, or None."""
@@ -405,9 +400,9 @@ def _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration
     if declaration != None:
         ts_kwargs["declaration"] = declaration
     upstream_srcs = typescript_upstream_srcs(srcs, declaration_srcs)
-    scoped = _dx_scoped_tsconfig(name + "_ts", upstream_srcs, ts_kwargs, testonly = testonly)
+    scoped = _dx_scoped_tsconfig(name + "_ts_upstream", upstream_srcs, ts_kwargs, testonly = testonly)
     dx_ts_project(
-        name = name + "_ts",
+        name = name + "_ts_upstream",
         srcs = upstream_srcs,
         testonly = testonly,
         visibility = ["//visibility:private"],
@@ -416,7 +411,7 @@ def _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration
     if typescript_needs_typecheck_gate(scoped):
         tsc_gate(
             name = name + "_typecheck",
-            project = ":" + name + "_ts",
+            project = ":" + name + "_ts_upstream",
             tags = upstream_tags(user_tags) + ["manual"],
             testonly = testonly,
             visibility = ["//visibility:private"],
@@ -449,8 +444,8 @@ def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
     else:
         upstream = _jest_test
         upstream_kwargs = node_jest_upstream_attrs(node_modules, kwargs, native.package_relative_label(package_json) if package_json else None)
-    a = node_test_wrap_args(name, srcs, [":" + name + "_ts"] + list(deps or []) + list(data or []), package_json, upstream_kwargs, env_inherit, kwargs)
-    dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"ts_project": name + "_ts"}, **a.kwargs)
+    a = node_test_wrap_args(name, srcs, [":" + name + "_ts_upstream"] + list(deps or []) + list(data or []), package_json, upstream_kwargs, env_inherit, kwargs)
+    dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"ts_project": name + "_ts_upstream"}, **a.kwargs)
 
 def typescript_entry_rejection(rule, main):
     """Returns the rejection for a bench or fuzz entry that is not a .ts, .mts or .cts file of the package, or None."""
@@ -509,7 +504,7 @@ def typescript_fuzz_test(name, *, srcs, main = None, node_modules, data = None, 
 
 _PLAYWRIGHT_BROWSER = [Label("@dx_playwright_chromium//:" + name) for name in ("browsers", "closure", "marker")]
 
-_playwright_test = node_test_forward_rule("typescript_playwright_test", _DX_TS_SOURCE_EXTS, _DX_TS_SOURCE_SPECS)
+_playwright_test = node_test_forward_rule("typescript_playwright_test", _DX_TS_SOURCE_EXTS, TS_SOURCE_SPECS)
 
 def typescript_playwright_test(name, *, srcs, config, node_modules, app = None, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Runs Playwright tests in a pinned headless Chromium; app is started by the config's webServer from DX_PLAYWRIGHT_APP."""

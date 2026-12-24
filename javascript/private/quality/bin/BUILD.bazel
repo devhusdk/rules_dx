@@ -8,19 +8,20 @@ load("@dx_npm_tools//javascript/private/quality:gplint/package_json.bzl", gplint
 load("@dx_npm_tools//javascript/private/quality:typedoc/package_json.bzl", typedoc_bin = "bin")
 load("@dx_npm_tools//javascript/private/quality:wrangler/package_json.bzl", wrangler_bin = "bin")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//javascript:defs.bzl", "javascript_library")
 load("//javascript/private:windows_tool.bzl", "js_build_tool")
 load("//javascript/private/quality:defs.bzl", "js_tool")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
-js_library(
+javascript_library(
     name = "graphql_eslint_mjs",
     srcs = ["graphql_eslint.mjs"],
     visibility = ["//javascript/tests:__pkg__"],
 )
 
-js_library(
+javascript_library(
     name = "mdx_tsc_mjs",
     srcs = [
         "mdx_tsc.mjs",

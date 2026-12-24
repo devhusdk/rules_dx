@@ -183,10 +183,9 @@ func TestMergeStale(t *testing.T) {
 	oldLib := rule.NewRule(libraryKind, "old")
 	oldLib.SetAttr("srcs", []string{"old.py"})
 	f := rule.EmptyFile("BUILD.bazel", "pkg")
-	f.Rules = append(f.Rules,
-		oldLib,
-		rule.NewRule("filegroup", "keep"),
-	)
+	oldLib.Insert(f)
+	rule.NewRule("filegroup", "keep").Insert(f)
+	f.Sync()
 	kept := rule.NewRule(libraryKind, "demo")
 	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}})
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {

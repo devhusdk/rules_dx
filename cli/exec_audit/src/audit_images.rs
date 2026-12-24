@@ -4,11 +4,11 @@ use dx_audit::exception::{RiskException, SecurityPolicy};
 use dx_audit::image_scan;
 use dx_audit::image_scan::{IMAGE_SET, ImageFinding, SEVERITIES, covers, parse_report, trivy_args};
 use dx_audit::vuln::{AdvisoryKind, normalize_level};
-use dx_config::conventions;
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, QueryBazel, resolve_pinned};
 use dx_output::{DiagnosticEvent, Severity, Threshold};
+use dx_path::pattern::is_valid_pattern;
 use dx_plan::plan;
 use dx_plan::resolve;
 use dx_plan::resolve::exclude;
@@ -115,7 +115,7 @@ fn image_configs(inputs: &ImagesInputs<'_>) -> Result<Vec<String>, DxError> {
         .scopes
         .iter()
         .map(String::as_str)
-        .filter(|scope| conventions::is_valid_pattern(scope))
+        .filter(|scope| is_valid_pattern(scope))
         .collect();
     if scopes.is_empty() {
         return Ok(Vec::new());

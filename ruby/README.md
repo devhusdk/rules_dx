@@ -92,13 +92,16 @@ runs from your own gems:
    common --@rules_dx//ruby/private/quality:rubocop=@gems//bin:rubocop
    ```
 
-3. Turn the tools on in `dx.toml`:
+3. Turn the tools on in `MODULE.bazel`:
 
-   ```toml
-   [families.ruby]
-   format = ["rubocop"]
-   lint = ["rubocop", "typos"]
-   typecheck = ["sorbet"]
+   ```starlark
+   dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+   dx.tools(
+       language = "ruby",
+       format = ["rubocop"],
+       lint = ["rubocop", "typos"],
+       typecheck = ["sorbet"],
+   )
    ```
 
 Then run them:
@@ -135,7 +138,7 @@ them on the load path only under coverage. Your `Gemfile` needs neither, and
 
 - A bundle with its own `simplecov` wins. Its SimpleCov then runs with the
   pinned simplecov-lcov.
-- Each record names a file as `SF:./<path>`.
+- Each record names a file by its workspace path, as `SF:<path>`.
 - Tag a test `no-coverage` to skip it.
 
 ## Platforms

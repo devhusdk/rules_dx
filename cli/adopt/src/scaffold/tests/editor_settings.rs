@@ -10,9 +10,6 @@ use alloc::collections::BTreeSet;
 use serde_json::{Value, from_str, json};
 use std::fs;
 
-const SCHEMA_URL: &str =
-    "https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json";
-
 #[test]
 fn editor_settings_are_pretty_and_only_for_the_repo_families() {
     let java: BTreeSet<String> = [".java".to_owned()].into();
@@ -28,7 +25,6 @@ fn editor_settings_are_pretty_and_only_for_the_repo_families() {
     assert_eq!(
         value,
         json!({
-            "evenBetterToml.schema.associations": {"/dx\\.toml$": SCHEMA_URL},
             "files.watcherExclude": {"**/.cache/dx/ide/**": true, "**/bazel-*/**": true},
             "java.configuration.updateBuildConfiguration": "manual",
             "java.jdt.ls.java.home": "${workspaceFolder}/.cache/dx/ide/jdk/home",
@@ -53,7 +49,6 @@ fn go_files_get_the_gopls_view() {
     assert_eq!(
         none,
         json!({
-            "evenBetterToml.schema.associations": {"/dx\\.toml$": SCHEMA_URL},
             "files.watcherExclude": {"**/.cache/dx/ide/**": true, "**/bazel-*/**": true},
             "search.exclude": {"**/.cache/dx/ide/**": true, "**/bazel-*/**": true},
         })
@@ -61,12 +56,16 @@ fn go_files_get_the_gopls_view() {
 }
 
 #[test]
-fn broken_dx_toml_is_an_error() {
-    let root = dx_test_scratch::tempdir("broken-dx-toml");
-    fs::write(root.path().join("dx.toml"), "skip_tools = [").expect("write");
+fn a_bad_tag_is_an_error() {
+    let root = dx_test_scratch::tempdir("bad-tag");
+    fs::write(
+        root.path().join("MODULE.bazel"),
+        "dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(lint = [])\n",
+    )
+    .expect("write");
     let error = EditorTools::detect(&SourceTree::changing(root.path())).expect_err("broken");
     let plan_error = plan_init_files_at(root.path(), "demo", None).expect_err("broken");
-    let expected = "dx.toml:1:15: invalid TOML: unclosed array, expected `]`";
+    let expected = "MODULE.bazel:2: `dx.tools` needs `language`";
     assert_eq!(
         [error.to_string(), plan_error.to_string()],
         [expected, expected]
@@ -151,7 +150,6 @@ fn deselected_tools_lose_their_keys_and_recommendations() {
     assert_eq!(
         after_keys,
         [
-            "evenBetterToml.schema.associations",
             "files.watcherExclude",
             "python.analysis.extraPaths",
             "python.defaultInterpreterPath",
@@ -191,7 +189,7 @@ fn deselected_tools_lose_their_keys_and_recommendations() {
 }
 
 #[test]
-fn editor_files_point_dx_toml_at_the_released_schema() {
+fn editor_recommendations_name_the_base_and_language_extensions() {
     let files = tree(&[".rs"]);
     let recs: Value = from_str(&render_editor_recommendations(
         &files,
@@ -206,12 +204,6 @@ fn editor_files_point_dx_toml_at_the_released_schema() {
             "rust-lang.rust-analyzer",
         ]})
     );
-    let settings = render_editor_settings(&files, &EditorTools::default());
-    let parsed: Value = from_str(&settings).expect("json");
-    let url = parsed["evenBetterToml.schema.associations"]["/dx\\.toml$"]
-        .as_str()
-        .expect("url");
-    assert_eq!(url, SCHEMA_URL);
 }
 
 #[test]

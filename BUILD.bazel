@@ -126,10 +126,8 @@ exports_files([
     "LICENSE",
     "RELEASING.md",
     "SECURITY.md",
-    ".bazelignore",
     ".bazelrc",
     ".bazelversion",
-    ".buildifier.json",
     ".gitignore",
     ".npmrc",
     "BUILD.bazel",
@@ -138,17 +136,16 @@ exports_files([
     "MODULE.bazel",
     "MODULE.bazel.lock",
     "README.md",
+    "REPO.bazel",
     "package.json",
     "pnpm-lock.yaml",
     ".vale.ini",
     "biome.json",
     "ruff.toml",
-    "rustfmt.toml",
     "clippy.toml",
     "pnpm-workspace.yaml",
     "license.toml",
     "security.toml",
-    "dx.toml",
 ])
 
 filegroup(
@@ -216,14 +213,15 @@ _MODULE_SRCS_TEST_PACKAGES = [
 module_srcs(
     name = "module_srcs",
     srcs = [
-        ".bazelignore",
         ".bazelversion",
         ".npmrc",
+        ".vale.ini",
         "BUILD.bazel",
         "Cargo.lock",
         "Cargo.toml",
         "MODULE.bazel",
         "MODULE.bazel.lock",
+        "REPO.bazel",
         "license.toml",
         "security.toml",
         "//core/modules:lang_json",
@@ -477,22 +475,12 @@ real_source_target(
     tags = ["corpus"],
     toml_srcs = [
         "ruff.toml",
-        "rustfmt.toml",
         "license.toml",
         "security.toml",
-        "dx.toml",
         "typos.toml",
-        "lychee.toml",
         "clippy.toml",
         "Cargo.toml",
     ],
-)
-
-json_schema(
-    name = "dx_schema",
-    src = "//cli/dx_config:schema/dx.schema.json",
-    files = [],
-    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json",
 )
 
 json_schema(
@@ -516,7 +504,6 @@ json_schema(
 json_schemas(
     name = "json_schemas",
     schemas = [
-        ":dx_schema",
         ":licenses_schema",
         ":security_schema",
     ],

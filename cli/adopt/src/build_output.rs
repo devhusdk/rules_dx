@@ -8,9 +8,11 @@ use dx_process_core::capture::{Captured, DEFAULT_TIMEOUT, RunError, run_captured
 
 use crate::AdoptError;
 use crate::SourceTree;
+use crate::error::path_problem;
 use crate::git_changes::{ChangeKind, dedupe_changes, parse_name_status_nul};
 use crate::lock_hubs::manifest_of;
 use crate::module_pin::read_listed;
+use crate::source_tree::GitListing;
 
 pub const MAX_FILE_BYTES: u64 = 0x10_0000;
 
@@ -147,10 +149,9 @@ fn output_dir(root: &Path, path: &str) -> Result<Option<String>, AdoptError> {
 }
 
 fn allowed(root: &Path) -> Result<Vec<String>, AdoptError> {
-    let config = dx_config::load(root)?;
-    Ok(config
-        .map(|settings| settings.large_files.allow)
-        .unwrap_or_default())
+    dx_settings::load(root)
+        .map(|settings| settings.allowed_large_files)
+        .map_err(|detail| AdoptError::Settings { detail })
 }
 
 fn is_lock_file(path: &str) -> bool {
@@ -217,7 +218,7 @@ fn classify_kinds(
                 BuildOutputFinding {
                     path: path.clone(),
                     reason: format!(
-                        "{} bytes is over the {MAX_FILE_BYTES} byte limit; add it to [large_files] allow in dx.toml to keep it",
+                        "{} bytes is over the {MAX_FILE_BYTES} byte limit; add it to `allowed_large_files` of `dx.settings` in MODULE.bazel to keep it",
                         meta.len()
                     ),
                 },
@@ -253,9 +254,13 @@ fn lfs_paths(git: &Git<'_>, paths: &[String]) -> Result<BTreeSet<String>, DxErro
         .collect())
 }
 
-fn untracked(git: &Git<'_>) -> Result<Option<Vec<u8>>, DxError> {
-    if let Some(listed) = git.tree.listing().untracked.clone() {
-        return Ok(Some(listed));
+fn git_listing(git: &Git<'_>) -> Result<Option<GitListing>, DxError> {
+    let listing = git
+        .tree
+        .listing()
+        .map_err(|error| path_problem(git.tree.root(), &error))?;
+    if listing.git.is_some() {
+        return Ok(listing.git.clone());
     }
     let Some(inside) = git.run(&["rev-parse", "--is-inside-work-tree"])? else {
         return Ok(None);
@@ -263,8 +268,9 @@ fn untracked(git: &Git<'_>) -> Result<Option<Vec<u8>>, DxError> {
     if !inside.success() {
         return Ok(None);
     }
-    git.stdout(&["ls-files", "-z", "--others", "--exclude-standard"])
-        .map(Some)
+    let untracked = git.stdout(&["ls-files", "-z", "--others", "--exclude-standard"])?;
+    let tracked = git.stdout(&["ls-files", "-z", "--cached"])?;
+    Ok(Some(GitListing { tracked, untracked }))
 }
 
 #[inline]
@@ -272,11 +278,11 @@ pub fn scan(tree: &SourceTree, merge_base: Option<&str>) -> Result<ScanReport, D
     let root = tree.root();
     let git = &Git { tree };
     let mut report = ScanReport::default();
-    let Some(others) = untracked(git)? else {
+    let Some(GitListing { tracked, untracked }) = git_listing(git)? else {
         return Ok(report);
     };
     let mut paths: Vec<(String, bool)> = Vec::new();
-    for field in others
+    for field in untracked
         .split(|byte| *byte == 0)
         .filter(|part| !part.is_empty())
     {
@@ -285,6 +291,9 @@ pub fn scan(tree: &SourceTree, merge_base: Option<&str>) -> Result<ScanReport, D
     }
     let reference = if merge_base.is_some() {
         merge_base
+    } else if tracked.is_empty() {
+        // Why: a commit can only add build output through a tracked file, so without one HEAD says nothing.
+        None
     } else {
         let has_head = git
             .ok_text(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])?
@@ -313,8 +322,7 @@ pub fn scan(tree: &SourceTree, merge_base: Option<&str>) -> Result<ScanReport, D
             paths.push((change.path, added));
         }
     } else {
-        let cached = git.stdout(&["ls-files", "-z", "--cached"])?;
-        for field in cached
+        for field in tracked
             .split(|byte| *byte == 0)
             .filter(|part| !part.is_empty())
         {
@@ -361,6 +369,7 @@ mod tests {
     use dx_process_core::capture::run_checked;
 
     use super::*;
+    use dx_test_scratch::dx_module;
 
     struct Fixture {
         _sandbox: dx_test_scratch::TempDir,
@@ -386,6 +395,7 @@ mod tests {
             .expect("canonical")
             .join("repo");
         fs::create_dir_all(&repo).expect("dir");
+        fs::write(repo.join("MODULE.bazel"), "").expect("module");
         Fixture {
             _sandbox: sandbox,
             repo,
@@ -393,7 +403,11 @@ mod tests {
     }
 
     fn scan_isolated(root: &Path) -> Result<ScanReport, DxError> {
-        let sandbox = sandbox_of(root).to_path_buf();
+        scan_in_sandbox(root, sandbox_of(root))
+    }
+
+    fn scan_in_sandbox(root: &Path, sandbox: &Path) -> Result<ScanReport, DxError> {
+        let sandbox = sandbox.to_path_buf();
         let mut git = dx_process_core::capture::git(root);
         let _base_git = dx_test_git::isolate_git(&mut git, &sandbox);
         let merge_base = run_checked(git.args(["merge-base", "main", "HEAD"]), DEFAULT_TIMEOUT)
@@ -569,8 +583,8 @@ mod tests {
         fs::write(root.join("kept.bin"), &big).expect("kept");
         fs::write(root.join("small.txt"), "x").expect("small");
         fs::write(
-            root.join("dx.toml"),
-            "[large_files]\nallow = [\"kept.bin\"]\n",
+            root.join("MODULE.bazel"),
+            dx_module("dx.settings(allowed_large_files = [\"kept.bin\"])"),
         )
         .expect("allow");
         fs::write(root.join("MODULE.bazel.lock"), &big).expect("lock");
@@ -586,17 +600,21 @@ mod tests {
         .expect("hub");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].path, "big.bin");
-        assert!(findings[0].reason.contains("dx.toml"));
+        assert!(findings[0].reason.contains("allowed_large_files"));
     }
 
     #[test]
-    fn broken_dx_toml_is_an_error() {
+    fn a_broken_setting_is_an_error() {
         let root = temp();
-        fs::write(root.join("dx.toml"), "[large_files\n").expect("toml");
+        fs::write(
+            root.join("MODULE.bazel"),
+            dx_module("dx.settings(allowed_large_files = [\"/x\"])"),
+        )
+        .expect("module");
         let error = classify(&root, &[("big.bin".to_owned(), true)]).expect_err("broken");
         assert_eq!(
             error.to_string(),
-            "dx.toml:1:13: invalid TOML: unclosed table, expected `]`"
+            "MODULE.bazel:2: `allowed_large_files` of `dx.settings` must be a list of paths from the workspace root, with a `/` at the end of a folder, not `/x`"
         );
     }
 
@@ -741,10 +759,13 @@ mod tests {
         dx_testing::write(&root.join("target/a"), b"x");
         dx_testing::write(&root.join("big.bin"), big());
         dx_testing::write(&root.join("vendor/big2.bin"), big());
-        let toml = |allow: &str| format!("[large_files]\nallow = [{allow}]\n").into_bytes();
-        dx_testing::write(&root.join("dx.toml"), toml("\"target/a\", \"vendor/\""));
+        let allow = |paths: &str| {
+            let module = dx_module(&format!("dx.settings(allowed_large_files = [{paths}])"));
+            dx_testing::write(&root.join("MODULE.bazel"), module);
+        };
+        allow("\"target/a\", \"vendor/\"");
         assert_eq!(found(&root), ["big.bin"]);
-        dx_testing::write(&root.join("dx.toml"), toml("\"vendor\""));
+        allow("\"vendor\"");
         assert_eq!(found(&root), ["big.bin", "target/a", "vendor/big2.bin"]);
     }
 
@@ -796,6 +817,32 @@ mod tests {
         let report = scan_isolated(&root).expect("scan");
         assert_eq!(report.findings.len(), 1);
         assert!(report.committed_skipped.is_none());
+    }
+
+    #[test]
+    fn staged_output_is_found_before_the_first_commit() {
+        let root = temp();
+        dx_test_git::init_main(&root, sandbox_of(&root));
+        dx_testing::write(&root.join("target/x"), b"x");
+        let _added = dx_test_git::git_ok(&root, sandbox_of(&root), &["add", "-f", "-A"]);
+        let report = scan_isolated(&root).expect("scan");
+        assert_eq!(report.findings.len(), 1);
+        assert!(report.committed_skipped.is_none());
+    }
+
+    #[test]
+    fn a_workspace_inside_a_repository_is_scanned_for_staged_and_untracked_output() {
+        let repository = temp();
+        dx_test_git::init_main(&repository, sandbox_of(&repository));
+        let root = repository.join("app");
+        dx_testing::write(&root.join("target/staged"), b"x");
+        let _added =
+            dx_test_git::git_ok(&repository, sandbox_of(&repository), &["add", "-f", "-A"]);
+        dx_testing::write(&root.join("node_modules/untracked"), b"x");
+        dx_testing::write(&repository.join("target/outside"), b"x");
+        let report = scan_in_sandbox(&root, sandbox_of(&repository)).expect("scan");
+        let paths: Vec<String> = report.findings.into_iter().map(|item| item.path).collect();
+        assert_eq!(paths, ["node_modules/untracked", "target/staged"]);
     }
 
     #[test]

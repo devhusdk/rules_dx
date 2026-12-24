@@ -137,7 +137,7 @@ function Write-FakePackage {
 }
 
 function Invoke-Pack {
-    param([string]$Name, $Spec, [bool]$Fail = $false, [bool]$Zip64 = $false, [DateTimeOffset]$Time = '2024-05-06T07:08:10Z', [string]$FakePackage = '')
+    param([string]$Name, $Spec, [bool]$Fail = $false, [bool]$Zip64 = $false, [DateTimeOffset]$Time = '2024-05-06T07:08:10Z', [string]$FakePackage = '', [switch]$OwnProcess)
     $dir = Join-Path $env:TEST_TMPDIR $Name
     $capture = Join-Path $dir 'capture'
     New-Item -ItemType Directory -Path $capture -Force | Out-Null
@@ -152,28 +152,45 @@ function Invoke-Pack {
     }
     $env:DX_FAKE_PACKAGE = $FakePackage
     $env:DX_FAKE_MAKEAPPX_FAIL = if ($Fail) { '1' } else { $null }
-    $start = [System.Diagnostics.ProcessStartInfo]::new($pwsh)
-    foreach ($argument in @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $pack, $request)) {
-        $start.ArgumentList.Add($argument)
+    if ($OwnProcess) {
+        $start = [System.Diagnostics.ProcessStartInfo]::new($pwsh)
+        foreach ($argument in @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $pack, $request)) {
+            $start.ArgumentList.Add($argument)
+        }
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+        $process = [System.Diagnostics.Process]::Start($start)
+        $errors = $process.StandardError.ReadToEndAsync()
+        $output = $process.StandardOutput.ReadToEnd()
+        $process.WaitForExit()
+        $exit = $process.ExitCode
+        $stderr = $errors.Result
     }
-    $start.RedirectStandardOutput = $true
-    $start.RedirectStandardError = $true
-    $process = [System.Diagnostics.Process]::Start($start)
-    $errors = $process.StandardError.ReadToEndAsync()
-    $output = $process.StandardOutput.ReadToEnd()
-    $process.WaitForExit()
+    else {
+        $console = [Console]::Error
+        $captured = [System.IO.StringWriter]::new()
+        [Console]::SetError($captured)
+        try {
+            $output = & $pack $request | Out-String
+        }
+        finally {
+            [Console]::SetError($console)
+        }
+        $exit = $LASTEXITCODE
+        $stderr = $captured.ToString()
+    }
     return [pscustomobject]@{
         Capture  = $capture
-        Exit     = $process.ExitCode
+        Exit     = $exit
         Identity = $Spec.identity
         Output   = $output
         Package  = $Spec.package
-        Stderr   = $errors.Result
+        Stderr   = $stderr
     }
 }
 
 $x64 = Build-Spec -Arch 'x64' -Exe $exeX64 -Dll $dllX64 -Alias 'dxmsix.exe'
-$result = Invoke-Pack -Name 'x64' -Spec $x64
+$result = Invoke-Pack -Name 'x64' -Spec $x64 -OwnProcess
 Assert-Equal -Expected 0 -Actual $result.Exit -What "x64 exit ($($result.Stderr))"
 Assert-Equal -Expected '' -Actual $result.Stderr.Trim() -What 'x64 stderr'
 if ($result.Exit -eq 0) {
@@ -274,7 +291,7 @@ $result = Invoke-Pack -Name 'notpe' -Spec (Build-Spec -Arch 'x64' -Exe $exeX64 -
 Assert-Equal -Expected 1 -Actual $result.Exit -What 'non-PE exit'
 Assert-That -Condition ($result.Stderr.Contains('greeting.txt is not a PE file')) -What "non-PE stderr: $($result.Stderr)"
 
-$result = Invoke-Pack -Name 'makeappx_fails' -Spec (Build-Spec -Arch 'x64' -Exe $exeX64 -Dll $dllX64 -Alias 'dxmsix.exe') -Fail $true
+$result = Invoke-Pack -Name 'makeappx_fails' -Spec (Build-Spec -Arch 'x64' -Exe $exeX64 -Dll $dllX64 -Alias 'dxmsix.exe') -Fail $true -OwnProcess
 Assert-Equal -Expected 1 -Actual $result.Exit -What 'makeappx failure exit'
 Assert-That -Condition ($result.Stderr.Contains('dx_msix: makeappx failed with exit code 3')) -What "makeappx failure stderr: $($result.Stderr)"
 Assert-That -Condition ($result.Stderr.Contains('fake failure')) -What "makeappx output is not reported: $($result.Stderr)"

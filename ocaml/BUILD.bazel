@@ -23,6 +23,7 @@ alias(
 alias(
     name = "dune",
     actual = "//ocaml/private/toolchain:dune",
+    tags = ["manual"],
 )
 
 alias(

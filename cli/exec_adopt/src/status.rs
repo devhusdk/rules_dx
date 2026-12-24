@@ -24,12 +24,15 @@ use dx_adopt::Ownership;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common;
 use dx_exec_notices::remote_cache;
+use dx_module_bazel::MODULE_BAZEL;
 use dx_path::host::Os;
 use dx_plan::args::grammar;
 use dx_plan::plan;
 use dx_plan::reports;
 use dx_process::Runner;
-use dx_process::remote_cache::{Credential, RemoteState, RemoteStatus, SWITCH_ENV};
+use dx_process::rc::BazelRcPolicy;
+use dx_process::remote_cache::{Credential, OFF_ENV, RemoteState, RemoteStatus};
+use dx_settings::Settings;
 use dx_worktree::pool::lease_for_workspace;
 use std::env;
 use std::fs;
@@ -231,21 +234,13 @@ fn problem_check(name: &str, detail: String) -> dx_adopt::StatusCheck {
     }
 }
 
-fn family_tools(
-    selection: &dx_config::Selection,
-    detected: &BTreeSet<String>,
-) -> Vec<FamilyToolsEvent> {
+fn family_tools(settings: &Settings, detected: &BTreeSet<String>) -> Vec<FamilyToolsEvent> {
     let mut events = Vec::new();
-    for (id, family) in &selection.families {
+    for (id, family) in &settings.families {
         if !detected.contains(id) {
             continue;
         }
-        let capabilities = [
-            ("lint", &family.lint),
-            ("format", &family.format),
-            ("typecheck", &family.typecheck),
-        ];
-        for (capability, tools) in capabilities {
+        for (capability, tools) in family.capabilities() {
             if !tools.is_empty() {
                 events.push(FamilyToolsEvent {
                     family: id.clone(),
@@ -259,13 +254,13 @@ fn family_tools(
 }
 
 fn bindings(workspace: &Path) -> Bindings {
-    let config = match dx_config::load(workspace) {
-        Ok(config) => config,
+    let settings = match dx_settings::load(workspace) {
+        Ok(settings) => settings,
         Err(error) => {
             return Bindings {
                 configs: Vec::new(),
                 tools: Vec::new(),
-                problems: vec![problem_check("dx.toml", error.to_string())],
+                problems: vec![problem_check(MODULE_BAZEL, error.to_string())],
             };
         }
     };
@@ -280,14 +275,7 @@ fn bindings(workspace: &Path) -> Bindings {
         }
     };
     let mut problems = Vec::new();
-    let selection = dx_config::effective(config.as_ref());
-    let tools = match &selection {
-        Ok(selection) => family_tools(selection, &families),
-        Err(error) => {
-            problems.push(problem_check("dx.toml", error.to_string()));
-            Vec::new()
-        }
-    };
+    let tools = family_tools(&settings, &families);
     let mut root_files = BTreeSet::new();
     match fs::read_dir(workspace) {
         Ok(entries) => {
@@ -304,27 +292,17 @@ fn bindings(workspace: &Path) -> Bindings {
             ));
         }
     }
-    let configs = if selection.is_err() {
-        Vec::new()
-    } else {
-        match dx_generate::bound_configs(config.as_ref(), &families, &root_files) {
-            Ok(configs) => configs
-                .into_iter()
-                .map(|(tool, file)| ConfigFileEvent {
-                    tool: tool.to_owned(),
-                    file,
-                    role: "root".to_owned(),
-                    base: None,
-                    edited: None,
-                    patch: None,
-                })
-                .collect(),
-            Err(error) => {
-                problems.push(problem_check("dx.toml", error.to_string()));
-                Vec::new()
-            }
-        }
-    };
+    let configs = dx_generate::bound_configs(&settings, &families, &root_files)
+        .into_iter()
+        .map(|(tool, file)| ConfigFileEvent {
+            tool: tool.to_owned(),
+            file,
+            role: "root".to_owned(),
+            base: None,
+            edited: None,
+            patch: None,
+        })
+        .collect();
     Bindings {
         configs,
         problems,
@@ -349,7 +327,7 @@ fn lease_check(workspace: &Path) -> Option<dx_adopt::StatusCheck> {
 
 fn remote_cache_check(
     workspace: &Path,
-    env_get: &dyn Fn(&str) -> Option<String>,
+    policy: &BazelRcPolicy,
     reachable: &dyn Fn(&RemoteState) -> bool,
 ) -> dx_adopt::StatusCheck {
     let check = |status: &str, detail: String, hint: String| dx_adopt::StatusCheck {
@@ -358,29 +336,25 @@ fn remote_cache_check(
         name: "remote_cache".to_owned(),
         status: status.to_owned(),
     };
-    let Some(cache) = remote_cache::configured(workspace) else {
-        return check(
-            "ok",
-            "dx.toml names no remote cache".to_owned(),
-            "add [cache] remote to dx.toml to share build outputs across checkouts and machines"
-                .to_owned(),
-        );
-    };
-    let Some(state) = RemoteState::resolve(cache, env_get, &|path| fs::read_to_string(path).ok())
-    else {
-        return check(
-            "warn",
-            "dx.toml [cache] remote has no host".to_owned(),
-            "fix [cache] remote in dx.toml".to_owned(),
-        );
+    let state = match policy.remote.as_ref() {
+        Ok(Some(state)) => state,
+        Ok(None) => {
+            return check(
+                "ok",
+                "the rc files name no remote cache".to_owned(),
+                "add `common --remote_cache=<url>` to .bazelrc to share build outputs across checkouts and machines"
+                    .to_owned(),
+            );
+        }
+        Err(problem) => return check("warn", problem.to_string(), problem.hint().to_owned()),
     };
     let url = state.cache.url.clone();
     let credential = match &state.status {
         RemoteStatus::TurnedOff => {
             return check(
                 "warn",
-                format!("{url} is off: {SWITCH_ENV}=off"),
-                format!("unset {SWITCH_ENV}"),
+                format!("{url} is off: {OFF_ENV}=1"),
+                format!("unset {OFF_ENV}"),
             );
         }
         RemoteStatus::MissingKey(_) => {
@@ -388,9 +362,17 @@ fn remote_cache_check(
             let (detail, hint) = message.split_once("; ").unwrap_or((&message, ""));
             return check("warn", detail.to_owned(), hint.to_owned());
         }
+        RemoteStatus::HelperFailed(error) => {
+            return check(
+                "warn",
+                format!("{url} is off: cannot write its credential helper: {error}"),
+                "make the user cache directory writable".to_owned(),
+            );
+        }
         RemoteStatus::Active(Credential::Env(name)) => format!("key from {name}"),
         RemoteStatus::Active(Credential::File(path)) => format!("key from {}", path.display()),
         RemoteStatus::Active(Credential::NotNeeded) => "no key needed".to_owned(),
+        RemoteStatus::Active(Credential::RcFiles) => "credentials from the rc files".to_owned(),
     };
     let hits = match remote_cache::last_run(workspace) {
         Ok(Some(run)) => {
@@ -408,16 +390,11 @@ fn remote_cache_check(
         Ok(None) => "no run recorded yet".to_owned(),
         Err(error) => error.to_string(),
     };
-    if reachable(&state) {
-        let hint = if dx_process::rc::current().rc_names_other_remote_cache("build", &[]) {
-            "your rc files set another --remote_cache, so builds use that cache instead"
-        } else {
-            "dx turns the remote cache on for every build"
-        };
+    if reachable(state) {
         check(
             "ok",
             format!("{url} reachable; {credential}; {hits}"),
-            hint.to_owned(),
+            "every build uses the remote cache".to_owned(),
         )
     } else {
         check(
@@ -613,9 +590,11 @@ pub(crate) fn execute_status(
     }
     let env_get = |name: &str| env::var(name).ok();
     let cache_dir = dx_process::rc::user_cache_dir(&env_get);
-    checks.push(remote_cache_check(workspace, &env_get, &|state| {
-        state.reachable(cache_dir.as_deref())
-    }));
+    checks.push(remote_cache_check(
+        workspace,
+        dx_process::rc::current(),
+        &|state| state.reachable(cache_dir.as_deref()),
+    ));
     checks.extend(environment_checks(
         workspace,
         &Environment {
@@ -640,11 +619,13 @@ mod tests {
     use super::*;
     use crate::test_support;
     use crate::test_support::{
-        NoRunner, event, event_kinds, invocation, json_events, run, run_with,
+        NoRunner, adopt, event, event_kinds, invocation, json_events, run, run_with,
     };
     use dx_adopt::MODULE_VERSION;
+    use dx_error::DxError;
     use dx_plan::args::Agent;
     use dx_process::ChildStatus;
+    use dx_process::rc::RemoteSetup;
     use dx_testing::cli::stderr_diagnostics;
     use dx_worktree::setup;
     use dx_worktree::setup::CLAUDE;
@@ -738,24 +719,59 @@ mod tests {
     fn remote_cache_check_reports_the_key_reach_and_last_hit_rate_without_the_key() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-remote-");
         let root = scratch.path();
-        let none = remote_cache_check(root, &|_| None, &|_| true);
-        assert_eq!(
-            (none.name.as_str(), none.status.as_str()),
-            ("remote_cache", "ok")
-        );
-        assert_eq!(none.detail, "dx.toml names no remote cache");
-        fs::write(
-            root.join("dx.toml"),
-            "[cache]\nremote = \"grpcs://remote.buildbuddy.io\"\nheader = \"x-buildbuddy-api-key\"\n",
-        )
-        .expect("dx.toml");
+        let policy = |rc: &str, header: Result<Option<&str>, DxError>| {
+            let env = |name: &str| {
+                (name == "XDG_CONFIG_HOME").then(|| root.join("config").display().to_string())
+            };
+            let read = |path: &Path| {
+                if path == root.join(".bazelrc") {
+                    return Some(rc.to_owned());
+                }
+                fs::read_to_string(path).ok()
+            };
+            let mut policy = BazelRcPolicy::from_env(&env, root, &read);
+            policy.use_remote_cache(
+                &RemoteSetup::new(&[], &|_, _| false, &|| {
+                    header.clone().map(|name| name.map(str::to_owned))
+                }),
+                &env,
+                &read,
+            );
+            policy
+        };
+        let buildbuddy = "common --remote_cache=grpcs://remote.buildbuddy.io\n";
+        for (rc, header, status, detail) in [
+            ("", Ok(None), "ok", "the rc files name no remote cache"),
+            (
+                "common --remote_cache=grpcs://me:s3cr3t@cache.example\n",
+                Ok(None),
+                "warn",
+                "dx finds no host in the --remote_cache of the rc files, so it adds no key",
+            ),
+            (
+                buildbuddy,
+                Err(DxError::failure("unreadable")),
+                "warn",
+                "dx cannot read its settings, so it adds no key for the remote cache",
+            ),
+        ] {
+            let check = remote_cache_check(root, &policy(rc, header), &|_| true);
+            assert_eq!(
+                (
+                    check.name.as_str(),
+                    check.status.as_str(),
+                    check.detail.as_str()
+                ),
+                ("remote_cache", status, detail)
+            );
+        }
+        let keyed = || policy(buildbuddy, Ok(Some("x-buildbuddy-api-key")));
         let config = root.join("config");
-        let env = |name: &str| (name == "XDG_CONFIG_HOME").then(|| config.display().to_string());
         let key = config
             .join("dx")
             .join("remote-cache")
             .join("remote.buildbuddy.io");
-        let missing = remote_cache_check(root, &env, &|_| true);
+        let missing = remote_cache_check(root, &keyed(), &|_| true);
         assert_eq!(
             (
                 missing.status.as_str(),
@@ -773,7 +789,7 @@ mod tests {
         );
         fs::create_dir_all(key.parent().expect("parent")).expect("mkdir");
         fs::write(&key, "s3cr3t-value\n").expect("key");
-        let fresh = remote_cache_check(root, &env, &|_| true);
+        let fresh = remote_cache_check(root, &keyed(), &|_| true);
         let reached = format!(
             "grpcs://remote.buildbuddy.io reachable; key from {}",
             key.display()
@@ -790,7 +806,7 @@ mod tests {
             ..dx_output::lifecycle::ActionCounts::default()
         });
         remote_cache::record_last_run(root, &tally);
-        let ok = remote_cache_check(root, &env, &|_| true);
+        let ok = remote_cache_check(root, &keyed(), &|_| true);
         let last_run = "last run: 3 of 10 actions from the remote cache (30%)";
         assert_eq!(
             (ok.status.as_str(), ok.detail.clone()),
@@ -800,14 +816,14 @@ mod tests {
         let recorded = fs::read(&record).expect("record");
         fs::remove_file(&record).expect("remove");
         fs::create_dir_all(&record).expect("a directory as the record");
-        let unread = remote_cache_check(root, &env, &|_| true).detail;
+        let unread = remote_cache_check(root, &keyed(), &|_| true).detail;
         assert!(
             unread.starts_with(&format!("{reached}; cannot read {}: ", record.display())),
             "{unread}"
         );
         fs::remove_dir(&record).expect("remove");
         fs::write(&record, recorded).expect("record");
-        let down = remote_cache_check(root, &env, &|_| false);
+        let down = remote_cache_check(root, &keyed(), &|_| false);
         assert_eq!(
             (
                 down.status.as_str(),
@@ -985,7 +1001,7 @@ mod tests {
     }
 
     #[test]
-    fn status_without_dx_toml_lists_no_config() {
+    fn status_without_a_root_config_lists_none() {
         let out = status_with(&[], &["status"]);
         assert!(
             text_lines(&out)
@@ -1000,8 +1016,10 @@ mod tests {
         let files = [
             ("a.py", "x = 1\n"),
             (
-                "dx.toml",
-                "skip_tools = [\"typos\"]\n[families.python]\nformat = [\"-ruff\"]\n",
+                "MODULE.bazel",
+                &module_with(
+                    "dx.settings(skip_tools = [\"typos\"])\ndx.tools(language = \"python\", format = [\"-ruff\"])",
+                ),
             ),
         ];
         let out = status_with(&files, &["status"]);
@@ -1029,42 +1047,31 @@ mod tests {
         assert_eq!(lint["tools"], serde_json::json!(["ruff"]));
     }
 
-    #[test]
-    fn status_warns_about_a_dx_toml_it_cannot_load() {
-        for text in ["skip_tools = [\n", "nosuchkey = 1\n"] {
-            let files = [("dx.toml", text)];
-            let out = status_with(&files, &["status"]);
-            assert_eq!(
-                check_line(&out, "dx.toml").map(|line| line.0),
-                Some("warn"),
-                "{text}: {out}"
-            );
-            let json = json_events(&status_with(&files, &["status", "--output=json"]));
-            let check = json
-                .iter()
-                .find(|event| event["event"] == "status" && event["name"] == "dx.toml")
-                .expect("dx.toml status event");
-            assert_eq!(check["severity"], "warning", "{text}");
-        }
+    fn module_with(tags: &str) -> String {
+        format!(
+            "bazel_dep(name = \"rules_dx\", version = \"{MODULE_VERSION}\")\ndx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\n{tags}\n"
+        )
     }
 
     #[test]
-    fn status_warns_about_an_unknown_family() {
-        let files = [("dx.toml", "[families.nosuchfamily]\nlint = []\n")];
-        let out = status_with(&files, &["status", "--output=json"]);
-        let events = json_events(&out);
-        let config: Vec<(&str, &str)> = events
-            .iter()
-            .filter(|event| event["event"] == "status" && event["name"] == "dx.toml")
-            .filter_map(|event| Some((event["severity"].as_str()?, event["detail"].as_str()?)))
-            .collect();
-        assert!(
-            matches!(
-                config[..],
-                [("warning", detail)] if detail.contains("unknown family `nosuchfamily`")
-            ),
-            "{out}"
-        );
+    fn status_warns_about_settings_it_cannot_load() {
+        for (tag, want) in [
+            ("dx.tools(language = \"nope\")", "unknown language `nope`"),
+            ("dx.tool(language = \"go\")", "`dx` has no tag `tool`"),
+        ] {
+            let module = module_with(tag);
+            let files = [("MODULE.bazel", module.as_str())];
+            let events = json_events(&status_with(&files, &["status", "--output=json"]));
+            let found: Vec<(&str, &str)> = events
+                .iter()
+                .filter(|event| event["event"] == "status" && event["name"] == "MODULE.bazel")
+                .filter_map(|event| Some((event["severity"].as_str()?, event["detail"].as_str()?)))
+                .collect();
+            assert!(
+                matches!(found[..], [("warning", detail)] if detail.contains(want)),
+                "{tag}: {found:?}"
+            );
+        }
     }
 
     #[test]
@@ -1167,8 +1174,7 @@ mod tests {
     fn status_files_lists_every_planned_file_and_flags_a_stale_pin() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-files-");
         let root = scratch.path().to_path_buf();
-        let (init_code, _init_out, init_err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(init_code, 0i32, "{init_err}");
+        adopt(&root);
         let (code, out, err) = run(&invocation(&["status", "--files"]), &root);
         assert_eq!(code, 0i32, "{err}");
         let planned = init_files::plan(&root, "refresh", false, &[]).expect("plan");
@@ -1252,8 +1258,7 @@ mod tests {
     fn status_default_output_omits_file_records() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-nofiles-");
         let root = scratch.path().to_path_buf();
-        let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0i32, "{err}");
+        adopt(&root);
         let (_code, out, _err) = run(&invocation(&["status"]), &root);
         assert!(out.lines().all(|line| !line.starts_with("file ")), "{out}");
     }
@@ -1378,11 +1383,11 @@ mod tests {
     }
 
     #[test]
-    fn status_files_with_an_unloadable_dx_toml_fails_with_init_failed() {
+    fn status_files_with_unloadable_settings_fails_with_init_failed() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-status-files-config-");
         let root = scratch.path().to_path_buf();
         write_module(&root);
-        fs::write(root.join("dx.toml"), "skip_tools = [\n").expect("config");
+        fs::write(root.join("MODULE.bazel"), module_with("dx.tools()")).expect("module");
         let (code, _out, err) = run(&invocation(&["status", "--files"]), &root);
         assert_eq!(code, 1i32, "{err}");
         assert_eq!(error_codes(&err), ["init_failed"], "{err}");

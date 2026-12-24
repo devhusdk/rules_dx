@@ -34,6 +34,7 @@ pub use self::types::{
     DependencySet, DependencySetsError, Registry, ResolvedSet, ResolvedTarget, Selection,
     UnreadCargo,
 };
+pub use self::uv::uv_package_flags;
 pub use dx_ecosystems::{Ecosystem, SUPPORTED_ECOSYSTEMS};
 
 pub const MODULE_BAZEL: &str = "MODULE.bazel";

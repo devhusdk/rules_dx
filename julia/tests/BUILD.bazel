@@ -206,6 +206,12 @@ julia_test(
     deps = ["@rules_julia//julia/runfiles"],
 )
 
+julia_test(
+    name = "entrypoint_cache_test",
+    srcs = ["entrypoint_cache_test.jl"],
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+)
+
 resolved_source_julia_toolchain(
     name = "source_toolchain_resolved",
     testonly = True,
@@ -290,12 +296,20 @@ julia_depots(
     target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
 )
 
+julia_depots(
+    name = "entrypoint_depot",
+    testonly = True,
+    library = "@rules_julia//julia/private:RulesJuliaInit",
+    target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
+)
+
 rebuilt_identical_test(
     name = "precompile_identical_test",
     size = "small",
     target_compatible_with = JULIA_COMPATIBLE_WITH + _LINUX_X86_64,
     targets = [
         ":commonmark_depots",
+        ":entrypoint_depot",
         ":working_directory_depots",
     ],
 )

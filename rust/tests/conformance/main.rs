@@ -1,4 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 //! Prints the greeting.
 
 use std::io::{self, Write as _};

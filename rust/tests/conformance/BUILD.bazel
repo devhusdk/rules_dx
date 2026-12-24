@@ -246,7 +246,7 @@ rebuilt_identical_test(
 copy_file(
     name = "generated_clippy_config",
     testonly = False,
-    src = "//:clippy.toml",
+    src = "//cli:clippy.toml",
     out = "generated_clippy/clippy.toml",
     visibility = ["//visibility:public"],
 )

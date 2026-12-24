@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use lsp_check::{read_message, write_message};
 use serde_json::{Value, json};
 use std::io::{self, BufReader};

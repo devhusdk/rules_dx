@@ -343,7 +343,10 @@ fn dep_patterns(eco: Language, dep: &str) -> Result<DepPatterns, DepcheckError> 
         }
         Language::Erlang => vec![
             format!(r#"(?m)^\s*-include(?:_lib)?\(\s*"{}/"#, regex_escape(dep)),
-            format!(r"(?m)^\s*-(?:behaviour|behavior)\(\s*{}\s*\)", regex_escape(dep)),
+            format!(
+                r"(?m)^\s*-(?:behaviour|behavior)\(\s*{}\s*\)",
+                regex_escape(dep)
+            ),
             format!(r"(?:^|[^\w:]){}:[a-z_]\w*\(", regex_escape(dep)),
         ],
         Language::Fortran => {

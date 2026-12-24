@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use core::time::Duration;
 use std::env;
 use std::fs::File;

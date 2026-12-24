@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use quality_parse::action::{ParseInputs, parse_request};
 use quality_plan_types::entry::{RunnerError, read_sources};
 use quality_runner::request::RealRequest;

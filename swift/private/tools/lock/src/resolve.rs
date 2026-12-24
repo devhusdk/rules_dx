@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use core::fmt;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;

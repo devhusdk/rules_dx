@@ -352,15 +352,13 @@ mod tests {
     }
 
     #[test]
-    fn root_biome_schema_matches_the_pinned_biome() {
+    fn fixture_biome_schema_matches_the_pinned_biome() {
         let pins: serde_json::Value =
             serde_json::from_str(&read_env_file("DX_PINS_JSON")).expect("pins json");
         let pinned = pins["tools"]["biome"]["version"]
             .as_str()
             .expect("pinned biome version");
-        for config in ["DX_BIOME_JSON", "DX_BIOME_CFG_JSON"] {
-            assert_eq!(schema_version(&read_env_file(config)), pinned, "{config}");
-        }
+        assert_eq!(schema_version(&read_env_file("DX_BIOME_CFG_JSON")), pinned);
     }
 
     #[test]

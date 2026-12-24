@@ -95,9 +95,7 @@ fn comment_prefix(path: &str) -> Option<&'static str> {
         Some("json" | "md") => None,
         Some("yml" | "yaml" | "toml" | "bazel" | "bzl" | "bazelrc" | "sh" | "py") => Some("# "),
         _ => match name {
-            ".envrc" | ".gitignore" | ".bazelignore" | ".gitattributes" | ".editorconfig" => {
-                Some("# ")
-            }
+            ".envrc" | ".gitignore" | ".gitattributes" | ".editorconfig" => Some("# "),
             _ => None,
         },
     }

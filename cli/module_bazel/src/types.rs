@@ -123,12 +123,20 @@ pub enum ModuleError {
     ComputedCargoHub { line: usize },
     #[error("{tag} at line {line} needs literal arguments")]
     ComputedHub { line: usize, tag: &'static str },
+    #[error(
+        "ignore_directories at line {line} is not the only call with one list of string literals; Gazelle reads nothing else"
+    )]
+    ComputedIgnore { line: usize },
     #[error("maven.install at line {line} needs a literal name and lock_file")]
     ComputedMavenHub { line: usize },
     #[error("bazel_dep at line {line} has no literal name")]
     ComputedName { line: usize },
     #[error("bazel_dep {name:?} at line {line} has a computed version")]
     ComputedVersion { line: usize, name: String },
+    #[error(
+        "ignore_directories at line {line} lists {pattern:?}, which Bazel and Gazelle do not match alike; write a path from the root with *, ? and **"
+    )]
+    IgnorePattern { line: usize, pattern: String },
     #[error("{call} does not list {item:?}")]
     ItemNotListed { call: String, item: String },
     #[error("bazel_dep {name:?} at line {line} has no version")]
@@ -174,9 +182,11 @@ impl ModuleError {
             Self::ComputedArtifacts { line }
             | Self::ComputedCargoHub { line }
             | Self::ComputedHub { line, .. }
+            | Self::ComputedIgnore { line }
             | Self::ComputedMavenHub { line }
             | Self::ComputedName { line }
             | Self::ComputedVersion { line, .. }
+            | Self::IgnorePattern { line, .. }
             | Self::MissingVersion { line, .. }
             | Self::OverrideComputedName { line }
             | Self::OverrideComputedVersion { line, .. }

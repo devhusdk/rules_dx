@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use dx_adopt::load_graph;
+use dx_module_bazel::IgnoredDirs;
 use dx_path::state::{self, DX_DIR, LOCAL_DIR};
 use dx_tree_digest::digest_table;
 use dx_tree_digest::stamp_key::{self, Host};
@@ -47,14 +48,14 @@ fn is_convenience_link(name: &str, dir: &str) -> bool {
 
 #[derive(Debug)]
 pub(super) struct Bounds {
-    ignores: Vec<String>,
+    ignored: IgnoredDirs,
     workspace: PathBuf,
 }
 
 impl Bounds {
     pub(super) fn new(workspace: &Path) -> Option<Self> {
         Some(Self {
-            ignores: load_graph::read_bazelignore(workspace).ok()?,
+            ignored: IgnoredDirs::read(workspace).ok()?,
             workspace: fs::canonicalize(workspace).ok()?,
         })
     }
@@ -78,7 +79,9 @@ impl Bounds {
 
     fn walked(&self, real: &Path) -> bool {
         real.strip_prefix(&self.workspace).is_ok_and(|rel| {
-            !load_graph::is_ignored(&rel.to_string_lossy().replace('\\', "/"), &self.ignores)
+            !self
+                .ignored
+                .ignores(&rel.to_string_lossy().replace('\\', "/"))
         })
     }
 

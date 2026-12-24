@@ -113,7 +113,9 @@ fn workspace_crates(
     kept_out: &[String],
 ) -> Result<BTreeMap<String, Option<toml::Table>>, AdoptError> {
     let root = tree.root();
-    let listing = tree.listing();
+    let listing = tree
+        .listing()
+        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
     let top = manifest(root, "")?.unwrap_or_default();
     let mut open: Vec<String> = cargo_workspace_manifests(root)
         .map_err(parse_error(MANIFEST, None))?
@@ -167,7 +169,9 @@ fn missing(
         .map(|glob| glob.compile_matcher())
         .collect();
     let crates = workspace_crates(tree, kept_out)?;
-    let listing = tree.listing();
+    let listing = tree
+        .listing()
+        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
     let mut excludes = Excludes::new(tree.root());
     let mut found = Vec::new();
     for file in &listing.files {
@@ -598,7 +602,11 @@ mod tests {
                 Some(("a/Cargo.toml", "[workspace]\n")),
             ),
             ("a/b/Cargo.toml", CRATE, Some(("a/MODULE.bazel", ""))),
-            ("a/b/Cargo.toml", CRATE, Some((".bazelignore", "a\n"))),
+            (
+                "a/b/Cargo.toml",
+                CRATE,
+                Some(("REPO.bazel", "ignore_directories([\"a\"])\n")),
+            ),
             (
                 "a/b/Cargo.toml",
                 CRATE,

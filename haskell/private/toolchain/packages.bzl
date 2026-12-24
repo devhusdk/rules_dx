@@ -7,6 +7,8 @@ visibility(["//haskell/tests"])
 _KWARGS = str(Label("//haskell/private:kwargs.bzl"))
 _TRANSITION = str(Label("//haskell/private/toolchain:transition.bzl"))
 
+_FASTBUILD = str(Label("//haskell/private/toolchain:fastbuild"))
+
 _TOOLCHAINS = "@dx_haskell_toolchains//lib"
 
 _DETERMINISTIC_MODULES = ["--ghc-option=-fobject-determinism"]
@@ -163,14 +165,19 @@ def render_labels(labels):
         return repr(shared)
     return "{} + select({})".format(repr(shared), repr({_platform_setting(cell): own for cell, own in others.items() if own} | {"//conditions:default": []}))
 
-def _target(kind, name, attrs, siblings, deps, tools):
+def _cabalopts(unoptimized):
+    if not unoptimized:
+        return repr(_DETERMINISTIC_MODULES)
+    return "{} + select({})".format(repr(_DETERMINISTIC_MODULES), repr({_FASTBUILD: ["--ghc-option=-O0"], "//conditions:default": []}))
+
+def _target(kind, name, attrs, siblings, deps, tools, unoptimized):
     attrs = attrs + [
         "tools = " + render_labels(tools),
         'srcs = glob(["**"], exclude = ["BUILD.bazel", "REPO.bazel"])',
         "deps = " + render_labels({cell: labels + [":" + sibling for sibling in siblings] for cell, labels in deps.items()}),
         "target_compatible_with = haskell_compatible_with() + select({})".format(repr(compat_cases([_platform_setting(cell) for cell in deps], "haskell"))),
         "ghc_mingw = ghc_mingw_on_windows()",
-        "cabalopts = " + repr(_DETERMINISTIC_MODULES),
+        "cabalopts = " + _cabalopts(unoptimized),
         "verbose = False",
     ]
     return "{}(\n    name = \"{}\",\n{}\n)\n".format(kind, name, "".join(["    {},\n".format(attr) for attr in attrs]).rstrip("\n"))
@@ -186,8 +193,8 @@ def package_deps(hub, lock, package, cells):
         for cell in planned_cells(package, cells)
     }
 
-def package_build(name, version, components, deps, tools, libraries):
-    """Returns the BUILD file of one package repository, whose deps and tools are the labels of each cell the package is planned for."""
+def package_build(name, version, components, deps, tools, libraries, unoptimized = False):
+    """Returns the BUILD file of one package repository, whose deps and tools are the labels of each cell the package is planned for; an unoptimized package compiles with -O0 in fastbuild."""
     has_lib = "lib" in components
     sublibs = sorted([sub for sub in libraries if sub])
     lines = [
@@ -203,13 +210,13 @@ def package_build(name, version, components, deps, tools, libraries):
     common = ['package_name = "{}"'.format(name), 'version = "{}"'.format(version), "haddock = False"]
     for sub in sublibs:
         siblings = [sublibrary_target(name, sibling) for sibling in libraries[sub]["deps"]]
-        lines.append(_target("haskell_cabal_library", sublibrary_target(name, sub), common + ['sublibrary_name = "{}"'.format(sub)] + _cabal_args(libraries[sub]), siblings, deps, tools))
+        lines.append(_target("haskell_cabal_library", sublibrary_target(name, sub), common + ['sublibrary_name = "{}"'.format(sub)] + _cabal_args(libraries[sub]), siblings, deps, tools, unoptimized))
     if has_lib:
         siblings = [sublibrary_target(name, sibling) for sibling in libraries.get("", {}).get("deps", [])]
-        lines.append(_target("haskell_cabal_library", name, common + _cabal_args(libraries.get("", {})), siblings, deps, tools))
+        lines.append(_target("haskell_cabal_library", name, common + _cabal_args(libraries.get("", {})), siblings, deps, tools, unoptimized))
     for exe in executables({"extra": {"cabal_components": components}}):
         siblings = ([name] if has_lib else []) + [sublibrary_target(name, sub) for sub in sublibs]
-        lines.append(_target("haskell_cabal_binary", "{}-exe-{}".format(name, exe), ['exe_name = "{}"'.format(exe)], siblings, deps, tools))
+        lines.append(_target("haskell_cabal_binary", "{}-exe-{}".format(name, exe), ['exe_name = "{}"'.format(exe)], siblings, deps, tools, unoptimized))
     return "\n".join(lines)
 
 def hub_build(hub, lock):

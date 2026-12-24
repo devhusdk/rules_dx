@@ -12,6 +12,7 @@ use crate::error::path_problem;
 use crate::git_changes::{ChangeKind, dedupe_changes, parse_name_status_nul};
 use crate::lock_hubs::manifest_of;
 use crate::module_pin::read_listed;
+use crate::source_tree::GitListing;
 
 pub const MAX_FILE_BYTES: u64 = 0x10_0000;
 
@@ -253,13 +254,13 @@ fn lfs_paths(git: &Git<'_>, paths: &[String]) -> Result<BTreeSet<String>, DxErro
         .collect())
 }
 
-fn untracked(git: &Git<'_>) -> Result<Option<Vec<u8>>, DxError> {
+fn git_listing(git: &Git<'_>) -> Result<Option<GitListing>, DxError> {
     let listing = git
         .tree
         .listing()
         .map_err(|error| path_problem(git.tree.root(), &error))?;
-    if let Some(listed) = listing.untracked.clone() {
-        return Ok(Some(listed));
+    if listing.git.is_some() {
+        return Ok(listing.git.clone());
     }
     let Some(inside) = git.run(&["rev-parse", "--is-inside-work-tree"])? else {
         return Ok(None);
@@ -267,8 +268,9 @@ fn untracked(git: &Git<'_>) -> Result<Option<Vec<u8>>, DxError> {
     if !inside.success() {
         return Ok(None);
     }
-    git.stdout(&["ls-files", "-z", "--others", "--exclude-standard"])
-        .map(Some)
+    let untracked = git.stdout(&["ls-files", "-z", "--others", "--exclude-standard"])?;
+    let tracked = git.stdout(&["ls-files", "-z", "--cached"])?;
+    Ok(Some(GitListing { tracked, untracked }))
 }
 
 #[inline]
@@ -276,11 +278,11 @@ pub fn scan(tree: &SourceTree, merge_base: Option<&str>) -> Result<ScanReport, D
     let root = tree.root();
     let git = &Git { tree };
     let mut report = ScanReport::default();
-    let Some(others) = untracked(git)? else {
+    let Some(GitListing { tracked, untracked }) = git_listing(git)? else {
         return Ok(report);
     };
     let mut paths: Vec<(String, bool)> = Vec::new();
-    for field in others
+    for field in untracked
         .split(|byte| *byte == 0)
         .filter(|part| !part.is_empty())
     {
@@ -289,6 +291,9 @@ pub fn scan(tree: &SourceTree, merge_base: Option<&str>) -> Result<ScanReport, D
     }
     let reference = if merge_base.is_some() {
         merge_base
+    } else if tracked.is_empty() {
+        // Why: a commit can only add build output through a tracked file, so without one HEAD says nothing.
+        None
     } else {
         let has_head = git
             .ok_text(&["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])?
@@ -317,8 +322,7 @@ pub fn scan(tree: &SourceTree, merge_base: Option<&str>) -> Result<ScanReport, D
             paths.push((change.path, added));
         }
     } else {
-        let cached = git.stdout(&["ls-files", "-z", "--cached"])?;
-        for field in cached
+        for field in tracked
             .split(|byte| *byte == 0)
             .filter(|part| !part.is_empty())
         {
@@ -399,7 +403,11 @@ mod tests {
     }
 
     fn scan_isolated(root: &Path) -> Result<ScanReport, DxError> {
-        let sandbox = sandbox_of(root).to_path_buf();
+        scan_in_sandbox(root, sandbox_of(root))
+    }
+
+    fn scan_in_sandbox(root: &Path, sandbox: &Path) -> Result<ScanReport, DxError> {
+        let sandbox = sandbox.to_path_buf();
         let mut git = dx_process_core::capture::git(root);
         let _base_git = dx_test_git::isolate_git(&mut git, &sandbox);
         let merge_base = run_checked(git.args(["merge-base", "main", "HEAD"]), DEFAULT_TIMEOUT)
@@ -809,6 +817,32 @@ mod tests {
         let report = scan_isolated(&root).expect("scan");
         assert_eq!(report.findings.len(), 1);
         assert!(report.committed_skipped.is_none());
+    }
+
+    #[test]
+    fn staged_output_is_found_before_the_first_commit() {
+        let root = temp();
+        dx_test_git::init_main(&root, sandbox_of(&root));
+        dx_testing::write(&root.join("target/x"), b"x");
+        let _added = dx_test_git::git_ok(&root, sandbox_of(&root), &["add", "-f", "-A"]);
+        let report = scan_isolated(&root).expect("scan");
+        assert_eq!(report.findings.len(), 1);
+        assert!(report.committed_skipped.is_none());
+    }
+
+    #[test]
+    fn a_workspace_inside_a_repository_is_scanned_for_staged_and_untracked_output() {
+        let repository = temp();
+        dx_test_git::init_main(&repository, sandbox_of(&repository));
+        let root = repository.join("app");
+        dx_testing::write(&root.join("target/staged"), b"x");
+        let _added =
+            dx_test_git::git_ok(&repository, sandbox_of(&repository), &["add", "-f", "-A"]);
+        dx_testing::write(&root.join("node_modules/untracked"), b"x");
+        dx_testing::write(&repository.join("target/outside"), b"x");
+        let report = scan_in_sandbox(&root, sandbox_of(&repository)).expect("scan");
+        let paths: Vec<String> = report.findings.into_iter().map(|item| item.path).collect();
+        assert_eq!(paths, ["node_modules/untracked", "target/staged"]);
     }
 
     #[test]

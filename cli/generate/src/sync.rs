@@ -62,6 +62,7 @@ impl SyncError {
 }
 
 struct Stale<'input> {
+    erase: bool,
     keep: &'input BTreeSet<&'input str>,
     kept_dirs: &'input [String],
 }
@@ -117,34 +118,37 @@ impl Snapshot {
     }
 
     fn take_with(tree: &Tree<'_>) -> Result<Self, SyncError> {
-        let root = tree.root;
-        let made = made_by_dx(root)?;
-        let mut dx_refs = BTreeMap::new();
-        for name in TOOL_CONFIGS
-            .iter()
-            .flat_map(|tool| tool.files.iter())
-            .filter(|name| !name.contains('*'))
-        {
-            if dx_refs.contains_key(*name) || made.contains(name) || !root.join(name).is_file() {
-                continue;
-            }
-            let path = root.join(name);
-            let text = match fs::read_to_string(&path) {
-                Err(error) if error.kind() == io::ErrorKind::InvalidData => continue,
-                read => read.map_err(io_error(&path))?,
-            };
-            let paths = references::dx_paths(&text);
-            if !paths.is_empty() {
-                let _unused4 = dx_refs.insert((*name).to_owned(), paths);
-            }
-        }
         Ok(Self {
-            dx_refs,
+            dx_refs: dx_refs(tree.root)?,
             planned_configs: planned_configs(tree.planned).collect(),
             repo: tree.repo()?,
             settings: tree.settings()?,
         })
     }
+}
+
+fn dx_refs(root: &Path) -> Result<BTreeMap<String, Vec<String>>, SyncError> {
+    let made = made_by_dx(root)?;
+    let mut refs = BTreeMap::new();
+    for name in TOOL_CONFIGS
+        .iter()
+        .flat_map(|tool| tool.files.iter())
+        .filter(|name| !name.contains('*'))
+    {
+        if refs.contains_key(*name) || made.contains(name) || !root.join(name).is_file() {
+            continue;
+        }
+        let path = root.join(name);
+        let text = match fs::read_to_string(&path) {
+            Err(error) if error.kind() == io::ErrorKind::InvalidData => continue,
+            read => read.map_err(io_error(&path))?,
+        };
+        let paths = references::dx_paths(&text);
+        if !paths.is_empty() {
+            let _unused4 = refs.insert((*name).to_owned(), paths);
+        }
+    }
+    Ok(refs)
 }
 
 pub(crate) fn io_error(path: &Path) -> impl FnOnce(io::Error) -> SyncError {
@@ -176,7 +180,7 @@ pub fn sync_files(
     let snapshot = Snapshot::take(root)?;
     let (files, roots) = plan_from(root, &snapshot, configs, detect)?;
     refuse_old_state(root)?;
-    roots.apply(root, report)?;
+    roots.apply(root, true, report)?;
     write_files(root, &snapshot, &files, report)?;
     Ok(files)
 }
@@ -210,6 +214,28 @@ fn all_files((mut files, roots): (BTreeMap<String, Vec<u8>>, Roots)) -> BTreeMap
     files
 }
 
+#[inline]
+pub fn plan_changes(
+    root: &Path,
+    planned: &BTreeMap<String, String>,
+    configs: ShippedConfigs<'_>,
+    detect: &mut Detect<'_>,
+) -> Result<SyncReport, SyncError> {
+    let mut report = SyncReport::default();
+    let snapshot = Snapshot::take_with(&Tree { planned, root })?;
+    let (files, roots) = plan_from(root, &snapshot, configs, detect)?;
+    roots.apply(root, false, &mut report)?;
+    let rendered = files.keys().map(String::as_str).collect();
+    delete_stale(root, &snapshot.dx_refs, &rendered, false, &mut report)?;
+    report.written.extend(
+        files
+            .iter()
+            .filter(|(rel, bytes)| !dx_atomic_fs::holds(&root.join(rel), bytes))
+            .map(|(rel, _)| rel.clone()),
+    );
+    Ok(report)
+}
+
 fn plan_from(
     root: &Path,
     snapshot: &Snapshot,
@@ -233,18 +259,20 @@ fn plan_from(
     Ok((files, roots))
 }
 
-fn write_files(
+fn delete_stale(
     root: &Path,
-    snapshot: &Snapshot,
-    files: &BTreeMap<String, Vec<u8>>,
+    dx_refs: &BTreeMap<String, Vec<String>>,
+    rendered: &BTreeSet<&str>,
+    erase: bool,
     report: &mut SyncReport,
 ) -> Result<(), SyncError> {
-    let mut keep: BTreeSet<&str> = files.keys().map(String::as_str).collect();
+    let mut keep = rendered.clone();
     let mut kept_dirs = Vec::new();
-    for (file, paths) in &snapshot.dx_refs {
+    for (file, paths) in dx_refs {
         for path in paths {
             let under = format!("{path}/");
-            if files.contains_key(path) || files.keys().any(|rendered| rendered.starts_with(&under))
+            if rendered.contains(path.as_str())
+                || rendered.iter().any(|rel| rel.starts_with(&under))
             {
                 continue;
             }
@@ -270,12 +298,24 @@ fn write_files(
         }
     }
     let stale = Stale {
+        erase,
         keep: &keep,
         kept_dirs: &kept_dirs,
     };
     for rel in [state::DX_DIR, &bases_dir()] {
         let _unused2 = remove_stale(&root.join(rel), rel, &stale, &mut report.deleted)?;
     }
+    Ok(())
+}
+
+fn write_files(
+    root: &Path,
+    snapshot: &Snapshot,
+    files: &BTreeMap<String, Vec<u8>>,
+    report: &mut SyncReport,
+) -> Result<(), SyncError> {
+    let rendered = files.keys().map(String::as_str).collect();
+    delete_stale(root, &snapshot.dx_refs, &rendered, true, report)?;
     let mut pending = Vec::new();
     for (rel, bytes) in files {
         let path = root.join(rel);
@@ -367,6 +407,8 @@ fn remove_stale(
             empty &= remove_stale(&path, &child, keep, deleted)?;
         } else if keep.keeps(&child) {
             empty = false;
+        } else if !keep.erase {
+            deleted.push(child);
         } else {
             match fs::remove_file(&path) {
                 Ok(()) => deleted.push(child),
@@ -375,7 +417,7 @@ fn remove_stale(
             }
         }
     }
-    if empty && !top {
+    if empty && !top && keep.erase {
         return match fs::remove_dir(dir) {
             Ok(()) => Ok(true),
             Err(error) if is_not_found(&error) => Ok(true),
@@ -383,5 +425,5 @@ fn remove_stale(
             Err(error) => Err(io_error(dir)(error)),
         };
     }
-    Ok(false)
+    Ok(empty && !top)
 }

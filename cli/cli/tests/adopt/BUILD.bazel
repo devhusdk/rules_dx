@@ -1,3 +1,4 @@
+load("@rules_dx//core:platform_key.bzl", "on_windows")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 
@@ -41,7 +42,13 @@ rust_test(
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
-    ],
+    ] + on_windows(
+        [],
+        [
+            "//cli/os_sys:dx_os_sys",
+            "//cli/test_wait:dx_test_wait",
+        ],
+    ),
 )
 
 real_source_target(

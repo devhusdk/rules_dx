@@ -887,7 +887,7 @@ mod tests {
             &root,
             "",
             &plan,
-            Mode::Create,
+            Mode::Create(&dx_adopt::UserPatches::default()),
             &mut applied,
             &mut Vec::new(),
         )

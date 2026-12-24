@@ -33,6 +33,9 @@ Bazel workspace: a directory with a `MODULE.bazel` file. That file declares
 a module, the unit Bazel builds and other modules depend on. Init also
 writes `.bazelversion`, `.gitignore`, and CI and editor files.
 
+To choose your agent tools and CI provider yourself, run `dx init my-app`
+instead. It asks, and shows the files before it writes them.
+
 Init then starts Bazel, which downloads itself and its dependencies. The first
 time, this can take several minutes. Init also prints `next:` lines about local
 tools and GitHub settings. Leave them for now: [Set up CI](#set-up-ci) covers

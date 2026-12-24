@@ -144,4 +144,29 @@ mod tests {
             assert_current(list, &names(flags));
         }
     }
+
+    #[test]
+    fn info_finds_the_preset_platforms_in_the_main_module() {
+        let case = nested::case("info_main_module_platform");
+        case.write("MODULE.bazel", "module(name = \"rules_dx\")\n");
+        case.write(
+            "tools/platforms/BUILD.bazel",
+            "[platform(name = name) for name in [\"host\", \"host_platform\", \"windows_msvc_host\"]]\n",
+        );
+        let preset = dx_preset::render(dx_preset::DEFAULT_REPO);
+        let platform_flags: Vec<String> = dx_preset::rendered_flag_lines(&preset)
+            .into_iter()
+            .filter(|line| {
+                line.contains("@rules_dx//tools/platforms:")
+                    || line.ends_with("--enable_platform_specific_config")
+            })
+            .collect();
+        case.write(".bazelrc", &format!("{}\n", platform_flags.join("\n")));
+        let run = case.bazel(&["info", "bazel-bin"]);
+        assert!(
+            run.status.success(),
+            "bazel info bazel-bin: {}",
+            run.combined()
+        );
+    }
 }

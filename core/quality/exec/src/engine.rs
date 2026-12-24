@@ -166,9 +166,7 @@ impl Engine<'_> {
             files.push(Self::write(&scratch, tool, path, text.as_bytes())?);
             rels.push(path.to_owned());
         }
-        for (path, text) in &self.context {
-            let _staged = Self::write(&scratch, tool, path, text.as_bytes())?;
-        }
+        self.stage_context(&scratch, tool)?;
         let root = utf8_root(&scratch)?.to_owned();
         let layout = match stage.check_budget {
             Some(budget) => self.batches(&[&first.command], budget, &root, &files)?,
@@ -399,6 +397,7 @@ impl Engine<'_> {
     fn open(&self, index: usize, stage: &Stage) -> Result<Session, ExecError> {
         let tool = stage.tool.as_str();
         let scratch = self.scratch(tool)?;
+        self.stage_context(&scratch, tool)?;
         for path in &stage.placeholders {
             let _staged = Self::write(&scratch, tool, path, b"")?;
         }
@@ -859,6 +858,13 @@ impl Engine<'_> {
             )?);
         }
         Ok(failing)
+    }
+
+    fn stage_context(&self, scratch: &Scratch, tool: &str) -> Result<(), ExecError> {
+        for (path, text) in &self.context {
+            let _staged = Self::write(scratch, tool, path, text.as_bytes())?;
+        }
+        Ok(())
     }
 
     fn stage_tool_files(

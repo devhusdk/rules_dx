@@ -161,3 +161,12 @@ Why: builds images with the environment of the action, a launcher in `/tmp` and 
          )
          @test success(pipeline(cmd; stdout = stdout, stderr = stderr))
  
+@@ -57,7 +58,7 @@
+             image = read(archive, String)
+             @test !occursin(root, image)
+             @test !occursin(configuration, image)
+-            @test !occursin(joinpath(tempdir(), "rules_julia_"), image)
++            @test !occursin(r"/tmp/rules_julia_[0-9a-f]{16}"a, image)
+             @test occursin("/proc/self/cwd/image.sysimage.a.tree", image)
+         end
+     finally

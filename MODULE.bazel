@@ -13,7 +13,6 @@ single_version_override(
         "//patches/rules_rs:msvc_stdlib_ntdll.patch",
         "//patches/rules_rs:stale_lock_fails.patch",
         "//patches/rules_rs:rust_lld_linker.patch",
-        "//patches/rules_rs:wildcard_crate_annotation.patch",
         "//patches/rules_rs:workspace_member_outside_root.patch",
         "//patches/rules_rs:wasm_bindgen_ring_clang_cl.patch",
         "//patches/rules_rs:metadata_link_deps.patch",

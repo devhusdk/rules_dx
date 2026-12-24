@@ -40,7 +40,13 @@ struct Held {
 #[derive(Debug)]
 pub(crate) struct Listing {
     pub files: Vec<String>,
-    pub untracked: Option<Vec<u8>>,
+    pub git: Option<GitListing>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct GitListing {
+    pub tracked: Vec<u8>,
+    pub untracked: Vec<u8>,
 }
 
 #[derive(Debug)]
@@ -230,21 +236,20 @@ impl SourceTree {
     }
 
     fn list(&self) -> Result<Listing, PathIoError> {
-        let (mut files, untracked) = match self.git_listing() {
-            Some((tracked, untracked)) => {
-                let mut files: Vec<String> = paths(&tracked).collect();
-                files.extend(paths(&untracked));
-                (files, Some(untracked))
-            }
-            None => (dx_tree_digest::walk(&self.root, false, &[]), None),
+        let git = self.git_listing();
+        let mut files: Vec<String> = match git.as_ref() {
+            Some(listed) => paths(&listed.tracked)
+                .chain(paths(&listed.untracked))
+                .collect(),
+            None => dx_tree_digest::walk(&self.root, false, &[]),
         };
         files.sort();
         let ignored = IgnoredDirs::read(&self.root)?;
         files.retain(|path| !state::in_dx_dirs(Path::new(path)) && !ignored.ignores_file(path));
-        Ok(Listing { files, untracked })
+        Ok(Listing { files, git })
     }
 
-    fn git_listing(&self) -> Option<(Vec<u8>, Vec<u8>)> {
+    fn git_listing(&self) -> Option<GitListing> {
         if !self.root.join(".git").exists() {
             return None;
         }
@@ -273,7 +278,7 @@ impl SourceTree {
     }
 }
 
-fn split_tagged(listed: &[u8]) -> (Vec<u8>, Vec<u8>) {
+fn split_tagged(listed: &[u8]) -> GitListing {
     let (mut tracked, mut untracked) = (Vec::new(), Vec::new());
     for entry in listed.split_inclusive(|byte| *byte == 0) {
         if let Some(path) = entry.strip_prefix(b"? ") {
@@ -282,7 +287,7 @@ fn split_tagged(listed: &[u8]) -> (Vec<u8>, Vec<u8>) {
             tracked.extend_from_slice(entry.get(2..).unwrap_or_default());
         }
     }
-    (tracked, untracked)
+    GitListing { tracked, untracked }
 }
 
 fn paths(listed: &[u8]) -> impl Iterator<Item = String> {
@@ -456,19 +461,23 @@ mod tests {
                 "sub/n\u{e9}w.py"
             ]
         );
-        let untracked = listing.untracked.as_deref().unwrap();
+        let git = listing.git.as_ref().unwrap();
         assert_eq!(
-            paths(untracked).collect::<Vec<_>>(),
+            paths(&git.tracked).collect::<Vec<_>>(),
+            [".gitignore", "a.py", "gone.py", "sub/b c.py"]
+        );
+        assert_eq!(
+            paths(&git.untracked).collect::<Vec<_>>(),
             ["new.py", "sub/n\u{e9}w.py"]
         );
     }
 
     #[test]
-    fn a_walked_tree_has_no_untracked_list() {
+    fn a_walked_tree_has_no_git_listing() {
         let root = tempdir("dx-source-tree-walked-");
         write(root.path(), "a.py", "x = 1\n").unwrap();
         let listing = SourceTree::settled(root.path()).listing().unwrap();
-        assert_eq!(listing.untracked, None);
+        assert!(listing.git.is_none());
     }
 
     #[test]

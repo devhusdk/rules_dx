@@ -1,8 +1,9 @@
+load("//cli:defs.bzl", "rust_binary", "rust_library")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/pins:dx_portable_git.bzl", _PORTABLE_GIT = "DATA")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy:defs.bzl", "github_deploy")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:crate_tests.bzl", "rust_msvc_opt_pdb_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -49,7 +50,6 @@ rust_library(
         "src/shim_flags.rs",
         "src/state_loss_output.rs",
     ],
-    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_cli",
     crate_root = "src/lib.rs",
     rustc_env = _PORTABLE_GIT_ENV,
@@ -324,7 +324,6 @@ rust_test(
         "src/state_loss_output.rs",
         "src/state_loss_output_tests.rs",
     ],
-    compile_data = ["//cli:clippy.toml"],
     coverage_lib = ":dx_cli",
     crate_name = "dx_cli",
     crate_root = "src/lib.rs",

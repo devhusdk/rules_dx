@@ -87,7 +87,7 @@ fn converts_every_declaration_kind() {
             "dart:ledger:ledger.Color",
             "dart:ledger:ledger.Color.red",
             "dart:ledger:ledger.Ledger",
-            "dart:ledger:ledger.Ledger.Ledger~2Enew",
+            concat!("dart:ledger:ledger.Ledger.Ledger~2E", "new"),
             "dart:ledger:ledger.Ledger.add",
             "dart:ledger:ledger.M",
             "dart:ledger:ledger.answer",

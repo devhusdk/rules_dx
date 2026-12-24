@@ -665,6 +665,15 @@ impl BazelRcPolicy {
         bazel_command: &str,
         user_options: &[String],
     ) -> Vec<String> {
+        self.verb_argv(startup_options, bazel_command, user_options)
+    }
+
+    pub(crate) fn verb_argv(
+        &self,
+        startup_options: &[String],
+        bazel_command: &str,
+        user_options: &[String],
+    ) -> Vec<String> {
         let mut argv = crate::launcher_head(self, startup_options);
         argv.push(bazel_command.to_owned());
         argv.extend(self.verb_options(bazel_command, user_options));

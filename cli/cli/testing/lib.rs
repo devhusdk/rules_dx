@@ -673,7 +673,7 @@ impl<C: Cli> Harness<C> {
         let staged = self.staged_artifacts();
         for entry in &staged {
             let (artifact, bytes) = (&entry.0, &entry.1);
-            std::fs::write(artifact, bytes).expect("artifact");
+            dx_testing::write(artifact, bytes);
         }
         let mut lines = Vec::new();
         if staged.is_empty() {
@@ -1020,20 +1020,20 @@ impl Runner for FakeRunner {
                 .iter()
                 .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
         {
-            std::fs::write(bep, &self.bep)?;
+            dx_atomic_fs::write_scratch(Path::new(bep), &self.bep)?;
         }
         if let (Some(payload), Some(path)) = (
             self.patch.as_ref(),
             argv.iter().find_map(|arg| arg.strip_prefix("-patch=")),
         ) {
-            std::fs::write(path, payload)?;
+            dx_atomic_fs::write_scratch(Path::new(path), payload.as_ref())?;
         }
         if let Some(path) = env
             .iter()
             .find_map(|&(key, value)| (key == GENERATE_ENV_INTENDED).then_some(value))
         {
             if let Some(witness) = self.intended.as_ref() {
-                std::fs::write(path, witness)?;
+                dx_atomic_fs::write_scratch(Path::new(path), witness.as_ref())?;
             }
             if let Some(code) = self.generate_code {
                 return Ok(ChildStatus::exited(code));
@@ -1047,7 +1047,7 @@ impl Runner for FakeRunner {
         {
             let path = cwd.join("MODULE.bazel.lock");
             if mode == "update" {
-                std::fs::write(&path, lock)?;
+                dx_atomic_fs::write_scratch(&path, lock)?;
                 return Ok(ChildStatus::exited(0));
             }
             let current = std::fs::read(&path)? == *lock;
@@ -1142,7 +1142,7 @@ impl<R: Runner> Runner for AspectRunner<R> {
             .iter()
             .find_map(|arg| arg.strip_prefix("--build_event_binary_file="))
         {
-            std::fs::write(bep, encode_bep(&lines.join("\n"))?)?;
+            dx_atomic_fs::write_scratch(Path::new(bep), &encode_bep(&lines.join("\n"))?)?;
         }
         Ok(ChildStatus::exited(i32::from(failed)))
     }
@@ -1298,7 +1298,7 @@ pub fn intended_ignored(path: &str, language: &str, import: &str) -> String {
 
 pub fn write_bep_artifact<C: Cli>(harness: &Harness<C>, name: &str, bytes: &[u8]) -> String {
     let path = harness.temp.join(name);
-    std::fs::write(&path, bytes).expect("artifact");
+    dx_testing::write(&path, bytes);
     format!("file://{}", path.display())
 }
 
@@ -1311,8 +1311,7 @@ pub fn write_manifest_sources<C: Cli>(harness: &Harness<C>, manifest: &str) {
         if file.exists() {
             continue;
         }
-        std::fs::create_dir_all(file.parent().expect("parent")).expect("source dir");
-        std::fs::write(file, "x\n".repeat(5)).expect("source");
+        dx_testing::write(&file, "x\n".repeat(5));
     }
 }
 
@@ -1514,8 +1513,8 @@ pub fn managed_stage_fixture(name: &str) -> ManagedStageFixture {
     let artifacts_guard = dx_test_scratch::tempdir(&format!("dx-exec-test-{name}-artifacts-"));
     let first = artifacts_guard.path().join("first.txt");
     let second = artifacts_guard.path().join("second.txt");
-    std::fs::write(&first, "first").expect("artifact");
-    std::fs::write(&second, "second").expect("artifact");
+    dx_testing::write(&first, "first");
+    dx_testing::write(&second, "second");
     ManagedStageFixture {
         artifacts_guard,
         first,
@@ -1577,9 +1576,8 @@ pub fn set_mode(path: &Path, mode: u32) {
 
 pub fn stderr_file<C: Cli>(harness: &Harness<C>, name: &str, text: &str) -> String {
     let dir = harness.temp.join("stderr");
-    std::fs::create_dir_all(&dir).expect("dir");
     let path = dir.join(name);
-    std::fs::write(&path, text).expect("stderr");
+    dx_testing::write(&path, text);
     format!("file://{}", path.to_string_lossy())
 }
 

@@ -172,7 +172,7 @@ fn version_scopes_match_cargo_flavor_ranges() {
 }
 
 #[test]
-fn version_scopes_fail_closed_on_unparseable_input() {
+fn version_scopes_fail_closed_on_unparsable_input() {
     use crate::vuln::VersionScope::{Incomplete, Unaffected};
     for (scope, version, want) in [
         ("not a range", "1.2.0", Incomplete),
@@ -295,7 +295,7 @@ fn npm_locked_markers_branch_shapes_and_merged_operators() {
 }
 
 #[test]
-fn npm_unparseable_scopes_are_incomplete_and_branches_use_three_valued_or() {
+fn npm_unparsable_scopes_are_incomplete_and_branches_use_three_valued_or() {
     use crate::vuln::VersionScope::{Affected, Incomplete, Unaffected};
     let oversized = "1".repeat(4097);
     let many = ["9.9.9"; 65].join(" || ");

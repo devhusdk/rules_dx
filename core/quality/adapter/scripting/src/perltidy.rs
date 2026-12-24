@@ -116,7 +116,7 @@ mod tests {
     }
 
     #[test]
-    fn perltidy_reports_a_syntax_error_with_unparseable_stderr_on_the_file() {
+    fn perltidy_reports_a_syntax_error_with_unparsable_stderr_on_the_file() {
         let findings = run(BROKEN, b"boom\n", 2, BROKEN).expect("parsed");
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].finding.place(), Place::File);

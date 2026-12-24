@@ -1,0 +1,905 @@
+Upstream: held (periareon/rules_julia)
+Why: Every program compiled the start-up code of its entrypoint before its main script ran, about a third of the CPU time of a small test. That code is a package now, precompiled at build time and loaded from its cache
+--- a/julia/private/BUILD.bazel
++++ b/julia/private/BUILD.bazel
+@@ -1,5 +1,6 @@
+ load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+ load(":binary_wrapper.bzl", "julia_binary_wrapper")
++load(":julia.bzl", "julia_library")
+ 
+ exports_files([
+     "artifact.jl",
+@@ -21,6 +22,30 @@ filegroup(
+     srcs = ["entrypoint.jl"],
+ )
+ 
++# The entrypoint of every binary loads it. One CPU target is enough: it runs once.
++julia_library(
++    name = "RulesJuliaInit",
++    srcs = [
++        "RulesJuliaInit.jl",
++        "rules_julia_common.jl",
++    ],
++    cpu_target = "generic",
++    sources_in_depot = True,
++    visibility = ["//visibility:public"],
++)
++
++# The same package for system images, which compile it themselves.
++julia_library(
++    name = "RulesJuliaInitSource",
++    srcs = [
++        "RulesJuliaInit.jl",
++        "rules_julia_common.jl",
++    ],
++    entry = "RulesJuliaInit.jl",
++    precompile = False,
++    visibility = ["//visibility:public"],
++)
++
+ julia_binary_wrapper(
+     name = "binary_wrapper.tpl",
+     template = select({
+--- /dev/null
++++ b/julia/private/RulesJuliaInit.jl
+@@ -0,0 +1,300 @@
++# The part of the rules_julia entrypoint that runs before the main script.
++#
++# It is a package of its own, precompiled at build time, so that a program does
++# not compile it at every start.
++
++module RulesJuliaInit
++
++include(joinpath(@__DIR__, "rules_julia_common.jl"))
++
++macro debug(msg)
++    quote
++        if debugging()
++            t = time()
++            ms = round(Int, (t - floor(t)) * 1000)
++            timestamp = Libc.strftime("%H:%M:%S", t) * "." * lpad(ms, 3, '0')
++            println(stderr, "[", timestamp, "] ", $(esc(msg)))
++        end
++    end
++end
++
++# Function to parse command line arguments
++function parse_args()
++    # Validate arguments
++    if length(ARGS) < 3
++        println(stderr, "Usage: julia entrypoint.jl <config_file> <main.jl> -- [args...]")
++        exit(1)
++    end
++
++    # Extract config and main script paths
++    config_path = ARGS[1]
++    main_path = ARGS[2]
++
++    # Find `--` separator (must be after config and main paths)
++    separator_index = -1
++    for i = 3:length(ARGS)
++        if ARGS[i] == "--"
++            separator_index = i
++            break
++        end
++    end
++
++    if separator_index == -1
++        println(stderr, "Missing -- separator after config and main script paths")
++        exit(1)
++    end
++
++    # Extract extra args (after the separator)
++    extra_args = ARGS[(separator_index+1):end]
++
++    return config_path, main_path, extra_args
++end
++
++# Install the runfiles listed in the config (plus the repo mapping and the
++# contents of precompile depots) from a runfiles manifest into a directory.
++function install_runfiles_from_manifest(
++    manifest_file::String,
++    output_dir::String,
++    runfiles_paths::Vector{String},
++    runfiles_dirs::Vector{String},
++)
++    runfiles_set = Set(runfiles_paths)
++    dir_prefixes = [dir * "/" for dir in runfiles_dirs]
++    keep(rlocation) =
++        rlocation == "_repo_mapping" ||
++        rlocation in runfiles_set ||
++        any(prefix -> startswith(rlocation, prefix), dir_prefixes)
++
++    installed = install_tree(manifest_file, output_dir; keep = keep)
++    @debug "Installed $(length(installed)) files from manifest to $(output_dir)"
++end
++
++# Function to compute include paths and set up LOAD_PATH
++function compute_includes(config_path::String)
++    # Load config file in TOML format:
++    # includes: Array of include paths for LOAD_PATH
++    # runfiles: Array of all runfiles paths for manifest mode
++    includes, depots, runfiles_paths = read_config(config_path)
++
++    # Determine RUNFILES_DIR
++    runfiles_dir = ""
++    should_use_manifest = false
++
++    if haskey(ENV, "RUNFILES_DIR")
++        runfiles_dir = ENV["RUNFILES_DIR"]
++        # Check if the directory actually exists
++        if !isdir(runfiles_dir)
++            @debug "RUNFILES_DIR set but directory does not exist: $(runfiles_dir)"
++            # Fall through to manifest handling
++            runfiles_dir = ""
++            should_use_manifest = true
++        else
++            # Check if the runfiles directory has more than just a `MANIFEST` file and `_repo_mapping`.
++            # If it only has these, consider it "empty" and fall through to manifest handling.
++            entries = readdir(runfiles_dir)
++            # Filter out MANIFEST and _repo_mapping
++            other_entries = filter(e -> e != "MANIFEST" && e != "_repo_mapping", entries)
++            if isempty(other_entries) &&
++               ("MANIFEST" in entries || "_repo_mapping" in entries)
++                @debug "RUNFILES_DIR set but directory only contains MANIFEST/_repo_mapping: $(runfiles_dir)"
++                # If RUNFILES_MANIFEST_FILE is not set, set it to the MANIFEST file path
++                if !haskey(ENV, "RUNFILES_MANIFEST_FILE") && "MANIFEST" in entries
++                    manifest_path = joinpath(runfiles_dir, "MANIFEST")
++                    if isfile(manifest_path)
++                        ENV["RUNFILES_MANIFEST_FILE"] = manifest_path
++                        @debug "Set RUNFILES_MANIFEST_FILE to: $(manifest_path)"
++                    end
++                end
++                # Fall through to manifest handling
++                runfiles_dir = ""
++                should_use_manifest = true
++            else
++                # Directory exists and has some files, but check if the actual include paths exist
++                # On Windows with manifest mode, the directory might exist but not have the actual source files
++                has_actual_files = false
++                for inc in includes
++                    inc_path = normpath(joinpath(runfiles_dir, inc))
++                    if isdir(inc_path)
++                        has_actual_files = true
++                        break
++                    end
++                end
++
++                if !has_actual_files
++                    @debug "RUNFILES_DIR exists but include paths are not present (manifest-only mode)"
++                    # If RUNFILES_MANIFEST_FILE is not set, set it to the MANIFEST file path
++                    if !haskey(ENV, "RUNFILES_MANIFEST_FILE") && "MANIFEST" in entries
++                        manifest_path = joinpath(runfiles_dir, "MANIFEST")
++                        if isfile(manifest_path)
++                            ENV["RUNFILES_MANIFEST_FILE"] = manifest_path
++                            @debug "Set RUNFILES_MANIFEST_FILE to: $(manifest_path)"
++                        end
++                    end
++                    # Fall through to manifest handling
++                    runfiles_dir = ""
++                    should_use_manifest = true
++                end
++            end
++        end
++    else
++        # RUNFILES_DIR not set, must use manifest
++        should_use_manifest = true
++    end
++
++    # If no valid RUNFILES_DIR, try to create from manifest
++    if isempty(runfiles_dir) && should_use_manifest && haskey(ENV, "RUNFILES_MANIFEST_FILE")
++        manifest_file = ENV["RUNFILES_MANIFEST_FILE"]
++        if isfile(manifest_file)
++            # Create a temporary runfiles directory
++            # Use TEST_TMPDIR if available (Bazel will clean it up), otherwise tempdir()
++            temp_base = get(ENV, "TEST_TMPDIR", tempdir())
++            runfiles_dir = mktempdir(
++                temp_base;
++                prefix = "runfiles_",
++                cleanup = !haskey(ENV, "TEST_TMPDIR"),
++            )
++
++            @debug "Creating runfiles directory from manifest: $(runfiles_dir)"
++
++            # Install files from manifest, filtering to runfiles_paths from config
++            install_runfiles_from_manifest(
++                manifest_file,
++                runfiles_dir,
++                runfiles_paths,
++                depots,
++            )
++
++            ENV["RUNFILES_DIR"] = runfiles_dir
++        else
++            # Use manifest file location as base (fallback)
++            runfiles_dir = dirname(manifest_file)
++            ENV["RUNFILES_DIR"] = runfiles_dir
++        end
++    end
++
++    # Error if we couldn't determine a valid runfiles location
++    if isempty(runfiles_dir)
++        if should_use_manifest
++            println(
++                stderr,
++                "ERROR: RUNFILES_MANIFEST_FILE is not set or invalid, and RUNFILES_DIR is not usable.",
++            )
++        else
++            println(
++                stderr,
++                "ERROR: Neither RUNFILES_DIR nor RUNFILES_MANIFEST_FILE are set or valid.",
++            )
++        end
++        exit(1)
++    end
++
++    # Normalize path separators (important on Windows)
++    runfiles_dir = normpath(runfiles_dir)
++
++    # Make RUNFILES_DIR absolute
++    if !isabspath(runfiles_dir)
++        runfiles_dir = abspath(runfiles_dir)
++    end
++    ENV["RUNFILES_DIR"] = runfiles_dir
++
++    # Expose build-time precompile caches and add the include paths to LOAD_PATH.
++    # A cached package writes its coverage to the path it was built at, so
++    # coverage evaluates packages from source. The libraries of a package are in
++    # its artifact depot, which stays.
++    if Base.JLOptions().code_coverage != 0
++        filter!(depot -> isdir(joinpath(runfiles_dir, depot, "artifacts")), depots)
++    end
++    configure_depots!(runfiles_dir, depots)
++    include_paths = add_includes!(runfiles_dir, includes)
++
++    return runfiles_dir, include_paths, runfiles_paths
++end
++
++function initialize()
++    # Parse arguments
++    @debug "Parsing command line arguments."
++    config_path, main_path, extra_args = parse_args()
++
++    # Compute includes
++    @debug "Computing includes."
++    runfiles_dir, include_paths, runfiles_paths = compute_includes(config_path)
++
++    @debug "Runfiles dir: $(runfiles_dir)"
++    @debug "DEPOT_PATH: $(DEPOT_PATH)"
++
++    # Set up ARGS for the main script
++    empty!(ARGS)
++    append!(ARGS, extra_args)
++
++    # Resolve main script path
++    main_full_path = if isfile(main_path)
++        abspath(main_path)
++    elseif isabspath(main_path)
++        main_path
++    else
++        candidate = joinpath(runfiles_dir, main_path)
++        if isfile(candidate)
++            abspath(candidate)
++        else
++            main_path
++        end
++    end
++
++    # Debug output if requested
++    @debug "Main: $(main_full_path)"
++    @debug "Arguments: $(ARGS)"
++    @debug "Include paths: $(include_paths)"
++    @debug "LOAD_PATH: $(LOAD_PATH)"
++
++    return main_full_path, include_paths
++end
++
++function was_overwritten(method, start)
++    for found in Base._methods_by_ftype(method.sig, -1, Base.get_world_counter())
++        after = found.method
++        after.sig == method.sig && after.primary_world > start || continue
++        before = Base._methods_by_ftype(method.sig, -1, after.primary_world - 1)
++        return any(match -> match.method === method, before)
++    end
++    return false
++end
++
++function fail_on_overwritten_methods()
++    Base.JLOptions().warn_overwrite == 1 || return
++    start = Base.get_world_counter()
++    atexit(code -> report_overwritten_methods(start, code))
++end
++
++function report_overwritten_methods(start::UInt, code::Int32)
++    overwritten = Method[]
++    Base.visit(CollectOverwritten(overwritten, start), Core.methodtable)
++    isempty(overwritten) && return
++    for method in overwritten
++        println(stderr, "ERROR: Method overwritten: ", method)
++    end
++    code == 0 && exit(1)
++end
++
++struct CollectOverwritten
++    overwritten::Vector{Method}
++    start::UInt
++end
++
++function (collect::CollectOverwritten)(method)
++    method isa Method &&
++        method.dispatch_status == 0 &&
++        was_overwritten(method, collect.start) &&
++        push!(collect.overwritten, method)
++end
++
++# Every start runs these, so the cache of this package holds their native code. A
++# start without the cache compiles them when they run.
++if ccall(:jl_generating_output, Cint, ()) == 1
++    precompile(debugging, ())
++    precompile(initialize, ())
++    precompile(fail_on_overwritten_methods, ())
++    precompile(report_overwritten_methods, (UInt, Int32))
++    precompile(Base.visit, (CollectOverwritten, Core.TypeMapEntry))
++end
++
++end
+--- a/julia/private/binary_wrapper.bat.tpl
++++ b/julia/private/binary_wrapper.bat.tpl
+@@ -22,6 +22,8 @@ call :rlocation "{interpreter}" INTERPRETER
+ call :rlocation "{entrypoint}" ENTRYPOINT
+ call :rlocation "{config}" CONFIG
+ call :rlocation "{main}" MAIN
++set "INIT_DEPOT={init_depot}"
++if not "%INIT_DEPOT%"=="" call :rlocation "%INIT_DEPOT%" INIT_DEPOT
+ 
+ @REM Scratch depot for any run-time compilation. Never write into the output tree.
+ if defined TEST_TMPDIR (
+@@ -78,6 +80,8 @@ set "JULIA_FLAGS={julia_flags}"
+     %JULIA_FLAGS% ^
+     --compiled-modules=%COMPILED_MODULES% ^
+     "%ENTRYPOINT%" ^
++    "%INIT_DEPOT%" ^
++    "{init_directory}" ^
+     "%CONFIG%" ^
+     "%MAIN%" ^
+     -- ^
+--- a/julia/private/binary_wrapper.sh.tpl
++++ b/julia/private/binary_wrapper.sh.tpl
+@@ -23,6 +23,10 @@ INTERPRETER="$(rlocation "{interpreter}")"
+ ENTRYPOINT="$(rlocation "{entrypoint}")"
+ CONFIG="$(rlocation "{config}")"
+ MAIN="$(rlocation "{main}")"
++INIT_DEPOT="{init_depot}"
++if [ -n "${INIT_DEPOT}" ]; then
++    INIT_DEPOT="$(rlocation "${INIT_DEPOT}")"
++fi
+ 
+ runfiles_export_envvars
+ 
+@@ -85,6 +89,8 @@ exec \
+     ${JULIA_FLAGS[@]+"${JULIA_FLAGS[@]}"} \
+     --compiled-modules="${COMPILED_MODULES}" \
+     "${ENTRYPOINT}" \
++    "${INIT_DEPOT}" \
++    "{init_directory}" \
+     "${CONFIG}" \
+     "${MAIN}" \
+     -- \
+--- a/julia/private/entrypoint.jl
++++ b/julia/private/entrypoint.jl
+@@ -1,284 +1,26 @@
+ # rules_julia entrypoint
+ 
+-module RulesJuliaInit
+-
+-include(joinpath(@__DIR__, "rules_julia_common.jl"))
+-
+-macro debug(msg)
+-    quote
+-        if DEBUG
+-            t = time()
+-            ms = round(Int, (t - floor(t)) * 1000)
+-            timestamp = Libc.strftime("%H:%M:%S", t) * "." * lpad(ms, 3, '0')
+-            println(stderr, "[", timestamp, "] ", $(esc(msg)))
+-        end
+-    end
+-end
+-
+-# Function to parse command line arguments
+-function parse_args()
+-    # Validate arguments
+-    if length(ARGS) < 3
+-        println(stderr, "Usage: julia entrypoint.jl <config_file> <main.jl> -- [args...]")
+-        exit(1)
+-    end
+-
+-    # Extract config and main script paths
+-    config_path = ARGS[1]
+-    main_path = ARGS[2]
+-
+-    # Find `--` separator (must be after config and main paths)
+-    separator_index = -1
+-    for i = 3:length(ARGS)
+-        if ARGS[i] == "--"
+-            separator_index = i
+-            break
+-        end
+-    end
+-
+-    if separator_index == -1
+-        println(stderr, "Missing -- separator after config and main script paths")
+-        exit(1)
+-    end
+-
+-    # Extract extra args (after the separator)
+-    extra_args = ARGS[(separator_index+1):end]
+-
+-    return config_path, main_path, extra_args
+-end
+-
+-# Install the runfiles listed in the config (plus the repo mapping and the
+-# contents of precompile depots) from a runfiles manifest into a directory.
+-function install_runfiles_from_manifest(
+-    manifest_file::String,
+-    output_dir::String,
+-    runfiles_paths::Vector{String},
+-    runfiles_dirs::Vector{String},
+-)
+-    runfiles_set = Set(runfiles_paths)
+-    dir_prefixes = [dir * "/" for dir in runfiles_dirs]
+-    keep(rlocation) =
+-        rlocation == "_repo_mapping" ||
+-        rlocation in runfiles_set ||
+-        any(prefix -> startswith(rlocation, prefix), dir_prefixes)
+-
+-    installed = install_tree(manifest_file, output_dir; keep = keep)
+-    @debug "Installed $(length(installed)) files from manifest to $(output_dir)"
+-end
+-
+-# Function to compute include paths and set up LOAD_PATH
+-function compute_includes(config_path)
+-    # Load config file in TOML format:
+-    # includes: Array of include paths for LOAD_PATH
+-    # runfiles: Array of all runfiles paths for manifest mode
+-    includes, depots, runfiles_paths = read_config(config_path)
+-
+-    # Determine RUNFILES_DIR
+-    runfiles_dir = ""
+-    should_use_manifest = false
+-
+-    if haskey(ENV, "RUNFILES_DIR")
+-        runfiles_dir = ENV["RUNFILES_DIR"]
+-        # Check if the directory actually exists
+-        if !isdir(runfiles_dir)
+-            @debug "RUNFILES_DIR set but directory does not exist: $(runfiles_dir)"
+-            # Fall through to manifest handling
+-            runfiles_dir = ""
+-            should_use_manifest = true
+-        else
+-            # Check if the runfiles directory has more than just a `MANIFEST` file and `_repo_mapping`.
+-            # If it only has these, consider it "empty" and fall through to manifest handling.
+-            entries = readdir(runfiles_dir)
+-            # Filter out MANIFEST and _repo_mapping
+-            other_entries = filter(e -> e != "MANIFEST" && e != "_repo_mapping", entries)
+-            if isempty(other_entries) &&
+-               ("MANIFEST" in entries || "_repo_mapping" in entries)
+-                @debug "RUNFILES_DIR set but directory only contains MANIFEST/_repo_mapping: $(runfiles_dir)"
+-                # If RUNFILES_MANIFEST_FILE is not set, set it to the MANIFEST file path
+-                if !haskey(ENV, "RUNFILES_MANIFEST_FILE") && "MANIFEST" in entries
+-                    manifest_path = joinpath(runfiles_dir, "MANIFEST")
+-                    if isfile(manifest_path)
+-                        ENV["RUNFILES_MANIFEST_FILE"] = manifest_path
+-                        @debug "Set RUNFILES_MANIFEST_FILE to: $(manifest_path)"
+-                    end
+-                end
+-                # Fall through to manifest handling
+-                runfiles_dir = ""
+-                should_use_manifest = true
+-            else
+-                # Directory exists and has some files, but check if the actual include paths exist
+-                # On Windows with manifest mode, the directory might exist but not have the actual source files
+-                has_actual_files = false
+-                for inc in includes
+-                    inc_path = normpath(joinpath(runfiles_dir, inc))
+-                    if isdir(inc_path)
+-                        has_actual_files = true
+-                        break
+-                    end
+-                end
+-
+-                if !has_actual_files
+-                    @debug "RUNFILES_DIR exists but include paths are not present (manifest-only mode)"
+-                    # If RUNFILES_MANIFEST_FILE is not set, set it to the MANIFEST file path
+-                    if !haskey(ENV, "RUNFILES_MANIFEST_FILE") && "MANIFEST" in entries
+-                        manifest_path = joinpath(runfiles_dir, "MANIFEST")
+-                        if isfile(manifest_path)
+-                            ENV["RUNFILES_MANIFEST_FILE"] = manifest_path
+-                            @debug "Set RUNFILES_MANIFEST_FILE to: $(manifest_path)"
+-                        end
+-                    end
+-                    # Fall through to manifest handling
+-                    runfiles_dir = ""
+-                    should_use_manifest = true
+-                end
+-            end
+-        end
+-    else
+-        # RUNFILES_DIR not set, must use manifest
+-        should_use_manifest = true
+-    end
+-
+-    # If no valid RUNFILES_DIR, try to create from manifest
+-    if isempty(runfiles_dir) && should_use_manifest && haskey(ENV, "RUNFILES_MANIFEST_FILE")
+-        manifest_file = ENV["RUNFILES_MANIFEST_FILE"]
+-        if isfile(manifest_file)
+-            # Create a temporary runfiles directory
+-            # Use TEST_TMPDIR if available (Bazel will clean it up), otherwise tempdir()
+-            temp_base = get(ENV, "TEST_TMPDIR", tempdir())
+-            runfiles_dir = mktempdir(
+-                temp_base;
+-                prefix = "runfiles_",
+-                cleanup = !haskey(ENV, "TEST_TMPDIR"),
+-            )
+-
+-            @debug "Creating runfiles directory from manifest: $(runfiles_dir)"
+-
+-            # Install files from manifest, filtering to runfiles_paths from config
+-            install_runfiles_from_manifest(
+-                manifest_file,
+-                runfiles_dir,
+-                runfiles_paths,
+-                depots,
+-            )
+-
+-            ENV["RUNFILES_DIR"] = runfiles_dir
+-        else
+-            # Use manifest file location as base (fallback)
+-            runfiles_dir = dirname(manifest_file)
+-            ENV["RUNFILES_DIR"] = runfiles_dir
+-        end
+-    end
+-
+-    # Error if we couldn't determine a valid runfiles location
+-    if isempty(runfiles_dir)
+-        if should_use_manifest
+-            println(
+-                stderr,
+-                "ERROR: RUNFILES_MANIFEST_FILE is not set or invalid, and RUNFILES_DIR is not usable.",
+-            )
+-        else
+-            println(
+-                stderr,
+-                "ERROR: Neither RUNFILES_DIR nor RUNFILES_MANIFEST_FILE are set or valid.",
+-            )
+-        end
+-        exit(1)
+-    end
+-
+-    # Normalize path separators (important on Windows)
+-    runfiles_dir = normpath(runfiles_dir)
+-
+-    # Make RUNFILES_DIR absolute
+-    if !isabspath(runfiles_dir)
+-        runfiles_dir = abspath(runfiles_dir)
+-    end
+-    ENV["RUNFILES_DIR"] = runfiles_dir
+-
+-    # Expose build-time precompile caches and add the include paths to LOAD_PATH.
+-    # A cached package writes its coverage to the path it was built at, so
+-    # coverage evaluates packages from source. The libraries of a package are in
+-    # its artifact depot, which stays.
+-    if Base.JLOptions().code_coverage != 0
+-        filter!(depot -> isdir(joinpath(runfiles_dir, depot, "artifacts")), depots)
+-    end
+-    configure_depots!(runfiles_dir, depots)
+-    include_paths = add_includes!(runfiles_dir, includes)
+-
+-    return runfiles_dir, include_paths, runfiles_paths
+-end
+-
+-function initialize()
+-    # Parse arguments
+-    @debug "Parsing command line arguments."
+-    config_path, main_path, extra_args = parse_args()
+-
+-    # Compute includes
+-    @debug "Computing includes."
+-    runfiles_dir, include_paths, runfiles_paths = compute_includes(config_path)
+-
+-    @debug "Runfiles dir: $(runfiles_dir)"
+-    @debug "DEPOT_PATH: $(DEPOT_PATH)"
+-
+-    # Set up ARGS for the main script
+-    empty!(ARGS)
+-    append!(ARGS, extra_args)
+-
+-    # Resolve main script path
+-    main_full_path = if isfile(main_path)
+-        abspath(main_path)
+-    elseif isabspath(main_path)
+-        main_path
++# The first two arguments are the depot with the cache of `RulesJuliaInit` and the
++# package's directory in it, or two empty strings. The depot holds the sources too:
++# a run without a runfiles tree has none until `initialize` makes it. Where Julia
++# does not accept the cache, as for a program with other code generation flags, the
++# source is evaluated instead of compiled into a depot.
++const RULES_JULIA_INIT = let depot = popfirst!(ARGS), directory = popfirst!(ARGS)
++    id = Base.PkgId("RulesJuliaInit")
++    if haskey(Base.loaded_modules, id)
++        Base.loaded_modules[id]
+     else
+-        candidate = joinpath(runfiles_dir, main_path)
+-        if isfile(candidate)
+-            abspath(candidate)
+-        else
+-            main_path
+-        end
++        push!(DEPOT_PATH, depot)
++        push!(LOAD_PATH, joinpath(depot, directory))
++        init = !isempty(depot) && Base.isprecompiled(id) ? Base.require(id) : nothing
++        pop!(LOAD_PATH)
++        pop!(DEPOT_PATH)
++        init === nothing ? include(joinpath(@__DIR__, "RulesJuliaInit.jl")) : init
+     end
+-
+-    # Debug output if requested
+-    @debug "Main: $(main_full_path)"
+-    @debug "Arguments: $(ARGS)"
+-    @debug "Include paths: $(include_paths)"
+-    @debug "LOAD_PATH: $(LOAD_PATH)"
+-
+-    return main_full_path, include_paths
+-end
+-
+-function was_overwritten(method, start)
+-    for found in Base._methods_by_ftype(method.sig, -1, Base.get_world_counter())
+-        after = found.method
+-        after.sig == method.sig && after.primary_world > start || continue
+-        before = Base._methods_by_ftype(method.sig, -1, after.primary_world - 1)
+-        return any(match -> match.method === method, before)
+-    end
+-    return false
+-end
+-
+-function fail_on_overwritten_methods()
+-    Base.JLOptions().warn_overwrite == 1 || return
+-    start = Base.get_world_counter()
+-    atexit() do code
+-        overwritten = Method[]
+-        Base.visit(Core.methodtable) do method
+-            method isa Method &&
+-                method.dispatch_status == 0 &&
+-                was_overwritten(method, start) &&
+-                push!(overwritten, method)
+-        end
+-        isempty(overwritten) && return
+-        for method in overwritten
+-            println(stderr, "ERROR: Method overwritten: ", method)
+-        end
+-        code == 0 && exit(1)
+-    end
+-end
+-
+ end
+ 
+ # Run initialization and get the main script path and include paths
+-RULES_JULIA_PROGRAM_FILE, _ = RulesJuliaInit.initialize()
++RULES_JULIA_PROGRAM_FILE, _ = RULES_JULIA_INIT.initialize()
+ 
+ # Set PROGRAM_FILE so scripts using the `if abspath(PROGRAM_FILE) == @__FILE__`
+ # guard will execute their main function when include()'d.
+@@ -287,7 +29,7 @@ RULES_JULIA_PROGRAM_FILE, _ = RulesJuliaInit.initialize()
+ RULES_JULIA_ORIGINAL_PROGRAM_FILE = PROGRAM_FILE
+ Core.eval(Base, :(PROGRAM_FILE = $RULES_JULIA_PROGRAM_FILE))
+ 
+-RulesJuliaInit.fail_on_overwritten_methods()
++RULES_JULIA_INIT.fail_on_overwritten_methods()
+ 
+ # `include` is run through `invokelatest` so that the script's top-level
+ # expressions each observe the bindings defined before them. Wrapping the
+@@ -298,4 +40,4 @@ Base.invokelatest(include, RULES_JULIA_PROGRAM_FILE)
+ 
+ Core.eval(Base, :(PROGRAM_FILE = $RULES_JULIA_ORIGINAL_PROGRAM_FILE))
+ 
+-RulesJuliaInit.@debug "Done"
++RULES_JULIA_INIT.@debug "Done"
+--- a/julia/private/julia.bzl
++++ b/julia/private/julia.bzl
+@@ -60,6 +60,7 @@ def _julia_library_impl(ctx):
+             exec_toolchain_info = ctx.attr._julia_toolchain_exec[platform_common.ToolchainInfo],
+             artifact_depots = artifact_depots,
+             cpu_target = ctx.attr.cpu_target,
++            sources = ctx.files.srcs if ctx.attr.sources_in_depot else [],
+         )
+         depots = depset([depot], transitive = [dep_depots])
+         runfiles = runfiles.merge(ctx.runfiles(files = [depot]))
+@@ -152,6 +153,12 @@ julia_library = rule(
+             ),
+             default = True,
+         ),
++        "sources_in_depot": attr.bool(
++            doc = (
++                "Put `srcs` into the depot with the compile cache. Julia then accepts the cache " +
++                "with only the depot on `DEPOT_PATH`, before there is a runfiles tree."
++            ),
++        ),
+         "srcs": attr.label_list(
+             doc = "Julia source files (.jl files)",
+             allow_files = [".jl"],
+--- a/julia/private/julia_common.bzl
++++ b/julia/private/julia_common.bzl
+@@ -407,6 +407,10 @@ def _create_julia_wrapper(ctx, main_file, config, toolchain_info, sysimage = Non
+     main_rloc = _rlocationpath(main_file, ctx.workspace_name)
+     sysimage_rloc = _rlocationpath(sysimage, ctx.workspace_name) if sysimage else ""
+ 
++    init = ctx.attr._init[JuliaInfo]
++    init_depots = [] if sysimage else init.depots.to_list()
++    init_depot = _rlocationpath(init_depots[0], ctx.workspace_name) if init_depots else ""
++
+     # Tests only use caches that exist (`existing`, Julia 1.11+); older
+     # versions have no such mode and evaluate from source.
+     test_compiled_modules = "existing" if _version_gte(toolchain_info.version, "1.11.0") else "no"
+@@ -423,6 +427,8 @@ def _create_julia_wrapper(ctx, main_file, config, toolchain_info, sysimage = Non
+         substitutions = {
+             "{config}": config_rloc,
+             "{entrypoint}": entrypoint_rloc,
++            "{init_depot}": init_depot,
++            "{init_directory}": init.include if init_depot else "",
+             "{interpreter}": julia_rloc,
+             "{julia_flags}": julia_flags_str,
+             "{main}": main_rloc,
+@@ -506,10 +512,14 @@ def _create_julia_binary_impl(
+ 
+     wrapper = _create_julia_wrapper(ctx, main_file, config, toolchain_info, sysimage, julia_flags)
+ 
+-    extra_runfiles = [config, ctx.file._entrypoint, ctx.file._rules_julia_common]
++    extra_runfiles = [config, ctx.file._entrypoint]
++    init_runfiles = ctx.attr._init[JuliaInfo].runfiles
+     if sysimage:
+         extra_runfiles.append(sysimage)
+ 
++        # A custom system image rejects caches built against the stock image.
++        init_runfiles = ctx.runfiles(files = ctx.files._init)
++
+     return [
+         JuliaInfo(
+             srcs = depset(srcs),
+@@ -528,6 +538,7 @@ def _create_julia_binary_impl(
+                 files = extra_runfiles,
+                 transitive_files = toolchain_info.all_files,
+             ).merge_all([
++                init_runfiles,
+                 runfiles,
+             ]),
+         ),
+@@ -639,7 +650,7 @@ def _run_driver(
+         **kwargs
+     )
+ 
+-def _precompile(ctx, *, name, includes, runfiles, dep_depots, toolchain_info, exec_toolchain_info, artifact_depots = None, cpu_target = None):
++def _precompile(ctx, *, name, includes, runfiles, dep_depots, toolchain_info, exec_toolchain_info, artifact_depots = None, cpu_target = None, sources = []):
+     """Precompile a Julia package into a depot directory.
+ 
+     Args:
+@@ -654,6 +665,7 @@ def _precompile(ctx, *, name, includes, runfiles, dep_depots, toolchain_info, ex
+         artifact_depots (depset[str]): Artifact depots of dependencies.
+         cpu_target (str): The CPU targets of the package image, or None for the
+             toolchain's.
++        sources (list[File]): Files of the package to put into the depot too.
+ 
+     Returns:
+         File: The depot directory containing the package's compile cache.
+@@ -672,6 +684,7 @@ def _precompile(ctx, *, name, includes, runfiles, dep_depots, toolchain_info, ex
+     args.add("--config", config)
+     args.add_all("--depot", [depot], expand_directories = False)
+     args.add("--package", name)
++    args.add_all([_rlocationpath(source, ctx.workspace_name) for source in sources], before_each = "--source")
+ 
+     # A parameter file, because Bazel maps the paths in it as it does those of
+     # the command line.
+@@ -715,6 +728,10 @@ BINARY_ATTRS = dicts.add(DRIVER_ATTRS, {
+         default = Label("//julia/private:entrypoint.jl"),
+         allow_single_file = True,
+     ),
++    "_init": attr.label(
++        default = Label("//julia/private:RulesJuliaInit"),
++        providers = [JuliaInfo],
++    ),
+     "_wrapper_template": attr.label(
+         default = Label("//julia/private:binary_wrapper.tpl"),
+         allow_single_file = True,
+--- a/julia/private/precompile.jl
++++ b/julia/private/precompile.jl
+@@ -126,7 +126,11 @@ end
+ 
+ function main()
+     fixed_heap_addresses!()
+-    flags = parse_flags(ARGS; scalars = ["--config", "--manifest", "--depot", "--package"])
++    flags = parse_flags(
++        ARGS;
++        scalars = ["--config", "--manifest", "--depot", "--package"],
++        lists = ["--source"],
++    )
+     config = require_flag(flags, "--config")
+     manifest = require_flag(flags, "--manifest")
+     depot_flag = require_flag(flags, "--depot")
+@@ -157,7 +161,7 @@ function main()
+     # debugging so successful actions stay quiet.
+     log = tempname()
+     extensions, failed = try
+-        if DEBUG
++        if debugging()
+             precompile_package(package, dependency_depots)
+         else
+             redirect_stdio(stdout = log, stderr = log) do
+@@ -206,6 +210,11 @@ function main()
+         "second root module in this library's `srcs`; move it to its own target.",
+     )
+ 
++    for source in flags["--source"]
++        mkpath(dirname(joinpath(depot, source)))
++        cp(joinpath(tree, source), joinpath(depot, source); follow_symlinks = true)
++    end
++
+     # A depot in the launcher goes away with it.
+     mkpath(output)
+     samefile(depot, output) && return
+--- a/julia/private/rules_julia_common.jl
++++ b/julia/private/rules_julia_common.jl
+@@ -5,10 +5,10 @@
+ # time) plus a config file listing include paths and precompile depots
+ # relative to that tree.
+ 
+-const DEBUG = haskey(ENV, "RULES_JULIA_DEBUG")
++debugging() = haskey(ENV, "RULES_JULIA_DEBUG")
+ 
+ function debug(msg)
+-    if DEBUG
++    if debugging()
+         println(stderr, "[rules_julia] ", msg)
+     end
+ end
+--- a/julia/private/standalone.bzl
++++ b/julia/private/standalone.bzl
+@@ -236,7 +236,7 @@ def _julia_standalone_binary_impl(ctx):
+         ).format(binary.label))
+     package = julia_common.package_name(julia_info.entry)
+ 
+-    contents = _image_contents(ctx, [binary])
++    contents = _image_contents(ctx, [binary, ctx.attr._init_source])
+     archive = _emit_sysimage_object(ctx, contents = contents, toolchain_info = toolchain_info)
+     sysimage = _link_sysimage(ctx, archive = archive, toolchain_info = toolchain_info)
+ 
+@@ -392,6 +392,10 @@ julia_standalone_binary(
+             mandatory = True,
+             providers = [JuliaInfo],
+         ),
++        "_init_source": attr.label(
++            default = Label("//julia/private:RulesJuliaInitSource"),
++            providers = [JuliaInfo],
++        ),
+     } | _SYSIMAGE_ATTRS | julia_common.BINARY_ATTRS,
+     executable = True,
+     toolchains = _SYSIMAGE_TOOLCHAINS,
+--- a/julia/private/tests/entrypoint/BUILD.bazel
++++ b/julia/private/tests/entrypoint/BUILD.bazel
+@@ -5,7 +5,7 @@ julia_test(
+     srcs = ["manifest_tmpdir_test.jl"],
+     data = [
+         "//julia/private:entrypoint.jl",
+-        "//julia/private:rules_julia_common.jl",
++        "//julia/private:RulesJuliaInit",
+     ],
+     env = {"ENTRYPOINT": "$(rlocationpath //julia/private:entrypoint.jl)"},
+     deps = ["//julia/runfiles"],
+--- a/julia/private/tests/entrypoint/manifest_tmpdir_test.jl
++++ b/julia/private/tests/entrypoint/manifest_tmpdir_test.jl
+@@ -45,7 +45,7 @@ runfiles = ["_main/Foo.jl", "_main/main.jl"]
+     env["RUNFILES_MANIFEST_FILE"] = manifest
+     env["TEST_TMPDIR"] = tmp
+ 
+-    cmd = `$(Base.julia_cmd()) --code-coverage=user $entrypoint $config _main/main.jl --`
++    cmd = `$(Base.julia_cmd()) --code-coverage=user $entrypoint "" "" $config _main/main.jl --`
+     output = read(setenv(cmd, env), String)
+     @test strip(output) == "2"
+ 

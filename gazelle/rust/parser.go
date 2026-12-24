@@ -91,15 +91,15 @@ type walker struct {
 }
 
 func (w *walker) checkSyntax() error {
-	e, anc, ok := w.tree.root.findError(nil, tolerateError)
+	e, ancestors, ok := w.tree.root.findError(nil, tolerateError)
 	if !ok {
 		return nil
 	}
 	line, col := e.position()
-	return fmt.Errorf("rust: %s:%d:%d: %s", w.path, line, col, w.describe(e, anc))
+	return fmt.Errorf("rust: %s:%d:%d: %s", w.path, line, col, w.describe(e, ancestors))
 }
 
-func tolerateError(e syntaxNode, anc []syntaxNode) bool {
+func tolerateError(e syntaxNode, ancestors []syntaxNode) bool {
 	region, tolerated := e.unclosedItemTail()
 	if !tolerated {
 		if keywordOf(e) != "" {
@@ -107,7 +107,7 @@ func tolerateError(e syntaxNode, anc []syntaxNode) bool {
 		}
 		region = []syntaxNode{e}
 	}
-	for _, a := range slices.Backward(anc) {
+	for _, a := range slices.Backward(ancestors) {
 		switch a.kind() {
 		case "mod_item", "use_declaration", "extern_crate_declaration":
 			return false
@@ -139,10 +139,10 @@ func keywordOf(e syntaxNode) string {
 	return ""
 }
 
-func (w *walker) describe(e syntaxNode, anc []syntaxNode) string {
+func (w *walker) describe(e syntaxNode, ancestors []syntaxNode) string {
 	kw := keywordOf(e)
-	for i := len(anc) - 1; kw == "" && i >= 0; i-- {
-		switch anc[i].kind() {
+	for i := len(ancestors) - 1; kw == "" && i >= 0; i-- {
+		switch ancestors[i].kind() {
 		case "mod_item":
 			kw = "mod"
 		case "use_declaration":
@@ -153,7 +153,7 @@ func (w *walker) describe(e syntaxNode, anc []syntaxNode) string {
 	}
 	switch kw {
 	case "mod":
-		if !w.modHasName(e, anc) {
+		if !w.modHasName(e, ancestors) {
 			return "expected module name after `mod`"
 		}
 		return "expected `;` or `{` after `mod` declaration"
@@ -168,13 +168,13 @@ func (w *walker) describe(e syntaxNode, anc []syntaxNode) string {
 	return fmt.Sprintf("syntax error near %q", w.snippet(e))
 }
 
-func (w *walker) modHasName(e syntaxNode, anc []syntaxNode) bool {
+func (w *walker) modHasName(e syntaxNode, ancestors []syntaxNode) bool {
 	node := e
 	if !e.n.IsMissing() && e.kind() == "ERROR" {
 		toks := e.tokens()
 		return len(toks) > 1 && isIdentWord(toks[1])
 	}
-	for _, a := range slices.Backward(anc) {
+	for _, a := range slices.Backward(ancestors) {
 		if a.kind() == "mod_item" {
 			node = a
 			break

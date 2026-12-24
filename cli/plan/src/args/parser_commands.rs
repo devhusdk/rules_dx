@@ -723,11 +723,11 @@ fn worktree_rejects_bad_subcommands_and_arity() {
     assert_unsupported(&["worktree", "add", "a", "b"], "b");
     assert_unsupported(&["worktree", "list", "extra"], "extra");
     assert_unsupported(&["worktree", "list", "--", "--jobs=1"], "--");
-    let hook = ["worktree", "hook", "remvoe"];
+    let hook = ["worktree", "hook", "delete"];
     assert_usage(
         hook,
         parse(&strings(&hook)).expect_err("bad hook"),
-        &["\"remvoe\"", "create, remove, stop, guard, bazel"],
+        &["\"delete\"", "create, remove, stop, guard, bazel"],
     );
 }
 

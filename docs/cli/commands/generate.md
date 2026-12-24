@@ -192,7 +192,7 @@ dx.settings(generate_targets = ["//tools:update"])
 
 Some modules rules_dx depends on need a fix their newest release lacks. `dx generate --apply` and `dx init --apply` give your build the same patches rules_dx tests with. Without them Bazel fails to load rules_dx, for example with `unknown attribute 'target_settings' provided`. The commands do this:
 
-- They copy each patch into `third_party/rules_dx/`, next to a `BUILD.bazel` that exports it and a `.gitattributes` that keeps the patch bytes as they are.
+- They copy each patch into `third_party/rules_dx/`, next to a `BUILD.bazel` that exports it and a `.gitattributes`. That file keeps the patch bytes as they are and marks the directory as generated, so GitHub collapses it in pull request diffs. GitLab does so too when the repo has a `.gitlab-ci.yml`.
 - They write `third_party/rules_dx/rules_dx.MODULE.bazel` with one `single_version_override` per module your `MODULE.bazel` depends on. Each pins the module to the version rules_dx tests and applies the patches.
 - They add `include("//third_party/rules_dx:rules_dx.MODULE.bazel")` after the rules_dx `bazel_dep` in `MODULE.bazel`. When that `bazel_dep` has `dev_dependency = True`, the `include` gets it too, so Bazel skips it when another module depends on yours. If you add or remove `dev_dependency` later, the next `dx generate --apply` updates the `include`.
 - For `rules_go`, the included file also gives your root module a Go SDK at the version rules_dx tests, unless you download one yourself, and calls `ignore_shadowed_dependency_sdks()`. Bazel then registers one set of Go toolchains, not one per module that downloads an SDK.
@@ -211,6 +211,7 @@ dx owns `third_party/rules_dx/` and deletes any other file in it. To keep a modu
 Every dx command except `init`, `status` and `upgrade` first brings `.dx` in step with the `dx` tags in `MODULE.bazel`. It writes:
 
 - The `.dx/bazelrc` preset, with the languages of the tree and of the `dx.tools` tags.
+- `.dx/.gitattributes`, which marks both files dx writes in `.dx` as generated in the same way. Commit it with the preset.
 - The tool bases under `.cache/dx/config/`.
 
 Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`. dx keeps no files in `.dx/local`: if that directory holds anything, the sync fails before it changes a file. An outdated `dx` on your `PATH` may still write there, so install the current one, move out what you need and delete the directory.

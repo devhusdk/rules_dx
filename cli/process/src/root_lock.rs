@@ -285,7 +285,7 @@ pub fn tidy(
         }
         changed = true;
         if !keep {
-            fs::write(path, bytes).map_err(|error| RefreshError::Restore {
+            dx_atomic_fs::write_atomic(path, bytes).map_err(|error| RefreshError::Restore {
                 message: error.to_string(),
                 path: path.display().to_string(),
             })?;

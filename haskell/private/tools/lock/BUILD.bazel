@@ -25,6 +25,7 @@ lock_tool(
     },
     deps = [
         "//cli/archive:dx_archive",
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/families:dx_families",
         "//cli/lockfiles:dx_lockfiles",

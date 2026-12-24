@@ -240,7 +240,7 @@ dx worktree prune --apply
 ```
 
 The `.dx/bazelrc` preset of `dx init` limits Bazel's caches, and Bazel trims them
-once its server has idled for 2 minutes:
+once its server has idled for 10 seconds:
 
 - Repository cache downloads: 30 GB, and 30 days unused
   (`--experimental_repository_cache_gc_max_size`,

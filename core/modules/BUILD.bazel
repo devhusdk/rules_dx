@@ -466,6 +466,60 @@ diff_test(
     file2 = ":no_updaters_outside_update_all",
 )
 
+UPDATER_DIFFS = "attr(failure_message, 'bazel run', kind('diff_test rule', siblings(kind('write_source_file rule', deps(//core/modules:update_all)))))"
+
+UPDATED_FILES = "(kind('source file', labels(file2, {diffs})) except deps(labels(file1, {diffs}), 2))".format(diffs = UPDATER_DIFFS)
+
+CHECKED_FILES = "kind('source file', labels(data, attr(args, '--check', kind('.*_test rule', filter('^//gazelle/', siblings(deps(//:module_srcs)))))))"
+
+GENERATED_FILES = "({} + {} + labels(file1, //go/tests:gopls_current_test) + kind('source file', labels(data, //gazelle/php:builtins_test)))".format(UPDATED_FILES, CHECKED_FILES)
+
+GENERATED_FILES_SCOPE = [
+    ":update_all",
+    "//:module_srcs",
+    "//gazelle/php:builtins_test",
+    "//go/tests:gopls_current_test",
+    "//python/tests:update_stdlib_bytecode_tests",
+]
+
+genquery(
+    name = "generated_files",
+    testonly = True,
+    expression = GENERATED_FILES,
+    scope = GENERATED_FILES_SCOPE,
+)
+
+genquery(
+    name = "generated_neighbours",
+    testonly = True,
+    expression = "kind('source file', siblings({}))".format(GENERATED_FILES),
+    scope = GENERATED_FILES_SCOPE,
+)
+
+rust_test(
+    name = "generated_attributes_test",
+    size = "small",
+    srcs = ["generated_attributes_test.rs"],
+    crate_name = "generated_attributes_test",
+    crate_root = "generated_attributes_test.rs",
+    data = [
+        ":generated_files",
+        ":generated_neighbours",
+        "//:.gitattributes",
+    ],
+    env = {
+        "DX_GENERATED_FILES": "$(rootpath :generated_files)",
+        "DX_GENERATED_NEIGHBOURS": "$(rootpath :generated_neighbours)",
+        "DX_GITATTRIBUTES": "$(rootpath //:.gitattributes)",
+    },
+    deps = [
+        "//cli/adopt:dx_adopt",
+        "//cli/test_git:dx_test_git",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 write_source_files(
     name = "update_toolchains",
     check_that_out_file_exists = False,

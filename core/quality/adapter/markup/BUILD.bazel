@@ -49,13 +49,11 @@ rust_test(
     size = "small",
     crate = ":quality_parsers_markup",
     data = [
-        "//:biome.json",
         "//core/quality/artifacts:pins.json",
         "//core/quality/testdata:biome_cfg/biome.json",
     ],
     env = {
         "DX_BIOME_CFG_JSON": "$(rootpath //core/quality/testdata:biome_cfg/biome.json)",
-        "DX_BIOME_JSON": "$(rootpath //:biome.json)",
         "DX_PINS_JSON": "$(rootpath //core/quality/artifacts:pins.json)",
     },
     deps = all_crate_deps(

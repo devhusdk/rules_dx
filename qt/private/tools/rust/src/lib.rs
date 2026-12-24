@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use cxx as _;
 use cxx_qt as _;
 use std::fs;

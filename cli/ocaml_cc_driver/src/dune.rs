@@ -354,7 +354,8 @@ fn build_library(
         .and_then(|text| without_vendored_dirs(&text));
     let install = format!("@{package}/install");
     let args: Vec<&str> = if let Some(text) = vendored {
-        fs::write(&dune_file, text).map_err(|error| io("dune", &error))?;
+        dx_atomic_fs::write_scratch(&dune_file, text.as_bytes())
+            .map_err(|error| io("dune", &error))?;
         vec!["build", "--display=quiet", "-j", jobs, &install]
     } else {
         vec![

@@ -195,14 +195,14 @@ func TestParseScriptImportsVue(t *testing.T) {
 		{"regexEOF", "const re = /abc", nil},
 		{"twoScripts", "<script>\nimport a from './a.vue';\n</script>\n<script setup lang=\"ts\">\nimport b from './b.vue';\n</script>\n", []string{"a", "b"}},
 		{"setupOnly", "<template><div>x</div></template>\n<script setup>\nimport b from './b.vue';\n</script>\n", []string{"b"}},
-		{"unparseableSecondKeepsFirst", "<script>\nimport a from './a.vue';\n</script>\n<script setup>x", []string{"a"}},
+		{"unparsableSecondKeepsFirst", "<script>\nimport a from './a.vue';\n</script>\n<script setup>x", []string{"a"}},
 	}
 	for _, tc := range cases {
 		var content []byte
 		switch tc.name {
 		case "empty", "noScript", "emptyScript", "selfClosingScript",
 			"templateOnlyImport", "styleOnlyImport", "templateStyleInert",
-			"twoScripts", "setupOnly", "unparseableSecondKeepsFirst":
+			"twoScripts", "setupOnly", "unparsableSecondKeepsFirst":
 			content = []byte(tc.source)
 		default:
 			content = []byte(vueWrap(tc.source))
@@ -245,7 +245,7 @@ func TestParseScriptImportsSvelte(t *testing.T) {
 		{"moduleAndInstance", svelteWrapModule("import a from './mod.svelte';\n", "import b from './inst.svelte';\n"), []string{"inst", "mod"}},
 		{"moduleOnly", "<script context=\"module\">\nimport a from './mod.svelte';\n</script>\n<div>x</div>\n", []string{"mod"}},
 		{"duplicateAcrossBlocks", svelteWrapModule("import a from './same.svelte';\n", "import b from './same.svelte';\n"), []string{"same"}},
-		{"unparseableSecondKeepsFirst", "<script>\nimport a from './a.svelte';\n</script>\n<script>const x = 1;", []string{"a"}},
+		{"unparsableSecondKeepsFirst", "<script>\nimport a from './a.svelte';\n</script>\n<script>const x = 1;", []string{"a"}},
 		{"sideEffect", "import \"./hello.svelte\";\n", []string{"hello"}},
 		{"sideEffectSingle", "import './helper';\n", []string{"helper"}},
 		{"default", "import hello from \"./hello.svelte\";\n", []string{"hello"}},
@@ -342,7 +342,7 @@ func TestParseScriptImportsSvelte(t *testing.T) {
 		case "empty", "noScript", "emptyScript", "selfClosingScript",
 			"markupOnlyImport", "styleOnlyImport", "markupStyleInert",
 			"moduleAndInstance", "moduleOnly", "duplicateAcrossBlocks",
-			"unparseableSecondKeepsFirst":
+			"unparsableSecondKeepsFirst":
 			content = []byte(tc.source)
 		default:
 			content = []byte(svelteWrap(tc.source))

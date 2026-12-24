@@ -194,7 +194,7 @@ def native_config_unit_tests(name):
                 "native_config (vale): src must end in '.ini', got .vale.json",
             ),
             expect_equal(
-                "native_config_error rejects a mis-suffixed config",
+                "native_config_error rejects a config with the wrong suffix",
                 native_config_error("vale", ".vale.json", True, []),
                 "native_config (vale): src must end in '.ini', got .vale.json",
             ),

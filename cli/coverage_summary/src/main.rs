@@ -77,7 +77,7 @@ fn inputs(cli: &Cli) -> Inputs {
 fn write(cli: &Cli) -> io::Result<()> {
     let body = render(&inputs(cli));
     let comment = cli.runner_temp.join("coverage_comment.md");
-    fs::write(&comment, &body).map_err(|err| at(&comment, &err))?;
+    dx_atomic_fs::write_scratch(&comment, body.as_bytes()).map_err(|err| at(&comment, &err))?;
     fs::OpenOptions::new()
         .create(true)
         .append(true)

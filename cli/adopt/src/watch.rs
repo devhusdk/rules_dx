@@ -536,7 +536,9 @@ pub fn should_watch_path(relative: &Path) -> bool {
         .map(|component| component.as_os_str().to_string_lossy().into_owned())
         .collect();
     let root_ignored = names.first().is_some_and(|name| name.starts_with("bazel-"))
-        || relative == Path::new(state::PRESET)
+        || state::RENDERED
+            .iter()
+            .any(|file| relative == Path::new(file))
         || relative.starts_with(state::LOCAL_DIR);
     let probe = names.last().is_some_and(|name| {
         let lowered = name.to_lowercase();
@@ -1310,6 +1312,9 @@ mod tests {
         assert!(!should_watch_path(Path::new("tools/.git/index")));
         assert!(!should_watch_path(Path::new("bazel-out/x")));
         assert!(!should_watch_path(Path::new(".cache/dx/current")));
+        for file in state::RENDERED {
+            assert!(!should_watch_path(Path::new(file)), "{file}");
+        }
         assert!(should_watch_path(Path::new(".dx/config/ruff/extra.toml")));
     }
 

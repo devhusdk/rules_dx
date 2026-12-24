@@ -772,7 +772,8 @@ fn an_unchanged_pull_request_still_names_what_is_left_out() {
             &mut step,
         )
         .expect("publish");
-        assert_eq!(outcomes[0].result, Ok(result.to_owned()));
+        let last = outcomes.last().expect("an outcome");
+        assert_eq!(last.result, Ok(result.to_owned()));
         assert_eq!(fx.edited().len(), edits, "{result}");
         let (_, text) = fx.edited().pop().expect("edited");
         assert_eq!(
@@ -1116,18 +1117,17 @@ fn a_workflow_push_refusal_skips_the_group() {
 }
 
 #[test]
-fn each_update_is_reported_before_the_next_one_starts() {
+fn starts_failures_and_results_are_reported_when_they_happen() {
     let fx = fixture("[{\"number\":4,\"headRefName\":\"dx-update/npm\"}]");
     let events = RefCell::new(Vec::new());
     let report = |outcome: &Outcome| {
-        let ending = if outcome.result.is_ok() {
-            "done"
-        } else {
-            "failed"
+        let text = match outcome.result {
+            Ok(ref message) => message.split(' ').next().expect("a word").to_owned(),
+            Err(ref error) => error.message().to_owned(),
         };
         events
             .borrow_mut()
-            .push(format!("{ending} {}", outcome.branch));
+            .push(format!("{}: {text}", outcome.branch));
     };
     let rules = Rules {
         report: &report,
@@ -1135,44 +1135,42 @@ fn each_update_is_reported_before_the_next_one_starts() {
     };
     let mut apply = editing(fx.work.clone(), None);
     let mut step = |words: &[String]| {
-        let branch =
-            dx_test_git::git_ok(&fx.work, &fx.work, &["rev-parse", "--abbrev-ref", "HEAD"]);
-        let started = format!("start {}", branch.trim());
-        if !events.borrow().contains(&started) {
-            events.borrow_mut().push(started);
-        }
-        if branch.trim() == "dx-update/cargo" {
+        events.borrow_mut().push(words.join(" "));
+        if words.get(1).is_some_and(|word| word == "bazel:rules_php") {
             return Err(DxError::failure("half done"));
         }
         apply(words)
     };
-    let outcomes = publish(
+    let mut plans = plan(&bazel_items(), &[]);
+    plans.extend(two_plans().into_iter().take(1));
+    let _outcomes = publish(
         &fx.work,
         &fx.tools,
-        &two_plans(),
-        &Scope::new(vec!["cargo".into(), "github-actions".into(), "npm".into()]),
+        &plans,
+        &Scope::new(vec!["bazel".into(), "cargo".into(), "npm".into()]),
         &rules,
         &[],
         &mut step,
     )
     .expect("publish");
-    let seen = events.borrow();
-    assert_eq!(seen[0], "done dx-update/npm", "{seen:?}");
-    for branch in ["dx-update/cargo", "dx-update/github-actions"] {
-        let start = seen
-            .iter()
-            .position(|event| *event == format!("start {branch}"))
-            .expect("started");
-        assert!(
-            seen[start + 1].ends_with(branch) && !seen[start + 1].starts_with("start"),
-            "{seen:?}"
-        );
-    }
-    let told = seen
-        .iter()
-        .filter(|event| !event.starts_with("start"))
-        .count();
-    assert_eq!(told, outcomes.len(), "{seen:?}");
+    let seen = events.into_inner();
+    let at = |event: &str| {
+        seen.iter()
+            .position(|other| other == event)
+            .unwrap_or_else(|| panic!("no {event} in {seen:?}"))
+    };
+    assert_eq!(at("dx-update/npm: closed"), 0, "{seen:?}");
+    let start = at("dx-update/bazel: started");
+    let failed = at("dx-update/bazel: bazel:rules_php 0.1.0 -> 0.2.0 was not applied: half done");
+    let step_failed = at("update bazel:rules_php 0.2.0 --apply");
+    let opened = at("dx-update/bazel: opened");
+    assert!(start < step_failed, "{seen:?}");
+    assert_eq!(failed, step_failed + 1, "{seen:?}");
+    assert!(failed < opened, "{seen:?}");
+    let next = at("dx-update/cargo: started");
+    let next_end = at("dx-update/cargo: opened");
+    assert!(next < next_end, "{seen:?}");
+    assert!(opened < next || next_end < start, "{seen:?}");
 }
 
 #[test]

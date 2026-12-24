@@ -10,9 +10,12 @@ fi
 case "${RUNNER_OS}/${RUNNER_ARCH:-}" in
   macOS/ARM64) spawn_pct=20 cap_mb=4096 ;;
   macOS/*) spawn_pct=25 cap_mb=$(( total_mb * 3 / 4 )) ;;
-  Linux/*) spawn_pct=33 cap_mb=$(( total_mb / 2 )) worker_min_mb=512 ;;
+  Linux/*) spawn_pct=33 cap_mb=$(( total_mb / 2 )) ;;
   *) spawn_pct=33 cap_mb=$(( total_mb * 3 / 4 )) ;;
 esac
+if [[ "${DX_CAP_WORKERS:-false}" == true ]]; then
+  worker_min_mb=512
+fi
 spawn_mb=$(( total_mb * spawn_pct / 100 ))
 heap_mb=$(( total_mb - spawn_mb - reserve_mb - worker_min_mb ))
 if (( heap_mb > cap_mb )); then
@@ -29,6 +32,8 @@ echo "${RUNNER_OS} ${RUNNER_ARCH:-}: ${total_mb} MB RAM, ${spawn_mb} MB for loca
   fi
   if [[ "${RUNNER_OS}" == Linux ]]; then
     echo "startup --host_jvm_args=-XX:+UseParallelGC"
+  fi
+  if [[ "${DX_CAP_WORKERS:-false}" == true ]]; then
     echo "build --experimental_total_worker_memory_limit_mb=${worker_mb}"
   fi
   echo "common --local_resources=memory=${spawn_mb}"

@@ -5,7 +5,7 @@ use crate::test_env::Released;
 use crate::test_env::{Content, HUBS, TestEnv, UNUSABLE_MANIFESTS};
 use crate::update_outdated::tests::DirFetch;
 use crate::update_pr::Advisories;
-use crate::update_pr::pull_request::BaseCheck;
+use crate::update_pr::pull_request::Progress;
 use crate::update_pr::pull_request::apply_updates;
 use crate::update_pr::report::report_end;
 use crate::update_pr::run;
@@ -421,7 +421,7 @@ fn a_module_bump_refreshes_its_lock_and_the_generated_files_before_the_check() {
             &groups[0],
             &PatchDrops::default(),
             &mut step,
-            (&mut BaseCheck::default(), &mut Vec::new()),
+            &mut Progress::new(&|_| {}),
         );
         assert_eq!(applied, Ok(groups[0].clone()));
         seen
@@ -507,7 +507,7 @@ fn a_patched_module_drops_its_released_patches_before_the_other_steps() {
         &groups[0],
         &drops,
         &mut step,
-        (&mut BaseCheck::default(), &mut Vec::new()),
+        &mut Progress::new(&|_| {}),
     );
     assert_eq!(applied, Ok(groups[0].clone()));
     assert_eq!(seen, ["update bazel:m 1.1.0 --apply", "check"]);

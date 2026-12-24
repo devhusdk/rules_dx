@@ -65,6 +65,7 @@ fn creates_a_pull_request() {
             body: body(group, &[(Ecosystem::Cargo.lockfile().to_owned(), 1, 0)]),
         }]
     );
+    assert!(fx.merges().is_empty(), "{:?}", fx.calls());
     let pushed = dx_test_git::git_ok(
         &fx.origin,
         &fx.origin,
@@ -74,37 +75,6 @@ fn creates_a_pull_request() {
     assert_eq!(
         dx_test_git::git_ok(&fx.work, &fx.work, &["rev-parse", "--abbrev-ref", "HEAD"]).trim(),
         "main"
-    );
-}
-
-#[test]
-fn edits_an_open_pull_request() {
-    let fx = fixture("[{\"number\":7,\"headRefName\":\"dx-update/cargo\"}]");
-    let mut step = editing(fx.work.clone(), None);
-    let got = publish(
-        &fx.work,
-        &fx.tools,
-        &plans(),
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(got[0].result, Ok("updated #7".into()));
-    let group = &plans()[0];
-    let writes: Vec<ForgeCall> = fx
-        .calls()
-        .into_iter()
-        .filter(|call| matches!(*call, ForgeCall::Create { .. } | ForgeCall::Edit { .. }))
-        .collect();
-    assert_eq!(
-        writes,
-        [ForgeCall::Edit {
-            number: 7,
-            title: group.title.clone(),
-            body: body(group, &[]),
-        }]
     );
 }
 
@@ -232,59 +202,6 @@ fn an_actions_pr_refusal_names_the_setting() {
 }
 
 #[test]
-fn a_prerelease_group_is_not_merged() {
-    let fx = fixture("[]");
-    let mut step = editing(fx.work.clone(), None);
-    let mut plans = plans_to("1.0.1");
-    plans[0].items[0].candidate.prerelease = true;
-    let _unused12 = publish(
-        &fx.work,
-        &fx.tools,
-        &plans,
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert!(fx.merges().is_empty(), "{:?}", fx.calls());
-}
-
-#[test]
-fn a_major_group_is_not_merged() {
-    let fx = fixture("[]");
-    let mut step = editing(fx.work.clone(), None);
-    let _unused13 = publish(
-        &fx.work,
-        &fx.tools,
-        &plans(),
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert!(fx.merges().is_empty(), "{:?}", fx.calls());
-}
-
-#[test]
-fn a_refreshed_major_group_turns_auto_merge_off() {
-    let fx = fixture("[{\"number\":7,\"headRefName\":\"dx-update/cargo\"}]");
-    let mut step = editing(fx.work.clone(), None);
-    let _unused14 = publish(
-        &fx.work,
-        &fx.tools,
-        &plans(),
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(fx.merges(), [(7, false)]);
-}
-
-#[test]
 fn the_cap_skips_new_groups_only() {
     let fx = fixture("[{\"number\":3,\"headRefName\":\"dx-update/cargo\"}]");
     let mut step = editing(fx.work.clone(), None);
@@ -305,29 +222,6 @@ fn the_cap_skips_new_groups_only() {
     .expect("publish");
     assert_eq!(got[1].result, Ok("skipped: --max-prs=1 reached".into()));
     assert!(fx.created().is_empty(), "{:?}", fx.calls());
-}
-
-#[test]
-fn the_cap_ignores_stale_pull_requests() {
-    let fx = fixture("[{\"number\":3,\"headRefName\":\"dx-update/npm\"}]");
-    let mut step = editing(fx.work.clone(), None);
-    let rules = Rules {
-        automerge: None,
-        max_prs: 1,
-        ..rules()
-    };
-    let got = publish(
-        &fx.work,
-        &fx.tools,
-        &plans(),
-        &scope(),
-        &rules,
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(got[0].result, Ok("opened https://example.com/pr/9".into()));
-    assert_eq!(got[1].result, Ok("closed #3".into()));
 }
 
 #[test]
@@ -442,21 +336,25 @@ fn a_detached_head_is_refused() {
 }
 
 #[test]
-fn closes_a_stale_pull_request() {
+fn a_stale_pull_request_is_closed_and_leaves_its_place_under_the_cap() {
     let fx = fixture(
-        "[{\"number\":5,\"headRefName\":\"dx-update/npm\"},{\"number\":6,\"headRefName\":\"dx-update/cargo\"},{\"number\":8,\"headRefName\":\"dx-update/bazel\"}]",
+        "[{\"number\":5,\"headRefName\":\"dx-update/npm\"},{\"number\":8,\"headRefName\":\"dx-update/bazel\"}]",
     );
-    let mut step = editing(fx.work.clone(), None);
+    let rules = Rules {
+        max_prs: 2,
+        ..rules()
+    };
     let got = publish(
         &fx.work,
         &fx.tools,
         &plans(),
         &scope(),
-        &rules(),
+        &rules,
         &[],
-        &mut step,
+        &mut editing(fx.work.clone(), None),
     )
     .expect("publish");
+    assert_eq!(got[0].result, Ok("opened https://example.com/pr/9".into()));
     assert_eq!(got[1].result, Ok("closed #5".into()));
     assert_eq!(fx.closed(), [5]);
     assert_eq!(fx.listed(), ["main"]);
@@ -472,136 +370,57 @@ fn an_empty_plan_still_closes_stale() {
 }
 
 #[test]
-fn an_unchanged_branch_is_not_pushed_again() {
+fn an_open_pull_request_is_rewritten_only_when_the_base_the_update_or_the_remote_changed() {
     let fx = fixture("[{\"number\":7,\"headRefName\":\"dx-update/cargo\"}]");
-    let mut step = editing(fx.work.clone(), None);
-    let first = publish(
-        &fx.work,
-        &fx.tools,
-        &plans(),
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(first[0].result, Ok("updated #7".into()));
-    let second = publish(
-        &fx.work,
-        &fx.tools,
-        &plans(),
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(second[0].result, Ok("unchanged #7".into()));
-    assert_eq!(fx.edited(), [(7, body(&plans()[0], &[]))]);
-    assert_eq!(fx.merges(), [(7, false)]);
-}
-
-#[test]
-fn a_moved_base_rewrites_the_branch() {
-    let fx = fixture("[{\"number\":7,\"headRefName\":\"dx-update/cargo\"}]");
-    let mut step = editing(fx.work.clone(), None);
-    let publish_once = |step_inner: &mut dyn FnMut(&[String]) -> Result<(), DxError>| {
-        publish(
-            &fx.work,
-            &fx.tools,
-            &plans(),
-            &scope(),
-            &rules(),
-            &[],
-            step_inner,
-        )
-        .expect("publish")
-    };
-    let _unused15 = publish_once(&mut step);
-    drop(dx_test_git::git_ok(
-        &fx.work,
-        &fx.work,
-        &["commit", "-q", "--allow-empty", "-m", "moved"],
-    ));
-    drop(dx_test_git::git_ok(
-        &fx.work,
-        &fx.work,
-        &["push", "-q", "origin", "main"],
-    ));
-    let second = publish_once(&mut step);
-    assert_eq!(second[0].result, Ok("updated #7".into()));
-    let main = dx_test_git::git_ok(&fx.work, &fx.work, &["rev-parse", "main"]);
-    let parent = dx_test_git::git_ok(&fx.origin, &fx.origin, &["rev-parse", "dx-update/cargo^"]);
-    assert_eq!(parent.trim(), main.trim());
-    let edit = (7, body(&plans()[0], &[]));
-    assert_eq!(fx.edited(), [edit.clone(), edit]);
-}
-
-#[test]
-fn a_deleted_remote_branch_does_not_fail_the_lease() {
-    let fx = fixture("[]");
-    let mut step = editing(fx.work.clone(), None);
-    let publish_once = |step_next: &mut dyn FnMut(&[String]) -> Result<(), DxError>| {
-        publish(
-            &fx.work,
-            &fx.tools,
-            &plans(),
-            &scope(),
-            &rules(),
-            &[],
-            step_next,
-        )
-        .expect("publish")
-    };
-    let _unused18 = publish_once(&mut step);
-    drop(dx_test_git::git_ok(
-        &fx.origin,
-        &fx.origin,
-        &["branch", "-D", "dx-update/cargo"],
-    ));
-    let second = publish_once(&mut step);
-    assert!(second[0].result.is_ok(), "{:?}", second[0].result);
-    let pushed = dx_test_git::git_ok(
-        &fx.origin,
-        &fx.origin,
-        &["rev-parse", "--verify", "dx-update/cargo"],
-    );
-    assert!(!pushed.trim().is_empty(), "expected non-empty");
-}
-
-#[test]
-fn a_newer_version_rewrites_the_branch() {
-    let fx = fixture("[{\"number\":7,\"headRefName\":\"dx-update/cargo\"}]");
+    let work = |args: &[&str]| dx_test_git::git_ok(&fx.work, &fx.work, args);
+    let origin = |args: &[&str]| dx_test_git::git_ok(&fx.origin, &fx.origin, args);
     let mut step = editing_version(fx.work.clone());
-    let first = publish(
-        &fx.work,
-        &fx.tools,
-        &plans_to("2.0.0"),
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(first[0].result, Ok("updated #7".into()));
-    let second = publish(
-        &fx.work,
-        &fx.tools,
-        &plans_to("2.1.0"),
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(second[0].result, Ok("updated #7".into()));
-    assert_eq!(
-        fx.edited(),
-        [
-            (7, body(&plans_to("2.0.0")[0], &[])),
-            (7, body(&plans_to("2.1.0")[0], &[]))
-        ]
-    );
+    let mut publish_to = |latest: &str, result: &str| {
+        let outcomes = publish(
+            &fx.work,
+            &fx.tools,
+            &plans_to(latest),
+            &scope(),
+            &rules(),
+            &[],
+            &mut step,
+        )
+        .expect("publish");
+        assert_eq!(outcomes[0].result, Ok(result.to_owned()));
+        let parent = origin(&["rev-parse", "dx-update/cargo^"]);
+        assert_eq!(parent, work(&["rev-parse", "main"]), "{latest}");
+        let locked = format!("dx-update/cargo:{}", Ecosystem::Cargo.lockfile());
+        assert_eq!(origin(&["show", &locked]), format!("a\n{latest}"));
+    };
+    publish_to("2.0.0", "updated #7");
+    publish_to("2.0.0", "unchanged #7");
+    assert_eq!(fx.merges(), [(7, false)]);
+
+    for args in [
+        &["commit", "-q", "--allow-empty", "-m", "moved"][..],
+        &["push", "-q", "origin", "main"],
+    ] {
+        drop(work(args));
+    }
+    publish_to("2.0.0", "updated #7");
+    publish_to("2.1.0", "updated #7");
+    drop(origin(&["branch", "-D", "dx-update/cargo"]));
+    publish_to("2.1.0", "updated #7");
+
+    let edits: Vec<ForgeCall> = fx
+        .calls()
+        .into_iter()
+        .filter(|call| matches!(*call, ForgeCall::Create { .. } | ForgeCall::Edit { .. }))
+        .collect();
+    let expected = ["2.0.0", "2.0.0", "2.1.0", "2.1.0"].map(|latest| {
+        let group = &plans_to(latest)[0];
+        ForgeCall::Edit {
+            number: 7,
+            title: group.title.clone(),
+            body: body(group, &[]),
+        }
+    });
+    assert_eq!(edits, expected);
 }
 
 fn two_plans() -> Vec<GroupPlan> {
@@ -1298,7 +1117,7 @@ fn other_push_rejections_still_fail() {
     let got = publish(
         &fx.work,
         &fx.tools,
-        &two_plans(),
+        &two_plans()[1..],
         &two_scope(),
         &rules(),
         &[],

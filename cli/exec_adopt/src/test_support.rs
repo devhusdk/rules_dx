@@ -197,6 +197,7 @@ pub(crate) fn env<'a>(
     out: &'a mut dyn Write,
     err: &'a mut dyn Write,
 ) -> AdoptEnv<'a> {
+    dx_atomic_fs::skip_flushes();
     AdoptEnv {
         workspace: root,
         runner: &NoRunner,

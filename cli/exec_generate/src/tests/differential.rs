@@ -4,7 +4,11 @@ use dx_testing::Seeded;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-const STEPS: usize = 30;
+const SEEDS: usize = 3;
+const EDIT_KINDS: usize = 24;
+
+// Why: these edits undo themselves or build on their first change, so their second time is a case of its own.
+const TWICE: &[usize] = &[0, 7, 8, 17, 18, 19, 21];
 
 struct RealGazelle {
     gazelle: PathBuf,
@@ -78,6 +82,7 @@ enum Expect {
 
 struct World {
     base_linked: bool,
+    deck: Vec<usize>,
     harness: Harness,
     outside: dx_test_scratch::TempDir,
     rng: Seeded,
@@ -86,7 +91,7 @@ struct World {
 }
 
 impl World {
-    fn new(seed: u64) -> Self {
+    fn new(seed: usize) -> Self {
         let harness = Harness::new(&format!("generate-differential-{seed}"));
         let outside = dx_test_scratch::tempdir("dx-generate-differential-outside-");
         let root = outside.path();
@@ -139,11 +144,13 @@ impl World {
             vars: RefCell::new(BTreeMap::new()),
             workspace,
         };
+        let mut rng = Seeded::new(u64::try_from(seed).expect("seed"));
         let world = Self {
             base_linked: false,
+            deck: deck(seed, &mut rng),
             harness,
             outside,
-            rng: Seeded::new(seed),
+            rng,
             runner,
             serial: 0,
         };
@@ -233,17 +240,17 @@ impl World {
         );
     }
 
-    fn edit(&mut self) -> (String, Expect) {
+    fn edit(&mut self) -> Option<(String, Expect)> {
         let link = self.workspace().join("py/bazel-out");
         if self.base_linked {
             fs::remove_file(&link)
                 .or_else(|_| fs::remove_dir(&link))
                 .expect("unlink the output base");
             self.base_linked = false;
-            return ("unlink py/bazel-out".to_owned(), Expect::Miss);
+            return Some(("unlink py/bazel-out".to_owned(), Expect::Miss));
         }
         let python = self.files("py", ".py");
-        match self.rng.below(24) {
+        let edit = match self.deck.pop()? {
             0 => {
                 let modules: Vec<String> = python
                     .iter()
@@ -452,8 +459,21 @@ impl World {
                 )
             }
             _ => ("nothing".to_owned(), Expect::Hit),
-        }
+        };
+        Some(edit)
     }
+}
+
+fn deck(seed: usize, rng: &mut Seeded) -> Vec<usize> {
+    let mut left: Vec<usize> = (0..EDIT_KINDS)
+        .chain(TWICE.iter().copied())
+        .filter(|kind| kind % SEEDS == seed % SEEDS)
+        .collect();
+    let mut deck = Vec::with_capacity(left.len());
+    while !left.is_empty() {
+        deck.push(left.swap_remove(rng.below(left.len())));
+    }
+    deck
 }
 
 fn put(root: &Path, rel: &str, text: &str) {
@@ -497,12 +517,13 @@ fn changed(before: &BTreeMap<String, String>, after: &BTreeMap<String, String>) 
         .collect()
 }
 
-fn differential(seed: u64) {
+fn differential(seed: usize) {
     let mut world = World::new(seed);
     let mut clean = false;
     let mut hits = 0usize;
-    for step in 0..STEPS {
-        let (edit, expect) = world.edit();
+    let mut step = 0usize;
+    while let Some((edit, expect)) = world.edit() {
+        step += 1;
         let unkeyed = world.base_linked;
         let label = format!("seed {seed} step {step} ({edit})");
         let before = (tree(world.workspace()), tree(world.outside.path()));

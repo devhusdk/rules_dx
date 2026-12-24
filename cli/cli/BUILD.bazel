@@ -396,6 +396,7 @@ rust_library(
     crate_root = "testing/lib.rs",
     deps = [
         "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
         "//cli/bep/testing:dx_bep_testing",
         "//cli/codegen:dx_codegen",

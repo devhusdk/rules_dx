@@ -9,7 +9,7 @@ Why: Every program compiled the start-up code of its entrypoint before its main 
  
  exports_files([
      "artifact.jl",
-@@ -21,6 +22,18 @@ filegroup(
+@@ -21,6 +22,30 @@ filegroup(
      srcs = ["entrypoint.jl"],
  )
  
@@ -22,6 +22,18 @@ Why: Every program compiled the start-up code of its entrypoint before its main 
 +    ],
 +    cpu_target = "generic",
 +    sources_in_depot = True,
++    visibility = ["//visibility:public"],
++)
++
++# The same package for system images, which compile it themselves.
++julia_library(
++    name = "RulesJuliaInitSource",
++    srcs = [
++        "RulesJuliaInit.jl",
++        "rules_julia_common.jl",
++    ],
++    entry = "RulesJuliaInit.jl",
++    precompile = False,
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -716,11 +728,10 @@ Why: Every program compiled the start-up code of its entrypoint before its main 
              allow_files = [".jl"],
 --- a/julia/private/julia_common.bzl
 +++ b/julia/private/julia_common.bzl
-@@ -407,6 +407,11 @@ def _create_julia_wrapper(ctx, main_file, config, toolchain_info, sysimage = Non
+@@ -407,6 +407,10 @@ def _create_julia_wrapper(ctx, main_file, config, toolchain_info, sysimage = Non
      main_rloc = _rlocationpath(main_file, ctx.workspace_name)
      sysimage_rloc = _rlocationpath(sysimage, ctx.workspace_name) if sysimage else ""
  
-+    # A custom system image rejects caches built against the stock image.
 +    init = ctx.attr._init[JuliaInfo]
 +    init_depots = [] if sysimage else init.depots.to_list()
 +    init_depot = _rlocationpath(init_depots[0], ctx.workspace_name) if init_depots else ""
@@ -728,7 +739,7 @@ Why: Every program compiled the start-up code of its entrypoint before its main 
      # Tests only use caches that exist (`existing`, Julia 1.11+); older
      # versions have no such mode and evaluate from source.
      test_compiled_modules = "existing" if _version_gte(toolchain_info.version, "1.11.0") else "no"
-@@ -423,6 +428,8 @@ def _create_julia_wrapper(ctx, main_file, config, toolchain_info, sysimage = Non
+@@ -423,6 +427,8 @@ def _create_julia_wrapper(ctx, main_file, config, toolchain_info, sysimage = Non
          substitutions = {
              "{config}": config_rloc,
              "{entrypoint}": entrypoint_rloc,
@@ -737,24 +748,31 @@ Why: Every program compiled the start-up code of its entrypoint before its main 
              "{interpreter}": julia_rloc,
              "{julia_flags}": julia_flags_str,
              "{main}": main_rloc,
-@@ -506,7 +513,7 @@ def _create_julia_binary_impl(
+@@ -506,10 +512,14 @@ def _create_julia_binary_impl(
  
      wrapper = _create_julia_wrapper(ctx, main_file, config, toolchain_info, sysimage, julia_flags)
  
 -    extra_runfiles = [config, ctx.file._entrypoint, ctx.file._rules_julia_common]
 +    extra_runfiles = [config, ctx.file._entrypoint]
++    init_runfiles = ctx.attr._init[JuliaInfo].runfiles
      if sysimage:
          extra_runfiles.append(sysimage)
  
-@@ -528,6 +535,7 @@ def _create_julia_binary_impl(
++        # A custom system image rejects caches built against the stock image.
++        init_runfiles = ctx.runfiles(files = ctx.files._init)
++
+     return [
+         JuliaInfo(
+             srcs = depset(srcs),
+@@ -528,6 +538,7 @@ def _create_julia_binary_impl(
                  files = extra_runfiles,
                  transitive_files = toolchain_info.all_files,
              ).merge_all([
-+                ctx.attr._init[JuliaInfo].runfiles,
++                init_runfiles,
                  runfiles,
              ]),
          ),
-@@ -639,7 +647,7 @@ def _run_driver(
+@@ -639,7 +650,7 @@ def _run_driver(
          **kwargs
      )
  
@@ -763,7 +781,7 @@ Why: Every program compiled the start-up code of its entrypoint before its main 
      """Precompile a Julia package into a depot directory.
  
      Args:
-@@ -654,6 +662,7 @@ def _precompile(ctx, *, name, includes, runfiles, dep_depots, toolchain_info, ex
+@@ -654,6 +665,7 @@ def _precompile(ctx, *, name, includes, runfiles, dep_depots, toolchain_info, ex
          artifact_depots (depset[str]): Artifact depots of dependencies.
          cpu_target (str): The CPU targets of the package image, or None for the
              toolchain's.
@@ -771,7 +789,7 @@ Why: Every program compiled the start-up code of its entrypoint before its main 
  
      Returns:
          File: The depot directory containing the package's compile cache.
-@@ -672,6 +681,7 @@ def _precompile(ctx, *, name, includes, runfiles, dep_depots, toolchain_info, ex
+@@ -672,6 +684,7 @@ def _precompile(ctx, *, name, includes, runfiles, dep_depots, toolchain_info, ex
      args.add("--config", config)
      args.add_all("--depot", [depot], expand_directories = False)
      args.add("--package", name)
@@ -779,7 +797,7 @@ Why: Every program compiled the start-up code of its entrypoint before its main 
  
      # A parameter file, because Bazel maps the paths in it as it does those of
      # the command line.
-@@ -715,6 +725,10 @@ BINARY_ATTRS = dicts.add(DRIVER_ATTRS, {
+@@ -715,6 +728,10 @@ BINARY_ATTRS = dicts.add(DRIVER_ATTRS, {
          default = Label("//julia/private:entrypoint.jl"),
          allow_single_file = True,
      ),
@@ -848,7 +866,40 @@ Why: Every program compiled the start-up code of its entrypoint before its main 
      package = julia_common.package_name(julia_info.entry)
  
 -    contents = _image_contents(ctx, [binary])
-+    contents = _image_contents(ctx, [binary, ctx.attr._init])
++    contents = _image_contents(ctx, [binary, ctx.attr._init_source])
      archive = _emit_sysimage_object(ctx, contents = contents, toolchain_info = toolchain_info)
      sysimage = _link_sysimage(ctx, archive = archive, toolchain_info = toolchain_info)
+ 
+@@ -392,6 +392,10 @@ julia_standalone_binary(
+             mandatory = True,
+             providers = [JuliaInfo],
+         ),
++        "_init_source": attr.label(
++            default = Label("//julia/private:RulesJuliaInitSource"),
++            providers = [JuliaInfo],
++        ),
+     } | _SYSIMAGE_ATTRS | julia_common.BINARY_ATTRS,
+     executable = True,
+     toolchains = _SYSIMAGE_TOOLCHAINS,
+--- a/julia/private/tests/entrypoint/BUILD.bazel
++++ b/julia/private/tests/entrypoint/BUILD.bazel
+@@ -5,7 +5,7 @@ julia_test(
+     srcs = ["manifest_tmpdir_test.jl"],
+     data = [
+         "//julia/private:entrypoint.jl",
+-        "//julia/private:rules_julia_common.jl",
++        "//julia/private:RulesJuliaInit",
+     ],
+     env = {"ENTRYPOINT": "$(rlocationpath //julia/private:entrypoint.jl)"},
+     deps = ["//julia/runfiles"],
+--- a/julia/private/tests/entrypoint/manifest_tmpdir_test.jl
++++ b/julia/private/tests/entrypoint/manifest_tmpdir_test.jl
+@@ -45,7 +45,7 @@ runfiles = ["_main/Foo.jl", "_main/main.jl"]
+     env["RUNFILES_MANIFEST_FILE"] = manifest
+     env["TEST_TMPDIR"] = tmp
+ 
+-    cmd = `$(Base.julia_cmd()) --code-coverage=user $entrypoint $config _main/main.jl --`
++    cmd = `$(Base.julia_cmd()) --code-coverage=user $entrypoint "" "" $config _main/main.jl --`
+     output = read(setenv(cmd, env), String)
+     @test strip(output) == "2"
  

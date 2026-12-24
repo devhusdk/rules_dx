@@ -307,6 +307,8 @@ real_source_target(
         "//core/quality/testdata/dotnet_owned:BUILD.bazel",
         "//core/quality/testdata/elixirc:BUILD.bazel",
         "//core/quality/testdata/erlc:BUILD.bazel",
+        "//core/quality/testdata/eslint_packages:BUILD.bazel",
+        "//core/quality/testdata/eslint_packages/sub:BUILD.bazel",
         "//core/quality/testdata/eslint_typed_owned/app:BUILD.bazel",
         "//core/quality/testdata/eslint_typed_owned/dep:BUILD.bazel",
         "//core/quality/testdata/fsharp_owned:BUILD.bazel",

@@ -1,0 +1,7 @@
+{
+	"private": true,
+	"type": "module",
+	"devDependencies": {
+		"@acme/eslint-plugin": "1.0.0"
+	}
+}

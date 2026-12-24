@@ -145,7 +145,7 @@ func extendsSyncState(c *config.Config, refs []common.ImportRef, seen map[string
 			return true, nil
 		}
 		file := ref.Root + ref.ModuleExt
-		if seen[file] || !slices.Contains(eslintConfigs, path.Base(file)) {
+		if ref.ModuleExt == "" || seen[file] {
 			continue
 		}
 		seen[file] = true
@@ -202,10 +202,12 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	plans := common.ReadJSSources(args, naming, sources, rep)
-	// Why: git ignores the base that `dx sync` writes, so no target can provide it to a config that extends it.
+	// Why: git ignores the base that `dx sync` writes, so no target can provide it to a config or a helper that extends it.
 	plans = slices.DeleteFunc(plans, func(p common.JSSource) bool {
 		if !slices.Contains(eslintConfigs, p.Src) {
-			return false
+			return slices.ContainsFunc(p.Refs, func(ref common.ImportRef) bool {
+				return ref.Relative && strings.HasPrefix(ref.Root, syncState)
+			})
 		}
 		extends, readErr := extendsSyncState(args.Config, p.Refs, map[string]bool{})
 		if readErr != nil {

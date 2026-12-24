@@ -15,6 +15,18 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
+exports_files(
+    ["eslint_packages.json"],
+    visibility = ["//core/quality/workspace_repo_test:__pkg__"],
+)
+
+javascript_library(
+    name = "eslint_mjs",
+    srcs = ["eslint.mjs"],
+    data = ["eslint_packages.json"],
+    visibility = ["//javascript/tests:__pkg__"],
+)
+
 javascript_library(
     name = "graphql_eslint_mjs",
     srcs = ["graphql_eslint.mjs"],
@@ -53,7 +65,10 @@ js_library(
 
 js_binary(
     name = "eslint_generated",
-    data = [":eslint_packages"],
+    data = [
+        "eslint_packages.json",
+        ":eslint_packages",
+    ],
     entry_point = "eslint.mjs",
 )
 

@@ -24,7 +24,7 @@ Commit `.dx/bazelrc` too. It lists your config files, so Bazel uses the same one
 - To go back, delete the file and run dx.
 - When you already have a config for the tool, such as `.ruff.toml` or `biome.jsonc`, dx writes none.
 - dx warns about an ESLint config that `dx check` cannot read, such as `eslint.config.ts` or `.eslintrc.json`, and writes none next to it. Move its rules to `eslint.config.mjs`.
-- `dx sync` installs the plugins of the shipped ESLint config in `.cache/dx/config/eslint/node_modules`. In your own config, import the plugins you add from your own packages.
+- `dx sync` installs the plugins of the shipped ESLint config in `.cache/dx/config/eslint/node_modules`. To add a plugin to your own config, add it to `package.json`, update `pnpm-lock.yaml`, run `dx generate` and import it by name. `dx check` then runs it at the version in your lockfile. For the packages that the shipped config imports, `dx check` always uses its own versions.
 - After a fresh clone, run dx once so that plain tools and your editor find the config. Bazel needs no dx run.
 - Plain ruff and your editor take the Python version from `requires-python` in `pyproject.toml`. `dx check` does not. Set `target-version` in `ruff.toml` to use one version everywhere.
 - A service that never runs dx, such as a review bot, cannot read a committed file that extends `.cache/dx/config/`.

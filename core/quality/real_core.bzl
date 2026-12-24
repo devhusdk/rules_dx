@@ -809,6 +809,10 @@ def _is_same_file(f, other):
         return True
     return f.is_source and other.is_source and native_config_scratch_rel(f.short_path) == native_config_scratch_rel(other.short_path)
 
+def _applies(folders, paths):
+    """Returns whether a checked path is below one of the folders; "" holds every path."""
+    return any([not folder or path.startswith(folder + "/") for folder in folders for path in paths])
+
 def _config_files(tool, hint, known, what):
     """Returns where a bound config is staged and the (path, File) pairs of its closure, none at a path of another File in known."""
     source_rel = native_config_scratch_rel(hint.config.short_path)
@@ -818,7 +822,7 @@ def _config_files(tool, hint, known, what):
     nested = [
         entry.file
         for entry in hint.nested
-        if [folder for folder in entry.folders if [path for path in known[0] if path.startswith(folder + "/")]]
+        if _applies(entry.folders, known[0])
     ]
     closure = {}
     for f in sorted(hint.closure.to_list() + nested, key = lambda f: f.short_path):
@@ -1020,6 +1024,13 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             (config_rel, config_files) = _config_files(tool, configs_by_tool[tool], [checked, sibling_pairs, resolve_pairs], what)
             tool_files.extend(config_files)
             inputs.extend([f for (_, f) in config_files])
+            packages = [entry for entry in configs_by_tool[tool].packages if _applies(entry.folders, checked)]
+            staged_inputs.extend([entry.files for entry in packages])
+            if packages:
+                tool_env_entries.setdefault(tool, []).extend([
+                    real_request_tool_env("DX_CONFIG_PACKAGE", _ref(refs, packages[0].link)),
+                    real_request_tool_env("DX_CONFIG_PACKAGE_PATH", packages[0].link.short_path),
+                ])
         if found != None:
             if found.with_config != None:
                 late = found.with_config(configs_by_tool.get(tool), config_rel)

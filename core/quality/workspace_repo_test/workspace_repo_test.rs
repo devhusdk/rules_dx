@@ -10,6 +10,7 @@ dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
 dx = use_extension("//core:extensions.bzl", "dx")
+dx.tools(language = "javascript", format = [], lint = ["eslint"])
 dx.tools(language = "json", format = [], lint = ["biome"])
 dx.tools(language = "markdown", format = [], lint = ["vale"])
 dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = [])
@@ -29,7 +30,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=json,markdown,python";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=javascript,json,markdown,python";
 
     const BASE: &str = ".cache/dx/config/ruff/base.toml";
 
@@ -244,6 +245,52 @@ def dx_generated_policy(name, **_kwargs):
         case.write("web/biome.json", "{\"root\": false}\n");
         let fixed = nested_files(&case, configs, "biome", "a config that is no root");
         assert_eq!(fixed, set(&["web/biome.json"]));
+
+        let links = |folder: &str, package: &str| {
+            case.write(
+                format!("{folder}package.json"),
+                &format!(
+                    "{{\"devDependencies\": {{\"eslint\": \"10.0.0\", \"{package}\": \"1.0.0\"}}}}"
+                ),
+            );
+            case.write(
+                format!("{folder}BUILD.bazel"),
+                &format!("filegroup(name = \"node_modules/{package}\", visibility = [\"//visibility:public\"])\n"),
+            );
+        };
+        links("", "eslint-plugin-acme");
+        case.write("web/BUILD.bazel", "");
+        case.write(
+            "eslint.config.mjs",
+            "import \"eslint\";\nimport \"./tools/shared.mjs\";\nimport \"unlisted\";\n",
+        );
+        case.write("tools/shared.mjs", "import \"eslint-plugin-acme\";\n");
+        case.write("web/eslint.config.mjs", "import \"@acme/eslint-plugin\";\n");
+        let with_eslint = "--repo_env=DX_CONFIGS=eslint.config.mjs,web/eslint.config.mjs";
+        let packages = || {
+            let labels = case.bazel(&[
+                "query",
+                FAMILIES,
+                with_eslint,
+                "labels(packages, @dx_workspace//:eslint)",
+            ]);
+            assert!(labels.status.success(), "{}", labels.combined());
+            labels
+                .stdout
+                .lines()
+                .map(str::to_owned)
+                .collect::<BTreeSet<_>>()
+        };
+        assert_eq!(packages(), set(&["//:node_modules/eslint-plugin-acme"]));
+        links("web/", "@acme/eslint-plugin");
+        assert_eq!(
+            packages(),
+            set(&[
+                "//:node_modules/eslint-plugin-acme",
+                "//web:node_modules/@acme/eslint-plugin",
+            ]),
+            "a package that was added later"
+        );
 
         let tag = "dx.tools(language = \"pythn\")\n";
         case.write("MODULE.bazel", &format!("{MODULE}{tag}"));

@@ -3,7 +3,7 @@
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "config_candidates", "flag_tools", "folder_files", "normalized", "off_flags", "owned_folders", "owned_root", "plain_json", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
+load(":workspace_repo.bzl", "config_candidates", "flag_tools", "folder_files", "imported_packages", "links_package", "normalized", "off_flags", "owned_folders", "owned_root", "package_folders", "plain_json", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
 
 visibility(["//core/quality/tests"])
 
@@ -81,6 +81,13 @@ _NESTED = {
     "c": tool_binding("c/ruff.toml", ["a/b.toml"], ["no more"]),
 }
 
+_NESTED_PACKAGES = {
+    "a": tool_binding("a/eslint.config.mjs", packages = ["@@//:node_modules/one", "@@//a:node_modules/@acme/two"]),
+    "c": tool_binding("c/eslint.config.mjs", packages = ["@@//a:node_modules/@acme/two"]),
+}
+
+_MANIFEST = json.encode({"dependencies": {"one": "1.0.0"}, "devDependencies": {"@acme/two": "1.0.0"}, "name": "three"})
+
 _COMMENTED = """// "extends": "./no.json"
 {
   /* a, } */
@@ -97,6 +104,10 @@ import {
   first,
 } from './multi.mjs';
 import "../side.js";
+import { defineConfig } from "eslint/config";
+import scoped from '@acme/eslint-plugin/flat';
+import path from "node:path";
+import alias from "#alias";
 const lazy = await import("./lazy.mjs");
 const old = require('./old.cjs');
 export * from "./again.mjs"; export { default } from "./twice.mjs";
@@ -204,6 +215,30 @@ def workspace_repo_unit_tests(name):
                 "a file bound for every folder is not bound per folder",
                 folder_files(_NESTED, ["lint/base.toml"]),
                 {"a/b.toml": ["a", "c"], "a/ruff.toml": ["a"], "c/ruff.toml": ["c"]},
+            ),
+            expect_equal(
+                "the packages of a JavaScript config are the bare imports without subpaths",
+                imported_packages(_JS),
+                ["@acme/eslint-plugin", "eslint", "eslint-plugin-vue"],
+            ),
+            expect_equal(
+                "a folder links a package that its package.json lists and its BUILD file links",
+                [
+                    links_package(package, manifest, build)
+                    for package, manifest, build in [
+                        ("one", _MANIFEST, "npm_link_all_packages(name = \"node_modules\")"),
+                        ("@acme/two", _MANIFEST, "npm_link_package(name = \"node_modules/@acme/two\")"),
+                        ("one", _MANIFEST, ""),
+                        ("three", _MANIFEST, "npm_link_all_packages(name = \"node_modules\")"),
+                        ("one", "{", "npm_link_all_packages(name = \"node_modules\")"),
+                    ]
+                ],
+                [True, True, False, False, False],
+            ),
+            expect_equal(
+                "a package binds for the folders whose configs import it, or for all when the root config does",
+                package_folders(tool_binding("eslint.config.mjs", nested = _NESTED_PACKAGES, packages = ["@@//:node_modules/one"])),
+                {"@@//:node_modules/one": [""], "@@//a:node_modules/@acme/two": ["a", "c"]},
             ),
             expect_equal(
                 "references resolve from the workspace root and never leave it",

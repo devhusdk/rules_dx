@@ -140,9 +140,6 @@ exports_files([
     "package.json",
     "pnpm-lock.yaml",
     ".vale.ini",
-    "biome.json",
-    "ruff.toml",
-    "clippy.toml",
     "pnpm-workspace.yaml",
     "license.toml",
     "security.toml",
@@ -474,11 +471,8 @@ real_source_target(
     ],
     tags = ["corpus"],
     toml_srcs = [
-        "ruff.toml",
         "license.toml",
         "security.toml",
-        "typos.toml",
-        "clippy.toml",
         "Cargo.toml",
     ],
 )

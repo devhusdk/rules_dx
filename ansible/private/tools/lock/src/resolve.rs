@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use dx_lock::{Archive, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use std::collections::BTreeMap;
 use std::fs;

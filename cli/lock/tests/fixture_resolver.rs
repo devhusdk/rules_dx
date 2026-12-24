@@ -107,7 +107,8 @@ fn resolve(index_path: &str) -> Result<String, String> {
         let version = field(package, "version").as_str().unwrap_or_default();
         writeln!(state, "{name} {version}").map_err(|error| error.to_string())?;
     }
-    fs::write(cwd.join("fixture.state"), state).map_err(|error| error.to_string())?;
+    dx_atomic_fs::write_scratch(&cwd.join("fixture.state"), state.as_bytes())
+        .map_err(|error| error.to_string())?;
     let listed: Vec<&Value> = packages.values().rev().collect();
     Ok(json!({ "packages": listed }).to_string())
 }

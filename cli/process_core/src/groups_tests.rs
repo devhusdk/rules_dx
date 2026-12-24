@@ -459,7 +459,7 @@ fn a_lease_from_another_boot_is_dropped_without_a_signal() {
 }
 
 #[test]
-fn a_three_field_lease_is_unparseable() {
+fn a_three_field_lease_is_unparsable() {
     assert!(parse_lease("4242 pid:[1] 77").is_none());
     assert!(parse_lease("4242 pid:[1] 77 boot-a").is_some());
 }

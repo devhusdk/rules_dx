@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use core::fmt::Write as _;
 use core::time::Duration;
 use dx_process_core::capture::{Captured, run_captured_with_input};

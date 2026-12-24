@@ -39,7 +39,7 @@ class Rst2HtmlTest(unittest.TestCase):
 
     def test_converts_non_ascii_stdin_to_html(self) -> None:
         """A heading and non-ASCII text land in the HTML."""
-        html = self.run_main("Titel\n=====\n\nBlåbærgrød med *fed*.\n".encode())
+        html = self.run_main("Opskrift\n========\n\nBlåbærgrød med *fed*.\n".encode())
         assert "<h1" in html
         assert "Blåbærgrød" in html
         assert "<em>fed</em>" in html

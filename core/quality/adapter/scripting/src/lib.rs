@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 pub mod jet;
 pub mod julia_format;
 pub mod julialint;

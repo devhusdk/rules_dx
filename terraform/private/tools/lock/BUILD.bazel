@@ -15,6 +15,7 @@ lock_tool(
         "VERSIONS": "testdata/versions.json",
     },
     deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/families:dx_families",
         "//cli/semver:dx_semver",
     ],

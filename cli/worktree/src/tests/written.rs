@@ -4,6 +4,7 @@ use crate::ops;
 use crate::pool::Pool;
 use crate::written;
 use dx_error::code::ErrorCode;
+use dx_generate::tools_gen::TOOL_CONFIGS;
 use dx_path::state;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -169,6 +170,42 @@ fn release_removes_what_dx_wrote() {
         let released = slot.release();
         assert!(released.is_ok(), "{name}: {released:?}");
     }
+}
+
+#[test]
+fn release_removes_root_configs_dx_made_and_names_edited_ones() {
+    let slot = Slot::new();
+    let mut made = Vec::new();
+    for config in TOOL_CONFIGS
+        .iter()
+        .filter(|config| !config.root_text.is_empty())
+    {
+        append(
+            &slot.main_file(".git/info/exclude"),
+            &format!("/{}\n", config.root_name),
+        );
+        let file = slot.path.join(config.root_name);
+        fs::write(&file, config.root_text).expect("root config");
+        made.push(file);
+    }
+    assert!(made.len() > 1);
+
+    for file in &made {
+        let before = fs::read_to_string(file).expect("read");
+        append(file, "\n");
+        let refused = slot.release().expect_err("edited");
+        assert_eq!(refused.code, ErrorCode::IgnoredFiles);
+        let name = file.file_name().expect("name").to_string_lossy();
+        assert!(
+            refused.message.ends_with(&format!("pass --force: {name}")),
+            "{}",
+            refused.message
+        );
+        fs::write(file, before).expect("restore");
+    }
+
+    let released = slot.release();
+    assert!(released.is_ok(), "{released:?}");
 }
 
 #[test]

@@ -207,7 +207,7 @@ void BrowserTest::translatesToGerman() {
   QCOMPARE(line(root.get(), 0),
            QStringLiteral("[ ] Mix score - Ton Theme song"));
   QCOMPARE(call(root.get(), "summary"),
-           QStringLiteral("1 von 1 Aufgaben offen"));
+           QStringLiteral("1 von 1 Aufgaben unerledigt"));
   QVERIFY(QCoreApplication::removeTranslator(&translator));
 }
 

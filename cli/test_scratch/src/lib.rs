@@ -143,7 +143,9 @@ pub fn write(root: &Path, rel: &str, text: &str) -> Result<(), String> {
         fs::create_dir_all(parent)
             .map_err(|err| format!("test scratch creates {}: {err}", parent.display()))?;
     }
-    fs::write(&full, text).map_err(|err| format!("test scratch writes {}: {err}", full.display()))
+    fs::File::create(&full)
+        .and_then(|mut file| file.write_all(text.as_bytes()))
+        .map_err(|err| format!("test scratch writes {}: {err}", full.display()))
 }
 
 #[track_caller]

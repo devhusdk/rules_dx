@@ -1,9 +1,10 @@
 """The targets of one language's lock tool package."""
 
+load("//cli:defs.bzl", "rust_library")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 visibility("//...")

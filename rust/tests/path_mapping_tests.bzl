@@ -95,7 +95,9 @@ path_mapping_build_script_unmapped_test = target_test(
 
 path_mapping_clippy_test = target_test(
     _path_mapping_clippy_impl,
-    config_settings = _PATH_MAPPING_SETTINGS,
+    config_settings = _PATH_MAPPING_SETTINGS | {
+        str(Label("@rules_rust//rust/settings:clippy.toml")): str(Label("//cli:clippy.toml")),
+    },
     extra_target_under_test_aspects = [dx_clippy_aspect],
 )
 

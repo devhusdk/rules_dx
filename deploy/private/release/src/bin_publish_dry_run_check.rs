@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use std::path::{Path, PathBuf};
 
 use dx_release_tools::cell::Expected;

@@ -1,6 +1,41 @@
 [default]
 check-filename = true
 check-file = true
+extend-ignore-re = [
+  '"vertica"',
+  '-Wwarning\b',
+  '-Wwarnings-deprecations\b',
+  '-passin\b',
+  '-seh-gcc-',
+  '/Fo\b',
+  '\.cmo\b',
+  '\.intoto\.jsonl\b',
+  '\.mak\b',
+  '\bVarifier:',
+  '\bexcpt\.h\b',
+  '\bscalar-leafs\b',
+  '\bzig\.squirl\.dev\b',
+  '_thr(?:\b|_(?:debug|p))',
+  '`Varifier`',
+  'caf(?:\\+[ux]|%C3|&#)',
+]
+
+[default.extend-identifiers]
+EDE = "EDE"
+Q_INVOKABLE = "Q_INVOKABLE"
+SEH = "SEH"
+__SEH__ = "__SEH__"
+implicits = "implicits"
+is_writeable = "is_writeable"
+parenthese_conditions = "parenthese_conditions"
+secur32 = "secur32"
+stream_bucket_make_writeable = "stream_bucket_make_writeable"
+xdescribe = "xdescribe"
+
+[default.extend-words]
+flate = "flate"
+paket = "paket"
+udid = "udid"
 
 [files]
 ignore-hidden = false

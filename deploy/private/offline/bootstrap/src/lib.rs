@@ -1,4 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod lib_tests;

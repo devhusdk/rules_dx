@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use core::fmt;
 use core::iter;
 use dx_process_core::lifecycle;

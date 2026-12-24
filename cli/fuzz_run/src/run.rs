@@ -236,7 +236,7 @@ pub(crate) fn crowbar_rounds(
         let status = spawn(crowbar_args(&seed.to_string()), None)?;
         if status != 0 {
             let name = format!("{:016x}", seed.unsigned_abs());
-            fs::write(crashes.join(name), seed.to_string())
+            dx_atomic_fs::write_scratch(&crashes.join(name), seed.to_string().as_bytes())
                 .map_err(|error| (1i32, format!("fuzz runner: seed: {error}")))?;
             return Ok(status);
         }

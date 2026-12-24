@@ -251,6 +251,7 @@ fn left_by_person(
         Vec::new()
     };
     let copies = written::copies(checkout).unwrap_or_default();
+    let generated = dx_generate::made_by_dx(checkout).unwrap_or_default();
     left.iter()
         .flat_map(|entry| {
             // Why: git names a wholly ignored directory only once, so the copies in it are looked up one by one.
@@ -261,7 +262,9 @@ fn left_by_person(
             }
         })
         .filter(|file| {
-            !(included.contains(file) && unchanged_copy(host, main, checkout, file, &copies))
+            let ours = generated.contains(file.as_str())
+                || (included.contains(file) && unchanged_copy(host, main, checkout, file, &copies));
+            !ours
         })
         .collect()
 }

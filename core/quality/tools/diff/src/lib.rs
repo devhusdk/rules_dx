@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use core::str::from_utf8;
 use std::ffi::OsString;
 use std::fs;

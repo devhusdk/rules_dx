@@ -16,7 +16,7 @@ fn main() -> Result<(), Box<dyn error::Error>> {
         ("license.schema.json", config_schema::licenses_schema()),
     ];
     for (name, text) in files {
-        fs::write(dir.join(name), text)?;
+        dx_atomic_fs::write_scratch(&dir.join(name), text.as_bytes())?;
     }
     Ok(())
 }

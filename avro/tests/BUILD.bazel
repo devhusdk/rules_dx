@@ -1,6 +1,10 @@
 # gazelle:ignore
-# gazelle:dx_ignore_import cc avro/tests/shapes_cc.hh
-# gazelle:dx_ignore_import cc avro/tests/shape_avsc_cc.hh
+# gazelle:dx_ignore_import cc avro/tests/base.hh
+# gazelle:dx_ignore_import cc avro/tests/marker.hh
+# gazelle:dx_ignore_import cc avro/tests/point.hh
+# gazelle:dx_ignore_import cc avro/tests/ring.hh
+# gazelle:dx_ignore_import cc avro/tests/shape.hh
+# gazelle:dx_ignore_import cc avro/tests/shape_avsc.hh
 load("//avro:defs.bzl", "avro_cc_library", "avro_java_library", "avro_library")
 load("//cc:defs.bzl", "cc_test")
 load("//core:platform_key.bzl", "on_windows")
@@ -8,7 +12,7 @@ load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
-load(":defs_tests.bzl", "avro_library_tests")
+load(":defs_tests.bzl", "avro_cc_path_mapping_test", "avro_library_tests")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -17,23 +21,32 @@ avro_library_tests(name = "avro_library_tests")
 avro_library(
     name = "point",
     srcs = ["point.avsc"],
+    cc_namespace = "dx_avro",
 )
 
 avro_library(
     name = "shape",
     srcs = ["shape.avdl"],
+    cc_namespace = "dx_avro",
     deps = [":point"],
 )
 
 avro_library(
     name = "ring",
     srcs = ["ring.avdl"],
+    cc_namespace = "dx_avro",
+    deps = [":point"],
+)
+
+avro_library(
+    name = "marker",
+    srcs = ["marker.avsc"],
+    cc_namespace = "dx_markers::v1",
     deps = [":point"],
 )
 
 avro_cc_library(
     name = "shapes_cc",
-    namespace = "dx_avro",
     deps = [
         ":ring",
         ":shape",
@@ -54,18 +67,42 @@ cc_test(
 
 avro_cc_library(
     name = "point_cc",
-    namespace = "dx_avro",
     deps = [":point"],
 )
 
-path_mapped_actions_test(
+avro_cc_library(
+    name = "ring_cc",
+    deps = [":ring"],
+)
+
+avro_cc_library(
+    name = "marker_cc",
+    deps = [":marker"],
+)
+
+cc_test(
+    name = "cc_shared_import_test",
+    srcs = ["cc_shared_import_test.cc"],
+    copts = on_windows(
+        ["/std:c++17"],
+        ["-std=c++17"],
+    ),
+    linkstatic = True,
+    deps = [
+        ":marker_cc",
+        ":point_cc",
+        ":ring_cc",
+    ],
+)
+
+avro_cc_path_mapping_test(
     name = "cc_path_mapping_test",
     size = "small",
     mnemonics = [
         "AvroCpp",
         "AvroUnion",
     ],
-    target_under_test = ":point_cc",
+    target_under_test = ":ring",
 )
 
 path_mapped_actions_test(
@@ -83,7 +120,7 @@ codegen_shard_argv_test(
     name = "point_cc_shard_argv_test",
     size = "small",
     entries = [
-        "gen/point_cc.hh|gen|dx_avro|avro/tests/_avro_cc/point_cc/avro/tests/point_cc.hh",
+        "gen/avro/tests/point.hh|gen||avro/tests/point_avro_cc/avro/tests/point.hh",
     ],
     language = "cpp",
     output = "avro/tests/point_cc.dxcodegen.pb",
@@ -95,7 +132,8 @@ codegen_shard_argv_test(
     name = "shapes_cc_shard_argv_test",
     size = "small",
     entries = [
-        "gen/shapes_cc.hh|gen|dx_avro|avro/tests/_avro_cc/shapes_cc/avro/tests/shapes_cc.hh",
+        "gen/avro/tests/ring.hh|gen||avro/tests/ring_avro_cc/avro/tests/ring.hh",
+        "gen/avro/tests/shape.hh|gen||avro/tests/shape_avro_cc/avro/tests/shape.hh",
     ],
     language = "cpp",
     output = "avro/tests/shapes_cc.dxcodegen.pb",
@@ -106,11 +144,13 @@ codegen_shard_argv_test(
 avro_library(
     name = "base",
     srcs = ["base.avsc"],
+    cc_namespace = "dx_test",
 )
 
 avro_library(
     name = "shape_avsc",
     srcs = ["shape.avsc"],
+    cc_namespace = "dx_test",
     deps = [":base"],
 )
 
@@ -121,7 +161,6 @@ avro_library(
 
 avro_cc_library(
     name = "shape_avsc_cc",
-    namespace = "dx_test",
     deps = [":shape_avsc"],
 )
 

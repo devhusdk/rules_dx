@@ -5,12 +5,21 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/** Checks that AvroUnion merges shared imports and rejects conflicting type names. */
+/**
+ * Checks that AvroUnion merges shared imports, reads schemas in any order and rejects conflicting
+ * type names.
+ */
 public final class AvroUnionTest {
   /** An Avro schema of record Point. */
   private static final String POINT =
       "{\"type\": \"record\", \"name\": \"Point\", \"namespace\": \"dx.t\","
           + " \"fields\": [{\"name\": \"x\", \"type\": \"int\"}]}";
+
+  /** An Avro schema of a record that uses Point more than once. */
+  private static final String TRAIL =
+      "{\"type\": \"record\", \"name\": \"Trail\", \"namespace\": \"dx.t\","
+          + " \"fields\": [{\"name\": \"last\", \"type\": [\"null\", \"Point\"]},"
+          + " {\"name\": \"points\", \"type\": {\"type\": \"array\", \"items\": \"Point\"}}]}";
 
   /** An IDL protocol that imports Point. */
   private static final String RING =
@@ -28,10 +37,12 @@ public final class AvroUnionTest {
     final Path dir = Files.createTempDirectory("avro_union_test");
     final Path point = write(dir, "point.avsc", POINT);
     final Path ring = write(dir, "ring.avdl", RING);
+    final Path trail = write(dir, "trail.avsc", TRAIL);
     final Path clash = write(dir, "clash.avdl", CLASH);
 
     final Path merged = dir.resolve("merged.avsc");
-    AvroUnion.main(new String[] {merged.toString(), point.toString(), ring.toString()});
+    AvroUnion.main(
+        new String[] {merged.toString(), trail.toString(), point.toString(), ring.toString()});
     final String union = Files.readString(merged, StandardCharsets.UTF_8);
     if (union.indexOf("\"name\":\"Point\"") != union.lastIndexOf("\"name\":\"Point\"")) {
       throw new AssertionError("shared import written twice: " + union);

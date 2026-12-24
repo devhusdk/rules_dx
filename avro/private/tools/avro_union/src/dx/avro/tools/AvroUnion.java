@@ -12,6 +12,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.apache.avro.AvroRuntimeException;
+import org.apache.avro.AvroTypeException;
 import org.apache.avro.Schema;
 import org.apache.avro.SchemaParseException;
 import org.apache.avro.idl.IdlReader;
@@ -37,12 +39,12 @@ public final class AvroUnion {
   private static List<Path> parseResolvable(
       final List<Path> pending, final Map<String, Schema> known) throws IOException {
     final List<Path> deferred = new ArrayList<>();
-    SchemaParseException last = null;
+    AvroRuntimeException last = null;
     for (final Path input : pending) {
       final Map<String, Schema> parsed;
       try {
         parsed = parse(input, known);
-      } catch (SchemaParseException e) {
+      } catch (SchemaParseException | AvroTypeException e) {
         last = e;
         deferred.add(input);
         continue;

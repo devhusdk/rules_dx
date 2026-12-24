@@ -27,6 +27,7 @@ avro_library = rule(
     attrs = {
         "srcs": attr.label_list(allow_files = [".avsc", ".avdl"], doc = "Avro schema files of this package."),
         "deps": attr.label_list(providers = [AvroInfo], doc = "avro_library targets whose schemas these import."),
+        "cc_namespace": attr.string(doc = "C++ namespace of the types avro_cc_library generates for these schemas."),
     },
     provides = [AvroInfo],
 )

@@ -1,0 +1,206 @@
+Upstream: held (apache/avro)
+Why: `avrogencpp --import SCHEMA=HEADER[=NAMESPACE]` includes the header of an imported schema instead of defining its types again, so two generated headers that share a type can be used together. AVRO-1936 reports the problem; its open pull request guards each repeated definition instead.
+diff --git a/impl/avrogencpp.cc b/impl/avrogencpp.cc
+--- a/impl/avrogencpp.cc
++++ b/impl/avrogencpp.cc
+@@ -67,6 +67,15 @@
+     PendingConstructor(string sn, string n, bool im) : structName(std::move(sn)), memberName(std::move(n)), initMember(im) {}
+ };
+ 
++/**
++ * A schema whose types another generated header already defines.
++ */
++struct ImportedSchema {
++    ValidSchema schema;
++    string header;
++    string ns;
++};
++
+ class CodeGen {
+     size_t unionNumber_;
+     std::ostream &os_;
+@@ -85,6 +94,13 @@
+     map<NodePtr, string> done;
+     set<NodePtr> doing;
+ 
++    // The qualified C++ names of the types that imported headers define.
++    map<avro::Name, string> imported_;
++    vector<string> importedHeaders_;
++
++    void importTypes(const NodePtr &n, const string &ns);
++    const string *importedType(const NodePtr &n) const;
++
+     std::string guard();
+     std::string fullname(const string &name) const;
+     std::string generateEnumType(const NodePtr &n);
+@@ -113,6 +129,7 @@
+                                                        random_(static_cast<uint32_t>(::time(nullptr))) {
+     }
+ 
++    void addImport(const ImportedSchema &imported);
+     void generate(const ValidSchema &schema);
+ };
+ 
+@@ -144,6 +161,32 @@
+     return ns_.empty() ? name : (ns_ + "::" + name);
+ }
+ 
++/**
++ * Records the types of an imported schema. A type that several schemas contain
++ * belongs to the first one, so imports are given before the schemas that use them.
++ */
++void CodeGen::addImport(const ImportedSchema &imported) {
++    importedHeaders_.push_back(imported.header);
++    importTypes(imported.schema.root(), imported.ns);
++}
++
++void CodeGen::importTypes(const NodePtr &n, const string &ns) {
++    if (n->type() == avro::AVRO_RECORD || n->type() == avro::AVRO_ENUM) {
++        imported_.emplace(n->name(), (ns.empty() ? "" : "::" + ns) + "::" + decorate(n->name()));
++    }
++    for (size_t i = 0; i < n->leaves(); ++i) {
++        importTypes(n->leafAt(i), ns);
++    }
++}
++
++const string *CodeGen::importedType(const NodePtr &n) const {
++    if (n->type() != avro::AVRO_RECORD && n->type() != avro::AVRO_ENUM) {
++        return nullptr;
++    }
++    auto it = imported_.find(n->name());
++    return it == imported_.end() ? nullptr : &it->second;
++}
++
+ string CodeGen::generateEnumType(const NodePtr &n) {
+     string s = decorate(n->name());
+     os_ << "enum class " << s << ": unsigned {\n";
+@@ -173,6 +216,9 @@
+             return "bool";
+         case avro::AVRO_RECORD:
+         case avro::AVRO_ENUM: {
++            if (const string *type = importedType(n)) {
++                return *type;
++            }
+             string nm = decorate(n->name());
+             return inNamespace_ ? nm : fullname(nm);
+         }
+@@ -413,6 +459,9 @@
+ string CodeGen::generateType(const NodePtr &n) {
+     NodePtr nn = (n->type() == avro::AVRO_SYMBOLIC) ? resolveSymbol(n) : n;
+ 
++    if (const string *type = importedType(nn)) {
++        return *type;
++    }
+     map<NodePtr, string>::const_iterator it = done.find(nn);
+     if (it != done.end()) {
+         return it->second;
+@@ -472,6 +521,9 @@
+ 
+ string CodeGen::generateDeclaration(const NodePtr &n) {
+     NodePtr nn = (n->type() == avro::AVRO_SYMBOLIC) ? resolveSymbol(n) : n;
++    if (const string *type = importedType(nn)) {
++        return *type;
++    }
+     switch (nn->type()) {
+         case avro::AVRO_STRING:
+         case avro::AVRO_BYTES:
+@@ -656,6 +708,9 @@
+ }
+ 
+ void CodeGen::generateTraits(const NodePtr &n) {
++    if (importedType(n)) {
++        return;
++    }
+     switch (n->type()) {
+         case avro::AVRO_STRING:
+         case avro::AVRO_BYTES:
+@@ -732,8 +787,11 @@
+         << "#include <any>\n"
+         << "#include \"" << includePrefix_ << "Specific.hh\"\n"
+         << "#include \"" << includePrefix_ << "Encoder.hh\"\n"
+-        << "#include \"" << includePrefix_ << "Decoder.hh\"\n"
+-        << "\n";
++        << "#include \"" << includePrefix_ << "Decoder.hh\"\n";
++    for (const auto &header : importedHeaders_) {
++        os_ << "#include \"" << header << "\"\n";
++    }
++    os_ << "\n";
+ 
+     if (!ns_.empty()) {
+         os_ << "namespace " << ns_ << " {\n";
+@@ -797,10 +855,32 @@
+     return candidate;
+ }
+ 
++static void readSchema(const string &filename, ValidSchema &schema) {
++    ifstream in(filename.c_str());
++    compileJsonSchema(in, schema);
++}
++
++/**
++ * Reads an import given as SCHEMA=HEADER or SCHEMA=HEADER=NAMESPACE.
++ */
++static ImportedSchema readImport(const string &spec) {
++    vector<string> parts;
++    boost::algorithm::split(parts, spec, boost::algorithm::is_any_of("="));
++    if (parts.size() < 2 || parts.size() > 3) {
++        throw avro::Exception("Invalid import {}, expected SCHEMA=HEADER[=NAMESPACE]", spec);
++    }
++    ImportedSchema imported;
++    readSchema(parts[0], imported.schema);
++    imported.header = parts[1];
++    imported.ns = parts.size() == 3 ? parts[2] : string();
++    return imported;
++}
++
+ int main(int argc, char **argv) {
+     const string NS("namespace");
+     const string OUT_FILE("output");
+     const string IN_FILE("input");
++    const string IMPORT("import");
+     const string INCLUDE_PREFIX("include-prefix");
+     const string NO_UNION_TYPEDEF("no-union-typedef");
+ 
+@@ -812,6 +892,7 @@
+         ("include-prefix,p", po::value<string>()->default_value("avro"), "prefix for include headers, - for none, default: avro")
+         ("no-union-typedef,U", "do not generate typedefs for unions in records")
+         ("namespace,n", po::value<string>(), "set namespace for generated code")
++        ("import", po::value<vector<string>>()->composing(), "SCHEMA=HEADER[=NAMESPACE]: include HEADER for the types of SCHEMA instead of generating them, may be repeated, dependencies first")
+         ("input,i", po::value<string>(), "input file")
+         ("output,o", po::value<string>(), "output file to generate");
+     // clang-format on
+@@ -851,18 +932,30 @@
+         ValidSchema schema;
+ 
+         if (!inf.empty()) {
+-            ifstream in(inf.c_str());
+-            compileJsonSchema(in, schema);
++            readSchema(inf, schema);
+         } else {
+             compileJsonSchema(std::cin, schema);
+         }
+ 
++        vector<ImportedSchema> imports;
++        if (vm.count(IMPORT) > 0) {
++            for (const auto &spec : vm[IMPORT].as<vector<string>>()) {
++                imports.push_back(readImport(spec));
++            }
++        }
++        auto generate = [&](CodeGen generator) {
++            for (const auto &imported : imports) {
++                generator.addImport(imported);
++            }
++            generator.generate(schema);
++        };
++
+         if (!outf.empty()) {
+             string g = readGuard(outf);
+             ofstream out(outf.c_str());
+-            CodeGen(out, ns, inf, outf, g, incPrefix, noUnion).generate(schema);
++            generate(CodeGen(out, ns, inf, outf, g, incPrefix, noUnion));
+         } else {
+-            CodeGen(std::cout, ns, inf, outf, "", incPrefix, noUnion).generate(schema);
++            generate(CodeGen(std::cout, ns, inf, outf, "", incPrefix, noUnion));
+         }
+         return 0;
+     } catch (std::exception &e) {

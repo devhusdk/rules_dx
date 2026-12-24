@@ -1,6 +1,8 @@
 package dispatch
 
 import (
+	"maps"
+	"strings"
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
@@ -801,6 +803,43 @@ erlang_erlc_opts`,
 	} {
 		t.Run(tc.lang+"/"+tc.name, func(t *testing.T) {
 			fixture.Rerun(t, composedByName()[tc.lang], tc.build, tc.steps...)
+		})
+	}
+}
+
+func TestRulesThatGazelleCouldNotWriteStay(t *testing.T) {
+	julia := map[string]string{"Project.toml": "[deps]\n"}
+	for _, tc := range []struct {
+		lang, name, rule string
+		present          map[string]string
+	}{
+		{"julia", "another name", `julia_library(name = "mine", srcs = ["src/gone.jl"])`, julia},
+		{"julia", "another source", `julia_library(name = "gone", srcs = ["src/gone.jl", "tools/helper.jl"])`, julia},
+		{"julia", "another name and source", `julia_library(name = "mine", srcs = ["src/gone.jl", "tools/helper.jl"])`, julia},
+		{"julia", "a test of another file", `julia_test(name = "mine_test", srcs = ["test/gone.jl"])`, julia},
+		{"erlang", "another name", `erlang_nif(name = "mine", srcs = ["c_src/gone.c"], hdrs = ["c_src/gone.h"])`, nil},
+		{"erlang", "another name and source", `erlang_nif(name = "mine", srcs = ["c_src/gone.c", "native/extra.c"])`, nil},
+		{"erlang", "another source of an app", `erlang_app(name = "erlang_app", srcs = ["src/gone.erl", "gen/extra.erl"], app_name = "demo")`, nil},
+		{"powershell", "another name", `powershell_library(name = "mine", srcs = ["Gone.psm1", "util.ps1"])`, nil},
+		{"powershell", "another source", `powershell_library(name = "demo", srcs = ["Gone.psm1", "lib/util.ps1"])`, nil},
+		{"python", "another name", `python_library(name = "mine", srcs = ["gone.py", "util.pyi"])`, nil},
+		{"python", "another source", `python_library(name = "gone", srcs = ["gone.py", "util.pyi"])`, nil},
+		{"go", "another name", `go_binary(name = "mine", srcs = ["gone.go"])`, nil},
+		{"go", "another source", `go_binary(name = "demo", srcs = ["gone.go", "util.c"])`, nil},
+		{"d", "another name", `d_binary(name = "mine", srcs = ["app.d", "gone.d"])`, nil},
+		{"d", "another source", `d_binary(name = "demo", srcs = ["app.d", "util.c"])`, nil},
+	} {
+		t.Run(tc.lang+"/"+tc.name, func(t *testing.T) {
+			kind, rest, _ := strings.Cut(tc.rule, "(")
+			name, _, _ := strings.Cut(strings.TrimPrefix(rest, `name = "`), `"`)
+			present := map[string]string{"tools/helper.jl": "", "native/extra.c": "", "c_src/gone.h": "", "gen/extra.erl": "", "util.ps1": "", "lib/util.ps1": "", "util.pyi": "", "util.c": ""}
+			for file := range present {
+				if !strings.Contains(tc.rule, `"`+file+`"`) {
+					delete(present, file)
+				}
+			}
+			maps.Copy(present, tc.present)
+			fixture.Rerun(t, composedByName()[tc.lang], tc.rule+"\n", fixture.Step{Write: present, Want: map[string]string{name: kind}})
 		})
 	}
 }

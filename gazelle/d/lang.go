@@ -242,10 +242,9 @@ func addTest(args language.GenerateArgs, kinds map[string]rule.KindInfo, res lan
 		return r.Kind() == TestKind && (desired[r.Name()] || !strings.HasSuffix(r.Name(), "_test")) ||
 			r.Kind() == BinaryKind && !generatedBinary(args.File, r.Name())
 	})
-	lost := common.LostEntry(args, kinds, isSupported)
+	lost := common.LostPackageBinary(args, kinds, BinaryKind, isSupported, func() (string, error) { return common.PackageTargetName(args) })
 	return common.MergeStaleOwned(args, res, kinds, func(r *rule.Rule) bool {
-		name, err := common.PackageTargetName(args)
-		return r.Kind() == BinaryKind && err == nil && r.Name() == name && !generatedBinary(args.File, name) && lost(r)
+		return lost(r) && !generatedBinary(args.File, r.Name())
 	})
 }
 

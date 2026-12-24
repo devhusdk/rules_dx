@@ -387,6 +387,7 @@ msix_package(name = "demo_msix", binary = ":demo", identity_name = "Demo", logo 
 `
 	changed := strings.NewReplacer(`version = "1.0")`, `version = "2.0")`, `logo = "logo.png"`, `tags = ["mine"], logo = "logo.png"`).Replace(generated)
 	commented := strings.NewReplacer("appimage_package(", "# ours\nappimage_package(", "msix_package(", "# ours\nmsix_package(").Replace(generated)
+	own := strings.NewReplacer(`identity_name = "Demo"`, `identity_name = "Mine"`, `icon = "app.svg"`, `icon = "mine.svg"`).Replace(generated)
 	files := []string{"LICENSE", msixManifest, "app.desktop", "app.svg", "logo.png"}
 	for _, tc := range []struct{ name, build, gone, want string }{
 		{"notice", generated, "LICENSE", "app_appimage demo_msix"},
@@ -394,6 +395,9 @@ msix_package(name = "demo_msix", binary = ":demo", identity_name = "Demo", logo 
 		{"notice of changed packages", changed, "LICENSE", ""},
 		{"icon of a changed package", changed, "app.svg", ""},
 		{"notice of commented packages", commented, "LICENSE", ""},
+		{"notice of packages with values of their own", own, "LICENSE", ""},
+		{"notice beside two binaries", generated + "go_binary(name = \"other\")\n", "LICENSE", ""},
+		{"icon beside two binaries", generated + "go_binary(name = \"other\")\n", "app.svg", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			present := map[string]string{}

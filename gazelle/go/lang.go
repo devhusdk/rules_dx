@@ -235,16 +235,11 @@ func checkClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) erro
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult, rep common.Reporter) language.GenerateResult {
-	lost := common.LostEntry(args, goKinds, func(file string) bool { return common.HasExt(file, SupportedExts) })
+	lost := common.LostPackageBinary(args, goKinds, BinaryKind, func(file string) bool { return common.HasExt(file, SupportedExts) }, func() (string, error) {
+		return common.PackageTargetName(args, goRootHint(args, rep))
+	})
 	return common.MergeStaleOwned(args, result, goKinds, func(r *rule.Rule) bool {
-		if r.Kind() != BinaryKind {
-			return true
-		}
-		if !lost(r) {
-			return false
-		}
-		name, err := common.PackageTargetName(args, goRootHint(args, rep))
-		return err == nil && r.Name() == name
+		return r.Kind() != BinaryKind || lost(r)
 	})
 }
 

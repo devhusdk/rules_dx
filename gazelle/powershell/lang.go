@@ -171,8 +171,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 }
 
 func owns(args language.GenerateArgs, kinds map[string]rule.KindInfo) func(*rule.Rule) bool {
-	lost := common.LostEntry(args, kinds, func(file string) bool { return strings.HasSuffix(file, ModuleExt) })
-	return func(r *rule.Rule) bool { return Owns(r) || r.Kind() == LibraryKind && lost(r) }
+	lost := common.LostRule(args, kinds, func(file string) bool { return strings.HasSuffix(file, ModuleExt) }, func(r *rule.Rule, files []string) bool {
+		name, err := common.PackageTargetName(args)
+		return r.Kind() == LibraryKind && err == nil && r.Name() == name && common.AllMatch(files, isLibrarySource)
+	})
+	return func(r *rule.Rule) bool { return Owns(r) || lost(r) }
 }
 
 func scanLibrary(args language.GenerateArgs, modules []string, present, own map[string]bool, rep common.Reporter) (srcs, imports []string, ok bool) {

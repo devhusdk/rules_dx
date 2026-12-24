@@ -56,7 +56,7 @@ compilation database.
 | Path | Used for |
 | --- | --- |
 | `.cache/dx/ide/python/python` | Python interpreter |
-| `.cache/dx/ide/python/site-packages` | Packages locked in `uv.lock` (from the `@pypi` hub), for `python.analysis.extraPaths` |
+| `.cache/dx/ide/python/site-packages` | Packages of your project dependencies and dependency groups (from the `@pypi` hub), for `python.analysis.extraPaths` |
 | `.cache/dx/ide/jdk/home` | Java JDK |
 | `.cache/dx/ide/dotnet/root` | .NET SDK, for C# and F# |
 | `.cache/dx/ide/typescript/lib` | TypeScript library |

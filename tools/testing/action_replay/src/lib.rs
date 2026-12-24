@@ -2,6 +2,8 @@
 use dx_apple_ops::xcode::{APPLICATIONS, XCODE_SELECT, XCRUN, developer_dir};
 use dx_os_sys_core::fs::{is_link, link_dir, link_file};
 use dx_process_core::capture::run_checked;
+#[cfg(windows)]
+use dx_tool_sys::fs::create_unique_dir;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -371,16 +373,16 @@ impl Drop for Base {
 
 #[cfg(windows)]
 #[inline]
-pub fn short_base(scratch: &Path, part: usize) -> Result<Base, String> {
+pub fn short_base(scratch: &Path) -> Result<Base, String> {
     let volume = scratch.ancestors().last().unwrap_or(scratch);
-    let base = volume.join(format!("dxr{}p{part}", std::process::id()));
-    fs::create_dir_all(&base).map_err(|err| format!("create {}: {err}", base.display()))?;
-    Ok(Base(base))
+    create_unique_dir(volume, "dxr", &fs::DirBuilder::new())
+        .map(Base)
+        .map_err(|err| format!("create a directory in {}: {err}", volume.display()))
 }
 
 #[cfg(not(windows))]
 #[inline]
-pub fn short_base(scratch: &Path, _part: usize) -> Result<Base, String> {
+pub fn short_base(scratch: &Path) -> Result<Base, String> {
     Ok(Base(scratch.to_path_buf()))
 }
 

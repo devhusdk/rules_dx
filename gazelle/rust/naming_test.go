@@ -15,6 +15,7 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/merger"
 	bzl "github.com/bazelbuild/buildtools/build"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
@@ -327,7 +328,7 @@ rust_test(
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			pkg := newTestPackage(t, tc.files, tc.build)
+			pkg := newTestPackage(t, newTestRepo(t, tc.files), tc.files, tc.build)
 			first := pkg.generate(t, tc.build)
 			got := make(map[string]string)
 			for _, r := range pkg.tests(t, first) {
@@ -351,11 +352,17 @@ type testPackage struct {
 	regular []string
 }
 
-func newTestPackage(t *testing.T, files map[string]string, build string) testPackage {
+func newTestRepo(t *testing.T, files map[string]string) *config.Config {
 	t.Helper()
-	root := t.TempDir()
-	fixture.WriteAll(t, root, files)
-	pkg := testPackage{config: &config.Config{RepoRoot: root, RepoName: "workspace"}, kinds: maps.Clone(rustKinds)}
+	repo := &config.Config{RepoRoot: t.TempDir(), RepoName: "workspace", Exts: map[string]any{}}
+	fixture.WriteAll(t, repo.RepoRoot, files)
+	common.CacheDirs(repo)
+	return repo
+}
+
+func newTestPackage(t *testing.T, repo *config.Config, files map[string]string, build string) testPackage {
+	t.Helper()
+	pkg := testPackage{config: repo.Clone(), kinds: maps.Clone(rustKinds)}
 	if _, ok := files["crates/demo/Cargo.toml"]; ok {
 		pkg.regular = []string{"Cargo.toml"}
 	}
@@ -432,6 +439,7 @@ func TestRandomLayouts(t *testing.T) {
 	const tested = "#[test]\nfn works() {}\n"
 	random := rand.New(rand.NewPCG(19658, 1))
 	pick := func(from ...string) string { return from[random.IntN(len(from))] }
+	repos := map[string]*config.Config{}
 	for layout := range 1500 {
 		files := map[string]string{"crates/other/src/lib.rs": tested}
 		write := func(name, content string) { files["crates/demo/"+name] = content }
@@ -492,7 +500,11 @@ func TestRandomLayouts(t *testing.T) {
 			}
 			build.WriteString(")\n\n")
 		}
-		pkg := newTestPackage(t, files, build.String())
+		tree := fmt.Sprint(files)
+		if repos[tree] == nil {
+			repos[tree] = newTestRepo(t, files)
+		}
+		pkg := newTestPackage(t, repos[tree], files, build.String())
 		before := pkg.load(t, build.String()).Format()
 		first := pkg.generate(t, build.String())
 		if second := pkg.generate(t, first); second != first {

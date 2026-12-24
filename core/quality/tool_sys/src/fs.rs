@@ -1,6 +1,31 @@
+use core::sync::atomic::{AtomicU64, Ordering};
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process;
+
+const ATTEMPTS: u64 = 64;
+
+static NEXT: AtomicU64 = AtomicU64::new(0);
+
+#[inline]
+pub fn create_unique_dir(
+    parent: &Path,
+    prefix: &str,
+    builder: &fs::DirBuilder,
+) -> io::Result<PathBuf> {
+    let mut last = io::Error::new(io::ErrorKind::AlreadyExists, "no free directory name");
+    for _ in 0..ATTEMPTS {
+        let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = parent.join(format!("{prefix}{}-{serial}", process::id()));
+        match builder.create(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => last = err,
+            Err(err) => return Err(err),
+        }
+    }
+    Err(last)
+}
 
 #[inline]
 pub fn make_writable(path: &Path) {

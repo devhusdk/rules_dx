@@ -58,6 +58,28 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "python_packages_test",
+    size = "small",
+    srcs = ["tests/python_packages_test.rs"],
+    crate_name = "python_packages_test",
+    crate_root = "tests/python_packages_test.rs",
+    data = [
+        "//python/private/ide:python_tool",
+        "@dx_pypi_fixtures//:install_dirs",
+    ],
+    env = {
+        "DX_INSTALL_DIRS": "$(rootpaths @dx_pypi_fixtures//:install_dirs)",
+        "DX_PYTHON": "$(rootpath //python/private/ide:python_tool)",
+    },
+    deps = [
+        ":dx_ide",
+        "//cli/error:dx_error",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
+)
+
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],

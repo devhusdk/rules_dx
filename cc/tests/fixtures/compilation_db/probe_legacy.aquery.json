@@ -32,7 +32,6 @@
   }],
   "actions": [{
     "targetId": 1,
-    "actionKey": "dde206064a03d05c8a59b8e0397be3d0cf08b3c06640268d1010872c3c4cf79a",
     "mnemonic": "CppCompile",
     "configurationId": 1,
     "arguments": ["/home/user/.cache/bazel/_bazel_user/d92c48387416b32af4c242f851bae101/external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-linux-amd64/bin/clang", "-U_FORTIFY_SOURCE", "-fstack-protector", "-Wall", "-Wthread-safety", "-Wself-assign", "-Wunused-but-set-parameter", "-Wno-free-nonheap-object", "-fcolor-diagnostics", "-fno-omit-frame-pointer", "-MD", "-MF", "bazel-out/k8-fastbuild/bin/cc/tests/fixtures/compilation_db/_objs/probe_legacy_upstream/probe.pic.d", "-frandom-seed\u003dbazel-out/k8-fastbuild/bin/cc/tests/fixtures/compilation_db/_objs/probe_legacy_upstream/probe.pic.o", "-fPIC", "-iquote", ".", "-iquote", "bazel-out/k8-fastbuild/bin", "-DDX_ENABLE_LEGACY_BRANCH", "-Werror", "-c", "cc/tests/fixtures/compilation_db/probe.c", "-o", "bazel-out/k8-fastbuild/bin/cc/tests/fixtures/compilation_db/_objs/probe_legacy_upstream/probe.pic.o", "-no-canonical-prefixes", "-Wno-builtin-macro-redefined", "-D__DATE__\u003d\"redacted\"", "-D__TIMESTAMP__\u003d\"redacted\"", "-D__TIME__\u003d\"redacted\""],

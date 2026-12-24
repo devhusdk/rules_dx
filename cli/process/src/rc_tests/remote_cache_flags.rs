@@ -187,9 +187,7 @@ fn the_key_variable_turns_the_cache_on_without_a_key_file() {
     assert_eq!(remote_flags(&policy, "test", &[]), buildbuddy_flags(""));
     assert!(matches!(
         state(&policy).map(|remote| &remote.status),
-        Some(RemoteStatus::Active(
-            Credential::Env("DX_REMOTE_CACHE_KEY")
-        ))
+        Some(RemoteStatus::Active(Credential::Env("DX_REMOTE_CACHE_KEY")))
     ));
 }
 
@@ -315,7 +313,11 @@ fn a_config_on_the_command_line_uses_the_key_file_and_is_off_without_a_key() {
 fn a_remote_cache_from_the_command_line_wins() {
     let policy = Machine::local().remote_policy("/ws");
     let named = format!("--remote_cache={BUILDBUDDY}");
-    for user in ["--remote_cache=", "--remote_cache=grpc://other:9092", &named] {
+    for user in [
+        "--remote_cache=",
+        "--remote_cache=grpc://other:9092",
+        &named,
+    ] {
         assert_eq!(
             remote_flags(&policy, "build", &[user]),
             Vec::<String>::new(),
@@ -362,7 +364,10 @@ fn credentials_from_the_rc_files_keep_the_cache_on_only_when_they_hold_a_key() {
             "--credential_helper=*.buildbuddy.io=/mine.sh --credential_helper=*.io=/empty.sh",
             true,
         ),
-        ("--credential_helper=/mine.sh --credential_helper=/empty.sh", false),
+        (
+            "--credential_helper=/mine.sh --credential_helper=/empty.sh",
+            false,
+        ),
         ("--credential_helper=registry.example=/other.sh", false),
         ("--credential_helper=*.uddy.io=/other.sh", false),
         ("--remote_header=X-BuildBuddy-Api-Key=mine", true),

@@ -406,7 +406,10 @@ impl BazelRcPolicy {
             return None;
         }
         match self.remote.as_ref() {
-            Ok(_) => self.remote_cache_use(bazel_command, user_options)?.state.gap(),
+            Ok(_) => self
+                .remote_cache_use(bazel_command, user_options)?
+                .state
+                .gap(),
             Err(problem) => Some(format!("{problem}; {}", problem.hint())),
         }
     }

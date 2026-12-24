@@ -99,13 +99,11 @@ pub fn warn_if_off(
     if invocation.output == OutputMode::Json {
         let state = policy.remote.as_ref().ok().and_then(Option::as_ref);
         let key_file = state.and_then(|state| match &state.status {
-                RemoteStatus::MissingKey(path) => {
-                    path.as_ref().map(|file| file.display().to_string())
-                }
-                RemoteStatus::Active(_)
-                | RemoteStatus::HelperFailed(_)
-                | RemoteStatus::TurnedOff => None,
-            });
+            RemoteStatus::MissingKey(path) => path.as_ref().map(|file| file.display().to_string()),
+            RemoteStatus::Active(_) | RemoteStatus::HelperFailed(_) | RemoteStatus::TurnedOff => {
+                None
+            }
+        });
         let event = dx_output::notice_value(&NoticeEvent {
             path: key_file,
             related_command: Some(invocation.command.name().to_owned()),
@@ -219,7 +217,11 @@ mod tests {
             std::fs::write(&path, script).unwrap();
             dx_os_sys_core::fs::set_executable(&path).unwrap();
             for helper in [format!("%workspace%/{file}"), path.display().to_string()] {
-                assert_eq!(helper_has_key(root, &helper, "cache.example"), want, "{helper}");
+                assert_eq!(
+                    helper_has_key(root, &helper, "cache.example"),
+                    want,
+                    "{helper}"
+                );
             }
         }
         assert!(helper_has_key(root, "/no/such/helper", "cache.example"));

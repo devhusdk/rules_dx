@@ -8,7 +8,7 @@ function process(src, filename, options) {
 	const { compile } = req("svelte/compiler");
 	const { js } = compile(src, { filename, generate: "server" });
 	const { map } = js;
-	map.sources = [filename];
+	map.sources = [path.basename(filename)];
 	map.sourcesContent = [src];
 	return { code: js.code, map };
 }

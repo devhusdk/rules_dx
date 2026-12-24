@@ -6,7 +6,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//javascript:defs.bzl", "javascript_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_out", "dx_tsconfig_content", "dx_tsconfig_is_source", "dx_tsconfig_relpath", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_needs_typecheck_gate", "typescript_scoped_tsconfig_rejection", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
+load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_kwargs", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_needs_typecheck_gate", "typescript_scoped_tsconfig_rejection", "typescript_source_map", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
 load("//typescript/private:kwargs.bzl", "typescript_forward_kwargs", "typescript_inner_kwargs")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "CHROMIUM_VERSION", "PLAYWRIGHT_VERSION")
@@ -600,111 +600,6 @@ dx_wrapper_contract_tests(
             None,
         ),
         expect_equal(
-            "same-directory inherited config takes an explicit prefix",
-            dx_tsconfig_relpath("typescript/tests/fixtures/entries/tsconfig_helper.json", "typescript/tests/fixtures/entries/tsconfig.json"),
-            "./tsconfig.json",
-        ),
-        expect_equal(
-            "parent-directory inherited config navigates up",
-            dx_tsconfig_relpath("a/b/out.json", "a/tsconfig.json"),
-            "../tsconfig.json",
-        ),
-        expect_equal(
-            "root-level files take an explicit prefix",
-            dx_tsconfig_relpath("out.json", "other.json"),
-            "./other.json",
-        ),
-        expect_equal(
-            "other-repository inherited config resolves under external",
-            dx_tsconfig_relpath("pkg/out.json", "../ext/pkg/tsconfig.json"),
-            "../external/ext/pkg/tsconfig.json",
-        ),
-        expect_equal(
-            "generated declaration from another repository resolves under external",
-            dx_tsconfig_relpath("a/b/tsconfig_lib.json", "../ext+/types/api.d.ts"),
-            "../../external/ext+/types/api.d.ts",
-        ),
-        expect_equal(
-            "source in a subdirectory of an external package stays local",
-            dx_tsconfig_relpath("../ext+/pkg/tsconfig_lib.json", "../ext+/pkg/sub/a.ts"),
-            "./sub/a.ts",
-        ),
-        expect_equal(
-            "external package climbs to a sibling package of its own repository",
-            dx_tsconfig_relpath("../ext+/pkg/tsconfig_lib.json", "../ext+/types/api.d.ts"),
-            "../types/api.d.ts",
-        ),
-        expect_equal(
-            "external package climbs out of external for a main-repository file",
-            dx_tsconfig_relpath("../ext+/pkg/tsconfig_lib.json", "gen/api.d.ts"),
-            "../../../gen/api.d.ts",
-        ),
-        expect_equal(
-            "root package lists a main-repository file locally",
-            dx_tsconfig_relpath("tsconfig_lib.json", "src/a.ts"),
-            "./src/a.ts",
-        ),
-        expect_equal(
-            "every TypeScript extension is listed",
-            [dx_tsconfig_is_source(s) for s in [
-                "main.ts",
-                "view.tsx",
-                "lib.mts",
-                "old.cts",
-            ]],
-            [
-                True,
-                True,
-                True,
-                True,
-            ],
-        ),
-        expect_equal(
-            "declaration files stay listed like the upstream default",
-            dx_tsconfig_is_source("types.d.ts"),
-            True,
-        ),
-        expect_equal(
-            "other extensions are not listed",
-            [dx_tsconfig_is_source(s) for s in [
-                "main.js",
-                "data.json",
-                "README.md",
-            ]],
-            [
-                False,
-                False,
-                False,
-            ],
-        ),
-        expect_equal(
-            "declaration writes the compiler option the validator checks",
-            dx_tsconfig_content(
-                "./tsconfig.json",
-                ["./a.ts"],
-                True,
-            ),
-            {
-                "extends": "./tsconfig.json",
-                "files": ["./a.ts"],
-                "include": [],
-                "compilerOptions": {"declaration": True},
-            },
-        ),
-        expect_equal(
-            "no declaration leaves compiler options to the inherited file",
-            dx_tsconfig_content(
-                "./tsconfig.json",
-                ["./a.ts"],
-                False,
-            ),
-            {
-                "extends": "./tsconfig.json",
-                "files": ["./a.ts"],
-                "include": [],
-            },
-        ),
-        expect_equal(
             "coverage maps the output back to the sources unless the project writes its own map",
             [typescript_coverage_args(source_map) for source_map in [
                 False,
@@ -719,68 +614,59 @@ dx_wrapper_contract_tests(
             ],
         ),
         expect_equal(
-            "absent typecheck defaults to isolated",
-            dx_scoped_tsconfig_out(
-                "lib",
+            "coverage sees the source map a dictionary tsconfig sets",
+            [typescript_source_map(kwargs) for kwargs in [
+                {"tsconfig": {"compilerOptions": {"sourceMap": True}}},
+                {
+                    "source_map": True,
+                    "tsconfig": {},
+                },
                 {"tsconfig": "tsconfig.json"},
-            ),
+            ]],
+            [
+                True,
+                True,
+                False,
+            ],
+        ),
+        expect_equal(
+            "a tsconfig file becomes the inherited config",
+            dx_scoped_tsconfig_kwargs({"tsconfig": "tsconfig.json"}),
             {
-                "tsconfig": "tsconfig_lib.json",
+                "tsconfig": {},
                 "extends": "tsconfig.json",
                 "isolated_typecheck": True,
             },
         ),
         expect_equal(
-            "explicit false typecheck is preserved",
-            dx_scoped_tsconfig_out(
-                "lib",
-                {
-                    "tsconfig": "tsconfig.json",
-                    "isolated_typecheck": False,
-                },
-            ),
+            "a dictionary tsconfig keeps its options and extends",
+            dx_scoped_tsconfig_kwargs({
+                "tsconfig": {"compilerOptions": {"strict": True}},
+                "extends": "base.json",
+            }),
             {
-                "tsconfig": "tsconfig_lib.json",
-                "extends": "tsconfig.json",
-                "isolated_typecheck": False,
-            },
-        ),
-        expect_equal(
-            "explicit true typecheck is preserved",
-            dx_scoped_tsconfig_out(
-                "lib",
-                {
-                    "tsconfig": "tsconfig.json",
-                    "isolated_typecheck": True,
-                },
-            ),
-            {
-                "tsconfig": "tsconfig_lib.json",
-                "extends": "tsconfig.json",
+                "tsconfig": {"compilerOptions": {"strict": True}},
+                "extends": "base.json",
                 "isolated_typecheck": True,
             },
         ),
         expect_equal(
-            "redundant matching extends is kept",
-            dx_scoped_tsconfig_out(
-                "lib",
-                {
-                    "tsconfig": "tsconfig.json",
-                    "extends": "tsconfig.json",
-                },
-            ),
-            {
-                "tsconfig": "tsconfig_lib.json",
-                "extends": "tsconfig.json",
-                "isolated_typecheck": True,
-            },
+            "explicit typecheck is preserved",
+            [dx_scoped_tsconfig_kwargs({
+                "tsconfig": "tsconfig.json",
+                "isolated_typecheck": isolated,
+            })["isolated_typecheck"] for isolated in [
+                False,
+                True,
+            ]],
+            [
+                False,
+                True,
+            ],
         ),
         expect_equal(
             "missing tsconfig passes kwargs through",
-            dx_scoped_tsconfig_out(
-                "lib",
-                {"declaration": True},
-            ),
+            dx_scoped_tsconfig_kwargs({"declaration": True}),
             {"declaration": True},
         ),
         expect_equal(
@@ -789,13 +675,16 @@ dx_wrapper_contract_tests(
                 "tsconfig": "tsconfig.json",
                 "extends": "other.json",
             }),
-            "typescript_library derives extends from tsconfig; omit extends " +
-            "or name the same file as tsconfig.",
+            "a tsconfig file already sets extends; omit extends, " +
+            "name the same file as tsconfig, or pass a dictionary tsconfig.",
         ),
         expect_equal(
-            "dictionary tsconfig is rejected",
-            typescript_scoped_tsconfig_rejection({"tsconfig": {"compilerOptions": {}}}) != None,
-            True,
+            "dictionary tsconfig with extends is clean",
+            typescript_scoped_tsconfig_rejection({
+                "tsconfig": {"compilerOptions": {}},
+                "extends": "base.json",
+            }),
+            None,
         ),
         expect_equal(
             "non-boolean typecheck is rejected",
@@ -918,6 +807,10 @@ test_suite(
     tests = [
         "//typescript/tests/fixtures/args:args_test",
         "//typescript/tests/fixtures/bench:sum_bench_default_size",
+        "//typescript/tests/fixtures/dict_tsconfig:build_test",
+        "//typescript/tests/fixtures/dict_tsconfig:half_type_test",
+        "//typescript/tests/fixtures/dict_tsconfig:port_type_test",
+        "//typescript/tests/fixtures/dict_tsconfig:wrong_type_test",
         "//typescript/tests/fixtures/fuzz:parse_fuzz_attrs",
         "//typescript/tests/fixtures/fuzz:parse_fuzz_run_attrs",
         "//typescript/tests/fixtures/fuzz:parse_fuzz_run_test",

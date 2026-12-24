@@ -39,10 +39,6 @@ mod tests {
             "android/private/toolchain/repos.bzl",
             "core/modules/platforms.bzl",
         ),
-        (
-            "cc/private/toolchain/gcc_repo/defs.bzl",
-            "core/private/platform_constraints.bzl",
-        ),
         ("cli/bep/proto/repo.bzl", "tools/bazelisk/release.bzl"),
         ("core/modules/langs_repo.bzl", "core/modules/lang_data.bzl"),
         (
@@ -123,6 +119,17 @@ mod tests {
     }
 
     const ARCHIVE_FOREIGN_LOADS: &[ForeignLoads] = &[
+        ForeignLoads {
+            repo: "dx_gcc_toolchain",
+            rule: "toolchain/defs.bzl",
+            labels: &[
+                "@bazel_skylib//lib:dicts.bzl",
+                "@bazel_skylib//lib:paths.bzl",
+                "@bazel_tools//tools/build_defs/repo:utils.bzl",
+            ],
+            reason: "loads the netrc helpers from @bazel_tools, and dicts and paths from skylib, so an edit to any of those files re-keys the GCC downloads",
+            upstream: "f0rmiga/gcc-toolchain",
+        },
         ForeignLoads {
             repo: "dx_windows_support",
             rule: "windows/private/extensions/msvc_runtime.bzl",

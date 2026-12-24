@@ -28,7 +28,7 @@ def _gcc(template):
 
 EXPECTED_GCC_IDENTITY_OBSERVATIONS = _gcc("""subject //cc/tests:identity_under_test_gcc
 field cc.abi=itanium
-field cc.builtin_includes=external/+cc+dx_gcc_linux_x86_64_@GCCU@/external/+cc+dx_gcc_linux_x86_64_@GCCU@/include/c++/@GCC@ | external/+cc+dx_gcc_linux_x86_64_@GCCU@/external/+cc+dx_gcc_linux_x86_64_@GCCU@/include/c++/@GCC@/x86_64-linux | external/+cc+dx_gcc_linux_x86_64_@GCCU@/external/+cc+dx_gcc_linux_x86_64_@GCCU@/lib/gcc/x86_64-linux/@GCC@/include | external/+cc+dx_gcc_linux_x86_64_@GCCU@/external/+cc+dx_gcc_linux_x86_64_@GCCU@/lib/gcc/x86_64-linux/@GCC@/include-fixed | external/+cc+dx_gcc_linux_x86_64_@GCCU@/external/+cc+dx_gcc_linux_x86_64_@GCCU@/sysroot/usr/include
+field cc.builtin_includes=external/+cc+dx_gcc_linux_x86_64_@GCCU@/external/+cc+dx_gcc_linux_x86_64_@GCCU@/include/c++/@GCC@ | external/+cc+dx_gcc_linux_x86_64_@GCCU@/external/+cc+dx_gcc_linux_x86_64_@GCCU@/include/c++/@GCC@/backward | external/+cc+dx_gcc_linux_x86_64_@GCCU@/external/+cc+dx_gcc_linux_x86_64_@GCCU@/include/c++/@GCC@/x86_64-linux | external/+cc+dx_gcc_linux_x86_64_@GCCU@/external/+cc+dx_gcc_linux_x86_64_@GCCU@/lib/gcc/x86_64-linux/@GCC@/include | external/+cc+dx_gcc_linux_x86_64_@GCCU@/external/+cc+dx_gcc_linux_x86_64_@GCCU@/lib/gcc/x86_64-linux/@GCC@/include-fixed | external/+cc+dx_gcc_linux_x86_64_@GCCU@/external/+cc+dx_gcc_linux_x86_64_@GCCU@/sysroot/usr/include
 field cc.compiler=gcc
 field cc.coverage=gcov
 field cc.driver=gnu
@@ -40,7 +40,7 @@ field cc.target=x86_64-linux-gnu""")
 
 EXPECTED_GCC_ARM64_IDENTITY_OBSERVATIONS = _gcc("""subject //cc/tests:identity_under_test_gcc_arm64
 field cc.abi=itanium
-field cc.builtin_includes=external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/aarch64-linux/include | external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/aarch64-linux/include/c++/@GCC@ | external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/aarch64-linux/include/c++/@GCC@/aarch64-linux | external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/lib/gcc/aarch64-linux/@GCC@/include | external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/lib/gcc/aarch64-linux/@GCC@/include-fixed | external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/sysroot/usr/include
+field cc.builtin_includes=external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/aarch64-linux/include | external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/aarch64-linux/include/c++/@GCC@ | external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/aarch64-linux/include/c++/@GCC@/aarch64-linux | external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/aarch64-linux/include/c++/@GCC@/backward | external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/lib/gcc/aarch64-linux/@GCC@/include | external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/lib/gcc/aarch64-linux/@GCC@/include-fixed | external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/external/+cc+dx_gcc_linux_aarch64_cross_@GCCU@/sysroot/usr/include
 field cc.compiler=gcc
 field cc.coverage=gcov
 field cc.driver=gnu
@@ -52,7 +52,7 @@ field cc.target=aarch64-linux-gnu""")
 
 EXPECTED_GCC_ARM64_NATIVE_IDENTITY_OBSERVATIONS = _gcc("""subject //cc/tests:identity_under_test_gcc_arm64_native
 field cc.abi=itanium
-field cc.builtin_includes=external/+cc+dx_gcc_linux_aarch64_@GCCU@/external/+cc+dx_gcc_linux_aarch64_@GCCU@/aarch64-linux/include | external/+cc+dx_gcc_linux_aarch64_@GCCU@/external/+cc+dx_gcc_linux_aarch64_@GCCU@/include/c++/@GCC@ | external/+cc+dx_gcc_linux_aarch64_@GCCU@/external/+cc+dx_gcc_linux_aarch64_@GCCU@/include/c++/@GCC@/aarch64-linux | external/+cc+dx_gcc_linux_aarch64_@GCCU@/external/+cc+dx_gcc_linux_aarch64_@GCCU@/lib/gcc/aarch64-linux/@GCC@/include | external/+cc+dx_gcc_linux_aarch64_@GCCU@/external/+cc+dx_gcc_linux_aarch64_@GCCU@/lib/gcc/aarch64-linux/@GCC@/include-fixed | external/+cc+dx_gcc_linux_aarch64_@GCCU@/external/+cc+dx_gcc_linux_aarch64_@GCCU@/sysroot/usr/include
+field cc.builtin_includes=external/+cc+dx_gcc_linux_aarch64_@GCCU@/external/+cc+dx_gcc_linux_aarch64_@GCCU@/aarch64-linux/include | external/+cc+dx_gcc_linux_aarch64_@GCCU@/external/+cc+dx_gcc_linux_aarch64_@GCCU@/include/c++/@GCC@ | external/+cc+dx_gcc_linux_aarch64_@GCCU@/external/+cc+dx_gcc_linux_aarch64_@GCCU@/include/c++/@GCC@/aarch64-linux | external/+cc+dx_gcc_linux_aarch64_@GCCU@/external/+cc+dx_gcc_linux_aarch64_@GCCU@/include/c++/@GCC@/backward | external/+cc+dx_gcc_linux_aarch64_@GCCU@/external/+cc+dx_gcc_linux_aarch64_@GCCU@/lib/gcc/aarch64-linux/@GCC@/include | external/+cc+dx_gcc_linux_aarch64_@GCCU@/external/+cc+dx_gcc_linux_aarch64_@GCCU@/lib/gcc/aarch64-linux/@GCC@/include-fixed | external/+cc+dx_gcc_linux_aarch64_@GCCU@/external/+cc+dx_gcc_linux_aarch64_@GCCU@/sysroot/usr/include
 field cc.compiler=gcc
 field cc.coverage=gcov
 field cc.driver=gnu
@@ -64,7 +64,7 @@ field cc.target=aarch64-linux-gnu""")
 
 EXPECTED_GCC_X86_64_CROSS_IDENTITY_OBSERVATIONS = _gcc("""subject //cc/tests:identity_under_test_gcc_x86_64_cross
 field cc.abi=itanium
-field cc.builtin_includes=external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/lib/gcc/x86_64-linux/@GCC@/include | external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/lib/gcc/x86_64-linux/@GCC@/include-fixed | external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/sysroot/usr/include | external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/x86_64-linux/include/c++/@GCC@ | external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/x86_64-linux/include/c++/@GCC@/x86_64-linux
+field cc.builtin_includes=external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/lib/gcc/x86_64-linux/@GCC@/include | external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/lib/gcc/x86_64-linux/@GCC@/include-fixed | external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/sysroot/usr/include | external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/x86_64-linux/include/c++/@GCC@ | external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/x86_64-linux/include/c++/@GCC@/backward | external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/external/+cc+dx_gcc_linux_x86_64_cross_@GCCU@/x86_64-linux/include/c++/@GCC@/x86_64-linux
 field cc.compiler=gcc
 field cc.coverage=gcov
 field cc.driver=gnu

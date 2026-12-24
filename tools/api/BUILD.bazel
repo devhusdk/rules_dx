@@ -19,6 +19,7 @@ _UPSTREAM_BZL = [
     "@bazel_skylib//rules:copy_file",
     "@bazel_skylib//rules:run_binary",
     "@dx_apple_xcode//:version.bzl",
+    "@dx_gcc_toolchain//toolchain:defs",
     "@dx_lang_settings//:defs.bzl",
     "@dx_langs//:langs.bzl",
     "@dx_platforms//:host.bzl",

@@ -64,6 +64,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "cc_toolchain_config.bzl",
+        "external_include_paths.bzl",
         "repos.bzl",
     ],
     tags = ["corpus"],

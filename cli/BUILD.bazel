@@ -1,8 +1,8 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:map_kind rust_binary rust_binary //cli:defs.bzl
-# gazelle:map_kind rust_library rust_library //cli:defs.bzl
+# gazelle:map_kind rust_binary rust_binary //cli:rust.bzl
+# gazelle:map_kind rust_library rust_library //cli:rust.bzl
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -10,7 +10,7 @@ real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
-        "defs.bzl",
+        "rust.bzl",
     ],
     tags = ["corpus"],
     toml_srcs = ["clippy.toml"],

@@ -1,4 +1,4 @@
-load("//cli:defs.bzl", "rust_binary")
+load("//cli:rust.bzl", "rust_binary")
 
 package(default_testonly = True)
 

@@ -1,5 +1,5 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
-load("//cli:defs.bzl", "rust_library")
+load("//cli:rust.bzl", "rust_library")
 load("//core/modules:lock_tools.bzl", "LOCK_TOOLS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")

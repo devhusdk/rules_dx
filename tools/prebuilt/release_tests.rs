@@ -1,7 +1,7 @@
 use super::{
     Asset, Built, GitHub, PLAN, Pin, PinFile, Pins, Published, Release, SIDECARS, SUMS, built,
     checked, digests, parse_pins, parse_plan, parse_registry, parse_release, planned, publish,
-    push, release_name, render_pins, render_plan, render_sums, told_to_wait, verify, write_pins,
+    push, release_name, render_pins, render_plan, render_sums, told_to_wait, verify,
 };
 use dx_test_scratch::{tempdir, write_file};
 use std::collections::BTreeMap;
@@ -634,7 +634,7 @@ fn pins_are_never_written_through_a_link_of_the_branch() {
         let elsewhere = dir.path().join("elsewhere");
         std::fs::rename(branch.join(link), &elsewhere).expect("rename");
         std::os::unix::fs::symlink(&elsewhere, branch.join(link)).expect("symlink");
-        let error = write_pins(&branch, Pins::new()).expect_err("a link");
+        let error = super::write_pins(&branch, Pins::new()).expect_err("a link");
         assert!(error.contains("is a link to"), "{error}");
         let kept = std::fs::read_to_string(branch.join("cli/prebuilt/prebuilt.json"));
         assert_eq!(kept.expect("read"), text);

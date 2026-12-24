@@ -97,7 +97,7 @@ fn archiver_uses_its_variable() {
 #[test]
 fn archiver_translates_to_libtool() {
     let both = env(&[
-        ("CONDA_OCAML_AR", "x/ar"),
+        ("CONDA_OCAML_AR", "conda-ocaml-ar"),
         ("DX_OCAML_LIBTOOL", "x/libtool"),
     ]);
     let planned = plan("ar", &both, words(&["rc", "lib.a", "a.o", "b.o"])).unwrap();

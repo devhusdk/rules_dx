@@ -1,11 +1,13 @@
 use super::MODULE_BAZEL;
 use super::file_checks::{in_dir, read_or};
-use super::lock_files::{cabal_freeze, composer_lock, cpanfile_snapshot, julia_manifest};
+use super::lock_files::{self, cabal_freeze, composer_lock, json_locks, julia_manifest};
 use super::types::{DependencySetsError, ResolvedSet};
 use crate::lock_hubs::lock_of;
 use crate::module_pin::read_build_file;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_error::{DxError, Location};
+use dx_lockfiles::cabal_freeze::freeze;
+use dx_lockfiles::cpanfile_snapshot;
 use std::fs;
 use std::path::Path;
 
@@ -26,13 +28,13 @@ pub(super) fn check_cabal_layout(
         lock: sidecar.clone(),
         name: set.name.clone(),
     };
-    let freeze = in_dir(&set.dir, cabal_freeze()?);
+    let freeze_file = in_dir(&set.dir, cabal_freeze()?);
     let read = |file: &str| {
         fs::read_to_string(workspace.join(file)).map_err(read_or(file, |error| {
             stale(format!("cannot read {file}: {error}"))
         }))
     };
-    let freeze_text = read(&freeze)?;
+    let freeze_text = read(&freeze_file)?;
     let mut project_text = String::new();
     for manifest in &set.manifests {
         project_text.push_str(&read(manifest)?);
@@ -40,12 +42,17 @@ pub(super) fn check_cabal_layout(
     let sources = project_packages(&project_text);
     let json: serde_json::Value = serde_json::from_str(&read(sidecar)?)
         .map_err(|error| stale(format!("cannot parse it: {error}")))?;
-    let pinned: BTreeSet<String> = freeze_text
-        .replace("constraints:", ",")
-        .split([',', '\n'])
-        .filter_map(|entry| {
-            let (name, version) = entry.trim().strip_prefix("any.")?.split_once(" ==")?;
-            Some(format!("{name} {}", version.trim()))
+    let frozen = freeze(&freeze_text).map_err(|error| DependencySetsError::Read {
+        detail: error.to_string(),
+        rel: freeze_file.clone(),
+    })?;
+    let pinned: BTreeSet<(&str, &str)> = frozen
+        .constraints
+        .iter()
+        .flat_map(|item| {
+            item.versions()
+                .into_iter()
+                .map(|version| (item.name.as_str(), version))
         })
         .collect();
     let packages = json
@@ -63,9 +70,9 @@ pub(super) fn check_cabal_layout(
         ) else {
             continue;
         };
-        if !pinned.contains(&format!("{name} {version}")) {
+        if !pinned.contains(&(name, version)) {
             return Err(stale(format!(
-                "it has {name} {version}, but {freeze} does not"
+                "it has {name} {version}, but {freeze_file} does not"
             )));
         }
     }
@@ -98,14 +105,6 @@ fn from_project(package: &serde_json::Value, sources: &BTreeSet<&str>) -> bool {
         .flatten()
         .filter_map(serde_json::Value::as_str)
         .any(|url| sources.contains(url))
-}
-
-fn cpan_json_lock(set: &ResolvedSet) -> Option<&String> {
-    set.locks.iter().find(|lock| {
-        Path::new(lock)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
-    })
 }
 
 #[inline]
@@ -143,8 +142,8 @@ pub(super) fn check_cpan_layout(
     workspace: &Path,
     set: &ResolvedSet,
 ) -> Result<(), DependencySetsError> {
-    check_pinned_lock(set, cpanfile_snapshot()?)?;
-    let Some(lock) = cpan_json_lock(set) else {
+    check_pinned_lock(set, lock_files::cpanfile_snapshot()?)?;
+    let Some(lock) = json_locks(set).next() else {
         return Ok(());
     };
     let stale = |detail: String| DependencySetsError::StaleLock {
@@ -152,7 +151,7 @@ pub(super) fn check_cpan_layout(
         lock: lock.clone(),
         name: set.name.clone(),
     };
-    let snapshot = in_dir(&set.dir, cpanfile_snapshot()?);
+    let snapshot = in_dir(&set.dir, lock_files::cpanfile_snapshot()?);
     let snapshot_text = fs::read_to_string(workspace.join(&snapshot))
         .map_err(read_or(&snapshot, |error| {
             stale(format!("cannot read {snapshot}: {error}"))
@@ -175,18 +174,16 @@ pub(super) fn check_cpan_layout(
                 .as_str()
         })
         .collect();
-    let mut in_snapshot = BTreeSet::new();
-    let mut distributions = false;
-    for line in snapshot_text.lines() {
-        let indent = line.len().saturating_sub(line.trim_start().len());
-        match indent {
-            0 => distributions = line.trim() == "DISTRIBUTIONS",
-            2 if distributions => {
-                let _inserted = in_snapshot.insert(line.trim());
-            }
-            _ => {}
+    let distributions = cpanfile_snapshot::distributions(&snapshot_text).map_err(|error| {
+        DependencySetsError::Read {
+            detail: error.to_string(),
+            rel: snapshot.clone(),
         }
-    }
+    })?;
+    let in_snapshot: BTreeSet<&str> = distributions
+        .iter()
+        .map(|item| item.release.as_str())
+        .collect();
     if let Some(missing) = in_snapshot.difference(&in_lock).next() {
         return Err(stale(format!(
             "{snapshot} has {missing}, which the lock lacks"

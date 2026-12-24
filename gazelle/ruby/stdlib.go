@@ -12,7 +12,7 @@ var otherPlatformStdlib = []string{"win32/registry", "win32/resolv", "win32ole",
 
 var stdlibSet = func() map[string]struct{} {
 	set := make(map[string]struct{})
-	for _, line := range strings.Split(stdlibText, "\n") {
+	for line := range strings.SplitSeq(stdlibText, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			set[line] = struct{}{}
 		}

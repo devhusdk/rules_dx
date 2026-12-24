@@ -37,7 +37,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 	if got := strings.Join(lib.AttrStrings("srcs"), ","); got != "demo.rb,helper.rb" {
 		t.Errorf("library srcs = %q, want demo.rb,helper.rb", got)
 	}
-	got := result.Imports[0].(common.ImportSet)
+	got := common.MustAs[common.ImportSet](result.Imports[0])
 	if strings.Join(got.Names, ",") != "acme/widget" {
 		t.Errorf("library imports = %+v, want [acme/widget]", got.Names)
 	}
@@ -55,14 +55,14 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "demo.rb" {
 		t.Errorf("library srcs = %q, want demo.rb", got)
 	}
-	if got := result.Imports[0].(common.ImportSet); len(got.Names) != 0 {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]); len(got.Names) != 0 {
 		t.Errorf("library imports = %+v, want empty", got.Names)
 	}
 	test := result.Gen[1]
 	if test.Kind() != TestKind || test.Name() != "demo_spec" || strings.Join(test.AttrStrings("srcs"), ",") != "demo_spec.rb" {
 		t.Errorf("test = %s(%s) srcs=%v, want ruby_test(demo_spec) srcs=[demo_spec.rb]", test.Kind(), test.Name(), test.AttrStrings("srcs"))
 	}
-	if got := result.Imports[1].(common.ImportSet); strings.Join(got.Names, ",") != "acme/only_by_test" {
+	if got := common.MustAs[common.ImportSet](result.Imports[1]); strings.Join(got.Names, ",") != "acme/only_by_test" {
 		t.Errorf("test imports = %+v, want [acme/only_by_test]", got.Names)
 	}
 }
@@ -78,13 +78,29 @@ func TestGenerateMixedPackagesSucceed(t *testing.T) {
 	}
 }
 
-func TestGenerateMainFails(t *testing.T) {
-	regular := []string{"demo.rb", "main.rb"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/demo.rb": "module Demo\n",
-		"pkg/demo/main.rb": "puts Hello.hello(\"world\") if __FILE__ == $0\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "ruby: pkg/demo: main.rb defines main;")
+func TestGenerateMain(t *testing.T) {
+	const main = "require_relative \"greet\"\n\nputs Greet::TEXT if __FILE__ == $0\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"cli.rb": main, "greet.rb": "module Greet\n  TEXT = \"hi\"\nend\n"}, Want: map[string]string{"demo.srcs": `["greet.rb"]`, "cli": BinaryKind, "cli.srcs": `["cli.rb"]`, "cli.main": `"cli.rb"`, "cli.deps": `[":demo"]`}},
+		fixture.Step{Write: map[string]string{"tool.rb": main}, Want: map[string]string{"demo.srcs": `["greet.rb"]`, "cli.main": `"cli.rb"`, "tool.main": `"tool.rb"`}},
+		fixture.Step{Remove: []string{"cli.rb", "tool.rb"}, Want: map[string]string{"demo": LibraryKind, "cli": "", "tool": ""}},
+	)
+}
+
+func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
+	for _, tc := range []struct{ name, build string }{
+		{"several sources", "ruby_binary(\n    name = \"cli\",\n    srcs = [\n        \"cli.rb\",\n        \"options.rb\",\n    ],\n    main = \"cli.rb\",\n)\n"},
+		{"main without a guard", "ruby_binary(\n    name = \"options\",\n    srcs = [\"cli.rb\"],\n    main = \"options.rb\",\n)\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			merged := fixture.Rerun(t, NewLanguage, tc.build,
+				fixture.Step{Write: map[string]string{"cli.rb": "puts 1 if __FILE__ == $0\n", "options.rb": "puts 2\n", "demo.rb": "module Demo\nend\n"}, Want: map[string]string{"demo.srcs": `["demo.rb"]`}},
+			)
+			if got := string(merged.Format()); !strings.Contains(got, tc.build) {
+				t.Errorf("the handwritten binary changed in\n%s", got)
+			}
+		})
+	}
 }
 
 func TestImportsIndexNonTestSources(t *testing.T) {
@@ -108,7 +124,7 @@ func TestImportsIndexNonTestSources(t *testing.T) {
 }
 
 func TestResolveSkipsStdlibImports(t *testing.T) {
-	lang := NewLanguage().(*rubyLang)
+	lang := common.MustAs[*rubyLang](NewLanguage())
 	lang.Before(context.Background())
 	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
@@ -225,7 +241,7 @@ func TestGenerateRootPackage(t *testing.T) {
 }
 
 func TestResolveLoadPath(t *testing.T) {
-	lang := NewLanguage().(*rubyLang)
+	lang := common.MustAs[*rubyLang](NewLanguage())
 	lang.Before(context.Background())
 	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
@@ -272,4 +288,31 @@ func TestResolveLockedGem(t *testing.T) {
 		Imports: common.WrapImportSet([]string{"rspec/core/rake_task"}),
 		Deps:    "@gems//rspec-core",
 	})
+}
+
+func TestGenerateMainRequiredBySibling(t *testing.T) {
+	const main = "module Greet\n  TEXT = \"hi\"\nend\n\nputs Greet::TEXT if __FILE__ == $0\n"
+	kept := map[string]string{"demo.srcs": `["greet.rb","plain.rb"]`, "greet": BinaryKind, "greet.srcs": `["greet.rb"]`, "greet.main": `"greet.rb"`, "greet.deps": `[":demo"]`}
+	for _, tc := range []struct{ name, file, content string }{
+		{"test", "greet_test.rb", "require_relative \"greet\"\n"},
+		{"test with extension", "greet_test.rb", "require_relative \"./greet.rb\"\n"},
+		{"load path", "greet_test.rb", "require \"greet\"\n"},
+		{"optional", "greet_test.rb", "begin\n  require_relative \"greet\"\nrescue LoadError\n  nil\nend\n"},
+		{"main", "tool.rb", "require_relative \"greet\"\n\nputs 1 if __FILE__ == $0\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, NewLanguage, "",
+				fixture.Step{Write: map[string]string{"greet.rb": main, "plain.rb": "", tc.file: tc.content}, Want: kept},
+				fixture.Step{Remove: []string{tc.file}, Want: map[string]string{"demo.srcs": `["plain.rb"]`, "greet.srcs": `["greet.rb"]`, "greet.deps": `[":demo"]`}},
+			)
+		})
+	}
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"greet.rb": main, "helper.rb": "require_relative \"greet\"\n"}, Want: map[string]string{"demo.srcs": `["greet.rb","helper.rb"]`, "greet.deps": `[":demo"]`}},
+		fixture.Step{Remove: []string{"helper.rb"}, Want: map[string]string{"demo": "", "greet": BinaryKind, "greet.srcs": `["greet.rb"]`, "greet.deps": ""}},
+	)
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"greet.rb": main, "greet_test.rb": "require_relative \"greet\"\n"}, Want: map[string]string{"demo.srcs": `["greet.rb"]`, "greet.deps": `[":demo"]`}},
+		fixture.Step{Remove: []string{"greet_test.rb"}, Want: map[string]string{"demo.srcs": `["greet.rb"]`, "greet.deps": `[":demo"]`, "greet_test": ""}},
+	)
 }

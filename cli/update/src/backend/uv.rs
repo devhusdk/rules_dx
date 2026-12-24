@@ -1,29 +1,19 @@
 use super::{
-    BackendError, BackendPlan, CheckPlan, Path, ResolvedSet, Selection, UV_HOST_ENV,
-    UV_HOST_ENV_REASON, UvClosure, configured_uv_argv,
+    BackendError, BackendPlan, CheckPlan, Request, ResolvedSet, Selection, UV_HOST_ENV,
+    UV_HOST_ENV_REASON, configured_uv_argv,
 };
 
-pub(super) fn plan(
-    _workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    frozen: bool,
-    _head: &dx_process::BazelHead,
-    closure: &UvClosure,
-) -> Result<BackendPlan, BackendError> {
-    match *request {
+pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let Request {
+        set,
+        selection,
+        closure,
+        ..
+    } = *request;
+    match *selection {
         Selection::Full => {
-            if offline {
-                return Err(BackendError::OfflineRequired {
-                    set: set.name.clone(),
-                });
-            }
-            if frozen {
-                return Err(BackendError::FrozenLocked {
-                    set: set.name.clone(),
-                });
-            }
+            request.online()?;
+            request.unfrozen()?;
             Ok(BackendPlan::Run {
                 argv: configured_uv_argv(set, closure, false, false)?,
                 env: vec![],
@@ -36,15 +26,15 @@ pub(super) fn plan(
     }
 }
 
-pub(super) fn check(
-    _workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    _head: &dx_process::BazelHead,
-    closure: &UvClosure,
-) -> Result<CheckPlan, BackendError> {
-    match *request {
+pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
+    let Request {
+        set,
+        selection,
+        offline,
+        closure,
+        ..
+    } = *request;
+    match *selection {
         Selection::Full => Ok(CheckPlan::Run {
             argv: configured_uv_argv(set, closure, true, offline)?,
             env: vec![],

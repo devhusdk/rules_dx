@@ -1,0 +1,56 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@bazel_skylib//rules:select_file.bzl", "select_file")
+load("@rules_swift//swift:swift_import.bzl", "swift_import")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//swift:defs.bzl", "swift_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+select_file(
+    name = "greet_swiftmodule",
+    srcs = "//swift/tests/fixtures/hello:greet",
+    subpath = "Greet.swiftmodule",
+)
+
+copy_file(
+    name = "renamed_swiftmodule",
+    src = ":greet_swiftmodule",
+    out = "prebuilt.swiftmodule",
+)
+
+swift_import(
+    name = "greet",
+    module_name = "Greet",
+    swiftmodule = ":renamed_swiftmodule",
+)
+
+swift_library(
+    name = "welcome",
+    srcs = ["welcome.swift"],
+    module_name = "Welcome",
+    deps = [":greet"],
+)
+
+swift_library(
+    name = "reception",
+    srcs = ["reception.swift"],
+    module_name = "Reception",
+    deps = [":welcome"],
+)
+
+build_test(
+    name = "renamed_module_test",
+    size = "small",
+    targets = [":reception"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

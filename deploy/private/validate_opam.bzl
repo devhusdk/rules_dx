@@ -1,6 +1,7 @@
 """Validators for the opam deploy rule."""
 
-load(":validate.bzl", "ALNUM", "only_chars")
+load("//core:packaging.bzl", "only_chars")
+load(":validate.bzl", "ALNUM")
 
 visibility("private")
 

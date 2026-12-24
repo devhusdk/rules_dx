@@ -62,7 +62,9 @@ impl WindowsSymlinks {
         }
     }
 
-    pub(crate) const fn startup_option(self) -> &'static str {
+    #[must_use]
+    #[inline]
+    pub const fn startup_option(self) -> &'static str {
         match self {
             Self::Off => "--nowindows_enable_symlinks",
             Self::On => "--windows_enable_symlinks",

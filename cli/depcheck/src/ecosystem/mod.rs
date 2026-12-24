@@ -24,6 +24,6 @@ pub mod swift;
 pub mod zig;
 
 pub(crate) use common::{
-    keyed_strings, lock_json, lock_packages, locked_versions, locked_versions_or_zero,
-    manifest_json, normalize_lower, normalize_snake, push_version, put,
+    keyed_strings, lock_json, locked_versions, manifest_json, normalize_lower, normalize_snake,
+    push_version, put,
 };

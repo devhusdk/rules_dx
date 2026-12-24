@@ -1,15 +1,15 @@
 #![deny(clippy::indexing_slicing, clippy::string_slice)]
 
 use core::fmt;
-use dx_lock::{
-    Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
-};
+use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lockfiles::dub::{self, Selection};
 use dx_semver::Version;
 use serde_json::{Value, json};
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::Cursor;
+use std::io::{Cursor, ErrorKind};
+use std::path::Path;
 
 pub const BASE: &str = "https://code.dlang.org";
 
@@ -280,9 +280,8 @@ impl Resolver for Dub<'_> {
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
         let root = parse_dependencies(&manifest)
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let previous = fs::read_to_string(scratch.set().join(&self.state))
-            .map(|text| selections(&text))
-            .unwrap_or_default();
+        let previous = selections(&scratch.set().join(&self.state))
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
         let any = Range::parse("*")?;
         let mut listed = BTreeMap::new();
         let mut described: BTreeMap<(String, String), Described> = BTreeMap::new();
@@ -565,27 +564,24 @@ fn dependency_moved(old: &Lock, package: &Package, chosen: &BTreeMap<String, Str
 }
 
 fn unchanged<'life_l>(old: &'life_l Lock, name: &str, version: &str) -> Option<&'life_l Package> {
-    old.packages.iter().find(|package| {
-        package.name == name
-            && package.version == version
-            && matches!(package.archives.as_slice(), [archive] if archive.urls == [archive_url(name, version)])
-            && package.extra.contains_key("d_library")
-    })
+    old.locked(name, version, &archive_url(name, version))
+        .filter(|package| package.extra.contains_key("d_library"))
 }
 
-fn selections(text: &str) -> BTreeMap<String, String> {
-    let Ok(Value::Object(data)) = serde_json::from_str::<Value>(text) else {
-        return BTreeMap::new();
+fn selections(path: &Path) -> Result<BTreeMap<String, String>, Error> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(error) => return Err(Error::new(error.to_string())),
     };
-    data.get("versions")
-        .and_then(Value::as_object)
-        .map(|versions| {
-            versions
-                .iter()
-                .filter_map(|(name, version)| Some((name.clone(), version.as_str()?.to_owned())))
-                .collect()
+    let found = dub::selections(&text).map_err(|error| Error::new(error.to_string()))?;
+    Ok(found
+        .into_iter()
+        .filter_map(|(name, selection)| match selection {
+            Selection::Version(version) => Some((name, version)),
+            Selection::Path | Selection::Repository(_) => None,
         })
-        .unwrap_or_default()
+        .collect())
 }
 
 fn selections_text(versions: &BTreeMap<String, String>) -> String {
@@ -605,9 +601,7 @@ fn selections_text(versions: &BTreeMap<String, String>) -> String {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("dub") else {
-        return dx_lock::missing_hub("dub");
-    };
-    let spec = Spec::from(hub);
-    dx_lock::run_process(&spec, &Dub::new(&spec, &HttpFetch::new()), args)
+    dx_lock::run_hub("dub", Spec::from, args, |_, spec, http| {
+        Box::new(Dub::new(spec, http))
+    })
 }

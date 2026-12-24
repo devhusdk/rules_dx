@@ -12,7 +12,6 @@ single_version_override(
     patches = [
         "//patches/rules_rs:msvc_stdlib_ntdll.patch",
         "//patches/rules_rs:stale_lock_fails.patch",
-        "//patches/rules_rs:toolchain_target_settings.patch",
         "//patches/rules_rs:rust_lld_linker.patch",
         "//patches/rules_rs:wildcard_crate_annotation.patch",
         "//patches/rules_rs:workspace_member_outside_root.patch",
@@ -30,6 +29,7 @@ single_version_override(
         "//patches/rules_rs:patched_out_dependencies.patch",
         "//patches/rules_rs:crate_directories.patch",
         "//patches/rules_rs:crate_license_texts.patch",
+        "//patches/rules_rs:libfuzzer_sys_windows_abort.patch",
     ],
     version = "0.2.7",
 )
@@ -163,7 +163,6 @@ _LLVM_PATCHES = [
     "//patches/llvm:msvc_coverage.patch",
     "//patches/llvm:runtime_config_reset.patch",
     "//patches/llvm:runtime_exec_configuration.patch",
-    "//patches/llvm:runtime_dx_settings_reset.patch",
     "//patches/llvm:prebuilt_runtimes.patch",
     "//patches/llvm:prebuilt_runtimes_toolchain.patch",
     "//patches/llvm:glibc_crt1_runtime_configuration.patch",
@@ -177,15 +176,17 @@ _LLVM_PATCHES = [
     "//patches/llvm:path_mapping_tools.patch",
     "//patches/llvm:toolchain_reset.patch",
     "//patches/llvm:mingw_import_libraries_configuration.patch",
+    "//patches/llvm:mingw_import_libraries_batched.patch",
     "//patches/llvm:consumer_path_mapping.patch",
     "//patches/llvm:prebuilt_runtimes_index_root.patch",
     "//patches/llvm:runtime_platform.patch",
-    "//patches/llvm:prebuilt_runtimes_pins.patch",
     "//patches/llvm:package_metadata.patch",
     "//patches/llvm:prebuilt_runtimes_static_crt.patch",
     "//patches/llvm:runtime_consumer_debug_crt.patch",
+    "//patches/llvm:prebuilt_runtimes_pins.patch",
     "//patches/llvm:with_cfg_fixed_values.patch",
     "//patches/llvm:runtime_consumer_exec_reset.patch",
+    "//patches/llvm:runtime_dx_settings_reset.patch",
     "//patches/llvm:unused_runtime_link_args.patch",
     "//patches/llvm:with_cfg_no_java_rules.patch",
 ]
@@ -324,7 +325,8 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/windows_support:host_tools.patch",
-        "//patches/windows_support:rules_dx_hosts.patch",
+        "//patches/windows_support:case_insensitive_children.patch",
+        "//patches/windows_support:drop_non_headers.patch",
         "//patches/windows_support:hostarm64_packages.patch",
         "//patches/windows_support:dx_msvc_layout.patch",
         "//patches/windows_support:dx_cc_extension.patch",
@@ -644,6 +646,7 @@ single_version_override(
         "//patches/rules_java:cc_common_bzl_library.patch",
         "//patches/rules_java:registered_toolchains_lazy.patch",
         "//patches/rules_java:jdk25_without_jmods.patch",
+        "//patches/rules_java:ijar_path_mapping.patch",
     ],
     version = "10.0.0",
 )
@@ -670,6 +673,9 @@ single_version_override(
         "//patches/rules_android:aar_actions_path_mapped.patch",
         "//patches/rules_android:bundle_keystore_properties.patch",
         "//patches/rules_android:create_system_jar_extract.patch",
+        "//patches/rules_android:create_system_path_mapping.patch",
+        "//patches/rules_android:databinding_generated_path.patch",
+        "//patches/rules_android:desugar_entry_time.patch",
         "//patches/rules_android:dex_forwarded_deps.patch",
         "//patches/rules_android:java8_dex_runfiles.patch",
         "//patches/rules_android:jvm_no_initial_heap.patch",
@@ -678,6 +684,7 @@ single_version_override(
         "//patches/rules_android:r8_globals_deterministic.patch",
         "//patches/rules_android:registered_toolchains_lazy.patch",
         "//patches/rules_android:sdk_from_toolchain.patch",
+        "//patches/rules_android:toolchain_type_alias.patch",
         "//patches/rules_android:unread_manifest_merger_log.patch",
         "//patches/rules_android:zipper_genrules.patch",
     ],
@@ -694,6 +701,7 @@ single_version_override(
         "//patches/rules_kotlin:options_capabilities_target.patch",
         "//patches/rules_kotlin:windows_shell_runfiles.patch",
         "//patches/rules_kotlin:utf8_environment.patch",
+        "//patches/rules_kotlin:binary_coverage_runfiles.patch",
     ],
     version = "2.5.0",
 )
@@ -812,6 +820,7 @@ single_version_override(
         "//patches/rules_jvm_external:rules_java_defs.patch",
         "//patches/rules_jvm_external:aar_import_on_demand.patch",
         "//patches/rules_jvm_external:stamp_compile_jar.patch",
+        "//patches/rules_jvm_external:compile_jar_path_mapping.patch",
     ],
     version = "7.2",
 )
@@ -845,21 +854,7 @@ maven.install(
         "org.bouncycastle:bcpkix-jdk18on:1.87",
         "org.bouncycastle:bcprov-jdk18on:1.87",
     ],
-    fail_if_repin_required = True,
-    known_contributing_modules = [
-        "rules_android",
-        "rules_flutter",
-    ],
-    lock_file = "//java/private/deps:rules_android_maven_install.json",
-    repositories = [
-        "https://maven.google.com",
-        "https://repo1.maven.org/maven2",
-    ],
-)
-maven.artifact(
-    name = "rules_android_maven",
-    artifact = "gradle",
-    exclusions = [
+    excluded_artifacts = [
         "com.android.tools.analytics-library:crash",
         "com.android.tools.analytics-library:tracker",
         "com.android.tools.build.jetifier:jetifier-processor",
@@ -880,8 +875,16 @@ maven.artifact(
         "net.sf.jopt-simple:jopt-simple",
         "org.tensorflow:tensorflow-lite-metadata",
     ],
-    group = "com.android.tools.build",
-    version = "8.7.0",
+    fail_if_repin_required = True,
+    known_contributing_modules = [
+        "rules_android",
+        "rules_flutter",
+    ],
+    lock_file = "//java/private/deps:rules_android_maven_install.json",
+    repositories = [
+        "https://maven.google.com",
+        "https://repo1.maven.org/maven2",
+    ],
 )
 maven.from_toml(
     name = "dx_scala3_test",
@@ -950,7 +953,9 @@ osx.frameworks(names = [
     "CFNetwork",
     "CoreFoundation",
     "CoreServices",
+    "DiskArbitration",
     "Foundation",
+    "IOKit",
     "Kernel",
     "OSLog",
     "Security",
@@ -1056,6 +1061,9 @@ use_repo(dx_platforms, "dx_platforms")
 
 dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
+
+dx_module_file = use_extension("//core/modules:extensions.bzl", "dx_module_file")
+use_repo(dx_module_file, "dx_module_file")
 
 dx_licenses = use_extension("//core:extensions.bzl", "dx_licenses")
 use_repo(dx_licenses, "dx_licenses")
@@ -1221,7 +1229,8 @@ dx_pins.archive(
     key = "windows_support",
     patches = [
         "//patches/windows_support:host_tools.patch",
-        "//patches/windows_support:rules_dx_hosts.patch",
+        "//patches/windows_support:case_insensitive_children.patch",
+        "//patches/windows_support:drop_non_headers.patch",
         "//patches/windows_support:hostarm64_packages.patch",
         "//patches/windows_support:dx_msvc_layout.patch",
         "//patches/windows_support:dx_cc_extension.patch",
@@ -1508,6 +1517,8 @@ dx_pins.archive(
         "//patches/rules_zig:translate_c_absolute_include_dirs.patch",
         "//patches/rules_zig:strip_link.patch",
         "//patches/rules_zig:proc_self_cwd.patch",
+        "//patches/rules_zig:wasm32_single_threaded.patch",
+        "//patches/rules_zig:cache_in_execution_root.patch",
     ],
     pins = "//zig:pins.json",
     starlark = "BUILD.bazel",
@@ -1711,6 +1722,7 @@ dx_pins.archive(
         "//patches/rules_haskell:cc_toolchain_inputs.patch",
         "//patches/rules_haskell:cc_wrapper_external_cc.patch",
         "//patches/rules_haskell:hermetic_haskell.patch",
+        "//patches/rules_haskell:wrapper_cc_libraries.patch",
         "//patches/rules_haskell:cabal_rules.patch",
         "//patches/rules_haskell:cabal_mingw_transition.patch",
         "//patches/rules_haskell:cc_wrapper_windows_exe.patch",
@@ -1731,8 +1743,12 @@ dx_pins.archive(
         "//patches/rules_haskell:cabal_ghc_directories.patch",
         "//patches/rules_haskell:cabal_sandbox_inputs.patch",
         "//patches/rules_haskell:hsc2hs_cross_compile.patch",
+        "//patches/rules_haskell:hsc_coverage_source.patch",
         "//patches/rules_haskell:cabal_resource_dir.patch",
         "//patches/rules_haskell:cc_wrapper_libdir_rpath.patch",
+        "//patches/rules_haskell:configuration_free_outputs.patch",
+        "//patches/rules_haskell:cabal_darwin_sysroot.patch",
+        "//patches/rules_haskell:merge_objects_zig.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -1816,6 +1832,8 @@ dx_pins.archive(
         "//patches/rules_julia:package_cpu_target.patch",
         "//patches/rules_julia:runtime_directories.patch",
         "//patches/rules_julia:link_time.patch",
+        "//patches/rules_julia:launcher_host_names.patch",
+        "//patches/rules_julia:coverage_from_source.patch",
     ],
     pins = "//julia:pins.json",
     starlark = "BUILD.bazel",
@@ -1841,6 +1859,7 @@ dx_pins.archive(
         "//patches/rules_cuda:component_closure.patch",
         "//patches/rules_cuda:msvc_action_tmp.patch",
         "//patches/rules_cuda:relative_source_path.patch",
+        "//patches/rules_cuda:configuration_free_debug_info.patch",
     ],
     pins = "//cuda:pins.json",
     starlark = "cuda/BUILD.bazel",
@@ -1875,10 +1894,12 @@ dx_pins.archive(
     ],
     patches = [
         "//patches/rules_scala:dependency_analyzer_exec.patch",
+        "//patches/rules_scala:deploy_jar_path_mapping.patch",
         "//patches/rules_scala:dx_bzl_srcs.patch",
         "//patches/rules_scala:manifest_only_wrapper.patch",
         "//patches/rules_scala:protobuf_repo_name.patch",
         "//patches/rules_scala:reproducible_jvm_import.patch",
+        "//patches/rules_scala:scalac_path_mapping.patch",
         "//patches/rules_scala:srcjar_sha256.patch",
         "//patches/rules_scala:toolchain_type_alias.patch",
         "//patches/rules_scala:windows_coverage_launcher.patch",
@@ -2401,6 +2422,7 @@ single_version_override(
         "//patches/rules_swift:registered_toolchains_lazy.patch",
         "//patches/rules_swift:module_map_output_root.patch",
         "//patches/rules_swift:windows_unused_files.patch",
+        "//patches/rules_swift:configuration_free_outputs.patch",
     ],
     version = "4.5.0",
 )
@@ -2504,6 +2526,9 @@ dart = use_extension("@rules_dart//dart:extensions.bzl", "dart")
 dart.toolchain(dart_version = "3.14.1")
 use_repo(dart, "dart_toolchains")
 
+dart_dev = use_extension("@rules_dart//dart:extensions.bzl", "dart", dev_dependency = True)
+use_repo(dart_dev, "dart_analyzer_source")
+
 # floor: equals tested
 bazel_dep(name = "rules_flutter", version = "0.4.1")
 single_version_override(
@@ -2517,6 +2542,7 @@ single_version_override(
         "//patches/rules_flutter:fetch_library_dependencies_in_parallel.patch",
         "//patches/rules_flutter:web_sdk_without_dart_bin.patch",
         "//patches/rules_flutter:dev_root_published_sky_engine.patch",
+        "//patches/rules_flutter:module_aspect_public.patch",
     ],
     version = "0.4.1",
 )
@@ -2526,6 +2552,7 @@ flutter.toolchain(flutter_version = "3.50.0")
 use_repo(
     flutter,
     "flutter_dev_root",
+    "flutter_outline_tool",
     "flutter_sdk",
     "flutter_toolchains",
     "flutter_web_sdk",
@@ -3053,8 +3080,8 @@ bazel_dep(name = "rules_pkg", version = "1.4.0")
 oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
 oci.pull(
     name = "distroless_static",
-    digest = "sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2",
-    image = "gcr.io/distroless/static-debian12",
+    digest = "sha256:4c2cd1dee442c9a99924a378c7c126fac8fef14771579ef567c3f2bdd7a5122a",
+    image = "gcr.io/distroless/static-debian13",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",
@@ -3062,8 +3089,8 @@ oci.pull(
 )
 oci.pull(
     name = "distroless_cc",
-    digest = "sha256:e5d81ddde149641e2a9ba55be4545bc125c67de07508b03ba4c22e6eb0ded5aa",
-    image = "gcr.io/distroless/cc-debian12",
+    digest = "sha256:d3060f1f46d2e4b2e11b5dfc1244df4402ec9f3e3cc2ecca5eae6bd1ee76890a",
+    image = "gcr.io/distroless/cc-debian13",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",
@@ -3071,8 +3098,8 @@ oci.pull(
 )
 oci.pull(
     name = "distroless_python",
-    digest = "sha256:2fdb05402a2cf21cf78fdb3ba4c5db167241e9e498140f5bf689d7efb773731f",
-    image = "gcr.io/distroless/python3-debian12",
+    digest = "sha256:d8a7b1a5a8bacc87574b8e37fafaa834f87acfca20ee2cbeddda6f4c8fa4764d",
+    image = "gcr.io/distroless/python3-debian13",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",
@@ -3080,8 +3107,8 @@ oci.pull(
 )
 oci.pull(
     name = "distroless_java",
-    digest = "sha256:f34fd3e4e2d7a246d764d0614f5e6ffb3a735930723fac4cfc25a72798950262",
-    image = "gcr.io/distroless/java21-debian12",
+    digest = "sha256:29750d2a367acdc928604e0e188e7ca8025ee29b0e6d19eae15a72e4e43dc8fe",
+    image = "gcr.io/distroless/java21-debian13",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",
@@ -3089,8 +3116,8 @@ oci.pull(
 )
 oci.pull(
     name = "distroless_nodejs",
-    digest = "sha256:8a3e96fe3345b5d83ecec2066e7c498139a02a6d1214e4f6c39f9ce359f3f5bc",
-    image = "gcr.io/distroless/nodejs22-debian12",
+    digest = "sha256:18cfb30cddc42315df630272b093422e18cc692168fc5c0d46b201a1735c250b",
+    image = "gcr.io/distroless/nodejs22-debian13",
     platforms = [
         "linux/amd64",
         "linux/arm64/v8",
@@ -3143,6 +3170,7 @@ single_version_override(
         "//patches/rules_py:registered_toolchains_lazy.patch",
         "//patches/rules_py:wheel_platform_floors.patch",
         "//patches/rules_py:stdlib_bytecode.patch",
+        "//patches/rules_py:native_sdist_paths.patch",
     ],
     version = "2.0.0-rc1",
 )
@@ -3167,6 +3195,7 @@ single_version_override(
         "//patches/rules_js:share_package_repos.patch",
         "//patches/rules_js:coverage_report_cjs.patch",
         "//patches/rules_js:hub_links_text.patch",
+        "//patches/rules_js:launcher_bindir.patch",
     ],
     version = "3.6.1",
 )
@@ -3188,7 +3217,10 @@ bazel_dep(name = "aspect_rules_jest", version = "0.26.0")
 single_version_override(
     module_name = "aspect_rules_jest",
     patch_strip = 1,
-    patches = ["//patches/aspect_rules_jest:coverage_workspace_paths.patch"],
+    patches = [
+        "//patches/aspect_rules_jest:coverage_workspace_paths.patch",
+        "//patches/aspect_rules_jest:coverage_configuration.patch",
+    ],
     version = "0.26.0",
 )
 
@@ -3451,7 +3483,6 @@ toolchains.toolchain(
     name = "dx_rust_toolchains",
     edition = "2024",
     rustfmt_version = "1.99.1",
-    target_settings = ["//config:toolchains_on"],
     version = "1.99.1",
 )
 use_repo(toolchains, "dx_rust_toolchains")
@@ -3761,6 +3792,12 @@ _fixture_repo(
     path = "tools/docs/rust/fixture/consumer/repo",
 )
 
+_fixture_repo(
+    name = "dx_typescript_docs_consumer",
+    dev_dependency = True,
+    path = "tools/docs/typescript/fixture/consumer/repo",
+)
+
 _consumer_dx_repo = use_repo_rule("//cli/tests/entrypoint:repos.bzl", "consumer_dx_repo")
 
 _consumer_dx_repo(
@@ -3914,6 +3951,13 @@ _api_fixtures = use_repo_rule("//tools/ci:repos.bzl", "api_fixtures")
 
 _api_fixtures(
     name = "dx_api_fixtures",
+    dev_dependency = True,
+)
+
+_public_bzl_repo = use_repo_rule("//tools/api:public_bzl_repo.bzl", "public_bzl_repo")
+
+_public_bzl_repo(
+    name = "dx_public_bzl",
     dev_dependency = True,
 )
 

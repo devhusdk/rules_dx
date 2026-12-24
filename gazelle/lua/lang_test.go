@@ -68,7 +68,7 @@ func TestGenerateLibraryAndTests(t *testing.T) {
 	if test.Kind() != TestKind || test.Name() != "sub_test" || test.AttrString("main") != "sub_test.lua" {
 		t.Errorf("test = %s(%s) main %q", test.Kind(), test.Name(), test.AttrString("main"))
 	}
-	if got := result.Imports[0].(common.ImportSet).Names; !reflect.DeepEqual(got, []string{"demo.sub", "inspect", "string"}) {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; !reflect.DeepEqual(got, []string{"demo.sub", "inspect", "string"}) {
 		t.Errorf("library imports = %v", got)
 	}
 	if lib.AttrString("strip_import_prefix") != "" {
@@ -142,7 +142,7 @@ func TestImportsHonourPrefixes(t *testing.T) {
 
 func resolveImports(t *testing.T, index *resolve.RuleIndex, names []string) (*luaLang, *rule.Rule) {
 	t.Helper()
-	lang := NewLanguage().(*luaLang)
+	lang := common.MustAs[*luaLang](NewLanguage())
 	lang.Before(context.Background())
 	cfg := fixture.ResolverConfig(t, nil)
 	if index == nil {

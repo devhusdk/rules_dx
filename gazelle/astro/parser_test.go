@@ -1,9 +1,10 @@
 package astro
 
 import (
-	"github.com/devhusdk/rules_dx/gazelle/common"
 	"reflect"
 	"testing"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 func wrap(script string) string {

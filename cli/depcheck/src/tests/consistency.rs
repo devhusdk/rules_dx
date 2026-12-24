@@ -1,7 +1,7 @@
 use super::support::{consistency, exit_code, js_consistency, js_fixture, testdata_root};
 use crate::{WorkspaceLocks, cmd_consistency, cmd_locks, consistency};
 use dx_ecosystems::Language;
-use dx_error::ErrorKind;
+use dx_error::{ErrorKind, Location};
 use std::path::{Path, PathBuf};
 
 pub(super) const MODULE_EMPTY: &str = "maven.install(\n    artifacts = [],\n    lock_file = \"//java/private/deps:maven_install.json\",\n)\n";
@@ -145,6 +145,58 @@ fn consistency_cmd_error_paths() {
     let bad_lock = cmd_consistency(Language::Rust, &man, &lock, &mut out, &mut err);
     assert_eq!(bad_lock.expect_err("bad lock").kind(), ErrorKind::Failure);
     assert!(err.contains("unreadable lock"), "{err}");
+}
+
+#[test]
+fn an_unreadable_lock_is_named_with_its_line() {
+    for (language, manifest, manifest_text, lock, lock_text) in [
+        (
+            Language::Elixir,
+            "mix.exs",
+            "",
+            "hex.lock.json",
+            "{\n  \"packages\": [\n",
+        ),
+        (
+            Language::Rust,
+            "Cargo.toml",
+            "[dependencies]\nanyhow = \"1\"\n",
+            "Cargo.lock",
+            "version = 4\n\n[[package]\n",
+        ),
+    ] {
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
+        let manifest_path = dir.path().join(manifest);
+        let lock_path = dir.path().join(lock);
+        dx_testing::write(&manifest_path, manifest_text);
+        dx_testing::write(&lock_path, lock_text);
+        let mut out = String::new();
+        let mut err = String::new();
+        let error = cmd_consistency(language, &manifest_path, &lock_path, &mut out, &mut err)
+            .expect_err("unreadable lock");
+        let shown = lock_path.display().to_string();
+        assert!(err.contains(&shown), "{err}");
+        assert_eq!(
+            error.location(),
+            Some(&Location::new(shown).with_line(Some(3)))
+        );
+    }
+}
+
+#[test]
+fn a_pnpm_lock_without_the_importer_is_named() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let manifest = dir.path().join("app/package.json");
+    let lock = dir.path().join("pnpm-lock.yaml");
+    dx_testing::write(&manifest, "{\"dependencies\": {\"a\": \"1.0.0\"}}");
+    dx_testing::write(&lock, "lockfileVersion: '9.0'\nimporters:\n  .: {}\n");
+    let mut out = String::new();
+    let mut err = String::new();
+    let error = cmd_consistency(Language::Js, &manifest, &lock, &mut out, &mut err)
+        .expect_err("missing importer");
+    let shown = lock.display().to_string();
+    assert!(err.contains(&shown), "{err}");
+    assert_eq!(error.location(), Some(&Location::new(shown)));
 }
 
 #[test]
@@ -640,7 +692,7 @@ fn write_workspace_locks(dir: &Path, stale_cargo: bool) {
     );
     dx_testing::write(
         &dir.join("pnpm-lock.yaml"),
-        "importers:\n  .:\n    dependencies:\n      left-pad:\n        specifier: ^1.0.0\n        version: 1.0.0\npackages:\n  left-pad@1.0.0:\n    resolution: {integrity: sha512-x}\n",
+        "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      left-pad:\n        specifier: ^1.0.0\n        version: 1.0.0\npackages:\n  left-pad@1.0.0:\n    resolution: {integrity: sha512-x}\n",
     );
     dx_testing::write(
         &dir.join("go.mod"),

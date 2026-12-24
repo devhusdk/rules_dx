@@ -1,0 +1,14 @@
+Upstream: held (bazel-contrib/rules_jvm_external)
+Why: The compile jar of an imported Maven jar is the same in every configuration, so `CreateCompileJar` supports path mapping and the configurations share one cache entry. It goes after `stamp_compile_jar.patch`
+
+diff --git a/private/rules/jvm_import.bzl b/private/rules/jvm_import.bzl
+--- a/private/rules/jvm_import.bzl
++++ b/private/rules/jvm_import.bzl
+@@ -57,6 +57,7 @@ def _jvm_import_impl(ctx):
+         env = {"LC_CTYPE": "C.UTF-8"},
+         tools = [add_jar_manifest_entry, java_runtime.files],
+         mnemonic = "CreateCompileJar",
++        execution_requirements = {"supports-path-mapping": "1"},
+         progress_message = "Creating compile jar for %{label}",
+     )
+ 

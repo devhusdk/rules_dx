@@ -40,7 +40,9 @@ roslyn_sarif(
 
 rust_test(
     name = "roslyn_config_test",
+    size = "small",
     srcs = ["roslyn_config_test.rs"],
+    crate_root = "roslyn_config_test.rs",
     data = [":design_sarif"],
     env = {"DX_DESIGN_SARIF": "$(rootpath :design_sarif)"},
     tags = ["no-coverage"],

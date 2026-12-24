@@ -1,16 +1,5 @@
 Upstream: bazel-contrib/rules_go#4814
-Why: rules_go's `go_default_sdk` names its Go version in `MODULE.bazel` instead of reading it from `go.mod`, and `go.mod` is exported, so the `go_sdk` extension reads no file: a remote repo contents cache hit for `@rules_go` is not materialized just to evaluate it, which cost 0.8 to 3.4 s in the first command of a CI job. `//patches/rules_go/tests:default_sdk_version_test` keeps the version equal to the `toolchain` line of `go.mod`
-diff --git a/BUILD.bazel b/BUILD.bazel
---- a/BUILD.bazel
-+++ b/BUILD.bazel
-@@ -140,6 +140,7 @@ lines_sorted_test(
- exports_files([
-     "AUTHORS",
-     "LICENSE.txt",
-+    "go.mod",
- ])
- 
- go_info()
+Why: `go_default_sdk`, the SDK of a repo that downloads none, is the Go version rules_dx pins, so the Go code rules_dx builds from source compiles. rules_go names that version in `MODULE.bazel` instead of reading it from `go.mod`, so the `go_sdk` extension reads no file: a remote repo contents cache hit for `@rules_go` is not materialized just to evaluate it, which cost 0.8 to 3.4 s in the first command of a CI job. `//patches/rules_go/tests:default_sdk_version_test` keeps the version equal to `GO_SDK_VERSION`
 diff --git a/MODULE.bazel b/MODULE.bazel
 --- a/MODULE.bazel
 +++ b/MODULE.bazel
@@ -22,7 +11,7 @@ diff --git a/MODULE.bazel b/MODULE.bazel
 +go_sdk.download(
      name = "go_default_sdk",
 -    go_mod = "//:go.mod",
-+    version = "1.26.7",
++    version = "1.27.5",
  )
  use_repo(
      go_sdk,

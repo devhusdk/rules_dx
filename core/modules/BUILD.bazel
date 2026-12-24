@@ -126,27 +126,11 @@ filegroup(
     srcs = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES],
 )
 
-TOOLCHAINS = [
-    "d",
-    "dotnet",
-    "elixir",
-    "erlang",
-    "fortran",
-    "go",
-    "haskell",
-    "javascript",
-    "lua",
-    "msix",
-    "ocaml",
-    "perl",
-    "php",
-    "powershell",
-    "python",
-    "ruby",
-    "rust",
-    "swift",
-    "zig",
-]
+TOOLCHAINS = sorted([
+    name
+    for name, manifest in (LANGS | NON_LANGUAGES).items()
+    if "toolchains" in manifest
+])
 
 rust_test(
     name = "toolchains_test",
@@ -442,13 +426,43 @@ write_source_files(
 )
 
 write_source_files(
-    name = "update_generated",
+    name = "update_all",
     testonly = True,
     additional_update_targets = [
-        "//patches:update_generated",
+        ":update_lang_projections",
+        "//core/quality:tools_registry",
+        "//core/quality/configs/ast_grep:pack",
+        "//core/quality/configs/clippy:update_flags",
         "//python/tests:update_stdlib_bytecode",
-    ],
+    ] + select({
+        "//core/platforms:erlang": ["//gazelle/erlang:update_otp_modules"],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:private"],
+)
+
+genquery(
+    name = "updaters_outside_update_all",
+    testonly = True,
+    expression = "kind('write_source_file rule', siblings(deps(//:module_srcs))) except deps(//core/modules:update_all)",
+    scope = [
+        ":update_all",
+        "//:module_srcs",
+    ],
+)
+
+write_file(
+    name = "no_updaters_outside_update_all",
+    out = "no_updaters_outside_update_all.txt",
+    content = [],
+)
+
+diff_test(
+    name = "update_all_test",
+    size = "small",
+    failure_message = "list these write_source_files targets in additional_update_targets of //core/modules:update_all",
+    file1 = ":updaters_outside_update_all",
+    file2 = ":no_updaters_outside_update_all",
 )
 
 write_source_files(
@@ -463,6 +477,7 @@ exports_files([
     "lang_data.bzl",
     "langs_repo.bzl",
     "lock.schema.json",
+    "module_file_repo.bzl",
     "platforms.bzl",
     "toolchain_indexes.bzl",
     "versions.bzl",
@@ -479,6 +494,7 @@ real_source_target(
         "langs_repo.bzl",
         "lock_registry.bzl",
         "lock_tools.bzl",
+        "module_file_repo.bzl",
         "quality_members.bzl",
         "platform_keys.bzl",
         "platforms.bzl",

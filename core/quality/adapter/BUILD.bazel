@@ -105,6 +105,7 @@ rust_library(
         "src/parsers/tflint.rs",
         "src/parsers/thrift.rs",
         "src/parsers/topiary.rs",
+        "src/parsers/trivy.rs",
         "src/parsers/trivy_config.rs",
         "src/parsers/trivy_image_config.rs",
         "src/parsers/weeder.rs",
@@ -131,6 +132,7 @@ rust_library(
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/plan_types:quality_plan_types",
         "//core/quality/result:quality_result",
+        "//rust:prost",
     ],
 )
 
@@ -154,6 +156,7 @@ rust_test(
         "//core/quality/manifest:quality_manifest_lib",
         "//core/quality/plan_types:quality_plan_types",
         "//core/quality/result:quality_result",
+        "//rust:prost",
     ],
 )
 

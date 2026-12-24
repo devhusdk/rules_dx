@@ -121,11 +121,7 @@ pub fn lock(dart: &Path, request: &Request) -> Result<Outcome, String> {
 
 #[inline]
 pub fn parse(args: &[String]) -> Result<Parsed, dx_lock::Error> {
-    let (paths, rest) = dx_lock::tool_paths(args, &["--dart", "--chmod"])?;
-    let mut path_iter = paths.into_iter();
-    let (Some(dart), Some(chmod)) = (path_iter.next(), path_iter.next()) else {
-        return Err(dx_lock::Error::new("--dart and --chmod are required"));
-    };
+    let ([dart, chmod], rest) = dx_lock::tool_paths(args, ["--dart", "--chmod"])?;
     let all = rest.iter().any(|arg| arg == UPGRADE_ALL);
     let parsed_args = dx_lock::Args::parse(rest.into_iter().filter(|arg| arg != UPGRADE_ALL))?;
     let upgrade = match (all, parsed_args.upgrade.is_empty()) {

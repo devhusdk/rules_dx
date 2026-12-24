@@ -33,4 +33,5 @@ fsharp_library(
         "Tools.fs",
         "App.fs",
     ],
+    internals_visible_to = ["layouts_test"],
 )

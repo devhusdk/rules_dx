@@ -78,6 +78,30 @@ fn archive_with_args(argv: &[String]) -> i32 {
             Err(error) => crate::bin_cannot("archiver", "archive", image, error),
         };
     }
+    if flag == Some("--image-base") || flag == Some("--image-check") {
+        let Some((dst_arg, bases)) = rest
+            .split_first()
+            .and_then(|(dst_arg, args)| Some((dst_arg, crate::ImageBases::parse(args)?)))
+        else {
+            return crate::bin_usage(
+                "archiver",
+                "--image-base|--image-check <out> <image> <program> --base <name=layout>... [--layer <tar>]...",
+            );
+        };
+        let dst = Path::new(dst_arg);
+        let done = if flag == Some("--image-base") {
+            crate::write_image_base(&bases, dst)
+        } else {
+            crate::check_image_base(&bases, dst)
+        };
+        return match done {
+            Ok(()) => 0,
+            Err(error) => {
+                drop(writeln!(io::stderr(), "archiver: {error}"));
+                1
+            }
+        };
+    }
     if flag == Some("--image") {
         let (Some(dst_arg), Some(platform), Some(entry)) = (argv.get(2), argv.get(3), argv.get(4))
         else {

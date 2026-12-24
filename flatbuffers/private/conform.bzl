@@ -1,6 +1,7 @@
 """FlatBuffers breaking-change check (flatc --conform)."""
 
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("//core:stage.bzl", "schema_root")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":defs.bzl", "FlatBuffersInfo", "resolve_root")
 
@@ -12,14 +13,20 @@ def _conform_impl(ctx):
     root = resolve_root("flatbuffers_conform", ctx.label, ctx.attr.library, ctx.file.root)
     baseline_root = resolve_root("flatbuffers_conform baseline", ctx.label, ctx.attr.baseline, ctx.file.baseline_root)
     out = ctx.actions.declare_directory(ctx.label.name + "_conform")
-    args = ["-I", ".", "--conform", baseline_root.path, "--conform-includes", ".", "-o", out.path, root.path]
+    args = ctx.actions.args()
+    args.add_all(lib.transitive_imports, map_each = schema_root, uniquify = True, before_each = "-I")
+    args.add("--conform", baseline_root.staged)
+    args.add_all(base.transitive_imports, map_each = schema_root, uniquify = True, before_each = "--conform-includes")
+    args.add_all("-o", [out], expand_directories = False)
+    args.add(root.staged)
     ctx.actions.run(
         executable = ctx.executable._flatc,
-        inputs = depset(transitive = [lib.transitive_srcs, base.transitive_srcs]),
+        inputs = depset(transitive = [lib.staged, base.staged]),
         outputs = [out],
-        arguments = args,
+        arguments = [args],
+        execution_requirements = {"supports-path-mapping": "1"},
         mnemonic = "FlatcConform",
-        progress_message = "flatc --conform " + root.short_path,
+        progress_message = "flatc --conform " + root.path,
     )
     return [
         DefaultInfo(files = depset([out])),
@@ -48,5 +55,6 @@ def flatbuffers_conform_test(name, library, baseline, root = None, baseline_root
         baseline_root = baseline_root,
         tags = ["manual"],
         testonly = True,
+        visibility = kwargs.get("visibility"),
     )
     build_test(name = name, targets = [":" + name + "_conform"], **kwargs)

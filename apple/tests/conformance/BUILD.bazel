@@ -55,6 +55,19 @@ dx_conformance_suite(
     expected = "hello world",
     failing_case = "",
     failing_test = ":conformance",
+    identical = {
+        "compiles": ["ObjcCompile"],
+        "given_toolchains": [
+            "cc",
+            "rust",
+        ],
+        "targets": [
+            "//apple/tests/fixtures/macos_bundle:desk_app",
+            "//apple/tests/fixtures/swift_app:ledger_app",
+            "//apple/tests/fixtures/swift_app:ledger_device",
+            "//apple/tests/fixtures/xcframework_share:share",
+        ],
+    },
     lang = "apple",
     not_applicable = {
         "coverage_test": "apple_ios_app_test runs in the iOS Simulator, not on the host",

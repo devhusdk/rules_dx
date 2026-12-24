@@ -29,6 +29,30 @@ dx_conformance_suite(
     expected = "",
     failing_case = "",
     failing_test = ":conformance",
+    identical = {
+        "compiles": [
+            "CppCompile",
+            "Javac",
+            "Rustc",
+            "ThriftCpp",
+            "ThriftJava",
+            "ThriftJavaSrcjar",
+            "ThriftRust",
+        ],
+        "given_toolchains": [
+            "cc",
+            "java",
+            "rust",
+        ],
+        "targets": [
+            ":conformance_cc",
+            ":conformance_java",
+            ":conformance_rust",
+            "//thrift/tests:JavaRoundtripTest",
+            "//thrift/tests:cc_roundtrip_test",
+            "//thrift/tests:rust_roundtrip_test",
+        ],
+    },
     lang = "thrift",
     not_applicable = {
         "build_test": "thrift has no binary rule",

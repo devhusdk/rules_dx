@@ -65,6 +65,35 @@ fn an_excluded_folder_is_not_planned() {
 }
 
 #[test]
+fn an_exclude_glob_counts() {
+    for (build, exclude, planned) in [
+        ("BUILD.bazel", "*/web", false),
+        ("BUILD.bazel", "**/web", false),
+        ("BUILD.bazel", "*", false),
+        ("BUILD.bazel", "**", false),
+        ("BUILD.bazel", "apps/web/**", false),
+        ("BUILD.bazel", "apps/web/**/**", false),
+        ("BUILD.bazel", "apps/**/web/**", false),
+        ("BUILD.bazel", "{docs,apps/web/**}", false),
+        ("apps/web/BUILD.bazel", "**", false),
+        ("BUILD.bazel", "*/api", true),
+        ("BUILD.bazel", "apps/web/*", true),
+        ("BUILD.bazel", "apps/we/**", true),
+        ("apps/web/BUILD.bazel", "*", true),
+    ] {
+        let hubs = plan(&[
+            (build, &format!("# gazelle:exclude {exclude}\n")),
+            (expand("apps/web/<npm:lock>"), ""),
+            (
+                expand("apps/web/<npm:manifest>"),
+                "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
+            ),
+        ]);
+        assert_eq!(hubs != LockHubs::default(), planned, "{build}: {exclude}");
+    }
+}
+
+#[test]
 fn a_bazelignored_folder_is_not_planned() {
     let hubs = plan(&[
         (".bazelignore", "web\n"),

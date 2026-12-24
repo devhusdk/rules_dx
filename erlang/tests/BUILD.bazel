@@ -2,13 +2,14 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
 load("//erlang/private:dialyzer.bzl", "dialyzer_plt")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "dialyzer_plt_needs_input_test", "erlang_nif_min_os_test", "erlang_wrapper_contract_tests")
 load(":elixirc_logs.bzl", "elixirc_logs")
-load(":elixirc_script_tests.bzl", "elixirc_script_test_suite")
 load(":escript_tool_tests.bzl", "escript_stub_tests")
 load(":toolchain_tests.bzl", "erlang_cell_tests", "erlang_metadata_tests")
+load(":warnings_path_mapping_tests.bzl", "elixirc_path_mapping_test", "erlc_path_mapping_test")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -59,16 +60,11 @@ real_source_target(
         "toolchain_tests.bzl",
         "defs_tests.bzl",
         "elixirc_logs.bzl",
-        "elixirc_script_tests.bzl",
         "escript_tool_tests.bzl",
+        "warnings_path_mapping_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
-)
-
-elixirc_script_test_suite(
-    name = "elixirc_script_unit",
-    size = "small",
 )
 
 test_suite(
@@ -134,13 +130,37 @@ elixirc_logs(
     name = "warns_elixirc_logs",
     testonly = True,
     dep = "//erlang/tests/fixtures/elixirc_warning:elixir_warns_upstream_beam_files",
-    target_compatible_with = ELIXIR_COMPATIBLE_WITH + LINUX_X86_64,
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
+rust_test(
+    name = "elixirc_log_test",
+    size = "small",
+    srcs = ["elixirc_log_test.rs"],
+    crate_root = "elixirc_log_test.rs",
+    data = [":warns_elixirc_logs"],
+    env = {"DX_ELIXIRC_LOG": "$(rlocationpath :warns_elixirc_logs)"},
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+    deps = ["//tools/testing:dx_testing"],
 )
 
 rebuilt_identical_test(
     name = "elixirc_logs_identical_test",
     size = "small",
-    given_toolchains = ["coreutils"],
     target_compatible_with = ELIXIR_COMPATIBLE_WITH + LINUX_X86_64,
     targets = [":warns_elixirc_logs"],
+)
+
+elixirc_path_mapping_test(
+    name = "elixirc_warnings_path_mapping_test",
+    size = "small",
+    mnemonics = ["ElixircWarnings"],
+    target_under_test = "//erlang/tests/fixtures/elixirc_warning:elixir_warns_upstream_beam_files",
+)
+
+erlc_path_mapping_test(
+    name = "erlc_warnings_path_mapping_test",
+    size = "small",
+    mnemonics = ["ErlcWarnings"],
+    target_under_test = "//erlang/tests/conformance:erlang_app_upstream",
 )

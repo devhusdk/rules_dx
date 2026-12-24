@@ -83,11 +83,14 @@ Text starts with `Running generate for <scope>`. `--quiet` hides it. Then it pri
 
 Each ignored import prints `Ignored import '<import>' in <path> [<language>]: ...`.
 
+dx creates no `BUILD` file in a directory whose files a target in a parent package lists. One line gives the count: `No BUILD file created in <count> directories: ...`. Use `--output json` to see each directory.
+
 With `--output json`:
 
 - `command_started` has `mode` `check`, or `default` with `--apply`.
 - One `change` per file has `path`, `kind` (`create` or `modify`), `edit_count`, and `effect` (`proposed`, `applied` or `refused`). A refused change has a `reason`.
 - Each ignored import emits an `info` notice `ignored_import` with `path`, `language` and `import`.
+- Each directory without a `BUILD` file because a parent package lists its files emits an `info` notice `ancestor_owned` with `path`. `message` names the target.
 - A Bazel failure emits `bazel_failed`.
 - A language extension failure emits one `generation_failed` error per entry, with `language`. An unresolved or ambiguous import also has `kind` (`unresolved_import` or `ambiguous_import`), `import`, and `fix` with the `BUILD` `file` and the `directive` to add. `message` holds the same text.
 - `command_finished` has `results_complete`, `exit_code` and `changes` counts.
@@ -99,7 +102,7 @@ Reports: none.
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | Stale files, or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
+| `1` | Stale files, or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step, or a `[generate]` target, that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
 | `2` | Usage or scope error. |
 | `3` | dx could not create its temporary or profile directory. |
 | Bazel's code | Bazel failed. |
@@ -154,9 +157,37 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 
 [`dx update`](update.md) also adds a missing dependency.
 
+When the root `Cargo.toml` has a `[workspace]`, `dx generate --apply` keeps its `members` in step with the crates in the repo:
+
+- It adds each directory whose `Cargo.toml` has a `[package]` and that is not a member yet. A member glob and a path dependency of a member count as members.
+- It drops a member whose `Cargo.toml` is gone, also from `default-members`. Globs stay as they are.
+- It then runs `cargo update --workspace` when `Cargo.lock` is not empty, so the lock matches. When that fails, `Cargo.toml` is left as it was.
+- It also runs `cargo update --workspace` when `Cargo.lock` lacks a member or still has a dropped one, for example after an interrupted run.
+- It leaves out a crate with its own `[workspace]` or a `package.workspace` key, a crate below another workspace or Bazel module, a vendored crate (one with a `.cargo-checksum.json`), and a crate under the workspace `exclude`, a `# gazelle:exclude` or `.bazelignore`. It also skips directories named `testdata`, `fixtures`, `fixture`, `examples`, `target` or `node_modules`, or whose name starts with `.` or `bazel-`. List such a crate yourself.
+
+Without `--apply`, dx prints `dx: Cargo.toml members are out of date: <changes>; run dx generate --apply` or `dx: Cargo.lock is out of step with the Cargo workspace members; run dx generate --apply` and exits `1`.
+
 `dx generate --apply` also writes an empty `BUILD.bazel` in each package of a `crate.from_cargo` workspace that has no `BUILD` file. Without `--apply`, dx prints `dx: would create <package>/BUILD.bazel; run dx generate --apply` and exits `1`.
 
 When a `BUILD` file has an `avro_cc_library`, or `MODULE.bazel` has `bazel_dep(name = "rules_cc")` and the module holds a `.avsc` or `.avdl` file, `dx generate --apply` adds what `MODULE.bazel` lacks of `bazel_dep(name = "avro-cpp", version = ...)`, `avro_cc = use_extension("@rules_dx//avro:extensions.bzl", "avro_cc")`, `override_repo(avro_cc, dx_avro_cpp = "avro-cpp")`, and a `single_version_override` for `fmt`. The avro-cpp patch comes from the rules_dx patches below. An override you wrote for either module is left alone. A second run changes nothing.
+
+## Your own generated files
+
+When a target of yours writes files you commit, such as a `write_source_files` target, list it in `dx.toml`:
+
+```toml
+[generate]
+targets = ["//tools:update"]
+```
+
+`dx generate --apply` then runs `bazel run` on each target, in order, after it wrote the `BUILD` files. `dx check --apply` does the same.
+
+- The targets run only when the scope reaches the workspace root, such as the default scope. `dx generate --apply svc/` runs none.
+- Without `--apply`, none runs. The tests of a `write_source_files` target report a stale file.
+- When a target fails, dx prints `dx: [generate] target <label> exited <code>`, runs the next one, and exits `1`.
+- When a target is incompatible with your platform, dx prints `dx: [generate] target <label> not run: it is incompatible with this platform` and goes on.
+- When a target reads a file that another target writes, list the other target first.
+- When a language extension fails, none runs.
 
 ## Patches from rules_dx
 
@@ -183,7 +214,7 @@ Every dx command except `init`, `status` and `upgrade` first brings `.dx` in ste
 - The `.dx/bazelrc` preset, with the language families of the tree and what `dx.toml` changes.
 - The tool bases under `.cache/dx/config/`.
 
-Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`, except `.dx/local`.
+Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`. dx keeps no files in `.dx/local`: if that directory holds anything, the sync fails before it changes a file. An outdated `dx` on your `PATH` may still write there, so install the current one, move out what you need and delete the directory.
 
 - A `.dx` file that a root tool config still names is kept, with `dx: warning: <file> references <path>, which dx does not render; kept it`.
 - A named path that does not exist prints `dx: warning: <file> references <path>, which does not exist`.
@@ -201,8 +232,8 @@ Set directives as `# gazelle:<name> <value>` comments in a `BUILD` file. They ap
 | `dx_external <ecosystem> <path\|off> [<repo>]` | Name the manifest or lockfile that third-party imports resolve through. |
 | `dx_rust_corpus true\|false` | Turn the Rust corpus targets on or off. |
 | `dx_rust_crates_hub <repo>` | Load `aliases` and `all_crate_deps` for Cargo packages from `@<repo>//<Cargo package name>:data.bzl` instead of `@crates`. The package needs a `BUILD` file. |
-| `dx_cuda_gpu_archs <spec> <spec>...` | Set `gpu_archs` of a generated `cuda_library`. Required for `.cu` and `.cuh` files. |
-| `dx_fixture_testonly true\|false` | Mark generated libraries under a `tests/`, `fixtures/` or `testdata/` directory `testonly`. Off by default. Inherited by child packages. |
+| `dx_cuda_gpu_archs <spec> <spec>...` | Set `gpu_archs` of a generated `cuda_library` or `cuda_binary`. Required for `.cu` and `.cuh` files. |
+| `dx_fixture_testonly true\|false` | Mark generated libraries, and C, C++, D and Java binaries, under a `tests/`, `fixtures/` or `testdata/` directory `testonly`. Off by default. Inherited by child packages. |
 | `lang <languages>` | Must list `dx_dispatch`, for example `go,dx_dispatch`. |
 
 When `.dx/bazelrc` from `dx generate` names the families, `@rules_dx` binds the root ruff file, so Gazelle writes no root `ruff_config` target and no `aspect_hints` for it.
@@ -259,6 +290,8 @@ An import resolves in this order:
 4. The `dx_external` sources for the language.
 5. Otherwise the run fails with an unresolved import.
 
+When several libraries declare an import, the run fails as ambiguous, unless the target already depends on one of them. Gazelle then keeps that one and adds no other. To use another library, map the import to it with `# gazelle:resolve`.
+
 | Language | Resolves through |
 | --- | --- |
 | `go` | `go.mod` direct requires, as `@<repo>//<package>`. An `// indirect` module fails. |
@@ -280,8 +313,26 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 
 - Java and Kotlin: each `*Test.java` or `*Test.kt` gets its own test named in snake case, such as `greet_test`. A handwritten rule that lists a test source in `srcs` owns it. Mark a dependency no import gives with `# keep`.
 - Java and Kotlin: an `android.*` or `dalvik.*` import sets `platforms = ["android"]` on the library. Gazelle never derives resources, the `R` class, or manifests.
+- C and C++: each source with a `main` gets its own `cc_binary` or `qt_cc_binary`, named after the file. When the library of the directory has that name, the binary is `<file>_bin`. It depends on that library, and the source leaves the library. A `main` inside `#if` or `#ifdef` does not count.
+- C and C++: a source in the `srcs` of a binary stays there, even when Gazelle sees no `main` in it. A handwritten binary keeps its name and attributes. Gazelle adds missing dependencies to it only when it has the name Gazelle would give it. When you delete the source, Gazelle removes the binary, unless you changed its name or set another attribute.
+- Java, Kotlin and Scala: each source with a `main` stays in the library and gets a `java_binary`, `kotlin_binary` or `scala_binary`, named after the file, with `main_class` and the library in `runtime_deps`. Gazelle leaves a binary you wrote as it is, and writes no second one for its class, even when you used the binary rule of another of these languages.
+- Java, Kotlin and Scala: when you delete the source, Gazelle removes the binary it wrote. Gazelle can't tell a binary it wrote from one you edited when the class has another name than the file. Delete that binary yourself, and update its `main_class` when you rename the class or `@main` method.
+- Java: an instance `main`, as in Java 25, counts.
+- Kotlin: a top-level `main` counts unless it is `private`, and so does a `@JvmStatic` one in an object or companion object. A `main` that `@JvmName` renames does not. Gazelle reads the class name from `@file:JvmName` when it is a plain string.
+- Scala: an object with a `main` method, an object that extends `App`, and a `@main` method count. A `main` an object inherits from another trait does not, so write that binary yourself.
 - C and C++: an `<android/*.h>` include sets `target_compatible_with = ["@platforms//os:android"]` and `linkopts` (`-llog`, `-landroid`). Under `__ANDROID__`, `linkopts` becomes a `select`. `ANativeActivity_onCreate`, `JNI_OnLoad`, or a `Java_*` function sets `alwayslink = True`.
-- D: a directory with `.d` files gets a `d_library`. A module-scope `main` gets a `d_binary`. A `unittest` block gets a `d_test` named `<library>_test`.
+- C# and F#: each source with a main gets its own `csharp_binary` or `fsharp_binary`, named after the file. When the library of the directory has that name in any letter case, the binary is `<file>_bin`. It depends on that library, and the source leaves the library. A binary you wrote keeps its name, attributes and sources.
+- C# and F#: Gazelle lists the tests it generates and the binaries with one source that depend on the library in its `internals_visible_to`, so they can use its `internal` code. It keeps the names you add. Add the names of tests you wrote and of binaries with several sources yourself. When the value contains a `select`, write each name twice, as `"app_test"` and `"app_test_upstream"`. Gazelle adds no names to a library with a `keyfile`, so write `"app_test, PublicKey=<key>"` yourself.
+- C# and F#: The library and the tests cannot use code of the main's file, and a C# `partial` type cannot span both. The compiler reports such code. Move it to a file without a main.
+- C#: a static `Main` method and top-level statements count as a main.
+- F#: a function with `[<EntryPoint>]` counts as a main. A program without that attribute gets no binary, so write it yourself.
+- Haskell, Ruby, Swift and Zig: each source with a main gets its own `haskell_binary`, `ruby_binary`, `swift_binary` or `zig_binary`, named after the file. When the library of the directory has that name, the binary is `<file>_bin`. It depends on that library, and the source leaves the library. A binary you wrote keeps its name, attributes and sources. When you delete the source, Gazelle removes the binary, unless you changed its name or set another attribute.
+- Haskell: a module with a `main` counts. Gazelle sets `main_function` when the module is not `Main`, and updates it when you rename the module. It keeps a value that names another function than `main`. A main module that another module in the directory imports stays in the library too.
+- Ruby: a file that compares `__FILE__` with `$0` or `$PROGRAM_NAME` counts as a main. A script without that check stays in the library, so write its binary yourself. A main that another file in the directory requires stays in the library too.
+- Swift: a source with `@main` and a `main.swift` count as a main. A `main.swift` that imports `UIKit` or `AppKit` gets no `swift_binary`. The main's file sees only the `public` code of the library, and must import its module.
+- Zig: a source with `pub fn main` counts as a main. The binary lists the files its main imports by name in `srcs`, and the files they embed in `extra_srcs`. When a directory has no library root, files that only mains import get no `zig_library`. A main that the library imports by name stays in the library too. Zig allows a file in only one module, so a main that uses the library cannot also import a file that the library imports.
+- CUDA: each `.cu` source with a `main` gets its own `cuda_binary`, with the `gpu_archs` of `dx_cuda_gpu_archs`. It depends on the `cuda_library` of the directory. When the file has the name of the directory, or a `.cc` main has the same name, the binary is `<file>_bin`.
+- D: a directory with `.d` files gets a `d_library`. A module-scope `main` gets a `d_binary`. A source in the `srcs` of a `d_binary` stays there and gets no second one, even without a `main`. When you delete the source, Gazelle removes the binary it wrote. A `unittest` block gets a `d_test` named `<library>_test`.
 - Dart: a `pubspec.yaml` gets a `dart_library`, a `dart_binary` per `bin/*.dart`, and a `dart_test` per `test/**/*_test.dart`. With a `flutter` dependency they become `flutter_library` and `flutter_test`. A `package:` import must name a `pubspec.yaml` dependency.
 - Dockerfile, CMake, Bicep and AsciiDoc: files found by name get one ownership rule per directory so `dx lint` covers them. `Dockerfile`, `Containerfile` and variants give `dockerfile_library` `dockerfile`. `CMakeLists.txt` and `*.cmake` give `cmake_library` `cmake`. `*.bicep` and `*.bicepparam` give `bicep_library` `bicep`. `*.adoc` and `*.asciidoc` give `asciidoc_library` `asciidoc`. A handwritten rule of the same kind that lists a file owns it.
 - `oci_image`: each `oci_image` rule in a BUILD file gets an `oci_image_quality` named `<name>_quality` with `image` set to it and `build_files` set to the package BUILD file. A wrapper whose image the BUILD file does not declare is removed.
@@ -289,5 +340,6 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 - JavaScript and TypeScript: `*.test.*`, `*.spec.*`, and `*_test.*` sources become `js_test` or `typescript_test`. `.d.ts` files are never tests.
 - A `.ts` file that holds a Qt Linguist translation is not TypeScript, so it gets no target and needs no `tsconfig.json`.
 - Scala: sources ending in `Test`, `Spec`, or `Suite` become `scala_test`.
+- Rust: in a package without `Cargo.toml`, each `*_test.rs` directly in the package gets a `rust_test` named after the file. It gets none when another source declares it as a module, when another rule or macro call in the BUILD file names it, or when a `rust_test_suite` globs it into `srcs`. A `tests/` directory without a BUILD file belongs to its parent package. When the parent has `# gazelle:ignore`, generate prints a notice that names the test files. An existing `rust_test` for the file keeps its name and attributes, and Gazelle updates its `srcs` and `deps`. A written dependency that the source uses only by path, as in `tar::Archive`, stays when its name matches. When no name matches, generate stops and names the dependency, unless the path starts at a name the crate itself declares or a `# gazelle:resolve` directive already maps the dependency.
 - Python, JavaScript, and TypeScript: an entry file such as `main.py` or `main.js` gets a binary named `<target>_bin` that depends on `:<target>`. Generate edits or removes only binaries with that shape. When you point one at another file, such as `cli.py`, it stays as you wrote it until that file is deleted. A handwritten binary that already runs the entry file stops generate from adding `<target>_bin`.
 - `android_apk` with a custom `manifest`: dx checks the manifest `package` and `minSdkVersion` against the rule. A mismatch exits `1`.

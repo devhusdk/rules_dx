@@ -24,4 +24,4 @@ def build_file(package):
         "",
     ])
 
-zig = lock_extension(build_file)
+zig = lock_extension("zig", build_file)

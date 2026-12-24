@@ -2,7 +2,7 @@ load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
 load("@rules_go//go:def.bzl", "go_cross_binary")
 load("//core:platform_key.bzl", "exe_name", "on_windows", "platform_name")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//go:defs.bzl", "go_binary", "go_library", "go_test")
+load("//go:defs.bzl", "go_binary", "go_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files(
@@ -10,11 +10,10 @@ exports_files(
     visibility = ["//:__pkg__"],
 )
 
-go_library(
-    name = "dx_go_lib",
+go_binary(
+    name = "dx_go",
     srcs = ["main.go"],
-    importpath = "rules_dx/go/private/tools/analysis/dx_go",
-    visibility = ["//visibility:private"],
+    visibility = ["//:__subpackages__"],
     deps = [
         "//go/private/tools/analysis/errcheck",
         "//go/private/tools/analysis/gotype",
@@ -23,14 +22,8 @@ go_library(
         "//go/private/tools/analysis/unit",
         "//go/private/tools/gofumpt",
         "//go/private/tools/modfmt",
-        "//tools/docs/go/godoc:godoc_lib",
+        "//tools/docs/go/godoc",
     ],
-)
-
-go_binary(
-    name = "dx_go",
-    embed = [":dx_go_lib"],
-    visibility = ["//:__subpackages__"],
 )
 
 [
@@ -52,9 +45,20 @@ go_binary(
 go_test(
     name = "dx_go_test",
     size = "small",
-    srcs = ["main_test.go"],
-    embed = [":dx_go_lib"],
-    deps = ["//go/private/tools/analysis/unit"],
+    srcs = [
+        "main.go",
+        "main_test.go",
+    ],
+    deps = [
+        "//go/private/tools/analysis/errcheck",
+        "//go/private/tools/analysis/gotype",
+        "//go/private/tools/analysis/govet",
+        "//go/private/tools/analysis/staticcheck",
+        "//go/private/tools/analysis/unit",
+        "//go/private/tools/gofumpt",
+        "//go/private/tools/modfmt",
+        "//tools/docs/go/godoc",
+    ],
 )
 
 [

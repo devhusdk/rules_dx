@@ -127,10 +127,15 @@ func HasOwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *r
 
 var binaryAttrs = []string{"main", "name", "testonly", "tsconfig"}
 
+func (e *Entries) editedAttrs(r *rule.Rule, generated func(attr string, value build.Expr) bool) bool {
+	return commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
+		return KeptAttr(r, attr) || !e.kinds[r.Kind()].MergeableAttrs[attr] && !slices.Contains(binaryAttrs, attr) &&
+			(generated == nil || !generated(attr, r.Attr(attr)))
+	})
+}
+
 func (e *Entries) editedBinary(r *rule.Rule, target string) bool {
-	if commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool {
-		return KeptAttr(r, attr) || !e.kinds[r.Kind()].MergeableAttrs[attr] && !slices.Contains(binaryAttrs, attr)
-	}) {
+	if e.editedAttrs(r, nil) {
 		return true
 	}
 	if r.Attr("srcs") != nil {
@@ -139,8 +144,8 @@ func (e *Entries) editedBinary(r *rule.Rule, target string) bool {
 	return slices.ContainsFunc([]string{"data", "deps"}, func(attr string) bool {
 		list, literal := r.Attr(attr).(*build.ListExpr)
 		return r.Attr(attr) != nil && !literal || literal && slices.ContainsFunc(list.List, func(item build.Expr) bool {
-			value, literal := item.(*build.StringExpr)
-			if !literal || rule.ShouldKeep(item) {
+			value, quoted := item.(*build.StringExpr)
+			if !quoted || rule.ShouldKeep(item) {
 				return true
 			}
 			name, local := e.localName(value.Value)
@@ -156,6 +161,10 @@ func (e *Entries) withoutSources(name string) bool {
 	}
 	_, managed := e.kinds[r.Kind()]
 	return managed && OwnsByName(e.args, "")(r)
+}
+
+func (e *Entries) brokenLibrary(r *rule.Rule, kind, name string) bool {
+	return r.Kind() == kind && r.Name() == name && slices.ContainsFunc(ruleSources(e.args.File, r), e.Gone)
 }
 
 func ConsumesGenerated(args language.GenerateArgs) func(*rule.Rule) bool {

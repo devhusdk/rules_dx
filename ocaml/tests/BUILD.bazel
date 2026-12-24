@@ -5,6 +5,7 @@ load("//core:native_coverage.bzl", "dx_native_coverage_tool_env")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_test_forward_kwargs", "dx_test_upstream_kwargs")
+load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/testing:defs.bzl", "expect_equal", "fake_file", "label_string")
 load("//core/testing:host_placeholder.bzl", "host_placeholder_test")
 load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources")
@@ -60,6 +61,7 @@ rust_test(
     name = "collect_test",
     size = "small",
     srcs = ["collect_test.rs"],
+    crate_root = "collect_test.rs",
     data = [
         "//ocaml/private/coverage:collect",
         "//ocaml/private/coverage:collect_test_upstream",
@@ -75,6 +77,7 @@ rust_test(
     name = "elf_needed_test",
     size = "small",
     srcs = ["elf_needed_test.rs"],
+    crate_root = "elf_needed_test.rs",
     data = [
         "//ocaml/coverage:bisect_driver_exe",
         "//ocaml/private/coverage:bisect_report",
@@ -97,6 +100,7 @@ rust_test(
     name = "zanuda_test",
     size = "small",
     srcs = ["zanuda_test.rs"],
+    crate_root = "zanuda_test.rs",
     data = [
         "//core/quality/configs/zanuda:config.txt",
         "//ocaml/private/quality:clean_cmts",
@@ -120,6 +124,7 @@ rust_test(
     name = "cmt_builddir_test",
     size = "small",
     srcs = ["cmt_builddir_test.rs"],
+    crate_root = "cmt_builddir_test.rs",
     data = [
         ":ocamlc",
         "//ocaml/tests/fixtures/runtime:typed_trees",
@@ -139,6 +144,7 @@ rust_test(
     name = "dune_stub_paths_test",
     size = "small",
     srcs = ["dune_stub_paths_test.rs"],
+    crate_root = "dune_stub_paths_test.rs",
     data = ["//ocaml/tests/fixtures/dune_lib:farewell"],
     env = {"OUTPUTS": "$(rootpaths //ocaml/tests/fixtures/dune_lib:farewell)"},
     tags = ["no-coverage"],
@@ -146,14 +152,18 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
-[
-    dx_dune_bootstrap(
-        name = "dune_" + copy,
-        testonly = True,
-        srcs = ["@dx_ocaml_dune//:srcs"],
-    )
-    for copy in ("first", "second")
-]
+exec_tool(
+    name = "dune_first",
+    testonly = True,
+    target_compatible_with = OCAML_COMPATIBLE_WITH,
+    tool = "//ocaml/private/toolchain:dune",
+)
+
+dx_dune_bootstrap(
+    name = "dune_second",
+    testonly = True,
+    srcs = ["@dx_ocaml_dune//:srcs"],
+)
 
 rust_test(
     name = "dune_bootstrap_test",

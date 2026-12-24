@@ -5,9 +5,7 @@ extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 use core::fmt::{self, Write as _};
-use dx_lock::{
-    Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
-};
+use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use std::fs;
 use std::io::{self, Cursor};
 
@@ -132,13 +130,15 @@ impl fmt::Debug for Ruby<'_> {
 impl<'download> Ruby<'download> {
     fn describe(&self, name: &str, found: &Indexed, old: Option<&Lock>) -> Result<Package, Error> {
         let url = gem_url(name, &found.text);
-        if let Some(package) = old.and_then(|lock| {
-            lock.packages.iter().find(|package| {
-                package.name == name
-                    && package.version == found.text
-                    && matches!(package.archives.as_slice(), [archive] if archive.urls == [url.clone()] && archive.sha256 == found.sha256)
+        if let Some(package) = old
+            .and_then(|lock| lock.locked(name, &found.text, &url))
+            .filter(|package| {
+                package
+                    .archives
+                    .iter()
+                    .all(|archive| archive.sha256 == found.sha256)
             })
-        }) {
+        {
             return Ok(Package {
                 extra: gem_deps(found),
                 ..package.clone()
@@ -834,11 +834,9 @@ fn requirement_suffix(requirements: &[Requirement]) -> String {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("ruby") else {
-        return dx_lock::missing_hub("ruby");
-    };
-    let spec = Spec::from(hub);
-    dx_lock::run_process(&spec, &Ruby::new(&spec, &HttpFetch::new()), args)
+    dx_lock::run_hub("ruby", Spec::from, args, |_, spec, http| {
+        Box::new(Ruby::new(spec, http))
+    })
 }
 
 fn state_text(

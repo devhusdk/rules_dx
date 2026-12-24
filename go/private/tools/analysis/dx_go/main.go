@@ -5,15 +5,16 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"rules_dx/go/private/tools/analysis/errcheck"
-	"rules_dx/go/private/tools/analysis/gotype"
-	"rules_dx/go/private/tools/analysis/govet"
-	"rules_dx/go/private/tools/analysis/staticcheck"
-	"rules_dx/go/private/tools/analysis/unit"
-	"rules_dx/go/private/tools/gofumpt"
-	"rules_dx/go/private/tools/modfmt"
 	"sort"
 	"strings"
+
+	"github.com/devhusdk/rules_dx/go/private/tools/analysis/errcheck"
+	"github.com/devhusdk/rules_dx/go/private/tools/analysis/gotype"
+	"github.com/devhusdk/rules_dx/go/private/tools/analysis/govet"
+	"github.com/devhusdk/rules_dx/go/private/tools/analysis/staticcheck"
+	"github.com/devhusdk/rules_dx/go/private/tools/analysis/unit"
+	"github.com/devhusdk/rules_dx/go/private/tools/gofumpt"
+	"github.com/devhusdk/rules_dx/go/private/tools/modfmt"
 
 	"github.com/devhusdk/rules_dx/tools/docs/go/godoc"
 )

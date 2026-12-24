@@ -14,12 +14,13 @@ load("//core/quality:families/xml.bzl", "real_xml_lint_aspect")
 load("//core/testing:config_subject.bzl", "config_results", "config_subject_rule")
 load("//core/testing:defs.bzl", "coverage_subject_settings")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_branches")
+load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":pending.bzl", "PENDING")
 load(":quality.bzl", "QUALITY_SUBJECTS")
 
 visibility(["//..."])
 
-TESTS = ["build_test", "coverage_test", "cross_test", "fail_test", "format_error_test", "format_test", "lint_error_test", "lint_test", "lock_test", "pass_test", "runfiles_test"]
+TESTS = ["build_test", "coverage_test", "cross_test", "fail_test", "format_error_test", "format_test", "identical_test", "lint_error_test", "lint_test", "lock_test", "pass_test", "runfiles_test"]
 
 _QUALITY_TESTS = {
     "format": ["format_test", "format_error_test"],
@@ -30,6 +31,8 @@ _QUALITY_KEYS = {
     "format": ["clean", "format_dirty", "format_source"],
     "lint": ["clean", "lint_dirty", "lint_line", "lint_rule", "lint_source"],
 }
+
+_IDENTICAL_KEYS = ["compiles", "compiles_nothing", "given_toolchains", "rule", "targets", "tools", "unstable_mnemonics"]
 
 _QUALITY_CONFIG = "default"
 
@@ -230,16 +233,29 @@ _coverage_subject = _subject_rule(
     "Forwards a subject built with code coverage on.",
 )
 
+def _differences(line, issue, fields):
+    """Returns the arguments of rebuilt_identical_test from the fields of a pending line after the issue."""
+    if "intermittent" not in fields:
+        return struct(expected = fields, intermittent = {}, issue = issue)
+    start = fields.index("intermittent")
+    end = fields.index("because") if "because" in fields else len(fields)
+    reason = " ".join(fields[end + 1:])
+    if end <= start + 1 or not reason:
+        fail("pending.bzl: want 'intermittent <difference>... because <reason>', got %r" % line)
+    return struct(expected = fields[:start], intermittent = {difference: reason for difference in fields[start + 1:end]}, issue = issue)
+
 def _pending():
     result = {}
     for line in PENDING.splitlines():
         if not line.strip():
             continue
         fields = line.split(" ")
-        if len(fields) != 3:
-            fail("pending.bzl: want '<lang> <test> <platform>', got %r" % line)
-        lang, test, platform = fields
-        result.setdefault(lang, {}).setdefault(test, []).append(platform)
+        if len(fields) < 4 or not fields[3].startswith("#") or not fields[3][1:].isdigit():
+            fail("pending.bzl: want '<lang> <test> <platform> #<issue>', got %r" % line)
+        lang, test, platform, issue = fields[:4]
+        if bool(fields[4:]) != (test == "identical_test"):
+            fail("pending.bzl: a line of identical_test, and no other, names the differences: %r" % line)
+        result.setdefault(lang, {}).setdefault(test, {})[platform] = _differences(line, issue, fields[4:])
     return result
 
 def _all_pending(lang):
@@ -273,13 +289,24 @@ def _compatible_with(lang, test, not_applicable):
     skipped = _skipped(lang, test, not_applicable)
     if "" in skipped:
         return ["@platforms//:incompatible"]
-    pending = _pending().get(lang, {}).get(test, [])
+    pending = {} if test == "identical_test" else _pending().get(lang, {}).get(test, {})
     if "*" in pending:
         return ["@platforms//:incompatible"]
     allowed = [p for p in platforms if p not in skipped and p not in pending]
     if not allowed:
         return ["@platforms//:incompatible"]
     return only_on([Label("//tools/testing/conformance:" + p) for p in allowed])
+
+def _identical_pending(lang):
+    """Returns the arguments of rebuilt_identical_test from the pending line on the target platform."""
+    pending = _pending().get(lang, {}).get("identical_test", {})
+    lines = {Label("//tools/testing/conformance:" + platform): line for platform, line in pending.items() if platform != "*"}
+    lines["//conditions:default"] = pending.get("*", struct(expected = [], intermittent = {}, issue = ""))
+    return {
+        "expected": select({condition: line.expected for condition, line in lines.items()}),
+        "intermittent": select({condition: line.intermittent for condition, line in lines.items()}),
+        "pending": select({condition: line.issue for condition, line in lines.items()}),
+    }
 
 def _entries(lang, labels, not_applicable):
     entries = []
@@ -294,7 +321,7 @@ def _entries(lang, labels, not_applicable):
             elif platform in skipped:
                 status = "n/a"
                 reason = skipped[platform]
-            elif "*" in pending.get(test, []) or platform in pending.get(test, []):
+            elif "*" in pending.get(test, {}) or platform in pending.get(test, {}):
                 status = "pending"
                 reason = "pending"
             else:
@@ -523,9 +550,26 @@ def dx_conformance_fail_test(name, subject, text, size = "small", **kwargs):
         **kwargs,
     )
 
-def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
+def identical_targets(binary, identical, not_applicable):
+    """Returns the targets that identical_test builds twice: the binary, unless the language has none that runs, and those of the suite."""
+    return ([] if "build_test" in not_applicable else [binary]) + identical.get("targets", [])
+
+def identical_error(identical, targets, runs):
+    """Returns what is wrong with the identical argument of a suite, or an empty string."""
+    unknown = [key for key in identical if key not in _IDENTICAL_KEYS]
+    if unknown:
+        return "identical has unknown key %r" % unknown[0]
+    if runs and not targets:
+        return "identical_test needs identical targets or a not_applicable entry"
+    if runs and bool(identical.get("compiles")) == bool(identical.get("compiles_nothing")):
+        return "identical needs either the mnemonics in compiles or a compiles_nothing reason"
+    return ""
+
+def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", identical = {}, lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
     """Declares the conformance tests of one language.
 
+    identical holds the arguments of the rebuilt_identical_test of the suite: more targets than binary to build twice, compiles or compiles_nothing,
+    tools, given_toolchains and unstable_mnemonics, and rule for a rebuilt_identical_rule that sees the actions of another aspect.
     cross_runfile_platforms maps a target platform to the one that cross_runfile is built for, when the target runs it under emulation.
     """
     if lang not in LANGS:
@@ -554,6 +598,11 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
             fail("%s: runfiles is set but runfiles_test is pending or not applicable" % lang)
     elif _compatible_with(lang, "runfiles_test", not_applicable) != ["@platforms//:incompatible"]:
         fail("%s: runfiles_test needs runfiles, or a pending or not_applicable entry" % lang)
+    twice = identical_targets(binary, identical, not_applicable)
+    identical_compatible = _compatible_with(lang, "identical_test", not_applicable)
+    error = identical_error(identical, twice, identical_compatible != ["@platforms//:incompatible"])
+    if error:
+        fail("%s: %s" % (lang, error))
     prefix = name + "_" if name else ""
     quality_labels = _quality_tests(prefix, lang, quality, not_applicable, size, kwargs)
     _coverage_off_subject(
@@ -601,7 +650,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     }
     _manifest(
         name = prefix + "manifest",
-        entries = json.encode(_entries(lang, {t: "//%s:%s%s" % (native.package_name(), prefix, t) for t in TESTS if (lock or t != "lock_test") and (runfiles or t != "runfiles_test") and (t in quality_labels or t not in _QUALITY_TESTS["lint"] + _QUALITY_TESTS["format"])}, not_applicable)),
+        entries = json.encode(_entries(lang, {t: "//%s:%s%s" % (native.package_name(), prefix, t) for t in TESTS if (lock or t != "lock_test") and (runfiles or t != "runfiles_test") and (twice or t != "identical_test") and (t in quality_labels or t not in _QUALITY_TESTS["lint"] + _QUALITY_TESTS["format"])}, not_applicable)),
         visibility = ["//:__subpackages__"],
     )
     for test, (subject, mode, text) in runs.items():
@@ -637,6 +686,20 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         target_compatible_with = _compatible_with(lang, "coverage_test", not_applicable),
         **kwargs,
     )
+
+    if twice:
+        identical.get("rule", rebuilt_identical_test)(
+            name = prefix + "identical_test",
+            size = size,
+            compiles = identical.get("compiles", []),
+            compiles_nothing = identical.get("compiles_nothing", ""),
+            given_toolchains = identical.get("given_toolchains", []),
+            target_compatible_with = identical_compatible,
+            targets = twice,
+            tools = identical.get("tools", []),
+            unstable_mnemonics = identical.get("unstable_mnemonics", []),
+            **(_identical_pending(lang) | kwargs),
+        )
 
     if lock:
         _case(

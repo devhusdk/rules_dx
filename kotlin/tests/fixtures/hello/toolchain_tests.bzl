@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_key.bzl", "on_os")
-load("//core/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "coverage_subject_settings", "target_test")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 
 visibility("private")
@@ -61,4 +61,23 @@ def kotlin_compile_locale_test(name, library):
         size = "small",
         locale = on_os("C.UTF-8", macos = "en_US.UTF-8"),
         target_under_test = ":" + library + "_upstream",
+    )
+
+def _coverage_runner_impl(ctx):
+    env = analysistest.begin(ctx)
+    runfiles = [f.basename for f in analysistest.target_under_test(env)[DefaultInfo].default_runfiles.files.to_list()]
+    asserts.true(env, any([name.startswith("JacocoCoverage") for name in runfiles]), str(runfiles))
+    return analysistest.end(env)
+
+_coverage_runner_test = analysistest.make(
+    _coverage_runner_impl,
+    config_settings = coverage_subject_settings(),
+)
+
+def kotlin_binary_coverage_runner_test(name, binary):
+    """Asserts a Kotlin binary built under coverage carries the Jacoco runner its launcher starts."""
+    _coverage_runner_test(
+        name = name,
+        size = "small",
+        target_under_test = binary,
     )

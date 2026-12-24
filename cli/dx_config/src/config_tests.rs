@@ -25,21 +25,12 @@ exclude = ["//third_party/..."]
 }
 
 #[test]
-fn paths_are_not_supported_yet() {
-    assert_eq!(
-        parse("[[paths]]\nglob = \"a\"").unwrap_err(),
-        LoadProblem::PathsNotSupported
-    );
-}
-
-#[test]
 fn a_problem_points_at_its_line_only_when_the_parser_knows_it() {
     for (text, line) in [
         ("[scope]\nskip = []", Some(2)),
         ("\nskip_tools = [", Some(2)),
         ("[coverage]\nmin = 101", None),
         ("[scope]\nexclude = [\"third_party\"]", None),
-        ("[[paths]]", None),
     ] {
         let place = parse(text).unwrap_err().location();
         assert_eq!((place.file(), place.line()), ("dx.toml", line), "{text}");
@@ -83,6 +74,13 @@ fn large_files_allow_parses() {
 }
 
 #[test]
+fn generate_targets_parse_in_order() {
+    let config = parse("[generate]\ntargets = [\"//tools:update\", \"//docs\"]\n").unwrap();
+    assert_eq!(config.generate.targets, ["//tools:update", "//docs"]);
+    assert_eq!(parse("").unwrap().generate.targets, Vec::<String>::new());
+}
+
+#[test]
 fn a_dangling_symlink_is_not_a_missing_file() {
     let scratch = dx_test_scratch::tempdir("dx_config_");
     let dir = scratch.path().to_path_buf();
@@ -123,7 +121,7 @@ fn the_cache_table_names_a_remote_cache_and_its_header() {
 
 #[test]
 fn every_problem_names_dx_toml_once() {
-    let top = "expected one of `cache`, `check`, `coverage`, `families`, `git`, `large_files`, `scope`, `skip_tools`";
+    let top = "expected one of `cache`, `check`, `coverage`, `families`, `generate`, `git`, `large_files`, `scope`, `skip_tools`";
     let cases = [
         ("colour = 1", format!("dx.toml:1:1: unknown field `colour`, {top}")),
         (
@@ -141,10 +139,13 @@ fn every_problem_names_dx_toml_once() {
         ),
         ("[coverage]\nmin []\n", "dx.toml:2:5: invalid TOML: key with no value, expected `=`".to_owned()),
         ("skip_tools = [", "dx.toml:1:15: invalid TOML: unclosed array, expected `]`".to_owned()),
-        ("[[paths]]", "dx.toml: `paths` is not supported yet".to_owned()),
         (
             "[scope]\nexclude = [\"third_party\"]",
             "dx.toml: invalid label pattern \"third_party\"".to_owned(),
+        ),
+        (
+            "[generate]\ntargets = [\"//tools:update\", \"//tools/...\"]",
+            "dx.toml: [generate] targets has \"//tools/...\", which must be the label of one target, such as //tools:update".to_owned(),
         ),
         (
             "[coverage]\nmin = 101",

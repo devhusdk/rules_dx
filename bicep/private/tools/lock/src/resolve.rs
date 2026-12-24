@@ -18,17 +18,9 @@ pub trait Registry {
     fn manifest(&self, url: &str) -> Result<Vec<u8>, Error>;
 }
 
-struct Site(HttpFetch);
-
-impl Site {
-    fn new() -> Self {
-        Self(HttpFetch::new())
-    }
-}
-
-impl Registry for Site {
+impl Registry for HttpFetch {
     fn manifest(&self, url: &str) -> Result<Vec<u8>, Error> {
-        self.0.accepting(url, MANIFEST)
+        self.accepting(url, MANIFEST)
     }
 }
 
@@ -327,9 +319,7 @@ fn read_references(scratch: &Scratch) -> Result<Vec<Reference>, Error> {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("bicep") else {
-        return dx_lock::missing_hub("bicep");
-    };
-    let spec = Spec::from(hub);
-    dx_lock::run_process(&spec, &Bicep::new(&Site::new()), args)
+    dx_lock::run_hub("bicep", Spec::from, args, |_, _, http| {
+        Box::new(Bicep::new(http))
+    })
 }

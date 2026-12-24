@@ -1,5 +1,6 @@
-Upstream: none (rules_dx only: lets the custom_gcc fixture reuse the archive the cc extension extracts)
-Why: A `gcc_toolchains.toolchain` tag takes `extracted_archive`, a file at the root of a repository that already holds the GCC archive extracted; the toolchain repository symlinks its entries instead of extracting the archive again and is not cached as reproducible, since its symlinks point into another repository, so the `custom_gcc` fixture reuses `@dx_gcc_linux_x86_64_16_2_0` rather than unpacking the same 740 MB a second time. Stays rules_dx only: it serves that fixture
+Upstream: held (f0rmiga/gcc-toolchain)
+Scope: root
+Why: A `gcc_toolchains.toolchain` tag takes `extracted_archive`, a file at the root of a repository that already holds the GCC archive extracted; the toolchain repository symlinks its entries instead of extracting the archive again and is not cached as reproducible, since its symlinks point into another repository, so the `custom_gcc` fixture reuses `@dx_gcc_linux_x86_64_16_2_0` rather than unpacking the same 740 MB a second time
 diff --git a/toolchain/defs.bzl b/toolchain/defs.bzl
 --- a/toolchain/defs.bzl
 +++ b/toolchain/defs.bzl

@@ -18,7 +18,7 @@ load("//core/quality:families/nix.bzl", _NIX_MEMBER = "MEMBER", _real_nix_format
 load("//core/quality:families/oci_image.bzl", _OCI_IMAGE_MEMBER = "MEMBER", _real_oci_image_lint_aspect = "real_oci_image_lint_aspect", _real_oci_image_typecheck_aspect = "real_oci_image_typecheck_aspect")
 load("//core/quality:families/pkl.bzl", _PKL_MEMBER = "MEMBER", _real_pkl_format_aspect = "real_pkl_format_aspect", _real_pkl_typecheck_aspect = "real_pkl_typecheck_aspect")
 load("//core/quality:families/protobuf.bzl", _PROTOBUF_MEMBER = "MEMBER", _PROTOBUF_RECOGNIZERS = "RECOGNIZERS", _real_protobuf_format_aspect = "real_protobuf_format_aspect", _real_protobuf_lint_aspect = "real_protobuf_lint_aspect", _real_protobuf_typecheck_aspect = "real_protobuf_typecheck_aspect")
-load("//core/quality:families/shell.bzl", _SHELL_MEMBER = "MEMBER", _real_shell_format_aspect = "real_shell_format_aspect", _real_shell_lint_aspect = "real_shell_lint_aspect")
+load("//core/quality:families/shell.bzl", _SHELL_MEMBER = "MEMBER", _SHELL_RECOGNIZER = "RECOGNIZER", _real_shell_format_aspect = "real_shell_format_aspect", _real_shell_lint_aspect = "real_shell_lint_aspect")
 load("//core/quality:families/text.bzl", _TEXT_MEMBER = "MEMBER", _real_text_lint_aspect = "real_text_lint_aspect")
 load("//core/quality:families/typst.bzl", _TYPST_MEMBER = "MEMBER", _real_typst_format_aspect = "real_typst_format_aspect", _real_typst_lint_aspect = "real_typst_lint_aspect")
 load("//core/quality:families/xml.bzl", _XML_MEMBER = "MEMBER", _real_xml_lint_aspect = "real_xml_lint_aspect")
@@ -31,7 +31,7 @@ load("//dotnet/private/quality:dotnet.bzl", _DOTNET_MEMBER = "MEMBER", _real_dot
 load("//erlang/private/quality:beam.bzl", _BEAM_MEMBER = "MEMBER", _real_elixir_format_aspect = "real_elixir_format_aspect", _real_elixir_lint_aspect = "real_elixir_lint_aspect", _real_erlang_format_aspect = "real_erlang_format_aspect", _real_erlang_lint_aspect = "real_erlang_lint_aspect", _real_erlang_typecheck_aspect = "real_erlang_typecheck_aspect")
 load("//flatbuffers/private/quality:flatbuffers.bzl", _FLATBUFFERS_MEMBER = "MEMBER", _real_flatbuffers_lint_aspect = "real_flatbuffers_lint_aspect", _real_flatbuffers_typecheck_aspect = "real_flatbuffers_typecheck_aspect")
 load("//fortran/private/quality:fortran.bzl", _FORTRAN_MEMBER = "MEMBER", _real_fortran_lint_aspect = "real_fortran_lint_aspect", _real_fortran_typecheck_aspect = "real_fortran_typecheck_aspect")
-load("//go/private/quality:go.bzl", _GO_MEMBER = "MEMBER", _real_go_format_aspect = "real_go_format_aspect", _real_go_lint_aspect = "real_go_lint_aspect", _real_go_typecheck_aspect = "real_go_typecheck_aspect")
+load("//go/private/quality:go.bzl", _GO_MEMBER = "MEMBER", _GO_RECOGNIZER = "RECOGNIZER", _real_go_format_aspect = "real_go_format_aspect", _real_go_lint_aspect = "real_go_lint_aspect", _real_go_typecheck_aspect = "real_go_typecheck_aspect")
 load("//haskell/private/quality:haskell.bzl", _HASKELL_MEMBER = "MEMBER", _real_haskell_format_aspect = "real_haskell_format_aspect", _real_haskell_lint_aspect = "real_haskell_lint_aspect", _real_haskell_typecheck_aspect = "real_haskell_typecheck_aspect")
 load("//java/private/quality:jvm.bzl", _JVM_MEMBER = "MEMBER", _JVM_RECOGNIZER = "RECOGNIZER", _real_jvm_format_aspect = "real_jvm_format_aspect", _real_jvm_lint_aspect = "real_jvm_lint_aspect", _real_jvm_typecheck_aspect = "real_jvm_typecheck_aspect", _real_pkl_lint_aspect = "real_pkl_lint_aspect")
 load("//javascript/private/quality:js.bzl", _JS_MEMBER = "MEMBER", _real_js_eslint_lint_aspect = "real_js_eslint_lint_aspect", _real_js_gplint_lint_aspect = "real_js_gplint_lint_aspect", _real_js_graphql_eslint_lint_aspect = "real_js_graphql_eslint_lint_aspect", _real_js_graphql_eslint_typecheck_aspect = "real_js_graphql_eslint_typecheck_aspect", _real_js_prettier_format_aspect = "real_js_prettier_format_aspect", _real_js_redocly_lint_aspect = "real_js_redocly_lint_aspect", _real_js_remark_format_aspect = "real_js_remark_format_aspect", _real_js_stylelint_lint_aspect = "real_js_stylelint_lint_aspect", _real_js_typecheck_aspect = "real_js_typecheck_aspect")
@@ -44,7 +44,7 @@ load("//ocaml/private/quality:ocaml.bzl", _OCAML_MEMBER = "MEMBER", _real_ocaml_
 load("//perl/private/quality:perl.bzl", _PERL_MEMBER = "MEMBER", _real_perl_format_aspect = "real_perl_format_aspect", _real_perl_lint_aspect = "real_perl_lint_aspect")
 load("//php/private/quality:php.bzl", _PHP_MEMBER = "MEMBER", _real_php_lint_aspect = "real_php_lint_aspect", _real_php_typecheck_aspect = "real_php_typecheck_aspect")
 load("//powershell/private/quality:powershell.bzl", _POWERSHELL_MEMBER = "MEMBER", _real_powershell_format_aspect = "real_powershell_format_aspect", _real_powershell_lint_aspect = "real_powershell_lint_aspect")
-load("//python/private/quality:python.bzl", _PYTHON_MEMBER = "MEMBER", _real_python_format_aspect = "real_python_format_aspect", _real_python_lint_aspect = "real_python_lint_aspect", _real_python_typecheck_aspect = "real_python_typecheck_aspect")
+load("//python/private/quality:python.bzl", _PYTHON_MEMBER = "MEMBER", _PYTHON_RECOGNIZER = "RECOGNIZER", _real_python_format_aspect = "real_python_format_aspect", _real_python_lint_aspect = "real_python_lint_aspect", _real_python_typecheck_aspect = "real_python_typecheck_aspect")
 load("//rego/private/quality:rego.bzl", _REGO_MEMBER = "MEMBER", _real_rego_format_aspect = "real_rego_format_aspect", _real_rego_lint_aspect = "real_rego_lint_aspect", _real_rego_typecheck_aspect = "real_rego_typecheck_aspect")
 load("//ruby/private/quality:ruby.bzl", _RUBY_MEMBER = "MEMBER", _real_ruby_format_aspect = "real_ruby_format_aspect", _real_ruby_lint_aspect = "real_ruby_lint_aspect", _real_ruby_typecheck_aspect = "real_ruby_typecheck_aspect")
 load("//rust/private/quality:rust.bzl", _RUST_HARNESS_SOURCES = "harness_sources", _RUST_MEMBER = "MEMBER", _RUST_RECOGNIZER = "RECOGNIZER", _RUST_TOOLCHAIN = "TOOLCHAIN", _merge_inherited_sources = "merge_inherited_sources", _real_rust_format_aspect = "real_rust_format_aspect", _real_rust_lint_aspect = "real_rust_lint_aspect", _real_rust_typecheck_aspect = "real_rust_typecheck_aspect")
@@ -418,11 +418,13 @@ _FAMILY_MEMBERS = [_ANDROID_SDK_MEMBER, _ANSIBLE_MEMBER, _AVRO_MEMBER, _BICEP_ME
 
 _CFG = real_merged_config(
     [member.cfg for member in _FAMILY_MEMBERS],
-    source_recognizers = _PROTOBUF_RECOGNIZERS + [_RUST_RECOGNIZER, _CC_RECOGNIZER, _JVM_RECOGNIZER],
+    source_recognizers = _PROTOBUF_RECOGNIZERS + [_RUST_RECOGNIZER, _CC_RECOGNIZER, _GO_RECOGNIZER, _JVM_RECOGNIZER, _PYTHON_RECOGNIZER, _SHELL_RECOGNIZER],
     harness_sources = _RUST_HARNESS_SOURCES,
     toolchain = _RUST_TOOLCHAIN,
     check_policy = True,
 )
+
+_RUST_COMPILE_TOOLS = ["clippy", "rustc"]
 
 merge_inherited_sources = _merge_inherited_sources
 
@@ -445,6 +447,10 @@ def real_shard_result_stems():
 def real_wired_capabilities():
     """Maps each tool to the sorted capabilities a built shard aspect runs for it."""
     return _real_wired_capabilities(_CFG)
+
+def real_captured_tools():
+    """Returns the tools whose output a quality action captures. Clippy and rustc report through the compile that Bazel already runs."""
+    return sorted([tool for tool, spec in _CFG.tools.items() if spec["kind"] != "upstream" and tool not in _RUST_COMPILE_TOOLS])
 
 real_tool_table_shape_error = _real_tool_table_shape_error
 real_skip_notes = _real_skip_notes

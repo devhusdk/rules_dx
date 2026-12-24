@@ -36,7 +36,7 @@ load(":hex.bzl", "hex_deploy")
 load(":hex_tests.bzl", "hex_unit_tests")
 load(":homebrew.bzl", "homebrew_tap_deploy")
 load(":homebrew_tests.bzl", "homebrew_unit_tests")
-load(":image_tests.bzl", "image_unit_tests")
+load(":image_tests.bzl", "image_base_tests", "image_unit_tests")
 load(":linux_package_tests.bzl", "linux_package_unit_tests")
 load(":luarocks.bzl", "luarocks_deploy")
 load(":luarocks_tests.bzl", "luarocks_unit_tests")
@@ -113,6 +113,7 @@ rust_library(
         "src/hex.rs",
         "src/homebrew.rs",
         "src/http.rs",
+        "src/image_base.rs",
         "src/imports.rs",
         "src/lib.rs",
         "src/luarocks.rs",
@@ -207,6 +208,53 @@ rust_binary(
     deps = [
         ":dx_deploy_tools",
         "//cli/process_core:dx_process_core",
+    ],
+)
+
+_DEMO_IMAGES = [
+    "//deploy/private/image_demo:" + name
+    for name in [
+        "image",
+        "image_cc",
+        "image_dotnet",
+        "image_dotnet_runtime",
+        "image_go",
+        "image_java",
+        "image_java_runtime",
+        "image_multi_image_amd64",
+        "image_multi_image_arm64",
+        "image_node",
+        "image_node_runtime",
+        "image_py",
+        "image_py_runtime",
+        "image_zig",
+    ]
+]
+
+rust_test(
+    name = "image_runtime_test",
+    size = "small",
+    srcs = ["image_runtime_test.rs"],
+    crate_name = "image_runtime_test",
+    data = _DEMO_IMAGES + [
+        "//deploy/private/image_demo:image_layer",
+        "@distroless_static_linux_amd64",
+        "@dx_prebuilt//dx:archiver",
+    ],
+    env = {
+        "DX_ARCHIVER": "$(rootpath @dx_prebuilt//dx:archiver)",
+        "DX_IMAGES": " ".join(["$(rootpath " + image + ")" for image in _DEMO_IMAGES]),
+        "DX_RUST_LAYER": "$(rootpath //deploy/private/image_demo:image_layer)",
+        "DX_STATIC_BASE": "$(rootpath @distroless_static_linux_amd64)",
+    },
+    target_compatible_with = platform_constraints("linux_x86_64"),
+    deps = [
+        "//cli/archive:dx_archive",
+        "//cli/binfmt:dx_binfmt",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@dx_crates//flate2",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -344,6 +392,7 @@ rust_test(
         "src/hex.rs",
         "src/homebrew.rs",
         "src/http.rs",
+        "src/image_base.rs",
         "src/imports.rs",
         "src/lib.rs",
         "src/luarocks.rs",
@@ -1835,6 +1884,8 @@ oci_deploy(
 )
 
 image_unit_tests(name = "image_unit")
+
+image_base_tests(name = "image_base_tests")
 
 oci_unit_tests(name = "oci_unit")
 

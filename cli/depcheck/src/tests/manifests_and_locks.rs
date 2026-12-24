@@ -76,11 +76,13 @@ fn d_manifest_reads_json_and_sdl() {
     let lock = dir.path().join("dub.selections.json");
     dx_testing::write(
         &lock,
-        r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.4", "b": {"path": "../b"}}}"#,
+        r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.4", "b": {"path": "../b"}, "c": {"version": "1.0.0"}, "d": {"repository": "git+https://example.com/d.git", "version": "0123abc"}}}"#,
     );
     let pkgs = parse_d_lock(&lock).expect("lock");
     assert_eq!(pkgs["vibe-d"], "0.9.4");
     assert_eq!(pkgs["b"], "*");
+    assert_eq!(pkgs["c"], "1.0.0");
+    assert_eq!(pkgs["d"], "*");
 }
 
 #[test]
@@ -172,8 +174,8 @@ fn fortran_manifest_reads_tables_and_versions() {
 fn haskell_lock_reads_freeze_and_stack() {
     let root = testdata_root().join("haskell/mixed/cabal.project.freeze");
     let lock = parse_haskell_lock(&root).expect("parse");
-    assert_eq!(lock["text"], "2.0.2");
-    assert_eq!(lock["hspec"], "2.10.10");
+    assert_eq!(lock["text"], ["2.0.2"]);
+    assert_eq!(lock["hspec"], ["2.10.10"]);
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let stack = dir.path().join("stack.yaml.lock");
     dx_testing::write(
@@ -182,8 +184,14 @@ fn haskell_lock_reads_freeze_and_stack() {
     );
     assert_eq!(
         parse_haskell_lock(&stack).expect("parse")["acme-widgets"],
-        "1.2.3"
+        ["1.2.3"]
     );
+    let broken = dir.path().join("cabal.project.freeze");
+    dx_testing::write(&broken, "index-state: x\n");
+    assert!(matches!(
+        parse_haskell_lock(&broken),
+        Err(crate::DepcheckError::LockFile(_))
+    ));
 }
 
 #[test]
@@ -403,11 +411,45 @@ fn perl_manifest_reads_phases_and_skips_perl() {
 }
 
 #[test]
+fn perl_manifest_reads_statements_not_lines() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let cpanfile = dir.path().join("cpanfile");
+    dx_testing::write(
+        &cpanfile,
+        "on 'test' => sub { requires 'Test::Deep', '1.1'; };\nrequires(\n    'Moo',\n    '== 2.005',\n);\nrequires 'Try::Tiny'; requires 'Path::Tiny' => 0.1;\n",
+    );
+    let deps = parse_perl_manifest(&cpanfile).expect("parse");
+    let found: Vec<_> = deps
+        .iter()
+        .map(|(name, info)| (name.as_str(), info.category.as_str(), info.spec.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("Moo", "prod", "== 2.005"),
+            ("Path::Tiny", "prod", ">= 0.1"),
+            ("Test::Deep", "dev", ">= 1.1"),
+            ("Try::Tiny", "prod", "*"),
+        ]
+    );
+}
+
+#[test]
 fn php_lock_reads_both_package_lists() {
     let lock = testdata_root().join("php/mixed/composer.lock");
     let parsed = parse_php_lock(&lock).expect("parse");
     assert_eq!(parsed["monolog/monolog"], "3.5.0");
     assert_eq!(parsed["phpunit/phpunit"], "10.5.9");
+}
+
+#[test]
+fn a_php_lock_without_its_packages_is_an_error() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let lock = dir.path().join("composer.lock");
+    for text in ["[]", "{\"packages\": [{\"name\": \"psr/log\"}]}"] {
+        dx_testing::write(&lock, text);
+        assert!(parse_php_lock(&lock).is_err(), "{text}");
+    }
 }
 
 #[test]
@@ -548,4 +590,60 @@ fn zig_manifest_reads_hashes_lazy_and_skips_paths() {
     assert_eq!(deps["a"].sha256, "h1");
     assert!(!deps["a"].optional);
     assert!(deps["b-c"].optional);
+}
+
+#[test]
+fn zig_manifest_reads_entries_by_token() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let zon = dir.path().join("build.zig.zon");
+    let texts = [
+        r#".{.dependencies=.{.foo=.{.url="u",.hash="h"}}}"#,
+        r#".{ .dependencies = .{ .foo = .{ .url = "https://x/a.path.zip", .hash = "h" } } }"#,
+        r#".{ .dependencies = .{ .foo = .{ .url = "https://x/a//b", .hash = "h" } } }"#,
+        r#".{ .dependencies = .{ .foo = .{ .url = "c:\\", .hash = "h" }, .bar = .{ .path = "bar" } } }"#,
+        r#".{ .dependencies = .{ .foo = .{ .url = "a\"}b", .hash = "h" } } }"#,
+        r#".{ .about = ".dependencies = .{", .dependencies = .{ .foo = .{ .url = "u", .hash = "h" } } }"#,
+    ];
+    let found = texts.map(|text| {
+        dx_testing::write(&zon, text);
+        let deps = parse_zig_manifest(&zon).expect(text);
+        let hashes: Vec<_> = deps
+            .into_iter()
+            .map(|(name, dep)| (name, dep.sha256))
+            .collect();
+        (text, hashes)
+    });
+    assert_eq!(
+        found,
+        texts.map(|text| (text, vec![("foo".to_owned(), "h".to_owned())]))
+    );
+}
+
+#[test]
+fn swift_manifest_reads_past_escaped_quotes() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let manifest = dir.path().join("Package.swift");
+    let arguments = [
+        r#"path: "a \") b""#,
+        r#"path: "a \"// b""#,
+        "path: \"a\\\\\" // the \"root\n",
+    ];
+    let found = arguments.map(|argument| {
+        dx_testing::write(
+            &manifest,
+            format!(
+                "let package = Package(dependencies: [.package(url: \"https://x/swift-log.git\", from: \"1.0.0\")], targets: [.testTarget(name: \"T\", {argument}, dependencies: [.product(name: \"Logging\", package: \"swift-log\")])])\n"
+            ),
+        );
+        let deps = parse_swift_manifest(&manifest).expect(argument);
+        let categories: Vec<_> = deps
+            .into_iter()
+            .map(|(name, dep)| (name, dep.category))
+            .collect();
+        (argument, categories)
+    });
+    assert_eq!(
+        found,
+        arguments.map(|argument| (argument, vec![("Logging".to_owned(), "dev".to_owned())]))
+    );
 }

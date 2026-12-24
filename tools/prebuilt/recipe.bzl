@@ -7,7 +7,7 @@ load("//cli/prebuilt:tools.bzl", "ARCHIVES", "PREBUILT_TOOLS", "TOOLS", "asset_n
 load("//config:runtime_reset.bzl", "transition_settings")
 load("//core:package_metadata.bzl", "license_text_name")
 load("//core:platform_key.bzl", "platform_constraints")
-load("//core/modules:platforms.bzl", "PLATFORMS")
+load("//core/modules:platforms.bzl", "MIN_OS_FLOOR", "PLATFORMS")
 load("//deploy/private/release:inventory.bzl", "crate_name_tag")
 load(":pin.bzl", "pinned_file", "prebuilt_pin_test")
 
@@ -20,6 +20,8 @@ FIXED_SETTINGS = {
     "host_conlyopt": [],
     "host_copt": [],
     "host_cxxopt": [],
+    "host_macos_minimum_os": MIN_OS_FLOOR["macos"],
+    Label("//cc/private/toolchain:macos_llvm"): True,
     Label("//config:prebuilt"): False,
     Label("//ruby/private/quality:rubocop"): str(Label("//ruby/private/quality:rubocop_unconfigured")),
 }

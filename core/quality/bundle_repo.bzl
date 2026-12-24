@@ -41,16 +41,16 @@ def bundles_bzl(ids, members):
     lines = [
         '"""Quality bundles of DX_QUALITY_SET=' + ",".join(ids) + '."""',
         "",
-        'load("@rules_dx//core/quality:real_core.bzl", "real_make_bundle_aspect")',
+        'load("@rules_dx//core/quality:real_core.bzl", "real_make_bundle_aspect", "real_make_guard_aspect")',
     ]
     for index, (bzl, symbol) in enumerate(loaded):
         lines.append('load("{}", _member_{} = "{}")'.format(bzl, index, symbol))
-    lines += ["", "members = [{}]".format(", ".join(["_member_" + str(index) for index in range(len(loaded))]))]
+    lines += ["", "members = [{}]".format(", ".join(["_member_" + str(index) for index in range(len(loaded))])), "", "guard = real_make_guard_aspect(members)"]
     for capability in CAPABILITIES:
         indexes = [index for index, member in enumerate(loaded) if capability in _capabilities(ids, members, member)]
         lines.append("")
         if indexes:
-            lines.append('{} = real_make_bundle_aspect("{}", [{}])'.format(capability, capability, ", ".join(["_member_" + str(index) for index in indexes])))
+            lines.append('{} = real_make_bundle_aspect("{}", [{}], guard)'.format(capability, capability, ", ".join(["_member_" + str(index) for index in indexes])))
         else:
             lines += [
                 "def _no_{}_impl(target, ctx):".format(capability),

@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -7,7 +6,8 @@ import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 const DIAGNOSTICS = 1;
-const HASH_LENGTH = 16;
+const OWNER_WRITE = 0o200;
+const MODULE_LINK = /^(?:.*\/)?node_modules\//;
 const BIN = `/${process.env.BAZEL_BINDIR}/`;
 const SCOPE = ".bazel-bin";
 const BIN_LINK = path.join(SCOPE, "bin", path.sep);
@@ -52,7 +52,7 @@ function removeOnExit(dir) {
 }
 
 function scratchDir() {
-	const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vite-tool-"));
+	const scratch = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), "vite-tool-"));
 	removeOnExit(scratch);
 	return scratch;
 }
@@ -109,26 +109,20 @@ function pathInBin(file) {
 	return at < 0 ? undefined : file.slice(at + BIN.length);
 }
 
-function pathsInBuildTree(root, bin, file) {
-	const inBin = pathInBin(file);
-	const linked = inBin === undefined ? [] : [path.posix.join(bin, inBin)];
+function pathsInBuildTree(root, file) {
 	const modules = file.indexOf("/node_modules/");
 	if (modules >= 0) {
 		const parents = root.split("/");
-		return linked.concat(
-			parents.map(
-				(_, dropped) =>
-					parents.slice(0, parents.length - dropped).join("/") +
-					file.slice(modules),
-			),
+		return parents.map(
+			(_, dropped) =>
+				parents.slice(0, parents.length - dropped).join("/") +
+				file.slice(modules),
 		);
 	}
 	const segments = file.split("/");
-	return linked.concat(
-		segments
-			.map((_, skipped) => path.posix.join(root, ...segments.slice(skipped)))
-			.slice(1),
-	);
+	return segments
+		.map((_, skipped) => path.posix.join(root, ...segments.slice(skipped)))
+		.slice(1);
 }
 
 function keepBuildTreePaths(root, bin) {
@@ -156,7 +150,12 @@ function keepBuildTreePaths(root, bin) {
 			if (!path.isAbsolute(file) || file.startsWith(`${root}/`)) {
 				return resolved;
 			}
-			const locals = pathsInBuildTree(root, bin, file).filter((candidate) =>
+			const inBin = pathInBin(file);
+			const inCopy = inBin === undefined ? undefined : path.posix.join(bin, inBin);
+			if (inCopy && fs.existsSync(inCopy)) {
+				return { ...resolved, id: inCopy + resolved.id.slice(file.length) };
+			}
+			const locals = pathsInBuildTree(root, file).filter((candidate) =>
 				fs.existsSync(candidate),
 			);
 			const targets = await Promise.all(
@@ -166,6 +165,10 @@ function keepBuildTreePaths(root, bin) {
 			return local ? { ...resolved, id: local + resolved.id.slice(file.length) } : resolved;
 		},
 	};
+}
+
+function withoutTimings() {
+	return { rolldownOptions: { checks: { bundlerTimings: false } } };
 }
 
 function hashSvelteStylesFrom(rootDir) {
@@ -182,13 +185,11 @@ function hashSvelteStylesFrom(rootDir) {
 	};
 }
 
-async function buildVite(prefix, outDir, config, ssrEntry) {
-	const root = process.cwd();
-	const bin = path.resolve(
-		root,
-		path.relative(process.env.VITE_TOOL_PACKAGE || ".", "."),
-	);
+async function buildVite(prefix, tree, out, config, ssrEntry) {
 	const vite = await importPackage("vite");
+	const { root, bin } = materialize(tree, () => true);
+	const outDir = path.join(root, out);
+	process.chdir(root);
 	await reportErrors(prefix, root, () =>
 		vite.build({
 			root,
@@ -200,57 +201,72 @@ async function buildVite(prefix, outDir, config, ssrEntry) {
 			cacheDir: path.join(scratchDir(), "vite"),
 			logLevel: "warn",
 			build: {
-				emptyOutDir: true,
+				...withoutTimings(),
 				outDir,
 				...(ssrEntry ? { ssr: ssrEntry, copyPublicDir: false } : {}),
 			},
+			worker: withoutTimings(),
 		}),
 	);
+	return outDir;
 }
 
-function materialize(root, out) {
-	const bindir = process.env.BAZEL_BINDIR;
-	if (!bindir) {
+function declaredInputs() {
+	const list = process.env.VITE_TOOL_INPUTS;
+	if (!list) {
+		usage("VITE_TOOL_INPUTS does not name the list of the inputs");
+	}
+	return fs.readFileSync(list, "utf8").split("\n").filter(Boolean);
+}
+
+function buildTree() {
+	if (!process.env.BAZEL_BINDIR) {
 		usage("BAZEL_BINDIR is not set; run vite_tool through js_run_binary");
 	}
-	const relative = path.join(bindir, process.env.VITE_TOOL_PACKAGE ?? "");
-	const execroot = root.slice(0, root.length - relative.length);
-	if (path.join(execroot, relative) !== root) {
-		usage(`${root} does not end in ${relative}`);
+	const bindir = path.normalize(process.env.BAZEL_BINDIR);
+	const root = process.cwd();
+	const at = `${root}${path.sep}`.lastIndexOf(`${path.sep}${bindir}${path.sep}`);
+	if (at < 0) {
+		usage(`${root} is not in ${bindir}`);
 	}
-	const hash = createHash("sha256").update(relative).digest("hex").slice(0, HASH_LENGTH);
-	const base = path.join(fs.realpathSync.native(os.tmpdir()), `astro-src-${hash}`);
-	fs.rmSync(base, { recursive: true, force: true });
-	removeOnExit(base);
-	const copy = path.join(base, relative);
-	fs.mkdirSync(copy, { recursive: true });
-	const skip = new Set(["node_modules", out]);
-	for (const entry of fs.readdirSync(root)) {
-		if (skip.has(entry)) {
-			continue;
-		}
-		fs.cpSync(path.join(root, entry), path.join(copy, entry), {
-			recursive: true,
-			dereference: true,
-			filter: (source) =>
-				path.basename(source) !== "node_modules" && !source.endsWith(".runfiles") && fs.existsSync(source),
-		});
+	const bin = path.join(root.slice(0, at + 1), bindir);
+	return { bin, bindir, app: path.relative(bin, root) };
+}
+
+function copyWritable(source, target) {
+	const stat = fs.statSync(source);
+	if (!stat.isDirectory()) {
+		fs.mkdirSync(path.dirname(target), { recursive: true });
+		fs.copyFileSync(source, target);
+		fs.chmodSync(target, stat.mode | OWNER_WRITE);
+		return;
 	}
-	for (let dir = root; ; dir = path.dirname(dir)) {
-		const modules = path.join(dir, "node_modules");
-		if (fs.existsSync(modules)) {
-			const link = path.join(base, path.relative(execroot, dir), "node_modules");
-			fs.mkdirSync(path.dirname(link), { recursive: true });
-			fs.symlinkSync(modules, link, "junction");
-		}
-		if (path.relative(execroot, dir) === "") {
-			break;
+	fs.mkdirSync(target, { recursive: true });
+	for (const name of fs.readdirSync(source)) {
+		if (name !== "node_modules" && !name.endsWith(".runfiles")) {
+			copyWritable(path.join(source, name), path.join(target, name));
 		}
 	}
-	return {
-		root: copy,
-		bin: linkOutsideAppScope(copy, path.join(execroot, bindir)),
-	};
+}
+
+function materialize({ app, bin, bindir }, copied) {
+	const copy = path.join(scratchDir(), bindir);
+	const root = path.join(copy, app);
+	fs.mkdirSync(root, { recursive: true });
+	for (const entry of declaredInputs()) {
+		const source = path.join(bin, entry);
+		const target = path.join(copy, entry);
+		if (!fs.existsSync(source)) {
+			usage(`the input ${entry} does not exist`);
+		}
+		if (MODULE_LINK.test(entry)) {
+			fs.mkdirSync(path.dirname(target), { recursive: true });
+			fs.symlinkSync(source, target, "junction");
+		} else if (copied(entry)) {
+			copyWritable(source, target);
+		}
+	}
+	return { root, bin: copy };
 }
 
 function linkOutsideAppScope(root, target) {
@@ -264,10 +280,14 @@ function linkOutsideAppScope(root, target) {
 	return link;
 }
 
-async function buildAstro(prefix, outDir, config) {
+async function buildAstro(prefix, tree, out, config) {
 	const astro = await importPackage("astro");
 	const scratch = scratchDir();
-	const { root, bin } = materialize(process.cwd(), path.relative("", outDir));
+	const app = tree.app ? `${toPosix(tree.app)}/` : "";
+	const { root } = materialize(tree, (entry) => entry.startsWith(app));
+	const bin = linkOutsideAppScope(root, tree.bin);
+	const outDir = path.join(root, out);
+	process.chdir(root);
 	await reportErrors(prefix, root, () =>
 		astro.build({
 			root,
@@ -277,15 +297,17 @@ async function buildAstro(prefix, outDir, config) {
 			logLevel: "warn",
 			telemetry: false,
 			vite: {
+				build: withoutTimings(),
 				cacheDir: path.join(scratch, "vite"),
 				plugins: [
 					keepBuildTreePaths(toPosix(root), toPosix(bin)),
 					hashSvelteStylesFrom(root),
 				],
-				build: { rolldownOptions: { cwd: root } },
+				worker: withoutTimings(),
 			},
 		}),
 	);
+	return outDir;
 }
 
 async function reportErrors(prefix, root, build) {
@@ -309,14 +331,18 @@ async function main([builder, out, config, ssrEntry]) {
 	if (!out || !config) {
 		usage("a build requires an output directory and a config");
 	}
+	const cwd = process.cwd();
+	process.on("exit", () => process.chdir(cwd));
 	const outDir = path.resolve(out);
-	await BUILDERS[builder](process.env.VITE_TOOL_PACKAGE || ".", outDir, config, ssrEntry);
-	if (ssrEntry && !nonEmptyDir(outDir)) {
+	const tree = buildTree();
+	const built = await BUILDERS[builder](toPosix(tree.app) || ".", tree, out, config, ssrEntry);
+	if (ssrEntry && !nonEmptyDir(built)) {
 		usage(`SSR build produced an empty ${out}`);
 	}
-	if (!ssrEntry && !fs.existsSync(path.join(outDir, "index.html"))) {
+	if (!ssrEntry && !fs.existsSync(path.join(built, "index.html"))) {
 		usage(`build produced no ${out}/index.html`);
 	}
+	fs.cpSync(built, outDir, { recursive: true, verbatimSymlinks: true });
 }
 
 await main(process.argv.slice(2));

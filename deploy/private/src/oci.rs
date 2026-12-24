@@ -187,6 +187,38 @@ struct OciPlan {
     layers: Vec<String>,
 }
 
+pub(crate) struct OciLayout {
+    pub(crate) architecture: String,
+    pub(crate) layers: Vec<PathBuf>,
+}
+
+impl OciLayout {
+    pub(crate) fn read(layout: &Path) -> io::Result<Self> {
+        let plan = oci_plan(OciSource::Dir(layout), None)?;
+        let member = |name: &str| {
+            oci_dir_member(layout, name)
+                .ok_or_else(|| oci_invalid(format!("image member '{name}' escapes the layout")))
+        };
+        let config: serde_json::Value =
+            serde_json::from_slice(&fs::read(member(&plan.config)?)?)
+                .map_err(|error| oci_invalid(format!("malformed image config: {error}")))?;
+        let architecture = config
+            .get("architecture")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| oci_invalid("malformed image config: missing architecture"))?
+            .to_owned();
+        let layers = plan
+            .layers
+            .iter()
+            .map(|layer| member(layer))
+            .collect::<io::Result<_>>()?;
+        Ok(Self {
+            architecture,
+            layers,
+        })
+    }
+}
+
 pub(crate) struct OciTarget<'src> {
     pub(crate) platform: &'src str,
     pub(crate) registry: &'src str,
@@ -932,6 +964,23 @@ fn oci_read_archive(
     let source = OciSource::new(image);
     let plan = oci_plan(source, target)?;
     oci_read_plan(source, &plan, blobs)
+}
+
+pub(crate) fn oci_visit_layer(
+    layer: &Path,
+    visit: impl FnMut(&dx_archive::Entry<'_>, &mut dyn Read) -> io::Result<()>,
+) -> io::Result<()> {
+    let mut file = io::BufReader::new(File::open(layer)?);
+    let mut magic = [0u8; 4];
+    let got = read_prefix(&mut file, &mut magic)?;
+    let head = magic.get(..got).unwrap_or_default();
+    let whole = io::BufReader::new(head.chain(file));
+    let tar: Box<dyn Read + '_> = match oci_compression(head) {
+        OciCompression::Gzip => Box::new(MultiGzDecoder::new(whole)),
+        OciCompression::Zstd => Box::new(zstd_multi_frame_reader(whole)),
+        OciCompression::None => Box::new(whole),
+    };
+    dx_archive::visit_decoded_layer(tar, OCI_ARCHIVE_LIMITS, visit)
 }
 
 fn oci_plan(source: OciSource<'_>, target: Option<(&str, &str)>) -> io::Result<OciPlan> {

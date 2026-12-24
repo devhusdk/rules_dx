@@ -32,7 +32,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 	if got := strings.Join(lib.AttrStrings("srcs"), ","); got != "Demo.kt,Helper.kt" {
 		t.Errorf("library srcs = %q, want Demo.kt,Helper.kt", got)
 	}
-	got := result.Imports[0].(common.ImportSet)
+	got := common.MustAs[common.ImportSet](result.Imports[0])
 	if strings.Join(got.Names, ",") != "com.example.Widget" {
 		t.Errorf("library imports = %+v, want [com.example.Widget]", got.Names)
 	}
@@ -50,7 +50,7 @@ func TestGenerateTestTarget(t *testing.T) {
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "Demo.kt" {
 		t.Errorf("library srcs = %q, want Demo.kt", got)
 	}
-	if got := result.Imports[0].(common.ImportSet); len(got.Names) != 0 {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]); len(got.Names) != 0 {
 		t.Errorf("library imports = %+v, want empty", got.Names)
 	}
 	test := result.Gen[1]
@@ -63,7 +63,7 @@ func TestGenerateTestTarget(t *testing.T) {
 	if got := strings.Join(test.AttrStrings("deps"), ","); got != ":demo" {
 		t.Errorf("test deps = %q, want :demo", got)
 	}
-	if got := result.Imports[1].(common.ImportSet); strings.Join(got.Names, ",") != "com.example.OnlyByTest" {
+	if got := common.MustAs[common.ImportSet](result.Imports[1]); strings.Join(got.Names, ",") != "com.example.OnlyByTest" {
 		t.Errorf("test imports = %+v, want [com.example.OnlyByTest]", got.Names)
 	}
 }
@@ -109,13 +109,32 @@ func TestGenerateMainKeepsHandwrittenBinary(t *testing.T) {
 	}
 }
 
-func TestGenerateMainFails(t *testing.T) {
-	regular := []string{"Demo.kt", "Main.kt"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/Demo.kt": "package demo\n\nclass Demo\n",
-		"pkg/demo/Main.kt": "package demo\n\nobject Main {\n  @JvmStatic fun main(args: Array<String>) {}\n}\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "kotlin: pkg/demo: Main.kt defines main;")
+func TestGenerateMainFollowsSources(t *testing.T) {
+	const object = "package demo\n\nobject Main {\n  @JvmStatic fun main(args: Array<String>) {}\n}\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"Main.kt": "package demo\n\nfun main() {}\n"}, Want: map[string]string{"demo.srcs": `["Main.kt"]`, "Main": BinaryKind, "Main.main_class": `"demo.MainKt"`, "Main.runtime_deps": `[":demo"]`, "Main.srcs": ""}},
+		fixture.Step{Write: map[string]string{"Main.kt": object}, Want: map[string]string{"Main.main_class": `"demo.Main"`, "Main_bin": ""}},
+		fixture.Step{Write: map[string]string{"Main.kt": strings.Replace(object, "demo", "moved", 1)}, Want: map[string]string{"Main.main_class": `"moved.Main"`}},
+		fixture.Step{Remove: []string{"Main.kt"}, Want: map[string]string{"demo": "", "Main": ""}},
+	)
+}
+
+func TestGenerateMainInFileWithoutStem(t *testing.T) {
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{".kt": "package demo\n\nfun main() {}\n"}, Want: map[string]string{"demo.srcs": `[".kt"]`, "_bin": BinaryKind, "_bin.main_class": `"demo._Kt"`}},
+		fixture.Step{Remove: []string{".kt"}, Want: map[string]string{"demo": "", "_bin": ""}},
+	)
+}
+
+func TestGenerateMainKeepsHandwrittenClassBinary(t *testing.T) {
+	const build = "kotlin_binary(\n    name = \"cli\",\n    main_class = \"demo.MainKt\",\n    runtime_deps = [\":demo\"],\n)\n"
+	merged := fixture.Rerun(t, NewLanguage, build,
+		fixture.Step{Write: map[string]string{"Main.kt": "package demo\n\nfun main() {}\n"}, Want: map[string]string{"demo.srcs": `["Main.kt"]`, "Main": ""}},
+		fixture.Step{Write: map[string]string{"Other.kt": "package demo\n\nclass Other\n"}, Remove: []string{"Main.kt"}, Want: map[string]string{"demo.srcs": `["Other.kt"]`}},
+	)
+	if got := string(merged.Format()); !strings.Contains(got, build) {
+		t.Errorf("the handwritten binary changed in\n%s", got)
+	}
 }
 
 func TestImportsIndexNonTestSources(t *testing.T) {
@@ -135,7 +154,7 @@ func TestImportsIndexNonTestSources(t *testing.T) {
 }
 
 func TestResolveSkipsStdlibImports(t *testing.T) {
-	lang := NewLanguage().(*common.SingleLang)
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
 	fixture.ResolveImports(t, lang, LibraryKind, "", nil, "java.util.List")
 	if lang.Failed() {
 		t.Fatal("a stdlib import was reported")
@@ -158,7 +177,7 @@ func TestGenerateBOMDoesNotMixPackages(t *testing.T) {
 
 func resolveImports(t *testing.T, directives string, srcs map[string]string, imports ...string) (*rule.Rule, *common.SingleLang) {
 	t.Helper()
-	lang := NewLanguage().(*common.SingleLang)
+	lang := common.MustAs[*common.SingleLang](NewLanguage())
 	return fixture.ResolveImports(t, lang, LibraryKind, directives, srcs, imports...), lang
 }
 

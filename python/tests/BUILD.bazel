@@ -67,6 +67,21 @@ python_test(
 )
 
 python_test(
+    name = "site_merge_test",
+    size = "small",
+    srcs = ["site_merge_test.py"],
+    dep_group = "dx-python-tools",
+    main = "site_merge_test.py",
+    package_collisions = "ignore",
+    runner = "plain",
+    visibility = ["//python/tests/conformance:__pkg__"],
+    deps = [
+        "@dx_quality_pypi//cssbeautifier",
+        "@dx_quality_pypi//jsbeautifier",
+    ],
+)
+
+python_test(
     name = "stdlib_bytecode_test",
     size = "small",
     srcs = ["stdlib_bytecode_test.py"],
@@ -183,6 +198,7 @@ rust_test(
     name = "interpreter_dylibs_test",
     size = "small",
     srcs = ["interpreter_dylibs_test.rs"],
+    crate_root = "interpreter_dylibs_test.rs",
     data = ["@python_aarch64_apple_darwin//:files"],
     target_compatible_with = platform_constraints("macos_arm64"),
     deps = [
@@ -195,6 +211,7 @@ rust_test(
     name = "python_init_adopt_test",
     size = "small",
     srcs = ["python_init_adopt_test.rs"],
+    crate_root = "python_init_adopt_test.rs",
     data = ["//cli/cli:dx"],
     tags = ["consumer-row:python"],
     deps = [
@@ -216,6 +233,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "dep_group_files.bzl",
         "dep_group_tests.bzl",
         "fuzz_gate_tests.bzl",
         "runtime_tests.bzl",
@@ -228,6 +246,7 @@ real_source_target(
         "wheel_platform_tests.bzl",
         "exec_python_version_tests.bzl",
         "exec_tools_tests.bzl",
+        "grpc_stubs.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//:__pkg__"],

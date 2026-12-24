@@ -5,12 +5,14 @@ use dx_process::{
 
 use super::{
     BuildPlan, DOCS_SHARD_OUTPUT_GROUP, DOCS_SITE_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP,
-    KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, SKIP_INCOMPATIBLE_FLAG,
-    SKIP_OUTPUT_GROUP, bep_guards, bep_options, dev_argv, download_flag, download_guards,
+    KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, REPORT_DOWNLOAD_REGEX_FLAG,
+    SKIP_INCOMPATIBLE_FLAG, SKIP_OUTPUT_GROUP, UNRECOGNIZED_OUTPUT_GROUP, bep_guards, bep_options,
+    dev_argv, download_flag, download_guards,
     registry::{Consumer, aspects_for, runs_on, spec},
     rules_dx_label, with_global_policy,
+    workflow::COVERAGE_ALL_TARGETS_FLAG,
 };
-use crate::args::Command;
+use crate::args::{Command, WorkflowVerb};
 use crate::platform;
 use crate::resolve::ResolvedScope;
 use crate::resolve::exclude;
@@ -370,6 +372,31 @@ pub fn plan_shared_build(
     })
 }
 
+#[inline]
+pub fn plan_checks_with_tests(
+    commands: &[Command],
+    resolved: &ResolvedScope,
+    bazel_options: &[String],
+    bep_path: &str,
+    startup_options: &[String],
+    selection: Selection<'_>,
+) -> Result<BuildPlan, DxError> {
+    let bundles = bundles(commands, selection.consumer);
+    let mut required = selected_options(&bundles, bazel_options, bep_path, selection);
+    required.push(REPORT_DOWNLOAD_REGEX_FLAG.to_owned());
+    with_global_policy(|policy| {
+        shaped_plan(
+            policy,
+            Command::Test,
+            resolved,
+            bazel_options,
+            startup_options,
+            &required,
+            &[],
+        )
+    })
+}
+
 fn selected_options(
     bundles: &Bundles,
     bazel_options: &[String],
@@ -377,7 +404,7 @@ fn selected_options(
     selection: Selection<'_>,
 ) -> Vec<String> {
     let aspects = bundle_labels(bundles);
-    let mut groups = format!("{OUTPUT_GROUP},{SKIP_OUTPUT_GROUP}");
+    let mut groups = format!("{OUTPUT_GROUP},{SKIP_OUTPUT_GROUP},{UNRECOGNIZED_OUTPUT_GROUP}");
     if selection.online {
         groups.push(',');
         groups.push_str(LINK_REQUEST_OUTPUT_GROUP);
@@ -435,10 +462,14 @@ fn shaped_plan(
     let (scope, mut labels) = workflow_bazel_labels(resolved);
     labels.extend(extra_labels.iter().cloned());
     let mut options = vec![SKIP_INCOMPATIBLE_FLAG.to_owned()];
+    let verb = command.workflow_verb();
+    if verb == Some(WorkflowVerb::Test) {
+        options.push(COVERAGE_ALL_TARGETS_FLAG.to_owned());
+    }
     options.extend(bazel_options.iter().cloned());
     let argv = dev_argv(
         policy,
-        "build",
+        verb.map_or("build", WorkflowVerb::bazel_command),
         &options,
         required,
         &protected,
@@ -877,6 +908,52 @@ mod tests {
     }
 
     #[test]
+    fn checks_with_tests_build_what_the_checks_build_and_run_every_test() {
+        let user = strings(&["--config=ci"]);
+        let commands = [Command::Format, Command::Lint, Command::Typecheck];
+        let scope = resolved(&["//..."]);
+        let checks = plan_shared_build(
+            &commands,
+            &scope,
+            &user,
+            "out/bep.json",
+            &[],
+            Selection::default(),
+        )
+        .expect("checks")
+        .argv;
+        let joined = plan_checks_with_tests(
+            &commands,
+            &scope,
+            &user,
+            "out/bep.json",
+            &[],
+            Selection::default(),
+        )
+        .expect("checks with tests")
+        .argv;
+        let added: Vec<&str> = joined
+            .iter()
+            .filter(|arg| !checks.contains(arg))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            added,
+            [
+                "test",
+                COVERAGE_ALL_TARGETS_FLAG,
+                REPORT_DOWNLOAD_REGEX_FLAG
+            ]
+        );
+        let dropped: Vec<&str> = checks
+            .iter()
+            .filter(|arg| !joined.contains(arg))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(dropped, ["build"]);
+    }
+
+    #[test]
     fn online_adds_the_link_request_output_group() {
         let build = |online| {
             plan_build_with(
@@ -893,11 +970,13 @@ mod tests {
             .expect("plan")
             .argv
         };
+        assert!(build(true).contains(
+            &"--output_groups=dx_results,dx_skips,dx_unrecognized,dx_link_requests".to_owned()
+        ));
         assert!(
-            build(true)
-                .contains(&"--output_groups=dx_results,dx_skips,dx_link_requests".to_owned())
+            build(false)
+                .contains(&"--output_groups=dx_results,dx_skips,dx_unrecognized".to_owned())
         );
-        assert!(build(false).contains(&"--output_groups=dx_results,dx_skips".to_owned()));
     }
 
     #[test]
@@ -1222,7 +1301,7 @@ mod tests {
             "--build_event_binary_file_path_conversion=false",
             "--@rules_dx//config:clippy_output_diagnostics=true",
             "--@rules_dx//config:rustc_output_diagnostics=true",
-            "--output_groups=dx_results,dx_skips",
+            "--output_groups=dx_results,dx_skips,dx_unrecognized",
             "--keep_going",
             "--build_event_binary_file=out/bep.json",
             set.as_str(),

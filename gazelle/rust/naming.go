@@ -73,10 +73,11 @@ func separateTestNames(args language.GenerateArgs, files []string, edition strin
 		if unitTestOf(r) != "" {
 			qualifier = "_unit"
 		}
-		stem := strings.TrimSuffix(r.Name(), "_test")
+		var stem strings.Builder
+		stem.WriteString(strings.TrimSuffix(r.Name(), "_test"))
 		for !free(r.Name(), false) {
-			stem += qualifier
-			r.SetName(common.UnitTestName(stem))
+			stem.WriteString(qualifier)
+			r.SetName(common.UnitTestName(stem.String()))
 		}
 		used[r.Name()] = true
 	}

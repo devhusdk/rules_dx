@@ -8,6 +8,7 @@ package(default_visibility = ["//visibility:private"])
 go_library(
     name = "zig",
     srcs = [
+        "binary.go",
         "doc.go",
         "lang.go",
         "naming.go",
@@ -53,8 +54,10 @@ go_test(
 real_source_target(
     name = "corpus_sources",
     markdown_srcs = [
+        "testdata/binaries/README.md",
         "testdata/modules/README.md",
         "testdata/root/README.md",
+        "testdata/keep_handwritten_library/README.md",
     ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

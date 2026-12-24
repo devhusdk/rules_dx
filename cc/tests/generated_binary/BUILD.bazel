@@ -1,0 +1,35 @@
+load("//cc:defs.bzl", "cc_binary", "cc_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+
+# gazelle:lang cc,dx_dispatch
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+dx_hello_output_test(
+    name = "output_test",
+    binary = ":main",
+    expected = "hello binary",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+cc_library(
+    name = "generated_binary",
+    srcs = ["greet.cc"],
+    hdrs = ["greet.h"],
+)
+
+cc_binary(
+    name = "main",
+    srcs = ["main.cc"],
+    deps = [":generated_binary"],
+)

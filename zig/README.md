@@ -81,8 +81,11 @@ fails unless the binary or test sets `allow_release_fast = True`. An
   `extra_srcs`.
 
 Generation fails when a file import or `@embedFile` points outside the
-directory, is missing, or names a `*_test.zig` or `build.zig` file. It also
-fails for a directory with `pub fn main`: write its `zig_binary` by hand.
+directory, is missing, or names a `*_test.zig` or `build.zig` file.
+
+Each file with `pub fn main` gets its own `zig_binary`. The
+[generate command page](../docs/cli/commands/generate.md#generated-targets-by-language)
+covers its name and sources.
 
 ## Quality
 

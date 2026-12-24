@@ -11,8 +11,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 /** Helpers the javac, kotlinc, scalac and scala3 check tests share. */
 public final class CheckTestSupport {
@@ -33,30 +31,6 @@ public final class CheckTestSupport {
 
   private CheckTestSupport() {}
 
-  /** One test case. */
-  @FunctionalInterface
-  public interface Case {
-    /** Runs the case. */
-    void run() throws IOException;
-  }
-
-  /** Runs the cases whose position modulo {@code TEST_TOTAL_SHARDS} is {@code TEST_SHARD_INDEX}. */
-  public static void runShard(final Case... cases) throws IOException {
-    final String total = System.getenv("TEST_TOTAL_SHARDS");
-    final String index = System.getenv("TEST_SHARD_INDEX");
-    final String status = System.getenv("TEST_SHARD_STATUS_FILE");
-    final int count = total == null ? 1 : Integer.parseInt(total);
-    final int mine = index == null ? 0 : Integer.parseInt(index);
-    if (status != null) {
-      Files.write(Path.of(status), new byte[0]);
-    }
-    for (int i = 0; i < cases.length; i++) {
-      if (i % count == mine) {
-        cases[i].run();
-      }
-    }
-  }
-
   /** Writes a file under {@code dir}, creating its parents. */
   public static Path write(final Path dir, final String name, final String body)
       throws IOException {
@@ -74,6 +48,28 @@ public final class CheckTestSupport {
     if (!condition) {
       throw new AssertionError(what + "; log: " + log);
     }
+  }
+
+  /** The log a build action wrote for {@code name}, one of the {@code CHECK_LOGS} files. */
+  public static String log(final String name) throws IOException {
+    final String logs = System.getenv("CHECK_LOGS");
+    if (logs == null || logs.isBlank()) {
+      throw new AssertionError("CHECK_LOGS is not set");
+    }
+    for (final String path : SPACE.splitAsStream(logs).toList()) {
+      if (path.endsWith("/" + name + ".json")) {
+        return Files.readString(Path.of(System.getenv("TEST_SRCDIR"), path));
+      }
+    }
+    throw new AssertionError("no log for " + name + " in " + logs);
+  }
+
+  /** Whether {@code log} names the {@code source} of {@code name} relative to the action's root. */
+  public static boolean namesRelative(final String log, final String name, final String source) {
+    return Pattern.compile(
+            "\"file\":\"bazel-out/[^\"]*/" + Pattern.quote(name + "/" + source) + "\"")
+        .matcher(log)
+        .find();
   }
 
   /** Counts non-overlapping occurrences of {@code what}. */
@@ -103,18 +99,6 @@ public final class CheckTestSupport {
     final List<String> all = new ArrayList<>(request);
     all.addAll(extra);
     return all;
-  }
-
-  /** Writes {@code dir/gen.srcjar} holding one entry. */
-  public static Path writeSrcjar(final Path dir, final String entry, final String body)
-      throws IOException {
-    final Path jar = dir.resolve("gen.srcjar");
-    try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar))) {
-      zip.putNextEntry(new ZipEntry(entry));
-      zip.write(body.getBytes(StandardCharsets.UTF_8));
-      zip.closeEntry();
-    }
-    return jar;
   }
 
   /** Prints the success marker on standard output. */

@@ -38,6 +38,7 @@ rust_test(
     name = "dx_runtime_process_test",
     size = "small",
     srcs = ["process_test.rs"],
+    crate_root = "process_test.rs",
     data = [":dx_runtime"],
     env = {"DX_RUNTIME": "$(rootpath :dx_runtime)"},
     deps = [

@@ -199,6 +199,45 @@ pub fn scan_yaml(text: &str, captured: &[&str]) -> Result<Vec<Raw>, SyntaxAt> {
     Ok(done)
 }
 
+pub fn strict_yaml(what: &str, text: &str, captured: &[&str]) -> Result<Vec<Raw>, String> {
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+    for item in Parser::new_from_str(body) {
+        let (event, _) = item.map_err(|err| format!("{what} is not valid YAML: {err}"))?;
+        let tagged = match event {
+            Event::Alias(_) => return Err(format!("{what} may not use YAML aliases")),
+            Event::Scalar(_, _, _, tag)
+            | Event::MappingStart(_, tag)
+            | Event::SequenceStart(_, tag) => tag.is_some(),
+            Event::Nothing
+            | Event::StreamStart
+            | Event::StreamEnd
+            | Event::DocumentStart(_)
+            | Event::DocumentEnd
+            | Event::SequenceEnd
+            | Event::MappingEnd => false,
+        };
+        if tagged {
+            return Err(format!("{what} may not use YAML tags"));
+        }
+    }
+    let documents = scan_yaml(body, captured).map_err(|err| {
+        format!(
+            "{what} is not valid YAML at {}:{}: {}",
+            err.line + 1,
+            err.col + 1,
+            err.detail
+        )
+    })?;
+    let merges = documents
+        .iter()
+        .flat_map(|doc| doc.pointers.keys())
+        .any(|pointer| pointer.split('/').any(|part| part == "<<"));
+    if merges {
+        return Err(format!("{what} may not use YAML merge keys"));
+    }
+    Ok(documents)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

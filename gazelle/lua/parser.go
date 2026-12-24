@@ -86,10 +86,5 @@ func isModuleName(name string) bool {
 	if name == "" || strings.ContainsAny(name, "/\\ \t\r\n") {
 		return false
 	}
-	for _, seg := range strings.Split(name, ".") {
-		if seg == "" {
-			return false
-		}
-	}
-	return true
+	return !slices.Contains(strings.Split(name, "."), "")
 }

@@ -1,7 +1,7 @@
 """Repository rules for the libraries of the Swift Linux toolchain, and the stubs of the Swift archives a host does not unpack."""
 
-load("//core:ghcr.bzl", "fetch_cell")
 load("//core:host.bzl", "host_cell")
+load("//core/patchelf:patchelf.bzl", "with_patchelf")
 load(":archives.bzl", "SWIFT_DRIVER_TOOLS", "SWIFT_HOST_LIBS", "SWIFT_LINUX_TOOLS")
 
 visibility("private")
@@ -68,17 +68,14 @@ def swift_libs_build(sysroot):
         return build + _SYSROOT_STUB
     return build + _SYSROOT_ALIAS.format(actual = repr(str(sysroot)))
 
-_PATCHELF = "_patchelf"
-
 def _swift_libs_linux_impl(repository_ctx):
-    patchelf_pin = json.decode(repository_ctx.attr.patchelf).get(host_cell(repository_ctx))
-    if patchelf_pin == None:
+    patchelf_pins = json.decode(repository_ctx.attr.patchelf)
+    if host_cell(repository_ctx) not in patchelf_pins:
         repository_ctx.file("BUILD.bazel", swift_libs_build(None))
         return repository_ctx.repo_metadata(reproducible = True)
     triple = repository_ctx.attr.triple
     sysroot = repository_ctx.path(repository_ctx.attr.sysroot.same_package_label("REPO.bazel")).dirname
-    fetch_cell(repository_ctx, patchelf_pin, output = _PATCHELF)
-    patchelf = repository_ctx.path(_PATCHELF + "/" + patchelf_pin["binary"])
+    commands = []
     for lib in SWIFT_HOST_LIBS:
         candidates = [sysroot.get_child(d).get_child(lib) for d in ["lib/" + triple, "usr/lib/" + triple]]
         found = [c for c in candidates if c.exists]
@@ -86,12 +83,10 @@ def _swift_libs_linux_impl(repository_ctx):
             fail("{} is in neither lib/{} nor usr/lib/{} of the sysroot".format(lib, triple, triple))
         out = "host_libs/" + lib
         repository_ctx.file(out, "")
-        result = repository_ctx.execute([patchelf, "--set-rpath", "$ORIGIN", "--output", repository_ctx.path(out), found[0].realpath])
-        if result.return_code != 0:
-            fail("patchelf {} failed ({}):\n{}\n{}".format(lib, result.return_code, result.stdout, result.stderr))
+        commands.append(["--set-rpath", "$ORIGIN", "--output", repository_ctx.path(out), found[0].realpath])
+    with_patchelf(repository_ctx, patchelf_pins, commands)
     for name, path in _LINK_LIBS.items():
         repository_ctx.copy(sysroot.get_child(path.format(triple = triple)), "link_libs/" + name, executable = False)
-    repository_ctx.delete(_PATCHELF)
     repository_ctx.file("BUILD.bazel", swift_libs_build(repository_ctx.attr.sysroot))
     return repository_ctx.repo_metadata(reproducible = True)
 

@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//julia:defs.bzl", "julia_binary", "julia_library", "julia_test")
+load("@rules_dx//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("@rules_dx//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
 package(default_visibility = ["//visibility:public"])
@@ -65,6 +66,7 @@ dx_hello_output_test(
         },
     },
     expected = "readings: 8\nmean: 12.72\nvariance: 19.16\nmedian: 12.12\nbucket 5.0: 3\nbucket 10.0: 3\nbucket 15.0: 1\nbucket 20.0: 1\narchive: ok",
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
 )
 
 real_source_target(

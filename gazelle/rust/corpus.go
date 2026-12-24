@@ -2,6 +2,8 @@ package rust
 
 import (
 	"bytes"
+	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -60,23 +62,82 @@ func corpusLoads(rulesRepo string) rule.LoadInfo {
 	}
 }
 
+const (
+	moduleSrcsKind      = "module_srcs"
+	moduleSrcsName      = "module_srcs"
+	moduleSrcsDirective = "dx_module_srcs"
+)
+
+//go:embed unshipped_packages.json
+var unshippedPackagesJSON []byte
+
+var unshippedPackages = sync.OnceValue(func() []string {
+	var patterns []string
+	if err := json.Unmarshal(unshippedPackagesJSON, &patterns); err != nil {
+		panic("unshipped_packages.json: " + err.Error())
+	}
+	return patterns
+})
+
+func moduleSrcsLoads() rule.LoadInfo {
+	return rule.LoadInfo{Name: "//tools/testing:module_srcs.bzl", Symbols: []string{moduleSrcsKind}}
+}
+
+func planModuleSrcs(args language.GenerateArgs) []*rule.Rule {
+	if args.File == nil && len(args.OtherGen) == 0 || globMatchesAny(unshippedPackages(), args.Rel) {
+		return nil
+	}
+	if args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Name() == moduleSrcsName }) {
+		return nil
+	}
+	return []*rule.Rule{rule.NewRule(moduleSrcsKind, moduleSrcsName)}
+}
+
 type corpusPlan struct {
 	gen  []*rule.Rule
 	errs []common.GenerationError
 }
 
-func (p *corpusPlan) fail(pkg common.PackageRef, format string, args ...interface{}) {
+func (p *corpusPlan) fail(pkg common.PackageRef, format string, args ...any) {
 	p.errs = append(p.errs, common.GenerationError{Language: languageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
 }
 
-func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
+func (l *rustLang) FinishPackage(args language.GenerateArgs) (language.GenerateResult, []common.GenerationError) {
+	defer common.OriginalKinds(args, l.Kinds())()
+	plan := &corpusPlan{}
+	if corpusEnabled(args.Config) {
+		plan = planCorpus(args)
+	}
+	if moduleSrcsEnabled(args.Config) {
+		plan.gen = append(plan.gen, planModuleSrcs(args)...)
+	}
+	common.MarkFixtureTestonly(args, plan.gen...)
+	if err := common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Rel, plan.gen)); err != nil {
+		plan.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
+		return language.GenerateResult{}, plan.errs
+	}
+	return language.GenerateResult{
+		Gen:     plan.gen,
+		Imports: make([]any, len(plan.gen)),
+		Empty:   staleCorpus(args, plan.gen),
+	}, plan.errs
+}
+
+func staleCorpus(args language.GenerateArgs, gen []*rule.Rule) []*rule.Rule {
+	existing := common.ExistingRule(args.File, corpusKind, corpusName)
+	if existing == nil || ruleKeys(gen)[ruleKey(existing)] || common.HasComputedSources(existing) || common.ConsumesGenerated(args)(existing) {
+		return nil
+	}
+	return []*rule.Rule{rule.NewRule(corpusKind, corpusName)}
+}
+
+func planCorpus(args language.GenerateArgs) *corpusPlan {
 	plan := &corpusPlan{}
 	rel := args.Rel
 	if rel == "node_modules" || strings.Contains(rel, "/node_modules/") || strings.HasPrefix(rel, "node_modules/") {
 		return plan
 	}
-	hasOtherGen = hasOtherGen || len(args.OtherGen) > 0
-	if args.File == nil && !hasOtherGen {
+	if args.File == nil && len(args.OtherGen) == 0 {
 		return plan
 	}
 	existing := map[string]*rule.Rule{}
@@ -137,7 +198,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 		seen[typ+"\x00"+pkgRel] = true
 		collected[typ] = append(collected[typ], pkgRel)
 	}
-	_ = common.WalkDir(args.Config, rel, func(name string, entry fs.DirEntry, err error) error {
+	walkErr := common.WalkDir(args.Config, rel, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			common.NoteSkipped(languageName, name, err)
 			return nil
@@ -150,7 +211,7 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 			if strings.HasPrefix(base, ".") || base == "bazel-bin" || base == "bazel-out" || base == "bazel-testlogs" || base == "node_modules" {
 				return fs.SkipDir
 			}
-			if common.HasBuildFile(args.Config, name) {
+			if common.IsPackage(args.Config, name) {
 				return fs.SkipDir
 			}
 			return nil
@@ -163,15 +224,18 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 		if typ == "" || skipCorpusFile(slash) || fixtureOwned[slash] || localSiblings[slash] {
 			return nil
 		}
-		if err := checkRegular(args.Config, name, entry); err != nil {
+		if checkErr := checkRegular(args.Config, name, entry); checkErr != nil {
 			if common.Lists(args.File, corpusKinds(), func(src string) bool { return src == slash }) {
-				common.FailRead(plan.fail, languageName, rel, slash, err)
+				common.FailRead(plan.fail, languageName, rel, slash, checkErr)
 			}
 			return nil
 		}
 		add(typ, slash)
 		return nil
 	})
+	if walkErr != nil {
+		common.NoteSkipped(languageName, rel, walkErr)
+	}
 	if args.File != nil {
 		for _, file := range excludedStarlark(args, plan.fail) {
 			add("starlark", file)
@@ -195,19 +259,13 @@ func planCorpus(args language.GenerateArgs, hasOtherGen bool) *corpusPlan {
 	}
 	if !seen["starlark\x00BUILD.bazel"] {
 		if _, ok := fixtureOwned["BUILD.bazel"]; !ok {
-			if _, ok := localSiblings["BUILD.bazel"]; !ok {
+			if _, found := localSiblings["BUILD.bazel"]; !found {
 				collected["starlark"] = append(collected["starlark"], "BUILD.bazel")
 				sort.Strings(collected["starlark"])
 			}
 		}
 	}
 	siblings := slices.Sorted(maps.Keys(siblingSet))
-	onlySelf := len(collected["markdown"]) == 0 && len(siblings) == 0 &&
-		len(collected["toml"]) == 0 && len(collected["json"]) == 0 &&
-		len(collected["starlark"]) == 1 && collected["starlark"][0] == "BUILD.bazel"
-	if onlySelf && args.File == nil && !hasOtherGen {
-		return plan
-	}
 	r := rule.NewRule(corpusKind, corpusName)
 	for typ, srcs := range collected {
 		attr := typ + "_srcs"
@@ -279,7 +337,7 @@ func relativeTo(base, rel string) string {
 func bazelIgnored(root string, fail common.FailFunc) map[string]bool {
 	ignored := map[string]bool{}
 	data, _ := common.ReadReported(fail, languageName, root, "", ".bazelignore")
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" && !strings.HasPrefix(line, "#") {
 			ignored[path.Clean(line)] = true
@@ -391,7 +449,7 @@ func excludedStarlark(args language.GenerateArgs, fail common.FailFunc) []string
 		if ignored == nil {
 			ignored = bazelIgnored(args.Config.RepoRoot, fail)
 		}
-		_ = common.WalkDir(args.Config, top, func(name string, entry fs.DirEntry, err error) error {
+		walkErr := common.WalkDir(args.Config, top, func(name string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				common.NoteSkipped(languageName, name, err)
 				return nil
@@ -424,6 +482,9 @@ func excludedStarlark(args language.GenerateArgs, fail common.FailFunc) []string
 			labels = append(labels, "//"+path.Join(args.Rel, pkg)+":"+target)
 			return nil
 		})
+		if walkErr != nil {
+			common.NoteSkipped(languageName, top, walkErr)
+		}
 	}
 	return labels
 }
@@ -449,7 +510,7 @@ func foreignCorpusFiles(c *config.Config, rel string) map[string]bool {
 
 func indexForeignCorpus(c *config.Config) map[string]map[string]bool {
 	index := map[string]map[string]bool{}
-	_ = common.WalkDir(c, "", func(rel string, entry fs.DirEntry, err error) error {
+	walkErr := common.WalkDir(c, "", func(rel string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			common.NoteSkipped(languageName, rel, err)
 			return nil
@@ -499,5 +560,8 @@ func indexForeignCorpus(c *config.Config) map[string]map[string]bool {
 		}
 		return nil
 	})
+	if walkErr != nil {
+		common.NoteSkipped(languageName, "", walkErr)
+	}
 	return index
 }

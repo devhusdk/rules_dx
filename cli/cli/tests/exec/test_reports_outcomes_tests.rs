@@ -1,4 +1,4 @@
-use super::test_reports_shared_tests::{MINIMAL_TEST_XML, MIXED_TEST_XML};
+use super::test_reports_shared_tests::{MINIMAL_LCOV, MINIMAL_TEST_XML, MIXED_TEST_XML};
 use super::test_support::{
     Harness, TestResultArgs, event, events_of_kind, json_events, test_flaky_summary_line,
     test_result_full_line, test_result_line, write_bep_artifact,
@@ -476,6 +476,58 @@ fn zero_case_xml_reports_zero_counts() {
         event(&events, "command_finished")["tests"],
         serde_json::json!({"passed": 1i32, "failed": 0i32, "cached": 0i32, "no_cases": 1i32, "skipped": 0i32})
     );
+}
+
+#[test]
+fn coverage_counts_the_cases_of_a_test_as_test_does() {
+    let skipped_xml = r#"<testsuites><testsuite name="s"><testcase name="a"/><testcase name="b"><skipped/></testcase></testsuite></testsuites>"#;
+    for (name, xml, code, outcome, total, skipped) in [
+        ("none", EMPTY_TEST_XML, 0i32, "no_cases", Some(0i32), None),
+        (
+            "skipped",
+            skipped_xml,
+            0i32,
+            "passed",
+            Some(2i32),
+            Some(1i32),
+        ),
+        ("broken", "no elements", 1i32, "passed", None, None),
+    ] {
+        for verb in ["test", "coverage"] {
+            let harness = Harness::new(&format!("cases-{name}-{verb}"));
+            let files = [
+                (
+                    String::from("test.lcov"),
+                    write_bep_artifact(&harness, "coverage.dat", MINIMAL_LCOV.as_bytes()),
+                ),
+                (
+                    String::from("test.xml"),
+                    write_bep_artifact(&harness, "cases.xml", xml.as_bytes()),
+                ),
+            ];
+            let harness_run = Harness {
+                raw_bep: Some(vec![test_result_line("//a:t", &files)]),
+                ..harness
+            };
+            let (got, out, _) =
+                harness_run.run(&[verb, "--output=json", "--report=results=res.json"]);
+            assert_eq!(got, code, "{name} {verb}: {out}");
+            let report = fs::read(harness_run.workspace.join("res.json")).expect("results report");
+            let results: serde_json::Value = serde_json::from_slice(&report).expect("results json");
+            let entry = &results["results"][0];
+            assert_eq!(entry["outcome"], outcome, "{name} {verb}: {results}");
+            assert_eq!(
+                entry["cases_total"],
+                serde_json::json!(total),
+                "{name} {verb}"
+            );
+            assert_eq!(
+                entry["cases_skipped"],
+                serde_json::json!(skipped),
+                "{name} {verb}"
+            );
+        }
+    }
 }
 
 #[test]

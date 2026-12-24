@@ -1,0 +1,8 @@
+load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+
+module_srcs(
+    name = "module_srcs",
+    srcs = module_srcs_glob() + ["//other:file"],
+)
+
+filegroup(name = "after")

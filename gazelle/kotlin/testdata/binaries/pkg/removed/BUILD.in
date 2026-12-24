@@ -1,0 +1,22 @@
+load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library")
+
+kotlin_library(
+    name = "removed",
+    srcs = [
+        "Gone.kt",
+        "Keep.kt",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+kotlin_binary(
+    name = "Gone",
+    main_class = "removed.GoneKt",
+    runtime_deps = [":removed"],
+)
+
+kotlin_binary(
+    name = "own",
+    main_class = "removed.GoneKt",
+    runtime_deps = [":removed"],
+)

@@ -14,7 +14,7 @@ rust_library(
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/process_core:dx_process_core",
         "//cli/test_wait:dx_test_wait",
-        "//tools/testing:dx_testing",
+        "//tools/testing/base:dx_testing_base",
         "@dx_crates//serde_json",
     ] + select({
         "@platforms//os:macos": ["//apple/private/tools/ops"],
@@ -38,6 +38,7 @@ rust_test(
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
+        "//tools/testing/base:dx_testing_base",
         "@dx_crates//serde_json",
     ] + select({
         "@platforms//os:macos": ["//apple/private/tools/ops"],

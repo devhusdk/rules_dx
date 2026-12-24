@@ -4,9 +4,7 @@ extern crate alloc;
 
 use alloc::collections::{BTreeMap, VecDeque};
 use core::fmt;
-use dx_lock::{
-    Archive, Download, Error, HttpFetch, Lock, Package, Resolution, Resolver, Scratch, Spec,
-};
+use dx_lock::{Archive, Download, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
 use std::fs;
 use std::io::{self, Cursor};
 
@@ -94,7 +92,9 @@ impl Resolver for Fpm<'_> {
             }
             let _previous: Option<(Dependency, String)> =
                 chosen.insert(dependency.name.clone(), (dependency.clone(), by));
-            let (package, deps) = match kept(old, &dependency) {
+            let (package, deps) = match old.and_then(|lock| {
+                lock.locked(&dependency.name, &dependency.reference, &dependency.url)
+            }) {
                 Some(package) => {
                     let locked: Option<Vec<Dependency>> =
                         package.deps.iter().map(|dep| from_lock(old, dep)).collect();
@@ -215,16 +215,6 @@ pub fn read_archive(bytes: &[u8], manifest_name: &str) -> Result<(String, String
     Ok((top_dir, manifest_text))
 }
 
-fn kept<'lock>(old: Option<&'lock Lock>, dependency: &Dependency) -> Option<&'lock Package> {
-    old?.packages.iter().find(|package| {
-        (&package.name, &package.version) == (&dependency.name, &dependency.reference)
-            && matches!(
-                package.archives.as_slice(),
-                [archive] if archive.urls == [dependency.url.clone()] && !archive.sha256.is_empty()
-            )
-    })
-}
-
 fn from_lock(old: Option<&Lock>, name: &str) -> Option<Dependency> {
     let package = old?.packages.iter().find(|package| package.name == name)?;
     Some(Dependency {
@@ -237,10 +227,7 @@ fn from_lock(old: Option<&Lock>, name: &str) -> Option<Dependency> {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("fpm") else {
-        return dx_lock::missing_hub("fpm");
-    };
-    let spec = Spec::from(hub);
-    let github = HttpFetch::new();
-    dx_lock::run_process(&spec, &Fpm::new(&spec, &github), args)
+    dx_lock::run_hub("fpm", Spec::from, args, |_, spec, http| {
+        Box::new(Fpm::new(spec, http))
+    })
 }

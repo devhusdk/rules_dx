@@ -1,10 +1,28 @@
 use super::{
-    Outputs, config_stripped, different, keep_pair, link_input, run_each, same_output,
-    staged_outputs,
+    Outputs, config_stripped, different, is_path_mapped, keep_pair, link_input, run_each,
+    same_output, staged_outputs, zip_entries,
 };
 use dx_os_sys_core::fs::is_link;
 use serde_json::json;
+use std::collections::HashSet;
 use std::fs;
+
+#[test]
+fn a_command_that_names_its_own_output_directory_is_not_path_mapped() {
+    let outputs = json!([["bazel-out/k8-fastbuild/bin/a.o", false]]);
+    let is_mapped = |argv: &[&str]| {
+        let argv: Vec<String> = argv.iter().map(ToString::to_string).collect();
+        is_path_mapped(&argv, &outputs)
+    };
+    assert!(is_mapped(&["cc", "-o", "bazel-out/cfg/bin/a.o"]));
+    assert!(!is_mapped(&["cc", "-o", "bazel-out/k8-fastbuild/bin/a.o"]));
+    assert!(!is_mapped(&[
+        "nvcc",
+        "-fdebug-prefix-map=bazel-out/k8-fastbuild/bin=bazel-out/cfg/bin",
+        "-o",
+        "bazel-out/k8-fastbuild/bin/a.o",
+    ]));
+}
 
 #[test]
 fn a_path_mapped_output_matches_its_unmapped_replay() {
@@ -111,8 +129,45 @@ fn an_output_bazel_did_not_stage_is_an_error() {
 #[test]
 fn every_job_runs_once_and_answers_in_order() {
     let squares: Vec<usize> = (0..100).map(|job| job * job).collect();
-    assert_eq!(run_each(100, |job| job * job), squares);
-    assert_eq!(run_each(0, |job| job), Vec::<usize>::new());
+    assert_eq!(run_each(4, 100, |job| job * job), squares);
+    assert_eq!(run_each(4, 0, |job| job), Vec::<usize>::new());
+}
+
+#[test]
+fn every_worker_runs_a_job_and_no_other_thread_does() {
+    let threads: HashSet<_> = run_each(2, 20, |_job| std::thread::current().id())
+        .into_iter()
+        .collect();
+    assert_eq!(threads.len(), 2);
+}
+
+#[test]
+fn a_zipped_tree_is_listed_file_by_file_under_its_path_in_the_tree() {
+    let scratch = dx_test_scratch::tempdir("replay-zip");
+    let tree = "bazel-out/cfg/bin/pkg/gen";
+    for file in ["b/B.java", "b-c.java", "A.java"] {
+        dx_testing::write(&scratch.path().join(tree).join(file), file);
+    }
+    let argv = |program: &str| {
+        [program, "c", "out.srcjar", tree]
+            .map(str::to_owned)
+            .to_vec()
+    };
+    assert_eq!(
+        zip_entries(scratch.path(), argv("external/bazel_tools/zipper")).unwrap(),
+        [
+            "external/bazel_tools/zipper".to_owned(),
+            "c".to_owned(),
+            "out.srcjar".to_owned(),
+            format!("A.java={tree}/A.java"),
+            format!("b-c.java={tree}/b-c.java"),
+            format!("b/B.java={tree}/b/B.java"),
+        ]
+    );
+    assert_eq!(
+        zip_entries(scratch.path(), argv("external/other/tool")).unwrap(),
+        argv("external/other/tool")
+    );
 }
 
 #[cfg(unix)]

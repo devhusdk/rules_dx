@@ -2,12 +2,10 @@
 
 use core::fmt;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{self, Write as _};
 use std::path::PathBuf;
 
 use dx_lock::{
-    Archive, Download, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver,
-    Scratch, Spec,
+    Archive, Download, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
 };
 use serde_json::{Map, Value, json};
 
@@ -469,14 +467,13 @@ pub fn library_targets(
 }
 
 fn unchanged<'l>(old: &'l Lock, pin: &Pin) -> Option<&'l Package> {
-    old.packages.iter().find(|package| {
-        package.name == pin.identity
-            && package.version == pin.version
-            && matches!(
-                package.archives.as_slice(),
-                [archive] if archive.urls == [pin.url.as_str()] && archive.strip_prefix == pin.strip_prefix
-            )
-    })
+    old.locked(&pin.identity, &pin.version, &pin.url)
+        .filter(|package| {
+            package
+                .archives
+                .iter()
+                .all(|archive| archive.strip_prefix == pin.strip_prefix)
+        })
 }
 
 fn product_owners<'a>(
@@ -642,19 +639,9 @@ fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<P
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    let (paths, rest) = match dx_lock::tool_paths(args, &["--swift"]) {
-        Ok(split) => split,
-        Err(error) => {
-            drop(writeln!(io::stderr(), "swift_lock: {error}"));
-            return 2;
-        }
-    };
-    let Some(swift) = paths.into_iter().next() else {
-        return 2;
-    };
-    let Some(hub) = dx_families::hub("swiftpm") else {
-        return dx_lock::missing_hub("swiftpm");
-    };
-    let spec = Spec::from(hub);
-    dx_lock::run_process(&spec, &Swift::new(swift, &spec, &HttpFetch::new()), &rest)
+    dx_lock::with_tools("swift_lock", ["--swift"], args, |[swift], rest| {
+        dx_lock::run_hub("swiftpm", Spec::from, rest, |_, spec, http| {
+            Box::new(Swift::new(swift, spec, http))
+        })
+    })
 }

@@ -37,6 +37,30 @@ dx_conformance_suite(
     expected = "",
     failing_case = "",
     failing_test = ":conformance",
+    identical = {
+        "compiles": [
+            "AvroCpp",
+            "AvroJava",
+            "AvroJavaSrcjar",
+            "AvroUnion",
+            "CppCompile",
+            "DxDocsAvroExtract",
+            "DxDocsAvroIdl",
+            "Javac",
+        ],
+        "given_toolchains": [
+            "cc",
+            "java",
+        ],
+        "targets": [
+            ":conformance_cc",
+            ":conformance_java",
+            "//avro/tests:RoundtripTest",
+            "//avro/tests:cc_roundtrip_test",
+            "//tools/docs/avro/fixture:shop_docs",
+        ],
+        "tools": ["//java/private/quality/tools:avro_tools"],
+    },
     lang = "avro",
     not_applicable = {
         "build_test": "avro has no binary rule",

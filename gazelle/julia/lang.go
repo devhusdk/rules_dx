@@ -142,14 +142,14 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	testPath := path(args.Rel, TestDir, ProjectFile)
 	var override *Project
 	if tests != nil {
-		switch raw, err := common.ReadSource(filepath.Join(args.Dir, TestDir, ProjectFile)); {
-		case errors.Is(err, fs.ErrNotExist):
-		case err != nil:
-			return fail("read %s: %v", testPath, err)
+		switch raw, readErr := common.ReadSource(filepath.Join(args.Dir, TestDir, ProjectFile)); {
+		case errors.Is(readErr, fs.ErrNotExist):
+		case readErr != nil:
+			return fail("read %s: %v", testPath, readErr)
 		default:
-			p, err := ParseProject(testPath, raw)
-			if err != nil {
-				return fail("%v", err)
+			p, parseErr := ParseProject(testPath, raw)
+			if parseErr != nil {
+				return fail("%v", parseErr)
 			}
 			override = &p
 		}
@@ -158,12 +158,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if override == nil {
 		testPath = projectPath
 	}
-	if err := checkUUIDs(projectPath, project.Deps); err != nil {
-		return fail("%v", err)
+	if checkErr := checkUUIDs(projectPath, project.Deps); checkErr != nil {
+		return fail("%v", checkErr)
 	}
 	if tests != nil {
-		if err := checkUUIDs(testPath, testDeps); err != nil {
-			return fail("%v", err)
+		if checkErr := checkUUIDs(testPath, testDeps); checkErr != nil {
+			return fail("%v", checkErr)
 		}
 	}
 	name := project.Name
@@ -172,8 +172,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if tests != nil {
 		claimants = append(claimants, common.Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
 	}
-	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
-		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", err)
+	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
+		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr)
 	}
 	var result language.GenerateResult
 	lib := rule.NewRule(LibraryKind, name)

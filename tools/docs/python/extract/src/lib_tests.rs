@@ -303,8 +303,6 @@ fn parse_reads_every_flag() {
         "a",
         "--package",
         "p",
-        "--root",
-        "r",
         "--srcs",
         "s",
         "--out",
@@ -329,10 +327,10 @@ fn bare_star_is_kept_before_leading_keyword_only_parameters() {
 
 #[test]
 fn sources_are_mapped_through_the_manifest() {
-    let manifest = "bin/p.pyroot/mylib/__init__.py\tpkg/src/mylib/__init__.py\t0\n";
+    let manifest = "mylib/__init__.py\tpkg/src/mylib/__init__.py\t0\n";
     let sources = source_map(manifest).unwrap();
     let mapped = convert_mapped(GOOGLE, "mylib", &|file| {
-        let staged = format!("bin/p.pyroot/{file}");
+        let staged = staged_path(file);
         sources
             .get(&staged)
             .cloned()
@@ -340,7 +338,7 @@ fn sources_are_mapped_through_the_manifest() {
     });
     let error = mapped.unwrap_err();
     assert!(
-        matches!(error, PythonExtractError::UnmappedSource { ref staged } if staged.starts_with("bin/p.pyroot/mylib/")),
+        matches!(error, PythonExtractError::UnmappedSource { ref staged } if staged.starts_with("mylib/")),
         "{error:?}"
     );
     let generated = convert_mapped(GOOGLE, "mylib", &|file| {
@@ -374,7 +372,6 @@ fn run_reports_an_unreadable_json() {
         json: missing.display().to_string(),
         out: scratch.path().join("out.bin").display().to_string(),
         package: "mylib".to_owned(),
-        root: "root".to_owned(),
         srcs: scratch.path().join("srcs.tsv").display().to_string(),
     };
     let error = run(&options).unwrap_err();
@@ -387,7 +384,7 @@ fn run_reports_an_unreadable_json() {
 #[test]
 fn windows_separators_in_griffe_paths_find_the_staged_source() {
     assert_eq!(
-        staged_path("bin/p.pyroot", "mylib\\sub\\__init__.py"),
-        "bin/p.pyroot/mylib/sub/__init__.py"
+        staged_path("mylib\\sub\\__init__.py"),
+        "mylib/sub/__init__.py"
     );
 }

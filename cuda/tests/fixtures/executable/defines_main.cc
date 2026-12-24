@@ -1,10 +1,6 @@
 #include <cstdio>
 
-int dx_defines_value();
-
-namespace {
-constexpr int kExpectedValue = 1024;
-}
+#include "cuda/tests/fixtures/executable/defines.h"
 
 int main() {
   if (dx_defines_value() != kExpectedValue) {

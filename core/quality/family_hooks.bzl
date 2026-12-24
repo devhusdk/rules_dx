@@ -3,16 +3,20 @@
 load("//core/quality:pipeline.bzl", "drop_pipeline_tool")
 load("//core/quality:real_core.bzl", "real_context", "real_resolve_list")
 
-visibility(["//bicep/...", "//cc/...", "//core/...", "//dart/...", "//dotnet/...", "//erlang/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kubernetes/...", "//lua/...", "//ocaml/...", "//php/...", "//ruby/...", "//rust/...", "//scala/...", "//terraform/..."])
+visibility(["//bicep/...", "//cc/...", "//core/...", "//dart/...", "//dotnet/...", "//erlang/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//kubernetes/...", "//lua/...", "//ocaml/...", "//php/...", "//python/...", "//ruby/...", "//rust/...", "//scala/...", "//terraform/..."])
 
 def stage(files, inputs, rel, f):
     """Stages f at rel for the tool and lists it as an action input."""
     files.append((rel, f))
     inputs.append(f)
 
-def without(resolved, tool):
-    """Context that drops a tool from the pipeline."""
-    return real_context(resolved = drop_pipeline_tool(resolved, tool))
+def without(resolved, tool, reason = ""):
+    """Context that drops a tool from the pipeline, with a note that names its files when a reason is given."""
+    notes = []
+    if reason:
+        paths = [path for stage in resolved if stage["tool"] == tool for path in stage["sources"]]
+        notes = [tool + " on " + " ".join(paths) + ": skipped, " + reason]
+    return real_context(resolved = drop_pipeline_tool(resolved, tool), notes = notes)
 
 def default_files_hook(extensions, only_capability = None, except_capability = None):
     def _hook(target, _ctx, _resolved, capability, _what, _shared):

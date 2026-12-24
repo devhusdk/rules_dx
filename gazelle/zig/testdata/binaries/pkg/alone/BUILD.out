@@ -1,0 +1,6 @@
+load("@rules_dx//zig:defs.bzl", "zig_binary")
+
+zig_binary(
+    name = "solo",
+    main = "solo.zig",
+)

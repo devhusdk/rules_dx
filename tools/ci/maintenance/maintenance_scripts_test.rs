@@ -40,42 +40,6 @@ mod tests {
     }
 
     #[test]
-    fn the_nightly_issue_is_opened_once_and_closed_by_a_pass() {
-        for (open_issue, passed, expected) in [
-            (
-                "",
-                "false",
-                "gh issue create --title nightly CI failed --body Nightly CI failed in https://run",
-            ),
-            (
-                "7",
-                "false",
-                "gh issue comment 7 --body Nightly CI failed again in https://run",
-            ),
-            (
-                "7",
-                "true",
-                "gh issue close 7 --comment Nightly CI passed in https://run",
-            ),
-            ("", "true", ""),
-        ] {
-            let harness = Harness::new(
-                "nightly-issue",
-                &format!("'issue list '*) echo {open_issue} ;;"),
-            );
-            drop(harness.run(
-                "DX_NIGHTLY_ISSUE_SH",
-                &[("PASSED", passed), ("RUN_URL", "https://run")],
-            ));
-            assert_eq!(
-                harness.calls(&["gh issue c"]).concat(),
-                expected,
-                "{open_issue:?} {passed}"
-            );
-        }
-    }
-
-    #[test]
     fn only_labels_absent_from_the_repository_are_reported() {
         let harness = Harness::new(
             "labels",

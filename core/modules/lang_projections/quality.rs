@@ -267,13 +267,53 @@ pub(super) fn quality_members_bzl(
             .and_then(|inert| inert.get(group))
             .and_then(Value::as_array)
             .ok_or_else(|| format!("core_aspects inert.{group} is not a list"))?;
-        writeln!(text, "    \"{group}\": [").map_err(|error| error.to_string())?;
-        for name in names {
-            writeln!(text, "        \"{}\",", str_at(name, "inert entry")?)
-                .map_err(|error| error.to_string())?;
-        }
-        text.push_str("    ],\n");
+        push_list(&mut text, group, names)?;
     }
-    text.push_str("}\n");
+    text.push_str("}\n\nQUALITY_CARRIERS = [\n");
+    for file in carrier_files(manifests, core)? {
+        writeln!(text, "    \"{file}\",").map_err(|error| error.to_string())?;
+    }
+    text.push_str("]\n");
     Ok(text)
+}
+
+fn carrier_files(
+    manifests: &BTreeMap<String, Value>,
+    core: &Value,
+) -> Result<BTreeSet<String>, String> {
+    let names = |key: &str| {
+        core[key]
+            .as_array()
+            .ok_or_else(|| format!("core_aspects {key} is not a list"))?
+            .iter()
+            .map(|name| str_at(name, key).map(str::to_owned))
+            .collect::<Result<BTreeSet<String>, String>>()
+    };
+    let without_defs = names("languages_without_defs")?;
+    let languages = manifests
+        .values()
+        .map(|manifest| str_at(&manifest["name"], "name").map(str::to_owned))
+        .collect::<Result<BTreeSet<String>, String>>()?;
+    if let Some(unknown) = without_defs.difference(&languages).next() {
+        return Err(format!(
+            "core_aspects languages_without_defs: no lang.json names {unknown}"
+        ));
+    }
+    let mut files = names("carriers")?;
+    files.extend(
+        languages
+            .difference(&without_defs)
+            .map(|name| format!("//{name}/private:defs.bzl")),
+    );
+    Ok(files)
+}
+
+fn push_list(text: &mut String, group: &str, names: &[Value]) -> Result<(), String> {
+    writeln!(text, "    \"{group}\": [").map_err(|error| error.to_string())?;
+    for name in names {
+        writeln!(text, "        \"{}\",", str_at(name, group)?)
+            .map_err(|error| error.to_string())?;
+    }
+    text.push_str("    ],\n");
+    Ok(())
 }

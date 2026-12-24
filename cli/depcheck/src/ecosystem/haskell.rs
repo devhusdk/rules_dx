@@ -1,12 +1,11 @@
 use alloc::collections::{BTreeMap, BTreeSet};
-use core::mem;
-use regex::Regex;
+use dx_lockfiles::{cabal, cabal_freeze, stack};
 use std::path::Path;
 use std::sync::OnceLock;
 
-use crate::{DepInfo, DepcheckError};
+use crate::{DepInfo, DepcheckError, LockVersions};
 
-use super::put;
+use super::{push_version, put};
 
 const PINS: &str = include_str!("../../../../haskell/pins.json");
 
@@ -35,85 +34,34 @@ fn boot_packages() -> BTreeSet<String> {
 #[inline]
 pub fn parse_haskell_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let text = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let mut package = String::new();
-    let mut category = "prod";
-    let mut in_depends = false;
-    let mut field_indent = 0usize;
-    let mut body = String::new();
-    let mut entries: Vec<(String, &'static str)> = Vec::new();
-    let mut flush = |pending: &mut String, section: &'static str| {
-        if !pending.is_empty() {
-            entries.push((mem::take(pending), section));
-        }
-    };
-    for rawline in text.lines() {
-        let line = rawline.split("--").next().unwrap_or("");
-        let item = line.trim();
-        if item.is_empty() {
-            continue;
-        }
-        let indent = line.len().saturating_sub(line.trim_start().len());
-        if in_depends && indent > field_indent {
-            body.push(' ');
-            body.push_str(item);
-            continue;
-        }
-        if in_depends {
-            flush(&mut body, category);
-            in_depends = false;
-        }
-        let lower = item.to_lowercase();
-        if indent == 0 {
-            if let Some(name) = lower.strip_prefix("name:") {
-                name.trim().clone_into(&mut package);
-            } else if lower.starts_with("test-suite") || lower.starts_with("benchmark") {
-                category = "dev";
-            } else {
-                category = "prod";
-            }
-        }
-        if let Some(rest) = lower.strip_prefix("build-depends:") {
-            in_depends = true;
-            field_indent = indent;
-            item.get(item.len().saturating_sub(rest.len())..)
-                .unwrap_or(rest)
-                .clone_into(&mut body);
-        }
-    }
-    flush(&mut body, category);
+    let package = cabal::package(&text).map_err(DepcheckError::ManifestFile)?;
     let mut deps = BTreeMap::new();
-    for (block, section) in entries {
-        for piece in block.split(',') {
-            let entry = piece.trim();
-            let name_end = entry
-                .find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '-'))
-                .unwrap_or(entry.len());
-            let (name, spec) = entry.split_at_checked(name_end).unwrap_or((entry, ""));
-            if name.is_empty() || name == "base" || name.eq_ignore_ascii_case(&package) {
-                continue;
-            }
-            put(
-                &mut deps,
-                name.to_owned(),
-                DepInfo {
-                    category: section.to_owned(),
-                    optional: false,
-                    package: String::new(),
-                    peer: false,
-                    platform: false,
-                    raw: name.to_owned(),
-                    sha256: String::new(),
-                    spec: haskell_spec(spec),
-                },
-            );
+    for depend in package.depends {
+        let name = depend.name;
+        if name == "base" || name.eq_ignore_ascii_case(&package.name) {
+            continue;
         }
+        put(
+            &mut deps,
+            name.clone(),
+            DepInfo {
+                category: if depend.dev { "dev" } else { "prod" }.to_owned(),
+                optional: false,
+                package: String::new(),
+                peer: false,
+                platform: false,
+                raw: name,
+                sha256: String::new(),
+                spec: haskell_spec(&depend.constraint),
+            },
+        );
     }
     Ok(deps)
 }
 
 fn haskell_spec(raw: &str) -> String {
     let range = raw.trim();
-    if range.is_empty() || range.contains("||") {
+    if range.is_empty() || range.contains("||") || range.contains('{') {
         return "*".to_owned();
     }
     let parts: Vec<String> = range
@@ -136,24 +84,17 @@ fn haskell_spec(raw: &str) -> String {
 }
 
 #[inline]
-pub fn parse_haskell_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
+pub fn parse_haskell_lock(path: &Path) -> Result<LockVersions, DepcheckError> {
     let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let freeze =
-        Regex::new(r"(?:^|[\s,])(?:any\.|\w+:)?([A-Za-z0-9][A-Za-z0-9-]*)\s*==\s*([0-9][0-9.]*)")
-            .map_err(DepcheckError::LockRegex)?;
-    let stack = Regex::new(r"hackage:\s*([A-Za-z0-9][A-Za-z0-9-]*)-([0-9][0-9.]*)(?:@|\s|$)")
-        .map_err(DepcheckError::LockRegex)?;
-    let mut pkgs = BTreeMap::new();
-    for line in text.lines() {
-        if line.trim_start().starts_with("--") {
-            continue;
+    let mut pkgs = LockVersions::new();
+    if path.file_name().is_some_and(|name| name == stack::LOCK) {
+        let lock = stack::lock(&text).map_err(DepcheckError::LockFile)?;
+        for package in lock.packages {
+            push_version(&mut pkgs, package.name, package.version);
         }
-        if let Some(caps) = stack.captures(line) {
-            let _previous = pkgs.insert(caps[1].to_owned(), caps[2].to_owned());
-        } else {
-            for caps in freeze.captures_iter(line) {
-                let _previous = pkgs.insert(caps[1].to_owned(), caps[2].to_owned());
-            }
+    } else {
+        for pin in cabal_freeze::pins(&text).map_err(DepcheckError::LockFile)? {
+            push_version(&mut pkgs, pin.name, pin.version);
         }
     }
     Ok(pkgs)

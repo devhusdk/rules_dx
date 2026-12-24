@@ -3,7 +3,6 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "except_on")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_static_library", "rust_test")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
@@ -130,6 +129,7 @@ rust_test(
     name = "unwind_test",
     size = "small",
     srcs = ["unwind_test.rs"],
+    crate_root = "unwind_test.rs",
 )
 
 rust_test(
@@ -363,25 +363,27 @@ rust_test(
 
 cross_lint_fixture(
     name = "lint_host_gated",
-    hosts = HOST_PLATFORMS,
     target = "//rust/tests/conformance:lint_host_gated",
 )
 
 cross_lint_fixture(
+    name = "lint_one_host",
+    target = "//rust/tests/conformance:lint_one_host",
+)
+
+cross_lint_fixture(
     name = "lint_not_windows",
-    hosts = [host for host in HOST_PLATFORMS if not host.startswith("windows_")],
     target = "//rust/tests/conformance:lint_not_windows",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 cross_lint_fixture(
     name = "lint_runtime_inputs",
-    hosts = HOST_PLATFORMS,
     target = "//rust/tests/conformance:lint_runtime_inputs",
 )
 
 cross_lint_fixture(
     name = "lint_cc_rs",
-    hosts = HOST_PLATFORMS,
     target = "//cli/digest:dx_digest",
 )
 
@@ -397,14 +399,17 @@ rust_test(
         ":lint_host_gated_env",
         ":lint_not_windows",
         ":lint_not_windows_env",
+        ":lint_one_host",
+        ":lint_one_host_env",
         ":lint_runtime_inputs",
         ":lint_runtime_inputs_env",
     ],
     env = {
-        "DX_CC_RS_ENVS": "$(rlocationpaths :lint_cc_rs_env)",
-        "DX_HOST_GATED_ENVS": "$(rlocationpaths :lint_host_gated_env)",
-        "DX_NOT_WINDOWS_ENVS": "$(rlocationpaths :lint_not_windows_env)",
-        "DX_RUNTIME_INPUTS_ENVS": "$(rlocationpaths :lint_runtime_inputs_env)",
+        "DX_CC_RS_ENV": "$(rlocationpath :lint_cc_rs_env)",
+        "DX_HOST_GATED_ENV": "$(rlocationpath :lint_host_gated_env)",
+        "DX_NOT_WINDOWS_ENV": "$(rlocationpath :lint_not_windows_env)",
+        "DX_ONE_HOST_ENV": "$(rlocationpath :lint_one_host_env)",
+        "DX_RUNTIME_INPUTS_ENV": "$(rlocationpath :lint_runtime_inputs_env)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [

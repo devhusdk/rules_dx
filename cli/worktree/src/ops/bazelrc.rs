@@ -81,7 +81,7 @@ pub(super) fn refresh_slot_bazelrc(
             let text = read_bounded(&to, SLOT_BAZELRC_LIMIT).map_err(WorktreeError::from)?;
             let user = without_slot_block(&to, &text).map_err(WorktreeError::from)?;
             if takes() {
-                let copies = written::copies(dest);
+                let copies = written::copies(dest)?;
                 let recorded = copies.get(USER_BAZELRC).map(String::as_str);
                 let ours = unchanged_bazelrc(host, &main.join(USER_BAZELRC), dest, &text, recorded);
                 let next = with_slot_block(&host.slot_rc(dest), &user);

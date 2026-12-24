@@ -1,7 +1,8 @@
 """Validators for the linux_package deploy rule."""
 
+load("//core:packaging.bzl", "only_chars")
 load("//core:platform_key.bzl", "arch_name")
-load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "charset_error", "only_chars")
+load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "charset_check")
 
 visibility("private")
 
@@ -16,16 +17,7 @@ def linux_package_arch_error(os, cpu):
                 "': want one of " + "aarch64, x86_64")
     return ""
 
-def linux_package_name_error(package):
-    """Validates one package name value."""
-    return charset_error(
-        "linux_package_deploy",
-        "package name",
-        package,
-        NAME_CHARS,
-        "a non-empty name (for example 'demo')",
-        "only [A-Za-z0-9._-]",
-    )
+linux_package_name_error = charset_check("linux_package_deploy", "package name", NAME_CHARS, "a non-empty name (for example 'demo')", "only [A-Za-z0-9._-]")
 
 def linux_package_version_error(version):
     """Validates one package version value."""

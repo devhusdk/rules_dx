@@ -1,0 +1,36 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+javascript_binary(
+    name = "print_bindir",
+    srcs = ["print_bindir.mjs"],
+)
+
+genrule(
+    name = "tool",
+    outs = ["tool.txt"],
+    cmd = "echo $(execpath :print_bindir) > $@ && BAZEL_BINDIR=$(BINDIR) $(execpath :print_bindir) >> $@",
+    tools = [":print_bindir"],
+)
+
+javascript_test(
+    name = "bindir_test",
+    size = "small",
+    srcs = ["bindir_test.mjs"],
+    data = [":tool"],
+    env = {"WANT_BINDIR": "$(BINDIR)"},
+    main = "bindir_test.mjs",
+    runner = "node",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

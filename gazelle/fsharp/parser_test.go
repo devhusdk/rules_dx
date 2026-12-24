@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 	"github.com/devhusdk/rules_dx/gazelle/common/treesitter"
 )
@@ -143,6 +144,11 @@ func TestParseReferencedNames(t *testing.T) {
 func TestDefinesMain(t *testing.T) {
 	if !Parse([]byte("module Main\n\n[<EntryPoint>]\nlet main _ = 0\n")).Main {
 		t.Error("DefinesMain missed an entry point")
+	}
+	for _, attribute := range []string{"EntryPointAttribute", "FSharp.Core.EntryPoint"} {
+		if !Parse([]byte("module Main\n\n[<" + attribute + ">]\nlet run _ = 0\n")).Main {
+			t.Errorf("DefinesMain missed [<%s>]", attribute)
+		}
 	}
 	if Parse([]byte("module Demo\n\n// [<EntryPoint>]\nlet x = 1\n")).Main {
 		t.Error("DefinesMain matched a commented entry point")
@@ -288,4 +294,4 @@ func TestParseReportsPackageMainAndImports(t *testing.T) {
 	}
 }
 
-func parsedFacts(src string) sourceFacts { return Parse([]byte(src)).Facts.(sourceFacts) }
+func parsedFacts(src string) sourceFacts { return common.MustAs[sourceFacts](Parse([]byte(src)).Facts) }

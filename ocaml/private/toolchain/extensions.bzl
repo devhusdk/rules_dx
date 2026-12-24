@@ -1,7 +1,7 @@
 """The ocaml module extension."""
 
 load("//core:lock_repo.bzl", "lock_repo")
-load("//core:pins.bzl", "read_lock")
+load("//core:pins.bzl", "create_hubs", "lock_tag", "read_lock")
 load("//core:repo.bzl", "hub_repo")
 load("//ocaml/private/quality:duniverse.bzl", DUNIVERSE_PACKAGES = "PACKAGES", DUNIVERSE_PATCHES = "PATCHES", DUNIVERSE_REPO = "REPO")
 load("//ocaml/private/quality:repos.bzl", "dx_ocaml_duniverse")
@@ -59,10 +59,12 @@ ocaml = module_extension(
 
 def _opam_impl(mctx):
     annotations = {tag.package: tag for module in mctx.modules for tag in module.tags.annotation}
-    for module in mctx.modules:
-        for tag in module.tags.lock:
-            _declare_packages(mctx, tag, annotations)
-    return mctx.extension_metadata(reproducible = True)
+
+    def create(tag):
+        _declare_packages(mctx, tag, annotations)
+        return [tag.name]
+
+    return create_hubs(mctx, "opam", create)
 
 opam = module_extension(
     implementation = _opam_impl,
@@ -77,12 +79,6 @@ opam = module_extension(
                 "strip_prefix": attr.string(doc = "Archive directory prefix to strip."),
             },
         ),
-        "lock": tag_class(
-            doc = "Creates a hub repository with one package per entry of an opam lock.",
-            attrs = {
-                "lock": attr.label(mandatory = True, allow_single_file = [".json"], doc = "The lock file the opam lock step writes."),
-                "name": attr.string(mandatory = True, doc = "Hub repository name."),
-            },
-        ),
+        "lock": lock_tag,
     },
 )

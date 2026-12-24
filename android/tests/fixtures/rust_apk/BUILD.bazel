@@ -355,12 +355,14 @@ android_sign(
             "@rules_java//toolchains:current_java_runtime",
         ],
         env = {
+            "JAVA_TOOL_OPTIONS": "-XX:TieredStopAtLevel=1 -XX:+UseSerialGC",
             "SIGN_BUNDLETOOL": "$(rootpath //android/private/packaging:bundletool)",
             "SIGN_JAVABASE": "$(JAVABASE_ROOTPATH)",
             "SIGN_MALFORMED": "$(rootpath :dummy.apk)",
             "SIGN_SIGNER": "$(rootpath %s)" % signer,
             "SIGN_UNSIGNED": "$(rootpath %s)" % unsigned,
         },
+        tags = tags,
         toolchains = ["@rules_java//toolchains:current_java_runtime"],
         deps = [
             "//cli/path:dx_path",
@@ -368,16 +370,17 @@ android_sign(
             "//tools/testing:dx_testing",
         ] + refusal_deps,
     )
-    for name, size, signer, unsigned, refusal_srcs, refusal_deps in [
+    for name, size, tags, signer, unsigned, refusal_srcs, refusal_deps in [
         (
             "sign_aab_test",
             "small",
+            ["cpu:3"],
             ":sign_test_bundle",
             ":test_bundle.aab",
             ["sign_refusal_support.rs"],
             ["//cli/os_sys_core:dx_os_sys_core"],
         ),
-        ("sign_app_aab_test", "medium", ":sign_app_aab", ":app_apk_aab_file", [], []),
+        ("sign_app_aab_test", "medium", [], ":sign_app_aab", ":app_apk_aab_file", [], []),
     ]
 ]
 

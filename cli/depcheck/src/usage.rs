@@ -754,7 +754,7 @@ fn skip_names() -> BTreeSet<&'static str> {
         "cc_lock.json",
         "JuliaProject.toml",
         "JuliaManifest.toml",
-        "stack.yaml.lock",
+        dx_lockfiles::stack::LOCK,
         "opam.locked",
     ]
     .into_iter()

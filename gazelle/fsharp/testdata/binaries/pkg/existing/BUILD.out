@@ -1,0 +1,24 @@
+load("@rules_dx//fsharp:defs.bzl", "fsharp_binary", "fsharp_library")
+
+fsharp_binary(
+    name = "server",
+    srcs = ["Main.fs"],
+    nowarn = ["CS0168"],
+)
+
+fsharp_binary(
+    name = "Worker",
+    srcs = ["Worker.fs"],
+    nowarn = ["CS0168"],
+    deps = [
+        "//pkg/app",
+        "//third_party:queue",
+    ],
+)
+
+fsharp_library(
+    name = "existing",
+    # do not sort: F# compile order, dependencies first
+    srcs = ["Helper.fs"],
+    visibility = ["//visibility:public"],
+)

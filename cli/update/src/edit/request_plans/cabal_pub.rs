@@ -1,6 +1,6 @@
-use crate::discover::cabal;
 use crate::edit::request::EditError;
 use crate::edit::request::WidenVersion;
+use dx_lockfiles::cabal;
 use dx_semver::Version;
 
 pub(crate) fn plan_cabal(
@@ -19,7 +19,9 @@ pub(crate) fn plan_cabal(
         manifest: manifest.to_owned(),
         reason: reason.to_owned(),
     };
-    let hits: Vec<_> = cabal::build_depends(content)
+    let hits: Vec<_> = cabal::package(content)
+        .map_err(|error| unsupported(&error.to_string()))?
+        .depends
         .into_iter()
         .filter(|depend| depend.name == package)
         .collect();
@@ -42,6 +44,9 @@ pub(crate) fn plan_cabal(
     let bound = content
         .get(depend.bound.clone())
         .ok_or_else(|| unsupported("the bound is out of range"))?;
+    if bound.contains("--") {
+        return Err(unsupported("the bound holds a comment"));
+    }
     let parts: Vec<&str> = bound.split("&&").map(str::trim).collect();
     let replaced = match *parts.as_slice() {
         [single] => single_bound(single, new),

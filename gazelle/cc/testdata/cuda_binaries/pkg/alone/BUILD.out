@@ -1,0 +1,7 @@
+load("@rules_dx//cuda:defs.bzl", "cuda_binary")
+
+cuda_binary(
+    name = "solo",
+    srcs = ["solo.cu"],
+    gpu_archs = ["sm_89"],
+)

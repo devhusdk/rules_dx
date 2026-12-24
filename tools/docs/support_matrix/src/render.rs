@@ -195,31 +195,13 @@ fn compiler_table(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> 
                 field(&row.identity.driver),
                 field(&row.identity.coverage),
                 unsupported_cell(facts, platforms, row),
-                blocked_cell(facts, row),
             ]
         })
         .collect();
     table(
-        &[
-            "Compiler",
-            "Driver",
-            "Coverage",
-            "Not supported on",
-            "Blocked on",
-        ],
+        &["Compiler", "Driver", "Coverage", "Not supported on"],
         &rows,
     )
-}
-
-fn blocked_cell(facts: &Facts, row: &Row) -> String {
-    let Some(blockers) = facts.compiler_blockers.get(&row.name) else {
-        return "none".to_owned();
-    };
-    let cells: Vec<String> = blockers
-        .iter()
-        .map(|(platform, reason)| format!("`{platform}`: {reason}"))
-        .collect();
-    cells.join("; ")
 }
 
 fn tools(facts: &Facts, families: &[String], capability: &str) -> Vec<String> {
@@ -408,8 +390,7 @@ pub fn render(facts: &Facts, platforms: &BTreeMap<String, RowPlatforms>) -> Stri
     out.push_str(&target_platform_table(facts));
     out.push_str("\n## Compilers\n\n");
     out.push_str(
-        "Pick a compiler with `--@rules_dx//cc:compiler=<value>`, for example `--@rules_dx//cc:compiler=gcc`. \
-         \"Blocked on\" names a platform the compiler is meant to support but is not yet proven on, with the reason.\n\n",
+        "Pick a compiler with `--@rules_dx//cc:compiler=<value>`, for example `--@rules_dx//cc:compiler=gcc`.\n\n",
     );
     writeln!(
         out,
@@ -644,24 +625,15 @@ mod tests {
 
     #[test]
     fn lists_compilers_outside_quality() {
-        let mut facts = parse_facts(FACTS).expect("facts");
-        assert_eq!(blocked_cell(&facts, &facts.rows[1]), "none");
-        let _unused2 = facts.compiler_blockers.insert(
-            "cc_llvm".to_owned(),
-            BTreeMap::from([("macos_arm64".to_owned(), "needs a runner".to_owned())]),
-        );
+        let facts = parse_facts(FACTS).expect("facts");
         let page = render(&facts, &BTreeMap::new());
         let (head, quality) = page.split_once("## Quality").expect("quality");
         assert!(head.contains("## Compilers\n"), "{page}");
         assert!(
-            head.contains("| Compiler | Driver | Coverage | Not supported on | Blocked on |"),
+            head.contains("| Compiler | Driver | Coverage | Not supported on |"),
             "{page}"
         );
         assert!(head.contains("| LLVM | gnu | no |"), "{page}");
-        assert!(
-            head.contains(" | `macos_arm64`: needs a runner |\n"),
-            "{page}"
-        );
         assert!(!quality.contains("LLVM"), "{page}");
     }
 }

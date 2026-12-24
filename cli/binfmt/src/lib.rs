@@ -45,6 +45,16 @@ pub struct Image {
     pub needed: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElfLinkage {
+    pub interpreter: Option<String>,
+    pub machine: String,
+    pub needed: Vec<String>,
+    pub rpath: Option<String>,
+    pub runpath: Option<String>,
+    pub soname: Option<String>,
+}
+
 impl fmt::Display for Error {
     #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -160,12 +170,7 @@ pub fn inspect(bytes: &[u8]) -> Result<Vec<Image>, Error> {
     }
     let kind = FileKind::parse(bytes).map_err(|error| fail("unknown binary format", error))?;
     match kind {
-        FileKind::Elf32 => Ok(vec![inspect_elf::<elf::FileHeader32<object::Endianness>>(
-            bytes,
-        )?]),
-        FileKind::Elf64 => Ok(vec![inspect_elf::<elf::FileHeader64<object::Endianness>>(
-            bytes,
-        )?]),
+        FileKind::Elf32 | FileKind::Elf64 => Ok(vec![inspect_elf(bytes)?]),
         FileKind::MachO32 => Ok(vec![inspect_macho::<
             macho::MachHeader32<object::Endianness>,
         >(bytes)?]),
@@ -180,7 +185,48 @@ pub fn inspect(bytes: &[u8]) -> Result<Vec<Image>, Error> {
     }
 }
 
-fn inspect_elf<H>(bytes: &[u8]) -> Result<Image, Error>
+#[inline]
+pub fn elf_linkage(bytes: &[u8]) -> Result<ElfLinkage, Error> {
+    match FileKind::parse(bytes).map_err(|error| fail("unknown binary format", error))? {
+        FileKind::Elf32 => read_elf::<elf::FileHeader32<object::Endianness>>(bytes),
+        FileKind::Elf64 => read_elf::<elf::FileHeader64<object::Endianness>>(bytes),
+        other => Err(Error(format!("{other:?} is not an ELF file"))),
+    }
+}
+
+fn loaded_bytes<H>(
+    segments: &[H::ProgramHeader],
+    endian: object::Endianness,
+    bytes: &[u8],
+    address: u64,
+    size: u64,
+) -> Option<Vec<u8>>
+where
+    H: FileHeader<Endian = object::Endianness>,
+{
+    let size = usize::try_from(size)
+        .ok()
+        .filter(|size| *size <= bytes.len())?;
+    let mut loaded = Vec::with_capacity(size);
+    while loaded.len() < size {
+        let at = address.checked_add(loaded.len() as u64)?;
+        let part = segments
+            .iter()
+            .filter(|segment| segment.p_type(endian) == elf::PT_LOAD)
+            .find_map(|segment| {
+                let skipped = at.checked_sub(segment.p_vaddr(endian).into())?;
+                segment
+                    .data(endian, bytes)
+                    .ok()?
+                    .get(usize::try_from(skipped).ok()?..)
+                    .filter(|part| !part.is_empty())
+            })?;
+        loaded.extend(part.iter().take(size.saturating_sub(loaded.len())));
+    }
+    Some(loaded)
+}
+
+fn read_elf<H>(bytes: &[u8]) -> Result<ElfLinkage, Error>
 where
     H: FileHeader<Endian = object::Endianness>,
 {
@@ -188,19 +234,70 @@ where
     let endian = header
         .endian()
         .map_err(|error| fail("bad ELF header", error))?;
-    let mut interp = None;
-    for segment in header
+    let segments = header
         .program_headers(endian, bytes)
-        .map_err(|error| fail("bad ELF program headers", error))?
-    {
+        .map_err(|error| fail("bad ELF program headers", error))?;
+    let mut linkage = ElfLinkage {
+        interpreter: None,
+        machine: elf_machine_name(header.e_machine(endian)),
+        needed: Vec::new(),
+        rpath: None,
+        runpath: None,
+        soname: None,
+    };
+    for segment in segments {
         if let Some(found) = segment
             .interpreter(endian, bytes)
             .map_err(|error| fail("bad ELF interpreter", error))?
         {
-            interp = Some(utf8(found));
+            linkage.interpreter = Some(utf8(found));
+        }
+        let Some(entries) = segment
+            .dynamic(endian, bytes)
+            .map_err(|error| fail("bad ELF dynamic segment", error))?
+        else {
+            continue;
+        };
+        let (mut strtab, mut strsz) = (None, 0u64);
+        let mut named = Vec::new();
+        for entry in entries {
+            match entry.tag32(endian) {
+                Some(elf::DT_NULL) => break,
+                Some(elf::DT_STRTAB) => strtab = Some(entry.d_val(endian).into()),
+                Some(elf::DT_STRSZ) => strsz = entry.d_val(endian).into(),
+                Some(tag @ (elf::DT_NEEDED | elf::DT_RPATH | elf::DT_RUNPATH | elf::DT_SONAME)) => {
+                    named.push((tag, entry));
+                }
+                _ => {}
+            }
+        }
+        if named.is_empty() {
+            continue;
+        }
+        let address =
+            strtab.ok_or_else(|| Error("ELF dynamic segment has no string table".to_owned()))?;
+        let table = loaded_bytes::<H>(segments, endian, bytes, address, strsz)
+            .ok_or_else(|| Error("ELF dynamic string table is outside the file".to_owned()))?;
+        let strings = object::read::StringTable::new(table.as_slice(), 0, table.len() as u64);
+        for (tag, entry) in named {
+            let text = entry
+                .string(endian, strings)
+                .map(utf8)
+                .map_err(|error| fail("bad ELF dynamic string", error))?;
+            match tag {
+                elf::DT_NEEDED => linkage.needed.push(text),
+                elf::DT_RPATH => linkage.rpath = Some(text),
+                elf::DT_RUNPATH => linkage.runpath = Some(text),
+                _ => linkage.soname = Some(text),
+            }
         }
     }
-    let abi = match interp {
+    Ok(linkage)
+}
+
+fn inspect_elf(bytes: &[u8]) -> Result<Image, Error> {
+    let linkage = elf_linkage(bytes)?;
+    let abi = match linkage.interpreter {
         None => Abi::Static,
         Some(path)
             if path
@@ -212,63 +309,11 @@ where
         }
         Some(_) => Abi::Gnu,
     };
-    let segments = header
-        .program_headers(endian, bytes)
-        .map_err(|error| fail("bad ELF program headers", error))?;
-    let mut needed = Vec::new();
-    for segment in segments {
-        let Some(entries) = segment
-            .dynamic(endian, bytes)
-            .map_err(|error| fail("bad ELF dynamic segment", error))?
-        else {
-            continue;
-        };
-        let (mut strtab, mut strsz) = (None, 0u64);
-        for entry in entries {
-            let tag: u64 = entry.d_tag(endian).into();
-            if tag == u64::from(elf::DT_NULL) {
-                break;
-            } else if tag == u64::from(elf::DT_STRTAB) {
-                strtab = Some(entry.d_val(endian).into());
-            } else if tag == u64::from(elf::DT_STRSZ) {
-                strsz = entry.d_val(endian).into();
-            }
-        }
-        let mut wanted = entries
-            .iter()
-            .take_while(|entry| entry.tag32(endian) != Some(elf::DT_NULL))
-            .filter(|entry| entry.tag32(endian) == Some(elf::DT_NEEDED))
-            .peekable();
-        if wanted.peek().is_none() {
-            continue;
-        }
-        let address =
-            strtab.ok_or_else(|| Error("ELF dynamic segment has no string table".to_owned()))?;
-        let table = segments
-            .iter()
-            .find_map(|load| {
-                (load.p_type(endian) == elf::PT_LOAD)
-                    .then(|| {
-                        load.data_range(endian, bytes, address, strsz)
-                            .ok()
-                            .flatten()
-                    })
-                    .flatten()
-            })
-            .ok_or_else(|| Error("ELF dynamic string table is outside the file".to_owned()))?;
-        let strings = object::read::StringTable::new(table, 0, table.len() as u64);
-        for entry in wanted {
-            let name = entry
-                .string(endian, strings)
-                .map_err(|error| fail("bad ELF needed entry", error))?;
-            needed.push(utf8(name));
-        }
-    }
     Ok(Image {
         format: Format::Elf,
-        machine: elf_machine_name(header.e_machine(endian)),
+        machine: linkage.machine,
         abi,
-        needed: sorted(needed),
+        needed: sorted(linkage.needed),
     })
 }
 

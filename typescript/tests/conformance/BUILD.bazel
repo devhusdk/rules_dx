@@ -1,4 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:typescript_rebuilt_identical.bzl", "typescript_rebuilt_identical_test")
 
 # gazelle:ignore
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
@@ -109,6 +110,20 @@ dx_conformance_suite(
     failing_case = "failing case",
     failing_pattern = "{case} (",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": [
+            "DxTypedoc",
+            "TsProjectEmit",
+            "TsProto",
+        ],
+        "rule": typescript_rebuilt_identical_test,
+        "targets": [
+            "//tools/docs/typescript/fixture:geometry_docs",
+            "//typescript/tests/fixtures/declarations:main_bin",
+            "//typescript/tests/fixtures/declarations:shapes",
+            "//typescript/tests/fixtures/proto:event_proto_ts",
+        ],
+    },
     lang = "typescript",
     lock = {
         "binary": ":lock_hello",

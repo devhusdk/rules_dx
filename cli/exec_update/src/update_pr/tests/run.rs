@@ -10,8 +10,9 @@ use crate::update_pr::pull_request::apply_updates;
 use crate::update_pr::report::emit;
 use crate::update_pr::run;
 use crate::update_pr::tests::fixtures::Fixture;
-use crate::update_pr::tests::fixtures::fixture;
+use crate::update_pr::tests::fixtures::fixture_at;
 use crate::update_pr::tests::fixtures::manifest_of;
+use crate::update_pr::tests::fixtures::publish_main;
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::lock_hubs;
@@ -34,7 +35,6 @@ use dx_update::pr::plan;
 use std::fs;
 
 fn run_crates_with_open_pr(index: Option<&str>, json: bool) -> (i32, String, String, Fixture) {
-    let fx = fixture("[{\"number\":5,\"headRefName\":\"dx-update/crates\"}]");
     let harness = TestEnv::new("update-pr-run");
     let root = &harness.workspace;
     fs::write(
@@ -58,25 +58,14 @@ fn run_crates_with_open_pr(index: Option<&str>, json: bool) -> (i32, String, Str
     if let Some(index_next) = index {
         fs::write(dir.join("serde"), index_next).expect("index");
     }
-    dx_test_git::init_main(root, root);
-    drop(dx_test_git::git_ok(root, root, &["add", "-A"]));
-    drop(dx_test_git::git_ok(
-        root,
-        root,
-        &["commit", "-q", "-m", "init"],
-    ));
     let origin = harness.temp.join("origin.git");
-    dx_test_git::init_bare(&origin, &harness.temp);
-    drop(dx_test_git::git_ok(
-        root,
-        root,
-        &["remote", "add", "origin", origin.to_str().expect("utf8")],
-    ));
-    drop(dx_test_git::git_ok(
-        root,
-        root,
-        &["push", "-q", "origin", "main"],
-    ));
+    publish_main(root, &origin);
+    let fx = fixture_at(
+        root.clone(),
+        origin,
+        "[{\"number\":5,\"headRefName\":\"dx-update/crates\"}]",
+        None,
+    );
     let mut words = vec!["update".to_owned(), "--pr".to_owned()];
     if json {
         words.push("--output=json".to_owned());
@@ -143,14 +132,10 @@ fn failed_branches(err: &str) -> Vec<&str> {
 }
 
 fn run_pr_with(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> (i32, String, String) {
-    run_pr_for(&[], files, mirror)
+    run_pr_at(&published(files, mirror), &[])
 }
 
-fn run_pr_for(
-    selectors: &[&str],
-    files: &[(&str, &str)],
-    mirror: &[(&str, &str)],
-) -> (i32, String, String) {
+fn published(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> TestEnv {
     let harness = TestEnv::new("update-pr-all");
     let root = &harness.workspace;
     for name_row in files {
@@ -166,10 +151,20 @@ fn run_pr_for(
         fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
         fs::write(path, text).expect("write");
     }
-    run_pr_in(&harness, selectors)
+    publish(&harness);
+    harness
+}
+
+fn publish(harness: &TestEnv) {
+    publish_main(&harness.workspace, &harness.temp.join("origin.git"));
 }
 
 fn run_pr_in(harness: &TestEnv, selectors: &[&str]) -> (i32, String, String) {
+    publish(harness);
+    run_pr_at(harness, selectors)
+}
+
+fn run_pr_at(harness: &TestEnv, selectors: &[&str]) -> (i32, String, String) {
     run_pr_steps(harness, selectors, &TestEnv::runner(), &test_env::dispatch)
 }
 
@@ -179,27 +174,12 @@ fn run_pr_steps(
     runner: &dyn Runner,
     dispatch: &dyn Fn(&Invocation, Env<'_>) -> i32,
 ) -> (i32, String, String) {
-    let fx = fixture("[]");
-    let root = &harness.workspace;
-    dx_test_git::init_main(root, root);
-    drop(dx_test_git::git_ok(root, root, &["add", "-A"]));
-    drop(dx_test_git::git_ok(
-        root,
-        root,
-        &["commit", "-q", "-m", "init"],
-    ));
-    let origin = harness.temp.join("origin.git");
-    dx_test_git::init_bare(&origin, &harness.temp);
-    drop(dx_test_git::git_ok(
-        root,
-        root,
-        &["remote", "add", "origin", origin.to_str().expect("utf8")],
-    ));
-    drop(dx_test_git::git_ok(
-        root,
-        root,
-        &["push", "-q", "origin", "main"],
-    ));
+    let fx = fixture_at(
+        harness.workspace.clone(),
+        harness.temp.join("origin.git"),
+        "[]",
+        None,
+    );
     let words: Vec<String> = ["update", "--pr"]
         .iter()
         .chain(selectors)
@@ -229,12 +209,13 @@ fn an_archive_dx_cannot_follow_is_named_in_text_and_json() {
             r#"{"archives": {"lib": {"urls": ["https://example.com/lib-1.0.0.zip"], "version": "1.0.0"}}}"#,
         ),
     ];
-    let (code, out, err) = run_pr_for(&["pins"], &files, &[]);
+    let harness = published(&files, &[]);
+    let (code, out, err) = run_pr_at(&harness, &["pins"]);
     assert_eq!(code, 0i32, "{out}{err}");
     let line = format!("{package}: unknown (none of its urls is on GitHub)\n");
     assert!(out.contains(&line), "{out}");
 
-    let (json_code, json, json_err) = run_pr_for(&["pins", "--output=json"], &files, &[]);
+    let (json_code, json, json_err) = run_pr_at(&harness, &["pins", "--output=json"]);
     assert_eq!(json_code, 0i32, "{json}{json_err}");
     let named = json
         .lines()
@@ -285,19 +266,17 @@ fn a_failed_check_exits_1_unless_dx_itself_could_not_run_it() {
         ("a host failure in dx", 0, dx_error::EXIT_INFRA),
         ("a passing check", 0, 0),
     ];
-    for (name, bazel, expected) in checks {
-        let harness = TestEnv::new("update-pr-check");
-        let root = &harness.workspace;
-        dx_test_scratch::write_file(
-            root,
+    let harness = published(
+        &[(
             "MODULE.bazel",
             "bazel_dep(name = \"rules_x\", version = \"1.0.0\")\n",
-        );
-        dx_test_scratch::write_file(
-            &harness.temp,
-            "registry/bcr.bazel.build/modules/rules_x/metadata.json",
+        )],
+        &[(
+            "bcr.bazel.build/modules/rules_x/metadata.json",
             "{\"versions\":[\"1.0.0\",\"1.1.0\"]}",
-        );
+        )],
+    );
+    for (name, bazel, expected) in checks {
         let (code, out, err) = run_pr_steps(
             &harness,
             &["bazel:rules_x"],
@@ -387,15 +366,15 @@ fn run_opens_module_pull_requests_only_for_named_modules() {
         ),
         (&["bazel"], &["dx-update/bazel"]),
     ];
+    let harness = published(
+        &[("MODULE.bazel", module)],
+        &[
+            ("bcr.bazel.build/modules/rules_x/metadata.json", metadata),
+            ("bcr.bazel.build/modules/rules_y/metadata.json", metadata),
+        ],
+    );
     for (selectors, expected) in branches {
-        let (_, out, err) = run_pr_for(
-            selectors,
-            &[("MODULE.bazel", module)],
-            &[
-                ("bcr.bazel.build/modules/rules_x/metadata.json", metadata),
-                ("bcr.bazel.build/modules/rules_y/metadata.json", metadata),
-            ],
-        );
+        let (_, out, err) = run_pr_at(&harness, selectors);
         assert_eq!(failed_branches(&err), expected, "{selectors:?} {out}{err}");
     }
 }

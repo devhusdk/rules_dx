@@ -6,20 +6,14 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use dx_lock::{Archive, Error, Lock, Package, Resolution, Resolver, Scratch, Spec};
+use dx_lockfiles::cpanfile::{self, Requirement};
+use dx_lockfiles::cpanfile_snapshot;
 
 const SOURCE: &str = "https://cpan.metacpan.org/authors/id/";
 
 #[derive(Clone, Copy, Debug, Default)]
 #[non_exhaustive]
 pub struct Cpan;
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Distribution {
-    key: String,
-    pathname: String,
-    provides: Vec<String>,
-    requirements: Vec<String>,
-}
 
 impl Resolver for Cpan {
     #[inline]
@@ -34,7 +28,9 @@ impl Resolver for Cpan {
             .state
             .as_deref()
             .ok_or_else(|| Error::new("cpan has no state file"))?;
-        let packages = packages(&read(&hub.manifest)?, &read(state)?)
+        let requirements = cpanfile::requirements(&read(&hub.manifest)?)
+            .map_err(|error| Error::new(format!("{}: {error}", hub.manifest)))?;
+        let packages = packages(&requirements, &read(state)?)
             .map_err(|error| Error::new(format!("{state}: {error}")))?;
         Ok(Resolution {
             groups: BTreeMap::new(),
@@ -44,105 +40,23 @@ impl Resolver for Cpan {
 }
 
 #[inline]
-pub fn parse_snapshot(text: &str) -> Result<Vec<Distribution>, Error> {
-    let mut lines = text.lines();
-    if lines.next().map(str::trim) != Some("# carton snapshot format: version 1.0") {
-        return Err(Error::new("is not a carton snapshot of format version 1.0"));
-    }
-    let mut out: Vec<Distribution> = Vec::new();
-    let mut section = "";
-    for line in lines {
-        let indent = line.len().saturating_sub(line.trim_start().len());
-        let body = line.trim();
-        if body.is_empty() {
-            continue;
-        }
-        match indent {
-            0 => {
-                if body != "DISTRIBUTIONS" {
-                    return Err(Error::new(format!("{body:?} is not DISTRIBUTIONS")));
-                }
-            }
-            2 => out.push(Distribution {
-                key: body.to_owned(),
-                ..Distribution::default()
-            }),
-            4 => {
-                let Some(current) = out.last_mut() else {
-                    return Err(Error::new(format!("{body:?} is outside a distribution")));
-                };
-                let (key, value) = body.split_once(':').unwrap_or((body, ""));
-                section = key;
-                if key == "pathname" {
-                    value.trim().clone_into(&mut current.pathname);
-                }
-            }
-            _ => {
-                let Some(current) = out.last_mut() else {
-                    return Err(Error::new(format!("{body:?} is outside a distribution")));
-                };
-                let module = body
-                    .split_whitespace()
-                    .next()
-                    .unwrap_or_default()
-                    .to_owned();
-                match section {
-                    "provides" => current.provides.push(module),
-                    "requirements" => current.requirements.push(module),
-                    _ => {}
-                }
-            }
-        }
-    }
-    for distribution in &out {
-        if distribution.pathname.is_empty() {
-            return Err(Error::new(format!("{} has no pathname", distribution.key)));
-        }
-        if distribution.key.rsplit_once('-').is_none() {
-            return Err(Error::new(format!("{} has no version", distribution.key)));
-        }
-    }
-    if out.is_empty() {
-        return Err(Error::new("pins no distribution"));
-    }
-    Ok(out)
-}
-
-#[inline]
-#[must_use]
-pub fn parse_requires(text: &str) -> Vec<String> {
-    text.lines()
-        .filter_map(|line| {
-            let rest = line.trim().strip_prefix("requires")?.trim_start();
-            let quote = rest
-                .chars()
-                .next()
-                .filter(|quote_char| matches!(quote_char, '\'' | '"'))?;
-            let (module, _) = rest.strip_prefix(quote)?.split_once(quote)?;
-            Some(module.to_owned())
-        })
-        .collect()
-}
-
-#[inline]
-pub fn packages(manifest: &str, snapshot: &str) -> Result<Vec<Package>, Error> {
-    let distributions = parse_snapshot(snapshot)?;
+pub fn packages(requirements: &[Requirement], snapshot: &str) -> Result<Vec<Package>, Error> {
+    let distributions = cpanfile_snapshot::distributions(snapshot)
+        .map_err(|error| Error::new(error.to_string()))?;
     let mut by_module: BTreeMap<&str, &str> = BTreeMap::new();
     let mut names = BTreeSet::new();
     for distribution in &distributions {
-        let name = distribution
-            .key
-            .rsplit_once('-')
-            .map_or("", |(name, _)| name);
+        let name = distribution.name.as_str();
         if !names.insert(name) {
             return Err(Error::new(format!("{name} is pinned twice")));
         }
         for module in &distribution.provides {
-            let _kept = by_module.entry(module).or_insert(name);
+            let _kept = by_module.entry(&module.name).or_insert(name);
         }
     }
-    for module in parse_requires(manifest) {
-        if !by_module.contains_key(module.as_str()) && module != "perl" {
+    for requirement in requirements {
+        let module = requirement.module.as_str();
+        if requirement.keyword == "requires" && !by_module.contains_key(module) {
             return Err(Error::new(format!(
                 "{module} is in no distribution of the snapshot; run carton install"
             )));
@@ -151,27 +65,30 @@ pub fn packages(manifest: &str, snapshot: &str) -> Result<Vec<Package>, Error> {
     Ok(distributions
         .iter()
         .map(|distribution| {
-            let (name, version) = distribution
-                .key
-                .rsplit_once('-')
-                .unwrap_or((distribution.key.as_str(), ""));
             let deps: BTreeSet<String> = distribution
                 .requirements
                 .iter()
-                .filter_map(|module| by_module.get(module.as_str()))
-                .filter(|dep| **dep != name)
+                .filter_map(|module| by_module.get(module.name.as_str()))
+                .filter(|dep| **dep != distribution.name)
                 .map(|dep| (*dep).to_owned())
                 .collect();
             Package {
                 archives: vec![Archive {
-                    strip_prefix: distribution.key.clone(),
+                    strip_prefix: distribution.release.clone(),
                     urls: vec![format!("{SOURCE}{}", distribution.pathname)],
                     ..Archive::default()
                 }],
                 deps: deps.into_iter().collect(),
-                name: name.to_owned(),
-                provides: distribution.provides.clone(),
-                version: version.to_owned(),
+                name: distribution.name.clone(),
+                provides: distribution
+                    .provides
+                    .iter()
+                    .map(|module| module.name.clone())
+                    .collect(),
+                version: distribution
+                    .version
+                    .clone()
+                    .unwrap_or_else(|| "undef".to_owned()),
                 ..Package::default()
             }
         })
@@ -181,9 +98,5 @@ pub fn packages(manifest: &str, snapshot: &str) -> Result<Vec<Package>, Error> {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("cpan") else {
-        return dx_lock::missing_hub("cpan");
-    };
-    let spec = Spec::from(hub);
-    dx_lock::run_process(&spec, &Cpan, args)
+    dx_lock::run_hub("cpan", Spec::from, args, |_, _, _| Box::new(Cpan))
 }

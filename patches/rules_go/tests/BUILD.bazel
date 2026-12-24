@@ -1,6 +1,7 @@
 load("@go_host_compatible_sdk_label//:defs.bzl", "HOST_COMPATIBLE_SDK")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_go//go:def.bzl", "go_binary")
+load("//core/modules:versions.bzl", "GO_SDK_VERSION")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load(":deprecated_deps_tests.bzl", "no_deprecated_deps_test")
 load(":pure_attribute_tests.bzl", "pure_attribute_exec_tools_shared_test")
@@ -11,6 +12,7 @@ rust_test(
     name = "root_sdk_toolchains_test",
     size = "small",
     srcs = ["root_sdk_toolchains_test.rs"],
+    crate_root = "root_sdk_toolchains_test.rs",
     data = ["@go_toolchains//:BUILD.bazel"],
     env = {
         "DX_GO_HOST_COMPATIBLE_SDK_REPO": HOST_COMPATIBLE_SDK.repo_name,
@@ -23,13 +25,11 @@ rust_test(
     name = "default_sdk_version_test",
     size = "small",
     srcs = ["default_sdk_version_test.rs"],
-    data = [
-        "//patches/rules_go:default_sdk_version.patch",
-        "@rules_go//:go.mod",
-    ],
+    crate_root = "default_sdk_version_test.rs",
+    data = ["//patches/rules_go:default_sdk_version.patch"],
     env = {
         "DX_DEFAULT_SDK_VERSION_PATCH": "$(rootpath //patches/rules_go:default_sdk_version.patch)",
-        "DX_RULES_GO_GO_MOD": "$(rootpath @rules_go//:go.mod)",
+        "DX_GO_SDK_VERSION": GO_SDK_VERSION,
     },
     deps = ["//tools/testing:dx_testing"],
 )
@@ -43,6 +43,7 @@ rust_test(
     name = "stdlib_unrecorded_ldflags_test",
     size = "small",
     srcs = ["stdlib_unrecorded_ldflags_test.rs"],
+    crate_root = "stdlib_unrecorded_ldflags_test.rs",
     data = [":stdlib_archives"],
     env = {"DX_GO_STDLIB": "$(rootpath :stdlib_archives)"},
     deps = ["//tools/testing:dx_testing"],
@@ -58,6 +59,7 @@ rust_test(
     name = "stdlib_drop_ldflags_test",
     size = "small",
     srcs = ["stdlib_drop_ldflags_test.rs"],
+    crate_root = "stdlib_drop_ldflags_test.rs",
     data = [
         ":print_args",
         "@@%s//:builder" % HOST_COMPATIBLE_SDK.repo_name,

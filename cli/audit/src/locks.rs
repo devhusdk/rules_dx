@@ -19,17 +19,11 @@ mod locks_dub;
 #[path = "locks_dx.rs"]
 mod locks_dx;
 
-#[path = "locks_hex.rs"]
-mod locks_hex;
-
 #[path = "locks_julia.rs"]
 mod locks_julia;
 
 #[path = "locks_licenses.rs"]
 mod locks_licenses;
-
-#[path = "locks_luarocks.rs"]
-mod locks_luarocks;
 
 #[path = "locks_npm.rs"]
 mod locks_npm;
@@ -71,10 +65,8 @@ pub use locks_composer::*;
 pub use locks_cpan::*;
 pub use locks_dub::*;
 pub use locks_dx::*;
-pub use locks_hex::*;
 pub use locks_julia::*;
 pub use locks_licenses::*;
-pub use locks_luarocks::*;
 pub use locks_npm::*;
 pub use locks_opam::*;
 pub use locks_paket::*;
@@ -88,8 +80,6 @@ pub use locks_uv::*;
 pub(crate) use locks_npm::package_lock_name;
 #[cfg(test)]
 pub(crate) use locks_paket::split_paket_line;
-#[cfg(test)]
-pub(crate) use locks_pnpm::{split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback};
 
 #[inline]
 pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
@@ -143,34 +133,6 @@ pub fn parse_maven_install(input: &str) -> Result<Vec<LockedPackage>, DxError> {
         out.push(LockedPackage::new("maven", key.as_str(), version));
     }
     out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
-    Ok(out)
-}
-
-#[inline]
-pub fn parse_psgallery_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = strip_bom(input);
-    let value: serde_json::Value = serde_json::from_str(text)
-        .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
-    let packages = value
-        .get("packages")
-        .and_then(|json| json.as_array())
-        .ok_or_else(|| DxError::failure("invalid lock: missing packages"))?;
-    let mut out = Vec::new();
-    for package in packages {
-        let field = |key: &str| {
-            package
-                .get(key)
-                .and_then(|json| json.as_str())
-                .unwrap_or("")
-                .trim()
-        };
-        let (name, version) = (field("name"), field("version"));
-        if name.is_empty() || version.is_empty() {
-            return Err(DxError::failure("invalid lock: package without a version"));
-        }
-        out.push(LockedPackage::new("powershell", name, version));
-    }
-    sort_unique(&mut out);
     Ok(out)
 }
 

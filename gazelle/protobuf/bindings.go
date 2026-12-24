@@ -80,14 +80,14 @@ func bindingKinds() map[string]rule.KindInfo {
 		}
 		kinds[b.kind] = info
 		if b.grpc != nil {
-			attrs := map[string]bool{}
+			grpcAttrs := map[string]bool{}
 			for attr := range b.grpc.attrs("", "") {
-				attrs[attr] = true
+				grpcAttrs[attr] = true
 			}
 			kinds[b.grpc.kind] = rule.KindInfo{
 				MatchAttrs:     []string{b.grpc.match},
 				NonEmptyAttrs:  map[string]bool{b.grpc.match: true},
-				MergeableAttrs: attrs,
+				MergeableAttrs: grpcAttrs,
 			}
 		}
 	}

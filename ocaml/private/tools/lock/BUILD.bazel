@@ -12,4 +12,5 @@ lock_tool(
         "FMT_LITE": "testdata/fmt-lite.txt",
         "GOLDEN": "testdata/golden.lock.json",
     },
+    deps = ["//cli/lockfiles:dx_lockfiles"],
 )

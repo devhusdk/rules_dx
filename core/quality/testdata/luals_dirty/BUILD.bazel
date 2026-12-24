@@ -14,6 +14,12 @@ exports_files(
 )
 
 lua_library(
+    name = "many",
+    srcs = ["many.lua"],
+    tags = ["manual"],
+)
+
+lua_library(
     name = "mismatch",
     srcs = ["mismatch.lua"],
     tags = ["manual"],

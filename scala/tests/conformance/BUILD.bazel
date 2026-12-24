@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//scala:defs.bzl", "scala_binary", "scala_library", "scala_test")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 # gazelle:exclude FormatDirty.scala
@@ -69,6 +70,13 @@ scala_binary(
     deps = ["@maven//:junit_junit"],
 )
 
+path_mapped_actions_test(
+    name = "ijar_path_mapping_test",
+    size = "small",
+    mnemonics = ["JavaIjar"],
+    target_under_test = ":conformance_upstream",
+)
+
 build_test(
     name = "hello_deploy_jar_test",
     size = "small",
@@ -85,6 +93,15 @@ dx_conformance_suite(
     failing_case = "failingCase",
     failing_pattern = "AssertionError: {case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["Scalac"],
+        "given_toolchains": [
+            "java",
+            "scala",
+        ],
+        "targets": [":hello_deploy.jar"],
+        "tools": ["@rules_scala//src/java/io/bazel/rulesscala/scalac"],
+    },
     lang = "scala",
     lock = {
         "binary": ":lock_hello",

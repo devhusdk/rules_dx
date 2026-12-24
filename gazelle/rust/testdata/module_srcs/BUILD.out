@@ -1,0 +1,5 @@
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+# gazelle:dx_module_srcs true
+
+module_srcs(name = "module_srcs")

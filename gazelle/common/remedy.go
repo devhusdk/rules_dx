@@ -3,8 +3,8 @@ package common
 import (
 	"fmt"
 
-	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazelbuild/bazel-gazelle/config"
 )
 
 func BuildFilePath(c *config.Config, pkg string) string {

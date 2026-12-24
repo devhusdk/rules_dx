@@ -111,6 +111,14 @@ dx_conformance_suite(
     failing_case = "failing_case",
     failing_pattern = "test {case} (FailTest)",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["ELIXIRC"],
+        "given_toolchains": [
+            "cc",
+            "coreutils",
+            "rust",
+        ],
+    },
     lang = "elixir",
     lock = {
         "binary": ":lock_hello",

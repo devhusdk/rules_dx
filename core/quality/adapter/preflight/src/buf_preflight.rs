@@ -1,44 +1,9 @@
-use saphyr_parser::{Event, Parser};
-
-use quality_manifest::yaml_index::scan_yaml;
+use quality_manifest::yaml_index::strict_yaml;
 
 pub fn check_config(text: &str) -> Result<(), String> {
-    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
-    for item in Parser::new_from_str(body) {
-        let (event, _) = item.map_err(|err| format!("buf config is not valid YAML: {err}"))?;
-        let tagged = match event {
-            Event::Alias(_) => {
-                return Err("buf config may not use YAML aliases".to_owned());
-            }
-            Event::Scalar(_, _, _, tag)
-            | Event::MappingStart(_, tag)
-            | Event::SequenceStart(_, tag) => tag.is_some(),
-            Event::Nothing
-            | Event::StreamStart
-            | Event::StreamEnd
-            | Event::DocumentStart(_)
-            | Event::DocumentEnd
-            | Event::SequenceEnd
-            | Event::MappingEnd => false,
-        };
-        if tagged {
-            return Err("buf config may not use YAML tags".to_owned());
-        }
-    }
-    let documents = scan_yaml(body, &[]).map_err(|err| {
-        format!(
-            "buf config is not valid YAML at {}:{}: {}",
-            err.line + 1,
-            err.col + 1,
-            err.detail
-        )
-    })?;
-    for doc in documents {
+    for doc in strict_yaml("buf config", text, &[])? {
         for pointer in doc.pointers.keys() {
             let parts: Vec<&str> = pointer.split('/').skip(1).collect();
-            if parts.contains(&"<<") {
-                return Err("buf config may not use YAML merge keys".to_owned());
-            }
             let deps = match *parts.as_slice() {
                 ["deps", _, ..] => Some("deps"),
                 ["modules", _, "deps", _, ..] => Some("modules[].deps"),

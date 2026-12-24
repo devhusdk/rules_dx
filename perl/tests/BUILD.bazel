@@ -17,6 +17,7 @@ rust_test(
     name = "perlcritic_smoke_test",
     size = "small",
     srcs = ["perlcritic_smoke_test.rs"],
+    crate_root = "perlcritic_smoke_test.rs",
     data = [
         "//core/quality/configs/perlcritic:config.perlcriticrc",
         "//perl/private/tools:critic/testdata/clean.pl",

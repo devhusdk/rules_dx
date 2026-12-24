@@ -52,7 +52,7 @@ func (s *ErrorSink) Add(entries ...GenerationError) {
 }
 
 func (s *ErrorSink) failFor(language string) FailFunc {
-	return func(pkg PackageRef, format string, args ...interface{}) {
+	return func(pkg PackageRef, format string, args ...any) {
 		s.Add(GenerationError{Language: language, Package: pkg, Message: fmt.Sprintf(format, args...)})
 	}
 }

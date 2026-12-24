@@ -44,19 +44,8 @@ go_test(
     srcs = [
         "lang_test.go",
         "parser_test.go",
+        "stdlib_test.go",
     ],
-    embed = [":scala"],
-    deps = [
-        "//gazelle/common/fixture",
-        "@gazelle//config",
-        "@gazelle//v2/rule",
-    ],
-)
-
-go_test(
-    name = "stdlib_test",
-    size = "small",
-    srcs = ["stdlib_test.go"],
     data = [
         "@dx_scala3_test//:org_scala_lang_scala3_library_3",
         "@dx_scala3_test//:org_scala_lang_scala_library",
@@ -66,18 +55,25 @@ go_test(
         "SCALA3_LIBRARY_JAR": "$(rlocationpath @dx_scala3_test//:org_scala_lang_scala3_library_3)",
         "SCALA_LIBRARY_JAR": "$(rlocationpath @dx_scala3_test//:org_scala_lang_scala_library)",
     },
-    deps = ["//gazelle/java/stdlibcheck"],
+    deps = [
+        "//gazelle/common/fixture",
+        "//gazelle/java/stdlibcheck",
+        "@gazelle//config",
+        "@gazelle//v2/rule",
+    ],
 )
 
 real_source_target(
     name = "corpus_sources",
     markdown_srcs = [
+        "testdata/binaries/README.md",
         "testdata/compile_external/README.md",
         "testdata/entries/README.md",
         "testdata/merge/README.md",
         "testdata/scala_forms/README.md",
         "testdata/selector_imports/README.md",
         "testdata/source_only/README.md",
+        "testdata/external_imports/README.md",
     ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@rules_cc//cc:defs.bzl", "cc_library")
+load("@rules_go//go:def.bzl", upstream_go_library = "go_library")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:platform_key.bzl", "on_os", "on_windows", "only_on", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -57,6 +58,19 @@ go_library(
     cgo = True,
     importpath = "rules_dx/go/tests/fixtures/cgo",
     target_compatible_with = _CGO_SUBJECT,
+)
+
+upstream_go_library(
+    name = "upstream_cgo",
+    srcs = [
+        "add.c",
+        "add.h",
+        "cgo.go",
+    ],
+    cgo = True,
+    importpath = "rules_dx/go/tests/fixtures/cgo/upstream",
+    tags = ["manual"],
+    target_compatible_with = _UNIX,
 )
 
 dx_direct_sources_test(

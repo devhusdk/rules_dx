@@ -1,0 +1,8 @@
+---
+const notes = Object.keys(import.meta.glob("../notes/*.js"));
+throw new Error(`found ${notes.join(" and ")}`);
+---
+
+<html lang="en">
+  <body></body>
+</html>

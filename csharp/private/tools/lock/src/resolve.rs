@@ -3,14 +3,13 @@
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
-use std::io::{self, Cursor, Write as _};
+use std::io::{self, Cursor};
 
 use base64::Engine as _;
 use base64::engine::general_purpose;
 use core::fmt::{self, Display};
 use dx_lock::{
-    Archive, Download, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver,
-    Scratch, Spec,
+    Archive, Download, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
 };
 use serde_json::Value;
 use std::fs;
@@ -569,22 +568,14 @@ pub fn sha512(bytes: &[u8]) -> String {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let (paths, rest) = match dx_lock::tool_paths(args, &["--dotnet", "--paket"]) {
-        Ok(split) => split,
-        Err(error) => {
-            let _ignored: io::Result<()> = writeln!(io::stderr(), "csharp_lock: {error}");
-            return 2;
-        }
-    };
-    let mut path_iter = paths.into_iter();
-    let (Some(dotnet), Some(nupkg)) = (path_iter.next(), path_iter.next()) else {
-        return 2;
-    };
-    let Some(hub) = dx_families::hub("nuget") else {
-        return dx_lock::missing_hub("nuget");
-    };
-    let spec = Spec::from(hub);
-    let registry = HttpFetch::new();
-    let nuget = Nuget::new(&spec, &registry).with_paket(Paket { dotnet, nupkg });
-    dx_lock::run_process(&spec, &nuget, &rest)
+    dx_lock::with_tools(
+        "csharp_lock",
+        ["--dotnet", "--paket"],
+        args,
+        |[dotnet, nupkg], rest| {
+            dx_lock::run_hub("nuget", Spec::from, rest, |_, spec, http| {
+                Box::new(Nuget::new(spec, http).with_paket(Paket { dotnet, nupkg }))
+            })
+        },
+    )
 }

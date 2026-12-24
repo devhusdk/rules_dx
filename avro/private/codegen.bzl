@@ -30,6 +30,7 @@ def _union(ctx, kind, subdir):
         inputs = schemas,
         outputs = [union],
         arguments = [args],
+        execution_requirements = {"supports-path-mapping": "1"},
         mnemonic = "AvroUnion",
         toolchain = None,
         progress_message = "avro union " + str(ctx.label),
@@ -51,6 +52,7 @@ def _cc_library_impl(ctx):
         inputs = [union],
         outputs = [header],
         arguments = [args],
+        execution_requirements = {"supports-path-mapping": "1"},
         mnemonic = "AvroCpp",
         toolchain = None,
         progress_message = "avrogencpp " + str(ctx.label),
@@ -83,11 +85,14 @@ avro_cc_library = rule(
 def _java_library_impl(ctx):
     union = _union(ctx, "avro_java_library", "_avro_java")
     tree = ctx.actions.declare_directory(ctx.label.name + "_avro_java")
+    args = ctx.actions.args()
+    args.add_all(["compile", "schema", union, tree], expand_directories = False)
     ctx.actions.run(
         executable = quality_tool_executable(ctx.attr._avro_tools, "avro"),
         inputs = [union],
         outputs = [tree],
-        arguments = ["compile", "schema", union.path, tree.path],
+        arguments = [args],
+        execution_requirements = {"supports-path-mapping": "1"},
         mnemonic = "AvroJava",
         toolchain = None,
         progress_message = "avro-tools compile schema " + str(ctx.label),

@@ -28,7 +28,6 @@ go_library(
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/kotlin",
         "@gazelle//language",
-        "@gazelle//v2/rule",
     ],
 )
 
@@ -106,19 +105,8 @@ go_test(
         "api_test.go",
         "lang_test.go",
         "parser_test.go",
+        "stdlib_test.go",
     ],
-    embed = [":kotlin"],
-    deps = [
-        "//gazelle/common/fixture",
-        "@gazelle//config",
-        "@gazelle//v2/rule",
-    ],
-)
-
-go_test(
-    name = "stdlib_test",
-    size = "small",
-    srcs = ["stdlib_test.go"],
     data = [
         "@com_github_jetbrains_kotlin//:kotlin-stdlib",
         "@com_github_jetbrains_kotlin//:kotlin-stdlib-sources",
@@ -128,7 +116,12 @@ go_test(
         "KOTLIN_STDLIB_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:kotlin-stdlib)",
         "KOTLIN_STDLIB_SOURCES_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:kotlin-stdlib-sources)",
     },
-    deps = ["//gazelle/java/stdlibcheck"],
+    deps = [
+        "//gazelle/common/fixture",
+        "//gazelle/java/stdlibcheck",
+        "@gazelle//config",
+        "@gazelle//v2/rule",
+    ],
 )
 
 real_source_target(
@@ -136,6 +129,7 @@ real_source_target(
     markdown_srcs = [
         "testdata/android_bridge/README.md",
         "testdata/android_keep/README.md",
+        "testdata/binaries/README.md",
         "testdata/compile_external/README.md",
         "testdata/entries/README.md",
         "testdata/exposed_api/README.md",
@@ -143,6 +137,8 @@ real_source_target(
         "testdata/member_import/README.md",
         "testdata/merge/README.md",
         "testdata/source_only/README.md",
+        "testdata/external_imports/README.md",
+        "testdata/keep_generated_sources/README.md",
     ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

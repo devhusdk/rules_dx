@@ -71,6 +71,20 @@ dx_conformance_suite(
     failing_case = "failing case",
     failing_pattern = "HelloWorld.vue › {case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": [
+            "DxVueComponentMeta",
+            "VueBuild",
+            "VueSsrBuild",
+        ],
+        "targets": [
+            "//vue/tests/fixtures/app:components",
+            "//vue/tests/fixtures/app:serve",
+            "//vue/tests/fixtures/app:site",
+            "//vue/tests/fixtures/app:site_ssr",
+            "//tools/docs/components/fixture/vue:ui_docs",
+        ],
+    },
     lang = "vue",
     not_applicable = {
         "build_test": "vue has no binary rule",

@@ -42,7 +42,7 @@ filegroup(
 
 filegroup(
     name = "git",
-    srcs = ["cmd/git.exe"],
+    srcs = [{git}],
     data = [":files"],
 )
 """
@@ -58,7 +58,7 @@ def _portable_git_impl(rctx):
         if not rctx.path(path).exists:
             fail("{} holds no {}".format(pin["urls"][0], path))
     rctx.delete(_ARCHIVE)
-    rctx.file("BUILD.bazel", _BUILD.format(files = repr(paths)), executable = False)
+    rctx.file("BUILD.bazel", _BUILD.format(files = repr(paths), git = repr(pin["prefix"] + "/bin/git.exe")), executable = False)
     return rctx.repo_metadata(reproducible = True)
 
 portable_git = repository_rule(
@@ -66,5 +66,5 @@ portable_git = repository_rule(
     attrs = {
         "cell": attr.string(mandatory = True, values = DATA["cells"].keys()),
     },
-    doc = "Unpacks the pinned PortableGit archive of one Windows cell; the git target is its git.exe with everything it runs as runfiles.",
+    doc = "Unpacks the pinned PortableGit archive of one Windows cell; the git target is the git.exe that the cmd/git.exe wrapper starts as a second process, with everything it runs as runfiles.",
 )

@@ -6,16 +6,8 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//java:defs.bzl", "java_library")
 load("@rules_dx//tools/testing:test_macros.bzl", "dx_diagnostics_test")
-load("@rules_java//java:defs.bzl", "java_binary")
 
 package(default_visibility = ["//java/tests/fixtures/java_app:__subpackages__"])
-
-java_binary(
-    name = "javac",
-    testonly = True,
-    main_class = "com.sun.tools.javac.Main",
-    runtime_deps = [],
-)
 
 dx_diagnostics_test(
     name = "diagnostics_test",
@@ -26,7 +18,6 @@ dx_diagnostics_test(
         "TypeError.java",
         "Unformatted.java",
         "UnusedImport.java",
-        ":javac",
         "//java/tests/fixtures/java_app/billing:Invoice.java",
         "//java/tests/fixtures/java_app/billing:InvoiceException.java",
         "//java/tests/fixtures/java_app/billing:InvoiceReader.java",
@@ -35,8 +26,8 @@ dx_diagnostics_test(
         "@maven//:com_google_code_gson_gson",
         "@maven//:com_google_errorprone_error_prone_annotations",
         "@maven//:com_google_guava_guava",
-        "@rules_dx//java/private/quality/tools:google_java_format",
-        "@rules_dx//java/private/quality/tools:pmd",
+        "@rules_dx//java/private/quality/tools:google_java_format_hosted",
+        "@rules_dx//java/private/quality/tools:pmd_hosted",
     ],
     env = {
         "DX_APP_SRCS": " ".join([
@@ -49,12 +40,11 @@ dx_diagnostics_test(
         "DX_CLEAN": "$(rootpath Clean.java)",
         "DX_ANNOTATIONS": "$(rootpath @maven//:com_google_errorprone_error_prone_annotations)",
         "DX_FORMAT": "$(rootpath Unformatted.java)",
-        "DX_FORMATTER": "$(rootpath @rules_dx//java/private/quality/tools:google_java_format)",
+        "DX_FORMATTER_JARS": "$(rootpaths @rules_dx//java/private/quality/tools:google_java_format_hosted)",
         "DX_GSON": "$(rootpath @maven//:com_google_code_gson_gson)",
         "DX_GUAVA": "$(rootpath @maven//:com_google_guava_guava)",
-        "DX_JAVAC": "$(rootpath :javac)",
         "DX_LINT": "$(rootpath UnusedImport.java)",
-        "DX_PMD": "$(rootpath @rules_dx//java/private/quality/tools:pmd)",
+        "DX_PMD_JARS": "$(rootpaths @rules_dx//java/private/quality/tools:pmd_hosted)",
         "DX_SYNTAX": "$(rootpath SyntaxError.java)",
         "DX_TYPE": "$(rootpath TypeError.java)",
         "DX_WARNING": "$(rootpath RawType.java)",

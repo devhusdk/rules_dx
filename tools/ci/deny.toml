@@ -92,6 +92,7 @@ skip = [
   { crate = "toml_datetime@0.6", reason = "toml 0.7 needs it" },
   { crate = "unicode-width@0.1", reason = "annotate-snippets 0.9, miette 7 and clap 2 need it" },
   { crate = "windows-link@0.2", reason = "parking_lot_core and windows-sys 0.61 need it" },
+  { crate = "windows-link@0.100", reason = "jni 0.22 needs it" },
   { crate = "windows-sys@0.48", reason = "winreg 0.50, which taplo uses through reqwest 0.11, needs it" },
   { crate = "windows-sys@0.52", reason = "ring 0.17 needs it" },
   { crate = "windows-sys@0.61", reason = "mio 1 and winapi-util need it" },

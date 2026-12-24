@@ -1,0 +1,77 @@
+Upstream: held (aspect-build/rules_py)
+Why: A uv hub gets `//:install_dirs`, the install trees of the packages of all its dep_groups. A hub package builds only while a dep_group that has it is active, so no command line could build the locked packages for an editor, and dx cannot tell from the lock which packages the hub has
+
+diff --git a/uv/private/uv_hub/BUILD.bazel b/uv/private/uv_hub/BUILD.bazel
+index a36e52b..09516c7 100644
+--- a/uv/private/uv_hub/BUILD.bazel
++++ b/uv/private/uv_hub/BUILD.bazel
+@@ -14,6 +14,11 @@ bzl_library(
+     ],
+ )
+ 
++bzl_library(
++    name = "install_dirs",
++    srcs = ["install_dirs.bzl"],
++)
++
+ # Snapshots of generated repository files produced by rules_py's repo rules.
+ # Acts as a regression check on the public surface those rules emit so changes
+ # show up as a reviewable diff. Each entry below documents *what* shape the
+diff --git a/uv/private/uv_hub/install_dirs.bzl b/uv/private/uv_hub/install_dirs.bzl
+new file mode 100644
+index 0000000..1d3b84b
+--- /dev/null
++++ b/uv/private/uv_hub/install_dirs.bzl
+@@ -0,0 +1,19 @@
++"""Install trees of the packages in one dep_group of a hub."""
++
++load("//py/private:providers.bzl", "PyWheelsInfo")
++load("//py/private:transitions.bzl", "python_transition")
++
++def _group_install_dirs_impl(ctx):
++    wheels = depset(transitive = [dep[PyWheelsInfo].wheels for dep in ctx.attr.deps])
++    return [DefaultInfo(files = depset([wheel.install_tree for wheel in wheels.to_list()]))]
++
++group_install_dirs = rule(
++    doc = "Builds the install tree of every wheel that `deps` reach when `dep_group` is active.",
++    implementation = _group_install_dirs_impl,
++    cfg = python_transition,
++    attrs = {
++        "dep_group": attr.string(mandatory = True, doc = "The dep_group to build `deps` in."),
++        "deps": attr.label_list(providers = [PyWheelsInfo], doc = "Packages of the hub in `dep_group`."),
++        "python_version": attr.string(doc = "The Python version, or empty for the configured one."),
++    },
++)
+diff --git a/uv/private/uv_hub/repository.bzl b/uv/private/uv_hub/repository.bzl
+index 3e8bb67..6ee8279 100644
+--- a/uv/private/uv_hub/repository.bzl
++++ b/uv/private/uv_hub/repository.bzl
+@@ -82,6 +82,28 @@ exports_files(
+     }
+ 
+     content.append("""\
++load("@rules_py//uv/private/uv_hub:install_dirs.bzl", "group_install_dirs")
++load("//:defs.bzl", "VIRTUALENVS", "group_deps_for")
++
++[
++    group_install_dirs(
++        name = "_install_dirs_" + group,
++        testonly = True,
++        dep_group = group,
++        deps = group_deps_for(group),
++    )
++    for group in VIRTUALENVS
++]
++
++# The install tree of every package in every dep_group, for tools such as
++# editors that need the files outside a terminal and its dep_group.
++filegroup(
++    name = "install_dirs",
++    testonly = True,
++    srcs = ["_install_dirs_" + group for group in VIRTUALENVS],
++    visibility = ["//visibility:public"],
++)
++
+ filegroup(
+     name = "gazelle_index_whls",
+     srcs = select({index_select_clauses},

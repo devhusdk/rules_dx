@@ -182,7 +182,9 @@ pub fn first_line(stderr: &[u8]) -> Option<String> {
 #[inline]
 pub fn exit_detail(code: Option<i32>, stderr: &[u8]) -> String {
     let code = code.unwrap_or(-1i32);
-    match first_line(stderr) {
+    let text = String::from_utf8_lossy(stderr);
+    let error = text.lines().find(|line| line.starts_with("ERROR: "));
+    match first_line(error.map_or(stderr, str::as_bytes)) {
         Some(line) => format!("exit {code}: {line}"),
         None => format!("exit {code}"),
     }

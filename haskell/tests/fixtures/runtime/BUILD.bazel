@@ -143,6 +143,16 @@ haskell_test(
     ],
 )
 
+haskell_test(
+    name = "external_header_test",
+    srcs = ["test/ExternalHeaderTest.hs"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    deps = [
+        "@cc_parse_headers_external//:prefixed_answer_header",
+        "@dx_haskell_toolchains//lib:base",
+    ],
+)
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,

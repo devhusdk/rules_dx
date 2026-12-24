@@ -3,6 +3,7 @@
 # gazelle:exclude UncheckedCast.kt
 # gazelle:exclude Unformatted.kt
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_library")
 load("@rules_dx//tools/testing:test_macros.bzl", "dx_diagnostics_test")
 load("@rules_java//java:defs.bzl", "java_binary", "java_import")
@@ -29,12 +30,14 @@ java_import(
 java_binary(
     name = "kotlinc",
     testonly = True,
-    jvm_flags = [
-        "-XX:TieredStopAtLevel=1",
-        "-XX:+UseSerialGC",
-    ],
     main_class = "org.jetbrains.kotlin.cli.jvm.K2JVMCompiler",
     runtime_deps = [":kotlinc_jars"],
+)
+
+hosted_jars(
+    name = "kotlinc_hosted",
+    testonly = True,
+    tool = ":kotlinc",
 )
 
 dx_diagnostics_test(
@@ -45,7 +48,7 @@ dx_diagnostics_test(
         "TypeError.kt",
         "UncheckedCast.kt",
         "Unformatted.kt",
-        ":kotlinc",
+        ":kotlinc_hosted",
         "//kotlin/tests/fixtures/kotlin_app/grades:GradeException.kt",
         "//kotlin/tests/fixtures/kotlin_app/grades:GradeReader.kt",
         "//kotlin/tests/fixtures/kotlin_app/grades:Stats.kt",
@@ -53,7 +56,7 @@ dx_diagnostics_test(
         "@com_github_jetbrains_kotlin//:kotlin-stdlib",
         "@maven//:com_google_code_gson_gson",
         "@maven//:com_google_guava_guava",
-        "@rules_dx//java/private/quality/tools:ktfmt",
+        "@rules_dx//java/private/quality/tools:ktfmt_hosted",
     ],
     env = {
         "DX_APP_SRCS": " ".join([
@@ -66,8 +69,8 @@ dx_diagnostics_test(
         "DX_FORMAT": "$(rootpath Unformatted.kt)",
         "DX_GSON": "$(rootpath @maven//:com_google_code_gson_gson)",
         "DX_GUAVA": "$(rootpath @maven//:com_google_guava_guava)",
-        "DX_KOTLINC": "$(rootpath :kotlinc)",
-        "DX_KTFMT": "$(rootpath @rules_dx//java/private/quality/tools:ktfmt)",
+        "DX_KOTLINC_JARS": "$(rootpaths :kotlinc_hosted)",
+        "DX_KTFMT_JARS": "$(rootpaths @rules_dx//java/private/quality/tools:ktfmt_hosted)",
         "DX_STDLIB": "$(rootpath @com_github_jetbrains_kotlin//:kotlin-stdlib)",
         "DX_SYNTAX": "$(rootpath SyntaxError.kt)",
         "DX_TYPE": "$(rootpath TypeError.kt)",

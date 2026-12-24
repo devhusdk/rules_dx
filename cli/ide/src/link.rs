@@ -8,16 +8,24 @@ use dx_path::host::{Os, host_filename_for};
 #[inline]
 pub fn link<N: AsRef<OsStr>>(dir: &Path, link_name: N, target: &Path) -> io::Result<()> {
     let name = link_name.as_ref();
-    let kind = if target.is_dir() {
-        PointerKind::Directory
-    } else {
-        PointerKind::File
-    };
-    replace_pointer(target, &dir.join(name), kind)?;
+    let kind = kind_of(target);
+    link_exact(dir, name, target)?;
     if let Some(exe) = exe_alias(Os::host(), &name.to_string_lossy(), kind) {
         replace_pointer(target, &dir.join(exe), kind)?;
     }
     Ok(())
+}
+
+pub(crate) fn link_exact(dir: &Path, name: &OsStr, target: &Path) -> io::Result<()> {
+    replace_pointer(target, &dir.join(name), kind_of(target))
+}
+
+fn kind_of(target: &Path) -> PointerKind {
+    if target.is_dir() {
+        PointerKind::Directory
+    } else {
+        PointerKind::File
+    }
 }
 
 fn exe_alias(os: Os, name: &str, kind: PointerKind) -> Option<String> {

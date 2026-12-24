@@ -21,9 +21,11 @@ use dx_plan::args::Invocation;
 use dx_plan::plan::BuildPlan;
 use dx_plan::plan::{bep_path, plan_managed, plan_managed_with_roots};
 use dx_plan::resolve::expand_codegen_roots;
+use dx_process_core::launcher_argv0;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use ide_refresh::{Failed, Request};
 use prepare::{map_commit_error, prepare_error_code, prepare_managed_sides};
 
 pub use codegen::empty_generated_id;
@@ -37,7 +39,17 @@ struct CollectionPlan {
 
 #[must_use]
 #[inline]
-pub fn execute_managed(invocation: &Invocation, mut env: Env<'_>) -> i32 {
+pub fn execute_managed(invocation: &Invocation, env: Env<'_>) -> i32 {
+    execute(invocation, env, true)
+}
+
+#[must_use]
+#[inline]
+pub fn execute_managed_setup(invocation: &Invocation, env: Env<'_>) -> i32 {
+    execute(invocation, env, false)
+}
+
+fn execute(invocation: &Invocation, mut env: Env<'_>, editor_files: bool) -> i32 {
     debug_assert!(
         invocation.command.is_managed(),
         "managed dispatch guards commands"
@@ -100,13 +112,13 @@ pub fn execute_managed(invocation: &Invocation, mut env: Env<'_>) -> i32 {
         Ok(committed) => committed,
         Err(exit) => return exit,
     };
-    finish_collection(invocation, env, json, action_counts, committed)
+    finish_collection(invocation, env, editor_files, action_counts, committed)
 }
 
 fn finish_collection(
     invocation: &Invocation,
     env: Env<'_>,
-    json: bool,
+    editor_files: bool,
     action_counts: Option<ActionCounts>,
     (pair, outcome, previous): (dx_setup::SetupPair, dx_setup::CommitOutcome, Option<String>),
 ) -> i32 {
@@ -134,15 +146,22 @@ fn finish_collection(
         out,
         err,
     );
-    ide_refresh::refresh_and_warn(
-        tree,
-        query_runner,
-        &invocation.bazel_startup_options,
-        invocation.output,
-        out,
-        err,
-    );
-    if json {
+    if editor_files {
+        ide_refresh::refresh_and_warn(
+            &Request {
+                failed: Failed::Retry,
+                program: launcher_argv0(),
+                query_runner,
+                startup: &invocation.bazel_startup_options,
+                tree,
+            },
+            invocation.output,
+            invocation.chatty(),
+            out,
+            err,
+        );
+    }
+    if invocation.output == OutputMode::Json {
         return announce_selection(out, &pair, action_counts);
     }
     if invocation.chatty() {

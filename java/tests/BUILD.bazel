@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_java//java:defs.bzl", "java_binary")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS")
+load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JAVA_MAJOR", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS", "SHORT_RUN_JVM_FLAGS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true")
 load("//java:defs.bzl", "java_library", "java_test")
@@ -236,6 +236,28 @@ _HOSTED_TOOLS = [
     "scalafix",
     "spotbugs",
 ]
+
+java_library(
+    name = "tool_batch_lib",
+    testonly = True,
+    srcs = ["src/dx/quality/host/ToolBatch.java"],
+    deps = [
+        "//java/private/quality/tools/jvm_host:jvm_host_lib",
+        "//java/private/quality/tools/worker",
+    ],
+)
+
+java_binary(
+    name = "tool_batch",
+    testonly = True,
+    jvm_flags = JVM_HOST_FLAGS + SHORT_RUN_JVM_FLAGS + ["--add-opens=jdk.compiler/com.sun.tools.javac=ALL-UNNAMED"],
+    main_class = "dx.quality.host.ToolBatch",
+    visibility = [
+        "//java/tests/fixtures/java_app/diagnostics:__pkg__",
+        "//kotlin/tests/fixtures/kotlin_app/diagnostics:__pkg__",
+    ],
+    runtime_deps = [":tool_batch_lib"],
+)
 
 java_test(
     name = "hosted_inputs_test",

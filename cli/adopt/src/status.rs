@@ -685,7 +685,7 @@ mod tests {
         let state = |text: &str| {
             fs::write(root.join(".cache/dx/ide/state.json"), text).expect("state");
         };
-        state(r#"{"digest":"d","plugins":{"typescript":"ok"}}"#);
+        state(r#"{"digest":"d","missing":[],"plugins":{"typescript":"ok"}}"#);
         let gone = super::ide_check(root).expect("missing");
         assert_eq!(gone.status, "error");
         assert!(
@@ -695,7 +695,7 @@ mod tests {
         );
         fs::create_dir_all(root.join(".cache/dx/ide/typescript/lib")).expect("lib");
         assert_eq!(super::ide_check(root).expect("ok").status, "ok");
-        state(r#"{"digest":"d","plugins":{"typescript":"boom"}}"#);
+        state(r#"{"digest":"d","missing":[],"plugins":{"typescript":"boom"}}"#);
         let bad = super::ide_check(root).expect("error");
         assert_eq!(bad.status, "error");
         assert!(bad.detail.contains("typescript: boom"), "{}", bad.detail);

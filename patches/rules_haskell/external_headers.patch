@@ -1,0 +1,43 @@
+Upstream: held (tweag/rules_haskell)
+Why: Haskell code finds the headers of a C library in another repository. With the external_include_paths feature Bazel lists their directories as external_includes, which the rules ignored. A C library without headers adds no include directories, since GHC records them in the interface file
+--- a/haskell/cabal.bzl
++++ b/haskell/cabal.bzl
+@@ -287,6 +287,7 @@
+         direct_cc_info.compilation_context.includes,
+         direct_cc_info.compilation_context.quote_includes,
+         direct_cc_info.compilation_context.system_includes,
++        direct_cc_info.compilation_context.external_includes,
+     ])
+     direct_lib_dirs = [file.dirname for file in direct_libs]
+     runghc_args = [
+--- a/haskell/cc.bzl
++++ b/haskell/cc.bzl
+@@ -62,18 +62,25 @@
+     for cc in ccs:
+         cc_ctx = cc.compilation_context
+         hdrs.append(cc_ctx.headers)
+-        include_args.extend(["-I" + include for include in cc_ctx.includes.to_list()])
++        if cc_ctx.headers:
++            includes = depset(transitive = [cc_ctx.includes, cc_ctx.external_includes]).to_list()
++            quote_includes = cc_ctx.quote_includes.to_list()
++            system_includes = cc_ctx.system_includes.to_list()
++        else:
++            # GHC records these directories in the interface file, and they name the output directory of the configuration.
++            includes, quote_includes, system_includes = [], [], []
++        include_args.extend(["-I" + include for include in includes])
+         cpp_flags.extend(
+             [
+                 "-D" + define
+                 for define in cc_ctx.defines.to_list()
+             ] + [
+                 f
+-                for include in cc_ctx.quote_includes.to_list()
++                for include in quote_includes
+                 for f in ["-iquote", include]
+             ] + [
+                 f
+-                for include in cc_ctx.system_includes.to_list()
++                for include in system_includes
+                 for f in ["-isystem", include]
+             ],
+         )

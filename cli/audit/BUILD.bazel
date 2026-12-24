@@ -1,6 +1,6 @@
 load("@dx_crates//dx_audit:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:defs.bzl", "rust_binary", "rust_library")
+load("//cli:rust.bzl", "rust_binary", "rust_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")

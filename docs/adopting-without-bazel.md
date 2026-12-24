@@ -84,7 +84,7 @@ discover and flycheck launchers that `dx sync` copies to
 ## What to commit
 
 - `MODULE.bazel`, `MODULE.bazel.lock` and `.bazelversion`
-- `.bazelrc`, `.bazelignore`, `.gitignore`, `.gitattributes` and `.envrc`
+- `.bazelrc`, `REPO.bazel`, `.gitignore`, `.gitattributes` and `.envrc`
 - every `BUILD.bazel`, and `.dx/bazelrc`
 - `AGENTS.md`, `.vscode/` and `.devcontainer/`
 - `.github/workflows/` or `.gitlab-ci.yml`, and the agent files from `--agents`

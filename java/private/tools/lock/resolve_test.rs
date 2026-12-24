@@ -16,7 +16,7 @@ mod tests {
         let marker = dx_testing::env_file("REPO");
         let root = marker
             .ancestors()
-            .find(|path| path.ends_with("repo"))
+            .find(|path| path.ends_with("maven"))
             .expect("repository root");
         let root = dx_path::posix(&dx_path::without_verbatim(root));
         format!("file:/{}/", root.trim_start_matches('/'))

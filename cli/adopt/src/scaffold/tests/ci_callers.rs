@@ -24,7 +24,7 @@ fn init_plans_every_file() {
     let mut want = [
         ".bazelversion",
         ".devcontainer/devcontainer.json",
-        ".bazelignore",
+        "REPO.bazel",
         ".gitattributes",
         ".envrc",
         ".vscode/settings.json",

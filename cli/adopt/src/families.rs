@@ -258,7 +258,7 @@ fn untracked_unread<'path>(
 
 #[inline]
 pub fn detected_families(tree: &SourceTree) -> Result<BTreeSet<String>, PathIoError> {
-    let listing = tree.listing();
+    let listing = tree.listing()?;
     without_qt_translations(tree, &listing.files, &dx_families::is_qt_translation_file)
         .map(|(paths, _)| families_of(paths))
 }
@@ -305,7 +305,7 @@ fn is_named_file(name: &str) -> bool {
 
 #[inline]
 pub fn file_extensions(tree: &SourceTree) -> Result<BTreeSet<String>, PathIoError> {
-    let listing = tree.listing();
+    let listing = tree.listing()?;
     without_qt_translations(tree, &listing.files, &dx_families::is_qt_translation_file)
         .map(|(paths, _)| extensions_of(paths))
 }
@@ -350,7 +350,9 @@ pub fn consumer_quality_marks(
     tree: &SourceTree,
     targets: &[String],
 ) -> Result<QualityMarks, AdoptError> {
-    let listing = tree.listing();
+    let listing = tree
+        .listing()
+        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
     let all = &listing.files;
     let packages = package_dirs(all);
     let (everything, trees, scoped) =
@@ -375,6 +377,7 @@ pub fn owned_quality_marks(
     let owned: BTreeSet<&str> = owned.iter().map(String::as_str).collect();
     let files: Vec<String> = tree
         .listing()
+        .map_err(|error| AdoptError::path_io(tree.root(), &error))?
         .files
         .iter()
         .filter(|path| owned.contains(path.as_str()))
@@ -400,7 +403,10 @@ fn quality_marks_of(tree: &SourceTree, files: &[String]) -> Result<QualityMarks,
 
 #[inline]
 pub fn content_marks(tree: &SourceTree) -> Result<QualityMarks, AdoptError> {
-    content_marks_of(tree, &tree.listing().files, &listed_text)
+    let listing = tree
+        .listing()
+        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
+    content_marks_of(tree, &listing.files, &listed_text)
 }
 
 fn content_marks_of(
@@ -547,7 +553,9 @@ pub fn consumer_file_extensions(
 pub(crate) fn has_deployment(tree: &SourceTree) -> Result<bool, AdoptError> {
     let root = tree.root();
     let repo = module_deps::rules_dx_repo(root)?;
-    let listing = tree.listing();
+    let listing = tree
+        .listing()
+        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
     let build_files = listing.files.iter().filter(|path| {
         let name = path.rsplit('/').next().unwrap_or(path);
         matches!(name, "BUILD" | "BUILD.bazel")
@@ -828,7 +836,7 @@ mod tests {
         dx_test_git::commit_all(dir.path(), dir.path(), "init");
         fs::remove_file(dir.path().join("da.ts")).unwrap();
         let tree = SourceTree::changing(dir.path());
-        assert!(tree.listing().has("da.ts"));
+        assert!(tree.listing().unwrap().has("da.ts"));
         assert!(!detected_families(&tree).unwrap().contains("typescript"));
         assert!(!file_extensions(&tree).unwrap().contains(".ts"));
     }
@@ -1367,9 +1375,14 @@ mod tests {
     }
 
     #[test]
-    fn bazelignore_dirs_are_skipped() {
-        let dir = workspace(&["vendor/A.java", ".bazelignore"], true);
-        write(dir.path(), ".bazelignore", "# vendored\nvendor/\n").unwrap();
+    fn ignored_dirs_are_skipped() {
+        let dir = workspace(&["vendor/A.java", "REPO.bazel"], true);
+        write(
+            dir.path(),
+            "REPO.bazel",
+            "ignore_directories([\"vendor\"])\n",
+        )
+        .unwrap();
         assert!(
             !file_extensions(&SourceTree::changing(dir.path()))
                 .unwrap()

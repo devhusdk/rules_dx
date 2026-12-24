@@ -2,6 +2,7 @@ use super::AdoptError;
 use alloc::collections::BTreeSet;
 use core::time::Duration;
 use dx_error::stdio;
+use dx_module_bazel::IgnoredDirs;
 use dx_path::host::Os;
 use dx_path::state;
 use notify::{Config, ErrorKind, PollWatcher, RecommendedWatcher, RecursiveMode};
@@ -61,7 +62,7 @@ pub struct ChangeWatcher(Backend);
 
 #[derive(Debug)]
 pub struct WatchSession {
-    bazelignore: Vec<PathBuf>,
+    ignored: IgnoredDirs,
     canonical_root: PathBuf,
     events: Receiver<DebounceEventResult>,
     polling: bool,
@@ -145,10 +146,10 @@ impl notify::Watcher for ChangeWatcher {
 }
 
 impl Watches {
-    fn add(&mut self, root: &Path, dir: &Path, bazelignore: &[PathBuf]) -> notify::Result<()> {
+    fn add(&mut self, root: &Path, dir: &Path, ignored: &IgnoredDirs) -> notify::Result<()> {
         let mut plan = Vec::new();
         if plans_watches(Os::host()) {
-            let _pruned = plan_watches(root, dir, bazelignore, &mut plan);
+            let _pruned = plan_watches(root, dir, ignored, &mut plan);
         } else {
             plan.push((dir.to_path_buf(), RecursiveMode::Recursive));
         }
@@ -196,7 +197,13 @@ impl WatchSession {
         else {
             return false;
         };
-        self.bazelignore.iter().any(|dir| rel.starts_with(dir))
+        let name = dx_path::posix(rel);
+        let ignored = if path.is_file() {
+            self.ignored.ignores_file(&name)
+        } else {
+            self.ignored.ignores(&name)
+        };
+        ignored
             || self
                 .reports
                 .iter()
@@ -220,11 +227,11 @@ impl WatchSession {
                 .parent()
                 .is_some_and(|parent| watches.shallow.contains(parent))
                 && fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
-                && !is_ignored_dir(relative, &self.bazelignore);
+                && !is_ignored_dir(relative, &self.ignored);
             if !fresh {
                 continue;
             }
-            if let Err(error) = watches.add(&self.root, path, &self.bazelignore)
+            if let Err(error) = watches.add(&self.root, path, &self.ignored)
                 && matches!(error.kind, ErrorKind::MaxFilesWatch)
             {
                 return Err(AdoptError::WatchFailed {
@@ -261,14 +268,15 @@ impl WatchSession {
             .map_err(|error| AdoptError::WatchSpawn {
                 detail: watch_error(&error),
             })?;
-        let bazelignore = read_bazelignore(watch_root);
+        let ignored = IgnoredDirs::read(watch_root)
+            .map_err(|error| AdoptError::path_io(watch_root, &error))?;
         let mut watches = Watches {
             debouncer,
             shallow: BTreeSet::new(),
             unwatched: BTreeSet::new(),
         };
         watches
-            .add(watch_root, watch_root, &bazelignore)
+            .add(watch_root, watch_root, &ignored)
             .map_err(|error| AdoptError::WatchSpawn {
                 detail: watch_error(&error),
             })?;
@@ -298,7 +306,7 @@ impl WatchSession {
             })
             .collect();
         Ok(Self {
-            bazelignore,
+            ignored,
             canonical_root,
             events,
             polling: poll,
@@ -429,8 +437,8 @@ fn from_now(duration: Duration) -> Instant {
     now.checked_add(duration).unwrap_or(now)
 }
 
-fn is_ignored_dir(relative: &Path, bazelignore: &[PathBuf]) -> bool {
-    !should_watch_path(relative) || bazelignore.iter().any(|dir| relative.starts_with(dir))
+fn is_ignored_dir(relative: &Path, ignored: &IgnoredDirs) -> bool {
+    !should_watch_path(relative) || ignored.ignores(&dx_path::posix(relative))
 }
 
 fn is_start_marker(event: &notify::Event) -> bool {
@@ -472,7 +480,7 @@ pub fn plan_watch(command: &str, ci: bool) -> Result<String, AdoptError> {
 fn plan_watches(
     root: &Path,
     dir: &Path,
-    bazelignore: &[PathBuf],
+    ignored: &IgnoredDirs,
     plan: &mut Vec<(PathBuf, RecursiveMode)>,
 ) -> bool {
     let start = plan.len();
@@ -483,10 +491,10 @@ fn plan_watches(
                 continue;
             }
             let child = entry.path();
-            let ignored = child
+            let skipped = child
                 .strip_prefix(root)
-                .is_ok_and(|relative| is_ignored_dir(relative, bazelignore));
-            pruned |= ignored || plan_watches(root, &child, bazelignore, plan);
+                .is_ok_and(|relative| is_ignored_dir(relative, ignored));
+            pruned |= skipped || plan_watches(root, &child, ignored, plan);
         }
     }
     if pruned {
@@ -496,24 +504,6 @@ fn plan_watches(
         plan.push((dir.to_path_buf(), RecursiveMode::Recursive));
     }
     pruned
-}
-
-fn read_bazelignore(root: &Path) -> Vec<PathBuf> {
-    fs::read_to_string(root.join(".bazelignore"))
-        .map(|text| {
-            text.lines()
-                .map(str::trim)
-                .filter(|line| !line.is_empty() && !line.starts_with('#'))
-                .map(|line| {
-                    line.strip_prefix("./")
-                        .unwrap_or(line)
-                        .trim_end_matches('/')
-                })
-                .filter(|line| !line.is_empty() && *line != ".")
-                .map(PathBuf::from)
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 const fn polls_mounts(os: Os) -> bool {
@@ -608,21 +598,6 @@ mod tests {
     }
 
     #[test]
-    fn bazelignore_lists_relative_dirs() {
-        let scratch = dx_test_scratch::tempdir("dx-watch-bazelignore-");
-        let root = scratch.path();
-        fs::write(
-            root.join(".bazelignore"),
-            "# comment\n\nvendor/\n./third_party/big\n.\n",
-        )
-        .expect("bazelignore");
-        assert_eq!(
-            read_bazelignore(root),
-            vec![PathBuf::from("vendor"), PathBuf::from("third_party/big")]
-        );
-    }
-
-    #[test]
     fn mountinfo_picks_polled_filesystems() {
         let mountinfo = "\
 20 1 8:1 / / rw - ext4 /dev/sda1 rw
@@ -694,9 +669,14 @@ mod tests {
         }
         link_dir(&outside, &root.join("bazel-out")).expect("bazel-out link");
         link_dir(&root.join("src"), &root.join("docs/src")).expect("docs link");
-        let bazelignore = [PathBuf::from("vendor")];
+        fs::write(
+            root.join("REPO.bazel"),
+            "ignore_directories([\"vendor\"])\n",
+        )
+        .expect("REPO.bazel");
+        let ignored = IgnoredDirs::read(&root).expect("reads");
         let mut plan = Vec::new();
-        assert!(plan_watches(&root, &root, &bazelignore, &mut plan));
+        assert!(plan_watches(&root, &root, &ignored, &mut plan));
         plan.sort_by(|item, right| item.0.cmp(&right.0));
         assert_eq!(
             plan,
@@ -785,7 +765,11 @@ mod tests {
         fs::create_dir_all(root.join("vendor/pkg")).expect("ignored dir");
         fs::create_dir_all(root.join(".git")).expect("git dir");
         fs::create_dir_all(root.join("src")).expect("source dir");
-        fs::write(root.join(".bazelignore"), "vendor\n").expect("bazelignore");
+        fs::write(
+            root.join("REPO.bazel"),
+            "ignore_directories([\"vendor*\"])\n",
+        )
+        .expect("REPO.bazel");
         link_dir(&outside, &root.join("bazel-out")).expect("bazel-out link");
         let session = WatchSession::start_with(&root, &[], false).expect("session starts");
         fs::write(outside.join("bin/out.o"), "built").expect("output write");
@@ -811,11 +795,15 @@ mod tests {
     }
 
     #[test]
-    fn session_coalesce_drops_bazelignored_paths() {
+    fn session_coalesce_drops_ignored_paths() {
         let scratch = dx_test_scratch::tempdir("dx-watch-coalesce-ignore-");
         let root = scratch.path().join("ws");
         fs::create_dir_all(root.join("vendor/pkg")).expect("ignored dir");
-        fs::write(root.join(".bazelignore"), "vendor\n").expect("bazelignore");
+        fs::write(
+            root.join("REPO.bazel"),
+            "ignore_directories([\"vendor\"])\n",
+        )
+        .expect("REPO.bazel");
         let session = WatchSession::start_with(&root, &[], false).expect("session starts");
         let canonical = root.canonicalize().expect("canonical root");
         let trigger = session.coalesce(vec![
@@ -1008,11 +996,15 @@ mod tests {
     }
 
     #[test]
-    fn session_ignores_writes_under_bazelignored_dirs() {
+    fn session_ignores_writes_under_ignored_dirs() {
         let scratch = dx_test_scratch::tempdir("dx-watch-session-ignore-");
         let root = scratch.path().join("ws");
         fs::create_dir_all(root.join("vendor/pkg")).expect("ignored dir");
-        fs::write(root.join(".bazelignore"), "vendor\n").expect("bazelignore");
+        fs::write(
+            root.join("REPO.bazel"),
+            "ignore_directories([\"vendor*\"])\n",
+        )
+        .expect("REPO.bazel");
         let session = WatchSession::start_with(&root, &[], false).expect("session starts");
         fs::write(root.join("vendor/pkg/a.rs"), "vendored").expect("vendor write");
         fs::write(root.join("sentinel.txt"), "done").expect("sentinel");
@@ -1022,7 +1014,7 @@ mod tests {
                 .strip_prefix(&root)
                 .or_else(|_| path.strip_prefix(&session.canonical_root))
                 .is_ok_and(|rel| rel.starts_with("vendor"))),
-            "a write under a .bazelignore dir must never trigger a rerun: {seen:?}"
+            "a write under an ignored dir must never trigger a rerun: {seen:?}"
         );
     }
 

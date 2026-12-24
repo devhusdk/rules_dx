@@ -82,10 +82,14 @@ impl AdoptError {
     #[must_use]
     pub fn path_io(root: &Path, error: &PathIoError) -> Self {
         Self::PathIo {
-            detail: DxError::failure(error.to_string())
-                .with_location(Some(Location::within(root, error.path()))),
+            detail: path_problem(root, error),
         }
     }
+}
+
+pub(crate) fn path_problem(root: &Path, error: &PathIoError) -> DxError {
+    DxError::from_io(error.to_string(), error.io_error())
+        .with_location(Some(Location::within(root, error.path())))
 }
 
 impl From<LoadProblem> for AdoptError {

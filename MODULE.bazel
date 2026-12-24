@@ -1673,6 +1673,7 @@ dx_pins.archive(
     patches = [
         "//patches/rules_d:toolchain_type_alias.patch",
         "//patches/rules_d:cc_common_bzl_library.patch",
+        "//patches/rules_d:compile_path_mapping.patch",
     ],
     pins = "//d:pins.json",
     starlark = "BUILD.bazel",

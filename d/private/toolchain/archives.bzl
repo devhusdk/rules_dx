@@ -33,19 +33,6 @@ def ldc_unused(cell, paths):
         if path not in used and not (path.endswith(".dll") and path.rpartition("/")[0] + "/*.dll" in cell.data_globs)
     ]
 
-DMD_FILEGROUP = """filegroup(
-    name = "dmd",
-    srcs = ["{compiler}"],
-    data = [":compiler_files"],
-)"""
-
-DMD_LAUNCHER = """dx_ldmd2(
-    name = "dmd",
-    closure_marker = {closure_marker},
-    compiler = "{compiler}",
-    data = [":compiler_files"],
-)"""
-
 LDC_BUILD = """load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")
 load("@rules_d//d:toolchain.bzl", "d_toolchain")
 load("@rules_dx//d/private/toolchain:ldmd2.bzl", "dx_ldmd2")
@@ -84,7 +71,12 @@ cc_import(
     static_library = "{phobos}",
 )
 
-{dmd}
+dx_ldmd2(
+    name = "dmd",
+    closure_marker = {closure_marker},
+    compiler = "{compiler}",
+    data = [":compiler_files"],
+)
 
 filegroup(
     name = "dub",
@@ -151,7 +143,7 @@ def _ldc_impl(rctx):
     for path in ldc_unused(cell, _bin_and_lib_paths(rctx)):
         rctx.delete(path)
     deb_closure(rctx, lambda package: package.urls, cell.runtime, CLOSURE_DIR)
-    if cell.wrapper and cell.runtime:
+    if cell.runtime:
         rctx.file(CLOSURE_MARKER, "")
     rctx.file(VERSION_FILE, rctx.attr.version + "\n")
     rctx.file("REPO.bazel", "")
@@ -160,15 +152,9 @@ def _ldc_impl(rctx):
 
 def ldc_build(cell):
     """Renders the BUILD file of one LDC cell."""
-    if cell.wrapper:
-        dmd = DMD_LAUNCHER.format(
-            compiler = cell.compiler,
-            closure_marker = repr(CLOSURE_MARKER) if cell.runtime else "None",
-        )
-    else:
-        dmd = DMD_FILEGROUP.format(compiler = cell.compiler)
     return LDC_BUILD.format(
         closure_glob = '        "' + CLOSURE_DIR + '/lib/**",\n' if cell.runtime else "",
+        closure_marker = repr(CLOSURE_MARKER) if cell.runtime else "None",
         compiler = cell.compiler,
         compiler_flags = repr(cell.compiler_flags + IMPORT_FLAGS),
         data_globs = "".join(['        "' + glob + '",\n' for glob in cell.data_globs]),
@@ -179,7 +165,6 @@ def ldc_build(cell):
         phobos = cell.phobos,
         runtime_deps = repr([str(Label(dep)) for dep in cell.runtime_deps]),
         version_file = VERSION_FILE,
-        dmd = dmd,
     )
 
 ldc_repo = repository_rule(

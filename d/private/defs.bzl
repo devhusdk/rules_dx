@@ -12,7 +12,7 @@ load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_append_flags", "dx_executable
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load(":kwargs.bzl", "d_kwargs", _D_CELLS = "D_CELLS", _D_COMPATIBLE_WITH = "D_COMPATIBLE_WITH")
 
-visibility(["//d", "//d/private/fuzz", "//d/tests", "//d/tests/conformance", "//d/tests/fixtures/bench", "//d/tests/fixtures/cc_interop", "//d/tests/fixtures/coverage", "//d/tests/fixtures/d_app/diagnostics", "//d/tests/fixtures/fuzz", "//d/tests/fixtures/hello", "//tools/docs/d/fixture"])
+visibility(["//d", "//d/private/fuzz", "//d/tests", "//d/tests/conformance", "//d/tests/fixtures/bench", "//d/tests/fixtures/cc_interop", "//d/tests/fixtures/coverage", "//d/tests/fixtures/d_app/diagnostics", "//d/tests/fixtures/fuzz", "//d/tests/fixtures/hello", "//d/tests/fixtures/library_link", "//tools/docs/d/fixture"])
 
 D_CELLS = _D_CELLS
 D_COMPATIBLE_WITH = _D_COMPATIBLE_WITH

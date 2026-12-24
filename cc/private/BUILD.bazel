@@ -1,12 +1,10 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "cc_coverage_probe", "cc_library")
 
 package(default_visibility = ["//cc:__subpackages__"])
 
 exports_files([
-    "bench_run.rs",
     "defs.bzl",
 ])
 
@@ -32,20 +30,4 @@ cc_library(
     testonly = True,
     srcs = ["fuzz_driver.cc"],
     visibility = ["//visibility:private"],
-)
-
-rust_binary(
-    name = "bench_run",
-    testonly = True,
-    srcs = ["bench_run.rs"],
-    crate_root = "bench_run.rs",
-    visibility = ["//:__subpackages__"],
-    deps = ["//cli/bench_run:dx_bench_run"],
-)
-
-rust_test(
-    name = "bench_run_test",
-    size = "small",
-    crate = ":bench_run",
-    deps = ["//cli/bench_run:dx_bench_run"],
 )

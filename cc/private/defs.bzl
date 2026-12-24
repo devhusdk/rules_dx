@@ -9,7 +9,7 @@ load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_reset_transition", "dx_msvc_crt_validate")
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "wasm_coverage_transition")
 load("//core:platform_key.bzl", "on_windows")
@@ -153,6 +153,7 @@ _cc_forward_test = dx_executable_forward_rule(
         quiet_providers = [CcInfo],
         upstream_cfg = _cc_coverage_transition,
         coverage_providers = _cc_test_coverage,
+        coverage_tools = dx_native_coverage_tools(),
         toolchains = CC_TEST_COVERAGE_TOOLCHAINS + binary_check_toolchains(),
         runtime = "mandatory",
     ),
@@ -325,6 +326,6 @@ def cc_bench(name, *, srcs = None, visibility = None, tags = None, deps = None, 
         tags = tags,
         visibility = visibility,
         binary_kwargs = {"srcs": srcs, "deps": (deps or []) + [Label("@google_benchmark//:benchmark_main")]},
-        runner_kwargs = {"src": Label("//cc/private:bench_run")},
+        runner_kwargs = {"src": Label("//cc/private/bench:bench_run")},
         pass_binary = True,
     )

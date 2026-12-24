@@ -1,5 +1,6 @@
 """Runs a sancov-instrumented native test and writes its LCOV report for Bazel coverage."""
 
+load("//core:coverage_tools.bzl", "coverage_tool")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform_key.bzl", "macos_os_attr", "target_is_macos", "target_is_windows", "windows_os_attr")
 load("//core:rlocation.bzl", "rlocation_path")
@@ -8,20 +9,17 @@ load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 visibility(["//zig/private"])
 
 def dx_sancov_attrs():
-    """Returns the attributes sancov coverage needs."""
+    """Returns the attributes sancov coverage needs besides dx_sancov_tools()."""
     return {
-        "_dx_sancov_launcher": attr.label(
-            default = Label("//tools/coverage/sancov:launcher_or_none"),
-            cfg = no_coverage_transition,
-        ),
         "_macos": macos_os_attr(),
-        "_dx_sancov_symbolizer": attr.label(
-            default = Label("@llvm//tools:llvm-symbolizer"),
-            allow_single_file = True,
-            executable = True,
-            cfg = "target",
-        ),
         "_windows_os": windows_os_attr(),
+    }
+
+def dx_sancov_tools():
+    """Returns the coverage tools sancov coverage needs."""
+    return {
+        "dx_sancov_launcher": coverage_tool(Label("//tools/coverage/sancov:launcher_or_none"), cfg = no_coverage_transition, executable = False),
+        "dx_sancov_symbolizer": coverage_tool(Label("@llvm//tools:llvm-symbolizer"), allow_files = True),
     }
 
 def dx_sancov_test_coverage(ctx, upstream, sources, dependency_attributes = ["upstream"]):
@@ -38,9 +36,9 @@ def dx_sancov_test_coverage(ctx, upstream, sources, dependency_attributes = ["up
     manifest = ctx.actions.declare_file(ctx.label.name + ".sancov_sources")
     ctx.actions.write(manifest, "".join([f.short_path + "\n" for f in sources]))
     exe = upstream[DefaultInfo].files_to_run.executable
-    symbolizer = ctx.file._dx_sancov_symbolizer
+    symbolizer = ctx.executable.dx_sancov_symbolizer
     dsyms = upstream[OutputGroupInfo].dsyms.to_list() if macos else []
-    launcher = ctx.attr._dx_sancov_launcher[0][DefaultInfo]
+    launcher = ctx.attr.dx_sancov_launcher[0][DefaultInfo]
     env = {
         "DX_LLVM_SYMBOLIZER": rlocation_path(ctx, symbolizer),
         "DX_SANCOV_SOURCES": rlocation_path(ctx, manifest),

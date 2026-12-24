@@ -7,7 +7,7 @@ load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:native_test.bzl", "native_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//haskell/private/coverage:coverage.bzl", "dx_haskell_coverage_attrs", "dx_haskell_test_coverage")
+load("//haskell/private/coverage:coverage.bzl", "dx_haskell_coverage_attrs", "dx_haskell_coverage_tools", "dx_haskell_test_coverage")
 load("//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_on_windows", "ghc_mingw_transition")
 load(":kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs", _DEFAULT_GHCOPTS = "DEFAULT_GHCOPTS", _DEFAULT_LIBRARY_GHCOPTS = "DEFAULT_LIBRARY_GHCOPTS", _HASKELL_CELLS = "HASKELL_CELLS", _HASKELL_COMPATIBLE_WITH = "HASKELL_COMPATIBLE_WITH")
 
@@ -60,6 +60,7 @@ _haskell_forward_test = dx_executable_forward_rule(
         extra_attrs = dx_lcov_merger_attr() | dx_haskell_coverage_attrs() | GHC_MINGW_ATTRS,
         quiet_providers = [_HaskellInfo],
         coverage_providers = dx_haskell_test_coverage,
+        coverage_tools = dx_haskell_coverage_tools(),
         upstream_cfg = ghc_mingw_transition,
     ),
 )
@@ -102,6 +103,6 @@ def haskell_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs
         tags = tags,
         visibility = visibility,
         binary_kwargs = {"srcs": srcs or []},
-        runner_kwargs = {"src": Label("//haskell/private:bench_run")},
+        runner_kwargs = {"src": Label("//haskell/private/bench:bench_run")},
         pass_binary = True,
     )

@@ -1,4 +1,4 @@
-load("@rules_dotnet//dotnet:defs.bzl", upstream_csharp_library = "csharp_library")
+load("@rules_dotnet//dotnet:defs.bzl", upstream_csharp_binary = "csharp_binary", upstream_csharp_library = "csharp_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
@@ -84,6 +84,7 @@ rid_tests(
     name = "rid_test",
     srcs = ["Hello.cs"],
     binary = csharp_binary,
+    upstream_binary = upstream_csharp_binary,
     deps = [":greet"],
 )
 

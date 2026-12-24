@@ -1495,6 +1495,7 @@ dx_pins.archive(
         "//patches/rules_dotnet:cc_common_bzl_library.patch",
         "//patches/rules_dotnet:host_rid_setting.patch",
         "//patches/rules_dotnet:runfiles_dir_launcher.patch",
+        "//patches/rules_dotnet:target_platform_rid.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",

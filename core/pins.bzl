@@ -69,12 +69,12 @@ def _closure_problems(packages, where):
                 problems.append("%spackage %s has an archive whose strip_prefix is not a string" % (where, name))
     return problems
 
-lock_tag = tag_class(
-    attrs = {
-        "lock": attr.label(mandatory = True, allow_single_file = [".json"], doc = "The dx lock file of the repository."),
-        "name": attr.string(mandatory = True, doc = "The name of the repository."),
-    },
-)
+LOCK_ATTRS = {
+    "lock": attr.label(mandatory = True, allow_single_file = [".json"], doc = "The dx lock file of the repository."),
+    "name": attr.string(mandatory = True, doc = "The name of the repository."),
+}
+
+lock_tag = tag_class(attrs = LOCK_ATTRS)
 
 def read_lock(mctx, tag, validate = None):
     """Returns the decoded lock of a `lock` tag; fails, naming the file, when it cannot build a hub."""

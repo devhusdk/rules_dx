@@ -1,7 +1,7 @@
 """The haskell module extension."""
 
 load("//core:cell_archive.bzl", "cell_repo")
-load("//core:pins.bzl", "create_hubs", "lock_tag")
+load("//core:pins.bzl", "LOCK_ATTRS", "create_hubs")
 load(":hub.bzl", "HUB_NAME", "haskell_hub")
 load(":lock.bzl", "declare_packages")
 load(":pins.bzl", "ALL_CELLS", "CROSS_CELLS", "GHC_VERSION")
@@ -42,6 +42,12 @@ def _cabal_impl(mctx):
 
 cabal = module_extension(
     implementation = _cabal_impl,
-    tag_classes = {"lock": lock_tag},
+    tag_classes = {
+        "lock": tag_class(
+            attrs = LOCK_ATTRS | {
+                "unoptimized": attr.bool(doc = "Whether to compile the packages with `-O0` in fastbuild. It suits tools that take longer to build than to run."),
+            },
+        ),
+    },
     doc = "Builds the Hackage packages of cabal lock files.",
 )

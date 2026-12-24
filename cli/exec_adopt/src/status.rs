@@ -31,7 +31,7 @@ use dx_plan::plan;
 use dx_plan::reports;
 use dx_process::Runner;
 use dx_process::rc::BazelRcPolicy;
-use dx_process::remote_cache::{Credential, RemoteState, RemoteStatus, SWITCH_ENV};
+use dx_process::remote_cache::{Credential, OFF_ENV, RemoteState, RemoteStatus};
 use dx_settings::Settings;
 use dx_worktree::pool::lease_for_workspace;
 use std::env;
@@ -353,8 +353,8 @@ fn remote_cache_check(
         RemoteStatus::TurnedOff => {
             return check(
                 "warn",
-                format!("{url} is off: {SWITCH_ENV}=off"),
-                format!("unset {SWITCH_ENV}"),
+                format!("{url} is off: {OFF_ENV}=1"),
+                format!("unset {OFF_ENV}"),
             );
         }
         RemoteStatus::MissingKey(_) => {

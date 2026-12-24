@@ -6,7 +6,9 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use crate::remote_cache::{RemoteCache, RemoteProblem, RemoteState, RemoteStatus, endpoint};
+use crate::remote_cache::{
+    Credential, RemoteCache, RemoteProblem, RemoteState, RemoteStatus, endpoint,
+};
 use crate::{BazelHead, DiskSpace, WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 
 use dx_error::{DxError, stdio};
@@ -27,6 +29,7 @@ pub const DISK_CACHE_GC_MAX_AGE: &str = "14d";
 const GC_MAX_SIZE_FLAG: &str = "--disk_cache_gc_max_size";
 const GC_MAX_AGE_FLAG: &str = "--disk_cache_gc_max_age";
 const UPLOAD_FLAG: &str = "--remote_upload_local_results";
+const NO_UPLOAD_FLAG: &str = "--noremote_upload_local_results";
 const REMOTE_CACHE_FLAG: &str = "--remote_cache";
 const REMOTE_CACHE_CONFIG_FLAG: &str = "--config=dx_remote_cache";
 const REMOTE_DOWNLOADER_FLAG: &str = "--remote_downloader";
@@ -681,9 +684,9 @@ impl BazelRcPolicy {
         options.extend(self.slot_options(bazel_command, user_options));
         if self.remote_cache_read_only
             && !user_sets_flag(UPLOAD_FLAG)
-            && !user_sets_flag("--noremote_upload_local_results")
+            && !user_sets_flag(NO_UPLOAD_FLAG)
         {
-            options.push("--noremote_upload_local_results".to_owned());
+            options.push(NO_UPLOAD_FLAG.to_owned());
         }
         let in_shm = self
             .sandbox_base
@@ -698,6 +701,15 @@ impl BazelRcPolicy {
         {
             if cache.needs_config {
                 options.push(REMOTE_CACHE_CONFIG_FLAG.to_owned());
+                // Why: a key that only the rc files hold may serve another purpose, so it reads but never starts to upload.
+                if cache.state.status == RemoteStatus::Active(Credential::RcFiles)
+                    && !self.remote_cache_read_only
+                    && ![UPLOAD_FLAG, NO_UPLOAD_FLAG]
+                        .into_iter()
+                        .any(|name| options_set(&cache.effective, name))
+                {
+                    options.push(NO_UPLOAD_FLAG.to_owned());
+                }
             }
             options.extend(
                 cache

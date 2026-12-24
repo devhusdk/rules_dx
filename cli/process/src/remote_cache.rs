@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 pub const KEY_ENV: &str = "DX_REMOTE_CACHE_KEY";
-pub const SWITCH_ENV: &str = "DX_REMOTE_CACHE";
+pub const OFF_ENV: &str = "DX_REMOTE_CACHE_OFF";
 pub const BUILDBUDDY_KEY_ENV: &str = "BUILDBUDDY_API_KEY";
 
 const REACH_TIMEOUT: Duration = Duration::from_secs(2);
@@ -105,7 +105,7 @@ impl RemoteState {
         let set = |name: &str| env_get(name).filter(|value| !value.trim().is_empty());
         let key_envs = key_envs(&host);
         let key_files = key_files(env_get, &host);
-        let status = if set(SWITCH_ENV).is_some_and(|value| value.trim() == "off") {
+        let status = if crate::is_ci_value(env_get(OFF_ENV).as_deref()) {
             RemoteStatus::TurnedOff
         } else if cache.header.is_none() {
             RemoteStatus::Active(Credential::NotNeeded)

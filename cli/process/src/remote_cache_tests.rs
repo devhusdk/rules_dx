@@ -121,7 +121,7 @@ fn the_environment_wins_over_the_key_file_and_a_blank_file_counts_as_missing() {
         "{gap}"
     );
     assert_eq!(
-        resolve(&[home, (SWITCH_ENV, "off"), (KEY_ENV, "k3y")], &[]).status,
+        resolve(&[home, (OFF_ENV, "1"), (KEY_ENV, "k3y")], &[]).status,
         RemoteStatus::TurnedOff
     );
     for (header, want) in [

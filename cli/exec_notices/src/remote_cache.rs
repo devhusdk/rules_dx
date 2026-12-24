@@ -274,7 +274,7 @@ mod tests {
             &["build", "--", "--remote_cache=grpc://other:9092"],
         );
         quiet(&policy(&[("DX_REMOTE_CACHE_KEY", "k3y")]), &["build"]);
-        quiet(&policy(&[("DX_REMOTE_CACHE", "off")]), &["build"]);
+        quiet(&policy(&[("DX_REMOTE_CACHE_OFF", "1")]), &["build"]);
         quiet(&BazelRcPolicy::hermetic(), &["build"]);
     }
 }

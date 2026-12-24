@@ -217,7 +217,7 @@ fn without_a_key_the_cache_is_turned_off_and_the_gap_names_the_fix() {
     );
     let off = Machine::local()
         .key_file()
-        .env("DX_REMOTE_CACHE", "off")
+        .env("DX_REMOTE_CACHE_OFF", "1")
         .remote_policy("/ws");
     assert_eq!(remote_flags(&off, "build", &[]), remote_off());
     assert_eq!(off.remote_cache_gap("build", &[]), None);
@@ -283,6 +283,33 @@ fn a_key_alone_turns_on_the_cache_that_only_a_config_names() {
         assert_eq!(cache_address(&own, &[]).as_deref(), Some(address), "{user}");
         assert_eq!(own.remote_cache_gap("build", &[]), None, "{user}");
     }
+}
+
+#[test]
+fn a_key_only_the_rc_files_hold_reads_the_cache_dx_turns_on_without_uploading() {
+    const UPLOAD: &str = "--remote_upload_local_results";
+    const NO_UPLOAD: &str = "--noremote_upload_local_results";
+    let setup = RemoteSetup::new(&[], &|_, _| true, &buildbuddy_header);
+    let uploads = |machine: &Machine, rc: &str, user: &[&str]| {
+        let named = Machine::local().file(
+            "/ws/.bazelrc",
+            &format!("common --credential_helper=/mine.sh\n{rc}{NAMED_CONFIG}"),
+        );
+        let files = machine.files.clone().into_iter().chain(named.files);
+        let policy = Machine {
+            env: machine.env.clone(),
+            files: files.collect(),
+        }
+        .own_policy(&setup);
+        assert_eq!(cache_address(&policy, user).as_deref(), Some(BUILDBUDDY));
+        !remote_flags(&policy, "build", user).contains(&NO_UPLOAD.to_owned())
+    };
+    let plain = Machine::local();
+    assert!(!uploads(&plain, "", &[]));
+    assert!(uploads(&plain, "", &[UPLOAD]));
+    assert!(uploads(&plain, &format!("common {UPLOAD}\n"), &[]));
+    assert!(uploads(&plain, "common --config=bb\n", &[]));
+    assert!(uploads(&Machine::local().key_file(), "", &[]));
 }
 
 #[test]

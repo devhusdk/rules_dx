@@ -1,5 +1,6 @@
 pub mod managed;
 
+use core::sync::atomic::{AtomicBool, Ordering};
 use core::time::Duration;
 #[cfg(unix)]
 use std::collections::BTreeSet;
@@ -28,6 +29,14 @@ const STAGING_NAME_MAX: usize = 200;
 const STALE_STAGING_AGE: Duration = Duration::from_hours(1);
 
 const SYNC_WORKERS: usize = 32;
+
+static SKIP_FLUSHES: AtomicBool = AtomicBool::new(false);
+
+// Why: a flush only matters after a power loss, and tests spend most of their time in it.
+#[inline]
+pub fn skip_flushes() {
+    SKIP_FLUSHES.store(true, Ordering::Relaxed);
+}
 
 #[derive(Clone, Copy)]
 pub(crate) enum Durability {
@@ -281,7 +290,7 @@ fn sync_staged(staged: &[(&Path, tempfile::NamedTempFile)]) -> Result<(), (PathB
         for chunk in staged.chunks(per_worker) {
             workers.push(scope.spawn(move || {
                 chunk.iter().try_for_each(|(path, staging)| {
-                    sync_outcome(staging.as_file().sync_all()).map_err(blame(path))
+                    sync_outcome(flush(staging.as_file())).map_err(blame(path))
                 })
             }));
         }
@@ -346,9 +355,16 @@ fn seal(
     durability: Durability,
 ) -> io::Result<tempfile::TempPath> {
     if matches!(durability, Durability::Synced) {
-        sync_outcome(staging.as_file().sync_all())?;
+        sync_outcome(flush(staging.as_file()))?;
     }
     Ok(staging.into_temp_path())
+}
+
+fn flush(file: &File) -> io::Result<()> {
+    if SKIP_FLUSHES.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    file.sync_all()
 }
 
 fn sync_outcome(result: io::Result<()>) -> io::Result<()> {
@@ -387,7 +403,7 @@ fn sync_parent(path: &Path) -> io::Result<()> {
 #[cfg(unix)]
 fn sync_dir(dir: &Path) -> io::Result<()> {
     match File::open(dir) {
-        Ok(dir) => dir_sync_outcome(dir.sync_all()),
+        Ok(dir) => dir_sync_outcome(flush(&dir)),
         Err(_) => Ok(()),
     }
 }

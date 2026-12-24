@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests {
+    use base_rs::dx::base::Point;
     use shapes_rs::dx::api::{Shape, ShapeArgs, root_as_shape};
-    use shapes_rs::dx::base::Point;
 
     #[test]
     fn shape_round_trips_through_the_generated_crate() {

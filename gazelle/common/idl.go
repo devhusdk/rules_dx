@@ -26,20 +26,19 @@ type IDLSpec struct {
 }
 
 type IDLBinding struct {
-	Kind      string
-	Infix     string
-	Module    string
-	Attr      string
-	OneSchema bool
+	Kind   string
+	Infix  string
+	Module string
+	Attr   string
 }
 
-func IDLBindings(prefix string, rust, oneSchema bool) []IDLBinding {
+func IDLBindings(prefix string, rust bool) []IDLBinding {
 	bindings := []IDLBinding{
-		{prefix + "_cc_library", "_cc", "rules_cc", "deps", false},
-		{prefix + "_java_library", "_java", "rules_java", "deps", false},
+		{prefix + "_cc_library", "_cc", "rules_cc", "deps"},
+		{prefix + "_java_library", "_java", "rules_java", "deps"},
 	}
 	if rust {
-		bindings = append(bindings, IDLBinding{prefix + "_rust_library", "_rust", "rules_rust", "library", oneSchema})
+		bindings = append(bindings, IDLBinding{prefix + "_rust_library", "_rust", "rules_rust", "library"})
 	}
 	return bindings
 }
@@ -94,9 +93,6 @@ func addIDLBindings(spec IDLSpec, args language.GenerateArgs, result language.Ge
 			continue
 		}
 		for _, b := range active {
-			if b.OneSchema && len(lib.AttrStrings("srcs")) != 1 {
-				continue
-			}
 			r := rule.NewRule(b.Kind, lib.Name()+b.Infix)
 			var imports any
 			if b.Attr == "library" {

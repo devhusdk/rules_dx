@@ -69,8 +69,64 @@ codegen_shard_argv_test(
 )
 
 flatbuffers_rust_library(
+    name = "base_rs",
+    library = "//flatbuffers/tests/fixtures/base",
+)
+
+flatbuffers_rust_library(
     name = "shapes_rs",
     library = "//flatbuffers/tests/fixtures/api",
+    deps = [":base_rs"],
+)
+
+flatbuffers_library(
+    name = "points",
+    visibility = ["//flatbuffers/tests/fixtures/track:__pkg__"],
+    deps = ["//flatbuffers/tests/fixtures/base"],
+)
+
+flatbuffers_rust_library(
+    name = "points_rs",
+    library = ":points",
+    deps = [":base_rs"],
+)
+
+flatbuffers_rust_library(
+    name = "track_rs",
+    library = "//flatbuffers/tests/fixtures/track",
+    deps = [":points_rs"],
+)
+
+flatbuffers_rust_library(
+    name = "chain_a_rs",
+    library = ":chain_a",
+)
+
+flatbuffers_library(
+    name = "chain_bc",
+    srcs = [
+        "fixtures/chain/b.fbs",
+        "fixtures/chain/c.fbs",
+    ],
+    deps = [":chain_a"],
+)
+
+flatbuffers_rust_library(
+    name = "chain_rs",
+    library = ":chain_bc",
+    deps = [":chain_a_rs"],
+)
+
+flatbuffers_rust_library(
+    name = "shapes_rs_nodep",
+    library = "//flatbuffers/tests/fixtures/api",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "rust_missing_crate_dep_test",
+    expected_failure_substring = "has no flatbuffers_rust_library in deps",
+    target = ":shapes_rs_nodep_generated",
 )
 
 codegen_shard_argv_test(
@@ -124,19 +180,6 @@ flatbuffers_conform_test(
     visibility = ["//flatbuffers/tests/conformance:__pkg__"],
 )
 
-flatbuffers_rust_library(
-    name = "no_root_rs",
-    library = "//flatbuffers/tests/fixtures/multi",
-    tags = ["manual"],
-)
-
-flatbuffers_rust_library(
-    name = "foreign_root_rs",
-    library = "//flatbuffers/tests/fixtures/api",
-    root = "//flatbuffers/tests/fixtures/base:common.fbs",
-    tags = ["manual"],
-)
-
 flatbuffers_conform(
     name = "foreign_root_conform_conform",
     testonly = True,
@@ -164,18 +207,6 @@ failure_test(
     name = "conform_multi_baseline_test",
     expected_failure_substring = "root is required because",
     target = ":multi_baseline_conform_conform",
-)
-
-failure_test(
-    name = "rust_missing_root_test",
-    expected_failure_substring = "root is required because",
-    target = ":no_root_rs_generated",
-)
-
-failure_test(
-    name = "rust_foreign_root_test",
-    expected_failure_substring = "is not owned by",
-    target = ":foreign_root_rs_generated",
 )
 
 flatbuffers_rust_library(
@@ -262,6 +293,7 @@ rust_test(
     srcs = ["rs_roundtrip_test.rs"],
     visibility = ["//flatbuffers/tests/conformance:__pkg__"],
     deps = [
+        ":base_rs",
         ":shapes_rs",
         "//flatbuffers:runtime_rust",
     ],
@@ -291,6 +323,19 @@ rust_test(
     srcs = ["conform_schema_paths_test.rs"],
     data = [":conform_added_field_test_conform"],
     env = {"CONFORM_DIR": "$(rootpath :conform_added_field_test_conform)"},
+)
+
+rust_test(
+    name = "rust_shared_types_test",
+    srcs = ["rs_shared_types_test.rs"],
+    deps = [
+        ":base_rs",
+        ":chain_a_rs",
+        ":chain_rs",
+        ":shapes_rs",
+        ":track_rs",
+        "//flatbuffers:runtime_rust",
+    ],
 )
 
 module_srcs(

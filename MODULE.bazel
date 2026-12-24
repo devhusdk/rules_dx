@@ -4007,7 +4007,10 @@ _fixture_repo(
 dx_pins.archive(
     name = "dx_flatbuffers",
     license = "Apache-2.0",
-    patches = ["//patches/flatbuffers:include_root.patch"],
+    patches = [
+        "//patches/flatbuffers:include_root.patch",
+        "//patches/flatbuffers:rust_extern_module.patch",
+    ],
     pins = "//flatbuffers:pins.json",
 )
 dx_pins.archive(

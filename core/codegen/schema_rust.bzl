@@ -82,8 +82,8 @@ def schema_rust_crate_info(ctx, modules, reexported = []):
         schemas = schemas | {path: root for path in modules},
     )
 
-def schema_rust_library(srcs_rule, runtime, name, library, crate_name, deps, codegen_path, kwargs, srcs_attrs = {}):
-    """Declares NAME_generated, the crate sources srcs_rule generates from library with srcs_attrs, and the rust_library compiling them against runtime and deps, the Rust libraries of the deps of library."""
+def schema_rust_library(srcs_rule, runtime, name, library, crate_name, deps, codegen_path, kwargs):
+    """Declares NAME_generated, the crate sources srcs_rule generates from library, and the rust_library compiling them against runtime and deps, the Rust libraries of the deps of library."""
     generated = name + "_generated"
     crate = (crate_name or name).replace("-", "_")
     srcs_rule(
@@ -95,7 +95,6 @@ def schema_rust_library(srcs_rule, runtime, name, library, crate_name, deps, cod
         tags = kwargs.get("tags"),
         testonly = kwargs.get("testonly"),
         visibility = kwargs.get("visibility"),
-        **srcs_attrs
     )
     rust_library(**({
         "crate_name": crate,

@@ -28,7 +28,7 @@ func NewLanguage() language.Language {
 		Defs:        "avro:defs.bzl",
 		Exts:        SupportedExts,
 		StdPrefix:   "",
-		Bindings:    common.IDLBindings("avro", false, false),
+		Bindings:    common.IDLBindings("avro", false),
 		AbsoluteDep: false,
 	}, ParseImports, "add an avro_library that owns that file or an exact # gazelle:resolve avro mapping")
 }

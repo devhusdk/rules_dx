@@ -91,7 +91,6 @@
       "sources/spotbugs",
       "sources/tree_sitter",
       "sources/tree_sitter_pkl",
-      "sources/write_good",
       "tools/actionlint",
       "tools/ast_grep",
       "tools/bicep",

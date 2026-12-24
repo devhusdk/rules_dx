@@ -389,6 +389,7 @@ pub(super) fn rules() -> Rules<'static> {
         fixes_advisory: &|_| false,
         max_prs: 5,
         patches: PatchDrops::default(),
+        report: &|_| {},
     }
 }
 

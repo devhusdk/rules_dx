@@ -19,7 +19,7 @@ def _root_files(config):
     return CLIPPY_FILES if config.kind == "flags" else config_candidates(config)
 
 def _override(tool):
-    if not tool.config.ext:
+    if not tool.config.ext or tool.config.base_files:
         return []
     return [root_name(tool)] if tool.config.extend_base else config_candidates(tool.config)[:1]
 

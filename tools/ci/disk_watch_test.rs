@@ -227,6 +227,78 @@ mod tests {
     }
 
     #[test]
+    fn stops_the_command_when_memory_and_swap_stay_exhausted() {
+        for (available_kb, swap_kb, stopped) in [
+            (471_040, 0, true),
+            (471_040, 1_048_576, false),
+            (1_035_264, 0, false),
+        ] {
+            let dir = dx_test_scratch::tempdir("disk-watch-exhausted");
+            let meminfo = dir.path().join("meminfo");
+            fs::write(
+                &meminfo,
+                format!("MemAvailable: {available_kb} kB\nSwapFree: {swap_kb} kB\n"),
+            )
+            .expect("write meminfo");
+            let meminfo = meminfo.display().to_string();
+            let done = watch_two_polls(dir.path(), &[("DX_DISK_WATCH_MEMINFO", &meminfo)]);
+            let out = text(&done);
+            assert_eq!(done.status.code() != Some(0), stopped, "{out}");
+            assert_eq!(
+                out.contains("::error::less than 640 MB of memory and no swap left"),
+                stopped,
+                "{out}"
+            );
+            assert!(out.contains(": end, exit "), "{out}");
+        }
+    }
+
+    #[test]
+    fn one_exhausted_poll_does_not_stop_the_command() {
+        let dir = dx_test_scratch::tempdir("disk-watch-dip");
+        let meminfo = dir.path().join("meminfo");
+        fs::write(&meminfo, "MemAvailable: 471040 kB\nSwapFree: 0 kB\n").expect("write meminfo");
+        let (_ticks, mut tick) = named_pipe(&dir.path().join("tick"));
+        let (acks, ack) = named_pipe(&dir.path().join("ack"));
+        let polled = dir.path().join("polled");
+        let done = thread::scope(|scope| {
+            let _recover = scope.spawn(|| {
+                let mut polls = BufReader::new(acks).lines();
+                for available in ["4194304", "471040", "4194304"] {
+                    tick.write_all(b"tick\n").expect("tick");
+                    if polls.next().is_none() {
+                        return;
+                    }
+                    fs::write(
+                        &meminfo,
+                        format!("MemAvailable: {available} kB\nSwapFree: 0 kB\n"),
+                    )
+                    .expect("write meminfo");
+                }
+                fs::write(&polled, "").expect("end the command");
+            });
+            let done = watch(
+                &roots(dir.path()),
+                &[
+                    ("DX_DISK_WATCH_TICKS", &dir.path().display().to_string()),
+                    ("DX_DISK_WATCH_FLOOR_GB", "0"),
+                    ("DX_DISK_WATCH_MEMINFO", &meminfo.display().to_string()),
+                ],
+                &[
+                    &probe(),
+                    "--sleep-ms=600000",
+                    &format!("--gate={}", polled.display()),
+                ],
+            );
+            drop(ack);
+            done
+        });
+        let out = text(&done);
+        assert_eq!(done.status.code(), Some(0), "{out}");
+        assert!(!out.contains("::error::"), "{out}");
+    }
+
+    #[test]
     fn reports_again_while_the_command_runs() {
         let dir = dx_test_scratch::tempdir("disk-watch-every");
         let done = watch_two_polls(dir.path(), &[("DX_DISK_WATCH_SECONDS", "0")]);

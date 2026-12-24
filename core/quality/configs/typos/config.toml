@@ -6,7 +6,7 @@ extend-ignore-re = [
   '-Wwarning\b',
   '-Wwarnings-deprecations\b',
   '-passin\b',
-  '-seh-gcc-',
+  "-seh-gcc-",
   '/Fo\b',
   '\.cmo\b',
   '\.intoto\.jsonl\b',
@@ -16,7 +16,7 @@ extend-ignore-re = [
   '\bscalar-leafs\b',
   '\bzig\.squirl\.dev\b',
   '_thr(?:\b|_(?:debug|p))',
-  '`Varifier`',
+  "`Varifier`",
   'caf(?:\\+[ux]|%C3|&#)',
 ]
 

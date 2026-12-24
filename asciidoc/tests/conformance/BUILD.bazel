@@ -10,13 +10,11 @@ package(
 asciidoc_library(
     name = "conformance",
     srcs = ["clean.adoc"],
-    aspect_hints = ["//core/quality:corpus_vale_config"],
 )
 
 asciidoc_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.adoc"],
-    aspect_hints = ["//core/quality:corpus_vale_config"],
     tags = ["manual"],
 )
 

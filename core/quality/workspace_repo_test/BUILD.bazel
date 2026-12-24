@@ -28,6 +28,10 @@ _SOURCES = [
     "//core/quality/configs/biome:config.json",
     "//core/quality/configs/eslint:config.mjs",
     "//core/quality/configs/ruff:config.toml",
+    "//core/quality/configs/vale:styles/.vale-config/base.ini",
+    "//core/quality/configs/vale:styles/Dx/Filler.yml",
+    "//core/quality/configs/vale:styles/Dx/Markers.yml",
+    "//core/quality/configs/vale:styles/Dx/Placeholders.yml",
     "//core/quality/private:native_config_impl.bzl",
     "//javascript/private/quality/bin:eslint_packages.json",
 ]

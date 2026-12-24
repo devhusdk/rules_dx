@@ -56,9 +56,13 @@ pub(super) fn root_names(workspace: &Path) -> Result<BTreeSet<String>, DxError> 
         .map_err(io::Error::from)
         .map_err(|error| DxError::from_io(error.to_string(), &error))?;
     let made = made_by_dx(workspace)?;
+    let below = dx_generate::root_config_names()
+        .filter(|name| name.contains('/') && workspace.join(name).is_file())
+        .map(str::to_owned);
     Ok(paths
         .iter()
         .filter_map(|path| Some(path.file_name()?.to_string_lossy().into_owned()))
+        .chain(below)
         .filter(|name| !made.contains(name.as_str()))
         .collect())
 }
@@ -209,6 +213,11 @@ fn override_tool(workspace: &Path, tool: &str) -> Result<String, DxError> {
                 "dx reads no root config file for {tool}, so a copy of its base would have no effect"
             ))
         })?;
+    if config.shipped.len() > 1 {
+        return Err(DxError::usage(format!(
+            "the base of {tool} is more than one file, so one root file cannot replace it; edit {name} instead"
+        )));
+    }
     if let Some(root) = dx_generate::root_file(config, &root_names(workspace)?) {
         return Err(root_exists(root));
     }
@@ -641,16 +650,18 @@ mod tests {
     }
 
     #[test]
-    fn override_refuses_a_tool_without_a_root_file_dx_reads() {
+    fn override_refuses_a_tool_that_a_copy_of_its_base_cannot_serve() {
         let scratch = workspace(FILES);
         let before = root_names(scratch.path()).expect("names");
-        for tool in ["ast_grep", "pydoclint", "tsc"] {
+        for (tool, reason) in [
+            ("ast_grep", "dx reads no root config file for ast_grep"),
+            ("pydoclint", "dx reads no root config file for pydoclint"),
+            ("tsc", "dx reads no root config file for tsc"),
+            ("vale", "edit .vale.ini instead"),
+        ] {
             let (code, message) = run_err(scratch.path(), &["config", "override", tool]);
             assert_eq!(code, 2i32, "{message}");
-            assert!(
-                message.contains(&format!("dx reads no root config file for {tool}")),
-                "{message}"
-            );
+            assert!(message.contains(reason), "{message}");
         }
         assert_eq!(root_names(scratch.path()), Ok(before));
     }

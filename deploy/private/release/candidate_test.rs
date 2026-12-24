@@ -260,8 +260,8 @@ local_path_override(\n    module_name = \"rules_dx\",\n    path = \"../..\",\n)\
         dx_testing::write(&consumer.join("tool.py"), "print(1)\n");
         let configs = fixture.repo.join("core/quality/configs");
         for config in dx_generate::tools_gen::TOOL_CONFIGS {
-            if !config.shipped.is_empty() {
-                dx_testing::write(&configs.join(config.shipped), "");
+            for entry in config.shipped {
+                dx_testing::write(&configs.join(entry.1), "");
             }
         }
         for (path, data) in extra {

@@ -152,6 +152,16 @@ mod tests {
     }
 
     #[test]
+    fn the_adapter_drops_the_library_own_jars_from_the_classpath() {
+        let driver = Driver::new("kotlin-own", "DX_DOKKA_EXTRACT");
+        let manifest = driver.manifest(&[dx_testing::env_file("DX_SHAPE_KT")]);
+        let (code, stderr) =
+            driver.run_owning(&manifest, &driver.classpath(&["own.jar"]), &["own.jar"]);
+        assert_eq!(code, 0i32, "{stderr}");
+        assert!(driver.out().exists());
+    }
+
+    #[test]
     fn the_adapter_fails_on_a_missing_source_or_a_missing_jar_of_another_library() {
         let driver = Driver::new("kotlin-missing", "DX_DOKKA_EXTRACT");
         let nope = driver.dir().join("Nope.kt");

@@ -175,6 +175,16 @@ mod tests {
     }
 
     #[test]
+    fn the_adapter_drops_the_library_own_jars_from_the_classpath() {
+        let driver = Driver::new("scala-own", "DX_SCALADOC_EXTRACT");
+        let manifest = driver.manifest(&[dx_testing::env_file("DX_SHAPE_SCALA")]);
+        let (code, stderr) =
+            driver.run_owning(&manifest, &driver.classpath(&["own.jar"]), &["own.jar"]);
+        assert_eq!(code, 0i32, "{stderr}");
+        assert!(driver.out().exists());
+    }
+
+    #[test]
     fn the_adapter_fails_on_a_missing_source_or_a_missing_jar_of_another_library() {
         let driver = Driver::new("scala-missing", "DX_SCALADOC_EXTRACT");
         let nope = driver.dir().join("Nope.scala");

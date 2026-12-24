@@ -505,6 +505,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/generate:dx_shipped_configs",
         "//cli/generate:dx_tool_configs",
         "//cli/path:dx_path",
         "//cli/rc:dx_rc",

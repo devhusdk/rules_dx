@@ -34,7 +34,10 @@ rust_library(
     compile_data = ["//core/quality/configs:files"],
     crate_name = "dx_shipped_configs",
     crate_root = ":shipped_configs_gen",
-    visibility = VIS_CLI + ["//tools/testing:__pkg__"],
+    visibility = VIS_CLI + [
+        "//tools/ci:__pkg__",
+        "//tools/testing:__pkg__",
+    ],
 )
 
 rust_library(

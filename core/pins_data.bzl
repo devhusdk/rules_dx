@@ -1893,12 +1893,12 @@ ARCHIVES = {
         "version": "366f16ba04e0f6560b319b85db17132a273223f1",
     },
     "rules_haskell": {
-        "sha256": "1f4d99b9291952d84d2e1a8e5f5f07d84a0d99a1825f8b999609804e66e44da3",
-        "strip_prefix": "rules_haskell-ad02a18874275effa00617000354fe58f9fb5ebe",
+        "sha256": "44b6573f55008fd20813e41f462799e8cb9ba094efec1124c8b64c2474b8ca91",
+        "strip_prefix": "rules_haskell-4a7c826a71e62169504426aece2486c47363430b",
         "urls": [
-            "https://github.com/tweag/rules_haskell/archive/ad02a18874275effa00617000354fe58f9fb5ebe.tar.gz",
+            "https://github.com/tweag/rules_haskell/archive/4a7c826a71e62169504426aece2486c47363430b.tar.gz",
         ],
-        "version": "ad02a18874275effa00617000354fe58f9fb5ebe",
+        "version": "4a7c826a71e62169504426aece2486c47363430b",
     },
     "rules_julia": {
         "sha256": "791f7b6f3368922d24fbda3de268655e9bc102f3d91fb9dbc5992984bf92c73b",

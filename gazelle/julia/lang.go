@@ -115,7 +115,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return fail("%v", err)
 	}
 	if project.Name == "" {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
+		lost := common.LostEntry(args, kinds, func(file string) bool { return IsSrc(file) || IsTestSrc(file) }, "data")
+		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, func(r *rule.Rule) bool {
+			return lost(r) && (r.Attr("data") == nil || common.SameExpr(r.Attr("data"), rule.ExprFromValue([]string{ProjectFile})))
+		})
 	}
 	srcs, err := listSources(args, SrcDir)
 	if err != nil {

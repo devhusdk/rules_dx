@@ -137,8 +137,8 @@ func (e *Entries) editedAttrs(r *rule.Rule, generated func(attr string, value bu
 func (e *Entries) Unedited(r *rule.Rule, written ...string) bool {
 	return !e.editedAttrs(r, func(attr string, value build.Expr) bool {
 		return slices.Contains(written, attr) ||
-			attr == "size" && slices.Equal(ListedStrings(value), []string{"small"}) ||
-			attr == "visibility" && slices.Equal(ListedStrings(value), []string{"//visibility:public"})
+			attr == "size" && SameExpr(value, rule.ExprFromValue("small")) ||
+			attr == "visibility" && SameExpr(value, rule.ExprFromValue([]string{"//visibility:public"}))
 	})
 }
 

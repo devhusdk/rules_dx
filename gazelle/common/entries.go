@@ -254,7 +254,7 @@ func (e *Entries) Gone(file string) bool {
 func SameAttrs(file *rule.File, existing, want *rule.Rule) bool {
 	keys := existing.AttrKeys()
 	return !Commented(file, existing) && len(keys) == len(want.AttrKeys()) && !slices.ContainsFunc(keys, func(key string) bool {
-		return key != "name" && (KeptAttr(existing, key) || !sameExpr(existing.Attr(key), want.Attr(key)))
+		return key != "name" && (KeptAttr(existing, key) || !SameExpr(existing.Attr(key), want.Attr(key)))
 	})
 }
 
@@ -283,10 +283,10 @@ func Commented(file *rule.File, r *rule.Rule) bool {
 	return found
 }
 
-func sameExpr(a, b build.Expr) bool {
+func SameExpr(a, b build.Expr) bool {
 	if list, ok := a.(*build.ListExpr); ok {
 		other, otherOK := b.(*build.ListExpr)
-		return otherOK && slices.EqualFunc(list.List, other.List, sameExpr)
+		return otherOK && slices.EqualFunc(list.List, other.List, SameExpr)
 	}
 	return !rule.ShouldKeep(a) && build.FormatString(a) == build.FormatString(b)
 }

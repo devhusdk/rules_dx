@@ -691,6 +691,11 @@ erlang_erlc_opts`,
 			},
 		},
 		{
+			name: "a changed test outlives its file", lang: "zig",
+			build: "zig_test(\n    name = \"demo_test\",\n    size = \"large\",\n    main = \"demo_test.zig\",\n)\n",
+			steps: []fixture.Step{{Want: files{"demo_test": "zig_test"}}},
+		},
+		{
 			name: "a binary goes with its files", lang: "go",
 			steps: []fixture.Step{
 				{Write: files{"main.go": "package main\n\nfunc main() {}\n"}, Want: files{"demo": "go_binary"}},
@@ -771,9 +776,14 @@ erlang_erlc_opts`,
 		{
 			name: "a package goes with Project.toml and its sources", lang: "julia",
 			steps: []fixture.Step{
-				{Write: files{"Project.toml": "name = \"Demo\"\n", "src/Demo.jl": "module Demo\nend\n"}, Want: files{"Demo": "julia_library"}},
-				{Write: files{"Project.toml": "[deps]\n"}, Remove: []string{"src/Demo.jl"}, Want: files{"Demo": ""}},
+				{Write: files{"Project.toml": "name = \"Demo\"\n", "src/Demo.jl": "module Demo\nend\n", "test/runtests.jl": "using Demo\n"}, Want: files{"Demo": "julia_library", "Demo_test": "julia_test"}},
+				{Write: files{"Project.toml": "[deps]\n"}, Remove: []string{"src/Demo.jl", "test/runtests.jl"}, Want: files{"Demo": "", "Demo_test": ""}},
 			},
+		},
+		{
+			name: "changed package rules outlive their sources", lang: "julia",
+			build: "julia_library(\n    name = \"Demo\",\n    srcs = [\"src/Demo.jl\"],\n    data = [\n        \"Project.toml\",\n        \"table.csv\",\n    ],\n)\n\njulia_test(\n    name = \"Demo_test\",\n    size = \"large\",\n    srcs = [\"test/runtests.jl\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"Project.toml": "[deps]\n"}, Want: files{"Demo": "julia_library", "Demo_test": "julia_test"}}},
 		},
 		{
 			name: "the npm links go with package.json and the lock file", lang: "javascript",

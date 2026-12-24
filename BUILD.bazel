@@ -215,6 +215,7 @@ module_srcs(
     srcs = [
         ".bazelversion",
         ".npmrc",
+        ".vale.ini",
         "BUILD.bazel",
         "Cargo.lock",
         "Cargo.toml",

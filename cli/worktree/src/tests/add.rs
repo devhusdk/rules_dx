@@ -1161,7 +1161,7 @@ fn a_new_slot_gets_user_bazelrc_after_its_slot_settings_without_its_output_base(
     let stale = "# dx: worktree slot settings begin\nstartup --max_idle_secs=7\n# dx: worktree slot settings end\n";
     for main_rc in [MAIN_BAZELRC.to_owned(), format!("{stale}{MAIN_BAZELRC}")] {
         let fixture = Fixture::new();
-        include_user_bazelrc(&fixture);
+        ignore_user_bazelrc(&fixture);
         fs::write(fixture.main.join("user.bazelrc"), &main_rc).expect("bazelrc");
         let pool = fixture.pool();
         let host = FakeHost::new();
@@ -1183,7 +1183,7 @@ fn a_new_slot_gets_user_bazelrc_after_its_slot_settings_without_its_output_base(
 #[test]
 fn a_reused_slot_gets_user_bazelrc_back_after_its_clean() {
     let fixture = Fixture::new();
-    include_user_bazelrc(&fixture);
+    ignore_user_bazelrc(&fixture);
     fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
     let pool = fixture.pool();
     let host = FakeHost::new();
@@ -1221,7 +1221,7 @@ fn adding_a_held_branch_again_rewrites_its_slot_settings_and_keeps_the_user_line
         (Some(unclosed.clone()), Err(unclosed)),
     ] {
         let fixture = Fixture::new();
-        include_user_bazelrc(&fixture);
+        ignore_user_bazelrc(&fixture);
         fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
         let pool = fixture.pool();
         let host = FakeHost::new();
@@ -1254,7 +1254,7 @@ fn adding_a_held_branch_again_rewrites_its_slot_settings_and_keeps_the_user_line
 fn an_unclosed_slot_settings_block_fails_add_and_keeps_the_slot() {
     let unclosed = format!("# dx: worktree slot settings begin\n{MAIN_BAZELRC}");
     let fixture = Fixture::new();
-    include_user_bazelrc(&fixture);
+    ignore_user_bazelrc(&fixture);
     fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
     let pool = fixture.pool();
     let host = FakeHost::new();
@@ -1334,7 +1334,7 @@ fn an_add_that_cannot_copy_the_included_files_leaves_the_branch_as_it_was() {
 
 #[test]
 fn a_main_checkout_without_user_bazelrc_gives_a_slot_only_its_slot_settings() {
-    for (included, settings, want) in [
+    for (ignored, settings, want) in [
         (
             true,
             vec![SLOT_RC_LINE.to_owned()],
@@ -1344,8 +1344,8 @@ fn a_main_checkout_without_user_bazelrc_gives_a_slot_only_its_slot_settings() {
         (false, vec![SLOT_RC_LINE.to_owned()], None),
     ] {
         let fixture = Fixture::new();
-        if included {
-            include_user_bazelrc(&fixture);
+        if ignored {
+            ignore_user_bazelrc(&fixture);
         } else {
             include_files(&fixture, ".env\n");
         }
@@ -1355,14 +1355,29 @@ fn a_main_checkout_without_user_bazelrc_gives_a_slot_only_its_slot_settings() {
         let me = who("s1", 10);
         let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
         let copy = added.path.join("user.bazelrc");
-        assert_eq!(fs::read_to_string(&copy).ok(), want, "included: {included}");
+        assert_eq!(fs::read_to_string(&copy).ok(), want, "ignored: {ignored}");
         let _unused = ops::release(&pool, &host, &me, &added.path, true).expect("release");
         assert_eq!(
             keep(&host, &pool.main, &added.path),
             None,
-            "included: {included}"
+            "ignored: {ignored}"
         );
     }
+}
+
+#[test]
+fn a_slot_that_does_not_ignore_user_bazelrc_gets_no_copy() {
+    let fixture = Fixture::new();
+    include_files(&fixture, ".env\n");
+    fs::write(fixture.main.join(".env"), "A=1\n").expect("env");
+    fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    let me = who("s1", 10);
+    let added = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    let _again = ops::add(&pool, &host, &me, &existing("feature/a")).expect("add again");
+    assert!(added.path.join(".env").is_file());
+    assert!(!added.path.join("user.bazelrc").exists());
 }
 
 #[test]
@@ -1535,7 +1550,7 @@ fn the_files_dx_renders_do_not_keep_a_slot() {
 
 fn assert_reuse_keeps(cases: [Leftover; 3]) {
     let fixture = Fixture::new();
-    include_user_bazelrc(&fixture);
+    ignore_user_bazelrc(&fixture);
     ignore_dx_local(&fixture);
     let pool = fixture.pool();
     let host = FakeHost::new();
@@ -1833,7 +1848,7 @@ mod unix {
     fn a_failed_add_keeps_a_branch_that_a_hook_committed_to() {
         use std::os::unix::fs::PermissionsExt as _;
         let fixture = Fixture::new();
-        include_user_bazelrc(&fixture);
+        ignore_user_bazelrc(&fixture);
         let pool = fixture.pool();
         let host = FakeHost::new();
         let me = who("s1", 10);
@@ -1865,7 +1880,7 @@ mod unix {
     #[test]
     fn reuse_keeps_a_slot_whose_include_copy_links_to_an_endless_file() {
         let fixture = Fixture::new();
-        include_user_bazelrc(&fixture);
+        ignore_user_bazelrc(&fixture);
         fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
         let pool = fixture.pool();
         let host = FakeHost::new();
@@ -1903,7 +1918,7 @@ mod unix {
     #[test]
     fn add_copies_user_bazelrc_only_from_a_bounded_regular_file() {
         let fixture = Fixture::new();
-        include_user_bazelrc(&fixture);
+        ignore_user_bazelrc(&fixture);
         let pool = fixture.pool();
         let host = FakeHost::new();
         let me = who("s1", 10);

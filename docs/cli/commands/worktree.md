@@ -267,8 +267,11 @@ do not count, and for `add` the shells that started it do not either.
 
 ## Files copied into a slot
 
-`add` copies the files that `.worktreeinclude` in the main checkout matches. It follows links, and skips
-a `user.bazelrc` that is not a regular file.
+`add` copies `user.bazelrc` from the main checkout, and the files that Git ignores and an optional
+`.worktreeinclude` there matches. It follows links, and skips a `user.bazelrc` that is not a regular file.
+
+`user.bazelrc` can hold a key, so `add` writes it only when Git ignores it in the slot. Without that line in
+`.gitignore`, the slot gets neither the copy nor the settings below.
 
 `add` also writes the slot's Bazel settings into the slot's `user.bazelrc`, between two
 `# dx: worktree slot settings` lines, so plain `bazel` runs with the same settings as `dx`: the server's idle

@@ -85,11 +85,10 @@ impl Slot {
         assert!(text.ends_with("# mine\n"), "{name}: {text}");
     }
 
-    fn save_while_add_makes_bazelrc(&self, before: fn(&Path), takes: fn(&Path) -> bool) {
+    fn save_before_add_makes_bazelrc(&self) {
         let file = self.path.join("user.bazelrc");
         fs::write(&file, "# mine\n").expect("save");
-        before(&file);
-        let wrote = ops::write_only_slot_settings(&self.host, &self.path, &|| takes(&file));
+        let wrote = ops::write_only_slot_settings(&self.host, &self.path);
         let text = fs::read_to_string(&file).expect("read");
         assert_eq!((wrote.expect("write"), text.as_str()), (None, "# mine\n"));
     }
@@ -277,7 +276,7 @@ fn release_names_each_file_a_person_made_or_changed() {
 
 #[test]
 fn release_names_a_file_edited_while_add_ran() {
-    let cases: [(&str, &str, Arrange); 9] = [
+    let cases: [(&str, &str, Arrange); 8] = [
         ("before add first copies it", ".env", |slot| {
             slot.save_before_first_copy(".env");
         }),
@@ -293,21 +292,8 @@ fn release_names_a_file_edited_while_add_ran() {
             },
         ),
         ("just before add makes the file", "user.bazelrc", |slot| {
-            slot.save_while_add_makes_bazelrc(|_| {}, |_| true);
+            slot.save_before_add_makes_bazelrc();
         }),
-        (
-            "while add asks git about the file",
-            "user.bazelrc",
-            |slot| {
-                slot.save_while_add_makes_bazelrc(
-                    |file| fs::remove_file(file).expect("slot"),
-                    |file| {
-                        append(file, "# mine\n");
-                        true
-                    },
-                );
-            },
-        ),
         ("while add makes the file", "user.bazelrc", |slot| {
             fs::remove_file(slot.path.join("user.bazelrc")).expect("slot");
             slot.edit_during_add("user.bazelrc");

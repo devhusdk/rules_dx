@@ -1,14 +1,13 @@
 use dx_atomic_fs::path_io::if_exists;
 use dx_error::{DxError, Location};
 use dx_lockfiles::uv;
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::{Ctx, Plugin, link};
 use std::fs;
 
 const SITE_PACKAGES: &str = "site-packages";
-const OUTPUT_GROUP: &str = "install_dir";
+const INSTALL_DIRS: &str = "install_dirs";
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "python",
@@ -44,18 +43,18 @@ fn write(ctx: &Ctx<'_>) -> Result<(), DxError> {
 }
 
 fn write_site_packages(ctx: &Ctx<'_>) -> Result<(), DxError> {
-    let labels = locked_labels(&ctx.workspace.join(lock_name()))?;
+    let locked = locks_packages(&ctx.workspace.join(lock_name()))?;
     let target = ctx.dir.join(SITE_PACKAGES);
     dx_atomic_fs::discard_dir(&target);
     fs::create_dir_all(&target).map_err(|error| {
         DxError::from_io(format!("creating {}: {error}", target.display()), &error)
     })?;
-    if labels.is_empty() {
+    if !locked {
         return Ok(());
     }
     let installs = ctx
         .runner
-        .build_group(&labels, OUTPUT_GROUP)
+        .build_label(&format!("@{}//:{INSTALL_DIRS}", hub_name()))
         .map_err(|error| DxError::infra(format!("building the locked Python packages: {error}")))?;
     for install in installs {
         for site in site_packages_dirs(&install) {
@@ -66,7 +65,7 @@ fn write_site_packages(ctx: &Ctx<'_>) -> Result<(), DxError> {
     Ok(())
 }
 
-fn locked_labels(lock: &Path) -> Result<Vec<String>, DxError> {
+fn locks_packages(lock: &Path) -> Result<bool, DxError> {
     let text = if_exists(fs::read_to_string(lock))
         .map_err(|error| DxError::from_io(format!("reading {}: {error}", lock.display()), &error))?
         .unwrap_or_default();
@@ -74,23 +73,14 @@ fn locked_labels(lock: &Path) -> Result<Vec<String>, DxError> {
         DxError::failure(format!("{}: {detail}", lock.display()))
             .with_location(Some(Location::new(lock_name()).with_line(line)))
     };
-    let packages = if text.is_empty() {
-        Vec::new()
-    } else {
-        uv::lock(&text)
-            .map_err(|error| failed(error.to_string(), error.line()))?
-            .packages
-    };
-    let names: BTreeSet<String> = packages
+    if text.is_empty() {
+        return Ok(false);
+    }
+    Ok(uv::lock(&text)
+        .map_err(|error| failed(error.to_string(), error.line()))?
+        .packages
         .iter()
-        .filter(|package| package.source.source_tree().is_none())
-        .map(|package| package.name.replace('-', "_"))
-        .collect();
-    let hub = hub_name();
-    Ok(names
-        .into_iter()
-        .map(|package| format!("@{hub}//{package}"))
-        .collect())
+        .any(|package| package.source.source_tree().is_none()))
 }
 
 fn site_packages_dirs(install: &Path) -> Vec<PathBuf> {
@@ -122,22 +112,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn locked_labels_skip_the_workspace_projects() {
+    fn a_lock_of_only_workspace_projects_has_no_packages_to_link() {
         let scratch = dx_test_scratch::tempdir("dx-ide-lock-");
         let lock = scratch.path().join(lock_name());
+        let projects = "version = 1\n\n[[package]]\nname = \"app\"\nversion = \"0.1\"\nsource = { editable = \".\" }\n\n[[package]]\nname = \"lib\"\nversion = \"0.1\"\nsource = { virtual = \"libs/lib\" }\n";
+        fs::write(&lock, projects).expect("lock");
+        assert!(!locks_packages(&lock).expect("projects"));
         fs::write(
             &lock,
-            "version = 1\n\n[[package]]\nname = \"app\"\nversion = \"0.1\"\nsource = { editable = \".\" }\n\n[[package]]\nname = \"Typing-Extensions\"\nversion = \"4\"\nsource = { registry = \"https://pypi.org/simple\" }\n\n[[package]]\nname = \"requests\"\nversion = \"2\"\nsource = { registry = \"https://mirror.example/pypi-virtual/simple\" }\n\n[[package]]\nname = \"lib\"\nversion = \"0.1\"\nsource = { virtual = \"libs/lib\" }\n",
+            format!("{projects}\n[[package]]\nname = \"requests\"\nversion = \"2\"\nsource = {{ registry = \"https://mirror.example/pypi-virtual/simple\" }}\n"),
         )
         .expect("lock");
-        let hub = hub_name();
-        assert_eq!(
-            locked_labels(&lock).expect("labels"),
-            [
-                format!("@{hub}//requests"),
-                format!("@{hub}//typing_extensions")
-            ]
-        );
+        assert!(locks_packages(&lock).expect("requests"));
         scratch.close().expect("cleanup");
     }
 
@@ -145,12 +131,12 @@ mod tests {
     fn a_lock_it_cannot_read_is_an_error_and_an_absent_one_is_not() {
         let scratch = dx_test_scratch::tempdir("dx-ide-lock-");
         let lock = scratch.path().join(lock_name());
-        assert_eq!(locked_labels(&lock).expect("absent"), Vec::<String>::new());
+        assert!(!locks_packages(&lock).expect("absent"));
         fs::write(&lock, b"[[package]]\nname = \"\xff\"\n").expect("lock");
-        let message = locked_labels(&lock).unwrap_err().message().to_owned();
+        let message = locks_packages(&lock).unwrap_err().message().to_owned();
         assert!(message.contains(lock_name()), "{message}");
         fs::write(&lock, "version = 1\n[[package]]\nname = \"a\"\n").expect("lock");
-        let broken = locked_labels(&lock).unwrap_err();
+        let broken = locks_packages(&lock).unwrap_err();
         assert!(broken.message().contains(lock_name()), "{broken:?}");
         assert_eq!(
             broken.location().map(|place| (place.file(), place.line())),

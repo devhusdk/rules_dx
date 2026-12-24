@@ -104,7 +104,7 @@ impl Plugin {
 pub trait Runner {
     fn aquery(&self, expr: &str) -> Result<String, DxError>;
     fn build(&self, labels: &[String]) -> Result<Vec<PathBuf>, DxError>;
-    fn build_group(&self, labels: &[String], group: &str) -> Result<Vec<PathBuf>, DxError>;
+    fn build_label(&self, label: &str) -> Result<Vec<PathBuf>, DxError>;
     fn execution_root(&self) -> Result<PathBuf, DxError>;
 }
 
@@ -346,7 +346,7 @@ mod tests {
             ])
         }
 
-        fn build_group(&self, _labels: &[String], _group: &str) -> Result<Vec<PathBuf>, DxError> {
+        fn build_label(&self, _label: &str) -> Result<Vec<PathBuf>, DxError> {
             Ok(self.groups.clone())
         }
 
@@ -370,7 +370,7 @@ mod tests {
             Ok(self.files.clone())
         }
 
-        fn build_group(&self, _labels: &[String], _group: &str) -> Result<Vec<PathBuf>, DxError> {
+        fn build_label(&self, _label: &str) -> Result<Vec<PathBuf>, DxError> {
             Ok(Vec::new())
         }
 

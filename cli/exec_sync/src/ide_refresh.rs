@@ -32,11 +32,9 @@ impl BazelBuild<'_> {
             .map_err(|error| DxError::infra(format!("could not build the {verb} argv: {error}")))
     }
 
-    fn build_files(&self, labels: &[String], options: &[String]) -> Result<Vec<PathBuf>, DxError> {
-        drop(self.run(&self.argv("build", options, labels)?)?);
-        let mut cquery_options = options.to_vec();
-        cquery_options.push("--output=files".to_owned());
-        let files = self.run(&self.argv("cquery", &cquery_options, labels)?)?;
+    fn build_files(&self, labels: &[String]) -> Result<Vec<PathBuf>, DxError> {
+        drop(self.run(&self.argv("build", &[], labels)?)?);
+        let files = self.run(&self.argv("cquery", &["--output=files".to_owned()], labels)?)?;
         let output_base = self.info("output_base")?;
         let execution_root = self.info("execution_root")?;
         Ok(files
@@ -92,11 +90,11 @@ impl dx_ide::Runner for BazelBuild<'_> {
             .iter()
             .map(|label| plan::rules_dx_label(label))
             .collect();
-        self.build_files(&rule_labels, &[])
+        self.build_files(&rule_labels)
     }
 
-    fn build_group(&self, labels: &[String], group: &str) -> Result<Vec<PathBuf>, DxError> {
-        self.build_files(labels, &[format!("--output_groups={group}")])
+    fn build_label(&self, label: &str) -> Result<Vec<PathBuf>, DxError> {
+        self.build_files(&[label.to_owned()])
     }
 
     fn execution_root(&self) -> Result<PathBuf, DxError> {
@@ -208,7 +206,7 @@ mod tests {
                 workspace: Path::new("/w"),
             };
             let built = ide.build(&strings(&["//ide:tool"]))?;
-            assert_eq!(ide.build_group(&strings(&["//a"]), "group")?, built);
+            assert_eq!(ide.build_label("//a")?, built);
             assert_eq!(ide.execution_root()?, Path::new("/base/execroot/_main"));
             ide.aquery("//a").map(|_| built)
         });

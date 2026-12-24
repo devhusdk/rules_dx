@@ -3202,6 +3202,7 @@ single_version_override(
         "//patches/rules_py:wheel_platform_floors.patch",
         "//patches/rules_py:stdlib_bytecode.patch",
         "//patches/rules_py:native_sdist_paths.patch",
+        "//patches/rules_py:hub_install_dirs.patch",
     ],
     version = "2.0.0-rc1",
 )

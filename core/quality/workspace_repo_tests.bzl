@@ -3,7 +3,7 @@
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load(":tools.bzl", "TOOLS")
-load(":workspace_repo.bzl", "config_candidates", "flag_tools", "folder_files", "normalized", "off_flags", "owned_folders", "owned_root", "plain_json", "referenced_paths", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
+load(":workspace_repo.bzl", "config_candidates", "flag_tools", "folder_files", "normalized", "off_flags", "owned_folders", "owned_root", "plain_json", "referenced_paths", "root_problem", "selected_tools", "tool_binding", "workspace_build", "workspace_defs")
 
 visibility(["//core/quality/tests"])
 
@@ -93,6 +93,7 @@ _COMMENTED = """// "extends": "./no.json"
 def workspace_repo_unit_tests(name):
     ids = [tool.id for tool in TOOLS]
     configs = {tool.id: config_candidates(tool.config) for tool in TOOLS}
+    biome = [tool.config for tool in TOOLS if tool.id == "biome"][0]
     starlark_test(
         name = name,
         mode = "unit",
@@ -150,6 +151,22 @@ def workspace_repo_unit_tests(name):
                 "JSON configs may hold comments and trailing commas",
                 [referenced_paths("json:extends", _COMMENTED), json.decode(plain_json(_COMMENTED))["quote"]],
                 [["./yes.json"], "a \"// b"],
+            ),
+            expect_equal(
+                "biome takes a config below the root for a second root config unless it says otherwise",
+                [
+                    root_problem(biome, path, text) != ""
+                    for path, text in [
+                        ("web/biome.json", "{}"),
+                        ("web/biome.jsonc", "{\"root\": true, /* c */}"),
+                        ("web/biome.json", "{\"extends\": [\"../biome.json\"]}"),
+                        ("web/biome.json", "{\"root\": false}"),
+                        ("web/biome.json", "{\"extends\": \"//\"}"),
+                        ("web/biome.json", "not json"),
+                        ("web/.biome.json", "{}"),
+                    ]
+                ],
+                [True, True, True, False, False, False, False],
             ),
             expect_equal(
                 "a reference in a folder resolves from that folder",

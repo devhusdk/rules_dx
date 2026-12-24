@@ -65,14 +65,20 @@ def takes_config(tool_id):
     return source in _NATIVE_CONFIG_SUFFIXES or source in _BASE_DIRS
 
 def staged_config_rel(tool_id, config_rel):
-    """Returns where a bound config is staged: for stage_native tools next to it under the first file name with its extension, else unchanged."""
+    """Returns where a bound config is staged: unchanged, except that a stage_native tool gets one of its own file names."""
     names = _STAGED_CONFIG_FILES.get(CONFIG_TOOL_ALIASES.get(tool_id, tool_id))
-    if names == None:
-        return config_rel
     directory, slash, base = config_rel.rpartition("/")
+    if names == None or base in names:
+        return config_rel
     extension = base.rpartition(".")[2]
     same = [name for name in names if name.rpartition(".")[2] == extension]
     return directory + slash + (same or names)[0]
+
+def preferred_config_rels(tool_id, config_rel):
+    """Returns the paths that a stage_native tool would read instead of a config staged at config_rel."""
+    names = _STAGED_CONFIG_FILES.get(CONFIG_TOOL_ALIASES.get(tool_id, tool_id), [])
+    directory, slash, base = config_rel.rpartition("/")
+    return [directory + slash + name for name in names[:names.index(base)]] if base in names else []
 
 WORKSPACE_FILES_ROOT = "../%s/" % Label("@dx_workspace//:BUILD.bazel").repo_name
 

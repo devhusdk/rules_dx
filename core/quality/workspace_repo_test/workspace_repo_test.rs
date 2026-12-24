@@ -10,6 +10,7 @@ dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
 dx = use_extension("//core:extensions.bzl", "dx")
+dx.tools(language = "json", format = [], lint = ["biome"])
 dx.tools(language = "markdown", format = [], lint = ["vale"])
 dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = [])
 use_repo(dx, "dx_workspace")
@@ -28,7 +29,7 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=markdown,python";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=json,markdown,python";
 
     const BASE: &str = ".cache/dx/config/ruff/base.toml";
 
@@ -41,7 +42,7 @@ def dx_generated_policy(name, **_kwargs):
         vale: &'static [&'static str],
     }
 
-    const STEPS: [Step; 8] = [
+    const STEPS: [Step; 9] = [
         Step {
             configs: ".vale.ini,ruff.toml",
             edits: &[
@@ -117,6 +118,18 @@ def dx_generated_policy(name, **_kwargs):
             ruff: Ok(&[BASE, "ruff.toml"]),
             vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
         },
+        Step {
+            configs: ".vale.ini,@types/ruff.toml,ruff.toml",
+            edits: &[
+                ("@cfg/base.toml", "line-length = 100\n"),
+                ("@types/ruff.toml", "line-length = 80\n"),
+                ("ruff.toml", "extend = \"@cfg/base.toml\"\n"),
+            ],
+            name: "folders whose names start with an at sign",
+            nested: &["@types/ruff.toml"],
+            ruff: Ok(&["@cfg/base.toml", "ruff.toml"]),
+            vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
+        },
     ];
 
     #[track_caller]
@@ -137,12 +150,17 @@ def dx_generated_policy(name, **_kwargs):
     }
 
     #[track_caller]
-    fn nested_files(case: &nested::Case, configs: &str, step: &str) -> BTreeSet<String> {
+    fn nested_files(
+        case: &nested::Case,
+        configs: &str,
+        tool: &str,
+        step: &str,
+    ) -> BTreeSet<String> {
         let labels = case.bazel(&[
             "query",
             FAMILIES,
             configs,
-            "labels(nested, @dx_workspace//:ruff)",
+            &format!("labels(nested, @dx_workspace//:{tool})"),
         ]);
         assert!(labels.status.success(), "{step}:\n{}", labels.combined());
         labels
@@ -178,7 +196,7 @@ def dx_generated_policy(name, **_kwargs):
             }
             let name = step.name;
             let configs = format!("--repo_env=DX_CONFIGS={}", step.configs);
-            let nested = nested_files(&case, &configs, name);
+            let nested = nested_files(&case, &configs, "ruff", name);
             assert_eq!(nested, set(step.nested), "{name}: nested");
             assert_eq!(
                 bound(&case, &configs, "vale", name),
@@ -204,6 +222,28 @@ def dx_generated_policy(name, **_kwargs):
                 }
             }
         }
+
+        let configs = "--repo_env=DX_CONFIGS=web/biome.json";
+        case.write("web/biome.json", "{}\n");
+        let unbound = nested_files(&case, configs, "biome", "a second root config");
+        assert_eq!(unbound, set(&["biome_unbound_0", "web/biome.json"]));
+        let second = case.bazel(&[
+            "build",
+            FAMILIES,
+            configs,
+            "@dx_workspace//:biome_unbound_0",
+        ]);
+        assert!(!second.status.success(), "a second root config builds");
+        assert!(
+            second
+                .combined()
+                .contains("web/biome.json: add `\"root\": false`"),
+            "{}",
+            second.combined()
+        );
+        case.write("web/biome.json", "{\"root\": false}\n");
+        let fixed = nested_files(&case, configs, "biome", "a config that is no root");
+        assert_eq!(fixed, set(&["web/biome.json"]));
 
         let tag = "dx.tools(language = \"pythn\")\n";
         case.write("MODULE.bazel", &format!("{MODULE}{tag}"));

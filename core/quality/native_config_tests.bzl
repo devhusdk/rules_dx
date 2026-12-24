@@ -12,6 +12,7 @@ load(
     "missing_required_config_error",
     "native_config_error",
     "native_config_scratch_rel",
+    "staged_config_rel",
 )
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test")
 
@@ -57,6 +58,14 @@ def native_config_unit_tests(name):
                     "_external/shared_prettier+/cfg/.prettierrc.json",
                     "_external/+ext+x/a.json",
                 ],
+            ),
+            expect_equal(
+                "a config keeps a name its tool finds, so that others can extend it, and gets one otherwise",
+                [
+                    staged_config_rel("biome", rel)
+                    for rel in ["biome.json", ".biome.json", "biome.jsonc", "web/.biome.jsonc", "web/strict.json", "strict.jsonc"]
+                ],
+                ["biome.json", ".biome.json", "biome.jsonc", "web/.biome.jsonc", "web/biome.json", "biome.jsonc"],
             ),
             expect_equal(
                 "native_config_scratch_rel rejects remaining parent segments",

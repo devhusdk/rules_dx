@@ -29,12 +29,23 @@ Commit `.dx/bazelrc` too. It lists your config files, so Bazel uses the same one
 
 ### Config in a subfolder
 
-`sub/ruff.toml` or `sub/biome.json` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. dx never changes it. To start from the rules of the repo, extend the root file:
+`sub/ruff.toml` or `sub/biome.json` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. dx never changes it. To start from the rules of the repo, extend the root file. In `sub/ruff.toml`:
 
 ```toml
 extend = "../ruff.toml"
 line-length = 80
 ```
+
+In `sub/biome.json`, set `"root": false`. Without it, `dx check` and biome fail for the files below `sub/`:
+
+```json
+{
+  "root": false,
+  "extends": ["../biome.json"]
+}
+```
+
+Biome does not read `.biome.json` or `.biome.jsonc` in a subfolder. Name the file `biome.json` or `biome.jsonc`.
 
 dx does not read `[tool.ruff]` in `pyproject.toml`, and warns when it finds one. Move it to a `ruff.toml` in the same folder.
 

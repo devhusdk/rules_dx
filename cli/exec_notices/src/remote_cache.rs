@@ -1,5 +1,7 @@
+use core::time::Duration;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::Command as Process;
 
 use dx_atomic_fs::path_io::{PathIoError, read_to_string_if_exists};
 use dx_error::DxError;
@@ -9,7 +11,10 @@ use dx_output::{NoticeEvent, OutputMode, write_stderr};
 use dx_plan::args::{Command, Invocation};
 use dx_process::rc::BazelRcPolicy;
 use dx_process::remote_cache::RemoteStatus;
+use dx_process_core::capture::{Captured, run_captured_with_input};
 use serde_json::{Value, json};
+
+const HELPER_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
@@ -36,6 +41,42 @@ pub fn key_header(workspace: &Path) -> Result<Option<String>, DxError> {
     dx_settings::load(workspace).map(|settings| settings.cache_key_header)
 }
 
+// Why: a helper that fails counts as having a key, so Bazel runs it too and reports its error.
+#[must_use]
+#[inline]
+pub fn helper_has_key(workspace: &Path, helper: &str, host: &str) -> bool {
+    let program = if helper.contains(['/', '\\']) {
+        dx_rc::import_path(helper, workspace)
+    } else {
+        PathBuf::from(helper)
+    };
+    let request = json!({"uri": format!("https://{host}")}).to_string();
+    let answer = run_captured_with_input(
+        Process::new(program).arg("get").current_dir(workspace),
+        Some(request.as_bytes()),
+        HELPER_TIMEOUT,
+    );
+    answer
+        .ok()
+        .filter(Captured::success)
+        .and_then(|done| serde_json::from_slice::<Value>(&done.stdout).ok())
+        .is_none_or(|reply| names_a_key(&reply))
+}
+
+fn names_a_key(reply: &Value) -> bool {
+    reply
+        .get("headers")
+        .and_then(Value::as_object)
+        .is_some_and(|headers| {
+            headers
+                .values()
+                .filter_map(Value::as_array)
+                .flatten()
+                .filter_map(Value::as_str)
+                .any(|value| !value.is_empty())
+        })
+}
+
 #[inline]
 pub fn warn_if_off(
     invocation: &Invocation,
@@ -56,10 +97,8 @@ pub fn warn_if_off(
     };
     write_stderr(err, format_args!("dx: {message}\n"));
     if invocation.output == OutputMode::Json {
-        let key_file = policy
-            .remote
-            .as_ref()
-            .and_then(|state| match &state.status {
+        let state = policy.remote.as_ref().ok().and_then(Option::as_ref);
+        let key_file = state.and_then(|state| match &state.status {
                 RemoteStatus::MissingKey(path) => {
                     path.as_ref().map(|file| file.display().to_string())
                 }
@@ -118,6 +157,7 @@ fn parse_last_run(text: &str) -> Option<LastRun> {
 mod tests {
     use super::*;
     use dx_cli_testing::invocation as parsed;
+    use dx_process::rc::RemoteSetup;
 
     fn policy(env: &[(&str, &str)]) -> BazelRcPolicy {
         let env_get = |name: &str| {
@@ -131,7 +171,9 @@ mod tests {
         };
         let mut policy = BazelRcPolicy::from_env(&env_get, Path::new("/ws"), &read);
         policy.use_remote_cache(
-            &|| Ok(Some("x-buildbuddy-api-key".to_owned())),
+            &RemoteSetup::new(&[], &|_, _| false, &|| {
+                Ok(Some("x-buildbuddy-api-key".to_owned()))
+            }),
             &env_get,
             &read,
         );
@@ -148,6 +190,39 @@ mod tests {
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
         (String::from_utf8(err).unwrap(), events)
+    }
+
+    #[test]
+    fn a_helper_has_a_key_when_it_answers_one_or_fails() {
+        let _fork = dx_testing::forking();
+        let scratch = dx_test_scratch::tempdir("dx-notices-helper-");
+        let root = scratch.path();
+        for (name, answer, exit, want) in [
+            ("key", r#"{"headers":{"x-key":["k3y"]}}"#, 0, true),
+            ("none", r#"{"headers":{}}"#, 0, false),
+            ("empty", r#"{"headers":{"x-key":[""]}}"#, 0, false),
+            ("broken", "no json", 0, true),
+            ("failed", r#"{"headers":{}}"#, 1, true),
+        ] {
+            let (file, script) = if cfg!(windows) {
+                (
+                    format!("{name}.bat"),
+                    format!("@echo off\r\necho {answer}\r\nexit /b {exit}\r\n"),
+                )
+            } else {
+                (
+                    format!("{name}.sh"),
+                    format!("#!/bin/sh\ncat > /dev/null\necho '{answer}'\nexit {exit}\n"),
+                )
+            };
+            let path = root.join(&file);
+            std::fs::write(&path, script).unwrap();
+            dx_os_sys_core::fs::set_executable(&path).unwrap();
+            for helper in [format!("%workspace%/{file}"), path.display().to_string()] {
+                assert_eq!(helper_has_key(root, &helper, "cache.example"), want, "{helper}");
+            }
+        }
+        assert!(helper_has_key(root, "/no/such/helper", "cache.example"));
     }
 
     #[test]

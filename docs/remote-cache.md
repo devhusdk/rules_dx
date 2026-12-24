@@ -4,10 +4,11 @@ This page helps you share build outputs between your checkouts, your worktree sl
 
 ## Set it up
 
-1. Name the cache in `.bazelrc` and commit it. This example uses BuildBuddy.
+1. Name the cache in `.bazelrc` and commit it. Put the line above the `user.bazelrc` import, so everyone can still set their own `--remote_cache` there. This example uses BuildBuddy.
 
-   ```sh
-   echo 'common --remote_cache=grpcs://remote.buildbuddy.io' >> .bazelrc
+   ```ini
+   common --remote_cache=grpcs://remote.buildbuddy.io
+   try-import %workspace%/user.bazelrc
    ```
 
    Then name the header that carries the key in `MODULE.bazel`:
@@ -43,9 +44,10 @@ Every checkout and every `dx worktree` slot on the machine now uses the cache. E
 - Bazel downloads only the outputs of the targets you asked for.
 - When the cache fails or does not answer, Bazel builds on your machine. The build does not fail.
 - The local disk cache stays on. Bazel uses both.
-- Without a key, dx builds without the cache and prints one line that says how to fix it. With `--output=json`, the same message is a `remote_cache_off` notice whose `path` is the key file.
+- Without a key, dx builds without the cache, also with a `--config` that names it, and prints one line that says how to fix it. With `--output=json`, the same message is a `remote_cache_off` notice whose `path` is the key file.
 - When your command line sets a different `--remote_cache`, dx adds no key and leaves the cache to it.
 - Plain `bazel` reads the address too, but not the key. Use `dx`, or add your own `--credential_helper` to `user.bazelrc`.
+- To keep plain `bazel` off the cache, write `common:dx_remote_cache --remote_cache=<url>` in `.bazelrc` instead. dx adds `--config=dx_remote_cache` when it finds a key and nothing else sets `--remote_cache`.
 - The `.dx/bazelrc` preset sets `--remote_cache_compression`, `--remote_timeout=60s`, `--remote_retries=2`, `--grpc_keepalive_time=30s`, `--jobs=256`, `--experimental_async_execution` and `--remote_max_connections=256`. With `--jobs=256`, Bazel checks up to 256 actions against the cache at once, and local actions still wait for a free CPU. To turn compression off, add `common --noremote_cache_compression` to `user.bazelrc`.
 
 ## Settings
@@ -55,7 +57,7 @@ Every checkout and every `dx worktree` slot on the machine now uses the cache. E
 - `DX_REMOTE_CACHE_READ_ONLY=1` turns uploads off for one run. On a machine with a read-only key, set it in your shell profile. Otherwise Bazel warns that the account is not authorized to write to the cache. In a `dx worktree` slot uploads are off by default; `DX_REMOTE_CACHE_READ_ONLY=0` turns them on. Under `CI=true` slots keep uploading.
 - dx reads the key from `DX_REMOTE_CACHE_KEY`, then `BUILDBUDDY_API_KEY`, then `~/.config/dx/remote-cache/<host>`, then `~/.config/buildbuddy/key`. The two BuildBuddy places count only for `*.buildbuddy.io`.
 - Leave out `cache_key_header` for a cache that needs no key.
-- A `--credential_helper` or `--remote_header` in your rc files also counts as a key.
+- A `--credential_helper` that returns a header, or a `--remote_header` with the header of `cache_key_header`, also counts as a key.
 
 ## Backends
 

@@ -378,7 +378,7 @@ mod tests {
         let workspace = Path::new("/ws");
         let none = |_: &Path| None;
         for lane in [None, Some(worktree_lane(&env))] {
-            let dx = BazelRcPolicy::from_env_in(&env, workspace, &none, lane).command_head(
+            let dx = BazelRcPolicy::from_env_in(&env, workspace, &none, lane).command_with(
                 &[],
                 "run",
                 &[],

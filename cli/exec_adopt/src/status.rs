@@ -31,7 +31,7 @@ use dx_plan::plan;
 use dx_plan::reports;
 use dx_process::Runner;
 use dx_process::rc::BazelRcPolicy;
-use dx_process::remote_cache::{Credential, RemoteState, RemoteStatus, SWITCH_ENV, endpoint};
+use dx_process::remote_cache::{Credential, RemoteState, RemoteStatus, SWITCH_ENV};
 use dx_settings::Settings;
 use dx_worktree::pool::lease_for_workspace;
 use std::env;
@@ -336,25 +336,17 @@ fn remote_cache_check(
         name: "remote_cache".to_owned(),
         status: status.to_owned(),
     };
-    let Some(state) = policy.remote.as_ref() else {
-        return match policy.rc_remote_cache().as_deref().map(endpoint) {
-            None => check(
+    let state = match policy.remote.as_ref() {
+        Ok(Some(state)) => state,
+        Ok(None) => {
+            return check(
                 "ok",
                 "the rc files name no remote cache".to_owned(),
                 "add `common --remote_cache=<url>` to .bazelrc to share build outputs across checkouts and machines"
                     .to_owned(),
-            ),
-            Some(None) => check(
-                "warn",
-                "dx finds no host in the --remote_cache of the rc files, so it adds no key".to_owned(),
-                "write it as grpcs://<host>".to_owned(),
-            ),
-            Some(Some((host, _))) => check(
-                "warn",
-                format!("dx cannot read its settings, so it adds no key for {host}"),
-                "fix the `dx` tags in MODULE.bazel".to_owned(),
-            ),
-        };
+            );
+        }
+        Err(problem) => return check("warn", problem.to_string(), problem.hint().to_owned()),
     };
     let url = state.cache.url.clone();
     let credential = match &state.status {
@@ -633,6 +625,7 @@ mod tests {
     use dx_error::DxError;
     use dx_plan::args::Agent;
     use dx_process::ChildStatus;
+    use dx_process::rc::RemoteSetup;
     use dx_testing::cli::stderr_diagnostics;
     use dx_worktree::setup;
     use dx_worktree::setup::CLAUDE;
@@ -738,7 +731,9 @@ mod tests {
             };
             let mut policy = BazelRcPolicy::from_env(&env, root, &read);
             policy.use_remote_cache(
-                &|| header.clone().map(|name| name.map(str::to_owned)),
+                &RemoteSetup::new(&[], &|_, _| false, &|| {
+                    header.clone().map(|name| name.map(str::to_owned))
+                }),
                 &env,
                 &read,
             );
@@ -757,7 +752,7 @@ mod tests {
                 buildbuddy,
                 Err(DxError::failure("unreadable")),
                 "warn",
-                "dx cannot read its settings, so it adds no key for remote.buildbuddy.io",
+                "dx cannot read its settings, so it adds no key for the remote cache",
             ),
         ] {
             let check = remote_cache_check(root, &policy(rc, header), &|_| true);

@@ -20,9 +20,12 @@ fn resolve(env: &[(&str, &str)], files: &[(&Path, &str)]) -> RemoteState {
         .iter()
         .map(|(path, text)| (path.to_path_buf(), (*text).to_owned()))
         .collect();
-    RemoteState::resolve(buildbuddy(), &|name| env.get(name).cloned(), &|path| {
-        files.get(path).cloned()
-    })
+    RemoteState::resolve(
+        buildbuddy(),
+        &|name| env.get(name).cloned(),
+        &|path| files.get(path).cloned(),
+        || false,
+    )
     .expect("state")
 }
 
@@ -121,14 +124,15 @@ fn the_environment_wins_over_the_key_file_and_a_blank_file_counts_as_missing() {
         resolve(&[home, (SWITCH_ENV, "off"), (KEY_ENV, "k3y")], &[]).status,
         RemoteStatus::TurnedOff
     );
-    for (header, rc_credentials, want) in [
-        (None, true, Credential::NotNeeded),
-        (Some(HEADER.to_owned()), true, Credential::RcFiles),
+    for (header, want) in [
+        (None, Credential::NotNeeded),
+        (Some(HEADER.to_owned()), Credential::RcFiles),
     ] {
         let mut state = RemoteState::resolve(
-            RemoteCache::new(URL.to_owned(), header, rc_credentials),
+            RemoteCache::new(URL.to_owned(), header, false),
             &|_| None,
             &|_| None,
+            || true,
         )
         .expect("state");
         assert_eq!(state.status, RemoteStatus::Active(want));

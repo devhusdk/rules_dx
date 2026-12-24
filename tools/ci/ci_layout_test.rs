@@ -939,7 +939,7 @@ mod tests {
         }
         assert!(
             !covered.is_empty(),
-            "no host applies the [coverage] minimums"
+            "no host applies the coverage minimums"
         );
     }
 

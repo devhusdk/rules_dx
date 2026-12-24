@@ -1201,7 +1201,7 @@ fn startup_argv(startup_options: &[String]) -> Vec<String> {
 }
 
 #[test]
-fn command_head_matches_the_hand_assembled_launcher_verb_and_verb_options() {
+fn command_with_puts_the_user_options_after_those_of_dx() {
     let policy = current();
     for verb in ["build", "test", "coverage", "run", "query", "info", "fetch"] {
         for user in [&[][..], &["--config=dx".to_owned()][..]] {
@@ -1209,8 +1209,9 @@ fn command_head_matches_the_hand_assembled_launcher_verb_and_verb_options() {
                 let mut old = startup_argv(startup);
                 old.push(verb.to_owned());
                 old.extend(policy.verb_options(verb, user));
+                old.extend(user.iter().cloned());
                 assert_eq!(
-                    policy.command_head(startup, verb, user),
+                    policy.command_with(startup, verb, user),
                     old,
                     "{verb} {user:?} {startup:?}"
                 );

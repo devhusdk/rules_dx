@@ -42,6 +42,7 @@ use dx_plan::plan::{create_run_temp_dir, remove_on_stop};
 use dx_plan::platform;
 use dx_plan::resolve;
 use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_process::rc::RemoteSetup;
 use dx_process::runner::{BinaryLauncher, InheritStdout};
 use dx_process::slot_pool::worktree_lane;
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
@@ -573,7 +574,11 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
     dx_process::rc::configure_real_in(
         &workspace,
         lease_for_dir(&workspace).map(|_| worktree_lane(&env_get)),
-        Some(&|| remote_cache::key_header(&workspace)),
+        Some(&RemoteSetup::new(
+            &invocation.bazel_options,
+            &|helper, host| remote_cache::helper_has_key(&workspace, helper, host),
+            &|| remote_cache::key_header(&workspace),
+        )),
     );
     if let Err(message) = dx_process::rc::current().ensure_profile_dir() {
         return Err(startup_failure(

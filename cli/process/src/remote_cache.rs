@@ -28,17 +28,17 @@ const COMPRESSION_FLAGS: [&str; 2] = ["--remote_cache_compression", "--noremote_
 #[non_exhaustive]
 pub struct RemoteCache {
     pub header: Option<String>,
-    pub rc_credentials: bool,
+    pub needs_config: bool,
     pub url: String,
 }
 
 impl RemoteCache {
     #[must_use]
     #[inline]
-    pub const fn new(url: String, header: Option<String>, rc_credentials: bool) -> Self {
+    pub const fn new(url: String, header: Option<String>, needs_config: bool) -> Self {
         Self {
             header,
-            rc_credentials,
+            needs_config,
             url,
         }
     }
@@ -60,6 +60,26 @@ pub enum RemoteStatus {
     TurnedOff,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum RemoteProblem {
+    #[error("dx finds no host in the --remote_cache of the rc files, so it adds no key")]
+    NoHost,
+    #[error("dx cannot read its settings, so it adds no key for the remote cache")]
+    Settings,
+}
+
+impl RemoteProblem {
+    #[must_use]
+    #[inline]
+    pub const fn hint(self) -> &'static str {
+        match self {
+            Self::NoHost => "write it as grpcs://<host>",
+            Self::Settings => "fix the `dx` tags in MODULE.bazel",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct RemoteState {
@@ -79,6 +99,7 @@ impl RemoteState {
         cache: RemoteCache,
         env_get: &dyn Fn(&str) -> Option<String>,
         read_file: &dyn Fn(&Path) -> Option<String>,
+        rc_has_key: impl FnOnce() -> bool,
     ) -> Option<Self> {
         let (host, port) = endpoint(&cache.url)?;
         let set = |name: &str| env_get(name).filter(|value| !value.trim().is_empty());
@@ -95,7 +116,7 @@ impl RemoteState {
             .find(|path| read_file(path).is_some_and(|key| !key.trim().is_empty()))
         {
             RemoteStatus::Active(Credential::File(path.clone()))
-        } else if cache.rc_credentials {
+        } else if rc_has_key() {
             RemoteStatus::Active(Credential::RcFiles)
         } else {
             RemoteStatus::MissingKey(key_files.first().cloned())

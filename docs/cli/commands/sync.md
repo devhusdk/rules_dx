@@ -39,7 +39,9 @@ Run `dx sync` after you edit a `.capnp`, `.fbs`, or OpenAPI spec that a codegen 
 
 `dx sync` records its targets in `.cache/dx/sync.targets`. `dx build`, `dx test`, `dx coverage`, `dx run` and `dx check` run the sync again with those targets after they succeed; see [Build](build.md#keeping-cachedx-in-step).
 
-`dx sync` refreshes `.cache/dx/ide/`: the TypeScript `lib` link, `cc/compile_commands.json` and the `cc/clangd` link for C and C++ trees, `go/gopackagesdriver` (`gopackagesdriver.cmd` on Windows) for Go trees, and for Rust trees `rust_analyzer/flycheck.exe`, `rust_analyzer/discover_bazel_rust_project.exe` and a `user_config.json` that makes flycheck run clippy. Set `go.toolsEnvVars.GOPACKAGESDRIVER` to the Go wrapper. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
+`dx sync` refreshes `.cache/dx/ide/`: the TypeScript `lib` link, the Python interpreter and the locked packages of every dependency group, `cc/compile_commands.json` and the `cc/clangd` link for C and C++ trees, `go/gopackagesdriver` (`gopackagesdriver.cmd` on Windows) for Go trees, and for Rust trees `rust_analyzer/flycheck.exe`, `rust_analyzer/discover_bazel_rust_project.exe` and a `user_config.json` that makes flycheck run clippy. Set `go.toolsEnvVars.GOPACKAGESDRIVER` to the Go wrapper. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
+
+The refresh runs when `MODULE.bazel`, a lockfile or an editor file changed, and first prints `dx: updating the editor files for <languages>`. If a Python dependency group does not build on your platform, the other groups are still linked and the failed group keeps its earlier links. `dx build`, `dx test`, `dx coverage`, `dx run` and `dx check` do not try a failed refresh again until one of those files changes. Run `dx sync` to try again now, or `dx status` to see the failure.
 
 ## Bazel args
 

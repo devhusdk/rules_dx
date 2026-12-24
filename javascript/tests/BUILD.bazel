@@ -102,12 +102,24 @@ write_file(
     name = "spaced_entry",
     testonly = True,
     out = "spaced entry.cjs",
-    content = ["console.log(process.argv[2]);"],
+    content = [
+        "const [command, ...rest] = process.argv.slice(2);",
+        "const root = process.env.JS_BINARY__RUNFILES;",
+        "const commands = {",
+        "  args: () => console.log(rest.join('\\n')),",
+        "  exit: () => process.exit(Number(rest[0])),",
+        "  kill: () => process.kill(process.pid, 'SIGKILL'),",
+        "  read: () => process.stdout.write(`${root}\n${require('node:fs').readFileSync(`${root}/${rest[0]}`, 'utf8')}`),",
+        "  run: () => process.exit(require('node:child_process').spawnSync(rest[0], rest.slice(1), { stdio: 'inherit' }).status),",
+        "};",
+        "commands[command]();",
+    ],
 )
 
 js_binary(
     name = "spaced",
     testonly = True,
+    data = ["js_manifest_test.rs"],
     entry_point = ":spaced_entry",
 )
 
@@ -129,10 +141,12 @@ rust_test(
     srcs = ["js_manifest_test.rs"],
     crate_root = "js_manifest_test.rs",
     data = [
+        "js_manifest_test.rs",
         ":native_spaced",
         ":native_tsc",
     ],
     env = {
+        "DX_JS_SPACED_DATA": "$(rlocationpath js_manifest_test.rs)",
         "DX_JS_PACKAGE_PROGRAM": "$(rlocationpath :native_tsc)",
         "DX_JS_SPACED_PROGRAM": "$(rlocationpath :native_spaced)",
     },

@@ -3193,7 +3193,7 @@ use_repo(
 )
 
 # floor: equals tested
-bazel_dep(name = "hermetic_launcher", version = "0.0.18")
+bazel_dep(name = "hermetic_launcher", version = "1.0.0")
 
 # floor: equals tested; patched
 bazel_dep(name = "rules_py", version = "2.0.0-rc1")

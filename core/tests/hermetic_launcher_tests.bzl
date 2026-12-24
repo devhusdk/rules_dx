@@ -20,10 +20,10 @@ _probe = rule(implementation = _probe_impl, toolchains = [_TEMPLATE, _FINALIZER]
 
 def _impl(env, target):
     info = target[_ProbeInfo]
-    template = info.template.owner.workspace_name
-    finalizer = info.finalizer.owner.workspace_name
-    asserts.true(env, template.endswith("runfiles_stub_aarch64_windows"), "template stub from " + template)
-    asserts.true(env, finalizer.endswith("finalize_stub_aarch64_windows"), "finalizer stub from " + finalizer)
+    template = info.template.basename
+    finalizer = info.finalizer.basename
+    asserts.equals(env, "runfiles-stub-aarch64-windows.exe", template)
+    asserts.equals(env, "finalize-stub-aarch64-windows.exe", finalizer)
 
 _WINDOWS_ARM64 = [str(Label("//tools/platforms:windows_arm64_no_msvc"))]
 

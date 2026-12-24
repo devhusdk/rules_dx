@@ -28,7 +28,7 @@ func NewLanguage() language.Language {
 		Defs:        "flatbuffers:defs.bzl",
 		Exts:        SupportedExts,
 		StdPrefix:   "",
-		Bindings:    common.IDLBindings("flatbuffers", "library", true),
+		Bindings:    common.IDLBindings("flatbuffers", true, true),
 		AbsoluteDep: false,
 	}, ParseImports, "add a flatbuffers_library that owns that file or an exact # gazelle:resolve flatbuffers mapping")
 }

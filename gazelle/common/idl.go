@@ -7,8 +7,12 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
-	"github.com/bazelbuild/bazel-gazelle/rule"
+	"github.com/bazelbuild/bazel-gazelle/repo"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
 type IDLSpec struct {
@@ -29,30 +33,30 @@ type IDLBinding struct {
 	OneSchema bool
 }
 
-func IDLBindings(prefix, rustAttr string, oneSchema bool) []IDLBinding {
-	all := []IDLBinding{
+func IDLBindings(prefix string, rust, oneSchema bool) []IDLBinding {
+	bindings := []IDLBinding{
 		{prefix + "_cc_library", "_cc", "rules_cc", "deps", false},
 		{prefix + "_java_library", "_java", "rules_java", "deps", false},
-		{prefix + "_rust_library", "_rust", "rules_rust", rustAttr, oneSchema},
 	}
-	var out []IDLBinding
-	for _, b := range all {
-		if rustAttr == "" && b.Infix == "_rust" {
-			continue
-		}
-		out = append(out, b)
+	if rust {
+		bindings = append(bindings, IDLBinding{prefix + "_rust_library", "_rust", "rules_rust", "library", oneSchema})
 	}
-	return out
+	return bindings
 }
 
 func idlBindingKinds(spec IDLSpec) map[string]rule.KindInfo {
 	kinds := map[string]rule.KindInfo{spec.Kind: LibraryKindInfo()}
 	for _, b := range spec.Bindings {
-		kinds[b.Kind] = rule.KindInfo{
+		info := rule.KindInfo{
 			MatchAttrs:     []string{b.Attr},
 			NonEmptyAttrs:  map[string]bool{b.Attr: true},
 			MergeableAttrs: map[string]bool{b.Attr: true},
 		}
+		if b.Attr == "library" {
+			info.MergeableAttrs["deps"] = true
+			info.ResolveAttrs = map[string]bool{"deps": true}
+		}
+		kinds[b.Kind] = info
 	}
 	return kinds
 }
@@ -94,15 +98,17 @@ func addIDLBindings(spec IDLSpec, args language.GenerateArgs, result language.Ge
 				continue
 			}
 			r := rule.NewRule(b.Kind, lib.Name()+b.Infix)
+			var imports any
 			if b.Attr == "library" {
 				r.SetAttr("library", ":"+lib.Name())
+				imports = boundLibrary{lib}
 			} else {
 				r.SetAttr("deps", []string{":" + lib.Name()})
 			}
 			InheritTestonly(args.File, LibraryKindInfo(), lib, r)
 			r.SetAttr("visibility", []string{"//visibility:public"})
 			result.Gen = append(result.Gen, r)
-			result.Imports = append(result.Imports, nil)
+			result.Imports = append(result.Imports, imports)
 			generated[b.Kind+"\x00"+r.Name()] = true
 		}
 	}
@@ -117,6 +123,57 @@ func addIDLBindings(spec IDLSpec, args language.GenerateArgs, result language.Ge
 		}
 	}
 	return result
+}
+
+type boundLibrary struct{ rule *rule.Rule }
+
+type idlLang struct {
+	*SingleLang
+	bindings []IDLBinding
+}
+
+func (l idlLang) binding(kind string) (IDLBinding, bool) {
+	i := slices.IndexFunc(l.bindings, func(b IDLBinding) bool { return b.Kind == kind && b.Attr == "library" })
+	if i < 0 {
+		return IDLBinding{}, false
+	}
+	return l.bindings[i], true
+}
+
+func (l idlLang) bindingImport(b IDLBinding, from label.Label, library string) resolve.ImportSpec {
+	return resolve.ImportSpec{Lang: l.Name(), Imp: b.Kind + " " + CanonicalLabel(from, library).String()}
+}
+
+func (l idlLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
+	b, ok := l.binding(r.Kind())
+	if !ok || f == nil || r.AttrString("library") == "" {
+		return l.SingleLang.Imports(c, r, f)
+	}
+	return []resolve.ImportSpec{l.bindingImport(b, label.New(c.RepoName, f.Pkg, r.Name()), r.AttrString("library"))}
+}
+
+func (l idlLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	library, ok := raw.(boundLibrary)
+	b, bound := l.binding(r.Kind())
+	if !ok || !bound {
+		l.SingleLang.Resolve(c, ix, rc, r, raw, from)
+		return
+	}
+	defer KeepComputed(r, from)
+	var deps []string
+	for _, dep := range library.rule.AttrStrings("deps") {
+		matches := ix.FindRulesByImportWithConfig(c, l.bindingImport(b, from, dep), l.Name())
+		if len(matches) > 1 {
+			generated := CanonicalLabel(from, dep).Name + b.Infix
+			matches = slices.DeleteFunc(matches, func(m resolve.FindResult) bool { return m.Label.Name != generated })
+		}
+		for _, m := range matches {
+			deps = append(deps, m.Label.Rel(from.Repo, from.Pkg).String())
+		}
+	}
+	if deps = UnionLabels(from, deps); len(deps) > 0 {
+		r.SetAttr("deps", KeepSelects(from, deps))
+	}
 }
 
 const QuotedString = `(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')`
@@ -153,7 +210,7 @@ func ParseIDLStatements(content []byte, statement *regexp.Regexp, hash bool) []s
 
 func NewIDLLanguage(spec IDLSpec, parse func([]byte) []string, hint string) language.Language {
 	isSource := func(name string) bool { return HasExt(name, spec.Exts) }
-	return NewSingleLang(SingleLangSpec{
+	return idlLang{bindings: spec.Bindings, SingleLang: NewSingleLang(SingleLangSpec{
 		LanguageName:   spec.Name,
 		LibraryKind:    spec.Kind,
 		Kinds:          idlBindingKinds(spec),
@@ -191,7 +248,7 @@ func NewIDLLanguage(spec IDLSpec, parse func([]byte) []string, hint string) lang
 			}, rep)
 			return addIDLBindings(spec, args, result)
 		},
-	})
+	})}
 }
 
 func bindingKindNames(spec IDLSpec) []string {

@@ -5,6 +5,7 @@
 # gazelle:resolve cc shape_types.h //thrift/tests:shapes_cc
 
 load("//cc:defs.bzl", "cc_test")
+load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/codegen:codegen_tests.bzl", "codegen_shard_argv_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -86,8 +87,44 @@ codegen_shard_argv_test(
 )
 
 thrift_rust_library(
+    name = "base_rs",
+    library = "//thrift/tests/fixtures/base",
+)
+
+thrift_rust_library(
     name = "shapes_rs",
     library = "//thrift/tests/fixtures/api",
+    deps = [":base_rs"],
+)
+
+thrift_library(
+    name = "points",
+    visibility = ["//thrift/tests/fixtures/track:__pkg__"],
+    deps = ["//thrift/tests/fixtures/base"],
+)
+
+thrift_rust_library(
+    name = "points_rs",
+    library = ":points",
+    deps = [":base_rs"],
+)
+
+thrift_rust_library(
+    name = "track_rs",
+    library = "//thrift/tests/fixtures/track",
+    deps = [":points_rs"],
+)
+
+thrift_rust_library(
+    name = "shapes_rs_nodep",
+    library = "//thrift/tests/fixtures/api",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "rust_missing_crate_dep_test",
+    expected_failure_substring = "has no thrift_rust_library in deps",
+    target = ":shapes_rs_nodep_generated",
 )
 
 codegen_shard_argv_test(
@@ -96,7 +133,6 @@ codegen_shard_argv_test(
     entries = [
         "gen/lib.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/lib.rs",
         "gen/color.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/color.rs",
-        "gen/common.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/common.rs",
         "gen/shape.rs|gen||thrift/tests/shapes_rs_generated_thrift_rs/shape.rs",
     ],
     language = "rust",
@@ -129,8 +165,19 @@ rust_test(
     srcs = ["rs_roundtrip_test.rs"],
     visibility = ["//thrift/tests/conformance:__pkg__"],
     deps = [
+        ":base_rs",
         ":shapes_rs",
         "@dx_thrift//:rust_runtime",
+    ],
+)
+
+rust_test(
+    name = "rust_shared_types_test",
+    srcs = ["rs_shared_types_test.rs"],
+    deps = [
+        ":base_rs",
+        ":shapes_rs",
+        ":track_rs",
     ],
 )
 

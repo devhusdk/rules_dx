@@ -4,7 +4,7 @@ load("//core:stage.bzl", "check_schema_imports", "schema_out_dir", "schema_root"
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_tree_file")
 load("//core/codegen:schema.bzl", "schema_cc_aspect", "schema_cc_library", "schema_java_aspect", "schema_java_library")
-load("//core/codegen:schema_rust.bzl", "schema_rust_library", "schema_rust_module")
+load("//core/codegen:schema_rust.bzl", "SCHEMA_RUST_ATTRS", "schema_rust_library", "schema_rust_module")
 load(":defs.bzl", "FlatBuffersInfo", "resolve_root")
 
 visibility(["//flatbuffers", "//flatbuffers/tests"])
@@ -113,7 +113,7 @@ _flatbuffers_rust_srcs = rule(
             allow_single_file = [".fbs"],
             doc = "Root schema, one of the library's srcs. Optional when the library owns exactly one.",
         ),
-    } | _COMPILER_ATTRS | CODEGEN_LIBRARY_ATTRS,
+    } | SCHEMA_RUST_ATTRS | _COMPILER_ATTRS | CODEGEN_LIBRARY_ATTRS,
 )
 
 def flatbuffers_rust_library(name, library, crate_name = None, deps = None, root = None, codegen_path = None, **kwargs):

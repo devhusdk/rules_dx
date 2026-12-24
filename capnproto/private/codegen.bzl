@@ -5,7 +5,7 @@ load("//core:stage.bzl", "check_schema_imports", "schema_out_dir", "schema_root"
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_tree_file")
 load("//core/codegen:schema.bzl", "schema_cc_aspect", "schema_cc_library", "schema_java_aspect", "schema_java_library")
-load("//core/codegen:schema_rust.bzl", "schema_rust_library", "schema_rust_module")
+load("//core/codegen:schema_rust.bzl", "SCHEMA_RUST_ATTRS", "schema_rust_crate_info", "schema_rust_crates", "schema_rust_library", "schema_rust_module", "schema_rust_modules")
 load("//core/testing:providers.bzl", "display_label")
 load(":providers.bzl", "CapnprotoInfo")
 
@@ -93,15 +93,6 @@ capnproto_java_library = schema_java_library(
     doc = "Java classes and runtime for capnproto_library schemas. Each library is generated and compiled once, by its own aspect. Every schema needs the $Java.package annotation from /capnp/java.capnp.",
 )
 
-CapnpRustCrateInfo = provider(
-    doc = "The Rust crate generated for one capnproto_library.",
-    fields = {
-        "crate_name": "string: the crate name dependents import.",
-        "library": "string: label of the capnproto_library the crate was generated from.",
-        "schemas": "List[string]: import paths of the schemas the crate owns.",
-    },
-)
-
 def _module_name(path):
     stem = path.rpartition("/")[2]
     if not stem.endswith(".capnp") or len(stem) == len(".capnp"):
@@ -110,25 +101,10 @@ def _module_name(path):
 
 def _rust_srcs_impl(ctx):
     info = ctx.attr.library[CapnprotoInfo]
-    crates = {dep[CapnpRustCrateInfo].library: dep[CapnpRustCrateInfo] for dep in ctx.attr.crate_deps}
-    for direct in info.direct_deps:
-        if direct not in crates:
-            fail(
-                "capnproto_rust_library " + display_label(ctx.label) + ": " + display_label(ctx.attr.library.label) +
-                " depends on " + direct + ", which has no capnproto_rust_library in deps. Rust sees only " +
-                "direct dependencies, so add a capnproto_rust_library of " + direct + " to deps",
-            )
+    crates = schema_rust_crates(ctx, "capnproto_rust_library", info)
     if not info.direct_srcs:
         fail("capnproto_rust_library " + display_label(ctx.label) + ": " + display_label(ctx.attr.library.label) + " owns no schemas")
-    modules = {}
-    for src in info.direct_srcs:
-        module = _module_name(src.short_path)
-        if module in modules.values():
-            fail(
-                "capnproto_rust_library " + display_label(ctx.label) + ": two schemas of " + display_label(ctx.attr.library.label) +
-                " generate module " + module + "; rename one or split the library",
-            )
-        modules[src.short_path] = module
+    modules = schema_rust_modules(ctx, "capnproto_rust_library", info, _module_name)
     out_subdir = ctx.label.name + "_capnp_rs"
     generated = []
     for src in info.direct_srcs:
@@ -144,7 +120,7 @@ def _rust_srcs_impl(ctx):
     args.add_all("--out", [lib], map_each = schema_out_dir)
     for src in info.direct_srcs:
         args.add("--own", src.short_path)
-    for dep in crates.values():
+    for dep in crates:
         for path in dep.schemas:
             args.add("--provide", path + "=" + dep.crate_name)
     ctx.actions.run(
@@ -162,35 +138,22 @@ def _rust_srcs_impl(ctx):
     return [
         DefaultInfo(files = depset([lib] + generated)),
         dx_quality_sources([], [], str(ctx.label)),
-        CapnpRustCrateInfo(
-            crate_name = ctx.attr.crate_name,
-            library = str(ctx.attr.library.label),
-            schemas = [src.short_path for src in info.direct_srcs],
-        ),
+        schema_rust_crate_info(ctx, modules),
     ] + codegen_library_providers(ctx, "capnp", "rust", [codegen_tree_file(f) for f in generated])
 
 _capnp_rust_srcs = rule(
     implementation = _rust_srcs_impl,
     doc = "Runs capnp and capnpc over one capnproto_library and writes its crate sources.",
     attrs = {
-        "crate_deps": attr.label_list(
-            providers = [CapnpRustCrateInfo],
-            doc = "NAME_generated targets of the capnproto_rust_library of every direct capnp dep.",
-        ),
-        "crate_name": attr.string(mandatory = True),
         "library": attr.label(
             providers = [CapnprotoInfo],
             mandatory = True,
             doc = "capnproto_library whose schemas the crate owns.",
         ),
         "_capnpc_rust_dx": attr.label(default = Label("@dx_prebuilt//dx:capnpc_rust_dx"), executable = True, cfg = "exec"),
-    } | _COMPILER_ATTRS | CODEGEN_LIBRARY_ATTRS,
+    } | SCHEMA_RUST_ATTRS | _COMPILER_ATTRS | CODEGEN_LIBRARY_ATTRS,
 )
 
 def capnproto_rust_library(name, library, crate_name = None, deps = None, codegen_path = None, **kwargs):
     """Rust crate for one capnproto_library."""
-    crate = (crate_name or name).replace("-", "_")
-    schema_rust_library(_capnp_rust_srcs, Label("//capnproto:runtime_rust"), name, library, crate, deps, codegen_path, kwargs, {
-        "crate_deps": [str(native.package_relative_label(dep)) + "_generated" for dep in deps or []],
-        "crate_name": crate,
-    })
+    schema_rust_library(_capnp_rust_srcs, Label("//capnproto:runtime_rust"), name, library, crate_name, deps, codegen_path, kwargs)

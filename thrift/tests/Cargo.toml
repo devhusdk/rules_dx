@@ -7,3 +7,7 @@ edition = "2024"
 [[test]]
 name = "rs_roundtrip_test"
 path = "rs_roundtrip_test.rs"
+
+[[test]]
+name = "rs_shared_types_test"
+path = "rs_shared_types_test.rs"

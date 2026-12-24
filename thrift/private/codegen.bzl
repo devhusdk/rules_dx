@@ -1,10 +1,10 @@
 """Thrift C++, Rust and Java code generation from the pinned thrift compiler."""
 
-load("//core:stage.bzl", "check_schema_imports", "check_schema_outputs", "schema_out_dir", "schema_root")
+load("//core:stage.bzl", "check_schema_imports", "schema_out_dir", "schema_root")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_tree_file")
 load("//core/codegen:schema.bzl", "schema_cc_aspect", "schema_cc_library", "schema_java_aspect", "schema_java_library")
-load("//core/codegen:schema_rust.bzl", "schema_rust_library", "schema_rust_module")
+load("//core/codegen:schema_rust.bzl", "SCHEMA_RUST_ATTRS", "schema_rust_crate_info", "schema_rust_crates", "schema_rust_includes", "schema_rust_library", "schema_rust_module", "schema_rust_modules", "schema_rust_reexports")
 load(":defs.bzl", "ThriftInfo")
 
 visibility(["//thrift", "//thrift/tests"])
@@ -17,9 +17,15 @@ _CC_RUNTIME = Label("@dx_thrift//:cpp_runtime")
 
 _JAVA_RUNTIME = Label("@dx_thrift//:java_runtime")
 
-def _run_thrift(ctx, schemas, generator, schema, output, mnemonic):
+def _include_prefix(include):
+    return "include_prefix:" + include.staged.path + "=" + include.crate
+
+def _run_thrift(ctx, schemas, generator, schema, output, mnemonic, includes = []):
     args = ctx.actions.args()
-    args.add("--gen", generator)
+    if includes:
+        args.add_joined("--gen", includes, map_each = _include_prefix, join_with = ",", format_joined = generator + ":%s")
+    else:
+        args.add("--gen", generator)
     args.add_all(schemas.transitive_imports, map_each = schema_root, uniquify = True, before_each = "-I")
     args.add_all("-out", [output], map_each = schema_out_dir, expand_directories = False)
     args.add(schema.staged)
@@ -94,36 +100,36 @@ def _rust_module(path):
     module = name[0].lower() + "".join(["_" + c.lower() if c.isupper() else c for c in name[1:].elems()])
     return schema_rust_module("thrift_rust_library", path, module.replace("__", "_"))
 
-def _rust_file(path):
-    return _rust_module(path) + ".rs"
-
 def _rust_srcs_impl(ctx):
     schemas = ctx.attr.library[ThriftInfo]
     check_schema_imports(ctx, "thrift", [schemas])
-    outputs = check_schema_outputs(ctx, "thrift", [schemas], _rust_file)
-    if not outputs:
+    crates = schema_rust_crates(ctx, "thrift_rust_library", schemas)
+    modules = schema_rust_modules(ctx, "thrift_rust_library", schemas, _rust_module)
+    if not modules and not crates:
         fail("thrift_rust_library " + str(ctx.label) + ": " + str(ctx.attr.library.label) + " owns no schemas")
+    includes = schema_rust_includes(schemas, crates, modules)
     out_subdir = ctx.label.name + "_thrift_rs"
     lib = ctx.actions.declare_file(out_subdir + "/lib.rs")
-    ctx.actions.write(lib, "".join(["pub mod " + name.removesuffix(".rs") + ";\n" for name in sorted(outputs)]))
+    ctx.actions.write(lib, "".join(["pub mod " + name + ";\n" for name in sorted(modules.values())]) + schema_rust_reexports(crates))
     generated = [lib]
-    for name, schema in outputs.items():
-        out = ctx.actions.declare_file(out_subdir + "/" + name)
+    for schema in schemas.direct_imports:
+        out = ctx.actions.declare_file(out_subdir + "/" + modules[schema.path] + ".rs")
         generated.append(out)
-        _run_thrift(ctx, schemas, "rs", schema, out, "ThriftRust")
+        _run_thrift(ctx, schemas, "rs", schema, out, "ThriftRust", includes)
     return [
         DefaultInfo(files = depset(generated)),
         dx_quality_sources([], [], str(ctx.label)),
+        schema_rust_crate_info(ctx, modules, crates),
     ] + codegen_library_providers(ctx, "thrift", "rust", [codegen_tree_file(f) for f in generated])
 
 _thrift_rust_srcs = rule(
     implementation = _rust_srcs_impl,
-    doc = "Runs thrift --gen rs over the schemas of a library and their includes.",
+    doc = "Runs thrift --gen rs over the schemas a library owns and writes the crate root.",
     attrs = {
-        "library": attr.label(providers = [ThriftInfo], mandatory = True, doc = "thrift_library to generate Rust for."),
-    } | _COMPILER_ATTRS | CODEGEN_LIBRARY_ATTRS,
+        "library": attr.label(providers = [ThriftInfo], mandatory = True, doc = "thrift_library whose schemas the crate owns."),
+    } | SCHEMA_RUST_ATTRS | _COMPILER_ATTRS | CODEGEN_LIBRARY_ATTRS,
 )
 
 def thrift_rust_library(name, library, crate_name = None, deps = None, codegen_path = None, **kwargs):
-    """One Rust crate with a module per schema of the library and everything it includes."""
+    """Rust crate for one thrift_library, with a module per schema. deps has the thrift_rust_library of each dep of library."""
     schema_rust_library(_thrift_rust_srcs, Label("@dx_thrift//:rust_runtime"), name, library, crate_name, deps, codegen_path, kwargs)

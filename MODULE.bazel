@@ -2462,6 +2462,7 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/bazel_linux_packages:compressed_downloads.patch",
+        "//patches/bazel_linux_packages:lockfile_without_keys.patch",
         "//patches/bazel_linux_packages:macos_host.patch",
     ],
     version = "0.5.0",
@@ -3292,7 +3293,6 @@ use_repo(pnpm, "pnpm")
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
     name = "dx_npm_tools",
-    npmrc = "//:.npmrc",
     patches = {"gplint": ["//patches/gplint:lint_files_in_order.patch"]},
     pnpm_lock = "//javascript/private/quality:pnpm-lock.yaml",
 )
@@ -3301,12 +3301,10 @@ use_repo(npm, "dx_npm_tools")
 npm_dev = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm", dev_dependency = True)
 npm_dev.npm_translate_lock(
     name = "dx_npm",
-    npmrc = "//:.npmrc",
     pnpm_lock = "//:pnpm-lock.yaml",
 )
 npm_dev.npm_translate_lock(
     name = "dx_js_node_app",
-    npmrc = "//:.npmrc",
     pnpm_lock = "//javascript/tests/fixtures/node_app:pnpm-lock.yaml",
 )
 use_repo(

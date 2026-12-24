@@ -594,7 +594,6 @@ mod terminal {
         ended.answer("(arrows move, space", b"");
         let pid = i32::try_from(ended.child.id()).expect("pid");
         process::signal(pid, 15i32).expect("signal");
-        ended.master.write_all(b"x").expect("key");
         assert_eq!(ended.exit(), Some(143i32));
         assert!(snapshot(&root).is_empty());
 

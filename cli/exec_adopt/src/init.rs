@@ -33,10 +33,9 @@ use dx_error::{DxError, Location};
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_module_bazel::{MODULE_BAZEL, ModuleFile};
 use dx_plan::args::Ci;
-use dx_plan::plan::shell_quote;
 use dx_process::operational_code;
 use dx_process::root_lock::ROOT_LOCK;
-use dx_process_core::shell::windows_word;
+use dx_process_core::shell::{shell_note, word_for, workspace_flag};
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -70,14 +69,17 @@ impl Target {
     }
 
     fn apply_command(&self) -> String {
-        self.apply_command_in(&self.dir)
+        self.apply_command_for(cfg!(windows))
     }
 
-    fn apply_command_in(&self, dir: &str) -> String {
+    fn apply_command_for(&self, windows: bool) -> String {
         let mut command = "dx init".to_owned();
-        if !dir.is_empty() {
+        if !self.dir.is_empty() {
             command.push(' ');
-            command.push_str(dir);
+            if self.dir.starts_with('-') {
+                command.push_str("./");
+            }
+            command.push_str(&word_for(&self.dir, windows));
         }
         command.push_str(" --apply");
         if let Some(ci) = self.ci {
@@ -93,13 +95,7 @@ impl Target {
     }
 
     fn full_command(&self, invocation: &Invocation, windows: bool) -> String {
-        let quoted = if windows { windows_word } else { shell_quote };
-        let dir = if self.dir.is_empty() {
-            String::new()
-        } else {
-            quoted(&self.dir)
-        };
-        let mut command = self.apply_command_in(&dir);
+        let mut command = self.apply_command_for(windows);
         for id in &invocation.accept_license {
             command.push_str(" --accept-license=");
             command.push_str(id);
@@ -108,10 +104,19 @@ impl Target {
             command.push_str(" --no-generate");
         }
         if let Some(ref workspace) = invocation.workspace {
-            command.push_str(" --workspace=");
-            command.push_str(&quoted(workspace));
+            command.push(' ');
+            command.push_str(&workspace_flag(workspace, windows));
         }
         command
+    }
+
+    fn same_command(&self, invocation: &Invocation, windows: bool) -> String {
+        let workspace = invocation.workspace.as_deref().unwrap_or_default();
+        let shell = shell_note(&[workspace, &self.dir], windows);
+        format!(
+            "The same without questions{shell}:\n  {}\n",
+            self.full_command(invocation, windows)
+        )
     }
 
     fn plan(&self) -> Result<Vec<InitFile>, AdoptError> {
@@ -763,8 +768,9 @@ mod tests {
     use dx_error::{DxError, ErrorKind, Location};
     use dx_process::pre_exec_code;
     use dx_process::root_lock::ROOT_LOCK;
+    use dx_process_core::shell::word_for;
     use dx_testing::cli::next_steps as next_lines;
-    use dx_testing::cli::{dx_notes, stderr_diagnostics};
+    use dx_testing::cli::{dx_notes, pasted_words, stderr_diagnostics};
     use dx_worktree::setup;
     use std::fs;
     use std::path::Path;
@@ -1468,7 +1474,13 @@ mod tests {
         assert_eq!(code, 1i32, "{err}");
         assert_eq!(
             out.lines().last(),
-            Some("run `dx init nested/Demo App --apply` to create them"),
+            Some(
+                format!(
+                    "run `dx init {} --apply` to create them",
+                    word_for("nested/Demo App", cfg!(windows))
+                )
+                .as_str()
+            ),
             "{out}"
         );
         assert!(!root.join("nested").exists(), "check must not write");
@@ -1537,6 +1549,62 @@ mod tests {
             ),
         ] {
             assert_eq!(target.full_command(&chosen, windows), expected);
+        }
+    }
+
+    #[test]
+    fn the_shown_command_parses_to_the_same_choices() {
+        let scratch = dx_test_scratch::tempdir("dx-init-parsed-");
+        for (dir, workspace) in [
+            ("./-foo", "-ws"),
+            ("./-my app", "my repo"),
+            ("it's/-foo", "$(x)"),
+            ("a&b", "%NAME%"),
+        ] {
+            let mut chosen =
+                invocation(&["init", dir, "--apply", "--agents=claude", "--ci=github"]);
+            chosen.workspace = Some(workspace.to_owned());
+            let target = Target::resolve(&chosen, scratch.path()).expect("target");
+            for windows in [false, true] {
+                let shown = target.full_command(&chosen, windows);
+                let words = pasted_words(&shown, windows);
+                let words: Vec<&str> = words.iter().map(String::as_str).collect();
+                let again = invocation(&words[1..]);
+                assert_eq!(again.targets, [dir], "{shown}");
+                assert_eq!(again.workspace, chosen.workspace, "{shown}");
+                assert_eq!(again.agents, chosen.agents, "{shown}");
+                assert_eq!(again.ci, chosen.ci, "{shown}");
+                assert!(again.apply, "{shown}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_workspace_that_cmd_would_expand_is_shown_for_powershell() {
+        let scratch = dx_test_scratch::tempdir("dx-init-expanding-");
+        for (path, windows, expected) in [
+            (
+                r"C:\$x",
+                true,
+                " in PowerShell:\n  dx init --apply --workspace='C:\\$x'\n",
+            ),
+            (
+                r"C:\a b",
+                true,
+                ":\n  dx init --apply --workspace=\"C:\\a b\"\n",
+            ),
+            (
+                "/a/$(x)",
+                false,
+                ":\n  dx init --apply --workspace='/a/$(x)'\n",
+            ),
+        ] {
+            let chosen = invocation(&["init", "--apply", &format!("--workspace={path}")]);
+            let target = Target::resolve(&chosen, scratch.path()).expect("target");
+            assert_eq!(
+                target.same_command(&chosen, windows),
+                format!("The same without questions{expected}")
+            );
         }
     }
 

@@ -33,3 +33,39 @@ fn typed_keys_are_dropped_and_later_ones_are_read() {
     let count = keys.read(&mut read).expect("read");
     assert_eq!(&read[..count], b"late\n");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_raw_terminal_hands_over_one_key_and_is_restored() {
+    use crate::fd::{pipe_nonblocking, wait_either, write_byte};
+    use crate::keyboard::Raw;
+    use std::ffi::OsStr;
+    use std::fs::File;
+    use std::io::{Read as _, Write as _};
+    use std::os::fd::AsFd as _;
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let (terminal, name) = crate::tty::open_pty().expect("pty");
+    let keys = File::options()
+        .read(true)
+        .write(true)
+        .open(OsStr::from_bytes(name.to_bytes()))
+        .expect("terminal");
+    let modes = || rustix::termios::tcgetattr(&keys).expect("modes");
+    let before = modes();
+    let (wake, waker) = pipe_nonblocking().expect("pipe");
+    {
+        let _raw = Raw::new(keys.as_fd()).expect("raw");
+        assert_eq!(modes().output_modes, before.output_modes);
+        File::from(terminal.try_clone().expect("clone"))
+            .write_all(b"k")
+            .expect("type");
+        wait_either(&keys, &wake).expect("a key ends the wait");
+        let mut key = [0u8; 4];
+        assert_eq!((&keys).read(&mut key).expect("read"), 1);
+        assert_eq!(key[0], b'k');
+        write_byte(&waker).expect("wake");
+        wait_either(&keys, &wake).expect("the other descriptor ends the wait");
+    }
+    assert_eq!(modes().local_modes, before.local_modes);
+}

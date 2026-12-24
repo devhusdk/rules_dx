@@ -2,7 +2,7 @@
 use rustix::termios;
 use std::io;
 #[cfg(unix)]
-use std::os::fd::AsFd as AsInput;
+use std::os::fd::{AsFd as AsInput, BorrowedFd};
 #[cfg(windows)]
 use std::os::windows::io::{AsHandle as AsInput, AsRawHandle as _};
 #[cfg(windows)]
@@ -50,4 +50,33 @@ where
         return Err(io::Error::last_os_error());
     }
     Ok(())
+}
+
+#[cfg(unix)]
+#[derive(Debug)]
+pub struct Raw<'input> {
+    input: BorrowedFd<'input>,
+    original: termios::Termios,
+}
+
+#[cfg(unix)]
+impl<'input> Raw<'input> {
+    #[inline]
+    pub fn new(input: BorrowedFd<'input>) -> io::Result<Self> {
+        let original = termios::tcgetattr(input)?;
+        let mut raw = original.clone();
+        raw.make_raw();
+        raw.output_modes = original.output_modes;
+        termios::tcsetattr(input, termios::OptionalActions::Drain, &raw)?;
+        Ok(Self { input, original })
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Raw<'_> {
+    #[inline]
+    fn drop(&mut self) {
+        let _restored =
+            termios::tcsetattr(self.input, termios::OptionalActions::Drain, &self.original);
+    }
 }

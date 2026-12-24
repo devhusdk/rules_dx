@@ -81,7 +81,7 @@ pub use status::platform_key;
 pub use status::{StatusCheck, observed_status_checks, render_status_text};
 pub use upgrade::{
     UpgradeIntent, base_changes, merge_override, override_conflict_message,
-    override_missing_base_message, upgrade_retry_command,
+    override_missing_base_message, upgrade_retry,
 };
 pub use user_patches::{UserPatches, plan_user_patches};
 pub use version::{

@@ -8,7 +8,9 @@ use super::{FileKind, ScaffoldFile, with_header};
 use crate::AdoptError;
 use crate::Ownership;
 use crate::SourceTree;
+use crate::build_output::BAZEL_LOCK;
 use crate::families;
+use crate::user_patches;
 use alloc::collections::BTreeSet;
 use dx_module_bazel::REPO_BAZEL;
 use dx_path::state;
@@ -31,7 +33,7 @@ pub(crate) const ENVRC_CONTENT: &str = concat!(
 
 pub(super) const IGNORED_DIRS: [&str; 2] = ["**/node_modules", state::LOCAL_DIR];
 
-const GITATTRIBUTES_CONTENT: &str = concat!(
+const EOL_ATTRIBUTES: &str = concat!(
     "* text=auto eol=lf\n",
     "*.bat text eol=crlf\n",
     "*.cmd text eol=crlf\n",
@@ -59,6 +61,27 @@ pub(crate) fn devcontainer_json() -> String {
         ),
         dx = dx_families::DX,
     )
+}
+
+pub(super) fn generated_patterns() -> Vec<String> {
+    let dirs = [state::DX_DIR, user_patches::DIR].map(|dir| format!("/{dir}/**"));
+    let locks = dx_ecosystems::managed_locks();
+    dirs.into_iter()
+        .chain([BAZEL_LOCK.to_owned()])
+        .chain(locks.into_iter().map(str::to_owned))
+        .collect()
+}
+
+fn gitattributes_content(provider: CiProvider) -> String {
+    let attributes = match provider {
+        CiProvider::Gitlab => "linguist-generated=true gitlab-generated",
+        CiProvider::Github | CiProvider::None => "linguist-generated=true",
+    };
+    let generated = generated_patterns()
+        .iter()
+        .flat_map(|pattern| [pattern, " ", attributes, "\n"])
+        .collect::<String>();
+    format!("{EOL_ATTRIBUTES}{generated}")
 }
 
 fn repo_bazel_content() -> String {
@@ -163,7 +186,11 @@ pub(super) fn plan_init_files_full(
             path: REPO_BAZEL.to_owned(),
         },
         ScaffoldFile {
-            content: with_header(Ownership::Once, ".gitattributes", GITATTRIBUTES_CONTENT),
+            content: with_header(
+                Ownership::Once,
+                ".gitattributes",
+                &gitattributes_content(provider),
+            ),
             kind: FileKind::WriteOnce,
             path: ".gitattributes".to_owned(),
         },

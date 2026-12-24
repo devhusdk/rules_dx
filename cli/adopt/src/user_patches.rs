@@ -24,7 +24,7 @@ use std::path::Path;
 
 const MODULE_FILE: &str = "MODULE.bazel";
 
-const DIR: &str = "third_party/rules_dx";
+pub(crate) const DIR: &str = "third_party/rules_dx";
 
 const PACKAGE: &str = "//third_party/rules_dx:";
 

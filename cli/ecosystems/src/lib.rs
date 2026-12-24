@@ -1,6 +1,6 @@
 extern crate alloc;
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use core::cmp::Ordering;
 use core::iter;
 use serde::Deserialize;
@@ -525,6 +525,20 @@ pub fn lock_owner(name: &str) -> Option<&'static str> {
                 .find(|known| name_matches(known.0, name))
                 .map(|known| known.1)
         })
+}
+
+#[must_use]
+#[inline]
+pub fn managed_locks() -> BTreeSet<&'static str> {
+    let hub_locks = dx_families::hubs()
+        .iter()
+        .flat_map(|hub| hub.lock.iter().chain(&hub.state))
+        .map(String::as_str);
+    Ecosystem::ALL
+        .into_iter()
+        .flat_map(Ecosystem::lock_names)
+        .chain(hub_locks)
+        .collect()
 }
 
 #[inline]

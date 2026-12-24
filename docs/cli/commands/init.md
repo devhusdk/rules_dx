@@ -254,7 +254,7 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 | `biome.json`, `ruff.toml` | extends | Written when a language in the tree uses the tool and you have no root config for it. dx deletes an unedited one when no language uses the tool. |
 | `BUILD.bazel` | once | Written when the root has neither `BUILD` nor `BUILD.bazel`. Never rewritten. |
 | `.devcontainer/devcontainer.json` | pin | Written when missing. Only the `image` and the bazel feature version are updated, and only while they still name the image and feature dx wrote. Another image or feature is kept. |
-| `.gitattributes` | once | Written when missing. Never rewritten. `.gitattributes` sets `* text=auto eol=lf` and CRLF for `*.bat`, `*.cmd` and `*.ps1`. |
+| `.gitattributes` | once | Written when missing. Never rewritten. `.gitattributes` sets `* text=auto eol=lf` and CRLF for `*.bat`, `*.cmd` and `*.ps1`. It also marks lock files, `.dx/` and `third_party/rules_dx/` as generated, so GitHub (and GitLab, with `--ci gitlab`) collapses them in pull request diffs. |
 | `.vscode/settings.json` | once | Written when missing. Never rewritten. |
 | `.github/workflows/ci.yml` | pin | Written when missing. Only the `uses:` pin of the rules_dx workflow is updated. |
 | `.gitlab-ci.yml` | pin | Written with `--ci gitlab` when missing. Only the commit in the template `remote:` URL is updated. |

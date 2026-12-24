@@ -235,6 +235,7 @@ rust_test(
     crate_root = "src/lib.rs",
     data = glob(["src/*.rs"]) + [
         "//:.bazelversion",
+        "//:.gitattributes",
         "//:MODULE.bazel",
         "//:package.json",
         "//core/coreutils:applets",
@@ -255,6 +256,7 @@ rust_test(
         "DX_CONSUMER_TEMPLATE": "$(rootpath //deploy/private/release:consumer/consumer.BUILD.bazel)",
         "DX_COREUTILS": "$(rootpaths //core/coreutils:applets)",
         "DX_GAZELLE": "$(rootpath @dx_gazelle//:gazelle)",
+        "DX_GITATTRIBUTES": "$(rootpath //:.gitattributes)",
         "DX_PYTHON": "$(rootpath //python:interpreter)",
         "DX_SHELLCHECK": "$(rootpath @dx_tools//:shellcheck)",
     },

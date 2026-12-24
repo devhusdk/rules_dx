@@ -30,7 +30,7 @@ fn from_a_manifest(program: &str, args: &[&str], runfiles_dir: bool, envs: &[(&s
     let scratch = dx_test_scratch::tempdir("js-manifest-");
     let manifest = write_at(scratch.path(), "tool.runfiles_manifest", entries);
     if runfiles_dir {
-        fs::create_dir(scratch.path().join("tool.runfiles")).expect("empty runfiles directory");
+        fs::create_dir_all(scratch.path().join("tool.runfiles")).expect("empty runfiles directory");
     }
     let run = run_command(
         Command::new(env_rlocation(program))
@@ -74,7 +74,15 @@ fn every_argument_reaches_the_program_unchanged() {
     let many: Vec<String> = (0..200).map(|index| format!("file{index}.js")).collect();
     let cases = [
         many.iter().map(String::as_str).collect(),
-        vec!["say \"hi\"", "it's", "", "C:\\dir with space\\", "a\\\"b", "%PATH%", "^&|"],
+        vec![
+            "say \"hi\"",
+            "it's",
+            "",
+            "C:\\dir with space\\",
+            "a\\\"b",
+            "%PATH%",
+            "^&|",
+        ],
     ];
     for args in cases {
         let mut command = vec!["args"];
@@ -150,7 +158,7 @@ fn a_program_without_a_runfiles_directory_reads_its_data_from_a_complete_tree() 
     let built = read(&envs);
     assert_eq!(read(&envs), built);
     fs::remove_dir_all(&built).expect("tree");
-    fs::create_dir(&built).expect("emptied tree");
+    fs::create_dir_all(&built).expect("emptied tree");
     assert_eq!(read(&envs), built);
     scratch.close().expect("cleanup");
 }

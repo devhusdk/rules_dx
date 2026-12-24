@@ -104,12 +104,12 @@ PINS = {
                 "version": "21.1.8",
             },
             "rules_fortran": {
-                "sha256": "63e5468dce5e681be1fccbd77b297b71fd4623ff82ebea995ad6d973c3af44df",
-                "strip_prefix": "rules_fortran-7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc",
+                "sha256": "94328baa9c49617dcd9f203b4d1bbacdb5b04e939ea08d21023ce3bb940aedfa",
+                "strip_prefix": "rules_fortran-366f16ba04e0f6560b319b85db17132a273223f1",
                 "urls": [
-                    "https://github.com/miinso/rules_fortran/archive/7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc.tar.gz",
+                    "https://github.com/miinso/rules_fortran/archive/366f16ba04e0f6560b319b85db17132a273223f1.tar.gz",
                 ],
-                "version": "7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc",
+                "version": "366f16ba04e0f6560b319b85db17132a273223f1",
             },
         },
         "cells": {
@@ -1885,12 +1885,12 @@ ARCHIVES = {
         "version": "0.23.0",
     },
     "rules_fortran": {
-        "sha256": "63e5468dce5e681be1fccbd77b297b71fd4623ff82ebea995ad6d973c3af44df",
-        "strip_prefix": "rules_fortran-7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc",
+        "sha256": "94328baa9c49617dcd9f203b4d1bbacdb5b04e939ea08d21023ce3bb940aedfa",
+        "strip_prefix": "rules_fortran-366f16ba04e0f6560b319b85db17132a273223f1",
         "urls": [
-            "https://github.com/miinso/rules_fortran/archive/7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc.tar.gz",
+            "https://github.com/miinso/rules_fortran/archive/366f16ba04e0f6560b319b85db17132a273223f1.tar.gz",
         ],
-        "version": "7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc",
+        "version": "366f16ba04e0f6560b319b85db17132a273223f1",
     },
     "rules_haskell": {
         "sha256": "1f4d99b9291952d84d2e1a8e5f5f07d84a0d99a1825f8b999609804e66e44da3",

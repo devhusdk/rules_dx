@@ -1821,12 +1821,12 @@ dx_pins.archive(
         ".gitignore",
         "MODULE.bazel",
         "docs",
+        "e2e",
         "examples",
         "test",
     ],
     patches = [
         "//patches/rules_fortran:toolchain_type_alias.patch",
-        "//patches/rules_fortran:cc_common_bzl_library.patch",
         "//patches/rules_fortran:deterministic_paths.patch",
     ],
     pins = "//fortran:pins.json",

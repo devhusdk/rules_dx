@@ -7,9 +7,9 @@ The [Fortran page](https://devhusdk.github.io/rules_dx/docs/languages/fortran.ht
 
 ### Modules
 
-A source can `use` modules from the targets in its `deps`. It cannot `use` a
-module from another source of the same target, so put each module that other
-code uses in its own `fortran_library`, and share it through `deps`:
+A source can `use` modules from the targets in its `deps` and from the other
+sources of its own target, in any order. Put a module that other targets use in
+its own `fortran_library`, and share it through `deps`:
 
 ```python
 load("@rules_dx//fortran:defs.bzl", "fortran_library")

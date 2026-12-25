@@ -29,6 +29,7 @@ impl fmt::Debug for Swift<'_> {
 struct Pin {
     identity: String,
     strip_prefix: String,
+    traits: Option<BTreeSet<String>>,
     url: String,
     version: String,
 }
@@ -53,6 +54,7 @@ struct Settings {
     experimental_features: Vec<String>,
     header_paths: Vec<String>,
     language_mode: Option<&'static str>,
+    linkopts: Vec<String>,
     strict_memory_safety: bool,
     upcoming_features: Vec<String>,
 }
@@ -86,16 +88,25 @@ impl<'a> Swift<'a> {
         .map_err(|error| failed(error.to_string()))?;
         let package = source.join(&pin.strip_prefix);
         let dumped = self
-            .package_json(scratch, &package, "dump-package", &[])
+            .package_json(scratch, &package, &["dump-package"])
             .map_err(failed)?;
         if !elements(dumped.get("dependencies")).is_empty() {
             return Err(failed("declares dependencies on other packages; only packages without dependencies are supported".to_owned()));
         }
+        let traits = enabled_traits(&dumped, pin.traits.as_ref()).map_err(failed)?;
+        let list = Vec::from_iter(traits.iter().map(String::as_str)).join(",");
+        let mut args = Vec::new();
+        if !list.is_empty() {
+            args.extend(["--traits", &list]);
+        } else if pin.traits.is_some() {
+            args.push("--disable-default-traits");
+        }
+        args.extend(["describe", "--type", "json"]);
         let described = self
-            .package_json(scratch, &package, "describe", &["--type", "json"])
+            .package_json(scratch, &package, &args)
             .map_err(failed)?;
         let (products, targets) = library_targets(&described).map_err(failed)?;
-        let settings = target_settings(&dumped, &targets).map_err(failed)?;
+        let settings = target_settings(&dumped, &targets, &traits).map_err(failed)?;
         Ok(Described {
             pin,
             products,
@@ -120,7 +131,6 @@ impl<'a> Swift<'a> {
         &self,
         scratch: &Scratch,
         package: &std::path::Path,
-        command: &str,
         args: &[&str],
     ) -> Result<Value, String> {
         let mut swift = scratch.command(&self.binary);
@@ -128,7 +138,6 @@ impl<'a> Swift<'a> {
             swift
                 .arg("package")
                 .arg("--disable-sandbox")
-                .arg(command)
                 .args(args)
                 .current_dir(package),
             RESOLVER_TIMEOUT,
@@ -138,9 +147,14 @@ impl<'a> Swift<'a> {
     }
 
     fn pins(&self, scratch: &Scratch) -> Result<Vec<Pin>, Error> {
+        let dumped = self
+            .package_json(scratch, scratch.set(), &["dump-package"])
+            .map_err(|message| Error::new(format!("{}: {message}", self.manifest)))?;
+        let mut traits = requested_traits(&dumped)
+            .map_err(|message| Error::new(format!("{}: {message}", self.manifest)))?;
         let path = scratch.set().join(&self.state);
         if !path.exists() {
-            self.write_state(scratch)?;
+            self.write_state(scratch, &dumped)?;
         }
         let text = std::fs::read_to_string(&path)
             .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
@@ -161,8 +175,9 @@ impl<'a> Swift<'a> {
                     ))
                 })?;
                 Ok(Pin {
-                    identity,
                     strip_prefix: format!("{repo}-{revision}"),
+                    traits: traits.remove(&identity),
+                    identity,
                     url: format!("https://github.com/{owner}/{repo}/archive/{revision}.tar.gz"),
                     version: pin.version.unwrap_or(revision),
                 })
@@ -170,12 +185,9 @@ impl<'a> Swift<'a> {
             .collect()
     }
 
-    fn write_state(&self, scratch: &Scratch) -> Result<(), Error> {
+    fn write_state(&self, scratch: &Scratch, dumped: &Value) -> Result<(), Error> {
         let text = std::fs::read_to_string(scratch.set().join(&self.manifest))
             .map_err(|error| Error::new(format!("{}: {error}", self.manifest)))?;
-        let dumped = self
-            .package_json(scratch, scratch.set(), "dump-package", &[])
-            .map_err(|message| Error::new(format!("{}: {message}", self.manifest)))?;
         let mut pins = BTreeMap::new();
         for Dependency {
             line,
@@ -183,7 +195,7 @@ impl<'a> Swift<'a> {
             repo,
             url,
             version,
-        } in exact_dependencies(&self.manifest, &text, &dumped)?
+        } in exact_dependencies(&self.manifest, &text, dumped)?
         {
             let at = |message: String| Error::new(format!("{}:{line}: {message}", self.manifest));
             let reference =
@@ -384,22 +396,79 @@ pub fn package_language_mode(dumped: &Value) -> Result<&'static str, String> {
     }
 }
 
-fn default_traits(dumped: &Value) -> BTreeSet<String> {
-    let mut enabled = BTreeSet::new();
-    let mut pending = vec!["default".to_owned()];
-    while let Some(name) = pending.pop() {
-        for described in elements(dumped.get("traits")) {
-            if described["name"] == name.as_str() {
-                pending.extend(
-                    strings(&described["enabledTraits"])
-                        .into_iter()
-                        .filter(|other| !enabled.contains(other)),
-                );
-            }
-        }
-        let _new = enabled.insert(name);
+#[inline]
+pub fn enabled_traits(
+    dumped: &Value,
+    requested: Option<&BTreeSet<String>>,
+) -> Result<BTreeSet<String>, String> {
+    let declared: BTreeMap<&str, Vec<String>> = elements(dumped.get("traits"))
+        .iter()
+        .filter_map(|described| {
+            Some((
+                described["name"].as_str()?,
+                strings(&described["enabledTraits"]),
+            ))
+        })
+        .collect();
+    if declared.is_empty() {
+        return if requested.is_some_and(BTreeSet::is_empty) {
+            Err("declares no traits, so `traits: []` cannot turn any off".to_owned())
+        } else {
+            Ok(BTreeSet::new())
+        };
     }
-    enabled
+    let mut pending = requested.map_or_else(
+        || vec!["default".to_owned()],
+        |names| names.iter().cloned().collect(),
+    );
+    if let Some(unknown) = pending
+        .iter()
+        .find(|name| *name != "default" && !declared.contains_key(name.as_str()))
+    {
+        return Err(format!(
+            "has no trait {unknown}; it declares {}",
+            Vec::from_iter(declared.into_keys()).join(", ")
+        ));
+    }
+    let mut enabled = BTreeSet::new();
+    while let Some(name) = pending.pop() {
+        if enabled.insert(name.clone()) {
+            pending.extend(declared.get(name.as_str()).into_iter().flatten().cloned());
+        }
+    }
+    let _default = enabled.remove("default");
+    Ok(enabled)
+}
+
+#[inline]
+pub fn requested_traits(dumped: &Value) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
+    let own = enabled_traits(dumped, None)?;
+    let default = BTreeSet::from(["default".to_owned()]);
+    let mut all = BTreeMap::new();
+    for dependency in elements(dumped.get("dependencies")) {
+        let Some(source) = dependency.pointer("/sourceControl/0") else {
+            continue;
+        };
+        let Some(traits) = source.get("traits").and_then(Value::as_array) else {
+            continue;
+        };
+        let requested: BTreeSet<String> = traits
+            .iter()
+            .filter(|requested| {
+                requested
+                    .pointer("/condition/traits")
+                    .is_none_or(|wanted| strings(wanted).iter().any(|name| own.contains(name)))
+            })
+            .filter_map(|requested| requested["name"].as_str().map(str::to_owned))
+            .collect();
+        if requested != default {
+            let identity = source["identity"]
+                .as_str()
+                .ok_or("a dependency has no identity")?;
+            all.extend([(identity.to_owned(), requested)]);
+        }
+    }
+    Ok(all)
 }
 
 fn applies(
@@ -418,7 +487,13 @@ fn applies(
 }
 
 impl Settings {
-    fn add(&mut self, kind: &str, value: &Value, swift: bool) -> Result<(), String> {
+    fn add(
+        &mut self,
+        kind: &str,
+        value: &Value,
+        swift: bool,
+        platform: &str,
+    ) -> Result<(), String> {
         let values = value
             .as_str()
             .map_or_else(|| strings(value), |one| vec![one.to_owned()]);
@@ -440,17 +515,21 @@ impl Settings {
                         LANGUAGE_MODES.join(", ")
                     )
                 })?;
-                self.language_mode = self.language_mode.or(Some(mode));
+                self.language_mode = Some(mode);
             }
-            "defaultIsolation" => {
-                self.default_isolation = self
-                    .default_isolation
-                    .take()
-                    .or_else(|| Some(first.to_owned()));
+            "defaultIsolation" => self.default_isolation = Some(first.to_owned()),
+            "linkedLibrary" if platform == "windows" => {
+                let library = first.strip_suffix(".lib").unwrap_or(first);
+                self.link(format!("-DEFAULTLIB:{library}.lib"));
+            }
+            "linkedLibrary" => self.link(format!("-l{first}")),
+            "linkedFramework" if matches!(platform, "ios" | "macos") => {
+                self.link(format!("-Wl,-framework,{first}"));
             }
             "interoperabilityMode" if first == "Cxx" => self.cxx_interoperability = true,
             "strictMemorySafety" => self.strict_memory_safety = true,
             "interoperabilityMode"
+            | "linkedFramework"
             | "treatAllWarnings"
             | "treatWarning"
             | "enableWarning"
@@ -458,6 +537,12 @@ impl Settings {
             other => return Err(format!("the unknown setting {other}")),
         }
         Ok(())
+    }
+
+    fn link(&mut self, flag: String) {
+        if !self.linkopts.contains(&flag) {
+            self.linkopts.push(flag);
+        }
     }
 
     fn fields(mut self, path: &str) -> Map<String, Value> {
@@ -489,6 +574,7 @@ impl Settings {
             ("defines", self.defines),
             ("experimental_features", self.experimental_features),
             ("header_paths", header_paths),
+            ("linkopts", self.linkopts),
             ("upcoming_features", self.upcoming_features),
         ];
         lists
@@ -507,8 +593,8 @@ impl Settings {
 pub fn target_settings(
     dumped: &Value,
     targets: &BTreeMap<String, Value>,
+    traits: &BTreeSet<String>,
 ) -> Result<BTreeMap<String, Map<String, Value>>, String> {
-    let traits = default_traits(dumped);
     let mut all = BTreeMap::new();
     for target in elements(dumped.get("targets")) {
         let name = target["name"].as_str().ok_or("a target has no name")?;
@@ -526,10 +612,10 @@ pub fn target_settings(
                 .ok_or_else(|| format!("target {name} has a setting with no kind"))?;
             if kind == "unsafeFlags" {
                 return Err(format!(
-                    "target {name} uses unsafeFlags, which SwiftPM refuses in a dependency"
+                    "target {name} uses unsafeFlags, which a locked package may not use"
                 ));
             }
-            if (swift && tool != "swift") || (!swift && !matches!(tool, "c" | "cxx")) {
+            if tool != "linker" && (tool == "swift") != swift {
                 continue;
             }
             settings.push((kind, &value["_0"], &setting["condition"]));
@@ -539,14 +625,17 @@ pub fn target_settings(
             for configuration in CONFIGURATIONS {
                 let mut found = Settings::default();
                 for &(kind, value, condition) in &settings {
-                    if applies(condition, platform, configuration, &traits) {
+                    if applies(condition, platform, configuration, traits) {
                         found
-                            .add(kind, value, swift)
+                            .add(kind, value, swift, platform)
                             .map_err(|error| format!("target {name} uses {error}"))?;
                     }
                 }
-                if swift && found.language_mode.is_none() {
-                    found.language_mode = Some(package_language_mode(dumped)?);
+                if swift {
+                    found.defines.extend(traits.iter().cloned());
+                    if found.language_mode.is_none() {
+                        found.language_mode = Some(package_language_mode(dumped)?);
+                    }
                 }
                 variants.extend([(format!("{platform}_{configuration}"), found.fields(path))]);
             }
@@ -611,10 +700,11 @@ pub fn library_targets(described: &Value) -> Result<LibraryTargets, String> {
 fn unchanged<'l>(old: &'l Lock, pin: &Pin) -> Option<&'l Package> {
     old.locked(&pin.identity, &pin.version, &pin.url)
         .filter(|package| {
-            package
-                .archives
-                .iter()
-                .all(|archive| archive.strip_prefix == pin.strip_prefix)
+            package.extra.get("swift_traits") == pin.traits.as_ref().map(|all| json!(all)).as_ref()
+                && package
+                    .archives
+                    .iter()
+                    .all(|archive| archive.strip_prefix == pin.strip_prefix)
         })
 }
 
@@ -727,10 +817,13 @@ fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<P
         .values()
         .filter_map(|target| target["c99name"].as_str().map(str::to_owned))
         .collect();
-    let extra = BTreeMap::from([
+    let mut extra = BTreeMap::from([
         ("swift_products".to_owned(), json!(entry.products)),
         ("swift_targets".to_owned(), Value::Object(targets)),
     ]);
+    if let Some(traits) = &entry.pin.traits {
+        extra.extend([("swift_traits".to_owned(), json!(traits))]);
+    }
     Ok(Package {
         archives: vec![Archive {
             kind: String::new(),

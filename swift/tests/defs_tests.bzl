@@ -155,6 +155,19 @@ swift_package_language_test = analysistest.make(
     config_settings = {"//command_line_option:compilation_mode": "dbg"},
 )
 
+def _package_linkopts_impl(ctx):
+    env = analysistest.begin(ctx)
+    linking = analysistest.target_under_test(env)[CcInfo].linking_context
+    flags = [flag for owner in linking.linker_inputs.to_list() for flag in owner.user_link_flags if flag.startswith("-lpackage_")]
+    asserts.equals(env, ctx.attr.expect, flags)
+    return analysistest.end(env)
+
+swift_package_linkopts_test = analysistest.make(
+    _package_linkopts_impl,
+    attrs = {"expect": attr.string_list(mandatory = True)},
+    config_settings = {"//command_line_option:compilation_mode": "dbg"},
+)
+
 swift_package_release_test = analysistest.make(
     _package_language_impl,
     attrs = {"expect": attr.string_list(mandatory = True)},

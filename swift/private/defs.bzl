@@ -178,10 +178,10 @@ _LANGUAGE_MODES = {
 }
 
 def _package_copts(settings):
-    return _LANGUAGE_MODES[settings["language_mode"]].copts + settings.get("copts", [])
+    return _LANGUAGE_MODES[settings["language_mode"]].copts + settings.get("copts", []) + ["-D" + define for define in settings.get("defines", [])]
 
-def _package_defines(settings):
-    return settings.get("defines", [])
+def _package_linkopts(settings):
+    return settings.get("linkopts", [])
 
 def _package_features(settings):
     return (
@@ -203,7 +203,7 @@ def swift_package_library(name, srcs, settings, visibility = None, **kwargs):
     """A target of a SwiftPM package, built with the settings its Package.swift declares, as the lock records them."""
     kwargs = swift_kwargs(kwargs)
     upstream_kwargs = dx_append_flags(kwargs, "copts", _package_flags(settings, _package_copts))
-    upstream_kwargs = dx_append_flags(upstream_kwargs, "defines", _package_flags(settings, _package_defines))
+    upstream_kwargs = dx_append_flags(upstream_kwargs, "linkopts", _package_flags(settings, _package_linkopts))
     upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _package_flags(settings, _package_features))
     upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _STATIC + _INDEX)
     _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs)

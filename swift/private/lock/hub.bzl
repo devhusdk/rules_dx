@@ -10,7 +10,7 @@ _CC_DEFS = str(Label("//cc:defs.bzl"))
 
 _PLATFORMS = str(Label("//swift/private/platforms:BUILD.bazel")).removesuffix("BUILD.bazel")
 
-_SWIFT_SETTINGS = ["copts", "defines", "experimental_features", "language_mode", "upcoming_features", "variants"]
+_SWIFT_SETTINGS = ["copts", "defines", "experimental_features", "language_mode", "linkopts", "upcoming_features", "variants"]
 
 _HEADER_EXTENSIONS = [".h", ".hh", ".hpp", ".hxx", ".inc"]
 
@@ -73,6 +73,7 @@ def build_file(package):
                 "    hdrs = glob([%s])," % ", ".join(['"%s/**/*%s"' % (include, ext) for ext in _HEADER_EXTENSIONS]),
                 "    defines = %s," % _per_variant(target, lambda settings: settings.get("defines", [])),
                 "    includes = %s," % _per_variant(target, lambda settings: [include] + settings.get("header_paths", [])),
+                "    linkopts = %s," % _per_variant(target, lambda settings: settings.get("linkopts", [])),
                 "    deps = %s," % list_literal(deps),
                 '    aspect_hints = [":%s_hint"],' % name,
                 "    warnings_as_errors = False,",

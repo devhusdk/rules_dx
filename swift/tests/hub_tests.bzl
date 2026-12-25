@@ -70,6 +70,7 @@ _C_PACKAGE = {
             },
             "Wrap": {
                 "defines": ["WRAP"],
+                "linkopts": ["-lz"],
                 "deps": ["CCore"],
                 "experimental_features": ["AccessLevelOnImport"],
                 "language_mode": "5",
@@ -112,7 +113,7 @@ _VARIANTS = _package("variants", {"Lib": ["Lib"], "CLib": ["CLib"]}, {
         "product_deps": [],
         "srcs": ["Sources/CLib/c.c"],
         "variants": {
-            "linux_debug": {"defines": ["POSIX"]},
+            "linux_debug": {"defines": ["POSIX"], "linkopts": ["-lz"]},
             "windows_debug": {"header_paths": ["Sources/CLib/win"]},
         },
     },
@@ -173,18 +174,19 @@ def _checks():
                 kind = "swift_package_library",
                 srcs = ["Sources/Wrap/Wrap.swift"],
                 deps = [":CCore"],
-                settings = {"defines": ["WRAP"], "experimental_features": ["AccessLevelOnImport"], "language_mode": "5", "upcoming_features": ["ExistentialAny"]},
+                settings = {"defines": ["WRAP"], "experimental_features": ["AccessLevelOnImport"], "language_mode": "5", "linkopts": ["-lz"], "upcoming_features": ["ExistentialAny"]},
             ),
         ),
         expect_equal("a Swift target keeps settings that differ by platform", _attrs(variants["Lib"], ["settings"]), struct(kind = "swift_package_library", settings = {"variants": _SWIFT_VARIANTS})),
         expect_equal(
             "a C target selects settings that differ by platform",
-            _attrs(variants["CLib"], ["srcs", "defines", "includes"]),
+            _attrs(variants["CLib"], ["srcs", "defines", "includes", "linkopts"]),
             struct(
                 kind = "cc_library",
                 srcs = _call("+", ["Sources/CLib/c.c"], _call("glob", ["Sources/CLib/win/**/*.h"])),
                 defines = _call("select", {_LINUX_DEBUG: ["POSIX"], _WINDOWS_DEBUG: []}),
                 includes = _call("select", {_LINUX_DEBUG: ["Sources/CLib/include"], _WINDOWS_DEBUG: ["Sources/CLib/include", "Sources/CLib/win"]}),
+                linkopts = _call("select", {_LINUX_DEBUG: ["-lz"], _WINDOWS_DEBUG: []}),
             ),
         ),
         expect_equal("a product with several targets is a group", _attrs(c_targets["Multi"], ["deps"]), struct(kind = "swift_library_group", deps = [":Wrap", ":Extra"])),

@@ -31,9 +31,14 @@ A package must be on github.com and must not depend on other packages.
 
 A package compiles with the Swift settings its `Package.swift` declares: language
 mode (4, 4.2, 5 or 6), upcoming and experimental features, default isolation, C++
-interoperability, strict memory safety and defines. A setting with a condition
-applies on the platforms, in the configuration (`release` is `-c opt`) and with
-the default traits it names. Settings that only change warnings have no effect.
+interoperability, strict memory safety, defines, and linked libraries and
+frameworks. A setting with a condition applies on the platforms, in the
+configuration (`release` is `-c opt`) and with the traits it names. Settings that
+only change warnings have no effect.
+
+A package gets its default traits, or the `traits:` that your `Package.swift`
+asks for. Each enabled trait is also a define, as in SwiftPM.
+
 `dx generate` fails and names the target for `unsafeFlags` and for a setting or
 language mode it does not know. The defaults below apply only to your own targets.
 

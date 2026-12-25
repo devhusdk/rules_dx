@@ -3,7 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//swift:defs.bzl", "swift_binary", "swift_library", "swift_test")
 load("//swift/private/lock:package.bzl", "swift_package_library")
-load("//swift/tests:defs_tests.bzl", "swift_binary_provider_test", "swift_index_store_tests", "swift_library_provider_test", "swift_package_language_test", "swift_package_release_test", "swift_strict_concurrency_test", "swift_test_coverage_test", "swift_warnings_as_errors_tests")
+load("//swift/tests:defs_tests.bzl", "swift_binary_provider_test", "swift_index_store_tests", "swift_library_provider_test", "swift_package_language_test", "swift_package_linkopts_test", "swift_package_release_test", "swift_strict_concurrency_test", "swift_test_coverage_test", "swift_warnings_as_errors_tests")
 
 package(
     default_testonly = True,
@@ -89,6 +89,7 @@ swift_package_library(
         os + "_" + configuration: {
             "defines": ["PACKAGE_" + configuration.upper()],
             "language_mode": mode,
+            "linkopts": ["-lpackage_" + configuration],
         }
         for os in [
             "ios",
@@ -101,6 +102,31 @@ swift_package_library(
             "release": "6",
         }.items()
     }},
+)
+
+swift_package_library(
+    name = "package_user",
+    srcs = ["greet.swift"],
+    module_name = "PackageUser",
+    settings = {"language_mode": "5"},
+    deps = [":package_variants"],
+)
+
+swift_package_language_test(
+    name = "package_user_test",
+    size = "small",
+    expect = [
+        "-enable-experimental-feature AccessLevelOnImport",
+        "-swift-version 5",
+    ],
+    target_under_test = ":package_user_upstream",
+)
+
+swift_package_linkopts_test(
+    name = "package_linkopts_test",
+    size = "small",
+    expect = ["-lpackage_debug"],
+    target_under_test = ":package_user_upstream",
 )
 
 swift_package_language_test(

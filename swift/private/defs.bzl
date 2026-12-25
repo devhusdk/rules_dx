@@ -62,7 +62,6 @@ _LANGUAGE = ["swift.enable_v6"] + ["swift.upcoming." + name for name in [
 _WARNINGS = ["-strict-memory-safety", "-Wwarning", "ExplicitSendable"]
 SWIFT_SOURCE_SPECS = [("swift", "swift")]
 
-
 def _swift_library_providers(ctx, upstream):
     check_swift_module_names(ctx, upstream)
     graphs = upstream[SwiftSymbolGraphInfo].direct_symbol_graphs if SwiftSymbolGraphInfo in upstream else []

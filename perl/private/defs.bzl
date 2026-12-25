@@ -12,7 +12,6 @@ load("//perl/private:source_specs.bzl", "PERL_SOURCE_SPECS")
 
 visibility(["//core/quality/testdata", "//perl", "//perl/tests"])
 
-
 PERL_SOURCE_EXTS = [".pl", ".pm", ".t"]
 
 PERL_COMPATIBLE_WITH = compatible_with(PERL_SUPPORT)

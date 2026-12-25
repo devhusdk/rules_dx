@@ -52,6 +52,7 @@ COMPILER_DIR = "dx_ldc"
 LDC_BUILD = """load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@rules_cc//cc:defs.bzl", "cc_import", "cc_library")
 load("@rules_d//d:toolchain.bzl", "d_toolchain")
+load("@rules_dx//d/private/toolchain:ldc_imports.bzl", "ldc_imports")
 load("@rules_dx//d/private/toolchain:ldmd2.bzl", "dx_ldmd2")
 
 package(default_visibility = ["//visibility:public"])
@@ -102,6 +103,12 @@ copy_file(
     )
     for path in ["{compiler}"] + _CONFIG
 ]
+
+ldc_imports(
+    name = "imports",
+    srcs = glob(["import/**"]),
+    out = "{compiler_dir}/import",
+)
 
 {driver}
 
@@ -196,7 +203,7 @@ def ldc_build(cell):
     """Renders the BUILD file of one LDC cell."""
     return LDC_BUILD.format(
         bootstrap_driver = _driver(cell, "bootstrap_dmd", cell.compiler, '["{}", ":compiler_files"] + _CONFIG'.format(cell.ldc)),
-        driver = _driver(cell, "dmd", COMPILER_DIR + "/" + cell.compiler, '[":ldc2", ":compiler_files"] + ["{}/" + path for path in _CONFIG]'.format(COMPILER_DIR)),
+        driver = _driver(cell, "dmd", COMPILER_DIR + "/" + cell.compiler, '[":ldc2", ":imports", ":compiler_files"] + ["{}/" + path for path in _CONFIG]'.format(COMPILER_DIR)),
         built_ldc = Label("@dx_prebuilt//:ldc2"),
         closure_glob = '        "' + CLOSURE_DIR + '/lib/**",\n' if cell.runtime else "",
         compiler = cell.compiler,

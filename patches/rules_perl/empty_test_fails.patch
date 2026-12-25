@@ -1,5 +1,5 @@
 Upstream: held (bazel-contrib/rules_perl)
-Why: a perl_test that loads Test::More and registers no test passes, and so does one whose script or forked child calls `POSIX::_exit(0)` before its tests are done
+Why: a perl_test that loads Test::More and registers no test passes, and so does one that loses a failed test because the script or a forked child ends in `POSIX::_exit(0)`, a signal or `exec`
 diff --git a/perl/private/BUILD.bazel b/perl/private/BUILD.bazel
 --- a/perl/private/BUILD.bazel
 +++ b/perl/private/BUILD.bazel
@@ -14,13 +14,16 @@ diff --git a/perl/private/BUILD.bazel b/perl/private/BUILD.bazel
 diff --git a/perl/private/entrypoint.pl b/perl/private/entrypoint.pl
 --- a/perl/private/entrypoint.pl
 +++ b/perl/private/entrypoint.pl
-@@ -99,8 +99,15 @@ my $perl = abs_path($^X);
+@@ -99,8 +99,18 @@ my $perl = abs_path($^X);
  # Build -I include flags
  my @inc_flags = map { ('-I', $_) } @include_paths;
  
 +# A perl_test names the module that fails a script without tests
 +my @test_flags;
++my $test_results;
 +if (defined $config->{test_module}) {
++    $test_results = File::Spec->catfile(tempdir(CLEANUP => 1), 'results');
++    $ENV{RULES_PERL_TEST_RESULTS} = $test_results;
 +    my $test_lib = dirname(File::Spec->catfile($runfiles, $config->{test_module}));
 +    @test_flags = ('-I', $test_lib, '-MRulesPerlTest');
 +}
@@ -31,6 +34,23 @@ diff --git a/perl/private/entrypoint.pl b/perl/private/entrypoint.pl
  
  # Debug output if RULES_PERL_DEBUG is set
  if (defined $ENV{RULES_PERL_DEBUG}) {
+@@ -111,4 +121,16 @@ if (defined $ENV{RULES_PERL_DEBUG}) {
+ # number of the signal that killed it, as a shell does
+ my $exit = system(@cmd);
+ my $signal = $exit & 127;
++
++# A script that ends in `exec` runs none of its END blocks, so a test that
++# failed before it is only in the results: f or F, without the E of a script
++# that passed to its end
++if ($exit == 0 && defined $test_results && open my $rfh, '<', $test_results) {
++    my $results = do { local $/; <$rfh> } // '';
++    close $rfh;
++    if ($results =~ /f/i && $results !~ /E/) {
++        print STDERR $ENV{TEST_TARGET} // 'This target', " has a failed test.\n";
++        $exit = 1 << 8;
++    }
++}
+ exit($signal ? 128 + $signal : $exit >> 8);
 diff --git a/perl/private/perl.bzl b/perl/private/perl.bzl
 --- a/perl/private/perl.bzl
 +++ b/perl/private/perl.bzl
@@ -99,56 +119,111 @@ diff --git a/perl/private/test/RulesPerlTest.pm b/perl/private/test/RulesPerlTes
 new file mode 100644
 --- /dev/null
 +++ b/perl/private/test/RulesPerlTest.pm
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,199 @@
 +package RulesPerlTest;
 +
 +# Loaded before the main script of a perl_test, so its END block runs last.
 +# Fails a script that loads a test framework and registers no test.
++#
++# Do not load a module here that a script can forget to load itself: the script
++# would pass in a perl_test and fail everywhere else.
 +
 +use strict;
 +use warnings;
 +
-+use POSIX ();
-+
 +my $pid = $$;
 +
-+# A forked child counts its own tests, so it writes to this file whether they
-+# passed (P) or failed (F). The file has no name to clean up, and a program the
++# What has happened so far, one letter each: a forked child passed (P) or failed
++# (F) its tests, the main script has a failed test (f), the main script passed
++# to its end (E). The entrypoint reads the file after the script. A program the
 +# test starts does not inherit it.
-+open my $children, '+>', undef or die "Can't open a temporary file: $!\n";
++my $results_path = delete $ENV{RULES_PERL_TEST_RESULTS};
++open my $results, '+>>', $results_path
++  or die "Can't open '$results_path': $!\n";
 +my $written = '';
 +
-+# A child can end without its END blocks, so it writes each result at once. Only
-+# the hubs from before the fork matter: a later one, such as that of a subtest,
-+# reports its result to them.
++# A process can end without its END blocks, so it writes each result at once.
++# The listeners are added when a process first uses the framework. In a child
++# only the hubs from before the fork matter: a later one, such as that of a
++# subtest, reports its result to them.
++my $watching;
++my $listening = 0;
++
++sub watch {
++    return if $watching || !$INC{'Test2/API.pm'};
++    $watching = 1;
++    Test2::API::test2_add_callback_context_init( \&listen_to_hubs );
++    return;
++}
++
++sub listen_to_hubs {
++    return if $listening == $$;
++    my @hubs = reporting_hubs() or return;
++    $listening = $$;
++
++    # Test2 warns that a listener in a child does not reach the parent
++    local $SIG{__WARN__} = sub { };
++    $_->listen( sub { record( $_[0] ) } ) for $$ == $pid ? $hubs[0] : @hubs;
++    return;
++}
++
++# The framework is normally loaded when the main script starts to run.
++INIT { watch() }
++
++# A script can also load it later.
 +BEGIN {
 +    no warnings 'once';
 +    *CORE::GLOBAL::fork = sub () {
-+        my $child = CORE::fork();
-+        if ( defined $child && $child == 0 ) {
-+
-+            # Test2 warns that a listener in a child does not reach the parent
-+            local $SIG{__WARN__} = sub { };
-+            $_->listen( sub { record( $_[0] ) } ) for reporting_hubs();
-+        }
-+        return $child;
++        watch();
++        return CORE::fork();
 +    };
 +}
 +
-+# POSIX::_exit skips the END block below, so the same check runs here. An `exec`
-+# is not checked: the program it starts decides the result.
-+{
++# POSIX::_exit skips the END block below, so the same check runs here. After
++# an `exec` the program it starts decides the result, unless a test had failed.
++sub check_exit {
 +    my $exit = \&POSIX::_exit;
 +    no warnings 'redefine';
 +    *POSIX::_exit = sub {
++        if ( $$ != $pid ) {
++            record( registered() );
++        }
 +        if ( @_ == 1 && $_[0] == 0 ) {
 +            my $problem =
-+                $$ == $pid       ? problem() // unfinished()
++                $$ == $pid       ? unfinished() // problem()
 +              : $^O eq 'MSWin32' ? cut_off()
 +              :                    undef;
 +            $exit->(1) if report($problem);
++            finish() if $$ == $pid;
 +        }
 +        $exit->(@_);
++    };
++    return;
++}
++
++# The replacement has to be there before POSIX exports _exit, and only when the
++# script loads POSIX. XSLoader calls the bootstrap function of a module if there
++# is one, so this one loads POSIX the usual way and then replaces _exit. A Perl
++# with POSIX linked in already has such a function.
++if ( $INC{'POSIX.pm'} ) {
++    check_exit();
++}
++else {
++    no warnings qw(once redefine);
++    my $linked = defined &POSIX::bootstrap ? \&POSIX::bootstrap : undef;
++    *POSIX::bootstrap = sub {
++        if ($linked) {
++            $linked->(@_);
++        }
++        else {
++            delete $POSIX::{bootstrap};
++
++            # XSLoader finds the library next to the file that calls it
++            my $file = ( caller 0 )[1];
++            eval qq{package POSIX;\n#line 1 "$file"\nXSLoader::load(\@_); 1} or die $@;
++        }
++        check_exit();
++        return;
 +    };
 +}
 +
@@ -168,48 +243,57 @@ new file mode 100644
 +}
 +
 +sub record {
-+    my @hubs = @_ or return;
-+    my $result = ( grep { $_->failed } @hubs ) ? 'F' : 'P';
++    my @hubs   = @_ or return;
++    my $failed = grep { $_->failed } @hubs;
++    my $result = $$ != $pid ? ( $failed ? 'F' : 'P' ) : $failed ? 'f' : return;
 +    return if $result eq $written;
-+    syswrite $children, $result;
++    syswrite $results, $result;
 +    $written = $result;
 +    return;
 +}
 +
-+sub child_results {
-+    seek $children, 0, 0;
++sub finish {
++    syswrite $results, 'E';
++    return;
++}
++
++sub all_results {
++    seek $results, 0, 0;
 +    local $/;
-+    return <$children> // '';
++    return <$results> // '';
 +}
 +
 +sub problem {
-+    my $results = child_results();
-+    return 'has a failed test in a forked child.' if $results =~ /F/;
++    my $all = all_results();
++    return 'has a failed test in a forked child.' if $all =~ /F/;
 +    return 'contains no tests. Add one, or remove the target.'
-+      if $INC{'Test2/API.pm'} && !registered() && $results eq '';
++      if $INC{'Test2/API.pm'} && !registered() && $all !~ /P/;
 +    return;
 +}
 +
 +# What Test::Builder checks in its own END block.
 +sub unfinished {
-+    for my $hub ( reporting_hubs() ) {
-+        return 'has a failed test.' if $hub->failed;
-+        my $plan = $hub->plan;
-+        return 'called POSIX::_exit before its tests were done.'
-+          if defined $plan
-+          ? $plan =~ /^\d+$/ && $plan != $hub->count
-+          : $hub->count;
-+    }
++    return if !$INC{'Test2/API.pm'};
++    my @hubs = Test2::API::test2_stack()->all or return;
++    return 'has a failed test.' if grep { $_->failed } reporting_hubs();
++    my $plan = $hubs[0]->plan;
++    return 'called POSIX::_exit before its tests were done.'
++
++      # A second hub is a subtest or an intercept that has not returned
++      if @hubs > 1 || (
++        defined $plan
++        ? $plan =~ /^\d+$/ && $plan != $hubs[0]->count
++        : $hubs[0]->count
++      );
 +    return;
 +}
 +
 +# On Windows a forked child is a thread, so its _exit ends the main script too.
-+# That is fine only after the main script has passed (E).
++# That is fine only after the main script has passed.
 +sub cut_off {
-+    record( registered() );
-+    my $results = child_results();
-+    return 'has a failed test in a forked child.' if $results =~ /F/;
-+    return if $results =~ /E/;
++    my $all = all_results();
++    return 'has a failed test in a forked child.' if $all =~ /F/;
++    return if $all =~ /E/;
 +    return 'ended before it was done: on Windows, POSIX::_exit in a forked child ends the whole script.';
 +}
 +
@@ -229,7 +313,7 @@ new file mode 100644
 +            $? = 1;
 +        }
 +        else {
-+            syswrite $children, 'E';
++            finish();
 +        }
 +    }
 +}

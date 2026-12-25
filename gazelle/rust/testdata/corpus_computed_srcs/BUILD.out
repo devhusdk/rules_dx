@@ -4,7 +4,7 @@ load(":corpora.bzl", "config_labels")
 
 real_source_target(
     name = "corpus_sources",
-    markdown_srcs = ["README.md"],
+    markdown_srcs = ["notes.md"],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = config_labels(["a"]),

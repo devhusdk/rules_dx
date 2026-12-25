@@ -7,7 +7,7 @@ load("@rules_rust_wasm_bindgen//:providers.bzl", _RustWasmBindgenInfo = "RustWas
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
-load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
+load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:providers.bzl", "display_label")
@@ -182,6 +182,9 @@ def _source_label(source):
 
 def javascript_bench(name, *, srcs, main = None, node_modules, data = None, args = None, tags = None, **kwargs):
     """A javascript_test run by dx bench. `main`, by default name.js, name.mjs or name.cjs in srcs, else the only src, exports a tinybench Bench as its default export; its results land in dx-bench.json. `node_modules` must link tinybench."""
+    rejection = node_fixed_runner_rejection("javascript_bench", name, "node", node_modules, kwargs)
+    if rejection != None:
+        fail(rejection)
     main = _javascript_main("javascript_bench", name, main, srcs, srcs_only = True)
     javascript_test(
         name = name,

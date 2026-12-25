@@ -23,4 +23,4 @@ def svelte_build(name, srcs, config, node_modules, package_json = None, public =
 
 def svelte_test(name, *, srcs, node_modules, data = None, **kwargs):
     """Runs jest over Svelte components, compiled by the linked svelte. Coverage maps back to the .svelte sources."""
-    dx_framework_test(name, srcs, _jest_config, ["svelte"], node_modules, data = data, **kwargs)
+    dx_framework_test(name, "svelte_test", srcs, _jest_config, ["svelte"], node_modules, data = data, **kwargs)

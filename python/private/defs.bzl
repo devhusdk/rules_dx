@@ -99,12 +99,13 @@ def python_binary(name, *, srcs = None, main = None, visibility = None, **kwargs
     main = python_main("python_binary", name, main, srcs)
     dx_wrap_binary(name, _py_binary, _python_binary_forward, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = emulation, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
-def python_test_rejection(runner, kwargs):
-    """Returns the rejection for a bad python_test runner or kwargs, or None."""
+def python_test_rejection(kind, name, runner, kwargs):
+    """Returns the rejection for a bad pytest or plain runner or its kwargs, or None."""
+    target = "{} //{}:{}".format(kind, native.package_name(), name)
     if runner not in ("pytest", "plain"):
-        return "python_test runner must be \"pytest\" or \"plain\", got %r." % (runner,)
+        return target + " runner must be \"pytest\" or \"plain\", got %r." % (runner,)
     if runner == "pytest" and "main" in kwargs:
-        return "python_test with runner = \"pytest\" runs pytest; set runner = \"plain\" to use main."
+        return target + " with runner = \"pytest\" runs pytest; set runner = \"plain\" to use main."
     return None
 
 _python_test_sitecustomize = dx_private_dep_rule(
@@ -124,7 +125,7 @@ def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility
     emulation = _x86_64_on_windows_arm64(kwargs)
     if main != None:
         kwargs["main"] = main
-    rejection = python_test_rejection(runner, kwargs)
+    rejection = python_test_rejection("python_test", name, runner, kwargs)
     if rejection != None:
         fail(rejection)
     _python_test_sitecustomize(
@@ -163,4 +164,7 @@ def python_fuzz_test(name, *, srcs = None, main = None, visibility = None, tags 
 def python_bench(name, *, srcs = None, args = None, tags = None, deps = None, **kwargs):
     """python_test run by dx bench: pytest-benchmark numbers land in dx-bench.json."""
     dx_require_srcs("python_bench", name, srcs)
+    rejection = python_test_rejection("python_bench", name, kwargs.get("runner", "pytest"), kwargs)
+    if rejection != None:
+        fail(rejection)
     dx_lib_bench_test(name, _python_runner_plugin, python_test, dict(kwargs, srcs = srcs, args = ["-p", "dx_bench_plugin", "--benchmark-only"] + (args or []), deps = deps), tags = tags)

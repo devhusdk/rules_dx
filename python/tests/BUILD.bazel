@@ -348,14 +348,18 @@ dx_wrapper_contract_tests(
         expect_equal(
             "main rejection names pytest",
             python_test_rejection(
+                "python_test",
+                "t",
                 "pytest",
                 {"main": "main.py"},
             ),
-            "python_test with runner = \"pytest\" runs pytest; set runner = \"plain\" to use main.",
+            "python_test //python/tests:t with runner = \"pytest\" runs pytest; set runner = \"plain\" to use main.",
         ),
         expect_equal(
             "plain runner accepts main",
             python_test_rejection(
+                "python_test",
+                "t",
                 "plain",
                 {"main": "main.py"},
             ),
@@ -363,17 +367,29 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "unknown runner is rejected",
-            python_test_rejection("nose", {}),
-            "python_test runner must be \"pytest\" or \"plain\", got \"nose\".",
+            python_test_rejection("python_test", "t", "nose", {}),
+            "python_test //python/tests:t runner must be \"pytest\" or \"plain\", got \"nose\".",
+        ),
+        expect_equal(
+            "a bench names itself",
+            python_test_rejection(
+                "python_bench",
+                "t",
+                "pytest",
+                {"main": "main.py"},
+            ),
+            "python_bench //python/tests:t with runner = \"pytest\" runs pytest; set runner = \"plain\" to use main.",
         ),
         expect_equal(
             "empty kwargs are clean",
-            python_test_rejection("pytest", {}),
+            python_test_rejection("python_test", "t", "pytest", {}),
             None,
         ),
         expect_equal(
             "ordinary test kwargs are clean",
             python_test_rejection(
+                "python_test",
+                "t",
                 "pytest",
                 {
                     "deps": ["@pypi//pytest"],
@@ -385,6 +401,8 @@ dx_wrapper_contract_tests(
         expect_equal(
             "pytest-native entrypoint kwargs stay pytest",
             python_test_rejection(
+                "python_test",
+                "t",
                 "pytest",
                 {
                     "pytest_args": ["-k foo"],

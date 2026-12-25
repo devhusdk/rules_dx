@@ -8,6 +8,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:platform_key.bzl", "strip_exe")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "RUST")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_equal", "starlark_test", "target_test")
+load("//rust/private:wasm_bindgen.bzl", "rust_wasm_bindgen_test_rejection")
 load("//rust/private/quality:target_lint.bzl", "compile_data")
 
 visibility(["//rust/..."])
@@ -24,6 +25,15 @@ def rust_wrapper_registry_tests(name, size):
         },
         extra_checks = [
             expect_equal("rust is a known class", RUST in KNOWN_SEMANTIC_FILE_CLASSES, True),
+        ] + [
+            expect_equal(case, rust_wasm_bindgen_test_rejection("t", srcs, crate), rejection)
+            for case, srcs, crate, rejection in [
+                ("browser test srcs are accepted", ["a.rs"], None, None),
+                ("a browser test crate is accepted", None, ":a", None),
+                ("empty browser test srcs name the test", [], None, "rust_wasm_bindgen_test //rust/tests:t needs srcs."),
+                ("a browser test without inputs is rejected", None, None, "rust_wasm_bindgen_test //rust/tests:t needs exactly one of srcs or crate."),
+                ("a browser test with both inputs is rejected", ["a.rs"], ":a", "rust_wasm_bindgen_test //rust/tests:t needs exactly one of srcs or crate."),
+            ]
         ],
     )
 

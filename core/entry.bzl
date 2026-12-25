@@ -26,8 +26,11 @@ def dx_require_srcs(kind, name, srcs):
 def _without_colon(label):
     return label.removeprefix(":") if type(label) == "string" else label
 
-def dx_infer_main(kind, name, main, srcs, candidates, srcs_only = False):
-    """Returns main, or the one candidate in srcs, or the one on disk unless srcs_only, or the one candidate below any directory in srcs, or the only src. A src is returned as it is listed."""
+def _external(label):
+    return type(label) != "string" or label.startswith("@") or label.startswith("//")
+
+def dx_infer_main(kind, name, main, srcs, candidates, srcs_only = False, own_files = False):
+    """Returns main, or the one candidate in srcs, or the one on disk unless srcs_only, or the one candidate below any directory in srcs, or the only src. own_files keeps labels out of the match below a directory. A src is returned as it is listed."""
     if main != None:
         return main
     listed = srcs if type(srcs) == "list" else []
@@ -36,13 +39,10 @@ def dx_infer_main(kind, name, main, srcs, candidates, srcs_only = False):
         found = native.glob(candidates, allow_empty = True)
     if not found:
         suffixes = tuple([sep + c for c in candidates for sep in (":", "/")])
-        found = [src for src in listed if str(src).endswith(suffixes)] or listed
+        found = [src for src in listed if str(src).endswith(suffixes) and not (own_files and _external(src))] or listed
     if len(found) == 1:
         return found[0]
     fail(dx_main_rejection(kind, name, candidates))
-
-def _external(label):
-    return type(label) != "string" or label.startswith("@") or label.startswith("//")
 
 def dx_entry_quality_srcs(main, srcs, extra = None):
     """Returns the sources an executable owns: main, then srcs, then extra, once each."""

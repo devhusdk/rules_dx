@@ -22,6 +22,8 @@ def _checks():
         expect_equal("the package's own file wins over one below a directory", dx_infer_main("k", "tool", None, ["sub/tool.dart", "tool.dart"], candidates), "tool.dart"),
         expect_equal("a file on disk wins over one below a directory", dx_infer_main("k", "x", None, ["sub/entry_tests.bzl", "x.bzl"], ["entry_tests.bzl"]), "entry_tests.bzl"),
         expect_equal("inferred from a Label", str(dx_infer_main("k", "x", None, [Label(":entry_tests.bzl"), "x.bzl"], ["entry_tests.bzl"], srcs_only = True)), str(Label(":entry_tests.bzl"))),
+        expect_equal("inferred from a label of another package", dx_infer_main("k", "tool", None, ["//other:tool.dart", "x.dart"], candidates), "//other:tool.dart"),
+        expect_equal("own_files skips a label of another package", dx_infer_main("k", "tool", None, ["//other:tool.dart", "@repo//other:sub/tool.dart", "sub/tool.dart"], candidates, own_files = True), "sub/tool.dart"),
         expect_equal("a file on disk outside srcs is found", dx_infer_main("k", "x", None, ["other.dart"], ["entry_tests.bzl"]), "entry_tests.bzl"),
         expect_equal("srcs_only skips a file on disk outside srcs", dx_infer_main("k", "x", None, ["other.dart"], ["entry_tests.bzl"], srcs_only = True), "other.dart"),
         expect_equal("select srcs fall back to the file on disk", dx_infer_main("k", "x", None, select({"//conditions:default": ["other.dart"]}), ["entry_tests.bzl"]), "entry_tests.bzl"),

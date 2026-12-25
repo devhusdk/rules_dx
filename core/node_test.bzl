@@ -58,6 +58,20 @@ def node_test_runner_rejection(kind, name, runner, node_modules, main, kwargs):
             return target + ' with runner = "node" runs plain Node; `' + key + '` needs runner = "jest".'
     return None
 
+def node_fixed_runner_rejection(kind, name, runner, node_modules, kwargs):
+    """Returns the rejection for bad runner arguments of a macro that sets the runner itself, or None."""
+    target = "{} //{}:{}".format(kind, native.package_name(), name)
+    if runner == "jest":
+        if node_modules == None:
+            return target + " needs node_modules."
+        if kwargs.get("auto_configure_reporters", True) == False:
+            return target + " keeps the standard reporters."
+        return None
+    for key in _JEST_ONLY_KEYS:
+        if key in kwargs:
+            return target + " runs plain Node and takes no `" + key + "`."
+    return None
+
 def node_test_env(env_inherit):
     """Computes the effective test-runtime inherited environment."""
     env = list(env_inherit) if env_inherit != None else []

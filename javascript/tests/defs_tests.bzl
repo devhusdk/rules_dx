@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
-load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_env", "node_test_upstream_data", "node_test_wrap_args")
+load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_env", "node_test_upstream_data", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_args_label_error", "dx_args_label_references")
 load("//core/testing:defs.bzl", "expect_equal", "target_test")
 load("//javascript/private:defs.bzl", "javascript_binary_rejection", "javascript_binary_upstream_data", "javascript_test_rejection")
@@ -66,6 +66,29 @@ def javascript_wrapper_contract_tests(name):
                 "node rejects the jest config",
                 javascript_test_rejection("t", "node", None, "main.js", {"config": "jest.config.cjs"}),
                 "javascript_test //javascript/tests:t with runner = \"node\" runs plain Node; `config` needs runner = \"jest\".",
+            ),
+            expect_equal(
+                "a macro that always runs jest names itself",
+                [
+                    node_fixed_runner_rejection("vue_test", "t", "jest", node_modules, kwargs)
+                    for node_modules, kwargs in [(None, {}), ("//:nm", {"auto_configure_reporters": False}), ("//:nm", {"snapshots": True})]
+                ],
+                [
+                    "vue_test //javascript/tests:t needs node_modules.",
+                    "vue_test //javascript/tests:t keeps the standard reporters.",
+                    None,
+                ],
+            ),
+            expect_equal(
+                "a macro that always runs plain Node names itself",
+                [
+                    node_fixed_runner_rejection("javascript_bench", "t", "node", "//:nm", kwargs)
+                    for kwargs in [{"config": "jest.config.cjs"}, {"env": {"A": "1"}}]
+                ],
+                [
+                    "javascript_bench //javascript/tests:t runs plain Node and takes no `config`.",
+                    None,
+                ],
             ),
             expect_equal(
                 "jest with ordinary kwargs is clean",

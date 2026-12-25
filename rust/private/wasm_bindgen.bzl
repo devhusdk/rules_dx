@@ -4,7 +4,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
 load("@rules_rust_wasm_bindgen//:defs.bzl", "RustWasmBindgenInfo", _rust_wasm_bindgen = "rust_wasm_bindgen", _rust_wasm_bindgen_test = "rust_wasm_bindgen_test")
 load("//core:cells.bzl", "compat_cases")
-load("//core:entry.bzl", "dx_require_srcs")
+load("//core:entry.bzl", "dx_require_srcs", "dx_srcs_rejection")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform.bzl", "platforms_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_without_cpu_tags")
@@ -14,7 +14,7 @@ load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_
 load(":defs.bzl", "RUST_SOURCE_EXTS", "RUST_SOURCE_SPECS", "rust_allow_unsafe_code", "rust_crate_name", "rust_libstdcxx_upstream")
 load(":upstream.bzl", "rust_upstream", _rust_binary_rule = "rust_binary")
 
-visibility(["//rust", "//rust/tests/fixtures/wasm_bindgen"])
+visibility(["//rust", "//rust/tests", "//rust/tests/fixtures/wasm_bindgen"])
 
 _rust_binary = rust_upstream(_rust_binary_rule)
 
@@ -284,6 +284,12 @@ def _rust_browser_test(name, wasm, **kwargs):
         **(forward | dx_platform_kwargs(dict(kwargs, target_compatible_with = compatible_with))),
     )
 
+def rust_wasm_bindgen_test_rejection(name, srcs, crate):
+    """Returns the rejection for a rust_wasm_bindgen_test without exactly one of srcs or crate, or None."""
+    if (crate == None) == (srcs == None):
+        return "rust_wasm_bindgen_test //{}:{} needs exactly one of srcs or crate.".format(native.package_name(), name)
+    return dx_srcs_rejection("rust_wasm_bindgen_test", name, srcs) if crate == None else None
+
 def rust_wasm_bindgen_test(
         name,
         *,
@@ -295,8 +301,9 @@ def rust_wasm_bindgen_test(
         **kwargs):
     """Runs #[wasm_bindgen_test] cases in a managed browser; set srcs for a new test crate or crate for a rust_wasm_bindgen_binary. allow_unsafe_code = True lets the crate use unsafe code."""
     kwargs = rust_allow_unsafe_code("rust_wasm_bindgen_test", name, kwargs, allow_unsafe_code)
-    if (crate == None) == (srcs == None):
-        fail("rust_wasm_bindgen_test needs exactly one of srcs or crate")
+    rejection = rust_wasm_bindgen_test_rejection(name, srcs, crate)
+    if rejection != None:
+        fail(rejection)
     if srcs != None:
         crate_root = kwargs.pop("crate_root", None)
         if crate_root == None and type(srcs) == "list" and len(srcs) == 1:

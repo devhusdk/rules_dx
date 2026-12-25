@@ -269,6 +269,10 @@ func (e *Entries) EditedAttrs(r *rule.Rule) []string {
 
 func (e *Entries) Unedited(r *rule.Rule) bool { return !e.editedAttrs(r, e.written(r)) }
 
+func UntouchedBinary(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *rule.Rule) bool {
+	return !NewEntries(args, kinds).editedAttrs(r, nil)
+}
+
 func (e *Entries) outlivesSources(r *rule.Rule) bool {
 	return !HasSourceOnDisk(e.args, r) && (e.namesLabel(e.ownSources(r)) || !e.Unedited(r))
 }

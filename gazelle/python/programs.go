@@ -6,14 +6,22 @@ import (
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 const packageEntry = "main.py"
 
-type program struct{ src, binary, library string }
+type program struct {
+	src, binary, library string
+	runs                 bool
+}
 
-type writtenPrograms map[string]program
+type packagePrograms struct {
+	args      language.GenerateArgs
+	inPackage func(src string) bool
+	files     map[string]program
+}
 
 func isProgram(src string, module Module) bool {
 	if !mayBeProgram(src) {
@@ -29,56 +37,84 @@ func mayBeProgram(src string) bool {
 	return strings.HasSuffix(src, ".py") && !IsTestFile(src) && !IsConftest(src) && path.Base(src) != "__init__.py"
 }
 
-func (w writtenPrograms) claim(library string, srcs []string, inPackage func(src string) bool) ([]program, error) {
+func (w packagePrograms) binaryName(src, library string) (string, error) {
+	if src == packageEntry || !w.inPackage(src) {
+		return common.BinaryName(library), nil
+	}
+	name, err := TargetName(src)
+	return common.BinaryName(name), err
+}
+
+func (w packagePrograms) claim(library string, candidates []program) ([]program, error) {
 	var programs []program
-	for _, src := range srcs {
-		target := library
-		if src != packageEntry && inPackage(src) {
-			name, err := TargetName(src)
-			if err != nil {
-				return nil, err
-			}
-			target = name
+	for _, p := range candidates {
+		binary, err := w.binaryName(p.src, library)
+		if err != nil {
+			return nil, err
 		}
-		p := program{src: src, binary: common.BinaryName(target), library: library}
-		if src == packageEntry {
+		p.binary, p.library = binary, library
+		switch {
+		case !p.runs:
+			w.files[p.src] = p
+		case p.src == packageEntry:
 			programs = slices.Insert(programs, 0, p)
-		} else {
+		default:
 			programs = append(programs, p)
 		}
 	}
 	for _, p := range programs {
 		if !w.claimed(p.binary) {
-			w[p.src] = p
+			w.files[p.src] = p
 		}
 	}
 	return programs, nil
 }
 
-func (w writtenPrograms) claimed(binary string) bool {
-	for _, p := range w {
-		if p.binary == binary {
+func (w packagePrograms) claimed(binary string) bool {
+	for _, p := range w.files {
+		if p.runs && p.binary == binary {
 			return true
 		}
 	}
 	return false
 }
 
-func (w writtenPrograms) by(r *rule.Rule) func(src string) bool {
+func (w packagePrograms) by(r *rule.Rule) func(src string) bool {
 	return func(src string) bool {
-		p, onDisk := w[src]
+		p, onDisk := w.files[src]
 		if !onDisk {
 			return mayBeProgram(src)
 		}
-		return p.binary == r.Name() && len(r.AttrStrings("deps")) == 1 && generatedBinary(r)
+		if p.binary != r.Name() || !w.wrote(r) {
+			return false
+		}
+		return p.runs || r.Attr("imports") != nil && common.UntouchedBinary(w.args, pythonKinds, r)
 	}
 }
 
-func generatedBinary(r *rule.Rule) bool {
-	if common.GeneratedBinary(r, "deps") {
+func (w packagePrograms) stale(r *rule.Rule) bool {
+	return w.wrote(r) && common.UntouchedBinary(w.args, pythonKinds, r) && !common.HasOwnMain(w.args, pythonKinds, r, w.by(r))
+}
+
+func (w packagePrograms) wrote(r *rule.Rule) bool {
+	mains, deps := common.BinaryMain(w.args.File, r), r.AttrStrings("deps")
+	if len(mains) != 1 || len(deps) != 1 {
+		return false
+	}
+	src := mains[0]
+	library, local := strings.CutPrefix(deps[0], ":")
+	if !local || !w.libraryOf(src, library) {
+		return false
+	}
+	stem, stemErr := TargetName(src)
+	binary, err := w.binaryName(src, library)
+	return stemErr == nil && r.Name() == common.BinaryName(stem) || err == nil && r.Name() == binary
+}
+
+func (w packagePrograms) libraryOf(src, library string) bool {
+	if w.files[src].library == library {
 		return true
 	}
-	name, err := TargetName(r.AttrString("main"))
-	deps := r.AttrStrings("deps")
-	return err == nil && r.Name() == common.BinaryName(name) && len(deps) == 1 && strings.HasPrefix(deps[0], ":")
+	i := slices.IndexFunc(w.args.File.Rules, func(r *rule.Rule) bool { return r.Name() == library })
+	return i < 0 || w.args.File.Rules[i].Kind() == libraryKind && slices.Contains(common.LocalSources(w.args.File, w.args.File.Rules[i], "srcs"), src)
 }

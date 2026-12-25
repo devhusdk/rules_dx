@@ -177,7 +177,7 @@ func TestGenerateFixturePathSkipsTestonlyOnTests(t *testing.T) {
 }
 
 func TestMergeStale(t *testing.T) {
-	if got := mergeStale(language.GenerateArgs{}, language.GenerateResult{}, nil); len(got.Empty) != 0 {
+	if got := mergeStale(language.GenerateArgs{}, language.GenerateResult{}, packagePrograms{}); len(got.Empty) != 0 {
 		t.Errorf("nil file stale = %v", got.Empty)
 	}
 	oldLib := rule.NewRule(libraryKind, "old")
@@ -187,7 +187,7 @@ func TestMergeStale(t *testing.T) {
 	rule.NewRule("filegroup", "keep").Insert(f)
 	f.Sync()
 	kept := rule.NewRule(libraryKind, "demo")
-	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}}, nil)
+	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}}, packagePrograms{})
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {
 		t.Fatalf("stale = %v", result.Empty)
 	}

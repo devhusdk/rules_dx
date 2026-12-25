@@ -301,9 +301,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, ruffRule(ruff))
 		result.Imports = append(result.Imports, common.WrapImportSet(nil))
 	}
-	if len(sources) == 0 {
-		return mergeStale(args, result, nil)
-	}
 
 	depth := packageDepth(args.Config, args.Rel)
 	if d, ok := existingDepth(args.File, args.Rel); ok {
@@ -314,13 +311,17 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		pkgDotted = strings.ReplaceAll(lastParts(args.Rel, depth), "/", ".")
 	}
 	inPackage := func(src string) bool { return depth > 0 && !IsTestFile(src) && !IsConftest(src) }
+	writes := packagePrograms{args: args, inPackage: inPackage, files: make(map[string]program, len(sources))}
+	if len(sources) == 0 {
+		return mergeStale(args, result, writes)
+	}
 
 	type plan struct {
 		name     string
 		srcs     []string
 		main     string
 		test     bool
-		programs []string
+		programs []program
 		plain    bool
 		tests    bool
 		refs     []common.ImportRef
@@ -329,9 +330,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	pkgIdx := -1
 	pkgName, pkgNameErr := common.Normalize(path.Base(args.Rel))
 	owned := ownedSources(args.File)
-	writes := make(writtenPrograms, len(sources))
 	for _, src := range sources {
-		writes[src] = program{}
+		writes.files[src] = program{}
 	}
 	for _, src := range sources {
 		if owned[src] {
@@ -353,9 +353,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if stub := strings.TrimSuffix(src, ".py") + ".pyi"; stubs[stub] {
 			srcs = append(srcs, stub)
 		}
-		var programs []string
-		if isProgram(src, module) {
-			programs = []string{src}
+		var programs []program
+		if mayBeProgram(src) {
+			programs = []program{{src: src, runs: isProgram(src, module)}}
 		}
 		if inPackage(src) {
 			if owner := ownerName(args.File, libraryKind, src); owner != "" && owner != pkgName {
@@ -428,7 +428,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		binaries[i] = slices.DeleteFunc(binaries[i], func(prog program) bool {
 			existing := common.ExistingRule(args.File, binaryKind, prog.binary)
 			holder, covered := common.OwnMain(args, pythonKinds, existing, prog.src, writes.by(existing))
-			if covered || common.CoveredBinary(args.File, binaryKind, prog.binary, servesMain(prog.src)) {
+			if covered || common.CoveredBinary(args.File, binaryKind, prog.binary, servesMain(prog.src, args.File)) {
 				return true
 			}
 			claimants = append(claimants, Claimant{Name: prog.binary, Source: path.Join(args.Rel, prog.src), Kind: binaryKind, Holder: holder, Yield: func() { yielded[prog.src] = true }})
@@ -633,13 +633,8 @@ func isPythonKind(kind string) bool {
 	return ok
 }
 
-func servesMain(main string) func(*rule.Rule) bool {
-	return func(r *rule.Rule) bool {
-		if m := r.AttrString("main"); m != "" {
-			return m == main
-		}
-		return slices.Contains(r.AttrStrings("srcs"), main)
-	}
+func servesMain(main string, file *rule.File) func(*rule.Rule) bool {
+	return func(r *rule.Rule) bool { return slices.Contains(common.BinaryMain(file, r), main) }
 }
 
 func ownerName(file *rule.File, kind, src string) string {
@@ -654,11 +649,11 @@ func ownerName(file *rule.File, kind, src string) string {
 	return ""
 }
 
-func mergeStale(args language.GenerateArgs, result language.GenerateResult, writes writtenPrograms) language.GenerateResult {
+func mergeStale(args language.GenerateArgs, result language.GenerateResult, writes packagePrograms) language.GenerateResult {
 	return common.MergeStaleOwned(args, result, pythonKinds, staleRules(args, writes))
 }
 
-func staleRules(args language.GenerateArgs, writes writtenPrograms) func(*rule.Rule) bool {
+func staleRules(args language.GenerateArgs, writes packagePrograms) func(*rule.Rule) bool {
 	lostOwnFile := common.LostRule(args, pythonKinds, func(file string) bool { return strings.HasSuffix(file, ".py") }, func(r *rule.Rule, files []string) bool {
 		module := strings.TrimSuffix(files[0], "i")
 		name, err := TargetName(module)
@@ -671,7 +666,7 @@ func staleRules(args language.GenerateArgs, writes writtenPrograms) func(*rule.R
 		case testKind:
 			return r.AttrString("runner") == "" || r.AttrString("runner") == "plain" && lostOwnFile(r)
 		case binaryKind:
-			return generatedBinary(r) && !common.HasOwnMain(args, pythonKinds, r, writes.by(r))
+			return writes.stale(r)
 		case ruffKind:
 			return generatedRuffRule(r)
 		}

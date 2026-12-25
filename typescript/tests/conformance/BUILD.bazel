@@ -97,7 +97,6 @@ typescript_binary(
 
 typescript_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass_test.ts"],
     config = "jest.config.cjs",
     declaration = True,
@@ -111,7 +110,6 @@ typescript_test(
 
 typescript_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail_test.ts"],
     config = "jest.config.cjs",
     declaration = True,
@@ -125,7 +123,6 @@ typescript_test(
 
 typescript_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["empty_test.ts"],
     config = "jest.config.cjs",
     declaration = True,

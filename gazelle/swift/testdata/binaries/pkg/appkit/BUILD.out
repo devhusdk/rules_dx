@@ -3,6 +3,5 @@ load("@rules_dx//swift:defs.bzl", "swift_library")
 swift_library(
     name = "appkit",
     srcs = ["greet.swift"],
-    module_name = "appkit",
     visibility = ["//visibility:public"],
 )

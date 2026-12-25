@@ -12,11 +12,8 @@ _LINUX_X86_64 = platform_constraints("linux_x86_64")
 
 rust_test(
     name = "qt_adapter_test",
-    size = "small",
     testonly = True,
     srcs = ["qt_adapter_test.rs"],
-    crate_name = "qt_adapter_test",
-    crate_root = "qt_adapter_test.rs",
     data = [
         "//core/quality/tests/fixtures/qmlformat:Sample.qml",
         "//core/quality/tests/fixtures/qmllint:Sample.qml",
@@ -42,11 +39,8 @@ rust_test(
 
 rust_test(
     name = "column_units_test",
-    size = "small",
     testonly = True,
     srcs = ["column_units_test.rs"],
-    crate_name = "column_units_test",
-    crate_root = "column_units_test.rs",
     data = [
         "//java/private/quality/tools:pmd",
         "//javascript/private/quality/bin:eslint",

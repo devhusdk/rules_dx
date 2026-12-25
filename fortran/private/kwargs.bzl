@@ -26,7 +26,7 @@ def fortran_strict_copts(kwargs):
 
 def fortran_package_kwargs(kwargs):
     """Returns the kwargs of a third-party package, without the strict copts and with the qualified Fortran cell in target_compatible_with."""
-    out = dx_language_kwargs(kwargs, [], FORTRAN_COMPATIBLE_WITH)
+    out = dx_language_kwargs(kwargs, FORTRAN_COMPATIBLE_WITH)
     out["copts"] = (out.get("copts") or []) + select({
         Label("//fortran:kcov_build"): ["-g"],
         "//conditions:default": [],

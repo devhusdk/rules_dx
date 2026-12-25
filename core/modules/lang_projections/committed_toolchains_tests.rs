@@ -89,7 +89,6 @@ fn every_host_platform_has_a_toolchain() {
                 wanted.extend(strings(
                     &spec["constraints"]["os"][row["os"].as_str().expect("os")],
                 ));
-                wanted.extend(strings(&spec["constraints"]["platform"][name.as_str()]));
                 assert!(
                     anywhere || have.contains(&wanted),
                     "toolchains/{lang} has no toolchain for {name}"

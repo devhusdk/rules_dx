@@ -21,21 +21,17 @@ exports_files([
 rust_library(
     name = "dx_gomod",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_gomod",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + ["//cli/families:dx_families"],
 )
 
 rust_test(
     name = "dx_gomod_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/tests.rs",
     ],
     coverage_lib = ":dx_gomod",
     crate_name = "dx_gomod",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

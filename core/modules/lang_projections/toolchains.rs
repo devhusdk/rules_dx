@@ -36,7 +36,6 @@ struct ToolchainKind {
     label: String,
     libc: Vec<String>,
     os_constraints: BTreeMap<String, Vec<String>>,
-    platform_constraints: BTreeMap<String, Vec<String>>,
     platforms: Option<Vec<String>>,
     prefix: String,
     settings: Vec<String>,
@@ -216,19 +215,12 @@ fn toolchain_kind(
             spec["constraints"].get("os").unwrap_or(&Value::Null),
             "toolchains os constraints",
         )?,
-        platform_constraints: constraint_map(
-            spec["constraints"].get("platform").unwrap_or(&Value::Null),
-            "toolchains platform constraints",
-        )?,
     };
     if kind.platforms.is_none() {
         for (used, what) in [
             (kind.all_pairs || !kind.cross.is_empty(), "pairs or cross"),
             (!kind.libc.is_empty(), "libc"),
-            (
-                !kind.os_constraints.is_empty() || !kind.platform_constraints.is_empty(),
-                "constraints",
-            ),
+            (!kind.os_constraints.is_empty(), "constraints"),
         ] {
             if used {
                 return Err(format!("{lang}: toolchains {what} needs platforms"));
@@ -356,21 +348,14 @@ fn cell_shape<'table>(
     let target = has_target.then_some(target_list);
     let mut exec_extra = Vec::new();
     let mut extra_constraints = Vec::new();
-    for (wanted, (name, row), sink) in [
-        (has_exec, (cell.exec, exec_row), &mut exec_extra),
-        (
-            has_target,
-            (cell.target, target_row),
-            &mut extra_constraints,
-        ),
+    for (wanted, row, sink) in [
+        (has_exec, exec_row, &mut exec_extra),
+        (has_target, target_row, &mut extra_constraints),
     ] {
         if !wanted {
             continue;
         }
         if let Some(labels) = kind.os_constraints.get(str_at(&row["os"], "os")?) {
-            push_unique(sink, labels);
-        }
-        if let Some(labels) = kind.platform_constraints.get(name) {
             push_unique(sink, labels);
         }
     }

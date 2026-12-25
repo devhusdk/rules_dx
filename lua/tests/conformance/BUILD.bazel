@@ -46,7 +46,6 @@ lua_binary(
 
 lua_test(
     name = "pass_subject_test",
-    size = "small",
     main = "pass_test.lua",
     tags = ["manual"],
     deps = [":conformance"],
@@ -54,7 +53,6 @@ lua_test(
 
 lua_test(
     name = "fail_subject_test",
-    size = "small",
     main = "fail_test.lua",
     tags = ["manual"],
     deps = [":conformance"],

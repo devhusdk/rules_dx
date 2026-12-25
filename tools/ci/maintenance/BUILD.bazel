@@ -12,13 +12,11 @@ filegroup(
 
 rust_test(
     name = "maintenance_scripts_test",
-    size = "small",
     srcs = [
         "harness.rs",
         "maintenance_scripts_test.rs",
         "updates.rs",
     ],
-    crate_name = "maintenance_scripts_test",
     crate_root = "maintenance_scripts_test.rs",
     data = [
         "app_token_missing.sh",

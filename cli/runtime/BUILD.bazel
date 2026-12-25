@@ -9,8 +9,6 @@ package(default_visibility = ["//visibility:public"])
 rust_binary(
     name = "dx_runtime",
     srcs = ["src/main.rs"],
-    crate_name = "dx_runtime",
-    crate_root = "src/main.rs",
     deps = [
         "//android/private/packaging/ops",
         "//cli/fuzz_run:dx_fuzz_run",
@@ -31,15 +29,12 @@ rust_binary(
 
 rust_test(
     name = "dx_runtime_test",
-    size = "small",
     crate = ":dx_runtime",
 )
 
 rust_test(
     name = "dx_runtime_process_test",
-    size = "small",
     srcs = ["process_test.rs"],
-    crate_root = "process_test.rs",
     data = [":dx_runtime"],
     env = {"DX_RUNTIME": "$(rootpath :dx_runtime)"},
     deps = [

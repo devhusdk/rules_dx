@@ -7,14 +7,12 @@ package(default_visibility = ["//:__subpackages__"])
 rust_library(
     name = "dx_bench_report",
     srcs = ["src/lib.rs"],
-    crate_root = "src/lib.rs",
     visibility = ["//cli/runtime:__pkg__"],
     deps = ["//cli/bench_run:dx_bench_run"],
 )
 
 rust_test(
     name = "dx_bench_report_test",
-    size = "small",
     crate = ":dx_bench_report",
     deps = ["//cli/bench_run:dx_bench_run"],
 )

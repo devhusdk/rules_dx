@@ -8,7 +8,6 @@ package(default_visibility = ["//:__subpackages__"])
 rust_library(
     name = "dx_shard_runner",
     srcs = ["src/lib.rs"],
-    crate_root = "src/lib.rs",
     visibility = ["//cli/runtime:__pkg__"],
     deps = [
         "//cli/path_resolve:dx_path_resolve",
@@ -18,7 +17,6 @@ rust_library(
 
 rust_test(
     name = "dx_shard_runner_test",
-    size = "small",
     crate = ":dx_shard_runner",
     deps = on_windows(
         [],

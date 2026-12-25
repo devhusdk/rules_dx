@@ -8,7 +8,7 @@ load("//core:platform_support.bzl", "lang_cells")
 load("//core/modules:platforms.bzl", "MIN_OS_FLOOR", TABLE = "PLATFORMS")
 load("//core/quality:families/core.bzl", "real_lint_aspect")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
-load("//platforms:defs.bzl", "PLATFORM_NAMES", "platform_select")
+load("//platforms:defs.bzl", "platform_select")
 load("//platforms/private:min_os.bzl", "min_os_below", "min_os_error", "min_os_kwargs")
 load("//platforms/private:names.bzl", "full_name", "host_name", "platforms_error")
 load("//platforms/private:select.bzl", "os_label", "resolve")
@@ -25,7 +25,6 @@ def names_unit_tests(name, size):
         size = size,
         mode = "unit",
         checks = [
-            expect_equal("platform names are the platform table", PLATFORM_NAMES, sorted(TABLE.keys())),
             expect_equal("linux amd64 host", host_name("Linux", "amd64"), "linux_x86_64"),
             expect_equal("linux aarch64 host", host_name("linux", "aarch64"), "linux_arm64"),
             expect_equal("macos arm host", host_name("Mac OS X", "aarch64"), "macos_arm64"),

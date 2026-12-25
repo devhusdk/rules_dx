@@ -8,7 +8,6 @@ package(
 
 fsharp_test(
     name = "layouts_test",
-    size = "small",
     srcs = ["LayoutsTest.fs"],
     deps = [":layouts"],
 )

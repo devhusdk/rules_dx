@@ -27,6 +27,7 @@ _DX_GO_SOURCE_SPECS = [(GO, UPSTREAM_GO_EXTENSIONS)] + [(k, UPSTREAM_CC_CLASS_EX
 
 _CGO_ATTRS = {
     "cgo": attr.bool(doc = "Whether the target uses cgo."),
+    "warnings_error": attr.string(doc = "Why warnings_as_errors cannot be set on the target, or empty."),
     "_wasm32": attr.label(default = Label("@platforms//cpu:wasm32")),
 }
 _CGO_TOOLCHAINS = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)]
@@ -34,11 +35,17 @@ _CGO_TOOLCHAINS = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = F
 def _fail_cgo_on_wasm(ctx):
     fail(str(ctx.label) + ": Go cannot use cgo on WebAssembly; remove cgo = True or build for another platform")
 
+def _validate_warnings(ctx):
+    if ctx.attr.warnings_error:
+        fail(str(ctx.label) + ": " + ctx.attr.warnings_error)
+
 def _validate_wasi_cgo(ctx):
+    _validate_warnings(ctx)
     if ctx.attr.cgo:
         _fail_cgo_on_wasm(ctx)
 
 def _validate_cgo(ctx):
+    _validate_warnings(ctx)
     if not ctx.attr.cgo:
         return
     if target_has(ctx, ctx.attr._wasm32):
@@ -98,28 +105,42 @@ def _warn(kwargs):
         return dx_warnings_flags(kwargs, "copts", ["-Werror"])
     return dx_without_warnings_attr(kwargs)
 
+def _warnings_error(cgo, warnings_as_errors):
+    if type(cgo) == "select":
+        return "warnings_as_errors = True does not work when cgo is a select. Remove it and add -Werror to copts in a select with the same conditions" if warnings_as_errors else ""
+    if not cgo and warnings_as_errors != None:
+        return "warnings_as_errors works only with cgo = True: the Go compiler has no warnings. Remove warnings_as_errors"
+    return ""
+
 def _cgo_kwargs(kwargs):
-    return {"cgo": kwargs.get("cgo", False)}
+    cgo = kwargs.get("cgo", False)
+    return {
+        "cgo": cgo,
+        "warnings_error": _warnings_error(cgo, kwargs.get("warnings_as_errors")),
+    }
 
 def go_library(name, srcs, importpath, visibility = None, **kwargs):
     """Minimal wrapper over go_library."""
+    forward_kwargs = _cgo_kwargs(kwargs)
     kwargs = _warn(kwargs)
-    dx_wrap(name, _go_library, _go_library_forward, srcs, visibility = visibility, importpath = importpath, extra_forward_kwargs = _cgo_kwargs(kwargs), **kwargs)
+    dx_wrap(name, _go_library, _go_library_forward, srcs, visibility = visibility, importpath = importpath, extra_forward_kwargs = forward_kwargs, **kwargs)
 
 def go_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over go_binary. cgo is off unless set."""
+    forward_kwargs = _cgo_kwargs(kwargs)
     kwargs = _warn(kwargs)
-    dx_wrap_binary(name, _go_binary, _go_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = _cgo_kwargs(kwargs) | WASM_COVERAGE_KWARGS, **kwargs)
+    dx_wrap_binary(name, _go_binary, _go_binary_forward, srcs, visibility = visibility, extra_forward_kwargs = forward_kwargs | WASM_COVERAGE_KWARGS, **kwargs)
 
 def go_test(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over go_test. cgo is off unless set; passing cases are reported."""
     dx_require_srcs("go_test", name, srcs or kwargs.get("embed"))
+    forward_kwargs = _cgo_kwargs(kwargs)
     kwargs = _warn(kwargs)
     if dx_is_wasi_test("go_test", name, kwargs.get("platforms")):
-        dx_wrap_wasi_test(name, _go_test, _go_wasi_forward_test, srcs, visibility = visibility, extra_forward_kwargs = _cgo_kwargs(kwargs), **kwargs)
+        dx_wrap_wasi_test(name, _go_test, _go_wasi_forward_test, srcs, visibility = visibility, extra_forward_kwargs = forward_kwargs, **kwargs)
         return
     kwargs["env"] = {"GO_TEST_WRAP_TESTV": "1"} | kwargs.get("env", {})
-    dx_wrap_test(name, _go_test, _go_forward_test, srcs, visibility = visibility, extra_forward_kwargs = _cgo_kwargs(kwargs), **kwargs)
+    dx_wrap_test(name, _go_test, _go_forward_test, srcs, visibility = visibility, extra_forward_kwargs = forward_kwargs, **kwargs)
 
 def go_fuzz_test(name, *, srcs = None, target = "", visibility = None, tags = None, **kwargs):
     """A go_test plus a `<name>_run` runner that fuzzes `target`, or the only fuzz function, for `dx fuzz`."""

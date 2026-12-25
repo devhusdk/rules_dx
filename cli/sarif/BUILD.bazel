@@ -10,14 +10,11 @@ package(default_visibility = VIS_QUALITY_CLI)
 rust_library(
     name = "dx_sarif",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_sarif",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "dx_sarif_test",
-    size = "small",
     crate = ":dx_sarif",
     deps = all_crate_deps(
         normal = True,

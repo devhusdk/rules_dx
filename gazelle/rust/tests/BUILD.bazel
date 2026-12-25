@@ -1,0 +1,171 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":defs.bzl", "built_crates")
+
+package(default_visibility = ["//visibility:private"])
+
+built_crates(
+    name = "built_crates",
+    out = "built_crates.json",
+    crates = [
+        (
+            "rust_library",
+            {
+                "name": "one-source",
+                "srcs": ["one/other.rs"],
+            },
+        ),
+        (
+            "rust_library",
+            {
+                "name": "nested/library",
+                "srcs": [
+                    "library/lib.rs",
+                    "library/main.rs",
+                ],
+            },
+        ),
+        (
+            "rust_library",
+            {
+                "name": "shortest_root",
+                "srcs": [
+                    "shortest/deep/lib.rs",
+                    "shortest/lib.rs",
+                ],
+            },
+        ),
+        (
+            "rust_library",
+            {
+                "name": "named_root",
+                "srcs": [
+                    "named/named_root.rs",
+                    "named/other.rs",
+                ],
+            },
+        ),
+        (
+            "rust_library",
+            {
+                "name": "crate_root",
+                "crate_name": "renamed",
+                "srcs": [
+                    "crate/crate_root.rs",
+                    "crate/renamed.rs",
+                ],
+            },
+        ),
+        (
+            "rust_binary",
+            {
+                "name": "binary",
+                "srcs": [
+                    "program/lib.rs",
+                    "program/main.rs",
+                ],
+            },
+        ),
+        (
+            "rust_test",
+            {
+                "name": "test",
+                "srcs": [
+                    "tested/lib.rs",
+                    "tested/main.rs",
+                ],
+            },
+        ),
+        (
+            "rust_test",
+            {
+                "name": "test_without_harness",
+                "srcs": [
+                    "plain/lib.rs",
+                    "plain/main.rs",
+                ],
+                "use_libtest_harness": False,
+            },
+        ),
+        (
+            "rust_bench",
+            {
+                "name": "bench",
+                "srcs": [
+                    "bench/lib.rs",
+                    "bench/main.rs",
+                ],
+            },
+        ),
+        (
+            "rust_bench",
+            {
+                "name": "named_bench",
+                "srcs": [
+                    "named_bench/named_bench.rs",
+                    "named_bench/other.rs",
+                ],
+            },
+        ),
+        (
+            "rust_build_script",
+            {
+                "name": "script",
+                "srcs": [
+                    "script/lib.rs",
+                    "script/main.rs",
+                ],
+            },
+        ),
+        (
+            "rust_build_script",
+            {
+                "name": "one-script",
+                "srcs": ["script/build.rs"],
+            },
+        ),
+        (
+            "rust_proc_macro",
+            {
+                "name": "proc_macro",
+                "srcs": [
+                    "proc_macro/lib.rs",
+                    "proc_macro/main.rs",
+                ],
+            },
+        ),
+        (
+            "rust_shared_library",
+            {
+                "name": "shared",
+                "srcs": [
+                    "shared/lib.rs",
+                    "shared/main.rs",
+                ],
+            },
+        ),
+        (
+            "rust_static_library",
+            {
+                "name": "static",
+                "srcs": [
+                    "static/lib.rs",
+                    "static/main.rs",
+                ],
+            },
+        ),
+    ],
+    visibility = ["//gazelle/rust:__pkg__"],
+)
+
+module_srcs(name = "module_srcs")
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    tags = ["corpus"],
+)

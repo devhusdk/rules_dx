@@ -44,7 +44,6 @@ go_binary(
 
 go_test(
     name = "dx_go_test",
-    size = "small",
     srcs = [
         "main.go",
         "main_test.go",

@@ -29,38 +29,22 @@ load(
 )
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//qt/private/toolchain:pins.bzl", "RUNTIME_PLUGINS")
-load(":bundle.bzl", _QT_CONF = "QT_CONF", _qt_bundle = "qt_bundle", _qt_bundle_members = "qt_bundle_members", _qt_os_supplied_libraries = "qt_os_supplied_libraries", _qt_runtime_members = "qt_runtime_members")
-load(":cells.bzl", _QT_BUNDLE_COMPATIBLE_WITH = "QT_BUNDLE_COMPATIBLE_WITH", _QT_COMPATIBLE_WITH = "QT_COMPATIBLE_WITH", _qt_consumer_identity = "qt_consumer_identity")
-load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", _QT_REPOSITORY = "QT_REPOSITORY")
+load(":bundle.bzl", _qt_bundle = "qt_bundle")
+load(":cells.bzl", "QT_COMPATIBLE_WITH")
+load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", "QT_REPOSITORY")
 load(":coverage.bzl", "qt_coverage_failure")
 load(":generate.bzl", _qt_generate = "qt_generate")
 load(":platform.bzl", "QT_PLATFORMS_ATTR", "QT_PLATFORM_TRANSITION", "qt_platform_labels")
 load(":providers.bzl", "QtInfo")
 load(":rust_bridge.bzl", _qt_rust_bridge = "qt_rust_bridge", _qt_rust_crate = "qt_rust_crate", _qt_rust_runtime_files = "qt_rust_runtime_files")
-load(":text.bzl", _qt_framework_path = "qt_framework_path", _qt_identifier = "qt_identifier", _qt_module_path = "qt_module_path", _qt_package_path = "qt_package_path", _qt_qmldir = "qt_qmldir", _qt_qrc = "qt_qrc", _qt_version_parts = "qt_version_parts")
+load(":text.bzl", "qt_framework_path")
 
 visibility("public")
 
 _QT_TIDY_PROFILE = Label("//qt/private:clang_tidy_profile")
 _QT_TIDY_PROFILE_TEST = Label("//qt/private:clang_tidy_profile_test")
 
-QT_CONF = _QT_CONF
 qt_bundle = _qt_bundle
-qt_bundle_members = _qt_bundle_members
-qt_os_supplied_libraries = _qt_os_supplied_libraries
-qt_runtime_members = _qt_runtime_members
-QT_BUNDLE_COMPATIBLE_WITH = _QT_BUNDLE_COMPATIBLE_WITH
-QT_COMPATIBLE_WITH = _QT_COMPATIBLE_WITH
-qt_consumer_identity = _qt_consumer_identity
-QT_REPOSITORY = _QT_REPOSITORY
-qt_framework_path = _qt_framework_path
-qt_identifier = _qt_identifier
-qt_module_path = _qt_module_path
-qt_package_path = _qt_package_path
-qt_qmldir = _qt_qmldir
-qt_qrc = _qt_qrc
-qt_version_parts = _qt_version_parts
-
 QT_BUNDLE_RUNPATH = "-Wl,--disable-new-dtags,-rpath,$$ORIGIN/resources/lib"
 QT_BUNDLE_MACOS_RUNPATH = "-Wl,-rpath,@executable_path/resources/lib"
 

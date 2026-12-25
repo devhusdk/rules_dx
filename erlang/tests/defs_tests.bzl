@@ -8,8 +8,9 @@ load("//core:failure_test.bzl", "failure_test", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core:platform_key.bzl", "strip_exe")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "starlark_test")
-load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "erlang_nif", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor", "split_test_sources", "test_app_label")
+load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "erlang_nif", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "split_test_sources", "test_app_label")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_priv", "release_priv_path")
+load("//erlang/private:launch.bzl", "otp_launch_descriptor")
 load("//erlang/private:providers.bzl", "BeamInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "launch_descriptor_lines")
 
@@ -50,6 +51,7 @@ def erlang_wrapper_contract_tests(name, size):
         extra_checks = [
             expect_equal("erlang guard is a select by default", type(erlang_kwargs({})["target_compatible_with"]), "select"),
             expect_equal("erlang guard stays with a user list", type(erlang_kwargs({"target_compatible_with": ["//x:y"]})["target_compatible_with"]), "select"),
+            expect_equal("rules that compile nothing do not hide warnings_as_errors", erlang_kwargs({"warnings_as_errors": False}).get("warnings_as_errors"), False),
             expect_equal("warnings_as_errors adds -Werror once with the strict app warnings", erlang_erlc_kwargs({"warnings_as_errors": True, "erlc_opts": ["-Werror", "+debug_info"]}, [])["erlc_opts"], ["+debug_info", "-Werror", "+warn_untyped_record", "+warn_unused_import", "+warn_export_vars", "+warn_export_all", "+warn_missing_spec"]),
             expect_equal("test code may export_all and leave out specs", erlang_erlc_kwargs({"warnings_as_errors": True, "erlc_opts": ["+debug_info"]}, [], test = True)["erlc_opts"], ["+debug_info", "-Werror", "+warn_untyped_record", "+warn_unused_import", "+warn_export_vars", "+nowarn_export_all"]),
             expect_equal("warnings_as_errors False drops -Werror", erlang_erlc_kwargs({"warnings_as_errors": False, "erlc_opts": ["-Werror", "+debug_info"]}, [])["erlc_opts"], ["+debug_info"]),

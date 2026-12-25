@@ -15,8 +15,6 @@ rust_library(
         "src/stamp_key.rs",
         "src/walk.rs",
     ],
-    crate_name = "dx_tree_digest",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -31,7 +29,6 @@ rust_library(
 
 rust_test(
     name = "dx_tree_digest_test",
-    size = "small",
     srcs = [
         "src/digest_table.rs",
         "src/digest_table_tests.rs",
@@ -41,7 +38,6 @@ rust_test(
     ],
     coverage_lib = ":dx_tree_digest",
     crate_name = "dx_tree_digest",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

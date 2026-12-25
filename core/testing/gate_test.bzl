@@ -3,7 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
 
-visibility(["//apple/tests", "//cc/tests", "//core/tests", "//cuda/tests", "//msix/tests", "//python/tests", "//rust/tests"])
+visibility(["//apple/tests", "//cc/tests", "//core/tests", "//cuda/tests", "//deploy/private/symbols/fixture", "//msix/tests", "//python/tests", "//rust/tests"])
 
 _GateInfo = provider(doc = "The constraints a gate resolved to.", fields = ["labels"])
 

@@ -102,29 +102,14 @@ alias(
     actual = "@rules_cuda//cuda:runtime",
 )
 
-alias(
-    name = "python_version",
-    actual = "@rules_py//py/private/interpreter:python_version",
-)
-
 config_setting(
     name = "toolchains_on",
     flag_values = {":toolchains": "true"},
 )
 
-bool_flag(
-    name = "toolchains_gate_open",
-    build_setting_default = True,
-)
-
-config_setting(
-    name = "toolchains_gate_open_on",
-    flag_values = {":toolchains_gate_open": "true"},
-)
-
 alias(
     name = "toolchains_gate",
-    actual = ":toolchains_on" if package_relative_label(":toolchains_on").repo_name == "" else ":toolchains_gate_open_on",
+    actual = ":toolchains_on" if package_relative_label(":toolchains_on").repo_name == "" else "@bazel_skylib//lib:always_true",
 )
 
 label_flag(
@@ -195,11 +180,6 @@ alias(
 )
 
 alias(
-    name = "clippy_flag",
-    actual = "@rules_rust//rust/settings:clippy_flag",
-)
-
-alias(
     name = "transitive_srcs_in_inputs",
     actual = "@rules_rust//rust/settings:transitive_srcs_in_inputs",
 )
@@ -251,11 +231,6 @@ exports_files(
         "runtime_reset.bzl",
     ],
     visibility = ["//cli/prebuilt:__pkg__"],
-)
-
-exports_files(
-    ["tool_defaults.bzl"],
-    visibility = ["//core/quality/workspace_repo_test:__pkg__"],
 )
 
 real_source_target(

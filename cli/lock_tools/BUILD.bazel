@@ -29,8 +29,6 @@ write_file(
 rust_library(
     name = "dx_lock_tools",
     srcs = [":lock_tools_rs"],
-    crate_name = "dx_lock_tools",
-    crate_root = ":lock_tools_rs",
     visibility = ["//cli/cli:__pkg__"],
     deps = [
         "{}:{}_lib".format(package, name)

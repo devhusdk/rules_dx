@@ -8,8 +8,6 @@ package(default_visibility = ["//:__subpackages__"])
 rust_library(
     name = "ghc_musl",
     srcs = ["src/lib.rs"],
-    crate_name = "ghc_musl",
-    crate_root = "src/lib.rs",
     visibility = ["//cli/cli:__pkg__"],
     deps = [
         "@dx_crates//serde",
@@ -20,22 +18,18 @@ rust_library(
 rust_binary(
     name = "ghc_musl_tool",
     srcs = ["src/main.rs"],
-    crate_name = "ghc_musl_tool",
-    crate_root = "src/main.rs",
     visibility = ["//visibility:public"],
     deps = [":ghc_musl"],
 )
 
 rust_test(
     name = "ghc_musl_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
     coverage_lib = ":ghc_musl",
     crate_name = "ghc_musl",
-    crate_root = "src/lib.rs",
     deps = [
         "@dx_crates//serde",
         "@dx_crates//serde_json",
@@ -44,10 +38,7 @@ rust_test(
 
 rust_test(
     name = "binary_test",
-    size = "small",
     srcs = ["binary_test.rs"],
-    crate_name = "binary_test",
-    crate_root = "binary_test.rs",
     data = [
         ":ghc_musl_tool",
         "//tools/testing/stub_tool",

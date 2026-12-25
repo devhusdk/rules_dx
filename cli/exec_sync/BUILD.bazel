@@ -18,8 +18,6 @@ rust_library(
         "src/prune.rs",
         "src/staging.rs",
     ],
-    crate_name = "dx_exec_sync",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -42,7 +40,6 @@ rust_library(
 
 rust_test(
     name = "dx_exec_sync_test",
-    size = "small",
     crate = ":dx_exec_sync",
     deps = all_crate_deps(
         normal = True,

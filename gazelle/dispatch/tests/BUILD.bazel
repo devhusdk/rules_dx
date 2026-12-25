@@ -1,0 +1,227 @@
+load("//cc:defs.bzl", "cc_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//csharp:defs.bzl", "csharp_test")
+load("//d:defs.bzl", "d_test")
+load("//dart:defs.bzl", "dart_test")
+load("//elixir:defs.bzl", "elixir_test")
+load("//erlang:defs.bzl", "erlang_test")
+load("//flutter:defs.bzl", "flutter_test")
+load("//fsharp:defs.bzl", "fsharp_test")
+load("//go:defs.bzl", "go_bench", "go_test")
+load("//java:defs.bzl", "java_test")
+load("//javascript:defs.bzl", "javascript_test")
+load("//julia:defs.bzl", "julia_test")
+load("//kotlin:defs.bzl", "kotlin_test")
+load("//lua:defs.bzl", "lua_test")
+load("//ocaml:defs.bzl", "ocaml_test")
+load("//perl:defs.bzl", "perl_test")
+load("//php:defs.bzl", "php_test")
+load("//powershell:defs.bzl", "powershell_test")
+load("//python:defs.bzl", "python_test")
+load("//qt:defs.bzl", "qt_cc_test")
+load("//rego:defs.bzl", "rego_test")
+load("//ruby:defs.bzl", "ruby_test")
+load("//rust:defs.bzl", "rust_bench", "rust_build_script", "rust_test")
+load("//scala:defs.bzl", "scala_test")
+load("//swift:defs.bzl", "swift_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//typescript:defs.bzl", "typescript_test")
+load("//zig:defs.bzl", "zig_test")
+load(":defs.bzl", "default_attrs")
+
+package(default_visibility = ["//visibility:private"])
+
+default_attrs(
+    name = "default_attrs",
+    out = "default_attrs.json",
+    attrs = {
+        "rust_build_script": [
+            "crate_features",
+            "emit_warnings",
+        ],
+        "test": ["size"],
+    },
+    rules = [
+        (
+            "cc_test",
+            cc_test,
+            {"srcs": ["demo_test.cc"]},
+        ),
+        (
+            "csharp_test",
+            csharp_test,
+            {"srcs": ["DemoTest.cs"]},
+        ),
+        (
+            "d_test",
+            d_test,
+            {"srcs": ["demo_test.d"]},
+        ),
+        (
+            "dart_test",
+            dart_test,
+            {"srcs": ["demo_test.dart"]},
+        ),
+        (
+            "elixir_test",
+            elixir_test,
+            {"srcs": ["demo_test.exs"]},
+        ),
+        (
+            "erlang_test",
+            erlang_test,
+            {
+                "app": ":demo",
+                "srcs": ["demo_tests.erl"],
+            },
+        ),
+        (
+            "flutter_test",
+            flutter_test,
+            {"srcs": ["demo_test.dart"]},
+        ),
+        (
+            "fsharp_test",
+            fsharp_test,
+            {"srcs": ["DemoTest.fs"]},
+        ),
+        (
+            "go_bench",
+            go_bench,
+            {"srcs": ["demo_test.go"]},
+        ),
+        (
+            "go_test",
+            go_test,
+            {"srcs": ["demo_test.go"]},
+        ),
+        (
+            "java_test",
+            java_test,
+            {
+                "srcs": ["DemoTest.java"],
+                "test_class": "demo.DemoTest",
+            },
+        ),
+        (
+            "javascript_test",
+            javascript_test,
+            {
+                "main": "demo.test.js",
+                "runner": "node",
+                "srcs": ["demo.test.js"],
+            },
+        ),
+        (
+            "julia_test",
+            julia_test,
+            {"srcs": ["demo_test.jl"]},
+        ),
+        (
+            "kotlin_test",
+            kotlin_test,
+            {
+                "srcs": ["DemoTest.kt"],
+                "test_class": "demo.DemoTest",
+            },
+        ),
+        (
+            "lua_test",
+            lua_test,
+            {"srcs": ["demo_test.lua"]},
+        ),
+        (
+            "ocaml_test",
+            ocaml_test,
+            {"main": "demo_test.ml"},
+        ),
+        (
+            "perl_test",
+            perl_test,
+            {"srcs": ["demo.t"]},
+        ),
+        (
+            "php_test",
+            php_test,
+            {"srcs": ["DemoTest.php"]},
+        ),
+        (
+            "powershell_test",
+            powershell_test,
+            {"srcs": ["Demo.Tests.ps1"]},
+        ),
+        (
+            "python_test",
+            python_test,
+            {"srcs": ["demo_test.py"]},
+        ),
+        (
+            "qt_cc_test",
+            qt_cc_test,
+            {"srcs": ["demo_test.cc"]},
+        ),
+        (
+            "rego_test",
+            rego_test,
+            {"srcs": ["demo_test.rego"]},
+        ),
+        (
+            "ruby_test",
+            ruby_test,
+            {"srcs": ["demo_test.rb"]},
+        ),
+        (
+            "rust_bench",
+            rust_bench,
+            {"srcs": ["demo.rs"]},
+        ),
+        (
+            "rust_build_script",
+            rust_build_script,
+            {"srcs": ["build.rs"]},
+        ),
+        (
+            "rust_test",
+            rust_test,
+            {"srcs": ["demo_test.rs"]},
+        ),
+        (
+            "scala_test",
+            scala_test,
+            {"srcs": ["DemoTest.scala"]},
+        ),
+        (
+            "swift_test",
+            swift_test,
+            {"srcs": ["DemoTests.swift"]},
+        ),
+        (
+            "typescript_test",
+            typescript_test,
+            {
+                "main": "demo.test.ts",
+                "runner": "node",
+                "srcs": ["demo.test.ts"],
+                "tsconfig": {"compilerOptions": {}},
+            },
+        ),
+        (
+            "zig_test",
+            zig_test,
+            {"srcs": ["demo_test.zig"]},
+        ),
+    ],
+    visibility = ["//gazelle/dispatch:__pkg__"],
+)
+
+module_srcs(name = "module_srcs")
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "defs.bzl",
+    ],
+    tags = ["corpus"],
+)

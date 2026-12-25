@@ -18,7 +18,6 @@ csharp_binary(
 
 csharp_test(
     name = "greeter_test",
-    size = "small",
     srcs = ["GreeterTest.cs"],
     deps = [":tested"],
 )

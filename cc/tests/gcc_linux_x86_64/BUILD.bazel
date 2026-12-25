@@ -73,11 +73,8 @@ consumer_archive(
 
 rust_test(
     name = "imports_test",
-    size = "small",
     testonly = True,
     srcs = ["imports_test.rs"],
-    crate_name = "imports_test",
-    crate_root = "imports_test.rs",
     data = [
         ":hello_cxx_gcc",
         "@dx_prebuilt//dx:archiver",
@@ -95,11 +92,8 @@ rust_test(
 
 rust_test(
     name = "archive_test",
-    size = "small",
     testonly = True,
     srcs = ["archive_test.rs"],
-    crate_name = "archive_test",
-    crate_root = "archive_test.rs",
     data = [
         ":hello_cxx_release",
         ":hello_gcc_release",
@@ -122,11 +116,8 @@ rust_test(
 
 rust_test(
     name = "artifacts_test",
-    size = "small",
     testonly = True,
     srcs = ["artifacts_test.rs"],
-    crate_name = "artifacts_test",
-    crate_root = "artifacts_test.rs",
     data = [":gcc_x86_64"],
     env = {
         "GCC_VERSION": GCC_VERSION,

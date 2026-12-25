@@ -18,7 +18,6 @@ cc_library(
 
 cc_test(
     name = "demo_test",
-    size = "small",
     srcs = ["demo_test.cc"],
     deps = [":demo"],
 )

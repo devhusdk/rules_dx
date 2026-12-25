@@ -39,7 +39,6 @@ dx_direct_sources_test(
 
 ruby_test(
     name = "hello_test",
-    size = "small",
     srcs = ["hello_test.rb"],
     main = "hello_test.rb",
     deps = [":hello_lib"],
@@ -47,7 +46,6 @@ ruby_test(
 
 ruby_test(
     name = "coverage_probe_test",
-    size = "small",
     srcs = ["coverage_probe_test.rb"],
     data = ["hello_test.rb"],
     main = "coverage_probe_test.rb",
@@ -56,7 +54,6 @@ ruby_test(
 
 ruby_test(
     name = "strict_warnings_test",
-    size = "small",
     srcs = ["strict_warnings_test.rb"],
     main = "strict_warnings_test.rb",
 )

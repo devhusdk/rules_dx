@@ -9,7 +9,6 @@ package(
 
 perl_test(
     name = "killed_test",
-    size = "small",
     srcs = ["t/killed.t"],
     tags = ["manual"],
 )

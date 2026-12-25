@@ -363,7 +363,7 @@ func TestGenerateCargoBuildScript(t *testing.T) {
 	if script == nil {
 		t.Fatalf("no %s rule in %+v", scriptKind, result.Gen)
 	}
-	if script.Name() != "scripted_build_script" || script.AttrString("crate_root") != "build/script.rs" || script.AttrString("version") != "0.5.0" || script.AttrString("pkg_name") != "scripted" {
+	if script.Name() != "scripted_build_script" || effectiveCrateRoot(script) != "build/script.rs" || script.AttrString("version") != "0.5.0" || script.AttrString("pkg_name") != "scripted" {
 		t.Errorf("script rule = %+v", script)
 	}
 	if cc, ok := script.Attr("use_cc_toolchain").(*bzl.LiteralExpr); !ok || cc.Token != "1" {
@@ -372,8 +372,10 @@ func TestGenerateCargoBuildScript(t *testing.T) {
 	if shell, ok := script.Attr("use_default_shell_env").(*bzl.LiteralExpr); !ok || shell.Token != "0" {
 		t.Errorf("script use_default_shell_env = %v, want 0", script.Attr("use_default_shell_env"))
 	}
-	if !script.AttrBool("emit_warnings") {
-		t.Errorf("script emit_warnings = %v, want True", script.Attr("emit_warnings"))
+	for _, attr := range []string{"crate_features", "crate_name", "crate_root", "emit_warnings"} {
+		if script.Attr(attr) != nil {
+			t.Errorf("script writes the default %s", attr)
+		}
 	}
 	for _, imports := range result.Imports {
 		if raw, ok := imports.(targetImports); ok && len(raw.production) > 0 {

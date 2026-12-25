@@ -47,21 +47,17 @@ cc_compiler_banner(
 rust_library(
     name = "cc_context",
     srcs = ["src/lib.rs"],
-    crate_name = "cc_context",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "cc_context_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
     coverage_lib = ":cc_context",
     crate_name = "cc_context",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -74,8 +70,6 @@ rust_test(
 rust_binary(
     name = "banner",
     srcs = ["banner/main.rs"],
-    crate_name = "banner",
-    crate_root = "banner/main.rs",
     deps = all_crate_deps(normal = True) + [
         ":cc_context",
         "//cli/process_core:dx_process_core",
@@ -85,8 +79,6 @@ rust_binary(
 rust_binary(
     name = "qualify",
     srcs = ["qualify/main.rs"],
-    crate_name = "qualify",
-    crate_root = "qualify/main.rs",
     deps = all_crate_deps(normal = True) + [
         ":cc_context",
         "//cli/process_core:dx_process_core",
@@ -95,10 +87,7 @@ rust_binary(
 
 rust_test(
     name = "binaries_test",
-    size = "small",
     srcs = ["binaries_test.rs"],
-    crate_name = "binaries_test",
-    crate_root = "binaries_test.rs",
     data = [
         ":banner",
         ":qualify",

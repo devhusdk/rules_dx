@@ -3,7 +3,6 @@ load("@rules_dx//swift:defs.bzl", "swift_binary", "swift_library")
 swift_library(
     name = "app",
     srcs = ["greet.swift"],
-    module_name = "app",
     visibility = ["//visibility:public"],
 )
 

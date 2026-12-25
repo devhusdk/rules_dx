@@ -19,8 +19,6 @@ rust_library(
         "src/sysctl.rs",
     ],
     allow_unsafe_code = True,
-    crate_name = "dx_os_sys_core",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + VIS_TOOLS_CLI_TEST + [
         "//apple/private/tools/ops:__pkg__",
         "//apple/tests/fixtures/simulator_test:__pkg__",
@@ -30,7 +28,6 @@ rust_library(
 
 rust_test(
     name = "dx_os_sys_core_test",
-    size = "small",
     srcs = [
         "src/fs.rs",
         "src/fs_tests.rs",
@@ -42,7 +39,6 @@ rust_test(
     allow_unsafe_code = True,
     coverage_lib = ":dx_os_sys_core",
     crate_name = "dx_os_sys_core",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

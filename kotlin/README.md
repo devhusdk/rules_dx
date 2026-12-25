@@ -38,7 +38,12 @@ reads that one.
 
 ### Writing targets
 
-Warnings fail the build unless a target turns that off.
+Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
+to allow them. For the whole repository, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//config:warnings_as_errors=false
+```
 
 `kotlin_test` works out `test_class` from the sources and the package path.
 Set it to override. The Java sources of a target get the same lint as

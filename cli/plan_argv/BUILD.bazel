@@ -9,8 +9,6 @@ package(default_visibility = ["//visibility:private"])
 rust_library(
     name = "dx_plan_argv",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_plan_argv",
-    crate_root = "src/lib.rs",
     visibility = ["//cli/plan:__pkg__"],
     deps = [
         "//cli/error:dx_error",

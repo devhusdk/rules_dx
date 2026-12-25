@@ -245,9 +245,7 @@ julia_binary(
 
 rust_test(
     name = "windows_launcher_test",
-    size = "small",
     srcs = ["windows_launcher_test.rs"],
-    crate_root = "windows_launcher_test.rs",
     data = [":launcher_probe"],
     env = {"DX_PROGRAM": "$(rlocationpath :launcher_probe)"},
     target_compatible_with = JULIA_COMPATIBLE_WITH + _WINDOWS,
@@ -282,9 +280,7 @@ build_test(
 
 rust_test(
     name = "libjulia_internal_test",
-    size = "small",
     srcs = ["libjulia_internal_test.rs"],
-    crate_root = "libjulia_internal_test.rs",
     data = [
         "package_image.jl",
         "//julia/private/runtime:julia_runtime_files",
@@ -311,9 +307,7 @@ rust_test(
 
 rust_test(
     name = "launcher_test",
-    size = "small",
     srcs = ["launcher_test.rs"],
-    crate_root = "launcher_test.rs",
     data = [
         "launcher.jl",
         "@rules_julia//julia:current_julia_toolchain",
@@ -388,9 +382,7 @@ julia_depots(
 
 rust_test(
     name = "link_time_test",
-    size = "small",
     srcs = ["link_time_test.rs"],
-    crate_root = "link_time_test.rs",
     data = [":syntax_depot"],
     env = {"DX_DEPOT": "$(rlocationpath :syntax_depot)"},
     target_compatible_with = JULIA_COMPATIBLE_WITH + _WINDOWS,

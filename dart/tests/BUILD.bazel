@@ -52,8 +52,6 @@ rust_test(
     name = "dart_config_test",
     size = "medium",
     srcs = ["dart_config_test.rs"],
-    crate_name = "dart_config_test",
-    crate_root = "dart_config_test.rs",
     data = [
         "//core/quality/configs/dart:files",
         "//dart/private/tools:dart",
@@ -76,10 +74,7 @@ summary_analyzer_tool(
 
 rust_test(
     name = "summary_analyzer_test",
-    size = "small",
     srcs = ["summary_analyzer_test.rs"],
-    crate_name = "summary_analyzer_test",
-    crate_root = "summary_analyzer_test.rs",
     data = [
         ":summary_analyzer_tool",
         "@rules_dart//dart/private:summary_analyzer",

@@ -72,9 +72,7 @@ child_runfiles(
 
 rust_test(
     name = "builtins_test",
-    size = "small",
     srcs = ["builtins_test.rs"],
-    crate_root = "builtins_test.rs",
     data = [
         "builtins.txt",
         ":builtins_dump",

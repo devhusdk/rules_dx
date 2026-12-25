@@ -18,15 +18,12 @@ package(
 rust_library(
     name = "conformance",
     srcs = ["greet.rs"],
-    crate_name = "conformance",
-    crate_root = "greet.rs",
     edition = "2024",
 )
 
 rust_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.rs"],
-    crate_root = "lint_dirty.rs",
     edition = "2024",
     tags = ["manual"],
 )
@@ -34,7 +31,6 @@ rust_library(
 rust_library(
     name = "lint_host_gated",
     srcs = ["lint_host_gated.rs"],
-    crate_root = "lint_host_gated.rs",
     edition = "2024",
     tags = ["manual"],
 )
@@ -42,7 +38,6 @@ rust_library(
 rust_library(
     name = "lint_one_host",
     srcs = ["lint_one_host.rs"],
-    crate_root = "lint_one_host.rs",
     edition = "2024",
     tags = ["manual"],
 )
@@ -50,7 +45,6 @@ rust_library(
 rust_library(
     name = "lint_not_windows",
     srcs = ["greet.rs"],
-    crate_root = "greet.rs",
     edition = "2024",
     target_compatible_with = except_on(["@platforms//os:windows"]),
 )
@@ -58,7 +52,6 @@ rust_library(
 rust_library(
     name = "lint_undeclared",
     srcs = ["lint_undeclared.rs"],
-    crate_root = "lint_undeclared.rs",
     edition = "2024",
     tags = ["manual"],
     deps = [":lint_not_windows"],
@@ -67,7 +60,6 @@ rust_library(
 rust_library(
     name = "lint_undeclared_indirect",
     srcs = ["lint_undeclared_indirect.rs"],
-    crate_root = "lint_undeclared_indirect.rs",
     edition = "2024",
     tags = ["manual"],
     deps = [":lint_undeclared"],
@@ -76,7 +68,6 @@ rust_library(
 rust_library(
     name = "lint_undeclared_partly",
     srcs = ["lint_undeclared.rs"],
-    crate_root = "lint_undeclared.rs",
     edition = "2024",
     tags = ["manual"],
     target_compatible_with = except_on(["//core/env:windows_arm64"]),
@@ -98,7 +89,6 @@ rust_build_script(
 rust_library(
     name = "lint_undeclared_build_script",
     srcs = ["greet.rs"],
-    crate_root = "greet.rs",
     edition = "2024",
     tags = ["manual"],
     deps = [":lint_not_windows_build_script"],
@@ -107,7 +97,6 @@ rust_library(
 rust_library(
     name = "lint_selected_dep",
     srcs = ["lint_selected_dep.rs"],
-    crate_root = "lint_selected_dep.rs",
     edition = "2024",
     deps = on_windows(
         [],
@@ -136,10 +125,8 @@ cross_lint_absent(
 
 rust_test(
     name = "lint_runtime_inputs",
-    size = "small",
     srcs = ["pass_test.rs"],
     args = ["$(rlocationpath :lint_runtime_input)"],
-    crate_root = "pass_test.rs",
     data = [
         "data.txt",
         ":lint_runtime_input",
@@ -166,7 +153,6 @@ rust_library(
     name = "lint_unsafe_code_allowed",
     srcs = ["greet.rs"],
     allow_unsafe_code = True,
-    crate_root = "greet.rs",
     edition = "2024",
     tags = ["manual"],
 )
@@ -188,7 +174,6 @@ clippy_unsafe_code_test(
 rust_proc_macro(
     name = "noop_derive",
     srcs = ["noop_derive.rs"],
-    crate_root = "noop_derive.rs",
     edition = "2024",
 )
 
@@ -201,7 +186,6 @@ genrule(
 rust_library(
     name = "greet_with_env",
     srcs = ["greet.rs"],
-    crate_root = "greet.rs",
     edition = "2024",
     rustc_env_files = [":greet_env"],
 )
@@ -210,7 +194,6 @@ rust_library(
     name = "greet_with_source_path_env",
     srcs = ["greet.rs"],
     compile_data = ["data.txt"],
-    crate_root = "greet.rs",
     edition = "2024",
     rustc_env = {"DX_GREET_DATA": "$(execpath data.txt)"},
 )
@@ -219,7 +202,6 @@ rust_library(
     name = "greet_with_generated_path_env",
     srcs = ["greet.rs"],
     compile_data = [":greet_env"],
-    crate_root = "greet.rs",
     edition = "2024",
     rustc_env = {"DX_GREET_DATA": "$(execpath :greet_env)"},
 )
@@ -233,7 +215,6 @@ copy_file(
 rust_library(
     name = "greet_generated",
     srcs = [":greet_generated_rs"],
-    crate_root = ":greet_generated_rs",
     edition = "2024",
 )
 
@@ -273,7 +254,6 @@ path_mapping_tests(
 rust_library(
     name = "format_dirty",
     srcs = ["format_dirty.rs"],
-    crate_root = "format_dirty.rs",
     edition = "2024",
     tags = ["manual"],
 )
@@ -281,7 +261,6 @@ rust_library(
 rust_binary(
     name = "hello",
     srcs = ["main.rs"],
-    crate_root = "main.rs",
     edition = "2024",
     deps = [":conformance"],
 )
@@ -289,17 +268,13 @@ rust_binary(
 rust_binary(
     name = "lock_hello",
     srcs = ["lock_main.rs"],
-    crate_root = "lock_main.rs",
     edition = "2024",
     deps = ["@dx_rust_fixture_crates//anyhow"],
 )
 
 rust_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass_test.rs"],
-    crate_name = "pass_subject_test",
-    crate_root = "pass_test.rs",
     edition = "2024",
     tags = ["manual"],
     deps = [":conformance"],
@@ -307,10 +282,7 @@ rust_test(
 
 rust_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail_test.rs"],
-    crate_name = "fail_subject_test",
-    crate_root = "fail_test.rs",
     edition = "2024",
     tags = ["manual"],
     deps = [":conformance"],
@@ -318,19 +290,14 @@ rust_test(
 
 rust_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["empty_test.rs"],
-    crate_root = "empty_test.rs",
     edition = "2024",
     tags = ["manual"],
 )
 
 rust_test(
     name = "sharded_subject_test",
-    size = "small",
     srcs = ["sharded_pass_test.rs"],
-    crate_name = "sharded_subject_test",
-    crate_root = "sharded_pass_test.rs",
     edition = "2024",
     shard_count = 2,
     tags = ["manual"],
@@ -354,7 +321,6 @@ dx_coverage_test(
 rust_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.rs"],
-    crate_root = "runfiles_main.rs",
     data = ["data.txt"],
     edition = "2024",
     deps = ["@rules_rust//rust/runfiles"],

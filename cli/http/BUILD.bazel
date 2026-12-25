@@ -27,8 +27,6 @@ rust_library(
         "src/ring_provider.rs",
     ],
     aliases = aliases(),
-    crate_name = "dx_http",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -38,7 +36,6 @@ rust_library(
 
 rust_test(
     name = "dx_http_test",
-    size = "small",
     srcs = [
         "src/github.rs",
         "src/github_tests.rs",
@@ -58,7 +55,6 @@ rust_test(
     ],
     coverage_lib = ":dx_http",
     crate_name = "dx_http",
-    crate_root = "src/lib.rs",
     data = ["//tools/testing/stub_tool"],
     env = {"DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)"},
     deps = all_crate_deps(

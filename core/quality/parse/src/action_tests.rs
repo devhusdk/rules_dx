@@ -39,7 +39,10 @@ fn cli_writes_one_result_per_request_and_fails_on_an_unreadable_source() {
     let dir = workspace("fn main() {}\n", "");
     let root = dir.path();
     let plain = |output: &str| group(root, output, "rustc", |_doc| ());
-    assert_eq!(parse_cli(&[plain("one.pb"), plain("two.pb")].concat()), 0i32);
+    assert_eq!(
+        parse_cli(&[plain("one.pb"), plain("two.pb")].concat()),
+        0i32
+    );
     assert_eq!(result(root, "one.pb").producer, "//pkg:one.pb");
     assert_eq!(result(root, "two.pb").producer, "//pkg:two.pb");
     let absent = group(root, "bad.pb", "rustc", |doc| {
@@ -109,7 +112,10 @@ fn a_malformed_param_file_is_refused_with_its_mistake() {
             &["--output", "o.pb", "--capture", "c.json"],
             "missing --parse-plan",
         ),
-        (&["--output", "o.pb", "--json={not json"], "invalid request: "),
+        (
+            &["--output", "o.pb", "--json={not json"],
+            "invalid request: ",
+        ),
         (&["--output", "o.pb", "--list=a"], "invalid request: "),
         (
             &["--output", "o.pb", "--json={}", "--capture", "c.json"],

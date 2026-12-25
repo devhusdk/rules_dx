@@ -812,10 +812,7 @@ fn run() -> Result<(), HarnessError> {
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned();
-    let argv = [
-        runner_name.clone(),
-        format!("@{}", display(&paths.params)),
-    ];
+    let argv = [runner_name.clone(), format!("@{}", display(&paths.params))];
     let runner_out = run_child(&plan.runner, &argv, "runner")?;
     if manifest_ref.runner_failure {
         if runner_out.status.starts_with("exit 0") {
@@ -823,13 +820,14 @@ fn run() -> Result<(), HarnessError> {
                 detail: "runner exited 0 but the case expects a failure".to_owned(),
             });
         }
-        let raw =
-            runner_error_text(&runner_out.stderr, &runner_name).ok_or_else(|| HarnessError::RunnerFailed {
+        let raw = runner_error_text(&runner_out.stderr, &runner_name).ok_or_else(|| {
+            HarnessError::RunnerFailed {
                 detail: format!(
                     "runner {} without a {runner_name} error: {}",
                     runner_out.status, runner_out.stderr
                 ),
-            })?;
+            }
+        })?;
         let normalized = normalize_scratch(&raw, &display(&paths.scratch_parent));
         return compare_golden(&plan, &name, normalized.as_bytes());
     }

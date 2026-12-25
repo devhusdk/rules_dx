@@ -5,7 +5,7 @@ use std::path::Path;
 use super::proto::build_event::Payload;
 use super::proto::build_event_id::Id;
 use super::proto::file::File as FileKind;
-use super::proto::{BuildEvent, NamedSetOfFiles, OutputGroup, TargetComplete};
+use super::proto::{BuildEvent, BuildEventId, NamedSetOfFiles, OutputGroup, TargetComplete};
 use super::{
     ArtifactReader, BepError, CollectedArtifact, CollectorConfig, EventGap, EventLedger, Events,
     TargetOutput, configured_test, file_uri_to_path, finished_test, is_bytestream_uri,
@@ -73,6 +73,7 @@ pub struct OutputEvents {
     completions: Vec<RawCompletion>,
     ended: bool,
     error: Option<BepError>,
+    expanded: Option<BTreeSet<String>>,
     gaps: Vec<EventGap>,
     sets: BTreeMap<String, RawSet>,
     tail: Option<(u64, String)>,
@@ -106,6 +107,14 @@ impl OutputEvents {
     #[must_use]
     pub const fn tests(&self) -> TestTally {
         self.tests
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn filtered_out(&self, target: &str) -> bool {
+        self.expanded
+            .as_ref()
+            .is_some_and(|expanded| !expanded.contains(target))
     }
 
     #[inline]
@@ -247,6 +256,12 @@ where
                 };
                 read_named_set(files, set.id, number, events);
             }
+            (Some(Id::Pattern(_)), Some(Payload::Expanded(_))) => {
+                events
+                    .expanded
+                    .get_or_insert_default()
+                    .extend(event.children.into_iter().filter_map(expanded_target));
+            }
             (completed_id, Some(Payload::Completed(completed))) => {
                 read_completion(completed_id, completed, number, events)?;
             }
@@ -254,6 +269,13 @@ where
         }
     }
     Ok(())
+}
+
+fn expanded_target(child: BuildEventId) -> Option<String> {
+    match child.id? {
+        Id::TargetConfigured(target) => target_key(&target.label),
+        _ => None,
+    }
 }
 
 fn read_named_set(named: NamedSetOfFiles, set_id: String, number: u64, events: &mut OutputEvents) {

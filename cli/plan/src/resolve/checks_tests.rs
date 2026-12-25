@@ -1,4 +1,5 @@
 use super::*;
+use crate::resolve::exclude::apply;
 use dx_process::Scope;
 use dx_testing::cli::strings;
 
@@ -49,19 +50,27 @@ fn package() -> Checks {
     checks
 }
 
-fn scope(targets: &[&str], excluded: &[&str]) -> ResolvedScope {
-    ResolvedScope {
-        scope: Scope::Labels(strings(targets)),
-        targets: strings(targets),
-        excluded: strings(excluded),
+fn select(
+    checks: &Checks,
+    targets: &[&str],
+    excludes: &[&str],
+    command: Command,
+) -> Result<SelectedChecks, ResolveError> {
+    let (targets, excludes) = (strings(targets), strings(excludes));
+    let named = ResolvedScope {
+        scope: Scope::Labels(targets.clone()),
+        targets: targets.clone(),
+        excluded: Vec::new(),
         kept: Vec::new(),
-    }
+    };
+    let resolved = apply(named, &excludes, &targets)?;
+    checks.select(&resolved, &excludes, command)
 }
 
 #[test]
 fn a_scope_selects_the_checks_of_the_owners_it_reaches() {
     let checks = package();
-    for (targets, excluded, selected, manual, opted_out) in [
+    for (targets, excludes, selected, manual, opted_out) in [
         (
             &["//p/..."][..],
             &[][..],
@@ -75,6 +84,8 @@ fn a_scope_selects_the_checks_of_the_owners_it_reaches() {
         (&["//q:alias"], &[], &["//p:x.lint"], &[], &[]),
         (&["//q:all"], &[], &["//p:x.lint"], &[], &[]),
         (&["//q:all"], &["//p/..."], &[], &[], &[]),
+        (&["//q:alias"], &["//p/..."], &["//p:x.lint"], &[], &[]),
+        (&["//p:x"], &["//p/..."], &["//p:x.lint"], &[], &[]),
         (&["//p:fz"], &[], &["//p:fz_bin.lint"], &[], &[]),
         (&["//p:hand"], &[], &["//p:hand.lint"], &[], &[]),
         (&["//p:quiet"], &[], &[], &[], &["//p:quiet"]),
@@ -87,10 +98,9 @@ fn a_scope_selects_the_checks_of_the_owners_it_reaches() {
             &[],
         ),
     ] {
-        let got = checks
-            .select(&scope(targets, excluded), Command::Lint)
+        let got = select(&checks, targets, excludes, Command::Lint)
             .expect("every owner has a check or opts out");
-        assert_eq!(got.labels(), strings(selected), "{targets:?} {excluded:?}");
+        assert_eq!(got.labels(), strings(selected), "{targets:?} {excludes:?}");
         let set = |labels: &[&str]| strings(labels).into_iter().collect::<BTreeSet<_>>();
         assert_eq!(got.manual, set(manual), "{targets:?}");
         assert_eq!(got.opted_out, set(opted_out), "{targets:?}");
@@ -99,9 +109,7 @@ fn a_scope_selects_the_checks_of_the_owners_it_reaches() {
 
 #[test]
 fn a_check_is_reported_under_its_owner() {
-    let got = package()
-        .select(&scope(&["//p:x_min_os"], &[]), Command::Lint)
-        .expect("select");
+    let got = select(&package(), &["//p:x_min_os"], &[], Command::Lint).expect("select");
     assert_eq!(
         got.owners,
         BTreeMap::from([("//p:x.lint".to_owned(), "//p:x".to_owned())])
@@ -109,31 +117,20 @@ fn a_check_is_reported_under_its_owner() {
 }
 
 #[test]
-fn an_owner_without_a_check_fails_unless_its_package_did_not_load() {
-    let mut checks = package();
+fn an_owner_without_a_check_fails() {
     for targets in [&["//p:quiet"][..], &["//p/..."]] {
-        let error = checks
-            .select(
-                &scope(targets, &["//p:hand", "//p:fz_bin"]),
-                Command::Format,
-            )
-            .expect_err("no format check");
+        let error = select(
+            &package(),
+            targets,
+            &["//p:hand", "//p:fz_bin"],
+            Command::Format,
+        )
+        .expect_err("no format check");
         assert_eq!(
             error.to_string(),
             "//p:quiet is tagged dx-has-checks but has no format check; remove the tag"
         );
     }
-    checks.mark_partial();
-    let got = checks.select(&scope(&["//p:quiet"], &[]), Command::Format);
-    assert_eq!(got.expect("partial"), SelectedChecks::default());
-    assert_eq!(
-        checks.note(&noted("//later:x", &["dx-has-checks"], (None, None))),
-        Ok(false)
-    );
-    let error = checks
-        .select(&scope(&["//later:x"], &[]), Command::Format)
-        .expect_err("its package loaded");
-    assert!(error.to_string().contains("//later:x"), "{error}");
 }
 
 #[test]

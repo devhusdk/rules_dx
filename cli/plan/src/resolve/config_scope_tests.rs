@@ -316,10 +316,45 @@ fn a_scope_finds_the_checks_of_the_owners_its_names_lead_to() {
         };
         let selected = widened(&scope, root, &graph)
             .checks
-            .select(&resolved, crate::args::Command::Lint)
+            .select(&resolved, &[], crate::args::Command::Lint)
             .expect("select");
         assert_eq!(selected.labels(), strings(&[expected]), "{name}");
     }
+}
+
+#[test]
+fn only_an_owner_whose_package_did_not_load_may_lack_a_check() {
+    let scratch = workspace();
+    let owners = ["//bad:lib", "//good:lib"];
+    let graph = GraphQuery::new();
+    graph.nodes.borrow_mut().extend(owners.map(|name| {
+        let tags = vec![("tags", "STRING_LIST", strings(&["dx-has-checks"]))];
+        (name.to_owned(), Node::Attributed("rust_library", tags))
+    }));
+    graph
+        .broken
+        .borrow_mut()
+        .extend(strings(&["//bad/...", "//bad:all"]));
+    let checks = widened(
+        &strings(&["//bad/...", "//good/..."]),
+        scratch.path(),
+        &graph,
+    )
+    .checks;
+    let select = |name: &str| {
+        let resolved = crate::resolve::ResolvedScope {
+            scope: dx_process::Scope::Labels(strings(&[name])),
+            targets: strings(&[name]),
+            excluded: Vec::new(),
+            kept: Vec::new(),
+        };
+        checks.select(&resolved, &[], crate::args::Command::Lint)
+    };
+    let [bad, good] = owners;
+    let unsure = select(bad).expect("its package did not load").unsure;
+    assert_eq!(unsure, [bad.to_owned()].into());
+    let error = select(good).expect_err("its package loaded");
+    assert!(error.to_string().contains(good), "{error}");
 }
 
 #[test]

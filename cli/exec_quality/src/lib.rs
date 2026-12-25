@@ -61,7 +61,7 @@ use dx_plan::reports::{Destination, PlannedReport, plan_reports};
 use dx_plan::resolve::base::base_commit;
 use dx_plan::resolve::{
     Checks, Inert, MemoizedGraphQuery, QueryRunner, ResolveError, ResolvedScope, ScopedSources,
-    SelectedChecks, bound_config_files, exclude_inert, opt_out_tag, unchecked_files,
+    SelectedChecks, bound_config_files, exclude, exclude_inert, opt_out_tag, unchecked_files,
 };
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -432,35 +432,54 @@ fn notify_left_out(
     checks: &SelectedChecks,
     notified: &mut BTreeSet<(String, String)>,
 ) -> Result<(), i32> {
-    let opt_out = opt_out_tag(request.command);
+    let opted_out = format!("tagged {}", opt_out_tag(request.command));
+    let unsure = format!(
+        "without a {} check, whose package has errors",
+        request.command.name()
+    );
     let groups = [
-        ("manual", &checks.manual, "; name a target to check it"),
-        (opt_out.as_str(), &checks.opted_out, ""),
+        (
+            "tagged manual",
+            &checks.manual,
+            "; name a target to check it",
+        ),
+        (opted_out.as_str(), &checks.opted_out, ""),
+        (
+            unsure.as_str(),
+            &checks.unsure,
+            "; fix the package to check them",
+        ),
     ];
-    for (tag, owners, next) in groups {
-        let fresh: Vec<String> = owners
-            .iter()
-            .filter(|owner| notified.insert((tag.to_owned(), (*owner).clone())))
-            .cloned()
-            .collect();
-        if fresh.is_empty() || request.common.output == (OutputMode::Text { quiet: true }) {
-            continue;
-        }
-        let message = format!(
-            "did not check targets tagged {tag}: {}{next}",
-            fresh.join(" ")
-        );
-        if request.common.output == OutputMode::Json {
-            let notice = NoticeEvent {
-                labels: Some(fresh),
-                related_command: Some(request.command.name().to_owned()),
-                ..NoticeEvent::info(NoticeCode::TargetsSkipped, message)
-            };
-            emit_built(env.out, notice_event(&notice))?;
-        } else {
-            dx_output::write_stderr(env.err, format_args!("dx: note: {message}\n"));
-        }
+    for group in groups {
+        notify_unchecked_targets(request, env, group, notified)?;
     }
+    Ok(())
+}
+
+fn notify_unchecked_targets(
+    request: &QualityRequest,
+    env: &mut Env<'_>,
+    (which, owners, next): (&str, &BTreeSet<String>, &str),
+    notified: &mut BTreeSet<(String, String)>,
+) -> Result<(), i32> {
+    let fresh: Vec<String> = owners
+        .iter()
+        .filter(|owner| notified.insert((which.to_owned(), (*owner).clone())))
+        .cloned()
+        .collect();
+    if fresh.is_empty() || request.common.output == (OutputMode::Text { quiet: true }) {
+        return Ok(());
+    }
+    let message = format!("did not check targets {which}: {}{next}", fresh.join(" "));
+    if request.common.output == OutputMode::Json {
+        let notice = NoticeEvent {
+            labels: Some(fresh),
+            related_command: Some(request.command.name().to_owned()),
+            ..NoticeEvent::info(NoticeCode::TargetsSkipped, message)
+        };
+        return emit_built(env.out, notice_event(&notice));
+    }
+    dx_output::write_stderr(env.err, format_args!("dx: note: {message}\n"));
     Ok(())
 }
 
@@ -565,7 +584,7 @@ fn run_quality_request(
                 env.tree,
                 env.query_runner,
             )?;
-            let checks = marked.checks.select(&resolved, request.command)?;
+            let checks = marked.select(&resolved, request.command)?;
             Ok((resolved, marked, checks))
         });
     let (resolved, marked, checks) = match looked_up {
@@ -609,6 +628,19 @@ fn run_quality_request(
         };
     if let Err(exit) =
         notify_incompatible(request, &mut env, &collected.skipped, &mut notified.skipped)
+    {
+        return exit;
+    }
+    let left_out = format!(
+        "whose {} check a Bazel filter left out",
+        request.command.name()
+    );
+    let filtered = (
+        left_out.as_str(),
+        &collected.filtered,
+        "; change the filter, such as `--build_tag_filters`, to check them",
+    );
+    if let Err(exit) = notify_unchecked_targets(request, &mut env, filtered, &mut notified.skipped)
     {
         return exit;
     }
@@ -874,11 +906,22 @@ fn run_quality_build(
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Marked {
-    pub(crate) checks: Checks,
+    checks: Checks,
+    excludes: Vec<String>,
     pub(crate) extensions: BTreeSet<String>,
     pub(crate) inert: Inert,
     pub(crate) owned_files: Option<Vec<String>>,
     pub(crate) unread: BTreeMap<String, String>,
+}
+
+impl Marked {
+    pub(crate) fn select(
+        &self,
+        resolved: &ResolvedScope,
+        command: Command,
+    ) -> Result<SelectedChecks, ResolveError> {
+        self.checks.select(resolved, &self.excludes, command)
+    }
 }
 
 pub(crate) fn quality_marks(
@@ -899,6 +942,7 @@ pub(crate) fn quality_marks(
     marks.found.extend(widened.rule_kind_marks());
     Ok(Marked {
         checks: widened.checks,
+        excludes: exclude::load(tree)?,
         extensions: marks.found,
         inert: widened.inert,
         owned_files: widened.owned_files,

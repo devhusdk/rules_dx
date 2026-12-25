@@ -98,6 +98,7 @@ pub(crate) struct Collected {
     pub changes: Vec<FileChange>,
     pub complete: bool,
     pub conflicts: Vec<Conflict>,
+    pub filtered: BTreeSet<String>,
     pub initial: Vec<DiagnosticEvent>,
     pub original_digests: BTreeMap<String, [u8; 32]>,
     pub problems: Vec<String>,
@@ -125,6 +126,7 @@ impl Collected {
         }
         self.complete = self.complete && other.complete;
         self.conflicts.extend(other.conflicts);
+        self.filtered.extend(other.filtered);
         fold_diagnostics(&mut self.initial, other.initial);
         for (path, digest) in other.original_digests {
             let _unused12 = self.original_digests.entry(path).or_insert(digest);
@@ -825,6 +827,12 @@ pub(crate) fn collect_results(
             .filter_map(|(path, digest)| Some((path, digest?)))
             .collect(),
         conflicts: reconciled.conflicts,
+        filtered: foreign
+            .owners
+            .iter()
+            .filter(|(check, _)| events.filtered_out(check))
+            .map(|(_, owner)| owner.clone())
+            .collect(),
         unstable,
         complete: complete && problems.is_empty(),
         problems,

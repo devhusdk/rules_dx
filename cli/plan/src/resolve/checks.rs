@@ -1,10 +1,13 @@
+use std::path::Path;
+
 use alloc::collections::{BTreeMap, BTreeSet};
 
 use dx_path::label::Label;
 use dx_path::pattern::pattern_covers;
 
 use super::exclude::covered;
-use super::{ResolveError, ResolvedScope};
+use super::query::run_partial_query_file;
+use super::{QueryRunner, ResolveError, ResolvedScope, quote_set};
 use crate::args::Command;
 use crate::plan::QUALITY_COMMANDS;
 
@@ -13,6 +16,8 @@ pub(super) const CHECK_TAG: &str = "dx-check";
 const OWNER_TAG: &str = "dx-has-checks";
 
 const MANUAL_OWNER_TAG: &str = "dx-manual-owner";
+
+const PACKAGE_LABEL: &str = "packages of targets without a check";
 
 const PUBLIC_NAME_PREFIX: &str = "dx-public-";
 
@@ -46,6 +51,7 @@ pub struct SelectedChecks {
     pub manual: BTreeSet<String>,
     pub opted_out: BTreeSet<String>,
     pub owners: BTreeMap<String, String>,
+    pub unsure: BTreeSet<String>,
 }
 
 impl SelectedChecks {
@@ -87,8 +93,51 @@ impl Checks {
         }
     }
 
-    pub(super) fn mark_partial(&mut self) {
-        self.unsure.extend(self.opt_outs.keys().cloned());
+    pub(super) fn find_unsure(
+        &mut self,
+        workspace: &Path,
+        runner: &dyn QueryRunner,
+        startup_options: &[String],
+    ) -> Result<(), ResolveError> {
+        let mut packages: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for command in QUALITY_COMMANDS {
+            for (owner, opted_out) in self.without_check(command) {
+                if !opted_out && let Some(label) = Label::parse(owner) {
+                    let _new = packages
+                        .entry(format!("//{}:all", label.package))
+                        .or_default()
+                        .insert(owner.clone());
+                }
+            }
+        }
+        for (package, owners) in packages {
+            let result = run_partial_query_file(
+                &format!("set({})", quote_set(&[package])),
+                &[],
+                PACKAGE_LABEL,
+                workspace,
+                runner,
+                startup_options,
+            )?;
+            if result.code != Some(0i32) {
+                self.unsure.extend(owners);
+            }
+        }
+        Ok(())
+    }
+
+    fn without_check(&self, command: Command) -> impl Iterator<Item = (&String, bool)> {
+        let checked: BTreeSet<&String> = self
+            .found
+            .values()
+            .filter(|check| check.command == command)
+            .flat_map(|check| [&check.owner, &check.target])
+            .collect();
+        let tag = opt_out_tag(command);
+        self.opt_outs
+            .iter()
+            .filter(move |(owner, _)| !checked.contains(owner))
+            .map(move |(owner, opted_out)| (owner, opted_out.contains(&tag)))
     }
 
     pub(super) fn note(&mut self, rule: &Noted<'_>) -> Result<bool, String> {
@@ -162,6 +211,7 @@ impl Checks {
     pub fn select(
         &self,
         resolved: &ResolvedScope,
+        excludes: &[String],
         command: Command,
     ) -> Result<SelectedChecks, ResolveError> {
         let wanted = Wanted(resolved);
@@ -176,18 +226,16 @@ impl Checks {
             wanted.by_name(owner) || leading_here(owner).any(|name| wanted.by_name(name))
         };
         let in_patterns = |owner: &String| {
-            !covered(&resolved.excluded, owner)
-                && (wanted.by_pattern(owner)
-                    || leading_here(owner).any(|name| wanted.by_pattern(name)))
+            wanted.by_pattern(owner)
+                || (!covered(excludes, owner)
+                    && leading_here(owner).any(|name| wanted.by_pattern(name)))
         };
         let mut selected = SelectedChecks::default();
-        let mut checked = BTreeSet::new();
         for (label, check) in &self.found {
             let Check { owner, target, .. } = check;
             if check.command != command {
                 continue;
             }
-            checked.extend([owner, target]);
             if wanted.by_name(label) || named(owner) || named(target) {
                 drop(selected.owners.insert(label.clone(), owner.clone()));
             } else if in_patterns(owner) {
@@ -198,14 +246,15 @@ impl Checks {
                 }
             }
         }
-        let tag = opt_out_tag(command);
-        for (owner, opted_out) in &self.opt_outs {
-            if checked.contains(owner) || !(named(owner) || in_patterns(owner)) {
+        for (owner, opted_out) in self.without_check(command) {
+            if !(named(owner) || in_patterns(owner)) {
                 continue;
             }
-            if opted_out.contains(&tag) {
+            if opted_out {
                 let _opted_out = selected.opted_out.insert(owner.clone());
-            } else if !self.unsure.contains(owner) {
+            } else if self.unsure.contains(owner) {
+                let _unsure = selected.unsure.insert(owner.clone());
+            } else {
                 return Err(ResolveError::MissingCheck {
                     kind: command.name(),
                     label: owner.clone(),

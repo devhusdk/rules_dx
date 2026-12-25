@@ -325,9 +325,7 @@ fn scoped_sources(
     for records in &mut graph {
         checks.add(mem::take(&mut records.checks));
     }
-    if !loaded {
-        checks.mark_partial();
-    }
+    let mut packages_loaded = true;
     let patterns = patterns_of(scopes);
     let unseen = reach_owners(&graph, &mut checks)
         .into_iter()
@@ -336,10 +334,11 @@ fn scoped_sources(
     if !unseen.is_empty() {
         let (complete, records) = query(packages_expression(&unseen))?;
         checks.add(records.checks);
-        if !complete {
-            checks.mark_partial();
-        }
+        packages_loaded = complete;
         let _reached = reach_owners(&graph, &mut checks);
+    }
+    if !(loaded && packages_loaded) {
+        checks.find_unsure(workspace, runner, startup_options)?;
     }
     let sources: BTreeSet<String> = graph
         .iter()

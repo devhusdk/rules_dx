@@ -124,7 +124,7 @@ pub(crate) fn query_inert(
     )?;
     let (inert, mut checks) = read_rules(&result.stdout, dx_adopt::is_rules_dx_root(workspace))?;
     if result.code != Some(0i32) {
-        checks.mark_partial();
+        checks.find_unsure(workspace, runner, startup_options)?;
     }
     Ok((inert, checks))
 }

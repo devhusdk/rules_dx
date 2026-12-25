@@ -341,14 +341,6 @@ fn check_targets_are_built_and_reported_under_their_owner() {
         !builds[0].contains(&"//p:hand.lint".to_owned()),
         "{builds:?}"
     );
-    let filter = builds[0]
-        .iter()
-        .rfind(|arg| arg.starts_with("--build_tag_filters="));
-    assert_eq!(
-        filter.map(String::as_str),
-        Some("--build_tag_filters="),
-        "{builds:?}"
-    );
     assert!(!out.contains("//p:x.lint"), "{out}{err}");
     let events = json_events(&out);
     let findings = events_of_kind(&events, "diagnostic");
@@ -381,13 +373,38 @@ fn a_tagged_target_without_a_check_fails_before_the_build() {
 }
 
 #[test]
-fn a_run_without_check_targets_leaves_the_build_tag_filters_alone() {
-    let harness = clean_harness("no-check-targets");
-    let (code, out, err) = harness.run(&["lint", "--output=text"]);
+fn a_check_that_the_build_filter_leaves_out_is_named() {
+    let mut harness = checks_harness("check-targets-filtered");
+    harness.raw_bep = Some(vec![
+        serde_json::json!({
+            "id": {"pattern": {"pattern": ["//..."]}},
+            "children": [{"targetConfigured": {"label": "//p:x"}}],
+            "expanded": {},
+        })
+        .to_string(),
+        serde_json::json!({
+            "id": {"targetConfigured": {"label": "//p:x"}},
+            "children": [{"targetCompleted": {"label": "//p:x"}}],
+            "configured": {"targetKind": "rust_library rule"},
+        })
+        .to_string(),
+        serde_json::json!({
+            "id": {"targetCompleted": {"label": "//p:x"}},
+            "completed": {"success": true},
+        })
+        .to_string(),
+    ]);
+    let words = ["lint", "--output=text", "--", "--build_tag_filters=-manual"];
+    let (code, out, err) = harness.run(&words);
     assert_eq!(code, 0i32, "{out}{err}");
     let builds = harness.build_argv.borrow();
+    let filters: Vec<&String> = builds[0]
+        .iter()
+        .filter(|arg| arg.starts_with("--build_tag_filters="))
+        .collect();
+    assert_eq!(filters, ["--build_tag_filters=-manual"]);
     assert!(
-        !builds[0].contains(&"--build_tag_filters=".to_owned()),
-        "{builds:?}"
+        err.contains("did not check targets whose lint check a Bazel filter left out: //p:x;"),
+        "{err}"
     );
 }

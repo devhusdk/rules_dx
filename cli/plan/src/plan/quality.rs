@@ -413,9 +413,6 @@ fn selected_options(
     }
     let mut required = shaped_options(&aspects, &groups, bazel_options, bep_path);
     required.extend(bundles.repo_env(bazel_options));
-    if !selection.checks.is_empty() {
-        required.push("--build_tag_filters=".to_owned());
-    }
     required
 }
 

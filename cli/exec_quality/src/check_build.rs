@@ -585,7 +585,7 @@ impl SharedBuild {
         };
         let mut checks = Vec::new();
         for (command, resolved) in members {
-            match marked.checks.select(resolved, *command) {
+            match marked.select(resolved, *command) {
                 Ok(selected) => checks.push(selected.owners),
                 Err(error) => {
                     return Err(resolve_failed(

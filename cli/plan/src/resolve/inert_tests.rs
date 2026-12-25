@@ -154,9 +154,38 @@ fn check_targets_are_read_from_the_same_answer() {
     assert_eq!(widened.inert, Inert::default());
     let selected = widened
         .checks
-        .select(&resolved, crate::args::Command::Lint)
+        .select(&resolved, &[], crate::args::Command::Lint)
         .expect("select");
     assert_eq!(selected.labels(), strings(&["//app:lib.lint"]));
+}
+
+#[test]
+fn a_broken_package_does_not_hide_a_missing_check_elsewhere() {
+    let scratch = workspace("app");
+    let lines = ["//third_party:lib", "//app:lib"].map(|name| {
+        let mut owner = record(name, "rust_library", "rust_library");
+        owner["rule"]["attribute"] = serde_json::json!([
+            {"name": "tags", "type": "STRING_LIST", "stringListValue": ["dx-has-checks"]},
+        ]);
+        owner.to_string()
+    });
+    let partial = |stdout: &str| crate::resolve::QueryResult {
+        code: Some(crate::resolve::types::KEEP_GOING_PARTIAL),
+        ..FakeQuery::ok(stdout)
+    };
+    let query = FakeQuery::new(vec![
+        partial(&lines.join("\n")),
+        FakeQuery::ok("//app:lib\n"),
+        partial("//third_party:lib\n"),
+    ]);
+    let resolved = scope(&["//..."]);
+    let error = ScopedSources::default()
+        .widen(&resolved.targets, scratch.path(), &query, &[])
+        .expect("query")
+        .checks
+        .select(&resolved, &resolved.excluded, crate::args::Command::Lint)
+        .expect_err("only an excluded package is broken");
+    assert!(error.to_string().contains("//app:lib"), "{error}");
 }
 
 #[test]

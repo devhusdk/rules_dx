@@ -1,6 +1,7 @@
 package rust
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -230,16 +231,53 @@ func listedCrates(from label.Label, imports targetImports, crate string) []strin
 	return externalsNaming(from, imports.testedDeps, crate)
 }
 
+// sameCrates returns a check for two different labels of one crate. Only a label into a crate hub names a crate.
+func (l *rustLang) sameCrates(c *config.Config, f *rule.File, from label.Label) func(a, b string) bool {
+	locks := make(map[string]*cargoLock)
+	for _, repo := range append(loadedHubs(f), cratesHub(c)) {
+		locks[repo] = nil
+	}
+	if c.RepoRoot != "" {
+		// The import that needs a hub or a lock reports the errors.
+		if hubs, err := common.CargoHubs(c.RepoRoot); err == nil {
+			for _, hub := range hubs {
+				locks[hub.Repo] = nil
+				if lock, lockErr := l.cargoLockAt(c.RepoRoot, hub.Lock); lockErr == nil {
+					locks[hub.Repo] = lock
+				}
+			}
+		}
+	}
+	return func(a, b string) bool {
+		one, other := crateTarget(from, a), crateTarget(from, b)
+		for _, target := range []label.Label{one, other} {
+			if _, hub := locks[target.Repo]; !hub || target.Repo == "" || target.Pkg != target.Name {
+				return false
+			}
+		}
+		if one == other {
+			return common.CanonicalLabel(from, a) != common.CanonicalLabel(from, b)
+		}
+		name, otherName := cratePackage(one.Name), cratePackage(other.Name)
+		if name != otherName {
+			return false
+		}
+		version, otherVersion := strings.TrimPrefix(one.Name, name), strings.TrimPrefix(other.Name, name)
+		if one.Repo == other.Repo {
+			plain := locks[one.Repo].plainVersion(name)
+			version, otherVersion = cmp.Or(version, plain), cmp.Or(otherVersion, plain)
+		}
+		// The plain names of two hubs stand for the version that each hub locks, so they are the same crate.
+		return version == "" || otherVersion == "" || version == otherVersion
+	}
+}
+
 // followLibrary leaves a unit test one label for each crate that its library lists too: the label of the library, or the
 // one in fixed, the labels of the test that Gazelle cannot change.
-func (imports *targetImports) followLibrary(from label.Label, fixed []string) {
+func (imports *targetImports) followLibrary(same func(a, b string) bool, fixed []string) {
 	otherLabel := func(others []string) func(string) bool {
 		return func(dep string) bool {
-			target := common.CanonicalLabel(from, dep)
-			crate := crateNameEscaper.Replace(cratePackage(target.Name))
-			return target.Repo != "" && slices.ContainsFunc(externalsNaming(from, others, crate), func(other string) bool {
-				return common.CanonicalLabel(from, other) != target
-			})
+			return slices.ContainsFunc(others, func(other string) bool { return same(dep, other) })
 		}
 	}
 	imports.testedDeps = slices.DeleteFunc(slices.Clone(imports.testedDeps), otherLabel(fixed))

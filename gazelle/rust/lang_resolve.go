@@ -632,6 +632,10 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				labels = append(labels, match.Label.Rel(from.Repo, from.Pkg).String())
 			}
 		}
+		if len(labels) > 1 {
+			// An exact resolve line for this import was used before, so a mapped label provides another import.
+			labels = slices.DeleteFunc(labels, func(dep string) bool { return mappedLabels(c)[common.CanonicalLabel(from, dep)] })
+		}
 		return addOnly(name, labels)
 	}
 	addLocked := func(name string) bool {
@@ -808,11 +812,15 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	}
 }
 
-func (l *rustLang) failLostDeps(c *config.Config, from label.Label, written []string, listed map[label.Label]bool, unknown []string) {
-	var mapped map[label.Label]bool
+func mappedLabels(c *config.Config) map[label.Label]bool {
 	if cfg, ok := c.Exts[languageName].(*rustConfig); ok {
-		mapped = cfg.mapped
+		return cfg.mapped
 	}
+	return nil
+}
+
+func (l *rustLang) failLostDeps(c *config.Config, from label.Label, written []string, listed map[label.Label]bool, unknown []string) {
+	mapped := mappedLabels(c)
 	for _, dep := range written {
 		if target := common.CanonicalLabel(from, dep); target.Repo != "" && !listed[target] && !mapped[target] {
 			l.fail(common.InPackage(from.Pkg), "rust: %s: no import needs dep %q, but no known crate provides the path root %s; add \"# gazelle:resolve rust <crate> %s\" for the crate it provides, or remove the dep", from, dep, strings.Join(unknown, ", "), dep)

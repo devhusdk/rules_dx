@@ -523,6 +523,7 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 			}
 		}
 	}
+	same := l.sameCrates(args.Config, args.File, label.New("", args.Rel, ""))
 	for i, raw := range result.Imports {
 		current, ok := raw.(targetImports)
 		if !ok {
@@ -569,7 +570,7 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 					}
 				}
 			}
-			current.followLibrary(label.New("", args.Rel, result.Gen[i].Name()), fixed)
+			current.followLibrary(same, fixed)
 		}
 		result.Imports[i] = current
 	}

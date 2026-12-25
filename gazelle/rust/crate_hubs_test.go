@@ -227,6 +227,47 @@ func TestCratesOfPackagesWithAManifest(t *testing.T) {
 	}
 }
 
+func mergeUnitTest(t *testing.T, manifest bool, library, tests, build string) *rule.File {
+	t.Helper()
+	files := map[string]string{
+		"MODULE.bazel":         twoHubModule,
+		"Cargo.toml":           "[workspace]\nmembers = []\n",
+		"Cargo.lock":           twoRandLock,
+		"tools/Cargo.lock":     twoRandLock,
+		"scripts/src/lib.rs":   library,
+		"scripts/src/tests.rs": tests,
+	}
+	var regular []string
+	if manifest {
+		regular = []string{"Cargo.toml"}
+		files["Cargo.toml"] = "[workspace]\nmembers = [\"scripts\"]\n"
+		files["scripts/Cargo.toml"] = "[package]\nname = \"gen\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\nserde_json = \"1\"\nrand = \"0.9\"\n"
+	}
+	args := fixture.Args(t, "scripts", files, regular)
+	file, err := rule.LoadData("BUILD.bazel", "scripts", []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := fixture.ResolverConfig(t, file.Directives)
+	cfg.RepoRoot, cfg.ValidBuildFileNames = args.Config.RepoRoot, args.Config.ValidBuildFileNames
+	args.Config, args.File = cfg, file
+	l := &rustLang{}
+	l.Configure(cfg, "scripts", file)
+	result := l.GenerateRules(withSubdirs(args))
+	if len(result.Gen) != 2 {
+		t.Fatalf("rules = %v, errors = %v", result.Gen, l.errors)
+	}
+	merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, l.Kinds(), nil)
+	for i, r := range result.Gen {
+		l.Resolve(cfg, resolverIndex(l), nil, r, result.Imports[i], label.New("", "scripts", r.Name()))
+	}
+	merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, l.Kinds(), nil)
+	if len(l.errors) != 0 || len(file.Rules) != 2 {
+		t.Fatalf("errors = %v, file:\n%s", l.errors, file.Format())
+	}
+	return file
+}
+
 func TestUnitTestTakesTheCratesOfItsLibrary(t *testing.T) {
 	const (
 		tools = `"@tools//serde_json"`
@@ -254,47 +295,13 @@ func TestUnitTestTakesTheCratesOfItsLibrary(t *testing.T) {
 				continue
 			}
 			t.Run(fmt.Sprintf("%s, manifest %t", name, manifest), func(t *testing.T) {
-				files := map[string]string{
-					"MODULE.bazel":         twoHubModule,
-					"Cargo.toml":           "[workspace]\nmembers = []\n",
-					"Cargo.lock":           twoRandLock,
-					"scripts/src/lib.rs":   "use serde_json::Value;\n" + c.tests,
-					"scripts/src/tests.rs": "use super::*;\n#[test]\nfn t() {}\n",
-				}
-				var regular []string
-				if manifest {
-					regular = []string{"Cargo.toml"}
-					files["Cargo.toml"] = "[workspace]\nmembers = [\"scripts\"]\n"
-					files["scripts/Cargo.toml"] = "[package]\nname = \"gen\"\nversion = \"0.1.0\"\nedition = \"2024\"\n[dependencies]\nserde_json = \"1\"\nrand = \"0.9\"\n"
-				}
-				args := fixture.Args(t, "scripts", files, regular)
 				build := "rust_library(name = \"gen\", srcs = [\"src/lib.rs\"], crate_root = \"src/lib.rs\", deps = [" + c.library + "])\n"
 				if c.test != "" && c.tests == same {
 					build += "rust_test(name = \"gen_test\", crate = \":gen\", deps = [" + c.test + "])\n"
 				} else if c.test != "" {
 					build += "rust_test(name = \"gen_test\", srcs = [\"src/lib.rs\", \"src/tests.rs\"], crate_root = \"src/lib.rs\", deps = [" + c.test + "])\n"
 				}
-				file, err := rule.LoadData("BUILD.bazel", "scripts", []byte(build))
-				if err != nil {
-					t.Fatal(err)
-				}
-				cfg := fixture.ResolverConfig(t, nil)
-				cfg.RepoRoot, cfg.ValidBuildFileNames = args.Config.RepoRoot, args.Config.ValidBuildFileNames
-				args.Config, args.File = cfg, file
-				l := &rustLang{}
-				l.Configure(cfg, "scripts", file)
-				result := l.GenerateRules(withSubdirs(args))
-				if len(result.Gen) != 2 {
-					t.Fatalf("rules = %v, errors = %v", result.Gen, l.errors)
-				}
-				merger.MergeFile(file, result.Empty, result.Gen, merger.PreResolve, l.Kinds(), nil)
-				for i, r := range result.Gen {
-					l.Resolve(cfg, resolverIndex(l), nil, r, result.Imports[i], label.New("", "scripts", r.Name()))
-				}
-				merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, l.Kinds(), nil)
-				if len(l.errors) != 0 || len(file.Rules) != 2 {
-					t.Fatalf("errors = %v, file:\n%s", l.errors, file.Format())
-				}
+				file := mergeUnitTest(t, manifest, "use serde_json::Value;\n"+c.tests, "use super::*;\n#[test]\nfn t() {}\n", build)
 				for _, r := range file.Rules {
 					want := []string{c.want}
 					if r.Kind() == testKind && c.wantTest != "" {
@@ -308,5 +315,75 @@ func TestUnitTestTakesTheCratesOfItsLibrary(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestUnitTestKeepsTheCratesThatItsLibraryDoesNotProvide(t *testing.T) {
+	const (
+		rand08  = "aliases = {\"@main//rand-0.8.5\": \"rand08\"},  # keep\ndeps = [\"@main//rand-0.8.5\"]"
+		resolve = "# gazelle:resolve rust rand08 @main//rand-0.8.5\n"
+		useRand = "use rand::Rng;\n#[test]\nfn t() {}\n"
+		useNone = "#[test]\nfn t() {}\n"
+	)
+	for name, c := range map[string]struct {
+		manifest      bool
+		source, tests string
+		directive     string
+		library, test string
+		crateTest     bool
+		want          []string
+	}{
+		"another version": {
+			source: "use rand08::Rng;\n", tests: useRand, directive: resolve, library: rand08, test: `"@main//rand-0.9.1"`,
+			want: []string{"@main//rand-0.8.5", "@main//rand-0.9.1"},
+		},
+		"another version of a crate test": {
+			source: "use rand08::Rng;\n", tests: useRand, directive: resolve, library: rand08, test: `"@main//rand-0.9.1"`, crateTest: true,
+			want: []string{"@main//rand-0.9.1"},
+		},
+		"a kept other version": {
+			source: "use rand08::Rng;\n", tests: useRand, directive: resolve, library: rand08, test: "\"@main//rand-0.9.1\",  # keep\n",
+			want: []string{"@main//rand-0.8.5", "@main//rand-0.9.1"},
+		},
+		"the plain name of another version": {
+			manifest: true, tests: useNone, library: `deps = ["@tools//serde_json-1.0.9"]`, test: `"@tools//serde_json"`,
+			want: []string{"@tools//serde_json", "@tools//serde_json-1.0.9"},
+		},
+		"the plain name of the same version": {
+			manifest: true, tests: useNone, library: `deps = ["@tools//serde_json-1.0.140"]`, test: `"@tools//serde_json"`,
+			want: []string{"@tools//serde_json-1.0.140"},
+		},
+		"a target of the same name": {
+			manifest: true, tests: useNone, library: `deps = ["@a//:lib"]`, test: `"@b//:lib"`,
+			want: []string{"@a//:lib", "@b//:lib"},
+		},
+		"a target of the same name in a crate test": {
+			manifest: true, tests: useNone, library: `deps = ["@a//:lib"]`, test: `"@b//:lib"`, crateTest: true,
+			want: []string{"@b//:lib"},
+		},
+		"a kept target of the same name": {
+			manifest: true, tests: useNone, library: `deps = ["@a//:lib"]`, test: "\"@b//:lib\",  # keep\n",
+			want: []string{"@a//:lib", "@b//:lib"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			build := c.directive + "rust_library(name = \"gen\", srcs = [\"src/lib.rs\"], crate_root = \"src/lib.rs\", " + c.library + ")\n"
+			source := c.source + "#[cfg(test)]\nmod tests;\n"
+			if c.crateTest {
+				source = c.source + "#[cfg(test)]\nmod tests {\n" + c.tests + "}\n"
+				build += "rust_test(name = \"gen_test\", crate = \":gen\", deps = [" + c.test + "])\n"
+			} else {
+				build += "rust_test(name = \"gen_test\", srcs = [\"src/lib.rs\", \"src/tests.rs\"], crate_root = \"src/lib.rs\", deps = [" + c.test + "])\n"
+			}
+			for _, run := range []string{"first", "second"} {
+				file := mergeUnitTest(t, c.manifest, source, c.tests, build)
+				for _, r := range file.Rules {
+					if got := slices.Sorted(slices.Values(r.AttrStrings("deps"))); r.Kind() == testKind && !slices.Equal(got, c.want) {
+						t.Errorf("%s run: deps = %q, want %q", run, got, c.want)
+					}
+				}
+				build = string(file.Format())
+			}
+		})
 	}
 }

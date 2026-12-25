@@ -177,3 +177,20 @@ func (lock *cargoLock) offers(target string) bool {
 			return pkg.Source != "" && pkg.Name == name && target == name+"-"+pkg.Version
 		})
 }
+
+// plainVersion returns "-" and the version behind the plain name of a crate, or "" when the lock does not tell.
+func (lock *cargoLock) plainVersion(name string) string {
+	if lock == nil {
+		return ""
+	}
+	members := slices.Collect(maps.Keys(lock.memberVersions()[name]))
+	if len(members) != 1 {
+		return ""
+	}
+	for _, pkg := range lock.Package {
+		if pkg.Source != "" && pkg.Name == name && (members[0] == "" || members[0] == pkg.Version) {
+			return "-" + pkg.Version
+		}
+	}
+	return ""
+}

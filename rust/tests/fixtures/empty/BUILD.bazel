@@ -3,6 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 # gazelle:ignore
 load("//rust:defs.bzl", "rust_test")
 load("//rust:wasm_bindgen.bzl", "rust_wasm_bindgen_binary", "rust_wasm_bindgen_test")
+load("//rust/tests:unstable_features_tests.bzl", "unstable_features_tests")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 
 package(default_testonly = True)
@@ -73,6 +74,27 @@ rust_test(
     srcs = ["own_main.rs"],
     crate_root = "own_main.rs",
     use_libtest_harness = False,
+)
+
+rust_test(
+    name = "own_test_module_test",
+    size = "small",
+    srcs = ["own_test_module.rs"],
+    crate_root = "own_test_module.rs",
+)
+
+rust_test(
+    name = "wasi_own_test_module_test",
+    size = "small",
+    srcs = ["own_test_module.rs"],
+    crate_root = "own_test_module.rs",
+    platforms = ["wasip1_wasm32"],
+)
+
+unstable_features_tests(
+    name = "unstable_features",
+    size = "small",
+    src = "passing.rs",
 )
 
 rust_test(

@@ -352,7 +352,7 @@ def _with_test_harness(kwargs):
     if kwargs.get("use_libtest_harness") == False:
         return kwargs
     out = dx_append_flags(kwargs, "deps", [_TEST_HARNESS])
-    out["aliases"] = (out.get("aliases") or {}) | {_TEST_HARNESS: "test"}
+    out["aliases"] = (out.get("aliases") or {}) | {_TEST_HARNESS: "noprelude:test"}
     return out
 
 def _manifest_dir_env(name):

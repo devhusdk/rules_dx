@@ -380,7 +380,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 			return language.GenerateResult{}
 		}
 	}
-	shape, err := ShapeCrate(roots, hasUnitTests(trees[roots.LibRoot]), hasUnitTests(trees[roots.BinRoot]))
+	shape, err := ShapeCrate(roots, needsUnitTest(args, roots.LibRoot, trees[roots.LibRoot]), needsUnitTest(args, roots.BinRoot, trees[roots.BinRoot]))
 	if err != nil {
 		l.fail(common.InPackage(args.Rel), "%v", err)
 		return language.GenerateResult{}
@@ -411,7 +411,7 @@ func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateRe
 		}
 	}
 	for _, test := range append(shape.Tests, packageTests...) {
-		if !hasIntegrationTests(trees[test.Root]) {
+		if !mayHoldTests(trees[test.Root]) {
 			continue
 		}
 		r := crateRule(testKind, test.Name, strings.TrimSuffix(path.Base(test.Root), ".rs"), test.Root, trees[test.Root], args.Rel, false)

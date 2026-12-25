@@ -6,6 +6,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/rule"
 )
 
 func mustParse(t *testing.T, path, src string) *FileFacts {
@@ -1011,6 +1015,7 @@ func TestTestsOfCrate(t *testing.T) {
 		"a macro call in a test module":    {root: "#[cfg(test)]\nmod t {\nmake_tests!(a, b);\n}\n", unit: true, integration: true},
 		"a derive in a test module":        {root: "#[cfg(test)]\nmod t {\n#[derive(TS)]\nstruct S;\n}\n", unit: true, integration: true},
 		"a macro call outside test scope":  {root: "make_items!(a, b);\n", integration: true},
+		"a derive outside test scope":      {root: "#[derive(TS)]\nstruct S;\n", integration: true},
 		"a test in a test file":            {root: "#[cfg(test)]\nmod m;\n", module: "#[test]\nfn t() {}\n", unit: true, integration: true},
 		"rstest in a test file":            {root: "#[cfg(test)]\nmod m;\n", module: "#[rstest]\nfn t() {}\n", unit: true, integration: true},
 		"helpers in a test file":           {root: "#[cfg(test)]\nmod m;\n", module: "pub fn helper() {}\n"},
@@ -1023,8 +1028,24 @@ func TestTestsOfCrate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if unit, integration := hasUnitTests(tree), hasIntegrationTests(tree); unit != c.unit || integration != c.integration {
-				t.Errorf("unit, integration = %v, %v, want %v, %v", unit, integration, c.unit, c.integration)
+			if integration := mayHoldTests(tree); integration != c.integration {
+				t.Errorf("integration = %v, want %v", integration, c.integration)
+			}
+			const lib = `rust_library(name = "a", srcs = ["src/lib.rs"], crate_root = "src/lib.rs")` + "\n"
+			for build, want := range map[string]bool{
+				"": c.unit,
+				lib + `rust_test(name = "other", crate = ":b")`:                             c.unit,
+				lib + `rust_test(name = "own", crate = ":a")`:                               c.integration,
+				`rust_test(name = "own", srcs = ["src/lib.rs"], crate_root = "src/lib.rs")`: c.integration,
+			} {
+				file, loadErr := rule.LoadData("BUILD.bazel", "", []byte(build))
+				if loadErr != nil {
+					t.Fatal(loadErr)
+				}
+				args := language.GenerateArgs{Config: config.New(), File: file}
+				if got := needsUnitTest(args, "src/lib.rs", tree); got != want {
+					t.Errorf("unit test = %v, want %v, with BUILD file %q", got, want, build)
+				}
 			}
 		})
 	}

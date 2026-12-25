@@ -142,6 +142,11 @@ A `rust_test` without a `#[test]` or `#[bench]` function fails, and so does a
 that matches nothing, an empty shard or an ignored test does not. With
 `use_libtest_harness = False`, your own `main` decides what fails.
 
+`dx generate` adds a unit `rust_test` when it sees a test, or a macro or derive
+under `#[cfg(test)]` that may write one. When only a macro or derive outside
+`#[cfg(test)]` writes your tests, add the `rust_test` yourself. `dx generate`
+then keeps it.
+
 ## Bench and fuzz
 
 `rust_bench` runs a criterion benchmark for `dx bench`:

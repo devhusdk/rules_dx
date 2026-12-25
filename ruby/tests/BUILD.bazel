@@ -107,7 +107,7 @@ ruby_generated_path_env_tests(
 )
 
 ruby_macos_minimum_tests(
-    name = "bundle_install_macos_minimum_test",
+    name = "install_macos_minimum",
     size = "small",
 )
 

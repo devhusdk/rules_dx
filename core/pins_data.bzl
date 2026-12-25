@@ -1832,11 +1832,27 @@ ARCHIVES = {
         ],
         "version": "20.1.8+2",
     },
+    "julia_src_libllvm_aarch64": {
+        "sha256": "d1914142ca42d0b1d4cf44270c6b53cbccb6abb051cdbd75c45ae83a2d24a727",
+        "type": "tar.gz",
+        "urls": [
+            "https://github.com/JuliaBinaryWrappers/libLLVM_jll.jl/releases/download/libLLVM-v20.1.8%2B2/libLLVM.v20.1.8.aarch64-linux-gnu-cxx11-llvm_version%2B20.tar.gz",
+        ],
+        "version": "20.1.8+2",
+    },
     "julia_src_libunwind": {
         "sha256": "8c45bece9657cf47c90dc97d007b4d1a4e5f70df5f9e68df7ac9fb91f38b1163",
         "type": "tar.gz",
         "urls": [
             "https://github.com/JuliaBinaryWrappers/LibUnwind_jll.jl/releases/download/LibUnwind-v1.8.3%2B1/LibUnwind.v1.8.3.x86_64-linux-gnu.tar.gz",
+        ],
+        "version": "1.8.3+1",
+    },
+    "julia_src_libunwind_aarch64": {
+        "sha256": "929605b188b70c31e9cc214d84bb91975e845ddd9966339fab936a184c65bae1",
+        "type": "tar.gz",
+        "urls": [
+            "https://github.com/JuliaBinaryWrappers/LibUnwind_jll.jl/releases/download/LibUnwind-v1.8.3%2B1/LibUnwind.v1.8.3.aarch64-linux-gnu.tar.gz",
         ],
         "version": "1.8.3+1",
     },
@@ -1870,6 +1886,14 @@ ARCHIVES = {
         "type": "tar.gz",
         "urls": [
             "https://github.com/JuliaBinaryWrappers/Zstd_jll.jl/releases/download/Zstd-v1.6.0%2B1/Zstd.v1.6.0.x86_64-linux-gnu.tar.gz",
+        ],
+        "version": "1.6.0+1",
+    },
+    "julia_src_zstd_aarch64": {
+        "sha256": "4d9206874b78706f1df88e316595231a71b903bd765dabf127f4d0d57a39a2bc",
+        "type": "tar.gz",
+        "urls": [
+            "https://github.com/JuliaBinaryWrappers/Zstd_jll.jl/releases/download/Zstd-v1.6.0%2B1/Zstd.v1.6.0.aarch64-linux-gnu.tar.gz",
         ],
         "version": "1.6.0+1",
     },

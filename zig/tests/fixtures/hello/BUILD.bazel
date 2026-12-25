@@ -9,10 +9,7 @@ package(
     default_visibility = ["//visibility:public"],
 )
 
-zig_library(
-    name = "greet",
-    main = "greet.zig",
-)
+zig_library(name = "greet")
 
 zig_binary(
     name = "hello",

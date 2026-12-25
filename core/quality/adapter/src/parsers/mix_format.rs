@@ -1,9 +1,10 @@
 use crate::{ColumnEncoding, TextPosition};
+use dx_tool_sys::text::strip_ansi;
+use std::borrow::Cow;
 use std::path::Path;
 
 use super::common::{
-    FileFinding, ParseError, as_text, code_name, finding, known_relative, strip_ansi,
-    unformatted_file,
+    FileFinding, ParseError, as_text, code_name, finding, known_relative, unformatted_file,
 };
 use crate::ToolSeverity;
 
@@ -24,7 +25,7 @@ pub fn parse_mix_format(
         return Err(ParseError::shape(TOOL, "--check-formatted wrote to stdout"));
     }
     let raw = as_text(TOOL, stderr)?;
-    let lines: Vec<(bool, String)> = raw
+    let lines: Vec<(bool, Cow<'_, str>)> = raw
         .lines()
         .map(|line| (line.starts_with('\u{1b}'), strip_ansi(line)))
         .collect();
@@ -74,7 +75,7 @@ fn is_listed_path(styled: bool, line: &str) -> bool {
     styled || !(line.starts_with(char::is_whitespace) || trimmed.contains('|'))
 }
 
-fn syntax_error(file: &str, reported: &str, rest: &[(bool, String)]) -> FileFinding {
+fn syntax_error(file: &str, reported: &str, rest: &[(bool, Cow<'_, str>)]) -> FileFinding {
     let header = rest
         .iter()
         .map(|pair| pair.1.trim())
@@ -279,12 +280,5 @@ mod tests {
             parse_mix_format(b"", MISMATCHED.as_bytes(), Some(1i32), &files, cwd()),
             Err(ParseError::UnknownFile { path, .. }) if path == "syn.ex"
         ));
-    }
-
-    #[test]
-    fn strip_ansi_removes_only_escape_sequences() {
-        assert_eq!(strip_ansi("\u{1b}[1m\u{1b}[31m/s/b.ex\u{1b}[0m"), "/s/b.ex");
-        assert_eq!(strip_ansi("plain [1m"), "plain [1m");
-        assert_eq!(strip_ansi("\u{1b}x"), "\u{1b}x");
     }
 }

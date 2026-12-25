@@ -113,4 +113,5 @@ _perl_benchmark_lib = dx_private_dep_rule(
 
 def perl_bench(name, *, srcs = None, main = None, deps = None, tags = None, **kwargs):
     """A perl_test run by dx bench: scripts call DxBench::run_benchmarks, which times them with core Benchmark and writes dx-bench.json."""
+    main = dx_infer_main("perl_bench", name, main, srcs, dx_main_candidates(name, ".pl"))
     dx_lib_bench_test(name, _perl_benchmark_lib, perl_test, dict(kwargs, srcs = srcs, main = main, deps = deps), tags = tags)

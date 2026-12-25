@@ -923,7 +923,7 @@ mod tests {
                 }),
             }
         });
-        assert_eq!(code, 3i32, "watch failures are infra");
+        assert_eq!(code, 36i32, "watch failures are infra");
         assert_eq!(harness.seen.borrow().len(), 3, "one run plus two reruns");
         let stdout = harness.stdout();
         assert!(stdout.contains("iteration=1"), "{stdout}");
@@ -964,7 +964,7 @@ mod tests {
                 detail: "stop".to_owned(),
             })
         });
-        assert_eq!(code, 3i32);
+        assert_eq!(code, 36i32);
         assert_eq!(harness.seen.borrow().len(), 1, "idle never reruns");
     }
 
@@ -976,7 +976,7 @@ mod tests {
                 detail: "stop".to_owned(),
             })
         });
-        assert_eq!(code, 3i32);
+        assert_eq!(code, 36i32);
         assert_eq!(harness.seen.borrow().len(), 1);
         assert!(harness.stdout().is_empty(), "{}", harness.stdout());
     }
@@ -1340,7 +1340,7 @@ mod tests {
             &|| None,
             |_, _| Ok(Vec::new()),
         );
-        assert_eq!(code, 3i32);
+        assert_eq!(code, 36i32);
         assert!(runner.seen.borrow().is_empty(), "nothing runs");
         assert!(
             String::from_utf8(err)
@@ -1429,7 +1429,7 @@ mod tests {
                     }),
                 }
             });
-            assert_eq!(code, 3i32, "{words:?}");
+            assert_eq!(code, 36i32, "{words:?}");
             let stdout = harness.stdout();
             let events = json_events(&stdout);
             let kinds = event_kinds(&events);
@@ -1448,7 +1448,7 @@ mod tests {
                 "two iterations plus the failure: {stdout}"
             );
             assert_eq!(finished[0]["exit_code"], 0i32, "{stdout}");
-            assert_eq!(finished[2]["exit_code"], 3i32, "{stdout}");
+            assert_eq!(finished[2]["exit_code"], 36i32, "{stdout}");
             assert_eq!(
                 events_of_kind(&events, "error")
                     .last()
@@ -1536,7 +1536,7 @@ mod tests {
                 }
             },
         );
-        assert_eq!(code, 3i32);
+        assert_eq!(code, 36i32);
         let stdout = String::from_utf8(out).expect("stdout");
         let stderr = String::from_utf8(err).expect("stderr");
         let patch = dx_diff::render_patch(&[dx_diff::FilePatch {
@@ -1620,7 +1620,7 @@ mod tests {
                 }
             },
         );
-        assert_eq!(code, 3i32, "{stderr}");
+        assert_eq!(code, 36i32, "{stderr}");
         assert!(stderr.contains("watch_failed"), "{stderr}");
         let events = runner.events.borrow();
         assert_eq!(
@@ -1677,7 +1677,7 @@ mod tests {
                     detail: "stop".to_owned(),
                 })
             });
-        assert_eq!(code, 3i32);
+        assert_eq!(code, 36i32);
         assert_eq!(
             runner.events.borrow().last().map(String::as_str),
             Some("exited")
@@ -1704,7 +1704,7 @@ mod tests {
                 }
             },
         );
-        assert_eq!(code, 3i32);
+        assert_eq!(code, 36i32);
         let events = json_events(&stdout);
         assert_eq!(
             event_kinds(&events)
@@ -1718,7 +1718,7 @@ mod tests {
         assert_eq!(finished.len(), 3, "{stdout}");
         assert_eq!(finished[0]["exit_code"], 143i32, "{stdout}");
         assert_eq!(finished[1]["exit_code"], 143i32, "{stdout}");
-        assert_eq!(finished[2]["exit_code"], 3i32, "{stdout}");
+        assert_eq!(finished[2]["exit_code"], 36i32, "{stdout}");
         assert!(stderr.contains("changed /ws/src/main.rs"), "{stderr}");
     }
 
@@ -1732,7 +1732,7 @@ mod tests {
                 detail: "stop".to_owned(),
             })
         });
-        assert_eq!(code, 3i32);
+        assert_eq!(code, 36i32);
         assert_eq!(waits, [WATCH_POLL], "build is never polled mid-run");
         let events = runner.events.borrow();
         assert_eq!(events.len(), 1, "{events:?}");

@@ -1235,6 +1235,14 @@ fn docs_server_flags_need_serve() {
 }
 
 #[test]
+fn a_regression_limit_needs_a_baseline() {
+    assert_unsupported(
+        &["bench", "--max-regression=20"],
+        "--max-regression without --compare",
+    );
+}
+
+#[test]
 fn color_parses_on_a_command() {
     use dx_output::ColorMode;
     for (words, color) in [
@@ -1266,7 +1274,7 @@ fn a_value_reads_the_same_after_a_space_or_equals() {
     for (words, flag, value) in [
         (&["init"][..], "--agents", "claude,codex"),
         (&["init"], "--accept-license", "cuda-eula"),
-        (&["bench"], "--max-regression", "20"),
+        (&["bench", "--compare=main"], "--max-regression", "20"),
         (&["update", "--pr"], "--max-prs", "2"),
         (&["fuzz"], "--budget", "5m"),
         (&["lint"], "--workspace", "/w"),

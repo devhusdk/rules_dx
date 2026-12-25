@@ -119,8 +119,8 @@ fn every_command_lists_the_infrastructure_code_in_its_help_and_on_its_page() {
             let in_help = help
                 .trim_start_matches("Exit codes: ")
                 .split("; ")
-                .any(|entry| entry.starts_with("3 "));
-            !in_help || !page(**command).contains("\n| `3` |")
+                .any(|entry| entry.starts_with("36 "));
+            !in_help || !page(**command).contains("\n| `36` |")
         })
         .map(|command| command.name())
         .collect();

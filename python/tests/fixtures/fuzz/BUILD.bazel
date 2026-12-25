@@ -13,7 +13,6 @@ python_fuzz_test(
     name = "parse_fuzz",
     srcs = ["parse_fuzz.py"],
     dep_group = "hello",
-    main = "parse_fuzz.py",
     deps = ["@dx_pypi_fixtures//atheris"],
 )
 

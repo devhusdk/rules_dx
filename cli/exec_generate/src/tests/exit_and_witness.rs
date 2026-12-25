@@ -424,10 +424,7 @@ fn generate_kind_follows_the_gazelle_status() {
     );
     assert_eq!(generate_kind(2, Failed(2), true), PhaseKind::Selection);
     assert_eq!(generate_kind(8, Failed(8), true), PhaseKind::Cancelled);
-    assert_eq!(
-        generate_kind(36, Failed(36), true),
-        PhaseKind::GenerateFailed
-    );
+    assert_eq!(generate_kind(36, Failed(36), true), PhaseKind::Host);
     assert_eq!(generate_kind(0, Completed, true), PhaseKind::Clean);
 }
 

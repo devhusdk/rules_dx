@@ -69,6 +69,15 @@ flutter_android_app(
     visibility = ["//flutter/tests/fixtures/negative:__pkg__"],
 )
 
+flutter_android_app(
+    name = "manifest_app_id",
+    app_id = "dk.devhus.flutterapp",
+    application = "//flutter/tests/fixtures/flutter_app/app:native",
+    manifest_values = {"applicationId": "dk.devhus.flutterapp"},
+    tags = ["manual"],
+    visibility = ["//flutter/tests/fixtures/negative:__pkg__"],
+)
+
 flutter_ios_app(
     name = "ios_platforms",
     application = "//flutter/tests/fixtures/flutter_app/app:native",

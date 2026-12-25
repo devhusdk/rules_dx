@@ -1,6 +1,6 @@
 """Shared main inference tests."""
 
-load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
+load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_main_rejection", "dx_srcs_rejection")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
 visibility("private")
@@ -14,8 +14,24 @@ def _checks():
         expect_equal("inferred by name", dx_infer_main("k", "tool", None, ["tool.dart", "x.dart"], candidates), "tool.dart"),
         expect_equal("inferred by dir", dx_infer_main("k", "tool", None, ["bin/tool.dart", "x.dart"], candidates), "bin/tool.dart"),
         expect_equal("inferred from the single src", dx_infer_main("k", "tool", None, ["other.dart"], candidates), "other.dart"),
+        expect_equal("inferred with a leading colon", dx_infer_main("k", "tool", None, [":tool.dart", "x.dart"], candidates), ":tool.dart"),
+        expect_equal("inferred with a leading colon by dir", dx_infer_main("k", "tool", None, [":bin/tool.dart", "x.dart"], candidates), ":bin/tool.dart"),
+        expect_equal("inferred from srcs only with a leading colon", dx_infer_main("k", "b", None, [":b.mts", "util.ts"], ["b.ts", "b.mts"], srcs_only = True), ":b.mts"),
+        expect_equal("inferred below any directory", dx_infer_main("k", "tool", None, ["sub/tool.dart", "x.dart"], candidates), "sub/tool.dart"),
+        expect_equal("a name that only ends alike is no match", dx_infer_main("k", "tool", None, ["mytool.dart", "sub/tool.dart"], candidates), "sub/tool.dart"),
+        expect_equal("the package's own file wins over one below a directory", dx_infer_main("k", "tool", None, ["sub/tool.dart", "tool.dart"], candidates), "tool.dart"),
+        expect_equal("a file on disk wins over one below a directory", dx_infer_main("k", "x", None, ["sub/entry_tests.bzl", "x.bzl"], ["entry_tests.bzl"]), "entry_tests.bzl"),
+        expect_equal("inferred from a Label", str(dx_infer_main("k", "x", None, [Label(":entry_tests.bzl"), "x.bzl"], ["entry_tests.bzl"], srcs_only = True)), str(Label(":entry_tests.bzl"))),
+        expect_equal("inferred from a label of another package", dx_infer_main("k", "tool", None, ["//other:tool.dart", "x.dart"], candidates), "//other:tool.dart"),
+        expect_equal("own_files skips a label of another package", dx_infer_main("k", "tool", None, ["//other:tool.dart", "@repo//other:sub/tool.dart", "sub/tool.dart"], candidates, own_files = True), "sub/tool.dart"),
         expect_equal("a file on disk outside srcs is found", dx_infer_main("k", "x", None, ["other.dart"], ["entry_tests.bzl"]), "entry_tests.bzl"),
         expect_equal("srcs_only skips a file on disk outside srcs", dx_infer_main("k", "x", None, ["other.dart"], ["entry_tests.bzl"], srcs_only = True), "other.dart"),
+        expect_equal("select srcs fall back to the file on disk", dx_infer_main("k", "x", None, select({"//conditions:default": ["other.dart"]}), ["entry_tests.bzl"]), "entry_tests.bzl"),
+        expect_equal("a missing main names the target and what to add", dx_main_rejection("k", "x/tool", candidates), "k //core/tests:x/tool has no main; add tool.dart or bin/tool.dart or set main."),
+        expect_equal("no srcs is rejected with the target", dx_srcs_rejection("k", "tool", None), "k //core/tests:tool needs srcs."),
+        expect_equal("empty srcs are rejected with the target", dx_srcs_rejection("k", "tool", []), "k //core/tests:tool needs srcs."),
+        expect_equal("srcs are accepted", dx_srcs_rejection("k", "tool", ["a.dart"]), None),
+        expect_equal("select srcs are accepted", dx_srcs_rejection("k", "tool", select({"//conditions:default": []})), None),
         expect_equal("main is owned first and once", dx_entry_quality_srcs("a.pl", ["b.pl", "a.pl"]), ["a.pl", "b.pl"]),
         expect_equal("main with a colon is owned once", dx_entry_quality_srcs(":a.pl", ["b.pl", "a.pl"]), [":a.pl", "b.pl"]),
         expect_equal("external main is skipped", dx_entry_quality_srcs("@gems//:rspec", ["a.rb"]), ["a.rb"]),

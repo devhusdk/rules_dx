@@ -89,6 +89,7 @@ codegen_shard_argv_test(
 thrift_rust_library(
     name = "base_rs",
     library = "//thrift/tests/fixtures/base",
+    visibility = ["//thrift/tests/fixtures/ids:__pkg__"],
 )
 
 thrift_rust_library(
@@ -180,6 +181,22 @@ rust_test(
         ":track_rs",
         "//thrift/tests/fixtures/same:same_rs",
     ],
+)
+
+rust_test(
+    name = "rust_uuid_test",
+    srcs = ["rs_uuid_test.rs"],
+    deps = [
+        "//thrift/tests/fixtures/ids:ids_rs",
+        "//thrift/tests/fixtures/ids:tagged_rs",
+        "@dx_thrift//:rust_runtime",
+    ],
+)
+
+failure_test(
+    name = "rust_crate_name_clash_test",
+    expected_failure_substring = "are both crate identifiers; name one of them in aliases",
+    target = "//thrift/tests/fixtures/ids:clash_rs_generated",
 )
 
 module_srcs(

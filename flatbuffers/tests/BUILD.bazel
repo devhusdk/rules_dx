@@ -94,7 +94,10 @@ flatbuffers_rust_library(
 flatbuffers_rust_library(
     name = "track_rs",
     library = "//flatbuffers/tests/fixtures/track",
-    deps = [":points_rs"],
+    deps = [
+        ":points_rs",
+        "@dx_crates//serde_json",
+    ],
 )
 
 flatbuffers_rust_library(

@@ -11,3 +11,7 @@ path = "rs_roundtrip_test.rs"
 [[test]]
 name = "rs_shared_types_test"
 path = "rs_shared_types_test.rs"
+
+[[test]]
+name = "rs_uuid_test"
+path = "rs_uuid_test.rs"

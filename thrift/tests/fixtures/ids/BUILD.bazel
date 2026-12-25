@@ -1,0 +1,81 @@
+# gazelle:ignore
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//thrift:defs.bzl", "thrift_library", "thrift_rust_library")
+
+package(default_visibility = ["//thrift/tests:__subpackages__"])
+
+thrift_library(
+    name = "ids",
+    srcs = ["ids.thrift"],
+)
+
+thrift_rust_library(
+    name = "ids_rs",
+    crate_name = "identifiers",
+    library = ":ids",
+    deps = ["@dx_crates//serde_json"],
+)
+
+thrift_library(
+    name = "tagged",
+    srcs = ["tagged.thrift"],
+    deps = [":ids"],
+)
+
+thrift_rust_library(
+    name = "tagged_rs",
+    library = ":tagged",
+    deps = [
+        ":ids_rs",
+        "@dx_crates//serde_json",
+    ],
+)
+
+thrift_library(
+    name = "points",
+    deps = ["//thrift/tests/fixtures/base"],
+)
+
+thrift_rust_library(
+    name = "points_rs",
+    crate_name = "identifiers",
+    library = ":points",
+    tags = ["manual"],
+    deps = ["//thrift/tests:base_rs"],
+)
+
+thrift_library(
+    name = "clash",
+    deps = [
+        ":ids",
+        ":points",
+    ],
+)
+
+thrift_rust_library(
+    name = "clash_rs",
+    library = ":clash",
+    tags = ["manual"],
+    deps = [
+        ":ids_rs",
+        ":points_rs",
+    ],
+)
+
+thrift_rust_library(
+    name = "aliased_rs",
+    aliases = {":points_rs": "points"},
+    library = ":clash",
+    deps = [
+        ":ids_rs",
+        ":points_rs",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    visibility = ["//:__pkg__"],
+)

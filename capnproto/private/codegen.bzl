@@ -155,4 +155,4 @@ _capnp_rust_srcs = rule(
 
 def capnproto_rust_library(name, library, crate_name = None, deps = None, codegen_path = None, **kwargs):
     """Rust crate for one capnproto_library."""
-    schema_rust_library(_capnp_rust_srcs, Label("//capnproto:runtime_rust"), name, library, crate_name, deps, codegen_path, kwargs)
+    schema_rust_library(_capnp_rust_srcs, {"capnp": Label("//capnproto:runtime_rust")}, name, library, crate_name, deps, codegen_path, kwargs)

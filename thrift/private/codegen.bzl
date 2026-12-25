@@ -17,6 +17,12 @@ _CC_RUNTIME = Label("@dx_thrift//:cpp_runtime")
 
 _JAVA_RUNTIME = Label("@dx_thrift//:java_runtime")
 
+# Why: thrift --gen rs writes uuid::Uuid for a uuid field, and only the uuid crate of the runtime has the type its protocols take.
+_RUST_RUNTIMES = {
+    "thrift": Label("@dx_thrift//:rust_runtime"),
+    "uuid": Label("@dx_thrift_crates//uuid"),
+}
+
 def _include_prefix(include):
     return "include_prefix:" + include.staged.path + "=" + include.crate
 
@@ -131,5 +137,5 @@ _thrift_rust_srcs = rule(
 )
 
 def thrift_rust_library(name, library, crate_name = None, deps = None, codegen_path = None, **kwargs):
-    """Rust crate for one thrift_library, with a module per schema. deps has the thrift_rust_library of each dep of library."""
-    schema_rust_library(_thrift_rust_srcs, Label("@dx_thrift//:rust_runtime"), name, library, crate_name, deps, codegen_path, kwargs)
+    """Rust crate for one thrift_library, with a module per schema. deps has the thrift_rust_library of each dep of library, and may have other crates."""
+    schema_rust_library(_thrift_rust_srcs, _RUST_RUNTIMES, name, library, crate_name, deps, codegen_path, kwargs)

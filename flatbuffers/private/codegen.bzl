@@ -129,4 +129,4 @@ _flatbuffers_rust_srcs = rule(
 
 def flatbuffers_rust_library(name, library, crate_name = None, deps = None, codegen_path = None, **kwargs):
     """Rust crate for one flatbuffers_library, with a module per schema. deps has the flatbuffers_rust_library of each dep of library."""
-    schema_rust_library(_flatbuffers_rust_srcs, Label("//flatbuffers:runtime_rust"), name, library, crate_name, deps, codegen_path, kwargs)
+    schema_rust_library(_flatbuffers_rust_srcs, {"flatbuffers": Label("//flatbuffers:runtime_rust")}, name, library, crate_name, deps, codegen_path, kwargs)

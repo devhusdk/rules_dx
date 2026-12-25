@@ -126,7 +126,7 @@ dx docs //lib:site
 | Svelte | `@rules_dx//svelte:defs.bzl` | `svelte_doc_shard` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
 | Astro | `@rules_dx//astro:defs.bzl` | `astro_doc_shard` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
 | MDX | `@rules_dx//mdx:defs.bzl` | `mdx_doc_shard` | `srcs`, `entry_points`, `package`, `tsconfig` |
-| Go | `@rules_dx//go:defs.bzl` | `go_doc_shard` | `library`, `package`, `goos`, `goarch`, `build_tags` |
+| Go | `@rules_dx//go:defs.bzl` | `go_doc_shard` | `lib`, `package`, `goos`, `goarch`, `build_tags` |
 | Ruby | `@rules_dx//ruby:defs.bzl` | `ruby_doc_shard` | `lib`, `package`, `deps` |
 | OCaml | `@rules_dx//ocaml:defs.bzl` | `ocaml_doc_shard` | `lib`, `package`, `config` |
 | Perl | `@rules_dx//perl:defs.bzl` | `perl_doc_shard` | `lib`, `package` |
@@ -134,9 +134,9 @@ dx docs //lib:site
 | Fortran | `@rules_dx//fortran:defs.bzl` | `fortran_doc_shard` | `lib`, `package` |
 | PHP | `@rules_dx//php:defs.bzl` | `php_doc_shard` | `lib`, `package` |
 | Lua | `@rules_dx//lua:defs.bzl` | `lua_doc_shard` | `lib`, `package` |
-| Elixir | `@rules_dx//elixir:defs.bzl` | `elixir_doc_shard` | `app`, `package` |
-| Erlang | `@rules_dx//erlang:defs.bzl` | `erlang_doc_shard` | `app`, `package` |
-| Python | `@rules_dx//python:defs.bzl` | `python_doc_shard` | `library`, `package`, `docstyle` (`google`, `numpy` or `sphinx`) |
+| Elixir | `@rules_dx//elixir:defs.bzl` | `elixir_doc_shard` | `lib`, `package` |
+| Erlang | `@rules_dx//erlang:defs.bzl` | `erlang_doc_shard` | `lib`, `package` |
+| Python | `@rules_dx//python:defs.bzl` | `python_doc_shard` | `lib`, `package`, `docstyle` (`google`, `numpy` or `sphinx`) |
 | C and C++ | `@rules_dx//cc:defs.bzl` | `cc_doc_shard` | `lib`, `package` |
 | CUDA | `@rules_dx//cuda:defs.bzl` | `cuda_doc_shard` | `lib`, `package` |
 | Java | `@rules_dx//java:defs.bzl` | `java_doc_shard` | `lib`, `package`, `deps` |
@@ -148,10 +148,10 @@ dx docs //lib:site
 | Zig | `@rules_dx//zig:defs.bzl` | `zig_doc_shard` | `lib`, `package`, `config` |
 | PowerShell | `@rules_dx//powershell:defs.bzl` | `powershell_doc_shard` | `srcs`, `manifest`, `package`, `config` |
 | Dart | `@rules_dx//dart:defs.bzl` | `dart_doc_shard` | `lib`, `package` |
-| C# | `@rules_dx//csharp:defs.bzl` | `csharp_doc_shard` | `library`, `package` |
-| F# | `@rules_dx//fsharp:defs.bzl` | `fsharp_doc_shard` | `library`, `package` |
-| Protobuf | `@rules_dx//api_spec:proto.bzl` | `api_spec_protobuf_doc_shard` | `proto`, `package` |
-| Avro | `@rules_dx//avro:defs.bzl` | `avro_doc_shard` | `avro`, `package` |
+| C# | `@rules_dx//csharp:defs.bzl` | `csharp_doc_shard` | `lib`, `package` |
+| F# | `@rules_dx//fsharp:defs.bzl` | `fsharp_doc_shard` | `lib`, `package` |
+| Protobuf | `@rules_dx//api_spec:proto.bzl` | `api_spec_protobuf_doc_shard` | `lib`, `package` |
+| Avro | `@rules_dx//avro:defs.bzl` | `avro_doc_shard` | `lib`, `package` |
 
 ### Shards you get without a rule
 

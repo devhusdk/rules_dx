@@ -34,7 +34,7 @@ def go_shard_action(ctx, info, package, stem, driver_tool, extract_tool, goos = 
 def _go_doc_shard_impl(ctx):
     action = go_shard_action(
         ctx,
-        ctx.attr.library[GoInfo],
+        ctx.attr.lib[GoInfo],
         ctx.attr.package,
         ctx.label.name,
         ctx.executable._driver,
@@ -56,7 +56,7 @@ go_doc_shard = rule(
         "build_tags": attr.string_list(doc = "Go build tags the build constraints are evaluated with."),
         "goarch": attr.string(default = "amd64", doc = "GOARCH the build constraints are evaluated for."),
         "goos": attr.string(default = "linux", doc = "GOOS the build constraints are evaluated for."),
-        "library": attr.label(mandatory = True, providers = [GoInfo], doc = "The documented Go library."),
+        "lib": attr.label(mandatory = True, providers = [GoInfo], doc = "The documented Go library."),
         "package": attr.string(doc = "Package segment of the symbol ids; defaults to the importpath."),
         "_driver": attr.label(
             cfg = "exec",

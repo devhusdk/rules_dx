@@ -39,8 +39,8 @@ def avro_shard_action(ctx, srcs, imports, avro_tools, package, stem, extract_too
     return struct(shard = shard)
 
 def _avro_doc_shard_impl(ctx):
-    info = ctx.attr.avro[AvroInfo]
-    package = ctx.attr.package or ctx.attr.avro.label.name
+    info = ctx.attr.lib[AvroInfo]
+    package = ctx.attr.package or ctx.attr.lib.label.name
     action = avro_shard_action(
         ctx,
         info.direct_srcs,
@@ -59,12 +59,12 @@ avro_doc_shard = rule(
     doc = "Converts one avro_library's records, enums, fixed types and protocol messages into a DocIr shard.",
     implementation = _avro_doc_shard_impl,
     attrs = {
-        "avro": attr.label(
+        "lib": attr.label(
             mandatory = True,
             providers = [AvroInfo],
             doc = "The documented avro_library; its own schemas are documented.",
         ),
-        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of avro."),
+        "package": attr.string(doc = "Package segment of the symbol ids; defaults to the name of lib."),
         "_avro_tools": attr.label(default = Label("//config:tool_avro")),
         "_extract": attr.label(
             cfg = "exec",

@@ -12,7 +12,7 @@ use serde_json::Value;
 use super::WorktreeError;
 use super::git;
 use super::host::Host;
-use super::ops::{self, AddRequest, Added, Released};
+use super::ops::{self, AddRequest, Added, Locked, Released};
 use super::pool::{HOLDER_ENV, Pool, Record, SESSION_ENV, Who};
 
 const KEYWORDS: &[&str] = &[
@@ -393,7 +393,11 @@ pub fn create(
         force: false,
         unclaimed: true,
     };
-    ops::lease_locked(pool, host, &owner, &request, &freed, warnings, lock)
+    let locked = Locked {
+        checkouts: Some(checkouts),
+        lock,
+    };
+    ops::lease_locked(pool, host, &owner, &request, &freed, warnings, locked)
 }
 
 #[inline]

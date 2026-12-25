@@ -39,6 +39,7 @@ struct Described {
     products: BTreeMap<String, Vec<String>>,
     settings: BTreeMap<String, Map<String, Value>>,
     sha256: String,
+    standards: [(&'static str, Value); 2],
     targets: BTreeMap<String, Value>,
 }
 
@@ -112,6 +113,11 @@ impl<'a> Swift<'a> {
             products,
             settings,
             sha256,
+            standards: [
+                ("swift_c_standard", "cLanguageStandard"),
+                ("swift_cxx_standard", "cxxLanguageStandard"),
+            ]
+            .map(|(key, declared)| (key, dumped.get(declared).cloned().unwrap_or_default())),
             targets,
         })
     }
@@ -545,7 +551,7 @@ impl Settings {
         }
     }
 
-    fn fields(mut self, path: &str) -> Map<String, Value> {
+    fn fields(mut self, path: &str, cxx_standard: Option<&str>) -> Map<String, Value> {
         for list in [
             &mut self.defines,
             &mut self.upcoming_features,
@@ -562,6 +568,9 @@ impl Settings {
         let mut copts = Vec::new();
         if self.cxx_interoperability {
             copts.push("-cxx-interoperability-mode=default".to_owned());
+            if let Some(standard) = cxx_standard {
+                copts.extend(["-Xcc".to_owned(), format!("-std={standard}")]);
+            }
         }
         if let Some(isolation) = self.default_isolation {
             copts.extend(["-default-isolation".to_owned(), isolation]);
@@ -595,6 +604,7 @@ pub fn target_settings(
     targets: &BTreeMap<String, Value>,
     traits: &BTreeSet<String>,
 ) -> Result<BTreeMap<String, Map<String, Value>>, String> {
+    let cxx_standard = dumped["cxxLanguageStandard"].as_str();
     let mut all = BTreeMap::new();
     for target in elements(dumped.get("targets")) {
         let name = target["name"].as_str().ok_or("a target has no name")?;
@@ -637,7 +647,10 @@ pub fn target_settings(
                         found.language_mode = Some(package_language_mode(dumped)?);
                     }
                 }
-                variants.extend([(format!("{platform}_{configuration}"), found.fields(path))]);
+                variants.extend([(
+                    format!("{platform}_{configuration}"),
+                    found.fields(path, cxx_standard),
+                )]);
             }
         }
         let mut distinct: Vec<_> = variants.values().collect();
@@ -821,6 +834,12 @@ fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<P
         ("swift_products".to_owned(), json!(entry.products)),
         ("swift_targets".to_owned(), Value::Object(targets)),
     ]);
+    extra.extend(
+        entry
+            .standards
+            .iter()
+            .map(|(key, standard)| ((*key).to_owned(), standard.clone())),
+    );
     if let Some(traits) = &entry.pin.traits {
         extra.extend([("swift_traits".to_owned(), json!(traits))]);
     }

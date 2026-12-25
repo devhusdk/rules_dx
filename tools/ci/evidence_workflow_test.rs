@@ -70,9 +70,8 @@ mod tests {
             .and_then(|rest| rest.split_once("')"))
             .expect("runs-on maps each platform to a runner");
         let platforms: Value = serde_json::from_str(map).expect("the runner map is JSON");
+        let platforms = platforms.as_object().expect("the runner map is an object");
         let expected: Map<String, Value> = platforms
-            .as_object()
-            .expect("the runner map is an object")
             .keys()
             .map(|platform| {
                 let output = format!("${{{{ steps.result.outputs.{platform} }}}}");
@@ -93,10 +92,19 @@ mod tests {
             .as_array()
             .and_then(|steps| steps.last())
             .expect("finish has steps");
-        assert_eq!(
-            post["env"]["DX_RESULTS"],
-            "${{ join(needs.evidence.outputs.*, ' ') }}"
-        );
+        let mut handed: Vec<&str> = post["env"]["DX_RESULTS"]
+            .as_str()
+            .expect("the final status gets the results")
+            .split(" ${{ ")
+            .map(|part| part.trim_start_matches("${{ ").trim_end_matches(" }}"))
+            .collect();
+        handed.sort_unstable();
+        let mut outputs: Vec<String> = platforms
+            .keys()
+            .map(|platform| format!("needs.evidence.outputs.{platform}"))
+            .collect();
+        outputs.sort_unstable();
+        assert_eq!(handed, outputs);
     }
 
     #[test]

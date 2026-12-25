@@ -30,7 +30,7 @@ TOOLS = {
 
 SHARD_SPECS = {
     "real_scala_typecheck": {
-        "doc": "Additive Scala typecheck family aspect (delegated scalac over Scala 2.13 and 3.3+ rules_scala targets).",
+        "doc": "Additive Scala typecheck family aspect (delegated scalac over rules_scala targets).",
         "requires": [scalac_check_aspect],
     },
 }

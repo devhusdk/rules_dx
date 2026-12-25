@@ -157,6 +157,30 @@ let package = Package(
     }
 
     #[test]
+    fn a_lock_from_before_the_language_standards_is_written_again() {
+        let dir = set("https://github.com/example/multi");
+        let hub = dx_families::hub("swiftpm").expect("swiftpm is registered");
+        let path = dir.path().join(hub.lock.as_deref().expect("lock"));
+        let archives = Archives::new(fs::read(dx_testing::env_file("ARCHIVE")).expect("archive"));
+        assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
+        let current = fs::read_to_string(&path).expect("lock");
+        let mut old: serde_json::Value = serde_json::from_str(&current).expect("json");
+        let extra = old["packages"][0]["extra"].as_object_mut().expect("extra");
+        for key in ["swift_c_standard", "swift_cxx_standard"] {
+            assert!(extra.remove(key).is_some(), "{key}");
+        }
+        for manifest in [MANIFEST.to_owned(), format!("{MANIFEST}\n")] {
+            fs::write(dir.path().join(&hub.manifest), &manifest).expect("manifest");
+            fs::write(&path, old.to_string()).expect("lock");
+            assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
+            let written: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(&path).expect("lock")).expect("json");
+            let want: serde_json::Value = serde_json::from_str(&current).expect("json");
+            assert_eq!(written["packages"], want["packages"]);
+        }
+    }
+
+    #[test]
     fn a_pin_outside_github_fails() {
         let dir = set("https://gitlab.com/example/multi");
         let error = lock(dir.path(), &Archives::new(Vec::new())).expect_err("refused");

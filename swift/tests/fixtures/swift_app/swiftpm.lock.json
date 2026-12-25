@@ -17,6 +17,8 @@
       ],
       "deps": [],
       "extra": {
+        "swift_c_standard": null,
+        "swift_cxx_standard": null,
         "swift_products": {
           "ArgumentParser": [
             "ArgumentParser"

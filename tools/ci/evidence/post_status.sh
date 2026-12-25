@@ -5,10 +5,6 @@ task="$(printf '%s' "${DX_TASK:?}" | tr -c 'a-z0-9_' '_' | cut -c1-40)"
 scope="$(printf '%s' "${DX_SCOPE:?}" | tr -c 'A-Za-z0-9_.-' '_' | cut -c1-60)"
 url="${GITHUB_SERVER_URL:?}/${GITHUB_REPOSITORY:?}/actions/runs/${GITHUB_RUN_ID:?}"
 read -ra platforms <<< "${DX_PLATFORMS-}"
-jobs=
-if [[ ${phase} == final ]]; then
-  jobs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/jobs" --paginate --jq '.jobs[] | "\(.name)=\(.conclusion)"')"
-fi
 for platform in ${platforms[@]+"${platforms[@]}"}; do
   if [[ ! ${platform} =~ ^[a-z0-9_]{1,40}$ ]]; then
     continue
@@ -19,9 +15,9 @@ for platform in ${platforms[@]+"${platforms[@]}"}; do
       description="$(printf '%s %s' "${task}" "${DX_SCOPE}" | tr '\n' ' ' | cut -c1-140)"
       ;;
     final)
-      case $'\n'"${jobs}"$'\n' in
-        *$'\n'"evidence (${platform})=success"$'\n'*) state=success description="evidence passed" ;;
-        *$'\n'"evidence (${platform})=failure"$'\n'*) state=failure description="evidence failed" ;;
+      case " ${DX_RESULTS-} " in
+        *" ${platform}=success "*) state=success description="evidence passed" ;;
+        *" ${platform}=failure "*) state=failure description="evidence failed" ;;
         *) state=error description="run ended without a result" ;;
       esac
       ;;

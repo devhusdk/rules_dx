@@ -45,6 +45,14 @@ java_class_files_test = target_test(
     },
 )
 
+def _lint_impl(env, _target):
+    actions = actions_with_mnemonic(env, "Javac")
+    asserts.equals(env, 1, len(actions), "expected one Javac action")
+    flags = [flag for flag in actions[0].argv if flag in ["-Xlint:all", "-Werror"]]
+    asserts.equals(env, ["-Xlint:all", "-Werror"] if env.ctx.attr.strict else [], flags)
+
+java_lint_test = target_test(_lint_impl, attrs = {"strict": attr.bool(mandatory = True)})
+
 def _patched_jar_runtime_impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, "PatchJar")

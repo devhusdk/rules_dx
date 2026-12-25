@@ -113,6 +113,8 @@ fn lock_entries_read_each_ecosystem() {
     let go = "module m\n\ngo 1.22\n\nrequire github.com/x/y v1.2.3\n";
     let entries_second = lock_entries("go", go).expect("go");
     assert_eq!(entries_second[0].set, "go");
+    let maven = r#"{"artifacts": {"g:a": {"version": "1.0"}}, "repositories": {"https://maven.example.com/": ["g:a"], "https://repo1.maven.org/maven2/": ["g:a"]}}"#;
+    assert_eq!(lock_entries("maven", maven).expect("maven").len(), 1);
     let err = lock_entries("cargo", "").expect_err("cargo is not a lock kind");
     assert!(matches!(err, SbomError::LockKind { .. }), "got {err:?}");
     assert_eq!(

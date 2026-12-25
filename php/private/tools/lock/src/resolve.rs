@@ -14,6 +14,7 @@ use std::io::Cursor;
 use std::path::PathBuf;
 
 pub const METADATA: &str = "https://repo.packagist.org/p2";
+const NOTIFICATION_URL: &str = "https://packagist.org/downloads/";
 
 const ROOT: &str = "the root";
 
@@ -1540,6 +1541,7 @@ fn state_entry(entry: &Map<String, Value>) -> Value {
     let mut out = entry.clone();
     drop(out.remove("uid"));
     drop(out.remove("version_normalized"));
+    drop(out.insert("notification-url".to_owned(), NOTIFICATION_URL.into()));
     Value::Object(out)
 }
 

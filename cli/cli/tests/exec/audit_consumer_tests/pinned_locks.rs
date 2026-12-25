@@ -18,7 +18,7 @@ const RACK_ADVISORY: &str = r#"[{
         }]
     }]"#;
 const COMPOSER_MODULE: &str = "composer = use_extension(\"@rules_dx//php:extensions.bzl\", \"composer\")\ncomposer.lock(name = \"vendor\", lock = \"//apps/php:vendor.lock.json\")\n";
-const COMPOSER_LOCK: &str = r#"{"packages": [{"name": "psr/http-message", "version": "v2.0", "dist": {"reference": "402d35bc"}}], "packages-dev": []}"#;
+const COMPOSER_LOCK: &str = r#"{"packages": [{"name": "psr/http-message", "version": "v2.0", "notification-url": "https://packagist.org/downloads/", "dist": {"reference": "402d35bc"}}], "packages-dev": []}"#;
 const COMPOSER_ADVISORY: &str = r#"[{
         "id": "GHSA-psr-0001",
         "modified": "2026-09-18T00:00:00Z",
@@ -115,6 +115,20 @@ fn a_private_registry_is_assessed_only_when_the_policy_calls_it_a_mirror() {
             Some("rack in gems comes from the private registry https://gems.example.com at 2.2.0"),
         ),
         (
+            "public-and-own",
+            vec!["https://rubygems.org/", own],
+            String::new(),
+            true,
+            Some("rack in gems comes from the private registry https://gems.example.com at 2.2.0"),
+        ),
+        (
+            "unnamed",
+            Vec::new(),
+            String::new(),
+            false,
+            Some("rack in gems comes from a registry that the lock file does not name at 2.2.0"),
+        ),
+        (
             "unused",
             vec!["https://rubygems.org/"],
             listed(&[mirror]),
@@ -178,6 +192,42 @@ fn consumer_composer_set_reads_its_composer_lock_and_the_packagist_snapshot() {
         )],
         "{out}"
     );
+}
+
+#[test]
+fn a_private_composer_repository_is_assessed_only_as_a_mirror() {
+    let harness = consumer_harness("composer-private", COMPOSER_MODULE, false);
+    let lock = format!(
+        "apps/php/{}",
+        dependency_sets::composer_lock().expect("hub")
+    );
+    harness.write_source(
+        &lock,
+        &COMPOSER_LOCK.replace(
+            "https://packagist.org/",
+            "https://composer.example.com/proxy/",
+        ),
+    );
+    harness.write_source("apps/php/vendor.lock.json", "{}");
+    write_advisory(&harness, "packagist", COMPOSER_ADVISORY);
+    let run = || run_with(&["security", "--output=json"], &clean_runner(), &harness);
+    let (code, out, err) = run();
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert_eq!(findings(&out), [], "{out}");
+    let wanted = "psr/http-message in vendor comes from the private registry https://composer.example.com at 402d35bc";
+    assert!(out.contains(wanted), "{out}");
+    harness.write_source(
+        "security.toml",
+        "registry_mirrors = [\"https://composer.example.com/proxy\"]\n",
+    );
+    let (code_2, out_2, err_2) = run();
+    assert_eq!(code_2, 1i32, "{out_2}{err_2}");
+    assert_eq!(
+        findings(&out_2),
+        [("vuln/GHSA-psr-0001".to_owned(), lock)],
+        "{out_2}"
+    );
+    assert!(!out_2.contains("incomplete assessment"), "{out_2}");
 }
 
 fn opam_module() -> String {

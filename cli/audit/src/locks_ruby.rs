@@ -1,5 +1,5 @@
 use crate::locks::sort_unique;
-use crate::registry::registry_source;
+use crate::registry::{all_sources, registry_source};
 use crate::vuln::{LockedPackage, PackageSource, split_gem_lock_version};
 use dx_error::DxError;
 use dx_lockfiles::gemfile_lock::{self, Gem};
@@ -32,17 +32,10 @@ fn sources(gem: &Gem<'_>) -> Vec<PackageSource> {
         "GIT" => vec![PackageSource::Git(remote())],
         "PATH" => vec![PackageSource::Directory(remote())],
         "PLUGIN SOURCE" => vec![PackageSource::Url(remote())],
-        _ => {
-            let mut private: Vec<PackageSource> = gem
-                .remotes
+        _ => all_sources(
+            gem.remotes
                 .iter()
-                .map(|url| registry_source(url, &[RUBYGEMS]))
-                .filter(|source| *source != PackageSource::Registry)
-                .collect();
-            if private.is_empty() {
-                private.push(PackageSource::Registry);
-            }
-            private
-        }
+                .map(|url| registry_source(url, &[RUBYGEMS])),
+        ),
     }
 }

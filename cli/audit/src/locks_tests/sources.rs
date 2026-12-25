@@ -125,7 +125,7 @@ const CASES: &[Case] = &[
         )],
         env: "PNPM_LOCK",
         package: ("forked", "0.1.0"),
-        parse: locks::parse_pnpm_lock,
+        parse: |text| locks::parse_pnpm_lock(text, &[]),
         reason: "comes from the Git repository https://codeload.github.com/o/forked/tar.gz/COMMIT",
         revision: Some(COMMIT),
     },

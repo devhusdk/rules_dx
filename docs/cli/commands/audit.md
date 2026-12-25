@@ -149,7 +149,11 @@ This adds an [`[[uncovered]]`](#securitytoml) entry with the `set`, the `package
 
 ### Registry mirrors
 
-dx reads the registry of each package from the lock files of `cargo`, `nuget`, `pub`, `ruby` and `uv` sets. A package from any other registry than the public one, such as crates.io or PyPI, is unassessed.
+dx reads the registry of each package from the lock files of `cargo`, `composer`, `hex`, `julia`, `maven`, `npm`, `nuget`, `pub`, `ruby` and `uv` sets.
+
+- A package from any other registry than the public one, such as crates.io or PyPI, is unassessed.
+- A package that can come from the public registry and a private one is checked against the advisories and is also unassessed.
+- A package whose registry the lock file does not name is unassessed. A mirror does not cover it.
 
 If the registry only mirrors the public one, list its URL at the top of `security.toml`. dx then checks its packages like public ones:
 

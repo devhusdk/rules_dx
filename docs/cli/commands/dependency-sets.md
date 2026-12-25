@@ -79,6 +79,7 @@ use_repo(pnpm, "pnpm")
 - A check runs `install --lockfile-only --frozen-lockfile`, writes nothing, and fails, naming the command and its exit code, when the lock is stale. A check with `set:package` is unsupported.
 - A check with `--offline` passes `--offline` to pnpm and `--repository_disable_download` to Bazel. `--apply` with `--offline` fails with `offline_required`.
 - User and global `.npmrc` files are ignored. A `.npmrc` in the set directory applies.
+- `dx security` reads the registry of a package from its `tarball` in the lock. A package without one comes from the registry that `.npmrc` or `pnpm-workspace.yaml` in the set directory sets for its scope, or else from npmjs.
 - `pnpm_lock` must name a `pnpm-lock.yaml`. Any other file name is an `invalid_config` error, and dx exits `2`. `pnpm import` writes the lock from a `package-lock.json` or `yarn.lock`. The `npm_package_lock` and `yarn_lock` attributes of `npm_translate_lock` run it for you on Linux and macOS; then set `pnpm_lock` instead.
 - The set is unsupported when a parent `pnpm-workspace.yaml` makes it a member. A set with its own `pnpm-workspace.yaml` is its own root. A set under a parent whose `packages` is exactly `["."]` is accepted and runs with `--ignore-workspace`.
 - `pnpm-lock.yaml` holds no licenses, so `dx license` reports `UNKNOWN` unless `license.toml` has `[[inventory]]` with `family = "npm"`.
@@ -126,7 +127,7 @@ use_repo(maven, "maven")
 - A set takes no `set:package` for update or check. Widen with `dx update <set>:<group>:<artifact> <version>`.
 - `--outdated` compares the version in the lock, not the one in `MODULE.bazel`.
 - A set whose manifest is a `libs.versions.toml` version catalog and whose lock has no `__INPUT_ARTIFACTS_HASH` runs the maven lock step instead. `--apply` resolves the versions the catalog names and rewrites `maven_install.json`. A check runs the lock step with `--check` and fails when the lock was not written for the current catalog. To move one artifact, edit its version in the catalog; `set:package` is refused. `--offline` fails with `offline_required`.
-- `dx security` matches the lock's `artifacts` against the `maven` advisories. `dx license` needs `[[inventory]]` with `family = "maven"`.
+- `dx security` matches the lock's `artifacts` against the `maven` advisories. It reads the registry of an artifact from `repositories`. An artifact that `repositories` does not list is unassessed. `dx license` needs `[[inventory]]` with `family = "maven"`.
 
 ## nuget
 
@@ -218,7 +219,7 @@ use_repo(julia, "julia_app_pkgs")
 ```
 
 - `dx update <set>:<Package> <version>` sets the package's `[compat]` entry in `Project.toml`, keeping a leading `=` or `~`, and adds the entry when it is absent. A package not in `[deps]`, or an entry that lists several ranges, is refused. `--apply` then runs `Pkg.update` and the set's `julia_pkg_resolve`.
-- `dx security` reads the versioned packages of `Manifest.toml` (format 2.0 or 2.1, stdlibs skipped) and matches them against the `Julia` advisories.
+- `dx security` reads the versioned packages of `Manifest.toml` (format 2.0 or 2.1, stdlibs skipped) and matches them against the `Julia` advisories. Format 2.0 names no registry, so its packages are unassessed. Run `dx update --apply <set>` to write format 2.1.
 - `dx update --apply <set>` needs a `julia_pkg_resolve` target in the package of the lock file, and a check needs a `julia_pkg_resolve_test` target there. Both rules come from `@rules_dx//julia:defs.bzl`. Without the target the set is unsupported. `<set>:<Package>` with `--apply` updates only that package.
 - `--offline` fails with `offline_required`.
 - `Manifest.toml` and `Manifest.bazel.json` must name the same versions, or a check fails and names the stale lock.
@@ -238,7 +239,7 @@ use_repo(composer, "php_deps")
 - A check runs `composer validate --check-lock --no-check-publish` with the pinned Composer. It takes no `set:package`.
 - `dx update --apply <set>` runs the pinned Composer resolver, which rewrites both locks. `<set>:<vendor/name>` upgrades only that package.
 - `dx update <set>:<vendor/name> <version>` edits the constraint in `composer.json` and runs the pinned Composer resolver, which rewrites `composer.lock.json` and `composer.lock`.
-- `dx security` matches `composer.lock` against the `packagist` advisories.
+- `dx security` matches `composer.lock` against the `packagist` advisories. It reads the registry of a package from its `notification-url`. A package without one is unassessed. An older dx wrote the lock without it. To add it to every package, run `dx update --apply <set>:<vendor/name>` for one of them.
 
 ## cpan
 
@@ -377,7 +378,7 @@ A swiftpm set comes from a `swiftpm.lock` tag in `MODULE.bazel` and is named aft
 - `dx update <set>` resolves `Package.swift` with the managed Swift in a copy and compares the result with `Package.resolved`. It also checks that the lock file matches.
 - `dx update --apply <set>` runs `swift package update`, then rewrites the lock file. `--offline` fails with `offline_required`.
 - `dx update --apply <set>:<package> <version>` edits the `from:` or `exact:` version of the package, then runs `swift package update <package>`. The package is named by its identity (`swift-log`, the last segment of its URL without `.git`) or by its URL without the scheme and `.git` (`github.com/apple/swift-log`), which is the name `--outdated` prints. A package that is not declared, or is pinned by `branch:`, `revision:` or `path:`, is refused.
-- `dx security` matches `Package.resolved` against the `swifturl` advisories.
+- `dx security` matches `Package.resolved` against the `swifturl` advisories. A package from a Swift package registry or from a private Git host is unassessed.
 - Commands that read `Package.resolved` fail, and name the file and the line, when it is not valid. This covers a file version other than 2 or 3, a pin without an identity, a kind, a location or a state, and a package pinned twice. It also covers an unknown key and an empty value. Run `swift package resolve` with Swift 5.6 or newer.
 
 ## hex
@@ -395,7 +396,7 @@ use_repo(hex, "hex")
 - `dx update <set>` checks `mix.lock` with `mix deps.get`, then checks that `hex.lock.json` matches it. `dx update --apply <set>` runs `mix deps.update --all`, then rebuilds `hex.lock.json` with the hex lock step. Both use the pinned mix. A rebar set runs `rebar3 lock` and `rebar3 upgrade --all` instead.
 - `dx update <set>:<package> <version>` edits the requirement in the `deps` of `mix.exs`, keeping the operator, then runs `mix deps.update <package>`.
 - `dx update --apply <set>:<package>` runs `mix deps.update <package>`, or `rebar3 upgrade <package>` for a rebar set, then rebuilds `hex.lock.json`. A check takes no `set:package`. `--offline` fails with `offline_required`.
-- `dx security` matches the lock against the `hex` advisories.
+- `dx security` matches the lock against the `hex` advisories. It reads the registry of a package from the URLs of its `archives`.
 
 ## cabal
 

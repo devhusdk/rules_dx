@@ -2,7 +2,7 @@
   "ecosystem": "composer",
   "inputs": {
     "composer.json": "b3415918a679062fa65716bc683860a0b4dfd73dd5a01bf7b48cfd1497521276",
-    "composer.lock": "433c28c18abaa5036a646d93f1015ef08686383cef2531524db059714c1a754e",
+    "composer.lock": "43ff2c0fc3413696da8756af574b03042fc9038176654eda0103ecc3a60ebc7b",
     "php_version": "eb04a91e00b87b247b12e0caeab5cbbc58accf07c2c146d9519996efdd55d653"
   },
   "packages": [

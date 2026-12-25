@@ -18,6 +18,7 @@ use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_error::{DxError, Location};
 use dx_exec_core::audit_policy;
 use dx_lockfiles::cargo;
+use dx_lockfiles::npm_registries::{self, NpmRegistry};
 use dx_output::DiagnosticEvent;
 use dx_output::PackageRef;
 use dx_output::Severity;
@@ -165,14 +166,36 @@ fn expected_lock(ecosystem: Ecosystem) -> Result<ExpectedLock, AuditError> {
     })
 }
 
+fn npm_registries(workspace: &Path, lock: &str) -> Result<Vec<NpmRegistry>, AuditError> {
+    let beside = |name: &str| match lock_folder(lock) {
+        "" => name.to_owned(),
+        folder => format!("{folder}/{name}"),
+    };
+    let npmrc = audit_policy::read_policy_text(workspace, &beside(".npmrc"))?;
+    let mut found = npmrc
+        .as_deref()
+        .map_or_else(Vec::new, npm_registries::npmrc);
+    let settings = beside(dependency_sets::PNPM_WORKSPACE);
+    if let Some(text) = audit_policy::read_policy_text(workspace, &settings)? {
+        let listed =
+            npm_registries::pnpm_workspace(&text).map_err(|error| AuditError::LockParse {
+                rel: settings,
+                detail: DxError::failure(error.to_string()),
+            })?;
+        found.extend(listed);
+    }
+    Ok(found)
+}
+
 fn parse_one_lock(
+    workspace: &Path,
     ecosystem: Ecosystem,
     rel: &str,
     text: &str,
 ) -> Result<Vec<LockedPackage>, AuditError> {
     match ecosystem {
         Ecosystem::Uv => locks::parse_uv_lock_with_members(text),
-        Ecosystem::Npm => locks::parse_pnpm_lock(text),
+        Ecosystem::Npm => locks::parse_pnpm_lock(text, &npm_registries(workspace, rel)?),
         Ecosystem::Ruby => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::gemfile_lock()? => {
                 locks::parse_gemfile_lock(text)
@@ -190,8 +213,8 @@ fn parse_one_lock(
         | Ecosystem::Zig
         | Ecosystem::Ansible
         | Ecosystem::Bicep
-        | Ecosystem::Hex
         | Ecosystem::PowerShell => locks::parse_dx_lock(ecosystem.name(), text),
+        Ecosystem::Hex => locks::parse_hex_lock(text),
         Ecosystem::Bazel => Ok(Vec::new()),
         Ecosystem::Dub => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::dub_selections()? => {
@@ -383,7 +406,7 @@ pub(crate) fn parse_locked_for_configured(
     let mut by_package: BTreeMap<(String, String), String> = BTreeMap::new();
     for entry in locks {
         let (rel, text) = (&entry.0, &entry.1);
-        let mut packages = parse_one_lock(set.ecosystem, rel, text)?;
+        let mut packages = parse_one_lock(workspace, set.ecosystem, rel, text)?;
         if set.ecosystem == Ecosystem::Cargo && set.unread.is_none() {
             packages.append(&mut cargo_path_packages(workspace, set, rel, text)?);
         }

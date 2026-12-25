@@ -151,7 +151,7 @@ fn hex_harness(name: &str, version: &str) -> Harness {
     harness.write_source(
         &format!("third_party/elixir/{}", Ecosystem::Hex.lockfile()),
         &format!(
-            "{{\"ecosystem\":\"hex\",\"packages\":[{{\"name\":\"plug\",\"version\":\"{version}\"}}]}}"
+            "{{\"ecosystem\":\"hex\",\"packages\":[{{\"name\":\"plug\",\"version\":\"{version}\",\"archives\":[{{\"urls\":[\"https://repo.hex.pm/tarballs/plug-{version}.tar\"]}}]}}]}}"
         ),
     );
     harness
@@ -213,7 +213,7 @@ fn maven_harness(name: &str) -> Harness {
     let harness = consumer_harness(name, &maven_module(), false);
     harness.write_source(
         &format!("third_party/{}", Ecosystem::Maven.lockfile()),
-        "{\"__INPUT_ARTIFACTS_HASH\":1,\"__RESOLVED_ARTIFACTS_HASH\":2,\"artifacts\":{\"com.example:lib\":{\"shasums\":{\"jar\":\"x\"},\"version\":\"1.1\"}}}\n",
+        "{\"__INPUT_ARTIFACTS_HASH\":1,\"__RESOLVED_ARTIFACTS_HASH\":2,\"artifacts\":{\"com.example:lib\":{\"shasums\":{\"jar\":\"x\"},\"version\":\"1.1\"}},\"repositories\":{\"https://repo1.maven.org/maven2/\":[\"com.example:lib\"]}}\n",
     );
     harness
 }
@@ -569,4 +569,37 @@ fn consumer_cabal_set_reads_its_freeze_and_the_hackage_snapshot() {
         )],
         "{out}"
     );
+}
+
+#[test]
+fn a_private_maven_repository_is_assessed_only_as_a_mirror() {
+    let harness = maven_harness("maven-private");
+    let lock = format!("third_party/{}", Ecosystem::Maven.lockfile());
+    let own = "https://maven.example.com/central/";
+    harness.write_source(
+        &lock,
+        &format!(
+            r#"{{"artifacts": {{"com.example:lib": {{"version": "1.1"}}}}, "repositories": {{"{own}": ["com.example:lib"]}}}}"#
+        ),
+    );
+    write_advisory(&harness, "maven", MAVEN_ADVISORY);
+    let run = || run_with(&["security", "--output=json"], &clean_runner(), &harness);
+    let (code, out, err) = run();
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert_eq!(findings(&out), [], "{out}");
+    let wanted =
+        "com.example:lib in maven comes from the private registry https://maven.example.com at 1.1";
+    assert!(out.contains(wanted), "{out}");
+    harness.write_source(
+        "security.toml",
+        &format!("registry_mirrors = [\"{own}\"]\n"),
+    );
+    let (code_2, out_2, err_2) = run();
+    assert_eq!(code_2, 1i32, "{out_2}{err_2}");
+    assert_eq!(
+        findings(&out_2),
+        [("vuln/GHSA-maven-0001".to_owned(), lock)],
+        "{out_2}"
+    );
+    assert!(!out_2.contains("incomplete assessment"), "{out_2}");
 }

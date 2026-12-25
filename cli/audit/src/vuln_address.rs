@@ -1,6 +1,7 @@
 use url::Url;
 
-const PUBLIC_HOSTS: [&str; 24] = [
+const PUBLIC_HOSTS: [&str; 25] = [
+    "api.github.com",
     "api.nuget.org",
     "bitbucket.org",
     "code.dlang.org",

@@ -16,6 +16,7 @@ pub enum PackageSource {
     PrivateRegistry(String),
     #[default]
     Registry,
+    UnnamedRegistry,
     Url(String),
 }
 
@@ -30,6 +31,7 @@ impl PackageSource {
                 printed_address(url)
             }
             Self::Registry => "its public registry".to_owned(),
+            Self::UnnamedRegistry => "a registry that the lock file does not name".to_owned(),
         }
     }
 }
@@ -43,7 +45,7 @@ impl fmt::Display for PackageSource {
             Self::Git(ref url) if url.is_empty() => "",
             Self::Git(_) => "the Git repository ",
             Self::PrivateRegistry(_) => "the private registry ",
-            Self::Registry => "",
+            Self::Registry | Self::UnnamedRegistry => "",
             Self::Url(_) => "the URL ",
         };
         write!(f, "{kind}{}", self.address())

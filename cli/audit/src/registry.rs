@@ -19,12 +19,7 @@ impl RegistryMirror {
     #[must_use]
     #[inline]
     pub fn covers(&self, registry: &str) -> bool {
-        Url::parse(registry).is_ok_and(|found| {
-            is_same_host(&self.url, &found)
-                && folder(&found)
-                    .strip_prefix(folder(&self.url))
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-        })
+        Url::parse(registry).is_ok_and(|found| is_below(&self.url, &found))
     }
 
     #[must_use]
@@ -54,12 +49,39 @@ fn is_same_host(left: &Url, right: &Url) -> bool {
         && left.port_or_known_default() == right.port_or_known_default()
 }
 
+fn is_same_address(left: &Url, right: &Url) -> bool {
+    is_same_host(left, right) && folder(left) == folder(right)
+}
+
+fn is_below(base: &Url, found: &Url) -> bool {
+    is_same_host(base, found)
+        && folder(found)
+            .strip_prefix(folder(base))
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
 pub(crate) fn registry_source(address: &str, public: &[&str]) -> PackageSource {
+    source_of(address, public, is_same_address)
+}
+
+pub(crate) fn download_source(address: &str, public: &[&str]) -> PackageSource {
+    source_of(address, public, is_below)
+}
+
+pub(crate) fn all_sources(found: impl IntoIterator<Item = PackageSource>) -> Vec<PackageSource> {
+    let mut sources: Vec<PackageSource> = found.into_iter().collect();
+    if sources.is_empty() {
+        sources.push(PackageSource::UnnamedRegistry);
+    }
+    sources
+}
+
+fn source_of(address: &str, public: &[&str], matches: fn(&Url, &Url) -> bool) -> PackageSource {
     let is_public = Url::parse(address).is_ok_and(|found| {
         public
             .iter()
             .filter_map(|known| Url::parse(known).ok())
-            .any(|known| is_same_host(&known, &found) && folder(&known) == folder(&found))
+            .any(|known| matches(&known, &found))
     });
     if is_public {
         PackageSource::Registry

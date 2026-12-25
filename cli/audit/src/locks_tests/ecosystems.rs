@@ -1,10 +1,12 @@
 use crate::locks::{
     parse_cabal_freeze, parse_cargo_lock, parse_composer_lock, parse_cpanfile_snapshot,
-    parse_dub_selections, parse_dx_lock, parse_gemfile_lock, parse_julia_manifest,
-    parse_maven_install, parse_paket_lock, parse_pubspec_lock, parse_uv_lock,
+    parse_dub_selections, parse_dx_lock, parse_gemfile_lock, parse_hex_lock, parse_julia_manifest,
+    parse_maven_install, parse_package_resolved, parse_paket_lock, parse_pubspec_lock,
+    parse_uv_lock,
 };
 use crate::vuln;
 use crate::vuln::{LockedPackage, PackageSource};
+use dx_error::DxError;
 
 const UV_LOCK: &str = r#"
 version = 1
@@ -352,7 +354,7 @@ fn uv_lock_package_without_a_version_is_kept_for_unassessed_reporting() {
 #[test]
 fn dx_lock_lists_the_versions_of_its_set() {
     let text = r#"{"schema": 1, "packages": [{"name": "zeta", "version": "v1.2.0"}, {"name": "alpha", "version": "v0.1.0"}]}"#;
-    for set in ["fpm", "hex", "luarocks", "powershell", "zig"] {
+    for set in ["fpm", "luarocks", "powershell", "zig"] {
         let packages = parse_dx_lock(set, text).expect("parses");
         let pairs: Vec<_> = packages
             .iter()
@@ -568,7 +570,6 @@ fn a_package_is_public_only_when_its_registry_is_the_public_one() {
     let ruby =
         |url: &str| parse_gemfile_lock(&format!("GEM\n  remote: {url}\n  specs:\n    a (1.0.0)\n"));
     let public = PackageSource::Registry;
-    let private = |url: &str| PackageSource::PrivateRegistry(url.to_owned());
     for (found, wanted) in [
         (
             cargo("registry+https://github.com/rust-lang/crates.io-index"),
@@ -606,26 +607,187 @@ fn a_package_is_public_only_when_its_registry_is_the_public_one() {
             private("https://rubygems.org.example.com/"),
         ),
     ] {
-        let sources: Vec<PackageSource> = found
-            .expect("lock")
-            .into_iter()
-            .map(|package| package.source)
+        assert_eq!(sources_of(found), [wanted]);
+    }
+}
+
+fn sources_of(found: Result<Vec<LockedPackage>, DxError>) -> Vec<PackageSource> {
+    found
+        .expect("lock")
+        .into_iter()
+        .map(|package| package.source)
+        .collect()
+}
+
+fn private(url: &str) -> PackageSource {
+    PackageSource::PrivateRegistry(url.to_owned())
+}
+
+#[test]
+fn a_gem_names_every_remote_of_its_section() {
+    let gem = |remotes: &[&str]| {
+        let listed: String = remotes
+            .iter()
+            .flat_map(|url| ["  remote: ", url, "\n"])
             .collect();
-        assert_eq!(sources, [wanted]);
+        sources_of(parse_gemfile_lock(&format!(
+            "GEM\n{listed}  specs:\n    a (1.0.0)\n"
+        )))
+    };
+    let (one, two) = ("https://a.example.com/", "https://b.example.com/");
+    let public = "https://rubygems.org/";
+    assert_eq!(gem(&[public]), [PackageSource::Registry]);
+    assert_eq!(
+        gem(&[one, two, public]),
+        [private(one), private(two), PackageSource::Registry]
+    );
+    assert_eq!(gem(&[]), [PackageSource::UnnamedRegistry]);
+}
+
+#[test]
+fn a_maven_artifact_comes_from_each_repository_that_lists_it() {
+    let own = "https://maven.example.com/own/";
+    let central = "https://repo1.maven.org/maven2/";
+    let google = "https://maven.google.com/";
+    let maven = |repositories: &str| {
+        sources_of(parse_maven_install(&format!(
+            r#"{{"artifacts": {{"g:a": {{"version": "1.0"}}}}{repositories}}}"#
+        )))
+    };
+    let listed = |entries: &[(&str, &str)]| {
+        let entries: Vec<String> = entries
+            .iter()
+            .map(|&(url, artifact)| format!(r#""{url}": ["{artifact}"]"#))
+            .collect();
+        maven(&format!(r#", "repositories": {{{}}}"#, entries.join(", ")))
+    };
+    for (found, want) in [
+        (listed(&[(central, "g:a")]), vec![PackageSource::Registry]),
+        (listed(&[(google, "g:a")]), vec![PackageSource::Registry]),
+        (listed(&[(own, "g:a")]), vec![private(own)]),
+        (
+            listed(&[(own, "g:a:jar:linux"), (central, "g:a")]),
+            vec![private(own), PackageSource::Registry],
+        ),
+        (
+            listed(&[(own, "g:other"), (central, "g:a")]),
+            vec![PackageSource::Registry],
+        ),
+        (
+            listed(&[(central, "g:a-other")]),
+            vec![PackageSource::UnnamedRegistry],
+        ),
+        (maven(""), vec![PackageSource::UnnamedRegistry]),
+    ] {
+        assert_eq!(found, want);
+    }
+    for broken in ["[]", r#"{"u": "g:a"}"#, r#"{"u": [1]}"#] {
+        let text = format!(r#"{{"artifacts": {{}}, "repositories": {broken}}}"#);
+        let error = parse_maven_install(&text).expect_err(broken);
+        assert!(error.message().contains("repositories"), "{error}");
     }
 }
 
 #[test]
-fn a_gem_that_can_come_from_a_private_registry_names_each_one() {
-    let text = "GEM\n  remote: https://a.example.com/\n  remote: https://b.example.com/\n  remote: https://rubygems.org/\n  specs:\n    a (1.0.0)\n";
-    let sources: Vec<PackageSource> = parse_gemfile_lock(text)
-        .expect("lock")
-        .into_iter()
-        .map(|package| package.source)
-        .collect();
+fn a_composer_package_comes_from_the_repository_that_it_reports_to() {
+    let zip = "https://composer.example.com/dist/a.zip";
+    let github = r#""source": {"type": "git", "url": "https://github.com/o/a.git", "reference": "abc"}, "dist": {"type": "zip", "url": "https://api.github.com/repos/o/a/zipball/abc"}"#;
+    for (fields, want) in [
+        (
+            format!(r#""notification-url": "https://packagist.org/downloads/", {github}"#),
+            PackageSource::Registry,
+        ),
+        (
+            format!(r#""notification-url": "https://composer.example.com/downloads/", {github}"#),
+            private("https://composer.example.com/downloads/"),
+        ),
+        (
+            github.to_owned(),
+            PackageSource::Git("https://github.com/o/a.git".to_owned()),
+        ),
+        (
+            format!(
+                r#""source": {{"url": "https://git.example.com/a.git"}}, "dist": {{"type": "zip", "url": "{zip}"}}"#
+            ),
+            private(zip),
+        ),
+        (
+            r#""type": "metapackage""#.to_owned(),
+            PackageSource::UnnamedRegistry,
+        ),
+    ] {
+        let text = format!(r#"{{"packages": [{{"name": "o/a", "version": "1.0.0", {fields}}}]}}"#);
+        assert_eq!(sources_of(parse_composer_lock(&text)), [want], "{text}");
+    }
+}
+
+#[test]
+fn a_julia_package_comes_from_each_registry_of_its_entry() {
+    let own = "https://git.example.com/own.git";
+    let julia = |format: &str, fields: &str| {
+        sources_of(parse_julia_manifest(&format!(
+            "manifest_format = \"{format}\"\n[[deps.A]]\n{fields}uuid = \"u1\"\nversion = \"1.0.0\"\n[registries.General]\nurl = \"https://github.com/JuliaRegistries/General.git\"\n[registries.Own]\nurl = \"{own}\"\n"
+        )))
+    };
+    let tree = "git-tree-sha1 = \"abc\"\n";
+    for (format, registries, want) in [
+        ("2.1", "\"General\"", vec![PackageSource::Registry]),
+        ("2.1", "\"Own\"", vec![private(own)]),
+        (
+            "2.1",
+            "[\"General\", \"Own\"]",
+            vec![private(own), PackageSource::Registry],
+        ),
+        ("2.1", "\"Lost\"", vec![PackageSource::UnnamedRegistry]),
+    ] {
+        let fields = format!("{tree}registries = {registries}\n");
+        assert_eq!(julia(format, &fields), want, "{registries}");
+    }
+    assert_eq!(julia("2.0", tree), [PackageSource::UnnamedRegistry]);
+    assert_eq!(julia("2.1", ""), [PackageSource::Registry]);
+}
+
+#[test]
+fn a_hex_package_comes_from_the_host_of_each_archive() {
+    let own = "https://hex.example.com/tarballs/a-1.0.0.tar";
+    let public = "https://repo.hex.pm/tarballs/a-1.0.0.tar";
+    let hex = |archives: &str| {
+        let text = format!(r#"{{"packages": [{{"name": "a", "version": "1.0.0"{archives}}}]}}"#);
+        sources_of(parse_hex_lock(&text))
+    };
+    let listed = |urls: &[&str]| hex(&format!(r#", "archives": [{{"urls": {urls:?}}}]"#));
+    assert_eq!(listed(&[public]), [PackageSource::Registry]);
+    assert_eq!(listed(&[own]), [private(own)]);
     assert_eq!(
-        sources,
-        ["https://a.example.com/", "https://b.example.com/"]
-            .map(|url| PackageSource::PrivateRegistry(url.to_owned()))
+        listed(&[public, own]),
+        [private(own), PackageSource::Registry]
+    );
+    assert_eq!(hex(""), [PackageSource::UnnamedRegistry]);
+}
+
+#[test]
+fn a_swift_package_from_a_registry_or_a_private_host_is_not_a_public_release() {
+    let swift = |kind: &str, location: &str, state: &str| {
+        let text = format!(
+            r#"{{"pins": [{{"identity": "own.a", "kind": "{kind}", "location": "{location}", "state": {{{state}"version": "1.0.0"}}}}], "version": 2}}"#
+        );
+        let packages = parse_package_resolved(&text).expect("lock");
+        assert_eq!(packages.len(), 1, "{text}");
+        (packages[0].name.clone(), packages[0].source.clone())
+    };
+    let revision = r#""revision": "abc", "#;
+    let remote = "remoteSourceControl";
+    let own = "https://git.example.com/made-up/a.git";
+    assert_eq!(
+        swift(remote, "https://github.com/o/a.git", revision),
+        ("github.com/o/a".to_owned(), PackageSource::Registry)
+    );
+    assert_eq!(
+        swift(remote, own, revision),
+        ("own.a".to_owned(), PackageSource::Git(own.to_owned()))
+    );
+    assert_eq!(
+        swift("registry", "", ""),
+        ("own.a".to_owned(), PackageSource::UnnamedRegistry)
     );
 }

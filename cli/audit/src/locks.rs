@@ -25,6 +25,9 @@ mod locks_julia;
 #[path = "locks_licenses.rs"]
 mod locks_licenses;
 
+#[path = "locks_maven.rs"]
+mod locks_maven;
+
 #[path = "locks_opam.rs"]
 mod locks_opam;
 
@@ -63,6 +66,7 @@ pub use locks_dub::*;
 pub use locks_dx::*;
 pub use locks_julia::*;
 pub use locks_licenses::*;
+pub use locks_maven::*;
 pub use locks_opam::*;
 pub use locks_paket::*;
 pub use locks_pnpm::*;
@@ -98,33 +102,6 @@ pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
         }
     }
     sort_unique(&mut out);
-    Ok(out)
-}
-
-#[inline]
-pub fn parse_maven_install(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = strip_bom(input);
-    let value: serde_json::Value = serde_json::from_str(text)
-        .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
-    let artifacts = value
-        .get("artifacts")
-        .and_then(|json| json.as_object())
-        .ok_or_else(|| DxError::failure("invalid lock: missing artifacts"))?;
-    let mut out = Vec::new();
-    for (key, detail) in artifacts {
-        let version = detail
-            .get("version")
-            .and_then(|json| json.as_str())
-            .unwrap_or("")
-            .trim();
-        if key.trim().is_empty() || version.is_empty() {
-            return Err(DxError::failure(format!(
-                "invalid lock: artifact {key:?} without a version"
-            )));
-        }
-        out.push(LockedPackage::new("maven", key.as_str(), version));
-    }
-    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
     Ok(out)
 }
 

@@ -18,7 +18,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - Kept: tool directives, shebangs, license headers, lines tools parse (`# Why:`, `# Upstream:`, `# dx:`, `# floor:`), `LCOV_EXCL_*`, `// SAFETY:`, one Starlark docstring line per item, one clap `--help` line per flag. Assigned strings like `_HUB_BUILD = """..."""` are code.
 - No suppressions. No `#[allow]`, `#[expect]`, `noqa`, `buildifier: disable`, `shellcheck disable`, `eslint-disable`, or lint excludes. Fix the cause.
 - Use a normal `<name>_library`, `<name>_binary` or `<name>_test` target. Add a home-made kind such as `real_source_target` only where no normal rule fits.
-- No `# keep` in BUILD files, and no hand-written `# gazelle:` line for something Gazelle can work out. Fix the Gazelle extension. Add a `# gazelle:resolve` only for a real ambiguity, in the narrowest package.
+- No `# keep` in BUILD files, and no `# gazelle:` line for something Gazelle can work out: fix the Gazelle extension. Where it can't, such as an ambiguity or a name no lock gives, add the line in the narrowest package.
 - Every action stays cacheable. No `no-cache`, `no-remote`, `--nocache_test_results`, `--noremote_accept_cached` or `modify_execution_info`. If a result depends on the host, make the host fact an input.
 - Generate files at build time. If one must be checked in, a freshness test regenerates and diffs it. Generated data holds only non-default keys.
 - Nothing is released, so write no compatibility code: no deprecated attr, in-module `alias`, re-export `.bzl` file, or version conditional.

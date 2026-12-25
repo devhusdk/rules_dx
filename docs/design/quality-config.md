@@ -67,7 +67,7 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 
 ## Schemas
 
-- A schema is a local file. dx downloads none.
+- A schema is a local file. dx never downloads one that a file names.
 - The library target of a file carries its schema, as in `toml_library`, `json_library` and `yaml_library`. No separate target binds the two.
 - Gazelle fills in the schema from the schema line in the file.
 - A schema that dx can't find is an error, never a file left unchecked.
@@ -77,6 +77,7 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 - Static analysis and infrastructure-as-code checks are lint.
 - Dependency, secret and image scans belong to `dx security`.
 - `dx security` checks every package list that `MODULE.bazel` uses. One that is missing, unreadable or stale is a failure.
-- What `dx security` can't check, it names itself as not checked: a list that `MODULE.bazel` doesn't use, or an ecosystem without advisories. It then never reports a clean result, and it never asks for a config entry.
+- `dx security` itself names as not checked a list that `MODULE.bazel` doesn't use, and an ecosystem without advisories. They need no config entry and don't fail the run, but its result doesn't say clean.
+- A package from Git or a URL fails the run until someone has reviewed it and an `[[exception]]` accepts it.
 - SBOM is a report format, not a check.
 - Advisory data is downloaded when `dx security` runs and cached for the day in `.cache/dx/advisory/<date>/`.

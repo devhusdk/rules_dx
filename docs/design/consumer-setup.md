@@ -14,10 +14,9 @@ This page fixes what a consumer writes to use rules_dx, and what rules_dx writes
 
 ## BUILD files
 
-- A source file belongs to a normal target: `<name>_library`, `<name>_binary` or `<name>_test`. A home-made kind exists only where no normal rule fits. Both hold in rules_dx itself too.
-- `dx generate` writes the targets. No BUILD file needs a hand-written `# gazelle:` line.
-- Gazelle takes its facts from `MODULE.bazel`, the locks and the files themselves.
-- When these facts don't give exactly one answer, generation fails and names the choices. Only then does a directive record the choice, in the narrowest package. A fixture that is broken on purpose may have one too.
+- A source file belongs to a normal `<name>_library`, `<name>_binary` or `<name>_test`. A home-made kind exists only where no normal rule fits. Both hold in rules_dx too.
+- `dx generate` writes the targets, from `MODULE.bazel`, the locks and the files. When these don't give one answer, it fails with a clear error.
+- A `# gazelle:` line, in the narrowest package, says only what they can't: which of several answers, a name no lock gives, or a setting such as `dx_cuda_gpu_archs`. Gazelle's `map_kind`, `alias_kind` and `lang`, its test data and deliberately broken fixtures stay.
 
 ## Consumer MODULE.bazel
 

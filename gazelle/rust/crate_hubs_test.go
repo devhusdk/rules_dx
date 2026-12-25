@@ -628,6 +628,57 @@ func TestCrateWithoutAnotherNameIsChosenOverOneThatHasOne(t *testing.T) {
 	}
 }
 
+func TestCrateThatOnlyTheTestStillUsesMovesToTheTest(t *testing.T) {
+	const (
+		serde, zed = "@tools//serde_json", "@vendor//zed-1.0.9"
+		older      = "@vendor//zed-1.0.8"
+		olderLine  = "# gazelle:resolve rust old @vendor//zed-1.0.8\n"
+	)
+	for name, c := range map[string]struct {
+		lines, tests, library, test string
+		want                        []string
+		ambiguous                   string
+	}{
+		"another hub":                         {tests: "use serde_json::V;\n", library: `["@tools//serde_json"]`, want: []string{serde}},
+		"an import":                           {tests: "use zed::V;\n", library: `["@vendor//zed-1.0.9"]`, want: []string{zed}},
+		"a path":                              {tests: "fn f() { zed::v(); }\n", library: `["@vendor//zed-1.0.9"]`, want: []string{zed}},
+		"a crate that nothing uses":           {library: `["@vendor//zed-1.0.9"]`},
+		"a removed version":                   {tests: "use serde_json::V;\n", library: `["@main//serde_json-0.9.0"]`, want: []string{"@main//serde_json"}},
+		"a test with its own version":         {tests: "use zed::V;\n", library: `["@vendor//zed-1.0.9"]`, test: `"@vendor//zed-1.0.8"`, want: []string{older}},
+		"a test with its own mapped version":  {lines: olderLine, tests: "use zed::V;\n", library: `["@vendor//zed-1.0.9"]`, test: `"@vendor//zed-1.0.8"`, want: []string{older}},
+		"two versions":                        {tests: "use zed::V;\n", library: `["@vendor//zed-1.0.8", "@vendor//zed-1.0.9"]`, ambiguous: "[@vendor//zed-1.0.8, @vendor//zed-1.0.9]"},
+		"two versions of which one is mapped": {lines: olderLine, tests: "use zed::V;\n", library: `["@vendor//zed-1.0.8", "@vendor//zed-1.0.9"]`, want: []string{zed}},
+	} {
+		for _, crateTest := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, crate test %t", name, crateTest), func(t *testing.T) {
+				source, tests := "#[cfg(test)]\nmod tests;\n", c.tests+"#[test]\nfn t() {}\n"
+				if crateTest {
+					source = "#[cfg(test)]\nmod tests {\n" + tests + "}\n"
+				}
+				file, errs := generateUnitTest(t, false, c.lines, source, tests, unitTestBuild(c.library, "["+c.test+"]", crateTest))
+				if c.ambiguous != "" {
+					if len(errs) != 1 || errs[0].Kind != common.KindAmbiguousImport || !strings.Contains(errs[0].Message, c.ambiguous) {
+						t.Errorf("errors = %v, want %q", errs, c.ambiguous)
+					}
+					return
+				}
+				if len(errs) != 0 {
+					t.Fatalf("errors = %v", errs)
+				}
+				for _, r := range file.Rules {
+					var want []string
+					if r.Kind() == testKind {
+						want = c.want
+					}
+					if got := r.AttrStrings("deps"); !slices.Equal(got, want) {
+						t.Errorf("%s deps = %q, want %q", r.Name(), got, want)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestUnlistedCrateWithAnotherNameGetsTheLineToAdd(t *testing.T) {
 	const line = "# gazelle:resolve rust zed @vendor//zed-1.0.9"
 	_, errs := generateUnitTest(t, false, "# gazelle:resolve rust old @vendor//zed-1.0.9\n", "use zed::X;\n#[cfg(test)]\nmod tests;\n", "#[test]\nfn t() {}\n", unitTestBuild("[]", "[]", false))
@@ -854,11 +905,13 @@ func (c generatedCase) rejectedCrates(errs []common.GenerationError) []string {
 	}
 	var rejected []string
 	for _, err := range errs {
-		deps := c.library
+		listed := slices.Concat(c.library.list, c.library.kept)
 		if strings.Contains(err.Message, ":gen_test: ") {
-			deps = c.test
+			listed = slices.Concat(listed, c.test.list, c.test.kept, c.test.branch)
+		} else {
+			listed = slices.Concat(listed, c.library.branch)
 		}
-		if err.Kind == common.KindUnresolvedImport && slices.ContainsFunc(slices.Concat(deps.list, deps.kept, deps.branch), func(crate generatedCrate) bool { return crate.name == err.Import }) {
+		if err.Kind == common.KindUnresolvedImport && slices.ContainsFunc(listed, func(crate generatedCrate) bool { return crate.name == err.Import }) {
 			rejected = append(rejected, err.Import)
 		}
 	}
@@ -942,20 +995,27 @@ func (c generatedCase) wrongChoices(file *rule.File, errs []common.GenerationErr
 			if kind == testKind && c.crateTest && !slices.Contains(c.tests, name) && (isInLibrary || !slices.Contains(c.tests, name+"::")) {
 				continue
 			}
-			var free, unnamed []string
-			for _, crate := range pool {
-				label := spelled(crate.label)
-				if crate.name != name || slices.Contains(free, label) || hasAnotherName(crate, true) {
-					continue
+			preferred := func(crates []generatedCrate) []string {
+				var free, unnamed []string
+				for _, crate := range crates {
+					label := spelled(crate.label)
+					if crate.name != name || slices.Contains(free, label) || hasAnotherName(crate, true) {
+						continue
+					}
+					free = append(free, label)
+					if !hasAnotherName(crate, false) {
+						unnamed = append(unnamed, label)
+					}
 				}
-				free = append(free, label)
-				if !hasAnotherName(crate, false) {
-					unnamed = append(unnamed, label)
+				if len(unnamed) > 0 {
+					return unnamed
 				}
+				return free
 			}
-			choice := unnamed
-			if len(choice) == 0 {
-				choice = free
+			choice := preferred(pool)
+			isDropped := kind == testKind && len(choice) == 0
+			if isDropped {
+				choice = preferred(c.library.list)
 			}
 			isAmbiguous := reports(kind, name, common.KindAmbiguousImport)
 			isFixed := !slices.ContainsFunc(choice, func(label string) bool {
@@ -966,7 +1026,7 @@ func (c generatedCase) wrongChoices(file *rule.File, errs []common.GenerationErr
 				wrong = append(wrong, fmt.Sprintf("%s calls %s ambiguous, want %s", kind, name, choice[0]))
 			case len(choice) == 1 && !slices.ContainsFunc(available, func(label string) bool { return spelled(label) == choice[0] }):
 				wrong = append(wrong, fmt.Sprintf("%s has %q for %s, want %s", kind, available, name, choice[0]))
-			case len(choice) > 1 && kind == libraryKind && !isAmbiguous && !isFixed:
+			case len(choice) > 1 && (kind == libraryKind || isDropped) && !isAmbiguous && !isFixed:
 				wrong = append(wrong, fmt.Sprintf("%s chooses silently for %s, want an error for %q", kind, name, choice))
 			}
 		}
@@ -1002,7 +1062,11 @@ func (c generatedCase) lostCrates(file *rule.File) []string {
 			if c.manifest && !successor && !strings.HasPrefix(dep.label, "@main//") {
 				lost = append(lost, fmt.Sprintf("%s lost %s", kind, dep.label))
 			}
-			chosen := slices.ContainsFunc(slices.Concat(before.list, before.kept, before.branch), func(other generatedCrate) bool {
+			listed := slices.Concat(before.list, before.kept, before.branch)
+			if kind == testKind {
+				listed = slices.Concat(listed, c.library.list)
+			}
+			chosen := slices.ContainsFunc(listed, func(other generatedCrate) bool {
 				return other.name == dep.name && slices.Contains(left[kind], other.label)
 			}) || kind == testKind && slices.ContainsFunc(left[libraryKind], func(label string) bool { return crateOfLabel(label).name == dep.name })
 			for _, item := range code {

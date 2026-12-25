@@ -648,12 +648,15 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		}
 		return addOnly(name, labels)
 	}
+	addDropped := func(name string, skip func(label.Label) bool) bool {
+		return imports.noManifest && addOnly(name, externalsNaming(from, imports.droppedDeps, name, skip))
+	}
 	addProvided := func(name string) bool {
 		if addListed(name, mapped) {
 			return true
 		}
 		listsLocal := slices.ContainsFunc(lookup(name), func(match resolve.FindResult) bool { return lists(match.Label.String()) })
-		return !listsLocal && addListed(name, taken)
+		return !listsLocal && (addListed(name, taken) || addDropped(name, mapped) || addDropped(name, taken))
 	}
 	addLocked := func(name string) bool {
 		if !imports.noManifest {

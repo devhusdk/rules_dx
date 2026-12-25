@@ -272,6 +272,19 @@ func (library *testedLibrary) depsAfterThisRun() (deps bzl.Expr, kept bool) {
 	return merged.Attr("deps"), false
 }
 
+func (library *testedLibrary) depsDroppedInThisRun(left handDeps, stale func(string) bool) []string {
+	if library.old == nil {
+		return nil
+	}
+	var dropped []string
+	for _, item := range splitDeps(library.file, library.old.Attr("deps")).items {
+		if !stale(item.Value) && !slices.ContainsFunc(left.items, func(other *bzl.StringExpr) bool { return other.Value == item.Value }) {
+			dropped = append(dropped, item.Value)
+		}
+	}
+	return dropped
+}
+
 func resolvesTo(c *config.Config, name string, target label.Label) bool {
 	override, found := lookupOverride(c, name)
 	return found && crateTarget(label.NoLabel, override.String()) == target
@@ -377,6 +390,7 @@ func (imports *targetImports) followLibrary(library *testedLibrary, succeeds fun
 		}
 	}
 	slices.Sort(imports.testedDeps)
+	imports.droppedDeps = library.depsDroppedInThisRun(hand, stale)
 	otherLabel := func(others []string) func(string) bool {
 		return func(dep string) bool {
 			return slices.ContainsFunc(others, func(other string) bool { return succeeds(dep, other, imports) })

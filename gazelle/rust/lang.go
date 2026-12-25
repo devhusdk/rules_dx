@@ -122,6 +122,7 @@ type targetImports struct {
 	fixedDeps     []string
 	testedDeps    []string
 	testedFixed   []string
+	droppedDeps   []string
 	staleDeps     []string
 	resolveFollow func(*targetImports)
 	noManifest    bool

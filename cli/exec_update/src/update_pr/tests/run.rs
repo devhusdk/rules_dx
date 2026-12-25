@@ -5,9 +5,9 @@ use crate::test_env::Released;
 use crate::test_env::{Content, HUBS, TestEnv, UNUSABLE_MANIFESTS};
 use crate::update_outdated::tests::DirFetch;
 use crate::update_pr::Advisories;
-use crate::update_pr::pull_request::BaseCheck;
+use crate::update_pr::pull_request::Progress;
 use crate::update_pr::pull_request::apply_updates;
-use crate::update_pr::report::emit;
+use crate::update_pr::report::report_end;
 use crate::update_pr::run;
 use crate::update_pr::tests::fixtures::Fixture;
 use crate::update_pr::tests::fixtures::fixture_at;
@@ -421,7 +421,7 @@ fn a_module_bump_refreshes_its_lock_and_the_generated_files_before_the_check() {
             &groups[0],
             &PatchDrops::default(),
             &mut step,
-            (&mut BaseCheck::default(), &mut Vec::new()),
+            &mut Progress::new(&|_| {}),
         );
         assert_eq!(applied, Ok(groups[0].clone()));
         seen
@@ -507,7 +507,7 @@ fn a_patched_module_drops_its_released_patches_before_the_other_steps() {
         &groups[0],
         &drops,
         &mut step,
-        (&mut BaseCheck::default(), &mut Vec::new()),
+        &mut Progress::new(&|_| {}),
     );
     assert_eq!(applied, Ok(groups[0].clone()));
     assert_eq!(seen, ["update bazel:m 1.1.0 --apply", "check"]);
@@ -569,7 +569,9 @@ fn an_update_that_fixes_an_advisory_is_urgent() {
 
 #[test]
 fn nothing_outdated_prints_one_line() {
-    let mut out = Vec::new();
-    emit(&mut out, &[], false, 0).expect("emit");
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let exit = report_end(&mut out, &mut err, &[], &Findings::default(), false);
+    assert_eq!(exit, 0i32);
     assert_eq!(String::from_utf8_lossy(&out), "nothing is outdated\n");
+    assert_eq!(String::from_utf8_lossy(&err), "");
 }

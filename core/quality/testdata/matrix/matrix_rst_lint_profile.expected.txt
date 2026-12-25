@@ -5,7 +5,7 @@ stage vale classes=rst sources=matrix/vale_profile.rst
 completed_rounds 1
 convergence STABLE
 initial 1
-initial WARNING vale write-good.Passive matrix/vale_profile.rst 26 36 fixable=false "'was kicked' may be passive voice. Use active voice if you can."
+initial WARNING vale Vale.Repetition matrix/vale_profile.rst 25 32 fixable=false "'the' is repeated!"
 terminal 1
-terminal WARNING vale write-good.Passive matrix/vale_profile.rst 26 36 fixable=false "'was kicked' may be passive voice. Use active voice if you can."
+terminal WARNING vale Vale.Repetition matrix/vale_profile.rst 25 32 fixable=false "'the' is repeated!"
 replacements 0

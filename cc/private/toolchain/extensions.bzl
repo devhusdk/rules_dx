@@ -1,7 +1,8 @@
 """The cc extension: the pinned GCC repositories and the dx_cc_toolchains and dx_msvc hubs."""
 
-load("//cc/private/toolchain/gcc_repo:defs.bzl", "gcc_declare_toolchain")
+load("@dx_gcc_toolchain//toolchain:defs.bzl", "gcc_declare_toolchain")
 load("//cc/private/toolchain/msvc:extensions.bzl", "msvc_hub")
+load(":gcc_files.bzl", "GCC_UNUSED_FILES", "GPROFNG_FILES")
 load(":hub.bzl", "cc_hub_files")
 load(":hub_repo.bzl", "cc_hub")
 load(":pins.bzl", "GCC_GLIBC", "GCC_LINUX_AARCH64", "GCC_LINUX_AARCH64_TO_X86_64", "GCC_LINUX_X86_64", "GCC_LINUX_X86_64_TO_AARCH64", "GCC_RUNTIME_COPYING3", "GCC_RUNTIME_EXCEPTION", "GCC_VERSION")
@@ -20,51 +21,26 @@ _EXTRA_KNOWN = [
     str(Label("//cc/private/toolchain/gcc_features:dynamic_linking_mode")),
 ]
 
+def _declare_gcc(name, target_arch, pin, unused_files):
+    gcc_declare_toolchain(
+        name = name,
+        target_arch = target_arch,
+        enable_fortran = False,
+        extra_enabled_features = _EXTRA_ENABLED,
+        extra_known_features = _EXTRA_KNOWN,
+        extra_ldflags = _LDFLAGS,
+        gcc_toolchain_workspace_name = "dx_gcc_toolchain",
+        gcc_version = GCC_VERSION,
+        gcc_versions = json.encode({GCC_VERSION: {target_arch: pin}}),
+        target_libc = GCC_GLIBC,
+        unused_files = unused_files,
+    )
+
 def _cc_impl(mctx):
-    gcc_declare_toolchain(
-        name = "dx_gcc_linux_x86_64",
-        host_arch = "x86_64",
-        target_arch = "x86_64",
-        gcc_version = GCC_VERSION,
-        gcc_versions = json.encode({GCC_VERSION: {"x86_64": GCC_LINUX_X86_64}}),
-        target_libc = GCC_GLIBC,
-        extra_ldflags = _LDFLAGS,
-        extra_enabled_features = _EXTRA_ENABLED,
-        extra_known_features = _EXTRA_KNOWN,
-    )
-    gcc_declare_toolchain(
-        name = "dx_gcc_linux_x86_64_cross",
-        host_arch = "aarch64",
-        target_arch = "x86_64",
-        gcc_version = GCC_VERSION,
-        gcc_versions = json.encode({GCC_VERSION: {"x86_64": GCC_LINUX_AARCH64_TO_X86_64}}),
-        target_libc = GCC_GLIBC,
-        extra_ldflags = _LDFLAGS,
-        extra_enabled_features = _EXTRA_ENABLED,
-        extra_known_features = _EXTRA_KNOWN,
-    )
-    gcc_declare_toolchain(
-        name = "dx_gcc_linux_aarch64_cross",
-        host_arch = "x86_64",
-        target_arch = "aarch64",
-        gcc_version = GCC_VERSION,
-        gcc_versions = json.encode({GCC_VERSION: {"aarch64": GCC_LINUX_X86_64_TO_AARCH64}}),
-        target_libc = GCC_GLIBC,
-        extra_ldflags = _LDFLAGS,
-        extra_enabled_features = _EXTRA_ENABLED,
-        extra_known_features = _EXTRA_KNOWN,
-    )
-    gcc_declare_toolchain(
-        name = "dx_gcc_linux_aarch64",
-        host_arch = "aarch64",
-        target_arch = "aarch64",
-        gcc_version = GCC_VERSION,
-        gcc_versions = json.encode({GCC_VERSION: {"aarch64": GCC_LINUX_AARCH64}}),
-        target_libc = GCC_GLIBC,
-        extra_ldflags = _LDFLAGS,
-        extra_enabled_features = _EXTRA_ENABLED,
-        extra_known_features = _EXTRA_KNOWN,
-    )
+    _declare_gcc("dx_gcc_linux_x86_64", "x86_64", GCC_LINUX_X86_64, GCC_UNUSED_FILES + GPROFNG_FILES)
+    _declare_gcc("dx_gcc_linux_x86_64_cross", "x86_64", GCC_LINUX_AARCH64_TO_X86_64, GCC_UNUSED_FILES)
+    _declare_gcc("dx_gcc_linux_aarch64_cross", "aarch64", GCC_LINUX_X86_64_TO_AARCH64, GCC_UNUSED_FILES + GPROFNG_FILES)
+    _declare_gcc("dx_gcc_linux_aarch64", "aarch64", GCC_LINUX_AARCH64, GCC_UNUSED_FILES)
     gcc_runtime_notice(
         name = "dx_gcc_runtime_notice",
         exception_sha256 = GCC_RUNTIME_EXCEPTION["sha256"],

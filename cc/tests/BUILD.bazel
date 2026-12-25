@@ -825,6 +825,7 @@ real_source_target(
         "clang_syntax_tests.bzl",
         "defs_tests.bzl",
         "failure_tests.bzl",
+        "gcc_unused_files.bzl",
         "header_language_tests.bzl",
         "hub_tests.bzl",
         "identity_subject.bzl",

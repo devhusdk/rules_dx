@@ -251,7 +251,6 @@ MARKDOWN_CASES = [
         config_files = [":vale_test.ini"],
         runner_failure = True,
     ),
-    _vale_profile_case("matrix_markdown_lint_profile", "markdown", "matrix/vale_profile.md", "# Profile\n\nThe ball was kicked.\n"),
     _vale_profile_case("matrix_markdown_lint_profile_repetition", "markdown", "matrix/vale_profile_repetition.md", "# Repetition\n\nWe ship the the build.\n"),
     matrix_case(
         name = "matrix_markdown_lint_clean",
@@ -261,6 +260,6 @@ MARKDOWN_CASES = [
         source_class = "markdown",
         generated = {"matrix/clean.md": "# Clean\n\n```sh\nls\n```\n\n## Part\n"},
     ),
-    _vale_profile_case("matrix_markdown_lint_profile_guard", "markdown", "matrix/vale_profile_guard.md", "# Guard\n\nTODO: delve into lorem ipsum in order to ship.\n"),
-    _vale_profile_case("matrix_rst_lint_profile", "rst", "matrix/vale_profile.rst", "Profile\n=======\n\nThe ball was kicked.\n"),
+    _vale_profile_case("matrix_markdown_lint_profile_guard", "markdown", "matrix/vale_profile_guard.md", "# Guard\n\nTODO: delve into lorem ipsum.\n"),
+    _vale_profile_case("matrix_rst_lint_profile", "rst", "matrix/vale_profile.rst", "Profile\n=======\n\nWe ship the the build.\n"),
 ]

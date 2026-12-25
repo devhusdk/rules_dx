@@ -302,7 +302,8 @@ fn paths(listed: &[u8]) -> impl Iterator<Item = String> {
 pub(crate) fn empty_configs() -> Vec<(&'static str, &'static str)> {
     dx_generate::tools_gen::TOOL_CONFIGS
         .iter()
-        .map(|config| (config.shipped, ""))
+        .flat_map(|config| config.shipped)
+        .map(|entry| (entry.1, ""))
         .collect()
 }
 

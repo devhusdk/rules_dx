@@ -15,7 +15,7 @@ use std::thread;
 use std::time::{Instant, SystemTime};
 
 pub(crate) const STAMP: &str = ".collected";
-const REPO_LAYOUT: &str = "v3";
+const REPO_LAYOUT: &str = "dx1";
 const REPO_LEASES: &str = "_leases";
 const RECORDED_INPUTS: &str = "recorded_inputs";
 const RECORDED_SIZE: &str = "size";
@@ -823,10 +823,10 @@ mod tests {
     fn nothing_behind_a_link_is_collected() {
         for (rel, trash_stays) in [
             ("repo-contents", true),
-            ("repo-contents/v3", true),
-            ("repo-contents/v3/a", false),
-            ("repo-contents/v3/a/a", false),
-            ("repo-contents/v3/_trash", true),
+            ("repo-contents/dx1", true),
+            ("repo-contents/dx1/a", false),
+            ("repo-contents/dx1/a/a", false),
+            ("repo-contents/dx1/_trash", true),
         ] {
             let dir = dx_test_scratch::tempdir("dx-nested-collect-");
             let root = dir.path().join("root");

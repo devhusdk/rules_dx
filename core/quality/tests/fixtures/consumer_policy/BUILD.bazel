@@ -57,6 +57,7 @@ workspace_policy(
         "//core/quality/configs/sqlfluff:config",
         "//core/quality/configs/stylua:config",
         "//core/quality/configs/tflint:config",
+        "//core/quality/configs/vale:config",
         "//core/quality/configs/yamlfmt:config",
         "//core/quality/configs/yamllint:config",
     ],
@@ -895,7 +896,6 @@ filegroup(
 
 real_source_target(
     name = "clean_rst",
-    aspect_hints = ["//core/quality:corpus_vale_config"],
     rst_srcs = [":rst_module"],
 )
 
@@ -937,7 +937,6 @@ filegroup(
 real_source_target(
     name = "clean_asciidoc",
     asciidoc_srcs = [":asciidoc_module"],
-    aspect_hints = ["//core/quality:corpus_vale_config"],
 )
 
 quality_family(

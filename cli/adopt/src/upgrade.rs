@@ -1,8 +1,8 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::str::from_utf8;
 
-use dx_generate::base_path;
 use dx_generate::tools_gen::{TOOL_CONFIGS, ToolConfig};
+use dx_generate::{base_path, bases_dir};
 use dx_merge::merge3::{Labels, Merge3, merge3};
 use dx_process_core::shell::{shell_note, word as shell_word, workspace_flag};
 
@@ -52,7 +52,12 @@ pub fn base_changes(
                 .iter()
                 .find(|candidate| base_path(candidate).as_deref() == Some(path));
             let tool = found.map_or_else(
-                || path.rsplit('/').nth(1).unwrap_or(path).to_owned(),
+                || {
+                    path.strip_prefix(&format!("{}/", bases_dir()))
+                        .and_then(|rest| rest.split('/').next())
+                        .unwrap_or(path)
+                        .to_owned()
+                },
                 |tool_config| tool_config.id.to_owned(),
             );
             if change == "changed"
@@ -135,11 +140,13 @@ mod tests {
             (".cache/dx/config/ruff/base.toml", "old\n"),
             (".cache/dx/config/eslint/base.mjs", "same\n"),
             (".cache/dx/config/tsconfig/base.json", "gone\n"),
+            (".cache/dx/config/vale/styles/Dx/Filler.yml", "old\n"),
         ]);
         let new = files(&[
             (".cache/dx/config/ruff/base.toml", "new\n"),
             (".cache/dx/config/eslint/base.mjs", "same\n"),
             (".cache/dx/config/biome/base.json", "new\n"),
+            (".cache/dx/config/vale/styles/Dx/Filler.yml", "new\n"),
         ]);
         assert_eq!(
             base_changes(&old, &new),
@@ -147,6 +154,7 @@ mod tests {
                 "biome: base added (.cache/dx/config/biome/base.json)",
                 "ruff: base changed (.cache/dx/config/ruff/base.toml)",
                 "tsc: base removed (.cache/dx/config/tsconfig/base.json)",
+                "vale: base changed (.cache/dx/config/vale/styles/Dx/Filler.yml)",
             ]
         );
         assert_eq!(base_changes(&old, &old), Vec::<String>::new());

@@ -54,6 +54,7 @@
       "archives/gcc_linux_x86_64_to_aarch64",
       "archives/gcc_runtime_copying3",
       "archives/gcc_runtime_exception",
+      "archives/gcc_toolchain",
       "archives/windows_support",
       "visual_studio_installer_manifest"
     ],
@@ -91,7 +92,6 @@
       "sources/spotbugs",
       "sources/tree_sitter",
       "sources/tree_sitter_pkl",
-      "sources/write_good",
       "tools/actionlint",
       "tools/ast_grep",
       "tools/bicep",

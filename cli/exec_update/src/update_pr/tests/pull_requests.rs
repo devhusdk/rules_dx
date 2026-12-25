@@ -1,11 +1,12 @@
 use crate::update_pr::AUTO_MERGE_HINT;
+use crate::update_pr::Outcome;
 use crate::update_pr::Rules;
 use crate::update_pr::WORKFLOW_SKIP;
 use crate::update_pr::command::program;
 use crate::update_pr::pull_request::auto_merge_when_checked;
 use crate::update_pr::pull_request::publish;
-use crate::update_pr::report::emit;
-use crate::update_pr::report::report_outcomes;
+use crate::update_pr::report::report_end;
+use crate::update_pr::report::report_outcome;
 use crate::update_pr::tests::fixtures::ForgeCall;
 use crate::update_pr::tests::fixtures::editing;
 use crate::update_pr::tests::fixtures::editing_version;
@@ -19,6 +20,7 @@ use crate::update_pr::tests::fixtures::plans_to;
 use crate::update_pr::tests::fixtures::rules;
 use crate::update_pr::tests::fixtures::scope;
 use crate::update_pr::tests::fixtures::set_plans;
+use core::cell::RefCell;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_error::DxError;
 use dx_testing::cli;
@@ -472,6 +474,13 @@ fn bazel_items() -> Vec<Item> {
     ]
 }
 
+fn reported(out: &mut Vec<u8>, err: &mut Vec<u8>, outcomes: &[Outcome]) -> i32 {
+    for outcome in outcomes {
+        report_outcome(out, err, outcome, false).expect("report");
+    }
+    report_end(out, err, outcomes, &Findings::default(), false)
+}
+
 #[test]
 fn an_update_that_fails_is_left_out_and_the_others_are_published() {
     let lock = Ecosystem::Cargo.lockfile();
@@ -509,11 +518,7 @@ fn an_update_that_fails_is_left_out_and_the_others_are_published() {
         )
         .expect("publish");
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        assert_eq!(
-            report_outcomes(&mut out, &mut err, &outcomes, &Findings::default(), false),
-            exit,
-            "{failing:?}"
-        );
+        assert_eq!(reported(&mut out, &mut err, &outcomes), exit, "{failing:?}");
         let printed = String::from_utf8(err).expect("utf8");
         for change in [php, go] {
             assert_eq!(
@@ -767,7 +772,8 @@ fn an_unchanged_pull_request_still_names_what_is_left_out() {
             &mut step,
         )
         .expect("publish");
-        assert_eq!(outcomes[0].result, Ok(result.to_owned()));
+        let last = outcomes.last().expect("an outcome");
+        assert_eq!(last.result, Ok(result.to_owned()));
         assert_eq!(fx.edited().len(), edits, "{result}");
         let (_, text) = fx.edited().pop().expect("edited");
         assert_eq!(
@@ -1103,11 +1109,68 @@ fn a_workflow_push_refusal_skips_the_group() {
         "main"
     );
     let mut out = Vec::new();
-    emit(&mut out, &got, false, 0).expect("emit");
+    assert_eq!(reported(&mut out, &mut Vec::new(), &got), 0i32);
     assert!(
         String::from_utf8_lossy(&out)
             .contains("dx-update/github-actions: skipped: token cannot push workflow files")
     );
+}
+
+#[test]
+fn starts_failures_and_results_are_reported_when_they_happen() {
+    let fx = fixture("[{\"number\":4,\"headRefName\":\"dx-update/npm\"}]");
+    let events = RefCell::new(Vec::new());
+    let report = |outcome: &Outcome| {
+        let text = match outcome.result {
+            Ok(ref message) => message.split(' ').next().expect("a word").to_owned(),
+            Err(ref error) => error.message().to_owned(),
+        };
+        events
+            .borrow_mut()
+            .push(format!("{}: {text}", outcome.branch));
+    };
+    let rules = Rules {
+        report: &report,
+        ..rules()
+    };
+    let mut apply = editing(fx.work.clone(), None);
+    let mut step = |words: &[String]| {
+        events.borrow_mut().push(words.join(" "));
+        if words.get(1).is_some_and(|word| word == "bazel:rules_php") {
+            return Err(DxError::failure("half done"));
+        }
+        apply(words)
+    };
+    let mut plans = plan(&bazel_items(), &[]);
+    plans.extend(two_plans().into_iter().take(1));
+    let _outcomes = publish(
+        &fx.work,
+        &fx.tools,
+        &plans,
+        &Scope::new(vec!["bazel".into(), "cargo".into(), "npm".into()]),
+        &rules,
+        &[],
+        &mut step,
+    )
+    .expect("publish");
+    let seen = events.into_inner();
+    let at = |event: &str| {
+        seen.iter()
+            .position(|other| other == event)
+            .unwrap_or_else(|| panic!("no {event} in {seen:?}"))
+    };
+    assert_eq!(at("dx-update/npm: closed"), 0, "{seen:?}");
+    let start = at("dx-update/bazel: started");
+    let failed = at("dx-update/bazel: bazel:rules_php 0.1.0 -> 0.2.0 was not applied: half done");
+    let step_failed = at("update bazel:rules_php 0.2.0 --apply");
+    let opened = at("dx-update/bazel: opened");
+    assert!(start < step_failed, "{seen:?}");
+    assert_eq!(failed, step_failed + 1, "{seen:?}");
+    assert!(failed < opened, "{seen:?}");
+    let next = at("dx-update/cargo: started");
+    let next_end = at("dx-update/cargo: opened");
+    assert!(next < next_end, "{seen:?}");
+    assert!(opened < next || next_end < start, "{seen:?}");
 }
 
 #[test]
@@ -1176,7 +1239,7 @@ fn other_push_rejections_still_fail() {
     let failure = failed.result.as_ref().expect_err("expected an error");
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = report_outcomes(&mut out, &mut err, &got, &Findings::default(), false);
+    let code = reported(&mut out, &mut err, &got);
     let err_text = String::from_utf8_lossy(&err);
     assert_eq!(code, 1i32, "{err_text}");
     assert!(

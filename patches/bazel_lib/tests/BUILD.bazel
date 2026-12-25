@@ -1,0 +1,17 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load(":patch_tests.bzl", "edited_patch_refetches_test")
+
+edited_patch_refetches_test(
+    name = "edited_patch_refetches_test",
+    size = "small",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = [
+        "BUILD.bazel",
+        "patch_tests.bzl",
+    ],
+    tags = ["corpus"],
+)

@@ -1,0 +1,227 @@
+Upstream: held (bazel-contrib/rules_dotnet)
+Why: An aspect that runs the compiler again, such as our fsc and Roslyn checks, had to rebuild the arguments of the compile and missed some, like resources and the key file; DotnetAssemblyCompileInfo now carries the arguments and inputs
+diff -ruN a/dotnet/private/providers.bzl b/dotnet/private/providers.bzl
+--- a/dotnet/private/providers.bzl
++++ b/dotnet/private/providers.bzl
+@@ -14,6 +14,8 @@
+         "analyzers_vb": "list[File]: VB analyzer dlls",
+         "internals_visible_to": "list[string]: The assemblies that compile against `irefs` rather than `refs`.",
+         "compile_data": "list[File]: Compile data files",
++        "compile_args": "Args: The compiler's arguments without those that name its outputs, for an aspect to run the compiler again. Not set for an imported assembly.",
++        "compile_inputs": "depset[File]: The files `compile_args` reads. Not set for an imported assembly.",
+         "exports": "list[File]: The reference assemblies of the target's `exports`, which its dependents compile against as if they were their own dependencies.",
+         "transitive_refs": "depset[File]: Transitive reference-only assemblies containing only public symbols. Only used when strict deps are off.",
+         "transitive_internals": "depset[tuple[File, File, tuple[string]]]: `(ref, iref, internals_visible_to)` for each assembly in `transitive_refs` or `exports` that grants its internals to others.",
+diff -ruN a/dotnet/private/rules/common/compiler_action.bzl b/dotnet/private/rules/common/compiler_action.bzl
+--- a/dotnet/private/rules/common/compiler_action.bzl
++++ b/dotnet/private/rules/common/compiler_action.bzl
+@@ -25,15 +25,16 @@
+         compiler: The toolchain's compiler target, such as `toolchain.csharp_compiler`.
+         compiler_wrapper: The script that runs the compiler when there is no worker.
+         compiler_worker: The worker's `FilesToRunProvider`, or None.
+-        args: The compiler's arguments, which always go into a response file.
++        args: A list of the compiler's `Args`, each of which always goes into a response file.
+         inputs: A depset of the files the compiler reads.
+         outputs: The files the compiler writes.
+     """
+ 
+     # A compile carrying the targeting pack's references is far past any OS
+     # command line limit.
+-    args.set_param_file_format("multiline")
+-    args.use_param_file("@%s", use_always = True)
++    for arg in args:
++        arg.set_param_file_format("multiline")
++        arg.use_param_file("@%s", use_always = True)
+ 
+     if compiler_worker:
+         # A `FilesToRunProvider` rather than a `File`, so that the worker's own
+@@ -69,7 +70,7 @@
+         ),
+         outputs = outputs,
+         executable = executable,
+-        arguments = wrapper_arguments + [host.path, compiler_dll.path, args],
++        arguments = wrapper_arguments + [host.path, compiler_dll.path] + args,
+         env = dicts.add({"DOTNET_CLI_HOME": host.dirname}, globalization_env(toolchain)),
+         execution_requirements = execution_requirements,
+     )
+diff -ruN a/dotnet/private/rules/common/resx.bzl b/dotnet/private/rules/common/resx.bzl
+--- a/dotnet/private/rules/common/resx.bzl
++++ b/dotnet/private/rules/common/resx.bzl
+@@ -376,7 +376,7 @@
+         compiler = toolchain.csharp_compiler,
+         compiler_wrapper = compiler_wrapper,
+         compiler_worker = compiler_worker,
+-        args = args,
++        args = [args],
+         inputs = depset(
+             direct = [attributes] + [file for (file, _) in resources] + ([keyfile] if keyfile else []),
+             transitive = [references],
+diff -ruN a/dotnet/private/rules/csharp/actions/csharp_assembly.bzl b/dotnet/private/rules/csharp/actions/csharp_assembly.bzl
+--- a/dotnet/private/rules/csharp/actions/csharp_assembly.bzl
++++ b/dotnet/private/rules/csharp/actions/csharp_assembly.bzl
+@@ -664,7 +664,7 @@
+             others = internals_visible_to,
+         )
+ 
+-        _compile(
++        compiled = _compile(
+             compilation,
+             srcs = srcs + [internals_visible_to_cs],
+             analyzers_csharp = analyzer_inputs.analyzers_csharp,
+@@ -685,7 +685,7 @@
+             xaml = xaml,
+         )
+     else:
+-        _compile(
++        compiled = _compile(
+             compilation,
+             srcs = srcs,
+             analyzers_csharp = analyzer_inputs.analyzers_csharp,
+@@ -722,6 +722,8 @@
+         analyzers_vb = [],
+         internals_visible_to = internals_visible_to or [],
+         compile_data = compile_data,
++        compile_args = compiled.args,
++        compile_inputs = compiled.inputs,
+         exports = exports_files,
+         transitive_refs = prefs if not is_any_analyzer else depset(),
+         transitive_internals = transitive_internals if not is_any_analyzer else depset(),
+@@ -880,6 +882,9 @@
+         out_pdb: The symbols, beside `out_dll`.
+         out_xml: The XML documentation, or None.
+         xaml: What compiling XAML produced, from `_xaml`, or None.
++
++    Returns:
++        A struct of the `args` that name no output, and the `inputs`.
+     """
+     c = compilation
+ 
+@@ -925,18 +930,19 @@
+ 
+     # csc splits each response file line on whitespace, so every path it is
+     # handed is quoted.
++    output_args = c.actions.args()
+     if out_dll != None:
+-        args.add(out_dll, format = "/out:\"%s\"")
+-        args.add(out_ref, format = "/refout:\"%s\"")
+-        args.add(out_pdb, format = "/pdb:\"%s\"")
++        output_args.add(out_dll, format = "/out:\"%s\"")
++        output_args.add(out_ref, format = "/refout:\"%s\"")
++        output_args.add(out_pdb, format = "/pdb:\"%s\"")
+         outputs = [out_dll, out_ref, out_pdb]
+     else:
+-        args.add("/refonly")
+-        args.add(out_ref, format = "/out:\"%s\"")
++        output_args.add("/refonly")
++        output_args.add(out_ref, format = "/out:\"%s\"")
+         outputs = [out_ref]
+ 
+     if out_xml != None:
+-        args.add(out_xml, format = "/doc:\"%s\"")
++        output_args.add(out_xml, format = "/doc:\"%s\"")
+         outputs.append(out_xml)
+ 
+     # csc resolves a duplicate assembly identity by order, so refs must come
+@@ -987,6 +993,7 @@
+     if c.interceptors_namespaces:
+         args.add("/features:InterceptorsNamespaces=" + ";".join(c.interceptors_namespaces))
+ 
++    inputs = depset(direct = direct_inputs, transitive = transitive_inputs)
+     run_compiler(
+         c.actions,
+         mnemonic = "CSharpCompile",
+@@ -995,7 +1002,8 @@
+         compiler = c.toolchain.csharp_compiler,
+         compiler_wrapper = c.compiler_wrapper,
+         compiler_worker = c.compiler_worker,
+-        args = args,
+-        inputs = depset(direct = direct_inputs, transitive = transitive_inputs),
++        args = [args, output_args],
++        inputs = inputs,
+         outputs = outputs,
+     )
++    return struct(args = args, inputs = inputs)
+diff -ruN a/dotnet/private/rules/fsharp/actions/fsharp_assembly.bzl b/dotnet/private/rules/fsharp/actions/fsharp_assembly.bzl
+--- a/dotnet/private/rules/fsharp/actions/fsharp_assembly.bzl
++++ b/dotnet/private/rules/fsharp/actions/fsharp_assembly.bzl
+@@ -319,11 +319,11 @@
+         )
+ 
+         # First, like the assembly info, so a binary's entry point stays last.
+-        _compile(compilation, [internals_visible_to_fs] + srcs, out_dll, out_iref, out_pdb, out_xml)
++        compiled = _compile(compilation, [internals_visible_to_fs] + srcs, out_dll, out_iref, out_pdb, out_xml)
+         if out_ref:
+             _compile(compilation, srcs, None, out_ref)
+     else:
+-        _compile(compilation, srcs, out_dll, out_ref, out_pdb, out_xml)
++        compiled = _compile(compilation, srcs, out_dll, out_ref, out_pdb, out_xml)
+ 
+     return (DotnetAssemblyCompileInfo(
+         name = assembly_name,
+@@ -338,6 +338,8 @@
+         analyzers_vb = [],
+         internals_visible_to = internals_visible_to or [],
+         compile_data = compile_data,
++        compile_args = compiled.args,
++        compile_inputs = compiled.inputs,
+         exports = exports_files,
+         transitive_refs = prefs,
+         transitive_internals = transitive_internals,
+@@ -373,6 +375,9 @@
+         out_ref: The reference assembly, or None for none.
+         out_pdb: The symbols, beside `out_dll`.
+         out_xml: The XML documentation, or None.
++
++    Returns:
++        A struct of the `args` that name no output, and the `inputs`.
+     """
+     c = compilation
+ 
+@@ -424,21 +429,22 @@
+     if c.embed_sources:
+         args.add("--embed+")
+ 
++    output_args = c.actions.args()
+     if out_dll != None:
+-        args.add(out_dll, format = "--out:%s")
+-        args.add(out_pdb, format = "--pdb:%s")
++        output_args.add(out_dll, format = "--out:%s")
++        output_args.add(out_pdb, format = "--pdb:%s")
+         outputs = [out_dll, out_pdb]
+ 
+         if out_ref != None:
+-            args.add(out_ref, format = "--refout:%s")
++            output_args.add(out_ref, format = "--refout:%s")
+             outputs.append(out_ref)
+     else:
+-        args.add("--refonly")
+-        args.add(out_ref, format = "--out:%s")
++        output_args.add("--refonly")
++        output_args.add(out_ref, format = "--out:%s")
+         outputs = [out_ref]
+ 
+     if out_xml != None:
+-        args.add(out_xml, format = "--doc:%s")
++        output_args.add(out_xml, format = "--doc:%s")
+         outputs.append(out_xml)
+ 
+     # fsc resolves a duplicate assembly identity by order, so refs must come
+@@ -457,6 +463,7 @@
+ 
+     args.add_all(c.compiler_options)
+ 
++    inputs = depset(direct = direct_inputs, transitive = [c.framework_files, c.refs, c.compile_data])
+     run_compiler(
+         c.actions,
+         mnemonic = "FSharpCompile",
+@@ -465,7 +472,8 @@
+         compiler = c.toolchain.fsharp_compiler,
+         compiler_wrapper = c.compiler_wrapper,
+         compiler_worker = c.compiler_worker,
+-        args = args,
+-        inputs = depset(direct = direct_inputs, transitive = [c.framework_files, c.refs, c.compile_data]),
++        args = [args, output_args],
++        inputs = inputs,
+         outputs = outputs,
+     )
++    return struct(args = args, inputs = inputs)

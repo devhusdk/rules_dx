@@ -99,6 +99,10 @@ fn the_bases_are_those_of_the_tools_the_detected_families_run() {
             &["rust"],
         ),
         (
+            "dx.tools(language = \"markdown\", lint = [\"vale\"])\n",
+            &["markdown"],
+        ),
+        (
             "dx.tools(language = \"python\", disabled = True)\n",
             &["python", "core"],
         ),
@@ -107,7 +111,13 @@ fn the_bases_are_those_of_the_tools_the_detected_families_run() {
         let selected = crate::selected_configs(&case.settings, &case.families);
         let want: BTreeMap<String, &str> = selected
             .iter()
-            .filter_map(|config| Some((crate::base_path(config)?, shipped(config.shipped))))
+            .flat_map(|config| config.shipped)
+            .map(|entry| {
+                (
+                    format!("{}/{}", crate::bases_dir(), entry.0),
+                    shipped(entry.1),
+                )
+            })
             .collect();
         assert!(!want.is_empty(), "{tags}");
         let out = rendered(&case);

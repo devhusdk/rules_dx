@@ -1,10 +1,10 @@
 """Replays the F# compilation of a target and records the fsc diagnostics."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
-load("@rules_dotnet//dotnet/private:common.bzl", "collect_compile_info", "framework_preprocessor_symbols", "is_core_framework", "is_standard_framework")
+load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo")
 load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core:resources.bzl", "dx_node_resources")
-load("//core/quality:sources.bzl", "forwarded_upstream", "quality_helper_admits", "single_target")
+load("//core/quality:sources.bzl", "forwarded_upstream", "quality_helper_admits")
 load(":tfm.bzl", "merged_tfm_info")
 
 visibility(["//dotnet/..."])
@@ -26,13 +26,6 @@ FscUnsupportedInfo = provider(
     doc = "Marks an F# target on a platform where the fsc typecheck is unavailable.",
     fields = {"reason": "string: why fsc cannot run for this target."},
 )
-
-def _targetprofile(tfm):
-    if is_standard_framework(tfm):
-        return "--targetprofile:netstandard"
-    if is_core_framework(tfm):
-        return "--targetprofile:netcore"
-    return "--targetprofile:mscorlib"
 
 _WARNON = [
     "1182",
@@ -69,58 +62,22 @@ def _fsc_impl(target, ctx):
     runtime = toolchain.runtime.files_to_run.executable
     wrapper = ctx.rule.executable._compiler_wrapper
 
-    assembly_name = getattr(attrs, "out", "") or target.label.name
-    (refs, _, _, _, _, _, compile_data, framework_files, _, _) = collect_compile_info(
-        assembly_name,
-        attrs.deps,
-        single_target(attrs._targeting_pack),
-        getattr(attrs, "exports", []),
-        toolchain.strict_deps[BuildSettingInfo].value,
-    )
-
+    compile_info = target[DotnetAssemblyCompileInfo]
     log = ctx.actions.declare_file("dx_fsc/%s/%s.log" % (target.label.name, tfm))
     status = ctx.actions.declare_file("dx_fsc/%s/%s.exit" % (target.label.name, tfm))
 
-    debug = ctx.var["COMPILATION_MODE"] in ["dbg", "fastbuild"]
     args = ctx.actions.args()
-    args.add("--noframework")
-    args.add("--utf8output")
-    args.add("--deterministic+")
-    args.add("--nowin32manifest")
-    args.add("--nocopyfsharpcore")
-    args.add("--simpleresolution")
-    args.add(_targetprofile(tfm))
-    args.add("--nologo")
-    args.add("--warn:%s" % attrs.warning_level)
-    if len(attrs.nowarn) > 0:
-        args.add("--nowarn:" + ",".join(attrs.nowarn))
     args.add_all(fsc_warnon_args(attrs.nowarn, attrs.compiler_options))
-    args.add("--target:" + ("library" if ctx.rule.kind == "fsharp_library" else "exe"))
-    langversion = attrs.langversion if attrs.langversion != "" else toolchain.dotnetinfo.fsharp_default_version
-    if langversion:
-        args.add("--langversion:" + langversion)
-    if attrs.nullable == "enable":
-        args.add_all(["--checknulls+", "--define:NULLABLE"])
-    args.add("--debug-")
-    if debug:
-        args.add_all(["--optimize-", "--define:TRACE", "--define:DEBUG", "--tailcalls-"])
-    else:
-        args.add_all(["--optimize+", "--define:TRACE", "--define:RELEASE"])
-    args.add("%s/%s.out/%s.dll" % (log.dirname, tfm, assembly_name), format = "--out:%s")
-    args.add_all(depset(transitive = [framework_files, refs]), format_each = "-r:%s")
-    args.add_all(ctx.rule.files.srcs)
-    args.add_all(framework_preprocessor_symbols(tfm) + list(attrs.defines), format_each = "-d:%s")
-    args.add_all(attrs.compiler_options)
-    args.add_all(["--warnaserror-", "--flaterrors", "--consolecolors-"])
+    args.add("%s/%s.out/%s.dll" % (log.dirname, tfm, compile_info.name), format = "--out:%s")
+    args.add_all(attrs.warnings_as_errors, format_each = "--warnaserror-:%s")
+    args.add_all(["--warnaserror-", "--embed-", "--debug-", "--flaterrors", "--consolecolors-"])
     args.set_param_file_format("multiline")
     args.use_param_file("@%s", use_always = True)
 
     inputs = depset(
-        direct = ctx.rule.files.srcs + [wrapper, runtime, fsc],
+        direct = [wrapper, runtime, fsc],
         transitive = [
-            framework_files,
-            refs,
-            compile_data,
+            compile_info.compile_inputs,
             toolchain.runtime.default_runfiles.files,
             toolchain.fsharp_compiler.default_runfiles.files,
         ],
@@ -129,7 +86,7 @@ def _fsc_impl(target, ctx):
         mnemonic = "FSharpFsc",
         progress_message = "fsc diagnostics %{label}",
         executable = ctx.executable._capture,
-        arguments = ["capture", "--stdout", log.path, "--stderr", log.path, "--status", status.path, "--relativize", "--", wrapper.path, runtime.path, fsc.path, args],
+        arguments = ["capture", "--stdout", log.path, "--stderr", log.path, "--status", status.path, "--relativize", "--", wrapper.path, runtime.path, fsc.path, compile_info.compile_args, args],
         inputs = inputs,
         outputs = [log, status],
         env = {"DOTNET_CLI_HOME": runtime.dirname},

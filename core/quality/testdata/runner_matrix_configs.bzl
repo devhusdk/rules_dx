@@ -25,9 +25,11 @@ def _fixpoint_case(name, tool, binary, source_class, paths, config = None, **ext
 
 _BIOME_CONFIG = {
     "toolfile_tools": ["biome", "biome"],
-    "toolfile_srcs": [":biome_cfg/biome.json", "//core/quality/configs/biome:config.json"],
+    "toolfile_srcs": [":biome_profiles/biome.json", "//core/quality/configs/biome:config.json"],
+    "toolfile_rels": ["biome.json", ".dx/config/biome/config.json"],
     "config_tools": ["biome"],
-    "config_files": [":biome_cfg/biome.json"],
+    "config_files": [":biome_profiles/biome.json"],
+    "config_rels": ["biome.json"],
 }
 
 _HADOLINT_CLEAN = {"matrix/hadolint_config/Dockerfile": "FROM scratch\nCOPY hello /hello\nENTRYPOINT [\"/hello\"]\n"}

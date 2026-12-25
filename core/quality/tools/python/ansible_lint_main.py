@@ -68,6 +68,23 @@ def list_linked_plugins() -> None:
     listing.os = types.SimpleNamespace(**{**vars(os), "path": path})
 
 
+def take_defaults_unparsed() -> None:
+    """Let Ansible take the result of a templated default as it is.
+
+    It parses the text as Python, which prints a warning for some paths, such as
+    one with a part `1if`.
+    """
+    import_tool("ansible.config.manager", "ConfigManager")
+    manager: Dynamic = importlib.import_module("ansible.config.manager")
+    environment = import_tool("jinja2", "Environment")()
+
+    def from_string(text: str) -> Dynamic:
+        expression = text.removeprefix("{{").removesuffix("}}")
+        return types.SimpleNamespace(render=environment.compile_expression(expression))
+
+    manager.NativeEnvironment = lambda: types.SimpleNamespace(from_string=from_string)
+
+
 def shim_main(name: str, args: Sequence[str]) -> int:
     """Run one ansible CLI in-process under its shim name.
 
@@ -84,6 +101,7 @@ def shim_main(name: str, args: Sequence[str]) -> int:
         The CLI's exit code.
 
     """
+    take_defaults_unparsed()
     entry = import_tool(SHIM_MODULES[name], "main")
     if name == "ansible-doc":
         list_linked_plugins()
@@ -530,38 +548,35 @@ def name_modules_like_ansible() -> None:
     utils.load_plugin = load_plugin
 
 
-def dump_config() -> str:
-    """Write Ansible's settings the way `ansible-config dump` prints them.
+def read_config() -> dict[str, Dynamic]:
+    """Read Ansible's settings, which `ansible-config dump` prints.
 
     Returns
     -------
-    str
-        One `name = value` line per setting.
+    dict[str, Dynamic]
+        The value of each setting by its name.
 
     """
     constants: Dynamic = importlib.import_module("ansible.constants")
     config = constants.config
-    lines = []
-    for name in sorted(config.get_configuration_definitions(ignore_private=True)):
-        value, origin = config.get_config_value_and_origin(
-            name, variables=vars(constants)
-        )
-        if origin == "default":
-            value = config.template_default(value, vars(constants))
-        lines.append(f"{name} = {value}\n")
-    return "".join(lines)
+    return {
+        name: config.get_config_value(name, variables=vars(constants))
+        for name in config.get_configuration_definitions(ignore_private=True)
+    }
 
 
 def answer_without_ansible_commands() -> None:
     """Keep ansible-lint from starting a command for what this process knows.
 
-    It runs `ansible-config dump` and `ansible --version` on each start.
+    It runs `ansible-config dump` and `ansible --version` on each start. The settings
+    are passed as values: ansible-compat parses a dump as Python, which prints a
+    warning for some random names of Ansible's temporary directory.
     """
     runtime: Dynamic = importlib.import_module("ansible_compat.runtime")
     load_config = runtime.AnsibleConfig
 
     def ansible_config(**kwargs: Dynamic) -> Dynamic:
-        return load_config(config_dump=dump_config(), **kwargs)
+        return load_config(data=read_config(), **kwargs)
 
     runtime.AnsibleConfig = ansible_config
     version = runtime.Version(import_tool("ansible.release", "__version__"))
@@ -596,6 +611,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         args = args[2:]
     prepare_env(os.environ, collections)
     sys.argv = ["ansible-lint", *args]
+    take_defaults_unparsed()
     entry = import_tool("ansiblelint.__main__", "_run_cli_entrypoint")
     name_modules_like_ansible()
     report_rule_errors()

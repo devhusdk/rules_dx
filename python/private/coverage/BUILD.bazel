@@ -7,11 +7,20 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//python:__subpackages__"])
 
 python_library(
+    name = "dx_script_tests",
+    srcs = ["dx_script_tests.py"],
+    imports = ["."],
+)
+
+python_library(
     name = "sitecustomize",
     srcs = ["sitecustomize.py"],
     imports = ["."],
     visibility = ["//:__subpackages__"],
-    deps = ["@rules_py//py/private/launcher_env"],
+    deps = [
+        ":dx_script_tests",
+        "@rules_py//py/private/launcher_env",
+    ],
 )
 
 real_source_target(
@@ -24,6 +33,7 @@ module_srcs(
     name = "module_srcs",
     srcs = [
         "BUILD.bazel",
+        "dx_script_tests.py",
         "sitecustomize.py",
     ],
 )

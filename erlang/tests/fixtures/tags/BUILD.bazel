@@ -5,10 +5,7 @@ load("@rules_dx//erlang:defs.bzl", "erlang_app")
 
 erlang_app(
     name = "dx_tags_probe",
-    tags = [
-        "manual",
-        "no-lint",
-    ],
+    tags = ["no-lint"],
 )
 
 tag_subject(
@@ -29,8 +26,8 @@ tag_subject(
 starlark_test(
     name = "tags_test",
     expected_observations = """subject //erlang/tests/fixtures/tags:tags_subject
-field dx_tags_probe=manual,no-lint
-field dx_tags_probe_test_app=manual,no-lint
+field dx_tags_probe=no-lint
+field dx_tags_probe_test_app=no-lint
 field dx_tags_probe_test_app_upstream=dx:no-lint,manual
 field dx_tags_probe_test_app_upstream_app_file=dx:no-lint,manual
 field dx_tags_probe_test_app_upstream_beam_files=dx:no-lint,manual

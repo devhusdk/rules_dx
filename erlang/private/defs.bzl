@@ -431,11 +431,10 @@ erlang_release = rule(
 )
 
 def _test_opts(kwargs):
-    """Returns the kwargs of an app for its test variant: manual, and with TEST defined on top of its own erlc_opts."""
-    kwargs = kwargs | {"tags": dx_with_tag(kwargs.get("tags"), "manual")}
-    if kwargs.get("erlc_opts") != None:
-        kwargs["erlc_opts"] = kwargs["erlc_opts"] + ["-DTEST=1"]
-    return kwargs
+    """Returns the kwargs of an app for its test variant, with TEST defined on top of its own erlc_opts."""
+    if kwargs.get("erlc_opts") == None:
+        return kwargs
+    return kwargs | {"erlc_opts": kwargs["erlc_opts"] + ["-DTEST=1"]}
 
 def erlang_app(name, app_name = None, visibility = None, testonly = False, **kwargs):
     """Compiles the application app_name, by default name, from src/ and include/, and writes its .app file. Tests use <name>_test_app, the same app built with TEST defined."""
@@ -549,11 +548,11 @@ def _test(upstream_rule, name, srcs, app, visibility, kwargs, data = []):
     )
 
 def erlang_test(name, *, app, srcs = [], visibility = None, **kwargs):
-    """Runs EUnit on the modules of app and on the test modules in srcs."""
+    """Runs EUnit on the modules of app, which names an erlang_app itself, and on the test modules in srcs."""
     _test(_eunit_test, name, srcs, app, visibility, kwargs)
 
 def erlang_ct_test(name, *, srcs, app, visibility = None, **kwargs):
-    """Runs the one *_SUITE.erl in srcs with Common Test against app. The other srcs are compiled with it."""
+    """Runs the one *_SUITE.erl in srcs with Common Test against app, which names an erlang_app itself. The other srcs are compiled with it."""
     suites = [_module_name(src) for src in srcs if src.endswith("_SUITE.erl")]
     data = native.glob(["test/" + suite + "_data/**/*" for suite in suites], allow_empty = True)
     _test(_ct_test, name, srcs, app, visibility, kwargs | {"ct_run_extra_args": ct_run_args(kwargs.get("ct_run_extra_args", []))}, data)

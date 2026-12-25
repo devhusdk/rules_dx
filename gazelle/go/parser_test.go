@@ -170,21 +170,35 @@ func TestParseFileExcluded(t *testing.T) {
 	}
 }
 
-func TestHasBenchmarks(t *testing.T) {
+func TestParseTests(t *testing.T) {
+	const header = "package p\nimport \"testing\"\n"
+	some, bench := Tests{Any: true}, Tests{Any: true, Benchmarks: true}
 	cases := []struct {
 		src  string
-		want bool
+		want Tests
 	}{
-		{"package p\nimport \"testing\"\nfunc BenchmarkA(b *testing.B) {}\n", true},
-		{"package p\nimport \"testing\"\nfunc Benchmark(b *testing.B) {}\n", true},
-		{"package p\nimport \"testing\"\nfunc BenchmarkA(t *testing.T) {}\n", false},
-		{"package p\nimport \"testing\"\nfunc (x X) BenchmarkA(b *testing.B) {}\n", false},
-		{"package p\nfunc Other() {}\n", false},
+		{"func BenchmarkA(b *testing.B) {}\n", bench},
+		{"func Benchmark(b *testing.B) {}\n", bench},
+		{"func BenchmarkA(t *testing.T) {}\n", Tests{}},
+		{"func (x X) BenchmarkA(b *testing.B) {}\n", Tests{}},
+		{"func TestA(t *testing.T) {}\n", some},
+		{"func TestA(t *T) {}\n", some},
+		{"func Test(t *testing.T) {}\nfunc BenchmarkA(b *testing.B) {}\n", bench},
+		{"func Testify(t *testing.T) {}\n", Tests{}},
+		{"func TestMain(m *testing.M) {}\n", Tests{}},
+		{"func FuzzA(f *testing.F) {}\n", some},
+		{"func ExampleA() {\n\tprintln()\n\t// Output: a\n}\n", some},
+		{"func ExampleA() {\n\tprintln()\n\t// Output:\n}\n", some},
+		{"func ExampleA() {}\n", Tests{}},
+		{"func helper(t *testing.T) {}\n", Tests{}},
 	}
 	for _, c := range cases {
-		if got, err := HasBenchmarks([]byte(c.src)); got != c.want || err != nil {
-			t.Errorf("HasBenchmarks(%q) = %v, %v; want %v", c.src, got, err, c.want)
+		if got, err := ParseTests([]byte(header + c.src)); got != c.want || err != nil {
+			t.Errorf("ParseTests(%q) = %v, %v; want %v", c.src, got, err, c.want)
 		}
+	}
+	if _, err := ParseTests([]byte(header + "func {\n")); err == nil {
+		t.Error("ParseTests accepted a syntax error")
 	}
 }
 

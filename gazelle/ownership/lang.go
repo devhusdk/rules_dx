@@ -91,7 +91,8 @@ var sourceExtensionsJSON []byte
 var sourceExtensions = func() (declared struct {
 	Languages           map[string][]string `json:"languages"`
 	HTMLTemplateEngines []string            `json:"html_template_engines"`
-}) {
+},
+) {
 	if err := json.Unmarshal(sourceExtensionsJSON, &declared); err != nil {
 		panic(err)
 	}

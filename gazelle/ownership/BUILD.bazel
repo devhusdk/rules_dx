@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@gazelle//:def.bzl", "gazelle_generation_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:source_libraries.bzl", "HTML_TEMPLATE_ENGINES", "SOURCE_EXTENSIONS")
 load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
@@ -105,3 +106,12 @@ go_test(
 )
 
 module_srcs(name = "module_srcs")
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = [
+        "testdata/families/nested_workspace/nested/MODULE.bazel",
+        "testdata/families/nested_workspace_listed/nested/MODULE.bazel",
+    ],
+    tags = ["corpus"],
+)

@@ -217,6 +217,10 @@ pub enum ExceptionProblem {
         "uncovered acceptance for {target} matches no uncovered set, hub or file; remove it explicitly"
     )]
     UncoveredObsolete { target: String },
+    #[error(
+        "risk exception set {set:?} is no audited dependency set; use path for an image label pattern or scanner for a scanner's findings"
+    )]
+    UnknownSet { set: String },
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -436,7 +440,8 @@ pub fn validate_uncovered(
         | ExceptionProblem::UncoveredBadPattern { .. }
         | ExceptionProblem::UncoveredExpired { .. }
         | ExceptionProblem::UncoveredInvalidDate { .. }
-        | ExceptionProblem::UncoveredObsolete { .. }) => other,
+        | ExceptionProblem::UncoveredObsolete { .. }
+        | ExceptionProblem::UnknownSet { .. }) => other,
     })
 }
 

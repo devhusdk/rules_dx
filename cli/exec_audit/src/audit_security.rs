@@ -299,6 +299,7 @@ fn check_policy<'input>(
     policy: &'input SecurityPolicy,
     today: &str,
     is_stale: &dyn Fn(&UncoveredAcceptance) -> bool,
+    is_unknown_set: &dyn Fn(&str) -> bool,
 ) -> PolicyChecks<'input> {
     let mut accepted_uncovered: Vec<&UncoveredAcceptance> = Vec::new();
     let mut exception_problems: Vec<DxError> = Vec::new();
@@ -323,7 +324,15 @@ fn check_policy<'input>(
     }
     let mut live_exceptions: Vec<&RiskException> = Vec::new();
     for exception in &policy.exceptions {
-        match exception::validate_exception(exception, today) {
+        let checked = exception::validate_exception(exception, today).and_then(|()| {
+            if let ExceptionTarget::Set(set) = &exception.target
+                && is_unknown_set(set)
+            {
+                return Err(ExceptionProblem::UnknownSet { set: set.clone() });
+            }
+            Ok(())
+        });
+        match checked {
             Ok(()) => live_exceptions.push(exception),
             Err(problem) => exception_problems.push(entry_problem(
                 "security.toml",
@@ -513,15 +522,21 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         .filter(|target| !target.advisory_covered())
         .map(AuditTarget::name)
         .collect();
+    let is_whole = inputs.scopes.iter().any(|scope| scope == DEFAULT_SCOPE);
     let PolicyChecks {
         accepted_uncovered,
         live_exceptions,
         problems: exception_problems,
-    } = check_policy(&policy, today, &|entry| {
-        inputs.scopes.iter().any(|scope| scope == DEFAULT_SCOPE)
-            && !uncovered.iter().any(|name| entry.covers_set(name))
-            && !inputs.uncovered.iter().any(|item| item.is_accepted(entry))
-    });
+    } = check_policy(
+        &policy,
+        today,
+        &|entry| {
+            is_whole
+                && !uncovered.iter().any(|name| entry.covers_set(name))
+                && !inputs.uncovered.iter().any(|item| item.is_accepted(entry))
+        },
+        &|set| is_whole && !sets.iter().any(|target| target.name() == set),
+    );
     let incomplete = joined(&exception_problems).or(secrets_incomplete);
     let ctx = TargetCtx {
         workspace,

@@ -192,6 +192,7 @@ expires = "2027-04-24"
 - An `[[uncovered]]` entry needs `reason`, `expires` and exactly one of `set` and `path`. `set` is a set or hub name. `path` is a file path or a pattern such as `**/testdata/**`. `*` matches within one directory name and `**` matches any number of directories. `{a,b}` matches `a` or `b`.
 - An expired entry fails the run.
 - On `//...`, an `[[uncovered]]` entry that matches no uncovered set, hub or file fails `dx security`. Remove the entry.
+- On `//...`, an `[[exception]]` whose `set` is not the name of an audited set fails `dx security`. Use `path` for image targets and `scanner` for a scanner.
 - An exception that matches no finding in its set fails the run. An exception for an advisory that would not fail still counts as a match.
 - Bad entries print as `<file>:<line>: <entry>: <problem>`.
 

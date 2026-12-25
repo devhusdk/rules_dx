@@ -31,23 +31,24 @@ def _members(family):
     """Lists the members that check the family's sources."""
     return [_own(family)] + _SHARED + ([_BORROWED[family]] if family in _BORROWED else [])
 
-def _runs(member, capability, tool):
-    """Reports whether a shard of the member runs the tool for the capability."""
+def _runs(member, capability, tool, class_id):
+    """Reports whether a shard of the member runs the tool on the class for the capability."""
     shards = member.cfg.shards
-    return any([
+    return class_id in member.cfg.tool_classes.get(tool, [class_id]) and any([
         shards[name]["capability"] == capability and tool in shards[name]["tools"]
         for name in (member.shards if member.shards != None else shards)
     ])
 
 def _uncovered():
-    """Lists each default tool that checks a class of its family and that no member of the family runs."""
+    """Lists each default tool and class of its family that no member of the family runs it on."""
     return [
-        ":".join([family, capability, tool])
+        ":".join([family, capability, tool, class_id])
         for family, defaults in CURATED_DEFAULTS.items()
         for capability, tools in defaults.items()
         for tool in tools
-        if any([REAL_CLASS_TO_FAMILY[class_id] == family for class_id in REAL_ADAPTERS[tool].get(capability, [])]) and
-           not any([_runs(member, capability, tool) for member in _members(family)])
+        for class_id in REAL_ADAPTERS[tool].get(capability, [])
+        if REAL_CLASS_TO_FAMILY[class_id] == family and
+           not any([_runs(member, capability, tool, class_id) for member in _members(family)])
     ]
 
 def member_coverage_unit_tests(name):

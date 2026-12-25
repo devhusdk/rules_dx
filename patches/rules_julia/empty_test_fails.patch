@@ -98,7 +98,7 @@ Why: a julia_test that loads Test and makes no test result passes
      # Set up ARGS for the main script
      empty!(ARGS)
      append!(ARGS, extra_args)
-@@ -287,12 +289,67 @@
+@@ -287,12 +289,100 @@
          push!(collect.overwritten, method)
  end
  
@@ -115,24 +115,42 @@ Why: a julia_test that loads Test and makes no test result passes
 +
 +# `Test` records nothing for a `@test` outside a test set, and a test set of
 +# another type keeps its results to itself. Every result that is not a failure is
-+# made by one of these two constructors. The methods are narrower than the ones
-+# they call, so they overwrite nothing and no stack trace has a frame of them.
++# made by one of these constructors, or read from the process that made it. The
++# methods are narrower than the ones they call, so they overwrite nothing and no
++# stack trace has a frame of them.
 +function watch_test_results(id::Base.PkgId)
 +    id == TEST || return
 +    TEST_LOADED[] = true
++    for Source in (Nothing, LineNumberNode)
++        Core.eval(
++            Base.loaded_modules[id],
++            quote
++                function Pass(
++                    test_type::Symbol,
++                    @nospecialize(orig_expr),
++                    @nospecialize(data),
++                    @nospecialize(value),
++                    source::$Source,
++                    message_only::Bool,
++                )
++                    $HAS_TEST_RESULT[] = true
++                    return invoke(
++                        Pass,
++                        Tuple{Symbol,Any,Any,Any,Union{Nothing,LineNumberNode},Bool},
++                        test_type,
++                        orig_expr,
++                        data,
++                        value,
++                        source,
++                        message_only,
++                    )
++                end
++            end,
++        )
++    end
 +    Core.eval(
 +        Base.loaded_modules[id],
 +        quote
-+            function Pass(
-+                test_type::Symbol,
-+                @nospecialize(orig_expr),
-+                @nospecialize(data),
-+                @nospecialize(value),
-+                source::LineNumberNode,
-+            )
-+                $HAS_TEST_RESULT[] = true
-+                return Pass(test_type, orig_expr, data, value, source, false)
-+            end
 +            function Broken(
 +                test_type::Symbol,
 +                @nospecialize(
@@ -141,6 +159,21 @@ Why: a julia_test that loads Test and makes no test result passes
 +            )
 +                $HAS_TEST_RESULT[] = true
 +                return invoke(Broken, Tuple{Symbol,Any}, test_type, orig_expr)
++            end
++            function Serialization.deserialize(
++                s::Serialization.AbstractSerializer,
++                type::Union{Type{Pass},Type{Broken},Type{DefaultTestSet}},
++            )
++                result = invoke(
++                    Serialization.deserialize,
++                    Tuple{Serialization.AbstractSerializer,DataType},
++                    s,
++                    type,
++                )
++                if !(result isa DefaultTestSet) || result.n_passed > 0
++                    $HAS_TEST_RESULT[] = true
++                end
++                return result
 +            end
 +        end,
 +    )

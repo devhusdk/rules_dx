@@ -76,8 +76,10 @@ Perl has no type checker in dx, so the Perl rules tag every target
 ## Tests
 
 A `perl_test` that loads `Test::More` or another Test2 framework fails when
-it registers no test. A `skip_all` plan passes. A script that loads no
-framework is one test: its exit code.
+it registers no test. This also happens when only a dependency loads the
+framework, or when all tests run in another program that the script starts.
+Register one test in the script to fix it. A `skip_all` plan passes. A script
+that loads no framework is one test: its exit code.
 
 ## Coverage
 

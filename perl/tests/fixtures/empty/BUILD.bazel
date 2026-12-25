@@ -7,6 +7,12 @@ package(
 )
 
 perl_test(
+    name = "forked_test",
+    size = "small",
+    srcs = ["t/forked.t"],
+)
+
+perl_test(
     name = "script_test",
     size = "small",
     srcs = ["t/script.t"],

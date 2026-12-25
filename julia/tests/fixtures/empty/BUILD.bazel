@@ -27,6 +27,18 @@ julia_test(
     srcs = ["skipped_test.jl"],
 )
 
+julia_test(
+    name = "throws_test",
+    size = "small",
+    srcs = ["throws_test.jl"],
+)
+
+julia_test(
+    name = "worker_test",
+    size = "small",
+    srcs = ["worker_test.jl"],
+)
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,

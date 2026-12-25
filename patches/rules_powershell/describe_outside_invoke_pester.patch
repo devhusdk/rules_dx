@@ -21,7 +21,7 @@ diff --git a/powershell/private/process_wrapper.ps1 b/powershell/private/process
  
      # Each import is `<parent>/<ModuleName>/<ModuleName>.psm1`; `<parent>` is what
      # belongs on PSModulePath. Preserve order and avoid duplicates.
-@@ -158,6 +162,45 @@ function Initialize-RulesPowerShellEnvironment {
+@@ -158,6 +162,39 @@ function Initialize-RulesPowerShellEnvironment {
      return $mainPath
  }
  
@@ -46,22 +46,16 @@ diff --git a/powershell/private/process_wrapper.ps1 b/powershell/private/process
 +    $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$null)
 +    $runsPester = $ast.Find({
 +            param($node)
-+            $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Invoke-Pester'
++            $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -match '^(Pester\\)?Invoke-Pester$'
 +        }, $true)
 +    if ($runsPester) {
 +        return
 +    }
 +
-+    foreach ($statement in $ast.EndBlock.Statements) {
-+        if ($statement -isnot [System.Management.Automation.Language.PipelineAst]) {
-+            continue
-+        }
-+        $command = $statement.PipelineElements[0]
-+        if ($command -is [System.Management.Automation.Language.CommandAst] -and
-+            $command.GetCommandName() -in @('Describe', 'Context')) {
-+            return $command
-+        }
-+    }
++    return $ast.Find({
++            param($node)
++            $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -match '^(Pester\\)?(Describe|Context)$'
++        }, $false)
 +}
 +
  $RulesPowerShellMain = Initialize-RulesPowerShellEnvironment

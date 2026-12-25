@@ -92,12 +92,20 @@ def _ruby_test_coverage(ctx, upstream):
         runfiles = ctx.runfiles(files = gems + [mapper]),
     )
 
+def _ruby_test_validate(ctx):
+    """Rejects an RSpec file as inferred main: Ruby alone loads it, runs no example and exits 0."""
+    specs = [f.basename for f in ctx.files.inferred_main if f.basename.endswith("_spec.rb")]
+    if specs:
+        source = ctx.attr.inferred_main.label.name
+        fail("{}: runs {} without RSpec; set srcs = [\"{}\"], main = \"@gems//bin:rspec\" and args = [\"$(rootpath {})\"], or set main to the file that runs the tests.".format(ctx.label, specs[0], source, source))
+
 _ruby_forward_test = dx_executable_forward_rule(
     _RUBY,
     "test",
     dx_forward_spec(
         upstream_providers = [[RubyFilesInfo]],
         extra_attrs = dx_lcov_merger_attr() | {
+            "inferred_main": attr.label(allow_files = True, doc = "The file run when main is unset; a *_spec.rb is refused."),
             "_ruby_coverage_gems": attr.label(default = Label("//ruby/private/coverage:gems")),
             "_ruby_coverage_paths": attr.label(default = Label("//ruby/private:rules_dx_coverage_paths.rb"), allow_single_file = True),
             "_ruby_strict_warnings": attr.label(default = Label("//ruby/private:rules_dx_strict_warnings.rb"), allow_single_file = True),
@@ -107,6 +115,7 @@ _ruby_forward_test = dx_executable_forward_rule(
         coverage_providers = _ruby_test_coverage,
         coverage_runfiles = _ruby_test_strict_runfiles,
         extra_providers = _ruby_test_strict_environment,
+        validate = _ruby_test_validate,
     ),
 )
 
@@ -119,22 +128,11 @@ def ruby_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     main = dx_infer_main("ruby_binary", name, main, srcs, dx_main_candidates(name, ".rb"))
     dx_wrap_binary(name, _rb_binary, _ruby_binary_forward, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
-def ruby_spec_rejection(target, main, srcs):
-    """Returns why a ruby_test of an RSpec file cannot run without main, or None: Ruby alone loads such a file and runs no example."""
-    if main != None or type(srcs) != "list":
-        return None
-    specs = [src for src in srcs if type(src) == "string" and src.endswith("_spec.rb")]
-    if not specs:
-        return None
-    return "ruby_test {} runs {} without RSpec; set main = \"@gems//bin:rspec\" and args = [\"$(rootpath {})\"], or set main to the file that runs the tests.".format(target, specs[0], specs[0])
-
 def ruby_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Minimal wrapper over rb_test. main is name.rb, else the single src; set it to the RSpec bin for a *_spec.rb. It is linted unless it is an external label."""
-    rejection = ruby_spec_rejection("//{}:{}".format(native.package_name(), name), main, srcs)
-    if rejection:
-        fail(rejection)
-    main = dx_infer_main("ruby_test", name, main, srcs, dx_main_candidates(name, ".rb"))
-    dx_wrap_test(name, _rb_test, _ruby_forward_test, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    inferred = dx_infer_main("ruby_test", name, main, srcs, dx_main_candidates(name, ".rb"))
+    forward = {"inferred_main": inferred} if main == None else None
+    dx_wrap_test(name, _rb_test, _ruby_forward_test, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = inferred), extra_forward_kwargs = forward, quality_srcs = dx_entry_quality_srcs(inferred, srcs), **kwargs)
 
 _RUBY_BENCH_IPS = Label("@%s//:%s/lib/%s" % (RUBY_BENCH_REPOSITORY, gem_dir(RUBY_BENCH_GEMS[0]), RUBY_BENCH_GEMS[0].entry))
 

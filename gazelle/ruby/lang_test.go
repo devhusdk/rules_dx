@@ -95,6 +95,28 @@ func TestGenerateSpecRunner(t *testing.T) {
 	}
 }
 
+func TestGenerateDeletedSpec(t *testing.T) {
+	const spec = "ruby_test(\n    name = \"demo_spec\",\n    size = \"small\",\n    srcs = [\"demo_spec.rb\"],\n    args = [\"$(rootpath demo_spec.rb)\"],\n    main = \"@gems//bin:rspec\",\n    deps = [\"@gems\"],\n)\n"
+	content := map[string]string{"demo_spec.rb": "RSpec.describe 1\n"}
+	for _, tc := range []struct {
+		name, build string
+		write, want map[string]string
+	}{
+		{"deleted", spec, nil, map[string]string{"demo_spec": ""}},
+		{"renamed", spec, map[string]string{"other_spec.rb": content["demo_spec.rb"]}, map[string]string{"demo_spec": "", "other_spec": TestKind, "other_spec.srcs": `["other_spec.rb"]`}},
+		{"edited", strings.Replace(spec, "small", "large", 1), nil, map[string]string{"demo_spec": TestKind}},
+		{"runner without sources", spec + "\nruby_test(\n    name = \"all\",\n    main = \"@gems//bin:rspec\",\n)\n", nil, map[string]string{"demo_spec": "", "all": TestKind}},
+		{"runner of this repository", strings.Replace(spec, "@gems//bin:rspec", "@demo_repo//tools:rspec.rb", 1), nil, map[string]string{"demo_spec": TestKind}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, NewLanguage, tc.build,
+				fixture.Step{Write: content, Want: map[string]string{"demo_spec": TestKind}},
+				fixture.Step{Write: tc.write, Remove: []string{"demo_spec.rb"}, Want: tc.want},
+			)
+		})
+	}
+}
+
 func TestGenerateMixedPackagesSucceed(t *testing.T) {
 	regular := []string{"a.rb", "b.rb"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{

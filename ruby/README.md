@@ -46,8 +46,9 @@ Update commands:
 A `ruby_test` or `ruby_binary` runs `main`. Leave it out when the file is
 `<name>.rb` or the only one in `srcs`.
 
-RSpec files need the RSpec bin, so a `*_spec.rb` source without `main` is an
-error. Set `main` to the bin and pass the spec path in `args`:
+RSpec files need the RSpec bin, so a `ruby_test` that would run a `*_spec.rb`
+because `main` is unset is an error. Set `main` to the bin and pass the spec
+path in `args`:
 
 ```python
 load("@rules_dx//ruby:defs.bzl", "ruby_test")

@@ -272,13 +272,17 @@ mod tests {
         assert!(short == long, "package images differ");
     }
 
-    fn assert_independent_of_addresses(package: &str, up: &str, down: &str) {
+    fn assert_independent_of_addresses(package: &str, one: &str, other: &str) {
         let scratch = dx_test_scratch::tempdir("package_image");
-        let (many, ascending) = package_image(scratch.path(), package, "4M", up);
-        let (few, mixed) = package_image(scratch.path(), package, "4M", down);
-        assert!(many > few, "neighbours in address order: {many} and {few}");
-        assert!(!ascending.is_empty(), "no package image written");
-        assert!(ascending == mixed, "package images differ");
+        let (one_order, one_image) = package_image(scratch.path(), package, "4M", one);
+        let (other_order, other_image) = package_image(scratch.path(), package, "4M", other);
+        let moved = (one_order ^ other_order).count_ones();
+        assert!(
+            moved >= 16,
+            "only {moved} of 63 neighbours swap their order"
+        );
+        assert!(!one_image.is_empty(), "no package image written");
+        assert!(one_image == other_image, "package images differ");
     }
 
     #[test]
@@ -294,6 +298,11 @@ mod tests {
     #[test]
     fn package_images_do_not_depend_on_addresses_of_cloned_functions() {
         assert_independent_of_addresses("Cloned", "-90000", "1");
+    }
+
+    #[test]
+    fn package_images_do_not_depend_on_addresses_of_basic_blocks() {
+        assert_independent_of_addresses("Ended", "-90000", "1");
     }
 
     #[test]

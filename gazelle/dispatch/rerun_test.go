@@ -83,7 +83,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 					Want:  files{"by_hand.compile_data": `["t.txt"]`},
 				},
 				{
-					Replace: "rust_library(", New: "rust_test(\n    name = \"demo_test\",\n    compile_data = [\"t.txt\"],\n    crate = \":demo\",\n)\n\nrust_library(",
+					Replace: "rust_library(", New: "rust_test(\n    name = \"demo_test\",\n    size = \"small\",\n    compile_data = [\"t.txt\"],\n    crate = \":demo\",\n)\n\nrust_library(",
 					Write: files{"src/lib.rs": "pub fn f() {}\n"},
 					Want:  files{"by_hand": "rust_test", "demo": "rust_library", "demo_test.compile_data": `["t.txt"]`},
 				},
@@ -183,6 +183,32 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 				},
 				{Remove: []string{"src/demo.app.src"}, Want: files{"demo": "erlang_app", "demo_test": "erlang_test"}},
 				{Remove: []string{"src/demo.erl"}, Want: files{"demo": "", "demo_test": ""}},
+			},
+		},
+		{
+			name: "a test that writes the default size goes with its app", lang: "erlang",
+			build: "erlang_app(\n    name = \"demo\",\n    srcs = [\"src/demo.erl\"],\n)\n\nerlang_test(\n    name = \"demo_test\",\n    size = \"small\",\n    srcs = [\"test/demo_tests.erl\"],\n    app = \":demo\",\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n", "test/demo_tests.erl": "-module(demo_tests).\n"},
+					Want:  files{"demo": "erlang_app", "demo_test.size": `"small"`},
+				},
+				{Remove: []string{"src/demo.app.src", "src/demo.erl"}, Want: files{"demo": "", "demo_test": ""}},
+			},
+		},
+		{
+			name: "a unit test goes with its last test function", lang: "rust",
+			steps: []fixture.Step{
+				{Write: files{"src/lib.rs": "pub fn f() {}\n" + check}, Want: files{"demo_test": "rust_test", "demo_test.size": ""}},
+				{Write: files{"src/lib.rs": "pub fn f() {}\n"}, Want: files{"demo": "rust_library", "demo_test": ""}},
+			},
+		},
+		{
+			name: "a unit test that writes the default size goes with its last test function", lang: "rust",
+			build: "rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n)\n\nrust_test(\n    name = \"demo_test\",\n    size = \"small\",\n    crate = \":demo\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"src/lib.rs": "pub fn f() {}\n" + check}, Want: files{"demo_test.size": `"small"`}},
+				{Write: files{"src/lib.rs": "pub fn f() {}\n"}, Want: files{"demo": "rust_library", "demo_test": ""}},
 			},
 		},
 		{
@@ -917,7 +943,8 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 
 func TestDeletedSources(t *testing.T) {
 	for _, tc := range []struct{ lang, name, kind, attrs, changed string }{
-		{"cc", "gone_test", "cc_test", `srcs = ["gone_test.cc"]`, `srcs = ["gone_test.cc"], size = "small"`},
+		{"cc", "gone_test", "cc_test", `srcs = ["gone_test.cc"], size = "small"`, `srcs = ["gone_test.cc"], size = "large"`},
+		{"cc", "gone_test", "cc_test", `srcs = ["gone_test.cc"]`, `srcs = ["gone_test.cc"], tags = ["manual"]`},
 		{"cc", "demo", "cc_library", `srcs = ["gone.cc"]`, `srcs = ["gone.cc", "//x:other.c"]`},
 		{"cc", "demo", "cc_library", `hdrs = ["gone.h"]`, `hdrs = ["gone.h"], defines = ["X"]`},
 		{"cc", "demo", "cc_library", `srcs = ["gone.cc"], testonly = True`, `srcs = ["gone.cc"], testonly = False`},
@@ -931,13 +958,17 @@ func TestDeletedSources(t *testing.T) {
 		{"typescript", "gone", "typescript_library", `declaration_srcs = ["gone.d.ts"]`, `declaration_srcs = ["gone.d.ts"], tags = ["manual"]`},
 		{"javascript", "gone_test", "javascript_test", `srcs = ["gone.test.js"], node_modules = "//:node_modules", package_json = "//:package_json"`, `srcs = ["gone.test.js"], node_modules = "//web:node_modules", package_json = "//:package_json"`},
 		{"ocaml", "gone", "ocaml_module", `src = "gone.ml", sig = "gone.mli"`, `src = "gone.ml", opts = ["-w"]`},
-		{"ocaml", "gone_test", "ocaml_test", `main = "gone_test.ml"`, `main = "gone_test.ml", size = "large"`},
+		{"ocaml", "gone_test", "ocaml_test", `main = "gone_test.ml", size = "small"`, `main = "gone_test.ml", size = "large"`},
+		{"ocaml", "gone_test", "ocaml_test", `main = "gone_test.ml"`, `main = "gone_test.ml", tags = ["manual"]`},
 		{"python", "gone", "python_library", `srcs = ["gone.py"], imports = [".."]`, `srcs = ["gone.py"], imports = [".."], data = ["a.txt"]`},
-		{"julia", "gone_test", "julia_test", `srcs = ["test/gone_test.jl"]`, `srcs = ["test/gone_test.jl"], size = "large"`},
+		{"julia", "gone_test", "julia_test", `srcs = ["test/gone_test.jl"], size = "small"`, `srcs = ["test/gone_test.jl"], size = "large"`},
+		{"julia", "gone_test", "julia_test", `srcs = ["test/gone_test.jl"]`, `srcs = ["test/gone_test.jl"], tags = ["manual"]`},
 		{"python", "ruff_config", "dx_tool_config", `src = "ruff.toml", tool = "ruff", visibility = ["//pkg/demo:__subpackages__"]`, `src = "ruff.toml", tool = "ruff", visibility = ["//other:__pkg__"]`},
 		{"protobuf", "demo_proto", "proto_library", `srcs = ["gone.proto"], option_deps = ["//options:options_proto"]`, `srcs = ["gone.proto"], option_deps = ["//options:options_proto"], tags = ["manual"]`},
 		{"cc", "demo", "cc_library", `srcs = ["gone.cc"], alwayslink = True, target_compatible_with = ["@platforms//os:android"]`, `srcs = ["gone.cc"], alwayslink = True`},
-		{"rust", "demo_build_script", "rust_build_script", `srcs = ["build.rs"], edition = "2021", pkg_name = "demo", use_cc_toolchain = 1, use_default_shell_env = 0, version = "0.1.0"`, `srcs = ["build.rs"], crate_features = ["x"], edition = "2021", pkg_name = "demo"`},
+		{"rust", "demo_build_script", "rust_build_script", `srcs = ["build.rs"], crate_features = [], crate_name = "demo_build_script", crate_root = "build.rs", edition = "2021", emit_warnings = True, pkg_name = "demo", use_cc_toolchain = 1, use_default_shell_env = 0, version = "0.1.0"`, `srcs = ["build.rs"], crate_features = ["x"], crate_name = "demo_build_script", crate_root = "build.rs", edition = "2021", pkg_name = "demo"`},
+		{"rust", "plain", "rust_test", `srcs = ["tests/plain.rs"], crate_root = "tests/plain.rs", edition = "2021", size = "small", use_libtest_harness = False`, `srcs = ["tests/plain.rs"], crate_root = "tests/plain.rs", rustc_flags = ["-g"], use_libtest_harness = False`},
+		{"rust", "demo_build_script", "rust_build_script", `srcs = ["build.rs"], edition = "2021", pkg_name = "demo", use_cc_toolchain = 1, use_default_shell_env = 0, version = "0.1.0"`, `srcs = ["build.rs"], edition = "2021", emit_warnings = False, pkg_name = "demo"`},
 		{"rust", "plain", "rust_test", `srcs = ["tests/plain.rs"], edition = "2021", use_libtest_harness = False`, `srcs = ["tests/plain.rs"], rustc_flags = ["-g"], use_libtest_harness = False`},
 		{"elixir", "demo", "elixir_app", `srcs = ["lib/gone.ex"], app_version = "1"`, `srcs = ["lib/gone.ex"], priv = ["a.txt"]`},
 	} {

@@ -1728,7 +1728,7 @@ func couldHaveGenerated(args language.GenerateArgs, edition string, r *rule.Rule
 	info := rustKinds[r.Kind()]
 	return !slices.ContainsFunc(attrs, func(attr string) bool {
 		managed := attr == "name" || attr == compileDataAttr || info.MergeableAttrs[attr] || info.ResolveAttrs[attr]
-		return !managed && !sameValue(fresh.Attr(attr), r.Attr(attr)) && !copied(attr)
+		return !managed && !common.OmittedDefault(r, attr) && !sameValue(fresh.Attr(attr), r.Attr(attr)) && !copied(attr)
 	})
 }
 

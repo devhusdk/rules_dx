@@ -772,9 +772,15 @@ rust_test(name = "b", srcs = ["tests/it.rs"], crate_root = "tests/it.rs")`, nil}
 		{"two libraries with other names", untested, `rust_library(name = "a", srcs = ["src/lib.rs"], crate_root = "src/lib.rs")
 rust_library(name = "b", srcs = ["src/lib.rs"], crate_root = "src/lib.rs")`, nil},
 		{"unit test with its own visibility", library, lib + unit + `rust_test(name = "extra", crate = ":demo", visibility = ["//visibility:private"])`, nil},
-		{"unit test with the default size written out", library, lib + unit + `rust_test(name = "extra", size = "small", crate = ":demo")`, nil},
+		{"unit test with the default size written out", library, lib + unit + `rust_test(name = "extra", size = "small", crate = ":demo")`, []string{"extra"}},
+		{"unit test that keeps the default size", library, lib + unit + `rust_test(
+    name = "extra",
+    size = "small",  # keep
+    crate = ":demo",
+)`, nil},
 		{"unit test with its own size", library, lib + unit + `rust_test(name = "extra", size = "large", crate = ":demo")`, nil},
 		{"unit test of a crate without tests", untested, lib + unit, []string{"demo_test"}},
+		{"unit test with the default size of a crate without tests", untested, lib + `rust_test(name = "demo_test", size = "small", crate = ":demo")`, []string{"demo_test"}},
 		{"self-contained unit test that copies its crate", untested, lib + `rust_test(name = "demo_test", srcs = ["src/lib.rs"], coverage_lib = ":demo", crate_features = ["std"], crate_name = "demo", crate_root = "src/lib.rs")`, []string{"demo_test"}},
 		{"self-contained unit test with its own features", untested, lib + `rust_test(name = "extra", srcs = ["src/lib.rs"], crate_features = ["x"], crate_name = "demo", crate_root = "src/lib.rs")`, nil},
 		{"library with features", untested, lib + `rust_library(name = "extra", srcs = ["src/lib.rs"], crate_features = ["x"], crate_root = "src/lib.rs")`, nil},
@@ -792,6 +798,7 @@ rust_test(name = "extra_test", crate = ":extra")`, nil},
 		{"binary with link flags", binary, `rust_binary(name = "demo", srcs = ["src/main.rs"], crate_root = "src/main.rs")
 rust_binary(name = "extra", srcs = ["src/main.rs"], crate_root = "src/main.rs", linker_script = "link.ld")`, nil},
 		{"build script with features", script, lib + generatedScript + `rust_build_script(name = "extra", srcs = ["build.rs"], crate_features = ["x"], crate_root = "build.rs", pkg_name = "demo")`, nil},
+		{"copy of the build script with its defaults written out", script, lib + generatedScript + `rust_build_script(name = "extra", srcs = ["build.rs"], crate_features = [], crate_name = "extra", crate_root = "build.rs", edition = "2021", emit_warnings = True, pkg_name = "demo", use_cc_toolchain = 1, use_default_shell_env = 0, version = "0.1.0")`, []string{"extra"}},
 		{"copy of the build script", script, lib + generatedScript + strings.Replace(generatedScript, "demo_build_script", "extra", 1), []string{"extra"}},
 		{"binary without its source", library, lib + unit + `rust_binary(name = "gone", srcs = ["src/gone.rs"], crate_root = "src/gone.rs", edition = "2018")
 rust_test(name = "gone_test", crate = ":gone")`, []string{"gone", "gone_test"}},

@@ -1,0 +1,53 @@
+Upstream: held (JuliaLang/julia)
+Why: Three maps keyed by address decide the layout of an image: the array allocas of a function pick the slots of its GC frame, the globals and external functions of a module get their numbers, and the compiled code instances are listed in the order the image stores them. The kernel, the filesystem of the sysimage and the heap move those addresses, so equal input gave other bytes. The allocas and code instances keep their insertion order and the globals are numbered by name.
+--- a/src/aotcompile.cpp
++++ b/src/aotcompile.cpp
+@@ -73,7 +73,8 @@
+     orc::ThreadSafeModule M;
+     SmallVector<GlobalValue*, 0> jl_sysimg_fvars;
+     SmallVector<GlobalValue*, 0> jl_sysimg_gvars;
+-    std::map<jl_code_instance_t*, std::tuple<uint32_t, uint32_t>> jl_fvar_map;
++    // Iterated to list the code instances an image keeps, so its order must not depend on addresses.
++    MapVector<jl_code_instance_t*, std::tuple<uint32_t, uint32_t>> jl_fvar_map;
+     SmallVector<void*, 0> jl_value_to_llvm;
+     SmallVector<jl_code_instance_t*, 0> jl_external_to_llvm;
+ } jl_native_code_desc_t;
+@@ -883,8 +884,16 @@
+     StringSet<> gvars_names;
+     DenseSet<GlobalValue *> gvars_set;
+ 
++    // Both maps are ordered by address, which changes from run to run: number the
++    // globals by their unique names instead, so that equal input gives equal output.
++    auto sorted_by_name = [](const auto &map) {
++        SmallVector<std::pair<typename std::decay_t<decltype(map)>::key_type, GlobalVariable*>, 0> sorted(map.begin(), map.end());
++        llvm::sort(sorted, [](const auto &a, const auto &b) { return a.second->getName() < b.second->getName(); });
++        return sorted;
++    };
++
+     size_t idx = 0;
+-    for (auto &global : params.global_targets) {
++    for (auto &global : sorted_by_name(params.global_targets)) {
+         gvars[idx] = global.second->getName().str();
+         assert(gvars_set.insert(global.second).second && "Duplicate gvar in params!");
+         assert(gvars_names.insert(gvars[idx]).second && "Duplicate gvar name in params!");
+@@ -896,7 +905,7 @@
+     size_t offset = gvars.size();
+     data->jl_external_to_llvm.resize(params.external_fns.size());
+ 
+-    for (auto &extern_fn : params.external_fns) {
++    for (auto &extern_fn : sorted_by_name(params.external_fns)) {
+         jl_code_instance_t *this_code = std::get<0>(extern_fn.first);
+         bool specsig = std::get<1>(extern_fn.first);
+         assert(specsig && "Error external_fns doesn't handle non-specsig yet");
+--- a/src/llvm-gc-interface-passes.h
++++ b/src/llvm-gc-interface-passes.h
+@@ -313,7 +313,8 @@
+     SmallVector<SmallVector<int, 0>> CalleeRoots;
+     // We don't bother doing liveness on Allocas that were not mem2reg'ed.
+     // they just get directly sunk into the root array.
+-    DenseMap<AllocaInst *, unsigned> ArrayAllocas;
++    // Iterated to assign frame slots, so its order must not depend on addresses.
++    MapVector<AllocaInst *, unsigned> ArrayAllocas;
+     DenseMap<AllocaInst *, AllocaInst *> ShadowAllocas;
+     SmallVector<std::pair<StoreInst *, unsigned>, 0> TrackedStores;
+     State(Function &F) : F(&F), DT(nullptr), MaxPtrNumber(-1), MaxSafepointNumber(-1) {}

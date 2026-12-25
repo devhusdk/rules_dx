@@ -49,6 +49,51 @@ const PACKAGES = Dict(
     end
     end
     """,
+    "Placed" => """
+    module Placed
+    const PLACED = Vector{Any}(undef, 64)
+    let first = parse(Int, ENV["DX_TICKS"])
+        foreach(i -> PLACED[abs(i)] = Ref(abs(i)), first:first+63)
+    end
+    println(count(i -> pointer_from_objref(PLACED[i]) < pointer_from_objref(PLACED[i+1]), 1:63))
+
+    @noinline pair(i) = (Ref(i), Ref(-i), i)
+    @noinline total(pairs...) = sum(p -> p[1][] + p[2][] + p[3], pairs)
+    @eval function kept()
+        \$((:(\$(Symbol(:p, i)) = pair(\$i)) for i in 1:16)...)
+        a = total(\$((Symbol(:p, i) for i in 1:16)...))
+        b = total(\$((Symbol(:p, i) for i in 16:-1:1)...))
+        return a + b
+    end
+    @eval globals() = \$(Expr(:call, +, (:(\$(QuoteNode(object))[]) for object in PLACED)...))
+    precompile(kept, ())
+    precompile(globals, ())
+    empty!(PLACED)
+    end
+    """,
+    "Listed" => """
+    module Listed
+    mutable struct Filler
+        words::NTuple{sizeof(Core.CodeInstance) ÷ sizeof(Int),Int}
+        Filler() = new()
+    end
+    const FILLERS = Ref{Any}(Any[Filler() for _ in 1:20_000])
+    foreach(i -> FILLERS[][i] = nothing, 1:50:20_000)
+    foreach(_ -> GC.gc(), 1:parse(Int, ENV["DX_TICKS"]))
+    let holes = [UInt(pointer_from_objref(Filler())) for _ in 1:64]
+        println(count(i -> holes[i] < holes[i+1], 1:63))
+    end
+
+    for i in 1:32
+        item = Symbol(:Item, i)
+        @eval struct \$item
+            value::Int
+        end
+        @eval precompile(push!, (Vector{\$item}, \$item))
+    end
+    FILLERS[] = nothing
+    end
+    """,
 )
 
 root, package, increment = ARGS

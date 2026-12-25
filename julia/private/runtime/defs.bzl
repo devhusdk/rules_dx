@@ -15,8 +15,6 @@ _JULIA_TOOLCHAIN = str(Label("//julia:toolchain_type"))
 _VERSION_SETTING = str(Label("//julia/private/runtime:version"))
 _STOCK_SETTING = str(Label("//julia/private/runtime:stock"))
 
-_LIBRARY = "libjulia-internal.so." + JULIA_RUNTIME_VERSION
-
 _COPIED_TREES = [
     "share/julia/Compiler",
     "share/julia/base",
@@ -24,16 +22,18 @@ _COPIED_TREES = [
     "share/julia/terminfo",
 ]
 
+_PREBUILT_LIBRARIES = ["julia_codegen", "julia_internal"]
+
 def source_exec_compatible_with(downloaded, source_constraints):
-    """Returns the exec constraints of the source toolchain: none when @dx_prebuilt downloads julia_internal for linux_x86_64, else source_constraints."""
-    if "linux_x86_64" in downloaded.get("julia_internal", []):
+    """Returns the exec constraints of the source toolchain: none when @dx_prebuilt downloads both libraries for linux_x86_64, else source_constraints."""
+    if all(["linux_x86_64" in downloaded.get(name, []) for name in _PREBUILT_LIBRARIES]):
         return []
     return source_constraints
 
 SOURCE_EXEC_COMPATIBLE_WITH = source_exec_compatible_with(DOWNLOADED, ["@platforms//os:linux"])
 
 def julia_source_toolchain_target(name):
-    """Declares the toolchain that runs every Julia action and binary on Linux x86_64 on the source-built libjulia-internal."""
+    """Declares the toolchain that runs every Julia action and binary on Linux x86_64 on the source-built libjulia-internal and libjulia-codegen."""
     native.toolchain(
         name = name,
         exec_compatible_with = SOURCE_EXEC_COMPATIBLE_WITH,
@@ -104,7 +104,7 @@ def _julia_shipped_libs_impl(ctx):
     libraries = [found[name] for name in ctx.attr.libraries]
     linker_input = cc_common.create_linker_input(
         owner = ctx.label,
-        user_link_flags = [f.path for f in libraries],
+        user_link_flags = ["-Wl,--push-state,--no-as-needed"] + [f.path for f in libraries] + ["-Wl,--pop-state"],
         additional_inputs = depset(libraries),
     )
     return [CcInfo(linking_context = cc_common.create_linking_context(
@@ -113,7 +113,7 @@ def _julia_shipped_libs_impl(ctx):
 
 julia_shipped_libs = rule(
     implementation = _julia_shipped_libs_impl,
-    doc = "Links against shared libraries of the runtime's Julia toolchain, found by file name, by path rather than as dynamic libraries, so the link adds no runpath into this build's output tree.",
+    doc = "Links against shared libraries of the runtime's Julia toolchain, found by file name, by path rather than as dynamic libraries, so the link adds no runpath into this build's output tree, and needs each of them whether used or not.",
     cfg = _runtime_version,
     attrs = {
         "libraries": attr.string_list(doc = "File names of the shared libraries.", mandatory = True),
@@ -123,13 +123,19 @@ julia_shipped_libs = rule(
 
 def _julia_source_toolchain_impl(ctx):
     stock = ctx.toolchains[_JULIA_TOOLCHAIN]
-    built = [f for f in ctx.files.library if f.basename == _LIBRARY] or ctx.files.library
-    if len(built) != 1:
-        fail("{} holds no {} and is not one file".format(ctx.attr.library.label, _LIBRARY))
     root = stock.julia.dirname.rpartition("/")[0] + "/"
-    alias_dir = "lib/julia/"
-    internal = alias_dir + _LIBRARY
-    aliases = [alias_dir + "libjulia-internal.so", internal.rpartition(".")[0]]
+    built = {}
+    aliases = {}
+    for stem, target in ctx.attr.libraries.items():
+        name = "{}.so.{}".format(stem, JULIA_RUNTIME_VERSION)
+        files = target[DefaultInfo].files.to_list()
+        found = [f for f in files if f.basename == name] or files
+        if len(found) != 1:
+            fail("{} holds no {} and is not one file".format(target.label, name))
+        library = "lib/julia/" + name
+        built[library] = found[0]
+        aliases["lib/julia/{}.so".format(stem)] = library
+        aliases[library.rpartition(".")[0]] = library
     tree = {}
     links = []
     for f in stock.all_files.to_list():
@@ -145,18 +151,19 @@ def _julia_source_toolchain_impl(ctx):
         out = ctx.actions.declare_file(ctx.label.name + "/" + rel)
         tree[rel] = out
 
-        if rel == internal:
-            coreutils_copy(ctx, built[0], out, "JuliaRuntimeCopy")
+        if rel in built:
+            coreutils_copy(ctx, built[rel], out, "JuliaRuntimeCopy")
         elif rel.startswith("bin/") or rel.startswith("lib/libjulia.so"):
             coreutils_copy(ctx, f, out, "JuliaRuntimeCopy")
         elif rel in aliases:
             links.append(rel)
         else:
             ctx.actions.symlink(output = out, target_file = f)
-    if internal not in tree:
-        fail("the Julia toolchain ships no " + internal)
+    for library in built:
+        if library not in tree:
+            fail("the Julia toolchain ships no " + library)
     for rel in links:
-        ctx.actions.symlink(output = tree[rel], target_file = tree[internal])
+        ctx.actions.symlink(output = tree[rel], target_file = tree[aliases[rel]])
 
     julia = tree[stock.julia.path[len(root):]]
     make_variable_info = platform_common.TemplateVariableInfo({
@@ -182,10 +189,10 @@ def _julia_source_toolchain_impl(ctx):
 
 julia_source_toolchain = rule(
     implementation = _julia_source_toolchain_impl,
-    doc = "The runtime's Julia toolchain with the source-built libjulia-internal in its tree.",
+    doc = "The runtime's Julia toolchain with the source-built libjulia-internal and libjulia-codegen in its tree.",
     cfg = _runtime_version,
     attrs = {
-        "library": attr.label(doc = "The libjulia-internal: the source build, its release prebuilt or the guard stub.", mandatory = True, allow_files = True),
+        "libraries": attr.string_keyed_label_dict(doc = "Library name without its suffix, such as libjulia-internal, to the source build, its release prebuilt or the guard stub.", mandatory = True, allow_files = True),
     },
     toolchains = [_JULIA_TOOLCHAIN, COREUTILS_TOOLCHAIN_TYPE],
 )

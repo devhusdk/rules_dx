@@ -163,12 +163,23 @@ starlark_test(
     size = "small",
     checks = [
         expect_equal(
-            "a downloaded julia_internal leaves the exec platform open",
+            "two downloaded libraries leave the exec platform open",
+            source_exec_compatible_with(
+                {
+                    "julia_codegen": ["linux_x86_64"],
+                    "julia_internal": ["linux_x86_64"],
+                },
+                _SOURCE_EXEC,
+            ),
+            [],
+        ),
+        expect_equal(
+            "one library built from source needs a linux exec host",
             source_exec_compatible_with(
                 {"julia_internal": ["linux_x86_64"]},
                 _SOURCE_EXEC,
             ),
-            [],
+            ["@platforms//os:linux"],
         ),
         expect_equal(
             "with no downloads the source build needs a linux exec host",
@@ -271,11 +282,13 @@ rust_test(
     data = [
         "package_image.jl",
         "//julia/private/runtime:julia_runtime_files",
+        "//julia/private/runtime:libjulia_codegen",
         "//julia/private/runtime:libjulia_internal",
         "@rules_julia//julia:current_julia_toolchain",
     ],
     env = {
         "DX_JULIA": "$(rootpath //julia/private/runtime:julia_runtime_files)",
+        "DX_LIBJULIA_CODEGEN": "$(rootpaths //julia/private/runtime:libjulia_codegen)",
         "DX_LIBJULIA_INTERNAL": "$(rootpaths //julia/private/runtime:libjulia_internal)",
         "DX_PACKAGE_IMAGE": "$(rootpath package_image.jl)",
         "DX_TOOLCHAIN_JULIA": "$(JULIA_RLOCATIONPATH)",

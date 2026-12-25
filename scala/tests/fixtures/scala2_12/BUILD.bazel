@@ -1,0 +1,21 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//scala:defs.bzl", "scala_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+scala_test(
+    name = "version_test",
+    size = "small",
+    srcs = ["VersionTest.scala"],
+    scala_version = "2.12.21",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

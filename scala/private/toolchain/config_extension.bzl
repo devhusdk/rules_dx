@@ -2,6 +2,7 @@
 
 load("//core:hub.bzl", "render_select")
 load("//core:module_tags.bzl", "only_tag")
+load(":scalacopts.bzl", "SCALACOPTS", "scala_line", "semanticdb_impl")
 
 visibility(["//scala", "//scala/tests"])
 
@@ -22,6 +23,14 @@ def scala_version_ok(version):
         return False
     return len([c for c in parts[2].elems() if c not in _SUFFIX_CHARS]) == 0
 
+def scala_version_error(version):
+    """Returns why rules_dx cannot build with a Scala version, or None."""
+    if not scala_version_ok(version):
+        return "Scala version {} is not <major>.<minor>.<patch>".format(repr(version))
+    if scala_line(version) not in SCALACOPTS:
+        return "Scala version {} is not supported; the supported versions are {}".format(version, ", ".join([line + ".x" for line in SCALACOPTS]))
+    return None
+
 def _scala_versions(tag):
     """Returns the default Scala version and every version, from the root module's `toolchain` tag or None."""
     if tag == None:
@@ -32,12 +41,13 @@ def _scala_versions(tag):
         if extra not in versions:
             versions.append(extra)
     for v in versions:
-        if not scala_version_ok(v):
-            fail("scala.toolchain: Scala version {} is not <major>.<minor>.<patch>".format(repr(v)))
+        error = scala_version_error(v)
+        if error:
+            fail("scala.toolchain: " + error)
     return version, versions
 
-_CONFIG_BUILD = """load("@bazel_skylib//rules:common_settings.bzl", "string_setting")
-string_setting(
+_CONFIG_BUILD = """load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+string_flag(
     name = "scala_version",
     build_setting_default = "{version}",
     scope = "universal",
@@ -92,8 +102,7 @@ def hub_build(versions):
     for v in versions:
         suffix = _suffix(v)
         version_setting = str(Label("@rules_scala_config//:scala_version" + suffix))
-        semanticdb = "semanticdb_scala3_impl" if v.startswith("3.") else "semanticdb_impl"
-        impls["semanticdb"][version_setting] = str(Label("//scala/private/toolchain:" + semanticdb))
+        impls["semanticdb"][version_setting] = str(Label("//scala/private/toolchain:" + semanticdb_impl(scala_line(v))))
         impls["upstream"][version_setting] = str(Label("@rules_scala_toolchains//scala:toolchain" + suffix + "_impl"))
         impls["testing"][version_setting] = str(Label("@rules_scala_toolchains//testing:testing_toolchain" + suffix + "_impl"))
 

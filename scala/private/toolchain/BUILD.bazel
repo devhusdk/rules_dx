@@ -1,38 +1,43 @@
 load("@rules_scala//scala:scala_toolchain.bzl", "scala_toolchain")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":scalacopts.bzl", "SCALACOPTS", "semanticdb_impl")
 
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files(["config_extension.bzl"])
 
-scala_toolchain(
-    name = "semanticdb_impl",
-    dependency_mode = "transitive",
-    dependency_tracking_method = "ast",
-    enable_semanticdb = True,
-    enable_stats_file = False,
-    scalacopts = [
-        "-Wunused:imports,privates,locals,implicits",
-        "-Xlint:_",
-        "-P:semanticdb:text:on",
-    ],
-    semanticdb_bundle_in_jar = True,
-    strict_deps_mode = "warn",
-    unused_dependency_checker_mode = "warn",
-    use_argument_file_in_runner = True,
-    visibility = ["@dx_scala_toolchains//:__pkg__"],
-)
+[
+    scala_toolchain(
+        name = semanticdb_impl(line),
+        dependency_mode = "transitive",
+        dependency_tracking_method = "ast",
+        enable_semanticdb = True,
+        enable_stats_file = False,
+        scalacopts = scalacopts,
+        semanticdb_bundle_in_jar = True,
+        strict_deps_mode = "warn",
+        unused_dependency_checker_mode = "warn",
+        use_argument_file_in_runner = True,
+        visibility = ["@dx_scala_toolchains//:__pkg__"],
+    )
+    for line, scalacopts in SCALACOPTS.items()
+    if line.startswith("2.")
+]
 
-scala_toolchain(
-    name = "semanticdb_scala3_impl",
-    enable_semanticdb = True,
-    enable_stats_file = False,
-    scalacopts = ["-Wunused:all"],
-    semanticdb_bundle_in_jar = True,
-    use_argument_file_in_runner = True,
-    visibility = ["@dx_scala_toolchains//:__pkg__"],
-)
+[
+    scala_toolchain(
+        name = semanticdb_impl(line),
+        enable_semanticdb = True,
+        enable_stats_file = False,
+        scalacopts = scalacopts,
+        semanticdb_bundle_in_jar = True,
+        use_argument_file_in_runner = True,
+        visibility = ["@dx_scala_toolchains//:__pkg__"],
+    )
+    for line, scalacopts in SCALACOPTS.items()
+    if line.startswith("3.")
+]
 
 real_source_target(
     name = "corpus_sources",
@@ -40,6 +45,7 @@ real_source_target(
         "BUILD.bazel",
         "config_extension.bzl",
         "deps_extension.bzl",
+        "scalacopts.bzl",
     ],
     tags = ["corpus"],
 )

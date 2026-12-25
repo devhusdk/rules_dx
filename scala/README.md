@@ -115,13 +115,31 @@ scala.toolchain(
     scala_version = "2.13.18",
     scala_versions = ["3.3.9", "2.12.21"],
 )
+use_repo(scala, "rules_scala_config")
 ```
 
 `scala_version` is the default. `scala_versions` lists the others. rules_dx
-sets up a compiler and a test toolchain for each one. A target picks a version
-with the `@rules_scala_config//:scala_version` build setting, for example
-`--@rules_scala_config//:scala_version=2.12.21`. Only your root module's
-`toolchain` tag counts, and it may appear once.
+sets up a compiler and a test toolchain for each one. It supports Scala 2.12,
+2.13 and 3.3 to 3.10. Only your root module's `toolchain` tag counts, and it may
+appear once.
+
+To build one target with another version, set its `scala_version`:
+
+```starlark
+load("@rules_dx//scala:defs.bzl", "scala_library")
+
+scala_library(
+    name = "greeter",
+    srcs = ["Greeter.scala"],
+    scala_version = "2.12.21",
+)
+```
+
+To build everything in one command with another version, pass the flag:
+
+```sh
+bazel build --@rules_scala_config//:scala_version=2.12.21 //...
+```
 
 ## Platforms
 

@@ -343,7 +343,7 @@
 		"//scala:defs.bzl": [
 			{
 				"attribute": "scalacopts",
-				"note": "rules_dx adds `-deprecation`, `-feature` and `-Xfatal-warnings` to your list. Set `warnings_as_errors = False` to leave out `-Xfatal-warnings`.",
+				"note": "rules_dx adds `-deprecation`, `-feature` and `-Werror` to your list. Set `warnings_as_errors = False` to leave out `-Werror`.",
 				"rules": ["scala_binary", "scala_library", "scala_test"]
 			}
 		],

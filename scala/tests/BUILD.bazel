@@ -1,8 +1,10 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true")
+load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true")
 load("//scala/private:validate.bzl", "scala_scalacopts_with_warnings_as_errors")
-load("//scala/private/toolchain:config_extension.bzl", "scala_version_ok")
+load("//scala/private/toolchain:config_extension.bzl", "scala_version_error", "scala_version_ok")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":scalac_check_tests.bzl", "scalac_check_scalatest_test")
 load(":toolchain_tests.bzl", "scala_stats_file_off_tests", "scala_testing_toolchain_tests", "scala_third_version_tests", "scala_unused_not_downgraded_tests")
@@ -35,22 +37,42 @@ dx_wrapper_contract_tests(
             scala_version_ok("3.x.1"),
         ),
         expect_equal(
+            "supported Scala versions",
+            [scala_version_error(version) for version in [
+                "2.12.21",
+                "2.13.18",
+                "3.3.9",
+                "3.10.0-RC1",
+            ]],
+            [None] * 4,
+        ),
+        expect_contains(
+            "unknown Scala 2 line",
+            scala_version_error("2.14.0"),
+            "Scala version 2.14.0 is not supported",
+        ),
+        expect_contains(
+            "Scala 3 line that cannot read the class files of the JDK",
+            scala_version_error("3.2.2"),
+            "Scala version 3.2.2 is not supported",
+        ),
+        expect_equal(
             "empty gains lint and fatal warnings",
             scala_scalacopts_with_warnings_as_errors(_ON)["scalacopts"],
             [
                 "-deprecation",
                 "-feature",
-                "-Xfatal-warnings",
+                "-Werror",
             ],
         ),
         expect_equal(
             "existing flag is kept without duplication",
             scala_scalacopts_with_warnings_as_errors(dict(
                 _ON,
-                scalacopts = ["-Xfatal-warnings"],
+                scalacopts = ["-Werror"],
             ))["scalacopts"],
             [
-                "-Xfatal-warnings",
+                "-Werror",
                 "-deprecation",
                 "-feature",
             ],
@@ -65,7 +87,7 @@ dx_wrapper_contract_tests(
                 "-explain",
                 "-deprecation",
                 "-feature",
-                "-Xfatal-warnings",
+                "-Werror",
             ],
         ),
         expect_equal(
@@ -124,6 +146,30 @@ scala_unused_not_downgraded_tests(name = "unused_not_downgraded_test")
 scala_testing_toolchain_tests(
     name = "testing_toolchain_test",
     size = "small",
+)
+
+genquery(
+    name = "scala_version_flag",
+    testonly = True,
+    expression = "kind(string_flag, @rules_scala_config//:scala_version)",
+    scope = ["@rules_scala_config//:scala_version"],
+)
+
+write_file(
+    name = "scala_version_flag_expected",
+    testonly = True,
+    out = "scala_version_flag_expected.txt",
+    content = [
+        str(package_relative_label("@rules_scala_config//:scala_version")),
+        "",
+    ],
+)
+
+diff_test(
+    name = "scala_version_flag_test",
+    size = "small",
+    file1 = ":scala_version_flag",
+    file2 = ":scala_version_flag_expected",
 )
 
 scala_third_version_tests(

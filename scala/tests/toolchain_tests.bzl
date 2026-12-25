@@ -73,7 +73,7 @@ def _unused_not_downgraded_impl(env, target):
     copts = target[_UnusedInfo].scalacopts
     asserts.true(env, "-Wunused:imports,privates,locals,implicits" in copts, "the dx toolchain did not resolve")
     downgraded = [o for o in copts if o.startswith("-Wconf:") and "cat=unused" in o]
-    asserts.equals(env, [], downgraded, "the Scala toolchain downgrades unused warnings, so -Xfatal-warnings cannot fail on them")
+    asserts.equals(env, [], downgraded, "the Scala toolchain downgrades unused warnings, so -Werror cannot fail on them")
 
 _unused_not_downgraded_test = target_test(
     _unused_not_downgraded_impl,

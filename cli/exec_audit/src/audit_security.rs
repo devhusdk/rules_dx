@@ -26,9 +26,9 @@ use dx_audit::advisory;
 use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
 use dx_audit::exception;
 use dx_audit::exception::ExceptionProblem;
+use dx_audit::exception::PackageException;
+use dx_audit::exception::PackageTarget;
 use dx_audit::exception::SecurityPolicy;
-use dx_audit::exception::UncoveredAcceptance;
-use dx_audit::exception::UncoveredTarget;
 use dx_audit::exception::{ExceptionTarget, RiskException};
 use dx_audit::locks;
 use dx_audit::outcome::FamilyStatus;
@@ -60,7 +60,7 @@ pub(crate) struct SecurityResult {
     pub(crate) location: Option<Location>,
     pub(crate) status: FamilyStatus,
     pub(crate) unchecked: Option<String>,
-    pub(crate) uncovered: Vec<UncoveredTarget>,
+    pub(crate) packages: Vec<PackageTarget>,
 }
 
 #[derive(Clone, Copy)]
@@ -93,14 +93,14 @@ struct Assessable {
 }
 
 struct PolicyChecks<'input> {
-    accepted_uncovered: Vec<&'input UncoveredAcceptance>,
+    accepted_packages: Vec<&'input PackageException>,
     live_exceptions: Vec<&'input RiskException>,
     problems: Vec<DxError>,
 }
 
 #[derive(Clone, Copy)]
 struct TargetCtx<'input> {
-    accepted_uncovered: &'input [&'input UncoveredAcceptance],
+    accepted_packages: &'input [&'input PackageException],
     live_exceptions: &'input [&'input RiskException],
     offline: bool,
     policy: &'input SecurityPolicy,
@@ -117,8 +117,8 @@ struct SecurityAcc {
     unassessed: Vec<DxError>,
     private_registry: bool,
     unchecked: Unchecked,
-    uncovered_packages: Vec<UncoveredTarget>,
-    unaccepted: Vec<UncoveredTarget>,
+    outside_packages: Vec<PackageTarget>,
+    unaccepted: Vec<PackageTarget>,
     vuln_findings: Vec<VulnFinding>,
 }
 
@@ -314,22 +314,22 @@ fn vuln_diagnostic(finding: &VulnFinding, lock_paths: &LockPaths) -> DiagnosticE
 fn check_policy<'input>(
     policy: &'input SecurityPolicy,
     today: &str,
-    is_stale: &dyn Fn(&UncoveredAcceptance) -> bool,
+    is_stale: &dyn Fn(&PackageException) -> bool,
     is_unknown_set: &dyn Fn(&str) -> bool,
 ) -> PolicyChecks<'input> {
-    let mut accepted_uncovered: Vec<&UncoveredAcceptance> = Vec::new();
+    let mut accepted_packages: Vec<&PackageException> = Vec::new();
     let mut exception_problems: Vec<DxError> = Vec::new();
-    for acceptance in &policy.uncovered {
-        let checked = exception::validate_uncovered(acceptance, today).and_then(|()| {
+    for acceptance in &policy.packages {
+        let checked = exception::validate_package(acceptance, today).and_then(|()| {
             if is_stale(acceptance) {
-                return Err(ExceptionProblem::UncoveredObsolete {
+                return Err(ExceptionProblem::PackageObsolete {
                     target: acceptance.entry_label(),
                 });
             }
             Ok(())
         });
         match checked {
-            Ok(()) => accepted_uncovered.push(acceptance),
+            Ok(()) => accepted_packages.push(acceptance),
             Err(problem) => exception_problems.push(entry_problem(
                 "security.toml",
                 acceptance.line,
@@ -359,7 +359,7 @@ fn check_policy<'input>(
         }
     }
     PolicyChecks {
-        accepted_uncovered,
+        accepted_packages,
         live_exceptions,
         problems: exception_problems,
     }
@@ -386,7 +386,7 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
     let TargetCtx {
         workspace,
         policy,
-        accepted_uncovered,
+        accepted_packages,
         live_exceptions,
         today,
         offline,
@@ -459,14 +459,14 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
     for finding in &unexempted {
         acc.diagnostics.push(vuln_diagnostic(finding, &lock_paths));
     }
-    note_unassessed(&label, &unassessed, accepted_uncovered, acc);
+    note_unassessed(&label, &unassessed, accepted_packages, acc);
     acc.vuln_findings.extend(unexempted);
 }
 
 fn note_unassessed(
     label: &str,
     unassessed: &[Unassessed],
-    accepted: &[&UncoveredAcceptance],
+    accepted: &[&PackageException],
     acc: &mut SecurityAcc,
 ) {
     for item in unassessed {
@@ -480,7 +480,7 @@ fn note_unassessed(
             )));
         }
         if let UnassessedReason::Source(ref source) = item.reason {
-            let target = UncoveredTarget {
+            let target = PackageTarget {
                 package: item.package.clone(),
                 revision: item.revision.clone(),
                 set: label.to_owned(),
@@ -490,7 +490,7 @@ fn note_unassessed(
                 acc.private_registry |= matches!(source, PackageSource::PrivateRegistry(_));
                 acc.unaccepted.push(target.clone());
             }
-            acc.uncovered_packages.push(target);
+            acc.outside_packages.push(target);
         }
     }
     for entry in accepted {
@@ -504,7 +504,7 @@ fn note_unassessed(
                 "security.toml",
                 entry.line,
                 &target,
-                &ExceptionProblem::UncoveredObsolete {
+                &ExceptionProblem::PackageObsolete {
                     target: target.clone(),
                 },
             ));
@@ -525,7 +525,7 @@ fn note_unused_mirrors(policy: &SecurityPolicy, acc: &mut SecurityAcc) {
     }
 }
 
-fn remedy(unaccepted: &[UncoveredTarget], private_registry: bool) -> Option<DxError> {
+fn remedy(unaccepted: &[PackageTarget], private_registry: bool) -> Option<DxError> {
     let first = unaccepted.first()?;
     let mirror = if private_registry {
         " add the address of a registry that only mirrors the public one to `registry_mirrors` in security.toml,"
@@ -533,7 +533,7 @@ fn remedy(unaccepted: &[UncoveredTarget], private_registry: bool) -> Option<DxEr
         ""
     };
     Some(DxError::failure(format!(
-        "advisories cover only registry releases; use a release from the registry,{mirror} or accept a package you have reviewed: dx security --accept 'uncovered:{}' --reason '<reason>' --expires <YYYY-MM-DD>",
+        "advisories cover only registry releases; use a release from the registry,{mirror} or accept a package you have reviewed: dx security --accept 'package:{}' --reason '<reason>' --expires <YYYY-MM-DD>",
         first.label().replace('\'', r"'\''")
     )))
 }
@@ -579,7 +579,7 @@ fn policy_failure(error: &AuditError, mut diagnostics: Vec<DiagnosticEvent>) -> 
         location: DxError::from(error).location().cloned(),
         candidates: Vec::new(),
         unchecked: None,
-        uncovered: Vec::new(),
+        packages: Vec::new(),
     }
 }
 
@@ -604,7 +604,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
     let (assessed, unchecked) = (names(true), names(false));
     let is_whole = inputs.scopes.iter().any(|scope| scope == DEFAULT_SCOPE);
     let PolicyChecks {
-        accepted_uncovered,
+        accepted_packages,
         live_exceptions,
         problems: exception_problems,
     } = check_policy(
@@ -620,7 +620,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
     let ctx = TargetCtx {
         workspace,
         policy: &policy,
-        accepted_uncovered: &accepted_uncovered,
+        accepted_packages: &accepted_packages,
         live_exceptions: &live_exceptions,
         today,
         offline,
@@ -629,7 +629,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         diagnostics,
         vuln_findings: Vec::new(),
         unassessed: Vec::new(),
-        uncovered_packages: Vec::new(),
+        outside_packages: Vec::new(),
         unaccepted: Vec::new(),
         candidates: Vec::new(),
         incomplete: policy_incomplete,
@@ -697,6 +697,6 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         location: incomplete.and_then(|error| error.location().cloned()),
         candidates: acc.candidates,
         unchecked: acc.unchecked.note(),
-        uncovered: acc.uncovered_packages,
+        packages: acc.outside_packages,
     }
 }

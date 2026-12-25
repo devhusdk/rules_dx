@@ -160,7 +160,7 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
                 today: audit.today,
             },
             &result.candidates,
-            &result.uncovered,
+            &result.packages,
         ));
     }
     for tool in ["gitleaks", "trivy", "vuln"] {

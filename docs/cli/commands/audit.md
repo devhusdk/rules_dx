@@ -23,7 +23,7 @@ dx license --report spdx=sbom.spdx.json --report cyclonedx=sbom.cdx.json
 ## Usage
 
 ```text
-dx security [--here] [--offline] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|uncovered:<set>:<package>:<source>[:<revision>] --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
+dx security [--here] [--offline] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|package:<set>:<package>:<source>[:<revision>] --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
 dx security --verify <file> --repo <owner/name> [--bundle <file>.sigstore.json]
 dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|spdx|cyclonedx=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
 ```
@@ -69,7 +69,7 @@ Both commands also look at the package lists that belong to no dependency set. T
 - A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `terraform.lock.json`, `.terraform.lock.hcl`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `bun.lock`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock`, `stack.yaml.lock` or `vcpkg.json`.
 - A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `requirements*.txt` or `*.cabal`, if it declares an external dependency or dx cannot parse it. Packages that ship with GHC, such as `base` and `text`, do not count.
 
-`MODULE.bazel` uses a file when it, or a file it includes, names the file with a label such as `//app:requirements.txt`. A path from the workspace root, such as `requirements.txt`, counts too if the file exists. What dx does depends on that:
+`MODULE.bazel` uses a file when it, or a file it includes, names the file with a label such as `//app:requirements.txt`. A plain path from the workspace root, such as `requirements.txt`, counts too, but only if the file exists. dx does not report a plain path to a missing file. Write `//:requirements.txt` to get an error when the file is missing. What dx does depends on that:
 
 | Package list | Result |
 | --- | --- |
@@ -170,10 +170,10 @@ To fix it, do one of these:
 - Review the package, then accept it until a date you choose. The message ends with the command to copy:
 
 ```sh
-dx security --accept 'uncovered:app:http:https://github.com/dart-lang/http.git:4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e' --reason "Reviewed at the pinned commit." --expires 2027-03-01
+dx security --accept 'package:app:http:https://github.com/dart-lang/http.git:4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e' --reason "Reviewed at the pinned commit." --expires 2027-03-01
 ```
 
-This adds an [`[[uncovered]]`](#securitytoml) entry with the `set`, the `package`, its `source` and its `revision`. The entry accepts only that package from that source at that revision. After an update to another revision, review and accept it again. It does not accept an advisory or a version that dx cannot parse. Remove an entry that matches no package any more, or the run fails.
+This adds an [`[[exception]]`](#securitytoml) with the `set`, the `package`, its `source` and its `revision`. The entry accepts only that package from that source at that revision. After an update to another revision, review and accept it again. It does not accept an advisory or a version that dx cannot parse. Remove an entry that matches no package any more, or the run fails.
 
 ### Registry mirrors
 
@@ -248,7 +248,7 @@ versions = ">=1.2.0, <2.0.0"
 reason = "Reviewed; no reachable code path."
 expires = "2027-03-01"
 
-[[uncovered]]
+[[exception]]
 set = "app"
 package = "http"
 source = "https://github.com/dart-lang/http.git"
@@ -257,12 +257,11 @@ reason = "Reviewed at the pinned commit."
 expires = "2027-04-24"
 ```
 
-- An `[[exception]]` needs `advisory`, `package`, `versions`, `reason`, `expires` and exactly one of `set`, `path` and `scanner`. `set` is the set's name from [Dependency Sets](dependency-sets.md), such as `web`. `path` and `scanner` accept [image](#container-images) and [lint](quality.md) findings. `versions` uses the range syntax of the set's ecosystem.
-- An `[[uncovered]]` entry accepts one [package](#packages-outside-a-registry) that comes from outside a registry. It needs `set`, `package`, `source`, `reason` and `expires`, and `revision` when the message of `dx security` names one.
+- An `[[exception]]` for an advisory needs `advisory`, `package`, `versions`, `reason`, `expires` and exactly one of `set`, `path` and `scanner`. `set` is the set's name from [Dependency Sets](dependency-sets.md), such as `web`. `path` and `scanner` accept [image](#container-images) and [lint](quality.md) findings. `versions` uses the range syntax of the set's ecosystem.
+- An `[[exception]]` for a [package outside a registry](#packages-outside-a-registry) needs `set`, `package`, `source`, `reason` and `expires`, and `revision` when the message of `dx security` names one. It takes no `advisory`, `versions`, `path` or `scanner`.
 - An expired entry fails the run.
-- On `//...`, an `[[uncovered]]` entry that matches no uncovered package fails `dx security`. Remove the entry.
 - On `//...`, an `[[exception]]` whose `set` is not the name of an audited set fails `dx security`. Use `path` for image targets and `scanner` for a scanner.
-- An exception that matches no finding in its set fails the run. An exception for an advisory that would not fail still counts as a match.
+- An exception that matches no finding or package in its set fails the run. Remove the entry. An exception for an advisory that would not fail still counts as a match.
 - Bad entries print as `<file>:<line>: <entry>: <problem>`.
 
 Add `#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json` (or `license.schema.json`) at the top of either file for editor checks.
@@ -316,7 +315,7 @@ dx security --accept GHSA-aaaa-bbbb-cccc:some-package --reason "Reviewed; no rea
 dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03-01
 ```
 
-`--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept uncovered:<set>:<package>:<source>:<revision>` appends an `[[uncovered]]` entry for a [package outside a registry](#packages-outside-a-registry).
+`--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept package:<set>:<package>:<source>[:<revision>]` appends an `[[exception]]` for a [package outside a registry](#packages-outside-a-registry).
 
 - `--reason` and `--expires` are required. Either one without `--accept` exits `2`.
 - `--accept` with `--fail-on` or `--report` exits `2`.

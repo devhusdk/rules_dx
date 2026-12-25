@@ -76,8 +76,8 @@ fn an_exception_path_must_be_a_label_pattern() {
     }
 }
 
-fn uncovered_target(package: &str) -> UncoveredTarget {
-    UncoveredTarget {
+fn package_target(package: &str) -> PackageTarget {
+    PackageTarget {
         package: package.to_owned(),
         revision: None,
         set: "web".to_owned(),
@@ -95,78 +95,63 @@ fn a_blank_target_is_missing() {
         validate_exception(&blank, "2026-09-14"),
         Err(ExceptionProblem::MissingField { field: "set" })
     );
-    let uncovered = UncoveredAcceptance {
-        target: uncovered_target(" "),
+    let outside = PackageException {
+        target: package_target(" "),
         reason: "r".to_owned(),
         expires: "2027-01-01".to_owned(),
         line: 0,
     };
     assert_eq!(
-        validate_uncovered(&uncovered, "2026-09-14"),
-        Err(ExceptionProblem::MissingUncoveredField { field: "package" })
+        validate_package(&outside, "2026-09-14"),
+        Err(ExceptionProblem::MissingField { field: "package" })
     );
 }
 
 #[test]
 fn an_entry_names_exactly_one_target() {
     let set = "set = \"npm\"\n";
-    let package = "package = \"p\"\n";
     let source = "source = \"https://github.com/o/p\"\n";
     let revision = "revision = \"0123\"\n";
     let path = "path = \"//app/...\"\n";
     let scanner = "scanner = \"trivy_config\"\n";
-    let exception = "[[exception]]\nadvisory = \"A\"\npackage = \"p\"\nversions = \"*\"\nreason = \"r\"\nexpires = \"2027-01-01\"\n";
-    let uncovered = "[[uncovered]]\nreason = \"r\"\nexpires = \"2027-01-01\"\n";
+    let advisory = "advisory = \"A\"\n";
+    let versions = "versions = \"*\"\n";
+    let entry = "[[exception]]\npackage = \"p\"\nreason = \"r\"\nexpires = \"2027-01-01\"\n";
     let schema: serde_json::Value =
         serde_json::from_str(&crate::config_schema::security_schema()).expect("schema");
     let validator = jsonschema::validator_for(&schema).expect("validator");
-    for (table, targets, problem) in [
-        (exception, vec![set], None),
-        (exception, vec![path], None),
-        (exception, vec![scanner], None),
-        (uncovered, vec![set, package, source], None),
-        (uncovered, vec![set, package, source, revision], None),
-        (exception, vec![], Some("`set`, `path` or `scanner`")),
+    let one_target = Some("needs exactly one of `set`, `path` or `scanner`");
+    let one_kind = Some("needs either `advisory` and `versions`, or `source`");
+    let only_set = Some("with `source` needs `set`, without `path` or `scanner`");
+    for (keys, problem) in [
+        (vec![advisory, versions, set], None),
+        (vec![advisory, versions, path], None),
+        (vec![advisory, versions, scanner], None),
+        (vec![set, source], None),
+        (vec![set, source, revision], None),
+        (vec![advisory, versions], one_target),
+        (vec![advisory, versions, set, path], one_target),
+        (vec![advisory, versions, path, scanner], one_target),
+        (vec![advisory, versions, set, path, scanner], one_target),
         (
-            exception,
-            vec![set, path],
-            Some("`set`, `path` or `scanner`"),
-        ),
-        (
-            exception,
-            vec![path, scanner],
-            Some("`set`, `path` or `scanner`"),
-        ),
-        (
-            exception,
-            vec![set, path, scanner],
-            Some("`set`, `path` or `scanner`"),
-        ),
-        (
-            exception,
-            vec!["scanner = \"npm\"\n"],
+            vec![advisory, versions, "scanner = \"npm\"\n"],
             Some("unknown variant `npm`"),
         ),
-        (uncovered, vec![set], Some("missing field `package`")),
-        (
-            uncovered,
-            vec![package, source],
-            Some("missing field `set`"),
-        ),
-        (
-            uncovered,
-            vec![set, package],
-            Some("missing field `source`"),
-        ),
-        (uncovered, vec![path], Some("unknown field `path`")),
-        (
-            uncovered,
-            vec![set, package, source, path],
-            Some("unknown field `path`"),
-        ),
-        (uncovered, vec![scanner], Some("unknown field `scanner`")),
+        (vec![set], one_kind),
+        (vec![set, revision], one_kind),
+        (vec![advisory, set], one_kind),
+        (vec![versions, set], one_kind),
+        (vec![advisory, set, source], one_kind),
+        (vec![versions, set, source], one_kind),
+        (vec![advisory, versions, set, source], one_kind),
+        (vec![advisory, versions, set, revision], one_kind),
+        (vec![advisory, versions, path, source], one_kind),
+        (vec![source], only_set),
+        (vec![path, source], only_set),
+        (vec![set, source, path], only_set),
+        (vec![set, source, scanner], only_set),
     ] {
-        let text = format!("\n{table}{}", targets.concat());
+        let text = format!("\n{entry}{}", keys.concat());
         let instance: serde_json::Value = toml::from_str(&text).expect("toml");
         assert_eq!(validator.is_valid(&instance), problem.is_none(), "{text}");
         match (load(&text), problem) {
@@ -180,7 +165,7 @@ fn an_entry_names_exactly_one_target() {
         }
     }
     assert_eq!(
-        load(&format!("\n{exception}")),
+        load(&format!("\n{entry}{advisory}{versions}")),
         Err(SecurityProblem::InvalidToml {
             line: Some(2),
             message: "invalid TOML at line 2: [[exception]] needs exactly one of `set`, `path` or `scanner`".to_owned(),
@@ -598,7 +583,7 @@ fn security_toml_loads_every_exception_in_file_order() {
 #[test]
 fn security_toml_defaults_to_the_shipped_base() {
     let shipped = load_security(None).expect("no file");
-    assert!(shipped.exceptions.is_empty() && shipped.uncovered.is_empty());
+    assert!(shipped.exceptions.is_empty() && shipped.packages.is_empty());
     assert_eq!(load_security(Some("  \n")), Ok(shipped.clone()));
     assert_eq!(load("# no keys\n"), Ok(shipped));
 }
@@ -633,13 +618,13 @@ fn extends_is_an_unknown_key() {
 }
 
 #[test]
-fn security_toml_loads_uncovered_acceptances() {
-    let text = "[[uncovered]]\nset = \"web\"\npackage = \"p\"\nsource = \"https://host/o/p\"\nreason = \"r\"\nexpires = \"2027-01-01\"\n";
+fn security_toml_loads_package_exceptions() {
+    let text = "[[exception]]\nset = \"web\"\npackage = \"p\"\nsource = \"https://host/o/p\"\nreason = \"r\"\nexpires = \"2027-01-01\"\n";
     let policy = load(text).expect("loads");
     assert_eq!(
-        policy.uncovered,
-        vec![UncoveredAcceptance {
-            target: uncovered_target("p"),
+        policy.packages,
+        vec![PackageException {
+            target: package_target("p"),
             reason: "r".to_owned(),
             expires: "2027-01-01".to_owned(),
             line: 1,
@@ -657,39 +642,38 @@ fn security_toml_loads_uncovered_acceptances() {
 }
 
 #[test]
-fn uncovered_acceptances_need_a_reason_and_a_live_expiry() {
-    let mut acceptance = UncoveredAcceptance {
-        target: uncovered_target("p"),
+fn package_exceptions_need_a_reason_and_a_live_expiry() {
+    let mut exception = PackageException {
+        target: package_target("p"),
         reason: "No Gallery advisory source.".to_owned(),
         expires: "2027-01-01".to_owned(),
         line: 0,
     };
-    assert_eq!(validate_uncovered(&acceptance, "2026-10-24"), Ok(()));
+    assert_eq!(validate_package(&exception, "2026-10-24"), Ok(()));
     assert_eq!(
-        validate_uncovered(&acceptance, "2027-01-01")
+        validate_package(&exception, "2027-01-01")
             .expect_err("expired")
             .to_string(),
-        "uncovered acceptance for web:p:https://host/o/p expired 2027-01-01 (audit date 2027-01-01); renewal needs review"
+        "risk exception expired 2027-01-01 (audit date 2027-01-01); renewal needs review"
     );
-    acceptance.expires = "soon".to_owned();
+    exception.expires = "soon".to_owned();
     assert_eq!(
-        validate_uncovered(&acceptance, "2026-10-24"),
-        Err(ExceptionProblem::UncoveredInvalidDate {
-            target: "web:p:https://host/o/p".to_owned(),
+        validate_package(&exception, "2026-10-24"),
+        Err(ExceptionProblem::InvalidDate {
             value: "soon".to_owned(),
         })
     );
-    acceptance.reason = " ".to_owned();
+    exception.reason = " ".to_owned();
     assert_eq!(
-        validate_uncovered(&acceptance, "2026-10-24"),
-        Err(ExceptionProblem::MissingUncoveredField { field: "reason" })
+        validate_package(&exception, "2026-10-24"),
+        Err(ExceptionProblem::MissingField { field: "reason" })
     );
 }
 
 #[test]
-fn an_uncovered_package_covers_its_source_in_its_set_only() {
-    let entry = |set: &str, package: &str| UncoveredAcceptance {
-        target: UncoveredTarget {
+fn a_package_exception_covers_its_source_in_its_set_only() {
+    let entry = |set: &str, package: &str| PackageException {
+        target: PackageTarget {
             package: package.to_owned(),
             revision: Some("0123".to_owned()),
             set: set.to_owned(),
@@ -735,8 +719,8 @@ fn an_uncovered_package_covers_its_source_in_its_set_only() {
         "web:my-lib:https://github.com/o/x:0123"
     );
     assert_eq!(
-        validate_uncovered(&entry("web", " "), "2026-10-24"),
-        Err(ExceptionProblem::MissingUncoveredField { field: "package" })
+        validate_package(&entry("web", " "), "2026-10-24"),
+        Err(ExceptionProblem::MissingField { field: "package" })
     );
 }
 

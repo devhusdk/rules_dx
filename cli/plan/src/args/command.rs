@@ -148,7 +148,7 @@ static SECURITY: CommandMeta = CommandMeta {
     name: "security",
     scope_policy: "default-//...",
     describe: "run security audit over resolved scopes (non-mutating; live Gitleaks plus advisory/vuln backends)",
-    usage: "Usage: dx security [--accept <advisory>[:<package>]|uncovered:<set>:<package>:<source>[:<revision>] --reason <text> --expires <YYYY-MM-DD>] [--offline] [--here] [scope ...] [-- bazel-options ...]\n       dx security --verify <file> --repo <owner/name> [--bundle <file>.sigstore.json]",
+    usage: "Usage: dx security [--accept <advisory>[:<package>]|package:<set>:<package>:<source>[:<revision>] --reason <text> --expires <YYYY-MM-DD>] [--offline] [--here] [scope ...] [-- bazel-options ...]\n       dx security --verify <file> --repo <owner/name> [--bundle <file>.sigstore.json]",
     scopes: "Scopes: dependency-set/package/target selectors; With no scope, this command runs //.... It audits secrets plus vulnerabilities. Pass --here for the current directory tree instead; --here cannot be combined with explicit scopes.",
     is_managed: false,
     is_adoption: false,

@@ -607,13 +607,13 @@ fn a_manifest_the_lock_does_not_record_makes_the_lock_stale() {
 }
 
 #[test]
-fn an_uncovered_package_of_a_set_that_is_not_assessed_is_reported() {
+fn a_package_exception_of_a_set_that_is_not_assessed_is_reported() {
     let harness = dub_harness("stale-package");
     let accepted = "reason = \"Reviewed.\"\nexpires = \"2999-01-01\"\n";
     harness.write_source(
         "security.toml",
         &format!(
-            "[[uncovered]]\nset = \"dub_deps\"\npackage = \"vibe-d\"\nsource = \"https://github.com/o/vibe-d\"\n{accepted}"
+            "[[exception]]\nset = \"dub_deps\"\npackage = \"vibe-d\"\nsource = \"https://github.com/o/vibe-d\"\n{accepted}"
         ),
     );
     for scope in ["//...", "dub_deps"] {

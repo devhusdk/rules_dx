@@ -1,5 +1,5 @@
 use dx_atomic_fs::path_io::read_to_string_if_exists;
-use dx_audit::exception::{ExceptionProblem, ExceptionTarget, UncoveredTarget, check_expiry};
+use dx_audit::exception::{ExceptionProblem, ExceptionTarget, PackageTarget, check_expiry};
 use dx_audit::vuln;
 use dx_error::{DxError, Location};
 use dx_update::accept;
@@ -58,21 +58,23 @@ pub(super) fn accept_security(
     workspace: &Path,
     accept: &Acceptance<'_>,
     candidates: &[VulnCandidate],
-    uncovered: &[UncoveredTarget],
+    packages: &[PackageTarget],
 ) -> Result<Vec<String>, DxError> {
     accept.check()?;
     let mut entries: Vec<Entry> = Vec::new();
     let mut lines: Vec<String> = Vec::new();
     for spec in accept.specs {
-        if let Some(name) = spec.strip_prefix("uncovered:") {
-            let target = uncovered
+        if let Some(name) = spec.strip_prefix("package:") {
+            let target = packages
                 .iter()
                 .find(|target| target.label() == name)
                 .ok_or_else(|| {
-                    DxError::usage(format!("--accept {spec} matches no uncovered package"))
+                    DxError::usage(format!(
+                        "--accept {spec} matches no package from outside a registry"
+                    ))
                 })?;
             entries.push(Entry {
-                table: "uncovered",
+                table: "exception",
                 identity: target
                     .fields()
                     .into_iter()
@@ -80,7 +82,7 @@ pub(super) fn accept_security(
                     .collect(),
                 rest: accept.rest(),
             });
-            lines.push(format!("accepted uncovered {name}"));
+            lines.push(format!("accepted {name}"));
             continue;
         }
         let (advisory, package) = match spec.split_once(':') {

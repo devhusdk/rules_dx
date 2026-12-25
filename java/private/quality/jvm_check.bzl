@@ -132,7 +132,7 @@ def _jvm_check_impl(target, ctx):
     if hasattr(attrs, "upstream"):
         return upstream_check(attrs)
     if ctx.rule.kind.startswith(("scala_", "kt_")):
-        return []
+        return skipped_check("javac", "the check with Error Prone reads no Java files of a Kotlin or Scala target; move them to a java_library to check them")
     if JavaInfo not in target or target[JavaInfo].compilation_info == None or not hasattr(ctx.rule.files, "srcs"):
         return []
     sources = [f for f in ctx.rule.files.srcs if f.extension == "java"]

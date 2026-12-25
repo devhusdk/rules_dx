@@ -1,13 +1,13 @@
 """Erlang and Elixir real quality aspects."""
 
-load("//core/quality:family_hooks.bzl", "not_planned", "stage")
+load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:quality_tool.bzl", "quality_tool_binary")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerToolInfo")
 load("//erlang/private/quality:elixirc.bzl", "ELIXIRC_KINDS", "ElixircInfo", "elixirc_aspect")
 load("//erlang/private/quality:erlc.bzl", "ERLC_KINDS", "ErlcInfo", "erlc_aspect")
 
-visibility(["//core/quality", "//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality", "//core/quality/testdata", "//elixir/tests", "//erlang/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "credo": {
@@ -54,6 +54,8 @@ SHARD_SPECS = {
     },
 }
 
+_APPS_ONLY = "it checks only the modules of an erlang_app or elixir_app; put the code to check in one"
+
 def _stage_beams(target, prefix, tool_files, inputs):
     """Stages the owned beams, the compiler's own beams and the other dependency beams."""
     code = sorted(target[BeamInfo].code, key = lambda f: f.basename)
@@ -73,7 +75,7 @@ def _stage_beams(target, prefix, tool_files, inputs):
 
 def _dialyzer_hook(target, ctx, resolved, _capability, what, _shared):
     if BeamInfo not in target or len(target[BeamInfo].owned.to_list()) == 0:
-        return not_planned(resolved, "dialyzer")
+        return without(resolved, "dialyzer", _APPS_ONLY)
     tool_target = quality_tool_binary(ctx.attr._dialyzer, "dialyzer")
     if DialyzerToolInfo not in tool_target:
         fail(what + ": dialyzer needs PLTs; set --@rules_dx//config:tool_dialyzer=@rules_dx//config:tool_dialyzer_default")
@@ -98,7 +100,7 @@ def _compiler_log_hook(tool, info):
 
     def hook(target, _ctx, resolved, _capability, _what, _shared):
         if info not in target:
-            return not_planned(resolved, tool)
+            return without(resolved, tool, _APPS_ONLY)
         recorded = target[info]
         tool_files = []
         inputs = []

@@ -2,7 +2,7 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:platform_key.bzl", "target_is_os")
-load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "default_files_hook", "not_planned", "stage", "without")
+load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "default_files_hook", "stage", "without")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target", "quality_tool_binary")
 load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_aspect")
@@ -103,10 +103,8 @@ def jvm_check_hook(tool):
     """Returns the context hook that hands one JvmCheckInfo tool's log to the runner."""
 
     def _hook(target, _ctx, resolved, _capability, _what, _shared):
-        if JavaInfo not in target:
-            return without(resolved, tool, LISTED_ONLY)
         if JvmCheckInfo not in target or target[JvmCheckInfo].tool != tool:
-            return not_planned(resolved, tool)
+            return without(resolved, tool, LISTED_ONLY)
         info = target[JvmCheckInfo]
         if info.skipped:
             return without(resolved, tool, info.skipped)

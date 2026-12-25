@@ -126,6 +126,8 @@ dx.tools(language = "zig", typecheck = ["+zig"])
 `dx typecheck` then replays the compile action of each `zig_binary` and
 `zig_test` with `-fno-emit-bin`. Zig analyzes lazily, so it checks only code
 reachable from the root module, and never checks a `zig_library` on its own.
+dx prints a note that names the files of each `zig_library` in scope. To check
+their code, add a `zig_test` that uses it.
 
 ## Coverage
 

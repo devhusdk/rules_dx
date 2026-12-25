@@ -13,7 +13,7 @@ load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_
 load("//erlang/private:providers.bzl", "BeamInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "launch_descriptor_lines")
 
-visibility(["//elixir/tests/fixtures/runtime", "//erlang/tests/fixtures/negative/declared_dep", "//erlang/tests/fixtures/nif_cpp", "//erlang/tests/fixtures/nif_escript", "//erlang/tests/fixtures/runtime"])
+visibility(["//elixir/tests/fixtures/runtime", "//erlang/tests/fixtures/empty", "//erlang/tests/fixtures/negative/declared_dep", "//erlang/tests/fixtures/nif_cpp", "//erlang/tests/fixtures/nif_escript", "//erlang/tests/fixtures/runtime"])
 
 _macos_failure_test = failure_test_rule({"//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64"))})
 
@@ -207,6 +207,10 @@ _test_erl_libs_test = analysistest.make(
 def erlang_test_erl_libs_test(name, target, roots, **kwargs):
     """Asserts an eunit, ct or ExUnit test puts the apps' own ERL_LIBS roots on ERL_LIBS and in its runfiles, and links nothing but its launcher."""
     _test_erl_libs_test(name = name, size = "small", target_under_test = target, roots = roots, **kwargs)
+
+def erlang_ct_logdir_refused_test(name, target, size):
+    """Asserts an erlang_ct_test with -logdir in ct_run_extra_args fails analysis."""
+    failure_test(name = name, size = size, target = target, expected_failure_substring = "sets -logdir in ct_run_extra_args")
 
 def dialyzer_plt_needs_input_test(name, target, size):
     """Asserts a dialyzer_plt with neither apps nor beams fails analysis."""

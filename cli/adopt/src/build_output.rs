@@ -4,7 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use dx_error::DxError;
-use dx_process_core::capture::{Captured, DEFAULT_TIMEOUT, RunError, run_captured};
+use dx_process_core::capture::{Captured, DEFAULT_TIMEOUT, RunError, run_captured_with_input};
 
 use crate::AdoptError;
 use crate::SourceTree;
@@ -61,7 +61,7 @@ struct Git<'src> {
 
 impl Git<'_> {
     fn ok_text(&self, args: &[&str]) -> Result<Option<String>, DxError> {
-        let Some(output) = self.run(args)? else {
+        let Some(output) = self.run(args, None)? else {
             return Ok(None);
         };
         if !output.success() {
@@ -71,10 +71,10 @@ impl Git<'_> {
         Ok((!text.is_empty()).then_some(text))
     }
 
-    fn run(&self, args: &[&str]) -> Result<Option<Captured>, DxError> {
+    fn run(&self, args: &[&str], input: Option<&[u8]>) -> Result<Option<Captured>, DxError> {
         let mut cmd = self.tree.git();
         let _args = cmd.args(args);
-        match run_captured(&mut cmd, DEFAULT_TIMEOUT) {
+        match run_captured_with_input(&mut cmd, input, DEFAULT_TIMEOUT) {
             Ok(output) => Ok(Some(output)),
             Err(RunError::Spawn {
                 command: _command,
@@ -85,8 +85,12 @@ impl Git<'_> {
     }
 
     fn stdout(&self, args: &[&str]) -> Result<Vec<u8>, DxError> {
+        self.stdout_of(args, None)
+    }
+
+    fn stdout_of(&self, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, DxError> {
         let output = self
-            .run(args)?
+            .run(args, input)?
             .ok_or_else(|| DxError::infra("git did not start"))?;
         if output.success() {
             return Ok(output.stdout);
@@ -241,9 +245,8 @@ pub fn classify(
 }
 
 fn lfs_paths(git: &Git<'_>, paths: &[String]) -> Result<BTreeSet<String>, DxError> {
-    let mut args = vec!["check-attr", "-z", "filter", "--"];
-    args.extend(paths.iter().map(String::as_str));
-    let stdout = git.stdout(&args)?;
+    let args = ["check-attr", "--stdin", "-z", "filter"];
+    let stdout = git.stdout_of(&args, Some(paths.join("\0").as_bytes()))?;
     let fields: Vec<&[u8]> = stdout.split(|byte| *byte == 0).collect();
     Ok(fields
         .chunks(3)
@@ -262,7 +265,7 @@ fn git_listing(git: &Git<'_>) -> Result<Option<GitListing>, DxError> {
     if listing.git.is_some() {
         return Ok(listing.git.clone());
     }
-    let Some(inside) = git.run(&["rev-parse", "--is-inside-work-tree"])? else {
+    let Some(inside) = git.run(&["rev-parse", "--is-inside-work-tree"], None)? else {
         return Ok(None);
     };
     if !inside.success() {
@@ -795,6 +798,28 @@ mod tests {
         dx_testing::write(&root.join("model.bin"), big());
         dx_testing::write(&root.join("other.dat"), big());
         assert_eq!(found(&root), ["other.dat"]);
+    }
+
+    #[test]
+    fn lfs_is_read_for_more_files_than_a_command_line_holds() {
+        let root = repo_on_main();
+        dx_testing::write(&root.join(".gitattributes"), b"*.bin filter=lfs\n");
+        let sandbox = sandbox_of(&root).to_path_buf();
+        let tree = SourceTree::with_git(
+            &root,
+            Box::new(move |command| {
+                let _isolated = dx_test_git::isolate_git(command, &sandbox);
+            }),
+        );
+        let deep = "a-long-directory-name/".repeat(5);
+        let files = |kind: &str| -> Vec<String> {
+            (0..35_000u32)
+                .map(|index| format!("{deep}{index}.{kind}"))
+                .collect()
+        };
+        let (large, plain) = (files("bin"), files("dat"));
+        let found = lfs_paths(&Git { tree: &tree }, &[large.clone(), plain].concat());
+        assert_eq!(found.expect("attributes"), BTreeSet::from_iter(large));
     }
 
     #[test]

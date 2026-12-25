@@ -1,0 +1,133 @@
+Upstream: held (bazel-contrib/rules_perl)
+Why: a perl_test that loads Test::More and registers no test passes
+diff --git a/perl/private/BUILD.bazel b/perl/private/BUILD.bazel
+--- a/perl/private/BUILD.bazel
++++ b/perl/private/BUILD.bazel
+@@ -5,6 +5,7 @@ exports_files([
+     "binary_wrapper.bat.tpl",
+     "binary_wrapper.sh.tpl",
+     "entrypoint.pl",
++    "test/RulesPerlTest.pm",
+ ])
+ 
+ # The launcher template together with the runfiles library it sources: the
+diff --git a/perl/private/entrypoint.pl b/perl/private/entrypoint.pl
+--- a/perl/private/entrypoint.pl
++++ b/perl/private/entrypoint.pl
+@@ -99,8 +99,15 @@ my $perl = abs_path($^X);
+ # Build -I include flags
+ my @inc_flags = map { ('-I', $_) } @include_paths;
+ 
++# A perl_test names the module that fails a script without tests
++my @test_flags;
++if (defined $config->{test_module}) {
++    my $test_lib = dirname(File::Spec->catfile($runfiles, $config->{test_module}));
++    @test_flags = ('-I', $test_lib, '-MRulesPerlTest');
++}
++
+ # Build the full command array
+-my @cmd = ($perl, @$perlopt, @inc_flags, $main_path, @extra_args);
++my @cmd = ($perl, @$perlopt, @inc_flags, @test_flags, $main_path, @extra_args);
+ 
+ # Debug output if RULES_PERL_DEBUG is set
+ if (defined $ENV{RULES_PERL_DEBUG}) {
+diff --git a/perl/private/perl.bzl b/perl/private/perl.bzl
+--- a/perl/private/perl.bzl
++++ b/perl/private/perl.bzl
+@@ -166,7 +166,7 @@ def _rlocationpath(file, workspace_name):
+ 
+     return "{}/{}".format(workspace_name, file.short_path)
+ 
+-def _perl_binary_implementation(ctx):
++def _create_perl_executable(ctx, *, test_module = None):
+     toolchain = ctx.toolchains["@rules_perl//perl:toolchain_type"].perl_runtime
+     interpreter = toolchain.interpreter
+ 
+@@ -195,7 +195,7 @@ def _perl_binary_implementation(ctx):
+             ctx.file._entrypoint,
+             output,
+             config,
+-        ],
++        ] + ([test_module] if test_module else []),
+     )
+ 
+     ctx.actions.write(
+@@ -205,9 +205,12 @@ def _perl_binary_implementation(ctx):
+             "perlopt": toolchain.perlopt + ctx.attr.perlopt,
+             "runfiles": [
+                 _rlocationpath(src, ctx.workspace_name)
+-                for src in depset(transitive = [transitive_sources.srcs, toolchain.runtime]).to_list()
++                for src in depset(
++                    [test_module] if test_module else [],
++                    transitive = [transitive_sources.srcs, toolchain.runtime],
++                ).to_list()
+             ],
+-        }),
++        } | ({"test_module": _rlocationpath(test_module, ctx.workspace_name)} if test_module else {})),
+     )
+ 
+     ctx.actions.expand_template(
+@@ -236,8 +239,11 @@ def _perl_binary_implementation(ctx):
+         ),
+     ]
+ 
++def _perl_binary_implementation(ctx):
++    return _create_perl_executable(ctx)
++
+ def _perl_test_implementation(ctx):
+-    return _perl_binary_implementation(ctx)
++    return _create_perl_executable(ctx, test_module = ctx.file._test_module)
+ 
+ perl_binary = rule(
+     attrs = _EXECUTABLE_PERL_ATTRS,
+@@ -247,7 +253,13 @@ perl_binary = rule(
+ )
+ 
+ perl_test = rule(
+-    attrs = _EXECUTABLE_PERL_ATTRS,
++    attrs = _EXECUTABLE_PERL_ATTRS | {
++        "_test_module": attr.label(
++            doc = "The module that fails a test script without tests.",
++            allow_single_file = True,
++            default = Label("//perl/private:test/RulesPerlTest.pm"),
++        ),
++    },
+     executable = True,
+     test = True,
+     implementation = _perl_test_implementation,
+diff --git a/perl/private/test/RulesPerlTest.pm b/perl/private/test/RulesPerlTest.pm
+new file mode 100644
+--- /dev/null
++++ b/perl/private/test/RulesPerlTest.pm
+@@ -0,0 +1,31 @@
++package RulesPerlTest;
++
++# Loaded before the main script of a perl_test, so its END block runs last.
++# Fails a script that loads a test framework and registers no test.
++
++use strict;
++use warnings;
++
++my $pid = $$;
++
++# A forked child counts its own tests, so it tells the main process about them in
++# this file. It has no name to clean up, and a program the test starts does not
++# inherit it.
++open my $children, '+>', undef or die "Can't open a temporary file: $!\n";
++
++sub registered {
++    return grep { defined $_->plan || $_->count || $_->failed } Test2::API::test2_stack()->all;
++}
++
++END {
++    if ( $$ != $pid ) {
++        syswrite $children, '1' if $INC{'Test2/API.pm'} && registered();
++    }
++    elsif ( $? == 0 && $INC{'Test2/API.pm'} && !registered() && !-s $children ) {
++        my $target = $ENV{TEST_TARGET} // 'This target';
++        print STDERR "$target contains no tests. Add one, or remove the target.\n";
++        $? = 1;
++    }
++}
++
++1;

@@ -438,6 +438,9 @@ write_source_files(
     ] + select({
         "//core/platforms:erlang": ["//gazelle/erlang:update_otp_modules"],
         "//conditions:default": [],
+    }) + select({
+        "//core/platforms:ocaml": ["//gazelle/ocaml:update_stdlib_modules"],
+        "//conditions:default": [],
     }),
     visibility = ["//visibility:private"],
 )

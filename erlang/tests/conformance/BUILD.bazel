@@ -64,12 +64,22 @@ erlang_test(
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
+erlang_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["test/empty_tests.erl"],
+    app = ":hello_app",
+    tags = ["manual"],
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
     covered_source = "greet.erl",
     cross_runfile = "escript",
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "{case}_test (module 'hello_tests')...*failed*",

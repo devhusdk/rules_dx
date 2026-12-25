@@ -26,7 +26,6 @@ d identical_test windows_arm64 #19942 Dcompile:conformance_upstream.lib
 d identical_test windows_x86_64 #19942 Dcompile:conformance_upstream.lib
 elixir cross_test windows_x86_64 #20156
 erlang cross_test windows_x86_64 #20156
-erlang empty_test * #20212
 flatbuffers identical_test linux_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps
@@ -40,15 +39,12 @@ java identical_test linux_x86_64 #19942 Javac:hello_upstream.jdeps
 java identical_test macos_arm64 #19942 Javac:hello_upstream.jdeps
 java identical_test windows_arm64 #19942 Javac:hello_upstream.jdeps
 java identical_test windows_x86_64 #19942 Javac:hello_upstream.jdeps
-julia empty_test * #20212
 julia identical_test linux_arm64 #19942 JuliaPrecompile:.ji JuliaPrecompile:.so
 julia identical_test macos_arm64 #19942 JuliaPrecompile:.dylib JuliaPrecompile:.dylib.yml JuliaPrecompile:.ji JuliaPrecompile:Info.plist
 julia identical_test windows_arm64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.ji
 julia identical_test windows_x86_64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.ji
 msix identical_test windows_arm64 #19942 CppCompile:.d
 msix identical_test windows_x86_64 #19942 CppCompile:.d
-perl empty_test * #20212
-powershell empty_test * #20212
 qt empty_test * #20212
 qt identical_test windows_arm64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb
 qt identical_test windows_x86_64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb

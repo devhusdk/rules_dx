@@ -526,6 +526,17 @@ pub fn lock_owner(name: &str) -> Option<&'static str> {
                 .find(|known| name_matches(known.0, name))
                 .map(|known| known.1)
         })
+        .or_else(|| {
+            dx_families::hubs()
+                .iter()
+                .find(|hub| {
+                    hub.lock
+                        .iter()
+                        .chain(&hub.state)
+                        .any(|lock| name_matches(lock, name))
+                })
+                .map(|hub| hub.ecosystem.as_str())
+        })
 }
 
 #[must_use]

@@ -2,7 +2,7 @@
 
 Use this page to see which config file each tool reads and to set up the `dx` tags in `MODULE.bazel`, `security.toml` and `license.toml`.
 
-`security.toml` and `license.toml` live in the workspace root, the directory that holds `MODULE.bazel`. Both are optional. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]`, `[[uncovered]]` or `[[inventory]]` entry, every key whose default is `none` is required. The exceptions are `set`, `path` and `scanner` in `security.toml`: an entry has exactly one of them.
+`security.toml` and `license.toml` live in the workspace root, the directory that holds `MODULE.bazel`. Both are optional. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]`, `[[uncovered]]` or `[[inventory]]` entry, every key whose default is `none` is required. The exceptions are in `security.toml`: an `[[exception]]` has exactly one of `set`, `path` and `scanner`, and an `[[uncovered]]` entry can leave out `revision`.
 
 ## Root files
 
@@ -222,7 +222,7 @@ Write this line in the `BUILD.bazel` file of the folder:
 # dx:exclude
 ```
 
-dx then leaves out every target in that folder and below it. The line is an error in the `BUILD.bazel` file of the workspace root, and so is any other line that starts with `# dx:` and a word.
+dx then leaves out every target in that folder and below it. `dx security` and `dx license` still check the package lists there that `MODULE.bazel` uses. The line is an error in the `BUILD.bazel` file of the workspace root, and so is any other line that starts with `# dx:` and a word.
 
 ## security.toml
 
@@ -235,7 +235,7 @@ Sets the policy for `dx security`. dx merges this file over the dx base. The com
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `exception` | array of tables | none | Accepted advisories. |
-| `uncovered` | array of tables | none | Accepted packages, hubs and files that dx cannot check. |
+| `uncovered` | array of tables | none | Accepted packages that dx cannot check. |
 | `fail_on` | array of strings | all five kinds | Advisory kinds that fail the run: `vulnerability`, `unsound`, `unmaintained`, `notice`, `yanked`. Other kinds are reported as `info`. A list set here replaces the default. |
 | `registry_mirrors` | array of strings | `[]` | URLs of registries that only mirror the public one. See [Registry mirrors](audit.md#registry-mirrors). |
 
@@ -262,15 +262,12 @@ Set exactly one of `set`, `path` and `scanner`. The scanners:
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `set` | string | none | Hub without a lock file. With `package`, the set that locks the package. |
-| `package` | string | none | Package of `set` that does not come from a public registry, such as a Git dependency. |
+| `set` | string | none | Dependency set that locks the package. |
+| `package` | string | none | Package that does not come from a public registry, such as a Git dependency. |
 | `source` | string | none | Where `package` comes from, as the message of `dx security` prints it. |
 | `revision` | string | none | Locked commit, hash or version of `package`, as the message prints it. Leave it out only when the message has none. |
-| `path` | string | none | File without a dependency set, or a pattern of such files, such as `**/testdata/**`. |
 | `reason` | string | none | Why you accept the gap. |
 | `expires` | string | none | Date the acceptance ends. |
-
-Set exactly one of `set` and `path`. `package` needs `set` and `source`. `source` and `revision` need `package`.
 
 ## license.toml
 

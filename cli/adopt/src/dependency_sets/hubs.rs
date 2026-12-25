@@ -5,6 +5,7 @@ use super::lock_files::cargo_lock;
 use super::types::{DependencySetsError, ResolvedSet};
 use crate::includes::read_include;
 use crate::lock_hubs::{pinned_by_rules_jvm_external, root_match};
+use core::iter;
 use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Ecosystem;
 use dx_error::{DxError, Location};
@@ -176,6 +177,21 @@ pub fn resolver_applies(
         return Ok(false);
     }
     Ok(hub.ecosystem != "pub" || !flutter_pubspec(workspace, &manifest)?)
+}
+
+pub(crate) fn has_inputs(
+    workspace: &Path,
+    hub: &Hub,
+    dir: &str,
+) -> Result<bool, DependencySetsError> {
+    for pattern in iter::once(&hub.manifest).chain(&hub.sources) {
+        let found = root_match(&workspace.join(dir), pattern)
+            .map_err(read_failed(&in_dir(dir, pattern)))?;
+        if found.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub(super) fn check_maven_hub(

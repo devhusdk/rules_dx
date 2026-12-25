@@ -113,6 +113,14 @@ fn error_event(out: &str) -> (String, String) {
     (text(&errors[0]["code"]), text(&errors[0]["message"]))
 }
 
+fn notices(out: &str) -> Vec<(String, String)> {
+    json_events(out)
+        .iter()
+        .filter(|event| event["event"] == "notice")
+        .map(|event| (text(&event["code"]), text(&event["message"])))
+        .collect()
+}
+
 fn sarif_results(sarif: &str) -> Vec<(String, String)> {
     let report: serde_json::Value = serde_json::from_str(sarif).expect("SARIF");
     report["runs"]

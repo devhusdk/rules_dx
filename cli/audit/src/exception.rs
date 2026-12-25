@@ -13,7 +13,6 @@ use crate::vuln::{AdvisoryKind, Unassessed, UnassessedReason, VersionScope, same
 use chrono::{Datelike as _, NaiveDate};
 use dx_error::line_at;
 use dx_path::pattern::is_valid_pattern;
-use globset::{Glob, GlobBuilder};
 use toml::de;
 
 pub use exception_apply::*;
@@ -67,40 +66,24 @@ impl ExceptionTarget {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum UncoveredTarget {
-    Package {
-        package: String,
-        revision: Option<String>,
-        set: String,
-        source: String,
-    },
-    Path(String),
-    Set(String),
+pub struct UncoveredTarget {
+    pub package: String,
+    pub revision: Option<String>,
+    pub set: String,
+    pub source: String,
 }
 
 impl UncoveredTarget {
     #[must_use]
     #[inline]
     pub fn fields(&self) -> Vec<(&'static str, &str)> {
-        match self {
-            Self::Package {
-                package,
-                revision,
-                set,
-                source,
-            } => {
-                let revision = revision.as_deref().map(|value| ("revision", value));
-                let named = [
-                    ("set", set.as_str()),
-                    ("package", package),
-                    ("source", source),
-                ];
-                named.into_iter().chain(revision).collect()
-            }
-            Self::Path(path) => vec![("path", path)],
-            Self::Set(set) => vec![("set", set)],
-        }
+        let revision = self.revision.as_deref().map(|value| ("revision", value));
+        let named = [
+            ("set", self.set.as_str()),
+            ("package", self.package.as_str()),
+            ("source", self.source.as_str()),
+        ];
+        named.into_iter().chain(revision).collect()
     }
 
     #[must_use]
@@ -151,29 +134,12 @@ pub struct UncoveredAcceptance {
 impl UncoveredAcceptance {
     #[must_use]
     #[inline]
-    pub fn covers_file(&self, path: &str) -> bool {
-        let UncoveredTarget::Path(pattern) = &self.target else {
-            return false;
-        };
-        pattern == path
-            || path_glob(pattern)
-                .is_some_and(|glob| glob.is_ok_and(|found| found.compile_matcher().is_match(path)))
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn covers_set(&self, name: &str) -> bool {
-        matches!(&self.target, UncoveredTarget::Set(set) if set == name)
-    }
-
-    #[must_use]
-    #[inline]
     pub fn covers_package(&self, name: &str, unassessed: &Unassessed) -> bool {
-        matches!(&self.target, UncoveredTarget::Package { package, revision, set, source }
-            if set == name
-                && matches!(&unassessed.reason, UnassessedReason::Source(found) if found.address() == *source)
-                && *revision == unassessed.revision
-                && same_package(&unassessed.set, package, &unassessed.package))
+        let target = &self.target;
+        target.set == name
+            && matches!(&unassessed.reason, UnassessedReason::Source(found) if found.address() == target.source)
+            && target.revision == unassessed.revision
+            && same_package(&unassessed.set, &target.package, &unassessed.package)
     }
 
     #[must_use]
@@ -249,13 +215,9 @@ pub enum ExceptionProblem {
         target: String,
         today: String,
     },
-    #[error("uncovered acceptance for {target} is not a valid path pattern: {detail}")]
-    UncoveredBadPattern { detail: String, target: String },
     #[error("uncovered acceptance for {target} has invalid expiration {value:?}; want YYYY-MM-DD")]
     UncoveredInvalidDate { target: String, value: String },
-    #[error(
-        "uncovered acceptance for {target} matches no uncovered package, hub or file; remove it explicitly"
-    )]
+    #[error("uncovered acceptance for {target} matches no uncovered package; remove it explicitly")]
     UncoveredObsolete { target: String },
     #[error(
         "risk exception set {set:?} is no audited dependency set; use path for an image label pattern or scanner for a scanner's findings"
@@ -304,72 +266,28 @@ impl ExceptionEntry {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(extend(
-    "oneOf" = [
-        {
-            "not": {"anyOf": [
-                {"required": ["package"]},
-                {"required": ["revision"]},
-                {"required": ["set"]},
-                {"required": ["source"]}
-            ]},
-            "required": ["path"]
-        },
-        {
-            "not": {"anyOf": [
-                {"required": ["package"]},
-                {"required": ["path"]},
-                {"required": ["revision"]},
-                {"required": ["source"]}
-            ]},
-            "required": ["set"]
-        },
-        {
-            "not": {"required": ["path"]},
-            "required": ["set", "package", "source"]
-        }
-    ]
-))]
 pub(crate) struct UncoveredEntry {
     expires: String,
-    package: Option<String>,
-    path: Option<String>,
+    package: String,
     reason: String,
     revision: Option<String>,
-    set: Option<String>,
-    source: Option<String>,
+    set: String,
+    source: String,
 }
 
 impl UncoveredEntry {
-    fn build(self, line: usize) -> Result<UncoveredAcceptance, SecurityProblem> {
-        let target = match (
-            self.set,
-            self.package,
-            self.source,
-            self.revision,
-            self.path,
-        ) {
-            (Some(set), Some(package), Some(source), revision, None) => UncoveredTarget::Package {
-                package,
-                revision,
-                set,
-                source,
-            },
-            (Some(set), None, None, None, None) => UncoveredTarget::Set(set),
-            (None, None, None, None, Some(path)) => UncoveredTarget::Path(path),
-            _ => {
-                return Err(entry_error(
-                    line,
-                    "[[uncovered]] needs a `set`, a `path`, or a `set`, a `package` and a `source`",
-                ));
-            }
-        };
-        Ok(UncoveredAcceptance {
+    fn build(self, line: usize) -> UncoveredAcceptance {
+        UncoveredAcceptance {
             expires: self.expires,
             line,
             reason: self.reason,
-            target,
-        })
+            target: UncoveredTarget {
+                package: self.package,
+                revision: self.revision,
+                set: self.set,
+                source: self.source,
+            },
+        }
     }
 }
 
@@ -420,7 +338,6 @@ impl UncoveredEntry {
             package,
             source,
             revision,
-            path,
             reason,
             expires
         })
@@ -482,12 +399,6 @@ pub fn live_exceptions_for_scanner<'a>(
         .collect()
 }
 
-fn path_glob(pattern: &str) -> Option<Result<Glob, globset::Error>> {
-    pattern
-        .contains(['*', '{'])
-        .then(|| GlobBuilder::new(pattern).literal_separator(true).build())
-}
-
 #[inline]
 pub fn validate_uncovered(
     acceptance: &UncoveredAcceptance,
@@ -499,14 +410,6 @@ pub fn validate_uncovered(
         if value.trim().is_empty() {
             return Err(ExceptionProblem::MissingUncoveredField { field });
         }
-    }
-    if let UncoveredTarget::Path(pattern) = &acceptance.target
-        && let Some(Err(error)) = path_glob(pattern)
-    {
-        return Err(ExceptionProblem::UncoveredBadPattern {
-            detail: error.kind().to_string(),
-            target: name,
-        });
     }
     check_expiry(&acceptance.expires, today).map_err(|problem| match problem {
         ExceptionProblem::Expired {
@@ -526,7 +429,6 @@ pub fn validate_uncovered(
         | ExceptionProblem::MissingField { .. }
         | ExceptionProblem::MissingUncoveredField { .. }
         | ExceptionProblem::Obsolete { .. }
-        | ExceptionProblem::UncoveredBadPattern { .. }
         | ExceptionProblem::UncoveredExpired { .. }
         | ExceptionProblem::UncoveredInvalidDate { .. }
         | ExceptionProblem::UncoveredObsolete { .. }
@@ -651,7 +553,7 @@ fn build_policy(
                 let line = line_at(text, entry.span().start);
                 entry.into_inner().build(line)
             })
-            .collect::<Result<_, _>>()?,
+            .collect(),
     })
 }
 

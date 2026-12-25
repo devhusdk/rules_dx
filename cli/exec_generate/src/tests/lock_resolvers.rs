@@ -518,6 +518,26 @@ fn generate_skips_a_lock_set_outside_the_scope() {
     let (_, out_5, err_7) = harness.run(&["generate", "--apply", "//php:all"]);
     assert_eq!(harness.resolver_runs(resolver).len(), 1, "{out_5}{err_7}");
 }
+
+#[test]
+fn generate_refreshes_a_terraform_lock_in_and_without_a_scope() {
+    for (scope, runs) in [(&[][..], 1usize), (&["//php:all"], 1), (&["//web:all"], 0)] {
+        let (mut harness, hub) = Harness::hub_lock("generate-lock-terraform", "terraform");
+        harness.intended = Some(intended_witness("default", true, "", ""));
+        harness.write_source("php/main.tf", "");
+        harness.write_source("php/BUILD.bazel", "");
+        harness.write_source("web/BUILD.bazel", "");
+        let argv = [&["generate", "--apply"][..], scope].concat();
+        let (_, out, err) = harness.run(&argv);
+        let resolver = hub.resolver.as_deref().expect("resolver");
+        assert_eq!(
+            harness.resolver_runs(resolver).len(),
+            runs,
+            "{scope:?}: {out}{err}"
+        );
+    }
+}
+
 #[test]
 fn generate_apply_runs_the_resolver_without_check() {
     let (mut harness, hub) = Harness::composer_lock("generate-lock-apply");

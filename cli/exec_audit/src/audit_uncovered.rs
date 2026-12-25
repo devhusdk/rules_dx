@@ -1,12 +1,17 @@
 #[cfg(test)]
 mod tests {
-    use super::{AuditTree, find_uncovered};
+    use super::{AuditTree, FoundFiles};
     use dx_adopt::dependency_sets;
+    use dx_audit::AuditFamily;
     use std::collections::BTreeSet;
     use std::fs;
 
+    fn note(found: &FoundFiles) -> String {
+        found.unchecked.note().unwrap_or_default()
+    }
+
     #[test]
-    fn reports_unowned_locks_and_skips_owned_and_vendored_dirs() {
+    fn unowned_locks_fail_when_used_and_are_named_otherwise() {
         let dir = dx_test_scratch::tempdir("dx-audit-uncovered-");
         let dub = dependency_sets::dub_selections().expect("hub");
         let composer = dependency_sets::composer_lock().expect("hub");
@@ -31,24 +36,32 @@ mod tests {
             fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
             fs::write(path, "").expect("write");
         }
+        fs::write(
+            dir.path().join("MODULE.bazel"),
+            format!(
+                "tool.locks(files = [\"//d:{dub}\", \"//py:{pypi_lock}\", \"//rs:{cargo}\"])\n"
+            ),
+        )
+        .expect("write");
         let excludes = ["//excluded/...".to_owned()];
         let tree = AuditTree {
             excludes: &excludes,
             ignored: BTreeSet::from(["ignored".to_owned()]),
             workspace: dir.path(),
         };
-        let found = find_uncovered(&tree, &BTreeSet::from([format!("app/{pub_lock}").as_str()]))
+        let found = tree
+            .search(&BTreeSet::from([format!("app/{pub_lock}").as_str()]))
             .expect("hub");
-        let messages: Vec<String> = found.iter().map(|item| item.diagnostic().message).collect();
+        let messages = |family| -> Vec<String> {
+            found
+                .uncovered
+                .iter()
+                .map(|item| item.diagnostic(family).message)
+                .collect()
+        };
         assert_eq!(
-            messages,
+            messages(AuditFamily::Security),
             [
-                format!(
-                    "no dependency set covers the lock file d/{dub} (dub); advisories not checked, see https://devhusdk.github.io/rules_dx/docs/support-matrix.html"
-                ),
-                format!(
-                    "no dependency set covers the lock file pkg/{mix} (hex); advisories not checked, see https://devhusdk.github.io/rules_dx/docs/support-matrix.html"
-                ),
                 format!(
                     "no dependency set covers the lock file py/{pypi_lock} (pypi); advisories not checked, use a uv set"
                 ),
@@ -56,6 +69,18 @@ mod tests {
                     "no dependency set covers the lock file rs/{cargo} (cargo); advisories not checked, see https://devhusdk.github.io/rules_dx/docs/support-matrix.html"
                 ),
             ]
+        );
+        assert_eq!(
+            messages(AuditFamily::License)[0],
+            format!(
+                "no dependency set covers the lock file py/{pypi_lock} (pypi); licenses not checked, use a uv set"
+            )
+        );
+        assert_eq!(
+            note(&found),
+            format!(
+                "not checked: no dependency set: d/{dub} (dub); not used by MODULE.bazel: pkg/{mix} (hex)"
+            )
         );
     }
 
@@ -79,12 +104,27 @@ mod tests {
             ignored: BTreeSet::new(),
             workspace: root,
         };
-        let paths: Vec<String> = find_uncovered(&tree, &BTreeSet::new())
-            .expect("walk")
-            .into_iter()
-            .map(|item| item.name)
+        let search = || tree.search(&BTreeSet::new()).expect("walk");
+        assert_eq!(
+            note(&search()),
+            format!("not checked: not used by MODULE.bazel: {mix} (hex), app/{mix} (hex)")
+        );
+        fs::write(
+            root.join("MODULE.bazel"),
+            format!("tool.lock(file = \"//copy:{mix}\")\n"),
+        )
+        .expect("write");
+        let found = search();
+        let paths: Vec<Option<String>> = found
+            .uncovered
+            .iter()
+            .map(|item| item.diagnostic(AuditFamily::Security).path)
             .collect();
-        assert_eq!(paths, [format!("app/{mix}"), mix.to_owned()]);
+        assert_eq!(paths, [Some(format!("app/{mix}"))]);
+        assert_eq!(
+            note(&found),
+            format!("not checked: not used by MODULE.bazel: {mix} (hex)")
+        );
     }
 
     #[cfg(unix)]
@@ -101,7 +141,7 @@ mod tests {
                 ignored: BTreeSet::new(),
                 workspace: dir.path(),
             };
-            find_uncovered(&tree, &BTreeSet::new()).map(|found| found.len())
+            tree.search(&BTreeSet::new()).map(|found| note(&found))
         };
         let error = read(&[]);
         let excluded = read(&["//app/denied/...".to_owned()]);
@@ -109,18 +149,22 @@ mod tests {
         let denial = error.expect_err("denied");
         assert!(denial.is_read(), "{denial}");
         assert!(denial.to_string().contains("app/denied"), "{denial}");
-        assert_eq!(excluded, Ok(0));
+        assert_eq!(excluded, Ok(String::new()));
     }
 }
-use crate::audit_locks::no_dependency_sets;
+use crate::audit_error::AuditError;
+use crate::audit_locks::{beside, count_hub_lock, lock_folder, no_dependency_sets};
 use crate::audit_secrets::ignored_paths;
-use dx_adopt::dependency_sets::{self, DependencySetsError};
+use crate::audit_unchecked::{FileKind, Unchecked};
+use dx_adopt::dependency_sets::{self, DependencySetsError, MODULE_BAZEL};
 use dx_atomic_fs::path_io::if_exists;
-use dx_audit::exception::{UncoveredAcceptance, UncoveredTarget};
+use dx_audit::AuditFamily;
 use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_depcheck::DepcheckError;
 use dx_ecosystems::Ecosystem;
 use dx_error::{DxError, Location, docs_url};
+use dx_families::Hub;
+use dx_module_bazel::REPO_BAZEL;
 use dx_output::{DiagnosticEvent, Severity};
 use dx_path::state::is_dx_dir;
 use dx_plan::resolve::{QueryRunner, exclude};
@@ -129,8 +173,15 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-const ACCEPT_ADVICE: &str = "accept it with an [[uncovered]] entry in security.toml";
+const MODULE_MARKERS: [&str; 4] = [MODULE_BAZEL, REPO_BAZEL, "WORKSPACE", "WORKSPACE.bazel"];
 const SKIPPED_DIRS: &[&str] = &["node_modules", ".git"];
+
+#[derive(Default)]
+pub(super) struct FoundFiles {
+    pub(super) broken: Vec<DxError>,
+    pub(super) unchecked: Unchecked,
+    pub(super) uncovered: Vec<Uncovered>,
+}
 
 pub(super) struct AuditTree<'input> {
     excludes: &'input [String],
@@ -197,11 +248,41 @@ impl<'input> AuditTree<'input> {
         Ok(())
     }
 
-    fn files(&self, wanted: &dyn Fn(&str) -> bool) -> Result<Vec<String>, DependencySetsError> {
+    fn files(
+        &self,
+        wanted: &dyn Fn(&str) -> bool,
+    ) -> Result<BTreeSet<String>, DependencySetsError> {
         let mut found = Vec::new();
         self.collect("", wanted, &mut found)?;
-        found.sort_unstable();
-        Ok(found)
+        Ok(found.into_iter().collect())
+    }
+
+    fn judge_used(&self, path: &str, found: &mut FoundFiles) {
+        if let Err(error) = fs::metadata(self.workspace.join(path)) {
+            let rel = path.to_owned();
+            let problem = if error.kind() == io::ErrorKind::NotFound {
+                AuditError::LockMissing { rel }
+            } else {
+                AuditError::Read { rel, error }
+            };
+            found.broken.push(DxError::from(&problem));
+            return;
+        }
+        if let Some(hub) = hub_without_advisories(file_name(path)) {
+            match count_hub_lock(self.workspace, hub, path) {
+                Ok(count) => found.unchecked.add_packages(&hub.ecosystem, count),
+                Err(error) => found.broken.push(DxError::from(&error)),
+            }
+            return;
+        }
+        let Some(item) = uncovered_file(self.workspace, path) else {
+            return;
+        };
+        if has_advisories(item.owner) {
+            found.uncovered.push(item);
+        } else {
+            found.unchecked.add_unowned(path, item.owner);
+        }
     }
 
     fn link_target(&self, path: &str) -> Option<String> {
@@ -212,6 +293,72 @@ impl<'input> AuditTree<'input> {
         let root = fs::canonicalize(self.workspace).ok()?;
         let target = fs::canonicalize(file).ok()?;
         Some(dx_path::posix(target.strip_prefix(root).ok()?))
+    }
+
+    fn nested_module<'path>(&self, path: &'path str) -> Option<&'path str> {
+        let dirs = path
+            .match_indices('/')
+            .filter_map(|(end, _)| path.get(..end));
+        dirs.into_iter().find(|dir| {
+            MODULE_MARKERS
+                .iter()
+                .any(|marker| self.workspace.join(dir).join(marker).is_file())
+        })
+    }
+
+    fn note_unused(&self, path: &str, unchecked: &mut Unchecked) {
+        let Some(item) = uncovered_file(self.workspace, path) else {
+            return;
+        };
+        let kind = if item.kind == Kind::Lock {
+            FileKind::Lock
+        } else {
+            FileKind::Manifest
+        };
+        match self.nested_module(path) {
+            Some(dir) => unchecked.add_unused(dir, "its own module, run dx there", kind),
+            None => unchecked.add_unused(path, item.owner, kind),
+        }
+    }
+
+    pub(super) fn search(&self, names: &BTreeSet<&str>) -> Result<FoundFiles, DependencySetsError> {
+        let owned: BTreeSet<String> = names
+            .iter()
+            .flat_map(|&name| [Some(name.to_owned()), self.link_target(name)])
+            .flatten()
+            .collect();
+        let mut found = FoundFiles {
+            uncovered: unlocked_hubs(self.workspace)?,
+            ..FoundFiles::default()
+        };
+        let mut used = dependency_sets::named_files(self.workspace)?;
+        used.retain(|path| is_dependency_file(file_name(path)));
+        let targets: Vec<String> = used
+            .iter()
+            .filter_map(|path| self.link_target(path))
+            .collect();
+        used.extend(targets);
+        let mut paths = self.files(&is_dependency_file)?;
+        paths.extend(
+            used.iter()
+                .filter(|path| is_dependency_file(file_name(path)))
+                .cloned(),
+        );
+        for path in &paths {
+            let is_seen = owned.contains(path)
+                || self
+                    .link_target(path)
+                    .is_some_and(|to| owned.contains(&to) || paths.contains(&to));
+            if is_seen {
+                continue;
+            }
+            if used.contains(path) {
+                self.judge_used(path, &mut found);
+            } else if !is_state_of_used_lock(path, &used) {
+                self.note_unused(path, &mut found.unchecked);
+            }
+        }
+        Ok(found)
     }
 }
 
@@ -225,6 +372,31 @@ fn is_dependency_file(name: &str) -> bool {
         || dx_ecosystems::manifest_ecosystems(name).next().is_some()
 }
 
+fn has_advisories(owner: &str) -> bool {
+    Ecosystem::parse(owner)
+        .map_or_else(
+            || dx_ecosystems::advisory_family_named(owner),
+            Ecosystem::advisory_family,
+        )
+        .is_some()
+}
+
+fn hub_without_advisories(lock: &str) -> Option<&'static Hub> {
+    dx_families::hubs()
+        .iter()
+        .find(|hub| hub.lock.as_deref() == Some(lock) && !has_advisories(&hub.ecosystem))
+}
+
+fn is_state_of_used_lock(path: &str, used: &BTreeSet<String>) -> bool {
+    dx_families::hubs().iter().any(|hub| {
+        hub.state.as_deref() == Some(file_name(path))
+            && hub
+                .lock
+                .as_deref()
+                .is_some_and(|lock| used.contains(&beside(lock_folder(path), lock)))
+    })
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Kind {
     Hub,
@@ -234,85 +406,84 @@ enum Kind {
 
 pub(super) struct Uncovered {
     kind: Kind,
-    name: String,
     owner: &'static str,
     problem: DxError,
 }
 
 impl Uncovered {
-    fn can_audit(&self) -> bool {
-        Ecosystem::parse(self.owner).is_none_or(Ecosystem::is_audited)
-    }
-
-    pub(super) fn diagnostic(&self) -> DiagnosticEvent {
+    pub(super) fn diagnostic(&self, family: AuditFamily) -> DiagnosticEvent {
         let rule = match self.kind {
             Kind::Hub => "unlocked-hub",
             Kind::Lock => "unowned-lock",
             Kind::Manifest => "unowned-manifest",
         };
-        let advice = if self.kind == Kind::Hub || !self.can_audit() {
-            ACCEPT_ADVICE
+        let advice = if self.kind == Kind::Hub {
+            "set it"
         } else if self.owner == "pypi" {
             "use a uv set"
         } else {
             concat!("see ", docs_url!("support-matrix"))
         };
+        let (severity, tool, data) = match family {
+            AuditFamily::License => (Severity::Error, "license", "licenses"),
+            AuditFamily::Security => (Severity::Warning, VULN_RULE_PREFIX, "advisories"),
+        };
         DiagnosticEvent {
-            rule: Some(format!("{VULN_RULE_PREFIX}/{rule}")),
+            rule: Some(format!("{tool}/{rule}")),
             path: self
                 .problem
                 .location()
                 .map(|location| location.file().to_owned()),
             ..DiagnosticEvent::new(
-                Severity::Warning,
-                "vuln",
-                format!("{}; advisories not checked, {advice}", self.problem),
+                severity,
+                tool,
+                format!("{}; {data} not checked, {advice}", self.problem),
             )
-        }
-    }
-
-    pub(super) fn is_accepted(&self, acceptance: &UncoveredAcceptance) -> bool {
-        if self.kind == Kind::Hub {
-            acceptance.covers_set(&self.name)
-        } else {
-            acceptance.covers_file(&self.name)
-        }
-    }
-
-    pub(super) fn target(&self) -> UncoveredTarget {
-        match self.kind {
-            Kind::Hub => UncoveredTarget::Set(self.name.clone()),
-            Kind::Lock | Kind::Manifest => UncoveredTarget::Path(self.name.clone()),
         }
     }
 
     pub(super) fn without_sets(&self) -> DxError {
         let message = match self.kind {
             Kind::Hub => self.problem.to_string(),
-            Kind::Lock | Kind::Manifest if self.can_audit() => {
-                format!("{}\n\n{}", self.problem, no_dependency_sets())
-            }
             Kind::Lock | Kind::Manifest => {
-                format!(
-                    "{}\n\ndx has no advisories for it; {ACCEPT_ADVICE}",
-                    self.problem
-                )
+                format!("{}\n\n{}", self.problem, no_dependency_sets())
             }
         };
         DxError::failure(message).with_location(self.problem.location().cloned())
     }
 }
 
-fn uncovered_file(workspace: &Path, path: String) -> Option<Uncovered> {
-    let name = file_name(&path);
+fn unlocked_hubs(workspace: &Path) -> Result<Vec<Uncovered>, DependencySetsError> {
+    let hubs = dependency_sets::unlocked_hubs(workspace)?;
+    Ok(hubs
+        .into_iter()
+        .map(|hub| {
+            let message = format!(
+                "the {} hub {} in {} does not set {}, so dx cannot audit it",
+                hub.ecosystem.name(),
+                hub.name,
+                hub.location.file(),
+                hub.missing
+            );
+            Uncovered {
+                kind: Kind::Hub,
+                owner: hub.ecosystem.name(),
+                problem: DxError::failure(message).with_location(Some(hub.location)),
+            }
+        })
+        .collect())
+}
+
+fn uncovered_file(workspace: &Path, path: &str) -> Option<Uncovered> {
+    let name = file_name(path);
     let problem = |message: String, line| {
-        DxError::failure(message).with_location(Some(Location::new(path.as_str()).with_line(line)))
+        DxError::failure(message).with_location(Some(Location::new(path).with_line(line)))
     };
     let (kind, owner, error) = if let Some(owner) = dx_ecosystems::lock_owner(name) {
         let message = format!("no dependency set covers the lock file {path} ({owner})");
         (Kind::Lock, owner, problem(message, None))
     } else {
-        let file = workspace.join(&path);
+        let file = workspace.join(path);
         let declares = |owner: &'static str, answer: Result<bool, DepcheckError>| {
             let error = match answer {
                 Ok(false) => return None,
@@ -341,41 +512,7 @@ fn uncovered_file(workspace: &Path, path: String) -> Option<Uncovered> {
     };
     Some(Uncovered {
         kind,
-        name: path,
         owner,
         problem: error,
     })
-}
-
-pub(super) fn find_uncovered(
-    tree: &AuditTree<'_>,
-    owned: &BTreeSet<&str>,
-) -> Result<Vec<Uncovered>, DependencySetsError> {
-    let hubs = dependency_sets::unlocked_hubs(tree.workspace)?
-        .into_iter()
-        .map(|hub| {
-            let message = format!(
-                "the {} hub {} in {} does not set {}, so dx cannot audit it",
-                hub.ecosystem.name(),
-                hub.name,
-                hub.location.file(),
-                hub.missing
-            );
-            Uncovered {
-                kind: Kind::Hub,
-                name: hub.name,
-                owner: hub.ecosystem.name(),
-                problem: DxError::failure(message).with_location(Some(hub.location)),
-            }
-        });
-    let paths = tree.files(&is_dependency_file)?;
-    let is_seen =
-        |target: &String| owned.contains(target.as_str()) || paths.binary_search(target).is_ok();
-    let files = paths
-        .iter()
-        .filter(|path| {
-            !owned.contains(path.as_str()) && !tree.link_target(path).is_some_and(|to| is_seen(&to))
-        })
-        .filter_map(|path| uncovered_file(tree.workspace, path.clone()));
-    Ok(hubs.chain(files).collect())
 }

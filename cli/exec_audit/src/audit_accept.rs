@@ -69,9 +69,7 @@ pub(super) fn accept_security(
                 .iter()
                 .find(|target| target.label() == name)
                 .ok_or_else(|| {
-                    DxError::usage(format!(
-                        "--accept {spec} matches no uncovered package, hub or file"
-                    ))
+                    DxError::usage(format!("--accept {spec} matches no uncovered package"))
                 })?;
             entries.push(Entry {
                 table: "uncovered",

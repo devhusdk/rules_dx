@@ -1431,7 +1431,7 @@ pub(super) fn audit_live_consumer_with_a_lock_and_no_dependency_sets_is_an_input
     let harness = Harness::new("audit-live-no-sets");
     fs::write(
         harness.workspace.join("MODULE.bazel"),
-        "module(name = \"app\")\n",
+        "module(name = \"app\")\ntool.lock(file = \"//cc/private/tools/context:Cargo.lock\")\n",
     )
     .expect("write MODULE.bazel");
     write_cargo_lock(&harness);

@@ -76,6 +76,15 @@ fn an_exception_path_must_be_a_label_pattern() {
     }
 }
 
+fn uncovered_target(package: &str) -> UncoveredTarget {
+    UncoveredTarget {
+        package: package.to_owned(),
+        revision: None,
+        set: "web".to_owned(),
+        source: "https://host/o/p".to_owned(),
+    }
+}
+
 #[test]
 fn a_blank_target_is_missing() {
     let blank = RiskException {
@@ -87,14 +96,14 @@ fn a_blank_target_is_missing() {
         Err(ExceptionProblem::MissingField { field: "set" })
     );
     let uncovered = UncoveredAcceptance {
-        target: UncoveredTarget::Path(String::new()),
+        target: uncovered_target(" "),
         reason: "r".to_owned(),
         expires: "2027-01-01".to_owned(),
         line: 0,
     };
     assert_eq!(
         validate_uncovered(&uncovered, "2026-09-14"),
-        Err(ExceptionProblem::MissingUncoveredField { field: "path" })
+        Err(ExceptionProblem::MissingUncoveredField { field: "package" })
     );
 }
 
@@ -115,8 +124,6 @@ fn an_entry_names_exactly_one_target() {
         (exception, vec![set], None),
         (exception, vec![path], None),
         (exception, vec![scanner], None),
-        (uncovered, vec![set], None),
-        (uncovered, vec![path], None),
         (uncovered, vec![set, package, source], None),
         (uncovered, vec![set, package, source, revision], None),
         (exception, vec![], Some("`set`, `path` or `scanner`")),
@@ -140,18 +147,22 @@ fn an_entry_names_exactly_one_target() {
             vec!["scanner = \"npm\"\n"],
             Some("unknown variant `npm`"),
         ),
-        (uncovered, vec![], Some("[[uncovered]] needs")),
-        (uncovered, vec![set, path], Some("[[uncovered]] needs")),
-        (uncovered, vec![package], Some("[[uncovered]] needs")),
-        (uncovered, vec![set, package], Some("[[uncovered]] needs")),
-        (uncovered, vec![set, source], Some("[[uncovered]] needs")),
-        (uncovered, vec![set, revision], Some("[[uncovered]] needs")),
-        (uncovered, vec![path, revision], Some("[[uncovered]] needs")),
-        (uncovered, vec![package, path], Some("[[uncovered]] needs")),
+        (uncovered, vec![set], Some("missing field `package`")),
+        (
+            uncovered,
+            vec![package, source],
+            Some("missing field `set`"),
+        ),
+        (
+            uncovered,
+            vec![set, package],
+            Some("missing field `source`"),
+        ),
+        (uncovered, vec![path], Some("unknown field `path`")),
         (
             uncovered,
             vec![set, package, source, path],
-            Some("[[uncovered]] needs"),
+            Some("unknown field `path`"),
         ),
         (uncovered, vec![scanner], Some("unknown field `scanner`")),
     ] {
@@ -623,12 +634,12 @@ fn extends_is_an_unknown_key() {
 
 #[test]
 fn security_toml_loads_uncovered_acceptances() {
-    let text = "[[uncovered]]\nset = \"powershell\"\nreason = \"r\"\nexpires = \"2027-01-01\"\n";
+    let text = "[[uncovered]]\nset = \"web\"\npackage = \"p\"\nsource = \"https://host/o/p\"\nreason = \"r\"\nexpires = \"2027-01-01\"\n";
     let policy = load(text).expect("loads");
     assert_eq!(
         policy.uncovered,
         vec![UncoveredAcceptance {
-            target: UncoveredTarget::Set("powershell".to_owned()),
+            target: uncovered_target("p"),
             reason: "r".to_owned(),
             expires: "2027-01-01".to_owned(),
             line: 1,
@@ -648,7 +659,7 @@ fn security_toml_loads_uncovered_acceptances() {
 #[test]
 fn uncovered_acceptances_need_a_reason_and_a_live_expiry() {
     let mut acceptance = UncoveredAcceptance {
-        target: UncoveredTarget::Set("powershell".to_owned()),
+        target: uncovered_target("p"),
         reason: "No Gallery advisory source.".to_owned(),
         expires: "2027-01-01".to_owned(),
         line: 0,
@@ -658,13 +669,13 @@ fn uncovered_acceptances_need_a_reason_and_a_live_expiry() {
         validate_uncovered(&acceptance, "2027-01-01")
             .expect_err("expired")
             .to_string(),
-        "uncovered acceptance for powershell expired 2027-01-01 (audit date 2027-01-01); renewal needs review"
+        "uncovered acceptance for web:p:https://host/o/p expired 2027-01-01 (audit date 2027-01-01); renewal needs review"
     );
     acceptance.expires = "soon".to_owned();
     assert_eq!(
         validate_uncovered(&acceptance, "2026-10-24"),
         Err(ExceptionProblem::UncoveredInvalidDate {
-            target: "powershell".to_owned(),
+            target: "web:p:https://host/o/p".to_owned(),
             value: "soon".to_owned(),
         })
     );
@@ -678,7 +689,7 @@ fn uncovered_acceptances_need_a_reason_and_a_live_expiry() {
 #[test]
 fn an_uncovered_package_covers_its_source_in_its_set_only() {
     let entry = |set: &str, package: &str| UncoveredAcceptance {
-        target: UncoveredTarget::Package {
+        target: UncoveredTarget {
             package: package.to_owned(),
             revision: Some("0123".to_owned()),
             set: set.to_owned(),
@@ -719,7 +730,6 @@ fn an_uncovered_package_covers_its_source_in_its_set_only() {
             "{set} {package} {unassessed:?}"
         );
     }
-    assert!(!entry("web", "my-lib").covers_set("web"));
     assert_eq!(
         entry("web", "my-lib").entry_label(),
         "web:my-lib:https://github.com/o/x:0123"
@@ -728,48 +738,6 @@ fn an_uncovered_package_covers_its_source_in_its_set_only() {
         validate_uncovered(&entry("web", " "), "2026-10-24"),
         Err(ExceptionProblem::MissingUncoveredField { field: "package" })
     );
-}
-
-#[test]
-fn an_uncovered_entry_names_a_file_or_a_path_pattern() {
-    let entry = |path: &str| UncoveredAcceptance {
-        target: UncoveredTarget::Path(path.to_owned()),
-        reason: "Test data.".to_owned(),
-        expires: "2027-01-01".to_owned(),
-        line: 0,
-    };
-    for (pattern, path, covered) in [
-        ("app/Cargo.lock", "app/Cargo.lock", true),
-        ("app/[id]/Cargo.lock", "app/[id]/Cargo.lock", true),
-        ("app", "app/Cargo.lock", false),
-        ("**/testdata/**", "testdata/Cargo.lock", true),
-        ("**/testdata/**", "go/testdata/a/b/go.sum", true),
-        ("**/testdata/**", "go/testdata2/go.sum", false),
-        ("app/*", "app/Cargo.lock", true),
-        ("app/*", "app/web/Cargo.lock", false),
-        ("{app,web}/Cargo.lock", "web/Cargo.lock", true),
-        ("{app,web}/Cargo.lock", "api/Cargo.lock", false),
-    ] {
-        assert_eq!(
-            entry(pattern).covers_file(path),
-            covered,
-            "{pattern} {path}"
-        );
-        assert_eq!(
-            validate_uncovered(&entry(pattern), "2026-10-24"),
-            Ok(()),
-            "{pattern}"
-        );
-    }
-    let named = UncoveredAcceptance {
-        target: UncoveredTarget::Set("app/Cargo.lock".to_owned()),
-        ..entry("")
-    };
-    assert!(!named.covers_file("app/Cargo.lock"));
-    assert!(named.covers_set("app/Cargo.lock"));
-    assert!(!entry("jars").covers_set("jars"));
-    let problem = validate_uncovered(&entry("app/[*"), "2026-10-24").expect_err("bad pattern");
-    assert!(problem.to_string().contains("app/[*"), "{problem}");
 }
 
 #[test]

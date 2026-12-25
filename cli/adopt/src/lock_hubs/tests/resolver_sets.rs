@@ -129,3 +129,26 @@ fn a_manifest_link_it_cannot_follow_keeps_its_set() {
     let sets = resolver_sets(&crate::SourceTree::changing(dir.path())).expect("sets");
     assert_eq!(blamed(&sets), [("app", true), ("web", true)], "{sets:?}");
 }
+
+#[test]
+fn a_lock_hub_without_a_dependency_set_has_a_resolver_set() {
+    let hub = dx_families::hub("terraform").expect("hub");
+    let dir = tempdir("resolver_sets_terraform");
+    let module = ["infra", "json", "gone"].map(|name| lock_stanza("terraform", name, name));
+    write(dir.path(), MODULE_FILE, &module.concat()).unwrap();
+    write(dir.path(), "infra/main.tf", "").unwrap();
+    write(dir.path(), "json/main.tf.json", "{}").unwrap();
+    write(dir.path(), "gone/README.md", "").unwrap();
+    let sets = resolver_sets(&crate::SourceTree::changing(dir.path())).expect("sets");
+    assert_eq!(
+        sets,
+        ["infra", "json"].map(|name| ResolverSet {
+            name: name.to_owned(),
+            dir: name.to_owned(),
+            ecosystem: &hub.ecosystem,
+            manifest: &hub.manifest,
+            resolver: hub.resolver.as_deref().expect("resolver"),
+            unread: None,
+        })
+    );
+}

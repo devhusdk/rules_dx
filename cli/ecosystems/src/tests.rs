@@ -213,6 +213,7 @@ fn a_file_name_finds_the_ecosystem_it_belongs_to() {
         ("app.opam.locked", Some("opam"), &[][..], None),
         ("rebar.lock", Some("hex"), &[], None),
         ("mix.lock", Some("hex"), &[], None),
+        ("terraform.lock.json", Some("terraform"), &[], None),
         ("poetry.lock", Some("pypi"), &[], None),
         ("app.opam", None, &[Ecosystem::Opam], None),
         ("rebar.config", None, &[Ecosystem::Hex], None),

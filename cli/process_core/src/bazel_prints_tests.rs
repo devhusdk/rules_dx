@@ -61,7 +61,14 @@ fn quieted(text: &str, size: usize) -> String {
 fn bazel_hides_info_except_for_run_and_dx_hides_events_unless_the_user_chose_a_filter() {
     let cases = [
         (
-            argv(&["bazel", "--batch", "mod", "deps", "--config=x", QUIET_EVENT_FILTERS]),
+            argv(&[
+                "bazel",
+                "--batch",
+                "mod",
+                "deps",
+                "--config=x",
+                QUIET_EVENT_FILTERS,
+            ]),
             argv(&["bazel", "--batch", "mod", "deps", "--config=x", INFO_FILTER]),
             "",
         ),

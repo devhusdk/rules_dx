@@ -51,10 +51,10 @@
       }
     },
     "julia_codegen": {
-      "release": "prebuilt-julia_codegen-6f7f8f5a7067",
+      "release": "prebuilt-julia_codegen-7f1facfd1a04",
       "sha256": {
-        "linux_arm64": "d5c39257df7135569353afb8e236c1c3cd589993fd92a81ed7618acd422202b0",
-        "linux_x86_64": "5f09ee385126dcefa44fdfe6a437967ba4ac64675e5113980ff0f5fdc191eb6b"
+        "linux_arm64": "3be505f28f4d8242b3552a653fcfe31eac37fb9942af58b00d8fe08fa524ebf2",
+        "linux_x86_64": "0bb17f072443231870150855c1ecc7a04a73e962fd1e143fb14463d8a40b5fa3"
       }
     },
     "julia_internal": {

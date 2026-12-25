@@ -39,6 +39,14 @@ qt_cc_test(
 )
 
 qt_cc_test(
+    name = "no_watchdog_test",
+    size = "small",
+    srcs = ["no_watchdog_test.cc"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":suites"],
+)
+
+qt_cc_test(
     name = "no_functions_subject_test",
     size = "small",
     srcs = ["quick_main.cc"],

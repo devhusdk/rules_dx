@@ -13,6 +13,13 @@ class OneTest : public QObject {
   void passes();
 };
 
+class ObjectTest : public QObject {
+  Q_OBJECT
+
+ private slots:
+  void createsAnObject();
+};
+
 class SkippedSuite : public QObject {
   Q_OBJECT
 

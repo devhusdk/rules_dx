@@ -1,6 +1,7 @@
 #include <QtCore/private/qhooks_p.h>
 #include <QtTest/private/qabstracttestlogger_p.h>
 #include <QtTest/private/qtestlog_p.h>
+#include <QtTest/private/qtestresult_p.h>
 
 #include <QObject>
 #include <QString>
@@ -84,6 +85,9 @@ void joinLoggers() {
   }
   if (suite_running) {
     suite_started = true;
+    if (QTestResult::currentTestFunction() != nullptr) {
+      has_tests = true;
+    }
     QTestLog::addLogger(std::make_unique<CountingLogger>());
   }
 }

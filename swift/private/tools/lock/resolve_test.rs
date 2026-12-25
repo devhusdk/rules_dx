@@ -238,6 +238,22 @@ let package = Package(
         );
     }
 
+    #[test]
+    fn the_language_mode_is_the_newest_declared_one_else_that_of_the_tools_version() {
+        for (tools, declared, mode) in [
+            ("5.9.0", serde_json::Value::Null, "5"),
+            ("6.1.0", serde_json::Value::Null, "6"),
+            ("6.0.0", serde_json::json!(["5"]), "5"),
+            ("5.9.0", serde_json::json!(["5", "6"]), "6"),
+        ] {
+            let dumped = serde_json::json!({
+                "swiftLanguageVersions": declared,
+                "toolsVersion": {"_version": tools},
+            });
+            assert_eq!(swift_lock::package_language_mode(&dumped), mode, "{dumped}");
+        }
+    }
+
     fn described(products: &str, targets: &str) -> serde_json::Value {
         serde_json::from_str(&format!(
             "{{\"products\": {products}, \"targets\": {targets}}}"

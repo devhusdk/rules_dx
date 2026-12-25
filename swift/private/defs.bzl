@@ -22,7 +22,7 @@ load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_SETTINGS", "swift_linux_platforms", "swift_platform_settings")
 load("//swift/private/platforms:support.bzl", _SWIFT_COMPATIBLE_WITH = "SWIFT_COMPATIBLE_WITH", _SWIFT_FUZZ_COMPATIBLE_WITH = "SWIFT_FUZZ_COMPATIBLE_WITH")
 
-visibility(["//swift", "//swift/private/quality", "//swift/tests"])
+visibility(["//swift", "//swift/private/lock", "//swift/private/quality", "//swift/tests"])
 
 swift_interop_hint = _swift_interop_hint
 swift_library_group = _swift_library_group
@@ -168,7 +168,18 @@ def _swift_upstream_kwargs(kwargs):
 def swift_library(name, srcs = None, visibility = None, **kwargs):
     """Wraps swift_library and builds it for Linux, or with Xcode on macOS."""
     kwargs = swift_kwargs(kwargs)
-    dx_wrap(name, _swift_library, _swift_library_forward, srcs, visibility = visibility, upstream_kwargs = _swift_upstream_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = {"swift_platforms": swift_linux_platforms()}, **kwargs)
+    _wrap_library(name, srcs, visibility, _swift_upstream_kwargs(kwargs), kwargs)
+
+def swift_package_library(name, srcs, language_mode, upcoming_features, experimental_features, visibility = None, **kwargs):
+    """A target of a SwiftPM package, built with the language settings its Package.swift declares."""
+    kwargs = swift_kwargs(kwargs)
+    features = {"5": [], "6": ["swift.enable_v6"]}[language_mode]
+    features += ["swift.upcoming." + feature for feature in upcoming_features]
+    features += ["swift.experimental." + feature for feature in experimental_features]
+    _wrap_library(name, srcs, visibility, dx_append_flags(kwargs, "features", _STATIC + _INDEX + features), kwargs)
+
+def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs):
+    dx_wrap(name, _swift_library, _swift_library_forward, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = {"swift_platforms": swift_linux_platforms()}, **kwargs)
 
 def swift_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps swift_binary and builds it for Linux, or with Xcode on macOS."""

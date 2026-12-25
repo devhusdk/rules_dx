@@ -45,8 +45,11 @@ struct Described {
 struct Settings {
     c_defines: Vec<String>,
     defines: Vec<String>,
+    experimental_features: Vec<String>,
     header_paths: Vec<String>,
     include: String,
+    language_mode: String,
+    upcoming_features: Vec<String>,
 }
 
 impl<'a> Swift<'a> {
@@ -360,11 +363,34 @@ fn setting_values(setting: &Value, kind: &str) -> Vec<String> {
         .collect()
 }
 
+fn is_mode_6(version: &str) -> bool {
+    version.split('.').next() == Some("6")
+}
+
+fn supported_mode(is_6: bool) -> String {
+    if is_6 { "6" } else { "5" }.to_owned()
+}
+
+#[must_use]
+#[inline]
+pub fn package_language_mode(dumped: &Value) -> String {
+    let declared = strings(&dumped["swiftLanguageVersions"]);
+    supported_mode(if declared.is_empty() {
+        dumped
+            .pointer("/toolsVersion/_version")
+            .and_then(Value::as_str)
+            .is_some_and(is_mode_6)
+    } else {
+        declared.iter().any(|version| is_mode_6(version))
+    })
+}
+
 fn target_settings(
     dumped: &Value,
 ) -> Result<(BTreeMap<String, Settings>, BTreeSet<String>), String> {
     let mut all = BTreeMap::new();
     let mut conditional = BTreeSet::new();
+    let package_mode = package_language_mode(dumped);
     for target in elements(dumped.get("targets")) {
         let name = target["name"].as_str().ok_or("a target has no name")?;
         let mut settings = Settings {
@@ -372,6 +398,7 @@ fn target_settings(
                 .as_str()
                 .unwrap_or("include")
                 .to_owned(),
+            language_mode: package_mode.clone(),
             ..Settings::default()
         };
         for setting in elements(target.get("settings")) {
@@ -381,7 +408,13 @@ fn target_settings(
             }
             let defines = setting_values(setting, "define");
             let paths = setting_values(setting, "headerSearchPath");
-            if defines.is_empty() && paths.is_empty() {
+            let modes = setting_values(setting, "swiftLanguageMode");
+            let upcoming = setting_values(setting, "enableUpcomingFeature");
+            let experimental = setting_values(setting, "enableExperimentalFeature");
+            if [&defines, &paths, &modes, &upcoming, &experimental]
+                .into_iter()
+                .all(Vec::is_empty)
+            {
                 continue;
             }
             if !setting["condition"].is_null() {
@@ -398,11 +431,23 @@ fn target_settings(
                 settings.c_defines.extend(defines);
             }
             settings.header_paths.extend(paths);
+            settings.upcoming_features.extend(upcoming);
+            settings.experimental_features.extend(experimental);
+            if let Some(mode) = modes.first() {
+                settings.language_mode = supported_mode(is_mode_6(mode));
+            }
         }
         settings.defines.sort();
         settings.defines.dedup();
         settings.c_defines.sort();
         settings.c_defines.dedup();
+        for features in [
+            &mut settings.upcoming_features,
+            &mut settings.experimental_features,
+        ] {
+            features.sort();
+            features.dedup();
+        }
         all.extend([(name.to_owned(), settings)]);
     }
     Ok((all, conditional))
@@ -565,6 +610,15 @@ fn target_json(
         let defines = if target["module_type"] == "ClangTarget" {
             &settings.c_defines
         } else {
+            set_field(&mut value, "language_mode", json!(settings.language_mode));
+            for (key, features) in [
+                ("experimental_features", &settings.experimental_features),
+                ("upcoming_features", &settings.upcoming_features),
+            ] {
+                if !features.is_empty() {
+                    set_field(&mut value, key, json!(features));
+                }
+            }
             &settings.defines
         };
         if !defines.is_empty() {

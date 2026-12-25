@@ -12,6 +12,7 @@ _PACKAGE = {
         "swift_targets": {
             "LibCore": {
                 "deps": ["Helper"],
+                "language_mode": "6",
                 "module": "LibCore",
                 "path": "Sources/LibCore",
                 "product_deps": ["other:Other"],
@@ -19,6 +20,7 @@ _PACKAGE = {
             },
             "Helper": {
                 "deps": [],
+                "language_mode": "6",
                 "module": "Helper",
                 "path": "Sources/Helper",
                 "product_deps": [],
@@ -33,6 +35,7 @@ _PACKAGE = {
 def _target(name, deps = []):
     return {
         "deps": deps,
+        "language_mode": "6",
         "module": name,
         "path": "Sources/" + name,
         "product_deps": [],
@@ -68,10 +71,13 @@ _C_PACKAGE = {
             "Wrap": {
                 "defines": ["WRAP"],
                 "deps": ["CCore"],
+                "experimental_features": ["AccessLevelOnImport"],
+                "language_mode": "5",
                 "module": "Wrap",
                 "path": "Sources/Wrap",
                 "product_deps": [],
                 "srcs": ["Sources/Wrap/Wrap.swift"],
+                "upcoming_features": ["ExistentialAny"],
             },
             "Extra": _target("Extra"),
         },
@@ -99,16 +105,17 @@ def _checks():
             parse_build(_NONE),
             struct(
                 calls = [
-                    _call("load", str(Label("//swift:defs.bzl")), "swift_interop_hint", "swift_library", "swift_library_group"),
+                    _call("load", str(Label("//swift:defs.bzl")), "swift_interop_hint", "swift_library_group"),
+                    _call("load", str(Label("//swift/private/lock:package.bzl")), "swift_package_library"),
                     _call("load", str(Label("//cc:defs.bzl")), "cc_library"),
                 ],
                 error = "",
             ),
         ),
         expect_equal(
-            "a target is a swift_library with its dependency labels that does not fail on upstream warnings",
-            _attrs(targets["LibCore"], ["module_name", "srcs", "deps", "warnings_as_errors"]),
-            struct(kind = "swift_library", module_name = "LibCore", srcs = ["Sources/LibCore/a.swift"], deps = [":Helper", "//other:Other"], warnings_as_errors = False),
+            "a target has its sources, dependency labels and language mode",
+            _attrs(targets["LibCore"], ["module_name", "srcs", "deps", "language_mode", "upcoming_features", "experimental_features"]),
+            struct(kind = "swift_package_library", module_name = "LibCore", srcs = ["Sources/LibCore/a.swift"], deps = [":Helper", "//other:Other"], language_mode = "6", upcoming_features = [], experimental_features = []),
         ),
         expect_equal("a product with another name is an alias", _attrs(targets["Lib"], ["actual"]), struct(kind = "alias", actual = ":LibCore")),
         expect_equal("the only product is the package label", _attrs(targets["lib-pkg"], ["actual"]), struct(kind = "alias", actual = ":Lib")),
@@ -126,7 +133,7 @@ def _checks():
             ),
         ),
         expect_equal("the interop hint names the C module", _attrs(c_targets["CCore_hint"], ["module_name"]), struct(kind = "swift_interop_hint", module_name = "CCore")),
-        expect_equal("a Swift target has its defines", _attrs(c_targets["Wrap"], ["srcs", "defines", "deps"]), struct(kind = "swift_library", srcs = ["Sources/Wrap/Wrap.swift"], defines = ["WRAP"], deps = [":CCore"])),
+        expect_equal("a Swift target has the defines and language settings of its package", _attrs(c_targets["Wrap"], ["srcs", "defines", "deps", "language_mode", "upcoming_features", "experimental_features"]), struct(kind = "swift_package_library", srcs = ["Sources/Wrap/Wrap.swift"], defines = ["WRAP"], deps = [":CCore"], language_mode = "5", upcoming_features = ["ExistentialAny"], experimental_features = ["AccessLevelOnImport"])),
         expect_equal("a product with several targets is a group", _attrs(c_targets["Multi"], ["deps"]), struct(kind = "swift_library_group", deps = [":Wrap", ":Extra"])),
     ]
 

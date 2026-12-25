@@ -5,6 +5,7 @@ load("//core:pins.bzl", "list_literal", "lock_extension")
 visibility(["//swift", "//swift/tests"])
 
 _SWIFT_DEFS = str(Label("//swift:defs.bzl"))
+_PACKAGE_BZL = str(Label("//swift/private/lock:package.bzl"))
 _CC_DEFS = str(Label("//cc:defs.bzl"))
 
 _HEADER_EXTENSIONS = [".h", ".hh", ".hpp", ".hxx", ".inc"]
@@ -13,7 +14,8 @@ def build_file(package):
     """Returns the BUILD file text of a decoded lock package."""
     extra = package["extra"]
     lines = [
-        'load("%s", "swift_interop_hint", "swift_library", "swift_library_group")' % _SWIFT_DEFS,
+        'load("%s", "swift_interop_hint", "swift_library_group")' % _SWIFT_DEFS,
+        'load("%s", "swift_package_library")' % _PACKAGE_BZL,
         'load("%s", "cc_library")' % _CC_DEFS,
         "",
     ]
@@ -54,14 +56,18 @@ def build_file(package):
                 "",
             ]
             continue
+        if "language_mode" not in target:
+            fail("target %s of %s has no language_mode: delete the lock and run `dx generate --apply`" % (name, package["name"]))
         lines += [
-            "swift_library(",
+            "swift_package_library(",
             '    name = "%s",' % name,
             '    module_name = "%s",' % target["module"],
             "    srcs = %s," % list_literal(target["srcs"]),
             "    defines = %s," % list_literal(defines),
             "    deps = %s," % list_literal(deps),
-            "    warnings_as_errors = False,",
+            '    language_mode = "%s",' % target["language_mode"],
+            "    upcoming_features = %s," % list_literal(target.get("upcoming_features", [])),
+            "    experimental_features = %s," % list_literal(target.get("experimental_features", [])),
             '    visibility = ["//visibility:public"],',
             ")",
             "",

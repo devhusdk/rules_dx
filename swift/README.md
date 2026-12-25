@@ -29,9 +29,13 @@ List your packages in `Package.swift`. Then:
 
 A package must be on github.com and must not depend on other packages.
 
+A package compiles in the Swift language mode, 5 or 6, and with the upcoming and
+experimental features its `Package.swift` declares. The defaults below apply only
+to your own targets.
+
 ## Compiler defaults
 
-Every target compiles in Swift 6 mode with `-warnings-as-errors`,
+Every target of yours compiles in Swift 6 mode with `-warnings-as-errors`,
 `-strict-concurrency=complete` and these upcoming features: `ExistentialAny`,
 `ImmutableWeakCaptures`, `InferIsolatedConformances`, `InternalImportsByDefault`,
 `MemberImportVisibility` and `NonisolatedNonsendingByDefault`. Linux and Windows

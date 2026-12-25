@@ -2,7 +2,8 @@ load("//core:platform_key.bzl", "on_os", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//swift:defs.bzl", "swift_binary", "swift_library", "swift_test")
-load("//swift/tests:defs_tests.bzl", "swift_binary_provider_test", "swift_index_store_tests", "swift_library_provider_test", "swift_strict_concurrency_test", "swift_test_coverage_test", "swift_warnings_as_errors_tests")
+load("//swift/private/lock:package.bzl", "swift_package_library")
+load("//swift/tests:defs_tests.bzl", "swift_binary_provider_test", "swift_index_store_tests", "swift_library_provider_test", "swift_package_language_test", "swift_strict_concurrency_test", "swift_test_coverage_test", "swift_warnings_as_errors_tests")
 
 package(
     default_testonly = True,
@@ -63,6 +64,26 @@ swift_warnings_as_errors_tests(
 swift_strict_concurrency_test(
     name = "greet_strict_concurrency_test",
     target_under_test = ":greet_upstream",
+)
+
+swift_package_library(
+    name = "package",
+    srcs = ["greet.swift"],
+    experimental_features = ["AccessLevelOnImport"],
+    language_mode = "5",
+    module_name = "Package",
+    upcoming_features = ["ExistentialAny"],
+)
+
+swift_package_language_test(
+    name = "package_language_test",
+    size = "small",
+    expect = [
+        "-enable-experimental-feature AccessLevelOnImport",
+        "-enable-upcoming-feature ExistentialAny",
+        "-swift-version 5",
+    ],
+    target_under_test = ":package_upstream",
 )
 
 swift_index_store_tests(

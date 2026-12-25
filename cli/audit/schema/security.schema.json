@@ -10,18 +10,36 @@
 			"additionalProperties": false,
 			"oneOf": [
 				{
-					"required": ["set"]
+					"oneOf": [
+						{
+							"required": ["set"]
+						},
+						{
+							"required": ["path"]
+						},
+						{
+							"required": ["scanner"]
+						}
+					],
+					"properties": {
+						"revision": false,
+						"source": false
+					},
+					"required": ["advisory", "versions"]
 				},
 				{
-					"required": ["path"]
-				},
-				{
-					"required": ["scanner"]
+					"properties": {
+						"advisory": false,
+						"path": false,
+						"scanner": false,
+						"versions": false
+					},
+					"required": ["set", "source"]
 				}
 			],
 			"properties": {
 				"advisory": {
-					"type": "string"
+					"type": ["string", "null"]
 				},
 				"expires": {
 					"type": "string"
@@ -34,6 +52,9 @@
 				},
 				"reason": {
 					"type": "string"
+				},
+				"revision": {
+					"type": ["string", "null"]
 				},
 				"scanner": {
 					"anyOf": [
@@ -48,90 +69,19 @@
 				"set": {
 					"type": ["string", "null"]
 				},
+				"source": {
+					"type": ["string", "null"]
+				},
 				"versions": {
-					"type": "string"
+					"type": ["string", "null"]
 				}
 			},
-			"required": ["advisory", "expires", "package", "reason", "versions"],
+			"required": ["expires", "package", "reason"],
 			"type": "object"
 		},
 		"Scanner": {
 			"enum": ["oci", "trivy_config", "trivy_image_config"],
 			"type": "string"
-		},
-		"UncoveredEntry": {
-			"additionalProperties": false,
-			"oneOf": [
-				{
-					"not": {
-						"anyOf": [
-							{
-								"required": ["package"]
-							},
-							{
-								"required": ["revision"]
-							},
-							{
-								"required": ["set"]
-							},
-							{
-								"required": ["source"]
-							}
-						]
-					},
-					"required": ["path"]
-				},
-				{
-					"not": {
-						"anyOf": [
-							{
-								"required": ["package"]
-							},
-							{
-								"required": ["path"]
-							},
-							{
-								"required": ["revision"]
-							},
-							{
-								"required": ["source"]
-							}
-						]
-					},
-					"required": ["set"]
-				},
-				{
-					"not": {
-						"required": ["path"]
-					},
-					"required": ["set", "package", "source"]
-				}
-			],
-			"properties": {
-				"expires": {
-					"type": "string"
-				},
-				"package": {
-					"type": ["string", "null"]
-				},
-				"path": {
-					"type": ["string", "null"]
-				},
-				"reason": {
-					"type": "string"
-				},
-				"revision": {
-					"type": ["string", "null"]
-				},
-				"set": {
-					"type": ["string", "null"]
-				},
-				"source": {
-					"type": ["string", "null"]
-				}
-			},
-			"required": ["expires", "reason"],
-			"type": "object"
 		}
 	},
 	"properties": {
@@ -152,12 +102,6 @@
 			"default": [],
 			"items": {
 				"type": "string"
-			},
-			"type": "array"
-		},
-		"uncovered": {
-			"items": {
-				"$ref": "#/definitions/UncoveredEntry"
 			},
 			"type": "array"
 		}

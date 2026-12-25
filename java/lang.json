@@ -37,6 +37,13 @@
 		"windows_x86_64"
 	],
 	"pins": ["pins.json"],
+	"rule_files": [
+		"@rules_java//java/bazel/rules:bazel_java_binary.bzl",
+		"@rules_java//java/bazel/rules:bazel_java_import.bzl",
+		"@rules_java//java/bazel/rules:bazel_java_library.bzl",
+		"@rules_java//java/bazel/rules:bazel_java_test.bzl"
+	],
+	"shared_rule_files": ["@rules_android//rules/android_library:rule.bzl"],
 	"quality": {
 		"bzl": "java/private/quality:jvm.bzl",
 		"defaults": {

@@ -70,6 +70,10 @@
 		]
 	},
 	"pins": [],
+	"rule_files": [
+		"@aspect_rules_js//js/private:js_binary.bzl",
+		"@aspect_rules_js//js/private:js_library.bzl"
+	],
 	"quality": {
 		"bzl": "javascript/private/quality:js.bzl",
 		"classes": ["javascript", "jsx"],

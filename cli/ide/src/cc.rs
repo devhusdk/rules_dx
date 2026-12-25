@@ -13,7 +13,7 @@ const AQUERY: &str = r#"mnemonic("CppCompile|ObjcCompile", //...)"#;
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "cc",
-    needs: Needs::Files(&["c", "cc", "cpp", "cxx", "h", "hh", "hpp", "m", "mm"]),
+    needs: Needs::Languages(&["cc", "cuda", "qt"]),
     commands: &[
         ("cc", "clangd"),
         ("cc", "identity"),

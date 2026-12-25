@@ -296,6 +296,7 @@ fn execute_adoption(invocation: &Invocation, env: Env<'_>) -> i32 {
                         query_runner,
                         startup: &invocation.bazel_startup_options,
                         tree: &SourceTree::changing(workspace),
+                        vars: runner.vars(),
                     },
                     &|_line| {},
                 )

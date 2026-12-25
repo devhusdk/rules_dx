@@ -281,10 +281,11 @@ pub fn foreign_docs_labels(cquery: &str, fragments: &[&str]) -> Vec<String> {
 pub fn guard_aspects(
     table: &str,
     marks: &BTreeSet<String>,
+    langs: &[&str],
 ) -> Result<(Vec<String>, Vec<String>), String> {
     let json: Value =
         serde_json::from_str(table).map_err(|error| format!("guard inputs: {error}"))?;
-    let pick = |key: &str| -> Result<Vec<String>, String> {
+    let pick = |key: &str, has: &dyn Fn(&str) -> bool| -> Result<Vec<String>, String> {
         let entries = json
             .get(key)
             .and_then(Value::as_array)
@@ -300,11 +301,9 @@ pub fn guard_aspects(
                 .and_then(Value::as_array)
                 .ok_or_else(|| format!("guard inputs: {aspect} has no `requires` list"))?;
             let met = |options: &Value| {
-                options.as_array().is_some_and(|list| {
-                    list.iter()
-                        .filter_map(Value::as_str)
-                        .any(|mark| marks.contains(mark))
-                })
+                options
+                    .as_array()
+                    .is_some_and(|list| list.iter().filter_map(Value::as_str).any(has))
             };
             if requires.iter().all(met) {
                 picked.push(aspect.to_owned());
@@ -312,7 +311,10 @@ pub fn guard_aspects(
         }
         Ok(picked)
     };
-    Ok((pick("check")?, pick("docs")?))
+    Ok((
+        pick("check", &|mark| marks.contains(mark))?,
+        pick("docs", &|lang| langs.contains(&lang))?,
+    ))
 }
 
 #[inline]
@@ -918,22 +920,23 @@ mod tests {
             {"aspect": "both", "requires": [[".a"], ["tool:b"]]},
             {"aspect": "always", "requires": []},
             {"aspect": "never", "requires": [[]]}
-        ], "docs": [{"aspect": "docs", "requires": [[".a", ".c"]]}]}"#;
-        let picked = |given: &[&str]| {
+        ], "docs": [{"aspect": "docs", "requires": [["a", "c"]]}]}"#;
+        let picked = |given: &[&str], langs: &[&str]| {
             let marks = given.iter().map(|mark| (*mark).to_owned()).collect();
-            guard_aspects(table, &marks).expect("guard inputs table")
+            guard_aspects(table, &marks, langs).expect("guard inputs table")
         };
         assert_eq!(
-            picked(&[".a"]),
+            picked(&[".a"], &["a"]),
             (vec!["always".to_owned()], vec!["docs".to_owned()])
         );
         assert_eq!(
-            picked(&[".a", "tool:b"]).0,
+            picked(&[".a", "tool:b"], &[]).0,
             ["both".to_owned(), "always".to_owned()]
         );
-        assert_eq!(picked(&[".c"]).1, ["docs".to_owned()]);
+        assert_eq!(picked(&[], &["c"]).1, ["docs".to_owned()]);
+        assert_eq!(picked(&[".a"], &["b"]).1, Vec::<String>::new());
         assert_eq!(
-            guard_aspects("{}", &BTreeSet::new()),
+            guard_aspects("{}", &BTreeSet::new(), &[]),
             Err("guard inputs: no `check` list".to_owned())
         );
     }
@@ -943,10 +946,10 @@ mod tests {
         let key = dx_testing::env_text("DX_GUARD_INPUTS");
         let path = dx_testing::rlocation(key.trim()).expect("guard inputs runfile");
         let table = dx_testing::read(&path);
-        let aspects =
-            |marks: &BTreeSet<String>| guard_aspects(&table, marks).expect("guard inputs table");
-        let picked =
-            [".go", ".java", ".kt"].map(|mark| aspects(&BTreeSet::from([mark.to_owned()])));
+        let picked = [(".go", "go"), (".java", "java"), (".kt", "kotlin")].map(|(mark, lang)| {
+            guard_aspects(&table, &BTreeSet::from([mark.to_owned()]), &[lang])
+                .expect("guard inputs table")
+        });
         let family = |lang: &str, short: &str, lint: &[&str]| {
             let core =
                 |aspect: &str| format!("core/quality:families/core.bzl%real_{aspect}_aspect");

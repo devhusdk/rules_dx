@@ -7,7 +7,7 @@ use std::fs;
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "rust_analyzer",
-    needs: Needs::Files(&["rs"]),
+    needs: Needs::Languages(&["rust"]),
     commands: &[("rust", "flycheck"), ("rust", "discover")],
     outputs: &[
         crate::FLYCHECK_FILE,

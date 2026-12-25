@@ -13,7 +13,7 @@ fn tools(fake: &Fake) -> Tools<'_> {
 }
 
 #[test]
-fn a_tool_runs_through_xcrun_with_the_chosen_xcode() {
+fn a_tool_runs_through_xcrun_with_the_chosen_xcode_and_its_linker() {
     for tool in ["/runfiles/swift/usr/bin/swift", "llvm-profdata"] {
         let fake = Fake::new(|_| ok(""));
         let command = args(&[tool, "package", "resolve"]);
@@ -24,7 +24,13 @@ fn a_tool_runs_through_xcrun_with_the_chosen_xcode() {
         assert_eq!(calls[0].args, command);
         assert_eq!(
             calls[0].env,
-            [("DEVELOPER_DIR".to_owned(), "/x/Developer".to_owned())]
+            [
+                ("DEVELOPER_DIR".to_owned(), "/x/Developer".to_owned()),
+                (
+                    "COMPILER_PATH".to_owned(),
+                    "/x/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin".to_owned()
+                ),
+            ]
         );
     }
 }

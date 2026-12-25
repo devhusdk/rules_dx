@@ -227,6 +227,15 @@ func TestGenerateSkipsModulesOfAncestorCrate(t *testing.T) {
 			},
 		},
 		{
+			name: "file included from src",
+			rel:  "crates/demo/fixtures",
+			files: map[string]string{
+				"crates/demo/src/lib.rs":           "const DATA: &[u8] = include_bytes!(\"../fixtures/src/data.bin\");\n",
+				"crates/demo/fixtures/src/data.bin": "",
+				"crates/demo/fixtures/src/main.rs":  "fn main() {}\n",
+			},
+		},
+		{
 			name: "integration tests of a source-only crate",
 			rel:  "crates/demo/tests/suite",
 			files: map[string]string{

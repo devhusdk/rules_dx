@@ -1,5 +1,6 @@
 package hello;
 
+/** Measures shapes. */
 final class Shapes {
   private Shapes() {}
 

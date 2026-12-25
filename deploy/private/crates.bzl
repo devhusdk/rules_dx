@@ -107,7 +107,7 @@ _crates_config = rule(
     },
 )
 
-def crates_deploy(name, crate, package = "", version = "", build_mode = "release", api_compat = "fail", api_baseline = "registry", sbom = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
+def crates_deploy(name, crate, package = "", version = "", build_mode = "release", api_compat = "fail", api_baseline = None, sbom = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
     """Publishes staged crate sources as a local-first crates.io deployment."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     pkg, version = deploy_identity(name, package, version, crates_name_error, crates_version_error)

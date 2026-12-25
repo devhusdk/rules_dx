@@ -131,13 +131,16 @@ the APK with the debug key. Builds never use a release key.
   `{"android": "33"}`. The generated manifest and the native libraries use
   it. The default is 31, the lowest supported. Your own `manifest` must
   declare the same `minSdkVersion`.
-- `app_id`, `permissions`, `version_code`, and `version_name`: you set
-  these.
+- `app_id`: the application ID of the APK and the App Bundle, also with your
+  own `manifest`.
+- `activity`, `permissions`, `version_code` and `version_name`: go into the
+  generated manifest. With your own `manifest`, write them there: setting
+  them on `android_apk` is an error.
 
 Analysis, the step where Bazel reads BUILD files before it runs
 anything, fails on unknown ABIs, an empty ABI set, a malformed app ID, a
 `min_os` below 31, a non-positive version code, an empty launch
-activity, or an adb launcher without a serial.
+activity, a setting your own `manifest` would drop, or an adb launcher without a serial.
 
 The unsigned package is `:app_apk_unsigned_file` and the App Bundle is
 `:app_apk_aab_file`. See [Release signing](#release-signing) and

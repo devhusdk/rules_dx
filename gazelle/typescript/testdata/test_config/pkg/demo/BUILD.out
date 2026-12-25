@@ -5,24 +5,18 @@ load("@rules_dx//typescript:defs.bzl", "typescript_library")
 typescript_library(
     name = "global_setup",
     srcs = ["global_setup.ts"],
-    declaration = True,
-    tsconfig = "//:tsconfig",
     visibility = ["//visibility:public"],
 )
 
 typescript_library(
     name = "setup",
     srcs = ["setup.ts"],
-    declaration = True,
-    tsconfig = "//:tsconfig",
     visibility = ["//visibility:public"],
 )
 
 typescript_library(
     name = "vitest_config",
     srcs = ["vitest.config.ts"],
-    declaration = True,
-    tsconfig = "//:tsconfig",
     visibility = ["//visibility:public"],
     deps = [
         ":global_setup",

@@ -23,7 +23,6 @@ typescript_config(
 typescript_library(
     name = "dep",
     srcs = ["dep.ts"],
-    declaration = True,
     isolated_typecheck = False,
     transpiler = "tsc",
     tsconfig = ":tsconfig",

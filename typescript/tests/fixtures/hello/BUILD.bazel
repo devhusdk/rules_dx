@@ -10,14 +10,12 @@ package(
 typescript_library(
     name = "hello_lib",
     srcs = ["hello.ts"],
-    declaration = True,
     tsconfig = "tsconfig.json",
 )
 
 typescript_binary(
     name = "hello",
     srcs = ["main.ts"],
-    declaration = True,
     tsconfig = "tsconfig.json",
     deps = [":hello_lib"],
 )
@@ -25,7 +23,6 @@ typescript_binary(
 typescript_test(
     name = "plain_test",
     srcs = ["plain_test.ts"],
-    declaration = True,
     main = "plain_test.js",
     package_json = "//:package_json",
     runner = "node",
@@ -45,7 +42,6 @@ dx_coverage_test(
 typescript_test(
     name = "real_path_test",
     srcs = ["real_path_test.ts"],
-    declaration = True,
     env = {"JS_BINARY__PATCH_NODE_FS": "0"},
     main = "real_path_test.js",
     package_json = "//:package_json",

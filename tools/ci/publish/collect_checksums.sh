@@ -38,7 +38,7 @@ declare -A manifests=(
   [jars]="${jar_sums}"
   [python]="${tool_sums}"
 )
-declare -A binaries=() dx=() notices=() shims=()
+declare -A binaries=() cells=() notices=() shims=()
 once=()
 for line in "${shipped[@]}"; do
   read -r job kind platform asset _ <<< "${line}"
@@ -47,7 +47,7 @@ for line in "${shipped[@]}"; do
     exit 1
   fi
   case "${kind}" in
-    dx) dx[${platform}]="${asset}" ;;
+    dx) cells[${platform}]="${asset}" ;;
     shim) shims[${platform}]="${asset}" ;;
     binary) binaries[${platform}]+="${job} ${asset}"$'\n' ;;
     notice) notices[${platform}]+="${job} ${asset}"$'\n' ;;
@@ -93,7 +93,7 @@ add_archive() {
 }
 
 for platform in "${platforms[@]}"; do
-  asset="${dx[${platform}]:?no release asset of dx for ${platform}}"
+  asset="${cells[${platform}]:?no release asset of dx for ${platform}}"
   shim="${shims[${platform}]:?no release asset of the shim for ${platform}}"
   case "${platform}" in
     windows_*)

@@ -132,7 +132,7 @@ DX_ARGV0_TOOLS = {
 
 TOOLS = {
     "dx": _tool("dx", "@rules_dx//cli/cli:dx", asset = "dx-{os}-{cpu}"),
-    "gazelle": _tool("gazelle", "@dx_gazelle//:gazelle_source", job = "gazelle"),
+    "gazelle": _tool("gazelle", "@dx_gazelle//:gazelle", job = "gazelle"),
     "go": _tool("go", "@rules_dx//go/private/tools/analysis/dx_go:dx_go", job = "go"),
     "launcher": _tool("launcher", "@rules_dx//cli/launcher:exec_launcher", role = "target", fallbacks = {}),
     "runtime": _tool("runtime", "@rules_dx//cli/runtime:dx_runtime", role = "target", fallbacks = {}),

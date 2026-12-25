@@ -64,12 +64,7 @@ mod tests {
             .lines()
             .map(|line| line.split(' ').map(str::to_owned).collect::<Vec<_>>())
             .filter(|words| words[0] == job && (platform.is_empty() || words[2] == platform))
-            .map(|words| {
-                [
-                    words[3].clone(),
-                    words.get(4).cloned().unwrap_or_default(),
-                ]
-            })
+            .map(|words| [words[3].clone(), words.get(4).cloned().unwrap_or_default()])
             .collect()
     }
 
@@ -91,7 +86,10 @@ mod tests {
             .map(|[asset, _]| asset)
             .collect();
         wanted.sort_unstable();
-        assert_eq!(shipped, wanted, "the {job} assets of cli/prebuilt/tools.bzl");
+        assert_eq!(
+            shipped, wanted,
+            "the {job} assets of cli/prebuilt/tools.bzl"
+        );
     }
 
     #[test]

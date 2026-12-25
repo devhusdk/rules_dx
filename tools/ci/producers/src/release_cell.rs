@@ -13,7 +13,6 @@ use dx_tool_sys::fs::remove_tree;
 const BAZEL: &str = "bazel";
 const CODESIGN: &str = "codesign";
 const CONFIG: &str = "--config=dx_build_release";
-const GAZELLE: &str = "@dx_gazelle//:gazelle";
 const LICENSE_CELL: &str = "dx-linux-x86_64";
 const PURE: &str = "--@rules_go//go/config:pure";
 const QUERY_TIMEOUT: Duration = Duration::from_mins(30);
@@ -57,7 +56,7 @@ struct License {
 
 struct CellAssets {
     binaries: Vec<Asset>,
-    gazelle: &'static str,
+    gazelle: Asset,
     licenses: Vec<License>,
     notices: Vec<Asset>,
 }
@@ -86,7 +85,9 @@ impl CellAssets {
                         name,
                     });
                 }
-                ["gazelle", "binary", on, name, _] if on == platform => gazelle = Some(name),
+                ["gazelle", "binary", on, name, label] if on == platform => {
+                    gazelle = Some(Asset { label, name });
+                }
                 _ => {}
             }
         }
@@ -341,15 +342,18 @@ fn rebuild_cell(
     };
     let mut gazelle_build = vec![PURE];
     gazelle_build.extend_from_slice(&no_cache);
-    rebuild.build(&gazelle_build, &[GAZELLE])?;
-    let rebuilt_gazelle = env.temp.join(format!("rebuilt-{}", assets.gazelle));
+    rebuild.build(&gazelle_build, &[assets.gazelle.label])?;
+    let rebuilt_gazelle = env.temp.join(format!("rebuilt-{}", assets.gazelle.name));
     release_copy(
         &env.cell,
-        &rebuild.file(&rebuild_root, &[PURE], GAZELLE)?,
+        &rebuild.file(&rebuild_root, &[PURE], assets.gazelle.label)?,
         &rebuilt_gazelle,
     )?;
-    if !same_bytes(&out.join(assets.gazelle), &rebuilt_gazelle)? {
-        return Err(format!("{} differs between two builds", assets.gazelle));
+    if !same_bytes(&out.join(assets.gazelle.name), &rebuilt_gazelle)? {
+        return Err(format!(
+            "{} differs between two builds",
+            assets.gazelle.name
+        ));
     }
     rebuild.run(&["shutdown"])?;
     Ok((rebuilt_archive, qualify_symbols))
@@ -372,10 +376,7 @@ fn copy_assets(
         )?;
     }
     for notice in &assets.notices {
-        copy(
-            &main.file(root, &[], notice.label)?,
-            &out.join(notice.name),
-        )?;
+        copy(&main.file(root, &[], notice.label)?, &out.join(notice.name))?;
     }
     for license in &assets.licenses {
         write_license(main, &output_base, &workspace, license, out)?;
@@ -409,12 +410,12 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
         main.build(&[], &[&pdb, &pdb_sbom])?;
     }
     let gazelle_flags = [PURE];
-    main.build(&gazelle_flags, &[GAZELLE])?;
+    main.build(&gazelle_flags, &[assets.gazelle.label])?;
     let root = main.execution_root()?;
     release_copy(
         &env.cell,
-        &main.file(&root, &gazelle_flags, GAZELLE)?,
-        &out.join(assets.gazelle),
+        &main.file(&root, &gazelle_flags, assets.gazelle.label)?,
+        &out.join(assets.gazelle.name),
     )?;
     copy_assets(&main, env, out, &root, &assets)?;
     let dx = main.file(&root, &[], "//cli/cli:dx")?;
@@ -455,14 +456,8 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
         )?;
     }
 
-    let (rebuilt_archive, qualify_symbols) = rebuild_cell(
-        env,
-        out,
-        symbols.as_deref(),
-        &pdb,
-        &assets,
-        &archive_name,
-    )?;
+    let (rebuilt_archive, qualify_symbols) =
+        rebuild_cell(env, out, symbols.as_deref(), &pdb, &assets, &archive_name)?;
 
     let inputs = QualifyInputs {
         archive: &archive,
@@ -612,7 +607,7 @@ mod tests {
                     .chain(&notices)
                     .map(|asset| asset.name)
                     .chain(licenses.iter().map(|license| license.name))
-                    .chain([gazelle])
+                    .chain([gazelle.name])
                     .collect::<Vec<_>>()
             })
             .collect();
@@ -629,7 +624,10 @@ mod tests {
 
     #[test]
     fn a_cell_ships_the_assets_of_its_own_platform() {
-        assert_eq!(assets("dx-linux-x86_64").gazelle, "dx-gazelle-linux-x86_64");
+        assert_eq!(
+            assets("dx-linux-x86_64").gazelle.name,
+            "dx-gazelle-linux-x86_64"
+        );
         assert_eq!(
             binaries("dx-windows-arm64", "launcher"),
             ["dx-launcher-windows-arm64"]

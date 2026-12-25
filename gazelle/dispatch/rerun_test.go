@@ -118,6 +118,30 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a binary does not take the test of the library it shares a name with", lang: "rust",
+			build: "rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n)\n\nrust_test(\n    name = \"demo_test\",\n    size = \"small\",\n    crate = \":demo\",\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n", "src/lib.rs": "#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n", "src/main.rs": "macro_rules! make_main {\n    () => {\n        fn main() {}\n    };\n}\nmake_main!();\n"},
+				Want:  files{"demo": "rust_library", "demo_test.crate": `":demo"`, "demo_bin": "rust_binary", "demo_bin_test": ""},
+			}},
+		},
+		{
+			name: "a binary does not take the test of a macro-only library with computed sources", lang: "rust",
+			build: "SRCS = [\"src/lib.rs\"]\n\nrust_library(\n    name = \"demo\",\n    srcs = SRCS,\n)\n\nrust_test(\n    name = \"demo_test\",\n    size = \"small\",\n    crate = \":demo\",\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n", "src/lib.rs": "macro_rules! cases {\n    ($name:ident) => {\n        #[test]\n        fn $name() {}\n    };\n}\ncases!(works);\n", "src/main.rs": "macro_rules! make_main {\n    () => {\n        fn main() {}\n    };\n}\nmake_main!();\n"},
+				Want:  files{"demo": "rust_library", "demo_test.crate": `":demo"`, "demo_bin": "rust_binary", "demo_bin_test": ""},
+			}},
+		},
+		{
+			name: "a binary with computed sources keeps its macro-only test", lang: "rust",
+			build: "SRCS = [\"src/main.rs\"]\n\nrust_binary(\n    name = \"demo\",\n    srcs = SRCS,\n)\n\nrust_test(\n    name = \"demo_test\",\n    size = \"small\",\n    crate = \":demo\",\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n", "src/main.rs": "macro_rules! make_main {\n    () => {\n        fn main() {}\n    };\n}\nmake_main!();\n"},
+				Want:  files{"demo": "rust_binary", "demo_test.crate": `":demo"`},
+			}},
+		},
+		{
 			name: "a build script and a test without a harness go with their files", lang: "rust",
 			steps: []fixture.Step{
 				{

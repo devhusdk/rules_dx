@@ -5,7 +5,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: scratch-julia-platforms
+  group: scratch-julia-platforms-${{ github.sha }}
   cancel-in-progress: true
 env:
   PYTHONUTF8: "1"
@@ -13,6 +13,19 @@ defaults:
   run:
     shell: bash
 jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [all, fix, fixset, fixrev]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: {persist-credentials: false}
+      - run: python3 fetch.py linux "$RUNNER_TEMP/w"
+      - run: python3 build.py linux "$RUNNER_TEMP/w" all internal; python3 build.py linux "$RUNNER_TEMP/w" ${{ matrix.variant }} codegen
+      - run: python3 measure.py linux "$RUNNER_TEMP/w" ${{ matrix.variant }}+all smoke,fixed-same,fixed-random
   macos:
     runs-on: macos-15
     timeout-minutes: 120

@@ -65,3 +65,17 @@ for mode in MODES:
             for p in root.iterdir(): (keep/f"{VARIANT}-{i}.sha").write_text(hashlib.sha256(p.read_bytes()).hexdigest())
         compare("sysimage twice", *built)
         if not built[0]: print(f"RESULT {OS} {VARIANT} sysimage: BUILD FAILED")
+    if mode in ("fixed-random", "fixed-same"):
+        assert OS == "linux" or mode == "fixed-random"
+        flags = ["--gcthreads=1,0", "--heap-size-hint=1T", "--heap-target-increment=256M"]
+        prefix = ["setarch", "-R"] if mode == "fixed-same" else []
+        root = WORK/"sys"; hashes = []; names = []
+        for i in range(4):
+            shutil.rmtree(root, ignore_errors=True); root.mkdir()
+            r = subprocess.run([*prefix, str(EXE), "--startup-file=no", *flags, f"--sysimage={SYSIMAGE}", "-Cgeneric", f"--output-o={root/'sys.o'}", str(HERE/"sysimage.jl")], env=base, capture_output=True, text=True, errors="replace", timeout=3000)
+            if r.returncode: print(f"RESULT {OS} {VARIANT} {mode}: BUILD FAILED {r.returncode}", r.stderr[-3000:]); break
+            data = (root/"sys.o").read_bytes(); hashes.append((hashlib.sha256(data).hexdigest()[:12], len(data)))
+            names.append(subprocess.run(["nm", "-S", "--defined-only", str(root/"sys.o")], capture_output=True, text=True, errors="replace").stdout.splitlines())
+            print(f"RESULT {OS} {VARIANT} {mode} build {i}: {hashes[-1]}", flush=True)
+            changed = [(a, b) for a, b in zip(names[0], names[i]) if a.split()[1:] != b.split()[1:]]
+            if hashes[i] != hashes[0]: print(f"  symbols {len(names[0])} {len(names[i])}, size or name changed: {len(changed)}", *changed[:8], sep="\n    ")

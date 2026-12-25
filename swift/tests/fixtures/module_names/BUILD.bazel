@@ -1,0 +1,118 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//core:failure_test.bzl", "failure_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//swift:defs.bzl", "swift_binary", "swift_library", "swift_test")
+load("//swift/private:module_name.bzl", "swift_module_name")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+write_file(
+    name = "module_names",
+    out = "module_names.json",
+    content = [json.encode({
+        name: swift_module_name(name)
+        for name in [
+            "+greeter+",
+            "2-fast",
+            "9lives",
+            "Greeter",
+            "_private",
+            "a/b.c",
+            "greeter",
+            "nine--lives",
+            "nine__lives",
+        ]
+    })],
+    visibility = ["//gazelle/swift:__pkg__"],
+)
+
+swift_library(
+    name = "9-lives.kit",
+    srcs = ["lives.swift"],
+)
+
+swift_binary(
+    name = "count",
+    srcs = ["count.swift"],
+    deps = [":9-lives.kit"],
+)
+
+dx_hello_output_test(
+    name = "default_module_name_test",
+    binary = ":count",
+    expected = "9 lives",
+)
+
+swift_library(
+    name = "house",
+    srcs = ["house.swift"],
+    tags = ["manual"],
+    deps = [
+        ":9-lives.kit",
+        "//swift/tests/fixtures/module_names/other:9-lives.kit",
+    ],
+)
+
+swift_binary(
+    name = "clashing_binary",
+    srcs = ["count.swift"],
+    tags = ["manual"],
+    deps = [
+        ":9-lives.kit",
+        "//swift/tests/fixtures/module_names/other:9-lives.kit",
+    ],
+)
+
+swift_test(
+    name = "clashing_test",
+    srcs = ["lives_test.swift"],
+    tags = ["manual"],
+    deps = [
+        ":9-lives.kit",
+        "//swift/tests/fixtures/module_names/other:9-lives.kit",
+    ],
+)
+
+swift_library(
+    name = "cellar",
+    srcs = ["lives.swift"],
+    tags = ["manual"],
+    deps = ["//swift/tests/fixtures/module_names/other:cellar"],
+)
+
+_BOTH = "the Swift module _9_lives_kit is defined by @@//swift/tests/fixtures/module_names/other:9-lives.kit and @@//swift/tests/fixtures/module_names:9-lives.kit; set a different module_name on one of them"
+
+failure_test(
+    name = "library_clash_test",
+    expected_failure_substring = _BOTH,
+    target = ":house",
+)
+
+failure_test(
+    name = "binary_clash_test",
+    expected_failure_substring = _BOTH,
+    target = ":clashing_binary",
+)
+
+failure_test(
+    name = "test_clash_test",
+    expected_failure_substring = _BOTH,
+    target = ":clashing_test",
+)
+
+failure_test(
+    name = "own_name_clash_test",
+    expected_failure_substring = "the Swift module cellar is defined by @@//swift/tests/fixtures/module_names/other:cellar and @@//swift/tests/fixtures/module_names:cellar; set",
+    target = ":cellar",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

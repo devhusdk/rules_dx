@@ -150,6 +150,35 @@ swift_binary(
 )
 ```
 
+### Module names
+
+You import a `swift_library` by its module name, which is the target name. Each
+run of characters other than ASCII letters, digits and `_` becomes one `_`, or
+nothing at the start and the end. A name that starts with a digit gets a `_` in
+front:
+
+| Target name | Module name |
+| --- | --- |
+| `greeter` | `greeter` |
+| `http-client.v2` | `http_client_v2` |
+| `2fast` | `_2fast` |
+
+Set `module_name` to use another name:
+
+```starlark
+swift_library(
+    name = "greeter",
+    srcs = ["greeter.swift"],
+    module_name = "Greeter",
+)
+```
+
+A build fails when a target and its dependencies define one module name twice.
+The error names both targets; set a different `module_name` on one of them.
+`dx generate` writes no `module_name` and keeps the one you wrote.
+
+### Index store
+
 Builds write no index store; build with
 `--features=swift.index_while_building` to get one for your editor.
 

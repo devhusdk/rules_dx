@@ -50,7 +50,7 @@ func (l *swiftLang) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []reso
 	}
 	name := r.AttrString("module_name")
 	if name == "" {
-		name = r.Name()
+		name = ModuleName(r.Name())
 	}
 	return []resolve.ImportSpec{{Lang: languageName, Imp: name}}
 }
@@ -86,9 +86,6 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	for _, r := range res.Gen {
 		if r.Kind() != LibraryKind {
 			continue
-		}
-		if r.AttrString("module_name") == "" {
-			r.SetAttr("module_name", ModuleName(r.Name()))
 		}
 		if appKind != "" && ownsEntry(r, entries) {
 			app := appRule(appKind, r.Name())

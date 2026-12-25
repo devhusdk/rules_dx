@@ -1,12 +1,15 @@
 package swift
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/rules_go/go/runfiles"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
@@ -14,6 +17,10 @@ func TestImportsUsesModuleName(t *testing.T) {
 	l := &swiftLang{}
 	plain := rule.NewRule(LibraryKind, "greeter")
 	if got := l.Imports(nil, plain, nil); len(got) != 1 || got[0].Imp != "greeter" {
+		t.Errorf("Imports = %v", got)
+	}
+	dashed := rule.NewRule(LibraryKind, "nine-lives")
+	if got := l.Imports(nil, dashed, nil); len(got) != 1 || got[0].Imp != "nine_lives" {
 		t.Errorf("Imports = %v", got)
 	}
 	named := rule.NewRule(LibraryKind, "greeter")
@@ -32,8 +39,23 @@ func TestIsTestSource(t *testing.T) {
 	}
 }
 
-func TestModuleName(t *testing.T) {
-	for in, want := range map[string]string{"greeter": "greeter", "9lives": "_9lives"} {
+func TestModuleNameIsTheDefaultOfTheRule(t *testing.T) {
+	path, err := runfiles.Rlocation(os.Getenv("MODULE_NAMES"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names map[string]string
+	if err = json.Unmarshal(data, &names); err != nil {
+		t.Fatal(err)
+	}
+	if len(names) == 0 {
+		t.Fatalf("%s names no module", path)
+	}
+	for in, want := range names {
 		if got := ModuleName(in); got != want {
 			t.Errorf("ModuleName(%q) = %q, want %q", in, got, want)
 		}

@@ -1,6 +1,10 @@
 package swift
 
-import "github.com/devhusdk/rules_dx/gazelle/common"
+import (
+	"strings"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
+)
 
 var SupportedExts = []string{".swift"}
 
@@ -19,8 +23,14 @@ func IsTestSource(name string) bool {
 func DirTargetName(dir string) (string, error) { return common.DirTargetName(dir) }
 
 func ModuleName(target string) string {
-	if target != "" && target[0] >= '0' && target[0] <= '9' {
-		return "_" + target
+	parts := strings.FieldsFunc(target, func(r rune) bool { return !isIdentifier(r) })
+	name := strings.Join(parts, "_")
+	if name != "" && name[0] >= '0' && name[0] <= '9' {
+		return "_" + name
 	}
-	return target
+	return name
+}
+
+func isIdentifier(r rune) bool {
+	return r == '_' || r >= '0' && r <= '9' || r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z'
 }

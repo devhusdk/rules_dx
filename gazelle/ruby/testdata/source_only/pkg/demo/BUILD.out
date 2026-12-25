@@ -19,5 +19,10 @@ ruby_test(
     name = "demo_spec",
     size = "small",
     srcs = ["demo_spec.rb"],
-    deps = [":demo"],
+    args = ["$(rootpath demo_spec.rb)"],
+    main = "@gems//bin:rspec",
+    deps = [
+        ":demo",
+        "@gems//rspec",
+    ],
 )

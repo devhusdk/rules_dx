@@ -62,8 +62,36 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	if test.Kind() != TestKind || test.Name() != "demo_spec" || strings.Join(test.AttrStrings("srcs"), ",") != "demo_spec.rb" {
 		t.Errorf("test = %s(%s) srcs=%v, want ruby_test(demo_spec) srcs=[demo_spec.rb]", test.Kind(), test.Name(), test.AttrStrings("srcs"))
 	}
-	if got := common.MustAs[common.ImportSet](result.Imports[1]); strings.Join(got.Names, ",") != "acme/only_by_test" {
-		t.Errorf("test imports = %+v, want [acme/only_by_test]", got.Names)
+	if got := common.MustAs[common.ImportSet](result.Imports[1]); strings.Join(got.Names, ",") != "acme/only_by_test,rspec" {
+		t.Errorf("test imports = %+v, want [acme/only_by_test rspec]", got.Names)
+	}
+}
+
+func TestGenerateSpecRunner(t *testing.T) {
+	const directive = "# gazelle:resolve ruby rspec @gems\n"
+	const loaded = "load(\"@rules_dx//ruby:defs.bzl\", \"ruby_test\")\n\n"
+	for _, tc := range []struct{ name, build, spec, main, args, deps string }{
+		{"rspec", directive, "RSpec.describe 1\n", "@gems//bin:rspec", "$(rootpath demo_spec.rb)", "@gems"},
+		{"rspec required", directive, "require \"rspec\"\n", "@gems//bin:rspec", "$(rootpath demo_spec.rb)", "@gems"},
+		{"rule without main", directive + loaded + "ruby_test(\n    name = \"demo_spec\",\n    srcs = [\"demo_spec.rb\"],\n)\n", "RSpec.describe 1\n", "@gems//bin:rspec", "$(rootpath demo_spec.rb)", "@gems"},
+		{"rule with main", loaded + "ruby_test(\n    name = \"demo_spec\",\n    srcs = [\"demo_spec.rb\"],\n    main = \"//tools:runner.rb\",\n)\n", "RSpec.describe 1\n", "//tools:runner.rb", "", ""},
+		{"runs itself", directive + "# gazelle:resolve ruby minitest/autorun @gems\n", "require \"minitest/autorun\"\n", "demo_spec.rb", "", "@gems"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			merged := fixture.MergeDeps(t, NewLanguage, map[string]string{"demo_spec.rb": tc.spec}, tc.build)
+			file, err := rule.LoadData("BUILD.bazel", "app", []byte(merged))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(file.Rules) != 1 {
+				t.Fatalf("got %d rules, want 1 in\n%s", len(file.Rules), merged)
+			}
+			r := file.Rules[0]
+			got := []string{r.AttrString("main"), strings.Join(r.AttrStrings("args"), ","), strings.Join(r.AttrStrings("deps"), ",")}
+			if want := []string{tc.main, tc.args, tc.deps}; !reflect.DeepEqual(got, want) {
+				t.Errorf("main, args, deps = %q, want %q in\n%s", got, want, merged)
+			}
+		})
 	}
 }
 

@@ -115,14 +115,26 @@ def ruby_library(name, srcs = None, visibility = None, **kwargs):
     dx_wrap(name, _rb_library, _ruby_library_forward, srcs, visibility = visibility, **kwargs)
 
 def ruby_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
-    """Minimal wrapper over rb_binary. srcs is optional; main is linted unless it is an external label."""
-    upstream = dict(kwargs, main = main) if main != None else kwargs
-    dx_wrap_binary(name, _rb_binary, _ruby_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    """Minimal wrapper over rb_binary. main is name.rb, else the single src; it is linted unless it is an external label."""
+    main = dx_infer_main("ruby_binary", name, main, srcs, dx_main_candidates(name, ".rb"))
+    dx_wrap_binary(name, _rb_binary, _ruby_binary_forward, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+
+def ruby_spec_rejection(target, main, srcs):
+    """Returns why a ruby_test of an RSpec file cannot run without main, or None: Ruby alone loads such a file and runs no example."""
+    if main != None or type(srcs) != "list":
+        return None
+    specs = [src for src in srcs if type(src) == "string" and src.endswith("_spec.rb")]
+    if not specs:
+        return None
+    return "ruby_test {} runs {} without RSpec; set main = \"@gems//bin:rspec\" and args = [\"$(rootpath {})\"], or set main to the file that runs the tests.".format(target, specs[0], specs[0])
 
 def ruby_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
-    """Minimal wrapper over rb_test. Set main to a runner such as an RSpec bin; main is linted unless it is an external label."""
-    upstream = dict(kwargs, main = main) if main != None else kwargs
-    dx_wrap_test(name, _rb_test, _ruby_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
+    """Minimal wrapper over rb_test. main is name.rb, else the single src; set it to the RSpec bin for a *_spec.rb. It is linted unless it is an external label."""
+    rejection = ruby_spec_rejection("//{}:{}".format(native.package_name(), name), main, srcs)
+    if rejection:
+        fail(rejection)
+    main = dx_infer_main("ruby_test", name, main, srcs, dx_main_candidates(name, ".rb"))
+    dx_wrap_test(name, _rb_test, _ruby_forward_test, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 _RUBY_BENCH_IPS = Label("@%s//:%s/lib/%s" % (RUBY_BENCH_REPOSITORY, gem_dir(RUBY_BENCH_GEMS[0]), RUBY_BENCH_GEMS[0].entry))
 

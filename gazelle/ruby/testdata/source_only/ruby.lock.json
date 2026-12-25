@@ -1,0 +1,11 @@
+{
+  "ecosystem": "ruby",
+  "packages": [
+    {
+      "name": "rspec",
+      "provides": [
+        "rspec"
+      ]
+    }
+  ]
+}

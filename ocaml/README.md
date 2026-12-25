@@ -79,6 +79,44 @@ ocaml_dune_library(
 The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 `ocaml/tests/fixtures/dune_lib` is a working example.
 
+## Generate
+
+`dx generate` writes an `ocaml_test` for each `*_test.ml` file and an
+`ocaml_module` for each other `.ml` file. It does not write `deps`; add them
+yourself, and dx keeps them.
+
+### Sources
+
+Each `.ml` file belongs to one target. A test or a program compiles its own
+file and takes other modules in `deps`:
+
+```python
+load("@rules_dx//ocaml:defs.bzl", "ocaml_binary", "ocaml_module", "ocaml_test")
+
+ocaml_module(
+    name = "greet",
+    src = "greet.ml",
+    sig = "greet.mli",
+)
+
+ocaml_test(
+    name = "greet_test",
+    deps = [":greet"],
+)
+
+ocaml_binary(
+    name = "hello",
+    main = "main.ml",
+    deps = [":greet"],
+)
+```
+
+- `main` defaults to `<name>.ml`.
+- `ocaml_binary`, `ocaml_test`, `ocaml_bench` and `ocaml_fuzz_test` also take
+  the compile attributes of `ocaml_module`, such as `sig`, `ppx`, `opts` and
+  `cc_deps`.
+- `linkopts` holds options for the link.
+
 ## Quality
 
 `topiary` and `typos` run by default. Turn on the others in `MODULE.bazel`:
@@ -99,15 +137,15 @@ dx.tools(
 | `dx typecheck` | `ocaml` | Modules that use a ppx rewriter are not checked. |
 
 - `.mll` and `.mly` files are not formatted.
-- zanuda reads the typed trees (`.cmt` and `.cmti`) of `ocaml_module` and
-  `ocaml_signature`. A target compiled with `-no-bin-annot` fails the lint.
-- `dx typecheck` replays each `ocaml_module` and `ocaml_signature` compile
-  with `-stop-after typing` and writes only to a scratch directory.
+- zanuda reads the typed trees (`.cmt` and `.cmti`) of every target that
+  compiles a source. A target compiled with `-no-bin-annot` fails the lint.
+- `dx typecheck` replays the compile of each source with
+  `-stop-after typing` and writes only to a scratch directory.
 
 ## Quality config
 
-`ocaml_module` and `ocaml_signature` compile with the rules_dx warning set,
-and every warning is an error.
+Every OCaml source compiles with the rules_dx warning set, and every warning
+is an error.
 
 | Compiler warnings | `zanuda` |
 | --- | --- |
@@ -121,26 +159,22 @@ add its `-no` form to `opts`, for example `-no-short-paths`.
 ## Coverage
 
 On Linux x86_64, Linux arm64 and macOS arm64, `bazel coverage` runs the
-bisect_ppx instrumenter on the hand-written `.ml` files of each
-`ocaml_module`.
+bisect_ppx instrumenter on your hand-written `.ml` files.
 
-A module that sets its own `ppx` is left alone. To cover such a module:
+A target that sets its own `ppx` is left alone. To cover such a target:
 
 1. Link `@rules_dx//ocaml:bisect_ppx_rewriter` into your ppxlib driver, the
    `ocaml_binary` that `ppx` names.
-2. Set `coverage_ppx = True` on the module.
+2. Set `coverage_ppx = True` on the target.
 
 Under coverage, the macro then adds only `-loc-filename <package>/<file>`
 and the `BISECT_RUNTIME` dependency.
 
 ## Bench and fuzz
 
-`ocaml_binary` and `ocaml_test` take modules through `deps` and `main`, not
-`srcs`. The bench and fuzz rules work the same way.
-
 ### Benchmarks
 
-`ocaml_bench` builds the module `main` and runs it as the `dx-bench` test
+`ocaml_bench` builds `main` and runs it as the `dx-bench` test
 that `dx bench` runs:
 
 ```python
@@ -163,7 +197,7 @@ always builds native code, whatever the emitter flag says.
 
 ### Fuzz tests with Crowbar
 
-`ocaml_fuzz_test` builds the module `main`, which registers
+`ocaml_fuzz_test` builds `main`, which registers
 [Crowbar](https://github.com/stedolan/crowbar) tests, and runs it as a test
 in quickcheck mode:
 
@@ -217,7 +251,7 @@ runs, and the conda wrapper scripts see only rules_dx tools on `PATH`.
 
 ### C stubs
 
-Put C stubs in a `cc_library` and name it in `cc_deps` of the module that
+Put C stubs in a `cc_library` and name it in `cc_deps` of the target that
 declares the `external`:
 
 ```python
@@ -232,7 +266,7 @@ cc_library(
 
 ocaml_module(
     name = "binding",
-    struct = "binding.ml",
+    src = "binding.ml",
     cc_deps = [":stub"],
 )
 ```

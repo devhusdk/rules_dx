@@ -100,18 +100,12 @@
   },
   "@rules_erlang//:ct.bzl": {
     "//erlang:defs.bzl": {
-      "ct_suite": "erlang_ct_suite_test"
+      "ct_suite": "erlang_ct_test"
     }
   },
   "@rules_erlang//:erlang_app.bzl": {
     "//erlang:defs.bzl": {
-      "erlang_app": "erlang_app",
-      "test_erlang_app": "erlang_test_app"
-    }
-  },
-  "@rules_erlang//:erlang_bytecode2.bzl": {
-    "//erlang:defs.bzl": {
-      "erlang_bytecode": "erlang_bytecode"
+      "erlang_app": "erlang_app"
     }
   },
   "@rules_erlang//:escript.bzl": {
@@ -121,7 +115,7 @@
   },
   "@rules_erlang//:eunit2.bzl": {
     "//erlang:defs.bzl": {
-      "eunit": "erlang_eunit_test"
+      "eunit": "erlang_test"
     }
   },
   "@rules_go//go:def.bzl": {

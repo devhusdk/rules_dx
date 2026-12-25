@@ -8,7 +8,7 @@ load("//core:failure_test.bzl", "failure_test", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_target_test")
 load("//core:platform_key.bzl", "strip_exe")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "starlark_test")
-load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "erlang_nif", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
+load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "erlang_nif", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor", "split_test_sources", "test_app_label")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_priv", "release_priv_path")
 load("//erlang/private:providers.bzl", "BeamInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "launch_descriptor_lines")
@@ -71,11 +71,8 @@ def erlang_wrapper_contract_tests(name, size):
             expect_equal("apps forward target_compatible_with", beam_app_forward_kwargs(False, [], None, {"target_compatible_with": ["@platforms//:incompatible"]}), {"target_compatible_with": ["@platforms//:incompatible"]}),
             expect_equal("test apps forward target_compatible_with", beam_app_forward_kwargs(True, [], None, {"target_compatible_with": ["@platforms//:incompatible"]}), {"testonly": True, "target_compatible_with": ["@platforms//:incompatible"]}),
             expect_equal("apps omit unset target_compatible_with", beam_app_forward_kwargs(False, [], None, {}), {}),
-            expect_equal(
-                "suites compile from test",
-                ct_suite_source("kv_store_SUITE"),
-                "test/kv_store_SUITE.erl",
-            ),
+            expect_equal("headers in a test's srcs are not compiled", split_test_sources(["test/a_tests.erl", "test/a.hrl"]), (["test/a_tests.erl"], ["test/a.hrl"])),
+            expect_equal("a test runs the test variant of its app", str(test_app_label("//apps/web")), str(Label("//apps/web:web_test_app"))),
             expect_equal("nifs land in the app priv directory", nif_priv_path("kv_checksum_nif"), "priv/kv_checksum_nif.so"),
             expect_equal("nifs land in priv after globbed and extra files", nif_priv({"extra_priv": ["x.txt"]}, ["//n:nif"], _glob), ["priv/**/*!x.txt", "x.txt", "//n:nif"]),
             expect_equal("label extra_priv is not excluded from the glob", nif_priv({"extra_priv": ["//p:f"]}, [], lambda patterns, exclude = [], **_k: exclude), ["//p:f"]),

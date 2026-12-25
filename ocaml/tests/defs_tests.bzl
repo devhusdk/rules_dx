@@ -69,6 +69,7 @@ _sys_coverage_test = analysistest.make(
     },
     config_settings = {
         "//command_line_option:collect_code_coverage": True,
+        "//command_line_option:instrument_test_targets": True,
         "//command_line_option:instrumentation_filter": "^//",
         str(Label("//ocaml/private/toolchain:emitter")): "sys",
     },

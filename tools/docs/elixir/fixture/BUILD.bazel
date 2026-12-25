@@ -11,7 +11,6 @@ load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 elixir_app(
     name = "geometry",
     srcs = ["lib/geometry.ex"],
-    app_name = "geometry",
     app_version = "1.0.0",
 )
 

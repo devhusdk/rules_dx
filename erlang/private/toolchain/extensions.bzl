@@ -8,7 +8,7 @@ load(":repos.bzl", "HEX_BUILD", "HUB_NAME", "cell_repository_name", "hub_build",
 
 visibility(["//erlang"])
 
-HEX_DEPS = {"dx_erlperf": ["@dx_erlang_argparse//:erlang_app"]}
+HEX_DEPS = {"dx_erlperf": ["@dx_erlang_argparse//:argparse"]}
 
 HEX_EXTRA_APPS = {"dx_erlperf": ["compiler"]}
 

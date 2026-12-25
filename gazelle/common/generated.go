@@ -13,7 +13,7 @@ import (
 	"github.com/bazelbuild/buildtools/build"
 )
 
-var sourceAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src", "declaration_srcs", "struct", "sig"}
+var sourceAttrs = []string{"srcs", "hdrs", "moc_hdrs", "main", "crate_root", "src", "declaration_srcs", "sig"}
 
 func ruleSources(file *rule.File, r *rule.Rule) []string {
 	var out []string
@@ -166,6 +166,9 @@ var writtenAttrs = map[string]attrCheck{
 	"alwayslink": func(_ language.GenerateArgs, r *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue(true)) && slices.ContainsFunc(r.AttrKeys(), func(attr string) bool { return GeneratedAndroidAttr(attr, r.Attr(attr)) })
 	},
+	"app": ofKinds(textValue(func(_ language.GenerateArgs, _ *rule.Rule, value string) bool {
+		return strings.HasPrefix(value, ":")
+	}), "erlang_test"),
 	"app_description": anyValue,
 	"app_module":      anyValue,
 	"app_name":        anyValue,

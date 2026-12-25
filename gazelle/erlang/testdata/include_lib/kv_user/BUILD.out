@@ -1,13 +1,12 @@
 load("@rules_dx//erlang:defs.bzl", "erlang_app")
 
 erlang_app(
-    name = "erlang_app",
+    name = "kv_user",
     srcs = ["src/kv_user.erl"],
     hdrs = ["include/kv_user.hrl"],
-    app_name = "kv_user",
     visibility = ["//visibility:public"],
     deps = [
-        "//kv_base:erlang_app",
-        "@erlang_app_mapped//:erlang_app",
+        "//kv_base",
+        "@hex//mapped",
     ],
 )

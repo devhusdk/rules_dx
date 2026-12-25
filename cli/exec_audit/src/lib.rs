@@ -133,15 +133,11 @@ fn load_audit(
             found,
         });
     };
-    let configured_sets = resolve_configured_audit_sets(&registry, effective, &excludes)
+    let configured_sets = resolve_configured_audit_sets(&registry, effective)
         .map_err(|error| Failure::invalid_arguments(&error.to_string()))?;
     let is_in_run = |set: &DependencySet| configured_sets.iter().any(|run| run.name == set.name);
-    let (left_out, checked): (Vec<&DependencySet>, Vec<&DependencySet>) = registry
-        .sets
-        .iter()
-        .partition(|set| audit_locks::is_excluded(set, &excludes) && !is_in_run(set));
     let mut members = Vec::new();
-    for set in checked {
+    for set in &registry.sets {
         match dependency_sets::locked_members(workspace, set) {
             Ok(paths) => members.extend(paths),
             Err(error) if !is_in_run(set) => return Err(Failure::dependency_sets(&error)),
@@ -155,12 +151,9 @@ fn load_audit(
         .chain(&members)
         .map(String::as_str)
         .collect();
-    let mut found = AuditTree::new(workspace, &excludes, query_runner)
+    let found = AuditTree::new(workspace, &excludes, query_runner)
         .search(&owned)
         .map_err(|error| Failure::dependency_sets(&error))?;
-    for set in left_out {
-        found.unchecked.add_excluded(&set.name);
-    }
     Ok(LoadedAudit {
         configured_sets,
         excludes,

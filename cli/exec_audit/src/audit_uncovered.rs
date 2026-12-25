@@ -257,18 +257,7 @@ impl<'input> AuditTree<'input> {
         Ok(found.into_iter().collect())
     }
 
-    fn is_excluded(&self, path: &str) -> bool {
-        let label = format!("//{}:{}", lock_folder(path), file_name(path));
-        exclude::covered(self.excludes, &label)
-    }
-
     fn judge_used(&self, path: &str, found: &mut FoundFiles) {
-        if self.is_excluded(path) {
-            if uncovered_file(self.workspace, path).is_some() {
-                found.unchecked.add_excluded(path);
-            }
-            return;
-        }
         if let Err(error) = fs::metadata(self.workspace.join(path)) {
             let rel = path.to_owned();
             let problem = if error.kind() == io::ErrorKind::NotFound {

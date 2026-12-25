@@ -1,7 +1,7 @@
 use alloc::collections::BTreeSet;
 
 use crate::includes::label_path;
-use crate::parse::extension_arg;
+use crate::parse::{extension_arg, required};
 use crate::types::{Call, ModuleError, Str, Value};
 use crate::{DART_MODULE, JS_MODULE, ModuleFile, PY_MODULE, RS_MODULE, RUBY_MODULE};
 
@@ -30,12 +30,16 @@ fn main_repo_path(text: &str, own: Option<&str>) -> Option<String> {
             return None;
         }
         format!("//{rest}")
-    } else if text.starts_with(':') {
-        format!("//{text}")
-    } else {
+    } else if text.starts_with("//") {
         text.to_owned()
+    } else {
+        format!("//:{}", text.strip_prefix(':').unwrap_or(text))
     };
     label_path(&label).ok()
+}
+
+fn is_marked_label(text: &str) -> bool {
+    text.starts_with(['@', '/', ':'])
 }
 
 impl ModuleFile {
@@ -130,7 +134,11 @@ impl ModuleFile {
 
     #[must_use]
     #[inline]
-    pub fn main_repo_files(&self, own: Option<&str>) -> BTreeSet<String> {
+    pub fn main_repo_files(
+        &self,
+        own: Option<&str>,
+        is_file: &dyn Fn(&str) -> bool,
+    ) -> BTreeSet<String> {
         let mut texts = Vec::new();
         for call in &self.calls {
             for value in &call.positional {
@@ -142,7 +150,9 @@ impl ModuleFile {
         }
         texts
             .into_iter()
-            .filter_map(|text| main_repo_path(text, own))
+            .filter_map(|text| {
+                main_repo_path(text, own).filter(|path| is_marked_label(text) || is_file(path))
+            })
             .collect()
     }
 
@@ -219,6 +229,30 @@ impl ModuleFile {
             found.extend(self.extension_bindings(&format!("@{repo}//{file}"), ext));
         }
         found
+    }
+
+    #[inline]
+    pub fn hub_locks(
+        &self,
+        extension: &str,
+        name: &str,
+        tag: &str,
+        own: Option<&str>,
+    ) -> Result<Vec<(&str, String)>, ModuleError> {
+        const TAG: &str = "a hub lock tag";
+        let tags: Vec<String> = self
+            .hub_bindings(extension, name)
+            .iter()
+            .map(|found| format!("{}.{tag}", found.0))
+            .collect();
+        let mut locks = Vec::new();
+        for call in self.calls.iter().filter(|call| tags.contains(&call.name)) {
+            let lock = required(call, TAG, "lock")?;
+            if let Some(path) = main_repo_path(lock, own) {
+                locks.push((required(call, TAG, "name")?, path));
+            }
+        }
+        Ok(locks)
     }
 
     #[inline]

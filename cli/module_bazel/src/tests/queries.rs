@@ -259,13 +259,40 @@ fn dict_arguments_keep_literal_keys_and_values() {
 #[test]
 fn files_of_the_main_repository_are_found_in_every_literal() {
     let file = parse(
-        "module(name = \"mod\", repo_name = \"own\")\nt.a(\"//a:1\", x = [\"@//b:2\", [\"@@//c:sub/3\"]])\nt.b(x = {\"@own//d:4\": \":5\"}, y = \"@mod//e:6\", z = \"f/7\", w = NAME)\n",
+        "module(name = \"mod\", repo_name = \"own\")\nt.a(\"//a:1\", x = [\"@//b:2\", [\"@@//c:sub/3\"]])\nt.b(x = {\"@own//d:4\": \":5\"}, y = \"@mod//e:6\", z = [\"f/7\", \"f/8\", \"1.0\"], w = NAME)\n",
     );
     assert_eq!(file.own_repo_name(), Some("own"));
     assert_eq!(
-        file.main_repo_files(file.own_repo_name()),
-        BTreeSet::from(["a/1", "b/2", "c/sub/3", "d/4", "5"].map(str::to_owned))
+        file.main_repo_files(file.own_repo_name(), &|path| path == "f/7"),
+        BTreeSet::from(["a/1", "b/2", "c/sub/3", "d/4", "5", "f/7"].map(str::to_owned))
     );
+}
+
+#[test]
+fn hub_locks_are_the_files_of_the_main_repository_that_the_tags_name() {
+    let extension = "@rules_dx//lang:extensions.bzl";
+    let hub = |lock: &str| {
+        let file = parse(&format!(
+            "hub = use_extension(\"{extension}\", \"hub\")\nhub.other(name = \"b\", lock = \"//b:lock\")\nhub.lock(name = \"a\", lock = {lock})\n"
+        ));
+        file.hub_locks(extension, "hub", "lock", Some("own"))
+            .map(|locks| {
+                locks
+                    .into_iter()
+                    .map(|(name, path)| (name.to_owned(), path))
+                    .collect::<Vec<_>>()
+            })
+    };
+    for (label, path) in [
+        ("\"//a:lock\"", "a/lock"),
+        ("\"@own//a:lock\"", "a/lock"),
+        ("\":lock\"", "lock"),
+        ("\"lock\"", "lock"),
+    ] {
+        assert_eq!(hub(label), Ok(vec![("a".to_owned(), path.to_owned())]));
+    }
+    assert_eq!(hub("\"@other//a:lock\""), Ok(Vec::new()));
+    assert_eq!(hub("NAME").map_err(|error| error.line()), Err(Some(3)));
 }
 
 #[test]

@@ -11,7 +11,6 @@ pub(crate) enum FileKind {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Unchecked {
-    excluded: BTreeSet<String>,
     packages: BTreeMap<&'static str, usize>,
     unowned: BTreeSet<String>,
     unused: BTreeMap<String, (FileKind, usize)>,
@@ -23,10 +22,6 @@ fn listed<'item>(title: &str, items: impl Iterator<Item = &'item String>) -> Opt
 }
 
 impl Unchecked {
-    pub(crate) fn add_excluded(&mut self, name: &str) {
-        self.excluded.extend([name.to_owned()]);
-    }
-
     pub(crate) fn add_packages(&mut self, owner: &'static str, packages: usize) {
         let count = self.packages.entry(owner).or_default();
         *count = count.saturating_add(packages);
@@ -80,7 +75,6 @@ impl Unchecked {
         });
         let parts: Vec<String> = packages
             .chain(listed("no dependency set", self.unowned.iter()))
-            .chain(listed("in a dx:exclude folder", self.excluded.iter()))
             .chain(unused)
             .collect();
         (!parts.is_empty()).then(|| format!("not checked: {}", parts.join("; ")))

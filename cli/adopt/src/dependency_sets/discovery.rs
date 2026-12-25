@@ -12,6 +12,7 @@ use core::slice;
 use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::Ecosystem;
 use dx_error::{DxError, Location};
+use dx_families::Hub;
 use dx_module_bazel::ModuleError;
 use globset::{Glob, GlobBuilder};
 use std::collections::BTreeSet;
@@ -43,16 +44,56 @@ fn workspace_modules(workspace: &Path) -> Result<Vec<Module>, DependencySetsErro
         .map_or_else(|| Ok(Vec::new()), |root| modules_of(&root, &read))
 }
 
+fn own_repo_name(modules: &[Module]) -> Option<&str> {
+    modules
+        .iter()
+        .find_map(|module| module.file.own_repo_name())
+}
+
 #[inline]
 pub fn named_files(workspace: &Path) -> Result<BTreeSet<String>, DependencySetsError> {
     let modules = workspace_modules(workspace)?;
-    let own = modules
-        .iter()
-        .find_map(|module| module.file.own_repo_name());
+    let own = own_repo_name(&modules);
+    let is_file =
+        |rel: &str| fs::symlink_metadata(workspace.join(rel)).is_ok_and(|found| !found.is_dir());
     Ok(modules
         .iter()
-        .flat_map(|module| module.file.main_repo_files(own))
+        .flat_map(|module| module.file.main_repo_files(own, &is_file))
         .collect())
+}
+
+pub(crate) struct HubLock {
+    pub(crate) dir: String,
+    pub(crate) hub: &'static Hub,
+    pub(crate) name: String,
+}
+
+pub(crate) fn hub_locks_without_sets(
+    workspace: &Path,
+) -> Result<Vec<HubLock>, DependencySetsError> {
+    let modules = workspace_modules(workspace)?;
+    let own = own_repo_name(&modules);
+    let mut locks = Vec::new();
+    for hub in dx_families::hubs() {
+        let Some(tag) = hub.tag.as_deref() else {
+            continue;
+        };
+        if Ecosystem::parse(&hub.ecosystem).is_some() {
+            continue;
+        }
+        for module in &modules {
+            let found = module
+                .file
+                .hub_locks(&hub.extension, &hub.ecosystem, tag, own)
+                .map_err(|error| module.problem(&error))?;
+            locks.extend(found.into_iter().map(|(name, lock)| HubLock {
+                dir: manifest_dir(&[lock]),
+                hub,
+                name: name.to_owned(),
+            }));
+        }
+    }
+    Ok(locks)
 }
 
 #[inline]

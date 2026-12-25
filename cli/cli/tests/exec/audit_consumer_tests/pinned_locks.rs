@@ -667,31 +667,15 @@ fn a_used_manifest_beside_a_set_is_reported() {
 }
 
 #[test]
-fn an_excluded_set_and_its_members_are_named() {
-    let harness = dub_harness("excluded-members");
-    let npm = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\nnpm.npm_translate_lock(name = \"npm\", pnpm_lock = \"//web:pnpm-lock.yaml\")\n";
-    harness.write_source("MODULE.bazel", &format!("{DUB_MODULE}{npm}"));
-    harness.write_source("web/BUILD.bazel", "# dx:exclude\n");
-    harness.write_source(
-        "web/pnpm-lock.yaml",
-        "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  ../shared: {}\n",
-    );
-    for dir in ["web", "shared"] {
-        harness.write_source(
-            &format!("{dir}/package.json"),
-            "{\"dependencies\": {\"left-pad\": \"1.3.0\"}}",
-        );
+fn a_set_in_an_excluded_folder_is_audited() {
+    let harness = consumer_harness("excluded-set", DUB_MODULE, false);
+    harness.write_source("d/BUILD.bazel", "# dx:exclude\n");
+    harness.write_source("d/dub.sdl", "dependency \"vibe-d\" version=\"0.9.6\"\n");
+    for family in ["security", "license"] {
+        let (code, out, _) = run_with(&[family, "--output=json"], &clean_runner(), &harness);
+        assert_eq!(code, 1i32, "{family}: {out}");
+        assert!(out.contains("d/dub.lock.json"), "{family}: {out}");
     }
-    let (code, out, err) = run_with(&["security", "--output=json"], &clean_runner(), &harness);
-    assert_eq!(code, 0i32, "{out}{err}");
-    assert_eq!(
-        notices(&out),
-        [(
-            "audit_not_checked".to_owned(),
-            "no findings; not checked: dub, 1 package; in a dx:exclude folder: npm; not used by MODULE.bazel: shared/package.json (npm)".to_owned()
-        )],
-        "{out}"
-    );
 }
 
 #[cfg(unix)]

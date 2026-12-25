@@ -5,7 +5,6 @@ use alloc::collections::BTreeSet;
 use core::fmt::Write as _;
 use dx_adopt::cargo_paths::cargo_path_crates;
 use dx_adopt::dependency_sets;
-use dx_adopt::dependency_sets::DependencySet;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_adopt::dependency_sets::Registry;
 use dx_adopt::dependency_sets::ResolvedSet;
@@ -24,7 +23,6 @@ use dx_lockfiles::npm_registries::{self, NpmRegistry};
 use dx_output::DiagnosticEvent;
 use dx_output::PackageRef;
 use dx_output::Severity;
-use dx_plan::resolve::exclude;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
@@ -63,22 +61,10 @@ impl LockPaths {
 
 type ExpectedLock = Option<(&'static str, Option<&'static str>)>;
 
-fn set_package(set: &DependencySet) -> String {
-    match set.dir().as_str() {
-        "." => "//:all".to_owned(),
-        dir => format!("//{dir}:all"),
-    }
-}
-
-pub(crate) fn is_excluded(set: &DependencySet, excludes: &[String]) -> bool {
-    exclude::covered(excludes, &set_package(set))
-}
-
 #[inline]
 pub fn resolve_configured_audit_sets(
     registry: &Registry,
     scopes: &[String],
-    excludes: &[String],
 ) -> Result<Vec<ResolvedSet>, AuditError> {
     let mut union: BTreeSet<String> = BTreeSet::new();
     for scope in scopes {
@@ -93,14 +79,7 @@ pub fn resolve_configured_audit_sets(
                 sets: registry.name_list(),
             });
         }
-        for name in owners {
-            let is_covered = registry
-                .find(name)
-                .is_some_and(|set| is_excluded(set, excludes));
-            if !is_covered {
-                union.extend([name.to_owned()]);
-            }
-        }
+        union.extend(owners.into_iter().map(str::to_owned));
     }
     let mut ordered = Vec::new();
     for set in &registry.sets {

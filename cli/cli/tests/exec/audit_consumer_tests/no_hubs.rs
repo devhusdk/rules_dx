@@ -160,24 +160,44 @@ fn every_label_of_the_own_repository_counts_as_use() {
         format!("files = [\"@@//app:{lock}\"]"),
         format!("files = {{\"@rules_demo//app:{lock}\": \"linux\"}}"),
         format!("files = {{\"linux\": [\"//app:{lock}\"]}}"),
+        format!("file = \"{path}\""),
+        format!("files = {{\"{path}\": \"linux\"}}"),
     ] {
         let harness = hubless("label");
         harness.write_source(&path, "");
         use_files(&harness, &labels);
         assert_uncovered(&harness, &path);
     }
-    for labels in [
-        format!("file = \"@other//app:{lock}\""),
-        format!("file = \"{path}\""),
-    ] {
-        let harness = hubless("other-label");
-        harness.write_source(&path, "");
-        use_files(&harness, &labels);
-        assert_not_checked(
-            &harness,
-            &format!("not used by MODULE.bazel: {path} (cargo)"),
-        );
-    }
+    let harness = hubless("other-label");
+    harness.write_source(&path, "");
+    use_files(&harness, &format!("file = \"@other//app:{lock}\""));
+    assert_not_checked(
+        &harness,
+        &format!("not used by MODULE.bazel: {path} (cargo)"),
+    );
+}
+
+#[test]
+fn a_bare_name_of_a_root_file_counts_as_use() {
+    let harness = hubless("bare");
+    harness.write_source("requirements.txt", "requests==2.32.0\n");
+    use_files(&harness, "requirements_lock = \"requirements.txt\"");
+    assert_uncovered(&harness, "requirements.txt");
+}
+
+#[test]
+fn a_plain_string_that_names_no_file_is_not_a_use() {
+    let harness = hubless("plain-string");
+    let lock = Ecosystem::Cargo.lockfile();
+    harness.write_source(&format!("app/{lock}"), "");
+    use_files(
+        &harness,
+        &format!("name = \"app\", version = \"1.2.3\", dropped = [\"{lock}\"]"),
+    );
+    assert_not_checked(
+        &harness,
+        &format!("not used by MODULE.bazel: app/{lock} (cargo)"),
+    );
 }
 
 #[test]
@@ -518,17 +538,23 @@ fn a_used_link_to_a_lock_is_an_error() {
 }
 
 #[test]
-fn excluded_and_ignored_files_are_not_audited() {
+fn a_used_file_in_an_excluded_folder_is_judged_like_any_other() {
+    let harness = hubless("excluded-used");
+    harness.write_source("examples/BUILD.bazel", "# dx:exclude\n");
+    let path = format!("examples/{}", Ecosystem::Cargo.lockfile());
+    use_file(&harness, &path);
+    assert_broken(&harness, &path, "no such file");
+    harness.write_source(&path, "");
+    assert_uncovered(&harness, &path);
+}
+
+#[test]
+fn unused_excluded_and_ignored_files_are_not_named() {
     let lock = Ecosystem::Cargo.lockfile();
     let excluded = hubless("excluded");
     excluded.write_source("examples/BUILD.bazel", "# dx:exclude\n");
     excluded.write_source(&format!("examples/{lock}"), "");
     assert_clean(&excluded, "excluded");
-    use_file(&excluded, &format!("examples/{lock}"));
-    assert_not_checked(
-        &excluded,
-        &format!("in a dx:exclude folder: examples/{lock}"),
-    );
 
     let ignored = hubless("ignored");
     let path = format!("out/{lock}");

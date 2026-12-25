@@ -748,9 +748,8 @@ fn configured_and_builtin_selection_agree_on_names_and_scopes() {
     ] {
         let update =
             dependency_sets::resolve(&registry, &[selector.to_owned()]).expect("update resolves");
-        let audit =
-            dx_exec_audit::resolve_configured_audit_sets(&registry, &[selector.to_owned()], &[])
-                .expect("audit resolves");
+        let audit = dx_exec_audit::resolve_configured_audit_sets(&registry, &[selector.to_owned()])
+            .expect("audit resolves");
         let mut update_names: Vec<&str> = update
             .iter()
             .map(|target| target.set.name.as_str())
@@ -763,20 +762,7 @@ fn configured_and_builtin_selection_agree_on_names_and_scopes() {
 }
 
 #[test]
-fn excluded_sets_and_secret_paths_are_skipped_unless_named() {
-    let registry = dependency_sets::discover(&uv_module(), &|_| Err(ErrorKind::NotFound.into()))
-        .expect("registry")
-        .expect("present");
-    let excludes = vec!["//services/...".to_owned()];
-    let names = |selector: &str| -> Vec<String> {
-        dx_exec_audit::resolve_configured_audit_sets(&registry, &[selector.to_owned()], &excludes)
-            .expect("audit resolves")
-            .into_iter()
-            .map(|set| set.name)
-            .collect()
-    };
-    assert_eq!(names("//..."), ["pypi-frontend"]);
-    assert_eq!(names("pypi-worker"), ["pypi-worker"]);
+fn secret_scans_leave_out_only_whole_excluded_trees() {
     assert_eq!(
         dx_exec_audit::excluded_dirs(&[
             "//...".to_owned(),

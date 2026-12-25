@@ -1,10 +1,11 @@
 use super::ResolverSet;
 use super::lookup::refuse_at;
 use crate::AdoptError;
-use crate::dependency_sets;
+use crate::dependency_sets::{self, DependencySetsError};
 use crate::source_tree::SourceTree;
 use dx_atomic_fs::path_io::if_exists;
 use dx_error::DxError;
+use dx_families::Hub;
 use std::fs;
 use std::path::Path;
 
@@ -18,40 +19,51 @@ pub(crate) fn pinned_by_rules_jvm_external(root: &Path, locks: &[String]) -> boo
     })
 }
 
+fn refused(error: &DependencySetsError) -> AdoptError {
+    refuse_at(DxError::failure(error.to_string()).with_location(error.location()))
+}
+
 #[inline]
 pub fn resolver_sets(tree: &SourceTree) -> Result<Vec<ResolverSet>, AdoptError> {
-    let Some(registry) = tree.dependency_sets().map_err(|error| {
-        refuse_at(DxError::failure(error.to_string()).with_location(error.location()))
-    })?
-    else {
-        return Ok(Vec::new());
-    };
+    let registry = tree.dependency_sets().map_err(|error| refused(&error))?;
     let root = tree.root();
     let mut out = Vec::new();
-    for set in &registry.sets {
+    for set in registry.iter().flat_map(|found| &found.sets) {
         let Some(hub) = dx_families::hub(set.ecosystem.name()) else {
-            continue;
-        };
-        let Some(resolver) = hub.resolver.as_deref() else {
             continue;
         };
         if set.ecosystem.name() == "maven" && pinned_by_rules_jvm_external(root, &set.locks) {
             continue;
         }
         let dir = set.dir();
-        let unread = match dependency_sets::resolver_applies(root, hub, &dir) {
-            Ok(true) => None,
-            Ok(false) => continue,
-            Err(error) => Some(error),
-        };
-        out.push(ResolverSet {
-            dir,
-            ecosystem: &hub.ecosystem,
-            manifest: &hub.manifest,
-            name: set.name.clone(),
-            resolver,
-            unread,
-        });
+        let applies = dependency_sets::resolver_applies(root, hub, &dir);
+        out.extend(resolver_set(hub, dir, &set.name, applies));
+    }
+    for lock in dependency_sets::hub_locks_without_sets(root).map_err(|error| refused(&error))? {
+        let applies = dependency_sets::has_inputs(root, lock.hub, &lock.dir);
+        out.extend(resolver_set(lock.hub, lock.dir, &lock.name, applies));
     }
     Ok(out)
+}
+
+fn resolver_set(
+    hub: &'static Hub,
+    dir: String,
+    name: &str,
+    applies: Result<bool, DependencySetsError>,
+) -> Option<ResolverSet> {
+    let resolver = hub.resolver.as_deref()?;
+    let unread = match applies {
+        Ok(true) => None,
+        Ok(false) => return None,
+        Err(error) => Some(error),
+    };
+    Some(ResolverSet {
+        dir,
+        ecosystem: &hub.ecosystem,
+        manifest: &hub.manifest,
+        name: name.to_owned(),
+        resolver,
+        unread,
+    })
 }

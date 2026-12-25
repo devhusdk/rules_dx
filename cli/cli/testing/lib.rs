@@ -756,8 +756,15 @@ impl<C: Cli> Harness<C> {
 
     #[must_use]
     pub fn composer_lock(name: &str) -> (Self, &'static dx_families::Hub) {
+        let (harness, hub) = Self::hub_lock(name, "composer");
+        harness.write_source(&format!("php/{}", hub.manifest), "{}");
+        (harness, hub)
+    }
+
+    #[must_use]
+    pub fn hub_lock(name: &str, ecosystem: &str) -> (Self, &'static dx_families::Hub) {
         let mut harness = Self::new(name);
-        let hub = dx_families::hub("composer").expect("setup.hubs entry");
+        let hub = dx_families::hub(ecosystem).expect("setup.hubs entry");
         harness.write_source(
             "MODULE.bazel",
             &format!(
@@ -768,7 +775,6 @@ impl<C: Cli> Harness<C> {
                 lock = hub.lock.as_deref().expect("lock"),
             ),
         );
-        harness.write_source(&format!("php/{}", hub.manifest), "{}");
         harness.write_source("BUILD.bazel", "");
         harness.intended = Some(intended_witness("check", true, "", ""));
         harness.generate_code = Some(0i32);

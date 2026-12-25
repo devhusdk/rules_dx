@@ -69,7 +69,7 @@ Both commands also look at the package lists that belong to no dependency set. T
 - A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `terraform.lock.json`, `.terraform.lock.hcl`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `bun.lock`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock`, `stack.yaml.lock` or `vcpkg.json`.
 - A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `requirements*.txt` or `*.cabal`, if it declares an external dependency or dx cannot parse it. Packages that ship with GHC, such as `base` and `text`, do not count.
 
-`MODULE.bazel` uses a file when it, or a file it includes, names the file with a label such as `//app:requirements.txt`. What dx does depends on that:
+`MODULE.bazel` uses a file when it, or a file it includes, names the file with a label such as `//app:requirements.txt`. A path from the workspace root, such as `requirements.txt`, counts too if the file exists. What dx does depends on that:
 
 | Package list | Result |
 | --- | --- |
@@ -78,7 +78,6 @@ Both commands also look at the package lists that belong to no dependency set. T
 | Used, a `terraform.lock.json` | Named as not checked with its number of packages. The run fails if the lock is stale or unreadable |
 | Used, any other ecosystem without advisories | Named as not checked |
 | Not used by `MODULE.bazel` | Named as not checked |
-| In a folder with [`# dx:exclude`](config.md#leave-out-a-folder) | Named as not checked if `MODULE.bazel` uses the file or its set |
 | A Maven, Cargo or npm hub without a lock file | Finding `unlocked-hub` |
 
 - A finding has the tool and rule prefix `vuln` in `dx security`, where it is a warning, and `license` in `dx license`, where it is an error. Give the file a dependency set, or set the attribute that the message names on the hub. You cannot accept these findings.
@@ -92,7 +91,7 @@ Both commands also look at the package lists that belong to no dependency set. T
 - A nested Bazel module is a directory with its own `MODULE.bazel`, `REPO.bazel`, `WORKSPACE` or `WORKSPACE.bazel`. Its unused files count as one entry. Run dx in that directory to check them.
 - A manifest that belongs to the workspace of an audited lock is not named, such as a pnpm, uv, Cargo, Dart or Julia workspace member, an app of an Elixir umbrella or a package of `cabal.project`.
 - dx names a file and the links to it once. When a dependency set uses one of them, dx names none of them.
-- The search skips git-ignored files, `node_modules` and folders with `# dx:exclude`, unless `MODULE.bazel` uses the file.
+- The search skips git-ignored files, `node_modules` and folders with [`# dx:exclude`](config.md#leave-out-a-folder), unless `MODULE.bazel` uses the file. A dependency set in such a folder is audited too.
 - The search does not know `pom.xml`, `build.gradle`, `.csproj`, `Pipfile`, `Chart.yaml` or `*.tf` files, so it does not name them.
 
 ## Output

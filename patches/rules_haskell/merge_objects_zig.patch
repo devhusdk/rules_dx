@@ -1,0 +1,150 @@
+Upstream: none (rules_dx only: merges with the Zig that rules_dx pins)
+Why: GHC merges a module's object with its C stub, but ld64.lld has no -r, so with the LLVM toolchain on macOS Zig merges them; -fstrip drops their debug info, which names paths of the action
+--- a/haskell/cabal.bzl
++++ b/haskell/cabal.bzl
+@@ -161,7 +161,7 @@
+         strip = darwin_tools.strip if darwin_tools else cc.tools.strip,
+         is_windows = hs.toolchain.is_windows,
+         workspace = workspace_name,
+-        ghc_cc_args = ghc_cc_program_args(hs, "$CC", "$CC" if darwin_tools and darwin_tools.xcode else "$LD"),
++        ghc_cc_args = ghc_cc_program_args(hs, "$CC", "$CC" if darwin_tools else "$LD"),
+     )
+ 
+ def _python_dir(ctx):
+--- a/haskell/cc.bzl
++++ b/haskell/cc.bzl
+@@ -290,7 +290,11 @@
+     xcode = hs.toolchain.is_darwin and paths.basename(cc.tools.ar) != "llvm-libtool-darwin"
+     if hs.toolchain.is_windows or xcode or "-target" not in cc.linker_flags:
+         return []
+-    return ["-optlm-fuse-ld=lld", "-optlm--target=" + cc.linker_flags[cc.linker_flags.index("-target") + 1]]
++    return ["-optlm-fuse-ld=lld", "-optlm--target=" + cc.linker_flags[cc.linker_flags.index("-target") + 1]] + [
++        "-optlm" + flag
++        for flag in cc.linker_flags
++        if flag.startswith("-mmacosx-version-min=")
++    ]
+ 
+ def _transitive_libraries_from_attr(ctx, attr_name):
+     cc_infos = [
+--- a/haskell/toolchain.bzl
++++ b/haskell/toolchain.bzl
+@@ -78,8 +78,10 @@
+ 
+     # XXX: We should also tether Bazel's CC toolchain to GHC's, so that we can properly mix Bazel-compiled
+     # C libraries with Haskell targets.
+-    args.add_all(ghc_cc_program_args(hs, cc.tools.cc.executable.path, cc.tools.ld))
+-    args.add_all(merge_objects_flags(hs, cc))
++    merge_flags = merge_objects_flags(hs, cc)
++    merge_program = cc.tools.cc.executable.path if hs.toolchain.is_darwin and merge_flags else cc.tools.ld
++    args.add_all(ghc_cc_program_args(hs, cc.tools.cc.executable.path, merge_program))
++    args.add_all(merge_flags)
+     if hs.toolchain.llvm != None:
+         # The LLVM backend assembles llc's output with the C compiler, so it gets the
+         # same target and sysroot flags as the C compiler. GHC names an older supported
+--- a/haskell/private/cc_wrapper.bzl
++++ b/haskell/private/cc_wrapper.bzl
+@@ -77,11 +77,12 @@
+             "{:platform:}": ctx.attr.platform,
+             "{:otool:}": _rlocation(ctx, ctx.file.otool),
+             "{:install_name_tool:}": _rlocation(ctx, ctx.file.install_name_tool),
++            "{:zig:}": _rlocation(ctx, ctx.files.zig[0] if ctx.files.zig else None),
+         },
+     )
+     return [DefaultInfo(
+         files = depset([cc_wrapper]),
+-        runfiles = ctx.runfiles(files = ctx.files.otool + ctx.files.install_name_tool),
++        runfiles = ctx.runfiles(files = ctx.files.otool + ctx.files.install_name_tool + ctx.files.zig),
+     )]
+ 
+ _cc_wrapper = rule(
+@@ -99,6 +100,10 @@
+             allow_single_file = True,
+             cfg = "exec",
+         ),
++        "zig": attr.label(
++            allow_files = True,
++            cfg = "exec",
++        ),
+         # See note [On configuring the cc_wrapper]
+         #
+         # TODO: Consider using execution groups to transition the toolchain
+@@ -122,6 +127,7 @@
+         }),
+         otool = darwin_tool("llvm-otool"),
+         install_name_tool = darwin_tool("llvm-install-name-tool"),
++        zig = Label("@rules_dx//haskell/private/toolchain:macho_merge_zig"),
+     )
+     py_binary(
+         name = name + "-python",
+--- a/haskell/private/cc_wrapper.py.tpl
++++ b/haskell/private/cc_wrapper.py.tpl
+@@ -92,12 +92,15 @@
+ # Runfiles paths of the Mach-O tools, empty when not on Darwin.
+ INSTALL_NAME_TOOL = "{:install_name_tool:}"
+ OTOOL = "{:otool:}"
++ZIG = "{:zig:}"
+ 
+ 
+ def main():
+     parsed = Args(load_response_files(sys.argv[1:]))
+ 
+-    if parsed.linking:
++    if parsed.linking and ZIG and "-r" in parsed.args:
++        merge_objects(parsed.output, parsed.args)
++    elif parsed.linking:
+         link(parsed.output, parsed.libraries, parsed.rpaths, parsed.args)
+     elif parsed.printing_file_name:
+         print_file_name(parsed.print_file_name, parsed.args)
+@@ -604,6 +607,52 @@
+         darwin_rewrite_load_commands(install_name_tool, darwin_rewrites, output)
+ 
+ 
++def merge_objects(output, args):
++    """Merge Mach-O objects with Zig's linker, because ld64.lld has no `-r`.
++
++    Zig tells an object by its `.o` extension, which the inputs need not have,
++    so it gets them as links.
++
++    Args:
++      output: The merged object.
++      args: The command-line arguments.
++
++    """
++    objects = []
++    args = iter(args)
++    for arg in args:
++        if arg == "-o":
++            next(args)
++        elif arg == "-filelist":
++            with open(next(args)) as filelist:
++                objects.extend(filelist.read().splitlines())
++        elif arg.startswith("--target="):
++            cpu = arg[len("--target="):].split("-")[0].replace("arm64", "aarch64")
++        elif arg.startswith("-mmacosx-version-min="):
++            version = arg[len("-mmacosx-version-min="):]
++        elif not arg.startswith("-"):
++            objects.append(arg)
++
++    zig = os.path.abspath(create_runfiles().Rlocation(ZIG))
++    with tempfile.TemporaryDirectory() as directory:
++        links = [os.path.join(directory, "{}.o".format(i)) for i in range(len(objects))]
++        for path, link in zip(objects, links):
++            os.symlink(os.path.abspath(path), link)
++        lib = os.path.join(directory, "lib")
++        os.mkdir(lib)
++        cache = os.path.join(directory, "cache")
++        result = subprocess.run([
++            zig, "build-obj", *links,
++            "-target", "{}-macos.{}".format(cpu, version),
++            "-fstrip",
++            "-femit-bin=" + os.path.abspath(output),
++            "--zig-lib-dir", lib,
++            "--global-cache-dir", cache,
++            "--cache-dir", cache,
++        ], env={})
++    sys.exit(result.returncode)
++
++
+ def origin_rpath(rpath, output):
+     """Make an absolute rpath into the execroot relative to $ORIGIN.
+ 

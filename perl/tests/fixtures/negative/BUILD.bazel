@@ -71,3 +71,16 @@ failure_test(
     expected_failure_substring = "does not have mandatory providers: 'PerlInfo'",
     target = ":wrong_dep",
 )
+
+perl_binary(
+    name = "not_a_program",
+    testonly = True,
+    srcs = ["BUILD.bazel"],
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "source_that_is_not_perl_fails_test",
+    expected_failure_substring = "is not a Perl program; list files that end in .pl, .pm, .t or have no extension.",
+    target = ":not_a_program",
+)

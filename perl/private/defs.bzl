@@ -20,7 +20,13 @@ PERL_COMPATIBLE_WITH = compatible_with(PERL_SUPPORT)
 
 _PERL = dx_language_spec(what = "perl_*", quality_specs = PERL_SOURCE_SPECS, allow_files = PERL_SOURCE_EXTS, quality_tools = PERL_QUALITY_TOOLS)
 
-_PERL_PROGRAM = dx_language_spec(what = "perl_*", quality_specs = PERL_PROGRAM_SPECS, allow_files = PERL_SOURCE_EXTS + [""], quality_tools = PERL_QUALITY_TOOLS)
+def _validate_program(ctx):
+    for src in ctx.attr.srcs:
+        files = src[DefaultInfo].files.to_list()
+        if not [f for f in files if not f.extension or "." + f.extension in PERL_SOURCE_EXTS]:
+            fail("{}: {} is not a Perl program; list files that end in {} or have no extension.".format(ctx.label, src.label, ", ".join(PERL_SOURCE_EXTS)))
+
+_PERL_PROGRAM = dx_language_spec(what = "perl_*", quality_specs = PERL_PROGRAM_SPECS, allow_files = True, quality_tools = PERL_QUALITY_TOOLS, validate = _validate_program)
 
 _perl_library_forward = dx_library_forward_rule(
     _PERL,

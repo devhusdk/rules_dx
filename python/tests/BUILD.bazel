@@ -395,32 +395,74 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "main matches the wrapper name",
-            python_main("k", "pkg/tool", None, ["tool.py", "tool_util.py"]),
+            python_main(
+                "k",
+                "pkg/tool",
+                None,
+                [
+                    "tool.py",
+                    "tool_util.py",
+                ],
+            ),
             "tool.py",
         ),
         expect_equal(
             "main keeps the label form",
-            python_main("k", "pkg/tool", None, [":tool.py", "tool_util.py"]),
+            python_main(
+                "k",
+                "pkg/tool",
+                None,
+                [
+                    ":tool.py",
+                    "tool_util.py",
+                ],
+            ),
             ":tool.py",
         ),
         expect_equal(
             "main matches a nested src",
-            python_main("k", "pkg/tool", None, ["sub/tool.py", "tool_util.py"]),
+            python_main(
+                "k",
+                "pkg/tool",
+                None,
+                [
+                    "sub/tool.py",
+                    "tool_util.py",
+                ],
+            ),
             "sub/tool.py",
         ),
         expect_equal(
             "main is the only src",
-            python_main("k", "pkg/tool", None, ["other.py"]),
+            python_main(
+                "k",
+                "pkg/tool",
+                None,
+                ["other.py"],
+            ),
             "other.py",
         ),
         expect_equal(
             "explicit main wins",
-            python_main("k", "pkg/tool", "a.py", ["tool.py", "a.py"]),
+            python_main(
+                "k",
+                "pkg/tool",
+                "a.py",
+                [
+                    "tool.py",
+                    "a.py",
+                ],
+            ),
             "a.py",
         ),
         expect_equal(
             "explicit main accepts select srcs",
-            python_main("k", "pkg/tool", "a.py", select({"//conditions:default": ["a.py"]})),
+            python_main(
+                "k",
+                "pkg/tool",
+                "a.py",
+                select({"//conditions:default": ["a.py"]}),
+            ),
             "a.py",
         ),
         expect_equal(

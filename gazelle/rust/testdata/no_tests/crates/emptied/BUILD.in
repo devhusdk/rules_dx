@@ -10,5 +10,6 @@ rust_library(
 
 rust_test(
     name = "emptied_test",
+    size = "small",
     crate = ":emptied",
 )

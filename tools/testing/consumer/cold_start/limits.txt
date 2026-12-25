@@ -22,8 +22,8 @@ llvm *  # every build fetches it, see go.txt
 protobuf docs:api_spec  # an api_spec library can be a proto_library
 rules_apple build:flutter  # a Flutter app for iOS or macOS is an Apple bundle
 rules_cc *  # every build fetches it, see go.txt
-rules_dart build:flutter  # Flutter is Dart
-rules_dotnet build:csharp build:fsharp check:csharp check:fsharp  # the rule set of both languages
+rules_dart build:flutter docs:flutter  # Flutter is Dart
+rules_dotnet build:csharp build:fsharp check:csharp check:fsharp docs:csharp docs:fsharp  # the rule set of both languages
 rules_java build:android build:avro build:capnproto build:flatbuffers build:kotlin build:scala build:thrift check:kotlin check:scala docs:kotlin docs:scala  # these languages compile for the JVM or generate Java code
 rules_kotlin build:android  # android_library compiles Kotlin sources
 rules_powershell build:msix  # msix_package runs a PowerShell script

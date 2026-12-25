@@ -532,15 +532,6 @@ pub fn project_quality_marks<'path>(
     marks
 }
 
-#[inline]
-pub fn consumer_file_extensions(
-    tree: &SourceTree,
-) -> Result<Option<BTreeSet<String>>, PathIoError> {
-    (!module_deps::is_rules_dx_root(tree.root()))
-        .then(|| file_extensions(tree))
-        .transpose()
-}
-
 pub(crate) fn has_deployment(tree: &SourceTree) -> Result<bool, AdoptError> {
     let root = tree.root();
     let repo = module_deps::rules_dx_repo(root)?;
@@ -1135,23 +1126,6 @@ mod tests {
         for mark in [".bazel", ".jl", ".go"] {
             assert!(!owned.contains(mark), "{mark}: {owned:?}");
         }
-    }
-
-    #[test]
-    fn docs_treat_a_workspace_without_module_deps_as_a_consumer_and_rules_dx_not() {
-        let dir = tempdir("families");
-        write(dir.path(), MODULE_FILE, "").unwrap();
-        write(dir.path(), "src/a.go", "").unwrap();
-        let extensions = consumer_file_extensions(&SourceTree::changing(dir.path()))
-            .unwrap()
-            .expect("consumer extensions");
-        assert!(extensions.contains(".go"), "{extensions:?}");
-        assert!(!extensions.contains(".rs"), "{extensions:?}");
-        write(dir.path(), MODULE_FILE, "module(name = \"rules_dx\")\n").unwrap();
-        assert_eq!(
-            consumer_file_extensions(&SourceTree::changing(dir.path())).unwrap(),
-            None
-        );
     }
 
     fn workspace(files: &[&str], with_git: bool) -> dx_test_scratch::TempDir {

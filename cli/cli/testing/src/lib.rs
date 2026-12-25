@@ -122,6 +122,7 @@ pub struct Harness<C> {
 #[derive(Debug, Default)]
 pub struct ScriptQuery {
     pub calls: RefCell<Vec<Vec<String>>>,
+    pub cannot_start: Cell<bool>,
     pub checkout_git_outputs: RefCell<Vec<QueryResult>>,
     pub expressions: RefCell<Vec<String>>,
     pub free_disk_bytes: Cell<Option<u64>>,
@@ -133,6 +134,7 @@ pub struct ScriptQuery {
     pub output_base: PathBuf,
     pub outputs: RefCell<Vec<QueryResult>>,
     pub rules: RefCell<Vec<u8>>,
+    pub standing_rules: RefCell<Option<QueryResult>>,
     pub standing_sources: RefCell<Option<QueryResult>>,
     pub test_support_expressions: RefCell<Vec<String>>,
     pub test_support_outputs: RefCell<Vec<QueryResult>>,
@@ -196,6 +198,14 @@ impl ScriptQuery {
             code: Some(0i32),
             stderr: Vec::new(),
             stdout: stdout.as_bytes().to_vec(),
+        });
+    }
+
+    pub fn stand_rules(&self, code: i32, rules: &[String]) {
+        *self.standing_rules.borrow_mut() = Some(QueryResult {
+            code: Some(code),
+            stderr: Vec::new(),
+            stdout: cli::graph_stdout(rules).into_bytes(),
         });
     }
 
@@ -323,6 +333,13 @@ impl QueryRunner for ScriptQuery {
         }
         let mut outputs = self.outputs.borrow_mut();
         if outputs.is_empty() {
+            if expression.starts_with("kind('rule', ") && !self.cannot_start.get() {
+                return Ok(self.standing_rules.borrow().clone().unwrap_or(QueryResult {
+                    code: Some(0),
+                    stderr: Vec::new(),
+                    stdout: Vec::new(),
+                }));
+            }
             if argv.iter().any(|arg| {
                 arg.starts_with("--starlark:expr=") && arg.contains("IncompatiblePlatformProvider")
             }) {
@@ -472,6 +489,7 @@ impl<C: Cli> Harness<C> {
             proc_root: PathBuf::from("/proc"),
             query: ScriptQuery {
                 calls: RefCell::new(Vec::new()),
+                cannot_start: Cell::new(false),
                 checkout_git_outputs: RefCell::new(Vec::new()),
                 expressions: RefCell::new(Vec::new()),
                 free_disk_bytes: Cell::new(None),
@@ -483,6 +501,7 @@ impl<C: Cli> Harness<C> {
                 output_base,
                 outputs: RefCell::new(Vec::new()),
                 rules: RefCell::new(Vec::new()),
+                standing_rules: RefCell::new(None),
                 standing_sources: RefCell::new(None),
                 test_support_expressions: RefCell::new(Vec::new()),
                 test_support_outputs: RefCell::new(Vec::new()),

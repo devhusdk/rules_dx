@@ -81,6 +81,7 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
                 query_runner: env.query_runner,
                 startup: &invocation.bazel_startup_options,
                 tree: env.tree,
+                vars: env.runner.vars(),
             },
             OutputMode::Text { quiet: false },
             true,
@@ -121,6 +122,7 @@ fn warn(err: &mut dyn Write, message: &str) {
 #[cfg(test)]
 mod tests {
     use super::super::test_support::*;
+    use dx_testing::cli::graph_rule_from;
     use std::fs;
 
     fn is_sync(argv: &[String]) -> bool {
@@ -239,7 +241,15 @@ mod tests {
     #[test]
     fn a_failed_editor_refresh_is_announced_and_reported_once_until_the_next_sync() {
         let harness = synced("auto-sync-ide");
-        harness.write_source("app.ts", "");
+        harness.write_source("stray.go", "");
+        harness.query.stand_rules(
+            0,
+            &[graph_rule_from(
+                "//:app",
+                "@@rules_dx+//typescript/private:defs.bzl%ts_project",
+                &[],
+            )],
+        );
         let (code, out, err) = harness.run(&["build"]);
         assert_eq!(code, 0i32, "{out}{err}");
         assert_eq!(
@@ -266,6 +276,35 @@ mod tests {
         let (code_3, _, err_3) = harness.run(&["sync"]);
         assert_eq!(code_3, 0i32, "{err_3}");
         assert!(err_3.contains("ide_refresh_failed"), "{err_3}");
+    }
+
+    #[test]
+    fn an_unreadable_graph_warns_and_keeps_the_editor_files() {
+        let harness = synced("auto-sync-graph");
+        let editor_files = harness.workspace.join(".cache/dx/ide");
+        let kept = editor_files.join("go/driver");
+        fs::remove_dir_all(&editor_files).expect("forget the last refresh");
+        harness.write_source(".cache/dx/ide/go/driver", "");
+        harness.write_source("app/BUILD.bazel", "broken(\n");
+        harness.query.stand_rules(1, &[]);
+        let (code, out, err) = harness.run(&["build"]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert!(
+            matches!(
+                stderr_diagnostics(&err)[..],
+                [.., ("ide_refresh_failed", message)]
+                    if message.contains("could not read the rules of the repository")
+            ),
+            "{err}"
+        );
+        assert!(kept.exists());
+
+        harness.write_source("app/BUILD.bazel", "");
+        harness.query.stand_rules(0, &[]);
+        let (code_2, _, err_2) = harness.run(&["build"]);
+        assert_eq!(code_2, 0i32, "{err_2}");
+        assert!(!err_2.contains("ide_refresh_failed"), "{err_2}");
+        assert!(!kept.exists());
     }
 
     #[test]

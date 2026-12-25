@@ -30,6 +30,7 @@ fn sample() -> BTreeMap<String, Value> {
             "manifests": ["pyproject.toml"],
             "lockfiles": ["uv.lock"],
             "pins": ["pins.json"],
+            "rule_files": ["@rules_py//py/private:py_library.bzl"],
             "quality": {
                 "bzl": "py/private/quality:py.bzl",
                 "aspects": {"format": ["real_py_format_aspect"], "lint": ["real_py_lint_aspect"]},

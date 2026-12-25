@@ -35,6 +35,7 @@
 		"windows_x86_64"
 	],
 	"pins": ["pins.json"],
+	"rule_files": ["@rules_julia//julia/private:julia.bzl"],
 	"quality": {
 		"bzl": "julia/private/quality:julia.bzl",
 		"defaults": {

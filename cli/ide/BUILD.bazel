@@ -51,7 +51,6 @@ rust_test(
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
-        "//cli/tree_digest:dx_tree_digest",
     ],
 )
 

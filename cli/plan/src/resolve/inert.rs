@@ -211,7 +211,7 @@ fn is_inert(class: &str, class_key: &str, inert: &InertRules, rules_dx_root: boo
     }
 }
 
-fn rule_file(file: &str, rules_dx_root: bool) -> Option<String> {
+pub(super) fn rule_file(file: &str, rules_dx_root: bool) -> Option<String> {
     let (repo, path) = file.split_once("//")?;
     let module = if repo.is_empty() {
         rules_dx_root.then_some("rules_dx")?

@@ -82,7 +82,7 @@ impl fmt::Debug for Ctx<'_> {
 
 #[derive(Clone, Copy, Debug)]
 pub enum Needs {
-    Files(&'static [&'static str]),
+    Languages(&'static [&'static str]),
     Tool(&'static str),
 }
 
@@ -112,16 +112,14 @@ impl Plugin {
 
     fn dir(&self) -> String {
         match self.needs {
-            Needs::Files(_) => format!("{IDE_DIR}/{}", self.name),
+            Needs::Languages(_) => format!("{IDE_DIR}/{}", self.name),
             Needs::Tool(tool) => format!("{LOCAL_DIR}/{CONFIG}/{tool}"),
         }
     }
 
-    fn is_needed(&self, extensions: &BTreeSet<String>, tools: &BTreeSet<String>) -> bool {
+    fn is_needed(&self, languages: &BTreeSet<&str>, tools: &BTreeSet<String>) -> bool {
         match self.needs {
-            Needs::Files(own) => own
-                .iter()
-                .any(|item| extensions.contains(&format!(".{item}"))),
+            Needs::Languages(own) => own.iter().any(|language| languages.contains(language)),
             Needs::Tool(tool) => tools.contains(tool),
         }
     }
@@ -173,20 +171,20 @@ struct State {
 #[inline]
 pub fn refresh(
     workspace: &Path,
-    extensions: &BTreeSet<String>,
+    languages: &BTreeSet<&str>,
     tools: &BTreeSet<String>,
     runner: &dyn Runner,
     failed: Failed,
     announce: &dyn Fn(&[&str]),
 ) -> Result<Report, DxError> {
     refresh_with(
-        workspace, extensions, tools, runner, failed, announce, PLUGINS,
+        workspace, languages, tools, runner, failed, announce, PLUGINS,
     )
 }
 
 fn refresh_with(
     workspace: &Path,
-    extensions: &BTreeSet<String>,
+    languages: &BTreeSet<&str>,
     tools: &BTreeSet<String>,
     runner: &dyn Runner,
     failed: Failed,
@@ -196,7 +194,7 @@ fn refresh_with(
     let active: Vec<&Plugin> = plugins
         .iter()
         .copied()
-        .filter(|plugin| plugin.is_needed(extensions, tools))
+        .filter(|plugin| plugin.is_needed(languages, tools))
         .collect();
     let digest = inputs_digest(workspace, &active);
     let state_path = workspace.join(STATE_FILE);
@@ -329,7 +327,7 @@ fn write_state(
 
 fn remove_stale(workspace: &Path, all: &[&Plugin], active: &[&Plugin]) {
     for plugin in all {
-        if matches!(plugin.needs, Needs::Files(_))
+        if matches!(plugin.needs, Needs::Languages(_))
             && !active.iter().any(|item| item.name == plugin.name)
         {
             dx_atomic_fs::discard_dir(workspace.join(plugin.dir()));
@@ -506,24 +504,21 @@ mod tests {
         }
     }
 
-    fn extensions(root: &Path) -> BTreeSet<String> {
-        dx_tree_digest::walk(root, true, &[])
-            .iter()
-            .filter_map(|path| path.rsplit_once('.'))
-            .map(|(_, extension)| format!(".{extension}"))
-            .collect()
+    fn refresh(root: &Path, languages: &[&str], runner: &dyn Runner) -> Result<Report, DxError> {
+        refresh_with(root, languages, runner, PLUGINS)
     }
 
-    fn refresh(root: &Path, runner: &dyn Runner) -> Result<Report, DxError> {
-        refresh_with(root, runner, PLUGINS)
-    }
-
-    fn refresh_after_build(root: &Path, runner: &dyn Runner) -> (Report, Vec<String>) {
-        refresh_after_build_with(root, &[], runner)
+    fn refresh_after_build(
+        root: &Path,
+        languages: &[&str],
+        runner: &dyn Runner,
+    ) -> (Report, Vec<String>) {
+        refresh_after_build_with(root, languages, &[], runner)
     }
 
     fn refresh_after_build_with(
         root: &Path,
+        languages: &[&str],
         tools: &[&str],
         runner: &dyn Runner,
     ) -> (Report, Vec<String>) {
@@ -531,7 +526,7 @@ mod tests {
         let announced = RefCell::new(Vec::new());
         let report = super::refresh(
             root,
-            &extensions(root),
+            &languages.iter().copied().collect(),
             &tools,
             runner,
             Failed::Keep,
@@ -551,7 +546,6 @@ mod tests {
     }
 
     fn python_tree(root: &Path, groups: Groups) -> Fake {
-        dx_test_scratch::write_file(root, "main.py", "");
         dx_test_scratch::write_file(
             root,
             python::lock_name(),
@@ -569,12 +563,13 @@ mod tests {
 
     fn refresh_with(
         root: &Path,
+        languages: &[&str],
         runner: &dyn Runner,
         plugins: &[&Plugin],
     ) -> Result<Report, DxError> {
         super::refresh_with(
             root,
-            &extensions(root),
+            &languages.iter().copied().collect(),
             &BTreeSet::new(),
             runner,
             Failed::Retry,
@@ -609,17 +604,16 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-ide-cc-");
         let root = scratch.path();
         let runner = cc_runner(root);
-        let _unused = refresh(root, &runner).expect("no cc");
+        let _unused = refresh(root, &[], &runner).expect("no cc");
         assert!(!root.join(".cache/dx/ide/cc").exists());
-        std::fs::write(root.join("a.cc"), "").expect("cc");
-        let first = refresh(root, &runner).expect("first");
+        let first = refresh(root, &["cc"], &runner).expect("first");
         assert_eq!(first.failed, []);
         assert!(first.ran);
         let text = std::fs::read_to_string(root.join(".cache/dx/ide/cc/compile_commands.json"))
             .expect("database");
         assert!(text.contains("a.cc"), "{text}");
         assert!(root.join(".cache/dx/ide/cc/clangd").exists());
-        assert!(!refresh(root, &runner).expect("second").ran);
+        assert!(!refresh(root, &["cc"], &runner).expect("second").ran);
         scratch.close().expect("cleanup");
     }
 
@@ -629,8 +623,7 @@ mod tests {
         let root = scratch.path();
         let mut runner = cc_runner(root);
         runner.aquery = r#"{"targets":[{"id":1,"label":"//:a"}],"actions":[{"mnemonic":"CppCompile","arguments":["clang","-DX=1","-fmodules-strict-decluse","-fmodule-name=//:a","-fmodule-map-file=bazel-out/k8/bin/a.cppmap","-c","a.cc"],"targetId":1}]}"#.to_owned();
-        std::fs::write(root.join("a.cc"), "").expect("cc");
-        assert_eq!(refresh(root, &runner).expect("refresh").failed, []);
+        assert_eq!(refresh(root, &["cc"], &runner).expect("refresh").failed, []);
         let text = std::fs::read_to_string(root.join(".cache/dx/ide/cc/compile_commands.json"))
             .expect("database");
         let entries: Vec<cc_context::Entry> = serde_json::from_str(&text).expect("json");
@@ -672,10 +665,8 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-ide-cc-fail-");
         let root = scratch.path();
         let mut runner = cc_runner(root);
-        std::fs::write(root.join("a.cc"), "").expect("cc");
-        std::fs::write(root.join("b.ts"), "").expect("ts");
         runner.aquery = "not json".to_owned();
-        let report = refresh(root, &runner).expect("refresh");
+        let report = refresh(root, &["cc", "typescript"], &runner).expect("refresh");
         assert_eq!(report.failed.len(), 1);
         assert_eq!(report.failed[0].0, "cc");
         scratch.close().expect("cleanup");
@@ -685,16 +676,15 @@ mod tests {
     fn second_run_skips_bazel_and_a_new_module_runs_it_again() {
         let scratch = dx_test_scratch::tempdir("dx-ide-skip-");
         let root = scratch.path();
-        std::fs::write(root.join("a.ts"), "").expect("ts");
         std::fs::write(root.join("MODULE.bazel"), "1").expect("module");
         let runner = fake(root);
-        let first = refresh(root, &runner).expect("first");
+        let first = refresh(root, &["typescript"], &runner).expect("first");
         assert_eq!(first.failed, []);
         assert!(first.ran);
-        assert!(!refresh(root, &runner).expect("second").ran);
+        assert!(!refresh(root, &["typescript"], &runner).expect("second").ran);
         assert_eq!(runner.calls.get(), 1);
         std::fs::write(root.join("MODULE.bazel"), "2").expect("module");
-        let _unused = refresh(root, &runner).expect("third");
+        let _unused = refresh(root, &["typescript"], &runner).expect("third");
         assert_eq!(runner.calls.get(), 2);
         scratch.close().expect("cleanup");
     }
@@ -703,17 +693,21 @@ mod tests {
     fn a_failing_plugin_is_recorded_and_the_others_still_write() {
         let scratch = dx_test_scratch::tempdir("dx-ide-fail-");
         let root = scratch.path();
-        std::fs::write(root.join("a.ts"), "").expect("ts");
-        std::fs::write(root.join("b.bad"), "").expect("bad");
         let runner = fake(root);
         let bad = Plugin {
             commands: &[],
-            needs: Needs::Files(&["bad"]),
+            needs: Needs::Languages(&["bad"]),
             name: "bad",
             outputs: &[],
             write: fail,
         };
-        let report = refresh_with(root, &runner, &[&bad, &typescript::PLUGIN]).expect("ok");
+        let report = refresh_with(
+            root,
+            &["typescript", "bad"],
+            &runner,
+            &[&bad, &typescript::PLUGIN],
+        )
+        .expect("ok");
         assert_eq!(report.failed, [("bad".to_owned(), "boom".to_owned())]);
         assert_eq!(
             failed_plugins(root),
@@ -721,9 +715,14 @@ mod tests {
         );
         assert!(root.join(".cache/dx/ide/typescript/lib").exists());
         assert!(
-            refresh_with(root, &runner, &[&bad, &typescript::PLUGIN])
-                .expect("retry")
-                .ran
+            refresh_with(
+                root,
+                &["typescript", "bad"],
+                &runner,
+                &[&bad, &typescript::PLUGIN]
+            )
+            .expect("retry")
+            .ran
         );
         scratch.close().expect("cleanup");
     }
@@ -732,32 +731,29 @@ mod tests {
     fn a_deleted_output_reruns_the_refresh_and_is_reported() {
         let scratch = dx_test_scratch::tempdir("dx-ide-missing-");
         let root = scratch.path();
-        std::fs::write(root.join("a.ts"), "").expect("ts");
         let runner = fake(root);
-        let _unused = refresh(root, &runner).expect("first");
+        let _unused = refresh(root, &["typescript"], &runner).expect("first");
         assert_eq!(missing_outputs(root), Vec::<String>::new());
         dx_test_scratch::remove_directory_link(&root.join(".cache/dx/ide/typescript/lib"))
             .expect("delete");
         assert_eq!(missing_outputs(root), [".cache/dx/ide/typescript/lib"]);
-        assert!(refresh(root, &runner).expect("second").ran);
+        assert!(refresh(root, &["typescript"], &runner).expect("second").ran);
         assert_eq!(missing_outputs(root), Vec::<String>::new());
         scratch.close().expect("cleanup");
     }
 
     #[test]
-    fn typescript_needs_a_ts_file_and_stale_dirs_go() {
+    fn typescript_needs_its_language_and_stale_dirs_go() {
         let scratch = dx_test_scratch::tempdir("dx-ide-ts-");
         let root = scratch.path();
         let runner = fake(root);
         std::fs::create_dir_all(root.join(".cache/dx/ide/typescript")).expect("stale");
         std::fs::create_dir_all(root.join(".cache/dx/ide/rust")).expect("rust");
-        let _unused1 = refresh(root, &runner).expect("empty tree");
+        let _unused1 = refresh(root, &[], &runner).expect("empty tree");
         assert!(!root.join(".cache/dx/ide/typescript").exists());
         assert!(root.join(".cache/dx/ide/rust").exists());
         assert_eq!(runner.calls.get(), 0);
-        std::fs::create_dir_all(root.join("src")).expect("src");
-        std::fs::write(root.join("src/app.tsx"), "").expect("tsx");
-        let _unused2 = refresh(root, &runner).expect("with ts");
+        let _unused2 = refresh(root, &["typescript"], &runner).expect("with ts");
         assert_eq!(runner.calls.get(), 1);
         assert_eq!(
             std::fs::read_link(root.join(".cache/dx/ide/typescript/lib")).expect("link"),
@@ -770,12 +766,11 @@ mod tests {
     fn eslint_packages_go_next_to_the_base_only_when_eslint_runs() {
         let scratch = dx_test_scratch::tempdir("dx-ide-eslint-");
         let root = scratch.path();
-        std::fs::write(root.join("a.js"), "").expect("js");
         let modules = root.join("store").join(NODE_MODULES);
         let mut runner = fake(root);
         runner.lib = modules.join("eslint");
         std::fs::create_dir_all(&runner.lib).expect("package");
-        let with = |tools: &[&str]| refresh_after_build_with(root, tools, &runner).0;
+        let with = |tools: &[&str]| refresh_after_build_with(root, &[], tools, &runner).0;
         assert_eq!(with(&["biome"]).failed, []);
         assert_eq!(runner.calls.get(), 0);
         assert!(!root.join(".cache/dx/config").exists());
@@ -804,7 +799,7 @@ mod tests {
         let module = root.join(".cache/dx/ide/python/site-packages/requests/__init__.py");
         let package = root.join(".cache/dx/config/eslint/node_modules/eslint/package.json");
         let refreshed = |tools: &[&str]| {
-            let (report, announced) = refresh_after_build_with(root, tools, &runner);
+            let (report, announced) = refresh_after_build_with(root, &["python"], tools, &runner);
             assert_eq!(report.failed, []);
             assert!(module.exists());
             announced
@@ -828,7 +823,6 @@ mod tests {
     fn python_links_the_interpreter_and_a_rerun_is_a_no_op() {
         let scratch = dx_test_scratch::tempdir("dx-ide-py-");
         let root = scratch.path();
-        std::fs::write(root.join("main.py"), "").expect("py");
         let interpreter = root.join("store").join("python3");
         std::fs::create_dir_all(root.join("store")).expect("store");
         std::fs::write(&interpreter, "interpreter").expect("interpreter");
@@ -839,12 +833,12 @@ mod tests {
             lib: interpreter,
             more: Vec::new(),
         };
-        assert!(refresh(root, &runner).expect("first").ran);
+        assert!(refresh(root, &["python"], &runner).expect("first").ran);
         assert_eq!(
             std::fs::read_to_string(root.join(".cache/dx/ide/python/python")).expect("linked"),
             "interpreter"
         );
-        assert!(!refresh(root, &runner).expect("second").ran);
+        assert!(!refresh(root, &["python"], &runner).expect("second").ran);
         assert_eq!(runner.calls.get(), 1);
         scratch.close().expect("cleanup");
     }
@@ -853,7 +847,6 @@ mod tests {
     fn python_links_the_locked_packages_so_they_import() {
         let scratch = dx_test_scratch::tempdir("dx-ide-py-site-");
         let root = scratch.path();
-        std::fs::write(root.join("main.py"), "").expect("py");
         std::fs::write(
             root.join(python::lock_name()),
             "version = 1\n[[package]]\nname = \"requests\"\nversion = \"2\"\nsource = { registry = \"x\" }\n",
@@ -872,7 +865,7 @@ mod tests {
             lib: interpreter,
             more: Vec::new(),
         };
-        let report = refresh(root, &runner).expect("refresh");
+        let report = refresh(root, &["python"], &runner).expect("refresh");
         assert_eq!(report.failed, []);
         let linked = root.join(".cache/dx/ide/python/site-packages");
         assert!(linked.join("requests/__init__.py").exists());
@@ -890,7 +883,7 @@ mod tests {
             root,
             Groups::from([("//:default", Ok(vec![old])), ("//:dev", Ok(vec![dev]))]),
         );
-        let (first, announced) = refresh_after_build(root, &runner);
+        let (first, announced) = refresh_after_build(root, &["python"], &runner);
         assert_eq!(first.failed, []);
         assert_eq!(announced, ["python"]);
 
@@ -900,7 +893,7 @@ mod tests {
             ("//:dev", Err("no wheel fits")),
             ("//:lint", Err("no wheel fits")),
         ]);
-        let (second, _) = refresh_after_build(root, &runner);
+        let (second, _) = refresh_after_build(root, &["python"], &runner);
         assert_eq!(second.failed.len(), 1, "{second:?}");
         let message = &second.failed[0].1;
         for part in ["//:dev: ", "//:lint: ", "no wheel fits"] {
@@ -912,11 +905,17 @@ mod tests {
             assert_eq!(module.exists(), present, "{package}");
         }
 
-        let (third, silent) = refresh_after_build(root, &runner);
+        let (third, silent) = refresh_after_build(root, &["python"], &runner);
         assert_eq!(third, Report::default());
         assert_eq!(silent, Vec::<String>::new());
         assert_eq!(failed_plugins(root).expect("state").len(), 1);
-        assert_eq!(refresh(root, &runner).expect("asked").failed.len(), 1);
+        assert_eq!(
+            refresh(root, &["python"], &runner)
+                .expect("asked")
+                .failed
+                .len(),
+            1
+        );
         scratch.close().expect("cleanup");
     }
 
@@ -948,7 +947,7 @@ mod tests {
                 ]),
             );
             assert_eq!(
-                refresh(root, &runner).expect("refresh").failed,
+                refresh(root, &["python"], &runner).expect("refresh").failed,
                 [],
                 "{case}"
             );
@@ -973,17 +972,16 @@ mod tests {
                 ("//:bad", Err("no wheel fits")),
             ]),
         );
-        assert!(refresh_after_build(root, &runner).0.ran);
-        assert!(!refresh_after_build(root, &runner).0.ran);
+        assert!(refresh_after_build(root, &["python"], &runner).0.ran);
+        assert!(!refresh_after_build(root, &["python"], &runner).0.ran);
         std::fs::remove_dir_all(root.join("store/requests")).expect("clean");
         let _made = make("again");
-        assert!(refresh_after_build(root, &runner).0.ran);
-        assert!(!refresh_after_build(root, &runner).0.ran);
+        assert!(refresh_after_build(root, &["python"], &runner).0.ran);
+        assert!(!refresh_after_build(root, &["python"], &runner).0.ran);
 
         let ts = scratch.path().join("ts");
-        dx_test_scratch::write_file(&ts, "a.ts", "");
         let typescript = fake(&ts);
-        assert!(refresh_after_build(&ts, &typescript).0.ran);
+        assert!(refresh_after_build(&ts, &["typescript"], &typescript).0.ran);
         std::fs::remove_dir_all(typescript.lib.join("lib")).expect("clean");
         assert_eq!(missing_outputs(&ts), [".cache/dx/ide/typescript/lib"]);
         scratch.close().expect("cleanup");
@@ -998,20 +996,22 @@ mod tests {
         std::fs::create_dir_all(home.join("bin")).expect("bin");
         std::fs::write(home.join("bin/java"), "").expect("java");
         runner.lib = home.join("bin/java");
-        let _unused = refresh(root, &runner).expect("no java");
+        let _unused = refresh(root, &[], &runner).expect("no java");
         assert!(!root.join(".cache/dx/ide/jdk").exists());
-        std::fs::write(root.join("App.kt"), "").expect("kt");
-        let first = refresh(root, &runner).expect("first");
+        let first = refresh(root, &["kotlin"], &runner).expect("first");
         assert_eq!(first.failed, []);
         assert_eq!(
             std::fs::read_link(root.join(".cache/dx/ide/jdk/home")).expect("link"),
             home
         );
-        assert!(!refresh(root, &runner).expect("second").ran);
-        std::fs::remove_file(root.join("App.kt")).expect("rm");
+        assert!(!refresh(root, &["kotlin"], &runner).expect("second").ran);
         std::fs::remove_dir_all(root.join(".cache/dx/ide")).expect("rm ide");
-        std::fs::write(root.join("App.scala"), "").expect("scala");
-        assert_eq!(refresh(root, &runner).expect("scala").failed, []);
+        assert_eq!(
+            refresh(root, &["kotlin", "scala"], &runner)
+                .expect("scala")
+                .failed,
+            []
+        );
         assert!(root.join(".cache/dx/ide/jdk/home").exists());
         scratch.close().expect("cleanup");
     }
@@ -1025,16 +1025,15 @@ mod tests {
         std::fs::create_dir_all(&sdk).expect("sdk");
         std::fs::write(sdk.join("dotnet"), "").expect("dotnet");
         runner.lib = sdk.join("dotnet");
-        let _unused = refresh(root, &runner).expect("no dotnet");
+        let _unused = refresh(root, &[], &runner).expect("no dotnet");
         assert!(!root.join(".cache/dx/ide/dotnet").exists());
-        std::fs::write(root.join("Program.cs"), "").expect("cs");
-        let first = refresh(root, &runner).expect("first");
+        let first = refresh(root, &["csharp"], &runner).expect("first");
         assert_eq!(first.failed, []);
         assert_eq!(
             std::fs::read_link(root.join(".cache/dx/ide/dotnet/root")).expect("link"),
             sdk
         );
-        assert!(!refresh(root, &runner).expect("second").ran);
+        assert!(!refresh(root, &["csharp"], &runner).expect("second").ran);
         scratch.close().expect("cleanup");
     }
 
@@ -1044,10 +1043,9 @@ mod tests {
         use std::os::unix::fs::PermissionsExt as _;
         let scratch = dx_test_scratch::tempdir("dx-ide-go-");
         let root = scratch.path();
-        std::fs::write(root.join("main.go"), "").expect("go");
         let mut runner = fake(root);
         runner.lib = root.join("store").join("gopackagesdriver");
-        let first = refresh(root, &runner).expect("first");
+        let first = refresh(root, &["go"], &runner).expect("first");
         assert_eq!(first.failed, []);
         let path = root.join(".cache/dx/ide/go/gopackagesdriver");
         let text = std::fs::read_to_string(&path).expect("wrapper");
@@ -1055,7 +1053,7 @@ mod tests {
         assert!(text.contains("store/gopackagesdriver"), "{text}");
         let mode = std::fs::metadata(&path).expect("meta").permissions().mode();
         assert_eq!(mode & 0o111, 0o111);
-        assert!(!refresh(root, &runner).expect("second").ran);
+        assert!(!refresh(root, &["go"], &runner).expect("second").ran);
         assert_eq!(runner.calls.get(), 1);
         assert_eq!(missing_outputs(root), Vec::<String>::new());
         scratch.close().expect("cleanup");
@@ -1067,12 +1065,11 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("dx-ide-go-");
         let root = scratch.path().join("a%b");
         std::fs::create_dir_all(root.join("store")).expect("store");
-        std::fs::write(root.join("main.go"), "").expect("go");
         let driver = root.join("store").join("gopackagesdriver.exe");
         std::fs::write(&driver, "").expect("driver");
         let mut runner = fake(&root);
         runner.lib = driver;
-        let first = refresh(&root, &runner).expect("first");
+        let first = refresh(&root, &["go"], &runner).expect("first");
         assert_eq!(first.failed, []);
         let dir = root.join(".cache/dx/ide/go");
         let wrapper = dir.join("gopackagesdriver.cmd");
@@ -1081,7 +1078,7 @@ mod tests {
         assert!(text.contains("a%%b"), "{text}");
         assert!(!dir.join("gopackagesdriver").exists());
         assert_eq!(missing_outputs(&root), Vec::<String>::new());
-        assert!(!refresh(&root, &runner).expect("second").ran);
+        assert!(!refresh(&root, &["go"], &runner).expect("second").ran);
         scratch.close().expect("cleanup");
     }
 
@@ -1089,16 +1086,15 @@ mod tests {
     fn an_unknown_command_is_an_error_not_a_panic() {
         let scratch = dx_test_scratch::tempdir("dx-ide-unknown-");
         let root = scratch.path();
-        std::fs::write(root.join("app.ts"), "").expect("ts");
         let plugin = Plugin {
             commands: &[("nope", "nope")],
-            needs: Needs::Files(&["ts"]),
+            needs: Needs::Languages(&["typescript"]),
             name: "bogus",
             outputs: &[],
             write: fail,
         };
         let runner = fake(root);
-        let error = refresh_with(root, &runner, &[&plugin]).unwrap_err();
+        let error = refresh_with(root, &["typescript"], &runner, &[&plugin]).unwrap_err();
         assert!(error.message().contains("nope/lang.json"), "{error:?}");
         assert_eq!(runner.calls.get(), 0);
         scratch.close().expect("cleanup");
@@ -1108,12 +1104,11 @@ mod tests {
     fn go_refuses_a_driver_path_that_is_not_utf8() {
         let scratch = dx_test_scratch::tempdir("dx-ide-go-bytes-");
         let root = scratch.path();
-        std::fs::write(root.join("main.go"), "").expect("go");
         let mut runner = fake(root);
         runner.lib = root
             .join(dx_test_scratch::non_utf8_name("st", "ore"))
             .join("gopackagesdriver");
-        let report = refresh(root, &runner).expect("refresh");
+        let report = refresh(root, &["go"], &runner).expect("refresh");
         assert_eq!(report.failed.len(), 1, "{report:?}");
         for output in go::PLUGIN.outputs {
             assert!(!root.join(".cache/dx/ide/go").join(output).exists());
@@ -1125,7 +1120,6 @@ mod tests {
     fn python_keeps_package_names_that_are_not_utf8() {
         let scratch = dx_test_scratch::tempdir("dx-ide-py-bytes-");
         let root = scratch.path();
-        std::fs::write(root.join("main.py"), "").expect("py");
         std::fs::write(
             root.join(python::lock_name()),
             "version = 1\n[[package]]\nname = \"requests\"\nversion = \"2\"\nsource = { registry = \"x\" }\n",
@@ -1146,7 +1140,7 @@ mod tests {
             lib: interpreter,
             more: Vec::new(),
         };
-        let report = refresh(root, &runner).expect("refresh");
+        let report = refresh(root, &["python"], &runner).expect("refresh");
         assert_eq!(report.failed, []);
         let linked = root.join(".cache/dx/ide/python/site-packages");
         assert!(linked.join(odd).exists());
@@ -1157,7 +1151,6 @@ mod tests {
     fn a_changed_python_lock_runs_the_refresh_again() {
         let scratch = dx_test_scratch::tempdir("dx-ide-py-lock-");
         let root = scratch.path();
-        std::fs::write(root.join("main.py"), "").expect("py");
         std::fs::write(root.join(python::lock_name()), "version = 1\n").expect("lock");
         let interpreter = root.join("store").join("python3");
         std::fs::create_dir_all(root.join("store")).expect("store");
@@ -1169,14 +1162,14 @@ mod tests {
             lib: interpreter,
             more: Vec::new(),
         };
-        assert!(refresh(root, &runner).expect("first").ran);
-        assert!(!refresh(root, &runner).expect("second").ran);
+        assert!(refresh(root, &["python"], &runner).expect("first").ran);
+        assert!(!refresh(root, &["python"], &runner).expect("second").ran);
         std::fs::write(
             root.join(python::lock_name()),
             "version = 1\nrevision = 1\n",
         )
         .expect("lock");
-        assert!(refresh(root, &runner).expect("third").ran);
+        assert!(refresh(root, &["python"], &runner).expect("third").ran);
         scratch.close().expect("cleanup");
     }
 
@@ -1186,7 +1179,6 @@ mod tests {
         use std::os::unix::fs::PermissionsExt as _;
         let scratch = dx_test_scratch::tempdir("dx-ide-rust-");
         let root = scratch.path();
-        std::fs::write(root.join("lib.rs"), "").expect("rs");
         let store = root.join("store");
         std::fs::create_dir_all(&store).expect("store");
         let flycheck = store.join("flycheck");
@@ -1198,7 +1190,7 @@ mod tests {
         let runner = RustRunner {
             files: vec![flycheck, discover],
         };
-        let first = refresh(root, &runner).expect("first");
+        let first = refresh(root, &["rust"], &runner).expect("first");
         assert_eq!(first.failed, []);
         let dir = root.join(".cache/dx/ide/rust_analyzer");
         for (name, text) in [(FLYCHECK_FILE, "fly"), (DISCOVER_FILE, "disc")] {
@@ -1213,7 +1205,7 @@ mod tests {
             "{\"clippy\": true}\n"
         );
         assert!(root.join(".cache/dx/ide/rust/keep").exists());
-        assert!(!refresh(root, &runner).expect("second").ran);
+        assert!(!refresh(root, &["rust"], &runner).expect("second").ran);
         scratch.close().expect("cleanup");
     }
 }

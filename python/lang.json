@@ -94,6 +94,13 @@
 		}
 	},
 	"pins": ["pins.json"],
+	"rule_files": [
+		"@rules_py//py/private:py_library.bzl",
+		"@rules_py//py/private/py_venv:py_venv_exec.bzl",
+		"@rules_python//python/private:py_binary_rule.bzl",
+		"@rules_python//python/private:py_library_rule.bzl",
+		"@rules_python//python/private:py_test_rule.bzl"
+	],
 	"quality": {
 		"bzl": "python/private/quality:python.bzl",
 		"classes": ["python", "python_stub"],

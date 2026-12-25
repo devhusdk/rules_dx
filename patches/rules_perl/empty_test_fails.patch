@@ -99,7 +99,7 @@ diff --git a/perl/private/test/RulesPerlTest.pm b/perl/private/test/RulesPerlTes
 new file mode 100644
 --- /dev/null
 +++ b/perl/private/test/RulesPerlTest.pm
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,79 @@
 +package RulesPerlTest;
 +
 +# Loaded before the main script of a perl_test, so its END block runs last.
@@ -118,22 +118,31 @@ new file mode 100644
 +
 +# A child can end without its END blocks, so it writes each result at once. Only
 +# the hubs from before the fork matter: a later one, such as that of a subtest,
-+# reports its result to them. What `intercept` catches is not a result.
++# reports its result to them.
 +BEGIN {
 +    no warnings 'once';
 +    *CORE::GLOBAL::fork = sub () {
 +        my $child = CORE::fork();
-+        if ( defined $child && $child == 0 && $INC{'Test2/API.pm'} ) {
-+            $_->listen( sub { record( $_[0] ) } )
-+              for grep { !$_->isa('Test2::Hub::Interceptor') } Test2::API::test2_stack()->all;
++        if ( defined $child && $child == 0 ) {
++            $_->listen( sub { record( $_[0] ) } ) for reporting_hubs();
 +        }
 +        return $child;
 +    };
 +}
 +
-+sub registered {
++# What `intercept` catches is not a result, and neither is a subtest inside it.
++sub reporting_hubs {
 +    return if !$INC{'Test2/API.pm'};
-+    return grep { defined $_->plan || $_->count || $_->failed } Test2::API::test2_stack()->all;
++    my @hubs;
++    for my $hub ( Test2::API::test2_stack()->all ) {
++        last if $hub->isa('Test2::Hub::Interceptor');
++        push @hubs, $hub;
++    }
++    return @hubs;
++}
++
++sub registered {
++    return grep { defined $_->plan || $_->count || $_->failed } reporting_hubs();
 +}
 +
 +sub record {

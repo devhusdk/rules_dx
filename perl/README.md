@@ -80,9 +80,9 @@ it registers no test. This also happens when only a dependency loads the
 framework, or when all tests run in another program that the script starts.
 Register one test in the script to fix it. A `skip_all` plan passes. A failed
 test in a forked child fails the target, also when the child exits with 0 or is
-killed. A child that skips its `END` blocks is only seen when you start it with
-`fork` after the framework is loaded. A script that loads no framework is one
-test: its exit code.
+killed. A child that skips its `END` blocks is missed when `open` with `-|`
+starts it, or when the child loads the framework itself. A script that loads no
+framework is one test: its exit code.
 
 ## Coverage
 

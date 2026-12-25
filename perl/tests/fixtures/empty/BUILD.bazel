@@ -46,6 +46,12 @@ dx_conformance_fail_test(
 )
 
 perl_test(
+    name = "intercepted_test",
+    size = "small",
+    srcs = ["t/intercepted.t"],
+)
+
+perl_test(
     name = "script_test",
     size = "small",
     srcs = ["t/script.t"],

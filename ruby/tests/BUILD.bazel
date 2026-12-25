@@ -135,6 +135,10 @@ test_suite(
         "//ruby/tests/fixtures/bundle_install:toolchain_path_test",
         "//ruby/tests/fixtures/rspec:greeter_spec",
         "//ruby/tests/fixtures/rspec:greeter_spec_quality_test",
+        "//ruby/tests/fixtures/spec_without_main:generated_refused_test",
+        "//ruby/tests/fixtures/spec_without_main:listed_refused_test",
+        "//ruby/tests/fixtures/spec_without_main:on_disk_refused_test",
+        "//ruby/tests/fixtures/spec_without_main:self_running_test",
     ],
 )
 

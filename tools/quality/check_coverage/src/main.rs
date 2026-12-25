@@ -1,8 +1,10 @@
 extern crate alloc;
 
+mod finder;
 mod list;
 mod results;
 
+use alloc::collections::BTreeMap;
 use core::iter::once;
 use core::time::Duration;
 use std::env;
@@ -15,16 +17,25 @@ use dx_adopt::SourceTree;
 use dx_module_bazel::IgnoredDirs;
 use dx_plan::plan::quality::{QUALITY_COMMANDS, plan_shared_build};
 use dx_plan::plan::{Consumer, Selection};
-use dx_plan::resolve::ResolvedScope;
-use dx_process::Scope;
 use dx_process_core::{capture, lifecycle};
 
-use list::{List, lost, not_compared};
+use finder::{Bazel, check_targets, resolved};
+use list::{List, changes, not_covered};
 use results::{Failures, Results, read_results};
 
 const QUERY_TIMEOUT: Duration = Duration::from_secs(3600);
 
-const USAGE: &str = "usage: check_coverage --record LIST [DIR]... | --lost BEFORE AFTER. A list shows only what this platform checks. Record and compare on each OS, and never compare the lists of two platforms.";
+const USAGE: &str = "\
+usage: check_coverage --record LIST [DIR]...
+       check_coverage --lost BEFORE AFTER [BEFORE AFTER]...
+
+--record writes which target checks which file, with which tool, on this
+platform. Without a DIR it covers the whole repo.
+
+--lost compares two lists of the same directories and platform. It fails when
+a check is lost, a file has no check any more, or a target was skipped or not
+built. To cover those targets, add the BEFORE and AFTER lists of another
+platform.";
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -32,36 +43,70 @@ fn main() -> Result<(), String> {
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let mut out = io::stdout().lock();
     let message = match words.as_slice() {
-        ["--record", list, dirs @ ..] => record(&caller.join(list), dirs)?,
-        ["--lost", before, after] => compare(&caller.join(before), &caller.join(after), &mut out)?,
+        ["--help"] => USAGE.to_owned(),
+        ["--record", list, dirs @ ..] if !list.starts_with('-') => {
+            record(&caller.join(list), dirs)?
+        }
+        ["--lost", lists @ ..] => {
+            let lists: Vec<PathBuf> = lists.iter().map(|list| caller.join(list)).collect();
+            compare(&lists, &mut out)?
+        }
         _ => return Err(USAGE.to_owned()),
     };
     writeln!(out, "{message}").map_err(|error| format!("writing stdout: {error}"))
 }
 
-fn compare(before: &Path, after: &Path, out: &mut dyn io::Write) -> Result<String, String> {
-    let old = read_list(before)?;
-    let lost = lost(&old, &read_list(after)?);
-    let not_compared = not_compared(&old);
-    for line in lost.iter().chain(&not_compared) {
-        writeln!(out, "{line}").map_err(|error| format!("writing stdout: {error}"))?;
+fn compare(paths: &[PathBuf], out: &mut dyn io::Write) -> Result<String, String> {
+    let (pairs, rest) = paths.as_chunks::<2>();
+    if pairs.is_empty() || !rest.is_empty() {
+        return Err(USAGE.to_owned());
     }
-    if lost.is_empty() && not_compared.is_empty() {
-        Ok(format!("{} lost no check", after.display()))
-    } else if lost.is_empty() {
-        Ok(format!(
-            "{} lost no check that both lists can show, but the {} lines above were not compared",
-            after.display(),
-            not_compared.len()
-        ))
+    let lists = pairs
+        .iter()
+        .map(|[before, after]| Ok([read_list(before)?, read_list(after)?]))
+        .collect::<Result<Vec<[List; 2]>, String>>()?;
+    let (mut lost, mut unchecked, mut unproven) = (0_usize, 0_usize, 0_usize);
+    for (index, ([before, after], names)) in lists.iter().zip(pairs).enumerate() {
+        let found = changes(before, after);
+        lost = lost.saturating_add(found.lost.len());
+        unchecked = unchecked.saturating_add(found.unchecked.len());
+        let [_, name] = names;
+        for lines in [&found.lost, &found.unchecked, &found.owners] {
+            print_lines(name, lines, out)?;
+        }
+        let others = || {
+            lists
+                .iter()
+                .enumerate()
+                .filter(move |(other, _)| *other != index)
+                .map(|(_, pair)| pair)
+        };
+        let before_gaps = not_covered(before, &others().map(|[old, _]| old).collect::<Vec<_>>());
+        let after_gaps = not_covered(after, &others().map(|[_, new]| new).collect::<Vec<_>>());
+        for (list, gaps) in names.iter().zip([before_gaps, after_gaps]) {
+            unproven = unproven.saturating_add(gaps.len());
+            print_lines(list, &gaps, out)?;
+        }
+    }
+    if lost == 0 && unchecked == 0 && unproven == 0 {
+        return Ok("no check is lost".to_owned());
+    }
+    let hint = if unproven == 0 {
+        ""
     } else {
-        Err(format!(
-            "{} lost or cannot show {} of the checks in {}",
-            after.display(),
-            lost.len(),
-            before.display()
-        ))
+        ". Add the lists of a platform that builds the skipped and unbuilt targets"
+    };
+    Err(format!(
+        "{lost} lost checks, {unchecked} files without a check any more, {unproven} skipped or unbuilt targets that no other list covers{hint}"
+    ))
+}
+
+fn print_lines(list: &Path, lines: &[String], out: &mut dyn io::Write) -> Result<(), String> {
+    for line in lines {
+        writeln!(out, "{}: {line}", list.display())
+            .map_err(|error| format!("writing stdout: {error}"))?;
     }
+    Ok(())
 }
 
 fn read_list(path: &Path) -> Result<List, String> {
@@ -82,12 +127,16 @@ fn record(target: &Path, dirs: &[&str]) -> Result<String, String> {
         .map_err(|error| format!("cannot write below {}: {error}", parent.display()))?;
     dx_plan::plan::set_pattern_dir(scratch.path());
     let bep = scratch.path().join("build.bep");
-    let found = build(&workspace, &bep, &scopes, &scopes, Failures::Fatal)?;
+    let converted = check_targets(&scopes, &workspace, &Bazel)?;
+    let bazel_build = |targets: &[String], checks, failures| {
+        build(&workspace, &bep, &scopes, targets, checks, failures)
+    };
+    let found = bazel_build(&scopes, &converted.usual, Failures::Fatal)?;
     let manual = manual_targets(&workspace, &scopes)?;
-    let by_label = if manual.is_empty() {
+    let by_label = if manual.is_empty() && converted.manual.is_empty() {
         Results::default()
     } else {
-        build(&workspace, &bep, &manual, &scopes, Failures::Listed)?
+        bazel_build(&manual, &converted.manual, Failures::Listed)?
     };
     let files = tracked_files(&workspace, &dirs)?;
     let list = List::new(found, by_label, &files)?;
@@ -107,23 +156,19 @@ fn scopes(dirs: &[&str]) -> Vec<String> {
 fn build(
     workspace: &Path,
     bep: &Path,
-    targets: &[String],
     scopes: &[String],
+    targets: &[String],
+    checks: &BTreeMap<String, String>,
     failures: Failures,
 ) -> Result<Results, String> {
     let mut marks = dx_adopt::consumer_quality_marks(&SourceTree::settled(workspace), scopes)
         .map_err(|error| error.to_string())?
         .found;
     marks.extend(dx_families::rule_kind_marks());
-    let resolved = ResolvedScope {
-        excluded: Vec::new(),
-        kept: Vec::new(),
-        scope: Scope::Labels(targets.to_vec()),
-        targets: targets.to_vec(),
-    };
+    let labels: Vec<String> = targets.iter().chain(checks.keys()).cloned().collect();
     let argv = plan_shared_build(
         &QUALITY_COMMANDS,
-        &resolved,
+        &resolved(&labels),
         &[],
         bep.to_str().ok_or("the list needs a UTF-8 path")?,
         &[],
@@ -138,14 +183,16 @@ fn build(
     let exit =
         lifecycle::run_command_streamed(Command::new(program).args(options).current_dir(workspace))
             .map_err(|error| format!("bazel cannot start: {error}"))?;
-    read_results(bep, workspace, exit.code(), failures)
+    read_results(bep, workspace, checks, exit.code(), failures)
 }
 
 fn manual_query(scopes: &[String]) -> [String; 3] {
+    let scopes = scopes.join(" + ");
+    let tagged = |tag: &str| format!(r#"attr(tags, "[\[ ]{tag}[,\]]", {scopes})"#);
     [
         "query".to_owned(),
         "--output=label".to_owned(),
-        format!(r#"attr(tags, "[\[ ]manual[,\]]", {})"#, scopes.join(" + ")),
+        format!("{} except {}", tagged("manual"), tagged("dx-check")),
     ]
 }
 
@@ -185,122 +232,199 @@ fn is_checkable(path: &str) -> bool {
 mod tests {
     use super::{compare, is_checkable, manual_query};
     use std::fs;
+    use std::path::PathBuf;
 
-    #[test]
-    fn lost_checks_are_printed_and_fail() {
-        const BEFORE: &str =
-            "checked\ta.py\truff\tlint\nmanual\tm.py\truff\tlint\nunbuilt\t//a:bad\n";
-        const UNKNOWN: &str = "not compared, did not build for the first list: //a:bad\n";
-        struct Case {
-            name: &'static str,
-            after: Option<&'static str>,
-            printed: &'static str,
-            passes: bool,
-        }
-        let cases = [
-            Case {
-                name: "same list",
-                after: Some(BEFORE),
-                printed: UNKNOWN,
-                passes: true,
-            },
-            Case {
-                name: "a new pair, a fixture that builds now, and a manual pair that is no longer manual",
-                after: Some(
-                    "checked\ta.py\truff\tlint\nchecked\tb.py\truff\tlint\nchecked\tm.py\truff\tlint\n",
-                ),
-                printed: UNKNOWN,
-                passes: true,
-            },
-            Case {
-                name: "another kind of check does not replace the lost one",
-                after: Some(
-                    "checked\ta.py\truff\tformat\nmanual\tm.py\truff\tlint\nunchecked\tb.py\n",
-                ),
-                printed: "checked\ta.py\truff\tlint\nnot compared, did not build for the first list: //a:bad\n",
-                passes: false,
-            },
-            Case {
-                name: "only a manual fixture still has the check",
-                after: Some(
-                    "checked\tb.py\truff\tlint\nmanual\ta.py\truff\tlint\nmanual\tm.py\truff\tlint\n",
-                ),
-                printed: "checked\ta.py\truff\tlint\nnot compared, did not build for the first list: //a:bad\n",
-                passes: false,
-            },
-            Case {
-                name: "a fixture that no longer builds",
-                after: Some("checked\ta.py\truff\tlint\nunbuilt\t//a:new\n"),
-                printed: "manual\tm.py\truff\tlint\nunbuilt\t//a:new\nnot compared, did not build for the first list: //a:bad\n",
-                passes: false,
-            },
-            Case {
-                name: "a list without checks",
-                after: Some("unchecked\ta.py\n"),
-                printed: "",
-                passes: false,
-            },
-            Case {
-                name: "a cut line",
-                after: Some("checked\ta.py\truff\tlint\nchecked\tb.py\n"),
-                printed: "",
-                passes: false,
-            },
-            Case {
-                name: "no list",
-                after: None,
-                printed: "",
-                passes: false,
-            },
-        ];
-        for Case {
-            name,
-            after,
-            printed,
-            passes,
-        } in cases
-        {
-            let dir = dx_test_scratch::tempdir("check_coverage");
-            let [old, new] = ["before", "after"].map(|side| dir.path().join(side));
-            fs::write(&old, BEFORE).expect(name);
-            if let Some(text) = after {
-                fs::write(&new, text).expect(name);
-            }
-            let mut out = Vec::new();
-            assert_eq!(compare(&old, &new, &mut out).is_ok(), passes, "{name}");
-            assert_eq!(String::from_utf8(out).expect(name), printed, "{name}");
-        }
-    }
+    const LINT: &str = "checked\ta.py\truff\tlint\t//a:lib\n";
 
-    #[test]
-    fn only_a_full_comparison_says_that_nothing_is_lost() {
-        const CHECK: &str = "checked\ta.py\truff\tlint\n";
+    fn compared(lists: &[&str]) -> (Result<String, String>, String) {
         let dir = dx_test_scratch::tempdir("check_coverage");
-        let [old, new] = ["before", "after"].map(|side| dir.path().join(side));
-        fs::write(&new, CHECK).expect("after");
-        let nothing_lost = format!("{} lost no check", new.display());
-        for (gap, full) in [
-            ("", true),
-            ("skipped\t//a:windows\n", false),
-            ("skipped\t//a:a\tswiftlint: skipped, no build\n", false),
-            ("unbuilt\t//a:bad\n", false),
-        ] {
-            fs::write(&old, format!("{CHECK}{gap}")).expect("before");
-            let mut out = Vec::new();
-            let said = compare(&old, &new, &mut out).expect(gap);
-            assert_eq!(said == nothing_lost, full, "{gap}: {said}");
-            assert_eq!(out.is_empty(), full, "{gap}");
+        let paths: Vec<PathBuf> = lists
+            .iter()
+            .zip(1_u8..)
+            .map(|(text, number)| {
+                let path = dir.path().join(number.to_string());
+                fs::write(&path, text).expect("list");
+                path
+            })
+            .collect();
+        let mut out = Vec::new();
+        let said = compare(&paths, &mut out);
+        let prefix = format!("{}{}", dir.path().display(), std::path::MAIN_SEPARATOR);
+        let printed = String::from_utf8(out).expect("text").replace(&prefix, "");
+        (said, printed)
+    }
+
+    #[test]
+    fn a_lost_check_fails_and_a_new_owner_does_not() {
+        const CORPUS: &str = "checked\ta.py\truff\tlint\t//a:corpus\n";
+        const MANUAL: &str = "manual\ta.py\truff\tlint\t//a:lib\n";
+        const OTHER: &str = "checked\tb.py\truff\tlint\t//a:b\n";
+        let both = [LINT, CORPUS].concat();
+        let with_other = [LINT, OTHER].concat();
+        let cases = [
+            ("same list", LINT, LINT.to_owned(), "", true),
+            ("a new check", LINT, with_other.clone(), "", true),
+            (
+                "a lost check",
+                &with_other,
+                OTHER.to_owned(),
+                "2: lost\ta.py\truff\tlint\t//a:lib\n",
+                false,
+            ),
+            (
+                "another kind of check",
+                LINT,
+                LINT.replace("lint", "format"),
+                "2: lost\ta.py\truff\tlint\t//a:lib\n",
+                false,
+            ),
+            (
+                "lost, but another target checks the same file",
+                &both,
+                CORPUS.to_owned(),
+                "2: owner\ta.py\truff\tlint\t//a:corpus //a:lib -> //a:corpus\n",
+                true,
+            ),
+            (
+                "another owner",
+                LINT,
+                CORPUS.to_owned(),
+                "2: owner\ta.py\truff\tlint\t//a:lib -> //a:corpus\n",
+                true,
+            ),
+            (
+                "only a manual target still has the check",
+                &with_other,
+                [MANUAL, OTHER].concat(),
+                "2: lost, only manual targets have it\ta.py\truff\tlint\t//a:lib\n",
+                false,
+            ),
+            (
+                "a lost manual check",
+                &[MANUAL, OTHER].concat(),
+                OTHER.to_owned(),
+                "2: lost\ta.py\truff\tlint\t//a:lib\n",
+                false,
+            ),
+            (
+                "a manual check that is no longer manual",
+                &[MANUAL, OTHER].concat(),
+                with_other.clone(),
+                "",
+                true,
+            ),
+            (
+                "a file without a check",
+                LINT,
+                [LINT, "unchecked\tnew.py\n"].concat(),
+                "2: unchecked\tnew.py\n",
+                false,
+            ),
+        ];
+        for (name, before, after, printed, passes) in cases {
+            let (said, shown) = compared(&[before, &after]);
+            assert_eq!(shown, printed, "{name}");
+            assert_eq!(said.is_ok(), passes, "{name}: {said:?}");
         }
     }
 
     #[test]
-    fn manual_targets_of_every_rule_kind_are_asked_for() {
+    fn only_another_platform_covers_a_target_without_a_result() {
+        const WINDOWS: &str = "checked\tw.cc\tclang_tidy\tlint\t//a:windows\n";
+        const NOTE: &str = "skipped\t//a:windows\tclang_tidy on w.cc: skipped, no build\n";
+        let gap = |line: &str| [LINT, line].concat();
+        let skipped = gap("skipped\t//a:windows\n");
+        let unbuilt = gap("unbuilt\t//a:windows\n");
+        let noted = gap(NOTE);
+        let full = gap(WINDOWS);
+        let other_file = gap(&WINDOWS.replace("w.cc", "x.cc"));
+        let other_tool = gap(&WINDOWS.replace("clang_tidy", "clang_format"));
+        let cases: [(&str, Vec<&str>, usize); 11] = [
+            ("skipped, one platform", vec![&skipped, &skipped], 2),
+            ("unbuilt, one platform", vec![&unbuilt, &unbuilt], 2),
+            ("only the old list has a gap", vec![&skipped, LINT], 1),
+            ("only the new list has a gap", vec![LINT, &skipped], 1),
+            (
+                "the other platform checks it",
+                vec![&skipped, &skipped, &full, &full],
+                0,
+            ),
+            (
+                "the other platform builds it",
+                vec![&unbuilt, &unbuilt, &full, &full],
+                0,
+            ),
+            (
+                "the other platform skips it too",
+                vec![&skipped, &skipped, &skipped, &skipped],
+                4,
+            ),
+            (
+                "the other platform does not know it",
+                vec![&skipped, &skipped, LINT, LINT],
+                2,
+            ),
+            (
+                "the other platform runs the skipped tool",
+                vec![&noted, &noted, &full, &full],
+                0,
+            ),
+            (
+                "the other platform runs the tool on another file",
+                vec![&noted, &noted, &other_file, &other_file],
+                2,
+            ),
+            (
+                "the other platform runs another tool",
+                vec![&noted, &noted, &other_tool, &other_tool],
+                2,
+            ),
+        ];
+        for (name, lists, uncovered) in cases {
+            let (said, shown) = compared(&lists);
+            assert_eq!(shown.lines().count(), uncovered, "{name}: {shown}");
+            assert_eq!(said.is_ok(), uncovered == 0, "{name}: {said:?}");
+        }
+    }
+
+    #[test]
+    fn a_check_that_only_the_other_platform_lost_fails() {
+        const WINDOWS: &str = "checked\tw.cc\tclang_tidy\tlint\t//a:windows\n";
+        let skipped = [LINT, "skipped\t//a:windows\n"].concat();
+        let (said, shown) = compared(&[&skipped, &skipped, &[LINT, WINDOWS].concat(), LINT]);
+        assert!(said.is_err(), "{said:?}");
+        assert_eq!(
+            shown,
+            "2: skipped\t//a:windows\n4: lost\tw.cc\tclang_tidy\tlint\t//a:windows\n"
+        );
+    }
+
+    #[test]
+    fn lists_that_cannot_be_compared_are_an_error() {
+        for lists in [
+            &[][..],
+            &[LINT],
+            &[LINT, LINT, LINT],
+            &[LINT, "unchecked\ta.py\n"],
+            &[LINT, "checked\ta.py\truff\tlint\n"],
+        ] {
+            let (said, shown) = compared(lists);
+            assert!(said.is_err(), "{lists:?}: {said:?}");
+            assert_eq!(shown, "", "{lists:?}");
+        }
+        let missing = PathBuf::from("no-such-list");
+        let said = compare(&[missing.clone(), missing], &mut Vec::new());
+        assert!(said.is_err(), "{said:?}");
+    }
+
+    #[test]
+    fn manual_targets_of_every_rule_kind_except_checks_are_asked_for() {
         assert_eq!(
             manual_query(&["//a/...".to_owned(), "//b/...".to_owned()]),
             [
                 "query",
                 "--output=label",
-                r#"attr(tags, "[\[ ]manual[,\]]", //a/... + //b/...)"#,
+                r#"attr(tags, "[\[ ]manual[,\]]", //a/... + //b/...) except attr(tags, "[\[ ]dx-check[,\]]", //a/... + //b/...)"#,
             ]
         );
     }

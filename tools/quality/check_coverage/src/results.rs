@@ -1,6 +1,7 @@
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use dx_bep::Foreign;
 use dx_exec_core::common::{own_account, read_output_events};
 use dx_plan::plan::{SKIP_OUTPUT_GROUP, results_group};
 
@@ -22,6 +23,7 @@ pub(crate) struct Results {
 pub(crate) fn read_results(
     bep: &Path,
     workspace: &Path,
+    check_targets: &BTreeMap<String, String>,
     code: Option<i32>,
     failures: Failures,
 ) -> Result<Results, String> {
@@ -35,9 +37,12 @@ pub(crate) fn read_results(
         (None, _) => return Err("bazel was stopped by a signal".to_owned()),
     }
     let events = read_output_events(bep).map_err(|error| error.to_string())?;
-    let read_group = |group| {
-        own_account(&events, group, workspace, &<_>::default()).map_err(|error| error.to_string())
+    let foreign = Foreign {
+        owners: check_targets.clone(),
+        ..Foreign::default()
     };
+    let read_group =
+        |group| own_account(&events, group, workspace, &foreign).map_err(|error| error.to_string());
     let account = read_group(results_group(false))?;
     if let Some(problem) = &account.problem {
         return Err(format!("build events cut off at {problem}"));
@@ -45,7 +50,14 @@ pub(crate) fn read_results(
     if !account.ended {
         return Err("build events ended before Bazel's last event".to_owned());
     }
-    let mut found = Results::default();
+    let mut found = Results {
+        unbuilt: check_targets
+            .iter()
+            .filter(|(label, _)| events.filtered_out(label))
+            .map(|(_, owner)| owner.clone())
+            .collect(),
+        ..Results::default()
+    };
     for gap in account.missing_events() {
         let label = gap.label.clone().ok_or_else(|| gap.describe())?;
         let _new = found.unbuilt.insert(label);
@@ -77,7 +89,7 @@ pub(crate) fn read_results(
             ));
         }
         for artifact in &target.artifacts {
-            add_checks(&artifact.bytes, &mut found.checked).map_err(|error| {
+            add_checks(&target.label, &artifact.bytes, &mut found.checked).map_err(|error| {
                 format!(
                     "{} reported an unreadable result {}: {error}",
                     target.label,
@@ -93,7 +105,11 @@ pub(crate) fn read_results(
     Ok(found)
 }
 
-fn add_checks(bytes: &[u8], checked: &mut BTreeSet<Check>) -> Result<(), quality_result::Error> {
+fn add_checks(
+    owner: &str,
+    bytes: &[u8],
+    checked: &mut BTreeSet<Check>,
+) -> Result<(), quality_result::Error> {
     let result = quality_result::decode_validated(bytes)?;
     let kind = result
         .capability()
@@ -105,6 +121,7 @@ fn add_checks(bytes: &[u8], checked: &mut BTreeSet<Check>) -> Result<(), quality
             path,
             tool: stage.tool_id.clone(),
             kind: kind.clone(),
+            owner: owner.to_owned(),
         }));
     }
     Ok(())
@@ -114,7 +131,7 @@ fn add_checks(bytes: &[u8], checked: &mut BTreeSet<Check>) -> Result<(), quality
 mod tests {
     use super::{Failures, Results, read_results};
     use crate::list::Check;
-    use alloc::collections::BTreeSet;
+    use alloc::collections::{BTreeMap, BTreeSet};
     use quality_result::proto::{Capability, Convergence, FileSnapshot, QualityResult, Stage};
     use std::fs;
 
@@ -176,29 +193,46 @@ mod tests {
             dx_bep_testing::encode_stream(&stream).expect("events"),
         )
         .expect("bep");
-        read_results(&bep, dir.path(), code, failures)
+        let check_targets = BTreeMap::from(
+            ["//a:a", "//a:bad"].map(|owner| (format!("{owner}_check"), owner.to_owned())),
+        );
+        read_results(&bep, dir.path(), &check_targets, code, failures)
     }
 
     fn found(unbuilt: &[&str]) -> Results {
         Results {
-            checked: [Check {
-                path: "a.py".to_owned(),
-                tool: "ty".to_owned(),
-                kind: "typecheck".to_owned(),
-            }]
-            .into(),
+            checked: [Check::new(["a.py", "ty", "typecheck", "//a:a"])].into(),
             skipped: BTreeSet::new(),
             unbuilt: unbuilt.iter().map(|&label| label.to_owned()).collect(),
         }
     }
 
     #[test]
-    fn a_result_names_its_checks() {
-        let done = [completed("//a:a", true, false), END.to_owned()];
+    fn a_result_names_its_checks_and_their_owner() {
+        for label in ["//a:a", "//a:a_check"] {
+            let done = [completed(label, true, false), END.to_owned()];
+            assert_eq!(
+                read(Some(&result()), &done, Some(0), Failures::Fatal),
+                Ok(found(&[])),
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
+    fn check_targets_that_a_filter_leaves_out_count_as_not_built() {
+        let expanded = r#"{"id":{"pattern":{"pattern":["//a:a","//a:a_check"]}},"children":[{"targetConfigured":{"label":"//a:a"}}],"expanded":{}}"#;
+        let events = [
+            expanded.to_owned(),
+            completed("//a:a", true, false),
+            END.to_owned(),
+        ];
         assert_eq!(
-            read(Some(&result()), &done, Some(0), Failures::Fatal),
-            Ok(found(&[]))
+            read(Some(&result()), &events, Some(0), Failures::Listed),
+            Ok(found(&["//a:a", "//a:bad"]))
         );
+        let strict = read(Some(&result()), &events, Some(0), Failures::Fatal);
+        assert!(strict.is_err(), "{strict:?}");
     }
 
     #[test]
@@ -206,6 +240,7 @@ mod tests {
         for bad in [
             completed("//a:bad", false, true),
             aborted("//a:bad", "ANALYSIS_FAILURE"),
+            aborted("//a:bad_check", "ANALYSIS_FAILURE"),
         ] {
             let events = [completed("//a:a", true, false), bad, END.to_owned()];
             let bytes = result();
@@ -287,7 +322,13 @@ mod tests {
     fn missing_build_events_are_an_error() {
         let dir = dx_test_scratch::tempdir("check_coverage");
         let bep = dir.path().join("build.bep");
-        let read = read_results(&bep, dir.path(), Some(0), Failures::Listed);
+        let read = read_results(
+            &bep,
+            dir.path(),
+            &BTreeMap::new(),
+            Some(0),
+            Failures::Listed,
+        );
         assert!(read.is_err(), "{read:?}");
     }
 }

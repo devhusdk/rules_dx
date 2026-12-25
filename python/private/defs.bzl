@@ -3,7 +3,7 @@
 load("@bazel_skylib//rules:native_binary.bzl", "native_binary")
 load("@rules_py//py:defs.bzl", _PyInfo = "PyInfo", _PyWheelsInfo = "PyWheelsInfo", _py_binary = "py_binary", _py_library = "py_library", _py_pytest_test = "py_pytest_test", _py_test = "py_test")
 load("//core:cells.bzl", "compat_cases")
-load("//core:entry.bzl", "dx_entry_quality_srcs")
+load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform.bzl", "platform_transition")
@@ -75,41 +75,16 @@ _python_forward_test = dx_executable_forward_rule(
     ),
 )
 
-def _python_main_matches(name, srcs):
-    """Returns the srcs that end in the wrapper basename plus .py."""
-    proposed = name.split("/")[-1] + ".py"
-    return [src for src in srcs if str(src) == proposed or str(src).endswith(":" + proposed) or str(src).endswith("/" + proposed)]
-
-def python_main(name, srcs):
-    """Returns the src py_binary picks as main for the wrapper name, or None."""
-    if type(srcs) != "list" or len(srcs) <= 1:
-        return None
-    matches = _python_main_matches(name, srcs)
-    return matches[0] if len(matches) == 1 else None
-
-def python_main_rejection(name, srcs):
-    """Returns the rejection for multiple srcs without one main match, or None."""
-    if type(srcs) != "list" or len(srcs) <= 1:
-        return None
-    proposed = name.split("/")[-1] + ".py"
-    matches = _python_main_matches(name, srcs)
-    if not matches:
-        return "has multiple srcs ({}) and none is {}; set main.".format(", ".join([str(s) for s in srcs]), proposed)
-    if len(matches) > 1:
-        return "has multiple srcs matching {}: {}; set main.".format(proposed, ", ".join([str(m) for m in matches]))
-    return None
-
-def _python_main_kwargs(kind, name, srcs, kwargs):
-    """Returns upstream kwargs with main set from the wrapper name, or None."""
-    if kwargs.get("main") != None:
-        return None
-    rejection = python_main_rejection(name, srcs)
-    if rejection != None:
-        fail("{} //{}:{} {}".format(kind, native.package_name(), name, rejection))
-    main = python_main(name, srcs)
-    if main == None:
-        return None
-    return dict(kwargs, main = main)
+def python_main(kind, name, main, srcs):
+    """Returns main, or the src named like the target in any directory, or the only src."""
+    if main != None:
+        return main
+    stem = dx_main_candidates(name, ".py")[0]
+    listed = srcs if type(srcs) == "list" else []
+    if len(listed) == 1:
+        return listed[0]
+    matches = [src for src in listed if str(src) == stem or str(src).endswith((":" + stem, "/" + stem))]
+    return dx_infer_main(kind, name, None, srcs, matches or [stem], srcs_only = True)
 
 def python_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over py_library."""
@@ -125,13 +100,11 @@ def _x86_64_on_windows_arm64(kwargs):
     })}
 
 def python_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
-    """Wrapper over py_binary that infers main. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
+    """Wrapper over py_binary. main is name.py, else the single src. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
     emulation = _x86_64_on_windows_arm64(kwargs)
-    if main != None:
-        kwargs["main"] = main
     srcs = srcs if srcs != None else []
-    upstream_kwargs = _python_main_kwargs("python_binary", name, srcs, kwargs)
-    dx_wrap_binary(name, _py_binary, _python_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, extra_forward_kwargs = emulation, quality_srcs = dx_entry_quality_srcs(main if main != None else python_main(name, srcs), srcs), **kwargs)
+    main = python_main("python_binary", name, main, srcs)
+    dx_wrap_binary(name, _py_binary, _python_binary_forward, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = emulation, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def python_test_rejection(runner, kwargs):
     """Returns the rejection for a bad python_test runner or kwargs, or None."""
@@ -171,21 +144,22 @@ def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility
     kwargs = dx_warnings_flags(kwargs, "interpreter_options", ["-Werror"])
     if runner == "plain":
         kwargs = dx_append_flags(kwargs, "interpreter_options", ["-Xdx_plain_runner"])
-        upstream_kwargs = _python_main_kwargs("python_test", name, srcs, kwargs)
-        dx_wrap_test(name, _py_test, _python_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, extra_forward_kwargs = emulation, quality_srcs = dx_entry_quality_srcs(main if main != None else python_main(name, srcs), srcs), upstream_env = True, **kwargs)
+        main = python_main("python_test", name, main, srcs)
+        dx_wrap_test(name, _py_test, _python_forward_test, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = emulation, quality_srcs = dx_entry_quality_srcs(main, srcs), upstream_env = True, **kwargs)
     else:
+        dx_require_srcs("python_test", name, srcs)
         dx_wrap_test(name, _py_pytest_test, _python_forward_test, srcs, visibility = visibility, extra_forward_kwargs = emulation, upstream_env = True, **kwargs)
 
 FUZZ_COMPATIBLE_WITH = select(compat_cases([Label("//core/env:" + platform) for platform in LIMITS["python_fuzz"]["platforms"]], "python_fuzz"))
 
-def python_fuzz_test(name, *, srcs = None, visibility = None, tags = None, **kwargs):
-    """An atheris fuzz binary plus a runner for dx fuzz."""
+def python_fuzz_test(name, *, srcs = None, main = None, visibility = None, tags = None, **kwargs):
+    """An atheris fuzz binary plus a runner for dx fuzz. main is name.py, else the single src."""
     kwargs = dict(kwargs)
     compatible = FUZZ_COMPATIBLE_WITH + kwargs.pop("target_compatible_with", [])
     dx_fuzz_test(
         name,
         python_binary,
-        {"srcs": srcs, "target_compatible_with": compatible},
+        {"srcs": srcs, "main": python_main("python_fuzz_test", name, main, srcs), "target_compatible_with": compatible},
         tags = tags,
         visibility = visibility,
         fuzz_rule = native_binary,

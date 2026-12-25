@@ -138,13 +138,15 @@ def javascript_binary_rejection(kwargs):
         return "javascript_binary sets entry_point from main; set main instead of entry_point."
     return None
 
+def _javascript_main(kind, name, main, srcs, srcs_only = False):
+    return dx_infer_main(kind, name, main, srcs, [c for ext in _JS_ENTRY_EXTS for c in dx_main_candidates(name, ext)], srcs_only = srcs_only)
+
 def javascript_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Minimal wrapper over js_binary. main is name.js, name.mjs or name.cjs, else the only src; srcs are added to data."""
     rejection = javascript_binary_rejection(kwargs)
     if rejection != None:
         fail(rejection)
-    candidates = [c for ext in _JS_ENTRY_EXTS for c in dx_main_candidates(name, ext)]
-    main = dx_infer_main("javascript_binary", name, main, srcs, candidates)
+    main = _javascript_main("javascript_binary", name, main, srcs)
     upstream_kwargs = dict(kwargs, entry_point = main)
     upstream_kwargs.pop("aspect_hints", None)
     if srcs:
@@ -178,22 +180,24 @@ def _source_label(src):
     return src if src.startswith(":") or src.startswith("//") or src.startswith("@") else ":" + src
 
 def javascript_bench(name, *, srcs, main = None, node_modules, data = None, args = None, tags = None, **kwargs):
-    """A javascript_test run by dx bench. `main`, the first of srcs by default, exports a tinybench Bench as its default export; its results land in dx-bench.json. `node_modules` must link tinybench."""
+    """A javascript_test run by dx bench. `main`, by default name.js, name.mjs or name.cjs in srcs, else the only src, exports a tinybench Bench as its default export; its results land in dx-bench.json. `node_modules` must link tinybench."""
+    main = _javascript_main("javascript_bench", name, main, srcs, srcs_only = True)
     javascript_test(
         name = name,
         srcs = srcs,
         runner = "node",
         main = javascript_driver(name, "bench", tags),
         data = list(data or []) + [node_modules],
-        args = ["$(rootpath %s)" % _source_label(main or srcs[0])] + list(args or []),
+        args = ["$(rootpath %s)" % _source_label(main)] + list(args or []),
         tags = merge_tags(tags, "dx-bench"),
         **with_default_size(kwargs),
     )
 
 def javascript_fuzz_test(name, *, srcs, main = None, node_modules, data = None, visibility = None, tags = None, **kwargs):
-    """A Jazzer.js fuzz target plus a `<name>_run` runner for `dx fuzz`. `main`, the first of srcs by default, exports `fuzz(data)`. `node_modules` must link @jazzer.js/core."""
+    """A Jazzer.js fuzz target plus a `<name>_run` runner for `dx fuzz`. `main`, by default name.js, name.mjs or name.cjs in srcs, else the only src, exports `fuzz(data)`. `node_modules` must link @jazzer.js/core."""
+    main = _javascript_main("javascript_fuzz_test", name, main, srcs, srcs_only = True)
     kwargs = dict(kwargs)
-    fixed_args = ["$(rootpath %s)" % _source_label(main or srcs[0])] + list(kwargs.pop("fixed_args", []))
+    fixed_args = ["$(rootpath %s)" % _source_label(main)] + list(kwargs.pop("fixed_args", []))
     dx_fuzz_test(
         name,
         javascript_library,

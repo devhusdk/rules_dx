@@ -4,6 +4,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common")
 load("@rules_rust_wasm_bindgen//:defs.bzl", "RustWasmBindgenInfo", _rust_wasm_bindgen = "rust_wasm_bindgen", _rust_wasm_bindgen_test = "rust_wasm_bindgen_test")
 load("//core:cells.bzl", "compat_cases")
+load("//core:entry.bzl", "dx_require_srcs")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings", "no_coverage_transition")
 load("//core:platform.bzl", "platforms_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_without_cpu_tags")
@@ -149,8 +150,7 @@ def rust_wasm_bindgen_binary(
         allow_unsafe_code = False,
         **kwargs):
     """A Rust binary built for the browser and bundled with wasm-bindgen; deps gets the wasm_bindgen crate unless a dep already brings one. allow_unsafe_code = True lets the crate use unsafe code."""
-    if srcs == None:
-        fail("rust_wasm_bindgen_binary //" + native.package_name() + ":" + name + " needs srcs")
+    dx_require_srcs("rust_wasm_bindgen_binary", name, srcs)
     kwargs = cross_lint_compile_only(rust_allow_unsafe_code("rust_wasm_bindgen_binary", name, kwargs, allow_unsafe_code))
     kwargs = rust_target_lint(name, kwargs)
     upstream = name + "_upstream"

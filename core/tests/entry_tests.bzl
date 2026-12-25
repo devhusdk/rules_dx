@@ -1,6 +1,6 @@
 """Shared main inference tests."""
 
-load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
+load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates", "dx_main_rejection", "dx_srcs_rejection")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
 
 visibility("private")
@@ -16,6 +16,12 @@ def _checks():
         expect_equal("inferred from the single src", dx_infer_main("k", "tool", None, ["other.dart"], candidates), "other.dart"),
         expect_equal("a file on disk outside srcs is found", dx_infer_main("k", "x", None, ["other.dart"], ["entry_tests.bzl"]), "entry_tests.bzl"),
         expect_equal("srcs_only skips a file on disk outside srcs", dx_infer_main("k", "x", None, ["other.dart"], ["entry_tests.bzl"], srcs_only = True), "other.dart"),
+        expect_equal("select srcs fall back to the file on disk", dx_infer_main("k", "x", None, select({"//conditions:default": ["other.dart"]}), ["entry_tests.bzl"]), "entry_tests.bzl"),
+        expect_equal("a missing main names the target and what to add", dx_main_rejection("k", "x/tool", candidates), "k //core/tests:x/tool has no main; add tool.dart or bin/tool.dart or set main."),
+        expect_equal("no srcs is rejected with the target", dx_srcs_rejection("k", "tool", None), "k //core/tests:tool needs srcs."),
+        expect_equal("empty srcs are rejected with the target", dx_srcs_rejection("k", "tool", []), "k //core/tests:tool needs srcs."),
+        expect_equal("srcs are accepted", dx_srcs_rejection("k", "tool", ["a.dart"]), None),
+        expect_equal("select srcs are accepted", dx_srcs_rejection("k", "tool", select({"//conditions:default": []})), None),
         expect_equal("main is owned first and once", dx_entry_quality_srcs("a.pl", ["b.pl", "a.pl"]), ["a.pl", "b.pl"]),
         expect_equal("main with a colon is owned once", dx_entry_quality_srcs(":a.pl", ["b.pl", "a.pl"]), [":a.pl", "b.pl"]),
         expect_equal("external main is skipped", dx_entry_quality_srcs("@gems//:rspec", ["a.rb"]), ["a.rb"]),

@@ -129,9 +129,10 @@ def zig_import_name(name, import_name):
     """Returns the module import name, defaulting to the public target name."""
     return import_name if import_name else name
 
-def zig_library(name, main, *, srcs = None, import_name = None, visibility = None, **kwargs):
-    """Minimal wrapper over zig_library; @import uses the public name."""
+def zig_library(name, *, srcs = None, main = None, import_name = None, visibility = None, **kwargs):
+    """Minimal wrapper over zig_library; @import uses the public name. main is name.zig, else the single src."""
     kwargs = dx_without_warnings_attr(kwargs)
+    main = dx_infer_main("zig_library", name, main, srcs, dx_main_candidates(name, ".zig"))
     dx_wrap(name, _zig_library, _zig_library_forward, srcs, visibility = visibility, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, import_name = zig_import_name(name, import_name), **kwargs)
 
 def _zigopts(kwargs):
@@ -205,7 +206,8 @@ def _zig_bench_binary(name, tags = None, **kwargs):
     )
 
 def zig_bench(name, *, srcs = None, main = None, visibility = None, tags = None, **kwargs):
-    """A ReleaseFast zig_binary plus a `<name>` runner that writes dx-bench.json for `dx bench`."""
+    """A ReleaseFast zig_binary plus a `<name>` runner that writes dx-bench.json for `dx bench`. main is name.zig, else the single src."""
+    main = dx_infer_main("zig_bench", name, main, srcs, dx_main_candidates(name, ".zig"))
     dx_bench_test(
         name,
         _zig_bench_binary,

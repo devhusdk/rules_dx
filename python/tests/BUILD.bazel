@@ -8,7 +8,7 @@ load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//python:defs.bzl", "python_test")
-load("//python/private:defs.bzl", "python_main", "python_main_rejection", "python_test_rejection")
+load("//python/private:defs.bzl", "python_main", "python_test_rejection")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -395,100 +395,33 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "main matches the wrapper name",
-            python_main(
-                "tool",
-                [
-                    "tool.py",
-                    "tool_util.py",
-                ],
-            ),
+            python_main("k", "pkg/tool", None, ["tool.py", "tool_util.py"]),
             "tool.py",
         ),
         expect_equal(
             "main keeps the label form",
-            python_main(
-                "tool",
-                [
-                    ":tool.py",
-                    "tool_util.py",
-                ],
-            ),
+            python_main("k", "pkg/tool", None, [":tool.py", "tool_util.py"]),
             ":tool.py",
         ),
         expect_equal(
             "main matches a nested src",
-            python_main(
-                "tool",
-                [
-                    "sub/tool.py",
-                    "tool_util.py",
-                ],
-            ),
+            python_main("k", "pkg/tool", None, ["sub/tool.py", "tool_util.py"]),
             "sub/tool.py",
         ),
         expect_equal(
-            "single src leaves main unset",
-            python_main(
-                "tool",
-                ["other.py"],
-            ),
-            None,
+            "main is the only src",
+            python_main("k", "pkg/tool", None, ["other.py"]),
+            "other.py",
         ),
         expect_equal(
-            "empty srcs leave main unset",
-            python_main("tool", []),
-            None,
+            "explicit main wins",
+            python_main("k", "pkg/tool", "a.py", ["tool.py", "a.py"]),
+            "a.py",
         ),
         expect_equal(
-            "none srcs leave main unset",
-            python_main("tool", None),
-            None,
-        ),
-        expect_equal(
-            "no main match is rejected",
-            python_main_rejection(
-                "tool",
-                [
-                    "a.py",
-                    "b.py",
-                ],
-            ),
-            "has multiple srcs (a.py, b.py) and none is tool.py; set main.",
-        ),
-        expect_equal(
-            "several main matches are rejected",
-            python_main_rejection(
-                "tool",
-                [
-                    "tool.py",
-                    "sub/tool.py",
-                ],
-            ),
-            "has multiple srcs matching tool.py: tool.py, sub/tool.py; set main.",
-        ),
-        expect_equal(
-            "one main match is clean",
-            python_main_rejection(
-                "tool",
-                [
-                    "tool.py",
-                    "tool_util.py",
-                ],
-            ),
-            None,
-        ),
-        expect_equal(
-            "single src is clean",
-            python_main_rejection(
-                "tool",
-                ["other.py"],
-            ),
-            None,
-        ),
-        expect_equal(
-            "none srcs are clean",
-            python_main_rejection("tool", None),
-            None,
+            "explicit main accepts select srcs",
+            python_main("k", "pkg/tool", "a.py", select({"//conditions:default": ["a.py"]})),
+            "a.py",
         ),
         expect_equal(
             "uv.lock sdist url and hash are read",

@@ -136,6 +136,10 @@ def flutter_android_app(name, application, app_id, platforms = ["android_arm64"]
     if not platforms or [label for label in android_platforms if label not in known]:
         _declare_invalid(name, "flutter_android_app: platforms {} must name one or more of {}".format(platforms, ", ".join(_ANDROID_PLATFORMS)), kwargs, visibility)
         return
+    manifest_values = kwargs.get("manifest_values")
+    if type(manifest_values) == "dict" and "applicationId" in manifest_values:
+        _declare_invalid(name, "flutter_android_app: set applicationId with app_id, not in manifest_values", kwargs, visibility)
+        return
     app_kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
     tags = app_kwargs.get("tags") or []
     _flutter_android_app(

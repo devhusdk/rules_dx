@@ -1,5 +1,6 @@
 """Elixir rules: applications, tests, benchmarks and escripts."""
 
+load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap_test")
@@ -143,8 +144,7 @@ def helper_first(srcs):
 
 def elixir_test(name, *, srcs = None, visibility = None, **kwargs):
     """Runs ExUnit test scripts against the apps in deps."""
-    if srcs == None:
-        fail("elixir_test //" + native.package_name() + ":" + name + " needs srcs")
+    dx_require_srcs("elixir_test", name, srcs)
     kwargs = elixir_kwargs(kwargs)
     upstream = dict(kwargs, elixir_opts = elixir_cover_opts(kwargs.get("elixir_opts")))
     apps = {"apps": kwargs["deps"]} if kwargs.get("deps") else None

@@ -245,6 +245,9 @@ def typescript_binary_forward_kwargs(data, kwargs):
         run_kwargs["data"] = list(data)
     return dx_binary_forward_kwargs(run_kwargs)
 
+def _typescript_main(kind, name, main, srcs):
+    return dx_infer_main(kind, name, main, srcs, [c for ext in _TS_ENTRY_EXTS for c in dx_main_candidates(name, ext)], srcs_only = True)
+
 def typescript_binary(name, *, srcs = None, main = None, deps = None, data = None, tsconfig = None, extends = None, transpiler = None, declaration = None, size = "small", visibility = None, **kwargs):
     """Minimal wrapper over js_binary for TypeScript sources: compiles srcs with a private ts_project and runs the compiled main. main is name.ts, name.mts or name.cts, else the only src. size is the size of the typecheck test."""
     kwargs = dx_without_warnings_attr(kwargs)
@@ -255,8 +258,7 @@ def typescript_binary(name, *, srcs = None, main = None, deps = None, data = Non
     rejection = typescript_srcs_rejection(srcs, "typescript_binary")
     if rejection != None:
         fail(rejection)
-    candidates = [c for ext in _TS_ENTRY_EXTS for c in dx_main_candidates(name, ext)]
-    entry = dx_infer_main("typescript_binary", name, main, srcs, candidates, srcs_only = True)
+    entry = _typescript_main("typescript_binary", name, main, srcs)
     rejection = typescript_binary_rejection(srcs, entry)
     if rejection != None:
         fail(rejection)
@@ -367,7 +369,7 @@ def _entry_path(rule, main):
     return typescript_compiled_path(native.package_name(), main)
 
 def typescript_bench(name, *, srcs, main = None, node_modules, data = None, args = None, tags = None, **kwargs):
-    """A typescript_test run by dx bench. `main`, the first of srcs by default, exports a tinybench Bench as its default export; its results land in dx-bench.json. `node_modules` must link tinybench."""
+    """A typescript_test run by dx bench. `main`, by default name.ts, name.mts or name.cts in srcs, else the only src, exports a tinybench Bench as its default export; its results land in dx-bench.json. `node_modules` must link tinybench."""
     kwargs["deps"] = list(kwargs.pop("deps", None) or []) + [node_modules + "/tinybench"]
     typescript_test(
         name = name,
@@ -375,15 +377,15 @@ def typescript_bench(name, *, srcs, main = None, node_modules, data = None, args
         runner = "node",
         main = javascript_driver(name, "bench", tags),
         data = list(data or []) + [node_modules],
-        args = [_entry_path("typescript_bench", main or srcs[0])] + list(args or []),
+        args = [_entry_path("typescript_bench", _typescript_main("typescript_bench", name, main, srcs))] + list(args or []),
         tags = merge_tags(tags, "dx-bench"),
         **with_default_size(kwargs),
     )
 
 def typescript_fuzz_test(name, *, srcs, main = None, node_modules, data = None, deps = None, visibility = None, tags = None, **kwargs):
-    """A Jazzer.js fuzz target plus a `<name>_run` runner for `dx fuzz`. `main`, the first of srcs by default, exports `fuzz(data)`. `node_modules` must link @jazzer.js/core."""
+    """A Jazzer.js fuzz target plus a `<name>_run` runner for `dx fuzz`. `main`, by default name.ts, name.mts or name.cts in srcs, else the only src, exports `fuzz(data)`. `node_modules` must link @jazzer.js/core."""
     kwargs = dict(kwargs)
-    fixed_args = [_entry_path("typescript_fuzz_test", main or srcs[0])] + list(kwargs.pop("fixed_args", []))
+    fixed_args = [_entry_path("typescript_fuzz_test", _typescript_main("typescript_fuzz_test", name, main, srcs))] + list(kwargs.pop("fixed_args", []))
     dx_fuzz_test(
         name,
         typescript_library,

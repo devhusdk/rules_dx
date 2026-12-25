@@ -1,6 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite")
 
 package(
     default_testonly = True,
@@ -65,11 +65,56 @@ ruby_test(
     deps = [":conformance"],
 )
 
+ruby_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["empty_spec.rb"],
+    args = ["$(rootpath empty_spec.rb)"],
+    main = "@gems//bin:rspec",
+    tags = ["manual"],
+    deps = ["@gems"],
+)
+
+ruby_test(
+    name = "empty_minitest_subject_test",
+    size = "small",
+    srcs = ["empty_minitest_test.rb"],
+    main = "empty_minitest_test.rb",
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "empty_minitest_test",
+    subject = ":empty_minitest_subject_test",
+    text = EMPTY_TEXT,
+)
+
+ruby_test(
+    name = "filtered_spec_test",
+    size = "small",
+    srcs = ["registered_spec.rb"],
+    args = [
+        "--tag",
+        "absent",
+        "$(rootpath registered_spec.rb)",
+    ],
+    main = "@gems//bin:rspec",
+    deps = ["@gems"],
+)
+
+ruby_test(
+    name = "skipped_minitest_test",
+    size = "small",
+    srcs = ["skipped_minitest_test.rb"],
+    main = "skipped_minitest_test.rb",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
     covered_source = "greet.rb",
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "{case}",

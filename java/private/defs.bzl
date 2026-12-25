@@ -5,7 +5,7 @@ load("//core:wrapper.bzl", "dx_language_spec", "dx_pick_kwargs", "dx_upstream_ta
 load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench")
-load(":kwargs.bzl", "java_android_kwargs", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class")
+load(":kwargs.bzl", "java_android_kwargs", "java_entry_error", "java_entry_kwargs", "java_javacopts_with_warnings_as_errors", "java_test_main_class", "junit_console_kwargs")
 
 visibility(["//java", "//kotlin/private", "//scala/private"])
 
@@ -76,7 +76,7 @@ def java_test(name, *, srcs = None, visibility = None, **kwargs):
         _java_forward_test,
         srcs,
         visibility = visibility,
-        upstream_kwargs = upstream_kwargs,
+        upstream_kwargs = junit_console_kwargs(upstream_kwargs),
         **dx_without_warnings_attr(kwargs),
     )
 

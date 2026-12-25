@@ -7,6 +7,7 @@ load("//java/private:defs.bzl", "java_deploy_jar_target", "java_jmh_test")
 load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
+load("//java/private:kwargs.bzl", "junit_console_kwargs")
 load(":validate.bzl", "scala_scalacopts_with_warnings_as_errors")
 
 visibility(["//scala"])
@@ -38,7 +39,7 @@ def scala_test(name, *, srcs = None, visibility = None, **kwargs):
         _scala_forward_test,
         srcs,
         visibility = visibility,
-        upstream_kwargs = scala_scalacopts_with_warnings_as_errors(kwargs),
+        upstream_kwargs = junit_console_kwargs(scala_scalacopts_with_warnings_as_errors(kwargs)),
         **dx_without_warnings_attr(kwargs),
     )
 

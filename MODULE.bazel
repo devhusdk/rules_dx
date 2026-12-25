@@ -1474,6 +1474,22 @@ dx_pins.archive(
     pins = "//java:pins.json",
 )
 dx_pins.archive(
+    name = "dx_junit_apiguardian_api",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
+    name = "dx_junit_platform_commons",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
+    name = "dx_junit_platform_engine",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
+    name = "dx_junit_platform_launcher",
+    pins = "//java:pins.json",
+)
+dx_pins.archive(
     name = "dx_thrift_commons_lang3",
     pins = "//java:pins.json",
 )
@@ -1528,6 +1544,7 @@ dx_pins.archive(
         "//patches/rules_dotnet:runfiles_dir_launcher.patch",
         "//patches/rules_dotnet:target_platform_rid.patch",
         "//patches/rules_dotnet:compile_args.patch",
+        "//patches/rules_dotnet:startup_hook.patch",
     ],
     pins = "//dotnet:pins.json",
     starlark = "BUILD.bazel",
@@ -1968,6 +1985,7 @@ dx_pins.archive(
         "//patches/rules_scala:toolchain_type_alias.patch",
         "//patches/rules_scala:windows_coverage_launcher.patch",
         "//patches/rules_scala:sorted_sdeps.patch",
+        "//patches/rules_scala:empty_test_fails.patch",
     ],
     pins = "//scala:pins.json",
     starlark = "BUILD",
@@ -2334,6 +2352,10 @@ use_repo(
     "dx_jmh_generator_bytecode",
     "dx_jmh_generator_reflection",
     "dx_jmh_jopt_simple",
+    "dx_junit_apiguardian_api",
+    "dx_junit_platform_commons",
+    "dx_junit_platform_engine",
+    "dx_junit_platform_launcher",
     "dx_ldoc",
     "dx_libfuzzer_dotnet",
     "dx_luacov",

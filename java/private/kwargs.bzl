@@ -3,7 +3,7 @@
 load("@rules_java//java/common/rules:java_helper.bzl", "helper")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_src_path", "dx_warnings_as_errors")
 
-visibility(["//java/tests", "//kotlin/private"])
+visibility(["//java/tests", "//kotlin/private", "//scala/private"])
 
 JAVA_ERROR_PRONE_CHECKS = [
     "EmptyCatch",
@@ -103,6 +103,12 @@ def java_entry_error(name, srcs, package, kwargs, attr):
         return None
     kind = "java_test" if attr == "test_class" else "java_binary"
     return "%s //%s:%s: cannot infer %s from srcs or package; set %s." % (kind, package, name, attr, attr)
+
+def junit_console_kwargs(kwargs):
+    """Returns the kwargs of a test on the JUnit console launcher with the listener that fails it when it contains no test."""
+    if kwargs.get("main_class") != "org.junit.platform.console.ConsoleLauncher":
+        return kwargs
+    return dx_append_flags(kwargs, "runtime_deps", [Label("//java/private/junit:empty_test_listener")])
 
 def java_test_main_class(name, srcs, package, kwargs, runner):
     """Returns the main class a java_test forwards."""

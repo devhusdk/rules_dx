@@ -127,6 +127,8 @@ DX_SUBCOMMANDS = {
 
 SUBCOMMAND_BINARIES = DX_SUBCOMMANDS | {"starlark_api": "@rules_dx//tools/docs/starlark:starlark_api"}
 
+SUBCOMMAND_TARGETS = ["{}={}".format(name, Label(binary).name) for name, binary in SUBCOMMAND_BINARIES.items()]
+
 SUBCOMMAND_PACKAGES = sorted({"//{}:__pkg__".format(Label(binary).package): None for binary in SUBCOMMAND_BINARIES.values()})
 
 DX_ARGV0_TOOLS = {

@@ -1,11 +1,3 @@
-use dx_subcommand::Subcommand;
-use std::process;
+use dx_subcommand::main;
 
-const SUBCOMMAND: Subcommand = Subcommand::new("hasher");
-
-fn main() {
-    process::exit(dx_subcommand::run_named(
-        SUBCOMMAND,
-        dx_deploy_tools::entry::hasher,
-    ));
-}
+main!(run_named, "hasher", dx_deploy_tools::entry::hasher);

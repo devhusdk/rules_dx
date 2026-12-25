@@ -1,11 +1,3 @@
-use dx_subcommand::Subcommand;
-use std::process;
+use dx_subcommand::main;
 
-const SUBCOMMAND: Subcommand = Subcommand::new("npm_packer");
-
-fn main() {
-    process::exit(dx_subcommand::run_named(
-        SUBCOMMAND,
-        dx_deploy_tools::npm_pack_main,
-    ));
-}
+main!(run_named, "npm_packer", dx_deploy_tools::npm_pack_main);

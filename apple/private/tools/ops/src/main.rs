@@ -1,8 +1,3 @@
-use dx_subcommand::Subcommand;
-use std::process;
+use dx_subcommand::main;
 
-const SUBCOMMAND: Subcommand = Subcommand::new("apple_ops");
-
-fn main() {
-    process::exit(dx_subcommand::run(SUBCOMMAND, dx_apple_ops::run));
-}
+main!(run, "apple_ops", dx_apple_ops::run);

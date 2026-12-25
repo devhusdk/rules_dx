@@ -1,11 +1,3 @@
-use dx_subcommand::Subcommand;
-use std::process;
+use dx_subcommand::main;
 
-const SUBCOMMAND: Subcommand = Subcommand::new("quality_plan");
-
-fn main() {
-    process::exit(dx_subcommand::run(
-        SUBCOMMAND,
-        quality_runner::split::plan_cli,
-    ));
-}
+main!(run, "quality_plan", quality_runner::split::plan_cli);

@@ -1,11 +1,7 @@
-use dx_subcommand::Subcommand;
-use std::process;
+use dx_subcommand::main;
 
-const SUBCOMMAND: Subcommand = Subcommand::new("apple_post_action");
-
-fn main() {
-    process::exit(dx_subcommand::run(
-        SUBCOMMAND,
-        collect_native::apple_post::run_process,
-    ));
-}
+main!(
+    run,
+    "apple_post_action",
+    collect_native::apple_post::run_process
+);

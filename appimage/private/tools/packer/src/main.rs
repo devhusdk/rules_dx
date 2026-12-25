@@ -1,8 +1,3 @@
-use dx_subcommand::Subcommand;
-use std::process;
+use dx_subcommand::main;
 
-const SUBCOMMAND: Subcommand = Subcommand::new("appimage_packer");
-
-fn main() {
-    process::exit(dx_subcommand::run(SUBCOMMAND, appimage_packer::run));
-}
+main!(run, "appimage_packer", appimage_packer::run);

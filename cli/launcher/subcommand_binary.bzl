@@ -37,7 +37,7 @@ _MAIN = """\
 use dx_subcommand::Subcommand;
 %{imports}use std::process;
 
-const SUBCOMMAND: Subcommand = Subcommand::new("%{subcommand}");
+const SUBCOMMAND: Subcommand = Subcommand::new("%{subcommand}", module_path!());
 
 fn main() {
 %{by_argv0}    process::exit(dx_subcommand::%{run}(SUBCOMMAND, %{entry}));

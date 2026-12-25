@@ -1,6 +1,17 @@
 use std::env;
 use std::ffi::OsString;
 
+#[macro_export]
+macro_rules! main {
+    ($run:ident, $name:literal, $entry:path) => {
+        const SUBCOMMAND: $crate::Subcommand = $crate::Subcommand::new($name, module_path!());
+
+        fn main() {
+            ::std::process::exit($crate::$run(SUBCOMMAND, $entry));
+        }
+    };
+}
+
 const USAGE_ERROR: i32 = 2;
 
 #[derive(Clone, Copy, Debug)]
@@ -8,10 +19,10 @@ pub struct Subcommand(&'static str);
 
 impl Subcommand {
     #[must_use]
-    pub const fn new(name: &'static str) -> Self {
+    pub const fn new(name: &'static str, target: &str) -> Self {
         assert!(
-            lists(env!("DX_SUBCOMMANDS").as_bytes(), name.as_bytes()),
-            "add the binary to DX_SUBCOMMANDS or SUBCOMMAND_BINARIES in //cli/prebuilt:tools.bzl, which //tools/testing/subcommands tests"
+            lists(env!("DX_SUBCOMMANDS"), name, target),
+            "list the target and its subcommand in DX_SUBCOMMANDS or SUBCOMMAND_BINARIES in //cli/prebuilt:tools.bzl, which //tools/testing/subcommands tests"
         );
         Self(name)
     }
@@ -30,14 +41,23 @@ const fn after<'text>(mut text: &'text [u8], mut word: &[u8]) -> Option<&'text [
     Some(text)
 }
 
-const fn lists(mut names: &[u8], name: &[u8]) -> bool {
+const fn is_pair(text: &[u8], name: &str, target: &str) -> bool {
+    if let Some([b'=', rest @ ..]) = after(text, name.as_bytes()) {
+        matches!(after(rest, target.as_bytes()), Some([] | [b' ', ..]))
+    } else {
+        false
+    }
+}
+
+const fn lists(pairs: &str, name: &str, target: &str) -> bool {
+    let mut pairs = pairs.as_bytes();
     let mut starts = true;
-    while let Some((byte, rest)) = names.split_first() {
-        if starts && matches!(after(names, name), Some([] | [b' ', ..])) {
+    while let Some((byte, rest)) = pairs.split_first() {
+        if starts && is_pair(pairs, name, target) {
             return true;
         }
         starts = *byte == b' ';
-        names = rest;
+        pairs = rest;
     }
     false
 }
@@ -117,21 +137,20 @@ mod tests {
     }
 
     #[test]
-    fn a_name_is_listed_only_as_a_whole_word() {
-        for (names, name, listed) in [
-            ("hasher release_tool", "hasher", true),
-            ("hasher release_tool", "release_tool", true),
-            ("hasher release_tool", "release", false),
-            ("hasher release_tool", "tool", false),
-            ("hasher release_tool", "release_tools", false),
-            ("hasher release_tool", "", false),
+    fn a_subcommand_is_listed_only_with_its_own_target() {
+        let pairs = "hasher=hasher release_tool=release_tool_subcommand";
+        for (name, target, listed) in [
+            ("hasher", "hasher", true),
+            ("release_tool", "release_tool_subcommand", true),
+            ("hasher", "copied_hasher", false),
+            ("hasher", "release_tool_subcommand", false),
+            ("release_tool", "release_tool", false),
+            ("release", "release_tool_subcommand", false),
+            ("tool", "release_tool_subcommand", false),
+            ("hasher", "", false),
             ("", "hasher", false),
         ] {
-            assert_eq!(
-                lists(names.as_bytes(), name.as_bytes()),
-                listed,
-                "{name:?} in {names:?}"
-            );
+            assert_eq!(lists(pairs, name, target), listed, "{name:?} in {target:?}");
         }
     }
 

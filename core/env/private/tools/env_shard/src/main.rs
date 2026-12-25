@@ -1,11 +1,3 @@
-use dx_subcommand::Subcommand;
-use std::process;
+use dx_subcommand::main;
 
-const SUBCOMMAND: Subcommand = Subcommand::new("env_shard_writer");
-
-fn main() {
-    process::exit(dx_subcommand::run_os(
-        SUBCOMMAND,
-        env_shard::writer::run_process,
-    ));
-}
+main!(run_os, "env_shard_writer", env_shard::writer::run_process);

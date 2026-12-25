@@ -1,8 +1,3 @@
-use dx_subcommand::Subcommand;
-use std::process;
+use dx_subcommand::main;
 
-const SUBCOMMAND: Subcommand = Subcommand::new("android_ops");
-
-fn main() {
-    process::exit(dx_subcommand::run(SUBCOMMAND, dx_android_ops::run));
-}
+main!(run, "android_ops", dx_android_ops::run);

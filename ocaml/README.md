@@ -234,9 +234,9 @@ ocaml_fuzz_test(
 - Put Crowbar flags, such as `-r 5000` or `-s <seed>`, in `args`.
 - The target is tagged `dx-fuzz` and takes the `ocaml_test` size and
   timeout.
-- `<name>_run` runs `-s <seed> -r 500` rounds with fresh seeds until `--time`
-  is up. A failing seed is written to `crash-<hash>` and replays with
-  `--repro`.
+- `<name>_run` runs rounds with fresh seeds until `--time` is up. It uses the
+  `-r` in `args`, by default 500, and ignores `-s`. A failing seed is written
+  to `crash-<hash>` and replays with `--repro`.
 - The opam hub builds crowbar, cmdliner and afl-persistent itself. An
   `opam.annotation` for one of them replaces the whole default, including
   `strip_prefix`.

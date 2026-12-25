@@ -78,7 +78,6 @@ js_library(
 typescript_library(
     name = "typed",
     srcs = ["typed.ts"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = "typed.tsconfig.json",
 )

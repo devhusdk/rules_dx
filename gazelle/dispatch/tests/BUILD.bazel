@@ -25,7 +25,7 @@ load("//rust:defs.bzl", "rust_bench", "rust_build_script", "rust_test")
 load("//scala:defs.bzl", "scala_test")
 load("//swift:defs.bzl", "swift_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//typescript:defs.bzl", "typescript_test")
+load("//typescript:defs.bzl", "typescript_binary", "typescript_library", "typescript_test")
 load("//zig:defs.bzl", "zig_test")
 load(":defs.bzl", "default_attrs")
 
@@ -40,6 +40,8 @@ default_attrs(
             "emit_warnings",
         ],
         "test": ["size"],
+        "typescript_binary": [],
+        "typescript_library": [],
     },
     rules = [
         (
@@ -106,11 +108,7 @@ default_attrs(
         (
             "javascript_test",
             javascript_test,
-            {
-                "main": "demo.test.js",
-                "runner": "node",
-                "srcs": ["demo.test.js"],
-            },
+            {"srcs": ["{name}.test.js"]},
         ),
         (
             "julia_test",
@@ -196,14 +194,19 @@ default_attrs(
             {"srcs": ["DemoTests.swift"]},
         ),
         (
+            "typescript_binary",
+            typescript_binary,
+            {"srcs": ["{name}.ts"]},
+        ),
+        (
+            "typescript_library",
+            typescript_library,
+            {"srcs": ["{name}.ts"]},
+        ),
+        (
             "typescript_test",
             typescript_test,
-            {
-                "main": "demo.test.ts",
-                "runner": "node",
-                "srcs": ["demo.test.ts"],
-                "tsconfig": {"compilerOptions": {}},
-            },
+            {"srcs": ["{name}.test.ts"]},
         ),
         (
             "zig_test",
@@ -212,6 +215,26 @@ default_attrs(
         ),
     ],
     visibility = ["//gazelle/dispatch:__pkg__"],
+    written = {
+        "javascript_test": {
+            "node_modules": "//:node_modules",
+            "package_json": "//:package_json",
+        },
+        "typescript_binary": {
+            "declaration": True,
+            "tsconfig": "//:tsconfig",
+        },
+        "typescript_library": {
+            "declaration": True,
+            "tsconfig": "//:tsconfig",
+        },
+        "typescript_test": {
+            "declaration": True,
+            "node_modules": "//:node_modules",
+            "package_json": "//:package_json",
+            "tsconfig": "//:tsconfig",
+        },
+    },
 )
 
 module_srcs(name = "module_srcs")

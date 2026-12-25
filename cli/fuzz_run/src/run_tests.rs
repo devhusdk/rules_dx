@@ -2,7 +2,7 @@ use super::run::*;
 use dx_testing::cli::strings;
 use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[test]
 fn options_default_to_sixty_seconds() {
@@ -36,6 +36,7 @@ fn libfuzzer_forks_when_jobs_are_given() {
     let args = fuzz_args(
         Engine::Libfuzzer,
         "",
+        &[],
         &options,
         Path::new("/o/corpus"),
         Path::new("/w/artifacts"),
@@ -43,10 +44,10 @@ fn libfuzzer_forks_when_jobs_are_given() {
     assert_eq!(
         args,
         strings(&[
+            "/o/corpus",
             "-max_total_time=60",
             "-artifact_prefix=/w/artifacts/",
             "-fork=3",
-            "/o/corpus",
         ])
     );
 }
@@ -57,6 +58,7 @@ fn go_fuzzes_the_named_target() {
     let args = fuzz_args(
         Engine::Go,
         "FuzzX",
+        &[],
         &options,
         Path::new("/o/corpus"),
         Path::new("/c"),
@@ -130,35 +132,164 @@ fn seeds_land_in_the_corpus_under_out_that_the_next_run_reuses() {
 #[test]
 fn repro_replays_the_file() {
     assert_eq!(
-        repro_args(Engine::Jazzer, "a.B", Path::new("/r")).expect("args"),
+        repro_args(Engine::Jazzer, "a.B", &[], Path::new("/r")).expect("args"),
         strings(&["--target_class=a.B", "/r"])
     );
     assert_eq!(
-        repro_args(Engine::Go, "FuzzX", Path::new("/r")).expect("args"),
+        repro_args(Engine::Go, "FuzzX", &[], Path::new("/r")).expect("args"),
         strings(&["-test.run=^FuzzX$"])
     );
 }
 
 #[test]
-fn crowbar_runs_five_hundred_cases_from_one_seed() {
-    assert_eq!(crowbar_args("42\n"), strings(&["-s", "42", "-r", "500"]));
-}
-
-#[test]
-fn crowbar_repro_reads_the_seed_file() {
+fn crowbar_repro_reads_the_seed_file_and_keeps_the_program_args() {
     let scratch = dx_test_scratch::tempdir("dx-crowbar-seed-");
     let file = scratch.path().join("seed");
-    fs::write(&file, "123").expect("write");
-    let args = repro_args(Engine::Crowbar, "", &file).expect("args");
-    assert_eq!(args, strings(&["-s", "123", "-r", "500"]));
+    fs::write(&file, "123\n").expect("write");
+    for (program, want) in [
+        (vec![], vec!["-s", "123", "-r", "500"]),
+        (vec!["-r", "200"], vec!["-s", "123", "-r", "200"]),
+        (vec!["-r200", "-v"], vec!["-s", "123", "-r", "200", "-v"]),
+        (vec!["--repeat", "7"], vec!["-s", "123", "-r", "7"]),
+        (vec!["--repeat=7"], vec!["-s", "123", "-r", "7"]),
+    ] {
+        assert_eq!(
+            repro_args(Engine::Crowbar, "", &strings(&program), &file),
+            Ok(strings(&want)),
+            "{program:?}"
+        );
+    }
 }
 
 #[test]
 fn crowbar_repro_fails_when_the_seed_file_is_unreadable() {
     let scratch = dx_test_scratch::tempdir("dx-crowbar-seed-");
     let missing = scratch.path().join("absent");
-    let error = repro_args(Engine::Crowbar, "", &missing).expect_err("unreadable seed");
-    assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+    let (code, message) =
+        repro_args(Engine::Crowbar, "", &[], &missing).expect_err("unreadable seed");
+    assert_eq!(code, 1i32);
+    assert!(
+        message.contains(&missing.display().to_string()),
+        "{message}"
+    );
+}
+
+#[test]
+fn crowbar_rejects_args_it_would_take_for_a_crash() {
+    for args in [
+        vec!["-s"],
+        vec!["--seed"],
+        vec!["-i"],
+        vec!["--infinite"],
+        vec!["input"],
+        vec!["-r"],
+        vec!["-r", "0"],
+        vec!["--repeat=x"],
+    ] {
+        let (code, message) = crowbar_program(&strings(&args)).expect_err("rejected");
+        assert_eq!(code, 2i32, "{args:?}");
+        assert!(message.contains(args[0]), "{message}");
+    }
+}
+
+#[test]
+fn program_args_are_split_from_the_runner_options() {
+    let args = strings(&[
+        "--program-args",
+        "--out",
+        "x",
+        "--end-program-args",
+        "--time",
+        "5",
+    ]);
+    assert_eq!(
+        split_program_args(&args),
+        Ok((
+            strings(&["--out", "x"]).as_slice(),
+            strings(&["--time", "5"]).as_slice()
+        ))
+    );
+    let plain = strings(&["--time", "5"]);
+    assert_eq!(split_program_args(&plain), Ok((&[][..], plain.as_slice())));
+    assert_eq!(
+        split_program_args(&strings(&["--program-args", "-v"])),
+        Err(USAGE.to_owned())
+    );
+}
+
+#[test]
+fn program_args_come_before_the_flags_of_the_runner_and_after_the_corpus() {
+    let options = parse_options(&strings(&["--runs", "10"])).expect("options");
+    let corpus = Path::new("/o/corpus");
+    let crashes = Path::new("/w");
+    assert_eq!(
+        fuzz_args(
+            Engine::Jazzer,
+            "a.B",
+            &strings(&["-max_len=9", "seeds"]),
+            &options,
+            corpus,
+            crashes
+        ),
+        strings(&[
+            "--target_class=a.B",
+            "/o/corpus",
+            "-max_len=9",
+            "seeds",
+            "-runs=10",
+            "-artifact_prefix=/w/"
+        ])
+    );
+    assert_eq!(
+        fuzz_args(
+            Engine::Go,
+            "FuzzX",
+            &strings(&["-test.v", "--", "-test.run=x"]),
+            &options,
+            corpus,
+            crashes
+        ),
+        strings(&[
+            "-test.v",
+            "-test.fuzz=^FuzzX$",
+            "-test.run=^$",
+            "-test.fuzztime=10x",
+            "-test.fuzzcachedir=/o/corpus",
+            "--",
+            "-test.run=x"
+        ])
+    );
+}
+
+#[test]
+fn a_repro_keeps_the_program_flags_but_not_its_corpus_directories() {
+    assert_eq!(
+        repro_args(
+            Engine::Libfuzzer,
+            "",
+            &strings(&["-max_len=9", "seeds"]),
+            Path::new("/r")
+        ),
+        Ok(strings(&["-max_len=9", "/r"]))
+    );
+    assert_eq!(
+        repro_args(Engine::Go, "FuzzX", &strings(&["-test.v"]), Path::new("/r")),
+        Ok(strings(&["-test.v", "-test.run=^FuzzX$"]))
+    );
+}
+
+#[test]
+fn a_file_argument_becomes_absolute() {
+    let resolve = |arg: &str| {
+        resolve_file_arg(arg, |value| {
+            (value == "a/x.dict").then(|| PathBuf::from("/r/a/x.dict"))
+        })
+    };
+    assert_eq!(resolve("a/x.dict"), "/r/a/x.dict");
+    assert_eq!(resolve("-dict=a/x.dict"), "-dict=/r/a/x.dict");
+    for kept in ["-max_len=9", "-test.v", "k=a/x.dict", "", "-dict="] {
+        assert_eq!(resolve(kept), kept);
+    }
 }
 
 #[test]
@@ -167,6 +298,7 @@ fn crowbar_takes_no_fuzz_flags_of_its_own() {
     let args = fuzz_args(
         Engine::Crowbar,
         "",
+        &[],
         &options,
         Path::new("/w"),
         Path::new("/c"),
@@ -210,32 +342,32 @@ fn libfuzzer_engines_run_a_fixed_count_from_a_fixed_seed() {
     let corpus = Path::new("/o/corpus");
     let artifacts = Path::new("/w/artifacts");
     assert_eq!(
-        fuzz_args(Engine::Libfuzzer, "", &options, corpus, artifacts),
+        fuzz_args(Engine::Libfuzzer, "", &[], &options, corpus, artifacts),
         strings(&[
+            "/o/corpus",
             "-runs=1000",
             "-seed=7",
-            "-artifact_prefix=/w/artifacts/",
-            "/o/corpus"
+            "-artifact_prefix=/w/artifacts/"
         ])
     );
     assert_eq!(
-        fuzz_args(Engine::Jazzer, "a.B", &options, corpus, artifacts),
+        fuzz_args(Engine::Jazzer, "a.B", &[], &options, corpus, artifacts),
         strings(&[
             "--target_class=a.B",
+            "/o/corpus",
             "-runs=1000",
             "-seed=7",
-            "-artifact_prefix=/w/artifacts/",
-            "/o/corpus"
+            "-artifact_prefix=/w/artifacts/"
         ])
     );
     assert_eq!(
-        fuzz_args(Engine::Dotnet, "/t.dll", &options, corpus, artifacts),
+        fuzz_args(Engine::Dotnet, "/t.dll", &[], &options, corpus, artifacts),
         strings(&[
             "--target_path=/t.dll",
+            "/o/corpus",
             "-runs=1000",
             "-seed=7",
-            "-artifact_prefix=/w/artifacts/",
-            "/o/corpus"
+            "-artifact_prefix=/w/artifacts/"
         ])
     );
 }
@@ -246,6 +378,7 @@ fn go_counts_iterations_when_runs_are_given() {
     let args = fuzz_args(
         Engine::Go,
         "FuzzX",
+        &[],
         &options,
         Path::new("/o/corpus"),
         Path::new("/c"),
@@ -287,8 +420,13 @@ fn go_rejects_a_seed_before_fuzzing() {
     assert!(!out.exists(), "{}", out.display());
 }
 
-fn crowbar_seeds(options: &Options, crash_at: i64) -> (Result<i32, Failure>, Vec<String>) {
+fn crowbar_seeds(
+    program: &[&str],
+    options: &Options,
+    crash_at: i64,
+) -> (Result<i32, Failure>, Vec<String>) {
     let scratch = dx_test_scratch::tempdir("dx-crowbar-rounds-");
+    let program = crowbar_program(&strings(program)).expect("program");
     let seeds = std::cell::RefCell::new(Vec::new());
     let spawn = |args: Vec<String>, _cwd: Option<&Path>| -> Result<i32, Failure> {
         let seed = args[1].clone();
@@ -296,7 +434,7 @@ fn crowbar_seeds(options: &Options, crash_at: i64) -> (Result<i32, Failure>, Vec
         seeds.borrow_mut().push(seed);
         Ok(status)
     };
-    let result = crowbar_rounds(&spawn, options, scratch.path());
+    let result = crowbar_rounds(&spawn, &program, options, scratch.path());
     if result == Ok(3) {
         let name = format!("{crash_at:016x}");
         assert_eq!(
@@ -311,8 +449,27 @@ fn crowbar_seeds(options: &Options, crash_at: i64) -> (Result<i32, Failure>, Vec
 fn crowbar_walks_the_seeds_from_the_given_one_for_the_given_runs() {
     let options = parse_options(&strings(&["--runs", "1001", "--seed", "40"])).expect("options");
     assert_eq!(
-        crowbar_seeds(&options, -1),
+        crowbar_seeds(&[], &options, -1),
         (Ok(0), strings(&["40", "41", "42"]))
     );
-    assert_eq!(crowbar_seeds(&options, 41), (Ok(3), strings(&["40", "41"])));
+    assert_eq!(
+        crowbar_seeds(&[], &options, 41),
+        (Ok(3), strings(&["40", "41"]))
+    );
+    assert_eq!(
+        crowbar_seeds(&["-r", "1001"], &options, -1),
+        (Ok(0), strings(&["40"]))
+    );
+    for seed in [
+        vec!["-s", "7"],
+        vec!["-s7"],
+        vec!["--seed", "7"],
+        vec!["--seed=7"],
+    ] {
+        assert_eq!(
+            crowbar_seeds(&seed, &options, 41),
+            (Ok(3), strings(&["40", "41"])),
+            "{seed:?}"
+        );
+    }
 }

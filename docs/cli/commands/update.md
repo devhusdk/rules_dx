@@ -74,7 +74,7 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 - When no set was updated, dx also puts `MODULE.bazel.lock` back. When `--prune`, `--add-missing` or the add of a named package fails, it puts every selected set back. Both print `dx: update_restored: <paths> (restored)` on stderr.
 - When the updated sets are fine but `MODULE.bazel.lock` cannot be refreshed, the run fails, restores that file and prints the `bazel mod deps` command to run after you fix the error.
 - If you stop dx during an update, it restores nothing. Review the changes with `git diff`.
-- A check with `--offline` runs without downloads for `cargo` and `uv` sets, for `npm` sets that use pnpm or npm, for `maven` sets that use `maven.install`, and for Flutter `pub` sets. A `composer` check and the check of an `npm` set that uses Yarn ignore the flag. The other sets fail with `offline_required`.
+- A check with `--offline` runs without downloads for `cargo`, `npm` and `uv` sets, for `maven` sets that use `maven.install`, and for Flutter `pub` sets. A `composer` check ignores the flag. The other sets fail with `offline_required`.
 - For every set, `--apply --offline` fails with `offline_required`, unless [Dependency Sets](dependency-sets.md) says otherwise.
 
 ### Prune and add missing

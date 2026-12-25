@@ -25,7 +25,7 @@ def beam_app_forward_kwargs(testonly, nifs, tags, kwargs):
     return dx_pick_kwargs(
         {"nifs": nifs or None, "tags": tags, "testonly": testonly or None},
         ("nifs", "tags", "testonly"),
-    ) | dx_platform_kwargs(kwargs)
+    ) | dx_pick_kwargs(kwargs, ("deprecation",)) | dx_platform_kwargs(kwargs)
 
 def erlang_kwargs(kwargs):
     """Returns kwargs with the Erlang platform guard appended."""

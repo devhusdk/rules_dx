@@ -19,7 +19,6 @@ def _split(tags, kwargs):
     compatible = library.pop("target_compatible_with", None)
     if compatible != None:
         inner["target_compatible_with"] = compatible
-        run["target_compatible_with"] = compatible
     return library | dict(inner, tags = tags), run, inner
 
 def jmh_bench(name, library, test, srcs, deps, tags, kwargs):

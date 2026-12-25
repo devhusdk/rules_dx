@@ -1,8 +1,6 @@
-use super::backends::{NpmBackend, npm_backend};
+use super::PNPM_WORKSPACE;
 use super::file_checks::{in_dir, parent_dirs, read_failed};
 use super::types::{DependencySetsError, ResolvedSet};
-use super::{NPM_LOCK, PNPM_WORKSPACE, YARN_LOCK};
-use crate::lock_hubs::lock_of;
 use crate::module_pin::listed_text;
 use dx_ecosystems::Ecosystem;
 use std::path::Path;
@@ -11,27 +9,13 @@ pub(super) fn check_npm_layout(
     workspace: &Path,
     set: &ResolvedSet,
 ) -> Result<(), DependencySetsError> {
-    let lock = in_dir(&set.dir, lock_of("npm")?);
-    let unsupported = |detail: String| DependencySetsError::UnsupportedNpmLayout {
-        detail,
-        dir: set.dir.clone(),
-        name: set.name.clone(),
-    };
-    let backend = npm_backend(set)?.ok_or_else(|| {
-        unsupported(format!(
-            "locks must include {lock}, {}, or {}",
-            in_dir(&set.dir, YARN_LOCK),
-            in_dir(&set.dir, NPM_LOCK)
-        ))
-    })?;
-    if backend != NpmBackend::Pnpm {
-        return Ok(());
-    }
     match nearest_parent_pnpm_workspace(workspace, set)? {
         None | Some((_, true)) => Ok(()),
-        Some((config, false)) => Err(unsupported(format!(
-            "{config} makes pnpm write the parent workspace lock"
-        ))),
+        Some((config, false)) => Err(DependencySetsError::UnsupportedNpmLayout {
+            detail: format!("{config} makes pnpm write the parent workspace lock"),
+            dir: set.dir.clone(),
+            name: set.name.clone(),
+        }),
     }
 }
 
@@ -58,7 +42,6 @@ pub fn npm_ignore_workspace(
     set: &ResolvedSet,
 ) -> Result<bool, DependencySetsError> {
     Ok(set.ecosystem == Ecosystem::Npm
-        && npm_backend(set)? == Some(NpmBackend::Pnpm)
         && nearest_parent_pnpm_workspace(workspace, set)?.is_some_and(|(_, root_only)| root_only))
 }
 

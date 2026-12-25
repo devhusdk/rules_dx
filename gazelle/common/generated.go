@@ -221,10 +221,21 @@ var writtenAttrs = map[string]attrCheck{
 	}, "dx_tool_config")),
 }
 
-var omittedDefaults = []string{"crate_features", "emit_warnings", "size"}
+var typescriptKinds = []string{"typescript_library", "typescript_binary", "typescript_test"}
+
+var omittedDefaults = map[string]attrCheck{
+	"crate_features": writtenAttrs["crate_features"],
+	"declaration":    ofKinds(writtenAttrs["declaration"], typescriptKinds...),
+	"emit_warnings":  writtenAttrs["emit_warnings"],
+	"node_modules":   ofKinds(writtenAttrs["node_modules"], "javascript_test", "typescript_test"),
+	"package_json":   ofKinds(writtenAttrs["package_json"], "javascript_test", "typescript_test"),
+	"size":           writtenAttrs["size"],
+	"tsconfig":       ofKinds(onlyValue(RootTSConfig), typescriptKinds...),
+}
 
 func OmittedDefault(r *rule.Rule, attr string) bool {
-	return slices.Contains(omittedDefaults, attr) && !KeptAttr(r, attr) && writtenAttrs[attr](language.GenerateArgs{}, r, r.Attr(attr))
+	isDefault := omittedDefaults[attr]
+	return isDefault != nil && !KeptAttr(r, attr) && isDefault(language.GenerateArgs{}, r, r.Attr(attr))
 }
 
 func (e *Entries) editedAttrs(r *rule.Rule, generated func(attr string, value build.Expr) bool) bool {

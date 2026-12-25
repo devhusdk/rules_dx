@@ -149,10 +149,10 @@ fn parse_pins(text: &str) -> Result<PinFile, String> {
         .map(|(tool, entry)| {
             let release = entry.get("release").and_then(Value::as_str);
             let sha256 = entry.get("sha256").and_then(Value::as_object);
-            let key = entry.get("key").map(Value::as_str);
+            let key = entry.get("inputs_sha256").map(Value::as_str);
             let (Some(release), Some(sha256), None | Some(Some(_))) = (release, sha256, key) else {
                 return Err(bad(&format!(
-                    "{tool} takes a release, a sha256 object and an optional key string"
+                    "{tool} takes a release, a sha256 object and an optional inputs_sha256 string"
                 )));
             };
             let sha256 = sha256
@@ -188,7 +188,7 @@ fn render_pins(pins: &PinFile) -> String {
                 .collect();
             let mut entry = Map::new();
             if let Some(key) = &pin.key {
-                drop(entry.insert("key".to_owned(), Value::from(key.as_str())));
+                drop(entry.insert("inputs_sha256".to_owned(), Value::from(key.as_str())));
             }
             drop(entry.insert("release".to_owned(), Value::from(pin.release.as_str())));
             drop(entry.insert("sha256".to_owned(), Value::Object(sha256)));

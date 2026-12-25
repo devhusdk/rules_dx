@@ -10,7 +10,6 @@ package(
 javascript_bench(
     name = "sum_bench",
     srcs = ["sum_bench.mjs"],
-    node_modules = "//:node_modules",
 )
 
 real_source_target(

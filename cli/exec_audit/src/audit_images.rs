@@ -225,30 +225,43 @@ impl<'trivy> Scanner<'trivy> {
             .map(str::trim)
             .find(|line| !line.is_empty())
             .ok_or_else(|| DxError::failure("the image output group is empty"))?;
-        let image_path = self.root.join(image);
-        let report = inputs.temp_dir.join(format!(
-            "audit-trivy-{}-{}-{}.json",
+        let built = self.root.join(image);
+        let name = format!(
+            "audit-trivy-{}-{}-{}",
             inputs.pid,
             inputs.nonce,
             config.replace(['/', ':', '@'], "_")
-        ));
+        );
+        let report = inputs.temp_dir.join(format!("{name}.json"));
+        let layout = inputs.temp_dir.join(name);
+        if !built.is_dir() {
+            return self.scan_input(inputs, &built, &report);
+        }
+        let findings = dx_tool_sys::tree::copy(&built, &layout)
+            .map_err(|error| DxError::from_io(format!("image layout: {error}"), &error))
+            .and_then(|()| self.scan_input(inputs, &layout, &report));
+        dx_atomic_fs::discard_dir(&layout);
+        findings
+    }
+
+    fn scan_input(
+        &self,
+        inputs: &ImagesInputs<'_>,
+        image: &Path,
+        report: &Path,
+    ) -> Result<Vec<ImageFinding>, DxError> {
         let mut argv = vec![self.trivy.to_string_lossy().into_owned()];
         argv.extend(
-            trivy_args(
-                &image_path,
-                &self.severities,
-                self.cache.as_deref(),
-                Some(&report),
-            )
-            .iter()
-            .map(|arg| arg.to_string_lossy().into_owned()),
+            trivy_args(image, &self.severities, self.cache.as_deref(), Some(report))
+                .iter()
+                .map(|arg| arg.to_string_lossy().into_owned()),
         );
         let status = inputs
             .runner
             .run_hermetic(&argv, inputs.workspace, &[])
             .map_err(|error| DxError::infra(format!("cannot run trivy: {error}")))?;
-        let text = fs::read_to_string(&report);
-        dx_atomic_fs::discard_file(&report);
+        let text = fs::read_to_string(report);
+        dx_atomic_fs::discard_file(report);
         if status.code != Some(0i32) {
             return Err(DxError::failure(format!(
                 "trivy exited with {:?}",

@@ -6,7 +6,7 @@ load(":pin.bzl", "pinned_file", "prebuilt_pin_test")
 visibility("private")
 
 _PREBUILT = {
-    "archive": {"key": "k", "release": "archive-1", "sha256": {"linux_x86_64": "a"}},
+    "archive": {"inputs_sha256": "k", "release": "archive-1", "sha256": {"linux_x86_64": "a"}},
     "tool": {"release": "tool-1", "sha256": {"linux_x86_64": "b"}},
 }
 

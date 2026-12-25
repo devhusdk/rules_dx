@@ -583,7 +583,7 @@ def qt_rust_cc_library(
     qt = qt or QT_REPOSITORY
     _gate(kwargs)
     testonly = kwargs.get("testonly", None)
-    shared = dx_pick_kwargs(kwargs, ("testonly", "target_compatible_with"))
+    shared = dx_pick_kwargs(kwargs, ("deprecation", "testonly", "target_compatible_with"))
     _qt_rust_bridge(
         name = name + "_bridge",
         bridges = bridges,

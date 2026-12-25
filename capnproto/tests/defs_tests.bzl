@@ -46,31 +46,44 @@ def _cxx_standard_impl(ctx):
     compiles = [action.argv for action in analysistest.target_under_test(env).actions if action.mnemonic == "CppCompile"]
     asserts.true(env, len(compiles) > 0, "no CppCompile action")
     for argv in compiles:
-        asserts.equals(env, ctx.attr.standard, [arg for arg in argv if arg.startswith(("/std:", "-std="))][-1])
+        standard = [arg for arg in argv if arg.startswith(("/std:", "-std="))][-1]
+        asserts.true(env, standard in ctx.attr.standards, "%s is not one of %s" % (standard, ctx.attr.standards))
     return analysistest.end(env)
 
-def _cxx_standard_rule(toolchain, aspects = []):
+def _cxx_standard_rule(config_settings, aspects = []):
     return platform_analysistest(
         _cxx_standard_impl,
-        attrs = {"standard": attr.string(mandatory = True)},
-        config_settings = {
-            "//command_line_option:extra_toolchains": [str(Label("//cc/tests/fixtures/external_toolchain:" + toolchain))],
-            "//command_line_option:platforms": str(Label("//tools/platforms:windows_x86_64")),
-        },
+        attrs = {"standards": attr.string_list(mandatory = True)},
+        config_settings = config_settings,
         extra_target_under_test_aspects = aspects,
     )
 
-_clang_cl_schema_test = _cxx_standard_rule("clang_cl_toolchain", [capnproto_cc_aspect])
-_msvc_cl_schema_test = _cxx_standard_rule("msvc_cl_toolchain", [capnproto_cc_aspect])
-_gnu_schema_test = _cxx_standard_rule("generated_tool_toolchain", [capnproto_cc_aspect])
-_clang_cl_tool_test = _cxx_standard_rule("clang_cl_toolchain")
-_msvc_cl_tool_test = _cxx_standard_rule("msvc_cl_toolchain")
-_gnu_tool_test = _cxx_standard_rule("generated_tool_toolchain")
+def _user_standard(toolchain, standard):
+    return {
+        "//command_line_option:cxxopt": [standard],
+        "//command_line_option:extra_toolchains": [str(Label("//cc/tests/fixtures/external_toolchain:" + toolchain))],
+        "//command_line_option:platforms": str(Label("//tools/platforms:windows_x86_64")),
+    }
+
+_NO_USER_STANDARD = {"//command_line_option:cxxopt": []}
+_CLANG_CL_USER_STANDARD = _user_standard("clang_cl_toolchain", "/std:c++20")
+_GNU_USER_STANDARD = _user_standard("generated_tool_toolchain", "-std=c++20")
+_MSVC_CL_USER_STANDARD = _user_standard("msvc_cl_toolchain", "/std:c++20")
+
+_default_schema_test = _cxx_standard_rule(_NO_USER_STANDARD, [capnproto_cc_aspect])
+_clang_cl_schema_test = _cxx_standard_rule(_CLANG_CL_USER_STANDARD, [capnproto_cc_aspect])
+_gnu_schema_test = _cxx_standard_rule(_GNU_USER_STANDARD, [capnproto_cc_aspect])
+_msvc_cl_schema_test = _cxx_standard_rule(_MSVC_CL_USER_STANDARD, [capnproto_cc_aspect])
+_default_tool_test = _cxx_standard_rule(_NO_USER_STANDARD)
+_clang_cl_tool_test = _cxx_standard_rule(_CLANG_CL_USER_STANDARD)
+_gnu_tool_test = _cxx_standard_rule(_GNU_USER_STANDARD)
+_msvc_cl_tool_test = _cxx_standard_rule(_MSVC_CL_USER_STANDARD)
 
 _CXX_STANDARD_TESTS = {
-    "clang_cl": (_clang_cl_schema_test, _clang_cl_tool_test, "/std:c++17"),
-    "gnu": (_gnu_schema_test, _gnu_tool_test, "-std=c++17"),
-    "msvc_cl": (_msvc_cl_schema_test, _msvc_cl_tool_test, "/std:c++17"),
+    "clang_cl": (_clang_cl_schema_test, _clang_cl_tool_test, ["/std:c++20"]),
+    "default": (_default_schema_test, _default_tool_test, ["/std:c++17", "-std=c++17"]),
+    "gnu": (_gnu_schema_test, _gnu_tool_test, ["-std=c++20"]),
+    "msvc_cl": (_msvc_cl_schema_test, _msvc_cl_tool_test, ["/std:c++20"]),
 }
 
 _java_path_mapping_test = path_mapped_actions_rule(aspects = [capnproto_java_aspect])
@@ -95,9 +108,9 @@ def capnp_library_tests(name):
     failure_test(name = name + "_digit_module_test", size = "small", target = ":" + name + "_digit_rs_generated", expected_failure_substring = "generates module 2fa_capnp, which is not a Rust identifier")
     _cc_path_mapping_test(name = name + "_cc_path_mapping_test", target_under_test = ":" + name + "_top", mnemonics = ["CapnpCpp"], size = "small")
     standard_tests = []
-    for compiler, (schema_test, tool_test, standard) in _CXX_STANDARD_TESTS.items():
-        schema_test(name = name + "_" + compiler + "_schema_standard_test", size = "small", standard = standard, target_under_test = ":" + name + "_top")
-        tool_test(name = name + "_" + compiler + "_tool_standard_test", size = "small", standard = standard, target_under_test = "@dx_capnproto_java//:capnpc-java")
+    for compiler, (schema_test, tool_test, standards) in _CXX_STANDARD_TESTS.items():
+        schema_test(name = name + "_" + compiler + "_schema_standard_test", size = "small", standards = standards, target_under_test = ":" + name + "_top")
+        tool_test(name = name + "_" + compiler + "_tool_standard_test", size = "small", standards = standards, target_under_test = "@dx_capnproto_java//:capnpc-java")
         standard_tests += [":" + name + "_" + compiler + "_schema_standard_test", ":" + name + "_" + compiler + "_tool_standard_test"]
     _java_path_mapping_test(name = name + "_java_path_mapping_test", target_under_test = ":" + name + "_top", mnemonics = ["CapnpJava", "CapnpJavaSrcjar"], size = "small")
     path_mapped_actions_test(name = name + "_rs_path_mapping_test", target_under_test = ":" + name + "_dashed_rs_generated", mnemonics = ["CapnpRust"], size = "small")

@@ -185,7 +185,7 @@ func TestWantsUnitTestKinds(t *testing.T) {
 		{"example test=false", cargoTarget{kind: exampleKind}, tested, false},
 	}
 	for _, tc := range cases {
-		if got := wantsUnitTest(language.GenerateArgs{}, tc.target, "src/lib.rs", tc.tree); got != tc.want {
+		if got := wantsUnitTest(language.GenerateArgs{}, tc.target, rule.NewRule(dxKindFor(tc.target), "a"), tc.tree); got != tc.want {
 			t.Errorf("%s: wantsUnitTest = %v, want %v", tc.name, got, tc.want)
 		}
 	}

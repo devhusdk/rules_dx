@@ -1031,6 +1031,7 @@ func TestTestsOfCrate(t *testing.T) {
 			if integration := mayHoldTests(tree); integration != c.integration {
 				t.Errorf("integration = %v, want %v", integration, c.integration)
 			}
+			crate := crateRule(libraryKind, "a", "a", "src/lib.rs", tree, "", false)
 			const lib = `rust_library(name = "a", srcs = ["src/lib.rs"], crate_root = "src/lib.rs")` + "\n"
 			for build, want := range map[string]bool{
 				"": c.unit,
@@ -1043,7 +1044,7 @@ func TestTestsOfCrate(t *testing.T) {
 					t.Fatal(loadErr)
 				}
 				args := language.GenerateArgs{Config: config.New(), File: file}
-				if got := needsUnitTest(args, "src/lib.rs", tree); got != want {
+				if got := needsUnitTest(args, crate, tree); got != want {
 					t.Errorf("unit test = %v, want %v, with BUILD file %q", got, want, build)
 				}
 			}

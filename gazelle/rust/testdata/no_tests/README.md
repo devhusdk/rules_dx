@@ -7,4 +7,5 @@ Verifies that a crate gets a `rust_test` only when something in it may be a test
 - `macros`: a macro in the `#[cfg(test)]` module may write tests, so the crate keeps its `rust_test`.
 - `item_macro_kept`: a macro outside test scope may write tests, so the `rust_test` that is there stays.
 - `item_macro_globbed`: the same when the library takes its sources from a `glob` without a `crate_root`. The binary next to it gets no `rust_test`.
+- `item_macro_computed`: the same when the library takes its sources from a constant.
 - `item_macro_new`: the same crate without a `rust_test` gets none, because most such macros and derives write no tests.

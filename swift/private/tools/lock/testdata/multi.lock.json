@@ -8,7 +8,7 @@
     {
       "archives": [
         {
-          "sha256": "6244f8599175d298de602bc77746b05004ddd0e0198f380aa83e364770b1f87d",
+          "sha256": "31908127e1423d3de1f214f30aa2950f2d4f78714b16dc0e5c29ee0669b022c9",
           "strip_prefix": "multi-1111111111111111111111111111111111111111",
           "urls": [
             "https://github.com/example/multi/archive/1111111111111111111111111111111111111111.tar.gz"
@@ -25,6 +25,8 @@
         },
         "swift_targets": {
           "CCore": {
+            "c_standard": "gnu11",
+            "cxx_standard": "c++20",
             "deps": [],
             "header_paths": [
               "Sources/CCore/private"
@@ -39,6 +41,11 @@
             ]
           },
           "Extra": {
+            "copts": [
+              "-cxx-interoperability-mode=default",
+              "-Xcc",
+              "-std=c++20"
+            ],
             "deps": [],
             "language_mode": "6",
             "module": "Extra",

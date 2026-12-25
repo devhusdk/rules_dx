@@ -59,6 +59,8 @@ _C_PACKAGE = {
         "swift_products": {"Multi": ["Wrap", "Extra"]},
         "swift_targets": {
             "CCore": {
+                "c_standard": "gnu18",
+                "cxx_standard": "c++11",
                 "deps": [],
                 "header_paths": ["Sources/CCore/private"],
                 "include": "Sources/CCore/include",
@@ -87,6 +89,8 @@ _C_PACKAGE = {
     "version": "1.0.0",
 }
 
+_CLANG_CL = str(Label("@rules_cc//cc/compiler:clang-cl"))
+_MSVC_CL = str(Label("@rules_cc//cc/compiler:msvc-cl"))
 _LINUX_DEBUG = str(Label("//swift/private/platforms:linux_debug"))
 _WINDOWS_DEBUG = str(Label("//swift/private/platforms:windows_debug"))
 
@@ -165,6 +169,20 @@ def _checks():
                 aspect_hints = [":CCore_hint"],
                 warnings_as_errors = False,
             ),
+        ),
+        expect_equal(
+            "a C target compiles with the language standards of its package",
+            _attrs(c_targets["CCore"], ["conlyopts", "cxxopts"]),
+            struct(
+                kind = "cc_library",
+                conlyopts = _call("select", {_CLANG_CL: ["/clang:-std=gnu18"], _MSVC_CL: ["/std:c17"], "//conditions:default": ["-std=gnu18"]}),
+                cxxopts = _call("select", {_CLANG_CL: ["/clang:-std=c++11"], _MSVC_CL: [], "//conditions:default": ["-std=c++11"]}),
+            ),
+        ),
+        expect_equal(
+            "a C target of a package with no language standard has the default of the compiler",
+            _attrs(variants["CLib"], ["conlyopts", "cxxopts"]),
+            struct(kind = "cc_library", conlyopts = [], cxxopts = []),
         ),
         expect_equal("the interop hint names the C module", _attrs(c_targets["CCore_hint"], ["module_name"]), struct(kind = "swift_interop_hint", module_name = "CCore")),
         expect_equal(

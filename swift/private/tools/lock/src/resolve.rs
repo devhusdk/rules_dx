@@ -545,7 +545,7 @@ impl Settings {
         }
     }
 
-    fn fields(mut self, path: &str) -> Map<String, Value> {
+    fn fields(mut self, path: &str, cxx_standard: Option<&str>) -> Map<String, Value> {
         for list in [
             &mut self.defines,
             &mut self.upcoming_features,
@@ -562,6 +562,9 @@ impl Settings {
         let mut copts = Vec::new();
         if self.cxx_interoperability {
             copts.push("-cxx-interoperability-mode=default".to_owned());
+            if let Some(standard) = cxx_standard {
+                copts.extend(["-Xcc".to_owned(), format!("-std={standard}")]);
+            }
         }
         if let Some(isolation) = self.default_isolation {
             copts.extend(["-default-isolation".to_owned(), isolation]);
@@ -595,6 +598,8 @@ pub fn target_settings(
     targets: &BTreeMap<String, Value>,
     traits: &BTreeSet<String>,
 ) -> Result<BTreeMap<String, Map<String, Value>>, String> {
+    let c_standard = dumped["cLanguageStandard"].as_str();
+    let cxx_standard = dumped["cxxLanguageStandard"].as_str();
     let mut all = BTreeMap::new();
     for target in elements(dumped.get("targets")) {
         let name = target["name"].as_str().ok_or("a target has no name")?;
@@ -637,7 +642,10 @@ pub fn target_settings(
                         found.language_mode = Some(package_language_mode(dumped)?);
                     }
                 }
-                variants.extend([(format!("{platform}_{configuration}"), found.fields(path))]);
+                variants.extend([(
+                    format!("{platform}_{configuration}"),
+                    found.fields(path, cxx_standard),
+                )]);
             }
         }
         let mut distinct: Vec<_> = variants.values().collect();
@@ -652,6 +660,9 @@ pub fn target_settings(
                 ("include".to_owned(), json!(format!("{path}/{include}"))),
                 ("kind".to_owned(), json!("clang")),
             ]);
+            for (key, standard) in [("c_standard", c_standard), ("cxx_standard", cxx_standard)] {
+                fields.extend(standard.map(|standard| (key.to_owned(), json!(standard))));
+            }
         }
         all.extend([(name.to_owned(), fields)]);
     }

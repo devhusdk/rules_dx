@@ -12,6 +12,24 @@ _PLATFORMS = str(Label("//swift/private/platforms:BUILD.bazel")).removesuffix("B
 
 _SWIFT_SETTINGS = ["copts", "defines", "experimental_features", "language_mode", "linkopts", "upcoming_features", "variants"]
 
+_CLANG_CL = str(Label("@rules_cc//cc/compiler:clang-cl"))
+_MSVC_CL = str(Label("@rules_cc//cc/compiler:msvc-cl"))
+
+_CL_STANDARDS = {
+    "c++14": "c++14",
+    "c++17": "c++17",
+    "c++1z": "c++17",
+    "c++20": "c++20",
+    "c++2b": "c++latest",
+    "c11": "c11",
+    "c17": "c17",
+    "c18": "c17",
+    "c2x": "clatest",
+    "iso9899:2011": "c11",
+    "iso9899:2017": "c17",
+    "iso9899:2018": "c17",
+}
+
 _HEADER_EXTENSIONS = [".h", ".hh", ".hpp", ".hxx", ".inc"]
 
 def _per_variant(target, value):
@@ -22,6 +40,21 @@ def _per_variant(target, value):
     return "select({%s})" % ", ".join([
         '"%s%s": %s' % (_PLATFORMS, variant, list_literal(value(settings)))
         for variant, settings in variants.items()
+    ])
+
+def _standard_flags(target, key):
+    """Returns the literal of the flags for a language standard that the package declares: SwiftPM has clang's names, and cl gets its own name, or none for a standard older than its oldest."""
+    standard = target.get(key)
+    if not standard:
+        return "[]"
+    cl = _CL_STANDARDS.get(standard.replace("gnu", "c"))
+    return "select({%s})" % ", ".join([
+        '"%s": %s' % (condition, list_literal(flags))
+        for condition, flags in [
+            (_CLANG_CL, ["/clang:-std=" + standard]),
+            (_MSVC_CL, ["/std:" + cl] if cl else []),
+            ("//conditions:default", ["-std=" + standard]),
+        ]
     ])
 
 def _header_paths(target):
@@ -72,6 +105,8 @@ def build_file(package):
                 "    srcs = %s + glob([%s])," % (list_literal(target["srcs"]), ", ".join(private)),
                 "    hdrs = glob([%s])," % ", ".join(['"%s/**/*%s"' % (include, ext) for ext in _HEADER_EXTENSIONS]),
                 "    defines = %s," % _per_variant(target, lambda settings: settings.get("defines", [])),
+                "    conlyopts = %s," % _standard_flags(target, "c_standard"),
+                "    cxxopts = %s," % _standard_flags(target, "cxx_standard"),
                 "    includes = %s," % _per_variant(target, lambda settings: [include] + settings.get("header_paths", [])),
                 "    linkopts = %s," % _per_variant(target, lambda settings: settings.get("linkopts", [])),
                 "    deps = %s," % list_literal(deps),

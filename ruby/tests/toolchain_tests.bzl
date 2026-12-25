@@ -257,6 +257,10 @@ def _gem_compiler_impl(ctx):
         settings = [file.path for file in action.inputs.to_list() if file.basename == "cc_install.txt"]
         asserts.equals(env, 1, len(settings))
         asserts.equals(env, [], [path for path in settings if path.startswith(analysistest.target_bin_dir_path(env) + "/")], "the gems compile for the target platform, not for the platform of the Ruby that loads them")
+    script = single_action(env, "TemplateExpand")
+    if script:
+        command = script.substitutions["{binstubs_cmd}"]
+        asserts.true(env, "/check_platform.rb \"$bundle_dir\" " in command and " \"riscv64 Linux\" && " in command, "the install for riscv64 does not check for extensions of another platform: " + command)
     return analysistest.end(env)
 
 _gem_compiler_test = platform_analysistest(
@@ -268,7 +272,7 @@ _gem_compiler_test = platform_analysistest(
 )
 
 def ruby_gem_compiler_tests(name, size, **kwargs):
-    """Asserts a build for another CPU compiles native gems for the Ruby that installs and loads them."""
+    """Asserts a build for another CPU compiles native gems for the Ruby that installs them, and then looks for them."""
     rb_bundle_install(
         name = name + "_install",
         testonly = True,

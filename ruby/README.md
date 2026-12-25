@@ -74,6 +74,9 @@ gem's own documentation names them.
 On Windows the values of `env` go into a batch file, so write them in its
 syntax, for example `%CD%` for `$PWD`.
 
+Native gems compile for the platform of the Ruby that installs them. A build
+for another platform fails and names those gems, so build on that platform.
+
 Update commands:
 
 | Command | What it does |

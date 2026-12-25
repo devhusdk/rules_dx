@@ -120,12 +120,12 @@ _python_runner_plugin = dx_private_dep_rule(
     "Provides the pytest plugin python_bench loads.",
 )
 
-def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility = None, **kwargs):
-    """Wrapper over py_pytest_test, or py_test for the plain runner, which fails when main defines tests that it never runs. Either runner points tempfile at TEST_TMPDIR. The interpreter runs with -Werror unless warnings_as_errors is False. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
+def _python_test(name, *, kind, srcs = None, main = None, runner = "pytest", visibility = None, **kwargs):
+    """Declares a python_test whose errors name kind, the macro the user called."""
     emulation = _x86_64_on_windows_arm64(kwargs)
     if main != None:
         kwargs["main"] = main
-    rejection = python_test_rejection("python_test", name, runner, kwargs)
+    rejection = python_test_rejection(kind, name, runner, kwargs)
     if rejection != None:
         fail(rejection)
     _python_test_sitecustomize(
@@ -138,11 +138,15 @@ def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility
     kwargs = dx_warnings_flags(kwargs, "interpreter_options", ["-Werror"])
     if runner == "plain":
         kwargs = dx_append_flags(kwargs, "interpreter_options", ["-Xdx_plain_runner"])
-        main = python_main("python_test", name, main, srcs)
+        main = python_main(kind, name, main, srcs)
         dx_wrap_test(name, _py_test, _python_forward_test, srcs, visibility = visibility, upstream_kwargs = dict(kwargs, main = main), extra_forward_kwargs = emulation, quality_srcs = dx_entry_quality_srcs(main, srcs), upstream_env = True, **kwargs)
     else:
-        dx_require_srcs("python_test", name, srcs)
+        dx_require_srcs(kind, name, srcs)
         dx_wrap_test(name, _py_pytest_test, _python_forward_test, srcs, visibility = visibility, extra_forward_kwargs = emulation, upstream_env = True, **kwargs)
+
+def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility = None, **kwargs):
+    """Wrapper over py_pytest_test, or py_test for the plain runner, which fails when main defines tests that it never runs. Either runner points tempfile at TEST_TMPDIR. The interpreter runs with -Werror unless warnings_as_errors is False. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
+    _python_test(name, kind = "python_test", srcs = srcs, main = main, runner = runner, visibility = visibility, **kwargs)
 
 FUZZ_COMPATIBLE_WITH = select(compat_cases([Label("//core/env:" + platform) for platform in LIMITS["python_fuzz"]["platforms"]], "python_fuzz"))
 
@@ -164,7 +168,4 @@ def python_fuzz_test(name, *, srcs = None, main = None, visibility = None, tags 
 def python_bench(name, *, srcs = None, args = None, tags = None, deps = None, **kwargs):
     """python_test run by dx bench: pytest-benchmark numbers land in dx-bench.json."""
     dx_require_srcs("python_bench", name, srcs)
-    rejection = python_test_rejection("python_bench", name, kwargs.get("runner", "pytest"), kwargs)
-    if rejection != None:
-        fail(rejection)
-    dx_lib_bench_test(name, _python_runner_plugin, python_test, dict(kwargs, srcs = srcs, args = ["-p", "dx_bench_plugin", "--benchmark-only"] + (args or []), deps = deps), tags = tags)
+    dx_lib_bench_test(name, _python_runner_plugin, _python_test, dict(kwargs, kind = "python_bench", srcs = srcs, args = ["-p", "dx_bench_plugin", "--benchmark-only"] + (args or []), deps = deps), tags = tags)

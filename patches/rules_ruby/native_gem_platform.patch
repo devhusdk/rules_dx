@@ -1,5 +1,28 @@
 Upstream: held (bazel-contrib/rules_ruby)
 Why: `rb_bundle_install` compiles native extensions for the platform of the Ruby that installs them. A build for another platform succeeded with extensions that cannot load there. It now fails and names the gems and both platforms. Gems without native extensions still install
+--- a/ruby/private/BUILD
++++ b/ruby/private/BUILD
+@@ -107,6 +107,7 @@
+         ":bundle_fetch",
+         ":cc_install",
+         ":gem_install",
++        ":gem_platform",
+         ":providers",
+         ":utils",
+     ],
+@@ -137,6 +138,12 @@
+         ":providers",
+         ":utils",
+     ],
++)
++
++bzl_library(
++    name = "gem_platform",
++    srcs = ["gem_platform.bzl"],
++    visibility = ["//ruby:__subpackages__"],
+ )
+ 
+ bzl_library(
 --- a/ruby/private/bundle_install/BUILD
 +++ b/ruby/private/bundle_install/BUILD
 @@ -1,11 +1,34 @@

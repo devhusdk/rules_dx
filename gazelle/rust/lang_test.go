@@ -758,6 +758,12 @@ func TestGenerateDeletesOnlyRulesItCouldHaveWritten(t *testing.T) {
 		{"unit test with its own deps in a crate without tests", untested, lib + `rust_test(name = "extra", crate = ":demo", deps = ["//alloc"])`, nil},
 		{"unit test with the deps of the generated one", library, lib + `rust_test(name = "demo_test", crate = ":demo", deps = ["//alloc"])
 rust_test(name = "extra", crate = ":demo", deps = ["//alloc"])`, []string{"extra"}},
+		{"unit test with its default crate name written out", library, lib + unit + `rust_test(name = "extra", crate = ":demo", crate_name = "extra")`, []string{"extra"}},
+		{"unit test that keeps its default crate name", library, lib + unit + `rust_test(
+    name = "extra",
+    crate = ":demo",
+    crate_name = "extra",  # keep
+)`, nil},
 		{"unit test with its own crate name", library, lib + unit + `rust_test(name = "extra", crate = ":demo", crate_name = "other")`, nil},
 		{"generated unit test with deps in a crate without tests", untested, lib + `rust_test(name = "demo_test", crate = ":demo", deps = ["//alloc"])`, []string{"demo_test"}},
 		{"separated unit test with deps in a crate without tests", untested, lib + `rust_test(name = "demo_unit_test", crate = ":demo", deps = ["//alloc"])`, []string{"demo_unit_test"}},

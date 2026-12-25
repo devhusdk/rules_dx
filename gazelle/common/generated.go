@@ -186,8 +186,8 @@ var writtenAttrs = map[string]attrCheck{
 	"data": func(_ language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue([]string{ManifestName("julia")}))
 	},
-	"declaration": onlyValue(true),
-	"edition":     anyValue,
+	"declaration":   onlyValue(true),
+	"edition":       anyValue,
 	"emit_warnings": ofKinds(onlyValue(true), "rust_build_script"),
 	"gpu_archs": func(args language.GenerateArgs, _ *rule.Rule, value build.Expr) bool {
 		return SameExpr(value, rule.ExprFromValue(CudaArchs(args.Config)))

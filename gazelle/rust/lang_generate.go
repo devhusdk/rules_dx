@@ -1744,7 +1744,8 @@ func setsOwnCrate(file *rule.File, r *rule.Rule, gen []*rule.Rule) bool {
 		}
 	}
 	copied := func(same func(twin *rule.Rule) bool) bool { return slices.ContainsFunc(twins, same) }
-	if r.Attr("crate_name") != nil && (crate != "" || !copied(func(twin *rule.Rule) bool { return effectiveCrateName(twin) == effectiveCrateName(r) })) {
+	named := r.Attr("crate_name") != nil && (keptAttr(r, "crate_name") || r.AttrString("crate_name") != crateNameEscaper.Replace(r.Name()))
+	if named && (crate != "" || !copied(func(twin *rule.Rule) bool { return effectiveCrateName(twin) == effectiveCrateName(r) })) {
 		return true
 	}
 	deps := r.Attr("deps")

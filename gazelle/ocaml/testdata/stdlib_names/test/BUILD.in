@@ -1,0 +1,8 @@
+load("@rules_dx//ocaml:defs.bzl", "ocaml_test")
+
+ocaml_test(
+    name = "written_test",
+    size = "small",
+    main = "written_test.ml",
+    deps = ["//src:queue"],
+)

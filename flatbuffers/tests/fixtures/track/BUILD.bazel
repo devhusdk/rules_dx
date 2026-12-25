@@ -1,0 +1,19 @@
+# gazelle:ignore
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//flatbuffers:defs.bzl", "flatbuffers_library")
+
+package(default_visibility = ["//flatbuffers/tests:__subpackages__"])
+
+flatbuffers_library(
+    name = "track",
+    srcs = ["track.fbs"],
+    deps = ["//flatbuffers/tests:points"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    visibility = ["//:__pkg__"],
+)

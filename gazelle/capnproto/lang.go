@@ -28,7 +28,7 @@ func NewLanguage() language.Language {
 		Defs:        "capnproto:defs.bzl",
 		Exts:        SupportedExts,
 		StdPrefix:   "/capnp/",
-		Bindings:    common.IDLBindings("capnproto", "", false),
+		Bindings:    common.IDLBindings("capnproto", false),
 		AbsoluteDep: true,
 	}, ParseImports, "add a capnproto_library that owns that file or an exact # gazelle:resolve capnproto mapping")
 }

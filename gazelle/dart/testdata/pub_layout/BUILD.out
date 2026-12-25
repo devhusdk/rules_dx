@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "yaml_library")
 load("@rules_dx//dart:defs.bzl", "dart_binary", "dart_library", "dart_package_metadata", "dart_test")
 
 dart_package_metadata(
@@ -30,4 +31,10 @@ dart_test(
         ":greet",
         "@pub_deps//:test",
     ],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["pubspec.yaml"],
+    visibility = ["//visibility:public"],
 )

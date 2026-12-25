@@ -47,7 +47,6 @@ def _capnp_library_impl(ctx):
             "imports",
             CapnprotoInfo,
             implicit_deps = [ctx.attr._std[CapnprotoInfo]],
-            direct_deps = [str(dep.label) for dep in ctx.attr.deps],
         ),
         dx_quality_sources(ctx.files.srcs, [("capnp", ["capnp"])], str(ctx.label)),
     ]

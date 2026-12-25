@@ -1,0 +1,73 @@
+load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@rules_dx//core:defs.bzl", "cue_library", "gherkin_library", "html_template_library", "jsonnet_library", "jupyter_library", "latex_library", "nix_library", "pkl_library", "typst_library", "xml_library", "yaml_library")
+
+npm_link_all_packages(name = "node_modules")
+
+cue_library(
+    name = "cue",
+    srcs = ["schema.cue"],
+    visibility = ["//visibility:public"],
+)
+
+gherkin_library(
+    name = "gherkin",
+    srcs = ["login.feature"],
+    visibility = ["//visibility:public"],
+)
+
+jsonnet_library(
+    name = "jsonnet",
+    srcs = [
+        "app.jsonnet",
+        "lib.libsonnet",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+jupyter_library(
+    name = "jupyter",
+    srcs = ["report.ipynb"],
+    visibility = ["//visibility:public"],
+)
+
+latex_library(
+    name = "latex",
+    srcs = ["paper.tex"],
+    visibility = ["//visibility:public"],
+)
+
+nix_library(
+    name = "nix",
+    srcs = ["default.nix"],
+    visibility = ["//visibility:public"],
+)
+
+pkl_library(
+    name = "pkl",
+    srcs = ["app.pkl"],
+    visibility = ["//visibility:public"],
+)
+
+typst_library(
+    name = "typst",
+    srcs = ["notes.typ"],
+    visibility = ["//visibility:public"],
+)
+
+html_template_library(
+    name = "html_template_files",
+    srcs = ["page.html.j2"],
+    visibility = ["//visibility:public"],
+)
+
+xml_library(
+    name = "xml_files",
+    srcs = ["note.xml"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["config.yaml"],
+    visibility = ["//visibility:public"],
+)

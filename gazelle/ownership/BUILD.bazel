@@ -1,6 +1,9 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@gazelle//:def.bzl", "gazelle_generation_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("//gazelle:generation.bzl", "language_generation_test")
+load("//core/quality:source_libraries.bzl", "HTML_TEMPLATE_ENGINES", "SOURCE_EXTENSIONS")
+load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -13,6 +16,33 @@ exports_files(
     ],
 )
 
+LOCK_SETS = {"DX_GENERATE_LOCK_SETS": json.encode([
+    {
+        "dir": "php",
+        "ecosystem": "composer",
+        "name": "web",
+    },
+    {
+        "dir": "jvm/scala3",
+        "ecosystem": "maven",
+        "name": "scala3",
+    },
+    {
+        "dir": ".",
+        "ecosystem": "cabal",
+        "name": "hackage",
+    },
+])}
+
+write_file(
+    name = "source_extensions",
+    out = "source_extensions.json",
+    content = [json.encode({
+        "html_template_engines": HTML_TEMPLATE_ENGINES,
+        "languages": SOURCE_EXTENSIONS,
+    })],
+)
+
 go_library(
     name = "ownership",
     srcs = [
@@ -20,6 +50,7 @@ go_library(
         "lang.go",
         "lockcheck.go",
     ],
+    embedsrcs = [":source_extensions"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/ownership",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -35,6 +66,11 @@ go_library(
 
 language_generation_test(name = "generation_test")
 
+second_run_test(
+    name = "second_run_test",
+    testdata = ":generation_testdata",
+)
+
 filegroup(
     name = "lock_check_testdata",
     srcs = glob(["lock_check_testdata/**"]),
@@ -43,26 +79,16 @@ filegroup(
 gazelle_generation_test(
     name = "lock_check_generation_test",
     size = "small",
-    env = {"DX_GENERATE_LOCK_SETS": json.encode([
-        {
-            "dir": "php",
-            "ecosystem": "composer",
-            "name": "web",
-        },
-        {
-            "dir": "jvm/scala3",
-            "ecosystem": "maven",
-            "name": "scala3",
-        },
-        {
-            "dir": ".",
-            "ecosystem": "cabal",
-            "name": "hackage",
-        },
-    ])},
+    env = LOCK_SETS,
     gazelle_binary = "@dx_gazelle//:gazelle",
     tags = ["no-coverage"],
     test_data = [":lock_check_testdata"],
+)
+
+second_run_test(
+    name = "lock_check_second_run_test",
+    env = LOCK_SETS,
+    testdata = ":lock_check_testdata",
 )
 
 go_test(
@@ -80,3 +106,12 @@ go_test(
 )
 
 module_srcs(name = "module_srcs")
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = [
+        "testdata/families/nested_workspace/nested/MODULE.bazel",
+        "testdata/families/nested_workspace_listed/nested/MODULE.bazel",
+    ],
+    tags = ["corpus"],
+)

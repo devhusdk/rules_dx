@@ -1,0 +1,29 @@
+load("@rules_dx//thrift:defs.bzl", "thrift_cc_library", "thrift_java_library", "thrift_library", "thrift_rust_library")
+
+thrift_library(
+    name = "selected",
+    srcs = ["length.thrift"],
+    visibility = ["//visibility:public"],
+)
+
+thrift_rust_library(
+    name = "selected_rust",
+    library = ":selected",
+    visibility = ["//visibility:public"],
+    deps = ["//tools:helper"] + select({
+        "//tools:fast": ["//tools:quick"],
+        "//conditions:default": [],
+    }),
+)
+
+thrift_cc_library(
+    name = "selected_cc",
+    visibility = ["//visibility:public"],
+    deps = [":selected"],
+)
+
+thrift_java_library(
+    name = "selected_java",
+    visibility = ["//visibility:public"],
+    deps = [":selected"],
+)

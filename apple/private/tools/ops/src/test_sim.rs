@@ -1,11 +1,18 @@
+use std::fs::File;
+use std::io;
+use std::path::PathBuf;
+
 use dx_error::exit_byte;
 use dx_error::tool::{Failure, Outcome, reject, usage};
 
+use crate::sim_lock;
 use crate::simctl::{device, list, runtime_id, template};
 use crate::util::Env;
 use crate::xcode::Tools;
 
 pub const PREFIX: &str = "dx-apple-test-simulator";
+
+pub const LOCK_DESCRIPTOR: i32 = 9;
 
 #[must_use]
 #[inline]
@@ -59,37 +66,53 @@ fn user_apps(listing: &str) -> Result<Vec<&str>, Failure> {
     })
 }
 
-fn uninstall_user_apps(tools: &Tools<'_>, udid: &str) -> Result<(), Failure> {
-    let listed = tools.xcrun(&["simctl", "listapps", udid]);
-    if !listed.success() {
+fn simctl(tools: &Tools<'_>, args: &[&str]) -> Result<String, Failure> {
+    let args = [&["simctl"], args].concat();
+    let done = tools.xcrun(&args);
+    if !done.success() {
         return Err(Failure {
-            code: exit_byte(listed.code),
+            code: exit_byte(done.code),
             message: format!(
-                "xcrun simctl listapps failed: {}{}",
-                listed.stdout, listed.stderr
+                "xcrun {} failed: {}{}",
+                args.join(" "),
+                done.stdout,
+                done.stderr
             ),
         });
     }
-    for app in user_apps(&listed.stdout)? {
-        let removed = tools.xcrun(&["simctl", "uninstall", udid, app]);
-        if !removed.success() {
-            return Err(Failure {
-                code: exit_byte(removed.code),
-                message: format!(
-                    "xcrun simctl uninstall {app} failed: {}{}",
-                    removed.stdout, removed.stderr
-                ),
-            });
-        }
+    Ok(done.stdout)
+}
+
+fn clean(tools: &Tools<'_>, udid: &str) -> Result<(), Failure> {
+    let listing = simctl(tools, &["listapps", udid])?;
+    for app in user_apps(&listing)? {
+        let _removed = simctl(tools, &["uninstall", udid, app])?;
     }
+    // Why: the keychain outlives the app that wrote to it.
+    let _emptied = simctl(tools, &["keychain", udid, "reset"])?;
     Ok(())
 }
 
 #[inline]
-pub fn claim(tools: &Tools<'_>, env: Env<'_>) -> Result<String, Failure> {
+pub fn lock_file(tools: &Tools<'_>, env: Env<'_>) -> Result<PathBuf, Failure> {
+    let (device_type, os) = wanted(env)?;
+    sim_lock::path(tools, &template(tools, &device_type, &os)?)
+}
+
+#[inline]
+pub fn claim(tools: &Tools<'_>, env: Env<'_>, lock: io::Result<File>) -> Result<String, Failure> {
     let (device_type, os) = wanted(env)?;
     let udid = template(tools, &device_type, &os)?;
-    uninstall_user_apps(tools, &udid)?;
+    let file = lock.map_err(|error| {
+        usage(format!(
+            "the test runner opened no simulator lock on descriptor {LOCK_DESCRIPTOR}: {error}"
+        ))
+    })?;
+    let runner = env("XCTESTRUN_RUNNER_PID")
+        .ok_or_else(|| usage("XCTESTRUN_RUNNER_PID names the test runner"))?;
+    let path = sim_lock::path(tools, &udid)?;
+    sim_lock::take(&file, &path, &udid, &sim_lock::holder(env, &runner))?;
+    clean(tools, &udid)?;
     Ok(udid)
 }
 
@@ -97,9 +120,9 @@ pub fn claim(tools: &Tools<'_>, env: Env<'_>) -> Result<String, Failure> {
 pub fn release(tools: &Tools<'_>, env: Env<'_>) -> Outcome {
     let udid = env("SIMULATOR_UDID")
         .ok_or_else(|| usage("SIMULATOR_UDID names the simulator to release"))?;
-    if let Err(failure) = uninstall_user_apps(tools, &udid) {
+    if let Err(failure) = clean(tools, &udid) {
         eprintln!(
-            "{PREFIX}: warning: {}; the next test on simulator {udid} removes the app",
+            "{PREFIX}: warning: {}; the next app test on simulator {udid} cleans it",
             failure.message
         );
     }

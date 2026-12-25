@@ -7,6 +7,7 @@ pub mod library_check;
 pub mod notarize;
 pub mod run_macos;
 pub mod signing;
+pub mod sim_lock;
 pub mod simctl;
 pub mod spawn;
 pub mod swift;
@@ -16,6 +17,7 @@ pub mod xcframework_check;
 pub mod xcode;
 
 use dx_error::tool::{report, usage};
+use dx_os_sys_core::fs::inherited;
 use dx_os_sys_core::process::{Presence, own_group, probe};
 use dx_path_resolve::launched_test_binary;
 use std::env;
@@ -118,7 +120,7 @@ pub fn run(args: &[String]) -> u8 {
             };
             report(app_check::PREFIX, app_check::run(&tools, rest))
         }
-        "claim-test-simulator" => claim_test_simulator(),
+        "claim-test-simulator" => claim_test_simulator(rest),
         "create-test-simulator" => create_test_simulator(),
         "delete-test-simulator" => delete_test_simulator(),
         "release-test-simulator" => release_test_simulator(),
@@ -148,7 +150,7 @@ fn group_alive(group: i32) -> bool {
     )
 }
 
-fn claim_test_simulator() -> u8 {
+fn claim_test_simulator(args: &[String]) -> u8 {
     report(
         test_sim::PREFIX,
         xcode::for_test_runner(&process_env).and_then(|developer_dir| {
@@ -156,8 +158,18 @@ fn claim_test_simulator() -> u8 {
                 developer_dir: Some(developer_dir),
                 runner: &System,
             };
-            let udid = test_sim::claim(&tools, &process_env)?;
-            println!("{udid}");
+            match args {
+                [] => println!(
+                    "{}",
+                    test_sim::claim(&tools, &process_env, inherited(test_sim::LOCK_DESCRIPTOR))?
+                ),
+                [flag] if flag == "--lock-file" => {
+                    println!("{}", test_sim::lock_file(&tools, &process_env)?.display());
+                }
+                _ => {
+                    return Err(usage("usage: apple_ops claim-test-simulator [--lock-file]"));
+                }
+            }
             Ok(0)
         }),
     )

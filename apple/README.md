@@ -127,8 +127,19 @@ deletes any simulator that an interrupted or timed-out run left behind.
 Booting a simulator can take minutes, and it counts as test time. When
 `simulator_runtime` equals `os_version` and `device_type` is
 `iPhone 16`, the test runs in the simulator you already booted for
-[iOS tests](#ios-tests). One test at a time uses it. The test removes
-every app you installed on that simulator, before and after its run.
+[iOS tests](#ios-tests).
+
+One app test at a time uses that simulator on your Mac, also across
+workspaces and Bazel servers. A second one fails at once and names the
+test that holds the simulator. The simulator is free again when that
+test ends or is killed.
+
+Before it starts, the test removes every app you installed on that
+simulator and resets its keychain. It does the same after a run that
+passes. After a failed or stopped run, its app and keychain items stay
+until the next app test. Everything else always stays: settings, photos,
+contacts, calendars, files and the clipboard. Use another simulator for
+anything you want to keep.
 
 Install the runtime first. A missing runtime fails the test and creates
 no simulator; the test never falls back to another runtime. An
@@ -312,8 +323,9 @@ swift_test(
 )
 ```
 
-Tell Bazel which iOS runtime your Mac has and how many simulators it may
-use at once, for example in your `user.bazelrc`:
+Tell Bazel which iOS runtime your Mac has, for example in your
+`user.bazelrc`. Keep `ios_simulator` at 1: all tests share one
+simulator, and a second app test beside the first fails.
 
 ```text
 common --@rules_dx//apple:simulator_runtime=18.5

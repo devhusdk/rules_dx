@@ -18,6 +18,7 @@ rust_library(
         "src/notarize.rs",
         "src/run_macos.rs",
         "src/signing.rs",
+        "src/sim_lock.rs",
         "src/simctl.rs",
         "src/spawn.rs",
         "src/swift.rs",
@@ -225,10 +226,14 @@ rust_test(
 rust_test(
     name = "test_sim_test",
     srcs = ["test_sim_test.rs"],
+    data = ["//tools/testing/process_probe"],
+    env = {"DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)"},
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
         ":ops",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
     ],
 )
 

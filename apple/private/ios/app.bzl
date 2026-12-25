@@ -501,21 +501,43 @@ def ios_xctest_selection(name, device_type, os_version, srcs, deps, min_os = {})
         visibility = ["//visibility:private"],
     )
 
+_CREATE_SIMULATOR = "  simulator_id=\"$(SIMULATOR_DEVICE_TYPE="
+
+def _locking_template(ctx, template):
+    """Returns the runner script with the simulator lock open on descriptor 9 before it starts the claim hook."""
+    claim = ctx.executable.claim_simulator.short_path
+    device = ctx.attr.runner[AppleDeviceTestRunnerInfo]
+    locking = ctx.actions.declare_file(ctx.label.name + ".sh")
+
+    # Why: a hook ends before the test starts, so the script itself must hold the lock. The claim hook fails when the script lacks these lines.
+    ctx.actions.expand_template(
+        template = template,
+        output = locking,
+        substitutions = {
+            _CREATE_SIMULATOR: """  simulator_lock="$(SIMULATOR_DEVICE_TYPE="{}" SIMULATOR_OS_VERSION="{}" "{}" --lock-file)"
+  exec 9>>"$simulator_lock"
+""".format(device.device_type, device.os_version, claim) + _CREATE_SIMULATOR,
+        },
+    )
+    return locking
+
 def _test_action_runner_impl(ctx):
     runner = ctx.attr.runner
     info = runner[AppleTestRunnerInfo]
     requirements = dict(info.execution_requirements or {})
     if ctx.attr.test_cpu:
         requirements["resources:cpu:%d" % ctx.attr.test_cpu] = ""
-    if ctx.attr.declared_simulator:
+    template = info.test_runner_template
+    if ctx.attr.claim_simulator:
         requirements["resources:ios_simulator:1"] = ""
+        template = _locking_template(ctx, template)
     providers = [
         runner[DefaultInfo],
         apple_provider.make_apple_test_runner_info(
             execution_environment = info.execution_environment,
             execution_requirements = requirements,
             test_environment = info.test_environment,
-            test_runner_template = info.test_runner_template,
+            test_runner_template = template,
         ),
     ]
     if AppleDeviceTestRunnerInfo in runner:
@@ -524,10 +546,12 @@ def _test_action_runner_impl(ctx):
 
 test_action_runner = rule(
     implementation = _test_action_runner_impl,
-    doc = "Forwards an Apple test runner and adds the test CPU and simulator reservations to the test action alone.",
+    doc = "Forwards an Apple test runner, adds the test CPU and simulator reservations to the test action alone, and locks a declared simulator.",
     attrs = {
-        "declared_simulator": attr.bool(
-            doc = "Whether the test runs in the simulator the machine declares, which one test uses at a time.",
+        "claim_simulator": attr.label(
+            cfg = "exec",
+            doc = "The runner's create hook when the test runs in the simulator the machine declares, which one app test uses at a time.",
+            executable = True,
         ),
         "runner": attr.label(
             doc = "Upstream Apple test runner.",
@@ -589,7 +613,7 @@ def apple_ios_app_test(
     )
     test_action_runner(
         name = name + "_cpu_runner",
-        declared_simulator = simulator.declared,
+        claim_simulator = simulator.claim,
         runner = ":" + name + "_runner",
         test_cpu = dx_test_cpu(kwargs.get("size", "medium"), tags),
         tags = ["manual"],

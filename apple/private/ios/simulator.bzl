@@ -145,11 +145,11 @@ declared_simulator = rule(
 )
 
 def test_simulator(name, device_type, os_version):
-    """Declares the config_setting name and returns the hooks that give an app test its simulator and whether that is the one the machine declares."""
+    """Declares the config_setting name and returns the hooks that give an app test its simulator. `claim` is the create hook when that is the simulator the machine declares, else None."""
     own = struct(
+        claim = None,
         clean_up = Label("//apple/private/tools/ops:delete_test_simulator"),
         create = Label("//apple/private/tools/ops:create_test_simulator"),
-        declared = False,
     )
     if device_type != DECLARED_SIMULATOR_DEVICE or not os_version:
         return own
@@ -161,11 +161,13 @@ def test_simulator(name, device_type, os_version):
         visibility = ["//visibility:private"],
     )
 
+    claim = Label("//apple/private/tools/ops:claim_test_simulator")
+
     def on_declared(value, default):
         return select({":" + name: value, "//conditions:default": default})
 
     return struct(
+        claim = on_declared(claim, own.claim),
         clean_up = on_declared(Label("//apple/private/tools/ops:release_test_simulator"), own.clean_up),
-        create = on_declared(Label("//apple/private/tools/ops:claim_test_simulator"), own.create),
-        declared = on_declared(True, own.declared),
+        create = on_declared(claim, own.create),
     )

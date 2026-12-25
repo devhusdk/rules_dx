@@ -1,7 +1,7 @@
 """Analysis check of which simulator an app test runs in and what it reserves."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("@rules_apple//apple:providers.bzl", "AppleTestRunnerInfo", "apple_provider")
+load("@rules_apple//apple:providers.bzl", "AppleDeviceTestRunnerInfo", "AppleTestRunnerInfo", "apple_provider")
 load("//apple/private/ios:app.bzl", "test_action_runner")
 load("//apple/private/ios:simulator.bzl", "test_simulator")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
@@ -20,6 +20,7 @@ def _hooks_runner_impl(ctx):
             test_environment = {},
             test_runner_template = ctx.file.template,
         ),
+        AppleDeviceTestRunnerInfo(device_type = ctx.attr.device_type, os_version = "18.5"),
     ]
 
 _hooks_runner = rule(
@@ -28,6 +29,7 @@ _hooks_runner = rule(
     attrs = {
         "clean_up": attr.label(cfg = "exec", mandatory = True),
         "create": attr.label(cfg = "exec", mandatory = True),
+        "device_type": attr.string(mandatory = True),
         "template": attr.label(allow_single_file = True, mandatory = True),
     },
 )
@@ -40,6 +42,15 @@ def _runner_impl(ctx):
     requirements = runner[AppleTestRunnerInfo].execution_requirements
     asserts.equals(env, ctx.attr.reserved, "resources:ios_simulator:1" in requirements)
     asserts.true(env, "requires-darwin" in requirements and "resources:cpu:2" in requirements, str(requirements))
+    scripts = [action for action in analysistest.target_actions(env) if action.mnemonic == "TemplateExpand"]
+    asserts.equals(env, 1 if ctx.attr.reserved else 0, len(scripts))
+    for script in scripts:
+        asserts.equals(env, script.outputs.to_list(), [runner[AppleTestRunnerInfo].test_runner_template])
+        [(create_hook, locked)] = script.substitutions.items()
+        lock, opened, hook = locked.split("\n")
+        asserts.true(env, lock.startswith("  simulator_lock=\"$(SIMULATOR_DEVICE_TYPE=\"iPhone 16\" SIMULATOR_OS_VERSION=\"18.5\" ") and lock.endswith("/claim_test_simulator\" --lock-file)\""), lock)
+        asserts.equals(env, "  exec 9>>\"$simulator_lock\"", opened)
+        asserts.equals(env, create_hook, hook)
     return analysistest.end(env)
 
 def _runner_test(runtime):
@@ -77,12 +88,13 @@ def app_runner_tests(name, template):
             name = subject + "_hooks",
             clean_up = simulator.clean_up,
             create = simulator.create,
+            device_type = device_type,
             tags = ["manual"],
             template = template,
         )
         test_action_runner(
             name = subject + "_runner",
-            declared_simulator = simulator.declared,
+            claim_simulator = simulator.claim,
             runner = subject + "_hooks",
             tags = ["manual"],
             test_cpu = 2,

@@ -2,9 +2,15 @@ package dispatch
 
 import (
 	"maps"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/bazelbuild/bazel-gazelle/config"
+	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/merger"
+	"github.com/bazelbuild/bazel-gazelle/rule"
+	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
@@ -993,6 +999,53 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 		t.Run(tc.lang+"/"+tc.name, func(t *testing.T) {
 			fixture.Rerun(t, composedByName()[tc.lang], tc.build, tc.steps...)
 		})
+	}
+}
+
+func TestRuleOfALaterLanguageGivesUpItsName(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "tool")
+	fixture.WriteAll(t, dir, map[string]string{"lib.cc": "int f() { return 1; }\n", "tool.cc": "int main() { return 0; }\n"})
+	build := "python_library(\n    name = \"tool_bin\",\n    srcs = [\"old.py\"],\n)\n"
+	for i, want := range []map[string]string{
+		{"tool": "cc_library"},
+		{"tool": "cc_library", "tool_bin": "cc_binary"},
+		{"tool": "cc_library", "tool_bin": "cc_binary"},
+	} {
+		file, err := rule.LoadData(filepath.Join(dir, "BUILD.bazel"), "tool", []byte(build))
+		if err != nil {
+			t.Fatal(err)
+		}
+		args := language.GenerateArgs{
+			Config:       &config.Config{RepoRoot: filepath.Dir(dir), RepoName: "demo_repo", ValidBuildFileNames: config.DefaultValidBuildFileNames, Exts: map[string]any{}},
+			Dir:          dir,
+			Rel:          "tool",
+			File:         file,
+			RegularFiles: []string{"BUILD.bazel", "lib.cc", "tool.cc"},
+		}
+		kinds := map[string]rule.KindInfo{}
+		common.TakeNamesTaken()
+		for _, name := range []string{"cc", "python"} {
+			lang := composedByName()[name]()
+			result := lang.GenerateRules(args)
+			if got := fixture.Refusals(t, lang); len(got) != 0 {
+				t.Fatalf("run %d: %s: refusals = %#v, want none", i, name, got)
+			}
+			maps.Copy(kinds, lang.Kinds())
+			args.OtherGen = append(args.OtherGen, result.Gen...)
+			args.OtherEmpty = append(args.OtherEmpty, result.Empty...)
+		}
+		if notices := common.TakeNamesTaken(); (len(notices) == 1) != (i == 0) {
+			t.Errorf("run %d: notices = %+v, want one in the first run only", i, notices)
+		}
+		merger.MergeFile(file, args.OtherEmpty, args.OtherGen, merger.PreResolve, kinds, nil)
+		got := map[string]string{}
+		for _, r := range file.Rules {
+			got[r.Name()] = r.Kind()
+		}
+		build = string(file.Format())
+		if !maps.Equal(got, want) {
+			t.Errorf("run %d: rules = %v, want %v in\n%s", i, got, want, build)
+		}
 	}
 }
 

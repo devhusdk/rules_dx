@@ -179,8 +179,15 @@ func nameHolder(args language.GenerateArgs, c Claimant, planned map[string]Claim
 	if !slices.Contains(written, holder) {
 		return fmt.Sprintf("generated %s %q has that name; rename one of the files", holder.Kind(), holder.Name())
 	}
-	hold(holder)
+	if !lostSources(args, holder) {
+		hold(holder)
+	}
 	return fmt.Sprintf("existing %s %q in %s has that name; rename or delete it to get the target", holder.Kind(), holder.Name(), fileBuildPath(args.File))
+}
+
+func lostSources(args language.GenerateArgs, r *rule.Rule) bool {
+	srcs := ruleSources(args.File, r)
+	return len(srcs) > 0 && AllMatch(srcs, NewEntries(args, nil).Gone)
 }
 
 func RunsOther(args language.GenerateArgs, kind, name, src string) *rule.Rule {
@@ -189,7 +196,7 @@ func RunsOther(args language.GenerateArgs, kind, name, src string) *rule.Rule {
 		return nil
 	}
 	srcs := LocalSources(args.File, existing, "main")
-	if len(srcs) == 0 || slices.Contains(srcs, src) || AllMatch(ruleSources(args.File, existing), NewEntries(args, nil).Gone) {
+	if len(srcs) == 0 || slices.Contains(srcs, src) || lostSources(args, existing) {
 		return nil
 	}
 	return hold(existing)
@@ -240,7 +247,7 @@ func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) erro
 		byName[c.Name] = append(byName[c.Name], c)
 	}
 	existing := make(map[string]string)
-	fromOther := make(map[string]bool)
+	fromOther := make(map[string]*rule.Rule)
 	if file != nil {
 		for _, r := range file.Rules {
 			existing[r.Name()] = r.Kind()
@@ -248,7 +255,7 @@ func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) erro
 	}
 	for _, r := range other {
 		existing[r.Name()] = r.Kind()
-		fromOther[r.Name()] = true
+		fromOther[r.Name()] = r
 	}
 	for _, name := range order {
 		claims := byName[name]
@@ -269,7 +276,11 @@ func CheckClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) erro
 		c := claims[0]
 		if have != c.Kind && !slices.Contains(c.Kinds, have) {
 			buildFile := ""
-			if !fromOther[name] && file != nil {
+			if by := fromOther[name]; by != nil {
+				if srcs := slices.Compact(ruleSources(nil, by)); len(srcs) == 1 {
+					have += "(" + srcs[0] + ")"
+				}
+			} else if file != nil {
 				buildFile = fileBuildPath(file)
 			}
 			return fmt.Errorf("%s", ClaimError(name, c.Kind, c.Source, have, buildFile))

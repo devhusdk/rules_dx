@@ -131,6 +131,11 @@ func TestCheckClaimsRemedyUsesPackageBuildFile(t *testing.T) {
 	if err := CheckClaims(rule.EmptyFile("/ws/app/BUILD.bazel", "app"), other, claimants); err == nil || err.Error() != wantOther {
 		t.Errorf("CheckClaims generated =\n%v\nwant\n%s", err, wantOther)
 	}
+	other[0].SetAttr("srcs", []string{"demo.txt"})
+	wantFile := strings.Replace(wantOther, "existing filegroup", "existing filegroup(demo.txt)", 1)
+	if err := CheckClaims(nil, other, claimants); err == nil || err.Error() != wantFile {
+		t.Errorf("CheckClaims generated from one file =\n%v\nwant\n%s", err, wantFile)
+	}
 }
 
 func TestImportErrorsCarryKindImportAndFix(t *testing.T) {

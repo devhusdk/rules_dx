@@ -14,6 +14,7 @@ rust_library(
     ],
     visibility = VIS_QUALITY_CLI + [
         "//tools/docs/site:__pkg__",
+        "//tools/quality/check_coverage:__pkg__",
         "//tools/testing/conformance:__pkg__",
     ],
     deps = [

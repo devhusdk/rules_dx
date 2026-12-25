@@ -59,6 +59,15 @@ pub struct OutputAccount {
     pub targets: Vec<TargetOutput>,
 }
 
+impl OutputAccount {
+    #[inline]
+    pub fn missing_events(&self) -> impl Iterator<Item = &EventGap> {
+        self.gaps
+            .iter()
+            .filter(|gap| !gap.is_skipped() && gap.aborted.as_deref() != Some("NO_BUILD"))
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct OutputEvents {
     completions: Vec<RawCompletion>,

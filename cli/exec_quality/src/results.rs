@@ -634,9 +634,7 @@ fn account_problems(account: &dx_bep::OutputAccount) -> Vec<String> {
     if let Some(problem) = &account.problem {
         problems.push(format!("build events cut off at {problem}"));
     }
-    let missing =
-        |gap: &&dx_bep::EventGap| !gap.is_skipped() && gap.aborted.as_deref() != Some("NO_BUILD");
-    for gap in account.gaps.iter().filter(missing) {
+    for gap in account.missing_events() {
         problems.push(gap.describe());
     }
     if !account.ended {

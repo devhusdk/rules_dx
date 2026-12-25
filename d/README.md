@@ -92,7 +92,7 @@ become LCOV.
 
 - Only sources of targets that match `--instrumentation_filter` are covered.
 - The test's own sources count only with `--instrument_test_targets`.
-- Tag a test `no-coverage` to run it without measuring coverage.
+- Tag a test `no-coverage` to skip it.
 
 ## API docs
 

@@ -12,7 +12,7 @@ common --@rules_dx//config:clippy_flag=-Aclippy::doc_broken_link
 common --@rules_dx//config:clippy_flag=-Aclippy::doc_comment_double_space_linebreaks
 common --@rules_dx//config:clippy_flag=-Aclippy::doc_link_code
 
-coverage --test_tag_filters=-dx-no-coverage-collector
+coverage --test_tag_filters=-no-coverage,-dx-no-coverage-collector
 
 common --local_resources=nested_bazel=2
 common --local_resources=msix_package_store=1

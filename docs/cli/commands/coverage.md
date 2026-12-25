@@ -154,13 +154,12 @@ An unreported source is a problem when it is in a package of your scope. With `/
 Some tests have no coverage tool on some platforms. rules_dx tags them `dx-no-coverage-collector`, and `dx coverage` then fails with `no_coverage_collector`. You can:
 
 - Accept them all with `--fail-on error`. dx prints one line per language with the number of tests.
+- Tag one test `no-coverage`. The `.dx/bazelrc` preset leaves tests with this tag out.
 - Leave them all out with this line in `.bazelrc`:
 
 ```text
-coverage --test_tag_filters=-dx-no-coverage-collector
+coverage --test_tag_filters=-no-coverage,-dx-no-coverage-collector
 ```
-
-Tag a test `no-coverage` to run it without measuring coverage. `dx coverage` still fails when the test fails.
 
 When every test passes and none of them reports a line, for example because the scope has only shell tests, dx prints `coverage_empty`, and the LCOV report is empty.
 

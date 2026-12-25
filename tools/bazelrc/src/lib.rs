@@ -71,7 +71,7 @@ const STRICTNESS_FLAGS: [Flag; 4] = [
     ),
 ];
 
-const COVERAGE_FLAGS: [Flag; 5] = [
+const COVERAGE_FLAGS: [Flag; 6] = [
     (
         "common --enable_platform_specific_config",
         "Apply the linux, macos and windows config lines on matching hosts.",
@@ -83,6 +83,10 @@ const COVERAGE_FLAGS: [Flag; 5] = [
     (
         "coverage --combined_report=lcov",
         "Merge the coverage of every test into one lcov report.",
+    ),
+    (
+        "coverage --test_tag_filters=-no-coverage",
+        "Skip tests tagged no-coverage during coverage runs.",
     ),
     (
         "coverage --instrumentation_filter=^//",

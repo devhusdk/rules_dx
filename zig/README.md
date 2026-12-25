@@ -126,8 +126,8 @@ reachable from the root module, and never checks a `zig_library` on its own.
 rules_dx builds from source, and turn its Cobertura report into LCOV. Under
 coverage, the test builds with LLVM and keeps its debug info so kcov can read
 it. Coverage counts the sources of libraries in `deps`. The test's own sources
-count only with `--instrument_test_targets`. Tag a test `no-coverage` to run
-it without measuring coverage.
+count only with `--instrument_test_targets`. Tag a test `no-coverage` to skip
+it.
 
 On macOS and Windows the test writes sancov counters instead. It builds with
 `-ffuzz` on macOS and `-fsanitize-coverage-trace-pc-guard` on Windows. Zig cannot

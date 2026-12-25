@@ -141,7 +141,7 @@ To use another dialyzer, wrap it in a `dx_quality_tool` and pass that to
 Under `dx coverage`, `elixir_test` writes LCOV. The apps in the test's
 `deps` that live in your workspace are cover-compiled, and their line hits
 are written when the VM exits. Apps from other repositories are not counted.
-Tag a test `no-coverage` to run it without measuring coverage.
+Tag a test `no-coverage` to skip it.
 
 ## Bench and fuzz
 

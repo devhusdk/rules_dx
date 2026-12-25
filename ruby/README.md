@@ -139,7 +139,7 @@ them on the load path only under coverage. Your `Gemfile` needs neither, and
 - A bundle with its own `simplecov` wins. Its SimpleCov then runs with the
   pinned simplecov-lcov.
 - Each record names a file by its workspace path, as `SF:<path>`.
-- Tag a test `no-coverage` to run it without measuring coverage.
+- Tag a test `no-coverage` to skip it.
 
 ## Platforms
 

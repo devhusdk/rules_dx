@@ -206,7 +206,7 @@ Lua tests write LCOV under `bazel coverage` and `dx coverage` through
 luacov, which rules_dx brings. Each record names a file by its path from the
 repository root.
 
-Tag a test `no-coverage` to run it without measuring coverage.
+Tag a test `no-coverage` to skip it.
 
 ## API docs
 

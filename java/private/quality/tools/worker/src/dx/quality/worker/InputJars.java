@@ -11,8 +11,8 @@ import java.util.regex.Pattern;
 
 /**
  * The jars that the lines of one request name. Bazel gives digests with its inputs, but may leave
- * one empty, and lists an output by its unmapped path when the lines have mapped ones
- * (bazel-out/cfg/bin). A jar without a digest is hashed.
+ * one empty, and a compiler option can name a jar that is no input. A jar without a digest is
+ * hashed.
  */
 final class InputJars {
   /**

@@ -30,8 +30,8 @@ use super::slot::{delete_slot, size};
 use super::sweep::sweep;
 use super::trash::Trash;
 use super::{
-    AddRequest, Added, FREE_LOCK_REASON, Hold, Missed, STALE_AFTER_SECS, Start, Take, Taken,
-    Warning,
+    AddRequest, Added, FREE_LOCK_REASON, Hold, Locked, Missed, STALE_AFTER_SECS, Start, Take,
+    Taken, Warning,
 };
 
 pub(super) fn resolve_start(
@@ -321,7 +321,7 @@ pub(crate) fn lease(
     warnings: Vec<Warning>,
 ) -> Result<Added, WorktreeError> {
     let lock = pool.lock()?;
-    lease_locked(pool, host, who, request, skip, warnings, lock)
+    lease_locked(pool, host, who, request, skip, warnings, lock.into())
 }
 
 pub(crate) fn lease_locked(
@@ -331,9 +331,9 @@ pub(crate) fn lease_locked(
     request: &AddRequest,
     skipped: &[u32],
     warnings: Vec<Warning>,
-    lock: ExclusiveLease,
+    locked: Locked,
 ) -> Result<Added, WorktreeError> {
-    let added = lease_retrying(pool, host, who, request, skipped, warnings, lock);
+    let added = lease_retrying(pool, host, who, request, skipped, warnings, locked);
     Trash::of(pool).empty(host);
     added
 }
@@ -345,7 +345,7 @@ fn lease_retrying(
     request: &AddRequest,
     skipped: &[u32],
     mut warnings: Vec<Warning>,
-    mut lock: ExclusiveLease,
+    mut locked: Locked,
 ) -> Result<Added, WorktreeError> {
     let mut skip = skipped.to_vec();
     let mut stuck_before = false;
@@ -361,7 +361,7 @@ fn lease_retrying(
         error
     };
     loop {
-        match lease_once(pool, host, who, request, &skip, warnings, lock) {
+        match lease_once(pool, host, who, request, &skip, warnings, locked) {
             Ok(added) => return Ok(added),
             Err(Missed::Failed(error)) => return Err(with_skips(error, &skips)),
             Err(Missed::Changed {
@@ -370,7 +370,7 @@ fn lease_retrying(
             }) => {
                 warnings = kept;
                 skip.push(slot);
-                lock = pool.lock()?;
+                locked = pool.lock()?.into();
             }
             Err(Missed::Unclean {
                 error,
@@ -396,7 +396,7 @@ fn lease_retrying(
                     message,
                 });
                 skip.push(slot);
-                lock = pool.lock()?;
+                locked = pool.lock()?.into();
                 let records = pool.read_records()?;
                 // Why: a new slot has no state of its own, so it works whenever the commit does.
                 if stuck && matches!(pool_room(host, who, &records), Ok(None)) {
@@ -610,7 +610,7 @@ pub(super) fn disk_pressure(
 ) -> Result<(bool, Option<Warning>), WorktreeError> {
     let low = low_disk(host, &pool.base);
     let low_now = low.is_some();
-    let mut warning = low.map(|found| reclaim_locked(pool, host, Some(slot), found, lock));
+    let mut warning = low.map(|found| reclaim_locked(pool, host, Some(slot), found, lock, None));
     if let Some((dropped, still_low)) = make_room(pool, host, branch, reuse)? {
         let advice = if still_low { PRUNE_ADVICE } else { "" };
         match warning.as_mut() {
@@ -707,14 +707,17 @@ pub(super) fn lease_once(
     request: &AddRequest,
     skip: &[u32],
     mut warnings: Vec<Warning>,
-    lock: ExclusiveLease,
+    Locked { lock, checkouts }: Locked,
 ) -> Result<Added, Missed> {
     let branch = request.branch.as_str();
     let seen = pool.read_records()?.readable;
     if let Some(added) = own_slot(pool, host, who, branch, &seen, warnings.clone())? {
         return Ok(added);
     }
-    let checkouts = pool.forget_missing(host, &lock)?;
+    let checkouts = match checkouts {
+        Some(found) => found,
+        None => pool.forget_missing(host, &lock)?,
+    };
     let now = host.now();
     let records = pool.read_records()?;
     let takeover = match held_on(&records.readable, branch) {

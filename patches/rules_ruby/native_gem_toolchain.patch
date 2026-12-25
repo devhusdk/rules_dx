@@ -1,5 +1,28 @@
 Upstream: held (bazel-contrib/rules_ruby)
 Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the build and hides the other programs of the machine from them. It took `cc`, `pkg-config` and `pg_config` from `PATH`, which are not inputs of the action, so machines with different ones shared one cache entry. The configure script and the Makefile of a library inside a gem get the same tools. A failed gem prints its `mkmf.log`, which the script deletes
+--- a/ruby/private/BUILD
++++ b/ruby/private/BUILD
+@@ -105,9 +105,20 @@
+     visibility = ["//ruby:__subpackages__"],
+     deps = [
+         ":bundle_fetch",
++        ":cc_install",
+         ":gem_install",
+         ":providers",
+         ":utils",
++    ],
++)
++
++bzl_library(
++    name = "cc_install",
++    srcs = ["cc_install.bzl"],
++    visibility = ["//ruby:__subpackages__"],
++    deps = [
++        "@rules_cc//cc:action_names",
++        "@rules_cc//cc/common:cc_common",
+     ],
+ )
+ 
 --- a/ruby/private/bundle_install/BUILD
 +++ b/ruby/private/bundle_install/BUILD
 @@ -1,4 +1,11 @@

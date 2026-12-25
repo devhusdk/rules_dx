@@ -83,6 +83,17 @@ elixir_test(
     deps = [":greet_app"],
 )
 
+elixir_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = [
+        "empty_test.exs",
+        "test_helper.exs",
+    ],
+    tags = ["manual"],
+    target_compatible_with = ELIXIR_COMPATIBLE_WITH,
+)
+
 elixir_app(
     name = "lock_hello_app",
     testonly = True,
@@ -107,6 +118,10 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "greet.ex",
     cross_runfile = "escript",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "the suite executed no tests",
+    },
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "test {case} (FailTest)",

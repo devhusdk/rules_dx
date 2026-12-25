@@ -118,6 +118,16 @@ python_test(
     ],
 )
 
+python_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["empty_test.py"],
+    dep_group = "hello",
+    imports = ["."],
+    tags = ["manual"],
+    deps = ["@dx_pypi_fixtures//pytest"],
+)
+
 grpc_stubs(
     name = "grpc_stubs",
     proto = "//gazelle/protobuf/tests/grpc:greeter_proto",
@@ -162,6 +172,10 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     covered_source = "greet.py",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "collected 0 items",
+    },
     expected = "hello world",
     failing_case = "test_failing_case",
     failing_pattern = "fail_test.py::{case}",

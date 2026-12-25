@@ -123,12 +123,29 @@ typescript_test(
     deps = [":conformance"],
 )
 
+typescript_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["empty_test.ts"],
+    config = "jest.config.cjs",
+    declaration = True,
+    node_modules = "//:node_modules",
+    node_options = ["--experimental-vm-modules"],
+    package_json = "//:package_json",
+    tags = ["manual"],
+    tsconfig = "tsconfig.json",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
     covered_source = "greet.ts",
     cross_runfile = "node",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "Your test suite must contain at least one test.",
+    },
     expected = "hello world",
     failing_case = "failing case",
     failing_pattern = "{case} (",

@@ -71,11 +71,26 @@ flutter_test(
     ],
 )
 
+flutter_test(
+    name = "empty_subject_test",
+    size = "small",
+    main = "test/empty_test.dart",
+    package = ":conformance-metadata",
+    tags = ["manual"],
+    deps = [
+        "@dx_flutter_deps//:flutter_test",
+    ],
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":conformance",
     covered_source = "greet.dart",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "the suite registered no tests",
+    },
     expected = "",
     failing_case = "failing_case",
     failing_pattern = "FAIL  {case}",

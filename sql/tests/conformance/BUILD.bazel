@@ -47,6 +47,7 @@ dx_conformance_suite(
         "build_test": "sql has no binary rule",
         "coverage_test": "sql has no test rule",
         "cross_test": "sql has no binary rule",
+        "empty_test": "sql has no test rule",
         "fail_test": "sql has no test rule",
         "identical_test": "sql has only lint and format; nothing is built",
         "lock_test": "sql has no package manager",

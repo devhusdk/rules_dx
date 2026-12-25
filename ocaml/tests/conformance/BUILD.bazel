@@ -125,6 +125,7 @@ dx_conformance_suite(
         "stale": "ocaml_app.opam.stale.locked",
     },
     not_applicable = {
+        "empty_test": "ocaml_test runs a program with no test framework; its exit code is the one test",
         "lint_error_test:windows_x86_64": "zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell",
         "lint_test:windows_x86_64": "zanuda needs the .cmt files of an OCaml build, and OCaml has no Windows cell",
     },

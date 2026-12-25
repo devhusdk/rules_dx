@@ -319,7 +319,7 @@ func TestCrateSourcesParseSharedModuleOnce(t *testing.T) {
 	if !one[shared].Uses[0].CfgTest || !one[shared].TestOnly {
 		t.Errorf("under #[cfg(test)] mod: %+v", one[shared])
 	}
-	if two[shared].Uses[0].CfgTest || two[shared].TestOnly || two[shared].HasCfgTest {
+	if two[shared].Uses[0].CfgTest || two[shared].TestOnly || two[shared].CfgTest {
 		t.Errorf("one root's test context leaked into another: %+v", two[shared])
 	}
 	if _, loadErr := sources.load("a/tests/missing.rs", exists); loadErr == nil || !strings.Contains(loadErr.Error(), "cannot read owned module a/tests/missing.rs") {
@@ -413,7 +413,7 @@ func TestLoadCrateTestOnly(t *testing.T) {
 			t.Errorf("%s TestOnly = %v, want %v", file, facts.TestOnly, testOnly)
 		}
 	}
-	if !owned["a/src/inner_only/child.rs"].HasCfgTest && !owned["a/src/inner_only.rs"].Modules[0].CfgTest {
+	if !owned["a/src/inner_only/child.rs"].CfgTest || !owned["a/src/inner_only.rs"].Modules[0].CfgTest {
 		t.Errorf("inner cfg(test) does not mark its modules as test scope")
 	}
 }

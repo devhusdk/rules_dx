@@ -53,6 +53,7 @@ real_source_target(
         "rust_clippy_tests.bzl",
         "rust_rustc_tests.bzl",
         "toolchain_tests.bzl",
+        "unstable_features_tests.bzl",
         "rustfmt_platform_tests.bzl",
         "cross_lint_fixtures.bzl",
         "raw_crt_link_tests.bzl",

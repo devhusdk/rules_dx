@@ -180,7 +180,7 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 		facts.TestOnly = outerTest
 		facts.Parent, facts.ParentScope = parent, parentScope
 		if inheritedTest || facts.InnerCfgTest {
-			facts.HasCfgTest = true
+			facts.CfgTest = true
 			for i := range facts.Modules {
 				facts.Modules[i].CfgTest = true
 			}

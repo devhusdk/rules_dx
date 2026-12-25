@@ -256,6 +256,9 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 			l.fail(common.InPackage(args.Rel), "%v", claimErr)
 			continue
 		}
+		if target.kind == testKind && target.harness && !mayHoldTests(tree) {
+			continue
+		}
 		splitTests := excludesTestOnly(target) && hasTestOnly(tree)
 		r := crateRule(dxKindFor(target), target.name, target.crate(), root, tree, args.Rel, splitTests)
 		if target.discovered {
@@ -298,7 +301,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, resultImports)
-		if wantsUnitTest(target, tree) {
+		if wantsUnitTest(args, target, root, tree) {
 			var testName string
 			switch target.kind {
 			case exampleKind:
@@ -552,14 +555,14 @@ func dxKindFor(target cargoTarget) string {
 	return target.kind
 }
 
-func wantsUnitTest(target cargoTarget, tree map[string]*FileFacts) bool {
+func wantsUnitTest(args language.GenerateArgs, target cargoTarget, root string, tree map[string]*FileFacts) bool {
 	if target.kind == testKind || target.kind == benchKind {
 		return false
 	}
 	if target.kind == exampleKind && !target.exampleTest {
 		return false
 	}
-	return hasUnitTests(tree)
+	return needsUnitTest(args, root, tree)
 }
 
 func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath string, manifest *cargoManifest, existsSet map[string]bool, sources *crateSources, owners map[string]sourceOwner, result *language.GenerateResult) {
@@ -1081,9 +1084,45 @@ func sourceFiles(c *config.Config, rel string, lists func(match func(src string)
 	return files, nil
 }
 
+func needsUnitTest(args language.GenerateArgs, root string, tree map[string]*FileFacts) bool {
+	return hasUnitTests(tree) || mayHoldTests(tree) && hasUnitTestRule(args, root)
+}
+
+func hasUnitTestRule(args language.GenerateArgs, root string) bool {
+	if args.File == nil {
+		return false
+	}
+	root = packageRelative(args.Rel, root)
+	rootedHere := func(r *rule.Rule) bool {
+		name, _ := common.LocalSource(args.Rel, crateRootAmong(r, common.ExprSources(args.File, r.Attr("srcs"))))
+		return name == root
+	}
+	return slices.ContainsFunc(args.File.Rules, func(test *rule.Rule) bool {
+		if test.Kind() != testKind {
+			return false
+		}
+		return rootedHere(test) || slices.ContainsFunc(args.File.Rules, func(crate *rule.Rule) bool {
+			return rootedHere(crate) && isSiblingLabel(args.Config, args.Rel, test.AttrString("crate"), crate.Name())
+		})
+	})
+}
+
+func packageRelative(pkg, file string) string {
+	return strings.TrimPrefix(file, strings.TrimSuffix(pkg, "/")+"/")
+}
+
 func hasUnitTests(tree map[string]*FileFacts) bool {
 	for _, facts := range tree {
-		if facts.HasTestAttr || facts.HasCfgTest || facts.InnerCfgTest {
+		if facts.HasTests || facts.CfgTest && facts.HasExpansion {
+			return true
+		}
+	}
+	return false
+}
+
+func mayHoldTests(tree map[string]*FileFacts) bool {
+	for _, facts := range tree {
+		if facts.HasTests || facts.HasExpansion {
 			return true
 		}
 	}
@@ -1122,11 +1161,11 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 		if excludeTestOnly && facts.TestOnly {
 			continue
 		}
-		srcs = append(srcs, strings.TrimPrefix(source, strings.TrimSuffix(pkg, "/")+"/"))
+		srcs = append(srcs, packageRelative(pkg, source))
 	}
 	sort.Strings(srcs)
 	r.SetAttr("srcs", common.KeepSelects(label.New("", pkg, name), srcs))
-	r.SetAttr("crate_root", strings.TrimPrefix(root, strings.TrimSuffix(pkg, "/")+"/"))
+	r.SetAttr("crate_root", packageRelative(pkg, root))
 	r.SetAttr("crate_name", crateName)
 	r.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return kind == testKind || !testOnly }))
 	if kind == testKind {

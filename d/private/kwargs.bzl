@@ -25,7 +25,7 @@ def d_kwargs(kwargs):
     """Returns kwargs with strict warnings and the D platform guard appended."""
     out = dict(kwargs)
     unchecked = d_unchecked_dopts(out.get("dopts"))
-    if unchecked and not out.pop("unchecked_dopts", False):
-        fail("dopts " + ", ".join(unchecked) + " turns off bounds and contract checks; set unchecked_dopts = True on the target to allow it")
-    out.pop("unchecked_dopts", None)
+    if unchecked and not out.pop("allow_unchecked_dopts", False):
+        fail("dopts " + ", ".join(unchecked) + " turns off bounds and contract checks; set allow_unchecked_dopts = True on the target to allow it")
+    out.pop("allow_unchecked_dopts", None)
     return dx_language_kwargs(dx_warnings_flags(out, "dopts", ["-w", "-de"]), [], D_COMPATIBLE_WITH)

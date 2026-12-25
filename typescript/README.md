@@ -129,6 +129,9 @@ dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
 dx.tools(language = "typescript", lint = ["+eslint"])
 ```
 
+`tsc` reports errors only, no warnings. TypeScript targets accept
+`warnings_as_errors`, but it changes nothing.
+
 ### Browser tests
 
 `typescript_playwright_test` runs Playwright tests in a pinned headless

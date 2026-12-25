@@ -64,6 +64,16 @@ cgo needs a GNU-style C++ driver. With `cgo = True`, an MSVC or clang-cl
 toolchain fails at analysis, the step where Bazel reads BUILD files before it
 runs anything, so a package never builds without cgo by mistake.
 
+With `cgo = True`, a warning in the C or C++ sources of the target fails the
+build. Set `warnings_as_errors = False` on the target to allow warnings. For the
+whole repository, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//config:warnings_as_errors=false
+```
+
+The Go compiler has no warnings, so the setting changes nothing without cgo.
+
 ## Platforms
 
 See the [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html).

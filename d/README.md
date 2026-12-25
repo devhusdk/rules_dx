@@ -67,14 +67,14 @@ common --@rules_dx//config:warnings_as_errors=false
 
 `-release` and `-boundscheck=off` in `dopts` turn off bounds and contract
 checks, so a target that sets them fails to load. Set
-`unchecked_dopts = True` on that target to allow them:
+`allow_unchecked_dopts = True` on that target to allow them:
 
 ```python
 d_binary(
     name = "fast",
     srcs = ["fast.d"],
     dopts = ["-O3", "-release"],
-    unchecked_dopts = True,
+    allow_unchecked_dopts = True,
 )
 ```
 

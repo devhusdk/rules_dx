@@ -96,6 +96,13 @@ and FS3582 (function that shadows a union case). List a code in `nowarn` to
 turn it off for one target. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
+Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
+to allow them. For the whole repository, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//config:warnings_as_errors=false
+```
+
 ## Tests
 
 An `fsharp_test` that runs xUnit v3's console runner and has no `[<Fact>]` or

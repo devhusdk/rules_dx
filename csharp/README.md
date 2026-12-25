@@ -90,6 +90,13 @@ compile that `roslyn` uses, so no extra compile runs. Analyzer findings come
 from `roslyn`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
+Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
+to allow them. For the whole repository, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//config:warnings_as_errors=false
+```
+
 ## Tests
 
 A `csharp_test` that runs xUnit v3's console runner and has no `[Fact]` or

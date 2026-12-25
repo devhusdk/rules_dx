@@ -118,6 +118,13 @@ dx.tools(
 )
 ```
 
+Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
+to allow them. For the whole repository, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//config:warnings_as_errors=false
+```
+
 ## Bench and fuzz
 
 `erlang_bench` is an `erlang_ct_test` that `dx bench` runs. rules_dx brings

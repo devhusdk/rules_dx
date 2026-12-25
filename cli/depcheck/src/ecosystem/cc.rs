@@ -1,10 +1,28 @@
 use alloc::collections::BTreeMap;
+use serde_json::Value;
 use std::path::Path;
 
 use crate::toml_util::{toml_bool, toml_string};
 use crate::{DepInfo, DepcheckError};
 
-use super::{keyed_strings, lock_json, normalize_snake};
+use super::{keyed_strings, lock_json, manifest_json, normalize_snake};
+
+pub(crate) const VCPKG: &str = "vcpkg";
+
+pub(crate) fn vcpkg_declares(path: &Path) -> Result<bool, DepcheckError> {
+    let data = manifest_json(path)?;
+    let lists_any = |owner: &Value| {
+        owner
+            .get("dependencies")
+            .and_then(Value::as_array)
+            .is_some_and(|found| !found.is_empty())
+    };
+    Ok(lists_any(&data)
+        || data
+            .get("features")
+            .and_then(Value::as_object)
+            .is_some_and(|features| features.values().any(lists_any)))
+}
 
 #[inline]
 pub fn parse_cc_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {

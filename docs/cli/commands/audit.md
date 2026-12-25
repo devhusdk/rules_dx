@@ -66,8 +66,8 @@ A scope is a dependency set name, a package or a target. A target is something B
 
 Both commands also look at the package lists that belong to no dependency set. The scope does not change this search. A package list is one of these:
 
-- A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `terraform.lock.json`, `.terraform.lock.hcl`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `bun.lock`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock`, `stack.yaml.lock` or `vcpkg.json`.
-- A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `requirements*.txt` or `*.cabal`, if it declares an external dependency or dx cannot parse it. Packages that ship with GHC, such as `base` and `text`, do not count.
+- A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `terraform.lock.json`, `.terraform.lock.hcl`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `package-lock.json`, `yarn.lock`, `bun.lock`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock` or `stack.yaml.lock`.
+- A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `requirements*.txt`, `*.cabal` or `vcpkg.json`, if it declares an external dependency or dx cannot parse it. Packages that ship with GHC, such as `base` and `text`, do not count.
 
 `MODULE.bazel` uses a file when it, or a file it includes, names the file with a label such as `//app:requirements.txt`. A plain path from the workspace root, such as `requirements.txt`, counts too, but only if the file exists. dx does not report a plain path to a missing file. Write `//:requirements.txt` to get an error when the file is missing. What dx does depends on that:
 

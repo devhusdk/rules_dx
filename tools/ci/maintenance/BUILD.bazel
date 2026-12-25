@@ -16,10 +16,7 @@ rust_binary(
     name = "update_set_files",
     srcs = ["update_set_files.rs"],
     visibility = ["//visibility:private"],
-    deps = [
-        "//cli/adopt:dx_adopt",
-        "//cli/families:dx_families",
-    ],
+    deps = ["//cli/adopt:dx_adopt"],
 )
 
 rust_test(

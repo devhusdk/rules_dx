@@ -581,6 +581,17 @@ fn a_used_manifest_is_an_error_only_when_it_declares_dependencies() {
             "{\"dependencies\": {\"local\": \"workspace:*\"}}",
             false,
         ),
+        ("vcpkg.json", "{\"dependencies\": [\"fmt\"]}", true),
+        (
+            "vcpkg.json",
+            "{\"features\": {\"gui\": {\"dependencies\": [\"sdl2\"]}}}",
+            true,
+        ),
+        (
+            "vcpkg.json",
+            "{\"name\": \"x\", \"dependencies\": []}",
+            false,
+        ),
     ] {
         let harness = hubless("manifest");
         let path = format!("app/{manifest}");
@@ -602,6 +613,7 @@ fn a_used_manifest_is_an_error_only_when_it_declares_dependencies() {
             ("main.bicep", "bicep"),
             ("PSGallery.requirements.psd1", "powershell"),
             ("requirements.yml", "ansible"),
+            ("vcpkg.json", "vcpkg"),
         ]
         .into_iter()
         .find(|&(name, _)| name == manifest);

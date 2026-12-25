@@ -10,7 +10,9 @@
 	"lockfiles": ["pnpm-lock.yaml"],
 	"unmanaged_lockfiles": {
 		"bun.lock": "npm",
-		"npm-shrinkwrap.json": "npm"
+		"npm-shrinkwrap.json": "npm",
+		"package-lock.json": "npm",
+		"yarn.lock": "npm"
 	},
 	"setup": {
 		"hubs": [

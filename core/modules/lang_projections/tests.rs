@@ -7,8 +7,9 @@ use crate::platforms::{
 };
 use crate::quality::{QualityMember, conformance_quality_bzl, quality_members_bzl, quality_rows};
 use crate::registries::{
-    REFRESH, ecosystems_languages_json, families_languages_json, lock_registry_bzl,
-    lock_registry_entries, lock_registry_json,
+    LOCK_FILES_BEGIN, LOCK_FILES_END, REFRESH, ecosystems_languages_json, families_languages_json,
+    lock_files_json, lock_registry_bzl, lock_registry_entries, lock_registry_json,
+    typos_config_toml,
 };
 use crate::{parse, render};
 use alloc::collections::{BTreeMap, BTreeSet};
@@ -256,6 +257,40 @@ fn lock_registry_rejects_an_ecosystem_locked_twice() {
 }
 
 #[test]
+fn lock_files_come_from_hubs_and_both_lock_keys() {
+    let mut manifests = sample();
+    let _unused = manifests.insert(
+        "ml".to_owned(),
+        serde_json::json!({
+            "name": "ml",
+            "lockfiles": ["uv.lock"],
+            "unmanaged_lockfiles": {"old.lock": "pip"},
+            "unmanaged_manifests": {"old.json": "pip"},
+            "setup": {"hubs": [{"lock": "ml.lock.json", "state": "*.ml.locked"}]},
+        }),
+    );
+    let names: Value = serde_json::from_str(&lock_files_json(&manifests).unwrap()).unwrap();
+    assert_eq!(
+        names,
+        serde_json::json!([
+            "*.ml.locked",
+            "ml.lock.json",
+            "old.lock",
+            "req.txt",
+            "uv.lock"
+        ])
+    );
+    let current =
+        format!("keep = [\n  \"a\",\n{LOCK_FILES_BEGIN}  \"gone.lock\",\n{LOCK_FILES_END}]\n");
+    assert_eq!(
+        typos_config_toml(&manifests, &current).unwrap(),
+        format!(
+            "keep = [\n  \"a\",\n{LOCK_FILES_BEGIN}  \"*.ml.locked\",\n  \"ml.lock.json\",\n  \"old.lock\",\n  \"req.txt\",\n  \"uv.lock\",\n{LOCK_FILES_END}]\n"
+        )
+    );
+}
+
+#[test]
 fn languages_tables_keep_only_languages_with_entries() {
     let mut manifests = sample();
     let _unused = manifests.insert(
@@ -268,7 +303,7 @@ fn languages_tables_keep_only_languages_with_entries() {
         ecosystems,
         serde_json::json!({"languages": [
             {"ecosystems": ["gomod"], "name": "go", "semver": true},
-            {"depcheck": "python", "ecosystems": ["pip"], "name": "py", "semver": "pep440"},
+            {"depcheck": "python", "ecosystems": ["pip"], "lockfiles": ["uv.lock"], "name": "py", "semver": "pep440"},
         ]})
     );
     let families: Value =
@@ -497,9 +532,10 @@ fn parse_rejects_unknown_kinds() {
         parse(&args).unwrap_err(),
         "nope=x: expected <kind>=<path>, kind one of all_languages.bzl, all_languages_src, \
          conformance_quality.bzl, core_aspects, ecosystems_languages.json, \
-         families_languages.json, languages_json, lock_registry.bzl, lock_registry.json, \
-         quality_members.bzl, platform_keys.bzl, platforms.bzl, platforms.rs, platforms_json \
-         or toolchains/<lang>"
+         families_languages.json, languages_json, lock_files.json, lock_registry.bzl, \
+         lock_registry.json, quality_members.bzl, platform_keys.bzl, platforms.bzl, \
+         platforms.rs, platforms_json, typos_config.toml, typos_config_src or \
+         toolchains/<lang>"
     );
     let twice: Vec<OsString> = ["platforms.bzl=a", "platforms.bzl=b"]
         .map(OsString::from)

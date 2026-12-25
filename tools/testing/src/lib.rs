@@ -27,7 +27,7 @@ pub use checks::{
 };
 pub use dx_testing_base::{
     contains_bytes, copy_tree, make_writable, rlocation, rlocation_key, runfile_is_link,
-    runfile_link_target,
+    runfile_link_target, symlink,
 };
 pub use env_inputs::{
     env_file, env_file_ending, env_files, env_rlocation, env_text, fake_tool, process_probe,

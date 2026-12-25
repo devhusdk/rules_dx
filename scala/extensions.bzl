@@ -1,5 +1,5 @@
 """Public Scala module extensions."""
 
-load("//scala/private/toolchain:config_extension.bzl", _scala_config = "scala_config")
+load("//scala/private/toolchain:config_extension.bzl", _scala = "scala")
 
-scala_config = _scala_config
+scala = _scala

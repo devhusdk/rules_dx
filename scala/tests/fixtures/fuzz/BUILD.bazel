@@ -1,3 +1,4 @@
+load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_runner_attr_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/tests/fixtures/fuzz:run_test.bzl", "dx_fuzz_run_test")
 load("@rules_dx//scala:defs.bzl", "scala_fuzz_test")
@@ -23,6 +24,31 @@ dx_fuzz_run_test(
     data = [":parse_fuzz"],
     seed = "//java/tests/fixtures/fuzz:corpus/planted",
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+scala_fuzz_test(
+    name = "args_fuzz",
+    srcs = ["ParseFuzz.scala"],
+    args = ["-max_total_time=1"],
+    data = ["//java/tests/fixtures/fuzz:corpus/planted"],
+    env = {"PLANTED": "$(rootpath //java/tests/fixtures/fuzz:corpus/planted)"},
+    target_class = "tests.fixtures.fuzz.ParseFuzz",
+)
+
+dx_runner_attr_test(
+    name = "args_fuzz_run_attrs",
+    expected = {
+        "args": [
+            "jazzer",
+            "$(rootpath :args_fuzz)",
+            "tests.fixtures.fuzz.ParseFuzz",
+            "--program-args",
+            "-max_total_time=1",
+            "--end-program-args",
+        ],
+        "env": {"PLANTED": "$(rootpath //java/tests/fixtures/fuzz:corpus/planted)"},
+    },
+    runner = "args_fuzz_run",
 )
 
 real_source_target(

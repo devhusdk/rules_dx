@@ -175,7 +175,7 @@ _dx_framework_inputs = rule(
     attrs = {"srcs": attr.label_list(allow_files = True, doc = "The srcs of the build.", mandatory = True)},
 )
 
-def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None):
+def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None, deprecation = None):
     inputs = list(srcs) + [config] + ([package_json] if package_json else []) + (public or []) + (deps or []) + [node_modules + "/" + package for package in packages]
     _dx_framework_inputs(
         name = name + "_dx_inputs",
@@ -198,6 +198,7 @@ def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, 
         tags = tags,
         testonly = testonly,
         target_compatible_with = target_compatible_with,
+        deprecation = deprecation,
     )
 
 def dx_framework_build(name, what, mnemonic, packages, srcs, config, node_modules, package_json = None, public = None, ssr_entry = None, deps = None, visibility = None, builder = "vite", **kwargs):
@@ -210,4 +211,4 @@ def dx_framework_build(name, what, mnemonic, packages, srcs, config, node_module
     _dx_framework_run(dist, builder, dist + ".out", srcs, config, node_modules, packages, mnemonic, package_json, public, deps, ["//visibility:private"], tags, testonly, compatible, tool)
     _dx_framework_web_app(name = name, dist = ":" + dist, what = what, visibility = visibility, **kwargs)
     if ssr_entry:
-        _dx_framework_run(name + "_ssr", builder, name + "_ssr", srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, compatible, tool, ssr_entry = ssr_entry)
+        _dx_framework_run(name + "_ssr", builder, name + "_ssr", srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, compatible, tool, ssr_entry = ssr_entry, deprecation = kwargs.get("deprecation"))

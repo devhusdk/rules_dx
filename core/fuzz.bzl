@@ -1,7 +1,7 @@
 """The libFuzzer binary rule and runner shared by the fuzz macros."""
 
 load("//core:platform_key.bzl", "except_on", "exe_name", "on_windows", "only_on")
-load("//core:wrapper.bzl", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_symlink_with_siblings")
+load("//core:wrapper.bzl", "dx_pick_kwargs", "dx_run_env_attrs", "dx_run_environment", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_symlink_with_siblings")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE")
 load(":fuzz_bench.bzl", "merge_tags", "split_runner_kwargs", "split_test_kwargs", "with_default_size")
 load(":no_coverage.bzl", "no_coverage_transition")
@@ -38,6 +38,7 @@ dx_fuzz_binary = rule(
     implementation = _dx_fuzz_binary_impl,
     attrs = dx_runtime_dlls_attr() | {
         "binary": attr.label(doc = "Binary the runner executes.", executable = True, cfg = "target", mandatory = True),
+        "data": attr.label_list(doc = "Files that `args` may expand; `binary` brings them at run time.", allow_files = True),
         "asan": attr.bool(default = True, doc = "Build `binary` with AddressSanitizer."),
         "pinned_libfuzzer": attr.bool(default = True, doc = "Link the pinned LLVM's libFuzzer. Off when the binary brings its own."),
     },
@@ -47,7 +48,7 @@ dx_fuzz_binary = rule(
     doc = "Builds `binary` with the pinned LLVM's AddressSanitizer runtime when `asan` is on and, unless `pinned_libfuzzer` is off, its libFuzzer.",
 )
 
-def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = True, target_compatible_with = None, **kwargs):
+def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = True, target_compatible_with = None, deprecation = None, **kwargs):
     """Declares a fuzz binary with sanitized and unsanitized variants."""
     inner_tags = [tag for tag in (tags or []) if tag != "dx-fuzz"]
     windows = only_on([Label("@platforms//os:windows")])
@@ -75,6 +76,7 @@ def dx_fuzz_binary_select(name, *, tags = None, visibility = None, testonly = Tr
     native.alias(
         name = name,
         actual = on_windows(":" + name + "_noasan", ":" + name + "_asan"),
+        deprecation = deprecation,
         testonly = testonly,
         tags = tags,
         target_compatible_with = target_compatible_with,
@@ -90,31 +92,33 @@ def _dx_fuzz_run_impl(ctx):
     )
     return [
         DefaultInfo(executable = executable, runfiles = runfiles),
-        RunEnvironmentInfo({"DX_RUNTIME_TOOL": "fuzz_run"}),
+        dx_run_environment(ctx, RunEnvironmentInfo({"DX_RUNTIME_TOOL": "fuzz_run"})),
     ]
 
 _dx_fuzz_run = rule(
     implementation = _dx_fuzz_run_impl,
     doc = "The runner executable that `dx fuzz` calls for one fuzz binary.",
-    attrs = {
+    attrs = dx_run_env_attrs() | {
         "data": attr.label_list(doc = "Files the runner needs at run time.", allow_files = True),
         "runner": attr.label(doc = "The dx-runtime binary.", default = Label("@dx_prebuilt//:runtime"), executable = True, cfg = no_coverage_transition),
     },
     executable = True,
 )
 
-def dx_fuzz_runner(name, fuzz, engine = "libfuzzer", target = "", harness = None, visibility = None):
-    """Defines the runner for a fuzz binary."""
+def dx_fuzz_runner(name, fuzz, engine = "libfuzzer", target = "", harness = None, args = None, env = None, data = None, toolchains = None, visibility = None):
+    """Defines the runner for a fuzz binary. The fuzz binary runs with args and env, which may expand the labels in data and the make variables of toolchains."""
     _dx_fuzz_run(
         name = name + "_run",
-        args = [engine, "$(rootpath {})".format(fuzz)] + ([target] if target else []) + (["$(rootpath {})".format(harness)] if harness else []),
-        data = [fuzz] + ([harness] if harness else []),
+        args = [engine, "$(rootpath {})".format(fuzz)] + ([target] if target else []) + (["$(rootpath {})".format(harness)] if harness else []) + (["--program-args"] + args + ["--end-program-args"] if args else []),
+        data = [fuzz] + ([harness] if harness else []) + ((data or []) if args or env else []),
+        env = env,
         testonly = True,
+        toolchains = toolchains,
         visibility = visibility,
     )
 
-def dx_fuzz_target(name, rule, *, tags = None, visibility = None, engine = "libfuzzer", target = "", fuzz = None, harness = None, **attrs):
-    """Declares a fuzz binary and its runner."""
+def dx_fuzz_target(name, rule, *, tags = None, visibility = None, engine = "libfuzzer", target = "", fuzz = None, harness = None, run_env = None, **attrs):
+    """Declares a fuzz binary and its runner, which runs it with the args in attrs and with run_env."""
     rule(
         name = name,
         testonly = True,
@@ -122,7 +126,7 @@ def dx_fuzz_target(name, rule, *, tags = None, visibility = None, engine = "libf
         visibility = visibility,
         **attrs,
     )
-    dx_fuzz_runner(name, fuzz or ":" + name, engine = engine, target = target, harness = harness, visibility = visibility)
+    dx_fuzz_runner(name, fuzz or ":" + name, engine = engine, target = target, harness = harness, args = attrs.get("args"), env = run_env, data = attrs.get("data"), toolchains = attrs.get("toolchains"), visibility = visibility)
 
 def dx_libfuzzer_inputs(name, driver_rule, driver_tags, **driver_kwargs):
     """Declares the fuzz driver and returns its flags and target."""
@@ -154,22 +158,30 @@ def dx_fuzz_test(
         fuzz_kwargs = None,
         engine = "libfuzzer",
         target = "",
+        compatible_with = None,
         test = False,
         **kwargs):
-    """Declares the private binary, the fuzz binary and its runner."""
+    """Declares the private binary, the fuzz binary and its runner. compatible_with limits only the fuzz binary, for a binary_rule that adds its own limits."""
     if test:
         build, run = split_test_kwargs(kwargs)
         run = with_default_size(run)
     else:
         build, run = split_runner_kwargs(kwargs)
+        run.pop("env", None)
+        if kwargs.get("args") or kwargs.get("env"):
+            run.update(dx_pick_kwargs(kwargs, ("data",)))
+    user_compatible_with = build.pop("target_compatible_with", None) or []
+    run["target_compatible_with"] = user_compatible_with + (compatible_with or [])
+    build |= binary_kwargs
+    build["target_compatible_with"] = user_compatible_with + (binary_kwargs.get("target_compatible_with") or [])
     binary_rule(
         name = name + "_bin",
         visibility = ["//visibility:private"],
         testonly = True,
         tags = tags,
-        **(build | binary_kwargs),
+        **build,
     )
     if fuzz_rule == None:
         fuzz_rule = dx_fuzz_binary_select
         fuzz_kwargs = {"binary": ":" + name + "_bin", "pinned_libfuzzer": pinned_libfuzzer} | (fuzz_kwargs or {})
-    dx_fuzz_target(name, fuzz_rule, tags = tags, visibility = visibility, engine = engine, target = target, **(run | (fuzz_kwargs or {})))
+    dx_fuzz_target(name, fuzz_rule, tags = tags, visibility = visibility, engine = engine, target = target, run_env = kwargs.get("env"), **(run | (fuzz_kwargs or {})))

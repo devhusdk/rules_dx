@@ -103,7 +103,7 @@ examples/   tested examples
 - There is one tool hub, `@dx_npm_tools`. Its `package.json`, `pnpm-lock.yaml` and launcher live in `javascript/private/quality/`.
 - No other directory holds a tool `package.json`, a tool lockfile or a second `npm_translate_lock` for tools.
 - Every Node tool has one target in `javascript/private/quality/bin/`.
-- `javascript/private/quality/js.bzl` defines one shard per Node tool, plus the `js` shard for `tsc`: the `real_js_*` aspects. A check resolves only the Node tools its targets run.
+- `javascript/private/quality/js.bzl` defines one shard per Node tool, plus the `js` shard for `tsc`: the `real_js_*` aspects. It takes the Prettier and Redocly shards from `prettier_redocly.bzl`, whose member loads no JavaScript rules, so other languages can use it. A check resolves only the Node tools its targets run.
 - `javascript/private/quality/js_tools.bzl` holds the rows of Biome, ESLint, remark, Stylelint and `tsc`. The rows of the other Node tools are in `core/quality/families/core_tools.bzl`.
 - `javascript/private/quality/tsc.bzl` holds the `tsc` aspect. It loads no TypeScript rules, so a check of JavaScript fetches none. `typescript/private/quality/` holds the gate and the report over it.
 - Another directory uses a hub tool through `//javascript/private/quality/bin:<tool>` as an attribute default and copies no entry point.

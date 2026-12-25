@@ -55,7 +55,7 @@ func TestDiscoverRootDirectory(t *testing.T) {
 
 func TestShapeLibAndBin(t *testing.T) {
 	roots := CrateRoots{Dir: "tools/parser", LibRoot: "tools/parser/src/lib.rs", BinRoot: "tools/parser/src/main.rs"}
-	shape, err := ShapeCrate(roots, false, false)
+	shape, err := ShapeCrate(roots)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestShapeLibAndBin(t *testing.T) {
 
 func TestShapeBinOnlyOwnsName(t *testing.T) {
 	roots := CrateRoots{Dir: "tools/tool", BinRoot: "tools/tool/src/main.rs"}
-	shape, err := ShapeCrate(roots, false, false)
+	shape, err := ShapeCrate(roots)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestShapeIntegrationTests(t *testing.T) {
 		LibRoot:   "crates/app/src/lib.rs",
 		TestRoots: []string{"crates/app/tests/login.rs", "crates/app/tests/login_test.rs"},
 	}
-	_, err := ShapeCrate(roots, false, false)
+	_, err := ShapeCrate(roots)
 	if err == nil {
 		t.Error("expected collision between login.rs and login_test.rs")
 	} else if !strings.Contains(err.Error(), "login_test") {
@@ -92,60 +92,35 @@ func TestShapeIntegrationTests(t *testing.T) {
 	}
 }
 
-func TestShapeUnitTestNoSyntaxNoTarget(t *testing.T) {
-	roots := CrateRoots{Dir: "crates/app", LibRoot: "crates/app/src/lib.rs"}
-	shape, err := ShapeCrate(roots, false, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if shape.LibUnitTest || shape.BinUnitTest {
-		t.Errorf("no syntax must mean no unit-test wrapper: %+v", shape)
-	}
-	shape, err = ShapeCrate(roots, true, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !shape.LibUnitTest {
-		t.Errorf("recognized syntax must yield one wrapper: %+v", shape)
-	}
-}
-
 func TestShapeRootUsesModuleName(t *testing.T) {
 	roots := CrateRoots{Dir: "", RootName: "my_project", LibRoot: "src/lib.rs"}
-	shape, err := ShapeCrate(roots, true, false)
+	shape, err := ShapeCrate(roots)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shape.Name != "my_project" || shape.LibTarget != "my_project" || !shape.LibUnitTest {
+	if shape.Name != "my_project" || shape.LibTarget != "my_project" {
 		t.Errorf("unexpected shape: %+v", shape)
 	}
 }
 
 func TestShapeRootWithoutModuleNameFails(t *testing.T) {
 	roots := CrateRoots{Dir: "", LibRoot: "src/lib.rs"}
-	if _, err := ShapeCrate(roots, false, false); err == nil {
+	if _, err := ShapeCrate(roots); err == nil {
 		t.Error("workspace root without a module name must fail")
 	}
 }
 
 func TestShapeInvalidNamesFail(t *testing.T) {
-	if _, err := ShapeCrate(CrateRoots{Dir: "crates/---", LibRoot: "crates/---/src/lib.rs"}, false, false); err == nil {
+	if _, err := ShapeCrate(CrateRoots{Dir: "crates/---", LibRoot: "crates/---/src/lib.rs"}); err == nil {
 		t.Error("invalid crate directory name accepted")
 	}
-	if _, err := ShapeCrate(CrateRoots{Dir: "crates/app", TestRoots: []string{"crates/app/tests/---.rs"}}, false, false); err == nil {
+	if _, err := ShapeCrate(CrateRoots{Dir: "crates/app", TestRoots: []string{"crates/app/tests/---.rs"}}); err == nil {
 		t.Error("invalid integration test name accepted")
 	}
 }
 
-func TestShapeBinUnitTest(t *testing.T) {
-	shape, err := ShapeCrate(CrateRoots{Dir: "crates/app", BinRoot: "crates/app/src/main.rs"}, false, true)
-	if err != nil || !shape.BinUnitTest {
-		t.Errorf("bin unit-test shape = %+v, %v", shape, err)
-	}
-}
-
 func TestShapeEmptyDir(t *testing.T) {
-	shape, err := ShapeCrate(CrateRoots{Dir: "empty"}, false, false)
+	shape, err := ShapeCrate(CrateRoots{Dir: "empty"})
 	if err != nil {
 		t.Fatal(err)
 	}

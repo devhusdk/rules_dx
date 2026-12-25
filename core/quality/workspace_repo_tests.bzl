@@ -56,7 +56,6 @@ filegroup(
 
 dx_generated_policy(
     name = "policy",
-    disabled = ["shell"],
     families = {
         "python": {
             "disabled": [
@@ -134,7 +133,7 @@ def workspace_repo_unit_tests(name):
             ),
             expect_equal(
                 "a policy replaces the tools of a family, adds one and turns one off",
-                selected_tools(["extra", "python", "shell"], {"disabled": ["shell"], "families": {"extra": {"lint": ["vale"]}, "python": {"lint": ["ruff"]}}}, _DEFAULTS),
+                selected_tools(["extra", "python", "shell"], {"families": {"extra": {"lint": ["vale"]}, "python": {"lint": ["ruff"]}, "shell": {}}}, _DEFAULTS),
                 ["ruff", "vale"],
             ),
             expect_equal(
@@ -252,7 +251,7 @@ def workspace_repo_unit_tests(name):
                         "ruff": tool_binding("ruff.toml", ["lint/base.toml"], [], _NESTED),
                         "vale": tool_binding(".vale.ini", [], ["no \"styles\"", "no `more`"]),
                     },
-                    {"disabled": ["shell"], "families": {"python": {"lint": ["ruff"]}}},
+                    {"families": {"python": {"lint": ["ruff"]}}},
                     "clippy.toml",
                 ),
                 _BUILD,

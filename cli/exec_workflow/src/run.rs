@@ -6,8 +6,6 @@ mod tests {
         Launch, ProbeRun, event, event_codes, event_kinds, events_of_kind, expect_args_contain,
         finished_event, graph_rule, invocation, json_events, plan_summaries, stderr_diagnostics,
     };
-    use dx_plan::args::Command;
-    use dx_plan::args::ReportRequest;
     use dx_plan::args::parse;
     use dx_plan::plan::BAZEL_SETTINGS;
     use dx_plan::resolve::ResolveError;
@@ -633,41 +631,6 @@ mod tests {
         assert!(err.contains("no_runnable"), "{err}");
     }
 
-    fn run_invocation(
-        command: Command,
-        output: OutputMode,
-        reports: Vec<ReportRequest>,
-    ) -> Invocation {
-        let mut invocation = invocation(&["run", "//app:bin"]);
-        invocation.command = command;
-        invocation.output = output;
-        invocation.reports = reports;
-        invocation
-    }
-
-    #[test]
-    fn run_manual_invocations_cover_defense_branches() {
-        let harness = Harness::new("run-manual-report");
-        let inv = run_invocation(
-            Command::Run,
-            OutputMode::Text { quiet: false },
-            vec![ReportRequest {
-                format: "junit".to_owned(),
-                destination: "out.xml".to_owned(),
-            }],
-        );
-        let (code, _, err) = harness.execute_with(&inv, &harness.runner());
-        assert_eq!(code, 2i32, "{err}");
-
-        let harness_5 = Harness::new("run-manual-json");
-        let inv_2 = run_invocation(Command::Run, OutputMode::Json, Vec::new());
-        let (code_5, out, _) = harness_5.execute_with(&inv_2, &harness_5.runner());
-        assert_eq!(code_5, 0i32, "{out}");
-        let events = json_events(&out);
-        assert_eq!(event_kinds(&events)[0], "command_started", "{out}");
-        assert_eq!(finished_event(&events)["exit_code"], 0i32, "{out}");
-    }
-
     #[test]
     fn run_profile_flags_reach_bazel_argv() {
         for (words, flag) in [
@@ -870,7 +833,6 @@ use dx_output::{
 };
 use dx_plan::args::Invocation;
 use dx_plan::plan::{BuildPlan, plan_run, plan_run_build, run_probe};
-use dx_plan::reports::plan_reports;
 use dx_plan::resolve::{QueryRunner, resolve_run};
 use std::io::Write;
 use std::path::Path;
@@ -1062,16 +1024,6 @@ fn run_app(invocation: &Invocation, env: Env<'_>, withdraw: Option<&dyn Fn() -> 
         proc_root: _proc_root,
         edit_commit_json: _edit_commit_json,
     } = env;
-    let planned_reports = match plan_reports(
-        workspace,
-        invocation.command,
-        &invocation.reports,
-        &invocation.output,
-    ) {
-        Ok(planned) => planned,
-        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
-    };
-    debug_assert!(planned_reports.is_empty(), "dx run takes no --report");
     let targets = match resolve_run(
         &invocation.targets,
         workspace,

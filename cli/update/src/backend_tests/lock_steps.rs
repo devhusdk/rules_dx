@@ -20,15 +20,8 @@ fn ruby_set() -> ResolvedSet {
 
 #[test]
 fn ruby_lock_runs_the_pinned_resolver_on_the_gemfile_dir() {
-    let plan = plan_ruby_lock(
-        Path::new("/ws"),
-        &ruby_set(),
-        "rake",
-        false,
-        false,
-        &no_head(),
-    )
-    .expect("plan");
+    let plan =
+        plan_ruby_lock(Path::new("/ws"), &ruby_set(), "rake", false, &no_head()).expect("plan");
     assert_eq!(plan.dir, "app");
     assert_eq!(plan.env, Vec::<(String, String)>::new());
     let resolver = "@rules_dx//ruby/private/tools/lock";
@@ -49,27 +42,9 @@ fn ruby_lock_runs_the_pinned_resolver_on_the_gemfile_dir() {
 }
 
 #[test]
-fn ruby_lock_refuses_frozen_and_offline() {
+fn ruby_lock_refuses_offline() {
     assert!(matches!(
-        plan_ruby_lock(
-            Path::new("/ws"),
-            &ruby_set(),
-            "rake",
-            false,
-            true,
-            &no_head()
-        ),
-        Err(BackendError::FrozenLocked { .. })
-    ));
-    assert!(matches!(
-        plan_ruby_lock(
-            Path::new("/ws"),
-            &ruby_set(),
-            "rake",
-            true,
-            false,
-            &no_head()
-        ),
+        plan_ruby_lock(Path::new("/ws"), &ruby_set(), "rake", true, &no_head()),
         Err(BackendError::OfflineRequired { .. })
     ));
 }
@@ -87,13 +62,12 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
         unread: None,
     };
     let set_dir = dir.path().join("native").display().to_string();
-    let plan = |request: &Selection, offline: bool, frozen: bool| {
+    let plan = |request: &Selection, offline: bool| {
         plan_configured(&Request {
             workspace: dir.path(),
             set: &gems,
             selection: request,
             offline,
-            frozen,
             head: &no_head(),
             closure: &UvClosure::default(),
         })
@@ -104,7 +78,6 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
             set: &gems,
             selection: request,
             offline,
-            frozen: false,
             head: &no_head(),
             closure: &UvClosure::default(),
         })
@@ -113,7 +86,7 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
         let at = argv.iter().position(|arg| arg == from).expect("run");
         argv[at..].join(" ")
     };
-    let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan") else {
+    let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false).expect("plan") else {
         panic!("expected a run");
     };
     assert_eq!(
@@ -123,7 +96,7 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
     let named = Selection::Packages(vec!["rack".to_owned(), "rake".to_owned()]);
     let BackendPlan::Run {
         argv: plan_argv, ..
-    } = plan(&named, false, false).expect("plan")
+    } = plan(&named, false).expect("plan")
     else {
         panic!("expected a run");
     };
@@ -152,12 +125,8 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
         Err(BackendError::OfflineRequired { .. })
     ));
     assert!(matches!(
-        plan(&Selection::Full, true, false),
+        plan(&Selection::Full, true),
         Err(BackendError::OfflineRequired { .. })
-    ));
-    assert!(matches!(
-        plan(&Selection::Full, false, true),
-        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
@@ -232,13 +201,12 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
             repository: None,
             unread: None,
         };
-        let plan = |request: &Selection, offline: bool, frozen: bool| {
+        let plan = |request: &Selection, offline: bool| {
             plan_configured(&Request {
                 workspace: ws(),
                 set: &set,
                 selection: request,
                 offline,
-                frozen,
                 head: &no_head(),
                 closure: &UvClosure::default(),
             })
@@ -249,14 +217,12 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
                 set: &set,
                 selection: request,
                 offline,
-                frozen: false,
                 head: &no_head(),
                 closure: &UvClosure::default(),
             })
         };
         let lock_step = format!("run {resolver} -- --dir {}", dir_arg(dir));
-        let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan")
-        else {
+        let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false).expect("plan") else {
             panic!("expected a run for {resolver}");
         };
         assert_eq!(argv[argv.len() - 5..].join(" "), lock_step);
@@ -271,7 +237,7 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
             format!("{lock_step} --check")
         );
         for error in [
-            plan(&named, false, false).expect_err("one package is not resolved alone"),
+            plan(&named, false).expect_err("one package is not resolved alone"),
             check(&named, false).expect_err("one package is not checked alone"),
         ] {
             assert!(
@@ -280,7 +246,7 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
             );
         }
         for error in [
-            plan(&Selection::Full, true, false).expect_err("offline update"),
+            plan(&Selection::Full, true).expect_err("offline update"),
             check(&Selection::Full, true).expect_err("offline check"),
         ] {
             assert!(
@@ -288,10 +254,5 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
                 "{resolver}: {error:?}"
             );
         }
-        let frozen = plan(&Selection::Full, false, true).expect_err("frozen update");
-        assert!(
-            matches!(frozen, BackendError::FrozenLocked { .. }),
-            "{resolver}: {frozen:?}"
-        );
     }
 }

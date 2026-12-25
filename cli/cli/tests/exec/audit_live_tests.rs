@@ -189,7 +189,7 @@ impl Runner for AuditRunner {
     fn pinned_tool(&self, var: &str) -> dx_process::PinnedVar {
         if var == TOOL_ENV_VAR {
             dx_process::PinnedVar::Path(PathBuf::from(hermetic_gitleaks()))
-        } else if var == "DX_TRIVY" && self.trivy_report.is_some() {
+        } else if var == "DX_TRIVY_BIN" && self.trivy_report.is_some() {
             dx_process::PinnedVar::Path(PathBuf::from(hermetic_trivy()))
         } else {
             dx_process::PinnedVar::Unset

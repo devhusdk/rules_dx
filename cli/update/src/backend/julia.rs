@@ -12,7 +12,6 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
         ..
     } = *request;
     request.online()?;
-    request.unfrozen()?;
     let Some(resolve) = dependency_sets::julia_target_label(workspace, set, "julia_pkg_resolve")?
     else {
         return Err(BackendError::Unsupported {

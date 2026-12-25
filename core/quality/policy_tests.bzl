@@ -29,42 +29,22 @@ def policy_unit_tests(name):
             ),
             expect_equal(
                 "merge_policy keeps the base without sections",
-                merge_policy({"rust": "r", "python": "p"}, [], [], True),
+                merge_policy({"rust": "r", "python": "p"}, []),
                 ({"rust": "r", "python": "p"}, ""),
             ),
             expect_equal(
                 "merge_policy lets a section replace a base family",
-                merge_policy({"rust": "r", "python": "p"}, [("python", "p2")], [], True),
+                merge_policy({"rust": "r", "python": "p"}, [("python", "p2")]),
                 ({"rust": "r", "python": "p2"}, ""),
             ),
             expect_equal(
                 "merge_policy adds a new family",
-                merge_policy({"rust": "r"}, [("go", "g")], [], True),
+                merge_policy({"rust": "r"}, [("go", "g")]),
                 ({"rust": "r", "go": "g"}, ""),
             ),
             expect_equal(
-                "merge_policy drops a disabled family",
-                merge_policy({"rust": "r", "python": "p"}, [], ["rust"], True),
-                ({"python": "p"}, ""),
-            ),
-            expect_equal(
-                "merge_policy rejects disabled without extends",
-                merge_policy({}, [], ["rust"], False)[1],
-                "workspace_policy: 'disabled' needs 'extends'",
-            ),
-            expect_equal(
-                "merge_policy rejects disabling a family the base lacks",
-                merge_policy({"rust": "r"}, [], ["go"], True)[1],
-                "workspace_policy: cannot disable family 'go', which the base policy does not have",
-            ),
-            expect_equal(
-                "merge_policy rejects a family both disabled and provided",
-                merge_policy({"rust": "r"}, [("rust", "r2")], ["rust"], True)[1],
-                "workspace_policy: family 'rust' is both disabled and provided",
-            ),
-            expect_equal(
                 "merge_policy rejects a family provided twice",
-                merge_policy({}, [("go", "a"), ("go", "b")], [], False)[1],
+                merge_policy({}, [("go", "a"), ("go", "b")])[1],
                 "workspace_policy: family 'go' is provided twice",
             ),
             expect_equal(
@@ -90,14 +70,7 @@ def policy_unit_tests(name):
         ],
     )
 
-EXPECTED_POLICY_OBSERVATIONS = """subject //core/quality/tests:disable_policy_under_test
-field disabled.python.format=False
-field disabled.python.lint=False
-field disabled.python.typecheck=False
-field family.python.format=
-field family.python.lint=lint-a
-field family.python.typecheck=
-subject //core/quality/tests:extends_policy_under_test
+EXPECTED_POLICY_OBSERVATIONS = """subject //core/quality/tests:extends_policy_under_test
 field disabled.python.format=False
 field disabled.python.lint=False
 field disabled.python.typecheck=False
@@ -145,7 +118,6 @@ def policy_analysis_tests(name):
             ":policy_under_test",
             ":extends_policy_under_test",
             ":override_policy_under_test",
-            ":disable_policy_under_test",
         ],
         expected_observations = EXPECTED_POLICY_OBSERVATIONS,
     )

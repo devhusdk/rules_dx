@@ -543,6 +543,7 @@ def apple_ios_app_test(
         visibility = None,
         **kwargs):
     """Runs XCTest cases inside one app on a declared simulator device and runtime."""
+    ios_version = require_min_os_version("apple_ios_app_test", name, "ios", min_os)
     srcs = srcs or []
     deps = deps or []
     tags = tags or []
@@ -594,7 +595,7 @@ def apple_ios_app_test(
     host = host.same_package_label(host.name + "_bundle")
     ios_unit_test(
         name = name,
-        minimum_os_version = min_os_version("ios", min_os),
+        minimum_os_version = ios_version,
         runner = ":" + name + "_cpu_runner",
         test_host = host,
         deps = test_deps,

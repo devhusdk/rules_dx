@@ -15,7 +15,6 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
         Selection::Full => resolver::plan(request),
         Selection::Packages(ref packages) => {
             request.online()?;
-            request.unfrozen()?;
             let Some(manifest) = set
                 .manifests
                 .first()

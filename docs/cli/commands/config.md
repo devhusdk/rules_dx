@@ -163,7 +163,12 @@ dx.settings(
     skip_tools = ["typos"],
 )
 dx.tools(language = "rust", lint = ["clippy"])
-dx.tools(language = "go", disabled = True)
+dx.tools(
+    language = "go",
+    format = [],
+    lint = [],
+    typecheck = [],
+)
 ```
 
 Without a tag, every language found in the tree runs its default tools with the shipped config.
@@ -196,9 +201,10 @@ The tools of one language. Write at most one tag per language. A list you leave 
 | `lint` | list of strings | default tools | Tools that lint the language. |
 | `format` | list of strings | default tools | Tools that format the language. |
 | `typecheck` | list of strings | default tools | Tools that typecheck the language. |
-| `disabled` | boolean | `False` | Turns the whole language off. |
 
 A plain list replaces the default tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the default tools instead, so tools added to the defaults later still reach you: `lint = ["+pydoclint", "-typos"]`. Mixing the two forms fails the run.
+
+An empty list runs no tool: `format = []`. To turn a language off, set all three lists to `[]`.
 
 Each language supports its own tools for each list. Any other tool fails the run, and the error lists the ones you can use:
 
@@ -281,23 +287,23 @@ A list you set here replaces the dx base's list. A list you leave out comes from
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `blocked` | array of strings | `[]` | License ids that fail every scope. |
+| `blocked` | array of strings | the dx base | License ids that fail every scope. |
 | `distributed` | table | empty | Tiers for distributed scopes. |
-| `sets` | table of tables | empty | Per-set tiers, keyed by set name. |
+| `sets` | table of tables | empty | Tiers per family, such as `npm`. |
 
 ### license.toml `[policy.distributed]`
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `allow` | array of strings | `[]` | License ids that pass. |
+| `allow` | array of strings | the dx base | License ids that pass. |
 | `review` | array of strings | `[]` | License ids that need review. |
-| `deny` | array of strings | `[]` | License ids that fail. |
+| `deny` | array of strings | the dx base | License ids that fail. |
 
-### license.toml `[policy.sets.<set>]`
+### license.toml `[policy.sets.<family>]`
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `review` | array of strings | `[]` | Extra ids that need review in this set. |
+| `review` | array of strings | `[]` | Extra ids that need review in this family. |
 
 ### license.toml `[distribution]`
 

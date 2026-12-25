@@ -303,21 +303,14 @@ fn consumer_cargo_refusals_never_launch_bazel() {
     let before = cargo_bytes(&harness);
     let runner = ScriptRunner::new(&[]);
     let refused = [
-        vec!["update", "--apply", "--frozen", "crates"],
         vec!["update", "--apply", "--offline", "crates"],
         vec!["update", "crates:serde"],
-        vec!["update", "--apply", "--frozen", "crates:serde"],
         vec!["update", "--apply", "--offline", "crates:serde"],
     ]
     .map(|args| run_with(&args, &runner, &harness));
     assert_eq!(
         refused,
         [
-            (
-                1i32,
-                "Running update for crates (frozen, no resolution changes)\ndx update: 1 failed\n".to_owned(),
-                "dx: frozen_locked: failed to update crates: cannot change crates resolution while frozen (re-run without --frozen to allow resolver changes)\ndx: update_recovery: recovery: rerun `dx update --apply crates` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back\n".to_owned()
-            ),
             (
                 1i32,
                 "Running update for crates (offline, cache-only)\ndx update: 1 failed\n".to_owned(),
@@ -327,11 +320,6 @@ fn consumer_cargo_refusals_never_launch_bazel() {
                 1i32,
                 "Running update --check for crates:serde\ndx update: 1 unsupported\n".to_owned(),
                 "dx: update_set_unsupported: cannot check crates: unsupported selective update for crates: the crate extension checks the whole lock file; select the set without a package\ndx: update_recovery: recovery: rerun `dx update crates` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back\n".to_owned()
-            ),
-            (
-                1i32,
-                "Running update for crates:serde (frozen, no resolution changes)\ndx update: 1 failed\n".to_owned(),
-                "dx: frozen_locked: failed to update crates: cannot change crates resolution while frozen (re-run without --frozen to allow resolver changes)\ndx: update_recovery: recovery: rerun `dx update --apply crates:serde` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back\n".to_owned()
             ),
             (
                 1i32,

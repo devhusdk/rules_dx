@@ -54,8 +54,19 @@ def _app_checks():
     checks.append(expect_equal("min_os sets the version an app builds for", min_os_version("macos", {"macos": "15"}), "15.0"))
     checks.append(expect_equal(
         "a min_os that is not a dict is rejected with the target",
-        [min_os_rejection("apple_macos_app", "t", min_os) for min_os in ["15.0", {"macos": "15.0"}]],
-        ["apple_macos_app //apple/tests:t is invalid: min_os takes a dict of OS names to versions, not a string.", None],
+        [
+            min_os_rejection(kind, "t", min_os)
+            for kind, min_os in [
+                ("apple_macos_app", "15.0"),
+                ("apple_ios_app_test", None),
+                ("apple_ios_app_test", {"ios": "18.0"}),
+            ]
+        ],
+        [
+            "apple_macos_app //apple/tests:t is invalid: min_os takes a dict of OS names to versions, not a string.",
+            "apple_ios_app_test //apple/tests:t is invalid: min_os takes a dict of OS names to versions, not a NoneType.",
+            None,
+        ],
     ))
     checks.append(expect_equal(
         "empty bundle id fails",

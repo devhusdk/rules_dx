@@ -23,9 +23,9 @@ dx license --report spdx=sbom.spdx.json --report cyclonedx=sbom.cdx.json
 ## Usage
 
 ```text
-dx security [--here] [--offline] [--frozen] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|uncovered:<name> --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
+dx security [--here] [--offline] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|uncovered:<name> --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
 dx security --verify <file> --repo <owner/name> [--bundle <file>.sigstore.json]
-dx license  [--here] [--offline] [--frozen] [--fail-on info|warning|error] [--report sarif|spdx|cyclonedx=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
+dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|spdx|cyclonedx=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
 ```
 
 ## Flags
@@ -34,9 +34,8 @@ dx license  [--here] [--offline] [--frozen] [--fail-on info|warning|error] [--re
 | --- | --- |
 | `--here` | Uses the current directory tree. Not with scopes. |
 | `--offline` | Runs without network. `dx security` uses the newest [advisory data](#advisory-data) on disk and fails when there is none. `dx license` needs no advisory data. |
-| `--frozen` | Keeps manifest and lock resolution unchanged. |
-| `--fail-on info\|warning\|error` | Fails on findings at this severity or above. Default `warning`. |
-| `--report sarif=<dest>` | Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. |
+| `--fail-on info\|warning\|error` | Fails on findings at this severity or above. Default `warning`. Not with `--accept` or `--verify`. |
+| `--report sarif=<dest>` | Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. No report goes with `--accept` or `--verify`. |
 | `--report spdx=<dest>` | `dx license` only. Writes an SPDX 2.3 JSON SBOM (software bill of materials) of the scoped dependencies and their licenses. |
 | `--report cyclonedx=<dest>` | `dx license` only. Writes a CycloneDX 1.6 JSON SBOM of the scoped dependencies with purl, version and license. |
 | `--accept <finding>` | Adds an exception for a finding instead of reporting it. Needs `--reason` and `--expires`. Repeatable. See [Accept a finding](#accept-a-finding). |
@@ -155,7 +154,7 @@ export "$(dx tool_resolve --label @rules_dx//core/quality/artifacts:gitleaks --v
 
 When the scope holds `oci_deploy` targets, the rule that publishes a container image, `dx security` builds each image and scans it with the pinned trivy against today's trivy database.
 
-- trivy is `DX_TRIVY` when set, else `@rules_dx//core/quality/artifacts:trivy`.
+- trivy is `DX_TRIVY_BIN` when set, else `@rules_dx//core/quality/artifacts:trivy`.
 - Each image adds one line, such as `image //app:image: 0 critical, 2 high, 0 medium, 0 low, 0 unscored`. Each finding has the rule `trivy/<advisory>`.
 - Images in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are skipped.
 - Findings take the severities of [lock file advisories](#vulnerabilities).
@@ -229,8 +228,8 @@ versions = ">=1.0.0, <3.0.0"
 text_present = true
 ```
 
-- In this file, `set` and `<set>` are the family, such as `npm` or `ruby`, not the set's name.
-- `[policy] blocked`, `[policy.distributed] allow|review|deny` and `[policy.sets.<set>] review` list license ids. An id in two lists fails the run, so when you move an id to another list, also set the list it was in.
+- In this file, `set` and `<family>` are the family, such as `npm` or `ruby`, not the set's name.
+- `[policy] blocked`, `[policy.distributed] allow|review|deny` and `[policy.sets.<family>] review` list license ids. An id in two lists fails the run, so when you move an id to another list, also set the list it was in.
 - `[distribution] internal` lists label patterns: `//...` is every scope, `//pkg/...` is `pkg` and below, `//pkg:all` is the targets in `pkg`, anything else is one label. A run is internal only when the entries cover every scope, also with `--here`.
 - An internal run fails only on `blocked`, also when the license text does not parse but names a `blocked` id. A distributed run fails on every list and on unlisted ids.
 - `MIT`, `Apache-2.0`, `BSD-2-Clause` and `BSD-3-Clause` also need their license text in a distributed run, or the finding is `license/missing-notice-text`. `--accept` does not cover that finding: add an `[[inventory]]` entry with the text, or write the `[[exception]]` yourself.
@@ -251,6 +250,7 @@ dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03
 `--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept uncovered:<name>` appends an `[[uncovered]]` entry. The name is a set, a hub, or the path of a file that dx reports.
 
 - `--reason` and `--expires` are required. Either one without `--accept` exits `2`.
+- `--accept` with `--fail-on` or `--report` exits `2`.
 - An `--accept` that matches no finding exits `2` and leaves the file unchanged.
 - An entry that is already there is not added again. It gets the new `--reason` and `--expires`.
 - The edit keeps comments and order. A missing file is created with the `#:schema` line.
@@ -261,7 +261,7 @@ dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03
 dx security --verify dx-linux-x86_64.tar.gz --repo devhusdk/rules_dx --bundle dx-sha256sums.txt.sigstore.json
 ```
 
-`dx security --verify <file> --repo <owner/name>` checks one downloaded asset, such as a release archive, against its Sigstore bundle. It runs no audit, and it does not combine with scopes, `--here`, `--report` or `--accept`.
+`dx security --verify <file> --repo <owner/name>` checks one downloaded asset, such as a release archive, against its Sigstore bundle. It runs no audit, and it does not combine with scopes, `--here`, `--fail-on`, `--report` or `--accept`.
 
 - A bundle from `cosign sign-blob` is checked with `cosign verify-blob`. An attestation bundle from `actions/attest` is checked with `cosign verify-blob-attestation` for SLSA provenance v1.
 - cosign is the cosign rules_dx pins. Set `DX_COSIGN_BIN` to an absolute path to use another copy.

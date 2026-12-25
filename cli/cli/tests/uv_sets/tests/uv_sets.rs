@@ -278,22 +278,10 @@ with zipfile.ZipFile(path, "w") as z:
     }
 
     fn assert_checks_current(consumer: &Consumer, frontend: &[u8], worker: &[u8]) {
-        for (args, stdout) in [
-            (&["update"][..], BOTH_CURRENT.to_owned()),
-            (
-                &["update", "--frozen"][..],
-                BOTH_CURRENT.replacen(
-                    "pypi-worker\n",
-                    "pypi-worker (frozen, no resolution changes)\n",
-                    1,
-                ),
-            ),
-        ] {
-            let checked = consumer.dx(args, None);
-            assert_eq!(consumer.outcome(&checked), outcome(0, &stdout, ""));
-            assert_eq!(consumer.lock(FRONTEND), Some(frontend.to_vec()));
-            assert_eq!(consumer.lock(WORKER), Some(worker.to_vec()));
-        }
+        let checked = consumer.dx(&["update"], None);
+        assert_eq!(consumer.outcome(&checked), outcome(0, BOTH_CURRENT, ""));
+        assert_eq!(consumer.lock(FRONTEND), Some(frontend.to_vec()));
+        assert_eq!(consumer.lock(WORKER), Some(worker.to_vec()));
     }
 
     fn assert_stale_and_refused(consumer: &Consumer, frontend: &[u8]) {
@@ -313,33 +301,18 @@ with zipfile.ZipFile(path, "w") as z:
         assert_eq!(consumer.lock(FRONTEND), Some(frontend.to_vec()));
 
         let recovery = "dx: update_recovery: recovery: rerun `dx update --apply pypi-frontend` for 1 not-updated set(s) (0 succeeded, 1 failed); retry is idempotent; nothing to roll back\n";
-        let refusals = [
-            (
-                &["update", "--apply", "--frozen", "pypi-frontend"][..],
-                outcome(
-                    1,
-                    "Running update for pypi-frontend (frozen, no resolution changes)\ndx update: 1 failed\n",
-                    &format!(
-                        "dx: frozen_locked: failed to update pypi-frontend: cannot change pypi-frontend resolution while frozen (re-run without --frozen to allow resolver changes)\n{recovery}"
-                    ),
+        let refused = consumer.dx(&["update", "--apply", "--offline", "pypi-frontend"], None);
+        assert_eq!(
+            consumer.outcome(&refused),
+            outcome(
+                1,
+                "Running update for pypi-frontend (offline, cache-only)\ndx update: 1 failed\n",
+                &format!(
+                    "dx: offline_required: failed to update pypi-frontend: cannot update pypi-frontend without network (re-run without --offline once connected)\n{recovery}"
                 ),
-            ),
-            (
-                &["update", "--apply", "--offline", "pypi-frontend"][..],
-                outcome(
-                    1,
-                    "Running update for pypi-frontend (offline, cache-only)\ndx update: 1 failed\n",
-                    &format!(
-                        "dx: offline_required: failed to update pypi-frontend: cannot update pypi-frontend without network (re-run without --offline once connected)\n{recovery}"
-                    ),
-                ),
-            ),
-        ];
-        for (args, want) in refusals {
-            let refused = consumer.dx(args, None);
-            assert_eq!(consumer.outcome(&refused), want);
-            assert_eq!(consumer.lock(FRONTEND), Some(frontend.to_vec()));
-        }
+            )
+        );
+        assert_eq!(consumer.lock(FRONTEND), Some(frontend.to_vec()));
     }
 
     #[test]

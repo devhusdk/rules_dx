@@ -4,7 +4,6 @@
   "title": "C and C++",
   "family": "core",
   "ecosystems": [],
-  "depcheck": "cc",
   "semver": false,
   "manifests": [],
   "lockfiles": [],

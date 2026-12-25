@@ -190,7 +190,7 @@ impl PhaseKind {
     pub fn from_bazel_exit(code: i32, findings: bool) -> Self {
         match code {
             0 => Self::Clean,
-            _ if server_died(code) => Self::Host,
+            _ if server_died(code) || code == BAZEL_LOCAL_ENVIRONMENT_EXIT => Self::Host,
             _ if findings => Self::Findings,
             BAZEL_BUILD_FAILED | BAZEL_TESTS_FAILED => Self::Incomplete,
             BAZEL_USAGE | BAZEL_NO_TESTS => Self::Selection,

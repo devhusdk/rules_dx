@@ -76,12 +76,12 @@ fn unreadable_bazelversion_is_infra() {
         "--output=json",
         "--apply",
     ]);
-    assert_eq!(code, 3i32, "{out}{err}");
+    assert_eq!(code, 36i32, "{out}{err}");
     let events: Vec<serde_json::Value> = out
         .lines()
         .map(|line| serde_json::from_str(line).expect("event"))
         .collect();
-    assert_eq!(events.last().expect("finished")["exit_code"], 3i32);
+    assert_eq!(events.last().expect("finished")["exit_code"], 36i32);
 }
 
 #[test]

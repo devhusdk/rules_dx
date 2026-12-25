@@ -92,6 +92,6 @@ mod tests {
         let dir = dx_test_scratch::tempdir("dx_man");
         let error = run(Some(dir.path().to_path_buf())).expect_err("directory is not a file");
         assert_eq!(error.kind(), ErrorKind::Infra);
-        assert_eq!(error.kind().exit_code(), 3i32);
+        assert_eq!(error.kind().exit_code(), 36i32);
     }
 }

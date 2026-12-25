@@ -143,7 +143,7 @@ error_codes! {
     BenchCompare = "bench_compare" {
         cause: Operational,
         summary: "dx could not use the baseline you want to compare with.",
-        explanation: "`--compare` takes a file with saved results or a git ref. For a git ref, dx downloads the results of the latest workflow run on that branch from GitHub, which needs `GITHUB_TOKEN` or `GH_TOKEN`. `--max-regression` only works together with `--compare`.",
+        explanation: "`--compare` takes a file with saved results or a git ref. For a git ref, dx downloads the results of the latest workflow run on that branch from GitHub, which needs `GITHUB_TOKEN` or `GH_TOKEN`.",
         next: "pass `--compare <file or git ref>` with saved results and run the command again.",
     }
     BenchRegression = "bench_regression" {

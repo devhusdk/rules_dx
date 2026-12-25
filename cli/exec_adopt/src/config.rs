@@ -447,7 +447,7 @@ mod tests {
         let root = scratch.path().join("ruff.toml");
         fs::create_dir_all(&root).expect("a directory as the root file");
         let (code, err) = run_err(scratch.path(), &["config", "ruff"]);
-        assert_eq!(code, 3i32, "{err}");
+        assert_eq!(code, 36i32, "{err}");
         assert!(
             err.contains(&format!("cannot read {}: ", root.display())),
             "{err}"

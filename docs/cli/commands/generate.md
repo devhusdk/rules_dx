@@ -104,7 +104,7 @@ Reports: none.
 | `0` | Success. |
 | `1` | Stale files, or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step, or one of the `generate_targets`, that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
 | `2` | Usage or scope error. |
-| `3` | dx could not create its temporary or profile directory. |
+| `36` | dx could not create its temporary or profile directory. |
 | Bazel's code | Bazel failed. |
 
 ## Add a dependency

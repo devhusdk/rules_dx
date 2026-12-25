@@ -80,4 +80,4 @@ Without `--apply`, Bazel exit `48` emits a `lock_stale` error. That includes a s
 | `0` | The lock is current, or `--apply` updated it. |
 | `1` | Without `--apply`, the lock is stale. There is no `MODULE.bazel.lock`. Bazel failed. A `--registry` is not the repository's own. |
 | `2` | Usage error, including any scope. |
-| `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |
+| `36` | dx could not lock the [worktree slot](worktree.md) it runs in. |

@@ -1,0 +1,22 @@
+#pragma once
+
+#include <QObject>
+
+class Nothing : public QObject {
+  Q_OBJECT
+};
+
+class OneTest : public QObject {
+  Q_OBJECT
+
+ private slots:
+  void passes();
+};
+
+class SkippedSuite : public QObject {
+  Q_OBJECT
+
+ private slots:
+  void initTestCase();
+  void fails();
+};

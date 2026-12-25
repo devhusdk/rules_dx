@@ -298,6 +298,28 @@ def _library(name, spec, layout, closures, prefix):
         "",
     ]
 
+def _count_tests(version):
+    private = ", ".join(['"include/%s/%s"' % (headers, version) for headers in ["QtCore", "QtTest"]])
+    return [
+        "cc_library(",
+        '    name = "test_private_headers",',
+        "    includes = [%s]," % private,
+        '    features = ["external_include_paths"],',
+        '    visibility = ["//visibility:private"],',
+        '    deps = [":test"],',
+        ")",
+        "",
+        "cc_library(",
+        '    name = "count_tests",',
+        '    srcs = ["%s"],' % Label("//qt/private:count_tests.cc"),
+        '    features = ["external_include_paths"],',
+        '    implementation_deps = [":test_private_headers"],',
+        "    linkstatic = True,",
+        "    alwayslink = True,",
+        ")",
+        "",
+    ]
+
 def _tool(name, layout):
     tool = TOOLS[name]
     path = layout.tool(tool.path)
@@ -399,6 +421,8 @@ def cell_build(cell, entry, module, rules_cc, unsupported, needs, tool, reposito
     for name in sorted(_LIBRARIES.keys()):
         if _LIBRARIES[name].module == module:
             lines.extend(_library(name, _LIBRARIES[name], layout, entry.runtime != None, prefix))
+    if "count_tests" in owned:
+        lines.extend(_count_tests(_release_version(entry)))
     if "metatypes" in owned:
         lines.extend(_filegroup("metatypes", 'glob(["metatypes/*.json"])'))
     if "qml_imports" in owned:

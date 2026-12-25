@@ -447,6 +447,12 @@ def _windows_console(test, modules):
         return []
     return on_windows([_WINDOWS_TEST_CONSOLE], [])
 
+_TEST_MODULES = ["quick_test", "test"]
+
+def _count_tests(test, qt, modules):
+    """Returns the library that fails a Qt Test or Qt Quick Test program without a test function."""
+    return [qt + "//:count_tests"] if test and [module for module in modules if module in _TEST_MODULES] else []
+
 def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs):
     _gate(kwargs)
     _tidy_profile(kwargs, rule_kind == "test" or "test" in modules)
@@ -473,7 +479,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
         visibility = ["//visibility:private"],
     )
     upstream_kwargs["copts"] = copts + _include_copts(name)
-    upstream_kwargs["deps"] = effective_deps + [":" + name + "_qt_frameworks"] + _qml_plugin_deps(qt, modules) + _windows_console(test or kwargs.get("testonly", False), modules)
+    upstream_kwargs["deps"] = effective_deps + [":" + name + "_qt_frameworks"] + _qml_plugin_deps(qt, modules) + _windows_console(test or kwargs.get("testonly", False), modules) + _count_tests(test, qt, modules)
     wrap = dx_wrap_test if test else dx_wrap_binary
     wrap(
         name,

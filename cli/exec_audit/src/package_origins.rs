@@ -1,9 +1,11 @@
 use crate::audit_error::AuditError;
-use crate::audit_locks::parse_one_lock;
+use crate::audit_locks::{beside, npm_registries, parse_one_lock};
 use crate::audit_security::resolve_mirrors;
 use alloc::collections::BTreeMap;
 use dx_adopt::dependency_sets::{self, Ecosystem, ResolvedSet};
-use dx_audit::vuln::PackageSource;
+use dx_audit::locks;
+use dx_audit::vuln::{LockedPackage, PackageSource};
+use dx_error::DxError;
 use dx_exec_core::audit_policy;
 use dx_update::discover::{Origin, Origins};
 use std::path::Path;
@@ -15,6 +17,7 @@ pub fn package_origins(workspace: &Path, set: &ResolvedSet) -> Result<Origins, A
     }
     let policy = audit_policy::load_security_policy(workspace)?;
     let files: Vec<&String> = match set.ecosystem {
+        Ecosystem::Go => set.manifests.iter().collect(),
         Ecosystem::Hex => dependency_sets::json_locks(set).collect(),
         _ => set.locks.iter().collect(),
     };
@@ -38,6 +41,77 @@ pub fn package_origins(workspace: &Path, set: &ResolvedSet) -> Result<Origins, A
     })))
 }
 
+#[inline]
+pub fn origin_of_addition(
+    workspace: &Path,
+    set: &ResolvedSet,
+    name: &str,
+) -> Result<Origin, AuditError> {
+    if let Some(origin) = package_origins(workspace, set)?.listed(name) {
+        return Ok(origin.clone());
+    }
+    let policy = audit_policy::load_security_policy(workspace)?;
+    let mut packages: Vec<LockedPackage> = configured_sources(workspace, set, name)?
+        .into_iter()
+        .map(|source| LockedPackage {
+            source,
+            ..LockedPackage::new(set.ecosystem.name(), name, "")
+        })
+        .collect();
+    let _mirrored = resolve_mirrors(&policy, &mut packages);
+    let sources: Vec<PackageSource> = packages.into_iter().map(|package| package.source).collect();
+    Ok(origin(set.ecosystem, &sources))
+}
+
+fn configured_sources(
+    workspace: &Path,
+    set: &ResolvedSet,
+    name: &str,
+) -> Result<Vec<PackageSource>, AuditError> {
+    let invalid = |rel: &str, detail: DxError| AuditError::LockParse {
+        rel: rel.to_owned(),
+        detail,
+    };
+    match set.ecosystem {
+        Ecosystem::Cargo => {
+            let mut configs = Vec::new();
+            for folder in Path::new(&set.dir).ancestors() {
+                for file in [".cargo/config", ".cargo/config.toml"] {
+                    let rel = beside(&folder.to_string_lossy(), file);
+                    if let Some(text) = audit_policy::read_policy_text(workspace, &rel)? {
+                        configs.push(
+                            locks::cargo_config(&text).map_err(|detail| invalid(&rel, detail))?,
+                        );
+                    }
+                }
+            }
+            Ok(vec![locks::configured_crate_source(&configs)])
+        }
+        Ecosystem::Npm => Ok(locks::configured_npm_sources(
+            name,
+            &npm_registries(workspace, &set.dir)?,
+        )),
+        Ecosystem::Ruby => {
+            let config =
+                audit_policy::read_policy_text(workspace, &beside(&set.dir, ".bundle/config"))?;
+            let mut sources = Vec::new();
+            for manifest in &set.manifests {
+                let gemfile =
+                    audit_policy::read_policy_text(workspace, manifest)?.unwrap_or_default();
+                let found = locks::configured_gem_sources(&gemfile, config.as_deref())
+                    .map_err(|detail| invalid(manifest, detail))?;
+                sources.extend(found);
+            }
+            Ok(sources)
+        }
+        Ecosystem::Uv => {
+            dependency_sets::check_backend_settings(workspace, set)?;
+            Ok(vec![PackageSource::Registry])
+        }
+        _ => Ok(vec![PackageSource::UnnamedRegistry]),
+    }
+}
+
 fn origin(ecosystem: Ecosystem, sources: &[PackageSource]) -> Origin {
     let mut others = sources
         .iter()
@@ -52,13 +126,14 @@ fn origin(ecosystem: Ecosystem, sources: &[PackageSource]) -> Origin {
 }
 
 fn is_any_remote(ecosystem: Ecosystem) -> bool {
-    ecosystem == Ecosystem::Ruby
+    matches!(ecosystem, Ecosystem::Go | Ecosystem::Npm | Ecosystem::Ruby)
 }
 
 const fn records_registries(ecosystem: Ecosystem) -> bool {
     match ecosystem {
         Ecosystem::Cargo
         | Ecosystem::Composer
+        | Ecosystem::Go
         | Ecosystem::Hex
         | Ecosystem::Julia
         | Ecosystem::Maven
@@ -74,7 +149,6 @@ const fn records_registries(ecosystem: Ecosystem) -> bool {
         | Ecosystem::Cpan
         | Ecosystem::Dub
         | Ecosystem::Fpm
-        | Ecosystem::Go
         | Ecosystem::LuaRocks
         | Ecosystem::Opam
         | Ecosystem::PowerShell

@@ -197,6 +197,18 @@ fn maven_install_parses_artifacts() {
 }
 
 #[test]
+fn a_maven_artifact_is_named_by_its_group_and_name() {
+    let text = r#"{"artifacts": {"androidx.test:core": {"version": "1.5.0"}, "androidx.test:core:aar": {"version": "1.5.0"}, "androidx.test:core:jar:tests": {"version": "1.4.0"}}, "repositories": {"https://maven.google.com/": ["androidx.test:core", "androidx.test:core:aar", "androidx.test:core:jar:tests"]}}"#;
+    let found: Vec<(String, String)> = parse_maven_install(text)
+        .expect("parses")
+        .into_iter()
+        .map(|package| (package.name, package.version))
+        .collect();
+    let named = |version: &str| ("androidx.test:core".to_owned(), version.to_owned());
+    assert_eq!(found, [named("1.4.0"), named("1.5.0")]);
+}
+
+#[test]
 fn paket_lock_names_the_url_of_an_http_file() {
     let text = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    FSharp.Core (10.1.201)\n    My.Pkg (1.2.3)\nHTTP\n  remote: https://example.com\n    Other (9.9.9)\n";
     let packages = parse_paket_lock(text).expect("parses");

@@ -171,7 +171,9 @@ fn remote_url(text: &str) -> Option<Url> {
     Some(url)
 }
 
-fn configured_sources(name: &str, registries: &[NpmRegistry]) -> Vec<PackageSource> {
+#[inline]
+#[must_use]
+pub fn configured_npm_sources(name: &str, registries: &[NpmRegistry]) -> Vec<PackageSource> {
     let of_scope = |scope: Option<&str>| -> Vec<PackageSource> {
         registries
             .iter()
@@ -200,7 +202,9 @@ pub fn parse_pnpm_lock(
     for package in packages {
         let is_named = package.resolution.contains_key("tarball");
         let sources = match pnpm_source(&package) {
-            PackageSource::Registry if !is_named => configured_sources(&package.name, registries),
+            PackageSource::Registry if !is_named => {
+                configured_npm_sources(&package.name, registries)
+            }
             source => vec![source],
         };
         let version = package.version.as_deref().unwrap_or_default();

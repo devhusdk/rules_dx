@@ -37,10 +37,15 @@ pub fn parse_maven_install(input: &str) -> Result<Vec<LockedPackage>, DxError> {
             )));
         }
         let urls = repositories.get(key.as_str()).into_iter().flatten();
+        let name = key
+            .match_indices(':')
+            .nth(1)
+            .and_then(|(end, _)| key.get(..end))
+            .unwrap_or(key);
         for source in all_sources(urls.map(|url| registry_source(url, &MAVEN_PUBLIC))) {
             out.push(LockedPackage {
                 source,
-                ..LockedPackage::new("maven", key.as_str(), version)
+                ..LockedPackage::new("maven", name, version)
             });
         }
     }

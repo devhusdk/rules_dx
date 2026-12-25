@@ -570,7 +570,7 @@ fn read_failure(
     dependency_sets::check_files(workspace, set, false)
         .and_then(|()| dependency_sets::check_backend_settings(workspace, set))
         .err()
-        .filter(DependencySetsError::is_read)
+        .filter(|error| error.is_read() || set.ecosystem == Ecosystem::Go)
 }
 
 fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
@@ -603,7 +603,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
             acc.found.merge(go::outdated(
                 name,
                 &texts,
-                only,
+                cx.scope(),
                 prereleases,
                 go::DEFAULT_BASE,
                 fetch,
@@ -1981,6 +1981,132 @@ pub(crate) mod tests {
             let (urls, found) = looked_up(dir.path(), ecosystem, &files);
             assert_eq!(urls.len(), 2, "{ecosystem:?}: {urls:?}");
             assert_eq!(found.unknown, [], "{ecosystem:?}");
+        }
+    }
+
+    #[test]
+    fn an_npm_scope_with_a_public_and_a_private_registry_is_not_looked_up() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let files = [
+            (
+                "package.json",
+                r#"{"dependencies": {"@own/hidden": "1.0.0"}}"#,
+            ),
+            (".npmrc", "@own:registry=https://registry.npmjs.org/\n"),
+            (
+                "pnpm-workspace.yaml",
+                "registries:\n  '@own': https://own.example.com/npm/\n",
+            ),
+            (
+                "pnpm-lock.yaml",
+                "lockfileVersion: '9.0'\n\npackages:\n\n  '@own/hidden@1.0.0':\n    resolution: {integrity: sha512-x}\n",
+            ),
+        ];
+        let (urls, found) = looked_up(dir.path(), Ecosystem::Npm, &files);
+        assert_eq!(urls, Vec::<String>::new());
+        assert_eq!(found.unknown.len(), 1, "{:?}", found.unknown);
+    }
+
+    #[test]
+    fn a_maven_artifact_is_looked_up_by_its_group_and_name() {
+        for (key, version) in [
+            ("g:open:aar", "g:open:1.0"),
+            ("g:open:aar", "g:open:aar:1.0"),
+            ("g:open:jar:linux-x86_64", "g:open:jar:linux-x86_64:1.0"),
+            ("g:open:pom", "g:open:pom:1.0"),
+        ] {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            let catalog = format!("[libraries]\na = \"{version}\"\nb = \"g:hidden:1.0\"\n");
+            let lock = format!(
+                r#"{{"artifacts": {{"{key}": {{"version": "2.0"}}, "g:hidden:aar": {{"version": "1.0"}}}}, "repositories": {{"https://maven.google.com/": ["{key}"], "https://own.example.com/maven/": ["g:hidden:aar"]}}}}"#
+            );
+            let files = [
+                ("libs.toml", catalog.as_str()),
+                ("maven_install.json", lock.as_str()),
+            ];
+            let (urls, found) = looked_up(dir.path(), Ecosystem::Maven, &files);
+            assert_eq!(
+                urls,
+                [format!("{}/g/open/maven-metadata.xml", maven::DEFAULT_BASE)],
+                "{key}"
+            );
+            assert_eq!(found.overridden[0].resolved, "2.0", "{key}");
+            let unknown: Vec<&str> = found
+                .unknown
+                .iter()
+                .map(|entry| entry.package.as_str())
+                .collect();
+            assert_eq!(unknown, ["g:hidden"], "{key}");
+        }
+    }
+
+    #[test]
+    fn a_go_module_is_looked_up_only_when_the_project_uses_the_public_proxy() {
+        let go_deps = "go_deps = use_extension(\"@gazelle//:extensions.bzl\", \"go_deps\")\n";
+        let config = |env: &str| format!("{go_deps}go_deps.config({env})\n");
+        let rc = |setting: &str| format!("common --repo_env={setting}\n");
+        let public = "GOPROXY=https://proxy.golang.org|https://goproxy.io";
+        let own = "GOPROXY=https://own.example.com/go";
+        let mirror = "registry_mirrors = [\"https://own.example.com\"]\n";
+        for (module, bazelrc, policy, looked, errors, unknown) in [
+            (go_deps.to_owned(), String::new(), "", 1, 1, 0),
+            (go_deps.to_owned(), rc(public), "", 1, 1, 0),
+            (go_deps.to_owned(), rc(own), mirror, 1, 1, 0),
+            (go_deps.to_owned(), rc(own), "", 0, 0, 1),
+            (
+                go_deps.to_owned(),
+                rc(&format!("{own},https://proxy.golang.org")),
+                "",
+                0,
+                0,
+                1,
+            ),
+            (go_deps.to_owned(), rc("GOPROXY"), "", 0, 0, 1),
+            (
+                go_deps.to_owned(),
+                rc("GOPRIVATE=other.example.com"),
+                "",
+                0,
+                1,
+                0,
+            ),
+            (
+                go_deps.to_owned(),
+                rc("GONOPROXY=corp.example.com"),
+                "",
+                0,
+                1,
+                0,
+            ),
+            (
+                config("go_env = {\"GOPRIVATE\": \"corp.example.com\"}"),
+                String::new(),
+                "",
+                0,
+                1,
+                0,
+            ),
+            (config("go_env = OWN"), String::new(), "", 0, 1, 0),
+        ] {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            let files = [
+                (
+                    "go.mod",
+                    "module example.com/app\n\nrequire corp.example.com/own v1.0.0\n",
+                ),
+                ("MODULE.bazel", module.as_str()),
+                (".bazelrc", bazelrc.as_str()),
+                ("security.toml", policy),
+                (
+                    "go.sum",
+                    "corp.example.com/own v1.0.0 h1:a=\ncorp.example.com/own v1.0.0/go.mod h1:b=\n",
+                ),
+            ];
+            let (urls, found) = looked_up(dir.path(), Ecosystem::Go, &files);
+            let case = format!("{module}{bazelrc}{policy}: {found:?}");
+            assert_eq!(urls.len(), looked, "{case}");
+            assert_eq!(found.errors.len(), errors, "{case}");
+            assert_eq!(found.unknown.len(), unknown, "{case}");
         }
     }
 

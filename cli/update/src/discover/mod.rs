@@ -250,21 +250,17 @@ impl Origins {
 
     #[must_use]
     #[inline]
-    pub fn withheld(&self, package: &str) -> Option<&str> {
+    pub fn listed(&self, package: &str) -> Option<&Origin> {
         let Self::Locked(ref locked) = *self else {
             return None;
         };
-        let found = locked.get(&package.to_ascii_lowercase()).or_else(|| {
+        locked.get(&package.to_ascii_lowercase()).or_else(|| {
             let folded = pep503_name(package);
             locked
                 .iter()
                 .find(|&(name, _)| pep503_name(name) == folded)
                 .map(|(_, origin)| origin)
-        })?;
-        match *found {
-            Origin::Public => None,
-            Origin::Withheld(ref reason) => Some(reason),
-        }
+        })
     }
 }
 

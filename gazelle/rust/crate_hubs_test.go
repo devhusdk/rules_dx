@@ -63,6 +63,7 @@ func TestCratesOfPackagesWithoutAManifest(t *testing.T) {
 	const both = "[@tools//serde_json, @web//serde_json]"
 	for name, c := range map[string]struct {
 		workspace, pkg, source, deps string
+		line                         string
 		local                        []struct{ pkg, name string }
 		want                         []string
 		failure                      string
@@ -89,6 +90,7 @@ func TestCratesOfPackagesWithoutAManifest(t *testing.T) {
 		"another hub over the built-in crate":   {source: "use prost::Message;", deps: `"@tools//prost"`, want: []string{"@tools//prost"}},
 		"another hub over a local crate":        {source: "use util::f;", deps: `"@tools//util"`, local: []struct{ pkg, name string }{{"lib/util", "util"}}, want: []string{"@tools//util"}},
 		"a listed hub and a listed local crate": {source: "use util::f;", deps: `"@tools//util", "//lib/util"`, local: []struct{ pkg, name string }{{"lib/util", "util"}}, failure: "[//lib/util, @tools//util]"},
+		"a mapped hub and a listed local crate": {source: "use util::f;", deps: `"@tools//util", "//lib/util"`, line: "# gazelle:resolve rust old @tools//util\n", local: []struct{ pkg, name string }{{"lib/util", "util"}}, want: []string{"//lib/util"}},
 		"an excluded folder without a manifest": {workspace: "exclude = [\"third_party\"]\n", pkg: "third_party/gen", source: "use serde_json::Value;", failure: `unresolved import "serde_json"`},
 		"an excluded folder with a listed hub":  {workspace: "exclude = [\"third_party\"]\n", pkg: "third_party/gen", source: "use serde_json::Value;", deps: `"@tools//serde_json"`, want: []string{"@tools//serde_json"}},
 	} {
@@ -103,11 +105,12 @@ func TestCratesOfPackagesWithoutAManifest(t *testing.T) {
 				"Cargo.lock":        twoRandLock,
 				pkg + "/src/lib.rs": c.source + "\n",
 			}, nil)
-			file, err := rule.LoadData("BUILD.bazel", pkg, []byte(`rust_library(name = "gen", srcs = ["src/lib.rs"], deps = [`+c.deps+`])`))
+			file, err := rule.LoadData("BUILD.bazel", pkg, []byte(c.line+`rust_library(name = "gen", srcs = ["src/lib.rs"], deps = [`+c.deps+`])`))
 			if err != nil {
 				t.Fatal(err)
 			}
 			cfg := fixture.ResolverConfig(t, nil)
+			(&resolve.Configurer{}).Configure(cfg, pkg, file)
 			cfg.RepoRoot, cfg.ValidBuildFileNames = args.Config.RepoRoot, args.Config.ValidBuildFileNames
 			args.Config, args.File = cfg, file
 			l := &rustLang{}
@@ -568,6 +571,63 @@ func TestListedCrateProvidesBothItsNames(t *testing.T) {
 	}
 }
 
+func TestCrateWithoutAnotherNameIsChosenOverOneThatHasOne(t *testing.T) {
+	const (
+		old, current = "@main//rand-0.8.5", "@main//rand-0.9.1"
+		line         = "# gazelle:resolve rust rand08 @main//rand-0.8.5\n"
+		pattern      = "# gazelle:resolve_regexp rust ^rand08$ @main//rand-0.8.5\n"
+		both         = "[\"@main//rand-0.8.5\", \"@main//rand-0.9.1\"]"
+		bothKept     = "[\n\"@main//rand-0.8.5\",  # keep\n\"@main//rand-0.9.1\",  # keep\n]"
+		use, path    = "use rand::Rng;\n", "pub fn f() { rand::random(); }\n"
+	)
+	for name, c := range map[string]struct {
+		lines, source, tests, library, test string
+		crateTest                           bool
+		want, wantTest                      []string
+		ambiguous                           string
+	}{
+		"an import":                          {lines: line, source: use, library: both, test: both, want: []string{current}, wantTest: []string{current}},
+		"a path":                             {lines: line, source: path, library: both, test: both, want: []string{current}, wantTest: []string{current}},
+		"a pattern":                          {lines: pattern, source: use, library: both, test: both, want: []string{current}, wantTest: []string{current}},
+		"kept labels":                        {lines: line, source: use, library: bothKept, test: bothKept, want: []string{old, current}, wantTest: []string{old, current}},
+		"a test of a crate":                  {lines: line, tests: use, crateTest: true, library: "[]", test: both, wantTest: []string{current}},
+		"a library that lists the other one": {lines: line, tests: use, crateTest: true, library: "[\n\"@main//rand-0.8.5\",  # keep\n]", test: "[\"" + current + "\"]", want: []string{old}, wantTest: []string{current}},
+		"a test that lists the other one":    {lines: line, tests: use, crateTest: true, library: "[\n\"@main//rand-0.9.1\",  # keep\n]", test: "[\"" + old + "\"]", want: []string{current}, wantTest: []string{current}},
+		"two without another name":           {source: use, library: both, test: both, ambiguous: "[@main//rand-0.8.5, @main//rand-0.9.1]"},
+		"two hubs without another name":      {lines: line, source: use, library: `["@main//rand-0.8.5", "@main//rand-0.9.1", "@tools//rand-0.9.1"]`, test: "[]", ambiguous: "[@main//rand-0.9.1, @tools//rand-0.9.1]"},
+		"two with another name":              {lines: line + "# gazelle:resolve rust rand09 @main//rand-0.9.1\n", source: use, library: both, test: both, ambiguous: "[@main//rand-0.8.5, @main//rand-0.9.1]"},
+		"two of which one is not listed":     {lines: "# gazelle:resolve rust old @vendor//zed-1.0.8\n# gazelle:resolve rust new @vendor//zed-1.0.9\n", source: "use old::A;\nuse new::B;\nuse zed::C;\n", library: `["@vendor//zed-1.0.8"]`, test: "[]", ambiguous: "[@vendor//zed-1.0.8, @vendor//zed-1.0.9]"},
+		"a path to two that are not listed":  {lines: "# gazelle:resolve rust old @vendor//zed-1.0.8\n# gazelle:resolve rust new @vendor//zed-1.0.9\n", source: "use old::A;\nuse new::B;\npub fn f() { zed::f(); }\n", library: "[]", test: "[]", ambiguous: "[@vendor//zed-1.0.8, @vendor//zed-1.0.9]"},
+		"two whose other names are used":     {lines: "# gazelle:resolve rust old @vendor//zed-1.0.8\n# gazelle:resolve rust new @vendor//zed-1.0.9\n", source: "use old::A;\nuse new::B;\nuse zed::C;\n", library: `["@vendor//zed-1.0.8", "@vendor//zed-1.0.9"]`, test: "[]", ambiguous: "[@vendor//zed-1.0.8, @vendor//zed-1.0.9]"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			source, tests := c.source+"#[cfg(test)]\nmod tests;\n", c.tests+"#[test]\nfn t() {}\n"
+			if c.crateTest {
+				source = c.source + "#[cfg(test)]\nmod tests {\n" + tests + "}\n"
+			}
+			file, errs := generateUnitTest(t, false, c.lines, source, tests, unitTestBuild(c.library, c.test, c.crateTest))
+			if c.ambiguous != "" {
+				if len(errs) == 0 || errs[0].Kind != common.KindAmbiguousImport || !strings.Contains(errs[0].Message, c.ambiguous) {
+					t.Errorf("errors = %v, want %q", errs, c.ambiguous)
+				}
+				return
+			}
+			if len(errs) != 0 {
+				t.Fatalf("errors = %v", errs)
+			}
+			for _, r := range file.Rules {
+				want := c.want
+				if r.Kind() == testKind {
+					want = c.wantTest
+				}
+				if got := r.AttrStrings("deps"); !slices.Equal(got, want) {
+					t.Errorf("%s deps = %q, want %q", r.Name(), got, want)
+				}
+			}
+		})
+	}
+}
+
 func TestUnlistedCrateWithAnotherNameGetsTheLineToAdd(t *testing.T) {
 	const line = "# gazelle:resolve rust zed @vendor//zed-1.0.9"
 	_, errs := generateUnitTest(t, false, "# gazelle:resolve rust old @vendor//zed-1.0.9\n", "use zed::X;\n#[cfg(test)]\nmod tests;\n", "#[test]\nfn t() {}\n", unitTestBuild("[]", "[]", false))
@@ -748,6 +808,9 @@ func TestGeneratedUnitTestsSettleInOneRunAndLoseNoCrate(t *testing.T) {
 		for _, name := range c.rejectedCrates(errs) {
 			t.Errorf("case %d: %+v\nrejects %s, which is listed; errors = %v", i, c, name, errs)
 		}
+		for _, wrong := range c.wrongChoices(file, errs) {
+			t.Errorf("case %d: %+v\n%s; errors = %v; from\n%s\nto\n%s", i, c, wrong, errs, build, file.Format())
+		}
 		if len(errs) != 0 {
 			continue
 		}
@@ -802,9 +865,8 @@ func (c generatedCase) rejectedCrates(errs []common.GenerationError) []string {
 	return rejected
 }
 
-func (c generatedCase) lostCrates(file *rule.File) []string {
-	left := make(map[string][]string)
-	calls := make(map[string]bool)
+func (c generatedCase) depsLeft(file *rule.File) (left map[string][]string, calls map[string]bool) {
+	left, calls = make(map[string][]string), make(map[string]bool)
 	for _, r := range file.Rules {
 		hand := splitDeps(file, r.Attr("deps"))
 		left[r.Kind()] = hand.fixedLabels(file)
@@ -813,12 +875,110 @@ func (c generatedCase) lostCrates(file *rule.File) []string {
 		}
 		calls[r.Kind()] = hand.call != nil
 	}
+	return left, calls
+}
+
+func crateOfLabel(label string) generatedCrate {
+	return generatedCrate{label, cratePackage(label[strings.LastIndexAny(label, ":/")+1:])}
+}
+
+func (c generatedCase) wrongChoices(file *rule.File, errs []common.GenerationError) []string {
+	if c.manifest {
+		return nil
+	}
+	left, _ := c.depsLeft(file)
+	reachesTest := left[libraryKind]
+	if !c.crateTest {
+		reachesTest = nil
+		for _, r := range file.Rules {
+			if r.Kind() == libraryKind {
+				for _, item := range splitDeps(file, r.Attr("deps")).items {
+					reachesTest = append(reachesTest, item.Value)
+				}
+			}
+		}
+	}
+	spelled := func(label string) string { return strings.ReplaceAll(label, "//:", "//") }
+	everything := slices.Concat(c.source, c.tests)
+	lines := slices.Concat(c.parent, c.directives)
+	reports := func(kind, name, problem string) bool {
+		return slices.ContainsFunc(errs, func(err common.GenerationError) bool {
+			return (problem == "" || err.Kind == problem) && err.Import == name && strings.Contains(err.Message, ":gen_test: ") == (kind == testKind)
+		})
+	}
+	var wrong []string
+	for kind, code := range map[string][]string{libraryKind: c.source, testKind: everything} {
+		own, uses := c.library, c.source
+		if kind == testKind {
+			own, uses = c.test, everything
+		}
+		pool := slices.Concat(own.list, own.kept, own.branch)
+		available := left[kind]
+		if kind == testKind {
+			for _, label := range reachesTest {
+				pool = append(pool, crateOfLabel(label))
+			}
+			available = slices.Concat(available, reachesTest)
+		}
+		hasAnotherName := func(crate generatedCrate, isUsed bool) bool {
+			return slices.ContainsFunc(lines, func(line generatedLine) bool {
+				if line.name == crate.name || spelled(line.crate.label) != spelled(crate.label) {
+					return false
+				}
+				chosen, _ := c.mapped(line.name)
+				isLive := spelled(chosen.label) == spelled(crate.label)
+				if isUsed {
+					return isLive && (slices.Contains(uses, line.name) || slices.Contains(uses, line.name+"::"))
+				}
+				return isLive || line.pattern
+			})
+		}
+		for _, item := range code {
+			name := strings.TrimSuffix(item, "::")
+			if _, isMapped := c.mapped(name); isMapped || kind == testKind && reports(libraryKind, name, "") {
+				continue
+			}
+			isInLibrary := slices.Contains(c.source, name) || slices.Contains(c.source, name+"::")
+			if kind == testKind && c.crateTest && !slices.Contains(c.tests, name) && (isInLibrary || !slices.Contains(c.tests, name+"::")) {
+				continue
+			}
+			var free, unnamed []string
+			for _, crate := range pool {
+				label := spelled(crate.label)
+				if crate.name != name || slices.Contains(free, label) || hasAnotherName(crate, true) {
+					continue
+				}
+				free = append(free, label)
+				if !hasAnotherName(crate, false) {
+					unnamed = append(unnamed, label)
+				}
+			}
+			choice := unnamed
+			if len(choice) == 0 {
+				choice = free
+			}
+			isAmbiguous := reports(kind, name, common.KindAmbiguousImport)
+			isFixed := !slices.ContainsFunc(choice, func(label string) bool {
+				return !slices.ContainsFunc(own.branch, func(crate generatedCrate) bool { return spelled(crate.label) == label })
+			})
+			switch {
+			case len(choice) == 1 && isAmbiguous:
+				wrong = append(wrong, fmt.Sprintf("%s calls %s ambiguous, want %s", kind, name, choice[0]))
+			case len(choice) == 1 && !slices.ContainsFunc(available, func(label string) bool { return spelled(label) == choice[0] }):
+				wrong = append(wrong, fmt.Sprintf("%s has %q for %s, want %s", kind, available, name, choice[0]))
+			case len(choice) > 1 && kind == libraryKind && !isAmbiguous && !isFixed:
+				wrong = append(wrong, fmt.Sprintf("%s chooses silently for %s, want an error for %q", kind, name, choice))
+			}
+		}
+	}
+	return wrong
+}
+
+func (c generatedCase) lostCrates(file *rule.File) []string {
+	left, calls := c.depsLeft(file)
 	if c.crateTest {
 		left[testKind] = append(left[testKind], left[libraryKind]...)
 		calls[testKind] = calls[testKind] || calls[libraryKind]
-	}
-	crate := func(label string) generatedCrate {
-		return generatedCrate{label, cratePackage(label[strings.LastIndexAny(label, ":/")+1:])}
 	}
 	var lost []string
 	for kind, before := range map[string]generatedDeps{libraryKind: c.library, testKind: c.test} {
@@ -838,19 +998,19 @@ func (c generatedCase) lostCrates(file *rule.File) []string {
 			if slices.Contains(left[kind], dep.label) {
 				continue
 			}
-			successor := calls[kind] || slices.ContainsFunc(left[kind], func(label string) bool { return crate(label).name == dep.name })
+			successor := calls[kind] || slices.ContainsFunc(left[kind], func(label string) bool { return crateOfLabel(label).name == dep.name })
 			if c.manifest && !successor && !strings.HasPrefix(dep.label, "@main//") {
 				lost = append(lost, fmt.Sprintf("%s lost %s", kind, dep.label))
 			}
 			chosen := slices.ContainsFunc(slices.Concat(before.list, before.kept, before.branch), func(other generatedCrate) bool {
 				return other.name == dep.name && slices.Contains(left[kind], other.label)
-			}) || kind == testKind && slices.ContainsFunc(left[libraryKind], func(label string) bool { return crate(label).name == dep.name })
+			}) || kind == testKind && slices.ContainsFunc(left[libraryKind], func(label string) bool { return crateOfLabel(label).name == dep.name })
 			for _, item := range code {
 				name := strings.TrimSuffix(item, "::")
 				if _, isMapped := c.mapped(name); !c.manifest && !isMapped && dep.name == name && !chosen {
 					lost = append(lost, fmt.Sprintf("%s lost %s to a crate that nobody listed", kind, dep.label))
 				}
-				if c.provides(dep, name) && !calls[kind] && !slices.ContainsFunc(left[kind], func(label string) bool { return c.provides(crate(label), name) }) {
+				if c.provides(dep, name) && !calls[kind] && !slices.ContainsFunc(left[kind], func(label string) bool { return c.provides(crateOfLabel(label), name) }) {
 					lost = append(lost, fmt.Sprintf("%s lost %s, which provides %s", kind, dep.label, name))
 				}
 			}

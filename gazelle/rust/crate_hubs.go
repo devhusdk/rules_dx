@@ -300,6 +300,22 @@ func (imports *targetImports) takenByAnotherName(c *config.Config, test bool) fu
 	}
 }
 
+func mappedToAnotherName(c *config.Config) func(label.Label) bool {
+	return func(target label.Label) bool {
+		return slices.ContainsFunc(namesInUse(c, target), func(name string) bool { return !labelNamesCrate(label.NoLabel, target.String(), name) })
+	}
+}
+
+func (imports *targetImports) mappedCrates(c *config.Config, test bool) []string {
+	var crates []string
+	for _, name := range imports.names(test) {
+		if target, found := lookupOverride(c, name); found && target.Repo != "" {
+			crates = append(crates, target.String())
+		}
+	}
+	return crates
+}
+
 func linesForMappedCrate(c *config.Config, name string) []string {
 	var lines []string
 	for target := range mappedImports(c) {
@@ -342,9 +358,9 @@ func (l *rustLang) successors(c *config.Config, f *rule.File, from label.Label) 
 		if len(names) == 0 {
 			names = []string{crateOf(old)}
 		}
-		taken := test.takenByAnotherName(c, true)
+		taken, mapped := test.takenByAnotherName(c, true), mappedToAnotherName(c)
 		return cratePackage(old.Name) == cratePackage(successor.Name) && !slices.ContainsFunc(slices.Concat(names, test.names(true)), func(name string) bool {
-			return name != "" && provides(c, old, name, taken) && !provides(c, successor, name, taken)
+			return name != "" && provides(c, old, name, taken) && !provides(c, successor, name, mapped)
 		})
 	}
 }

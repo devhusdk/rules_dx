@@ -623,12 +623,16 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		}
 		return len(labels) == 1
 	}
+	if imports.noManifest {
+		imports.listed = slices.Concat(imports.listed, imports.mappedCrates(c, r.Kind() == testKind))
+	}
 	taken := imports.takenByAnotherName(c, r.Kind() == testKind)
-	addListed := func(name string) bool {
-		labels := listedCrates(from, imports, name, taken)
+	mapped := mappedToAnotherName(c)
+	addListed := func(name string, skip func(label.Label) bool) bool {
+		labels := listedCrates(from, imports, name, skip)
 		if len(labels) == 0 {
 			// A test gets the deps of the crate it tests, and Gazelle never drops the fixed ones.
-			return imports.noManifest && len(externalsNaming(from, imports.testedFixed, name, taken)) > 0
+			return imports.noManifest && len(externalsNaming(from, imports.testedFixed, name, skip)) > 0
 		}
 		if !slices.ContainsFunc(labels, func(dep string) bool { return !slices.Contains(imports.fixedDeps, dep) }) {
 			// The branches of a select may each name their own crate.
@@ -643,6 +647,13 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			}
 		}
 		return addOnly(name, labels)
+	}
+	addProvided := func(name string) bool {
+		if addListed(name, mapped) {
+			return true
+		}
+		listsLocal := slices.ContainsFunc(lookup(name), func(match resolve.FindResult) bool { return lists(match.Label.String()) })
+		return !listsLocal && addListed(name, taken)
 	}
 	addLocked := func(name string) bool {
 		if !imports.noManifest {
@@ -665,16 +676,6 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		}
 		return len(written) > 0
 	}
-	keepListed := func(name string) bool {
-		if !imports.noManifest {
-			return false
-		}
-		listed := externalsNaming(from, slices.Concat(imports.listed, imports.fixedDeps, imports.inheritedDeps), name, neverTaken)
-		for _, dep := range listed {
-			addDep(name, dep)
-		}
-		return len(listed) > 0 || len(externalsNaming(from, slices.Concat(imports.testedDeps, imports.testedFixed), name, neverTaken)) > 0
-	}
 	for _, name := range all {
 		spec := resolve.ImportSpec{Lang: languageName, Imp: name}
 		if override, found := resolve.FindRuleWithOverride(c, spec, languageName); found {
@@ -692,7 +693,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				continue
 			}
 		}
-		if common.MatchingIgnore(c, languageName, name) == nil && addListed(name) {
+		if common.MatchingIgnore(c, languageName, name) == nil && addProvided(name) {
 			continue
 		}
 		matches := find(name)
@@ -711,7 +712,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				deps[builtinLabel(c, from, name)] = true
 				continue
 			}
-			if imports.libNames[name] || addLocked(name) || keepListed(name) {
+			if imports.libNames[name] || addLocked(name) || addListed(name, neverTaken) {
 				continue
 			}
 			if imports.deferred[name] {
@@ -749,7 +750,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			addDep(name, override.Rel(from.Repo, from.Pkg).String())
 			continue
 		}
-		if addListed(name) {
+		if addProvided(name) {
 			continue
 		}
 		matches := find(name)
@@ -767,7 +768,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		if !imports.declared[name] && addLocked(name) {
 			continue
 		}
-		if kept := keepListed(name); keepWritten(name) || kept {
+		if addListed(name, neverTaken) || keepWritten(name) {
 			continue
 		}
 		if !imports.declared[name] {

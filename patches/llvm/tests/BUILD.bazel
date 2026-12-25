@@ -61,6 +61,12 @@ fuzzer_build(
     ],
 )
 
+filegroup(
+    name = "msvc_profile_runtime",
+    srcs = ["@llvm//runtimes/compiler-rt:clang_rt.profile.static"],
+    target_compatible_with = ["@platforms//os:windows"],
+)
+
 platform_transition_filegroup(
     name = "aarch64_builtins",
     srcs = ["@llvm-project//compiler-rt:clang_rt.builtins.static"],

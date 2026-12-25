@@ -1,9 +1,8 @@
 load("@rules_dx//erlang:defs.bzl", "erlang_app")
 
 erlang_app(
-    name = "erlang_app",
+    name = "kv_base",
     srcs = ["src/kv_base.erl"],
     hdrs = ["include/kv_base.hrl"],
-    app_name = "kv_base",
     visibility = ["//visibility:public"],
 )

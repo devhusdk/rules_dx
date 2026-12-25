@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//elixir:defs.bzl", "elixir_app", "elixir_escript_archive", "elixir_escript_headers", "elixir_test")
+load("//elixir:defs.bzl", "elixir_app", "elixir_escript_archive", "elixir_test")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
@@ -35,7 +35,6 @@ elixir_app(
     testonly = True,
     srcs = ["quality/lint_dirty.ex"],
     app_description = "Conformance lint fixture.",
-    app_name = "lint_dirty",
     app_version = "1.0.0",
     tags = ["manual"],
 )
@@ -45,7 +44,6 @@ elixir_app(
     testonly = True,
     srcs = ["quality/format_dirty.ex"],
     app_description = "Conformance format fixture.",
-    app_name = "format_dirty",
     app_version = "1.0.0",
     tags = ["manual"],
 )
@@ -55,7 +53,7 @@ elixir_escript_archive(
     testonly = True,
     app = ":hello_app",
     data = ["data.txt"],
-    headers = elixir_escript_headers("Hello"),
+    main_module = "Hello",
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 
@@ -108,7 +106,7 @@ elixir_escript_archive(
     name = "lock_hello",
     testonly = True,
     app = ":lock_hello_app",
-    headers = elixir_escript_headers("LockHello"),
+    main_module = "LockHello",
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 

@@ -1564,25 +1564,25 @@ qml_subject(
 erlang_subject(
     name = "erlang_subject",
     testonly = True,
-    target = "//erlang/tests/fixtures/runtime:erlang_app",
+    target = "//erlang/tests/fixtures/runtime:dx_runtime_probe",
 )
 
 erlang_lint_subject(
     name = "erlang_lint_subject",
     testonly = True,
-    target = "//erlang/tests/fixtures/runtime:erlang_app",
+    target = "//erlang/tests/fixtures/runtime:dx_runtime_probe",
 )
 
 erlang_typecheck_subject(
     name = "erlang_typecheck_subject",
     testonly = True,
-    target = "//erlang/tests/fixtures/runtime:erlang_app",
+    target = "//erlang/tests/fixtures/runtime:dx_runtime_probe",
 )
 
 erlang_typecheck_subject(
     name = "elixir_typecheck_subject",
     testonly = True,
-    target = "//elixir/tests/fixtures/runtime:erlang_app",
+    target = "//elixir/tests/fixtures/runtime:dx_runtime_probe",
 )
 
 php_lint_subject(
@@ -1612,13 +1612,13 @@ php_typecheck_subject(
 elixir_subject(
     name = "elixir_subject",
     testonly = True,
-    target = "//elixir/tests/fixtures/runtime:erlang_app",
+    target = "//elixir/tests/fixtures/runtime:dx_runtime_probe",
 )
 
 elixir_lint_subject(
     name = "elixir_lint_subject",
     testonly = True,
-    target = "//elixir/tests/fixtures/runtime:erlang_app",
+    target = "//elixir/tests/fixtures/runtime:dx_runtime_probe",
 )
 
 perl_subject(
@@ -2000,7 +2000,7 @@ quality_typecheck_runner_test(
 quality_typecheck_split_erlang_test(
     name = "quality_typecheck_split_erlang_test",
     size = "small",
-    target_under_test = "//erlang/tests/fixtures/runtime:erlang_app",
+    target_under_test = "//erlang/tests/fixtures/runtime:dx_runtime_probe",
 )
 
 quality_typecheck_split_graphql_test(

@@ -80,7 +80,7 @@ var conformanceRows = map[string]conformanceRow{
 			"src/demo.app.src": "{application, demo, [{vsn, \"1.0.0\"}]}.\n",
 			"src/demo.erl":     "-module(demo).\n-export([f/0]).\nf() -> true.\n",
 		},
-		kind: "erlang_app", target: "erlang_app", defs: "erlang:defs.bzl",
+		kind: "erlang_app", target: "demo", defs: "erlang:defs.bzl",
 		oldSrcs: []string{"src/old.erl"},
 	},
 	"fsharp": {

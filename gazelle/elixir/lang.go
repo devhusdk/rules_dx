@@ -16,9 +16,9 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const UnresolvedHint = "add an elixir_app that defines that module, a # gazelle:resolve elixir mapping on the module or a prefix of it (for example # gazelle:resolve elixir Jason @jason//:erlang_app)"
+const UnresolvedHint = "add an elixir_app that defines that module, a # gazelle:resolve elixir mapping on the module or a prefix of it (for example # gazelle:resolve elixir Jason @hex//jason)"
 
-const unnamedHint = "name the handwritten elixir_app, for example name = \"erlang_app\", so dx generate can merge into it"
+const unnamedHint = "name the handwritten elixir_app, for example after its application, so dx generate can merge into it"
 
 func ruleKind() rule.KindInfo {
 	return rule.KindInfo{
@@ -133,7 +133,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				if r.Name() == "" {
 					return fail("unnamed elixir_app; %s", unnamedHint)
 				}
-				if r.AttrString("app_name") == mix.App {
+				if app := r.AttrString("app_name"); app == mix.App || app == "" && r.Name() == mix.App {
 					name = r.Name()
 				}
 			case TestKind:
@@ -162,7 +162,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		r := rule.NewRule(AppKind, name)
 		r.SetAttr("srcs", lib)
-		r.SetAttr("app_name", mix.App)
+		if name != mix.App {
+			r.SetAttr("app_name", mix.App)
+		}
 		if mix.Version != "" {
 			r.SetAttr("app_version", mix.Version)
 		}

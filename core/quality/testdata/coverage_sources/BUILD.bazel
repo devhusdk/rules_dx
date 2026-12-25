@@ -5,7 +5,8 @@ load("//core:platform_key.bzl", "on_aarch64")
 load("//core/quality:coverage_sources_tests.bzl", "coverage_fixture")
 load("//d:defs.bzl", "d_test")
 load("//elixir:defs.bzl", "elixir_app", "elixir_test")
-load("//erlang:defs.bzl", "erlang_app", "erlang_bytecode")
+load("//erlang:defs.bzl", "erlang_app")
+load("//erlang/private:defs.bzl", "erlang_bytecode")
 load("//fortran:defs.bzl", "fortran_library", "fortran_test")
 load("//haskell:defs.bzl", "haskell_test")
 load("//perl:defs.bzl", "perl_test")
@@ -135,7 +136,6 @@ fortran_test(
 elixir_app(
     name = "elixir_probe",
     srcs = ["elixir_probe.ex"],
-    app_name = "elixir_probe",
     app_version = "1.0.0",
 )
 
@@ -148,7 +148,6 @@ elixir_test(
 erlang_app(
     name = "erlang_probe",
     srcs = ["erlang_probe.erl"],
-    app_name = "erlang_probe",
     app_version = "1.0.0",
 )
 

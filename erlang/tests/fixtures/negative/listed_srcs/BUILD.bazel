@@ -3,26 +3,26 @@ load("@rules_dx//erlang:defs.bzl", "erlang_app")
 load("//erlang/tests/fixtures/negative:negative_tests.bzl", "erlc_input_test", "erlc_warnings_as_errors_test", "erlc_warnings_flag_off_test")
 
 erlang_app(
+    name = "listed",
     srcs = ["src/listed.erl"],
-    app_name = "listed",
     app_version = "1.0.0",
 )
 
 erlc_warnings_as_errors_test(
     name = "listed_srcs_fail_on_warnings_test",
-    target = ":beam_files",
+    target = ":listed_upstream_beam_files",
 )
 
 erlc_warnings_flag_off_test(
     name = "listed_srcs_follow_flag_off_test",
-    target = ":beam_files",
+    target = ":listed_upstream_beam_files",
 )
 
 erlc_input_test(
     name = "listed_srcs_compile_test",
     file = "listed.erl",
     present = True,
-    target = ":beam_files",
+    target = ":listed_upstream_beam_files",
 )
 
 real_source_target(

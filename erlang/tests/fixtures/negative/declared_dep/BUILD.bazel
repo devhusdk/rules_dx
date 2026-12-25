@@ -1,22 +1,23 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_bytecode", "erlang_erlc_opts", "erlang_eunit_test")
+load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test")
+load("@rules_dx//erlang/private:defs.bzl", "erlang_bytecode", "erlang_erlc_opts")
 load("@rules_dx//erlang/tests:defs_tests.bzl", "erlang_test_erl_libs_test")
 load("//erlang/tests/fixtures/negative:negative_tests.bzl", "erlc_input_test", "erlc_warnings_as_errors_test", "erlc_warnings_flag_off_test")
 
 erlang_app(
-    app_name = "needs_dep",
+    name = "needs_dep",
     app_version = "1.0.0",
-    deps = ["//erlang/tests/fixtures/negative/base_dep:erlang_app"],
+    deps = ["//erlang/tests/fixtures/negative/base_dep"],
 )
 
 erlc_warnings_as_errors_test(
     name = "erlc_fails_on_warnings_test",
-    target = ":beam_files",
+    target = ":needs_dep_upstream_beam_files",
 )
 
 erlc_warnings_flag_off_test(
     name = "erlc_follows_flag_off_test",
-    target = ":beam_files",
+    target = ":needs_dep_upstream_beam_files",
 )
 
 erlang_bytecode(
@@ -24,7 +25,7 @@ erlang_bytecode(
     srcs = glob(["src/*.erl"]),
     dest = "strict",
     warnings_as_errors = True,
-    deps = ["//erlang/tests/fixtures/negative/base_dep:erlang_app"],
+    deps = ["//erlang/tests/fixtures/negative/base_dep"],
 )
 
 erlc_warnings_flag_off_test(
@@ -47,7 +48,7 @@ erlang_bytecode(
     dest = "bytecode",
     erlc_opts = ":strict_erlc_opts",
     tags = ["manual"],
-    deps = ["//erlang/tests/fixtures/negative/base_dep:erlang_app"],
+    deps = ["//erlang/tests/fixtures/negative/base_dep"],
 )
 
 erlc_warnings_as_errors_test(
@@ -67,7 +68,7 @@ erlang_bytecode(
     erlc_opts = ":strict_erlc_opts",
     tags = ["manual"],
     warnings_as_errors = False,
-    deps = ["//erlang/tests/fixtures/negative/base_dep:erlang_app"],
+    deps = ["//erlang/tests/fixtures/negative/base_dep"],
 )
 
 erlc_warnings_as_errors_test(
@@ -80,21 +81,20 @@ erlc_input_test(
     name = "declared_dep_shows_header_test",
     file = "base_dep.hrl",
     present = True,
-    target = ":beam_files",
+    target = ":needs_dep_upstream_beam_files",
 )
 
-erlang_eunit_test(
+erlang_test(
     name = "deps_eunit",
-    eunit_mods = ["needs_dep"],
+    app = ":needs_dep",
     tags = ["manual"],
-    deps = [":erlang_app"],
 )
 
 erlang_test_erl_libs_test(
     name = "eunit_dep_brings_its_deps_test",
     roots = [
-        "_main/erlang/tests/fixtures/negative/declared_dep/dx_erl_libs/erlang_app_upstream",
-        "_main/erlang/tests/fixtures/negative/base_dep/dx_erl_libs/erlang_app_upstream",
+        "_main/erlang/tests/fixtures/negative/declared_dep/dx_erl_libs/needs_dep_test_app_upstream",
+        "_main/erlang/tests/fixtures/negative/base_dep/dx_erl_libs/base_dep_upstream",
     ],
     target = ":deps_eunit_upstream",
 )

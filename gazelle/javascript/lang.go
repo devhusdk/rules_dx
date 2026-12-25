@@ -68,6 +68,7 @@ func binaryKindInfo() rule.KindInfo {
 func NewLanguage() language.Language { return newLang() }
 
 func newLang() *common.SingleLang {
+	known := syncStateFiles{}
 	return common.NewSingleLang(common.SingleLangSpec{
 		LanguageName: languageName,
 		LibraryKind:  libraryKind,
@@ -95,7 +96,9 @@ func newLang() *common.SingleLang {
 		MissingExternalHint: common.NpmMissingHint,
 		UnresolvedHint:      "add a local one-source library or an exact # gazelle:resolve mapping, or a tsconfig/jsconfig paths alias (relative imports use the workspace path, with the module extension removed, or <path>/index)",
 		External:            "npm",
-		Generate:            generateRules,
+		Generate: func(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+			return generateRules(args, known, rep)
+		},
 	})
 }
 
@@ -134,34 +137,76 @@ var naming = common.JSNaming{
 
 const syncState = ".cache/dx/"
 
-var eslintConfigs = []string{"eslint.config.cjs", "eslint.config.js", "eslint.config.mjs"}
+type syncStateFiles map[string]bool
 
-func extendsSyncState(c *config.Config, refs []common.ImportRef, seen map[string]bool) (bool, error) {
+func (known syncStateFiles) extended(c *config.Config, file string, refs []common.ImportRef) (bool, error) {
+	seen := map[string]bool{}
+	found, err := known.search(c, file, refs, seen)
+	if err != nil || found {
+		return found, err
+	}
+	// Why: only a search that found nothing has read every import of these files, also through a cycle.
+	for file := range seen {
+		known[filepath.Join(c.RepoRoot, filepath.FromSlash(file))] = false
+	}
+	return false, nil
+}
+
+func (known syncStateFiles) search(c *config.Config, file string, refs []common.ImportRef, seen map[string]bool) (bool, error) {
+	seen[file] = true
 	for _, ref := range refs {
 		if !ref.Relative {
 			continue
 		}
-		if strings.HasPrefix(ref.Root, syncState) {
+		found := strings.HasPrefix(ref.Root, syncState)
+		for _, next := range importedFiles(c, ref) {
+			if found || seen[next] {
+				continue
+			}
+			var err error
+			if found, err = known.reads(c, next, seen); err != nil {
+				return false, err
+			}
+		}
+		if found {
+			known[filepath.Join(c.RepoRoot, filepath.FromSlash(file))] = true
 			return true, nil
-		}
-		file := ref.Root + ref.ModuleExt
-		if ref.ModuleExt == "" || seen[file] {
-			continue
-		}
-		seen[file] = true
-		content, err := common.ReadOptional(filepath.Join(c.RepoRoot, filepath.FromSlash(file)))
-		if err != nil {
-			return false, err
-		}
-		found, err := extendsSyncState(c, common.ParseImportRefs(content, path.Dir(file)), seen)
-		if found || err != nil {
-			return found, err
 		}
 	}
 	return false, nil
 }
 
-func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+func (known syncStateFiles) reads(c *config.Config, file string, seen map[string]bool) (bool, error) {
+	full := filepath.Join(c.RepoRoot, filepath.FromSlash(file))
+	if extends, ok := known[full]; ok {
+		return extends, nil
+	}
+	content, err := common.ReadSource(full)
+	if err != nil {
+		return false, err
+	}
+	return known.search(c, file, common.ParseImportRefs(content, path.Dir(file)), seen)
+}
+
+func importedFiles(c *config.Config, ref common.ImportRef) []string {
+	if exact := ref.Root + ref.ModuleExt; ref.ModuleExt != "" && common.IsFile(c, exact) {
+		return []string{exact}
+	}
+	for _, name := range common.ModuleNames(ref.Root) {
+		var files []string
+		for _, ext := range SupportedExts {
+			if common.IsFile(c, name+ext) {
+				files = append(files, name+ext)
+			}
+		}
+		if len(files) > 0 {
+			return files
+		}
+	}
+	return nil
+}
+
+func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.Reporter) language.GenerateResult {
 	var sources []string
 	for _, name := range args.RegularFiles {
 		if common.HasExt(name, SupportedExts) {
@@ -202,14 +247,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	plans := common.ReadJSSources(args, naming, sources, rep)
-	// Why: git ignores the base that `dx sync` writes, so no target can provide it to a config or a helper that extends it.
+	// Why: git ignores the base that `dx sync` writes, so no target can provide it to a file that imports it, also through other files.
 	plans = slices.DeleteFunc(plans, func(p common.JSSource) bool {
-		if !slices.Contains(eslintConfigs, p.Src) {
-			return slices.ContainsFunc(p.Refs, func(ref common.ImportRef) bool {
-				return ref.Relative && strings.HasPrefix(ref.Root, syncState)
-			})
-		}
-		extends, readErr := extendsSyncState(args.Config, p.Refs, map[string]bool{})
+		extends, readErr := known.extended(args.Config, path.Join(args.Rel, p.Src), p.Refs)
 		if readErr != nil {
 			rep.Fail(common.InPackage(args.Rel), "javascript: %s: %s: %v", args.Rel, p.Src, readErr)
 		}

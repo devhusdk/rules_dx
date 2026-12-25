@@ -99,7 +99,7 @@ diff --git a/perl/private/test/RulesPerlTest.pm b/perl/private/test/RulesPerlTes
 new file mode 100644
 --- /dev/null
 +++ b/perl/private/test/RulesPerlTest.pm
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,70 @@
 +package RulesPerlTest;
 +
 +# Loaded before the main script of a perl_test, so its END block runs last.
@@ -114,10 +114,35 @@ new file mode 100644
 +# passed (P) or failed (F). The file has no name to clean up, and a program the
 +# test starts does not inherit it.
 +open my $children, '+>', undef or die "Can't open a temporary file: $!\n";
++my $written = '';
++
++# A child can end without its END blocks, so it writes each result at once. Only
++# the hubs from before the fork matter: a later one, such as that of a subtest,
++# reports its result to them. What `intercept` catches is not a result.
++BEGIN {
++    no warnings 'once';
++    *CORE::GLOBAL::fork = sub () {
++        my $child = CORE::fork();
++        if ( defined $child && $child == 0 && $INC{'Test2/API.pm'} ) {
++            $_->listen( sub { record( $_[0] ) } )
++              for grep { !$_->isa('Test2::Hub::Interceptor') } Test2::API::test2_stack()->all;
++        }
++        return $child;
++    };
++}
 +
 +sub registered {
 +    return if !$INC{'Test2/API.pm'};
 +    return grep { defined $_->plan || $_->count || $_->failed } Test2::API::test2_stack()->all;
++}
++
++sub record {
++    my @hubs = @_ or return;
++    my $result = ( grep { $_->failed } @hubs ) ? 'F' : 'P';
++    return if $result eq $written;
++    syswrite $children, $result;
++    $written = $result;
++    return;
 +}
 +
 +sub child_results {
@@ -128,8 +153,7 @@ new file mode 100644
 +
 +END {
 +    if ( $$ != $pid ) {
-+        my @hubs = registered();
-+        syswrite $children, ( grep { $_->failed } @hubs ) ? 'F' : 'P' if @hubs;
++        record( registered() );
 +    }
 +    elsif ( $? == 0 ) {
 +        my $target  = $ENV{TEST_TARGET} // 'This target';

@@ -21,7 +21,7 @@ diff --git a/powershell/private/process_wrapper.ps1 b/powershell/private/process
  
      # Each import is `<parent>/<ModuleName>/<ModuleName>.psm1`; `<parent>` is what
      # belongs on PSModulePath. Preserve order and avoid duplicates.
-@@ -158,6 +162,35 @@ function Initialize-RulesPowerShellEnvironment {
+@@ -158,6 +162,33 @@ function Initialize-RulesPowerShellEnvironment {
      return $mainPath
  }
  
@@ -34,22 +34,20 @@ diff --git a/powershell/private/process_wrapper.ps1 b/powershell/private/process
 +        script then ends with the number of failed tests as its exit code, so a script
 +        without tests passes, and so does one where a multiple of 256 tests fail.
 +
-+        PowerShell calls the action for each command it runs, so a block in a function or
-+        in another file counts when it runs, and only then.
++        A block that Invoke-Pester did not start calls Pester's `Invoke-Interactively`, so
++        only a block that runs counts, whatever name or file it runs from.
 +    .OUTPUTS
 +        A table that gets the `Name` and the `Location` of the block.
 +    #>
 +    $block = @{}
 +    $ExecutionContext.InvokeCommand.PostCommandLookupAction = {
 +        param($name, $lookup)
-+        if ($name -notmatch '^(Pester\\)?(Describe|Context)$' -or $block.Count -or $lookup.Command.ModuleName -ne 'Pester') {
++        if ($name -ne 'Invoke-Interactively' -or $block.Count -or $lookup.Command.ModuleName -ne 'Pester') {
 +            return
 +        }
-+        $stack = Microsoft.PowerShell.Utility\Get-PSCallStack
-+        if ($stack.Command -notcontains 'Invoke-Pester') {
-+            $block.Name = $name
-+            $block.Location = "$($stack[1].ScriptName):$($stack[1].ScriptLineNumber)"
-+        }
++        $caller = (Microsoft.PowerShell.Utility\Get-PSCallStack)[1].InvocationInfo
++        $block.Name = $caller.MyCommand.Name
++        $block.Location = "$($caller.ScriptName):$($caller.ScriptLineNumber)"
 +    }.GetNewClosure()
 +    return $block
 +}
@@ -57,7 +55,7 @@ diff --git a/powershell/private/process_wrapper.ps1 b/powershell/private/process
  $RulesPowerShellMain = Initialize-RulesPowerShellEnvironment
  
  # Restore PowerShell's default so the user's script runs with the same preferences
-@@ -179,7 +212,19 @@
+@@ -179,7 +210,19 @@
  $RulesPowerShellErrorCount = $Error.Count
 +if ($script:RulesPowerShellIsTest) {
 +    $RulesPowerShellBlock = Watch-RulesPowerShellPesterBlock

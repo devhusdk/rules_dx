@@ -8,6 +8,25 @@ package(
 )
 
 perl_test(
+    name = "exited_test",
+    size = "small",
+    srcs = ["t/exited.t"],
+)
+
+perl_test(
+    name = "exited_fail_test",
+    size = "small",
+    srcs = ["t/exited_fail.t"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "exited_failure_test",
+    subject = ":exited_fail_test",
+    text = "has a failed test in a forked child.",
+)
+
+perl_test(
     name = "forked_test",
     size = "small",
     srcs = ["t/forked.t"],

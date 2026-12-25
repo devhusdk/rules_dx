@@ -11,3 +11,11 @@ function Invoke-UnusedBlock {
 if (-not (Get-Command Invoke-UnusedBlock)) {
     throw 'the function is not defined'
 }
+
+if (-not (Get-Help Describe)) {
+    throw 'Describe has no help'
+}
+
+if (-not $ExecutionContext.InvokeCommand.GetCommand('Describe', 'All')) {
+    throw 'Describe is not a command'
+}

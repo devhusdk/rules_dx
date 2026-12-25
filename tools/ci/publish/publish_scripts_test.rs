@@ -222,12 +222,7 @@ mod tests {
         let platforms: Vec<&str> = dx.iter().map(|entry| entry[1]).collect();
         let licences: Vec<String> = platforms
             .iter()
-            .map(|platform| {
-                format!(
-                    "dx-quality-exec-{}-LICENSE",
-                    platform.replacen('_', "-", 1)
-                )
-            })
+            .map(|platform| format!("dx-quality-exec-{}-LICENSE", platform.replacen('_', "-", 1)))
             .chain(["dx-ldoc-main-LICENSE".to_owned()])
             .collect();
         let mut harness = release(&platforms);

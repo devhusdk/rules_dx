@@ -133,6 +133,8 @@
           "minProperties": 1,
           "additionalProperties": {"type": "string", "minLength": 1}
         },
+        "swift_c_standard": {"type": ["string", "null"], "minLength": 1},
+        "swift_cxx_standard": {"type": ["string", "null"], "minLength": 1},
         "swift_products": {
           "type": "object",
           "additionalProperties": {
@@ -149,9 +151,7 @@
             "additionalProperties": false,
             "required": ["deps", "module", "path", "product_deps", "srcs"],
             "properties": {
-              "c_standard": {"type": "string", "minLength": 1},
               "copts": {"$ref": "#/$defs/strings"},
-              "cxx_standard": {"type": "string", "minLength": 1},
               "defines": {"$ref": "#/$defs/strings"},
               "deps": {"$ref": "#/$defs/strings"},
               "experimental_features": {"$ref": "#/$defs/strings"},

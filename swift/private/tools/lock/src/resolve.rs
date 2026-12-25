@@ -39,6 +39,7 @@ struct Described {
     products: BTreeMap<String, Vec<String>>,
     settings: BTreeMap<String, Map<String, Value>>,
     sha256: String,
+    standards: [(&'static str, Value); 2],
     targets: BTreeMap<String, Value>,
 }
 
@@ -112,6 +113,11 @@ impl<'a> Swift<'a> {
             products,
             settings,
             sha256,
+            standards: [
+                ("swift_c_standard", "cLanguageStandard"),
+                ("swift_cxx_standard", "cxxLanguageStandard"),
+            ]
+            .map(|(key, declared)| (key, dumped.get(declared).cloned().unwrap_or_default())),
             targets,
         })
     }
@@ -598,7 +604,6 @@ pub fn target_settings(
     targets: &BTreeMap<String, Value>,
     traits: &BTreeSet<String>,
 ) -> Result<BTreeMap<String, Map<String, Value>>, String> {
-    let c_standard = dumped["cLanguageStandard"].as_str();
     let cxx_standard = dumped["cxxLanguageStandard"].as_str();
     let mut all = BTreeMap::new();
     for target in elements(dumped.get("targets")) {
@@ -660,9 +665,6 @@ pub fn target_settings(
                 ("include".to_owned(), json!(format!("{path}/{include}"))),
                 ("kind".to_owned(), json!("clang")),
             ]);
-            for (key, standard) in [("c_standard", c_standard), ("cxx_standard", cxx_standard)] {
-                fields.extend(standard.map(|standard| (key.to_owned(), json!(standard))));
-            }
         }
         all.extend([(name.to_owned(), fields)]);
     }
@@ -832,6 +834,12 @@ fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<P
         ("swift_products".to_owned(), json!(entry.products)),
         ("swift_targets".to_owned(), Value::Object(targets)),
     ]);
+    extra.extend(
+        entry
+            .standards
+            .iter()
+            .map(|(key, standard)| ((*key).to_owned(), standard.clone())),
+    );
     if let Some(traits) = &entry.pin.traits {
         extra.extend([("swift_traits".to_owned(), json!(traits))]);
     }

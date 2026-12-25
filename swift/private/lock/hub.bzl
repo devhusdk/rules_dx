@@ -2,7 +2,7 @@
 
 load("//core:pins.bzl", "list_literal", "lock_extension")
 
-visibility(["//swift", "//swift/tests"])
+visibility(["//swift", "//swift/tests", "//swift/tests/fixtures/language_standards"])
 
 _SWIFT_DEFS = str(Label("//swift:defs.bzl"))
 _PACKAGE_BZL = str(Label("//swift/private/lock:package.bzl"))
@@ -42,19 +42,22 @@ def _per_variant(target, value):
         for variant, settings in variants.items()
     ])
 
-def _standard_flags(target, key):
-    """Returns the literal of the flags for a language standard that the package declares: SwiftPM has clang's names, and cl gets its own name, or none for a standard older than its oldest."""
-    standard = target.get(key)
+def standard_flags(standard):
+    """Returns the flags for a language standard by compiler condition: SwiftPM has clang's names, and cl gets its own name, or none for a standard older than its oldest."""
+    cl = _CL_STANDARDS.get(standard.replace("gnu", "c"))
+    return {
+        _CLANG_CL: ["/clang:-std=" + standard],
+        _MSVC_CL: ["/std:" + cl] if cl else [],
+        "//conditions:default": ["-std=" + standard],
+    }
+
+def _standard_flags_literal(standard):
+    """Returns the literal of the flags for the language standard that a package declares, or None."""
     if not standard:
         return "[]"
-    cl = _CL_STANDARDS.get(standard.replace("gnu", "c"))
     return "select({%s})" % ", ".join([
         '"%s": %s' % (condition, list_literal(flags))
-        for condition, flags in [
-            (_CLANG_CL, ["/clang:-std=" + standard]),
-            (_MSVC_CL, ["/std:" + cl] if cl else []),
-            ("//conditions:default", ["-std=" + standard]),
-        ]
+        for condition, flags in standard_flags(standard).items()
     ])
 
 def _header_paths(target):
@@ -64,11 +67,6 @@ def _header_paths(target):
         for path in settings.get("header_paths", []):
             paths[path] = True
     return paths.keys()
-
-def _check_language_mode(name, target, package):
-    for settings in target.get("variants", {}).values() or [target]:
-        if "language_mode" not in settings:
-            fail("target %s of %s has no language_mode in swiftpm.lock.json: delete that file and run `dx generate --apply`" % (name, package["name"]))
 
 def build_file(package):
     """Returns the BUILD file text of a decoded lock package."""
@@ -105,8 +103,8 @@ def build_file(package):
                 "    srcs = %s + glob([%s])," % (list_literal(target["srcs"]), ", ".join(private)),
                 "    hdrs = glob([%s])," % ", ".join(['"%s/**/*%s"' % (include, ext) for ext in _HEADER_EXTENSIONS]),
                 "    defines = %s," % _per_variant(target, lambda settings: settings.get("defines", [])),
-                "    conlyopts = %s," % _standard_flags(target, "c_standard"),
-                "    cxxopts = %s," % _standard_flags(target, "cxx_standard"),
+                "    conlyopts = %s," % _standard_flags_literal(extra["swift_c_standard"]),
+                "    cxxopts = %s," % _standard_flags_literal(extra["swift_cxx_standard"]),
                 "    includes = %s," % _per_variant(target, lambda settings: [include] + settings.get("header_paths", [])),
                 "    linkopts = %s," % _per_variant(target, lambda settings: settings.get("linkopts", [])),
                 "    deps = %s," % list_literal(deps),
@@ -117,7 +115,6 @@ def build_file(package):
                 "",
             ]
             continue
-        _check_language_mode(name, target, package)
         lines += [
             "swift_package_library(",
             '    name = "%s",' % name,
@@ -165,4 +162,12 @@ def build_file(package):
         ]
     return "\n".join(lines)
 
-swiftpm = lock_extension("swiftpm", build_file)
+def swiftpm_problems(lock):
+    """Returns why a decoded dx lock that `lock_problems` accepts lacks what the hub needs: one message per problem, empty when it has all."""
+    return [
+        "package %s has no record of its C and C++ language standards: run `dx generate --apply`" % package["name"]
+        for package in lock["packages"]
+        if not all([key in package.get("extra", {}) for key in ["swift_c_standard", "swift_cxx_standard"]])
+    ]
+
+swiftpm = lock_extension("swiftpm", build_file, swiftpm_problems)

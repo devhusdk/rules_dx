@@ -17,6 +17,8 @@
       ],
       "deps": [],
       "extra": {
+        "swift_c_standard": "gnu11",
+        "swift_cxx_standard": "c++20",
         "swift_products": {
           "Multi": [
             "Wrap",
@@ -25,8 +27,6 @@
         },
         "swift_targets": {
           "CCore": {
-            "c_standard": "gnu11",
-            "cxx_standard": "c++20",
             "deps": [],
             "header_paths": [
               "Sources/CCore/private"

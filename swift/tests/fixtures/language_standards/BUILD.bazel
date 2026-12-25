@@ -1,0 +1,26 @@
+load("//cc:defs.bzl", "cc_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//swift/private/lock:hub.bzl", "standard_flags")
+
+package(default_visibility = ["//visibility:private"])
+
+cc_test(
+    name = "c11_test",
+    size = "small",
+    srcs = ["c11.c"],
+    conlyopts = select(standard_flags("c11")),
+)
+
+cc_test(
+    name = "cxx20_test",
+    size = "small",
+    srcs = ["cxx20.cc"],
+    cxxopts = select(standard_flags("c++20")),
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

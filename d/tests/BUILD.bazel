@@ -3,6 +3,7 @@
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
+load("//d:defs.bzl", "d_library")
 load("//d/private:defs.bzl", "D_COMPATIBLE_WITH", "d_quality_srcs")
 load("//d/private:kwargs.bzl", "D_CELLS", "d_dopts_rejection", "d_kwargs", "d_unchecked_dopts")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
@@ -185,11 +186,21 @@ no_build_paths_test(
     ],
 )
 
+d_library(
+    name = "one_module",
+    testonly = True,
+    srcs = ["@dx_d_libdparse//:src/dparse/ast.d"],
+    tags = ["manual"],
+    target_compatible_with = D_COMPATIBLE_WITH,
+    deps = ["@dx_d_libdparse//:dparse"],
+)
+
 rebuilt_identical_test(
     name = "d_compile_rebuilt_identical_test",
     size = "small",
+    compiles = ["Dcompile"],
     target_compatible_with = D_COMPATIBLE_WITH + ["@platforms//os:linux"],
-    targets = ["@dx_d_libdparse//:dparse"],
+    targets = [":one_module"],
 )
 
 real_source_target(

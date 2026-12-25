@@ -9,14 +9,24 @@ This page fixes how dx supplies a quality tool on a host where upstream ships no
 - A support row lists a host only when a matrix case ran there.
 - An unlisted host carries an `unsupported` reason, and the tool attribute resolves to `dx_unavailable_tool` there, which prints that reason.
 
+## One source per tool
+
+- A tool comes from one source on all its platforms: the official program, or our own build. Never mix them.
+- Its platforms are the platforms we support that the tool itself supports. Do not port a tool to a platform its project does not support. A platform is a gap only when the project supports it but ships no program for it.
+- Use the official program when it runs on all these platforms, does what we need, and has no bug that crashes it, gives wrong output, or makes its output differ between runs or machines.
+- Otherwise build it for all these platforms, from the pinned source plus our patches, and send each fix upstream. Go back to the official program once a release has the fixes and covers the platforms.
+- Only a bug with none of these effects may wait for upstream.
+- Libraries are fetched at a pinned version and patched when needed.
+- Never copy third-party source into the repo.
+
 ## Source order
 
-Each tool and host takes the first rule that applies.
+Each tool takes the first rule that applies.
 
-1. **Fetch upstream.** The upstream release carries a binary for the host, and the binary is static or its ABI floor is inside the hub floor.
+1. **Fetch upstream.** The official program passes the rule above, and each binary is static or its ABI floor is inside the hub floor.
 2. **Consumer build.** The tool belongs to a language family whose rule set the consumer loads and reads compiler output of the consumer's toolchain.
-3. **Release build.** The tool is a core default, upstream ships no usable binary for the host, and the locked source builds there with a hermetic toolchain.
-4. **Unsupported.** The source does not build on the host, or its toolchain has no build for it.
+3. **Release build.** The tool is a core default, the official program does not pass the rule above, and the locked source builds with a hermetic toolchain.
+4. **Unsupported.** The project does not support the host, the source does not build there, or its toolchain has no build for it.
 
 ## Fetch upstream
 

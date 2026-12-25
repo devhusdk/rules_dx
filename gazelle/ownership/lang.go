@@ -1,9 +1,12 @@
 package ownership
 
 import (
+	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -65,7 +68,7 @@ var (
 
 var fortranIntrinsicModules = []string{"iso_c_binding", "iso_fortran_env", "ieee_arithmetic", "ieee_exceptions", "ieee_features"}
 
-var families = []family{
+var dedicatedFamilies = []family{
 	{"dockerfile_library", "dockerfile", "dockerfile:defs.bzl", isDockerfile, nil, nil},
 	{"cmake_library", "cmake", "cmake:defs.bzl", isCMake, nil, nil},
 	{"bicep_library", "bicep", "bicep:defs.bzl", isBicep, nil, nil},
@@ -80,35 +83,59 @@ var families = []family{
 	{"api_spec_library", "api_spec", "api_spec:defs.bzl", isYAML, isAPISpec, nil},
 	{"helm_library", "helm", "helm:defs.bzl", isHelmChart, nil, nil},
 	{"fortran_library", "fortran", "fortran:defs.bzl", isFortran, isFortranModule, fortranSelfContained},
-	{"cue_library", "cue", "core:defs.bzl", hasSuffix(".cue"), nil, nil},
-	{"gherkin_library", "gherkin", "core:defs.bzl", hasSuffix(".feature"), nil, nil},
-	{"jsonnet_library", "jsonnet", "core:defs.bzl", hasSuffix(".jsonnet", ".libsonnet"), nil, nil},
-	{"jupyter_library", "jupyter", "core:defs.bzl", hasSuffix(".ipynb"), nil, nil},
-	{"latex_library", "latex", "core:defs.bzl", hasSuffix(".tex", ".sty", ".cls"), nil, nil},
-	{"nix_library", "nix", "core:defs.bzl", hasSuffix(".nix"), nil, nil},
-	{"pkl_library", "pkl", "core:defs.bzl", hasSuffix(".pkl"), nil, nil},
-	{"typst_library", "typst", "core:defs.bzl", hasSuffix(".typ"), nil, nil},
 }
 
-var leftoverFamilies = []family{
-	{"html_template_library", "html_template_files", "core:defs.bzl", isHTMLTemplate, nil, nil},
-	{"xml_library", "xml_files", "core:defs.bzl", hasSuffix(".xml", ".xsd", ".xsl", ".xslt", ".wsdl"), nil, nil},
-	{"yaml_library", "yaml_files", "core:defs.bzl", isLeftoverYAML, nil, nil},
+//go:embed source_extensions.json
+var sourceExtensionsJSON []byte
+
+var sourceExtensions = func() (declared struct {
+	Languages           map[string][]string `json:"languages"`
+	HTMLTemplateEngines []string            `json:"html_template_engines"`
+}) {
+	if err := json.Unmarshal(sourceExtensionsJSON, &declared); err != nil {
+		panic(err)
+	}
+	return declared
+}()
+
+var leftoverSources = map[string]func(string) bool{
+	"html_template": isHTMLTemplate,
+	"xml":           hasExtension("xml"),
+	"yaml":          isLeftoverYAML,
 }
 
-func hasSuffix(suffixes ...string) func(string) bool {
+var families = slices.Concat(dedicatedFamilies, sourceFamilies(false))
+
+var leftoverFamilies = sourceFamilies(true)
+
+func sourceFamilies(leftover bool) []family {
+	var out []family
+	for _, language := range slices.Sorted(maps.Keys(sourceExtensions.Languages)) {
+		f := family{kind: language + "_library", target: language, defs: "core:defs.bzl", isSource: hasExtension(language)}
+		isSource, isLeftover := leftoverSources[language]
+		if isLeftover {
+			f.target, f.isSource = language+"_files", isSource
+		}
+		if isLeftover == leftover {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func hasExtension(language string) func(string) bool {
 	return func(name string) bool {
-		return slices.ContainsFunc(suffixes, func(suffix string) bool { return strings.HasSuffix(name, suffix) })
+		return slices.ContainsFunc(sourceExtensions.Languages[language], func(extension string) bool { return strings.HasSuffix(name, "."+extension) })
 	}
 }
 
 func isHTMLTemplate(name string) bool {
-	for _, engine := range []string{".jinja", ".jinja2", ".j2", ".tmpl"} {
-		if page, ok := strings.CutSuffix(name, engine); ok {
-			return hasSuffix(".html", ".htm")(page)
+	for _, engine := range sourceExtensions.HTMLTemplateEngines {
+		if page, ok := strings.CutSuffix(name, "."+engine); ok {
+			return strings.HasSuffix(page, ".html") || strings.HasSuffix(page, ".htm")
 		}
 	}
-	return hasSuffix(".html", ".htm", ".gohtml", ".hbs", ".njk")(name)
+	return hasExtension("html_template")(name)
 }
 
 func isLeftoverYAML(name string) bool { return isYAML(name) && name != "pnpm-lock.yaml" }
@@ -171,9 +198,7 @@ func isFortran(name string) bool {
 	return false
 }
 
-func isYAML(name string) bool {
-	return strings.HasSuffix(name, ".yml") || strings.HasSuffix(name, ".yaml")
-}
+func isYAML(name string) bool { return hasExtension("yaml")(name) }
 
 func isAnsiblePlaybook(head []byte) bool { return ansiblePlaybook.Match(head) }
 
@@ -296,26 +321,26 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	read := func(name string) ([]byte, bool) {
 		return common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, name)
 	}
+	entries := common.NewEntries(args, kinds)
 	for _, f := range families {
+		listed := listedElsewhere(args.File, f)
 		var srcs []string
 		for _, name := range args.RegularFiles {
-			if f.matches(name, heads) {
+			if f.matches(name, heads) && !listed[name] {
 				srcs = append(srcs, name)
 			}
-		}
-		if len(srcs) == 0 || handwritten(args.File, f, srcs) {
-			continue
 		}
 		if f.buildable != nil && !f.buildable(srcs, read) {
 			unbuildable[f.kind] = true
 			continue
 		}
-		sort.Strings(srcs)
-		r := rule.NewRule(f.kind, f.target)
-		r.SetAttr("srcs", srcs)
+		r := f.rule(args, entries, srcs)
+		if r == nil {
+			continue
+		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, nil)
-		claimants = append(claimants, common.Claimant{Name: f.target, Source: path.Join(args.Rel, srcs[0]), Kind: f.kind})
+		claimants = append(claimants, f.claims(args.Rel, srcs)...)
 	}
 	if args.File == nil && len(result.Gen) > 0 {
 		if owner, ok := common.AncestorOwner(args.Config, args.Rel); ok {
@@ -340,9 +365,60 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
 		return language.GenerateResult{}
 	}
-	return common.MergeStaleOwned(args, result, kinds, func(existing *rule.Rule) bool {
-		return !unbuildable[existing.Kind()] && generatedBy(families, existing) || ociStale(existing, images) || lockCheckStale(existing, authoritative)
+	written := slices.DeleteFunc(slices.Clone(families), func(f family) bool { return unbuildable[f.kind] })
+	result = common.MergeStaleOwned(args, result, kinds, func(existing *rule.Rule) bool {
+		return generatedBy(written, existing) || ociStale(existing, images) || lockCheckStale(existing, authoritative)
 	})
+	return dropExcluded(args, result, entries, written)
+}
+
+func (f family) rule(args language.GenerateArgs, entries *common.Entries, srcs []string) *rule.Rule {
+	sort.Strings(srcs)
+	r := rule.NewRule(f.kind, f.target)
+	entries.SetInherited(r, "srcs", nil, srcs, func(entry string, kind common.EntryKind) bool {
+		return kind == common.MissingEntry || kind == common.FileEntry && f.couldWrite(args, entry)
+	})
+	if r.Attr("srcs") == nil {
+		return nil
+	}
+	return r
+}
+
+func (f family) couldWrite(args language.GenerateArgs, entry string) bool {
+	name, local := common.LocalSource(args.Rel, entry)
+	return local && !strings.Contains(name, "/") && f.isSource(name)
+}
+
+func (f family) claims(rel string, srcs []string) []common.Claimant {
+	if len(srcs) == 0 {
+		return nil
+	}
+	return []common.Claimant{{Name: f.target, Source: path.Join(rel, srcs[0]), Kind: f.kind}}
+}
+
+func dropExcluded(args language.GenerateArgs, result language.GenerateResult, entries *common.Entries, families []family) language.GenerateResult {
+	if args.File == nil {
+		return result
+	}
+	for _, f := range families {
+		existing := common.ExistingRule(args.File, f.kind, f.target)
+		if existing == nil || common.ExistingRule(&rule.File{Rules: result.Gen}, f.kind, f.target) != nil || common.HasComputedSources(existing) || !entries.Unedited(existing) {
+			continue
+		}
+		excluded := false
+		onlyExcluded := common.AllMatch(existing.AttrStrings("srcs"), func(entry string) bool {
+			name, _ := common.LocalSource(args.Rel, entry)
+			if f.couldWrite(args, entry) && common.Excluded(args.Config, path.Join(args.Rel, name)) {
+				excluded = true
+				return true
+			}
+			return entries.Gone(entry)
+		})
+		if excluded && onlyExcluded {
+			result.Empty = append(result.Empty, rule.NewRule(f.kind, f.target))
+		}
+	}
+	return result
 }
 
 func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
@@ -358,28 +434,28 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 	if r := msixRule(args, binary, stale, rep); r != nil {
 		gen = append(gen, r)
 	}
-	leftovers, claimants := leftoverRules(args, gen, removed)
+	leftovers, claimants := leftoverRules(args, common.NewEntries(args, kinds), gen, removed)
 	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
 		return language.GenerateResult{}
 	}
 	gen = append(gen, leftovers...)
 	result := language.GenerateResult{Gen: gen, Imports: make([]any, len(gen))}
-	return common.MergeStaleOwned(args, result, kinds, stale)
+	return dropExcluded(args, common.MergeStaleOwned(args, result, kinds, stale), common.NewEntries(args, kinds), leftoverFamilies)
 }
 
 func generatedBy(families []family, r *rule.Rule) bool {
 	return slices.ContainsFunc(families, func(f family) bool { return f.kind == r.Kind() && f.target == r.Name() })
 }
 
-func leftoverRules(args language.GenerateArgs, gen []*rule.Rule, removed map[string]bool) ([]*rule.Rule, []common.Claimant) {
+func leftoverRules(args language.GenerateArgs, entries *common.Entries, gen []*rule.Rule, removed map[string]bool) ([]*rule.Rule, []common.Claimant) {
 	others := slices.Concat(args.OtherGen, gen)
 	if args.File == nil && len(others) == 0 {
 		return nil, nil
 	}
 	if args.File != nil {
 		for _, r := range args.File.Rules {
-			if !removed[r.Name()] && !generatedBy(leftoverFamilies, r) {
+			if !removed[r.Name()] && !generatedBy(leftoverFamilies, r) && !rewritten(args.OtherGen, r) {
 				others = append(others, r)
 			}
 		}
@@ -404,16 +480,17 @@ func leftoverRules(args language.GenerateArgs, gen []*rule.Rule, removed map[str
 				srcs = append(srcs, name)
 			}
 		}
-		if len(srcs) == 0 {
-			continue
+		if r := f.rule(args, entries, srcs); r != nil {
+			out = append(out, r)
+			claimants = append(claimants, f.claims(args.Rel, srcs)...)
 		}
-		sort.Strings(srcs)
-		r := rule.NewRule(f.kind, f.target)
-		r.SetAttr("srcs", srcs)
-		out = append(out, r)
-		claimants = append(claimants, common.Claimant{Name: f.target, Source: path.Join(args.Rel, srcs[0]), Kind: f.kind})
 	}
 	return out, claimants
+}
+
+func rewritten(gen []*rule.Rule, existing *rule.Rule) bool {
+	return generatedBy(families, existing) && !common.KeptAttr(existing, "srcs") &&
+		common.ExistingRule(&rule.File{Rules: gen}, existing.Kind(), existing.Name()) != nil
 }
 
 func removedTargets(args language.GenerateArgs) map[string]bool {
@@ -643,10 +720,19 @@ func ociStale(existing *rule.Rule, images []string) bool {
 	return existing.AttrString("image") == ":"+image && !slices.Contains(images, image)
 }
 
-func handwritten(file *rule.File, f family, srcs []string) bool {
-	return file != nil && slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
-		return r.Kind() == f.kind && r.Name() != f.target && slices.ContainsFunc(common.LocalSources(file, r, "srcs"), func(s string) bool { return slices.Contains(srcs, s) })
-	})
+func listedElsewhere(file *rule.File, f family) map[string]bool {
+	listed := map[string]bool{}
+	if file == nil {
+		return listed
+	}
+	for _, r := range file.Rules {
+		if r.Kind() == f.kind && r.Name() != f.target {
+			for _, name := range common.LocalSources(file, r, "srcs") {
+				listed[name] = true
+			}
+		}
+	}
+	return listed
 }
 
 type ownershipLang struct {

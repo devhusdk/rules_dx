@@ -1,0 +1,9 @@
+load("@rules_dx//core:defs.bzl", "yaml_library")
+
+# gazelle:exclude a.yaml
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["a.yaml"],
+    visibility = ["//visibility:public"],
+)

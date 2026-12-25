@@ -378,4 +378,8 @@ yaml_library(
 
 HTML template, XML and YAML files get a rule only in a directory that has a `BUILD` file or gets one for another reason. A file that another rule there lists is left out, unless the rule lists it only in `data`. To check such files in another directory, add an empty `BUILD.bazel` there and run `dx generate --apply`.
 
-To leave a file out, add `# gazelle:exclude <file>` to the `BUILD` file. For a template with another name, such as `base.jinja`, write the `html_template_library` yourself under a name of your own.
+A file that you list in a rule of the same kind under a name of your own stays there, and the target in the table gets only the other files. In that target, `dx generate` keeps the entries it would not write itself, such as a label or a file in a subdirectory.
+
+To leave a file out, add `# gazelle:exclude <file>` to the `BUILD` file. The next `dx generate --apply` takes the file out of the target in the table, and removes a target that lists nothing else. If you gave that target attributes or comments of your own, delete it yourself.
+
+For a template with another name, such as `base.jinja`, write the `html_template_library` yourself under a name of your own.

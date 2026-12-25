@@ -1,0 +1,99 @@
+load(
+    "@rules_dx//core:defs.bzl",
+    "cue_library",
+    "gherkin_library",
+    "jsonnet_library",
+    "jupyter_library",
+    "latex_library",
+    "nix_library",
+    "pkl_library",
+    "typst_library",
+)
+
+cue_library(
+    name = "own_cue",
+    srcs = ["a.cue"],
+)
+
+gherkin_library(
+    name = "own_gherkin",
+    srcs = ["a.feature"],
+)
+
+jsonnet_library(
+    name = "own_jsonnet",
+    srcs = ["a.jsonnet"],
+)
+
+jupyter_library(
+    name = "own_jupyter",
+    srcs = ["a.ipynb"],
+)
+
+latex_library(
+    name = "own_latex",
+    srcs = ["a.tex"],
+)
+
+nix_library(
+    name = "own_nix",
+    srcs = ["a.nix"],
+)
+
+pkl_library(
+    name = "own_pkl",
+    srcs = ["a.pkl"],
+)
+
+typst_library(
+    name = "own_typst",
+    srcs = ["a.typ"],
+)
+
+cue_library(
+    name = "cue",
+    srcs = ["b.cue"],
+    visibility = ["//visibility:public"],
+)
+
+gherkin_library(
+    name = "gherkin",
+    srcs = ["b.feature"],
+    visibility = ["//visibility:public"],
+)
+
+jsonnet_library(
+    name = "jsonnet",
+    srcs = ["b.jsonnet"],
+    visibility = ["//visibility:public"],
+)
+
+jupyter_library(
+    name = "jupyter",
+    srcs = ["b.ipynb"],
+    visibility = ["//visibility:public"],
+)
+
+latex_library(
+    name = "latex",
+    srcs = ["b.tex"],
+    visibility = ["//visibility:public"],
+)
+
+nix_library(
+    name = "nix",
+    srcs = ["b.nix"],
+    visibility = ["//visibility:public"],
+)
+
+pkl_library(
+    name = "pkl",
+    srcs = ["b.pkl"],
+    visibility = ["//visibility:public"],
+)
+
+typst_library(
+    name = "typst",
+    srcs = ["b.typ"],
+    visibility = ["//visibility:public"],
+)

@@ -32,6 +32,10 @@ dx_runner_attr_test(
     expected = {"args": [
         "crowbar",
         "$(rootpath :reverse_fuzz_test)",
+        "--program-args",
+        "-r",
+        "200",
+        "--end-program-args",
     ]},
     runner = "reverse_fuzz_test_run",
 )

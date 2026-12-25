@@ -73,6 +73,7 @@ impl Failure {
             | DependencySetsError::DuplicateName { .. }
             | DependencySetsError::EscapingPath { .. }
             | DependencySetsError::Hubs { .. }
+            | DependencySetsError::InvalidLock { .. }
             | DependencySetsError::InvalidManifest { .. }
             | DependencySetsError::InvalidName { .. }
             | DependencySetsError::InvalidRepository { .. }

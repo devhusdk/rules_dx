@@ -30,7 +30,6 @@ struct Values {
 
 #[derive(Deserialize)]
 struct Case {
-    disabled: BTreeSet<String>,
     error: String,
     families: BTreeMap<String, Tools>,
     line: Option<usize>,
@@ -85,7 +84,6 @@ fn dx_reads_every_case_as_bazel_does() {
         }
         let mut families = defaults.clone();
         families.extend(selections(case.families));
-        families.retain(|id, _| !case.disabled.contains(id));
         let values: Values = serde_json::from_value(case.settings).expect(&case.name);
         let percent = |value: u32| (value > 0).then_some(value);
         let want = Settings {
@@ -96,7 +94,6 @@ fn dx_reads_every_case_as_bazel_does() {
                 min: percent(values.coverage_min),
                 min_changed_lines: percent(values.coverage_min_changed_lines),
             },
-            disabled: case.disabled,
             families,
             generate_targets: values.generate_targets,
             named: case.named,
@@ -128,10 +125,6 @@ fn a_tag_that_bazel_rejects_is_an_error_with_the_allowed_names() {
         (
             "dx.tools(language = [\"go\"])",
             "`language` of `dx.tools` must be a string, written out",
-        ),
-        (
-            "dx.tools(language = \"go\", disabled = \"yes\")",
-            "`disabled` of `dx.tools` must be `True` or `False`, written out",
         ),
         (
             "dx.settings(coverage_min = -1)",

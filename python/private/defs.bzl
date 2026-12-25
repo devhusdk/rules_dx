@@ -152,16 +152,15 @@ FUZZ_COMPATIBLE_WITH = select(compat_cases([Label("//core/env:" + platform) for 
 
 def python_fuzz_test(name, *, srcs = None, main = None, visibility = None, tags = None, **kwargs):
     """An atheris fuzz binary plus a runner for dx fuzz. main is name.py, else the single src."""
-    kwargs = dict(kwargs)
-    compatible = FUZZ_COMPATIBLE_WITH + kwargs.pop("target_compatible_with", [])
     dx_fuzz_test(
         name,
         python_binary,
-        {"srcs": srcs, "main": python_main("python_fuzz_test", name, main, srcs), "target_compatible_with": compatible},
+        {"srcs": srcs, "main": python_main("python_fuzz_test", name, main, srcs), "target_compatible_with": FUZZ_COMPATIBLE_WITH},
         tags = tags,
         visibility = visibility,
         fuzz_rule = native_binary,
-        fuzz_kwargs = {"src": ":" + name + "_bin", "out": name + "_fuzz", "target_compatible_with": compatible},
+        fuzz_kwargs = {"src": ":" + name + "_bin", "out": name + "_fuzz"},
+        compatible_with = FUZZ_COMPATIBLE_WITH,
         **kwargs,
     )
 

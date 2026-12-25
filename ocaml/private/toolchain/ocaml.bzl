@@ -45,7 +45,7 @@ _DRIVER_PREFIX = "conda-ocaml-"
 
 _NATIVE_CC_TOOLS = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"]
 
-def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = None, link_env = {}, lld = False, reproducible = False):
+def native_cc_env(cc, assembler, linker, archiver, path, macos = False, macos_minimum_os = None, lib = None, link_env = {}, lld = False, reproducible = False):
     """Returns the CONDA_OCAML_* variables that point ocamlopt at the given C tools, and its PATH."""
     env = dict(link_env)
     env.update({
@@ -59,6 +59,8 @@ def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = No
     if lib:
         env["DX_OCAML_LIB"] = lib
     if macos:
+        if macos_minimum_os:
+            env["MACOSX_DEPLOYMENT_TARGET"] = str(macos_minimum_os)
         env["CONDA_OCAML_MKDLL"] = linker + " -shared -undefined dynamic_lookup"
         if "libtool" in archiver:
             env["CONDA_OCAML_AR"] = _DRIVER_PREFIX + "ar"
@@ -123,6 +125,7 @@ def _native_fields(ctx, cc, features, mode, compiler_env):
         archiver = tool(ACTION_NAMES.cpp_link_static_library),
         path = drivers[0].dirname,
         macos = ctx.target_platform_has_constraint(ctx.attr._macos[platform_common.ConstraintValueInfo]),
+        macos_minimum_os = ctx.fragments.apple.macos_minimum_os_flag,
         lib = _compiler_lib(ctx),
         link_env = cc_common.get_environment_variables(
             feature_configuration = features,
@@ -185,7 +188,7 @@ dx_ocaml_toolchain = rule(
         "_macos": attr.label(default = Label("@platforms//os:macos")),
     },
     toolchains = use_cc_toolchain(),
-    fragments = ["cpp"],
+    fragments = ["apple", "cpp"],
 )
 
 def dx_ocaml_dist(name, emitters, licenses, version_file):

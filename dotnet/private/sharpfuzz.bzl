@@ -144,6 +144,7 @@ def sharpfuzz_fuzz(name, binary, srcs, deps, visibility, tags, kwargs):
         engine = "dotnet",
         fuzz = ":" + name + "_libfuzzer_dotnet",
         harness = ":" + name,
+        run_env = kwargs.get("env"),
         srcs = srcs,
         deps = instrumented + SHARPFUZZ,
         tags = tags,

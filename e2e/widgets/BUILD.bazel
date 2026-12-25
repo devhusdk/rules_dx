@@ -18,7 +18,5 @@ javascript_test(
     srcs = ["widgets_test.js"],
     config = "jest.config.cjs",
     data = [":widgets"],
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
-    package_json = "//:package_json",
 )

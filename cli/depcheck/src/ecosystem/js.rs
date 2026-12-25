@@ -215,7 +215,7 @@ pub fn parse_pnpm_lock(path: &Path) -> Result<PnpmLock, DepcheckError> {
     lock.packages = found
         .packages
         .into_iter()
-        .map(|package| (normalize_lower(&package.name), package.version))
+        .map(|package| (normalize_lower(&package.name), package.reference))
         .collect();
     Ok(lock)
 }

@@ -96,9 +96,18 @@ def _run_kwargs(kwargs):
         out.update(dx_pick_kwargs(kwargs, ("data", "toolchains")))
     return out
 
+def dx_testonly_rejection(kwargs):
+    """Returns the rejection for testonly = False on a target that is always testonly, or None."""
+    if kwargs.get("testonly") == False:
+        return "testonly = False has no effect: a test, fuzz or bench target is always testonly. Remove it."
+    return None
+
 def dx_forwarded_test_kwargs(kwargs):
     """Extracts the standard test attributes a test forwarder preserves."""
-    out = dx_pick_kwargs(kwargs, ("tags", "timeout", "shard_count", "size", "local", "exec_compatible_with", "flaky")) | _run_kwargs(kwargs)
+    rejection = dx_testonly_rejection(kwargs)
+    if rejection != None:
+        fail(rejection)
+    out = dx_pick_kwargs(kwargs, ("deprecation", "tags", "timeout", "shard_count", "size", "local", "exec_compatible_with", "flaky")) | _run_kwargs(kwargs)
     if kwargs.get("exec_properties", None) != None:
         props = _dx_test_exec_properties(kwargs["exec_properties"])
         if props != None:
@@ -700,7 +709,7 @@ def dx_without_platform_kwargs(kwargs):
 
 def dx_wrap_forward_kwargs(kwargs):
     """Returns the forwarder kwargs for one library shape."""
-    return dx_pick_kwargs(kwargs, ("aspect_hints", "tags", "testonly")) | dx_platform_kwargs(kwargs)
+    return dx_pick_kwargs(kwargs, ("aspect_hints", "deprecation", "tags", "testonly")) | dx_platform_kwargs(kwargs)
 
 def dx_binary_forward_kwargs(kwargs):
     """Returns the forwarder kwargs for one binary shape: the library keys plus run kwargs."""

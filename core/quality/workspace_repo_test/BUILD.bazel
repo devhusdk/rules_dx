@@ -1,6 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//tools/testing:nested_sources.bzl", "nested_sources")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
-load(":nested_sources.bzl", "nested_sources")
 
 nested_sources(
     name = "nested_sources",
@@ -28,17 +28,11 @@ nested_bazel_test(
     srcs = ["workspace_repo_test.rs"],
     data = [":nested_sources"],
     env = {"DX_WORKSPACE_REPO_SOURCES": "$(rlocationpath :nested_sources)"},
-    deps = [
-        "//tools/testing:dx_testing",
-        "//tools/testing/nested:dx_nested_core",
-    ],
+    deps = ["//tools/testing/nested:dx_nested_core"],
 )
 
 real_source_target(
     name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "nested_sources.bzl",
-    ],
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

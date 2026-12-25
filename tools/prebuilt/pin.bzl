@@ -7,9 +7,9 @@ load("//core:rlocation.bzl", "rlocation_path")
 visibility("private")
 
 def pinned_file(prebuilt, name, platform):
-    """Returns struct(key, sha256) of the file prebuilt, the decoded prebuilt.json, pins for the tool or archive name on platform, each "" when it is not pinned; key is also "" for a tool."""
+    """Returns struct(key, sha256) of the file prebuilt, the decoded prebuilt.json, pins for the tool or archive name on platform, each "" when it is not pinned; key is the inputs_sha256 of an archive and "" for a tool."""
     entry = prebuilt.get(name, {})
-    return struct(key = entry.get("key", ""), sha256 = entry.get("sha256", {}).get(platform, ""))
+    return struct(key = entry.get("inputs_sha256", ""), sha256 = entry.get("sha256", {}).get(platform, ""))
 
 def _impl(ctx):
     shipped = [f for f in ctx.files.recipe if f.basename == ctx.attr.asset]
@@ -41,7 +41,7 @@ prebuilt_pin_test = rule(
         "asset": attr.string(mandatory = True, doc = "Name of the recipe's shipped file."),
         "key": attr.string(doc = "Key of the inputs an archive is built from now."),
         "pin_name": attr.string(mandatory = True, doc = "Tool or archive the pin is for."),
-        "pinned_key": attr.string(doc = "Key the pin of an archive names."),
+        "pinned_key": attr.string(doc = "The inputs_sha256 the pin of an archive names."),
         "pinned_sha256": attr.string(mandatory = True, doc = "The sha256 the pin names, or \"\" without a pin, which fails the test."),
         "platform": attr.string(mandatory = True, doc = "Platform key the pin is for."),
         "recipe": attr.label(mandatory = True, doc = "Recipe that builds the shipped file and its sidecars."),

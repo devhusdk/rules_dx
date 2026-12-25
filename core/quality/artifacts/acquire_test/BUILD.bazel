@@ -1,5 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//python:defs.bzl", "python_test")
+load("//tools/testing:nested_sources.bzl", "nested_sources")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
@@ -26,21 +27,26 @@ python_test(
     deps = ["@dx_pypi_fixtures//pytest"],
 )
 
+nested_sources(
+    name = "nested_sources",
+    testonly = True,
+    srcs = ["repos.bzl"],
+    module_srcs = ["//core:module_srcs"],
+)
+
 nested_bazel_test(
     name = "acquire_fetch_test",
     srcs = ["acquire_fetch_test.rs"],
     data = [
         "fixtures/taplo-x86_64",
-        "repos.bzl",
         ":fixture_module",
         ":fixtures",
-        "//core:fetch.bzl",
-        "//core/quality/artifacts:acquire.bzl",
+        ":nested_sources",
     ],
     env = {
         "DX_ACQUIRE_FIXTURE_MODULE": "$(rootpath :fixture_module)",
         "DX_ACQUIRE_FIXTURE_TAPLO": "$(rootpath fixtures/taplo-x86_64)",
-        "DX_ACQUIRE_SOURCES": "$(rootpaths //core:fetch.bzl) $(rootpaths //core/quality/artifacts:acquire.bzl) $(rootpath repos.bzl)",
+        "DX_ACQUIRE_SOURCES": "$(rlocationpath :nested_sources)",
     },
     deps = [
         "//cli/path:dx_path",

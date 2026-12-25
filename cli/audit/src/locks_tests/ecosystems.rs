@@ -1,7 +1,7 @@
 use crate::locks::{
-    package_lock_name, parse_cabal_freeze, parse_cargo_lock, parse_composer_lock,
-    parse_cpanfile_snapshot, parse_dub_selections, parse_dx_lock, parse_gemfile_lock,
-    parse_julia_manifest, parse_maven_install, parse_paket_lock, parse_pubspec_lock, parse_uv_lock,
+    parse_cabal_freeze, parse_cargo_lock, parse_composer_lock, parse_cpanfile_snapshot,
+    parse_dub_selections, parse_dx_lock, parse_gemfile_lock, parse_julia_manifest,
+    parse_maven_install, parse_paket_lock, parse_pubspec_lock, parse_uv_lock,
 };
 use crate::vuln;
 use crate::vuln::LockedPackage;
@@ -94,14 +94,6 @@ fn uv_lock_lists_transitive_packages_and_marks_unassessable_sources() {
 
 #[test]
 fn lock_fallback_parsers_match_normal_paths() {
-    for (path, expected) in [
-        ("node_modules/outer/deep", Some("deep")),
-        ("node_modules/outer/", None),
-        ("node_modules/@scope/deep/name", Some("name")),
-        ("node_modules/@scope/deep/", None),
-    ] {
-        assert_eq!(package_lock_name(path).as_deref(), expected, "{path}");
-    }
     drop(
         parse_cargo_lock(
             "[[package]]\nname = \"\"\nversion = \"1.0.0\"\nsource = \"registry+test\"\n",

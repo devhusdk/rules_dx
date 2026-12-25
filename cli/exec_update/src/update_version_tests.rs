@@ -115,7 +115,6 @@ fn current_pins_are_finished_or_reported_when_an_earlier_run_stopped() {
     let generated_run = cli::strings(&[pins::GENERATED_TARGET]);
     let both = vec![lock_run.clone(), data_run.clone(), generated_run.clone()];
     let apply: &[&str] = &["--apply"];
-    let frozen: &[&str] = &["--apply", "--frozen"];
     for (selector, flags, lock, code, exit, runs, said, locked) in [
         (
             RUFF,
@@ -160,26 +159,6 @@ fn current_pins_are_finished_or_reported_when_an_earlier_run_stopped() {
         (
             RUFF,
             &[],
-            RUFF_LOCKED,
-            0i32,
-            0i32,
-            vec![],
-            "no-change",
-            RUFF_LOCKED,
-        ),
-        (
-            RUFF,
-            frozen,
-            RUFF_UNLOCKED,
-            0i32,
-            failed,
-            vec![],
-            "while frozen",
-            RUFF_UNLOCKED,
-        ),
-        (
-            RUFF,
-            frozen,
             RUFF_LOCKED,
             0i32,
             0i32,

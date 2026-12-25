@@ -28,8 +28,7 @@ load(
     "dx_wrap_test",
 )
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//qt/private/toolchain:pins.bzl", "RUNTIME_PLUGINS")
-load(":bundle.bzl", _qt_bundle = "qt_bundle")
+load(":bundle.bzl", "qt_plugins_rejection", _qt_bundle = "qt_bundle")
 load(":cells.bzl", "QT_COMPATIBLE_WITH")
 load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", "QT_REPOSITORY")
 load(":coverage.bzl", "qt_coverage_failure")
@@ -441,9 +440,9 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
     _gate(kwargs)
     _tidy_profile(kwargs, rule_kind == "test" or "test" in modules)
     platforms = qt_platform_labels(kwargs.pop("platforms", []))
-    for plugin in plugins:
-        if plugin not in RUNTIME_PLUGINS:
-            fail("qt_cc_" + rule_kind + ": plugin '" + plugin + "' is not one of " + ", ".join(sorted(RUNTIME_PLUGINS.keys())))
+    rejection = qt_plugins_rejection("qt_cc_" + rule_kind, name, plugins)
+    if rejection != None:
+        fail(rejection)
     effective_deps = _qt_deps(qt, deps, modules, forms)
     test = rule_kind == "test"
     tags = kwargs.get("tags", None)
@@ -584,7 +583,7 @@ def qt_rust_cc_library(
     qt = qt or QT_REPOSITORY
     _gate(kwargs)
     testonly = kwargs.get("testonly", None)
-    shared = dx_pick_kwargs(kwargs, ("testonly", "target_compatible_with"))
+    shared = dx_pick_kwargs(kwargs, ("deprecation", "testonly", "target_compatible_with"))
     _qt_rust_bridge(
         name = name + "_bridge",
         bridges = bridges,

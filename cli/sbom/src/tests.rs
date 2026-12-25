@@ -200,6 +200,42 @@ fn license_error_accepts_sentinels_and_rejects_bad_expressions() {
 }
 
 #[test]
+fn purls_escape_what_would_split_the_name_or_version() {
+    for (kind, name, version, expected) in [
+        ("npm", "left-pad", "1.3.0", "pkg:npm/left-pad@1.3.0"),
+        ("npm", "@scope/a_b", "1.0.0", "pkg:npm/%40scope/a_b@1.0.0"),
+        (
+            "golang",
+            "github.com/a/b",
+            "v2.0.0+incompatible",
+            "pkg:golang/github.com/a/b@v2.0.0%2Bincompatible",
+        ),
+        (
+            "npm",
+            "dep",
+            "git+ssh://git@host/o/r.git#abc",
+            "pkg:npm/dep@git%2Bssh:%2F%2Fgit%40host%2Fo%2Fr.git%23abc",
+        ),
+    ] {
+        assert_eq!(purl(kind, name, version, None), expected);
+    }
+}
+
+#[test]
+fn a_purl_takes_a_qualifier_and_omits_an_empty_version() {
+    let source = Some(("vcs_url", "git+https://host/o/r.git@abc"));
+    let escaped = "vcs_url=git%2Bhttps:%2F%2Fhost%2Fo%2Fr.git%40abc";
+    let versioned = purl("npm", "dep", "1.0.0", source);
+    assert_eq!(versioned, format!("pkg:npm/dep@1.0.0?{escaped}"));
+    assert_eq!(purl_version(&versioned), Some("1.0.0"));
+    assert_eq!(
+        purl("npm", "dep", "", source),
+        format!("pkg:npm/dep?{escaped}")
+    );
+    assert_eq!(purl("npm", "dep", "", None), "pkg:npm/dep");
+}
+
+#[test]
 fn purl_locators_split_into_name_and_version() {
     assert_eq!(
         purl_name("pkg:generic/dx@abc"),

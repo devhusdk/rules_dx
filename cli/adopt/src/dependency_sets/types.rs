@@ -104,6 +104,14 @@ pub enum DependencySetsError {
     #[error("{detail}")]
     Hubs { detail: DxError },
     #[error(
+        "invalid {MODULE_BAZEL}: dependency set {name:?} has pnpm_lock {path:?}, but dx reads only {want}; point pnpm_lock at the {want} beside package.json, which `pnpm import` writes from a package-lock.json or yarn.lock"
+    )]
+    InvalidLock {
+        name: String,
+        path: String,
+        want: &'static str,
+    },
+    #[error(
         "invalid {MODULE_BAZEL}: dependency set {name:?} manifest {path:?} must be named {want} for ecosystem {ecosystem}"
     )]
     InvalidManifest {
@@ -206,6 +214,7 @@ impl DependencySetsError {
             Self::ConflictingOwnership { .. }
             | Self::DuplicateName { .. }
             | Self::EscapingPath { .. }
+            | Self::InvalidLock { .. }
             | Self::InvalidManifest { .. }
             | Self::InvalidName { .. }
             | Self::InvalidRepository { .. } => Some(Location::new(MODULE_BAZEL)),

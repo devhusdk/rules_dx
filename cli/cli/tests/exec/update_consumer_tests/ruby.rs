@@ -91,12 +91,6 @@ fn consumer_ruby_refusals_launch_nothing() {
     let (code, _, err) = run_with(&["update", "--offline", "gems"], &runner, &harness);
     assert_eq!(code, 1i32, "{err}");
     assert!(err.contains("offline_required"), "{err}");
-    let (code_15, _, err_15) = run_with(
-        &["update", "--apply", "--frozen", "gems"],
-        &runner,
-        &harness,
-    );
-    assert_eq!(code_15, 1i32, "{err_15}");
     assert!(runner.launches.borrow().is_empty());
     assert_ruby_files_unchanged(&harness);
 }

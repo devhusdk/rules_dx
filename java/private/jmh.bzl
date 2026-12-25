@@ -19,7 +19,6 @@ def _split(tags, kwargs, library_kwargs):
     compatible = library.pop("target_compatible_with", None)
     if compatible != None:
         inner["target_compatible_with"] = compatible
-        run["target_compatible_with"] = compatible
     library = dict(library_kwargs) | library | dict(inner, tags = tags)
     library.setdefault("warnings_as_errors", False)
     return library, run, inner

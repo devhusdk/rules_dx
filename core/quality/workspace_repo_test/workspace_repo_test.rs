@@ -2,7 +2,6 @@
 mod tests {
     use dx_nested_core as nested;
     use std::collections::BTreeSet;
-    use std::env;
 
     const MODULE: &str = r#"module(name = "rules_dx")
 
@@ -201,15 +200,7 @@ def dx_generated_policy(name, **_kwargs):
         let case = nested::case("workspace_repo");
         case.write("BUILD.bazel", "");
         case.write("MODULE.bazel", MODULE);
-        let sources = dx_testing::read_runfiles(
-            &env::var("DX_WORKSPACE_REPO_SOURCES").expect("DX_WORKSPACE_REPO_SOURCES is set"),
-        );
-        for line in sources.lines() {
-            let (package, path) = line.split_once('\t').expect("a package and a path");
-            let text = dx_testing::read_runfiles(&dx_testing::rlocation_key(path));
-            case.write(path, &text);
-            case.write(format!("{package}/BUILD.bazel"), "");
-        }
+        case.write_sources("DX_WORKSPACE_REPO_SOURCES");
         case.write("core/defs.bzl", CORE_DEFS);
         case.write("core/extensions.bzl", EXTENSIONS);
 

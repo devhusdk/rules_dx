@@ -14,7 +14,6 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
     match *selection {
         Selection::Full => {
             request.online()?;
-            request.unfrozen()?;
             Ok(BackendPlan::Run {
                 argv: maven_pin_argv(head, maven_repository(set)?),
                 env: maven_env(true),

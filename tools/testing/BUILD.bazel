@@ -622,6 +622,7 @@ real_source_target(
         "host_build_test.bzl",
         "module_srcs.bzl",
         "nested_bazel.bzl",
+        "nested_sources.bzl",
         "extensions.bzl",
         "action_input.bzl",
         "analysis_actions.bzl",

@@ -4,6 +4,7 @@ load("@rules_cc//cc:defs.bzl", _cc_binary = "cc_binary")
 load("//cc:defs.bzl", _cc_library = "cc_library")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION")
 load("//cli/launcher:defs.bzl", "NATIVE_LAUNCHER_ATTRS", "write_native_launcher")
+load("//core:entry.bzl", "dx_rejection", "dx_require_srcs")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_tool_env", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:platform.bzl", "LIBRARY_PLATFORMS_ATTRS", "PLATFORMS_ATTRS", "check_library_min_os", "moved_platform_transition", "platforms_transition")
@@ -236,8 +237,9 @@ def _declare_app(upstream_macro, defaults, name, testonly, visibility, kwargs):
         else:
             kwargs["extra_priv"] = list(kwargs.get("extra_priv", [])) + nifs
     owned = app_sources(kwargs)
-    upstream_macro(name = name + "_upstream", testonly = testonly, tags = dx_upstream_tags(tags), **dx_without_platform_kwargs(kwargs))
     forward_kwargs = beam_app_forward_kwargs(testonly, nifs, tags, kwargs)
+    kwargs.pop("deprecation", None)
+    upstream_macro(name = name + "_upstream", testonly = testonly, tags = dx_upstream_tags(tags), **dx_without_platform_kwargs(kwargs))
     dx_declare_library(
         _erlang_app_forward,
         name = name,
@@ -312,11 +314,16 @@ _erlang_nif = rule(
     provides = [DefaultInfo, ErlangNifInfo, InstrumentedFilesInfo],
 )
 
+def erlang_nif_rejection(name):
+    """Returns the rejection for a NIF whose name is a path, or None."""
+    return dx_rejection("erlang_nif", name, "needs a file name as its name, not a path.") if "/" in name else None
+
 def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None, **kwargs):
     """Builds a NIF shared library from declared C or C++ sources and places it at priv/<name>.so (.dll on Windows)."""
     deps = deps or []
-    if "/" in name:
-        fail("erlang_nif " + name + ": the name is a file name, not a path")
+    rejection = erlang_nif_rejection(name)
+    if rejection != None:
+        fail(rejection)
     kwargs = dx_language_kwargs(kwargs, ERLANG_COMPATIBLE_WITH)
     compatible = kwargs["target_compatible_with"]
     tags = kwargs.get("tags", None)
@@ -366,6 +373,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
         }),
         tags = tags,
         testonly = testonly,
+        deprecation = kwargs.get("deprecation"),
         visibility = visibility,
         **platform_kwargs,
     )
@@ -452,8 +460,18 @@ _warning_erlc_opts = rule(
     provides = [_ErlcOptsInfo],
 )
 
+def erlang_bytecode_rejection(name, outs, dest):
+    """Returns the rejection for bytecode that sets both or neither of outs and dest, or None."""
+    if (outs == None) == (dest == None):
+        return dx_rejection("erlang_bytecode", name, "needs exactly one of outs and dest.")
+    return None
+
 def erlang_bytecode(name, srcs, visibility = None, **kwargs):
     """Compiles Erlang sources to .beam files with erlc."""
+    dx_require_srcs("erlang_bytecode", name, srcs)
+    rejection = erlang_bytecode_rejection(name, kwargs.get("outs"), kwargs.get("dest"))
+    if rejection != None:
+        fail(rejection)
     kwargs, base, flag = erlang_bytecode_kwargs(kwargs)
     _warning_erlc_opts(
         name = name + "_erlc_opts",

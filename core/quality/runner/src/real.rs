@@ -36,7 +36,9 @@ use quality_exec_schema::scratch::Scratch;
 
 use crate::RunnerError;
 use quality_plan_types::outcome::{cleaned, execution};
+use quality_request::request::PathTool;
 
+#[cfg(test)]
 pub(crate) use quality_real_tools::REAL_TOOLS;
 
 pub(crate) use explicit_steps::{Surroundings, reads_staged_names, reads_tool_files};
@@ -77,13 +79,6 @@ impl RealTool {
             .find(|entry| entry.0 == rel)
             .map(|entry| entry.1.as_slice())
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PathTool {
-    pub args: Vec<String>,
-    pub binary: PathBuf,
-    pub name: String,
 }
 
 pub(crate) struct RealBackend {

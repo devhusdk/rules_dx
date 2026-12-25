@@ -54,7 +54,7 @@ def _clean_report(producer, capability, stages):
 def _runner_matrix_test_impl(ctx):
     harness = ctx.executable._harness
     upstream_only = all([_request_stage(s)["tool"] in ctx.attr.upstream_tools for s in ctx.attr.stages])
-    runner_target = ctx.attr._upstream_runner if upstream_only else ctx.attr._runner
+    runner_target = ctx.attr._quality_parse if upstream_only else ctx.attr._runner
     runner = runner_target[DefaultInfo].files_to_run.executable
     printer = ctx.executable._printer
 
@@ -393,8 +393,8 @@ _runner_matrix_test = rule(
             executable = True,
             cfg = config.exec(exec_group = "test"),
         ),
-        "_upstream_runner": attr.label(
-            default = "//core/quality/runner:quality_runner",
+        "_quality_parse": attr.label(
+            default = "//core/quality/parse:quality_parse",
             executable = True,
             cfg = config.exec(exec_group = "test"),
             doc = "Runs a case whose stages all read upstream diagnostics.",

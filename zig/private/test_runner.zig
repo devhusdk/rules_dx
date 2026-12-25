@@ -2,39 +2,126 @@ const builtin = @import("builtin");
 const std = @import("std");
 const fuzz_abi = std.Build.abi.fuzz;
 
+const testing = std.testing;
+
 const io: std.Io = std.Io.Threaded.global_single_threaded.io();
+
+pub const std_options: std.Options = .{ .logFn = log };
+
+var logged_errors: usize = 0;
+var fuzz_tests: usize = 0;
+
+pub fn log(
+    comptime level: std.log.Level,
+    comptime scope: @EnumLiteral(),
+    comptime format: []const u8,
+    args: anytype,
+) void {
+    @disableInstrumentation();
+    if (level == .err) logged_errors +|= 1;
+    if (@backingInt(level) <= @backingInt(testing.log_level)) {
+        std.debug.print("[" ++ @tagName(scope) ++ "] (" ++ @tagName(level) ++ "): " ++ format ++ "\n", args);
+    }
+}
+
+pub fn fuzz(
+    context: anytype,
+    comptime testOne: fn (context: @TypeOf(context), *testing.Smith) anyerror!void,
+    options: testing.FuzzInputOptions,
+) anyerror!void {
+    @disableInstrumentation();
+    fuzz_tests += 1;
+    for (options.corpus) |input| {
+        var smith: testing.Smith = .{ .in = input };
+        try testOne(context, &smith);
+    }
+    var empty: testing.Smith = .{ .in = "" };
+    try testOne(context, &empty);
+}
+
+fn parseArgs(args: std.process.Args) void {
+    @disableInstrumentation();
+    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
+    defer arena.deinit();
+    const list = args.toSlice(arena.allocator()) catch |err| std.debug.panic("cannot read the arguments: {t}", .{err});
+    for (list[1..]) |arg| {
+        const seed = std.mem.cutPrefix(u8, arg, "--seed=") orelse std.debug.panic("unrecognized command line argument: {s}", .{arg});
+        testing.random_seed = std.fmt.parseUnsigned(u32, seed, 0) catch |err| std.debug.panic("{s}: {t}", .{ arg, err });
+    }
+}
+
+fn environment(init: std.process.Init.Minimal, name: []const u8) ?[]const u8 {
+    @disableInstrumentation();
+    return init.environ.getAlloc(std.heap.page_allocator, name) catch |err| switch (err) {
+        error.EnvironmentVariableMissing => null,
+        else => std.debug.panic("cannot read {s}: {t}", .{ name, err }),
+    };
+}
 
 pub fn main(init: std.process.Init.Minimal) void {
     @disableInstrumentation();
+    const tests = builtin.test_functions;
+    if (tests.len == 0) {
+        std.debug.print("{s} contains no tests. Add one, or remove the target.\n", .{environment(init, "TEST_TARGET") orelse "This target"});
+        std.process.exit(1);
+    }
+    parseArgs(init.args);
+    var passed: usize = 0;
+    var skipped: usize = 0;
     var failed: usize = 0;
-    for (builtin.test_functions) |test_fn| {
-        std.testing.allocator_instance = .init(std.heap.page_allocator, .{});
-        std.testing.io_instance = .init(std.testing.allocator, .{
+    var leaked: usize = 0;
+    for (tests, 1..) |test_fn, number| {
+        testing.allocator_instance = .init(std.heap.page_allocator, .{
+            .canary = 0xc3a701ba,
+            .check_write_after_free = true,
+        });
+        testing.io_instance = .init(testing.allocator, .{
             .argv0 = .init(init.args),
             .environ = init.environ,
         });
-        std.testing.environ = init.environ;
-        std.debug.print("{s}...", .{test_fn.name});
+        testing.environ = init.environ;
+        testing.log_level = .warn;
+        std.debug.print("{d}/{d} {s}...", .{ number, tests.len, test_fn.name });
         if (test_fn.func()) |_| {
+            passed += 1;
             std.debug.print("OK\n", .{});
         } else |err| switch (err) {
-            error.SkipZigTest => std.debug.print("SKIP\n", .{}),
+            error.SkipZigTest => {
+                skipped += 1;
+                std.debug.print("SKIP\n", .{});
+            },
             else => {
                 failed += 1;
                 std.debug.print("FAIL ({t})\n", .{err});
                 if (@errorReturnTrace()) |trace| std.debug.dumpErrorReturnTrace(trace);
             },
         }
-        std.testing.io_instance.deinit();
-        if (std.testing.allocator_instance.deinit() != 0) failed += 1;
+        testing.io_instance.deinit();
+        if (testing.allocator_instance.deinit() != 0) leaked += 1;
     }
-    const path = init.environ.getAlloc(std.heap.page_allocator, "DX_SANCOV_PCS") catch |err| switch (err) {
-        error.EnvironmentVariableMissing => null,
-        else => std.debug.panic("cannot read DX_SANCOV_PCS: {t}", .{err}),
-    };
-    if (path) |p| writePcs(p) catch |err| std.debug.panic("cannot write {s}: {t}", .{ p, err });
-    if (failed != 0) std.process.exit(1);
+    if (passed == tests.len) {
+        std.debug.print("All {d} tests passed.\n", .{passed});
+    } else {
+        std.debug.print("{d} passed; {d} skipped; {d} failed.\n", .{ passed, skipped, failed });
+    }
+    if (logged_errors != 0) std.debug.print("{d} errors were logged.\n", .{logged_errors});
+    if (leaked != 0) std.debug.print("{d} tests leaked memory.\n", .{leaked});
+    if (fuzz_tests != 0) std.debug.print("{d} fuzz tests found.\n", .{fuzz_tests});
+    if (counts_coverage) {
+        if (environment(init, "DX_SANCOV_PCS")) |path| {
+            writePcs(path) catch |err| std.debug.panic("cannot write {s}: {t}", .{ path, err });
+        }
+    }
+    if (failed != 0 or leaked != 0 or logged_errors != 0) std.process.exit(1);
 }
+
+const counts_coverage = switch (builtin.object_format) {
+    .coff => switch (builtin.cpu.arch) {
+        .aarch64, .x86_64 => true,
+        else => false,
+    },
+    else => builtin.fuzz,
+};
 
 fn writePcs(path: []const u8) !void {
     @disableInstrumentation();
@@ -137,7 +224,7 @@ fn guardsInit(start: [*]u32, stop: [*]u32) callconv(.c) void {
 }
 
 comptime {
-    if (builtin.object_format == .coff) {
+    if (counts_coverage and builtin.object_format == .coff) {
         @export(&guardRan, .{ .name = "__sanitizer_cov_trace_pc_guard" });
         @export(&guardsInit, .{ .name = "__sanitizer_cov_trace_pc_guard_init" });
         asm (
@@ -164,25 +251,37 @@ comptime {
     }
 }
 
-export fn runner_test_run(i: u32) void {
+comptime {
+    if (builtin.fuzz) {
+        @export(&runner_test_run, .{ .name = "runner_test_run" });
+        @export(&runner_test_name, .{ .name = "runner_test_name" });
+        @export(&runner_broadcast_input, .{ .name = "runner_broadcast_input" });
+        @export(&runner_start_input_poller, .{ .name = "runner_start_input_poller" });
+        @export(&runner_stop_input_poller, .{ .name = "runner_stop_input_poller" });
+        @export(&runner_futex_wait, .{ .name = "runner_futex_wait" });
+        @export(&runner_futex_wake, .{ .name = "runner_futex_wake" });
+    }
+}
+
+fn runner_test_run(i: u32) callconv(.c) void {
     _ = i;
 }
-export fn runner_test_name(i: u32) fuzz_abi.Slice {
+fn runner_test_name(i: u32) callconv(.c) fuzz_abi.Slice {
     _ = i;
     return .fromSlice("");
 }
-export fn runner_broadcast_input(test_i: u32, bytes: fuzz_abi.Slice) void {
+fn runner_broadcast_input(test_i: u32, bytes: fuzz_abi.Slice) callconv(.c) void {
     _ = test_i;
     _ = bytes;
 }
-export fn runner_start_input_poller() void {}
-export fn runner_stop_input_poller() void {}
-export fn runner_futex_wait(ptr: *const u32, expected: u32) bool {
+fn runner_start_input_poller() callconv(.c) void {}
+fn runner_stop_input_poller() callconv(.c) void {}
+fn runner_futex_wait(ptr: *const u32, expected: u32) callconv(.c) bool {
     _ = ptr;
     _ = expected;
     return false;
 }
-export fn runner_futex_wake(ptr: *const u32, waiters: u32) void {
+fn runner_futex_wake(ptr: *const u32, waiters: u32) callconv(.c) void {
     _ = ptr;
     _ = waiters;
 }

@@ -9,7 +9,6 @@ zig_test(
     size = "small",
     main = "sancov_subject_test.zig",
     target_compatible_with = ["@platforms//os:linux"],
-    test_runner = "//zig/private:coverage_runner.zig",
     zigopts = [
         "-ffuzz",
         "-fllvm",

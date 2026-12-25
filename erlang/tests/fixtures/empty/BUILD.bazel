@@ -56,6 +56,52 @@ dx_conformance_fail_test(
 )
 
 erlang_ct_test(
+    name = "raising_all_subject_test",
+    size = "small",
+    srcs = ["test/raising_all_SUITE.erl"],
+    app = ":dx_inline",
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "raising_all_test",
+    subject = ":raising_all_subject_test",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+    text = "raising_all_SUITE:all/0 failed",
+)
+
+erlang_ct_test(
+    name = "missing_group_subject_test",
+    size = "small",
+    srcs = ["test/missing_group_SUITE.erl"],
+    app = ":dx_inline",
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "missing_group_test",
+    subject = ":missing_group_subject_test",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+    text = "Invalid group absent in missing_group_SUITE:groups/0",
+)
+
+erlang_ct_test(
+    name = "config_in_all_test",
+    size = "small",
+    srcs = ["test/config_in_all_SUITE.erl"],
+    app = ":dx_inline",
+)
+
+erlang_ct_test(
+    name = "same_group_name_test",
+    size = "small",
+    srcs = ["test/same_group_name_SUITE.erl"],
+    app = ":dx_inline",
+    shard_count = 2,
+    sharding_method = "case",
+)
+
+erlang_ct_test(
     name = "sharded_test",
     size = "small",
     srcs = ["test/two_groups_SUITE.erl"],

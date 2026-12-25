@@ -231,7 +231,24 @@ ct_run(Root, Filter, Logdir, Flags) ->
     end,
     Args = ["-no_auto_compile", "-noinput"] ++ Filter ++ ["-dir", "test"] ++ pa_args(Flags) ++
         ["-logdir", Logdir] ++ Node ++ Cover ++ values("arg", Flags),
-    finish(spawn_tool("ct_run", package_dir(Root, Flags), Args), Flags).
+    case spawn_tool("ct_run", package_dir(Root, Flags), Args) of
+        0 -> finish(suite_status(Logdir), Flags);
+        Status -> Status
+    end.
+
+suite_status(Logdir) ->
+    Logs = filelib:wildcard("ct_run.*/*/run.*/suite.log", Logdir),
+    case lists:any(fun(Log) -> has_suite_error(filename:join(Logdir, Log)) end, Logs) of
+        true ->
+            io:format("~s has a suite that Common Test cannot run. Fix the error above.~n", [os:getenv("TEST_TARGET", "The target")]),
+            1;
+        false ->
+            0
+    end.
+
+has_suite_error(Log) ->
+    {ok, Text} = file:read_file(Log),
+    re:run(Text, "^=case +ct_framework:error_in_suite", [multiline]) =/= nomatch.
 
 coverage_file(Extension) ->
     filename:join(os:getenv("COVERAGE_DIR"), "erlang" ++ Extension).

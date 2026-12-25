@@ -53,12 +53,12 @@ def jazzer_target_class(kind, name, srcs, target_class, package, ext):
         fail(jazzer_target_class_rejection(kind, name, package))
     return inferred
 
-def jazzer_fuzz(name, library, srcs, deps, target_class, visibility, tags, kwargs, library_kwargs = {}):
+def jazzer_fuzz(name, library, srcs, deps, target_class, visibility, tags, kwargs):
     """Declares the fuzz library, the Jazzer binary and the runner."""
     dx_fuzz_test(
         name,
         library,
-        dict({"srcs": srcs, "deps": deps}, **library_kwargs),
+        {"srcs": srcs, "deps": deps},
         tags = tags,
         visibility = visibility,
         fuzz_rule = _java_binary,

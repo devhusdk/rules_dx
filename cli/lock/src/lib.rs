@@ -840,7 +840,7 @@ pub fn run(
         && old.as_ref().is_some_and(|lock| {
             inputs
                 .digests(dir, &toolchain)
-                .is_ok_and(|now| now == lock.inputs)
+                .is_ok_and(|now| lock.is_fresh(&spec.ecosystem, &now))
         })
     {
         return Ok(Outcome::Fresh);

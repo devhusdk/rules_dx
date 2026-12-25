@@ -133,6 +133,8 @@
           "minProperties": 1,
           "additionalProperties": {"type": "string", "minLength": 1}
         },
+        "swift_c_standard": {"type": ["string", "null"], "minLength": 1},
+        "swift_cxx_standard": {"type": ["string", "null"], "minLength": 1},
         "swift_products": {
           "type": "object",
           "additionalProperties": {

@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use serde_json::{Value, json};
+    use serde_json::{Map, Value, json};
 
     fn workflow() -> Value {
         ci_workflow::document(".github/workflows/evidence.yml").unwrap()
@@ -41,7 +41,7 @@ mod tests {
         );
         assert_eq!(
             workflow["jobs"]["finish"]["permissions"],
-            json!({"actions": "read", "contents": "read", "statuses": "write"})
+            json!({"contents": "read", "statuses": "write"})
         );
         assert_eq!(
             workflow["jobs"]["evidence"]["permissions"],
@@ -61,12 +61,50 @@ mod tests {
     }
 
     #[test]
-    fn the_matrix_job_has_the_name_that_post_status_reads() {
+    fn every_platform_hands_its_result_to_the_final_status() {
         let workflow = workflow();
-        assert_eq!(
-            workflow["jobs"]["evidence"]["name"],
-            "evidence (${{ matrix.platform }})"
-        );
+        let evidence = &workflow["jobs"]["evidence"];
+        let runners = evidence["runs-on"].as_str().expect("runs-on");
+        let (map, _) = runners
+            .strip_prefix("${{ fromJSON('")
+            .and_then(|rest| rest.split_once("')"))
+            .expect("runs-on maps each platform to a runner");
+        let platforms: Value = serde_json::from_str(map).expect("the runner map is JSON");
+        let platforms = platforms.as_object().expect("the runner map is an object");
+        let expected: Map<String, Value> = platforms
+            .keys()
+            .map(|platform| {
+                let output = format!("${{{{ steps.result.outputs.{platform} }}}}");
+                (platform.clone(), Value::String(output))
+            })
+            .collect();
+        assert_eq!(evidence["outputs"], Value::Object(expected));
+
+        let last = evidence["steps"]
+            .as_array()
+            .and_then(|steps| steps.last())
+            .expect("evidence has steps");
+        assert_eq!(last["id"], "result");
+        assert_eq!(last["if"], "${{ always() }}");
+        assert_eq!(last["env"]["DX_RESULT"], "${{ job.status }}");
+
+        let post = workflow["jobs"]["finish"]["steps"]
+            .as_array()
+            .and_then(|steps| steps.last())
+            .expect("finish has steps");
+        let mut handed: Vec<&str> = post["env"]["DX_RESULTS"]
+            .as_str()
+            .expect("the final status gets the results")
+            .split(" ${{ ")
+            .map(|part| part.trim_start_matches("${{ ").trim_end_matches(" }}"))
+            .collect();
+        handed.sort_unstable();
+        let mut outputs: Vec<String> = platforms
+            .keys()
+            .map(|platform| format!("needs.evidence.outputs.{platform}"))
+            .collect();
+        outputs.sort_unstable();
+        assert_eq!(handed, outputs);
     }
 
     #[test]

@@ -1,4 +1,5 @@
 use crate::git;
+use crate::hook;
 use crate::keep::keep;
 use crate::ops::{self, AddRequest};
 use crate::pool::Who;
@@ -776,7 +777,7 @@ fn a_second_add_of_the_same_holder_gets_the_slot_only_once_the_first_add_is_done
     let slot = ops::add(&pool, &host, &me, &request).expect("add");
     let add_after_the_fetch = || {
         let lock = pool.lock().expect("lock");
-        ops::lease_locked(&pool, &host, &me, &request, &[], Vec::new(), lock)
+        ops::lease_locked(&pool, &host, &me, &request, &[], Vec::new(), lock.into())
     };
 
     let first_add = pool.try_quiet(slot.slot).expect("quiet").expect("free");
@@ -824,6 +825,67 @@ fn a_slot_that_a_failed_add_freed_while_another_add_waited_is_not_handed_out() {
     .expect_err("took over a free slot");
     assert_eq!(refused.code, ErrorCode::LeaseChanged, "{}", refused.message);
     assert!(!pool.record(slot.slot).expect("record").held);
+}
+
+fn register_worktree_without_a_directory(main: &Path, path: &Path) {
+    let shown = path.to_str().expect("utf8");
+    drop(dx_test_git::git_ok(
+        main,
+        main,
+        &["worktree", "add", "--quiet", "--detach", shown],
+    ));
+    assert!(dx_process::remove_tree(path));
+}
+
+#[test]
+fn a_worktree_that_another_process_adds_during_the_sweep_keeps_its_slot() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let roots = fixture.main.with_file_name("sweep-roots");
+    host.roots.lock().expect("roots").push(roots.clone());
+    let _orphan = orphan_base(&host, &roots, "orphan", &fixture.cache.join("gone"));
+    let main = fixture.main.clone();
+    let theirs = pool.slot_path(1);
+    *host.on_scan.lock().expect("hook") = Some(Box::new(move || {
+        register_worktree_without_a_directory(&main, &theirs);
+    }));
+
+    let added = ops::add(&pool, &host, &who("s1", 10), &create("feature/a")).expect("add");
+
+    assert!(host.on_scan.lock().expect("hook").is_none());
+    assert_eq!(added.slot, 2);
+    assert!(listed(&fixture.main, &pool.slot_path(1)).is_some());
+}
+
+#[test]
+fn a_worktree_that_another_process_adds_before_a_retry_keeps_its_slot() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let host = FakeHost::new();
+    host.live(10);
+    let me = who("s1", 10);
+    let free = ops::add(&pool, &host, &me, &create("feature/a")).expect("add");
+    let _released = ops::release(&pool, &host, &me, &free.path, true).expect("release");
+    host.live(20);
+    let main = fixture.main.clone();
+    let theirs = pool.slot_path(2);
+    let entered = free.path.clone();
+    *host.on_alive_check.lock().expect("hook") = Some((
+        20,
+        Box::new(move |seen| {
+            seen.occupied.lock().expect("occupied").push(entered);
+            register_worktree_without_a_directory(&main, &theirs);
+        }),
+    ));
+    let input = serde_json::json!({"name": "agent one", "cwd": fixture.main});
+
+    let added = hook::create(&pool, &host, &who("s2", 20), &input).expect("create");
+
+    assert!(host.on_alive_check.lock().expect("hook").is_none());
+    assert_eq!((free.slot, added.slot), (1, 3));
+    assert!(listed(&fixture.main, &pool.slot_path(2)).is_some());
 }
 
 #[test]

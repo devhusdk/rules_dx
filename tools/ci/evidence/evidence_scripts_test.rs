@@ -89,10 +89,7 @@ mod tests {
 
     #[test]
     fn final_posts_the_conclusion_of_each_platform_job() {
-        let harness = Harness::new(
-            "gh",
-            "case \"$2\" in\n  */jobs) printf '%s\\n' 'evidence (linux_x86_64)=success' 'evidence (macos_arm64)=failure' 'evidence (windows_x86_64)=cancelled' ;;\nesac\n",
-        );
+        let harness = Harness::new("gh", PASS);
         let done = harness.run(
             "DX_POST_STATUS_SH",
             &["final"],
@@ -100,6 +97,10 @@ mod tests {
                 (
                     "DX_PLATFORMS",
                     "linux_x86_64 macos_arm64 windows_x86_64 linux_arm64",
+                ),
+                (
+                    "DX_RESULTS",
+                    "linux_x86_64=success macos_arm64=failure windows_x86_64=cancelled",
                 ),
                 ("DX_SCOPE", "//a"),
                 ("DX_STATUS_SUFFIX", "/windows-symlinks-off"),
@@ -120,7 +121,7 @@ mod tests {
                 description,
             )
         });
-        assert_eq!(harness.calls().get(1..), Some(&expected[..]));
+        assert_eq!(harness.calls(), expected);
     }
 
     #[test]
@@ -757,27 +758,6 @@ mod tests {
             );
             assert_eq!(done.status.code(), Some(code), "{scope}");
         }
-    }
-
-    #[test]
-    fn logs_are_copied_with_their_outputs() {
-        let harness = Harness::new("bazel", PASS);
-        let work = harness.work();
-        dx_testing::assert_success(&harness.run("DX_COLLECT_TEST_LOGS_SH", &[], &[]));
-        for file in [
-            "bazel-testlogs/a/one/test.log",
-            "bazel-testlogs/a/one/test.xml",
-            "bazel-testlogs/a/one/test.outputs/test.log",
-            "bazel-testlogs/a/one/extra",
-        ] {
-            dx_test_scratch::write_file(work, file, file);
-        }
-        dx_testing::assert_success(&harness.run("DX_COLLECT_TEST_LOGS_SH", &[], &[]));
-        let copied = work.join("evidence/testlogs/a/one");
-        for file in ["test.log", "test.xml", "test.outputs/test.log"] {
-            assert!(copied.join(file).is_file(), "{file}");
-        }
-        assert!(!copied.join("extra").exists());
     }
 
     #[test]

@@ -84,7 +84,7 @@ impl fmt::Display for Scope {
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct List {
-    pub scope: Scope,
+    scope: Scope,
     checked: BTreeSet<Check>,
     manual: BTreeSet<Check>,
     skipped: BTreeSet<String>,
@@ -139,6 +139,10 @@ impl List {
             .cloned()
             .collect();
         list.with_checks()
+    }
+
+    pub(crate) const fn scope(&self) -> &Scope {
+        &self.scope
     }
 
     pub(crate) fn parse(text: &str) -> Result<Self, String> {

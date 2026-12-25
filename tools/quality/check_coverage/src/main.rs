@@ -84,7 +84,8 @@ fn compare(paths: &[PathBuf], out: &mut dyn io::Write) -> Result<String, String>
                 .filter(move |(other, _)| *other != index)
                 .map(|(_, pair)| pair)
         };
-        let mut before_gaps = not_covered(before, &others().map(|[old, _]| old).collect::<Vec<_>>());
+        let mut before_gaps =
+            not_covered(before, &others().map(|[old, _]| old).collect::<Vec<_>>());
         let mut after_gaps = not_covered(after, &others().map(|[_, new]| new).collect::<Vec<_>>());
         let same = never_built(before, after);
         before_gaps.retain(|gap| !same.contains(gap));
@@ -121,21 +122,21 @@ fn same_scopes(lists: &[[List; 2]], pairs: &[[PathBuf; 2]]) -> Result<(), String
         format!(
             "cannot compare {} ({}) with {} ({})",
             one.display(),
-            left.scope,
+            left.scope(),
             other.display(),
-            right.scope
+            right.scope()
         )
     };
     for (index, ([before, after], [old, new])) in lists.iter().zip(pairs).enumerate() {
-        if before.scope != after.scope {
+        if before.scope() != after.scope() {
             return Err(format!(
                 "{}: record both on one platform with the same directories",
                 differ([old, new], [before, after])
             ));
         }
         for ([earlier, _], [path, _]) in lists.iter().zip(pairs).take(index) {
-            let same_platform = before.scope.same_platform(&earlier.scope);
-            if same_platform || !before.scope.same_dirs(&earlier.scope) {
+            let same_platform = before.scope().same_platform(earlier.scope());
+            if same_platform || !before.scope().same_dirs(earlier.scope()) {
                 return Err(format!(
                     "{}: each pair needs the same directories and its own platform",
                     differ([path, old], [earlier, before])
@@ -532,7 +533,11 @@ mod tests {
             ("another system", &[LINUX, WINDOWS], false),
             ("another processor", &[LINUX, ARM], false),
             ("one platform twice", &[LINUX, LINUX, LINUX, LINUX], false),
-            ("pairs that differ", &[FEWER, FEWER, WINDOWS, WINDOWS], false),
+            (
+                "pairs that differ",
+                &[FEWER, FEWER, WINDOWS, WINDOWS],
+                false,
+            ),
         ];
         for (name, scopes, passes) in cases {
             let lists: Vec<String> = scopes
@@ -554,7 +559,10 @@ mod tests {
             &[LINT, LINT, LINT],
             &[LINT, "unchecked\ta.py\n"],
             &[LINT, "checked\ta.py\truff\tlint\n"],
-            &[LINT, "checked\ta.py\truff\tlint\t//a:lib\nunbuilt\t//a:bad\n"],
+            &[
+                LINT,
+                "checked\ta.py\truff\tlint\t//a:lib\nunbuilt\t//a:bad\n",
+            ],
         ] {
             let (said, shown) = compared_pairs(lists);
             assert!(said.is_err(), "{lists:?}: {said:?}");

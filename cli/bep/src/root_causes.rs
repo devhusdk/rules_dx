@@ -110,6 +110,8 @@ mod tests {
     use super::{RootCause, UnbuiltTarget, collect_root_causes};
     use crate::fixture::stream;
 
+    type Causes = Option<&'static [(&'static str, &'static str)]>;
+
     const ACTION: &str = r#"{"actionCompleted":{"primaryOutput":"out/v","label":"//a:lib","configuration":{"id":"c1"}}}"#;
     const LABEL: &str = r#"{"configuredLabel":{"label":"//a:lib","configuration":{"id":"c1"}}}"#;
 
@@ -123,10 +125,9 @@ mod tests {
     #[test]
     fn an_unbuilt_target_names_the_action_or_analysis_error_below_it() {
         const NOT_BUILT: &str = r#""completed":{"success":false}"#;
-        let action =
-            format!(r#"{{"id":{ACTION},"action":{{"success":false,"type":"Validate"}}}}"#);
+        let action = format!(r#"{{"id":{ACTION},"action":{{"success":false,"type":"Validate"}}}}"#);
         let analysis = format!(r#"{{"id":{LABEL},"aborted":{{"reason":"ANALYSIS_FAILURE"}}}}"#);
-        let cases: [(&str, Vec<String>, Option<&[(&str, &str)]>); 8] = [
+        let cases: [(&str, Vec<String>, Causes); 8] = [
             (
                 "a failed action below it",
                 vec![action.clone(), ended(NOT_BUILT, &[ACTION])],

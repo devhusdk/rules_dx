@@ -270,7 +270,10 @@ mod tests {
         ];
         assert_eq!(
             read(Some(&result()), &events, Some(0), Failures::Listed),
-            Ok(found(&[("//a:a", UNKNOWN_CAUSE), ("//a:bad", UNKNOWN_CAUSE)]))
+            Ok(found(&[
+                ("//a:a", UNKNOWN_CAUSE),
+                ("//a:bad", UNKNOWN_CAUSE)
+            ]))
         );
         let strict = read(Some(&result()), &events, Some(0), Failures::Fatal);
         assert!(strict.is_err(), "{strict:?}");
@@ -281,8 +284,10 @@ mod tests {
         const ACTION: &str =
             r#"{"actionCompleted":{"primaryOutput":"out/v","label":"//a:bad_check"}}"#;
         let action = format!(r#"{{"id":{ACTION},"action":{{"type":"Validate"}}}}"#);
-        let linked = completed("//a:bad", false, true)
-            .replace(r#""completed""#, &format!(r#""children":[{ACTION}],"completed""#));
+        let linked = completed("//a:bad", false, true).replace(
+            r#""completed""#,
+            &format!(r#""children":[{ACTION}],"completed""#),
+        );
         for (bad, cause) in [
             (completed("//a:bad", false, true), UNKNOWN_CAUSE),
             (format!("{action}\n{linked}"), "Validate //a:bad"),

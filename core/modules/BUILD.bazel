@@ -419,6 +419,7 @@ write_source_files(
         "//core/quality/configs/ast_grep:pack",
         "//core/quality/configs/clippy:update_flags",
         "//python/tests:update_stdlib_bytecode",
+        "//tools/ci/maintenance:update",
     ] + select({
         "//core/platforms:erlang": ["//gazelle/erlang:update_otp_modules"],
         "//conditions:default": [],

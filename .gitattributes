@@ -73,5 +73,6 @@ gazelle/python/stdlib_modules.txt linguist-generated=true
 gazelle/ruby/stdlib.txt linguist-generated=true
 python/tests/stdlib_bytecode_*.sha256 linguist-generated=true
 toolchains/*/BUILD.bazel linguist-generated=true
+tools/ci/maintenance/update_set_files.txt linguist-generated=true
 tools/testing/conformance/quality.bzl linguist-generated=true
 patches/rules_julia/windows_launcher_reads.patch -text

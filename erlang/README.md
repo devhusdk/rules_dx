@@ -59,8 +59,10 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
 - Sources under `c_src` become one `erlang_nif` in the same package, wired
   through `nifs`.
 
-`dx generate` writes one `erlang_test` from `test/*_tests.erl`. Write other
-test rules by hand.
+`dx generate` writes one `erlang_test` from `test/*_tests.erl`. An
+`-include_lib` of an application that `app` does not include goes to the
+`deps` of the test, with the same rules. Labels that you add to `deps` stay.
+Write other test rules by hand.
 
 ## Test
 

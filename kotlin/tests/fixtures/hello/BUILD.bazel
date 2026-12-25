@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("@rules_dx//kotlin:defs.bzl", "kotlin_binary", "kotlin_library", "kotlin_test")
@@ -67,11 +68,43 @@ kt_javac_options(
         target_under_test = ":" + library + "_upstream",
     )
     for library, lint in {
-        "mixed_lib": ["-Xlint:all,-processing,-serial,-options"],
+        "mixed_lib": ["-Xlint:all,-processing,-serial"],
         "mixed_own_lint_opts": ["-Xlint:unchecked"],
-        "mixed_release_opts": ["-Xlint:all,-processing,-serial,-options"],
+        "mixed_release_opts": ["-Xlint:all,-processing,-serial"],
     }.items()
 ]
+
+kt_javac_options(
+    name = "all_lint_opts",
+    x_lint = ["all"],
+)
+
+kotlin_library(
+    name = "record_lib",
+    srcs = ["Point.java"],
+)
+
+kotlin_library(
+    name = "record_all_lint_lib",
+    srcs = ["Point.java"],
+    javac_opts = ":all_lint_opts",
+)
+
+kotlin_library(
+    name = "java21_lib",
+    srcs = ["Shapes.java"],
+    kotlinc_opts = ":jvm21_opts",
+)
+
+build_test(
+    name = "java_level_test",
+    size = "small",
+    targets = [
+        ":java21_lib",
+        ":record_all_lint_lib",
+        ":record_lib",
+    ],
+)
 
 dx_direct_sources_test(
     name = "mixed_sources_test",

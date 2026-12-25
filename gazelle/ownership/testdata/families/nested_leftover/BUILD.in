@@ -1,0 +1,6 @@
+load("@rules_dx//core:defs.bzl", "yaml_library")
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["conf/a.yaml"],
+)

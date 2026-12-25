@@ -1,0 +1,26 @@
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_library", "flatbuffers_rust_library")
+
+flatbuffers_library(
+    name = "written",
+    srcs = ["area.fbs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//api",
+        "//gone",
+        "@schemas//shapes",  # keep
+    ],
+)
+
+flatbuffers_rust_library(
+    name = "written_rust",
+    library = ":written",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//api:api_rust",
+        "//gone:gone_rust",
+        "//multi:multi_rust",
+        "//tools:helper",
+        "@crates//:serde_json",
+        "@schemas//shapes:shapes_rust",
+    ],
+)

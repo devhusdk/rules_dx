@@ -1,0 +1,10 @@
+load("@rules_dx//core:defs.bzl", "yaml_library")
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [
+        "b.yaml",
+        "conf/a.yaml",
+    ],
+    visibility = ["//visibility:public"],
+)

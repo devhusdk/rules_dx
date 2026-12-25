@@ -1,0 +1,12 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "embed_removed",
+    srcs = ["demo.go"],
+    embedsrcs = [
+        "config.yaml",
+        "kept.yaml",  # keep
+    ],
+    importpath = "example.com/families/embed_removed",
+    visibility = ["//visibility:public"],
+)

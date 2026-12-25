@@ -3,6 +3,7 @@ package common
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"slices"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/merger"
 	"github.com/bazelbuild/buildtools/build"
 )
 
@@ -55,6 +57,41 @@ func RemovedRules(args language.GenerateArgs) []*rule.Rule {
 		}
 	}
 	return removed
+}
+
+func MergedRules(args language.GenerateArgs) []*rule.Rule {
+	if args.File == nil {
+		return args.OtherGen
+	}
+	kinds := registeredKinds()
+	defer OriginalKinds(args, kinds)()
+	removed := RemovedRules(args)
+	rules := slices.DeleteFunc(slices.Clone(args.File.Rules), func(r *rule.Rule) bool { return slices.Contains(removed, r) })
+	for _, gen := range args.OtherGen {
+		info := kinds[gen.Kind()]
+		old, err := merger.Match(rules, gen, info, args.Config.AliasMap)
+		if err != nil || old == nil {
+			rules = append(rules, gen)
+			continue
+		}
+		rules[slices.Index(rules, old)] = mergedRule(gen, old, info)
+	}
+	return rules
+}
+
+func mergedRule(gen, old *rule.Rule, info rule.KindInfo) *rule.Rule {
+	if old.ShouldKeep() {
+		return old
+	}
+	merged := rule.NewRule(old.Kind(), old.Name())
+	for _, attr := range old.AttrKeys() {
+		merged.SetAttr(attr, old.Attr(attr))
+		*merged.AttrComments(attr) = *old.AttrComments(attr)
+	}
+	mergeable := maps.Clone(info.MergeableAttrs)
+	maps.DeleteFunc(mergeable, func(attr string, _ bool) bool { return info.ResolveAttrs[attr] })
+	rule.MergeRules(gen, merged, mergeable, "")
+	return merged
 }
 
 func HasKeptAttr(r *rule.Rule) bool {

@@ -1,6 +1,7 @@
 package erlang
 
 import (
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -43,6 +44,11 @@ func kinds() map[string]rule.KindInfo {
 }
 
 const writtenDepsKey = "dx_erlang_written_deps"
+
+type writtenDeps struct {
+	file        *rule.File
+	left, needs []common.ImportRef
+}
 
 type erlangLang struct {
 	*common.SingleLang
@@ -92,7 +98,7 @@ func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 
 func (l *erlangLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	l.SingleLang.Resolve(c, ix, rc, r, raw, from)
-	file, ok := r.PrivateAttr(writtenDepsKey).(*rule.File)
+	written, ok := r.PrivateAttr(writtenDepsKey).(writtenDeps)
 	if !ok {
 		return
 	}
@@ -100,7 +106,24 @@ func (l *erlangLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.R
 	if generated == nil {
 		generated = &build.ListExpr{}
 	}
-	r.SetAttr("deps", common.KeepListed(from, file, "deps", generated))
+	needed, complete := l.labels(c, ix, r, written.needs, from)
+	var dropped map[label.Label]bool
+	if complete {
+		dropped, _ = l.labels(c, ix, r, written.left, from)
+		maps.DeleteFunc(dropped, func(dep label.Label, _ bool) bool { return needed[dep] })
+	}
+	r.SetAttr("deps", common.KeepListedExcept(from, written.file, "deps", generated, dropped))
+}
+
+func (l *erlangLang) labels(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, refs []common.ImportRef, from label.Label) (found map[label.Label]bool, complete bool) {
+	resolved := rule.NewRule(r.Kind(), r.Name())
+	complete = true
+	spec := l.ResolveSpecFor(c, resolved, from)
+	spec.MarkUsed = func(string) bool { return false }
+	spec.FailUnresolved = func(label.Label, string, string) { complete = false }
+	spec.FailAmbiguous = func(label.Label, string, string) { complete = false }
+	common.ResolveSingle(c, ix, resolved, common.WrapRefImportSet(refs), from, spec)
+	return common.ExprLabels(from, resolved.Attr("deps")), complete
 }
 
 func matching(files []string, keep func(string) bool) []string {
@@ -195,14 +218,24 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if nifName != "" {
 		claimants = append(claimants, common.Claimant{Name: nifName, Source: args.Rel, Kind: NifKind})
 	}
-	tests := eunitSources(args, testName, listed[TestDir])
+	tests, left := eunitSources(args, testName, listed[TestDir])
 	if len(tests) > 0 {
 		claimants = append(claimants, common.Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
 	}
 	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
 		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr)
 	}
-	testRefs, err := scan(args.Dir, tests, ownHeaders(slices.Concat(appFiles, listed[TestDir])))
+	testHeaders := ownHeaders(slices.Concat(appFiles, listed[TestDir]))
+	tests, err = withTestHeaders(args.Dir, tests, testHeaders)
+	if err != nil {
+		return fail("%v", err)
+	}
+	testRefs, err := scan(args.Dir, tests, testHeaders)
+	if err != nil {
+		return fail("%v", err)
+	}
+	left = slices.DeleteFunc(left, func(header string) bool { return slices.Contains(tests, header) })
+	leftRefs, err := scan(args.Dir, left, testHeaders)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -241,6 +274,16 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	for _, a := range includedApps(testRefs.IncludeLibs) {
 		if !IsOTPApp(a) && a != meta.Name && !slices.Contains(appIncludes, a) {
 			testImports = append(testImports, appRef(a))
+		}
+	}
+	written := writtenDeps{file: args.File, needs: slices.Clone(testImports)}
+	for _, a := range includedApps(leftRefs.IncludeLibs) {
+		written.left = append(written.left, appRef(a))
+	}
+	for _, m := range testRefs.Modules {
+		own := slices.ContainsFunc(tests, func(src string) bool { return IsErlSource(src) && ModuleName(src) == m })
+		if !own && !defined[m] {
+			written.needs = append(written.needs, common.ImportRef{Spec: m, Root: m})
 		}
 	}
 	for a := range apps {
@@ -289,7 +332,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if len(tests) > 0 {
 		test := eunitRule(testName, name, tests)
 		if existing := common.ExistingRule(args.File, TestKind, testName); existing != nil && existing.Attr("deps") != nil {
-			test.SetPrivateAttr(writtenDepsKey, args.File)
+			test.SetPrivateAttr(writtenDepsKey, written)
 		}
 		result.Gen = append(result.Gen, test)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(testImports))
@@ -323,6 +366,11 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult, kind
 	lostNif := common.LostRule(args, kinds, IsNifSource, func(r *rule.Rule, files []string) bool {
 		return namedByApp(args.File, r.Name()) && common.AllMatch(files, func(file string) bool { return IsNifSource(file) || IsNifHeader(file) })
 	})
+	lostTest := common.LostRule(args, kinds, IsEunitSource, func(r *rule.Rule, files []string) bool {
+		app := common.ExistingRule(args.File, AppKind, strings.TrimPrefix(r.AttrString("app"), ":"))
+		return r.Kind() == TestKind && app != nil && r.Name() == appName(app)+testSuffix &&
+			common.AllMatch(files, func(file string) bool { return IsEunitSource(file) || IsTestHeader(file) })
+	})
 	return common.MergeStaleOwned(args, result, kinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case AppKind:
@@ -332,7 +380,7 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult, kind
 				return gen.Kind() == NifKind && common.SameAttrs(args.File, r, gen)
 			})
 		case TestKind:
-			return gone(r)
+			return gone(r) || lostTest(r)
 		}
 		return false
 	}, writtenTests(args.File)...)
@@ -363,21 +411,44 @@ func writtenTests(file *rule.File) []*rule.Rule {
 	return written
 }
 
-func eunitSources(args language.GenerateArgs, name string, files []string) []string {
+func eunitSources(args language.GenerateArgs, name string, files []string) (srcs, left []string) {
 	own := make(map[string]bool)
 	for _, r := range existingTests(args.File) {
 		for _, src := range common.LocalSources(args.File, r, "srcs") {
 			own[src] = own[src] || r.Name() == name
 		}
 	}
-	srcs := matching(files, func(file string) bool {
+	stays := staysListed(args.Rel, common.ExistingRule(args.File, TestKind, name))
+	for _, file := range files {
 		mine, listed := own[file]
-		return mine || !listed && IsEunitSource(file)
-	})
-	if !slices.ContainsFunc(srcs, IsEunitSource) {
-		return nil
+		switch {
+		case mine && IsTestHeader(file) && !stays(file):
+			left = append(left, file)
+		case mine || !listed && IsEunitSource(file):
+			srcs = append(srcs, file)
+		}
 	}
-	return srcs
+	if !slices.ContainsFunc(srcs, IsEunitSource) {
+		return nil, nil
+	}
+	return srcs, left
+}
+
+func staysListed(pkg string, test *rule.Rule) func(src string) bool {
+	if test == nil {
+		return func(string) bool { return false }
+	}
+	list, literal := test.Attr("srcs").(*build.ListExpr)
+	srcs := common.ListStrings(test.Attr("srcs"))
+	if !literal || len(srcs) != len(list.List) || common.KeptAttr(test, "srcs") {
+		return func(string) bool { return true }
+	}
+	return func(src string) bool {
+		return slices.ContainsFunc(srcs, func(item *build.StringExpr) bool {
+			name, _ := common.LocalSource(pkg, item.Value)
+			return name == src && rule.ShouldKeep(item)
+		})
+	}
 }
 
 func eunitRule(name, app string, srcs []string) *rule.Rule {
@@ -397,7 +468,9 @@ func includedApps(includeLibs []string) []string {
 	return apps.sorted()
 }
 
-func ownHeaders(files []string) func(from, include string) bool {
+type headerLookup func(from, include string) []string
+
+func ownHeaders(files []string) headerLookup {
 	headers, dirs := map[string]bool{}, map[string]bool{".": true}
 	for _, file := range files {
 		if strings.HasSuffix(file, ".hrl") {
@@ -405,20 +478,41 @@ func ownHeaders(files []string) func(from, include string) bool {
 			dirs[path.Dir(file)] = true
 		}
 	}
-	return func(from, include string) bool {
-		if headers[path.Join(path.Dir(from), include)] {
-			return true
+	return func(from, include string) []string {
+		if beside := path.Join(path.Dir(from), include); headers[beside] {
+			return []string{beside}
 		}
+		var found []string
 		for dir := range dirs {
-			if headers[path.Join(dir, include)] {
-				return true
+			if header := path.Join(dir, include); headers[header] {
+				found = append(found, header)
 			}
 		}
-		return false
+		return found
 	}
 }
 
-func scan(root string, files []string, own func(from, include string) bool) (Refs, error) {
+func withTestHeaders(root string, tests []string, own headerLookup) ([]string, error) {
+	srcs := slices.Clone(tests)
+	for i := 0; i < len(srcs); i++ {
+		content, err := common.ReadSource(filepath.Join(root, srcs[i]))
+		if err != nil {
+			return nil, err
+		}
+		refs := ParseRefs(content)
+		for _, include := range slices.Concat(refs.Includes, refs.IncludeLibs) {
+			for _, header := range own(srcs[i], include) {
+				if IsTestHeader(header) && !slices.Contains(srcs, header) {
+					srcs = append(srcs, header)
+				}
+			}
+		}
+	}
+	slices.Sort(srcs)
+	return srcs, nil
+}
+
+func scan(root string, files []string, own headerLookup) (Refs, error) {
 	var out Refs
 	for _, file := range files {
 		content, err := common.ReadSource(filepath.Join(root, file))
@@ -428,7 +522,7 @@ func scan(root string, files []string, own func(from, include string) bool) (Ref
 		refs := ParseRefs(content)
 		out.Modules = append(out.Modules, refs.Modules...)
 		for _, lib := range refs.IncludeLibs {
-			if !own(file, lib) {
+			if len(own(file, lib)) == 0 {
 				out.IncludeLibs = append(out.IncludeLibs, lib)
 			}
 		}

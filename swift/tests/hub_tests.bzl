@@ -1,13 +1,16 @@
 """The checks on the swiftpm hub BUILD file."""
 
+load("//core:pins.bzl", "lock_problems")
 load("//core/testing:build_text.bzl", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_equal", "load_tests")
-load("//swift/private/lock:hub.bzl", "build_file")
+load("//swift/private/lock:hub.bzl", "build_file", "swiftpm_problems")
 
 visibility("private")
 
 _PACKAGE = {
     "extra": {
+        "swift_c_standard": None,
+        "swift_cxx_standard": None,
         "swift_products": {"Lib": ["LibCore"]},
         "swift_targets": {
             "LibCore": {
@@ -44,7 +47,7 @@ def _target(name, deps = []):
 
 def _package(name, products, targets):
     return {
-        "extra": {"swift_products": products, "swift_targets": targets},
+        "extra": {"swift_c_standard": None, "swift_cxx_standard": None, "swift_products": products, "swift_targets": targets},
         "name": name,
         "version": "1.0.0",
     }
@@ -56,6 +59,8 @@ _PACKAGE_NAMED = build_file(_package("A", {"A": ["Core"]}, {"Core": _target("Cor
 
 _C_PACKAGE = {
     "extra": {
+        "swift_c_standard": "gnu18",
+        "swift_cxx_standard": "c++11",
         "swift_products": {"Multi": ["Wrap", "Extra"]},
         "swift_targets": {
             "CCore": {
@@ -87,6 +92,8 @@ _C_PACKAGE = {
     "version": "1.0.0",
 }
 
+_CLANG_CL = str(Label("@rules_cc//cc/compiler:clang-cl"))
+_MSVC_CL = str(Label("@rules_cc//cc/compiler:msvc-cl"))
 _LINUX_DEBUG = str(Label("//swift/private/platforms:linux_debug"))
 _WINDOWS_DEBUG = str(Label("//swift/private/platforms:windows_debug"))
 
@@ -124,6 +131,32 @@ def _call(kind, *args, **kwargs):
 
 def _attrs(call, keys):
     return struct(kind = call.kind, **{key: call.kwargs.get(key) for key in keys})
+
+def _lock_problems(extra):
+    lock = {
+        "packages": [{
+            "archives": [{"sha256": "0" * 64, "urls": ["https://example.com/a.tar.gz"]}],
+            "extra": extra,
+            "name": "a",
+            "version": "1.0.0",
+        }],
+        "schema": 1,
+    }
+    return lock_problems(lock) or swiftpm_problems(lock)
+
+def _lock_checks():
+    return [
+        expect_equal(
+            "a lock from before the language standards names the command that rewrites it",
+            [_lock_problems(extra) for extra in [{}, {"swift_cxx_standard": "c++20"}]],
+            [["package a has no record of its C and C++ language standards: run `dx generate --apply`"]] * 2,
+        ),
+        expect_equal(
+            "a package may declare no language standard",
+            _lock_problems({"swift_c_standard": None, "swift_cxx_standard": None}),
+            [],
+        ),
+    ]
 
 def _checks():
     c_targets = build_targets(build_file(_C_PACKAGE))
@@ -166,6 +199,20 @@ def _checks():
                 warnings_as_errors = False,
             ),
         ),
+        expect_equal(
+            "a C target compiles with the language standards of its package",
+            _attrs(c_targets["CCore"], ["conlyopts", "cxxopts"]),
+            struct(
+                kind = "cc_library",
+                conlyopts = _call("select", {_CLANG_CL: ["/clang:-std=gnu18"], _MSVC_CL: ["/std:c17"], "//conditions:default": ["-std=gnu18"]}),
+                cxxopts = _call("select", {_CLANG_CL: ["-Xclang", "-std=c++11"], _MSVC_CL: [], "//conditions:default": ["-std=c++11"]}),
+            ),
+        ),
+        expect_equal(
+            "a C target of a package with no language standard has the default of the compiler",
+            _attrs(variants["CLib"], ["conlyopts", "cxxopts"]),
+            struct(kind = "cc_library", conlyopts = [], cxxopts = []),
+        ),
         expect_equal("the interop hint names the C module", _attrs(c_targets["CCore_hint"], ["module_name"]), struct(kind = "swift_interop_hint", module_name = "CCore")),
         expect_equal(
             "a Swift target has the settings of its package",
@@ -192,4 +239,4 @@ def _checks():
         expect_equal("a product with several targets is a group", _attrs(c_targets["Multi"], ["deps"]), struct(kind = "swift_library_group", deps = [":Wrap", ":Extra"])),
     ]
 
-swift_hub_tests = load_tests(_checks)
+swift_hub_tests = load_tests(_checks, _lock_checks)

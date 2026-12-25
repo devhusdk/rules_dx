@@ -223,6 +223,27 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "the test lists the headers it includes and goes without them", lang: "erlang",
+			steps: []fixture.Step{
+				{
+					Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n", "test/a_tests.erl": "-module(a_tests).\n-include(\"support/a.hrl\").\n", "test/support/a.hrl": "", "test/support/b.hrl": ""},
+					Want:  files{"demo_test.srcs": `["test/a_tests.erl","test/support/a.hrl"]`},
+				},
+				{Write: files{"test/support/a.hrl": "-include(\"b.hrl\").\n"}, Want: files{"demo_test.srcs": `["test/a_tests.erl","test/support/a.hrl","test/support/b.hrl"]`}},
+				{Write: files{"test/support/a.hrl": ""}, Want: files{"demo_test.srcs": `["test/a_tests.erl","test/support/a.hrl"]`}},
+				{Write: files{"test/a_tests.erl": "-module(a_tests).\n"}, Want: files{"demo_test.srcs": `["test/a_tests.erl"]`}},
+				{Remove: []string{"test/a_tests.erl"}, Want: files{"demo": "erlang_app", "demo_test": ""}},
+			},
+		},
+		{
+			name: "a test of another name outlives its sources beside a header", lang: "erlang",
+			build: "erlang_test(\n    name = \"eunit\",\n    srcs = [\"test/gone_tests.erl\", \"test/a.hrl\"],\n    app = \":demo\",\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n", "test/a.hrl": ""},
+				Want:  files{"eunit": "erlang_test"},
+			}},
+		},
+		{
 			name: "a test with deps goes with its app", lang: "erlang",
 			build: "erlang_test(\n    name = \"demo_test\",\n    size = \"small\",\n    srcs = [\"test/demo_tests.erl\"],\n    app = \":demo\",\n    deps = [\"@hex//meck\"],\n)\n",
 			steps: []fixture.Step{
@@ -734,15 +755,14 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
-			name: "a Rust binding goes when the library has two schemas", lang: "flatbuffers",
+			name: "a Rust binding goes when the library has no schemas", lang: "flatbuffers",
 			steps: []fixture.Step{
 				{
 					Write: files{"../../MODULE.bazel": "bazel_dep(name = \"rules_cc\")\nbazel_dep(name = \"rules_rust\")\n", "a.fbs": "table A {}\n"},
 					Want:  files{"demo": "flatbuffers_library", "demo_cc": "flatbuffers_cc_library", "demo_rust": "flatbuffers_rust_library"},
 				},
-				{Write: files{"b.fbs": "table B {}\n"}, Want: files{"demo.srcs": `["a.fbs","b.fbs"]`, "demo_cc": "flatbuffers_cc_library", "demo_rust": ""}},
-				{Remove: []string{"a.fbs"}, Want: files{"demo.srcs": `["b.fbs"]`, "demo_rust": "flatbuffers_rust_library"}},
-				{Replace: "name = \"demo_cc\",", New: "name = \"demo_cc\",\n    tags = [\"manual\"],", Remove: []string{"b.fbs"}, Want: files{"demo": "", "demo_cc": "flatbuffers_cc_library", "demo_rust": ""}},
+				{Write: files{"b.fbs": "table B {}\n"}, Want: files{"demo.srcs": `["a.fbs","b.fbs"]`, "demo_cc": "flatbuffers_cc_library", "demo_rust": "flatbuffers_rust_library"}},
+				{Replace: "name = \"demo_cc\",", New: "name = \"demo_cc\",\n    tags = [\"manual\"],", Remove: []string{"a.fbs", "b.fbs"}, Want: files{"demo": "", "demo_cc": "flatbuffers_cc_library", "demo_rust": ""}},
 			},
 		},
 		{

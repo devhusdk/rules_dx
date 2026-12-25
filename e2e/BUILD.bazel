@@ -1,4 +1,5 @@
 load("@npm//:defs.bzl", "npm_link_all_packages")
+load("@rules_dx//core:defs.bzl", "yaml_library")
 load("@rules_dx//core:platform_key.bzl", "platform_constraints")
 load("@rules_dx//javascript:defs.bzl", "javascript_library")
 load("@rules_dx//rust:defs.bzl", "rust_test")
@@ -51,4 +52,9 @@ javascript_library(
     name = "package_json",
     srcs = ["package.json"],
     visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["pnpm-workspace.yaml"],
 )

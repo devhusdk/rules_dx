@@ -58,7 +58,10 @@ at the workspace root. See the
 
 | `scalac` | `scalafix` | `wartremover` |
 | --- | --- | --- |
-| Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Ysafe-init` and `-Wall`. Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`) and `Recursion` (bans every non-tail recursion) |
+| Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 2.12 has its own names for these and lacks some. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Wsafe-init` (`-Ysafe-init` before 3.5) and `-Wall` (3.4: `-Wenum-comment-discard`, `-Wimplausible-patterns`, `-Wshadow:all` and `-Wunused:all`). Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`) and `Recursion` (bans every non-tail recursion) |
+
+The wartremover plugin for Scala 3.4.3, 3.5.2 and 3.6.4 has no
+`SynchronizedValueBasedClasses` wart, so it is not checked there.
 
 ## Bench and fuzz
 
@@ -116,13 +119,35 @@ scala.toolchain(
     scala_version = "2.13.18",
     scala_versions = ["3.3.9", "2.12.21"],
 )
+use_repo(scala, "rules_scala_config")
 ```
 
 `scala_version` is the default. `scala_versions` lists the others. rules_dx
-sets up a compiler and a test toolchain for each one. A target picks a version
-with the `@rules_scala_config//:scala_version` build setting, for example
-`--@rules_scala_config//:scala_version=2.12.21`. Only your root module's
+sets up a compiler and a test toolchain for each one. Only your root module's
 `toolchain` tag counts, and it may appear once.
+
+rules_dx accepts one exact version of each release line it supports. With any
+other version, such as `2.13.0`, the build stops and the error lists the accepted
+ones.
+Scala 3.1 and 3.2 cannot read the class files of the JDK rules_dx uses.
+
+To build one target with another version, set its `scala_version`:
+
+```starlark
+load("@rules_dx//scala:defs.bzl", "scala_library")
+
+scala_library(
+    name = "greeter",
+    srcs = ["Greeter.scala"],
+    scala_version = "2.12.21",
+)
+```
+
+To build everything in one command with another version, pass the flag:
+
+```sh
+bazel build --@rules_scala_config//:scala_version=2.12.21 //...
+```
 
 ## Platforms
 

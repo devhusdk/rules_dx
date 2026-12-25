@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
+load("@rules_dx//core:defs.bzl", "dx_lock_check", "yaml_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dart:defs.bzl", "dart_library", "dart_package_metadata")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -36,4 +36,9 @@ dx_lock_check(
     name = "dx_dart_bench_deps_lock_check",
     ecosystem = "pub",
     set = "dx_dart_bench_deps",
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["pubspec.yaml"],
 )

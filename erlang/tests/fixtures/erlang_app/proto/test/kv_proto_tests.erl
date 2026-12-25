@@ -1,9 +1,10 @@
 -module(kv_proto_tests).
 
 -include_lib("eunit/include/eunit.hrl").
+-include("support/commands.hrl").
 
 put_test() ->
-    ?assertEqual({ok, {put, <<"apples">>, 3}}, kv_proto:parse("put apples 3")).
+    ?assertEqual({ok, {put, ?FRUIT, 3}}, kv_proto:parse(?PUT_FRUIT)).
 
 get_and_del_test() ->
     ?assertEqual({ok, {get, <<"pears">>}}, kv_proto:parse("get pears")),

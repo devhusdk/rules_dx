@@ -1,0 +1,25 @@
+load("@rules_dx//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_java_library", "flatbuffers_library", "flatbuffers_rust_library")
+
+flatbuffers_library(
+    name = "named",
+    srcs = ["size.fbs"],
+    visibility = ["//visibility:public"],
+)
+
+flatbuffers_rust_library(
+    name = "crate",
+    library = ":named",
+    visibility = ["//visibility:public"],
+)
+
+flatbuffers_cc_library(
+    name = "named_cc",
+    visibility = ["//visibility:public"],
+    deps = [":named"],
+)
+
+flatbuffers_java_library(
+    name = "named_java",
+    visibility = ["//visibility:public"],
+    deps = [":named"],
+)

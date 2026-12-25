@@ -1,0 +1,19 @@
+load("@rules_dx//erlang:defs.bzl", "erlang_test")
+
+erlang_test(
+    name = "kv_left_test",
+    size = "small",
+    srcs = [
+        "test/kept.hrl",  # keep
+        "test/kv_left_tests.erl",
+        "test/left.hrl",
+    ],
+    app = ":kv_left",
+    deps = [
+        "//kv_base",
+        "//kv_check",
+        "//kv_probe",
+        "@hex//mapped",  # keep
+        "@hex//meck",
+    ],
+)

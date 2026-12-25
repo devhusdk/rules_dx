@@ -1,7 +1,14 @@
 load("@rules_dx//ansible:defs.bzl", "ansible_library")
+load("@rules_dx//core:defs.bzl", "yaml_library")
 
 ansible_library(
     name = "ansible",
     srcs = ["site.yml"],
+    visibility = ["//visibility:public"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["config.yaml"],
     visibility = ["//visibility:public"],
 )

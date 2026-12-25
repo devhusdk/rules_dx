@@ -1270,6 +1270,21 @@ Pick a base that has these files, or link the binary statically.
 The build also fails when that program is built for another architecture than
 the image. Libraries the program opens by name while it runs are not checked.
 
+To leave glibc out of the image of a `rust_binary`, build the binary for musl.
+It links statically, and the image uses the `static` base:
+
+```starlark
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "hello",
+    srcs = ["hello.rs"],
+    platforms = ["@rules_dx//tools/platforms:linux_x86_64_musl"],
+)
+```
+
+For a `linux_arm64` image, use `linux_arm64_musl`.
+
 The binary and its runfiles go in one layer under `/app`. The entrypoint is
 `/app/<binary name>`. With a `python`, `node` or `dotnet` base, that layer
 leaves out the managed interpreter or runtime from the binary's runfiles: the

@@ -224,6 +224,7 @@ _DEMO_IMAGES = [
         "image_node_runtime",
         "image_py",
         "image_py_runtime",
+        "image_static",
         "image_zig",
     ]
 ]

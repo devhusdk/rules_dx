@@ -3,7 +3,7 @@ use crate::consistency;
 use crate::dep_key::normalize_dep_key;
 use crate::ecosystem::{ansible, bicep, cc, haskell, js, jvm, powershell, rust};
 use crate::usage;
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_ecosystems::{Ecosystem, Language};
 use std::path::Path;
 
@@ -12,6 +12,14 @@ pub struct DeclaredDep {
     pub hub: String,
     pub line: usize,
     pub name: String,
+    pub origin: Origin,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    Path,
+    Registry,
+    Workspace,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +42,11 @@ pub fn declared(eco: Language, manifest: &Path) -> Result<Vec<DeclaredDep>, Depc
     }
     let text = manifest_text(manifest)?;
     let ignored = native_ignores(eco, &text)?;
+    let origins = if eco == Language::Rust {
+        rust::origins(&toml::from_str(&text).map_err(DepcheckError::manifest_toml(&text))?)
+    } else {
+        BTreeMap::new()
+    };
     let mut out = Vec::new();
     for (key, info) in &deps {
         if ignored.contains(key) {
@@ -49,6 +62,7 @@ pub fn declared(eco: Language, manifest: &Path) -> Result<Vec<DeclaredDep>, Depc
             name: info.raw.clone(),
             hub,
             line,
+            origin: origins.get(key).copied().unwrap_or(Origin::Registry),
         });
     }
     Ok(out)
@@ -279,6 +293,46 @@ mod tests {
             .map(|item| (item.name.as_str(), item.hub.as_str()))
             .collect();
         assert_eq!(hubs, vec![("re", "regex"), ("serde", "serde")]);
+    }
+
+    #[test]
+    fn a_crate_says_where_it_comes_from() {
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
+        write_file(
+            dir.path(),
+            cargo_toml(),
+            "[dependencies]\nserde = \"1\"\nnear = { path = \"../near\" }\nshared = { workspace = true }\n\n[target.'cfg(unix)'.dev-dependencies]\nunix-near = { path = \"../unix\", version = \"1\" }\n",
+        );
+        let got = declared(Language::Rust, &dir.path().join(cargo_toml())).expect("declared");
+        let origins: Vec<(&str, Origin)> = got
+            .iter()
+            .map(|item| (item.name.as_str(), item.origin))
+            .collect();
+        assert_eq!(
+            origins,
+            [
+                ("near", Origin::Path),
+                ("serde", Origin::Registry),
+                ("shared", Origin::Workspace),
+                ("unix-near", Origin::Path),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_workspace_crate_says_its_package_and_whether_it_is_a_path() {
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
+        write_file(
+            dir.path(),
+            cargo_toml(),
+            "[workspace.dependencies]\nnear = { path = \"near\" }\nre = { package = \"regex\", version = \"1\" }\n",
+        );
+        let got = rust::workspace_crates(&dir.path().join(cargo_toml())).expect("workspace");
+        let crates: Vec<(&str, &str, bool)> = got
+            .iter()
+            .map(|(name, item)| (name.as_str(), item.package.as_str(), item.is_path))
+            .collect();
+        assert_eq!(crates, [("near", "near", true), ("re", "regex", false)]);
     }
 
     #[test]

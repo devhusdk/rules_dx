@@ -57,6 +57,34 @@ genrule(
 )
 "#;
 
+    const SCHEMA_FILES: [(&str, &str); 4] = [
+        (
+            "toml_schema/BUILD.bazel",
+            r#"load("@rules_dx//core:defs.bzl", "toml_library")
+
+toml_library(
+    name = "plain",
+    srcs = ["plain.toml"],
+)
+
+toml_library(
+    name = "named",
+    srcs = ["named.toml"],
+    schemas = ["named.schema.json"],
+)
+"#,
+        ),
+        (
+            "toml_schema/named.schema.json",
+            r#"{"properties": {"a": {"type": "integer"}}}"#,
+        ),
+        (
+            "toml_schema/named.toml",
+            "#:schema ./named.schema.json\na = \"x\"\n",
+        ),
+        ("toml_schema/plain.toml", "a = 1\n"),
+    ];
+
     const GENERATED: [&str; 3] = [".cache/dx/", ".dx/", "third_party/rules_dx/"];
 
     struct Consumer {
@@ -298,6 +326,43 @@ genrule(
             checked.status.success(),
             "dx check:\n{}",
             checked.combined()
+        );
+    }
+
+    #[test]
+    fn schemas_are_checked_in_a_repo_that_selects_no_taplo() {
+        let consumer = Consumer::new(&[]);
+        for (rel, text) in SCHEMA_FILES {
+            consumer.case.write(rel, text);
+        }
+        let [plain, brought] = ["plain", "named"].map(|name| {
+            let direct = format!("deps(//toml_schema:{name}, 1)");
+            let taplo = format!("{direct} intersect @rules_dx//config:tool_taplo_default");
+            consumer.bazel("", "query", &[&taplo])
+        });
+        let named = consumer.dx("", &["typecheck", "//toml_schema:named"], &[]);
+        let () = dx_testing::must(
+            fs::remove_dir_all(consumer.case.join("toml_schema")),
+            "remove the TOML files",
+        );
+        let output = named.combined();
+        assert!(!named.status.success(), "the bad file passes:\n{output}");
+        assert!(
+            output.contains("is not of type"),
+            "taplo does not report the bad file:\n{output}"
+        );
+        for queried in [&plain, &brought] {
+            assert!(queried.status.success(), "query:\n{}", queried.combined());
+        }
+        assert_eq!(
+            plain.stdout.trim(),
+            "",
+            "a target without schemas has taplo"
+        );
+        assert_ne!(
+            brought.stdout.trim(),
+            "",
+            "a target with schemas has no taplo"
         );
     }
 

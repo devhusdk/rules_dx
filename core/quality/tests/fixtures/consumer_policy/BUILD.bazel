@@ -278,6 +278,18 @@ workspace_policy(
 )
 
 quality_family(
+    name = "no_taplo_family",
+    family_id = "toml",
+    format = ["tombi"],
+    lint = ["tombi"],
+)
+
+workspace_policy(
+    name = "no_taplo_policy",
+    families = [":no_taplo_family"],
+)
+
+quality_family(
     name = "unwired_toml_family",
     disabled = ["typecheck"],
     family_id = "toml",

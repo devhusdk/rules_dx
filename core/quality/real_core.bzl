@@ -43,9 +43,19 @@ def real_tool_flag(spec, tool):
     """The name after tool_ of the //config flag a table tool reads."""
     return spec.get("flag", tool)
 
+def _is_off(flag_target, flag):
+    binary = quality_tool_binary(flag_target, flag)
+    return DxUnavailableToolInfo in binary and binary[DxUnavailableToolInfo].tool == "off_tool"
+
+def _flag_target(cfg, ctx, tool):
+    """The target of the tool flag a table tool reads, or the tool the target's schemas bring where the workspace turns that flag off."""
+    flag_target = getattr(ctx.attr, "_" + tool)
+    brought = getattr(ctx.rule.attr, "_schema_" + tool, None)
+    return brought if brought and _is_off(flag_target, real_tool_flag(cfg.tools[tool], tool)) else flag_target
+
 def _tool_binary(cfg, ctx, tool):
     """The execution-platform target of the tool flag a table tool reads."""
-    return quality_tool_binary(getattr(ctx.attr, "_" + tool), real_tool_flag(cfg.tools[tool], tool))
+    return quality_tool_binary(_flag_target(cfg, ctx, tool), real_tool_flag(cfg.tools[tool], tool))
 
 def _fallback_error(what, cfg, tool, why):
     fallback = cfg.tools[tool]["fallback"]
@@ -109,15 +119,15 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
                     fail(_fallback_error(what, cfg, tool, "has no pinned artifact for this execution platform"))
                 binaries[tool] = files[0]
             else:
-                binaries[tool] = quality_tool_single_file(getattr(ctx.attr, "_" + tool), flag)
+                binaries[tool] = quality_tool_single_file(_flag_target(cfg, ctx, tool), flag)
             extra[tool] = tool_target[DefaultInfo].default_runfiles.files
         elif kind == "executable":
-            binaries[tool] = quality_tool_executable(getattr(ctx.attr, "_" + tool), flag).executable
+            binaries[tool] = quality_tool_executable(_flag_target(cfg, ctx, tool), flag).executable
             if spec.get("extra") == "files":
                 extra[tool] = tool_target[DefaultInfo].files
             if spec.get("run_tool", True):
                 run_tools.append(real_run_tool(tool_target[DefaultInfo].files_to_run, tool_target[DefaultInfo].files))
-            hosted_jars = quality_tool_hosted_jars(getattr(ctx.attr, "_" + tool))
+            hosted_jars = quality_tool_hosted_jars(_flag_target(cfg, ctx, tool))
             if "jvm_entry" in spec and hosted_jars:
                 hosted[tool] = struct(binary = binaries[tool], entry = spec["jvm_entry"], classpath = hosted_jars)
         elif "target_tool" in spec:

@@ -23,7 +23,7 @@ load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_SETTINGS", "swift_linux_platforms", "swift_platform_settings")
 load("//swift/private/platforms:support.bzl", "SWIFT_COMPATIBLE_WITH", "SWIFT_FUZZ_COMPATIBLE_WITH")
 
-visibility(["//swift", "//swift/private/quality", "//swift/tests"])
+visibility(["//swift", "//swift/private/lock", "//swift/private/quality", "//swift/tests"])
 
 swift_interop_hint = _swift_interop_hint
 swift_library_group = _swift_library_group
@@ -172,7 +172,48 @@ def swift_library(name, srcs = None, visibility = None, **kwargs):
     """Wraps swift_library and builds it for Linux, or with Xcode on macOS."""
     kwargs = swift_kwargs(kwargs)
     kwargs["module_name"] = kwargs.get("module_name") or swift_module_name(name)
-    dx_wrap(name, _swift_library, _swift_library_forward, srcs, visibility = visibility, upstream_kwargs = _swift_upstream_kwargs(kwargs), quality_srcs = srcs or [], extra_forward_kwargs = {"swift_platforms": swift_linux_platforms()}, **kwargs)
+    _wrap_library(name, srcs, visibility, _swift_upstream_kwargs(kwargs), kwargs)
+
+_LANGUAGE_MODES = {
+    "4": struct(copts = ["-swift-version", "4"], features = []),
+    "4.2": struct(copts = ["-swift-version", "4.2"], features = []),
+    "5": struct(copts = [], features = []),
+    "6": struct(copts = [], features = ["swift.enable_v6"]),
+}
+
+def _package_copts(settings):
+    return _LANGUAGE_MODES[settings["language_mode"]].copts + settings.get("copts", []) + ["-D" + define for define in settings.get("defines", [])]
+
+def _package_linkopts(settings):
+    return settings.get("linkopts", [])
+
+def _package_features(settings):
+    return (
+        _LANGUAGE_MODES[settings["language_mode"]].features +
+        ["swift.upcoming." + feature for feature in settings.get("upcoming_features", [])] +
+        ["swift.experimental." + feature for feature in settings.get("experimental_features", [])]
+    )
+
+def _package_flags(settings, flags):
+    variants = settings.get("variants")
+    if not variants:
+        return flags(settings)
+    return select({
+        Label("//swift/private/platforms:" + variant): flags(variant_settings)
+        for variant, variant_settings in variants.items()
+    })
+
+def swift_package_library(name, srcs, settings, visibility = None, **kwargs):
+    """A target of a SwiftPM package, built with the settings its Package.swift declares, as the lock records them."""
+    kwargs = swift_kwargs(kwargs)
+    upstream_kwargs = dx_append_flags(kwargs, "copts", _package_flags(settings, _package_copts))
+    upstream_kwargs = dx_append_flags(upstream_kwargs, "linkopts", _package_flags(settings, _package_linkopts))
+    upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _package_flags(settings, _package_features))
+    upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _STATIC + _INDEX)
+    _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs)
+
+def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs):
+    dx_wrap(name, _swift_library, _swift_library_forward, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = {"swift_platforms": swift_linux_platforms()}, **kwargs)
 
 def swift_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Wraps swift_binary and builds it for Linux, or with Xcode on macOS."""

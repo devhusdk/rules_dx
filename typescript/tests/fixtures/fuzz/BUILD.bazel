@@ -27,6 +27,30 @@ dx_fuzz_run_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+typescript_fuzz_test(
+    name = "args_fuzz",
+    srcs = ["args_fuzz.ts"],
+    args = ["-max_total_time=1"],
+    data = ["corpus/planted"],
+    env = {"PLANTED": "$(rootpath corpus/planted)"},
+    tsconfig = "tsconfig.json",
+)
+
+dx_runner_attr_test(
+    name = "args_fuzz_run_attrs",
+    expected = {
+        "args": [
+            "libfuzzer",
+            "$(rootpath :args_fuzz)",
+            "--program-args",
+            "-max_total_time=1",
+            "--end-program-args",
+        ],
+        "env": {"PLANTED": "$(rootpath corpus/planted)"},
+    },
+    runner = "args_fuzz_run",
+)
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,

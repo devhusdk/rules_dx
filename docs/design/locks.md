@@ -20,7 +20,6 @@ This page fixes how languages lock, fetch and resolve third-party packages. Tool
 `dx security` and `dx license` read one version of each foreign format; any other fails and names the supported one.
 
 - `pnpm-lock.yaml`: `lockfileVersion` 9.0.
-- `package-lock.json`: `lockfileVersion` 3.
 - `.gitleaks.toml`: `[[allowlists]]`; `[allowlist]` is rejected.
 
 ## Classes

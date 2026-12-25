@@ -167,11 +167,7 @@ fn parse_one_lock(
 ) -> Result<Vec<LockedPackage>, AuditError> {
     match ecosystem {
         Ecosystem::Uv => locks::parse_uv_lock(text),
-        Ecosystem::Npm => match rel.rsplit('/').next() {
-            Some("package-lock.json") => locks::parse_package_lock(text),
-            Some("yarn.lock") => locks::parse_yarn_lock(text),
-            _ => locks::parse_pnpm_lock(text),
-        },
+        Ecosystem::Npm => locks::parse_pnpm_lock(text),
         Ecosystem::Ruby => match rel.rsplit('/').next() {
             Some(name) if name == dependency_sets::gemfile_lock()? => {
                 locks::parse_gemfile_lock(text)

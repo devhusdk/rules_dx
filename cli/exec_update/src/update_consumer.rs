@@ -441,6 +441,7 @@ const fn settings_status(error: &dependency_sets::DependencySetsError) -> SetSta
         | dependency_sets::DependencySetsError::Module { .. }
         | dependency_sets::DependencySetsError::InvalidName { .. }
         | dependency_sets::DependencySetsError::EscapingPath { .. }
+        | dependency_sets::DependencySetsError::InvalidLock { .. }
         | dependency_sets::DependencySetsError::InvalidManifest { .. }
         | dependency_sets::DependencySetsError::DuplicateName { .. }
         | dependency_sets::DependencySetsError::ConflictingOwnership { .. }
@@ -467,12 +468,8 @@ fn closure_for(
         Ecosystem::Cargo if !rejected => {
             tools.cargo_closure(workspace, &invocation.bazel_startup_options)
         }
-        Ecosystem::Npm => UvClosure {
-            yarn: env::var(backend::YARN_BIN_VAR).ok(),
-            npm: env::var(backend::NPM_BIN_VAR).ok(),
-            ..Default::default()
-        },
         Ecosystem::Uv
+        | Ecosystem::Npm
         | Ecosystem::Bazel
         | Ecosystem::Ruby
         | Ecosystem::PowerShell

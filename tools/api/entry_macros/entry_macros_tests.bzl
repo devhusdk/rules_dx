@@ -1,4 +1,4 @@
-"""Checks where the public macros of every language put min_os and platforms."""
+"""Checks where the public macros of every language put min_os, platforms, deprecation and target_compatible_with."""
 
 load("//android:defs.bzl", "android_resources")
 load("//appimage:defs.bzl", "appimage_package")
@@ -52,7 +52,12 @@ _MIN_OS = {"ios": "99.0"}
 
 _PLATFORMS = ["linux_x86_64"]
 
+_DEPRECATION = "use b"
+
+_PUBLIC_SUFFIXES = ["", "_deploy.jar", "_ssr", "_test_app"]
+
 _NEVER_BUILT = {
+    "deprecation": _DEPRECATION,
     "tags": ["manual"],
     "target_compatible_with": ["@platforms//os:none"],
 }
@@ -243,7 +248,7 @@ ENTRY_MACROS = {
     "typescript_library": _takes(typescript_library, srcs = ["library.ts"], tsconfig = "tsconfig.json"),
     "typescript_playwright_test": _takes(typescript_playwright_test, srcs = ["a.spec.ts"], app = ":a", config = "playwright.config.ts", package_json = "//:package_json"),
     "typescript_test": _takes(typescript_test, srcs = ["test.ts"], main = "test.js", runner = "node", tsconfig = "tsconfig.json"),
-    "vue_build": _refuses(vue_build, srcs = ["a.vue"], config = "a.config.mjs", node_modules = "//:node_modules"),
+    "vue_build": _refuses(vue_build, srcs = ["a.vue"], ssr_entry = "a.js", config = "a.config.mjs", node_modules = "//:node_modules"),
     "vue_doc_shard": _refuses(vue_doc_shard, srcs = ["a.vue"], entry_points = ["a.vue"], node_modules = "//:node_modules", package = "a", tsconfig = "tsconfig.json"),
     "vue_library": _takes(vue_library, srcs = ["a.vue"]),
     "vue_test": _takes(vue_test, srcs = ["a.test.js"], node_modules = "//:node_modules", package_json = "//:package_json"),
@@ -257,6 +262,19 @@ def _declare(name, row):
     before = {target: True for target in native.existing_rules().keys()}
     row.macro(name = name, **(row.kwargs | _NEVER_BUILT))
     return {target: rule for target, rule in native.existing_rules().items() if target not in before}
+
+def _check_shared(name, targets):
+    """Checks that the public targets of a macro hold deprecation, and that they and the private program hold target_compatible_with."""
+    public = [name + suffix for suffix in _PUBLIC_SUFFIXES if name + suffix in targets]
+    built = public + [name + "_bin" for _ in [0] if name + "_bin" in targets]
+    return expect_equal(
+        name + ": deprecation reaches the public targets, and target_compatible_with those and the private program",
+        {
+            "deprecation": [target for target in public if targets[target].get("deprecation") == _DEPRECATION],
+            "target_compatible_with": [target for target in built if "@platforms//os:none" in str(targets[target].get("target_compatible_with"))],
+        },
+        {"deprecation": public, "target_compatible_with": built},
+    )
 
 def _check(name, row, targets):
     if not row.takes:
@@ -275,10 +293,14 @@ def _check(name, row, targets):
     )
 
 def entry_macros_tests(name, size):
-    """Declares a target with every macro of ENTRY_MACROS and checks which targets hold min_os and platforms."""
+    """Declares a target with every macro of ENTRY_MACROS and checks which targets hold min_os, platforms, deprecation and target_compatible_with."""
+    checks = []
+    for macro, row in ENTRY_MACROS.items():
+        targets = _declare(macro, row)
+        checks += [_check(macro, row, targets), _check_shared(macro, targets)]
     starlark_test(
         name = name,
         size = size,
-        checks = [_check(macro, row, _declare(macro, row)) for macro, row in ENTRY_MACROS.items()],
+        checks = checks,
         mode = "unit",
     )

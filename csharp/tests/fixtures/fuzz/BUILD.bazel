@@ -134,6 +134,19 @@ dx_runner_attr_test(
 )
 
 dx_runner_attr_test(
+    name = "args_fuzz_run_attrs",
+    expected = {"args": [
+        "dotnet",
+        "$(rootpath :args_fuzz_libfuzzer_dotnet)",
+        "$(rootpath :args_fuzz)",
+        "--program-args",
+        "-max_total_time=1",
+        "--end-program-args",
+    ]},
+    runner = "args_fuzz_run",
+)
+
+dx_runner_attr_test(
     name = "parse_fuzz_run_attrs",
     expected = {"args": [
         "dotnet",

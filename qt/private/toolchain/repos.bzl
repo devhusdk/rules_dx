@@ -220,18 +220,15 @@ def pin_errors(cells = CELLS):
     return errors
 
 def default_request():
-    """Returns the request a bare or absent qt.configure() makes."""
+    """Returns the request a bare or absent qt.toolchain() makes."""
     return struct(
         mirror = QT_MIRROR,
         runtime_mirror = RUNTIME_MIRROR,
-        version = QT_VERSION,
     )
 
 def request_errors(request):
     """Returns one error string per rejected field of one acquisition request."""
     errors = []
-    if request.version != QT_VERSION:
-        errors.append("qt: version '" + request.version + "' is not pinned; want " + QT_VERSION)
     for field, value in [("mirror", request.mirror), ("runtime_mirror", request.runtime_mirror)]:
         if not value.startswith("https://"):
             errors.append("qt: " + field + " '" + value + "' must use https")

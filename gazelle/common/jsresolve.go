@@ -1,6 +1,7 @@
 package common
 
 import (
+	"path"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/label"
@@ -16,6 +17,8 @@ type JSLookup struct {
 	Matched     string
 }
 
+func ModuleNames(root string) []string { return []string{root, path.Join(root, "index")} }
+
 func FindJSImport(c *config.Config, ix *resolve.RuleIndex, lang, name string, local bool) JSLookup {
 	try := func(cand string) (JSLookup, bool) {
 		spec := resolve.ImportSpec{Lang: lang, Imp: cand}
@@ -28,7 +31,7 @@ func FindJSImport(c *config.Config, ix *resolve.RuleIndex, lang, name string, lo
 		return JSLookup{}, false
 	}
 	if local {
-		for _, cand := range []string{name, name + "/index"} {
+		for _, cand := range ModuleNames(name) {
 			if found, ok := try(cand); ok {
 				return found
 			}
@@ -43,7 +46,7 @@ func FindJSImport(c *config.Config, ix *resolve.RuleIndex, lang, name string, lo
 		if id == "" {
 			continue
 		}
-		for _, imp := range []string{id, id + "/index"} {
+		for _, imp := range ModuleNames(id) {
 			if found, ok := try(imp); ok {
 				return found
 			}

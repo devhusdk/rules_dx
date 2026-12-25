@@ -105,23 +105,22 @@ binary overrides these paths.
 Adding `rules_dx` is all you need. Every Qt module (`qtbase`,
 `qtdeclarative`, `qttools`) is declared, and Bazel fetches nothing until a
 target needs it. `qttools` carries only `lrelease`. To download from a
-mirror, call `configure` in your root `MODULE.bazel`:
+mirror, call `toolchain` in your root `MODULE.bazel`:
 
 ```python
 qt = use_extension("@rules_dx//qt:extensions.bzl", "qt")
-qt.configure(
+qt.toolchain(
     mirror = "https://mirror.example/qtsdkrepository",
 )
 ```
 
-`configure` takes:
+`toolchain` takes:
 
-- `version`: must be the pinned Qt version. Other versions fail.
 - `mirror`: an https mirror of `download.qt.io/online/qtsdkrepository`.
 - `runtime_mirror`: an https mirror of `vault.almalinux.org`, with its
   `9.6/` and `10.1/` `BaseOS/` and `AppStream/` trees.
 
-`configure` is optional, works only in the root module, and is called at
+`toolchain` is optional, works only in the root module, and is called at
 most once.
 
 Qt tools start through a small native launcher, the pinned rules_dx
@@ -366,7 +365,7 @@ newer on x86_64, 2.39 or newer on arm64.
 ### Toolchain
 
 rules_dx declares the Qt SDK and registers its toolchains. You add no
-`register_toolchains` line. The tags you may add are `qt.configure`
+`register_toolchains` line. The tags you may add are `qt.toolchain`
 and `qt.cell`.
 
 ## Platforms

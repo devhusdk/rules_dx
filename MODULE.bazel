@@ -727,20 +727,20 @@ single_version_override(
 # floor: equals tested
 bazel_dep(name = "bazel_worker_api", version = "0.0.11")
 
-scala_config = use_extension("//scala:extensions.bzl", "scala_config")
-scala_config.settings(scala_versions = [
+scala = use_extension("//scala:extensions.bzl", "scala")
+scala.toolchain(scala_versions = [
     "3.3.9",
     "2.12.21",
 ])
-use_repo(scala_config, "dx_scala_toolchains", "rules_scala_config")
+use_repo(scala, "dx_scala_toolchains", "rules_scala_config")
 
 dx_lang_settings = use_repo_rule("//config:lang_settings.bzl", "dx_lang_settings")
 
 dx_lang_settings(name = "dx_lang_settings")
 
-scala = use_extension("//scala/private/toolchain:deps_extension.bzl", "scala")
+scala_deps = use_extension("//scala/private/toolchain:deps_extension.bzl", "scala_deps")
 use_repo(
-    scala,
+    scala_deps,
     "rules_scala_toolchains",
     "scala_compiler_sources",
 )
@@ -2494,7 +2494,6 @@ use_repo(
 )
 
 ruby = use_extension("//ruby:extensions.bzl", "ruby")
-ruby.toolchain(name = "ruby")
 use_repo(ruby, "dx_ruby_toolchains", "ruby")
 
 ruby_dev = use_extension("//ruby:extensions.bzl", "ruby", dev_dependency = True)
@@ -3967,7 +3966,7 @@ override_repo(
 )
 
 android = use_extension("//android:extensions.bzl", "android")
-android.configure(extra_packages = ["platform-tools"])
+android.toolchain(extra_packages = ["platform-tools"])
 use_repo(
     android,
     "dx_android_ndk_linux_x86_64",

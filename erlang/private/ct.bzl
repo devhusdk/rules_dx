@@ -23,11 +23,20 @@ def ct_hooks_args(hooks):
         words.extend([word for word in hook.split(" ") if word])
     return words
 
+def _name(ctx):
+    return str(ctx.label).removeprefix("@@").removesuffix("_upstream")
+
 def _suite(ctx):
     suites = [f.basename.removesuffix(".beam") for f in ctx.files.compiled_suites if f.basename.endswith("_SUITE.beam")]
     if len(suites) != 1:
-        fail("erlang_ct_test {} needs exactly one *_SUITE.erl in srcs, got {}".format(str(ctx.label).removeprefix("@@").removesuffix("_upstream"), suites))
+        fail("erlang_ct_test {} needs exactly one *_SUITE.erl in srcs, got {}".format(_name(ctx), suites))
     return suites[0]
+
+def _extra_args(ctx):
+    words = [word for word in " ".join(ctx.attr.ct_run_extra_args).split(" ") if word]
+    if "-logdir" in words:
+        fail("erlang_ct_test {} sets -logdir in ct_run_extra_args. Remove it: the test reads its result from the default log directory.".format(_name(ctx)))
+    return words
 
 def _ct_test_impl(ctx):
     package = ctx.label.package
@@ -41,7 +50,7 @@ def _ct_test_impl(ctx):
         flags.append("--sname=" + sanitize_sname("ct-{}-{}".format(package.rpartition("/")[2], ctx.label.name)))
     flags.extend(expand_test_env(ctx))
     flags.extend(["--arg=" + word for word in ct_hooks_args(ctx.attr.ct_hooks)])
-    flags.extend(["--arg=" + word for word in " ".join(ctx.attr.ct_run_extra_args).split(" ") if word])
+    flags.extend(["--arg=" + word for word in _extra_args(ctx)])
     suites = ctx.runfiles(symlinks = {path_join(package, "test", f.basename): f for f in ctx.files.compiled_suites})
     return [erlang_test_launcher(ctx, "ct", flags, ctx.files.data, [suites])]
 
@@ -51,7 +60,7 @@ ct_test = rule(
     test = True,
     attrs = dict(ERLANG_TEST_ATTRS, **{
         "ct_hooks": attr.string_list(doc = "Common Test hooks ct_run installs, each a hook module and its options, split on spaces."),
-        "ct_run_extra_args": attr.string_list(doc = "ct_run arguments after the others, split on spaces."),
+        "ct_run_extra_args": attr.string_list(doc = "ct_run arguments after the others, split on spaces. -logdir is refused."),
         "auto_sname": attr.bool(doc = "Start the node hidden with a short name derived from the label."),
         "sharding_method": attr.string(default = "group", values = ["group", "case"], doc = "With shard_count, run one top-level group path or one case per shard."),
     }),

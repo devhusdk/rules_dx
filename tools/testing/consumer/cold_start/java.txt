@@ -47,8 +47,8 @@ rules_dx++dx_pins+dx_javabuilder_jacoco_processor
 rules_dx++dx_prebuilt+dx_prebuilt
 rules_dx++dx_toolchains+dx_toolchains
 rules_dx++python+dx_python_toolchains
-rules_dx++scala_config+dx_scala_toolchains
-rules_dx++scala_config+rules_scala_config
+rules_dx++scala+dx_scala_toolchains
+rules_dx++scala+rules_scala_config
 rules_go+
 rules_go++go_sdk+go_toolchains
 rules_java+

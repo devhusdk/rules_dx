@@ -8,6 +8,9 @@
 #else
 typedef struct ANativeActivity ANativeActivity;
 
+void ANativeActivity_onCreate(ANativeActivity *activity, void *saved_state,
+                              size_t saved_state_size);
+
 #define LOG(...) ((void)0)
 #endif
 

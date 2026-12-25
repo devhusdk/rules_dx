@@ -34,6 +34,13 @@ fn ruby_widen_rewrites_only_the_gem_line_version() {
         .plan_edit(source)
         .expect("rails");
     assert_eq!(edited_2, source.replace("\"~> 7.0\"", "\"~> 7.2.1.1\""));
+    let call = "# gem \"rake\"\ngem(\"rake\",\n  \"~> 1.0\") # keep\n";
+    assert_eq!(
+        ruby_request("rake", "13.2.1")
+            .plan_edit(call)
+            .expect("call"),
+        call.replace("~> 1.0", "~> 13.2.1")
+    );
 }
 
 #[test]
@@ -42,6 +49,8 @@ fn ruby_widen_refuses_what_it_cannot_rewrite_literally() {
         "gem 'rake'\n",
         "gem 'rake', RAKE_VERSION\n",
         "gem 'rake', '>= 1.0', '< 3'\n",
+        "gem 'rake', '!= 1.0'\n",
+        "gem 'rake', '1.0'\ngem name\n",
     ] {
         assert!(
             matches!(
@@ -100,6 +109,23 @@ fn cpan_edit_keeps_the_operator_and_quotes() {
         .plan_edit(CPANFILE)
         .expect("ge");
     assert_eq!(edited, CPANFILE.replace(">= 2.003", ">= v2.5.1"));
+}
+
+#[test]
+fn cpan_edit_finds_every_form_of_a_requires_statement() {
+    for cpanfile in [
+        "requires('Moo', '>= 2.003');\n",
+        "requires 'Moo' => '>= 2.003';\n",
+        "requires 'Moo',\n    '>= 2.003';\n",
+        "requires 'Moo', 2.003;\n",
+        "on 'test' => sub { requires 'Moo', '2.003'; };\n",
+        "\u{feff}# für 'Moo'\nrequires 'Moo', '2.003';\n",
+    ] {
+        let edited = cpan_request("Moo", "2.5")
+            .expect("cpan")
+            .plan_edit(cpanfile);
+        assert_eq!(edited, Ok(cpanfile.replace("2.003", "2.5")), "{cpanfile}");
+    }
 }
 
 #[test]

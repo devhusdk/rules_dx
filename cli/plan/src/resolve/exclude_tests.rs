@@ -1,4 +1,5 @@
 use super::*;
+use crate::resolve::tree;
 use dx_process::Scope;
 use dx_test_scratch::write;
 use dx_testing::cli::strings;
@@ -162,43 +163,32 @@ fn support_query_spares_tests_suites_and_named_labels() {
 }
 
 #[test]
-fn load_reads_dx_toml_and_rejects_a_bad_pattern() {
+fn load_reads_the_marked_build_files_and_rejects_an_unknown_mark() {
     let scratch = dx_test_scratch::tempdir("dx-resolve-exclude-");
     let root = scratch.path();
-    assert_eq!(load(root).expect("missing file"), Vec::<String>::new());
-    write(
-        root,
-        "dx.toml",
-        "[scope]\nexclude = [\"//third_party/...\"]\n",
-    )
-    .unwrap();
-    assert_eq!(load(root).expect("load"), strings(&["//third_party/..."]));
-    write(root, "dx.toml", "[scope]\nexclude = [\"third_party\"]\n").unwrap();
-    let err = load(root).expect_err("bad pattern");
-    assert!(matches!(&err, ResolveError::Config(_)), "{err}");
+    assert_eq!(load(&tree(root)).expect("no marks"), Vec::<String>::new());
+    write(root, "third_party/BUILD.bazel", "# dx:exclude\n").unwrap();
     assert_eq!(
-        err.to_string(),
-        "dx.toml: invalid label pattern \"third_party\""
+        load(&tree(root)).expect("load"),
+        strings(&["//third_party/..."])
     );
+    write(root, "third_party/BUILD.bazel", "# dx:excluded\n").unwrap();
+    let err = load(&tree(root)).expect_err("unknown mark");
+    assert!(matches!(&err, ResolveError::Config(_)), "{err}");
 }
 
 #[test]
-fn resolve_applies_dx_toml_excludes_for_every_entry_point() {
+fn resolve_applies_excludes_for_every_entry_point() {
     let scratch = dx_test_scratch::tempdir("dx-resolve-exclude-entry-");
     let root = scratch.path();
-    write(
-        root,
-        "dx.toml",
-        "[scope]\nexclude = [\"//third_party/...\"]\n",
-    )
-    .unwrap();
+    write(root, "third_party/BUILD.bazel", "# dx:exclude\n").unwrap();
     let query = super::super::NeverQuery;
-    let whole = super::super::resolve(&[], root, &query, &[]).expect("resolve");
+    let whole = super::super::resolve(&[], &tree(root), &query, &[]).expect("resolve");
     assert_eq!(whole.targets, strings(&["//..."]));
     assert_eq!(whole.excluded, strings(&["//third_party/..."]));
-    let tests = super::super::resolve_for_test(&[], root, &query, &[]).expect("resolve");
+    let tests = super::super::resolve_for_test(&[], &tree(root), &query, &[]).expect("resolve");
     assert_eq!(tests, whole);
-    let named = super::super::resolve(&strings(&["//third_party/x:y"]), root, &query, &[])
+    let named = super::super::resolve(&strings(&["//third_party/x:y"]), &tree(root), &query, &[])
         .expect("resolve");
     assert_eq!(named.kept, strings(&["//third_party/x:y"]));
 }

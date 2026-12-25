@@ -20,6 +20,11 @@ An import from a module that `go.mod` requires directly resolves to
 `@<repo>//<package>`. A module required only as `// indirect` fails, with a
 hint to require it directly.
 
+## Tests
+
+A `go_test` without a test, example, fuzz target or benchmark fails. A filter
+that matches nothing, an empty shard or a skipped test does not.
+
 ## Quality
 
 | Check | Default tools |
@@ -28,7 +33,7 @@ hint to require it directly.
 | Lint | `errcheck`, `govet`, `staticcheck`, `typos` |
 | Typecheck | `gotype` |
 
-To change the tools, set `[families.go]` in `dx.toml`.
+To change the tools, add a `dx.tools(language = "go", ...)` tag to `MODULE.bazel`.
 
 ## Toolchain
 
@@ -44,7 +49,8 @@ go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk")
 go_sdk.download(version = "1.27.5")
 ```
 
-Without it, Bazel uses the SDK that `rules_go` registers.
+Without it, Bazel uses the Go version that rules_dx pins.
+Building Gazelle from source needs Go 1.27 or later.
 
 ### cgo
 

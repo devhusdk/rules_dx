@@ -32,7 +32,7 @@ go_library(
 language_generation_test(name = "generation_test")
 
 go_test(
-    name = "swift_go_test",
+    name = "swift_test",
     size = "small",
     srcs = [
         "apple_test.go",
@@ -40,17 +40,15 @@ go_test(
         "parser_test.go",
     ],
     embed = [":swift"],
-    deps = [
-        "//gazelle/common",
-        "//gazelle/common/fixture",
-        "@gazelle//language",
-        "@gazelle//resolve",
-        "@gazelle//v2/rule",
-    ],
+    deps = ["//gazelle/common/fixture"],
 )
 
 real_source_target(
     name = "corpus_sources",
+    markdown_srcs = [
+        "testdata/binaries/README.md",
+        "testdata/keep_handwritten_library/README.md",
+    ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

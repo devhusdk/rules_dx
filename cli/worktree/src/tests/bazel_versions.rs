@@ -231,3 +231,39 @@ fn reclaim_drops_unpinned_bazel_versions_while_the_disk_is_low() {
         reclaimed.message
     );
 }
+
+#[test]
+fn an_unreadable_bazelisk_download_keeps_every_version_and_is_named() {
+    let fixture = Fixture::new();
+    let pool = fixture.pool();
+    let (host, home) = bazelisk_host(&fixture, "9.1.0\n");
+    let old = bazel_binary(&home, "bazelbuild", "9.0.0", "bb");
+    let plan = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+    assert_eq!(bazel_rows(&plan), vec![old.clone()]);
+    let unread = bazel_metadata(&home, "bazelbuild", "8.0.0");
+    fs::write(&unread, b"\xff").expect("not UTF-8");
+    let applied =
+        ops::prune_apply(&pool, &host, &plan, &pool.lock().expect("lock")).expect("apply");
+    assert_eq!(applied.skipped_bases.len(), 1);
+    assert_eq!(applied.skipped_bases[0].reason, "unreadable");
+    let latest = ops::prune_plan(&pool, &host, ops::Trigger::OnDemand).expect("plan");
+    assert_eq!(bazel_rows(&latest), Vec::<PathBuf>::new());
+    let kept: Vec<(&Path, &str)> = latest
+        .kept_bases
+        .iter()
+        .map(|base| (base.dir.as_path(), base.reason))
+        .collect();
+    assert_eq!(kept, [(unread.as_path(), "unreadable")]);
+    let named = format!(
+        "kept every Bazel version, because dx cannot read {}",
+        unread.display()
+    );
+    let swept = ops::sweep(&pool, &host).expect("a sweep message");
+    assert!(swept.message.contains(&named), "{}", swept.message);
+    host.script_space(&[LOW]);
+    let reclaimed = ops::reclaim_if_low(&pool, &host, None)
+        .expect("reclaim")
+        .expect("low");
+    assert!(reclaimed.message.contains(&named), "{}", reclaimed.message);
+    assert!(old.exists());
+}

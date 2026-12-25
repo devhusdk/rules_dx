@@ -262,6 +262,20 @@ mod tests {
     }
 
     #[test]
+    fn a_state_that_cannot_be_read_names_the_line() {
+        let dir = set(GEMFILE);
+        let state = dir.path().join("Gemfile.lock");
+        fs::write(&state, "GEM\n  specs:\n    rainbow\n").expect("state");
+        let error = lock(dir.path(), &Index::new(), false).expect_err("state");
+        assert_eq!(
+            error.to_string(),
+            "Gemfile.lock: cannot read the line \"rainbow\" on line 3"
+        );
+        fs::write(&state, "").expect("state");
+        assert_eq!(lock(dir.path(), &Index::new(), false), Ok(Outcome::Written));
+    }
+
+    #[test]
     fn a_gemfile_that_cannot_be_locked_names_the_line() {
         for (gemfile, want) in [
             (
@@ -279,7 +293,7 @@ mod tests {
             ("\ngem name\n", "line 2: gem has no quoted name"),
             (
                 "gem \"x\", latest\n",
-                "line 1: gem x has the argument \"latest\"",
+                "line 1: gem x has an argument that is not a quoted string",
             ),
             (
                 "gem \"x\", \"~> one!\"\n",
@@ -288,6 +302,14 @@ mod tests {
             (
                 "gemspec\n",
                 "line 1: gemspec is not supported; only source, ruby, group and gem lines can be locked",
+            ),
+            (
+                "gem \"x\" if ENV[\"X\"]\n",
+                "line 1: gem x uses if:, which is not supported; only rubygems.org gems can be locked",
+            ),
+            (
+                "gem \"x\", [\n",
+                "a bracket is not closed in the statement on line 1",
             ),
             ("group :test\n", "line 1: group without do"),
             ("end\n", "line 1: end without a group"),
@@ -388,6 +410,11 @@ mod tests {
                 [true, false],
             ),
             (format!("{core}, require: false\n"), [false, false]),
+            (
+                "group :test, optional: true do\n  gem(\"rspec-core\",\n    \">= 0\")\nend\n"
+                    .to_owned(),
+                [true, true],
+            ),
         ] {
             let dir = set(&gemfile);
             assert_eq!(

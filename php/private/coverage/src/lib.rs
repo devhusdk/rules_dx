@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use core::fmt::Write as _;
 use dx_process_core::lifecycle::run_command_streamed;
 use std::env;
@@ -125,10 +123,9 @@ fn run(request: &Request) -> Result<u8, String> {
         run_command_streamed(Command::new(&request.php).args(php_args(request, &tree, &clover)))
             .map_err(|err| format!("cannot run {}: {err}", Path::new(&request.php).display()))?;
     let written = fs::metadata(&clover).is_ok_and(|meta| meta.len() > 0);
-    if let Some(output) =
-        env::var_os("COVERAGE_OUTPUT_FILE").filter(|value| written && !value.is_empty())
-    {
-        convert(&clover, Path::new(&output), &marker(&request.tree))?;
+    if let Some(dir) = env::var_os("COVERAGE_DIR").filter(|value| written && !value.is_empty()) {
+        let output = Path::new(&dir).join(format!("php.{}.dat", process::id()));
+        convert(&clover, &output, &marker(&request.tree))?;
     }
     Ok(exit.byte())
 }

@@ -21,6 +21,7 @@ kubernetes_schemas(
     crd_schemas = {"fixtures/schemas/widget_v1.json": "example.com"},
     kubernetes_version = "1.32.0",
     schemas = ["fixtures/schemas/deployment-apps-v1.json"],
+    visibility = ["//kubernetes/tests/conformance:__pkg__"],
 )
 
 schemas_config_test(

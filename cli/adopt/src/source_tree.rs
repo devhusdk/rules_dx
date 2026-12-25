@@ -1,18 +1,18 @@
+use crate::configs::detected;
 use crate::dependency_sets::{self, DependencySetsError, Registry};
-use crate::families::detected_families;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::fmt;
-use dx_atomic_fs::path_io::if_exists;
+use dx_atomic_fs::path_io::PathIoError;
 use dx_generate::{ShippedConfigs, SyncError, SyncReport};
+use dx_module_bazel::IgnoredDirs;
 use dx_path::state;
-use dx_process_core::capture;
+use dx_process_core::capture::{self, outside_repository};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::thread;
 
 type GeneratedFiles = BTreeMap<String, Vec<u8>>;
 
@@ -40,7 +40,13 @@ struct Held {
 #[derive(Debug)]
 pub(crate) struct Listing {
     pub files: Vec<String>,
-    pub untracked: Option<Vec<u8>>,
+    pub git: Option<GitListing>,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct GitListing {
+    pub tracked: Vec<u8>,
+    pub untracked: Vec<u8>,
 }
 
 #[derive(Debug)]
@@ -135,12 +141,8 @@ impl SourceTree {
         configs: ShippedConfigs<'_>,
     ) -> (SyncReport, Result<(), SyncError>) {
         let mut report = SyncReport::default();
-        let outcome = dx_generate::sync_files(
-            &self.root,
-            configs,
-            &mut || detected_families(self),
-            &mut report,
-        );
+        let outcome =
+            dx_generate::sync_files(&self.root, configs, &mut || detected(self), &mut report);
         let changed = !report.written.is_empty() || !report.deleted.is_empty();
         if changed {
             self.forget();
@@ -159,7 +161,7 @@ impl SourceTree {
             return Ok(Arc::clone(files));
         }
         let files = Arc::new(dx_generate::plan(&self.root, configs, &mut || {
-            detected_families(self)
+            detected(self)
         })?);
         if self.keeps {
             self.held().generated = Some(Arc::clone(&files));
@@ -173,18 +175,18 @@ impl SourceTree {
         git
     }
 
-    pub(crate) fn build_files(&self) -> Arc<[BuildFile]> {
+    pub(crate) fn build_files(&self) -> Result<Arc<[BuildFile]>, PathIoError> {
         if let Some(builds) = self.held().builds.as_ref() {
-            return Arc::clone(builds);
+            return Ok(Arc::clone(builds));
         }
         let builds: Arc<[BuildFile]> = self
-            .listing()
+            .listing()?
             .files
             .iter()
             .filter(|rel| matches!(rel.rsplit('/').next(), Some("BUILD" | "BUILD.bazel")))
             .filter_map(|rel| {
-                let text = match fs::read_to_string(self.root.join(rel)) {
-                    Ok(text) => Ok(text),
+                let text = match fs::read(self.root.join(rel)) {
+                    Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
                     Err(error)
                         if matches!(
                             error.kind(),
@@ -204,19 +206,19 @@ impl SourceTree {
         if self.keeps {
             self.held().builds = Some(Arc::clone(&builds));
         }
-        builds
+        Ok(builds)
     }
 
-    pub(crate) fn listing(&self) -> Arc<Listing> {
+    pub(crate) fn listing(&self) -> Result<Arc<Listing>, PathIoError> {
         let mut held = self.held();
         if let Some(listing) = held.listing.as_ref() {
-            return Arc::clone(listing);
+            return Ok(Arc::clone(listing));
         }
-        let listing = Arc::new(self.list());
+        let listing = Arc::new(self.list()?);
         if self.keeps {
             held.listing = Some(Arc::clone(&listing));
         }
-        listing
+        Ok(listing)
     }
 
     pub(crate) fn tracked(&self) -> Option<BTreeSet<String>> {
@@ -229,40 +231,29 @@ impl SourceTree {
         self.held.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn list(&self) -> Listing {
-        let (mut files, untracked) = match self.git_listing() {
-            Some((tracked, untracked)) => {
-                let mut files: Vec<String> = paths(&tracked).collect();
-                files.extend(paths(&untracked));
-                (files, Some(untracked))
-            }
-            None => (dx_tree_digest::walk(&self.root, false, &[]), None),
+    fn list(&self) -> Result<Listing, PathIoError> {
+        let made = dx_generate::made_by_dx(&self.root)?;
+        let written = |path: &String| !made.contains(path.as_str());
+        let git = self.git_listing();
+        let mut files: Vec<String> = if let Some(listed) = git.as_ref() {
+            paths(&listed.tracked)
+                .chain(paths(&listed.untracked).filter(written))
+                .collect()
+        } else {
+            let mut files = dx_tree_digest::walk(&self.root, false, &[]);
+            files.retain(written);
+            files
         };
         files.sort();
-        let ignored = bazelignore(&self.root);
-        files.retain(|path| {
-            !state::in_dx_dirs(Path::new(path))
-                && !ignored.iter().any(|dir| {
-                    path.strip_prefix(dir.as_str())
-                        .is_some_and(|rest| rest.starts_with('/'))
-                })
-        });
-        Listing { files, untracked }
+        let ignored = IgnoredDirs::read(&self.root)?;
+        files.retain(|path| !state::in_dx_dirs(Path::new(path)) && !ignored.ignores_file(path));
+        Ok(Listing { files, git })
     }
 
-    fn git_listing(&self) -> Option<(Vec<u8>, Vec<u8>)> {
+    fn git_listing(&self) -> Option<GitListing> {
         if !self.root.join(".git").exists() {
             return None;
         }
-        let (tracked, untracked) = thread::scope(|scope| {
-            let tracked = scope.spawn(|| self.ls_files(&["--cached"]));
-            let untracked = self.ls_files(&["--others", "--exclude-standard"]);
-            (tracked.join().ok().flatten(), untracked)
-        });
-        Some((tracked?, untracked?))
-    }
-
-    fn ls_files(&self, which: &[&str]) -> Option<Vec<u8>> {
         let mut git = capture::git_isolated(&self.root);
         if let Some(parent) = self
             .root
@@ -272,7 +263,9 @@ impl SourceTree {
         {
             let _ceiling = git.env("GIT_CEILING_DIRECTORIES", parent);
         }
-        self.run_ls_files(git, which)
+        let listed =
+            self.run_ls_files(git, &["-t", "--cached", "--others", "--exclude-standard"])?;
+        Some(split_tagged(&listed))
     }
 
     fn run_ls_files(&self, mut git: Command, which: &[&str]) -> Option<Vec<u8>> {
@@ -286,11 +279,16 @@ impl SourceTree {
     }
 }
 
-pub(crate) fn outside_repository(root: &Path) -> bool {
-    root.canonicalize().is_ok_and(|dir| {
-        dir.ancestors()
-            .all(|above| matches!(if_exists(above.join(".git").symlink_metadata()), Ok(None)))
-    })
+fn split_tagged(listed: &[u8]) -> GitListing {
+    let (mut tracked, mut untracked) = (Vec::new(), Vec::new());
+    for entry in listed.split_inclusive(|byte| *byte == 0) {
+        if let Some(path) = entry.strip_prefix(b"? ") {
+            untracked.extend_from_slice(path);
+        } else {
+            tracked.extend_from_slice(entry.get(2..).unwrap_or_default());
+        }
+    }
+    GitListing { tracked, untracked }
 }
 
 fn paths(listed: &[u8]) -> impl Iterator<Item = String> {
@@ -300,21 +298,12 @@ fn paths(listed: &[u8]) -> impl Iterator<Item = String> {
         .map(|path| String::from_utf8_lossy(path).into_owned())
 }
 
-fn bazelignore(root: &Path) -> Vec<String> {
-    let bytes = fs::read(root.join(".bazelignore")).unwrap_or_default();
-    String::from_utf8_lossy(&bytes)
-        .lines()
-        .map(|line| line.trim().trim_end_matches('/'))
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .map(|line| line.trim_start_matches("./").to_owned())
-        .collect()
-}
-
 #[cfg(test)]
 pub(crate) fn empty_configs() -> Vec<(&'static str, &'static str)> {
     dx_generate::tools_gen::TOOL_CONFIGS
         .iter()
-        .map(|config| (config.shipped, ""))
+        .flat_map(|config| config.shipped)
+        .map(|entry| (entry.1, ""))
         .collect()
 }
 
@@ -322,17 +311,18 @@ pub(crate) fn empty_configs() -> Vec<(&'static str, &'static str)> {
 mod tests {
     use super::*;
     use dx_test_scratch::{tempdir, write};
+    use std::thread;
 
     #[test]
     fn a_settled_tree_lists_the_files_once_until_it_forgets() {
         let root = tempdir("dx-source-tree-settled-");
         write(root.path(), "a.py", "x = 1\n").unwrap();
         let tree = SourceTree::settled(root.path());
-        assert_eq!(tree.listing().files, ["a.py"]);
+        assert_eq!(tree.listing().unwrap().files, ["a.py"]);
         write(root.path(), "b.py", "x = 1\n").unwrap();
-        assert_eq!(tree.listing().files, ["a.py"]);
+        assert_eq!(tree.listing().unwrap().files, ["a.py"]);
         tree.forget();
-        assert_eq!(tree.listing().files, ["a.py", "b.py"]);
+        assert_eq!(tree.listing().unwrap().files, ["a.py", "b.py"]);
     }
 
     #[test]
@@ -340,9 +330,9 @@ mod tests {
         let root = tempdir("dx-source-tree-changing-");
         write(root.path(), "a.py", "x = 1\n").unwrap();
         let tree = SourceTree::changing(root.path());
-        assert_eq!(tree.listing().files, ["a.py"]);
+        assert_eq!(tree.listing().unwrap().files, ["a.py"]);
         write(root.path(), "b.py", "x = 1\n").unwrap();
-        assert_eq!(tree.listing().files, ["a.py", "b.py"]);
+        assert_eq!(tree.listing().unwrap().files, ["a.py", "b.py"]);
     }
 
     #[test]
@@ -350,10 +340,14 @@ mod tests {
         let root = tempdir("dx-source-tree-threads-");
         write(root.path(), "a.py", "x = 1\n").unwrap();
         let tree = SourceTree::settled(root.path());
-        assert_eq!(tree.listing().files, ["a.py"]);
+        assert_eq!(tree.listing().unwrap().files, ["a.py"]);
         write(root.path(), "b.py", "x = 1\n").unwrap();
-        let seen =
-            thread::scope(|scope| scope.spawn(|| tree.listing().files.clone()).join().unwrap());
+        let seen = thread::scope(|scope| {
+            scope
+                .spawn(|| tree.listing().unwrap().files.clone())
+                .join()
+                .unwrap()
+        });
         assert_eq!(seen, ["a.py"]);
     }
 
@@ -370,6 +364,7 @@ mod tests {
         let tree = SourceTree::settled(root.path());
         let texts = |held: &SourceTree| -> Vec<(String, String)> {
             held.build_files()
+                .unwrap()
                 .iter()
                 .map(|build| (build.rel.clone(), build.text.clone().unwrap()))
                 .collect()
@@ -444,9 +439,67 @@ mod tests {
     }
 
     #[test]
-    fn a_walked_tree_has_no_untracked_list() {
+    fn a_repository_lists_tracked_and_untracked_files_apart() {
+        let dir = tempdir("dx-source-tree-tracked-");
+        let root = dir.path();
+        dx_test_git::init_main(root, root);
+        for rel in [".gitignore", "a.py", "gone.py", "sub/b c.py"] {
+            write(root, rel, "*.log\n").unwrap();
+        }
+        let _added = dx_test_git::git_ok(root, root, &["add", "."]);
+        fs::remove_file(root.join("gone.py")).unwrap();
+        for rel in ["new.py", "sub/n\u{e9}w.py", "noise.log"] {
+            write(root, rel, "").unwrap();
+        }
+        let listing = SourceTree::settled(root).listing().unwrap();
+        assert_eq!(
+            listing.files,
+            [
+                ".gitignore",
+                "a.py",
+                "gone.py",
+                "new.py",
+                "sub/b c.py",
+                "sub/n\u{e9}w.py"
+            ]
+        );
+        let git = listing.git.as_ref().unwrap();
+        assert_eq!(
+            paths(&git.tracked).collect::<Vec<_>>(),
+            [".gitignore", "a.py", "gone.py", "sub/b c.py"]
+        );
+        assert_eq!(
+            paths(&git.untracked).collect::<Vec<_>>(),
+            ["new.py", "sub/n\u{e9}w.py"]
+        );
+    }
+
+    #[test]
+    fn a_walked_tree_has_no_git_listing() {
         let root = tempdir("dx-source-tree-walked-");
         write(root.path(), "a.py", "x = 1\n").unwrap();
-        assert_eq!(SourceTree::settled(root.path()).listing().untracked, None);
+        let listing = SourceTree::settled(root.path()).listing().unwrap();
+        assert!(listing.git.is_none());
+    }
+
+    #[test]
+    fn a_listing_leaves_out_what_bazel_ignores_and_reports_a_file_it_cannot_read() {
+        let dir = tempdir("dx-source-tree-ignored-");
+        let root = dir.path();
+        for rel in ["a.py", "app/dist/a.py", "app/dist.py", "vendor/a.py"] {
+            write(root, rel, "").unwrap();
+        }
+        write(root, "REPO.bazel", "ignore_directories([\"**/dist*\"])\n").unwrap();
+        write(root, ".bazelignore", "vendor\n").unwrap();
+        let tree = SourceTree::changing(root);
+        assert_eq!(
+            tree.listing().unwrap().files,
+            [".bazelignore", "REPO.bazel", "a.py", "app/dist.py"]
+        );
+        write(root, "REPO.bazel", "ignore_directories(DIRS)\n").unwrap();
+        assert_eq!(
+            tree.listing().unwrap_err().path(),
+            root.join("REPO.bazel").as_path()
+        );
     }
 }

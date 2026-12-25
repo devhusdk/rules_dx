@@ -3,6 +3,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 
+use dx_adopt::SourceTree;
 use dx_testing::CommandExt as _;
 use dx_testing::cli::graph_stdout;
 
@@ -13,6 +14,10 @@ struct Call {
     argv: Vec<String>,
     cwd: PathBuf,
     expression: String,
+}
+
+pub(crate) fn tree(root: &Path) -> SourceTree {
+    SourceTree::changing(root)
 }
 
 pub(crate) struct FakeQuery {

@@ -37,6 +37,11 @@ config_setting(
     flag_values = {":warnings_as_errors": "true"},
 )
 
+config_setting(
+    name = "warnings_as_errors_off",
+    flag_values = {":warnings_as_errors": "false"},
+)
+
 cross_tests_flag(name = "cross_tests")
 
 cross_tests_flag(name = "python_bundles")
@@ -165,7 +170,7 @@ filegroup(
 
 dx_unavailable_tool(
     name = "off_tool_stub",
-    message = "off because no selected family runs it; add [families.<id>] to dx.toml to run it",
+    message = "off because no selected language runs it; add a dx.tools tag for the language to MODULE.bazel and run `dx init --apply`",
     tool = "off_tool",
 )
 
@@ -195,16 +200,6 @@ alias(
 )
 
 alias(
-    name = "extra_rustc_flags",
-    actual = "@rules_rust//rust/settings:extra_rustc_flags",
-)
-
-alias(
-    name = "extra_exec_rustc_flags",
-    actual = "@rules_rust//rust/settings:extra_exec_rustc_flags",
-)
-
-alias(
     name = "pipelined_compilation",
     actual = "@rules_rust//rust/settings:pipelined_compilation",
 )
@@ -227,6 +222,11 @@ alias(
 alias(
     name = "toolchain_linker_preference",
     actual = "@rules_rust//rust/settings:toolchain_linker_preference",
+)
+
+alias(
+    name = "msvc_librarian",
+    actual = "@rules_rust//cargo/settings:msvc_librarian",
 )
 
 alias(

@@ -31,8 +31,8 @@ cache hits for these actions only when bash has the same path on each of them.
 through the `sh_toolchain` that rules_dx registers for Windows targets.
 
 To use another bash, set `BAZEL_SH`. `dx` then does not download PortableGit and keeps your value
-and the git on your `PATH`. Inside `bazel run`, `dx` removes a `BAZEL_SH` that the outer Bazel
-auto-detected. If the download or unpacking fails, `dx` prints a warning and leaves the shell choice to Bazel.
+and the git on your `PATH`. If the download or unpacking fails, `dx` prints a warning and leaves the
+shell choice to Bazel.
 
 To set the shell for Bazel only, set `--shell_executable` in `user.bazelrc`:
 

@@ -216,23 +216,23 @@ mod tests {
         let offline = plan_secrets(&hermetic_gitleaks(), "out.sarif", None, "/tmp/dx", true)
             .expect("offline plans");
         assert_eq!(online, offline);
-        let online_configed = plan_secrets(
+        let online_with_config = plan_secrets(
             &hermetic_gitleaks(),
             "out.sarif",
             Some(".gitleaks.toml"),
             "/tmp/dx",
             false,
         )
-        .expect("online configed");
-        let offline_configed = plan_secrets(
+        .expect("online plans with a config");
+        let offline_with_config = plan_secrets(
             &hermetic_gitleaks(),
             "out.sarif",
             Some(".gitleaks.toml"),
             "/tmp/dx",
             true,
         )
-        .expect("offline configed");
-        assert_eq!(online_configed, offline_configed);
+        .expect("offline plans with a config");
+        assert_eq!(online_with_config, offline_with_config);
     }
 
     #[test]

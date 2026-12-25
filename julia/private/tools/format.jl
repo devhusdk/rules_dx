@@ -1,5 +1,5 @@
-using JuliaFormatter
-using JuliaSyntax
+import JuliaFormatter
+import JuliaSyntax
 
 function syntax_errors(path, text)
     stream = JuliaSyntax.ParseStream(text)

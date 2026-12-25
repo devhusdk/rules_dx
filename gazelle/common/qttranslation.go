@@ -14,15 +14,15 @@ import (
 
 const qtTranslationHeadBytes = 512
 
-func ReadHead(file string, limit int64) ([]byte, error) {
-	if err := CheckRegular(file); err != nil {
+func ReadHead(file string, limit int64) (head []byte, err error) {
+	if err = CheckRegular(file); err != nil {
 		return nil, err
 	}
 	opened, err := os.Open(file)
 	if err != nil {
 		return nil, err
 	}
-	defer opened.Close()
+	defer func() { err = errors.Join(err, opened.Close()) }()
 	return io.ReadAll(io.LimitReader(opened, limit))
 }
 

@@ -36,10 +36,7 @@ go_library(
         "@com_github_odvcencio_gotreesitter//grammars/cpp",
         "@gazelle//config",
         "@gazelle//language",
-        "@gazelle//repo",
         "@gazelle//resolve",
-        "@gazelle//rule",
-        "@gazelle//v2/label",
         "@gazelle//v2/merger",
         "@gazelle//v2/rule",
     ],
@@ -68,7 +65,7 @@ go_test(
     deps = [
         "//gazelle/common/fixture",
         "//gazelle/common/treetest",
-        "@com_github_bazelbuild_buildtools//build",
+        "@gazelle//v2/label",
     ],
 )
 
@@ -79,7 +76,9 @@ real_source_target(
         "testdata/android_jni/README.md",
         "testdata/android_keep/README.md",
         "testdata/android_native/README.md",
+        "testdata/binaries/README.md",
         "testdata/computed_srcs/README.md",
+        "testdata/cuda_binaries/README.md",
         "testdata/cuda_generate/README.md",
         "testdata/cuda_keep/README.md",
         "testdata/entries/README.md",
@@ -90,6 +89,7 @@ real_source_target(
         "testdata/source_only/README.md",
         "testdata/split_binary/README.md",
         "testdata/well_known_headers/README.md",
+        "testdata/angle_resolve/README.md",
     ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],

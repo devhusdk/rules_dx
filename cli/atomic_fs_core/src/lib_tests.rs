@@ -358,6 +358,21 @@ fn mode_of(path: &Path) -> u32 {
 
 #[test]
 #[cfg(unix)]
+fn a_file_staged_like_a_private_one_is_private_from_the_start() {
+    let scratch = dx_test_scratch::tempdir("dx-atomic-fs-like-");
+    let source = scratch.path().join("source");
+    fs::write(&source, "source\n").expect("source");
+    chmod(&source, 0o600);
+    let dest = scratch.path().join("dest");
+    let like = fs::metadata(&source).expect("metadata").permissions();
+    let staged = StagedFile::create_with(&dest, &like).expect("stage");
+    assert_eq!(mode_of(staged.path()), 0o600);
+    assert!(staged.commit_new().expect("commit"));
+    assert_eq!(mode_of(&dest), 0o600);
+}
+
+#[test]
+#[cfg(unix)]
 fn writes_into_a_directory_it_cannot_read() {
     let scratch = dx_test_scratch::tempdir("dx-atomic-fs-write-only-dir-");
     let dir = scratch.path().join("drop");

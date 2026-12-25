@@ -86,7 +86,7 @@ Per platform, `checks (<platform>)` builds dx once, then runs these in order. A 
 | `license-audit` | `dx license //...` | none |
 | `build` | `dx build --timings` | `failures.json` |
 
-`check --coverage` runs the tests and applies the `[coverage]` minimums from `dx.toml`, so there is no separate `test` or `coverage` check. The summary shows `test: skipped, check --coverage ran the tests`.
+`check --coverage` runs the tests and applies the coverage minimums from `MODULE.bazel`, so there is no separate `test` or `coverage` check. The summary shows `test: skipped, check --coverage ran the tests`.
 
 `check` runs the `generate`, `format`, `lint` and `typecheck` phases in one dx run, and `format`, `lint` and `typecheck` share one Bazel build. Each phase keeps its own findings and exit code, and a phase with findings does not stop the next. See [`dx check`](cli/commands/check.md).
 
@@ -99,7 +99,7 @@ The other jobs:
 | `fuzz`, `bench`, `deploy dry run` | Run when their inputs are set. |
 | `dx-ci (aggregate)` | Reports the result of `validate`, `checks` and `security-audit`. On a push to the default branch, it passes a host whose job a newer push superseded. |
 
-Every check runs on every call. A skipped required job fails `dx-ci`. To turn a tool off, set it under `[families.<id>]` in `dx.toml` (see [Choose tools](cli/commands/quality.md#choose-tools)). CI and local runs then agree.
+Every check runs on every call. A skipped required job fails `dx-ci`. To turn a tool off, change it in a `dx.tools` tag in `MODULE.bazel` (see [Choose tools](cli/commands/quality.md#choose-tools)). CI and local runs then agree.
 
 ### Queues
 
@@ -199,7 +199,7 @@ These are the `with:` inputs of `reusable-consumer.yml`.
 | `fuzz_time` | Default `300s`. Time budget per fuzz target, such as `90s`, `5m` or `1h`. |
 | `bench` | Default `false`. Run [`dx bench`](cli/commands/bench.md) on Linux x86_64. Pushes to the default branch upload `.cache/dx/bench/last.json` as the `dx-bench-linux_x86_64` artifact for 90 days. Pull requests run `dx bench --compare <base branch> --max-regression=<bench_max_regression>` and add the table to the job summary. |
 | `bench_max_regression` | Default `20`. Whole number 0 to 100. Percent a benchmark may be slower than the base branch before a pull request fails. |
-| `deploy_dry_run` | Default `false`. Run [`dx deploy`](cli/commands/deploy.md), the dry run, on every `deployment` tagged `release` outside `[scope] exclude`, on Linux x86_64. |
+| `deploy_dry_run` | Default `false`. Run [`dx deploy`](cli/commands/deploy.md), the dry run, on every `deployment` tagged `release` outside folders with [`# dx:exclude`](cli/commands/config.md#leave-out-a-folder), on Linux x86_64. |
 | `remote_cache` | REAPI cache URL. `dx init --apply` sets it to the `DX_REMOTE_CACHE` Actions variable. |
 | `invocation_id` | 1 to 40 letters, digits, underscores or hyphens. Set a different one per call when a run has several calls. |
 
@@ -208,15 +208,16 @@ These are the `with:` inputs of `reusable-consumer.yml`.
 | `BUILDBUDDY_API_KEY` | BuildBuddy API key. Optional. |
 | `REMOTE_CACHE_HEADER` | Header for `remote_cache` as `name=value`. Optional. |
 
-The coverage minimums come from `dx.toml`, so CI and local runs apply the same ones:
+The coverage minimums come from `MODULE.bazel`, so CI and local runs apply the same ones:
 
-```toml
-[coverage]
-min = 80
-min_changed_lines = 90
+```starlark
+dx.settings(
+    coverage_min = 80,
+    coverage_min_changed_lines = 90,
+)
 ```
 
-`min` fails the coverage run below that line-coverage percent. `min_changed_lines` fails when fewer of the executable lines the change adds are covered. It compares against the merge base with `[git] base`, else the default branch. On pull requests the workflow points `origin/HEAD` at the pull request base. On other events it points `origin/HEAD` at the commit itself, so the changed-line minimum has no lines to check. See [Coverage](cli/commands/coverage.md#coverage-minimums) for output lines and error codes.
+`coverage_min` fails the coverage run below that line-coverage percent. `coverage_min_changed_lines` fails when fewer of the executable lines the change adds are covered. It compares against the merge base with the default branch. On pull requests the workflow points `origin/HEAD` at the pull request base. On other events it points `origin/HEAD` at the commit itself, so the changed-line minimum has no lines to check. See [Coverage](cli/commands/coverage.md#coverage-minimums) for output lines and error codes.
 
 ## Docs workflow
 
@@ -310,7 +311,7 @@ cosign verify-blob <asset> --bundle <asset>.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-`publish` gates the `release` job, which also needs a tag ref. With `publish: false`, the plan and dry run run on any ref and nothing is published. The `release.yml` that `dx init` writes has a `workflow_dispatch` with `publish` defaulting to `false`, so dispatching it from a branch only plans and dry-runs. Pass `true` on a tag to publish. Tag pushes always publish.
+`publish` gates the `release` job, which also needs a tag ref. With `publish: false`, the plan and the dry run work on any ref and nothing is published. The `release.yml` that `dx init` writes has a `workflow_dispatch` with `publish` defaulting to `false`, so dispatching it from a branch only plans and dry-runs. Pass `true` on a tag to publish. Tag pushes always publish.
 
 An existing `release.yml` keeps its triggers. Add the `workflow_dispatch` `publish` input by hand, and this line under `with:`:
 

@@ -1,4 +1,5 @@
-Upstream: none (rules_dx only: depends on our load-path setup)
+Upstream: held (periareon/rules_julia)
+Why: The resolver finds an installed package through the active project's manifest, not the load path, which can miss it
 diff -ruN a/julia/pkg/private/pkg_resolve.jl b/julia/pkg/private/pkg_resolve.jl
 --- a/julia/pkg/private/pkg_resolve.jl
 +++ b/julia/pkg/private/pkg_resolve.jl

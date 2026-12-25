@@ -78,6 +78,16 @@ impl Lock {
         }
     }
 
+    #[must_use]
+    #[inline]
+    pub fn locked(&self, name: &str, version: &str, url: &str) -> Option<&Package> {
+        self.packages.iter().find(|package| {
+            package.name == name
+                && package.version == version
+                && matches!(package.archives.as_slice(), [archive] if archive.urls == [url])
+        })
+    }
+
     #[inline]
     pub fn normalize(&mut self) {
         normalize(&mut self.packages);

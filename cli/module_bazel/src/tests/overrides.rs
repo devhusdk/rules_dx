@@ -2,6 +2,8 @@ use super::parse;
 use crate::ModuleError;
 use crate::compare_module_versions;
 use crate::label_path;
+use crate::local_rules_dx;
+use std::path::Path;
 
 const PATCHED: &str = "bazel_dep(name = \"demo\", version = \"1.0.0\")\nsingle_version_override(\n    module_name = \"demo\",\n    patch_strip = 1,\n    patches = [\"//patches/demo:fix.patch\"],\n    version = \"1.0.0\",\n)\n";
 
@@ -129,6 +131,14 @@ fn module_versions_follow_bazel_order() {
         ("1.0.0", "", Less),
         ("5.4.6.bcr.1", "5.4.6", Greater),
         ("1.0.0", "1.0.0", Equal),
+        ("", "", Equal),
+        ("20230802.0", "20230802.0.bcr.1", Less),
+        ("1.0.0-1", "1.0.0-rc", Less),
+        ("1.9", "1.x", Less),
+        ("9999999999999999999", "18446744073709551615", Less),
+        ("1.01", "1.1", Less),
+        ("1.01", "1.0", Greater),
+        ("1.01.0", "1.1", Less),
     ] {
         assert_eq!(
             compare_module_versions(left_value, right_value),
@@ -231,14 +241,61 @@ fn a_patch_list_bound_to_a_name_reads_and_drops_like_a_literal() {
 }
 
 #[test]
+fn added_patch_lists_read_and_drop_like_one_literal() {
+    let source = "_PATCHES = [\n    \"//patches/m:a.patch\",\n    \"//patches/m:b.patch\",\n]\n\nsingle_version_override(\n    module_name = \"m\",\n    patches = _PATCHES + [\"//patches/m:c.patch\"],\n    version = \"1.0.0\",\n)\n";
+    let module = parse(source);
+    assert_eq!(
+        module
+            .single_version_override("m")
+            .expect("found")
+            .str_list("patches"),
+        [
+            "//patches/m:a.patch",
+            "//patches/m:b.patch",
+            "//patches/m:c.patch"
+        ]
+    );
+    assert_eq!(
+        module
+            .without_override_patch("m", "//patches/m:a.patch")
+            .expect("drops"),
+        source.replace("    \"//patches/m:a.patch\",\n", ""),
+    );
+    assert_eq!(
+        module
+            .without_override_patch("m", "//patches/m:c.patch")
+            .expect("drops"),
+        source.replace("[\"//patches/m:c.patch\"]", "[]"),
+    );
+}
+
+#[test]
 fn a_name_bound_twice_or_to_a_non_list_stays_an_identifier() {
     for source in [
         "_P = [\"//patches/m:a.patch\"]\n_P = []\nsingle_version_override(module_name = \"m\", patches = _P)\n",
         "_P = \"//patches/m:a.patch\"\nsingle_version_override(module_name = \"m\", patches = _P)\n",
+        "_P = [\"//patches/m:a.patch\"]\nsingle_version_override(module_name = \"m\", patches = _P + OTHER)\n",
         "_P = [_P]\nsingle_version_override(module_name = \"m\", patches = _P)\n",
     ] {
         let module = parse(source);
         let call = module.single_version_override("m").expect("found");
         assert!(call.str_list("patches").is_empty(), "{source}");
+    }
+}
+
+#[test]
+fn local_rules_dx_reads_back_as_the_checkout_path() {
+    for checkout in [
+        "/src/rules_dx",
+        "C:\\src\\rules_dx",
+        "/a\"b\\c",
+        "/src/e\u{301}x",
+    ] {
+        let module = parse(&local_rules_dx(Path::new(checkout)));
+        let paths: Vec<_> = module
+            .calls_named("local_path_override")
+            .map(|call| (call.str("module_name"), call.str("path")))
+            .collect();
+        assert_eq!(paths, [(Some("rules_dx"), Some(checkout))]);
     }
 }

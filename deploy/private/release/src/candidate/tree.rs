@@ -198,7 +198,7 @@ fn consumer_files(files: &[TreeFile]) -> Result<Vec<TreeFile>, CandidateError> {
         .collect();
     let not_wired = |detail: String| CandidateError::ConsumerNotWired { detail };
     let planned = dx_generate::plan(&scratch.0, &configs, &mut || {
-        dx_adopt::detected_families(&dx_adopt::SourceTree::changing(&scratch.0))
+        dx_adopt::detected(&dx_adopt::SourceTree::changing(&scratch.0))
     })
     .map_err(|error| not_wired(error.to_string()))?;
     let patches =

@@ -167,6 +167,78 @@ function Invoke-Makeappx($Spec, [string]$Work) {
     return $manifest
 }
 
+function Read-ZipField([System.IO.BinaryReader]$Reader, [long]$Offset, [int]$Size) {
+    $Reader.BaseStream.Position = $Offset
+    switch ($Size) {
+        2 { return [long]$Reader.ReadUInt16() }
+        4 { return [long]$Reader.ReadUInt32() }
+        8 { return $Reader.ReadInt64() }
+    }
+}
+
+function Assert-ZipRecord([System.IO.BinaryReader]$Reader, [long]$Offset, [long]$Signature, [string]$What) {
+    if ($Offset -lt 0 -or $Offset + 4 -gt $Reader.BaseStream.Length -or (Read-ZipField $Reader $Offset 4) -ne $Signature) {
+        throw "the package has no $What at byte $Offset"
+    }
+}
+
+function Get-ZipLocalOffset([System.IO.BinaryReader]$Reader, [long]$Entry) {
+    $offset = Read-ZipField $Reader ($Entry + 42) 4
+    if ($offset -ne 0xffffffffL) {
+        return $offset
+    }
+    $field = $Entry + 46 + (Read-ZipField $Reader ($Entry + 28) 2)
+    $end = $field + (Read-ZipField $Reader ($Entry + 30) 2)
+    while ($field + 4 -le $end) {
+        if ((Read-ZipField $Reader $field 2) -eq 1) {
+            $value = $field + 4
+            foreach ($size in @(24, 20)) {
+                if ((Read-ZipField $Reader ($Entry + $size) 4) -eq 0xffffffffL) {
+                    $value += 8
+                }
+            }
+            return Read-ZipField $Reader $value 8
+        }
+        $field += 4 + (Read-ZipField $Reader ($field + 2) 2)
+    }
+    throw "the package entry at byte $Entry has no 64-bit offset"
+}
+
+function Clear-ZipTimes([string]$Path) {
+    $midnight1980 = [uint32]0x00210000
+    $stream = [System.IO.File]::Open([System.IO.Path]::GetFullPath($Path), [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite)
+    try {
+        $reader = New-Object System.IO.BinaryReader($stream)
+        $writer = New-Object System.IO.BinaryWriter($stream)
+        $end = $stream.Length - 22
+        Assert-ZipRecord $reader $end 0x06054b50L "end record"
+        $count = Read-ZipField $reader ($end + 10) 2
+        $entry = Read-ZipField $reader ($end + 16) 4
+        if ($end -ge 20 -and (Read-ZipField $reader ($end - 20) 4) -eq 0x07064b50L) {
+            $end64 = Read-ZipField $reader ($end - 12) 8
+            Assert-ZipRecord $reader $end64 0x06064b50L "64-bit end record"
+            $count = Read-ZipField $reader ($end64 + 32) 8
+            $entry = Read-ZipField $reader ($end64 + 48) 8
+        }
+        for ($i = 0; $i -lt $count; $i++) {
+            Assert-ZipRecord $reader $entry 0x02014b50L "directory entry"
+            $local = Get-ZipLocalOffset $reader $entry
+            Assert-ZipRecord $reader $local 0x04034b50L "file header"
+            foreach ($time in @(($entry + 12), ($local + 10))) {
+                $stream.Position = $time
+                $writer.Write($midnight1980)
+            }
+            $size = 46
+            foreach ($length in @(28, 30, 32)) {
+                $size += Read-ZipField $reader ($entry + $length) 2
+            }
+            $entry += $size
+        }
+    } finally {
+        $stream.Dispose()
+    }
+}
+
 function Invoke-Pack([string]$RequestPath) {
     $spec = Get-Content -LiteralPath $RequestPath -Raw | ConvertFrom-Json
     $machines = Test-Machines $spec
@@ -177,6 +249,7 @@ function Invoke-Pack([string]$RequestPath) {
     New-Item -ItemType Directory -Path $work | Out-Null
     try {
         $manifest = Invoke-Makeappx $spec $work
+        Clear-ZipTimes $spec.package
         $files = [ordered]@{ "AppxManifest.xml" = (Get-FileSha256 $manifest) }
         foreach ($entry in ($spec.files | Sort-Object -Property dest)) {
             $files[$entry.dest] = Get-FileSha256 $entry.src

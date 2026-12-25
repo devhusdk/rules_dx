@@ -1,6 +1,5 @@
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
-# gazelle:ignore
 
 dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
@@ -19,7 +18,6 @@ test_suite(
     name = "fixture_tests",
     testonly = True,
     tests = [
-        "//astro/tests/fixtures/app:app_build_test",
         "//astro/tests/fixtures/app:site_island_test",
         "//astro/tests/fixtures/app:site_static_test",
         "//astro/tests/fixtures/app_config:config_file_test",

@@ -8,7 +8,6 @@ use dx_http::Client;
 use dx_http::Settings;
 use dx_path::host::Os;
 use dx_path_resolve::lookup;
-use dx_process_core::EnvChange;
 use dx_shim::protocol;
 use dx_shim::protocol::EnvGet;
 use std::env;
@@ -73,7 +72,7 @@ impl PortableGit {
     pub fn bazel_env(
         &self,
         path: Option<OsString>,
-    ) -> Result<Vec<(&'static str, EnvChange)>, String> {
+    ) -> Result<Vec<(&'static str, OsString)>, String> {
         let joined = lookup::join_around(
             [self.root.join("cmd")],
             &path.unwrap_or_default(),
@@ -81,8 +80,8 @@ impl PortableGit {
         )
         .map_err(|error| format!("cannot build PATH for PortableGit: {error}"))?;
         Ok(vec![
-            ("BAZEL_SH", EnvChange::Set(self.bash().into_os_string())),
-            ("PATH", EnvChange::Set(joined)),
+            ("BAZEL_SH", self.bash().into_os_string()),
+            ("PATH", joined),
         ])
     }
 

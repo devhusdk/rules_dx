@@ -334,7 +334,7 @@ func TestGenerateDecodesTheMsixManifest(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lang := NewLanguage()
-			result := lang.GenerateRules(msixArgs(t, tc.content))
+			result := fixture.GenerateAndFinish(lang, msixArgs(t, tc.content))
 			fixture.WantRefusals(t, lang, nil)
 			if len(result.Gen) != 1 || result.Gen[0].AttrString("publisher") != "CN=Søren" {
 				t.Fatalf("generated %+v, want one %s published by CN=Søren", result.Gen, msixKind)
@@ -370,13 +370,68 @@ func TestHandwrittenMsixPackage(t *testing.T) {
 			args.File = file
 			lang := NewLanguage()
 			var names []string
-			for _, r := range lang.GenerateRules(args).Gen {
+			for _, r := range fixture.GenerateAndFinish(lang, args).Gen {
 				names = append(names, r.Name())
 			}
 			if got := strings.Join(names, " "); got != tc.want {
 				t.Errorf("generated %q, want %q", got, tc.want)
 			}
 			fixture.WantRefusals(t, lang, tc.refusals)
+		})
+	}
+}
+
+func TestPackagesGoWithTheirFiles(t *testing.T) {
+	const generated = `appimage_package(name = "app_appimage", app_name = "app", binary = ":demo", desktop = "app.desktop", icon = "app.svg", notice = ["LICENSE"], version = "1.0")
+msix_package(name = "demo_msix", binary = ":demo", identity_name = "Demo", logo = "logo.png", notice = ["LICENSE"], publisher = "CN=Demo", version = "1.0.0.0")
+`
+	changed := strings.NewReplacer(`version = "1.0")`, `version = "2.0")`, `logo = "logo.png"`, `tags = ["mine"], logo = "logo.png"`).Replace(generated)
+	tagged := strings.ReplaceAll(generated, `binary = `, `tags = ["mine"], binary = `)
+	commented := strings.NewReplacer("appimage_package(", "# ours\nappimage_package(", "msix_package(", "# ours\nmsix_package(").Replace(generated)
+	own := strings.NewReplacer(`identity_name = "Demo"`, `identity_name = "Mine"`, `icon = "app.svg"`, `icon = "mine.svg"`).Replace(generated)
+	files := []string{"LICENSE", msixManifest, "app.desktop", "app.svg", "logo.png"}
+	for _, tc := range []struct{ name, build, gone, want string }{
+		{"notice", generated, "LICENSE", "app_appimage demo_msix"},
+		{"icon", generated, "app.svg", "app_appimage"},
+		{"desktop file", generated, "app.desktop", "app_appimage"},
+		{"manifest", generated, msixManifest, "demo_msix"},
+		{"desktop file of a changed package", tagged, "app.desktop", ""},
+		{"manifest of a changed package", tagged, msixManifest, ""},
+		{"desktop file of a commented package", commented, "app.desktop", ""},
+		{"notice of changed packages", changed, "LICENSE", ""},
+		{"icon of a changed package", changed, "app.svg", ""},
+		{"notice of commented packages", commented, "LICENSE", ""},
+		{"notice of packages with values of their own", own, "LICENSE", ""},
+		{"notice beside two binaries", generated + "go_binary(name = \"other\")\n", "LICENSE", ""},
+		{"icon beside two binaries", generated + "go_binary(name = \"other\")\n", "app.svg", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			present := map[string]string{}
+			var regular []string
+			for _, name := range files {
+				if name != tc.gone {
+					present["pkg/demo/"+name] = ""
+					regular = append(regular, name)
+				}
+			}
+			if tc.gone != msixManifest {
+				present["pkg/demo/"+msixManifest] = testMsixManifest
+			}
+			args := fixture.Args(t, "pkg/demo", present, regular)
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte("go_binary(name = \"demo\")\n"+tc.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			lang := NewLanguage()
+			var names []string
+			for _, r := range fixture.GenerateAndFinish(lang, args).Empty {
+				names = append(names, r.Name())
+			}
+			fixture.WantRefusals(t, lang, nil)
+			if got := strings.Join(names, " "); got != tc.want {
+				t.Errorf("removed %q, want %q", got, tc.want)
+			}
 		})
 	}
 }
@@ -388,7 +443,7 @@ func TestGenerateReportsAMalformedMsixManifest(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			lang := NewLanguage()
-			lang.GenerateRules(msixArgs(t, tc.content))
+			fixture.GenerateAndFinish(lang, msixArgs(t, tc.content))
 			fixture.WantRefusal(t, fixture.Refusal(t, lang), "ownership: pkg/demo: parse "+msixManifest+": "+tc.problem)
 		})
 	}

@@ -139,21 +139,11 @@ pub(crate) fn count_lines(hits: &FileHits, ignores: &Ignores) -> LineCount {
 
 #[must_use]
 #[inline]
-pub fn orphan_candidates(tracked: &[String], ignored_prefixes: &[String]) -> Vec<String> {
+pub fn orphan_candidates(tracked: &[String]) -> Vec<String> {
     let mut out: Vec<String> = tracked
         .iter()
         .filter(|path| is_covered_language(path))
         .filter(|path| !in_dx_dirs(Path::new(path)))
-        .filter(|path| {
-            !ignored_prefixes.iter().any(|prefix| {
-                let prefix = prefix.trim_start_matches("./").trim_end_matches('/');
-                !prefix.is_empty()
-                    && (path.as_str() == prefix
-                        || path
-                            .strip_prefix(prefix)
-                            .is_some_and(|rest| rest.starts_with('/')))
-            })
-        })
         .cloned()
         .collect();
     out.sort();

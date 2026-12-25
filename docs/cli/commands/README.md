@@ -163,7 +163,7 @@ dx lint //... --output=json
   `failed` otherwise.
 - Commands that run Bazel write events while they run. `dx <command> --help`
   marks them.
-- An `error` event has a `file` when the problem is in one, such as a `dx.toml`
+- An `error` event has a `file` when the problem is in one, such as a `MODULE.bazel`
   or `BUILD.bazel` that does not parse, and a `line` when dx knows it. The path
   is relative to the workspace root. A file outside the workspace has its
   absolute path.
@@ -239,39 +239,43 @@ threshold. Free space with:
 dx worktree prune --apply
 ```
 
-The `.dx/bazelrc` preset of `dx init` limits Bazel's caches, and Bazel trims them
-once its server has idled for 2 minutes:
+The `.dx/bazelrc` preset of `dx init` limits Bazel's caches. Bazel trims them
+once its server has idled for 10 seconds, and applies the size limits also after
+each command that added to the cache:
 
 - Repository cache downloads: 30 GB, and 30 days unused
   (`--experimental_repository_cache_gc_max_size`,
   `--experimental_repository_cache_gc_max_age`).
 - Repository contents cache, the unpacked downloads: 80 GB
-  (`--repo_contents_cache_gc_max_size`), and under `--config=ci` also 60 days
-  unused. When `dx` runs Bazel, the limit is a quarter of the size of the
-  filesystem that holds the cache if that is less, at least 1 GiB. A size you
-  set in a bazelrc or on the command line wins. The files take about 3% more on
-  disk than the limit. On a network filesystem, `dx` leaves the 80 GB limit in
-  place.
+  (`--repo_contents_cache_gc_max_size`), and 14 days unused, or 60 days under
+  `--config=ci` (`--repo_contents_cache_gc_max_age`). When `dx` runs Bazel, the
+  size limit is a quarter of the size of the filesystem that holds the cache if
+  that is less, at least 1 GiB. A size you set in a bazelrc or on the command
+  line wins. The files take about 3% more on disk than the limit. On a network
+  filesystem, `dx` leaves the 80 GB limit in place.
 - Free disk space: when a command ends and the disk of the repository contents
-  cache has less than 20 GB free, Bazel deletes the least recently used entries
-  until it has, without waiting for the server to idle
-  (`--repo_contents_cache_gc_min_free_space`). It keeps entries that a running
-  command uses or that were used in the last two hours. A program that keeps
-  running after its command, such as a dev server started with `bazel run`, does
-  not count as a use: when the disk is low, it can lose files such as its
-  interpreter two to three hours after the last command that used them. When
-  `dx` runs Bazel, the limit is a twentieth of the size of the filesystem if
-  that is less, at least 1 GiB. A value you set in a bazelrc or on the command
-  line wins.
+  cache has less than 20 GB free, Bazel deletes entries until it has, without
+  waiting for the server to idle (`--repo_contents_cache_gc_min_free_space`).
+  When `dx` runs Bazel, the limit is a twentieth of the size of the filesystem
+  if that is less, at least 1 GiB. A value you set in a bazelrc or on the
+  command line wins.
 
   Plain `bazel` keeps the 20 GB limit on a disk of any size. If the disk rarely
-  has that much free, every command deletes the entries that were not used
-  recently, and later commands download them again. Set a lower limit in
-  `user.bazelrc`, or `0` to turn the check off:
+  has that much free, every command deletes entries that are not in use, and
+  later commands download them again. Set a lower limit in `user.bazelrc`, or
+  `0` to turn the check off:
 
   ```sh
   echo 'common --repo_contents_cache_gc_min_free_space=5G' >> user.bazelrc
   ```
+
+The size and free space limits of the repository contents cache delete the
+entries that only queries used first, then the least recently used ones. They
+keep the entries that a running command uses, and those of a program started
+with `bazel run` until it exits, so the cache can stay over a limit. A program
+that you start from `bazel-bin` or with a `--script_path` script does not keep
+its entries: it can lose files such as its interpreter while it runs. Start a
+dev server with `bazel run` instead.
 
 On Linux and macOS, the preset also makes a fetched repository read-only when it
 enters the repository contents cache

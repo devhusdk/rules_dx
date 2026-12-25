@@ -1,0 +1,5 @@
+[project]
+name = "demo"
+
+[tool.ruff]
+line-length = 100

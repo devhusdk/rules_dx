@@ -1,32 +1,19 @@
 """Minimal Kotlin wrappers."""
 
+load("@rules_kotlin//kotlin:core.bzl", "kt_kotlinc_options")
 load("@rules_kotlin//kotlin:jvm.bzl", _kt_jvm_binary = "kt_jvm_binary", _kt_jvm_library = "kt_jvm_library", _kt_jvm_test = "kt_jvm_test")
 load("@rules_kotlin//kotlin/internal:defs.bzl", "KtJvmInfo")
-load("@rules_kotlin//kotlin/internal:opts.bzl", "KotlincOptions")
 load("//core:wrapper.bzl", "dx_language_spec", "dx_pick_kwargs", "dx_warnings_as_errors", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//java/private:defs.bzl", "java_deploy_jar_target", "java_jmh_test")
 load("//java/private:forward.bzl", "jvm_binary_forward_rule", "jvm_library_forward_rule", "jvm_test_forward_rule")
 load("//java/private:jazzer.bzl", "jazzer_fuzz", "jazzer_target_class")
 load("//java/private:jmh.bzl", "jmh_bench_generated")
-load("//java/private:kwargs.bzl", "jvm_android_kwargs")
+load("//java/private:kwargs.bzl", "junit_console_kwargs", "jvm_android_kwargs")
 load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as_errors", "kotlin_test_entry_kwargs")
 
 visibility(["//kotlin"])
 
 _GENERATED_LIBRARY_KWARGS = {"javac_opts": Label("//kotlin/private:javac_warnings_off")}
-
-_KOTLIN_STDLIB = Label("@rules_kotlin//kotlin/compiler:kotlin-stdlib")
-
-_KT_TOOLCHAIN_TYPE = "@rules_kotlin//kotlin/internal:kt_toolchain_type"
-
-def _kotlin_coverage_runfiles(ctx):
-    """Returns the Jacoco runner runfiles the upstream launcher needs under coverage."""
-    if not ctx.configuration.coverage_enabled:
-        return None
-    runner = ctx.toolchains[_KT_TOOLCHAIN_TYPE].jacocorunner
-    if runner == None:
-        return None
-    return ctx.runfiles(transitive_files = runner.files)
 
 _DX_KOTLIN_SOURCE_SPECS = [("kotlin", ["kt", "kts"]), ("java", "java")]
 
@@ -34,51 +21,26 @@ _KOTLIN = dx_language_spec(what = "kotlin_*", quality_specs = _DX_KOTLIN_SOURCE_
 
 _kotlin_library_forward = jvm_library_forward_rule(_KOTLIN, required_providers = [(KtJvmInfo, "KtJvmInfo")])
 
-_kotlin_binary_forward = jvm_binary_forward_rule(
-    _KOTLIN,
-    coverage_runfiles = _kotlin_coverage_runfiles,
-    toolchains = [_KT_TOOLCHAIN_TYPE],
-)
+_kotlin_binary_forward = jvm_binary_forward_rule(_KOTLIN)
 
 _kotlin_forward_test = jvm_test_forward_rule(_KOTLIN)
-
-def _kotlin_warnings_as_errors_opts_impl(ctx):
-    info = ctx.attr.opts[KotlincOptions]
-    fields = {}
-    for field in dir(info):
-        if field.startswith("to_"):
-            continue
-        fields[field] = getattr(info, field)
-    if ctx.attr.warnings_as_errors:
-        fields["warn"] = "error"
-    return [KotlincOptions(**fields)]
-
-kotlin_warnings_as_errors_opts = rule(
-    implementation = _kotlin_warnings_as_errors_opts_impl,
-    doc = "Copies kotlinc options and turns warnings into errors when warnings_as_errors is set.",
-    attrs = {
-        "opts": attr.label(default = "//kotlin/private:base_opts", providers = [KotlincOptions], doc = "Kotlinc options to copy."),
-        "warnings_as_errors": attr.bool(doc = "Whether warnings are errors."),
-    },
-    provides = [KotlincOptions],
-)
 
 def _kotlin_declare_warnings_as_errors_opts(name, kwargs):
     """Declares the per-target options rule when kotlinc_opts or warnings_as_errors is set."""
     if not kotlin_has_own_opts(kwargs):
         return
-    extra = dx_pick_kwargs(kwargs, ("tags", "testonly", "target_compatible_with"))
-    if kwargs.get("kotlinc_opts") != None:
-        extra["opts"] = kwargs["kotlinc_opts"]
-    _, warning_flags = dx_warnings_as_errors(kwargs, True, False)
-    kotlin_warnings_as_errors_opts(name = name + "_kotlinc_opts", warnings_as_errors = warning_flags, visibility = ["//visibility:private"], **extra)
+    kt_kotlinc_options(
+        name = name + "_kotlinc_opts",
+        base = kwargs.get("kotlinc_opts") or Label("//kotlin/private:base_opts"),
+        visibility = ["//visibility:private"],
+        warn = dx_warnings_as_errors(kwargs, "error", None)[1],
+        **dx_pick_kwargs(kwargs, ("tags", "testonly", "target_compatible_with")),
+    )
 
 def kotlin_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over kt_jvm_library."""
     _kotlin_declare_warnings_as_errors_opts(name, kwargs)
-
-    # Why: an APK dexes only the jars of targets it reaches through deps, and the toolchain's standard library is not one.
-    upstream_kwargs = jvm_android_kwargs(srcs, kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs), runtime_deps = [_KOTLIN_STDLIB])
+    upstream_kwargs = jvm_android_kwargs(srcs, kotlin_kotlinc_opts_with_warnings_as_errors(name, kwargs))
     dx_wrap(name, _kt_jvm_library, _kotlin_library_forward, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, **dx_without_warnings_attr(kwargs))
 
 def kotlin_binary(name, *, srcs = None, visibility = None, **kwargs):
@@ -100,7 +62,7 @@ def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):
         _kotlin_forward_test,
         srcs,
         visibility = visibility,
-        upstream_kwargs = upstream_kwargs,
+        upstream_kwargs = junit_console_kwargs(upstream_kwargs),
         **dx_without_warnings_attr(kwargs),
     )
 

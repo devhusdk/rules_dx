@@ -1,6 +1,6 @@
+use dx_atomic_fs::path_io::{self, PathIoError};
 use dx_merge::jsonc;
 use dx_process_core::{WORKTREE_HOLDER_ENV, WORKTREE_SESSION_ENV};
-use std::fs;
 use std::io;
 use std::path::Path;
 
@@ -70,6 +70,7 @@ pub struct HookFile {
 #[derive(Debug, Default)]
 #[non_exhaustive]
 pub struct Outcome {
+    pub mergeable: Vec<&'static str>,
     pub missing: Vec<(&'static str, Vec<String>)>,
     pub missing_allow: Vec<String>,
     pub unparsable: Vec<&'static str>,
@@ -241,19 +242,24 @@ pub fn missing_entries(file: &HookFile, existing: &str) -> Vec<String> {
         .collect()
 }
 
-#[must_use]
 #[inline]
-pub fn workspace_missing(workspace: &Path) -> Vec<(&'static str, Vec<String>)> {
-    HOOK_FILES
-        .into_iter()
-        .filter_map(|file| {
-            let Ok(existing) = fs::read_to_string(workspace.join(file.path)) else {
-                return None;
-            };
-            let missing = missing_entries(file, &existing);
-            (!missing.is_empty()).then_some((file.path, missing))
-        })
-        .collect()
+#[must_use]
+pub fn workspace_missing(workspace: &Path) -> (Vec<(&'static str, Vec<String>)>, Vec<PathIoError>) {
+    let mut found = Vec::new();
+    let mut unread = Vec::new();
+    for file in HOOK_FILES {
+        match path_io::read_to_string_if_exists(&workspace.join(file.path)) {
+            Ok(None) => {}
+            Ok(Some(existing)) => {
+                let missing = missing_entries(file, &existing);
+                if !missing.is_empty() {
+                    found.push((file.path, missing));
+                }
+            }
+            Err(error) => unread.push(error),
+        }
+    }
+    (found, unread)
 }
 
 #[inline]
@@ -307,7 +313,7 @@ fn create_settings(path: &Path, file: &HookFile) -> io::Result<bool> {
 }
 
 fn read(path: &Path) -> io::Result<String> {
-    fs::read_to_string(path)
+    Ok(path_io::read_to_string(path)?)
 }
 
 fn sync(
@@ -339,8 +345,9 @@ fn sync(
             Vec::new()
         };
         let missing = missing_entries(file, &existing);
-        if write && (!missing.is_empty() || !rules.is_empty()) {
+        if !missing.is_empty() || !rules.is_empty() {
             match merge(file, &existing) {
+                Ok(_) if !write => outcome.mergeable.push(file.path),
                 Ok(merged) => {
                     if written::replace(&path, &existing, &merged)? {
                         outcome.wrote.push(file.path.to_owned());
@@ -362,6 +369,7 @@ fn sync(
 mod tests {
     use super::*;
     use dx_test_scratch::tempdir;
+    use std::fs;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
@@ -417,7 +425,7 @@ mod tests {
             assert!(missing_entries(file, &text).is_empty(), "{}", file.path);
         }
         assert_eq!(
-            workspace_missing(dir.path()),
+            workspace_missing(dir.path()).0,
             Vec::<(&str, Vec<String>)>::new()
         );
     }
@@ -429,7 +437,7 @@ mod tests {
         assert_eq!(outcome.wrote, vec![CODEX.path.to_owned()]);
         assert!(!dir.path().join(CLAUDE.path).exists());
         assert_eq!(
-            workspace_missing(dir.path()),
+            workspace_missing(dir.path()).0,
             Vec::<(&str, Vec<String>)>::new()
         );
     }
@@ -484,6 +492,7 @@ mod tests {
         assert_eq!(path, CLAUDE.path);
         assert!(missing.iter().any(|entry| entry.contains("WorktreeCreate")));
         assert_eq!(outcome.missing_allow, allow_rules());
+        assert_eq!(outcome.mergeable, [CLAUDE.path]);
         assert_eq!(
             fs::read_to_string(dir.path().join(CLAUDE.path)).expect("read"),
             USER_SETTINGS
@@ -640,7 +649,7 @@ mod tests {
     fn no_file_is_reported_when_absent() {
         let dir = tempdir("dx-worktree-setup-absent-");
         assert_eq!(
-            workspace_missing(dir.path()),
+            workspace_missing(dir.path()).0,
             Vec::<(&str, Vec<String>)>::new()
         );
     }

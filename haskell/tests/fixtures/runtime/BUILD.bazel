@@ -115,6 +115,7 @@ rust_test(
     name = "library_runpath_test",
     size = "small",
     srcs = ["library_runpath_test.rs"],
+    crate_root = "library_runpath_test.rs",
     data = [
         ":probe_upstream",
         "//haskell:ghc_files",
@@ -138,6 +139,16 @@ haskell_test(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         ":char_bits",
+        "@dx_haskell_toolchains//lib:base",
+    ],
+)
+
+haskell_test(
+    name = "external_header_test",
+    srcs = ["test/ExternalHeaderTest.hs"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    deps = [
+        "@cc_parse_headers_external//:prefixed_answer_header",
         "@dx_haskell_toolchains//lib:base",
     ],
 )

@@ -15,8 +15,10 @@ rust_binary(
         "src/release_cell.rs",
         "src/test_log_tails.rs",
     ],
+    compile_data = ["//cli/prebuilt:release_assets"],
     crate_name = "producers_bin",
     crate_root = "src/main.rs",
+    rustc_env = {"DX_RELEASE_ASSETS": "$(execpath //cli/prebuilt:release_assets)"},
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",

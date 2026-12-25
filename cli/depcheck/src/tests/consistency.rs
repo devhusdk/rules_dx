@@ -1,7 +1,7 @@
 use super::support::{consistency, exit_code, js_consistency, js_fixture, testdata_root};
 use crate::{WorkspaceLocks, cmd_consistency, cmd_locks, consistency};
 use dx_ecosystems::Language;
-use dx_error::ErrorKind;
+use dx_error::{ErrorKind, Location};
 use std::path::{Path, PathBuf};
 
 pub(super) const MODULE_EMPTY: &str = "maven.install(\n    artifacts = [],\n    lock_file = \"//java/private/deps:maven_install.json\",\n)\n";
@@ -145,6 +145,58 @@ fn consistency_cmd_error_paths() {
     let bad_lock = cmd_consistency(Language::Rust, &man, &lock, &mut out, &mut err);
     assert_eq!(bad_lock.expect_err("bad lock").kind(), ErrorKind::Failure);
     assert!(err.contains("unreadable lock"), "{err}");
+}
+
+#[test]
+fn an_unreadable_lock_is_named_with_its_line() {
+    for (language, manifest, manifest_text, lock, lock_text) in [
+        (
+            Language::Elixir,
+            "mix.exs",
+            "",
+            "hex.lock.json",
+            "{\n  \"packages\": [\n",
+        ),
+        (
+            Language::Rust,
+            "Cargo.toml",
+            "[dependencies]\nanyhow = \"1\"\n",
+            "Cargo.lock",
+            "version = 4\n\n[[package]\n",
+        ),
+    ] {
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
+        let manifest_path = dir.path().join(manifest);
+        let lock_path = dir.path().join(lock);
+        dx_testing::write(&manifest_path, manifest_text);
+        dx_testing::write(&lock_path, lock_text);
+        let mut out = String::new();
+        let mut err = String::new();
+        let error = cmd_consistency(language, &manifest_path, &lock_path, &mut out, &mut err)
+            .expect_err("unreadable lock");
+        let shown = lock_path.display().to_string();
+        assert!(err.contains(&shown), "{err}");
+        assert_eq!(
+            error.location(),
+            Some(&Location::new(shown).with_line(Some(3)))
+        );
+    }
+}
+
+#[test]
+fn a_pnpm_lock_without_the_importer_is_named() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let manifest = dir.path().join("app/package.json");
+    let lock = dir.path().join("pnpm-lock.yaml");
+    dx_testing::write(&manifest, "{\"dependencies\": {\"a\": \"1.0.0\"}}");
+    dx_testing::write(&lock, "lockfileVersion: '9.0'\nimporters:\n  .: {}\n");
+    let mut out = String::new();
+    let mut err = String::new();
+    let error = cmd_consistency(Language::Js, &manifest, &lock, &mut out, &mut err)
+        .expect_err("missing importer");
+    let shown = lock.display().to_string();
+    assert!(err.contains(&shown), "{err}");
+    assert_eq!(error.location(), Some(&Location::new(shown)));
 }
 
 #[test]
@@ -494,6 +546,63 @@ fn parity_consistency_missing_lock_is_actionable() {
 }
 
 #[test]
+fn paket_requirements_are_compared_whole_and_within_their_group() {
+    let two_groups = "nuget A 11.0.102\ngroup Lint\nnuget A 10.1.201\nnuget B 1.0.0\n";
+    for (manifest, main, lint, want) in [
+        ("nuget A = 3.2.4\n", "3.2.4", "", 0),
+        ("nuget A = 3.2.4\n", "3.2.5", "", 1),
+        ("nuget A >= 1.0 < 2.0\n", "1.5.0", "", 0),
+        ("nuget A >= 1.0 < 2.0\n", "2.5.0", "", 1),
+        ("nuget A ~> 1.0 >= 1.0.3\n", "1.0.2", "", 1),
+        ("nuget A @~> 1.2 framework: net10.0\n", "1.3.0", "", 0),
+        ("nuget A !~> 1.2 rc // note\n", "2.0.0", "", 1),
+        ("nuget A prerelease\n", "2.0.0", "", 0),
+        ("nuget A 1.0.0$\n", "1.0.0", "", 1),
+        (
+            two_groups,
+            "11.0.102",
+            "    A (10.1.201)\n    B (1.0.0)\n",
+            0,
+        ),
+        (
+            two_groups,
+            "10.1.201",
+            "    A (10.1.201)\n    B (1.0.0)\n",
+            1,
+        ),
+        (
+            two_groups,
+            "11.0.102",
+            "    A (11.0.102)\n    B (1.0.0)\n",
+            1,
+        ),
+        (two_groups, "11.0.102", "    B (1.0.0)\n", 1),
+    ] {
+        let dir = dx_test_scratch::tempdir("dx-depcheck-");
+        let paths = [
+            dir.path().join("paket.dependencies"),
+            dir.path().join("paket.lock"),
+        ];
+        let source = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n";
+        dx_testing::write(&paths[0], manifest);
+        dx_testing::write(
+            &paths[1],
+            format!("{source}    A ({main})\n\nGROUP Lint\n{source}{lint}"),
+        );
+        let mut out = String::new();
+        let mut err = String::new();
+        let code = exit_code(cmd_consistency(
+            Language::Csharp,
+            &paths[0],
+            &paths[1],
+            &mut out,
+            &mut err,
+        ));
+        assert_eq!(code, want, "{manifest}{main} {lint}{err}");
+    }
+}
+
+#[test]
 fn parity_consistency_truth_table() {
     for eco in [
         Language::Rust,
@@ -575,6 +684,53 @@ fn ruby_consistency_accepts_pessimistic() {
 }
 
 #[test]
+fn every_gem_is_compared_with_all_its_requirements() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let manifest = dir.path().join("Gemfile");
+    let lock = dir.path().join("Gemfile.lock");
+    dx_testing::write(&lock, "GEM\n  specs:\n    rake (13.2.1)\n");
+    let stale = Some("stale lock entry for 'rake'");
+    for (gems, want) in [
+        ("gem(\"rake\", \"~> 13.0\")", None),
+        ("gem(\"rake\", \"~> 12.0\")", stale),
+        ("gem \"rake\", \">= 1\", \"< 14\"", None),
+        ("gem \"rake\", \">= 1\",\n  \"< 2\"", stale),
+        (
+            "if new\n  gem \"rake\", \"~> 14.0\"\nelse\n  gem \"rake\", \"~> 13.0\"\nend",
+            None,
+        ),
+        (
+            "if new\n  gem \"rake\", \"~> 13.0\"\nelse\n  gem \"rake\", \"~> 12.0\", group: :test\nend",
+            None,
+        ),
+        (
+            "if new\n  gem \"rake\", \"~> 14.0\"\nelse\n  gem \"rake\", \"~> 12.0\"\nend",
+            Some("manifest requires ~> 14.0 || ~> 12.0, lock has 13.2.1"),
+        ),
+        (
+            "gem \"rake\"\ngem name",
+            Some("a gem without a quoted name on line 2"),
+        ),
+    ] {
+        dx_testing::write(&manifest, format!("{gems}\n"));
+        let mut err = String::new();
+        let result = cmd_consistency(
+            Language::Ruby,
+            &manifest,
+            &lock,
+            &mut String::new(),
+            &mut err,
+        );
+        let problem = result.err().map(|error| format!("{err}{error}"));
+        assert_eq!(problem.is_some(), want.is_some(), "{gems} {problem:?}");
+        assert!(
+            problem.unwrap_or_default().contains(want.unwrap_or("")),
+            "{gems} {err}"
+        );
+    }
+}
+
+#[test]
 fn ruby_consistency_ok() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     dx_testing::write(
@@ -632,7 +788,7 @@ fn write_workspace_locks(dir: &Path, stale_cargo: bool) {
     );
     dx_testing::write(
         &dir.join("uv.lock"),
-        "[[package]]\nname = \"anyhow\"\nversion = \"1.0.0\"\n",
+        "version = 1\n\n[[package]]\nname = \"anyhow\"\nversion = \"1.0.0\"\nsource = { registry = \"https://pypi.org/simple\" }\n",
     );
     dx_testing::write(
         &dir.join("package.json"),
@@ -640,7 +796,7 @@ fn write_workspace_locks(dir: &Path, stale_cargo: bool) {
     );
     dx_testing::write(
         &dir.join("pnpm-lock.yaml"),
-        "importers:\n  .:\n    dependencies:\n      left-pad:\n        specifier: ^1.0.0\n        version: 1.0.0\npackages:\n  left-pad@1.0.0:\n    resolution: {integrity: sha512-x}\n",
+        "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      left-pad:\n        specifier: ^1.0.0\n        version: 1.0.0\npackages:\n  left-pad@1.0.0:\n    resolution: {integrity: sha512-x}\n",
     );
     dx_testing::write(
         &dir.join("go.mod"),

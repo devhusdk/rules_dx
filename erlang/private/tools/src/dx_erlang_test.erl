@@ -100,7 +100,6 @@ run("ct", Root, Flags) ->
 run("eunit", Root, Flags) ->
     Mods = lists:join(",", [io_lib:write_atom(list_to_atom(M)) || M <- values("module", Flags)]),
     Run = ["case eunit:test([", Mods, "],[", value("opts", Flags), "]) of ok -> ok; error -> halt(2) end, "],
-    Out = os:getenv("COVERAGE_OUTPUT_FILE"),
     Expr = case covering(Flags) of
         true ->
             Dirs = lists:join(",", [io_lib:write_string(D) || D <- cover_dirs(Flags)]),
@@ -110,7 +109,7 @@ run("eunit", Root, Flags) ->
                 "]], ",
                 Run,
                 "cover:export(",
-                io_lib:write_string(Out),
+                io_lib:write_string(coverage_file(".coverdata")),
                 "), halt()."
             ];
         false ->
@@ -179,7 +178,7 @@ ct_run(Root, Filter, Logdir, Flags) ->
             Terms = [
                 {incl_app, list_to_atom(App), details},
                 {incl_dirs, cover_dirs(Flags)},
-                {export, filename:join([os:getenv("COVERAGE_OUTPUT_FILE")])}
+                {export, coverage_file(".coverdata")}
             ],
             ok = file:write_file(Spec, [io_lib:format("~tp.~n", [T]) || T <- Terms]),
             ["-cover", Spec];
@@ -194,11 +193,13 @@ ct_run(Root, Filter, Logdir, Flags) ->
         ["-logdir", Logdir] ++ Node ++ Cover ++ values("arg", Flags),
     finish(spawn_tool("ct_run", package_dir(Root, Flags), Args), Flags).
 
+coverage_file(Extension) ->
+    filename:join(os:getenv("COVERAGE_DIR"), "erlang" ++ Extension).
+
 finish(0, Flags) ->
     case covering(Flags) of
         true ->
-            Out = os:getenv("COVERAGE_OUTPUT_FILE"),
-            coverdata_to_lcov:convert(Out, Out),
+            coverdata_to_lcov:convert(coverage_file(".coverdata"), coverage_file(".dat")),
             0;
         false ->
             0

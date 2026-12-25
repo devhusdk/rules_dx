@@ -1,0 +1,83 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library")
+load("@aspect_rules_js//npm:defs.bzl", "npm_link_package", "npm_package")
+load("//core/quality:native_config.bzl", "dx_tool_config")
+load("//javascript:defs.bzl", "javascript_library")
+
+package(
+    default_visibility = ["//core/quality/testdata:__subpackages__"],
+)
+
+exports_files(
+    [
+        "BUILD.bazel",
+        "eslint.config.mjs",
+    ],
+    visibility = [
+        "//:__pkg__",
+        "//core/quality/testdata:__subpackages__",
+    ],
+)
+
+js_library(
+    name = "words",
+    srcs = glob(["words/**"]),
+)
+
+npm_package(
+    name = "words_pkg",
+    srcs = [":words"],
+    package = "acme-words",
+    root_paths = [package_name() + "/words"],
+    version = "1.0.0",
+)
+
+npm_link_package(
+    name = "node_modules/acme-words",
+    src = ":words_pkg",
+)
+
+js_library(
+    name = "plugin",
+    srcs = glob(["plugin/**"]),
+    deps = [":node_modules/acme-words"],
+)
+
+npm_package(
+    name = "plugin_pkg",
+    srcs = [":plugin"],
+    package = "eslint-plugin-acme",
+    root_paths = [package_name() + "/plugin"],
+    version = "1.0.0",
+)
+
+npm_link_package(
+    name = "node_modules/eslint-plugin-acme",
+    src = ":plugin_pkg",
+)
+
+js_library(
+    name = "scoped",
+    srcs = glob(["scoped/**"]),
+)
+
+npm_package(
+    name = "scoped_pkg",
+    srcs = [":scoped"],
+    package = "@acme/eslint-plugin",
+    root_paths = [package_name() + "/scoped"],
+    version = "1.0.0",
+)
+
+dx_tool_config(
+    name = "eslint",
+    src = "eslint.config.mjs",
+    packages = {":node_modules/eslint-plugin-acme": ""},
+    tool = "eslint",
+)
+
+javascript_library(
+    name = "app",
+    srcs = ["app.js"],
+    aspect_hints = [":eslint"],
+    tags = ["corpus"],
+)

@@ -1,0 +1,93 @@
+load("@dx_crates//dx_lockfiles:data.bzl", "all_crate_deps")
+load("//cli:rust.bzl", "rust_library")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_LOCK_TOOLS")
+
+package(default_visibility = VIS_CLI + VIS_LOCK_TOOLS)
+
+rust_library(
+    name = "dx_lockfiles",
+    srcs = [
+        "src/cabal.rs",
+        "src/cabal_fields.rs",
+        "src/cabal_freeze.rs",
+        "src/cargo.rs",
+        "src/composer.rs",
+        "src/cpanfile.rs",
+        "src/cpanfile_snapshot.rs",
+        "src/dub.rs",
+        "src/gemfile.rs",
+        "src/gemfile_lock.rs",
+        "src/hub.rs",
+        "src/julia.rs",
+        "src/lib.rs",
+        "src/opam.rs",
+        "src/package_resolved.rs",
+        "src/paket.rs",
+        "src/perl.rs",
+        "src/pnpm.rs",
+        "src/pubspec_lock.rs",
+        "src/scan.rs",
+        "src/stack.rs",
+        "src/uv.rs",
+        "src/version_range.rs",
+        "src/zon.rs",
+    ],
+    crate_name = "dx_lockfiles",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(normal = True) + [
+        "//cli/ecosystems:dx_ecosystems",
+        "//cli/error:dx_error",
+        "//cli/lock:dx_conflict",
+    ],
+)
+
+rust_test(
+    name = "dx_lockfiles_test",
+    size = "small",
+    crate = ":dx_lockfiles",
+    data = [
+        "//dart/private/deps:pubspec.lock",
+        "//dotnet/private/deps:paket.lock",
+        "//julia/private/tools:Manifest.toml",
+        "//julia/tests/fixtures/julia_app/third_party:Manifest.toml",
+        "//ocaml/tests/fixtures/fuzz:ocaml_fuzz.opam.locked",
+        "//ocaml/tests/fixtures/ocaml_app:ocaml_app.opam.locked",
+        "//python/tests/fixtures/hello:uv.lock",
+        "//ruby/private/deps:Gemfile.lock",
+        "//rust/tests/fixtures/hello:Cargo.lock",
+        "//swift/tests/fixtures/swift_app:Package.resolved",
+    ],
+    env = {
+        "CARGO_LOCKED": "$(rootpath //rust/tests/fixtures/hello:Cargo.lock)",
+        "GEMFILE_LOCK": "$(rootpath //ruby/private/deps:Gemfile.lock)",
+        "JULIA_MANIFEST": "$(rootpath //julia/tests/fixtures/julia_app/third_party:Manifest.toml)",
+        "JULIA_TOOLS_MANIFEST": "$(rootpath //julia/private/tools:Manifest.toml)",
+        "OPAM_LOCKED": "$(rootpath //ocaml/tests/fixtures/ocaml_app:ocaml_app.opam.locked)",
+        "OPAM_LOCKED_FUZZ": "$(rootpath //ocaml/tests/fixtures/fuzz:ocaml_fuzz.opam.locked)",
+        "PACKAGE_RESOLVED": "$(rootpath //swift/tests/fixtures/swift_app:Package.resolved)",
+        "PAKET_LOCK": "$(rootpath //dotnet/private/deps:paket.lock)",
+        "PUB_LOCKED": "$(rootpath //dart/private/deps:pubspec.lock)",
+        "UV_LOCKED": "$(rootpath //python/tests/fixtures/hello:uv.lock)",
+    },
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ),
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+exports_files(
+    ["Cargo.toml"],
+    visibility = ["//visibility:public"],
+)
+
+module_srcs(name = "module_srcs")

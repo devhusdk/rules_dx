@@ -1,9 +1,9 @@
-use crate::{Ctx, Plugin, link};
+use crate::{Ctx, Needs, Plugin, link};
 use dx_error::DxError;
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "typescript",
-    extensions: &["ts", "tsx", "mts", "cts"],
+    needs: Needs::Files(&["ts", "tsx", "mts", "cts"]),
     commands: &[("typescript", "tsdk")],
     outputs: &["lib"],
     write,

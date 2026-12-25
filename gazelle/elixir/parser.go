@@ -56,6 +56,7 @@ func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 func isIdentStart(c byte) bool {
 	return isLower(c) || c == '_' || c >= 0x80
 }
+
 func isIdentChar(c byte) bool {
 	return isUpper(c) || isLower(c) || isDigit(c) || c == '_' || c >= 0x80
 }
@@ -304,8 +305,8 @@ func analyze(content []byte) fileInfo {
 			return strings.TrimPrefix(name, "Elixir.")
 		}
 		head, rest, _ := strings.Cut(name, ".")
-		for i := len(scopes) - 1; i >= 0; i-- {
-			if target, ok := scopes[i][head]; ok {
+		for _, scope := range slices.Backward(scopes) {
+			if target, ok := scope[head]; ok {
 				if rest == "" {
 					return target
 				}
@@ -405,14 +406,15 @@ func analyze(content []byte) fileInfo {
 			if name := expand(t.val); name != "" {
 				refs[name] = true
 			}
+		case tkNone, tkKey, tkAtom, tkString, tkPunct:
 		}
 	}
 	return fileInfo{defs: slices.Sorted(maps.Keys(defs)), refs: slices.Sorted(maps.Keys(refs))}
 }
 
 func lastSegment(name string) string {
-	if i := strings.LastIndexByte(name, '.'); i >= 0 {
-		return name[i+1:]
+	if _, last, ok := strings.CutLast(name, "."); ok {
+		return last
 	}
 	return name
 }

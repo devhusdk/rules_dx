@@ -5,6 +5,7 @@ load("//android/private/packaging:defs.bzl", "android_adb_install", "android_adb
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":defs_tests.bzl", "android_ops_tests", "ndk_level_tests")
 load(":platforms_tests.bzl", "android_platform_tests")
 load(":rotation_tests.bzl", "keystore_properties_test")
@@ -55,6 +56,20 @@ rust_test(
 ndk_level_tests(
     name = "ndk_level_tests",
     size = "small",
+)
+
+path_mapped_actions_test(
+    name = "sdk_system_path_mapping_test",
+    size = "small",
+    mnemonics = [
+        "CreateSystem",
+        "Ijar",
+        "JarToModuleInfo",
+        "SingleJar",
+        "SplitCoreJar",
+    ],
+    target_compatible_with = SDK_COMPATIBLE_WITH,
+    target_under_test = "//android/private/library:sdk_system",
 )
 
 android_platform_tests(

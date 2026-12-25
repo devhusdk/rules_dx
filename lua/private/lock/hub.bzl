@@ -45,4 +45,4 @@ def luarocks_problems(lock):
                 problems.append("package %s module %s has path %r, which does not end in %s.lua" % (name, module, path, module.replace(".", "/")))
     return problems
 
-luarocks = lock_extension(build_file, luarocks_problems)
+luarocks = lock_extension("luarocks", build_file, luarocks_problems)

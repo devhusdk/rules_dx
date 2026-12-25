@@ -1,10 +1,10 @@
+use dx_atomic_fs::path_io::read_to_string_if_exists;
+use dx_audit::exception::{ExceptionProblem, check_expiry};
 use dx_audit::vuln;
-use dx_config::conventions;
 use dx_error::{DxError, Location};
 use dx_update::accept;
 use dx_update::accept::Entry;
-use std::fs;
-use std::io::ErrorKind;
+use std::io;
 use std::path::Path;
 
 const OWNER_NOTE: &str =
@@ -38,8 +38,12 @@ pub(super) struct Acceptance<'input> {
 
 impl Acceptance<'_> {
     fn check(&self) -> Result<(), DxError> {
-        conventions::check_exception(self.reason, self.expires, self.today)
-            .map_err(|problem| DxError::usage(format!("--accept: {problem}")))
+        let checked = if self.reason.trim().is_empty() {
+            Err(ExceptionProblem::MissingField { field: "reason" })
+        } else {
+            check_expiry(self.expires, self.today)
+        };
+        checked.map_err(|problem| DxError::usage(format!("--accept: {problem}")))
     }
 
     fn rest(&self) -> Vec<(&'static str, String)> {
@@ -163,16 +167,9 @@ fn write_entries(
 ) -> Result<(), DxError> {
     let place = || Some(Location::new(rel));
     let path = workspace.join(rel);
-    let text = match fs::read_to_string(&path) {
-        Ok(text) => Some(text),
-        Err(error) if error.kind() == ErrorKind::NotFound => None,
-        Err(error) => {
-            return Err(
-                DxError::from_io(format!("could not read {rel}: {error}"), &error)
-                    .with_location(place()),
-            );
-        }
-    };
+    let text = read_to_string_if_exists(&path)
+        .map_err(io::Error::from)
+        .map_err(|error| DxError::from_io(error.to_string(), &error).with_location(place()))?;
     let noted_header = format!("{OWNER_NOTE}\n{header}");
     let updated = accept::append_entries(text.as_deref(), &noted_header, entries)
         .map_err(|error| error.with_context(rel).with_location(place()))?;
@@ -183,4 +180,28 @@ fn write_entries(
         })?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SECURITY_SCHEMA, write_entries};
+    use dx_error::{ErrorKind, Location};
+    use std::fs;
+
+    #[test]
+    fn an_accept_file_that_cannot_be_read_is_an_error() {
+        let scratch = dx_test_scratch::tempdir("audit-accept-");
+        let path = scratch.path().join("security.toml");
+        fs::create_dir_all(&path).expect("a directory as the accept file");
+        let error = write_entries(scratch.path(), "security.toml", SECURITY_SCHEMA, &[])
+            .expect_err("unreadable");
+        assert_eq!(error.kind(), ErrorKind::Infra);
+        assert_eq!(error.location(), Some(&Location::new("security.toml")));
+        assert!(
+            error
+                .message()
+                .starts_with(&format!("cannot read {}: ", path.display())),
+            "{error}"
+        );
+    }
 }

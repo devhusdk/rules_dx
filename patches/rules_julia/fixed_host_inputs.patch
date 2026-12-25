@@ -1,0 +1,182 @@
+Upstream: held (periareon/rules_julia)
+Why: builds images with the environment of the action, a launcher in `/tmp` and one stack limit. The host's variables, `TMPDIR` and stack limit changed where objects lie in the heap, so one action wrote different images, and a cached one differed from a local one. Images store the real path of the launcher, so `TMPDIR`, which periareon/rules_julia#68 made its parent, is that only on a host where `/tmp` is not writable, and images built there can still differ.
+--- a/julia/private/julia_common.bzl
++++ b/julia/private/julia_common.bzl
+@@ -598,6 +598,18 @@
+     if resource_set:
+         kwargs["resource_set"] = resource_set
+ 
++    env = dicts.add(
++        {
++            "JULIA_NUM_PRECOMPILE_TASKS": "1",
++            "JULIA_NUM_THREADS": "1",
++            "JULIA_PKG_OFFLINE": "true",
++            # On Windows the linker otherwise writes the current time into
++            # every image.
++            "SOURCE_DATE_EPOCH": "0",
++        },
++        env,
++    )
++
+     ctx.actions.run(
+         mnemonic = mnemonic,
+         progress_message = "{} %{{label}}".format(mnemonic),
+@@ -607,17 +619,8 @@
+         tools = depset([driver, ctx.file._rules_julia_common], transitive = [toolchain_info.all_files]),
+         outputs = outputs,
+         toolchain = toolchain,
+-        env = dicts.add(
+-            {
+-                "JULIA_NUM_PRECOMPILE_TASKS": "1",
+-                "JULIA_NUM_THREADS": "1",
+-                "JULIA_PKG_OFFLINE": "true",
+-                # On Windows the linker otherwise writes the current time into
+-                # every image.
+-                "SOURCE_DATE_EPOCH": "0",
+-            },
+-            env,
+-        ),
++        # The host can add variables, so the driver gets the names of these.
++        env = dicts.add(env, {"RULES_JULIA_ENV": " ".join(sorted(env))}),
+         **kwargs
+     )
+ 
+--- a/julia/private/rules_julia_common.jl
++++ b/julia/private/rules_julia_common.jl
+@@ -197,6 +197,11 @@
+ 
+ const ADDR_NO_RANDOMIZE = Culong(0x0040000)
+ const LOCK_EX = Cint(2)
++const RLIMIT_STACK = Cint(3)
++const W_OK = Cint(2)
++const X_OK = Cint(1)
++# The default soft limit of Linux.
++const STACK_BYTES = UInt64(8 << 20)
+ 
+ # Collector flags for the re-run process, on Julia 1.13 and later. They make
+ # every collection depend only on what the process allocated: one collector
+@@ -219,7 +224,14 @@
+ # every build of an action, also in two configurations of one build, and different
+ # for actions with other command lines.
+ launcher_path(key::UInt64) =
+-    joinpath(tempdir(), "rules_julia_" * string(key; base = 16, pad = 16))
++    joinpath(launcher_parent("/tmp"), "rules_julia_" * string(key; base = 16, pad = 16))
++
++# The directory launchers are made in: `fixed`, although the host can name another
++# one in `TMPDIR`, because images store the path and the action key does not have
++# `TMPDIR`. A host where `fixed` is not writable gets its temporary directory, and
++# images that differ from those of other hosts.
++launcher_parent(fixed::String) =
++    ccall(:access, Cint, (Cstring, Cint), fixed, W_OK | X_OK) == 0 ? fixed : tempdir()
+ 
+ # A command line without the configurations that Bazel names in output paths
+ # (`bazel-out/<configuration>/bin`).
+@@ -395,6 +407,21 @@
+ end
+ 
+ """
++    fixed_stack_limit!()
++
++Set the soft stack limit, which child processes inherit, to `STACK_BYTES`.
++"""
++function fixed_stack_limit!()
++    limits = zeros(UInt64, 2)
++    failed = ccall(:getrlimit, Cint, (Cint, Ptr{UInt64}), RLIMIT_STACK, limits) == -1
++    systemerror("getrlimit", failed)
++    limits[1] = STACK_BYTES
++    failed = ccall(:setrlimit, Cint, (Cint, Ptr{UInt64}), RLIMIT_STACK, limits) == -1
++    systemerror("set the stack limit to $STACK_BYTES bytes", failed)
++    return
++end
++
++"""
+     fixed_heap_addresses!()
+ 
+ On Linux, re-run the current process with address space randomization off,
+@@ -409,6 +436,10 @@
+ strings and lie in Bazel's output base, so the run is from `make_launcher`. The
+ home directory is another, which Julia takes from the user's account when `HOME`
+ is not set, so the run gets the one in the launcher.
++The number of environment variables and the stack limit move the heap too. Both
++come from the host as well, so the run gets only the variables the action
++declares, which `RULES_JULIA_ENV` names, and `STACK_BYTES` of stack. Its `TMPDIR`
++is the directory the launcher is in.
+ Child processes, such as the one `Base.require` starts to precompile a
+ package, inherit the address space and the installation. Their working directory
+ is another one in the launcher, which the drivers change to first
+@@ -453,17 +484,21 @@
+     catch err
+         err isa Union{Base.IOError,SystemError} || rethrow()
+         error(
+-            "Julia images are built from a directory in `$(tempdir())` with a fixed " *
+-            "name, and this one cannot be used: $(sprint(showerror, err)). Make the " *
+-            "temporary directory writable, or remove what a killed build of another " *
+-            "user left there.",
++            "Julia images are built from a directory with a fixed name in `/tmp`, or in " *
++            "`TMPDIR` if `/tmp` is not writable, and this one cannot be used: " *
++            "$(sprint(showerror, err)). Make one of the two writable, or remove what a " *
++            "killed build of another user left there.",
+         )
+     end
+     status = try
+         julia = joinpath(launcher, "julia", "bin", "julia")
+         args = number_configurations(argv[2:end], launcher)
+         cmd = Cmd(Cmd([julia; args]); dir = joinpath(launcher, "cwd"))
+-        cmd = addenv(cmd, "HOME" => joinpath(launcher, "home"))
++        env = Dict(String(name) => ENV[name] for name in split(ENV["RULES_JULIA_ENV"]))
++        env["HOME"] = joinpath(launcher, "home")
++        env["TMPDIR"] = dirname(launcher)
++        cmd = setenv(cmd, env; dir = cmd.dir)
++        fixed_stack_limit!()
+         process = run(ignorestatus(cmd))
+         process.termsignal == 0 ? process.exitcode : 128 + process.termsignal
+     finally
+--- a/julia/private/tests/heap/fixed_heap_addresses_test.jl
++++ b/julia/private/tests/heap/fixed_heap_addresses_test.jl
+@@ -20,6 +20,7 @@
+         "RULES_JULIA_COMMON" => COMMON,
+         "HEAP_PROBE_EXIT" => string(exit_code),
+         "JULIA_NUM_THREADS" => "1",
++        "RULES_JULIA_ENV" => "HEAP_PROBE_EXIT JULIA_NUM_THREADS RULES_JULIA_COMMON",
+     )
+     out = IOBuffer()
+     process = run(pipeline(ignorestatus(cmd); stdout = out, stderr = stderr))
+@@ -53,7 +54,7 @@
+                 @test parse(UInt, libjulia) != 0
+                 @test parse(UInt, base) != 0
+                 @test parse(UInt, id) != 0
+-                launchers = joinpath(realpath(tempdir()), "rules_julia_")
++                launchers = joinpath(realpath("/tmp"), "rules_julia_")
+                 @test startswith(bindir, launchers)
+                 @test startswith(cwd, launchers)
+                 @test startswith(image, launchers)
+--- a/julia/private/tests/precompile/precompile_paths_test.jl
++++ b/julia/private/tests/precompile/precompile_paths_test.jl
+@@ -48,6 +48,8 @@
+         "JULIA_NUM_PRECOMPILE_TASKS" => "1",
+         "JULIA_NUM_THREADS" => "1",
+         "JULIA_PKG_OFFLINE" => "true",
++        "RULES_JULIA_ENV" =>
++            "JULIA_DEPOT_PATH JULIA_NUM_PRECOMPILE_TASKS JULIA_NUM_THREADS JULIA_PKG_OFFLINE",
+     )
+     @test success(pipeline(cmd; stdout = stdout, stderr = stderr))
+ 
+--- a/julia/private/tests/sysimage/sysimage_paths_test.jl
++++ b/julia/private/tests/sysimage/sysimage_paths_test.jl
+@@ -47,6 +47,7 @@
+             "JULIA_DEPOT_PATH" => joinpath(root, "home"),
+             "JULIA_IMAGE_THREADS" => "1",
+             "JULIA_PKG_OFFLINE" => "true",
++            "RULES_JULIA_ENV" => "JULIA_DEPOT_PATH JULIA_IMAGE_THREADS JULIA_PKG_OFFLINE",
+         )
+         @test success(pipeline(cmd; stdout = stdout, stderr = stderr))
+ 
+@@ -57,7 +58,7 @@
+             image = read(archive, String)
+             @test !occursin(root, image)
+             @test !occursin(configuration, image)
+-            @test !occursin(joinpath(tempdir(), "rules_julia_"), image)
++            @test !occursin(r"/tmp/rules_julia_[0-9a-f]{16}"a, image)
+             @test occursin("/proc/self/cwd/image.sysimage.a.tree", image)
+         end
+     finally

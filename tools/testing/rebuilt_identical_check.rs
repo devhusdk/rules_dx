@@ -157,7 +157,7 @@ fn check_all(
     if builds.is_empty() && problems.is_empty() {
         return Err("the manifest compares nothing".to_owned());
     }
-    let base = short_base(scratch, 0)?;
+    let base = short_base(scratch)?;
     let workers = manifest["cpus"]
         .as_u64()
         .and_then(|cpus| usize::try_from(cpus).ok())

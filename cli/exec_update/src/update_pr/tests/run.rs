@@ -5,12 +5,12 @@ use crate::test_env::Released;
 use crate::test_env::{Content, HUBS, TestEnv, UNUSABLE_MANIFESTS};
 use crate::update_outdated::tests::DirFetch;
 use crate::update_pr::Advisories;
-use crate::update_pr::pull_request::BaseCheck;
+use crate::update_pr::pull_request::Progress;
 use crate::update_pr::pull_request::apply_updates;
-use crate::update_pr::report::emit;
+use crate::update_pr::report::report_end;
 use crate::update_pr::run;
 use crate::update_pr::tests::fixtures::Fixture;
-use crate::update_pr::tests::fixtures::fixture;
+use crate::update_pr::tests::fixtures::fixture_at;
 use crate::update_pr::tests::fixtures::manifest_of;
 use crate::update_pr::tests::fixtures::publish_main;
 use alloc::collections::BTreeMap;
@@ -35,7 +35,6 @@ use dx_update::pr::plan;
 use std::fs;
 
 fn run_crates_with_open_pr(index: Option<&str>, json: bool) -> (i32, String, String, Fixture) {
-    let fx = fixture("[{\"number\":5,\"headRefName\":\"dx-update/crates\"}]");
     let harness = TestEnv::new("update-pr-run");
     let root = &harness.workspace;
     fs::write(
@@ -59,7 +58,14 @@ fn run_crates_with_open_pr(index: Option<&str>, json: bool) -> (i32, String, Str
     if let Some(index_next) = index {
         fs::write(dir.join("serde"), index_next).expect("index");
     }
-    publish_main(root, &harness.temp.join("origin.git"));
+    let origin = harness.temp.join("origin.git");
+    publish_main(root, &origin);
+    let fx = fixture_at(
+        root.clone(),
+        origin,
+        "[{\"number\":5,\"headRefName\":\"dx-update/crates\"}]",
+        None,
+    );
     let mut words = vec!["update".to_owned(), "--pr".to_owned()];
     if json {
         words.push("--output=json".to_owned());
@@ -126,14 +132,10 @@ fn failed_branches(err: &str) -> Vec<&str> {
 }
 
 fn run_pr_with(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> (i32, String, String) {
-    run_pr_for(&[], files, mirror)
+    run_pr_at(&published(files, mirror), &[])
 }
 
-fn run_pr_for(
-    selectors: &[&str],
-    files: &[(&str, &str)],
-    mirror: &[(&str, &str)],
-) -> (i32, String, String) {
+fn published(files: &[(&str, &str)], mirror: &[(&str, &str)]) -> TestEnv {
     let harness = TestEnv::new("update-pr-all");
     let root = &harness.workspace;
     for name_row in files {
@@ -149,10 +151,20 @@ fn run_pr_for(
         fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
         fs::write(path, text).expect("write");
     }
-    run_pr_in(&harness, selectors)
+    publish(&harness);
+    harness
+}
+
+fn publish(harness: &TestEnv) {
+    publish_main(&harness.workspace, &harness.temp.join("origin.git"));
 }
 
 fn run_pr_in(harness: &TestEnv, selectors: &[&str]) -> (i32, String, String) {
+    publish(harness);
+    run_pr_at(harness, selectors)
+}
+
+fn run_pr_at(harness: &TestEnv, selectors: &[&str]) -> (i32, String, String) {
     run_pr_steps(harness, selectors, &TestEnv::runner(), &test_env::dispatch)
 }
 
@@ -162,9 +174,12 @@ fn run_pr_steps(
     runner: &dyn Runner,
     dispatch: &dyn Fn(&Invocation, Env<'_>) -> i32,
 ) -> (i32, String, String) {
-    let fx = fixture("[]");
-    let root = &harness.workspace;
-    publish_main(root, &harness.temp.join("origin.git"));
+    let fx = fixture_at(
+        harness.workspace.clone(),
+        harness.temp.join("origin.git"),
+        "[]",
+        None,
+    );
     let words: Vec<String> = ["update", "--pr"]
         .iter()
         .chain(selectors)
@@ -194,12 +209,13 @@ fn an_archive_dx_cannot_follow_is_named_in_text_and_json() {
             r#"{"archives": {"lib": {"urls": ["https://example.com/lib-1.0.0.zip"], "version": "1.0.0"}}}"#,
         ),
     ];
-    let (code, out, err) = run_pr_for(&["pins"], &files, &[]);
+    let harness = published(&files, &[]);
+    let (code, out, err) = run_pr_at(&harness, &["pins"]);
     assert_eq!(code, 0i32, "{out}{err}");
     let line = format!("{package}: unknown (none of its urls is on GitHub)\n");
     assert!(out.contains(&line), "{out}");
 
-    let (json_code, json, json_err) = run_pr_for(&["pins", "--output=json"], &files, &[]);
+    let (json_code, json, json_err) = run_pr_at(&harness, &["pins", "--output=json"]);
     assert_eq!(json_code, 0i32, "{json}{json_err}");
     let named = json
         .lines()
@@ -250,19 +266,17 @@ fn a_failed_check_exits_1_unless_dx_itself_could_not_run_it() {
         ("a host failure in dx", 0, dx_error::EXIT_INFRA),
         ("a passing check", 0, 0),
     ];
-    for (name, bazel, expected) in checks {
-        let harness = TestEnv::new("update-pr-check");
-        let root = &harness.workspace;
-        dx_test_scratch::write_file(
-            root,
+    let harness = published(
+        &[(
             "MODULE.bazel",
             "bazel_dep(name = \"rules_x\", version = \"1.0.0\")\n",
-        );
-        dx_test_scratch::write_file(
-            &harness.temp,
-            "registry/bcr.bazel.build/modules/rules_x/metadata.json",
+        )],
+        &[(
+            "bcr.bazel.build/modules/rules_x/metadata.json",
             "{\"versions\":[\"1.0.0\",\"1.1.0\"]}",
-        );
+        )],
+    );
+    for (name, bazel, expected) in checks {
         let (code, out, err) = run_pr_steps(
             &harness,
             &["bazel:rules_x"],
@@ -352,15 +366,15 @@ fn run_opens_module_pull_requests_only_for_named_modules() {
         ),
         (&["bazel"], &["dx-update/bazel"]),
     ];
+    let harness = published(
+        &[("MODULE.bazel", module)],
+        &[
+            ("bcr.bazel.build/modules/rules_x/metadata.json", metadata),
+            ("bcr.bazel.build/modules/rules_y/metadata.json", metadata),
+        ],
+    );
     for (selectors, expected) in branches {
-        let (_, out, err) = run_pr_for(
-            selectors,
-            &[("MODULE.bazel", module)],
-            &[
-                ("bcr.bazel.build/modules/rules_x/metadata.json", metadata),
-                ("bcr.bazel.build/modules/rules_y/metadata.json", metadata),
-            ],
-        );
+        let (_, out, err) = run_pr_at(&harness, selectors);
         assert_eq!(failed_branches(&err), expected, "{selectors:?} {out}{err}");
     }
 }
@@ -407,7 +421,7 @@ fn a_module_bump_refreshes_its_lock_and_the_generated_files_before_the_check() {
             &groups[0],
             &PatchDrops::default(),
             &mut step,
-            (&mut BaseCheck::default(), &mut Vec::new()),
+            &mut Progress::new(&|_| {}),
         );
         assert_eq!(applied, Ok(groups[0].clone()));
         seen
@@ -493,7 +507,7 @@ fn a_patched_module_drops_its_released_patches_before_the_other_steps() {
         &groups[0],
         &drops,
         &mut step,
-        (&mut BaseCheck::default(), &mut Vec::new()),
+        &mut Progress::new(&|_| {}),
     );
     assert_eq!(applied, Ok(groups[0].clone()));
     assert_eq!(seen, ["update bazel:m 1.1.0 --apply", "check"]);
@@ -555,7 +569,9 @@ fn an_update_that_fixes_an_advisory_is_urgent() {
 
 #[test]
 fn nothing_outdated_prints_one_line() {
-    let mut out = Vec::new();
-    emit(&mut out, &[], false, 0).expect("emit");
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let exit = report_end(&mut out, &mut err, &[], &Findings::default(), false);
+    assert_eq!(exit, 0i32);
     assert_eq!(String::from_utf8_lossy(&out), "nothing is outdated\n");
+    assert_eq!(String::from_utf8_lossy(&err), "");
 }

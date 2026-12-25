@@ -4,6 +4,7 @@ pub mod identity;
 extern crate alloc;
 
 mod edits;
+mod ignored;
 mod includes;
 mod locks;
 mod maven;
@@ -22,11 +23,13 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
+pub use ignored::{IgnoredDirs, REPO_BAZEL, with_ignored_dirs};
 pub use includes::{
     LoadError, include_rel, label_path, load_with_includes, load_with_includes_labeled,
 };
 use parse::parse_starlark;
 pub use parse::{load_labels, loaded_calls};
+pub use text::{local_rules_dx, starlark_string};
 pub use types::{
     AnsibleCollections, Arg, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock,
     FpmLock, GoModFile, HaskellPackages, JuliaManifest, LuaRocksLock, MavenInstall, MixLock,
@@ -107,17 +110,46 @@ fn rules_dx_repo_with<E>(
     read_include: &dyn Fn(&str) -> Result<String, E>,
 ) -> Result<String, E> {
     let root = ModuleFile::parse(module_text).ok();
-    let repo = match root.as_ref().and_then(repo_in_file) {
-        Some(repo) => Some(repo.to_owned()),
-        None => match load_with_includes(module_text, read_include) {
-            Ok(files) => files.iter().find_map(repo_in_file).map(str::to_owned),
-            Err(LoadError::Parse(_)) => None,
-            Err(LoadError::Read(error)) => return Err(error),
-        },
-    };
-    Ok(repo
+    if root
+        .as_ref()
+        .is_some_and(|file| repo_in_file(file).is_some())
+    {
+        return Ok(rules_dx_repo_in(root.as_ref()));
+    }
+    match load_with_includes(module_text, read_include) {
+        Ok(files) => Ok(rules_dx_repo_in(&files)),
+        Err(LoadError::Parse(_)) => Ok(RULES_DX.to_owned()),
+        Err(LoadError::Read(error)) => Err(error),
+    }
+}
+
+#[inline]
+pub fn rules_dx_repo_in<'file>(files: impl IntoIterator<Item = &'file ModuleFile>) -> String {
+    files
+        .into_iter()
+        .find_map(repo_in_file)
         .filter(|name| valid_repo_name(name))
-        .unwrap_or_else(|| RULES_DX.to_owned()))
+        .unwrap_or(RULES_DX)
+        .to_owned()
+}
+
+#[must_use]
+#[inline]
+pub fn rules_dx_labels(files: &[(Option<String>, ModuleFile)], label: &str) -> Vec<String> {
+    let repo = files
+        .iter()
+        .find_map(|entry| repo_in_file(&entry.1))
+        .unwrap_or(RULES_DX);
+    let mut labels = vec![format!("@{repo}{label}")];
+    if files.iter().any(|entry| {
+        entry
+            .1
+            .calls_named("module")
+            .any(|call| call.str("name") == Some(RULES_DX))
+    }) {
+        labels.push(label.to_owned());
+    }
+    labels
 }
 
 fn repo_in_file(file: &ModuleFile) -> Option<&str> {

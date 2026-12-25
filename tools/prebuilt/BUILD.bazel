@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
@@ -52,6 +53,36 @@ rust_binary(
     ],
 )
 
+write_file(
+    name = "few_assets_registry",
+    testonly = True,
+    out = "few_assets_registry.txt",
+    content = [
+        "deadnix linux_x86_64 dx-deadnix-linux-x86_64",
+        "deadnix macos_arm64 dx-deadnix-macos-arm64",
+        "maven_resolver any dx-maven-resolver-any.jar",
+        "",
+    ],
+)
+
+rust_binary(
+    name = "release_of_few_assets",
+    testonly = True,
+    srcs = [
+        "release.rs",
+        "release_tests.rs",
+    ],
+    compile_data = [":few_assets_registry"],
+    crate_name = "release_of_few_assets",
+    crate_root = "release.rs",
+    rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath :few_assets_registry)"},
+    deps = [
+        "//cli/digest:dx_digest",
+        "//cli/process_core:dx_process_core",
+        "@dx_crates//serde_json",
+    ],
+)
+
 rust_test(
     name = "release_test",
     size = "small",
@@ -69,10 +100,14 @@ rust_test(
     crate_name = "release_cli_test",
     crate_root = "release_cli_test.rs",
     data = [
+        ":few_assets_registry",
         ":release",
+        ":release_of_few_assets",
         "//cli/prebuilt:prebuilt_registry",
     ],
     env = {
+        "DX_FEW_ASSETS_REGISTRY": "$(rootpath :few_assets_registry)",
+        "DX_FEW_ASSETS_RELEASE": "$(rootpath :release_of_few_assets)",
         "DX_PREBUILT_REGISTRY": "$(rootpath //cli/prebuilt:prebuilt_registry)",
         "DX_PREBUILT_RELEASE": "$(rootpath :release)",
     },

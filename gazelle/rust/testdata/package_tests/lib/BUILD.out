@@ -1,0 +1,10 @@
+load("@rules_dx//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "helpers",
+    srcs = [
+        "helpers.rs",
+        "inner_test.rs",
+    ],
+    crate_root = "helpers.rs",
+)

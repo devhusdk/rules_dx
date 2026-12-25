@@ -74,7 +74,6 @@ macro_rules! runner_tail {
 }
 
 pub mod bazel_place;
-pub mod bazel_sh;
 pub mod rc;
 pub mod remote_cache;
 pub mod root_lock;
@@ -223,8 +222,7 @@ impl BazelHead {
     #[must_use]
     #[inline]
     pub fn argv(&self, verb: &str) -> Vec<String> {
-        let mut argv = current().command_head(&self.startup, verb, &self.options);
-        argv.extend(self.options.iter().cloned());
+        let mut argv = current().verb_argv(&self.startup, verb, &self.options);
         if takes_shared_settings(verb) {
             argv.extend(self.settings.iter().cloned());
         }
@@ -629,19 +627,6 @@ pub fn bazel_run_dir(value: Option<&OsStr>, cwd: &Path) -> PathBuf {
 
 #[must_use]
 #[inline]
-pub fn output_base_of_execroot(execroot: &Path) -> Option<PathBuf> {
-    if !execroot.is_absolute() {
-        return None;
-    }
-    let parent = execroot.parent()?;
-    if parent.file_name()? != "execroot" {
-        return None;
-    }
-    parent.parent().map(Path::to_path_buf)
-}
-
-#[must_use]
-#[inline]
 pub fn workspace_start(cwd: &Path) -> PathBuf {
     bazel_run_dir(env::var_os("BUILD_WORKSPACE_DIRECTORY").as_deref(), cwd)
 }
@@ -757,7 +742,7 @@ impl SettinglessVerb {
 #[must_use]
 #[inline]
 pub fn settingless_argv(verb: SettinglessVerb, startup_options: &[String]) -> Vec<String> {
-    current().command_head(startup_options, verb.name(), &[])
+    current().verb_argv(startup_options, verb.name(), &[])
 }
 
 #[cfg(test)]
@@ -1127,14 +1112,7 @@ pub fn build_workflow_argv_with(
     let canonical = check_protected(user_options, protected)?;
     let mut argv = policy
         .rc
-        .command_head(startup_options, bazel_command, &canonical);
-    argv.reserve(
-        required_options
-            .len()
-            .saturating_add(canonical.len())
-            .saturating_add(labels.len()),
-    );
-    argv.extend(canonical);
+        .verb_argv(startup_options, bazel_command, &canonical);
     argv.extend(required_options.iter().cloned());
     if labels.iter().any(|label| label.starts_with('-')) {
         argv.push("--".to_owned());

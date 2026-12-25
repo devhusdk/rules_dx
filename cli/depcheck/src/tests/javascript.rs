@@ -92,7 +92,7 @@ fn js_manifest_rejects_malformed_values() {
 
 #[test]
 fn pnpm_aliases_resolve_to_the_target_package() {
-    let lock = "importers:\n  .:\n    dependencies:\n      mine:\n        specifier: npm:real@^1.0.0\n        version: real@1.4.0\npackages:\n  real@1.4.0: {}\n";
+    let lock = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      mine:\n        specifier: npm:real@^1.0.0\n        version: real@1.4.0\npackages:\n  real@1.4.0: {}\n";
     assert_eq!(
         pnpm_check(r#"{"dependencies":{"mine":"npm:real@^1.0.0"}}"#, lock).0,
         0
@@ -118,7 +118,7 @@ fn pnpm_check(manifest: &str, lock: &str) -> (i32, String, String) {
 
 #[test]
 fn pnpm_handles_flow_multiline_scoped_and_peer_suffixes() {
-    let lock = "importers:\n  .:\n    dependencies:\n      '@scope/Name': {specifier: ^1.0.0, version: 1.2.3(react@18.2.0)}\n      react:\n        specifier: ^18.0.0\n        version: 18.2.0\n    devDependencies:\n      dev:\n        specifier: \"1\"\n        version: >-\n          1.0.0\npackages:\n  '@scope/name@1.2.3(react@18.2.0)': {}\n  react@18.2.0: {}\n  dev@1.0.0: {}\n";
+    let lock = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      '@scope/Name': {specifier: ^1.0.0, version: 1.2.3(react@18.2.0)}\n      react:\n        specifier: ^18.0.0\n        version: 18.2.0\n    devDependencies:\n      dev:\n        specifier: \"1\"\n        version: >-\n          1.0.0\npackages:\n  '@scope/name@1.2.3(react@18.2.0)': {}\n  react@18.2.0: {}\n  dev@1.0.0: {}\n";
     let manifest = r#"{"dependencies":{"@scope/name":"^1.0.0","react":"^18.0.0"},"devDependencies":{"dev":"1"}}"#;
     let (code, _, err) = pnpm_check(manifest, lock);
     assert_eq!(code, 0, "{err}");
@@ -139,16 +139,44 @@ fn pnpm_importer_resolution_beats_package_order() {
 
 #[test]
 fn pnpm_local_protocols_must_match() {
-    let lock = "importers:\n  .:\n    dependencies:\n      lib:\n        specifier: workspace:*\n        version: link:../lib\n";
+    let lock = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      lib:\n        specifier: workspace:*\n        version: link:../lib\n";
     assert_eq!(
         pnpm_check(r#"{"dependencies":{"lib":"workspace:*"}}"#, lock).0,
         0
     );
-    let registry = "importers:\n  .:\n    dependencies:\n      lib:\n        specifier: workspace:*\n        version: 1.0.0\npackages:\n  lib@1.0.0: {}\n";
+    let registry = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      lib:\n        specifier: workspace:*\n        version: 1.0.0\npackages:\n  lib@1.0.0: {}\n";
     assert_eq!(
         pnpm_check(r#"{"dependencies":{"lib":"workspace:*"}}"#, registry).0,
         1
     );
+}
+
+#[test]
+fn pnpm_lock_documents_are_read_together() {
+    let tools = "---\nlockfileVersion: '9.0'\nimporters:\n  .:\n    packageManagerDependencies:\n      pnpm: {specifier: 11.0.0, version: 11.0.0}\npackages:\n  pnpm@11.0.0: {}\n---\n";
+    let project = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      foo: {specifier: ^1.0.0, version: 1.0.0}\npackages:\n  foo@1.0.0: {}\n";
+    let manifest = r#"{"dependencies":{"foo":"^1.0.0"}}"#;
+    let (code, _, err) = pnpm_check(manifest, &format!("{tools}{project}"));
+    assert_eq!(code, 0, "{err}");
+    let (stale_code, _, stale) = pnpm_check(
+        r#"{"dependencies":{"foo":"^2.0.0"}}"#,
+        &format!("{tools}{project}"),
+    );
+    assert_eq!(stale_code, 1);
+    assert!(stale.contains("stale lock entry for 'foo'"), "{stale}");
+}
+
+#[test]
+fn pnpm_lock_of_another_format_version_is_refused() {
+    let entries = "importers:\n  .:\n    dependencies:\n      foo: {specifier: ^1.0.0, version: 1.0.0}\npackages:\n  foo@1.0.0: {}\n";
+    for version in ["", "lockfileVersion: '6.0'\n", "lockfileVersion: 5.4\n"] {
+        let (code, _, err) = pnpm_check(
+            r#"{"dependencies":{"foo":"^1.0.0"}}"#,
+            &format!("{version}{entries}"),
+        );
+        assert_eq!(code, 1, "{version}");
+        assert!(err.contains("lockfileVersion 9.0"), "{version}: {err}");
+    }
 }
 
 #[test]
@@ -157,7 +185,7 @@ fn pnpm_lock_lists_every_version() {
     let lock = dir.path().join("pnpm-lock.yaml");
     dx_testing::write(
         &lock,
-        "packages:\n  foo@1.0.0: {}\n  foo@2.0.0: {}\n  '/@s/n@1.0.0(x@1)': {}\nsnapshots:\n  foo@2.0.0(y@1): {}\n",
+        "lockfileVersion: '9.0'\npackages:\n  foo@1.0.0: {}\n  foo@2.0.0: {}\n  '@s/n@1.0.0(x@1)': {}\nsnapshots:\n  foo@2.0.0(y@1): {}\n",
     );
     let parsed = parse_pnpm_lock(&lock).expect("parse");
     assert!(parsed.has_package("foo", "1.0.0"));
@@ -171,15 +199,15 @@ fn pnpm_malformed_and_unsupported_locks_are_errors() {
     let manifest = r#"{"dependencies":{"foo":"^1.0.0"}}"#;
     for lock in [
         "- not\n- a mapping\n",
-        "importers: [1]\n",
-        "importers:\n  .: 3\n",
-        "importers:\n  .:\n    dependencies:\n      foo: 1.0.0\n",
-        "importers:\n  .:\n    dependencies:\n      foo:\n        specifier: ^1.0.0\n",
-        "importers:\n  .:\n    dependencies:\n      foo: {specifier: ^1.0.0, version: 1.0.0}\n    devDependencies:\n      foo: {specifier: ^1.0.0, version: 1.1.0}\n",
-        "importers:\n  .: {}\n  ./: {}\n",
-        "importers:\n  .:\n    dependencies:\n      foo: {specifier: ^1.0.0, version: 1.0.0}\npackages:\n  nokey: {}\n",
-        "importers:\n  other: {}\n",
-        "importers: {",
+        "lockfileVersion: '9.0'\nimporters: [1]\n",
+        "lockfileVersion: '9.0'\nimporters:\n  .: 3\n",
+        "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      foo: 1.0.0\n",
+        "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      foo:\n        specifier: ^1.0.0\n",
+        "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      foo: {specifier: ^1.0.0, version: 1.0.0}\n    devDependencies:\n      foo: {specifier: ^1.0.0, version: 1.1.0}\n",
+        "lockfileVersion: '9.0'\nimporters:\n  .: {}\n  ./: {}\n",
+        "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      foo: {specifier: ^1.0.0, version: 1.0.0}\npackages:\n  nokey: {}\n",
+        "lockfileVersion: '9.0'\nimporters:\n  other: {}\n",
+        "lockfileVersion: '9.0'\nimporters: {",
         "",
     ] {
         let (code, _, err) = pnpm_check(manifest, lock);
@@ -187,14 +215,14 @@ fn pnpm_malformed_and_unsupported_locks_are_errors() {
     }
     let (code, _, err) = pnpm_check(
         r#"{"dependencies":{"foo":"catalog:"}}"#,
-        "importers:\n  .:\n    dependencies:\n      foo: {specifier: 'catalog:', version: 1.0.0}\npackages:\n  foo@1.0.0: {}\n",
+        "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      foo: {specifier: 'catalog:', version: 1.0.0}\npackages:\n  foo@1.0.0: {}\n",
     );
     assert_eq!(code, 1, "{err}");
 }
 
 #[test]
 fn pnpm_missing_entry_and_missing_package_fail() {
-    let lock = "importers:\n  .:\n    dependencies:\n      foo:\n        specifier: ^1.0.0\n        version: 1.0.0\npackages:\n  foo@2.0.0: {}\n";
+    let lock = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      foo:\n        specifier: ^1.0.0\n        version: 1.0.0\npackages:\n  foo@2.0.0: {}\n";
     let (code, _, err) = pnpm_check(r#"{"dependencies":{"foo":"^1.0.0"}}"#, lock);
     assert_eq!(code, 1);
     assert!(err.contains("missing package entry for 'foo'"), "{err}");
@@ -209,7 +237,7 @@ fn pnpm_missing_entry_and_missing_package_fail() {
 #[test]
 fn pnpm_selects_the_workspace_subdirectory_importer() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let lock = "importers:\n  .:\n    dependencies:\n      foo: {specifier: ^2.0.0, version: 2.0.0}\n  packages/app:\n    dependencies:\n      foo: {specifier: ^1.0.0, version: 1.0.0}\npackages:\n  foo@1.0.0: {}\n  foo@2.0.0: {}\n";
+    let lock = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      foo: {specifier: ^2.0.0, version: 2.0.0}\n  packages/app:\n    dependencies:\n      foo: {specifier: ^1.0.0, version: 1.0.0}\npackages:\n  foo@1.0.0: {}\n  foo@2.0.0: {}\n";
     dx_testing::write(&dir.path().join("pnpm-lock.yaml"), lock);
     dx_testing::write(
         &dir.path().join("package.json"),
@@ -249,7 +277,7 @@ fn pnpm_selects_the_workspace_subdirectory_importer() {
 
 #[test]
 fn pnpm_single_project_lock_without_importers_maps_to_root() {
-    let lock = "dependencies:\n  foo:\n    specifier: ^1.0.0\n    version: 1.0.0\npackages:\n  foo@1.0.0: {}\n";
+    let lock = "lockfileVersion: '9.0'\ndependencies:\n  foo:\n    specifier: ^1.0.0\n    version: 1.0.0\npackages:\n  foo@1.0.0: {}\n";
     assert_eq!(
         pnpm_check(r#"{"dependencies":{"foo":"^1.0.0"}}"#, lock).0,
         0
@@ -258,7 +286,7 @@ fn pnpm_single_project_lock_without_importers_maps_to_root() {
 
 #[test]
 fn pnpm_specifier_drift_is_stale() {
-    let lock = "importers:\n  .:\n    dependencies:\n      foo:\n        specifier: ^1.0.0\n        version: 1.5.0\npackages:\n  foo@1.5.0: {}\n";
+    let lock = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      foo:\n        specifier: ^1.0.0\n        version: 1.5.0\npackages:\n  foo@1.5.0: {}\n";
     let (code, _, err) = pnpm_check(r#"{"dependencies":{"foo":"^1.2.0"}}"#, lock);
     assert_eq!(code, 1, "{err}");
     assert!(err.contains("importer specifier"), "{err}");

@@ -1,11 +1,9 @@
-# gazelle:ignore
-
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/testing:module_srcs.bzl", "UNSHIPPED_PACKAGES", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -18,6 +16,12 @@ exports_files(
         "//:__pkg__",
         "//visibility:private",
     ],
+)
+
+write_file(
+    name = "unshipped_packages",
+    out = "unshipped_packages.json",
+    content = [json.encode(UNSHIPPED_PACKAGES)],
 )
 
 go_library(
@@ -34,9 +38,11 @@ go_library(
         "lang_resolve.go",
         "layout.go",
         "naming.go",
+        "package_tests.go",
         "parser.go",
         "tsnode.go",
     ],
+    embedsrcs = ["unshipped_packages.json"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/rust",
     visibility = [
         "//gazelle/dispatch:__pkg__",
@@ -50,7 +56,6 @@ go_library(
         "@com_github_pelletier_go_toml_v2//:go-toml",
         "@gazelle//config",
         "@gazelle//language",
-        "@gazelle//merger",
         "@gazelle//repo",
         "@gazelle//resolve",
         "@gazelle//rule",
@@ -72,6 +77,7 @@ language_generation_test(name = "generation_test")
 
 rust_test(
     name = "harness_test",
+    size = "small",
     testonly = True,
     srcs = ["harness_test.rs"],
     crate_name = "harness_test",
@@ -94,12 +100,14 @@ go_test(
     size = "small",
     srcs = [
         "cargo_test.go",
+        "corpus_symlink_test.go",
         "lang_resolve_test.go",
         "lang_scopes_test.go",
         "lang_test.go",
         "layout_test.go",
         "links_test.go",
         "naming_test.go",
+        "package_tests_test.go",
         "parser_test.go",
     ],
     data = ["//core/modules:versions.bzl"],
@@ -107,22 +115,17 @@ go_test(
     deps = [
         "//gazelle/common/fixture",
         "//gazelle/common/linktest",
+        "@gazelle//merger",
     ],
-)
-
-go_test(
-    name = "rust_symlink_test",
-    size = "small",
-    srcs = ["corpus_symlink_test.go"],
-    embed = [":rust"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
-    deps = ["//gazelle/common/fixture"],
 )
 
 real_source_target(
     name = "corpus_sources",
     markdown_srcs = glob(["testdata/**/*.md"]),
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "testdata/package_tests/checks/defs.bzl",
+    ],
     tags = ["corpus"],
     toml_srcs = glob(["**/*.toml"]),
     visibility = ["//tools/ci:__pkg__"],

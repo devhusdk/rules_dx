@@ -1,6 +1,7 @@
 load("@dx_crates//dx_ide:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//cli:rust.bzl", "rust_library")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -11,6 +12,7 @@ rust_library(
     srcs = [
         "src/cc.rs",
         "src/dotnet.rs",
+        "src/eslint.rs",
         "src/go.rs",
         "src/jdk.rs",
         "src/lib.rs",
@@ -25,9 +27,9 @@ rust_library(
         "//cc/private/tools/context:cc_context",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
-        "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/families:dx_families",
+        "//cli/lockfiles:dx_lockfiles",
         "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
@@ -45,14 +47,36 @@ rust_test(
         "//cc/private/tools/context:cc_context",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
-        "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/families:dx_families",
+        "//cli/lockfiles:dx_lockfiles",
         "//cli/os_sys:dx_os_sys",
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/tree_digest:dx_tree_digest",
+    ],
+)
+
+rust_test(
+    name = "python_packages_test",
+    size = "small",
+    srcs = ["tests/python_packages_test.rs"],
+    crate_name = "python_packages_test",
+    crate_root = "tests/python_packages_test.rs",
+    data = [
+        "//python/private/ide:python_tool",
+        "@dx_pypi_fixtures//:install_dirs",
+    ],
+    env = {
+        "DX_INSTALL_DIRS": "$(rootpaths @dx_pypi_fixtures//:install_dirs)",
+        "DX_PYTHON": "$(rootpath //python/private/ide:python_tool)",
+    },
+    deps = [
+        ":dx_ide",
+        "//cli/error:dx_error",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
     ],
 )
 

@@ -90,8 +90,14 @@ mod tests {
         let (mut applied, mut notes) = (Applied::default(), Vec::new());
         let mut files = plan(root);
         files.retain(|file| !matches!(file.kind, Kind::Scaffold(_)));
-        let result =
-            init_files::apply(root, prefix, &files, Mode::Create, &mut applied, &mut notes);
+        let result = init_files::apply(
+            root,
+            prefix,
+            &files,
+            Mode::Create(&dx_adopt::UserPatches::default()),
+            &mut applied,
+            &mut notes,
+        );
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let exit = super::report(&inv, &applied, &notes, result, code, &mut out, &mut err);
         (
@@ -192,7 +198,7 @@ mod tests {
         assert_eq!(code, 0i32);
         assert_eq!(
             out,
-            "wrote demo/.bazelrc\nwrote demo/.gitignore\nwrote demo/.claude/settings.json\nwrote demo/.codex/hooks.json\nwrote demo/.gemini/settings.json\nwrote demo/.github/hooks/dx.json\nwrote demo/AGENTS.md\nwrote demo/CLAUDE.md\nwrote demo/.github/copilot-instructions.md\nwrote demo/.cache/dx/config/lychee/base.toml\nwrote demo/.cache/dx/config/typos/base.toml\nwrote demo/.dx/bazelrc\n"
+            "wrote demo/.bazelrc\nwrote demo/.gitignore\nwrote demo/.claude/settings.json\nwrote demo/.codex/hooks.json\nwrote demo/.gemini/settings.json\nwrote demo/.github/hooks/dx.json\nwrote demo/AGENTS.md\nwrote demo/CLAUDE.md\nwrote demo/.github/copilot-instructions.md\nwrote demo/biome.json\nwrote demo/.cache/dx/config/biome/base.json\nwrote demo/.cache/dx/config/biome/root.json\nwrote demo/.cache/dx/config/lychee/base.toml\nwrote demo/.cache/dx/config/typos/base.toml\nwrote demo/.dx/.gitattributes\nwrote demo/.dx/bazelrc\n"
         );
         fs::write(root.join(".claude/settings.json"), "{\"hooks\": {}}\n").expect("seed");
         let (rerun_code, rerun_out, rerun_err) =
@@ -302,6 +308,7 @@ mod tests {
         fs::write(root.join("AGENTS.md"), "# Mine\n").expect("agents");
         fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("claude");
         let lacks = setup::workspace_missing(root)
+            .0
             .into_iter()
             .find(|entry| entry.0 == setup::SETTINGS)
             .map(|entry| entry.1.join("; "))

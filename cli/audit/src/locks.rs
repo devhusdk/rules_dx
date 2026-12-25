@@ -19,17 +19,11 @@ mod locks_dub;
 #[path = "locks_dx.rs"]
 mod locks_dx;
 
-#[path = "locks_hex.rs"]
-mod locks_hex;
-
 #[path = "locks_julia.rs"]
 mod locks_julia;
 
 #[path = "locks_licenses.rs"]
 mod locks_licenses;
-
-#[path = "locks_luarocks.rs"]
-mod locks_luarocks;
 
 #[path = "locks_npm.rs"]
 mod locks_npm;
@@ -71,10 +65,8 @@ pub use locks_composer::*;
 pub use locks_cpan::*;
 pub use locks_dub::*;
 pub use locks_dx::*;
-pub use locks_hex::*;
 pub use locks_julia::*;
 pub use locks_licenses::*;
-pub use locks_luarocks::*;
 pub use locks_npm::*;
 pub use locks_opam::*;
 pub use locks_paket::*;
@@ -86,10 +78,6 @@ pub use locks_uv::*;
 
 #[cfg(test)]
 pub(crate) use locks_npm::package_lock_name;
-#[cfg(test)]
-pub(crate) use locks_paket::split_paket_line;
-#[cfg(test)]
-pub(crate) use locks_pnpm::{split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback};
 
 #[inline]
 pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
@@ -146,34 +134,6 @@ pub fn parse_maven_install(input: &str) -> Result<Vec<LockedPackage>, DxError> {
     Ok(out)
 }
 
-#[inline]
-pub fn parse_psgallery_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = strip_bom(input);
-    let value: serde_json::Value = serde_json::from_str(text)
-        .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
-    let packages = value
-        .get("packages")
-        .and_then(|json| json.as_array())
-        .ok_or_else(|| DxError::failure("invalid lock: missing packages"))?;
-    let mut out = Vec::new();
-    for package in packages {
-        let field = |key: &str| {
-            package
-                .get(key)
-                .and_then(|json| json.as_str())
-                .unwrap_or("")
-                .trim()
-        };
-        let (name, version) = (field("name"), field("version"));
-        if name.is_empty() || version.is_empty() {
-            return Err(DxError::failure("invalid lock: package without a version"));
-        }
-        out.push(LockedPackage::new("powershell", name, version));
-    }
-    sort_unique(&mut out);
-    Ok(out)
-}
-
 pub(crate) fn strip_bom(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
 }
@@ -190,38 +150,17 @@ pub(crate) fn conflict_free(input: &str) -> Result<&str, DxError> {
         })
 }
 
-pub(crate) fn sort_unique(out: &mut Vec<LockedPackage>) {
-    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
-    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
-}
-
-pub(crate) fn indent_of(line: &str) -> usize {
-    line.len().saturating_sub(line.trim_start().len())
-}
-
-pub(crate) fn split_paren_spec(line: &str) -> Option<(&str, &str)> {
-    for (open, _) in line.rmatch_indices('(') {
-        let Some((name_part, tail)) = line.split_at_checked(open) else {
-            continue;
-        };
-        let Some(rest) = tail.strip_prefix('(') else {
-            continue;
-        };
-        let Some(close) = rest.find(['(', ')']) else {
-            continue;
-        };
-        let Some((version_part, after)) = rest.split_at_checked(close) else {
-            continue;
-        };
-        if close == 0 || !after.starts_with(')') {
-            continue;
-        }
-        let name = name_part.trim();
-        let version = version_part.trim();
-        if name.is_empty() || version.is_empty() {
-            return None;
-        }
-        return Some((name, version));
+#[inline]
+pub fn sort_unique(out: &mut Vec<LockedPackage>) {
+    fn identity(package: &LockedPackage) -> (&str, &str, bool, bool, Option<&str>) {
+        (
+            &package.name,
+            &package.version,
+            package.is_git,
+            package.is_private,
+            package.platform.as_deref(),
+        )
     }
-    None
+    out.sort_by(|left, right| identity(left).cmp(&identity(right)));
+    out.dedup_by(|later, earlier| identity(later) == identity(earlier));
 }

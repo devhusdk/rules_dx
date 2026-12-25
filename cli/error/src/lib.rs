@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn with_context_prefixes_the_message_and_keeps_the_rest() {
-        let place = Location::new("dx.toml").with_line(Some(3));
+        let place = Location::new("security.toml").with_line(Some(3));
         let error = DxError::infra("disk full")
             .with_location(Some(place.clone()))
             .with_context("failed to write");
@@ -228,7 +228,7 @@ mod tests {
 
     #[test]
     fn reworded_changes_only_the_message() {
-        let place = Location::new("dx.toml").with_line(Some(3));
+        let place = Location::new("security.toml").with_line(Some(3));
         let error = DxError::infra("disk full").with_location(Some(place.clone()));
         assert_eq!(
             error.reworded("no space"),

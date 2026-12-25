@@ -1,3 +1,5 @@
+use core::cell::RefCell;
+use std::fmt;
 use std::io;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -5,12 +7,14 @@ use std::path::{Path, PathBuf};
 use dx_adopt::SourceTree;
 use dx_error::DxError;
 use dx_output::{NoticeEvent, OutputMode, notice_event};
-use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_plan::resolve::{QueryResult, QueryRunner, quote_set};
+
+pub use dx_ide::Failed;
 
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{emit_built, flush_out};
 use dx_plan::plan;
-use dx_process_core::{launcher_argv0, with_program};
+use dx_process_core::with_program;
 
 struct BazelBuild<'input> {
     program: &'input str,
@@ -32,11 +36,11 @@ impl BazelBuild<'_> {
             .map_err(|error| DxError::infra(format!("could not build the {verb} argv: {error}")))
     }
 
-    fn build_files(&self, labels: &[String], options: &[String]) -> Result<Vec<PathBuf>, DxError> {
-        drop(self.run(&self.argv("build", options, labels)?)?);
-        let mut cquery_options = options.to_vec();
-        cquery_options.push("--output=files".to_owned());
-        let files = self.run(&self.argv("cquery", &cquery_options, labels)?)?;
+    fn build_files(&self, labels: &[String]) -> Result<Vec<PathBuf>, DxError> {
+        drop(self.run(&self.argv("build", &[], labels)?)?);
+        let expression = format!("set({})", quote_set(labels));
+        let options = ["--output=files".to_owned()];
+        let files = self.run(&self.argv("cquery", &options, &[expression])?)?;
         let output_base = self.info("output_base")?;
         let execution_root = self.info("execution_root")?;
         Ok(files
@@ -92,37 +96,75 @@ impl dx_ide::Runner for BazelBuild<'_> {
             .iter()
             .map(|label| plan::rules_dx_label(label))
             .collect();
-        self.build_files(&rule_labels, &[])
+        self.build_files(&rule_labels)
     }
 
-    fn build_group(&self, labels: &[String], group: &str) -> Result<Vec<PathBuf>, DxError> {
-        self.build_files(labels, &[format!("--output_groups={group}")])
+    fn build_label(&self, label: &str) -> Result<Vec<PathBuf>, DxError> {
+        self.build_files(&[label.to_owned()])
     }
 
     fn execution_root(&self) -> Result<PathBuf, DxError> {
         self.info("execution_root")
     }
+
+    fn query(&self, expr: &str) -> Result<Vec<String>, DxError> {
+        let head = dx_process::settingless_argv(dx_process::SettinglessVerb::Query, self.startup);
+        let mut argv = with_program(self.program, head);
+        argv.push(expr.to_owned());
+        Ok(self.run(&argv)?.lines().map(str::to_owned).collect())
+    }
+}
+
+pub struct Request<'input> {
+    pub failed: Failed,
+    pub program: &'input str,
+    pub query_runner: &'input dyn QueryRunner,
+    pub startup: &'input [String],
+    pub tree: &'input SourceTree,
+}
+
+impl fmt::Debug for Request<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Request")
+            .field("failed", &self.failed)
+            .field("program", &self.program)
+            .field("startup", &self.startup)
+            .finish_non_exhaustive()
+    }
 }
 
 #[must_use]
 #[inline]
-pub fn refresh(
-    tree: &SourceTree,
-    query_runner: &dyn QueryRunner,
-    program: &str,
-    startup: &[String],
-) -> Option<DxError> {
+pub fn refresh(request: &Request<'_>, announce: &dyn Fn(&str)) -> Option<DxError> {
+    let tree = request.tree;
     let bazel = BazelBuild {
-        program,
-        query_runner,
-        startup,
+        program: request.program,
+        query_runner: request.query_runner,
+        startup: request.startup,
         workspace: tree.root(),
     };
     let extensions = match dx_adopt::file_extensions(tree) {
         Ok(extensions) => extensions,
         Err(error) => return Some(DxError::failure(format!("ide refresh failed: {error}"))),
     };
-    match dx_ide::refresh(tree.root(), &extensions, &bazel) {
+    let tools = match dx_adopt::selected_tools(tree) {
+        Ok(tools) => tools,
+        Err(error) => return Some(DxError::failure(format!("ide refresh failed: {error}"))),
+    };
+    let starting = |plugins: &[&str]| {
+        announce(&format!(
+            "updating the editor files for {}; this can download and install the locked packages",
+            plugins.join(", ")
+        ));
+    };
+    match dx_ide::refresh(
+        tree.root(),
+        &extensions,
+        &tools,
+        &bazel,
+        request.failed,
+        &starting,
+    ) {
         Ok(report) => report.warning().map(DxError::failure),
         Err(error) => Some(DxError::new(
             error.kind(),
@@ -135,15 +177,21 @@ fn warning_event(message: &str) -> Result<serde_json::Value, dx_output::OutputEr
     notice_event(&NoticeEvent::warning(NoticeCode::IdeRefreshFailed, message))
 }
 
-pub(crate) fn refresh_and_warn(
-    tree: &SourceTree,
-    query_runner: &dyn QueryRunner,
-    startup: &[String],
+#[inline]
+pub fn refresh_and_warn(
+    request: &Request<'_>,
     output: OutputMode,
+    progress: bool,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) {
-    let Some(error) = refresh(tree, query_runner, launcher_argv0(), startup) else {
+    let stderr = RefCell::new(&mut *err);
+    let announce = |line: &str| {
+        if progress {
+            dx_output::write_stderr(&mut **stderr.borrow_mut(), format_args!("dx: {line}\n"));
+        }
+    };
+    let Some(error) = refresh(request, &announce) else {
         return;
     };
     let message = error.message();
@@ -154,9 +202,16 @@ pub(crate) fn refresh_and_warn(
             tracing::info!(code, "cannot flush the warning event");
         }
     } else {
+        let next = match request.failed {
+            Failed::Keep => "; next: dx sync",
+            Failed::Retry => "",
+        };
         dx_output::write_stderr(
             err,
-            format_args!("dx: {}: {message}\n", NoticeCode::IdeRefreshFailed.name()),
+            format_args!(
+                "dx: {}: {message}{next}\n",
+                NoticeCode::IdeRefreshFailed.name()
+            ),
         );
     }
 }
@@ -164,7 +219,6 @@ pub(crate) fn refresh_and_warn(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::cell::RefCell;
     use dx_ide::Runner as _;
     use dx_plan::args::BuildMode;
     use dx_plan::resolve::with_analysis_query;
@@ -179,6 +233,7 @@ mod tests {
             let stdout: &[u8] = match verb(argv) {
                 "cquery" => b"bazel-out/bin/tool\nexternal/repo/lib\nsrc/a.py\n",
                 "info" => b"output_base: /base\nexecution_root: /base/execroot/_main\n",
+                "query" => b"//g:one\n//g:two\n",
                 _ => b"",
             };
             Ok(QueryResult {
@@ -207,8 +262,9 @@ mod tests {
                 startup: &[],
                 workspace: Path::new("/w"),
             };
-            let built = ide.build(&strings(&["//ide:tool"]))?;
-            assert_eq!(ide.build_group(&strings(&["//a"]), "group")?, built);
+            let built = ide.build(&strings(&["ide:tool", "ide:other"]))?;
+            assert_eq!(ide.build_label("//a")?, built);
+            assert_eq!(ide.query("labels(srcs, //g)")?, ["//g:one", "//g:two"]);
             assert_eq!(ide.execution_root()?, Path::new("/base/execroot/_main"));
             ide.aquery("//a").map(|_| built)
         });
@@ -224,13 +280,24 @@ mod tests {
         let launches = bazel.0.into_inner();
         assert_eq!(
             launches.iter().map(|argv| verb(argv)).collect::<Vec<_>>(),
-            ["build", "cquery", "info", "build", "cquery", "aquery"]
+            [
+                "build", "cquery", "info", "build", "cquery", "query", "aquery"
+            ]
         );
+        let expression = |launch: usize| launches[launch].last().map(String::as_str);
+        assert_eq!(
+            expression(1),
+            Some("set(\"@rules_dx//ide:other\" \"@rules_dx//ide:tool\")")
+        );
+        assert_eq!(expression(4), Some("set(\"//a\")"));
         for argv in &launches {
             assert_eq!(argv[0], "/opt/bazelisk", "{argv:?}");
         }
         let shared = [strings(&["--config=dx_build_release"]), options].concat();
-        for argv in launches.iter().filter(|argv| verb(argv) != "info") {
+        for argv in launches
+            .iter()
+            .filter(|argv| !["info", "query"].contains(&verb(argv)))
+        {
             let given: Vec<&String> = argv.iter().filter(|arg| shared.contains(arg)).collect();
             assert_eq!(given, shared.iter().collect::<Vec<_>>(), "{argv:?}");
         }

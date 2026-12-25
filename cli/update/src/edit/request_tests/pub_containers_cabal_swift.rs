@@ -206,6 +206,36 @@ fn cabal_edit_reads_short_versions_for_the_upper_bound() {
 }
 
 #[test]
+fn cabal_edit_reads_bounds_over_lines_and_refuses_what_it_cannot_keep() {
+    let plan = |depends: &str| {
+        cabal_request("base", "4.22.0.0")
+            .expect("cabal")
+            .plan_edit(&format!("library\n  build-depends: {depends}\n"))
+            .map_err(|error| error.to_string())
+    };
+    for (before, after) in [
+        (
+            "base >=4.18\n    && <4.22, safe",
+            "base >=4.18 && <4.23, safe",
+        ),
+        ("base:{a, b} ==4.21, safe", "base:{a, b} ==4.22.0.0, safe"),
+        ("base ==4.21 -- kept", "base ==4.22.0.0 -- kept"),
+    ] {
+        assert_eq!(
+            plan(before),
+            Ok(format!("library\n  build-depends: {after}\n"))
+        );
+    }
+    for (depends, reason) in [
+        ("base >=4.18 -- why\n    && <4.22", "holds a comment"),
+        ("safe 1.0, base ==4.21", "\"safe 1.0\""),
+    ] {
+        let error = plan(depends).expect_err(depends);
+        assert!(error.contains(reason), "{error}");
+    }
+}
+
+#[test]
 fn cabal_refuses_undeclared_unbounded_and_repeated_packages() {
     assert!(matches!(
         cabal_edit("missing", "1.0"),

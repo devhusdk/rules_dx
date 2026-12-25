@@ -1,10 +1,12 @@
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::SourceTree;
+use dx_exec_core::common::read_output_events;
 use dx_output::OutputMode;
 use dx_plan::args::Command;
 use dx_plan::resolve::{QueryResult, QueryRunner, ResolvedScope, ScopedSources};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 struct NoQueries;
 
@@ -50,7 +52,7 @@ fn shared_build(
 ) -> super::SharedBuild {
     let [format, lint] = scopes;
     super::SharedBuild {
-        bep: PathBuf::from("unused.json"),
+        bep: Rc::new(super::EventFile(PathBuf::new())),
         events: None,
         members: vec![
             member(Command::Format, &["q:f.bzl%format", "q:f.bzl%both"], format),
@@ -66,6 +68,7 @@ fn shared_build(
         }),
         failures: None,
         stopped: false,
+        unbuilt_tests: BTreeSet::new(),
         unread: 2,
     }
 }
@@ -108,6 +111,69 @@ fn a_failure_goes_to_every_phase_that_passed_its_aspect() {
         "unknown aspect"
     );
     assert_eq!(codes(None), (1i32, 1i32), "unreadable events");
+}
+
+#[test]
+fn a_test_that_does_not_build_fails_no_quality_phase() {
+    let codes = |aspect: Option<&str>| {
+        let mut build = failed_build(Some(&[aspect]));
+        build.unbuilt_tests = ["//a:x".to_owned()].into();
+        (
+            build.phase_code(Command::Format),
+            build.phase_code(Command::Lint),
+        )
+    };
+    assert_eq!(codes(None), (0i32, 0i32));
+    assert_eq!(codes(Some("q:f.bzl%lint")), (0i32, 1i32));
+}
+
+#[test]
+fn a_joined_build_passes_the_test_phase_only_what_its_tests_did() {
+    let scratch = dx_test_scratch::tempdir("dx-joined-tests-");
+    let bep = scratch.path().join("events.bin");
+    let summary =
+        |body: &str| format!(r#"{{"id": {{"testSummary": {{"label": "//a:t"}}}}, {body}}}"#);
+    let passed = summary(r#""testSummary": {"overallStatus": "PASSED"}"#);
+    let failed = summary(r#""testSummary": {"overallStatus": "FAILED"}"#);
+    let aborted = summary(r#""aborted": {"reason": "USER_INTERRUPTED"}"#);
+    let tests_code = |code: i32, failing: Option<&[Option<&str>]>, summaries: &[&String]| {
+        let lines: Vec<&str> = summaries.iter().map(|line| line.as_str()).collect();
+        std::fs::write(
+            &bep,
+            dx_bep_testing::encode_stream(&lines.join("\n")).expect("encode"),
+        )
+        .expect("bep");
+        let mut build = failed_build(failing);
+        build.code = code;
+        build.events = Some(Rc::new(read_output_events(&bep).expect("events")));
+        build.tests_code()
+    };
+    let lint = Some(&[Some("q:f.bzl%lint")][..]);
+    for own in [0i32, 3, 4] {
+        assert_eq!(
+            tests_code(own, Some(&[]), &[&passed]),
+            own,
+            "Bazel's own answer"
+        );
+    }
+    assert_eq!(tests_code(1, lint, &[&passed]), 0i32, "only lint failed");
+    assert_eq!(
+        tests_code(1, lint, &[&passed, &failed]),
+        3i32,
+        "lint and a test"
+    );
+    assert_eq!(tests_code(1, lint, &[]), 4i32, "no test ran");
+    assert_eq!(
+        tests_code(1, lint, &[&passed, &aborted]),
+        1i32,
+        "a test without a result"
+    );
+    assert_eq!(
+        tests_code(1, Some(&[Some("q:f.bzl%lint"), None]), &[&failed]),
+        1i32,
+        "a target that does not build"
+    );
+    assert_eq!(tests_code(1, None, &[&passed]), 1i32, "unreadable events");
 }
 
 #[test]
@@ -241,16 +307,16 @@ fn a_memo_resolves_a_scope_once() {
     let targets = vec!["//pkg:a".to_owned()];
     let mut memo = super::ScopeMemo::default();
     let first = memo
-        .resolve(&targets, &[], root, &NoQueries)
+        .resolve(&targets, &[], &SourceTree::changing(root), &NoQueries)
         .expect("first");
-    dx_test_scratch::write(root, "dx.toml", "[scope]\nexclude = [\"//pkg:a\"]\n").unwrap();
+    dx_test_scratch::write(root, "pkg/BUILD.bazel", "# dx:exclude\n").unwrap();
     assert_eq!(
-        memo.resolve(&targets, &[], root, &NoQueries)
+        memo.resolve(&targets, &[], &SourceTree::changing(root), &NoQueries)
             .expect("again"),
         first
     );
     let fresh = super::ScopeMemo::default()
-        .resolve(&targets, &[], root, &NoQueries)
+        .resolve(&targets, &[], &SourceTree::changing(root), &NoQueries)
         .expect("fresh");
     assert_ne!(fresh, first);
 }

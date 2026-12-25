@@ -224,11 +224,7 @@ fn a_tool_that_fixes_by_spawning_refuses_an_upstream_report() {
             text: "x\n",
         };
         let (_dir, root, request) = delegated_request(source.request(), id, &[("up.log", "")], &[]);
-        let refused = plan(
-            request.to_str().unwrap(),
-            root.join("plan.json").to_str().unwrap(),
-        )
-        .unwrap_err();
+        let refused = plan(&request, root.join("plan.json").to_str().unwrap()).unwrap_err();
         assert!(refused.contains("has no split plan"), "{id}: {refused}");
     }
 }

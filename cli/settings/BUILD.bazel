@@ -1,0 +1,94 @@
+load("@dx_crates//dx_settings:data.bzl", "all_crate_deps")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//cli:rust.bzl", "rust_library")
+load("//core/quality:settings_cases.bzl", "settings_cases_json")
+load("//core/quality:settings_gen.bzl", "settings_gen")
+load("//rust:defs.bzl", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_CLI")
+
+package(default_visibility = VIS_CLI)
+
+exports_files(
+    [
+        "Cargo.toml",
+        "src/lib.rs",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+settings_gen(
+    name = "settings_table_gen",
+    out = "src/settings_table_gen.rs",
+)
+
+settings_cases_json(
+    name = "settings_cases",
+    out = "src/settings_cases.json",
+)
+
+rust_library(
+    name = "dx_settings",
+    srcs = [
+        "src/lib.rs",
+        "src/resolve.rs",
+        "src/table.rs",
+        "src/tags.rs",
+        "src/values.rs",
+    ],
+    compile_data = [
+        ":settings_cases",
+        ":settings_table_gen",
+    ],
+    crate_name = "dx_settings",
+    crate_root = "src/lib.rs",
+    rustc_env = {
+        "DX_SETTINGS_CASES": "$(execpath :settings_cases)",
+        "DX_SETTINGS_TABLE_GEN": "$(execpath :settings_table_gen)",
+    },
+    deps = [
+        "//cli/error:dx_error",
+        "//cli/module_bazel:dx_module_bazel",
+    ],
+)
+
+rust_test(
+    name = "dx_settings_test",
+    size = "small",
+    srcs = [
+        "src/lib.rs",
+        "src/resolve.rs",
+        "src/settings_tests.rs",
+        "src/table.rs",
+        "src/tags.rs",
+        "src/values.rs",
+    ],
+    compile_data = [
+        ":settings_cases",
+        ":settings_table_gen",
+    ],
+    coverage_lib = ":dx_settings",
+    crate_name = "dx_settings",
+    crate_root = "src/lib.rs",
+    rustc_env = {
+        "DX_SETTINGS_CASES": "$(execpath :settings_cases)",
+        "DX_SETTINGS_TABLE_GEN": "$(execpath :settings_table_gen)",
+    },
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//cli/error:dx_error",
+        "//cli/module_bazel:dx_module_bazel",
+        "//cli/test_scratch:dx_test_scratch",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+)
+
+module_srcs(name = "module_srcs")

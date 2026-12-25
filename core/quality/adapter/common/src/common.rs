@@ -1,4 +1,5 @@
 use dx_host::Os;
+use dx_path_core::percent_decoded;
 use std::path::Path;
 
 use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
@@ -97,31 +98,8 @@ pub fn same_drive_path(first_path: &str, second_path: &str) -> bool {
 
 #[must_use]
 #[inline]
-pub fn percent_decoded(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while let Some(&current) = bytes.get(at) {
-        let escaped = (current == b'%')
-            .then(|| text.get(at + 1..at + 3))
-            .flatten()
-            .filter(|pair| pair.bytes().all(|digit| digit.is_ascii_hexdigit()))
-            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
-        if let Some(byte) = escaped {
-            out.push(byte);
-            at += 3;
-        } else {
-            out.push(current);
-            at += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-#[must_use]
-#[inline]
 pub fn uri_path(path: &str) -> String {
-    let decoded = percent_decoded(path);
+    let decoded = String::from_utf8_lossy(&percent_decoded(path)).into_owned();
     match decoded.strip_prefix('/') {
         Some(rest) if dx_path_core::drive_rooted(rest) => rest.to_owned(),
         _ => decoded,
@@ -463,6 +441,15 @@ pub fn numbered(
 
 #[must_use]
 #[inline]
+pub fn digits(text: &str) -> Option<u64> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
+#[must_use]
+#[inline]
 pub fn finding(
     tool: &'static str,
     file: &str,
@@ -486,6 +473,31 @@ pub fn finding(
             related: Vec::new(),
         },
     }
+}
+
+#[must_use]
+#[inline]
+pub fn severity_finding(
+    tool: &'static str,
+    file: &str,
+    severity: ToolSeverity,
+    start: TextPosition,
+    message: &str,
+) -> FileFinding {
+    let rule = if severity == ToolSeverity::Error {
+        "error"
+    } else {
+        "warning"
+    };
+    finding(
+        tool,
+        file,
+        rule.to_owned(),
+        message.to_owned(),
+        severity,
+        start,
+        ColumnEncoding::Utf8,
+    )
 }
 
 #[inline]
@@ -526,6 +538,30 @@ pub fn require_findings(
         ));
     }
     Ok(())
+}
+
+#[inline]
+pub fn exit_agrees(
+    tool: &'static str,
+    findings: Vec<FileFinding>,
+    code: Option<i32>,
+    dirty: i32,
+    what: &str,
+) -> Result<Vec<FileFinding>, ParseError> {
+    let detail = match (code, findings.is_empty()) {
+        (Some(0i32), true) => return Ok(findings),
+        (Some(0i32), false) => {
+            format!("exit 0 with {} {what} lines (want none)", findings.len())
+        }
+        (Some(exit), empty) if exit == dirty => {
+            if !empty {
+                return Ok(findings);
+            }
+            format!("exit {dirty} without a {what} line")
+        }
+        _ => format!("exit {} (want 0 or {dirty})", code_name(code)),
+    };
+    Err(ParseError::shape(tool, detail))
 }
 
 #[inline]
@@ -1047,10 +1083,11 @@ mod tests {
 
     use super::{
         FileFinding, ParseError, SHOWN_BYTES, SHOWN_LINES, Spelling, UnconfiguredPath,
-        checked_source, code_name, columned, expect_harmless, extend_last, external_source,
-        finding, json_position, known, known_native_for, known_relative, last_lines, lines,
-        located, missing, numbered, path_row_col, percent_decoded, prefixed, prefixed_for,
-        require_error, require_findings, row_col, unconfigured_path, unplaced, uri_path,
+        checked_source, code_name, columned, digits, exit_agrees, expect_harmless, extend_last,
+        external_source, finding, json_position, known, known_native_for, known_relative,
+        last_lines, lines, located, missing, numbered, path_row_col, prefixed, prefixed_for,
+        require_error, require_findings, row_col, severity_finding, unconfigured_path, unplaced,
+        uri_path,
     };
     use crate::{ColumnEncoding, Finding, Place, TextPosition, ToolSeverity};
 
@@ -1148,23 +1185,6 @@ mod tests {
             assert!(extend_last("opa", &mut findings, line).err().is_none());
         }
         assert_eq!(findings[0].finding.message, "first second");
-    }
-
-    #[test]
-    fn a_percent_sign_that_starts_no_escape_stays_as_written() {
-        for (text, want) in [
-            ("a%20b", "a b"),
-            ("a%2520b", "a%20b"),
-            ("%c3%A6", "\u{e6}"),
-            ("50%", "50%"),
-            ("50%2", "50%2"),
-            ("%zz", "%zz"),
-            ("%+5", "%+5"),
-            ("%\u{e6}x", "%\u{e6}x"),
-            ("a%FFb", "a\u{fffd}b"),
-        ] {
-            assert_eq!(percent_decoded(text), want, "{text}");
-        }
     }
 
     #[test]
@@ -1487,6 +1507,66 @@ mod tests {
                 related: Vec::new(),
             }
         );
+    }
+
+    #[test]
+    fn digits_reads_only_plain_numbers() {
+        for (text, number) in [
+            ("0", Some(0)),
+            ("042", Some(42)),
+            ("", None),
+            ("+1", None),
+            ("-1", None),
+            (" 1", None),
+            ("1a", None),
+            ("99999999999999999999", None),
+        ] {
+            assert_eq!(digits(text), number, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn severity_finding_names_the_rule_after_the_severity() {
+        for (severity, rule) in [
+            (ToolSeverity::Error, "error"),
+            (ToolSeverity::Warning, "warning"),
+        ] {
+            let found = severity_finding("probe", "a.x", severity, TextPosition::FILE, "bad");
+            assert_eq!(found.finding.rule_id, rule);
+            assert_eq!(found.finding.severity, severity);
+        }
+    }
+
+    #[test]
+    fn exit_agrees_only_when_the_code_matches_the_findings() {
+        let found = vec![severity_finding(
+            "probe",
+            "a.x",
+            ToolSeverity::Error,
+            TextPosition::FILE,
+            "bad",
+        )];
+        for (findings, code, refused) in [
+            (Vec::new(), Some(0), None),
+            (found.clone(), Some(2), None),
+            (
+                found.clone(),
+                Some(0),
+                Some("exit 0 with 1 violation lines (want none)"),
+            ),
+            (Vec::new(), Some(2), Some("exit 2 without a violation line")),
+            (found, Some(1), Some("exit 1 (want 0 or 2)")),
+            (Vec::new(), None, Some("exit signal (want 0 or 2)")),
+        ] {
+            let expected = match refused {
+                None => Ok(findings.clone()),
+                Some(detail) => Err(ParseError::shape("probe", detail)),
+            };
+            assert_eq!(
+                exit_agrees("probe", findings, code, 2, "violation"),
+                expected
+            );
+        }
     }
 
     #[test]

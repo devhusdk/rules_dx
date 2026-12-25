@@ -1,3 +1,5 @@
+pub(crate) mod questions;
+
 use dx_error::stdio::counted;
 use std::io::Write;
 
@@ -21,13 +23,20 @@ use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
 use dx_adopt::AdoptError;
 use dx_adopt::Applied;
+use dx_adopt::ModuleEdit;
+use dx_adopt::NeededLicense;
+use dx_adopt::user_patches;
+use dx_adopt::user_patches::{Module, UserPatches};
+use dx_atomic_fs::path_io::{read_if_exists, read_to_string_if_exists};
 use dx_error::code::ErrorCode;
 use dx_error::{DxError, Location};
 use dx_exec_core::failure::{Failure, report_failure};
-use dx_module_bazel::ModuleFile;
+use dx_generate::GITLAB_CI;
+use dx_module_bazel::{MODULE_BAZEL, ModuleFile};
 use dx_plan::args::Ci;
 use dx_process::operational_code;
 use dx_process::root_lock::ROOT_LOCK;
+use dx_process_core::shell::{shell_note, word_for, workspace_flag};
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
@@ -61,10 +70,17 @@ impl Target {
     }
 
     fn apply_command(&self) -> String {
+        self.apply_command_for(cfg!(windows))
+    }
+
+    fn apply_command_for(&self, windows: bool) -> String {
         let mut command = "dx init".to_owned();
         if !self.dir.is_empty() {
             command.push(' ');
-            command.push_str(&self.dir);
+            if self.dir.starts_with('-') {
+                command.push_str("./");
+            }
+            command.push_str(&word_for(&self.dir, windows));
         }
         command.push_str(" --apply");
         if let Some(ci) = self.ci {
@@ -77,6 +93,31 @@ impl Target {
             command.push_str(&names.join(","));
         }
         command
+    }
+
+    fn full_command(&self, invocation: &Invocation, windows: bool) -> String {
+        let mut command = self.apply_command_for(windows);
+        for id in &invocation.accept_license {
+            command.push_str(" --accept-license=");
+            command.push_str(id);
+        }
+        if invocation.no_generate {
+            command.push_str(" --no-generate");
+        }
+        if let Some(ref workspace) = invocation.workspace {
+            command.push(' ');
+            command.push_str(&workspace_flag(workspace, windows));
+        }
+        command
+    }
+
+    fn same_command(&self, invocation: &Invocation, windows: bool) -> String {
+        let workspace = invocation.workspace.as_deref().unwrap_or_default();
+        let shell = shell_note(&[workspace, &self.dir], windows);
+        format!(
+            "The same without questions{shell}:\n  {}\n",
+            self.full_command(invocation, windows)
+        )
     }
 
     fn plan(&self) -> Result<Vec<InitFile>, AdoptError> {
@@ -142,11 +183,12 @@ const fn ci_name(ci: Ci) -> &'static str {
     }
 }
 
-fn license_ids(
-    given: &[String],
-    root: &Path,
-    platform: Option<&str>,
-) -> Result<BTreeSet<String>, DxError> {
+struct Licenses {
+    missing: Vec<NeededLicense>,
+    new: BTreeSet<String>,
+}
+
+fn licenses(given: &[String], root: &Path, platform: Option<&str>) -> Result<Licenses, DxError> {
     let place = Location::new("MODULE.bazel");
     let module = dx_module_bazel::read_module(&root.join("MODULE.bazel"))
         .map_err(|error| DxError::failure(error.to_string()).with_location(Some(place.clone())))?;
@@ -156,16 +198,31 @@ fn license_ids(
     })?;
     let accepted = dx_adopt::accepted_license_ids(&parsed);
     let given_ids: BTreeSet<String> = given.iter().cloned().collect();
-    let missing: Vec<String> = platform
+    let missing = platform
         .map(|platform| dx_adopt::needed_licenses(&dx_adopt::SourceTree::changing(root), platform))
         .transpose()
-        .map_err(|error| {
-            DxError::failure(error.to_string())
-                .with_location(Some(Location::within(root, error.path())))
-        })?
+        .map_err(|error| from_adopt("", &AdoptError::path_io(root, &error)))?
         .unwrap_or_default()
         .into_iter()
         .filter(|needed| !given_ids.contains(&needed.id) && !accepted.contains(&needed.id))
+        .collect();
+    Ok(Licenses {
+        missing,
+        new: given_ids.difference(&accepted).cloned().collect(),
+    })
+}
+
+fn license_ids(
+    given: &[String],
+    root: &Path,
+    platform: Option<&str>,
+) -> Result<BTreeSet<String>, DxError> {
+    let Licenses { missing, new } = licenses(given, root, platform)?;
+    if missing.is_empty() {
+        return Ok(new);
+    }
+    let clauses: Vec<String> = missing
+        .iter()
         .map(|needed| {
             format!(
                 "{} needs license {}; accept it with --accept-license {}",
@@ -173,55 +230,73 @@ fn license_ids(
             )
         })
         .collect();
-    if !missing.is_empty() {
-        return Err(DxError::failure(missing.join("; ")));
-    }
-    Ok(given_ids.difference(&accepted).cloned().collect())
+    Err(DxError::failure(clauses.join("; ")))
 }
 
-fn write_license_accept(root: &Path, ids: &BTreeSet<String>) -> Result<bool, AdoptError> {
+fn with_licenses(text: String, ids: &BTreeSet<String>) -> Result<String, AdoptError> {
     if ids.is_empty() {
-        return Ok(false);
+        return Ok(text);
     }
-    let old = fs::read_to_string(root.join("MODULE.bazel")).unwrap_or_default();
-    let mut new = old.clone();
-    if !new.is_empty() && !new.ends_with('\n') {
-        new.push('\n');
-    }
-    let parsed = ModuleFile::parse(&old).map_err(|error| AdoptError::ModulePin {
+    let parsed = ModuleFile::parse(&text).map_err(|error| AdoptError::ModulePin {
         detail: DxError::failure(error.to_string())
-            .with_location(Some(Location::new("MODULE.bazel").with_line(error.line()))),
-        path: "MODULE.bazel".to_owned(),
+            .with_location(Some(Location::new(MODULE_BAZEL).with_line(error.line()))),
+        path: MODULE_BAZEL.to_owned(),
     })?;
-    new.push_str(&dx_adopt::render_license_accept(&parsed, ids));
-    dx_adopt::write_edit_or_create(
-        root,
-        &dx_adopt::ModuleEdit {
-            new,
-            old,
-            path: "MODULE.bazel".to_owned(),
-        },
-    )?;
-    Ok(true)
+    let accept = dx_adopt::render_license_accept(&parsed, ids);
+    let gap = if text.is_empty() || text.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    Ok(format!("{text}{gap}{accept}"))
 }
 
-fn write_user_patches(
+fn plan_module(
     root: &Path,
     prefix: &str,
-    applied: &mut Applied,
-    notes: &mut Vec<String>,
-) -> Result<(), AdoptError> {
-    let plan = dx_adopt::plan_user_patches(root)?;
-    let mut wrote = Vec::new();
-    let patched = dx_adopt::user_patches::apply(root, &plan, &mut wrote);
-    notes.extend(plan.notes);
-    for path in wrote {
-        let entry = init_files::prefix_entry(prefix, &path);
-        if !applied.wrote.contains(&entry) {
-            applied.wrote.push(entry);
+    files: &[InitFile],
+    licenses: &BTreeSet<String>,
+    patches: Option<&[Module]>,
+) -> Result<UserPatches, AdoptError> {
+    let on_disk = read_to_string_if_exists(&root.join(MODULE_BAZEL))
+        .map_err(|error| AdoptError::path_io(root, &error))?;
+    let planned = || files.iter().find(|file| file.path == MODULE_BAZEL);
+    let Some(old) = on_disk.or_else(|| planned().map(|file| file.content.clone())) else {
+        return Ok(UserPatches::default());
+    };
+    let mut plan = UserPatches::default();
+    let mut text = old.clone();
+    if root.is_dir() {
+        let tree = dx_adopt::SourceTree::changing(root);
+        let hubs = dx_adopt::plan_lock_hubs_over(&tree, text.clone())?;
+        plan.notes.extend(prefixed(prefix, hubs.notes));
+        if let Some(edit) = hubs.edit {
+            text = edit.new;
         }
     }
-    patched
+    text = with_licenses(text, licenses)?;
+    if let Some(modules) = patches {
+        let gitlab =
+            root.join(GITLAB_CI).exists() || files.iter().any(|file| file.path == GITLAB_CI);
+        let vendored = user_patches::plan_over(root, text.clone(), modules, gitlab)?;
+        for edit in vendored.edits {
+            if edit.path == MODULE_BAZEL {
+                text = edit.new;
+            } else {
+                plan.edits.push(edit);
+            }
+        }
+        plan.notes.extend(vendored.notes);
+        plan.removals = vendored.removals;
+    }
+    if text != old {
+        plan.edits.push(ModuleEdit {
+            new: text,
+            old,
+            path: MODULE_BAZEL.to_owned(),
+        });
+    }
+    Ok(plan)
 }
 
 fn prefixed(prefix: &str, paths: Vec<String>) -> impl Iterator<Item = String> + '_ {
@@ -279,14 +354,31 @@ fn placed_under(prefix: &str, error: DxError) -> DxError {
     error.with_location(place)
 }
 
-fn locked_pin(root: &Path) -> Option<Vec<u8>> {
-    if !root.join(ROOT_LOCK).exists() {
-        return None;
-    }
-    fs::read(root.join(BAZEL_PIN)).ok()
+fn license_failure(
+    invocation: &Invocation,
+    target: &Target,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    error: &DxError,
+) -> i32 {
+    let worded = error.reworded(format!("dx init: {}", error.message()));
+    report_dx_error(
+        invocation.output,
+        out,
+        err,
+        ErrorCode::InitFailed,
+        &placed_under(&target.prefix, worded),
+    )
 }
 
-pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
+fn locked_pin(root: &Path) -> Result<Option<Vec<u8>>, AdoptError> {
+    if !root.join(ROOT_LOCK).exists() {
+        return Ok(None);
+    }
+    read_if_exists(&root.join(BAZEL_PIN)).map_err(|error| AdoptError::path_io(root, &error))
+}
+
+pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: &[Module]) -> i32 {
     let AdoptEnv {
         workspace,
         runner,
@@ -311,16 +403,7 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
     let licenses = match license_ids(&invocation.accept_license, root, dx_adopt::host_platform()) {
         Ok(ids) => ids,
         Err(error) => {
-            return report_dx_error(
-                invocation.output,
-                out,
-                err,
-                ErrorCode::InitFailed,
-                &placed_under(
-                    &target.prefix,
-                    error.reworded(format!("dx init: {}", error.message())),
-                ),
-            );
+            return license_failure(invocation, &target, out, err, &error);
         }
     };
     let planned = match target.plan() {
@@ -335,29 +418,40 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>) -> i32 {
     }
     let mut notes = collect_init_notes(root);
     let mut applied = Applied::default();
-    let old_pin = locked_pin(root);
+    let old_pin = match locked_pin(root) {
+        Ok(pin) => pin,
+        Err(error) => {
+            return report_dx_error(
+                invocation.output,
+                out,
+                err,
+                ErrorCode::InitFailed,
+                &from_adopt(&target.prefix, &error),
+            );
+        }
+    };
+    let module = match plan_module(
+        root,
+        &target.prefix,
+        &planned,
+        &licenses,
+        invocation.no_generate.then_some(patches),
+    ) {
+        Ok(module) => module,
+        Err(error) => {
+            let failure = from_adopt(&target.prefix, &error);
+            return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &failure);
+        }
+    };
     let mut result = init_files::apply(
         root,
         &target.prefix,
         &planned,
-        Mode::Create,
+        Mode::Create(&module),
         &mut applied,
         &mut notes,
-    )
-    .and_then(|()| {
-        let module = format!("{}MODULE.bazel", target.prefix);
-        let wrote = write_license_accept(root, &licenses)
-            .map_err(|error| from_adopt(&target.prefix, &error))?;
-        if wrote && !applied.wrote.contains(&module) {
-            applied.wrote.push(module);
-        }
-        if invocation.no_generate {
-            write_user_patches(root, &target.prefix, &mut applied, &mut notes)
-                .map_err(|error| from_adopt(&target.prefix, &error))?;
-        }
-        Ok(())
-    });
-    if let Some(old) = old_pin.filter(|old| locked_pin(root).as_ref() != Some(old)) {
+    );
+    if let Some(old) = old_pin.filter(|old| locked_pin(root).ok().flatten().as_ref() != Some(old)) {
         let mut refreshed = Vec::new();
         result = result
             .and_then(|()| {
@@ -443,14 +537,14 @@ fn next_steps(runner: &str, adopting: bool) -> String {
     }
 }
 
-fn render_creation_plan(prefix: &str, paths: &[&String], apply: &str) -> String {
+fn grouped(prefix: &str, paths: &[&String]) -> String {
     let mut groups: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for path in paths {
         let relative = path.strip_prefix(prefix).unwrap_or(path);
         let group = relative.split_once('/').map_or("(root)", |(top, _)| top);
         groups.entry(group).or_default().push(relative);
     }
-    let mut text = format!("would create {}:\n", counted(paths.len(), "file", "files"));
+    let mut text = String::new();
     for (group, files) in &groups {
         text.push_str("  ");
         text.push_str(group);
@@ -461,10 +555,15 @@ fn render_creation_plan(prefix: &str, paths: &[&String], apply: &str) -> String 
             text.push('\n');
         }
     }
-    text.push_str("run `");
-    text.push_str(apply);
-    text.push_str("` to create them\n");
     text
+}
+
+fn render_creation_plan(prefix: &str, paths: &[&String], apply: &str) -> String {
+    format!(
+        "would create {}:\n{}run `{apply}` to create them\n",
+        counted(paths.len(), "file", "files"),
+        grouped(prefix, paths)
+    )
 }
 
 fn absent_message(absent: &[String], apply: &str) -> String {
@@ -572,11 +671,12 @@ fn check_init(
             return invalid_module_code(invocation, out, err, &failure);
         }
     };
-    let wiring = init_files::drift(workspace, &files);
+    let wiring = init_files::drift(workspace, &target.prefix, &files);
+    let wired = wiring.settled();
     let missing: Vec<String> = prefixed(&target.prefix, wiring.missing).collect();
     let stale: Vec<String> = prefixed(&target.prefix, wiring.stale).collect();
     let absent: Vec<String> = prefixed(&target.prefix, wiring.absent).collect();
-    let other: Vec<String> = prefixed(&target.prefix, wiring.other).collect();
+    let other = wiring.other;
     let invalid_pin = match dx_adopt::read_version_pin(workspace) {
         Ok(pin) => Some(pin).filter(|pin| !dx_adopt::pin_is_valid(pin)),
         Err(AdoptError::MissingVersionPin { command: _command }) => None,
@@ -597,8 +697,7 @@ fn check_init(
     {
         return exit;
     }
-    let settled =
-        missing.is_empty() && stale.is_empty() && other.is_empty() && invalid_pin.is_none();
+    let settled = wired && invalid_pin.is_none();
     let current = settled && absent.is_empty();
     if let Err(exit) = emit_check_plan(invocation, target, plan.as_ref(), json, current, out) {
         return exit;
@@ -655,12 +754,16 @@ fn check_init(
 #[cfg(test)]
 mod tests {
 
-    use super::{BAZEL_PIN, DX_RUNNER, license_ids, next_steps, placed_under};
+    use super::{
+        BAZEL_PIN, DX_RUNNER, Target, license_ids, locked_pin, next_steps, placed_under,
+        plan_module,
+    };
     use crate::agents;
     use crate::execute_adoption;
     use crate::pinned_lock::refresh_with_pinned_bazel;
     use crate::test_support::{
-        APPLIED_LOCK, Bazels, STALE_BAZEL, Truncated, env, invocation, run, run_bazels,
+        APPLIED_LOCK, Bazels, STALE_BAZEL, Truncated, adopt, env, invocation, run, run_bazels,
+        run_shipped,
     };
     use alloc::collections::BTreeSet;
     use dx_adopt::licenses;
@@ -668,8 +771,9 @@ mod tests {
     use dx_error::{DxError, ErrorKind, Location};
     use dx_process::pre_exec_code;
     use dx_process::root_lock::ROOT_LOCK;
+    use dx_process_core::shell::word_for;
     use dx_testing::cli::next_steps as next_lines;
-    use dx_testing::cli::{dx_notes, stderr_diagnostics};
+    use dx_testing::cli::{dx_notes, pasted_words, stderr_diagnostics};
     use dx_worktree::setup;
     use std::fs;
     use std::path::Path;
@@ -684,13 +788,6 @@ mod tests {
     fn planned(out: &str) -> BTreeSet<&str> {
         out.lines()
             .filter_map(|line| line.strip_prefix("    "))
-            .collect()
-    }
-
-    fn advice(err: &str) -> Vec<&str> {
-        dx_notes(err)
-            .into_iter()
-            .filter(|note| !note.ends_with(" (absent-only, left untouched)"))
             .collect()
     }
 
@@ -806,6 +903,7 @@ mod tests {
         assert_eq!(run(&check, &root).0, 0i32);
         fs::write(root.join(".claude/settings.json"), "{}\n").expect("empty");
         let lacks = setup::workspace_missing(&root)
+            .0
             .into_iter()
             .find(|entry| entry.0 == setup::SETTINGS)
             .map(|entry| entry.1.join("; "))
@@ -863,7 +961,7 @@ mod tests {
     fn agents_on_an_existing_repo_adds_only_that_tools_files() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-add-agent-");
         let root = scratch.path().to_path_buf();
-        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
+        adopt(&root);
         let add = invocation(&["init", "--apply", "--agents=claude,claude"]);
         let (code, out, err) = run(&add, &root);
         assert_eq!(code, 0i32, "{err}");
@@ -935,7 +1033,7 @@ mod tests {
     fn a_named_agent_with_a_missing_file_is_drift_and_the_hint_keeps_the_flag() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-named-agent-");
         let root = scratch.path().to_path_buf();
-        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
+        adopt(&root);
         let (code, _out, err) = run(&invocation(&["init", "--agents=codex"]), &root);
         assert_eq!(code, 1i32);
         assert_eq!(
@@ -1020,8 +1118,7 @@ mod tests {
     fn init_check_reports_an_invalid_module_version_as_drift() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-check-pin-");
         let root = scratch.path().to_path_buf();
-        let (code, _out, _err) = run(&invocation(&["init", "--apply"]), &root);
-        assert_eq!(code, 0i32);
+        adopt(&root);
         let module = fs::read_to_string(root.join("MODULE.bazel")).expect("module");
         let bad = module.replace(dx_adopt::DX_VERSION, "v1");
         fs::write(root.join("MODULE.bazel"), bad).expect("bad");
@@ -1108,6 +1205,7 @@ mod tests {
         );
         assert!(
             setup::workspace_missing(&root)
+                .0
                 .iter()
                 .all(|entry| entry.0 != setup::SETTINGS),
             "{settings}"
@@ -1115,46 +1213,50 @@ mod tests {
     }
 
     #[test]
-    fn init_check_reports_a_bazelignore_without_dx_as_stale() {
-        let scratch = dx_test_scratch::tempdir("dx-adopt-init-bazelignore-stale-");
+    fn init_adds_what_an_existing_repo_bazel_lacks_and_leaves_bazelignore_alone() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-repo-bazel-");
         let root = scratch.path().to_path_buf();
-        assert_eq!(run(&invocation(&["init", "--apply"]), &root).0, 0i32);
+        adopt(&root);
         let check = invocation(&["init"]);
         assert_eq!(run(&check, &root).0, 0i32);
-        fs::write(root.join(".bazelignore"), "node_modules\n").expect("edit");
+        let own = "repo(default_visibility = [])\n";
+        fs::write(root.join("REPO.bazel"), own).expect("edit");
+        fs::write(root.join(".bazelignore"), "vendor\n").expect("edit");
         let (code, _out, err) = run(&check, &root);
         assert_eq!(code, 1i32);
         assert_eq!(
             stderr_diagnostics(&err),
-            [("init_failed", "init drift: stale .bazelignore")],
+            [("init_failed", "init drift: stale REPO.bazel")],
             "{err}"
+        );
+        let applied = run(&invocation(&["init", "--apply"]), &root);
+        assert_eq!(applied.0, 0i32, "{}", applied.2);
+        assert_eq!(run(&check, &root).0, 0i32);
+        let text = fs::read_to_string(root.join("REPO.bazel")).expect("read");
+        assert!(text.starts_with(own), "{text}");
+        let ignored = dx_module_bazel::IgnoredDirs::read(&root).expect("reads");
+        assert!(ignored.ignores(".cache/dx") && ignored.ignores("vendor"));
+        assert_eq!(
+            fs::read_to_string(root.join(".bazelignore")).expect("read"),
+            "vendor\n"
         );
     }
 
     #[test]
-    fn init_notes_an_existing_bazelignore_without_dx() {
-        let inv = invocation(&["init", "--apply"]);
-        let scratch = dx_test_scratch::tempdir("dx-adopt-init-bazelignore-");
+    fn init_names_a_repo_bazel_it_cannot_read() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-repo-bazel-computed-");
         let root = scratch.path().to_path_buf();
-        fs::write(root.join(".bazelignore"), "node_modules\n").expect("seed");
-        let (code, _out, err) = run(&inv, &root);
-        assert_eq!(code, 0i32, "{err}");
-        assert_eq!(
-            advice(&err),
-            [".bazelignore lacks .cache/dx; add the dx lines so Bazel skips dx state"],
+        let computed = "ignore_directories([\"a\"] + [\"b\"])\n";
+        fs::write(root.join("REPO.bazel"), computed).expect("seed");
+        let (code, _out, err) = run(&invocation(&["init", "--apply"]), &root);
+        assert_eq!(code, 1i32, "{err}");
+        assert!(
+            err.contains("REPO.bazel") && err.contains("string literals"),
             "{err}"
         );
         assert_eq!(
-            fs::read_to_string(root.join(".bazelignore")).expect("read"),
-            "node_modules\n"
-        );
-        fs::write(root.join(".bazelignore"), "node_modules\n.cache/dx\n").expect("seed");
-        let (code_12, _out_6, err_7) = run(&inv, &root);
-        assert_eq!(code_12, 0i32, "{err_7}");
-        assert!(advice(&err_7).is_empty(), "{err_7}");
-        assert_eq!(
-            fs::read_to_string(root.join(".bazelignore")).expect("read"),
-            "node_modules\n.cache/dx\n"
+            fs::read_to_string(root.join("REPO.bazel")).expect("read"),
+            computed
         );
     }
 
@@ -1221,7 +1323,7 @@ mod tests {
             .map(|(name, module)| {
                 let scratch = dx_test_scratch::tempdir("dx-adopt-init-plan-");
                 let root = scratch.path();
-                assert_eq!(run(&invocation(&["init", "--apply"]), root).0, 0i32);
+                adopt(root);
                 fs::write(root.join("MODULE.bazel"), module).expect("module");
                 let (code, out, _err) = run(&invocation(&["init"]), root);
                 (*name, code, out)
@@ -1261,8 +1363,7 @@ mod tests {
     fn adopted_root(name: &str, extra: &str) -> dx_test_scratch::TempDir {
         let scratch = dx_test_scratch::tempdir(name);
         let root = scratch.path();
-        let (code, _out, _err) = run(&invocation(&["init", "--apply"]), root);
-        assert_eq!(code, 0i32);
+        adopt(root);
         let module = format!(
             "bazel_dep(name = \"rules_dx\", version = \"{}\")\nbazel_dep(name = \"rules_rust\", version = \"0.60.0\")\n{extra}",
             dx_adopt::DX_VERSION
@@ -1376,7 +1477,13 @@ mod tests {
         assert_eq!(code, 1i32, "{err}");
         assert_eq!(
             out.lines().last(),
-            Some("run `dx init nested/Demo App --apply` to create them"),
+            Some(
+                format!(
+                    "run `dx init {} --apply` to create them",
+                    word_for("nested/Demo App", cfg!(windows))
+                )
+                .as_str()
+            ),
             "{out}"
         );
         assert!(!root.join("nested").exists(), "check must not write");
@@ -1400,7 +1507,7 @@ mod tests {
             .collect();
         assert_eq!(names, [Some("demo_app")], "{module}");
         assert!(dir.join(".bazelversion").is_file());
-        assert!(dir.join(".bazelignore").is_file());
+        assert!(dir.join("REPO.bazel").is_file());
         assert!(!root.join(".dx").exists(), "the parent stays untouched");
         let (code_19, out_10, err_10) = run(&invocation(&["init", "nested/Demo App"]), &root);
         assert_eq!(code_19, 0i32, "{err_10}");
@@ -1429,6 +1536,112 @@ mod tests {
     }
 
     #[test]
+    fn the_shown_command_is_quoted_for_the_shell_of_the_host() {
+        let scratch = dx_test_scratch::tempdir("dx-init-quoted-");
+        let words = ["init", "my app", "--apply", r"--workspace=C:\my work\"];
+        let chosen = invocation(&words);
+        let target = Target::resolve(&chosen, scratch.path()).expect("target");
+        for (windows, expected) in [
+            (
+                true,
+                "dx init \"my app\" --apply --workspace=\"C:\\my work\\\\\"",
+            ),
+            (
+                false,
+                "dx init 'my app' --apply --workspace='C:\\my work\\'",
+            ),
+        ] {
+            assert_eq!(target.full_command(&chosen, windows), expected);
+        }
+    }
+
+    #[test]
+    fn the_shown_command_parses_to_the_same_choices() {
+        let scratch = dx_test_scratch::tempdir("dx-init-parsed-");
+        for (dir, workspace) in [
+            ("./-foo", "-ws"),
+            ("./-my app", "my repo"),
+            ("it's/-foo", "$(x)"),
+            ("a&b", "%NAME%"),
+        ] {
+            let mut chosen =
+                invocation(&["init", dir, "--apply", "--agents=claude", "--ci=github"]);
+            chosen.workspace = Some(workspace.to_owned());
+            let target = Target::resolve(&chosen, scratch.path()).expect("target");
+            for windows in [false, true] {
+                let shown = target.full_command(&chosen, windows);
+                let words = pasted_words(&shown, windows);
+                let words: Vec<&str> = words.iter().map(String::as_str).collect();
+                let again = invocation(&words[1..]);
+                assert_eq!(again.targets, [dir], "{shown}");
+                assert_eq!(again.workspace, chosen.workspace, "{shown}");
+                assert_eq!(again.agents, chosen.agents, "{shown}");
+                assert_eq!(again.ci, chosen.ci, "{shown}");
+                assert!(again.apply, "{shown}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_workspace_that_cmd_would_expand_is_shown_for_powershell() {
+        let scratch = dx_test_scratch::tempdir("dx-init-expanding-");
+        for (path, windows, expected) in [
+            (
+                r"C:\$x",
+                true,
+                " in PowerShell:\n  dx init --apply --workspace='C:\\$x'\n",
+            ),
+            (
+                r"C:\a b",
+                true,
+                ":\n  dx init --apply --workspace=\"C:\\a b\"\n",
+            ),
+            (
+                "/a/$(x)",
+                false,
+                ":\n  dx init --apply --workspace='/a/$(x)'\n",
+            ),
+        ] {
+            let chosen = invocation(&["init", "--apply", &format!("--workspace={path}")]);
+            let target = Target::resolve(&chosen, scratch.path()).expect("target");
+            assert_eq!(
+                target.same_command(&chosen, windows),
+                format!("The same without questions{expected}")
+            );
+        }
+    }
+
+    #[test]
+    fn license_accept_stops_at_a_module_file_it_cannot_read() {
+        let scratch = dx_test_scratch::tempdir("dx-init-module-dir-");
+        let module = scratch.path().join("MODULE.bazel");
+        fs::create_dir_all(&module).expect("a directory as the module file");
+        let ids = BTreeSet::from(["x".to_owned()]);
+        let error = plan_module(scratch.path(), "", &[], &ids, None).expect_err("unreadable");
+        let message = error.to_string();
+        assert!(
+            message.starts_with(&format!("cannot read {}: ", module.display())),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn an_unreadable_bazel_pin_is_an_error_only_beside_a_lock() {
+        let scratch = dx_test_scratch::tempdir("dx-init-pin-dir-");
+        let root = scratch.path();
+        fs::create_dir_all(root.join(BAZEL_PIN)).expect("a directory as the pin");
+        assert_eq!(locked_pin(root), Ok(None));
+        fs::write(root.join(ROOT_LOCK), "{}\n").expect("lock");
+        let message = locked_pin(root).expect_err("unreadable").to_string();
+        assert!(
+            message.starts_with(&format!("cannot read {}: ", root.join(BAZEL_PIN).display())),
+            "{message}"
+        );
+        fs::remove_dir(root.join(BAZEL_PIN)).expect("remove");
+        assert_eq!(locked_pin(root), Ok(None));
+    }
+
+    #[test]
     fn init_retry_after_an_interrupted_fresh_init_writes_bazelversion() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-retry-");
         let root = scratch.path().to_path_buf();
@@ -1444,6 +1657,62 @@ mod tests {
     }
 
     #[test]
+    fn git_marks_the_files_dx_generates_beside_any_root_gitattributes() {
+        let marked = [
+            ".dx/.gitattributes",
+            ".dx/bazelrc",
+            "third_party/rules_dx/.gitattributes",
+            "third_party/rules_dx/BUILD.bazel",
+            "third_party/rules_dx/any.patch",
+            "third_party/rules_dx/rules_dx.MODULE.bazel",
+        ];
+        let paths = [
+            &marked[..],
+            &[
+                ".bazelrc",
+                ".dx/config/ruff/extra.toml",
+                "MODULE.bazel",
+                "third_party/BUILD.bazel",
+            ],
+        ]
+        .concat();
+        for (own, ci, gitlab) in [
+            (None, "--ci=github", &[][..]),
+            (Some("* text=auto\n"), "--ci=github", &[]),
+            (None, "--ci=gitlab", &marked),
+            (Some("* text=auto\n"), "--ci=gitlab", &marked),
+        ] {
+            let scratch = dx_test_scratch::tempdir("dx-adopt-init-attributes-");
+            let root = scratch.path();
+            if let Some(text) = own {
+                fs::write(root.join(".gitattributes"), text).expect("own attributes");
+            }
+            let init = invocation(&["init", "--apply", "--no-generate", ci]);
+            let (code, _, err) = run_shipped(&init, root);
+            assert_eq!(code, 0i32, "{err}");
+            let with = |attribute, value| {
+                dx_test_git::paths_with_attribute(root, attribute, value, &paths)
+            };
+            assert_eq!(with("linguist-generated", "true"), marked, "{own:?} {ci}");
+            assert_eq!(with("gitlab-generated", "set"), gitlab, "{own:?} {ci}");
+            assert_eq!(with("text", "unset"), marked[2..], "{own:?} {ci}");
+            if let Some(text) = own {
+                let kept = fs::read_to_string(root.join(".gitattributes")).expect("attributes");
+                assert_eq!(kept, text);
+            }
+            let (report, synced) = dx_adopt::SourceTree::changing(root)
+                .sync_generated(dx_shipped_configs::SHIPPED_CONFIGS);
+            synced.expect("sync");
+            assert_eq!(report, dx_generate::SyncReport::default(), "{own:?} {ci}");
+            assert_eq!(
+                dx_adopt::plan_user_patches(root).expect("plan"),
+                dx_adopt::UserPatches::default(),
+                "{own:?} {ci}"
+            );
+        }
+    }
+
+    #[test]
     fn init_without_generate_writes_the_patches_a_build_needs() {
         let scratch = dx_test_scratch::tempdir("dx-adopt-init-patches-");
         let root = scratch.path();
@@ -1455,7 +1724,8 @@ mod tests {
             ),
         )
         .expect("module");
-        let (code, out, err) = run(&invocation(&["init", "--apply", "--no-generate"]), root);
+        let (code, out, err) =
+            run_shipped(&invocation(&["init", "--apply", "--no-generate"]), root);
         assert_eq!(code, 0i32, "{err}");
         let left = dx_adopt::plan_user_patches(root).expect("plan");
         assert!(left.edits.is_empty(), "{:?}", left.edits);
@@ -1463,7 +1733,8 @@ mod tests {
         for path in ["MODULE.bazel", "third_party/rules_dx/rules_dx.MODULE.bazel"] {
             assert!(reported.contains(&path), "{path}: {out}");
         }
-        let (again, out_2, err_2) = run(&invocation(&["init", "--apply", "--no-generate"]), root);
+        let (again, out_2, err_2) =
+            run_shipped(&invocation(&["init", "--apply", "--no-generate"]), root);
         assert_eq!(again, 0i32, "{err_2}");
         assert_eq!(wrote(&out_2), Vec::<&str>::new());
     }
@@ -1591,7 +1862,7 @@ mod tests {
         assert_eq!(code, 0i32, "{err}");
         for path in [
             ".gitignore",
-            ".bazelignore",
+            "REPO.bazel",
             ".envrc",
             ".devcontainer/devcontainer.json",
             ".vscode/settings.json",
@@ -1616,7 +1887,7 @@ mod tests {
             let (code_22, out, err_13) = run(&check, &root);
             assert_eq!(code_22, 0i32, "{path}: {out}{err_13}");
         }
-        for path in [".gitignore", ".bazelignore"] {
+        for path in [".gitignore", "REPO.bazel"] {
             let saved = fs::read(root.join(path)).expect("read");
             fs::remove_file(root.join(path)).expect("remove");
             let (code_23, _out_8, err_14) = run(&check, &root);
@@ -1721,9 +1992,9 @@ mod tests {
     fn an_apply_that_fails_before_the_first_write_claims_nothing() {
         assert_a_failed_apply_lists_its_changes_and_a_retry_finishes(
             &[],
-            &|root| fs::create_dir_all(root.join(".bazelignore")).expect("directory in the way"),
-            &|root| fs::remove_dir(root.join(".bazelignore")).expect("clear the way"),
-            ".bazelignore",
+            &|root| fs::create_dir_all(root.join("REPO.bazel")).expect("directory in the way"),
+            &|root| fs::remove_dir(root.join("REPO.bazel")).expect("clear the way"),
+            "REPO.bazel",
             ErrorKind::Infra.exit_code(),
         );
     }

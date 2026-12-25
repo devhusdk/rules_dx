@@ -11,7 +11,7 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 - A config that disables a rule names the class of reason next to it: preview, deprecated, formatter conflict, contradicting pair or project input.
 - Formatters run on tool defaults. A formatter knob stays only with a good reason: it is the generally recommended setting, it matches a linter or another formatter, or it fixes a cross-host bug. The config records the reason and its class next to the knob. A knob without a reason is dropped.
 - Compiler warning sets and the `security.toml` and `license.toml` bases are fixed. A plain Bazel build matches dx.
-- To change rules, the user points the tool at their own config: a native root file or a bound `dx_tool_config`.
+- To change rules, the user edits the root file, adds one in a subfolder, or binds a `dx_tool_config`.
 
 ## Gating
 
@@ -30,7 +30,7 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 
 - Each tool has one base profile.
 - A tool shared by several families uses the root profile.
-- `dx.toml` is rejected when families that share a tool disagree about it.
+- The tool choices are the tags of the `dx` module extension. Bazel and dx read them from one definition.
 
 ## Rule IDs
 
@@ -57,9 +57,12 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 
 ## Files
 
-- A native root config file, when the user has one, wins.
-- Otherwise dx writes the base config to `.cache/dx/config/<tool>/base.*`.
-- A user override is a copy of the base in the workspace root. On `dx upgrade` the copy is merged with the new base using a 3-way merge.
+- Config files live where the tool looks for them. Git ignores the ones the user has not changed. An edited one belongs to the user, who commits it.
+- dx writes the shipped config to `.cache/dx/config/<tool>/base.*`. For vale it writes a styles folder, `.cache/dx/config/vale/styles`. Vale reads the files in its `.vale-config` before the root file.
+- For a tool whose row in `core/quality/tool_defs.bzl` sets `extend_base`, dx writes a root file that extends the base. dx compares the file with the text it last wrote, in `.cache/dx/config/<tool>/root.*`, to notice an edit.
+- `dx sync` links the npm packages the shipped ESLint config imports next to that base, only when a selected language runs eslint.
+- For every other tool, a user override is a copy of the base in the workspace root. On `dx upgrade` the copy is merged with the new base using a 3-way merge.
+- `DX_CONFIGS` in `.dx/bazelrc` lists the configs the user owns. Bazel reads no other config from the workspace, so an ignored file never changes a result. Where a config names the base, Bazel supplies its own copy.
 - `.dx/bazelrc` is committed. `.cache/dx/` is gitignored and holds the base configs and machine-local settings.
 
 ## Security scope and advisory data

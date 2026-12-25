@@ -12,7 +12,8 @@ load("//python/private:defs.bzl", "python_main", "python_main_rejection", "pytho
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":dep_group_tests.bzl", "dep_group_tests")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+load(":dep_group_tests.bzl", "dep_group_tests", "hub_install_dirs_test")
 load(":exec_python_version_tests.bzl", "exec_python_version_test", "exec_tool", "python_version_probe")
 load(":exec_tools_tests.bzl", "py_exec_tools_toolchain_test", "resolved_py_exec_tools_toolchain")
 load(":fuzz_gate_tests.bzl", "python_fuzz_gate_tests")
@@ -31,6 +32,15 @@ package(default_visibility = ["//:__subpackages__"])
 dep_group_tests(
     name = "dep_group_unknown_test",
     target = "@dx_pypi_sdist//dep_group:_unknown_group",
+)
+
+hub_install_dirs_test(
+    name = "hub_install_dirs_test",
+    hub = "@dx_pypi_fixtures",
+    packages = [
+        "click",
+        "pytest_benchmark",
+    ],
 )
 
 python_test(
@@ -64,6 +74,21 @@ python_test(
     main = "warnings_allowed_test.py",
     runner = "plain",
     warnings_as_errors = False,
+)
+
+python_test(
+    name = "site_merge_test",
+    size = "small",
+    srcs = ["site_merge_test.py"],
+    dep_group = "dx-python-tools",
+    main = "site_merge_test.py",
+    package_collisions = "ignore",
+    runner = "plain",
+    visibility = ["//python/tests/conformance:__pkg__"],
+    deps = [
+        "@dx_quality_pypi//cssbeautifier",
+        "@dx_quality_pypi//jsbeautifier",
+    ],
 )
 
 python_test(
@@ -121,10 +146,37 @@ python_test(
 )
 
 python_test(
-    name = "temp_dir_plain_test",
+    name = "plain_runner_test",
+    size = "small",
+    srcs = ["plain_runner_test.py"],
+    dep_group = "hello",
+    imports = ["."],
+    deps = [
+        "//python/private/coverage:dx_script_tests",
+        "@dx_pypi_fixtures//pytest",
+    ],
+)
+
+python_test(
+    name = "unrun_subject_test",
     size = "small",
     srcs = ["temp_dir_test.py"],
     main = "temp_dir_test.py",
+    runner = "plain",
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "unrun_test",
+    subject = ":unrun_subject_test",
+    text = "defines tests that it never runs: test_temp_files_land_in_test_tmpdir. Drop runner = \"plain\" to run them with pytest.",
+)
+
+python_test(
+    name = "temp_dir_plain_test",
+    size = "small",
+    srcs = ["temp_dir_plain_test.py"],
+    main = "temp_dir_plain_test.py",
     runner = "plain",
 )
 
@@ -183,6 +235,7 @@ rust_test(
     name = "interpreter_dylibs_test",
     size = "small",
     srcs = ["interpreter_dylibs_test.rs"],
+    crate_root = "interpreter_dylibs_test.rs",
     data = ["@python_aarch64_apple_darwin//:files"],
     target_compatible_with = platform_constraints("macos_arm64"),
     deps = [
@@ -195,6 +248,7 @@ rust_test(
     name = "python_init_adopt_test",
     size = "small",
     srcs = ["python_init_adopt_test.rs"],
+    crate_root = "python_init_adopt_test.rs",
     data = ["//cli/cli:dx"],
     tags = ["consumer-row:python"],
     deps = [
@@ -216,6 +270,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "dep_group_files.bzl",
         "dep_group_tests.bzl",
         "fuzz_gate_tests.bzl",
         "runtime_tests.bzl",
@@ -228,6 +283,7 @@ real_source_target(
         "wheel_platform_tests.bzl",
         "exec_python_version_tests.bzl",
         "exec_tools_tests.bzl",
+        "grpc_stubs.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//:__pkg__"],

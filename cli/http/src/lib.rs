@@ -3,6 +3,7 @@ extern crate alloc;
 pub mod github;
 mod proxy;
 mod rewrites;
+mod ring_provider;
 
 #[cfg(test)]
 mod lib_tests;
@@ -13,6 +14,7 @@ use core::time::Duration;
 use std::fs::File;
 use std::io::{self, Read as _, Seek as _};
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use dx_digest::Sha256Writer;
 use dx_process_core::{CA_BUNDLE_ENV, DOWNLOADER_CONFIG_ENV};
@@ -21,7 +23,6 @@ use ureq::tls::{PemItem, RootCerts, TlsConfig, TlsProvider};
 use ureq::typestate::WithBody;
 
 use proxy::Proxies;
-use rustls::crypto::ring;
 use std::env;
 use std::fs;
 use std::thread;
@@ -89,7 +90,7 @@ impl fmt::Debug for Token {
 #[derive(Debug)]
 pub struct Client {
     agent: ureq::Agent,
-    github_token: Option<Token>,
+    github_token: LazyLock<Option<Token>, Box<dyn FnOnce() -> Option<Token> + Send>>,
     proxies: Proxies,
     rewrites: Rewrites,
     settings: Settings,
@@ -234,10 +235,12 @@ impl Client {
     }
 
     fn github_bearer(&self, url: &str) -> Option<String> {
+        let path = url.strip_prefix(github::DEFAULT_API)?;
+        if !path.starts_with('/') {
+            return None;
+        }
         let token = self.github_token.as_ref()?;
-        url.strip_prefix(github::DEFAULT_API)
-            .is_some_and(|path| path.starts_with('/'))
-            .then(|| format!("Bearer {}", token.0))
+        Some(format!("Bearer {}", token.0))
     }
 
     #[inline]
@@ -390,7 +393,7 @@ impl Client {
         let proxies = Proxies::from_env(&env);
         let tls = TlsConfig::builder()
             .provider(TlsProvider::Rustls)
-            .unversioned_rustls_crypto_provider(Arc::new(ring::default_provider()))
+            .unversioned_rustls_crypto_provider(Arc::new(ring_provider::provider()))
             .root_certs(root_certs(&env)?)
             .build();
         let agent = ureq::Agent::config_builder()
@@ -407,7 +410,7 @@ impl Client {
             .into();
         Ok(Self {
             agent,
-            github_token: None,
+            github_token: LazyLock::new(Box::new(|| None)),
             proxies,
             settings,
             rewrites: Rewrites::default(),
@@ -416,9 +419,14 @@ impl Client {
 
     #[must_use]
     #[inline]
-    pub fn with_github_token(self, token: Option<String>) -> Self {
+    pub fn with_github_token(
+        self,
+        token: impl FnOnce() -> Option<String> + Send + 'static,
+    ) -> Self {
         Self {
-            github_token: token.filter(|value| !value.is_empty()).map(Token),
+            github_token: LazyLock::new(Box::new(|| {
+                token().filter(|value| !value.is_empty()).map(Token)
+            })),
             ..self
         }
     }

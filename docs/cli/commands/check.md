@@ -57,8 +57,10 @@ A scope picks what to check. Pass a label such as `//pkg:target` (one Bazel targ
 - A path that dx cannot check fails the run with exit `2` before the format, lint and typecheck phases, also when other paths in the scope can be checked. A file that no target uses reports `no_owner`. A directory with no `BUILD` file in it or below it reports `invalid_scope`. The message names the path. With `--apply`, the generate phase first writes the `BUILD` files, so a new source file that it adds to a target is checked in the same run.
 - A file selects the targets in its own package that use it, and the tests and other targets there that compile it through one of them, such as a `rust_test` with `crate` or a `go_test` with `embed`. dx reports every finding of all these targets, also in their other files, and `--apply` writes those fixes.
 - When none of the selected targets checks the file, such as a file listed only in a `filegroup`, dx warns with `files_unchecked`. Run `dx check //...` to include the targets of other packages.
+- dx also checks plain targets of the upstream C/C++, C#, F#, Go, Java, JavaScript, Julia, Kotlin, Perl, Protobuf, Python, Rust, shell, Swift and TypeScript rules. When it does not know how the rule of a target uses a source file, it warns with `files_unchecked` and names the rule and the file. It does not warn about files that such a target lists only through a `filegroup`. Declare them with the dx rule of their language. A `js_library` is type-checked when it has one `tsconfig.json`, in `srcs` or as a `ts_config` in `deps`; with none or several dx says that it skipped the files. A `vue_library`, `svelte_library`, `astro_library` or `mdx_library` with none is type-checked with the default options of dx, and with several dx also skips it and says so. The script of a `sh_binary` or `sh_test` without an extension is checked as shell when its first line names a shell, such as `#!/usr/bin/env bash`. dx does not check or name files that a target lists only in `data`.
+- In a Go target with `cgo = True`, dx formats and spell checks the C and C++ sources, but does not run `clang_tidy` or `clang_syntax` on them, because the target has no C or C++ compile command. dx prints a note that names these files. To check them fully, put them in a `cc_library` from `@rules_dx//cc:defs.bzl` and list it in `cdeps`.
 - A target tagged `manual` that uses the file only through an aspect, such as a lint tool, is left out unless no other target uses the file.
-- A `# gazelle:exclude` directive does not exclude a directory from checks: its `BUILD`, `.bzl` and `MODULE.bazel` files are still formatted and linted. A package under that directory needs `exports_files` for these files, and Bazel names a missing one. To leave a directory out, list it in `.bazelignore`.
+- A `# gazelle:exclude` directive does not exclude a directory from checks: its `BUILD`, `.bzl` and `MODULE.bazel` files are still formatted and linted. A package under that directory needs `exports_files` for these files, and Bazel names a missing one. To leave a directory out, add it to `ignore_directories` in `REPO.bazel`.
 
 Read [Scope defaults](scope-defaults.md) for details.
 
@@ -69,32 +71,32 @@ Read [Scope defaults](scope-defaults.md) for details.
 - When the scope reaches the workspace root or a Cargo manifest or lock, a stale `MODULE.bazel.lock` or an untidy root `MODULE.bazel` also fails the check. `dx generate --apply` fixes both.
 - Without `--apply`, `format`, `lint` and `typecheck` share one Bazel build. Each phase still reports only its own targets, findings and exit code.
 - A check of `//...` in CI, or on a Bazel server with a heap below 8.5 GB, drops Bazel's analysis cache in the phases after `generate` to save memory. With a larger heap, a rerun on the same server reuses the cache.
+- When dx drops the analysis cache, the tests of the `test` phase run in the build that `format`, `lint` and `typecheck` share, so Bazel analyzes the workspace once. All four phases then report after the last test ends. With `--test_filter` after `--`, the tests keep their own command.
 - The run stops when the scope is bad, `generate` fails, Bazel cannot run, or you cancel.
-- When something stops Bazel during the build that `format`, `lint` and `typecheck` share, such as the [`DX_STOP_AT`](README.md) time, each of them still reports what the build finished and fails. The `test` and `coverage` phases are skipped.
+- When something stops Bazel during the build that `format`, `lint` and `typecheck` share, such as the [`DX_STOP_AT`](README.md) time, each of them still reports what the build finished and fails. The `test` phase does the same when its tests ran in that build, and names the tests that did not finish. Otherwise it is skipped. The `coverage` phase is skipped.
 - With `--apply`, the run also stops when a phase fails to compile. The remaining phases are skipped.
 - With `--apply`, dx runs `generate` again after `typecheck` when a phase wrote a file.
 - A check of `//...`, named or by default, ends with a `test` phase that runs every test. A check of a narrower scope has no `test` phase. `--apply` skips it.
 - With `--coverage`, a `coverage` phase runs every test that takes coverage once, under coverage. The `test` phase runs only the tests tagged `no-coverage`, `dx-no-coverage-collector`, `manual` or `resources:nested_bazel:1`, and builds only what they need. The `coverage` phase builds every other target. No test runs in both phases.
-- The `coverage` phase applies the minimums in `dx.toml [coverage]`, the same gate `dx coverage` applies. The changed-line minimum compares against the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. See [Coverage minimums](coverage.md#coverage-minimums).
+- The `coverage` phase applies the minimums in `MODULE.bazel`, the same gate `dx coverage` applies. The changed-line minimum compares against the merge base of `HEAD` with the default branch. See [Coverage minimums](coverage.md#coverage-minimums).
 - A `test` or `coverage` phase with no tests is skipped.
-- The `test` and `coverage` phases print a failed test as soon as it finishes, with the last 40 lines of its `test.log`, as in [`dx test`](test.md#output). They print `dx: <phase>: <finished>/<total> tests finished, <failed> failed, <elapsed>` on stderr every 60 seconds.
+- The `test` and `coverage` phases print a failed test as soon as it finishes, with the last 40 lines of its `test.log`, as in [`dx test`](test.md#output). They print `dx: <phase>: <finished>/<total> tests finished, <failed> failed, <elapsed>` on stderr every 60 seconds. When the tests run in the shared build, Bazel's own progress lines show instead, and dx prints the failed tests in the `test` phase.
 - When you cancel a `test` or `coverage` phase, dx prints the count line and `dx: <phase>: not finished: <labels>` on stderr.
 - A failed run ends with a `dx: phases:` line on stderr.
 
 ### Commit messages
 
-Set this in `dx.toml` to lint commit subjects:
+Set this in `MODULE.bazel` to lint commit subjects:
 
-```toml
-[check]
-commits = "conventional"
+```starlark
+dx.settings(commits = "conventional")
 ```
 
-Then `dx check` checks every commit subject since the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. When `[git] base` is set but is not in the Git history, or the clone is shallow, the run fails with `commits_unavailable` and exits `1`. Without `[git] base`, a checkout with no Git history or no merge base skips the check. It does not run under `--apply`. Without the key, it is off.
+Then `dx check` checks every commit subject since the merge base of `HEAD` with the default branch: `origin/HEAD`, else `main` or `master`. Each subject that is not a conventional commit is a `warning` with its sha, and the run exits `1`. Merge commits are skipped. When the clone is shallow and dx finds no merge base, the run fails with `commits_unavailable` and exits `1`. Any other checkout with no Git history or no merge base skips the check. It does not run under `--apply`. Without the setting, it is off.
 
 ### Released patch fixes
 
-In a workspace with `patches/upstream.py`, as in rules_dx itself, `dx check` reads the `Upstream:` line of each patch of a `single_version_override` whose version changed since the merge base of `HEAD` with `[git] base` in `dx.toml`, else the default branch. It runs `//patches:upstream` for them. A patch whose upstream fixes are all in a release at or below the new version is a `warning`, and the run exits `1`. When `//patches:upstream` cannot run, dx prints a warning and goes on. It does not run under `--apply`.
+In a workspace with `patches/upstream.py`, as in rules_dx itself, `dx check` reads the `Upstream:` line of each patch of a `single_version_override` whose version changed since the merge base of `HEAD` with the default branch. It runs `//patches:upstream` for them. A patch whose upstream fixes are all in a release at or below the new version is a `warning`, and the run exits `1`. When `//patches:upstream` cannot run, dx prints a warning and goes on. It does not run under `--apply`.
 
 ### Build output check
 
@@ -105,11 +107,10 @@ Before any phase, `dx check` fails when your change adds build output or a large
 - a new file under a `build/` directory that has no `BUILD`, `BUILD.bazel`, `pom.xml`, `CMakeLists.txt`, `build.gradle`, `Cargo.toml`, `package.json`, `go.mod` or `pyproject.toml` in it. A `build/` directory is kept when the `Cargo.toml` beside it sets `build = "build/..."`;
 - a changed file over 1 MiB. Lock files such as `MODULE.bazel.lock` are exempt.
 
-To keep such a path, list it in `dx.toml`. An entry ending in `/` keeps everything under that directory:
+To keep such a path, list it in `MODULE.bazel`. An entry ending in `/` keeps everything under that directory:
 
-```toml
-[large_files]
-allow = ["assets/video.mp4", "testdata/big/"]
+```starlark
+dx.settings(allowed_large_files = ["assets/video.mp4", "testdata/big/"])
 ```
 
 A path the check finds fails the run with `build_output_in_change` and exit `1`, before Bazel starts. When `git` fails, dx exits `3` with `build_output_git_failed`. Outside a Git checkout, this check is skipped.
@@ -120,7 +121,7 @@ Text prints one line per finding, such as `src/lib.rs:12:5: warning: indexing ma
 
 Text also prints `N file(s) need changes. Apply them with: dx check --apply ...` when a phase finds changes. It ends with two lines on stderr. The first is the process summary, such as `dx: 1234 processes: 500 disk cache hit, 300 remote cache hit, 400 linux-sandbox, 34 worker.`. It lists the kinds in Bazel's order: disk cache hit, remote cache hit, internal, then the rest alphabetically. The total is the one Bazel reports. The kind counts can add up to more. The second is `dx: <total> actions, <executed> executed, <cached> cached (<local> local, <disk> disk, <remote> remote)`. `<remote>` counts remote cache hits. `<executed>` counts processes Bazel ran, locally or remotely.
 
-Each phase also prints one line on stderr when it ends, such as `dx: phase test: 2m14s, 1234 processes: 1100 remote cache hit, 134 linux-sandbox`. It gives the phase's wall time (`12.3s`, `2m14s` or `1h02m03s`) and the process summary of the builds that phase ran. The phases are `generate`, `format`, `lint`, `typecheck` and the test phases, plus `rerun/generate` after `--apply`. Without `--apply`, format, lint and typecheck share one Bazel build. It prints as its own `build` line, such as `dx: phase build: 9m30s, 1234 processes: ...`, before the phase that started it, also when the build is cancelled. That line covers the build and the scope queries of the phases that join it. The format, lint and typecheck lines show only their own work. The process part is left out when the phase ran no build.
+Each phase also prints one line on stderr when it ends, such as `dx: phase test: 2m14s, 1234 processes: 1100 remote cache hit, 134 linux-sandbox`. It gives the phase's wall time (`12.3s`, `2m14s` or `1h02m03s`) and the process summary of the builds that phase ran. The phases are `generate`, `format`, `lint`, `typecheck` and the test phases, plus `rerun/generate` after `--apply`. Without `--apply`, format, lint and typecheck share one Bazel build. It prints as its own `build` line, such as `dx: phase build: 9m30s, 1234 processes: ...`, before the phase that started it, also when the build is cancelled. That line covers the build and the scope queries of the phases that join it. It also covers the tests when they run in that build. The format, lint, typecheck and `test` lines then show only their own work. The process part is left out when the phase ran no build.
 
 When Bazel streams build events (`--bes_backend` and `--bes_results_url` are set), dx prints `dx: BES results: <url>` once, after the first build that reports it. The URL is `--bes_results_url` followed by the invocation id. dx never prints `--bes_header` values or a URL that holds credentials.
 

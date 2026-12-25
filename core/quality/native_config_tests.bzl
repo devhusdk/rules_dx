@@ -12,6 +12,7 @@ load(
     "missing_required_config_error",
     "native_config_error",
     "native_config_scratch_rel",
+    "staged_config_rel",
 )
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test")
 
@@ -59,6 +60,14 @@ def native_config_unit_tests(name):
                 ],
             ),
             expect_equal(
+                "a config keeps a name its tool finds, so that others can extend it, and gets one otherwise",
+                [
+                    staged_config_rel("biome", rel)
+                    for rel in ["biome.json", ".biome.json", "biome.jsonc", "web/.biome.jsonc", "web/strict.json", "strict.jsonc"]
+                ],
+                ["biome.json", ".biome.json", "biome.jsonc", "web/.biome.jsonc", "web/biome.json", "biome.jsonc"],
+            ),
+            expect_equal(
                 "native_config_scratch_rel rejects remaining parent segments",
                 [native_config_scratch_rel("../a/../../b"), native_config_scratch_rel("pkg/../../x")],
                 [None, None],
@@ -103,14 +112,14 @@ def native_config_unit_tests(name):
                 "'.js', '.mjs', '.cjs', got cfg/eslint.config.json",
             ),
             expect_equal(
-                "native_config_error rejects biome.jsonc",
+                "native_config_error rejects biome.yaml",
                 native_config_error(
                     "biome",
-                    "cfg/biome.jsonc",
+                    "cfg/biome.yaml",
                     True,
                     [],
                 ),
-                "native_config (biome): src must end in '.json', got cfg/biome.jsonc",
+                "native_config (biome): src must end in one of '.json', '.jsonc', got cfg/biome.yaml",
             ),
             expect_equal(
                 "native_config_error accepts a checked-in config",
@@ -185,7 +194,7 @@ def native_config_unit_tests(name):
                 "native_config (vale): src must end in '.ini', got .vale.json",
             ),
             expect_equal(
-                "native_config_error rejects a mis-suffixed config",
+                "native_config_error rejects a config with the wrong suffix",
                 native_config_error("vale", ".vale.json", True, []),
                 "native_config (vale): src must end in '.ini', got .vale.json",
             ),

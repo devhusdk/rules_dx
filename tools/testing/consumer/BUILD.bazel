@@ -16,6 +16,7 @@ rust_test(
     size = "small",
     srcs = ["fixture_test.rs"],
     crate_name = "consumer_fixture_test",
+    crate_root = "fixture_test.rs",
     env = {"DX_CONFORMANCE_CASE_FILTER": CASE_FILTER},
     deps = [
         "//cli/test_scratch:dx_test_scratch",
@@ -33,6 +34,7 @@ rust_test(
     name = "tutorial_test",
     size = "small",
     srcs = ["tutorial_test.rs"],
+    crate_root = "tutorial_test.rs",
     data = FAKE_GENERATE_DATA + [
         "//core/quality/configs/ruff:config.toml",
         "//docs:tutorial.md",
@@ -204,6 +206,7 @@ rust_test(
     name = "cold_start_test",
     size = "small",
     srcs = ["cold_start_test.rs"],
+    crate_root = "cold_start_test.rs",
     data = COLD_START_LISTS + [
         "cold_start/limits.txt",
         "@dx_test_tags_sources//:files.json",
@@ -252,7 +255,6 @@ PREBUILT_GUARD_DATA = [
     "//cli/prebuilt:python_hub_targets",
     "//cli/prebuilt:registry",
     "//cli/prebuilt:target_tools",
-    "//core/quality/testdata:prebuilt_guard",
 ]
 
 PREBUILT_GUARD_DEPS = [":consumer_network"]

@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/testing:defs.bzl", "actions_test", "coverage_subject_settings")
+load("//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH", "JuliaInfo")
 load("//tools/testing:analysis_actions.bzl", "file_writes_named")
 
 visibility(["//julia/tests/fixtures/hello"])
@@ -84,6 +85,49 @@ _shared_directories_test = actions_test(_shared_directories_impl)
 def julia_shared_directories_test(name, target):
     """Asserts the source-built Julia tree copies each shared directory from one input."""
     _shared_directories_test(name = name, size = "small", target_under_test = target)
+
+def _listed_runfiles_impl(ctx):
+    env = analysistest.begin(ctx)
+    listed = {f.basename: None for f in analysistest.target_under_test(env)[JuliaInfo].runfiles.files.to_list()}
+    asserts.true(env, "Manifest.toml" in listed, str(listed.keys()))
+    runtime = [name for name in ["julia", "julia.exe", "stdlib"] if name in listed]
+    asserts.equals(env, [], runtime)
+    return analysistest.end(env)
+
+_listed_runfiles_test = analysistest.make(_listed_runfiles_impl)
+
+def julia_listed_runfiles_test(name, target):
+    """Asserts a lockfile test does not list its own Julia runtime, which each start without a runfiles tree would install."""
+    _listed_runfiles_test(
+        name = name,
+        size = "small",
+        target_under_test = target,
+        target_compatible_with = JULIA_COMPATIBLE_WITH,
+    )
+
+def _entrypoint_depot_impl(ctx):
+    env = analysistest.begin(ctx)
+    runfiles = analysistest.target_under_test(env)[DefaultInfo].default_runfiles.files
+    inputs = [action.inputs for action in analysistest.target_actions(env)]
+    used = {f.basename: None for f in depset(transitive = [runfiles] + inputs).to_list()}
+    asserts.true(env, "RulesJuliaInit.jl" in used)
+    asserts.equals(env, ctx.attr.expected, "RulesJuliaInit.depot" in used)
+    return analysistest.end(env)
+
+_entrypoint_depot_test = analysistest.make(
+    _entrypoint_depot_impl,
+    attrs = {"expected": attr.bool(mandatory = True)},
+)
+
+def julia_entrypoint_depot_test(name, target, expected):
+    """Asserts whether a program builds or ships the compile cache of the entrypoint."""
+    _entrypoint_depot_test(
+        name = name,
+        size = "small",
+        expected = expected,
+        target_under_test = target,
+        target_compatible_with = JULIA_COMPATIBLE_WITH,
+    )
 
 def julia_wrapper_contract_tests(name):
     """Declares the Julia wrapper contract tests."""

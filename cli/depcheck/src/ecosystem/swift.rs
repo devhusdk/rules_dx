@@ -1,14 +1,15 @@
 use alloc::collections::BTreeMap;
 use regex::Regex;
-use serde_json::Value;
 use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
 use dx_ecosystems::Ecosystem;
+use dx_lockfiles::code_chars;
+use dx_lockfiles::package_resolved;
 
-use super::{lock_json, put};
+use super::put;
 
 fn identity(location: &str) -> String {
     let last = location
@@ -26,13 +27,11 @@ fn calls<'text>(text: &'text str, head: &str) -> Vec<&'text str> {
         let start = from.saturating_add(found).saturating_add(head.len());
         let args = text.get(start..).unwrap_or_default();
         let mut depth = 1usize;
-        let mut in_string = false;
         let mut end = args.len();
-        for (offset, ch) in args.char_indices() {
+        for (offset, ch) in code_chars(args) {
             match ch {
-                '"' => in_string = !in_string,
-                '(' if !in_string => depth = depth.saturating_add(1),
-                ')' if !in_string => {
+                '(' => depth = depth.saturating_add(1),
+                ')' => {
                     depth = depth.saturating_sub(1);
                     if depth == 0 {
                         end = offset;
@@ -51,15 +50,17 @@ fn calls<'text>(text: &'text str, head: &str) -> Vec<&'text str> {
 fn strip_comments(text: &str) -> String {
     text.lines()
         .map(|line| {
-            let mut in_string = false;
-            let mut previous = ' ';
-            for (at, ch) in line.char_indices() {
-                if ch == '"' {
-                    in_string = !in_string;
-                } else if !in_string && ch == '/' && previous == '/' {
-                    return line.get(..at.saturating_sub(1)).unwrap_or(line);
+            let mut slash = None;
+            for (at, ch) in code_chars(line) {
+                if ch != '/' {
+                    continue;
                 }
-                previous = ch;
+                if let Some(start) = slash
+                    && at.checked_sub(1) == Some(start)
+                {
+                    return line.get(..start).unwrap_or(line);
+                }
+                slash = Some(at);
             }
             line
         })
@@ -174,28 +175,15 @@ pub fn parse_swift_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, De
 
 #[inline]
 pub fn parse_swift_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let data = lock_json(path)?;
-    let pins = data
-        .get("pins")
-        .or_else(|| data.get("object")?.get("pins"))
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    let mut out = BTreeMap::new();
-    for pin in pins {
-        let Some(location) = ["identity", "package", "location", "repositoryURL"]
-            .iter()
-            .find_map(|key| pin.get(*key)?.as_str())
-        else {
-            continue;
-        };
-        let state = pin.get("state");
-        let version = ["version", "branch", "revision"]
-            .iter()
-            .find_map(|key| state?.get(*key)?.as_str());
-        let _previous = out.insert(identity(location), version.unwrap_or("").to_owned());
-    }
-    Ok(out)
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    Ok(package_resolved::pins(&text)
+        .map_err(DepcheckError::LockFile)?
+        .into_iter()
+        .map(|pin| {
+            let locked = pin.version.or(pin.branch).or(pin.revision);
+            (identity(&pin.identity), locked.unwrap_or_default())
+        })
+        .collect())
 }
 
 #[inline]

@@ -1,4 +1,3 @@
-use crate::compose;
 use std::fs;
 use std::path::Path;
 
@@ -115,6 +114,6 @@ pub fn write_rules_dx_config(root: &Path) {
 pub fn consumer_module(rules: &Path, version: &str, extra: &str) -> String {
     format!(
         "module(name = \"consumer\")\n\nbazel_dep(name = \"rules_dx\", version = \"{version}\")\n{}{extra}",
-        compose::local_rules_dx(rules)
+        dx_module_bazel::local_rules_dx(rules)
     )
 }

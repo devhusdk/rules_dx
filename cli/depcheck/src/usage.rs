@@ -343,7 +343,10 @@ fn dep_patterns(eco: Language, dep: &str) -> Result<DepPatterns, DepcheckError> 
         }
         Language::Erlang => vec![
             format!(r#"(?m)^\s*-include(?:_lib)?\(\s*"{}/"#, regex_escape(dep)),
-            format!(r"(?m)^\s*-behaviou?r\(\s*{}\s*\)", regex_escape(dep)),
+            format!(
+                r"(?m)^\s*-(?:behaviour|behavior)\(\s*{}\s*\)",
+                regex_escape(dep)
+            ),
             format!(r"(?:^|[^\w:]){}:[a-z_]\w*\(", regex_escape(dep)),
         ],
         Language::Fortran => {
@@ -754,7 +757,7 @@ fn skip_names() -> BTreeSet<&'static str> {
         "cc_lock.json",
         "JuliaProject.toml",
         "JuliaManifest.toml",
-        "stack.yaml.lock",
+        dx_lockfiles::stack::LOCK,
         "opam.locked",
     ]
     .into_iter()

@@ -2,18 +2,51 @@ use super::discovery::{file_names, member_dirs, subdirs};
 use super::file_checks::in_dir;
 use super::layouts::project_packages;
 use super::npm::yaml_list;
-use super::types::DependencySet;
+use super::types::{DependencySet, DependencySetsError};
+use dx_atomic_fs::path_io::if_exists;
 use dx_ecosystems::{Ecosystem, name_matches};
+use dx_lockfiles::uv;
 use std::fs;
 use std::io;
 use std::path::Path;
 
 const CABAL_FILES: &str = "*.cabal";
 
-#[must_use]
 #[inline]
-pub fn locked_members(workspace: &Path, set: &DependencySet) -> Vec<String> {
-    members_of(workspace, set).unwrap_or_default()
+pub fn locked_members(
+    workspace: &Path,
+    set: &DependencySet,
+) -> Result<Vec<String>, DependencySetsError> {
+    if set.ecosystem == Ecosystem::Uv {
+        return uv_members(workspace, set);
+    }
+    Ok(members_of(workspace, set).unwrap_or_default())
+}
+
+fn uv_members(workspace: &Path, set: &DependencySet) -> Result<Vec<String>, DependencySetsError> {
+    let (Some(rel), Some(manifest)) = (set.locks.first(), set.manifests.first()) else {
+        return Ok(Vec::new());
+    };
+    let Some(text) = if_exists(fs::read_to_string(workspace.join(rel))).map_err(|error| {
+        DependencySetsError::Read {
+            detail: error.to_string(),
+            rel: rel.clone(),
+        }
+    })?
+    else {
+        return Ok(Vec::new());
+    };
+    let lock = uv::lock(&text).map_err(|error| DependencySetsError::InvalidToml {
+        detail: error.to_string(),
+        line: error.line(),
+        rel: rel.clone(),
+    })?;
+    let sources: Vec<&str> = lock
+        .packages
+        .iter()
+        .filter_map(|package| package.source.source_tree())
+        .collect();
+    Ok(at(&set.dir(), &sources, manifest))
 }
 
 fn members_of(workspace: &Path, set: &DependencySet) -> Option<Vec<String>> {
@@ -36,21 +69,6 @@ fn members_of(workspace: &Path, set: &DependencySet) -> Option<Vec<String>> {
         Ecosystem::Npm => {
             let lock = read(set.locks.first()?)?;
             Some(at(&dir, &pnpm_importers(&lock), manifest))
-        }
-        Ecosystem::Uv => {
-            let lock = table(set.locks.first()?)?;
-            let sources: Vec<&str> = lock
-                .get("package")?
-                .as_array()?
-                .iter()
-                .filter_map(|package| {
-                    let source = package.get("source")?;
-                    ["editable", "virtual", "directory"]
-                        .into_iter()
-                        .find_map(|kind| source.get(kind)?.as_str())
-                })
-                .collect();
-            Some(at(&dir, &sources, manifest))
         }
         Ecosystem::Pub => {
             let text = read(manifest)?;
@@ -119,6 +137,7 @@ fn members_of(workspace: &Path, set: &DependencySet) -> Option<Vec<String>> {
         | Ecosystem::PowerShell
         | Ecosystem::Ruby
         | Ecosystem::SwiftPm
+        | Ecosystem::Uv
         | Ecosystem::Zig => None,
     }
 }

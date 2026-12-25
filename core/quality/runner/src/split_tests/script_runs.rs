@@ -89,6 +89,63 @@ fn a_tool_that_finds_its_config_from_its_directory_runs_where_the_config_is() {
 }
 
 #[test]
+fn ruff_and_eslint_find_a_root_config_and_the_nested_ones_themselves() {
+    let both = ["lint", "format"].as_slice();
+    for (shard, flag, capabilities, config, wanted) in [
+        (RUFF, "--config", both, "ruff.toml", None),
+        (RUFF, "--config", both, ".ruff.toml", None),
+        (
+            RUFF,
+            "--config",
+            both,
+            "lint/ruff.toml",
+            Some("${scratch}/lint/ruff.toml"),
+        ),
+        (
+            RUFF,
+            "--config",
+            both,
+            "_external/r/ruff.toml",
+            Some("${scratch}/_external/r/ruff.toml"),
+        ),
+        (ESLINT, "-c", &["lint"], "eslint.config.mjs", None),
+        (ESLINT, "-c", &["lint"], "eslint.config.js", None),
+        (
+            ESLINT,
+            "-c",
+            &["lint"],
+            "lint/eslint.config.mjs",
+            Some("${scratch}/lint/eslint.config.mjs"),
+        ),
+        (
+            ESLINT,
+            "-c",
+            &["lint"],
+            "own.mjs",
+            Some("${scratch}/own.mjs"),
+        ),
+    ] {
+        for &capability in capabilities {
+            let planned = Shard {
+                capability,
+                config: Some((config, "")),
+                ..shard
+            }
+            .planned();
+            for command in commands(&planned.plan) {
+                let argv = arguments(command);
+                let passed = argv
+                    .iter()
+                    .position(|arg| *arg == flag)
+                    .map(|at| argv[at + 1].as_str());
+                assert_eq!(passed, wanted, "{capability} {config}");
+                assert!(argv.iter().all(|arg| *arg != "--isolated"), "{argv:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_finding_starts_at_the_byte_of_its_line_and_column() {
     let cases: [(Shard, Out<'_>, u64); 2] = [
         (

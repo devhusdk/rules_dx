@@ -133,6 +133,7 @@ TOOLS = [
             files = [".buildifier.json"],
             ext = "json",
             ships_config = True,
+            stage_native = True,
         ),
         severity = severity(default = "error"),
         support = [
@@ -538,6 +539,7 @@ TOOLS = [
             ext = "toml",
             comment = "#",
             ships_config = True,
+            lists_findings = True,
         ),
         severity = severity(default = "warning"),
         support = [

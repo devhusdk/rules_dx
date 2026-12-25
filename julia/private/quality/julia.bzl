@@ -3,8 +3,10 @@
 load("@rules_julia//julia:julia_info.bzl", "JuliaInfo")
 load("//core:rlocation.bzl", "rlocation_path", "runfiles_path")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
-load("//core/quality:family_hooks.bzl", "stage", "without")
+load("//core/quality:carried_tools.bzl", "plain_tools_aspect")
+load("//core/quality:family_hooks.bzl", "stage", "upstream_files", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_target_tool")
+load("//julia/private:defs.bzl", "JULIA_QUALITY_TOOLS", "JULIA_SOURCE_SPECS")
 
 visibility(["//core/quality/testdata", "//julia/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
@@ -86,11 +88,30 @@ HOOK_ORDER = ["jet"]
 
 HOOKS = {"jet": _jet_hook}
 
+_KINDS = ["julia_binary", "julia_library", "julia_test"]
+
+julia_plain_tools_aspect = plain_tools_aspect(_KINDS, JULIA_QUALITY_TOOLS)
+
+SHARD_SPECS = {
+    "real_julia_format": {"capability": "format", "requires": [julia_plain_tools_aspect]},
+}
+
+def _julia_sources(target, ctx):
+    """Recognizes a plain julia_library, julia_binary or julia_test."""
+    if JuliaInfo not in target or ctx.rule.kind not in _KINDS:
+        return None
+    main = getattr(ctx.rule.files, "main", None) or []
+    return upstream_files({f: True for f in ctx.rule.files.srcs + main}.keys(), "julia", JULIA_SOURCE_SPECS)
+
+RECOGNIZER = _julia_sources
+
 _CFG = real_config(
     tools = TOOLS,
+    shard_specs = SHARD_SPECS,
     shard = "julia",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
+    source_recognizers = [RECOGNIZER],
 )
 
 MEMBER = real_member(_CFG)

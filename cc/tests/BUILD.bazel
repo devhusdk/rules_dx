@@ -11,6 +11,7 @@ load("//core:platform_key.bzl", "only_on", "platform_constraints")
 load("//core/exec:defs.bzl", "exec_only")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:binary_check.bzl", "program_check_tests")
+load("//core/testing:coverage_tools_test.bzl", "coverage_tools_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
@@ -304,6 +305,11 @@ cc_toolchain_identity_subject(
 cc_toolchain_identity_tests(name = "identity")
 
 gcc_unsupported_tests(name = "gcc_unsupported_test")
+
+coverage_tools_test(
+    name = "coverage_tools_test",
+    target = "//cc/tests/fixtures/hello:hello_test",
+)
 
 program_check_tests(
     name = "binary_check",
@@ -819,6 +825,7 @@ real_source_target(
         "clang_syntax_tests.bzl",
         "defs_tests.bzl",
         "failure_tests.bzl",
+        "gcc_unused_files.bzl",
         "header_language_tests.bzl",
         "hub_tests.bzl",
         "identity_subject.bzl",

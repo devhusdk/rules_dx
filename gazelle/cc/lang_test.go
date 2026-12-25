@@ -24,10 +24,10 @@ import (
 func TestGeneratePackageLevelLibrary(t *testing.T) {
 	regular := []string{"demo.cc", "helper.cc", "helper.h", "notes.txt"}
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
-		"pkg/demo/demo.cc":      "#include <string>\n#include \"stuff/thing.h\"\n",
-		"pkg/demo/helper.cc":    "#include \"pkg/demo/helper.h\"\n",
-		"pkg/demo/helper.h":     "#pragma once\n#include <string>\n",
-		"pkg/demo/notes.txt":    "not a source\n",
+		"pkg/demo/demo.cc":   "#include <string>\n#include \"stuff/thing.h\"\n",
+		"pkg/demo/helper.cc": "#include \"pkg/demo/helper.h\"\n",
+		"pkg/demo/helper.h":  "#pragma once\n#include <string>\n",
+		"pkg/demo/notes.txt": "not a source\n",
 	}, regular)
 	if len(result.Gen) != 1 || len(result.Imports) != 1 {
 		t.Fatalf("generated %d rules and %d import sets, want 1 each", len(result.Gen), len(result.Imports))
@@ -42,7 +42,7 @@ func TestGeneratePackageLevelLibrary(t *testing.T) {
 	if got := strings.Join(lib.AttrStrings("hdrs"), ","); got != "helper.h" {
 		t.Errorf("library hdrs = %q, want helper.h", got)
 	}
-	got := result.Imports[0].(common.ImportSet)
+	got := common.MustAs[common.ImportSet](result.Imports[0])
 	if strings.Join(got.Names, ",") != "pkg/demo/helper.h,stuff/thing.h" {
 		t.Errorf("library imports = %+v, want [pkg/demo/helper.h stuff/thing.h]", got.Names)
 	}
@@ -60,14 +60,14 @@ func TestGenerateTestSourcesGetTestRule(t *testing.T) {
 	if got := strings.Join(result.Gen[0].AttrStrings("srcs"), ","); got != "demo.cc" {
 		t.Errorf("library srcs = %q, want demo.cc", got)
 	}
-	if got := result.Imports[0].(common.ImportSet); len(got.Names) != 0 {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]); len(got.Names) != 0 {
 		t.Errorf("library imports = %+v, want empty", got.Names)
 	}
 	test := result.Gen[1]
 	if test.Kind() != TestKind || test.Name() != "demo_test" || strings.Join(test.AttrStrings("srcs"), ",") != "demo_test.cc" {
 		t.Errorf("test = %s(%s) srcs=%v, want cc_test(demo_test) srcs=[demo_test.cc]", test.Kind(), test.Name(), test.AttrStrings("srcs"))
 	}
-	if got := result.Imports[1].(common.ImportSet); strings.Join(got.Names, ",") != "stuff/only_by_test.h" {
+	if got := common.MustAs[common.ImportSet](result.Imports[1]); strings.Join(got.Names, ",") != "stuff/only_by_test.h" {
 		t.Errorf("test imports = %+v, want [stuff/only_by_test.h]", got.Names)
 	}
 }
@@ -88,13 +88,50 @@ func TestGenerateHeaderOnly(t *testing.T) {
 	}
 }
 
-func TestGenerateMainFails(t *testing.T) {
-	regular := []string{"demo.cc", "main.cc"}
-	got := fixture.Refuse(t, NewLanguage(), map[string]string{
-		"pkg/demo/demo.cc": "#include <string>\n",
-		"pkg/demo/main.cc": "#include <iostream>\nint main() { return 0; }\n",
-	}, regular)
-	fixture.WantRefusal(t, got, "cc: pkg/demo: main.cc defines main;")
+func TestGenerateMainFollowsSources(t *testing.T) {
+	const main = "int main() { return 0; }\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"demo.cc": main}, Want: map[string]string{"demo_bin": BinaryKind, "demo_bin.srcs": `["demo.cc"]`, "demo_bin.deps": "", "demo": ""}},
+		fixture.Step{Write: map[string]string{"lib.cc": "int Lib() { return 0; }\n"}, Want: map[string]string{"demo": LibraryKind, "demo.srcs": `["lib.cc"]`, "demo_bin.deps": `[":demo"]`}},
+		fixture.Step{Write: map[string]string{"tool.cc": main}, Want: map[string]string{"tool": BinaryKind, "tool.deps": `[":demo"]`, "demo_bin": BinaryKind}},
+		fixture.Step{Replace: `srcs = ["tool.cc"],`, New: `srcs = ["tool.cc"], copts = ["-DTOOL"],`, Want: map[string]string{"tool.copts": `["-DTOOL"]`, "tool.deps": `[":demo"]`}},
+		fixture.Step{Remove: []string{"lib.cc"}, Want: map[string]string{"demo": "", "demo_bin.deps": "", "tool.deps": ""}},
+		fixture.Step{Remove: []string{"demo.cc", "tool.cc"}, Want: map[string]string{"demo_bin": "", "tool": BinaryKind}},
+	)
+}
+
+func TestGenerateBinaryKeepsSourceWithUnseenMain(t *testing.T) {
+	for _, tc := range []struct{ kind, content string }{
+		{QtBinaryKind, "#include <QtTest/QtTest>\nQTEST_MAIN(Check)\n"},
+		{BinaryKind, "int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) { return 0; }\n"},
+		{BinaryKind, "#ifdef TOOL\nint main() { return 0; }\n#endif\n"},
+	} {
+		build := tc.kind + "(\n    name = \"tool\",\n    srcs = [\"tool.cc\"],\n)\n"
+		fixture.Rerun(t, NewLanguage, build,
+			fixture.Step{Write: map[string]string{"tool.cc": tc.content}, Want: map[string]string{"tool": tc.kind, "tool.srcs": `["tool.cc"]`, "demo": ""}},
+			fixture.Step{Remove: []string{"tool.cc"}, Want: map[string]string{"tool": ""}},
+		)
+	}
+}
+
+func TestGenerateAndroidBinaryFollowsSources(t *testing.T) {
+	const main = "int main() { return 0; }\n"
+	for _, tc := range []struct{ name, include, linkopts string }{
+		{"android only", "#include <android/log.h>\n", `["-llog"]`},
+		{"guarded", "#ifdef __ANDROID__\n#include <android/log.h>\n#endif\n", `select({"@platforms//os:android":["-llog",],"//conditions:default":[]})`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			first := fixture.Step{Write: map[string]string{"tool.cc": tc.include + main}, Want: map[string]string{"tool": BinaryKind, "tool.linkopts": tc.linkopts, "tool.deps": ""}}
+			library := fixture.Step{Write: map[string]string{"lib.cc": "int Lib() { return 0; }\n"}, Want: map[string]string{"tool.deps": `[":demo"]`, "tool.linkopts": tc.linkopts}}
+			gone := []string{"tool.cc"}
+			fixture.Rerun(t, NewLanguage, "", first, library, fixture.Step{Remove: gone, Want: map[string]string{"tool": "", "demo": LibraryKind}})
+			fixture.Rerun(t, NewLanguage, "", first,
+				fixture.Step{Replace: `"-llog"`, New: `"-llog", "-lm"`},
+				fixture.Step{Write: library.Write, Want: map[string]string{"tool.deps": ""}},
+				fixture.Step{Remove: gone, Want: map[string]string{"tool": BinaryKind}},
+			)
+		})
+	}
 }
 
 func TestImportsIndexNonTestHeaders(t *testing.T) {
@@ -129,7 +166,7 @@ func importNames(specs []resolve.ImportSpec) string {
 }
 
 func TestResolveSameNamedHeadersByPath(t *testing.T) {
-	l := NewLanguage().(*ccLang)
+	l := common.MustAs[*ccLang](NewLanguage())
 	l.Before(context.Background())
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return l })
 	for _, lib := range []struct{ pkg, hdr string }{{"a", "config.h"}, {"b", "config.h"}, {"a/sub", "x.h"}} {
@@ -171,9 +208,9 @@ func cudaFixture(t *testing.T, build string, archs []string, files map[string]st
 	root := t.TempDir()
 	dir := filepath.Join(root, "pkg", "demo")
 	regular := treetest.Write(t, dir, files)
-	cfg := &config.Config{RepoRoot: root, Exts: map[string]interface{}{}}
+	cfg := &config.Config{RepoRoot: root, Exts: map[string]any{}}
 	if archs != nil {
-		cfg.Exts[archsDirective] = archs
+		cfg.Exts[common.CudaArchsDirective] = archs
 	}
 	var f *rule.File
 	if build != "" {
@@ -184,8 +221,8 @@ func cudaFixture(t *testing.T, build string, archs []string, files map[string]st
 		}
 		resolver := &resolve.Configurer{}
 		resolver.RegisterFlags(nil, "update", cfg)
-		if err := resolver.CheckFlags(nil, cfg); err != nil {
-			t.Fatal(err)
+		if checkErr := resolver.CheckFlags(nil, cfg); checkErr != nil {
+			t.Fatal(checkErr)
 		}
 		resolver.Configure(cfg, "pkg/demo", f)
 	}
@@ -226,9 +263,13 @@ func TestCudaMissingDirectiveUsesDefault(t *testing.T) {
 	}
 }
 
-func TestCudaMainRefuses(t *testing.T) {
-	lang, _ := cudaFixture(t, "", []string{"sm_89"}, map[string]string{"k.cu": "int main() { return 0; }\n"})
-	fixture.WantRefusal(t, fixture.Refusal(t, lang), "k.cu defines main")
+func TestCudaGenerateMain(t *testing.T) {
+	const main = "int main() { return 0; }\n"
+	fixture.Rerun(t, NewLanguage, "",
+		fixture.Step{Write: map[string]string{"app.cu": main, "k.cu": "\n"}, Want: map[string]string{"demo_cuda.srcs": `["k.cu"]`, "app": CudaBinaryKind, "app.srcs": `["app.cu"]`, "app.gpu_archs": `["sm_89"]`, "app.deps": `[":demo_cuda"]`}},
+		fixture.Step{Replace: "srcs = [\"app.cu\"],\n    gpu_archs = [\"sm_89\"]", New: "srcs = [\"app.cu\"],\n    gpu_archs = [\"sm_120\"]", Write: map[string]string{"demo.cu": main}, Want: map[string]string{"demo_bin.srcs": `["demo.cu"]`, "app.gpu_archs": `["sm_120"]`, "demo": ""}},
+		fixture.Step{Remove: []string{"app.cu", "demo.cu"}, Want: map[string]string{"demo_cuda": CudaKind, "app": CudaBinaryKind, "demo_bin": ""}},
+	)
 }
 
 func TestCudaBinaryNameClashRefuses(t *testing.T) {
@@ -258,10 +299,10 @@ func TestResolveMappedAngleIncludesInCcAndCuda(t *testing.T) {
 	if len(res.Gen) != 2 || len(res.Imports) != 2 || res.Gen[0].Name() != "demo" || res.Gen[1].Name() != "demo_cuda" {
 		t.Fatalf("result = %+v", res)
 	}
-	if got := strings.Join(res.Imports[0].(common.ImportSet).Names, ","); got != "vendor/v.h" {
+	if got := strings.Join(common.MustAs[common.ImportSet](res.Imports[0]).Names, ","); got != "vendor/v.h" {
 		t.Errorf("cc imports = %q, want vendor/v.h", got)
 	}
-	if got := strings.Join(res.Imports[1].(common.ImportSet).Names, ","); got != "pkg/demo/k.cuh,vendor/v.h" {
+	if got := strings.Join(common.MustAs[common.ImportSet](res.Imports[1]).Names, ","); got != "pkg/demo/k.cuh,vendor/v.h" {
 		t.Errorf("cuda imports = %q, want pkg/demo/k.cuh,vendor/v.h", got)
 	}
 }
@@ -316,7 +357,7 @@ func TestGenerateAndroidGuardedSelectsLinkopts(t *testing.T) {
 	if !ok {
 		t.Fatalf("linkopts = %v, want a select", lib.Attr("linkopts"))
 	}
-	if fn, ok := call.X.(*bzl.Ident); !ok || fn.Name != "select" {
+	if fn, fnOK := call.X.(*bzl.Ident); !fnOK || fn.Name != "select" {
 		t.Fatalf("linkopts = %s, want a select", bzl.FormatString(call))
 	}
 	got := bzl.FormatString(call)
@@ -483,8 +524,8 @@ func TestQtModules(t *testing.T) {
 	if err != nil || !slices.Equal(got, []string{"core", "quick_test", "test"}) {
 		t.Errorf("qtModules = %v, %v", got, err)
 	}
-	if _, err := qtModules(lexCache{}, map[string][]byte{"a.cc": []byte("#include <QtSql/QSqlDatabase>\n")}); err == nil || !strings.Contains(err.Error(), "QtSql/QSqlDatabase") {
-		t.Errorf("unmapped include error = %v", err)
+	if _, qtErr := qtModules(lexCache{}, map[string][]byte{"a.cc": []byte("#include <QtSql/QSqlDatabase>\n")}); qtErr == nil || !strings.Contains(qtErr.Error(), "QtSql/QSqlDatabase") {
+		t.Errorf("unmapped include error = %v", qtErr)
 	}
 }
 

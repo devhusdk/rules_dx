@@ -1,8 +1,9 @@
 use super::with_header;
 use crate::Ownership;
-use crate::source_tree::outside_repository;
-use dx_process_core::capture;
+use dx_generate::GITLAB_CI;
+use dx_process_core::capture::{self, outside_repository};
 use std::path::Path;
+use std::sync::OnceLock;
 
 pub(crate) const CONSUMER_WORKFLOW_OWNER: &str = "devhusdk";
 
@@ -13,8 +14,6 @@ pub(crate) const CONSUMER_WORKFLOW_PATH: &str = ".github/workflows/reusable-cons
 pub const CONSUMER_WORKFLOW_PIN: &str = "48d2f34fc3783e9ce7c521cf5a83a4124d013bda";
 
 pub(crate) const RELEASE_WORKFLOW_PATH: &str = ".github/workflows/reusable-release.yml";
-
-pub(crate) const GITLAB_CI_PATH: &str = ".gitlab-ci.yml";
 
 const GITLAB_TEMPLATE_URL: &str = "https://raw.githubusercontent.com/devhusdk/rules_dx/";
 
@@ -33,7 +32,7 @@ impl CiProvider {
     #[must_use]
     #[inline]
     pub fn detect(root: &Path) -> Self {
-        if root.join(GITLAB_CI_PATH).exists() {
+        if root.join(GITLAB_CI).exists() {
             return Self::Gitlab;
         }
         if root.join(".github/workflows/ci.yml").exists() {
@@ -87,12 +86,13 @@ fn origin_branch(root: &Path) -> Option<String> {
 #[must_use]
 #[inline]
 pub(crate) fn detect_default_branch(root: &Path) -> String {
-    let origin = if outside_repository(root) {
-        None
-    } else {
-        origin_branch(root)
-    };
-    pick_default_branch(origin, || git_line(root, &["config", "init.defaultBranch"]))
+    let configured = || git_line(root, &["config", "init.defaultBranch"]);
+    if outside_repository(root) {
+        // Why: outside a repository only the user's own Git config answers, and one process sees one.
+        static OWN: OnceLock<Option<String>> = OnceLock::new();
+        return pick_default_branch(None, || OWN.get_or_init(configured).clone());
+    }
+    pick_default_branch(origin_branch(root), configured)
 }
 
 pub(super) fn pick_default_branch(
@@ -134,7 +134,7 @@ pub fn render_gitlab_caller() -> String {
     let body = format!(
         "include:\n  - remote: {GITLAB_TEMPLATE_URL}{CONSUMER_WORKFLOW_PIN}{GITLAB_TEMPLATE_PATH}\n"
     );
-    with_header(Ownership::Pin, GITLAB_CI_PATH, &body)
+    with_header(Ownership::Pin, GITLAB_CI, &body)
 }
 
 #[must_use]

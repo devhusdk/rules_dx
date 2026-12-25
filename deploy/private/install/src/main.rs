@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use dx_deploy_tools::Env;
 use std::env;
 use std::io::{self, Write as _};

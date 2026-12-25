@@ -64,7 +64,6 @@ fn a_run_without_its_plan_or_capture_says_what_is_wrong() {
 #[test]
 fn the_binary_refuses_an_unknown_argument() {
     let output = Command::new(dx_testing::env_file("DX_QUALITY_EXEC"))
-        .arg("quality_exec")
         .arg("--bogus")
         .run_output()
         .expect("run quality_exec");

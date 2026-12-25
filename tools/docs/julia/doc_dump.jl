@@ -1,4 +1,4 @@
-using Documenter
+import Documenter
 
 const FORMAT = 1
 const USAGE = "usage: doc_dump --module NAME --own FILE --paths FILE --out FILE"
@@ -93,7 +93,7 @@ function signature_of(kind, name, typesig)
         typesig === Union{} && return string(name)
         base = Base.unwrap_unionall(typesig)
         base isa DataType || return string(name)
-        params = join(["::" * string(p) for p in base.parameters], ", ")
+        params = join(["::$p" for p in base.parameters], ", ")
         return "$name($params)"
     end
     return ""
@@ -109,7 +109,7 @@ function collect_objects!(objects, seen, mod::Module, path::String, owns)
         if value isa Module
             if value !== mod && parentmodule(value) === mod
                 add_object!(objects, mod, name, value, path, owns)
-                collect_objects!(objects, seen, value, path * "." * string(name), owns)
+                collect_objects!(objects, seen, value, "$path.$name", owns)
             end
             continue
         end
@@ -140,7 +140,7 @@ function add_object!(objects, mod::Module, name::Symbol, value, path::String, ow
         end
         file = sort!(collect(values(owns)); by = o -> o.rel)[1]
     end
-    full = path * "." * string(name)
+    full = "$path.$name"
     push!(objects, (
         path = full,
         name = string(name),
@@ -164,7 +164,7 @@ function parentmodule_of(value, fallback)
     return fallback
 end
 
-function write_json(path, root_name, objects)
+function write_json(path, objects)
     io = IOBuffer()
     println(io, "{")
     println(io, "  \"format\": $FORMAT,")
@@ -203,7 +203,7 @@ function main()
     end
     name = Symbol(options["--module"])
     try
-        Core.eval(Main, :(using $name))
+        Core.eval(Main, :(import $name))
     catch error
         fail_with("cannot load module $name: $(sprint(showerror, error))")
     end
@@ -215,7 +215,7 @@ function main()
     isempty(objects) && fail_with("module $name has no documentation from the library's own files")
     objects[1] = merge(objects[1], (path = string(name), parent = ""))
     collect_objects!(objects, seen, mod, string(name), owns)
-    write_json(options["--out"], string(name), objects)
+    write_json(options["--out"], objects)
 end
 
 main()

@@ -1,0 +1,9 @@
+{
+  "extends": "./.dx/config/tsconfig/config.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "target": "ES2022",
+    "paths": { "@lib/*": ["./src/lib/*"] }
+  }
+}

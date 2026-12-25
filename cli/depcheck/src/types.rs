@@ -15,19 +15,15 @@ pub enum DepcheckError {
     #[error("jvm dep entry without group/artifact")]
     JvmEntry,
     #[error("unreadable lock: {0}")]
+    LockFile(#[source] dx_lockfiles::Error),
+    #[error("unreadable lock: {0}")]
     LockIo(#[source] IoError),
     #[error("unreadable lock: {0}")]
     LockJson(#[source] serde_json::Error),
     #[error("unreadable lock: {0}")]
     LockParse(String),
-    #[error("unreadable lock: {0}")]
-    LockRegex(#[source] regex::Error),
-    #[error("unreadable lock: {source}")]
-    LockToml {
-        line: Option<usize>,
-        #[source]
-        source: TomlError,
-    },
+    #[error("unreadable manifest: {0}")]
+    ManifestFile(#[source] dx_lockfiles::Error),
     #[error("unreadable manifest: {0}")]
     ManifestIo(#[source] IoError),
     #[error("unreadable manifest: {0}")]
@@ -101,16 +97,19 @@ impl DepcheckError {
     pub fn line(&self) -> Option<usize> {
         match *self {
             Self::LockJson(ref error) | Self::ManifestJson(ref error) => Some(error.line()),
-            Self::LockToml { line, .. } | Self::ManifestToml { line, .. } => line,
+            Self::LockFile(ref error) | Self::ManifestFile(ref error) => error.line(),
+            Self::ManifestToml { line, .. } => line,
             _ => None,
         }
     }
 
-    pub(crate) fn lock_toml(text: &str) -> impl Fn(TomlError) -> Self {
-        move |source| Self::LockToml {
-            line: toml_line(text, &source),
-            source,
-        }
+    #[inline]
+    #[must_use]
+    pub const fn is_in_lock(&self) -> bool {
+        matches!(
+            *self,
+            Self::LockFile(_) | Self::LockIo(_) | Self::LockJson(_) | Self::LockParse(_)
+        )
     }
 
     pub(crate) fn manifest_toml(text: &str) -> impl Fn(TomlError) -> Self {
@@ -135,13 +134,13 @@ impl From<DepcheckError> for dx_error::DxError {
             }
             DepcheckError::SourcesIo { .. } => Self::infra(error.to_string()),
             DepcheckError::ManifestToml { .. }
+            | DepcheckError::ManifestFile(_)
             | DepcheckError::ManifestJson(_)
             | DepcheckError::ManifestRegex(_)
             | DepcheckError::ManifestParse(_)
             | DepcheckError::ManifestVersion(_)
-            | DepcheckError::LockToml { .. }
+            | DepcheckError::LockFile(_)
             | DepcheckError::LockJson(_)
-            | DepcheckError::LockRegex(_)
             | DepcheckError::LockParse(_)
             | DepcheckError::SourcesRegex(_)
             | DepcheckError::JvmEntry

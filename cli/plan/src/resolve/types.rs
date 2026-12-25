@@ -1,7 +1,78 @@
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::resolve::{
+        CachedInfo, FakeQuery, LazyGraphQuery, MemoizedGraphQuery, RepositoryOptionsQuery,
+    };
     use core::cell::RefCell;
+    use dx_testing::cli::strings;
+
+    struct Base {
+        options: Vec<String>,
+    }
+
+    impl QueryRunner for Base {
+        fn bazel_runs(&self) -> usize {
+            3
+        }
+        fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
+            Some(url.as_bytes().to_vec())
+        }
+        fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
+            Some(7)
+        }
+        fn build_options(&self) -> &[String] {
+            &self.options
+        }
+        fn run_info(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            Ok(FakeQuery::ok(&argv.join(" ")))
+        }
+        fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+            Err(io::Error::other("only run_info may run"))
+        }
+    }
+
+    #[test]
+    fn a_wrapper_answers_what_the_runner_it_wraps_answers() {
+        let base = Base {
+            options: strings(&["--config=base"]),
+        };
+        let info = strings(&["bazel", "info", "release"]);
+        let own = strings(&["--config=own"]);
+        let wrappers: [(&str, &dyn QueryRunner, &[String]); 4] = [
+            ("CachedInfo", &CachedInfo::new(&base), &base.options),
+            (
+                "LazyGraphQuery",
+                &LazyGraphQuery::new(&base).with_build_options(own.clone()),
+                &own,
+            ),
+            (
+                "MemoizedGraphQuery",
+                &MemoizedGraphQuery::new(&base),
+                &base.options,
+            ),
+            (
+                "RepositoryOptionsQuery",
+                &RepositoryOptionsQuery::new(&base, &[]),
+                &base.options,
+            ),
+        ];
+        for (name, wrapper, options) in wrappers {
+            assert_eq!(wrapper.bazel_runs(), 3, "{name}");
+            assert_eq!(
+                wrapper.fetch_registry_file("u"),
+                Some(b"u".to_vec()),
+                "{name}"
+            );
+            assert_eq!(wrapper.free_disk_bytes(Path::new("/w")), Some(7), "{name}");
+            assert_eq!(wrapper.build_options(), options, "{name}");
+            assert_eq!(
+                wrapper.run_info(&info, Path::new("/w")).unwrap(),
+                FakeQuery::ok("bazel info release"),
+                "{name}"
+            );
+        }
+    }
 
     struct Disk {
         code: i32,
@@ -130,7 +201,6 @@ use std::path::{Path, PathBuf};
 
 use crate::disk;
 use crate::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
-use dx_config::LoadProblem;
 use dx_error::{DxError, Location};
 use dx_process::{Scope, bazel_place};
 
@@ -148,28 +218,36 @@ pub struct QueryResult {
 
 pub trait QueryRunner {
     #[inline]
+    fn inner(&self) -> Option<&dyn QueryRunner> {
+        None
+    }
+
+    #[inline]
     fn bazel_runs(&self) -> usize {
-        0
+        self.inner().map_or(0, QueryRunner::bazel_runs)
     }
 
     #[inline]
-    fn fetch_registry_file(&self, _url: &str) -> Option<Vec<u8>> {
-        None
+    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
+        self.inner()?.fetch_registry_file(url)
     }
 
     #[inline]
-    fn free_disk_bytes(&self, _path: &Path) -> Option<u64> {
-        None
+    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
+        self.inner()?.free_disk_bytes(path)
     }
 
     #[inline]
     fn build_options(&self) -> &[String] {
-        &[]
+        self.inner().map_or(&[], QueryRunner::build_options)
     }
 
     #[inline]
     fn run_info(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult> {
-        self.run_query(argv, cwd)
+        match self.inner() {
+            Some(inner) => inner.run_info(argv, cwd),
+            None => self.run_query(argv, cwd),
+        }
     }
     fn run_query(&self, argv: &[String], cwd: &Path) -> io::Result<QueryResult>;
 }
@@ -199,7 +277,7 @@ pub struct ResolvedScope {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ResolveError {
     #[error(
-        "every target in {scopes} is excluded by dx.toml [scope] exclude: name a label explicitly to run it anyway",
+        "every target in {scopes} is excluded by `# dx:exclude`: name a label explicitly to run it anyway",
         scopes = scopes.join(" ")
     )]
     AllExcluded { scopes: Vec<String> },
@@ -297,13 +375,6 @@ impl ResolveError {
             } => location.as_ref(),
             _ => None,
         }
-    }
-}
-
-impl From<LoadProblem> for ResolveError {
-    #[inline]
-    fn from(problem: LoadProblem) -> Self {
-        Self::Config(problem.into())
     }
 }
 

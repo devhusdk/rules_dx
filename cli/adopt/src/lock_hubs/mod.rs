@@ -11,9 +11,8 @@ use crate::dependency_sets::DependencySetsError;
 use crate::module_pin::ModuleEdit;
 
 pub use lookup::{lock_of, manifest_of, state_of};
-pub use paths::gazelle_excludes;
-pub(crate) use paths::root_match;
-pub use planner::{plan_lock_hubs, plan_pnpm_settings, plan_pnpm_tool};
+pub(crate) use paths::{Excludes, in_dir, root_match, skipped_dir};
+pub use planner::{plan_lock_hubs, plan_lock_hubs_over, plan_pnpm_settings, plan_pnpm_tool};
 pub(crate) use resolvers::pinned_by_rules_jvm_external;
 pub use resolvers::resolver_sets;
 pub use unlocked::unlocked_manifests;

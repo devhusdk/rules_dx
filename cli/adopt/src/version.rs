@@ -2,9 +2,10 @@ use std::fs;
 use std::path::Path;
 
 use dx_error::DxError;
-use dx_module_bazel::{ModuleFile, include_rel, load_with_includes};
+use dx_module_bazel::{ModuleFile, load_with_includes};
 
 use super::AdoptError;
+use crate::includes::include_text;
 
 pub const DX_VERSION: &str = "0.0.3";
 pub const MODULE_VERSION: &str = "0.0.3";
@@ -139,12 +140,7 @@ pub fn read_module_dependency(root: &Path) -> Result<ModuleDependency, AdoptErro
             detail: err.to_string(),
         }
     })?;
-    let read_include = |label: &str| -> Result<String, DxError> {
-        let rel = include_rel("", label).map_err(DxError::failure)?;
-        fs::read_to_string(root.join(rel))
-            .map_err(|err| DxError::infra(format!("cannot read included {label}: {err}")))
-    };
-    parse_module_dependency(&text, &read_include)
+    parse_module_dependency(&text, &|label: &str| include_text(root, label))
         .map_err(|detail| AdoptError::LoadModuleFile { detail })
 }
 

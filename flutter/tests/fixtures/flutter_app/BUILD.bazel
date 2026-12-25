@@ -13,7 +13,12 @@ flutter_ios_app(
     name = "ios_app",
     application = "//flutter/tests/fixtures/flutter_app/app:native",
     bundle_id = "dk.devhus.flutterapp",
-    visibility = ["//visibility:private"],
+)
+
+flutter_ios_app(
+    name = "ios_draw",
+    application = "//flutter/tests/fixtures/draw_app:draw",
+    bundle_id = "dk.devhus.draw",
 )
 
 select_file(

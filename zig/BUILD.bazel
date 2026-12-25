@@ -58,16 +58,6 @@ config_setting(
 )
 
 config_setting(
-    name = "macos_opt",
-    constraint_values = ["@platforms//os:macos"],
-    values = {
-        "compilation_mode": "opt",
-        "strip": "sometimes",
-    },
-    visibility = ["//visibility:public"],
-)
-
-config_setting(
     name = "sancov_build",
     constraint_values = ["@platforms//os:macos"],
     flag_values = {":kcov": "true"},
@@ -83,7 +73,10 @@ config_setting(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_siblings = ["//docs:cli/commands/quality-tools.md"],
+    markdown_siblings = [
+        "//docs:cli/commands/generate.md",
+        "//docs:cli/commands/quality-tools.md",
+    ],
     markdown_srcs = ["README.md"],
     starlark_srcs = [
         "BUILD.bazel",

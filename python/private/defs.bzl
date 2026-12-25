@@ -7,7 +7,7 @@ load("//core:entry.bzl", "dx_entry_quality_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform.bzl", "platform_transition")
-load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_flags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core:wrapper.bzl", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_warnings_flags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/platforms:limits.bzl", "LIMITS")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
@@ -144,7 +144,7 @@ def python_test_rejection(runner, kwargs):
 _python_test_sitecustomize = dx_private_dep_rule(
     Label("//python/private/coverage:sitecustomize"),
     _DX_PY_LIBRARY_PROVIDES,
-    "Provides the sitecustomize every python_test loads: temp files under TEST_TMPDIR with either runner, and coverage under bazel coverage.",
+    "Provides the sitecustomize every python_test loads: temp files under TEST_TMPDIR with either runner, a check that a plain script runs its tests, and coverage under bazel coverage.",
 )
 
 _python_runner_plugin = dx_private_dep_rule(
@@ -154,7 +154,7 @@ _python_runner_plugin = dx_private_dep_rule(
 )
 
 def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility = None, **kwargs):
-    """Wrapper over py_pytest_test, or py_test for the plain runner. Either runner points tempfile at TEST_TMPDIR. The interpreter runs with -Werror unless warnings_as_errors is False. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
+    """Wrapper over py_pytest_test, or py_test for the plain runner, which fails when main defines tests that it never runs. Either runner points tempfile at TEST_TMPDIR. The interpreter runs with -Werror unless warnings_as_errors is False. x86_64_on_windows_arm64 runs it as x86_64 under emulation there, for wheels that have no arm64 build."""
     emulation = _x86_64_on_windows_arm64(kwargs)
     if main != None:
         kwargs["main"] = main
@@ -170,6 +170,7 @@ def python_test(name, *, srcs = None, main = None, runner = "pytest", visibility
     kwargs["deps"] = kwargs.get("deps", []) + [":" + name + "_sitecustomize"]
     kwargs = dx_warnings_flags(kwargs, "interpreter_options", ["-Werror"])
     if runner == "plain":
+        kwargs = dx_append_flags(kwargs, "interpreter_options", ["-Xdx_plain_runner"])
         upstream_kwargs = _python_main_kwargs("python_test", name, srcs, kwargs)
         dx_wrap_test(name, _py_test, _python_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, extra_forward_kwargs = emulation, quality_srcs = dx_entry_quality_srcs(main if main != None else python_main(name, srcs), srcs), upstream_env = True, **kwargs)
     else:

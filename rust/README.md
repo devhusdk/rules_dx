@@ -76,10 +76,6 @@ dx update --apply crates
 
 The build fails when `Cargo.lock` has no version that `Cargo.toml` requires.
 
-`dx init --apply` also writes a `cargo.annotation` with `crate = "*"`. It gives
-build scripts the hermetic C and C++ compilers. Keep it when a crate's
-`build.rs` compiles C, as `ring` and `zstd-sys` do.
-
 ## Migrate from crate_universe
 
 Move a workspace from the rules_rust crate_universe hub to the rules_dx crate

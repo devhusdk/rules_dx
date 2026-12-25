@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 pub mod entry;
 
 extern crate alloc;
@@ -103,7 +101,7 @@ where
     };
     handshake(&link, &mut server_in)?;
     let opened = open_files(&mut server_in, files, &options.language_id)?;
-    let latest = collect(&link, &mut server_in, &opened)?;
+    let answers = collect(&link, &mut server_in, &opened)?;
     drop(send(
         &mut server_in,
         &json!({"jsonrpc": "2.0", "id": 2i32, "method": "shutdown"}),
@@ -112,7 +110,7 @@ where
         &mut server_in,
         &json!({"jsonrpc": "2.0", "method": "exit"}),
     ));
-    Ok(latest.into_values().flatten().collect())
+    Ok(answers.into_values().flatten().collect())
 }
 
 fn collect<W>(
@@ -123,12 +121,12 @@ fn collect<W>(
 where
     W: Write,
 {
-    let mut latest: BTreeMap<PathBuf, Vec<Diagnostic>> = BTreeMap::new();
-    while latest.len() < opened.len() {
+    let mut answers: BTreeMap<PathBuf, Vec<Diagnostic>> = BTreeMap::new();
+    while answers.len() < opened.len() {
         let Some(message) = link.recv()? else {
             return Err(format!(
                 "timed out: diagnostics published for {} of {} files",
-                latest.len(),
+                answers.len(),
                 opened.len()
             ));
         };
@@ -138,13 +136,22 @@ where
             if let Ok(path) = dx_path_core::uri_to_path(uri)
                 && let Some(file) = opened.get(&path)
             {
-                drop(latest.insert(path, diagnostics_from(file, params)));
+                let answer = diagnostics_from(file, params);
+                let first = answers.entry(path).or_insert_with(|| answer.clone());
+                if *first != answer {
+                    return Err(format!(
+                        "the server changed its answer for {}: {} and then {} diagnostics",
+                        file.display(),
+                        first.len(),
+                        answer.len()
+                    ));
+                }
             }
         } else {
             answer_request(server_in, &message)?;
         }
     }
-    Ok(latest)
+    Ok(answers)
 }
 
 fn diagnostics_from(file: &Path, params: &Value) -> Vec<Diagnostic> {

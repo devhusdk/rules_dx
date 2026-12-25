@@ -1,8 +1,8 @@
 {
   "ecosystem": "ruby",
   "inputs": {
-    "Gemfile": "e365dcd07d31a42def2954ec1109151e02c234c714129bc49fa43d161e8efb11",
-    "Gemfile.lock": "70e8b670a38fac9bb45417f3e76a0e8a6c44b9feccb1a08c6a7edb2d92ac6634"
+    "Gemfile": "5047b3c28b6221f0c95b669b3f240bbefa12c7d52afa967a6977f09d1735bc26",
+    "Gemfile.lock": "e95d3f503f70b2782aa8a7d6399ca0ba1e56c729ed588fc01835da0e65471659"
   },
   "packages": [
     {
@@ -86,6 +86,23 @@
         "lint_roller"
       ],
       "version": "1.1.0"
+    },
+    {
+      "archives": [
+        {
+          "sha256": "2d3b17f8a36fe7801c1adcffdbc38233b938eb0b4966e97a6739055a45fa77d5",
+          "urls": [
+            "https://rubygems.org/gems/minitest-5.27.0.gem"
+          ]
+        }
+      ],
+      "deps": [],
+      "name": "minitest",
+      "provides": [
+        "hoe/minitest",
+        "minitest"
+      ],
+      "version": "5.27.0"
     },
     {
       "archives": [

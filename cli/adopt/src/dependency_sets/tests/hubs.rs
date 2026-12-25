@@ -636,6 +636,25 @@ fn cabal_layout_compares_freeze_and_sidecar_versions() {
         .expect_err("stale")
         .to_string();
     assert!(message.contains("safe 0.3.20"), "{message}");
+    let freeze = root.join("hs/cabal.project.freeze");
+    fs::write(
+        &freeze,
+        "constraints: any.base ==4.20.2.0,\n  any.safe =={0.3.20, 0.3.21}\n",
+    )
+    .expect("freeze");
+    check_cabal_layout(root, &set).unwrap();
+    fs::write(
+        &freeze,
+        "constraints: any.base ==4.20.2.0,\nany.safe ==0.3.20\n",
+    )
+    .expect("freeze");
+    let unreadable = check_cabal_layout(root, &set)
+        .expect_err("unreadable")
+        .to_string();
+    assert_eq!(
+        unreadable,
+        "could not read hs/cabal.project.freeze: cannot read the line \"any.safe ==0.3.20\" on line 2"
+    );
 }
 
 fn cpan_registry() -> &'static dx_families::Hub {
@@ -710,6 +729,39 @@ fn cpan_layout_rejects_a_stale_lock_json() {
         message.contains("run `dx update --apply perl_cpan`"),
         "{message}"
     );
+}
+
+#[test]
+fn cpan_layout_accepts_a_snapshot_without_distributions() {
+    let (scratch, set) = cpan_workspace("{\"packages\":[]}");
+    let (_, [state_path, _]) = cpan_paths("perl");
+    fs::write(
+        scratch.path().join(&state_path),
+        "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n",
+    )
+    .expect("snapshot");
+    assert_eq!(check_backend_settings(scratch.path(), &set), Ok(()));
+}
+
+#[test]
+fn cpan_layout_names_a_snapshot_it_cannot_read() {
+    for (snapshot, reason) in [
+        ("", "is not a carton snapshot of format version 1.0"),
+        (
+            "# carton snapshot format: version 1.0\n",
+            "has no DISTRIBUTIONS",
+        ),
+    ] {
+        let (scratch, set) = cpan_workspace("{\"packages\":[]}");
+        let (_, [state_path, _]) = cpan_paths("perl");
+        fs::write(scratch.path().join(&state_path), snapshot).expect("snapshot");
+        let error = check_backend_settings(scratch.path(), &set).expect_err(reason);
+        let message = error.to_string();
+        assert!(
+            message.contains(&format!("could not read {state_path}: {reason}")),
+            "{message}"
+        );
+    }
 }
 
 #[test]

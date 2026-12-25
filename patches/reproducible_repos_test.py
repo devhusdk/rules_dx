@@ -1,5 +1,6 @@
 """Tests that no patch keeps a repository out of the remote repo contents cache."""
 
+import json
 import os
 import re
 from pathlib import Path
@@ -25,12 +26,15 @@ class TestReproducibleRepos:
 
     def test_patches_keep_repositories_reproducible(self) -> None:
         """Check patches keep repositories reproducible."""
+        module = Path(os.environ["MODULE_PATCHES"])
+        applied = json.loads(module.read_text(encoding="utf-8"))["applied"]
+        assert applied, "MODULE.bazel applies no patch"
         made = {
             path: files
-            for path in os.environ["PATCHES"].split()
+            for path in applied
             if (
                 files := files_made_not_reproducible(
-                    Path(path).read_text(encoding="utf-8")
+                    (module.parent / path).read_text(encoding="utf-8")
                 )
             )
         }

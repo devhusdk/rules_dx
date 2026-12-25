@@ -57,7 +57,7 @@ fn the_comment_is_written_and_appended_to_the_step_summary() {
         "{body}"
     );
     assert!(
-        body.contains("Changed-line gate: not run (dx.toml sets no [coverage] min_changed_lines"),
+        body.contains("Changed-line gate: not run (`dx.settings` in MODULE.bazel sets no `coverage_min_changed_lines`"),
         "{body}"
     );
     let summary = fs::read_to_string(temp.join("summary.md")).expect("summary");
@@ -97,7 +97,8 @@ fn a_write_failure_names_the_path() {
     let scratch = dx_test_scratch::tempdir("coverage-summary-fail");
     let temp = scratch.path();
     let mut args = cli(temp, "");
-    args.runner_temp = temp.join("missing");
+    args.runner_temp = temp.join("file");
+    fs::write(&args.runner_temp, "").expect("file");
     let err = write(&args).expect_err("fails").to_string();
     assert!(err.contains("coverage_comment.md"), "{err}");
 }

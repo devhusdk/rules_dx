@@ -1,0 +1,101 @@
+Upstream: held (aspect-build/rules_ts)
+Why: A `ts_project` with a dictionary `tsconfig` and `extends` compiles only its own `srcs`, reads options it does not set from the extended file, and finds sources and an extended file in another repository
+diff --git a/ts/defs.bzl b/ts/defs.bzl
+index b6c2b93..4a2aaa6 100644
+--- a/ts/defs.bzl
++++ b/ts/defs.bzl
+@@ -283,7 +283,8 @@ def ts_project(
+     if type(tsconfig) == type(dict()):
+         # Copy attributes <-> tsconfig properties
+         tsconfig = dict(tsconfig)
+-        tsconfig["compilerOptions"] = dict(tsconfig.get("compilerOptions", {}))
++        user_options = tsconfig.get("compilerOptions", {})
++        tsconfig["compilerOptions"] = dict(user_options)
+ 
+         # TODO: fail if compilerOptions includes a conflict with an attribute?
+         compiler_options = tsconfig["compilerOptions"]
+@@ -295,6 +296,15 @@ def ts_project(
+         allow_js = compiler_options.setdefault("allowJs", allow_js)
+         resolve_json_module = compiler_options.setdefault("resolveJsonModule", resolve_json_module)
+ 
++        unset_options = [
++            option
++            for option, value in compiler_options.items()
++            if option not in user_options and
++               (value == None or (extends and option != "resolveJsonModule" and value == False))
++        ]
++        for option in unset_options:
++            compiler_options.pop(option)
++
+         # These options are always passed on the tsc command line so don't include them
+         # in the tsconfig if not already present. At best they're redundant, but at worst
+         # they will (minorly) differ from an extended config and we'll have a conflict.
+diff --git a/ts/private/ts_config.bzl b/ts/private/ts_config.bzl
+index 8ed877e..d16783b 100644
+--- a/ts/private/ts_config.bzl
++++ b/ts/private/ts_config.bzl
+@@ -113,6 +113,15 @@ extended configuration file as well, to pass them both to the TypeScript compile
+     toolchains = COPY_FILE_TO_BIN_TOOLCHAINS,
+ )
+ 
++def _output_path(file):
++    if file.short_path.startswith("../"):
++        return "external/" + file.short_path[3:]
++    return file.short_path
++
++def _relative_to(out, file):
++    path = relative_file(_output_path(file), _output_path(out))
++    return path if path.startswith("../") else "./" + path
++
+ def _write_tsconfig_rule(ctx):
+     # TODO: is it useful to expand Make variables in the content?
+     content = ctx.attr.content
+@@ -121,38 +130,18 @@ def _write_tsconfig_rule(ctx):
+         # is documented: "The path may use Node.js style resolution."
+         # https://www.typescriptlang.org/tsconfig#extends
+         # That means that we must start with explicit "./" segment.
+-        extends_path = relative_file(ctx.file.extends.short_path, ctx.outputs.out.short_path)
+-        if not extends_path.startswith("../"):
+-            extends_path = "./" + extends_path
+-        content = content.replace("__extends__", extends_path)
+-
+-    # The prefix of source files that are within the same package as the tsconfig file.
+-    local_package_prefix = "%s/" % ctx.label.package if ctx.label.package else ""
+-    if (len(ctx.label.repo_name) > 0):
+-        # If the target is inside another workspace the prefix also contains the navigation to that workspace.
+-        local_package_prefix = "../{}/{}".format(ctx.label.repo_name, local_package_prefix)
+-
+-    # The path to navigate to the root of the workspace
+-    path_to_root = "/".join([".."] * (ctx.label.package.count("/") + 1))
++        content = content.replace("__extends__", _relative_to(ctx.outputs.out, ctx.file.extends))
+ 
+     # Compute the list of source files with paths relative to the generated tsconfig file.
+     allow_js = ctx.attr.allow_js
+     resolve_json_module = ctx.attr.resolve_json_module
+-    local_package_prefix_len = len(local_package_prefix)
+-    root_prefix = "./%s/" % path_to_root
+     src_files = []
+     for f in ctx.files.files:
+         # Only include typescript source files
+         if not _lib.is_ts_src(f.basename, allow_js, resolve_json_module, True):
+             continue
+ 
+-        short_path = f.short_path
+-        if short_path.startswith(local_package_prefix):
+-            # Files within this project or subdirs can avoid the ugly ../ prefix
+-            src_files.append("./" + short_path[local_package_prefix_len:])
+-        else:
+-            # Files from parent/sibling projects must navigate up to the workspace root
+-            src_files.append(root_prefix + short_path)
++        src_files.append(_relative_to(ctx.outputs.out, f))
+ 
+     content = content.replace("\"__files__\"", str(src_files))
+     ctx.actions.write(
+@@ -192,6 +181,7 @@ def write_tsconfig(name, config, files, out, extends = None, allow_js = None, re
+ 
+     if extends:
+         config["extends"] = "__extends__"
++        config.setdefault("include", [])
+ 
+     amended_config = struct(
+         files = "__files__",

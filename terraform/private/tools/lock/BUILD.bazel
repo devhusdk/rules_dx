@@ -14,5 +14,9 @@ lock_tool(
         "GOLDEN_STATE": "testdata/golden.terraform.lock.hcl",
         "VERSIONS": "testdata/versions.json",
     },
-    deps = ["//cli/semver:dx_semver"],
+    deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/families:dx_families",
+        "//cli/semver:dx_semver",
+    ],
 )

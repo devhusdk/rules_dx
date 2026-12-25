@@ -1,7 +1,8 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//scala:defs.bzl", "scala_binary", "scala_library", "scala_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
+load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite")
 
 # gazelle:exclude FormatDirty.scala
 # gazelle:exclude LintDirty.scala
@@ -54,6 +55,54 @@ scala_test(
     deps = [":conformance"],
 )
 
+scala_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["EmptySpec.scala"],
+    tags = ["manual"],
+)
+
+scala_test(
+    name = "empty_console_subject_test",
+    size = "small",
+    srcs = ["EmptyConsoleTest.scala"],
+    main_class = "org.junit.platform.console.ConsoleLauncher",
+    tags = ["manual"],
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_console",
+        "@maven//:org_junit_platform_junit_platform_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+)
+
+dx_conformance_fail_test(
+    name = "empty_console_test",
+    args = [
+        "execute",
+        "--select-class",
+        "conformance.EmptyConsoleTest",
+    ],
+    subject = ":empty_console_subject_test",
+    text = EMPTY_TEXT,
+)
+
+scala_test(
+    name = "filtered_spec_test",
+    size = "small",
+    srcs = ["IgnoredSpec.scala"],
+    args = [
+        "-n",
+        "conformance.Absent",
+    ],
+)
+
+scala_test(
+    name = "ignored_spec_test",
+    size = "small",
+    srcs = ["IgnoredSpec.scala"],
+)
+
 scala_binary(
     name = "runfiles_hello",
     srcs = ["RunfilesMain.scala"],
@@ -69,6 +118,13 @@ scala_binary(
     deps = ["@maven//:junit_junit"],
 )
 
+path_mapped_actions_test(
+    name = "ijar_path_mapping_test",
+    size = "small",
+    mnemonics = ["JavaIjar"],
+    target_under_test = ":conformance_upstream",
+)
+
 build_test(
     name = "hello_deploy_jar_test",
     size = "small",
@@ -81,6 +137,7 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "Greet.scala",
     cross_runfile = "java",
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failingCase",
     failing_pattern = "AssertionError: {case}",

@@ -10,7 +10,7 @@ var stdlibModulesText string
 
 var stdlibModules = func() map[string]struct{} {
 	set := make(map[string]struct{})
-	for _, name := range strings.Fields(stdlibModulesText) {
+	for name := range strings.FieldsSeq(stdlibModulesText) {
 		set[name] = struct{}{}
 	}
 	return set

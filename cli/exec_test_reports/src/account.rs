@@ -63,6 +63,7 @@ pub struct TestReportsRequest<'input> {
     pub err: &'input mut dyn Write,
     pub failure_reports: &'input [PlannedReport],
     pub invocation: &'input Invocation,
+    pub joined: bool,
     pub out: &'input mut dyn Write,
     pub planned_reports: &'input [PlannedReport],
     pub query_runner: &'input dyn QueryRunner,
@@ -85,6 +86,7 @@ impl std::fmt::Debug for TestReportsRequest<'_> {
             .field("bep", &self.bep)
             .field("failure_reports", &self.failure_reports)
             .field("invocation", &self.invocation)
+            .field("joined", &self.joined)
             .field("planned_reports", &self.planned_reports)
             .field("results_complete", &self.results_complete)
             .field("results_reports", &self.results_reports)

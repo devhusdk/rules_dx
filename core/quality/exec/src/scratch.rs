@@ -1,20 +1,15 @@
-use core::sync::atomic::{AtomicU64, Ordering};
 use core::time::Duration;
-use dx_tool_sys::fs::{make_writable, remove_tree};
+use dx_tool_sys::fs::{create_unique_dir, make_writable, remove_tree};
 use std::env;
 use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
-use std::process;
 use std::thread;
 
 const PREFIX: &str = "dx-scratch-";
 pub const SHORT_PREFIX: &str = "dxtmp-";
-const ATTEMPTS: u64 = 64;
 const REMOVE_BACKOFF_MS: [u64; 6] = [10, 50, 100, 250, 500, 1000];
 const ERROR_SHARING_VIOLATION: i32 = 32;
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug)]
 pub struct ShortTmp(PathBuf);
@@ -53,21 +48,10 @@ impl Scratch {
 
     #[inline]
     pub fn create(parent: &Path) -> io::Result<Self> {
-        let mut last = io::Error::new(io::ErrorKind::AlreadyExists, "no free scratch name");
-        for _ in 0..ATTEMPTS {
-            let serial = NEXT.fetch_add(1, Ordering::Relaxed);
-            let dir = parent.join(format!("{PREFIX}{}-{serial}", process::id()));
-            match fs::DirBuilder::new().create(&dir) {
-                Ok(()) => {
-                    return Ok(Self {
-                        root: canonical_root(&dir)?,
-                    });
-                }
-                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => last = err,
-                Err(err) => return Err(err),
-            }
-        }
-        Err(last)
+        let dir = create_unique_dir(parent, PREFIX, &fs::DirBuilder::new())?;
+        Ok(Self {
+            root: canonical_root(&dir)?,
+        })
     }
 
     fn place(&self, rel: &str) -> io::Result<PathBuf> {
@@ -172,24 +156,16 @@ impl ShortTmp {
         } else {
             env::temp_dir()
         };
-        let mut last = io::Error::new(io::ErrorKind::AlreadyExists, "no free temp dir name");
-        for _ in 0..ATTEMPTS {
-            let serial = NEXT.fetch_add(1, Ordering::Relaxed);
-            let dir = base.join(format!("{SHORT_PREFIX}{}-{serial}", process::id()));
-            #[cfg(unix)]
-            let created = {
-                use std::os::unix::fs::DirBuilderExt as _;
-                fs::DirBuilder::new().mode(0o700).create(&dir)
-            };
-            #[cfg(not(unix))]
-            let created = fs::DirBuilder::new().create(&dir);
-            match created {
-                Ok(()) => return Ok(Self(dir)),
-                Err(err) if err.kind() == io::ErrorKind::AlreadyExists => last = err,
-                Err(err) => return Err(err),
-            }
-        }
-        Err(last)
+        #[cfg(unix)]
+        let builder = {
+            use std::os::unix::fs::DirBuilderExt as _;
+            let mut builder = fs::DirBuilder::new();
+            let _builder = builder.mode(0o700);
+            builder
+        };
+        #[cfg(not(unix))]
+        let builder = fs::DirBuilder::new();
+        create_unique_dir(&base, SHORT_PREFIX, &builder).map(Self)
     }
 
     #[inline]

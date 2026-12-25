@@ -57,7 +57,7 @@ fn local_policy() -> BazelRcPolicy {
         rc_color: BazelRcColor::NONE,
         rc_lines: Vec::new(),
         read_user_rc: true,
-        remote: None,
+        remote: Ok(None),
         remote_cache_read_only: false,
         repo_contents_cache: None,
         repo_contents_space: None,

@@ -1,5 +1,4 @@
-use super::{Candidate, Fetch, Findings, LookupError, wanted};
-use alloc::collections::BTreeMap;
+use super::{Fetch, Findings, Latest, list_outdated};
 use dx_error::DxError;
 use nodejs_semver::{Range, Version};
 use serde_json::Value;
@@ -20,7 +19,7 @@ const SKIPPED_PREFIXES: [&str; 9] = [
     "http",
 ];
 
-type Latest = Option<(Version, Option<String>)>;
+type Release = Option<(Version, Option<String>)>;
 
 #[inline]
 pub fn outdated(
@@ -31,8 +30,7 @@ pub fn outdated(
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
-    let mut found = Findings::default();
-    let mut specs: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut declared = Vec::new();
     for text in manifests {
         let Ok(doc) = serde_json::from_str::<Value>(text) else {
             continue;
@@ -48,56 +46,30 @@ pub fn outdated(
                 if skipped(trimmed_spec) {
                     continue;
                 }
-                let list = specs.entry(name.clone()).or_default();
-                if !list.iter().any(|known| known == trimmed_spec) {
-                    list.push(trimmed_spec.to_owned());
-                }
+                declared.push((name.clone(), trimmed_spec.to_owned()));
             }
         }
     }
-    for (name, list) in specs {
-        if !wanted(only, &name) {
-            continue;
-        }
-        let error = |reason: String| LookupError {
-            location: None,
-            package: name.clone(),
-            reason,
-            set: set.to_owned(),
-        };
-        let (release, repo) = match fetch.get(&format!("{base}/{name}")).and_then(|body| {
+    list_outdated(
+        set,
+        declared,
+        only,
+        |latest: &Version, current| {
+            let range = Range::parse(current)
+                .map_err(|_error| DxError::failure(format!("invalid range {current}")))?;
+            Ok(!range.satisfies(latest))
+        },
+        |name| {
+            let body = fetch.get(&format!("{base}/{name}"))?;
             let release = latest(&body, prereleases)?;
-            Ok((release, repo(&body)))
-        }) {
-            Ok(outcome) => outcome,
-            Err(reason) => {
-                found.errors.push(error(reason.to_string()));
-                continue;
-            }
-        };
-        let Some((version, published)) = release else {
-            continue;
-        };
-        for current in list {
-            let Ok(range) = Range::parse(&current) else {
-                found.errors.push(error(format!("invalid range {current}")));
-                continue;
-            };
-            if !range.satisfies(&version) {
-                found.candidates.push(Candidate {
-                    current,
-                    latest: version.to_string(),
-                    package: name.clone(),
-                    prerelease: version.is_prerelease(),
-                    published: published.clone(),
-                    repo: repo.clone(),
-                    set: set.to_owned(),
-                    tags: None,
-                });
-            }
-        }
-    }
-    found
+            Ok(release.map(|(version, published)| Latest {
+                prerelease: version.is_prerelease(),
+                published,
+                repo: repo(&body),
+                version,
+            }))
+        },
+    )
 }
 
 #[inline]
@@ -127,7 +99,7 @@ fn repo(body: &str) -> Option<String> {
     super::github_repo(text)
 }
 
-fn latest(body: &str, prereleases: bool) -> Result<Latest, DxError> {
+fn latest(body: &str, prereleases: bool) -> Result<Release, DxError> {
     let doc: Value =
         serde_json::from_str(body).map_err(|error| DxError::failure(error.to_string()))?;
     if prereleases {
@@ -166,6 +138,7 @@ fn latest(body: &str, prereleases: bool) -> Result<Latest, DxError> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Candidate, LookupError};
     use super::*;
 
     const MANIFEST: &str = r#"{

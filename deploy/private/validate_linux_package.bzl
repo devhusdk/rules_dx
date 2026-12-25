@@ -1,7 +1,8 @@
 """Validators for the linux_package deploy rule."""
 
+load("//core:packaging.bzl", "only_chars")
 load("//core:platform_key.bzl", "arch_name")
-load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "charset_check", "only_chars")
+load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "charset_check")
 
 visibility("private")
 

@@ -1,6 +1,7 @@
 package julia
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
@@ -48,4 +49,14 @@ func Owns(r *rule.Rule) bool {
 		}
 	}
 	return true
+}
+
+func couldWrite(r *rule.Rule, files []string) bool {
+	if !Owns(r) {
+		return false
+	}
+	if r.Kind() == LibraryKind {
+		return slices.Contains(files, SrcDir+"/"+r.Name()+".jl")
+	}
+	return strings.HasSuffix(r.Name(), "_test") && slices.Contains(files, TestEntry) && common.AllMatch(files, IsTestSrc)
 }

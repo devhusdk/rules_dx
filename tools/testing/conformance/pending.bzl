@@ -22,34 +22,33 @@ cuda identical_test windows_x86_64 #19942 CppArchive:.lib CppCompile:.obj CppLin
 d identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello
 d identical_test windows_arm64 #19942 Dcompile:conformance_upstream.lib
 d identical_test windows_x86_64 #19942 Dcompile:conformance_upstream.lib
-elixir cross_test windows_x86_64 #13111
-erlang cross_test windows_x86_64 #13111
+elixir cross_test windows_x86_64 #20156
+erlang cross_test windows_x86_64 #20156
+erlang empty_test * #20212
 flatbuffers identical_test linux_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test windows_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test windows_x86_64 #19942 Javac:.jdeps Turbine:.jdeps
-fortran cross_test * #13558
+fortran cross_test * #20156
 fortran identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello FortranArchive:libgreet_upstream.a FortranArchive:libhello_upstream_fortran.a FortranCompile:greet_f90.o FortranCompile:hello_f90.o
-haskell identical_test windows_x86_64 #19942 ExecutableSymlink:conformance/hello.exe HaskellBuildBinary:Main.hi HaskellLinkBinary:hello_upstream.exe
+haskell identical_test windows_x86_64 #19942 ExecutableSymlink:conformance/hello.exe HaskellLinkBinary:hello_upstream.exe
 java identical_test linux_arm64 #19942 Javac:hello_upstream.jdeps
 java identical_test linux_x86_64 #19942 Javac:hello_upstream.jdeps
 java identical_test macos_arm64 #19942 Javac:hello_upstream.jdeps
 java identical_test windows_arm64 #19942 Javac:hello_upstream.jdeps
 java identical_test windows_x86_64 #19942 Javac:hello_upstream.jdeps
-javascript identical_test linux_arm64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream
-javascript identical_test linux_x86_64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream
-javascript identical_test macos_arm64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream
-javascript identical_test windows_arm64 #19942 TemplateExpand:hello_upstream_/hello_upstream
-javascript identical_test windows_x86_64 #19942 TemplateExpand:hello_upstream_/hello_upstream
+julia empty_test * #20212
 julia identical_test linux_arm64 #19942 JuliaPrecompile:.ji JuliaPrecompile:.so
 julia identical_test macos_arm64 #19942 JuliaPrecompile:.dylib JuliaPrecompile:.dylib.yml JuliaPrecompile:.ji JuliaPrecompile:Info.plist
 julia identical_test windows_arm64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.ji
 julia identical_test windows_x86_64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.ji
-msix identical_test windows_arm64 #19942 intermittent DxMsix:conformance.msix DxMsix:conformance.msix.identity.json because makeappx stores the current time in steps of two seconds
-msix identical_test windows_x86_64 #19942 intermittent DxMsix:conformance.msix DxMsix:conformance.msix.identity.json because makeappx stores the current time in steps of two seconds
+perl empty_test * #20212
+powershell empty_test * #20212
+qt empty_test * #20212
 qt identical_test windows_arm64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb
 qt identical_test windows_x86_64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb
+rust empty_test * #20212
 swift identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello
 swift identical_test windows_arm64 #19942 SwiftCompile:main.swift.o
 swift identical_test windows_x86_64 #19942 SwiftCompile:main.swift.o
@@ -58,9 +57,4 @@ thrift identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps unseen:api
 thrift identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
 thrift identical_test windows_arm64 #19942 Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
 thrift identical_test windows_x86_64 #19942 Javac:.jdeps Turbine:.jdeps unseen:api_schema_cc/color unseen:api_schema_cc/shape unseen:base_schema_cc/common
-typescript identical_test linux_arm64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream
-typescript identical_test linux_x86_64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream
-typescript identical_test macos_arm64 #19942 ExecutableSymlink:conformance/hello TemplateExpand:hello_upstream_/hello_upstream
-typescript identical_test windows_arm64 #19942 TemplateExpand:hello_upstream_/hello_upstream
-typescript identical_test windows_x86_64 #19942 TemplateExpand:hello_upstream_/hello_upstream
 """

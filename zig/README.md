@@ -66,6 +66,13 @@ flag or from the `zigopts` of the target or of a `zig_library` it depends on,
 fails unless the binary or test sets `allow_release_fast = True`. An
 `@file` in `zigopts` does the same.
 
+## Tests
+
+A `zig_test` without a `test` block fails. A skipped test does not. The target
+runs every `test` block: Zig ignores `--test_filter`.
+
+Set `test_runner` to use your own runner. It then decides what fails.
+
 ## Generate
 
 `dx generate` writes one `zig_library` per directory:
@@ -81,8 +88,11 @@ fails unless the binary or test sets `allow_release_fast = True`. An
   `extra_srcs`.
 
 Generation fails when a file import or `@embedFile` points outside the
-directory, is missing, or names a `*_test.zig` or `build.zig` file. It also
-fails for a directory with `pub fn main`: write its `zig_binary` by hand.
+directory, is missing, or names a `*_test.zig` or `build.zig` file.
+
+Each file with `pub fn main` gets its own `zig_binary`. The
+[generate command page](../docs/cli/commands/generate.md#generated-targets-by-language)
+covers its name and sources.
 
 ## Quality
 
@@ -106,11 +116,11 @@ and reports syntax and AST errors. It also fails on
 `// SAFETY:` comment. [Quality tools](../docs/cli/commands/quality-tools.md#zig)
 lists the rule IDs.
 
-To typecheck, turn on `zig` in `dx.toml`:
+To typecheck, turn on `zig` in `MODULE.bazel`:
 
-```toml
-[families.zig]
-typecheck = ["+zig"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "zig", typecheck = ["+zig"])
 ```
 
 `dx typecheck` then replays the compile action of each `zig_binary` and

@@ -19,14 +19,3 @@ LANG_JSON_DEFAULTS = {
 _ROWS = CORE_DEFAULTS | LANG_JSON_DEFAULTS
 
 CURATED_DEFAULTS = {family: _ROWS[family] for family in sorted(_ROWS.keys())}
-
-CROSS_FAMILY_TOOLS = [
-    "biome",
-    "lychee",
-    "markdown_check",
-    "prettier",
-    "trivy_config",
-    "tsc",
-    "typos",
-    "yamlfmt",
-]

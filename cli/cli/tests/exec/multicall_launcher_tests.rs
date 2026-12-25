@@ -4,12 +4,11 @@ use std::process::Command;
 
 const UNKNOWN_FLAG: &str = "--dx-unknown-flag";
 const UNIX_ONLY: &str = "apple_ops";
-const OTHER_SIGNATURES: [(&str, &str); 22] = [
+const OTHER_SIGNATURES: [(&str, &str); 21] = [
     ("ansible_lock", "ansible.lock.json: "),
     ("api_spec_preflight", "openapi codegen preflight: "),
     ("appimage_packer", "dx_appimage: "),
     ("bicep_lock", "bicep.lock.json: "),
-    ("buf_diff", "usage: diff -u "),
     ("collect_native", "dx coverage collector: "),
     ("d_lock", "dub.lock.json: "),
     ("elixir_lock", "hex.lock.json: "),

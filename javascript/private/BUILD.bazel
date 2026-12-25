@@ -2,7 +2,6 @@
 # gazelle:exclude *.cjs
 # gazelle:exclude *.mjs
 
-load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@bazel_lib//lib:copy_to_bin.bzl", "copy_to_bin")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript:defs.bzl", "javascript_library")
@@ -24,7 +23,7 @@ javascript_library(
     srcs = ["bench_driver.mjs"],
 )
 
-js_library(
+javascript_library(
     name = "fuzz_driver",
     srcs = ["fuzz_driver.cjs"],
 )
@@ -46,8 +45,8 @@ real_source_target(
         "dev_hub.bzl",
         "drivers.bzl",
         "frameworks.bzl",
+        "source_specs.bzl",
         "web.bzl",
-        "windows_tool.bzl",
     ],
     tags = ["corpus"],
 )

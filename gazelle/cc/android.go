@@ -9,13 +9,10 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 )
 
-const androidPlatform = "@platforms//os:android"
-
-func androidAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) {
+func androidAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) (entry bool) {
 	names := slices.Sorted(maps.Keys(contents))
 	libs := make(map[string]bool)
 	unguarded := false
-	entry := false
 	for _, name := range names {
 		l := parsed.get(contents[name])
 		for _, inc := range l.systems {
@@ -37,17 +34,15 @@ func androidAttrs(r *rule.Rule, parsed lexCache, contents map[string][]byte) {
 	linkopts := slices.Sorted(maps.Keys(libs))
 	switch {
 	case unguarded:
-		r.SetAttr("target_compatible_with", []string{androidPlatform})
+		r.SetAttr("target_compatible_with", []string{common.AndroidPlatform})
 		if len(linkopts) > 0 {
 			r.SetAttr("linkopts", linkopts)
 		}
 	case len(linkopts) > 0:
 		r.SetAttr("linkopts", rule.SelectStringListValue{
-			androidPlatform:        linkopts,
-			"//conditions:default": {},
+			common.AndroidPlatform: linkopts,
+			common.AnyPlatform:     {},
 		})
 	}
-	if entry {
-		r.SetAttr("alwayslink", true)
-	}
+	return entry
 }

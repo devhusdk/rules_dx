@@ -44,6 +44,9 @@
       }
     ]
   },
+  "commands": {
+    "eslint_packages": "@rules_dx//javascript/private/ide:eslint_packages"
+  },
   "tools": [
     "biome",
     "eslint"

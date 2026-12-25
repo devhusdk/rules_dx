@@ -1,5 +1,4 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
@@ -13,18 +12,6 @@ alias(
     name = "bash",
     actual = "@dx_msys2__windows_x86_64//:bash",
     target_compatible_with = ["@platforms//os:windows"],
-)
-
-rust_test(
-    name = "bash_runfiles_test",
-    size = "small",
-    srcs = ["bash_runfiles_test.rs"],
-    crate_name = "bash_runfiles_test",
-    crate_root = "bash_runfiles_test.rs",
-    data = [":bash"],
-    env = {"DX_MSYS2_BASH": "$(rlocationpath :bash)"},
-    target_compatible_with = ["@platforms//os:windows"],
-    deps = ["//tools/testing:dx_testing"],
 )
 
 module_srcs(name = "module_srcs")

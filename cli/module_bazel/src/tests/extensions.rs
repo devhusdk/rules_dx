@@ -46,6 +46,60 @@ fn extension_bindings_and_use_repos_follow_the_binding() {
 }
 
 #[test]
+fn every_use_of_an_extension_that_is_no_plain_tag_call_is_found() {
+    let labels = ["@a//:e.bzl".to_owned(), "//:e.bzl".to_owned()];
+    let bound = "x = use_extension(\"@a//:e.bzl\", \"ext\")\n";
+    for (source, want) in [
+        (
+            format!("{bound}x.tag(a = [\"b\"])\nuse_repo(x, \"r\")\n"),
+            None,
+        ),
+        (
+            format!("{bound}override_repo(x, r = \"q\")\ninject_repo(x, \"q\")\n"),
+            None,
+        ),
+        (
+            "x = use_extension(\"//:e.bzl\", \"ext\")\nx.tag()\n".to_owned(),
+            None,
+        ),
+        (
+            "use_extension(\"@a//:e.bzl\", \"other\").tag()\n".to_owned(),
+            None,
+        ),
+        (
+            "y = use_extension(\"@b//:e.bzl\", \"ext\")\nz = y\n".to_owned(),
+            None,
+        ),
+        (
+            "use_extension(\"@a//:e.bzl\", \"ext\").tag()\n".to_owned(),
+            Some(1),
+        ),
+        (
+            format!("{bound}\n[x.tag(a = i) for i in [\"b\"]]\n"),
+            Some(3),
+        ),
+        (format!("{bound}y = x\n"), Some(2)),
+        (format!("{bound}y = x.tag\n"), Some(2)),
+        (format!("{bound}x.tag(a = str(x))\n"), Some(2)),
+        (
+            "F = \"@a//:\" + \"e.bzl\"\nx = use_extension(F, \"ext\")\n".to_owned(),
+            Some(2),
+        ),
+        (
+            "N = \"e\" + \"xt\"\nx = use_extension(\"@a//:e.bzl\", N)\n".to_owned(),
+            Some(2),
+        ),
+    ] {
+        let module = ModuleFile::parse(&source).expect("parses");
+        assert_eq!(
+            module.unread_extension_use(&labels, "ext"),
+            Ok(want),
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn lock_tags_follow_their_extensions() {
     let cases: [LockCase; 15] = [
         (

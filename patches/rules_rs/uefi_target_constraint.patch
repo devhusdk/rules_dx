@@ -7,9 +7,9 @@ diff --git a/rs/toolchains/declare_rustc_toolchains.bzl b/rs/toolchains/declare_
                      bootstrap_suffix,
                  ),
                  exec_compatible_with = exec_compatible_with,
--                target_settings = toolchain_target_settings + [
+-                target_settings = target_settings + [
 +                target_compatible_with = ["@platforms//os:uefi"] if target_kind == "uefi" else [],
-+                target_settings = toolchain_target_settings + ([] if target_kind == "uefi" else [
++                target_settings = target_settings + ([] if target_kind == "uefi" else [
                      "@rules_rs//rs/toolchains:" + target_kind + "_targets",
 -                    bootstrap_setting,
 -                ],

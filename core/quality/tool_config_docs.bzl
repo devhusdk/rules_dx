@@ -1,6 +1,7 @@
 """Renders the tool config table of the quality configs page from tools.bzl."""
 
 load(":curated_defaults.bzl", "CURATED_DEFAULTS")
+load(":root_config.bzl", "root_name")
 load(":tools.bzl", "TOOLS")
 load(":workspace_repo.bzl", "CLIPPY_FILES", "config_candidates")
 
@@ -17,8 +18,10 @@ def _names(names):
 def _root_files(config):
     return CLIPPY_FILES if config.kind == "flags" else config_candidates(config)
 
-def _override(config):
-    return config_candidates(config)[:1] if config.ext else []
+def _override(tool):
+    if not tool.config.ext or tool.config.base_files:
+        return []
+    return [root_name(tool)] if tool.config.extend_base else config_candidates(tool.config)[:1]
 
 def _tool_cell(tools):
     return ", ".join(["`%s`" % tool for tool in tools]) if tools else "disabled"
@@ -45,7 +48,7 @@ def tool_config_table():
             tool.id,
             _names(_root_files(tool.config)),
             _names([("*" + suffix) if suffix.startswith(".") else suffix for suffix in tool.config.suffixes]),
-            _names(_override(tool.config)),
+            _names(_override(tool)),
         )
         for tool in sorted(TOOLS, key = lambda tool: tool.id)
         if tool.config.kind != "none"

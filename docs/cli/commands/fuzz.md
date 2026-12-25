@@ -54,7 +54,7 @@ dx fuzz [--output json] [--here] [--budget <duration>] [--jobs <n>] [scope ...]
 
 Pass labels, patterns such as `//pkg/...`, or workspace-relative files or directories. With no scope, `dx fuzz` runs `//...`, the whole repository. `--here` runs the current directory tree instead.
 
-Only targets tagged `dx-fuzz` run. A target tagged `manual` runs only when a scope names its label, not when a pattern such as `//...` or `:all` matches it. Targets under `[scope] exclude` in `dx.toml` are skipped. Targets run one after another.
+Only targets tagged `dx-fuzz` run. A target tagged `manual` runs only when a scope names its label, not when a pattern such as `//...` or `:all` matches it. Targets in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are skipped. Targets run one after another.
 
 ## Declare a fuzz target
 
@@ -71,7 +71,7 @@ Declare fuzz targets in a `BUILD` file, the file in each package directory that 
 | Go | `go_fuzz_test(name, target = "FuzzParse", srcs = ...)` | `@rules_dx//go:defs.bzl` | `target` is the fuzz function. |
 | C and C++ | `cc_fuzz_test(name, srcs)` | `@rules_dx//cc:defs.bzl` | A libFuzzer binary with AddressSanitizer. `srcs` define `LLVMFuzzerTestOneInput`. |
 | D | `d_fuzz_test(name, srcs)` | `@rules_dx//d:defs.bzl` | Builds with LDC's `-fsanitize=fuzzer,address` and the pinned LLVM's libFuzzer. `srcs` define `LLVMFuzzerTestOneInput`, for example through `ldc.libfuzzer`. |
-| Rust | `rust_fuzz_test(name, srcs, libfuzzer_sys = ..., crate_root = ...)` | `@rules_dx//rust:defs.bzl` | A `libfuzzer-sys` binary with AddressSanitizer. The source is `#![no_main]` and calls `fuzz_target!`. `libfuzzer_sys = "@crates//libfuzzer-sys"` names the crate in your own crate hub. Linux, macOS and Windows x86_64. On Windows a panic writes a crash file, unless your code sets its own panic hook with `std::panic::set_hook` and that hook does not call the previous one. A direct call to `std::process::abort` on Windows writes no crash file either. |
+| Rust | `rust_fuzz_test(name, srcs, libfuzzer_sys = ..., crate_root = ...)` | `@rules_dx//rust:defs.bzl` | A `libfuzzer-sys` binary with AddressSanitizer. The source is `#![no_main]` and calls `fuzz_target!`. `libfuzzer_sys = "@crates//libfuzzer-sys"` names the crate in your own crate hub. Linux, macOS and Windows x86_64. On Windows a panic writes a crash file when `libfuzzer-sys` is 0.4.9 to 0.4.13. A direct call to `std::process::abort` writes none there. |
 | Python | `python_fuzz_test(name, srcs, main, deps = ["@pypi//atheris"])` | `@rules_dx//python:defs.bzl` | A binary that calls `atheris.Setup` and `atheris.Fuzz`. Linux x86_64 only. |
 | JavaScript | `javascript_fuzz_test(name, srcs, node_modules)` | `@rules_dx//javascript:defs.bzl` | Runs the `fuzz(data)` function the first source, or `main`, exports with [Jazzer.js](https://github.com/CodeIntelligenceTesting/jazzer.js). |
 | TypeScript | `typescript_fuzz_test(name, srcs, node_modules)` | `@rules_dx//typescript:defs.bzl` | Same as JavaScript. |

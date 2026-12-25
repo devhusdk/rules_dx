@@ -1,10 +1,10 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::str::from_utf8;
 
-use dx_generate::base_path;
 use dx_generate::tools_gen::{TOOL_CONFIGS, ToolConfig};
+use dx_generate::{base_path, bases_dir};
 use dx_merge::merge3::{Labels, Merge3, merge3};
-use dx_process_core::shell::word as shell_word;
+use dx_process_core::shell::{shell_note, word as shell_word, workspace_flag};
 
 use crate::ownership::split_override_header;
 use crate::rule_keys::{rule_report, rule_settings};
@@ -17,15 +17,17 @@ pub struct UpgradeIntent {
 
 #[must_use]
 #[inline]
-pub fn upgrade_retry_command(to: &str, intent: &UpgradeIntent) -> String {
-    let mut command = format!("dx upgrade --to {}", shell_word(to));
+pub fn upgrade_retry(to: &str, intent: &UpgradeIntent, windows: bool) -> String {
+    let shell = shell_note(intent.workspace.as_deref().as_slice(), windows);
+    let mut command = format!("run{shell} `dx upgrade --to {}", shell_word(to));
     if intent.apply {
         command.push_str(" --apply");
     }
     if let Some(workspace) = intent.workspace.as_ref() {
-        command.push_str(" --workspace ");
-        command.push_str(&shell_word(workspace));
+        command.push(' ');
+        command.push_str(&workspace_flag(workspace, windows));
     }
+    command.push('`');
     command
 }
 
@@ -50,7 +52,12 @@ pub fn base_changes(
                 .iter()
                 .find(|candidate| base_path(candidate).as_deref() == Some(path));
             let tool = found.map_or_else(
-                || path.rsplit('/').nth(1).unwrap_or(path).to_owned(),
+                || {
+                    path.strip_prefix(&format!("{}/", bases_dir()))
+                        .and_then(|rest| rest.split('/').next())
+                        .unwrap_or(path)
+                        .to_owned()
+                },
                 |tool_config| tool_config.id.to_owned(),
             );
             if change == "changed"
@@ -133,11 +140,13 @@ mod tests {
             (".cache/dx/config/ruff/base.toml", "old\n"),
             (".cache/dx/config/eslint/base.mjs", "same\n"),
             (".cache/dx/config/tsconfig/base.json", "gone\n"),
+            (".cache/dx/config/vale/styles/Dx/Filler.yml", "old\n"),
         ]);
         let new = files(&[
             (".cache/dx/config/ruff/base.toml", "new\n"),
             (".cache/dx/config/eslint/base.mjs", "same\n"),
             (".cache/dx/config/biome/base.json", "new\n"),
+            (".cache/dx/config/vale/styles/Dx/Filler.yml", "new\n"),
         ]);
         assert_eq!(
             base_changes(&old, &new),
@@ -145,6 +154,7 @@ mod tests {
                 "biome: base added (.cache/dx/config/biome/base.json)",
                 "ruff: base changed (.cache/dx/config/ruff/base.toml)",
                 "tsc: base removed (.cache/dx/config/tsconfig/base.json)",
+                "vale: base changed (.cache/dx/config/vale/styles/Dx/Filler.yml)",
             ]
         );
         assert_eq!(base_changes(&old, &old), Vec::<String>::new());
@@ -231,16 +241,16 @@ mod tests {
     fn recovery_reruns_the_same_upgrade() {
         let check = UpgradeIntent::default();
         assert_eq!(
-            upgrade_retry_command("2.0.0", &check),
-            "dx upgrade --to 2.0.0"
+            upgrade_retry("2.0.0", &check, false),
+            "run `dx upgrade --to 2.0.0`"
         );
         let apply = UpgradeIntent {
             apply: true,
             workspace: None,
         };
         assert_eq!(
-            upgrade_retry_command("1.0.0", &apply),
-            "dx upgrade --to 1.0.0 --apply"
+            upgrade_retry("1.0.0", &apply, false),
+            "run `dx upgrade --to 1.0.0 --apply`"
         );
     }
 
@@ -254,13 +264,28 @@ mod tests {
 
     #[test]
     fn recovery_keeps_the_named_workspace() {
-        let intent = UpgradeIntent {
-            apply: true,
-            workspace: Some("my repo".to_owned()),
-        };
-        assert_eq!(
-            upgrade_retry_command("2.0.0", &intent),
-            "dx upgrade --to 2.0.0 --apply --workspace 'my repo'"
-        );
+        for (workspace, windows, expected) in [
+            (
+                "my repo",
+                false,
+                "run `dx upgrade --to 2.0.0 --apply --workspace='my repo'`",
+            ),
+            (
+                "my repo",
+                true,
+                "run `dx upgrade --to 2.0.0 --apply --workspace=\"my repo\"`",
+            ),
+            (
+                "%NAME%",
+                true,
+                "run in PowerShell `dx upgrade --to 2.0.0 --apply --workspace='%NAME%'`",
+            ),
+        ] {
+            let intent = UpgradeIntent {
+                apply: true,
+                workspace: Some(workspace.to_owned()),
+            };
+            assert_eq!(upgrade_retry("2.0.0", &intent, windows), expected);
+        }
     }
 }

@@ -7,7 +7,7 @@ reads its properties and handles its signal. It builds against the pinned
 | Package | Role |
 | --- | --- |
 | `ledger` | `ledger` crate: positive amounts, a running total and an Adler-32 checksum from the pinned `adler2` crate |
-| `model` | `Ledger.Model`: `LedgerModel`, a CXX-Qt QObject with read-only `count`, `total` and `checksum` properties, an `add` invokable and a `rejected` signal |
+| `model` | `Ledger.Model`: `LedgerModel`, a CXX-Qt QObject with read-only `count`, `total` and `checksum` properties, an `add` method and a `rejected` signal |
 | `ui` | `Ledger.Ui`: `Main.qml` calls `add` and records each `rejected` signal |
 | `app` | `ledger` binary, `ledger_test` QtTest suite, `runtime` bundle and `ledger_release` archive |
 

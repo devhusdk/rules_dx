@@ -1,5 +1,3 @@
-# gazelle:exclude *.d
-
 load("//core:cells.bzl", "cell_setting")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//d/private:defs.bzl", "D_CELLS", "D_COMPATIBLE_WITH")

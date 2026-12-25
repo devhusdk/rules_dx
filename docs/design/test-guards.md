@@ -5,7 +5,7 @@ The guards check the rules of `docs/design/tests.md`.
 ## Snapshots
 
 - `@dx_test_tags_sources//:sources.json` snapshots every `BUILD`, `BUILD.bazel` and `.bzl` file. Its repository rule links the files and lists the directories, so a BUILD edit reruns only the snapshot action. Where Bazel copies files instead of linking them, as on Windows without symlinks, the rule watches them all in one call and a BUILD edit fetches it again.
-- `@dx_test_tags_sources//:files.json` snapshots `MODULE.bazel`, `.dx/bazelrc`, `<lang>/lang.json`, `<lang>/README.md` and repository `*.BUILD` and `*.BUILD.bazel` files.
+- `@dx_test_tags_sources//:files.json` snapshots `MODULE.bazel`, `.dx/.gitattributes`, `.dx/bazelrc`, `<lang>/lang.json`, `<lang>/README.md` and repository `*.BUILD` and `*.BUILD.bazel` files.
 - `@dx_consumer_fixtures//:<lang>.json` snapshots the text files under `<lang>/tests/consumer`, and `@dx_consumer_fixtures//:consumer.json` those of every language. Its repository rule walks only those directories, so a fixture edit reruns only the tests that read its language.
 - A test that walks the module tree declares the snapshots and sets `DX_SOURCES_JSON`, `DX_FILES_JSON` and `DX_PATHS_JSON`. A Python test writes them into a scratch tree.
 
@@ -25,7 +25,7 @@ The guards check the rules of `docs/design/tests.md`.
 
 - `tools/testing/consumer/fixtures.bzl` names the languages of the nested `prebuilt_guard_consumer_test` consumer, joined from `GO_GUARD_LANGS`, `RUST_GUARD_LANGS` and `JAVA_GUARD_LANGS`.
 - The nested guards pin every registry key of each `//cli/prebuilt:target_tools` tool and write `dx_target_guard`, whose `targets` depend on the hub target of each such tool through a split transition over `@rules_dx//tools/platforms:<key>` for each of its keys. They fail when a target tool does not select its download for each key.
-- `//tools/testing/consumer:guard_consumer` writes the rules that carry the check and docs aspects of the consumer's languages. The nested guard loads them from `//core/quality/testdata`, a package that the `visibility()` of every aspect file names.
+- `//tools/testing/consumer:guard_consumer` writes the rules that carry the check and docs aspects of the consumer's languages. The nested guard loads them from `core/quality/testdata/prebuilt_guard.bzl`, in a package that the `visibility()` of every aspect file names. The file is checked in, because a nested consumer on Windows takes rules_dx from the source checkout, which has no generated files. Refresh it with `bazel run //core/quality/testdata:update_prebuilt_guard`; a diff test fails when it is stale.
 - The compiled binaries are checked against `tools/testing/consumer/prebuilt_guard_allowlist.txt` by the rules of `//tools/testing/consumer:prebuilt_guard`.
 - The guards drop each binary of a repo named by a `repo <canonical repo> <lang>...` allowlist line, a `rules_dx++dx_pins+rules_*` upstream rule set, for a consumer of one of its languages; an unused line is stale.
 - The guards drop a rules_dx binary whose every rule is a `java_binary` and whose `deps` hold no rules_dx `java_`, `kt_jvm_` or `scala_` rule with `srcs`.

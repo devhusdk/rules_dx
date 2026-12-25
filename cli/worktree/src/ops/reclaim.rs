@@ -281,8 +281,9 @@ pub(super) fn reclaim_locked(
         }
     }
     let mut versions = 0usize;
-    for binary in unpinned_bazel(pool, host) {
-        if host.interrupted().is_none() && disk_low(host, &binary.dir) && drop_binary(host, &binary)
+    let binaries = unpinned_bazel(pool, host);
+    for binary in binaries.iter().flatten() {
+        if host.interrupted().is_none() && disk_low(host, &binary.dir) && drop_binary(host, binary)
         {
             versions = versions.saturating_add(1);
         }
@@ -362,6 +363,9 @@ pub(super) fn reclaim_locked(
             "{message}; kept the output bases of free slot(s) {} (server would not stop)",
             slot_numbers(&kept)
         );
+    }
+    if let Err(unread) = &binaries {
+        message = format!("{message}; kept every Bazel version, because dx {unread}");
     }
     if is_low(after) {
         message.push_str(PRUNE_ADVICE);

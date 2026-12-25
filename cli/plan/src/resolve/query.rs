@@ -133,7 +133,7 @@ mod tests {
     use crate::args::BuildMode;
     use crate::resolve::rule_graph::packages_expression;
     use crate::resolve::types::KEEP_GOING_PARTIAL;
-    use crate::resolve::{FakeQuery, first_line, resolve, with_analysis_query};
+    use crate::resolve::{FakeQuery, first_line, resolve, tree, with_analysis_query};
     use core::cell::RefCell;
     use dx_test_scratch::write;
     use dx_testing::cli::strings;
@@ -335,7 +335,8 @@ mod tests {
             stdout: b"//pkg:partial\n".to_vec(),
             stderr: b"Loading: 0 packages loaded\nERROR: no such package 'pkg'\nERROR: Evaluation of query failed\n".to_vec(),
         }]);
-        let err = resolve(&strings(&["pkg/a.py"]), &workspace, &query, &[]).expect_err("failed");
+        let err =
+            resolve(&strings(&["pkg/a.py"]), &tree(&workspace), &query, &[]).expect_err("failed");
         assert_eq!(
             err,
             ResolveError::QueryFailed {
@@ -355,8 +356,13 @@ mod tests {
             stdout: Vec::new(),
             stderr: Vec::new(),
         }]);
-        let signal_err =
-            resolve(&strings(&["pkg/a.py"]), &workspace, &signal_query, &[]).expect_err("signal");
+        let signal_err = resolve(
+            &strings(&["pkg/a.py"]),
+            &tree(&workspace),
+            &signal_query,
+            &[],
+        )
+        .expect_err("signal");
         assert_eq!(
             signal_err,
             ResolveError::QueryFailed {
@@ -379,8 +385,8 @@ mod tests {
             stdout: vec![0xff, 0xfe],
             stderr: Vec::new(),
         }]);
-        let utf8_err =
-            resolve(&strings(&["pkg/a.py"]), &workspace, &utf8_query, &[]).expect_err("non-utf8");
+        let utf8_err = resolve(&strings(&["pkg/a.py"]), &tree(&workspace), &utf8_query, &[])
+            .expect_err("non-utf8");
         assert_eq!(
             utf8_err,
             ResolveError::QueryFailed {

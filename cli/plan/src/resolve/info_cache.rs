@@ -33,18 +33,8 @@ impl<'runner> CachedInfo<'runner> {
 
 impl QueryRunner for CachedInfo<'_> {
     #[inline]
-    fn bazel_runs(&self) -> usize {
-        self.inner.bazel_runs()
-    }
-
-    #[inline]
-    fn fetch_registry_file(&self, url: &str) -> Option<Vec<u8>> {
-        self.inner.fetch_registry_file(url)
-    }
-
-    #[inline]
-    fn free_disk_bytes(&self, path: &Path) -> Option<u64> {
-        self.inner.free_disk_bytes(path)
+    fn inner(&self) -> Option<&dyn QueryRunner> {
+        Some(self.inner)
     }
 
     #[inline]

@@ -5,7 +5,7 @@
     <name>Main</name>
     <message>
         <source>open</source>
-        <translation>offen</translation>
+        <translation>geöffnet</translation>
     </message>
 </context>
 </TS>

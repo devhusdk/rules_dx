@@ -1,6 +1,7 @@
 """The haskell module extension."""
 
 load("//core:cell_archive.bzl", "cell_repo")
+load("//core:pins.bzl", "LOCK_ATTRS", "create_hubs")
 load(":hub.bzl", "HUB_NAME", "haskell_hub")
 load(":lock.bzl", "declare_packages")
 load(":pins.bzl", "ALL_CELLS", "CROSS_CELLS", "GHC_VERSION")
@@ -33,21 +34,20 @@ haskell = module_extension(
 )
 
 def _cabal_impl(mctx):
-    for module in mctx.modules:
-        for tag in module.tags.lock:
-            declare_packages(mctx, tag)
-    return mctx.extension_metadata(reproducible = True)
+    def create(tag):
+        declare_packages(mctx, tag)
+        return [tag.name]
 
-_lock = tag_class(
-    doc = "Builds the Hackage packages of a cabal lock file and exposes them through a hub repository.",
-    attrs = {
-        "lock": attr.label(mandatory = True, allow_single_file = True, doc = "The lock file written by the cabal lock step."),
-        "name": attr.string(mandatory = True, doc = "Name of the hub repository, which has one alias per package and per executable."),
-    },
-)
+    return create_hubs(mctx, "cabal", create)
 
 cabal = module_extension(
     implementation = _cabal_impl,
-    tag_classes = {"lock": _lock},
+    tag_classes = {
+        "lock": tag_class(
+            attrs = LOCK_ATTRS | {
+                "unoptimized": attr.bool(doc = "Whether to compile the packages with `-O0` in fastbuild. It suits tools that take longer to build than to run."),
+            },
+        ),
+    },
     doc = "Builds the Hackage packages of cabal lock files.",
 )

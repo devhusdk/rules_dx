@@ -1,0 +1,216 @@
+package rust
+
+import (
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
+	"github.com/bazelbuild/bazel-gazelle/language"
+
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+)
+
+func testRoots(result language.GenerateResult) []string {
+	var roots []string
+	for _, r := range result.Gen {
+		if r.Kind() == testKind {
+			roots = append(roots, r.Name()+"="+r.AttrString("crate_root"))
+		}
+	}
+	return roots
+}
+
+func ruleWithSrcs(kind, name string, srcs ...string) *rule.Rule {
+	r := rule.NewRule(kind, name)
+	r.SetAttr("srcs", srcs)
+	return r
+}
+
+func stderrOf(t *testing.T, run func()) []string {
+	t.Helper()
+	file, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	original := os.Stderr
+	os.Stderr = file
+	defer func() { os.Stderr = original }()
+	run()
+	content, err := os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.Collect(strings.Lines(string(content)))
+}
+
+func TestPackageTestOwners(t *testing.T) {
+	cases := map[string]struct {
+		files    map[string]string
+		existing []*rule.Rule
+		want     []string
+	}{
+		"the unit test of the crate has the name": {
+			files: map[string]string{"src/lib.rs": "#[test]\nfn a() {}\n", "demo_test.rs": ""},
+			want:  []string{"demo_unit_test=", "demo_test=demo_test.rs"},
+		},
+		"a hand-written library compiles the file": {
+			files:    map[string]string{"a_test.rs": ""},
+			existing: []*rule.Rule{ruleWithSrcs(libraryKind, "a", "a_test.rs")},
+		},
+		"a macro call owns a file that does not load": {
+			files:    map[string]string{"a_test.rs": "mod absent;\n"},
+			existing: []*rule.Rule{ruleWithSrcs("wrapper_test", "a", ":a_test.rs")},
+		},
+		"a file group also names the file of a test": {
+			files:    map[string]string{"a_test.rs": ""},
+			existing: []*rule.Rule{ruleWithSrcs("filegroup", "files", "a_test.rs"), ruleWithSrcs(testKind, "other", "a_test.rs")},
+			want:     []string{"other=a_test.rs"},
+		},
+		"a test whose module declaration is gone": {
+			files:    map[string]string{"a_test.rs": "", "b_test.rs": ""},
+			existing: []*rule.Rule{ruleWithSrcs(testKind, "a_test", "a_test.rs", "b_test.rs")},
+			want:     []string{"a_test=a_test.rs", "b_test=b_test.rs"},
+		},
+		"a test shares a source with the library": {
+			files: map[string]string{"src/lib.rs": "mod shared;\n", "src/shared.rs": "", "a_test.rs": "#[path = \"src/shared.rs\"]\nmod shared;\n"},
+			want:  []string{"a_test=a_test.rs"},
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			files := make(map[string]string, len(c.files))
+			for file, content := range c.files {
+				files["crates/demo/"+file] = content
+			}
+			if got := testRoots(generateExisting(t, files, c.existing)); !slices.Equal(got, c.want) {
+				t.Errorf("tests = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestPackageTestWithoutItsModuleFails(t *testing.T) {
+	l := &rustLang{}
+	result := l.GenerateRules(withSubdirs(fixture.Args(t, "crates/demo", map[string]string{"crates/demo/a_test.rs": "mod absent;\n"}, nil)))
+	if len(result.Gen) != 0 || len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, "orphan module `absent`") {
+		t.Errorf("errors = %v, rules = %v", l.errors, result.Gen)
+	}
+}
+
+func TestPackageTestsOfHandWrittenCrates(t *testing.T) {
+	const lib = "#[cfg(test)]\nmod foo_test;\n"
+	crate := map[string]string{"lib.rs": lib, "foo_test.rs": "", "alone_test.rs": ""}
+	alone := []string{"alone_test=alone_test.rs"}
+	cases := map[string]struct {
+		files map[string]string
+		build string
+		want  []string
+	}{
+		"a library that globs its sources": {files: crate, build: `rust_library(name = "demo", srcs = glob(["*.rs"]))`, want: alone},
+		"a library that leaves its tests out": {
+			files: crate, build: `rust_library(name = "demo", srcs = glob(["*.rs"], exclude = ["*_test.rs"]))`, want: alone,
+		},
+		"a macro around the library": {files: crate, build: `my_library(name = "demo", srcs = glob(["*.rs"]))`, want: alone},
+		"a root with another name": {
+			files: map[string]string{"demo.rs": lib, "foo_test.rs": ""}, build: `my_library(name = "demo", srcs = glob(["*.rs"]))`,
+		},
+		"a module below its parent": {
+			files: map[string]string{"demo.rs": "mod foo_test;\n", "demo/foo_test.rs": "", "foo_test.rs": ""},
+			build: `my_library(name = "demo", srcs = glob(["demo/*.rs"]))`,
+			want:  []string{"foo_test=foo_test.rs"},
+		},
+		"a crate with a generated module": {
+			files: map[string]string{"lib.rs": "mod made;\n" + lib, "foo_test.rs": ""}, build: `my_library(name = "demo", srcs = glob(["*.rs"]))`,
+		},
+		"a suite of all tests":        {files: crate, build: `rust_test_suite(name = "demo", srcs = glob(["*_test.rs"]))`},
+		"a suite of a constant":       {files: crate, build: "TESTS = glob([\"*_test.rs\"])\nrust_test_suite(name = \"demo\", srcs = TESTS)"},
+		"a loop over all tests":       {files: crate, build: `[rust_test(name = f, srcs = [f]) for f in glob(["*_test.rs"])]`},
+		"a loop that makes no tests":  {files: crate, build: `[genrule(name = f, srcs = [f], outs = [f + ".txt"]) for f in glob(["*_test.rs"])]`, want: alone},
+		"a check of all files":        {files: crate, build: `license_test(name = "demo", srcs = glob(["**/*"]))`, want: alone},
+		"a loop over checks":          {files: crate, build: `[license_test(name = f, srcs = [f]) for f in glob(["*.rs"])]`, want: alone},
+		"a test that reads the files": {files: crate, build: `sh_test(name = "demo", srcs = ["a.sh"], data = glob(["*.rs"]))`, want: alone},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			files := make(map[string]string, len(c.files))
+			for file, content := range c.files {
+				files["demo/"+file] = content
+			}
+			args := fixture.Args(t, "demo", files, nil)
+			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), args.Rel, []byte(c.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			args.File = file
+			l := &rustLang{}
+			got := testRoots(l.GenerateRules(withSubdirs(args)))
+			if len(l.errors) != 0 || !slices.Equal(got, c.want) {
+				t.Errorf("tests = %v, want %v (errors %v)", got, c.want, l.errors)
+			}
+		})
+	}
+}
+
+func TestDirectoriesOfAnotherPackageGetNoTests(t *testing.T) {
+	for name, c := range map[string]struct {
+		rel   string
+		files map[string]string
+		want  []string
+	}{
+		"the tests directory of a package": {rel: "demo/tests", files: map[string]string{"demo/tests/smoke_test.rs": ""}},
+		"the tests directory of the root":  {rel: "tests", files: map[string]string{"tests/smoke_test.rs": ""}},
+		"modules of an inline module":      {rel: "demo/parts", files: map[string]string{"demo/a_test.rs": "mod parts { mod deep_test; }\n", "demo/parts/deep_test.rs": ""}},
+		"a module named by its path":       {rel: "demo/parts", files: map[string]string{"demo/a_test.rs": "#[path = \"parts/deep_test.rs\"]\nmod deep;\n", "demo/parts/deep_test.rs": ""}},
+		"a directory beside a file of that name": {
+			rel: "demo/parts", files: map[string]string{"demo/parts.rs": "", "demo/parts/deep_test.rs": ""}, want: []string{"deep_test=demo/parts/deep_test.rs"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := &rustLang{}
+			got := testRoots(l.GenerateRules(withSubdirs(fixture.Args(t, c.rel, c.files, nil))))
+			for i, root := range got {
+				got[i] = strings.Replace(root, "=", "="+c.rel+"/", 1)
+			}
+			if len(l.errors) != 0 || !slices.Equal(got, c.want) {
+				t.Errorf("tests = %v, want %v (errors %v)", got, c.want, l.errors)
+			}
+		})
+	}
+}
+
+func TestTestsDirectoryOfAnIgnoredPackageIsNoticed(t *testing.T) {
+	for name, c := range map[string]struct {
+		rel, parent string
+		want        []string
+	}{
+		"an ignored parent": {
+			rel: "demo/tests", parent: "# gazelle:ignore\n",
+			want: []string{"rust: demo/tests: a_test.rs, b_test.rs get no rust_test, because demo/BUILD.bazel has \"# gazelle:ignore\"; add a BUILD file to demo/tests or write the rules in demo\n"},
+		},
+		"the ignored root": {
+			rel: "tests", parent: "# gazelle:ignore\n",
+			want: []string{"rust: tests: a_test.rs, b_test.rs get no rust_test, because BUILD.bazel has \"# gazelle:ignore\"; add a BUILD file to tests or write the rules in the repository root\n"},
+		},
+		"a parent with generated tests": {rel: "demo/tests", parent: "# gazelle:prefix demo\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			build := path.Join(path.Dir(c.rel), "BUILD.bazel")
+			args := fixture.Args(t, c.rel, map[string]string{build: c.parent, c.rel + "/a_test.rs": "", c.rel + "/b_test.rs": ""}, nil)
+			l := &rustLang{}
+			var got []string
+			notes := stderrOf(t, func() { got = testRoots(l.GenerateRules(withSubdirs(args))) })
+			if len(l.errors) != 0 || len(got) != 0 || !slices.Equal(notes, c.want) {
+				t.Errorf("tests = %v, notes = %q, want %q (errors %v)", got, notes, c.want, l.errors)
+			}
+		})
+	}
+}

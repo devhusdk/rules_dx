@@ -24,14 +24,12 @@ go_library(
     deps = [
         "//gazelle/common",
         "//gazelle/common/treesitter",
+        "@com_github_bazelbuild_buildtools//build",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/ruby",
         "@gazelle//config",
         "@gazelle//language",
-        "@gazelle//repo",
         "@gazelle//resolve",
-        "@gazelle//rule",
-        "@gazelle//v2/label",
         "@gazelle//v2/rule",
     ],
 )
@@ -67,6 +65,7 @@ go_test(
     embed = [":ruby"],
     deps = [
         "//gazelle/common/fixture",
+        "@gazelle//v2/label",
         "@gazelle//v2/merger",
     ],
 )
@@ -74,6 +73,7 @@ go_test(
 real_source_target(
     name = "corpus_sources",
     markdown_srcs = [
+        "testdata/binaries/README.md",
         "testdata/load_path/README.md",
         "testdata/keep_handwritten_library/README.md",
         "testdata/require_relative/README.md",

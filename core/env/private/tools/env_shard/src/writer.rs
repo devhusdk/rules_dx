@@ -1,5 +1,6 @@
 use crate::proto::{DxEnvEntry, DxEnvShard};
 use dx_shard_writer::ShardKind;
+use std::ffi::OsString;
 
 struct EnvKind;
 
@@ -28,7 +29,7 @@ impl ShardKind for EnvKind {
 
 #[must_use]
 #[inline]
-pub fn run_process(args: &[String]) -> i32 {
+pub fn run_process(args: &[OsString]) -> i32 {
     dx_shard_writer::run_process::<EnvKind>(args)
 }
 
@@ -136,7 +137,7 @@ mod tests {
         );
     }
 
-    fn run_binary(argv: &[String]) -> Output {
+    fn run_binary(argv: &[OsString]) -> Output {
         Command::new(dx_testing::env_file("DX_ENV_SHARD_WRITER"))
             .arg(EnvKind::PROGRAM)
             .args(argv)
@@ -147,16 +148,26 @@ mod tests {
     #[test]
     fn the_binary_writes_the_shard_it_is_given() {
         let dir = dx_test_scratch::tempdir("dx-env-shard-");
-        let output = run_binary(&minimal(&dir, &[]));
+        let output = run_binary(
+            &minimal(&dir, &[])
+                .into_iter()
+                .map(OsString::from)
+                .collect::<Vec<_>>(),
+        );
         assert_exit_code(&output, 0);
         assert_eq!(written(&dir).producer, "//core/env:alpha");
     }
 
     #[test]
-    fn the_binary_exits_with_the_usage_code_on_a_bad_argument() {
-        let output = run_binary(&args(&["--bogus"]));
-        assert_exit_code(&output, 2);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("unknown argument"), "{stderr}");
+    fn the_binary_exits_with_the_usage_code_on_bad_arguments() {
+        for (argument, wanted) in [
+            (OsString::from("--bogus"), "unknown argument"),
+            (dx_test_scratch::non_utf8_name("", ""), "is not valid UTF-8"),
+        ] {
+            let output = run_binary(&[argument]);
+            assert_exit_code(&output, 2);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(stderr.contains(wanted), "{stderr}");
+        }
     }
 }

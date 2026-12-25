@@ -1,0 +1,13 @@
+load("@rules_dx//scala:defs.bzl", "scala_binary", "scala_library")
+
+scala_library(
+    name = "alone",
+    srcs = ["Main.scala"],
+    visibility = ["//visibility:public"],
+)
+
+scala_binary(
+    name = "Main",
+    main_class = "alone.Main",
+    runtime_deps = [":alone"],
+)

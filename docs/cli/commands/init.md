@@ -2,18 +2,18 @@
 
 Use `dx init` to start a new rules_dx workspace, or to add dx to a tree you already have.
 
-In an empty directory, with `dx` installed as in the [tutorial](../../tutorial.md#install):
+With `dx` installed as in the [tutorial](../../tutorial.md#install), run it in your directory and answer the questions:
 
 ```sh
-dx init --apply
+dx init
+dx init my-app
 ```
 
 Then add your code and run [`dx generate --apply`](generate.md).
 
-In an existing tree, check first, then write:
+In a script, or when you know what you want, use the flags. This asks nothing:
 
 ```sh
-dx init
 dx init --apply
 dx init --apply my-app
 dx init --apply --agents claude --ci github
@@ -28,7 +28,29 @@ Run `dx init` again to see drift.
 dx init [--apply] [--agents <list>] [--ci <provider>] [--no-generate] [--accept-license <id>] [dir]
 ```
 
-`dx init` checks by default and writes nothing. `--apply` writes the files.
+At a terminal, `dx init` [asks what to write](#questions). Everywhere else it checks and writes nothing. `--apply` writes the files and asks nothing.
+
+## Questions
+
+`dx init` asks when stdin, stdout and stderr are all terminals. On Windows, a Git Bash window without ConPTY does not count as one. It never asks with `--apply`, `--quiet` or `--output json`, in CI, or when `TERM` is `dumb`. It then checks, or writes with `--apply`.
+
+A flag you give answers its question. Each question starts at what init would pick:
+
+| Question | Asked when | Starts at | Flag |
+| --- | --- | --- | --- |
+| Which directory should dx set up? | The current directory has files and no `MODULE.bazel` | the current directory | `[dir]` |
+| Which agent tools do you use? | always | the tools whose files exist | `--agents` |
+| Which CI provider do you use? | always | the [provider init finds](#ci-files) | `--ci` |
+| Do you accept its terms? | a language in the tree needs a [license](#licenses) that you have not accepted | no | `--accept-license` |
+| Run `dx generate --apply` after init? | always | yes | `--no-generate` |
+
+Move with the arrow keys, mark an agent tool with space, and press Enter to confirm. At a yes-or-no question, type `y` or `n` and press Enter. Enter alone takes the answer it starts at. Keys you press before a question appears do not answer it.
+
+Init then lists every file it would create, change or delete, with the [patches from rules_dx](generate.md#patches-from-rules_dx). It prints the same command with flags, for PowerShell only when it says so, and asks `Write these files?`. This question has no default: type `y` or `n`. Yes does what that command does. No writes nothing and exits `1`.
+
+Press Ctrl-C or Esc at any question to stop. Init then writes nothing and exits `130`. When another signal stops it, it exits with 128 plus the signal number, such as `143` for SIGTERM.
+
+When every file is current, `dx init` asks nothing and prints the [check](#output). The same holds when only absent paths remain.
 
 ## Flags
 
@@ -37,8 +59,8 @@ dx init [--apply] [--agents <list>] [--ci <provider>] [--no-generate] [--accept-
 | `--apply` | Write the files instead of only checking. |
 | `--agents <list>` | Add the files of these agent tools, as a comma list: `claude`, `codex`, `gemini`, `copilot`. |
 | `--ci <provider>` | Write the CI files of this provider: `github`, `gitlab` or `none`. |
-| `--no-generate` | With `--apply`, write the files and the [patches from rules_dx](generate.md#patches-from-rules_dx), then stop before the rest of `dx generate`. |
-| `--accept-license <id>` | With `--apply`, accept this license id in `MODULE.bazel`. Repeatable. |
+| `--no-generate` | Write the files and the [patches from rules_dx](generate.md#patches-from-rules_dx), then stop before the rest of `dx generate`. |
+| `--accept-license <id>` | Accept this license id in `MODULE.bazel`. Outside a terminal, it needs `--apply`. Repeatable. |
 | `-o, --output text\|json` | Choose the output format. |
 | `--workspace <dir>` | Use this workspace directory. |
 | `-q, --quiet` | Hide summaries. |
@@ -48,9 +70,9 @@ dx init [--apply] [--agents <list>] [--ci <provider>] [--no-generate] [--accept-
 
 ## Scopes
 
-One optional directory, relative to the workspace. It defaults to the current directory. `--apply` creates it when it is missing. Bazel labels and patterns are not scopes. A second directory is a usage error.
+One optional directory, relative to the workspace. It defaults to the current directory. Init creates it when it is missing. Bazel labels and patterns are not scopes. A second directory is a usage error.
 
-The module name is the directory name, lowercased, with every run of other characters folded to `_`. For the current directory it is `my_project`. An absolute path, a `..` segment, or a name with no letter `a` to `z` fails before any file is written.
+The module name is the directory name, lowercased, with every run of other characters folded to `_`. For the current directory it is `my_project`. An absolute path, a `..` segment, a name with `%`, `$` or a backtick, or a name with no letter `a` to `z` fails before any file is written. To set up a directory whose name fails, run `dx init` inside it.
 
 ## New and existing trees
 
@@ -66,7 +88,7 @@ Init writes every path in the [fixed file set](#fixed-file-set). You can rerun `
 
 When the writes succeed, `--apply` runs `dx generate --apply` over the directory. That writes every `BUILD.bazel` file and every missing lockfile. A `BUILD.bazel` file declares the Bazel targets of one directory. The output and exit code then follow `dx generate`. It does not run when a write or the lockfile refresh fails, or with `--no-generate`.
 
-Init writes no `dx.toml`, no root tool config such as `ruff.toml` or `biome.json`, and no `security.toml` or `license.toml`. Those files are yours. Without `dx.toml` every family runs its curated tools with the shipped config; see the [config reference](config.md). Init then writes the [`.dx` tree](generate.md#the-dx-tree) from `dx.toml`, or from the defaults when there is none, for the languages it finds.
+Init writes no `dx` tags in `MODULE.bazel`, and no `security.toml` or `license.toml`. Those are yours. When the repo uses ruff or biome, it writes a root [`ruff.toml` or `biome.json`](config.md#root-files) that extends the shipped config. Every language runs its default tools with the shipped config; see the [config reference](config.md). Init then writes the [`.dx` tree](generate.md#the-dx-tree) from the `dx` tags, or from the defaults when there are none, for the languages it finds.
 
 ## Licenses
 
@@ -76,9 +98,9 @@ Init writes no `dx.toml`, no root tool config such as `ruff.toml` or `biome.json
 
 Only the root module's `dx_licenses.accept` tags count. A tag in a dependency's `MODULE.bazel` is ignored, so a dependency can never accept a license for you.
 
-The ids are `android-sdk-license`, `apple-xcode-license`, `cuda-eula`, `visual-studio-build-tools` and `windows-sdk-buildtools`. An unknown id, or the flag without `--apply`, is a usage error.
+The ids are `android-sdk-license`, `apple-xcode-license`, `cuda-eula`, `visual-studio-build-tools` and `windows-sdk-buildtools`. An unknown id is a usage error. So is the flag without `--apply` when init does not ask.
 
-When a language in the tree needs a license id on this host that is neither given nor in `MODULE.bazel`, `--apply` writes nothing and fails:
+When a language in the tree needs a license id on this host that is neither given nor in `MODULE.bazel`, `--apply` writes nothing and fails. At a terminal, `dx init` shows the id and a link to the terms, and asks. If you say no, it fails the same way:
 
 ```text
 dx: init_failed: dx init: cc needs license visual-studio-build-tools; accept it with --accept-license visual-studio-build-tools
@@ -104,7 +126,7 @@ The CI caller pins the `rules_dx` reusable workflow at a reviewed commit.
 
 ## Agent files
 
-Init writes agent tool files only for the agents you name with `--agents`. Without it, init writes the `AGENTS.md` block and no tool file. To add a tool's files later, run `dx init --apply --agents <tool>`. Running it again changes nothing.
+Init writes agent tool files only for the agents you choose or name with `--agents`. Without any, init writes the `AGENTS.md` block and no tool file. To add a tool's files later, run `dx init --apply --agents <tool>`. Running it again changes nothing.
 
 Each agent gets the `dx worktree` hooks:
 
@@ -126,11 +148,16 @@ A new `.claude/settings.json` also carries a `permissions.allow` list for the re
 
 The `.gitignore` lists `target/`, `/bazel-*`, `node_modules/`, `__pycache__/`, `*.pyc`, `.gradle/`, `/build/`, `/.cache/dx/`, `/.vscode/.rules_rust_analyzer/` and `/user.bazelrc`.
 
-The `.bazelignore` lists `.cache/dx`. An existing `.bazelignore` is left alone. If it lists neither `.cache` nor `.cache/dx`, `dx init --apply` prints this to stderr:
+The `REPO.bazel` tells Bazel and dx which directories to skip:
 
-```text
-dx: .bazelignore lacks .cache/dx; add the dx lines so Bazel skips dx state
+```python
+ignore_directories([
+    "**/node_modules",
+    ".cache/dx",
+])
 ```
+
+Add your own directories to the list. `*` matches any name and `**` any number of directories. Write the list as plain strings: dx stops with an error when it is computed. dx also skips the directories in a `.bazelignore`, as Bazel does, and never changes that file.
 
 If the `.gitignore` ignores a generated `.dx` file, it prints:
 
@@ -142,7 +169,7 @@ The editor settings point at the managed interpreter and tools, with host-native
 
 ## Output
 
-Without `--apply`, init checks every file it would write. It flags:
+The questions and the file list go to stderr. When init does not ask and you give no `--apply`, it checks every file it would write. It flags:
 
 - a missing preset import;
 - a non-semver `rules_dx` version in `MODULE.bazel`;
@@ -152,7 +179,7 @@ Without `--apply`, init checks every file it would write. It flags:
 
 It looks at the agent tool files only when they exist or `--agents` names their agent, so a deleted tool file is not drift.
 
-A missing `.gitignore`, `.bazelignore` or `MODULE.bazel`, or a missing file of an agent named with `--agents`, is missing drift. Any other planned file that is gone, such as `AGENTS.md`, `.vscode/settings.json` or `.github/workflows/ci.yml`, is absent.
+A missing `.gitignore`, `REPO.bazel` or `MODULE.bazel`, or a missing file of an agent named with `--agents`, is missing drift. Any other planned file that is gone, such as `AGENTS.md`, `.vscode/settings.json` or `.github/workflows/ci.yml`, is absent.
 
 When nothing is missing, stale, absent or invalid and the `rules_dx` version is valid, the check prints `init current: <module>` to stdout, naming the module that `MODULE.bazel` declares.
 
@@ -190,9 +217,10 @@ dx: <path> (absent-only, left untouched)
 | Code | Meaning |
 | --- | --- |
 | `0` | The check passed, perhaps naming absent paths on stderr, or `--apply` succeeded. |
-| `1` | The check found drift, `--apply` failed on content dx refuses, or a needed license id is not accepted. |
+| `1` | The check found drift, `--apply` failed on content dx refuses, a needed license id is not accepted, or you answered no to `Write these files?`. |
 | `2` | Usage error, including an extra positional, an unknown flag, or an invalid directory. |
 | `3` | `--apply` could not read, write or start something. |
+| `130` | You stopped at a question. Nothing was written. |
 | `141` | `--apply` wrote every file but stdout closed early. |
 
 ## Fixed file set
@@ -201,7 +229,7 @@ dx: <path> (absent-only, left untouched)
 touches after you edit the file:
 
 - `whole`: dx rewrites the whole file to match the running dx. Do not edit it.
-- `extends`: the file is yours and extends a base dx owns. Only the base is rewritten.
+- `extends`: the file extends a base dx owns. Git ignores it until you edit it. After that it is yours, and dx rewrites only the base.
 - `keys`: the file is yours. dx sets only its own keys; comments, other keys and order stay.
 - `block`: the file is yours. dx rewrites only its marked block.
 - `lines`: the file is yours. dx adds its missing lines and leaves the rest.
@@ -214,18 +242,20 @@ A file that dx creates and whose format has comments starts with a one-line `dx:
 
 | Path | dx owns | What `dx init --apply` updates |
 | --- | --- | --- |
-| `.dx/bazelrc` | whole | Generated from `dx.toml`; commit it like a lockfile. [`dx check`](check.md) fails when the committed copy is missing or differs. Rewritten when it differs, by `dx init --apply`, `dx upgrade --apply` and every other dx command except `status`, `completion` and `worktree`. It names the families found in the tree and `dx.toml` in `--repo_env=DX_FAMILIES`, and what `dx.toml` changes in `--repo_env=DX_POLICY`. From these `@rules_dx//config` defaults to the policy of the workspace, to each root tool config such as `ruff.toml`, and to `off_tool` for each tool no selected family runs, so Bazel never fetches it. A `--@rules_dx//config:` flag in your root `.bazelrc` wins. When the tree or `dx.toml` has a language and no language there needs a C or C++ toolchain, it also sets `--repo_env=DX_CC_TOOLCHAINS=off` and turns off Bazel's host C and C++ toolchain detection on Linux and macOS, so Bazel registers and fetches no C or C++ toolchain there. Add `[families.cc]` to `dx.toml` to keep them, for example for a Python sdist with native code. When the tree or `dx.toml` has a language, it also sets `--repo_env=DX_LANG_SETTINGS_OFF=` to those of Go, Python, Rust and Scala that it does not have, so Bazel does not fetch their rule sets for the settings alone. |
+| `.dx/bazelrc` | whole | Generated from the files in the tree and the `dx` tags in `MODULE.bazel`; commit it like a lockfile. [`dx check`](check.md) fails when the committed copy is missing or differs. Rewritten when it differs, by `dx init --apply`, `dx upgrade --apply` and every other dx command except `status`, `completion` and `worktree`. It names the families found in the tree and the tags in `--repo_env=DX_FAMILIES`, and your own tool configs in `--repo_env=DX_CONFIGS`. From these and the tags, `@rules_dx//config` defaults to the policy of the workspace, to each root tool config such as `ruff.toml`, and to `off_tool` for each tool no selected family runs, so Bazel never fetches it. A `--@rules_dx//config:` flag in your root `.bazelrc` wins. When the tree or a tag names a language and no language there needs a C or C++ toolchain, it also sets `--repo_env=DX_CC_TOOLCHAINS=off` and turns off Bazel's host C and C++ toolchain detection on Linux and macOS, so Bazel registers and fetches no C or C++ toolchain there. Add `dx.tools(language = "cc")` to `MODULE.bazel` to keep them, for example for a Python sdist with native code. When the tree or a tag names a language, it also sets `--repo_env=DX_LANG_SETTINGS_OFF=` to those of Go, Python, Rust and Scala that it does not have, so Bazel does not fetch their rule sets for the settings alone. |
+| `.dx/.gitattributes` | whole | Marks the files dx writes in `.dx/` as generated, so GitHub collapses them in pull request diffs, and GitLab too when the repo has a `.gitlab-ci.yml`. It works next to a root `.gitattributes` of your own. Commit it. |
 | `.bazelrc` | lines | Created when missing. A `try-import %workspace%/.dx/bazelrc` line is added at the top when no line names it, with `common --registry=https://bcr.bazel.build` below it when nothing sets `--registry`, and `try-import %workspace%/user.bazelrc` at the bottom when no line names it. Other lines stay. |
 | `MODULE.bazel` | lines | Written in a fresh directory. |
 | `.bazelversion` | pin | Written when missing. Only an older `devhusdk/` version is updated, together with an existing `MODULE.bazel.lock`. Any other version is kept. |
-| `.gitignore` | lines | Written when missing. An existing file gets each line of the list above that no line covers appended. |
-| `.bazelignore` | lines | Written when missing. |
+| `.gitignore` | lines | Written when missing. An existing file gets each line of the list above that no line covers appended. The lines between `# dx:begin` and `# dx:end` name the root tool configs dx makes; every dx command that writes `.dx/bazelrc` keeps them current. |
+| `REPO.bazel` | lines | Written when missing. An existing file gets each pattern of the list above that no pattern covers added to its `ignore_directories`. The rest stays. |
 | `.envrc` | once | Written when missing. Never rewritten. Holds `PATH_add .cache/dx/bin` and `watch_file .cache/dx/current`; it never runs dx. When the file exists, `dx init --apply` prints those two lines to add to it. |
 | `.vscode/extensions.json` | once | Written when missing. Never rewritten. |
-| `.cache/dx/config/` | whole | Generated from `dx.toml`, not committed: a `base.<ext>` for each tool of a family found in the tree. dx removes the files under `.dx` that it does not generate. |
+| `.cache/dx/config/` | whole | Generated, not committed: a `base.<ext>` for each tool of a language found in the tree, and a `root.<ext>` for each root file dx makes. dx removes the files under `.dx` that it does not generate. |
+| `biome.json`, `ruff.toml` | extends | Written when a language in the tree uses the tool and you have no root config for it. dx deletes an unedited one when no language uses the tool. |
 | `BUILD.bazel` | once | Written when the root has neither `BUILD` nor `BUILD.bazel`. Never rewritten. |
 | `.devcontainer/devcontainer.json` | pin | Written when missing. Only the `image` and the bazel feature version are updated, and only while they still name the image and feature dx wrote. Another image or feature is kept. |
-| `.gitattributes` | once | Written when missing. Never rewritten. `.gitattributes` sets `* text=auto eol=lf` and CRLF for `*.bat`, `*.cmd` and `*.ps1`. |
+| `.gitattributes` | once | Written when missing. Never rewritten. `.gitattributes` sets `* text=auto eol=lf` and CRLF for `*.bat`, `*.cmd` and `*.ps1`. It also marks `MODULE.bazel.lock` and the lock files of the package ecosystems dx supports as generated, so GitHub collapses them in pull request diffs. GitLab does so too when you pass `--ci gitlab`, or when dx finds `.gitlab-ci.yml` or a GitLab `origin` remote. An existing file gets no marks for lock files. |
 | `.vscode/settings.json` | once | Written when missing. Never rewritten. |
 | `.github/workflows/ci.yml` | pin | Written when missing. Only the `uses:` pin of the rules_dx workflow is updated. |
 | `.gitlab-ci.yml` | pin | Written with `--ci gitlab` when missing. Only the commit in the template `remote:` URL is updated. |
@@ -351,7 +381,8 @@ missing or out of date. Plain `bazel` skips the import while the file does not e
   file may then be deleted. The import is added only when no line, active or
   commented, names `.dx/bazelrc`.
 - `dx check` fails when git tracks a `.bazelrc` that imports `.dx/bazelrc` and
-  does not track `.dx/bazelrc`, when the tracked copy is stale or edited, or
+  does not track both `.dx/bazelrc` and `.dx/.gitattributes`, when a tracked
+  copy is stale or edited, or
   when git tracks a file in `.cache/dx/`.
 - If the root `.bazelrc` repeats lines the preset owns, or is a symlink, apply
   prints a note and adds no import.

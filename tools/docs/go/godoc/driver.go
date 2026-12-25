@@ -15,6 +15,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -68,6 +69,7 @@ func Config(opts Options) string {
 }
 
 func Main(args []string, stderr io.Writer) int {
+	logger := log.New(stderr, "godoc_json: ", 0)
 	flags := flag.NewFlagSet("godoc_json", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	importPath := flags.String("importpath", "", "import path of the package")
@@ -80,30 +82,30 @@ func Main(args []string, stderr io.Writer) int {
 		return 2
 	}
 	if flags.NArg() != 0 || *srcsFile == "" || *out == "" {
-		fmt.Fprintln(stderr, "godoc_json: usage: godoc_json --importpath PATH --srcs-file FILE --out FILE [--goos OS] [--goarch ARCH] [--tags A,B]")
+		logger.Print("usage: godoc_json --importpath PATH --srcs-file FILE --out FILE [--goos OS] [--goarch ARCH] [--tags A,B]")
 		return 2
 	}
 	srcs, err := ReadManifest(*srcsFile)
 	if err != nil {
-		fmt.Fprintln(stderr, "godoc_json: "+err.Error())
+		logger.Print(err)
 		return 1
 	}
 	opts := Options{ImportPath: *importPath, GOOS: *goos, GOARCH: *goarch, Tags: splitTags(*tags), Srcs: srcs}
 	result, err := Extract(opts)
 	if err != nil {
-		fmt.Fprintln(stderr, "godoc_json: "+*importPath+": "+err.Error())
+		logger.Printf("%s: %v", *importPath, err)
 		return 1
 	}
 	var buf bytes.Buffer
 	encoder := json.NewEncoder(&buf)
 	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
-	if err := encoder.Encode(result); err != nil {
-		fmt.Fprintln(stderr, "godoc_json: "+err.Error())
+	if encodeErr := encoder.Encode(result); encodeErr != nil {
+		logger.Print(encodeErr)
 		return 1
 	}
-	if err := os.WriteFile(*out, buf.Bytes(), 0o644); err != nil {
-		fmt.Fprintln(stderr, "godoc_json: "+err.Error())
+	if writeErr := os.WriteFile(*out, buf.Bytes(), 0o644); writeErr != nil {
+		logger.Print(writeErr)
 		return 1
 	}
 	return 0
@@ -111,7 +113,7 @@ func Main(args []string, stderr io.Writer) int {
 
 func splitTags(tags string) []string {
 	var result []string
-	for _, tag := range strings.Split(tags, ",") {
+	for tag := range strings.SplitSeq(tags, ",") {
 		if tag = strings.TrimSpace(tag); tag != "" {
 			result = append(result, tag)
 		}
@@ -120,13 +122,12 @@ func splitTags(tags string) []string {
 	return result
 }
 
-func ReadManifest(path string) ([]Src, error) {
+func ReadManifest(path string) (srcs []Src, err error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
-	var srcs []Src
+	defer func() { err = errors.Join(err, file.Close()) }()
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
 		line := strings.TrimRight(scanner.Text(), "\r")

@@ -10,9 +10,6 @@ use alloc::collections::BTreeSet;
 use serde_json::{Value, from_str, json};
 use std::fs;
 
-const SCHEMA_URL: &str =
-    "https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json";
-
 #[test]
 fn editor_settings_are_pretty_and_only_for_the_repo_families() {
     let java: BTreeSet<String> = [".java".to_owned()].into();
@@ -28,7 +25,6 @@ fn editor_settings_are_pretty_and_only_for_the_repo_families() {
     assert_eq!(
         value,
         json!({
-            "evenBetterToml.schema.associations": {"/dx\\.toml$": SCHEMA_URL},
             "files.watcherExclude": {"**/.cache/dx/ide/**": true, "**/bazel-*/**": true},
             "java.configuration.updateBuildConfiguration": "manual",
             "java.jdt.ls.java.home": "${workspaceFolder}/.cache/dx/ide/jdk/home",
@@ -53,7 +49,6 @@ fn go_files_get_the_gopls_view() {
     assert_eq!(
         none,
         json!({
-            "evenBetterToml.schema.associations": {"/dx\\.toml$": SCHEMA_URL},
             "files.watcherExclude": {"**/.cache/dx/ide/**": true, "**/bazel-*/**": true},
             "search.exclude": {"**/.cache/dx/ide/**": true, "**/bazel-*/**": true},
         })
@@ -61,37 +56,19 @@ fn go_files_get_the_gopls_view() {
 }
 
 #[test]
-fn broken_dx_toml_is_an_error() {
-    let root = dx_test_scratch::tempdir("broken-dx-toml");
-    fs::write(root.path().join("dx.toml"), "skip_tools = [").expect("write");
+fn a_bad_tag_is_an_error() {
+    let root = dx_test_scratch::tempdir("bad-tag");
+    fs::write(
+        root.path().join("MODULE.bazel"),
+        "dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(lint = [])\n",
+    )
+    .expect("write");
     let error = EditorTools::detect(&SourceTree::changing(root.path())).expect_err("broken");
     let plan_error = plan_init_files_at(root.path(), "demo", None).expect_err("broken");
-    let expected = "dx.toml:1:15: invalid TOML: unclosed array, expected `]`";
+    let expected = "MODULE.bazel:2: `dx.tools` needs `language`";
     assert_eq!(
         [error.to_string(), plan_error.to_string()],
         [expected, expected]
-    );
-}
-
-#[test]
-fn ruff_configuration_follows_the_root_file() {
-    let root = dx_test_scratch::tempdir("ruff-config");
-    fs::write(root.path().join("app.py"), "").expect("write");
-    let none = EditorTools::detect(&SourceTree::changing(root.path())).expect("detect");
-    assert_eq!(none.ruff_config, "");
-    let py: BTreeSet<String> = [".py".to_owned()].into();
-    let settings: Value = from_str(&render_editor_settings(&py, &none)).expect("json");
-    assert_eq!(
-        settings["ruff.configuration"],
-        "${workspaceFolder}/.cache/dx/config/ruff/base.toml"
-    );
-    fs::write(root.path().join("ruff.toml"), "").expect("write");
-    let tools = EditorTools::detect(&SourceTree::changing(root.path())).expect("detect");
-    assert_eq!(tools.ruff_config, "ruff.toml");
-    let settings_with: Value = from_str(&render_editor_settings(&py, &tools)).expect("json");
-    assert_eq!(
-        settings_with["ruff.configuration"],
-        "${workspaceFolder}/ruff.toml"
     );
 }
 
@@ -100,38 +77,47 @@ fn settings_of(extensions: &[&str], tools: &EditorTools) -> Value {
 }
 
 #[test]
-fn eslint_stylelint_and_biome_follow_root_files_or_the_base() {
+fn stylelint_follows_its_root_file_or_the_base() {
     let base = settings_of(&[".ts", ".css"], &EditorTools::default());
-    assert_eq!(
-        base["eslint.options"]["overrideConfigFile"],
-        "${workspaceFolder}/.cache/dx/config/eslint/base.mjs"
-    );
     assert_eq!(
         base["stylelint.configFile"],
         "${workspaceFolder}/.cache/dx/config/stylelint/base.json"
     );
-    assert!(base.get("biome.configurationPath").is_none());
     let tools = EditorTools {
-        biome_config: "biome.json".to_owned(),
-        eslint_config: "eslint.config.js".to_owned(),
         stylelint_config: ".stylelintrc.json".to_owned(),
         ..EditorTools::default()
     };
     let root = settings_of(&[".ts", ".css"], &tools);
     assert_eq!(
-        root["eslint.options"]["overrideConfigFile"],
-        "${workspaceFolder}/eslint.config.js"
-    );
-    assert_eq!(
         root["stylelint.configFile"],
         "${workspaceFolder}/.stylelintrc.json"
     );
-    assert_eq!(
-        root["biome.configurationPath"],
-        "${workspaceFolder}/biome.json"
-    );
     let ts_only = settings_of(&[".ts"], &tools);
     assert!(ts_only.get("stylelint.configFile").is_none());
+}
+
+#[test]
+fn ruff_biome_and_eslint_find_their_config_themselves() {
+    let settings = settings_of(&[".py", ".ts"], &EditorTools::default());
+    let keys: Vec<&String> = settings
+        .as_object()
+        .expect("settings")
+        .keys()
+        .filter(|key| {
+            ["ruff.", "biome.", "eslint."]
+                .iter()
+                .any(|tool| key.starts_with(tool))
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            "biome.lsp.bin",
+            "eslint.nodePath",
+            "eslint.runtime",
+            "ruff.path"
+        ]
+    );
 }
 
 #[test]
@@ -151,11 +137,9 @@ fn deselected_tools_lose_their_keys_and_recommendations() {
     assert_eq!(
         after_keys,
         [
-            "evenBetterToml.schema.associations",
             "files.watcherExclude",
             "python.analysis.extraPaths",
             "python.defaultInterpreterPath",
-            "ruff.configuration",
             "ruff.path",
             "search.exclude",
             "typescript.tsdk",
@@ -191,7 +175,7 @@ fn deselected_tools_lose_their_keys_and_recommendations() {
 }
 
 #[test]
-fn editor_files_point_dx_toml_at_the_released_schema() {
+fn editor_recommendations_name_the_base_and_language_extensions() {
     let files = tree(&[".rs"]);
     let recs: Value = from_str(&render_editor_recommendations(
         &files,
@@ -206,12 +190,6 @@ fn editor_files_point_dx_toml_at_the_released_schema() {
             "rust-lang.rust-analyzer",
         ]})
     );
-    let settings = render_editor_settings(&files, &EditorTools::default());
-    let parsed: Value = from_str(&settings).expect("json");
-    let url = parsed["evenBetterToml.schema.associations"]["/dx\\.toml$"]
-        .as_str()
-        .expect("url");
-    assert_eq!(url, SCHEMA_URL);
 }
 
 #[test]
@@ -268,7 +246,7 @@ fn selected_tools_point_at_the_synced_binaries() {
         format!("{bin}/shellcheck")
     );
     assert_eq!(value["clangd.path"], format!("{bin}/clangd"));
-    assert_eq!(value["eslint.runtime"], format!("{bin}/node"));
+    assert_eq!(value["eslint.runtime"], ".cache/dx/bin/node");
     let tools = EditorTools {
         selected: Some(BTreeSet::new()),
         ..EditorTools::default()
@@ -319,6 +297,14 @@ fn editor_settings_point_only_at_plugin_outputs() {
         let rel = path.strip_prefix(&base).expect(path);
         assert!(dx_ide::OUTPUTS.contains(&rel), "{path}");
     }
+    assert_eq!(
+        value["eslint.nodePath"],
+        format!(
+            "{}/eslint/{}",
+            dx_generate::bases_dir(),
+            dx_path::state::NODE_MODULES
+        )
+    );
     let extra = value["python.analysis.extraPaths"][0]
         .as_str()
         .expect("extraPaths");

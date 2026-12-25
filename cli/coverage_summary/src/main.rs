@@ -13,7 +13,7 @@ use dx_coverage_summary::{Inputs, PROFILE_IDS, Run, render};
     long_about = "coverage_summary reads the coverage step outputs under --runner-temp \
 (dx_coverage.rc, dx-reports/coverage/coverage.ndjson, dx_changed_lines.txt and \
 dx-reports/<build|test>/profile-<id>.json), writes --runner-temp/coverage_comment.md and \
-appends it to --step-summary. The minimums come from dx.toml [coverage]; dx_coverage.rc \
+appends it to --step-summary. The minimums come from dx.settings in MODULE.bazel; dx_coverage.rc \
 already counts a missed changed-line minimum.\n\nExit codes: 0 success, 2 usage error, 1 write failure."
 )]
 struct Cli {
@@ -77,7 +77,7 @@ fn inputs(cli: &Cli) -> Inputs {
 fn write(cli: &Cli) -> io::Result<()> {
     let body = render(&inputs(cli));
     let comment = cli.runner_temp.join("coverage_comment.md");
-    fs::write(&comment, &body).map_err(|err| at(&comment, &err))?;
+    dx_atomic_fs::write_scratch(&comment, body.as_bytes()).map_err(|err| at(&comment, &err))?;
     fs::OpenOptions::new()
         .create(true)
         .append(true)

@@ -9,7 +9,7 @@ load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "w
 load("//core:platform_key.bzl", "target_has")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_warnings_flags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
+load("//core/quality:sources.bzl", "GO", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS", "UPSTREAM_GO_EXTENSIONS")
 load(":cgo.bzl", "cgo_toolchain_error")
 
 visibility(["//go"])
@@ -22,7 +22,7 @@ _DX_GO_LIBRARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_DX_GO_SOURCE_SPECS = [("go", "go")] + [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp")]
+_DX_GO_SOURCE_SPECS = [(GO, UPSTREAM_GO_EXTENSIONS)] + [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp")]
 
 _CGO_ATTRS = {
     "cgo": attr.bool(doc = "Whether the target uses cgo."),
@@ -145,7 +145,7 @@ def go_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
         tags = tags,
         visibility = visibility,
         binary_kwargs = {"srcs": srcs},
-        runner_kwargs = {"src": Label("//go/private:bench_run")},
+        runner_kwargs = {"src": Label("//go/private/bench:bench_run")},
         pass_binary = True,
         argv = ["-test.bench=.", "-test.run=^$$", "-test.benchmem", "-test.count=1"],
     )

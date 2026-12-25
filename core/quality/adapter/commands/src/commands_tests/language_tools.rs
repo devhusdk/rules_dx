@@ -1,15 +1,15 @@
 use super::{BIN, FILE, argv_strings};
 use crate::commands::{
-    FsharplintContext, Invocation, ScalafixContext, biome_format_check, biome_format_fix,
-    biome_lint_check, biome_lint_fix, buildifier_check, buildifier_fix, clang_format_check,
-    clang_format_fix, csharpier_check, csharpier_fix, detekt_check, eslint_check, eslint_fix,
-    fantomas_check, fantomas_fix, fsharplint_check, gofumpt_check, gofumpt_fix,
-    google_java_format_check, google_java_format_fix, ktfmt_check, ktfmt_fix, lychee_check,
-    markdown_check, perltidy_check, perltidy_fix, pmd_check, prettier_check, prettier_fix,
-    pydoclint_check, remark_check, remark_fix, ruff_check, ruff_fix, ruff_format_check,
-    ruff_format_fix, rustfmt, scalafix_check, scalafix_fix, scalafmt_check, scalafmt_fix,
-    spotbugs_check, taplo_format, taplo_lint, taplo_typecheck, tombi_fix, tombi_format_check,
-    tombi_lint, ty_check, vale_check, weeder_check,
+    FsharplintContext, Invocation, RuffConfig, ScalafixContext, biome_format_check,
+    biome_format_fix, biome_lint_check, biome_lint_fix, buildifier_check, buildifier_fix,
+    clang_format_check, clang_format_fix, csharpier_check, csharpier_fix, detekt_check,
+    eslint_check, eslint_fix, fantomas_check, fantomas_fix, fsharplint_check, gofumpt_check,
+    gofumpt_fix, google_java_format_check, google_java_format_fix, ktfmt_check, ktfmt_fix,
+    lychee_check, markdown_check, perltidy_check, perltidy_fix, pmd_check, prettier_check,
+    prettier_fix, pydoclint_check, remark_check, remark_fix, ruff_check, ruff_fix,
+    ruff_format_check, ruff_format_fix, rustfmt, scalafix_check, scalafix_fix, scalafmt_check,
+    scalafmt_fix, spotbugs_check, taplo_format, taplo_lint, taplo_typecheck, tombi_fix,
+    tombi_format_check, tombi_lint, ty_check, vale_check, weeder_check,
 };
 use crate::launch::{LaunchError, ResolvedTool};
 use std::path::Path;
@@ -51,7 +51,7 @@ fn cases() -> Vec<(&'static str, Invocation)> {
     let perltidyrc = Some(Path::new("/scratch/.perltidyrc"));
     let rustfmt_toml = Path::new("/scratch/r.toml");
     let taplo_toml = Some(Path::new("/s/t.toml"));
-    let ruff_toml = Some(Path::new("/s/r.toml"));
+    let ruff_toml = RuffConfig::File(Path::new("/s/r.toml"));
     vec![
         (
             "buildifier check with a config dir",
@@ -144,13 +144,16 @@ fn cases() -> Vec<(&'static str, Invocation)> {
         ),
         ("perltidy check", perltidy_check(bin, pm, perltidyrc)),
         ("perltidy fix", perltidy_fix(bin, &[pm], perltidyrc)),
-        ("ruff check", ruff_check(bin, &[py], None, None, "")),
+        (
+            "ruff check",
+            ruff_check(bin, &[py], RuffConfig::Isolated, None, ""),
+        ),
         (
             "ruff check with a dir list",
             ruff_check(
                 bin,
                 &[Path::new("/scratch/a/x.py")],
-                None,
+                RuffConfig::Isolated,
                 Some("${dirs}"),
                 "",
             ),
@@ -160,19 +163,26 @@ fn cases() -> Vec<(&'static str, Invocation)> {
             ruff_check(
                 bin,
                 &[py],
-                Some(Path::new("/scratch/r.toml")),
+                RuffConfig::File(Path::new("/scratch/r.toml")),
                 None,
                 "services/api",
             ),
         ),
-        ("ruff fix", ruff_fix(bin, &[py], None, None, "a", false)),
+        (
+            "ruff check with the nearest config",
+            ruff_check(bin, &[py], RuffConfig::Nearest, Some("${dirs}"), ""),
+        ),
+        (
+            "ruff fix",
+            ruff_fix(bin, &[py], RuffConfig::Isolated, None, "a", false),
+        ),
         (
             "ruff unsafe fix",
-            ruff_fix(bin, &[py], None, None, "a", true),
+            ruff_fix(bin, &[py], RuffConfig::Isolated, None, "a", true),
         ),
         (
             "ruff format check",
-            ruff_format_check(bin, &[py], None, None, "b"),
+            ruff_format_check(bin, &[py], RuffConfig::Isolated, None, "b"),
         ),
         (
             "ruff format fix configured",
@@ -232,11 +242,15 @@ fn cases() -> Vec<(&'static str, Invocation)> {
         ),
         (
             "eslint check",
-            eslint_check(&eslint, &[js], eslint_config).expect("eslint check"),
+            eslint_check(&eslint, &[js], Some(eslint_config)).expect("eslint check"),
+        ),
+        (
+            "eslint check nearest",
+            eslint_check(&eslint, &[js], None).expect("eslint check nearest"),
         ),
         (
             "eslint fix",
-            eslint_fix(&eslint, &[js], eslint_config).expect("eslint fix"),
+            eslint_fix(&eslint, &[js], Some(eslint_config)).expect("eslint fix"),
         ),
         (
             "prettier check",
@@ -570,7 +584,6 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
             "markdown check",
             vec![
                 BIN,
-                "quality_markdown",
                 "--kind",
                 "heading-hierarchy",
                 "--source",
@@ -719,6 +732,19 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "/scratch/a.py",
             ],
             "services/api",
+        ),
+        (
+            "ruff check with the nearest config",
+            vec![
+                BIN,
+                "check",
+                "--no-cache",
+                "--no-respect-gitignore",
+                "--output-format",
+                "json",
+                "/scratch/a.py",
+            ],
+            "",
         ),
         (
             "ruff fix",
@@ -943,6 +969,11 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "json",
                 "/scratch/src/a.js",
             ],
+            "",
+        ),
+        (
+            "eslint check nearest",
+            vec![BIN, "-f", "json", "/scratch/src/a.js"],
             "",
         ),
         (
@@ -1260,7 +1291,7 @@ fn js_tools_without_a_program_fail_before_any_spawn() {
             eslint_check(
                 &tool("eslint"),
                 &[],
-                Path::new("/scratch/cfg/eslint.config.js")
+                Some(Path::new("/scratch/cfg/eslint.config.js"))
             ),
             remark_check(&tool("remark"), &[Path::new("/scratch/docs/a.mdx")], None),
         ],

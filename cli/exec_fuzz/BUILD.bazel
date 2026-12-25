@@ -1,6 +1,7 @@
 load("@dx_crates//dx_exec_fuzz:data.bzl", "all_crate_deps")
+load("//cli:rust.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -9,10 +10,11 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_exec_fuzz",
     srcs = ["src/lib.rs"],
-    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_fuzz",
     crate_root = "src/lib.rs",
     deps = [
+        "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/output:dx_output",
@@ -25,12 +27,13 @@ rust_library(
 rust_test(
     name = "dx_exec_fuzz_test",
     size = "small",
-    compile_data = ["//cli:clippy.toml"],
     crate = ":dx_exec_fuzz",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
     ) + [
+        "//cli/adopt:dx_adopt",
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/cli:dx_cli_testing",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
@@ -38,6 +41,7 @@ rust_test(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
+        "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
     ],
 )

@@ -3,6 +3,7 @@ extern crate alloc;
 #[path = "user_patches_tests.rs"]
 mod tests;
 use crate::AdoptError;
+use crate::includes::module_include;
 use crate::module_pin;
 use crate::module_pin::{ModuleEdit, read_error, read_if_exists};
 use alloc::collections::BTreeSet;
@@ -13,6 +14,7 @@ use core::mem;
 use core::ops::Range;
 use dx_atomic_fs::path_io::if_exists;
 use dx_error::DxError;
+use dx_generate::{GITLAB_CI, generated_attributes};
 use dx_merge::block;
 use dx_module_bazel::{Call, ModuleFile, Value, compare_module_versions};
 use dx_user_patches::{GO_SDK_VERSION, GO_SDKS};
@@ -23,7 +25,7 @@ use std::path::Path;
 
 const MODULE_FILE: &str = "MODULE.bazel";
 
-const DIR: &str = "third_party/rules_dx";
+pub(crate) const DIR: &str = "third_party/rules_dx";
 
 const PACKAGE: &str = "//third_party/rules_dx:";
 
@@ -34,8 +36,6 @@ const INCLUDE_LABEL: &str = "//third_party/rules_dx:rules_dx.MODULE.bazel";
 const HEADER: &str = "# Managed by dx generate: the patches rules_dx gives its users, pinned to the versions it tests.\n\n";
 
 const BUILD_HEADER: &str = "# Managed by dx generate; it rewrites this directory.\n\n";
-
-const GITATTRIBUTES: &str = "* -text\n";
 
 const OTHER_OVERRIDES: [&str; 4] = [
     "archive_override",
@@ -166,9 +166,19 @@ pub fn plan_with<'src>(
     root: &Path,
     modules: impl IntoIterator<Item = &'src Module>,
 ) -> Result<UserPatches, AdoptError> {
-    let Some(text) = read_if_exists(root, MODULE_FILE)? else {
-        return Ok(UserPatches::default());
-    };
+    match read_if_exists(root, MODULE_FILE)? {
+        Some(text) => plan_over(root, text, modules, root.join(GITLAB_CI).exists()),
+        None => Ok(UserPatches::default()),
+    }
+}
+
+#[inline]
+pub fn plan_over<'src>(
+    root: &Path,
+    text: String,
+    modules: impl IntoIterator<Item = &'src Module>,
+    gitlab: bool,
+) -> Result<UserPatches, AdoptError> {
     let mut files = load_modules(root, &text)?.into_iter();
     let Some(file) = files.next() else {
         return Ok(UserPatches::default());
@@ -345,7 +355,8 @@ pub fn plan_with<'src>(
             "{BUILD_HEADER}exports_files({})\n",
             string_list(&names_next, 0)
         );
-        want(format!("{DIR}/.gitattributes"), GITATTRIBUTES, &mut plan)?;
+        let attributes = format!("* -text {}\n", generated_attributes(gitlab));
+        want(format!("{DIR}/.gitattributes"), &attributes, &mut plan)?;
         want(format!("{DIR}/BUILD.bazel"), &build, &mut plan)?;
         for module in &patched {
             for patch in module.patches {
@@ -403,13 +414,12 @@ fn rooted_labels(line: &str) -> String {
 }
 
 fn load_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> {
-    let read_include = |label: &str| -> Result<String, AdoptError> {
+    let read_include = |label: &str| {
         if label == INCLUDE_LABEL {
-            return Ok(String::new());
+            Ok(String::new())
+        } else {
+            module_include(root, label)
         }
-        let rel = dx_module_bazel::include_rel("", label).map_err(refuse)?;
-        fs::read_to_string(root.join(rel))
-            .map_err(|error| refuse(format!("cannot read included {label}: {error}")))
     };
     dx_module_bazel::load_with_includes(text, &read_include)
         .map_err(|error| error.into_error(refuse_at))

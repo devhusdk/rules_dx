@@ -51,8 +51,7 @@ the host needs only `bash`.
 
 ### Warnings
 
-Warnings fail the build by default. Each rule adds the upstream
-`treat_warnings_as_errors` feature to `features`. On one target, set
+Warnings fail the build by default. On one target, set
 `warnings_as_errors = False` to allow warnings, or `True` to always fail on
 them. To allow warnings in the whole repository, add this line to `.bazelrc`,
 the file of Bazel flags at the root of your repository:
@@ -85,6 +84,12 @@ GCC C++ sources also get `-Wextra-semi -Wuseless-cast`. C sources get
 each language through `/clang:`. MSVC gets `/permissive-`, `/Wall` and
 `/external:W0`, `/external:anglebrackets` and `/external:env:INCLUDE`, with `/wd4514`, `/wd4668`, `/wd4710`, `/wd4711`, `/wd4820` and
 `/wd5045` switched off.
+
+## Tests
+
+A `cc_test` that links GoogleTest and has no test case fails. A filter that
+matches nothing, or a disabled test, does not. A program without GoogleTest
+passes when it returns 0.
 
 ## Coverage
 
@@ -145,26 +150,9 @@ is never rewritten: `-std=c++23` compiles as C++23.
 
 ### Builds without a sandbox
 
-Bazel normally runs each command in a sandbox, a separate directory with only
-the files the command declares. The way it runs a command is called a strategy,
-and the `local` strategy uses no sandbox.
-
-A compile with LLVM or Xcode fails if `local` is the only strategy Bazel can
-use for it. This includes compiles with `clang-cl` on Windows. It can happen
-with `--spawn_strategy=local`, or with `no-sandbox` but not `no-remote` in the
-`tags` of the target:
-
-```text
-CppCompile spawn, which requires sandboxing due to path mapping, cannot be executed with any of the available strategies
-```
-
-To fix it, add this line to `.bazelrc`:
-
-```text
-common --experimental_output_paths=off
-```
-
-You do not need this line for rules_xcodeproj.
+A compile with LLVM or Xcode fails without a sandbox, also with `clang-cl` on
+Windows. See
+[Builds without a sandbox](../docs/bazel-for-dx-users.md#builds-without-a-sandbox).
 
 ### GCC
 

@@ -1,7 +1,7 @@
 """Shared charset validators for dx deploy providers."""
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load("//core:packaging.bzl", _only_chars = "only_chars")
+load("//core:packaging.bzl", "only_chars")
 
 visibility(["//deploy/private/release"])
 
@@ -18,8 +18,6 @@ DIGITS = "0123456789"
 URL_CHARS = ALNUM + "-._~:/?#[]@!$&()*+,;=%"
 
 SIZE_UNITS = [("GB", 1000 * 1000 * 1000), ("MB", 1000 * 1000), ("KB", 1000), ("B", 1)]
-
-only_chars = _only_chars
 
 def genrule_arg(value):
     """Shell-quotes a string for a native.genrule cmd."""

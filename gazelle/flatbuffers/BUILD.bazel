@@ -1,3 +1,4 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -35,10 +36,19 @@ go_library(
 language_generation_test(name = "generation_test")
 
 go_test(
-    name = "flatbuffers_go_test",
+    name = "flatbuffers_test",
     size = "small",
     srcs = ["lang_test.go"],
     embed = [":flatbuffers"],
 )
 
 module_srcs(name = "module_srcs")
+
+real_source_target(
+    name = "corpus_sources",
+    markdown_srcs = [
+        "testdata/bindings/README.md",
+        "testdata/imports/README.md",
+    ],
+    tags = ["corpus"],
+)

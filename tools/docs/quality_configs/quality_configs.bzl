@@ -14,7 +14,7 @@ _INTRO = [
     "",
     "## Native files",
     "",
-    "- **Root file:** dx uses this file when it is at the root of your workspace. When a tool lists more than one, dx uses the first one it finds. `none` means dx looks for no file there.",
+    "- **Root file:** dx uses this file when it is at the root of your workspace. When a tool lists more than one, dx uses the first one it finds. `none` means dx looks for no file there. For ruff and biome, dx [makes the root file](cli/commands/config.md#root-files) when you have none, and a file with one of these names in a folder applies to the files below it.",
     "- **File you can bind:** the name your file must end in when you bind it with `dx_tool_config`.",
     "- **`dx config override` writes:** the copy of the shipped config that `dx config override <tool>` makes at the root for you to edit.",
     "",
@@ -30,7 +30,7 @@ _DEFAULT_TOOLS = [
     "",
     "## Default tools",
     "",
-    "Each family runs these tools unless `dx.toml` changes them. Families outside this table are opt-in.",
+    "Each language runs these tools unless a `dx.tools` tag in `MODULE.bazel` changes them. Languages outside this table are opt-in.",
     "",
 ]
 

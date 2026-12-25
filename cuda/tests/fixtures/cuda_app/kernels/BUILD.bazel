@@ -22,17 +22,6 @@ cuda_library(
     ],
 )
 
-filegroup(
-    name = "format_srcs",
-    srcs = [
-        "common.cuh",
-        "kernels.h",
-        "reduce.cu",
-        "stencil.cu",
-        "vector_add.cu",
-    ],
-)
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],

@@ -6,27 +6,25 @@ load("//core:wrapper.bzl", "dx_forwarded_run_environment")
 visibility(["//julia/private"])
 
 DxJuliaCoverageInfo = provider(
-    doc = "Instrumented first-party Julia sources under one target.",
-    fields = {"files": "Depset of instrumented source files."},
+    doc = "The srcs of one Julia target and of the targets in its deps.",
+    fields = {"files": "Depset of source files."},
 )
 
-def _dx_julia_coverage_aspect_impl(target, ctx):
+def _dx_julia_coverage_aspect_impl(_target, ctx):
     if not ctx.configuration.coverage_enabled:
         return []
     deps = list(getattr(ctx.rule.attr, "deps", None) or [])
     upstream = getattr(ctx.rule.attr, "upstream", None)
     if upstream != None:
         deps.append(upstream)
-    own = depset()
-    if InstrumentedFilesInfo in target:
-        own = target[InstrumentedFilesInfo].instrumented_files
     return [DxJuliaCoverageInfo(files = depset(
-        transitive = [own] + [dep[DxJuliaCoverageInfo].files for dep in deps if DxJuliaCoverageInfo in dep],
+        getattr(ctx.rule.files, "srcs", []),
+        transitive = [dep[DxJuliaCoverageInfo].files for dep in deps if DxJuliaCoverageInfo in dep],
     ))]
 
 dx_julia_coverage_aspect = aspect(
     implementation = _dx_julia_coverage_aspect_impl,
-    doc = "Collects the instrumented Julia sources a test depends on.",
+    doc = "Collects the Julia sources a test depends on through srcs and deps.",
     attr_aspects = ["deps", "upstream"],
 )
 
@@ -49,13 +47,15 @@ def dx_julia_test_coverage(ctx, upstream):
         source_attributes = ["srcs"],
         dependency_attributes = ["upstream"],
     )
-    sources = depset(transitive = [
-        instrumented.instrumented_files,
-        upstream[DxJuliaCoverageInfo].files if DxJuliaCoverageInfo in upstream else depset(),
-    ])
+    loadable = {f: True for f in depset(transitive = [
+        upstream[DefaultInfo].default_runfiles.files,
+        upstream[DxJuliaCoverageInfo].files,
+    ]).to_list()}
     repo = ctx.label.repo_name or ctx.workspace_name
     paths = {}
-    for f in sources.to_list():
+    for f in instrumented.instrumented_files.to_list():
+        if f.extension != "jl" or f not in loadable:
+            continue
         sp = f.short_path
         if sp.startswith("../"):
             owner, _, rest = sp[3:].partition("/")

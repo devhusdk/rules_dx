@@ -37,6 +37,7 @@ dx_conformance_suite(
         "build_test": "make has no binary rule",
         "coverage_test": "make has no test rule",
         "cross_test": "make has no binary rule",
+        "empty_test": "make has no test rule",
         "fail_test": "make has no test rule",
         "identical_test": "make has only lint and format; nothing is built",
         "lock_test": "make has no package manager",

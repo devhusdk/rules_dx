@@ -18,7 +18,8 @@ import (
 )
 
 type ImportSet struct {
-	Names []string
+	Names    []string
+	Optional bool
 }
 
 func WrapImportSet(names []string) any { return ImportSet{Names: names} }
@@ -47,6 +48,8 @@ func UnwrapRefImportSet(raw any) ([]ImportRef, bool) {
 
 func (s RefImportSet) Roots() []string { return RefRoots(s.Refs) }
 
+type GenerateFunc func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult
+
 type SingleLangSpec struct {
 	LanguageName        string
 	DisplayName         string
@@ -69,7 +72,7 @@ type SingleLangSpec struct {
 	Lookups             func(pkg, name string) []string
 	WellKnown           map[string]string
 	Find                func(c *config.Config, ix *resolve.RuleIndex, ref ImportRef) JSLookup
-	Generate            func(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep Reporter) language.GenerateResult
+	Generate            GenerateFunc
 
 	KindDefs      map[string]string
 	IndexKinds    []string
@@ -136,7 +139,7 @@ func (l *SingleLang) Configure(c *config.Config, rel string, f *rule.File) {
 	}
 }
 
-func (l *SingleLang) fail(pkg PackageRef, format string, args ...interface{}) {
+func (l *SingleLang) fail(pkg PackageRef, format string, args ...any) {
 	l.errors = append(l.errors, GenerationError{Language: l.spec.LanguageName, Package: pkg, Message: fmt.Sprintf(format, args...)})
 }
 
@@ -252,17 +255,27 @@ func (*SingleLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
 
 func (l *SingleLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
 	l.generated.Add(args.Rel)
+	return l.generate(args, l.spec.Generate, l)
+}
+
+func (l *SingleLang) Finish(args language.GenerateArgs, finish GenerateFunc) (language.GenerateResult, []GenerationError) {
+	rep := NewSingleLang(l.spec)
+	result := l.generate(args, finish, rep)
+	return result, rep.errors
+}
+
+func (l *SingleLang) generate(args language.GenerateArgs, generate GenerateFunc, rep Reporter) language.GenerateResult {
 	defer OriginalKinds(args, l.spec.Kinds)()
 	if args.File == nil {
 		if owner, ok := AncestorOwner(args.Config, args.Rel); ok {
 			var unreported discardReporter
-			if len(l.spec.Generate(args, l.spec.Kinds, &unreported).Gen) > 0 || unreported.failed {
+			if len(generate(args, l.spec.Kinds, &unreported).Gen) > 0 || unreported.failed {
 				NoticeAncestorOwned(args.Rel, owner)
 			}
 			return language.GenerateResult{}
 		}
 	}
-	result := dropKept(args.File, l.spec.Generate(args, l.spec.Kinds, l))
+	result := dropKept(args.File, generate(args, l.spec.Kinds, rep))
 	keepGeneratedSources(args, l.spec.Kinds, result.Gen)
 	keepWrittenDeps(args, result.Gen)
 	markComputed(args, l.spec.Kinds, result.Gen)
@@ -278,7 +291,7 @@ func (l *SingleLang) GenerateRules(args language.GenerateArgs) language.Generate
 
 type discardReporter struct{ failed bool }
 
-func (d *discardReporter) Fail(PackageRef, string, ...interface{}) { d.failed = true }
+func (d *discardReporter) Fail(PackageRef, string, ...any) { d.failed = true }
 
 func (d *discardReporter) Failed() bool { return d.failed }
 
@@ -294,7 +307,7 @@ func ShouldSetVisibility(args language.GenerateArgs) bool {
 	return true
 }
 
-func (l *SingleLang) Fail(pkg PackageRef, format string, args ...interface{}) {
+func (l *SingleLang) Fail(pkg PackageRef, format string, args ...any) {
 	l.fail(pkg, format, args...)
 }
 
@@ -306,15 +319,17 @@ func (l *SingleLang) Failed() bool { return len(l.errors) > 0 }
 
 func (l *SingleLang) Errors() []string { return Messages(l.errors) }
 
-func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {
+func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
-	if names, ok := UnwrapImportSet(raw); ok && r.Kind() == spec.WantKind {
+	if set, ok := raw.(ImportSet); ok && r.Kind() == spec.WantKind {
+		names := set.Names
+		spec.Optional = func(string) bool { return set.Optional }
 		if extra := l.apiImports(c, r, from.Pkg, names); len(extra) > 0 {
 			optional := make(map[string]bool, len(extra))
 			for _, name := range extra {
 				optional[name] = true
 			}
-			spec.Optional = func(name string) bool { return optional[name] }
+			spec.Optional = func(name string) bool { return set.Optional || optional[name] }
 			raw = WrapImportSet(append(slices.Clone(names), extra...))
 		}
 	}
@@ -405,7 +420,7 @@ func dropKept(file *rule.File, result language.GenerateResult) language.Generate
 		return result
 	}
 	var gen []*rule.Rule
-	var imports []interface{}
+	var imports []any
 	for i, r := range result.Gen {
 		srcs := r.AttrStrings("srcs")
 		covered := len(srcs) > 0

@@ -2,3 +2,6 @@
 timeout = 10
 max_retries = 1
 max_redirects = 5
+
+# Why: lychee reads an MDX attribute such as src={logo} as a link to a local file named by the braces.
+exclude = ["^file:.*/%7B[^/]*%7D$"]

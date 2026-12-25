@@ -1,0 +1,33 @@
+Upstream: held (f0rmiga/gcc-toolchain)
+Why: The repository rule finds out whether bzlmod is on from its own label instead of loading `bazel_lib`, so a new `bazel_lib` does not fetch every GCC archive again
+diff --git a/toolchain/BUILD.bazel b/toolchain/BUILD.bazel
+--- a/toolchain/BUILD.bazel
++++ b/toolchain/BUILD.bazel
+@@ -56,7 +56,6 @@ bzl_library(
+     ],
+     visibility = ["//visibility:public"],
+     deps = [
+-        "@bazel_lib//lib:utils",
+         "@bazel_skylib//lib:dicts",
+         "@bazel_skylib//lib:paths",
+         "@bazel_tools//tools/build_defs/repo:cache.bzl",
+diff --git a/toolchain/defs.bzl b/toolchain/defs.bzl
+--- a/toolchain/defs.bzl
++++ b/toolchain/defs.bzl
+@@ -18,7 +18,6 @@
+ """This module provides the definitions for registering a GCC toolchain for C and C++.
+ """
+ 
+-load("@bazel_lib//lib:utils.bzl", "is_bzlmod_enabled")
+ load("@bazel_skylib//lib:dicts.bzl", "dicts")
+ load("@bazel_skylib//lib:paths.bzl", "paths")
+ load("@bazel_tools//tools/build_defs/repo:utils.bzl", "read_user_netrc", "use_netrc")
+@@ -111,7 +110,7 @@ def _gcc_toolchain_impl(rctx):
+     def _format_builtins(builtins):
+         # In bzlmod, external dependencies have their own canonical subdirectories, so we can't rely on %workspace%.
+         # Instead, we want to resolve paths relative to the root of the module where the toolchain is installed.
+-        if is_bzlmod_enabled():
++        if str(Label("//:BUILD.bazel")).startswith("@@"):
+             return [d.replace("%workspace%", toolchain_root) for d in builtins]
+         return builtins
+ 

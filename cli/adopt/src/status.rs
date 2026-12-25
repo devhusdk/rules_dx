@@ -7,7 +7,7 @@ use std::path::Path;
 
 use dx_error::docs_url;
 use dx_host_env::Arch;
-use dx_module_bazel::{LoadError, ModuleFile, Value, include_rel, load_with_includes};
+use dx_module_bazel::{LoadError, ModuleFile, Value, load_with_includes};
 use dx_path::host::Os;
 use dx_path_resolve::lookup::find_in;
 use dx_platforms::{HOST_PLATFORMS, UNSUPPORTED_HOSTS};
@@ -22,6 +22,7 @@ use super::preflight::preflight;
 use super::scaffold::is_older_dx_bazel_pin;
 use super::{MODULE_VERSION, read_module_dependency};
 use crate::AdoptError;
+use crate::includes::include_text;
 use crate::module_pin::read_listed;
 use crate::version::version_move_hint;
 
@@ -286,13 +287,9 @@ fn load_modules(root: &Path) -> Result<Vec<ModuleFile>, String> {
             format!("cannot read MODULE.bazel: {error}")
         }
     })?;
-    let read_include = |label: &str| -> Result<String, String> {
-        let rel = include_rel("", label)?;
-        fs::read_to_string(root.join(rel))
-            .map_err(|err| format!("cannot read included {label}: {err}"))
-    };
-    load_with_includes(&text, &read_include).map_err(|error| match error {
-        LoadError::Read(detail) => detail,
+    load_with_includes(&text, &|label: &str| include_text(root, label)).map_err(|error| match error
+    {
+        LoadError::Read(detail) => detail.to_string(),
         LoadError::Parse(_) => "MODULE.bazel does not parse".to_owned(),
     })
 }
@@ -688,7 +685,7 @@ mod tests {
         let state = |text: &str| {
             fs::write(root.join(".cache/dx/ide/state.json"), text).expect("state");
         };
-        state(r#"{"digest":"d","plugins":{"typescript":"ok"}}"#);
+        state(r#"{"digest":"d","missing":[],"plugins":{"typescript":"ok"}}"#);
         let gone = super::ide_check(root).expect("missing");
         assert_eq!(gone.status, "error");
         assert!(
@@ -698,7 +695,7 @@ mod tests {
         );
         fs::create_dir_all(root.join(".cache/dx/ide/typescript/lib")).expect("lib");
         assert_eq!(super::ide_check(root).expect("ok").status, "ok");
-        state(r#"{"digest":"d","plugins":{"typescript":"boom"}}"#);
+        state(r#"{"digest":"d","missing":[],"plugins":{"typescript":"boom"}}"#);
         let bad = super::ide_check(root).expect("error");
         assert_eq!(bad.status, "error");
         assert!(bad.detail.contains("typescript: boom"), "{}", bad.detail);

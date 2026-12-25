@@ -1,6 +1,6 @@
 """Forwards targets built under other build settings."""
 
-visibility(["//gazelle/protobuf/tests/grpc", "//rust/tests", "//typescript/tests/fixtures/proto"])
+visibility(["//cc/tests/...", "//core/tests/fixtures/warnings", "//gazelle/protobuf/tests/grpc", "//rust/tests", "//typescript/tests/fixtures/proto"])
 
 def _forward_impl(ctx):
     return [DefaultInfo(

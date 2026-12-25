@@ -25,6 +25,24 @@ impl PathIoError {
             | Self::Create { ref path, .. } => path,
         }
     }
+
+    #[must_use]
+    #[inline]
+    pub fn io_error(&self) -> &io::Error {
+        match *self {
+            Self::Read { ref source, .. }
+            | Self::Write { ref source, .. }
+            | Self::List { ref source, .. }
+            | Self::Create { ref source, .. } => source,
+        }
+    }
+}
+
+impl From<PathIoError> for io::Error {
+    #[inline]
+    fn from(error: PathIoError) -> Self {
+        Self::new(error.io_error().kind(), error)
+    }
 }
 
 #[inline]
@@ -54,6 +72,22 @@ pub fn read(path: &Path) -> Result<Vec<u8>, PathIoError> {
 #[inline]
 pub fn read_to_string(path: &Path) -> Result<String, PathIoError> {
     fs::read_to_string(path).map_err(|source| PathIoError::Read {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+#[inline]
+pub fn read_if_exists(path: &Path) -> Result<Option<Vec<u8>>, PathIoError> {
+    if_exists(fs::read(path)).map_err(|source| PathIoError::Read {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+#[inline]
+pub fn read_to_string_if_exists(path: &Path) -> Result<Option<String>, PathIoError> {
+    if_exists(fs::read_to_string(path)).map_err(|source| PathIoError::Read {
         path: path.to_path_buf(),
         source,
     })

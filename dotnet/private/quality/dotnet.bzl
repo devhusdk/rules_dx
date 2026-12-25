@@ -2,11 +2,11 @@
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyRuntimeInfo")
-load("//core/quality:family_hooks.bzl", "stage")
+load("//core/quality:family_hooks.bzl", "stage", "upstream_files", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//dotnet/private:symbols.bzl", "fsharp_compile_defines")
-load("//dotnet/private/quality:fsc.bzl", "FscInfo", "FscUnsupportedInfo", "fsc_aspect")
-load("//dotnet/private/quality:roslyn.bzl", "RoslynInfo", "roslyn_aspect")
+load("//dotnet/private/quality:fsc.bzl", "FSHARP_KINDS", "FscInfo", "FscUnsupportedInfo", "fsc_aspect")
+load("//dotnet/private/quality:roslyn.bzl", "RoslynInfo", "is_analyzer", "is_csharp_compilation", "roslyn_aspect")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
@@ -82,6 +82,14 @@ def _fsharplint_hook(target, ctx, _resolved, _capability, what, _shared):
     stage(tool_files, inputs, "dx-fsharplint/context.json", context)
     return real_context(tool_files = tool_files, inputs = inputs)
 
+def _csharp_compile_hook(tool):
+    def _hook(target, ctx, resolved, capability, what, shared):
+        if is_csharp_compilation(ctx.rule.attr) and is_analyzer(ctx.rule.attr):
+            return without(resolved, tool, "the target is a compiler analyzer")
+        return _roslyn_hook(target, ctx, resolved, capability, what, shared)
+
+    return _hook
+
 def _roslyn_hook(target, _ctx, _resolved, _capability, what, _shared):
     if RoslynInfo not in target:
         fail(what + ": roslyn and csc need a csharp_* target compiled with the SDK analyzers")
@@ -110,11 +118,21 @@ def _fsc_hook(target, _ctx, _resolved, _capability, what, _shared):
 HOOK_ORDER = ["fsharplint", "roslyn", "csc", "fsc"]
 
 HOOKS = {
-    "csc": _roslyn_hook,
+    "csc": _csharp_compile_hook("csc"),
     "fsc": _fsc_hook,
     "fsharplint": _fsharplint_hook,
-    "roslyn": _roslyn_hook,
+    "roslyn": _csharp_compile_hook("roslyn"),
 }
+
+def _dotnet_sources(_target, ctx):
+    """Recognizes a plain C# or F# target by the attributes and rule kinds that the compile aspects read."""
+    if is_csharp_compilation(ctx.rule.attr):
+        return upstream_files(ctx.rule.files.srcs, "csharp", [("csharp", "cs")])
+    if ctx.rule.kind in FSHARP_KINDS:
+        return upstream_files(getattr(ctx.rule.files, "srcs", None), "fsharp", [("fsharp", ["fs", "fsi"])])
+    return None
+
+RECOGNIZER = _dotnet_sources
 
 _CFG = real_config(
     tools = TOOLS,
@@ -122,6 +140,7 @@ _CFG = real_config(
     shard = "dotnet",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
+    source_recognizers = [RECOGNIZER],
 )
 
 MEMBER = real_member(_CFG)

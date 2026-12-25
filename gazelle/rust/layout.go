@@ -99,9 +99,9 @@ func ShapeCrate(roots CrateRoots, libUnitTest, binUnitTest bool) (*CrateShape, e
 		claim(shape.BinTarget, roots.BinRoot)
 	}
 	for _, root := range roots.TestRoots {
-		stem, err := common.Normalize(strings.TrimSuffix(path.Base(root), ".rs"))
-		if err != nil {
-			return nil, fmt.Errorf("rust: integration-test root %s: %w", root, err)
+		stem, normalizeErr := common.Normalize(strings.TrimSuffix(path.Base(root), ".rs"))
+		if normalizeErr != nil {
+			return nil, fmt.Errorf("rust: integration-test root %s: %w", root, normalizeErr)
 		}
 		target := IntegrationTestName(stem)
 		shape.Tests = append(shape.Tests, TestTarget{Name: target, Root: root})
@@ -113,8 +113,8 @@ func ShapeCrate(roots CrateRoots, libUnitTest, binUnitTest bool) (*CrateShape, e
 	if binUnitTest && roots.BinRoot != "" {
 		shape.BinUnitTest = true
 	}
-	if err := common.CheckClaims(nil, nil, claimants); err != nil {
-		return nil, err
+	if checkErr := common.CheckClaims(nil, nil, claimants); checkErr != nil {
+		return nil, checkErr
 	}
 	return shape, nil
 }
@@ -167,10 +167,8 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 	owned := make(map[string]*FileFacts)
 	var visit func(file, moduleDir string, inheritedTest, outerTest bool, parent, parentScope string, stack []string) error
 	visit = func(file, moduleDir string, inheritedTest, outerTest bool, parent, parentScope string, stack []string) error {
-		for _, s := range stack {
-			if s == file {
-				return fmt.Errorf("rust: %s: module cycle through %s", root, strings.Join(append(stack, file), " -> "))
-			}
+		if slices.Contains(stack, file) {
+			return fmt.Errorf("rust: %s: module cycle through %s", root, strings.Join(append(stack, file), " -> "))
 		}
 		if _, dup := owned[file]; dup {
 			return fmt.Errorf("rust: %s: duplicate module inclusion of %s", root, file)
@@ -201,27 +199,7 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 			if m.Inline {
 				continue
 			}
-			dir := moduleDir
-			if m.Parent != "" {
-				base := moduleDir
-				if m.ParentFromFileDir {
-					base = path.Dir(file)
-				}
-				dir = joinRel(base, m.Parent)
-			}
-			var candidates []string
-			switch {
-			case m.Path != "" && m.Parent == "":
-				candidates = []string{joinRel(path.Dir(file), m.Path)}
-			case m.Path != "":
-				candidates = []string{joinRel(dir, m.Path)}
-			default:
-				name := moduleFileName(m.Name)
-				candidates = []string{
-					joinRel(dir, name+".rs"),
-					joinRel(dir, name+"/mod.rs"),
-				}
-			}
+			candidates := m.candidates(file, moduleDir)
 			var found []string
 			for _, c := range candidates {
 				if exists(c) {
@@ -237,8 +215,8 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 				if m.Path == "" && path.Base(found[0]) != "mod.rs" {
 					childDir = strings.TrimSuffix(found[0], ".rs")
 				}
-				if err := visit(found[0], childDir, inheritedTest || m.CfgTest, outerTest || m.DeclCfgTest, file, m.Scope, append(stack, file)); err != nil {
-					return err
+				if visitErr := visit(found[0], childDir, inheritedTest || m.CfgTest, outerTest || m.DeclCfgTest, file, m.Scope, append(stack, file)); visitErr != nil {
+					return visitErr
 				}
 			default:
 				return fmt.Errorf("rust: %s: ambiguous module `%s` declared in %s: both %s exist; keep exactly one",
@@ -251,6 +229,25 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 		return nil, err
 	}
 	return owned, nil
+}
+
+func (m ModuleDecl) candidates(file, moduleDir string) []string {
+	dir := moduleDir
+	if m.Parent != "" {
+		base := moduleDir
+		if m.ParentFromFileDir {
+			base = path.Dir(file)
+		}
+		dir = joinRel(base, m.Parent)
+	}
+	switch {
+	case m.Path != "" && m.Parent == "":
+		return []string{joinRel(path.Dir(file), m.Path)}
+	case m.Path != "":
+		return []string{joinRel(dir, m.Path)}
+	}
+	name := moduleFileName(m.Name)
+	return []string{joinRel(dir, name+".rs"), joinRel(dir, name+"/mod.rs")}
 }
 
 func moduleFileName(module string) string { return strings.TrimPrefix(module, "r#") }

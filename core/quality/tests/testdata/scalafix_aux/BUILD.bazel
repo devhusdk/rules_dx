@@ -111,7 +111,9 @@ scalafix_results(
 
 rust_test(
     name = "scalafix_aux_test",
+    size = "small",
     srcs = ["scalafix_aux_test.rs"],
+    crate_root = "scalafix_aux_test.rs",
     data = [
         ":core_test_results",
         ":unused3_lib_results",

@@ -66,8 +66,11 @@ with the consumer's own clang as the C compiler:
 ```sh
 CC="$(bazel info output_base)/external/llvm++llvm_toolchain_minimal+llvm-toolchain-minimal-linux-amd64/bin/clang"
 bazel aquery "mnemonic(CppCompile, //cc/tests/fixtures/compilation_db:probe_legacy_upstream)" \
-  --output=jsonproto --repo_env=CC="$CC" > probe_legacy.aquery.json
+  --output=jsonproto --repo_env=CC="$CC" \
+  | jq 'del(.actions[].actionKey)' > probe_legacy.aquery.json
 ```
+
+The records leave out the action key, which no test reads.
 
 The recorded compiler is the configured compiler path, absolute because Bazel writes it
 that way.

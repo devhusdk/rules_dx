@@ -36,13 +36,14 @@ dx_conformance_suite(
     failing_test = ":conformance",
     identical = {
         "compiles_nothing": "the target is its sources and files that Bazel writes",
-        "targets": [":schemas"],
+        "targets": ["//kubernetes/tests:schemas"],
     },
     lang = "kubernetes",
     not_applicable = {
         "build_test": "kubernetes has no binary rule",
         "coverage_test": "kubernetes has no test rule",
         "cross_test": "kubernetes has no binary rule",
+        "empty_test": "kubernetes has no test rule",
         "fail_test": "kubernetes has no test rule",
         "format_error_test": "kubernetes has no formatter",
         "format_test": "kubernetes has no formatter",

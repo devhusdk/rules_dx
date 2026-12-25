@@ -1,12 +1,12 @@
 """Compiles a C# target with the SDK analyzers and records the SARIF log."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
-load("@rules_dotnet//dotnet/private:common.bzl", "collect_compile_info", "framework_preprocessor_symbols")
+load("@rules_dotnet//dotnet/private:common.bzl", "resolve_enable_net_analyzers", "resolve_enforce_code_style_in_build")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo", "DotnetBinaryInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
-load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
+load("//core/quality:sources.bzl", "quality_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "bound_config_targets", "policy_config_targets")
 load(":tfm.bzl", "merged_tfm_info")
 
@@ -24,8 +24,13 @@ RoslynInfo = provider(
     },
 )
 
-def _is_csharp_compilation(attrs):
+def is_csharp_compilation(attrs):
+    """Reports whether the attributes are those of a C# rule that compiles."""
     return hasattr(attrs, "additionalfiles") and hasattr(attrs, "analyzer_configs") and hasattr(attrs, "_targeting_pack")
+
+def is_analyzer(attrs):
+    """Reports whether a C# target is itself a compiler analyzer, which roslyn_aspect leaves out."""
+    return getattr(attrs, "is_analyzer", False) or getattr(attrs, "is_language_specific_analyzer", False)
 
 def _analysis_level(csc, tfm):
     marker = "/sdk/"
@@ -43,12 +48,16 @@ def _bound_config(attrs, ctx, label):
         fail("roslyn: %s has no roslyn config; bind a dx_tool_config(tool = \"roslyn\") or a policy with the dx base" % label)
     return target[DxNativeConfigInfo].config, target[DxNativeConfigInfo].closure
 
+def _missing_analyzers(attrs, enabled, paths):
+    """Returns the paths of the SDK analyzers that the target's own compile does not run."""
+    return [path for path in paths if not enabled or path.rpartition("/")[2] in attrs.excluded_analyzers]
+
 def _roslyn_impl(target, ctx):
     attrs = ctx.rule.attr
-    if not _is_csharp_compilation(attrs):
+    if not is_csharp_compilation(attrs):
         merged = merged_tfm_info(attrs, RoslynInfo)
         return [merged] if merged != None else []
-    if getattr(attrs, "is_analyzer", False) or getattr(attrs, "is_language_specific_analyzer", False):
+    if is_analyzer(attrs):
         return []
 
     toolchain = ctx.toolchains[_TOOLCHAIN]
@@ -59,18 +68,8 @@ def _roslyn_impl(target, ctx):
     runtime = toolchain.runtime.files_to_run.executable
     worker_info = ctx.attr._worker[DotnetBinaryInfo]
     worker_dll = worker_info.dll
-    worker = [worker_dll, worker_info.runtimeconfig_json]
 
-    assembly_name = getattr(attrs, "out", "") or target.label.name
-    exports = getattr(attrs, "exports", [])
-    (refs, _, analyzers, analyzers_csharp, _, _, compile_data, framework_files, _, _) = collect_compile_info(
-        assembly_name,
-        attrs.deps,
-        single_target(attrs._targeting_pack),
-        exports,
-        toolchain.strict_deps[BuildSettingInfo].value,
-    )
-
+    compile_info = target[DotnetAssemblyCompileInfo]
     sdk_analyzers = csc.path.replace("/Roslyn/bincore/csc.dll", "/Sdks/Microsoft.NET.Sdk/analyzers")
     level = _analysis_level(csc, tfm)
 
@@ -90,8 +89,10 @@ def _roslyn_impl(target, ctx):
         mapped.append({"label": str(dep.label), "refs": paths})
         rows += ["%s\tReference\t%s\t" % (path, dep.label) for path in paths]
     ctx.actions.write(declared, "".join([row + "\n" for row in rows]))
-    assembly_info = ctx.actions.declare_file("dx_roslyn/%s/%s/AssemblyInfo.g.cs" % (target.label.name, tfm))
-    ctx.actions.write(assembly_info, '[assembly: global::System.Reflection.AssemblyVersion("1.0.0.0")]\n')
+    assembly_info = []
+    if not attrs.version:
+        assembly_info = [ctx.actions.declare_file("dx_roslyn/%s/%s/AssemblyInfo.g.cs" % (target.label.name, tfm))]
+        ctx.actions.write(assembly_info[0], '[assembly: global::System.Reflection.AssemblyVersion("1.0.0.0")]\n')
     if "dx-keep" in attrs.tags:
         mapped = []
     ctx.actions.write(deps_map, json.encode({"package": target.label.package, "target": target.label.name.removesuffix("_upstream"), "deps": mapped}))
@@ -99,52 +100,40 @@ def _roslyn_impl(target, ctx):
 
     args = ctx.actions.args()
     args.add("--status", status)
-    args.add("/nologo")
-    args.add("/nostdlib+")
-    args.add("/deterministic+")
-    args.add("/target:library" if ctx.rule.kind == "csharp_library" else "/target:exe")
-    args.add("/unsafe+" if attrs.allow_unsafe_blocks else "/unsafe-")
-    args.add("/nullable:" + attrs.nullable)
-    args.add("/warn:" + str(attrs.warning_level))
-    if len(attrs.nowarn) > 0:
-        args.add("/nowarn:" + ",".join(attrs.nowarn))
-    args.add("/langversion:" + (attrs.langversion if attrs.langversion != "" else toolchain.dotnetinfo.csharp_default_version))
-    configuration = "DEBUG" if ctx.var["COMPILATION_MODE"] in ["dbg", "fastbuild"] else "RELEASE"
-    args.add_all(["TRACE", configuration] + framework_preprocessor_symbols(tfm) + list(attrs.defines), format_each = "/d:%s")
-    args.add_all(depset(transitive = [framework_files, refs]), format_each = "/r:%s")
-    args.add_all(analyzers, format_each = "/analyzer:%s")
-    args.add_all(analyzers_csharp, format_each = "/analyzer:%s")
-    args.add(sdk_analyzers + "/Microsoft.CodeAnalysis.NetAnalyzers.dll", format = "/analyzer:%s")
-    args.add(sdk_analyzers + "/Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll", format = "/analyzer:%s")
+    net_analyzers = attrs.run_analyzers and resolve_enable_net_analyzers(ctx.rule)
+    code_style = attrs.run_analyzers and resolve_enforce_code_style_in_build(ctx.rule)
     codestyle = csc.path.replace("/Roslyn/bincore/csc.dll", "/Sdks/Microsoft.NET.Sdk/codestyle/cs")
-    args.add(codestyle + "/Microsoft.CodeAnalysis.CodeStyle.dll", format = "/analyzer:%s")
-    args.add(codestyle + "/Microsoft.CodeAnalysis.CSharp.CodeStyle.dll", format = "/analyzer:%s")
-    args.add(sdk_analyzers + "/build/config/analysislevel_" + level + "_default.globalconfig", format = "/analyzerconfig:%s")
+    args.add_all(_missing_analyzers(attrs, net_analyzers, [
+        sdk_analyzers + "/Microsoft.CodeAnalysis.NetAnalyzers.dll",
+        sdk_analyzers + "/Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll",
+    ]), format_each = "/analyzer:%s")
+    args.add_all(_missing_analyzers(attrs, code_style, [
+        codestyle + "/Microsoft.CodeAnalysis.CodeStyle.dll",
+        codestyle + "/Microsoft.CodeAnalysis.CSharp.CodeStyle.dll",
+    ]), format_each = "/analyzer:%s")
+    if not net_analyzers:
+        args.add(sdk_analyzers + "/build/config/analysislevel_" + level + "_default.globalconfig", format = "/analyzerconfig:%s")
+    analyzer_configs = [] if attrs.run_analyzers else ctx.rule.files.analyzer_configs
+    additionalfiles = [] if attrs.run_analyzers else ctx.rule.files.additionalfiles
+    args.add_all(analyzer_configs, format_each = "/analyzerconfig:%s")
+    args.add_all(additionalfiles, format_each = "/additionalfile:%s")
     args.add_all(trimmer, format_each = "/analyzer:%s")
     config, config_closure = _bound_config(attrs, ctx, target.label)
     args.add(config, format = "/analyzerconfig:%s")
-    args.add_all(ctx.rule.files.analyzer_configs, format_each = "/analyzerconfig:%s")
-    args.add_all(ctx.rule.files.additionalfiles, format_each = "/additionalfile:%s")
     args.add(declared, format = "/additionalfile:%s")
-    args.add("%s/%s.out/%s.xml" % (sarif.dirname, tfm, assembly_name), format = "/doc:%s")
+    args.add("%s/%s.out/%s.xml" % (sarif.dirname, tfm, compile_info.name), format = "/doc:%s")
     args.add("/warnaserror-")
-    args.add_all(attrs.compiler_options)
-    args.add("%s/%s.out/%s.dll" % (sarif.dirname, tfm, assembly_name), format = "/out:%s")
+    args.add("%s/%s.out/%s.dll" % (sarif.dirname, tfm, compile_info.name), format = "/out:%s")
     args.add(sarif, format = "/errorlog:%s,version=2.1")
-    args.add_all(ctx.rule.files.srcs)
-    args.add(assembly_info)
+    args.add_all(assembly_info)
     args.set_param_file_format("multiline")
     args.use_param_file("@%s", use_always = True)
 
     inputs = depset(
-        direct = ctx.rule.files.srcs + ctx.rule.files.additionalfiles + ctx.rule.files.analyzer_configs + [runtime, csc, declared, assembly_info] + trimmer + worker,
+        direct = [runtime, csc, declared] + assembly_info + trimmer + analyzer_configs + additionalfiles,
         transitive = [
             config_closure,
-            framework_files,
-            refs,
-            analyzers,
-            analyzers_csharp,
-            compile_data,
+            compile_info.compile_inputs,
             toolchain.runtime.default_runfiles.files,
             toolchain.csharp_compiler.default_runfiles.files,
         ],
@@ -153,8 +142,9 @@ def _roslyn_impl(target, ctx):
         mnemonic = "CSharpRoslyn",
         progress_message = "Roslyn analyzers %{label}",
         executable = runtime,
-        arguments = [worker_dll.path, csc.path, args],
+        arguments = [worker_dll.path, csc.path, compile_info.compile_args, args],
         inputs = inputs,
+        tools = [worker_dll, worker_info.runtimeconfig_json],
         outputs = [sarif, status],
         env = {"DOTNET_CLI_HOME": runtime.dirname},
         execution_requirements = {

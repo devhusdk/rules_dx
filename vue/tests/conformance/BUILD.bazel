@@ -2,7 +2,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript:defs.bzl", "javascript_library")
 
 # gazelle:ignore
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite", "dx_coverage_test")
 load("//vue:defs.bzl", "vue_library", "vue_test")
 
 package(
@@ -62,20 +62,47 @@ vue_test(
     tags = ["manual"],
 )
 
+vue_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["empty.test.js"],
+    node_modules = "//:node_modules",
+    package_json = "//:package_json",
+    tags = ["manual"],
+)
+
+dx_coverage_test(
+    name = "component_coverage_test",
+    size = "small",
+    covered_source = "conformance/HelloWorld.vue",
+    subject = ":pass_subject_test",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":conformance",
     covered_source = "helper.js",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "Your test suite must contain at least one test.",
+    },
     expected = "",
     failing_case = "failing case",
     failing_pattern = "HelloWorld.vue › {case}",
     failing_test = ":fail_subject_test",
     identical = {
-        "compiles": ["VueBuild"],
+        "compiles": [
+            "DxVueComponentMeta",
+            "VueBuild",
+            "VueSsrBuild",
+        ],
         "targets": [
+            "//vue/tests/fixtures/app:components",
+            "//vue/tests/fixtures/app:serve",
             "//vue/tests/fixtures/app:site",
             "//vue/tests/fixtures/app:site_ssr",
+            "//tools/docs/components/fixture/vue:ui_docs",
         ],
     },
     lang = "vue",

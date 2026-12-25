@@ -101,6 +101,8 @@ def _kubernetes_schemas_impl(ctx):
         DxNativeConfigInfo(
             closure = closure,
             config = config,
+            nested = [],
+            packages = [],
             tool_id = "kubeconform",
         ),
     ]

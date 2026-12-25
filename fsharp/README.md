@@ -32,6 +32,9 @@ after every sibling it uses:
 - a sibling's file-level module (`module Demo.Types`), by `open` or by name;
 - a sibling found by `open`, matched by file name.
 
+A file with an `[<EntryPoint>]` function gets its own `fsharp_binary` that
+depends on the library of the directory.
+
 A `Name.fsi` signature file goes right before its `Name.fs`. A `.fsi` without
 a matching `.fs` fails. When two files need each other, generation stops and
 names one edge, for example `A.fs -> B.fs (B)`. Split the directory or list
@@ -63,13 +66,16 @@ List your packages in a `paket.dependencies` file. Then:
 ## Quality
 
 `fantomas` formats, `fsharplint` lints and `fsc` typechecks. None of them runs
-until you turn it on in `dx.toml`:
+until you turn it on in `MODULE.bazel`:
 
-```toml
-[families.fsharp]
-format = ["fantomas"]
-lint = ["fsharplint", "typos"]
-typecheck = ["fsc"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(
+    language = "fsharp",
+    format = ["fantomas"],
+    lint = ["fsharplint", "typos"],
+    typecheck = ["fsc"],
+)
 ```
 
 dx fetches all three, so you install nothing:
@@ -89,6 +95,15 @@ FS3559 (type inferred as `obj`), FS3560 (copy-and-update that sets every field)
 and FS3582 (function that shadows a union case). List a code in `nowarn` to
 turn it off for one target. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
+
+## Tests
+
+An `fsharp_test` that runs xUnit v3's console runner and has no `[<Fact>]` or
+`[<Theory>]` fails. A filter that matches nothing, or a skipped test, does not.
+A test with its own `main` and no xUnit passes when it returns 0.
+
+This check covers xUnit v3 only. An `fsharp_test` on xUnit v2, NUnit or MSTest passes
+when it has no test.
 
 ## Coverage
 

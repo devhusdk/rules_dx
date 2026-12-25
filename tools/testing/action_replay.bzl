@@ -6,7 +6,7 @@ load("//core:rlocation.bzl", "runfiles_path")
 load("//core/codegen:schema.bzl", "SchemaCcInfo", "SchemaJavaInfo")
 load("//rust:defs.bzl", "rust_test")
 
-visibility(["//core/env/private/proto", "//core/quality/testdata", "//dotnet/tests", "//erlang/tests", "//rust/tests", "//tools/testing"])
+visibility(["//core/env/private/proto", "//core/quality/testdata", "//dotnet/tests", "//erlang/tests", "//python/tests", "//rust/tests", "//tools/testing"])
 
 ReplayInfo = provider(
     doc = "Spawn actions an aspect collected.",
@@ -25,19 +25,28 @@ AspectReplayInfo = provider(
 
 _JSON_CONFIG = {"head": "--config", "prefix": "", "size": 1}
 
+_PROGRAM_ASSETS = {"prefix": "--program-assets=", "start": "--format", "tail": 0}
+
 _PARAM_FILES = {
     "CargoBuildScriptRun": {"head": "options", "prefix": "--cargo_manifest_args=@", "tail": 0},
     "CopyToDirectory": {"head": 0, "prefix": "@", "tail": 0},
     "CSharpCompile": {"head": "/csc.dll", "prefix": "@", "tail": 0},
+    "DartEntryKernel": {"head": 3, "prefix": "@", "tail": 0},
+    "DartLinkKernel": {"head": 1, "prefix": "@", "tail": 0},
+    "DartModule": {"head": 3, "prefix": "@", "tail": 0},
     "FSharpCompile": {"head": "/fsc.dll", "prefix": "@", "tail": 0},
     "FSharpFsc": {"head": "/fsc.dll", "prefix": "@", "tail": 0},
+    "FlutterAndroidNativeLibs": _PROGRAM_ASSETS,
     "FlutterAssetBundle": _JSON_CONFIG,
+    "FlutterIOSDroppedFrameworks": _PROGRAM_ASSETS,
+    "FlutterNativeAssetsManifest": _PROGRAM_ASSETS,
     "FlutterNotices": _JSON_CONFIG,
     "FlutterWebBundle": _JSON_CONFIG,
     "FlutterWebExtract": _JSON_CONFIG,
     "FlutterWebTemplate": _JSON_CONFIG,
     "JavaDeployJar": {"head": 0, "prefix": "@", "tail": 0},
     "JavaLauncherMaker": {"head": 1, "prefix": "", "tail": 1},
+    "JuliaPrecompile": {"head": "--manifest", "prefix": "", "tail": 0},
 }
 
 _EDGES = [
@@ -67,10 +76,12 @@ def _param_file(action):
     if action.argv[0].split("/")[-1].removesuffix(".exe") == "jvm_host":
         return {"head": 0, "prefix": "@", "tail": 0}
     spec = _PARAM_FILES.get(action.mnemonic)
-    if spec == None or type(spec["head"]) == "int":
+    if spec == None or type(spec.get("head")) == "int":
         return spec
     args = action.argv[1:]
-    if spec["head"] == "options":
+    if "start" in spec:
+        heads = [i for i, arg in enumerate(args) if arg == spec["start"]]
+    elif spec["head"] == "options":
         heads = [i for i, arg in enumerate(args) if not arg.startswith("--")] + [len(args)]
     else:
         heads = [i + 1 for i, arg in enumerate(args) if arg.endswith(spec["head"])]
@@ -80,6 +91,14 @@ def _param_file(action):
 def _is_runfiles_tree(file):
     """Returns whether file is the runfiles tree of a tool."""
     return not file.is_source and file.path.endswith(".runfiles")
+
+def maps_paths(execution_info):
+    """Returns whether Bazel may map the paths of an action with these execution requirements."""
+    return (
+        ("supports-path-mapping" in execution_info or "supports-heuristic-path-mapping" in execution_info) and
+        "local" not in execution_info and
+        not ("no-sandbox" in execution_info and "no-remote" in execution_info)
+    )
 
 def _action_inputs(target, action):
     """Returns the inputs of action, with the headers a C++ compile discovers only when it runs."""
@@ -158,6 +177,7 @@ def _replay_info(target, ctx, edges, info_of):
                 "env": action.env,
                 "inputs": [[f.path, runfiles_path(ctx.workspace_name, f.short_path), f.is_directory, f.is_symlink] for f in inputs],
                 "label": str(target.label),
+                "maps_paths": maps_paths(action.execution_info),
                 "mnemonic": action.mnemonic,
                 "outputs": [[f.path, f.is_directory] for f in outputs],
                 "param_file": _param_file(action),
@@ -195,12 +215,16 @@ _replay_aspect = aspect(
     attr_aspects = _EDGES,
 )
 
+def _walked(ctx):
+    """Returns the attributes of the visited rule to follow: none of lint_hosts, whose crate is configured for every other host."""
+    return [] if ctx.rule.qualified_kind.rule_name == "lint_hosts" else dir(ctx.rule.attr)
+
 def full_replay_aspect_requiring(required):
     """Returns an aspect that collects the actions of a target and of everything behind its attributes but the tools, with those of the aspects required."""
     return aspect(
         implementation = _full_replay_aspect_impl,
         doc = "Collects the actions of a target and of everything behind its attributes but the tools.",
-        attr_aspects = _ALL,
+        attr_aspects = _walked,
         apply_to_generating_rules = True,
         required_aspect_providers = [[SchemaCcInfo], [SchemaJavaInfo]],
         requires = required,

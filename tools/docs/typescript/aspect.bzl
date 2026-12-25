@@ -5,7 +5,7 @@ load("//core:resources.bzl", "dx_heavy_resources")
 load("//core:rlocation.bzl", "repo_relative_path")
 load("//core/quality:sources.bzl", "language_helper_admits")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo", "docs_shard_groups")
-load("//tools/docs/typescript:shard.bzl", "TYPEDOC_JSON_SCHEMA", "typedoc_arguments", "typescript_shard_action")
+load("//tools/docs/typescript:shard.bzl", "TYPEDOC_JSON_SCHEMA", "typedoc_arguments", "typedoc_inputs_file", "typescript_shard_action")
 
 visibility(["//core/quality/testdata"])
 
@@ -32,14 +32,16 @@ def _typescript_docs_shard(target, ctx):
     tsconfig = repo_relative_path(ctx.rule.file.tsconfig.short_path)
     stem = "_dx_docs/" + ctx.label.name
     typedoc_json = ctx.actions.declare_file(stem + ".typedoc.json")
+    inputs = target[OutputGroupInfo]._action_inputs
+    inputs_file = typedoc_inputs_file(ctx, stem + ".typedoc_inputs.txt", inputs)
     arguments = ctx.actions.args()
-    arguments.add_all(typedoc_arguments(tsconfig, package, typedoc_json.path[len(ctx.bin_dir.path) + 1:], entry_points, [], ctx.label.package or "."))
+    arguments.add_all(typedoc_arguments(tsconfig, package, typedoc_json.path[len(ctx.bin_dir.path) + 1:], entry_points, [], inputs_file.path[len(ctx.bin_dir.path) + 1:], base_path = ctx.label.package or "."))
     js_binary_lib.run_binary_action(
         ctx,
         mnemonic = "DxTypedoc",
         progress_message = "TypeDoc JSON of %{label}",
         executable = ctx.attr._typedoc[DefaultInfo].files_to_run,
-        inputs = target[OutputGroupInfo]._action_inputs,
+        inputs = depset([inputs_file], transitive = [inputs]),
         outputs = [typedoc_json],
         arguments = [arguments],
         resource_set = dx_heavy_resources,
@@ -62,7 +64,7 @@ real_typescript_docs_aspect = aspect(
         ),
         "_typedoc": attr.label(
             cfg = "exec",
-            default = Label("//javascript/private/quality/bin:typedoc_tool"),
+            default = Label("//javascript/private/quality/bin:typedoc"),
             executable = True,
         ),
     },

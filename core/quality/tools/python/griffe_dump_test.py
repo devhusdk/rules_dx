@@ -79,8 +79,8 @@ class TestGriffeDump:
         assert document["docstyle"] == "google"
         assert document["module"]["members"]["f"]["returns"] == "int"
 
-    def test_paths_are_relative_to_the_working_directory(self) -> None:
-        """No path in the dump names the directory the build ran in."""
+    def test_paths_are_relative_to_the_root(self) -> None:
+        """No path in the dump names the root or the directory the build ran in."""
         self.write("pkg/__init__.py", '"""Doc."""\n')
         self.write("pkg/sub.py", '"""Sub."""\n')
         self.root = pathlib.Path("root")
@@ -89,8 +89,9 @@ class TestGriffeDump:
         text = self.out.read_text(encoding="utf-8")
         assert str(self.base) not in text
         document = json.loads(text)
-        assert document["module"]["filepath"] == "root/pkg/__init__.py"
-        assert document["module"]["members"]["sub"]["filepath"] == "root/pkg/sub.py"
+        assert document["module"]["filepath"] == "pkg/__init__.py"
+        assert document["module"]["relative_filepath"] == "pkg/__init__.py"
+        assert document["module"]["members"]["sub"]["filepath"] == "pkg/sub.py"
 
     def test_symlink_staged_package_is_accepted(self) -> None:
         """A package linked to a directory outside the root still resolves."""
@@ -162,7 +163,7 @@ class TestStage:
         """The file is rebased on the longest matching import root."""
         path = self.source("src/py/pkg/a.py")
         lines = self.stage([(path, "src/py/pkg/a.py", "0")], ["ws/src", "ws/src/py"])
-        assert lines == [f"{self.root}/pkg/a.py\tsrc/py/pkg/a.py\t0\n"]
+        assert lines == ["pkg/a.py\tsrc/py/pkg/a.py\t0\n"]
         assert (
             pathlib.Path(self.root, "pkg/a.py").read_text(encoding="utf-8") == "x = 1\n"
         )
@@ -175,7 +176,7 @@ class TestStage:
             (self.source("pkg.pyi"), "pkg.pyi", "0"),
         ]
         lines = self.stage(rows)
-        assert lines == [f"{self.root}/pkg.pyi\tpkg.pyi\t0\n"]
+        assert lines == ["pkg.pyi\tpkg.pyi\t0\n"]
         assert not pathlib.Path(self.root, "pkg/data.txt").exists()
         assert not pathlib.Path(self.root, "other").exists()
 
@@ -183,7 +184,7 @@ class TestStage:
         """A file of another repository drops its ../repo prefix."""
         path = self.source("external/dep/pkg/__init__.py")
         lines = self.stage([(path, "../dep/pkg/__init__.py", "0")])
-        assert lines == [f"{self.root}/pkg/__init__.py\tpkg/__init__.py\t0\n"]
+        assert lines == ["pkg/__init__.py\tpkg/__init__.py\t0\n"]
 
     def test_two_files_staging_as_one_path_fail(self) -> None:
         """The first file seen is named as the original."""
@@ -213,8 +214,8 @@ class TestStage:
             (self.source("pkg/a.py"), "pkg/a.py", "0"),
         ]
         assert self.stage(rows) == [
-            f"{self.root}/pkg/a.py\tpkg/a.py\t0\n",
-            f"{self.root}/pkg/z.py\tpkg/z.py\t1\n",
+            "pkg/a.py\tpkg/a.py\t0\n",
+            "pkg/z.py\tpkg/z.py\t1\n",
         ]
 
     def run_main(self, text: str) -> int:
@@ -237,7 +238,7 @@ class TestStage:
         assert self.run_main('"""Doc."""\n') == 0
         assert (self.base / "srcs.tsv").read_text(
             encoding="utf-8"
-        ) == f"{self.root}/pkg/__init__.py\tpkg/__init__.py\t0\n"
+        ) == "pkg/__init__.py\tpkg/__init__.py\t0\n"
         document = json.loads((self.base / "out.json").read_text(encoding="utf-8"))
         assert document["module"]["docstring"]["value"] == "Doc."
         assert not pathlib.Path(self.root).exists()

@@ -1,6 +1,6 @@
 #[cfg(test)]
 mod tests {
-    use dx_testing::{Run, env_file, env_files, path_text, read, run, run_command, write};
+    use dx_testing::{Run, env_file, path_text, read, run, run_command, write};
     use quality_adapter::parsers::buildifier::parse_buildifier;
     use quality_commands::commands::{Invocation, buildifier_check, buildifier_fix};
     use quality_finding::common::{FileFinding, unformatted_file};
@@ -27,7 +27,7 @@ mod tests {
     #[test]
     fn format_fixes_what_check_flags() {
         let buildifier = env_file("BUILDIFIER");
-        let config = env_files("CONFIGS").into_iter().next().expect("config");
+        let config = env_file("CONFIG");
         let scratch = dx_test_scratch::tempdir("dx-buildifier-parity-");
         let dir = scratch.path().to_path_buf();
         write(&dir.join(".buildifier.json"), read(&config));
@@ -57,29 +57,24 @@ mod tests {
     }
 
     #[test]
-    fn configs_have_no_unexpected_warning() {
+    fn the_shipped_config_has_no_unexpected_warning() {
         let buildifier = env_file("BUILDIFIER");
         let scratch = dx_test_scratch::tempdir("dx-buildifier-config-");
         let build_path = scratch.path().join("BUILD.bazel");
         write(&build_path, "load(\"//a:b.bzl\", \"c\")\n");
         let build = path_text(&build_path);
-        let configs = env_files("CONFIGS");
-        assert!(!configs.is_empty(), "want configs");
-        for config in configs {
-            let flag = format!("-config={}", path_text(&config));
-            let out = run(
-                &buildifier,
-                &[&flag, "-mode=check", "-lint=warn", &build],
-                &[],
-            )
-            .expect("run buildifier");
-            let text = out.combined();
-            assert!(
-                out.status.success() || !text.contains("unexpected warning"),
-                "{}: {}",
-                config.display(),
-                text.chars().take(400).collect::<String>()
-            );
-        }
+        let flag = format!("-config={}", path_text(&env_file("CONFIG")));
+        let out = run(
+            &buildifier,
+            &[&flag, "-mode=check", "-lint=warn", &build],
+            &[],
+        )
+        .expect("run buildifier");
+        let text = out.combined();
+        assert!(
+            out.status.success() || !text.contains("unexpected warning"),
+            "{}",
+            text.chars().take(400).collect::<String>()
+        );
     }
 }

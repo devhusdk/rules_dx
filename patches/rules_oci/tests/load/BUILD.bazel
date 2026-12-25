@@ -24,6 +24,7 @@ rust_test(
     name = "load_test",
     size = "small",
     srcs = ["load_test.rs"],
+    crate_root = "load_test.rs",
     data = [":load"],
     env = {"LOAD": "$(rootpath :load)"},
     deps = [

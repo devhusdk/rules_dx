@@ -38,6 +38,12 @@ pub fn terms_sha256(id: &str) -> Option<&'static str> {
 
 #[must_use]
 #[inline]
+pub fn terms_url(id: &str) -> Option<&'static str> {
+    TERMS.get(id)?.get("url")?.as_str()
+}
+
+#[must_use]
+#[inline]
 pub fn known_license_ids() -> BTreeSet<String> {
     dx_families::licenses()
         .iter()

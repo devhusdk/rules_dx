@@ -3,14 +3,17 @@
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ansible/private/quality:ansible.bzl", _ANSIBLE_ALL = "MEMBER", _ANSIBLE_HOOKS = "HOOKS")
 load("//cc/private/quality:cc.bzl", _CC_MEMBER = "MEMBER")
-load("//core/quality/testdata:request_args.bzl", "config_free")
+load("//core/quality/testdata:request_args.bzl", "action_requests", "config_free")
 load("//core/quality/testdata:unregistered_subject.bzl", "elixir_bytecode", "unregistered_subject")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//erlang/private/quality:beam.bzl", _BEAM_MEMBER = "MEMBER")
+load("//go/private/quality:go.bzl", _GO_MEMBER = "MEMBER")
+load("//javascript/private/quality:js.bzl", _JS_MEMBER = "MEMBER")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect", "real_rust_lint_aspect", _RUST_MEMBER = "MEMBER")
 load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEMBER")
 load(":compile_check.bzl", "COMPILE_CHECK_MNEMONICS")
 load(":families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect", _BIOME_MEMBER = "BIOME_MEMBER", _CORE_MEMBER = "MEMBER", _DOCSTRFMT_MEMBER = "DOCSTRFMT_MEMBER", _VALE_MEMBER = "VALE_MEMBER")
+load(":families/shell.bzl", _SHELL_MEMBER = "MEMBER")
 load(":families/text.bzl", "real_text_lint_aspect", _TEXT_MEMBER = "MEMBER")
 load(":families/yaml.bzl", _YAML_ALL = "MEMBER", _YAML_HOOKS = "HOOKS")
 load(":real_core.bzl", "RealClassInfo", "real_bundle_error", "real_classify_aspect", "real_config", "real_make_bundle_aspect", "real_make_guard_aspect", "real_member", "real_merged_config", "real_merged_toolchains", "real_tool_table_error")
@@ -125,22 +128,22 @@ def _summary(env):
     """Lists each shard run of a quality action as its mnemonic, shard and result basename."""
     actions = analysistest.target_under_test(env).actions
     parsed = {}
+    rows = []
     for action in actions:
         if action.mnemonic == "DxQualityParse":
             argv = action.argv
+            if action_requests(action):
+                rows.append(action.mnemonic + " " + _flag(argv, "--shard") + " -> " + ",".join([f.basename for f in action.outputs.to_list()]))
             for (index, arg) in enumerate(argv):
                 if arg == "--capture":
                     group = argv[index - 2:index + 6]
                     parsed[config_free(_flag(group, "--capture"))] = (_flag(group, "--shard"), _flag(group, "--output").rsplit("/", 1)[-1])
-    rows = []
     for action in actions:
         if action.mnemonic.startswith("DxRealQuality"):
             outputs = action.outputs.to_list()
             splits = [parsed[config_free(f.path)] for f in outputs if config_free(f.path) in parsed]
             for (shard, result) in splits:
                 rows.append(action.mnemonic + " " + shard + " -> " + result)
-            if not splits:
-                rows.append(action.mnemonic + " " + _flag(action.argv, "--shard") + " -> " + ",".join([f.basename for f in outputs]))
     return sorted(rows)
 
 def _results(env):
@@ -167,9 +170,9 @@ def _rows_impl(rows, bundle):
         asserts.equals(env, _results_of(rows), _results(env))
         if bundle:
             actions = analysistest.target_under_test(env).actions
-            toolchains = len([a for a in actions if a.mnemonic.startswith("DxRealQuality") and a.argv[1] == "quality_exec"])
+            toolchains = len([a for a in actions if a.mnemonic.startswith("DxRealQuality")])
             for mnemonic in ["DxQualityPlan", "DxQualityParse"]:
-                asserts.equals(env, toolchains, len([a for a in actions if a.mnemonic == mnemonic]), "the bundle runs the split shards of each toolchain in one " + mnemonic)
+                asserts.equals(env, toolchains, len([a for a in actions if a.mnemonic == mnemonic and (mnemonic == "DxQualityPlan" or not action_requests(a))]), "the bundle runs the split shards of each toolchain in one " + mnemonic)
         return analysistest.end(env)
 
     return _impl
@@ -232,6 +235,128 @@ _GUARDED_MEMBERS = [_BEAM_MEMBER, _CC_MEMBER, _RUST_MEMBER, _ZIG_MEMBER]
 _GUARD = real_make_guard_aspect(_GUARDED_MEMBERS)
 _GUARDED_BUNDLE = real_make_bundle_aspect("lint", _GUARDED_MEMBERS, _GUARD)
 
+_JS_BUNDLE = real_make_bundle_aspect("format", [_BIOME_MEMBER, _JS_MEMBER, _CC_MEMBER])
+_SHELL_BUNDLE = real_make_bundle_aspect("format", [_SHELL_MEMBER])
+_CC_BUNDLE = real_make_bundle_aspect("format", [_CC_MEMBER])
+_CGO_BUNDLE = real_make_bundle_aspect("lint", [_CC_MEMBER, _GO_MEMBER, _TEXT_MEMBER])
+
+def _group_contents(target, group):
+    """Returns what the target's actions write to the files of one output group."""
+    listed = target[OutputGroupInfo][group].to_list()
+    return [action.content for action in target.actions if any([f in listed for f in action.outputs.to_list()])]
+
+def _unrecognized_impl(expected):
+    def check(env, target):
+        asserts.equals(env, expected, _group_contents(target, "dx_unrecognized"))
+
+    return check
+
+def _tool_sources(target, tool):
+    """Returns the sources of each stage that runs the tool on the target."""
+    plans = [request for action in target.actions if action.mnemonic == "DxQualityPlan" for request in action_requests(action)]
+    return [stage["sources"] for request in plans for stage in request.doc["stages"] if stage["tool"] == tool]
+
+def _biome_impl(source):
+    def check(env, target):
+        asserts.equals(env, [[source]], _tool_sources(target, "biome"))
+
+    return check
+
+_JS_LINT_BUNDLE = real_make_bundle_aspect("lint", [_BIOME_MEMBER, _JS_MEMBER])
+_plain_js_library_test = target_test(_biome_impl("javascript/tests/conformance/format_dirty.js"), extra_target_under_test_aspects = [_JS_BUNDLE])
+_plain_js_binary_test = target_test(_biome_impl("javascript/tests/conformance/lint_dirty.js"), extra_target_under_test_aspects = [_JS_LINT_BUNDLE])
+_plain_ts_project_test = target_test(_biome_impl("typescript/tests/conformance/format_dirty.ts"), extra_target_under_test_aspects = [_JS_BUNDLE])
+
+def _cgo_impl(env, target):
+    """Checks typos reads every source of a plain cgo target and the C files that get no clang-tidy are named."""
+    text = [f.basename for f in target[OutputGroupInfo].dx_results.to_list() if f.basename.endswith("-text.pb")]
+    asserts.equals(env, ["upstream_cgo-real-lint-text.pb"], text)
+    asserts.equals(env, [["go/tests/fixtures/cgo/add.c", "go/tests/fixtures/cgo/add.h", "go/tests/fixtures/cgo/cgo.go"]], _tool_sources(target, "typos"))
+    asserts.equals(
+        env,
+        ["clang_tidy on go/tests/fixtures/cgo/add.c go/tests/fixtures/cgo/add.h: skipped, the target has no C or C++ compile command\n"],
+        _group_contents(target, "dx_skips"),
+    )
+
+_cgo_test = target_test(_cgo_impl, extra_target_under_test_aspects = [_CGO_BUNDLE])
+
+_names_unrecognized_test = target_test(_unrecognized_impl(["attribute_shapes\tcore/quality/testdata/real_dirty.js\n"]), extra_target_under_test_aspects = [_JS_BUNDLE])
+_names_web_test = target_test(_unrecognized_impl(["attribute_shapes\tcore/quality/testdata/real_clean.graphql\nattribute_shapes\tcore/quality/testdata/real_clean.html\n"]), extra_target_under_test_aspects = [_JS_BUNDLE])
+_names_every_shape_test = target_test(
+    _unrecognized_impl(["".join(["attribute_shapes\tcore/quality/testdata/" + name + "\n" for name in ["real_clean.js", "real_clean.jsx", "real_clean.ts", "real_clean.tsx", "real_dirty.js"]])]),
+    extra_target_under_test_aspects = [_JS_BUNDLE],
+)
+_names_nothing_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_JS_BUNDLE])
+_names_no_dependency_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_SHELL_BUNDLE])
+_names_no_unselected_language_test = target_test(_unrecognized_impl([]), extra_target_under_test_aspects = [_CC_BUNDLE])
+
+_names_unrecognized_part_test = target_test(_unrecognized_impl(["js_library\tcore/quality/testdata/real_clean.c\n"]), extra_target_under_test_aspects = [_JS_BUNDLE])
+
+_CheckedInfo = provider(doc = "The targets behind a wrapper that a bundle checks.", fields = {"names": "depset of target names"})
+
+def _checked_probe_impl(target, ctx):
+    checked = OutputGroupInfo in target and len(getattr(target[OutputGroupInfo], "dx_results", depset()).to_list()) > 0
+    deps = [getattr(ctx.rule.attr, name, None) for name in _WRAPPED_ATTRS]
+    return [_CheckedInfo(names = depset(
+        [target.label.name] if checked else [],
+        transitive = [dep[_CheckedInfo].names for dep in deps if type(dep) == "Target" and _CheckedInfo in dep],
+    ))]
+
+_WRAPPED_ATTRS = ["ts_project", "upstream"]
+
+_checked_probe = aspect(
+    implementation = _checked_probe_impl,
+    attr_aspects = _WRAPPED_ATTRS,
+    doc = "Lists the targets that the JavaScript format bundle checks among a wrapper and the private targets behind it.",
+    requires = [_JS_BUNDLE],
+)
+
+def _checked_once_impl(env, target):
+    asserts.equals(env, [target.label.name], sorted(target[_CheckedInfo].names.to_list()))
+
+_checked_once_test = target_test(_checked_once_impl, extra_target_under_test_aspects = [_checked_probe])
+
+_JS_TYPECHECK_BUNDLE = real_make_bundle_aspect("typecheck", [_JS_MEMBER])
+
+def _unconfigured_impl(sources):
+    def _impl(env, target):
+        asserts.equals(env, [], [action.mnemonic for action in target.actions if action.mnemonic == "TscDiagnostics"])
+        asserts.equals(
+            env,
+            ["tsc on " + " ".join(sources) + ": skipped, give the target one tsconfig.json, in srcs or as a ts_config in deps, to type-check them\n"],
+            _group_contents(target, "dx_skips"),
+        )
+
+    return _impl
+
+_unconfigured_test = target_test(
+    _unconfigured_impl(["typescript/tests/fixtures/typecheck_config/src/alias.ts", "typescript/tests/fixtures/typecheck_config/src/lib/label.ts"]),
+    extra_target_under_test_aspects = [_JS_TYPECHECK_BUNDLE],
+)
+
+_several_configs_test = target_test(
+    _unconfigured_impl(["javascript/tests/fixtures/typecheck/PlainLabel.vue"]),
+    extra_target_under_test_aspects = [_JS_TYPECHECK_BUNDLE],
+)
+
+def _unrecognized_tests(name):
+    _names_unrecognized_part_test(name = name + "_part_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_part")
+    _names_unrecognized_test(name = name + "_named_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js")
+    _names_no_unselected_language_test(name = name + "_unselected_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_js")
+    _names_no_dependency_test(name = name + "_dependency_test", size = "small", target_under_test = "//core/quality/testdata:fixture_packaged_script")
+    _names_every_shape_test(name = name + "_shapes_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_shapes")
+    _names_web_test(name = name + "_web_test", size = "small", target_under_test = "//core/quality/testdata:fixture_unrecognized_web")
+    silent = {
+        "blocked": "//core/quality/testdata:fixture_unrecognized_js_blocked",
+        "data": "//core/quality/testdata:fixture_unrecognized_js_data",
+        "owned": "//core/quality/testdata:fixture_real_mixed",
+        "recognized": "//core/quality/testdata:fixture_upstream_cc",
+        "wrapped": "//core/quality/testdata:fixture_unrecognized_js_upstream",
+    }
+    for case, target in silent.items():
+        _names_nothing_test(name = name + "_" + case + "_test", size = "small", target_under_test = target)
+    return [name + "_" + case + "_test" for case in ["dependency", "named", "part", "shapes", "unselected", "web"] + silent.keys()]
+
 def _guard_fails_impl(ctx):
     env = analysistest.begin(ctx)
     for part in ["rule kind " + ctx.attr.problem, "carriers in core/quality/core_aspects.json"]:
@@ -292,4 +417,17 @@ def bundle_analysis_tests(name):
     _classified_test(name = name + "_classifies_admitted", size = "small", target_under_test = target)
     _unclassified_test(name = name + "_skips_inert", size = "small", target_under_test = "//core/quality/testdata:plain")
     guard_tests = _guard_tests(name + "_guard")
-    native.test_suite(name = name, tests = guard_tests + [name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])
+    _cgo_test(name = name + "_plain_cgo", size = "small", target_under_test = "//go/tests/fixtures/cgo:upstream_cgo")
+    _plain_js_library_test(name = name + "_plain_js_library", size = "small", target_under_test = "//javascript/tests/conformance:upstream_format_dirty")
+    _plain_js_binary_test(name = name + "_plain_js_binary", size = "small", target_under_test = "//javascript/tests/conformance:upstream_lint_dirty")
+    _plain_ts_project_test(name = name + "_plain_ts_project", size = "small", target_under_test = "//typescript/tests/conformance:upstream_format_dirty")
+    once = []
+    for subject in ["app_main", "app_test"]:
+        once.append(name + "_checks_" + subject + "_once")
+        _checked_once_test(name = once[-1], size = "small", target_under_test = "//core/quality/testdata/eslint_typed_owned/app:" + subject)
+    _unconfigured_test(name = name + "_unconfigured_ts", size = "small", target_under_test = "//typescript/tests/fixtures/typecheck_config:unconfigured")
+    several = []
+    for subject in ["several_configs", "several_configs_plain"]:
+        several.append(name + "_" + subject)
+        _several_configs_test(name = several[-1], size = "small", target_under_test = "//javascript/tests/fixtures/typecheck:" + subject)
+    native.test_suite(name = name, tests = guard_tests + once + several + _unrecognized_tests(name + "_unrecognized") + [name + "_unconfigured_ts", name + "_plain_cgo", name + "_plain_js_library", name + "_plain_js_binary", name + "_plain_ts_project", name + "_separate_format", name + "_bundle_format", name + "_separate_lint", name + "_bundle_lint", name + "_one_producer_zig", name + "_one_producer_mixed", name + "_classifies_admitted", name + "_skips_inert"])

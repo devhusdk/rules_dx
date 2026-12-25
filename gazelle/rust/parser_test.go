@@ -86,7 +86,7 @@ macro_rules! gen {
 func TestParseUseGroupsAndAliases(t *testing.T) {
 	facts := mustParse(t, "src/lib.rs", `
 use std::{collections::HashMap, fmt::{self, Display}};
-use serde::Serialize as Ser;
+use serde::Serialize as Serial;
 use crate::inner::*;
 use super::sibling::Item;
 `)
@@ -601,11 +601,11 @@ fn declaration();
 		}
 	}
 	for _, source := range []string{"#[cfg(feature = \"test\")] mod a;", "#[cfg(unix)] mod a;", "#[derive(Debug)] struct S;"} {
-		if facts := mustParse(t, "attr.rs", source); facts.HasCfgTest {
+		if attrFacts := mustParse(t, "attr.rs", source); attrFacts.HasCfgTest {
 			t.Errorf("source %q marked cfg(test)", source)
 		}
 	}
-	if facts := mustParse(t, "attr.rs", "#[ cfg ( test ) ] mod a;"); !facts.HasCfgTest {
+	if attrFacts := mustParse(t, "attr.rs", "#[ cfg ( test ) ] mod a;"); !attrFacts.HasCfgTest {
 		t.Error("spaced cfg(test) not recognized")
 	}
 }
@@ -806,7 +806,9 @@ const S: &str = "é\n";
 
 func TestParseTruncatedInputsDoNotPanic(t *testing.T) {
 	for i := 0; i <= len(truncationSample); i++ {
-		_, _ = ParseFacts("trunc.rs", []byte(truncationSample[:i]))
+		if _, err := ParseFacts("trunc.rs", []byte(truncationSample[:i])); err != nil {
+			t.Logf("first %d bytes: %v", i, err)
+		}
 	}
 }
 
@@ -822,7 +824,9 @@ func FuzzParseFacts(f *testing.F) {
 		f.Add([]byte(seed))
 	}
 	f.Fuzz(func(t *testing.T, src []byte) {
-		_, _ = ParseFacts("fuzz.rs", src)
+		if _, err := ParseFacts("fuzz.rs", src); err != nil {
+			t.Log(err)
+		}
 	})
 }
 

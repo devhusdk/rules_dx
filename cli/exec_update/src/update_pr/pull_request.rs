@@ -38,7 +38,46 @@ use std::path::Path;
 
 pub(super) type Git<'input> = dyn Fn(&[&str]) -> Result<String, DxError> + 'input;
 
-pub(super) type Failed = Vec<(Candidate, DxError)>;
+pub(super) struct Progress<'run> {
+    pub(super) base_check: BaseCheck,
+    pub(super) failed: Vec<Candidate>,
+    pub(super) outcomes: Vec<Outcome>,
+    pub(super) report: &'run dyn Fn(&Outcome),
+}
+
+impl<'run> Progress<'run> {
+    pub(super) fn new(report: &'run dyn Fn(&Outcome)) -> Self {
+        Self {
+            base_check: BaseCheck::default(),
+            failed: Vec::new(),
+            outcomes: Vec::new(),
+            report,
+        }
+    }
+
+    fn start(&mut self, branch: &str) {
+        self.failed.clear();
+        (self.report)(&Outcome {
+            branch: branch.to_owned(),
+            result: Ok("started".to_owned()),
+        });
+    }
+
+    fn end(&mut self, branch: &str, result: Result<String, DxError>) {
+        let outcome = Outcome {
+            branch: branch.to_owned(),
+            result,
+        };
+        (self.report)(&outcome);
+        self.outcomes.push(outcome);
+    }
+
+    fn fail(&mut self, branch: &str, candidate: &Candidate, what: &str, error: &DxError) {
+        let reason = format!("{} {what}: {}", change(candidate), error.message());
+        self.failed.push(candidate.clone());
+        self.end(branch, Err(DxError::new(error.kind(), reason)));
+    }
+}
 
 #[derive(Default)]
 pub(super) enum BaseCheck {
@@ -75,6 +114,8 @@ enum Unfinished {
 
 const BASE_FAILS: &str = "the check fails without the updates";
 
+const HEAD: &str = "HEAD";
+
 const NO_UPDATES_LEFT: &str = "dx update: no updates left for this group.";
 
 pub(super) fn enable_auto_merge(forge: &dyn Forge, number: u64) -> String {
@@ -90,7 +131,12 @@ fn disable_auto_merge(forge: &dyn Forge, number: u64) {
     }
 }
 
-fn auto_merge_when_checked(forge: &dyn Forge, number: u64, base: &str, opened: bool) -> String {
+pub(super) fn auto_merge_when_checked(
+    forge: &dyn Forge,
+    number: u64,
+    base: &str,
+    opened: bool,
+) -> String {
     let reason = match forge.requires_check(base) {
         Ok(true) => return enable_auto_merge(forge, number),
         Ok(false) => format!("{base} requires no check, so the update could merge untested"),
@@ -100,6 +146,29 @@ fn auto_merge_when_checked(forge: &dyn Forge, number: u64, base: &str, opened: b
         disable_auto_merge(forge, number);
     }
     format!("; auto-merge left off: {reason}")
+}
+
+fn clean_head(git: &Git<'_>) -> Result<(String, String), DxError> {
+    let status = git(&["status", "--porcelain=v2", "--branch", "--no-ahead-behind"])?;
+    if status.lines().any(|line| !line.starts_with("# ")) {
+        return Err(DxError::failure(
+            "the working tree has changes; commit or stash them first",
+        ));
+    }
+    let header = |name: &str| {
+        status
+            .lines()
+            .find_map(|line| line.strip_prefix(name))
+            .map(|value| value.trim().to_owned())
+            .ok_or_else(|| DxError::failure(format!("git status has no \"{name}\" line: {status}")))
+    };
+    let base = header("# branch.head ")?;
+    if base == "(detached)" {
+        return Err(DxError::failure(
+            "HEAD is detached; check out a branch first",
+        ));
+    }
+    Ok((header("# branch.oid ")?, base))
 }
 
 pub(super) fn publish(
@@ -112,20 +181,7 @@ pub(super) fn publish(
     step: &mut Step<'_>,
 ) -> Result<Vec<Outcome>, DxError> {
     let git = |args: &[&str]| program(&tools.git, root, args);
-    if !git(&["status", "--porcelain"])?.trim().is_empty() {
-        return Err(DxError::failure(
-            "the working tree has changes; commit or stash them first",
-        ));
-    }
-    let base = git(&["rev-parse", "--abbrev-ref", "HEAD"])?
-        .trim()
-        .to_owned();
-    if base == "HEAD" {
-        return Err(DxError::failure(
-            "HEAD is detached; check out a branch first",
-        ));
-    }
-    let sha = git(&["rev-parse", "HEAD"])?.trim().to_owned();
+    let (sha, base) = clean_head(&git)?;
     let open = open_update_prs(tools, &base)?;
     let heads: Vec<String> = open.iter().map(|pr| pr.head.clone()).collect();
     let plans_next = leave_out(plans, &heads);
@@ -133,24 +189,25 @@ pub(super) fn publish(
         scope.covers(&pr.head) && !plans_next.iter().any(|group| group.branch == pr.head)
     });
     let closed = close_stale(tools, rules, stale);
-    let last_update = last_updates(&git)?;
     let mut open_count = kept.len();
-    let mut outcomes = Vec::new();
-    let mut base_check = BaseCheck::default();
-    for group in &longest_waiting_first(plans_next, &last_update, rules.day) {
+    let mut progress = Progress::new(rules.report);
+    let ordered = if plans_next.len() > 1 {
+        longest_waiting_first(plans_next, &last_updates(&git)?, rules.day)
+    } else {
+        plans_next
+    };
+    let mut left_base = false;
+    for group in &ordered {
         let existing = kept.iter().find(|pr| pr.head == group.branch);
         if existing.is_none() && open_count >= rules.max_prs {
-            outcomes.push(Outcome {
-                branch: group.branch.clone(),
-                result: Ok(format!("skipped: --max-prs={} reached", rules.max_prs)),
-            });
+            progress.end(
+                &group.branch,
+                Ok(format!("skipped: --max-prs={} reached", rules.max_prs)),
+            );
             continue;
         }
-        if matches!(base_check, BaseCheck::Fails) && !mends_the_base(group, rules) {
-            outcomes.push(Outcome {
-                branch: group.branch.clone(),
-                result: Err(DxError::failure(BASE_FAILS)),
-            });
+        if matches!(progress.base_check, BaseCheck::Fails) && !mends_the_base(group, rules) {
+            progress.end(&group.branch, Err(DxError::failure(BASE_FAILS)));
             continue;
         }
         let ctx = Target {
@@ -160,41 +217,30 @@ pub(super) fn publish(
             rules,
             locks,
         };
-        let mut failed = Failed::new();
-        let result = publish_one(
-            root,
-            tools,
-            group,
-            &ctx,
-            step,
-            (&mut base_check, &mut failed),
-        );
+        left_base = true;
+        progress.start(&group.branch);
+        let result = publish_one(root, tools, group, &ctx, step, &mut progress);
         if existing.is_none()
-            && result
-                .as_ref()
-                .is_ok_and(|text| text.starts_with("opened") || text.starts_with("exported"))
+            && matches!(result, Ok(Some(ref text)) if text.starts_with("opened") || text.starts_with("exported"))
         {
             open_count += 1;
         }
-        if result.is_err() {
+        if !matches!(result, Ok(Some(_))) {
             for args in [&["reset", "--hard", &sha][..], &["clean", "-fd"][..]] {
                 if let Err(error) = git(args) {
                     tracing::warn!(%error, ?args, "cannot reset the worktree after a failed group");
                 }
             }
         }
-        outcomes.push(Outcome {
-            branch: group.branch.clone(),
-            result,
-        });
-        outcomes.extend(failed.into_iter().map(|(_, error)| Outcome {
-            branch: group.branch.clone(),
-            result: Err(error),
-        }));
+        if let Some(told) = result.transpose() {
+            progress.end(&group.branch, told);
+        }
     }
-    let _unused1 = git(&["checkout", &base])?;
-    outcomes.extend(closed);
-    Ok(outcomes)
+    if left_base {
+        let _unused1 = git(&["checkout", &base])?;
+    }
+    progress.outcomes.extend(closed);
+    Ok(progress.outcomes)
 }
 
 fn close_stale(tools: &Tools, rules: &Rules<'_>, stale: Vec<OpenPr>) -> Vec<Outcome> {
@@ -208,10 +254,12 @@ fn close_stale(tools: &Tools, rules: &Rules<'_>, stale: Vec<OpenPr>) -> Vec<Outc
                     .close(number, &head, NO_UPDATES_LEFT)
                     .map(|()| format!("closed #{number}")),
             };
-            Outcome {
+            let outcome = Outcome {
                 branch: head,
                 result,
-            }
+            };
+            (rules.report)(&outcome);
+            outcome
         })
         .collect()
 }
@@ -268,13 +316,20 @@ fn shows(pr: &OpenPr, title: &str, text: &str) -> bool {
 fn apply_each(
     root: &Path,
     git: &Git<'_>,
-    planned: &[Item],
+    (branch, planned, before): (&str, &[Item], &str),
     patches: &PatchDrops,
     step: &mut Step<'_>,
-    failed: &mut Failed,
+    progress: &mut Progress<'_>,
 ) -> Result<Vec<Item>, DxError> {
     let mut items: Vec<Item> = Vec::new();
+    let mut index_is_head = before == HEAD;
+    let mut staged = true;
     for item in planned {
+        if !staged {
+            let _staged = git(&["add", "-A"])?;
+            staged = true;
+            index_is_head = false;
+        }
         let ch = &item.candidate;
         let applied = patches.drop_fixed(root, ch).and_then(|()| {
             step(&[
@@ -285,22 +340,18 @@ fn apply_each(
             ])
         });
         if let Err(error) = applied {
-            failed.push(failure(item, "was not applied", &error));
+            progress.fail(branch, ch, "was not applied", &error);
             let _restored = git(&["checkout", "--", "."])?;
             let _cleaned = git(&["clean", "-fd"])?;
         } else {
-            let _staged = git(&["add", "-A"])?;
+            staged = false;
             items.push(item.clone());
         }
     }
-    let _unstaged = git(&["reset", "--quiet"])?;
+    if !items.is_empty() && !index_is_head {
+        let _unstaged = git(&["reset", "--quiet"])?;
+    }
     Ok(items)
-}
-
-fn failure(item: &Item, what: &str, error: &DxError) -> (Candidate, DxError) {
-    let candidate = item.candidate.clone();
-    let reason = format!("{} {what}: {}", change(&candidate), error.message());
-    (candidate, DxError::new(error.kind(), reason))
 }
 
 pub(super) fn apply_updates(
@@ -309,15 +360,28 @@ pub(super) fn apply_updates(
     group: &GroupPlan,
     patches: &PatchDrops,
     step: &mut Step<'_>,
-    (base_check, failed): (&mut BaseCheck, &mut Failed),
+    progress: &mut Progress<'_>,
 ) -> Result<GroupPlan, DxError> {
     let mut kept: Vec<Item> = Vec::new();
     let mut parts = vec![group.items.clone()];
+    let mut restored = Some(HEAD.to_owned());
     while let Some(part) = parts.pop() {
-        let _staged = git(&["add", "-A"])?;
-        let before = git(&["write-tree"])?;
-        let applied = apply_each(root, git, &part, patches, step, failed)?;
+        let before = if let Some(tree) = restored.take() {
+            tree
+        } else {
+            let _staged = git(&["add", "-A"])?;
+            git(&["write-tree"])?.trim().to_owned()
+        };
+        let applied = apply_each(
+            root,
+            git,
+            (&group.branch, &part, &before),
+            patches,
+            step,
+            progress,
+        )?;
         if applied.is_empty() {
+            restored = Some(before);
             continue;
         }
         let Err(unfinished) = finish(root, &applied, step) else {
@@ -325,26 +389,21 @@ pub(super) fn apply_updates(
             continue;
         };
         let _changed = git(&["add", "-A"])?;
-        let _restored = git(&["read-tree", "--reset", "-u", before.trim()])?;
+        let _restored = git(&["read-tree", "--reset", "-u", &before])?;
+        restored = Some(before);
         let (what, error) = match unfinished {
             Unfinished::Check(error) => {
-                base_check.require(step)?;
+                progress.base_check.require(step)?;
                 ("failed the check", error)
             }
             Unfinished::Refresh(error) => ("was not applied", error),
         };
         if let [ref item] = *applied.as_slice() {
-            failed.push(failure(item, what, &error));
+            progress.fail(&group.branch, &item.candidate, what, &error);
             continue;
         }
         let (first, second) = applied.split_at(applied.len() / 2);
         parts.extend([second.to_vec(), first.to_vec()]);
-    }
-    let _unstaged = git(&["reset", "--quiet"])?;
-    if kept.is_empty()
-        && let Some((_, error)) = failed.pop()
-    {
-        return Err(error);
     }
     Ok(GroupPlan {
         items: kept,
@@ -401,29 +460,25 @@ fn commit_all(git: &Git<'_>, group: &GroupPlan) -> Result<(), DxError> {
     Ok(())
 }
 
-fn refresh_tracking(git: &Git<'_>, branch: &str) {
-    let tracking = format!("refs/remotes/origin/{branch}");
-    let fetched = git(&[
-        "fetch",
-        "origin",
-        &format!("+refs/heads/{branch}:{tracking}"),
-    ]);
-    if fetched.is_err()
-        && let Err(error) = git(&["update-ref", "-d", &tracking])
-    {
-        tracing::info!(%error, %tracking, "cannot delete the stale tracking ref");
-    }
+fn refresh_tracking(git: &Git<'_>, branch: &str) -> Result<(), DxError> {
+    // Why: Git fails when a named branch is gone from the remote, but not when a pattern matches nothing.
+    let refspec = format!("+refs/heads/{branch}*:refs/remotes/origin/{branch}*");
+    let _fetched = git(&["fetch", "--prune", "origin", &refspec])?;
+    Ok(())
 }
 
 fn remote_unchanged(git: &Git<'_>, branch: &str, sha: &str) -> bool {
     let remote = format!("origin/{branch}");
-    let same_tree = git(&["rev-parse", &format!("{remote}^{{tree}}")])
-        .ok()
-        .zip(git(&["rev-parse", "HEAD^{tree}"]).ok())
-        .is_some_and(|(left_value, right_value)| left_value == right_value);
-    let same_parent =
-        git(&["rev-parse", &format!("{remote}^")]).is_ok_and(|path_value| path_value.trim() == sha);
-    same_tree && same_parent
+    git(&[
+        "rev-parse",
+        &format!("{remote}^{{tree}}"),
+        "HEAD^{tree}",
+        &format!("{remote}^"),
+    ])
+    .is_ok_and(|found| {
+        let found: Vec<&str> = found.lines().map(str::trim).collect();
+        matches!(*found.as_slice(), [theirs, ours, parent] if theirs == ours && parent == sha)
+    })
 }
 
 fn publish_one(
@@ -432,8 +487,8 @@ fn publish_one(
     planned: &GroupPlan,
     target: &Target<'_>,
     step: &mut Step<'_>,
-    (base_check, failed): (&mut BaseCheck, &mut Failed),
-) -> Result<String, DxError> {
+    progress: &mut Progress<'_>,
+) -> Result<Option<String>, DxError> {
     let Target {
         base,
         sha,
@@ -444,38 +499,33 @@ fn publish_one(
     let git = |args: &[&str]| program(&tools.git, root, args);
     let branch = planned.branch.as_str();
     let _unused3 = git(&["checkout", "-B", branch, sha])?;
-    let group = apply_updates(
-        root,
-        &git,
-        planned,
-        &rules.patches,
-        step,
-        (base_check, &mut *failed),
-    )?;
-    if git(&["status", "--porcelain"])?.trim().is_empty() {
-        return Ok("nothing to change".to_owned());
+    let group = apply_updates(root, &git, planned, &rules.patches, step, progress)?;
+    if group.items.is_empty() {
+        return Ok(None);
     }
     let _unused4 = git(&["add", "-A"])?;
+    let numstat = git(&["diff", "--cached", "--numstat", sha])?;
+    if numstat.trim().is_empty() {
+        return Ok(Some("nothing to change".to_owned()));
+    }
     commit_all(&git, &group)?;
-    let numstat = git(&["diff", "--numstat", sha, "HEAD"])?;
-    let skipped = failed.iter().map(|(candidate, _)| candidate);
     let mut text = body(&group, &lock_numstat(&numstat, locks));
     let before = |path: &str| git(&["show", &format!("{sha}:{path}")]);
     text.push_str(&changed_sources(&group, root, &before)?);
     text.push_str(&digest_sources(&group, root, rules.fetch)?);
-    text.push_str(&left_out(skipped));
+    text.push_str(&left_out(progress.failed.iter()));
     if let Some(ref dir) = rules.export {
         let record = serde_json::json!({
             "body": text,
             "merge": automerge(rules.automerge, &group),
             "title": group.title,
         });
-        return export::update(dir, &git, (branch, sha), &record);
+        return export::update(dir, &git, (branch, sha), &record).map(Some);
     }
-    refresh_tracking(&git, branch);
+    refresh_tracking(&git, branch)?;
     let unchanged = existing.is_some() && remote_unchanged(&git, branch, sha);
     if !unchanged && !push(tools, root, branch)? {
-        return Ok(WORKFLOW_SKIP.to_owned());
+        return Ok(Some(WORKFLOW_SKIP.to_owned()));
     }
     let forge = tools.forge.as_ref();
     let (number, done) = if let Some(pr) = existing {
@@ -504,10 +554,10 @@ fn publish_one(
     };
     if automerge(rules.automerge, &group) {
         let note = auto_merge_when_checked(forge, number, base, existing.is_none());
-        return Ok(format!("{done}{note}"));
+        return Ok(Some(format!("{done}{note}")));
     }
     if existing.is_some() && !unchanged {
         disable_auto_merge(forge, number);
     }
-    Ok(done)
+    Ok(Some(done))
 }

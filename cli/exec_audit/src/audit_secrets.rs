@@ -1,12 +1,14 @@
+use dx_adopt::SourceTree;
+use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_audit::backend;
 use dx_audit::backend::BackendPlan;
 use dx_audit::secrets;
 use dx_audit::secrets::CONFIG_FILE_NAME;
 use dx_audit::secrets::SecretFinding;
-use dx_config::conventions;
 use dx_error::{DxError, Location};
 use dx_output::DiagnosticEvent;
 use dx_output::Severity;
+use dx_path::pattern::recursive_dir;
 use dx_plan::resolve::QueryRunner;
 use dx_plan::resolve::exclude;
 use dx_process_core::capture;
@@ -46,7 +48,7 @@ fn gitleaks_path(
 pub fn excluded_dirs(excludes: &[String]) -> Vec<String> {
     excludes
         .iter()
-        .filter_map(|pattern| conventions::recursive_dir(pattern))
+        .filter_map(|pattern| recursive_dir(pattern))
         .map(|dir| format!("{dir}/"))
         .collect()
 }
@@ -69,23 +71,15 @@ fn scoped_secrets_config(
 ) -> Result<String, DxError> {
     use dx_audit::secrets::{ignored_path_patterns, scoped_config};
     let mut ignored = ignored_paths(query_runner, workspace);
-    let excludes = exclude::load(workspace).map_err(|error| {
+    let excludes = exclude::load(&SourceTree::changing(workspace)).map_err(|error| {
         DxError::failure(error.to_string()).with_location(error.location().cloned())
     })?;
     ignored.extend(excluded_dirs(&excludes));
     let patterns = ignored_path_patterns(&ignored);
     let in_config = |error: DxError| error.with_location(Some(Location::new(CONFIG_FILE_NAME)));
-    let user_path = workspace.join(CONFIG_FILE_NAME);
-    let user = if user_path.is_file() {
-        Some(fs::read_to_string(&user_path).map_err(|error| {
-            in_config(DxError::from_io(
-                format!("cannot read {CONFIG_FILE_NAME}: {error}"),
-                &error,
-            ))
-        })?)
-    } else {
-        None
-    };
+    let user = read_to_string_if_exists(&workspace.join(CONFIG_FILE_NAME))
+        .map_err(io::Error::from)
+        .map_err(|error| in_config(DxError::from_io(error.to_string(), &error)))?;
     let text = scoped_config(user.as_deref(), &patterns).map_err(in_config)?;
     let path = temp_dir.join(format!("audit-gitleaks-{pid}-{nonce}.toml"));
     dx_atomic_fs::write_scratch(&path, text.as_bytes()).map_err(|error| {

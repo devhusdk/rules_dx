@@ -1,6 +1,7 @@
-use crate::ecosystem::python;
+use crate::ecosystem::{python, ruby};
 use dx_ecosystems::Language;
 use dx_semver::Version;
+use dx_version_order::{ComposerConstraint, CpanVersion};
 
 const PRERELEASE_MARKERS: [&str; 9] = [
     "alpha",
@@ -14,10 +15,10 @@ const PRERELEASE_MARKERS: [&str; 9] = [
     "milestone",
 ];
 
-fn dart_range(spec: &str) -> String {
+pub(crate) fn comma_bounds(spec: &str) -> String {
     let mut out = String::new();
     for word in spec.split_whitespace() {
-        let bound = word.starts_with(['<', '>', '=']);
+        let bound = word.starts_with(['<', '>', '=', '~']);
         if !out.is_empty() && bound {
             out.push_str(", ");
         } else if !out.is_empty() {
@@ -52,9 +53,15 @@ pub fn satisfies_for(eco: Language, spec: &str, locked: &str) -> bool {
     {
         return matched;
     }
+    match eco {
+        Language::Php => return satisfies_php(spec, locked),
+        Language::Perl => return satisfies_perl(spec, locked),
+        Language::Ruby => return ruby::satisfies_ruby(spec, locked),
+        _ => {}
+    }
     if eco.uses_semver_grammar() {
         let spec = if eco == Language::Dart {
-            dart_range(spec)
+            comma_bounds(spec)
         } else {
             spec.to_owned()
         };
@@ -67,6 +74,11 @@ pub fn satisfies_for(eco: Language, spec: &str, locked: &str) -> bool {
 
 pub(crate) fn satisfies_non_semver(spec: &str, locked: &str) -> bool {
     let mut text = normalize(spec);
+    if text.contains(',') {
+        return text
+            .split(',')
+            .all(|bound| satisfies_non_semver(bound, locked));
+    }
     let locked_norm = strip_v_prefix(locked.trim());
     let mut exact = false;
     if let Some(rest) = text.strip_prefix("==") {
@@ -84,7 +96,7 @@ pub(crate) fn satisfies_non_semver(spec: &str, locked: &str) -> bool {
             .unwrap_or(rest == locked_norm);
     } else if text.starts_with(['<', '>', '!']) {
         return version_of(&locked_norm)
-            .and_then(|parsed| satisfies_range(&text, &parsed))
+            .and_then(|parsed| satisfies_range(&text, &parsed, version_of))
             .unwrap_or(text == locked_norm);
     }
     if text == "*" || text.is_empty() {
@@ -106,18 +118,38 @@ pub(crate) fn satisfies_non_semver(spec: &str, locked: &str) -> bool {
     smajor == lmajor
 }
 
-fn satisfies_range(spec: &str, locked: &Version) -> Option<bool> {
+fn satisfies_perl(spec: &str, locked: &str) -> bool {
+    let version = if locked == "undef" { "0" } else { locked };
+    spec == "*"
+        || CpanVersion::parse(version)
+            .and_then(|parsed| satisfies_range(spec, &parsed, CpanVersion::parse))
+            .unwrap_or(false)
+}
+
+fn satisfies_php(spec: &str, locked: &str) -> bool {
+    ComposerConstraint::parse(spec)
+        .ok()
+        .and_then(|constraint| constraint.allows_locked(locked))
+        .unwrap_or(spec == locked)
+}
+
+fn satisfies_range<V: PartialOrd>(
+    spec: &str,
+    locked: &V,
+    read: impl Fn(&str) -> Option<V>,
+) -> Option<bool> {
     for part in spec.split(',') {
         let part = part.trim();
-        let (op, rest) = ["<=", ">=", "!=", "<", ">"]
+        let (op, rest) = ["<=", ">=", "!=", "==", "<", ">"]
             .iter()
             .find_map(|op| part.strip_prefix(op).map(|rest| (*op, rest)))?;
-        let want = version_of(rest.trim())?;
+        let want = read(rest.trim())?;
         let holds = match op {
             ">=" => *locked >= want,
             "<=" => *locked <= want,
             ">" => *locked > want,
             "!=" => *locked != want,
+            "==" => *locked == want,
             _ => *locked < want,
         };
         if !holds {

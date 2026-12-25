@@ -28,7 +28,7 @@ const DATA_DIR: &str = "core/pins";
 
 const QUALITY_DATA_FILE: &str = "core/quality_pins_data.bzl";
 
-pub const GENERATED_TARGET: &str = "//core/modules:update_generated";
+pub const GENERATED_TARGET: &str = "//core/modules:update_all";
 
 pub const QUALITY_FILE: &str = "core/quality/artifacts/pins.json";
 

@@ -1,6 +1,5 @@
 use crate::locks::{
     is_npm_git_reference, npm_licenses, parse_package_lock, parse_pnpm_lock, parse_yarn_lock,
-    split_pnpm_key,
 };
 use crate::vuln;
 use crate::vuln::LockedPackage;
@@ -24,7 +23,8 @@ fn pnpm_git_resolution_forms_are_never_assessed_as_registry_packages() {
     assert_eq!(packages.len(), 1);
     assert_eq!(packages[0].name, "registry");
     for bad in ["42: {}", "'demo@': {}", "'': {}"] {
-        let text = format!("packages:\n  {bad}\n  'registry@1.0.0': {{}}\n");
+        let text =
+            format!("lockfileVersion: '9.0'\npackages:\n  {bad}\n  'registry@1.0.0': {{}}\n");
         drop(parse_pnpm_lock(&text).expect_err(bad));
     }
 }
@@ -70,6 +70,15 @@ fn pnpm_unsupported_lockfile_versions_name_the_supported_one() {
         let error = parse_pnpm_lock(&text).expect_err(header);
         assert!(error.message().contains("lockfileVersion 9.0"), "{error}");
     }
+}
+
+#[test]
+fn pnpm_git_dependency_over_ssh_keeps_its_name() {
+    let text = "lockfileVersion: '9.0'\npackages:\n  dep@git+ssh://git@github.com/o/r.git#abc:\n    resolution: {type: git, repo: 'ssh://git@github.com/o/r.git', commit: abc}\n    version: 1.0.0\n";
+    assert_eq!(
+        pnpm_pairs(text),
+        [pair("dep", "git+ssh://git@github.com/o/r.git#abc")]
+    );
 }
 
 #[test]
@@ -130,8 +139,8 @@ fn pnpm_documents_reject_scalars_and_nonmapping_packages() {
     for invalid in [
         "42\n",
         "[one, two]\n",
-        "packages: [one, two]\n",
-        "packages: [\n",
+        "lockfileVersion: '9.0'\npackages: [one, two]\n",
+        "lockfileVersion: '9.0'\npackages: [\n",
     ] {
         drop(parse_pnpm_lock(invalid).expect_err(invalid));
     }
@@ -399,26 +408,6 @@ fn npm_private_packages_are_incomplete_never_clean() {
     assert_eq!(unassessed.len(), 1);
     assert_eq!(unassessed[0].package, "@internal/pkg");
     assert_eq!(unassessed[0].reason, vuln::REASON_PRIVATE);
-}
-
-#[test]
-fn regex_pnpm_scoped_peer_and_dash_boundaries() {
-    assert_eq!(
-        split_pnpm_key("@babel/core@7.29.7(@babel/types@7.0.0)"),
-        Some(("@babel/core".to_owned(), "7.29.7".to_owned()))
-    );
-    assert_eq!(
-        split_pnpm_key("my-jest@30.2.0"),
-        Some(("my-jest".to_owned(), "30.2.0".to_owned()))
-    );
-    assert_eq!(
-        split_pnpm_key("jest@30.2.0"),
-        Some(("jest".to_owned(), "30.2.0".to_owned()))
-    );
-    assert_eq!(
-        split_pnpm_key("some-pkg@link:../some-pkg"),
-        Some(("some-pkg".to_owned(), "link:../some-pkg".to_owned()))
-    );
 }
 
 #[test]

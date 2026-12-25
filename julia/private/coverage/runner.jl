@@ -1,4 +1,4 @@
-using CoverageTools
+using CoverageTools: CoverageTools, FileCoverage, LCOV, process_file
 
 function read_config(path)
     config = Dict("workspace" => "", "upstream" => "", "source" => String[])
@@ -50,7 +50,7 @@ function source_copies(key)
     file === nothing || push!(copies, file)
     tmp = get(ENV, "TEST_TMPDIR", "")
     if isdir(tmp)
-        suffix = "/" * key
+        suffix = "/$key"
         for (root, _, files) in walkdir(tmp)
             for name in files
                 path = joinpath(root, name)
@@ -64,8 +64,8 @@ end
 function lcov_records(workspace, sources)
     records = FileCoverage[]
     for source in sources
-        copies = source_copies(workspace * "/" * source)
-        isempty(copies) && continue
+        copies = source_copies("$workspace/$source")
+        isempty(copies) && error("instrumented source not in runfiles: $source")
         found = [process_file(file) for file in copies]
         counts = reduce(CoverageTools.merge_coverage_counts, [record.coverage for record in found])
         any(count -> count !== nothing && count > 0, counts) ||
@@ -82,11 +82,9 @@ function main()
     config = read_config(config_path)
     upstream = rlocation(config["upstream"])
     upstream === nothing && error("not in runfiles: $(config["upstream"])")
-    env = copy(ENV)
-    env["RULES_JULIA_COMPILED_MODULES"] = "no"
-    process = run(ignorestatus(Cmd(`$upstream $ARGS`; env = env)))
+    process = run(ignorestatus(`$upstream $ARGS`))
     records = lcov_records(config["workspace"], config["source"])
-    LCOV.writefile(ENV["COVERAGE_OUTPUT_FILE"], records)
+    LCOV.writefile(joinpath(ENV["COVERAGE_DIR"], "julia.dat"), records)
     exit(process.exitcode)
 end
 

@@ -1,7 +1,8 @@
 load("@dx_crates//dx_os_sys:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//cli:rust.bzl", "rust_library")
 load("//core:platform_key.bzl", "except_on", "on_windows")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:crate_tests.bzl", "rust_test_srcs_split_tests")
 load("//tools/testing:host_build_test.bzl", "host_build_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -18,6 +19,7 @@ rust_library(
         "src/fd.rs",
         "src/host.rs",
         "src/job.rs",
+        "src/keyboard.rs",
         "src/lib.rs",
         "src/macos.rs",
         "src/nt.rs",
@@ -48,6 +50,8 @@ rust_test(
         "src/host_tests.rs",
         "src/job.rs",
         "src/job_tests.rs",
+        "src/keyboard.rs",
+        "src/keyboard_tests.rs",
         "src/lib.rs",
         "src/lib_tests.rs",
         "src/macos.rs",

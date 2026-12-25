@@ -66,6 +66,19 @@ func appEntries(args language.GenerateArgs, parsed parseCache, rep common.Report
 	return nil, ""
 }
 
+func appMainFiles(args language.GenerateArgs, parsed parseCache, rep common.Reporter) map[string]bool {
+	mains := make(map[string]bool)
+	for _, file := range args.RegularFiles {
+		if !IsEntryFile(file) {
+			continue
+		}
+		content, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, file)
+		imports := parsed.get(content).Imports
+		mains[file] = ok && (slices.Contains(imports, "UIKit") || slices.Contains(imports, "AppKit"))
+	}
+	return mains
+}
+
 func BundleID(library string) string {
 	return "com.example." + strings.ReplaceAll(library, "_", "-")
 }

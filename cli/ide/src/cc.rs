@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use cc_context::{AqueryGraph, Entry, read_identities, without_layering_check};
 
-use crate::{Ctx, Plugin, link};
+use crate::{Ctx, Needs, Plugin, link};
 use std::fs;
 use std::path::Path;
 
@@ -13,7 +13,7 @@ const AQUERY: &str = r#"mnemonic("CppCompile|ObjcCompile", //...)"#;
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "cc",
-    extensions: &["c", "cc", "cpp", "cxx", "h", "hh", "hpp", "m", "mm"],
+    needs: Needs::Files(&["c", "cc", "cpp", "cxx", "h", "hh", "hpp", "m", "mm"]),
     commands: &[
         ("cc", "clangd"),
         ("cc", "identity"),

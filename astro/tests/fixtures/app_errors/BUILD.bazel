@@ -1,7 +1,6 @@
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//javascript:defs.bzl", "javascript_test")
-load("//javascript/private:windows_tool.bzl", "js_build_tool")
 
 package(
     default_testonly = True,
@@ -10,6 +9,7 @@ package(
 
 _APPS = [
     "build_fail",
+    "bundler_checks",
     "import_fail",
     "undeclared_input",
 ]
@@ -19,12 +19,6 @@ js_binary(
     data = ["//javascript/private:vite_tool_entry"],
     entry_point = "record_build.mjs",
     env = {"VITE_TOOL": "$(rlocationpath //javascript/private:vite_tool_entry)"},
-)
-
-js_build_tool(
-    name = "record_build_tool",
-    testonly = True,
-    tool = ":record_build",
 )
 
 [
@@ -38,6 +32,8 @@ js_build_tool(
         args = [
             package_name() + "/" + app,
             "$(rootpath " + app + ".json)",
+            "node_modules/.aspect_rules_js",
+            "node_modules/astro",
         ] + [
             package_name() + "/" + src
             for src in glob(
@@ -47,7 +43,7 @@ js_build_tool(
         ],
         mnemonic = "AstroFailingBuild",
         resource_set = "mem_2g",
-        tool = ":record_build_tool",
+        tool = ":record_build",
     )
     for app in _APPS
 ]

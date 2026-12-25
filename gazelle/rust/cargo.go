@@ -180,7 +180,7 @@ func (m *cargoManifest) withImplicitTargets(files map[string]bool, packagePath s
 			}
 			target := cargoTarget{kind: kind, path: root.path, harness: true, discovered: true}
 			if err := target.setName(root.name); err != nil {
-				return fmt.Errorf("rust: Cargo target root %s: %w", path.Join(packagePath, root.path), err)
+				return fmt.Errorf("the Cargo target root %s: %w", path.Join(packagePath, root.path), err)
 			}
 			if kind == testKind {
 				target.name = IntegrationTestName(target.name)
@@ -194,7 +194,7 @@ func (m *cargoManifest) withImplicitTargets(files map[string]bool, packagePath s
 		m.targets[i].excluded = excluded(path.Join(packagePath, m.targets[i].path))
 	}
 	if m.build == nil && files[path.Join(packagePath, "build.rs")] {
-		return fmt.Errorf("rust: %s/build.rs exists without a [package] build key; declare build = \"build.rs\" or build = false", packagePath)
+		return fmt.Errorf("%s exists without a [package] build key; declare build = \"build.rs\" or build = false", path.Join(packagePath, "build.rs"))
 	}
 	m.disambiguateLibBin()
 	return m.validateTargetClaims()
@@ -229,20 +229,20 @@ func (m *cargoManifest) validateTargetClaims() error {
 			continue
 		}
 		if len(target.requiredFeatures) > 0 {
-			return fmt.Errorf("Cargo target %s(%s) requires features %q; required-features stay opt-in: keep a handwritten testonly target selecting them", target.logical, target.kind, strings.Join(target.requiredFeatures, ", "))
+			return fmt.Errorf("the Cargo target %s(%s) requires features %q; required-features stay opt-in: keep a handwritten testonly target selecting them", target.logical, target.kind, strings.Join(target.requiredFeatures, ", "))
 		}
 		if target.kind == benchKind && target.harness {
-			return fmt.Errorf("Cargo bench %s leaves the libtest harness enabled; benchmarks generate only with harness = false, otherwise keep a handwritten target", target.logical)
+			return fmt.Errorf("the Cargo bench %s leaves the libtest harness enabled; benchmarks generate only with harness = false, otherwise keep a handwritten target", target.logical)
 		}
 		if previous, ok := seenNames[target.name]; ok {
-			return fmt.Errorf("Cargo target name %q is claimed by %s and %s; use distinct authoritative names", target.name, previous, target.kind)
+			return fmt.Errorf("the Cargo target name %q is claimed by %s and %s; use distinct authoritative names", target.name, previous, target.kind)
 		}
 		seenNames[target.name] = target.kind
 		if target.path == "" {
 			continue
 		}
 		if previous, ok := seenPaths[target.path]; ok {
-			return fmt.Errorf("Cargo target path %q is claimed by %s and %s; one source may have only one owner", target.path, previous, target.name)
+			return fmt.Errorf("the Cargo target path %q is claimed by %s and %s; one source may have only one owner", target.path, previous, target.name)
 		}
 		seenPaths[target.path] = target.name
 	}
@@ -291,11 +291,11 @@ func cargoCfgPlatform(cfg string) (string, error) {
 	if inner, ok := strings.CutPrefix(cfg, "cfg("); ok && strings.HasSuffix(cfg, ")") {
 		expr := strings.TrimSuffix(inner, ")")
 		for _, t := range cfgTargets {
-			ok, err := t.eval(expr)
+			evalOK, err := t.eval(expr)
 			if err != nil {
 				return "", fmt.Errorf("cannot parse %s: %v", cfg, err)
 			}
-			if ok {
+			if evalOK {
 				matched = append(matched, t)
 			}
 		}
@@ -424,20 +424,16 @@ func (d cargoDependency) platformConstraint() string {
 		return ""
 	}
 	union := map[string]bool{}
-	for _, cfg := range strings.Split(d.cfgs, "\n") {
+	for cfg := range strings.SplitSeq(d.cfgs, "\n") {
 		constraint, err := cargoCfgPlatform(cfg)
 		if err != nil || constraint == "" {
 			return ""
 		}
-		for _, k := range strings.Split(constraint, ",") {
+		for k := range strings.SplitSeq(constraint, ",") {
 			union[k] = true
 		}
 	}
 	return strings.Join(slices.Sorted(maps.Keys(union)), ",")
-}
-
-func (d cargoDependency) androidOnly() bool {
-	return d.platformConstraint() == androidPlatformConstraint
 }
 
 const rulesDxEdition = "2024"
@@ -504,9 +500,9 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 		manifest.workspaceEdition = ws.Package.Edition
 	}
 	if doc.Lib != nil {
-		target, err := cargoTargetFrom(manifestPath, libraryKind, *doc.Lib)
-		if err != nil {
-			return nil, err
+		target, cargoErr := cargoTargetFrom(manifestPath, libraryKind, *doc.Lib)
+		if cargoErr != nil {
+			return nil, cargoErr
 		}
 		manifest.targets = append(manifest.targets, target)
 	}
@@ -520,9 +516,9 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 		{benchKind, doc.Bench},
 	} {
 		for _, raw := range group.targets {
-			target, err := cargoTargetFrom(manifestPath, group.kind, raw)
-			if err != nil {
-				return nil, err
+			target, cargoErr := cargoTargetFrom(manifestPath, group.kind, raw)
+			if cargoErr != nil {
+				return nil, cargoErr
 			}
 			manifest.targets = append(manifest.targets, target)
 		}
@@ -531,8 +527,8 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 	if err != nil {
 		return nil, err
 	}
-	if err := manifest.buildDependencies(manifestPath, depFields); err != nil {
-		return nil, err
+	if buildErr := manifest.buildDependencies(manifestPath, depFields); buildErr != nil {
+		return nil, buildErr
 	}
 	manifest.workspaceRoot = hasWorkspace
 	if manifest.packageName == "" {
@@ -542,11 +538,11 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 		}
 		return nil, fmt.Errorf("rust: %s: missing [package].name", manifestPath)
 	}
-	if _, err := CrateName(manifest.packageName); err != nil {
-		return nil, fmt.Errorf("rust: %s: [package].name %q: %v", manifestPath, manifest.packageName, err)
+	if _, crateErr := CrateName(manifest.packageName); crateErr != nil {
+		return nil, fmt.Errorf("rust: %s: [package].name %q: %v", manifestPath, manifest.packageName, crateErr)
 	}
-	if _, err := common.Normalize(manifest.packageName); err != nil {
-		return nil, fmt.Errorf("rust: %s: [package].name %q: %v", manifestPath, manifest.packageName, err)
+	if _, normalizeErr := common.Normalize(manifest.packageName); normalizeErr != nil {
+		return nil, fmt.Errorf("rust: %s: [package].name %q: %v", manifestPath, manifest.packageName, normalizeErr)
 	}
 	for i := range manifest.targets {
 		target := &manifest.targets[i]
@@ -560,12 +556,12 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 				target.name = manifest.packageName
 			}
 		}
-		if err := target.setName(target.name); err != nil {
-			return nil, fmt.Errorf("rust: %s: Cargo target %q: %v", manifestPath, target.name, err)
+		if setErr := target.setName(target.name); setErr != nil {
+			return nil, fmt.Errorf("rust: %s: Cargo target %q: %v", manifestPath, target.name, setErr)
 		}
 	}
-	if err := manifest.resolveLibFlavors(); err != nil {
-		return nil, fmt.Errorf("rust: %s: %v", manifestPath, err)
+	if resolveErr := manifest.resolveLibFlavors(); resolveErr != nil {
+		return nil, fmt.Errorf("rust: %s: %v", manifestPath, resolveErr)
 	}
 	return manifest, nil
 }
@@ -670,8 +666,8 @@ func (m *cargoManifest) buildDependencies(manifestPath string, depFields map[str
 					return err
 				}
 				if cfg != "" && !dep.external {
-					if _, err := cargoCfgPlatform(cfg); err != nil {
-						return fmt.Errorf("rust: %s: %s: %v; keep a handwritten target", manifestPath, entry.keyPath, err)
+					if _, cargoErr := cargoCfgPlatform(cfg); cargoErr != nil {
+						return fmt.Errorf("rust: %s: %s: %v; keep a handwritten target", manifestPath, entry.keyPath, cargoErr)
 					}
 				}
 				if i == 0 {
@@ -825,7 +821,7 @@ func versionReqSatisfied(version, req string) bool {
 	if req == "" || req == "*" {
 		return true
 	}
-	for _, clause := range strings.Split(req, ",") {
+	for clause := range strings.SplitSeq(req, ",") {
 		if !evalVersionClause(version, strings.TrimSpace(clause)) {
 			return false
 		}
@@ -935,7 +931,7 @@ func parseSemver(version string) [3]int {
 }
 
 func compareSemver(a, b [3]int) int {
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		if a[i] != b[i] {
 			if a[i] < b[i] {
 				return -1

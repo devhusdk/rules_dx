@@ -49,6 +49,12 @@ Two directives change resolution. Put them in a BUILD file:
   than `dub`, for example `dub_packages`.
 - `# gazelle:resolve d <module> <label>` overrides one import.
 
+## Tests
+
+A `d_test` without a `unittest` block in its `srcs` fails. `unittest` blocks of
+the libraries in `deps` do not run and do not count. If the sources have their
+own `main` and no `unittest`, the test runs `main` and passes when it returns 0.
+
 ## Quality
 
 D targets build with `-w -de`, so warnings and deprecations fail the build.
@@ -75,11 +81,11 @@ d_binary(
 Packages from the `@dub` hub keep their warnings as warnings.
 
 `dscanner` and `typos` lint D by default. To typecheck with the D compiler,
-turn on `ldc` in `dx.toml`:
+turn on `ldc` in `MODULE.bazel`:
 
-```toml
-[families.d]
-typecheck = ["+ldc"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "d", typecheck = ["+ldc"])
 ```
 
 `dx format` has no D formatter.

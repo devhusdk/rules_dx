@@ -1,6 +1,7 @@
 load("@dx_crates//dx_exec_quality:data.bzl", "all_crate_deps")
+load("//cli:rust.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -22,8 +23,8 @@ rust_library(
         "src/quality_security.rs",
         "src/quality_set.rs",
         "src/results.rs",
+        "src/unrecognized.rs",
     ],
-    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_quality",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -36,6 +37,7 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",
+        "//cli/generate:dx_generate",
         "//cli/generate:dx_shipped_configs",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
@@ -89,8 +91,9 @@ rust_test(
         "src/quality_skip_notes_tests.rs",
         "src/results.rs",
         "src/results_tests.rs",
+        "src/unrecognized.rs",
+        "src/unrecognized_tests.rs",
     ],
-    compile_data = ["//cli:clippy.toml"],
     coverage_lib = ":dx_exec_quality",
     crate_name = "dx_exec_quality",
     crate_root = "src/lib.rs",

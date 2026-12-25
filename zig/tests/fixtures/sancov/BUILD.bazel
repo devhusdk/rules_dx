@@ -9,7 +9,6 @@ zig_test(
     size = "small",
     main = "sancov_subject_test.zig",
     target_compatible_with = ["@platforms//os:linux"],
-    test_runner = "//zig/private:coverage_runner.zig",
     zigopts = [
         "-ffuzz",
         "-fllvm",
@@ -23,6 +22,7 @@ rust_test(
     name = "sancov_launcher_test",
     size = "small",
     srcs = ["sancov_launcher_test.rs"],
+    crate_root = "sancov_launcher_test.rs",
     data = [
         "sources.txt",
         ":sancov_subject_test_upstream",

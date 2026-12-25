@@ -59,7 +59,7 @@ local_path_override(
         let case = nested::case("consumer_checks_step");
         case.write("MODULE.bazel", MODULE);
         case.write("BUILD.bazel", "");
-        case.write(".bazelignore", "rules_dx\n");
+        case.write("REPO.bazel", "ignore_directories([\"rules_dx\"])\n");
         case.write("rules_dx/MODULE.bazel", "module(name = \"rules_dx\")\n");
         case.write("rules_dx/dx/launch/BUILD.bazel", LAUNCHER_BUILD);
         case.write("rules_dx/dx/launch/launcher.bzl", LAUNCHER);

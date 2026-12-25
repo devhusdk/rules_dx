@@ -58,19 +58,10 @@ static int write_args(const char *path, int argc, char **argv) {
   return ((fclose(args) != 0) || failed) ? 1 : 0;
 }
 
-static int write_package(const char *path) {
-  FILE *pkg = fopen(path, "wb");
-  bool failed = false;
-  if (!pkg) {
-    return 1;
-  }
-  failed = fputs("fake package\n", pkg) < 0;
-  return ((fclose(pkg) != 0) || failed) ? 1 : 0;
-}
-
 int main(int argc, char **argv) {
   const char *capture = getenv("DX_FAKE_CAPTURE");
   const char *fail = getenv("DX_FAKE_MAKEAPPX_FAIL");
+  const char *package = getenv("DX_FAKE_PACKAGE");
   const char *map = NULL;
   const char *out = NULL;
   char path[kPathMax];
@@ -78,7 +69,7 @@ int main(int argc, char **argv) {
   char src[kPathMax];
   char *slash = NULL;
   int index = 0;
-  if (!capture) {
+  if (!capture || !package) {
     return kExitError;
   }
   join(path, sizeof path, capture, "args.txt");
@@ -123,7 +114,7 @@ int main(int argc, char **argv) {
   if (copy_file(manifest, path) != 0) {
     return kExitError;
   }
-  if (write_package(out) != 0) {
+  if (copy_file(package, out) != 0) {
     return kExitError;
   }
   return 0;

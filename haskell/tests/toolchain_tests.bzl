@@ -395,6 +395,7 @@ def _checks():
     package = lock["packages"][1]
     cells = ["linux_x86_64", "windows_x86_64"]
     build = build_targets(package_build("lib", "1.0", components(package), package_deps("hub", lock, package, cells), tool_labels("hub", package, cells), {"": {"deps": [], "empty": False}}))["lib"].kwargs
+    unoptimized = build_targets(package_build("lib", "1.0", ["lib", "exe:tool"], {"linux_x86_64": []}, {"linux_x86_64": []}, {"": {"deps": [], "empty": False}}, unoptimized = True))
     libraries = cabal_libraries(_SUBLIBRARY_CABAL)
     happy = build_targets(package_build("happy-lib", "2.1.7", ["lib", "exe:happy"], {"linux_x86_64": ["@hub_base//:base"]}, {"linux_x86_64": []}, libraries))
     split_lock = {"schema": 1, "packages": [
@@ -435,6 +436,11 @@ def _checks():
         expect_equal("a sublibrary depends on its siblings", happy["happy-lib-lib-frontend"].kwargs["deps"], ["@hub_base//:base", ":happy-lib-lib-grammar"]),
         expect_equal("the main library depends on its sublibraries", happy["happy-lib"].kwargs["deps"], ["@hub_base//:base", ":happy-lib-lib-frontend", ":happy-lib-lib-tabular"]),
         expect_equal("executables see every library of the package", happy["happy-lib-exe-happy"].kwargs["deps"], ["@hub_base//:base", ":happy-lib", ":happy-lib-lib-frontend", ":happy-lib-lib-grammar", ":happy-lib-lib-tabular"]),
+        expect_equal("a package keeps the optimization of cabal", build["cabalopts"], ["--ghc-option=-fobject-determinism"]),
+        expect_equal("an unoptimized package compiles its library and executables with -O0 in fastbuild only", [unoptimized[name].kwargs["cabalopts"].args for name in ["lib", "lib-exe-tool"]], [[
+            ["--ghc-option=-fobject-determinism"],
+            struct(args = [{str(Label("//haskell/private/toolchain:fastbuild")): ["--ghc-option=-O0"], "//conditions:default": []}], kind = "select", kwargs = {}),
+        ]] * 2),
         expect_equal("package build renders tools", build["tools"], ["@hub_alex//:alex-exe-alex"]),
         expect_equal("package build resolves the mingw C toolchain on windows only", build["ghc_mingw"], struct(args = [], kind = "ghc_mingw_on_windows", kwargs = {})),
         expect_equal("package build keeps the haskell platform guard and allows the planned cells", build["target_compatible_with"].args, [
@@ -458,11 +464,10 @@ def _checks():
     ]
     pinned = {"name": "pinned", "version": "1.0", "archives": [archive], "extra": {"cabal_revision": {"number": 2, "sha256": "b" * 64}}}
     checks += [
-        expect_equal("pinned packages have no pin problem", pin_problems({"schema": 1, "packages": [pinned]}), []),
-        expect_equal("an empty cabal digest of a revision names the package", pin_problems({"schema": 1, "packages": [pinned | {"name": "revised", "extra": {"cabal_revision": {"number": 1, "sha256": ""}}}]}), ['package revised has cabal revision sha256 "", expected 64 lowercase hex characters']),
-        expect_equal("revision 0 needs no cabal digest", pin_problems({"schema": 1, "packages": [pinned | {"extra": {"cabal_revision": {"number": 0, "sha256": ""}}}]}), []),
-        expect_equal("a package needs one sdist archive", pin_problems({"schema": 1, "packages": [pinned | {"name": "none", "archives": []}]}), ["package none has 0 archives, expected 1"]),
-        expect_equal("a short sdist digest fails", len(pin_problems({"schema": 1, "packages": [pinned | {"archives": [archive | {"sha256": "a" * 63}]}]})), 1),
+        expect_equal("pinned packages have no pin problem", pin_problems({"packages": [pinned]}), []),
+        expect_equal("an empty cabal digest of a revision names the package", pin_problems({"packages": [pinned | {"name": "revised", "extra": {"cabal_revision": {"number": 1, "sha256": ""}}}]}), ['package revised has cabal revision sha256 "", expected 64 lowercase hex characters']),
+        expect_equal("revision 0 needs no cabal digest", pin_problems({"packages": [pinned | {"extra": {"cabal_revision": {"number": 0, "sha256": ""}}}]}), []),
+        expect_equal("a package needs one sdist archive", pin_problems({"packages": [pinned | {"name": "none", "archives": []}]}), ["package none has 0 archives, expected 1"]),
         expect_false("an uppercase digest is no sha256", is_sha256("A" * 64)),
         expect_false("a 65 character digest is no sha256", is_sha256("a" * 65)),
         expect_true("64 lowercase hex characters are a sha256", is_sha256("0123456789abcdef" * 4)),

@@ -17,6 +17,7 @@ fsharp_library(
         "Greet.fs",
         "Helper.fs",
     ],
+    internals_visible_to = ["greet_test"],
 )
 
 real_source_target(

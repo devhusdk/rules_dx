@@ -218,17 +218,17 @@ func localCargoImports(c *config.Config, manifest *cargoManifest, imports target
 			noteRename(&result, name, dep)
 			noteGate(&result, name, dep)
 		} else if includeDev {
-			if dep, ok := manifest.devDeps[name]; ok && !dep.external {
+			if devDep, depOK := manifest.devDeps[name]; depOK && !devDep.external {
 				result.production = append(result.production, name)
-				noteRename(&result, name, dep)
-				noteGate(&result, name, dep)
-			} else if _, ok := lookupOverride(c, name); ok {
+				noteRename(&result, name, devDep)
+				noteGate(&result, name, devDep)
+			} else if _, lookupOverrideOK := lookupOverride(c, name); lookupOverrideOK {
 				result.production = append(result.production, name)
 			} else if undeclaredImport(c, manifest, name) {
 				result.production = append(result.production, name)
 				noteDeferred(&result, name)
 			}
-		} else if _, ok := lookupOverride(c, name); ok {
+		} else if _, lookupOverrideOK := lookupOverride(c, name); lookupOverrideOK {
 			result.production = append(result.production, name)
 		} else if undeclaredImport(c, manifest, name) {
 			result.production = append(result.production, name)
@@ -248,10 +248,10 @@ func localCargoImports(c *config.Config, manifest *cargoManifest, imports target
 				result.test = append(result.test, name)
 				noteRename(&result, name, dep)
 				noteGate(&result, name, dep)
-			} else if dep, dev := manifest.devDeps[name]; dev && !dep.external {
+			} else if devDep, dev := manifest.devDeps[name]; dev && !devDep.external {
 				result.test = append(result.test, name)
-				noteRename(&result, name, dep)
-				noteGate(&result, name, dep)
+				noteRename(&result, name, devDep)
+				noteGate(&result, name, devDep)
 			} else if _, ok := lookupOverride(c, name); ok {
 				result.test = append(result.test, name)
 			} else if undeclaredImport(c, manifest, name) {
@@ -306,11 +306,11 @@ func localCargoExampleImports(c *config.Config, manifest *cargoManifest, imports
 			result.production = append(result.production, name)
 			noteRename(&result, name, dep)
 			noteGate(&result, name, dep)
-		} else if dep, ok := manifest.devDeps[name]; ok && !dep.external {
+		} else if devDep, depOK := manifest.devDeps[name]; depOK && !devDep.external {
 			result.production = append(result.production, name)
-			noteRename(&result, name, dep)
-			noteGate(&result, name, dep)
-		} else if _, ok := lookupOverride(c, name); ok {
+			noteRename(&result, name, devDep)
+			noteGate(&result, name, devDep)
+		} else if _, lookupOverrideOK := lookupOverride(c, name); lookupOverrideOK {
 			result.production = append(result.production, name)
 		} else if undeclaredImport(c, manifest, name) {
 			result.production = append(result.production, name)
@@ -328,7 +328,7 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 			result.production = append(result.production, name)
 			noteRename(&result, name, dep)
 			noteGate(&result, name, dep)
-		} else if _, ok := lookupOverride(c, name); ok {
+		} else if _, lookupOverrideOK := lookupOverride(c, name); lookupOverrideOK {
 			result.production = append(result.production, name)
 		} else if undeclaredImport(c, manifest, name) {
 			result.production = append(result.production, name)
@@ -340,7 +340,7 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 			result.test = append(result.test, name)
 			noteRename(&result, name, dep)
 			noteGate(&result, name, dep)
-		} else if _, ok := lookupOverride(c, name); ok {
+		} else if _, lookupOverrideOK := lookupOverride(c, name); lookupOverrideOK {
 			result.test = append(result.test, name)
 		} else if undeclaredImport(c, manifest, name) {
 			result.test = append(result.test, name)
@@ -527,7 +527,7 @@ func hasExternal(deps map[string]cargoDependency) bool {
 	return false
 }
 
-func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {
+func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	imports, ok := raw.(targetImports)
 	if !ok {
 		return
@@ -557,7 +557,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	aliases := make(map[string]string)
 	lookup := func(name string) []resolve.FindResult {
 		target := name
-		if crate, ok := imports.renames[name]; ok {
+		if crate, crateOK := imports.renames[name]; crateOK {
 			target = crate
 		}
 		return ix.FindRulesByImportWithConfig(c, resolve.ImportSpec{Lang: languageName, Imp: target}, languageName)
@@ -626,6 +626,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	if r.Kind() == testKind {
 		softRefs = append(softRefs, imports.pathRefsTest...)
 	}
+	var unknown []string
 	for _, name := range softRefs {
 		if ignore := common.MatchingIgnore(c, languageName, name); ignore != nil {
 			ignore.MarkUsed(from.Pkg)
@@ -636,9 +637,20 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			addDep(name, override.Rel(from.Repo, from.Pkg).String())
 			continue
 		}
-		if matches := lookup(name); len(matches) == 1 && matches[0].Label != from {
-			addDep(name, matches[0].Label.Rel(from.Repo, from.Pkg).String())
-			noteAlias(name, matches[0])
+		matches := lookup(name)
+		if len(matches) == 1 {
+			if matches[0].Label != from {
+				addDep(name, matches[0].Label.Rel(from.Repo, from.Pkg).String())
+				noteAlias(name, matches[0])
+			}
+			continue
+		}
+		if i := slices.IndexFunc(imports.writtenDeps, func(dep string) bool { return labelNamesCrate(from, dep, name) }); i >= 0 {
+			addDep(name, imports.writtenDeps[i])
+			continue
+		}
+		if !imports.declared[name] {
+			unknown = append(unknown, name)
 		}
 	}
 	for _, dep := range imports.inheritedDeps {
@@ -667,6 +679,9 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	listed := make(map[label.Label]bool, len(labels))
 	for _, dep := range labels {
 		listed[common.CanonicalLabel(from, dep)] = true
+	}
+	if len(unknown) > 0 {
+		l.failLostDeps(c, from, imports.writtenDeps, listed, unknown)
 	}
 	inList := func(dep string, _ bool) bool { return listed[common.CanonicalLabel(from, dep)] }
 	maps.DeleteFunc(androidDeps, inList)
@@ -701,6 +716,23 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		r.SetAttr("deps", depsConcatExpr{extra: common.UnionLabels(from, r.AttrStrings("deps"), labels), policy: policy})
 	default:
 		r.SetAttr("deps", depsConcatExpr{base: existing, extra: labels, policy: policy})
+	}
+}
+
+func labelNamesCrate(from label.Label, dep, crate string) bool {
+	name := common.CanonicalLabel(from, dep).Name
+	return strings.ReplaceAll(name, "-", "_") == crate || strings.ReplaceAll(name, "-", "") == crate
+}
+
+func (l *rustLang) failLostDeps(c *config.Config, from label.Label, written []string, listed map[label.Label]bool, unknown []string) {
+	var mapped map[label.Label]bool
+	if cfg, ok := c.Exts[languageName].(*rustConfig); ok {
+		mapped = cfg.mapped
+	}
+	for _, dep := range written {
+		if target := common.CanonicalLabel(from, dep); target.Repo != "" && !listed[target] && !mapped[target] {
+			l.fail(common.InPackage(from.Pkg), "rust: %s: no import needs dep %q, but no known crate provides the path root %s; add \"# gazelle:resolve rust <crate> %s\" for the crate it provides, or remove the dep", from, dep, strings.Join(unknown, ", "), dep)
+		}
 	}
 }
 

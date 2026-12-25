@@ -1,4 +1,3 @@
-load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:consumer_policy_tests.bzl", "consumer_policy_tests", "policy_config_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:real_pipeline_tests.bzl", "real_pipeline_unit_tests", "rustc_request_analysis_tests", "unsupported_platform_analysis_tests")
@@ -19,7 +18,7 @@ consumer_policy_tests(
     name = "policy",
     cases = [
         {
-            "case": "generated_no_dx_toml",
+            "case": "generated_no_tags",
             "expected_dx_results": [
                 "policy_bound_py-real-format-py.pb",
                 "policy_bound_py-real-lint-py.pb",
@@ -30,7 +29,7 @@ consumer_policy_tests(
             "subject": "//core/quality/tests/fixtures/consumer_policy:policy_bound_py",
         },
         {
-            "case": "generated_no_dx_toml_rust_binary",
+            "case": "generated_no_tags_rust_binary",
             "expected_dx_results": [
                 "app-real-format-rust.pb",
                 "app-real-lint-rust.pb",
@@ -41,7 +40,7 @@ consumer_policy_tests(
             "subject": "//core/quality/tests/fixtures/rust_policy:app",
         },
         {
-            "case": "generated_no_dx_toml_rust_test",
+            "case": "generated_no_tags_rust_test",
             "expected_dx_results": [
                 "app_test-real-format-rust.pb",
                 "app_test-real-lint-rust.pb",
@@ -430,11 +429,6 @@ consumer_policy_tests(
             "subject": "//core/quality/tests/fixtures/consumer_policy:policy_bound_c",
         },
     ],
-)
-
-platform(
-    name = "unsupported_tool_platform",
-    constraint_values = platform_constraints("web_wasm32"),
 )
 
 real_source_target(

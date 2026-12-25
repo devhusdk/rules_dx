@@ -6,6 +6,10 @@
 
 namespace {
 
+constexpr size_t kLeftPeriod = 97;
+constexpr size_t kRightStep = 7;
+constexpr size_t kRightPeriod = 89;
+
 std::vector<float> ToFloat(const std::vector<int> &values) {
   return std::vector<float>(values.begin(), values.end());
 }
@@ -17,8 +21,8 @@ extern "C" int dx_gpu_test_main(void) {
   std::vector<int> a(n);
   std::vector<int> b(n);
   for (size_t i = 0; i < a.size(); ++i) {
-    a[i] = static_cast<int>(i % 97);
-    b[i] = static_cast<int>((i * 7) % 89);
+    a.at(i) = static_cast<int>(i % kLeftPeriod);
+    b.at(i) = static_cast<int>((i * kRightStep) % kRightPeriod);
   }
 
   std::vector<int> want_add(n);
@@ -43,12 +47,12 @@ extern "C" int dx_gpu_test_main(void) {
     dx_gpu_check("stencil", want.data(), got.data(), n, 0.0, 0.0);
   }
 
-  float want_sum = static_cast<float>(dx_reduce_sum_cpu(n, a.data()));
+  const float want_sum = static_cast<float>(dx_reduce_sum_cpu(n, a.data()));
   long long sum = 0;
   if (dx_reduce_sum_gpu(n, a.data(), &sum) != 0) {
     dx_gpu_check("reduce_sum", &want_sum, nullptr, 1, 0.0, 0.0);
   } else {
-    float got_sum = static_cast<float>(sum);
+    const float got_sum = static_cast<float>(sum);
     dx_gpu_check("reduce_sum", &want_sum, &got_sum, 1, 0.0, 0.0);
   }
   return 0;

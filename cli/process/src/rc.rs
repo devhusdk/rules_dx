@@ -1,13 +1,17 @@
 use alloc::collections::BTreeSet;
+use core::fmt;
+use core::iter;
 use core::sync::atomic::{AtomicU64, Ordering};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use crate::remote_cache::{RemoteCache, RemoteState};
+use crate::remote_cache::{
+    Credential, RemoteCache, RemoteProblem, RemoteState, RemoteStatus, endpoint,
+};
 use crate::{BazelHead, DiskSpace, WORKFLOW_STARTUP_OPTS, is_ci_value, slot_pool};
 
-use dx_error::stdio;
+use dx_error::{DxError, stdio};
 use dx_path::host::Os;
 use dx_rc::{REGISTRY_FLAG, flag_value, import_path, sets_flag, unquote};
 use std::env;
@@ -25,6 +29,12 @@ pub const DISK_CACHE_GC_MAX_AGE: &str = "14d";
 const GC_MAX_SIZE_FLAG: &str = "--disk_cache_gc_max_size";
 const GC_MAX_AGE_FLAG: &str = "--disk_cache_gc_max_age";
 const UPLOAD_FLAG: &str = "--remote_upload_local_results";
+const NO_UPLOAD_FLAG: &str = "--noremote_upload_local_results";
+const REMOTE_CACHE_FLAG: &str = "--remote_cache";
+const REMOTE_CACHE_CONFIG_FLAG: &str = "--config=dx_remote_cache";
+const REMOTE_DOWNLOADER_FLAG: &str = "--remote_downloader";
+const CREDENTIAL_HELPER_FLAG: &str = "--credential_helper";
+const REMOTE_HEADER_FLAGS: [&str; 2] = ["--remote_header", "--remote_cache_header"];
 const DISK_CACHE_FLAGS: &[&str] = &["--disk_cache", "--nodisk_cache"];
 const GC_IDLE_DELAY_FLAG: &str = "--disk_cache_gc_idle_delay";
 const SANDBOX_BASE_FLAG: &str = "--sandbox_base";
@@ -98,7 +108,7 @@ static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     rc_color: BazelRcColor::NONE,
     rc_lines: Vec::new(),
     read_user_rc: false,
-    remote: None,
+    remote: Ok(None),
     remote_cache_read_only: false,
     repo_contents_cache: None,
     repo_contents_space: None,
@@ -237,6 +247,42 @@ pub struct CacheGc {
     pub disk: bool,
 }
 
+pub type HelperHasKey<'call> = dyn Fn(&str, &str) -> bool + 'call;
+pub type KeyHeader<'call> = dyn Fn() -> Result<Option<String>, DxError> + 'call;
+
+#[derive(Clone, Copy)]
+#[non_exhaustive]
+pub struct RemoteSetup<'call> {
+    pub bazel_options: &'call [String],
+    pub helper_has_key: &'call HelperHasKey<'call>,
+    pub key_header: &'call KeyHeader<'call>,
+}
+
+impl fmt::Debug for RemoteSetup<'_> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RemoteSetup")
+            .field("bazel_options", &self.bazel_options)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'call> RemoteSetup<'call> {
+    #[must_use]
+    #[inline]
+    pub const fn new(
+        bazel_options: &'call [String],
+        helper_has_key: &'call HelperHasKey<'call>,
+        key_header: &'call KeyHeader<'call>,
+    ) -> Self {
+        Self {
+            bazel_options,
+            helper_has_key,
+            key_header,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BazelRcPolicy {
@@ -249,7 +295,7 @@ pub struct BazelRcPolicy {
     pub rc_color: BazelRcColor,
     pub rc_lines: Vec<dx_rc::Line>,
     pub read_user_rc: bool,
-    pub remote: Option<RemoteState>,
+    pub remote: Result<Option<RemoteState>, RemoteProblem>,
     pub remote_cache_read_only: bool,
     pub repo_contents_cache: Option<PathBuf>,
     pub repo_contents_space: Option<DiskSpace>,
@@ -296,52 +342,79 @@ impl BazelRcPolicy {
     #[inline]
     pub fn use_remote_cache(
         &mut self,
-        cache: Option<RemoteCache>,
+        setup: &RemoteSetup<'_>,
         env_get: &dyn Fn(&str) -> Option<String>,
         read_file: &dyn Fn(&Path) -> Option<String>,
     ) {
+        self.remote = self.resolve_remote_cache(setup, env_get, read_file);
+    }
+
+    fn resolve_remote_cache(
+        &self,
+        setup: &RemoteSetup<'_>,
+        env_get: &dyn Fn(&str) -> Option<String>,
+        read_file: &dyn Fn(&Path) -> Option<String>,
+    ) -> Result<Option<RemoteState>, RemoteProblem> {
         if !self.read_user_rc {
-            return;
+            return Ok(None);
         }
-        self.remote = cache.and_then(|wanted| RemoteState::resolve(wanted, env_get, read_file));
+        let mut flags = config_flags(setup.bazel_options);
+        let address = |named: &[String]| {
+            let options = dx_rc::effective_options(&self.rc_lines, "build", named);
+            last_url(&options, REMOTE_CACHE_FLAG)
+        };
+        let mut found = address(&flags);
+        let needs_config = found.is_none();
+        if needs_config {
+            flags.push(REMOTE_CACHE_CONFIG_FLAG.to_owned());
+            found = address(&flags);
+        }
+        let Some(url) = found.filter(|url| !url.is_empty()) else {
+            return Ok(None);
+        };
+        let (host, _) = endpoint(&url).ok_or(RemoteProblem::NoHost)?;
+        let header = (setup.key_header)().map_err(|_unreadable| RemoteProblem::Settings)?;
+        let rc_has_key = || {
+            flags.extend(setup.bazel_options.iter().cloned());
+            let options = dx_rc::effective_options(&self.rc_lines, "build", &flags);
+            header
+                .as_deref()
+                .is_some_and(|name| sends_header(&options, name))
+                || credential_helper(&options, &host)
+                    .is_some_and(|helper| (setup.helper_has_key)(&helper, &host))
+        };
+        let cache = RemoteCache::new(url, header.clone(), needs_config);
+        RemoteState::resolve(cache, env_get, read_file, rc_has_key)
+            .map(Some)
+            .ok_or(RemoteProblem::NoHost)
     }
 
     #[inline]
     pub fn ensure_remote_cache_helper(&mut self, cache_dir: Option<&Path>) {
-        let Some(state) = self.remote.as_mut() else {
+        let Ok(Some(state)) = self.remote.as_mut() else {
             return;
         };
-        let written = cache_dir.map_or_else(
-            || Err(Error::new(ErrorKind::NotFound, "no user cache directory")),
-            |dir| state.ensure_helper(dir),
-        );
-        if let Err(error) = written {
+        if let Err(error) = state.ensure_helper(cache_dir) {
             stdio::eprint_line(format_args!(
                 "dx: warning: cannot write the remote cache credential helper, building without the remote cache: {error}"
             ));
-            self.remote = None;
+            state.status = RemoteStatus::HelperFailed(error.to_string());
         }
-    }
-
-    #[must_use]
-    #[inline]
-    pub fn rc_names_other_remote_cache(
-        &self,
-        bazel_command: &str,
-        user_options: &[String],
-    ) -> bool {
-        let effective = dx_rc::effective_options(&self.rc_lines, bazel_command, user_options);
-        other_remote_cache(&effective, self.remote.as_ref())
     }
 
     #[must_use]
     #[inline]
     pub fn remote_cache_gap(&self, bazel_command: &str, user_options: &[String]) -> Option<String> {
-        let state = self.remote.as_ref()?;
-        if self.rc_names_other_remote_cache(bazel_command, user_options) {
+        if names_remote_cache(user_options) {
             return None;
         }
-        state.gap()
+        match self.remote.as_ref() {
+            Ok(_) => self
+                .remote_cache_use(bazel_command, user_options)?
+                .state
+                .gap(),
+            Err(problem) => Some(format!("{problem}; {}", problem.hint())),
+        }
     }
 
     #[must_use]
@@ -453,7 +526,7 @@ impl BazelRcPolicy {
                 .map(|dir| expand_path(&dir, env_get, workspace)),
             rc_color: BazelRcColor::from_lines(&lines),
             read_user_rc: true,
-            remote: None,
+            remote: Ok(None),
             remote_cache_read_only: match env_get("DX_REMOTE_CACHE_READ_ONLY") {
                 Some(value) if !value.is_empty() => is_ci_value(Some(&value)),
                 _ => lane.is_some() && !ci,
@@ -485,7 +558,7 @@ impl BazelRcPolicy {
     pub fn real(
         workspace: &Path,
         lane: Option<slot_pool::Lane>,
-        remote: Option<RemoteCache>,
+        remote: Option<&RemoteSetup<'_>>,
     ) -> Self {
         let env_get = |name: &str| env::var(name).ok();
         let mut policy = Self::from_env_in(&env_get, workspace, &read_file, lane);
@@ -493,7 +566,9 @@ impl BazelRcPolicy {
             .repo_contents_cache
             .as_deref()
             .and_then(crate::local_disk_space);
-        policy.use_remote_cache(remote, &env_get, &|path| fs::read_to_string(path).ok());
+        if let Some(setup) = remote {
+            policy.use_remote_cache(setup, &env_get, &|path| fs::read_to_string(path).ok());
+        }
         policy.ensure_remote_cache_helper(user_cache_dir(&env_get).as_deref());
         policy
     }
@@ -584,17 +659,26 @@ impl BazelRcPolicy {
 
     #[must_use]
     #[inline]
-    pub fn command_head(
+    pub fn command_with(
         &self,
         startup_options: &[String],
         bazel_command: &str,
         user_options: &[String],
     ) -> Vec<String> {
-        let verb_options = self.verb_options(bazel_command, user_options);
+        self.verb_argv(startup_options, bazel_command, user_options)
+    }
+
+    pub(crate) fn verb_argv(
+        &self,
+        startup_options: &[String],
+        bazel_command: &str,
+        user_options: &[String],
+    ) -> Vec<String> {
         let mut argv = crate::launcher_head(self, startup_options);
-        argv.reserve(1usize.saturating_add(verb_options.len()));
         argv.push(bazel_command.to_owned());
-        argv.extend(verb_options);
+        argv.extend(self.verb_options(bazel_command, user_options));
+        argv.extend(user_options.iter().cloned());
+        argv.extend(self.remote_cache_off(bazel_command, user_options));
         argv
     }
 
@@ -609,9 +693,9 @@ impl BazelRcPolicy {
         options.extend(self.slot_options(bazel_command, user_options));
         if self.remote_cache_read_only
             && !user_sets_flag(UPLOAD_FLAG)
-            && !user_sets_flag("--noremote_upload_local_results")
+            && !user_sets_flag(NO_UPLOAD_FLAG)
         {
-            options.push("--noremote_upload_local_results".to_owned());
+            options.push(NO_UPLOAD_FLAG.to_owned());
         }
         let in_shm = self
             .sandbox_base
@@ -620,12 +704,27 @@ impl BazelRcPolicy {
         if let Some(base) = in_shm {
             options.push(format!("--sandbox_base={base}"));
         }
-        if let Some(remote) = self.remote.as_ref().filter(|state| state.active()) {
-            let effective = dx_rc::effective_options(&self.rc_lines, bazel_command, user_options);
-            let sets = |name: &str| options_set(&effective, name);
-            if !other_remote_cache(&effective, Some(remote)) {
-                options.extend(remote.options(&sets));
+        if let Some(cache) = self
+            .remote_cache_use(bazel_command, user_options)
+            .filter(|cache| cache.state.active())
+        {
+            if cache.needs_config {
+                options.push(REMOTE_CACHE_CONFIG_FLAG.to_owned());
+                // Why: a key that only the rc files hold may serve another purpose, so it reads but never starts to upload.
+                if cache.state.status == RemoteStatus::Active(Credential::RcFiles)
+                    && !self.remote_cache_read_only
+                    && ![UPLOAD_FLAG, NO_UPLOAD_FLAG]
+                        .into_iter()
+                        .any(|name| options_set(&cache.effective, name))
+                {
+                    options.push(NO_UPLOAD_FLAG.to_owned());
+                }
             }
+            options.extend(
+                cache
+                    .state
+                    .options(&|name: &str| options_set(&cache.effective, name)),
+            );
         }
         if let Some(dir) = self.profile_dir.as_ref() {
             let stem = dir.join(profile_stem(bazel_command));
@@ -653,7 +752,60 @@ impl BazelRcPolicy {
     }
 }
 
+struct RemoteCacheUse<'policy> {
+    effective: Vec<String>,
+    needs_config: bool,
+    state: &'policy RemoteState,
+}
+
 impl BazelRcPolicy {
+    fn remote_cache_use(
+        &self,
+        bazel_command: &str,
+        user_options: &[String],
+    ) -> Option<RemoteCacheUse<'_>> {
+        let state = self.remote.as_ref().ok()?.as_ref()?;
+        let options =
+            |flags: &[String]| dx_rc::effective_options(&self.rc_lines, bazel_command, flags);
+        let effective = options(user_options);
+        match last_url(&effective, REMOTE_CACHE_FLAG) {
+            Some(url) => (url.trim_end_matches('/') == state.cache.url.trim_end_matches('/'))
+                .then_some(RemoteCacheUse {
+                    effective,
+                    needs_config: false,
+                    state,
+                }),
+            None => state.cache.needs_config.then(|| {
+                let mut flags = vec![REMOTE_CACHE_CONFIG_FLAG.to_owned()];
+                flags.extend(user_options.iter().cloned());
+                RemoteCacheUse {
+                    effective: options(&flags),
+                    needs_config: true,
+                    state,
+                }
+            }),
+        }
+    }
+
+    // Why: a `--config` in the user options can name the cache, so only a later flag turns it off.
+    fn remote_cache_off(&self, bazel_command: &str, user_options: &[String]) -> Vec<String> {
+        if !RESOURCE_VERBS.contains(&bazel_command) || names_remote_cache(user_options) {
+            return Vec::new();
+        }
+        let Some(cache) = self
+            .remote_cache_use(bazel_command, user_options)
+            .filter(|cache| !cache.needs_config && !cache.state.active())
+        else {
+            return Vec::new();
+        };
+        let downloads =
+            last_url(&cache.effective, REMOTE_DOWNLOADER_FLAG).is_some_and(|url| !url.is_empty());
+        iter::once(REMOTE_CACHE_FLAG)
+            .chain(downloads.then_some(REMOTE_DOWNLOADER_FLAG))
+            .map(|flag| format!("{flag}="))
+            .collect()
+    }
+
     fn repo_contents_cache_gc_options(
         &self,
         bazel_command: &str,
@@ -777,22 +929,57 @@ fn choose_sandbox_base(
         .then(|| SHM_DIR.to_owned())
 }
 
-fn other_remote_cache(options: &[String], remote: Option<&RemoteState>) -> bool {
-    let unquote = |token: &str| token.trim_matches(['"', '\'']).to_owned();
-    let tokens: Vec<String> = options.iter().map(|token| unquote(token)).collect();
-    let last = tokens
+fn flag_values(options: &[String], name: &str) -> Vec<String> {
+    let bare = |token: &String| token.trim_matches(['"', '\'']).to_owned();
+    let tokens: Vec<String> = options.iter().map(bare).collect();
+    tokens
         .iter()
         .enumerate()
         .filter_map(|(index, token)| {
-            flag_value(
-                token,
-                tokens.get(index.saturating_add(1)).map(String::as_str),
-                "--remote_cache",
-            )
+            let next = tokens.get(index.saturating_add(1)).map(String::as_str);
+            flag_value(token, next, name).map(str::to_owned)
         })
-        .next_back();
-    let ours = remote.map(|state| state.cache.url.trim_end_matches('/'));
-    last.is_some_and(|url| Some(url.trim_end_matches('/')) != ours)
+        .collect()
+}
+
+fn last_url(options: &[String], name: &str) -> Option<String> {
+    flag_values(options, name).pop()
+}
+
+fn names_remote_cache(user_options: &[String]) -> bool {
+    options_set(user_options, REMOTE_CACHE_FLAG)
+}
+
+fn sends_header(options: &[String], name: &str) -> bool {
+    REMOTE_HEADER_FLAGS
+        .into_iter()
+        .flat_map(|flag| flag_values(options, flag))
+        .any(|header| {
+            header
+                .split_once('=')
+                .is_some_and(|(sent, key)| sent.eq_ignore_ascii_case(name) && !key.is_empty())
+        })
+}
+
+fn credential_helper(options: &[String], host: &str) -> Option<String> {
+    flag_values(options, CREDENTIAL_HELPER_FLAG)
+        .iter()
+        .filter_map(|value| match value.split_once('=') {
+            None => Some((0usize, value.as_str())),
+            Some((scope, helper)) if scope == host => Some((usize::MAX, helper)),
+            Some((scope, helper)) => host_in_scope(host, scope).then_some((scope.len(), helper)),
+        })
+        .max_by_key(|&(rank, _)| rank)
+        .map(|(_, helper)| helper.to_owned())
+}
+
+fn host_in_scope(host: &str, scope: &str) -> bool {
+    scope.strip_prefix("*.").map_or(host == scope, |domain| {
+        host == domain
+            || host
+                .strip_suffix(domain)
+                .is_some_and(|rest| rest.ends_with('.'))
+    })
 }
 
 fn test_config_option(token: &str) -> Option<(&str, &'static str)> {
@@ -889,7 +1076,7 @@ pub fn configure_real(workspace: &Path) {
 pub fn configure_real_in(
     workspace: &Path,
     lane: Option<slot_pool::Lane>,
-    remote: Option<RemoteCache>,
+    remote: Option<&RemoteSetup<'_>>,
 ) {
     let mut policy = BazelRcPolicy::real(workspace, lane, remote);
     policy.ensure_nested_shared_dir();

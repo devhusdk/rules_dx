@@ -2,6 +2,8 @@
 use dx_apple_ops::xcode::{APPLICATIONS, XCODE_SELECT, XCRUN, developer_dir};
 use dx_os_sys_core::fs::{is_link, link_dir, link_file};
 use dx_process_core::capture::run_checked;
+#[cfg(windows)]
+use dx_tool_sys::fs::create_unique_dir;
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -40,10 +42,16 @@ pub fn list(value: &Value) -> &[Value] {
 
 fn link(source: &Path, dest: &Path) -> io::Result<()> {
     if source.is_dir() {
+        let is_new = !dest.exists();
         fs::create_dir_all(dest)?;
-        for entry in fs::read_dir(source)? {
+        for entry in fs::read_dir(fs::canonicalize(source)?)? {
             let entry = entry?;
-            link(&entry.path(), &dest.join(entry.file_name()))?;
+            let staged = dest.join(entry.file_name());
+            if is_new && entry.file_type()?.is_file() {
+                link_file(&entry.path(), &staged)?;
+            } else {
+                link(&entry.path(), &staged)?;
+            }
         }
         return Ok(());
     }
@@ -151,6 +159,75 @@ fn is_path_mapped(argv: &[String], outputs: &Value) -> bool {
                 .and_then(|tail| tail.split_once('/'));
             configuration.is_some_and(|(name, _)| names(&format!("bazel-out/{name}/")))
         })
+}
+
+fn argv_of(action: &Value) -> Vec<String> {
+    list(&action["argv"]).iter().map(text).collect()
+}
+
+// Why: Bazel maps an action whose inputs share a mapped path only after it has compared their digests, so its arguments still name the configurations during analysis.
+fn is_mapped_at_execution(
+    action: &Value,
+    staged: impl Fn(&str) -> Result<PathBuf, String>,
+) -> Result<bool, String> {
+    if !action["maps_paths"].as_bool().unwrap_or_default() {
+        return Ok(false);
+    }
+    let contents = |path: &str| {
+        let mut files = Outputs::new();
+        read_output(&staged(path)?, String::new(), &mut files)
+            .map_err(|err| format!("{path}: {err}"))?;
+        Ok::<Outputs, String>(files)
+    };
+    let mut firsts: BTreeMap<String, (String, bool)> = BTreeMap::new();
+    let mut shares_a_path = false;
+    let files = list(&action["inputs"])
+        .iter()
+        .map(|input| (text(&input[0]), !input[3].as_bool().unwrap_or_default()))
+        .chain(
+            list(&action["outputs"])
+                .iter()
+                .map(|out| (text(&out[0]), false)),
+        );
+    for (path, has_digest) in files.filter(|(path, _)| path.starts_with("bazel-out/")) {
+        let Some((first, first_has_digest)) = firsts.get(&mapped(&path, true)) else {
+            let _new = firsts.insert(mapped(&path, true), (path, has_digest));
+            continue;
+        };
+        if *first == path {
+            continue;
+        }
+        if !has_digest || !first_has_digest || contents(first)? != contents(&path)? {
+            return Ok(false);
+        }
+        shares_a_path = true;
+    }
+    Ok(shares_a_path)
+}
+
+fn zip_entries(root: &Path, argv: Vec<String>) -> io::Result<Vec<String>> {
+    if Path::new(argv.first().map_or("", String::as_str))
+        .file_stem()
+        .is_none_or(|name| name != "zipper")
+    {
+        return Ok(argv);
+    }
+    let mut expanded = Vec::with_capacity(argv.len());
+    for arg in argv {
+        let tree = root.join(&arg);
+        if !tree.is_dir() {
+            expanded.push(arg);
+            continue;
+        }
+        let mut files = Outputs::new();
+        read_output(&tree, String::new(), &mut files)?;
+        expanded.extend(
+            files
+                .keys()
+                .map(|file| format!("{}={arg}{file}", file.trim_start_matches('/'))),
+        );
+    }
+    Ok(expanded)
 }
 
 fn stage_trees(action: &Value, tools: &Value, root: &Path, strip: bool) -> Result<(), String> {
@@ -284,16 +361,16 @@ impl Drop for Base {
 
 #[cfg(windows)]
 #[inline]
-pub fn short_base(scratch: &Path, part: usize) -> Result<Base, String> {
+pub fn short_base(scratch: &Path) -> Result<Base, String> {
     let volume = scratch.ancestors().last().unwrap_or(scratch);
-    let base = volume.join(format!("dxr{}p{part}", std::process::id()));
-    fs::create_dir_all(&base).map_err(|err| format!("create {}: {err}", base.display()))?;
-    Ok(Base(base))
+    create_unique_dir(volume, "dxr", &fs::DirBuilder::new())
+        .map(Base)
+        .map_err(|err| format!("create a directory in {}: {err}", volume.display()))
 }
 
 #[cfg(not(windows))]
 #[inline]
-pub fn short_base(scratch: &Path, _part: usize) -> Result<Base, String> {
+pub fn short_base(scratch: &Path) -> Result<Base, String> {
     Ok(Base(scratch.to_path_buf()))
 }
 
@@ -351,8 +428,19 @@ pub fn replay(
 ) -> Result<Outputs, String> {
     let tools = &manifest["tools"];
     let staged = text(&manifest["staged"]);
-    let argv: Vec<String> = list(&action["argv"]).iter().map(text).collect();
-    let strip = is_path_mapped(&argv, &action["outputs"]);
+    let analyzed = argv_of(action);
+    let is_mapped_late = is_mapped_at_execution(action, |path| {
+        dx_testing_base::rlocation(&format!("{staged}/{path}")).map_err(|err| err.to_string())
+    })?;
+    let strip = is_mapped_late || is_path_mapped(&analyzed, &action["outputs"]);
+    let argv = if is_mapped_late {
+        analyzed
+            .iter()
+            .map(|arg| String::from_utf8_lossy(&config_stripped(arg.as_bytes())).into_owned())
+            .collect()
+    } else {
+        analyzed
+    };
     for input in list(&action["inputs"]) {
         let exec_path = text(&input[0]);
         let path = mapped(&exec_path, strip);
@@ -390,6 +478,7 @@ pub fn replay(
             fs::create_dir_all(dir).map_err(|err| format!("{out}: {err}"))?;
         }
     }
+    let argv = zip_entries(root, argv).map_err(|err| format!("list the zipped trees: {err}"))?;
     let (program, rest) = argv.split_first().ok_or("empty argv")?;
     let mut command = program_command(root, program);
     let tmp = root.join("tmp");

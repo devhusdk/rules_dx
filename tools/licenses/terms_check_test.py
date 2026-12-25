@@ -30,7 +30,14 @@ def _serve(request: urllib.request.Request, timeout: float) -> addinfourl:
     pages = {
         "https://example.com/plain": ("text/plain", _TERMS),
         "https://example.com/page": ("text/html", b"<p>Terms &amp;\n conditions</p>"),
-        "https://example.com/edited": ("text/plain", b"New terms"),
+        "https://example.com/menu": (
+            "text/html",
+            b"<nav>New menu</nav><article>Terms &amp; conditions</article>",
+        ),
+        "https://example.com/edited": (
+            "text/html",
+            b"<nav>Menu</nav><article>New terms</article>",
+        ),
     }
     if request.full_url not in pages:
         msg = "host is down"
@@ -73,10 +80,52 @@ class TestTermsCheck:
         assert terms_check.terms_text(body, "text/html") == b"Terms & conditions"
 
     @pytest.mark.parametrize(
+        ("page", "covered"),
+        [
+            pytest.param(
+                "<nav>Docs Home</nav><article>Terms</article><footer>Help</footer>",
+                "Terms",
+                id="menu and footer around the terms",
+            ),
+            pytest.param(
+                "<nav>Home Docs</nav><article>Terms</article>",
+                "Terms",
+                id="another menu around the same terms",
+            ),
+            pytest.param(
+                "<nav>Docs Home</nav><article>New terms</article>",
+                "New terms",
+                id="another wording of the terms",
+            ),
+            pytest.param(
+                "<ARTICLE class=a>One</ARTICLE> two <article>Three</article >",
+                "One two Three",
+                id="everything from the first article to the last",
+            ),
+            pytest.param(
+                "<script>'<article>'</script><nav>Docs</nav><article>Terms</article>",
+                "Terms",
+                id="an article only a script names",
+            ),
+            pytest.param(
+                "<nav>Docs</nav><main>Terms</main>",
+                "Docs Terms",
+                id="the whole page without an article",
+            ),
+        ],
+    )
+    def test_html_terms_are_the_article(self, page: str, covered: str) -> None:
+        """Check only the text around an article is left out of the hash."""
+        text = terms_check.terms_text(page.encode(), "text/html; charset=utf-8")
+        assert text.decode() == covered
+
+    @pytest.mark.parametrize(
         ("report", "code"),
         [
             pytest.param(
-                {"page": "unchanged", "plain": "unchanged"}, 0, id="same terms"
+                {"menu": "unchanged", "page": "unchanged", "plain": "unchanged"},
+                0,
+                id="same terms",
             ),
             pytest.param(
                 {"edited": _CHANGED, "plain": "unchanged"},

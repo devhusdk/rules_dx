@@ -1,8 +1,9 @@
 """Analysis tests that a native test runs under kcov or sancov on the platforms it names, and nowhere else."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initializer")
 load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_target_test")
-load(":kcov.bzl", "dx_kcov_attrs", "dx_kcov_test_coverage")
+load(":kcov.bzl", "dx_kcov_attrs", "dx_kcov_test_coverage", "dx_kcov_tools")
 
 visibility(["//fortran/tests/fixtures/calc", "//zig/tests", "//zig/tests/fixtures/calc"])
 
@@ -93,13 +94,10 @@ def _no_kcov_probe_impl(ctx):
 
 _no_kcov_probe = rule(
     implementation = _no_kcov_probe_impl,
-    attrs = dx_kcov_attrs() | {
+    attrs = dx_kcov_attrs() | coverage_tool_attrs(dx_kcov_tools()) | {
         "upstream": attr.label(executable = True, cfg = "target"),
-        "_dx_kcov": attr.label(
-            default = Label("//tools/coverage/kcov:none"),
-            cfg = "target",
-        ),
     },
+    initializer = coverage_tools_initializer(dx_kcov_tools()),
 )
 
 def _no_kcov_env_impl(env, target):
@@ -112,5 +110,5 @@ _unpinned_linux_test = platform_target_test(
 
 def dx_kcov_unpinned_test(name, upstream, size = "small"):
     """Asserts a Linux test whose kcov has no executable runs without kcov."""
-    _no_kcov_probe(name = name + "_probe", upstream = upstream, testonly = True)
+    _no_kcov_probe(name = name + "_probe", dx_kcov = Label("//tools/coverage/kcov:none"), upstream = upstream, testonly = True)
     _unpinned_linux_test(name = name, size = size, target_under_test = name + "_probe")

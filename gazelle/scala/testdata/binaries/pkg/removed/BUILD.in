@@ -1,0 +1,22 @@
+load("@rules_dx//scala:defs.bzl", "scala_binary", "scala_library")
+
+scala_library(
+    name = "removed",
+    srcs = [
+        "Gone.scala",
+        "Keep.scala",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+scala_binary(
+    name = "Gone",
+    main_class = "removed.Gone",
+    runtime_deps = [":removed"],
+)
+
+scala_binary(
+    name = "own",
+    main_class = "removed.Gone",
+    runtime_deps = [":removed"],
+)

@@ -4,7 +4,7 @@ load("//config:cross_tests.bzl", "cross_tests_compatible_with")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//swift:defs.bzl", "swift_binary", "swift_library")
-load("//swift/private/toolchain:tests.bzl", "swift_cross_runtime_test", "swift_target_inputs_test", "swift_tool_inputs_test")
+load("//swift/private/toolchain:tests.bzl", "swift_cross_runtime_test", "swift_linux_runtime_tests", "swift_target_inputs_test", "swift_tool_inputs_test")
 
 # gazelle:exclude main.swift
 # gazelle:exclude tool_inputs.swift
@@ -47,6 +47,11 @@ swift_binary(
     name = "cross_link",
     srcs = ["main.swift"],
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+swift_linux_runtime_tests(
+    name = "linux_runtime_tests",
+    target_under_test = ":cross_link_upstream",
 )
 
 swift_target_inputs_test(

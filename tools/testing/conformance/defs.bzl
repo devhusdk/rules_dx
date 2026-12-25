@@ -20,7 +20,7 @@ load(":quality.bzl", "QUALITY_SUBJECTS")
 
 visibility(["//..."])
 
-TESTS = ["build_test", "coverage_test", "cross_test", "fail_test", "format_error_test", "format_test", "identical_test", "lint_error_test", "lint_test", "lock_test", "pass_test", "runfiles_test"]
+TESTS = ["build_test", "coverage_test", "cross_test", "empty_test", "fail_test", "format_error_test", "format_test", "identical_test", "lint_error_test", "lint_test", "lock_test", "pass_test", "runfiles_test"]
 
 _QUALITY_TESTS = {
     "format": ["format_test", "format_error_test"],
@@ -31,6 +31,8 @@ _QUALITY_KEYS = {
     "format": ["clean", "format_dirty", "format_source"],
     "lint": ["clean", "lint_dirty", "lint_line", "lint_rule", "lint_source"],
 }
+
+EMPTY_TEXT = "contains no tests. Add one, or remove the target."
 
 _IDENTICAL_KEYS = ["compiles", "compiles_nothing", "given_toolchains", "rule", "targets", "tools", "unstable_mnemonics"]
 
@@ -192,7 +194,7 @@ def _forward_subject(ctx, subject):
     manifest = ctx.actions.declare_file(ctx.label.name + ".coverage_manifest")
     ctx.actions.write(manifest, "".join(
         [f.path + "\n" for f in instrumented] +
-        [runfiles_path(ctx.workspace_name, f.short_path) + "\n" for f in metadata.to_list()],
+        [(f.path if f.is_source else runfiles_path(ctx.workspace_name, f.short_path)) + "\n" for f in metadata.to_list()],
     ))
     profile_tools = [subject[DxProfileToolsInfo]] if DxProfileToolsInfo in subject else []
     return [DefaultInfo(
@@ -373,9 +375,10 @@ dx_conformance_manifest = rule(
     doc = "Writes one JSON with the entries of every language and the platforms of each.",
 )
 
-def dx_coverage_test(name, subject, covered_source, args = [], size = "small", **kwargs):
-    """Declares a coverage test that requires covered_source to be fully executed."""
+def dx_coverage_test(name, subject, covered_source, args = [], size = "small", uncovered_lines = [], **kwargs):
+    """Declares a coverage test that requires every line of covered_source to run except uncovered_lines, which must be reported with no hits."""
     args_env = {"DX_CONFORMANCE_ARGS": " ".join(args)} if args else {}
+    coverage_env = {"DX_CONFORMANCE_UNCOVERED": " ".join([str(line) for line in uncovered_lines])} if uncovered_lines else {}
     _coverage_off_subject(
         name = name + "_off_subject",
         subject = subject,
@@ -406,7 +409,7 @@ def dx_coverage_test(name, subject, covered_source, args = [], size = "small", *
         runner = _RUNNER,
         data = [":" + name + "_subject"],
         env = dict(
-            args_env,
+            args_env | coverage_env,
             DX_CONFORMANCE_MODE = "coverage",
             DX_CONFORMANCE_SUBJECT = "$(rlocationpaths :%s_subject)" % name,
             DX_CONFORMANCE_TEXT = covered_source,
@@ -533,19 +536,20 @@ def dx_quality_error_tests(name, lang, quality, size = "small", **kwargs):
             kwargs,
         )
 
-def dx_conformance_fail_test(name, subject, text, size = "small", **kwargs):
-    """Checks that the test subject fails and prints text."""
+def dx_conformance_fail_test(name, subject, text, args = [], size = "small", **kwargs):
+    """Checks that the test subject, run with args, fails and prints text."""
     _coverage_off_subject(
         name = name + "_subject",
         subject = subject,
         testonly = True,
+        target_compatible_with = kwargs.get("target_compatible_with", []),
         visibility = ["//visibility:private"],
     )
     _case(
         name = name,
         runner = _RUNNER,
         data = [":" + name + "_subject"],
-        env = _env("fail", ":" + name + "_subject", text, "{case}"),
+        env = _env("fail", ":" + name + "_subject", text, "{case}") | ({"DX_CONFORMANCE_ARGS": " ".join(args)} if args else {}),
         size = size,
         **kwargs,
     )
@@ -565,9 +569,21 @@ def identical_error(identical, targets, runs):
         return "identical needs either the mnemonics in compiles or a compiles_nothing reason"
     return ""
 
-def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", identical = {}, lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
+def empty_error(empty, runs):
+    """Returns what is wrong with the empty argument of a suite, or an empty string."""
+    unknown = [key for key in empty if key not in ["args", "subject", "text"]]
+    if unknown:
+        return "empty has unknown key %r" % unknown[0]
+    if runs and not empty.get("subject"):
+        return "empty_test needs an empty subject, or a pending or not_applicable entry"
+    if empty and not runs:
+        return "empty is set but empty_test is pending or not applicable"
+    return ""
+
+def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", empty = {}, identical = {}, lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
     """Declares the conformance tests of one language.
 
+    empty holds the subject, a test target that loads its framework and has no test case, the args to run it with, and the text it prints when that differs from EMPTY_TEXT.
     identical holds the arguments of the rebuilt_identical_test of the suite: more targets than binary to build twice, compiles or compiles_nothing,
     tools, given_toolchains and unstable_mnemonics, and rule for a rebuilt_identical_rule that sees the actions of another aspect.
     cross_runfile_platforms maps a target platform to the one that cross_runfile is built for, when the target runs it under emulation.
@@ -601,6 +617,10 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     twice = identical_targets(binary, identical, not_applicable)
     identical_compatible = _compatible_with(lang, "identical_test", not_applicable)
     error = identical_error(identical, twice, identical_compatible != ["@platforms//:incompatible"])
+    if error:
+        fail("%s: %s" % (lang, error))
+    empty_compatible = _compatible_with(lang, "empty_test", not_applicable)
+    error = empty_error(empty, empty_compatible != ["@platforms//:incompatible"])
     if error:
         fail("%s: %s" % (lang, error))
     prefix = name + "_" if name else ""
@@ -650,7 +670,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
     }
     _manifest(
         name = prefix + "manifest",
-        entries = json.encode(_entries(lang, {t: "//%s:%s%s" % (native.package_name(), prefix, t) for t in TESTS if (lock or t != "lock_test") and (runfiles or t != "runfiles_test") and (twice or t != "identical_test") and (t in quality_labels or t not in _QUALITY_TESTS["lint"] + _QUALITY_TESTS["format"])}, not_applicable)),
+        entries = json.encode(_entries(lang, {t: "//%s:%s%s" % (native.package_name(), prefix, t) for t in TESTS if (lock or t != "lock_test") and (runfiles or t != "runfiles_test") and (twice or t != "identical_test") and (empty or t != "empty_test") and (t in quality_labels or t not in _QUALITY_TESTS["lint"] + _QUALITY_TESTS["format"])}, not_applicable)),
         visibility = ["//:__subpackages__"],
     )
     for test, (subject, mode, text) in runs.items():
@@ -686,6 +706,17 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         target_compatible_with = _compatible_with(lang, "coverage_test", not_applicable),
         **kwargs,
     )
+
+    if empty:
+        dx_conformance_fail_test(
+            name = prefix + "empty_test",
+            size = size,
+            args = empty.get("args", []),
+            subject = empty["subject"],
+            target_compatible_with = empty_compatible,
+            text = empty.get("text", EMPTY_TEXT),
+            **kwargs,
+        )
 
     if twice:
         identical.get("rule", rebuilt_identical_test)(

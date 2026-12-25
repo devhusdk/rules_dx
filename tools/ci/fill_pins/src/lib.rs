@@ -23,12 +23,7 @@ pub const REGISTRY: &str = include_str!(env!("DX_PREBUILT_REGISTRY"));
 
 const TOOL_COMPANIONS: [&str; 3] = ["-LICENSE", "-source.crate", "-source.tar.gz"];
 
-const LIBRARY_COMPANIONS: [&str; 4] = [
-    "dx-haskell-gmp-LICENSE",
-    "dx-haskell-gmp-source.tar.xz",
-    "dx-haskell-gmp-source.patch",
-    "dx-haskell-gmp-ghc-source.tar.xz",
-];
+const RELEASE_ASSETS: &str = include_str!(env!("DX_RELEASE_ASSETS"));
 
 const COMPANION_SUFFIXES: [&str; 3] = [".tar.gz", ".zip", "-pdb.zip"];
 
@@ -148,19 +143,23 @@ fn manifest_hashes<'a>(
 }
 
 fn companion_of(asset: &str, known: &BTreeMap<&str, &Entry>) -> bool {
-    if LIBRARY_COMPANIONS.contains(&asset) {
+    if RELEASE_ASSETS
+        .lines()
+        .any(|line| line.split(' ').nth(3) == Some(asset))
+    {
         return true;
     }
     if let Some(tool) = TOOL_COMPANIONS
         .iter()
         .find_map(|suffix| asset.strip_suffix(suffix))
     {
-        return known.iter().any(|(candidate, entry)| {
-            candidate
-                .strip_prefix(tool)
-                .and_then(|rest| rest.strip_prefix('-'))
-                .is_some_and(|platform| platform.starts_with(&entry.key.replacen('_', "-", 1)))
-        });
+        return known.contains_key(tool)
+            || known.iter().any(|(candidate, entry)| {
+                candidate
+                    .strip_prefix(tool)
+                    .and_then(|rest| rest.strip_prefix('-'))
+                    .is_some_and(|platform| platform.starts_with(&entry.key.replacen('_', "-", 1)))
+            });
     }
     let base = asset.strip_suffix(".spdx.json").unwrap_or(asset);
     COMPANION_SUFFIXES.iter().any(|suffix| {

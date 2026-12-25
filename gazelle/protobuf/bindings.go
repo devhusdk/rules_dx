@@ -80,14 +80,14 @@ func bindingKinds() map[string]rule.KindInfo {
 		}
 		kinds[b.kind] = info
 		if b.grpc != nil {
-			attrs := map[string]bool{}
+			grpcAttrs := map[string]bool{}
 			for attr := range b.grpc.attrs("", "") {
-				attrs[attr] = true
+				grpcAttrs[attr] = true
 			}
 			kinds[b.grpc.kind] = rule.KindInfo{
 				MatchAttrs:     []string{b.grpc.match},
 				NonEmptyAttrs:  map[string]bool{b.grpc.match: true},
-				MergeableAttrs: attrs,
+				MergeableAttrs: grpcAttrs,
 			}
 		}
 	}
@@ -166,8 +166,9 @@ func addBindings(args language.GenerateArgs, result language.GenerateResult, fil
 			}
 		}
 	}
+	entries := common.NewEntries(args, kinds)
 	for _, existing := range args.File.Rules {
-		if key := existing.Kind() + "\x00" + existing.Name(); stale[key] && !desired[key] {
+		if key := existing.Kind() + "\x00" + existing.Name(); stale[key] && !desired[key] && entries.Unedited(existing) {
 			result.Empty = append(result.Empty, rule.NewRule(existing.Kind(), existing.Name()))
 		}
 	}

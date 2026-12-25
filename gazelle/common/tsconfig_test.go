@@ -134,7 +134,7 @@ func (jsFakeResolver) Imports(_ *config.Config, r *rule.Rule, _ *rule.File) []re
 	return out
 }
 func (jsFakeResolver) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
-func (jsFakeResolver) Resolve(*config.Config, *resolve.RuleIndex, *repo.RemoteCache, *rule.Rule, interface{}, label.Label) {
+func (jsFakeResolver) Resolve(*config.Config, *resolve.RuleIndex, *repo.RemoteCache, *rule.Rule, any, label.Label) {
 }
 
 func TestFindJSImportTSPaths(t *testing.T) {

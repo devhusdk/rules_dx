@@ -1,11 +1,13 @@
 """Analysis tests for avro_library."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//avro/private:codegen.bzl", "avro_cc_aspect")
 load("//avro/private:defs.bzl", "avro_library")
 load("//avro/private:missing.bzl", "dx_missing_avro_cpp")
 load("//avro/private:providers.bzl", "AvroInfo")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/testing:defs.bzl", "target_test")
+load("//tools/testing:path_mapping.bzl", "path_mapped_actions_rule")
 
 visibility("private")
 
@@ -15,6 +17,8 @@ def _closure_impl(env, target):
     asserts.equals(env, ["base.avsc", "top.avdl"], sorted([f.basename for f in info.transitive_srcs.to_list()]))
 
 _closure_test = target_test(_closure_impl)
+
+avro_cc_path_mapping_test = path_mapped_actions_rule(aspects = [avro_cc_aspect])
 
 def avro_library_tests(name):
     """Instantiates the avro_library analysis tests."""

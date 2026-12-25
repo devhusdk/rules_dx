@@ -3,7 +3,9 @@ load("@rules_dx//julia:defs.bzl", "julia_binary", "julia_library", "julia_test")
 load("@rules_dx//julia/private:defs.bzl", "JULIA_COMPATIBLE_WITH")
 load("@rules_dx//julia/tests:defs_tests.bzl", "julia_coverage_test")
 load("@rules_dx//julia/tests:precompile_tests.bzl", "julia_forwarded_info_test", "julia_precompile_cpu_target_test", "julia_precompile_test")
-load("@rules_dx//rust:defs.bzl", "rust_test")
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_test")
+load("@rules_dx//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
+load("@rules_dx//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 
 package(
     default_testonly = True,
@@ -21,6 +23,14 @@ julia_precompile_test(
     name = "greet_precompiles_test",
     package = "Greet",
     target = ":Greet_upstream",
+)
+
+path_mapped_actions_test(
+    name = "greet_path_mapping_test",
+    size = "small",
+    mnemonics = ["JuliaPrecompile"],
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+    target_under_test = ":Greet_upstream",
 )
 
 julia_library(
@@ -64,9 +74,45 @@ julia_coverage_test(
     target = ":greet_test",
 )
 
+julia_library(
+    name = "Partial",
+    testonly = True,
+    srcs = ["Partial.jl"],
+)
+
+julia_library(
+    name = "WorkingDirectory",
+    testonly = True,
+    srcs = ["WorkingDirectory.jl"],
+)
+
+rust_binary(
+    name = "compiled_data",
+    testonly = True,
+    srcs = ["compiled_data.rs"],
+)
+
+julia_test(
+    name = "partial_test",
+    srcs = ["partial_test.jl"],
+    data = [":compiled_data"],
+    deps = [":Partial"],
+)
+
+dx_coverage_test(
+    name = "partial_test_report_test",
+    size = "medium",
+    covered_source = "hello/Partial.jl",
+    subject = ":partial_test",
+    target_compatible_with = JULIA_COMPATIBLE_WITH,
+    uncovered_lines = [6],
+)
+
 rust_test(
     name = "relocate_test",
+    size = "medium",
     srcs = ["relocate_test.rs"],
+    crate_root = "relocate_test.rs",
     data = ["//julia/tests/fixtures/hello/app:hello_standalone"],
     env = {"DX_HELLO_BIN": "$(rootpath //julia/tests/fixtures/hello/app:hello_standalone)"},
     target_compatible_with = JULIA_COMPATIBLE_WITH,

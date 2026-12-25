@@ -313,7 +313,8 @@ func treeDefinesMain(tree *treesitter.Tree) bool {
 			return false
 		}
 		if tree.Type(n) == "attribute" {
-			found = strings.TrimSpace(tree.Dotted(n)) == "EntryPoint"
+			name := strings.TrimSpace(tree.Dotted(n))
+			found = strings.TrimSuffix(name[strings.LastIndex(name, ".")+1:], "Attribute") == "EntryPoint"
 			return false
 		}
 		return true

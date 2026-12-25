@@ -1,7 +1,6 @@
 """Shared Jest and plain Node test core for the JavaScript and TypeScript wrappers."""
 
 load("//core:platform.bzl", "PLATFORMS_ATTRS", "moved_platform_transition")
-load("//core:platform_key.bzl", "on_windows")
 load("//core:wrapper.bzl", "dx_args_label_error", "dx_forward_attrs", "dx_forward_data_attr", "dx_forwarded_quiet", "dx_lcov_merger_attr", "dx_quality_sources", "dx_run_env_attrs", "dx_run_environment", "dx_symlink_default_info", "dx_test_cpu_attr", "dx_test_cpu_execution_info")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
@@ -18,10 +17,6 @@ _JEST_ONLY_KEYS = [
     "quiet_snapshot_updates",
 ]
 
-NODE_JEST_WINDOWS_ARGS = ["--coverageProvider=v8"]
-
-NODE_JEST_COVERAGE_OFF_ARGS = ["--coverage=false"]
-
 def _node_jest_chdir(label, kwargs):
     """Returns the jest working directory: the package of a main-repository package_json below the root, or None."""
     if label == None or "chdir" in kwargs:
@@ -32,13 +27,9 @@ def _node_jest_chdir(label, kwargs):
 
 def node_jest_upstream_attrs(node_modules, kwargs, package_json_label = None):
     """Returns the jest_test attributes dx sets; pops fixed_args from kwargs."""
-    user_args = list(kwargs.pop("fixed_args", None) or [])
     attrs = {
         "node_modules": node_modules,
-        "fixed_args": user_args + on_windows(NODE_JEST_WINDOWS_ARGS, []) + select({
-            Label("//core:coverage_on"): [],
-            "//conditions:default": NODE_JEST_COVERAGE_OFF_ARGS,
-        }),
+        "fixed_args": kwargs.pop("fixed_args", None) or [],
     }
     chdir = _node_jest_chdir(package_json_label, kwargs)
     if chdir != None:

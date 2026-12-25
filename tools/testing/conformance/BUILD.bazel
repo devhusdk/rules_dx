@@ -78,6 +78,7 @@ rust_test(
     name = "pending_test",
     size = "small",
     srcs = ["pending_test.rs"],
+    crate_root = "pending_test.rs",
     data = [
         "pending.bzl",
         ":manifest",

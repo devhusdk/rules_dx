@@ -35,7 +35,6 @@ go_library(
         "//gazelle/common/treesitter",
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/python",
-        "@com_github_pelletier_go_toml_v2//:go-toml",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//resolve",
@@ -76,15 +75,9 @@ go_test(
     ],
     embed = [":python"],
     deps = [
-        "//gazelle/common",
         "//gazelle/common/fixture",
         "//gazelle/common/treetest",
-        "@gazelle//config",
-        "@gazelle//language",
-        "@gazelle//resolve",
-        "@gazelle//v2/label",
         "@gazelle//v2/merger",
-        "@gazelle//v2/rule",
     ],
 )
 
@@ -98,15 +91,25 @@ real_source_target(
         "testdata/platform_call_merge/README.md",
         "testdata/platform_call_stable/README.md",
         "testdata/proto_import/README.md",
-        "testdata/pyproject_no_ruff/README.md",
+        "testdata/pyproject_ruff_ignored/README.md",
         "testdata/pytest_plugins/README.md",
         "testdata/ruff_init_owned/README.md",
-        "testdata/ruff_pyproject/README.md",
+        "testdata/ruff_toml/README.md",
         "testdata/source_only/README.md",
         "testdata/src_layout/README.md",
+        "testdata/default_visibility/README.md",
+        "testdata/pytest_coverage/README.md",
+        "testdata/runfiles_import/README.md",
+        "testdata/underscore_private/README.md",
     ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
+    toml_srcs = [
+        "testdata/pyproject_ruff_ignored/pyproject.toml",
+        "testdata/ruff_init_owned/nested/ruff.toml",
+        "testdata/ruff_init_owned/ruff.toml",
+        "testdata/ruff_toml/ruff.toml",
+    ],
 )
 
 module_srcs(name = "module_srcs")

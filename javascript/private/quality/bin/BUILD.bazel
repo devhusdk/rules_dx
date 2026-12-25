@@ -8,19 +8,30 @@ load("@dx_npm_tools//javascript/private/quality:gplint/package_json.bzl", gplint
 load("@dx_npm_tools//javascript/private/quality:typedoc/package_json.bzl", typedoc_bin = "bin")
 load("@dx_npm_tools//javascript/private/quality:wrangler/package_json.bzl", wrangler_bin = "bin")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//javascript/private:windows_tool.bzl", "js_build_tool")
-load("//javascript/private/quality:defs.bzl", "js_tool")
+load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//:__subpackages__"])
 
-js_library(
+exports_files(
+    ["eslint_packages.json"],
+    visibility = ["//core/quality/workspace_repo_test:__pkg__"],
+)
+
+javascript_library(
+    name = "eslint_mjs",
+    srcs = ["eslint.mjs"],
+    data = ["eslint_packages.json"],
+    visibility = ["//javascript/tests:__pkg__"],
+)
+
+javascript_library(
     name = "graphql_eslint_mjs",
     srcs = ["graphql_eslint.mjs"],
     visibility = ["//javascript/tests:__pkg__"],
 )
 
-js_library(
+javascript_library(
     name = "mdx_tsc_mjs",
     srcs = [
         "mdx_tsc.mjs",
@@ -29,9 +40,15 @@ js_library(
     visibility = ["//javascript/tests:__pkg__"],
 )
 
-js_binary(
-    name = "eslint_generated",
-    data = [
+javascript_library(
+    name = "stylelint_mjs",
+    srcs = ["stylelint.mjs"],
+    visibility = ["//javascript/tests:__pkg__"],
+)
+
+js_library(
+    name = "eslint_packages",
+    deps = [
         "//javascript/private/quality:node_modules/@eslint-react/eslint-plugin",
         "//javascript/private/quality:node_modules/@eslint/js",
         "//javascript/private/quality:node_modules/@typescript-eslint/parser",
@@ -48,11 +65,19 @@ js_binary(
         "//javascript/private/quality:node_modules/typescript-eslint",
         "//javascript/private/quality:node_modules/vue-eslint-parser",
     ],
+)
+
+js_binary(
+    name = "eslint",
+    data = [
+        "eslint_packages.json",
+        ":eslint_packages",
+    ],
     entry_point = "eslint.mjs",
 )
 
 js_binary(
-    name = "graphql_eslint_generated",
+    name = "graphql_eslint",
     data = [
         "//javascript/private/quality:node_modules/@graphql-eslint/eslint-plugin",
         "//javascript/private/quality:node_modules/eslint",
@@ -76,12 +101,6 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
-js_build_tool(
-    name = "mdx_tsc_tool",
-    tool = ":mdx_tsc",
-    visibility = ["//visibility:public"],
-)
-
 js_binary(
     name = "vue_tsc",
     data = [
@@ -93,12 +112,6 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
-js_build_tool(
-    name = "vue_tsc_tool",
-    tool = ":vue_tsc",
-    visibility = ["//visibility:public"],
-)
-
 js_binary(
     name = "astro_tsc",
     data = [
@@ -107,12 +120,6 @@ js_binary(
         "//javascript/private/quality:node_modules/typescript",
     ],
     entry_point = "astro_tsc.mjs",
-    visibility = ["//visibility:public"],
-)
-
-js_build_tool(
-    name = "astro_tsc_tool",
-    tool = ":astro_tsc",
     visibility = ["//visibility:public"],
 )
 
@@ -128,12 +135,6 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
-js_build_tool(
-    name = "svelte_tsc_tool",
-    tool = ":svelte_tsc",
-    visibility = ["//visibility:public"],
-)
-
 copy_file(
     name = "prettier_config_copy",
     src = "//core/quality/configs/prettier:config.json",
@@ -146,7 +147,7 @@ js_library(
 )
 
 js_binary(
-    name = "prettier_generated",
+    name = "prettier",
     data = [
         "prettier_ignore",
         ":prettier_config",
@@ -163,21 +164,22 @@ js_binary(
 )
 
 js_binary(
-    name = "asciidoctor_generated",
+    name = "asciidoctor",
     data = ["//javascript/private/quality:node_modules/asciidoctor"],
     entry_point = "asciidoctor.mjs",
     env = {"BAZEL_BINDIR": "."},
+    visibility = ["//visibility:public"],
 )
 
 js_binary(
-    name = "openapi_ts_client_generated",
+    name = "openapi_ts_client",
     entry_point = "openapi_ts_client.mjs",
 )
 
-redocly_bin.redocly_binary(name = "redocly_generated")
+redocly_bin.redocly_binary(name = "redocly")
 
 js_binary(
-    name = "remark_generated",
+    name = "remark",
     data = [
         "remark_options.json",
         "//javascript/private/quality:node_modules/remark-frontmatter",
@@ -190,17 +192,23 @@ js_binary(
     entry_point = "remark.mjs",
 )
 
-gplint_bin.gplint_binary(name = "gplint_generated")
+gplint_bin.gplint_binary(name = "gplint")
 
-js_binary(
-    name = "stylelint_generated",
-    data = [
+js_library(
+    name = "stylelint_packages",
+    visibility = ["//javascript/tests:__pkg__"],
+    deps = [
         "//javascript/private/quality:node_modules/stylelint",
         "//javascript/private/quality:node_modules/stylelint-config-recess-order",
         "//javascript/private/quality:node_modules/stylelint-config-standard",
         "//javascript/private/quality:node_modules/stylelint-order",
         "//javascript/private/quality:node_modules/stylelint-scss",
     ],
+)
+
+js_binary(
+    name = "stylelint",
+    data = [":stylelint_packages"],
     entry_point = "stylelint.mjs",
 )
 
@@ -211,12 +219,6 @@ js_binary(
         "//javascript/private/quality:node_modules/typescript",
     ],
     entry_point = "typedoc.mjs",
-    visibility = ["//visibility:public"],
-)
-
-js_build_tool(
-    name = "typedoc_tool",
-    tool = ":typedoc",
     visibility = ["//visibility:public"],
 )
 
@@ -231,12 +233,6 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
-js_build_tool(
-    name = "vue_component_meta_tool",
-    tool = ":vue_component_meta",
-    visibility = ["//visibility:public"],
-)
-
 js_binary(
     name = "mdx_component_meta",
     data = [
@@ -246,12 +242,6 @@ js_binary(
         "//javascript/private/quality:node_modules/typescript",
     ],
     entry_point = "mdx_component_meta.mjs",
-    visibility = ["//visibility:public"],
-)
-
-js_build_tool(
-    name = "mdx_component_meta_tool",
-    tool = ":mdx_component_meta",
     visibility = ["//visibility:public"],
 )
 
@@ -268,12 +258,6 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
-js_build_tool(
-    name = "svelte_component_meta_tool",
-    tool = ":svelte_component_meta",
-    visibility = ["//visibility:public"],
-)
-
 js_binary(
     name = "astro_component_meta",
     data = [
@@ -286,22 +270,9 @@ js_binary(
     visibility = ["//visibility:public"],
 )
 
-js_build_tool(
-    name = "astro_component_meta_tool",
-    tool = ":astro_component_meta",
-    visibility = ["//visibility:public"],
-)
-
 typedoc_bin.typedoc_binary(
     name = "typedoc_stock",
     testonly = True,
-)
-
-js_build_tool(
-    name = "typedoc_stock_tool",
-    testonly = True,
-    tool = ":typedoc_stock",
-    visibility = ["//tools/docs/typescript:__subpackages__"],
 )
 
 wrangler_bin.wrangler_binary(
@@ -319,70 +290,9 @@ protoc_gen_es_bin.protoc_gen_es_binary(
     visibility = ["//visibility:public"],
 )
 
-js_build_tool(
-    name = "protoc_gen_es_tool",
-    tool = ":protoc_gen_es",
-    visibility = ["//visibility:public"],
-)
-
 esbuild_bin.esbuild_binary(
     name = "esbuild",
     env = {"BAZEL_BINDIR": "."},
-)
-
-js_tool(
-    name = "asciidoctor",
-    entry_point = "asciidoctor.mjs",
-    js_binary = ":asciidoctor_generated",
-    visibility = ["//visibility:public"],
-)
-
-js_tool(
-    name = "eslint",
-    entry_point = "eslint.mjs",
-    js_binary = ":eslint_generated",
-)
-
-js_tool(
-    name = "graphql_eslint",
-    entry_point = "graphql_eslint.mjs",
-    js_binary = ":graphql_eslint_generated",
-)
-
-js_tool(
-    name = "gplint",
-    entry_point = ":gplint_generated__entry_point",
-    js_binary = ":gplint_generated",
-)
-
-js_tool(
-    name = "openapi_ts_client",
-    entry_point = "openapi_ts_client.mjs",
-    js_binary = ":openapi_ts_client_generated",
-)
-
-js_tool(
-    name = "redocly",
-    entry_point = ":redocly_generated__entry_point",
-    js_binary = ":redocly_generated",
-)
-
-js_tool(
-    name = "stylelint",
-    entry_point = "stylelint.mjs",
-    js_binary = ":stylelint_generated",
-)
-
-js_tool(
-    name = "prettier",
-    entry_point = "prettier.mjs",
-    js_binary = ":prettier_generated",
-)
-
-js_tool(
-    name = "remark",
-    entry_point = "remark.mjs",
-    js_binary = ":remark_generated",
 )
 
 real_source_target(

@@ -1,6 +1,7 @@
 load("@dx_crates//dx_exec_test_reports:data.bzl", "all_crate_deps")
+load("//cli:rust.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -17,7 +18,6 @@ rust_library(
         "src/live.rs",
         "src/report.rs",
     ],
-    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_test_reports",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -28,6 +28,7 @@ rust_library(
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
         "//cli/lcov:dx_lcov",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
@@ -49,7 +50,6 @@ rust_test(
         "src/report.rs",
         "src/test_reports_tests.rs",
     ],
-    compile_data = ["//cli:clippy.toml"],
     coverage_lib = ":dx_exec_test_reports",
     crate_name = "dx_exec_test_reports",
     crate_root = "src/lib.rs",
@@ -65,6 +65,7 @@ rust_test(
         "//cli/exec_reports:dx_exec_reports",
         "//cli/families:dx_families",
         "//cli/lcov:dx_lcov",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",

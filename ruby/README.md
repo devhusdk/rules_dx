@@ -43,7 +43,12 @@ Update commands:
 
 ### RSpec
 
-To run RSpec, set `main` to its bin and pass the spec path in `args`:
+A `ruby_test` or `ruby_binary` runs `main`. Leave it out when the file is
+`<name>.rb` or the only one in `srcs`.
+
+RSpec files need the RSpec bin, so a `ruby_test` that would run a `*_spec.rb`
+because `main` is unset is an error. Set `main` to the bin and pass the spec
+path in `args`:
 
 ```python
 load("@rules_dx//ruby:defs.bzl", "ruby_test")
@@ -51,7 +56,7 @@ load("@rules_dx//ruby:defs.bzl", "ruby_test")
 ruby_test(
     name = "greeter_spec",
     srcs = ["greeter_spec.rb"],
-    args = ["greeter_spec.rb"],
+    args = ["$(rootpath greeter_spec.rb)"],
     main = "@gems//bin:rspec",
     deps = [
         ":spec_helper",
@@ -59,6 +64,12 @@ ruby_test(
     ],
 )
 ```
+
+### Empty tests
+
+A `ruby_test` that loads RSpec or Minitest and has no example or test method
+fails. A filter that matches nothing, or a skipped test, does not. A script that
+loads neither passes when it exits with 0.
 
 ### Warnings
 
@@ -71,8 +82,10 @@ A test that sets `RUBYOPT` in `env` replaces this setup.
 
 ## Generate
 
-`dx generate` writes `ruby_library` and `ruby_test` targets from your `.rb`
-files and `require` lines. The
+`dx generate` writes `ruby_library`, `ruby_binary` and `ruby_test` targets from
+your `.rb` files and `require` lines. A `*_spec.rb` file gets the RSpec bin of
+your gem lock as `main`, unless it requires `minitest/autorun`,
+`rspec/autorun` or `test/unit`. The
 [generate command page](../docs/cli/commands/generate.md) covers the flags.
 The `ruby/tests/fixtures/adopt_ruby` tree shows a full run.
 
@@ -92,13 +105,16 @@ runs from your own gems:
    common --@rules_dx//ruby/private/quality:rubocop=@gems//bin:rubocop
    ```
 
-3. Turn the tools on in `dx.toml`:
+3. Turn the tools on in `MODULE.bazel`:
 
-   ```toml
-   [families.ruby]
-   format = ["rubocop"]
-   lint = ["rubocop", "typos"]
-   typecheck = ["sorbet"]
+   ```starlark
+   dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+   dx.tools(
+       language = "ruby",
+       format = ["rubocop"],
+       lint = ["rubocop", "typos"],
+       typecheck = ["sorbet"],
+   )
    ```
 
 Then run them:
@@ -135,7 +151,7 @@ them on the load path only under coverage. Your `Gemfile` needs neither, and
 
 - A bundle with its own `simplecov` wins. Its SimpleCov then runs with the
   pinned simplecov-lcov.
-- Each record names a file as `SF:./<path>`.
+- Each record names a file by its workspace path, as `SF:<path>`.
 - Tag a test `no-coverage` to skip it.
 
 ## Platforms

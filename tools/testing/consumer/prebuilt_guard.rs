@@ -23,6 +23,8 @@ pub const UPSTREAM_RUST_REPO: &str = "rules_rs++toolchains+default_rust_toolchai
 
 const WRAPPER: &str = "@rules_dx//core/quality/testdata:prebuilt_guard.bzl";
 
+const WRAPPER_DOC: &str = "\"\"\"The check and docs aspects of the prebuilt guard's languages; refresh with `bazel run //core/quality/testdata:update_prebuilt_guard`.\"\"\"";
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Allowlist {
     pub labels: BTreeMap<String, BTreeSet<String>>,
@@ -616,20 +618,30 @@ pub fn wrapper_build(targets: &[&str]) -> String {
 #[inline]
 #[must_use]
 pub fn wrapper_bzl(check: &[String], docs: &[String]) -> String {
-    let mut loads = String::new();
+    let mut loads: BTreeMap<(&str, &str), BTreeSet<String>> = BTreeMap::new();
     let mut rules = String::from("def _root_impl(_ctx):\n    return []\n");
     for (prefix, aspects) in [("check", check), ("docs", docs)] {
         let mut names = Vec::new();
-        for (index, aspect) in aspects.iter().enumerate() {
+        for aspect in aspects {
             let (file, name) = aspect.split_once('%').unwrap_or((aspect, ""));
-            let alias = format!("{prefix}_{index}");
-            writeln!(loads, "load(\"//{file}\", {alias} = \"{name}\")").unwrap_or_default();
-            names.push(alias);
+            let label = file.split_once(':').unwrap_or((file, ""));
+            let _new: bool = loads
+                .entry(label)
+                .or_default()
+                .insert(format!("_{name} = \"{name}\""));
+            names.push(format!("_{name}"));
         }
-        writeln!(rules, "\n{prefix}_root = rule(\n    implementation = _root_impl,\n    attrs = {{\"deps\": attr.label_list(aspects = [{}])}},\n)",
+        writeln!(rules, "\n{prefix}_root = rule(\n    implementation = _root_impl,\n    doc = \"Runs the {prefix} aspects of the guard's languages on `deps`.\",\n    attrs = {{\"deps\": attr.label_list(doc = \"Targets the aspects visit.\", aspects = [{}])}},\n)",
             names.join(", ")).unwrap_or_default();
     }
-    format!("{loads}\n{rules}")
+    let loads = loads
+        .into_iter()
+        .fold(String::new(), |mut out, ((package, file), names)| {
+            let names = names.into_iter().collect::<Vec<String>>().join(", ");
+            writeln!(out, "load(\"//{package}:{file}\", {names})").unwrap_or_default();
+            out
+        });
+    format!("{WRAPPER_DOC}\n\n{loads}\nvisibility(\"public\")\n\n{rules}")
 }
 
 #[cfg(test)]
@@ -1198,19 +1210,33 @@ rust_binary rule @@rules_dx+//cli/cli:dx (abc)
     #[test]
     fn the_wrapper_carries_each_aspect_on_its_deps() {
         let bzl = wrapper_bzl(
-            &["go/private/quality:go.bzl%real_go_lint_aspect".to_owned()],
-            &["tools/docs/go:aspect.bzl%real_go_docs_aspect".to_owned()],
+            &[
+                "java/private/quality:jvm.bzl%real_jvm_lint_aspect".to_owned(),
+                "go/private/quality:go.bzl%real_go_lint_aspect".to_owned(),
+                "java/private/quality:jvm.bzl%real_pkl_lint_aspect".to_owned(),
+            ],
+            &[
+                "tools/docs/go:aspect.bzl%real_go_docs_aspect".to_owned(),
+                "tools/docs:aspect.bzl%real_docs_aspect".to_owned(),
+            ],
         );
         assert_eq!(
             bzl,
-            "load(\"//go/private/quality:go.bzl\", check_0 = \"real_go_lint_aspect\")\n\
-             load(\"//tools/docs/go:aspect.bzl\", docs_0 = \"real_go_docs_aspect\")\n\
-             \n\
-             def _root_impl(_ctx):\n    return []\n\
-             \n\
-             check_root = rule(\n    implementation = _root_impl,\n    attrs = {\"deps\": attr.label_list(aspects = [check_0])},\n)\n\
-             \n\
-             docs_root = rule(\n    implementation = _root_impl,\n    attrs = {\"deps\": attr.label_list(aspects = [docs_0])},\n)\n"
+            format!(
+                "{WRAPPER_DOC}\n\n\
+                 load(\"//go/private/quality:go.bzl\", _real_go_lint_aspect = \"real_go_lint_aspect\")\n\
+                 load(\"//java/private/quality:jvm.bzl\", _real_jvm_lint_aspect = \"real_jvm_lint_aspect\", _real_pkl_lint_aspect = \"real_pkl_lint_aspect\")\n\
+                 load(\"//tools/docs:aspect.bzl\", _real_docs_aspect = \"real_docs_aspect\")\n\
+                 load(\"//tools/docs/go:aspect.bzl\", _real_go_docs_aspect = \"real_go_docs_aspect\")\n\
+                 \n\
+                 visibility(\"public\")\n\
+                 \n\
+                 def _root_impl(_ctx):\n    return []\n\
+                 \n\
+                 check_root = rule(\n    implementation = _root_impl,\n    doc = \"Runs the check aspects of the guard's languages on `deps`.\",\n    attrs = {{\"deps\": attr.label_list(doc = \"Targets the aspects visit.\", aspects = [_real_jvm_lint_aspect, _real_go_lint_aspect, _real_pkl_lint_aspect])}},\n)\n\
+                 \n\
+                 docs_root = rule(\n    implementation = _root_impl,\n    doc = \"Runs the docs aspects of the guard's languages on `deps`.\",\n    attrs = {{\"deps\": attr.label_list(doc = \"Targets the aspects visit.\", aspects = [_real_go_docs_aspect, _real_docs_aspect])}},\n)\n"
+            )
         );
         assert_eq!(
             wrapper_build(&["//a:b"]),

@@ -1,6 +1,6 @@
 use super::{no_head, ws};
 use crate::backend::{
-    BackendError, BackendPlan, CheckPlan, UvClosure, check_configured, plan_configured,
+    BackendError, BackendPlan, CheckPlan, Request, UvClosure, check_configured, plan_configured,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
 use dx_process::rc;
@@ -28,29 +28,29 @@ fn composer_update(
     offline: bool,
     frozen: bool,
 ) -> Result<BackendPlan, BackendError> {
-    plan_configured(
-        ws(),
+    plan_configured(&Request {
+        workspace: ws(),
         set,
-        &Selection::Packages(vec!["psr/log".to_owned()]),
+        selection: &Selection::Packages(vec!["psr/log".to_owned()]),
         offline,
         frozen,
-        &no_head(),
-        &UvClosure::default(),
-    )
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
 }
 
 #[test]
 fn composer_update_runs_the_lock_step() {
     let set = composer_set(&COMPOSER_LOCKS);
-    let BackendPlan::Run { argv, .. } = plan_configured(
-        ws(),
-        &set,
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
+    let BackendPlan::Run { argv, .. } = plan_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
     .expect("plan") else {
         panic!("expected a run");
     };
@@ -94,15 +94,15 @@ fn composer_update_refuses_frozen_and_offline() {
 #[test]
 fn composer_check_validates_the_lock() {
     let set = composer_set(&COMPOSER_LOCKS);
-    let plan = check_configured(
-        ws(),
-        &set,
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
+    let plan = check_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
     .expect("plan");
     let CheckPlan::Run { argv, env } = plan else {
         panic!("expected a run");
@@ -128,15 +128,15 @@ fn composer_check_validates_the_lock() {
 #[test]
 fn composer_check_refuses_a_package_selection() {
     let set = composer_set(&COMPOSER_LOCKS);
-    let error = check_configured(
-        ws(),
-        &set,
-        &Selection::Packages(vec!["psr/log".to_owned()]),
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
+    let error = check_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Packages(vec!["psr/log".to_owned()]),
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
     .expect_err("refused");
     assert!(error.to_string().contains("whole lock"));
 }
@@ -161,15 +161,15 @@ fn cpan_workspace() -> dx_test_scratch::TempDir {
 }
 
 fn cpan_update(workspace: &Path, offline: bool, frozen: bool) -> Result<BackendPlan, BackendError> {
-    plan_configured(
+    plan_configured(&Request {
         workspace,
-        &cpan_set(),
-        &Selection::Packages(vec!["Try::Tiny".to_owned()]),
+        set: &cpan_set(),
+        selection: &Selection::Packages(vec!["Try::Tiny".to_owned()]),
         offline,
         frozen,
-        &no_head(),
-        &UvClosure::default(),
-    )
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
 }
 
 #[test]
@@ -219,30 +219,30 @@ fn cpan_update_refuses_frozen_and_offline() {
 
 #[test]
 fn cpan_check_installs_the_snapshot_in_deployment_mode() {
-    let plan = check_configured(
-        ws(),
-        &cpan_set(),
-        &Selection::Full,
-        false,
-        false,
-        &no_head(),
-        &UvClosure::default(),
-    )
+    let plan = check_configured(&Request {
+        workspace: ws(),
+        set: &cpan_set(),
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
     .expect("plan");
     let CheckPlan::Run { argv, .. } = plan else {
         panic!("expected a run");
     };
     assert_eq!(argv[argv.len() - 2..], ["install", "--deployment"]);
     assert!(matches!(
-        check_configured(
-            ws(),
-            &cpan_set(),
-            &Selection::Full,
-            true,
-            false,
-            &no_head(),
-            &UvClosure::default()
-        ),
+        check_configured(&Request {
+            workspace: ws(),
+            set: &cpan_set(),
+            selection: &Selection::Full,
+            offline: true,
+            frozen: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        }),
         Err(BackendError::OfflineRequired { .. })
     ));
 }
@@ -274,15 +274,15 @@ fn julia_update(
     offline: bool,
     frozen: bool,
 ) -> Result<BackendPlan, BackendError> {
-    plan_configured(
+    plan_configured(&Request {
         workspace,
-        &julia_set(),
-        request,
+        set: &julia_set(),
+        selection: request,
         offline,
         frozen,
-        &no_head(),
-        &UvClosure::default(),
-    )
+        head: &no_head(),
+        closure: &UvClosure::default(),
+    })
 }
 
 #[test]
@@ -355,15 +355,15 @@ fn julia_update_refuses_without_a_resolver_frozen_and_offline() {
 #[test]
 fn julia_check_runs_the_resolve_test() {
     let check = |workspace: &Path, request: &Selection, offline: bool| {
-        check_configured(
+        check_configured(&Request {
             workspace,
-            &julia_set(),
-            request,
+            set: &julia_set(),
+            selection: request,
             offline,
-            false,
-            &no_head(),
-            &UvClosure::default(),
-        )
+            frozen: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        })
     };
     let dir = julia_workspace(JULIA_BUILD);
     let CheckPlan::Run { argv, .. } = check(dir.path(), &Selection::Full, false).expect("plan")

@@ -65,9 +65,9 @@ func TestParseImportsEmptyPathInert(t *testing.T) {
 	}
 }
 
-func TestParseImportsUnparseableFails(t *testing.T) {
+func TestParseImportsUnparsableFails(t *testing.T) {
 	if _, err := parseImports("package demo\n\nimport (\n"); err == nil {
-		t.Fatal("ParseFile succeeded on an unparseable file")
+		t.Fatal("ParseFile succeeded on an unparsable file")
 	}
 }
 
@@ -76,8 +76,8 @@ func TestParseFilePackage(t *testing.T) {
 	if err != nil || got.Package != "demo" {
 		t.Errorf("ParseFile = %+v, %v; want package demo, nil", got, err)
 	}
-	if _, err := ParseFile([]byte("package\n")); err == nil {
-		t.Fatal("ParseFile succeeded on an unparseable package clause")
+	if _, parseErr := ParseFile([]byte("package\n")); parseErr == nil {
+		t.Fatal("ParseFile succeeded on an unparsable package clause")
 	}
 }
 
@@ -153,9 +153,9 @@ func TestParseFileExcluded(t *testing.T) {
 		{"not unix and windows", "//go:build !unix && windows\n\npackage demo\n", false, false},
 		{"unix or windows", "//go:build unix || windows\n\npackage demo\n", false, false},
 		{"malformed", "//go:build &&\n\npackage demo\n", false, true},
-		{"ignore with unparseable imports", "//go:build ignore\n\npackage main\n\nimport (\n", true, false},
-		{"unparseable imports", "//go:build linux\n\npackage demo\n\nimport (\n", false, true},
-		{"ignore with unparseable package clause", "//go:build ignore\n\npackage\n", false, true},
+		{"ignore with unparsable imports", "//go:build ignore\n\npackage main\n\nimport (\n", true, false},
+		{"unparsable imports", "//go:build linux\n\npackage demo\n\nimport (\n", false, true},
+		{"ignore with unparsable package clause", "//go:build ignore\n\npackage\n", false, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

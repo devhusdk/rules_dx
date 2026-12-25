@@ -126,27 +126,11 @@ filegroup(
     srcs = ["//{}:lang.json".format(name) for name in LANGS | NON_LANGUAGES],
 )
 
-TOOLCHAINS = [
-    "d",
-    "dotnet",
-    "elixir",
-    "erlang",
-    "fortran",
-    "go",
-    "haskell",
-    "javascript",
-    "lua",
-    "msix",
-    "ocaml",
-    "perl",
-    "php",
-    "powershell",
-    "python",
-    "ruby",
-    "rust",
-    "swift",
-    "zig",
-]
+TOOLCHAINS = sorted([
+    name
+    for name, manifest in (LANGS | NON_LANGUAGES).items()
+    if "toolchains" in manifest
+])
 
 rust_test(
     name = "toolchains_test",
@@ -429,6 +413,7 @@ write_source_files(
     additional_update_targets = [
         ":update_pins_data",
         "//core/quality/testdata:update_all_languages",
+        "//core/quality/testdata:update_prebuilt_guard",
         ":update_toolchains",
         "//tools/testing/conformance:update_quality",
     ],
@@ -442,13 +427,97 @@ write_source_files(
 )
 
 write_source_files(
-    name = "update_generated",
+    name = "update_all",
     testonly = True,
     additional_update_targets = [
-        "//patches:update_generated",
+        ":update_lang_projections",
+        "//core/quality:tools_registry",
+        "//core/quality/configs/ast_grep:pack",
+        "//core/quality/configs/clippy:update_flags",
         "//python/tests:update_stdlib_bytecode",
-    ],
+    ] + select({
+        "//core/platforms:erlang": ["//gazelle/erlang:update_otp_modules"],
+        "//conditions:default": [],
+    }),
     visibility = ["//visibility:private"],
+)
+
+genquery(
+    name = "updaters_outside_update_all",
+    testonly = True,
+    expression = "kind('write_source_file rule', siblings(deps(//:module_srcs))) except deps(//core/modules:update_all)",
+    scope = [
+        ":update_all",
+        "//:module_srcs",
+    ],
+)
+
+write_file(
+    name = "no_updaters_outside_update_all",
+    out = "no_updaters_outside_update_all.txt",
+    content = [],
+)
+
+diff_test(
+    name = "update_all_test",
+    size = "small",
+    failure_message = "list these write_source_files targets in additional_update_targets of //core/modules:update_all",
+    file1 = ":updaters_outside_update_all",
+    file2 = ":no_updaters_outside_update_all",
+)
+
+UPDATER_DIFFS = "attr(failure_message, 'bazel run', kind('diff_test rule', siblings(kind('write_source_file rule', deps(//core/modules:update_all)))))"
+
+UPDATED_FILES = "(kind('source file', labels(file2, {diffs})) except deps(labels(file1, {diffs}), 2))".format(diffs = UPDATER_DIFFS)
+
+CHECKED_FILES = "kind('source file', labels(data, attr(args, '--check', kind('.*_test rule', filter('^//gazelle/', siblings(deps(//:module_srcs)))))))"
+
+GENERATED_FILES = "({} + {} + labels(file1, //go/tests:gopls_current_test) + kind('source file', labels(data, //gazelle/php:builtins_test)))".format(UPDATED_FILES, CHECKED_FILES)
+
+GENERATED_FILES_SCOPE = [
+    ":update_all",
+    "//:module_srcs",
+    "//gazelle/php:builtins_test",
+    "//go/tests:gopls_current_test",
+    "//python/tests:update_stdlib_bytecode_tests",
+]
+
+genquery(
+    name = "generated_files",
+    testonly = True,
+    expression = GENERATED_FILES,
+    scope = GENERATED_FILES_SCOPE,
+)
+
+genquery(
+    name = "generated_neighbours",
+    testonly = True,
+    expression = "kind('source file', siblings({}))".format(GENERATED_FILES),
+    scope = GENERATED_FILES_SCOPE,
+)
+
+rust_test(
+    name = "generated_attributes_test",
+    size = "small",
+    srcs = ["generated_attributes_test.rs"],
+    crate_name = "generated_attributes_test",
+    crate_root = "generated_attributes_test.rs",
+    data = [
+        ":generated_files",
+        ":generated_neighbours",
+        "//:.gitattributes",
+    ],
+    env = {
+        "DX_GENERATED_FILES": "$(rootpath :generated_files)",
+        "DX_GENERATED_NEIGHBOURS": "$(rootpath :generated_neighbours)",
+        "DX_GITATTRIBUTES": "$(rootpath //:.gitattributes)",
+    },
+    deps = [
+        "//cli/adopt:dx_adopt",
+        "//cli/test_git:dx_test_git",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+    ],
 )
 
 write_source_files(
@@ -463,7 +532,9 @@ exports_files([
     "lang_data.bzl",
     "langs_repo.bzl",
     "lock.schema.json",
+    "module_file_repo.bzl",
     "platforms.bzl",
+    "quality_members.bzl",
     "toolchain_indexes.bzl",
     "versions.bzl",
 ])
@@ -479,6 +550,7 @@ real_source_target(
         "langs_repo.bzl",
         "lock_registry.bzl",
         "lock_tools.bzl",
+        "module_file_repo.bzl",
         "quality_members.bzl",
         "platform_keys.bzl",
         "platforms.bzl",

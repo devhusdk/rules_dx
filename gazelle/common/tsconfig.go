@@ -130,15 +130,15 @@ func parseTSConfig(repoRoot, file string) (tsConfigFile, error) {
 			Paths   map[string][]string `json:"paths"`
 		} `json:"compilerOptions"`
 	}
-	if err := unmarshalJSONC(data, &doc); err != nil {
-		return tsConfigFile{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), err)
+	if unmarshalErr := unmarshalJSONC(data, &doc); unmarshalErr != nil {
+		return tsConfigFile{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), unmarshalErr)
 	}
 	out := tsConfigFile{baseURL: doc.CompilerOptions.BaseURL, paths: doc.CompilerOptions.Paths}
 	if len(doc.Extends) > 0 && string(doc.Extends) != "null" {
 		var one string
-		if err := json.Unmarshal(doc.Extends, &one); err == nil {
+		if unmarshalErr := json.Unmarshal(doc.Extends, &one); unmarshalErr == nil {
 			out.extends = []string{one}
-		} else if err := json.Unmarshal(doc.Extends, &out.extends); err != nil {
+		} else if listErr := json.Unmarshal(doc.Extends, &out.extends); listErr != nil {
 			return tsConfigFile{}, fmt.Errorf("%s: extends must be a string or an array of strings", relDisplay(repoRoot, file))
 		}
 	}
@@ -159,16 +159,16 @@ func loadTSConfig(c *config.Config, file string, stack map[string]bool) (tsRawOp
 	dir := filepath.Dir(file)
 	var out tsRawOptions
 	for _, ext := range doc.extends {
-		parent, ok, err := resolveExtends(repoRoot, dir, ext)
-		if err != nil {
-			return tsRawOptions{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), err)
+		parent, ok, resolveErr := resolveExtends(repoRoot, dir, ext)
+		if resolveErr != nil {
+			return tsRawOptions{}, fmt.Errorf("%s: %v", relDisplay(repoRoot, file), resolveErr)
 		}
 		if !ok {
 			continue
 		}
-		opts, err := loadTSConfig(c, parent, stack)
-		if err != nil {
-			return tsRawOptions{}, err
+		opts, resolveErr := loadTSConfig(c, parent, stack)
+		if resolveErr != nil {
+			return tsRawOptions{}, resolveErr
 		}
 		out.merge(opts)
 	}
@@ -188,7 +188,7 @@ func resolveExtends(repoRoot, dir, ext string) (string, bool, error) {
 		return "", false, errors.New("empty extends entry")
 	}
 	if base, ok := pathExtendsBase(dir, ext); ok {
-		if file, ok := existingConfigFile(base); ok {
+		if file, fileOK := existingConfigFile(base); fileOK {
 			return file, true, nil
 		}
 		return "", false, fmt.Errorf("extends %q: file not found", ext)

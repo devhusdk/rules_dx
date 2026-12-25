@@ -5,7 +5,7 @@ load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//dotnet/private:benchmarkdotnet.bzl", "BENCHMARKDOTNET")
 load("//dotnet/private:sharpfuzz.bzl", "sharpfuzz_fuzz")
-load("//dotnet/private:wrapper.bzl", "dotnet_binary_forward_spec", "dotnet_library_forward_spec", "dotnet_test_forward_spec", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
+load("//dotnet/private:wrapper.bzl", "dotnet_binary_forward_spec", "dotnet_library_forward_spec", "dotnet_test_forward_spec", "dotnet_test_with_defaults", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
 load(":kwargs.bzl", "fsharp_with_core")
 
 visibility(["//fsharp"])
@@ -50,7 +50,7 @@ def fsharp_test(name, *, srcs = None, visibility = None, **kwargs):
     kwargs = fsharp_with_core(kwargs)
     if srcs == None:
         fail("fsharp_test //" + native.package_name() + ":" + name + " needs srcs")
-    upstream = dotnet_with_defaults(kwargs)
+    upstream = dotnet_test_with_defaults(kwargs)
     dx_wrap_test(name, _fsharp_test, _fsharp_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = _forward_kwargs(name, upstream), **kwargs)
 
 def fsharp_bench(name, *, srcs, deps = None, tags = None, **kwargs):

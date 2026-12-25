@@ -31,14 +31,6 @@ alias(
     }),
 )
 
-alias(
-    name = "to_lcov_or_none",
-    actual = select({
-        "//ocaml/coverage:bisect_cell": "@dx_prebuilt//:runtime",
-        "//conditions:default": ":none",
-    }),
-)
-
 sh_binary(
     name = "collect",
     srcs = ["collect.sh"],

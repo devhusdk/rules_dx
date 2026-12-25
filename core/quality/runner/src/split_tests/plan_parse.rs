@@ -1,6 +1,6 @@
 use super::fixtures::{
-    Fixture, Tool, batch_args, batched_fixture, capture, check_argv, edited, fixture, parse,
-    parse_plan_of, parsed, plan, planned_from, request_flags, run, scratch_path, staged_run,
+    Fixture, RequestDoc, Tool, batch_args, batched_fixture, capture, check_argv, edited, fixture,
+    parse, parse_plan_of, parsed, plan, planned_from, request_flags, run, scratch_path, staged_run,
     tool_fixture, tool_request, tool_staged_args,
 };
 use super::tools::{MISSPELLING, RUFF, TYPOS};
@@ -160,7 +160,7 @@ fn parse_keeps_a_scratch_looking_path_that_is_not_a_recorded_root() {
     );
 }
 
-pub(super) fn bind_config(root: &Path, request: &Path, tool_id: &str) {
+pub(super) fn bind_config(root: &Path, request: &RequestDoc, tool_id: &str) {
     let bound = root.join("bound.cfg");
     fs::write(&bound, "").unwrap();
     edited(request, |doc| {
@@ -229,7 +229,7 @@ fn config_tools_without_a_bound_config_have_no_plan() {
     ] {
         let (_dir, root, request) = tool_request(&Tool { class, file, id }, capability, "x\n");
         let output = root.join("plan.json");
-        let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
+        let error = plan(&request, output.to_str().unwrap()).unwrap_err();
         let unbound = format!("invariant: {id} reached the runner with no bound config");
         assert!(error.contains(&unbound), "{error}");
         assert!(!output.exists(), "{id}");
@@ -304,7 +304,7 @@ fn parse_rejects_a_run_captured_twice() {
 fn plan_refuses_a_typecheck_shard() {
     let (_dir, root, request) = tool_request(&RUFF, "typecheck", "a = 1\n");
     let output = root.join("plan.json");
-    let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
+    let error = plan(&request, output.to_str().unwrap()).unwrap_err();
     assert_eq!(
         error,
         "pipeline failed: tool execution failed for ruff: ruff has no split plan"
@@ -371,8 +371,8 @@ fn parse_rejects_malformed_flags() {
     for (argv, wanted) in [
         (vec!["--bogus"], "unknown argument --bogus"),
         (
-            vec!["--output", "o", "--json={}"],
-            "unknown argument --json={}",
+            vec!["--output", "o", "--request", "r.json"],
+            "unknown argument --request",
         ),
         (vec!["--capture", "c"], "--capture comes before --output"),
         (vec!["--output"], "--output needs a value"),
@@ -413,7 +413,7 @@ fn grouped_flags_plan_and_parse_each_shard_as_alone() {
         let grouped = path(&shard.root.join("grouped.pb"));
         plan_flags.extend(["--output".to_owned(), grouped_plan]);
         plan_flags.extend(["--parse-plan".to_owned(), grouped_parse_plan.clone()]);
-        plan_flags.extend(request_flags(&path(&shard.request)));
+        plan_flags.extend(request_flags(&shard.request));
         parse_flags.extend(["--output".to_owned(), grouped]);
         parse_flags.extend(["--capture".to_owned(), path(&capture_path)]);
         parse_flags.extend(["--parse-plan".to_owned(), grouped_parse_plan]);
@@ -477,6 +477,7 @@ fn batched_tools_plan_a_check_budget() {
             &[
                 "external/typos/typos",
                 "--isolated",
+                "--force-exclude",
                 "--format",
                 "json",
                 "--",
@@ -543,7 +544,7 @@ fn parse_rejects_a_batch_that_checks_none_of_the_files() {
     assert_eq!(
         error,
         format!(
-            r#"pipeline failed: tool execution failed for typos: capture run ["--isolated", "--format", "json", "--", {file:?}] checks c.txt, which is not a file of the stage (shard core)"#
+            r#"pipeline failed: tool execution failed for typos: capture run ["--isolated", "--force-exclude", "--format", "json", "--", {file:?}] checks c.txt, which is not a file of the stage (shard core)"#
         )
     );
 }
@@ -698,7 +699,7 @@ fn rustfmt_without_its_base_has_no_plan() {
     let (_dir, root, request) = tool_request(&tool, "format", "");
     let output = root.join("plan.json");
     assert_eq!(
-        plan(request.to_str().unwrap(), output.to_str().unwrap()),
+        plan(&request, output.to_str().unwrap()),
         Err("pipeline failed: tool execution failed for rustfmt: invariant: rustfmt reached the runner with no bound config; the shipped config should be bound (dx bug)".to_owned())
     );
     assert!(!output.exists());

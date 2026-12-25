@@ -10,6 +10,7 @@ load("//core/quality:curated_defaults_tests.bzl", "curated_defaults_unit_tests")
 load("//core/quality:dart_context_tests.bzl", "dart_context_unit_tests")
 load("//core/quality:fixtures_tests.bzl", "fixtures_unit_tests")
 load("//core/quality:link_requests_tests.bzl", "link_requests_analysis_tests")
+load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:native_config_tests.bzl", "native_config_unit_tests")
 load("//core/quality:oci_image_hooks_tests.bzl", "oci_image_hooks_unit_tests")
 load("//core/quality:overlap_tests.bzl", "overlap_unit_tests")
@@ -21,6 +22,7 @@ load("//core/quality:policy_tests.bzl", "policy_analysis_tests", "policy_profile
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:quality_tool_tests.bzl", "quality_tool_analysis_tests")
 load("//core/quality:registry_tests.bzl", "registry_unit_tests")
+load("//core/quality:settings_tests.bzl", "settings_unit_tests")
 load("//core/quality:sources_tests.bzl", "sources_registry_tests")
 load("//core/quality:tools_gen_tests.bzl", "tools_gen_unit_tests")
 load("//core/quality:tools_tests.bzl", "tools_unit_tests")
@@ -107,9 +109,15 @@ policy_subject(
     policy = ":fixture_disable_policy",
 )
 
+dx_tool_config(
+    name = "other_ruff_config",
+    src = "//core/quality/configs/rustfmt:config.toml",
+    tool = "ruff",
+)
+
 dx_generated_policy(
     name = "fixture_generated_policy",
-    configs = ["//core/quality:corpus_vale_config"],
+    configs = [":other_ruff_config"],
     defaults = False,
     families = {"python": {"lint": ["lint-a"]}},
     visibility = ["//tools/testing:__pkg__"],
@@ -174,6 +182,8 @@ policy_analysis_tests(name = "policy_analysis")
 coverage_sources_analysis_tests(name = "coverage_sources_analysis_test")
 
 sources_registry_tests(name = "sources_registry")
+
+settings_unit_tests(name = "settings_unit")
 
 workspace_repo_unit_tests(name = "workspace_repo_unit")
 

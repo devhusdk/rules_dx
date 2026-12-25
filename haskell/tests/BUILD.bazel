@@ -203,8 +203,10 @@ cabal_tool_inputs_test(
 test_suite(
     name = "fixture_tests",
     tests = [
+        "//haskell/tests/fixtures/mingw_cc:external_include_paths_test",
         "//haskell/tests/fixtures/mingw_cc:mingw_cc_test",
         "//haskell/tests/fixtures/runtime:char_bits_test",
+        "//haskell/tests/fixtures/runtime:external_header_test",
         "//haskell/tests/fixtures/runtime:probe_test",
     ],
 )

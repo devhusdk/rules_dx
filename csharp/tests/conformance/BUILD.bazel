@@ -1,3 +1,4 @@
+load("@rules_dotnet//dotnet:defs.bzl", upstream_csharp_binary = "csharp_binary", upstream_csharp_library = "csharp_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//csharp:defs.bzl", "csharp_binary", "csharp_library", "csharp_test")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
@@ -30,6 +31,20 @@ csharp_library(
     tags = ["manual"],
 )
 
+upstream_csharp_library(
+    name = "upstream_format_dirty",
+    srcs = ["quality/FormatDirty.cs"],
+    tags = ["manual"],
+    target_frameworks = ["net10.0"],
+)
+
+upstream_csharp_library(
+    name = "upstream_lint_dirty",
+    srcs = ["quality/LintDirty.cs"],
+    tags = ["manual"],
+    target_frameworks = ["net10.0"],
+)
+
 csharp_binary(
     name = "hello",
     srcs = ["Hello.cs"],
@@ -52,6 +67,56 @@ csharp_test(
     deps = [":greet"],
 )
 
+csharp_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["EmptyTest.cs"],
+    tags = ["manual"],
+    deps = [
+        "@nuget//microsoft.testing.platform",
+        "@nuget//xunit.v3.assert",
+        "@nuget//xunit.v3.common",
+        "@nuget//xunit.v3.core.mtp-v2",
+        "@nuget//xunit.v3.extensibility.core",
+        "@nuget//xunit.v3.runner.common",
+        "@nuget//xunit.v3.runner.inproc.console",
+    ],
+)
+
+csharp_test(
+    name = "filtered_test",
+    size = "small",
+    srcs = ["SkippedTest.cs"],
+    args = [
+        "-class",
+        "Conformance.Absent",
+    ],
+    deps = [
+        "@nuget//microsoft.testing.platform",
+        "@nuget//xunit.v3.assert",
+        "@nuget//xunit.v3.common",
+        "@nuget//xunit.v3.core.mtp-v2",
+        "@nuget//xunit.v3.extensibility.core",
+        "@nuget//xunit.v3.runner.common",
+        "@nuget//xunit.v3.runner.inproc.console",
+    ],
+)
+
+csharp_test(
+    name = "skipped_test",
+    size = "small",
+    srcs = ["SkippedTest.cs"],
+    deps = [
+        "@nuget//microsoft.testing.platform",
+        "@nuget//xunit.v3.assert",
+        "@nuget//xunit.v3.common",
+        "@nuget//xunit.v3.core.mtp-v2",
+        "@nuget//xunit.v3.extensibility.core",
+        "@nuget//xunit.v3.runner.common",
+        "@nuget//xunit.v3.runner.inproc.console",
+    ],
+)
+
 csharp_binary(
     name = "runfiles_hello",
     srcs = ["RunfilesMain.cs"],
@@ -69,6 +134,7 @@ rid_tests(
     name = "rid_test",
     srcs = ["Hello.cs"],
     binary = csharp_binary,
+    upstream_binary = upstream_csharp_binary,
     deps = [":greet"],
 )
 
@@ -78,6 +144,7 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "Greet.cs",
     cross_runfile = "dotnet",
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "{case}",

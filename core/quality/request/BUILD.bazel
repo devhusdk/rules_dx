@@ -1,0 +1,71 @@
+load("@dx_crates//quality_request:data.bzl", "all_crate_deps")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/quality:tools_gen.bzl", "tools_gen")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
+
+package(default_visibility = VIS_QUALITY)
+
+tools_gen(
+    name = "real_tools_gen",
+    out = "real_tools.rs",
+)
+
+rust_library(
+    name = "quality_real_tools",
+    srcs = [":real_tools_gen"],
+    crate_name = "quality_real_tools",
+    crate_root = ":real_tools_gen",
+)
+
+rust_library(
+    name = "quality_request",
+    srcs = [
+        "src/entry.rs",
+        "src/lib.rs",
+        "src/request.rs",
+    ],
+    crate_name = "quality_request",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(normal = True) + [
+        "//cli/path_core:dx_path_core",
+        "//core/quality/exec:quality_exec_schema",
+        "//core/quality/plan_types:quality_plan_types",
+    ],
+)
+
+rust_test(
+    name = "quality_request_test",
+    size = "small",
+    srcs = [
+        "src/entry.rs",
+        "src/entry_tests.rs",
+        "src/lib.rs",
+        "src/request.rs",
+    ],
+    coverage_lib = ":quality_request",
+    crate_name = "quality_request",
+    crate_root = "src/lib.rs",
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
+        "//cli/path_core:dx_path_core",
+        "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/exec:quality_exec_schema",
+        "//core/quality/plan_types:quality_plan_types",
+    ],
+)
+
+exports_files(["Cargo.toml"])
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+    toml_srcs = ["Cargo.toml"],
+    visibility = ["//tools/ci:__pkg__"],
+)
+
+module_srcs(name = "module_srcs")

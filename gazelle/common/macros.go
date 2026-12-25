@@ -99,12 +99,13 @@ func (m *macroOutputs) load(from label.Label) *starlarkFile {
 }
 
 func (m *macroOutputs) statement(stmt build.Expr, in *starlarkFile) {
-	m.body(&build.DefStmt{Function: build.Function{Body: []build.Expr{stmt}}}, make(map[string]string), in, 0)
+	m.body(&build.DefStmt{Body: []build.Expr{stmt}}, make(map[string]string), in, 0)
 }
 
 func (m *macroOutputs) languageKind(kind string) bool {
 	_, own := m.kinds[kind]
-	return own || registeredKinds()[kind]
+	_, registered := registeredKinds()[kind]
+	return own || registered
 }
 
 func (m *macroOutputs) call(call *build.CallExpr, in *starlarkFile, env map[string]string, depth int) {
@@ -174,7 +175,7 @@ func (m *macroOutputs) expand(call *build.CallExpr, kind, named string, forwarde
 			return true
 		}
 		if value, assigned := in.assigns[kind]; assigned {
-			made, _ := value.(*build.CallExpr)
+			made := As[*build.CallExpr](value)
 			switch {
 			case in.builtin(made, "rule") && !hasOutputAttrs(made, forwarded):
 			case in.builtin(made, "macro") && named != "":
@@ -307,7 +308,7 @@ func parameter(param build.Expr) (string, build.Expr) {
 
 func keyword(arg build.Expr) (string, build.Expr) {
 	if assign, ok := arg.(*build.AssignExpr); ok {
-		if key, ok := assign.LHS.(*build.Ident); ok {
+		if key, keyOK := assign.LHS.(*build.Ident); keyOK {
 			return key.Name, assign.RHS
 		}
 	}
@@ -356,16 +357,16 @@ func hasOutputAttrs(made *build.CallExpr, forwarded bool) bool {
 		case "attrs":
 			attrs, ok := value.(*build.DictExpr)
 			if !ok || slices.ContainsFunc(attrs.List, func(kv *build.KeyValueExpr) bool {
-				attr, ok := kv.Value.(*build.CallExpr)
-				if !ok {
+				attr, attrOK := kv.Value.(*build.CallExpr)
+				if !attrOK {
 					return true
 				}
-				fn, ok := attr.X.(*build.DotExpr)
-				if !ok || !strings.HasPrefix(fn.Name, "output") {
-					return !ok
+				fn, attrOK := attr.X.(*build.DotExpr)
+				if !attrOK || !strings.HasPrefix(fn.Name, "output") {
+					return !attrOK
 				}
-				key, ok := kv.Key.(*build.StringExpr)
-				return forwarded || !ok || key.Value != "out" && key.Value != "outs"
+				key, attrOK := kv.Key.(*build.StringExpr)
+				return forwarded || !attrOK || key.Value != "out" && key.Value != "outs"
 			}) {
 				return true
 			}
@@ -417,7 +418,7 @@ func namePattern(expr build.Expr, env map[string]string) string {
 		}
 	case *build.CallExpr:
 		if fn, ok := e.X.(*build.DotExpr); ok && fn.Name == "format" {
-			if template, ok := fn.X.(*build.StringExpr); ok {
+			if template, templateOK := fn.X.(*build.StringExpr); templateOK {
 				return templatePattern(formatField, template.Value)
 			}
 		}

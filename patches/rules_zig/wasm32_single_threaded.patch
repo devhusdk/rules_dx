@@ -1,0 +1,27 @@
+Upstream: held (hermeticbuild/rules_zig)
+Why: Zig code for wasm32 is built with `-fsingle-threaded`, since the Zig standard library has no threads there by default; `zigopts` can still turn threads on
+
+diff --git a/zig/private/settings.bzl b/zig/private/settings.bzl
+--- a/zig/private/settings.bzl
++++ b/zig/private/settings.bzl
+@@ -122,6 +122,11 @@
+         doc = "The selected Bazel --strip option value.",
+         default = "//zig/settings:strip",
+     ),
++    "_wasm32_constraint": attr.label(
++        doc = "The CPU whose targets are always single-threaded.",
++        default = "@platforms//cpu:wasm32",
++        providers = [platform_common.ConstraintValueInfo],
++    ),
+ }
+ 
+ BazelStripInfo = provider(
+@@ -166,6 +171,8 @@
+     args.extend(MODE_ARGS[mode])
+ 
+     threaded = ctx.attr.host_threaded[BuildSettingInfo].value if is_exec_configuration else ctx.attr.threaded[BuildSettingInfo].value
++    if ctx.target_platform_has_constraint(ctx.attr._wasm32_constraint[platform_common.ConstraintValueInfo]):
++        threaded = "single"
+     args.extend(THREADED_ARGS[threaded])
+ 
+     use_cc_common_link = ctx.attr.host_use_cc_common_link[BuildSettingInfo].value if is_exec_configuration else ctx.attr.use_cc_common_link[BuildSettingInfo].value

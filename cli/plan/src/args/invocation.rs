@@ -1,5 +1,5 @@
 use dx_output::{ColorMode, OutputMode, Threshold, dx_text_visible};
-use dx_process_core::bazel_prints::QUIET_EVENT_FILTERS;
+use dx_process_core::bazel_prints::{KEEP_ACTION_OUTPUT, QUIET_EVENT_FILTERS};
 use dx_process_core::state_loss;
 
 use super::Command;
@@ -9,12 +9,13 @@ use crate::args::Ci;
 use crate::plan;
 use std::path::Path;
 
-pub const AGENT_QUIET_FLAGS: [&str; 6] = [
+pub const AGENT_QUIET_FLAGS: [&str; 7] = [
     "--show_progress_rate_limit=60",
     "--noshow_loading_progress",
     "--noshow_timestamps",
     "--curses=no",
     QUIET_EVENT_FILTERS,
+    KEEP_ACTION_OUTPUT,
     "--test_summary=none",
 ];
 
@@ -320,7 +321,7 @@ pub struct Invocation {
     pub color: ColorMode,
     pub command: Command,
     pub coverage: bool,
-    pub coverage_minimums: dx_config::CoverageConfig,
+    pub coverage_minimums: dx_settings::CoverageMinimums,
     pub create: Option<String>,
     pub debug: bool,
     pub disk: bool,
@@ -843,7 +844,7 @@ mod tests {
             platform: None,
             all_platforms: false,
             platforms: Vec::new(),
-            coverage_minimums: dx_config::CoverageConfig::default(),
+            coverage_minimums: dx_settings::CoverageMinimums::default(),
             targets: targets.iter().map(ToString::to_string).collect(),
             bazel_options: Vec::new(),
             app_args: Vec::new(),

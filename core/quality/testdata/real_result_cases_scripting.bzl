@@ -16,7 +16,23 @@ def _ruff_shipped_case(name, contains, absent):
         "absent": absent,
     }
 
+def _eslint_packages_case(name, target, contains):
+    return {
+        "name": "real_result_eslint_packages_" + name,
+        "target": "//core/quality/testdata/eslint_packages" + target,
+        "config": "shared",
+        "tool": "eslint",
+        "capability": "lint",
+        "class": "javascript",
+        "macos_arm64": True,
+        "windows_x86_64": True,
+        "contains": contains,
+        "absent": ["Fatal error"],
+    }
+
 SCRIPTING_CASES = [
+    _eslint_packages_case("root", ":app", ["eslint_packages/app.js", "acme/words"]),
+    _eslint_packages_case("nested", "/sub:app", ["eslint_packages/sub/app.js", "acme/words", "scoped/short"]),
     _ruff_shipped_case("clean", ["ruff_shipped/clean.py"], ["D413", "D417", "F401", "Failed to"]),
     shipped_dirty_case("julialint", "julia", "julia", ["Dirty.jl", "ambiguous `.` syntax"], ["Fatal error"]),
     _ruff_shipped_case("undocumented_param", ["ruff_shipped/undocumented_param.py", "D417"], []),
@@ -62,6 +78,10 @@ SCRIPTING_CASES = [
     split_case("julia_format", "format", "julia", "unformatted", "//julia/tests/conformance:FormatDirty", "julia/tests/conformance/format_dirty/FormatDirty.jl", "file is not formatted"),
     split_case("julialint", "lint", "julia", "clean", "//julia/tests/conformance:Greet", "julia/tests/conformance/src/Greet.jl", "ambiguous `.` syntax"),
     split_case("perlcritic", "lint", "perl", "clean", "//perl/tests/conformance:conformance", "perl/tests/conformance/lib/Greet.pm", "RequireUseStrict"),
+    split_case("julia_format", "format", "julia", "upstream_unformatted", "//julia/tests/conformance:UpstreamFormatDirty", "julia/tests/conformance/format_dirty/FormatDirty.jl", "file is not formatted"),
+    split_case("julialint", "lint", "julia", "upstream_dirty", "//julia/tests/conformance:UpstreamLintDirty", "julia/tests/conformance/lint_dirty/LintDirty.jl", "index_from_length"),
+    split_case("perlcritic", "lint", "perl", "upstream_dirty", "//perl/tests/conformance:upstream_lint_dirty", "perl/tests/conformance/lib/LintDirty.pm", "RequireUseStrict"),
+    split_case("perltidy", "format", "perl", "upstream_unformatted", "//perl/tests/conformance:upstream_format_dirty", "perl/tests/conformance/lib/FormatDirty.pm", "file is not formatted"),
     split_case("perlcritic", "lint", "perl", "dirty", "//perl/tests/conformance:lint_dirty", "perl/tests/conformance/lib/LintDirty.pm", "RequireUseStrict"),
     split_case("phpstan", "typecheck", "php", "clean", "//php/tests/conformance:conformance", "php/tests/conformance/src/Conformance/Greet.php", "should return int"),
     split_case("phpstan", "typecheck", "php", "dirty", "//core/quality/testdata/php_owned:type_dirty", "core/quality/testdata/php_owned/TypeDirty.php", "should return int"),
@@ -86,6 +106,10 @@ SCRIPTING_CASES = [
     split_case("psscriptanalyzer", "format", "powershell", "unformatted", "//powershell/tests/conformance:format_dirty", "powershell/tests/conformance/lib/FormatDirty.psm1", "file is not formatted"),
     split_case("shellcheck", "lint", "shell", "clean", "//tools/coverage/conformance:conformance", "tools/coverage/conformance/clean.sh", "SC2086", config = "default"),
     split_case("shellcheck", "lint", "shell", "dirty", "//tools/coverage/conformance:lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "default"),
+    split_case("shellcheck", "lint", "shell", "upstream_dirty", "//tools/coverage/conformance:upstream_lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "default"),
+    split_case("shellcheck", "lint", "shell", "upstream_extensionless_dirty", "//tools/coverage/conformance:upstream_extensionless_dirty", "tools/coverage/conformance/extensionless_dirty", "SC2086", config = "default"),
+    split_case("ruff", "lint", "python", "upstream_dirty", "//python/tests/conformance:upstream_lint_dirty", "python/tests/conformance/lint_dirty.py", "F401", config = "default"),
+    split_case("ruff", "format", "python", "upstream_unformatted", "//python/tests/conformance:upstream_format_dirty", "python/tests/conformance/format_dirty.py", "would be reformatted", config = "default"),
     split_case("shellcheck", "lint", "shell", "path_collision_dirty", "//tools/coverage/conformance:lint_dirty", "tools/coverage/conformance/lint_dirty.sh", "SC2086", config = "shellcheck_path_collision"),
     split_case("rubocop", "lint", "ruby", "dirty", "//ruby/tests/conformance:lint_dirty", "ruby/tests/conformance/lib/lint_dirty.rb", "Style/FrozenStringLiteralComment"),
 ]

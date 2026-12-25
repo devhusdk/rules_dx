@@ -1,6 +1,7 @@
+load("//cli:rust.bzl", "rust_binary")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:public"])
@@ -38,6 +39,7 @@ rust_test(
     name = "dx_runtime_process_test",
     size = "small",
     srcs = ["process_test.rs"],
+    crate_root = "process_test.rs",
     data = [":dx_runtime"],
     env = {"DX_RUNTIME": "$(rootpath :dx_runtime)"},
     deps = [

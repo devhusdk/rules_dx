@@ -10,6 +10,7 @@ path = "src/lib.rs"
 
 [dependencies]
 regex = "1"
+ring = { version = "0.17", default-features = false }
 rustls = { version = "0.23", default-features = false, features = [
   "ring",
   "std",
@@ -20,6 +21,10 @@ ureq = { version = "3.5", default-features = false, features = [
   "gzip",
   "platform-verifier",
   "rustls-no-provider",
+] }
+webpki = { package = "rustls-webpki", version = "0.103", default-features = false, features = [
+  "alloc",
+  "ring",
 ] }
 
 [dev-dependencies]

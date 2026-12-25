@@ -151,7 +151,7 @@ impl Forge for Recorder {
 }
 
 pub(super) struct Fixture {
-    _dir: dx_test_scratch::TempDir,
+    _dir: Option<dx_test_scratch::TempDir>,
     calls: Rc<RefCell<Vec<ForgeCall>>>,
     pub(super) origin: PathBuf,
     pub(super) requires_check: Rc<Cell<bool>>,
@@ -244,6 +244,18 @@ pub(super) fn fixture_failing(
             ),
         );
     }
+    Fixture {
+        _dir: Some(dir),
+        ..fixture_at(work, origin, list_output, fail)
+    }
+}
+
+pub(super) fn fixture_at(
+    work: PathBuf,
+    origin: PathBuf,
+    list_output: &str,
+    fail: Option<(&str, &str)>,
+) -> Fixture {
     let calls = Rc::default();
     let requires_check = Rc::new(Cell::new(true));
     let forge = Recorder {
@@ -257,7 +269,7 @@ pub(super) fn fixture_failing(
             git: dx_test_git::git_program().to_path_buf(),
             forge: Box::new(forge),
         },
-        _dir: dir,
+        _dir: None,
         work,
         origin,
         calls,
@@ -377,6 +389,7 @@ pub(super) fn rules() -> Rules<'static> {
         fixes_advisory: &|_| false,
         max_prs: 5,
         patches: PatchDrops::default(),
+        report: &|_| {},
     }
 }
 

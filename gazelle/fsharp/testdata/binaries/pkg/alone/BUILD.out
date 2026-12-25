@@ -1,0 +1,6 @@
+load("@rules_dx//fsharp:defs.bzl", "fsharp_binary")
+
+fsharp_binary(
+    name = "Program",
+    srcs = ["Program.fs"],
+)

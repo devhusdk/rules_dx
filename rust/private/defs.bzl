@@ -10,7 +10,7 @@ load("//core:cells.bzl", "unsupported")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_validate")
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_KWARGS")
 load("//core:platform.bzl", "msvc_crt_static_flag")
@@ -18,11 +18,10 @@ load("//core:platform_key.bzl", "on_os", "on_windows")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_data_coverage_aspect", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_runtime_dlls", "dx_runtime_dlls_attr", "dx_upstream_tags", "dx_warnings_as_errors", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/exec:binary_check.bzl", "binary_check_toolchains")
+load("//core/modules:versions.bzl", "RUST_EDITION")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST", "single_target")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint", "with_lint_hosts")
-load(":build_script_cc_env.bzl", "BUILD_SCRIPT_CC_ENV")
-load(":edition.bzl", "RUST_EDITION")
 load(":upstream.bzl", "RUST_LIBSTDCXX_ATTRS", "cpp_runtime_transition", "rust_upstream", _rust_binary_rule = "rust_binary", _rust_cdylib_library = "rust_cdylib_library", _rust_test_rule = "rust_test")
 
 visibility(["//rust", "//rust/private/tools/msvc_paths", "//rust/tests"])
@@ -40,7 +39,6 @@ _LIBSTDCXX_READY = Label("//core/platforms:libstdcxx_dynamic_runtime")
 _INCOMPATIBLE = Label("@platforms//:incompatible")
 _UNWIND = Label("//rust/private:unwind")
 _LIBCXX_MSVC = Label("//rust/private:libcxx_msvc")
-_BUILD_SCRIPT_CC_ENV = Label("//rust:build_script_cc_env")
 _NO_COVERAGE_FEATURES = ["-coverage", "-gcc_coverage_map_format", "-llvm_coverage_map_format"]
 _MSVC = Label("//core/platforms:msvc")
 MSVC_LINK_FLAGS = ["-Clink-arg=kernel32.lib", "-Clink-arg=ntdll.lib"]
@@ -247,6 +245,7 @@ _rust_forward_test = dx_executable_forward_rule(
         upstream_aspects = [dx_data_coverage_aspect, dx_msvc_crt_aspect],
         validate = dx_msvc_crt_validate,
         coverage_providers = dx_native_test_coverage,
+        coverage_tools = dx_native_coverage_tools(),
         toolchains = dx_native_coverage_toolchains() + binary_check_toolchains(),
         runtime = "mandatory",
         sibling_files = dx_runtime_dlls,
@@ -274,29 +273,17 @@ def rust_allow_unsafe_code(rule, name, kwargs, allow_unsafe_code):
         fail(rule + " //" + native.package_name() + ":" + name + ": set allow_unsafe_code or lint_config, not both")
     return dict(kwargs, lint_config = UNSAFE_CODE_ALLOWED)
 
-def rust_build_script(name, build_script_env = None, toolchains = None, use_cc_toolchain = None, allow_unsafe_code = False, **kwargs):
-    """`rust_build_script`, a `cargo_build_script` whose build script gets `HOST_*` and `TARGET_*` cc tools and flags from rules_dx. allow_unsafe_code = True lets the build script use unsafe code."""
+def rust_build_script(name, allow_unsafe_code = False, **kwargs):
+    """`rust_build_script`, a `cargo_build_script` that rules_dx lints and keeps out of coverage. allow_unsafe_code = True lets the build script use unsafe code."""
     kwargs = rust_allow_unsafe_code("rust_build_script", name, kwargs, allow_unsafe_code)
-    env = dict(build_script_env or {})
-    toolchains = list(toolchains or [])
-    if use_cc_toolchain not in [0, False]:
-        user = env
-        env = dict(BUILD_SCRIPT_CC_ENV)
-        env.update(user)
-        for flags in ["CFLAGS", "CXXFLAGS"]:
-            if flags in user:
-                env[flags] = BUILD_SCRIPT_CC_ENV[flags] + " " + user[flags]
-        toolchains.append(_BUILD_SCRIPT_CC_ENV)
     features = list(kwargs.pop("features", []))
     features += [f for f in _NO_COVERAGE_FEATURES if f not in features]
     rust_target_lint(name + "_", kwargs | {"target_compatible_with": None})
+    kwargs, rustc_flags = dx_warnings_as_errors(with_lint_hosts(name, kwargs), ["-Dwarnings"])
     _cargo_build_script(
         name = name,
-        build_script_env = env,
         features = features,
-        toolchains = toolchains,
-        use_cc_toolchain = use_cc_toolchain,
-        **with_lint_hosts(name, kwargs),
+        **dx_append_flags(kwargs, "rustc_flags", rustc_flags),
     )
 
 def _with_linkopts(name, kwargs, testonly = None):
@@ -485,8 +472,6 @@ _FUZZ_RUSTC_FLAGS = [
 
 _FUZZ_WINDOWS_RUSTC_FLAGS = [
     "-Clink-arg=/SUBSYSTEM:CONSOLE",
-    "-Zunstable-options",
-    "--extern=force:dx_fuzz_panic",
 ]
 
 FUZZ_COMPATIBLE_WITH = select({
@@ -512,7 +497,6 @@ def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, r
                 str(Label("//rust/private:fuzz_asan_runtime_windows")),
                 str(Label("//rust/private:fuzz_asan_runtime_thunk_windows")),
                 str(Label("//rust/private:fuzz_libfuzzer")),
-                str(Label("//rust/private/tools/fuzz_panic:dx_fuzz_panic")),
             ],
         ),
         "rustc_flags": _FUZZ_RUSTC_FLAGS + on_windows(_FUZZ_WINDOWS_RUSTC_FLAGS, []) + (rustc_flags or []),

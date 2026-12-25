@@ -1,12 +1,28 @@
 #[cfg(test)]
 mod tests {
-    use dx_testing::{RootPath, Staged, env_file as file, env_text};
+    use dx_testing::{RootPath, Run, Staged, env_file as file, env_text};
+    use std::sync::LazyLock;
 
-    fn tsc(source: &str, extra: &[&str]) -> dx_testing::Run {
-        let path = dx_testing::path_text(&file(source));
+    static ACCEPTED: LazyLock<Run> = LazyLock::new(|| tsc(&["DX_CLEAN", "DX_ISOLATED"], &[]));
+
+    static REJECTED: LazyLock<Run> = LazyLock::new(|| tsc(&["DX_TYPE", "DX_MISSING_DEP"], &[]));
+
+    static ISOLATED: LazyLock<Run> = LazyLock::new(|| {
+        tsc(
+            &["DX_CLEAN", "DX_ISOLATED"],
+            &["--declaration", "--isolatedDeclarations"],
+        )
+    });
+
+    fn tsc(sources: &[&str], extra: &[&str]) -> Run {
+        let paths: Vec<String> = sources
+            .iter()
+            .map(|source| dx_testing::path_text(&file(source)))
+            .collect();
         let mut args = vec![
             "--noEmit",
             "--strict",
+            "--skipLibCheck",
             "--target",
             "ES2022",
             "--module",
@@ -17,11 +33,34 @@ mod tests {
             "node_modules/@types",
         ];
         args.extend_from_slice(extra);
-        args.push(path.as_str());
+        args.extend(paths.iter().map(String::as_str));
         dx_testing::run(&file("DX_TSC"), &args, &[]).expect("tsc runs")
     }
 
-    fn biome(command: &str, source: &str, config: &str) -> dx_testing::Run {
+    fn findings<'run>(run: &'run Run, source: &str) -> Vec<&'run str> {
+        let path = file(source);
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("the source has a name");
+        let mark = format!("{name}(");
+        run.stdout
+            .lines()
+            .filter(|line| line.contains(&mark))
+            .collect()
+    }
+
+    fn assert_rejected(run: &Run, source: &str, code: &str) {
+        assert!(!run.status.success());
+        let found = findings(run, source);
+        assert!(
+            found.iter().any(|line| line.contains(code)),
+            "{}",
+            run.combined()
+        );
+    }
+
+    fn biome(command: &str, source: &str, config: &str) -> Run {
         let inputs = [source, config, "DX_CONFIG_BASE"].map(|var| RootPath::new(&env_text(var)));
         let staged = Staged::copy(&inputs);
         let [path, config_path, _] = inputs.map(|input| staged.path(&input));
@@ -36,10 +75,8 @@ mod tests {
 
     #[test]
     fn clean_source_typechecks_lints_and_formats() {
-        for extra in [&[][..], &["--declaration", "--isolatedDeclarations"][..]] {
-            let built = tsc("DX_CLEAN", extra);
-            assert!(built.status.success(), "{extra:?}: {}", built.combined());
-        }
+        assert!(ACCEPTED.status.success(), "{}", ACCEPTED.combined());
+        assert_eq!(findings(&ISOLATED, "DX_CLEAN"), Vec::<&str>::new());
         let linted = biome("lint", "DX_CLEAN", "DX_CONFIG");
         assert!(linted.status.success(), "{}", linted.combined());
         let formatted = biome("format", "DX_CLEAN", "DX_CONFIG");
@@ -48,38 +85,25 @@ mod tests {
 
     #[test]
     fn syntax_error_is_rejected() {
-        let run = tsc("DX_SYNTAX", &[]);
-        assert!(!run.status.success());
-        assert!(run.combined().contains("TS1109"), "{}", run.combined());
+        assert_rejected(&tsc(&["DX_SYNTAX"], &[]), "DX_SYNTAX", "TS1109");
         let formatted = biome("format", "DX_SYNTAX", "DX_CONFIG");
         assert!(!formatted.status.success());
     }
 
     #[test]
     fn type_error_is_rejected() {
-        let run = tsc("DX_TYPE", &[]);
-        assert!(!run.status.success());
-        assert!(run.combined().contains("TS2322"), "{}", run.combined());
+        assert_rejected(&REJECTED, "DX_TYPE", "TS2322");
     }
 
     #[test]
     fn unresolvable_dependency_is_rejected() {
-        let run = tsc("DX_MISSING_DEP", &[]);
-        assert!(!run.status.success());
-        assert!(run.combined().contains("TS2307"), "{}", run.combined());
+        assert_rejected(&REJECTED, "DX_MISSING_DEP", "TS2307");
     }
 
     #[test]
     fn isolated_declarations_mode_rejects_an_inferred_export() {
-        let plain = tsc("DX_ISOLATED", &[]);
-        assert!(plain.status.success(), "{}", plain.combined());
-        let strict = tsc("DX_ISOLATED", &["--declaration", "--isolatedDeclarations"]);
-        assert!(!strict.status.success());
-        assert!(
-            strict.combined().contains("TS9007"),
-            "{}",
-            strict.combined()
-        );
+        assert!(ACCEPTED.status.success(), "{}", ACCEPTED.combined());
+        assert_rejected(&ISOLATED, "DX_ISOLATED", "TS9007");
     }
 
     #[test]

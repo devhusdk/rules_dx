@@ -438,13 +438,13 @@ fn file_family_lint_checks_are_check_only_part4() {
     );
     assert_argv(
         &typos_check(Path::new(BIN), &[txt], None),
-        &["--isolated", "--"],
+        &["--isolated", "--force-exclude", "--"],
         &[("--format", "json")],
     );
     let config = Some(Path::new("/scratch/typos.toml"));
     assert_argv(
         &typos_check(Path::new(BIN), &[txt], config),
-        &["--isolated", "--"],
+        &["--isolated", "--force-exclude", "--"],
         &[("--config", "/scratch/typos.toml"), ("--format", "json")],
     );
 }
@@ -457,6 +457,7 @@ fn file_family_lint_checks_are_check_only_part5() {
         &typos_fix(Path::new(BIN), &[txt], config),
         &[
             "--isolated",
+            "--force-exclude",
             "--write-changes",
             "--no-check-filenames",
             "--",

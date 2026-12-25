@@ -64,7 +64,7 @@ dx worktree release
 
 A pull request runs one `check (<host>)` job per platform. Windows also has `check (<host>, symlinks off)`, which runs without symlinks. Each job runs `dx check --output=json //...`, and `check (linux_x86_64)` adds `--coverage`. The `e2e` consumer checks are tests in `//tools/ci`. No test is left out by its tags. The merge queue and a push to `main` run the same jobs. A newer push to a pull request cancels its older run. The docs publish also runs on a push to `main`.
 
-The full `dx check` and every test, the `e2e` consumer tests included, run every night on every platform through `nightly.yml`. A failed nightly opens the issue `nightly CI failed`. To start that run on a branch, dispatch `ci.yml`:
+To run the same jobs on a branch without a pull request, dispatch `ci.yml`:
 
 ```sh
 gh workflow run ci.yml --ref <branch>
@@ -118,7 +118,7 @@ git add MODULE.bazel.lock
 
 ## Use the remote cache
 
-`dx.toml` names the BuildBuddy cache. Store your BuildBuddy API key once per machine. Every checkout and worktree slot then uses the cache. dx also finds a key in `BUILDBUDDY_API_KEY` or `~/.config/buildbuddy/key`. Otherwise paste the key at the prompt:
+`.bazelrc` names the BuildBuddy cache. Store your BuildBuddy API key once per machine. Every checkout and worktree slot then uses the cache. dx also finds a key in `BUILDBUDDY_API_KEY` or `~/.config/buildbuddy/key`. Otherwise paste the key at the prompt:
 
 ```sh
 (umask 077; mkdir -p ~/.config/dx/remote-cache; read -rs key; printf '%s\n' "$key" > ~/.config/dx/remote-cache/remote.buildbuddy.io)
@@ -174,7 +174,7 @@ Without a key, leave `--config=bb` and `--config=ci` off. With a key, `dx` alrea
 bazel run //tools/new_language -- <lang> [title]
 ```
 
-It creates `<lang>/` with `defs.bzl`, `extensions.bzl`, `BUILD.bazel`, `lang.json`, `pins.json`, `private/` and `tests/`. Fill in `lang.json` and add the language to `tools/docs/languages/pages.bzl`. If it does not run on a platform, give the reason under `unsupported` in `lang.json`, or `"unknown"` when nobody has found it yet. `lang_support("<lang>", <pinned cells>)` in `core/platform_support.bzl` makes the targets incompatible there, and dx shows the reason. The other helpers in that file and in `core/cells.bzl` take `"<lang>"` for the same purpose.
+It creates `<lang>/` with `defs.bzl`, `extensions.bzl`, `BUILD.bazel`, `lang.json`, `pins.json`, `private/` and `tests/`. Fill in `lang.json`; its `title` also names the docs page. If it does not run on a platform, give the reason under `unsupported` in `lang.json`, or `"unknown"` when nobody has found it yet. `lang_support("<lang>", <pinned cells>)` in `core/platform_support.bzl` makes the targets incompatible there, and dx shows the reason. The other helpers in that file and in `core/cells.bzl` take `"<lang>"` for the same purpose.
 
 ## Bump a Bazel module
 

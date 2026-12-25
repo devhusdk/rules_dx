@@ -1,5 +1,9 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_py//py:defs.bzl", upstream_py_library = "py_library")
+load("//core:platform_key.bzl", "platform_settings")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
+load("//python/tests:dep_group_files.bzl", "dep_group_files")
+load("//python/tests:grpc_stubs.bzl", "grpc_stubs")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
 # gazelle:resolve python pytest @dx_pypi_fixtures//pytest
@@ -30,6 +34,18 @@ python_library(
     testonly = True,
     srcs = ["format_dirty.py"],
     imports = ["."],
+    tags = ["manual"],
+)
+
+upstream_py_library(
+    name = "upstream_lint_dirty",
+    srcs = ["lint_dirty.py"],
+    tags = ["manual"],
+)
+
+upstream_py_library(
+    name = "upstream_format_dirty",
+    srcs = ["format_dirty.py"],
     tags = ["manual"],
 )
 
@@ -102,16 +118,95 @@ python_test(
     ],
 )
 
+python_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["empty_test.py"],
+    dep_group = "hello",
+    imports = ["."],
+    tags = ["manual"],
+    deps = ["@dx_pypi_fixtures//pytest"],
+)
+
+grpc_stubs(
+    name = "grpc_stubs",
+    proto = "//gazelle/protobuf/tests/grpc:greeter_proto",
+)
+
+platform_settings(
+    name = "platform_settings",
+    names = [
+        "linux_x86_64",
+        "windows_arm64",
+        "windows_x86_64",
+    ],
+)
+
+filegroup(
+    name = "bytecode",
+    srcs = [":conformance"],
+    output_group = "pyc",
+)
+
+dep_group_files(
+    name = "rust_sdist",
+    dep_group = "rust_sdist",
+    deps = select({
+        ":linux_x86_64": ["@rust_sdist_pypi//rpds_py"],
+        ":windows_x86_64": ["@rust_sdist_pypi//rpds_py"],
+        "//conditions:default": [],
+    }),
+)
+
+dep_group_files(
+    name = "sdist",
+    dep_group = "sdist-native",
+    deps = ["@dx_pypi_sdist//docopt"] + select({
+        ":windows_arm64": [],
+        "//conditions:default": ["@dx_pypi_sdist//python_geohash"],
+    }),
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
     covered_source = "greet.py",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "no tests ran in",
+    },
     expected = "hello world",
     failing_case = "test_failing_case",
     failing_pattern = "fail_test.py::{case}",
     failing_test = ":fail_subject_test",
-    identical = {"compiles_nothing": "the binary is its sources and files that Bazel writes"},
+    identical = {
+        "compiles": [
+            "DxDocsGriffe",
+            "DxDocsPythonExtract",
+            "PyCompile",
+            "PyGrpcProtoc",
+            "PySdistBuild",
+            "PySiteMerge",
+            "WhlInstall",
+        ] + select({
+            ":windows_arm64": [],
+            "//conditions:default": ["PySdistNativeBuild"],
+        }),
+        "given_toolchains": [
+            "cc",
+            "rust",
+        ],
+        "targets": [
+            ":bytecode",
+            ":grpc_stubs",
+            ":lock_hello",
+            ":rust_sdist",
+            ":sdist",
+            "//python/tests:site_merge_test",
+            "//tools/docs/python/fixture:npylib_docs",
+        ],
+    },
     lang = "python",
     lock = {
         "binary": ":lock_hello",

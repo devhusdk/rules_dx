@@ -439,9 +439,14 @@ pub fn report_next(err: &mut dyn Write, code: ErrorCode) {
 }
 
 #[inline]
+pub fn report_problem(err: &mut dyn Write, code: ErrorCode, problem: &str) {
+    dx_output::write_stderr(err, format_args!("dx: {}: {problem}\n", code.name()));
+}
+
+#[inline]
 pub fn report_problems(err: &mut dyn Write, code: ErrorCode, problems: &[String]) {
     for problem in problems {
-        dx_output::write_stderr(err, format_args!("dx: {}: {problem}\n", code.name()));
+        report_problem(err, code, problem);
     }
     if !problems.is_empty() {
         report_next(err, code);
@@ -455,6 +460,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use dx_adopt::SourceTree;
     use dx_process::broken_pipe_code;
 
     struct BrokenPipe;
@@ -705,17 +711,19 @@ mod tests {
     }
 
     #[test]
-    fn a_broken_dx_toml_is_named_with_its_line() {
+    fn an_unknown_mark_is_named_with_its_line() {
         let scratch = dx_test_scratch::tempdir("dx-failure-place-");
-        std::fs::write(
-            scratch.path().join("dx.toml"),
-            "[scope]\nexclude = [\n\nx\n",
+        dx_test_scratch::write(
+            scratch.path(),
+            "pkg/BUILD.bazel",
+            "x()\n\n\n# dx:excluded\n",
         )
         .expect("write");
-        let error = dx_plan::resolve::exclude::load(scratch.path()).expect_err("broken");
+        let error = dx_plan::resolve::exclude::load(&SourceTree::changing(scratch.path()))
+            .expect_err("broken");
         let event = error_event_of(&Failure::resolve(&error)).expect("event");
         assert_eq!(event["code"], "invalid_config");
-        assert_eq!(event["file"], "dx.toml");
+        assert_eq!(event["file"], "pkg/BUILD.bazel");
         assert_eq!(event["line"], 4u64);
         let unplaced = error_event_of(&Failure::resolve(&ResolveError::EmptyScope)).expect("event");
         assert_eq!((unplaced.get("file"), unplaced.get("line")), (None, None));

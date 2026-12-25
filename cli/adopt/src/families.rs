@@ -9,6 +9,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::sync::Arc;
 use core::cell::RefCell;
 use dx_atomic_fs::path_io::PathIoError;
+use dx_settings::{FamilySelection, Settings};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -258,7 +259,7 @@ fn untracked_unread<'path>(
 
 #[inline]
 pub fn detected_families(tree: &SourceTree) -> Result<BTreeSet<String>, PathIoError> {
-    let listing = tree.listing();
+    let listing = tree.listing()?;
     without_qt_translations(tree, &listing.files, &dx_families::is_qt_translation_file)
         .map(|(paths, _)| families_of(paths))
 }
@@ -305,7 +306,7 @@ fn is_named_file(name: &str) -> bool {
 
 #[inline]
 pub fn file_extensions(tree: &SourceTree) -> Result<BTreeSet<String>, PathIoError> {
-    let listing = tree.listing();
+    let listing = tree.listing()?;
     without_qt_translations(tree, &listing.files, &dx_families::is_qt_translation_file)
         .map(|(paths, _)| extensions_of(paths))
 }
@@ -350,7 +351,9 @@ pub fn consumer_quality_marks(
     tree: &SourceTree,
     targets: &[String],
 ) -> Result<QualityMarks, AdoptError> {
-    let listing = tree.listing();
+    let listing = tree
+        .listing()
+        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
     let all = &listing.files;
     let packages = package_dirs(all);
     let (everything, trees, scoped) =
@@ -375,6 +378,7 @@ pub fn owned_quality_marks(
     let owned: BTreeSet<&str> = owned.iter().map(String::as_str).collect();
     let files: Vec<String> = tree
         .listing()
+        .map_err(|error| AdoptError::path_io(tree.root(), &error))?
         .files
         .iter()
         .filter(|path| owned.contains(path.as_str()))
@@ -386,7 +390,7 @@ pub fn owned_quality_marks(
 fn quality_marks_of(tree: &SourceTree, files: &[String]) -> Result<QualityMarks, AdoptError> {
     let root = tree.root();
     let module = module_deps::module_text(root)?;
-    let config = dx_config::load(root)?;
+    let settings = dx_settings::load(root).map_err(|detail| AdoptError::Settings { detail })?;
     let mut marks = content_marks_of(tree, files, &listed_text)?;
     let (paths, unread) =
         without_qt_translations(tree, files, &dx_families::is_qt_translation_file)
@@ -394,13 +398,16 @@ fn quality_marks_of(tree: &SourceTree, files: &[String]) -> Result<QualityMarks,
     marks.unread.extend(unread);
     marks
         .found
-        .extend(project_quality_marks(paths, &module, config.as_ref())?);
+        .extend(project_quality_marks(paths, &module, &settings));
     Ok(marks)
 }
 
 #[inline]
 pub fn content_marks(tree: &SourceTree) -> Result<QualityMarks, AdoptError> {
-    content_marks_of(tree, &tree.listing().files, &listed_text)
+    let listing = tree
+        .listing()
+        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
+    content_marks_of(tree, &listing.files, &listed_text)
 }
 
 fn content_marks_of(
@@ -499,40 +506,24 @@ fn under_tree(dir: &str, path: &str) -> bool {
 pub fn project_quality_marks<'path>(
     paths: impl IntoIterator<Item = &'path str>,
     module: &str,
-    config: Option<&dx_config::DxConfig>,
-) -> Result<BTreeSet<String>, AdoptError> {
+    settings: &Settings,
+) -> BTreeSet<String> {
     let mut marks = extensions_of(paths);
     marks.extend(license_marks(module));
-    let selection = dx_config::effective(config).map_err(|error| AdoptError::DxConfig {
-        detail: error.into(),
-    })?;
     marks.extend(
-        selected_tools(&selection)
-            .iter()
+        settings
+            .families
+            .values()
+            .flat_map(FamilySelection::tools)
             .map(|id| dx_families::tool_mark(id)),
     );
     marks.extend(
-        selection
+        settings
             .disabled
             .iter()
             .map(|id| dx_families::disabled_mark(id)),
     );
-    Ok(marks)
-}
-
-fn selected_tools(selection: &dx_config::Selection) -> BTreeSet<String> {
-    selection
-        .families
-        .values()
-        .flat_map(|family| {
-            family
-                .lint
-                .iter()
-                .chain(&family.format)
-                .chain(&family.typecheck)
-        })
-        .cloned()
-        .collect()
+    marks
 }
 
 #[inline]
@@ -547,7 +538,9 @@ pub fn consumer_file_extensions(
 pub(crate) fn has_deployment(tree: &SourceTree) -> Result<bool, AdoptError> {
     let root = tree.root();
     let repo = module_deps::rules_dx_repo(root)?;
-    let listing = tree.listing();
+    let listing = tree
+        .listing()
+        .map_err(|error| AdoptError::path_io(tree.root(), &error))?;
     let build_files = listing.files.iter().filter(|path| {
         let name = path.rsplit('/').next().unwrap_or(path);
         matches!(name, "BUILD" | "BUILD.bazel")
@@ -583,7 +576,6 @@ fn declares_deployment(text: &str, repo: &str) -> bool {
 mod tests {
     use super::*;
     use crate::load_graph;
-    use dx_config::{config, schema};
     use dx_test_scratch::{tempdir, write};
     use std::fs;
     use std::process::Command;
@@ -594,10 +586,18 @@ mod tests {
         "module(name = \"app\")\n\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
     #[test]
     fn a_disabled_family_adds_its_mark() {
-        let config = config::parse("[families.go]\ndisabled = true\n").expect("config");
+        let settings = |tags: &str| {
+            dx_settings::parse(&format!(
+                "dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\n{tags}\n"
+            ))
+            .expect("settings")
+        };
         let paths = ["a/main.go".to_owned(), "b/lib.rs".to_owned()];
-        let marks = project_quality_marks(paths.iter().map(String::as_str), "", Some(&config))
-            .expect("marks");
+        let marks = project_quality_marks(
+            paths.iter().map(String::as_str),
+            "",
+            &settings("dx.tools(language = \"go\", disabled = True)"),
+        );
         assert!(
             marks.contains(&dx_families::disabled_mark("go")),
             "{marks:?}"
@@ -607,7 +607,7 @@ mod tests {
             "{marks:?}"
         );
         let plain_marks =
-            project_quality_marks(paths.iter().map(String::as_str), "", None).expect("marks");
+            project_quality_marks(paths.iter().map(String::as_str), "", &settings(""));
         assert!(
             !plain_marks.contains(&dx_families::disabled_mark("go")),
             "{plain_marks:?}"
@@ -748,15 +748,8 @@ mod tests {
         }
     }
 
-    fn dx_toml_family_ids() -> BTreeSet<String> {
-        schema::family_ids()
-            .into_iter()
-            .map(str::to_owned)
-            .collect()
-    }
-
     #[test]
-    fn detected_families_are_dx_toml_ids() {
+    fn detected_families_are_languages_of_the_tools_tag() {
         let dir = tempdir("dx-detected-families-");
         assert!(
             detected_families(&SourceTree::changing(dir.path()))
@@ -788,9 +781,12 @@ mod tests {
                 .map(str::to_owned)
             )
         );
-        let ids = dx_toml_family_ids();
+        let ids = dx_settings::language_ids();
         for id in &found {
-            assert!(ids.contains(id), "{id} is not a dx.toml family id");
+            assert!(
+                ids.contains(id.as_str()),
+                "{id} is no language of `dx.tools`"
+            );
         }
     }
 
@@ -828,7 +824,7 @@ mod tests {
         dx_test_git::commit_all(dir.path(), dir.path(), "init");
         fs::remove_file(dir.path().join("da.ts")).unwrap();
         let tree = SourceTree::changing(dir.path());
-        assert!(tree.listing().has("da.ts"));
+        assert!(tree.listing().unwrap().has("da.ts"));
         assert!(!detected_families(&tree).unwrap().contains("typescript"));
         assert!(!file_extensions(&tree).unwrap().contains(".ts"));
     }
@@ -879,11 +875,11 @@ mod tests {
     }
 
     #[test]
-    fn every_detectable_family_is_a_dx_toml_id() {
-        let ids = dx_toml_family_ids();
+    fn every_detectable_family_is_a_language_of_the_tools_tag() {
+        let ids = dx_settings::language_ids();
         for (id, marks) in core_marks().chain(language_marks()) {
             if !marks.is_empty() {
-                assert!(ids.contains(id), "{id} is not a dx.toml family id");
+                assert!(ids.contains(id), "{id} is no language of `dx.tools`");
             }
         }
     }
@@ -958,7 +954,7 @@ mod tests {
             write(dir.path(), MODULE_FILE, module).unwrap();
             let marks =
                 consumer_quality_marks(&SourceTree::changing(dir.path()), &["//src:a".to_owned()])
-                    .expect("dx.toml")
+                    .expect("marks")
                     .found;
             assert!(marks.contains(".py"), "{module:?}: {marks:?}");
             assert!(!marks.contains(".rs"), "{module:?}: {marks:?}");
@@ -985,7 +981,7 @@ mod tests {
         )
         .unwrap();
         let plain = consumer_quality_marks(&SourceTree::changing(dir.path()), &whole)
-            .expect("dx.toml")
+            .expect("marks")
             .found;
         assert!(
             plain.contains(".yml") && plain.contains(".json"),
@@ -999,7 +995,7 @@ mod tests {
         )
         .unwrap();
         let found = consumer_quality_marks(&SourceTree::changing(dir.path()), &whole)
-            .expect("dx.toml")
+            .expect("marks")
             .found;
         assert!(found.contains(&manifest), "{found:?}");
         assert!(
@@ -1011,12 +1007,12 @@ mod tests {
     }
 
     #[test]
-    fn consumer_quality_marks_name_the_tools_dx_toml_turns_on() {
+    fn consumer_quality_marks_name_the_tools_a_tag_turns_on() {
         let dir = workspace(&["README.md"], false);
         let whole = ["//...".to_owned()];
         let marks = || {
             consumer_quality_marks(&SourceTree::changing(dir.path()), &whole)
-                .expect("dx.toml")
+                .expect("marks")
                 .found
         };
         let defaults = marks();
@@ -1029,23 +1025,24 @@ mod tests {
             !defaults.contains(&dx_families::tool_mark("vale")),
             "{defaults:?}"
         );
-        write(
-            dir.path(),
-            "dx.toml",
-            "[families.markdown]\nlint = [\"vale\"]\n",
-        )
-        .unwrap();
+        let add_tag = |tag: &str| {
+            let module = format!(
+                "{MODULE}dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\n{tag}\n"
+            );
+            write(dir.path(), MODULE_FILE, &module).unwrap();
+        };
+        add_tag("dx.tools(language = \"markdown\", lint = [\"vale\"])");
         let opted = marks();
         assert!(opted.contains(&dx_families::tool_mark("vale")), "{opted:?}");
         for rejected in [
-            "[families.nope]\n",
-            "[families.rust]\nlint = [\"yamllint\"]\n",
+            "dx.tools(language = \"nope\")",
+            "dx.tools(language = \"rust\", lint = [\"yamllint\"])",
         ] {
-            write(dir.path(), "dx.toml", rejected).unwrap();
+            add_tag(rejected);
             let failure =
                 consumer_quality_marks(&SourceTree::changing(dir.path()), &whole).unwrap_err();
             assert!(
-                matches!(failure, AdoptError::DxConfig { .. }),
+                matches!(failure, AdoptError::Settings { .. }),
                 "{rejected}: {failure:?}"
             );
         }
@@ -1069,7 +1066,7 @@ mod tests {
         let marks = |scoped: &[&str]| {
             let targets: Vec<String> = scoped.iter().map(|target| (*target).to_owned()).collect();
             consumer_quality_marks(&SourceTree::changing(dir.path()), &targets)
-                .expect("dx.toml")
+                .expect("marks")
                 .found
         };
         for (scope, subpackages) in [
@@ -1121,7 +1118,7 @@ mod tests {
             &SourceTree::changing(dir.path()),
             &["app/lib.rs".to_owned(), "gone/b.go".to_owned()],
         )
-        .expect("dx.toml")
+        .expect("marks")
         .found;
         assert!(owned.contains(".rs"), "{owned:?}");
         for mark in [".bazel", ".jl", ".go"] {
@@ -1367,9 +1364,14 @@ mod tests {
     }
 
     #[test]
-    fn bazelignore_dirs_are_skipped() {
-        let dir = workspace(&["vendor/A.java", ".bazelignore"], true);
-        write(dir.path(), ".bazelignore", "# vendored\nvendor/\n").unwrap();
+    fn ignored_dirs_are_skipped() {
+        let dir = workspace(&["vendor/A.java", "REPO.bazel"], true);
+        write(
+            dir.path(),
+            "REPO.bazel",
+            "ignore_directories([\"vendor\"])\n",
+        )
+        .unwrap();
         assert!(
             !file_extensions(&SourceTree::changing(dir.path()))
                 .unwrap()

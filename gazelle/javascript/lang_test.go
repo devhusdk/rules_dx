@@ -58,6 +58,9 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 	if got := test.AttrString("node_modules"); got != common.RootNodeModules {
 		t.Errorf("test node_modules = %q, want %q", got, common.RootNodeModules)
 	}
+	if got := test.AttrString("size"); got != "small" {
+		t.Errorf("test size = %q, want small", got)
+	}
 	if got := test.AttrString("package_json"); got != common.RootPackageJSON {
 		t.Errorf("test package_json = %q, want %q", got, common.RootPackageJSON)
 	}
@@ -106,6 +109,38 @@ func TestGenerateRelativeStdlibCollision(t *testing.T) {
 	}
 	if len(l.Errors()) != 0 {
 		t.Errorf("resolve errors = %v, want none", l.Errors())
+	}
+}
+
+func TestGenerateESLintConfigTargets(t *testing.T) {
+	const base = "import base from \"./.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n"
+	const nested = "import root from \"../../eslint.config.mjs\";\nexport default [...root];\n"
+	const viaHelper = "import shared from \"../../tools/shared.mjs\";\nexport default [...shared];\n"
+	const own = "import js from \"@eslint/js\";\nexport default [js.configs.recommended];\n"
+	cases := []struct {
+		name string
+		root string
+		pkg  string
+		want int
+	}{
+		{"extends a helper that extends the base", own, viaHelper, 0},
+		{"extends the base", own, "import base from \"../../.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n", 0},
+		{"extends a root config that extends the base", base, nested, 0},
+		{"extends a root config of its own", own, nested, 1},
+		{"extends nothing of dx", base, own, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result := fixture.Generate(t, NewLanguage(), map[string]string{
+				"eslint.config.mjs":          tc.root,
+				"pkg/demo/eslint.config.mjs": tc.pkg,
+				"pkg/demo/helper.mjs":        "import base from \"../../.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n",
+				"tools/shared.mjs":           "import base from \"../.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n",
+			}, []string{"eslint.config.mjs", "helper.mjs"})
+			if len(result.Gen) != tc.want {
+				t.Errorf("generated %d rules, want %d", len(result.Gen), tc.want)
+			}
+		})
 	}
 }
 
@@ -217,10 +252,9 @@ func TestMergeStale(t *testing.T) {
 		t.Errorf("nil file stale = %v", got.Empty)
 	}
 	f := rule.EmptyFile("BUILD.bazel", "pkg")
-	f.Rules = append(f.Rules,
-		rule.NewRule(libraryKind, "old"),
-		rule.NewRule("filegroup", "keep"),
-	)
+	rule.NewRule(libraryKind, "old").Insert(f)
+	rule.NewRule("filegroup", "keep").Insert(f)
+	f.Sync()
 	kept := rule.NewRule(libraryKind, "demo")
 	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}})
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {
@@ -248,7 +282,8 @@ func resolverIndex(lang *common.SingleLang, entries ...struct {
 	pkg  string
 	name string
 	ext  string
-}) *resolve.RuleIndex {
+},
+) *resolve.RuleIndex {
 	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
 		if _, ok := javascriptKinds[r.Kind()]; ok {
 			return lang
@@ -795,7 +830,7 @@ func TestGenerateLinksNpmPackagesAtLockDirectory(t *testing.T) {
 	if len(result.Imports) != 1 {
 		t.Errorf("imports = %d, want 1", len(result.Imports))
 	}
-	loads := lang.(*common.SingleLang).Loads()
+	loads := common.MustAs[*common.SingleLang](lang).Loads()
 	found := false
 	for _, l := range loads {
 		if l.Name == "@npm//:defs.bzl" && len(l.Symbols) == 1 && l.Symbols[0] == "npm_link_all_packages" {

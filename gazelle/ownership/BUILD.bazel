@@ -1,6 +1,6 @@
 load("@gazelle//:def.bzl", "gazelle_generation_test")
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
-load("//core:platform_key.bzl", "except_on")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -67,29 +67,31 @@ gazelle_generation_test(
 )
 
 go_test(
-    name = "ownership_go_test",
+    name = "ownership_test",
     size = "small",
-    srcs = ["lang_test.go"],
+    srcs = [
+        "lang_symlink_test.go",
+        "lang_test.go",
+    ],
     embed = [":ownership"],
     deps = [
         "//gazelle/common/fixture",
         "//gazelle/common/linktest",
-        "@gazelle//config",
-        "@gazelle//language",
-        "@gazelle//v2/rule",
-    ],
-)
-
-go_test(
-    name = "ownership_symlink_test",
-    size = "small",
-    srcs = ["lang_symlink_test.go"],
-    embed = [":ownership"],
-    target_compatible_with = except_on(["@platforms//os:windows"]),
-    deps = [
-        "//gazelle/common/fixture",
-        "@gazelle//v2/rule",
     ],
 )
 
 module_srcs(name = "module_srcs")
+
+real_source_target(
+    name = "corpus_sources",
+    markdown_srcs = [
+        "lock_check_testdata/lock_sets/README.md",
+        "testdata/ancestor_owned/README.md",
+        "testdata/by_name/README.md",
+        "testdata/oci_image/README.md",
+        "testdata/yaml/README.md",
+        "testdata/new_package/README.md",
+        "testdata/removed_binary/README.md",
+    ],
+    tags = ["corpus"],
+)

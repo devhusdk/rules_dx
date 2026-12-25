@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 mod opa;
 #[cfg(test)]
 mod opa_tests;

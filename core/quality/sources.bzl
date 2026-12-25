@@ -1,6 +1,6 @@
 """Quality source-ownership boundary."""
 
-load("@dx_langs//:langs.bzl", "LANGS")
+load("@dx_langs//:langs.bzl", "CORE_FAMILIES", "LANGS")
 load("//core/modules:quality_members.bzl", "QUALITY_CARRIERS", "QUALITY_INERT")
 load(":taxonomy.bzl", "TAXONOMY_CLASSES")
 load(":tool_defs.bzl", "is_canonical_token")
@@ -31,9 +31,21 @@ QualityToolsInfo = provider(
 
 KNOWN_SEMANTIC_FILE_CLASSES = TAXONOMY_CLASSES
 
+def _bare(extensions):
+    """Returns the file extensions without the leading dot."""
+    return [extension.removeprefix(".") for extension in extensions]
+
+def _lang_extensions(lang):
+    """Returns the file extensions of one lang.json, without the leading dot."""
+    return _bare(LANGS[lang]["quality"]["file_extensions"])
+
 RUST = "rust"
 
-UPSTREAM_RUST_EXTENSIONS = ["rs"]
+UPSTREAM_RUST_EXTENSIONS = _lang_extensions(RUST)
+
+GO = "go"
+
+UPSTREAM_GO_EXTENSIONS = _lang_extensions(GO)
 
 PROTOBUF = "protobuf"
 
@@ -52,31 +64,92 @@ UPSTREAM_CC_CLASS_EXTENSIONS = {
     "objcpp": ["mm"],
 }
 
-_UPSTREAM_CLASS_BY_EXTENSION = {
-    extension: class_id
-    for class_id, extensions in (
-        UPSTREAM_CC_CLASS_EXTENSIONS |
-        UPSTREAM_JVM_CLASS_EXTENSIONS |
-        {PROTOBUF: UPSTREAM_PROTOBUF_EXTENSIONS, RUST: UPSTREAM_RUST_EXTENSIONS}
-    ).items()
-    for extension in extensions
+_UPSTREAM_PYTHON_CLASS_EXTENSIONS = {
+    "python": ["py"],
+    "python_stub": ["pyi"],
 }
+
+_SHELL = "shell"
+
+def _class_by_extension(extensions_by_class):
+    return {extension: class_id for class_id, extensions in extensions_by_class.items() for extension in extensions}
+
+_COMPILED_CLASS_BY_EXTENSION = _class_by_extension(
+    UPSTREAM_CC_CLASS_EXTENSIONS |
+    UPSTREAM_JVM_CLASS_EXTENSIONS |
+    {GO: UPSTREAM_GO_EXTENSIONS, PROTOBUF: UPSTREAM_PROTOBUF_EXTENSIONS, RUST: UPSTREAM_RUST_EXTENSIONS},
+)
+
+_UPSTREAM_CLASS_BY_EXTENSION = _COMPILED_CLASS_BY_EXTENSION | _class_by_extension(
+    _UPSTREAM_PYTHON_CLASS_EXTENSIONS |
+    {_SHELL: _bare(CORE_FAMILIES[_SHELL]["file_extensions"])},
+)
+
+def _language_class_by_extension():
+    """Maps each file extension to a class of the family that claims it, else to the class with its name, such as .scss. Leaves out the families that share an extension, such as Kubernetes and Ansible, or claim one that another family has a file name with, such as .txt and CMakeLists.txt: their extensions do not show what a file holds."""
+    claims = {}
+    by_class = {}
+    for quality in CORE_FAMILIES.values() + [row.get("quality", {}) for row in LANGS.values()]:
+        extensions = _bare(quality.get("file_extensions", []))
+        if quality.get("classes"):
+            by_class[quality["classes"][0]] = extensions
+        named = [name.rpartition(".")[2] for name in quality.get("file_names", []) if "." in name]
+        for extension in extensions + named:
+            claims[extension] = claims.get(extension, 0) + 1
+    distinct = {class_id: extensions for class_id, extensions in by_class.items() if all([claims[e] == 1 for e in extensions])}
+    unclaimed = {class_id: class_id for class_id in TAXONOMY_CLASSES if class_id not in claims}
+    return unclaimed | _class_by_extension(distinct) | _UPSTREAM_CLASS_BY_EXTENSION
+
+_LANGUAGE_CLASS_BY_EXTENSION = _language_class_by_extension()
 
 def upstream_source_class(extension):
     """Returns the semantic file class for one upstream native extension, or ""."""
     return _UPSTREAM_CLASS_BY_EXTENSION.get(extension, "")
 
+def language_source_class(extension):
+    """Returns a class of the language the extension names, or "" when the extension does not name one."""
+    return _LANGUAGE_CLASS_BY_EXTENSION.get(extension, "")
+
+def spec_extensions(spec):
+    """Returns the extensions that a (class, extension or extensions, optional excluded suffixes) spec names."""
+    return spec[1] if type(spec[1]) == "list" else [spec[1]]
+
+def spec_source_files(files, spec):
+    """Returns the source files that a (class, extension or extensions, optional excluded suffixes) spec matches."""
+    extensions = spec_extensions(spec)
+    excluded = tuple(spec[2]) if len(spec) > 2 else ()
+    return [f for f in files if f.is_source and f.extension in extensions and not f.basename.endswith(excluded)]
+
 def is_workspace_file(f):
     """Reports whether a file lives in the main repository."""
     return not f.short_path.startswith("../")
 
+def _attribute_targets(value):
+    """Returns the targets in the value of an attribute of any type."""
+    items = value.keys() + value.values() if type(value) == "dict" else [value]
+    targets = []
+    for item in items:
+        targets += [t for t in (item if type(item) == "list" else [item]) if type(t) == "Target"]
+    return targets
+
+def own_source_files(rule):
+    """Returns the main-repository source files that a rule's public attributes other than data list by label, leaving out those that another target in them passes on."""
+    found = []
+    for name in dir(rule.files):
+        if name.startswith("_") or name == "data":
+            continue
+        for dep in _attribute_targets(getattr(rule.attr, name)):
+            path = dep.label.package + "/" + dep.label.name if dep.label.package else dep.label.name
+            found += [f for f in dep.files.to_list() if f.is_source and f.short_path == path]
+    return found
+
 def holds_workspace_source(rule_files, generated = True):
-    """Reports whether a public rule attribute holds a main-repository file of an upstream source class, counting generated files unless generated is False."""
+    """Reports whether a public rule attribute holds a main-repository file of a compiled upstream source class, counting generated files unless generated is False."""
     for name in dir(rule_files):
         if name.startswith("_"):
             continue
         for f in getattr(rule_files, name):
-            if f.extension in _UPSTREAM_CLASS_BY_EXTENSION and is_workspace_file(f) and (generated or f.is_source):
+            if f.extension in _COMPILED_CLASS_BY_EXTENSION and is_workspace_file(f) and (generated or f.is_source):
                 return True
     return False
 

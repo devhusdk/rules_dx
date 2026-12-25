@@ -1,6 +1,0 @@
-# Own-tree Ruff policy on the dx base; core/quality/testdata/ruff.toml mirrors it.
-extend = "core/quality/configs/ruff/config.toml"
-target-version = "py312"
-
-[lint]
-extend-select = ["E4", "E7", "E9", "W", "I"]

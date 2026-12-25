@@ -114,7 +114,10 @@ func stdlibWalk(t *testing.T, root, rel string, skip func(string) bool) []walkSt
 	var steps []walkStep
 	start := filepath.Join(root, filepath.FromSlash(rel))
 	err := filepath.WalkDir(start, func(p string, d fs.DirEntry, err error) error {
-		name, _ := filepath.Rel(root, p)
+		name, relErr := filepath.Rel(root, p)
+		if relErr != nil {
+			return relErr
+		}
 		name = filepath.ToSlash(name)
 		if name == "." {
 			name = ""
@@ -187,8 +190,8 @@ func TestWalkDirStops(t *testing.T) {
 		t.Errorf("SkipAll: err=%v seen=%v", err, seen)
 	}
 	boom := errors.New("boom")
-	if err := WalkDir(c, "pkg", func(string, fs.DirEntry, error) error { return boom }); err != boom {
-		t.Errorf("callback error = %v, want %v", err, boom)
+	if walkErr := WalkDir(c, "pkg", func(string, fs.DirEntry, error) error { return boom }); !errors.Is(walkErr, boom) {
+		t.Errorf("callback error = %v, want %v", walkErr, boom)
 	}
 }
 

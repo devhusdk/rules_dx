@@ -1,6 +1,7 @@
 load("@dx_crates//dx_adopt:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//cli:rust.bzl", "rust_library")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -11,6 +12,8 @@ rust_library(
     srcs = [
         "src/avro_cpp.rs",
         "src/build_output.rs",
+        "src/cargo_members.rs",
+        "src/configs.rs",
         "src/defaults.rs",
         "src/dependency_sets/backends.rs",
         "src/dependency_sets/discovery.rs",
@@ -26,8 +29,10 @@ rust_library(
         "src/dependency_sets/uv.rs",
         "src/dependency_sets/validation.rs",
         "src/error.rs",
+        "src/exclude.rs",
         "src/families.rs",
         "src/git_changes.rs",
+        "src/includes.rs",
         "src/init_dir.rs",
         "src/lib.rs",
         "src/licenses.rs",
@@ -73,9 +78,9 @@ rust_library(
     ],
     crate_name = "dx_adopt",
     crate_root = "src/lib.rs",
-    rustc_env_files = ["//rust:build_script_cc_env_rustc_env"],
     visibility = VIS_CLI + [
         "//.devcontainer:__pkg__",
+        "//core/modules:__pkg__",
         "//core/quality:__pkg__",
         "//core/quality/tests:__pkg__",
         "//deploy/private/release:__pkg__",
@@ -90,7 +95,6 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/depcheck:depcheck_lib",
-        "//cli/dx_config",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/families:dx_families",
@@ -98,6 +102,7 @@ rust_library(
         "//cli/gomod:dx_gomod",
         "//cli/host_env:dx_host_env",
         "//cli/ide:dx_ide",
+        "//cli/lockfiles:dx_lockfiles",
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
@@ -106,6 +111,7 @@ rust_library(
         "//cli/process_core:dx_process_core",
         "//cli/rc:dx_rc",
         "//cli/semver:dx_semver",
+        "//cli/settings:dx_settings",
         "//cli/tree_digest:dx_tree_digest",
         "//core/modules:dx_platforms",
         "//core/modules:dx_versions",
@@ -121,6 +127,8 @@ rust_test(
     srcs = [
         "src/avro_cpp.rs",
         "src/build_output.rs",
+        "src/cargo_members.rs",
+        "src/configs.rs",
         "src/defaults.rs",
         "src/dependency_sets/backends.rs",
         "src/dependency_sets/discovery.rs",
@@ -151,8 +159,10 @@ rust_test(
         "src/dependency_sets/uv.rs",
         "src/dependency_sets/validation.rs",
         "src/error.rs",
+        "src/exclude.rs",
         "src/families.rs",
         "src/git_changes.rs",
+        "src/includes.rs",
         "src/init_dir.rs",
         "src/lib.rs",
         "src/licenses.rs",
@@ -226,6 +236,7 @@ rust_test(
     crate_root = "src/lib.rs",
     data = glob(["src/*.rs"]) + [
         "//:.bazelversion",
+        "//:.gitattributes",
         "//:MODULE.bazel",
         "//:package.json",
         "//core/coreutils:applets",
@@ -235,7 +246,6 @@ rust_test(
         "//deploy/private/release:consumer/lib.rs",
         "//flutter/tests/runtime/padded_archive:pubspec.lock",
         "//flutter/tests/runtime/padded_archive:pubspec.yaml",
-        "//patches:root_only_patches",
         "//python:interpreter",
         "//python:interpreter_files",
         "//rust:README.md",
@@ -247,11 +257,10 @@ rust_test(
         "DX_CONSUMER_TEMPLATE": "$(rootpath //deploy/private/release:consumer/consumer.BUILD.bazel)",
         "DX_COREUTILS": "$(rootpaths //core/coreutils:applets)",
         "DX_GAZELLE": "$(rootpath @dx_gazelle//:gazelle)",
+        "DX_GITATTRIBUTES": "$(rootpath //:.gitattributes)",
         "DX_PYTHON": "$(rootpath //python:interpreter)",
-        "DX_ROOT_ONLY_PATCHES": "$(rootpaths //patches:root_only_patches)",
         "DX_SHELLCHECK": "$(rootpath @dx_tools//:shellcheck)",
     },
-    rustc_env_files = ["//rust:build_script_cc_env_rustc_env"],
     visibility = VIS_CLI + [
         "//tools/ci:__pkg__",
         "//tools/docs/support_matrix:__pkg__",
@@ -263,7 +272,6 @@ rust_test(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/depcheck:depcheck_lib",
         "//cli/digest:dx_digest",
-        "//cli/dx_config",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/families:dx_families",
@@ -271,6 +279,7 @@ rust_test(
         "//cli/gomod:dx_gomod",
         "//cli/host_env:dx_host_env",
         "//cli/ide:dx_ide",
+        "//cli/lockfiles:dx_lockfiles",
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
         "//cli/os_sys_core:dx_os_sys_core",
@@ -280,6 +289,7 @@ rust_test(
         "//cli/process_core:dx_process_core",
         "//cli/rc:dx_rc",
         "//cli/semver:dx_semver",
+        "//cli/settings:dx_settings",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",

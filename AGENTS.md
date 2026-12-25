@@ -22,6 +22,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 - Generate files at build time. If one must be checked in, a freshness test regenerates and diffs it. Generated data holds only non-default keys.
 - Nothing is released, so write no compatibility code: no deprecated attr, in-module `alias`, re-export `.bzl` file, or version conditional.
 - Delete dead code, unused modes and flags, and empty allowlists.
+- "Not there" and "could not read" are different results. Only the first may have a default.
 
 ## Tests
 
@@ -36,6 +37,7 @@ This repository uses Bazel. Treat warnings as errors. Read `docs/AGENTS.md` befo
 
 - Don't wait on upstream. Patch it here, or fetch the fixed rule set in rules_dx's own module extension. Then open an upstream issue and a small PR with a regression test that follows that repo's contributing guide. Link both from the rules_dx issue.
 - Bazel bugs get fixed in Bazel, never worked around with retries, sleeps, restarts, flag downgrades or tags. Put the fix on the `devhusdk/bazel` fork, cut `<version>-dxN`, and move `.bazelversion` to it.
+- A fix that belongs upstream is a patch in `patches/`, never rules_dx code. Only code that doesn't belong upstream goes in rules_dx itself.
 - Patch whatever is needed. Every patch's `Upstream:` line names the upstream issue or PR; `held (<owner>/<repo>)` for a fix not posted upstream yet; `none` only for a rules_dx-only change. Delete the patch once the pinned release has the fix.
 
 ## Workflow

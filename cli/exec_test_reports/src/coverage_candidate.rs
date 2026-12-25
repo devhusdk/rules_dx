@@ -1,6 +1,6 @@
-use dx_adopt::load_graph;
 use dx_exec_core::common::git_output;
 use dx_exec_core::failure::Failure;
+use dx_module_bazel::IgnoredDirs;
 use dx_path::bazel_package;
 use dx_plan::resolve::{QueryRunner, ResolveError, RuleGraph};
 use std::collections::HashMap;
@@ -106,12 +106,12 @@ pub(super) fn tracked_orphans(
         .filter(|path| !path.is_empty())
         .map(|path| String::from_utf8_lossy(path).into_owned())
         .collect();
-    let ignored = load_graph::read_bazelignore(workspace)
-        .map_err(|error| Unavailable::Failed(error.to_string()))?;
+    let ignored =
+        IgnoredDirs::read(workspace).map_err(|error| Unavailable::Failed(error.to_string()))?;
     let mut cache = HashMap::new();
-    let candidates: Vec<String> = dx_lcov::orphan_candidates(&tracked, &ignored)
+    let candidates: Vec<String> = dx_lcov::orphan_candidates(&tracked)
         .into_iter()
-        .filter(|path| has_package(workspace, path, &mut cache))
+        .filter(|path| !ignored.ignores_file(path) && has_package(workspace, path, &mut cache))
         .collect();
     if candidates.is_empty() {
         return Ok(Vec::new());
@@ -189,7 +189,11 @@ mod tests {
             fs::write(path, "").expect("write");
         }
         if !ignore.is_empty() {
-            fs::write(dir.path().join(".bazelignore"), ignore).expect("ignore");
+            fs::write(
+                dir.path().join("REPO.bazel"),
+                format!("ignore_directories([\"{ignore}\"])\n"),
+            )
+            .expect("ignore");
         }
         dir
     }
@@ -354,7 +358,7 @@ mod tests {
     fn ignored_dx_and_unpackaged_files_are_skipped() {
         let dir = workspace(
             &["p/BUILD.bazel", "p/a.rs", "vendor/x.rs", "loose/y.rs"],
-            "vendor\n",
+            "vendor",
         );
         let tracked = "vendor/x.rs\0.dx/s.rs\0loose/y.rs\0p/a.rs\0";
         let rules = [cli::graph_rule("//p:lib", &["//p:a.rs"], &[])];

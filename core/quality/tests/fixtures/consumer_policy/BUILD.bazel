@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_cc//cc:defs.bzl", "cc_library")
 load("//api_spec:defs.bzl", "api_spec_library")
@@ -56,6 +57,7 @@ workspace_policy(
         "//core/quality/configs/sqlfluff:config",
         "//core/quality/configs/stylua:config",
         "//core/quality/configs/tflint:config",
+        "//core/quality/configs/vale:config",
         "//core/quality/configs/yamlfmt:config",
         "//core/quality/configs/yamllint:config",
     ],
@@ -894,7 +896,6 @@ filegroup(
 
 real_source_target(
     name = "clean_rst",
-    aspect_hints = ["//core/quality:corpus_vale_config"],
     rst_srcs = [":rst_module"],
 )
 
@@ -936,7 +937,6 @@ filegroup(
 real_source_target(
     name = "clean_asciidoc",
     asciidoc_srcs = [":asciidoc_module"],
-    aspect_hints = ["//core/quality:corpus_vale_config"],
 )
 
 quality_family(
@@ -1024,6 +1024,19 @@ dx_tool_config(
     tool = "biome",
 )
 
+write_file(
+    name = "hidden_biome_json",
+    out = "config_source/.biome.json",
+    content = ["{}"],
+)
+
+dx_tool_config(
+    name = "hidden_biome_config",
+    src = ":hidden_biome_json",
+    allow_generated = True,
+    tool = "biome",
+)
+
 config_setting(
     name = "uses_shared_policy",
     flag_values = {"//config:workspace": ":shared_policy"},
@@ -1039,6 +1052,16 @@ real_source_target(
     name = "config_over_source",
     aspect_hints = select({
         ":uses_shared_policy": [":renamed_biome_config"],
+        "//conditions:default": [],
+    }),
+    json_srcs = ["config_source/biome.json"],
+    tags = ["manual"],
+)
+
+real_source_target(
+    name = "config_behind_source",
+    aspect_hints = select({
+        ":uses_shared_policy": [":hidden_biome_config"],
         "//conditions:default": [],
     }),
     json_srcs = ["config_source/biome.json"],

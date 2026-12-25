@@ -12,7 +12,7 @@ use dx_adopt::SourceTree;
 use dx_exec_adopt::AdoptEnv;
 use dx_exec_core::common;
 use dx_exec_core::common::LatchedOut;
-use dx_exec_sync::ide_refresh;
+use dx_exec_sync::ide_refresh::{self, Failed, Request};
 use dx_output::OutputMode;
 use dx_process::runner::Holding;
 use dx_shipped_configs::SHIPPED_CONFIGS;
@@ -285,10 +285,14 @@ fn execute_adoption(invocation: &Invocation, env: Env<'_>) -> i32 {
             query_runner,
             refresh_ide: &|bazel: &str| {
                 ide_refresh::refresh(
-                    &SourceTree::changing(workspace),
-                    query_runner,
-                    bazel,
-                    &invocation.bazel_startup_options,
+                    &Request {
+                        failed: Failed::Retry,
+                        program: bazel,
+                        query_runner,
+                        startup: &invocation.bazel_startup_options,
+                        tree: &SourceTree::changing(workspace),
+                    },
+                    &|_line| {},
                 )
             },
             registry: &|url: &str| {
@@ -356,9 +360,7 @@ fn init_then_generate(invocation: &Invocation, env: Env<'_>) -> i32 {
     if generate_code != 0i32 {
         return generate_code;
     }
-    match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || {
-        dx_adopt::detected_families(&tree)
-    }) {
+    match dx_generate::sync(&root, SHIPPED_CONFIGS, &mut || dx_adopt::detected(&tree)) {
         Ok(_) => 0,
         Err(error) => {
             dx_output::write_stderr(

@@ -207,8 +207,8 @@ func TestWalkFollowDirRejectsFileRoot(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "src") {
 		t.Errorf("err = %v, want an error naming src", err)
 	}
-	if err := WalkFollowDir(os.DirFS(dir), "missing", func(string, bool) error { return nil }); err != nil {
-		t.Errorf("missing root err = %v, want nil", err)
+	if walkErr := WalkFollowDir(os.DirFS(dir), "missing", func(string, bool) error { return nil }); walkErr != nil {
+		t.Errorf("missing root err = %v, want nil", walkErr)
 	}
 }
 
@@ -258,7 +258,7 @@ func TestSourceTreeListsOnlyFilesOfThePackage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Exts = map[string]interface{}{}
+	c.Exts = map[string]any{}
 	ConfigureExcludes(c, "", file)
 	isSource := func(name string) bool { return strings.HasSuffix(name, ".src") }
 	for name, tc := range map[string]struct {
@@ -274,9 +274,9 @@ func TestSourceTreeListsOnlyFilesOfThePackage(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tree := SourceTree{FS: os.DirFS(filepath.Join(c.RepoRoot, tc.rel)), Config: c, Rel: tc.rel}
-			got, err := tc.list(tree, tc.dir, isSource)
-			if err != nil || !slices.Equal(got, tc.want) {
-				t.Errorf("got %v, %v, want %v", got, err, tc.want)
+			got, listErr := tc.list(tree, tc.dir, isSource)
+			if listErr != nil || !slices.Equal(got, tc.want) {
+				t.Errorf("got %v, %v, want %v", got, listErr, tc.want)
 			}
 		})
 	}

@@ -8,5 +8,8 @@ lock_tool(
         "MIX_GOLDEN": "testdata/mix.lock.json",
         "REBAR_GOLDEN": "testdata/rebar.lock.json",
     },
-    deps = ["//cli/digest:dx_digest"],
+    deps = [
+        "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+    ],
 )

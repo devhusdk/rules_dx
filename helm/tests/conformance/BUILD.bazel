@@ -38,6 +38,7 @@ dx_conformance_suite(
         "build_test": "helm has no binary rule",
         "coverage_test": "helm has no test rule",
         "cross_test": "helm has no binary rule",
+        "empty_test": "helm has no test rule",
         "fail_test": "helm has no test rule",
         "format_error_test": "helm has no formatter of its own",
         "format_test": "helm has no formatter of its own",

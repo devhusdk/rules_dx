@@ -27,7 +27,7 @@ TOOLS = {
 }
 
 _PREFLIGHT_ATTRS = {
-    "_dx": attr.label(default = "@dx_prebuilt//dx:terraform_preflight", executable = True, cfg = "exec", doc = "The dx whose terraform_preflight subcommand rejects unsafe module sources before terraform or trivy reads them."),
+    "_terraform_preflight": attr.label(default = "@dx_prebuilt//:terraform_preflight", executable = True, cfg = "exec", doc = "Rejects unsafe module sources before terraform or trivy reads them."),
 }
 
 SHARD_SPECS = {
@@ -41,10 +41,10 @@ SHARD_SPECS = {
 }
 
 def _preflight_context(ctx):
-    """Returns the inputs and options that put `dx terraform_preflight` on the tool's path tools."""
+    """Returns the inputs and options that put terraform_preflight on the tool's path tools."""
     return {
-        "inputs": [ctx.executable._dx],
-        "options": {"path_tools": [("terraform_preflight", ctx.executable._dx, ["terraform_preflight"])]},
+        "inputs": [ctx.executable._terraform_preflight],
+        "options": {"path_tools": [("terraform_preflight", ctx.executable._terraform_preflight)]},
     }
 
 def _trivy_hook(target, ctx, resolved, capability, what, shared):

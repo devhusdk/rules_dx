@@ -1,9 +1,7 @@
 use crate::locks::{
-    cargo_lock_graph, package_lock_name, parse_cabal_freeze, parse_cargo_lock, parse_composer_lock,
+    package_lock_name, parse_cabal_freeze, parse_cargo_lock, parse_composer_lock,
     parse_cpanfile_snapshot, parse_dub_selections, parse_dx_lock, parse_gemfile_lock,
-    parse_hex_lock, parse_julia_manifest, parse_luarocks_lock, parse_maven_install,
-    parse_paket_lock, parse_psgallery_lock, parse_pubspec_lock, parse_uv_lock, split_pnpm_key,
-    split_pnpm_scoped_fallback, split_pnpm_unscoped_fallback,
+    parse_julia_manifest, parse_maven_install, parse_paket_lock, parse_pubspec_lock, parse_uv_lock,
 };
 use crate::vuln;
 use crate::vuln::LockedPackage;
@@ -104,25 +102,6 @@ fn lock_fallback_parsers_match_normal_paths() {
     ] {
         assert_eq!(package_lock_name(path).as_deref(), expected, "{path}");
     }
-    for key in [
-        "@scope/demo@1.0.0",
-        "@scope/demo@",
-        "@scope/demo",
-        "@scope/demo@1.0.0-beta",
-    ] {
-        assert_eq!(
-            split_pnpm_scoped_fallback(key),
-            split_pnpm_key(key),
-            "{key}"
-        );
-    }
-    for key in ["demo@1.0.0", "demo@", "demo", "@", "demo@1.0.0-beta"] {
-        assert_eq!(
-            split_pnpm_unscoped_fallback(key),
-            split_pnpm_key(key),
-            "{key}"
-        );
-    }
     drop(
         parse_cargo_lock(
             "[[package]]\nname = \"\"\nversion = \"1.0.0\"\nsource = \"registry+test\"\n",
@@ -195,75 +174,6 @@ version = "0.0.0"
             .iter()
             .any(|package| package.name == "workspace-member")
     );
-}
-
-#[test]
-fn cargo_lock_graph_keeps_dependencies_and_members() {
-    let text = r#"
-version = 3
-
-[[package]]
-name = "app"
-version = "0.1.0"
-dependencies = [
- "tokio",
- "windows-sys 0.52.0",
-]
-
-[[package]]
-name = "tokio"
-version = "1.40.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2b070231665d27ad9ec9b8df639893f46727666c6767db40317fbe920a5d998"
-dependencies = [
- "windows-sys 0.59.0",
-]
-
-[[package]]
-name = "windows-sys"
-version = "0.52.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-
-[[package]]
-name = "windows-sys"
-version = "0.59.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-"#;
-    let graph = cargo_lock_graph(text).expect("parses");
-    let names: Vec<(&str, &str)> = graph
-        .iter()
-        .map(|entry| (entry.name.as_str(), entry.version.as_str()))
-        .collect();
-    assert_eq!(
-        names,
-        [
-            ("app", "0.1.0"),
-            ("tokio", "1.40.0"),
-            ("windows-sys", "0.52.0"),
-            ("windows-sys", "0.59.0"),
-        ]
-    );
-    assert_eq!(graph[0].source, None);
-    assert_eq!(
-        graph[0].dependencies,
-        [
-            ("tokio".to_owned(), "1.40.0".to_owned()),
-            ("windows-sys".to_owned(), "0.52.0".to_owned()),
-        ]
-    );
-    assert_eq!(
-        graph[1].checksum.as_deref(),
-        Some("e2b070231665d27ad9ec9b8df639893f46727666c6767db40317fbe920a5d998")
-    );
-    assert_eq!(
-        graph[1].source.as_deref(),
-        Some("registry+https://github.com/rust-lang/crates.io-index")
-    );
-    assert_eq!(
-        graph[1].dependencies,
-        [("windows-sys".to_owned(), "0.59.0".to_owned())]
-    );
-    drop(cargo_lock_graph("version = 4\n").unwrap_err());
 }
 
 #[test]
@@ -405,49 +315,6 @@ fn gemfile_lock_git_and_path_specs_are_incomplete_never_dropped() {
 }
 
 #[test]
-fn gemfile_lock_missing_gem_section_fails_closed() {
-    drop(parse_gemfile_lock("pnpm-lock.yaml:\n  lockfileVersion: 9\n").unwrap_err());
-    drop(parse_gemfile_lock("").unwrap_err());
-    drop(parse_gemfile_lock("PLATFORMS\n  ruby\n").unwrap_err());
-    drop(parse_gemfile_lock("GEM\n  remote: https://rubygems.org/\n").unwrap());
-}
-
-#[test]
-fn psgallery_lock_parses_every_locked_package_as_a_powershell_package() {
-    let text = "{\n  \"schema\": 1,\n  \"packages\": [\n    {\"name\": \"Pester\", \"version\": \"5.7.1\"},\n    {\"name\": \"PSScriptAnalyzer\", \"version\": \"1.25.0\"}\n  ]\n}\n";
-    let packages = parse_psgallery_lock(text).expect("parses");
-    assert_eq!(
-        packages
-            .iter()
-            .map(|package| (package.name.as_str(), package.version.as_str()))
-            .collect::<Vec<_>>(),
-        vec![("PSScriptAnalyzer", "1.25.0"), ("Pester", "5.7.1")]
-    );
-    assert!(
-        packages
-            .iter()
-            .all(|package| package.set == "powershell" && !package.is_git && !package.is_private)
-    );
-}
-
-#[test]
-fn psgallery_lock_missing_packages_or_versions_fails_closed() {
-    drop(parse_psgallery_lock("{\"schema\": 1}").unwrap_err());
-    drop(parse_psgallery_lock("{\"packages\": {}}").unwrap_err());
-    drop(parse_psgallery_lock("lockfileVersion: 9").unwrap_err());
-    drop(parse_psgallery_lock("").unwrap_err());
-    drop(parse_psgallery_lock("{\"packages\": [{\"name\": \"Pester\"}]}").unwrap_err());
-    drop(
-        parse_psgallery_lock("{\"packages\": [{\"name\": \"Pester\", \"version\": \"\"}]}")
-            .unwrap_err(),
-    );
-    assert_eq!(
-        parse_psgallery_lock("{\"packages\": []}").expect("an empty lock is valid"),
-        Vec::<LockedPackage>::new()
-    );
-}
-
-#[test]
 fn paket_lock_collapses_differently_cased_duplicates_and_keeps_spelling() {
     let text = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    newtonsoft.json (12.0.1)\nGROUP Test\nNUGET\n  remote: https://api.nuget.org/v3/index.json\n    Newtonsoft.Json (12.0.1)\n    Newtonsoft.Json.Bson (1.0.2)\n";
     let packages = parse_paket_lock(text).expect("parses");
@@ -484,7 +351,7 @@ fn uv_lock_package_without_a_version_is_kept_for_unassessed_reporting() {
 #[test]
 fn dx_lock_lists_the_versions_of_its_set() {
     let text = r#"{"schema": 1, "packages": [{"name": "zeta", "version": "v1.2.0"}, {"name": "alpha", "version": "v0.1.0"}]}"#;
-    for set in ["fpm", "zig"] {
+    for set in ["fpm", "hex", "luarocks", "powershell", "zig"] {
         let packages = parse_dx_lock(set, text).expect("parses");
         let pairs: Vec<_> = packages
             .iter()
@@ -509,16 +376,26 @@ fn dx_lock_lists_the_versions_of_its_set() {
 
 #[test]
 fn dub_selections_list_versions() {
-    let text =
-        r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.6", "semver": {"version": "0.8.0"}}}"#;
+    let text = r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.6", "semver": {"version": "0.8.0"}, "near": {"path": "../near"}, "forked": {"version": "0123abc", "repository": "git+https://example.com/forked.git"}}}"#;
     let packages = parse_dub_selections(text).expect("parses");
     let pairs: Vec<_> = packages
         .iter()
-        .map(|pkg| (pkg.set.as_str(), pkg.name.as_str(), pkg.version.as_str()))
+        .map(|pkg| {
+            (
+                pkg.set.as_str(),
+                pkg.name.as_str(),
+                pkg.version.as_str(),
+                pkg.is_git,
+            )
+        })
         .collect();
     assert_eq!(
         pairs,
-        [("dub", "semver", "0.8.0"), ("dub", "vibe-d", "0.9.6")]
+        [
+            ("dub", "forked", "0123abc", true),
+            ("dub", "semver", "0.8.0", false),
+            ("dub", "vibe-d", "0.9.6", false)
+        ]
     );
     for case in ["not json", "{}", r#"{"versions": {"a": 1}}"#] {
         drop(parse_dub_selections(case).expect_err(case));
@@ -535,19 +412,18 @@ fn cpanfile_snapshot_lists_distribution_names_and_versions() {
         .collect();
     assert_eq!(found, [("Text-CSV", "2.06"), ("Try-Tiny", "v0.31")]);
     assert!(packages.iter().all(|package| package.set == "cpan"));
-    drop(parse_cpanfile_snapshot("").unwrap_err());
-}
-
-#[test]
-fn cpanfile_snapshot_rejects_a_distribution_without_a_version() {
-    for entry in ["Acme-\u{dc}ber", "Acme-\u{dc}", "-1.0"] {
-        let error = parse_cpanfile_snapshot(&format!("DISTRIBUTIONS\n  {entry}\n"))
-            .expect_err("no version");
-        assert_eq!(
-            error.message(),
-            format!("invalid lock distribution: {entry}")
-        );
+    for broken in [
+        "",
+        "# carton snapshot format: version 2.0\nDISTRIBUTIONS\n  A-1\n    pathname: A/A-1.tar.gz\n",
+        "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  A-1\n",
+    ] {
+        drop(parse_cpanfile_snapshot(broken).expect_err(broken));
     }
+    let empty = "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n";
+    assert_eq!(parse_cpanfile_snapshot(empty), Ok(Vec::new()));
+    let unversioned = format!("{empty}  Acme-Thing\n    pathname: A/Acme-Thing.tar.gz\n");
+    let error = parse_cpanfile_snapshot(&unversioned).expect_err("no version");
+    assert!(error.message().contains("Acme-Thing"), "{error}");
 }
 
 #[test]
@@ -558,12 +434,17 @@ fn pubspec_lock_lists_hosted_packages() {
     assert_eq!(packages[0].set, "pub");
     assert_eq!(packages[0].name, "async");
     assert_eq!(packages[0].version, "2.11.0");
-    drop(parse_pubspec_lock("sdks: {}\n").unwrap_err());
+    let broken = text.replace("    source: hosted\n", "");
+    let error = parse_pubspec_lock(&broken).expect_err("no source");
+    assert_eq!(
+        error.message(),
+        "invalid lock: packages.async: missing field `source` at line 3 column 5"
+    );
 }
 
 #[test]
 fn julia_manifest_lists_packages_and_skips_stdlibs() {
-    let text = "manifest_format = \"2.0\"\n[[deps.HTTP]]\nuuid = \"cd3eb016-35fb-5094-929b-558a96fad6f3\"\nversion = \"1.10.4\"\n[[deps.Dates]]\nuuid = \"ade2ca70-3891-5945-98fb-dc099432e06a\"\n[[deps.Foo]]\nversion = \"0.2.0\"\n[[deps.Foo]]\nversion = \"0.1.0\"\n";
+    let text = "manifest_format = \"2.0\"\n[[deps.HTTP]]\nuuid = \"cd3eb016-35fb-5094-929b-558a96fad6f3\"\nversion = \"1.10.4\"\n[[deps.Dates]]\nuuid = \"ade2ca70-3891-5945-98fb-dc099432e06a\"\n[[deps.Foo]]\nuuid = \"00000000-0000-0000-0000-000000000001\"\nversion = \"0.2.0\"\n[[deps.Foo]]\nuuid = \"00000000-0000-0000-0000-000000000002\"\nversion = \"0.1.0\"\n";
     let packages = parse_julia_manifest(text).expect("parses");
     let found: Vec<(&str, &str)> = packages
         .iter()
@@ -574,41 +455,6 @@ fn julia_manifest_lists_packages_and_skips_stdlibs() {
         [("Foo", "0.1.0"), ("Foo", "0.2.0"), ("HTTP", "1.10.4")]
     );
     assert!(packages.iter().all(|package| package.set == "julia"));
-}
-
-#[test]
-fn julia_manifest_format_one_is_refused() {
-    let error = parse_julia_manifest("[[HTTP]]\nversion = \"1.10.4\"\n").unwrap_err();
-    assert!(error.message().contains("format 1.0"), "{error}");
-}
-
-#[test]
-fn julia_manifest_formats_of_version_two_are_read() {
-    for (format, read) in [("2.0", true), ("2.1", true), ("3.0", false)] {
-        let text = format!(
-            "manifest_format = \"{format}\"\n[[deps.HTTP]]\nregistries = \"General\"\nversion = \"1.10.4\"\n[registries.General]\nurl = \"https://github.com/JuliaRegistries/General.git\"\n"
-        );
-        assert_eq!(parse_julia_manifest(&text).is_ok(), read, "{format}");
-    }
-}
-
-#[test]
-fn hex_lock_lists_packages() {
-    let text = r#"{"ecosystem":"hex","packages":[{"name":"plug","version":"1.15.0"},{"name":"jason","version":"1.4.1"}]}"#;
-    let packages = parse_hex_lock(text).expect("parses");
-    let found: Vec<_> = packages
-        .iter()
-        .map(|pkg| (pkg.name.as_str(), pkg.version.as_str()))
-        .collect();
-    assert_eq!(found, [("jason", "1.4.1"), ("plug", "1.15.0")]);
-    assert!(packages.iter().all(|package| package.set == "hex"));
-}
-
-#[test]
-fn hex_lock_rejects_malformed_text() {
-    drop(parse_hex_lock(r#"{"packages": [{"name": "a"}]}"#).unwrap_err());
-    drop(parse_hex_lock("%{}").unwrap_err());
-    drop(parse_hex_lock("{}").unwrap_err());
 }
 
 #[test]
@@ -633,57 +479,8 @@ fn composer_lock_lists_both_arrays_and_skips_branches() {
             ("packagist", "d/dev", "0.5.1"),
         ]
     );
-    drop(parse_composer_lock("[").unwrap_err());
-}
-
-#[test]
-fn luarocks_lock_reads_the_packages() {
-    let text = r#"{"schema":1,"ecosystem":"luarocks","packages":[
-        {"name":"lua-cjson","version":"2.1.0.10-1"},
-        {"name":"inspect","version":"3.1.3-0"}]}"#;
-    let found: Vec<_> = parse_luarocks_lock(text)
-        .expect("parses")
-        .iter()
-        .map(|package| {
-            (
-                package.set.clone(),
-                package.name.clone(),
-                package.version.clone(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        found,
-        [
-            (
-                "luarocks".to_owned(),
-                "inspect".to_owned(),
-                "3.1.3-0".to_owned()
-            ),
-            (
-                "luarocks".to_owned(),
-                "lua-cjson".to_owned(),
-                "2.1.0.10-1".to_owned()
-            ),
-        ]
-    );
-}
-
-#[test]
-fn luarocks_lock_accepts_no_packages_and_rejects_malformed_input() {
-    assert_eq!(
-        parse_luarocks_lock(r#"{"packages":[]}"#).expect("parses"),
-        Vec::<LockedPackage>::new()
-    );
-    for bad in [
-        "",
-        "[",
-        "{}",
-        r#"{"packages":{}}"#,
-        r#"{"packages":[{"name":"inspect"}]}"#,
-        r#"{"packages":[{"name":"","version":"1-0"}]}"#,
-    ] {
-        drop(parse_luarocks_lock(bad).expect_err(bad));
+    for broken in ["[", "[]", "{}"] {
+        drop(parse_composer_lock(broken).expect_err(broken));
     }
 }
 
@@ -706,8 +503,6 @@ fn repeated_entries_collapse_and_same_name_versions_sort() {
         ("p".to_owned(), "2.0".to_owned()),
     ];
     assert_eq!(key(parse_dx_lock("fpm", rows).expect("fpm")), want);
-    assert_eq!(key(parse_psgallery_lock(rows).expect("psgallery")), want);
-    assert_eq!(key(parse_luarocks_lock(rows).expect("luarocks")), want);
 }
 
 #[test]
@@ -716,7 +511,7 @@ fn text_locks_ignore_a_leading_byte_order_mark() {
     let gem = "GEM\n  remote: https://rubygems.org/\n  specs:\n    rspec (3.13.0)\n";
     let paket = "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    My.Pkg (1.2.3)\n";
     let cabal = "constraints: any.base ==4.18.0.0\n";
-    let cpan = "DISTRIBUTIONS\n  Foo-Bar-1.23\n    pathname: X/Foo-Bar-1.23.tar.gz\n";
+    let cpan = "# carton snapshot format: version 1.0\nDISTRIBUTIONS\n  Foo-Bar-1.23\n    pathname: X/Foo-Bar-1.23.tar.gz\n";
     let json = "{\"packages\": [], \"packages-dev\": []}";
     assert_eq!(
         parse_gemfile_lock(&format!("{bom}{gem}")).expect("gem"),

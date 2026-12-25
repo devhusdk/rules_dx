@@ -1,10 +1,11 @@
 package mdx
 
 import (
-	"github.com/devhusdk/rules_dx/gazelle/common"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 func mdxWrap(esm string) string {

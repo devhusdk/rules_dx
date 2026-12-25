@@ -1,6 +1,7 @@
+load("//cli:rust.bzl", "rust_binary")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "dx_subcommand")
 load(":defs_tests.bzl", "dx_subcommand_test", "off_tool_stub_test")

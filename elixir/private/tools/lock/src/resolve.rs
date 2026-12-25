@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
@@ -459,9 +457,7 @@ fn rebar_packages(text: &str) -> Result<Vec<Package>, Error> {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("hex") else {
-        return dx_lock::missing_hub("hex");
-    };
-    let spec = Hex::spec(hub);
-    dx_lock::run_process(&spec, &Hex::new(&spec), args)
+    dx_lock::run_hub("hex", Hex::spec, args, |_, spec, _| {
+        Box::new(Hex::new(spec))
+    })
 }

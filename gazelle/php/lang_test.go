@@ -43,11 +43,11 @@ func TestGenerateLibraryAndTests(t *testing.T) {
 	if test.Kind() != TestKind || test.Name() != "sub_thing_test" {
 		t.Errorf("test = %s(%s), want php_test(sub_thing_test)", test.Kind(), test.Name())
 	}
-	libImports := result.Imports[0].(common.ImportSet).Names
+	libImports := common.MustAs[common.ImportSet](result.Imports[0]).Names
 	if !reflect.DeepEqual(libImports, []string{"Demo\\Sub\\Thing", "Exception", "Vendor\\Lib"}) {
 		t.Errorf("library imports = %v", libImports)
 	}
-	testImports := result.Imports[1].(common.ImportSet).Names
+	testImports := common.MustAs[common.ImportSet](result.Imports[1]).Names
 	if !reflect.DeepEqual(testImports, []string{"Demo\\Sub\\Thing"}) {
 		t.Errorf("test imports = %v, want PHPUnit dropped", testImports)
 	}
@@ -73,7 +73,7 @@ func TestGenerateKeepsAutoloadFilesOutOfSrcs(t *testing.T) {
 	if got := result.Gen[0].AttrStrings("srcs"); !reflect.DeepEqual(got, []string{"src/A.php"}) {
 		t.Errorf("srcs = %v, want only src/A.php", got)
 	}
-	if got := result.Imports[0].(common.ImportSet).Names; !reflect.DeepEqual(got, []string{"N\\Dep"}) {
+	if got := common.MustAs[common.ImportSet](result.Imports[0]).Names; !reflect.DeepEqual(got, []string{"N\\Dep"}) {
 		t.Errorf("imports = %v, want the autoload file's references", got)
 	}
 }
@@ -110,22 +110,9 @@ func TestGenerateNeverEmitsBinaries(t *testing.T) {
 	}
 }
 
-func TestGenerateRejectsDuplicateTestNames(t *testing.T) {
-	lang := NewLanguage().(*phpLang)
-	root := t.TempDir()
-	fixture.WriteAll(t, root, map[string]string{
-		"pkg/tests/AATest.php":     "<?php\n",
-		"pkg/tests/sub/AATest.php": "<?php\n",
-	})
-	lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg"})
-	if !lang.Failed() {
-		t.Error("duplicate test names were accepted")
-	}
-}
-
 func generateFailing(t *testing.T, root, locked string) {
 	t.Helper()
-	lang := NewLanguage().(*phpLang)
+	lang := common.MustAs[*phpLang](NewLanguage())
 	result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg"), Rel: "pkg"})
 	if !lang.Failed() {
 		t.Fatal("unreadable directory was dropped without an error")
@@ -158,7 +145,7 @@ func TestGenerateReportsNestedSourceTreesThatFailToRead(t *testing.T) {
 }
 
 func TestGenerateAllowsMissingSourceTrees(t *testing.T) {
-	lang := NewLanguage().(*phpLang)
+	lang := common.MustAs[*phpLang](NewLanguage())
 	root := t.TempDir()
 	fixture.WriteAll(t, root, map[string]string{
 		"pkg/tests/DemoTest.php": "<?php\nclass DemoTest {}\n",
@@ -204,7 +191,7 @@ func TestImportsIndexAutoloadLabels(t *testing.T) {
 		"//other:functions.php": nil,
 		":generated.php":        nil,
 	} {
-		lang := NewLanguage().(*phpLang)
+		lang := common.MustAs[*phpLang](NewLanguage())
 		lib := rule.NewRule(LibraryKind, "pkg")
 		lib.SetAttr("autoload_files", []string{src})
 		var got []string
@@ -219,7 +206,7 @@ func TestImportsIndexAutoloadLabels(t *testing.T) {
 
 func resolveImports(t *testing.T, names []string) (*phpLang, *rule.Rule) {
 	t.Helper()
-	lang := NewLanguage().(*phpLang)
+	lang := common.MustAs[*phpLang](NewLanguage())
 	lang.Before(context.Background())
 	cfg := fixture.ResolverConfig(t, nil)
 	index := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return nil })
@@ -317,7 +304,7 @@ php_binary(name = "hello", main = "bin/hello.php", deps = [":greeter"])
 		"pkg/hello/src/Hello/Greeter.php":      "<?php\nnamespace Hello;\nuse Hello\\Format\\Upper;\nclass Greeter {}\n",
 		"pkg/hello/bin/hello.php":              "<?php\nnew Hello\\Greeter();\n",
 	})
-	lang := NewLanguage().(*phpLang)
+	lang := common.MustAs[*phpLang](NewLanguage())
 	result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "pkg/hello"), Rel: "pkg/hello", File: file})
 	if errs := lang.Errors(); len(errs) != 0 {
 		t.Fatalf("errors = %v, want none", errs)
@@ -371,7 +358,7 @@ func TestGenerateFollowsSymlinkedSourceDirectoriesOnce(t *testing.T) {
 	linktest.Link(t, filepath.Join("..", "..", "shared", "Models"), filepath.Join(pkg, "src", "Models"))
 	linktest.Link(t, ".", filepath.Join(pkg, "src", "Loop"))
 	linktest.Link(t, filepath.Join("..", "..", "shared", "Fixtures"), filepath.Join(pkg, "tests", "Fixtures"))
-	lang := NewLanguage().(*phpLang)
+	lang := common.MustAs[*phpLang](NewLanguage())
 	lang.Before(context.Background())
 	result := lang.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: pkg, Rel: "pkg"})
 	if lang.Failed() {

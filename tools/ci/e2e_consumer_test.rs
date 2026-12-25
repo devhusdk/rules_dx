@@ -143,6 +143,12 @@ genrule(
             self.case.capture(command, "nested bazel")
         }
 
+        fn ignores(&self, rel: &str) -> bool {
+            self.kept[".gitignore"]
+                .lines()
+                .any(|line| line.strip_prefix('/') == Some(rel))
+        }
+
         fn changed_kept_files(&self) -> Vec<String> {
             let mut changed = Vec::new();
             for (path, bytes) in self.case.files() {
@@ -153,6 +159,7 @@ genrule(
                 match self.kept.get(&rel) {
                     Some(text) if text.as_bytes() == bytes => {}
                     Some(_) => changed.push(format!("changed {rel}")),
+                    None if self.ignores(&rel) => {}
                     None => changed.push(format!("added {rel}")),
                 }
             }
@@ -267,7 +274,7 @@ genrule(
         let relative = format!(
             "local_path_override(\n    module_name = \"rules_dx\",\n    path = \"{up}\",\n)\n"
         );
-        let local = text.replace(&relative, &compose::local_rules_dx(rules));
+        let local = text.replace(&relative, &dx_module_bazel::local_rules_dx(rules));
         assert!(
             local != text || !text.contains("module_name = \"rules_dx\""),
             "{rel} overrides rules_dx with a path other than {up}"
@@ -360,8 +367,8 @@ genrule(
         assert!(first.status.success(), "first build:\n{}", first.combined());
         let module = dx_testing::read(&case.join("MODULE.bazel"));
         let upgraded = module.replace(
-            &compose::local_rules_dx(&before),
-            &compose::local_rules_dx(after),
+            &dx_module_bazel::local_rules_dx(&before),
+            &dx_module_bazel::local_rules_dx(after),
         );
         assert_ne!(upgraded, module, "MODULE.bazel names no local rules_dx");
         case.write("MODULE.bazel", &upgraded);

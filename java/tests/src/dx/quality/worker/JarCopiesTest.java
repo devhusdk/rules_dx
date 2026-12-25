@@ -46,7 +46,7 @@ public final class JarCopiesTest {
     JarRequestCases.onlyWindowsCopies(Files.createDirectory(dir.resolve("host")));
     JarRequestCases.compilerOptionsNameCopies(Files.createDirectory(dir.resolve("options")));
     JarRequestCases.changedCompilersAreClosed(Files.createDirectory(dir.resolve("compiler")));
-    JarRequestCases.jarsWithoutDigestsAreCopied(Files.createDirectory(dir.resolve("mapped")));
+    JarRequestCases.jarsWithoutDigestsAreCopied(Files.createDirectory(dir.resolve("hashed")));
     onlyJarsAreCopied(Files.createDirectory(dir.resolve("inputs")));
     classPathsShareCopiesAcrossDirectories(Files.createDirectory(dir.resolve("classpath")));
     outputNamesTheOriginal(Files.createDirectory(dir.resolve("output")));

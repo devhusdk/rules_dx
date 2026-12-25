@@ -26,7 +26,7 @@ const UPSTREAM_FLAGS: [Flag; 3] = [
     ),
 ];
 
-const TOOLCHAIN_FLAGS: [Flag; 4] = [
+const TOOLCHAIN_FLAGS: [Flag; 3] = [
     (
         "common --@rules_dx//config:toolchains=true",
         "Resolve the toolchains rules_dx registers for shared toolchain types.",
@@ -38,10 +38,6 @@ const TOOLCHAIN_FLAGS: [Flag; 4] = [
     (
         "build --host_features=external_include_paths",
         "Do the same for tools built in the exec configuration.",
-    ),
-    (
-        "common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache",
-        "Keep the Zig cache in the execution root, not in a host directory that every build shares.",
     ),
 ];
 
@@ -288,7 +284,7 @@ const TELEMETRY_FLAGS: [Flag; 1] = [(
     "Opt out of aspect_tools_telemetry usage reports.",
 )];
 
-const RESOURCE_FLAGS: [Flag; 30] = [
+const RESOURCE_FLAGS: [Flag; 31] = [
     (
         "startup --host_jvm_args=-XX:MaxHeapFreeRatio=30",
         "Let the Bazel server return unused heap to the system sooner.",
@@ -326,6 +322,10 @@ const RESOURCE_FLAGS: [Flag; 30] = [
         "Leave a quarter of the CPUs for the rest of the machine.",
     ),
     (
+        "build --experimental_prevent_local_action_starvation",
+        "Give each local action its CPUs and memory in the order the actions asked, so one that needs several CPUs is not passed over by small ones.",
+    ),
+    (
         "startup --shutdown_on_low_sys_mem",
         "Stop an idle Bazel server when the host runs low on memory.",
     ),
@@ -346,16 +346,16 @@ const RESOURCE_FLAGS: [Flag; 30] = [
         "Drop repository cache downloads unused for 30 days.",
     ),
     (
-        "common --experimental_repository_cache_gc_idle_delay=2m",
-        "Collect the repository cache downloads once the server has idled for 2 minutes.",
+        "common --experimental_repository_cache_gc_idle_delay=10s",
+        "Collect the repository cache downloads once the server has idled for 10 seconds, since servers in use rarely idle for longer.",
     ),
     (
         "common --repo_contents_cache_gc_max_size=80G",
         "Keep the repository contents cache under 80 GB of file contents, about 85 GiB on disk.",
     ),
     (
-        "common --repo_contents_cache_gc_idle_delay=2m",
-        "Collect the repository contents cache once the server has idled for 2 minutes.",
+        "common --repo_contents_cache_gc_idle_delay=10s",
+        "Collect the repository contents cache once the server has idled for 10 seconds, since servers in use rarely idle for longer.",
     ),
     (
         "common --repo_contents_cache_gc_min_free_space=20G",
@@ -632,7 +632,7 @@ pub fn render(repo: &str) -> String {
 const PAGE_INTRO: &str = "# Bazel preset\n\n\
 `dx init --apply` writes these lines to `.dx/bazelrc`, and each dx command keeps the file up to date. \
 Set a flag again in `user.bazelrc` or `~/.bazelrc` to change its value. \
-Lines that depend on `dx.toml` are listed in [Init](cli/commands/init.md).\n";
+Lines that depend on the workspace are listed in [Init](cli/commands/init.md).\n";
 
 #[must_use]
 #[inline]
@@ -923,19 +923,6 @@ mod tests {
         let flags = rendered_flag_lines(&render("my_dx"));
         assert!(!flags.contains("build --experimental_worker_multiplex_sandboxing"));
         assert!(!flags.contains("build:windows --experimental_worker_multiplex_sandboxing"));
-    }
-
-    #[test]
-    fn every_host_keeps_the_zig_cache_in_the_execution_root() {
-        let rendered = render("my_dx");
-        let zig_cache: Vec<&str> = flag_sequence(&rendered)
-            .into_iter()
-            .filter(|flag| flag.contains("RULES_ZIG_CACHE_PREFIX"))
-            .collect();
-        assert_eq!(
-            zig_cache,
-            ["common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache"]
-        );
     }
 
     #[test]

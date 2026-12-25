@@ -84,9 +84,58 @@ subject //core/quality/testdata:upstream_cc_subject
 field error=(none)
 field ownership=c:upstream_hello.h;cpp:upstream_hello.cc
 field recognized=True
+subject //core/quality/testdata:upstream_go_generated_subject
+field error=(none)
+field ownership=(empty)
+field recognized=True
+subject //core/quality/testdata:upstream_go_subject
+field error=(none)
+field ownership=go:format_dirty.go
+field recognized=True
+subject //core/quality/testdata:upstream_go_test_subject
+field error=(none)
+field ownership=go:pass_test.go
+field recognized=True
+subject //core/quality/testdata:upstream_perl_binary_subject
+field error=(none)
+field ownership=perl:real_clean_perl
+field recognized=True
+subject //core/quality/testdata:upstream_python_binary_subject
+field error=(none)
+field ownership=python:real_clean.py
+field recognized=True
+subject //core/quality/testdata:upstream_python_library_subject
+field error=(none)
+field ownership=python:lint_dirty.py
+field recognized=True
+subject //core/quality/testdata:upstream_python_venv_subject
+field error=(none)
+field ownership=(empty)
+field recognized=True
 subject //core/quality/testdata:upstream_rust_subject
 field error=(none)
 field ownership=rust:upstream_clean.rs
+field recognized=True
+subject //core/quality/testdata:upstream_shell_binary_subject
+field error=(none)
+field ownership=shell:lint_dirty.sh
+field recognized=True
+subject //core/quality/testdata:upstream_shell_extensionless_subject
+field error=(none)
+field ownership=shell:extensionless_dirty
+field recognized=True
+subject //core/quality/testdata:upstream_shell_library_subject
+field error=(none)
+field ownership=shell:clean.sh
+field recognized=True
+subject //core/quality/testdata:upstream_shell_python_subject
+field error=(none)
+field ownership=python:real_clean.py
+field recognized=True"""
+
+UPSTREAM_CGO_OWNERSHIP_OBSERVATIONS = """subject //core/quality/testdata:upstream_cgo_subject
+field error=(none)
+field ownership=c:add.c,add.h;go:cgo.go
 field recognized=True"""
 
 UPSTREAM_ANDROID_OWNERSHIP_OBSERVATIONS = """subject //core/quality/testdata:upstream_java_android_subject
@@ -115,4 +164,14 @@ def upstream_android_ownership_tests(name, subjects, size):
         mode = "analysis",
         subjects = subjects,
         expected_observations = UPSTREAM_ANDROID_OWNERSHIP_OBSERVATIONS,
+    )
+
+def upstream_cgo_ownership_tests(name, subjects, size):
+    """Instantiates the upstream ownership probe test for cgo subjects."""
+    starlark_test(
+        name = name,
+        size = size,
+        mode = "analysis",
+        subjects = subjects,
+        expected_observations = UPSTREAM_CGO_OWNERSHIP_OBSERVATIONS,
     )

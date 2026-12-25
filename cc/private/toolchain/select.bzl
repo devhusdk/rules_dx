@@ -2,6 +2,7 @@
 
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("//cc/private/toolchain/msvc:exec.bzl", "MSVC_EXEC_ONLY")
+load("//cli/launcher:defs.bzl", "native_launch_descriptor_path")
 load("//core:native_coverage.bzl", "dx_gcov_tool")
 load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings")
 load("//core:platform.bzl", "platforms_transition")
@@ -61,14 +62,25 @@ def _test_impl(ctx):
     src = ctx.attr.test[0]
     inner = src[DefaultInfo].files_to_run.executable
     upstream_runfiles = src[DefaultInfo].default_runfiles
-    dll_srcs = [f for f in upstream_runfiles.files.to_list() if f.extension == "dll"]
+    descriptor_path = native_launch_descriptor_path(inner.path)
+    dll_srcs = []
+    descriptor = None
+    for f in upstream_runfiles.files.to_list():
+        if f.extension == "dll":
+            dll_srcs.append(f)
+        elif f.path == descriptor_path:
+            descriptor = f
     pad = inner.short_path.count("/") - (ctx.label.package.count("/") + 1 if ctx.label.package else 0)
     if dll_srcs or pad > 0:
         exe = ctx.actions.declare_file(ctx.label.name + "_bin/" + "_/" * (pad - 1) + dx_symlink_executable_name(ctx.label.name, inner))
         ctx.actions.symlink(output = exe, target_file = inner, is_executable = True)
     else:
         exe = dx_symlink_executable(ctx, inner)
-    dlls = []
+    siblings = []
+    if descriptor != None:
+        link = ctx.actions.declare_file(native_launch_descriptor_path(exe.basename), sibling = exe)
+        ctx.actions.symlink(output = link, target_file = descriptor)
+        siblings.append(link)
     seen = {}
     for f in dll_srcs:
         if f.basename in seen:
@@ -76,8 +88,8 @@ def _test_impl(ctx):
         seen[f.basename] = True
         dll = ctx.actions.declare_file(f.basename, sibling = exe)
         ctx.actions.symlink(output = dll, target_file = f)
-        dlls.append(dll)
-    runfiles = ctx.runfiles(files = [inner] + dlls).merge(upstream_runfiles)
+        siblings.append(dll)
+    runfiles = ctx.runfiles(files = [inner] + siblings).merge(upstream_runfiles)
     providers = [DefaultInfo(executable = exe, runfiles = runfiles)]
     if RunEnvironmentInfo in src:
         providers.append(src[RunEnvironmentInfo])

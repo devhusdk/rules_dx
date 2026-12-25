@@ -1,6 +1,7 @@
 load("@dx_crates//dx_exec_adopt:data.bzl", "all_crate_deps")
+load("//cli:rust.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -16,9 +17,11 @@ rust_library(
         "src/copilot_md.rs",
         "src/explain.rs",
         "src/init.rs",
+        "src/init/questions.rs",
         "src/init_files.rs",
         "src/lib.rs",
         "src/pinned_lock.rs",
+        "src/prompt.rs",
         "src/status.rs",
         "src/status_environment.rs",
         "src/status_tools.rs",
@@ -26,14 +29,12 @@ rust_library(
         "src/upgrade.rs",
         "src/wiring.rs",
     ],
-    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_adopt",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/diff:dx_diff",
-        "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_notices:dx_exec_notices",
@@ -44,12 +45,14 @@ rust_library(
         "//cli/http:dx_http",
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
+        "//cli/os_sys:dx_os_sys",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/path_resolve:dx_path_resolve",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//cli/settings:dx_settings",
         "//cli/setup:dx_setup",
         "//cli/update:dx_update",
         "//cli/worktree:dx_worktree",
@@ -68,9 +71,13 @@ rust_test(
         "src/copilot_md.rs",
         "src/explain.rs",
         "src/init.rs",
+        "src/init/questions.rs",
+        "src/init/questions_tests.rs",
         "src/init_files.rs",
         "src/lib.rs",
         "src/pinned_lock.rs",
+        "src/prompt.rs",
+        "src/prompt_tests.rs",
         "src/status.rs",
         "src/status_environment.rs",
         "src/status_tools.rs",
@@ -80,7 +87,6 @@ rust_test(
         "src/wiring.rs",
     ],
     compile_data = [
-        "//cli:clippy.toml",
         "//docs:cli/commands/init.md",
     ],
     coverage_lib = ":dx_exec_adopt",
@@ -94,7 +100,6 @@ rust_test(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/cli:dx_cli_testing",
         "//cli/diff:dx_diff",
-        "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_notices:dx_exec_notices",
@@ -105,6 +110,7 @@ rust_test(
         "//cli/http:dx_http",
         "//cli/merge:dx_merge",
         "//cli/module_bazel:dx_module_bazel",
+        "//cli/os_sys:dx_os_sys",
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
@@ -112,6 +118,7 @@ rust_test(
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//cli/settings:dx_settings",
         "//cli/setup:dx_setup",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",

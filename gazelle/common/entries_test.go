@@ -180,7 +180,7 @@ func TestEntriesKeepWhatGazelleDoesNotOwn(t *testing.T) {
 				t.Fatal(err)
 			}
 			entries := NewEntries(language.GenerateArgs{Config: &config.Config{RepoName: "demo"}, Dir: dir, Rel: "pkg/demo", File: file}, nil)
-			item := file.File.Stmt[len(file.File.Stmt)-1].(*build.AssignExpr).RHS.(*build.ListExpr).List[0]
+			item := MustAs[*build.ListExpr](MustAs[*build.AssignExpr](file.File.Stmt[len(file.File.Stmt)-1]).RHS).List[0]
 			if got := entries.Classify(item); got != tc.kind {
 				t.Errorf("Classify(%s) = %s, want %s", strings.TrimSpace(tc.entry), got, tc.kind)
 			}
@@ -202,8 +202,8 @@ func TestEntriesLeaveOutWhatTheListAlreadyProvides(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got, want := mergeEntries(t, entryBuild("", data), []string{"new.txt"}), string(wanted.Format()); got != want {
-				t.Errorf("merged\n%s\nwant\n%s", got, want)
+			if got, formatted := mergeEntries(t, entryBuild("", data), []string{"new.txt"}), string(wanted.Format()); got != formatted {
+				t.Errorf("merged\n%s\nwant\n%s", got, formatted)
 			}
 		})
 	}

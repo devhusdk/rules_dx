@@ -92,6 +92,39 @@ func TestGenerateRulesRecordsOtherGenUnion(t *testing.T) {
 	}
 }
 
+func TestGenerateRulesFinishesPackagesOfLaterLanguages(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		langs []string
+		want  []string
+	}{
+		{"all languages", nil, []string{"corpus_sources", "module_srcs"}},
+		{"without the finishing language", []string{"swift", languageName}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(common.EnvIntendedManifest, filepath.Join(t.TempDir(), "intended.json"))
+			c := freshConfig(t.TempDir())
+			c.Langs = tc.langs
+			root := mustLoad(t, "BUILD.bazel", "", "# gazelle:dx_rust_corpus true\n# gazelle:dx_module_srcs true\n")
+			composedByName()["rust"]().Configure(c, "", root)
+			l := &dispatchLang{}
+			l.Before(context.Background())
+			library := rule.NewRule("swift_library", "greeter")
+			result := l.GenerateRules(language.GenerateArgs{Config: c, Dir: filepath.Join(c.RepoRoot, "greeter"), Rel: "greeter", OtherGen: []*rule.Rule{library}})
+			var names []string
+			for _, r := range result.Gen {
+				names = append(names, r.Name())
+			}
+			if len(l.errors) != 0 || !slices.Equal(names, tc.want) || len(result.Imports) != len(names) {
+				t.Errorf("generated %v with errors %v, want %v", names, common.Messages(l.errors), tc.want)
+			}
+			if recorded := l.manifest.Visited[0].Gen; len(recorded) != 1+len(tc.want) {
+				t.Errorf("recorded %d rules, want the library and %v", len(recorded), tc.want)
+			}
+		})
+	}
+}
+
 func TestUnionLoadsCoverAllExtensions(t *testing.T) {
 	loads := unionApparentLoads(func(string) string { return "" })
 	for _, want := range []string{
@@ -128,8 +161,8 @@ func TestAfterResolvingDepsWritesManifest(t *testing.T) {
 		t.Fatalf("read manifest: %v", err)
 	}
 	var manifest common.IntendedManifest
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		t.Fatalf("decode manifest: %v", err)
+	if unmarshalErr := json.Unmarshal(data, &manifest); unmarshalErr != nil {
+		t.Fatalf("decode manifest: %v", unmarshalErr)
 	}
 	if manifest.Mode != "default" {
 		t.Errorf("mode = %q, want default", manifest.Mode)
@@ -149,7 +182,7 @@ func TestAfterResolvingDepsEmitsInheritedIgnoreInScope(t *testing.T) {
 	l := &dispatchLang{}
 	l.Before(context.Background())
 	cfg := testConfig()
-	cfg.Exts = map[string]interface{}{"cc": &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{
+	cfg.Exts = map[string]any{"cc": &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{
 		{Value: "foo", Path: "a", UsedBy: []string{"a/b"}},
 	}}}
 	l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: t.TempDir(), Rel: "a/b"})
@@ -166,8 +199,8 @@ func TestAfterResolvingDepsEmitsInheritedIgnoreInScope(t *testing.T) {
 		t.Fatalf("read manifest: %v", err)
 	}
 	var manifest common.IntendedManifest
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		t.Fatalf("decode manifest: %v", err)
+	if unmarshalErr := json.Unmarshal(data, &manifest); unmarshalErr != nil {
+		t.Fatalf("decode manifest: %v", unmarshalErr)
 	}
 	want := []common.IntendedIgnoredImport{{Path: "a", Language: "cc", Import: "foo", ScopeIndex: 0}}
 	if !reflect.DeepEqual(manifest.IgnoredImports, want) {
@@ -181,7 +214,7 @@ func TestCollectUsedIgnores(t *testing.T) {
 	}
 	ignores := func(langs map[string][]*common.IgnoreEntry) *config.Config {
 		cfg := testConfig()
-		cfg.Exts = map[string]interface{}{}
+		cfg.Exts = map[string]any{}
 		for lang, entries := range langs {
 			cfg.Exts[lang] = &common.IgnoreConfig{Ignores: entries}
 		}
@@ -211,8 +244,8 @@ func readFailedManifest(t *testing.T, path string) common.IntendedManifest {
 		t.Fatalf("ReadFile manifest: %v", err)
 	}
 	var manifest common.IntendedManifest
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		t.Fatalf("Unmarshal manifest: %v", err)
+	if unmarshalErr := json.Unmarshal(data, &manifest); unmarshalErr != nil {
+		t.Fatalf("Unmarshal manifest: %v", unmarshalErr)
 	}
 	if manifest.Result != common.IntendedResultFailed || len(manifest.Files) != 0 {
 		t.Fatalf("manifest = %+v, want a failed result without files", manifest)
@@ -271,7 +304,7 @@ func TestAfterResolvingDepsWithoutManifestEnvWritesNothing(t *testing.T) {
 
 func TestCollectUsedIgnoresCoversEveryIgnoreLanguage(t *testing.T) {
 	cfg := testConfig()
-	cfg.Exts = map[string]interface{}{}
+	cfg.Exts = map[string]any{}
 	names := ignoreLanguages()
 	for _, name := range names {
 		cfg.Exts[name] = &common.IgnoreConfig{Ignores: []*common.IgnoreEntry{{Value: "v", Path: "pkg/" + name, UsedBy: []string{"pkg/" + name}}}}
@@ -286,12 +319,6 @@ func TestCollectUsedIgnoresCoversEveryIgnoreLanguage(t *testing.T) {
 			t.Errorf("ignore %d = %+v, want %+v", i, got[i], want)
 		}
 	}
-}
-
-type failingLanguage interface {
-	Before(context.Context)
-	Fail(common.PackageRef, string, ...interface{})
-	AfterResolvingDeps(context.Context)
 }
 
 func stubExit(t *testing.T) (*int, *bytes.Buffer) {
@@ -361,7 +388,7 @@ func TestConfigureRejectsUnknownIgnoreLanguage(t *testing.T) {
 		value string
 		want  string
 	}{
-		{value: "pyton requests", want: `unknown language "pyton"`},
+		{value: "cobol requests", want: `unknown language "cobol"`},
 		{value: "ts react", want: `unknown language "ts"`},
 		{value: "", want: "malformed"},
 		{value: "python requests"},
@@ -389,7 +416,7 @@ func TestConfigureRejectsUnknownIgnoreLanguage(t *testing.T) {
 	}
 	l := &dispatchLang{}
 	f := rule.EmptyFile("pkg/BUILD.bazel", "pkg")
-	f.Directives = []rule.Directive{{Key: "resolve", Value: "pyton requests //x"}}
+	f.Directives = []rule.Directive{{Key: "resolve", Value: "cobol requests //x"}}
 	l.Configure(testConfig(), "pkg", f)
 	if len(l.errors) != 0 {
 		t.Errorf("non-ignore directive errors = %v, want none", l.errors)
@@ -428,13 +455,13 @@ func TestAfterResolvingDepsFailsOnUnknownIgnoreLanguage(t *testing.T) {
 	t.Setenv(common.EnvIntendedManifest, out)
 	l := &dispatchLang{}
 	l.Before(context.Background())
-	l.Configure(testConfig(), "", ignoreFile("pyton requests"))
+	l.Configure(testConfig(), "", ignoreFile("cobol requests"))
 	code, errOut := stubExit(t)
 	l.AfterResolvingDeps(context.Background())
 	if *code != 1 {
 		t.Fatalf("exit code = %d, want 1", *code)
 	}
-	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, `unknown language "pyton"`) || !strings.Contains(errOut.String(), `unknown language "pyton"`) {
+	if len(l.errors) != 1 || !strings.Contains(l.errors[0].Message, `unknown language "cobol"`) || !strings.Contains(errOut.String(), `unknown language "cobol"`) {
 		t.Fatalf("errors = %v, stderr = %q, want the unknown language", l.errors, errOut.String())
 	}
 	readFailedManifest(t, out)
@@ -709,8 +736,8 @@ func TestAfterResolvingDepsRestoresBuildFilesOnFailure(t *testing.T) {
 	if *code != 1 {
 		t.Fatalf("exit code = %d, want 1", *code)
 	}
-	if got, _ := os.ReadFile(existing); string(got) != "# custom\n" {
-		t.Fatalf("existing BUILD = %q, want original bytes", got)
+	if got, err := os.ReadFile(existing); err != nil || string(got) != "# custom\n" {
+		t.Fatalf("existing BUILD = %q, %v, want original bytes", got, err)
 	}
 	if _, err := os.Stat(created); !os.IsNotExist(err) {
 		t.Fatalf("created BUILD stat = %v, want removed", err)

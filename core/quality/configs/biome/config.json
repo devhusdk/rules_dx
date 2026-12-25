@@ -463,6 +463,14 @@
 					"vi"
 				]
 			}
+		},
+		{
+			"includes": ["**/*.bicepconfig.json", "**/bicepconfig.json"],
+			"json": {
+				"parser": {
+					"allowComments": true
+				}
+			}
 		}
 	]
 }

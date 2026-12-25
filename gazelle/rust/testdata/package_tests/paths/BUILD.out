@@ -1,0 +1,9 @@
+load("@rules_dx//rust:defs.bzl", "rust_test")
+
+rust_test(
+    name = "archive_test",
+    size = "small",
+    srcs = ["archive_test.rs"],
+    crate_root = "archive_test.rs",
+    deps = ["@crates//:tar"],
+)

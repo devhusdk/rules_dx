@@ -33,7 +33,7 @@ clippy_out_dir_test = target_test(
 def _delegated_clippy_lint_test_impl(env, target):
     actions = target.actions
     quality = [a for a in actions if a.mnemonic.startswith("DxRealQuality") or a.mnemonic.startswith("DxQuality")]
-    asserts.equals(env, ["DxRealQualityLint"], [a.mnemonic for a in quality], "a delegated Clippy lint shard is one action, not a split plan, exec and parse")
+    asserts.equals(env, ["DxQualityParse"], [a.mnemonic for a in quality], "a delegated Clippy lint shard is one action, not a split plan, exec and parse")
     diagnostics = target[DxClippyInfo].diagnostics
     asserts.true(env, len(diagnostics) > 0, "Clippy reports no diagnostics, so the shard is not delegated")
     if len(quality) == 1:

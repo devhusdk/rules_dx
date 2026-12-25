@@ -70,13 +70,16 @@ no dx attribute of the same name:
 
 ## Quality
 
-No tool checks Erlang until you turn it on in `dx.toml`:
+No tool checks Erlang until you turn it on in `MODULE.bazel`:
 
-```toml
-[families.erlang]
-format = ["erlfmt"]
-lint = ["elvis", "typos"]
-typecheck = ["dialyzer"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(
+    language = "erlang",
+    format = ["erlfmt"],
+    lint = ["elvis", "typos"],
+    typecheck = ["dialyzer"],
+)
 ```
 
 ## Bench and fuzz

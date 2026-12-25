@@ -66,6 +66,12 @@ lua_binary(
     main = "runfiles_main.lua",
 )
 
+filegroup(
+    name = "syntax_check",
+    srcs = [":conformance"],
+    output_group = "_validation",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
@@ -76,8 +82,16 @@ dx_conformance_suite(
     failing_pattern = ": {case}",
     failing_test = ":fail_subject_test",
     identical = {
-        "compiles_nothing": "the binary is its sources and files that Bazel writes",
+        "compiles": [
+            "DxDocsLDoc",
+            "DxDocsLuaExtract",
+            "LuacCheck",
+        ],
         "given_toolchains": ["lua"],
+        "targets": [
+            ":syntax_check",
+            "//tools/docs/lua/fixture:shapes_docs",
+        ],
     },
     lang = "lua",
     lock = {
@@ -90,6 +104,7 @@ dx_conformance_suite(
         "stale": "luarocks.stale.lock.json",
     },
     not_applicable = {
+        "empty_test": "lua_test runs a program with no test framework; its exit code is the one test",
         "cross_test": "lua_binary is a script the interpreter runs; it has no object format",
         "lint_error_test:windows_arm64": "selene has no windows_arm64 build in the dx_quality_crates hub",
         "lint_test:windows_arm64": "selene has no windows_arm64 build in the dx_quality_crates hub",

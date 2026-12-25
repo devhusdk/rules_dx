@@ -39,7 +39,7 @@ def _replay(ctx, bytecode):
     args.add(ctx.file._driver)
     args.add(log, format = "--log=%s")
     args.add(status, format = "--status=%s")
-    args.add(log.dirname + "/scratch", format = "--out=%s")
+    args.add(log, format = "--out=%s.beams")
     erlc_arguments(args, info, [opt for opt in info.opts if opt not in ["+warnings_as_errors", "-Werror"]])
     ctx.actions.run(
         mnemonic = "ErlcWarnings",
@@ -49,6 +49,7 @@ def _replay(ctx, bytecode):
         tools = [escript],
         inputs = depset([ctx.file._driver] + info.srcs + info.hdrs + info.beam, transitive = [info.staged]),
         outputs = [log, status],
+        execution_requirements = {"supports-path-mapping": ""},
         resource_set = dx_medium_resources,
         toolchain = _TOOLCHAIN,
     )

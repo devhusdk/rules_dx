@@ -4,6 +4,7 @@
 rules_android+ android flutter kotlin  # registered_toolchains_lazy.patch
 rules_android++android_sdk_repository_extension+androidsdk android flutter  # registered_toolchains_lazy.patch
 rules_apple+ apple swift  # registered_toolchains_lazy.patch
+rules_cc_autoconf+ cc  # registered_toolchains_lazy.patch; only an autoconf check resolves its toolchain
 rules_dart+ dart flutter  # only the dart and flutter rules load it
 rules_dx++android+dx_androidsdk android flutter  # only a selected Android SDK toolchain loads it
 rules_dx++android_ndk_toolchain_repo+android_ndk_toolchain android flutter  # only a selected NDK cc toolchain loads it

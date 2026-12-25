@@ -43,9 +43,10 @@ TOOLS = [
         },
         config = config(
             suffixes = [".toml"],
-            files = ["ruff.toml", ".ruff.toml"],
+            files = [".ruff.toml", "ruff.toml"],
             ext = "toml",
             comment = "#",
+            extend_base = "extend = \"{base}\"\n",
             pyproject_table = "ruff",
             references = ["toml:extend"],
             rule_keys = ["lint.select", "lint.ignore", "lint.per-file-ignores"],

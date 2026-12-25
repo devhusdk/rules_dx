@@ -7,15 +7,15 @@ use dx_adopt::SourceTree;
 use dx_bep::{Foreign, aspect_key, target_key};
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
-    BAZEL_INTERRUPTED, BazelEnd, BuildReadout, Env, PhaseKind, emit_built, own_account,
-    read_output_events, resolve_failed, server_died, stopped_bazel,
+    BAZEL_INTERRUPTED, BAZEL_NO_TESTS, BAZEL_TESTS_FAILED, BazelEnd, BuildReadout, Env, PhaseKind,
+    emit_built, own_account, read_output_events, resolve_failed, server_died, stopped_bazel,
 };
 use dx_exec_reports::build_failures::read_build_failures;
 use dx_output::{ActionCounts, MnemonicCpu, NoticeEvent, OutputMode, notice_event};
-use dx_plan::args::{Command, QualityRequest, UmbrellaRequest};
+use dx_plan::args::{Command, Invocation, QualityRequest, UmbrellaRequest, with_tags_of};
 use dx_plan::plan::{
     Consumer, OUTPUT_GROUP, QUALITY_COMMANDS, Selection, bundle_event_key, bundles,
-    plan_shared_build,
+    plan_checks_with_tests, plan_shared_build,
 };
 use dx_plan::resolve::{
     QueryRunner, ResolveError, ResolvedScope, ScopedSources, exclude_inert, resolve_for_check,
@@ -32,6 +32,7 @@ pub struct SharedChecks {
     build: Option<SharedBuild>,
     memo: ScopeMemo,
     pending: Vec<QualityRequest>,
+    tests: Option<JoinedTests>,
     timing: Option<BuildTiming>,
 }
 
@@ -40,6 +41,7 @@ pub(crate) struct Notified {
     pub(crate) bound_configs: bool,
     pub(crate) unchecked: bool,
     pub(crate) unread: BTreeSet<String>,
+    pub(crate) unrecognized: BTreeSet<String>,
 }
 
 impl Notified {
@@ -100,6 +102,7 @@ impl UmbrellaChecks {
     #[inline]
     pub fn replan(&mut self, request: &UmbrellaRequest) {
         self.shared = SharedChecks::new(joined_phases(request));
+        self.shared.tests = request.test.as_deref().and_then(JoinedTests::planned);
     }
 
     #[inline]
@@ -109,6 +112,11 @@ impl UmbrellaChecks {
 
     pub(crate) const fn split(&mut self) -> (&mut SharedChecks, &mut Notified) {
         (&mut self.shared, &mut self.notified)
+    }
+
+    #[inline]
+    pub fn take_tests(&mut self) -> Option<TestRun> {
+        self.shared.tests.take()?.run
     }
 
     #[inline]
@@ -137,6 +145,57 @@ fn joined_phases(request: &UmbrellaRequest) -> Vec<QualityRequest> {
         .filter(|phase| !request.applies() || *phase != Command::Format)
         .filter_map(|phase| request.phase_quality_request(phase, Vec::new()).ok())
         .collect()
+}
+
+const TEST_FILTER: &str = "--test_filter";
+
+#[derive(Debug)]
+struct JoinedTests {
+    options: Vec<String>,
+    run: Option<TestRun>,
+    targets: Vec<String>,
+}
+
+impl JoinedTests {
+    fn planned(test: &Invocation) -> Option<Self> {
+        let options = test.raw_bazel_options();
+        let filtered = options.iter().any(|option| {
+            option
+                .strip_prefix(TEST_FILTER)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('='))
+        });
+        (!filtered).then(|| Self {
+            options: options.to_vec(),
+            run: None,
+            targets: test.targets.clone(),
+        })
+    }
+}
+
+#[derive(Debug)]
+pub struct TestRun {
+    pub code: i32,
+    pub events: Rc<EventFile>,
+    pub started: Instant,
+    pub stopped: bool,
+}
+
+#[derive(Debug)]
+pub struct EventFile(PathBuf);
+
+impl EventFile {
+    #[inline]
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for EventFile {
+    #[inline]
+    fn drop(&mut self) {
+        dx_atomic_fs::discard_file(&self.0);
+    }
 }
 
 const TOP_MNEMONICS: usize = 5;
@@ -200,7 +259,7 @@ impl ScopeMemo {
         let mut union: BTreeSet<String> = targets.iter().cloned().collect();
         let wanted = union.len();
         for pending in core::mem::take(&mut self.ahead) {
-            if let Ok(scope) = self.resolve(&pending, startup, tree.root(), runner) {
+            if let Ok(scope) = self.resolve(&pending, startup, tree, runner) {
                 union.extend(scope.targets);
             }
         }
@@ -214,14 +273,14 @@ impl ScopeMemo {
         &mut self,
         targets: &[String],
         startup: &[String],
-        workspace: &Path,
+        tree: &SourceTree,
         runner: &dyn QueryRunner,
     ) -> Result<ResolvedScope, ResolveError> {
         let key = (targets.to_vec(), startup.to_vec());
         if let Some(known) = self.resolved.get(&key) {
             return Ok(known.clone());
         }
-        let found = resolve_for_check(targets, workspace, runner, startup)?;
+        let found = resolve_for_check(targets, tree, runner, startup)?;
         drop(self.resolved.insert(key, found.clone()));
         Ok(found)
     }
@@ -230,13 +289,14 @@ impl ScopeMemo {
 #[derive(Debug)]
 struct SharedBuild {
     bazel_options: Vec<String>,
-    bep: PathBuf,
+    bep: Rc<EventFile>,
     code: i32,
     events: Option<Rc<dx_bep::OutputEvents>>,
     failing: Option<BTreeSet<Failing>>,
     failures: Option<Rc<dx_bep::BuildFailures>>,
     members: Vec<Member>,
     stopped: bool,
+    unbuilt_tests: BTreeSet<String>,
     unread: usize,
 }
 
@@ -261,12 +321,6 @@ pub(crate) struct SharedRead {
 }
 
 impl SharedChecks {
-    fn discard(&mut self) {
-        if let Some(build) = self.build.take() {
-            dx_atomic_fs::discard_file(&build.bep);
-        }
-    }
-
     pub(crate) fn forget(&mut self, command: Command) {
         self.pending.retain(|pending| pending.command != command);
     }
@@ -275,12 +329,19 @@ impl SharedChecks {
         if let Some(build) = &mut self.build {
             build.unread = build.unread.saturating_sub(1);
             if build.unread == 0 {
-                self.discard();
+                self.build = None;
             }
         }
     }
 
     fn holds_stopped(&self, command: Command) -> bool {
+        if command == Command::Test {
+            return self
+                .tests
+                .as_ref()
+                .and_then(|tests| tests.run.as_ref())
+                .is_some_and(|run| run.stopped);
+        }
         self.plans(command)
             && self.build.as_ref().is_some_and(|build| {
                 build.stopped && build.members.iter().any(|member| member.command == command)
@@ -296,6 +357,7 @@ impl SharedChecks {
             build: None,
             memo: ScopeMemo::ahead_of(&pending),
             pending,
+            tests: None,
             timing: None,
         }
     }
@@ -307,7 +369,10 @@ impl SharedChecks {
     }
 
     fn restart(&mut self) {
-        self.discard();
+        self.build = None;
+        if let Some(tests) = &mut self.tests {
+            tests.run = None;
+        }
         self.memo = ScopeMemo::ahead_of(&self.pending);
     }
 
@@ -334,8 +399,24 @@ impl SharedChecks {
             .is_some_and(|build| build.serves(request, resolved));
         if !joins {
             let started = Instant::now();
-            self.discard();
+            self.build = None;
             let memo = &mut self.memo;
+            let test_options = self
+                .tests
+                .as_ref()
+                .filter(|tests| tests.run.is_none())
+                .filter(|tests| {
+                    memo.resolve(
+                        &tests.targets,
+                        &request.bazel_startup_options,
+                        env.tree,
+                        env.query_runner,
+                    )
+                    .is_ok_and(|scope| {
+                        scope.targets == resolved.targets && scope.excluded == resolved.excluded
+                    })
+                })
+                .map(|tests| with_tags_of(&request.bazel_options, &tests.options));
             let mut members = vec![(raw.command, resolved.clone())];
             members.extend(
                 self.pending
@@ -346,7 +427,7 @@ impl SharedChecks {
                             .resolve(
                                 &pending.targets,
                                 &request.bazel_startup_options,
-                                env.workspace,
+                                env.tree,
                                 env.query_runner,
                             )
                             .ok()?;
@@ -354,7 +435,13 @@ impl SharedChecks {
                     }),
             );
             let prior = env.actions.take_phase();
-            let ran = SharedBuild::run(&members, request, env, kind, memo);
+            let ran = SharedBuild::run(
+                (&members, test_options.as_deref()),
+                request,
+                env,
+                kind,
+                memo,
+            );
             let ran_actions = env.actions.take_phase();
             env.actions.restore_phase(prior);
             let Some((build, readout)) = ran? else {
@@ -381,11 +468,22 @@ impl SharedChecks {
                     .collect(),
                 wall: started.elapsed(),
             });
-            self.build = Some(build?);
+            let build = build?;
+            if let Some(tests) = &mut self.tests
+                && test_options.is_some()
+            {
+                tests.run = Some(TestRun {
+                    code: build.tests_code(),
+                    events: Rc::clone(&build.bep),
+                    started,
+                    stopped: build.stopped,
+                });
+            }
+            self.build = Some(build);
             actions = readout.counts;
         }
         Ok(self.build.as_ref().map(|build| SharedRead {
-            bep: build.bep.clone(),
+            bep: build.bep.path().to_path_buf(),
             events: build.events.clone(),
             failures: build.failures.clone(),
             foreign: build.foreign(request.command),
@@ -393,13 +491,6 @@ impl SharedChecks {
             actions,
             stopped: build.stopped,
         }))
-    }
-}
-
-impl Drop for SharedChecks {
-    #[inline]
-    fn drop(&mut self) {
-        self.discard();
     }
 }
 
@@ -429,6 +520,7 @@ impl SharedBuild {
                 .flat_map(|member| target_keys(&member.resolved).unwrap_or_default())
                 .filter(|label| !own_labels.contains(label))
                 .collect(),
+            unbuilt_tests: self.unbuilt_tests.clone(),
         }
     }
 
@@ -445,7 +537,7 @@ impl SharedBuild {
     }
 
     fn run(
-        members: &[(Command, ResolvedScope)],
+        (members, test_options): (&[(Command, ResolvedScope)], Option<&[String]>),
         request: &QualityRequest,
         env: &mut Env<'_>,
         kind: &mut PhaseKind,
@@ -471,20 +563,30 @@ impl SharedBuild {
                 ));
             }
         };
-        let inert_free = exclude_inert(scope, &marked.inert);
+        let inert_free = match test_options {
+            Some(_) => exclude_inert(scope, &marked.inert.without_tests()),
+            None => exclude_inert(scope, &marked.inert),
+        };
         let consumer = Some(Consumer {
             extensions: &marked.extensions,
         });
-        let bep = env
-            .temp_dir
-            .join(format!("dx-bep-{}-{}-shared.bin", env.pid, env.nonce));
+        let file = EventFile(
+            env.temp_dir
+                .join(format!("dx-bep-{}-{}-shared.bin", env.pid, env.nonce)),
+        );
+        let bep = file.path();
         let Some(bep_text) = bep.to_str() else {
             return Ok(None);
         };
-        let Ok(plan) = plan_shared_build(
+        let plan_checks = if test_options.is_some() {
+            plan_checks_with_tests
+        } else {
+            plan_shared_build
+        };
+        let Ok(plan) = plan_checks(
             &commands,
             &inert_free,
-            &request.bazel_options,
+            test_options.unwrap_or(&request.bazel_options),
             bep_text,
             &request.bazel_startup_options,
             Selection {
@@ -495,14 +597,14 @@ impl SharedBuild {
         ) else {
             return Ok(None);
         };
-        let (ran, readout) = launch_build(request, env, &plan.argv, &bep);
-        let events = read_output_events(&bep).ok().map(Rc::new);
+        let (ran, readout) = launch_build(request, env, &plan.argv, bep);
+        let events = read_output_events(bep).ok().map(Rc::new);
         let cancelled = interrupted().is_some() && !deadline_passed();
         let stopped = ran == Ok(BazelEnd::Signalled) && events.is_some() && !cancelled;
         let code = if stopped {
             stopped_bazel().exit
         } else {
-            match finished_build(ran, request, env, kind, &bep) {
+            match finished_build(ran, request, env, kind, bep) {
                 Ok(code) => code,
                 Err(exit) => return Ok(Some((Err(exit), readout))),
             }
@@ -513,7 +615,7 @@ impl SharedBuild {
             failing_targets(events.as_deref(), code, env)
         };
         let failures = (code != 0i32)
-            .then(|| read_build_failures(&bep))
+            .then(|| read_build_failures(bep))
             .flatten()
             .map(|found| {
                 if stopped {
@@ -535,8 +637,12 @@ impl SharedBuild {
                 resolved: resolved.clone(),
             })
             .collect();
+        let unbuilt_tests = match (test_options, events.as_deref()) {
+            (Some(_), Some(events)) => events.unbuilt_tests(),
+            _ => BTreeSet::new(),
+        };
         let build = Self {
-            bep,
+            bep: Rc::new(file),
             events,
             members: resolved_members,
             bazel_options: request.bazel_options.clone(),
@@ -544,9 +650,29 @@ impl SharedBuild {
             failing,
             failures,
             stopped,
+            unbuilt_tests,
             unread: commands.len(),
         };
         Ok(Some((Ok(build), readout)))
+    }
+
+    fn tests_code(&self) -> i32 {
+        if matches!(self.code, 0i32 | BAZEL_TESTS_FAILED | BAZEL_NO_TESTS) {
+            return self.code;
+        }
+        let (Some(failing), Some(events)) = (&self.failing, &self.events) else {
+            return self.code;
+        };
+        let tests = events.tests();
+        if tests.aborted > 0 || failing.iter().any(|(_, aspect)| aspect.is_none()) {
+            self.code
+        } else if tests.failed > 0 {
+            BAZEL_TESTS_FAILED
+        } else if tests.finished == 0 {
+            BAZEL_NO_TESTS
+        } else {
+            0
+        }
     }
 
     fn serves(&self, request: &QualityRequest, resolved: &ResolvedScope) -> bool {
@@ -641,5 +767,5 @@ fn failing_targets(
                 .map(|gap| key(gap.label.as_ref(), gap.aspect.as_ref())),
         )
         .collect();
-    (!failing.is_empty()).then_some(failing)
+    (!failing.is_empty() || matches!(code, BAZEL_TESTS_FAILED | BAZEL_NO_TESTS)).then_some(failing)
 }

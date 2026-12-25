@@ -10,7 +10,7 @@ RUST_EDITION = "2024"
 
 RULES_CC_VERSION = "0.2.31"
 LLVM_VERSION = "0.8.28"
-RULES_CUDA_VERSION = "240c4bedab5bdbfe1e9115e337c3a59fb1341634"
+RULES_CUDA_VERSION = "0488dd782551ef94a17debfe9531a0a3900292bc"
 CUDA_VERSION = "13.4"
 CUDA_REDIST_VERSION = "13.4.2"
 
@@ -64,6 +64,11 @@ JVM_CHECK_HEAP_FLAGS = [
     "-XX:+UseSerialGC",
     "-XX:MinHeapFreeRatio=10",
     "-XX:MaxHeapFreeRatio=30",
+]
+
+SHORT_RUN_JVM_FLAGS = [
+    "-XX:+UseSerialGC",
+    "-XX:TieredStopAtLevel=1",
 ]
 
 GOOGLE_JAVA_FORMAT_JVM_FLAGS = [

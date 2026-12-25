@@ -1,7 +1,7 @@
 use alloc::collections::BTreeMap;
 use std::path::Path;
 
-use regex::Regex;
+use dx_lockfiles::hub;
 use serde_json::Value;
 
 use crate::{DepInfo, DepcheckError, LockVersions};
@@ -16,42 +16,15 @@ pub(crate) fn lock_json(path: &Path) -> Result<Value, DepcheckError> {
     serde_json::from_str(&text).map_err(DepcheckError::LockJson)
 }
 
-pub(crate) fn lock_packages(path: &Path) -> Result<Vec<(String, Option<String>)>, DepcheckError> {
-    let data = lock_json(path)?;
-    Ok(data
-        .get("packages")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|package| {
-            let name = package.get("name")?.as_str()?.to_owned();
-            let version = package
-                .get("version")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            Some((name, version))
-        })
-        .collect())
-}
-
-pub(crate) fn locked_versions(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    Ok(lock_packages(path)?
-        .into_iter()
-        .filter_map(|(name, version)| Some((name, version?)))
-        .collect())
-}
-
-pub(crate) fn locked_versions_or_zero(
+pub(crate) fn locked_versions(
     path: &Path,
+    normalize: fn(&str) -> String,
 ) -> Result<BTreeMap<String, String>, DepcheckError> {
-    Ok(lock_packages(path)?
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    Ok(hub::packages(&text)
+        .map_err(DepcheckError::LockFile)?
         .into_iter()
-        .map(|(name, version)| {
-            (
-                normalize_lower(&name),
-                version.unwrap_or_else(|| "0".to_owned()),
-            )
-        })
+        .map(|package| (normalize(&package.name), package.version))
         .collect())
 }
 
@@ -82,20 +55,6 @@ pub fn normalize_lower(name: &str) -> String {
 #[must_use]
 pub fn normalize_snake(name: &str) -> String {
     name.to_lowercase().replace('-', "_")
-}
-
-#[inline]
-pub fn parse_paren_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let pattern =
-        Regex::new(r"^    ([A-Za-z0-9_.\-]+) \(([^)]+)\)").map_err(DepcheckError::LockRegex)?;
-    let mut pkgs = BTreeMap::new();
-    for line in text.lines() {
-        if let Some(caps) = pattern.captures(line) {
-            let _previous = pkgs.insert(normalize_lower(&caps[1]), caps[2].trim().to_owned());
-        }
-    }
-    Ok(pkgs)
 }
 
 pub(crate) fn push_version(pkgs: &mut LockVersions, name: String, version: String) {

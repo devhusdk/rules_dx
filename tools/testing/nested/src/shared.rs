@@ -383,7 +383,7 @@ mod tests {
         let older = entry(root, "install/older", 100, DAY * 2);
         let fresh = entry(root, "install/new", 100, Duration::ZERO);
         let caches = [
-            entry(root, "repo-contents/v2/r", 100, DAY * 9),
+            entry(root, "repo-contents/dx1/r", 100, DAY * 9),
             entry(
                 root,
                 "repository-cache/content_addressable/sha256/d",
@@ -498,7 +498,7 @@ mod tests {
         let dir = dx_test_scratch::tempdir("dx-tools-testing-shared-");
         let root = dir.path();
         let half = entry(root, "_trash/1-2-0/half", 100, DAY);
-        let bazel_trash = entry(root, "repo-contents/v2/_trash/x", 100, DAY * 9);
+        let bazel_trash = entry(root, "repo-contents/dx1/_trash/x", 100, DAY * 9);
         let install = entry(root, "install/x", 100, DAY);
         let _lease = lease(root, u64::MAX, &holds(root, "a")).expect("lease");
         assert!(!half.exists() && bazel_trash.exists() && install.exists());

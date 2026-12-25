@@ -1,14 +1,10 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_go//go:def.bzl", upstream_go_library = "go_library", upstream_go_test = "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:ignore
 load("//go:defs.bzl", "go_binary", "go_library", "go_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
-# gazelle:exclude main.go
-# gazelle:exclude runfiles_main.go
-# gazelle:exclude lock_main.go
-# gazelle:exclude lint_dirty.go
-# gazelle:exclude format_dirty.go
-# gazelle:exclude lock_type_dirty.go
 
 package(
     default_testonly = True,
@@ -32,6 +28,41 @@ go_library(
     name = "format_dirty",
     srcs = ["format_dirty.go"],
     importpath = "rules_dx/go/tests/conformance/formatdirty",
+    tags = ["manual"],
+)
+
+upstream_go_library(
+    name = "upstream_format_dirty",
+    srcs = ["format_dirty.go"],
+    importpath = "rules_dx/go/tests/conformance/upstreamformatdirty",
+    tags = ["manual"],
+)
+
+upstream_go_library(
+    name = "upstream_lint_dirty",
+    srcs = ["lint_dirty.go"],
+    importpath = "rules_dx/go/tests/conformance/upstreamlintdirty",
+    tags = ["manual"],
+)
+
+upstream_go_test(
+    name = "upstream_test",
+    size = "small",
+    srcs = ["pass_test.go"],
+    embed = [":conformance"],
+    tags = ["manual"],
+)
+
+write_file(
+    name = "upstream_generated_source",
+    out = "upstream_generated.go",
+    content = ["package upstreamgenerated"],
+)
+
+upstream_go_library(
+    name = "upstream_generated",
+    srcs = [":upstream_generated_source"],
+    importpath = "rules_dx/go/tests/conformance/upstreamgenerated",
     tags = ["manual"],
 )
 
@@ -73,6 +104,14 @@ go_test(
     tags = ["manual"],
 )
 
+go_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["empty_test.go"],
+    embed = [":conformance"],
+    tags = ["manual"],
+)
+
 go_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.go"],
@@ -86,6 +125,7 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     covered_source = "greet.go",
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "TestFailingCase",
     failing_test = ":fail_subject_test",

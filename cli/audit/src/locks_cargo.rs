@@ -1,87 +1,25 @@
 use crate::locks;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CargoLockEntry {
-    pub checksum: Option<String>,
-    pub dependencies: Vec<(String, String)>,
-    pub name: String,
-    pub source: Option<String>,
-    pub version: String,
-}
+use dx_lockfiles::cargo::{self, Source};
 
 #[inline]
-pub fn parse_cargo_lock(input: &str) -> Result<Vec<LockedPackage>, DxError> {
-    let text = locks::strip_bom(input);
-    let lockfile: cargo_lock::Lockfile = text
-        .parse()
-        .map_err(|error: cargo_lock::Error| DxError::failure(format!("invalid lock: {error}")))?;
-    if lockfile.packages.is_empty() {
+pub fn parse_cargo_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
+    let packages = cargo::packages(text)
+        .map_err(|error| DxError::failure(format!("invalid lock: {error}")))?;
+    if packages.is_empty() {
         return Err(DxError::failure("invalid lock: missing [[package]]"));
     }
-    let mut out = Vec::new();
-    for package in &lockfile.packages {
-        let name = package.name.as_str().to_owned();
-        let version = package.version.to_string();
-        if name.trim().is_empty() || version.trim().is_empty() {
-            return Err(DxError::failure(
-                "invalid lock: empty package name or version",
-            ));
-        }
-        let Some(ref source) = package.source else {
-            continue;
-        };
-        if source.is_git() {
-            out.push(LockedPackage {
-                is_git: true,
-                ..LockedPackage::new("cargo", name, version)
-            });
-            continue;
-        }
-        if source.is_path() {
-            continue;
-        }
-        out.push(LockedPackage::new("cargo", name, version));
-    }
-    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
-    out.dedup_by(|later, earlier| earlier.name == later.name && earlier.version == later.version);
-    Ok(out)
-}
-
-#[inline]
-pub fn cargo_lock_graph(input: &str) -> Result<Vec<CargoLockEntry>, DxError> {
-    let text = locks::strip_bom(input);
-    let lockfile: cargo_lock::Lockfile = text
-        .parse()
-        .map_err(|error: cargo_lock::Error| DxError::failure(format!("invalid lock: {error}")))?;
-    if lockfile.packages.is_empty() {
-        return Err(DxError::failure("invalid lock: missing [[package]]"));
-    }
-    let mut out: Vec<CargoLockEntry> = lockfile
-        .packages
-        .iter()
-        .map(|package| {
-            let mut dependencies: Vec<(String, String)> = package
-                .dependencies
-                .iter()
-                .map(|dependency| {
-                    (
-                        dependency.name.as_str().to_owned(),
-                        dependency.version.to_string(),
-                    )
-                })
-                .collect();
-            dependencies.sort();
-            CargoLockEntry {
-                checksum: package.checksum.as_ref().map(ToString::to_string),
-                dependencies,
-                name: package.name.as_str().to_owned(),
-                source: package.source.as_ref().map(ToString::to_string),
-                version: package.version.to_string(),
-            }
+    let mut out: Vec<LockedPackage> = packages
+        .into_iter()
+        .filter_map(|package| match package.source {
+            None | Some(Source::Path) => None,
+            Some(source @ (Source::Git | Source::Registry)) => Some(LockedPackage {
+                is_git: source == Source::Git,
+                ..LockedPackage::new("cargo", package.name, package.version)
+            }),
         })
         .collect();
-    out.sort_by(|left, right| (&left.name, &left.version).cmp(&(&right.name, &right.version)));
+    locks::sort_unique(&mut out);
     Ok(out)
 }

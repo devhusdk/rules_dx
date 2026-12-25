@@ -1,14 +1,14 @@
 use crate::ecosystem::{
-    ansible, beam, cc, common::parse_paren_lock, dart, dlang, dotnet, fortran, go, haskell, js,
-    julia, jvm, lua, ocaml, perl, php, powershell, python, ruby, rust, swift, zig,
+    ansible, beam, cc, dart, dlang, dotnet, fortran, go, haskell, js, julia, jvm, lua, ocaml, perl,
+    php, powershell, python, ruby, rust, swift, zig,
 };
 use crate::version::satisfies_for;
 use crate::{DepInfo, DepcheckError, LockVersions, WorkspaceLocks};
 use alloc::collections::BTreeMap;
 use core::fmt::Write;
 use dx_ecosystems::Language;
-use dx_error::DxError;
 use dx_error::stdio::counted;
+use dx_error::{DxError, Location};
 use std::path::Path;
 
 type DepLoader = fn(Language, &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError>;
@@ -132,13 +132,13 @@ pub(crate) fn check_pair(
     if matches!(pair.eco, Language::Js | Language::Ts) {
         return match check_pnpm(&deps, pair.manifest, pair.lock) {
             Ok(failures) => report(pair.eco, deps.len(), &failures, stdout, stderr),
-            Err(err) => Err(reported(stderr, err.into())),
+            Err(err) => Err(reported(stderr, located(err, pair.lock))),
         };
     }
     let pkgs = match (pair.load_pkgs)(pair.eco, pair.lock) {
         Ok(pkgs) => pkgs,
         Err(err) => {
-            return Err(reported(stderr, err.into()));
+            return Err(reported(stderr, located(err, pair.lock)));
         }
     };
     let cc_lock_sha = if pair.eco == Language::Cc {
@@ -147,6 +147,17 @@ pub(crate) fn check_pair(
         BTreeMap::new()
     };
     check_maps(pair.eco, &deps, &pkgs, &cc_lock_sha, stdout, stderr)
+}
+
+fn located(error: DepcheckError, lock: &Path) -> DxError {
+    if !error.is_in_lock() {
+        return error.into();
+    }
+    let path = lock.display().to_string();
+    let line = error.line();
+    DxError::from(error)
+        .with_context(&path)
+        .with_location(Some(Location::new(path).with_line(line)))
 }
 
 fn check_pnpm(
@@ -246,7 +257,8 @@ fn load_lock(eco: Language, lock: &Path) -> Result<LockVersions, DepcheckError> 
         )),
         Language::Go => single(go::parse_go_lock(lock)),
         Language::Java | Language::Kotlin | Language::Scala => single(jvm::parse_jvm_lock(lock)),
-        Language::Csharp | Language::Fsharp | Language::Ruby => single(parse_paren_lock(lock)),
+        Language::Csharp | Language::Fsharp => single(dotnet::parse_paket_lock(lock)),
+        Language::Ruby => single(ruby::parse_ruby_lock(lock)),
         Language::Cc => single(cc::parse_cc_lock(lock)),
         Language::Perl => single(perl::parse_perl_lock(lock)),
         Language::Zig => single(zig::parse_zig_lock(lock)),
@@ -256,7 +268,7 @@ fn load_lock(eco: Language, lock: &Path) -> Result<LockVersions, DepcheckError> 
         Language::Elixir | Language::Erlang => single(beam::parse_hex_lock(lock)),
         Language::Fortran => single(fortran::parse_fortran_lock(lock)),
         Language::Dlang => single(dlang::parse_d_lock(lock)),
-        Language::Haskell => single(haskell::parse_haskell_lock(lock)),
+        Language::Haskell => haskell::parse_haskell_lock(lock),
         Language::Swift => single(swift::parse_swift_lock(lock)),
         Language::Powershell => single(powershell::parse_powershell_lock(lock)),
         Language::Lua => single(lua::parse_lua_lock(lock)),
@@ -299,11 +311,21 @@ pub(crate) fn load_manifest(
 pub(crate) fn lock_pair<'a>(eco: Language, manifest: &'a Path, lock: &'a Path) -> Pair<'a> {
     Pair {
         eco,
-        load_deps: load_manifest,
+        load_deps: match eco {
+            Language::Csharp | Language::Fsharp => dotnet_groups,
+            _ => load_manifest,
+        },
         load_pkgs: load_lock,
         lock,
         manifest,
     }
+}
+
+fn dotnet_groups(
+    _eco: Language,
+    manifest: &Path,
+) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
+    dotnet::parse_dotnet_groups(manifest)
 }
 
 fn maven_deps(

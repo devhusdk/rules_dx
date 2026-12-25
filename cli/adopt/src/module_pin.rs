@@ -11,6 +11,7 @@ use dx_module_bazel::{ModuleFile, include_rel, load_with_includes_labeled};
 use dx_path::bazel_package::PACKAGE_FILES;
 
 use crate::AdoptError;
+use crate::includes::module_include;
 
 const MODULE_FILE: &str = "MODULE.bazel";
 
@@ -90,16 +91,10 @@ pub fn plan_rules_dx_version(root: &Path, version: &str) -> Result<ModuleEdit, A
     if version.is_empty() {
         return Err(AdoptError::EmptyVersion);
     }
-    let read = |rel: &str| {
-        read_to_string(root.join(rel)).map_err(|error| format!("cannot read {rel}: {error}"))
-    };
-    let root_text = read(MODULE_FILE).map_err(|detail| refuse(MODULE_FILE, detail))?;
-    let read_include = |label: &str| -> Result<String, DxError> {
-        let rel = include_rel("", label).map_err(DxError::failure)?;
-        read(&rel).map_err(DxError::failure)
-    };
-    let files = load_with_includes_labeled(&root_text, &read_include)
-        .map_err(|error| refuse_at(MODULE_FILE, error.into_error(|problem| problem)))?;
+    let root_text = read_to_string(root.join(MODULE_FILE))
+        .map_err(|error| refuse(MODULE_FILE, format!("cannot read {MODULE_FILE}: {error}")))?;
+    let files = load_with_includes_labeled(&root_text, &|label: &str| module_include(root, label))
+        .map_err(|error| error.into_error(|detail| refuse_at(MODULE_FILE, detail)))?;
 
     let mut found: Vec<(String, &ModuleFile)> = Vec::new();
     for (label, file) in files.iter().map(|entry| (&entry.0, &entry.1)) {

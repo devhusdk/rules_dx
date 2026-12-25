@@ -9,13 +9,12 @@ load("//core:entry.bzl", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
 load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
-load("//core:rlocation.bzl", "external_path")
 load("//core:wrapper.bzl", "dx_binary_forward_kwargs", "dx_binary_upstream_kwargs", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_upstream_tags", "dx_without_warnings_attr", "dx_wrap_test", "dx_wrap_upstream_kwargs")
 load("//core/quality:pipeline.bzl", "upstream_tags")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//javascript:defs.bzl", "javascript_binary")
 load("//javascript/private:drivers.bzl", "javascript_driver")
-load("//javascript/private:windows_tool.bzl", "js_build_tool")
+load("//javascript/private:source_specs.bzl", "TS_DECLARATION_SUFFIXES", "TS_SOURCE_SPECS")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "PLAYWRIGHT_VERSION", "playwright_compatible_with")
 load("//typescript/private/quality:tsc_gate.bzl", "tsc_gate")
@@ -23,30 +22,26 @@ load(":kwargs.bzl", "typescript_forward_kwargs", "typescript_inner_kwargs")
 
 visibility(["//..."])
 
-_TS_BUILD_TOOLS = ["tsc", "validator"]
-
 _TS_COVERAGE_ARGS = ["--inlineSourceMap", "--inlineSources"]
+
+def typescript_source_map(kwargs):
+    """Returns the sourceMap a dictionary tsconfig sets, else the source_map attribute of a ts_project."""
+    source_map = kwargs.get("source_map", False)
+    tsconfig = kwargs.get("tsconfig", None)
+    if type(tsconfig) == "dict":
+        return tsconfig.get("compilerOptions", {}).get("sourceMap", source_map)
+    return source_map
 
 def typescript_coverage_args(source_map):
     """Returns the tsc arguments that let a coverage run name the TypeScript sources; tsc rejects an inline map next to the .js.map files of source_map."""
     return [] if source_map else _TS_COVERAGE_ARGS
 
 def dx_ts_project(**kwargs):
-    """Declares a ts_project whose tsc and validator default to per-project tools that also run on Windows; under coverage tsc writes inline source maps."""
-    for key in _TS_BUILD_TOOLS:
-        if key in kwargs:
-            continue
-        tool_name = kwargs["name"] + "_" + key
-        js_build_tool(
-            name = tool_name,
-            tool = Label("//javascript/private/quality/typescript:" + key),
-            tags = dx_upstream_tags(None),
-            visibility = ["//visibility:private"],
-        )
-        kwargs[key] = ":" + tool_name
-    kwargs.setdefault("tsc_worker", Label("//javascript/private/quality/typescript:tsc_worker"))
+    """Declares a ts_project that uses the tsc and validator of the dx npm hub by default; under coverage tsc writes inline source maps."""
+    for key in ["tsc", "tsc_worker", "validator"]:
+        kwargs.setdefault(key, Label("//javascript/private/quality/typescript:" + key))
     kwargs["args"] = (kwargs.get("args", None) or []) + select({
-        Label("//core:coverage_on"): typescript_coverage_args(kwargs.get("source_map", False)),
+        Label("//core:coverage_on"): typescript_coverage_args(typescript_source_map(kwargs)),
         "//conditions:default": [],
     })
     _ts_project(**kwargs)
@@ -59,13 +54,9 @@ _DX_TS_LIBRARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_DX_TS_SOURCE_SPECS = [
-    ("typescript", ["ts", "mts", "cts"], [".d.ts", ".d.mts", ".d.cts"]),
-    ("tsx", "tsx"),
-]
 _DX_TS_SOURCE_EXTS = [".ts", ".tsx", ".mts", ".cts"]
 
-_TYPESCRIPT = dx_language_spec(what = "typescript_*", quality_specs = _DX_TS_SOURCE_SPECS, allow_files = _DX_TS_SOURCE_EXTS)
+_TYPESCRIPT = dx_language_spec(what = "typescript_*", quality_specs = TS_SOURCE_SPECS, allow_files = _DX_TS_SOURCE_EXTS)
 
 _typescript_library_forward = dx_library_forward_rule(
     _TYPESCRIPT,
@@ -76,11 +67,9 @@ _typescript_library_forward = dx_library_forward_rule(
     ),
 )
 
-_DX_TS_DECLARATION_SUFFIXES = [".d.ts", ".d.mts", ".d.cts"]
-
 def _is_declaration(src):
     """Returns whether a source path is an inert declaration file."""
-    for suffix in _DX_TS_DECLARATION_SUFFIXES:
+    for suffix in TS_DECLARATION_SUFFIXES:
         if src.endswith(suffix):
             return True
     return False
@@ -130,138 +119,39 @@ def typescript_needs_typecheck_gate(ts_kwargs):
     """Returns whether a ts_project's emit skips type-checking, so a separate tsc run must gate it: an isolated typecheck, rules_ts's default False when unset, or a transpiler other than tsc."""
     return ts_kwargs.get("isolated_typecheck", False) != False or ts_kwargs["transpiler"] != "tsc"
 
-_DX_TSCONFIG_EXTS = (".ts", ".tsx", ".mts", ".cts")
-
-def dx_tsconfig_is_source(basename):
-    """Returns whether a basename is listed in a scoped tsconfig files array."""
-    return basename.endswith(_DX_TSCONFIG_EXTS)
-
-def dx_tsconfig_relpath(from_path, to_path):
-    """Returns the relative path in the output tree from one short path to another."""
-    from_segs = external_path(from_path).split("/")[:-1]
-    to_segs = external_path(to_path).split("/")
-    common = 0
-    for i in range(min(len(from_segs), len(to_segs))):
-        if from_segs[i] != to_segs[i]:
-            break
-        common += 1
-    rel = [".."] * (len(from_segs) - common) + to_segs[common:]
-    path = "/".join(rel)
-    if not path.startswith("../"):
-        path = "./" + path
-    return path
-
-def dx_tsconfig_content(extends_path, files, declaration):
-    """Returns the scoped tsconfig object; declaration mirrors the ts_project attribute."""
-    content = {"extends": extends_path, "files": files, "include": []}
-    if declaration:
-        content["compilerOptions"] = {"declaration": True}
-    return content
-
-def _dx_write_tsconfig_impl(ctx):
-    out = ctx.outputs.out.short_path
-    extends_path = dx_tsconfig_relpath(out, ctx.file.extends.short_path)
-    src_files = [
-        dx_tsconfig_relpath(out, f.short_path)
-        for f in ctx.files.files
-        if dx_tsconfig_is_source(f.basename)
-    ]
-    ctx.actions.write(
-        output = ctx.outputs.out,
-        content = json.encode(dx_tsconfig_content(extends_path, src_files, ctx.attr.declaration)),
-    )
-    return [DefaultInfo(files = depset([ctx.outputs.out]))]
-
-_dx_tsconfig = rule(
-    implementation = _dx_write_tsconfig_impl,
-    attrs = {
-        "declaration": attr.bool(
-            doc = "Writes compilerOptions.declaration so it matches the ts_project attribute.",
-        ),
-        "extends": attr.label(
-            doc = "Inherited tsconfig file named in extends.",
-            allow_single_file = True,
-            mandatory = True,
-        ),
-        "files": attr.label_list(
-            doc = "TypeScript sources listed in the files array.",
-            allow_files = True,
-        ),
-        "out": attr.output(
-            doc = "Generated scoped tsconfig file.",
-            mandatory = True,
-        ),
-    },
-    doc = "Writes a scoped tsconfig naming an inherited file and these sources with an empty include.",
-)
-
-def _dx_write_tsconfig(name, files, out, extends, declaration = False, **kwargs):
-    """Instantiates the scoped tsconfig writer in the package directory."""
-    if out.find("/") >= 0:
-        fail("tsconfig should be generated in the package directory, to make relative pathing simple")
-    _dx_tsconfig(
-        name = name,
-        files = files,
-        extends = extends,
-        declaration = declaration,
-        out = out,
-        **kwargs,
-    )
-
 def typescript_scoped_tsconfig_rejection(kwargs):
     """Returns the rejection for unsupported scoped-tsconfig kwargs, or None."""
     tsconfig = kwargs.get("tsconfig", None)
     if tsconfig == None:
         return None
-    if type(tsconfig) == "dict":
-        return ("typescript_library scopes its own sources through a generated " +
-                "tsconfig; a dictionary tsconfig is not supported: pass a " +
-                "tsconfig file instead.")
     isolated = kwargs.get("isolated_typecheck", None)
     if isolated != None and type(isolated) != "bool" and type(isolated) != "select":
         return ("typescript_library isolated_typecheck must be True or False; " +
                 "got a value that is neither.")
     extends = kwargs.get("extends", None)
-    if extends != None and extends != tsconfig:
-        return ("typescript_library derives extends from tsconfig; omit extends " +
-                "or name the same file as tsconfig.")
+    if type(tsconfig) != "dict" and extends != None and extends != tsconfig:
+        return ("a tsconfig file already sets extends; omit extends, " +
+                "name the same file as tsconfig, or pass a dictionary tsconfig.")
     return None
 
-def dx_scoped_tsconfig_out(name, kwargs):
-    """Returns scoped-tsconfig kwargs with the documented typecheck default."""
-    tsconfig = kwargs.get("tsconfig", None)
-    if tsconfig == None:
-        return dict(kwargs)
-    generated = "tsconfig_" + name + ".json"
+def dx_scoped_tsconfig_kwargs(kwargs):
+    """Returns ts_project kwargs whose tsconfig is a dictionary, so the project compiles only its own sources, with the documented typecheck default."""
     out = dict(kwargs)
-    out["tsconfig"] = generated
-    out["extends"] = tsconfig
+    tsconfig = out.get("tsconfig", None)
+    if tsconfig == None:
+        return out
+    if type(tsconfig) != "dict":
+        out["tsconfig"] = {}
+        out["extends"] = tsconfig
     if out.get("isolated_typecheck", None) == None:
         out["isolated_typecheck"] = True
     return out
 
-def _dx_scoped_tsconfig(name, srcs, kwargs, testonly = None):
-    """Returns kwargs with a tsconfig that lists only this target's own sources; testonly overrides the one in kwargs."""
+def _dx_scoped_tsconfig(kwargs):
     rejection = typescript_scoped_tsconfig_rejection(kwargs)
     if rejection != None:
         fail(rejection)
-    tsconfig = kwargs.get("tsconfig", None)
-    if tsconfig == None:
-        return dict(kwargs)
-
-    generated = "tsconfig_" + name
-    _dx_write_tsconfig(
-        name = generated,
-        files = srcs,
-        extends = tsconfig,
-        out = generated + ".json",
-        declaration = kwargs.get("declaration", None) == True,
-        testonly = testonly if testonly != None else kwargs.get("testonly", None),
-        visibility = ["//visibility:private"],
-        **typescript_inner_kwargs(kwargs),
-    )
-
-    return dx_scoped_tsconfig_out(name, kwargs)
+    return dx_scoped_tsconfig_kwargs(kwargs)
 
 def _typescript_wrap_library(name, srcs = None, declaration_srcs = None, visibility = None, **kwargs):
     empty_rejection = typescript_empty_library_rejection(srcs, declaration_srcs)
@@ -274,7 +164,7 @@ def _typescript_wrap_library(name, srcs = None, declaration_srcs = None, visibil
     if decl_rejection != None:
         fail(decl_rejection)
     upstream_srcs = typescript_upstream_srcs(srcs, declaration_srcs)
-    scoped = _dx_scoped_tsconfig(name, upstream_srcs, kwargs)
+    scoped = _dx_scoped_tsconfig(kwargs)
     upstream_kwargs = dx_wrap_upstream_kwargs(scoped, upstream_srcs)
     upstream_kwargs["transpiler"] = typescript_transpiler(scoped.get("transpiler", None))
     dx_ts_project(
@@ -345,7 +235,7 @@ def typescript_binary_upstream_kwargs(name, entry, deps, data, kwargs):
     out = dx_binary_upstream_kwargs(kwargs, None)
     out.pop("aspect_hints", None)
     out["entry_point"] = ":" + typescript_compiled_entry(entry).lstrip(":")
-    out["data"] = [":" + name + "_ts"] + list(deps or []) + list(data or [])
+    out["data"] = [":" + name + "_ts_upstream"] + list(deps or []) + list(data or [])
     return out
 
 def typescript_binary_forward_kwargs(data, kwargs):
@@ -355,7 +245,7 @@ def typescript_binary_forward_kwargs(data, kwargs):
         run_kwargs["data"] = list(data)
     return dx_binary_forward_kwargs(run_kwargs)
 
-def typescript_binary(name, *, srcs = None, main = None, deps = None, data = None, tsconfig = None, transpiler = None, declaration = None, size = "small", visibility = None, **kwargs):
+def typescript_binary(name, *, srcs = None, main = None, deps = None, data = None, tsconfig = None, extends = None, transpiler = None, declaration = None, size = "small", visibility = None, **kwargs):
     """Minimal wrapper over js_binary for TypeScript sources: compiles srcs with a private ts_project and runs the compiled main. main is name.ts, name.mts or name.cts, else the only src. size is the size of the typecheck test."""
     kwargs = dx_without_warnings_attr(kwargs)
     srcs = list(srcs or [])
@@ -370,7 +260,7 @@ def typescript_binary(name, *, srcs = None, main = None, deps = None, data = Non
     rejection = typescript_binary_rejection(srcs, entry)
     if rejection != None:
         fail(rejection)
-    _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration, None, kwargs, testonly = kwargs.get("testonly", None), size = size)
+    _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, None, kwargs, testonly = kwargs.get("testonly", None), size = size)
     upstream_kwargs = typescript_binary_upstream_kwargs(name, entry, deps, data, kwargs)
     _js_binary(
         name = name + "_upstream",
@@ -380,24 +270,26 @@ def typescript_binary(name, *, srcs = None, main = None, deps = None, data = Non
         name = name,
         upstream = name + "_upstream",
         srcs = srcs,
-        ts_project = name + "_ts",
+        ts_project = name + "_ts_upstream",
         visibility = visibility,
         **typescript_binary_forward_kwargs(data, kwargs),
     )
 
-_typescript_test = node_test_forward_rule("typescript_*", _DX_TS_SOURCE_EXTS, _DX_TS_SOURCE_SPECS, _TS_PROJECT_ATTR)
+_typescript_test = node_test_forward_rule("typescript_*", _DX_TS_SOURCE_EXTS, TS_SOURCE_SPECS, _TS_PROJECT_ATTR)
 
 def typescript_test_rejection(runner, node_modules, main, kwargs):
     """Returns the rejection for bad typescript_test arguments, or None."""
     return node_test_runner_rejection("typescript_test", runner, node_modules, main, kwargs)
 
-def _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration, declaration_srcs, kwargs, testonly = True, size = "small"):
+def _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, declaration_srcs, kwargs, testonly = True, size = "small"):
     """Declares the private ts_project for one TypeScript test or binary; size is the size of its typecheck test."""
     ts_kwargs = {}
     if deps != None:
         ts_kwargs["deps"] = list(deps)
     if tsconfig != None:
         ts_kwargs["tsconfig"] = tsconfig
+    if extends != None:
+        ts_kwargs["extends"] = extends
     ts_kwargs["transpiler"] = typescript_transpiler(transpiler)
     ts_kwargs.update(typescript_inner_kwargs(kwargs))
     user_tags = ts_kwargs.get("tags", None)
@@ -405,9 +297,9 @@ def _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration
     if declaration != None:
         ts_kwargs["declaration"] = declaration
     upstream_srcs = typescript_upstream_srcs(srcs, declaration_srcs)
-    scoped = _dx_scoped_tsconfig(name + "_ts", upstream_srcs, ts_kwargs, testonly = testonly)
+    scoped = _dx_scoped_tsconfig(ts_kwargs)
     dx_ts_project(
-        name = name + "_ts",
+        name = name + "_ts_upstream",
         srcs = upstream_srcs,
         testonly = testonly,
         visibility = ["//visibility:private"],
@@ -416,7 +308,7 @@ def _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration
     if typescript_needs_typecheck_gate(scoped):
         tsc_gate(
             name = name + "_typecheck",
-            project = ":" + name + "_ts",
+            project = ":" + name + "_ts_upstream",
             tags = upstream_tags(user_tags) + ["manual"],
             testonly = testonly,
             visibility = ["//visibility:private"],
@@ -429,7 +321,7 @@ def _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration
             size = size,
         )
 
-def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, deps = None, tsconfig = None, transpiler = None, declaration = None, declaration_srcs = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
+def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, deps = None, tsconfig = None, extends = None, transpiler = None, declaration = None, declaration_srcs = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Minimal wrapper over jest_test, or js_test with runner = "node", for TypeScript sources. runner defaults to "jest"; declaration_srcs are outside quality ownership."""
     kwargs = dx_without_warnings_attr(kwargs)
     srcs = srcs or []
@@ -442,15 +334,15 @@ def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
     runner_rejection = typescript_test_rejection(runner, node_modules, main, kwargs)
     if runner_rejection != None:
         fail(runner_rejection)
-    _typescript_test_project(name, srcs, deps, tsconfig, transpiler, declaration, declaration_srcs, kwargs)
+    _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, declaration_srcs, kwargs)
     if runner == "node":
         upstream = _js_test
         upstream_kwargs = {"entry_point": main}
     else:
         upstream = _jest_test
         upstream_kwargs = node_jest_upstream_attrs(node_modules, kwargs, native.package_relative_label(package_json) if package_json else None)
-    a = node_test_wrap_args(name, srcs, [":" + name + "_ts"] + list(deps or []) + list(data or []), package_json, upstream_kwargs, env_inherit, kwargs)
-    dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"ts_project": name + "_ts"}, **a.kwargs)
+    a = node_test_wrap_args(name, srcs, [":" + name + "_ts_upstream"] + list(deps or []) + list(data or []), package_json, upstream_kwargs, env_inherit, kwargs)
+    dx_wrap_test(name, upstream, _typescript_test, None, visibility = visibility, quality_srcs = srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs | {"ts_project": name + "_ts_upstream"}, **a.kwargs)
 
 def typescript_entry_rejection(rule, main):
     """Returns the rejection for a bench or fuzz entry that is not a .ts, .mts or .cts file of the package, or None."""
@@ -509,7 +401,7 @@ def typescript_fuzz_test(name, *, srcs, main = None, node_modules, data = None, 
 
 _PLAYWRIGHT_BROWSER = [Label("@dx_playwright_chromium//:" + name) for name in ("browsers", "closure", "marker")]
 
-_playwright_test = node_test_forward_rule("typescript_playwright_test", _DX_TS_SOURCE_EXTS, _DX_TS_SOURCE_SPECS)
+_playwright_test = node_test_forward_rule("typescript_playwright_test", _DX_TS_SOURCE_EXTS, TS_SOURCE_SPECS)
 
 def typescript_playwright_test(name, *, srcs, config, node_modules, app = None, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Runs Playwright tests in a pinned headless Chromium; app is started by the config's webServer from DX_PLAYWRIGHT_APP."""

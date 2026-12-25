@@ -25,12 +25,12 @@ func Link(t testing.TB, target, link string) {
 		t.Fatal(statErr)
 	}
 	if statErr != nil || info.IsDir() {
-		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, abs).CombinedOutput(); err != nil {
-			t.Fatalf("mklink /J %s %s: %v: %s", link, abs, err, out)
+		if out, combinedErr := exec.CommandContext(t.Context(), "cmd", "/c", "mklink", "/J", link, abs).CombinedOutput(); combinedErr != nil {
+			t.Fatalf("mklink /J %s %s: %v: %s", link, abs, combinedErr, out)
 		}
 		return
 	}
-	if err := os.Link(abs, link); err != nil {
-		t.Fatal(err)
+	if linkErr := os.Link(abs, link); linkErr != nil {
+		t.Fatal(linkErr)
 	}
 }

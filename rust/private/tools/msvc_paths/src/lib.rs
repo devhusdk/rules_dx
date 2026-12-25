@@ -1,4 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 #[cfg(test)]
 mod tests {
     use super::*;

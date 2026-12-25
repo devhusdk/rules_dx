@@ -120,16 +120,21 @@ fn a_symlink_is_keyed_by_its_target_not_the_target_content() {
 }
 
 #[test]
-fn bazelignored_trees_count_and_node_modules_does_not() {
+fn ignored_trees_count_and_node_modules_does_not() {
     let root = tempdir("dx-digest-ignore-");
-    write(root.path(), ".bazelignore", "lua/tests/consumer\n").unwrap();
+    write(
+        root.path(),
+        "REPO.bazel",
+        "ignore_directories([\"*/tests/consumer\"])\n",
+    )
+    .unwrap();
     write(root.path(), "lua/tests/consumer/hello.lua", "x\n").unwrap();
     write(root.path(), "node_modules/a/index.js", "x\n").unwrap();
     write(root.path(), "web/node_modules/b/index.js", "x\n").unwrap();
     let table = fresh(root.path());
     assert_eq!(
         paths(&table),
-        [".bazelignore", "lua/tests/consumer/hello.lua"]
+        ["REPO.bazel", "lua/tests/consumer/hello.lua"]
     );
 }
 
@@ -404,23 +409,4 @@ fn an_unchanged_rescan_keeps_the_stat_cache_and_an_edit_or_a_racy_entry_rehashes
     let reverted = scan_at(root.path(), now + hour() * 3).unwrap();
     assert_eq!(diff(&edited, &reverted).modified, ["a.txt"]);
     assert_eq!(reverted, first);
-}
-
-#[test]
-fn only_the_bytes_a_stat_cache_stores_are_its_stored_form() {
-    let root = tempdir("dx-digest-stored-form-");
-    write(root.path(), "a.txt", "aaaa\n").unwrap();
-    let cache = root.path().join("cache");
-    let _digests = digests_cached_in(&cache, root.path(), &["a.txt".to_owned()]).unwrap();
-    let stored = fs::read(&cache).unwrap();
-    assert!(StatCache::is_stored_form(&stored));
-    let longer = [stored.as_slice(), b"mine"].concat();
-    let shorter = &stored[..stored.len() - 1];
-    for (name, bytes) in [
-        ("longer", longer.as_slice()),
-        ("shorter", shorter),
-        ("text", b"mine\n"),
-    ] {
-        assert!(!StatCache::is_stored_form(bytes), "{name}");
-    }
 }

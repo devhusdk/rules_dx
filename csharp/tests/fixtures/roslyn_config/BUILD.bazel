@@ -33,16 +33,77 @@ csharp_library(
     aspect_hints = [":config"],
 )
 
+csharp_library(
+    name = "signed",
+    testonly = True,
+    srcs = ["Signed.cs"],
+    out = "Signed",
+    compiler_options = ["/publicsign+"],
+    keyfile = "public.snk",
+    resources = ["greeting.txt"],
+)
+
+csharp_library(
+    name = "analyzers_off",
+    testonly = True,
+    srcs = ["Branches.cs"],
+    out = "AnalyzersOff",
+    additionalfiles = ["CodeMetricsConfig.txt"],
+    analyzer_configs = ["branches.editorconfig"],
+    aspect_hints = [":config"],
+    run_analyzers = False,
+)
+
+csharp_library(
+    name = "analyzers_excluded",
+    testonly = True,
+    srcs = ["Design.cs"],
+    out = "AnalyzersExcluded",
+    aspect_hints = [":config"],
+    enable_net_analyzers = "true",
+    excluded_analyzers = [
+        "Microsoft.CodeAnalysis.CSharp.NetAnalyzers.dll",
+        "Microsoft.CodeAnalysis.NetAnalyzers.dll",
+    ],
+)
+
+roslyn_sarif(
+    name = "analyzers_excluded_sarif",
+    dep = ":analyzers_excluded",
+)
+
+roslyn_sarif(
+    name = "analyzers_off_sarif",
+    dep = ":analyzers_off",
+)
+
 roslyn_sarif(
     name = "design_sarif",
     dep = ":design",
 )
 
+roslyn_sarif(
+    name = "signed_sarif",
+    dep = ":signed",
+)
+
 rust_test(
     name = "roslyn_config_test",
+    size = "small",
     srcs = ["roslyn_config_test.rs"],
-    data = [":design_sarif"],
-    env = {"DX_DESIGN_SARIF": "$(rootpath :design_sarif)"},
+    crate_root = "roslyn_config_test.rs",
+    data = [
+        ":analyzers_excluded_sarif",
+        ":analyzers_off_sarif",
+        ":design_sarif",
+        ":signed_sarif",
+    ],
+    env = {
+        "DX_ANALYZERS_EXCLUDED_SARIF": "$(rootpath :analyzers_excluded_sarif)",
+        "DX_ANALYZERS_OFF_SARIF": "$(rootpath :analyzers_off_sarif)",
+        "DX_DESIGN_SARIF": "$(rootpath :design_sarif)",
+        "DX_SIGNED_SARIF": "$(rootpath :signed_sarif)",
+    },
     tags = ["no-coverage"],
     deps = ["@rules_dx//tools/testing:dx_testing"],
 )

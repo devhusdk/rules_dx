@@ -2,19 +2,15 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":corpora.bzl", "CONFIG_JAVASCRIPT", "CONFIG_JSON", "CONFIG_TOML", "CONFIG_YAML", "config_labels")
 
-# gazelle:exclude buildifier
 # gazelle:exclude docstrfmt
 # gazelle:exclude eslint
-# gazelle:exclude graphql_eslint
 # gazelle:exclude julialint
 # gazelle:exclude lychee
 # gazelle:exclude mbake
 # gazelle:exclude ruff
-# gazelle:exclude rustfmt
 # gazelle:exclude taplo
 # gazelle:exclude tombi
 # gazelle:exclude typos
-# gazelle:exclude vale
 _VISIBILITY = [
     "//docs:__pkg__",
     "//cli/generate:__subpackages__",

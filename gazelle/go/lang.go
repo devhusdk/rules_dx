@@ -13,6 +13,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/merger"
 	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -86,8 +87,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		files[name] = file
 		if IsTestSource(name) {
 			testSources = append(testSources, name)
-			bench, err := HasBenchmarks(content)
-			hasBench = hasBench || bench || err != nil && hasKind(args.File, BenchmarkKind)
+			bench, hasErr := HasBenchmarks(content)
+			hasBench = hasBench || bench || hasErr != nil && hasKind(args.File, BenchmarkKind)
 			continue
 		}
 		sources = append(sources, name)
@@ -98,7 +99,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 	if len(sources) == 0 && len(testSources) == 0 {
-		return mergeStale(args, language.GenerateResult{})
+		return mergeStale(args, language.GenerateResult{}, rep)
 	}
 	if len(sources) == 0 {
 		rep.Fail(common.InPackage(args.Rel), "go: %s: test sources %s without non-test sources; add the package sources to this directory or split the tests before adopting generation", args.Rel, strings.Join(testSources, ", "))
@@ -182,16 +183,16 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if hasBench {
 		claimants = append(claimants, Claimant{Name: benchName, Source: args.Rel, Kind: BenchmarkKind})
 	}
-	if err := checkClaims(args.File, args.OtherGen, claimants); err != nil {
-		rep.Fail(common.InPackage(args.Rel), "go: %s: %v", args.Rel, err)
+	if checkErr := checkClaims(args.File, args.OtherGen, claimants); checkErr != nil {
+		rep.Fail(common.InPackage(args.Rel), "go: %s: %v", args.Rel, checkErr)
 		return language.GenerateResult{}
 	}
 
 	result := language.GenerateResult{}
 	add := func(r *rule.Rule, srcs, imports []string) {
 		r.SetAttr("srcs", srcs)
-		if err := setEmbedSources(args, r, files, srcs); err != nil {
-			rep.Fail(common.InPackage(args.Rel), "go: %s: list //go:embed files: %v", args.Rel, err)
+		if setErr := setEmbedSources(args, r, files, srcs); setErr != nil {
+			rep.Fail(common.InPackage(args.Rel), "go: %s: list //go:embed files: %v", args.Rel, setErr)
 		}
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(imports))
@@ -204,6 +205,11 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			}
 		}
 		add(r, sources, imports)
+		if !isMain && r.Attr("importpath") == nil && args.File != nil {
+			if old, matchErr := merger.Match(args.File.Rules, r, goKinds[kind], args.Config.AliasMap); matchErr == nil && old != nil && old.Attr("importpath") != nil {
+				r.SetAttr("importpath", old.Attr("importpath"))
+			}
+		}
 	}
 	if len(testSources) > 0 {
 		t := rule.NewRule(TestKind, testName)
@@ -221,15 +227,20 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		add(b, testSrcs, testImports)
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
-	return mergeStale(args, result)
+	return mergeStale(args, result, rep)
 }
 
 func checkClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) error {
 	return common.CheckClaims(file, other, claimants)
 }
 
-func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
-	return common.MergeStaleOwned(args, result, goKinds, func(r *rule.Rule) bool { return r.Kind() != BinaryKind })
+func mergeStale(args language.GenerateArgs, result language.GenerateResult, rep common.Reporter) language.GenerateResult {
+	lost := common.LostPackageBinary(args, goKinds, BinaryKind, func(file string) bool { return common.HasExt(file, SupportedExts) }, func() (string, error) {
+		return common.PackageTargetName(args, goRootHint(args, rep))
+	})
+	return common.MergeStaleOwned(args, result, goKinds, func(r *rule.Rule) bool {
+		return r.Kind() != BinaryKind || lost(r)
+	})
 }
 
 func hasKind(file *rule.File, kind string) bool {
@@ -291,7 +302,7 @@ func embeds(r *rule.Rule, from, dep label.Label) bool {
 	return false
 }
 
-func (l *goLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {
+func (l *goLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
 	if r.Kind() == TestKind || r.Kind() == BenchmarkKind {
 		spec.SkipDep = func(dep label.Label) bool { return embeds(r, from, dep) }

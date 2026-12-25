@@ -937,10 +937,7 @@ mod tests {
                 covered.push(platform);
             }
         }
-        assert!(
-            !covered.is_empty(),
-            "no host applies the [coverage] minimums"
-        );
+        assert!(!covered.is_empty(), "no host applies the coverage minimums");
     }
 
     #[test]

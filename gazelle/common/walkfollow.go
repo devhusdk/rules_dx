@@ -41,31 +41,31 @@ func walkFollow(fsys fs.FS, dir string, open []fs.FileInfo, fn func(name string,
 	}
 	for _, e := range entries {
 		name := path.Join(dir, e.Name())
-		info, skip, err := followedDir(fsys, name, e)
-		if err != nil {
-			return err
+		info, skip, followedErr := followedDir(fsys, name, e)
+		if followedErr != nil {
+			return followedErr
 		}
 		if skip {
 			continue
 		}
 		if info == nil {
-			if err := fn(name, false); err != nil {
-				return err
+			if fnErr := fn(name, false); fnErr != nil {
+				return fnErr
 			}
 			continue
 		}
 		if slices.ContainsFunc(open, func(o fs.FileInfo) bool { return os.SameFile(o, info) }) {
 			continue
 		}
-		err = fn(name, true)
-		if errors.Is(err, fs.SkipDir) {
+		followedErr = fn(name, true)
+		if errors.Is(followedErr, fs.SkipDir) {
 			continue
 		}
-		if err != nil {
-			return err
+		if followedErr != nil {
+			return followedErr
 		}
-		if err := walkFollow(fsys, name, append(open, info), fn); err != nil {
-			return err
+		if walkErr := walkFollow(fsys, name, append(open, info), fn); walkErr != nil {
+			return walkErr
 		}
 	}
 	return nil
@@ -167,7 +167,7 @@ func Excluded(c *config.Config, name string) bool {
 	if c == nil {
 		return false
 	}
-	excludes, _ := c.Exts[excludesKey].(excludeConfig)
+	excludes := As[excludeConfig](c.Exts[excludesKey])
 	return matchesSegments(excludes.patterns, name)
 }
 
@@ -232,7 +232,7 @@ func matchSegments(pat, segs []string) bool {
 	if len(segs) == 0 {
 		return false
 	}
-	if ok, _ := path.Match(pat[0], segs[0]); !ok {
+	if ok, err := path.Match(pat[0], segs[0]); err != nil || !ok {
 		return false
 	}
 	return matchSegments(pat[1:], segs[1:])

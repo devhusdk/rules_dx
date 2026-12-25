@@ -187,7 +187,10 @@ pub(crate) fn uncovered_message(label: &str, ecosystem: &str) -> String {
     )
 }
 
-fn resolve_mirrors(policy: &SecurityPolicy, packages: &mut Vec<LockedPackage>) -> Vec<String> {
+pub(crate) fn resolve_mirrors(
+    policy: &SecurityPolicy,
+    packages: &mut Vec<LockedPackage>,
+) -> Vec<String> {
     let mut mirrored = Vec::new();
     for package in packages.iter_mut() {
         if let PackageSource::PrivateRegistry(ref mut url) = package.source

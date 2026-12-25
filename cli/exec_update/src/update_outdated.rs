@@ -12,6 +12,7 @@ use dx_ecosystems::UpdateSet;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_error::{DxError, Location};
+use dx_exec_audit::package_origins;
 use dx_exec_core::common::{
     Env, check_stdout_write, dependency_sets_failed, emit_built, operational, report_dx_error,
 };
@@ -31,8 +32,9 @@ use dx_update::backend;
 use dx_update::discover::LookupError;
 use dx_update::discover::Overridden;
 use dx_update::discover::{
-    Candidate, Fetch, Findings, Registry, bcr, cabal, cargo, composer, containers, cpan, dub,
-    github, go, hex, julia, luarocks, maven, npm, nuget, opam, pub_dev, pypi, ruby, swiftpm,
+    Candidate, Fetch, Findings, Origins, Registry, Scope, bcr, cabal, cargo, composer, containers,
+    cpan, dub, github, go, hex, julia, luarocks, maven, npm, nuget, opam, pub_dev, pypi, ruby,
+    swiftpm,
 };
 use dx_update::edit::UpdateRequest;
 use dx_update::edit::gha;
@@ -129,6 +131,7 @@ struct Ctx<'src> {
     fetch: &'src (dyn Fetch + Sync),
     name: &'src str,
     only: &'src [String],
+    origins: &'src Origins,
     prereleases: bool,
     startup: &'src [String],
     target: &'src dependency_sets::ResolvedTarget,
@@ -136,6 +139,15 @@ struct Ctx<'src> {
 }
 
 struct HttpFetch(Result<dx_http::Client, dx_http::Error>);
+
+impl<'src> Ctx<'src> {
+    const fn scope(&self) -> Scope<'src> {
+        Scope {
+            only: self.only,
+            origins: self.origins,
+        }
+    }
+}
 
 impl HttpFetch {
     fn client(&self) -> Result<&dx_http::Client, DxError> {
@@ -527,16 +539,27 @@ fn collect_target(
         acc.reads.fail(name, "", &DxError::from(&error));
         return acc;
     }
+    let (origins, failure) = match package_origins(workspace, &target.set) {
+        Ok(found) => (found, None),
+        Err(error) => (Origins::Unreadable, Some(DxError::from(&error))),
+    };
     let cx = Ctx {
         fetch,
         name,
         only,
+        origins: &origins,
         prereleases,
         startup,
         target,
         workspace,
     };
     collect_set(&mut acc, &cx);
+    if let Some(error) = failure
+        && acc.found.errors.is_empty()
+        && acc.reads.errors.is_empty()
+    {
+        acc.reads.fail(name, "", &error);
+    }
     acc
 }
 
@@ -567,7 +590,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
             acc.found.merge(cargo::outdated(
                 name,
                 &texts,
-                only,
+                cx.scope(),
                 prereleases,
                 cargo::DEFAULT_BASE,
                 cargo::API_BASE,
@@ -592,7 +615,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
             acc.found.merge(nuget::outdated(
                 name,
                 &texts,
-                only,
+                cx.scope(),
                 prereleases,
                 nuget::DEFAULT_BASE,
                 fetch,
@@ -610,7 +633,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
             acc.found.merge(ruby::outdated(
                 name,
                 &gemfiles,
-                only,
+                cx.scope(),
                 prereleases,
                 ruby::DEFAULT_BASE,
                 fetch,
@@ -640,7 +663,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
             acc.found.merge(npm::outdated(
                 name,
                 &texts,
-                only,
+                cx.scope(),
                 prereleases,
                 npm::DEFAULT_BASE,
                 fetch,
@@ -652,7 +675,7 @@ fn collect_set(acc: &mut Acc, cx: &Ctx<'_>) {
             acc.found.merge(pypi::outdated(
                 name,
                 &texts,
-                only,
+                cx.scope(),
                 prereleases,
                 pypi::DEFAULT_BASE,
                 fetch,
@@ -681,7 +704,6 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
     let Ctx {
         workspace,
         target,
-        only,
         name,
         prereleases,
         fetch,
@@ -710,7 +732,7 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
                         name,
                         &text,
                         &resolved,
-                        only,
+                        cx.scope(),
                         prereleases,
                         maven::DEFAULT_BASE,
                         fetch,
@@ -723,7 +745,7 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
                             name,
                             &module,
                             &resolved,
-                            only,
+                            cx.scope(),
                             prereleases,
                             maven::DEFAULT_BASE,
                             fetch,
@@ -741,7 +763,6 @@ fn collect_composer(acc: &mut Acc, cx: &Ctx<'_>) {
     let Ctx {
         workspace,
         target,
-        only,
         name,
         prereleases,
         fetch,
@@ -775,7 +796,7 @@ fn collect_composer(acc: &mut Acc, cx: &Ctx<'_>) {
             &mut acc.reads,
             dx_lockfiles::composer::packages,
         ),
-        only,
+        cx.scope(),
         prereleases,
         composer::DEFAULT_BASE,
         fetch,
@@ -917,7 +938,6 @@ fn collect_julia(acc: &mut Acc, cx: &Ctx<'_>) {
     let Ctx {
         workspace,
         target,
-        only,
         name,
         prereleases,
         fetch,
@@ -949,7 +969,7 @@ fn collect_julia(acc: &mut Acc, cx: &Ctx<'_>) {
             &mut acc.reads,
             dx_lockfiles::julia::packages,
         ),
-        only,
+        cx.scope(),
         prereleases,
         julia::DEFAULT_BASE,
         fetch,
@@ -1032,7 +1052,6 @@ fn collect_pub_dev(acc: &mut Acc, cx: &Ctx<'_>) {
     let Ctx {
         workspace,
         target,
-        only,
         name,
         prereleases,
         fetch,
@@ -1049,7 +1068,7 @@ fn collect_pub_dev(acc: &mut Acc, cx: &Ctx<'_>) {
     acc.found.merge(pub_dev::outdated(
         name,
         &locks,
-        only,
+        cx.scope(),
         prereleases,
         pub_dev::DEFAULT_BASE,
         fetch,
@@ -1060,7 +1079,6 @@ fn collect_hex(acc: &mut Acc, cx: &Ctx<'_>) {
     let Ctx {
         workspace,
         target,
-        only,
         name,
         prereleases,
         fetch,
@@ -1072,7 +1090,7 @@ fn collect_hex(acc: &mut Acc, cx: &Ctx<'_>) {
     acc.found.merge(hex::outdated(
         name,
         &pins,
-        only,
+        cx.scope(),
         prereleases,
         hex::DEFAULT_BASE,
         fetch,
@@ -1736,13 +1754,19 @@ pub(crate) mod tests {
                     &path,
                     "{\"dependencies\": {\"left-pad\": \"1.0.0\"}}",
                 );
+                let lock = format!("{set}/{}", Ecosystem::Npm.lockfile());
+                dx_test_scratch::write_file(
+                    dir.path(),
+                    &lock,
+                    "lockfileVersion: '9.0'\n\npackages:\n\n  left-pad@1.0.0:\n    resolution: {integrity: sha512-x}\n",
+                );
                 dependency_sets::ResolvedTarget {
                     set: dependency_sets::ResolvedSet {
                         name: set.into(),
                         ecosystem: Ecosystem::Npm,
                         dir: set.into(),
                         manifests: vec![path],
-                        locks: Vec::new(),
+                        locks: vec![lock],
                         repository: None,
                         unread: None,
                     },
@@ -1767,6 +1791,213 @@ pub(crate) mod tests {
             .map(|error| error.set.as_str())
             .collect();
         assert_eq!(sets, ["web", "api"]);
+    }
+
+    fn private_locks() -> Vec<(Ecosystem, Vec<(&'static str, &'static str)>)> {
+        vec![
+            (
+                Ecosystem::Cargo,
+                vec![
+                    (
+                        "Cargo.toml",
+                        "[dependencies]\nopen = \"1\"\nhidden = \"1\"\n",
+                    ),
+                    (
+                        "Cargo.lock",
+                        "[[package]]\nname = \"open\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n[[package]]\nname = \"hidden\"\nversion = \"1.0.0\"\nsource = \"sparse+https://own.example.com/index/\"\n",
+                    ),
+                ],
+            ),
+            (
+                Ecosystem::Composer,
+                vec![
+                    (
+                        "composer.json",
+                        r#"{"require": {"o/open": "^1", "o/hidden": "^1"}}"#,
+                    ),
+                    (
+                        "composer.lock",
+                        r#"{"packages": [{"name": "o/open", "version": "1.0.0", "notification-url": "https://packagist.org/downloads/"}, {"name": "o/hidden", "version": "1.0.0", "notification-url": "https://own.example.com/downloads/"}]}"#,
+                    ),
+                ],
+            ),
+            (
+                Ecosystem::Hex,
+                vec![
+                    ("mix.exs", ""),
+                    (
+                        "hex.lock.json",
+                        r#"{"packages": [{"name": "open", "version": "1.0.0", "archives": [{"urls": ["https://repo.hex.pm/tarballs/open-1.0.0.tar"]}]}, {"name": "hidden", "version": "1.0.0", "archives": [{"urls": ["https://own.example.com/tarballs/hidden-1.0.0.tar"]}]}]}"#,
+                    ),
+                ],
+            ),
+            (
+                Ecosystem::Julia,
+                vec![
+                    ("Project.toml", "[deps]\nopen = \"u1\"\nhidden = \"u2\"\n"),
+                    (
+                        "Manifest.toml",
+                        "manifest_format = \"2.1\"\n[[deps.open]]\ngit-tree-sha1 = \"a\"\nregistries = \"General\"\nuuid = \"u1\"\nversion = \"1.0.0\"\n[[deps.hidden]]\ngit-tree-sha1 = \"b\"\nregistries = \"Own\"\nuuid = \"u2\"\nversion = \"1.0.0\"\n[registries.General]\nurl = \"https://github.com/JuliaRegistries/General.git\"\n[registries.Own]\nurl = \"https://own.example.com/registry.git\"\n",
+                    ),
+                ],
+            ),
+            (
+                Ecosystem::Maven,
+                vec![
+                    (
+                        "libs.toml",
+                        "[libraries]\na = \"g:open:1.0\"\nb = \"g:hidden:1.0\"\n",
+                    ),
+                    (
+                        "maven_install.json",
+                        r#"{"artifacts": {"g:open": {"version": "1.0"}, "g:hidden": {"version": "1.0"}}, "repositories": {"https://repo1.maven.org/maven2/": ["g:open"], "https://own.example.com/maven/": ["g:open", "g:hidden"]}}"#,
+                    ),
+                ],
+            ),
+            (
+                Ecosystem::Npm,
+                vec![
+                    (
+                        "package.json",
+                        r#"{"dependencies": {"open": "1.0.0", "@own/hidden": "1.0.0"}}"#,
+                    ),
+                    (".npmrc", "@own:registry=https://own.example.com/npm/\n"),
+                    (
+                        "pnpm-lock.yaml",
+                        "lockfileVersion: '9.0'\n\npackages:\n\n  '@own/hidden@1.0.0':\n    resolution: {integrity: sha512-x}\n\n  open@1.0.0:\n    resolution: {integrity: sha512-y}\n",
+                    ),
+                ],
+            ),
+            (
+                Ecosystem::Nuget,
+                vec![
+                    (
+                        "paket.dependencies",
+                        "source https://api.nuget.org/v3/index.json\nnuget Open 1.0.0\nnuget Hidden 1.0.0\n",
+                    ),
+                    (
+                        "paket.lock",
+                        "NUGET\n  remote: https://api.nuget.org/v3/index.json\n    open (1.0.0)\n  remote: https://own.example.com/v3/index.json\n    hidden (1.0.0)\n",
+                    ),
+                ],
+            ),
+            (
+                Ecosystem::Pub,
+                vec![
+                    ("pubspec.yaml", ""),
+                    (
+                        "pubspec.lock",
+                        "packages:\n  open:\n    dependency: \"direct main\"\n    description:\n      name: open\n      url: \"https://pub.dev\"\n    source: hosted\n    version: \"1.0.0\"\n  hidden:\n    dependency: \"direct main\"\n    description:\n      name: hidden\n      url: \"https://own.example.com\"\n    source: hosted\n    version: \"1.0.0\"\n",
+                    ),
+                ],
+            ),
+            (
+                Ecosystem::Ruby,
+                vec![
+                    (
+                        "Gemfile",
+                        "gem \"open\", \"1.0.0\"\ngem \"hidden\", \"1.0.0\"\n",
+                    ),
+                    (
+                        "Gemfile.lock",
+                        "GEM\n  remote: https://rubygems.org/\n  specs:\n    open (1.0.0)\n\nGEM\n  remote: https://own.example.com/\n  remote: https://rubygems.org/\n  specs:\n    hidden (1.0.0)\n",
+                    ),
+                ],
+            ),
+            (
+                Ecosystem::Uv,
+                vec![
+                    (
+                        "pyproject.toml",
+                        "[project]\nname = \"p\"\ndependencies = [\"open==1.0.0\", \"hidden==1.0.0\"]\n",
+                    ),
+                    (
+                        "uv.lock",
+                        "version = 1\n[[package]]\nname = \"open\"\nversion = \"1.0.0\"\nsource = { registry = \"https://pypi.org/simple\" }\n[[package]]\nname = \"hidden\"\nversion = \"1.0.0\"\nsource = { registry = \"https://own.example.com/simple\" }\n",
+                    ),
+                ],
+            ),
+        ]
+    }
+
+    fn looked_up(
+        root: &Path,
+        ecosystem: Ecosystem,
+        files: &[(&str, &str)],
+    ) -> (Vec<String>, Findings) {
+        for &(path, text) in files {
+            dx_test_scratch::write_file(root, path, text);
+        }
+        let named = |index: Option<&(&str, &str)>| vec![index.expect("file").0.to_owned()];
+        let target = dependency_sets::ResolvedTarget {
+            set: dependency_sets::ResolvedSet {
+                name: "deps".into(),
+                ecosystem,
+                dir: ".".into(),
+                manifests: named(files.first()),
+                locks: named(files.last()),
+                repository: None,
+                unread: None,
+            },
+            request: Selection::Full,
+        };
+        let urls = Mutex::new(Vec::new());
+        let fetch = |url: &str| -> Result<String, DxError> {
+            urls.lock().expect("urls").push(url.to_ascii_lowercase());
+            Err(DxError::failure("HTTP 404"))
+        };
+        let found = collect(root, &[], &[target], &Builtins::default(), false, &fetch).found;
+        (urls.into_inner().expect("urls"), found)
+    }
+
+    #[test]
+    fn a_private_package_name_is_never_sent_to_the_public_registry() {
+        for (ecosystem, files) in private_locks() {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            let (urls, found) = looked_up(dir.path(), ecosystem, &files);
+            assert_eq!(urls.len(), 1, "{ecosystem:?}: {urls:?}");
+            assert!(urls[0].contains("open"), "{ecosystem:?}: {urls:?}");
+            assert_eq!(found.errors.len(), 1, "{ecosystem:?}: {:?}", found.errors);
+            let mut out = Vec::new();
+            emit_unknown(&mut out, &found.unknown, false).expect("text");
+            let text = String::from_utf8(out).expect("UTF-8");
+            assert!(
+                text.to_ascii_lowercase().contains("hidden: unknown (dx does not look up packages from the private registry https://own.example.com)"),
+                "{ecosystem:?}: {text}"
+            );
+            assert_eq!(text.lines().count(), 1, "{ecosystem:?}: {text}");
+        }
+    }
+
+    #[test]
+    fn a_package_of_a_registry_mirror_is_looked_up() {
+        for (ecosystem, files) in private_locks() {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            dx_test_scratch::write_file(
+                dir.path(),
+                "security.toml",
+                "registry_mirrors = [\"https://own.example.com\"]\n",
+            );
+            let (urls, found) = looked_up(dir.path(), ecosystem, &files);
+            assert_eq!(urls.len(), 2, "{ecosystem:?}: {urls:?}");
+            assert_eq!(found.unknown, [], "{ecosystem:?}");
+        }
+    }
+
+    #[test]
+    fn a_package_of_an_unknown_registry_is_not_looked_up() {
+        let manifest = ("Cargo.toml", "[dependencies]\nhidden = \"1\"\n");
+        for (lock, errors, unknown) in [
+            ("[[package]]\nname = \"p\"\nversion = \"0.1.0\"\n", 0, 1),
+            ("[[package\n", 1, 0),
+        ] {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-");
+            let files = [manifest, ("Cargo.lock", lock)];
+            let (urls, found) = looked_up(dir.path(), Ecosystem::Cargo, &files);
+            assert_eq!(urls, Vec::<String>::new());
+            assert_eq!(found.errors.len(), errors, "{:?}", found.errors);
+            assert_eq!(found.unknown.len(), unknown, "{:?}", found.unknown);
+        }
     }
 
     #[test]

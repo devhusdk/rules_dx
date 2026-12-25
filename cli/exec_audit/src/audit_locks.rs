@@ -187,7 +187,7 @@ fn npm_registries(workspace: &Path, lock: &str) -> Result<Vec<NpmRegistry>, Audi
     Ok(found)
 }
 
-fn parse_one_lock(
+pub(crate) fn parse_one_lock(
     workspace: &Path,
     ecosystem: Ecosystem,
     rel: &str,

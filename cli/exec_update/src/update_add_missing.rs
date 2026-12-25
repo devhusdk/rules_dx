@@ -3,6 +3,7 @@ use alloc::collections::BTreeMap;
 use core::slice;
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedTarget, Selection};
 use dx_error::DxError;
+use dx_exec_audit::package_origins;
 use dx_plan::resolve::QueryRunner;
 use dx_update::discover::{Fetch, cargo, npm, pypi, ruby};
 use dx_update::edit::{AddError, AddRequest, ConfiguredKind, UpdateRequest};
@@ -133,6 +134,10 @@ fn plan(
         Err(_) if named => return Ok(None),
         Err(error) => return Err(DxError::failure(error.to_string())),
         Ok(_) => {}
+    }
+    let origins = package_origins(workspace, set).map_err(|error| DxError::from(&error))?;
+    if let Some(reason) = origins.withheld(&item.name) {
+        return Err(DxError::failure(reason));
     }
     let version = latest(set.ecosystem, &item.name, fetch)?;
     let inserted = request_for(&version)?
@@ -308,7 +313,7 @@ mod tests {
         write_file(
             root,
             &format!("rs/{cargo_lock}"),
-            "[[package]]\nname = \"regex\"\nversion = \"1.5.0\"\nsource = \"registry+https://x\"\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://x\"\n",
+            "[[package]]\nname = \"regex\"\nversion = \"1.5.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
         );
         write_file(
             root,
@@ -366,6 +371,39 @@ mod tests {
                 .expect("again")
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_missing_package_from_a_private_registry_is_not_looked_up() {
+        let dir = dx_test_scratch::tempdir("dx-exec-update-");
+        let root = dir.path();
+        let manifest = Ecosystem::Cargo.manifest_name();
+        let lock = Ecosystem::Cargo.lockfiles()[0].as_str();
+        write_file(
+            root,
+            manifest,
+            "[package]\nname = \"x\"\n\n[dependencies]\n",
+        );
+        write_file(root, "src/lib.rs", "use own_crate::Thing;\n");
+        write_file(
+            root,
+            lock,
+            "[[package]]\nname = \"own-crate\"\nversion = \"1.5.0\"\nsource = \"sparse+https://own.example.com/index/\"\n",
+        );
+        let mut resolved = [target("crates", Ecosystem::Cargo, manifest, lock)];
+        let fetch = |url: &str| -> Result<String, DxError> { panic!("looked up {url}") };
+        let missing = add_missing(root, &resolved, &fetch, &NoBazel, &[]);
+        resolved[0].request = Selection::Packages(vec!["own_crate".to_owned()]);
+        let named = add_named(root, &resolved, &fetch);
+        for result in [missing, named] {
+            let error = result.expect_err("private");
+            assert!(
+                error
+                    .message()
+                    .contains("the private registry https://own.example.com"),
+                "{error}"
+            );
+        }
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use dx_error::DxError;
 
-use super::{Candidate, Fetch, Findings, LookupError, Overridden, wanted};
+use super::{Candidate, Fetch, Findings, LookupError, Overridden, Scope, wanted};
 use alloc::collections::BTreeMap;
 use dx_module_bazel::ModuleFile;
 use mvn_version::ComparableVersion;
@@ -15,7 +15,7 @@ pub fn outdated(
     set: &str,
     module: &ModuleFile,
     resolved: &BTreeMap<String, String>,
-    only: &[String],
+    scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
@@ -26,7 +26,7 @@ pub fn outdated(
                 .iter()
                 .map(|artifact| artifact.value.as_str())
                 .collect();
-            outdated_coordinates(set, &coordinates, resolved, only, prereleases, base, fetch)
+            outdated_coordinates(set, &coordinates, resolved, scope, prereleases, base, fetch)
         }
         Err(error) => lookup_failed(set, "maven.install", error.to_string()),
     }
@@ -37,7 +37,7 @@ pub fn outdated_catalog(
     set: &str,
     catalog: &str,
     resolved: &BTreeMap<String, String>,
-    only: &[String],
+    scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
@@ -45,7 +45,7 @@ pub fn outdated_catalog(
     match catalog_coordinates(catalog) {
         Ok(coordinates) => {
             let borrowed: Vec<&str> = coordinates.iter().map(String::as_str).collect();
-            outdated_coordinates(set, &borrowed, resolved, only, prereleases, base, fetch)
+            outdated_coordinates(set, &borrowed, resolved, scope, prereleases, base, fetch)
         }
         Err(error) => lookup_failed(set, "libraries", error.to_string()),
     }
@@ -100,7 +100,7 @@ fn outdated_coordinates(
     set: &str,
     coordinates: &[&str],
     resolved: &BTreeMap<String, String>,
-    only: &[String],
+    scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
@@ -117,7 +117,7 @@ fn outdated_coordinates(
             continue;
         };
         let package = format!("{group}:{artifact_id}");
-        if !wanted(only, &package) {
+        if !wanted(scope.only, &package) {
             continue;
         }
         let current = resolved.get(&package).map_or(requested, String::as_str);
@@ -128,6 +128,9 @@ fn outdated_coordinates(
                 resolved: current.to_owned(),
                 set: set.to_owned(),
             });
+        }
+        if !scope.may_look_up(set, &package, &mut found) {
+            continue;
         }
         let url = format!(
             "{base}/{}/{}/maven-metadata.xml",
@@ -239,7 +242,7 @@ mod tests {
             "maven",
             &module,
             &BTreeMap::new(),
-            only,
+            Scope::public(only),
             false,
             DEFAULT_BASE,
             &repo,
@@ -254,7 +257,7 @@ mod tests {
             "maven",
             &module,
             &BTreeMap::new(),
-            &only,
+            Scope::public(&only),
             true,
             DEFAULT_BASE,
             &repo,
@@ -336,7 +339,7 @@ mod tests {
             "maven",
             &module,
             &BTreeMap::new(),
-            &["org.apache.commons:commons-lang3".to_owned()],
+            Scope::public(&["org.apache.commons:commons-lang3".to_owned()]),
             false,
             "https://m",
             &|url: &str| {
@@ -357,7 +360,7 @@ mod tests {
             "dx_dokka",
             catalog,
             &BTreeMap::new(),
-            &[],
+            Scope::public(&[]),
             false,
             DEFAULT_BASE,
             &repo,
@@ -383,7 +386,7 @@ mod tests {
             "dx_dokka",
             "[libraries\n",
             &BTreeMap::new(),
-            &[],
+            Scope::public(&[]),
             false,
             DEFAULT_BASE,
             &repo,
@@ -427,7 +430,7 @@ mod tests {
             "maven",
             &module,
             &resolved,
-            &["junit:junit".to_owned(), "g:a".to_owned()],
+            Scope::public(&["junit:junit".to_owned(), "g:a".to_owned()]),
             false,
             DEFAULT_BASE,
             &repo,

@@ -14,7 +14,7 @@ use crate::update_pr::tests::fixtures::fixture_at;
 use crate::update_pr::tests::fixtures::manifest_of;
 use crate::update_pr::tests::fixtures::publish_main;
 use alloc::collections::BTreeMap;
-use dx_adopt::dependency_sets::Ecosystem;
+use dx_adopt::dependency_sets::{self, Ecosystem};
 use dx_adopt::lock_hubs;
 use dx_audit::advisory;
 use dx_error::DxError;
@@ -34,6 +34,8 @@ use dx_update::pr::Item;
 use dx_update::pr::plan;
 use std::fs;
 
+const SERDE_LOCK: &str = "[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n";
+
 fn run_crates_with_open_pr(index: Option<&str>, json: bool) -> (i32, String, String, Fixture) {
     let harness = TestEnv::new("update-pr-run");
     let root = &harness.workspace;
@@ -51,7 +53,7 @@ fn run_crates_with_open_pr(index: Option<&str>, json: bool) -> (i32, String, Str
         "[dependencies]\nserde = \"1\"\n",
     )
     .expect("manifest");
-    fs::write(root.join(Ecosystem::Cargo.lockfile()), "a\n").expect("lock");
+    fs::write(root.join(Ecosystem::Cargo.lockfile()), SERDE_LOCK).expect("lock");
     let registry = harness.temp.join("registry");
     let dir = registry.join("index.crates.io/se/rd");
     fs::create_dir_all(&dir).expect("mkdir");
@@ -344,7 +346,7 @@ fn an_advisory_file_dx_cannot_use_exits_by_cause() {
         let harness = TestEnv::new("update-pr-advisory-file");
         harness.cargo_set(
             &Content::Bytes(b"[dependencies]\nserde = \"=1.0.0\"\n"),
-            "version = 4\n",
+            SERDE_LOCK,
         );
         dx_test_scratch::write_file(&harness.workspace, ".gitignore", ".cache/\n");
         dx_test_scratch::write_file(
@@ -492,7 +494,7 @@ fn run_groups_go_sets() {
 #[test]
 fn run_plans_ruby_sets() {
     let gemfile = manifest_of(Ecosystem::Ruby);
-    let gemfile_lock = Ecosystem::Ruby.lockfile();
+    let gemfile_lock = dependency_sets::gemfile_lock().expect("gemfile lock");
     let hub_lock = lock_hubs::lock_of("ruby").expect("ruby lock");
     let module = format!(
         "ruby = use_extension(\"@rules_dx//ruby:extensions.bzl\", \"ruby\")\nruby.lock(name = \"gems\", lock = \"//:{hub_lock}\")\n"
@@ -501,7 +503,10 @@ fn run_plans_ruby_sets() {
         &[
             ("MODULE.bazel", module.as_str()),
             (gemfile, "gem 'rake', '1.0'\n"),
-            (gemfile_lock, "a\n"),
+            (
+                gemfile_lock,
+                "GEM\n  remote: https://rubygems.org/\n  specs:\n    rake (1.0)\n",
+            ),
         ],
         &[(
             "rubygems.org/api/v1/versions/rake.json",

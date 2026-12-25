@@ -1,6 +1,6 @@
 use dx_error::DxError;
 
-use super::{Fetch, Findings, Latest, compare_declared, release_cmp, strip_build};
+use super::{Fetch, Findings, Latest, Scope, compare_declared, release_cmp, strip_build};
 use core::cmp::Ordering;
 use dx_lockfiles::pubspec_lock::{Package, Source};
 use serde_json::Value;
@@ -11,13 +11,13 @@ pub const DEFAULT_BASE: &str = "https://pub.dev";
 pub fn outdated(
     set: &str,
     locks: &[Vec<Package>],
-    only: &[String],
+    scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
 ) -> Findings {
     let declared = locks.iter().flat_map(|packages| direct_hosted(packages));
-    compare_declared(set, declared, only, release_cmp, |name| {
+    compare_declared(set, declared, scope, release_cmp, |name| {
         let url = format!("{base}/api/packages/{name}");
         let (latest, published) = fetch
             .get(&url)
@@ -149,7 +149,14 @@ sdks:
 
     #[test]
     fn lists_outdated_and_skips_current_and_non_hosted() {
-        let found = outdated("dart", &locks(), &[], false, DEFAULT_BASE, &api);
+        let found = outdated(
+            "dart",
+            &locks(),
+            Scope::public(&[]),
+            false,
+            DEFAULT_BASE,
+            &api,
+        );
         let listed: Vec<_> = found
             .candidates
             .iter()
@@ -168,10 +175,25 @@ sdks:
         let only = ["pre_pkg".to_owned()];
         let locked = locks();
         assert_eq!(
-            outdated("dart", &locked, &only, false, DEFAULT_BASE, &api).candidates,
+            outdated(
+                "dart",
+                &locked,
+                Scope::public(&only),
+                false,
+                DEFAULT_BASE,
+                &api
+            )
+            .candidates,
             Vec::<Candidate>::new()
         );
-        let found = outdated("dart", &locked, &only, true, DEFAULT_BASE, &api);
+        let found = outdated(
+            "dart",
+            &locked,
+            Scope::public(&only),
+            true,
+            DEFAULT_BASE,
+            &api,
+        );
         assert_eq!(found.candidates[0].latest, "2.0.0-beta.1");
         assert!(found.candidates[0].prerelease);
     }

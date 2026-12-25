@@ -21,6 +21,7 @@ pub mod swiftpm;
 
 use alloc::collections::BTreeMap;
 use core::cmp::Ordering;
+use dx_ecosystems::pep503_name;
 use dx_error::{DxError, ErrorKind, Location};
 use dx_semver::Version;
 
@@ -222,6 +223,89 @@ pub fn github_repo(url: &str) -> Option<String> {
     Some(format!("{owner}/{repo_name}"))
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Origin {
+    Public,
+    Withheld(String),
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum Origins {
+    Locked(BTreeMap<String, Origin>),
+    #[default]
+    Public,
+    Unreadable,
+}
+
+impl Origins {
+    #[inline]
+    pub fn locked(found: impl IntoIterator<Item = (String, Origin)>) -> Self {
+        Self::Locked(
+            found
+                .into_iter()
+                .map(|(name, origin)| (name.to_ascii_lowercase(), origin))
+                .collect(),
+        )
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn withheld(&self, package: &str) -> Option<&str> {
+        let Self::Locked(ref locked) = *self else {
+            return None;
+        };
+        let found = locked.get(&package.to_ascii_lowercase()).or_else(|| {
+            let folded = pep503_name(package);
+            locked
+                .iter()
+                .find(|&(name, _)| pep503_name(name) == folded)
+                .map(|(_, origin)| origin)
+        })?;
+        match *found {
+            Origin::Public => None,
+            Origin::Withheld(ref reason) => Some(reason),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Scope<'src> {
+    pub only: &'src [String],
+    pub origins: &'src Origins,
+}
+
+impl<'src> Scope<'src> {
+    #[must_use]
+    #[inline]
+    pub const fn public(only: &'src [String]) -> Self {
+        Self {
+            only,
+            origins: &Origins::Public,
+        }
+    }
+
+    pub(crate) fn may_look_up(self, set: &str, package: &str, found: &mut Findings) -> bool {
+        let reason = match *self.origins {
+            Origins::Public => return true,
+            Origins::Unreadable => return false,
+            Origins::Locked(ref locked) => match locked.get(&package.to_ascii_lowercase()) {
+                Some(&Origin::Public) => return true,
+                Some(Origin::Withheld(withheld)) => withheld.clone(),
+                None => {
+                    "the lock file does not list it, so dx does not know its registry".to_owned()
+                }
+            },
+        };
+        found.unknown.push(LookupError {
+            location: None,
+            package: package.to_owned(),
+            reason,
+            set: set.to_owned(),
+        });
+        false
+    }
+}
+
 #[must_use]
 #[inline]
 pub fn wanted(only: &[String], package: &str) -> bool {
@@ -231,14 +315,14 @@ pub fn wanted(only: &[String], package: &str) -> bool {
 pub(crate) fn compare_declared(
     set: &str,
     declared: impl IntoIterator<Item = (String, String)>,
-    only: &[String],
+    scope: Scope<'_>,
     newer: fn(&str, &str) -> Ordering,
     lookup: impl FnMut(&str) -> Result<Option<Latest>, DxError>,
 ) -> Findings {
     list_outdated(
         set,
         declared,
-        only,
+        scope,
         |latest, current| Ok(newer(latest, current) == Ordering::Greater),
         lookup,
     )
@@ -247,7 +331,7 @@ pub(crate) fn compare_declared(
 pub(crate) fn list_outdated<V: ToString>(
     set: &str,
     declared: impl IntoIterator<Item = (String, String)>,
-    only: &[String],
+    scope: Scope<'_>,
     outdated: impl Fn(&V, &str) -> Result<bool, DxError>,
     mut lookup: impl FnMut(&str) -> Result<Option<Latest<V>>, DxError>,
 ) -> Findings {
@@ -260,7 +344,7 @@ pub(crate) fn list_outdated<V: ToString>(
         }
     }
     for (package, versions) in packages {
-        if !wanted(only, &package) {
+        if !wanted(scope.only, &package) || !scope.may_look_up(set, &package, &mut found) {
             continue;
         }
         let error = |reason: &DxError| LookupError {
@@ -359,7 +443,7 @@ fn suffix_runs(suffix: &str) -> Vec<SuffixRun> {
 #[cfg(test)]
 mod tests {
     use super::Findings;
-    use super::{Latest, Registry, compare_declared, github_repo, release_cmp, semver_cmp};
+    use super::{Latest, Registry, Scope, compare_declared, github_repo, release_cmp, semver_cmp};
     use core::cmp::Ordering;
     use dx_error::DxError;
 
@@ -463,7 +547,9 @@ mod tests {
     #[test]
     fn compare_declared_reports_each_older_version_once() {
         let declared = pairs(&[("a", "1.0"), ("a", "1.0"), ("a", "2.0"), ("a", "3.0")]);
-        let found = compare_declared("s", declared, &[], release_cmp, |_| Ok(Some(latest("2.0"))));
+        let found = compare_declared("s", declared, Scope::public(&[]), release_cmp, |_| {
+            Ok(Some(latest("2.0")))
+        });
         let currents: Vec<_> = found
             .candidates
             .iter()
@@ -478,10 +564,16 @@ mod tests {
     fn compare_declared_skips_unwanted_packages() {
         let declared = pairs(&[("a", "1.0"), ("b", "1.0")]);
         let mut looked = Vec::new();
-        let found = compare_declared("s", declared, &["b".to_owned()], release_cmp, |name| {
-            looked.push(name.to_owned());
-            Ok(Some(latest("2.0")))
-        });
+        let found = compare_declared(
+            "s",
+            declared,
+            Scope::public(&["b".to_owned()]),
+            release_cmp,
+            |name| {
+                looked.push(name.to_owned());
+                Ok(Some(latest("2.0")))
+            },
+        );
         assert_eq!(looked, ["b"]);
         assert_eq!(found.candidates.len(), 1);
     }
@@ -489,7 +581,7 @@ mod tests {
     #[test]
     fn compare_declared_records_failed_lookups_and_continues() {
         let declared = pairs(&[("a", "1.0"), ("b", "1.0")]);
-        let found = compare_declared("s", declared, &[], release_cmp, |name| {
+        let found = compare_declared("s", declared, Scope::public(&[]), release_cmp, |name| {
             if name == "a" {
                 Err(DxError::failure("boom"))
             } else {
@@ -505,7 +597,7 @@ mod tests {
     #[test]
     fn compare_declared_skips_packages_the_lookup_declines() {
         let declared = pairs(&[("a", "1.0")]);
-        let found = compare_declared("s", declared, &[], release_cmp, |_| Ok(None));
+        let found = compare_declared("s", declared, Scope::public(&[]), release_cmp, |_| Ok(None));
         assert_eq!(found, Findings::default());
     }
 }

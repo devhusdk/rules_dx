@@ -1,4 +1,4 @@
-use super::{Fetch, Findings, Latest, github_repo, list_outdated};
+use super::{Fetch, Findings, Latest, Scope, github_repo, list_outdated};
 use alloc::collections::BTreeMap;
 use alloc::fmt;
 use dx_error::DxError;
@@ -24,7 +24,7 @@ pub fn outdated(
     set: &str,
     manifests: &[Vec<Requirement>],
     locks: &[Vec<Package>],
-    only: &[String],
+    scope: Scope<'_>,
     prereleases: bool,
     base: &str,
     fetch: &dyn Fetch,
@@ -44,7 +44,7 @@ pub fn outdated(
     list_outdated(
         set,
         declared,
-        only,
+        scope,
         |latest: &Release, current| Ok(latest.order > installed_order(current)?),
         |name| {
             let body = fetch.get(&format!("{base}/p2/{name}.json"))?;
@@ -129,7 +129,7 @@ mod tests {
             "php",
             &[requirements(JSON).expect("manifest")],
             &[packages(LOCK).expect("lock")],
-            only,
+            Scope::public(only),
             prereleases,
             DEFAULT_BASE,
             &api,
@@ -197,7 +197,7 @@ mod tests {
             "php",
             &[requirements(r#"{"require":{"acme/shop":"^1.0"}}"#).expect("manifest")],
             &[packages(&lock.to_string()).expect("lock")],
-            &[],
+            Scope::public(&[]),
             prereleases,
             DEFAULT_BASE,
             &|_: &str| Ok(body.clone()),

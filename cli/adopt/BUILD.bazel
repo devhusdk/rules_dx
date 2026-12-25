@@ -304,11 +304,6 @@ rust_test(
     ],
 )
 
-exports_files([
-    "src/lib.rs",
-    "src/version.rs",
-])
-
 exports_files(
     ["templates/dx-update.yml"],
     visibility = VIS_CLI + [
@@ -322,11 +317,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

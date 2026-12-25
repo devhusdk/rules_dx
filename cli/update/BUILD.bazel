@@ -10,10 +10,6 @@ package(default_visibility = VIS_CLI + ["//deploy/private:__pkg__"])
 
 UV_RUSTC_ENV = {"DX_UV_VERSION": UV_VERSION}
 
-exports_files([
-    "src/lib.rs",
-])
-
 rust_library(
     name = "dx_update",
     srcs = [
@@ -234,11 +230,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

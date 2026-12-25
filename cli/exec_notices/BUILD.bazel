@@ -56,22 +56,12 @@ rust_test(
     ],
 )
 
-filegroup(
-    name = "rust_srcs",
-    srcs = glob(["src/**/*.rs"]),
-)
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
     visibility = ["//tools/ci:__pkg__"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

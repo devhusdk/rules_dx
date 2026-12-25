@@ -18,11 +18,6 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-exports_files([
-    "src/identity.rs",
-    "src/lib.rs",
-])
-
 rust_library(
     name = "dx_module_bazel",
     srcs = [
@@ -84,11 +79,6 @@ rust_test(
         "//cli/error:dx_error",
         "//cli/test_scratch:dx_test_scratch",
     ],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

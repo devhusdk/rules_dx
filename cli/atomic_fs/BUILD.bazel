@@ -23,14 +23,6 @@ package(default_visibility = VIS_CLI_DEPLOY_ENV_GENERATION_QUALITY + VIS_LOCK_TO
     "//tools/testing/nested:__pkg__",
 ])
 
-exports_files([
-    "src/commit.rs",
-    "src/json.rs",
-    "src/lease.rs",
-    "src/lib.rs",
-    "src/path_io.rs",
-])
-
 rust_library(
     name = "dx_atomic_fs",
     srcs = [
@@ -82,11 +74,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

@@ -20,10 +20,6 @@ rust_test(
     deps = [],
 )
 
-exports_files([
-    "src/lib.rs",
-])
-
 genquery(
     name = "sync_roots_rust",
     expression = "kind('rust_', deps(//dx:env) + deps(//dx:codegen))",
@@ -74,11 +70,6 @@ real_source_target(
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
     visibility = VIS_CLI + ["//tools/ci:__pkg__"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

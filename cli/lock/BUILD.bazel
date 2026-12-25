@@ -8,10 +8,6 @@ load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_LOCK_TOOLS")
 
 package(default_visibility = VIS_CLI + VIS_LOCK_TOOLS)
 
-exports_files([
-    "src/lib.rs",
-])
-
 rust_library(
     name = "dx_conflict",
     srcs = ["src/conflict.rs"],
@@ -138,11 +134,6 @@ real_source_target(
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

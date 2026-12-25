@@ -710,11 +710,6 @@ rust_test(
 exports_files(
     [
         "BUILD.bazel",
-        "Cargo.toml",
-        "src/bin_man.rs",
-        "src/after_first_line.rs",
-        "src/lib.rs",
-        "src/main.rs",
     ],
     visibility = ["//visibility:public"],
 )

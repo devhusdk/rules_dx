@@ -71,7 +71,7 @@ def dotnet_with_defaults(kwargs):
     return dx_setdefaults(rest, {"target_frameworks": ["net10.0"], "treat_warnings_as_errors": warnings_as_errors})
 
 def dotnet_test_with_defaults(kwargs):
-    """Returns dotnet_with_defaults(kwargs) with the startup hook that fails an xUnit v3 test without a test case."""
+    """Returns dotnet_with_defaults(kwargs) with the startup hook that fails an xUnit or NUnit test without a test case."""
     return dx_setdefaults(dotnet_with_defaults(kwargs), {"startup_hook": Label("//dotnet/private/empty_test:dx_empty_test_hook")})
 
 def dotnet_tfm_forward_kwargs(name, kwargs):

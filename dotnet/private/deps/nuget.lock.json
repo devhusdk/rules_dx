@@ -3679,6 +3679,55 @@
       {
         "archives": [
           {
+            "sha256": "3ce258aa450162d55559f60335525238f03ae40b6775f605c285ba834fc28ec3",
+            "type": "zip",
+            "urls": [
+              "https://api.nuget.org/v3-flatcontainer/nunit/5.0.0/nunit.5.0.0.nupkg"
+            ]
+          }
+        ],
+        "deps": [],
+        "extra": {
+          "nuget_frameworks": [
+            "net10.0"
+          ],
+          "nuget_sha512": "sha512-TcsHylD9sD3MKVndGS0k4sa0+U9Syx0U4EYak+r9joBL7l923SBO1AaTQyZXFY2Rk+chEPfj/iVRq8KUfhFU6Q=="
+        },
+        "name": "NUnit",
+        "provides": [
+          "nunit.framework",
+          "nunit.framework.legacy"
+        ],
+        "version": "5.0.0"
+      },
+      {
+        "archives": [
+          {
+            "sha256": "ff9455fe6d3c0f1c210be7e6fc7277f3c0128e88a15aaa71e6f12f0516f57db4",
+            "type": "zip",
+            "urls": [
+              "https://api.nuget.org/v3-flatcontainer/nunitlite/5.0.0/nunitlite.5.0.0.nupkg"
+            ]
+          }
+        ],
+        "deps": [
+          "NUnit"
+        ],
+        "extra": {
+          "nuget_frameworks": [
+            "net10.0"
+          ],
+          "nuget_sha512": "sha512-oE1XE66YW2qSMr8dL76jPm8Q34gTk2UpZqV2uP9ats/G55WmT+PRVHHQ8J+lvBlN86+HTlTBpOtM59ILwydckQ=="
+        },
+        "name": "NUnitLite",
+        "provides": [
+          "nunitlite"
+        ],
+        "version": "5.0.0"
+      },
+      {
+        "archives": [
+          {
             "sha256": "8a042b14c772b796417310ab93e7b3899ec1cf97615e28a18593029a8b401fc4",
             "type": "zip",
             "urls": [
@@ -4368,6 +4417,29 @@
       {
         "archives": [
           {
+            "sha256": "d03d72fc2df8880448f7a81bddb00e1bcb5c18f323c7e7cc69b4cfa727469403",
+            "type": "zip",
+            "urls": [
+              "https://api.nuget.org/v3-flatcontainer/xunit.abstractions/2.0.3/xunit.abstractions.2.0.3.nupkg"
+            ]
+          }
+        ],
+        "deps": [],
+        "extra": {
+          "nuget_frameworks": [
+            "net10.0"
+          ],
+          "nuget_sha512": "sha512-PKJri5f0qEQPFvgY6CZR9XG8JROlWSdC/ZYLkkDQuID++Egn+yWjB+Yf57AZ8U6GRlP7z33uDQ4/r5BZPer2JA=="
+        },
+        "name": "xunit.abstractions",
+        "provides": [
+          "xunit.abstractions"
+        ],
+        "version": "2.0.3"
+      },
+      {
+        "archives": [
+          {
             "sha256": "d5ba4203f29c039a8f0b0cd6499edff09817770827d4cd488c3ec03a85bb26e7",
             "type": "zip",
             "urls": [
@@ -4385,6 +4457,135 @@
         "name": "xunit.analyzers",
         "provides": [],
         "version": "2.4.0"
+      },
+      {
+        "archives": [
+          {
+            "sha256": "bc760e75ef1b775d293a6afb89301836d3e5a87cec265e31dedd430ee61d0c20",
+            "type": "zip",
+            "urls": [
+              "https://api.nuget.org/v3-flatcontainer/xunit.assert/2.9.3/xunit.assert.2.9.3.nupkg"
+            ]
+          }
+        ],
+        "deps": [],
+        "extra": {
+          "nuget_frameworks": [
+            "net10.0"
+          ],
+          "nuget_sha512": "sha512-wfqwCKAhSWGy9P/dPqDGSIBnPW3sUJ49MEfcTqNF+5BgJwjwtHb9SE7ajYZuR8ymTd8dwxoEGnlJHiejbgDv9w=="
+        },
+        "name": "xunit.assert",
+        "provides": [
+          "xunit.assert"
+        ],
+        "version": "2.9.3"
+      },
+      {
+        "archives": [
+          {
+            "sha256": "aa4550f09c3f2d95a6c62ae43cec22af2edbbd99f722e691ceefeca761fc6a7c",
+            "type": "zip",
+            "urls": [
+              "https://api.nuget.org/v3-flatcontainer/xunit.core/2.9.3/xunit.core.2.9.3.nupkg"
+            ]
+          }
+        ],
+        "deps": [
+          "xunit.extensibility.core",
+          "xunit.extensibility.execution"
+        ],
+        "extra": {
+          "nuget_frameworks": [
+            "net10.0"
+          ],
+          "nuget_sha512": "sha512-cv2sO37qJkIbBL3fXDIn3EPQ2zK8LQ6FkMJNnn1xc9n8mo3ik0URA4MfUNCmwDDCx83ZiJeRrJ0y1ykasojNJg=="
+        },
+        "name": "xunit.core",
+        "provides": [],
+        "version": "2.9.3"
+      },
+      {
+        "archives": [
+          {
+            "sha256": "99ca555fe9b447b1747aff426819db6a2f60b6ee0655caa28c4b91a9ef3d0f48",
+            "type": "zip",
+            "urls": [
+              "https://api.nuget.org/v3-flatcontainer/xunit.extensibility.core/2.9.3/xunit.extensibility.core.2.9.3.nupkg"
+            ]
+          }
+        ],
+        "deps": [
+          "xunit.abstractions"
+        ],
+        "extra": {
+          "nuget_frameworks": [
+            "net10.0"
+          ],
+          "nuget_sha512": "sha512-S0a+jmIF/DraKuJ+FfWbqXMwvpcKxjP3GdrQzz5pr3GYtgII2XfDdAhkU/5VIWqWon2R6Q31X/9sTGaU+koDaQ=="
+        },
+        "name": "xunit.extensibility.core",
+        "provides": [
+          "xunit.core",
+          "xunit.runner.tdnet",
+          "xunit.runner.utility.net452"
+        ],
+        "version": "2.9.3"
+      },
+      {
+        "archives": [
+          {
+            "sha256": "dabc4cb360ede1c01c98e14cc0fe587774693f40679a22fc71794acac5d8d23c",
+            "type": "zip",
+            "urls": [
+              "https://api.nuget.org/v3-flatcontainer/xunit.extensibility.execution/2.9.3/xunit.extensibility.execution.2.9.3.nupkg"
+            ]
+          }
+        ],
+        "deps": [
+          "xunit.extensibility.core"
+        ],
+        "extra": {
+          "nuget_frameworks": [
+            "net10.0"
+          ],
+          "nuget_sha512": "sha512-IidoBSrGw/KhWzZsKXIcStohj/oRFZizbWeUv+0hOFLeMJMegSW5QoGNzmjQuF8BuRtCyPQQukWSYdNnnfPAkA=="
+        },
+        "name": "xunit.extensibility.execution",
+        "provides": [
+          "xunit.execution.desktop",
+          "xunit.execution.dotnet"
+        ],
+        "version": "2.9.3"
+      },
+      {
+        "archives": [
+          {
+            "sha256": "42496001be8eec7e178767e6ef613a1f87dc3b41dc6f598f7d24ce93f6bbf440",
+            "type": "zip",
+            "urls": [
+              "https://api.nuget.org/v3-flatcontainer/xunit.runner.utility/2.9.3/xunit.runner.utility.2.9.3.nupkg"
+            ]
+          }
+        ],
+        "deps": [
+          "xunit.abstractions"
+        ],
+        "extra": {
+          "nuget_frameworks": [
+            "net10.0"
+          ],
+          "nuget_sha512": "sha512-L2zlPa7Ci/Awf5LdeTOvKOanev1bB6xV2Gxbrc+EDDN1hO/j0AIbu5PM8lXgkX69/8xaaex7zrxHZd8gcz2ilQ=="
+        },
+        "name": "xunit.runner.utility",
+        "provides": [
+          "xunit.runner.utility.net35",
+          "xunit.runner.utility.net452",
+          "xunit.runner.utility.netcoreapp10",
+          "xunit.runner.utility.netstandard11",
+          "xunit.runner.utility.netstandard15"
+        ],
+        "version": "2.9.3"
       },
       {
         "archives": [
@@ -4616,8 +4817,8 @@
     ]
   },
   "inputs": {
-    "paket.dependencies": "401314c6077cc1c5a4627132a11eeae8df0b076c4312e230480d8854e9f97760",
-    "paket.lock": "fedd4bd0a0ce669b4d0eac157ff76e47567d8183bf03c3b88981852415b99122"
+    "paket.dependencies": "6d359c04e9cf971a380f2c6018c958c66936cefee3cb04bb1212990f4f635961",
+    "paket.lock": "6eccdc21121e4c054589768194d5c2d7bfc9e5cef9739da229c1a2a1c072b737"
   },
   "packages": [],
   "schema": 1

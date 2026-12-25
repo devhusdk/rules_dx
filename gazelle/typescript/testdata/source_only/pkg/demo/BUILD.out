@@ -8,20 +8,13 @@ filegroup(
 
 typescript_test(
     name = "demo_test",
-    size = "small",
     srcs = ["demo.spec.ts"],
-    declaration = True,
-    node_modules = "//:node_modules",
-    package_json = "//:package_json",
-    tsconfig = "//:tsconfig",
     deps = [":demo"],
 )
 
 typescript_library(
     name = "demo",
     srcs = ["demo.ts"],
-    declaration = True,
-    tsconfig = "//:tsconfig",
     visibility = ["//visibility:public"],
     deps = [
         ":helper",
@@ -32,34 +25,23 @@ typescript_library(
 typescript_library(
     name = "helper",
     srcs = ["helper.tsx"],
-    declaration = True,
-    tsconfig = "//:tsconfig",
     visibility = ["//visibility:public"],
 )
 
 typescript_test(
     name = "helper_test",
-    size = "small",
     srcs = ["helper_test.mts"],
-    declaration = True,
-    node_modules = "//:node_modules",
-    package_json = "//:package_json",
-    tsconfig = "//:tsconfig",
     deps = [":helper"],
 )
 
 typescript_library(
     name = "orphan",
-    declaration = True,
     declaration_srcs = ["orphan.d.mts"],
-    tsconfig = "//:tsconfig",
     visibility = ["//visibility:public"],
 )
 
 typescript_library(
     name = "widget",
-    declaration = True,
     declaration_srcs = ["widget.d.ts"],
-    tsconfig = "//:tsconfig",
     visibility = ["//visibility:public"],
 )

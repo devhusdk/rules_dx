@@ -300,12 +300,6 @@ error_codes! {
         ),
         next: "check the network and proxy settings (HTTPS_PROXY) and run the command again.",
     }
-    FrozenLocked = "frozen_locked" {
-        cause: Operational,
-        summary: "`--frozen` does not allow this command to change manifests or locks.",
-        explanation: "`--frozen` keeps every manifest and lock as it is. The command you ran has to write one, so dx stopped before it changed anything.",
-        next: "run the command again without `--frozen`.",
-    }
     FuzzCrash = "fuzz_crash" {
         cause: Application,
         summary: "`dx fuzz` found an input that crashes your code.",

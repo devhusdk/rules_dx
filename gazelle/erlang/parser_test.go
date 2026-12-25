@@ -15,7 +15,7 @@ func TestParseRefs(t *testing.T) {
 		{"behaviour", "-behaviour(gen_server).\n-behavior(gen_event).\n", Refs{Modules: []string{"gen_event", "gen_server"}}},
 		{"import", "-import(lists, [map/2]).\n", Refs{Modules: []string{"lists"}}},
 		{"parse transform", "-compile({parse_transform, my_pt}).\n-compile([export_all, {parse_transform, other_pt}]).\n", Refs{Modules: []string{"my_pt", "other_pt"}}},
-		{"include_lib", "-include_lib(\"ssl/include/ssl.hrl\").\n-include(\"local.hrl\").\n", Refs{Apps: []string{"ssl"}}},
+		{"include_lib", "-include_lib(\"ssl/include/ssl.hrl\").\n-include(\"local.hrl\").\n", Refs{IncludeLibs: []string{"ssl/include/ssl.hrl"}}},
 		{"external fun", "f() -> fun foo:bar/1.\n", Refs{Modules: []string{"foo"}}},
 		{"macro and variable modules", "f(M) -> M:run(), ?MODULE:go(), ok.\n", Refs{Modules: []string{}}},
 		{"comments and strings", "% a:b()\nf() -> \"x:y()\", ok.\n", Refs{Modules: []string{}}},
@@ -30,8 +30,8 @@ func TestParseRefs(t *testing.T) {
 				if r.Modules == nil {
 					r.Modules = []string{}
 				}
-				if r.Apps == nil {
-					r.Apps = []string{}
+				if r.IncludeLibs == nil {
+					r.IncludeLibs = []string{}
 				}
 				if r.NifNames == nil {
 					r.NifNames = []string{}

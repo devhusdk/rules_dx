@@ -34,7 +34,7 @@ def perl_shard_action(ctx, own, package, stem, driver, extract_tool):
         toolchain = _PERL_TOOLCHAIN,
         progress_message = "Reading Perl API docs for %{label}",
         use_default_shell_env = False,
-        env = {"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8", "PERL5LIB": "", "PERL5OPT": "", "PERLLIB": ""},
+        env = {"LC_ALL": "C", "PERL5LIB": "", "PERL5OPT": "", "PERLLIB": ""},
     )
     shard = extract_shard_action(ctx, extract_tool, stem, "perl_extract", "Perl", [("--json", pod_json), ("--package", package)], [pod_json])
     return struct(shard = shard, pod_json = pod_json, manifest = manifest)

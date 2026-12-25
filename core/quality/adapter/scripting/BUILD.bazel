@@ -29,8 +29,6 @@ rust_library(
         "src/stylua.rs",
         "src/ty.rs",
     ],
-    crate_name = "quality_parsers_scripting",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/host:dx_host",
@@ -40,7 +38,6 @@ rust_library(
 
 rust_test(
     name = "quality_parsers_scripting_test",
-    size = "small",
     crate = ":quality_parsers_scripting",
     deps = all_crate_deps(
         normal = True,

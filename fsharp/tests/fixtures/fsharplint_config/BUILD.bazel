@@ -33,9 +33,7 @@ real_source_target(
 
 rust_test(
     name = "fsharplint_config_test",
-    size = "small",
     srcs = ["fsharplint_config_test.rs"],
-    crate_root = "fsharplint_config_test.rs",
     data = [
         ":lint_config",
         ":lint_default",

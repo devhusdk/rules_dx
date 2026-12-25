@@ -36,7 +36,6 @@ php_binary(
 
 php_test(
     name = "greeter_test",
-    size = "small",
     testonly = True,
     srcs = ["test/GreeterTest.php"],
     ini = {"precision": "7"},
@@ -48,14 +47,12 @@ php_test(
 
 php_test(
     name = "pcov_test",
-    size = "small",
     testonly = True,
     srcs = ["test/PcovTest.php"],
 )
 
 php_test(
     name = "cli_test",
-    size = "small",
     testonly = True,
     srcs = ["test/CliTest.php"],
     data = [

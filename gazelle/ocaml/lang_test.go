@@ -112,8 +112,8 @@ func TestGenerateTests(t *testing.T) {
 		files       []string
 		want        map[string]string
 	}{
-		{"new", ``, []string{"a_test.ml", "a_test.mli"}, map[string]string{"main": "a_test.ml", "sig": "a_test.mli", "size": "small"}},
-		{"default main", `ocaml_test(name = "a_test")`, []string{"a_test.ml"}, map[string]string{"main": "", "size": "small"}},
+		{"new", ``, []string{"a_test.ml", "a_test.mli"}, map[string]string{"main": "a_test.ml", "sig": "a_test.mli", "size": ""}},
+		{"default main", `ocaml_test(name = "a_test")`, []string{"a_test.ml"}, map[string]string{"main": "", "size": ""}},
 		{"other test", `ocaml_test(name = "other", main = "a_test.ml")`, []string{"a_test.ml"}, nil},
 		{"module", `ocaml_module(name = "helper", src = "a_test.ml")`, []string{"a_test.ml"}, nil},
 	} {

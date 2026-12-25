@@ -36,7 +36,7 @@ fn exception() -> LicenseException {
         line: 0,
         package: "some-copyleft-lib".to_owned(),
         reason: "Legal approved for internal fork; re-review on major bump.".to_owned(),
-        set: "cargo".to_owned(),
+        family: "cargo".to_owned(),
         versions: ">=1.2.0, <2.0.0".to_owned(),
     }
 }
@@ -45,7 +45,7 @@ fn finding() -> LicenseFinding {
     LicenseFinding {
         license: "GPL-3.0-only".to_owned(),
         package: "some-copyleft-lib".to_owned(),
-        set: "cargo".to_owned(),
+        family: "cargo".to_owned(),
         version: "1.2.0".to_owned(),
     }
 }
@@ -78,23 +78,23 @@ fn identity_in_two_lists_fails() {
 #[test]
 fn set_adjustments_merge_additively_and_conflicts_fail() {
     let tables = tables();
-    let additive = SetAdjustment {
+    let additive = FamilyAdjustment {
         review: std::iter::once(&"Unicode-3.0")
             .map(|item| (*item).to_owned())
             .collect(),
-        set: "npm-root".to_owned(),
+        family: "npm-root".to_owned(),
     };
-    tables.validate_set(&additive).expect("additive merges");
+    tables.validate_family(&additive).expect("additive merges");
     for listed in ["MIT", "MPL-2.0", "GPL-3.0-only", "AGPL-3.0-only"] {
-        let conflicting = SetAdjustment {
+        let conflicting = FamilyAdjustment {
             review: core::iter::once(listed.to_owned()).collect(),
-            set: "npm-root".to_owned(),
+            family: "npm-root".to_owned(),
         };
         assert_eq!(
-            tables.validate_set(&conflicting),
-            Err(PolicyProblem::SetConflict {
+            tables.validate_family(&conflicting),
+            Err(PolicyProblem::FamilyConflict {
                 identity: listed.to_owned(),
-                set: "npm-root".to_owned(),
+                family: "npm-root".to_owned(),
             })
         );
     }
@@ -254,7 +254,7 @@ fn out_of_range_versions_do_not_inherit_acceptance() {
 
 #[test]
 fn license_exceptions_read_versions_in_the_syntax_of_their_set() {
-    for (set, package, versions, version, covered) in [
+    for (family, package, versions, version, covered) in [
         ("cargo", "serde", ">=1.2.0, <2.0.0", "1.9.0", true),
         ("cargo", "serde", ">=1.2.0, <2.0.0", "2.0.0", false),
         ("cargo", "serde", "*", "9.9.9", true),
@@ -282,20 +282,20 @@ fn license_exceptions_read_versions_in_the_syntax_of_their_set() {
     ] {
         let accepted = LicenseException {
             package: package.to_owned(),
-            set: set.to_owned(),
+            family: family.to_owned(),
             versions: versions.to_owned(),
             ..exception()
         };
         let found = LicenseFinding {
             package: package.to_owned(),
-            set: set.to_owned(),
+            family: family.to_owned(),
             version: version.to_owned(),
             ..finding()
         };
         assert_eq!(
             license_exception_covers(&accepted, &found),
             covered,
-            "{set}: {versions} against {version}"
+            "{family}: {versions} against {version}"
         );
     }
 }
@@ -306,7 +306,7 @@ fn a_license_exception_covers_only_the_set_package_and_license_it_names() {
     assert!(!is_obsolete(&exception(), &[finding()]));
     for other in [
         LicenseFinding {
-            set: "npm".to_owned(),
+            family: "npm".to_owned(),
             ..finding()
         },
         LicenseFinding {
@@ -336,7 +336,7 @@ allow = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"]
 review = ["MPL-2.0", "EPL-2.0"]
 deny = ["GPL-3.0-only", "GPL-3.0-or-later"]
 
-[policy.sets.npm-root]
+[policy.families.npm-root]
 review = ["Unicode-3.0"]
 
 [distribution]
@@ -344,7 +344,7 @@ internal = ["//tools/internal-admin:binary"]
 
 [[exception]]
 package = "some-copyleft-lib"
-set = "cargo"
+family = "cargo"
 license = "GPL-3.0-only"
 versions = ">=1.2.0, <2.0.0"
 reason = "Legal approved for internal fork."
@@ -366,12 +366,12 @@ fn loader_converts_doc_shape_to_domain_records() {
     assert!(policy.tables.review.contains("MPL-2.0"));
     assert!(policy.tables.deny.contains("GPL-3.0-only"));
     assert_eq!(
-        policy.sets,
-        vec![SetAdjustment {
+        policy.families,
+        vec![FamilyAdjustment {
             review: std::iter::once(&"Unicode-3.0")
                 .map(|item| (*item).to_owned())
                 .collect(),
-            set: "npm-root".to_owned(),
+            family: "npm-root".to_owned(),
         }]
     );
     assert_eq!(
@@ -391,7 +391,7 @@ fn loader_converts_doc_shape_to_domain_records() {
             line: 16,
             package: "some-copyleft-lib".to_owned(),
             reason: "Legal approved for internal fork.".to_owned(),
-            set: "cargo".to_owned(),
+            family: "cargo".to_owned(),
             versions: ">=1.2.0, <2.0.0".to_owned(),
         }]
     );
@@ -403,7 +403,9 @@ fn loader_defaults_missing_sections_to_the_base_and_stays_closed() {
     assert_eq!(policy, shipped());
     assert_eq!(load_licenses(Some(" \n")), Ok(shipped()));
     assert!(policy.tables.allow.contains("MIT"));
-    assert!(policy.sets.is_empty() && policy.exceptions.is_empty() && policy.inventory.is_empty());
+    assert!(
+        policy.families.is_empty() && policy.exceptions.is_empty() && policy.inventory.is_empty()
+    );
     assert_eq!(policy.distribution, Distribution::default());
     assert_eq!(policy.distribution.tier_of("//cli:dx"), Tier::Distributed);
 }
@@ -413,7 +415,7 @@ fn loader_rejects_unknown_fields_typos_and_malformed_toml() {
     for bad in [
         "[policy.distributed]\nalow = [\"MIT\"]\n",
         "[bogus]\nkey = 1\n",
-        "[[exception]]\npackage = \"p\"\nset = \"s\"\nlicense = \"MIT\"\n\
+        "[[exception]]\npackage = \"p\"\nfamily = \"s\"\nlicense = \"MIT\"\n\
          versions = \"*\"\nreason = \"r\"\nexpires = \"2027-03-01\"\nnote = \"x\"\n",
         "[[exception]\n",
         "[policy.distributed]\nallow = [\"MIT\"]\nallow = [\"ISC\"]\n",
@@ -442,12 +444,12 @@ fn loader_validates_tables_and_set_adjustments() {
         })
     );
     let conflict = "[policy.distributed]\nallow = [\"MIT\"]\n\
-                    [policy.sets.npm-root]\nreview = [\"MIT\"]\n";
+                    [policy.families.npm-root]\nreview = [\"MIT\"]\n";
     assert_eq!(
         load(conflict),
-        Err(PolicyProblem::SetConflict {
+        Err(PolicyProblem::FamilyConflict {
             identity: "MIT".to_owned(),
-            set: "npm-root".to_owned(),
+            family: "npm-root".to_owned(),
         })
     );
 }
@@ -480,34 +482,34 @@ fn loader_converts_inventory_entries_per_ecosystem() {
     let text = r#"
 [[inventory]]
 package = "react"
-set = "npm"
+family = "npm"
 license = "MIT"
 versions = "18.2.0"
 text_present = true
 
 [[inventory]]
 package = "junit:junit"
-set = "maven"
+family = "maven"
 license = "EPL-1.0"
 versions = "4.13.2"
 
 [[inventory]]
 package = "FSharp.Core"
-set = "nuget"
+family = "nuget"
 license = "MIT"
 versions = "10.1.201"
 text_present = true
 
 [[inventory]]
 package = "github.com/google/go-cmp"
-set = "go"
+family = "go"
 license = "BSD-3-Clause"
 versions = "v0.6.0"
 text_present = false
 
 [[inventory]]
 package = "serde"
-set = "cargo"
+family = "cargo"
 license = "MIT OR Apache-2.0"
 versions = "1.0.100"
 text_present = true
@@ -517,7 +519,7 @@ text_present = true
     let npm = policy
         .inventory
         .iter()
-        .find(|entry| entry.set == "npm")
+        .find(|entry| entry.family == "npm")
         .expect("npm entry");
     assert_eq!(npm.package, "react");
     assert_eq!(npm.license, "MIT");
@@ -525,7 +527,7 @@ text_present = true
     let maven = policy
         .inventory
         .iter()
-        .find(|entry| entry.set == "maven")
+        .find(|entry| entry.family == "maven")
         .expect("maven entry");
     assert_eq!(maven.package, "junit:junit");
     assert!(!maven.text_present);
@@ -535,10 +537,10 @@ text_present = true
 #[test]
 fn loader_rejects_empty_inventory_fields_and_unknown_keys() {
     for bad in [
-        "[[inventory]]\npackage = \"\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\n",
-        "[[inventory]]\npackage = \"react\"\nset = \"\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\n",
-        "[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"\"\nversions = \"1.0.0\"\n",
-        "[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"\"\n",
+        "[[inventory]]\npackage = \"\"\nfamily = \"npm\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\n",
+        "[[inventory]]\npackage = \"react\"\nfamily = \"\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\n",
+        "[[inventory]]\npackage = \"react\"\nfamily = \"npm\"\nlicense = \"\"\nversions = \"1.0.0\"\n",
+        "[[inventory]]\npackage = \"react\"\nfamily = \"npm\"\nlicense = \"MIT\"\nversions = \"\"\n",
     ] {
         assert!(
             matches!(
@@ -548,7 +550,7 @@ fn loader_rejects_empty_inventory_fields_and_unknown_keys() {
             "{bad:?} must fail on empty inventory field"
         );
     }
-    let typo = "[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\nlicence = \"x\"\n";
+    let typo = "[[inventory]]\npackage = \"react\"\nfamily = \"npm\"\nlicense = \"MIT\"\nversions = \"1.0.0\"\nlicence = \"x\"\n";
     assert!(
         matches!(
             load(typo),
@@ -565,7 +567,7 @@ fn loader_rejects_empty_inventory_fields_and_unknown_keys() {
 fn inventory_texts_parse_validate_and_imply_present() {
     let entry = |extra: &str| {
         format!(
-            "[[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\nversions = \"18.2.0\"\n{extra}"
+            "[[inventory]]\npackage = \"react\"\nfamily = \"npm\"\nlicense = \"MIT\"\nversions = \"18.2.0\"\n{extra}"
         )
     };
     let sha = "ab".repeat(32);
@@ -613,7 +615,7 @@ fn bad_license_exceptions_keep_their_lines() {
     let text = "\
 [[exception]]
 package = \"alpha\"
-set = \"cargo\"
+family = \"cargo\"
 license = \"MIT\"
 versions = \"*\"
 reason = \"\"
@@ -621,7 +623,7 @@ expires = \"2999-01-01\"
 
 [[exception]]
 package = \"beta\"
-set = \"npm\"
+family = \"npm\"
 license = \"ISC\"
 versions = \"*\"
 reason = \"ok\"
@@ -683,21 +685,20 @@ fn merged_tables_are_validated_and_exceptions_keep_root_lines() {
             identity: _identity
         })
     ));
-    let root = "\n[[exception]]\npackage = \"a\"\nset = \"cargo\"\nlicense = \"MPL-2.0\"\nversions = \"*\"\nreason = \"r\"\nexpires = \"2999-01-01\"\n";
+    let root = "\n[[exception]]\npackage = \"a\"\nfamily = \"cargo\"\nlicense = \"MPL-2.0\"\nversions = \"*\"\nreason = \"r\"\nexpires = \"2999-01-01\"\n";
     let policy = load(root).expect("merged");
     assert_eq!(policy.exceptions[0].line, 2);
 }
 
 #[test]
 fn set_overrides_and_the_distribution_come_from_the_root() {
-    let root =
-        "[policy.sets.cargo]\nreview = [\"BSL-1.0\"]\n[distribution]\ninternal = [\"//b/...\"]\n";
+    let root = "[policy.families.cargo]\nreview = [\"BSL-1.0\"]\n[distribution]\ninternal = [\"//b/...\"]\n";
     let policy = load(root).expect("merged");
     assert_eq!(
-        policy.sets,
-        vec![SetAdjustment {
+        policy.families,
+        vec![FamilyAdjustment {
             review: ["BSL-1.0".to_owned()].into(),
-            set: "cargo".to_owned(),
+            family: "cargo".to_owned(),
         }]
     );
     assert_eq!(policy.distribution.internal, ["//b/...".to_owned()].into());

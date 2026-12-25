@@ -2,7 +2,8 @@ load("//core:platform_key.bzl", "on_os", "only_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_test")
 load("//swift:defs.bzl", "swift_binary", "swift_library", "swift_test")
-load("//swift/tests:defs_tests.bzl", "swift_binary_provider_test", "swift_index_store_tests", "swift_library_provider_test", "swift_strict_concurrency_test", "swift_test_coverage_test", "swift_warnings_as_errors_tests")
+load("//swift/private/lock:package.bzl", "swift_package_library")
+load("//swift/tests:defs_tests.bzl", "swift_binary_provider_test", "swift_index_store_tests", "swift_library_provider_test", "swift_package_language_test", "swift_package_linkopts_test", "swift_package_release_test", "swift_strict_concurrency_test", "swift_test_coverage_test", "swift_warnings_as_errors_tests")
 
 package(
     default_testonly = True,
@@ -65,6 +66,105 @@ swift_strict_concurrency_test(
     target_under_test = ":greet_upstream",
 )
 
+swift_package_library(
+    name = "package",
+    srcs = ["greet.swift"],
+    module_name = "Package",
+    settings = {
+        "copts": [
+            "-default-isolation",
+            "MainActor",
+        ],
+        "experimental_features": ["Extern"],
+        "language_mode": "5",
+        "upcoming_features": ["ExistentialAny"],
+    },
+)
+
+swift_package_library(
+    name = "package_variants",
+    srcs = ["greet.swift"],
+    module_name = "PackageVariants",
+    settings = {"variants": {
+        os + "_" + configuration: {
+            "defines": ["PACKAGE_" + configuration.upper()],
+            "language_mode": mode,
+            "linkopts": ["-lpackage_" + configuration],
+        }
+        for os in [
+            "ios",
+            "linux",
+            "macos",
+            "windows",
+        ]
+        for configuration, mode in {
+            "debug": "4.2",
+            "release": "6",
+        }.items()
+    }},
+)
+
+swift_package_library(
+    name = "package_user",
+    srcs = ["greet.swift"],
+    module_name = "PackageUser",
+    settings = {"language_mode": "5"},
+    deps = [":package_variants"],
+)
+
+swift_package_language_test(
+    name = "package_user_test",
+    size = "small",
+    expect = [
+        "-enable-experimental-feature AccessLevelOnImport",
+        "-swift-version 5",
+    ],
+    target_under_test = ":package_user_upstream",
+)
+
+swift_package_linkopts_test(
+    name = "package_linkopts_test",
+    size = "small",
+    expect = ["-lpackage_debug"],
+    target_under_test = ":package_user_upstream",
+)
+
+swift_package_language_test(
+    name = "package_language_test",
+    size = "small",
+    expect = [
+        "-default-isolation MainActor",
+        "-enable-experimental-feature AccessLevelOnImport",
+        "-enable-experimental-feature Extern",
+        "-enable-upcoming-feature ExistentialAny",
+        "-swift-version 5",
+    ],
+    target_under_test = ":package_upstream",
+)
+
+swift_package_language_test(
+    name = "package_debug_test",
+    size = "small",
+    expect = [
+        "-DPACKAGE_DEBUG",
+        "-enable-experimental-feature AccessLevelOnImport",
+        "-swift-version 4.2",
+        "-swift-version 5",
+    ],
+    target_under_test = ":package_variants_upstream",
+)
+
+swift_package_release_test(
+    name = "package_release_test",
+    size = "small",
+    expect = [
+        "-DPACKAGE_RELEASE",
+        "-enable-experimental-feature AccessLevelOnImport",
+        "-swift-version 6",
+    ],
+    target_under_test = ":package_variants_upstream",
+)
+
 swift_index_store_tests(
     name = "greet_index_store_test",
     size = "small",
@@ -86,9 +186,7 @@ swift_binary_provider_test(
 
 rust_test(
     name = "hello_link_test",
-    size = "small",
     srcs = ["link_test.rs"],
-    crate_root = "link_test.rs",
     data = [
         ":hello",
         "@llvm//tools:llvm-readelf",
@@ -103,9 +201,7 @@ rust_test(
 
 rust_test(
     name = "hello_macho_test",
-    size = "small",
     srcs = ["macho_test.rs"],
-    crate_root = "macho_test.rs",
     data = [":hello"],
     env = {"HELLO": "$(rlocationpath :hello)"},
     target_compatible_with = ["@platforms//os:macos"],

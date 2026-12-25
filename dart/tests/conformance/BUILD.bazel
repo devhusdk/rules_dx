@@ -82,7 +82,6 @@ dart_binary(
 
 dart_test(
     name = "pass_subject_test",
-    size = "small",
     main = "pass_test.dart",
     tags = ["manual"],
     target_compatible_with = DART_COMPATIBLE_WITH,
@@ -94,7 +93,6 @@ dart_test(
 
 dart_test(
     name = "fail_subject_test",
-    size = "small",
     main = "fail_test.dart",
     tags = ["manual"],
     target_compatible_with = DART_COMPATIBLE_WITH,
@@ -106,7 +104,6 @@ dart_test(
 
 dart_test(
     name = "empty_subject_test",
-    size = "small",
     main = "empty_test.dart",
     tags = ["manual"],
     target_compatible_with = DART_COMPATIBLE_WITH,

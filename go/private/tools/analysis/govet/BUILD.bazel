@@ -79,7 +79,6 @@ go_library(
 
 go_test(
     name = "govet_test",
-    size = "small",
     srcs = [
         "analyzers_test.go",
         "govet_test.go",

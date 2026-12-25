@@ -12,7 +12,6 @@ typescript_library(
     name = "good",
     testonly = True,
     srcs = ["good.ts"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
 )
@@ -21,18 +20,14 @@ typescript_library(
     name = "clean",
     testonly = True,
     srcs = ["clean.ts"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
 )
 
 rust_test(
     name = "scoped_boundary_test",
-    size = "small",
     testonly = True,
     srcs = ["scoped_boundary_test.rs"],
-    crate_name = "scoped_boundary_test",
-    crate_root = "scoped_boundary_test.rs",
     data = [
         "bad.ts",
         "clean.ts",
@@ -67,7 +62,6 @@ typescript_library(
     name = "bad",
     testonly = True,
     srcs = ["bad.ts"],
-    declaration = True,
     tags = ["manual"],
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
@@ -77,7 +71,6 @@ typescript_library(
     name = "mapped",
     testonly = True,
     srcs = ["mapped.ts"],
-    declaration = True,
     tags = ["manual"],
     transpiler = "tsc",
     tsconfig = "maps.tsconfig.json",

@@ -1,0 +1,1 @@
+-define(KV_CHECK(A, B), kv_check:same(A, B)).

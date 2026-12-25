@@ -3,7 +3,7 @@ load("//cc:defs.bzl", "cc_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//swift:defs.bzl", "swift_binary", "swift_interop_hint", "swift_library", "swift_test")
+load("//swift:defs.bzl", "swift_binary", "swift_interop_hint", "swift_library", "swift_library_group", "swift_test")
 load("//swift/private:module_name.bzl", "SWIFT_RESERVED_NAMES", "swift_module_name")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
 
@@ -210,6 +210,90 @@ dx_hello_output_test(
     expected = "9 lives",
 )
 
+swift_interop_hint(
+    name = "grouped_c_hint",
+    module_name = "grouped",
+)
+
+cc_library(
+    name = "grouped_c",
+    hdrs = ["lives.h"],
+    aspect_hints = [":grouped_c_hint"],
+)
+
+swift_library_group(
+    name = "grouped_c_group",
+    deps = [":grouped_c"],
+)
+
+swift_library(
+    name = "grouped",
+    srcs = ["mixed.swift"],
+    copts = ["-import-underlying-module"],
+    deps = [":grouped_c_group"],
+)
+
+swift_binary(
+    name = "grouped_count",
+    srcs = ["grouped_count.swift"],
+    deps = [":grouped"],
+)
+
+dx_hello_output_test(
+    name = "own_c_part_in_a_group_test",
+    binary = ":grouped_count",
+    expected = "9 lives",
+)
+
+cc_library(
+    name = "other_grouped_c",
+    hdrs = ["lives.h"],
+    aspect_hints = [":grouped_c_hint"],
+)
+
+swift_binary(
+    name = "c_part_clash",
+    srcs = ["grouped_count.swift"],
+    tags = ["manual"],
+    deps = [
+        ":grouped",
+        ":other_grouped_c",
+    ],
+)
+
+swift_interop_hint(
+    name = "torn_c_hint",
+    module_name = "torn",
+)
+
+cc_library(
+    name = "left_c",
+    hdrs = ["lives.h"],
+    aspect_hints = [":torn_c_hint"],
+)
+
+cc_library(
+    name = "right_c",
+    hdrs = ["lives.h"],
+    aspect_hints = [":torn_c_hint"],
+)
+
+swift_library_group(
+    name = "two_c_parts",
+    deps = [
+        ":left_c",
+        ":right_c",
+    ],
+)
+
+swift_library(
+    name = "torn",
+    srcs = ["mixed.swift"],
+    copts = ["-import-underlying-module"],
+    tags = ["manual"],
+    deps = [":two_c_parts"],
+)
+
 _BOTH = "the Swift module _9_lives_kit is defined by @@//swift/tests/fixtures/module_names/other:9-lives.kit and @@//swift/tests/fixtures/module_names:9-lives.kit; set a different module_name on one of them"
 
 failure_test(
@@ -248,6 +332,18 @@ failure_test(
     name = "c_module_clash_test",
     expected_failure_substring = _SWIFT_AND_C,
     target = ":c_clash",
+)
+
+failure_test(
+    name = "c_part_clash_test",
+    expected_failure_substring = "the Swift module grouped is defined by @@//swift/tests/fixtures/module_names:grouped and @@//swift/tests/fixtures/module_names:other_grouped_c; set",
+    target = ":c_part_clash",
+)
+
+failure_test(
+    name = "two_c_parts_clash_test",
+    expected_failure_substring = "the Swift module torn is defined by @@//swift/tests/fixtures/module_names:left_c and @@//swift/tests/fixtures/module_names:right_c and @@//swift/tests/fixtures/module_names:torn; set",
+    target = ":torn",
 )
 
 failure_test(

@@ -11,7 +11,6 @@ rust_library(
         "src/lib.rs",
         "src/run.rs",
     ],
-    crate_root = "src/lib.rs",
     visibility = ["//cli/runtime:__pkg__"],
     deps = [
         "//cli/error:dx_error",
@@ -21,7 +20,6 @@ rust_library(
 
 rust_test(
     name = "dx_hpc_coverage_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/run.rs",
@@ -29,7 +27,6 @@ rust_test(
     ],
     coverage_lib = ":dx_hpc_coverage",
     crate_name = "dx_hpc_coverage",
-    crate_root = "src/lib.rs",
     deps = [
         "//cli/error:dx_error",
         "//cli/process_core:dx_process_core",

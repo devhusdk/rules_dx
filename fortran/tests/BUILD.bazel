@@ -142,9 +142,7 @@ fortran_metadata_tests(
 
 rust_test(
     name = "deployment_target_test",
-    size = "small",
     srcs = ["deployment_target_test.rs"],
-    crate_root = "deployment_target_test.rs",
     data = [
         ":compiler_files",
         ":flang",
@@ -162,9 +160,7 @@ rust_test(
 
 rust_test(
     name = "strict_copts_test",
-    size = "small",
     srcs = ["strict_copts_test.rs"],
-    crate_root = "strict_copts_test.rs",
     data = [
         ":compiler_files",
         ":flang",

@@ -1,6 +1,6 @@
 use crate::locks::{
-    LicensedPackage, cargo_cached_license, cargo_env_license, cargo_manifest_license,
-    inventory_licenses, inventory_text_present, npm_licenses, parse_package_lock, unknown_licenses,
+    cargo_cached_license, cargo_env_license, cargo_manifest_license, inventory_licenses,
+    inventory_text_present,
 };
 use crate::vuln::LockedPackage;
 use core::slice;
@@ -56,57 +56,12 @@ fn cargo_cached_license_reads_the_crate_manifest() {
 }
 
 #[test]
-fn unknown_licenses_mark_all_unknown() {
-    let packages = [LockedPackage {
-        name: "react".to_owned(),
-        version: "18.2.0".to_owned(),
-        set: "npm".to_owned(),
-        is_git: false,
-        is_private: false,
-        location: None,
-        platform: None,
-    }];
-    let licensed = unknown_licenses(&packages, "npm");
-    assert_eq!(licensed[0].license, "UNKNOWN");
-}
-
-#[test]
-fn npm_licenses_read_package_lock_fields_or_unknown() {
-    let text = r#"{"name":"root","lockfileVersion":3,"packages":{"":{"name":"root"},"node_modules/react":{"version":"18.2.0","license":"MIT"},"node_modules/@scope/pkg":{"version":"1.0.0","license":"Apache-2.0"},"node_modules/nolicense":{"version":"2.0.0"}}}"#;
-    let packages = parse_package_lock(text).expect("locks");
-    let licensed = npm_licenses(text, &packages);
-    let react = licensed
-        .iter()
-        .find(|entry| entry.name == "react")
-        .expect("react");
-    assert_eq!(react.license, "MIT");
-    let scoped = licensed
-        .iter()
-        .find(|entry| entry.name == "@scope/pkg")
-        .expect("scoped");
-    assert_eq!(scoped.license, "Apache-2.0");
-    let missing = licensed
-        .iter()
-        .find(|entry| entry.name == "nolicense")
-        .expect("unlicensed");
-    assert_eq!(missing.license, "UNKNOWN");
-}
-
-#[test]
-fn license_extractors_skip_malformed_entries_without_inventing_ids() {
-    let text = r#"{"packages":{"node_modules/str":"1.0.0","node_modules/nov":{"license":"MIT"},"node_modules/nolic":{"version":"1.0.0","license":" "}},"dependencies":{"  ":{"version":"1.0.0"},"obj":"1.0.0","nover":{"license":"MIT"},"nolic":{"version":"1.0.0","license":""}}}"#;
-    let licensed = npm_licenses(text, &[]);
-    assert_eq!(licensed, Vec::<LicensedPackage>::new());
-    assert_eq!(npm_licenses("[]", &[]), Vec::<LicensedPackage>::new());
-}
-
-#[test]
 fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
     use crate::license_policy::LicenseInventory;
     let inventory = [
         LicenseInventory {
             package: "react".to_owned(),
-            set: "npm".to_owned(),
+            family: "npm".to_owned(),
             license: "MIT".to_owned(),
             versions: "18.2.0".to_owned(),
             text_present: true,
@@ -115,7 +70,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         },
         LicenseInventory {
             package: "junit:junit".to_owned(),
-            set: "maven".to_owned(),
+            family: "maven".to_owned(),
             license: "EPL-1.0".to_owned(),
             versions: "[4.0,5.0)".to_owned(),
             text_present: false,
@@ -124,7 +79,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         },
         LicenseInventory {
             package: "FSharp.Core".to_owned(),
-            set: "nuget".to_owned(),
+            family: "nuget".to_owned(),
             license: "MIT".to_owned(),
             versions: "10.1.201".to_owned(),
             text_present: true,
@@ -133,7 +88,7 @@ fn inventory_licenses_resolve_per_ecosystem_with_version_scope() {
         },
         LicenseInventory {
             package: "github.com/google/go-cmp".to_owned(),
-            set: "go".to_owned(),
+            family: "go".to_owned(),
             license: "BSD-3-Clause".to_owned(),
             versions: "v0.6.0".to_owned(),
             text_present: false,

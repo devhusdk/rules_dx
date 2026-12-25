@@ -1,9 +1,8 @@
 use super::registry;
 use crate::dependency_sets::validation::hub_set;
 use crate::dependency_sets::{
-    DependencySetsError, Ecosystem, NpmBackend, Registry, ResolvedSet, ResolvedTarget,
-    SUPPORTED_ECOSYSTEMS, Selection, check_backend_settings, npm_backend, npm_ignore_workspace,
-    resolve,
+    DependencySetsError, Ecosystem, Registry, ResolvedSet, ResolvedTarget, SUPPORTED_ECOSYSTEMS,
+    Selection, check_backend_settings, npm_ignore_workspace, resolve,
 };
 use dx_testing::cli::strings;
 use std::fs;
@@ -157,7 +156,7 @@ fn npm_workspace(name: &str) -> dx_test_scratch::TempDir {
 }
 
 #[test]
-fn npm_sets_need_their_own_pnpm_lock_and_no_parent_pnpm_workspace() {
+fn npm_sets_need_no_parent_pnpm_workspace() {
     let registry = two_npm();
     let frontend = ResolvedSet::of(registry.find("frontend").expect("frontend"));
     let scratch = npm_workspace("plain");
@@ -206,31 +205,6 @@ fn npm_sets_need_their_own_pnpm_lock_and_no_parent_pnpm_workspace() {
     )
     .expect("members workspace");
     assert!(!npm_ignore_workspace(&workspace_5, &frontend).expect("hub"));
-    let scratch_6 = npm_workspace("other-lock");
-    let workspace_6 = scratch_6.path().to_path_buf();
-    let mut other = frontend;
-    other.locks = vec!["apps/web/bun.lockb".to_owned()];
-    assert_eq!(
-        check_backend_settings(&workspace_6, &other),
-        Err(DependencySetsError::UnsupportedNpmLayout {
-            detail: "locks must include apps/web/pnpm-lock.yaml, apps/web/yarn.lock, or apps/web/package-lock.json"
-                .to_owned(),
-            dir: "apps/web".to_owned(),
-            name: "frontend".to_owned(),
-        })
-    );
-    for (lock, backend) in [
-        ("apps/web/yarn.lock", NpmBackend::Yarn),
-        ("apps/web/package-lock.json", NpmBackend::Npm),
-    ] {
-        other.locks = vec![lock.to_owned()];
-        assert_eq!(
-            check_backend_settings(&workspace_6, &other),
-            Ok(()),
-            "{lock}"
-        );
-        assert_eq!(npm_backend(&other).expect("hub"), Some(backend));
-    }
 }
 
 #[test]

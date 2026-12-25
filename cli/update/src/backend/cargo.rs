@@ -13,7 +13,6 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
         ..
     } = *request;
     request.online()?;
-    request.unfrozen()?;
     let manifest = format!(
         "{}/{}",
         set_dir(workspace, set)?,

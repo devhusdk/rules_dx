@@ -2,23 +2,18 @@
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_haskell//haskell:defs.bzl", _haskell_binary = "haskell_binary", _haskell_library = "haskell_library", _haskell_test = "haskell_test")
-load("@rules_haskell//haskell:providers.bzl", _HaskellCoverageInfo = "HaskellCoverageInfo", _HaskellInfo = "HaskellInfo", _HaskellLibraryInfo = "HaskellLibraryInfo")
+load("@rules_haskell//haskell:providers.bzl", "HaskellInfo", _HaskellCoverageInfo = "HaskellCoverageInfo", _HaskellLibraryInfo = "HaskellLibraryInfo")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:native_test.bzl", "native_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//haskell/private/coverage:coverage.bzl", "dx_haskell_coverage_attrs", "dx_haskell_coverage_tools", "dx_haskell_test_coverage")
 load("//haskell/private/toolchain:transition.bzl", "GHC_MINGW_ATTRS", "ghc_mingw_on_windows", "ghc_mingw_transition")
-load(":kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs", _DEFAULT_GHCOPTS = "DEFAULT_GHCOPTS", _DEFAULT_LIBRARY_GHCOPTS = "DEFAULT_LIBRARY_GHCOPTS", _HASKELL_CELLS = "HASKELL_CELLS", _HASKELL_COMPATIBLE_WITH = "HASKELL_COMPATIBLE_WITH")
+load(":kwargs.bzl", "haskell_kwargs", "haskell_upstream_kwargs", _HASKELL_COMPATIBLE_WITH = "HASKELL_COMPATIBLE_WITH")
 
 visibility(["//haskell", "//haskell/private/coverage", "//haskell/private/tools/weeder", "//haskell/tests", "//haskell/tests/conformance", "//haskell/tests/conformance/lock", "//haskell/tests/fixtures/bench", "//haskell/tests/fixtures/coverage", "//haskell/tests/fixtures/hackage_exe", "//haskell/tests/fixtures/runtime", "//haskell/tests/fixtures/stack", "//tools/docs/haskell/fixture"])
 
-DEFAULT_GHCOPTS = _DEFAULT_GHCOPTS
-DEFAULT_LIBRARY_GHCOPTS = _DEFAULT_LIBRARY_GHCOPTS
-HASKELL_CELLS = _HASKELL_CELLS
 HASKELL_COMPATIBLE_WITH = _HASKELL_COMPATIBLE_WITH
-
-HaskellInfo = _HaskellInfo
 
 GMP = Label("@dx_haskell_toolchains//lib:gmp")
 
@@ -31,9 +26,9 @@ _HASKELL_LANGUAGE = dx_language_spec(what = "haskell_*", quality_specs = _HASKEL
 _haskell_library_forward = dx_library_forward_rule(
     _HASKELL_LANGUAGE,
     dx_forward_spec(
-        provides = [_HaskellInfo, _HaskellLibraryInfo, CcInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
-        required_providers = [(_HaskellInfo, "HaskellInfo"), (_HaskellLibraryInfo, "HaskellLibraryInfo"), (CcInfo, "CcInfo")],
-        upstream_providers = [[_HaskellInfo, _HaskellLibraryInfo]],
+        provides = [HaskellInfo, _HaskellLibraryInfo, CcInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
+        required_providers = [(HaskellInfo, "HaskellInfo"), (_HaskellLibraryInfo, "HaskellLibraryInfo"), (CcInfo, "CcInfo")],
+        upstream_providers = [[HaskellInfo, _HaskellLibraryInfo]],
         quiet_providers = [_HaskellCoverageInfo],
         extra_attrs = GHC_MINGW_ATTRS,
         runtime = "besteffort",
@@ -47,7 +42,7 @@ _haskell_forward_binary = dx_executable_forward_rule(
     dx_forward_spec(
         provides = [DefaultInfo, QualitySourcesInfo],
         extra_attrs = GHC_MINGW_ATTRS,
-        quiet_providers = [_HaskellInfo],
+        quiet_providers = [HaskellInfo],
         upstream_cfg = ghc_mingw_transition,
     ),
 )
@@ -58,20 +53,20 @@ _haskell_forward_test = dx_executable_forward_rule(
     dx_forward_spec(
         provides = [DefaultInfo, QualitySourcesInfo],
         extra_attrs = dx_lcov_merger_attr() | dx_haskell_coverage_attrs() | GHC_MINGW_ATTRS,
-        quiet_providers = [_HaskellInfo],
+        quiet_providers = [HaskellInfo],
         coverage_providers = dx_haskell_test_coverage,
         coverage_tools = dx_haskell_coverage_tools(),
         upstream_cfg = ghc_mingw_transition,
     ),
 )
 
-def with_gmp(deps, gmp = GMP):
+def with_gmp(deps):
     """Returns executable deps with the GMP runtime that ghc-bignum links added once."""
     if type(deps) == "select":
-        return deps + [gmp]
+        return deps + [GMP]
     deps = list(deps or [])
-    if gmp not in deps and str(gmp) not in deps:
-        deps.append(gmp)
+    if GMP not in deps and str(GMP) not in deps:
+        deps.append(GMP)
     return deps
 
 def haskell_library(name, srcs = None, visibility = None, **kwargs):

@@ -56,8 +56,6 @@ rust_library(
         "src/setup.rs",
         "src/written.rs",
     ],
-    crate_name = "dx_worktree",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -85,7 +83,6 @@ host_build_test(
 
 rust_test(
     name = "dx_worktree_test",
-    size = "small",
     srcs = [
         "src/bazel.rs",
         "src/bazelisk.rs",
@@ -165,7 +162,6 @@ rust_test(
     ],
     coverage_lib = ":dx_worktree",
     crate_name = "dx_worktree",
-    crate_root = "src/lib.rs",
     data = ["//tools/testing/process_probe"],
     env = {
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",

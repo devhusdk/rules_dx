@@ -11,7 +11,6 @@ rust_library(
         "src/lib.rs",
         "src/run.rs",
     ],
-    crate_root = "src/lib.rs",
     visibility = ["//cli/runtime:__pkg__"],
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
@@ -23,7 +22,6 @@ rust_library(
 
 rust_test(
     name = "dx_fuzz_run_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/run.rs",
@@ -31,7 +29,6 @@ rust_test(
     ],
     coverage_lib = ":dx_fuzz_run",
     crate_name = "dx_fuzz_run",
-    crate_root = "src/lib.rs",
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",

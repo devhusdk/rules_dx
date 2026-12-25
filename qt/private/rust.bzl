@@ -2,7 +2,8 @@
 
 load("//core:wrapper.bzl", "dx_pick_kwargs")
 load("//rust:defs.bzl", "rust_static_library")
-load(":defs.bzl", "QT_COMPATIBLE_WITH", "qt_rust_cc_library")
+load(":cells.bzl", "QT_COMPATIBLE_WITH")
+load(":defs.bzl", "qt_rust_cc_library")
 
 visibility(["//qt"])
 
@@ -36,7 +37,7 @@ def qt_rust_library(
     srcs = srcs or []
     crate_features = crate_features or []
     deps = deps or []
-    crate = dx_pick_kwargs(kwargs, ("aspect_hints", "tags", "testonly"))
+    crate = dx_pick_kwargs(kwargs, ("aspect_hints", "deprecation", "tags", "testonly"))
     crate["target_compatible_with"] = kwargs.get("target_compatible_with", []) + QT_COMPATIBLE_WITH
     if crate_root != None:
         crate["crate_root"] = crate_root

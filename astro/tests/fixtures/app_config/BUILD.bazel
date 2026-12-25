@@ -24,9 +24,7 @@ javascript_test(
     testonly = True,
     srcs = ["config_file.test.js"],
     data = [":site"],
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
-    package_json = "//:package_json",
 )
 
 real_source_target(

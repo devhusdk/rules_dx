@@ -5,7 +5,6 @@ package(default_visibility = ["//visibility:private"])
 
 powershell_test(
     name = "coverage_test",
-    size = "small",
     srcs = ["coverage_test.ps1"],
     data = ["Coverage.Describe.ps1"],
     deps = ["//powershell:dx_coverage"],

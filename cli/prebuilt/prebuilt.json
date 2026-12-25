@@ -70,7 +70,7 @@
       }
     },
     "llvm_runtimes": {
-      "key": "60594608cfc9a24b9c67aa0979b8093b149a416addccba5d6dfdc4c2a6e42f2e",
+      "inputs_sha256": "60594608cfc9a24b9c67aa0979b8093b149a416addccba5d6dfdc4c2a6e42f2e",
       "release": "prebuilt-llvm_runtimes-de83af124766",
       "sha256": {
         "linux_aarch64_gnu.2.28": "f063e7fd67d65c62fe520f5af6d18cea10c2beed594d059333fefee1f4fd1f17",

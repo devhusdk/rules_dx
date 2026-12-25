@@ -1,8 +1,6 @@
-use super::locks_npm::package_lock_identity;
 use crate::license_policy;
 use crate::vuln;
 use crate::vuln::LockedPackage;
-use alloc::collections::BTreeMap;
 use std::fs::File;
 use std::io;
 use std::io::Read as _;
@@ -84,75 +82,6 @@ pub fn cargo_manifest_license(cargo_toml: &str) -> Option<String> {
 
 #[must_use]
 #[inline]
-pub fn unknown_licenses(packages: &[LockedPackage], set: &str) -> Vec<LicensedPackage> {
-    packages
-        .iter()
-        .filter(|package| package.set == set)
-        .map(|package| LicensedPackage {
-            license: "UNKNOWN".to_owned(),
-            name: package.name.clone(),
-            set: package.set.clone(),
-            version: package.version.clone(),
-        })
-        .collect()
-}
-
-#[must_use]
-#[inline]
-pub fn npm_licenses(package_lock_text: &str, packages: &[LockedPackage]) -> Vec<LicensedPackage> {
-    let mut by_name_version = BTreeMap::new();
-    if let Ok(value) = serde_json::from_str::<serde_json::Value>(package_lock_text)
-        && let Some(object) = value.as_object()
-        && let Some(detail_map) = object.get("packages").and_then(|json| json.as_object())
-    {
-        for (path, detail) in detail_map {
-            let Some(detail_object) = detail.as_object() else {
-                continue;
-            };
-            let Ok(Some(name)) = package_lock_identity(path, detail_object) else {
-                continue;
-            };
-            let version = detail_object
-                .get("version")
-                .and_then(|json| json.as_str())
-                .unwrap_or("")
-                .trim();
-            if version.is_empty() || version.starts_with("file:") || version.starts_with("link:") {
-                continue;
-            }
-            let license = detail_object
-                .get("license")
-                .and_then(|json| json.as_str())
-                .unwrap_or("UNKNOWN")
-                .trim();
-            let license_checked = if license.is_empty() {
-                "UNKNOWN"
-            } else {
-                license
-            };
-            by_name_version.extend([((name, version.to_owned()), license_checked.to_owned())]);
-        }
-    }
-    packages
-        .iter()
-        .filter(|package| package.set == "npm")
-        .map(|package| {
-            let license = by_name_version
-                .get(&(package.name.clone(), package.version.clone()))
-                .cloned()
-                .unwrap_or_else(|| "UNKNOWN".to_owned());
-            LicensedPackage {
-                license,
-                name: package.name.clone(),
-                set: package.set.clone(),
-                version: package.version.clone(),
-            }
-        })
-        .collect()
-}
-
-#[must_use]
-#[inline]
 pub fn inventory_licenses(
     packages: &[LockedPackage],
     inventory: &[license_policy::LicenseInventory],
@@ -163,7 +92,7 @@ pub fn inventory_licenses(
         .map(|package| {
             let mut license = "UNKNOWN".to_owned();
             for entry in inventory {
-                if entry.set != set || !vuln::same_package(set, &entry.package, &package.name) {
+                if entry.family != set || !vuln::same_package(set, &entry.package, &package.name) {
                     continue;
                 }
                 if vuln::version_affected(set, &entry.versions, &package.version) {
@@ -200,7 +129,7 @@ pub fn first_inventory_match<'a>(
     inventory: &'a [license_policy::LicenseInventory],
 ) -> Option<&'a license_policy::LicenseInventory> {
     inventory.iter().find(|entry| {
-        entry.set == package.set
+        entry.family == package.set
             && vuln::same_package(&package.set, &entry.package, &package.name)
             && vuln::version_affected(&package.set, &entry.versions, &package.version)
     })

@@ -46,7 +46,6 @@ d_binary(
 
 d_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass_test.d"],
     tags = ["manual"],
     target_compatible_with = D_COMPATIBLE_WITH,
@@ -55,7 +54,6 @@ d_test(
 
 d_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail_test.d"],
     tags = ["manual"],
     target_compatible_with = D_COMPATIBLE_WITH,
@@ -64,7 +62,6 @@ d_test(
 
 d_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["empty_test.d"],
     tags = ["manual"],
     target_compatible_with = D_COMPATIBLE_WITH,

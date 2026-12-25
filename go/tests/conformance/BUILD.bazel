@@ -90,7 +90,6 @@ go_binary(
 
 go_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass_test.go"],
     embed = [":conformance"],
     tags = ["manual"],
@@ -98,7 +97,6 @@ go_test(
 
 go_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail_test.go"],
     embed = [":conformance"],
     tags = ["manual"],
@@ -106,7 +104,6 @@ go_test(
 
 go_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["empty_test.go"],
     embed = [":conformance"],
     tags = ["manual"],

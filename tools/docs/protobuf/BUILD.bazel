@@ -12,10 +12,7 @@ exports_files(
 
 rust_test(
     name = "shard_test",
-    size = "small",
     srcs = ["shard_test.rs"],
-    crate_name = "shard_test",
-    crate_root = "shard_test.rs",
     data = ["//tools/docs/protobuf/fixture:shop_docs"],
     env = {"DX_FIXTURE_SHARD": "$(rootpath //tools/docs/protobuf/fixture:shop_docs)"},
     deps = [

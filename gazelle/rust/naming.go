@@ -44,7 +44,7 @@ func separateTestNames(args language.GenerateArgs, files []string, edition strin
 			unit = append(unit, r)
 		}
 	}
-	stays := remainingRules(args, files, edition, names.rivals, gen, settled)
+	stays := remainingRules(args, files, edition, names, gen, settled)
 	mayBeOutput := common.MayBeOutput(args, rustKinds)
 	dangling := func(old *rule.Rule) bool {
 		crate, sibling := siblingName(args.Config, args.Rel, old.AttrString("crate"))

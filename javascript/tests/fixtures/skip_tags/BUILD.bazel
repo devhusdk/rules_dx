@@ -28,7 +28,6 @@ javascript_test(
 typescript_library(
     name = "decls",
     testonly = True,
-    declaration = True,
     declaration_srcs = ["shared.d.ts"],
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
@@ -37,7 +36,6 @@ typescript_library(
 typescript_test(
     name = "tagged_ts_test",
     srcs = ["user.ts"],
-    declaration = True,
     declaration_srcs = ["shared.d.ts"],
     main = "user.js",
     runner = "node",

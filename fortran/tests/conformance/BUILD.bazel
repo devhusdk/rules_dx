@@ -45,7 +45,6 @@ fortran_binary(
 
 fortran_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass_test.f90"],
     tags = ["manual"],
     target_compatible_with = FORTRAN_COMPATIBLE_WITH,
@@ -54,7 +53,6 @@ fortran_test(
 
 fortran_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail_test.f90"],
     tags = ["manual"],
     target_compatible_with = FORTRAN_COMPATIBLE_WITH,

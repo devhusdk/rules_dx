@@ -59,7 +59,6 @@ fsharp_binary(
 
 fsharp_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["PassTest.fs"],
     tags = ["manual"],
     deps = [
@@ -70,7 +69,6 @@ fsharp_test(
 
 fsharp_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["FailTest.fs"],
     tags = ["manual"],
     deps = [
@@ -81,7 +79,6 @@ fsharp_test(
 
 fsharp_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["EmptyTest.fs"],
     tags = ["manual"],
     deps = [
@@ -98,7 +95,6 @@ fsharp_test(
 
 fsharp_test(
     name = "filtered_test",
-    size = "small",
     srcs = ["SkippedTest.fs"],
     args = [
         "-class",
@@ -118,7 +114,6 @@ fsharp_test(
 
 fsharp_test(
     name = "skipped_test",
-    size = "small",
     srcs = ["SkippedTest.fs"],
     deps = [
         "@nuget//fsharp.core",

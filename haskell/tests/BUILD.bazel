@@ -6,8 +6,8 @@ load("//core:platform_key.bzl", "platform_constraints")
 load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
-load("//haskell/private:defs.bzl", "DEFAULT_GHCOPTS", "DEFAULT_LIBRARY_GHCOPTS", "GMP", "HASKELL_CELLS", "HASKELL_COMPATIBLE_WITH", "with_gmp")
-load("//haskell/private:kwargs.bzl", "PANIC_FREE_GHCOPTS", "haskell_kwargs", "haskell_upstream_kwargs")
+load("//haskell/private:defs.bzl", "GMP", "HASKELL_COMPATIBLE_WITH", "with_gmp")
+load("//haskell/private:kwargs.bzl", "DEFAULT_GHCOPTS", "DEFAULT_LIBRARY_GHCOPTS", "HASKELL_CELLS", "PANIC_FREE_GHCOPTS", "haskell_kwargs", "haskell_upstream_kwargs")
 load("//haskell/private/toolchain:pins.bzl", "qualified_cells")
 load("//rust:defs.bzl", "rust_test")
 load(":cabal_cc_flags_tests.bzl", "haskell_cabal_cc_flags_tests", "haskell_cabal_setup_cc_tests")
@@ -251,8 +251,6 @@ rust_test(
     name = "haskell_config_test",
     size = "medium",
     srcs = ["haskell_config_test.rs"],
-    crate_name = "haskell_config_test",
-    crate_root = "haskell_config_test.rs",
     data = [
         ":ghcopts_json",
         ":hlint_exec",

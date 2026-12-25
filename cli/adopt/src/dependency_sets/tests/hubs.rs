@@ -1,4 +1,4 @@
-use super::{NPM_EXT, UV_EXT, found, two_uv};
+use super::{NPM_EXT, UV_EXT, discovered, found, two_uv};
 use crate::dependency_sets::layouts::{check_cabal_layout, check_opam_layout};
 use crate::dependency_sets::validation::validate_package;
 use crate::dependency_sets::{
@@ -7,6 +7,7 @@ use crate::dependency_sets::{
     unbuilt_cargo_packages,
 };
 use crate::{AdoptError, SourceTree, plan_pnpm_settings};
+use dx_error::Location;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::Path;
@@ -492,6 +493,29 @@ fn npm_translate_locks_become_sets() {
     assert_eq!(set.manifests, ["apps/web/package.json"]);
     assert_eq!(set.locks, ["apps/web/pnpm-lock.yaml"]);
     assert_eq!(set.repository, None);
+}
+
+#[test]
+fn an_npm_hub_whose_lock_is_not_a_pnpm_lock_is_refused() {
+    for lock in ["yarn.lock", "package-lock.json", "web.yaml"] {
+        let module = format!(
+            "{NPM_EXT}npm.npm_translate_lock(name = \"web\", pnpm_lock = \"//apps/web:{lock}\")\n"
+        );
+        let error = discovered(&module, &[]).expect_err(lock);
+        assert_eq!(
+            error,
+            DependencySetsError::InvalidLock {
+                name: "web".to_owned(),
+                path: format!("apps/web/{lock}"),
+                want: Ecosystem::Npm.lockfile(),
+            }
+        );
+        assert_eq!(error.location(), Some(Location::new(MODULE_BAZEL)));
+        let message = error.to_string();
+        for part in ["\"web\"", lock, "`pnpm import`"] {
+            assert!(message.contains(part), "{part}: {message}");
+        }
+    }
 }
 
 #[test]

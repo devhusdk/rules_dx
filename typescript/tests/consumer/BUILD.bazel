@@ -18,8 +18,6 @@ typescript_config(
 typescript_library(
     name = "greet",
     srcs = ["greet.ts"],
-    declaration = True,
-    tsconfig = ":tsconfig",
     visibility = ["//visibility:public"],
 )
 
@@ -27,6 +25,5 @@ typescript_binary(
     name = "main_bin",
     srcs = ["main.ts"],
     main = "main.ts",
-    tsconfig = ":tsconfig",
     deps = [":greet"],
 )

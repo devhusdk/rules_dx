@@ -258,7 +258,7 @@ fn consumer_license_evaluates_the_packages_of_every_set() {
             [
                 "[[inventory]]\npackage = \"",
                 set.package,
-                "\"\nset = \"",
+                "\"\nfamily = \"",
                 set.ecosystem.name(),
                 "\"\nlicense = \"MIT\"\nversions = \"",
                 set.versions,

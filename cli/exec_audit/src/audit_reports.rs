@@ -13,7 +13,6 @@ use dx_exec_core::common::ReportWriteError;
 use dx_exec_core::common::check_stdout_write;
 use dx_exec_core::common::emit_built;
 use dx_exec_core::common::emit_event;
-use dx_exec_core::common::frozen_summary;
 use dx_exec_core::common::offline_summary;
 use dx_exec_core::common::report_dx_error;
 use dx_exec_core::common::report_failed;
@@ -414,12 +413,9 @@ pub(crate) fn run_summary_line(
     } else {
         effective.join(", ")
     };
-    frozen_summary(
-        offline_summary(
-            format!("Running audit {families} for {scopes}"),
-            invocation.offline,
-        ),
-        invocation.frozen,
+    offline_summary(
+        format!("Running audit {families} for {scopes}"),
+        invocation.offline,
     )
 }
 

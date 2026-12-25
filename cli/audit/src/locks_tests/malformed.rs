@@ -1,6 +1,6 @@
 use crate::locks::{
     parse_cabal_freeze, parse_cpanfile_snapshot, parse_gemfile_lock, parse_julia_manifest,
-    parse_maven_install, parse_opam_locked, parse_paket_lock, parse_stack_lock, parse_yarn_lock,
+    parse_maven_install, parse_opam_locked, parse_paket_lock, parse_stack_lock,
 };
 use crate::vuln;
 use crate::vuln::LockedPackage;
@@ -34,7 +34,7 @@ fn malformed_package_entries_fail_closed() {
 
 #[test]
 fn a_merge_conflict_marker_between_two_packages_fails_closed() {
-    let rows: [(&str, Parser, &str, &str); 7] = [
+    let rows: [(&str, Parser, &str, &str); 6] = [
         (
             "cabal freeze",
             parse_cabal_freeze,
@@ -70,12 +70,6 @@ fn a_merge_conflict_marker_between_two_packages_fails_closed() {
             parse_opam_locked,
             "depends: [\n  \"astring\" {= \"0.8.5\"}\n",
             "  \"fmt\" {= \"0.9.0\"}\n]\n",
-        ),
-        (
-            "yarn lock",
-            parse_yarn_lock,
-            "react@^18.0.0:\n  version \"18.2.0\"\n\nleft-pad@^1.0.0:\n",
-            "  version \"1.3.0\"\n",
         ),
     ];
     for (case, parse, before, after) in rows {

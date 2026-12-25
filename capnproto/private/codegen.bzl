@@ -58,7 +58,6 @@ capnproto_cc_aspect = schema_cc_aspect(
         "_capnpc_cxx": attr.label(default = Label("@dx_capnproto//src/capnp:capnpc-c++"), executable = True, cfg = "exec"),
     },
     runtime = _CC_RUNTIME,
-    copts = ["-std=c++17"],
 )
 
 capnproto_cc_library = schema_cc_library(

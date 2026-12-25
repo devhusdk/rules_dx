@@ -49,7 +49,6 @@ haskell_binary(
 
 haskell_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["test/PassTest.hs"],
     tags = ["manual"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
@@ -61,7 +60,6 @@ haskell_test(
 
 haskell_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["test/FailTest.hs"],
     tags = ["manual"],
     target_compatible_with = HASKELL_COMPATIBLE_WITH,

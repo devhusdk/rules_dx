@@ -15,7 +15,7 @@ load("//rust/tests:member_crates.bzl", "member_crate")
 load("//rust/tests:path_mapping_tests.bzl", "build_script_flag_files", "path_mapping_build_script_exec_pair_test", "path_mapping_build_script_generated_cc_tool_test", "path_mapping_build_script_test", "path_mapping_build_script_unmapped_test")
 load("//rust/tests:rust_clippy_tests.bzl", "clippy_linker_inputs_test")
 load("//rust/tests:rust_rustc_tests.bzl", "rustc_check_linker_inputs_test")
-load(":build_script_tests.bzl", "build_script_absolute_tool_test", "build_script_compiler_tests", "build_script_generated_tool_inputs_test", "build_script_host_env_test", "build_script_hub_env_test", "build_script_libstdcxx_test", "build_script_msvc_coverage_test", "build_script_msvc_test", "build_script_own_compiler_test", "build_script_tool_inputs_test", "cross_build_script_identity_tests", "cross_build_script_tool_inputs_test", "mixed_crt_actions", "rust_link_compiler_tests", "rust_link_windows_test", "rust_msvc_crt_library_tests", "rust_msvc_crt_mixed_actions_test", "rust_msvc_crt_tests", "rust_static_archive_link_test")
+load(":build_script_tests.bzl", "build_script_absolute_tool_test", "build_script_compiler_tests", "build_script_crt_tests", "build_script_generated_tool_inputs_test", "build_script_host_env_test", "build_script_hub_env_test", "build_script_libstdcxx_test", "build_script_msvc_coverage_test", "build_script_msvc_test", "build_script_own_compiler_test", "build_script_tool_inputs_test", "cross_build_script_identity_tests", "cross_build_script_tool_inputs_test", "mixed_crt_actions", "rust_link_compiler_tests", "rust_link_windows_test", "rust_msvc_crt_library_tests", "rust_msvc_crt_mixed_actions_test", "rust_msvc_crt_tests", "rust_static_archive_link_test")
 
 package(
     default_testonly = True,
@@ -223,6 +223,11 @@ build_script_compiler_tests(
 
 build_script_msvc_test(
     name = "native_cc_build_script_msvc_test",
+    target = ":native_cc_build_script",
+)
+
+build_script_crt_tests(
+    name = "native_cc_build_script_crt_tests",
     target = ":native_cc_build_script",
 )
 

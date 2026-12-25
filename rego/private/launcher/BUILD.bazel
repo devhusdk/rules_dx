@@ -16,7 +16,6 @@ rust_library(
         "src/lib.rs",
         "src/opa.rs",
     ],
-    crate_root = "src/lib.rs",
     visibility = ["//cli/runtime:__pkg__"],
     deps = [
         "//cli/path_resolve:dx_path_resolve",
@@ -28,7 +27,6 @@ rust_library(
 
 rust_test(
     name = "dx_opa_test_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/opa.rs",
@@ -36,7 +34,6 @@ rust_test(
     ],
     coverage_lib = ":dx_opa_test",
     crate_name = "dx_opa_test",
-    crate_root = "src/lib.rs",
     deps = [
         "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",

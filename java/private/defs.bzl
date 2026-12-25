@@ -37,7 +37,7 @@ def java_library(name, srcs = None, visibility = None, **kwargs):
 
 def java_deploy_jar_target(name, visibility, kwargs, from_runtime_deps = False):
     """Declares <name>_deploy.jar for a wrapped JVM binary whose real rule is <name>_upstream."""
-    common = dx_pick_kwargs(kwargs, ("testonly", "target_compatible_with"))
+    common = dx_pick_kwargs(kwargs, ("deprecation", "testonly", "target_compatible_with"))
     actual = name + "_upstream"
 
     if from_runtime_deps:

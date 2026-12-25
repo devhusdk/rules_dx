@@ -43,7 +43,7 @@ pub(crate) fn execute_until(
     env: Env<'_>,
     withdraw: &dyn Fn() -> bool,
 ) -> i32 {
-    if invocation.command == Command::Run && !invocation.here {
+    if invocation.command == Command::Run {
         return dx_exec_workflow::execute_run_until(invocation, env, withdraw);
     }
     execute(invocation, env)

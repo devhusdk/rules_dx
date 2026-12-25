@@ -5,37 +5,31 @@ package(default_testonly = True)
 
 julia_test(
     name = "bare_test",
-    size = "small",
     srcs = ["bare_test.jl"],
 )
 
 julia_test(
     name = "logs_test",
-    size = "small",
     srcs = ["logs_test.jl"],
 )
 
 julia_test(
     name = "script_test",
-    size = "small",
     srcs = ["script_test.jl"],
 )
 
 julia_test(
     name = "skipped_test",
-    size = "small",
     srcs = ["skipped_test.jl"],
 )
 
 julia_test(
     name = "throws_test",
-    size = "small",
     srcs = ["throws_test.jl"],
 )
 
 julia_test(
     name = "worker_test",
-    size = "small",
     srcs = ["worker_test.jl"],
 )
 

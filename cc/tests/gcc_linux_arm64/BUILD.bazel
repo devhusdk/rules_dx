@@ -60,11 +60,8 @@ consumer_archive(
 
 rust_test(
     name = "archive_test",
-    size = "small",
     testonly = True,
     srcs = ["archive_test.rs"],
-    crate_name = "archive_test",
-    crate_root = "archive_test.rs",
     data = [
         ":hello_cxx_release",
         ":hello_gcc_release",
@@ -83,11 +80,8 @@ rust_test(
 
 rust_test(
     name = "native_arm64_test",
-    size = "small",
     testonly = True,
     srcs = ["native_arm64_test.rs"],
-    crate_name = "native_arm64_test",
-    crate_root = "native_arm64_test.rs",
     data = [":hello_gcc"],
     env = {"APP": "$(rootpath :hello_gcc)"},
     tags = ["row:cc_gcc"],

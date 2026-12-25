@@ -33,8 +33,6 @@ rust_library(
         "src/to_lcov.rs",
         "src/xml.rs",
     ],
-    crate_name = "dx_lcov",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI_TOOLS + [
         "//php/private/coverage:__pkg__",
         "//zig/tests/fixtures/sancov:__pkg__",
@@ -49,7 +47,6 @@ rust_library(
 
 rust_test(
     name = "dx_lcov_test",
-    size = "small",
     srcs = [
         "src/accounting.rs",
         "src/accounting_tests.rs",
@@ -82,7 +79,6 @@ rust_test(
     ],
     coverage_lib = ":dx_lcov",
     crate_name = "dx_lcov",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

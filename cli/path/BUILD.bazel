@@ -23,8 +23,6 @@ rust_library(
         "src/pattern.rs",
         "src/state.rs",
     ],
-    crate_name = "dx_path",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI_PLATFORM + VIS_TOOLS_CLI_TEST,
     deps = [
         "//cli/path_core:dx_path_core",
@@ -34,7 +32,6 @@ rust_library(
 
 rust_test(
     name = "dx_path_test",
-    size = "small",
     crate = ":dx_path",
     visibility = VIS_CLI_PLATFORM + [
         "//cli/launcher:__pkg__",

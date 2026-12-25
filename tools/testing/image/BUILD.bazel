@@ -13,8 +13,6 @@ rust_library(
         "src/fatbin.rs",
         "src/lib.rs",
     ],
-    crate_name = "dx_testing_image",
-    crate_root = "src/lib.rs",
     visibility = VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
     deps = [
         "//cli/binfmt:dx_binfmt",
@@ -26,7 +24,6 @@ rust_library(
 
 rust_test(
     name = "dx_testing_image_test",
-    size = "small",
     crate = ":dx_testing_image",
     deps = [],
 )

@@ -35,11 +35,8 @@ child_runfiles(
 
 rust_test(
     name = "deploy_runfiles_test",
-    size = "small",
     testonly = True,
     srcs = ["deploy_runfiles_test.rs"],
-    crate_name = "deploy_runfiles_test",
-    crate_root = "deploy_runfiles_test.rs",
     data = [
         ":archive_child",
         ":github_child",

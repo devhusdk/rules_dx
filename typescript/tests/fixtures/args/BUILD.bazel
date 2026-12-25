@@ -14,7 +14,6 @@ typescript_test(
         "$(rootpath :marker.txt)",
     ],
     data = [":marker.txt"],
-    declaration = True,
     main = "args_test.js",
     package_json = "//:package_json",
     runner = "node",

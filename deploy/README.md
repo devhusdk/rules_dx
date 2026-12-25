@@ -1270,6 +1270,21 @@ Pick a base that has these files, or link the binary statically.
 The build also fails when that program is built for another architecture than
 the image. Libraries the program opens by name while it runs are not checked.
 
+To leave glibc out of the image of a `rust_binary`, build the binary for musl.
+It links statically, and the image uses the `static` base:
+
+```starlark
+load("@rules_dx//rust:defs.bzl", "rust_binary")
+
+rust_binary(
+    name = "hello",
+    srcs = ["hello.rs"],
+    platforms = ["@rules_dx//tools/platforms:linux_x86_64_musl"],
+)
+```
+
+For a `linux_arm64` image, use `linux_arm64_musl`.
+
 The binary and its runfiles go in one layer under `/app`. The entrypoint is
 `/app/<binary name>`. With a `python`, `node` or `dotnet` base, that layer
 leaves out the managed interpreter or runtime from the binary's runfiles: the
@@ -1338,10 +1353,11 @@ oci_deploy(
 - `scan`: `off`, `warn` or `fail`. Defaults to `fail`. Scans the staged
   image for vulnerabilities with `trivy`. See below.
 - `scan_severity`: the lowest severity the scan reports: `LOW`, `MEDIUM`,
-  `HIGH` or `CRITICAL`. Defaults to `HIGH`.
+  `HIGH` or `CRITICAL`. Defaults to `HIGH`. It is an error with
+  `scan = "off"`.
 - `sign`: `auto`, `off` or `required`. Defaults to `auto`. See below.
 
-The scan runs `trivy`, from `DX_TRIVY` or else `PATH`, offline against a
+The scan runs `trivy`, from `DX_TRIVY_BIN` or else `PATH`, offline against a
 pinned database. Findings that an exception in the workspace `security.toml`
 covers are left out. With `warn`, the run prints the findings. With `fail`,
 findings or a scan error make the run exit 1.
@@ -1516,7 +1532,8 @@ pypi_deploy(
 - `api_package`: the import name the API check reads. Defaults to the
   distribution name.
 - `api_src`: the workspace-relative source directory the API check reads at
-  the git tag. `api_baseline = "git"` needs it.
+  the git tag. `api_baseline = "git"` needs it. `api_src` and `api_package`
+  are an error with `api_compat = "off"`.
 
 Project names are PEP 503 normalized: lowercased, with each run of `.`, `_`
 or `-` replaced by one `-`.
@@ -1834,10 +1851,11 @@ on, and the packages of each lock file you name.
 - `artifact`: required. The one file you ship.
 - `package_name`: the name of the described package and of the file. Defaults
   to `name`.
-- `npm_lock`: a `package-lock.json`.
 - `go_mod`: a `go.mod`.
 - `maven_lock`: a Maven lock file.
 - `pip_lock`: a Python lock file.
+- `pnpm_lock`: a `pnpm-lock.yaml`. Any other file name is an error. Each package
+  is listed with its version, checksum and npm package URL.
 - `supplier`: who ships the package. Defaults to `rules_dx`, so set it to your
   own organization.
 
@@ -2002,7 +2020,8 @@ the breaking changes.
   `warn`, they are only printed.
 - `api_baseline`: `registry` or `git`. Defaults to `registry`. `registry`
   reads the highest published version below the new one from the registry.
-  `git` uses the highest `v*` tag below the new version.
+  `git` uses the highest `v*` tag below the new version. It is an error with
+  `api_compat = "off"`.
 
 A first release passes. When the earlier release cannot be fetched, the check
 prints why and is skipped. The tools are pinned and come with the rule.

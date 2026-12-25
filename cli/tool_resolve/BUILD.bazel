@@ -14,8 +14,6 @@ rust_library(
         "src/cli.rs",
         "src/lib.rs",
     ],
-    crate_name = "dx_tool_resolve",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/error:dx_error",
         "//cli/process:dx_process",
@@ -25,7 +23,6 @@ rust_library(
 
 rust_test(
     name = "dx_tool_resolve_test",
-    size = "small",
     srcs = [
         "src/cli.rs",
         "src/cli_tests.rs",
@@ -34,7 +31,6 @@ rust_test(
     ],
     coverage_lib = ":dx_tool_resolve",
     crate_name = "dx_tool_resolve",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

@@ -46,7 +46,6 @@ typescript_library(
     name = "client_ts",
     testonly = True,
     srcs = [":client"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
 )
@@ -54,7 +53,6 @@ typescript_library(
 typescript_test(
     name = "client_ts_test",
     srcs = ["client_ts_test.ts"],
-    declaration = True,
     main = "client_ts_test.js",
     package_json = "//:package_json",
     runner = "node",
@@ -190,7 +188,6 @@ fn list_pets
 rust_library(
     name = "petstore_client",
     srcs = [":petstore_rs"],
-    crate_name = "petstore_client",
     rustc_flags = ["--cap-lints=allow"],
     target_compatible_with = _NEEDS_PROGENITOR,
     deps = all_crate_deps(
@@ -201,8 +198,6 @@ rust_library(
 rust_test(
     name = "client_rust_test",
     srcs = ["client_rust_test.rs"],
-    crate_name = "client_rust_test",
-    crate_root = "client_rust_test.rs",
     target_compatible_with = _NEEDS_PROGENITOR,
     deps = [":petstore_client"] + all_crate_deps(
         normal_dev = True,

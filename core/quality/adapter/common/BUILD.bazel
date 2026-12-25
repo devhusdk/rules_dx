@@ -12,8 +12,6 @@ rust_library(
         "src/common.rs",
         "src/lib.rs",
     ],
-    crate_name = "quality_finding",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/path_core:dx_path_core",
         "//core/quality/host:dx_host",
@@ -24,7 +22,6 @@ rust_library(
 
 rust_test(
     name = "quality_finding_test",
-    size = "small",
     crate = ":quality_finding",
     deps = all_crate_deps(
         normal = True,

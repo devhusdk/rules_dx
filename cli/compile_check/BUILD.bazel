@@ -9,8 +9,6 @@ package(default_visibility = ["//visibility:private"])
 rust_library(
     name = "dx_compile_check",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_compile_check",
-    crate_root = "src/lib.rs",
     visibility = ["//cli/cli:__pkg__"],
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
@@ -27,14 +25,12 @@ subcommand_binary(
 
 rust_test(
     name = "dx_compile_check_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
     coverage_lib = ":dx_compile_check",
     crate_name = "dx_compile_check",
-    crate_root = "src/lib.rs",
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/process_core:dx_process_core",
@@ -44,9 +40,7 @@ rust_test(
 
 rust_test(
     name = "replay_test",
-    size = "small",
     srcs = ["tests/replay_test.rs"],
-    crate_root = "tests/replay_test.rs",
     use_libtest_harness = False,
     deps = [
         ":dx_compile_check",

@@ -3,7 +3,5 @@ load("@rules_dx//typescript:defs.bzl", "typescript_library")
 typescript_library(
     name = "util",
     srcs = ["util.ts"],
-    declaration = True,
-    tsconfig = "//:tsconfig",
     visibility = ["//visibility:public"],
 )

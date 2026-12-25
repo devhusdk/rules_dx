@@ -7,11 +7,8 @@ package(default_testonly = True)
 
 rust_test(
     name = "consumer_dx_entry",
-    size = "small",
     testonly = True,
     srcs = ["entrypoint_test.rs"],
-    crate_name = "consumer_dx_entry",
-    crate_root = "entrypoint_test.rs",
     data = [
         "//cli/prebuilt:pins.bzl",
         "@dx_consumer_entry//:consumer_dx_probe",
@@ -104,11 +101,8 @@ rust_test(
 
 rust_test(
     name = "consumer_dx_completion",
-    size = "small",
     testonly = True,
     srcs = ["completion_test.rs"],
-    crate_name = "consumer_dx_completion",
-    crate_root = "completion_test.rs",
     data = [
         "@dx_consumer_completion//:completion_argv.txt",
         "@dx_consumer_completion//:completion_env.txt",

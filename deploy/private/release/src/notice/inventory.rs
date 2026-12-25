@@ -315,7 +315,7 @@ fn read_error(krate: &ShippedCrate, source: PathIoError) -> InventoryError {
 fn approved(policy: &LicensePolicy, joined: &JoinedCrate) -> bool {
     let finding = LicenseFinding {
         package: joined.name.clone(),
-        set: SET.to_owned(),
+        family: SET.to_owned(),
         license: joined.license.clone(),
         version: joined.version.clone(),
     };
@@ -788,7 +788,7 @@ mod tests {
         let dir = dx_test_scratch::tempdir("dx-release-");
         let policy = r#"[[exception]]
 package = "beta"
-set = "cargo"
+family = "cargo"
 license = "MIT"
 versions = "=2.0.0"
 reason = "upstream ships no LICENSE file"
@@ -827,7 +827,7 @@ expires = "2099-01-01"
             })
             .collect();
         format!(
-            "[[inventory]]\npackage = \"beta\"\nset = \"cargo\"\nlicense = \"MIT\"\nversions = \"=2.0.0\"\ncopyright = [\"Copyright Beta\"]\ntexts = [{}]\n",
+            "[[inventory]]\npackage = \"beta\"\nfamily = \"cargo\"\nlicense = \"MIT\"\nversions = \"=2.0.0\"\ncopyright = [\"Copyright Beta\"]\ntexts = [{}]\n",
             texts.join(", ")
         )
     }

@@ -10,14 +10,11 @@ package(default_visibility = VIS_QUALITY)
 rust_library(
     name = "quality_terraform_preflight",
     srcs = ["src/terraform_preflight.rs"],
-    crate_name = "quality_terraform_preflight",
-    crate_root = "src/terraform_preflight.rs",
     deps = ["@dx_crates//serde_json"],
 )
 
 rust_test(
     name = "quality_terraform_preflight_test",
-    size = "small",
     crate = ":quality_terraform_preflight",
     deps = ["//cli/test_scratch:dx_test_scratch"],
 )
@@ -42,8 +39,6 @@ rust_library(
         "src/sqlfluff_preflight.rs",
     ],
     compile_data = ["//sql/private:providers.bzl"],
-    crate_name = "quality_preflight",
-    crate_root = "src/lib.rs",
     visibility = VIS_QUALITY + [
         "//api_spec/private/codegen:__pkg__",
     ],
@@ -56,7 +51,6 @@ rust_library(
 
 rust_test(
     name = "quality_preflight_test",
-    size = "small",
     crate = ":quality_preflight",
     deps = all_crate_deps(
         normal = True,

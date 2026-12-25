@@ -38,7 +38,6 @@ erlang_ct_test(
 
 erlang_ct_test(
     name = "export_all_SUITE",
-    size = "small",
     srcs = ["test/export_all_SUITE.erl"],
     app = ":dx_runtime_probe",
 )

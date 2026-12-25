@@ -25,9 +25,6 @@ mod locks_julia;
 #[path = "locks_licenses.rs"]
 mod locks_licenses;
 
-#[path = "locks_npm.rs"]
-mod locks_npm;
-
 #[path = "locks_opam.rs"]
 mod locks_opam;
 
@@ -56,7 +53,6 @@ mod locks_uv;
 use crate::vuln::LockedPackage;
 use dx_error::DxError;
 use dx_gomod::GoReplacementTarget;
-use dx_lock::is_conflict_marker;
 
 pub use locks_bazel::*;
 pub use locks_cabal::*;
@@ -67,7 +63,6 @@ pub use locks_dub::*;
 pub use locks_dx::*;
 pub use locks_julia::*;
 pub use locks_licenses::*;
-pub use locks_npm::*;
 pub use locks_opam::*;
 pub use locks_paket::*;
 pub use locks_pnpm::*;
@@ -75,9 +70,6 @@ pub use locks_pub::*;
 pub use locks_ruby::*;
 pub use locks_swift::*;
 pub use locks_uv::*;
-
-#[cfg(test)]
-pub(crate) use locks_npm::package_lock_name;
 
 #[inline]
 pub fn go_locked_packages(text: &str) -> Result<Vec<LockedPackage>, DxError> {
@@ -136,18 +128,6 @@ pub fn parse_maven_install(input: &str) -> Result<Vec<LockedPackage>, DxError> {
 
 pub(crate) fn strip_bom(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
-}
-
-pub(crate) fn conflict_free(input: &str) -> Result<&str, DxError> {
-    let text = strip_bom(input);
-    text.lines()
-        .position(is_conflict_marker)
-        .map_or(Ok(text), |index| {
-            Err(DxError::failure(format!(
-                "invalid lock: line {} is a merge conflict marker",
-                index.saturating_add(1)
-            )))
-        })
 }
 
 #[inline]

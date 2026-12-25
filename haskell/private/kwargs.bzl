@@ -51,4 +51,4 @@ def haskell_upstream_kwargs(kwargs, library = False):
 
 def haskell_kwargs(kwargs):
     """Returns kwargs with the Haskell platform guard appended."""
-    return dx_language_kwargs(kwargs, [], HASKELL_COMPATIBLE_WITH)
+    return dx_language_kwargs(kwargs, HASKELL_COMPATIBLE_WITH)

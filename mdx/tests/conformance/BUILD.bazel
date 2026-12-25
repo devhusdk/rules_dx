@@ -34,7 +34,6 @@ mdx_library(
 
 mdx_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass.test.js"],
     data = [
         ":Hello.mdx",
@@ -49,7 +48,6 @@ mdx_test(
 
 mdx_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail.test.js"],
     data = [
         ":Hello.mdx",
@@ -64,7 +62,6 @@ mdx_test(
 
 mdx_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["empty.test.js"],
     node_modules = "//:node_modules",
     package_json = "//:package_json",

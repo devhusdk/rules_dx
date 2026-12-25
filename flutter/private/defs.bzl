@@ -3,7 +3,7 @@
 load("@rules_apple//apple:providers.bzl", "AppleBundleInfo")
 load("@rules_dart//dart:providers.bzl", "DartAnalyzableInfo", "DartInfo")
 load("@rules_flutter//flutter:android.bzl", _flutter_android_app = "flutter_android_app", _flutter_android_build = "flutter_android_build")
-load("@rules_flutter//flutter:defs.bzl", _flutter_application = "flutter_application", _flutter_font = "flutter_font", _flutter_font_family = "flutter_font_family", _flutter_gen_l10n = "flutter_gen_l10n", _flutter_library = "flutter_library", _flutter_test = "flutter_test")
+load("@rules_flutter//flutter:defs.bzl", _flutter_application = "flutter_application", _flutter_font_family = "flutter_font_family", _flutter_gen_l10n = "flutter_gen_l10n", _flutter_library = "flutter_library", _flutter_test = "flutter_test")
 load("@rules_flutter//flutter:ios.bzl", _flutter_ios_app = "flutter_ios_app")
 load("@rules_flutter//flutter:providers.bzl", "FlutterApplicationInfo", "FlutterApplicationInputsInfo", "FlutterInfo")
 load("@rules_flutter//flutter:web.bzl", _flutter_web_app = "flutter_web_app", _flutter_web_bundle = "flutter_web_bundle")
@@ -20,8 +20,6 @@ load("//flutter/private:platforms.bzl", FLUTTER_SUPPORT = "PLATFORM_SUPPORT")
 visibility(["//flutter", "//flutter/tests/conformance", "//flutter/tests/fixtures/flutter_app/app", "//flutter/tests/fixtures/flutter_app/web"])
 
 flutter_gen_l10n = _flutter_gen_l10n
-
-flutter_font = _flutter_font
 
 flutter_font_family = _flutter_font_family
 
@@ -155,6 +153,7 @@ def flutter_android_app(name, application, app_id, platforms = ["android_arm64"]
         targets = [":" + name + "_apk"],
         tags = tags,
         testonly = app_kwargs.get("testonly"),
+        deprecation = app_kwargs.get("deprecation"),
         visibility = visibility,
         **dx_platform_kwargs(app_kwargs),
     )
@@ -202,6 +201,7 @@ def flutter_ios_app(name, application, bundle_id, **kwargs):
         bundle = ":" + name + "_bundle",
         tags = tags,
         testonly = testonly,
+        deprecation = kwargs.get("deprecation"),
         visibility = visibility,
-        **dx_platform_kwargs(dict(kwargs, platforms = ["ios_sim_arm64"], target_compatible_with = APPLE_BUILD_HOST)),
+        **dx_platform_kwargs(dict(kwargs, platforms = ["ios_sim_arm64"], target_compatible_with = (kwargs.get("target_compatible_with") or []) + APPLE_BUILD_HOST)),
     )

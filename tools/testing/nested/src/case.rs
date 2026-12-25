@@ -250,6 +250,19 @@ impl Case {
     {
         dx_testing::write(&self.root.join(rel), text);
     }
+
+    #[inline]
+    pub fn write_sources(&self, manifest_env: &str) {
+        let key = dx_testing::must(env::var(manifest_env), manifest_env);
+        for line in dx_testing::read_runfiles(&key).lines() {
+            let (package, path) = line
+                .split_once('\t')
+                .unwrap_or_else(|| panic!("{key}: no package in `{line}`"));
+            let text = dx_testing::read_runfiles(&dx_testing::rlocation_key(path));
+            self.write(path, &text);
+            self.write(format!("{package}/BUILD.bazel"), "");
+        }
+    }
 }
 
 impl Deref for Case {

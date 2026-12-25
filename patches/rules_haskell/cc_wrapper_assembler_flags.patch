@@ -1,0 +1,75 @@
+Upstream: held (tweag/rules_haskell)
+Why: GHC passes its C flags and those of the toolchain also when it assembles a file that needs no preprocessing, and clang warns about each one; drop those the assembler has no use for
+--- a/haskell/private/cc_wrapper.py.tpl
++++ b/haskell/private/cc_wrapper.py.tpl
+@@ -72,6 +72,12 @@
+ 
+     See https://github.com/bazelbuild/bazel/pull/13044
+ 
++- Drops preprocessor and code generation flags when assembling.
++
++    GHC passes the same flags to the C compiler for C and for assembly that
++    needs no preprocessing (`-x assembler`), together with those of Bazel's CC
++    toolchain. Clang warns about each flag that the assembler has no use for.
++
+ """
+ 
+ from python.runfiles import runfiles as bazel_runfiles
+@@ -157,9 +163,14 @@
+         # The currently active linker option that expects an argument. E.g. if
+         # `-Xlinker -rpath` was encountered, then `-rpath`.
+         self._prev_ld_arg = None
++        # The language given with `-x`, if any.
++        self._language = None
+ 
+         self.args = list(self._handle_args(args))
+ 
++        if self._language == "assembler":
++            self.args = list(assembler_args(self.args))
++
+         if is_darwin():
+             self.args = [arg for arg in self.args if arg not in ("-single_module", "-Wl,-single_module")]
+ 
+@@ -406,6 +417,7 @@
+ 
+         if consumed:
+             self._action = Args.COMPILE
++            self._language = language
+             out.extend(["-x", language])
+ 
+         return consumed
+@@ -447,6 +459,34 @@
+     return False, None
+ 
+ 
++def assembler_args(args):
++    """Drop the flags that only the preprocessor or the code generator reads.
++
++    Args:
++      args: Iterable of arguments of a compiler call with `-x assembler`.
++
++    Yields:
++      The arguments that apply to the assembler.
++
++    """
++    prefixes = (
++        "-O",
++        "-fcolor-diagnostics",
++        "-fcoverage-prefix-map=",
++        "-fmacro-prefix-map=",
++        "-fno-common",
++        "-fno-omit-frame-pointer",
++        "-fstack-protector",
++        "-nostdlibinc",
++    )
++    args = iter(args)
++    for arg in args:
++        if any(argument(arg, args, short = flag)[0] for flag in ["-D", "-U", "-F", "-Xclang", "-iwithsysroot"]):
++            continue
++        if not arg.startswith(prefixes):
++            yield arg
++
++
+ def load_response_files(args, max_depth=100):
+     """Generator that loads arguments from response files.
+ 

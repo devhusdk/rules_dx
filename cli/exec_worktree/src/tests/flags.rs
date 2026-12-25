@@ -19,6 +19,7 @@ fn every_flag_is_rejected_outside_its_own_subcommands() {
         ("--disk", &["list"]),
         ("--download-age=7", &["prune"]),
         ("--force", &["add", "release"]),
+        ("--path-only", &["add"]),
     ] {
         for line in LINES {
             let sub = line.get(1).copied().unwrap_or("list");

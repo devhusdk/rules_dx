@@ -10,7 +10,6 @@ package(
 
 ruby_test(
     name = "greet_spec",
-    size = "small",
     tags = ["manual"],
 )
 
@@ -22,7 +21,6 @@ failure_test(
 
 ruby_test(
     name = "listed",
-    size = "small",
     srcs = ["greet_spec.rb"],
     tags = ["manual"],
 )
@@ -42,7 +40,6 @@ write_file(
 
 ruby_test(
     name = "generated",
-    size = "small",
     srcs = [":made"],
     tags = ["manual"],
 )
@@ -55,7 +52,6 @@ failure_test(
 
 ruby_test(
     name = "self_running_test",
-    size = "small",
     srcs = ["greet_spec.rb"],
     main = "greet_spec.rb",
 )

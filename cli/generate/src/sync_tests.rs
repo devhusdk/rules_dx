@@ -58,7 +58,10 @@ fn a_second_run_renders_again_and_writes_nothing() {
 #[test]
 fn removing_a_tool_deletes_its_base() {
     let dir = synced();
-    add_tag(&dir, "dx.tools(language = \"python\", disabled = True)");
+    add_tag(
+        &dir,
+        "dx.tools(language = \"python\", lint = [], format = [], typecheck = [])",
+    );
     let mut count = 0;
     let report = run(dir.path(), &mut count);
     assert_eq!(count, 1);

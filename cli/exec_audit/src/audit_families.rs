@@ -10,6 +10,7 @@ use crate::audit_security::run_security;
 use crate::audit_uncovered;
 use alloc::collections::BTreeMap;
 use alloc::collections::BTreeSet;
+use dx_audit::exception::UncoveredTarget;
 use dx_audit::locks::LicensedPackage;
 use dx_audit::outcome::FamilyOutcome;
 use dx_audit::outcome::FamilyStatus;
@@ -143,11 +144,16 @@ fn run_security_family(invocation: &Invocation, audit: &AuditInputs<'_>, run: &m
         bazel_options: invocation.raw_bazel_options(),
     });
     if let Some((specs, reason, expires)) = accept_request(invocation) {
-        let uncovered: Vec<&str> = result
+        let uncovered: Vec<UncoveredTarget> = result
             .uncovered_sets
-            .iter()
-            .map(String::as_str)
-            .chain(audit.uncovered.iter().map(audit_uncovered::Uncovered::name))
+            .into_iter()
+            .map(UncoveredTarget::Set)
+            .chain(
+                audit
+                    .uncovered
+                    .iter()
+                    .map(audit_uncovered::Uncovered::target),
+            )
             .collect();
         run.accepted = Some(accept_security(
             audit.workspace,

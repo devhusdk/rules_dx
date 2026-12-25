@@ -51,7 +51,6 @@ ocaml_binary(
 
 ocaml_test(
     name = "pass_subject_test",
-    size = "small",
     main = "passing.ml",
     tags = ["manual"],
     target_compatible_with = OCAML_COMPATIBLE_WITH,
@@ -60,7 +59,6 @@ ocaml_test(
 
 ocaml_test(
     name = "fail_subject_test",
-    size = "small",
     main = "failing.ml",
     tags = ["manual"],
     target_compatible_with = OCAML_COMPATIBLE_WITH,

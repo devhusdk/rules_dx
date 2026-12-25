@@ -27,7 +27,6 @@ go_library(
 
 go_test(
     name = "embedded_test",
-    size = "small",
     srcs = ["embedded_test.go"],
     embed = [":embedded"],
     embedsrcs = ["want.txt"],

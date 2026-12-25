@@ -1,18 +1,22 @@
 """Shared argument handling for the fuzz and bench macros."""
 
-load("//core:wrapper.bzl", "dx_upstream_tags")
+load("//core:wrapper.bzl", "dx_testonly_rejection", "dx_upstream_tags")
 
 visibility(["//cc/...", "//core/...", "//csharp/...", "//d/...", "//dart/...", "//elixir/...", "//erlang/...", "//fsharp/...", "//go/...", "//haskell/...", "//java/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//python/...", "//ruby/...", "//rust/...", "//swift/...", "//typescript/...", "//zig/..."])
 
 DEFAULT_SIZE = "small"
 
 _TEST_KWARGS = ("size", "timeout", "env", "args", "flaky", "shard_count", "target_compatible_with", "data", "local")
-_RUNNER_KWARGS = ("args", "target_compatible_with")
+_RUNNER_KWARGS = ("args", "env", "target_compatible_with")
+_SHARED_KWARGS = ("deprecation", "target_compatible_with", "toolchains")
 
 def split_test_kwargs(kwargs, keys = _TEST_KWARGS):
-    """Splits kwargs into build and run parts."""
-    build = {key: value for key, value in kwargs.items() if key not in keys and key not in ("tags", "testonly")}
-    run = {key: value for key, value in kwargs.items() if key in keys}
+    """Splits kwargs into build and run parts. deprecation, target_compatible_with and toolchains are in both."""
+    rejection = dx_testonly_rejection(kwargs)
+    if rejection != None:
+        fail(rejection)
+    build = {key: value for key, value in kwargs.items() if key in _SHARED_KWARGS or key not in keys + ("tags", "testonly")}
+    run = {key: value for key, value in kwargs.items() if key in _SHARED_KWARGS or key in keys}
     return build, run
 
 def split_runner_kwargs(kwargs):

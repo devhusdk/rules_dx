@@ -26,8 +26,6 @@ rust_library(
         "src/audit_uncovered.rs",
         "src/lib.rs",
     ],
-    crate_name = "dx_exec_audit",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -49,12 +47,12 @@ rust_library(
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
         "//core/modules:dx_platforms",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
 rust_test(
     name = "dx_exec_audit_test",
-    size = "small",
     srcs = [
         "src/advisory_live.rs",
         "src/advisory_live_tests.rs",
@@ -77,7 +75,6 @@ rust_test(
     ],
     coverage_lib = ":dx_exec_audit",
     crate_name = "dx_exec_audit",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -104,6 +101,7 @@ rust_test(
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
         "//core/modules:dx_platforms",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing:dx_testing",
     ],
 )

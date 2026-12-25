@@ -6,10 +6,7 @@ use super::{
 pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
     let Request { set, selection, .. } = *request;
     match *selection {
-        Selection::Full => {
-            request.unfrozen()?;
-            Ok(BackendPlan::Staged(go_staged(request)?))
-        }
+        Selection::Full => Ok(BackendPlan::Staged(go_staged(request)?)),
         Selection::Packages(_) => Err(BackendError::Unsupported {
             set: set.name.clone(),
             reason: go_whole_graph()?,

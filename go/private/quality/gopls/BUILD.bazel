@@ -10,7 +10,6 @@ rust_binary(
     name = "gen",
     srcs = ["//core/quality/configs/gopls:gen.rs"],
     crate_name = "gopls_gen",
-    crate_root = "//core/quality/configs/gopls:gen.rs",
 )
 
 genrule(

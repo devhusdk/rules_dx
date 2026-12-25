@@ -9,13 +9,16 @@ import (
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
-const UnresolvedHint = "add an erlang_app that defines that module, a # gazelle:resolve erlang mapping on the module (for example # gazelle:resolve erlang cow_http @hex//cowlib) or a dx_ignore_import"
+const UnresolvedHint = "add an erlang_app that defines that module or application, or a # gazelle:resolve erlang mapping on it (for example # gazelle:resolve erlang cow_http @hex//cowlib; the application of an -include_lib is app:<name>)"
 
 const unnamedHint = "name the handwritten erlang_app, for example after its application, so dx generate can merge into it"
 
@@ -30,12 +33,16 @@ func ruleKind(nonEmpty string, mergeable ...string) rule.KindInfo {
 func kinds() map[string]rule.KindInfo {
 	app := ruleKind("srcs", "hdrs", "deps", "nifs", "extra_apps")
 	app.ResolveAttrs = map[string]bool{"deps": true}
+	test := ruleKind("srcs")
+	test.ResolveAttrs = map[string]bool{"deps": true}
 	return map[string]rule.KindInfo{
 		AppKind:  app,
 		NifKind:  ruleKind("srcs", "hdrs"),
-		TestKind: ruleKind("srcs"),
+		TestKind: test,
 	}
 }
+
+const writtenDepsKey = "dx_erlang_written_deps"
 
 type erlangLang struct {
 	*common.SingleLang
@@ -60,6 +67,11 @@ func NewLanguage() language.Language {
 
 func appImport(app string) string { return common.ErlangAppImport + app }
 
+func appRef(app string) common.ImportRef {
+	key := appImport(app)
+	return common.ImportRef{Spec: key, Root: key}
+}
+
 func appName(r *rule.Rule) string {
 	if name := r.AttrString("app_name"); name != "" {
 		return name
@@ -76,6 +88,19 @@ func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []res
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: appImport(appName(r))})
 	}
 	return specs
+}
+
+func (l *erlangLang) Resolve(c *config.Config, ix *resolve.RuleIndex, rc *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	l.SingleLang.Resolve(c, ix, rc, r, raw, from)
+	file, ok := r.PrivateAttr(writtenDepsKey).(*rule.File)
+	if !ok {
+		return
+	}
+	generated := r.Attr("deps")
+	if generated == nil {
+		generated = &build.ListExpr{}
+	}
+	r.SetAttr("deps", common.KeepListed(from, file, "deps", generated))
 }
 
 func matching(files []string, keep func(string) bool) []string {
@@ -144,7 +169,8 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Kind() == AppKind && r.Name() == "" }) {
 		return fail("unnamed erlang_app; %s", unnamedHint)
 	}
-	refs, err := scan(args.Dir, append(append([]string{}, erls...), hdrs...))
+	appFiles := slices.Concat(erls, hdrs)
+	refs, err := scan(args.Dir, appFiles, ownHeaders(appFiles))
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -176,6 +202,10 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
 		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr)
 	}
+	testRefs, err := scan(args.Dir, tests, ownHeaders(slices.Concat(appFiles, listed[TestDir])))
+	if err != nil {
+		return fail("%v", err)
+	}
 	defined := make(map[string]bool)
 	for _, src := range erls {
 		if IsErlSource(src) {
@@ -198,13 +228,19 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		imports = append(imports, common.ImportRef{Spec: m, Root: m})
 	}
-	for _, a := range refs.Apps {
+	appIncludes := includedApps(refs.IncludeLibs)
+	for _, a := range appIncludes {
 		switch {
 		case IsOTPApp(a):
 			apps[a] = true
 		case a != meta.Name:
-			key := appImport(a)
-			imports = append(imports, common.ImportRef{Spec: key, Root: key, Optional: true})
+			imports = append(imports, appRef(a))
+		}
+	}
+	var testImports []common.ImportRef
+	for _, a := range includedApps(testRefs.IncludeLibs) {
+		if !IsOTPApp(a) && a != meta.Name && !slices.Contains(appIncludes, a) {
+			testImports = append(testImports, appRef(a))
 		}
 	}
 	for a := range apps {
@@ -251,8 +287,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	result.Gen = append(result.Gen, r)
 	result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
 	if len(tests) > 0 {
-		result.Gen = append(result.Gen, eunitRule(testName, name, tests))
-		result.Imports = append(result.Imports, common.WrapImportSet(nil))
+		test := eunitRule(testName, name, tests)
+		if existing := common.ExistingRule(args.File, TestKind, testName); existing != nil && existing.Attr("deps") != nil {
+			test.SetPrivateAttr(writtenDepsKey, args.File)
+		}
+		result.Gen = append(result.Gen, test)
+		result.Imports = append(result.Imports, common.WrapRefImportSet(testImports))
 	}
 	return mergeStale(args, result, kinds)
 }
@@ -314,7 +354,11 @@ func existingTests(file *rule.File) []*rule.Rule {
 func writtenTests(file *rule.File) []*rule.Rule {
 	var written []*rule.Rule
 	for _, r := range existingTests(file) {
-		written = append(written, eunitRule(r.Name(), strings.TrimPrefix(r.AttrString("app"), ":"), r.AttrStrings("srcs")))
+		test := eunitRule(r.Name(), strings.TrimPrefix(r.AttrString("app"), ":"), r.AttrStrings("srcs"))
+		if deps := r.Attr("deps"); deps != nil {
+			test.SetAttr("deps", deps)
+		}
+		written = append(written, test)
 	}
 	return written
 }
@@ -338,13 +382,43 @@ func eunitSources(args language.GenerateArgs, name string, files []string) []str
 
 func eunitRule(name, app string, srcs []string) *rule.Rule {
 	r := rule.NewRule(TestKind, name)
-	r.SetAttr("size", "small")
 	r.SetAttr("srcs", srcs)
 	r.SetAttr("app", ":"+app)
 	return r
 }
 
-func scan(root string, files []string) (Refs, error) {
+func includedApps(includeLibs []string) []string {
+	apps := set{}
+	for _, lib := range includeLibs {
+		if app, _, ok := strings.Cut(lib, "/"); ok {
+			apps.add(app)
+		}
+	}
+	return apps.sorted()
+}
+
+func ownHeaders(files []string) func(from, include string) bool {
+	headers, dirs := map[string]bool{}, map[string]bool{".": true}
+	for _, file := range files {
+		if strings.HasSuffix(file, ".hrl") {
+			headers[file] = true
+			dirs[path.Dir(file)] = true
+		}
+	}
+	return func(from, include string) bool {
+		if headers[path.Join(path.Dir(from), include)] {
+			return true
+		}
+		for dir := range dirs {
+			if headers[path.Join(dir, include)] {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+func scan(root string, files []string, own func(from, include string) bool) (Refs, error) {
 	var out Refs
 	for _, file := range files {
 		content, err := common.ReadSource(filepath.Join(root, file))
@@ -353,10 +427,14 @@ func scan(root string, files []string) (Refs, error) {
 		}
 		refs := ParseRefs(content)
 		out.Modules = append(out.Modules, refs.Modules...)
-		out.Apps = append(out.Apps, refs.Apps...)
+		for _, lib := range refs.IncludeLibs {
+			if !own(file, lib) {
+				out.IncludeLibs = append(out.IncludeLibs, lib)
+			}
+		}
 		out.NifNames = append(out.NifNames, refs.NifNames...)
 	}
-	for _, list := range []*[]string{&out.Modules, &out.Apps, &out.NifNames} {
+	for _, list := range []*[]string{&out.Modules, &out.IncludeLibs, &out.NifNames} {
 		sort.Strings(*list)
 		*list = slices.Compact(*list)
 	}

@@ -1,6 +1,5 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@dx_crates//dx_release_tools:data.bzl", "all_crate_deps")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core:platform_key.bzl", "on_windows", "platform_constraints")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -100,12 +99,14 @@ binary_exit_test(
     output = "usage: release_tool spdx",
 )
 
-subcommand_binary(
+rust_binary(
     name = "release_tool_subcommand",
-    args_as = "named",
-    entry = "dx_release_tools::release_tool_run",
-    lib = ":dx_release_tools",
-    subcommand = "release_tool",
+    srcs = ["src/bin/release_tool_subcommand.rs"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":dx_release_tools",
+        "//cli/subcommand:dx_subcommand",
+    ],
 )
 
 rust_test(

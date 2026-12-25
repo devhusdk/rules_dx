@@ -1,12 +1,8 @@
-use std::env;
-use std::ffi::OsString;
+use dx_subcommand::Subcommand;
 use std::process;
 
+const SUBCOMMAND: Subcommand = Subcommand::new("capture");
+
 fn main() {
-    let mut args = env::args_os().skip(1);
-    if args.next().is_none_or(|arg| arg != "capture") {
-        eprintln!("capture: the first argument must be capture");
-        process::exit(2);
-    }
-    process::exit(capture::run_process(&args.collect::<Vec<OsString>>()));
+    process::exit(dx_subcommand::run_os(SUBCOMMAND, capture::run_process));
 }

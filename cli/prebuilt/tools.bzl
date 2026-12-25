@@ -127,6 +127,8 @@ DX_SUBCOMMANDS = {
 
 SUBCOMMAND_BINARIES = DX_SUBCOMMANDS | {"starlark_api": "@rules_dx//tools/docs/starlark:starlark_api"}
 
+SUBCOMMAND_PACKAGES = sorted({"//{}:__pkg__".format(Label(binary).package): None for binary in SUBCOMMAND_BINARIES.values()})
+
 DX_ARGV0_TOOLS = {
     "ghc_musl": "@rules_dx//haskell/private/tools/ghc_musl:ghc_musl_tool",
     "msvc_lib": "@rules_dx//rust/private/tools/msvc_paths:msvc_lib",

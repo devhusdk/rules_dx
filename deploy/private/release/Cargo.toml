@@ -44,6 +44,10 @@ path = "src/bin/source_archive.rs"
 name = "docs_archive"
 path = "src/bin/docs_archive/main.rs"
 
+[[bin]]
+name = "release_tool_subcommand"
+path = "src/bin/release_tool_subcommand.rs"
+
 [dependencies]
 base64 = "0.23"
 serde = { version = "1", features = ["derive"] }

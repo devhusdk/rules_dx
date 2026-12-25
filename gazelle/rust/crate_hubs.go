@@ -297,7 +297,7 @@ func namesInUse(c *config.Config, target label.Label) []string {
 func neverTaken(label.Label) bool { return false }
 
 func (imports *targetImports) names(test bool) []string {
-	names := slices.Concat(imports.production, imports.mirrorPaths, imports.pathRefs, imports.shadowedRefs)
+	names := slices.Concat(imports.production, imports.mirrorPaths, imports.pathRefs)
 	if test {
 		names = slices.Concat(names, imports.test, imports.pathRefsTest)
 	}
@@ -372,7 +372,7 @@ func (l *rustLang) successors(c *config.Config, f *rule.File, from label.Label) 
 			names = []string{crateOf(old)}
 		}
 		taken, mapped := test.takenByAnotherName(c, true), mappedToAnotherName(c)
-		return cratePackage(old.Name) == cratePackage(successor.Name) && !slices.ContainsFunc(slices.Concat(names, test.names(true)), func(name string) bool {
+		return cratePackage(old.Name) == cratePackage(successor.Name) && !slices.ContainsFunc(slices.Concat(names, test.names(true), test.shadowedRefs), func(name string) bool {
 			return name != "" && provides(c, old, name, taken) && !provides(c, successor, name, mapped)
 		})
 	}

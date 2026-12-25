@@ -289,9 +289,9 @@ func (result *targetImports) addMappedPaths(c *config.Config, imports targetImpo
 		}
 		return used
 	}
-	result.pathRefs = mapped(imports.pathRefs)
+	result.pathRefs = mapped(slices.Concat(imports.pathRefs, imports.shadowedRefs))
 	if test {
-		result.pathRefsTest = mapped(imports.pathRefsTest)
+		result.pathRefsTest = mapped(slices.Concat(imports.pathRefsTest, imports.shadowedTest))
 	}
 }
 

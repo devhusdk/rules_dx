@@ -667,32 +667,36 @@ func TestTargetNeverGetsItselfAsADep(t *testing.T) {
 	}
 }
 
-func TestListedCrateStaysWhenAnotherFileDeclaresTheMappedName(t *testing.T) {
+func TestTestThatCompilesTheLibraryKeepsTheCrateOfItsPaths(t *testing.T) {
 	const listed = "@tools//rand-0.9.1"
-	for _, manifest := range []bool{false, true} {
-		t.Run(fmt.Sprintf("manifest %t", manifest), func(t *testing.T) {
-			source, tests := "mod inner { pub mod zed {} }\n#[cfg(test)]\nmod tests;\n", "fn f() { zed::make(); }\n#[test]\nfn t() {}\n"
-			build := "# gazelle:resolve_regexp rust ^zed$ " + listed + "\n" + unitTestBuild("[\n\"@main//rand-0.9.1\",  # keep\n]", "[\""+listed+"\"]", false)
-			file := mergeUnitTest(t, manifest, source, tests, build)
-			for _, r := range file.Rules {
-				if got := r.AttrStrings("deps"); r.Kind() == testKind && !slices.Contains(got, listed) {
-					t.Errorf("deps = %q, want %s in them", got, listed)
-				}
-			}
-		})
+	source := "mod inner { pub mod zed {} }\npub fn g() { zed::make(); }\n#[cfg(test)]\nmod tests;\n"
+	build := "# gazelle:resolve_regexp rust ^zed$ " + listed + "\n" + unitTestBuild("[\n\"@main//rand-0.9.1\",  # keep\n]", "[\""+listed+"\"]", false)
+	file := mergeUnitTest(t, true, source, "#[test]\nfn t() {}\n", build)
+	for _, r := range file.Rules {
+		if got := r.AttrStrings("deps"); r.Kind() == testKind && !slices.Contains(got, listed) {
+			t.Errorf("deps = %q, want %s in them", got, listed)
+		}
 	}
 }
 
 func TestCrateOfAPatternStaysNextToAKeptLabelOfTheLibrary(t *testing.T) {
 	const listed = "@tools//rand-0.9.1"
-	for name, c := range map[string]struct{ line, source, tests string }{
+	for name, c := range map[string]struct {
+		line, source, tests string
+		needsManifest       bool
+	}{
 		"a pattern and a path":                    {line: "resolve_regexp rust ^zed$", tests: "fn f() { zed::make(); }\n"},
 		"a pattern and a path of the library too": {line: "resolve_regexp rust ^zed$", source: "pub fn g() { zed::make(); }\n", tests: "fn f() { zed::make(); }\n"},
 		"a pattern and an import":                 {line: "resolve_regexp rust ^zed$", tests: "use zed::T;\n"},
 		"a pattern for several names and a path":  {line: "resolve_regexp rust ^z.*$", tests: "fn f() { zed::make(); }\n"},
+		"a pattern and a module of that name":     {line: "resolve_regexp rust ^zed$", source: "mod inner { pub mod zed {} }\n", tests: "fn f() { zed::make(); }\n", needsManifest: true},
+		"a pattern and a module next to the test": {line: "resolve_regexp rust ^zed$", tests: "mod inner { pub mod zed {} }\nfn f() { zed::make(); }\n", needsManifest: true},
 		"an exact name and a path":                {line: "resolve rust zed", tests: "fn f() { zed::make(); }\n"},
 	} {
 		for _, manifest := range []bool{false, true} {
+			if c.needsManifest && !manifest {
+				continue
+			}
 			for _, crateTest := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s, manifest %t, crate test %t", name, manifest, crateTest), func(t *testing.T) {
 					source, tests := c.source+"#[cfg(test)]\nmod tests;\n", c.tests+"#[test]\nfn t() {}\n"

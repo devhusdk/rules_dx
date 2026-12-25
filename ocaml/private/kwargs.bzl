@@ -18,7 +18,7 @@ BISECT_RUNTIME = str(Label("//ocaml/coverage:bisect_runtime"))
 
 def ocaml_with_defaults(kwargs):
     """Returns kwargs with the qualified OCaml cell appended to target_compatible_with."""
-    return dx_language_kwargs(kwargs, [], OCAML_COMPATIBLE_WITH)
+    return dx_language_kwargs(kwargs, OCAML_COMPATIBLE_WITH)
 
 TEST_ONLY_ATTRS = ["flaky", "local", "shard_count", "size", "testonly", "timeout"]
 

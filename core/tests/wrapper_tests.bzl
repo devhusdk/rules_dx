@@ -141,19 +141,9 @@ def wrapper_kwarg_hooks_tests(name):
                 {"keep": "user", "off": False},
             ),
             expect_equal(
-                "language kwargs append tags once",
-                dx_language_kwargs({"tags": ["a"]}, ["a", "b"])["tags"],
-                ["a", "b"],
-            ),
-            expect_equal(
-                "language kwargs default absent tags to the skip tags",
-                dx_language_kwargs({}, [])["tags"],
-                [],
-            ),
-            expect_equal(
                 "language kwargs append the platform guard",
-                dx_language_kwargs({"target_compatible_with": ["x"]}, [], ["y"])["target_compatible_with"],
-                ["x", "y"],
+                dx_language_kwargs({"tags": ["a"], "target_compatible_with": ["x"]}, ["y"]),
+                {"tags": ["a"], "target_compatible_with": ["x", "y"]},
             ),
         ] + [
             expect_equal("pick " + what, dx_pick_kwargs(kwargs, keys), want)

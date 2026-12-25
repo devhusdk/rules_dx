@@ -10,8 +10,6 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_codegen",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_codegen",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/bep:dx_bep",
         "//cli/codegen_shard",
@@ -23,14 +21,12 @@ rust_library(
 
 rust_test(
     name = "dx_codegen_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
     coverage_lib = ":dx_codegen",
     crate_name = "dx_codegen",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

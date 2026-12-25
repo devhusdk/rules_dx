@@ -16,8 +16,6 @@ rust_library(
         "src/targets.rs",
         "src/wiring.rs",
     ],
-    crate_name = "dx_exec_generate",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -40,7 +38,6 @@ rust_library(
 
 rust_test(
     name = "dx_exec_generate_test",
-    size = "small",
     srcs = [
         "src/host_inputs.rs",
         "src/lib.rs",
@@ -58,7 +55,6 @@ rust_test(
     ],
     coverage_lib = ":dx_exec_generate",
     crate_name = "dx_exec_generate",
-    crate_root = "src/lib.rs",
     data = ["@dx_gazelle//:gazelle"],
     env = {"DX_GAZELLE": "$(rootpath @dx_gazelle//:gazelle)"},
     deps = all_crate_deps(

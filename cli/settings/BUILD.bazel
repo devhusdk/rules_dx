@@ -40,8 +40,6 @@ rust_library(
         ":settings_cases",
         ":settings_table_gen",
     ],
-    crate_name = "dx_settings",
-    crate_root = "src/lib.rs",
     rustc_env = {
         "DX_SETTINGS_CASES": "$(execpath :settings_cases)",
         "DX_SETTINGS_TABLE_GEN": "$(execpath :settings_table_gen)",
@@ -54,7 +52,6 @@ rust_library(
 
 rust_test(
     name = "dx_settings_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/resolve.rs",
@@ -69,7 +66,6 @@ rust_test(
     ],
     coverage_lib = ":dx_settings",
     crate_name = "dx_settings",
-    crate_root = "src/lib.rs",
     rustc_env = {
         "DX_SETTINGS_CASES": "$(execpath :settings_cases)",
         "DX_SETTINGS_TABLE_GEN": "$(execpath :settings_table_gen)",

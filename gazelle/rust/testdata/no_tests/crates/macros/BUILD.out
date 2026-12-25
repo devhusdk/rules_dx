@@ -3,13 +3,10 @@ load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 rust_library(
     name = "macros",
     srcs = ["src/lib.rs"],
-    crate_name = "macros",
-    crate_root = "src/lib.rs",
     visibility = ["//visibility:public"],
 )
 
 rust_test(
     name = "macros_test",
-    size = "small",
     crate = ":macros",
 )

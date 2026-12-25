@@ -20,7 +20,6 @@ python_binary(
 
 python_test(
     name = "languages_links_test",
-    size = "small",
     srcs = [
         "languages.py",
         "languages_links_test.py",

@@ -28,7 +28,6 @@ go_library(
 
 go_test(
     name = "gofumpt_test",
-    size = "small",
     srcs = ["gofumpt_test.go"],
     data = ["@cc_mvdan_gofumpt//:gofumpt"],
     embed = [":gofumpt"],

@@ -18,14 +18,11 @@ rust_library(
         "ecosystems.json",
         "languages.json",
     ],
-    crate_name = "dx_ecosystems",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + ["//cli/families:dx_families"],
 )
 
 rust_test(
     name = "dx_ecosystems_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/tests.rs",
@@ -37,7 +34,6 @@ rust_test(
     ],
     coverage_lib = ":dx_ecosystems",
     crate_name = "dx_ecosystems",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

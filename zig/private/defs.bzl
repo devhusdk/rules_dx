@@ -15,8 +15,6 @@ load(":mode.bzl", "ZigOptsInfo", "ZigReleaseFastInfo", "zig_opts_aspect")
 
 visibility(["//zig", "//zig/tests"])
 
-ZIG_COVERAGE_COLLECTOR = True
-
 _DX_ZIG_LIBRARY_PROVIDES = [
     _ZigModuleInfo,
     DefaultInfo,
@@ -183,7 +181,7 @@ def zig_test(name, *, srcs = None, main = None, visibility = None, allow_release
             "//conditions:default": None,
         }),
     )
-    dx_wrap_test(name, _zig_test, _zig_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, extra_forward_kwargs = {"allow_release_fast": allow_release_fast, "deps": kwargs.get("deps", [])}, coverage_collector = ZIG_COVERAGE_COLLECTOR, **kwargs)
+    dx_wrap_test(name, _zig_test, _zig_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), main = main, extra_forward_kwargs = {"allow_release_fast": allow_release_fast, "deps": kwargs.get("deps", [])}, **kwargs)
 
 def _zig_bench_binary(name, tags = None, **kwargs):
     """A ReleaseFast zig_binary under `name`."""

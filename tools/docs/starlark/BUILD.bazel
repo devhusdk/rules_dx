@@ -30,8 +30,6 @@ rust_library(
         "src/page.rs",
         "src/upstream.rs",
     ],
-    crate_name = "dx_starlark_api",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         ":stardoc_output_rs",
         "//rust:prost",
@@ -47,7 +45,6 @@ subcommand_binary(
 
 rust_test(
     name = "dx_starlark_api_test",
-    size = "small",
     srcs = [
         "src/html.rs",
         "src/lib.rs",
@@ -59,7 +56,6 @@ rust_test(
     ],
     coverage_lib = ":dx_starlark_api",
     crate_name = "dx_starlark_api",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

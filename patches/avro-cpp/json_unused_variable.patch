@@ -1,0 +1,19 @@
+Upstream: held (apache/avro)
+Why: `JsonParser::tryString` computes a variable that nothing reads, and clang warns about it on every system; the variable is gone
+
+--- a/impl/json/JsonIO.cc
++++ b/impl/json/JsonIO.cc
+@@ -293,13 +293,11 @@
+                     break;
+                 case 'u':
+                 case 'U': {
+-                    uint32_t n = 0;
+                     char e[4];
+                     in_.readBytes(reinterpret_cast<uint8_t *>(e), 4);
+                     sv.push_back('\\');
+                     sv.push_back(ch);
+                     for (char c : e) {
+-                        n *= 16;
+                         if (isdigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+                             sv.push_back(c);
+                         } else {

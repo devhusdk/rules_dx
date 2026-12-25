@@ -14,10 +14,7 @@ exports_files(
 
 rust_test(
     name = "extract_test",
-    size = "small",
     srcs = ["extract_test.rs"],
-    crate_name = "extract_test",
-    crate_root = "extract_test.rs",
     data = [
         "//tools/docs/components/fixture/astro:src/Hero.astro",
         "//tools/docs/components/fixture/astro:ui_docs",
@@ -56,10 +53,7 @@ rust_test(
 
 rust_test(
     name = "site_test",
-    size = "small",
     srcs = ["site_test.rs"],
-    crate_name = "site_test",
-    crate_root = "site_test.rs",
     data = [
         "//tools/docs/components/fixture/astro:ui_docs",
         "//tools/docs/components/fixture/mdx:ui_docs",
@@ -82,10 +76,7 @@ rust_test(
 
 rust_test(
     name = "isolation_test",
-    size = "small",
     srcs = ["isolation_test.rs"],
-    crate_name = "isolation_test",
-    crate_root = "isolation_test.rs",
     data = [
         "//javascript/private/quality/bin:astro_component_meta",
         "//javascript/private/quality/bin:mdx_component_meta",

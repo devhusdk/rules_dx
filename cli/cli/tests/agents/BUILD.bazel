@@ -9,7 +9,6 @@ rust_test(
     testonly = True,
     srcs = ["tests/agents.rs"],
     crate_name = "agents",
-    crate_root = "tests/agents.rs",
     data = [
         "//:.claude/settings.json",
         "//:AGENTS.md",

@@ -40,8 +40,6 @@ rust_library(
         "src/types.rs",
         "src/version.rs",
     ],
-    crate_name = "dx_module_bazel",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
@@ -50,7 +48,6 @@ rust_library(
 
 rust_test(
     name = "dx_module_bazel_test",
-    size = "small",
     srcs = [
         "src/edits.rs",
         "src/flow.rs",
@@ -79,7 +76,6 @@ rust_test(
     ],
     coverage_lib = ":dx_module_bazel",
     crate_name = "dx_module_bazel",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

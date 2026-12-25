@@ -23,8 +23,6 @@ rust_library(
         "src/shards.rs",
         "src/test_outputs/mod.rs",
     ],
-    crate_name = "dx_bep",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI_TOOLS,
     deps = all_crate_deps(normal = True) + [
         "//cli/bep/proto:build_event_stream_rs",
@@ -35,7 +33,6 @@ rust_library(
 
 rust_test(
     name = "dx_bep_test",
-    size = "small",
     srcs = [
         "src/failures.rs",
         "src/ledger.rs",
@@ -52,7 +49,6 @@ rust_test(
     ],
     coverage_lib = ":dx_bep",
     crate_name = "dx_bep",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

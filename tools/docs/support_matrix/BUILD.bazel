@@ -37,8 +37,6 @@ rust_library(
         "src/runfiles_source.rs",
         "src/workflows.rs",
     ],
-    crate_name = "support_matrix",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/path_resolve:dx_path_resolve",
@@ -47,7 +45,6 @@ rust_library(
 
 rust_test(
     name = "support_matrix_test",
-    size = "small",
     crate = ":support_matrix",
     deps = all_crate_deps(
         normal = True,
@@ -57,10 +54,7 @@ rust_test(
 
 rust_test(
     name = "generate_test",
-    size = "small",
     srcs = ["src/generate_test.rs"],
-    crate_name = "generate_test",
-    crate_root = "src/generate_test.rs",
     data = [":inputs"],
     deps = all_crate_deps(
         normal = True,
@@ -74,8 +68,6 @@ rust_binary(
     name = "update",
     testonly = True,
     srcs = ["src/main.rs"],
-    crate_name = "update",
-    crate_root = "src/main.rs",
     data = [":inputs"],
     deps = all_crate_deps(normal = True) + [
         ":support_matrix",
@@ -87,8 +79,6 @@ rust_binary(
     name = "row_tests",
     testonly = True,
     srcs = ["src/row_tests.rs"],
-    crate_name = "row_tests",
-    crate_root = "src/row_tests.rs",
     deps = all_crate_deps(normal = True) + [
         ":support_matrix",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -98,10 +88,7 @@ rust_binary(
 
 rust_test(
     name = "row_tests_test",
-    size = "small",
     srcs = ["src/row_tests_test.rs"],
-    crate_name = "row_tests_test",
-    crate_root = "src/row_tests_test.rs",
     data = [
         ":row_tests",
         "//tools/testing/stub_tool",

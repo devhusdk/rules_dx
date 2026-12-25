@@ -4,8 +4,6 @@ load("@rules_dx//rust:defs.bzl", "rust_static_library", "rust_test")
 rust_static_library(
     name = "flavors_staticlib",
     srcs = ["source/staticlib.rs"],
-    crate_name = "flavors_staticlib",
-    crate_root = "source/staticlib.rs",
     edition = "2021",
     visibility = ["//visibility:public"],
     deps = all_crate_deps(normal = True),
@@ -13,7 +11,6 @@ rust_static_library(
 
 rust_test(
     name = "flavors_staticlib_test",
-    size = "small",
     crate = ":flavors_staticlib",
     deps = all_crate_deps(
         normal = True,

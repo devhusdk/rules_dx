@@ -215,7 +215,6 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	if hasTest {
 		t := rule.NewRule(TestKind, testName)
-		common.SizeSmall(t)
 		if !isMain {
 			t.SetAttr("embed", []string{":" + name})
 		}

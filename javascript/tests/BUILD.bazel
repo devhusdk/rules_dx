@@ -41,7 +41,6 @@ ide_acquisition_test(
 
 javascript_test(
     name = "eslint_packages_test",
-    size = "small",
     data = [
         "//javascript/private/quality/bin:eslint_mjs",
         "//javascript/private/quality/bin:eslint_packages",
@@ -52,7 +51,6 @@ javascript_test(
 
 javascript_test(
     name = "graphql_eslint_config_test",
-    size = "small",
     data = ["//javascript/private/quality/bin:graphql_eslint_mjs"],
     main = "graphql_eslint_config_test.mjs",
     runner = "node",
@@ -60,7 +58,6 @@ javascript_test(
 
 javascript_test(
     name = "mdx_tsc_test",
-    size = "small",
     data = [
         "//javascript/private/quality:node_modules/@mdx-js/language-service",
         "//javascript/private/quality:node_modules/@mdx-js/mdx",
@@ -76,7 +73,6 @@ javascript_test(
 
 javascript_test(
     name = "stylelint_packages_test",
-    size = "small",
     data = [
         "//javascript/private/quality/bin:stylelint_mjs",
         "//javascript/private/quality/bin:stylelint_packages",
@@ -89,9 +85,7 @@ js_runfiles_probe(name = "js_runfiles_probe")
 
 rust_test(
     name = "js_runfiles_test",
-    size = "small",
     srcs = ["js_runfiles_test.rs"],
-    crate_root = "js_runfiles_test.rs",
     data = [":js_runfiles_probe"],
     env = {"DX_JS_RUNFILES_PROBE": "$(rlocationpath :js_runfiles_probe)"},
     deps = [
@@ -148,9 +142,7 @@ native_js_binary(
 
 rust_test(
     name = "js_manifest_test",
-    size = "small",
     srcs = ["js_manifest_test.rs"],
-    crate_root = "js_manifest_test.rs",
     data = [
         "js_manifest_test.rs",
         "late_rival.cjs",

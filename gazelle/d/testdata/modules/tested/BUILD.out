@@ -8,6 +8,5 @@ d_library(
 
 d_test(
     name = "tested_test",
-    size = "small",
     srcs = ["sum.d"],
 )

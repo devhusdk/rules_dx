@@ -17,16 +17,12 @@ rust_library(
     name = "input_validation",
     srcs = ["src/lib.rs"],
     compile_data = ["hosts.txt"],
-    crate_name = "input_validation",
-    crate_root = "src/lib.rs",
     deps = [],
 )
 
 rust_binary(
     name = "input_validation_bin",
     srcs = ["src/main.rs"],
-    crate_name = "input_validation_bin",
-    crate_root = "src/main.rs",
     visibility = VIS_TOOLS_PUBLIC,
     deps = [":input_validation"],
 )

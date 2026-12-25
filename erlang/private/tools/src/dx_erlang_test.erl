@@ -226,9 +226,17 @@ make_junction(Link, Target) ->
     Quoted = [["\"", filename:nativename(Path), "\""] || Path <- [Cmd, Link, Target]],
     Line = lists:flatten(io_lib:format("~ts /d /c mklink /J ~ts ~ts", Quoted)),
     Port = open_port({spawn, Line}, [exit_status, hide, stderr_to_stdout]),
-    case collect(Port, false) of
-        0 -> ok;
-        Status -> {error, {Status, Line}}
+    case output(Port, []) of
+        {0, _} -> ok;
+        {Status, Text} -> {error, {Status, Line, string:trim(Text)}}
+    end.
+
+output(Port, Read) ->
+    receive
+        {Port, {data, Data}} ->
+            output(Port, [Read, Data]);
+        {Port, {exit_status, Status}} ->
+            {Status, lists:flatten(Read)}
     end.
 
 ct_run(Root, Filter, Logdir, Flags) ->
@@ -307,15 +315,13 @@ spawn_tool(Name, Dir, Args) ->
     Port = open_port({spawn_executable, Path}, [
         {args, Args}, {cd, Dir}, binary, exit_status, hide, stderr_to_stdout
     ]),
-    collect(Port, true).
+    collect(Port).
 
-collect(Port, Echo) ->
+collect(Port) ->
     receive
-        {Port, {data, Data}} when Echo ->
+        {Port, {data, Data}} ->
             ok = file:write(standard_io, Data),
-            collect(Port, Echo);
-        {Port, {data, _}} ->
-            collect(Port, Echo);
+            collect(Port);
         {Port, {exit_status, Status}} ->
             Status
     end.

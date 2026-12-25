@@ -5,8 +5,6 @@ rust_library(
     name = "plat",
     srcs = ["src/lib.rs"],
     aliases = aliases(),
-    crate_name = "plat",
-    crate_root = "src/lib.rs",
     edition = "2021",
     visibility = ["//visibility:public"],
     deps = select({

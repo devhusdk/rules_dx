@@ -78,7 +78,6 @@ swift_binary(
 
 swift_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["PassTest.swift"],
     tags = ["manual"],
     deps = [":conformance"],
@@ -86,7 +85,6 @@ swift_test(
 
 swift_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["FailTest.swift"],
     tags = ["manual"],
     deps = [":conformance"],
@@ -94,7 +92,6 @@ swift_test(
 
 swift_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["EmptyTest.swift"],
     tags = ["manual"],
 )

@@ -9,7 +9,8 @@ load("//core:platform_key.bzl", "on_os", "on_windows", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//qt:defs.bzl", "qt_bundle", "qt_cc_binary", "qt_cc_library", "qt_cc_test", "qt_frameworks", "qt_qml_module", "qt_rust_library")
-load("//qt/private:defs.bzl", "QT_SOURCE_SPECS", "qt_os_supplied_libraries")
+load("//qt/private:bundle.bzl", "qt_os_supplied_libraries")
+load("//qt/private:defs.bzl", "QT_SOURCE_SPECS")
 load("//qt/private:platform.bzl", "QT_PLATFORMS")
 load("//qt/private/toolchain:sdk.bzl", "QT_VERSION")
 load("//rust:defs.bzl", "rust_test")
@@ -250,7 +251,6 @@ rust_test(
 
 rust_test(
     name = "needs_test",
-    size = "small",
     srcs = ["needs_test.rs"],
     data = [
         ":needs_native",
@@ -546,7 +546,6 @@ qt_cell_tests(name = "cell_tests")
 
 rust_test(
     name = "tool_dylibs_test",
-    size = "small",
     srcs = ["tool_dylibs_test.rs"],
     data = [
         "@dx_qt//:lrelease",

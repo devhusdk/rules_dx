@@ -4,8 +4,6 @@ load("@rules_dx//rust:defs.bzl", "rust_library", "rust_test")
 rust_library(
     name = "suite",
     srcs = ["src/lib.rs"],
-    crate_name = "suite",
-    crate_root = "src/lib.rs",
     edition = "2021",
     visibility = ["//visibility:public"],
     deps = [],
@@ -13,10 +11,7 @@ rust_library(
 
 rust_test(
     name = "alpha_test",
-    size = "small",
     srcs = ["tests/alpha.rs"],
-    crate_name = "alpha_test",
-    crate_root = "tests/alpha.rs",
     edition = "2021",
     deps = [
         ":suite",
@@ -26,10 +21,7 @@ rust_test(
 
 rust_test(
     name = "bravo_test",
-    size = "small",
     srcs = ["tests/bravo.rs"],
-    crate_name = "bravo_test",
-    crate_root = "tests/bravo.rs",
     edition = "2021",
     deps = [
         ":suite",
@@ -39,10 +31,7 @@ rust_test(
 
 rust_test(
     name = "charlie_test",
-    size = "small",
     srcs = ["tests/charlie.rs"],
-    crate_name = "charlie_test",
-    crate_root = "tests/charlie.rs",
     edition = "2021",
     deps = all_crate_deps(
         normal = True,
@@ -52,10 +41,7 @@ rust_test(
 
 rust_test(
     name = "delta_test",
-    size = "small",
     srcs = ["tests/delta.rs"],
-    crate_name = "delta_test",
-    crate_root = "tests/delta.rs",
     edition = "2021",
     deps = [],
 )

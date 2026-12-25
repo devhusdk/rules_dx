@@ -3,13 +3,13 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_equal", "target_test")
-load("//lua/private:defs.bzl", "LuaEntryInfo")
 load(
     "//lua/private:lua.bzl",
     "entry_lines",
     "lua_executable_name",
     "module_name",
 )
+load("//lua/private:providers.bzl", "LuaEntryInfo")
 
 visibility(["//lua/tests/runtime"])
 

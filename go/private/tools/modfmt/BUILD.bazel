@@ -16,7 +16,6 @@ go_library(
 
 go_test(
     name = "modfmt_test",
-    size = "small",
     srcs = ["modfmt_test.go"],
     embed = [":modfmt"],
 )

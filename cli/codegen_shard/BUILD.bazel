@@ -17,8 +17,6 @@ rust_library(
         "src/lib.rs",
         "src/writer.rs",
     ],
-    crate_name = "codegen_shard",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/path:dx_path",
         "//cli/shard_writer:dx_shard_writer",
@@ -35,7 +33,6 @@ subcommand_binary(
 
 rust_test(
     name = "codegen_shard_test",
-    size = "small",
     crate = ":codegen_shard",
     data = [":codegen_shard_writer"],
     env = {"DX_CODEGEN_SHARD_WRITER": "$(rlocationpath :codegen_shard_writer)"},

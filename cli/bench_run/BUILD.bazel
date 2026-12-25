@@ -9,8 +9,6 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_bench_run",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_bench_run",
-    crate_root = "src/lib.rs",
     visibility = [
         "//cc/private/bench:__pkg__",
         "//go/private/bench:__pkg__",
@@ -26,7 +24,6 @@ rust_library(
 
 rust_test(
     name = "dx_bench_run_test",
-    size = "small",
     testonly = True,
     crate = ":dx_bench_run",
     deps = ["//cli/test_scratch:dx_test_scratch"],

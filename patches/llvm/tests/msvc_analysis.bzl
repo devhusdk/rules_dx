@@ -10,6 +10,8 @@ visibility("private")
 FactsInfo = provider(
     doc = "Facts gathered from a target and its dependencies.",
     fields = {
+        "compile_flags": "Depset of the arguments of the C++ compile actions seen.",
+        "compile_settings": "Depset of the stack cookie and exception flag in effect in each of those actions, the last one given.",
         "kinds": "Depset of the rule kinds seen.",
         "labels": "Depset of the label strings seen.",
         "staged": "Depset of the targets staged into resource directories.",
@@ -19,6 +21,9 @@ FeaturesInfo = provider(
     doc = "Which of the requested features the C++ toolchain enables.",
     fields = {"enabled": "List of the requested features that are enabled."},
 )
+
+def _settings_in_effect(argv):
+    return ["%s: %s" % (prefix, ([None] + [flag for flag in argv if flag.startswith(prefix)])[-1]) for prefix in ["/EH", "/GS"]]
 
 def _facts_impl(target, ctx):
     staged = []
@@ -32,7 +37,10 @@ def _facts_impl(target, ctx):
             continue
         children += value if type(value) == "list" else [value]
     infos = [child[FactsInfo] for child in children if FactsInfo in child]
+    compiles = [action for action in target.actions if action.mnemonic == "CppCompile"]
     return [FactsInfo(
+        compile_flags = depset([flag for action in compiles for flag in action.argv], transitive = [info.compile_flags for info in infos]),
+        compile_settings = depset([setting for action in compiles for setting in _settings_in_effect(action.argv)], transitive = [info.compile_settings for info in infos]),
         labels = depset([str(target.label)], transitive = [info.labels for info in infos]),
         kinds = depset([ctx.rule.kind], transitive = [info.kinds for info in infos]),
         staged = depset(staged, transitive = [info.staged for info in infos]),
@@ -64,6 +72,15 @@ _FUZZER = str(Label("@llvm//config:fuzzer"))
 _ASAN = str(Label("@llvm//config:asan"))
 _COVERAGE = {"//command_line_option:collect_code_coverage": True, "//command_line_option:experimental_use_llvm_covmap": True}
 _NO_COVERAGE = {"//command_line_option:collect_code_coverage": False}
+
+_NOT_IN_CLANG_CL = [
+    "-fno-exceptions",
+    "-fno-omit-frame-pointer",
+    "-fno-stack-protector",
+    "-funwind-tables",
+    "-fvisibility=hidden",
+    "-nostdinc++",
+]
 
 def _facts_of(ctx):
     return ctx.attr.target_under_test[0][FactsInfo]
@@ -109,6 +126,20 @@ def _libfuzzer_headers_impl(ctx):
 
 libfuzzer_headers_test = platform_analysistest(
     _libfuzzer_headers_impl,
+    extra_target_under_test_aspects = [facts],
+    config_settings = _PLATFORM,
+)
+
+def _clang_cl_flags_impl(ctx):
+    env = analysistest.begin(ctx)
+    flags = _facts_of(ctx).compile_flags.to_list()
+    asserts.true(env, "/c" in flags, "no clang-cl compile: %s" % flags)
+    asserts.equals(env, [], [flag for flag in _NOT_IN_CLANG_CL if flag in flags])
+    asserts.equals(env, ["/EH: /EHs-c-", "/GS: /GS-"], sorted(_facts_of(ctx).compile_settings.to_list()))
+    return analysistest.end(env)
+
+clang_cl_flags_test = platform_analysistest(
+    _clang_cl_flags_impl,
     extra_target_under_test_aspects = [facts],
     config_settings = _PLATFORM,
 )

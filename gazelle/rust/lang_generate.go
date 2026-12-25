@@ -609,8 +609,6 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 		r.SetAttr("version", manifest.version)
 	}
 	r.SetAttr("pkg_name", manifest.packageName)
-	r.SetAttr("crate_features", []string{})
-	r.SetAttr("emit_warnings", true)
 	r.SetAttr("use_cc_toolchain", 1)
 	r.SetAttr("use_default_shell_env", 0)
 	setScriptAttrs(r, manifest)
@@ -1190,9 +1188,6 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 	r.SetAttr("crate_root", packageRelative(pkg, root))
 	r.SetAttr("crate_name", crateName)
 	r.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return kind == testKind || !testOnly }))
-	if kind == testKind {
-		common.SizeSmall(r)
-	}
 	return r
 }
 
@@ -1213,7 +1208,6 @@ func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, 
 		t = rule.NewRule(testKind, name)
 		t.SetAttr("crate", ":"+of)
 		t.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return testOnly }))
-		common.SizeSmall(t)
 	}
 	t.SetPrivateAttr(unitTestOfAttr, of)
 	return t
@@ -1432,12 +1426,12 @@ func addImport(sets [2]map[string]bool, root string, test bool) {
 	sets[index][root] = true
 }
 
-func mergeStale(args language.GenerateArgs, files []string, edition string, rivals map[*rule.Rule]bool, result language.GenerateResult) language.GenerateResult {
+func mergeStale(args language.GenerateArgs, files []string, edition string, names adoption, result language.GenerateResult) language.GenerateResult {
 	if args.File == nil {
 		return result
 	}
 	desired := ruleKeys(result.Gen)
-	stays := remainingRules(args, files, edition, rivals, result.Gen, result.Gen)
+	stays := remainingRules(args, files, edition, names, result.Gen, result.Gen)
 	missing, gone := absentSources(args)
 	for _, existing := range args.File.Rules {
 		if _, owned := rustKinds[existing.Kind()]; !owned || desired[ruleKey(existing)] {
@@ -1477,7 +1471,7 @@ func absentSources(args language.GenerateArgs) (missing, gone func(src string) b
 	return missing, gone
 }
 
-func remainingRules(args language.GenerateArgs, files []string, edition string, rivals map[*rule.Rule]bool, gen, settled []*rule.Rule) func(*rule.Rule) bool {
+func remainingRules(args language.GenerateArgs, files []string, edition string, names adoption, gen, settled []*rule.Rule) func(*rule.Rule) bool {
 	if args.File == nil {
 		return func(*rule.Rule) bool { return false }
 	}
@@ -1512,12 +1506,12 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 		if existing.Kind() == corpusKind {
 			return true
 		}
-		if common.HasComputedSources(existing) || rivals[existing] || consumesGenerated(existing) {
+		if common.HasComputedSources(existing) || names.rivals[existing] || consumesGenerated(existing) {
 			return true
 		}
 		ownsFiles := slices.ContainsFunc(existing.AttrStrings("srcs"), func(src string) bool { return unclaimed[path.Join(args.Rel, src)] })
 		if lacksCrate(existing, gone) {
-			return edited(existing) || ownsFiles && !namedAfterCrate(existing)
+			return edited(existing) || ownsFiles && !namedAfterCrate(existing, names.crates)
 		}
 		if ownsFiles {
 			return true
@@ -1734,7 +1728,7 @@ func couldHaveGenerated(args language.GenerateArgs, edition string, r *rule.Rule
 	info := rustKinds[r.Kind()]
 	return !slices.ContainsFunc(attrs, func(attr string) bool {
 		managed := attr == "name" || attr == compileDataAttr || info.MergeableAttrs[attr] || info.ResolveAttrs[attr]
-		return !managed && !sameValue(fresh.Attr(attr), r.Attr(attr)) && !copied(attr)
+		return !managed && !common.OmittedDefault(r, attr) && !sameValue(fresh.Attr(attr), r.Attr(attr)) && !copied(attr)
 	})
 }
 
@@ -1750,7 +1744,8 @@ func setsOwnCrate(file *rule.File, r *rule.Rule, gen []*rule.Rule) bool {
 		}
 	}
 	copied := func(same func(twin *rule.Rule) bool) bool { return slices.ContainsFunc(twins, same) }
-	if r.Attr("crate_name") != nil && (crate != "" || !copied(func(twin *rule.Rule) bool { return effectiveCrateName(twin) == effectiveCrateName(r) })) {
+	named := r.Attr("crate_name") != nil && (keptAttr(r, "crate_name") || r.AttrString("crate_name") != crateNameEscaper.Replace(r.Name()))
+	if named && (crate != "" || !copied(func(twin *rule.Rule) bool { return effectiveCrateName(twin) == effectiveCrateName(r) })) {
 		return true
 	}
 	deps := r.Attr("deps")
@@ -1760,9 +1755,53 @@ func setsOwnCrate(file *rule.File, r *rule.Rule, gen []*rule.Rule) bool {
 	return !copied(func(twin *rule.Rule) bool { return sameValue(twin.Attr("deps"), deps) })
 }
 
-func namedAfterCrate(r *rule.Rule) bool {
+func namedAfterCrate(r *rule.Rule, packageCrates []string) bool {
 	name, crate := crateNameEscaper.Replace(r.Name()), r.AttrString("crate_name")
-	return crate != "" && slices.Contains([]string{crate, crate + "_lib", common.BinaryName(crate), common.UnitTestName(crate), common.UnitTestName(common.BinaryName(crate))}, name)
+	if crate == "" {
+		return slices.Contains(rootCrates(r, packageCrates), name)
+	}
+	return slices.Contains([]string{crate, crate + "_lib", common.BinaryName(crate), common.UnitTestName(crate), common.UnitTestName(common.BinaryName(crate))}, name)
+}
+
+func rootCrates(r *rule.Rule, packageCrates []string) []string {
+	if r.Kind() == scriptKind {
+		name, err := BuildScriptName(r.AttrString("pkg_name"))
+		if err != nil {
+			return nil
+		}
+		return []string{name}
+	}
+	root := effectiveCrateRoot(r)
+	stems := []string{strings.TrimSuffix(path.Base(root), ".rs")}
+	if dir := path.Base(path.Dir(root)); stems[0] == "lib" || stems[0] == "main" {
+		if dir == "src" || dir == "." {
+			stems = append(stems, packageCrates...)
+		} else {
+			stems = append(stems, dir)
+		}
+	}
+	var names []string
+	for _, stem := range stems {
+		if name, err := common.Normalize(stem); err == nil {
+			names = append(names, name, IntegrationTestName(name))
+		}
+	}
+	return names
+}
+
+func (l *rustLang) packageCrates(args language.GenerateArgs) ([]string, error) {
+	if hasCargoManifest(args) {
+		manifest, err := l.cargoManifestAt(args.Config.RepoRoot, args.Rel)
+		if err != nil || manifest == nil || manifest.virtual {
+			return nil, err
+		}
+		return []string{manifest.libCrateName(), manifest.packageName}, nil
+	}
+	dir := path.Base(args.Rel)
+	if args.Rel == "" {
+		dir = args.Config.RepoName
+	}
+	return []string{dir}, nil
 }
 
 func hasUnitTestName(file *rule.File, r *rule.Rule) bool {

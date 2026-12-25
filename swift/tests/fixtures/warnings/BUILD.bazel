@@ -9,10 +9,7 @@ package(
 
 rust_test(
     name = "warnings_as_errors_test",
-    size = "small",
     srcs = ["warnings_test.rs"],
-    crate_name = "warnings_as_errors_test",
-    crate_root = "warnings_test.rs",
     data = [
         "warn.swift.fixture",
         "//swift/private/tools:swift",

@@ -1,0 +1,24 @@
+Upstream: held (boostorg/filesystem)
+Scope: root
+Why: `symloop_max` is used only in the POSIX code but defined for every system, so clang-cl on Windows warns that it is unused; the definition moves into the POSIX part
+
+--- a/src/operations.cpp
++++ b/src/operations.cpp
+@@ -278,8 +278,6 @@
+ // - GNU/Hurd: no hard limit
+ BOOST_CONSTEXPR_OR_CONST std::size_t absolute_path_max = 32u * 1024u;
+ 
+-#endif // defined(BOOST_POSIX_API)
+-
+ // Maximum number of resolved symlinks before we register a loop
+ BOOST_CONSTEXPR_OR_CONST unsigned int symloop_max =
+ #if defined(SYMLOOP_MAX)
+@@ -289,6 +287,8 @@
+ #endif
+ ;
+ 
++#endif // defined(BOOST_POSIX_API)
++
+ //  general helpers  -----------------------------------------------------------------//
+ 
+ #ifdef BOOST_POSIX_API

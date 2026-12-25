@@ -48,11 +48,8 @@ consumer_archive(
 
 rust_test(
     name = "cross_archive_test",
-    size = "small",
     testonly = True,
     srcs = ["cross_archive_test.rs"],
-    crate_name = "cross_archive_test",
-    crate_root = "cross_archive_test.rs",
     data = [
         ":aarch64_release",
         ":cross_consumer",

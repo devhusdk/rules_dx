@@ -32,8 +32,6 @@ rust_library(
         "src/update_version.rs",
         "src/update_version_add.rs",
     ],
-    crate_name = "dx_exec_update",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/archive:dx_archive",
@@ -62,7 +60,6 @@ rust_library(
 
 rust_test(
     name = "dx_exec_update_test",
-    size = "small",
     srcs = [
         "src/dep_edit.rs",
         "src/github.rs",
@@ -101,7 +98,6 @@ rust_test(
     ],
     coverage_lib = ":dx_exec_update",
     crate_name = "dx_exec_update",
-    crate_root = "src/lib.rs",
     data = ["//tools/testing/stub_tool"],
     env = {"DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)"},
     deps = all_crate_deps(

@@ -21,7 +21,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//swift/private:module_name.bzl", "check_swift_module_names", "swift_module_name", "swift_modules_aspect")
 load("//swift/private:providers.bzl", "SwiftDocsInfo")
 load("//swift/private/platforms:settings.bzl", "SWIFT_PLATFORM_SETTINGS", "swift_linux_platforms", "swift_platform_settings")
-load("//swift/private/platforms:support.bzl", _SWIFT_COMPATIBLE_WITH = "SWIFT_COMPATIBLE_WITH", _SWIFT_FUZZ_COMPATIBLE_WITH = "SWIFT_FUZZ_COMPATIBLE_WITH")
+load("//swift/private/platforms:support.bzl", "SWIFT_COMPATIBLE_WITH", "SWIFT_FUZZ_COMPATIBLE_WITH")
 
 visibility(["//swift", "//swift/private/quality", "//swift/tests"])
 
@@ -49,8 +49,6 @@ SWIFT_WINDOWS_RUNTIME_DLLS = select({
     Label("//swift/private/platforms:is_windows_x86_64"): [Label("@dx_swift_windows_x86_64//:runtime_dlls")],
     "//conditions:default": [],
 })
-SWIFT_COMPATIBLE_WITH = _SWIFT_COMPATIBLE_WITH
-SWIFT_FUZZ_COMPATIBLE_WITH = _SWIFT_FUZZ_COMPATIBLE_WITH
 _STATIC = ["swift.static_stdlib", "-static_link_cpp_runtimes"]
 _INDEX = ["swift.disable_system_index", "-swift.index_store_compress"]
 _LANGUAGE = ["swift.enable_v6"] + ["swift.upcoming." + name for name in [
@@ -157,7 +155,7 @@ _swift_forward_test = dx_executable_forward_rule(
 
 def swift_kwargs(kwargs):
     """Returns kwargs with the Swift platform guard appended."""
-    return dx_language_kwargs(kwargs, [], SWIFT_COMPATIBLE_WITH)
+    return dx_language_kwargs(kwargs, SWIFT_COMPATIBLE_WITH)
 
 def _swift_upstream_kwargs(kwargs):
     """Returns the swift upstream kwargs with the static, index, Swift 6 and warnings-as-errors settings."""

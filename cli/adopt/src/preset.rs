@@ -1,4 +1,6 @@
+use core::cell::RefCell;
 use std::fs;
+use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use dx_atomic_fs::write_atomic;
@@ -184,18 +186,37 @@ pub fn preflight_preset(root: &Path) -> Result<(), AdoptError> {
     Ok(())
 }
 
-pub(crate) fn own_rc_lines(root: &Path) -> Vec<dx_rc::Line> {
-    let read_file = |path: &Path| {
-        let text = fs::read_to_string(path).ok()?;
-        Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned())
-    };
-    dx_rc::own_rc(root, &read_file, &|path| {
-        git_ignores_in_workspace(root, path)
-    })
+#[derive(Debug)]
+pub(crate) struct UnreadRc {
+    pub(crate) error: io::Error,
+    pub(crate) rel: String,
 }
 
-fn sets_registry(root: &Path) -> bool {
-    dx_rc::any_line_sets(&own_rc_lines(root), &[dx_rc::REGISTRY_FLAG])
+pub(crate) fn own_rc_lines(root: &Path) -> Result<Vec<dx_rc::Line>, UnreadRc> {
+    let unread = RefCell::new(None);
+    let read_file = |path: &Path| match fs::read_to_string(path) {
+        Ok(text) => Some(text.strip_prefix('\u{feff}').unwrap_or(&text).to_owned()),
+        Err(error) => {
+            if error.kind() != ErrorKind::NotFound {
+                let inside = path.strip_prefix(root).unwrap_or(path);
+                let rel = inside.to_string_lossy().replace('\\', "/");
+                let _first = unread.borrow_mut().get_or_insert(UnreadRc { error, rel });
+            }
+            None
+        }
+    };
+    let lines = dx_rc::own_rc(root, &read_file, &|path| {
+        git_ignores_in_workspace(root, path)
+    });
+    unread.into_inner().map_or(Ok(lines), Err)
+}
+
+fn sets_registry(root: &Path) -> Result<bool, AdoptError> {
+    let lines = own_rc_lines(root).map_err(|unread| AdoptError::ReadFile {
+        detail: unread.error.to_string(),
+        path: unread.rel,
+    })?;
+    Ok(dx_rc::any_line_sets(&lines, &[dx_rc::REGISTRY_FLAG]))
 }
 
 #[inline]
@@ -209,7 +230,7 @@ pub fn write_preset(
     if state.will_import() {
         let pin = fs::read_to_string(root.join(".bazelversion")).unwrap_or_default();
         notes.extend(old_pin_note(&pin));
-        let registry = (!sets_registry(root)).then_some(dx_rc::CENTRAL_REGISTRY_LINE);
+        let registry = (!sets_registry(root)?).then_some(dx_rc::CENTRAL_REGISTRY_LINE);
         let mut text = prepend_import(&state.rc_text, registry);
         if !state.rc_exists {
             text = with_header(Ownership::Lines, BAZELRC, &text);
@@ -360,6 +381,25 @@ mod tests {
     }
 
     #[test]
+    fn an_imported_file_that_cannot_be_read_stops_the_preset() {
+        const IMPORT: &str = "import %workspace%/shared.bazelrc\n";
+        let scratch = tempdir("dx-preset-unreadable-");
+        let root = scratch.path();
+        fs::write(root.join(BAZELRC), IMPORT).expect("rc");
+        fs::write(root.join("shared.bazelrc"), b"# \xff\n").expect("import");
+        let error = write_preset(root, &mut Applied::default(), &mut Vec::new())
+            .expect_err("unreadable import");
+        assert!(
+            error.to_string().starts_with("read shared.bazelrc: "),
+            "{error}"
+        );
+        assert_eq!(
+            fs::read_to_string(root.join(BAZELRC)).expect("read"),
+            IMPORT
+        );
+    }
+
+    #[test]
     fn a_tracked_file_counts_as_owned_even_when_an_ignore_line_names_it() {
         let scratch = tempdir("dx-preset-tracked-");
         let sandbox = tempdir("dx-preset-tracked-git-");
@@ -375,10 +415,10 @@ mod tests {
         ] {
             fs::write(root.join(file), text).expect(file);
         }
-        assert!(!sets_registry(root));
+        assert_eq!(sets_registry(root), Ok(false));
         let add = ["add", "--force", "local.bazelrc"];
         drop(dx_test_git::git_ok(root, sandbox.path(), &add));
-        assert!(sets_registry(root));
+        assert_eq!(sets_registry(root), Ok(true));
     }
 
     #[test]
@@ -418,7 +458,7 @@ mod tests {
                 for (file, text) in files {
                     fs::write(root.join(file), text).expect(name);
                 }
-                assert_eq!(sets_registry(&root), owned, "{name}: {outer}");
+                assert_eq!(sets_registry(&root), Ok(owned), "{name}: {outer}");
             }
         }
     }

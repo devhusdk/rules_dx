@@ -1,7 +1,7 @@
 use crate::dependency_sets::validation::hub_set;
 use crate::dependency_sets::{
     DependencySet, DependencySetsError, Ecosystem, Registry, ResolvedSet, check_backend_settings,
-    resolve,
+    go_settings, resolve,
 };
 use dx_testing::cli::strings;
 use std::fs;
@@ -159,4 +159,41 @@ fn go_layout_reads_private_settings_from_includes_and_the_bazelrc() {
             }
         }
     }
+}
+
+#[test]
+fn go_settings_refuse_a_bazelrc_file_that_cannot_be_read() {
+    const BROKEN: &[u8] = b"# \xff\ncommon --repo_env=GOPRIVATE=corp.example.com\n";
+    const IMPORT: &[u8] = b"import %workspace%/go.bazelrc\n";
+    for (rel, files) in [
+        (".bazelrc", &[(".bazelrc", BROKEN)][..]),
+        (
+            "go.bazelrc",
+            &[(".bazelrc", IMPORT), ("go.bazelrc", BROKEN)][..],
+        ),
+    ] {
+        let (scratch, set) = go_workspace(&GO_SUM, GO_MODULE, GO_MOD_TEXT);
+        for (file, text) in files {
+            fs::write(scratch.path().join(file), text).expect(file);
+        }
+        for result in [
+            go_settings(scratch.path()).map(drop),
+            check_backend_settings(scratch.path(), &set),
+        ] {
+            let error = result.expect_err(rel);
+            assert_eq!(
+                error.to_string().split(" (").next(),
+                Some(format!("could not read {rel}: not valid UTF-8").as_str())
+            );
+        }
+    }
+}
+
+#[test]
+fn go_settings_are_empty_when_a_bazelrc_file_is_missing() {
+    let (scratch, _set) = go_workspace(&GO_SUM, GO_MODULE, GO_MOD_TEXT);
+    assert_eq!(go_settings(scratch.path()), Ok(Vec::new()));
+    let import = "try-import %workspace%/go.bazelrc\n";
+    fs::write(scratch.path().join(".bazelrc"), import).expect("bazelrc");
+    assert_eq!(go_settings(scratch.path()), Ok(Vec::new()));
 }

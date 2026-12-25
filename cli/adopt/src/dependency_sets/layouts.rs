@@ -313,7 +313,7 @@ pub(super) fn check_go_layout(
                 .to_owned(),
         ));
     }
-    if let Some(setting) = bazelrc_settings(workspace)
+    if let Some(setting) = bazelrc_settings(workspace)?
         .iter()
         .find(|setting| PRIVATE_MODULE_SETTINGS.contains(&setting.name.as_str()))
     {

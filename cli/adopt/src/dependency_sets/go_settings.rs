@@ -1,3 +1,4 @@
+use super::file_checks::read_failed;
 use super::hubs::load_modules;
 use super::types::DependencySetsError;
 use crate::preset::own_rc_lines;
@@ -10,7 +11,7 @@ const ENV_FLAGS: [&str; 2] = ["--action_env", "--repo_env"];
 #[inline]
 pub fn go_settings(workspace: &Path) -> Result<Vec<GoSetting>, DependencySetsError> {
     let mut found = module_settings(workspace)?;
-    found.extend(bazelrc_settings(workspace));
+    found.extend(bazelrc_settings(workspace)?);
     Ok(found)
 }
 
@@ -29,9 +30,10 @@ pub(super) fn module_settings(workspace: &Path) -> Result<Vec<GoSetting>, Depend
     Ok(found)
 }
 
-pub(super) fn bazelrc_settings(workspace: &Path) -> Vec<GoSetting> {
+pub(super) fn bazelrc_settings(workspace: &Path) -> Result<Vec<GoSetting>, DependencySetsError> {
+    let lines = own_rc_lines(workspace).map_err(|unread| read_failed(&unread.rel)(unread.error))?;
     let mut found = Vec::new();
-    for line in own_rc_lines(workspace) {
+    for line in lines {
         let mut tokens = line.tokens().iter();
         while let Some(token) = tokens.next() {
             let (flag, inline) = token
@@ -52,5 +54,5 @@ pub(super) fn bazelrc_settings(workspace: &Path) -> Vec<GoSetting> {
             });
         }
     }
-    found
+    Ok(found)
 }

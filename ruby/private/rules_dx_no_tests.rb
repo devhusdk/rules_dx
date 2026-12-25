@@ -14,7 +14,13 @@ module RulesDxEmptyTest
   end
 
   def self.fail_when_empty
-    abort "#{ENV.fetch('TEST_TARGET')} contains no tests. Add one, or remove the target." if empty?
+    target = ENV.fetch("TEST_TARGET")
+    begin
+      empty = empty?
+    rescue StandardError => e
+      abort "#{target}: rules_dx cannot read the tests that RSpec or Minitest registered: #{e.class}: #{e.message}"
+    end
+    abort "#{target} contains no tests. Add one, or remove the target." if empty
   end
 
   def self.empty?
@@ -23,8 +29,6 @@ module RulesDxEmptyTest
     return false unless rspec || minitest
 
     !(rspec && rspec_example?) && !(minitest && minitest_method?)
-  rescue StandardError
-    false
   end
 
   def self.rspec_example?
@@ -33,9 +37,12 @@ module RulesDxEmptyTest
   end
 
   def self.minitest_method?
-    framework = [Minitest::Runnable, Minitest::Test].map(&:singleton_class)
+    prefixes = { Minitest::Runnable => /^test_/, Minitest::Test => /^test_/ }
+    prefixes[Minitest::Benchmark] = /^bench_/ if defined?(Minitest::Benchmark)
+    prefixes.transform_keys!(&:singleton_class)
     Minitest::Runnable.runnables.any? do |suite|
-      !framework.include?(suite.method(:runnable_methods).owner) || suite.public_instance_methods.grep(/^test_/).any?
+      prefix = prefixes[suite.method(:runnable_methods).owner]
+      prefix.nil? || suite.public_instance_methods.grep(prefix).any?
     end
   end
 end

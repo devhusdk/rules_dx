@@ -1,0 +1,59 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//deploy/private/release:__pkg__"])
+
+rust_library(
+    name = "dx_release_notice",
+    srcs = [
+        "src/args.rs",
+        "src/inventory.rs",
+        "src/lib.rs",
+        "src/runtimes.rs",
+        "src/tool.rs",
+    ],
+    deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/audit:dx_audit",
+        "//cli/digest:dx_digest",
+        "//cli/ecosystems:dx_ecosystems",
+        "//cli/error:dx_error",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
+    ],
+)
+
+rust_test(
+    name = "dx_release_notice_test",
+    srcs = [
+        "src/args.rs",
+        "src/inventory.rs",
+        "src/lib.rs",
+        "src/runtimes.rs",
+        "src/tests.rs",
+        "src/tool.rs",
+    ],
+    deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/audit:dx_audit",
+        "//cli/digest:dx_digest",
+        "//cli/ecosystems:dx_ecosystems",
+        "//cli/error:dx_error",
+        "//cli/families:dx_families",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@dx_crates//serde",
+        "@dx_crates//serde_json",
+        "@dx_crates//thiserror",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

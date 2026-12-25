@@ -56,6 +56,7 @@ const EXECUTION_LOG_FLAGS: [&str; 3] = [
 ];
 
 const NESTED_SHARED_ENV: &str = "DX_NESTED_SHARED";
+const NESTED_REMOTE_RC: &str = "remote.bazelrc";
 const WRITABLE_PATH_FLAG: &str = "--sandbox_writable_path";
 const PROFILE_DIR_ENV: &str = "DX_PROFILE_DIR";
 
@@ -103,6 +104,7 @@ static HERMETIC: BazelRcPolicy = BazelRcPolicy {
     gc: CacheGc { disk: false },
     disk_cache: None,
     gc_idle_delay_secs: None,
+    nested_remote_root: None,
     nested_shared: None,
     profile_dir: None,
     rc_color: BazelRcColor::NONE,
@@ -290,6 +292,7 @@ pub struct BazelRcPolicy {
     pub disk_cache: Option<String>,
     pub gc: CacheGc,
     pub gc_idle_delay_secs: Option<u64>,
+    pub nested_remote_root: Option<PathBuf>,
     pub nested_shared: Option<PathBuf>,
     pub profile_dir: Option<PathBuf>,
     pub rc_color: BazelRcColor,
@@ -337,6 +340,46 @@ impl BazelRcPolicy {
             ));
             self.nested_shared = None;
         }
+    }
+
+    #[inline]
+    pub fn write_nested_remote_rc(&self) {
+        let Some(root) = self.nested_remote_root.as_ref() else {
+            return;
+        };
+        let path = root.join(NESTED_REMOTE_RC);
+        let text = self.nested_remote_rc();
+        if fs::read_to_string(&path).unwrap_or_default() == text {
+            return;
+        }
+        if let Err(error) = fs::create_dir_all(root)
+            .and_then(|()| dx_atomic_fs::write_atomic(&path, text.as_bytes()))
+        {
+            stdio::eprint_line(format_args!(
+                "dx: warning: cannot write {}, nested tests keep their previous remote cache: {error}",
+                path.display()
+            ));
+        }
+    }
+
+    fn nested_remote_rc(&self) -> String {
+        let Ok(Some(state)) = self.remote.as_ref() else {
+            return String::new();
+        };
+        if !matches!(
+            state.status,
+            RemoteStatus::Active(Credential::File(_) | Credential::NotNeeded)
+        ) {
+            return String::new();
+        }
+        iter::once(format!("{REMOTE_CACHE_FLAG}={}", state.cache.url))
+            .chain(state.helper_flag())
+            .map(|flag| {
+                let escaped = flag.replace('\\', "\\\\").replace('"', "\\\"");
+                format!("common \"{escaped}\"\n")
+            })
+            .collect::<Vec<_>>()
+            .concat()
     }
 
     #[inline]
@@ -500,6 +543,7 @@ impl BazelRcPolicy {
                     default,
                 )
             };
+        let nested_root = nested_root_dir(&lines, Os::host());
         let disk_cache_gc = disk_cache.is_some() && !rc_sets_disk_cache_gc(&lines);
         let active = lane.filter(|slot| slot.idle_secs > 0 && !ci);
         let active_idle_secs = active.map(|slot| slot.idle_secs);
@@ -520,7 +564,9 @@ impl BazelRcPolicy {
             },
             disk_cache,
             gc_idle_delay_secs,
-            nested_shared: nested_shared_dir(&lines, Os::host()),
+            nested_remote_root: nested_root.clone().filter(|_| !ci),
+            nested_shared: nested_root
+                .filter(|_| !dx_rc::any_line_sets(&lines, &[WRITABLE_PATH_FLAG])),
             profile_dir: env_get(PROFILE_DIR_ENV)
                 .filter(|dir| !dir.is_empty())
                 .map(|dir| expand_path(&dir, env_get, workspace)),
@@ -898,8 +944,8 @@ fn last_flag_value<'opts>(options: &'opts [String], name: &str) -> Option<&'opts
     last
 }
 
-fn nested_shared_dir(lines: &[dx_rc::Line], os: Os) -> Option<PathBuf> {
-    if os == Os::Windows || dx_rc::any_line_sets(lines, &[WRITABLE_PATH_FLAG]) {
+fn nested_root_dir(lines: &[dx_rc::Line], os: Os) -> Option<PathBuf> {
+    if os == Os::Windows {
         return None;
     }
     let test = dx_rc::effective_options(lines, "test", &[]);
@@ -1080,6 +1126,9 @@ pub fn configure_real_in(
 ) {
     let mut policy = BazelRcPolicy::real(workspace, lane, remote);
     policy.ensure_nested_shared_dir();
+    if remote.is_some() {
+        policy.write_nested_remote_rc();
+    }
     configure(policy);
 }
 

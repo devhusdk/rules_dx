@@ -428,41 +428,45 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 	lost := lostFiles(args, kinds, binary)
 	stale := func(existing *rule.Rule) bool {
 		return !common.HasKeptAttr(existing) &&
-			(appimageStale(existing, args.RegularFiles, removed) || msixStale(existing, args.RegularFiles, removed) || lost(existing)) ||
-			generatedBy(leftoverFamilies, existing)
+			(appimageStale(existing, args.RegularFiles, removed) || msixStale(existing, args.RegularFiles, removed) || lost(existing))
 	}
 	gen := appimageRules(args, binary)
 	if r := msixRule(args, binary, stale, rep); r != nil {
 		gen = append(gen, r)
 	}
-	leftovers, claimants := leftoverRules(args, common.NewEntries(args, kinds), gen, removed)
+	result := common.MergeStaleOwned(args, language.GenerateResult{Gen: gen, Imports: make([]any, len(gen))}, kinds, stale)
+	entries := common.NewEntries(args, kinds)
+	merged := args
+	merged.OtherGen, merged.OtherEmpty = slices.Concat(args.OtherGen, result.Gen), slices.Concat(args.OtherEmpty, result.Empty)
+	leftovers, claimants := leftoverRules(merged, entries)
 	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
 		return language.GenerateResult{}
 	}
-	gen = append(gen, leftovers...)
-	result := language.GenerateResult{Gen: gen, Imports: make([]any, len(gen))}
-	return dropExcluded(args, common.MergeStaleOwned(args, result, kinds, stale), common.NewEntries(args, kinds), leftoverFamilies)
+	listed := common.MergeStaleOwned(args, language.GenerateResult{Gen: leftovers, Imports: make([]any, len(leftovers))}, kinds, func(existing *rule.Rule) bool {
+		return generatedBy(leftoverFamilies, existing)
+	})
+	listed = dropExcluded(args, listed, entries, leftoverFamilies)
+	return language.GenerateResult{
+		Gen:     slices.Concat(result.Gen, listed.Gen),
+		Imports: slices.Concat(result.Imports, listed.Imports),
+		Empty:   slices.Concat(result.Empty, listed.Empty),
+	}
 }
 
 func generatedBy(families []family, r *rule.Rule) bool {
 	return slices.ContainsFunc(families, func(f family) bool { return f.kind == r.Kind() && f.target == r.Name() })
 }
 
-func leftoverRules(args language.GenerateArgs, entries *common.Entries, gen []*rule.Rule, removed map[string]bool) ([]*rule.Rule, []common.Claimant) {
-	others := slices.Concat(args.OtherGen, gen)
-	if args.File == nil && len(others) == 0 {
+func leftoverRules(args language.GenerateArgs, entries *common.Entries) ([]*rule.Rule, []common.Claimant) {
+	if args.File == nil && len(args.OtherGen) == 0 {
 		return nil, nil
 	}
-	if args.File != nil {
-		for _, r := range args.File.Rules {
-			if !removed[r.Name()] && !generatedBy(leftoverFamilies, r) && !rewritten(args.OtherGen, r) {
-				others = append(others, r)
-			}
-		}
-	}
 	owned := map[string]bool{}
-	for _, r := range others {
+	for _, r := range common.MergedRules(args) {
+		if generatedBy(leftoverFamilies, r) {
+			continue
+		}
 		for _, attr := range r.AttrKeys() {
 			if attr == "data" {
 				continue
@@ -487,11 +491,6 @@ func leftoverRules(args language.GenerateArgs, entries *common.Entries, gen []*r
 		}
 	}
 	return out, claimants
-}
-
-func rewritten(gen []*rule.Rule, existing *rule.Rule) bool {
-	return generatedBy(families, existing) && !common.KeptAttr(existing, "srcs") &&
-		common.ExistingRule(&rule.File{Rules: gen}, existing.Kind(), existing.Name()) != nil
 }
 
 func removedTargets(args language.GenerateArgs) map[string]bool {

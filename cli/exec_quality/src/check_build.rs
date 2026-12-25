@@ -8,7 +8,7 @@ use dx_bep::{Foreign, aspect_key, target_key};
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::{
     BAZEL_INTERRUPTED, BAZEL_NO_TESTS, BAZEL_TESTS_FAILED, BazelEnd, BuildReadout, Env, PhaseKind,
-    emit_built, own_account, read_output_events, resolve_failed, server_died, stopped_bazel,
+    emit_built, host_failed, own_account, read_output_events, resolve_failed, stopped_bazel,
 };
 use dx_exec_reports::build_failures::read_build_failures;
 use dx_output::{ActionCounts, MnemonicCpu, NoticeEvent, OutputMode, notice_event};
@@ -739,7 +739,7 @@ fn failing_targets(
     if code == 0i32 {
         return Some(BTreeSet::new());
     }
-    if server_died(code) || code == BAZEL_INTERRUPTED {
+    if host_failed(code) || code == BAZEL_INTERRUPTED {
         return None;
     }
     let account = own_account(events?, OUTPUT_GROUP, env.workspace, &Foreign::default()).ok()?;

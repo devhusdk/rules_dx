@@ -88,8 +88,8 @@ rules_dx++quality_maven+org_slf4j_slf4j_api_1_7_36
 rules_dx++quality_maven+org_slf4j_slf4j_simple_1_7_36
 rules_dx++quality_maven+org_xmlresolver_xmlresolver_5_3_3
 rules_dx++quality_maven+org_xmlresolver_xmlresolver_data_5_3_3
-rules_dx++scala_config+dx_scala_toolchains
-rules_dx++scala_config+rules_scala_config
+rules_dx++scala+dx_scala_toolchains
+rules_dx++scala+rules_scala_config
 rules_go+
 rules_go++go_sdk+go_toolchains
 rules_java+

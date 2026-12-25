@@ -23,4 +23,4 @@ def vue_build(name, srcs, config, node_modules, package_json = None, public = No
 
 def vue_test(name, *, srcs, node_modules, data = None, **kwargs):
     """Runs jest over Vue components, compiled by the linked @vue/compiler-sfc. Coverage maps back to the .vue sources."""
-    dx_framework_test(name, srcs, _jest_config, ["@vue/compiler-sfc", "vue"], node_modules, data = data, **kwargs)
+    dx_framework_test(name, "vue_test", srcs, _jest_config, ["@vue/compiler-sfc", "vue"], node_modules, data = data, **kwargs)

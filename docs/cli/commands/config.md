@@ -150,7 +150,7 @@ Scopes: none. `dx config` takes a tool name, not scopes.
 | `0` | Success. |
 | `1` | `override` when the root file is yours, a missing base file, or `dx` tags in `MODULE.bazel` that are not valid. |
 | `2` | Usage error: an unknown tool, `diff` on a tool with no root file, `override` for a tool whose root config dx does not read, a missing tool name, or an extra word. |
-| `3` | dx could not run git or read a file. |
+| `36` | dx could not run git or read a file. |
 
 ## MODULE.bazel
 

@@ -104,7 +104,7 @@ Reports: none.
 | `0` | Success. |
 | `1` | Stale files, or a `MODULE.bazel` or lock file that needs wiring (check). A wiring or lock step, or one of the `generate_targets`, that failed. A file `--apply` did not write (`--apply`). Also incomplete results, `invalid_result`, a generation error, or `diff_failed`. |
 | `2` | Usage or scope error. |
-| `3` | dx could not create its temporary or profile directory. |
+| `36` | dx could not create its temporary or profile directory. |
 | Bazel's code | Bazel failed. |
 
 ## Add a dependency
@@ -214,7 +214,7 @@ Every dx command except `init`, `status` and `upgrade` first brings `.dx` in ste
 - `.dx/.gitattributes`, which marks both files dx writes in `.dx` as generated in the same way. Commit it with the preset.
 - The tool bases under `.cache/dx/config/`.
 
-Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`. dx keeps no files in `.dx/local`: if that directory holds anything, the sync fails before it changes a file. An outdated `dx` on your `PATH` may still write there, so install the current one, move out what you need and delete the directory.
+Only the language families whose files are in the tree are wired. dx deletes every other file under `.dx`.
 
 - A `.dx` file that a root tool config still names is kept, with `dx: warning: <file> references <path>, which dx does not render; kept it`.
 - A named path that does not exist prints `dx: warning: <file> references <path>, which does not exist`.

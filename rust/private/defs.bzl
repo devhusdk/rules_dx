@@ -7,6 +7,7 @@ load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common", _rust_library =
 load("@rules_rust//rust/private:providers.bzl", "LintsInfo", "ProcMacroExecInfo")
 load("@rules_rust//rust/private:rust.bzl", _rust_proc_macro_rule = "rust_proc_macro")
 load("//core:cells.bzl", "unsupported")
+load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_validate")
@@ -341,8 +342,7 @@ def rust_binary(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_binary. runtime_dlls are symlinked next to the executable. edition defaults to 2024; crate_name defaults to the target name with - and / as _. srcs is required. allow_unsafe_code = True lets the crate use unsafe code."""
-    if srcs == None:
-        fail("rust_binary //" + native.package_name() + ":" + name + " needs srcs")
+    dx_require_srcs("rust_binary", name, srcs)
     _wrap_crate(dx_wrap_binary, "rust_binary", _rust_binary, _rust_forward_binary, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), link = True, extra_forward_kwargs = {"runtime_dlls": runtime_dlls} if runtime_dlls != None else {})
 
 _TEST_HARNESS = Label("//rust/private/tools/test_harness")
@@ -495,6 +495,7 @@ FUZZ_COMPATIBLE_WITH = select({
 
 def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, rustc_flags = None, rustc_env = None, **kwargs):
     """A libFuzzer binary built with sancov and AddressSanitizer plus a `<name>_run` runner for `dx fuzz`."""
+    dx_require_srcs("rust_fuzz_test", name, srcs)
     binary_kwargs = {
         "srcs": srcs,
         "deps": (deps or []) + on_os(

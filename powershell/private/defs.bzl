@@ -1,6 +1,7 @@
 """Minimal PowerShell wrappers."""
 
 load("@rules_powershell//powershell:defs.bzl", _PwshInfo = "PwshInfo", _pwsh_binary = "pwsh_binary", _pwsh_library = "pwsh_library", _pwsh_test = "pwsh_test")
+load("//core:entry.bzl", "dx_require_srcs")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
@@ -89,6 +90,5 @@ def powershell_binary(name, *, srcs = None, visibility = None, **kwargs):
 
 def powershell_test(name, *, srcs = None, visibility = None, **kwargs):
     """Test of required .ps1 srcs, size small."""
-    if srcs == None:
-        fail("powershell_test //" + native.package_name() + ":" + name + " needs srcs")
+    dx_require_srcs("powershell_test", name, srcs)
     dx_wrap_test(name, _pwsh_test, _pwsh_forward_test, srcs, visibility = visibility, **kwargs)

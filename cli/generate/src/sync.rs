@@ -39,8 +39,6 @@ pub enum SyncError {
     Io { path: PathBuf, source: io::Error },
     #[error(transparent)]
     Module(#[from] PathIoError),
-    #[error("{}: dx keeps no files here, but an outdated dx on your PATH may still write some; install the current dx, move out what you need, then delete it", path.display())]
-    NotDxState { path: PathBuf },
     #[error("{0}")]
     Settings(DxError),
 }
@@ -51,9 +49,7 @@ impl SyncError {
     pub fn in_workspace(self, root: &Path) -> DxError {
         let place = match self {
             Self::Generate(problem) => return problem.into(),
-            Self::Io { ref path, .. } | Self::NotDxState { ref path } => {
-                Location::within(root, path)
-            }
+            Self::Io { ref path, .. } => Location::within(root, path),
             Self::Settings(problem) => return problem,
             Self::Module(ref error) => Location::within(root, error.path()),
         };
@@ -179,7 +175,6 @@ pub fn sync_files(
         lease::acquire_exclusive_at(&lock_path, LOCK_TIMEOUT).map_err(io_error(&lock_path))?;
     let snapshot = Snapshot::take(root)?;
     let (files, roots) = plan_from(root, &snapshot, configs, detect)?;
-    refuse_old_state(root)?;
     roots.apply(root, true, report)?;
     write_files(root, &snapshot, &files, report)?;
     Ok(files)
@@ -371,24 +366,6 @@ pub(crate) fn is_absent(error: &io::Error) -> bool {
         error.kind(),
         io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
     )
-}
-
-fn refuse_old_state(root: &Path) -> Result<(), SyncError> {
-    let path = root.join(state::KEPT_DIR);
-    let is_dir = match fs::symlink_metadata(&path) {
-        Ok(metadata) => metadata.is_dir(),
-        Err(error) if is_absent(&error) => return Ok(()),
-        Err(error) => return Err(io_error(&path)(error)),
-    };
-    if is_dir
-        && fs::read_dir(&path)
-            .map_err(io_error(&path))?
-            .next()
-            .is_none()
-    {
-        return Ok(());
-    }
-    Err(SyncError::NotDxState { path })
 }
 
 fn remove_stale(

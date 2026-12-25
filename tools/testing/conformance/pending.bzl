@@ -24,9 +24,6 @@ cuda identical_test windows_x86_64 #19942 CppArchive:.lib CppCompile:.obj CppLin
 d identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello
 d identical_test windows_arm64 #19942 Dcompile:conformance_upstream.lib
 d identical_test windows_x86_64 #19942 Dcompile:conformance_upstream.lib
-elixir cross_test windows_x86_64 #20156
-erlang cross_test windows_x86_64 #20156
-erlang empty_test * #20212
 flatbuffers identical_test linux_arm64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test linux_x86_64 #19942 Javac:.jdeps Turbine:.jdeps
 flatbuffers identical_test macos_arm64 #19942 Javac:.jdeps Turbine:.jdeps

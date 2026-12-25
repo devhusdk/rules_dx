@@ -313,7 +313,7 @@ def _android_checks():
     checks.append(expect_equal(
         "two root tags fail",
         select_request([root, root], [dep], default_request()).error,
-        "android: configure the Android SDK once",
+        "android: only one android.toolchain tag may appear in the root module",
     ))
     merged = select_request([], [dep, _request(extra_packages = ["platform-tools", "emulator"])], default_request())
     checks.append(expect_equal("dependency tags merge without a root tag", merged.error, ""))

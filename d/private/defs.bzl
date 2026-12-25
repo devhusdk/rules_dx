@@ -3,6 +3,7 @@
 load("@rules_d//d:defs.bzl", _d_binary = "d_binary", _d_library = "d_library", _d_test = "d_test")
 load("@rules_d//d/private:providers.bzl", _DInfo = "DInfo")
 load("//core:coverage_tools.bzl", "coverage_tool")
+load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:native_test.bzl", "native_test")
@@ -111,8 +112,7 @@ _COUNT_TESTS = Label("//d/private:count_tests.d")
 
 def d_test(name, *, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_d d_test rule. A test without unittest blocks fails, unless its sources have their own main."""
-    if srcs == None:
-        fail("d_test //" + native.package_name() + ":" + name + " needs srcs")
+    dx_require_srcs("d_test", name, srcs)
     kwargs = d_kwargs(kwargs)
     quality_srcs = d_quality_srcs(srcs, kwargs.get("string_srcs"))
     kwargs = _cover(kwargs)

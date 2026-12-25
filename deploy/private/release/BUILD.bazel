@@ -73,6 +73,7 @@ rust_library(
 rust_library(
     name = "dx_release_notice",
     srcs = [
+        "src/notice/args.rs",
         "src/notice/inventory.rs",
         "src/notice/lib.rs",
         "src/notice/runtimes.rs",
@@ -96,6 +97,7 @@ rust_test(
     name = "dx_release_notice_test",
     size = "small",
     srcs = [
+        "src/notice/args.rs",
         "src/notice/inventory.rs",
         "src/notice/lib.rs",
         "src/notice/runtimes.rs",

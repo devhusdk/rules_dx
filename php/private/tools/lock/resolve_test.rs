@@ -915,6 +915,132 @@ mod tests {
     }
 
     #[test]
+    fn packages_that_conflict_are_never_locked_together() {
+        let conflicts = |version: &str, name: &str, range: &str| {
+            release(version, json!({"conflict": {name: range}}))
+        };
+        let plain = |version: &str| release(version, json!({}));
+        let catalog = Catalog(&[
+            (
+                "acme/app",
+                json!([conflicts("1.1.0", "acme/base", "<2.0"), plain("1.0.0")]),
+            ),
+            ("acme/base", json!([plain("2.0.0"), plain("1.0.0")])),
+            (
+                "acme/fork",
+                json!([release(
+                    "1.0.0",
+                    json!({"replace": {"acme/base": "1.5.0"}, "conflict": {"acme/base": "*"}})
+                )]),
+            ),
+            (
+                "acme/newest",
+                json!([conflicts("1.0.0", "acme/base", "^2.0")]),
+            ),
+            ("acme/odd", json!([conflicts("1.0.0", "acme/base", "^two")])),
+            (
+                "acme/php",
+                json!([
+                    conflicts("1.1.0", "php", ">=8.4"),
+                    release(
+                        "1.0.0",
+                        json!({"conflict": {"php": "<8.0", "ext-json": "two"}})
+                    ),
+                ]),
+            ),
+            (
+                "acme/provider",
+                json!([release(
+                    "1.0.0",
+                    json!({"provide": {"acme/virtual": "1.0.0"}})
+                )]),
+            ),
+            (
+                "acme/strict",
+                json!([conflicts("1.0.0", "acme/base", "<2.0")]),
+            ),
+            (
+                "acme/virtual-foe",
+                json!([conflicts("1.0.0", "acme/virtual", "*")]),
+            ),
+        ]);
+        for (manifest, want) in [
+            (
+                json!({"require": {"acme/app": "^1.0", "acme/base": "^1.0"}}),
+                Ok(&[("acme/app", "1.0.0"), ("acme/base", "1.0.0")][..]),
+            ),
+            (
+                json!({"require": {"acme/app": "^1.0", "acme/base": "*"}}),
+                Ok(&[("acme/app", "1.1.0"), ("acme/base", "2.0.0")]),
+            ),
+            (
+                json!({"require": {"acme/base": "*", "acme/newest": "*"}}),
+                Ok(&[("acme/base", "1.0.0"), ("acme/newest", "1.0.0")]),
+            ),
+            (
+                json!({"require": {"acme/app": "^1.0", "acme/fork": "*"}}),
+                Ok(&[("acme/app", "1.0.0"), ("acme/fork", "1.0.0")]),
+            ),
+            (
+                json!({"require": {"acme/base": "*"}, "conflict": {"acme/base": "^2.0"}}),
+                Ok(&[("acme/base", "1.0.0")]),
+            ),
+            (
+                json!({"require": {"acme/php": "^1.0"}, "conflict": {"php": "<8.4"}}),
+                Ok(&[("acme/php", "1.0.0")]),
+            ),
+            (
+                json!({"require": {"acme/provider": "*", "acme/virtual-foe": "*"}}),
+                Ok(&[("acme/provider", "1.0.0"), ("acme/virtual-foe", "1.0.0")]),
+            ),
+            (
+                json!({"require": {"acme/base": "^1.0", "acme/strict": "*"}}),
+                Err(
+                    "acme/strict 1.0.0 conflicts with acme/base <2.0, so acme/base 1.0.0 cannot be locked with it",
+                ),
+            ),
+            (
+                json!({"require": {"acme/fork": "*", "acme/strict": "*"}}),
+                Err(
+                    "acme/strict 1.0.0 conflicts with acme/base <2.0, so acme/fork 1.0.0, which replaces acme/base 1.5.0, cannot be locked with it",
+                ),
+            ),
+            (
+                json!({"require": {"acme/base": "^2.0"}, "conflict": {"acme/base": "^2.0"}}),
+                Err(
+                    "the root conflicts with acme/base ^2.0, so acme/base 2.0.0 cannot be locked with it",
+                ),
+            ),
+            (
+                json!({"require": {"acme/base": "*"}, "conflict": {"php": "^8.4"}}),
+                Err("the root conflicts with php ^8.4, but the pinned PHP is 8.4.2"),
+            ),
+            (
+                json!({"require": {"acme/odd": "*"}}),
+                Err("acme/odd conflicts with acme/base: \"two\" is not a release version"),
+            ),
+            (
+                json!({"require": {"acme/base": "*"}, "conflict": {"acme/base": "^two"}}),
+                Err("the root conflicts with acme/base: \"two\" is not a release version"),
+            ),
+        ] {
+            let dir = set(&manifest.to_string());
+            let outcome = lock(dir.path(), &catalog);
+            match want {
+                Ok(packages) => {
+                    assert_eq!(outcome, Ok(Outcome::Written), "{manifest}");
+                    let packages: Vec<(String, String, bool)> = packages
+                        .iter()
+                        .map(|(name, version)| ((*name).to_owned(), (*version).to_owned(), false))
+                        .collect();
+                    assert_eq!(locked(dir.path()), packages, "{manifest}");
+                }
+                Err(text) => assert_eq!(outcome, Err(Error::new(text)), "{manifest}"),
+            }
+        }
+    }
+
+    #[test]
     fn production_uses_its_own_provider_before_a_dev_one() {
         let log = || {
             json!([release(
@@ -1717,6 +1843,7 @@ mod tests {
 
     #[derive(Debug)]
     struct Candidate {
+        conflicts: Needs,
         needs: Needs,
         offer: Option<(&'static str, String, &'static str)>,
         readable: bool,
@@ -1725,7 +1852,8 @@ mod tests {
 
     impl Candidate {
         fn entry(&self) -> Value {
-            let mut more = json!({"require": require(&self.needs)});
+            let mut more =
+                json!({"conflict": require(&self.conflicts), "require": require(&self.needs)});
             if let Some((key, name, version)) = &self.offer {
                 more[key] = json!({name: version});
             }
@@ -1746,7 +1874,26 @@ mod tests {
             .collect()
     }
 
+    fn conflicting(picks: &Picks<'_>) -> bool {
+        picks.iter().any(|(from, pick)| {
+            pick.conflicts.iter().any(|(name, range)| {
+                picks
+                    .iter()
+                    .filter(|other| other.0 != from)
+                    .any(|(other, found)| {
+                        let replaces = found.offer.as_ref().is_some_and(|offer| {
+                            offer.0 == "replace" && found.offers(name, *range)
+                        });
+                        replaces || (other == name && RANGES[*range].1.contains(&found.version))
+                    })
+            })
+        })
+    }
+
     fn fits(root: &Needs, picks: &Picks<'_>) -> bool {
+        if conflicting(picks) {
+            return false;
+        }
         let mut replaced = BTreeSet::new();
         let once = picks
             .values()
@@ -1811,7 +1958,7 @@ mod tests {
         found
     }
 
-    fn compare_with_every_set(seed: u64, with_offers: bool) {
+    fn compare_with_every_set(seed: u64, with_offers: bool, with_conflicts: bool) {
         let hub = dx_families::hub("composer").expect("composer is registered");
         let spec = Spec::from(hub);
         let php = pinned(PHP);
@@ -1834,7 +1981,13 @@ mod tests {
                             let other = required_names[random.below(required_names.len())];
                             let offer = (with_offers && random.below(2) == 0 && other != *name)
                                 .then(|| (key, other.to_owned(), VERSIONS[random.below(3)]));
+                            let conflicts = if with_conflicts {
+                                random.needs(&names)
+                            } else {
+                                Needs::new()
+                            };
                             kept.then_some(Candidate {
+                                conflicts,
                                 needs,
                                 offer,
                                 readable: true,
@@ -1905,12 +2058,22 @@ mod tests {
 
     #[test]
     fn a_set_is_locked_exactly_when_some_set_fits() {
-        compare_with_every_set(1, false);
+        compare_with_every_set(1, false, false);
+    }
+
+    #[test]
+    fn a_set_with_conflicts_is_locked_exactly_when_some_set_fits() {
+        compare_with_every_set(3, false, true);
+    }
+
+    #[test]
+    fn a_set_with_conflicts_and_replaced_packages_is_locked_only_when_it_fits() {
+        compare_with_every_set(4, true, true);
     }
 
     #[test]
     fn a_set_with_replaced_and_provided_packages_is_locked_only_when_it_fits() {
-        compare_with_every_set(2, true);
+        compare_with_every_set(2, true, false);
     }
 
     fn is_older(set: &Picks<'_>, better: &Picks<'_>) -> bool {
@@ -1959,6 +2122,7 @@ mod tests {
                     let candidates = VERSIONS
                         .iter()
                         .map(|version| Candidate {
+                            conflicts: Needs::new(),
                             needs: random.needs(&names),
                             offer: None,
                             readable: random.below(4) > 0,

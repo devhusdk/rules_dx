@@ -3,10 +3,10 @@ use dx_bep::{TestResultRecord, collect_test_events};
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
 use dx_exec_core::common::{
-    Env, check_stdout_write, kept_child, operational, pre_exec, report_dx_error, resolve_failed,
-    run_bazel, temp_path_not_utf8,
+    BAZEL_NO_TESTS, Env, check_stdout_write, kept_child, operational, pre_exec, report_dx_error,
+    resolve_failed, run_bazel, temp_path_not_utf8,
 };
-use dx_exec_core::failure::report_problems;
+use dx_exec_core::failure::{Failure, report_failure, report_problems};
 use dx_http::Method;
 use dx_http::github::{self, GitHub};
 use dx_output::OutputMode;
@@ -19,7 +19,7 @@ use dx_process::Scope;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs::{self, File};
-use std::io::{self, BufReader, Read as _};
+use std::io::{self, BufReader, Read as _, Write};
 use std::path::{Path, PathBuf};
 
 const SCHEMA: &str = "dx-bench/v1";
@@ -383,18 +383,27 @@ fn write_last(workspace: &Path, document: &Value) -> io::Result<()> {
     dx_atomic_fs::write_scratch(&dir.join("last.json"), text.as_bytes())
 }
 
+fn save_last(
+    invocation: &Invocation,
+    workspace: &Path,
+    document: &Value,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<(), i32> {
+    write_last(workspace, document).map_err(|error| {
+        operational(
+            invocation,
+            out,
+            err,
+            ErrorCode::ReportFailed,
+            &format!("could not write .cache/dx/bench/last.json: {error}"),
+        )
+    })
+}
+
 #[inline]
 #[must_use]
 pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
-    if invocation.bench_regression.is_some() && invocation.bench_compare.is_none() {
-        return operational(
-            invocation,
-            env.out,
-            env.err,
-            ErrorCode::BenchCompare,
-            "--max-regression needs --compare",
-        );
-    }
     let baseline = match load_compare_baseline(invocation, &mut env) {
         Ok(baseline) => baseline,
         Err(exit) => return exit,
@@ -443,14 +452,8 @@ pub fn execute_bench(invocation: &Invocation, mut env: Env<'_>) -> i32 {
     };
     let (targets, problems) = passed_targets(&events.results);
     let mut document = merged_document(&targets);
-    if let Err(error) = write_last(workspace, &document) {
-        return operational(
-            invocation,
-            out,
-            err,
-            ErrorCode::ReportFailed,
-            &format!("could not write .cache/dx/bench/last.json: {error}"),
-        );
+    if let Err(exit) = save_last(invocation, workspace, &document, out, err) {
+        return exit;
     }
     if let Some(known) = baseline.as_ref() {
         add_deltas(&mut document, known);
@@ -527,13 +530,20 @@ fn plan_bench(invocation: &Invocation, env: &mut Env<'_>) -> Result<(BuildPlan, 
     )
     .map_err(|error| resolve_failed(invocation.output, env.out, env.err, &error))?;
     if tests.is_empty() {
-        return Err(operational(
-            invocation,
-            env.out,
-            env.err,
-            ErrorCode::NoTests,
-            "no test tagged dx-bench matches the scope",
-        ));
+        return Err(if resolved.targets == ["//..."] {
+            no_benchmarks_in_workspace(invocation, workspace, env.out, env.err)
+        } else {
+            report_failure(
+                invocation.output,
+                env.out,
+                env.err,
+                &Failure::new(
+                    ErrorCode::NoTests,
+                    "no test tagged dx-bench matches the scope",
+                    BAZEL_NO_TESTS,
+                ),
+            )
+        });
     }
     let bep = bep_path(env.temp_dir, env.pid, env.nonce);
     let Some(bep_text) = bep.to_str().map(ToOwned::to_owned) else {
@@ -563,6 +573,28 @@ fn plan_bench(invocation: &Invocation, env: &mut Env<'_>) -> Result<(BuildPlan, 
     Ok((plan, bep))
 }
 
+fn no_benchmarks_in_workspace(
+    invocation: &Invocation,
+    workspace: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let document = merged_document(&[]);
+    if let Err(exit) = save_last(invocation, workspace, &document, out, err) {
+        return exit;
+    }
+    if invocation.output == OutputMode::Json {
+        return check_stdout_write(writeln!(out, "{document}"))
+            .err()
+            .unwrap_or(0i32);
+    }
+    dx_output::write_stderr(
+        err,
+        format_args!("dx: the workspace has no test tagged dx-bench\n"),
+    );
+    0
+}
+
 fn passed_targets(results: &[TestResultRecord]) -> (Vec<TargetResults>, Vec<String>) {
     let mut targets: Vec<TargetResults> = Vec::new();
     let mut problems: Vec<String> = Vec::new();
@@ -588,7 +620,6 @@ fn passed_targets(results: &[TestResultRecord]) -> (Vec<TargetResults>, Vec<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write as _;
     use std::net::TcpListener;
     use std::thread;
 
@@ -635,7 +666,7 @@ mod tests {
         let error = github_json(&github, &format!("{api}/repos/o/r/actions/runs"))
             .expect_err("a 403 is refused");
         server.join().expect("server");
-        assert_eq!(error.exit_code(), 3, "{}", error.message());
+        assert_eq!(error.exit_code(), 36, "{}", error.message());
         assert!(
             error.message().contains("GitHub answered 403"),
             "{}",

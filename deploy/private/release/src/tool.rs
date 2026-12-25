@@ -20,18 +20,12 @@ mod tests {
             assert!(parse(&argv_for(name, exact)).is_ok(), "{name} exact");
             assert_eq!(
                 parse(&argv_for(name, 0)),
-                Err(ParseError::Arity {
-                    name,
-                    usage: spec_for(name).expect("kind").usage,
-                }),
+                Err(ARGS.spec(name).expect("kind").arity_error()),
                 "{name} empty"
             );
             assert_eq!(
                 parse(&argv_for(name, exact - 1)),
-                Err(ParseError::Arity {
-                    name,
-                    usage: spec_for(name).expect("kind").usage,
-                }),
+                Err(ARGS.spec(name).expect("kind").arity_error()),
                 "{name} short"
             );
             assert_eq!(
@@ -61,19 +55,17 @@ mod tests {
         ] {
             let mut bad_argv = argv_for("spdx", 4);
             bad_argv.push(bad.to_owned());
-            assert_eq!(
-                parse(&bad_argv),
-                Err(ParseError::BadFlag(bad.to_owned())),
-                "{bad}"
-            );
+            assert_eq!(parse(&bad_argv), Err(bad_flag(bad)), "{bad}");
         }
     }
 
     #[test]
     fn every_kind_in_the_table_is_reachable() {
         for spec in KINDS {
-            assert_eq!(spec_for(spec.name).map(|found| found.kind), Some(spec.kind));
-            assert!(all_kinds_usage().contains(spec.usage));
+            let argv = argv_for(spec.name, spec.min);
+            let (found, rest) = ARGS.split(&argv).expect("kind");
+            assert_eq!((found.kind, rest.len()), (spec.kind, spec.min));
+            assert!(ARGS.usage().contains(spec.usage));
         }
     }
 
@@ -277,26 +269,36 @@ mod tests {
 }
 use std::path::{Path, PathBuf};
 
+use dx_release_notice::args::{KindSpec, ParseError, ToolArgs};
+
 const PROG: &str = "release_tool";
 
-const KINDS: &[KindSpec] = &[
+const ARGS: ToolArgs<Kind> = ToolArgs {
+    kinds: KINDS,
+    prog: PROG,
+};
+
+const KINDS: &[KindSpec<Kind>] = &[
     KindSpec {
         kind: Kind::Spdx,
         name: "spdx",
         usage: "<artifact> <out> <package> <supplier> [inventory] [--runtimes=<runtimes.json>] [--lock=<npm|go|maven|pip>:<lockfile> ...]",
-        arity: Arity::AtLeast(4),
+        min: 4,
+        max: None,
     },
     KindSpec {
         kind: Kind::Provenance,
         name: "provenance",
         usage: "<artifact> <out> <builder_id>",
-        arity: Arity::Exactly(3),
+        min: 3,
+        max: Some(3),
     },
     KindSpec {
         kind: Kind::BcrSource,
         name: "bcr-source",
         usage: "<out> <module> <version>",
-        arity: Arity::Exactly(3),
+        min: 3,
+        max: Some(3),
     },
 ];
 
@@ -305,28 +307,6 @@ enum Kind {
     BcrSource,
     Provenance,
     Spdx,
-}
-
-#[derive(Clone, Copy)]
-enum Arity {
-    AtLeast(usize),
-    Exactly(usize),
-}
-
-impl Arity {
-    fn accepts(self, count: usize) -> bool {
-        match self {
-            Self::Exactly(n) => count == n,
-            Self::AtLeast(n) => count >= n,
-        }
-    }
-}
-
-struct KindSpec {
-    arity: Arity,
-    kind: Kind,
-    name: &'static str,
-    usage: &'static str,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -362,16 +342,6 @@ impl Invocation {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-enum ParseError {
-    Arity {
-        name: &'static str,
-        usage: &'static str,
-    },
-    BadFlag(String),
-    UnknownKind,
-}
-
 #[derive(Debug, thiserror::Error)]
 enum ToolError {
     #[error("{0}")]
@@ -380,23 +350,14 @@ enum ToolError {
     Sbom(#[from] crate::SbomError),
 }
 
-fn spec_for(name: &str) -> Option<&'static KindSpec> {
-    KINDS.iter().find(|spec| spec.name == name)
+fn bad_flag(flag: &str) -> ParseError {
+    ParseError::BadFlag(format!(
+        "unknown or malformed spdx flag {flag}; use --runtimes=<path> or --lock=<kind>:<path>"
+    ))
 }
 
 fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
-    let spec = argv
-        .get(1)
-        .and_then(|name| spec_for(name))
-        .ok_or(ParseError::UnknownKind)?;
-    let rest = argv.get(2..).ok_or(ParseError::UnknownKind)?;
-    let arity_error = || ParseError::Arity {
-        name: spec.name,
-        usage: spec.usage,
-    };
-    if !spec.arity.accepts(rest.len()) {
-        return Err(arity_error());
-    }
+    let (spec, rest) = ARGS.split(argv)?;
     if spec.kind == Kind::Spdx {
         for arg in rest.iter().skip(4).filter(|arg| arg.starts_with("--")) {
             let known = arg.starts_with("--runtimes=")
@@ -405,14 +366,14 @@ fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
                         .is_some_and(|(kind, path)| !kind.is_empty() && !path.is_empty())
                 });
             if !known {
-                return Err(ParseError::BadFlag(arg.clone()));
+                return Err(bad_flag(arg));
             }
         }
     }
     Ok(match spec.kind {
         Kind::Spdx => {
             let [src, dst, package, supplier, extra @ ..] = rest else {
-                return Err(arity_error());
+                return Err(spec.arity_error());
             };
             let runtimes = extra
                 .iter()
@@ -440,7 +401,7 @@ fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
         }
         Kind::Provenance => {
             let [src, dst, builder, ..] = rest else {
-                return Err(arity_error());
+                return Err(spec.arity_error());
             };
             Invocation::Provenance {
                 src: PathBuf::from(src),
@@ -450,7 +411,7 @@ fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
         }
         Kind::BcrSource => {
             let [dst, module, version, ..] = rest else {
-                return Err(arity_error());
+                return Err(spec.arity_error());
             };
             Invocation::BcrSource {
                 dst: PathBuf::from(dst),
@@ -459,24 +420,6 @@ fn parse(argv: &[String]) -> Result<Invocation, ParseError> {
             }
         }
     })
-}
-
-fn all_kinds_usage() -> String {
-    KINDS
-        .iter()
-        .map(|spec| format!("{PROG} {} {}", spec.name, spec.usage))
-        .collect::<Vec<_>>()
-        .join("\n       ")
-}
-
-fn usage_for(error: &ParseError) -> i32 {
-    match error {
-        ParseError::UnknownKind => crate::bin_error(format!("usage: {}", all_kinds_usage())),
-        ParseError::Arity { name, usage } => crate::bin_usage(&format!("{PROG} {name}"), usage),
-        ParseError::BadFlag(flag) => crate::bin_error(format!(
-            "unknown or malformed spdx flag {flag}; use --runtimes=<path> or --lock=<kind>:<path>"
-        )),
-    }
 }
 
 const fn kind_name(invocation: &Invocation) -> &'static str {
@@ -523,7 +466,7 @@ fn execute(invocation: &Invocation) -> Result<(), ToolError> {
 pub fn release_tool_run(argv: &[String]) -> i32 {
     let invocation = match parse(argv) {
         Ok(invocation) => invocation,
-        Err(error) => return usage_for(&error),
+        Err(error) => return ARGS.report(&error),
     };
     match execute(&invocation) {
         Ok(()) => 0,

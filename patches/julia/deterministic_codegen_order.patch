@@ -1,5 +1,5 @@
 Upstream: held (JuliaLang/julia)
-Why: Three maps keyed by address decide the layout of an image: the array allocas of a function pick the slots of its GC frame, the globals and external functions of a module get their numbers, and the compiled code instances are listed in the order the image stores them. The kernel, the filesystem of the sysimage and the heap move those addresses, so equal input gave other bytes. The allocas and code instances keep their insertion order and the globals are numbered by name.
+Why: Containers keyed by address decide what an image holds: the array allocas of a function pick the slots of its GC frame, the globals and external functions of a module get their numbers, the compiled code instances are listed in the order the image stores them, and the blocks where a stack-allocated object dies get their lifetime ends. Multiversioning also visits functions by address and tests each only once, so which functions it clones for a CPU target depends on the order. The kernel, the filesystem of the sysimage and the heap move those addresses, so equal input gave other bytes. The allocas, code instances and blocks keep their insertion order, the globals are numbered by name, and a function is tested again whenever one of its callers or callees is cloned, which gives one result for every order.
 --- a/src/aotcompile.cpp
 +++ b/src/aotcompile.cpp
 @@ -73,7 +73,8 @@
@@ -39,6 +39,66 @@ Why: Three maps keyed by address decide the layout of an image: the array alloca
          jl_code_instance_t *this_code = std::get<0>(extern_fn.first);
          bool specsig = std::get<1>(extern_fn.first);
          assert(specsig && "Error external_fns doesn't handle non-specsig yet");
+--- a/src/llvm-alloc-helpers.h
++++ b/src/llvm-alloc-helpers.h
+@@ -4,7 +4,7 @@
+ #define LLVM_ALLOC_HELPERS_H
+ #include <llvm-c/Types.h>
+ 
+-#include <llvm/ADT/SmallSet.h>
++#include <llvm/ADT/SetVector.h>
+ #include <llvm/ADT/SmallVector.h>
+ #include <llvm/Analysis/OptimizationRemarkEmitter.h>
+ #include <llvm/IR/Instructions.h>
+@@ -63,8 +63,9 @@
+     };
+ 
+     struct AllocUseInfo {
+-        llvm::SmallSet<llvm::Instruction*,16> uses;
+-        llvm::SmallSet<llvm::CallInst*,4> preserves;
++        // Iterated to place the lifetime markers, so their order must not depend on addresses.
++        llvm::SmallSetVector<llvm::Instruction*,16> uses;
++        llvm::SmallSetVector<llvm::CallInst*,4> preserves;
+         std::map<uint32_t,Field> memops;
+         // Completely unknown use
+         bool escaped:1;
+--- a/src/llvm-alloc-opt.cpp
++++ b/src/llvm-alloc-opt.cpp
+@@ -443,12 +443,14 @@
+     CallInst::Create(pass.lifetime_start, {sz, ptr}, "", orig);
+ #endif
+     BasicBlock *def_bb = orig->getParent();
+-    std::set<BasicBlock*> bbs{def_bb};
++    // Iterated to place the lifetime ends, so its order must not depend on addresses.
++    SetVector<BasicBlock*> bbs;
++    bbs.insert(def_bb);
+     auto &DT = getDomTree();
+     // Collect all BB where the allocation is live
+     for (auto use: use_info.uses) {
+         auto bb = use->getParent();
+-        if (!bbs.insert(bb).second)
++        if (!bbs.insert(bb))
+             continue;
+         if (pred_empty(bb))
+             continue; // No predecessors so the block is dead
+@@ -458,7 +460,7 @@
+             assert(cur.p_cur != cur.p_end);
+             auto pred = *cur.p_cur;
+             ++cur.p_cur;
+-            if (bbs.insert(pred).second) {
++            if (bbs.insert(pred)) {
+                 if (cur.p_cur != cur.p_end)
+                     lifetime_stack.push_back(cur);
+                 cur = Lifetime::Frame(pred);
+@@ -566,7 +568,7 @@
+         auto I = first_dead.back();
+         first_dead.pop_back();
+         auto bb = I->getParent();
+-        if (!bbs.insert(bb).second)
++        if (!bbs.insert(bb))
+             continue;
+         if (I == &*bb->begin()) {
+             // There's no use in or after this bb. If this bb is not dominated by
 --- a/src/llvm-gc-interface-passes.h
 +++ b/src/llvm-gc-interface-passes.h
 @@ -313,7 +313,8 @@
@@ -51,3 +111,122 @@ Why: Three maps keyed by address decide the layout of an image: the array alloca
      DenseMap<AllocaInst *, AllocaInst *> ShadowAllocas;
      SmallVector<std::pair<StoreInst *, unsigned>, 0> TrackedStores;
      State(Function &F) : F(&F), DT(nullptr), MaxPtrNumber(-1), MaxSafepointNumber(-1) {}
+--- a/src/llvm-multiversioning.cpp
++++ b/src/llvm-multiversioning.cpp
+@@ -14,6 +14,7 @@
+ #include <llvm/Pass.h>
+ #include <llvm/ADT/SmallString.h>
+ #include <llvm/ADT/BitVector.h>
++#include <llvm/ADT/DenseMap.h>
+ #include <llvm/ADT/Statistic.h>
+ #include <llvm/TargetParser/Triple.h>
+ #include <llvm/IR/Module.h>
+@@ -230,6 +231,22 @@
+     for (unsigned i = 0; i < orig_funcs.size(); i++) {
+         func_infos[i] = collect_func_info(*orig_funcs[i], TT, has_veccall);
+     }
++    // The direct calls between the definitions, as indices into orig_funcs.
++    DenseMap<Function*, unsigned> func_idxs;
++    for (unsigned i = 0; i < orig_funcs.size(); i++) {
++        func_idxs[orig_funcs[i]] = i;
++    }
++    SmallVector<SmallVector<unsigned, 0>, 0> callees(orig_funcs.size());
++    SmallVector<SmallVector<unsigned, 0>, 0> callers(orig_funcs.size());
++    for (unsigned i = 0; i < orig_funcs.size(); i++) {
++        for (const auto &call : *CG[orig_funcs[i]]) {
++            auto callee = func_idxs.find(call.second->getFunction());
++            if (callee == func_idxs.end())
++                continue;
++            callees[i].push_back(callee->second);
++            callers[callee->second].push_back(i);
++        }
++    }
+     for (unsigned i = 1; i < specs.size(); i++) {
+         if (specs[i].flags & JL_TARGET_CLONE_ALL) {
+             for (unsigned j = 0; j < orig_funcs.size(); j++) {
+@@ -237,55 +254,41 @@
+             }
+         } else {
+             unsigned flag = specs[i].flags & clone_mask;
+-            std::set<Function*> sets[2];
++            // Reduce dispatch by expanding the cloning set to functions that are directly called by
++            // and calling cloned functions. A function that fails the test may pass it once more
++            // functions are cloned, so test it again whenever a caller or a callee is added:
++            // that gives the one smallest set, whatever the order of the visits.
++            BitVector cloned(orig_funcs.size());
++            BitVector called_by_clone(orig_funcs.size());
++            BitVector calls_clone(orig_funcs.size());
++            SmallVector<unsigned, 0> worklist;
++            auto add_clone = [&](unsigned j) {
++                cloned.set(j);
++                worklist.push_back(j);
++            };
++            auto expand = [&](unsigned j) {
++                if (!cloned[j] && called_by_clone[j] && calls_clone[j])
++                    add_clone(j);
++            };
+             for (unsigned j = 0; j < orig_funcs.size(); j++) {
+-                if (!(func_infos[j] & flag)) {
+-                    continue;
+-                }
+-                sets[0].insert(orig_funcs[j]);
++                if (func_infos[j] & flag)
++                    add_clone(j);
+             }
+-            std::set<Function*> all_origs(sets[0]);
+-            auto *cur_set = &sets[0];
+-            auto *next_set = &sets[1];
+-            // Reduce dispatch by expand the cloning set to functions that are directly called by
+-            // and calling cloned functions.
+-            while (!cur_set->empty()) {
+-                for (auto orig_f: *cur_set) {
+-                    // Use the uncloned function since it's already in the call graph
+-                    auto node = CG[orig_f];
+-                    for (const auto &I: *node) {
+-                        auto child_node = I.second;
+-                        auto orig_child_f = child_node->getFunction();
+-                        if (!orig_child_f)
+-                            continue;
+-                        // Already cloned
+-                        if (all_origs.count(orig_child_f))
+-                            continue;
+-                        bool calling_clone = false;
+-                        for (const auto &I2: *child_node) {
+-                            auto orig_child_f2 = I2.second->getFunction();
+-                            if (!orig_child_f2)
+-                                continue;
+-                            if (all_origs.count(orig_child_f2)) {
+-                                calling_clone = true;
+-                                break;
+-                            }
+-                        }
+-                        if (!calling_clone)
+-                            continue;
+-                        next_set->insert(orig_child_f);
+-                        all_origs.insert(orig_child_f);
+-                    }
++            while (!worklist.empty()) {
++                unsigned j = worklist.pop_back_val();
++                for (unsigned callee : callees[j]) {
++                    called_by_clone.set(callee);
++                    expand(callee);
+                 }
+-                std::swap(cur_set, next_set);
+-                next_set->clear();
+-            }
+-            for (unsigned j = 0; j < orig_funcs.size(); j++) {
+-                if (all_origs.count(orig_funcs[j])) {
+-                    clones[j].setBit(i);
+-                    subtarget_cloned.set(j);
++                for (unsigned caller : callers[j]) {
++                    calls_clone.set(caller);
++                    expand(caller);
+                 }
+             }
++            for (unsigned j : cloned.set_bits()) {
++                clones[j].setBit(i);
++                subtarget_cloned.set(j);
++            }
+         }
+     }
+     // if there's only one target, we won't need any relocation slots

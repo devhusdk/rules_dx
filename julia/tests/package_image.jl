@@ -94,6 +94,39 @@ const PACKAGES = Dict(
     FILLERS[] = nothing
     end
     """,
+    "Cloned" => """
+    module Cloned
+    let first = parse(Int, ENV["DX_TICKS"])
+        holes = [Libc.malloc(size) for _ in 1:20_000 for size in 96:16:224][1:2:end]
+        foreach(i -> Libc.free(holes[abs(i)]), first:first+length(holes)-1)
+        blocks = [Libc.malloc(136) for _ in 1:64]
+        println(count(i -> blocks[i] < blocks[i+1], 1:63))
+    end
+
+    for i in 1:32
+        outer, middle, inner, looping = (Symbol(name, i) for name in (:outer, :middle, :inner, :looping))
+        @eval begin
+            @noinline function \$looping(n::Int)::Int
+                total = 0
+                while n > total
+                    total += \$inner(n - \$i)
+                end
+                return total
+            end
+            @noinline \$inner(n::Int)::Int = n > 0 ? \$looping(n - 1) : \$i
+            @noinline \$middle(n::Int)::Int = \$inner(n) + 1
+            @noinline function \$outer(n::Int)::Int
+                total = 0
+                while n > total
+                    total += \$middle(n)
+                end
+                return total
+            end
+            precompile(\$outer, (Int,))
+        end
+    end
+    end
+    """,
 )
 
 root, package, increment = ARGS

@@ -16,6 +16,7 @@ load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "julia_entrypoint_depot_test", "julia_listed_runfiles_test", "julia_shared_directories_test", "julia_wrapper_contract_tests")
 load(":precompile_tests.bzl", "julia_depots", "julia_precompile_cpu_target_test")
 load(":resolved_toolchain.bzl", "resolved_source_julia_toolchain")
+load(":runtime_choice_tests.bzl", "julia_runtime_choice_tests")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -253,6 +254,11 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
+julia_runtime_choice_tests(
+    name = "runtime_choice_tests",
+    downloaded = not SOURCE_EXEC_COMPATIBLE_WITH,
+)
+
 resolved_source_julia_toolchain(
     name = "source_toolchain_resolved",
     testonly = True,
@@ -288,6 +294,7 @@ rust_test(
     ],
     env = {
         "DX_JULIA": "$(rootpath //julia/private/runtime:julia_runtime_files)",
+        "DX_JULIA_CPU_TARGET": "$(JULIA_CPU_TARGET)",
         "DX_LIBJULIA_CODEGEN": "$(rootpaths //julia/private/runtime:libjulia_codegen)",
         "DX_LIBJULIA_INTERNAL": "$(rootpaths //julia/private/runtime:libjulia_internal)",
         "DX_PACKAGE_IMAGE": "$(rootpath package_image.jl)",

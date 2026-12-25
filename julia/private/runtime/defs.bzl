@@ -22,11 +22,13 @@ _COPIED_TREES = [
     "share/julia/terminfo",
 ]
 
+_SOURCE_PLATFORM = "linux_x86_64"
+
 _PREBUILT_LIBRARIES = ["julia_codegen", "julia_internal"]
 
 def source_exec_compatible_with(downloaded, source_constraints):
     """Returns the exec constraints of the source toolchain: none when @dx_prebuilt downloads both libraries for linux_x86_64, else source_constraints."""
-    if all(["linux_x86_64" in downloaded.get(name, []) for name in _PREBUILT_LIBRARIES]):
+    if all([_SOURCE_PLATFORM in downloaded.get(name, []) for name in _PREBUILT_LIBRARIES]):
         return []
     return source_constraints
 
@@ -37,7 +39,7 @@ def julia_source_toolchain_target(name):
     native.toolchain(
         name = name,
         exec_compatible_with = SOURCE_EXEC_COMPATIBLE_WITH,
-        target_compatible_with = platform_constraints("linux_x86_64"),
+        target_compatible_with = platform_constraints(_SOURCE_PLATFORM),
         target_settings = [
             Label("//config:toolchains_on"),
             Label("//julia/private/runtime:source_runtime"),
@@ -58,13 +60,18 @@ _TRIPLETS = {
 _STOCK_TRIPLETS = _TRIPLETS | {platform: _TRIPLETS[emulated] for platform, emulated in EMULATED_BY.items()}
 
 def julia_stock_toolchain_targets(name):
-    """Declares the toolchain <name>_<version>_<platform> for the Julia release of each platform in @julia_toolchains."""
+    """Declares the toolchain <name>_<version>_<platform> for the Julia release of each platform in @julia_toolchains.
+
+    With the dx toolchains on, Linux x86_64 only runs the source-built libraries, so there the
+    release serves nothing but the build of that toolchain. A build that cannot have the source
+    toolchain fails instead of running the release.
+    """
     for platform, triplet in _STOCK_TRIPLETS.items():
         toolchain = "julia_{}_{}".format(JULIA_RUNTIME_VERSION, triplet)
         native.toolchain(
             name = "{}_{}_{}".format(name, JULIA_RUNTIME_VERSION, platform),
             target_compatible_with = platform_constraints(platform),
-            target_settings = [Label("//julia/private/runtime:runtime_version")],
+            target_settings = [Label("//julia/private/runtime:runtime_version")] + ([Label("//julia/private/runtime:stock_runtime")] if platform == _SOURCE_PLATFORM else []),
             toolchain = Label("@julia_toolchains//:{}_toolchain".format(toolchain)),
             toolchain_type = Label(_JULIA_TOOLCHAIN),
         )
@@ -168,6 +175,7 @@ def _julia_source_toolchain_impl(ctx):
     julia = tree[stock.julia.path[len(root):]]
     make_variable_info = platform_common.TemplateVariableInfo({
         "JULIA": julia.path,
+        "JULIA_CPU_TARGET": stock.cpu_target,
         "JULIA_RLOCATIONPATH": rlocation_path(ctx, julia),
     })
     fields = {

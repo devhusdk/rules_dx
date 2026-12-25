@@ -227,6 +227,7 @@ mod tests {
     ) -> (u64, Vec<Vec<u8>>) {
         let rel = env::var("DX_PACKAGE_IMAGE").expect("DX_PACKAGE_IMAGE must be set");
         let driver = dx_testing::resolve_runfiles(&rel);
+        let cpu_target = env::var("DX_JULIA_CPU_TARGET").expect("DX_JULIA_CPU_TARGET must be set");
         let run = dx_testing::run(
             &toolchain_julia(),
             &[
@@ -236,7 +237,7 @@ mod tests {
                 package,
                 heap_target_increment,
             ],
-            &[("DX_TICKS", ticks)],
+            &[("DX_TICKS", ticks), ("JULIA_CPU_TARGET", &cpu_target)],
         )
         .expect("spawn julia");
         assert!(run.status.success(), "julia failed: {}", run.stderr);
@@ -274,7 +275,11 @@ mod tests {
     #[test]
     fn package_images_do_not_depend_on_addresses() {
         let scratch = dx_test_scratch::tempdir("package_image");
-        for (package, up, down) in [("Placed", "1", "-64"), ("Listed", "1", "2")] {
+        for (package, up, down) in [
+            ("Placed", "1", "-64"),
+            ("Listed", "1", "2"),
+            ("Cloned", "-90000", "1"),
+        ] {
             let (many, ascending) = package_image(scratch.path(), package, "4M", up);
             let (few, mixed) = package_image(scratch.path(), package, "4M", down);
             assert!(

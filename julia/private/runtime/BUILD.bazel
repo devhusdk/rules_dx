@@ -1,3 +1,4 @@
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
 load("@rules_cc//cc:defs.bzl", "cc_binary")
 load("//cc/private/toolchain:select.bzl", "cc_toolchain_files")
@@ -55,6 +56,28 @@ config_setting(
 config_setting(
     name = "source_runtime",
     flag_values = {":stock": "false"},
+    visibility = [
+        "//julia:__subpackages__",
+        "@dx_toolchains//julia:__pkg__",
+    ],
+)
+
+config_setting(
+    name = "stock_requested",
+    flag_values = {":stock": "true"},
+)
+
+config_setting(
+    name = "toolchains_off",
+    flag_values = {"//config:toolchains": "false"},
+)
+
+selects.config_setting_group(
+    name = "stock_runtime",
+    match_any = [
+        ":stock_requested",
+        ":toolchains_off",
+    ],
     visibility = [
         "//julia:__subpackages__",
         "@dx_toolchains//julia:__pkg__",

@@ -167,6 +167,8 @@ On Linux x86_64, Julia runs on a source-built `libjulia-internal` and
 such as `dx-julia-internal-linux-x86_64.so`, once it is published. With
 both downloads, a Linux x86_64 target gets the source-built libraries from
 any exec host. A source build of either library needs a Linux exec host.
+Without one, toolchain resolution fails, because a Linux x86_64 target never
+falls back to stock Julia.
 
 Linux arm64, macOS and Windows run stock Julia, so two builds of the same
 package can differ in bytes, which can only cost extra rebuilds.

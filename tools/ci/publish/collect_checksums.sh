@@ -14,11 +14,11 @@ platform_list="$(jq -r '.[]' <<< "${PLATFORMS:?}")"
 mapfile -t platforms <<< "${platform_list}"
 scripts="$(realpath "$0")"
 scripts="${scripts%/*}"
-bundle_assets=//cli/prebuilt:python_bundle_assets
-bazel build "${bundle_assets}" --noshow_progress
+release_assets=//cli/prebuilt:release_assets
+bazel build "${release_assets}" --noshow_progress
 execution_root="$(bazel info execution_root)"
-built="$(bazel cquery --output=files "${bundle_assets}")"
-mapfile -t bundles < "${execution_root}/${built}"
+built="$(bazel cquery --output=files "${release_assets}")"
+mapfile -t shipped < "${execution_root}/${built}"
 cd out
 sums="$(mktemp)"
 trap 'rm -f "${sums}"' EXIT
@@ -30,6 +30,34 @@ tool_sums=dx-tool-sha256sums.txt
 : > "${jar_sums}"
 : > "${haskell_sums}"
 : > "${tool_sums}"
+declare -A manifests=(
+  [cell]="${sums}"
+  [gazelle]="${gazelle_sums}"
+  [go]="${sums}"
+  [haskell]="${haskell_sums}"
+  [jars]="${jar_sums}"
+  [python]="${tool_sums}"
+)
+declare -A binaries=() cells=() notices=() shims=()
+once=()
+for line in "${shipped[@]}"; do
+  read -r job kind platform asset _ <<< "${line}"
+  if [[ -z ${manifests[${job}]:-} ]]; then
+    echo "no checksum manifest for the release job of: ${line}" >&2
+    exit 1
+  fi
+  case "${kind}" in
+    dx) cells[${platform}]="${asset}" ;;
+    shim) shims[${platform}]="${asset}" ;;
+    binary) binaries[${platform}]+="${job} ${asset}"$'\n' ;;
+    notice) notices[${platform}]+="${job} ${asset}"$'\n' ;;
+    file | license) once+=("${job} ${asset}") ;;
+    *)
+      echo "unknown kind of release asset: ${line}" >&2
+      exit 1
+      ;;
+  esac
+done
 files=(dx-sha256sums.txt dx-sha256sums.txt.sigstore.json "${gazelle_sums}")
 
 need() {
@@ -65,18 +93,17 @@ add_archive() {
 }
 
 for platform in "${platforms[@]}"; do
-  cell="${platform/_/-}"
-  asset="dx-${cell}"
+  asset="${cells[${platform}]:?no release asset of dx for ${platform}}"
+  shim="${shims[${platform}]:?no release asset of the shim for ${platform}}"
   case "${platform}" in
     windows_*)
       archive="${asset}.zip"
-      shim="dx-shim-${cell}.exe"
       need "${archive}"
       unzip -p "${archive}" dx.exe > "${asset}"
+      add_archive "${asset}-pdb.zip"
       ;;
     *)
       archive="${asset}.tar.gz"
-      shim="dx-shim-${cell}"
       need "${archive}"
       tar -xzOf "${archive}" dx > "${asset}"
       ;;
@@ -84,8 +111,6 @@ for platform in "${platforms[@]}"; do
   add_with_sum "${asset}"
   cat "${asset}.sha256" >> "${sums}"
   add_archive "${archive}"
-  add_with_sum "dx-gazelle-${cell}"
-  cat "dx-gazelle-${cell}.sha256" >> "${gazelle_sums}"
   need "${shim}"
   read -r hash _ < "${asset}.sha256"
   if ! grep -qaF "${hash}" "${shim}"; then
@@ -93,29 +118,17 @@ for platform in "${platforms[@]}"; do
     exit 1
   fi
   add_with_sum "${shim}"
-  noticed=(buf-diff quality-exec quality-markdown quality-notebook quality-xml terraform-preflight)
-  natives=(launcher go ldoc-main runtime "${noticed[@]}")
-  if [[ ${platform} == windows_* ]]; then
-    natives+=(msvc-link)
-    add_archive "${asset}-pdb.zip"
-  fi
-  for native in "${natives[@]}"; do
-    add_with_sum "dx-${native}-${cell}"
-    cat "dx-${native}-${cell}.sha256" >> "${sums}"
-  done
-  for native in "${noticed[@]}"; do
-    add_listed "${sums}" "dx-${native}-${cell}-LICENSE"
-  done
+  while read -r job binary; do
+    add_with_sum "${binary}"
+    cat "${binary}.sha256" >> "${manifests[${job}]}"
+  done <<< "${binaries[${platform}]%$'\n'}"
+  while read -r job notice; do
+    add_listed "${manifests[${job}]}" "${notice}"
+  done <<< "${notices[${platform}]%$'\n'}"
 done
-add_listed "${sums}" dx-ldoc-main-LICENSE
-for jar in avro-union dokka-extract javac-check javadoc-extract jmh-generate jvm-host kotlinc-check scalac-check scaladoc-extract; do
-  add_listed "${jar_sums}" "dx-${jar}-any.jar"
-done
-for asset in dx-hpc-lcov-linux-x86_64 dx-hpc-lcov-linux-arm64 dx-hpc-lcov-macos-arm64 dx-hpc-lcov-windows-x86_64 dx-haskell-gmp-LICENSE dx-haskell-gmp-source.tar.xz dx-haskell-gmp-source.patch dx-haskell-gmp-ghc-source.tar.xz; do
-  add_listed "${haskell_sums}" "${asset}"
-done
-for bundle in "${bundles[@]}"; do
-  add_listed "${tool_sums}" "${bundle}"
+for line in "${once[@]}"; do
+  read -r job asset <<< "${line}"
+  add_listed "${manifests[${job}]}" "${asset}"
 done
 files+=("${jar_sums}" "${haskell_sums}" "${tool_sums}")
 printf '%s\n' "${files[@]}" > files.list

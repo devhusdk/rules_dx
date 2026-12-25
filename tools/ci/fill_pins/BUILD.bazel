@@ -9,10 +9,16 @@ package(default_visibility = VIS_TOOLS)
 rust_library(
     name = "fill_pins",
     srcs = ["src/lib.rs"],
-    compile_data = ["//cli/prebuilt:version_registry"],
+    compile_data = [
+        "//cli/prebuilt:release_assets",
+        "//cli/prebuilt:version_registry",
+    ],
     crate_name = "fill_pins",
     crate_root = "src/lib.rs",
-    rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:version_registry)"},
+    rustc_env = {
+        "DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:version_registry)",
+        "DX_RELEASE_ASSETS": "$(execpath //cli/prebuilt:release_assets)",
+    },
     deps = [],
 )
 

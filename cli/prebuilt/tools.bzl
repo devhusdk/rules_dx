@@ -10,10 +10,12 @@ RELEASE_HOSTS = sorted([PLATFORMS[name]["names"]["release"] for name in HOST_PLA
 
 _PYTHON_BUNDLE_HOSTS = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]
 
-def _tool(name, source, asset = None, role = "exec", platforms = HOST_PLATFORMS, fallbacks = EMULATED_BY, main_class = "", library = "", jvm_flags = [], prebuilt = False, notice = False):
-    """One TOOLS entry; the asset defaults to dx-<name>-{os}-{cpu}; a prebuilt tool takes its pins from prebuilt.json, every other tool from the version release; notice ships the licence texts of its crates next to it."""
+def _tool(name, source, asset = None, role = "exec", platforms = HOST_PLATFORMS, fallbacks = EMULATED_BY, main_class = "", library = "", jvm_flags = [], prebuilt = False, notice = False, licenses = [], job = "cell"):
+    """One TOOLS entry; the asset defaults to dx-<name>-{os}-{cpu}; a prebuilt tool takes its pins from prebuilt.json, every other tool from the version release; notice ships the licence texts of its crates next to it, licenses are the labels of licence texts a release ships once; job is the release job that builds it."""
     return struct(
+        job = job,
         jvm_flags = jvm_flags,
+        licenses = licenses,
         notice = notice,
         prebuilt = prebuilt,
         asset = asset or "dx-" + name.replace("_", "-") + "-{os}-{cpu}",
@@ -33,7 +35,7 @@ _OCAML = ["linux_arm64", "linux_x86_64", "macos_arm64"]
 _HASKELL = ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"]
 
 def _jar(name, source, main_class, jvm_flags = [], prebuilt = False):
-    return _tool(name, source, asset = "dx-" + name.replace("_", "-") + "-any.jar", platforms = ["any"], fallbacks = {}, main_class = main_class, jvm_flags = jvm_flags, prebuilt = prebuilt)
+    return _tool(name, source, asset = "dx-" + name.replace("_", "-") + "-any.jar", platforms = ["any"], fallbacks = {}, main_class = main_class, jvm_flags = jvm_flags, prebuilt = prebuilt, job = "jars")
 
 def _library(name, file, source, ext = ".dll", role = "exec", platforms = ["windows_arm64"]):
     return _tool(name, source, asset = "dx-" + name.replace("_", "-") + "-{os}-{cpu}" + ext, role = role, platforms = platforms, fallbacks = {}, library = file, prebuilt = True)
@@ -53,7 +55,7 @@ PYTHON_BUNDLE_TOOLS = {
 
 def _python(name, tool):
     """The bundles carry wheels for _PYTHON_BUNDLE_HOSTS and for PYTHON_VERSION only, so the asset names both; a consumer gets an unavailable stub elsewhere."""
-    return _tool(name, tool.source, asset = "dx-" + tool.launcher.replace("_", "-") + "-cp" + PYTHON_VERSION.replace(".", "") + "-{os}-{cpu}.tar.gz", platforms = [key for key in _PYTHON_BUNDLE_HOSTS if key not in tool.missing], fallbacks = {})
+    return _tool(name, tool.source, asset = "dx-" + tool.launcher.replace("_", "-") + "-cp" + PYTHON_VERSION.replace(".", "") + "-{os}-{cpu}.tar.gz", platforms = [key for key in _PYTHON_BUNDLE_HOSTS if key not in tool.missing], fallbacks = {}, job = "python")
 
 _DOCS_SUBCOMMANDS = {
     "avro_extract": "@rules_dx//tools/docs/avro/extract:avro_extract",
@@ -130,14 +132,14 @@ DX_ARGV0_TOOLS = {
 
 TOOLS = {
     "dx": _tool("dx", "@rules_dx//cli/cli:dx", asset = "dx-{os}-{cpu}"),
-    "gazelle": _tool("gazelle", "@dx_gazelle//:gazelle_source"),
-    "go": _tool("go", "@rules_dx//go/private/tools/analysis/dx_go:dx_go"),
+    "gazelle": _tool("gazelle", "@dx_gazelle//:gazelle", job = "gazelle"),
+    "go": _tool("go", "@rules_dx//go/private/tools/analysis/dx_go:dx_go", job = "go"),
     "launcher": _tool("launcher", "@rules_dx//cli/launcher:exec_launcher", role = "target", fallbacks = {}),
     "runtime": _tool("runtime", "@rules_dx//cli/runtime:dx_runtime", role = "target", fallbacks = {}),
     "capnp": _tool("capnp", "@dx_capnproto//src/capnp:capnp_tool", prebuilt = True),
     "flatc": _tool("flatc", "@dx_flatbuffers//:flatc", prebuilt = True),
     "thrift": _tool("thrift", "@dx_thrift//:thrift_compiler", prebuilt = True),
-    "ldoc_main": _tool("ldoc_main", "@rules_dx//tools/docs/lua:ldoc_main"),
+    "ldoc_main": _tool("ldoc_main", "@rules_dx//tools/docs/lua:ldoc_main", licenses = ["//lua/private:lua_LICENSE.txt", "@dx_luafilesystem//:LICENSE"]),
     "quality_exec": _tool("quality_exec", "@rules_dx//core/quality/exec:quality_exec", notice = True),
     "buf_diff": _tool("buf_diff", "@rules_dx//core/quality/tools/diff:buf_diff", notice = True),
     "quality_markdown": _tool("quality_markdown", "@rules_dx//core/quality/markdown:quality_markdown", notice = True),
@@ -162,7 +164,7 @@ TOOLS = {
     "kotlinc_check": _jar("kotlinc_check", "@rules_dx//java/private/quality/tools/kotlinc_check", "dx.quality.kotlinc.KotlincMain", JVM_CHECK_HEAP_FLAGS),
     "scalac_check": _jar("scalac_check", "@rules_dx//java/private/quality/tools/scalac_check", "dx.quality.scalac.ScalacMain", JVM_CHECK_HEAP_FLAGS),
     "scaladoc_extract": _jar("scaladoc_extract", "@rules_dx//tools/docs/jvm/scaladoc:scaladoc_extract", "dx.docs.scaladoc.Main", SHORT_RUN_JVM_FLAGS),
-    "hpc_lcov": _tool("hpc_lcov", "@rules_dx//haskell/private/coverage:hpc_lcov_source", role = "target", platforms = _HASKELL),
+    "hpc_lcov": _tool("hpc_lcov", "@rules_dx//haskell/private/coverage:hpc_lcov_source", role = "target", platforms = _HASKELL, job = "haskell"),
     "weeder": _tool("weeder", "@rules_dx//haskell/private/tools/weeder/bin:source", platforms = _HASKELL, prebuilt = True),
     "tree_sitter": _library("tree_sitter", "tree-sitter.dll", "@jvm_tree_sitter//:tree-sitter.dll"),
     "tree_sitter_pkl": _library("tree_sitter_pkl", "tree-sitter-pkl.dll", "@jvm_tree_sitter_pkl//:tree-sitter-pkl.dll"),
@@ -252,3 +254,32 @@ def registry_lines(tools = TOOLS):
         for tool in tools
         for key in TOOLS[tool].platforms
     ])
+
+_GMP_ASSETS = ["dx-haskell-gmp-LICENSE", "dx-haskell-gmp-ghc-source.tar.xz", "dx-haskell-gmp-source.patch", "dx-haskell-gmp-source.tar.xz"]
+
+def release_lines():
+    """Returns one "<job> <kind> <platform> <asset> <label>..." line per file a version release ships.
+
+    The platform is "any" for a file that ships once. The kinds are: dx, the binary a cell archives;
+    shim, which holds the hash of that dx; binary, which ships with its own .sha256; notice, the
+    licence texts built for one binary; license, the texts of its labels joined; and file, which a
+    checksum manifest alone lists.
+    """
+    lines = []
+    for tool, entry in TOOLS.items():
+        if entry.prebuilt:
+            continue
+        label = deploy_jar(tool) if entry.main_class else entry.source.removeprefix("@rules_dx")
+        kind = "dx" if tool == "dx" else "binary" if entry.job in ["cell", "gazelle", "go"] else "file"
+        for key in entry.platforms:
+            asset = asset_name(tool, key)
+            lines.append([entry.job, kind, key, asset, label])
+            if entry.notice:
+                lines.append([entry.job, "notice", key, asset + "-LICENSE", "//deploy/private/release:{}_notice".format(tool)])
+        if entry.licenses:
+            lines.append([entry.job, "license", "any", "dx-{}-LICENSE".format(tool.replace("_", "-"))] + entry.licenses)
+    for key in TOOLS["dx"].platforms:
+        os, cpu = split_key(key)
+        lines.append(["cell", "shim", key, "dx-shim-{}-{}{}".format(os, cpu, ".exe" if os == "windows" else ""), "//cli/shim:dx_shim_bin"])
+    lines += [["haskell", "file", "any", asset] for asset in _GMP_ASSETS]
+    return sorted([" ".join(line) for line in lines])

@@ -144,6 +144,28 @@ fn bench_prints_the_table_and_writes_last_json() {
 }
 
 #[test]
+fn bench_builds_in_the_chosen_mode_and_offline() {
+    let harness = bench_harness(
+        "bench-release",
+        Some(zip_with("dx-bench.json", HAND_MADE.as_bytes())),
+    );
+    let (code, _, err) = harness.run(&["bench", "--release", "--offline", "//..."]);
+    assert_eq!(code, 0i32, "{err}");
+    let argv = harness.build_argv.borrow();
+    let bazel = argv
+        .iter()
+        .find(|argv| argv.contains(&"test".to_owned()))
+        .expect("bazel test");
+    for flag in ["--config=dx_build_release", "--repository_disable_download"] {
+        assert!(bazel.contains(&flag.to_owned()), "{flag} in {bazel:?}");
+    }
+    assert!(
+        !bazel.contains(&"--config=dx_build_dev".to_owned()),
+        "{bazel:?}"
+    );
+}
+
+#[test]
 fn bench_reads_bytestream_test_outputs_through_info_roots() {
     let harness = Harness::new("bench-bytestream");
     harness.query.script_stdout("//app:parse_bench\n");

@@ -4,6 +4,7 @@ Use `dx bench` to run your benchmarks, see their numbers, and catch a change tha
 
 ```sh
 dx bench //...
+dx bench --release //app:parse_bench
 dx bench //app:parse_bench --output=json
 dx bench --compare main --max-regression=20
 dx bench //app:parse_bench -- --test_env=DX_BENCH_NONCE=1
@@ -14,13 +15,17 @@ dx bench //app:parse_bench -- --test_env=DX_BENCH_NONCE=1
 ## Usage
 
 ```text
-dx bench [--compare <path|ref>] [--max-regression <pct>] [--here] [scope ...] [-- bazel-options ...]
+dx bench [--offline] [--platform <name>] [--debug|--release] [--compare <path|ref>] [--max-regression <pct>] [--here] [scope ...] [-- bazel-options ...]
 ```
 
 ## Flags
 
 | Flag | What it does |
 | --- | --- |
+| `--offline` | Download nothing. Use only what [`dx fetch`](fetch.md) fetched. |
+| `--platform <name>` | Build for this [platform](build.md#platforms). Your machine must be able to run the benchmark. |
+| `--debug` | Compile with the `dx_build_debug` [build mode](build.md#build-modes). |
+| `--release` | Compile with the `dx_build_release` [build mode](build.md#build-modes). No flag uses `dx_build_dev`. |
 | `--compare <path\|ref>` | Compare with a `dx-bench/v1` file, or with the `dx-bench` artifact of the latest CI run on a git ref. |
 | `--max-regression <pct>` | With `--compare`: exit `1` when a result is slower than its baseline by more than this percent. |
 | `--here` | Use the current directory tree: `//path/...`, or `//...` at the workspace root. |
@@ -30,6 +35,8 @@ dx bench [--compare <path|ref>] [--max-regression <pct>] [--here] [scope ...] [-
 | `-v, --verbose` | Show more logs. |
 | `--color auto\|always\|never` | Set color output. |
 | `--bazel-startup-option <token>` | Pass one Bazel startup option. Repeatable. |
+
+`dx bench` has no `--timings`. To see where the build time goes, run the same tests with `dx test --timings`.
 
 ## Scopes
 
@@ -96,6 +103,8 @@ Some macros build your code as a separate private target, `<name>_bin`. They pas
 dx bench --compare .cache/dx/bench/last.json
 dx bench --compare main --max-regression=20
 ```
+
+Compare runs of the same build mode. A baseline does not record its mode.
 
 `--compare <path|ref>` reads a `dx-bench/v1` file: one test's `dx-bench.json` or a merged `last.json`. A relative path starts at the workspace root.
 

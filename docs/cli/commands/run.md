@@ -27,13 +27,14 @@ dx run --bazel-option=--local_resources=cpu=4 //app:server
 ## Usage
 
 ```text
-dx run [--platform <name>] [--debug|--release] [--timings] [--bazel-option <token>]... [scope ...] [-- app-args ...]
+dx run [--offline] [--platform <name>] [--debug|--release] [--timings] [--bazel-option <token>]... [scope ...] [-- app-args ...]
 ```
 
 ## Flags
 
 | Flag | What it does |
 | --- | --- |
+| `--offline` | Downloads nothing for the build. Uses only what [`dx fetch`](fetch.md) fetched. Your program can still use the network. |
 | `--platform <name>` | Builds for this [platform](build.md#platforms). Your machine must be able to run the program. |
 | `--debug` | Compiles with the `dx_build_debug` [build mode](build.md#build-modes). |
 | `--release` | Compiles with the `dx_build_release` [build mode](build.md#build-modes). |

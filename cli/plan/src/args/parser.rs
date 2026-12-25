@@ -321,7 +321,7 @@ where
         online,
         platform,
         all_platforms,
-        platforms,
+        hosts,
         breaking_against,
         debug,
         release,
@@ -484,7 +484,15 @@ where
     if let Some(reference) = breaking_against {
         bazel_options.insert(0, format!("{BREAKING_AGAINST_OPTION}={reference}"));
     }
-    if offline && matches!(command, Command::Build | Command::Test) {
+    if offline
+        && !matches!(
+            command,
+            Command::Security | Command::License | Command::Update
+        )
+    {
+        if command == Command::Check && apply {
+            return Err(unsupported(command, "--apply with --offline"));
+        }
         bazel_options.insert(0, OFFLINE_OPTION.to_owned());
     }
     if command.is_managed()
@@ -735,8 +743,8 @@ where
     {
         return Err(ArgsError::AllPlatformsWithPlatforms);
     }
-    if !platforms.is_empty() && (apply || diff) {
-        return Err(ArgsError::PlatformsNeedCheck);
+    if !hosts.is_empty() && (apply || diff) {
+        return Err(ArgsError::HostsNeedCheck);
     }
     if unsafe_fixes && !apply && !diff {
         return Err(ArgsError::UnsafeNeedsFixes);
@@ -748,10 +756,10 @@ where
         }
     }
     let agents_second = once;
-    let mut listed_platforms: Vec<String> = Vec::new();
-    for key in platforms {
-        if !listed_platforms.contains(&key) {
-            listed_platforms.push(key);
+    let mut listed_hosts: Vec<String> = Vec::new();
+    for key in hosts {
+        if !listed_hosts.contains(&key) {
+            listed_hosts.push(key);
         }
     }
     Ok(Invocation {
@@ -773,7 +781,7 @@ where
         online,
         platform,
         all_platforms,
-        platforms: listed_platforms,
+        hosts: listed_hosts,
         coverage_minimums: dx_settings::CoverageMinimums::default(),
         targets,
         bazel_options,

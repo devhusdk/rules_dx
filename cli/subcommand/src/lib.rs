@@ -3,7 +3,7 @@ use std::ffi::OsString;
 
 const USAGE_ERROR: i32 = 2;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Subcommand(&'static str);
 
 impl Subcommand {

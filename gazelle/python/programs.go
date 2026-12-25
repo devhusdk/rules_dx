@@ -115,6 +115,14 @@ func (w packagePrograms) libraryOf(src, library string) bool {
 	if w.files[src].library == library {
 		return true
 	}
-	i := slices.IndexFunc(w.args.File.Rules, func(r *rule.Rule) bool { return r.Name() == library })
-	return i < 0 || w.args.File.Rules[i].Kind() == libraryKind && slices.Contains(common.LocalSources(w.args.File, w.args.File.Rules[i], "srcs"), src)
+	if i := slices.IndexFunc(w.args.File.Rules, func(r *rule.Rule) bool { return r.Name() == library }); i >= 0 {
+		r := w.args.File.Rules[i]
+		return r.Kind() == libraryKind && slices.Contains(common.LocalSources(w.args.File, r, "srcs"), src)
+	}
+	for _, p := range w.files {
+		if p.library == library {
+			return false
+		}
+	}
+	return true
 }

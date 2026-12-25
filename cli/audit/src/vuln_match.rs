@@ -211,23 +211,39 @@ pub fn match_packages(
                 package: package.name.clone(),
                 set: package.set.clone(),
                 severity,
-                version: match package.platform {
-                    Some(ref platform) => format!("{}-{platform}", package.version),
-                    None => package.version.clone(),
-                },
+                version: package.displayed_version(),
             });
         }
     }
-    findings.sort_by(|left, right| {
-        (&left.set, &left.package, &left.advisory).cmp(&(
-            &right.set,
-            &right.package,
-            &right.advisory,
-        ))
-    });
+    merge_repeats(&mut findings);
     unassessed.sort_by(|left, right| (&left.set, &left.package).cmp(&(&right.set, &right.package)));
     unassessed.dedup();
     (findings, unassessed)
+}
+
+fn merge_repeats(findings: &mut Vec<VulnFinding>) {
+    fn identity(finding: &VulnFinding) -> [&str; 6] {
+        [
+            &finding.set,
+            &finding.package,
+            &finding.advisory,
+            &finding.version,
+            finding.kind.name(),
+            &finding.severity,
+        ]
+    }
+    findings.sort_by(|left, right| identity(left).cmp(&identity(right)));
+    findings.dedup_by(|later, earlier| {
+        let repeated = identity(later) == identity(earlier);
+        if repeated {
+            for version in later.fixed.drain(..) {
+                if !earlier.fixed.contains(&version) {
+                    earlier.fixed.push(version);
+                }
+            }
+        }
+        repeated
+    });
 }
 
 #[must_use]

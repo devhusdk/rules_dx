@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test", "target_test")
+load(":carried_tools.bzl", "SchemaToolsInfo", "schema_tools_aspect")
 load(":families/core.bzl", "real_typecheck_aspect")
 load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "named_source_class_error", "quality_admits", "quality_helper_admits", "single_target", "sources_schema_error", "unregistered_kind", "upstream_source_class")
 
@@ -299,11 +300,28 @@ _toml_typecheck_off_test = _toml_schemas_test(
     flags = {str(Label("//config:tool_taplo")): str(Label("//config:off_tool"))},
 )
 
+def _schema_tools_test(tools):
+    def _impl(env, target):
+        found = sorted(target[SchemaToolsInfo].tools.keys()) if SchemaToolsInfo in target else []
+        asserts.equals(env, tools, found)
+
+    return target_test(_impl, extra_target_under_test_aspects = [schema_tools_aspect])
+
+_brings_taplo_test = _schema_tools_test(["taplo"])
+
+_brings_nothing_test = _schema_tools_test([])
+
 def toml_library_analysis_tests(name, size):
-    """Tests that a toml_library is checked with its schemas, which are never sources, also when the policy selects no TOML type checker."""
-    for (suffix, test) in [("", _toml_typecheck_on_test), ("_typecheck_off", _toml_typecheck_off_test)]:
+    """Tests that a toml_library is checked with its schemas, which are never sources, also when the policy selects no TOML type checker, and that only a target whose schemas are checked brings taplo."""
+    for (suffix, test, subject) in [
+        ("", _toml_typecheck_on_test, "toml_schema_subject"),
+        ("_typecheck_off", _toml_typecheck_off_test, "toml_schema_subject"),
+        ("_brings_taplo", _brings_taplo_test, "toml_schema_subject"),
+        ("_no_schemas", _brings_nothing_test, "toml_plain_subject"),
+        ("_no_typecheck", _brings_nothing_test, "toml_schema_unchecked_subject"),
+    ]:
         test(
             name = name + suffix,
             size = size,
-            target_under_test = "//core/quality/testdata:toml_schema_subject",
+            target_under_test = "//core/quality/testdata:" + subject,
         )

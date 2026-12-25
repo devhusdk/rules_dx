@@ -335,10 +335,13 @@ toml_library(
         for (rel, text) in SCHEMA_FILES {
             consumer.case.write(rel, text);
         }
-        let [plain, brought] = ["plain", "named"].map(|name| {
-            let direct = format!("deps(//toml_schema:{name}, 1)");
-            let taplo = format!("{direct} intersect @rules_dx//config:tool_taplo_default");
-            consumer.bazel("", "query", &[&taplo])
+        let builds = [
+            ("//toml_schema:named", false),
+            ("@rules_dx//config:tool_taplo_default", true),
+        ]
+        .map(|(target, fetches)| {
+            let taplo = format!("filter(dx_taplo_prebuilt, deps({target}))");
+            (consumer.bazel("", "cquery", &[&taplo]), fetches)
         });
         let named = consumer.dx("", &["typecheck", "//toml_schema:named"], &[]);
         let () = dx_testing::must(
@@ -351,19 +354,11 @@ toml_library(
             output.contains("is not of type"),
             "taplo does not report the bad file:\n{output}"
         );
-        for queried in [&plain, &brought] {
-            assert!(queried.status.success(), "query:\n{}", queried.combined());
+        for (analyzed, fetches) in builds {
+            let queried = analyzed.combined();
+            assert!(analyzed.status.success(), "cquery:\n{queried}");
+            assert_eq!(!analyzed.stdout.trim().is_empty(), fetches, "{queried}");
         }
-        assert_eq!(
-            plain.stdout.trim(),
-            "",
-            "a target without schemas has taplo"
-        );
-        assert_ne!(
-            brought.stdout.trim(),
-            "",
-            "a target with schemas has no taplo"
-        );
     }
 
     #[test]

@@ -921,9 +921,6 @@ def dx_args_label_error(name, args, visible_labels, upstream_only):
                 return "%s: args names %s, which is only in %s; add it to data" % (name, label, attr_name)
     return None
 
-def _schema_checker(schemas):
-    return Label("//config:tool_taplo_default") if schemas else None
-
 def dx_source_library(language, extensions, noun, tools = {}, schemas = False):
     """Defines a rule that owns the source files of one language for dx quality; schemas adds the attribute that lists their JSON Schemas."""
 
@@ -958,7 +955,6 @@ def dx_source_library(language, extensions, noun, tools = {}, schemas = False):
     }
     if schemas:
         attrs["schemas"] = attr.label_list(allow_files = [".json"], doc = "The JSON Schemas that the files in srcs name, each by its path relative to the file.")
-        attrs["_schema_taplo"] = attr.label(default = _schema_checker, doc = "The tool that checks the schemas where the workspace turns it off, so only a target with schemas fetches it.")
     for tool_id, label in tools.items():
         attrs["_" + tool_id] = attr.label(default = label, cfg = "exec", executable = True)
     return rule(

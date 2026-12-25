@@ -112,7 +112,7 @@ fn taplo_checks_the_files_whose_schema_is_staged_and_reports_the_others() {
 
 #[test]
 fn taplo_reads_a_file_name_as_a_name_and_no_config() {
-    let made = batched_request(&TAPLO, "typecheck", &[("a/[id]*?.toml", "a = 1\n")]);
+    let made = batched_request(&TAPLO, "typecheck", &[("a/[id].toml", "a = 1\n")]);
     let configured = |text: &str| {
         let config = made.1.join("config.toml");
         fs::write(&config, text).unwrap();
@@ -129,10 +129,7 @@ fn taplo_reads_a_file_name_as_a_name_and_no_config() {
     configured("exclude = [\"**/*.toml\"]\n");
     let (_, planned) = planned_from(&made.1, &made.2);
     let argv = check_argv(&planned);
-    assert_eq!(
-        argv.last(),
-        Some(&scratch_path(SCRATCH, "a/[[]id[]][*][?].toml"))
-    );
+    assert_eq!(argv.last(), Some(&scratch_path(SCRATCH, "a/[[]id[]].toml")));
     assert!(
         !argv.iter().any(|arg| arg.contains(".taplo.toml")),
         "{argv:?}"

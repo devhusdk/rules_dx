@@ -145,6 +145,22 @@ toml_library(
     tags = ["manual"],
 )
 
+toml_library(
+    name = "toml_plain_subject",
+    srcs = ["real_clean.toml"],
+    tags = ["manual"],
+)
+
+toml_library(
+    name = "toml_schema_unchecked_subject",
+    srcs = ["real_clean.toml"],
+    schemas = ["taplo_cfg/schema.json"],
+    tags = [
+        "manual",
+        "no-typecheck",
+    ],
+)
+
 genrule(
     name = "generated_ruff_extra",
     srcs = ["real_clean.toml"],

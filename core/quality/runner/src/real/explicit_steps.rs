@@ -1468,3 +1468,19 @@ fn trivy_config(
     }
     Ok(explicit)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::literal_glob;
+
+    #[test]
+    fn a_file_name_becomes_a_glob_that_matches_only_itself() {
+        for (name, pattern) in [
+            ("a/plain-1.toml", "a/plain-1.toml"),
+            ("a/[id].toml", "a/[[]id[]].toml"),
+            ("a/x*?.toml", "a/x[*][?].toml"),
+        ] {
+            assert_eq!(literal_glob(name), pattern);
+        }
+    }
+}

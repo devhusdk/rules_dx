@@ -1,5 +1,6 @@
 """Core real quality aspects."""
 
+load("//core/quality:carried_tools.bzl", "schema_tools_aspect")
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_run_tool", "real_target_tool")
@@ -94,6 +95,7 @@ SHARD_SPECS = {
     },
     "real_typecheck": {
         "capability": "typecheck",
+        "requires": [schema_tools_aspect],
         "shard": "core",
         "suffix": "",
     },

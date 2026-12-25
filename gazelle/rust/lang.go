@@ -274,13 +274,16 @@ func effectiveCrateName(r *rule.Rule) string {
 }
 
 func effectiveCrateRoot(r *rule.Rule) string {
+	return crateRootAmong(r, plainStrings(r.Attr("srcs")))
+}
+
+func crateRootAmong(r *rule.Rule, srcs []string) string {
 	if root := r.AttrString("crate_root"); root != "" {
 		return root
 	}
 	if r.Attr("crate") != nil {
 		return ""
 	}
-	srcs := plainStrings(r.Attr("srcs"))
 	if len(srcs) == 1 {
 		return srcs[0]
 	}

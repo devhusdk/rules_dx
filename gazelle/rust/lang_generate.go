@@ -1093,12 +1093,16 @@ func hasUnitTestRule(args language.GenerateArgs, root string) bool {
 		return false
 	}
 	root = packageRelative(args.Rel, root)
+	rootedHere := func(r *rule.Rule) bool {
+		name, _ := common.LocalSource(args.Rel, crateRootAmong(r, common.ExprSources(args.File, r.Attr("srcs"))))
+		return name == root
+	}
 	return slices.ContainsFunc(args.File.Rules, func(test *rule.Rule) bool {
 		if test.Kind() != testKind {
 			return false
 		}
-		return hasCrateRoot(args.Rel, test, root) || slices.ContainsFunc(args.File.Rules, func(crate *rule.Rule) bool {
-			return hasCrateRoot(args.Rel, crate, root) && isSiblingLabel(args.Config, args.Rel, test.AttrString("crate"), crate.Name())
+		return rootedHere(test) || slices.ContainsFunc(args.File.Rules, func(crate *rule.Rule) bool {
+			return rootedHere(crate) && isSiblingLabel(args.Config, args.Rel, test.AttrString("crate"), crate.Name())
 		})
 	})
 }

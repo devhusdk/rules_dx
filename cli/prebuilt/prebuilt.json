@@ -126,12 +126,12 @@
       }
     },
     "progenitor": {
-      "release": "prebuilt-progenitor-5ef42f178c10",
+      "release": "prebuilt-progenitor-9686d9a6cefb",
       "sha256": {
-        "linux_arm64": "b9cb197bb84bd50f6d4570b76f578f96bd38951c1038b0f622724e08945dd23f",
-        "linux_x86_64": "0c280bf0bae978b2d53f3be59b6c846bfa234b5c56a115141c6afcc30bc9a2ab",
-        "macos_arm64": "36a7f579158e938ffccafb7426fb82c4df3cef16322eb79e7ebc79b6bea902ed",
-        "macos_x86_64": "5cd4b241ffcc9d580a704e53357834cf829a5461e26b451737aec1c8d0e2c049",
+        "linux_arm64": "0ab88d58a7e07abf061b7566540436309a297b878161e6e520c95baad03838a0",
+        "linux_x86_64": "ab42bd1b142d6acabf7ebb3ca6849905eda26900f2cab2f15ba8f026b12ce12d",
+        "macos_arm64": "deb2d362bf0cd486c98940fda8a96c64f68abce1dbf76e4497811f2f689122ff",
+        "macos_x86_64": "697f85ae14530c52b0a191fed47b82dee552d21a1907001ae0563a4902114312",
         "windows_x86_64": "ac3d570fac40059ed4112e01ac6eaaaa5b82a8b628e19bdf009d08beb8e3a386"
       }
     },
@@ -168,12 +168,12 @@
       }
     },
     "topiary": {
-      "release": "prebuilt-topiary-182aecdbb4ad",
+      "release": "prebuilt-topiary-866c056a2ffa",
       "sha256": {
-        "linux_arm64": "d26470d37f0f46e7341ecf2b7c967b6df1a13189b5844102c6b9340edc830528",
-        "linux_x86_64": "1080f3a7b96916df838c527b3d6c86a4d8840f4993192de4f2e74ff0ba83677c",
-        "macos_arm64": "b20e9a3be349d01be914c379eb6df4d0d61e34b885d2afaf29065dbcda00aef1",
-        "macos_x86_64": "4c75000482c169fc15704c256685daa938d2526a13d1b6e63cbe23a57feb4f31",
+        "linux_arm64": "3277a574332fd03981f439f81021115cffcea0e5288ab039af843cebf9b822bc",
+        "linux_x86_64": "adb1fbdceda984e60ab035a25cb3a30489f475f4aab29a53e9938b1ccbce4743",
+        "macos_arm64": "598f786130014295cf8077b6f2fe75f96693b48f034e828e2e3956083107320f",
+        "macos_x86_64": "091dd278a2b0d0e1b93b9fe7d2b332aec46822a90462c8c943e37f68fb8f441a",
         "windows_x86_64": "305d710ab5d2a9480ea3990d061e1d849f5fc77f0ebd8dfaf6bb96ea49b9d1c3"
       }
     },

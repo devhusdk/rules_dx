@@ -220,7 +220,7 @@ bazel run //tools/quality/check_coverage -- --record after.txt
 bazel run //tools/quality/check_coverage -- --lost before.txt after.txt
 ```
 
-To check only some directories, name them after the list. Use the same directories for both lists:
+To check only some directories, name them after the list. Use the same directories for every list you compare:
 
 ```sh
 bazel run //tools/quality/check_coverage -- --record before.txt python/tests rust/tests
@@ -228,27 +228,29 @@ bazel run //tools/quality/check_coverage -- --record before.txt python/tests rus
 
 `--record` builds the checks of these directories, and those of every target tagged `manual`. The lines of a list start with:
 
+- `scope`: the platform and the directories of this list. No directories means the whole repo.
 - `checked`: a file, a tool, the kind of check, and the target that owns the check.
 - `manual`: the same, for a target tagged `manual`.
 - `skipped`: a target, or a tool on a target, that does not run on this platform.
-- `unbuilt`: a `manual` target whose checks fail to build, as some do on purpose.
+- `unbuilt`: a `manual` target whose checks fail to build, and the cause: the action that failed or the analysis error, and the target it belongs to.
 - `unchecked`: a file that dx has a tool family for but that no target checks.
 
-`--lost` starts each line with the list it is about. It fails when it prints one of these:
+`--lost` starts each line with the list it is about. It refuses lists whose `scope` lines do not match. It fails when it prints one of these:
 
-- `lost`: no target runs this tool on this file any more, or only `manual` targets do.
+- `lost`: no target runs this tool on this file any more, only `manual` targets do, or a target lost the check and no new target got it.
 - `unchecked`: a file that has no check now, and was not `unchecked` before.
 - `skipped` or `unbuilt`: a target in either list that has no result, so a check could be lost there without a trace.
 
-An `owner` line does not fail. The file still has the check, but the targets that own it changed. Read these lines: a target that lost its check shows up here when another target checks the same file.
+These lines do not fail:
 
-To cover the `skipped` and `unbuilt` targets, record both lists on a platform that builds them too, and add that pair:
+- `owner`: the file still has the check, but a new target owns it.
+- `still unbuilt`: a target that fails to build for the same cause in both lists, as some fixtures do on purpose. Name these in the pull request.
+
+To cover the `skipped` and `unbuilt` targets, record both lists on another platform that builds them, and add that pair:
 
 ```sh
 bazel run //tools/quality/check_coverage -- --lost linux-before.txt linux-after.txt windows-before.txt windows-after.txt
 ```
-
-Fixtures that fail to build on purpose are `unbuilt` on every platform. Check that only those remain, and name them in the pull request.
 
 ## File an issue
 

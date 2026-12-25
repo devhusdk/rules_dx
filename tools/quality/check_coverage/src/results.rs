@@ -1,11 +1,17 @@
 use alloc::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
+use std::io::BufReader;
 use std::path::Path;
 
-use dx_bep::Foreign;
+use dx_bep::{Foreign, collect_root_causes};
 use dx_exec_core::common::{own_account, read_output_events};
 use dx_plan::plan::{SKIP_OUTPUT_GROUP, results_group};
 
 use crate::list::Check;
+
+pub(crate) const UNKNOWN_CAUSE: &str = "unknown cause";
+
+pub(crate) type Unbuilt = BTreeMap<String, BTreeSet<String>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Failures {
@@ -17,7 +23,7 @@ pub(crate) enum Failures {
 pub(crate) struct Results {
     pub checked: BTreeSet<Check>,
     pub skipped: BTreeSet<String>,
-    pub unbuilt: BTreeSet<String>,
+    pub unbuilt: Unbuilt,
 }
 
 pub(crate) fn read_results(
@@ -50,17 +56,15 @@ pub(crate) fn read_results(
     if !account.ended {
         return Err("build events ended before Bazel's last event".to_owned());
     }
-    let mut found = Results {
-        unbuilt: check_targets
-            .iter()
-            .filter(|(label, _)| events.filtered_out(label))
-            .map(|(_, owner)| owner.clone())
-            .collect(),
-        ..Results::default()
-    };
+    let mut unbuilt: BTreeSet<String> = check_targets
+        .iter()
+        .filter(|(label, _)| events.filtered_out(label))
+        .map(|(_, owner)| owner.clone())
+        .collect();
+    let mut found = Results::default();
     for gap in account.missing_events() {
         let label = gap.label.clone().ok_or_else(|| gap.describe())?;
-        let _new = found.unbuilt.insert(label);
+        let _new = unbuilt.insert(label);
     }
     for gap in account.gaps.iter().filter(|gap| gap.is_skipped()) {
         let label = gap.label.clone().ok_or_else(|| gap.describe())?;
@@ -80,7 +84,7 @@ pub(crate) fn read_results(
     }
     for target in &account.targets {
         if !target.success {
-            let _new = found.unbuilt.insert(target.label.clone());
+            let _new = unbuilt.insert(target.label.clone());
         }
         if target.incomplete && target.success {
             return Err(format!(
@@ -98,9 +102,43 @@ pub(crate) fn read_results(
             })?;
         }
     }
-    if failures == Failures::Fatal && !found.unbuilt.is_empty() {
-        let labels: Vec<&str> = found.unbuilt.iter().map(String::as_str).collect();
+    if unbuilt.is_empty() {
+        return Ok(found);
+    }
+    if failures == Failures::Fatal {
+        let labels: Vec<&str> = unbuilt.iter().map(String::as_str).collect();
         return Err(format!("targets without a result: {}", labels.join(" ")));
+    }
+    let mut known = causes(bep, &foreign)?;
+    found.unbuilt = unbuilt
+        .into_iter()
+        .map(|label| {
+            let causes = known
+                .remove(&label)
+                .unwrap_or_else(|| [UNKNOWN_CAUSE.to_owned()].into());
+            (label, causes)
+        })
+        .collect();
+    Ok(found)
+}
+
+fn causes(bep: &Path, foreign: &Foreign) -> Result<Unbuilt, String> {
+    let file =
+        File::open(bep).map_err(|error| format!("cannot read {}: {error}", bep.display()))?;
+    let targets = collect_root_causes(BufReader::new(file)).map_err(|error| error.to_string())?;
+    let mut found = Unbuilt::new();
+    for target in targets {
+        let causes = found
+            .entry(foreign.owner_of(&target.label).to_owned())
+            .or_default();
+        match target.causes {
+            Some(known) => causes.extend(
+                known
+                    .iter()
+                    .map(|cause| format!("{} {}", cause.reason, foreign.owner_of(&cause.label))),
+            ),
+            None => causes.extend([UNKNOWN_CAUSE.to_owned()]),
+        }
     }
     Ok(found)
 }
@@ -129,7 +167,7 @@ fn add_checks(
 
 #[cfg(test)]
 mod tests {
-    use super::{Failures, Results, read_results};
+    use super::{Failures, Results, UNKNOWN_CAUSE, read_results};
     use crate::list::Check;
     use alloc::collections::{BTreeMap, BTreeSet};
     use quality_result::proto::{Capability, Convergence, FileSnapshot, QualityResult, Stage};
@@ -199,11 +237,14 @@ mod tests {
         read_results(&bep, dir.path(), &check_targets, code, failures)
     }
 
-    fn found(unbuilt: &[&str]) -> Results {
+    fn found(unbuilt: &[(&str, &str)]) -> Results {
         Results {
             checked: [Check::new(["a.py", "ty", "typecheck", "//a:a"])].into(),
             skipped: BTreeSet::new(),
-            unbuilt: unbuilt.iter().map(|&label| label.to_owned()).collect(),
+            unbuilt: unbuilt
+                .iter()
+                .map(|&(label, cause)| (label.to_owned(), [cause.to_owned()].into()))
+                .collect(),
         }
     }
 
@@ -229,7 +270,7 @@ mod tests {
         ];
         assert_eq!(
             read(Some(&result()), &events, Some(0), Failures::Listed),
-            Ok(found(&["//a:a", "//a:bad"]))
+            Ok(found(&[("//a:a", UNKNOWN_CAUSE), ("//a:bad", UNKNOWN_CAUSE)]))
         );
         let strict = read(Some(&result()), &events, Some(0), Failures::Fatal);
         assert!(strict.is_err(), "{strict:?}");
@@ -237,16 +278,28 @@ mod tests {
 
     #[test]
     fn a_target_that_does_not_build_is_listed_or_fails() {
-        for bad in [
-            completed("//a:bad", false, true),
-            aborted("//a:bad", "ANALYSIS_FAILURE"),
-            aborted("//a:bad_check", "ANALYSIS_FAILURE"),
+        const ACTION: &str =
+            r#"{"actionCompleted":{"primaryOutput":"out/v","label":"//a:bad_check"}}"#;
+        let action = format!(r#"{{"id":{ACTION},"action":{{"type":"Validate"}}}}"#);
+        let linked = completed("//a:bad", false, true)
+            .replace(r#""completed""#, &format!(r#""children":[{ACTION}],"completed""#));
+        for (bad, cause) in [
+            (completed("//a:bad", false, true), UNKNOWN_CAUSE),
+            (format!("{action}\n{linked}"), "Validate //a:bad"),
+            (
+                aborted("//a:bad", "ANALYSIS_FAILURE"),
+                "ANALYSIS_FAILURE //a:bad",
+            ),
+            (
+                aborted("//a:bad_check", "ANALYSIS_FAILURE"),
+                "ANALYSIS_FAILURE //a:bad",
+            ),
         ] {
             let events = [completed("//a:a", true, false), bad, END.to_owned()];
             let bytes = result();
             assert_eq!(
                 read(Some(&bytes), &events, Some(1), Failures::Listed),
-                Ok(found(&["//a:bad"])),
+                Ok(found(&[("//a:bad", cause)])),
                 "{events:?}"
             );
             for code in [Some(0), Some(1)] {

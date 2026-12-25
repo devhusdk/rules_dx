@@ -8,6 +8,7 @@ use alloc::collections::BTreeMap;
 use core::iter::once;
 use core::time::Duration;
 use std::env;
+use std::env::consts::{ARCH, OS};
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -20,7 +21,7 @@ use dx_plan::plan::{Consumer, Selection};
 use dx_process_core::{capture, lifecycle};
 
 use finder::{Bazel, check_targets, resolved};
-use list::{List, changes, not_covered};
+use list::{List, Scope, changes, never_built, not_covered};
 use results::{Failures, Results, read_results};
 
 const QUERY_TIMEOUT: Duration = Duration::from_secs(3600);
@@ -33,9 +34,10 @@ usage: check_coverage --record LIST [DIR]...
 platform. Without a DIR it covers the whole repo.
 
 --lost compares two lists of the same directories and platform. It fails when
-a check is lost, a file has no check any more, or a target was skipped or not
-built. To cover those targets, add the BEFORE and AFTER lists of another
-platform.";
+a check is lost, a target loses a check and no new target gets it, a file has
+no check any more, or a target was skipped or not built. To cover those
+targets, add the BEFORE and AFTER lists of another platform. A target that
+does not build for the same cause in both lists is printed and does not fail.";
 
 fn main() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -65,7 +67,8 @@ fn compare(paths: &[PathBuf], out: &mut dyn io::Write) -> Result<String, String>
         .iter()
         .map(|[before, after]| Ok([read_list(before)?, read_list(after)?]))
         .collect::<Result<Vec<[List; 2]>, String>>()?;
-    let (mut lost, mut unchecked, mut unproven) = (0_usize, 0_usize, 0_usize);
+    same_scopes(&lists, pairs)?;
+    let (mut lost, mut unchecked, mut unproven, mut broken) = (0_usize, 0_usize, 0_usize, 0_usize);
     for (index, ([before, after], names)) in lists.iter().zip(pairs).enumerate() {
         let found = changes(before, after);
         lost = lost.saturating_add(found.lost.len());
@@ -81,15 +84,27 @@ fn compare(paths: &[PathBuf], out: &mut dyn io::Write) -> Result<String, String>
                 .filter(move |(other, _)| *other != index)
                 .map(|(_, pair)| pair)
         };
-        let before_gaps = not_covered(before, &others().map(|[old, _]| old).collect::<Vec<_>>());
-        let after_gaps = not_covered(after, &others().map(|[_, new]| new).collect::<Vec<_>>());
+        let mut before_gaps = not_covered(before, &others().map(|[old, _]| old).collect::<Vec<_>>());
+        let mut after_gaps = not_covered(after, &others().map(|[_, new]| new).collect::<Vec<_>>());
+        let same = never_built(before, after);
+        before_gaps.retain(|gap| !same.contains(gap));
+        let known: Vec<String> = after_gaps
+            .extract_if(.., |gap| same.contains(gap))
+            .map(|gap| format!("still {gap}"))
+            .collect();
+        broken = broken.saturating_add(known.len());
+        print_lines(name, &known, out)?;
         for (list, gaps) in names.iter().zip([before_gaps, after_gaps]) {
             unproven = unproven.saturating_add(gaps.len());
             print_lines(list, &gaps, out)?;
         }
     }
     if lost == 0 && unchecked == 0 && unproven == 0 {
-        return Ok("no check is lost".to_owned());
+        return Ok(if broken == 0 {
+            "no check is lost".to_owned()
+        } else {
+            format!("no check is lost, {broken} targets do not build before or after")
+        });
     }
     let hint = if unproven == 0 {
         ""
@@ -99,6 +114,36 @@ fn compare(paths: &[PathBuf], out: &mut dyn io::Write) -> Result<String, String>
     Err(format!(
         "{lost} lost checks, {unchecked} files without a check any more, {unproven} skipped or unbuilt targets that no other list covers{hint}"
     ))
+}
+
+fn same_scopes(lists: &[[List; 2]], pairs: &[[PathBuf; 2]]) -> Result<(), String> {
+    let differ = |[one, other]: [&Path; 2], [left, right]: [&List; 2]| {
+        format!(
+            "cannot compare {} ({}) with {} ({})",
+            one.display(),
+            left.scope,
+            other.display(),
+            right.scope
+        )
+    };
+    for (index, ([before, after], [old, new])) in lists.iter().zip(pairs).enumerate() {
+        if before.scope != after.scope {
+            return Err(format!(
+                "{}: record both on one platform with the same directories",
+                differ([old, new], [before, after])
+            ));
+        }
+        for ([earlier, _], [path, _]) in lists.iter().zip(pairs).take(index) {
+            let same_platform = before.scope.same_platform(&earlier.scope);
+            if same_platform || !before.scope.same_dirs(&earlier.scope) {
+                return Err(format!(
+                    "{}: each pair needs the same directories and its own platform",
+                    differ([path, old], [earlier, before])
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn print_lines(list: &Path, lines: &[String], out: &mut dyn io::Write) -> Result<(), String> {
@@ -121,6 +166,7 @@ fn record(target: &Path, dirs: &[&str]) -> Result<String, String> {
         .map(PathBuf::from)
         .ok_or("run this with `bazel run`")?;
     let dirs: Vec<&str> = dirs.iter().map(|dir| dir.trim_end_matches('/')).collect();
+    let scope = Scope::new(OS, ARCH, &dirs);
     let scopes = scopes(&dirs);
     let parent = target.parent().ok_or("the list needs a directory")?;
     let scratch = tempfile::tempdir_in(parent)
@@ -139,7 +185,7 @@ fn record(target: &Path, dirs: &[&str]) -> Result<String, String> {
         bazel_build(&manual, &converted.manual, Failures::Listed)?
     };
     let files = tracked_files(&workspace, &dirs)?;
-    let list = List::new(found, by_label, &files)?;
+    let list = List::new(scope, found, by_label, &files)?;
     dx_atomic_fs::write_atomic(target, list.to_string().as_bytes())
         .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
     Ok(format!("wrote {}: {}", target.display(), list.summary()))
@@ -235,6 +281,16 @@ mod tests {
     use std::path::PathBuf;
 
     const LINT: &str = "checked\ta.py\truff\tlint\t//a:lib\n";
+    const SCOPES: [&str; 2] = ["scope\tlinux\tx86_64\n", "scope\twindows\tx86_64\n"];
+
+    fn compared_pairs(lists: &[&str]) -> (Result<String, String>, String) {
+        let scoped: Vec<String> = lists
+            .chunks(2)
+            .zip(SCOPES)
+            .flat_map(|(pair, scope)| pair.iter().map(move |list| [scope, list].concat()))
+            .collect();
+        compared(&scoped.iter().map(String::as_str).collect::<Vec<_>>())
+    }
 
     fn compared(lists: &[&str]) -> (Result<String, String>, String) {
         let dir = dx_test_scratch::tempdir("check_coverage");
@@ -255,7 +311,7 @@ mod tests {
     }
 
     #[test]
-    fn a_lost_check_fails_and_a_new_owner_does_not() {
+    fn a_lost_check_or_owner_fails_and_a_new_owner_does_not() {
         const CORPUS: &str = "checked\ta.py\truff\tlint\t//a:corpus\n";
         const MANUAL: &str = "manual\ta.py\truff\tlint\t//a:lib\n";
         const OTHER: &str = "checked\tb.py\truff\tlint\t//a:b\n";
@@ -282,7 +338,42 @@ mod tests {
                 "lost, but another target checks the same file",
                 &both,
                 CORPUS.to_owned(),
-                "2: owner\ta.py\truff\tlint\t//a:corpus //a:lib -> //a:corpus\n",
+                "2: lost, only its other targets have it\ta.py\truff\tlint\t//a:lib\n",
+                false,
+            ),
+            (
+                "one of two owners is now manual",
+                &both,
+                [CORPUS, MANUAL].concat(),
+                "2: lost, only its other targets have it\ta.py\truff\tlint\t//a:lib\n",
+                false,
+            ),
+            (
+                "a lost manual owner of a check that others have",
+                &[CORPUS, MANUAL].concat(),
+                CORPUS.to_owned(),
+                "2: lost, only its other targets have it\ta.py\truff\tlint\t//a:lib\n",
+                false,
+            ),
+            (
+                "a lost owner while a manual one becomes usual",
+                &[&both, "manual\ta.py\truff\tlint\t//a:m\n"].concat(),
+                [CORPUS, "checked\ta.py\truff\tlint\t//a:m\n"].concat(),
+                "2: lost, only its other targets have it\ta.py\truff\tlint\t//a:lib\n",
+                false,
+            ),
+            (
+                "one more owner",
+                LINT,
+                both.clone(),
+                "2: owner\ta.py\truff\tlint\t//a:lib -> //a:corpus //a:lib\n",
+                true,
+            ),
+            (
+                "one of two owners is replaced",
+                &both,
+                both.replace("//a:lib", "//a:new"),
+                "2: owner\ta.py\truff\tlint\t//a:corpus //a:lib -> //a:corpus //a:new\n",
                 true,
             ),
             (
@@ -322,7 +413,7 @@ mod tests {
             ),
         ];
         for (name, before, after, printed, passes) in cases {
-            let (said, shown) = compared(&[before, &after]);
+            let (said, shown) = compared_pairs(&[before, &after]);
             assert_eq!(shown, printed, "{name}");
             assert_eq!(said.is_ok(), passes, "{name}: {said:?}");
         }
@@ -334,7 +425,7 @@ mod tests {
         const NOTE: &str = "skipped\t//a:windows\tclang_tidy on w.cc: skipped, no build\n";
         let gap = |line: &str| [LINT, line].concat();
         let skipped = gap("skipped\t//a:windows\n");
-        let unbuilt = gap("unbuilt\t//a:windows\n");
+        let unbuilt = gap("unbuilt\t//a:windows\tunknown cause\n");
         let noted = gap(NOTE);
         let full = gap(WINDOWS);
         let other_file = gap(&WINDOWS.replace("w.cc", "x.cc"));
@@ -381,7 +472,7 @@ mod tests {
             ),
         ];
         for (name, lists, uncovered) in cases {
-            let (said, shown) = compared(&lists);
+            let (said, shown) = compared_pairs(&lists);
             assert_eq!(shown.lines().count(), uncovered, "{name}: {shown}");
             assert_eq!(said.is_ok(), uncovered == 0, "{name}: {said:?}");
         }
@@ -391,12 +482,68 @@ mod tests {
     fn a_check_that_only_the_other_platform_lost_fails() {
         const WINDOWS: &str = "checked\tw.cc\tclang_tidy\tlint\t//a:windows\n";
         let skipped = [LINT, "skipped\t//a:windows\n"].concat();
-        let (said, shown) = compared(&[&skipped, &skipped, &[LINT, WINDOWS].concat(), LINT]);
+        let (said, shown) = compared_pairs(&[&skipped, &skipped, &[LINT, WINDOWS].concat(), LINT]);
         assert!(said.is_err(), "{said:?}");
         assert_eq!(
             shown,
             "2: skipped\t//a:windows\n4: lost\tw.cc\tclang_tidy\tlint\t//a:windows\n"
         );
+    }
+
+    #[test]
+    fn a_target_that_never_built_fails_only_for_a_new_cause() {
+        let list = |unbuilt: &str| [LINT, "unbuilt\t//a:bad\t", unbuilt, "\n"].concat();
+        let known = list("Validate //a:lib");
+        let action = list("Compile //a:lib");
+        let target = list("Validate //a:other");
+        let two = list("Validate //a:lib\tValidate //a:other");
+        let unknown = list("unknown cause");
+        let cases: [(&str, [&str; 2], usize, bool); 7] = [
+            ("the same cause", [&known, &known], 1, true),
+            ("another action", [&known, &action], 2, false),
+            ("an action of another target", [&known, &target], 2, false),
+            ("one more cause", [&known, &two], 2, false),
+            ("an unknown cause", [&unknown, &unknown], 2, false),
+            ("it built before", [LINT, &known], 1, false),
+            ("it builds now", [&known, LINT], 1, false),
+        ];
+        for (name, lists, printed, passes) in cases {
+            let (said, shown) = compared_pairs(&lists);
+            assert_eq!(shown.lines().count(), printed, "{name}: {shown}");
+            assert_eq!(said.is_ok(), passes, "{name}: {said:?}");
+        }
+        let (_, shown) = compared_pairs(&[&known, &known]);
+        assert_eq!(shown, "2: still unbuilt\t//a:bad\tValidate //a:lib\n");
+    }
+
+    #[test]
+    fn only_lists_of_the_same_directories_are_compared() {
+        const LINUX: &str = "linux\tx86_64\ta\tb";
+        const ARM: &str = "linux\taarch64\ta\tb";
+        const WINDOWS: &str = "windows\tx86_64\ta\tb";
+        const FEWER: &str = "linux\tx86_64\ta";
+        const ALL: &str = "linux\tx86_64";
+        let cases: [(&str, &[&str], bool); 9] = [
+            ("the same", &[LINUX, LINUX], true),
+            ("another order", &[LINUX, "linux\tx86_64\tb\ta"], true),
+            ("two platforms", &[LINUX, LINUX, WINDOWS, WINDOWS], true),
+            ("fewer directories before", &[FEWER, LINUX], false),
+            ("the whole repo after", &[LINUX, ALL], false),
+            ("another system", &[LINUX, WINDOWS], false),
+            ("another processor", &[LINUX, ARM], false),
+            ("one platform twice", &[LINUX, LINUX, LINUX, LINUX], false),
+            ("pairs that differ", &[FEWER, FEWER, WINDOWS, WINDOWS], false),
+        ];
+        for (name, scopes, passes) in cases {
+            let lists: Vec<String> = scopes
+                .iter()
+                .map(|scope| ["scope\t", scope, "\n", LINT].concat())
+                .collect();
+            let (said, _) = compared(&lists.iter().map(String::as_str).collect::<Vec<_>>());
+            assert_eq!(said.is_ok(), passes, "{name}: {said:?}");
+        }
+        let (said, _) = compared(&[LINT, LINT]);
+        assert!(said.is_err(), "{said:?}");
     }
 
     #[test]
@@ -407,8 +554,9 @@ mod tests {
             &[LINT, LINT, LINT],
             &[LINT, "unchecked\ta.py\n"],
             &[LINT, "checked\ta.py\truff\tlint\n"],
+            &[LINT, "checked\ta.py\truff\tlint\t//a:lib\nunbuilt\t//a:bad\n"],
         ] {
-            let (said, shown) = compared(lists);
+            let (said, shown) = compared_pairs(lists);
             assert!(said.is_err(), "{lists:?}: {said:?}");
             assert_eq!(shown, "", "{lists:?}");
         }

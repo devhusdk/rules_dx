@@ -137,12 +137,13 @@ dx.tools(
 - `.mll` and `.mly` files are not formatted.
 - zanuda reads the typed trees (`.cmt` and `.cmti`) of every target that
   compiles a source. A target compiled with `-no-bin-annot` fails the lint.
-- `dx typecheck` replays the compile of each source
-  with `-stop-after typing` and writes only to a scratch directory.
+- `dx typecheck` replays the compile of each source with
+  `-stop-after typing` and writes only to a scratch directory.
 
 ## Quality config
 
-Every OCaml source compiles with the rules_dx warning set, and every warning is an error.
+Every OCaml source compiles with the rules_dx warning set, and every warning
+is an error.
 
 | Compiler warnings | `zanuda` |
 | --- | --- |

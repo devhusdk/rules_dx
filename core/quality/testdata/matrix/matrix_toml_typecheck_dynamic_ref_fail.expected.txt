@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_toml_typecheck_dynamic_ref_fail
+capability TYPECHECK
+stages 1
+stage taplo classes=toml sources=matrix/toml_dynamic_ref.toml
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR taplo schema-ref matrix/toml_dynamic_ref.toml - - fixable=false "not validated: the schema core/quality/testdata/taplo_cfg/dynamic_ref.schema.json has the $dynamicRef ./inner_ref.schema.json#/definitions/count, which is not followed; put the definition in core/quality/testdata/taplo_cfg/dynamic_ref.schema.json and point to it with a $ref that starts with #/"
+terminal 1
+terminal ERROR taplo schema-ref matrix/toml_dynamic_ref.toml - - fixable=false "not validated: the schema core/quality/testdata/taplo_cfg/dynamic_ref.schema.json has the $dynamicRef ./inner_ref.schema.json#/definitions/count, which is not followed; put the definition in core/quality/testdata/taplo_cfg/dynamic_ref.schema.json and point to it with a $ref that starts with #/"
+replacements 0

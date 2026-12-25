@@ -4609,6 +4609,7 @@ dependencies = [
  "saphyr-parser",
  "serde_json",
  "toml_edit",
+ "toml_parser",
 ]
 
 [[package]]

@@ -282,18 +282,24 @@ def _toml_schemas_impl(env, target):
     for run in runs:
         asserts.true(env, "schema.json" in [f.basename for f in run.inputs.to_list()], "the typecheck action reads the schema")
 
-_toml_schemas_test = target_test(
-    _toml_schemas_impl,
-    config_settings = {
-        str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:typecheck_toml_policy")),
-    },
-    extra_target_under_test_aspects = [real_typecheck_aspect],
-)
+def _toml_schemas_test(policy):
+    return target_test(
+        _toml_schemas_impl,
+        config_settings = {
+            str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:" + policy)),
+        },
+        extra_target_under_test_aspects = [real_typecheck_aspect],
+    )
+
+_toml_typecheck_on_test = _toml_schemas_test("typecheck_toml_policy")
+
+_toml_typecheck_off_test = _toml_schemas_test("format_off_policy")
 
 def toml_library_analysis_tests(name, size):
-    """Tests that a toml_library hands its schemas to the check and never as sources."""
-    _toml_schemas_test(
-        name = name,
-        size = size,
-        target_under_test = "//core/quality/testdata:toml_schema_subject",
-    )
+    """Tests that a toml_library is checked with its schemas, which are never sources, also when the policy selects no TOML type checker."""
+    for (suffix, test) in [("", _toml_typecheck_on_test), ("_typecheck_off", _toml_typecheck_off_test)]:
+        test(
+            name = name + suffix,
+            size = size,
+            target_under_test = "//core/quality/testdata:toml_schema_subject",
+        )

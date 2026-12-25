@@ -55,6 +55,7 @@ fn taplo_checks_the_files_whose_schema_is_staged_and_reports_the_others() {
         ("a/typed.toml", "#:schema ../b/s.json\na = 1\n"),
     ];
     let refused = [
+        ("a/late.toml", "a = 1\n#:schema ../b/s.json\n"),
         ("a/missing.toml", "#:schema ./gone.json\na = 1\n"),
         (
             "a/remote.toml",
@@ -94,9 +95,10 @@ fn taplo_checks_the_files_whose_schema_is_staged_and_reports_the_others() {
         .map(|each| (each.path, each.rule_id))
         .collect();
     let reported = [
+        ("a/late.toml", "schema-unread"),
         ("a/missing.toml", "schema-missing"),
         ("a/remote.toml", "schema-remote"),
-        ("a/split.toml", "schema-external-ref"),
+        ("a/split.toml", "schema-ref"),
     ]
     .map(|(path, rule)| (path.to_owned(), rule.to_owned()));
     assert_eq!(found, reported);
@@ -106,6 +108,35 @@ fn taplo_checks_the_files_whose_schema_is_staged_and_reports_the_others() {
     assert_eq!(unchecked, Vec::<&Step>::new());
     let all = parsed(&unrun, &stable(Vec::new())).unwrap();
     assert_eq!(all.initial_diagnostics.len(), refused.len());
+}
+
+#[test]
+fn taplo_reads_a_file_name_as_a_name_and_no_config() {
+    let made = batched_request(&TAPLO, "typecheck", &[("a/[id]*?.toml", "a = 1\n")]);
+    let configured = |text: &str| {
+        let config = made.1.join("config.toml");
+        fs::write(&config, text).unwrap();
+        with_tool_files(&made.2, "taplo", &[(".taplo.toml", &config)]);
+        edited(&made.2, |doc| {
+            doc["tools"]["taplo"]["config"] = json!(".taplo.toml");
+        });
+    };
+    configured("[schema]\nurl = \"http://example.com/s.json\"\n");
+    let output = made.1.join("plan.json");
+    let refused = plan(&made.2, output.to_str().unwrap()).unwrap_err();
+    assert!(refused.contains("`schema`"), "{refused}");
+
+    configured("exclude = [\"**/*.toml\"]\n");
+    let (_, planned) = planned_from(&made.1, &made.2);
+    let argv = check_argv(&planned);
+    assert_eq!(
+        argv.last(),
+        Some(&scratch_path(SCRATCH, "a/[[]id[]][*][?].toml"))
+    );
+    assert!(
+        !argv.iter().any(|arg| arg.contains(".taplo.toml")),
+        "{argv:?}"
+    );
 }
 
 fn chart_scan(file: &'static str, target: &str) -> QualityResult {

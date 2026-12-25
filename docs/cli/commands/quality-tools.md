@@ -311,13 +311,7 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 
 ### TOML schemas with taplo
 
-`taplo` can check a TOML file against the JSON Schema its `#:schema` line names. Turn it on in `MODULE.bazel`:
-
-```starlark
-dx.tools(language = "toml", typecheck = ["taplo"])
-```
-
-The schema is a file of your repo, named by its path relative to the TOML file:
+`taplo` can check a TOML file against the JSON Schema its `#:schema` line names. The schema is a file of your repo, named by its path relative to the TOML file. Put the line above the first key or table:
 
 ```toml
 #:schema ./schemas/service.schema.json
@@ -335,13 +329,22 @@ toml_library(
 )
 ```
 
-Then run `dx typecheck`. These problems fail it, and the file is not validated:
+Then run `dx typecheck`. To also check TOML files outside a `toml_library` with `schemas`, turn the check on in `MODULE.bazel`:
+
+```starlark
+dx.tools(language = "toml", typecheck = ["taplo"])
+```
+
+These problems fail it, and the file is not validated:
 
 | Rule | Fix |
 | --- | --- |
 | `taplo/schema-remote` | dx downloads no schema. Check in a copy and name it by its relative path. |
 | `taplo/schema-missing` | Add the file to `schemas`, or correct the path. |
-| `taplo/schema-external-ref` | The schema has a `$ref` to another file. Put the definition in the same file and use `#/...`. |
+| `taplo/schema-ref` | The schema has a `$ref` to another file, a `$dynamicRef` or a `$recursiveRef`. Put the definition in the same file and use a `$ref` to `#/...`. |
+| `taplo/schema-unread` | `taplo` ignores the line. Name one schema, in one `#:schema ./...` line above the first key or table. |
+
+Your taplo config may not set `schema`. Its `include` and `exclude` do not apply to `dx typecheck`.
 
 ### Dockerfiles
 

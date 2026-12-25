@@ -703,6 +703,13 @@ def real_config_targets(ctx, tools, what):
     flags = [getattr(ctx.attr, "_" + tool + "_config") for tool in tools if takes_config(tool)]
     return bound_config_targets(ctx.rule.attr, policy_config_targets(ctx.attr._policy[QualityPolicyInfo], flags), what)
 
+def _family_selections(rule_attr, policy, capability):
+    """Returns the policy's tools by family; a target that sets `schemas` always gets a TOML type checker."""
+    selections = policy.selections[capability]
+    if capability != "typecheck" or not getattr(rule_attr, "schemas", []) or selections.get("toml"):
+        return selections
+    return selections | {"toml": ["taplo"]}
+
 def _real_classify_impl(target, ctx):
     if target.label.repo_name != "" or QualitySourcesInfo not in target:
         return [_UNCLASSIFIED]
@@ -722,7 +729,7 @@ def _real_classify_impl(target, ctx):
         if policy.tool_errors[capability] != "":
             failures[capability] = policy.tool_errors[capability]
             continue
-        resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, policy.selections[capability], REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
+        resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, _family_selections(ctx.rule.attr, policy, capability), REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
     return [RealClassInfo(direct_files = direct_files, path_to_file = path_to_file, resolved = resolved, failures = failures)]
 
 def _bundle_admits(ctx):

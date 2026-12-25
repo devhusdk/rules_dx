@@ -1,0 +1,11 @@
+producer //core/quality/testdata:matrix_toml_typecheck_glob_name_fail
+capability TYPECHECK
+stages 1
+stage taplo classes=toml sources=matrix/[id].toml
+completed_rounds 1
+convergence STABLE
+initial 1
+initial ERROR taplo - matrix/[id].toml 60 60 fixable=false "\"x\" is not of type \"integer\""
+terminal 1
+terminal ERROR taplo - matrix/[id].toml 60 60 fixable=false "\"x\" is not of type \"integer\""
+replacements 0

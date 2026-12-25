@@ -1,28 +1,79 @@
 use quality_manifest::problem::Problem;
 use serde_json::Value;
+use toml_parser::Source;
+use toml_parser::lexer::TokenKind;
 
-pub const RULE_EXTERNAL_REF: &str = "schema-external-ref";
 pub const RULE_MISSING: &str = "schema-missing";
+pub const RULE_REF: &str = "schema-ref";
 pub const RULE_REMOTE: &str = "schema-remote";
+pub const RULE_UNREAD: &str = "schema-unread";
 
-fn declared_schema(text: &str) -> Option<String> {
+const UNCHECKED_REFS: &[&str] = &["$dynamicRef", "$recursiveRef"];
+
+fn unread(line: &str) -> Problem {
+    Problem::on_file(
+        RULE_UNREAD,
+        format!(
+            "not validated: `{line}` is not read; name one schema, in a line `#:schema ./path/to/schema.json` above the first key or table"
+        ),
+    )
+}
+
+fn schema_directive(comment: &str) -> Option<&str> {
+    let mut words = comment.strip_prefix("#:")?.split_whitespace();
+    (words.next() == Some("schema")).then(|| words.next().unwrap_or_default())
+}
+
+fn declared_schema(text: &str) -> Result<Option<String>, Problem> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let header = text
-        .lines()
-        .map(str::trim)
-        .take_while(|line| line.is_empty() || line.starts_with('#'))
-        .filter_map(|line| line.strip_prefix("#:"))
-        .find_map(|directive| {
-            let mut words = directive.split_whitespace();
-            (words.next() == Some("schema"))
-                .then(|| words.next())
-                .flatten()
-        });
-    if let Some(declared) = header {
-        return Some(declared.to_owned());
+    let mut in_header = true;
+    let mut declared = None;
+    for token in Source::new(text).lex() {
+        match token.kind() {
+            TokenKind::Whitespace | TokenKind::Newline => {}
+            TokenKind::Comment => {
+                let span = token.span();
+                let comment = text.get(span.start()..span.end()).unwrap_or_default();
+                match schema_directive(comment) {
+                    None => {}
+                    Some(path) if in_header && declared.is_none() && !path.is_empty() => {
+                        declared = Some(path.to_owned());
+                    }
+                    Some(_) => return Err(unread(comment.trim_end())),
+                }
+            }
+            _ => in_header = false,
+        }
     }
-    let doc = toml_edit::Document::parse(text).ok()?;
-    Some(doc.get("$schema")?.as_str()?.to_owned())
+    if declared.is_some() {
+        return Ok(declared);
+    }
+    let Ok(doc) = toml_edit::Document::parse(text) else {
+        return Ok(None);
+    };
+    match doc.get("$schema").and_then(toml_edit::Item::as_str) {
+        Some(path) if !path.starts_with(['.', '/']) && !path.contains("://") => {
+            Err(unread(&format!("\"$schema\" = \"{path}\"")))
+        }
+        found => Ok(found.map(str::to_owned)),
+    }
+}
+
+#[inline]
+pub fn check_config(text: &str) -> Result<(), String> {
+    let doc = toml_edit::Document::parse(text)
+        .map_err(|err| format!("the taplo config is not valid TOML: {err}"))?;
+    let in_rule = doc
+        .get("rule")
+        .and_then(|rules| rules.clone().into_array_of_tables().ok())
+        .is_some_and(|rules| rules.iter().any(|rule| rule.contains_key("schema")));
+    if in_rule || doc.contains_key("schema") {
+        return Err(
+            "the taplo config may not set `schema`: name the schema in each TOML file with a line `#:schema ./path/to/schema.json` at the top"
+                .to_owned(),
+        );
+    }
+    Ok(())
 }
 
 fn beside(file: &str, declared: &str) -> Option<String> {
@@ -43,14 +94,18 @@ fn beside(file: &str, declared: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-fn external_ref(schema: &Value) -> Option<&str> {
+fn unchecked_ref(schema: &Value) -> Option<(&str, &str)> {
     match *schema {
         Value::Object(ref fields) => fields
-            .get("$ref")
-            .and_then(Value::as_str)
-            .filter(|reference| !reference.is_empty() && !reference.starts_with('#'))
-            .or_else(|| fields.values().find_map(external_ref)),
-        Value::Array(ref items) => items.iter().find_map(external_ref),
+            .iter()
+            .find_map(|(key, value)| {
+                let target = value.as_str()?;
+                let unchecked = UNCHECKED_REFS.contains(&key.as_str())
+                    || (key == "$ref" && !target.is_empty() && !target.starts_with('#'));
+                unchecked.then_some((key.as_str(), target))
+            })
+            .or_else(|| fields.values().find_map(unchecked_ref)),
+        Value::Array(ref items) => items.iter().find_map(unchecked_ref),
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => None,
     }
 }
@@ -61,7 +116,10 @@ pub fn check_schema<'text>(
     text: &[u8],
     staged: impl Fn(&str) -> Option<&'text [u8]>,
 ) -> Option<Problem> {
-    let declared = declared_schema(core::str::from_utf8(text).ok()?)?;
+    let declared = match declared_schema(core::str::from_utf8(text).ok()?) {
+        Ok(found) => found?,
+        Err(problem) => return Some(problem),
+    };
     let Some(path) = beside(file, &declared) else {
         return Some(Problem::on_file(
             RULE_REMOTE,
@@ -79,11 +137,11 @@ pub fn check_schema<'text>(
         ));
     };
     let schema = serde_json::from_slice(schema).ok()?;
-    external_ref(&schema).map(|reference| {
+    unchecked_ref(&schema).map(|(key, target)| {
         Problem::on_file(
-            RULE_EXTERNAL_REF,
+            RULE_REF,
             format!(
-                "not validated: the schema {path} has the $ref {reference} to another file; put the definition in {path} and point the $ref to it with #/"
+                "not validated: the schema {path} has the {key} {target}, which is not followed; put the definition in {path} and point to it with a $ref that starts with #/"
             ),
         )
     })
@@ -106,6 +164,14 @@ mod tests {
                 "shared/split.json",
                 r#"{"items": [{"$ref": "../a/own.json#/x"}]}"#,
             ),
+            (
+                "shared/dynamic.json",
+                r#"{"items": {"$dynamicRef": "../a/own.json#x"}}"#,
+            ),
+            (
+                "shared/node.json",
+                r##"{"items": {"$dynamicRef": "#node"}}"##,
+            ),
             ("shared/broken.json", "{"),
         ];
         for (name, text, want) in [
@@ -120,8 +186,33 @@ mod tests {
             ("schema key", "\"$schema\" = \"./own.json\"\n", None),
             (
                 "directive below the header",
-                "a = 1\n#:schema https://e.test/t.json\n",
+                "a = 1\n#:schema ./own.json\n",
+                Some((RULE_UNREAD, "#:schema ./own.json")),
+            ),
+            (
+                "directive after a value",
+                "a = 1 #:schema ./own.json\n",
+                Some((RULE_UNREAD, "#:schema ./own.json")),
+            ),
+            (
+                "second directive",
+                "#:schema ./own.json\n#:schema ./named.json\n",
+                Some((RULE_UNREAD, "#:schema ./named.json")),
+            ),
+            (
+                "directive without a path",
+                "#:schema\na = 1\n",
+                Some((RULE_UNREAD, "#:schema")),
+            ),
+            (
+                "directive in a string",
+                "a = \"\"\"\n#:schema ./own.json\n\"\"\"\n",
                 None,
+            ),
+            (
+                "schema key without ./",
+                "\"$schema\" = \"own.json\"\n",
+                Some((RULE_UNREAD, "own.json")),
             ),
             (
                 "schema that is not JSON",
@@ -156,7 +247,17 @@ mod tests {
             (
                 "ref to another file",
                 "#:schema ../shared/split.json\n",
-                Some((RULE_EXTERNAL_REF, "../a/own.json#/x")),
+                Some((RULE_REF, "$ref ../a/own.json#/x")),
+            ),
+            (
+                "dynamic ref to another file",
+                "#:schema ../shared/dynamic.json\n",
+                Some((RULE_REF, "$dynamicRef ../a/own.json#x")),
+            ),
+            (
+                "dynamic ref within the file",
+                "#:schema ../shared/node.json\n",
+                Some((RULE_REF, "$dynamicRef #node")),
             ),
         ] {
             let found = check_schema("a/f.toml", text.as_bytes(), |path| {
@@ -173,6 +274,27 @@ mod tests {
             if let Some((problem, (_, named))) = found.zip(want) {
                 assert!(problem.message.contains(named), "{name}: {problem:?}");
             }
+        }
+    }
+    #[test]
+    fn a_config_may_not_choose_or_turn_off_schemas() {
+        for (text, refused) in [
+            (
+                "exclude = [\"a.toml\"]\n[formatting]\nreorder_keys = true\n",
+                false,
+            ),
+            ("[[rule]]\nformatting = {}\n", false),
+            ("[schema]\nenabled = false\n", true),
+            ("[schema]\nurl = \"http://e.test/s.json\"\n", true),
+            ("schema.path = \"s.json\"\n", true),
+            (
+                "[[rule]]\ninclude = [\"a.toml\"]\n[rule.schema]\nenabled = false\n",
+                true,
+            ),
+            ("rule = [{ schema = { enabled = false } }]\n", true),
+            ("[schema\n", true),
+        ] {
+            assert_eq!(check_config(text).is_err(), refused, "{text}");
         }
     }
 }

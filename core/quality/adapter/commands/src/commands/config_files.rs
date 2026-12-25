@@ -123,16 +123,10 @@ pub fn taplo_lint(
 }
 
 #[must_use]
-pub fn taplo_typecheck(binary: &Path, files: &[&Path], config: Option<&Path>) -> Invocation {
-    optional_flag(
-        binary,
-        TAPLO_LINT_BASE,
-        TAPLO_CONFIG_FLAG,
-        config,
-        &[],
-        files,
-        "",
-    )
+pub fn taplo_typecheck(binary: &Path, files: &[&Path]) -> Invocation {
+    let mut head = vec![binary.as_os_str().to_owned()];
+    head.extend(TAPLO_LINT_BASE.iter().map(OsString::from));
+    assemble(binary, head, files, "")
 }
 
 pub fn taplo_format(

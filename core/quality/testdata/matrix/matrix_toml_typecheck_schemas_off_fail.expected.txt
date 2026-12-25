@@ -1,0 +1,1 @@
+pipeline failed: tool execution failed for taplo: the taplo config may not set `schema`: name the schema in each TOML file with a line `#:schema ./path/to/schema.json` at the top (config core/quality/testdata/taplo_cfg/schemas_off.toml)

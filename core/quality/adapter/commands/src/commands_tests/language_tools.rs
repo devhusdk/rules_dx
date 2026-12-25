@@ -89,10 +89,7 @@ fn cases() -> Vec<(&'static str, Invocation)> {
             "taplo lint configured",
             taplo_lint(bin, &[file], taplo_toml, Path::new("/s")),
         ),
-        (
-            "taplo typecheck configured",
-            taplo_typecheck(bin, &[file], taplo_toml),
-        ),
+        ("taplo typecheck", taplo_typecheck(bin, &[file])),
         ("taplo format check", taplo_format(bin, &[file], None, true)),
         ("taplo format fix", taplo_format(bin, &[file], None, false)),
         (
@@ -490,16 +487,8 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
             "",
         ),
         (
-            "taplo typecheck configured",
-            vec![
-                BIN,
-                "lint",
-                "--colors=never",
-                "--no-auto-config",
-                "-c",
-                "/s/t.toml",
-                FILE,
-            ],
+            "taplo typecheck",
+            vec![BIN, "lint", "--colors=never", "--no-auto-config", FILE],
             "",
         ),
         (

@@ -423,17 +423,37 @@ fn sqlfluff(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Expl
     Ok(explicit)
 }
 
+fn literal_glob(name: &str) -> String {
+    let mut pattern = String::with_capacity(name.len());
+    for each in name.chars() {
+        if matches!(each, '?' | '*' | '[' | ']') {
+            pattern.extend(['[', each, ']']);
+        } else {
+            pattern.push(each);
+        }
+    }
+    pattern
+}
+
 fn taplo(
     input: &CheckInput<'_>,
     files: &[String],
     sources: &[FileInput],
 ) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "taplo";
+    if input.config.is_some() {
+        let config = input
+            .tool
+            .bound_config()
+            .ok_or_else(|| execution(TOOL, "no file stages the config".to_owned()))?;
+        toml_schema_preflight::check_config(&text(TOOL, "config", config)?)
+            .map_err(|err| execution(TOOL, err))?;
+    }
     let mut checked = Vec::with_capacity(files.len());
     for name in files {
-        let text = source(TOOL, name, sources)?;
+        let content = source(TOOL, name, sources)?;
         let staged = |path: &str| source(TOOL, path, sources).ok();
-        if toml_schema_preflight::check_schema(name, text, staged).is_none() {
+        if toml_schema_preflight::check_schema(name, content, staged).is_none() {
             checked.push(name.clone());
         }
     }
@@ -442,16 +462,12 @@ fn taplo(
     }
     let staged: Vec<PathBuf> = checked
         .iter()
-        .map(|name| staged_path(input.scratch_root, name))
+        .map(|name| staged_path(input.scratch_root, &literal_glob(name)))
         .collect();
     let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
     Ok(Explicit {
         checked: vec![Some(checked)],
-        invocations: vec![commands::taplo_typecheck(
-            &input.tool.binary,
-            &refs,
-            input.config,
-        )],
+        invocations: vec![commands::taplo_typecheck(&input.tool.binary, &refs)],
         ..Explicit::default()
     })
 }

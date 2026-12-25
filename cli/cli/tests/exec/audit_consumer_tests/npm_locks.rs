@@ -95,7 +95,7 @@ fn consumer_npm_license_reports_unknown_until_inventoried() {
     harness.write_source(
         "license.toml",
         "[policy.distributed]\nallow = [\"MIT\", \"Apache-2.0\"]\nreview = []\ndeny = []\n\n\
-         [[inventory]]\npackage = \"react\"\nset = \"npm\"\nlicense = \"MIT\"\n\
+         [[inventory]]\npackage = \"react\"\nfamily = \"npm\"\nlicense = \"MIT\"\n\
          versions = \"18.2.0\"\ntext_present = true\n",
     );
     let (code_12, out_13, err_11) =

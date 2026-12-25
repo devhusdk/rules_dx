@@ -13,10 +13,12 @@ ORDER = ["deterministic_image_fields", "deterministic_objectid", "zeroed_image_a
          "uncached_clock_boxes", "dead_nbits_stores", "deterministic_codegen_order", "nonnull_for_analyzer"]
 
 def run(cmd, **kw):
-    r = subprocess.run([str(c) for c in cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", **kw)
+    if "input" in kw: kw["input"] = kw["input"].encode()
+    r = subprocess.run([str(c) for c in cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kw)
+    out = r.stdout.decode(errors="replace").replace("\r\n", "\n")
     if r.returncode:
-        print("FAILED", " ".join(map(str, cmd))[:3000]); print(r.stdout[-12000:]); sys.exit(1)
-    return r.stdout
+        print("FAILED", " ".join(map(str, cmd))[:3000]); print(out[-12000:]); sys.exit(1)
+    return out
 
 def extract(name, archive, strip):
     out = WORK/"dep"/name
@@ -51,7 +53,7 @@ dropped = VARIANT.removeprefix("no-") if VARIANT.startswith("no-") else None
 assert dropped is None or dropped in ORDER, dropped
 for name in ORDER:
     if name == dropped: continue
-    data = (HERE/"patches"/f"{name}.patch").read_text()
+    data = (HERE/"patches"/f"{name}.patch").read_bytes().decode()
     if VARIANT == "fix" and name == "deterministic_codegen_order":
         parts = re.split(r"(?m)^(?=--- a/)", data)
         kept = [p for p in parts if not p.startswith("--- a/src/llvm-alloc-")]

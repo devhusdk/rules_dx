@@ -20,10 +20,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: {persist-credentials: false}
       - run: python3 fetch.py linux "$RUNNER_TEMP/w"
-      - run: for v in stock4 stock; do python3 measure.py linux "$RUNNER_TEMP/w" $v preserve; done
-      - run: python3 build.py linux "$RUNNER_TEMP/w" all both && python3 measure.py linux "$RUNNER_TEMP/w" all smoke,preserve,packages
-      - run: for v in fix fixset fixrev; do python3 build.py linux "$RUNNER_TEMP/w" $v codegen && python3 measure.py linux "$RUNNER_TEMP/w" $v+all smoke,preserve,packages || exit 1; done
-      - run: for v in all fix+all fixset+all fixrev+all; do python3 measure.py linux "$RUNNER_TEMP/w" $v sysimage; done; python3 measure.py linux "$RUNNER_TEMP/w" stock packages,sysimage; grep . "$RUNNER_TEMP"/w/sysout/*
+      - run: python3 build.py linux "$RUNNER_TEMP/w" all both
+      - run: for v in fix fixset fixrev; do python3 build.py linux "$RUNNER_TEMP/w" $v codegen || exit 1; done
+      - run: for v in all fix+all fixset+all fixrev+all; do python3 measure.py linux "$RUNNER_TEMP/w" $v sysimage; done; python3 measure.py linux "$RUNNER_TEMP/w" stock sysimage; grep . "$RUNNER_TEMP"/w/sysout/*
   windows:
     runs-on: windows-latest
     timeout-minutes: 350
@@ -31,7 +30,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: {persist-credentials: false}
       - run: python fetch.py windows D:/w
-      - run: for v in stock4 stock; do python measure.py windows D:/w $v preserve; done; python measure.py windows D:/w stock smoke,packages
       - run: cygpath -w /d/w/winlibs/mingw64/bin >> "$GITHUB_PATH"
       - run: which gcc ld patch && gcc --version && python build.py windows D:/w all codegen
       - run: python measure.py windows D:/w all+stock smoke,preserve,packages

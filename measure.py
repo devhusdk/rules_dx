@@ -8,6 +8,7 @@ TREE = WORK/("julia-1.13.4" if VARIANT == "stock4" else "julia")
 FILE = {"windows": "bin/{}.dll", "macos": "lib/julia/{}.1.13.5.dylib", "linux": "lib/julia/{}.so.1.13.5"}[OS]
 EXE = TREE/"bin"/("julia.exe" if OS == "windows" else "julia")
 CPU = "generic" if OS == "macos" else "generic;sandybridge,-xsaveopt,clone_all;haswell,-rdrnd,base(1)"
+SYSIMAGE = TREE/"lib/julia"/{"windows": "sys.dll", "macos": "sys.dylib", "linux": "sys.so"}[OS]
 KEEP = WORK/"official"
 if VARIANT != "stock4":
     codegen, _, internal = VARIANT.partition("+")
@@ -58,7 +59,7 @@ for mode in MODES:
         root = WORK/"sys"; built = []
         for i in range(2):
             shutil.rmtree(root, ignore_errors=True); root.mkdir(); t = time.time()
-            julia("-Cgeneric", f"--output-o={root/'sys.o'}", HERE/"sysimage.jl")
+            julia(f"--sysimage={SYSIMAGE}", "-Cgeneric", f"--output-o={root/'sys.o'}", HERE/"sysimage.jl")
             built.append({p.name: p.read_bytes() for p in root.iterdir()}); print(f"sysimage {i} took {time.time() - t:.0f}s", flush=True)
             keep = WORK/"sysout"; keep.mkdir(exist_ok=True)
             for p in root.iterdir(): (keep/f"{VARIANT}-{i}.sha").write_text(hashlib.sha256(p.read_bytes()).hexdigest())

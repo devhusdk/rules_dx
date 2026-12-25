@@ -1,4 +1,4 @@
-use dx_adopt::dependency_sets::{DependencySet, MODULE_BAZEL, discover};
+use dx_adopt::dependency_sets::{DependencySet, MODULE_BAZEL, cabal_packages, discover};
 use std::collections::BTreeSet;
 use std::env;
 use std::fs;
@@ -27,13 +27,23 @@ fn set_files(module: &str) -> Result<String, String> {
     let registry = discover(module, &absent)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| format!("{MODULE_BAZEL} has no dependency set"))?;
-    let names: BTreeSet<&str> = registry
+    let packages = registry
+        .sets
+        .iter()
+        .filter_map(cabal_packages)
+        .map(|files| format!("/{files}"));
+    let names: BTreeSet<String> = registry
         .sets
         .iter()
         .flat_map(names_of)
         .filter(|name| *name != MODULE_BAZEL)
+        .map(str::to_owned)
+        .chain(packages)
         .collect();
-    Ok(names.into_iter().flat_map(|name| [name, "\n"]).collect())
+    Ok(names
+        .iter()
+        .flat_map(|name| [name.as_str(), "\n"])
+        .collect())
 }
 
 fn run(args: &[PathBuf]) -> Result<(), String> {
@@ -72,6 +82,19 @@ hex.lock(name = "deps", lock = "//app:own.lock.json")
             files,
             "hex.lock.json\nmix.exs\nmix.lock\nown.lock.json\nrebar.config\nrebar.lock\n"
         );
+    }
+
+    #[test]
+    fn a_cabal_set_brings_the_cabal_files_of_its_own_directory() {
+        let files = set_files(
+            r#"cabal = use_extension("//haskell:extensions.bzl", "cabal")
+cabal.lock(name = "root", lock = "//:cabal.lock.json")
+cabal.lock(name = "tool", lock = "//app/tool:cabal.lock.json")
+"#,
+        )
+        .expect("two sets");
+        let packages: Vec<&str> = files.lines().filter(|name| name.starts_with('/')).collect();
+        assert_eq!(packages, ["/*.cabal", "/app/tool/*.cabal"]);
     }
 
     #[test]

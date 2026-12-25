@@ -9,7 +9,7 @@ load("@rules_apple//apple/testing/default_runner:ios_xctestrun_runner.bzl", "ios
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//apple/private/bundle:defs.bzl", "NO_PATH", "XCODE_CHECK_ATTRS", "app_objc_library", "cell_providers", "check_cell", "display", "flat_resources", "framework_binaries", "info_plist", "label_text", "library_archives", "platform_names", "resolved_xcode")
-load("//apple/private/bundle:validate.bzl", "min_os_version")
+load("//apple/private/bundle:validate.bzl", "min_os_version", "require_min_os_version")
 load("//apple/private/xcode:version.bzl", "xcode_transition")
 load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:platform.bzl", "PLATFORMS_ATTRS")
@@ -328,7 +328,7 @@ def apple_ios_app(
         testonly = None,
         visibility = None):
     """Builds one upstream iOS application bundle."""
-    ios_version = min_os_version("ios", min_os)
+    ios_version = require_min_os_version("apple_ios_app", name, "ios", min_os)
     srcs = srcs or []
     deps = deps or []
     tags = tags or []
@@ -771,7 +771,7 @@ def apple_ios_xcframework(
         testonly = None,
         visibility = None):
     """Builds and checks one XCFramework over a Rust static library and public headers."""
-    ios_version = min_os_version("ios", min_os)
+    ios_version = require_min_os_version("apple_ios_xcframework", name, "ios", min_os)
     deps = deps or []
     tags = tags or []
     module = bundle_name or name

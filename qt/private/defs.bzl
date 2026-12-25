@@ -6,7 +6,6 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION", "CcCoverageProbeInfo")
 load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initializer")
-load("//core:entry.bzl", "dx_rejection")
 load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:platform_key.bzl", "on_os", "on_windows")
 load(
@@ -29,8 +28,7 @@ load(
     "dx_wrap_test",
 )
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//qt/private/toolchain:pins.bzl", "RUNTIME_PLUGINS")
-load(":bundle.bzl", _QT_CONF = "QT_CONF", _qt_bundle = "qt_bundle", _qt_bundle_members = "qt_bundle_members", _qt_os_supplied_libraries = "qt_os_supplied_libraries", _qt_runtime_members = "qt_runtime_members")
+load(":bundle.bzl", _QT_CONF = "QT_CONF", _qt_bundle = "qt_bundle", _qt_bundle_members = "qt_bundle_members", _qt_display_rejection = "qt_display_rejection", _qt_os_supplied_libraries = "qt_os_supplied_libraries", _qt_plugins_rejection = "qt_plugins_rejection", _qt_runtime_members = "qt_runtime_members")
 load(":cells.bzl", _QT_BUNDLE_COMPATIBLE_WITH = "QT_BUNDLE_COMPATIBLE_WITH", _QT_COMPATIBLE_WITH = "QT_COMPATIBLE_WITH", _qt_consumer_identity = "qt_consumer_identity")
 load(":constants.bzl", "QT_CC_HDRS", "QT_GENERATED", "QT_QML_SRCS", _QT_REPOSITORY = "QT_REPOSITORY")
 load(":coverage.bzl", "qt_coverage_failure")
@@ -48,7 +46,9 @@ _QT_TIDY_PROFILE_TEST = Label("//qt/private:clang_tidy_profile_test")
 QT_CONF = _QT_CONF
 qt_bundle = _qt_bundle
 qt_bundle_members = _qt_bundle_members
+qt_display_rejection = _qt_display_rejection
 qt_os_supplied_libraries = _qt_os_supplied_libraries
+qt_plugins_rejection = _qt_plugins_rejection
 qt_runtime_members = _qt_runtime_members
 QT_BUNDLE_COMPATIBLE_WITH = _QT_BUNDLE_COMPATIBLE_WITH
 QT_COMPATIBLE_WITH = _QT_COMPATIBLE_WITH
@@ -453,13 +453,6 @@ _TEST_MODULES = ["quick_test", "test"]
 def _count_tests(test, qt, modules):
     """Returns the library that fails a Qt Test or Qt Quick Test program without a test function."""
     return [qt + "//:count_tests"] if test and [module for module in modules if module in _TEST_MODULES] else []
-
-def qt_plugins_rejection(kind, name, plugins):
-    """Returns the rejection for plugins that name no Qt runtime plugin, or None."""
-    unknown = [plugin for plugin in plugins if plugin not in RUNTIME_PLUGINS]
-    if not unknown:
-        return None
-    return dx_rejection(kind, name, "has unknown plugins {}; use {}.".format(", ".join(unknown), " or ".join(sorted(RUNTIME_PLUGINS.keys()))))
 
 def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs):
     _gate(kwargs)

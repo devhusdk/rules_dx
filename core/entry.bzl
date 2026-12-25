@@ -1,6 +1,6 @@
 """Shared entry rules of the executable wrappers: which file is main, and which inputs are missing."""
 
-visibility(["//core/...", "//csharp/...", "//d/...", "//dart/...", "//elixir/...", "//flutter/...", "//fsharp/...", "//go/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//python/...", "//qt/...", "//ruby/...", "//rust/...", "//typescript/...", "//zig/..."])
+visibility(["//apple/...", "//core/...", "//csharp/...", "//d/...", "//dart/...", "//elixir/...", "//erlang/...", "//flutter/...", "//fsharp/...", "//go/...", "//javascript/...", "//julia/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//python/...", "//qt/...", "//ruby/...", "//rust/...", "//typescript/...", "//zig/..."])
 
 def dx_main_candidates(name, ext, dirs = []):
     """Returns the paths tried when main is unset: the name's stem, then each dir."""

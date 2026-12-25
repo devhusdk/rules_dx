@@ -8,7 +8,7 @@ load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_test_forward_kwargs", "dx_test
 load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/testing:defs.bzl", "expect_equal", "fake_file", "label_string")
 load("//core/testing:host_placeholder.bzl", "host_placeholder_test")
-load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources")
+load("//ocaml/private:defs.bzl", "launcher_descriptor", "ocaml_warnings_rejection", "owned_sources")
 load("//ocaml/private:dune.bzl", "dx_dune_bootstrap", "sdk_root", "xcode_env")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH", "ocaml_coverage_kwargs", "ocaml_default_module_name", "ocaml_test_upstream_kwargs", "ocaml_with_defaults")
 load("//ocaml/private:providers.bzl", "WARNINGS_AS_ERRORS_OPTS", "WARNING_OPTS", "bin_annot_opts", "cmt_entries", "own_warning_flags", "warning_opts")
@@ -472,6 +472,40 @@ dx_wrapper_contract_tests(
             WARNING_OPTS + [
                 "-w",
                 "-27",
+            ],
+        ),
+        expect_equal(
+            "only a target that opts out of warnings_as_errors may set the warnings",
+            [
+                ocaml_warnings_rejection("ocaml_test", "t", opts, warnings_as_errors)
+                for opts, warnings_as_errors in [
+                    (
+                        [
+                            "-g",
+                            "-w",
+                            "-27",
+                        ],
+                        None,
+                    ),
+                    (
+                        [
+                            "-w",
+                            "-27",
+                        ],
+                        False,
+                    ),
+                    (
+                        ["-g"],
+                        None,
+                    ),
+                    (None, None),
+                ]
+            ],
+            [
+                "ocaml_test //ocaml/tests:t sets -w in opts, but rules_dx sets the OCaml warnings. Fix the warning in the source, or set warnings_as_errors = False to use your own warning flags.",
+                None,
+                None,
+                None,
             ],
         ),
         expect_equal(

@@ -1,7 +1,7 @@
 """macOS application selection coverage."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
-load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors", "min_os_version")
+load("//apple/private/bundle:validate.bzl", "bundle_id_errors", "bundle_version_errors", "min_os_rejection", "min_os_version")
 load("//apple/private/macos:app.bzl", "owner_relative_path")
 load("//apple/private/macos:validate.bzl", "macos_app_errors", "macos_default_app", "macos_plugin_errors", "macos_target")
 load("//core/modules:platforms.bzl", "MIN_OS_FLOOR")
@@ -52,6 +52,11 @@ def _app_checks():
     checks.append(expect_equal("min_os above the floor is clean", macos_app_errors(_app(min_os = {"macos": "15.0"})), []))
     checks.append(expect_equal("an app without min_os builds for the floor", min_os_version("macos", {}), MIN_OS_FLOOR["macos"]))
     checks.append(expect_equal("min_os sets the version an app builds for", min_os_version("macos", {"macos": "15"}), "15.0"))
+    checks.append(expect_equal(
+        "a min_os that is not a dict is rejected with the target",
+        [min_os_rejection("apple_macos_app", "t", min_os) for min_os in ["15.0", {"macos": "15.0"}]],
+        ["apple_macos_app //apple/tests:t is invalid: min_os takes a dict of OS names to versions, not a string.", None],
+    ))
     checks.append(expect_equal(
         "empty bundle id fails",
         macos_app_errors(_app(bundle_id = "")),

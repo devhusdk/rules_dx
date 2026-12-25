@@ -11,3 +11,7 @@ thiserror = "2"
 [lib]
 name = "documentation_ir"
 path = "src/lib.rs"
+
+[[test]]
+name = "site_shard_test"
+path = "site_shard_test.rs"

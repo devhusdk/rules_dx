@@ -166,7 +166,7 @@ rust_test(
         "lang_projections/tests.rs",
         "lang_projections/toolchains_tests.rs",
     ],
-    crate_name = "lang_projections",
+    crate_name = "lang_projections_test",
     crate_root = "lang_projections.rs",
     data = [
         "//platforms:platforms.json",
@@ -176,10 +176,10 @@ rust_test(
         "DX_LANGUAGES_JSON": "$(rlocationpath @dx_langs//:languages.json)",
         "DX_PLATFORMS_JSON": "$(rlocationpath //platforms:platforms.json)",
     },
-    deps = [
-        "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-    ],
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + ["//tools/testing:dx_testing"],
 )
 
 genquery(

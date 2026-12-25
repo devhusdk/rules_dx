@@ -38,7 +38,6 @@ subcommand_binary(
     name = "collect_native",
     entry = "collect_native::run_process",
     lib = ":collect_native_lib",
-    stderr = "dx coverage collector: ",
 )
 
 subcommand_binary(

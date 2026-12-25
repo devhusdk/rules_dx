@@ -34,7 +34,7 @@ pub use test_outputs::{
     collect_test_events, configured_test, finished_test,
 };
 
-use alloc::collections::BTreeSet;
+use alloc::collections::{BTreeMap, BTreeSet};
 use dx_path::label::{Label, Repo};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
@@ -55,6 +55,7 @@ pub struct CollectorConfig {
 pub struct Foreign {
     pub aspects: BTreeSet<String>,
     pub labels: BTreeSet<String>,
+    pub owners: BTreeMap<String, String>,
     pub unbuilt_tests: BTreeSet<String>,
 }
 
@@ -76,6 +77,14 @@ impl Foreign {
             .and_then(target_key)
             .is_some_and(|key| self.labels.contains(&key))
     }
+
+    #[must_use]
+    #[inline]
+    pub fn owner_of<'found>(&'found self, label: &'found str) -> &'found str {
+        target_key(label)
+            .and_then(|key| self.owners.get(&key))
+            .map_or(label, String::as_str)
+    }
 }
 
 impl CollectorConfig {
@@ -83,6 +92,10 @@ impl CollectorConfig {
     #[inline]
     pub fn is_foreign(&self, label: Option<&str>, aspect: Option<&str>) -> bool {
         self.foreign.covers(label, aspect)
+    }
+
+    pub(crate) fn owner_of<'found>(&'found self, label: &'found str) -> &'found str {
+        self.foreign.owner_of(label)
     }
 
     #[inline]

@@ -132,6 +132,7 @@ pub struct ScriptQuery {
     pub info_calls: RefCell<Vec<Vec<String>>>,
     pub output_base: PathBuf,
     pub outputs: RefCell<Vec<QueryResult>>,
+    pub rules: RefCell<Vec<u8>>,
     pub standing_sources: RefCell<Option<QueryResult>>,
     pub test_support_expressions: RefCell<Vec<String>>,
     pub test_support_outputs: RefCell<Vec<QueryResult>>,
@@ -267,12 +268,12 @@ impl QueryRunner for ScriptQuery {
         };
         if argv
             .iter()
-            .any(|arg| arg == "--proto:output_rule_attrs=tests")
+            .any(|arg| arg == "--proto:output_rule_attrs=owner,tags,target,tests")
         {
             return Ok(QueryResult {
                 code: Some(0),
                 stderr: Vec::new(),
-                stdout: Vec::new(),
+                stdout: self.rules.borrow().clone(),
             });
         }
         if expression.contains("attr(testonly, 1, $s)") {
@@ -481,6 +482,7 @@ impl<C: Cli> Harness<C> {
                 info_calls: RefCell::new(Vec::new()),
                 output_base,
                 outputs: RefCell::new(Vec::new()),
+                rules: RefCell::new(Vec::new()),
                 standing_sources: RefCell::new(None),
                 test_support_expressions: RefCell::new(Vec::new()),
                 test_support_outputs: RefCell::new(Vec::new()),

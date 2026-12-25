@@ -5,7 +5,7 @@ use std::env;
 use std::ffi::OsString;
 use std::fs;
 use std::path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub const DEFAULT_HEAP: &str = "1g";
 
@@ -16,6 +16,8 @@ pub const SHIM_ENV: &str = "DX_NESTED_BAZEL_SHIM";
 pub const TMPDIR_ENV: &str = "TEST_TMPDIR";
 
 pub const REMOTE_RC: &str = "remote.bazelrc";
+
+const UPLOADS: &str = "common --remote_upload_local_results";
 
 pub const SHARED_ENV: &str = "DX_NESTED_SHARED";
 
@@ -70,6 +72,10 @@ impl WindowsSymlinks {
             Self::On => "--windows_enable_symlinks",
         }
     }
+}
+
+pub(crate) fn names_uploads(rc: &Path) -> bool {
+    fs::read_to_string(rc).is_ok_and(|text| text.lines().any(|line| line == UPLOADS))
 }
 
 #[derive(Clone, Debug)]

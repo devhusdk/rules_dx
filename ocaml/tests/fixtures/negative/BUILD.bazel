@@ -25,6 +25,7 @@ ocaml_module(
 
 ocaml_module(
     name = "options_off",
+    src = "clean.ml",
     opts = [
         "-no-bin-annot",
         "-no-g",
@@ -32,7 +33,6 @@ ocaml_module(
         "-no-opaque",
         "-no-short-paths",
     ],
-    src = "clean.ml",
     tags = ["manual"],
 )
 
@@ -90,9 +90,9 @@ cc_library(
 ocaml_binary(
     name = "app",
     testonly = True,
+    cc_deps = [":stub"],
     main = "binding.ml",
     tags = ["manual"],
-    cc_deps = [":stub"],
 )
 
 ocaml_hermetic_link_test(
@@ -108,8 +108,8 @@ ocaml_link_archive_test(
 
 ocaml_module(
     name = "interface",
-    sig = "interface.mli",
     src = "interface.ml",
+    sig = "interface.mli",
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )

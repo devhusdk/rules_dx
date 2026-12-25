@@ -14,31 +14,31 @@ _OPTS = [
 
 ocaml_module(
     name = "astring_unsafe",
-    opts = _OPTS,
     src = "src/astring_unsafe.ml",
+    opts = _OPTS,
     warnings_as_errors = False,
 )
 
 ocaml_module(
     name = "astring_base",
-    opts = _OPTS,
     src = "src/astring_base.ml",
+    opts = _OPTS,
     warnings_as_errors = False,
     deps = [":astring_unsafe"],
 )
 
 ocaml_module(
     name = "astring_escape",
-    opts = _OPTS,
     src = "src/astring_escape.ml",
+    opts = _OPTS,
     warnings_as_errors = False,
     deps = [":astring_unsafe"],
 )
 
 ocaml_module(
     name = "astring_char",
-    opts = _OPTS,
     src = "src/astring_char.ml",
+    opts = _OPTS,
     warnings_as_errors = False,
     deps = [
         ":astring_escape",
@@ -48,8 +48,8 @@ ocaml_module(
 
 ocaml_module(
     name = "astring_sub",
-    opts = _OPTS,
     src = "src/astring_sub.ml",
+    opts = _OPTS,
     warnings_as_errors = False,
     deps = [
         ":astring_base",
@@ -61,8 +61,8 @@ ocaml_module(
 
 ocaml_module(
     name = "astring_string",
-    opts = _OPTS,
     src = "src/astring_string.ml",
+    opts = _OPTS,
     warnings_as_errors = False,
     deps = [
         ":astring_base",
@@ -82,9 +82,9 @@ ocaml_signature(
 
 ocaml_module(
     name = "astring",
+    src = "src/astring.ml",
     opts = _OPTS,
     sig = ":astring_sig",
-    src = "src/astring.ml",
     warnings_as_errors = False,
     deps = [
         ":astring_char",

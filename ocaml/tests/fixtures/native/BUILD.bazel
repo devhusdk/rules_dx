@@ -29,8 +29,8 @@ cc_test(
 
 ocaml_module(
     name = "stub_binding",
-    cc_deps = [":stub"],
     src = "stub_binding.ml",
+    cc_deps = [":stub"],
 )
 
 ocaml_test(

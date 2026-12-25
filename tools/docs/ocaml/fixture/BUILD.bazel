@@ -16,8 +16,8 @@ ocaml_signature(
 
 ocaml_module(
     name = "shapes",
-    sig = ":shapes_sig",
     src = "src/shapes.ml",
+    sig = ":shapes_sig",
 )
 
 ocaml_library(

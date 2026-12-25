@@ -12,8 +12,8 @@ ocaml_signature(
 
 ocaml_module(
     name = "ledger",
-    sig = ":ledger_sig",
     src = "ledger.ml",
+    sig = ":ledger_sig",
     deps = [
         "//ocaml/tests/fixtures/ocaml_app/lexer:tokens",
         "@ocaml_app//astring",

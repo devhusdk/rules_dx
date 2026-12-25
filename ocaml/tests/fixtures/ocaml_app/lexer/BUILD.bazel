@@ -15,11 +15,11 @@ ocaml_lex(
 
 ocaml_module(
     name = "tokens",
+    src = ":tokens_ml",
     opts = [
         "-w",
         "-a",
     ],
-    src = ":tokens_ml",
     warnings_as_errors = False,
 )
 

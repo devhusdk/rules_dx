@@ -19,8 +19,8 @@ ocaml_signature(
 
 ocaml_module(
     name = "greet",
-    sig = ":greet_sig",
     src = "greet.ml",
+    sig = ":greet_sig",
     deps = [":shout"],
 )
 
@@ -64,8 +64,8 @@ ocaml_test(
 ocaml_test(
     name = "greet_test",
     env = {"DX_OCAML_PROBE": "env"},
-    sig = "greet_test.mli",
     opts = select({"//conditions:default": []}),
+    sig = "greet_test.mli",
     visibility = ["//ocaml/tests/fixtures/native:__pkg__"],
     deps = [":greeting"],
 )
@@ -89,12 +89,12 @@ ocaml_binary(
 
 ocaml_module(
     name = "rewritten",
+    src = "rewritten.ml",
     ppx = ":rewriter",
     ppx_args = [
         "-add",
         "rewriter",
     ],
-    src = "rewritten.ml",
 )
 
 ocaml_test(
@@ -122,8 +122,8 @@ ocaml_test(
 
 ocaml_module(
     name = "no_annot",
-    opts = ["-no-bin-annot"],
     src = "shout.ml",
+    opts = ["-no-bin-annot"],
 )
 
 cmt_check(
@@ -189,8 +189,8 @@ ocaml_compile_outputs(
 
 ocaml_module(
     name = "shout_debug",
-    opts = ["-g"],
     src = "shout.ml",
+    opts = ["-g"],
 )
 
 ocaml_compile_outputs(

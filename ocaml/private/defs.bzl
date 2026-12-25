@@ -329,7 +329,7 @@ def ocaml_binary(name, *, main = None, sig = None, visibility = None, instrument
         srcs = owned_sources(main, sig),
         instrument_coverage = instrument_coverage,
         visibility = visibility,
-        **dx_binary_forward_kwargs(kwargs)
+        **dx_binary_forward_kwargs(kwargs),
     )
 
 def ocaml_test(name, **kwargs):
@@ -348,7 +348,7 @@ def _test_shape(kind, name, forward_rule, main = None, sig = None, visibility = 
         srcs = owned_sources(main, sig),
         instrument_coverage = instrument_coverage,
         visibility = visibility,
-        **dx_test_forward_kwargs(kwargs)
+        **dx_test_forward_kwargs(kwargs),
     )
 
 def ocaml_fuzz_test(name, *, visibility = None, tags = None, **kwargs):
@@ -376,5 +376,5 @@ def ocaml_bench(name, *, deps = None, tags = None, **kwargs):
         _ocaml_forward_bench_test,
         deps = (deps or []) + [":" + name + "_dx_bench"],
         tags = merge_tags(tags, "dx-bench"),
-        **with_default_size(kwargs)
+        **with_default_size(kwargs),
     )

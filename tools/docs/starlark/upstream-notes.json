@@ -57,12 +57,10 @@
 			"ex_unit_test": "elixir_test"
 		},
 		"//erlang:defs.bzl": {
-			"ct_suite": "erlang_ct_suite_test",
+			"ct_suite": "erlang_ct_test",
 			"erlang_app": "erlang_app",
-			"erlang_bytecode": "erlang_bytecode",
 			"escript_archive": "erlang_escript_archive",
-			"eunit": "erlang_eunit_test",
-			"test_erlang_app": "erlang_test_app"
+			"eunit": "erlang_test"
 		},
 		"//java:defs.bzl": {
 			"android_library": "java_library"

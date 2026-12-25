@@ -1,47 +1,39 @@
 load("@rules_dx//core:tag_probe.bzl", "tag_subject")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//core/testing:defs.bzl", "starlark_test")
-load("@rules_dx//erlang:defs.bzl", "erlang_app", "erlang_test_app")
+load("@rules_dx//erlang:defs.bzl", "erlang_app")
 
 erlang_app(
-    app_name = "dx_tags_probe",
-    tags = [
-        "manual",
-        "no-lint",
-    ],
-)
-
-erlang_test_app(
-    app_name = "dx_tags_probe",
-    tags = [
-        "no-lint",
-    ],
+    name = "dx_tags_probe",
+    tags = ["no-lint"],
 )
 
 tag_subject(
     name = "tags_subject",
     testonly = True,
     targets = [
-        ":app_file",
-        ":beam_files",
-        ":erlang_app",
-        ":erlang_app_upstream",
-        ":test_beam_files",
-        ":test_erlang_app",
-        ":test_erlang_app_upstream",
+        ":dx_tags_probe",
+        ":dx_tags_probe_test_app",
+        ":dx_tags_probe_test_app_upstream",
+        ":dx_tags_probe_test_app_upstream_app_file",
+        ":dx_tags_probe_test_app_upstream_beam_files",
+        ":dx_tags_probe_upstream",
+        ":dx_tags_probe_upstream_app_file",
+        ":dx_tags_probe_upstream_beam_files",
     ],
 )
 
 starlark_test(
     name = "tags_test",
     expected_observations = """subject //erlang/tests/fixtures/tags:tags_subject
-field app_file=dx:no-lint,manual
-field beam_files=dx:no-lint,manual
-field erlang_app=manual,no-lint
-field erlang_app_upstream=dx:no-lint,manual
-field test_beam_files=dx:no-lint,manual
-field test_erlang_app=no-lint
-field test_erlang_app_upstream=dx:no-lint,manual
+field dx_tags_probe=no-lint
+field dx_tags_probe_test_app=no-lint
+field dx_tags_probe_test_app_upstream=dx:no-lint,manual
+field dx_tags_probe_test_app_upstream_app_file=dx:no-lint,manual
+field dx_tags_probe_test_app_upstream_beam_files=dx:no-lint,manual
+field dx_tags_probe_upstream=dx:no-lint,manual
+field dx_tags_probe_upstream_app_file=dx:no-lint,manual
+field dx_tags_probe_upstream_beam_files=dx:no-lint,manual
 """,
     mode = "analysis",
     subjects = [":tags_subject"],

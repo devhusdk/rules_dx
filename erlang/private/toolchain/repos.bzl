@@ -35,7 +35,7 @@ HEX_BUILD = """load("@rules_dx//erlang/private:app.bzl", "erlang_app")
 package(default_visibility = ["//visibility:public"])
 
 erlang_app(
-    app_name = "{app}",
+    name = "{app}",
     app_version = "{version}",
     extra_apps = {extra_apps},
     deps = {deps},

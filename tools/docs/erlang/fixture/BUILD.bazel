@@ -10,7 +10,6 @@ erlang_app(
     name = "geometry",
     srcs = ["src/geometry.erl"],
     app_description = "Area helpers for simple shapes.",
-    app_name = "geometry",
     app_version = "1.0.0",
 )
 

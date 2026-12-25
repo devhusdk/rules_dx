@@ -16,8 +16,8 @@ erlang_app(
     beam_files = [],
     tags = ["manual"],
     deps = [
-        "//erlang/tests/fixtures/erlang_app/proto:erlang_app",
-        "//erlang/tests/fixtures/erlang_app/store:erlang_app",
+        "//erlang/tests/fixtures/erlang_app/proto:kv_proto",
+        "//erlang/tests/fixtures/erlang_app/store:kv_store",
     ],
 )
 

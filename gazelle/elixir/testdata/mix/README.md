@@ -8,7 +8,7 @@ A module reference resolves to the `elixir_app` that defines the module.
 Modules that ship with Elixir need no dependency. A resolve directive on a top
 module, such as `Jason`, covers every module under it.
 
-A handwritten `elixir_app` with the same `app_name` keeps its name and its
+A handwritten `elixir_app` of the same application keeps its name and its
 other attributes. In a directory without a `mix.exs` a rule stays as written
 until its sources are gone.
 

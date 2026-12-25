@@ -79,6 +79,59 @@ fsharp_test(
     ],
 )
 
+fsharp_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["EmptyTest.fs"],
+    tags = ["manual"],
+    deps = [
+        "@nuget//fsharp.core",
+        "@nuget//microsoft.testing.platform",
+        "@nuget//xunit.v3.assert",
+        "@nuget//xunit.v3.common",
+        "@nuget//xunit.v3.core.mtp-v2",
+        "@nuget//xunit.v3.extensibility.core",
+        "@nuget//xunit.v3.runner.common",
+        "@nuget//xunit.v3.runner.inproc.console",
+    ],
+)
+
+fsharp_test(
+    name = "filtered_test",
+    size = "small",
+    srcs = ["SkippedTest.fs"],
+    args = [
+        "-class",
+        "Conformance.Absent",
+    ],
+    deps = [
+        "@nuget//fsharp.core",
+        "@nuget//microsoft.testing.platform",
+        "@nuget//xunit.v3.assert",
+        "@nuget//xunit.v3.common",
+        "@nuget//xunit.v3.core.mtp-v2",
+        "@nuget//xunit.v3.extensibility.core",
+        "@nuget//xunit.v3.runner.common",
+        "@nuget//xunit.v3.runner.inproc.console",
+    ],
+)
+
+fsharp_test(
+    name = "skipped_test",
+    size = "small",
+    srcs = ["SkippedTest.fs"],
+    deps = [
+        "@nuget//fsharp.core",
+        "@nuget//microsoft.testing.platform",
+        "@nuget//xunit.v3.assert",
+        "@nuget//xunit.v3.common",
+        "@nuget//xunit.v3.core.mtp-v2",
+        "@nuget//xunit.v3.extensibility.core",
+        "@nuget//xunit.v3.runner.common",
+        "@nuget//xunit.v3.runner.inproc.console",
+    ],
+)
+
 fsharp_binary(
     name = "runfiles_hello",
     srcs = ["RunfilesMain.fs"],
@@ -115,6 +168,7 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "Greet.fs",
     cross_runfile = "dotnet",
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "{case}",

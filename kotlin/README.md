@@ -44,6 +44,12 @@ Warnings fail the build unless a target turns that off.
 Set it to override. Other attributes pass through to `kt_jvm_library`,
 `kt_jvm_binary` and `kt_jvm_test`.
 
+## Tests
+
+A `kotlin_test` whose `main_class` is the JUnit console launcher,
+`org.junit.platform.console.ConsoleLauncher`, fails when the classes it selects
+have no test. A filter that matches nothing, or a disabled test, does not.
+
 ## Quality
 
 | Check | Default tools |

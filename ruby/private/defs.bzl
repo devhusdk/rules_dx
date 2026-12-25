@@ -55,18 +55,18 @@ def ruby_coverage_lib_dirs(short_paths):
     return dirs
 
 def _ruby_test_rubyopt(ctx, environment, preload = []):
-    """Returns RUBYOPT with strict warnings required by path, so that a test with its own RUBYLIB finds it, then preload, then the options in environment."""
-    strict = ctx.file._ruby_strict_warnings.short_path
-    options = ["-r" + (strict if strict.startswith("../") else "./" + strict)] + preload
+    """Returns RUBYOPT with the test preloads required by path, so that a test with its own RUBYLIB finds them, then preload, then the options in environment."""
+    paths = [file.short_path for file in ctx.files._ruby_test_preloads]
+    options = ["-r" + (path if path.startswith("../") else "./" + path) for path in paths] + preload
     if environment.get("RUBYOPT"):
         options.append(environment["RUBYOPT"])
     return " ".join(options)
 
-def _ruby_test_strict_runfiles(ctx):
-    return ctx.runfiles(files = [ctx.file._ruby_strict_warnings])
+def _ruby_test_preload_runfiles(ctx):
+    return ctx.runfiles(files = ctx.files._ruby_test_preloads)
 
-def _ruby_test_strict_environment(ctx, upstream):
-    """Preloads strict warnings outside coverage; _ruby_test_coverage sets the environment under coverage."""
+def _ruby_test_preload_environment(ctx, upstream):
+    """Preloads the test files outside coverage; _ruby_test_coverage sets the environment under coverage."""
     if ctx.configuration.coverage_enabled:
         return []
     environment = dx_forwarded_run_environment(upstream).environment
@@ -108,13 +108,19 @@ _ruby_forward_test = dx_executable_forward_rule(
             "inferred_main": attr.label(allow_files = True, doc = "The file run when main is unset; a *_spec.rb is refused."),
             "_ruby_coverage_gems": attr.label(default = Label("//ruby/private/coverage:gems")),
             "_ruby_coverage_paths": attr.label(default = Label("//ruby/private:rules_dx_coverage_paths.rb"), allow_single_file = True),
-            "_ruby_strict_warnings": attr.label(default = Label("//ruby/private:rules_dx_strict_warnings.rb"), allow_single_file = True),
+            "_ruby_test_preloads": attr.label_list(
+                default = [
+                    Label("//ruby/private:rules_dx_no_tests.rb"),
+                    Label("//ruby/private:rules_dx_strict_warnings.rb"),
+                ],
+                allow_files = True,
+            ),
             "_windows_os": windows_os_attr(),
         },
         required_providers = [(RubyFilesInfo, "RubyFilesInfo")],
         coverage_providers = _ruby_test_coverage,
-        coverage_runfiles = _ruby_test_strict_runfiles,
-        extra_providers = _ruby_test_strict_environment,
+        coverage_runfiles = _ruby_test_preload_runfiles,
+        extra_providers = _ruby_test_preload_environment,
         validate = _ruby_test_validate,
     ),
 )

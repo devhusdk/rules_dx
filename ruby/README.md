@@ -65,6 +65,12 @@ ruby_test(
 )
 ```
 
+### Empty tests
+
+A `ruby_test` that loads RSpec or Minitest and has no example or test method
+fails. A filter that matches nothing, or a skipped test, does not. A script that
+loads neither passes when it exits with 0.
+
 ### Warnings
 
 `ruby_test` turns on Ruby's `deprecated`, `experimental` and `performance`

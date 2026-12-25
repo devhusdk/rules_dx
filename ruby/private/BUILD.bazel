@@ -9,6 +9,7 @@ package(default_visibility = ["//ruby:__subpackages__"])
 exports_files([
     "bench_main.rb",
     "rules_dx_coverage_paths.rb",
+    "rules_dx_no_tests.rb",
     "rules_dx_strict_warnings.rb",
     "defs.bzl",
     "sorbet.BUILD.bazel",
@@ -33,6 +34,7 @@ ruby_library(
     srcs = [
         "bench_main.rb",
         "rules_dx_coverage_paths.rb",
+        "rules_dx_no_tests.rb",
         "rules_dx_strict_warnings.rb",
     ],
 )

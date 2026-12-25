@@ -171,6 +171,38 @@
         "https://repo1.maven.org/maven2/net/sf/jopt-simple/jopt-simple/5.0.4/jopt-simple-5.0.4.jar"
       ]
     },
+    "dx_junit_apiguardian_api": {
+      "version": "1.1.2",
+      "type": "jar",
+      "sha256": "b509448ac506d607319f182537f0b35d71007582ec741832a1f111e5b5b70b38",
+      "urls": [
+        "https://repo1.maven.org/maven2/org/apiguardian/apiguardian-api/1.1.2/apiguardian-api-1.1.2.jar"
+      ]
+    },
+    "dx_junit_platform_commons": {
+      "version": "6.1.3",
+      "type": "jar",
+      "sha256": "a4774ae923c109544034aeae7c762cf017fbcdd1342403ba90e0921984b608c3",
+      "urls": [
+        "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-commons/6.1.3/junit-platform-commons-6.1.3.jar"
+      ]
+    },
+    "dx_junit_platform_engine": {
+      "version": "6.1.3",
+      "type": "jar",
+      "sha256": "21ad7ad3a35beda16387979317be1833a72a71d812f9a66ee4b9a7bafb56334c",
+      "urls": [
+        "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-engine/6.1.3/junit-platform-engine-6.1.3.jar"
+      ]
+    },
+    "dx_junit_platform_launcher": {
+      "version": "6.1.3",
+      "type": "jar",
+      "sha256": "1dec64b1fc0b7c47a11302aa5b4d37d8160c041b396e27067709ce775601a7b6",
+      "urls": [
+        "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-launcher/6.1.3/junit-platform-launcher-6.1.3.jar"
+      ]
+    },
     "dx_thrift_commons_lang3": {
       "version": "3.18.0",
       "type": "jar",

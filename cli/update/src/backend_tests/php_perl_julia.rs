@@ -23,17 +23,12 @@ fn composer_set(locks: &[&str]) -> ResolvedSet {
     }
 }
 
-fn composer_update(
-    set: &ResolvedSet,
-    offline: bool,
-    frozen: bool,
-) -> Result<BackendPlan, BackendError> {
+fn composer_update(set: &ResolvedSet, offline: bool) -> Result<BackendPlan, BackendError> {
     plan_configured(&Request {
         workspace: ws(),
         set,
         selection: &Selection::Packages(vec!["psr/log".to_owned()]),
         offline,
-        frozen,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -47,7 +42,6 @@ fn composer_update_runs_the_lock_step() {
         set: &set,
         selection: &Selection::Full,
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -66,7 +60,7 @@ fn composer_update_runs_the_lock_step() {
 #[test]
 fn composer_update_upgrades_only_the_requested_packages() {
     let set = composer_set(&COMPOSER_LOCKS);
-    let BackendPlan::Run { argv, .. } = composer_update(&set, false, false).expect("plan") else {
+    let BackendPlan::Run { argv, .. } = composer_update(&set, false).expect("plan") else {
         panic!("expected a run");
     };
     assert_eq!(
@@ -79,15 +73,11 @@ fn composer_update_upgrades_only_the_requested_packages() {
 }
 
 #[test]
-fn composer_update_refuses_frozen_and_offline() {
+fn composer_update_refuses_offline() {
     let set = composer_set(&COMPOSER_LOCKS);
     assert!(matches!(
-        composer_update(&set, true, false),
+        composer_update(&set, true),
         Err(BackendError::OfflineRequired { .. })
-    ));
-    assert!(matches!(
-        composer_update(&set, false, true),
-        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
@@ -99,7 +89,6 @@ fn composer_check_validates_the_lock() {
         set: &set,
         selection: &Selection::Full,
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -133,7 +122,6 @@ fn composer_check_refuses_a_package_selection() {
         set: &set,
         selection: &Selection::Packages(vec!["psr/log".to_owned()]),
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -160,13 +148,12 @@ fn cpan_workspace() -> dx_test_scratch::TempDir {
     dx_test_scratch::tempdir("cpan_backend")
 }
 
-fn cpan_update(workspace: &Path, offline: bool, frozen: bool) -> Result<BackendPlan, BackendError> {
+fn cpan_update(workspace: &Path, offline: bool) -> Result<BackendPlan, BackendError> {
     plan_configured(&Request {
         workspace,
         set: &cpan_set(),
         selection: &Selection::Packages(vec!["Try::Tiny".to_owned()]),
         offline,
-        frozen,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -175,7 +162,7 @@ fn cpan_update(workspace: &Path, offline: bool, frozen: bool) -> Result<BackendP
 #[test]
 fn cpan_update_runs_carton_then_the_lock_step() {
     let dir = cpan_workspace();
-    let BackendPlan::Sequence(runs) = cpan_update(dir.path(), false, false).expect("plan") else {
+    let BackendPlan::Sequence(runs) = cpan_update(dir.path(), false).expect("plan") else {
         panic!("expected a sequence");
     };
     assert_eq!(runs.len(), 2);
@@ -205,15 +192,11 @@ fn cpan_update_runs_carton_then_the_lock_step() {
 }
 
 #[test]
-fn cpan_update_refuses_frozen_and_offline() {
+fn cpan_update_refuses_offline() {
     let dir = cpan_workspace();
     assert!(matches!(
-        cpan_update(dir.path(), true, false),
+        cpan_update(dir.path(), true),
         Err(BackendError::OfflineRequired { .. })
-    ));
-    assert!(matches!(
-        cpan_update(dir.path(), false, true),
-        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
@@ -224,7 +207,6 @@ fn cpan_check_installs_the_snapshot_in_deployment_mode() {
         set: &cpan_set(),
         selection: &Selection::Full,
         offline: false,
-        frozen: false,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -239,7 +221,6 @@ fn cpan_check_installs_the_snapshot_in_deployment_mode() {
             set: &cpan_set(),
             selection: &Selection::Full,
             offline: true,
-            frozen: false,
             head: &no_head(),
             closure: &UvClosure::default(),
         }),
@@ -272,14 +253,12 @@ fn julia_update(
     workspace: &Path,
     request: &Selection,
     offline: bool,
-    frozen: bool,
 ) -> Result<BackendPlan, BackendError> {
     plan_configured(&Request {
         workspace,
         set: &julia_set(),
         selection: request,
         offline,
-        frozen,
         head: &no_head(),
         closure: &UvClosure::default(),
     })
@@ -289,8 +268,7 @@ fn julia_update(
 fn julia_update_runs_pkg_update_then_the_resolver() {
     let dir = julia_workspace(JULIA_BUILD);
     let request = Selection::Packages(vec!["JSON".to_owned()]);
-    let BackendPlan::Sequence(runs) =
-        julia_update(dir.path(), &request, false, false).expect("plan")
+    let BackendPlan::Sequence(runs) = julia_update(dir.path(), &request, false).expect("plan")
     else {
         panic!("expected a sequence");
     };
@@ -319,7 +297,7 @@ fn julia_update_runs_pkg_update_then_the_resolver() {
 fn julia_full_update_names_no_package() {
     let dir = julia_workspace(JULIA_BUILD);
     let BackendPlan::Sequence(runs) =
-        julia_update(dir.path(), &Selection::Full, false, false).expect("plan")
+        julia_update(dir.path(), &Selection::Full, false).expect("plan")
     else {
         panic!("expected a sequence");
     };
@@ -330,25 +308,20 @@ fn julia_full_update_names_no_package() {
 }
 
 #[test]
-fn julia_update_refuses_without_a_resolver_frozen_and_offline() {
+fn julia_update_refuses_without_a_resolver_and_offline() {
     let bare = julia_workspace("");
-    let error = julia_update(bare.path(), &Selection::Full, false, false).expect_err("refused");
+    let error = julia_update(bare.path(), &Selection::Full, false).expect_err("refused");
     assert!(error.to_string().contains("add a julia_pkg_resolve"));
     let broken = julia_workspace("julia_pkg_resolve(name = ");
-    let unparsed =
-        julia_update(broken.path(), &Selection::Full, false, false).expect_err("malformed");
+    let unparsed = julia_update(broken.path(), &Selection::Full, false).expect_err("malformed");
     assert!(
         unparsed.to_string().contains("app/BUILD.bazel"),
         "{unparsed}"
     );
     let dir = julia_workspace(JULIA_BUILD);
     assert!(matches!(
-        julia_update(dir.path(), &Selection::Full, true, false),
+        julia_update(dir.path(), &Selection::Full, true),
         Err(BackendError::OfflineRequired { .. })
-    ));
-    assert!(matches!(
-        julia_update(dir.path(), &Selection::Full, false, true),
-        Err(BackendError::FrozenLocked { .. })
     ));
 }
 
@@ -360,7 +333,6 @@ fn julia_check_runs_the_resolve_test() {
             set: &julia_set(),
             selection: request,
             offline,
-            frozen: false,
             head: &no_head(),
             closure: &UvClosure::default(),
         })

@@ -193,22 +193,17 @@ fn consumer_resolved_uv_with_the_wrong_version_is_rejected() {
 }
 
 #[test]
-fn consumer_rejected_applies_never_query_bazel() {
-    for flag in ["--offline", "--frozen"] {
-        let mut runner = ScriptRunner::new(&[]);
-        runner.pinned = false;
-        let harness = consumer_harness("rejected", UV_MODULE, true);
-        let (_, out, err) = run_with(
-            &["update", "--apply", flag, "deps-worker"],
-            &runner,
-            &harness,
-        );
-        assert!(
-            harness.query.calls.borrow().is_empty(),
-            "{flag}: {out}{err}"
-        );
-        assert!(harness.query.info_calls.borrow().is_empty());
-    }
+fn consumer_offline_applies_never_query_bazel() {
+    let mut runner = ScriptRunner::new(&[]);
+    runner.pinned = false;
+    let harness = consumer_harness("rejected", UV_MODULE, true);
+    let (_, out, err) = run_with(
+        &["update", "--apply", "--offline", "deps-worker"],
+        &runner,
+        &harness,
+    );
+    assert!(harness.query.calls.borrow().is_empty(), "{out}{err}");
+    assert!(harness.query.info_calls.borrow().is_empty());
 }
 
 #[test]
@@ -577,37 +572,6 @@ fn consumer_offline_update_needs_network() {
         ])
     );
     assert!(runner.calls.borrow().is_empty());
-}
-
-#[test]
-fn consumer_frozen_update_locks_resolution() {
-    let cases: [(&[&str], i32, Outcomes); 2] = [
-        (
-            &[
-                "update",
-                "--apply",
-                "--frozen",
-                "deps-worker",
-                "--output=json",
-            ],
-            1i32,
-            outcomes(&[
-                ("frozen_locked", "deps-worker"),
-                ("update_recovery", "deps-worker"),
-            ]),
-        ),
-        (
-            &["update", "--frozen", "deps-worker", "--output=json"],
-            0i32,
-            outcomes(&[("update_set_current", "deps-worker")]),
-        ),
-    ];
-    for (argv, want_code, want) in cases {
-        let runner = ScriptRunner::new(&[]);
-        let (code, out, err, _) = run_consumer(argv, &runner);
-        assert_eq!(code, want_code, "{argv:?}: {out}{err}");
-        assert_eq!(set_outcomes(&out), want, "{argv:?}");
-    }
 }
 
 #[test]

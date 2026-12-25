@@ -32,7 +32,6 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
         ..
     } = *request;
     let rebar = is_rebar(set)?;
-    request.unfrozen()?;
     if rebar {
         let args = match *selection {
             Selection::Full => vec!["upgrade".to_owned(), "--all".to_owned()],

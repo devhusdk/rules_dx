@@ -775,7 +775,6 @@ mod tests {
             "--port",
             "--host",
             "--open",
-            "--frozen",
         ] {
             assert!(
                 !flags.iter().any(|value| value == flag),

@@ -14,7 +14,6 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
         ..
     } = *request;
     request.online()?;
-    request.unfrozen()?;
     let backend = dependency_sets::npm_backend(set)?;
     let command = match *selection {
         Selection::Full => match backend {
@@ -54,7 +53,6 @@ pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
         offline,
         head,
         closure,
-        ..
     } = *request;
     match *selection {
         Selection::Full => {

@@ -17,8 +17,6 @@ use toml::de;
 pub use exception_apply::*;
 pub(crate) use exception_npm::*;
 
-const STANDARD_FAIL_ON: [AdvisoryKind; 2] = [AdvisoryKind::Vulnerability, AdvisoryKind::Unsound];
-
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
@@ -78,17 +76,6 @@ pub struct SecurityPolicy {
     pub exceptions: Vec<RiskException>,
     pub fail_on: Vec<AdvisoryKind>,
     pub uncovered: Vec<UncoveredAcceptance>,
-}
-
-impl Default for SecurityPolicy {
-    #[inline]
-    fn default() -> Self {
-        Self {
-            exceptions: Vec::new(),
-            fail_on: STANDARD_FAIL_ON.to_vec(),
-            uncovered: Vec::new(),
-        }
-    }
 }
 
 impl SecurityPolicy {
@@ -370,22 +357,20 @@ pub(crate) fn toml_message(line: Option<usize>, message: &str) -> String {
 
 #[inline]
 pub fn load_security(text: Option<&str>) -> Result<SecurityPolicy, SecurityProblem> {
-    let base_body = base_text("security").ok_or_else(|| SecurityProblem::InvalidToml {
+    let missing = || SecurityProblem::InvalidToml {
         line: None,
         message: "the security base is missing".to_owned(),
-    })?;
-    let base = parse_file(base_body)?;
+    };
+    let base = parse_file(base_text("security").ok_or_else(missing)?)?
+        .fail_on
+        .ok_or_else(missing)?;
     match text.filter(|body| !body.trim().is_empty()) {
         Some(text) => Ok(build_policy(text, parse_file(text)?, base)),
         None => Ok(build_policy("", SecurityFile::default(), base)),
     }
 }
 
-fn build_policy(text: &str, file: SecurityFile, base: SecurityFile) -> SecurityPolicy {
-    let fail_on = file
-        .fail_on
-        .or(base.fail_on)
-        .unwrap_or_else(|| STANDARD_FAIL_ON.to_vec());
+fn build_policy(text: &str, file: SecurityFile, base: Vec<AdvisoryKind>) -> SecurityPolicy {
     SecurityPolicy {
         exceptions: file
             .exception
@@ -398,7 +383,7 @@ fn build_policy(text: &str, file: SecurityFile, base: SecurityFile) -> SecurityP
                 }
             })
             .collect(),
-        fail_on,
+        fail_on: file.fail_on.unwrap_or(base),
         uncovered: file
             .uncovered
             .into_iter()

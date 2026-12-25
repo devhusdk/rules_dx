@@ -34,7 +34,7 @@ fn live_exceptions_keep_only_unexpired_entries_of_the_set() {
     other_set.set = "oci".to_owned();
     let policy = SecurityPolicy {
         exceptions: vec![sample(), expired, other_set],
-        ..SecurityPolicy::default()
+        ..load_security(None).expect("shipped base")
     };
     assert_eq!(
         live_exceptions_for_set(&policy, "cargo-lock", "2026-09-14"),
@@ -460,13 +460,7 @@ fn security_toml_loads_every_exception_in_file_order() {
 #[test]
 fn security_toml_defaults_to_the_shipped_base() {
     let shipped = load_security(None).expect("no file");
-    assert_eq!(
-        shipped,
-        SecurityPolicy {
-            fail_on: shipped.fail_on.clone(),
-            ..SecurityPolicy::default()
-        }
-    );
+    assert!(shipped.exceptions.is_empty() && shipped.uncovered.is_empty());
     assert_eq!(load_security(Some("  \n")), Ok(shipped.clone()));
     assert_eq!(load("# no keys\n"), Ok(shipped));
 }

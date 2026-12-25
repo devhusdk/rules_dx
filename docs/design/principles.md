@@ -7,7 +7,6 @@ These rules hold for every language, for dx, and for tests, CI and docs. They de
 - Main is green on all six platforms: Linux, macOS and Windows, each on x86_64 and arm64.
 - A red check means that something just broke. It is fixed before other work.
 - No job is stopped by its time limit, and limits aren't raised to get green.
-- The check jobs are required before a merge.
 
 ## Speed
 

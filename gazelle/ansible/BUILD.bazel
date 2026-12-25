@@ -1,0 +1,56 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//gazelle:generation.bzl", "language_generation_test", "second_run_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//visibility:private"])
+
+go_library(
+    name = "ansible",
+    srcs = [
+        "builtin.go",
+        "doc.go",
+        "lang.go",
+        "naming.go",
+        "scan.go",
+        "yaml.go",
+    ],
+    importpath = "github.com/devhusdk/rules_dx/gazelle/ansible",
+    visibility = [
+        "//gazelle/dispatch:__pkg__",
+        "@dx_gazelle//:__pkg__",
+    ],
+    deps = [
+        "//gazelle/common",
+        "@gazelle//config",
+        "@gazelle//language",
+        "@gazelle//repo",
+        "@gazelle//resolve",
+        "@gazelle//v2/label",
+        "@gazelle//v2/rule",
+        "@in_yaml_go_yaml_v3//:yaml",
+    ],
+)
+
+language_generation_test(name = "generation_test")
+
+second_run_test(
+    name = "second_run_test",
+    testdata = ":generation_testdata",
+)
+
+go_test(
+    name = "ansible_test",
+    size = "small",
+    srcs = ["lang_test.go"],
+    embed = [":ansible"],
+    deps = ["//gazelle/common/fixture"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

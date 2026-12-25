@@ -54,11 +54,10 @@ type family struct {
 const sniffBytes = 4096
 
 var (
-	ansiblePlaybook = regexp.MustCompile(`(?m)^(?:- +hosts:|  hosts:)`)
-	cfnTemplate     = regexp.MustCompile(`(?m)^(?:AWSTemplateFormatVersion|Resources):`)
-	apiSpecRoot     = regexp.MustCompile(`(?m)^(?:openapi|asyncapi):`)
-	k8sAPIVersion   = regexp.MustCompile(`(?m)^apiVersion:`)
-	k8sKind         = regexp.MustCompile(`(?m)^kind:`)
+	cfnTemplate   = regexp.MustCompile(`(?m)^(?:AWSTemplateFormatVersion|Resources):`)
+	apiSpecRoot   = regexp.MustCompile(`(?m)^(?:openapi|asyncapi):`)
+	k8sAPIVersion = regexp.MustCompile(`(?m)^apiVersion:`)
+	k8sKind       = regexp.MustCompile(`(?m)^kind:`)
 )
 
 var dedicatedFamilies = []family{
@@ -66,7 +65,6 @@ var dedicatedFamilies = []family{
 	{"cmake_library", "cmake", "cmake:defs.bzl", isCMake, nil},
 	{"bicep_library", "bicep", "bicep:defs.bzl", isBicep, nil},
 	{"asciidoc_library", "asciidoc", "asciidoc:defs.bzl", isAsciiDoc, nil},
-	{"ansible_library", "ansible", "ansible:defs.bzl", isYAML, isAnsiblePlaybook},
 	{"cloudformation_library", "cloudformation", "cloudformation:defs.bzl", isYAML, isCloudFormation},
 	{"rst_library", "rst", "rst:defs.bzl", isRst, nil},
 	{"sql_library", "sql", "sql:defs.bzl", isSQL, nil},
@@ -183,8 +181,6 @@ func isHelmChart(name string) bool {
 }
 
 func isYAML(name string) bool { return hasExtension("yaml")(name) }
-
-func isAnsiblePlaybook(head []byte) bool { return ansiblePlaybook.Match(head) }
 
 func isKubernetes(head []byte) bool { return k8sAPIVersion.Match(head) && k8sKind.Match(head) }
 

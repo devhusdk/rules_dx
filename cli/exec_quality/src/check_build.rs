@@ -752,8 +752,6 @@ fn failing_targets(
             aspect.map(|aspect| aspect_key(aspect).to_owned()),
         )
     };
-    let missing =
-        |gap: &&dx_bep::EventGap| !gap.is_skipped() && gap.aborted.as_deref() != Some("NO_BUILD");
     let failing: BTreeSet<Failing> = account
         .targets
         .iter()
@@ -761,9 +759,7 @@ fn failing_targets(
         .map(|target| key(Some(&target.label), target.aspect.as_ref()))
         .chain(
             account
-                .gaps
-                .iter()
-                .filter(missing)
+                .missing_events()
                 .map(|gap| key(gap.label.as_ref(), gap.aspect.as_ref())),
         )
         .collect();

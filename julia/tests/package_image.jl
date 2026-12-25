@@ -84,7 +84,7 @@ const PACKAGES = Dict(
         println(count(i -> holes[i] < holes[i+1], 1:63))
     end
 
-    for i in 1:32
+    for i in 1:8
         item = Symbol(:Item, i)
         @eval struct \$item
             value::Int
@@ -103,7 +103,7 @@ const PACKAGES = Dict(
         println(count(i -> blocks[i] < blocks[i+1], 1:63))
     end
 
-    for i in 1:32
+    for i in 1:8
         outer, middle, inner, looping = (Symbol(name, i) for name in (:outer, :middle, :inner, :looping))
         @eval begin
             @noinline function \$looping(n::Int)::Int

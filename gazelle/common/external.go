@@ -98,15 +98,7 @@ type externalSource struct {
 	Path     string
 	Manifest externalManifest
 	Tag      *ModuleTag
-}
-
-func (s externalSource) apparentRepo() string {
-	if s.Tag != nil {
-		if apparent, imported := s.Tag.Imported(s.Repo); imported {
-			return apparent
-		}
-	}
-	return s.Repo
+	Problem  string
 }
 
 func (s externalSource) lookup(name string) ([]label.Label, string) {
@@ -120,6 +112,9 @@ func (s externalSource) lookup(name string) ([]label.Label, string) {
 		switch {
 		case imported:
 			l.Repo = apparent
+		case s.Tag.unreadImport(l.Repo) != "":
+			hint = s.Tag.unreadImport(l.Repo)
+			continue
 		case s.Repo != "":
 			hint = fmt.Sprintf("@%s provides it, but %s does not import that repository; add use_repo(%s, %q)", l.Repo, s.Tag.File, s.Tag.Proxy, l.Repo)
 			continue
@@ -131,7 +126,7 @@ func (s externalSource) lookup(name string) ([]label.Label, string) {
 
 type taggedSources struct {
 	sources  []externalSource
-	problems []string
+	problems []lockProblem
 }
 
 func readTaggedSources(c *config.Config, eco string) taggedSources {
@@ -145,7 +140,7 @@ func readTaggedSources(c *config.Config, eco string) taggedSources {
 		for _, lock := range locks.locks {
 			src, problem := lock.source(parser, absPath(c, lock.path))
 			if problem != "" {
-				tagged.problems = append(tagged.problems, problem)
+				tagged.problems = append(tagged.problems, lockProblem{lock.path, problem})
 				continue
 			}
 			tagged.sources = append(tagged.sources, src)
@@ -244,7 +239,8 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 			}
 		}
 		var here []externalSource
-		for _, src := range readTaggedSources(c, eco).sources {
+		tagged := readTaggedSources(c, eco)
+		for _, src := range tagged.sources {
 			if parent == nil {
 				known.add(eco, src)
 			}
@@ -255,11 +251,15 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		if len(here) > 0 {
 			set(eco, here, false)
 		}
-		if tagged := readTaggedSources(c, eco); len(tagged.sources)+len(tagged.problems) > 0 {
+		relPath := path.Join(rel, parser.Discover)
+		if len(here) > 0 || !IsFile(c, relPath) {
 			continue
 		}
-		relPath := path.Join(rel, parser.Discover)
-		if !IsFile(c, relPath) {
+		if len(tagged.sources)+len(tagged.problems) > 0 {
+			if parser.Tag.Hub != "" {
+				problem := fmt.Sprintf("%s is not the lock of any tag in MODULE.bazel; name it in a tag, or choose a lock with \"# gazelle:%s %s <lock>\" in %s", relPath, ExternalDirective, eco, BuildFilePath(c, rel))
+				set(eco, []externalSource{{Path: relPath, Problem: problem}}, false)
+			}
 			continue
 		}
 		manifest, err := loadExternal(parser, filepath.Join(c.RepoRoot, filepath.FromSlash(relPath)), relPath)
@@ -322,7 +322,13 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 			}
 			named := []externalSource{{Repo: repo, Path: relPath, Manifest: manifest}}
 			if len(fields) == 2 {
-				if tagged := taggedAt(c, eco, relPath); len(tagged) > 0 {
+				tagged, problem := taggedAt(c, eco, relPath)
+				if problem != "" {
+					errs = append(errs, fmt.Sprintf("dx_external: //%s: cannot tell the hub of %s: %s; or write the hub after the path in the dx_external line", rel, relPath, problem))
+					set(eco, list, true)
+					continue
+				}
+				if len(tagged) > 0 {
 					named = tagged
 				}
 			}
@@ -340,17 +346,29 @@ func packageDir(file string) string {
 	return ""
 }
 
-func taggedAt(c *config.Config, eco, relPath string) []externalSource {
+func taggedAt(c *config.Config, eco, relPath string) ([]externalSource, string) {
+	tagged := readTaggedSources(c, eco)
 	var named []externalSource
-	for _, src := range readTaggedSources(c, eco).sources {
+	for _, src := range tagged.sources {
 		if src.Path == relPath {
 			named = append(named, src)
 		}
 	}
-	return named
+	if len(named) > 0 || externalParsers[eco].DefaultRepo == "" {
+		return named, ""
+	}
+	for _, problem := range tagged.problems {
+		if problem.path == "" || problem.path == relPath {
+			return nil, problem.text
+		}
+	}
+	if len(tagged.sources) > 0 {
+		return nil, "name it in a tag in MODULE.bazel"
+	}
+	return nil, ""
 }
 
-func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, string) {
+func sourcesFor(c *config.Config, ecosystem string) ([]externalSource, string) {
 	idx := inheritedExternal(c)
 	if idx == nil {
 		return nil, ""
@@ -360,40 +378,69 @@ func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, st
 		tagged := readTaggedSources(c, ecosystem)
 		if len(tagged.problems) > 0 {
 			addModuleProblems(tagged.problems)
-			return nil, tagged.problems[0]
+			return nil, tagged.problems[0].text
 		}
 		if len(sources) == 0 {
 			sources = tagged.sources
 		}
 	}
+	for _, src := range sources {
+		if src.Problem != "" {
+			addModuleProblems([]lockProblem{{src.Path, src.Problem}})
+			return nil, src.Problem
+		}
+	}
+	return sources, ""
+}
+
+func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, string) {
+	sources, problem := sourcesFor(c, ecosystem)
+	if problem != "" {
+		return nil, problem
+	}
 	var out []label.Label
 	seen := map[label.Label]bool{}
 	hint := ""
-	primary := externalParsers[ecosystem].DefaultRepo
-	for _, tier := range []func(externalSource) bool{
-		func(src externalSource) bool { return primary != "" && src.apparentRepo() == primary },
-		func(src externalSource) bool { return primary == "" || src.apparentRepo() != primary },
-	} {
-		for _, src := range sources {
-			if !tier(src) {
-				continue
-			}
-			labels, h := src.lookup(name)
-			for _, l := range labels {
-				if !seen[l] {
-					seen[l] = true
-					out = append(out, l)
-				}
-			}
-			if hint == "" && h != "" {
-				hint = h + " (" + src.Path + ")"
+	for _, src := range sources {
+		labels, h := src.lookup(name)
+		for _, l := range labels {
+			if !seen[l] {
+				seen[l] = true
+				out = append(out, l)
 			}
 		}
-		if len(out) > 0 {
-			return out, ""
+		if hint == "" && h != "" {
+			hint = h + " (" + src.Path + ")"
 		}
 	}
+	if len(out) > 0 {
+		return out, ""
+	}
 	return nil, hint
+}
+
+func ExternalLabelsBeside(c *config.Config, ecosystem, repo, beside, name string) []label.Label {
+	sources, _ := sourcesFor(c, ecosystem)
+	inRepo := func(src externalSource, name string) []label.Label {
+		labels, _ := src.lookup(name)
+		return slices.DeleteFunc(slices.Clone(labels), func(l label.Label) bool { return l.Repo != repo })
+	}
+	var out []label.Label
+	for _, src := range sources {
+		if len(inRepo(src, beside)) == 0 {
+			continue
+		}
+		labels := inRepo(src, name)
+		if len(labels) == 0 {
+			return nil
+		}
+		for _, l := range labels {
+			if !slices.Contains(out, l) {
+				out = append(out, l)
+			}
+		}
+	}
+	return out
 }
 
 func ExternalElsewhere(c *config.Config, ecosystem, name string) string {

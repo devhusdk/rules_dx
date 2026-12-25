@@ -14,6 +14,9 @@ func NpmHub(repoRoot, lockRel string) string {
 			if hub, imported := lock.tag.Imported(lock.hub); imported {
 				return hub
 			}
+			if unread := lock.tag.unreadImport(lock.hub); unread != "" {
+				addModuleProblems([]lockProblem{{lock.path, unread}})
+			}
 			return lock.hub
 		}
 	}
@@ -21,9 +24,9 @@ func NpmHub(repoRoot, lockRel string) string {
 	return HubName("npm")
 }
 
-func addModuleProblems(problems []string) {
+func addModuleProblems(problems []lockProblem) {
 	for _, problem := range problems {
-		Errors.Add(GenerationError{Language: "module", Package: InPackage(""), Message: "module: " + problem})
+		Errors.Add(GenerationError{Language: "module", Package: InPackage(""), Message: "module: " + problem.text})
 	}
 }
 

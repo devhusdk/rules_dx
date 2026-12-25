@@ -3,6 +3,7 @@ package common
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -104,6 +105,18 @@ npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
 				t.Errorf("NpmHub = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestNpmHubReportsComputedUseRepo(t *testing.T) {
+	cfg := taggedConfig(t, map[string]string{"MODULE.bazel": `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
+use_repo(npm, site = HUB)
+`})
+	NpmHub(cfg.RepoRoot, "pnpm-lock.yaml")
+	want := "module: @web provides it, but the use_repo at MODULE.bazel:3 has names that are not string literals; write the strings there"
+	if got := strings.Join(Messages(Errors.Take()), "|"); got != want {
+		t.Errorf("errors = %q, want %q", got, want)
 	}
 }
 

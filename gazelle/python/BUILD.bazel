@@ -86,6 +86,7 @@ real_source_target(
     starlark_srcs = [
         "BUILD.bazel",
         "testdata/uv_hubs/MODULE.bazel",
+        "testdata/uv_optional_two_hubs/MODULE.bazel",
     ],
     tags = ["corpus"],
     toml_srcs = [

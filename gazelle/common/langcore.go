@@ -1170,9 +1170,6 @@ func ResolveSingle(c *config.Config, ix *resolve.RuleIndex, r *rule.Rule, raw an
 					}
 					continue
 				case len(ext) > 1:
-					if optional(ref) {
-						continue
-					}
 					spec.FailAmbiguous(from, name, formatLabels(ext))
 					continue
 				}

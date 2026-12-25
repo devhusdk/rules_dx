@@ -244,9 +244,10 @@ Most repositories need no `dx_external`. Gazelle reads the lockfile and the hub 
 
 - Gazelle uses the lockfiles in the nearest directory at or above the package. When there is none, it searches every lockfile the tags name.
 - The hub needs a `use_repo` entry. Gazelle writes the name you give it there.
-- When two hubs provide an import, the one with the default name below is used. When neither has it, the run fails and names both.
+- When two hubs provide an import, the run fails, names both and shows the line to add.
+- The run also fails when a package has an import to look up and the nearest lockfile with a default name is one that no tag names. Name it in a tag, or choose a lockfile with `dx_external`. This does not apply to `go.mod`.
 - The run fails when a hub has two lockfiles, except with `uv.project`, or when a lockfile is missing or unreadable.
-- Write the lockfile and hub name as plain strings.
+- Write the lockfile, the hub name, the names in `use_repo` and the arguments of `use_extension` as plain strings. Call the tags on the name you give `use_extension`. The run fails at anything it cannot read.
 
 When no tag names a lockfile for an ecosystem, each file below applies to its own directory and the ones under it:
 
@@ -270,7 +271,7 @@ When no tag names a lockfile for an ecosystem, each file below applies to its ow
 
 A lock below the root, except one of `go`, `maven`, `npm`, `pub` or `python`, has the default `<repo>_<directory>`, with `/` written as `.`, such as `dub_tools.app`.
 
-Use `dx_external` to choose between hubs that provide the same import. Without `<repo>`, the hub name comes from the tag that names the file. Repeat the line to use several files. `off` drops an inherited file. When an import is unresolved but such a file in another directory provides it, the error names the `dx_external` line to add.
+Use `dx_external` to choose between hubs that provide the same import. Without `<repo>`, the hub name comes from the tag that names the file, and the run fails when the tags leave the hub name open. Repeat the line to use several files. `off` drops an inherited file. When an import is unresolved but such a file in another directory provides it, the error names the `dx_external` line to add.
 
 ```starlark
 # gazelle:dx_external maven third_party/jvm/maven_install.json

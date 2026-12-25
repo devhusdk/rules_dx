@@ -53,6 +53,7 @@ python_test(
     deps = [
         ":collect_test_logs",
         "//core/quality/tools/python:link_directory",
+        "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],
 )
@@ -68,6 +69,7 @@ python_test(
     }),
     deps = [
         ":collect_test_logs",
+        "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],
 )

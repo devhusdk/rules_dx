@@ -3,6 +3,7 @@ package common
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 
@@ -10,16 +11,24 @@ import (
 )
 
 type moduleData struct {
-	text  string
-	calls []*build.CallExpr
-	tags  []ModuleTag
-	errs  []error
+	text   string
+	calls  []*build.CallExpr
+	tags   []ModuleTag
+	unread []unreadUse
+	errs   []error
+}
+
+type unreadUse struct {
+	extension ModuleExtension
+	problem   string
 }
 
 type ModuleExtension struct {
-	Module string
-	File   string
-	Name   string
+	Module   string
+	File     string
+	Name     string
+	Isolated string
+	Unread   string
 }
 
 type ModuleTag struct {
@@ -29,7 +38,7 @@ type ModuleTag struct {
 	File      string
 	Line      int
 	call      *build.CallExpr
-	imports   map[string]string
+	imports   *repoImports
 	self      string
 }
 
@@ -61,8 +70,15 @@ func (t ModuleTag) String(key string) (string, TagString) {
 }
 
 func (t ModuleTag) Imported(repo string) (string, bool) {
-	apparent, ok := t.imports[repo]
+	apparent, ok := t.imports.names[repo]
 	return apparent, ok
+}
+
+func (t ModuleTag) unreadImport(repo string) string {
+	if t.imports.unread == "" {
+		return ""
+	}
+	return fmt.Sprintf("@%s provides it, but the use_repo at %s has names that are not string literals; write the strings there", repo, t.imports.unread)
 }
 
 func (t ModuleTag) LocalFile(label string) (string, bool) {
@@ -141,7 +157,7 @@ func readModule(repoRoot string) moduleData {
 		}
 	}
 	walk("MODULE.bazel")
-	m.tags = readModuleTags(files, m.calls)
+	m.tags, m.unread = readModuleTags(files, m.calls)
 	return m
 }
 
@@ -171,64 +187,141 @@ func moduleNames(calls []*build.CallExpr) (names map[string]string, self string)
 	return names, self
 }
 
-func readModuleTags(files []moduleSegment, calls []*build.CallExpr) []ModuleTag {
-	names, self := moduleNames(calls)
-	var tags []ModuleTag
-	imports := map[ModuleExtension]map[string]string{}
-	for _, segment := range files {
-		proxies := map[string]ModuleExtension{}
-		for _, stmt := range segment.file.Stmt {
-			if assign, ok := stmt.(*build.AssignExpr); ok {
-				lhs, lhsOK := assign.LHS.(*build.Ident)
-				if extension, extensionOK := usedExtension(assign.RHS, names); lhsOK && extensionOK {
-					proxies[lhs.Name] = extension
-					if imports[extension] == nil {
-						imports[extension] = map[string]string{}
-					}
-				}
-				continue
-			}
-			call, ok := stmt.(*build.CallExpr)
-			if !ok {
-				continue
-			}
-			switch fn := call.X.(type) {
-			case *build.Ident:
-				if fn.Name != "use_repo" || len(call.List) == 0 {
-					continue
-				}
-				if proxy, proxyOK := call.List[0].(*build.Ident); proxyOK {
-					if extension, known := proxies[proxy.Name]; known {
-						addImports(imports[extension], call.List[1:])
-					}
-				}
-			case *build.DotExpr:
-				proxy, proxyOK := fn.X.(*build.Ident)
-				if !proxyOK {
-					continue
-				}
-				extension, known := proxies[proxy.Name]
-				if !known {
-					continue
-				}
-				start, _ := call.Span()
-				tags = append(tags, ModuleTag{
-					Extension: extension,
-					Proxy:     proxy.Name,
-					Class:     fn.Name,
-					File:      segment.rel,
-					Line:      start.Line,
-					call:      call,
-					imports:   imports[extension],
-					self:      self,
-				})
-			}
-		}
-	}
-	return tags
+type tagReader struct {
+	names   map[string]string
+	self    string
+	rel     string
+	proxies map[string]ModuleExtension
+	imports map[ModuleExtension]*repoImports
+	tags    []ModuleTag
+	unread  []unreadUse
 }
 
-func usedExtension(expr build.Expr, names map[string]string) (ModuleExtension, bool) {
+func readModuleTags(files []moduleSegment, calls []*build.CallExpr) ([]ModuleTag, []unreadUse) {
+	names, self := moduleNames(calls)
+	r := &tagReader{names: names, self: self, imports: map[ModuleExtension]*repoImports{}}
+	for _, segment := range files {
+		r.rel = segment.rel
+		r.proxies = map[string]ModuleExtension{}
+		for _, stmt := range segment.file.Stmt {
+			r.statement(stmt)
+		}
+	}
+	return r.tags, r.unread
+}
+
+func (r *tagReader) statement(stmt build.Expr) {
+	assign, ok := stmt.(*build.AssignExpr)
+	if !ok {
+		r.visit(stmt)
+		return
+	}
+	lhs, named := assign.LHS.(*build.Ident)
+	if !named {
+		r.visit(assign.RHS)
+		return
+	}
+	extension, known := r.proxy(assign.RHS)
+	if !known {
+		extension, known = r.usedExtension(assign.RHS)
+	}
+	if known {
+		r.proxies[lhs.Name] = extension
+		if r.imports[extension] == nil {
+			r.imports[extension] = &repoImports{names: map[string]string{}}
+		}
+		return
+	}
+	r.visit(assign.RHS)
+	delete(r.proxies, lhs.Name)
+}
+
+func (r *tagReader) visit(expr build.Expr) {
+	switch expr := expr.(type) {
+	case *build.Ident:
+		if extension, known := r.proxies[expr.Name]; known {
+			r.unreadable(expr, extension, expr.Name)
+		}
+		return
+	case *build.AssignExpr:
+		r.visit(expr.RHS)
+		return
+	case *build.CallExpr:
+		if r.call(expr) {
+			return
+		}
+	}
+	build.WalkOnce(expr, func(child *build.Expr) { r.visit(*child) })
+}
+
+func (r *tagReader) call(call *build.CallExpr) bool {
+	args := call.List
+	switch fn := call.X.(type) {
+	case *build.Ident:
+		if fn.Name == "use_extension" {
+			extension, _ := r.usedExtension(call)
+			r.unreadable(call, extension, "<name>")
+			return true
+		}
+		if len(args) == 0 || !slices.Contains([]string{"use_repo", "inject_repo", "override_repo"}, fn.Name) {
+			return false
+		}
+		extension, known := r.proxy(args[0])
+		if !known {
+			return false
+		}
+		args = args[1:]
+		if fn.Name == "use_repo" {
+			r.imports[extension].add(args, r.position(call))
+		}
+	case *build.DotExpr:
+		extension, known := r.proxy(fn.X)
+		if !known {
+			return false
+		}
+		start, _ := call.Span()
+		r.tags = append(r.tags, ModuleTag{
+			Extension: extension,
+			Proxy:     MustAs[*build.Ident](fn.X).Name,
+			Class:     fn.Name,
+			File:      r.rel,
+			Line:      start.Line,
+			call:      call,
+			imports:   r.imports[extension],
+			self:      r.self,
+		})
+	default:
+		return false
+	}
+	for _, arg := range args {
+		r.visit(arg)
+	}
+	return true
+}
+
+func (r *tagReader) proxy(expr build.Expr) (ModuleExtension, bool) {
+	ident, ok := expr.(*build.Ident)
+	if !ok {
+		return ModuleExtension{}, false
+	}
+	extension, known := r.proxies[ident.Name]
+	return extension, known
+}
+
+func (r *tagReader) position(expr build.Expr) string {
+	start, _ := expr.Span()
+	return fmt.Sprintf("%s:%d", r.rel, start.Line)
+}
+
+func (r *tagReader) unreadable(expr build.Expr, extension ModuleExtension, name string) {
+	used := name
+	if _, call := expr.(*build.CallExpr); call {
+		used = "use_extension"
+	}
+	r.unread = append(r.unread, unreadUse{extension, fmt.Sprintf("%s: cannot read this use of %s; write its tags as %s.<tag>(...)", r.position(expr), used, name)})
+}
+
+func (r *tagReader) usedExtension(expr build.Expr) (ModuleExtension, bool) {
 	call, ok := expr.(*build.CallExpr)
 	if !ok {
 		return ModuleExtension{}, false
@@ -236,55 +329,84 @@ func usedExtension(expr build.Expr, names map[string]string) (ModuleExtension, b
 	if fn, fnOK := call.X.(*build.Ident); !fnOK || fn.Name != "use_extension" {
 		return ModuleExtension{}, false
 	}
-	arg := func(position int, key string) (string, bool) {
-		if len(call.List) > position {
-			if value, valueOK := stringValue(call.List[position]); valueOK {
-				return value, true
+	unread := func(key, want, write string) (ModuleExtension, bool) {
+		return ModuleExtension{Unread: fmt.Sprintf("%s: cannot read %s of use_extension, which is not %s; write the %s there", r.position(call), key, want, write)}, true
+	}
+	var values [2]string
+	for i, key := range []string{"extension_bzl_file", "extension_name"} {
+		value, read := stringArg(call, key)
+		if len(call.List) > i {
+			if positional, positionalOK := stringValue(call.List[i]); positionalOK {
+				value, read = positional, true
 			}
 		}
-		return stringArg(call, key)
+		if !read {
+			return unread(key, "a string literal", "string")
+		}
+		values[i] = value
 	}
-	file, fileOK := arg(0, "extension_bzl_file")
-	name, nameOK := arg(1, "extension_name")
-	if !fileOK || !nameOK {
-		return ModuleExtension{}, false
-	}
-	repo, pkg, target := splitLabel(file)
-	module, known := names[repo]
+	repo, pkg, target := splitLabel(values[0])
+	module, known := r.names[repo]
 	if !known {
 		module = repo
 	}
-	return ModuleExtension{Module: module, File: "//" + pkg + ":" + target, Name: name}, true
+	extension := ModuleExtension{Module: module, File: "//" + pkg + ":" + target, Name: values[1]}
+	for _, arg := range call.List {
+		assign, assignOK := arg.(*build.AssignExpr)
+		if !assignOK {
+			continue
+		}
+		if lhs, lhsOK := assign.LHS.(*build.Ident); !lhsOK || lhs.Name != "isolate" {
+			continue
+		}
+		value, valueOK := assign.RHS.(*build.Ident)
+		switch {
+		case valueOK && value.Name == "True":
+			extension.Isolated = r.position(call)
+		case !valueOK || value.Name != "False":
+			return unread("isolate", "True or False", "value")
+		}
+	}
+	return extension, true
 }
 
-func addImports(imports map[string]string, args []build.Expr) {
+type repoImports struct {
+	names  map[string]string
+	unread string
+}
+
+func (i *repoImports) add(args []build.Expr, position string) {
 	add := func(apparent, repo string) {
-		if have, ok := imports[repo]; !ok || apparent == repo || have != repo && apparent < have {
-			imports[repo] = apparent
+		if have, ok := i.names[repo]; !ok || apparent == repo || have != repo && apparent < have {
+			i.names[repo] = apparent
 		}
 	}
 	for _, arg := range args {
 		switch arg := arg.(type) {
 		case *build.StringExpr:
 			add(arg.Value, arg.Value)
+			continue
 		case *build.AssignExpr:
 			lhs, lhsOK := arg.LHS.(*build.Ident)
 			if repo, ok := stringValue(arg.RHS); ok && lhsOK {
 				add(lhs.Name, repo)
-			}
-		case *build.UnaryExpr:
-			dict, ok := arg.X.(*build.DictExpr)
-			if !ok {
 				continue
 			}
-			for _, entry := range dict.List {
-				apparent, apparentOK := stringValue(entry.Key)
-				repo, repoOK := stringValue(entry.Value)
-				if apparentOK && repoOK {
-					add(apparent, repo)
+		case *build.UnaryExpr:
+			if dict, ok := arg.X.(*build.DictExpr); ok {
+				for _, entry := range dict.List {
+					apparent, apparentOK := stringValue(entry.Key)
+					repo, repoOK := stringValue(entry.Value)
+					if apparentOK && repoOK {
+						add(apparent, repo)
+					} else {
+						i.unread = position
+					}
 				}
+				continue
 			}
 		}
+		i.unread = position
 	}
 }
 

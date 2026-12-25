@@ -122,33 +122,47 @@ func (l *pythonLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 
 func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
-	if addsCoverage(raw) {
+	if onlyImpliesCoverage(raw) {
 		lookup := spec.External
 		spec.External = func(name string) ([]label.Label, string) {
-			labels, hint := lookup(name)
-			if name == coverageImport {
-				hub := pytestHub(c, lookup)
-				labels = slices.DeleteFunc(labels, func(found label.Label) bool { return found.Repo != hub })
+			if name != coverageImport {
+				return lookup(name)
 			}
-			return labels, hint
+			var labels []label.Label
+			for _, hub := range pytestHubs(c, lookup) {
+				labels = append(labels, common.ExternalLabelsBeside(c, languageName, hub, pytestImport, coverageImport)...)
+			}
+			return labels, ""
 		}
 	}
 	common.ResolveSingle(c, ix, r, raw, from, spec)
 }
 
-func addsCoverage(raw any) bool {
+func onlyImpliesCoverage(raw any) bool {
 	refs, _ := common.UnwrapRefImportSet(raw)
-	return slices.ContainsFunc(refs, func(ref common.ImportRef) bool { return ref.Root == coverageImport && ref.Optional })
+	implied := false
+	for _, ref := range refs {
+		if ref.Root != coverageImport {
+			continue
+		}
+		if !ref.Implied {
+			return false
+		}
+		implied = true
+	}
+	return implied
 }
 
-func pytestHub(c *config.Config, lookup func(string) ([]label.Label, string)) string {
+func pytestHubs(c *config.Config, lookup func(string) ([]label.Label, string)) []string {
 	if mapped, ok := resolve.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: pytestImport}, languageName); ok {
-		return mapped.Repo
+		return []string{mapped.Repo}
 	}
-	if labels, _ := lookup(pytestImport); len(labels) > 0 {
-		return labels[0].Repo
+	var hubs []string
+	labels, _ := lookup(pytestImport)
+	for _, found := range labels {
+		hubs = append(hubs, found.Repo)
 	}
-	return ""
+	return hubs
 }
 
 func findModule(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) common.JSLookup {
@@ -419,7 +433,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			}
 			kind = testKind
 			if !p.plain {
-				refs = append(slices.Clone(refs), common.ImportRef{Spec: pytestImport, Root: pytestImport}, common.ImportRef{Spec: coverageImport, Root: coverageImport, Optional: true})
+				refs = append(slices.Clone(refs), common.ImportRef{Spec: pytestImport, Root: pytestImport}, common.ImportRef{Spec: coverageImport, Root: coverageImport, Optional: true, Implied: true})
 			}
 		}
 		r := rule.NewRule(kind, p.name)

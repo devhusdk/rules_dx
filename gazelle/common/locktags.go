@@ -35,12 +35,17 @@ func (t lockTag) matches(tag ModuleTag) bool {
 	if class == "" {
 		class = entry.Tag
 	}
-	if tag.Class != class {
-		return false
+	return tag.Class == class && t.reads(tag.Extension)
+}
+
+func (t lockTag) reads(extension ModuleExtension) bool {
+	if extension.Unread != "" {
+		return true
 	}
+	entry := registryEntry(t.Ecosystem)
 	module, pkg, name := splitLabel(entry.Extension)
 	for _, file := range append([]extensionFile{{module, "//" + pkg + ":" + name}}, t.Upstream...) {
-		if tag.Extension.Module == file.Module && tag.Extension.File == file.File {
+		if extension.Module == file.Module && extension.File == file.File {
 			return true
 		}
 	}
@@ -53,9 +58,14 @@ type hubLock struct {
 	tag  ModuleTag
 }
 
+type lockProblem struct {
+	path string
+	text string
+}
+
 type hubLocks struct {
 	locks    []hubLock
-	problems []string
+	problems []lockProblem
 }
 
 func readHubLocks(repoRoot string, shape lockTag) hubLocks {
@@ -64,6 +74,14 @@ func readHubLocks(repoRoot string, shape lockTag) hubLocks {
 		hub       string
 	}
 	var found hubLocks
+	problem := func(path, text string) {
+		found.problems = append(found.problems, lockProblem{path, text})
+	}
+	for _, use := range loadModule(repoRoot).unread {
+		if shape.reads(use.extension) {
+			problem("", use.problem)
+		}
+	}
 	locked := map[hubKey]hubLock{}
 	for _, tag := range ModuleTags(repoRoot) {
 		if !shape.matches(tag) {
@@ -74,23 +92,27 @@ func readHubLocks(repoRoot string, shape lockTag) hubLocks {
 			continue
 		}
 		if state == TagStringComputed {
-			found.problems = append(found.problems, tag.computed(shape.Lock))
+			problem("", tag.computed(shape.Lock))
+			continue
+		}
+		file, local := tag.LocalFile(label)
+		if !local {
+			continue
+		}
+		if tag.Extension.Unread != "" {
+			problem(file, tag.Extension.Unread)
 			continue
 		}
 		hub := ""
 		if shape.Hub != "" {
 			hub, state = tag.String(shape.Hub)
 			if state == TagStringComputed {
-				found.problems = append(found.problems, tag.computed(shape.Hub))
+				problem(file, tag.computed(shape.Hub))
 				continue
 			}
 			if state == TagStringAbsent {
 				hub = shape.DefaultHub
 			}
-		}
-		file, local := tag.LocalFile(label)
-		if !local {
-			continue
 		}
 		lock := hubLock{hub: hub, path: file, tag: tag}
 		key := hubKey{tag.Extension, hub}
@@ -99,7 +121,7 @@ func readHubLocks(repoRoot string, shape lockTag) hubLocks {
 			continue
 		}
 		if repeated && hub != "" && !shape.SharedHub {
-			found.problems = append(found.problems, fmt.Sprintf("hub %q has two locks, %s (%s) and %s (%s); keep one of them", hub, first.path, first.tag.Position(), lock.path, tag.Position()))
+			problem(file, fmt.Sprintf("hub %q has two locks, %s (%s) and %s (%s); keep one of them", hub, first.path, first.tag.Position(), lock.path, tag.Position()))
 			continue
 		}
 		locked[key] = lock

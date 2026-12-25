@@ -2,6 +2,7 @@ package common
 
 import (
 	"context"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -555,7 +556,7 @@ func TestResolveSingleMissingExternalHint(t *testing.T) {
 	}
 }
 
-func TestExternalToolReposAreNotCandidatesForWorkspaceImports(t *testing.T) {
+func TestExternalReposOfOneDirectoryAreAllCandidates(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "third_party/maven_install.json", testMavenLock)
 	dotFile(t, root, "third_party/tool/maven_install.json", `{"packages": {"com.google.guava:guava": ["com.google.common.collect"], "org.tool:lib": ["org.tool"]}}`)
@@ -565,7 +566,7 @@ func TestExternalToolReposAreNotCandidatesForWorkspaceImports(t *testing.T) {
 		t.Fatal(errs)
 	}
 	for _, tc := range []struct{ imp, want string }{
-		{"com.google.common.collect.ImmutableList", "@maven//:com_google_guava_guava"},
+		{"com.google.common.collect.ImmutableList", "@tool_maven//:com_google_guava_guava,@maven//:com_google_guava_guava"},
 		{"org.tool.Thing", "@tool_maven//:org_tool_lib"},
 	} {
 		if got, _ := ExternalLabels(workspace, "maven", tc.imp); labelStrings(got) != tc.want {
@@ -671,6 +672,36 @@ func TestTaggedLockResolution(t *testing.T) {
 			imp:    "com.google.common.collect.Lists", want: "@one//:com_google_guava_guava",
 		},
 		{
+			name:   "default hub name is one of two choices",
+			module: testMavenModule + `maven.install(lock_file = "//deps:one.json")` + "\n" + `maven.install(name = "spark", lock_file = "//deps:two.json")` + "\nuse_repo(maven, \"maven\", \"spark\")\n",
+			files:  map[string]string{"deps/one.json": guava, "deps/two.json": guava},
+			imp:    "com.google.common.collect.Lists", want: "@maven//:com_google_guava_guava,@spark//:com_google_guava_guava",
+		},
+		{
+			name:   "tag through a second name of the extension",
+			module: testMavenModule + "m = maven\n" + `m.install(name = "one", lock_file = "//deps:one.json")` + "\nuse_repo(m, uno = \"one\")\n",
+			files:  map[string]string{"deps/one.json": guava},
+			imp:    "com.google.common.collect.Lists", want: "@uno//:com_google_guava_guava",
+		},
+		{
+			name:   "tag in a list",
+			module: testMavenModule + `[maven.install(name = "one", lock_file = "//deps:one.json") for _ in [1]]` + "\nuse_repo(maven, \"one\")\n",
+			files:  map[string]string{"deps/one.json": guava},
+			imp:    "com.google.common.collect.Lists", want: "@one//:com_google_guava_guava",
+		},
+		{
+			name: "isolated extensions with the same hub name",
+			module: `a = use_extension("@rules_jvm_external//:extensions.bzl", "maven", isolate = True)
+b = use_extension("@rules_jvm_external//:extensions.bzl", "maven", isolate = True)
+a.install(lock_file = "//deps:one.json")
+b.install(lock_file = "//deps:two.json")
+use_repo(a, a_maven = "maven")
+use_repo(b, b_maven = "maven")
+`,
+			files: map[string]string{"deps/one.json": guava, "deps/two.json": joda},
+			imp:   "org.joda.time.DateTime", want: "@b_maven//:joda_time_joda_time",
+		},
+		{
 			name:       "directive without a repo takes the hub of the tag",
 			module:     testMavenModule + `maven.install(name = "one", lock_file = "//deps:one.json")` + "\n" + `maven.install(name = "two", lock_file = "//deps:two.json")` + "\nuse_repo(maven, \"one\", \"two\")\n",
 			files:      map[string]string{"deps/one.json": guava, "deps/two.json": guava},
@@ -722,6 +753,12 @@ func TestTaggedLockProblems(t *testing.T) {
 		{"missing", `maven.install(name = "one", lock_file = "//:gone.json")`, "module: MODULE.bazel:2: maven.install names the lock gone.json, which does not exist"},
 		{"directory", `maven.install(name = "one", lock_file = "//:dir")`, "module: MODULE.bazel:2: cannot read dir, the lock of maven.install: is a directory"},
 		{"no lock", `maven.install(name = "one")`, ""},
+		{"tags in a list comprehension", `[maven.install(name = n, lock_file = "//:%s.json" % n) for n in ["one", "two"]]`, "module: MODULE.bazel:2: cannot read lock_file of maven.install, which is not a string literal; write the string there"},
+		{"extension in a loop variable", `[m.install(name = "one", lock_file = "//:one.json") for m in [maven]]`, "module: MODULE.bazel:2: cannot read this use of maven; write its tags as maven.<tag>(...)"},
+		{"tag class in a variable", "install = maven.install\ninstall(name = \"one\", lock_file = \"//:one.json\")", "module: MODULE.bazel:2: cannot read this use of maven; write its tags as maven.<tag>(...)"},
+		{"extension without a name", "use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\").install(name = \"one\", lock_file = \"//:one.json\")", "module: MODULE.bazel:2: cannot read this use of use_extension; write its tags as <name>.<tag>(...)"},
+		{"computed extension file", "jvm = use_extension(FILE, \"maven\")\njvm.install(name = \"one\", lock_file = \"//:one.json\")", "module: MODULE.bazel:2: cannot read extension_bzl_file of use_extension, which is not a string literal; write the string there"},
+		{"computed isolate", "jvm = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\", isolate = X)\njvm.install(name = \"one\", lock_file = \"//:one.json\")", "module: MODULE.bazel:2: cannot read isolate of use_extension, which is not True or False; write the value there"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := taggedConfig(t, map[string]string{"MODULE.bazel": testMavenModule + tc.tag + "\n", "dir/file": ""})
@@ -730,6 +767,104 @@ func TestTaggedLockProblems(t *testing.T) {
 			}
 			if got := strings.Join(Messages(Errors.Take()), "|"); got != tc.want {
 				t.Errorf("errors = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestComputedUseRepo(t *testing.T) {
+	for _, use := range []string{"use_repo(maven, HUB)", "use_repo(maven, one = HUB)", "use_repo(maven, **{\"x\": HUB})", "[use_repo(maven, n) for n in [\"one\"]]"} {
+		t.Run(use, func(t *testing.T) {
+			cfg := taggedConfig(t, map[string]string{
+				"MODULE.bazel":   testMavenModule + `maven.install(name = "one", lock_file = "//deps:lock.json")` + "\n" + use + "\n",
+				"deps/lock.json": `{"packages": {"joda-time:joda-time": ["org.joda.time"]}}`,
+			})
+			got, hint := ExternalLabels(cfg, "maven", "org.joda.time.DateTime")
+			want := "@one provides it, but the use_repo at MODULE.bazel:3 has names that are not string literals; write the strings there (deps/lock.json)"
+			if got != nil || hint != want {
+				t.Errorf("got %v, hint %q, want hint %q", got, hint, want)
+			}
+		})
+	}
+}
+
+func TestUntaggedLockNextToTaggedOnes(t *testing.T) {
+	cfg := taggedConfig(t, map[string]string{
+		"MODULE.bazel": `uv = use_extension("@rules_py//uv:extensions.bzl", "uv")
+uv.project(hub_name = "tools", lock = "//tools:uv.lock")
+use_repo(uv, "tools")
+`,
+		"tools/uv.lock": "version = 1\n\n[[package]]\nname = \"requests\"\nversion = \"1\"\n",
+		"app/uv.lock":   "version = 1\n\n[[package]]\nname = \"requests\"\nversion = \"2\"\n",
+	})
+	const want = `module: app/uv.lock is not the lock of any tag in MODULE.bazel; name it in a tag, or choose a lock with "# gazelle:dx_external python <lock>" in app/BUILD.bazel`
+	for _, tc := range []struct{ rel, directives, labels, problem string }{
+		{"app", "", "", want},
+		{"app/sub", "", "", want},
+		{"app", "# gazelle:dx_external python tools/uv.lock\n", "@tools//requests", ""},
+		{"tools", "", "@tools//requests", ""},
+		{"other", "", "@tools//requests", ""},
+	} {
+		t.Run(tc.rel+tc.directives, func(t *testing.T) {
+			at := cfg.Clone()
+			if path.Dir(tc.rel) != "." {
+				if errs := ConfigureExternal(at, path.Dir(tc.rel), nil); errs != nil {
+					t.Fatal(errs)
+				}
+				at = at.Clone()
+			}
+			if errs := ConfigureExternal(at, tc.rel, directiveFile(t, tc.rel, tc.directives)); errs != nil {
+				t.Fatal(errs)
+			}
+			got, _ := ExternalLabels(at, "python", "requests")
+			if labelStrings(got) != tc.labels {
+				t.Errorf("labels = %q, want %q", labelStrings(got), tc.labels)
+			}
+			if got := strings.Join(Messages(Errors.Take()), "|"); got != tc.problem {
+				t.Errorf("errors = %q, want %q", got, tc.problem)
+			}
+		})
+	}
+}
+
+func TestDirectiveWithoutRepoNeedsAHubName(t *testing.T) {
+	const computed = "MODULE.bazel:2: cannot read name of maven.install, which is not a string literal; write the string there"
+	for _, tc := range []struct{ name, tag, directive, want string }{
+		{"computed hub", `maven.install(name = HUB, lock_file = "//:lock.json")`, "lock.json", "dx_external: //app: cannot tell the hub of lock.json: " + computed + "; or write the hub after the path in the dx_external line"},
+		{"computed hub of another lock", `maven.install(name = HUB, lock_file = "//:other.json")` + "\n" + `maven.install(name = "one", lock_file = "//:lock.json")`, "lock.json", ""},
+		{"no tag names the lock", `maven.install(name = "one", lock_file = "//:other.json")`, "lock.json", "dx_external: //app: cannot tell the hub of lock.json: name it in a tag in MODULE.bazel; or write the hub after the path in the dx_external line"},
+		{"named in the line", `maven.install(name = HUB, lock_file = "//:lock.json")`, "lock.json one", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := taggedConfig(t, map[string]string{"MODULE.bazel": testMavenModule + tc.tag + "\n", "lock.json": `{"packages": {}}`, "other.json": `{"packages": {}}`})
+			errs := ConfigureExternal(cfg.Clone(), "app", directiveFile(t, "app", "# gazelle:dx_external maven "+tc.directive+"\n"))
+			if got := strings.Join(errs, "|"); got != tc.want {
+				t.Errorf("errors = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestExternalLabelsBesideNeedsTheSameLock(t *testing.T) {
+	const pytest, both = "version = 1\n\n[[package]]\nname = \"pytest\"\nversion = \"1\"\n", "version = 1\n\n[[package]]\nname = \"pytest\"\nversion = \"1\"\n\n[[package]]\nname = \"coverage\"\nversion = \"1\"\n"
+	for _, tc := range []struct{ name, a, b, want string }{
+		{"both locks", both, both, "@py//coverage"},
+		{"only one of the pytest locks", pytest, both, ""},
+		{"only a lock without pytest", pytest, "version = 1\n\n[[package]]\nname = \"coverage\"\nversion = \"1\"\n", ""},
+		{"next to a lock with neither", both, "version = 1\n", "@py//coverage"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := taggedConfig(t, map[string]string{
+				"MODULE.bazel": `uv = use_extension("@rules_py//uv:extensions.bzl", "uv")
+uv.project(hub_name = "py", lock = "//a:uv.lock")
+uv.project(hub_name = "py", lock = "//b:uv.lock")
+use_repo(uv, "py")
+`,
+				"a/uv.lock": tc.a,
+				"b/uv.lock": tc.b,
+			})
+			if got := labelStrings(ExternalLabelsBeside(cfg, "python", "py", "pytest", "coverage")); got != tc.want {
+				t.Errorf("labels = %q, want %q", got, tc.want)
 			}
 		})
 	}

@@ -1,6 +1,7 @@
 """Applies one TEST_CONFIGS entry to the subjects of a quality test."""
 
-load("//core:no_coverage.bzl", "no_coverage_transition")
+load("//core:no_coverage.bzl", "COVERAGE_SETTINGS", "coverage_settings")
+load(":defs.bzl", "coverage_subject_settings")
 load(":test_configs.bzl", "TEST_CONFIGS", "TEST_CONFIG_SETTINGS")
 
 visibility(["//avro/...", "//core/...", "//flutter/...", "//php/...", "//qt/...", "//tools/..."])
@@ -41,13 +42,24 @@ def _config_results_impl(ctx):
         fail("%s: no result files" % ctx.label)
     return [DefaultInfo(files = files, runfiles = ctx.runfiles(transitive_files = files))]
 
+def _results_transition_impl(settings, attr):
+    """Builds the subject as dx check does, or instrumented as the joined check of CI does."""
+    return coverage_subject_settings() if attr.coverage else coverage_settings(settings)
+
+_results_transition = transition(
+    implementation = _results_transition_impl,
+    inputs = COVERAGE_SETTINGS,
+    outputs = COVERAGE_SETTINGS,
+)
+
 config_results = rule(
     implementation = _config_results_impl,
-    cfg = no_coverage_transition,
+    cfg = _results_transition,
     doc = "Exposes the real aspect results of a subject under one configuration, without coverage because dx check lints uninstrumented code.",
     attrs = {
         "allow_empty": attr.bool(doc = "Accepts a subject without result files."),
         "config": config_attr(),
+        "coverage": attr.bool(doc = "Lints an instrumented build instead, as the check that CI joins to its coverage run does."),
         "subject": attr.label(doc = "Subject that carries the results.", mandatory = True, cfg = config_transition),
     },
 )

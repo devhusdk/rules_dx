@@ -4,6 +4,7 @@ use crate::layout::HOME_DIR;
 use crate::testkit::probe_command;
 use core::time::Duration;
 use dx_path::host::Os;
+use std::env;
 use std::ffi::OsStr;
 use std::ffi::OsString;
 use std::fs;
@@ -77,6 +78,16 @@ fn the_command_home_is_the_slot_home_unless_the_caller_names_one() {
     apply_env_at(slot, &mut caller, &[("HOME", "caller-home")], &[]);
     assert_eq!(env_of(&caller, "HOME"), Some(OsString::from("caller-home")));
     assert_eq!(env_of(&caller, "USERPROFILE"), slot_home);
+}
+
+#[test]
+fn an_instrumented_nested_program_writes_no_profile_into_its_workspace() {
+    let mut command = Command::new("dx");
+    apply_env_at(Path::new("slot"), &mut command, &[], &[]);
+    let profile = env_of(&command, "LLVM_PROFILE_FILE");
+    let outer = env::var_os("LLVM_PROFILE_FILE");
+    let slot = Path::new("slot").join("%m.profraw").into_os_string();
+    assert_eq!(profile, outer.is_none().then_some(slot));
 }
 
 #[test]

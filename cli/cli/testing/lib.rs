@@ -1308,6 +1308,31 @@ pub fn write_bep_artifact<C: Cli>(harness: &Harness<C>, name: &str, bytes: &[u8]
     format!("file://{}", path.display())
 }
 
+const SOURCES_ASPECT: &str = "//core/quality:coverage_sources.bzl%dx_coverage_sources_aspect";
+
+#[must_use]
+pub fn sources_completed(label: &str, success: bool, set: &str) -> String {
+    let mut completed = serde_json::json!({"success": success});
+    if success {
+        completed["outputGroup"] =
+            serde_json::json!([{"name": "dx_coverage_sources", "fileSets": [{"id": set}]}]);
+    }
+    serde_json::json!({
+        "id": {"targetCompleted": {"label": label, "aspect": SOURCES_ASPECT}},
+        "completed": completed,
+    })
+    .to_string()
+}
+
+#[must_use]
+pub fn sources_set(set: &str, uri: &str) -> String {
+    serde_json::json!({
+        "id": {"namedSet": {"id": set}},
+        "namedSetOfFiles": {"files": [{"name": "lib.dx_coverage_sources.txt", "uri": uri}]},
+    })
+    .to_string()
+}
+
 pub fn write_manifest_sources<C: Cli>(harness: &Harness<C>, manifest: &str) {
     for path in manifest.lines().filter_map(|line| {
         line.strip_prefix("prod source ")

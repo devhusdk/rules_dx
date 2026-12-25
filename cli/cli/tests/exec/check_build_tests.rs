@@ -5,6 +5,7 @@ use dx_exec_quality::check_build::UmbrellaChecks;
 use dx_exec_quality::execute_quality_phase;
 use dx_plan::args::Command;
 use dx_plan::plan;
+use dx_plan::plan::{LINK_REQUEST_OUTPUT_GROUP, SKIP_OUTPUT_GROUP, UNRECOGNIZED_OUTPUT_GROUP};
 use dx_plan::resolve::RepositoryOptionsQuery;
 use dx_process::{ChildStatus, Runner};
 use serde_json::Value;
@@ -752,7 +753,7 @@ fn test_target(label: &str, builds: bool) -> Events {
     .into()
 }
 
-fn finished_test(harness: &Harness, label: &str, passes: bool) -> Events {
+fn finished_test(harness: &Harness, label: &str, passes: bool, lcov: Option<&str>) -> Events {
     let (status, case) = if passes {
         ("PASSED", "")
     } else {
@@ -766,6 +767,11 @@ fn finished_test(harness: &Harness, label: &str, passes: bool) -> Events {
         )
         .as_bytes(),
     );
+    let mut entries = vec![("test.xml".to_owned(), xml)];
+    if let Some(lcov) = lcov {
+        let uri = write_bep_artifact(harness, "coverage.dat", lcov.as_bytes());
+        entries.push(("test.lcov".to_owned(), uri));
+    }
     let mut events = test_target(label, true);
     events.extend([
         (
@@ -775,7 +781,7 @@ fn finished_test(harness: &Harness, label: &str, passes: bool) -> Events {
                 cached: None,
                 configuration: None,
                 duration_millis: None,
-                entries: &[("test.xml".to_owned(), xml)],
+                entries: &entries,
                 label,
                 run: 1,
                 shard: 1,
@@ -799,7 +805,7 @@ fn tests_beside(
     finished: &[(&str, bool)],
 ) -> (Harness, Events) {
     for &(label, passes) in finished {
-        events.extend(finished_test(&harness, label, passes));
+        events.extend(finished_test(&harness, label, passes, None));
     }
     (harness, events)
 }
@@ -1054,29 +1060,165 @@ fn the_tests_keep_their_own_command_where_a_joined_one_would_not_fit() {
     }
 }
 
+const COVERED_CHECK: [&str; 4] = ["check", "--coverage", "//...", "--output=json"];
+const COLLECTORLESS: &str = "//a:collectorless";
+
+fn sources_manifest(harness: &Harness, label: &str, set: &str, path: &str) -> Events {
+    let manifest = format!("v2 cell linux_x86_64\nprod source {path}\n");
+    write_manifest_sources(harness, &manifest);
+    let uri = write_bep_artifact(harness, &format!("{set}.txt"), manifest.as_bytes());
+    vec![
+        (None, sources_set(set, &uri)),
+        (None, sources_completed(label, true, set)),
+    ]
+}
+
 #[test]
-fn the_joined_build_leaves_the_tests_without_coverage_to_the_coverage_phase() {
-    let setup = tests_beside(mixed_findings("joined-coverage", true), &[(PASSING, true)]);
-    let ran = check_ended_by(
-        Some(0),
-        setup,
-        &["check", "--coverage", "//...", "--output=json"],
+fn a_check_with_coverage_runs_every_test_once_in_the_quality_build() {
+    let (harness, mut events) = mixed_findings("joined-coverage", true);
+    events.extend(sources_manifest(&harness, "//a:lib", "s1", "src/a.py"));
+    events.extend(finished_test(
+        &harness,
+        PASSING,
         true,
-    );
+        Some("SF:src/a.py\nDA:1,1\nend_of_record\n"),
+    ));
+    events.extend(finished_test(&harness, COLLECTORLESS, true, None));
+    let ran = check_ended_by(Some(0), (harness, events), &COVERED_CHECK, true);
     let context = format!("{}{}", ran.out, ran.err);
-    let filters = |argv: &[String]| -> Vec<String> {
-        argv.iter()
-            .filter_map(|arg| arg.strip_prefix("--test_tag_filters="))
-            .map(str::to_owned)
-            .collect()
+    assert_eq!(ran.launched.len(), 1, "generate only: {context}");
+    let [joined] = ran.quality.as_slice() else {
+        panic!("one Bazel command: {:?}", ran.quality);
     };
-    let [joined, coverage] = ran.quality.as_slice() else {
-        panic!("the checks with the tests, then coverage: {context}");
-    };
-    expect_args_contain(joined, &["test", "//..."]);
-    expect_args_contain(coverage, &["coverage", "//..."]);
-    let tags = dx_plan::args::COVERAGE_EXCLUDED_TAGS;
-    assert_eq!(filters(joined), [tags.join(",")], "{joined:?}");
-    let excluded: Vec<String> = tags.iter().map(|tag| format!("-{tag}")).collect();
-    assert_eq!(filters(coverage), [excluded.join(",")], "{coverage:?}");
+    expect_args_contain(joined, &["coverage", "--build_tests_only=false", "//..."]);
+    let filters: Vec<&str> = joined
+        .iter()
+        .filter_map(|arg| arg.strip_prefix("--test_tag_filters="))
+        .collect();
+    assert_eq!(filters, [""], "no test is left out: {joined:?}");
+    assert_eq!(
+        phase_exits(&ran.events),
+        [
+            ("generate", 0),
+            ("format", 1),
+            ("lint", 1),
+            ("typecheck", 0),
+            ("coverage", 0),
+        ],
+        "{context}"
+    );
+    assert_eq!(
+        passed_and_failed(&ran.events),
+        [("coverage", 2, 0)],
+        "{context}"
+    );
+}
+
+#[test]
+fn what_only_coverage_finds_fails_only_the_coverage_phase() {
+    for (name, minimum, owned, advisory, code, coverage) in [
+        ("missed-minimum", 100, Some("src/a.py"), false, 0, 1),
+        ("missed-minimum-advisory", 100, Some("src/a.py"), true, 0, 0),
+        ("unreported-source", 50, Some("src/b.py"), false, 0, 1),
+        (
+            "unreported-source-advisory",
+            50,
+            Some("src/b.py"),
+            true,
+            0,
+            0,
+        ),
+        ("met-minimum-advisory", 50, Some("src/a.py"), true, 0, 0),
+        ("no-manifest", 1, None, false, 1, 1),
+        ("no-manifest-advisory", 1, None, true, 1, 1),
+    ] {
+        let harness = Harness::umbrella_clean(&format!("joined-{name}"));
+        coverage_minimums(&harness, &format!("coverage_min = {minimum}"));
+        let reports = dx_test_scratch::tempdir("dx-exec-test-coverage-report-");
+        let report = reports.path().join("sources.json");
+        let sources = format!("--report=sources={}", report.display());
+        let mut args = COVERED_CHECK.to_vec();
+        args.push(&sources);
+        if advisory {
+            args.push("--no-coverage-min");
+        }
+        let mut events: Events = [FORMAT_ASPECT, LINT_ASPECT, TYPECHECK_ASPECT]
+            .into_iter()
+            .flat_map(|aspect| aspect_events(&harness, aspect, "", true))
+            .collect();
+        if let Some(path) = owned {
+            events.extend(sources_manifest(&harness, "//a:lib", "s1", path));
+        } else {
+            events.push((None, sources_completed("//a:lib", false, "s1")));
+        }
+        events.extend(finished_test(
+            &harness,
+            PASSING,
+            true,
+            Some("SF:src/a.py\nDA:1,1\nDA:2,0\nend_of_record\n"),
+        ));
+        let ran = check_ended_by(Some(code), (harness, events), &args, true);
+        let context = format!("{name}: {}{}", ran.out, ran.err);
+        assert_eq!(ran.code, coverage, "{context}");
+        assert_eq!(ran.quality.len(), 1, "{context}");
+        assert_eq!(
+            phase_exits(&ran.events),
+            [
+                ("generate", 0),
+                ("format", 0),
+                ("lint", 0),
+                ("typecheck", 0),
+                ("coverage", i64::from(coverage)),
+            ],
+            "{context}"
+        );
+        let verdict = fs::read(&report).ok().map(|bytes| {
+            let written: Value = serde_json::from_slice(&bytes).expect("sources");
+            (
+                written["status"].as_str().map(str::to_owned),
+                written["minimum"].as_u64(),
+            )
+        });
+        let status = if name.starts_with("met-") {
+            "pass"
+        } else {
+            "fail"
+        };
+        assert_eq!(
+            verdict,
+            Some((Some(status.to_owned()), Some(minimum))),
+            "{context}"
+        );
+    }
+}
+
+#[test]
+fn a_listed_file_that_is_missing_fails_the_check_and_is_named() {
+    for group in [
+        SKIP_OUTPUT_GROUP,
+        UNRECOGNIZED_OUTPUT_GROUP,
+        LINK_REQUEST_OUTPUT_GROUP,
+    ] {
+        let mut harness = Harness::new(group);
+        let missing = harness.temp.join("not-downloaded.txt");
+        harness.raw_bep = Some(vec![
+            serde_json::json!({
+                "id": {"namedSet": {"id": "0"}},
+                "namedSetOfFiles": {"files": [{"uri": format!("file://{}", missing.display())}]},
+            })
+            .to_string(),
+            serde_json::json!({
+                "id": {"targetCompleted": {"label": "//docs:readme"}},
+                "completed": {"success": true, "outputGroup": [{"name": group, "fileSets": [{"id": "0"}]}]},
+            })
+            .to_string(),
+        ]);
+        let (code, stdout, stderr) = harness.run(&["lint", "--online"]);
+        assert_ne!(code, 0i32, "{group}: {stdout}\n{stderr}");
+        assert!(
+            stderr.contains("dx: invalid_bep: invalid build events: unreadable artifact")
+                && stderr.contains("not-downloaded.txt"),
+            "{group}: {stdout}\n{stderr}"
+        );
+    }
 }

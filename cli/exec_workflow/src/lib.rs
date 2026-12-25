@@ -59,6 +59,7 @@ pub struct FinishedTests<'run> {
 struct Launch<'a> {
     argv: &'a [String],
     bep: &'a Path,
+    excluded: &'a [String],
     finished: Option<FinishedTests<'a>>,
     platform_builds: &'a [PlatformBuild],
     query_runner: &'a dyn QueryRunner,
@@ -122,7 +123,7 @@ pub fn report_finished_tests(
 ) -> (i32, bool, bool) {
     let mut complete = false;
     let mut host = false;
-    let code = execute_checked(invocation, env, Some(tests), &mut complete, &mut host);
+    let code = execute_configured(invocation, env, Some(tests), &mut complete, &mut host);
     (code, complete, host)
 }
 
@@ -138,13 +139,23 @@ fn run_workflow(
     if invocation.command == Command::Deploy {
         return execute_deploy(invocation, env);
     }
-    if invocation.command == Command::Coverage {
-        return match with_coverage_minimums(invocation, env.workspace) {
-            Ok(configured) => execute_checked(&configured, env, None, complete, host),
-            Err(error) => resolve_failed(invocation.output, env.out, env.err, &error),
-        };
+    execute_configured(invocation, env, None, complete, host)
+}
+
+fn execute_configured(
+    invocation: &Invocation,
+    env: Env<'_>,
+    finished: Option<FinishedTests<'_>>,
+    complete: &mut bool,
+    host: &mut bool,
+) -> i32 {
+    if invocation.command != Command::Coverage {
+        return execute_checked(invocation, env, finished, complete, host);
     }
-    execute_checked(invocation, env, None, complete, host)
+    match with_coverage_minimums(invocation, env.workspace) {
+        Ok(configured) => execute_checked(&configured, env, finished, complete, host),
+        Err(error) => resolve_failed(invocation.output, env.out, env.err, &error),
+    }
 }
 
 fn with_coverage_minimums(
@@ -246,6 +257,7 @@ fn execute_checked(
     let launch = Launch {
         argv: &plan.argv,
         bep: finished.map_or(bep.as_path(), |tests| tests.bep),
+        excluded: &resolved.excluded,
         finished,
         platform_builds: &platform_builds,
         query_runner,
@@ -350,6 +362,7 @@ fn launch_plan(
         argv,
         tree,
         finished,
+        excluded,
         ..
     } = *launch;
     tree.forget();
@@ -446,6 +459,7 @@ fn launch_plan(
         bazel_code,
         bep,
         err,
+        excluded,
         failure_reports: &reports.failure,
         invocation,
         joined: finished.is_some(),

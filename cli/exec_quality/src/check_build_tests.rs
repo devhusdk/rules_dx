@@ -1,6 +1,7 @@
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_adopt::SourceTree;
 use dx_exec_core::common::read_output_events;
+use dx_lcov::SOURCES_ASPECT;
 use dx_output::OutputMode;
 use dx_plan::args::Command;
 use dx_plan::resolve::{QueryResult, QueryRunner, ResolvedScope, ScopedSources};
@@ -230,7 +231,10 @@ fn each_phase_leaves_out_the_targets_only_other_phases_selected() {
     );
     let format = build.foreign(Command::Format);
     assert_eq!(format.labels, ["//a:l".to_owned()].into());
-    assert_eq!(format.aspects, ["q:f.bzl%lint".to_owned()].into());
+    assert_eq!(
+        format.aspects,
+        [SOURCES_ASPECT.to_owned(), "q:f.bzl%lint".to_owned()].into()
+    );
     let lint = build.foreign(Command::Lint);
     assert_eq!(lint.labels, ["//a:g".to_owned()].into());
     let same = shared_build([labels(&["//..."]), labels(&["//..."])], None);

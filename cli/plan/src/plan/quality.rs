@@ -7,10 +7,12 @@ use super::{
     BuildPlan, DOCS_SHARD_OUTPUT_GROUP, DOCS_SITE_OUTPUT_GROUP, DOCS_TOOLS_OUTPUT_GROUP,
     KEEP_GOING_FLAG, LINK_REQUEST_OUTPUT_GROUP, OUTPUT_GROUP, REPORT_DOWNLOAD_REGEX_FLAG,
     SKIP_INCOMPATIBLE_FLAG, SKIP_OUTPUT_GROUP, UNRECOGNIZED_OUTPUT_GROUP, bep_guards, bep_options,
-    dev_argv, download_flag, download_guards,
+    checks_with_coverage_download_options, dev_argv, download_flag, download_guards,
     registry::{Consumer, aspects_for, runs_on, spec},
     rules_dx_label, with_global_policy,
-    workflow::COVERAGE_ALL_TARGETS_FLAG,
+    workflow::{
+        COVERAGE_ALL_TARGETS_FLAG, COVERAGE_BUILT_GROUP_FLAG, coverage_guards, coverage_options,
+    },
 };
 use crate::args::{Command, WorkflowVerb};
 use crate::platform;
@@ -374,7 +376,7 @@ pub fn plan_shared_build(
 
 #[inline]
 pub fn plan_checks_with_tests(
-    commands: &[Command],
+    (commands, tests): (&[Command], Command),
     resolved: &ResolvedScope,
     bazel_options: &[String],
     bep_path: &str,
@@ -383,11 +385,18 @@ pub fn plan_checks_with_tests(
 ) -> Result<BuildPlan, DxError> {
     let bundles = bundles(commands, selection.consumer);
     let mut required = selected_options(&bundles, bazel_options, bep_path, selection);
-    required.push(REPORT_DOWNLOAD_REGEX_FLAG.to_owned());
+    if tests == Command::Coverage {
+        required.retain(|option| option != download_flag(bazel_options));
+        required.extend(checks_with_coverage_download_options(bazel_options));
+        required.extend(coverage_options());
+        required.push(COVERAGE_BUILT_GROUP_FLAG.to_owned());
+    } else {
+        required.push(REPORT_DOWNLOAD_REGEX_FLAG.to_owned());
+    }
     with_global_policy(|policy| {
         shaped_plan(
             policy,
-            Command::Test,
+            tests,
             resolved,
             bazel_options,
             startup_options,
@@ -458,11 +467,14 @@ fn shaped_plan(
     required: &[String],
     extra_labels: &[String],
 ) -> Result<BuildPlan, DxError> {
-    let protected = protected_flags(required)?;
+    let mut protected = protected_flags(required)?;
     let (scope, mut labels) = workflow_bazel_labels(resolved);
     labels.extend(extra_labels.iter().cloned());
     let mut options = vec![SKIP_INCOMPATIBLE_FLAG.to_owned()];
     let verb = command.workflow_verb();
+    if verb == Some(WorkflowVerb::Coverage) {
+        protected.extend(coverage_guards());
+    }
     if verb == Some(WorkflowVerb::Test) {
         options.push(COVERAGE_ALL_TARGETS_FLAG.to_owned());
     }
@@ -662,8 +674,13 @@ pub fn partition_provenance_options(options: &[String]) -> (Vec<String>, Vec<Str
 mod tests {
     use super::*;
     use crate::plan::BAZEL_SETTINGS;
-    use crate::plan::DOWNLOAD_TOPLEVEL_FLAG;
     use crate::plan::resolved;
+    use crate::plan::workflow::{
+        COVERAGE_COMBINED_REPORT_FLAG, COVERAGE_SOURCES_GROUP_FLAG, coverage_sources_aspect_flag,
+    };
+    use crate::plan::{
+        CHECK_DOWNLOAD_REGEX_FLAG, DOWNLOAD_ALL_FLAG, DOWNLOAD_MINIMAL_FLAG, DOWNLOAD_TOPLEVEL_FLAG,
+    };
     use crate::resolve::{FakeQuery, resolve, tree};
     use dx_error::ErrorKind;
     use dx_process::rc::BazelRcPolicy;
@@ -909,6 +926,23 @@ mod tests {
 
     #[test]
     fn checks_with_tests_build_what_the_checks_build_and_run_every_test() {
+        let sources_aspect = coverage_sources_aspect_flag();
+        let covered = [
+            "coverage",
+            DOWNLOAD_MINIMAL_FLAG,
+            REPORT_DOWNLOAD_REGEX_FLAG,
+            CHECK_DOWNLOAD_REGEX_FLAG,
+            COVERAGE_COMBINED_REPORT_FLAG,
+            COVERAGE_ALL_TARGETS_FLAG,
+            &sources_aspect,
+            COVERAGE_SOURCES_GROUP_FLAG,
+            COVERAGE_BUILT_GROUP_FLAG,
+        ];
+        let tested = [
+            "test",
+            COVERAGE_ALL_TARGETS_FLAG,
+            REPORT_DOWNLOAD_REGEX_FLAG,
+        ];
         let user = strings(&["--config=ci"]);
         let commands = [Command::Format, Command::Lint, Command::Typecheck];
         let scope = resolved(&["//..."]);
@@ -922,35 +956,106 @@ mod tests {
         )
         .expect("checks")
         .argv;
-        let joined = plan_checks_with_tests(
-            &commands,
-            &scope,
-            &user,
+        for (tests, adds, drops) in [
+            (Command::Test, &tested[..], &["build"][..]),
+            (
+                Command::Coverage,
+                &covered,
+                &["build", DOWNLOAD_TOPLEVEL_FLAG],
+            ),
+        ] {
+            let joined = plan_checks_with_tests(
+                (&commands, tests),
+                &scope,
+                &user,
+                "out/bep.json",
+                &[],
+                Selection::default(),
+            )
+            .expect("checks with tests")
+            .argv;
+            let without = |argv: &[String], other: &[String]| -> Vec<String> {
+                argv.iter()
+                    .filter(|arg| !other.contains(arg))
+                    .cloned()
+                    .collect()
+            };
+            assert_eq!(without(&joined, &checks), adds);
+            assert_eq!(without(&checks, &joined), drops);
+        }
+    }
+
+    #[test]
+    fn checks_with_coverage_download_every_file_of_the_output_groups_dx_reads() {
+        let argv = plan_checks_with_tests(
+            (&[Command::Lint], Command::Coverage),
+            &resolved(&["//..."]),
+            &[],
             "out/bep.json",
             &[],
-            Selection::default(),
+            Selection {
+                online: true,
+                ..Selection::default()
+            },
         )
-        .expect("checks with tests")
+        .expect("plan")
         .argv;
-        let added: Vec<&str> = joined
+        let downloaded: Vec<regex::Regex> = argv
             .iter()
-            .filter(|arg| !checks.contains(arg))
-            .map(String::as_str)
+            .filter_map(|arg| arg.strip_prefix("--remote_download_regex="))
+            .map(|pattern| regex::Regex::new(&format!("^(?:{pattern})$")).expect("pattern"))
             .collect();
-        assert_eq!(
-            added,
-            [
-                "test",
-                COVERAGE_ALL_TARGETS_FLAG,
-                REPORT_DOWNLOAD_REGEX_FLAG
-            ]
+        let listed = dx_testing::read_runfiles(
+            &std::env::var("DX_OUTPUT_GROUP_FILES").expect("DX_OUTPUT_GROUP_FILES"),
         );
-        let dropped: Vec<&str> = checks
-            .iter()
-            .filter(|arg| !joined.contains(arg))
-            .map(String::as_str)
+        let files: Vec<(&str, &str)> = listed
+            .lines()
+            .filter_map(|line| line.split_once('\t'))
             .collect();
-        assert_eq!(dropped, ["build"]);
+        let groups = argv
+            .iter()
+            .filter(|arg| *arg != COVERAGE_BUILT_GROUP_FLAG)
+            .filter_map(|arg| arg.strip_prefix("--output_groups="))
+            .flat_map(|names| names.split(','))
+            .map(|name| name.trim_start_matches('+'));
+        for group in groups {
+            let paths: Vec<&str> = files
+                .iter()
+                .filter(|(name, _)| *name == group)
+                .map(|(_, path)| *path)
+                .collect();
+            assert!(!paths.is_empty(), "no file in {group}: {listed}");
+            for path in paths {
+                assert!(
+                    downloaded.iter().any(|pattern| pattern.is_match(path)),
+                    "{group}: {path} stays in the remote cache"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn checks_with_coverage_keep_the_users_download_mode_and_guard_the_coverage_options() {
+        let plan = |option: &str| {
+            plan_checks_with_tests(
+                (&[Command::Lint], Command::Coverage),
+                &resolved(&["//..."]),
+                &strings(&[option]),
+                "out/bep.json",
+                &[],
+                Selection::default(),
+            )
+        };
+        let argv = plan("--remote_download_all").expect("plan").argv;
+        assert!(argv.contains(&DOWNLOAD_ALL_FLAG.to_owned()), "{argv:?}");
+        assert!(
+            !argv.contains(&DOWNLOAD_MINIMAL_FLAG.to_owned()),
+            "{argv:?}"
+        );
+        for conflicting in ["--build_tests_only", "--combined_report=none"] {
+            let error = plan(conflicting).expect_err(conflicting);
+            assert_eq!(error.kind(), ErrorKind::Usage, "{conflicting}");
+        }
     }
 
     #[test]

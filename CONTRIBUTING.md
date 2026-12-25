@@ -62,7 +62,7 @@ dx worktree release
 
 ## What CI runs
 
-A push to `main` runs one `check (<host>)` job per platform. Windows also has `check (<host>, symlinks off)`, which runs without symlinks. Each job runs `dx check --output=json //...`, and `check (linux_x86_64)` adds `--coverage`. The `e2e` consumer checks are tests in `//tools/ci`. No test is left out by its tags. A newer push never stops a run: it waits for the run to end, and replaces an older push that still waits. A pull request starts no check. The docs publish also runs on a push to `main`.
+A push to `main` runs one `check (<host>)` job per platform. Windows also has `check (<host>, symlinks off)`, which runs without symlinks. Each job runs `dx check --output=json //...`, and `check (linux_x86_64)` adds `--coverage`, which runs the tests once, under coverage. `coverage (linux_x86_64)` then compares the coverage of that run with `coverage_min` in `MODULE.bazel`, so too little coverage fails that job and not the check. The `e2e` consumer checks are tests in `//tools/ci`. No test is left out by its tags. A newer push never stops a run: it waits for the run to end, and replaces an older push that still waits. A pull request starts no check. The docs publish also runs on a push to `main`.
 
 To run the same jobs on a branch, dispatch `ci.yml`:
 

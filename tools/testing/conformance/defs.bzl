@@ -184,9 +184,26 @@ _coverage_transition = transition(
     ],
 )
 
+_BazelCollectorInfo = provider(
+    doc = "The coverage collector Bazel itself runs after a test.",
+    fields = {"executable": "The File of the rule's _collect_cc_coverage attribute, or None."},
+)
+
+def _bazel_collector_impl(_target, ctx):
+    collector = getattr(ctx.rule.executable, "_collect_cc_coverage", None)
+    return [_BazelCollectorInfo(executable = collector)]
+
+_bazel_collector_aspect = aspect(
+    implementation = _bazel_collector_impl,
+    doc = "Reads the attribute from which Bazel sets CC_CODE_COVERAGE_SCRIPT for every test of a rule.",
+)
+
 def _forward_subject(ctx, subject):
     executable = subject[DefaultInfo].files_to_run.executable
-    environment = subject[RunEnvironmentInfo].environment if RunEnvironmentInfo in subject else {}
+    collector = subject[_BazelCollectorInfo].executable if _BazelCollectorInfo in subject else None
+    environment = {"CC_CODE_COVERAGE_SCRIPT": collector.path} if collector else {}
+    if RunEnvironmentInfo in subject:
+        environment = environment | subject[RunEnvironmentInfo].environment
     env_file = ctx.actions.declare_file(ctx.label.name + ".env")
     ctx.actions.write(env_file, "".join(["%s=%s\n" % (k, environment[k]) for k in sorted(environment)]))
     instrumented = subject[InstrumentedFilesInfo].instrumented_files.to_list() if InstrumentedFilesInfo in subject else []
@@ -199,7 +216,7 @@ def _forward_subject(ctx, subject):
     profile_tools = [subject[DxProfileToolsInfo]] if DxProfileToolsInfo in subject else []
     return [DefaultInfo(
         files = depset([executable, env_file, manifest]),
-        runfiles = subject[DefaultInfo].default_runfiles.merge(ctx.runfiles(files = [env_file, manifest], transitive_files = metadata)),
+        runfiles = subject[DefaultInfo].default_runfiles.merge(ctx.runfiles(files = [env_file, manifest] + ([collector] if collector else []), transitive_files = metadata)),
     )] + profile_tools
 
 def _subject_impl(ctx):
@@ -216,22 +233,21 @@ dx_conformance_subject = rule(
     doc = "Forwards the executable, runfiles and run environment of a subject.",
 )
 
-def _subject_rule(subject_cfg, extra_attrs, doc):
+def _subject_rule(subject_cfg, aspects, doc):
     attrs = {
-        "subject": attr.label(cfg = subject_cfg, executable = True, mandatory = True),
+        "subject": attr.label(aspects = aspects, cfg = subject_cfg, executable = True, mandatory = True),
     }
-    attrs.update(extra_attrs)
     return rule(implementation = _transitioned_subject_impl, attrs = attrs, doc = doc)
 
 _coverage_off_subject = _subject_rule(
     no_coverage_transition,
-    {},
+    [],
     "Forwards a subject built with code coverage off.",
 )
 
 _coverage_subject = _subject_rule(
     _coverage_transition,
-    {},
+    [_bazel_collector_aspect],
     "Forwards a subject built with code coverage on.",
 )
 

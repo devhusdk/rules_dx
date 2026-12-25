@@ -2,7 +2,7 @@ load("@rules_cc//cc:defs.bzl", "cc_library")
 load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//core:native_test.bzl", "native_test")
 load("//core:platform_key.bzl", "on_aarch64")
-load("//core/quality:coverage_sources_tests.bzl", "coverage_fixture")
+load("//core/quality:coverage_sources_tests.bzl", "coverage_fixture", "executable_fixture")
 load("//d:defs.bzl", "d_test")
 load("//elixir:defs.bzl", "elixir_app", "elixir_test")
 load("//erlang:defs.bzl", "erlang_app")
@@ -74,6 +74,17 @@ coverage_fixture(
         ":dep_lib",
         ":helper_lib",
     ],
+)
+
+executable_fixture(
+    name = "tool",
+    data = [":gen"],
+)
+
+executable_fixture(
+    name = "testonly_tool",
+    testonly = True,
+    data = [":gen"],
 )
 
 coverage_fixture(

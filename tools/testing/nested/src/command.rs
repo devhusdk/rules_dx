@@ -9,6 +9,8 @@ use std::process::Command;
 
 pub const NO_PATH: &str = "/dx_no_path";
 
+const PROFILE: &str = "LLVM_PROFILE_FILE";
+
 const HEAD_ARGS: usize = 6;
 
 pub(crate) const SH_TOOLCHAIN_PATH: &str = env!("DX_NESTED_SH_TOOLCHAIN_PATH");
@@ -62,6 +64,10 @@ pub(crate) fn apply_env_at(
         if !explicit.iter().any(|name| name == key) {
             let _pinned = command.env(key, value);
         }
+    }
+    // Why: without it an instrumented program writes its profile into its working directory.
+    if env::var_os(PROFILE).is_none() && !explicit.iter().any(|name| name == PROFILE) {
+        let _profile = command.env(PROFILE, home.join("%m.profraw"));
     }
     let user_home = home.join(HOME_DIR);
     let _home = command.env("HOME", &user_home);

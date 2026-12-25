@@ -109,22 +109,28 @@ def _crate_deps_files(target, ctx, tool):
     return [out]
 
 def _linked_sources_files(target, ctx, tool):
-    """Writes the checked-in inputs of a crate that rules_rust compiles through links in bin, which tells them from generated files."""
+    """Writes the checked-in and generated inputs of a crate that rules_rust compiles from bin, which tells them apart in the paths rustc prints: under coverage those leave out bin."""
     if _rust_common.crate_info in target:
         crate = target[_rust_common.crate_info]
     elif _rust_common.test_crate_info in target:
         crate = target[_rust_common.test_crate_info].crate
     else:
         return []
-    if all([f.is_source for f in crate.srcs.to_list() + crate.compile_data.to_list()]):
+    inputs = crate.srcs.to_list() + crate.compile_data.to_list()
+    if all([f.is_source for f in inputs]):
         return []
     declared = target[DxClippyInfo].sources if DxClippyInfo in target else []
     data = [f for dep in crate.compile_data_targets.to_list() for f in dep[DefaultInfo].files.to_list()]
     paths = {f.short_path: True for f in declared + data if f.is_source and f.owner.repo_name == ""}
-    if not paths:
+    generated = {f.short_path: True for f in inputs if not f.is_source and f.owner.repo_name == "" and f.short_path not in paths}
+    if not paths and not generated:
         return []
     out = ctx.actions.declare_file(ctx.label.name + "." + tool + ".dx_linked_sources.json")
-    ctx.actions.write(out, json.encode({"$message_type": "dx_linked_sources", "paths": sorted(paths)}) + "\n")
+    ctx.actions.write(out, json.encode({
+        "$message_type": "dx_linked_sources",
+        "generated": sorted(generated),
+        "paths": sorted(paths),
+    }) + "\n")
     return [out]
 
 def _clippy_hook(target, ctx, _resolved, _capability, what, shared):

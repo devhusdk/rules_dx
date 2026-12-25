@@ -50,6 +50,7 @@ rust_library(
     srcs = [
         "src/engine.rs",
         "src/host.rs",
+        "src/jacoco.rs",
         "src/lib.rs",
         "src/semanticdb.rs",
     ],
@@ -84,12 +85,14 @@ rust_test(
     srcs = [
         "src/engine.rs",
         "src/host.rs",
+        "src/jacoco.rs",
         "src/lib.rs",
         "src/semanticdb.rs",
         "src/tests/batching.rs",
         "src/tests/command_templates.rs",
         "src/tests/fixes.rs",
         "src/tests/hosted.rs",
+        "src/tests/jacoco.rs",
         "src/tests/mod.rs",
         "src/tests/notebook.rs",
         "src/tests/plan_capture.rs",

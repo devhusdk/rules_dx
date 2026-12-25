@@ -215,7 +215,24 @@ mod tests {
             (
                 "check with tests",
                 plan_checks_with_tests(
-                    &[Command::Format, Command::Lint, Command::Typecheck],
+                    (
+                        &[Command::Format, Command::Lint, Command::Typecheck],
+                        Command::Test,
+                    ),
+                    &scope,
+                    &options,
+                    bep,
+                    &startup(),
+                    Selection::default(),
+                ),
+            ),
+            (
+                "check with coverage",
+                plan_checks_with_tests(
+                    (
+                        &[Command::Format, Command::Lint, Command::Typecheck],
+                        Command::Coverage,
+                    ),
                     &scope,
                     &options,
                     bep,

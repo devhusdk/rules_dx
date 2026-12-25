@@ -244,7 +244,7 @@ mod tests {
     #[test]
     fn accepted_inputs_become_normalized_step_outputs() {
         type Case<'a> = (&'a [(&'a str, &'a str)], [&'a str; 4]);
-        let cases: [Case<'_>; 8] = [
+        let cases: [Case<'_>; 9] = [
             (&[], ["//a:t", "test", "", "false"]),
             (
                 &[("DX_SCOPE", "//a/...\t//b:t\n//c:*  //d/private/...")],
@@ -277,6 +277,13 @@ mod tests {
                 ["//a:t", "build_scripts", "", "false"],
             ),
             (&[("DX_TASK", "check")], ["//a:t", "check", "", "false"]),
+            (
+                &[
+                    ("DX_SCOPE", "--coverage --no-coverage-min //..."),
+                    ("DX_TASK", "check"),
+                ],
+                ["--coverage --no-coverage-min //...", "check", "", "false"],
+            ),
         ];
         for (inputs, [scope, name, flags, relocate]) in cases {
             let harness = Harness::new("bazel", PASS);
@@ -311,6 +318,7 @@ mod tests {
                     ("//a:b:c", "'//a:b:c'"),
                     ("//a:*b", "'//a:*b'"),
                     ("*", "'*'"),
+                    ("--coverage //...", "'--coverage'"),
                 ],
             ),
             (

@@ -86,7 +86,7 @@ Per platform, `checks (<platform>)` builds dx once, then runs these in order. A 
 | `license-audit` | `dx license //...` | none |
 | `build` | `dx build --timings` | `failures.json` |
 
-`check --coverage` runs the tests and applies the coverage minimums from `MODULE.bazel`, so there is no separate `test` or `coverage` check. The summary shows `test: skipped, check --coverage ran the tests`.
+`check --coverage` runs every test once, under coverage, and applies the coverage minimums from `MODULE.bazel`, so there is no separate `test` or `coverage` check. The summary shows `test: skipped, check --coverage ran the tests`.
 
 `check` runs the `generate`, `format`, `lint` and `typecheck` phases in one dx run, and `format`, `lint` and `typecheck` share one Bazel build. Each phase keeps its own findings and exit code, and a phase with findings does not stop the next. See [`dx check`](cli/commands/check.md).
 

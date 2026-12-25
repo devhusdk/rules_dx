@@ -34,6 +34,7 @@ load(":cache_key_tests.bzl", "quality_cache_key_shared_test", "quality_cache_key
 load(":dll_tool.bzl", "dll_dirs_fallback_test", "dll_dirs_test", "dll_tool")
 load(":foreign_exec_tool.bzl", "foreign_exec_tool")
 load(":foreign_hint.bzl", "foreign_hint")
+load(":output_group_files.bzl", "output_group_files")
 load(":real_aspect_subject.bzl", "real_aspect_subject", "real_docs_subject")
 load(":real_aspect_tests.bzl", "real_aspect_fixture_tests", "real_docs_tests")
 load(":real_captures.bzl", "lua_typecheck_capture_test")
@@ -2252,6 +2253,24 @@ real_docs_tests(
         ":docs_typescript_library_subject",
         ":docs_vue_library_subject",
     ],
+)
+
+real_source_target(
+    name = "fixture_uncompiled_c",
+    c_srcs = ["real_clean.c"],
+    tags = ["manual"],
+)
+
+output_group_files(
+    name = "output_group_files",
+    testonly = True,
+    checked = [
+        ":fixture_real_markdown",
+        ":fixture_uncompiled_c",
+        ":fixture_unrecognized_js",
+    ],
+    covered = ["//core/quality/testdata/coverage_sources:header_lib"],
+    visibility = ["//cli/plan:__pkg__"],
 )
 
 module_srcs(

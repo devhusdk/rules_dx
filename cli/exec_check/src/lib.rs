@@ -410,9 +410,10 @@ impl Run {
             .map(|phase| (*phase, phase.name()))
             .collect();
         phases.extend(
-            test_phases(request)
-                .into_iter()
-                .map(|(phase, _)| (phase, phase.name())),
+            request
+                .tests
+                .iter()
+                .map(|tests| (tests.command, tests.command.name())),
         );
         let mut collector = PhaseCollector::default();
         for &(phase, label) in &phases {
@@ -760,26 +761,15 @@ fn announce_collection_failure(
     )
 }
 
-fn test_phases(request: &UmbrellaRequest) -> Vec<(Command, &Invocation)> {
-    [
-        (Command::Test, request.test.as_deref()),
-        (Command::Coverage, request.coverage.as_deref()),
-    ]
-    .into_iter()
-    .filter_map(|(phase, invocation)| Some((phase, invocation?)))
-    .collect()
+fn tests_in(request: &UmbrellaRequest, phase: Command) -> Option<&Invocation> {
+    request
+        .tests
+        .as_deref()
+        .filter(|tests| tests.command == phase)
 }
 
-fn execute_test_phase(
-    phase: Command,
-    test: &Invocation,
-    env: Env<'_>,
-    shared: &mut UmbrellaChecks,
-) -> PhaseRun {
-    let joined = (phase == Command::Test)
-        .then(|| shared.take_tests())
-        .flatten();
-    let (code, complete, host) = match joined {
+fn execute_test_phase(test: &Invocation, env: Env<'_>, shared: &mut UmbrellaChecks) -> PhaseRun {
+    let (code, complete, host) = match shared.take_tests() {
         Some(tests) => dx_exec_workflow::report_finished_tests(
             test,
             env,
@@ -1213,11 +1203,8 @@ fn execute_phase(
     if phase == Command::Generate {
         let generate = request.phase_generate_request(phase_reports);
         execute_generate_phase(&generate, phase_env)
-    } else if let Some((_, test)) = test_phases(request)
-        .into_iter()
-        .find(|&(planned, _)| planned == phase)
-    {
-        execute_test_phase(phase, test, phase_env, shared)
+    } else if let Some(test) = tests_in(request, phase) {
+        execute_test_phase(test, phase_env, shared)
     } else {
         match request.phase_quality_request(phase, phase_reports) {
             Ok(phase_request) => execute_quality_phase(&phase_request, phase_env, Some(shared)),
@@ -1280,10 +1267,7 @@ fn run_step(
             effects,
         },
         forwarded,
-    ) = if test_phases(base.request)
-        .iter()
-        .any(|&(planned, _)| planned == phase)
-    {
+    ) = if tests_in(base.request, phase).is_some() {
         relay_phase(
             base,
             run,

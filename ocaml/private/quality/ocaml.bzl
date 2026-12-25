@@ -65,7 +65,7 @@ def _zanuda_hook(target, ctx, resolved, _capability, what, _shared):
 
 HOOK_ORDER = ["ocaml", "zanuda"]
 
-HOOKS = {"ocaml": compile_check_hook("ocaml"), "zanuda": _zanuda_hook}
+HOOKS = {"ocaml": compile_check_hook("ocaml", compiled_elsewhere = True), "zanuda": _zanuda_hook}
 
 _CFG = real_config(
     tools = TOOLS,

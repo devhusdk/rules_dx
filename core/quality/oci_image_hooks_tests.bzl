@@ -26,11 +26,7 @@ def oci_image_hooks_unit_tests(name):
         mode = "unit",
         checks = [
             expect_equal("an image without structure tests drops the stage", _structure(_image([])).resolved, [_TRIVY]),
-            expect_equal(
-                "the dropped stage names its file and the reason",
-                _structure(_image([])).notes,
-                ["container_structure_test on app/BUILD.bazel: skipped, the image has no structure_tests"],
-            ),
+            expect_equal("an image without structure tests gives no note", _structure(_image([])).notes, []),
             expect_equal("a target without an image drops the stage", _structure({}).resolved, [_TRIVY]),
             expect_equal("structure tests keep the stage", _structure(_image([_TEST])).resolved, None),
             expect_equal("the layout comes before the configs", _structure(_image([_TEST])).options, {"args": [_LAYOUT, _TEST]}),

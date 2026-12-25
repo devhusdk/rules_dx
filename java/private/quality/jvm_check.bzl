@@ -20,7 +20,8 @@ _JVM_CHECK_WORKER = {
 JvmCheckInfo = provider(
     doc = "Output of one non-failing JVM compiler check (javac, kotlinc or scalac).",
     fields = {
-        "log": "File: JSON log with the tool, its exit status and its diagnostics.",
+        "log": "File: JSON log with the tool, its exit status and its diagnostics, or None when the check was skipped.",
+        "skipped": "string: why no check ran and what to change, empty when one did.",
         "tool": "string: the registry tool id that produced the log.",
         "unused_deps": "[File]: the direct dependency map and the compiler's jdeps file, or empty when the target has no jdeps.",
     },
@@ -83,6 +84,10 @@ def upstream_check(attrs):
     """Returns the check a wrapper forwards from its upstream target."""
     upstream = single_target(attrs.upstream)
     return [upstream[JvmCheckInfo]] if upstream != None and JvmCheckInfo in upstream else []
+
+def skipped_check(tool, reason):
+    """Returns the check of a target that the tool cannot read."""
+    return [JvmCheckInfo(log = None, skipped = reason, tool = tool, unused_deps = [])]
 
 def jvm_check_args(target, ctx, tool, sources, srcjars, classpath):
     """Returns the log and the arguments every JVM compiler check starts with."""
@@ -153,7 +158,7 @@ def _jvm_check_impl(target, ctx):
         sources + srcjars + [error_prone_flags],
         transitive = [classpath, boot_classpath, processor_jars, processor_data, error_prone_jars],
     ))
-    return [JvmCheckInfo(log = log, tool = "javac", unused_deps = unused_deps_files(target, ctx, attrs, [android_sdk_jars(target)]))]
+    return [JvmCheckInfo(log = log, skipped = "", tool = "javac", unused_deps = unused_deps_files(target, ctx, attrs, [android_sdk_jars(target)]))]
 
 jvm_check_aspect = aspect(
     implementation = _jvm_check_impl,

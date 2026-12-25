@@ -10,7 +10,7 @@ load("//core:platform_analysistest.bzl", "platform_analysistest", "platform_targ
 load("//core:target_toolchain.bzl", "TARGET_TOOLCHAINS", "target_toolchains")
 load("//core/quality/testdata:platform_subject.bzl", "platform_subject_rule")
 load("//core/testing:config_subject.bzl", "config_subject_rule")
-load("//core/testing:defs.bzl", "target_test")
+load("//core/testing:defs.bzl", "output_group_contents", "target_test")
 
 visibility(["//core/quality/tests"])
 
@@ -45,11 +45,10 @@ def _objc_header_tidy_impl(env, target):
     """Checks clang_tidy on an Objective-C target whose sources are not opted in drops its header-only stage and says so."""
     groups = target[OutputGroupInfo]
     asserts.equals(env, [], groups.dx_results.to_list(), "a header-only clang_tidy stage has no diagnostics to plan")
-    skips = groups.dx_skips.to_list()
     asserts.equals(
         env,
-        ["clang_tidy on core/quality/testdata/clang_syntax/dep.h: skipped, the target has no compile command for these files\n"],
-        [action.content for action in target.actions if any([f in skips for f in action.outputs.to_list()])],
+        ["clang_tidy on core/quality/testdata/clang_syntax/dep.h: skipped, no source of the target runs clang_tidy; set lint = [\"+clang_tidy\"] for the language of the sources, such as objc, in a dx.tools tag to check them\n"],
+        output_group_contents(target, "dx_skips"),
     )
 
 _objc_header_tidy_test = platform_target_test(

@@ -24,6 +24,7 @@ load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:quality_tool_tests.bzl", "quality_tool_analysis_tests")
 load("//core/quality:registry_tests.bzl", "registry_unit_tests")
 load("//core/quality:settings_tests.bzl", "settings_unit_tests")
+load("//core/quality:skip_notes_tests.bzl", "skip_notes_unit_tests")
 load("//core/quality:sources_tests.bzl", "schema_library_analysis_tests", "sources_registry_tests")
 load("//core/quality:tools_gen_tests.bzl", "tools_gen_unit_tests")
 load("//core/quality:tools_tests.bzl", "tools_unit_tests")
@@ -168,6 +169,8 @@ dart_context_unit_tests(name = "dart_context_unit")
 native_config_unit_tests(name = "native_config_unit")
 
 oci_image_hooks_unit_tests(name = "oci_image_hooks_unit")
+
+skip_notes_unit_tests(name = "skip_notes_unit")
 
 policy_analysis_tests(name = "policy_analysis")
 

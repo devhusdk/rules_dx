@@ -1,7 +1,7 @@
 """Go real quality aspects."""
 
 load("@rules_go//go:def.bzl", "GoArchive")
-load("//core/quality:family_hooks.bzl", "upstream_files", "without")
+load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "upstream_files", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//go/private:go_analysis.bzl", "GO_TOOLCHAIN_TYPE", "GoAnalysisInfo", "go_analysis_aspect", "go_lang_version")
 
@@ -66,7 +66,7 @@ def _go_analysis_hook(tool):
     def _hook(target, _ctx, resolved, _capability, what, _shared):
         if GoAnalysisInfo not in target:
             if GoArchive not in target:
-                return without(resolved, tool, "the target compiles no Go code")
+                return without(resolved, tool, LISTED_ONLY)
             fail(what + ": " + tool + " needs the Go analysis aspect report for a rules_go target")
         report = target[GoAnalysisInfo].reports[tool]
         return real_context(upstream = [report], late_inputs = [report])

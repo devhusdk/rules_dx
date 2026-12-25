@@ -1,7 +1,7 @@
 """Replays the compile actions of a Fortran, D, Haskell, OCaml, Swift or Zig target in a check-only form."""
 
 load("//core:resources.bzl", "dx_syntax_resources")
-load("//core/quality:family_hooks.bzl", "stage", "without")
+load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "not_planned", "stage", "without")
 load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_context", "real_in_main_repo")
@@ -385,12 +385,12 @@ compile_check_aspect = aspect(
     },
 )
 
-def compile_check_hook(tool):
-    """Returns the context hook that hands the replay logs of the tool to the runner."""
+def compile_check_hook(tool, compiled_elsewhere = False):
+    """Returns the context hook that hands the replay logs of the tool to the runner; compiled_elsewhere drops the note for a language whose targets can leave the compile to another action."""
 
     def _hook(target, _ctx, resolved, _capability, _what, _shared):
         if CompileCheckInfo not in target or target[CompileCheckInfo].tool != tool:
-            return without(resolved, tool, "the target has no " + tool + " compile action to replay")
+            return not_planned(resolved, tool) if compiled_elsewhere else without(resolved, tool, LISTED_ONLY)
         info = target[CompileCheckInfo]
         tool_files = []
         inputs = []

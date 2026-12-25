@@ -2,14 +2,14 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:platform_key.bzl", "target_is_os")
-load("//core/quality:family_hooks.bzl", "default_files_hook", "stage", "without")
+load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "default_files_hook", "not_planned", "stage", "without")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target", "quality_tool_binary")
 load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_aspect")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "PklLspToolInfo")
 
-visibility(["//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//scala/private/quality", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality/testdata", "//java/tests", "//kotlin/private/quality", "//kotlin/tests", "//scala/private/quality", "//scala/tests", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "google_java_format": {
@@ -77,13 +77,13 @@ def jvm_classpath(java_info, owned, extra = [], fallback = []):
 
 def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     if JavaInfo not in target:
-        return without(resolved, "spotbugs", "the target compiles no classes")
+        return without(resolved, "spotbugs", LISTED_ONLY)
     owned = {}
     for output in target[JavaInfo].java_outputs:
         if output.class_jar != None and ".." not in output.class_jar.short_path.split("/"):
             owned[output.class_jar.path] = output.class_jar
     if len(owned) == 0:
-        return without(resolved, "spotbugs", "the target compiles no classes")
+        return without(resolved, "spotbugs", LISTED_ONLY)
     owned = sorted(owned.values(), key = lambda f: f.short_path)
     android_jars = android_sdk_jars(target)
     extra = [android_jars]
@@ -103,9 +103,14 @@ def jvm_check_hook(tool):
     """Returns the context hook that hands one JvmCheckInfo tool's log to the runner."""
 
     def _hook(target, _ctx, resolved, _capability, _what, _shared):
+        if JavaInfo not in target:
+            return without(resolved, tool, LISTED_ONLY)
         if JvmCheckInfo not in target or target[JvmCheckInfo].tool != tool:
-            return without(resolved, tool, "rules_dx has no " + tool + " check for this target")
-        files = [target[JvmCheckInfo].log] + target[JvmCheckInfo].unused_deps
+            return not_planned(resolved, tool)
+        info = target[JvmCheckInfo]
+        if info.skipped:
+            return without(resolved, tool, info.skipped)
+        files = [info.log] + info.unused_deps
         return real_context(upstream = files, late_inputs = files)
 
     return _hook

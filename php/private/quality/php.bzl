@@ -1,7 +1,7 @@
 """PHP real quality aspects."""
 
 load("//core:rlocation.bzl", "external_path")
-load("//core/quality:family_hooks.bzl", "stage", "without")
+load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
 load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//php/private:providers.bzl", "PhpInfo")
@@ -42,7 +42,7 @@ def _phpstan_pkg_line(f):
 
 def _phpstan_hook(target, ctx, resolved, _capability, _what, _shared):
     if PhpInfo not in target:
-        return without(resolved, "phpstan", "the target is not a PHP target")
+        return without(resolved, "phpstan", LISTED_ONLY)
 
     info = target[PhpInfo]
     tool_files = []

@@ -1,7 +1,7 @@
 """Haskell real quality aspects."""
 
 load("//core/quality:compile_check.bzl", "COMPILE_CHECK_MNEMONICS", "CompileCheckInfo", "compile_check_aspect", "compile_check_hook")
-load("//core/quality:family_hooks.bzl", "stage", "without")
+load("//core/quality:family_hooks.bzl", "LISTED_ONLY", "stage", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
@@ -45,7 +45,7 @@ SHARD_SPECS = {
 
 def _weeder_hook(target, _ctx, resolved, _capability, _what, _shared):
     if CompileCheckInfo not in target or target[CompileCheckInfo].tool != "ghc":
-        return without(resolved, "weeder", "the target has no ghc compile action to replay")
+        return without(resolved, "weeder", LISTED_ONLY)
     tool_files = []
     inputs = []
     for i, hie in enumerate(target[CompileCheckInfo].scratch):

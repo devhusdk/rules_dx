@@ -25,13 +25,13 @@ final class LedgerAppDelegate: UIResponder, UIApplicationDelegate {
     else {
       return true
     }
-    let total = ledger_total(text)
+    let total = unsafe ledger_total(text)
     label.text = "\(total) cents"
     guard total == ledger.total else {
       return true
     }
     let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-    let state = ledger.state(platform: String(cString: ledger_platform()), total: total)
+    let state = unsafe ledger.state(platform: String(cString: ledger_platform()), total: total)
     try? state.write(
       to: documents.appendingPathComponent("ledger-state.txt"), atomically: true, encoding: .utf8)
     return true

@@ -19,6 +19,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "apple_compiler_tests.bzl",
         "defs_tests.bzl",
         "host_swift_tests.bzl",
         "hub_tests.bzl",

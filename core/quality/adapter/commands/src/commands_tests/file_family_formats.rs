@@ -363,7 +363,7 @@ fn file_family_format_checks_and_fixes_use_each_tool_own_flags_part6() {
             &[Path::new("/scratch/a.xml"), Path::new("/scratch/b.xml")],
         ),
         &["/scratch/a.xml"],
-        &[("quality_xml", "/scratch/a.xml")],
+        &[("/scratch/a.xml", "/scratch/b.xml")],
     );
     assert_argv(
         &asciidoctor_check(Path::new(BIN), &[Path::new("/scratch/guide.adoc")]),

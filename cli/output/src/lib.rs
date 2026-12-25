@@ -1,5 +1,4 @@
 pub mod changes;
-pub mod clap_errors;
 pub mod diagnostics;
 pub mod findings;
 pub mod lifecycle;
@@ -10,12 +9,14 @@ pub mod validation;
 pub use changes::{
     ChangeEffect, ChangeEvent, ChangeKind, change_event, change_value, refusal_value,
 };
-pub use clap_errors::{first_line, missing_value_flag, parse_error, rejected_value, unknown_token};
 pub use diagnostics::{
     ColorMode, DEFAULT_LOG_FILTER, Excerpt, VERBOSE_LOG_FILTER, color_enabled, color_enabled_for,
     color_override, colors_allowed, colors_allowed_for, diagnostic_excerpt, first_diagnostic_line,
     init_diagnostics, init_diagnostics_with_color, set_color_override, stdout_is_terminal,
     truncate_line, write_next_step, write_stderr,
+};
+pub use dx_clap_errors::{
+    first_line, missing_value_flag, parse_error, rejected_value, unknown_token,
 };
 pub use findings::{
     DiagnosticEvent, FindingRecord, NoticeEvent, Origin, PackageRef, Position, RelatedEvent,

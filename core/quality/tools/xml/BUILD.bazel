@@ -1,10 +1,8 @@
 # gazelle:resolve rust quick_xml @dx_crates//quick-xml
 
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
+load("//core/quality:check_binary.bzl", "check_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality/exec:crate_allowlist_tests.bzl", "crate_allowlist_test")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
@@ -15,7 +13,7 @@ rust_library(
     srcs = ["src/lib.rs"],
     crate_name = "quality_xml_check",
     crate_root = "src/lib.rs",
-    visibility = VIS_QUALITY + ["//cli/cli:__pkg__"],
+    visibility = VIS_QUALITY,
     deps = [
         "@dx_crates//quick-xml",
         "@dx_crates//serde",
@@ -30,29 +28,12 @@ rust_test(
     deps = ["//cli/test_scratch:dx_test_scratch"],
 )
 
-subcommand_binary(
+check_binary(
     name = "quality_xml",
+    crates = ["quality_xml_check"],
     entry = "quality_xml_check::run_process",
     lib = ":quality_xml_check",
-)
-
-binary_exit_test(
-    name = "quality_xml_exit_test",
-    args = [
-        "quality_xml",
-        "--bogus",
-    ],
-    binary = ":quality_xml",
-    exit_code = 2,
     output = "unknown flag \"--bogus\"",
-)
-
-crate_allowlist_test(
-    name = "crate_allowlist_test",
-    size = "small",
-    allowed = ["quality_xml_check"],
-    required = ["quality_xml_check"],
-    target_under_test = ":quality_xml",
 )
 
 real_source_target(

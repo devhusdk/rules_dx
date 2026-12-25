@@ -18,7 +18,7 @@ const GAZELLE: &str = "@dx_gazelle//:gazelle";
 const LAUNCHER: &str = "//cli/launcher:exec_launcher";
 const SHIM: &str = "//cli/shim:dx_shim_bin";
 const LICENSE_CELL: &str = "dx-linux-x86_64";
-const NATIVE_TOOLS: [Tool; 3] = [
+const NATIVE_TOOLS: [Tool; 8] = [
     Tool {
         label: "//tools/docs/lua:ldoc_main",
         licenses: &[
@@ -28,12 +28,36 @@ const NATIVE_TOOLS: [Tool; 3] = [
         name: "ldoc-main",
         notice: None,
     },
-    Tool {
-        label: "//core/quality/exec:quality_exec",
-        licenses: &[],
-        name: "quality-exec",
-        notice: Some("//deploy/private/release:quality_exec_notice"),
-    },
+    noticed(
+        "buf-diff",
+        "//core/quality/tools/diff:buf_diff",
+        "//deploy/private/release:buf_diff_notice",
+    ),
+    noticed(
+        "quality-exec",
+        "//core/quality/exec:quality_exec",
+        "//deploy/private/release:quality_exec_notice",
+    ),
+    noticed(
+        "quality-markdown",
+        "//core/quality/markdown:quality_markdown",
+        "//deploy/private/release:quality_markdown_notice",
+    ),
+    noticed(
+        "quality-notebook",
+        "//core/quality/notebook:quality_notebook",
+        "//deploy/private/release:quality_notebook_notice",
+    ),
+    noticed(
+        "quality-xml",
+        "//core/quality/tools/xml:quality_xml",
+        "//deploy/private/release:quality_xml_notice",
+    ),
+    noticed(
+        "terraform-preflight",
+        "//core/quality/adapter/preflight:terraform_preflight",
+        "//deploy/private/release:terraform_preflight_notice",
+    ),
     Tool {
         label: "//cli/runtime:dx_runtime",
         licenses: &[],
@@ -82,6 +106,15 @@ struct Tool {
     licenses: &'static [&'static str],
     name: &'static str,
     notice: Option<&'static str>,
+}
+
+const fn noticed(name: &'static str, label: &'static str, notice: &'static str) -> Tool {
+    Tool {
+        label,
+        licenses: &[],
+        name,
+        notice: Some(notice),
+    }
 }
 
 impl Bazel {
@@ -665,14 +698,33 @@ mod tests {
         for cell in ["dx-windows-arm64", "dx-windows-x86_64"] {
             assert_eq!(
                 tools(cell),
-                ["ldoc-main", "quality-exec", "runtime", "msvc-link"],
+                [
+                    "ldoc-main",
+                    "buf-diff",
+                    "quality-exec",
+                    "quality-markdown",
+                    "quality-notebook",
+                    "quality-xml",
+                    "terraform-preflight",
+                    "runtime",
+                    "msvc-link"
+                ],
                 "{cell}"
             );
         }
         for cell in ["dx-linux-arm64", "dx-linux-x86_64", "dx-macos-arm64"] {
             assert_eq!(
                 tools(cell),
-                ["ldoc-main", "quality-exec", "runtime"],
+                [
+                    "ldoc-main",
+                    "buf-diff",
+                    "quality-exec",
+                    "quality-markdown",
+                    "quality-notebook",
+                    "quality-xml",
+                    "terraform-preflight",
+                    "runtime"
+                ],
                 "{cell}"
             );
         }

@@ -1,8 +1,7 @@
 load("@dx_crates//quality_markdown:data.bzl", "all_crate_deps")
-load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
+load("//core/quality:check_binary.bzl", "check_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
-load("//tools/testing:binary_exit_test.bzl", "binary_exit_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY_ENV")
 
@@ -18,27 +17,19 @@ rust_library(
     ],
     crate_name = "quality_markdown",
     crate_root = "src/lib.rs",
-    visibility = VIS_QUALITY_ENV + ["//cli/cli:__pkg__"],
     deps = all_crate_deps(normal = True) + [
-        "//cli/fingerprint:dx_fingerprint",
-        "//cli/output:dx_output",
+        "//cli/output:dx_clap_errors",
     ],
 )
 
-subcommand_binary(
+check_binary(
     name = "quality_markdown",
+    crates = [
+        "dx_clap_errors",
+        "quality_markdown",
+    ],
     entry = "quality_markdown::entry::run_process",
     lib = ":quality_markdown_lib",
-)
-
-binary_exit_test(
-    name = "quality_markdown_exit_test",
-    args = [
-        "quality_markdown",
-        "--bogus",
-    ],
-    binary = ":quality_markdown",
-    exit_code = 2,
     output = "unknown argument: --bogus",
 )
 
@@ -64,8 +55,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
-        "//cli/fingerprint:dx_fingerprint",
-        "//cli/output:dx_output",
+        "//cli/output:dx_clap_errors",
         "//cli/test_scratch:dx_test_scratch",
     ],
 )

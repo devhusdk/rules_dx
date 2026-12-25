@@ -1,3 +1,4 @@
+use quality_real_tools::REAL_TOOLS;
 use quality_request::entry::invocations;
 use std::env;
 use std::process;
@@ -8,7 +9,7 @@ fn main() {
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    for invocation in invocations(args, &["--output", "--shard"])? {
+    for invocation in invocations(args, &["--output", "--shard"], REAL_TOOLS)? {
         quality_runner_live::run(
             &invocation.request,
             invocation.flags.required("--output")?,

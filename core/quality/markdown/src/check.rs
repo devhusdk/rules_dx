@@ -131,7 +131,7 @@ fn usage() -> String {
 fn check_mapping(raw: &str, error: &clap::Error) -> Vec<String> {
     match parse_source_mapping(raw) {
         Err(message) => vec![message, usage()],
-        Ok(_) => vec![dx_output::first_line(error), usage()],
+        Ok(_) => vec![dx_clap_errors::first_line(error), usage()],
     }
 }
 
@@ -141,15 +141,15 @@ fn parse_error(error: &clap::Error, args: &[String]) -> Vec<String> {
         vec![
             format!(
                 "unknown argument: {}",
-                dx_output::unknown_token(error, args)
+                dx_clap_errors::unknown_token(error, args)
             ),
             usage(),
         ]
     } else if kind == ErrorKind::InvalidValue {
-        let flag = dx_output::missing_value_flag(error);
+        let flag = dx_clap_errors::missing_value_flag(error);
         vec![format!("missing value for {flag}"), usage()]
     } else if kind == ErrorKind::ValueValidation {
-        if let Some(raw) = dx_output::rejected_value(error) {
+        if let Some(raw) = dx_clap_errors::rejected_value(error) {
             return check_mapping(&raw, error);
         }
         if args.iter().any(|arg| arg == "--source=") {
@@ -158,7 +158,7 @@ fn parse_error(error: &clap::Error, args: &[String]) -> Vec<String> {
             check_mapping("", error)
         }
     } else {
-        vec![dx_output::first_line(error), usage()]
+        vec![dx_clap_errors::first_line(error), usage()]
     }
 }
 
@@ -261,7 +261,7 @@ pub fn run_cli(
                 message: finding.message.as_str(),
                 path: ws.as_str(),
             };
-            match dx_fingerprint::to_json(&line) {
+            match serde_json::to_string(&line) {
                 Ok(rendered) => print_out(&rendered),
                 Err(error) => print_err(&error.to_string()),
             }

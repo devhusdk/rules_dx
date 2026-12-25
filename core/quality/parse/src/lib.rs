@@ -1226,7 +1226,7 @@ fn terraform_preflight(
         code => {
             return Err(execution(format!(
                 "{} exited {code:?}: {}",
-                terraform_preflight::SUBCOMMAND,
+                terraform_preflight::PATH_TOOL,
                 String::from_utf8_lossy(&out.stderr).trim()
             )));
         }

@@ -18,7 +18,7 @@ const ASCIIDOCTOR_CHECK_ARGS: &[&str] =
 
 const TOPIARY_FIX_ARGS: &[&str] = &["--write"];
 
-const XML_CHECK_ARGS: &[&str] = &["quality_xml"];
+const XML_CHECK_ARGS: &[&str] = &[];
 
 const JSONNETFMT_CHECK_ARGS: &[&str] = &["--test"];
 

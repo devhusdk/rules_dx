@@ -1,5 +1,5 @@
 use super::{
-    BuildFiles, Collected, Unstable, collect_results_in, fold_diagnostics, map_diagnostic,
+    BuildFiles, Collected, Unstable, collect_results, fold_diagnostics, map_diagnostic,
     map_severity, stage_artifact, stage_result,
 };
 use crate::quality_apply;
@@ -213,7 +213,7 @@ fn invalid_output_group_rejected() {
     let dir = dx_test_scratch::tempdir("dx-exec-quality-test-group-tmp-");
     let bep = dir.path().join("empty.bin");
     fs::write(&bep, "").expect("bep");
-    let Err(error) = collect_results_in(
+    let Err(error) = collect_results(
         &events(&bep),
         &dx_bep::Foreign::default(),
         "",
@@ -278,7 +278,7 @@ fn collect(harness: &QualityWorkspace, lines: &[String]) -> Collected {
 fn collect_bytes(harness: &QualityWorkspace, bytes: &[u8]) -> Collected {
     let bep = harness.temp().join("events.bin");
     fs::write(&bep, bytes).expect("bep");
-    collect_results_in(
+    collect_results(
         &events(&bep),
         &dx_bep::Foreign::default(),
         "dx_results",
@@ -522,7 +522,7 @@ fn a_bad_line_mid_stream_is_reported_not_fatal() {
     bytes.extend(encode(&lines));
     let bep = harness.temp().join("events.bin");
     fs::write(&bep, bytes).expect("bep");
-    let collected = collect_results_in(
+    let collected = collect_results(
         &events(&bep),
         &dx_bep::Foreign::default(),
         "dx_results",

@@ -98,8 +98,8 @@ def is_canonical_token(text):
             return False
     return True
 
-def tool(id, adapters, support = [], config = _NO_CONFIG, severity = _NO_SEVERITY, concerns = {}):
-    """Returns one tool: adapters per capability, support records, and concerns not named after the capability."""
+def tool(id, adapters, support = [], config = _NO_CONFIG, severity = _NO_SEVERITY, concerns = {}, unsafe_fixes = False):
+    """Returns one tool: adapters per capability, support records, concerns not named after the capability, and whether its lint has fixes that only dx --unsafe applies."""
     for capability, concern in concerns.items():
         if capability not in adapters or not is_canonical_token(concern):
             fail("tool %s: concerns %s=%s needs an adapter capability and a canonical concern" % (id, capability, concern))
@@ -110,6 +110,7 @@ def tool(id, adapters, support = [], config = _NO_CONFIG, severity = _NO_SEVERIT
         id = id,
         severity = severity,
         support = [dict(record, tool = id) for record in support],
+        unsafe_fixes = unsafe_fixes,
     )
 
 def _changed(fields, defaults):
@@ -127,6 +128,7 @@ def pack_tool(tool):
         "config": _changed(_fields(tool.config), _fields(_NO_CONFIG)),
         "severity": _changed(_fields(tool.severity), _fields(_NO_SEVERITY)),
         "support": [_changed(record, row(tool = tool.id)) for record in tool.support],
+        "unsafe_fixes": tool.unsafe_fixes,
     }
     return {"adapters": tool.adapters, "id": tool.id} | {name: value for name, value in optional.items() if value}
 
@@ -139,4 +141,5 @@ def unpack_tool(packed):
         id = packed["id"],
         severity = struct(**(_fields(_NO_SEVERITY) | packed.get("severity", {}))),
         support = [row(tool = packed["id"]) | record for record in packed.get("support", [])],
+        unsafe_fixes = packed.get("unsafe_fixes", False),
     )

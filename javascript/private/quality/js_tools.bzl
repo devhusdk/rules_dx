@@ -71,6 +71,7 @@ TOOLS = [
                 fix = "supported",
             ),
         ],
+        unsafe_fixes = True,
     ),
     tool(
         id = "eslint",

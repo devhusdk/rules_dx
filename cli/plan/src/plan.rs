@@ -65,7 +65,9 @@ pub(crate) const KEEP_GOING_FLAG: &str = "--keep_going";
 
 pub const LINK_REQUEST_OUTPUT_GROUP: &str = "dx_link_requests";
 
-pub const OUTPUT_GROUP: &str = "dx_results";
+pub(crate) const OUTPUT_GROUP: &str = "dx_results";
+
+pub(crate) const UNSAFE_OUTPUT_GROUP: &str = "dx_results_unsafe";
 
 static PATTERN_DIR: OnceLock<PathBuf> = OnceLock::new();
 
@@ -93,6 +95,16 @@ pub const UNRECOGNIZED_OUTPUT_GROUP: &str = "dx_unrecognized";
 pub struct BuildPlan {
     pub argv: Vec<String>,
     pub summary: String,
+}
+
+#[must_use]
+#[inline]
+pub const fn results_group(unsafe_fixes: bool) -> &'static str {
+    if unsafe_fixes {
+        UNSAFE_OUTPUT_GROUP
+    } else {
+        OUTPUT_GROUP
+    }
 }
 
 #[inline]

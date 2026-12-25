@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("//core/modules:platforms.bzl", "EMULATED_BY")
 load("//elixir:defs.bzl", "elixir_app", "elixir_escript_archive", "elixir_test")
 load("//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_WITH")
 load("//tools/testing:action_input.bzl", "LINUX_X86_64")
@@ -116,6 +117,7 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "greet.ex",
     cross_runfile = "escript",
+    cross_runfile_platforms = EMULATED_BY,
     empty = {
         "subject": ":empty_subject_test",
         "text": "the suite executed no tests",

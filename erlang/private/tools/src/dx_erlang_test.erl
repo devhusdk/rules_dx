@@ -136,7 +136,10 @@ run("ct", Root, Flags) ->
         Filter ->
             Logdir = os:getenv("TEST_UNDECLARED_OUTPUTS_DIR"),
             ok = filelib:ensure_path(Logdir),
-            with_logdir(Logdir, fun(Dir) -> ct_run(Root, Filter, Dir, Flags) end)
+            case with_logdir(Logdir, fun(Dir) -> ct_run(Root, Filter, Dir, Flags) end) of
+                0 -> finish(suite_status(Logdir), Flags);
+                Status -> Status
+            end
     end;
 run("eunit", Root, Flags) ->
     Mods = lists:join(",", [io_lib:write_atom(list_to_atom(M)) || M <- values("module", Flags)]),
@@ -231,24 +234,31 @@ ct_run(Root, Filter, Logdir, Flags) ->
     end,
     Args = ["-no_auto_compile", "-noinput"] ++ Filter ++ ["-dir", "test"] ++ pa_args(Flags) ++
         ["-logdir", Logdir] ++ Node ++ Cover ++ values("arg", Flags),
-    case spawn_tool("ct_run", package_dir(Root, Flags), Args) of
-        0 -> finish(suite_status(Logdir), Flags);
-        Status -> Status
-    end.
+    spawn_tool("ct_run", package_dir(Root, Flags), Args).
 
 suite_status(Logdir) ->
-    Logs = filelib:wildcard("ct_run.*/*/run.*/suite.log", Logdir),
-    case lists:any(fun(Log) -> has_suite_error(filename:join(Logdir, Log)) end, Logs) of
-        true ->
-            io:format("~s has a suite that Common Test cannot run. Fix the error above.~n", [os:getenv("TEST_TARGET", "The target")]),
+    Logs = [read_log(filename:join(Logdir, Log)) || Log <- filelib:wildcard("ct_run.*/*/run.*/suite.log", Logdir)],
+    Target = os:getenv("TEST_TARGET", "The target"),
+    case {lists:any(fun has_suite_error/1, Logs), Logs =/= [] andalso lists:all(fun is_finished/1, Logs)} of
+        {true, _} ->
+            io:format("~s has a suite that Common Test cannot run. Fix the error above.~n", [Target]),
             1;
-        false ->
+        {false, false} ->
+            io:format("~s stopped before Common Test finished. Remove calls such as halt/1 from the suite.~n", [Target]),
+            1;
+        {false, true} ->
             0
     end.
 
+read_log(Path) ->
+    {ok, Text} = file:read_file(Path),
+    Text.
+
 has_suite_error(Log) ->
-    {ok, Text} = file:read_file(Log),
-    re:run(Text, "^=case +ct_framework:error_in_suite", [multiline]) =/= nomatch.
+    re:run(Log, "^=case +ct_framework:error_in_suite", [multiline]) =/= nomatch.
+
+is_finished(Log) ->
+    re:run(Log, "^=finished ", [multiline]) =/= nomatch.
 
 coverage_file(Extension) ->
     filename:join(os:getenv("COVERAGE_DIR"), "erlang" ++ Extension).

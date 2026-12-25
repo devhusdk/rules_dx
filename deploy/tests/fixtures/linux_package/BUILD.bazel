@@ -35,5 +35,6 @@ linux_package_deploy(
     ],
     maintainer = "Demo <demo@example.com>",
     platforms = ["linux_x86_64"],
+    size_budget = "1MB",
     version = "1.2.3",
 )

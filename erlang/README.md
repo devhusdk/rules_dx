@@ -85,7 +85,7 @@ erlang_ct_test(
   `erlang_app` itself, not an `alias` or an `elixir_app`.
 - Applications the tests use, but `app` does not, go in `deps`.
 - A target without a test function fails. So does a suite that lists no test
-  case, raises in `all/0` or names an unknown group.
+  case, raises in `all/0`, names an unknown group or stops the runtime.
   A skipped suite or a group filter that matches nothing does not.
 
 ## Move from rules_erlang
@@ -141,7 +141,7 @@ There is no `erlang_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 
 ## API docs
 
-`dx docs` documents an `erlang_app` with `erlang_doc_shard(name, app, package)`
+`dx docs` documents an `erlang_app` with `erlang_doc_shard(name, lib, package)`
 from `@rules_dx//erlang:defs.bzl`. It runs `edoc` from the pinned
 OTP over the app's `srcs` and writes a DocIr shard.
 

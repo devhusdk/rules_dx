@@ -3,6 +3,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 # gazelle:ignore
 load("//erlang:defs.bzl", "erlang_app", "erlang_ct_test", "erlang_test")
 load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH")
+load("//erlang/tests:defs_tests.bzl", "erlang_ct_logdir_refused_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 
 package(default_testonly = True)
@@ -83,6 +84,36 @@ dx_conformance_fail_test(
     subject = ":missing_group_subject_test",
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
     text = "Invalid group absent in missing_group_SUITE:groups/0",
+)
+
+erlang_ct_test(
+    name = "halting_subject_test",
+    size = "small",
+    srcs = ["test/halting_SUITE.erl"],
+    app = ":dx_inline",
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "halting_test",
+    subject = ":halting_subject_test",
+    target_compatible_with = ERLANG_COMPATIBLE_WITH,
+    text = "stopped before Common Test finished.",
+)
+
+erlang_ct_test(
+    name = "logdir_subject_test",
+    size = "small",
+    srcs = ["test/two_groups_SUITE.erl"],
+    app = ":dx_inline",
+    ct_run_extra_args = ["-logdir other"],
+    tags = ["manual"],
+)
+
+erlang_ct_logdir_refused_test(
+    name = "logdir_test",
+    size = "small",
+    target = ":logdir_subject_test",
 )
 
 erlang_ct_test(

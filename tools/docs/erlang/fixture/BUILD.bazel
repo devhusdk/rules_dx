@@ -15,7 +15,7 @@ erlang_app(
 
 erlang_doc_shard(
     name = "geometry_docs",
-    app = ":geometry",
+    lib = ":geometry",
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 

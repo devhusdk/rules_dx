@@ -7,7 +7,7 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":defs_tests.bzl", "javascript_wrapper_contract_tests")
 load(":dev_hub_tests.bzl", "dev_hub_tests")
-load(":launcher_tests.bzl", "native_js_binary", "windows_launcher_tests")
+load(":launcher_tests.bzl", "native_js_binary", "source_launcher_toolchains", "windows_launcher_tests")
 load(":libc_tests.bzl", "libc_select_tests")
 load(":platform_store_tests.bzl", "platform_store_tests")
 load(":runfiles_tests.bzl", "js_runfiles_probe")
@@ -127,6 +127,8 @@ js_binary(
     data = ["js_manifest_test.rs"],
     entry_point = ":spaced_entry",
 )
+
+source_launcher_toolchains(name = "source_launcher")
 
 native_js_binary(
     name = "native_spaced",

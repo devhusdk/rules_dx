@@ -1,4 +1,4 @@
-"""Tests of the native launcher of a js_binary, the one it always has on Windows."""
+"""Tests of the native launcher of a js_binary, the one it always has on Windows, built from our patched source on every host."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
@@ -8,14 +8,20 @@ load("//core:platform_analysistest.bzl", "platform_target_test")
 visibility("private")
 
 _HERMETIC = "@aspect_rules_js//js:use_hermetic_launcher"
+_EXTRA_TOOLCHAINS = "//command_line_option:extra_toolchains"
+_LAUNCHER_KINDS = ["finalizer", "template"]
 
-def _hermetic_transition_impl(_settings, _attr):
-    return {_HERMETIC: True}
+def _hermetic_transition_impl(settings, _attr):
+    launchers = [str(Label("//javascript/tests:source_launcher_%s" % kind)) for kind in _LAUNCHER_KINDS]
+    return {
+        _EXTRA_TOOLCHAINS: settings[_EXTRA_TOOLCHAINS] + launchers,
+        _HERMETIC: True,
+    }
 
 _hermetic_transition = transition(
     implementation = _hermetic_transition_impl,
-    inputs = [],
-    outputs = [_HERMETIC],
+    inputs = [_EXTRA_TOOLCHAINS],
+    outputs = [_EXTRA_TOOLCHAINS, _HERMETIC],
 )
 
 def _native_js_binary_impl(ctx):
@@ -27,10 +33,19 @@ def _native_js_binary_impl(ctx):
     )]
 
 native_js_binary = rule(
-    doc = "Exposes a js_binary with its native launcher, on every host.",
+    doc = "Exposes a js_binary with its native launcher from our patched source, on every host.",
     implementation = _native_js_binary_impl,
     attrs = {"binary": attr.label(cfg = _hermetic_transition, doc = "The js_binary.", executable = True, mandatory = True)},
 )
+
+def source_launcher_toolchains(name):
+    """Declares the toolchains of the launchers built from source, <name>_<kind>, which native_js_binary selects."""
+    for kind in _LAUNCHER_KINDS:
+        native.toolchain(
+            name = "%s_%s" % (name, kind),
+            toolchain = "//python/private/toolchain/venv_launcher:stub",
+            toolchain_type = "@hermetic_launcher//launcher:%s_toolchain_type" % kind,
+        )
 
 def _windows_launcher_impl(env, target):
     info = target[DefaultInfo]

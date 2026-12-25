@@ -1,0 +1,74 @@
+Upstream: held (hermeticbuild/hermetic-launcher)
+Why: Lets a launcher that is a data dependency of another program find the runfiles tree it is in when it starts without `RUNFILES_DIR` and `RUNFILES_MANIFEST_FILE`, as the shell launcher of rules_js does. The variables and the runfiles beside the launcher still come first. Goes after prefer_own_runfiles.patch.
+diff --git a/README.md b/README.md
+index 36b6b94..7709bd6 100644
+--- a/README.md
++++ b/README.md
+@@ -359,10 +359,11 @@ template for longer invocations. The finalizer also accepts the internal
+ 
+ ### Runfiles discovery
+ 
+-When resolution or export is needed, the launcher checks two sources in order.
++When resolution or export is needed, the launcher checks three sources in order.
+ 
+ 1. `$RUNFILES_DIR` and `$RUNFILES_MANIFEST_FILE`
+ 2. `<executable>.runfiles/` and `<executable>.runfiles_manifest`
++3. The innermost `*.runfiles/` directory that contains the launcher
+ 
+ Valid environment-provided sources take precedence over adjacent sources. When both
+ sources exist at the same precedence, the runfiles directory wins on platforms that
+diff --git a/launcher/private/runtime/runfiles.h b/launcher/private/runtime/runfiles.h
+index 1bf47e2..769156a 100644
+--- a/launcher/private/runtime/runfiles.h
++++ b/launcher/private/runtime/runfiles.h
+@@ -151,19 +151,27 @@ struct Runfiles {
+ #endif
+     return file;
+   }
++  // Return the innermost runfiles tree around file[0, end) and move end to it.
++  static Str enclosingTree(Arena &a, Str file, usize &end) {
++    while (end && end-- > 9) {
++      bool separator = file[end] == '/';
++#ifdef _WIN32
++      separator = separator || file[end] == '\\';
++#endif
++      if (separator && prefix(file + end - 9, ".runfiles"))
++        return a.copy(file, end);
++    }
++    return nullptr;
++  }
+ #if HL_OWN
+   bool selectOwn(Arena &a, Str file, Str key) {
+     Str tree = a.cat(file, ".runfiles");
+     bool found = exists(joinPath(a, tree, key));
+-    for (usize n = len(file); !found && n-- > 9;) {
+-      bool separator = file[n] == '/';
+-#ifdef _WIN32
+-      separator = separator || file[n] == '\\';
+-#endif
+-      if (separator && prefix(file + n - 9, ".runfiles")) {
+-        tree = a.copy(file, n);
+-        found = exists(joinPath(a, tree, key));
+-      }
++    for (usize end = len(file); !found;) {
++      tree = enclosingTree(a, file, end);
++      if (!tree)
++        break;
++      found = exists(joinPath(a, tree, key));
+     }
+     if (found)
+       dir = tree;
+@@ -182,7 +190,12 @@ struct Runfiles {
+       return;
+     Str file = launcherPath(p);
+     Str d = a.cat(file, ".runfiles");
+-    if (!select(a, d, a.cat(d, "_manifest"), true))
++    if (select(a, d, a.cat(d, "_manifest"), true))
++      return;
++    // A data dependency started without the runfiles environment.
++    usize end = len(file);
++    dir = enclosingTree(a, file, end);
++    if (!dir)
+       fail("Failed to initialize runfiles for ", file);
+   }
+   // A leading space marks an escaped Bazel manifest line. Only the

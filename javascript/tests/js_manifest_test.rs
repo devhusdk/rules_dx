@@ -116,6 +116,27 @@ fn a_program_that_another_program_starts_runs_from_the_inherited_manifest() {
 }
 
 #[test]
+fn a_data_dependency_without_a_runfiles_environment_uses_the_tree_it_is_in() {
+    let tree = env::var("TEST_SRCDIR").expect("TEST_SRCDIR");
+    let program = env::var("DX_JS_SPACED_PROGRAM").expect("DX_JS_SPACED_PROGRAM");
+    let data = env::var("DX_JS_SPACED_DATA").expect("DX_JS_SPACED_DATA");
+    let run = run_command(
+        Command::new(Path::new(&tree).join(program))
+            .args(["read", &data])
+            .env_remove("RUNFILES_DIR")
+            .env_remove("RUNFILES_MANIFEST_FILE")
+            .env_remove("RUNFILES_MANIFEST_ONLY")
+            .env_remove("TEST_SRCDIR"),
+    )
+    .expect("launcher starts");
+    assert_success(&run);
+    let (root, text) = run.stdout.split_once('\n').expect("root line");
+    assert_eq!(root.replace('\\', "/"), tree.replace('\\', "/"));
+    let expected = fs::read_to_string(env_rlocation("DX_JS_SPACED_DATA")).expect("data file");
+    assert_eq!(text, expected);
+}
+
+#[test]
 fn a_program_that_the_inherited_manifest_does_not_list_fails_and_names_the_missing_file() {
     let scratch = dx_test_scratch::tempdir("js-foreign-");
     let foreign = write_at(

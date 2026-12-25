@@ -1,0 +1,7 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_binary")
+
+typescript_binary(
+    name = "server",
+    srcs = ["serve.ts"],
+    args = ["--port=80"],
+)

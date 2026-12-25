@@ -132,6 +132,7 @@ var naming = common.JSNaming{
 	TargetName: TargetName,
 	IsTest:     IsTestFile,
 	IsEntry:    IsEntryFile,
+	CanRun:     func(src string) bool { return common.HasExt(src, SupportedExts) && !IsTestFile(src) },
 }
 
 const syncState = ".cache/dx/"
@@ -242,7 +243,7 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 		if member {
 			result = common.AddNpmPackage(result, packageKind, packageName, nil)
 		}
-		return mergeStale(args, result)
+		return mergeStale(args, result, naming.Programs(nil, nil))
 	}
 
 	plans := common.ReadJSSources(args, naming, sources, rep)
@@ -258,6 +259,7 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 		return language.GenerateResult{}
 	}
 
+	programs := naming.Programs(sources, plans)
 	claimants := make([]Claimant, 0, len(plans)*2)
 	for i := range plans {
 		p := &plans[i]
@@ -269,14 +271,15 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 		p.Entry = p.Entry && !common.CoveredBinary(args.File, binaryKind, binary, servesEntry(p.Src))
 		claimants = append(claimants, Claimant{Name: p.Name, Source: p.Src, Kind: kind})
 		if p.Entry {
-			holder, covered := common.OwnMain(args, javascriptKinds, common.ExistingRule(args.File, binaryKind, binary), p.Src, IsEntryFile)
+			existing := common.ExistingRule(args.File, binaryKind, binary)
+			holder, covered := common.OwnMain(args, javascriptKinds, existing, p.Src, runBy(programs, existing))
 			if p.Entry = !covered; covered {
 				continue
 			}
 			claimants = append(claimants, Claimant{Name: binary, Source: path.Join(args.Rel, p.Src), Kind: binaryKind, Holder: holder, Yield: func() { p.Entry = false }})
 		}
 	}
-	left := common.WithoutStale(args, javascriptKinds, staleRules(args))
+	left := common.WithoutStale(args, javascriptKinds, staleRules(args, programs))
 	if checkErr := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claimants)); checkErr != nil {
 		rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, checkErr)
 		return language.GenerateResult{}
@@ -317,7 +320,7 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 	common.MarkFixtureTestonly(args, slices.DeleteFunc(slices.Clone(result.Gen), func(r *rule.Rule) bool {
 		return r.Kind() == linkKind
 	})...)
-	return mergeStale(args, result)
+	return mergeStale(args, result, programs)
 }
 
 func hasTypeScript(files []string) bool {
@@ -336,12 +339,19 @@ func servesEntry(entry string) func(*rule.Rule) bool {
 	return func(r *rule.Rule) bool { return r.AttrString("main") == entry }
 }
 
-func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
-	result = common.DropPackageWithoutManifest(args, javascriptKinds, result, packageKind, packageName)
-	return common.MergeStaleOwned(args, result, javascriptKinds, staleRules(args))
+func runBy(programs common.JSPrograms, r *rule.Rule) func(src string) bool {
+	return programs.RunBy(r, func(src string) bool {
+		name, err := TargetName(src)
+		return err == nil && slices.Equal(r.AttrStrings("data"), []string{":" + name})
+	})
 }
 
-func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
+func mergeStale(args language.GenerateArgs, result language.GenerateResult, programs common.JSPrograms) language.GenerateResult {
+	result = common.DropPackageWithoutManifest(args, javascriptKinds, result, packageKind, packageName)
+	return common.MergeStaleOwned(args, result, javascriptKinds, staleRules(args, programs))
+}
+
+func staleRules(args language.GenerateArgs, programs common.JSPrograms) func(*rule.Rule) bool {
 	entries := common.NewEntries(args, javascriptKinds)
 	return func(r *rule.Rule) bool {
 		switch r.Kind() {
@@ -352,7 +362,7 @@ func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 		case testKind:
 			return r.AttrString("runner") == ""
 		case binaryKind:
-			return common.GeneratedBinary(r, "data") && !common.HasOwnMain(args, javascriptKinds, r, IsEntryFile)
+			return common.GeneratedBinary(r, "data") && !common.HasOwnMain(args, javascriptKinds, r, runBy(programs, r))
 		}
 		return true
 	}

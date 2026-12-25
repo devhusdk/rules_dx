@@ -646,6 +646,69 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a program gets its binary and takes it along", lang: "javascript",
+			steps: []fixture.Step{
+				{
+					Write: files{"tool.js": "#!/usr/bin/env node\nconsole.log(1);\n", "util.js": "export {};\n"},
+					Want:  files{"tool": "javascript_library", "tool_bin.main": `"tool.js"`, "tool_bin.data": `[":tool"]`, "util_bin": ""},
+				},
+				{Remove: []string{"tool.js"}, Want: files{"tool": "", "tool_bin": "", "util": "javascript_library"}},
+			},
+		},
+		{
+			name: "a command of a package gets its binary and takes it along", lang: "javascript",
+			steps: []fixture.Step{
+				{
+					Write: files{"package.json": `{"name": "demo", "bin": {"demo": "./tool.js"}}`, "tool.js": "export {};\n"},
+					Want:  files{"tool_bin.main": `"tool.js"`},
+				},
+				{Remove: []string{"tool.js"}, Want: files{"tool": "", "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a changed binary of a program stays as written", lang: "javascript",
+			build: "javascript_binary(\n    name = \"tool_bin\",\n    data = [\":tool\", \"//x\"],\n    main = \"tool.js\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.js": "#!/usr/bin/env node\n"}, Want: files{"tool": "javascript_library", "tool_bin.data": `[":tool","//x"]`}},
+			},
+		},
+		{
+			name: "a program gets its binary and takes it along", lang: "typescript",
+			steps: []fixture.Step{
+				{
+					Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\nconsole.log(1);\n", "util.ts": "export {};\n"},
+					Want:  files{"tool": "typescript_library", "tool_bin.library": `":tool"`, "tool_bin.main": `"tool.ts"`, "util_bin": ""},
+				},
+				{Remove: []string{"tool.ts"}, Want: files{"tool": "", "tool_bin": "", "util": "typescript_library"}},
+			},
+		},
+		{
+			name: "an entry point that another file imports is compiled once", lang: "typescript",
+			build: "typescript_binary(\n    name = \"main_bin\",\n    srcs = [\"main.ts\"],\n    main = \"main.ts\",\n    tsconfig = \"//x:tsconfig\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "main.ts": "export const a = 1;\n"}, Want: files{"main": "", "main_bin.srcs": `["main.ts"]`, "main_bin.tsconfig": `"//x:tsconfig"`}},
+				{
+					Write: files{"use.ts": "import { a } from \"./main\";\nexport const b = a;\n"},
+					Want:  files{"main.srcs": `["main.ts"]`, "main_bin.library": `":main"`, "main_bin.srcs": "", "main_bin.tsconfig": ""},
+				},
+				{Remove: []string{"use.ts"}, Want: files{"main": "", "main_bin.library": "", "main_bin.srcs": `["main.ts"]`}},
+			},
+		},
+		{
+			name: "a program in a binary of another name gets no library that compiles it again", lang: "typescript",
+			build: "typescript_binary(\n    name = \"server\",\n    srcs = [\"tool.ts\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n"}, Want: files{"server.srcs": `["tool.ts"]`, "tool": "", "tool_bin": ""}},
+			},
+		},
+		{
+			name: "a changed binary of a program stays as written", lang: "typescript",
+			build: "typescript_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.ts\", \"util.ts\"],\n    main = \"tool.ts\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"../../tsconfig.json": "{}\n", "tool.ts": "#!/usr/bin/env node\n", "util.ts": "export {};\n"}, Want: files{"tool_bin.srcs": `["tool.ts","util.ts"]`}},
+			},
+		},
+		{
 			name: "a source goes beside a macro that writes other files", lang: "javascript",
 			build: "load(\"//x:defs.bzl\", \"bundle\")\n\nbundle(name = \"b\")\n",
 			steps: []fixture.Step{

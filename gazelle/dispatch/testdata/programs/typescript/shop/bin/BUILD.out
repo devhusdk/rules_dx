@@ -1,0 +1,21 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_binary", "typescript_library")
+
+typescript_binary(
+    name = "shop_bin",
+    library = ":shop",
+    main = "shop.ts",
+)
+
+typescript_library(
+    name = "shop",
+    srcs = ["shop.ts"],
+    tsconfig = "//typescript:tsconfig",
+    visibility = ["//visibility:public"],
+)
+
+typescript_library(
+    name = "stock",
+    srcs = ["stock.ts"],
+    tsconfig = "//typescript:tsconfig",
+    visibility = ["//visibility:public"],
+)

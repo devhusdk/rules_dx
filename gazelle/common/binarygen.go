@@ -187,7 +187,7 @@ func (spec SingleDirSpec) binaryName(args language.GenerateArgs, lib dirLibrary,
 	return BinaryName(stem), holder
 }
 
-func (spec SingleDirSpec) makeBinary(args language.GenerateArgs, lib dirLibrary, main mainSource, generated generatedBinaries, named []*rule.Rule) (*rule.Rule, *rule.Rule, error) {
+func (spec SingleDirSpec) makeBinary(args, left language.GenerateArgs, lib dirLibrary, main mainSource, generated generatedBinaries, named []*rule.Rule) (*rule.Rule, *rule.Rule, error) {
 	existing := generated[main.src]
 	old := existing.Rule
 	kind := spec.MainRule
@@ -197,7 +197,7 @@ func (spec SingleDirSpec) makeBinary(args language.GenerateArgs, lib dirLibrary,
 		kind, name, deps = old.Kind(), old.Name(), ListedStrings(old.Attr("deps"))
 	} else {
 		var holder *rule.Rule
-		if name, holder = spec.binaryName(args, lib, main.src, lib.mains, generated, named); holder != nil {
+		if name, holder = spec.binaryName(left, lib, main.src, lib.mains, generated, named); holder != nil {
 			return rule.NewRule(kind, name), holder, nil
 		}
 	}
@@ -336,7 +336,7 @@ func (spec SingleDirSpec) generatedClassBinary(entries *Entries, r *rule.Rule, s
 	return entries.localName(dep.Value)
 }
 
-func (spec SingleDirSpec) makeClassBinary(args language.GenerateArgs, entries *Entries, lib dirLibrary, main mainSource, named []*rule.Rule) (*rule.Rule, *rule.Rule) {
+func (spec SingleDirSpec) makeClassBinary(args, left language.GenerateArgs, entries *Entries, lib dirLibrary, main mainSource, named []*rule.Rule) (*rule.Rule, *rule.Rule) {
 	stem := stemOf(main.src)
 	class := spec.mainClass(main)
 	var name string
@@ -362,7 +362,7 @@ func (spec SingleDirSpec) makeClassBinary(args language.GenerateArgs, entries *E
 		if handwritten {
 			return nil, nil
 		}
-		name, holder = spec.binaryName(args, lib, main.src, nil, nil, named)
+		name, holder = spec.binaryName(left, lib, main.src, nil, nil, named)
 	}
 	r := rule.NewRule(spec.MainRule, name)
 	r.SetAttr("main_class", class)

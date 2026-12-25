@@ -83,6 +83,8 @@ Text starts with `Running generate for <scope>`. `--quiet` hides it. Then it pri
 
 Each ignored import prints `Ignored import '<import>' in <path> [<language>]: ...`.
 
+Each binary that gets no target because its name is taken prints one line: `<source> gets no <kind> "<name>": ...`. The line names the other target and says what to rename. `and is in no other target` means that nothing builds the source until you do.
+
 dx creates no `BUILD` file in a directory whose files a target in a parent package lists. One line gives the count: `No BUILD file created in <count> directories: ...`. Use `--output json` to see each directory.
 
 With `--output json`:
@@ -91,6 +93,7 @@ With `--output json`:
 - One `change` per file has `path`, `kind` (`create` or `modify`), `edit_count`, and `effect` (`proposed`, `applied` or `refused`). A refused change has a `reason`.
 - Each ignored import emits an `info` notice `ignored_import` with `path`, `language` and `import`.
 - Each directory without a `BUILD` file because a parent package lists its files emits an `info` notice `ancestor_owned` with `path`. `message` names the target.
+- Each binary that gets no target because its name is taken emits an `info` notice `name_taken` with `path` and `language`. `message` holds the same text.
 - A Bazel failure emits `bazel_failed`.
 - A language extension failure emits one `generation_failed` error per entry, with `language`. An unresolved or ambiguous import also has `kind` (`unresolved_import` or `ambiguous_import`), `import`, and `fix` with the `path` of the `BUILD` file and the `directive` to add. `message` holds the same text.
 - `command_finished` has `results_complete`, `exit_code` and `changes` counts.
@@ -324,7 +327,7 @@ Gazelle sets these attributes only when the rule lacks them. Set one yourself to
 
 When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds only the dependencies it lacks. Gazelle reads a constant only when the same BUILD file assigns it once. For any other constant or call it adds nothing and prints the dependencies to check.
 
-- When another target in the package already has the name of a new binary, generate leaves that target as it is and adds no binary. It prints both targets. Rename or delete the target, or rename the file, to get the binary.
+- When another target in the package already has the name of a new binary, generate leaves that target as it is and adds no binary. Every run prints both targets until you rename or delete the target, or rename the file. A Rust binary without a target gets no unit test either. A target that generate removes in the same run does not keep its name.
 - Java and Kotlin: each `*Test.java` or `*Test.kt` gets its own test named in snake case, such as `greet_test`. A handwritten rule that lists a test source in `srcs` owns it. Mark a dependency no import gives with `# keep`.
 - Java and Kotlin: an `android.*` or `dalvik.*` import sets `platforms = ["android"]` on the library. Gazelle never derives resources, the `R` class, or manifests.
 - C and C++: each source with a `main` gets its own `cc_binary` or `qt_cc_binary`, named after the file. When the library of the directory has that name, the binary is `<file>_bin`. It depends on that library, and the source leaves the library. A `main` inside `#if` or `#ifdef` does not count.

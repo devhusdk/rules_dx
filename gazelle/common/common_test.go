@@ -104,8 +104,8 @@ func TestCheckClaims(t *testing.T) {
 }
 
 func TestYieldClaims(t *testing.T) {
-	const existing = `fake: //pkg: app.x gets no k "app": existing filegroup "app" in pkg/BUILD.bazel has that name; rename or delete it to get the target` + "\n"
-	const generated = `fake: //pkg: app.x gets no k "app": generated other "app" has that name; rename one of the files` + "\n"
+	const existing = `app.x gets no k "app": existing filegroup "app" in pkg/BUILD.bazel has that name; rename or delete it to get the target`
+	const generated = `app.x gets no k "app": generated other "app" has that name; rename one of the files`
 	held := rule.NewRule("k", "other_name")
 	for _, tc := range []struct {
 		name            string
@@ -119,6 +119,7 @@ func TestYieldClaims(t *testing.T) {
 		{name: "variant kind", written: []*rule.Rule{rule.NewRule("k2", "app")}, yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k", Kinds: []string{"k2"}}}, want: []string{"app.x"}},
 		{name: "existing target", written: []*rule.Rule{rule.NewRule("filegroup", "app")}, yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k"}}, note: existing},
 		{name: "existing holder", written: []*rule.Rule{held}, yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k", Holder: held}}, note: strings.Replace(existing, `filegroup "app"`, `k "other_name"`, 1)},
+		{name: "source in no other target", written: []*rule.Rule{rule.NewRule("filegroup", "app")}, yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k", Sole: true, Test: rule.NewRule("t", "app_test")}}, note: strings.Replace(existing, `k "app"`, `k "app" and no t "app_test" and is in no other target`, 1)},
 		{name: "another language", other: []*rule.Rule{rule.NewRule("other", "app")}, yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k"}}, note: generated},
 		{name: "generated holder", yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k", Holder: rule.NewRule("other", "app")}}, note: generated},
 		{name: "planned library", fixed: []Claimant{{Name: "app", Source: "lib.x", Kind: "lib"}}, yielding: []Claimant{{Name: "app", Source: "app.x", Kind: "k"}}, want: []string{"lib.x"}, note: strings.Replace(generated, `other "app"`, `lib "app" (lib.x)`, 1)},
@@ -134,13 +135,17 @@ func TestYieldClaims(t *testing.T) {
 			for i, c := range claimants {
 				claimants[i].Yield = func() { yielded = append(yielded, c.Source) }
 			}
-			note := captureStderr(t, func() {
-				for _, c := range YieldClaims(args, "fake", slices.Concat(claimants, tc.fixed)) {
-					got = append(got, c.Source)
-				}
-			})
-			if !slices.Equal(got, tc.want) || note != tc.note || (len(yielded) > 0) != (tc.note != "") {
-				t.Errorf("kept %q, yielded %q, printed %q; want %q and %q", got, yielded, note, tc.want, tc.note)
+			TakeNamesTaken()
+			for _, c := range YieldClaims(args, "fake", slices.Concat(claimants, tc.fixed)) {
+				got = append(got, c.Source)
+			}
+			wantNotices := []NameTakenNotice{}
+			if tc.note != "" {
+				wantNotices = append(wantNotices, NameTakenNotice{Path: "app.x", Language: "fake", Message: tc.note})
+			}
+			notices := TakeNamesTaken()
+			if !slices.Equal(got, tc.want) || !slices.Equal(notices, wantNotices) || (len(yielded) > 0) != (tc.note != "") {
+				t.Errorf("kept %q, yielded %q, notices %+v; want %q and %+v", got, yielded, notices, tc.want, wantNotices)
 			}
 			for _, r := range tc.written {
 				if HeldName(r) != (tc.note != "") {

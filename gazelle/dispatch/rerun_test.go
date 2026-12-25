@@ -934,6 +934,30 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a library that turns into a program gives up its name", lang: "go",
+			steps: []fixture.Step{
+				{Write: files{"demo.go": "package demo\n"}, Want: files{"demo": "go_library"}},
+				{Write: files{"demo.go": "package main\n\nfunc main() {}\n"}, Want: files{"demo": "go_binary"}},
+				{Want: files{"demo": "go_binary"}},
+			},
+		},
+		{
+			name: "a library that turns into a program gives up its name", lang: "rust",
+			steps: []fixture.Step{
+				{Write: files{"src/lib.rs": "pub fn f() {}\n"}, Want: files{"demo": "rust_library"}},
+				{Write: files{"src/main.rs": "fn main() {}\n"}, Remove: []string{"src/lib.rs"}, Want: files{"demo": "rust_binary"}},
+				{Want: files{"demo": "rust_binary"}},
+			},
+		},
+		{
+			name: "a rule without sources gives up its name", lang: "cc",
+			build: "cc_library(\n    name = \"demo_bin\",\n    srcs = [\"old.cc\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"demo.cc": "int main() { return 0; }\n", "lib.cc": "int f() { return 1; }\n"}, Want: files{"demo": "cc_library", "demo_bin": "cc_binary"}},
+				{Want: files{"demo": "cc_library", "demo_bin": "cc_binary"}},
+			},
+		},
+		{
 			name: "a module goes with its .psm1, not with its scripts", lang: "powershell",
 			steps: []fixture.Step{
 				{Write: files{"Demo.psm1": ". $PSScriptRoot/Private.ps1\n", "Private.ps1": "function f {}\n"}, Want: files{"demo.srcs": `["Demo.psm1","Private.ps1"]`}},

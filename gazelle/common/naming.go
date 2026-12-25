@@ -153,6 +153,8 @@ type Claimant struct {
 	Kinds  []string
 	Yield  func()
 	Holder *rule.Rule
+	Test   *rule.Rule
+	Sole   bool
 }
 
 type CollisionError struct {

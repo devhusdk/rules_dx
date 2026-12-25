@@ -708,17 +708,24 @@ func generatedClaims(rel string, gen []*rule.Rule) []common.Claimant {
 	return claimants
 }
 
-func yieldBinaries(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+func yieldBinaries(args, left language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
 	yielded := make(map[*rule.Rule]bool)
 	claimants := generatedClaims(args.Rel, result.Gen)
 	runsOther := runsOther(args)
 	for i, r := range result.Gen {
 		if r.Kind() == binaryKind {
 			claimants[i].Holder = runsOther(r)
+			claimants[i].Sole = true
 			claimants[i].Yield = func() { yielded[r] = true }
 		}
 	}
-	common.YieldClaims(args, languageName, claimants)
+	for _, test := range result.Gen {
+		of := unitTestOf(test)
+		if i := slices.IndexFunc(claimants, func(c common.Claimant) bool { return of != "" && c.Name == of }); i >= 0 {
+			claimants[i].Test = test
+		}
+	}
+	common.YieldClaims(left, languageName, claimants)
 	kept := language.GenerateResult{Empty: result.Empty}
 	named := make(map[string]*rule.Rule, len(result.Gen))
 	for i, r := range result.Gen {
@@ -760,6 +767,14 @@ func runsOther(args language.GenerateArgs) func(*rule.Rule) *rule.Rule {
 		}
 		return nil
 	}
+}
+
+func withoutStale(args language.GenerateArgs, files []string, edition string, names adoption, gen []*rule.Rule) language.GenerateArgs {
+	desired, stays := ruleKeys(gen), remainingRules(args, files, edition, names, gen, gen)
+	return common.WithoutRules(args, func(r *rule.Rule) bool {
+		_, owned := rustKinds[r.Kind()]
+		return owned && !desired[ruleKey(r)] && !stays(r)
+	})
 }
 
 type crateDepsCall struct {

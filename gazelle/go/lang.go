@@ -183,6 +183,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if plansRule {
 		claimant := Claimant{Name: name, Source: args.Rel, Kind: kind}
 		if isMain {
+			claimant.Source = path.Join(args.Rel, sources[0])
+			claimant.Sole = !hasTest && !hasBench
 			claimant.Yield = func() { plansRule = false }
 		}
 		claimants = append(claimants, claimant)
@@ -193,7 +195,8 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if hasBench {
 		claimants = append(claimants, Claimant{Name: benchName, Source: args.Rel, Kind: BenchmarkKind})
 	}
-	if checkErr := checkClaims(args.File, args.OtherGen, common.YieldClaims(args, languageName, claimants)); checkErr != nil {
+	left := common.WithoutStale(args, goKinds, staleRules(args, rep))
+	if checkErr := checkClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claimants)); checkErr != nil {
 		rep.Fail(common.InPackage(args.Rel), "go: %s: %v", args.Rel, checkErr)
 		return language.GenerateResult{}
 	}
@@ -244,12 +247,14 @@ func checkClaims(file *rule.File, other []*rule.Rule, claimants []Claimant) erro
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult, rep common.Reporter) language.GenerateResult {
+	return common.MergeStaleOwned(args, result, goKinds, staleRules(args, rep))
+}
+
+func staleRules(args language.GenerateArgs, rep common.Reporter) func(*rule.Rule) bool {
 	lost := common.LostPackageBinary(args, goKinds, BinaryKind, func(file string) bool { return common.HasExt(file, SupportedExts) }, func() (string, error) {
 		return common.PackageTargetName(args, goRootHint(args, rep))
 	})
-	return common.MergeStaleOwned(args, result, goKinds, func(r *rule.Rule) bool {
-		return r.Kind() != BinaryKind || lost(r)
-	})
+	return func(r *rule.Rule) bool { return r.Kind() != BinaryKind || lost(r) }
 }
 
 func hasKind(file *rule.File, kind string) bool {

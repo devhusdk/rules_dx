@@ -1,7 +1,7 @@
 use dx_error::stdio::counted;
 use generation_result::proto::{
     AncestorOwned, Edit, FileResult, Fix, GenerationError, GenerationManifest, IgnoredImport, Mode,
-    Modification, Scope, WriteOutcome, file_result,
+    Modification, NameTaken, Scope, WriteOutcome, file_result,
 };
 use serde::Deserialize;
 use serde::de::Error;
@@ -123,9 +123,19 @@ struct IntendedPayload {
     #[serde(default)]
     ignored_imports: Vec<IntendedIgnored>,
     mode: String,
+    #[serde(default)]
+    names_taken: Vec<IntendedNameTaken>,
     result: IntendedResult,
     #[serde(default)]
     scopes: Vec<IntendedScope>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IntendedNameTaken {
+    language: String,
+    message: String,
+    path: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -343,6 +353,16 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         })
         .collect();
 
+    let names_taken = payload
+        .names_taken
+        .into_iter()
+        .map(|item| NameTaken {
+            path: item.path,
+            language: item.language,
+            message: item.message,
+        })
+        .collect();
+
     let mut errors: Vec<GenerationError> = payload
         .errors
         .into_iter()
@@ -381,6 +401,7 @@ pub fn finalize(input: &FinalizeInput<'_>) -> Result<Finalized, FinalizeError> {
         ignored_imports,
         errors,
         ancestor_owned,
+        names_taken,
     };
     generation_result::validate(&manifest).map_err(FinalizeError::Invalid)?;
     Ok(Finalized { gazelle, manifest })

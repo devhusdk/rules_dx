@@ -251,16 +251,22 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		claim := common.Claimant{Name: e.name, Source: path.Join(args.Rel, e.main), Kind: e.kind}
 		if e.kind == BinaryKind {
 			claim.Holder = common.RunsOther(args, e.kind, e.name, e.main)
+			claim.Sole = true
 			claim.Yield = func() { yielded[e] = true }
 		}
 		claims = append(claims, claim)
 	}
-	if checkErr := common.CheckClaims(args.File, args.OtherGen, common.YieldClaims(args, languageName, claims)); checkErr != nil {
+	handwritten := map[string]bool{}
+	if len(lib) > 0 {
+		handwritten[handwrittenLibrary(args.File, entries[0])] = true
+	}
+	owns := func(r *rule.Rule) bool { return r.Kind() != MetadataKind && !(r.Kind() == libKind && handwritten[r.Name()]) }
+	left := common.WithoutStale(args, kinds, owns)
+	if checkErr := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claims)); checkErr != nil {
 		fail("%v", checkErr)
 		return language.GenerateResult{}
 	}
 	result := language.GenerateResult{}
-	handwritten := map[string]bool{}
 	for _, e := range entries {
 		if yielded[e] {
 			continue
@@ -268,8 +274,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if e.kind == libKind {
 			result.Gen = append(result.Gen, newMetadata(spec.Name))
 			result.Imports = append(result.Imports, nil)
-			if name := handwrittenLibrary(args.File, e); name != "" {
-				handwritten[name] = true
+			if handwrittenLibrary(args.File, e) != "" {
 				continue
 			}
 		}
@@ -285,9 +290,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(e.imports))
 	}
-	return common.MergeStaleOwned(args, result, kinds, func(r *rule.Rule) bool {
-		return r.Kind() != MetadataKind && !(r.Kind() == libKind && handwritten[r.Name()])
-	}, writtenMetadata(args.File)...)
+	return common.MergeStaleOwned(args, result, kinds, owns, writtenMetadata(args.File)...)
 }
 
 func newMetadata(name string) *rule.Rule {

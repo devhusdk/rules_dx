@@ -77,6 +77,7 @@ type IntendedManifest struct {
 	Files          []IntendedFile          `json:"files"`
 	IgnoredImports []IntendedIgnoredImport `json:"ignored_imports"`
 	AncestorOwned  []AncestorOwnedNotice   `json:"ancestor_owned"`
+	NamesTaken     []NameTakenNotice       `json:"names_taken"`
 	Errors         []IntendedError         `json:"errors,omitempty"`
 }
 
@@ -210,6 +211,7 @@ func (r *ManifestRecorder) Emit(ignores []IgnoredImport) error {
 		Files:          []IntendedFile{},
 		IgnoredImports: []IntendedIgnoredImport{},
 		AncestorOwned:  TakeAncestorOwned(),
+		NamesTaken:     TakeNamesTaken(),
 	}
 	for _, scope := range r.Scopes {
 		manifest.Scopes = append(manifest.Scopes, IntendedScope{
@@ -299,6 +301,7 @@ func (r *ManifestRecorder) EmitFailed(errs []GenerationError) error {
 		Files:          []IntendedFile{},
 		IgnoredImports: []IntendedIgnoredImport{},
 		AncestorOwned:  []AncestorOwnedNotice{},
+		NamesTaken:     []NameTakenNotice{},
 	}
 	for _, scope := range r.Scopes {
 		manifest.Scopes = append(manifest.Scopes, IntendedScope{Value: scope.Element})

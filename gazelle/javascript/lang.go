@@ -266,13 +266,18 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 			kind = testKind
 		}
 		binary := common.BinaryName(p.Name)
-		p.Entry = p.Entry && !common.CoveredBinary(args.File, binaryKind, binary, servesEntry(p.Src)) && !common.HasOwnMain(args, javascriptKinds, common.ExistingRule(args.File, binaryKind, binary), IsEntryFile)
+		p.Entry = p.Entry && !common.CoveredBinary(args.File, binaryKind, binary, servesEntry(p.Src))
 		claimants = append(claimants, Claimant{Name: p.Name, Source: p.Src, Kind: kind})
 		if p.Entry {
-			claimants = append(claimants, Claimant{Name: binary, Source: p.Src, Kind: binaryKind, Yield: func() { p.Entry = false }})
+			holder, covered := common.OwnMain(args, javascriptKinds, common.ExistingRule(args.File, binaryKind, binary), p.Src, IsEntryFile)
+			if p.Entry = !covered; covered {
+				continue
+			}
+			claimants = append(claimants, Claimant{Name: binary, Source: path.Join(args.Rel, p.Src), Kind: binaryKind, Holder: holder, Yield: func() { p.Entry = false }})
 		}
 	}
-	if checkErr := common.CheckClaims(args.File, args.OtherGen, common.YieldClaims(args, languageName, claimants)); checkErr != nil {
+	left := common.WithoutStale(args, javascriptKinds, staleRules(args))
+	if checkErr := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claimants)); checkErr != nil {
 		rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, checkErr)
 		return language.GenerateResult{}
 	}
@@ -333,8 +338,12 @@ func servesEntry(entry string) func(*rule.Rule) bool {
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
 	result = common.DropPackageWithoutManifest(args, javascriptKinds, result, packageKind, packageName)
+	return common.MergeStaleOwned(args, result, javascriptKinds, staleRules(args))
+}
+
+func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 	entries := common.NewEntries(args, javascriptKinds)
-	return common.MergeStaleOwned(args, result, javascriptKinds, func(r *rule.Rule) bool {
+	return func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case linkKind:
 			return r.Name() == linkName && entries.Gone(npmManifestFile) && entries.Unedited(r)
@@ -346,7 +355,7 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult) lang
 			return common.GeneratedBinary(r, "data") && !common.HasOwnMain(args, javascriptKinds, r, IsEntryFile)
 		}
 		return true
-	})
+	}
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

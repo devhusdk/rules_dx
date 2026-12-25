@@ -576,8 +576,9 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 	}
 	setCoverageLib(args.Config, args.File, result.Gen)
 	common.MarkFixtureTestonly(args, result.Gen...)
-	result = yieldBinaries(args, result)
-	err = common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Rel, result.Gen))
+	left := withoutStale(args, walked, edition, names, result.Gen)
+	result = yieldBinaries(args, left, result)
+	err = common.CheckClaims(left.File, args.OtherGen, generatedClaims(args.Rel, result.Gen))
 	if err == nil {
 		err = checkDerivedNames(args, result.Gen)
 	}

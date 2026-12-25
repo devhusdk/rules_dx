@@ -8,7 +8,7 @@ lock_tool(
     all_crate_deps = all_crate_deps,
     test_deps = [
         "//cli/archive:dx_archive",
-        "//cli/archive:dx_archive_testing",
+        "//cli/archive/testing:dx_archive_testing",
     ],
     test_files = {
         "FSPARSE": "testdata/fsparse.tar.gz",

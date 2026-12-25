@@ -13,7 +13,7 @@ lock_tool(
         "--dotnet": "@dotnet_sdk." + DOTNET_VERSION + "_x86_64-unknown-linux-gnu//:runtime",
         "--paket": "@dx_paket//file",
     },
-    test_deps = ["//cli/archive:dx_archive_testing"],
+    test_deps = ["//cli/archive/testing:dx_archive_testing"],
     test_files = {
         "ALPHA": "testdata/alpha.core.1.2.0.nupkg",
         "BETA": "testdata/beta.2.0.0.nupkg",

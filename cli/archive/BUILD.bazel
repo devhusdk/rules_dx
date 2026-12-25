@@ -25,15 +25,6 @@ rust_library(
     ],
 )
 
-rust_library(
-    name = "dx_archive_testing",
-    testonly = True,
-    srcs = ["src/testing.rs"],
-    deps = all_crate_deps(
-        normal = True,
-    ),
-)
-
 rust_test(
     name = "dx_archive_test",
     srcs = [

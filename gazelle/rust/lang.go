@@ -119,6 +119,7 @@ type targetImports struct {
 	fixedDeps     []string
 	testedDeps    []string
 	testedFixed   []string
+	staleDeps     []string
 	noManifest    bool
 	declared      map[string]bool
 }
@@ -504,10 +505,20 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		l.fail(common.InPackage(args.Rel), "%v", setErr)
 		return language.GenerateResult{}
 	}
+	stale := func(string) bool { return false }
+	if !hasCargoManifest(args) && args.Config.RepoRoot != "" {
+		stale = l.staleCrates(args.Config, args.Rel)
+	}
 	for i, r := range result.Gen {
-		if labels := inherited[r]; len(labels) > 0 && i < len(result.Imports) {
+		if crate := inherited[r]; crate != nil && i < len(result.Imports) {
 			if current, ok := result.Imports[i].(targetImports); ok {
-				current.inheritedDeps = current.cargoDeps.owned.without(labels)
+				for _, item := range common.ListStrings(crate.Attr("deps")) {
+					if kept := keptAttr(crate, "deps") || rule.ShouldKeep(item); kept || !current.cargoDeps.owned.owns(item.Value) && !stale(item.Value) {
+						current.inheritedDeps = append(current.inheritedDeps, item.Value)
+					}
+				}
+				slices.Sort(current.inheritedDeps)
+				current.testedDeps = current.inheritedDeps
 				result.Imports[i] = current
 			}
 		}
@@ -531,8 +542,13 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 				current.cargoDeps.computed = len(hand.rest) > 0
 				current.fixedDeps = hand.fixedLabels(args.File)
 				for _, item := range hand.items {
+					kept := keptAttr(old, "deps") || rule.ShouldKeep(item)
+					if !kept && stale(item.Value) {
+						current.staleDeps = append(current.staleDeps, item.Value)
+						continue
+					}
 					current.listed = append(current.listed, item.Value)
-					if current.noManifest && !keptAttr(old, "deps") && !rule.ShouldKeep(item) {
+					if current.noManifest && !kept {
 						current.writtenDeps = append(current.writtenDeps, item.Value)
 					}
 				}
@@ -542,7 +558,9 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 					hand := splitDeps(args.File, old.Attr("deps"))
 					current.testedFixed = hand.fixedLabels(args.File)
 					for _, item := range hand.items {
-						current.testedDeps = append(current.testedDeps, item.Value)
+						if keptAttr(old, "deps") || rule.ShouldKeep(item) || !stale(item.Value) {
+							current.testedDeps = append(current.testedDeps, item.Value)
+						}
 					}
 				}
 			}
@@ -832,11 +850,12 @@ func adoptExistingCrateNames(file *rule.File, gen []*rule.Rule) {
 
 var crateInheritedAttrs = []string{"crate_features", "edition", "proc_macro_deps", "rustc_env", "rustc_env_files", "rustc_flags"}
 
-func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]string, error) {
+// inheritCrateAttrs returns the existing rule of the crate that each self-contained unit test compiles.
+func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule]*rule.Rule, error) {
 	if file == nil {
 		return nil, nil
 	}
-	deps := make(map[*rule.Rule][]string)
+	crates := make(map[*rule.Rule]*rule.Rule)
 	existing := make(map[string]*rule.Rule, len(file.Rules))
 	for _, r := range file.Rules {
 		existing[r.Name()] = r
@@ -850,9 +869,7 @@ func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]stri
 		if crate == nil || (crate.Kind() != libraryKind && crate.Kind() != binaryKind) {
 			continue
 		}
-		if labels := listedLabels(crate.Attr("deps")); len(labels) > 0 {
-			deps[t] = labels
-		}
+		crates[t] = crate
 		var old *rule.Rule
 		if prev := existing[t.Name()]; prev != nil && prev.Kind() == testKind {
 			old = prev
@@ -873,7 +890,7 @@ func inheritCrateAttrs(file *rule.File, gen []*rule.Rule) (map[*rule.Rule][]stri
 			t.SetAttr(attr, value)
 		}
 	}
-	return deps, nil
+	return crates, nil
 }
 
 func unequalCrateAttr(file *rule.File, test, crate, attr string, have, want bzl.Expr) error {

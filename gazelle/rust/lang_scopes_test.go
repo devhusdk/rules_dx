@@ -316,7 +316,7 @@ func TestSetScriptAttrsScopes(t *testing.T) {
 		},
 	}
 	r := rule.NewRule(scriptKind, "demo_build_script")
-	setScriptAttrs(r, manifest)
+	setScriptAttrs(r, manifest, hubCrates{})
 	if got := exprString(r.Attr("deps")); got != `all_crate_deps(build = True)` {
 		t.Errorf("script deps = %s", got)
 	}
@@ -436,6 +436,7 @@ func TestEmitBuildScriptInvalidPackageName(t *testing.T) {
 		language.GenerateArgs{Config: &config.Config{}},
 		"Cargo.toml",
 		&cargoManifest{packageName: "---"},
+		hubCrates{},
 		map[string]bool{},
 		newCrateSources(func(string) ([]byte, error) { return nil, nil }),
 		map[string]sourceOwner{},

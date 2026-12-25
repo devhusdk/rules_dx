@@ -167,3 +167,13 @@ func (lock *cargoLock) memberCrates(hub string) map[string][]string {
 	}
 	return crates
 }
+
+// offers reports whether the hub of the lock has the target: name-version for every locked crate, or the plain name of
+// a crate that the members use in one version.
+func (lock *cargoLock) offers(target string) bool {
+	name := cratePackage(target)
+	return slices.Contains(lock.memberCrates("")[crateNameEscaper.Replace(name)], "@//"+target) ||
+		slices.ContainsFunc(lock.Package, func(pkg cargoLockPackage) bool {
+			return pkg.Source != "" && pkg.Name == name && target == name+"-"+pkg.Version
+		})
+}

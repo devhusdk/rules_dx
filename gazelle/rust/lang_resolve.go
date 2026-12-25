@@ -352,11 +352,11 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 }
 
 type hubCrates struct {
-	hub      string
+	hubs     []string
 	packages map[string]bool
 }
 
-func manifestHubCrates(hub string, manifest *cargoManifest) hubCrates {
+func manifestHubCrates(hubs []string, manifest *cargoManifest) hubCrates {
 	packages := make(map[string]bool)
 	for _, deps := range []map[string]cargoDependency{manifest.normalDeps, manifest.devDeps, manifest.buildDeps} {
 		for _, dep := range deps {
@@ -365,12 +365,12 @@ func manifestHubCrates(hub string, manifest *cargoManifest) hubCrates {
 			}
 		}
 	}
-	return hubCrates{hub: hub, packages: packages}
+	return hubCrates{hubs: hubs, packages: packages}
 }
 
 func (h hubCrates) owns(dep string) bool {
-	rest, ok := strings.CutPrefix(dep, "@"+h.hub+"//")
-	if !ok {
+	repo, rest, ok := strings.Cut(strings.TrimPrefix(dep, "@"), "//")
+	if !ok || !strings.HasPrefix(dep, "@") || !slices.Contains(h.hubs, repo) {
 		return false
 	}
 	rest = strings.TrimPrefix(rest, ":")
@@ -382,6 +382,21 @@ func (h hubCrates) without(labels []string) []string {
 	for _, dep := range labels {
 		if !h.owns(dep) {
 			out = append(out, dep)
+		}
+	}
+	return out
+}
+
+func (h hubCrates) stays(item *bzl.StringExpr) bool {
+	return rule.ShouldKeep(item) || !h.owns(item.Value)
+}
+
+// staying returns the listed labels in deps that Gazelle leaves alone.
+func (h hubCrates) staying(deps bzl.Expr) []string {
+	var out []string
+	for _, item := range common.ListStrings(deps) {
+		if h.stays(item) {
+			out = append(out, item.Value)
 		}
 	}
 	return out
@@ -454,11 +469,11 @@ func exactCrateLabels(manifest *cargoManifest, includeDev bool, used, libNames m
 	return labels
 }
 
-func setScriptAttrs(r *rule.Rule, manifest *cargoManifest) {
+func setScriptAttrs(r *rule.Rule, manifest *cargoManifest, owned hubCrates) {
 	if hasExternal(manifest.buildDeps) {
 		call := cargoBuildCall()
 		call.name = "all_crate_deps"
-		r.SetAttr("deps", crateDepsCall{call: call, external: true})
+		r.SetAttr("deps", crateDepsCall{call: call, external: true, owned: owned})
 	}
 	setAliasesForRenamedOrPathDeps(r, manifest, cargoBuildCall())
 }
@@ -599,7 +614,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		return len(labels) == 1
 	}
 	addListed := func(name string) bool {
-		labels := l.listedCrates(c, from, imports, name)
+		labels := listedCrates(from, imports, name)
 		if len(labels) == 0 {
 			// A test gets the deps of the crate it tests, and Gazelle never drops the fixed ones.
 			return imports.noManifest && len(externalsNaming(from, imports.testedFixed, name)) > 0
@@ -676,7 +691,11 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				l.errors = append(l.errors, common.UnresolvedImportError(c, "rust", from, name, fmt.Sprintf("renamed package crate %q; add a local crate, Cargo mapping, or exact # gazelle:resolve", crate)))
 				continue
 			}
-			l.errors = append(l.errors, common.UnresolvedImportError(c, "rust", from, name, "add a local crate, Cargo mapping, or exact # gazelle:resolve"))
+			hint := "add a local crate, Cargo mapping, or exact # gazelle:resolve"
+			if stale := externalsNaming(from, imports.staleDeps, name); len(stale) > 0 {
+				hint = fmt.Sprintf("the Cargo.lock of the hub no longer offers %s from deps; add the crate to Cargo.toml, or map the import with an exact # gazelle:resolve", strings.Join(stale, ", "))
+			}
+			l.errors = append(l.errors, common.UnresolvedImportError(c, "rust", from, name, hint))
 		default:
 			l.errors = append(l.errors, common.AmbiguousImportError(c, "rust", from, name, formatMatches(matches)))
 		}
@@ -750,7 +769,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		listed[common.CanonicalLabel(from, dep)] = true
 	}
 	if len(unknown) > 0 {
-		l.failLostDeps(c, from, imports.writtenDeps, listed, unknown)
+		l.failLostDeps(c, from, slices.Concat(imports.writtenDeps, imports.staleDeps), listed, unknown)
 	}
 	inList := func(dep string, _ bool) bool { return listed[common.CanonicalLabel(from, dep)] }
 	maps.DeleteFunc(androidDeps, inList)

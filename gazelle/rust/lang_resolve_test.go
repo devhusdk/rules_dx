@@ -1465,7 +1465,7 @@ func unversioned(manifest *cargoManifest) lockedCrates {
 }
 
 func TestHubCratesOwnManifestLabels(t *testing.T) {
-	owned := manifestHubCrates("crates", &cargoManifest{
+	owned := manifestHubCrates([]string{"crates", "old"}, &cargoManifest{
 		normalDeps: map[string]cargoDependency{"rand": {external: true, label: "rand"}, "dx_local": {label: "dx_local"}},
 		devDeps:    map[string]cargoDependency{"tempfile": {external: true, label: "tempfile"}},
 		buildDeps:  map[string]cargoDependency{"cc": {external: true, label: "cc"}},
@@ -1480,6 +1480,7 @@ func TestHubCratesOwnManifestLabels(t *testing.T) {
 		"@crates//rand_core":           false,
 		"@crates//rand-core":           false,
 		"@crates//dx_local":            false,
+		"@old//rand":                   true,
 		"@other//rand":                 false,
 		"//tools:rand":                 false,
 		"@crates//rand-0.8":            false,
@@ -1554,7 +1555,7 @@ func TestLockedCrateLabelUsesBareAliasWhenMembersAgree(t *testing.T) {
 }
 
 func TestCargoDepsMergeDropsStaleHubLabels(t *testing.T) {
-	owned := hubCrates{hub: "crates", packages: map[string]bool{"rand": true, "serde": true}}
+	owned := hubCrates{hubs: []string{"crates"}, packages: map[string]bool{"rand": true, "serde": true}}
 	old := rule.ExprFromValue([]string{"//tools:helper", "@crates//rand-0.8.5", "@crates//serde", "@other//x"})
 	exact := depsConcatExpr{extra: []string{"@crates//rand-0.9.1"}, policy: cargoDeps{owned: owned, dropCall: true}}
 	if got := exprString(exact.Merge(old)); got != `["//tools:helper", "@crates//rand-0.9.1", "@other//x"]` {

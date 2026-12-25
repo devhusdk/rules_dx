@@ -1303,12 +1303,12 @@ func TestSelfContainedUnitTestInheritsCrateAttrs(t *testing.T) {
 		return f, []*rule.Rule{gen, wrapper}
 	}
 	f, gen := setup(nil)
-	deps, err := inheritCrateAttrs(f, gen)
+	crates, err := inheritCrateAttrs(f, gen)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(deps[gen[0]], ","); got != "//hand:dep" || len(deps[gen[1]]) != 0 {
-		t.Errorf("inherited deps = %v, want //hand:dep for the self-contained test only", deps)
+	if crates[gen[0]] != f.Rules[0] || crates[gen[1]] != nil {
+		t.Errorf("crates = %v, want the library for the self-contained test only", crates)
 	}
 	if got := strings.Join(gen[0].AttrStrings("crate_features"), ","); got != "std" || gen[0].Attr("rustc_env") == nil {
 		t.Errorf("self-contained crate_features = %q rustc_env = %v, want copied from the crate", got, gen[0].Attr("rustc_env"))
@@ -1649,7 +1649,7 @@ func TestGenerateCargoCratesHub(t *testing.T) {
 
 	fixture.Write(t, root, "Cargo.toml", "[package]\nname = \"renamed-app\"\nedition = \"2024\"\n")
 	l, result = generate("", nil)
-	if len(result.Gen) != 0 || len(l.errors) != 1 || l.errors[0].Message != "rust: //: loading @hub//renamed-app:data.bzl needs an existing BUILD.bazel; create an empty one" {
+	if len(result.Gen) != 0 || len(l.errors) != 1 || l.errors[0].Message != "rust: //: loading crates needs an existing BUILD.bazel; create an empty one" {
 		t.Errorf("nil file: gen = %d, errors = %+v", len(result.Gen), l.errors)
 	}
 }
@@ -1689,7 +1689,6 @@ use_repo(cargo, "crates", "z")
 		"default":                               {module: other, manifest: external, want: common.HubName("cargo")},
 		"default that is not imported":          {manifest: external, failure: true},
 		"default for path deps":                 {manifest: cargoManifest{normalDeps: map[string]cargoDependency{"lib": {depPath: "../lib"}}}, failure: true},
-		"nothing to load":                       {want: common.HubName("cargo")},
 		"apparent name":                         {apparent: "renamed_crates", want: "renamed_crates"},
 		"loaded without a tag":                  {module: other, manifest: external, file: loading("//:data.bzl", "@x//:data.bzl", "@y//pkg:other.bzl", "@z//pkg:data.bzl"), want: "z"},
 		"loaded but not imported":               {manifest: external, file: loading("@z//pkg:data.bzl"), failure: true},
@@ -1709,9 +1708,6 @@ use_repo(cargo, "crates", "z")
 		"excluded package with a hub in the file": {
 			module: single + strings.Replace(other, `"crates", `, "", 1), workspace: "[workspace]\nexclude = [\"sub\"]\n", rel: "sub", manifest: external, file: loading("@z//pkg:data.bzl"), want: "z",
 		},
-		"excluded package without crates": {
-			module: single, workspace: "[workspace]\nexclude = [\"sub\"]\n", rel: "sub", want: "crates",
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := config.New()
@@ -1723,9 +1719,9 @@ use_repo(cargo, "crates", "z")
 			cfg.ModuleToApparentName = func(string) string { return c.apparent }
 			cfg.Exts[languageName] = &rustConfig{cratesHub: c.directive}
 			l := &rustLang{}
-			got, err := l.hubForPackage(cfg, c.file, c.rel, &c.manifest)
-			if got != c.want || (err != nil) != c.failure {
-				t.Errorf("hub = %q, error %v; want %q, failure %t", got, err, c.want, c.failure)
+			got := l.hubForPackage(cfg, c.file, c.rel, &c.manifest)
+			if !c.failure && got.repo != c.want || (got.problem != nil) != c.failure {
+				t.Errorf("hub = %q, problem %v; want %q, failure %t", got.repo, got.problem, c.want, c.failure)
 			}
 		})
 	}

@@ -41,77 +41,86 @@ func (l *rustLang) hubsForManifest(c *config.Config, rel string, manifest *cargo
 	return workspace, hubs, err
 }
 
-func loadedHub(f *rule.File) string {
+func loadedHubs(f *rule.File) []string {
+	var hubs []string
 	if f != nil {
 		for _, load := range f.Loads {
 			if hub, ok := crateDataHub(load); ok {
-				return hub
+				hubs = append(hubs, hub)
 			}
 		}
 	}
-	return ""
+	return hubs
 }
 
-func (l *rustLang) hubForPackage(c *config.Config, f *rule.File, rel string, manifest *cargoManifest) (string, error) {
-	if hub := cratesHub(c); hub != "" {
-		return hub, nil
+// packageHub is the crate hub of a Cargo package. Gazelle owns the labels into the hubs in owned, and labels into any
+// other hub are the user's. A problem counts only when the generated rules load something from the hub.
+type packageHub struct {
+	repo    string
+	owned   []string
+	problem error
+}
+
+func (l *rustLang) hubForPackage(c *config.Config, f *rule.File, rel string, manifest *cargoManifest) packageHub {
+	loaded := loadedHubs(f)
+	found := func(repo string, problem error, others ...string) packageHub {
+		return packageHub{repo: repo, owned: slices.Concat([]string{repo}, loaded, others), problem: problem}
 	}
-	loaded := loadedHub(f)
+	if hub := cratesHub(c); hub != "" {
+		return found(hub, nil)
+	}
+	fallback, known := "", false
+	if len(loaded) > 0 {
+		fallback = loaded[0]
+	} else {
+		fallback = common.HubName("cargo")
+		if c.ModuleToApparentName != nil {
+			if apparent := c.ModuleToApparentName(fallback); apparent != "" {
+				fallback, known = apparent, true
+			}
+		}
+	}
 	workspace, hubs, err := l.hubsForManifest(c, rel, manifest)
 	if err != nil {
-		return "", err
+		return found(fallback, err)
 	}
 	all, err := common.CargoHubs(c.RepoRoot)
 	if err != nil {
-		return "", err
+		return found(fallback, err)
 	}
 	imported := common.ModuleRepos(c.RepoRoot)
-	tagged := func(repo string) bool {
-		return slices.ContainsFunc(all, func(hub common.CargoHub) bool { return hub.Repo == repo })
-	}
-	if loaded != "" {
+	tagged := slices.ContainsFunc(all, func(hub common.CargoHub) bool { return hub.Repo == fallback })
+	if len(loaded) > 0 {
 		// A hub without a from_cargo tag, such as one of another extension, is a choice that the tags cannot check.
-		covers := slices.ContainsFunc(hubs, func(hub common.CargoHub) bool { return hub.Repo == loaded })
-		if covers || imported[loaded] && !tagged(loaded) {
-			return loaded, nil
+		covers := slices.ContainsFunc(hubs, func(hub common.CargoHub) bool { return hub.Repo == fallback })
+		if covers || imported[fallback] && !tagged {
+			return found(fallback, nil)
 		}
 	}
-	if len(hubs) == 1 {
-		return hubs[0].Repo, hubs[0].Imported()
-	}
-	if len(hubs) > 1 {
-		names := make([]string, 0, len(hubs))
-		for _, hub := range hubs {
+	if len(hubs) > 0 {
+		names := make([]string, len(hubs))
+		for i, hub := range hubs {
+			names[i] = hub.Repo
 			if importErr := hub.Imported(); importErr != nil {
-				return "", importErr
+				return found(hub.Name, importErr)
 			}
-			names = append(names, hub.Repo)
+		}
+		if len(names) == 1 {
+			return found(names[0], nil)
 		}
 		slices.Sort(names)
-		return "", fmt.Errorf("the crate hubs [%s] all use this Cargo workspace; choose one with \"# gazelle:%s <repo>\"", strings.Join(names, ", "), cratesHubDirective)
-	}
-	hub, known := loaded, false
-	if hub == "" {
-		hub = common.HubName("cargo")
-		if c.ModuleToApparentName != nil {
-			if apparent := c.ModuleToApparentName(hub); apparent != "" {
-				hub, known = apparent, true
-			}
-		}
-	}
-	if len(manifest.normalDeps)+len(manifest.devDeps)+len(manifest.buildDeps) == 0 {
-		return hub, nil
+		return found(names[0], fmt.Errorf("the crate hubs [%s] all use this Cargo workspace; choose one with \"# gazelle:%s <repo>\"", strings.Join(names, ", "), cratesHubDirective), names...)
 	}
 	problem := ""
 	switch {
-	case tagged(hub):
-		problem = fmt.Sprintf("@%s uses another one", hub)
-	case !known && !imported[hub]:
-		problem = fmt.Sprintf("MODULE.bazel does not import @%s", hub)
+	case tagged:
+		problem = fmt.Sprintf("@%s uses another one", fallback)
+	case !known && !imported[fallback]:
+		problem = fmt.Sprintf("MODULE.bazel does not import @%s", fallback)
 	default:
-		return hub, nil
+		return found(fallback, nil)
 	}
-	return "", fmt.Errorf("no from_cargo tag in MODULE.bazel uses the Cargo workspace %q, and %s; add a from_cargo tag, or choose a hub with \"# gazelle:%s <repo>\"", "//"+workspace, problem, cratesHubDirective)
+	return found(fallback, fmt.Errorf("no from_cargo tag in MODULE.bazel uses the Cargo workspace %q, and %s; add a from_cargo tag, or choose a hub with \"# gazelle:%s <repo>\"", "//"+workspace, problem, cratesHubDirective))
 }
 
 // hubsForFolder returns the hubs of the Cargo workspace around pkg, a package without a Cargo.toml. The workspace may
@@ -211,32 +220,32 @@ func externalsNaming(from label.Label, deps []string, crate string) []string {
 
 // listedCrates returns the labels of other repositories that the rule already lists for the crate. The user may have
 // chosen them on purpose, so they win over every other source of the crate.
-func (l *rustLang) listedCrates(c *config.Config, from label.Label, imports targetImports, crate string) []string {
+func listedCrates(from label.Label, imports targetImports, crate string) []string {
 	if !imports.noManifest {
 		return nil
 	}
-	listed := externalsNaming(from, slices.Concat(imports.listed, imports.fixedDeps), crate)
-	if len(listed) == 0 {
-		listed = externalsNaming(from, imports.testedDeps, crate)
-	}
-	if len(listed) == 0 {
-		return nil
-	}
-	// Without a readable hub nothing can be stale, and the listed label needs no hub.
-	locked, err := l.workspaceCrate(c, from.Pkg, crate)
-	if err != nil {
+	if listed := externalsNaming(from, slices.Concat(imports.listed, imports.fixedDeps), crate); len(listed) > 0 {
 		return listed
 	}
-	return slices.DeleteFunc(listed, func(dep string) bool {
+	return externalsNaming(from, imports.testedDeps, crate)
+}
+
+// staleCrates returns a check for labels into the hubs of the workspace around pkg that their lock no longer offers.
+func (l *rustLang) staleCrates(c *config.Config, pkg string) func(dep string) bool {
+	hubs, err := l.hubsForFolder(c, pkg)
+	if err != nil {
+		// The import that needs a hub reports this. Without a readable hub nothing is stale.
+		return func(string) bool { return false }
+	}
+	from := label.New("", pkg, "")
+	return func(dep string) bool {
 		target := crateTarget(from, dep)
-		sameHub := false
-		for _, choice := range locked {
-			other := crateTarget(from, choice)
-			if other == target {
+		return target.Repo != "" && target.Pkg == target.Name && slices.ContainsFunc(hubs, func(hub common.CargoHub) bool {
+			if hub.Repo != target.Repo {
 				return false
 			}
-			sameHub = sameHub || other.Repo == target.Repo
-		}
-		return sameHub && (slices.Contains(imports.writtenDeps, dep) || !slices.Contains(imports.listed, dep) && !slices.Contains(imports.fixedDeps, dep))
-	})
+			lock, lockErr := l.cargoLockAt(c.RepoRoot, hub.Lock)
+			return lockErr == nil && lock != nil && !lock.offers(target.Name)
+		})
+	}
 }

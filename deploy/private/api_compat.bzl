@@ -16,9 +16,13 @@ API_COMPAT_ATTRS = {
 }
 
 def api_compat_error(rule, api_compat, api_baseline):
-    """Validates one api_compat and api_baseline pair."""
+    """Validates one api_compat and api_baseline pair. api_baseline is None when unset."""
     if api_compat not in ["off", "warn", "fail"]:
         return rule + ": invalid api_compat '" + str(api_compat) + "': want 'off', 'warn' or 'fail'"
+    if api_baseline == None:
+        return ""
+    if api_compat == "off":
+        return rule + ": api_baseline has no effect with api_compat = \"off\"; remove it"
     if api_baseline not in ["registry", "git"]:
         return rule + ": invalid api_baseline '" + str(api_baseline) + "': want 'registry' or 'git'"
     return ""

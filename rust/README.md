@@ -414,6 +414,8 @@ let input = std::fs::read_to_string(format!("/{path}")).unwrap();
 
 A test is for WASI or for other platforms, not both: write one `rust_test` for
 each. Proc macros and build scripts still build for the execution platform.
+`coverage_lib` and `runtime_dlls` are for native tests: on a WASI test they are
+an error.
 
 To check a built WASI binary from the outside, write a native `rust_test`:
 

@@ -63,7 +63,11 @@ The lock is also a `hex` dependency set for `dx security`, `dx license` and
 under `test/` that they include, directly or through another header. When one
 of these files has an `-include_lib` of an application that `app` does not
 include, that application goes to the `deps` of the test, with the same rules.
-Labels that you add to `deps` stay. Write other test rules by hand.
+Labels that you add to `deps` stay. A header that nothing includes any more
+leaves `srcs`, and the applications that only it included leave `deps`, unless a
+test calls one of their modules. Mark an entry with `# keep` when `dx generate`
+cannot see its use, such as an `-include` with a macro in its path. Write other
+test rules by hand.
 
 ## Test
 

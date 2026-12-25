@@ -427,11 +427,21 @@ func KeepComputed(r *rule.Rule, from label.Label) {
 }
 
 func KeepListed(from label.Label, file *rule.File, attr string, generated build.Expr) rule.Merger {
-	return listAdder{listMerger{from: from, file: file, resolved: attr, generated: generated}}
+	return KeepListedExcept(from, file, attr, generated, nil)
 }
 
-type listAdder struct{ listMerger }
+func KeepListedExcept(from label.Label, file *rule.File, attr string, generated build.Expr, dropped map[label.Label]bool) rule.Merger {
+	return listAdder{listMerger{from: from, file: file, resolved: attr, generated: generated}, dropped}
+}
+
+type listAdder struct {
+	listMerger
+	dropped map[label.Label]bool
+}
 
 func (a listAdder) Merge(old build.Expr) build.Expr {
-	return a.addMissing(old, ListStrings(a.generated))
+	return a.addMissing(dropItems(old, func(item build.Expr) bool {
+		s, ok := item.(*build.StringExpr)
+		return ok && !rule.ShouldKeep(s) && a.dropped[a.label(s.Value)]
+	}), ListStrings(a.generated))
 }

@@ -230,6 +230,8 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 					Want:  files{"demo_test.srcs": `["test/a_tests.erl","test/support/a.hrl"]`},
 				},
 				{Write: files{"test/support/a.hrl": "-include(\"b.hrl\").\n"}, Want: files{"demo_test.srcs": `["test/a_tests.erl","test/support/a.hrl","test/support/b.hrl"]`}},
+				{Write: files{"test/support/a.hrl": ""}, Want: files{"demo_test.srcs": `["test/a_tests.erl","test/support/a.hrl"]`}},
+				{Write: files{"test/a_tests.erl": "-module(a_tests).\n"}, Want: files{"demo_test.srcs": `["test/a_tests.erl"]`}},
 				{Remove: []string{"test/a_tests.erl"}, Want: files{"demo": "erlang_app", "demo_test": ""}},
 			},
 		},

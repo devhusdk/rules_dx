@@ -187,8 +187,9 @@ fn required_flag(
 pub fn transport_for(tool_id: &str) -> ArgTransport {
     match tool_id {
         "actionlint" | "ast_grep" | "keep_sorted" | "typos" | "lychee" | "notebook_outputs"
-        | "ruff" | "pydoclint" | "buildifier" | "deadnix" | "check_jsonschema" | "xml_check"
-        | "selene" => ArgTransport::Batched,
+        | "ruff" | "pydoclint" | "buildifier" | "deadnix" | "xml_check" | "selene" => {
+            ArgTransport::Batched
+        }
         _ => ArgTransport::Single,
     }
 }

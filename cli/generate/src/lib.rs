@@ -14,6 +14,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 pub use crate::references::dx_paths;
 pub use crate::roots::{Detected, GITIGNORE, is_config_name, is_nested_config, made_by_dx};
 pub use crate::sync::{SyncError, SyncReport, plan, plan_changes, plan_with, sync, sync_files};
+use dx_audit_schema::ConfigSchema;
 use dx_error::DxError;
 use dx_path::state;
 use dx_settings::Settings;
@@ -32,6 +33,7 @@ pub struct Inputs {
     pub families: BTreeSet<String>,
     pub gitlab: bool,
     pub repo: String,
+    pub schemas: Vec<&'static ConfigSchema>,
     pub settings: Settings,
 }
 
@@ -207,13 +209,21 @@ pub fn render(
             gitattributes(inputs.gitlab).into_bytes(),
         ),
     ]);
+    out.extend(
+        inputs
+            .schemas
+            .iter()
+            .map(|schema| (schema.path(), schema.text.as_bytes().to_vec())),
+    );
     Ok(out)
 }
 
 fn gitattributes(gitlab: bool) -> String {
     let attributes = generated_attributes(gitlab);
+    let schemas = format!("{}/**", state::SCHEMA_DIR);
     state::RENDERED
-        .iter()
+        .into_iter()
+        .chain([schemas.as_str()])
         .filter_map(|path| path.strip_prefix(state::DX_DIR))
         .flat_map(|pattern| [pattern, " ", attributes, "\n"])
         .collect()

@@ -1,10 +1,12 @@
+use super::core_tools::mapped;
 use super::fixtures::{
-    Fixture, Request, RequestDoc, Tool, batched_fixture, capture, check_argv, edited, joined,
-    parsed, plan, planned_from, run, scratch_path, staged_run, step_run, tool_request,
+    Fixture, Request, RequestDoc, Tool, batch_args, batched_fixture, batched_request, capture,
+    check_argv, edited, joined, parsed, plan, plan_fixture, planned_from, run, scratch_path,
+    stable, step_run, tool_request,
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT, TAPLO};
 use quality_exec::schema::{
-    Convergence, EXECROOT, Plan, SCRATCH, SCRATCH_JSON, SCRATCH_URL, StdoutTo,
+    Convergence, EXECROOT, Plan, Run, SCRATCH, SCRATCH_JSON, StdoutTo, Step,
 };
 use quality_result::proto::QualityResult;
 use serde_json::json;
@@ -47,45 +49,90 @@ fn with_tool_files(request: &RequestDoc, tool_id: &str, files: &[(&str, &Path)])
 }
 
 #[test]
-fn taplo_pins_the_local_stand_in_for_a_remote_schema_in_plan_and_parse() {
-    let (dir, root, request) = tool_request(
-        &TAPLO,
-        "typecheck",
-        "#:schema https://example.com/s.json\na = 1\n",
-    );
-    let schemas = root.join("schemas.json");
-    fs::write(
-        &schemas,
-        r#"{"schemas":[{"schema":"s.json","url":"https://example.com/s.json"}]}"#,
-    )
-    .unwrap();
-    let schema = root.join("s.json");
-    fs::write(&schema, "{}").unwrap();
-    with_tool_files(
-        &request,
-        "taplo",
-        &[
-            ("dx-taplo-schemas/schemas.json", &schemas),
-            ("dx-taplo-schemas/s.json", &schema),
-        ],
-    );
-    let (plan_path, planned) = planned_from(&root, &request);
-    let args = check_argv(&planned);
-    let pinned = format!("{SCRATCH_URL}/dx-taplo-schemas/s.json");
-    assert!(args.contains(&pinned), "{args:?}");
-    let fixture = Fixture {
-        _dir: dir,
-        plan: plan_path,
-        request,
-        root,
+fn taplo_checks_the_files_whose_schema_is_staged_and_reports_the_others() {
+    let checked = [
+        ("a/plain.toml", "a = 1\n"),
+        ("a/typed.toml", "#:schema ../b/s.json\na = 1\n"),
+    ];
+    let refused = [
+        ("a/late.toml", "a = 1\n#:schema ../b/s.json\n"),
+        ("a/missing.toml", "#:schema ./gone.json\na = 1\n"),
+        (
+            "a/remote.toml",
+            "#:schema https://example.com/s.json\na = 1\n",
+        ),
+        ("a/split.toml", "#:schema ../b/split.json\na = 1\n"),
+    ];
+    let request = |files: &[(&str, &str)]| {
+        let made = batched_request(&TAPLO, "typecheck", files);
+        let resolves = mapped(
+            &made.1,
+            "schemas",
+            &[
+                (
+                    "b/s.json",
+                    br##"{"$ref": "#/definitions/t", "definitions": {"t": {}}}"##,
+                ),
+                ("b/split.json", br#"{"$ref": "./s.json"}"#),
+            ],
+        );
+        edited(&made.2, |doc| doc["resolves"] = resolves);
+        plan_fixture(made)
     };
-    let mut clean = capture(vec![staged_run(&fixture, 0i32, Vec::new())]);
-    clean.convergence = Convergence::Stable;
-    clean.rounds = 1;
+    let (fixture, planned) = request(&[&checked[..], &refused[..]].concat());
     assert_eq!(
-        parsed(&fixture, &clean).unwrap().initial_diagnostics,
-        Vec::new(),
-        "parse sees the same stand-in, so the schema is not reported offline"
+        planned.stages[0].checks[0].files.as_deref(),
+        Some(&checked.map(|file| file.0.to_owned())[..])
+    );
+    let clean = Run {
+        args: batch_args(&fixture, &checked.map(|file| file.0)),
+        ..step_run(&planned, 0, 0i32)
+    };
+    let found: Vec<(String, String)> = parsed(&fixture, &stable(vec![clean]))
+        .unwrap()
+        .initial_diagnostics
+        .into_iter()
+        .map(|each| (each.path, each.rule_id))
+        .collect();
+    let reported = [
+        ("a/late.toml", "schema-unread"),
+        ("a/missing.toml", "schema-missing"),
+        ("a/remote.toml", "schema-remote"),
+        ("a/split.toml", "schema-ref"),
+    ]
+    .map(|(path, rule)| (path.to_owned(), rule.to_owned()));
+    assert_eq!(found, reported);
+
+    let (unrun, none) = request(&refused);
+    let unchecked: Vec<_> = none.stages.iter().flat_map(|stage| &stage.checks).collect();
+    assert_eq!(unchecked, Vec::<&Step>::new());
+    let all = parsed(&unrun, &stable(Vec::new())).unwrap();
+    assert_eq!(all.initial_diagnostics.len(), refused.len());
+}
+
+#[test]
+fn taplo_reads_a_file_name_as_a_name_and_no_config() {
+    let made = batched_request(&TAPLO, "typecheck", &[("a/[id].toml", "a = 1\n")]);
+    let configured = |text: &str| {
+        let config = made.1.join("config.toml");
+        fs::write(&config, text).unwrap();
+        with_tool_files(&made.2, "taplo", &[(".taplo.toml", &config)]);
+        edited(&made.2, |doc| {
+            doc["tools"]["taplo"]["config"] = json!(".taplo.toml");
+        });
+    };
+    configured("[schema]\nurl = \"http://example.com/s.json\"\n");
+    let output = made.1.join("plan.json");
+    let refused = plan(&made.2, output.to_str().unwrap()).unwrap_err();
+    assert!(refused.contains("`schema`"), "{refused}");
+
+    configured("exclude = [\"**/*.toml\"]\n");
+    let (_, planned) = planned_from(&made.1, &made.2);
+    let argv = check_argv(&planned);
+    assert_eq!(argv.last(), Some(&scratch_path(SCRATCH, "a/[[]id[]].toml")));
+    assert!(
+        !argv.iter().any(|arg| arg.contains(".taplo.toml")),
+        "{argv:?}"
     );
 }
 

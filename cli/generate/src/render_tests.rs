@@ -19,6 +19,7 @@ fn inputs(tags: &str, families: &[&str], configs: &[&str]) -> Inputs {
         families: families.iter().map(|family| (*family).to_owned()).collect(),
         settings: settings(tags),
         gitlab: false,
+        schemas: Vec::new(),
     }
 }
 
@@ -267,5 +268,19 @@ fn the_rc_holds_the_detected_families_and_their_flags() {
         .into_iter()
         .collect();
         assert_eq!(found, expected, "{detected:?}");
+    }
+}
+
+#[test]
+fn a_named_schema_is_written_beside_the_attributes_that_mark_it_generated() {
+    let without = rendered(&inputs("", &[], &[]));
+    for schema in dx_audit_schema::ALL {
+        assert!(!without.contains_key(&schema.path()), "{}", schema.name);
+        let named = rendered(&Inputs {
+            schemas: vec![schema],
+            ..inputs("", &[], &[])
+        });
+        assert_eq!(named[&schema.path()], schema.text.as_bytes());
+        assert_eq!(named.len(), without.len() + 1);
     }
 }

@@ -1159,6 +1159,7 @@ dx.tools(
         "taplo",
         "typos",
     ],
+    typecheck = ["taplo"],
 )
 dx.tools(language = "xml")
 use_repo(dx, "dx_workspace")

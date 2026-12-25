@@ -1,7 +1,6 @@
 load("@dx_npm_link//:defs.bzl", "npm_link_all_packages")
-load("@rules_dx//core:defs.bzl", "yaml_library")
+load("@rules_dx//core:defs.bzl", "toml_library", "yaml_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/quality:json_schema.bzl", "json_schema", "json_schemas")
 load("//javascript:defs.bzl", "javascript_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
@@ -188,7 +187,6 @@ filegroup(
 
 real_source_target(
     name = "corpus_sources",
-    aspect_hints = [":json_schemas"],
     markdown_siblings = [
         "//docs:README.md",
         "//docs:adopting-existing-bazel.md",
@@ -430,36 +428,18 @@ real_source_target(
         "//core/quality/testdata/steady_sources:families.bzl",
     ],
     tags = ["corpus"],
-    toml_srcs = [
-        "license.toml",
-        "security.toml",
+)
+
+toml_library(
+    name = "toml_files",
+    srcs = [
         "Cargo.toml",
-    ],
-)
-
-json_schema(
-    name = "security_schema",
-    src = "//cli/audit:schema/security.schema.json",
-    files = [
+        "license.toml",
         "security.toml",
     ],
-    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json",
-)
-
-json_schema(
-    name = "licenses_schema",
-    src = "//cli/audit:schema/license.schema.json",
-    files = [
-        "license.toml",
-    ],
-    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/license.schema.json",
-)
-
-json_schemas(
-    name = "json_schemas",
     schemas = [
-        ":licenses_schema",
-        ":security_schema",
+        "//cli/audit/schema:license.schema.json",
+        "//cli/audit/schema:security.schema.json",
     ],
 )
 

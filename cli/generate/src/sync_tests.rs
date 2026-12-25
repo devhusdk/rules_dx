@@ -292,3 +292,20 @@ fn planning_over_unwritten_files_matches_planning_after_writing_them() {
     assert!(before == after, "the planned contents differ");
     assert!(before.contains_key(RUFF_BASE));
 }
+
+#[test]
+fn a_schema_is_kept_only_while_its_config_names_it() {
+    for schema in dx_audit_schema::ALL {
+        let dir = synced();
+        let root = dir.path();
+        write(root, schema.config, &format!("{}\n", schema.directive())).unwrap();
+        assert_eq!(run(root, &mut 0).written, [schema.path()]);
+        assert_eq!(read_file(root, &schema.path()), schema.text);
+        assert_eq!(run(root, &mut 0), SyncReport::default());
+        write(root, schema.config, "#:schema ./own.json\n").unwrap();
+        assert_eq!(run(root, &mut 0).deleted, [schema.path()]);
+        assert!(!root.join(state::SCHEMA_DIR).exists());
+        fs::write(root.join(schema.config), [0xff]).unwrap();
+        assert_eq!(run(root, &mut 0), SyncReport::default());
+    }
+}

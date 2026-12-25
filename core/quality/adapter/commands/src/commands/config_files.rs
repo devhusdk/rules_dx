@@ -123,24 +123,10 @@ pub fn taplo_lint(
 }
 
 #[must_use]
-pub fn taplo_typecheck(
-    binary: &Path,
-    files: &[&Path],
-    config: Option<&Path>,
-    schema: Option<&str>,
-) -> Invocation {
-    let pinned: Vec<&str> = schema
-        .map(|url| vec![TAPLO_SCHEMA_FLAG, url])
-        .unwrap_or_default();
-    optional_flag(
-        binary,
-        TAPLO_LINT_BASE,
-        TAPLO_CONFIG_FLAG,
-        config,
-        &pinned,
-        files,
-        "",
-    )
+pub fn taplo_typecheck(binary: &Path, files: &[&Path]) -> Invocation {
+    let mut head = vec![binary.as_os_str().to_owned()];
+    head.extend(TAPLO_LINT_BASE.iter().map(OsString::from));
+    assemble(binary, head, files, "")
 }
 
 pub fn taplo_format(

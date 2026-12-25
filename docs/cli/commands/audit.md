@@ -264,7 +264,11 @@ expires = "2027-04-24"
 - An exception that matches no finding or package in its set fails the run. Remove the entry. An exception for an advisory that would not fail still counts as a match.
 - Bad entries print as `<file>:<line>: <entry>: <problem>`.
 
-Add `#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json` (or `license.schema.json`) at the top of either file for editor checks.
+For editor checks, add this line at the top and run `dx generate`, which writes the schema. Commit it:
+
+```toml
+#:schema ./.dx/schema/security.schema.json
+```
 
 Expiry and the advisory cache day use today's UTC date. Set `DX_AUDIT_TODAY=YYYY-MM-DD` to pin it.
 
@@ -306,7 +310,7 @@ text_present = true
 - dx reads the license of a cargo crate from the crate itself, and downloads the crate through Bazel when needed. A `pnpm-lock.yaml` holds no licenses, so `npm` sets need `[[inventory]]`, as does everything else. A package without a license is `UNKNOWN`, which fails a distributed run. An `[[inventory]]` entry also overrides what dx reads.
 - `[[exception]]` needs `package`, `family`, `license`, `versions`, `reason` and `expires`. It covers a finding when `package`, `family`, `license` and `versions` match. Expiry and unmatched entries fail as in `security.toml`.
 
-`license.toml` takes the same `#:schema` line and the same `DX_AUDIT_TODAY` as [`security.toml`](#securitytoml).
+For editor checks, use `#:schema ./.dx/schema/license.schema.json` in the same way as in [`security.toml`](#securitytoml). `DX_AUDIT_TODAY` applies here too.
 
 ## Accept a finding
 
@@ -321,7 +325,7 @@ dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03
 - `--accept` with `--fail-on` or `--report` exits `2`.
 - An `--accept` that matches no finding exits `2` and leaves the file unchanged.
 - An entry that is already there is not added again. It gets the new `--reason` and `--expires`.
-- The edit keeps comments and order. A missing file is created with the `#:schema` line.
+- The edit keeps comments and order. A missing file is created with the `#:schema` line, and dx writes the schema to `.dx/schema/`. Commit both.
 
 ## Verify a downloaded asset
 

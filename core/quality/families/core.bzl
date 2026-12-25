@@ -1,11 +1,10 @@
 """Core real quality aspects."""
 
+load("//core/quality:carried_tools.bzl", "schema_tools_aspect")
 load("//core/quality:family_hooks.bzl", "stage")
-load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:quality_tool.bzl", "quality_tool_single_file")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_resolve_list", "real_run_tool", "real_target_tool")
 load("//core/quality:sources.bzl", "QualityToolsInfo")
-load("//core/quality/private:native_config_impl.bzl", "DxNativeConfigInfo", "bound_config_targets")
 
 visibility("public")
 
@@ -96,6 +95,7 @@ SHARD_SPECS = {
     },
     "real_typecheck": {
         "capability": "typecheck",
+        "requires": [schema_tools_aspect],
         "shard": "core",
         "suffix": "",
     },
@@ -137,35 +137,17 @@ def _actionlint_hook(_target, ctx, _resolved, _capability, _what, _shared):
         options = {"path_tools": [("shellcheck", shellcheck)]},
     )
 
-_TAPLO_SCHEMAS_ROOT = "dx-taplo-schemas"
 _TAPLO_LINT_SCHEMA = "dx-taplo-lint/schema.json"
 
-def _taplo_hook(target, ctx, _resolved, capability, what, _shared):
-    tool_files = []
-    inputs = []
+def _taplo_hook(_target, ctx, _resolved, capability, _what, _shared):
     if capability == "lint":
+        tool_files = []
+        inputs = []
         stage(tool_files, inputs, _TAPLO_LINT_SCHEMA, ctx.file._taplo_lint_schema)
         return real_context(tool_files = tool_files, inputs = inputs)
-    if capability != "typecheck":
-        return real_context()
-    bound = bound_config_targets(ctx.rule.attr, ctx.attr._policy[QualityPolicyInfo].configs, what)
-    if "check_jsonschema" in bound:
-        info = bound["check_jsonschema"][DxNativeConfigInfo]
-        package = info.config.short_path.rpartition("/")[0]
-        base = package + "/" if package else ""
-        for f in info.closure.to_list():
-            if f == info.config:
-                rel = "schemas.json"
-            elif f.short_path.startswith(base):
-                rel = f.short_path[len(base):]
-            else:
-                fail(what + ": taplo: json_schemas file " + f.short_path + " is outside " + base)
-            stage(tool_files, inputs, _TAPLO_SCHEMAS_ROOT + "/" + rel, f)
-    return real_context(
-        resolve_lists = [real_resolve_list(target[DefaultInfo].files, ["json"])],
-        tool_files = tool_files,
-        inputs = inputs,
-    )
+    if capability == "typecheck" and hasattr(ctx.rule.attr, "schemas"):
+        return real_context(resolve_lists = [real_resolve_list(depset(ctx.rule.files.schemas), ["json"])])
+    return real_context()
 
 HOOK_ORDER = ["actionlint", "taplo", "vale"]
 

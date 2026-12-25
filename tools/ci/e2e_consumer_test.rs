@@ -57,6 +57,34 @@ genrule(
 )
 "#;
 
+    const SCHEMA_FILES: [(&str, &str); 4] = [
+        (
+            "toml_schema/BUILD.bazel",
+            r#"load("@rules_dx//core:defs.bzl", "toml_library")
+
+toml_library(
+    name = "plain",
+    srcs = ["plain.toml"],
+)
+
+toml_library(
+    name = "named",
+    srcs = ["named.toml"],
+    schemas = ["named.schema.json"],
+)
+"#,
+        ),
+        (
+            "toml_schema/named.schema.json",
+            r#"{"properties": {"a": {"type": "integer"}}}"#,
+        ),
+        (
+            "toml_schema/named.toml",
+            "#:schema ./named.schema.json\na = \"x\"\n",
+        ),
+        ("toml_schema/plain.toml", "a = 1\n"),
+    ];
+
     const GENERATED: [&str; 3] = [".cache/dx/", ".dx/", "third_party/rules_dx/"];
 
     struct Consumer {
@@ -299,6 +327,38 @@ genrule(
             "dx check:\n{}",
             checked.combined()
         );
+    }
+
+    #[test]
+    fn schemas_are_checked_in_a_repo_that_selects_no_taplo() {
+        let consumer = Consumer::new(&[]);
+        for (rel, text) in SCHEMA_FILES {
+            consumer.case.write(rel, text);
+        }
+        let builds = [
+            ("//toml_schema:named", false),
+            ("@rules_dx//config:tool_taplo_default", true),
+        ]
+        .map(|(target, fetches)| {
+            let taplo = format!("filter(dx_taplo_prebuilt, deps({target}))");
+            (consumer.bazel("", "cquery", &[&taplo]), fetches)
+        });
+        let named = consumer.dx("", &["typecheck", "//toml_schema:named"], &[]);
+        let () = dx_testing::must(
+            fs::remove_dir_all(consumer.case.join("toml_schema")),
+            "remove the TOML files",
+        );
+        let output = named.combined();
+        assert!(!named.status.success(), "the bad file passes:\n{output}");
+        assert!(
+            output.contains("is not of type"),
+            "taplo does not report the bad file:\n{output}"
+        );
+        for (analyzed, fetches) in builds {
+            let queried = analyzed.combined();
+            assert!(analyzed.status.success(), "cquery:\n{queried}");
+            assert_eq!(!analyzed.stdout.trim().is_empty(), fetches, "{queried}");
+        }
     }
 
     #[test]

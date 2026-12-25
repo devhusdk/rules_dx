@@ -122,9 +122,7 @@ use quality_parsers_markup::notebook_outputs::parse_notebook_outputs;
 use quality_parsers_markup::prettier::parse_prettier_check_with_sources;
 use quality_parsers_markup::remark::parse_remark;
 use quality_parsers_markup::stylelint::parse_stylelint;
-use quality_parsers_markup::taplo::{
-    parse_taplo_format_check, parse_taplo_lint, taplo_schema_offline,
-};
+use quality_parsers_markup::taplo::{parse_taplo_format_check, parse_taplo_lint};
 use quality_parsers_markup::tinymist::parse_tinymist;
 use quality_parsers_markup::tombi::parse_tombi;
 use quality_parsers_markup::typos::parse_typos;
@@ -161,6 +159,7 @@ use quality_plan_types::{
 };
 use quality_preflight::{
     api_spec_preflight, cloudformation_preflight, sqlfluff_preflight, terraform_preflight,
+    toml_schema_preflight,
 };
 use quality_result::proto::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -2120,16 +2119,19 @@ pub fn diagnose(
             .iter()
             .flat_map(|run| run.batch.iter().map(String::as_str))
             .collect();
-        found.extend(
-            files
-                .iter()
-                .zip(&staged)
-                .filter(|((rel, _), _)| !covered.contains(rel.as_str()))
-                .filter_map(|((_, text), name)| {
-                    quality_plan_types::json_schema::remote_schema(text.as_bytes())
-                        .map(|url| taplo_schema_offline(name, &url))
-                }),
-        );
+        let schema = |path: &str| {
+            docs.iter()
+                .find(|doc| doc.0 == path)
+                .map(|doc| doc.1.as_bytes())
+        };
+        for ((rel, text), name) in files.iter().zip(&staged) {
+            if covered.contains(rel.as_str()) {
+                continue;
+            }
+            let problem = toml_schema_preflight::check_schema(rel, text.as_bytes(), schema)
+                .ok_or_else(|| execution(format!("no run checked {rel}")))?;
+            found.push(preflight_finding(tool_id, name, problem));
+        }
     }
     for (run, reruns) in batches {
         match parse_run(run) {

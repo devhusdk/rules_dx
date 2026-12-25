@@ -4,6 +4,7 @@ load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
 load("//core/modules:quality_members.bzl", "QUALITY_ATTR_ASPECTS")
 load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
+load("//core/quality:carried_tools.bzl", "SchemaToolsInfo")
 load("//core/quality:hosted_env.bzl", "HOSTED_ENV")
 load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
@@ -43,9 +44,19 @@ def real_tool_flag(spec, tool):
     """The name after tool_ of the //config flag a table tool reads."""
     return spec.get("flag", tool)
 
-def _tool_binary(cfg, ctx, tool):
+def _is_off(flag_target, flag):
+    binary = quality_tool_binary(flag_target, flag)
+    return DxUnavailableToolInfo in binary and binary[DxUnavailableToolInfo].tool == "off_tool"
+
+def _flag_target(cfg, target, ctx, tool):
+    """The target of the tool flag a table tool reads, or the tool that checks the target's schemas where the workspace turns that flag off."""
+    flag_target = getattr(ctx.attr, "_" + tool)
+    shipped = target[SchemaToolsInfo].tools.get(tool) if SchemaToolsInfo in target else None
+    return shipped if shipped and _is_off(flag_target, real_tool_flag(cfg.tools[tool], tool)) else flag_target
+
+def _tool_binary(cfg, target, ctx, tool):
     """The execution-platform target of the tool flag a table tool reads."""
-    return quality_tool_binary(getattr(ctx.attr, "_" + tool), real_tool_flag(cfg.tools[tool], tool))
+    return quality_tool_binary(_flag_target(cfg, target, ctx, tool), real_tool_flag(cfg.tools[tool], tool))
 
 def _fallback_error(what, cfg, tool, why):
     fallback = cfg.tools[tool]["fallback"]
@@ -101,7 +112,7 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
                 extra[tool] = cfg.toolchain.runtime_files(ctx, spec["toolchain_file"])
             continue
         flag = real_tool_flag(spec, tool)
-        tool_target = _tool_binary(cfg, ctx, tool)
+        tool_target = _tool_binary(cfg, target, ctx, tool)
         if kind == "file":
             if "fallback" in spec:
                 files = tool_target[DefaultInfo].files.to_list()
@@ -109,15 +120,15 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
                     fail(_fallback_error(what, cfg, tool, "has no pinned artifact for this execution platform"))
                 binaries[tool] = files[0]
             else:
-                binaries[tool] = quality_tool_single_file(getattr(ctx.attr, "_" + tool), flag)
+                binaries[tool] = quality_tool_single_file(_flag_target(cfg, target, ctx, tool), flag)
             extra[tool] = tool_target[DefaultInfo].default_runfiles.files
         elif kind == "executable":
-            binaries[tool] = quality_tool_executable(getattr(ctx.attr, "_" + tool), flag).executable
+            binaries[tool] = quality_tool_executable(_flag_target(cfg, target, ctx, tool), flag).executable
             if spec.get("extra") == "files":
                 extra[tool] = tool_target[DefaultInfo].files
             if spec.get("run_tool", True):
                 run_tools.append(real_run_tool(tool_target[DefaultInfo].files_to_run, tool_target[DefaultInfo].files))
-            hosted_jars = quality_tool_hosted_jars(getattr(ctx.attr, "_" + tool))
+            hosted_jars = quality_tool_hosted_jars(_flag_target(cfg, target, ctx, tool))
             if "jvm_entry" in spec and hosted_jars:
                 hosted[tool] = struct(binary = binaries[tool], entry = spec["jvm_entry"], classpath = hosted_jars)
         elif "target_tool" in spec:
@@ -703,6 +714,13 @@ def real_config_targets(ctx, tools, what):
     flags = [getattr(ctx.attr, "_" + tool + "_config") for tool in tools if takes_config(tool)]
     return bound_config_targets(ctx.rule.attr, policy_config_targets(ctx.attr._policy[QualityPolicyInfo], flags), what)
 
+def _family_selections(rule_attr, policy, capability):
+    """Returns the policy's tools by family; a target that sets `schemas` always gets a TOML type checker."""
+    selections = policy.selections[capability]
+    if capability != "typecheck" or not getattr(rule_attr, "schemas", []) or selections.get("toml"):
+        return selections
+    return selections | {"toml": ["taplo"]}
+
 def _real_classify_impl(target, ctx):
     if target.label.repo_name != "" or QualitySourcesInfo not in target:
         return [_UNCLASSIFIED]
@@ -722,7 +740,7 @@ def _real_classify_impl(target, ctx):
         if policy.tool_errors[capability] != "":
             failures[capability] = policy.tool_errors[capability]
             continue
-        resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, policy.selections[capability], REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
+        resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, _family_selections(ctx.rule.attr, policy, capability), REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
     return [RealClassInfo(direct_files = direct_files, path_to_file = path_to_file, resolved = resolved, failures = failures)]
 
 def _bundle_admits(ctx):
@@ -888,16 +906,16 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
 
     stage_tools = [stage["tool"] for stage in resolved]
     delegated = {tool: True for tool, found in contexts.items() if found.delegated}
-    pinned_counts = {tool: len(_tool_binary(cfg, ctx, tool)[DefaultInfo].files.to_list()) for tool in stage_tools if cfg.tools[tool]["kind"] == "file" and "fallback" in cfg.tools[tool]}
+    pinned_counts = {tool: len(_tool_binary(cfg, target, ctx, tool)[DefaultInfo].files.to_list()) for tool in stage_tools if cfg.tools[tool]["kind"] == "file" and "fallback" in cfg.tools[tool]}
     stubs = {
-        tool: _tool_binary(cfg, ctx, tool)[DxUnavailableToolInfo].message
+        tool: _tool_binary(cfg, target, ctx, tool)[DxUnavailableToolInfo].message
         for tool in stage_tools
-        if cfg.tools[tool]["kind"] in ["executable", "file", "setting"] and DxUnavailableToolInfo in _tool_binary(cfg, ctx, tool)
+        if cfg.tools[tool]["kind"] in ["executable", "file", "setting"] and DxUnavailableToolInfo in _tool_binary(cfg, target, ctx, tool)
     }
     marked = {tool: True for tool in stubs}
     target_unavailable = getattr(target[QualityToolsInfo], "unavailable", []) if QualityToolsInfo in target else []
     for tool in stage_tools:
-        if "target_tool" in cfg.tools[tool] and tool in target_unavailable and _tool_binary(cfg, ctx, tool)[DefaultInfo].files_to_run.executable == None:
+        if "target_tool" in cfg.tools[tool] and tool in target_unavailable and _tool_binary(cfg, target, ctx, tool)[DefaultInfo].files_to_run.executable == None:
             marked[tool] = True
     unavailable = real_unavailable_tools(cfg.tools, stage_tools, delegated, pinned_counts, marked)
     if len(unavailable) > 0:

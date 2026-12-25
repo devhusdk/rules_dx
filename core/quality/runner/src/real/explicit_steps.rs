@@ -23,6 +23,7 @@ use quality_plan_types::{
 };
 use quality_preflight::api_spec_preflight;
 use quality_preflight::terraform_preflight;
+use quality_preflight::toml_schema_preflight;
 use serde_json::Value;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
@@ -243,10 +244,7 @@ pub(super) fn is_explicit(tool_id: &str, capability: &str) -> bool {
 }
 
 pub(crate) fn reads_tool_files(tool_id: &str) -> bool {
-    matches!(
-        tool_id,
-        "fsharplint" | "helm" | "sqlfluff" | "taplo" | "trivy_config"
-    )
+    matches!(tool_id, "fsharplint" | "helm" | "sqlfluff" | "trivy_config")
 }
 
 pub(crate) fn reads_staged_names(tool_id: &str) -> bool {
@@ -425,23 +423,51 @@ fn sqlfluff(input: &CheckInput<'_>, files: &[String], root: &str) -> Result<Expl
     Ok(explicit)
 }
 
+fn literal_glob(name: &str) -> String {
+    let mut pattern = String::with_capacity(name.len());
+    for each in name.chars() {
+        if matches!(each, '?' | '*' | '[' | ']') {
+            pattern.extend(['[', each, ']']);
+        } else {
+            pattern.push(each);
+        }
+    }
+    pattern
+}
+
 fn taplo(
     input: &CheckInput<'_>,
     files: &[String],
     sources: &[FileInput],
 ) -> Result<Explicit, RunnerError> {
     const TOOL: &str = "taplo";
-    let mut read = Vec::with_capacity(files.len());
-    for name in files {
-        read.push((name.clone(), source(TOOL, name, sources)?.to_vec()));
+    if input.config.is_some() {
+        let config = input
+            .tool
+            .bound_config()
+            .ok_or_else(|| execution(TOOL, "no file stages the config".to_owned()))?;
+        toml_schema_preflight::check_config(&text(TOOL, "config", config)?)
+            .map_err(|err| execution(TOOL, err))?;
     }
-    let (checked, invocations) = super::web::taplo_typecheck_invocations(input, &read)?
-        .into_iter()
-        .map(|(names, invocation)| (Some(names), invocation))
-        .unzip();
+    let mut checked = Vec::with_capacity(files.len());
+    for name in files {
+        let content = source(TOOL, name, sources)?;
+        let staged = |path: &str| source(TOOL, path, sources).ok();
+        if toml_schema_preflight::check_schema(name, content, staged).is_none() {
+            checked.push(name.clone());
+        }
+    }
+    if checked.is_empty() {
+        return Ok(Explicit::default());
+    }
+    let staged: Vec<PathBuf> = checked
+        .iter()
+        .map(|name| staged_path(input.scratch_root, &literal_glob(name)))
+        .collect();
+    let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
     Ok(Explicit {
-        checked,
-        invocations,
+        checked: vec![Some(checked)],
+        invocations: vec![commands::taplo_typecheck(&input.tool.binary, &refs)],
         ..Explicit::default()
     })
 }
@@ -1441,4 +1467,20 @@ fn trivy_config(
         explicit.if_ok.push(false);
     }
     Ok(explicit)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::literal_glob;
+
+    #[test]
+    fn a_file_name_becomes_a_glob_that_matches_only_itself() {
+        for (name, pattern) in [
+            ("a/plain-1.toml", "a/plain-1.toml"),
+            ("a/[id].toml", "a/[[]id[]].toml"),
+            ("a/x*?.toml", "a/x[*][?].toml"),
+        ] {
+            assert_eq!(literal_glob(name), pattern);
+        }
+    }
 }

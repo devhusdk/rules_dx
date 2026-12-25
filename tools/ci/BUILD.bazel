@@ -111,6 +111,7 @@ nested_bazel_test(
     args = [
         "--exact",
         "tests::dx_check_passes_on_the_generated_consumer",
+        "tests::schemas_are_checked_in_a_repo_that_selects_no_taplo",
     ],
     crate = ":e2e_consumer_test_crate",
     data = E2E_CONSUMER_DATA,

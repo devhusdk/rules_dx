@@ -37,6 +37,7 @@ rust_library(
         "src/regal_preflight.rs",
         "src/sqlfluff_config.rs",
         "src/sqlfluff_preflight.rs",
+        "src/toml_schema_preflight.rs",
     ],
     compile_data = ["//sql/private:providers.bzl"],
     visibility = VIS_QUALITY + [

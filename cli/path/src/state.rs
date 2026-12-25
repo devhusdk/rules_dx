@@ -8,6 +8,7 @@ pub const NODE_MODULES: &str = "node_modules";
 pub const PRESET: &str = ".dx/bazelrc";
 pub const ATTRIBUTES: &str = ".dx/.gitattributes";
 pub const RENDERED: [&str; 2] = [PRESET, ATTRIBUTES];
+pub const SCHEMA_DIR: &str = ".dx/schema";
 pub const USER_BAZELRC: &str = "user.bazelrc";
 
 pub const SETUPS: &str = "setups";
@@ -106,6 +107,15 @@ pub fn in_dx_dirs(relative: &Path) -> bool {
 
 #[must_use]
 #[inline]
+pub fn is_rendered(relative: &Path) -> bool {
+    RENDERED
+        .iter()
+        .chain(&[SCHEMA_DIR])
+        .any(|path| relative.starts_with(path))
+}
+
+#[must_use]
+#[inline]
 pub fn is_dx_dir(dir: &Path) -> bool {
     dir.ends_with(DX_DIR) || dir.ends_with(LOCAL_DIR)
 }
@@ -196,6 +206,22 @@ mod tests {
         ] {
             assert_eq!(in_dx_dirs(Path::new(path)), inside, "{path}");
             assert_eq!(is_dx_dir(Path::new(path)), dir, "{path}");
+        }
+    }
+
+    #[test]
+    fn only_the_files_dx_commits_are_rendered() {
+        for (path, want) in [
+            (PRESET, true),
+            (ATTRIBUTES, true),
+            (".dx/schema", true),
+            (".dx/schema/security.schema.json", true),
+            (".dx/bazelrc.txt", false),
+            (".dx/schemas/a.json", false),
+            (".dx/config/ruff/extra.toml", false),
+            ("sub/.dx/schema/a.json", false),
+        ] {
+            assert_eq!(is_rendered(Path::new(path)), want, "{path}");
         }
     }
 

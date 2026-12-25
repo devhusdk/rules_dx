@@ -239,21 +239,11 @@ rust_test(
 rust_binary(
     name = "config_schemas",
     srcs = ["src/bin_config_schemas.rs"],
+    visibility = ["//cli/audit/schema:__pkg__"],
     deps = [
         ":dx_audit",
         "//cli/atomic_fs:dx_atomic_fs",
     ],
-)
-
-genrule(
-    name = "schemas",
-    outs = [
-        "schema/license.schema.json",
-        "schema/security.schema.json",
-    ],
-    cmd = "$(execpath :config_schemas) $(RULEDIR)/schema",
-    tools = [":config_schemas"],
-    visibility = ["//visibility:public"],
 )
 
 real_source_target(

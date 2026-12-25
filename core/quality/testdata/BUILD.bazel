@@ -16,6 +16,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family")
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
+load("//core/quality:source_libraries.bzl", "toml_library")
 load("//core/quality/testdata/steady_sources:families.bzl", "STEADY_CASES")
 load("//core/testing:config_subject.bzl", "config_subject")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
@@ -135,6 +136,29 @@ genrule(
     srcs = ["ruff.toml"],
     outs = ["generated_ruff.toml"],
     cmd = "cp $(SRCS) $@",
+)
+
+toml_library(
+    name = "toml_schema_subject",
+    srcs = ["real_clean.toml"],
+    schemas = ["taplo_cfg/schema.json"],
+    tags = ["manual"],
+)
+
+toml_library(
+    name = "toml_plain_subject",
+    srcs = ["real_clean.toml"],
+    tags = ["manual"],
+)
+
+toml_library(
+    name = "toml_schema_unchecked_subject",
+    srcs = ["real_clean.toml"],
+    schemas = ["taplo_cfg/schema.json"],
+    tags = [
+        "manual",
+        "no-typecheck",
+    ],
 )
 
 genrule(

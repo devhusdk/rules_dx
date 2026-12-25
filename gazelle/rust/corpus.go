@@ -133,6 +133,11 @@ func staleCorpus(args language.GenerateArgs, gen []*rule.Rule) []*rule.Rule {
 	return []*rule.Rule{rule.NewRule(corpusKind, corpusName)}
 }
 
+var ownedAttrs = map[string][]string{
+	corpusKind:     {"javascript_srcs", "jsx_srcs", "typescript_srcs", "tsx_srcs", "json_srcs", "python_srcs", "python_stub_srcs", "rust_srcs", "starlark_srcs", "toml_srcs", "markdown_srcs"},
+	"toml_library": {"srcs"},
+}
+
 func planCorpus(args language.GenerateArgs) *corpusPlan {
 	plan := &corpusPlan{}
 	rel := args.Rel
@@ -150,10 +155,10 @@ func planCorpus(args language.GenerateArgs) *corpusPlan {
 	}
 	fixtureOwned := map[string]bool{}
 	for _, r := range existing {
-		if r.Kind() != corpusKind || r.Name() == corpusName {
+		if r.Name() == corpusName {
 			continue
 		}
-		for _, attr := range []string{"javascript_srcs", "jsx_srcs", "typescript_srcs", "tsx_srcs", "json_srcs", "python_srcs", "python_stub_srcs", "rust_srcs", "starlark_srcs", "toml_srcs", "markdown_srcs"} {
+		for _, attr := range ownedAttrs[r.Kind()] {
 			for _, src := range r.AttrStrings(attr) {
 				if src == "" || strings.Contains(src, "*") || strings.HasPrefix(src, "//") || strings.HasPrefix(src, "@") || strings.HasPrefix(src, ":") {
 					continue

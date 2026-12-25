@@ -1,6 +1,14 @@
 *.opam
 *.opam.locked
 *.rockspec
+/core/quality/tools/nixfmt/*.cabal
+/haskell/private/tools/hlint/*.cabal
+/haskell/private/tools/ormolu/*.cabal
+/haskell/private/tools/weeder/*.cabal
+/haskell/tests/fixtures/bench/*.cabal
+/haskell/tests/fixtures/hackage_exe/*.cabal
+/haskell/tests/fixtures/haskell_app/third_party/*.cabal
+/haskell/tests/fixtures/stack/*.cabal
 Cargo.lock
 Cargo.toml
 Gemfile

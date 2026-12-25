@@ -326,8 +326,11 @@ fn a_patch_outside_the_files_of_an_update_is_refused_and_the_others_are_publishe
     let nested_module = write("app/MODULE.bazel");
     let unowned_manifest = write("powershell/Other.requirements.psd1");
     let unread_lock = write("app/package-lock.json");
+    let unowned_lock = write("app/other.lock.json");
+    let unowned_cabal = write("app/app.cabal");
+    let nested_cabal = write("haskell/private/tools/weeder/nested/app.cabal");
     let titled = mergeable("bad");
-    let cases: [(&str, &str, &Value, &Edit<'_>); 12] = [
+    let cases: [(&str, &str, &Value, &Edit<'_>); 15] = [
         ("code", "dx-update/bad", &titled, &script),
         ("new file", "dx-update/bad", &titled, &new_file),
         ("symlink", "dx-update/bad", &titled, &link),
@@ -344,6 +347,24 @@ fn a_patch_outside_the_files_of_an_update_is_refused_and_the_others_are_publishe
             "dx-update/bad",
             &titled,
             &unread_lock,
+        ),
+        (
+            "lock without a set",
+            "dx-update/bad",
+            &titled,
+            &unowned_lock,
+        ),
+        (
+            "cabal file without a set",
+            "dx-update/bad",
+            &titled,
+            &unowned_cabal,
+        ),
+        (
+            "cabal file below a set",
+            "dx-update/bad",
+            &titled,
+            &nested_cabal,
         ),
         ("no title", "dx-update/bad", &json!({"merge": true}), &pins),
         ("other branch", "main", &titled, &pins),
@@ -453,6 +474,21 @@ fn an_update_may_change_the_files_of_every_dependency_set() {
                 }
             }
         }
+    });
+    let published = github.publish();
+    assert_eq!(text(&published.checked), "");
+    assert_eq!(published.numbers(), [1]);
+}
+
+#[test]
+fn an_update_may_change_the_cabal_file_of_a_set() {
+    let github = GitHub::new("cabal-file");
+    github.hand_over(UPDATE, &mergeable("weeder"), &|root| {
+        dx_test_scratch::write_file(
+            root,
+            "haskell/private/tools/weeder/weeder_tool.cabal",
+            "new\n",
+        );
     });
     let published = github.publish();
     assert_eq!(text(&published.checked), "");

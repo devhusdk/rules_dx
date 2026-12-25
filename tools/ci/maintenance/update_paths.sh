@@ -33,9 +33,11 @@ check_path() {
       *) ;;
     esac
     for name in "${set_files[@]}"; do
-      if [[ ${name} == \** ]]; then
-        if [[ ${1##*/} == *"${name#\*}" ]]; then return; fi
-      elif [[ ${1##*/} == "${name}" ]]; then
+      file="${1##*/}"
+      if [[ ${name} == /* ]]; then file="/$1"; fi
+      if [[ ${file} == "${name}" ]]; then return; fi
+      start="${name%%\**}"
+      if [[ ${name} == *\** && ${file} == "${start}"*"${name#*\*}" && ${file#"${start}"} != */* ]]; then
         return
       fi
     done

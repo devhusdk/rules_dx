@@ -500,7 +500,9 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 	if ws := doc.Workspace; ws != nil {
 		manifest.workspaceVersion = ws.Package.Version
 		manifest.workspaceEdition = ws.Package.Edition
-		manifest.workspaceMembers = ws.Members
+		for _, member := range ws.Members {
+			manifest.workspaceMembers = append(manifest.workspaceMembers, path.Clean(member))
+		}
 		manifest.workspaceExclude = ws.Exclude
 	}
 	if doc.Lib != nil {

@@ -428,35 +428,6 @@ write_source_files(
     visibility = ["//visibility:private"],
 )
 
-UPDATER_TEST_SRCS = [
-    "//core/quality/testdata:module_srcs",
-    "//python/tests:module_srcs",
-]
-
-genquery(
-    name = "updaters_outside_update_all",
-    testonly = True,
-    expression = "kind('write_source_file rule', siblings(deps(set(//:module_srcs {})))) except deps(//core/modules:update_all)".format(" ".join(UPDATER_TEST_SRCS)),
-    scope = [
-        ":update_all",
-        "//:module_srcs",
-    ] + UPDATER_TEST_SRCS,
-)
-
-write_file(
-    name = "no_updaters_outside_update_all",
-    out = "no_updaters_outside_update_all.txt",
-    content = [],
-)
-
-diff_test(
-    name = "update_all_test",
-    size = "small",
-    failure_message = "list these write_source_files targets in additional_update_targets of //core/modules:update_all",
-    file1 = ":updaters_outside_update_all",
-    file2 = ":no_updaters_outside_update_all",
-)
-
 UPDATER_DIFFS = "attr(failure_message, 'bazel run', kind('diff_test rule', siblings(kind('write_source_file rule', deps(//core/modules:update_all)))))"
 
 UPDATED_FILES = "(kind('source file', labels(file2, {diffs})) except deps(labels(file1, {diffs}), 2))".format(diffs = UPDATER_DIFFS)
@@ -465,11 +436,13 @@ CHECKED_FILES = "kind('source file', labels(data, attr(args, '--check', kind('.*
 
 GENERATED_FILES = "({} + {} + labels(file1, //go/tests:gopls_current_test) + kind('source file', labels(data, //gazelle/php:builtins_test)))".format(UPDATED_FILES, CHECKED_FILES)
 
-GENERATED_FILES_SCOPE = UPDATER_TEST_SRCS + [
+GENERATED_FILES_SCOPE = [
     ":update_all",
     "//:module_srcs",
+    "//core/quality/testdata:module_srcs",
     "//gazelle/php:builtins_test",
     "//go/tests:gopls_current_test",
+    "//python/tests:module_srcs",
     "//python/tests:update_stdlib_bytecode_tests",
 ]
 

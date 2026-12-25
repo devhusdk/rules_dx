@@ -1,7 +1,7 @@
 """Coverage of the walks behind @dx_test_tags_sources and @dx_consumer_fixtures."""
 
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
-load(":repos.bzl", "api_skipped", "consumer_fixture_paths", "e2e_generated", "ignored_patterns", "link_files", "rebased_labels", "skipped", "snapshot_paths", "walk", "with_default_modules")
+load(":repos.bzl", "api_skipped", "build_file_labels", "consumer_fixture_paths", "e2e_generated", "ignored_patterns", "link_files", "rebased_labels", "skipped", "snapshot_paths", "walk", "with_default_modules")
 
 visibility("private")
 
@@ -156,6 +156,11 @@ def _checks():
                 sources = ["a/BUILD", "a/b.bzl"],
                 files = [".bazelrc", ".dx/.gitattributes", ".dx/bazelrc", "MODULE.bazel", "go/README.md", "go/lang.json", "rust/lang.json", "x.BUILD.bazel"],
             ),
+        ),
+        expect_equal(
+            "BUILD file labels",
+            build_file_labels(["BUILD.bazel", "a/BUILD", "a/BUILD.bazel", "a/b/BUILD", "a/b/c.BUILD.bazel", "d/x.bzl"]),
+            ["//:BUILD.bazel", "//a:BUILD.bazel", "//a/b:BUILD"],
         ),
         expect_equal("linked files are not watched", _link_events(copies = False), ["link snap/a", "link snap/b", "link snap/c"]),
         expect_equal("copied files are watched in one call", _link_events(copies = True), ["link snap/a", "watch /src/a /src/b /src/c", "link snap/b", "link snap/c"]),

@@ -12,7 +12,7 @@ _PROCESSOR = Label("//java/private/jmh:processor")
 _RUNNER = Label("//java/private/jmh:runner")
 _TEST_KWARGS = ("size", "timeout", "args", "env", "flaky", "jvm_flags", "data", "visibility")
 
-def _split(tags, kwargs, library_kwargs):
+def _split(tags, kwargs):
     """Returns the library, run and inner kwargs."""
     library, run = split_test_kwargs(kwargs, _TEST_KWARGS)
     inner = {"tags": dx_upstream_tags(tags), "testonly": True, "visibility": ["//visibility:private"]}
@@ -20,13 +20,12 @@ def _split(tags, kwargs, library_kwargs):
     if compatible != None:
         inner["target_compatible_with"] = compatible
         run["target_compatible_with"] = compatible
-    library = dict(library_kwargs) | library | dict(inner, tags = tags)
-    library.setdefault("warnings_as_errors", False)
-    return library, run, inner
+    return library | dict(inner, tags = tags), run, inner
 
-def jmh_bench(name, library, test, srcs, deps, tags, kwargs, library_kwargs = {}):
+def jmh_bench(name, library, test, srcs, deps, tags, kwargs):
     """Declares the JMH library, the runner and the dx-bench test."""
-    library_kwargs, run, _ = _split(tags, kwargs, library_kwargs)
+    library_kwargs, run, _ = _split(tags, kwargs)
+    library_kwargs.setdefault("warnings_as_errors", False)
     library(
         name = name + "_bin",
         srcs = srcs,
@@ -73,9 +72,9 @@ _jmh_generated = rule(
     },
 )
 
-def jmh_bench_generated(name, library, test, srcs, deps, tags, kwargs, library_kwargs = {}):
+def jmh_bench_generated(name, library, test, srcs, deps, tags, kwargs):
     """Like jmh_bench, but generates the JMH code from the compiled library jar."""
-    library_kwargs, run, inner = _split(tags, kwargs, library_kwargs)
+    library_kwargs, run, inner = _split(tags, kwargs)
     library(
         name = name + "_bin",
         srcs = srcs,

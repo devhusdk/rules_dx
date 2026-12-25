@@ -67,9 +67,9 @@ kt_javac_options(
         target_under_test = ":" + library + "_upstream",
     )
     for library, lint in {
-        "mixed_lib": ["-Xlint:all,-processing,-serial"],
+        "mixed_lib": ["-Xlint:all,-processing,-serial,-options"],
         "mixed_own_lint_opts": ["-Xlint:unchecked"],
-        "mixed_release_opts": ["-Xlint:all,-processing,-serial"],
+        "mixed_release_opts": ["-Xlint:all,-processing,-serial,-options"],
     }.items()
 ]
 

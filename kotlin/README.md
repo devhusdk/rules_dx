@@ -47,7 +47,8 @@ common --@rules_dx//config:warnings_as_errors=false
 
 `kotlin_test` works out `test_class` from the sources and the package path.
 Set it to override. The Java sources of a target get the same lint as
-`java_library`. To change it, point `javac_opts` at a `kt_javac_options` target
+`java_library`, without the `options` lint, which reports the Java version and
+not your code. To change it, point `javac_opts` at a `kt_javac_options` target
 with your own `x_lint`. Other attributes pass through to `kt_jvm_library`,
 `kt_jvm_binary` and `kt_jvm_test`.
 

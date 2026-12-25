@@ -21,12 +21,6 @@ kt_kotlinc_options(
     warn = dx_warnings_as_errors({}, "error", None)[1],
 )
 
-kt_javac_options(
-    name = "javac_warnings_off",
-    visibility = ["//visibility:public"],
-    warn = "off",
-)
-
 kt_javac_options(name = "javac_defaults")
 
 kotlin_javac_options(

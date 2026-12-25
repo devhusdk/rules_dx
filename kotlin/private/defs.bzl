@@ -14,8 +14,6 @@ load(":kwargs.bzl", "kotlin_has_own_opts", "kotlin_kotlinc_opts_with_warnings_as
 
 visibility(["//kotlin"])
 
-_GENERATED_LIBRARY_KWARGS = {"javac_opts": Label("//kotlin/private:javac_warnings_off")}
-
 _DX_KOTLIN_SOURCE_SPECS = [("kotlin", ["kt", "kts"]), ("java", "java")]
 
 _KOTLIN = dx_language_spec(what = "kotlin_*", quality_specs = _DX_KOTLIN_SOURCE_SPECS, allow_files = True)
@@ -72,9 +70,9 @@ def kotlin_test(name, *, srcs = None, visibility = None, **kwargs):
 
 def kotlin_bench(name, *, srcs, deps = None, tags = None, **kwargs):
     """Runs the JMH benchmarks in Kotlin srcs and writes dx-bench.json for dx bench."""
-    jmh_bench_generated(name, kotlin_library, java_jmh_test, srcs, deps or [], tags or [], kwargs, _GENERATED_LIBRARY_KWARGS)
+    jmh_bench_generated(name, kotlin_library, java_jmh_test, srcs, deps or [], tags or [], kwargs)
 
 def kotlin_fuzz_test(name, *, srcs = None, target_class = None, deps = None, visibility = None, tags = None, **kwargs):
     """A Jazzer fuzz target plus a `<name>_run` runner for `dx fuzz`."""
     target_class = jazzer_target_class("kotlin_fuzz_test", name, srcs, target_class, native.package_name(), ".kt")
-    jazzer_fuzz(name, kotlin_library, srcs, deps, target_class, visibility, tags, kwargs, _GENERATED_LIBRARY_KWARGS)
+    jazzer_fuzz(name, kotlin_library, srcs, deps, target_class, visibility, tags, kwargs)

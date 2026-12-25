@@ -18,7 +18,10 @@ load(":patched_jar.bzl", "patched_jar")
 
 package_group(
     name = "own",
-    packages = ["//..."],
+    packages = [
+        "-//java/tests/fixtures/java_warnings",
+        "//...",
+    ],
 )
 
 java_package_configuration(

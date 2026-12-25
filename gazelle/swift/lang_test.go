@@ -60,6 +60,11 @@ func TestModuleNameIsTheDefaultOfTheRule(t *testing.T) {
 			t.Errorf("ModuleName(%q) = %q, want %q", in, got, want)
 		}
 	}
+	for name := range reservedNames {
+		if _, ok := names[name]; !ok {
+			t.Errorf("the rule does not reserve %q", name)
+		}
+	}
 }
 
 func TestGenerateReportsAnUnreadableSourceOfAHandwrittenRule(t *testing.T) {

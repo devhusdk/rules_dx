@@ -155,13 +155,14 @@ swift_binary(
 You import a `swift_library` by its module name, which is the target name. Each
 run of characters other than ASCII letters, digits and `_` becomes one `_`, or
 nothing at the start and the end. A name that starts with a digit gets a `_` in
-front:
+front, and so does `Swift` and a Swift keyword that `import` does not accept:
 
 | Target name | Module name |
 | --- | --- |
 | `greeter` | `greeter` |
 | `http-client.v2` | `http_client_v2` |
 | `2fast` | `_2fast` |
+| `default` | `_default` |
 
 Set `module_name` to use another name:
 
@@ -173,7 +174,13 @@ swift_library(
 )
 ```
 
-A build fails when a target and its dependencies define one module name twice.
+The module of a `swift_binary` or `swift_test` is named after its package and
+target: `//tools/greet:cli` gets `tools_greet_cli_upstream`. Set `module_name`
+to use another name.
+
+A build fails when a target and everything it links define one module name twice.
+A C module, named with `swift_interop_hint`, counts too. The C part that a Swift
+module takes in with `-import-underlying-module` in `copts` does not.
 The error names both targets; set a different `module_name` on one of them.
 `dx generate` writes no `module_name` and keeps the one you wrote.
 

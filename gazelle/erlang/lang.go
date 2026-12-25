@@ -202,7 +202,12 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
 		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr)
 	}
-	testRefs, err := scan(args.Dir, tests, ownHeaders(slices.Concat(appFiles, listed[TestDir])))
+	testHeaders := ownHeaders(slices.Concat(appFiles, listed[TestDir]))
+	tests, err = withTestHeaders(args.Dir, tests, testHeaders)
+	if err != nil {
+		return fail("%v", err)
+	}
+	testRefs, err := scan(args.Dir, tests, testHeaders)
 	if err != nil {
 		return fail("%v", err)
 	}
@@ -323,6 +328,11 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult, kind
 	lostNif := common.LostRule(args, kinds, IsNifSource, func(r *rule.Rule, files []string) bool {
 		return namedByApp(args.File, r.Name()) && common.AllMatch(files, func(file string) bool { return IsNifSource(file) || IsNifHeader(file) })
 	})
+	lostTest := common.LostRule(args, kinds, IsEunitSource, func(r *rule.Rule, files []string) bool {
+		app := common.ExistingRule(args.File, AppKind, strings.TrimPrefix(r.AttrString("app"), ":"))
+		return r.Kind() == TestKind && app != nil && r.Name() == appName(app)+testSuffix &&
+			common.AllMatch(files, func(file string) bool { return IsEunitSource(file) || IsTestHeader(file) })
+	})
 	return common.MergeStaleOwned(args, result, kinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case AppKind:
@@ -332,7 +342,7 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult, kind
 				return gen.Kind() == NifKind && common.SameAttrs(args.File, r, gen)
 			})
 		case TestKind:
-			return gone(r)
+			return gone(r) || lostTest(r)
 		}
 		return false
 	}, writtenTests(args.File)...)
@@ -397,7 +407,9 @@ func includedApps(includeLibs []string) []string {
 	return apps.sorted()
 }
 
-func ownHeaders(files []string) func(from, include string) bool {
+type headerLookup func(from, include string) []string
+
+func ownHeaders(files []string) headerLookup {
 	headers, dirs := map[string]bool{}, map[string]bool{".": true}
 	for _, file := range files {
 		if strings.HasSuffix(file, ".hrl") {
@@ -405,20 +417,41 @@ func ownHeaders(files []string) func(from, include string) bool {
 			dirs[path.Dir(file)] = true
 		}
 	}
-	return func(from, include string) bool {
-		if headers[path.Join(path.Dir(from), include)] {
-			return true
+	return func(from, include string) []string {
+		if beside := path.Join(path.Dir(from), include); headers[beside] {
+			return []string{beside}
 		}
+		var found []string
 		for dir := range dirs {
-			if headers[path.Join(dir, include)] {
-				return true
+			if header := path.Join(dir, include); headers[header] {
+				found = append(found, header)
 			}
 		}
-		return false
+		return found
 	}
 }
 
-func scan(root string, files []string, own func(from, include string) bool) (Refs, error) {
+func withTestHeaders(root string, tests []string, own headerLookup) ([]string, error) {
+	srcs := slices.Clone(tests)
+	for i := 0; i < len(srcs); i++ {
+		content, err := common.ReadSource(filepath.Join(root, srcs[i]))
+		if err != nil {
+			return nil, err
+		}
+		refs := ParseRefs(content)
+		for _, include := range slices.Concat(refs.Includes, refs.IncludeLibs) {
+			for _, header := range own(srcs[i], include) {
+				if IsTestHeader(header) && !slices.Contains(srcs, header) {
+					srcs = append(srcs, header)
+				}
+			}
+		}
+	}
+	slices.Sort(srcs)
+	return srcs, nil
+}
+
+func scan(root string, files []string, own headerLookup) (Refs, error) {
 	var out Refs
 	for _, file := range files {
 		content, err := common.ReadSource(filepath.Join(root, file))
@@ -428,7 +461,7 @@ func scan(root string, files []string, own func(from, include string) bool) (Ref
 		refs := ParseRefs(content)
 		out.Modules = append(out.Modules, refs.Modules...)
 		for _, lib := range refs.IncludeLibs {
-			if !own(file, lib) {
+			if len(own(file, lib)) == 0 {
 				out.IncludeLibs = append(out.IncludeLibs, lib)
 			}
 		}

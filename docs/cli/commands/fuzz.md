@@ -86,7 +86,7 @@ cc_fuzz_test(
 - When `args` and dx set the same flag, such as `-max_total_time`, the value from dx wins.
 - A replay leaves out arguments that do not start with `-`, such as a corpus directory, for the libFuzzer and Jazzer engines.
 - Go and Jazzer programs start in a temporary directory. dx makes a file path in `args` absolute, but not one in `env`.
-- `ocaml_fuzz_test` takes only `-r <n>`, `--repeat=<n>`, `-v` and `--verbose` in `args`. `-r` sets the number of inputs per seed, by default 500.
+- With `ocaml_fuzz_test`, `args` can only hold `-r <n>` or `--repeat=<n>`, the number of inputs per seed (500 by default), `-v` or `--verbose`, and `-s <n>` or `--seed=<n>`. The seed counts only for `dx test`: `dx fuzz` picks its own.
 
 | Language | Macro | Load from | Notes |
 | --- | --- | --- | --- |

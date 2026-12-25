@@ -236,8 +236,9 @@ def _declare_app(upstream_macro, defaults, name, testonly, visibility, kwargs):
         else:
             kwargs["extra_priv"] = list(kwargs.get("extra_priv", [])) + nifs
     owned = app_sources(kwargs)
-    upstream_macro(name = name + "_upstream", testonly = testonly, tags = dx_upstream_tags(tags), **dx_without_platform_kwargs(kwargs))
     forward_kwargs = beam_app_forward_kwargs(testonly, nifs, tags, kwargs)
+    kwargs.pop("deprecation", None)
+    upstream_macro(name = name + "_upstream", testonly = testonly, tags = dx_upstream_tags(tags), **dx_without_platform_kwargs(kwargs))
     dx_declare_library(
         _erlang_app_forward,
         name = name,

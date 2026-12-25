@@ -177,8 +177,8 @@ fn crowbar_repro_fails_when_the_seed_file_is_unreadable() {
 #[test]
 fn crowbar_rejects_args_it_would_take_for_a_crash() {
     for args in [
-        vec!["-s", "1"],
-        vec!["--seed=1"],
+        vec!["-s"],
+        vec!["--seed"],
         vec!["-i"],
         vec!["--infinite"],
         vec!["input"],
@@ -472,4 +472,11 @@ fn crowbar_walks_the_seeds_from_the_given_one_for_the_given_runs() {
         crowbar_seeds(&["-r", "1001"], &options, -1),
         (Ok(0), strings(&["40"]))
     );
+    for seed in [vec!["-s", "7"], vec!["-s7"], vec!["--seed", "7"], vec!["--seed=7"]] {
+        assert_eq!(
+            crowbar_seeds(&seed, &options, 41),
+            (Ok(3), strings(&["40", "41"])),
+            "{seed:?}"
+        );
+    }
 }

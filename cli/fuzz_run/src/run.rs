@@ -197,7 +197,7 @@ pub(crate) fn fuzz_args(
                     .as_ref()
                     .map(|jobs| format!("-test.parallel={jobs}")),
             );
-            return go_args(program, args);
+            return go_args(program, &args);
         }
     }
     args
@@ -212,13 +212,13 @@ fn target_flag(engine: Engine, target: &str) -> Option<String> {
 }
 
 /// Puts the flags of the runner after those of the program, since the last one wins, but before a `--`.
-fn go_args(program: &[String], flags: Vec<String>) -> Vec<String> {
+fn go_args(program: &[String], flags: &[String]) -> Vec<String> {
     let end = program
         .iter()
         .position(|arg| arg == "--")
         .unwrap_or(program.len());
     let (own, rest) = program.split_at(end);
-    [own, flags.as_slice(), rest].concat()
+    [own, flags, rest].concat()
 }
 
 /// Returns the arguments that replay one crash. libFuzzer fuzzes when it gets a directory, so only the flags of the program stay.
@@ -234,7 +234,7 @@ pub(crate) fn repro_args(
             .chain(program.iter().filter(|arg| arg.starts_with('-')).cloned())
             .chain([repro.display().to_string()])
             .collect(),
-        Engine::Go => go_args(program, vec![format!("-test.run=^{target}$")]),
+        Engine::Go => go_args(program, &[format!("-test.run=^{target}$")]),
         Engine::Crowbar => {
             let seed = fs::read_to_string(repro).map_err(|error| {
                 (
@@ -266,13 +266,13 @@ impl CrowbarProgram {
     }
 }
 
-/// Reads the arguments for a Crowbar program. Crowbar rejects a repeated option, and the runner sets the seed.
+/// Reads the arguments for a Crowbar program. Crowbar rejects a repeated option, so the seed goes: the runner sets its own.
 pub(crate) fn crowbar_program(args: &[String]) -> Result<CrowbarProgram, Failure> {
     let rejected = |arg: &str| {
         (
             2i32,
             format!(
-                "fuzz runner: args: {arg}: the crowbar engine takes only -r <n>, --repeat=<n>, -v and --verbose"
+                "fuzz runner: args: {arg}: the crowbar engine takes only -r <n>, --repeat=<n>, -s <n>, --seed=<n>, -v and --verbose"
             ),
         )
     };
@@ -287,6 +287,11 @@ pub(crate) fn crowbar_program(args: &[String]) -> Result<CrowbarProgram, Failure
                 program.flags.push(arg.clone());
                 continue;
             }
+            "-s" | "--seed" => {
+                let _seed: &String = iter.next().ok_or_else(|| rejected(arg))?;
+                continue;
+            }
+            seed if seed.starts_with("-s") || seed.starts_with("--seed=") => continue,
             "-r" | "--repeat" => iter.next().map(String::as_str),
             _ => arg
                 .strip_prefix("--repeat=")

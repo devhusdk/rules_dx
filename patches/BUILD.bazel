@@ -14,7 +14,7 @@ _PATCH_DIRS = subpackages(include = ["*"])
 
 rust_binary(
     name = "module_patches",
-    srcs = ["module_patches.rs"],
+    srcs = ["src/main.rs"],
     visibility = ["//visibility:private"],
     deps = [
         "//cli/module_bazel:dx_module_bazel",

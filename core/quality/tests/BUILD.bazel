@@ -83,12 +83,6 @@ workspace_policy(
     families = [":python_lint_b_family"],
 )
 
-workspace_policy(
-    name = "fixture_disable_policy",
-    disabled = ["rust"],
-    extends = ":fixture_policy",
-)
-
 policy_subject(
     name = "policy_under_test",
     policy = ":fixture_policy",
@@ -102,11 +96,6 @@ policy_subject(
 policy_subject(
     name = "override_policy_under_test",
     policy = ":fixture_override_policy",
-)
-
-policy_subject(
-    name = "disable_policy_under_test",
-    policy = ":fixture_disable_policy",
 )
 
 dx_tool_config(

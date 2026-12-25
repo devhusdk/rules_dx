@@ -20,12 +20,10 @@ def generated_families_error(name, families):
                 )
     return ""
 
-def dx_generated_policy(name, families = None, defaults = True, disabled = [], configs = [], visibility = None):
+def dx_generated_policy(name, families = None, defaults = True, configs = [], visibility = None):
     """Declares a workspace policy whose unbound tools run on the config rules_dx ships."""
     if not defaults and families == None:
         fail("dx_generated_policy (%s): defaults = False needs families" % name)
-    if not defaults and disabled:
-        fail("dx_generated_policy (%s): disabled needs defaults = True" % name)
     extends = Label("//config:default_workspace_policy") if defaults else None
     family_labels = []
     if families != None:
@@ -44,7 +42,6 @@ def dx_generated_policy(name, families = None, defaults = True, disabled = [], c
     workspace_policy(
         name = name,
         configs = configs,
-        disabled = disabled,
         extends = extends,
         families = family_labels,
         shipped_bases = True,

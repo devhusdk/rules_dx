@@ -170,13 +170,17 @@ dx.tools(
     format = ["taplo"],
     lint = ["taplo"],
 )
-dx.tools(language = "go", disabled = True)
+dx.tools(
+    language = "go",
+    format = [],
+    lint = [],
+    typecheck = [],
+)
 ```
 
 - A plain list replaces the default tools of that language.
 - A list where each entry starts with `+` or `-` adds to the defaults or removes from them.
-- An empty list, such as `format = []`, turns that check off for the language.
-- `disabled = True` turns the whole language off.
+- An empty list, such as `format = []`, turns that check off for the language. Set all three lists to `[]` to turn the language off.
 - `skip_tools` drops a tool from every language.
 
 Changes apply on the next run, of `dx` and of plain `bazel`. See the [`dx.tools` reference](config.md#dxtools) for every attribute. To leave a folder out, use [`# dx:exclude`](config.md#leave-out-a-folder).
@@ -185,7 +189,7 @@ Changes apply on the next run, of `dx` and of plain `bazel`. See the [`dx.tools`
 
 [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the default tools of each language. A language that is not in that table, such as `csharp` or `ruby`, runs no tool until you list some in a `dx.tools` tag.
 
-dx finds a language by its files. Some languages, such as `kubernetes`, have no file name of their own. Their targets can skip tools, and dx prints a note for each. To run the tools, add `dx.tools(language = "kubernetes")` to `MODULE.bazel`. To drop the notes, add `disabled = True` to that tag.
+dx finds a language by its files. Some languages, such as `kubernetes`, have no file name of their own. Their targets can skip tools, and dx prints a note for each. To run the tools, add `dx.tools(language = "kubernetes")` to `MODULE.bazel`. To drop the notes, add `lint = []` to that tag.
 
 ## Lint for other hosts
 

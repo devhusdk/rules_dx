@@ -89,8 +89,8 @@ Reports: none.
 | `0` | Success. |
 | `1` | Operational or preview failure, such as more than one site in scope, a missing `index.html`, or a port in use. |
 | `2` | Usage or scope error, such as `--here` with an explicit scope, or `--port` without `--serve`. |
-| `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |
-| Bazel's code | Bazel failed. `36` with a `disk_full` error means a disk has under 1 GiB free. |
+| `36` | dx could not lock the [worktree slot](worktree.md) it runs in, or a disk has under 1 GiB free (`disk_full`). |
+| Bazel's code | Bazel failed. |
 | `128`+N | Signal N stopped the preview, such as `130` for Ctrl-C. |
 
 ## Doc shard rules

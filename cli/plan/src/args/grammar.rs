@@ -321,7 +321,7 @@ impl NoScopeTail {
 #[command(
     name = "dx",
     about = "Run Bazel workflows",
-    long_about = "dx <command> [flags] [scope ...] [-- bazel-options ...]\n\nScopes: labels, patterns, files, or dirs. No scope means //... for commands that take scopes.\n\nExit codes: 0 success, 1 failed check, 2 usage error, 3 infrastructure failure, or failed tests (Bazel's code).",
+    long_about = "dx <command> [flags] [scope ...] [-- bazel-options ...]\n\nScopes: labels, patterns, files, or dirs. No scope means //... for commands that take scopes.\n\nExit codes: 0 success, 1 failed check, 2 usage error, 3 failed tests, 4 no tests in the scope you named, 36 infrastructure failure.",
     version = dx_adopt::DX_VERSION,
     disable_help_subcommand = true
 )]

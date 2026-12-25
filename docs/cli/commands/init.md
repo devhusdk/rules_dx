@@ -219,7 +219,7 @@ dx: <path> (absent-only, left untouched)
 | `0` | The check passed, perhaps naming absent paths on stderr, or `--apply` succeeded. |
 | `1` | The check found drift, `--apply` failed on content dx refuses, a needed license id is not accepted, or you answered no to `Write these files?`. |
 | `2` | Usage error, including an extra positional, an unknown flag, or an invalid directory. |
-| `3` | `--apply` could not read, write or start something. |
+| `36` | `--apply` could not read, write or start something. |
 | `130` | You stopped at a question. Nothing was written. |
 | `141` | `--apply` wrote every file but stdout closed early. |
 

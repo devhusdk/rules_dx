@@ -188,7 +188,9 @@ off. More for agents: [`dx worktree`](worktree.md).
 | `0` | Success. |
 | `1` | A check failed, or the command failed. |
 | `2` | Usage error: a bad flag, scope or owner. |
-| `3` | Infrastructure failure, such as a host I/O error. |
+| `3` | Tests failed. |
+| `4` | No tests in the scope you named. |
+| `36` | Infrastructure failure, such as a host I/O error. |
 | Bazel's code | Bazel failed, and the command passes its code on. `dx <command> --help` lists the codes of each command. |
 | `1` after success | A dx-owned Bazel call lost Bazel state. See [Bazel State Loss](#bazel-state-loss). |
 | `101` | dx crashed. |

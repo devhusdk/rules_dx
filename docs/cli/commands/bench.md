@@ -99,11 +99,11 @@ dx bench --compare main --max-regression=20
 
 `--compare <path|ref>` reads a `dx-bench/v1` file: one test's `dx-bench.json` or a merged `last.json`. A relative path starts at the workspace root.
 
-A value that is not a file is a git ref. `dx bench` asks the GitHub API for the latest workflow run on that branch and downloads its `dx-bench-<platform>` artifact. It reads `last.json` from the artifact, else the first JSON file in it. Set `GITHUB_TOKEN` or `GH_TOKEN`. The repository comes from `GITHUB_REPOSITORY` or the `origin` remote. When GitHub refuses a request, dx exits `3` with `bench_compare`.
+A value that is not a file is a git ref. `dx bench` asks the GitHub API for the latest workflow run on that branch and downloads its `dx-bench-<platform>` artifact. It reads `last.json` from the artifact, else the first JSON file in it. Set `GITHUB_TOKEN` or `GH_TOKEN`. The repository comes from `GITHUB_REPOSITORY` or the `origin` remote. When GitHub refuses a request, dx exits `36` with `bench_compare`.
 
 With a baseline, the text table gains `baseline` and `delta %` columns. JSON adds `baseline` and `delta_pct` to each result the baseline covers.
 
-`--max-regression <pct>` needs `--compare`. Without it, dx exits `1` with `bench_compare`. A result is a regression when it is slower than its baseline by more than `<pct>` percent and by more than two standard deviations (the larger stddev of the two). Each regression prints a `bench_regression` line on stderr, and the run exits `1`.
+`--max-regression <pct>` needs `--compare`. Without it, dx exits `2`. A result is a regression when it is slower than its baseline by more than `<pct>` percent and by more than two standard deviations (the larger stddev of the two). Each regression prints a `bench_regression` line on stderr, and the run exits `1`.
 
 ## Output
 
@@ -111,14 +111,17 @@ With a baseline, the text table gains `baseline` and `delta %` columns. JSON add
 - `--output=json` prints the merged document, one entry per target.
 - Both modes write the merged document to `.cache/dx/bench/last.json`.
 - A missing or invalid `dx-bench.json` prints a line on stderr.
+- In a workspace without benchmarks, text prints `the workspace has no test tagged dx-bench` on stderr. Both modes write a document without targets, and dx exits `0`. A narrower scope without benchmarks fails with `no_tests`.
 - `dx bench` writes no reports.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Success. |
-| `1` | Operational failure, `no_tests` (no `dx-bench` test in scope), `bench_regression`, a baseline dx cannot use (`bench_compare`), or a missing or invalid `dx-bench.json`. |
+| `0` | Success, or the workspace has no benchmarks. |
+| `1` | Operational failure, `bench_regression`, a baseline dx cannot use (`bench_compare`), or a missing or invalid `dx-bench.json`. |
 | `2` | Usage, scope, or owner error. |
-| `3` | A benchmark test failed (Bazel's code), or GitHub could not list or download the baseline (`bench_compare`). |
+| `3` | A benchmark test failed. |
+| `4` | No `dx-bench` test in the scope you named (`no_tests`). |
+| `36` | Infrastructure failure, such as GitHub refusing to list or download the baseline (`bench_compare`). |
 | Bazel's code | Bazel failed. dx keeps Bazel's exit code. |

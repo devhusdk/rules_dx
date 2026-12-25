@@ -36,10 +36,10 @@ use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
     BazelEnd, BuildReadout, Env, Failure, FileChange, LatchedOut, PhaseEffects, PhaseKind,
     PhaseRun, SourceRead, bazel_exit_event, bazel_failure_code, bep_error_code, check_stdout_write,
-    emit_built, emit_event, error_event_of, findings_summary, operational_output, own_account,
-    pre_exec, preset_rewritten, read_build_metrics, read_output_events, remove_scratch,
-    report_dx_error, report_failure, resolve_failed, run_bazel_to_end, server_died, stopped_bazel,
-    temp_path_not_utf8, warn_scope_excluded,
+    emit_built, emit_event, error_event_of, findings_summary, host_failed, operational_output,
+    own_account, pre_exec, preset_rewritten, read_build_metrics, read_output_events,
+    remove_scratch, report_dx_error, report_failure, resolve_failed, run_bazel_to_end,
+    stopped_bazel, temp_path_not_utf8, warn_scope_excluded,
 };
 use dx_exec_core::failure::report_next;
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
@@ -51,6 +51,7 @@ use dx_output::{
 };
 use dx_path::host::Os;
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
+use dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_plan::plan::{
     BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, rules_dx_label,
 };
@@ -100,7 +101,7 @@ struct BuildFailure {
 
 impl BuildFailure {
     const fn severity(&self) -> u8 {
-        if server_died(self.code) {
+        if host_failed(self.code) {
             3
         } else if self.compile_only {
             0
@@ -1055,7 +1056,7 @@ fn collect_run(
             events.discard();
             *kind = PhaseKind::Incomplete;
             let mut exit = error.exit_code();
-            if build_run.stopped() || server_died(build_run.code()) {
+            if build_run.stopped() || host_failed(build_run.code()) {
                 *kind = PhaseKind::Host;
                 exit = build_run.code();
                 report_bazel_failure(request, env, build_run)?;
@@ -1151,12 +1152,16 @@ fn report_host_failure(
     let host = &failure.host;
     let out = &mut *env.out;
     let err = &mut *env.err;
-    let crashed = server_died(bazel_code);
+    let crashed = host_failed(bazel_code);
     let (code, failed, fix) = if crashed {
         (
             bazel_failure_code(bazel_code),
             "run",
-            "run the command again, or raise the Bazel server heap if it ran out of memory",
+            if bazel_code == BAZEL_LOCAL_ENVIRONMENT_EXIT {
+                "fix the problem on this machine that Bazel names above"
+            } else {
+                "run the command again, or raise the Bazel server heap if it ran out of memory"
+            },
         )
     } else if compile_only {
         (
@@ -1456,7 +1461,7 @@ fn quality_phase(
     failed: bool,
 ) -> PhaseKind {
     if !collected.complete {
-        if server_died(bazel_code) {
+        if host_failed(bazel_code) {
             PhaseKind::Host
         } else if compile_only {
             PhaseKind::Compile

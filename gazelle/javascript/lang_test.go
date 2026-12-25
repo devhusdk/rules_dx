@@ -55,14 +55,13 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 	if got := strings.Join(test.AttrStrings("srcs"), ","); got != "helper_test.mjs" {
 		t.Errorf("test srcs = %q", got)
 	}
-	if got := test.AttrString("node_modules"); got != common.RootNodeModules {
-		t.Errorf("test node_modules = %q, want %q", got, common.RootNodeModules)
-	}
 	if got := test.AttrString("size"); got != "small" {
 		t.Errorf("test size = %q, want small", got)
 	}
-	if got := test.AttrString("package_json"); got != common.RootPackageJSON {
-		t.Errorf("test package_json = %q, want %q", got, common.RootPackageJSON)
+	for _, attr := range []string{"node_modules", "package_json"} {
+		if test.Attr(attr) != nil {
+			t.Errorf("test writes the default %s = %q", attr, test.AttrString(attr))
+		}
 	}
 	testImports := common.RefRoots(importRefs(result.Imports[testIdx]))
 	if strings.Join(testImports, ",") != "pkg/demo/helper" {
@@ -383,7 +382,6 @@ func TestResolveTestData(t *testing.T) {
 	cfg := fixture.ResolverConfig(t, nil)
 	r := rule.NewRule(testKind, "app_test")
 	r.SetAttr("srcs", []string{"app_test.js"})
-	r.SetAttr("node_modules", common.RootNodeModules)
 	l.Resolve(cfg, index, nil, r, refs("lib/a/a"), label.New("", "app", "app_test"))
 	if got := strings.Join(r.AttrStrings("data"), ","); got != "//lib/a:a" && got != "//lib/a" {
 		t.Errorf("test data = %q, want //lib/a", got)
@@ -662,8 +660,10 @@ func TestGenerateTestPackageJSONFollowsRootManifest(t *testing.T) {
 	if test == nil {
 		t.Fatalf("missing %s in %v", testKind, result.Gen)
 	}
-	if got := test.AttrString("package_json"); got != common.RootPackageJSON {
-		t.Errorf("test package_json = %q, want %q", got, common.RootPackageJSON)
+	for _, attr := range []string{"node_modules", "package_json"} {
+		if test.Attr(attr) != nil {
+			t.Errorf("test writes the default %s = %q", attr, test.AttrString(attr))
+		}
 	}
 }
 
@@ -702,23 +702,17 @@ func TestGenerateTestWithoutJestConfigOrESM(t *testing.T) {
 	}
 }
 
-func TestMergeKeepsHandSetPackageJSON(t *testing.T) {
-	info := testKindInfo()
-	if info.MergeableAttrs["package_json"] {
-		t.Fatal("package_json must not be mergeable, or Gazelle overwrites a hand-set nearest manifest")
-	}
-	gen := rule.NewRule(testKind, "helper_test")
-	gen.SetAttr("package_json", common.RootPackageJSON)
+func TestMergeKeepsHandSetNpmInputs(t *testing.T) {
 	hand := rule.NewRule(testKind, "helper_test")
-	hand.SetAttr("package_json", "//pkg:package_json")
-	rule.MergeRules(gen, hand, info.MergeableAttrs, "BUILD.bazel")
-	if got := hand.AttrString("package_json"); got != "//pkg:package_json" {
-		t.Errorf("merged package_json = %q, want the hand-set //pkg:package_json", got)
+	want := map[string]string{"node_modules": "//pkg:node_modules", "package_json": "//pkg:package_json"}
+	for attr, value := range want {
+		hand.SetAttr(attr, value)
 	}
-	missing := rule.NewRule(testKind, "helper_test")
-	rule.MergeRules(gen, missing, info.MergeableAttrs, "BUILD.bazel")
-	if got := missing.AttrString("package_json"); got != common.RootPackageJSON {
-		t.Errorf("merged package_json = %q, want %q added to a rule without one", got, common.RootPackageJSON)
+	rule.MergeRules(rule.NewRule(testKind, "helper_test"), hand, testKindInfo().MergeableAttrs, "BUILD.bazel")
+	for attr, value := range want {
+		if got := hand.AttrString(attr); got != value {
+			t.Errorf("merged %s = %q, want the hand-set %s", attr, got, value)
+		}
 	}
 }
 

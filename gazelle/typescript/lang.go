@@ -28,7 +28,7 @@ const (
 
 var typescriptKinds = map[string]rule.KindInfo{
 	libraryKind: libraryKindInfo(),
-	testKind:    common.LibraryKindInfo("node_modules"),
+	testKind:    common.LibraryKindInfo(),
 	binaryKind:  common.LibraryKindInfo("main"),
 	configKind:  configKindInfo(),
 	packageKind: {
@@ -265,9 +265,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 				bin := rule.NewRule(binaryKind, common.BinaryName(p.Name))
 				bin.SetAttr("srcs", []string{p.Src})
 				bin.SetAttr("main", p.Src)
-				if tsconfig != "" {
-					bin.SetAttr("tsconfig", tsconfig)
-				}
+				setTSConfig(bin, tsconfig)
 				result.Gen = append(result.Gen, bin)
 				result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
 			}
@@ -300,10 +298,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 }
 
 func setTSConfig(r *rule.Rule, tsconfig string) {
-	if tsconfig != "" {
+	if tsconfig != "" && tsconfig != common.RootTSConfig {
 		r.SetAttr("tsconfig", tsconfig)
 	}
-	r.SetAttr("declaration", true)
 }
 
 func newConfig() *rule.Rule {
@@ -392,10 +389,9 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult) lang
 			if _, managed := typescriptKinds[r.Kind()]; !managed || !usesGoneConfig(args, r) {
 				continue
 			}
-			if common.ExistingRule(&rule.File{Rules: result.Gen}, r.Kind(), r.Name()) != nil {
-				r.DelAttr("tsconfig")
-			} else {
-				r.SetAttr("tsconfig", tsconfig)
+			r.DelAttr("tsconfig")
+			if common.ExistingRule(&rule.File{Rules: result.Gen}, r.Kind(), r.Name()) == nil {
+				setTSConfig(r, tsconfig)
 			}
 		}
 	}

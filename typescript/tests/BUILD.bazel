@@ -6,7 +6,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//javascript:defs.bzl", "javascript_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_kwargs", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_main", "typescript_needs_typecheck_gate", "typescript_scoped_tsconfig_rejection", "typescript_source_map", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
+load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_kwargs", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_main", "typescript_needs_typecheck_gate", "typescript_project_defaults", "typescript_scoped_tsconfig_rejection", "typescript_source_map", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
 load("//typescript/private:kwargs.bzl", "typescript_forward_kwargs", "typescript_inner_kwargs")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "CHROMIUM_VERSION", "PLAYWRIGHT_VERSION")
@@ -563,9 +563,9 @@ dx_wrapper_contract_tests(
             "typescript_test //typescript/tests:t runner must be \"jest\" or \"node\", got \"vitest\".",
         ),
         expect_equal(
-            "jest needs node_modules",
+            "jest without node_modules is clean",
             typescript_test_rejection("t", "jest", None, None, {}),
-            "typescript_test //typescript/tests:t with runner = \"jest\" needs node_modules.",
+            None,
         ),
         expect_equal(
             "jest rejects main",
@@ -699,9 +699,32 @@ dx_wrapper_contract_tests(
             ],
         ),
         expect_equal(
-            "missing tsconfig passes kwargs through",
-            dx_scoped_tsconfig_kwargs({"declaration": True}),
-            {"declaration": True},
+            "an unset tsconfig is the one of the root package",
+            [typescript_project_defaults(kwargs)["tsconfig"] for kwargs in [
+                {},
+                {"tsconfig": None},
+                {"tsconfig": "tsconfig.json"},
+                {"tsconfig": {}},
+            ]],
+            [
+                "//:tsconfig",
+                "//:tsconfig",
+                "tsconfig.json",
+                {},
+            ],
+        ),
+        expect_equal(
+            "declaration is on unless set",
+            [typescript_project_defaults(kwargs)["declaration"] for kwargs in [
+                {},
+                {"declaration": None},
+                {"declaration": False},
+            ]],
+            [
+                True,
+                True,
+                False,
+            ],
         ),
         expect_equal(
             "extends rejection names the contract",
@@ -739,11 +762,6 @@ dx_wrapper_contract_tests(
                 "tsconfig": "tsconfig.json",
                 "isolated_typecheck": False,
             }),
-            None,
-        ),
-        expect_equal(
-            "missing tsconfig is clean",
-            typescript_scoped_tsconfig_rejection({"declaration": True}),
             None,
         ),
         expect_equal(

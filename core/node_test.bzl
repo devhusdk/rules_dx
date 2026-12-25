@@ -6,6 +6,10 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 
 visibility(["//javascript/...", "//typescript/..."])
 
+ROOT_NODE_MODULES = "//:node_modules"
+
+_ROOT_PACKAGE_JSON = "//:package_json"
+
 _JEST_ONLY_KEYS = [
     "config",
     "snapshots",
@@ -36,14 +40,21 @@ def node_jest_upstream_attrs(node_modules, kwargs, package_json_label = None):
         attrs["chdir"] = chdir
     return attrs
 
+def node_jest_inputs(runner, node_modules, package_json):
+    """Returns node_modules and package_json, with those of the root package for a jest test that sets none."""
+    if runner != "jest":
+        return struct(node_modules = node_modules, package_json = package_json)
+    return struct(
+        node_modules = ROOT_NODE_MODULES if node_modules == None else node_modules,
+        package_json = _ROOT_PACKAGE_JSON if package_json == None else package_json,
+    )
+
 def node_test_runner_rejection(kind, name, runner, node_modules, main, kwargs):
     """Returns the rejection for a bad runner or runner arguments, or None."""
     target = "{} //{}:{}".format(kind, native.package_name(), name)
     if runner not in ("jest", "node"):
         return target + ' runner must be "jest" or "node", got "' + str(runner) + '".'
     if runner == "jest":
-        if node_modules == None:
-            return target + ' with runner = "jest" needs node_modules.'
         if main != None:
             return target + ' with runner = "jest" runs jest; set runner = "node" to use main.'
         if kwargs.get("auto_configure_reporters", True) == False:

@@ -240,7 +240,11 @@
 			{
 				"attribute": "isolated_typecheck",
 				"default": "True",
-				"note": "The default is `False` when you do not set `tsconfig`.",
+				"rules": ["typescript_library"]
+			},
+			{
+				"attribute": "declaration",
+				"default": "True",
 				"rules": ["typescript_library"]
 			},
 			{
@@ -251,7 +255,8 @@
 			},
 			{
 				"attribute": "tsconfig",
-				"doc": "Label of the `tsconfig.json` file to use, or of a `typescript_config` target. When you leave it out, the `tsconfig.json` in the package of the target is used. A dictionary is not supported.",
+				"default": "\"//:tsconfig\"",
+				"doc": "Label of the `tsconfig.json` file to use, or of a `typescript_config` target. A dictionary is not supported.",
 				"rules": ["typescript_library"]
 			},
 			{

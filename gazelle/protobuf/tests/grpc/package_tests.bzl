@@ -61,7 +61,6 @@ def proto_package_tests(name):
         name = name + "_ts_test",
         size = "small",
         srcs = ["other_package_test.ts"],
-        declaration = True,
         main = "other_package_test.js",
         package_json = "//:package_json",
         runner = "node",

@@ -27,9 +27,7 @@ javascript_test(
     size = "small",
     srcs = ["helper_test.js"],
     data = [":helper"],
-    node_modules = "//:node_modules",
     node_options = ["--experimental-vm-modules"],
-    package_json = "//:package_json",
 )
 
 javascript_library(

@@ -19,8 +19,24 @@ also takes `deps`, `data`, `args`, `env`, `tsconfig`, `extends`, `transpiler`
 and `declaration`. Do not set `entry_point`: it comes from `main`, and setting
 it fails.
 
-`tsconfig` is a `tsconfig.json` file, a `typescript_config` target or a
-dictionary with the content of a `tsconfig.json`. dx compiles only the sources
+`tsconfig` is `//:tsconfig` unless you set it. `dx generate` writes that target
+when the workspace root has a `tsconfig.json`. To write it yourself, add this
+to the root `BUILD.bazel`:
+
+```starlark
+load("@rules_dx//typescript:defs.bzl", "typescript_config")
+
+typescript_config(
+    name = "tsconfig",
+    src = "tsconfig.json",
+    visibility = ["//visibility:public"],
+)
+```
+
+For another config, set `tsconfig` to a `tsconfig.json` file, a
+`typescript_config` target or a dictionary with the content of a
+`tsconfig.json`. A `tsconfig.json` next to the target is not used on its own;
+`dx generate` sets `tsconfig` for it. dx compiles only the sources
 of the target, also when the file has an `include`. A dictionary can add
 `extends`, a file or `typescript_config` it inherits from:
 
@@ -28,7 +44,6 @@ of the target, also when the file has an `include`. A dictionary can add
 typescript_library(
     name = "geometry",
     srcs = ["geometry.ts"],
-    declaration = True,
     extends = "//:tsconfig",
     transpiler = "tsc",
     tsconfig = {
@@ -40,11 +55,14 @@ typescript_library(
 )
 ```
 
-With `tsconfig` set, `isolated_typecheck` is on by default, which needs
-`isolatedDeclarations` in the dictionary or in the file it extends. Set
-`isolated_typecheck = False` to do without it.
+`isolated_typecheck` is on by default, which needs `isolatedDeclarations` in
+the `tsconfig.json` or in one it extends. Set `isolated_typecheck = False` to
+do without it. Every rule that compiles also writes `.d.ts` files, unless
+you set `declaration = False`.
 
-`typescript_test` runs `jest` by default and needs `node_modules`. To run the
+`typescript_test` runs `jest` by default, with the packages of
+`//:node_modules` and the manifest `//:package_json`. Set `node_modules` or
+`package_json` to use those of another package. To run the
 file with Node instead, set `runner = "node"` and a `main`. On Windows, Jest
 coverage uses the v8 provider. Coverage reports name the `.ts` sources, not the
 compiled `.js` files; a `transpiler` other than `tsc` must write source maps
@@ -145,7 +163,6 @@ typescript_playwright_test(
     srcs = ["app.spec.ts"],
     app = ":server",
     config = "playwright.config.ts",
-    node_modules = "//:node_modules",
 )
 ```
 
@@ -174,8 +191,8 @@ skip it.
 
 `typescript_bench` runs a tinybench `Bench` for `dx bench`.
 `typescript_fuzz_test` runs a Jazzer.js target for `dx fuzz`. List
-`tinybench` or `@jazzer.js/core` in `package.json` and pass `node_modules`.
-See [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md)
+`tinybench` or `@jazzer.js/core` in the root `package.json`, or set
+`node_modules` to the packages of another one. See [`dx bench`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/bench.md)
 and [`dx fuzz`](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/fuzz.md).
 
 ## Platforms

@@ -12,6 +12,7 @@ load(":analysistest_coverage_tests.bzl", "analysistest_coverage_tests")
 load(":binary_check_tests.bzl", "binary_check_tests")
 load(":build_text_tests.bzl", "build_text_tests")
 load(":cells_tests.bzl", "cells_tests")
+load(":check_targets_tests.bzl", "check_targets_tests")
 load(":config_tests.bzl", "config_subject_tests")
 load(":entry_tests.bzl", "entry_tests")
 load(":exec_tests.bzl", "exec_gate_tests")
@@ -48,6 +49,8 @@ load(":wrapper_forward_fixture.bzl", "wrapper_forward_fixtures", "wrapper_forwar
 load(":wrapper_tests.bzl", "fuzz_bench_kwargs_tests", "wrapper_forward_spec_tests", "wrapper_kwarg_hooks_tests", "wrapper_resource_tags_tests", "wrapper_shape_kwargs_tests", "wrapper_symlink_naming_tests")
 
 fuzz_binary_tests(name = "fuzz_binary_tests")
+
+check_targets_tests(name = "check_targets")
 
 example_subject(
     name = "subject_under_test",
@@ -344,6 +347,7 @@ real_source_target(
         "binary_check_tests.bzl",
         "build_text_tests.bzl",
         "cells_tests.bzl",
+        "check_targets_tests.bzl",
         "config_tests.bzl",
         "direct_sources.bzl",
         "entry_point.bzl",

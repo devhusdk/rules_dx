@@ -9,8 +9,8 @@ load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", 
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
 load("//core/quality:carried_tools.bzl", "carried_tool_attrs", "carried_tool_providers")
-load("//core/quality:pipeline.bzl", "upstream_tags")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "quality_sources_info", "single_target", "spec_source_files")
+load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "upstream_tags")
+load("//core/quality:sources.bzl", "CAPABILITIES", "QualitySourcesInfo", "QualityToolsInfo", "quality_sources_info", "single_target", "spec_source_files")
 load("//platforms/private:min_os.bzl", "min_os_kwargs")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 
@@ -794,7 +794,58 @@ def dx_test_forward_kwargs(kwargs, run_env = True):
         out = dx_append_flags(out, "target_compatible_with", TEST_RUNNER_COMPATIBLE_WITH)
     return out
 
-def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, **kwargs):
+def dx_with_tag(tags, tag):
+    """Returns a new tag list with tag appended once; never mutates tags."""
+    out = list(tags or [])
+    if tag not in out:
+        out.append(tag)
+    return out
+
+_CHECK_OWN_TAGS = [DX_UPSTREAM_TAG, HAS_CHECKS_TAG, "dx-manual-owner"]
+
+def _check_tags(kind, owner_tags):
+    """Returns the tags of a check target: those of its owner, so that tag filters treat both alike, and those that dx finds checks by."""
+    copied = [tag for tag in owner_tags or [] if tag not in _CHECK_OWN_TAGS]
+    manual_owner = ["dx-manual-owner"] if DX_UPSTREAM_TAG in (owner_tags or []) else []
+    return copied + [DX_UPSTREAM_TAG, "dx-check", "dx-" + kind] + manual_owner
+
+def dx_owner_tags_error(name, tags):
+    """Returns the error for a hand-written dx-has-checks tag, or None. The tag turns off the checks of a target that has no check targets."""
+    if HAS_CHECKS_TAG in (tags or []):
+        return name + ": remove the tag " + HAS_CHECKS_TAG + "; only a macro that declares check targets sets it"
+    return None
+
+def _checked_owner_kwargs(name, checks, kwargs):
+    """Returns the kwargs of an owner, tagged when it has checks."""
+    error = dx_owner_tags_error(name, kwargs.get("tags"))
+    if error != None:
+        fail(error)
+    if checks == None:
+        return kwargs
+    return kwargs | {"tags": dx_with_tag(kwargs.get("tags"), HAS_CHECKS_TAG)}
+
+def _declare_checks(owner, target, checks, kwargs):
+    """Declares the check targets of an owner from the kwargs its user gave, without the kinds that a no-<kind> tag turns off."""
+    if checks == None:
+        return
+    tags = kwargs.get("tags") or []
+    for kind in CAPABILITIES:
+        if "no-" + kind not in tags:
+            checks[kind](
+                name = owner + "." + kind,
+                owner = owner,
+                target = ":" + target,
+                tags = _check_tags(kind, tags),
+                visibility = ["//visibility:private"],
+                **dx_pick_kwargs(kwargs, ("testonly",)),
+            )
+
+def dx_declare_checked(owner_rule, name, checks = None, **kwargs):
+    """Declares a target and, when checks maps each kind to its check rule, the <name>.<kind> check targets of its sources."""
+    owner_rule(name = name, **_checked_owner_kwargs(name, checks, kwargs))
+    _declare_checks(name, name, checks, kwargs)
+
+def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, **kwargs):
     """Instantiates one private upstream binary plus its public forwarder."""
     effective = dx_binary_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs)
     upstream_rule(
@@ -804,8 +855,10 @@ def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, u
     forward_kwargs = dx_binary_forward_kwargs(kwargs)
     if extra_forward_kwargs:
         forward_kwargs.update(extra_forward_kwargs)
-    forward_rule(
+    dx_declare_checked(
+        forward_rule,
         name = name,
+        checks = checks,
         upstream = name + "_upstream",
         srcs = quality_srcs if quality_srcs != None else (srcs or []),
         visibility = visibility,
@@ -814,14 +867,7 @@ def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, u
 
 DX_NO_COVERAGE_COLLECTOR_TAG = "dx-no-coverage-collector"
 
-def dx_with_tag(tags, tag):
-    """Returns a new tag list with tag appended once; never mutates tags."""
-    out = list(tags or [])
-    if tag not in out:
-        out.append(tag)
-    return out
-
-def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, coverage_collector = True, upstream_env = False, **kwargs):
+def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, coverage_collector = True, upstream_env = False, checks = None, **kwargs):
     """Instantiates one private upstream test plus its public forwarder."""
     base = dict(upstream_kwargs) if upstream_kwargs != None else dict(kwargs)
     effective = dx_test_upstream_kwargs(base, srcs = srcs, upstream_env = upstream_env)
@@ -835,8 +881,10 @@ def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, ups
         name = name + "_upstream",
         **effective,
     )
-    forward_rule(
+    dx_declare_checked(
+        forward_rule,
         name = name,
+        checks = checks,
         testonly = True,
         upstream = name + "_upstream",
         srcs = forward_srcs,
@@ -844,14 +892,18 @@ def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, ups
         **forward_kwargs,
     )
 
-def dx_declare_library(forward_rule, name, **kwargs):
-    """Declares the public target of a wrapped library. One with min_os is manual, and <name>_min_os, the same library built for its min_os, stands in for it in //...."""
-    if "min_os" in kwargs:
-        forward_rule(name = name + LIBRARY_MIN_OS_SUFFIX, sets_min_os = True, **(kwargs | {"visibility": ["//visibility:private"]}))
-        kwargs = kwargs | {"tags": dx_with_tag(kwargs.get("tags"), "manual")}
-    forward_rule(name = name, **kwargs)
+def dx_declare_library(forward_rule, name, checks = None, **kwargs):
+    """Declares the public target of a wrapped library. One with min_os is manual, and <name>_min_os, the same library built for its min_os, stands in for it in //... and in the check targets."""
+    if "min_os" not in kwargs:
+        dx_declare_checked(forward_rule, name = name, checks = checks, **kwargs)
+        return
+    built = name + LIBRARY_MIN_OS_SUFFIX
+    owner_kwargs = _checked_owner_kwargs(name, checks, kwargs)
+    forward_rule(name = built, sets_min_os = True, **(owner_kwargs | {"visibility": ["//visibility:private"]}))
+    forward_rule(name = name, **(owner_kwargs | {"tags": dx_with_tag(owner_kwargs.get("tags"), "manual")}))
+    _declare_checks(name, built, checks, kwargs)
 
-def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, **kwargs):
+def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, checks = None, **kwargs):
     """Instantiates one private upstream library target plus its public forwarder."""
     upstream_rule(
         name = name + "_upstream",
@@ -863,6 +915,7 @@ def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, u
     dx_declare_library(
         forward_rule,
         name = name,
+        checks = checks,
         upstream = name + "_upstream",
         srcs = quality_srcs if quality_srcs != None else (srcs if srcs != None else []),
         visibility = visibility,

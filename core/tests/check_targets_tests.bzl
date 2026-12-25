@@ -1,0 +1,124 @@
+"""Tests of the check targets that the shared wrapper macros declare next to a target."""
+
+load("//core:fuzz.bzl", "dx_fuzz_test")
+load("//core:fuzz_bench.bzl", "dx_bench_test")
+load("//core:wrapper.bzl", "dx_declare_checked", "dx_declare_library", "dx_owner_tags_error", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//tools/testing:stub_target.bzl", "stub_target")
+
+visibility("private")
+
+_KINDS = ["format", "lint", "typecheck"]
+
+def _recorder(declared):
+    """Returns a stand-in for a rule that records the attributes of each target instead of declaring it."""
+
+    def _record(name, **kwargs):
+        declared[name] = kwargs
+
+    return _record
+
+def _declared(macro, name = "x", checked = True, **kwargs):
+    """Returns the attributes of every target that the macro declares, by target name."""
+    declared = {}
+    record = _recorder(declared)
+    macro(record, name, {kind: record for kind in _KINDS} if checked else None, **kwargs)
+    return declared
+
+def _wrapped(wrap):
+    def _macro(record, name, checks, **kwargs):
+        wrap(name = name, upstream_rule = record, forward_rule = record, srcs = [], checks = checks, **kwargs)
+
+    return _macro
+
+def _direct(declare):
+    def _macro(record, name, checks, **kwargs):
+        declare(record, name = name, checks = checks, **kwargs)
+
+    return _macro
+
+def _bench(record, name, checks, **kwargs):
+    def _binary(name, **binary_kwargs):
+        dx_declare_checked(record, name = name, checks = checks, **binary_kwargs)
+
+    dx_bench_test(name = name, binary_rule = _binary, runner = record, kwargs = {}, **kwargs)
+
+_MACROS = {
+    "a binary": _wrapped(dx_wrap_binary),
+    "a direct library": _direct(dx_declare_library),
+    "a library": _wrapped(dx_wrap),
+    "a plain rule": _direct(dx_declare_checked),
+    "a test": _wrapped(dx_wrap_test),
+}
+
+def _tags(declared, name):
+    return sorted(declared[name].get("tags") or [])
+
+def _checks(declared):
+    """Returns the attributes of the check targets, by target name."""
+    return {name: dict(attrs, tags = sorted(attrs["tags"])) for name, attrs in declared.items() if "owner" in attrs}
+
+def _want(owner = "x", target = None, kinds = _KINDS, tags = [], **attrs):
+    """Returns the attributes the check targets of an owner must have."""
+    return {
+        owner + "." + kind: {
+            "owner": owner,
+            "tags": sorted(["dx-check", "dx-" + kind, "manual"] + tags),
+            "target": ":" + (target or owner),
+            "visibility": ["//visibility:private"],
+        } | attrs
+        for kind in kinds
+    }
+
+_IOS = {"ios": "99.0"}
+
+_LIBRARY_CASES = [
+    ("copy the tags of their owner", {"tags": ["gpu", "no-remote"]}, _want(tags = ["gpu", "no-remote"])),
+    ("say that the user made the owner manual", {"tags": ["manual"]}, _want(tags = ["dx-manual-owner"])),
+    ("replace a manual owner tag the user wrote", {"tags": ["dx-manual-owner"]}, _want()),
+    ("leave out a kind the owner turns off", {"tags": ["no-lint"]}, _want(kinds = ["format", "typecheck"], tags = ["no-lint"])),
+    ("are testonly with their owner", {"testonly": True}, _want(testonly = True)),
+    ("carry no platform limit, because the owner passes its own on", {"target_compatible_with": ["@platforms//:incompatible"]}, _want()),
+    ("check the library built for its min_os", {"min_os": _IOS, "tags": ["gpu"]}, _want(target = "x_min_os", tags = ["gpu"])),
+    ("tell a manual min_os library from one the macro makes manual", {"min_os": _IOS, "tags": ["manual"]}, _want(target = "x_min_os", tags = ["dx-manual-owner"])),
+]
+
+def check_targets_tests(name):
+    """Checks which check targets the macros declare, their attributes and the tags of their owners."""
+    fuzz = {}
+
+    def _fuzz_binary(name, **kwargs):
+        record = _recorder(fuzz)
+        dx_declare_checked(record, name = name, checks = {kind: record for kind in _KINDS}, **kwargs)
+        stub_target(name = name, **kwargs)
+
+    dx_fuzz_test(name = name + "_fuzz", binary_rule = _fuzz_binary, binary_kwargs = {}, tags = ["gpu"])
+    fuzz_owner = name + "_fuzz_bin"
+    bench = _declared(_bench, tags = ["manual"])
+    min_os = _declared(_MACROS["a library"], min_os = _IOS)
+    starlark_test(
+        name = name,
+        mode = "unit",
+        checks = [
+            expect_equal("the check targets of " + what, _want(**({"testonly": True} if what == "a test" else {})), _checks(_declared(macro)))
+            for what, macro in _MACROS.items()
+        ] + [
+            expect_equal("the tag of " + what, ["dx-has-checks"], _tags(_declared(macro), "x"))
+            for what, macro in _MACROS.items()
+        ] + [
+            expect_equal("without checks " + what + " gets no check target and no tag", ({}, []), (_checks(_declared(macro, checked = False)), _tags(_declared(macro, checked = False), "x")))
+            for what, macro in _MACROS.items()
+        ] + [
+            expect_equal("the check targets of a library " + what, want, _checks(_declared(_MACROS["a library"], **kwargs)))
+            for what, kwargs, want in _LIBRARY_CASES
+        ] + [
+            expect_equal("the private upstream target gets no owner tag", ["manual"], _tags(_declared(_MACROS["a library"]), "x_upstream")),
+            expect_equal("both targets of a min_os library are owners", (["dx-has-checks", "manual"], ["dx-has-checks"]), (_tags(min_os, "x"), _tags(min_os, "x_min_os"))),
+            expect_equal("a fuzz binary leads to its public name", ["dx-has-checks", "dx-public-" + name + "_fuzz", "gpu"], _tags(fuzz, fuzz_owner)),
+            expect_equal("the check targets of a fuzz binary", _want(owner = fuzz_owner, testonly = True, tags = ["dx-public-" + name + "_fuzz", "gpu"]), _checks(fuzz)),
+            expect_equal("a bench binary leads to its public name", ["dx-has-checks", "dx-public-x", "manual"], _tags(bench, "x_bin")),
+            expect_equal("the check targets of a bench binary", _want(owner = "x_bin", testonly = True, tags = ["dx-manual-owner", "dx-public-x"]), _checks(bench)),
+            expect_equal("a hand-written owner tag is rejected", "x: remove the tag dx-has-checks; only a macro that declares check targets sets it", dx_owner_tags_error("x", ["gpu", "dx-has-checks"])),
+            expect_equal("other tags are accepted", [None, None], [dx_owner_tags_error("x", tags) for tags in [None, ["gpu"]]]),
+        ],
+    )

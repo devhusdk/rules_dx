@@ -1,0 +1,98 @@
+Upstream: none (rules_dx only: JuliaLang/julia has no proposal for counter ids while writing an image)
+Why: Gives a mutable object outside any image an `objectid` from a counter while Julia writes an image and drops that id when the collector frees the object.
+--- a/src/builtins.c
++++ b/src/builtins.c
+@@ -320,6 +320,49 @@
+ 
+ // object_id ------------------------------------------------------------------
+ 
++// While Julia writes an image, a mutable object outside any image gets its id
++// from a counter, in the order ids are first asked for, instead of from its
++// address. The image stores each mutable object's id (`jl_write_values`) and
++// the hash tables in it are laid out by those ids, so with address hashes the
++// image bytes change whenever an allocation lands elsewhere. The table is keyed
++// by address, so the collector drops the entry of every object it frees
++// (`jl_sweep_output_object_ids`), and a later object at that address gets a new
++// id. The ids then depend only on the order they are asked for, not on when the
++// collector runs.
++static htable_t output_object_ids;
++static jl_mutex_t output_object_ids_lock;
++static uintptr_t output_object_ids_next;
++
++static uintptr_t mutable_object_id(jl_value_t *v) JL_NOTSAFEPOINT
++{
++    uintptr_t bits = jl_astaggedvalue(v)->header;
++    if (bits & GC_IN_IMAGE)
++        return ((uintptr_t*)v)[-2];
++    if (!jl_generating_output())
++        return inthash((uintptr_t)v);
++    JL_LOCK_NOGC(&output_object_ids_lock);
++    if (output_object_ids.table == NULL)
++        htable_new(&output_object_ids, 0);
++    void **bp = ptrhash_bp(&output_object_ids, v);
++    if (*bp == HT_NOTFOUND)
++        *bp = (void*)inthash(~++output_object_ids_next);
++    uintptr_t id = (uintptr_t)*bp;
++    JL_UNLOCK_NOGC(&output_object_ids_lock);
++    return id;
++}
++
++void jl_sweep_output_object_ids(void) JL_NOTSAFEPOINT
++{
++    void **table = output_object_ids.table;
++    if (table == NULL)
++        return;
++    for (size_t i = 0; i < output_object_ids.size; i += 2) {
++        if (table[i + 1] != HT_NOTFOUND &&
++            !(jl_astaggedvalue(table[i])->bits.gc & GC_MARKED))
++            table[i + 1] = HT_NOTFOUND;
++    }
++}
++
+ static uintptr_t bits_hash(const void *b, size_t sz) JL_NOTSAFEPOINT
+ {
+     switch (sz) {
+@@ -373,10 +416,7 @@
+             i++;
+             pe = pe->prev;
+         }
+-        uintptr_t bits = jl_astaggedvalue(v)->header;
+-        if (bits & GC_IN_IMAGE)
+-            return ((uintptr_t*)v)[-2];
+-        return inthash((uintptr_t)v);
++        return mutable_object_id(v);
+     }
+     if (tv == jl_uniontype_type) {
+         return bitmix(bitmix(jl_object_id((jl_value_t*)tv),
+@@ -486,10 +526,7 @@
+             jl_module_t *m = (jl_module_t*)v;
+             return m->hash;
+         }
+-        uintptr_t bits = jl_astaggedvalue(v)->header;
+-        if (bits & GC_IN_IMAGE)
+-            return ((uintptr_t*)v)[-2];
+-        return inthash((uintptr_t)v);
++        return mutable_object_id(v);
+     }
+     return immut_id_(dt, v, dt->hash);
+ }
+--- a/src/gc-stock.c
++++ b/src/gc-stock.c
+@@ -3259,6 +3259,7 @@
+ #endif
+         current_sweep_full = sweep_full;
+         sweep_weak_refs();
++        jl_sweep_output_object_ids();
+         uint64_t stack_pool_time = jl_hrtime();
+         jl_gc_sweep_stack_pools_and_mtarraylist_buffers(ptls);
+         stack_pool_time = jl_hrtime() - stack_pool_time;
+--- a/src/julia_internal.h
++++ b/src/julia_internal.h
+@@ -733,6 +733,7 @@
+ JL_DLLEXPORT jl_code_instance_t *jl_engine_reserve(jl_method_instance_t *m, jl_value_t *owner);
+ JL_DLLEXPORT void jl_engine_fulfill(jl_code_instance_t *ci, jl_code_info_t *src);
+ void jl_engine_sweep(jl_ptls_t *gc_all_tls_states) JL_NOTSAFEPOINT;
++void jl_sweep_output_object_ids(void) JL_NOTSAFEPOINT;
+ int jl_engine_hasreserved(jl_method_instance_t *m, jl_value_t *owner) JL_NOTSAFEPOINT;
+ 
+ JL_DLLEXPORT jl_code_instance_t *jl_type_infer(jl_method_instance_t *li JL_PROPAGATES_ROOT, size_t world, uint8_t source_mode, uint8_t trim_mode);

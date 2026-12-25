@@ -1,0 +1,52 @@
+Upstream: held (JuliaLang/julia)
+Why: Removes assignments to a parameter that the half and bfloat intrinsics never read again, which GCC warns about once per intrinsic.
+--- a/src/runtime_intrinsics.c
++++ b/src/runtime_intrinsics.c
+@@ -789,7 +789,6 @@
+     uint16_t b = *(uint16_t*)pb; \
+     float A = half_to_float(a); \
+     float B = half_to_float(b); \
+-    runtime_nbits = 16; \
+     float R = OP(A, B); \
+     *(uint16_t*)pr = float_to_half(R); \
+ }
+@@ -801,7 +800,6 @@
+     uint16_t b = *(uint16_t*)pb; \
+     float A = bfloat_to_float(a); \
+     float B = bfloat_to_float(b); \
+-    runtime_nbits = 16; \
+     float R = OP(A, B); \
+     *(uint16_t*)pr = float_to_bfloat(R); \
+ }
+@@ -826,7 +824,6 @@
+     uint16_t b = *(uint16_t*)pb; \
+     float A = half_to_float(a); \
+     float B = half_to_float(b); \
+-    runtime_nbits = 16; \
+     return OP(A, B); \
+ }
+ 
+@@ -837,7 +834,6 @@
+     uint16_t b = *(uint16_t*)pb; \
+     float A = bfloat_to_float(a); \
+     float B = bfloat_to_float(b); \
+-    runtime_nbits = 16; \
+     return OP(A, B); \
+ }
+ 
+@@ -880,7 +876,6 @@
+     float A = half_to_float(a); \
+     float B = half_to_float(b); \
+     float C = half_to_float(c); \
+-    runtime_nbits = 16; \
+     double R = OP(A, B, C); \
+     *(uint16_t*)pr = double_to_half(R); \
+ }
+@@ -895,7 +890,6 @@
+     float A = bfloat_to_float(a); \
+     float B = bfloat_to_float(b); \
+     float C = bfloat_to_float(c); \
+-    runtime_nbits = 16; \
+     double R = OP(A, B, C); \
+     *(uint16_t*)pr = double_to_bfloat(R); \
+ }

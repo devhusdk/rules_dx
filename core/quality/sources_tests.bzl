@@ -1,7 +1,9 @@
 """Tests of the semantic file classes: name matchers, extension lookup and the aspect admission predicates."""
 
-load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test")
-load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "named_source_class_error", "quality_admits", "quality_helper_admits", "single_target", "sources_schema_error", "unregistered_kind", "upstream_source_class")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/testing:defs.bzl", "expect_equal", "expect_match", "starlark_test", "target_test")
+load(":families/core.bzl", "real_typecheck_aspect")
+load(":sources.bzl", "DOCKERFILE_NAME_PATTERNS", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "dockerfile_name_error", "helper_admits", "is_dockerfile_name", "is_named_source", "language_helper_admits", "language_source_class", "named_source_class_error", "quality_admits", "quality_helper_admits", "single_target", "sources_schema_error", "unregistered_kind", "upstream_source_class")
 
 visibility(["//core/quality/tests"])
 
@@ -268,4 +270,30 @@ def sources_registry_tests(name):
                 ["", ""],
             ),
         ],
+    )
+
+def _toml_schemas_impl(env, target):
+    sources = target[QualitySourcesInfo].direct_sources
+    asserts.equals(env, ["toml"], sources.keys())
+    asserts.equals(env, ["real_clean.toml"], [f.basename for f in sources["toml"].to_list()])
+    asserts.equals(env, ["real_clean.toml"], [f.basename for f in target[DefaultInfo].files.to_list()])
+    runs = [a for a in target.actions if a.mnemonic == "DxRealQualityTypecheck"]
+    asserts.equals(env, 1, len(runs))
+    for run in runs:
+        asserts.true(env, "schema.json" in [f.basename for f in run.inputs.to_list()], "the typecheck action reads the schema")
+
+_toml_schemas_test = target_test(
+    _toml_schemas_impl,
+    config_settings = {
+        str(Label("//config:workspace")): str(Label("//core/quality/tests/fixtures/consumer_policy:typecheck_toml_policy")),
+    },
+    extra_target_under_test_aspects = [real_typecheck_aspect],
+)
+
+def toml_library_analysis_tests(name, size):
+    """Tests that a toml_library hands its schemas to the check and never as sources."""
+    _toml_schemas_test(
+        name = name,
+        size = size,
+        target_under_test = "//core/quality/testdata:toml_schema_subject",
     )

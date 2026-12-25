@@ -5,6 +5,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use core::time::Duration;
 use dx_atomic_fs::lease;
 use dx_atomic_fs::path_io::PathIoError;
+use dx_audit_schema::ConfigSchema;
 use dx_error::{DxError, Location};
 use dx_module_bazel::MODULE_BAZEL;
 use dx_path::state;
@@ -73,6 +74,7 @@ struct Snapshot {
     dx_refs: BTreeMap<String, Vec<String>>,
     planned_configs: BTreeSet<String>,
     repo: String,
+    schemas: Vec<&'static ConfigSchema>,
     settings: Settings,
 }
 
@@ -118,9 +120,28 @@ impl Snapshot {
             dx_refs: dx_refs(tree.root)?,
             planned_configs: planned_configs(tree.planned).collect(),
             repo: tree.repo()?,
+            schemas: named_schemas(tree.root)?,
             settings: tree.settings()?,
         })
     }
+}
+
+fn text_of(path: &Path) -> Result<Option<String>, SyncError> {
+    match fs::read_to_string(path) {
+        Err(error) if error.kind() == io::ErrorKind::InvalidData => Ok(None),
+        read => read.map(Some).map_err(io_error(path)),
+    }
+}
+
+fn named_schemas(root: &Path) -> Result<Vec<&'static ConfigSchema>, SyncError> {
+    let mut named = Vec::new();
+    for schema in dx_audit_schema::ALL {
+        let path = root.join(schema.config);
+        if path.is_file() && text_of(&path)?.is_some_and(|text| schema.named_in(&text)) {
+            named.push(schema);
+        }
+    }
+    Ok(named)
 }
 
 fn dx_refs(root: &Path) -> Result<BTreeMap<String, Vec<String>>, SyncError> {
@@ -134,10 +155,8 @@ fn dx_refs(root: &Path) -> Result<BTreeMap<String, Vec<String>>, SyncError> {
         if refs.contains_key(*name) || made.contains(name) || !root.join(name).is_file() {
             continue;
         }
-        let path = root.join(name);
-        let text = match fs::read_to_string(&path) {
-            Err(error) if error.kind() == io::ErrorKind::InvalidData => continue,
-            read => read.map_err(io_error(&path))?,
+        let Some(text) = text_of(&root.join(name))? else {
+            continue;
         };
         let paths = references::dx_paths(&text);
         if !paths.is_empty() {
@@ -248,6 +267,7 @@ fn plan_from(
         families: detected.families,
         gitlab: root.join(GITLAB_CI).exists(),
         repo: snapshot.repo.clone(),
+        schemas: snapshot.schemas.clone(),
         settings: snapshot.settings.clone(),
     };
     let mut files = render(&inputs, configs)?;

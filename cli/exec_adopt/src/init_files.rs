@@ -838,6 +838,11 @@ mod tests {
             "load(\"@rules_dx//deploy:defs.bzl\", \"deployment\")\n\ndeployment(name = \"app\")\n",
         )
         .expect("build");
+        fs::write(
+            root.join("security.toml"),
+            "#:schema ./.dx/schema/security.schema.json\n",
+        )
+        .expect("security");
         let rows = doc_rows();
         let mut files = plan(root, "my_project", true, &Agent::ALL).expect("plan");
         let gitlab =

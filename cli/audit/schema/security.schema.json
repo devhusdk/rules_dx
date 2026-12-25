@@ -1,0 +1,167 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"additionalProperties": false,
+	"definitions": {
+		"AdvisoryKind": {
+			"enum": ["notice", "unmaintained", "unsound", "vulnerability", "yanked"],
+			"type": "string"
+		},
+		"ExceptionEntry": {
+			"additionalProperties": false,
+			"oneOf": [
+				{
+					"required": ["set"]
+				},
+				{
+					"required": ["path"]
+				},
+				{
+					"required": ["scanner"]
+				}
+			],
+			"properties": {
+				"advisory": {
+					"type": "string"
+				},
+				"expires": {
+					"type": "string"
+				},
+				"package": {
+					"type": "string"
+				},
+				"path": {
+					"type": ["string", "null"]
+				},
+				"reason": {
+					"type": "string"
+				},
+				"scanner": {
+					"anyOf": [
+						{
+							"$ref": "#/definitions/Scanner"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"set": {
+					"type": ["string", "null"]
+				},
+				"versions": {
+					"type": "string"
+				}
+			},
+			"required": ["advisory", "expires", "package", "reason", "versions"],
+			"type": "object"
+		},
+		"Scanner": {
+			"enum": ["oci", "trivy_config", "trivy_image_config"],
+			"type": "string"
+		},
+		"UncoveredEntry": {
+			"additionalProperties": false,
+			"oneOf": [
+				{
+					"not": {
+						"anyOf": [
+							{
+								"required": ["package"]
+							},
+							{
+								"required": ["revision"]
+							},
+							{
+								"required": ["set"]
+							},
+							{
+								"required": ["source"]
+							}
+						]
+					},
+					"required": ["path"]
+				},
+				{
+					"not": {
+						"anyOf": [
+							{
+								"required": ["package"]
+							},
+							{
+								"required": ["path"]
+							},
+							{
+								"required": ["revision"]
+							},
+							{
+								"required": ["source"]
+							}
+						]
+					},
+					"required": ["set"]
+				},
+				{
+					"not": {
+						"required": ["path"]
+					},
+					"required": ["set", "package", "source"]
+				}
+			],
+			"properties": {
+				"expires": {
+					"type": "string"
+				},
+				"package": {
+					"type": ["string", "null"]
+				},
+				"path": {
+					"type": ["string", "null"]
+				},
+				"reason": {
+					"type": "string"
+				},
+				"revision": {
+					"type": ["string", "null"]
+				},
+				"set": {
+					"type": ["string", "null"]
+				},
+				"source": {
+					"type": ["string", "null"]
+				}
+			},
+			"required": ["expires", "reason"],
+			"type": "object"
+		}
+	},
+	"properties": {
+		"exception": {
+			"items": {
+				"$ref": "#/definitions/ExceptionEntry"
+			},
+			"type": "array"
+		},
+		"fail_on": {
+			"default": null,
+			"items": {
+				"$ref": "#/definitions/AdvisoryKind"
+			},
+			"type": ["array", "null"]
+		},
+		"registry_mirrors": {
+			"default": [],
+			"items": {
+				"type": "string"
+			},
+			"type": "array"
+		},
+		"uncovered": {
+			"items": {
+				"$ref": "#/definitions/UncoveredEntry"
+			},
+			"type": "array"
+		}
+	},
+	"title": "security.toml",
+	"type": "object"
+}

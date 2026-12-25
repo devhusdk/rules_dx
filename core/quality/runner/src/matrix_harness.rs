@@ -87,6 +87,7 @@ pub struct Manifest {
     pub name: String,
     pub printer_key: String,
     pub producer: String,
+    pub resolves: Vec<Mapping>,
     #[serde(default)]
     pub runner_failure: bool,
     pub runner_key: String,
@@ -223,6 +224,7 @@ pub struct Resolved {
     pub expected: PathBuf,
     pub manifest: Manifest,
     pub printer: PathBuf,
+    pub resolves: Vec<(String, PathBuf)>,
     pub runner: PathBuf,
     pub siblings: Vec<(String, PathBuf)>,
     pub sources: Vec<(String, PathBuf)>,
@@ -315,7 +317,7 @@ pub fn build_request(
     let request = Request {
         capability: &manifest.capability,
         producer: &manifest.producer,
-        resolves: Vec::new(),
+        resolves: request_mappings(&resolved.resolves),
         schema_version: REQUEST_SCHEMA_VERSION,
         scratch_parent: display(scratch_parent),
         siblings: request_mappings(&resolved.siblings),
@@ -724,14 +726,15 @@ pub fn resolve_manifest(resolver: &Resolver, manifest: Manifest) -> Result<Resol
     let runner = lookup(resolver, &manifest.runner_key)?;
     let printer = lookup(resolver, &manifest.printer_key)?;
     let expected = lookup(resolver, &manifest.expected_key)?;
-    let mut sources = Vec::with_capacity(manifest.sources.len());
-    for mapping in &manifest.sources {
-        sources.push((mapping.workspace.clone(), lookup(resolver, &mapping.key)?));
-    }
-    let mut siblings = Vec::with_capacity(manifest.siblings.len());
-    for mapping in &manifest.siblings {
-        siblings.push((mapping.workspace.clone(), lookup(resolver, &mapping.key)?));
-    }
+    let located = |mappings: &[Mapping]| {
+        mappings
+            .iter()
+            .map(|mapping| Ok((mapping.workspace.clone(), lookup(resolver, &mapping.key)?)))
+            .collect::<Result<Vec<_>, HarnessError>>()
+    };
+    let sources = located(&manifest.sources)?;
+    let siblings = located(&manifest.siblings)?;
+    let schemas = located(&manifest.resolves)?;
     let mut tools = BTreeMap::new();
     for (tool, entry) in &manifest.tools {
         let binary = entry
@@ -769,6 +772,7 @@ pub fn resolve_manifest(resolver: &Resolver, manifest: Manifest) -> Result<Resol
         expected,
         manifest,
         printer,
+        resolves: schemas,
         runner,
         siblings,
         sources,
@@ -1051,7 +1055,13 @@ mod tests {
                 "/runfiles/matrix_lib.rs".to_owned()
             )]
         );
-        assert_eq!(request.resolves, Vec::<(String, String)>::new());
+        assert_eq!(
+            request.resolves,
+            [(
+                "matrix/dep.rs".to_owned(),
+                "/runfiles/matrix_dep.rs".to_owned()
+            )]
+        );
         assert_eq!(request.scratch_parent.as_deref(), Some("/tmp/scratch"));
         let rustfmt = &request.tools["rustfmt"];
         assert_eq!(rustfmt.binary, Some(PathBuf::from("/runfiles/rustfmt")));
@@ -1304,6 +1314,10 @@ mod tests {
             expected: PathBuf::from("/runfiles/expected.txt"),
             manifest,
             printer: PathBuf::from("/runfiles/print_result"),
+            resolves: vec![(
+                "matrix/dep.rs".to_owned(),
+                PathBuf::from("/runfiles/matrix_dep.rs"),
+            )],
             runner: PathBuf::from("/runfiles/quality_parse"),
             siblings: vec![(
                 "matrix/lib.rs".to_owned(),
@@ -1405,6 +1419,7 @@ mod tests {
             "stages": [{"tool": "rustfmt", "classes": ["rust"], "sources": ["matrix/dirty.rs"]}],
             "sources": [mapping("matrix/dirty.rs", "rules_dx/core/quality/testdata/matrix_dirty.rs")],
             "siblings": [],
+            "resolves": [],
             "tools": {
                 "rustfmt": {
                     "binary_key": "rules_dx/rustfmt",

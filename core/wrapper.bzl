@@ -921,8 +921,8 @@ def dx_args_label_error(name, args, visible_labels, upstream_only):
                 return "%s: args names %s, which is only in %s; add it to data" % (name, label, attr_name)
     return None
 
-def dx_source_library(language, extensions, noun, tools = {}):
-    """Defines a rule that owns the source files of one language for dx quality."""
+def dx_source_library(language, extensions, noun, tools = {}, schemas = False):
+    """Defines a rule that owns the source files of one language for dx quality; schemas adds the attribute that lists their JSON Schemas."""
 
     def _impl(ctx):
         providers = [
@@ -953,6 +953,8 @@ def dx_source_library(language, extensions, noun, tools = {}):
         "srcs": attr.label_list(allow_files = ["." + ext for ext in extensions], doc = noun + " files of this package."),
         "deps": attr.label_list(providers = [DefaultInfo], doc = noun + " libraries this package depends on."),
     }
+    if schemas:
+        attrs["schemas"] = attr.label_list(allow_files = [".json"], doc = "The JSON Schemas that the files in srcs name, each by its path relative to the file.")
     for tool_id, label in tools.items():
         attrs["_" + tool_id] = attr.label(default = label, cfg = "exec", executable = True)
     return rule(

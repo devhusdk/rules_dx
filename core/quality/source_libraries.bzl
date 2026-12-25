@@ -28,6 +28,7 @@ jupyter_library = dx_source_library("jupyter", SOURCE_EXTENSIONS["jupyter"], "Ju
 latex_library = dx_source_library("latex", SOURCE_EXTENSIONS["latex"], "LaTeX")
 nix_library = dx_source_library("nix", SOURCE_EXTENSIONS["nix"], "Nix")
 pkl_library = dx_source_library("pkl", SOURCE_EXTENSIONS["pkl"], "Pkl")
+toml_library = dx_source_library("toml", ["toml"], "TOML", schemas = True)
 typst_library = dx_source_library("typst", SOURCE_EXTENSIONS["typst"], "Typst")
 xml_library = dx_source_library("xml", SOURCE_EXTENSIONS["xml"], "XML")
 yaml_library = dx_source_library("yaml", SOURCE_EXTENSIONS["yaml"], "YAML")

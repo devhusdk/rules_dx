@@ -214,10 +214,6 @@ fn blocking_files(host: &dyn Host, main: &Path, checkout: &Path) -> Vec<String> 
     found
 }
 
-fn rendered(path: &Path) -> bool {
-    state::RENDERED.iter().any(|file| path.starts_with(file))
-}
-
 fn left_by_person(
     host: &dyn Host,
     main: &Path,
@@ -227,14 +223,14 @@ fn left_by_person(
     let mut left = Vec::new();
     for entry in entries {
         let path = Path::new(entry.trim_end_matches('/'));
-        if rendered(path) {
+        if state::is_rendered(path) {
             continue;
         }
         if path == Path::new(state::DX_DIR) {
             left.extend(
                 files_under(checkout, entry)
                     .into_iter()
-                    .filter(|file| !rendered(Path::new(file))),
+                    .filter(|file| !state::is_rendered(Path::new(file))),
             );
         } else if let Ok(inside) = path.strip_prefix(state::LOCAL_DIR) {
             left.extend(user_local(checkout, inside));

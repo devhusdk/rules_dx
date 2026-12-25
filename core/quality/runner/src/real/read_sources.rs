@@ -23,7 +23,7 @@ const READERS: &[&str] = &[
 
 const SHELLS: &[&str] = &["ash", "bash", "dash", "ksh", "mksh", "sh"];
 
-const RESOLVE_READERS: &[&str] = &["buf", "qmllint"];
+const RESOLVE_READERS: &[&str] = &["buf", "qmllint", "taplo"];
 
 pub(super) struct Facts {
     pub documents: Vec<String>,

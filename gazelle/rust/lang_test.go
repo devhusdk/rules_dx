@@ -2349,22 +2349,45 @@ func TestCorpusLeavesATargetOfAnotherKind(t *testing.T) {
 }
 
 func TestCorpusLeavesFilesAHandWrittenTargetLists(t *testing.T) {
-	root := t.TempDir()
-	fixture.Write(t, root, "BUILD.bazel", "")
-	fixture.Write(t, root, "README.md", "")
-	fixture.Write(t, root, "guide.md", "")
-	file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte("real_source_target(\n    name = \"corpus_prose\",\n    markdown_srcs = [\"guide.md\"],\n)\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan := planCorpus(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
-		Dir:          root,
-		File:         file,
-		RegularFiles: []string{"BUILD.bazel", "README.md", "guide.md"},
-	})
-	if len(plan.gen) != 1 || !reflect.DeepEqual(plan.gen[0].AttrStrings("markdown_srcs"), []string{"README.md"}) {
-		t.Errorf("generated %v, want one target with README.md only", plan.gen)
+	for _, test := range []struct {
+		name, build, attr string
+		files, want       []string
+	}{
+		{
+			name:  "another corpus target",
+			build: "real_source_target(\n    name = \"corpus_prose\",\n    markdown_srcs = [\"guide.md\"],\n)\n",
+			attr:  "markdown_srcs",
+			files: []string{"README.md", "guide.md"},
+			want:  []string{"README.md"},
+		},
+		{
+			name:  "a toml_library",
+			build: "toml_library(\n    name = \"toml_files\",\n    srcs = [\"security.toml\"],\n    schemas = [\"own.schema.json\"],\n)\n",
+			attr:  "toml_srcs",
+			files: []string{"other.toml", "security.toml"},
+			want:  []string{"other.toml"},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			files := append([]string{"BUILD.bazel"}, test.files...)
+			for _, name := range files {
+				fixture.Write(t, root, name, "")
+			}
+			file, err := rule.LoadData(filepath.Join(root, "BUILD.bazel"), "", []byte(test.build))
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan := planCorpus(language.GenerateArgs{
+				Config:       &config.Config{RepoRoot: root},
+				Dir:          root,
+				File:         file,
+				RegularFiles: files,
+			})
+			if len(plan.gen) != 1 || !slices.Equal(plan.gen[0].AttrStrings(test.attr), test.want) {
+				t.Errorf("generated %v, want one target with %v only", plan.gen, test.want)
+			}
+		})
 	}
 }
 

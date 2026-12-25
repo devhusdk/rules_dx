@@ -311,24 +311,37 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 
 ### TOML schemas with taplo
 
-`taplo` never downloads the schema that a remote `#:schema` line names. Check in a copy and bind it to the URL:
+`taplo` can check a TOML file against the JSON Schema its `#:schema` line names. Turn it on in `MODULE.bazel`:
 
 ```starlark
-load("@rules_dx//core:defs.bzl", "json_schema", "json_schemas")
+dx.tools(language = "toml", typecheck = ["taplo"])
+```
 
-json_schema(
-    name = "security_schema",
-    src = "security.schema.json",
-    url = "https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json",
-)
+The schema is a file of your repo, named by its path relative to the TOML file:
 
-json_schemas(
-    name = "json_schemas",
-    schemas = [":security_schema"],
+```toml
+#:schema ./schemas/service.schema.json
+```
+
+List the TOML file and its schema in one `toml_library`:
+
+```starlark
+load("@rules_dx//core:defs.bzl", "toml_library")
+
+toml_library(
+    name = "toml_files",
+    srcs = ["service.toml"],
+    schemas = ["//schemas:service.schema.json"],
 )
 ```
 
-List `:json_schemas` in the `aspect_hints` of the target that owns the TOML file. Without a copy, `dx typecheck` warns with `taplo/schema-offline` and does not validate the file.
+Then run `dx typecheck`. These problems fail it, and the file is not validated:
+
+| Rule | Fix |
+| --- | --- |
+| `taplo/schema-remote` | dx downloads no schema. Check in a copy and name it by its relative path. |
+| `taplo/schema-missing` | Add the file to `schemas`, or correct the path. |
+| `taplo/schema-external-ref` | The schema has a `$ref` to another file. Put the definition in the same file and use `#/...`. |
 
 ### Dockerfiles
 

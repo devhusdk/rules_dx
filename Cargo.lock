@@ -4595,12 +4595,7 @@ dependencies = [
 name = "quality_plan_types"
 version = "0.0.0"
 dependencies = [
- "globset",
- "serde",
- "serde_json",
  "thiserror 2.0.20",
- "toml_edit",
- "url",
 ]
 
 [[package]]
@@ -4613,6 +4608,7 @@ version = "0.0.0"
 dependencies = [
  "saphyr-parser",
  "serde_json",
+ "toml_edit",
 ]
 
 [[package]]

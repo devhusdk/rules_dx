@@ -91,11 +91,7 @@ fn cases() -> Vec<(&'static str, Invocation)> {
         ),
         (
             "taplo typecheck configured",
-            taplo_typecheck(bin, &[file], taplo_toml, None),
-        ),
-        (
-            "taplo typecheck with a schema",
-            taplo_typecheck(bin, &[file], None, Some("file:///s/schema.json")),
+            taplo_typecheck(bin, &[file], taplo_toml),
         ),
         ("taplo format check", taplo_format(bin, &[file], None, true)),
         ("taplo format fix", taplo_format(bin, &[file], None, false)),
@@ -502,19 +498,6 @@ fn each_language_tool_runs_its_exact_argv_from_its_config_dir() {
                 "--no-auto-config",
                 "-c",
                 "/s/t.toml",
-                FILE,
-            ],
-            "",
-        ),
-        (
-            "taplo typecheck with a schema",
-            vec![
-                BIN,
-                "lint",
-                "--colors=never",
-                "--no-auto-config",
-                "--schema",
-                "file:///s/schema.json",
                 FILE,
             ],
             "",

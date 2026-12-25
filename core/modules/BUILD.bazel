@@ -414,6 +414,7 @@ write_source_files(
     testonly = True,
     additional_update_targets = [
         ":update_lang_projections",
+        "//cli/audit/schema:update",
         "//core/quality:tools_registry",
         "//core/quality/configs/ast_grep:pack",
         "//core/quality/configs/clippy:update_flags",

@@ -5,11 +5,6 @@ load(
     _dx_lock_check = "dx_lock_check",
 )
 load(
-    "//core/quality:json_schema.bzl",
-    _json_schema = "json_schema",
-    _json_schemas = "json_schemas",
-)
-load(
     "//core/quality:native_config.bzl",
     _DxNativeConfigInfo = "DxNativeConfigInfo",
     _dx_tool_config = "dx_tool_config",
@@ -28,6 +23,7 @@ load(
     _latex_library = "latex_library",
     _nix_library = "nix_library",
     _pkl_library = "pkl_library",
+    _toml_library = "toml_library",
     _typst_library = "typst_library",
     _xml_library = "xml_library",
     _yaml_library = "yaml_library",
@@ -50,13 +46,12 @@ dx_quality_tool = _dx_quality_tool
 dx_tool_config = _dx_tool_config
 gherkin_library = _gherkin_library
 html_template_library = _html_template_library
-json_schema = _json_schema
-json_schemas = _json_schemas
 jsonnet_library = _jsonnet_library
 jupyter_library = _jupyter_library
 latex_library = _latex_library
 nix_library = _nix_library
 pkl_library = _pkl_library
+toml_library = _toml_library
 typst_library = _typst_library
 xml_library = _xml_library
 yaml_library = _yaml_library

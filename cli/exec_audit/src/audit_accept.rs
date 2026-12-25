@@ -1,18 +1,16 @@
 use dx_atomic_fs::path_io::read_to_string_if_exists;
 use dx_audit::exception::{ExceptionProblem, ExceptionTarget, PackageTarget, check_expiry};
 use dx_audit::vuln;
+use dx_audit_schema::ConfigSchema;
 use dx_error::{DxError, Location};
 use dx_update::accept;
 use dx_update::accept::Entry;
+use std::fs;
 use std::io;
 use std::path::Path;
 
 const OWNER_NOTE: &str =
     "# dx: yours to edit; `dx security --accept` and `dx license --accept` append here";
-const SECURITY_SCHEMA: &str =
-    "#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/security.schema.json";
-const LICENSE_SCHEMA: &str =
-    "#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/license.schema.json";
 
 pub(super) struct VulnCandidate {
     pub advisory: String,
@@ -120,7 +118,7 @@ pub(super) fn accept_security(
             )));
         }
     }
-    write_entries(workspace, "security.toml", SECURITY_SCHEMA, &entries)?;
+    write_entries(workspace, &dx_audit_schema::SECURITY, &entries)?;
     Ok(lines)
 }
 
@@ -163,37 +161,50 @@ pub(super) fn accept_license(
             )));
         }
     }
-    write_entries(workspace, "license.toml", LICENSE_SCHEMA, &entries)?;
+    write_entries(workspace, &dx_audit_schema::LICENSE, &entries)?;
     Ok(lines)
 }
 
 fn write_entries(
     workspace: &Path,
-    rel: &str,
-    header: &str,
+    schema: &ConfigSchema,
     entries: &[Entry],
 ) -> Result<(), DxError> {
+    let rel = schema.config;
     let place = || Some(Location::new(rel));
     let path = workspace.join(rel);
     let text = read_to_string_if_exists(&path)
         .map_err(io::Error::from)
         .map_err(|error| DxError::from_io(error.to_string(), &error).with_location(place()))?;
-    let noted_header = format!("{OWNER_NOTE}\n{header}");
-    let updated = accept::append_entries(text.as_deref(), &noted_header, entries)
+    let header = format!("{OWNER_NOTE}\n{}", schema.directive());
+    let updated = accept::append_entries(text.as_deref(), &header, entries)
         .map_err(|error| error.with_context(rel).with_location(place()))?;
     if let Some(text_out) = updated {
-        dx_atomic_fs::write_atomic(&path, text_out.as_bytes()).map_err(|error| {
-            DxError::from_io(format!("could not write {rel}: {error}"), &error)
-                .with_location(place())
-        })?;
+        if schema.named_in(&text_out) {
+            write_file(workspace, &schema.path(), schema.text)?;
+        }
+        write_file(workspace, rel, &text_out)?;
     }
     Ok(())
 }
 
+fn write_file(workspace: &Path, rel: &str, text: &str) -> Result<(), DxError> {
+    let path = workspace.join(rel);
+    path.parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| dx_atomic_fs::write_atomic(&path, text.as_bytes()))
+        .map_err(|error| {
+            DxError::from_io(format!("could not write {rel}: {error}"), &error)
+                .with_location(Some(Location::new(rel)))
+        })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{SECURITY_SCHEMA, write_entries};
+    use super::write_entries;
+    use dx_audit_schema::{ALL, SECURITY};
     use dx_error::{ErrorKind, Location};
+    use dx_update::accept::Entry;
     use std::fs;
 
     #[test]
@@ -201,8 +212,7 @@ mod tests {
         let scratch = dx_test_scratch::tempdir("audit-accept-");
         let path = scratch.path().join("security.toml");
         fs::create_dir_all(&path).expect("a directory as the accept file");
-        let error = write_entries(scratch.path(), "security.toml", SECURITY_SCHEMA, &[])
-            .expect_err("unreadable");
+        let error = write_entries(scratch.path(), &SECURITY, &[]).expect_err("unreadable");
         assert_eq!(error.kind(), ErrorKind::Infra);
         assert_eq!(error.location(), Some(&Location::new("security.toml")));
         assert!(
@@ -211,5 +221,37 @@ mod tests {
                 .starts_with(&format!("cannot read {}: ", path.display())),
             "{error}"
         );
+    }
+
+    #[test]
+    fn accepting_writes_the_schema_that_the_file_names() {
+        let entry = [Entry {
+            table: "exception",
+            identity: vec![("package", "p".to_owned())],
+            rest: Vec::new(),
+        }];
+        for schema in ALL {
+            for (before, named) in [
+                (None, true),
+                (Some(format!("{}\n", schema.directive())), true),
+                (Some("#:schema ./own.json\n".to_owned()), false),
+                (Some("# no schema\n".to_owned()), false),
+            ] {
+                let scratch = dx_test_scratch::tempdir("audit-accept-");
+                let config = scratch.path().join(schema.config);
+                if let Some(ref text) = before {
+                    fs::write(&config, text).expect("config");
+                }
+                write_entries(scratch.path(), schema, &entry).expect("accepted");
+                let after = fs::read_to_string(&config).expect("config");
+                assert!(
+                    after.starts_with(before.as_deref().unwrap_or_default()),
+                    "{after}"
+                );
+                assert_eq!(schema.named_in(&after), named, "{after}");
+                let written = fs::read_to_string(scratch.path().join(schema.path())).ok();
+                assert_eq!(written.as_deref(), named.then_some(schema.text), "{after}");
+            }
+        }
     }
 }

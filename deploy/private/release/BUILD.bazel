@@ -739,7 +739,6 @@ filegroup(
         ":notice_demo",
         ":sbom_demo",
         "//:audit_curator",
-        "//cli/audit:schemas",
         "//cli/cli:man_pages",
         "//cli/output:schema/events.schema.json",
     ],

@@ -194,7 +194,7 @@ fn consumer_cargo_license_of_an_outside_path_crate_comes_from_its_manifest() {
         harness.write_source(
             &format!("{set}/Cargo.toml"),
             &format!(
-                "[package]\nname = \"app\"\nversion = \"0.1.0\"\n[dependencies]\nown = {{ path = \"{}\" }}\n",
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\n[dependencies]\nown = {{ path = '{}' }}\n",
                 outside.display()
             ),
         );

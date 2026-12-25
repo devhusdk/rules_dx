@@ -147,6 +147,11 @@ func TestGenerateESLintConfigTargets(t *testing.T) {
 func TestGenerateDropsEverySourceThatReachesTheESLintBase(t *testing.T) {
 	const reach = "import base from \"../../tools/base.mjs\";\nexport default [...base];\n"
 	result := fixture.Generate(t, NewLanguage(), map[string]string{
+		"pkg/demo/bare.cjs":          "require(\"./direct\");\n",
+		"pkg/demo/folder.cjs":        "require(\"../../tools\");\n",
+		"pkg/demo/other_ext.mjs":     "import \"./direct.js\";\n",
+		"pkg/demo/plain.cjs":         "require(\"./own\");\nrequire(\"./missing\");\n",
+		"tools/index.js":             "module.exports = require(\"./base\");\n",
 		"pkg/demo/direct.mjs":        reach,
 		"pkg/demo/loop_a.mjs":        "import \"./loop_b.mjs\";\nimport \"./direct.mjs\";\n",
 		"pkg/demo/loop_b.mjs":        "import \"./loop_a.mjs\";\n",
@@ -156,13 +161,13 @@ func TestGenerateDropsEverySourceThatReachesTheESLintBase(t *testing.T) {
 		"pkg/demo/ring_b.mjs":        "import \"./ring_a.mjs\";\n",
 		"tools/base.mjs":             "import base from \"../.cache/dx/config/eslint/base.mjs\";\nexport default [...base];\n",
 		"tools/own.mjs":              "export default [];\n",
-	}, []string{"direct.mjs", "loop_a.mjs", "loop_b.mjs", "own.mjs", "ring_a.mjs", "ring_b.mjs"})
+	}, []string{"bare.cjs", "direct.mjs", "folder.cjs", "loop_a.mjs", "loop_b.mjs", "other_ext.mjs", "own.mjs", "plain.cjs", "ring_a.mjs", "ring_b.mjs"})
 	var names []string
 	for _, r := range result.Gen {
 		names = append(names, r.Name())
 	}
-	if got := strings.Join(names, ","); got != "own,ring_a,ring_b" {
-		t.Errorf("generated %s, want own,ring_a,ring_b", got)
+	if got := strings.Join(names, ","); got != "own,plain,ring_a,ring_b" {
+		t.Errorf("generated %s, want own,plain,ring_a,ring_b", got)
 	}
 }
 

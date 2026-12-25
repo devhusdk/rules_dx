@@ -159,24 +159,14 @@ func (known syncStateFiles) search(c *config.Config, file string, refs []common.
 			continue
 		}
 		found := strings.HasPrefix(ref.Root, syncState)
-		next := ref.Root + ref.ModuleExt
-		if !found && (ref.ModuleExt == "" || seen[next] || !common.IsFile(c, next)) {
-			continue
-		}
-		if !found {
-			full := filepath.Join(c.RepoRoot, filepath.FromSlash(next))
-			extends, ok := known[full]
-			if !ok {
-				content, err := common.ReadSource(full)
-				if err != nil {
-					return false, err
-				}
-				extends, err = known.search(c, next, common.ParseImportRefs(content, path.Dir(next)), seen)
-				if err != nil {
-					return false, err
-				}
+		for _, next := range importedFiles(c, ref) {
+			if found || seen[next] {
+				continue
 			}
-			found = extends
+			var err error
+			if found, err = known.reads(c, next, seen); err != nil {
+				return false, err
+			}
 		}
 		if found {
 			known[filepath.Join(c.RepoRoot, filepath.FromSlash(file))] = true
@@ -184,6 +174,36 @@ func (known syncStateFiles) search(c *config.Config, file string, refs []common.
 		}
 	}
 	return false, nil
+}
+
+func (known syncStateFiles) reads(c *config.Config, file string, seen map[string]bool) (bool, error) {
+	full := filepath.Join(c.RepoRoot, filepath.FromSlash(file))
+	if extends, ok := known[full]; ok {
+		return extends, nil
+	}
+	content, err := common.ReadSource(full)
+	if err != nil {
+		return false, err
+	}
+	return known.search(c, file, common.ParseImportRefs(content, path.Dir(file)), seen)
+}
+
+func importedFiles(c *config.Config, ref common.ImportRef) []string {
+	if exact := ref.Root + ref.ModuleExt; ref.ModuleExt != "" && common.IsFile(c, exact) {
+		return []string{exact}
+	}
+	for _, name := range common.ModuleNames(ref.Root) {
+		var files []string
+		for _, ext := range SupportedExts {
+			if common.IsFile(c, name+ext) {
+				files = append(files, name+ext)
+			}
+		}
+		if len(files) > 0 {
+			return files
+		}
+	}
+	return nil
 }
 
 func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.Reporter) language.GenerateResult {

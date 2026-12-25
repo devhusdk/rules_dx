@@ -1,6 +1,6 @@
 """Providers of the Lua core rules."""
 
-visibility(["//lua/private/quality", "//tools/docs/lua"])
+visibility(["//lua/private/quality", "//lua/tests", "//tools/docs/lua"])
 
 LuaInfo = provider(
     doc = "Lua modules a target makes loadable through require.",

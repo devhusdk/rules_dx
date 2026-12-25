@@ -4,7 +4,7 @@ load("//core:platform_support.bzl", "compatible_with", "lang_support")
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_flags")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
 
-visibility(["//d/tests"])
+visibility(["//d/tests", "//d/tests/fixtures/d_app/diagnostics"])
 
 D_CELLS = sorted(LDC_CELLS.keys())
 

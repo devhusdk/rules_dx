@@ -15,12 +15,12 @@ load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:providers.bzl", "BeamInfo", "ErlangNifInfo", "OtpToolInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
 load("//erlang/private/toolchain:otp.bzl", "otp_runfiles")
 load(":app.bzl", _erlang_app = "erlang_app", _erlang_test_app = "erlang_test_app")
-load(":compile.bzl", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _DEFAULT_TEST_ERLC_OPTS = "DEFAULT_TEST_ERLC_OPTS", _ErlcOptsInfo = "ErlcOptsInfo", _erlang_bytecode = "erlang_bytecode", _erlc_opts = "erlc_opts", _module_name = "module_name")
+load(":compile.bzl", "DEFAULT_TEST_ERLC_OPTS", _DEFAULT_ERLC_OPTS = "DEFAULT_ERLC_OPTS", _ErlcOptsInfo = "ErlcOptsInfo", _erlang_bytecode = "erlang_bytecode", _erlc_opts = "erlc_opts", _module_name = "module_name")
 load(":ct.bzl", _ct_test = "ct_test")
 load(":escript.bzl", _escript_archive = "escript_archive")
 load(":eunit.bzl", _eunit_test = "eunit_test")
 load(":kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "is_label", "nif_priv", "release_priv_path", _ERLANG_COMPATIBLE_WITH = "ERLANG_COMPATIBLE_WITH")
-load(":launch.bzl", _otp_launch_descriptor = "otp_launch_descriptor")
+load(":launch.bzl", "otp_launch_descriptor")
 load(":xrl_yrl.bzl", _erlang_xrl_yrl = "erlang_xrl_yrl")
 
 visibility("public")
@@ -32,8 +32,6 @@ _EXEC_TOOLCHAIN_TYPE = Label("//erlang:exec_toolchain_type")
 ERLANG_COMPATIBLE_WITH = _ERLANG_COMPATIBLE_WITH
 
 ErlangAppInfo = _ErlangAppInfo
-
-DEFAULT_TEST_ERLC_OPTS = _DEFAULT_TEST_ERLC_OPTS
 
 erlang_erlc_opts = _erlc_opts
 
@@ -70,8 +68,6 @@ _erlang_bytecode_forward = dx_library_forward_rule(
         instrument_srcs = True,
     ),
 )
-
-otp_launch_descriptor = _otp_launch_descriptor
 
 def otp_tool_binary_impl(ctx):
     """Implements `otp_tool_binary`: a launcher for one `bin/<tool>` of the resolved OTP tree."""
@@ -440,7 +436,7 @@ def erlang_app(name, app_name = None, visibility = None, testonly = False, **kwa
     """Compiles the application app_name, by default name, from src/ and include/, and writes its .app file. Tests use <name>_test_app, the same app built with TEST defined."""
     kwargs["app_name"] = app_name or name
     _declare_app(_erlang_app, _DEFAULT_ERLC_OPTS, name, testonly, visibility, kwargs)
-    _declare_app(_erlang_test_app, _DEFAULT_TEST_ERLC_OPTS, name + TEST_APP_SUFFIX, True, visibility, _test_opts(kwargs))
+    _declare_app(_erlang_test_app, DEFAULT_TEST_ERLC_OPTS, name + TEST_APP_SUFFIX, True, visibility, _test_opts(kwargs))
 
 def _warning_erlc_opts_impl(ctx):
     base = ctx.attr.base[_ErlcOptsInfo].values if ctx.attr.base else []
@@ -525,7 +521,7 @@ def _test_bytecode(name, srcs, hdrs, app, kwargs):
     return [":" + name]
 
 def _test(upstream_rule, name, srcs, app, visibility, kwargs, data = []):
-    kwargs = erlang_erlc_kwargs(kwargs, _DEFAULT_TEST_ERLC_OPTS, test = True)
+    kwargs = erlang_erlc_kwargs(kwargs, DEFAULT_TEST_ERLC_OPTS, test = True)
     app = test_app_label(app)
     deps = (kwargs.get("deps") or []) + (kwargs.pop("runtime_deps", None) or [])
     erl, hdrs = split_test_sources(srcs)

@@ -69,7 +69,9 @@ at or above it.
   package.
 
 A `julia_test` that loads `Test` and runs no `@test` fails. This also happens
-when only a dependency loads `Test`; add one `@test` to the script to fix it. A
+when only a dependency loads `Test`; add one `@test` to the script to fix it.
+A test that runs on a Distributed worker counts when the worker returns its
+result or test set. When it returns `nothing`, the target has no tests. A
 script that does not load `Test` is one test: its exit code.
 
 ## Quality

@@ -6,6 +6,7 @@ load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install")
 load("@rules_ruby//ruby/private:download.bzl", "install_via_rubyinstaller", "is_reproducible")
 load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
 load("//core:pins_data.bzl", "DATA", "PINS")
+load("//core:platform_analysistest.bzl", "platform_actions_test")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests", "starlark_test", "target_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
@@ -125,6 +126,34 @@ def ruby_generated_path_env_tests(name, size):
         name = name,
         target_under_test = name + "_install",
         size = size,
+    )
+
+def _macos_minimum_impl(env, actions):
+    installs = [action for action in actions if action.mnemonic == "BundleInstall"]
+    asserts.equals(env, ["13.5"], [action.env.get("MACOSX_DEPLOYMENT_TARGET") for action in installs])
+
+_macos_minimum_test = platform_actions_test(
+    _macos_minimum_impl,
+    config_settings = {
+        "//command_line_option:macos_minimum_os": "13.5",
+        "//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64")),
+    },
+)
+
+def ruby_macos_minimum_tests(name, size):
+    """Asserts a bundle install for macOS builds native gems for the minimum macOS version of the build."""
+    rb_bundle_install(
+        name = name + "_install",
+        testonly = True,
+        gemfile = "//ruby/private/deps:Gemfile",
+        gemfile_lock = "//ruby/private/deps:Gemfile.lock",
+        gems = [],
+        tags = ["manual"],
+    )
+    _macos_minimum_test(
+        name = name,
+        size = size,
+        target_under_test = name + "_install",
     )
 
 _SEVEN_ZIP = "@dx_ruby_seven_zip//:7z.exe"

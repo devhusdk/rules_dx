@@ -9,5 +9,5 @@ process.on("SIGBREAK", () => {
 	});
 	process.exit(Number(process.argv.at(-1)));
 });
-setInterval(() => {}, IDLE_MILLISECONDS);
+setInterval(process.uptime, IDLE_MILLISECONDS);
 process.stdout.write("ready\n");

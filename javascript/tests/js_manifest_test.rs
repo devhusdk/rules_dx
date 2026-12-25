@@ -159,7 +159,7 @@ fn a_program_without_a_runfiles_directory_reads_its_data_from_a_complete_tree() 
     assert_eq!(read(&envs), built);
     fs::remove_dir_all(&built).expect("tree");
     fs::create_dir_all(&built).expect("emptied tree");
-    read(&envs);
+    assert!(Path::new(&read(&envs)).is_dir());
     scratch.close().expect("cleanup");
 }
 

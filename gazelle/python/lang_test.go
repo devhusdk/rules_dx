@@ -378,11 +378,12 @@ func TestGenerateEntryCollision(t *testing.T) {
 		Rel:          "pkg/demo",
 		RegularFiles: []string{"main.py", "main_bin.py"},
 	})
-	if len(result.Gen) != 0 {
-		t.Fatalf("generated %d rules, want none", len(result.Gen))
+	var got []string
+	for _, r := range result.Gen {
+		got = append(got, r.Kind()+" "+r.Name())
 	}
-	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "main_bin") {
-		t.Errorf("errors = %v, want main_bin collision", l.Errors())
+	if want := []string{libraryKind + " main", libraryKind + " main_bin"}; !slices.Equal(got, want) || len(l.Errors()) != 0 {
+		t.Errorf("generated %q (errors %v), want %q", got, l.Errors(), want)
 	}
 }
 
@@ -399,11 +400,12 @@ func TestGenerateEntryHandwrittenMismatch(t *testing.T) {
 		RegularFiles: []string{"main.py"},
 		File:         f,
 	})
-	if len(result.Gen) != 0 {
-		t.Fatalf("generated %d rules, want none", len(result.Gen))
+	var got []string
+	for _, r := range result.Gen {
+		got = append(got, r.Kind()+" "+r.Name())
 	}
-	if len(l.Errors()) != 1 || !strings.Contains(l.Errors()[0], "main_bin") {
-		t.Errorf("errors = %v, want main_bin kind mismatch", l.Errors())
+	if want := []string{libraryKind + " main"}; !slices.Equal(got, want) || len(l.Errors()) != 0 {
+		t.Errorf("generated %q (errors %v), want %q", got, l.Errors(), want)
 	}
 }
 

@@ -246,16 +246,25 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		return language.GenerateResult{}
 	}
 	var claims []common.Claimant
+	yielded := make(map[*entry]bool)
 	for _, e := range entries {
-		claims = append(claims, common.Claimant{Name: e.name, Source: path.Join(args.Rel, e.main), Kind: e.kind})
+		claim := common.Claimant{Name: e.name, Source: path.Join(args.Rel, e.main), Kind: e.kind}
+		if e.kind == BinaryKind {
+			claim.Holder = common.RunsOther(args, e.kind, e.name, e.main)
+			claim.Yield = func() { yielded[e] = true }
+		}
+		claims = append(claims, claim)
 	}
-	if checkErr := common.CheckClaims(args.File, args.OtherGen, claims); checkErr != nil {
+	if checkErr := common.CheckClaims(args.File, args.OtherGen, common.YieldClaims(args, languageName, claims)); checkErr != nil {
 		fail("%v", checkErr)
 		return language.GenerateResult{}
 	}
 	result := language.GenerateResult{}
 	handwritten := map[string]bool{}
 	for _, e := range entries {
+		if yielded[e] {
+			continue
+		}
 		if e.kind == libKind {
 			result.Gen = append(result.Gen, newMetadata(spec.Name))
 			result.Imports = append(result.Imports, nil)

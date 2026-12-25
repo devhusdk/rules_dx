@@ -155,35 +155,39 @@ func (spec SingleDirSpec) namesLibrary(name, libName string) bool {
 	return name == libName || spec.Binaries.Clashes != nil && spec.Binaries.Clashes(name, libName)
 }
 
-func (spec SingleDirSpec) binaryName(args language.GenerateArgs, libName, src string, mains []mainSource, generated generatedBinaries) (string, error) {
+func (spec SingleDirSpec) binaryName(args language.GenerateArgs, lib dirLibrary, src string, mains []mainSource, generated generatedBinaries, named []*rule.Rule) (string, *rule.Rule) {
 	reused := make(map[string]bool)
 	for old, existing := range generated {
 		if !slices.ContainsFunc(mains, func(m mainSource) bool { return m.src == old }) {
 			reused[existing.Rule.Name()] = true
 		}
 	}
-	rules := slices.Clone(args.OtherGen)
+	rules := slices.Concat(args.OtherGen, named)
 	if args.File != nil {
 		rules = append(rules, args.File.Rules...)
 	}
 	stem := stemOf(src)
-	claimants := []string{path.Join(args.Rel, src)}
+	var holder *rule.Rule
 	for _, name := range []string{stem, BinaryName(stem)} {
 		if name == "" {
 			continue
 		}
 		at := slices.IndexFunc(rules, func(r *rule.Rule) bool { return r.Name() == name && !reused[name] })
-		if !spec.namesLibrary(name, libName) && at < 0 {
+		switch {
+		case lib.rule != nil && spec.namesLibrary(name, lib.name):
+			holder = lib.rule
+		case at >= 0:
+			holder = rules[at]
+		case spec.namesLibrary(name, lib.name):
+			holder = nil
+		default:
 			return name, nil
 		}
-		if at >= 0 {
-			claimants = append(claimants, "handwritten:"+rules[at].Kind()+":"+name)
-		}
 	}
-	return "", &CollisionError{Name: BinaryName(stem), Claimants: claimants}
+	return BinaryName(stem), holder
 }
 
-func (spec SingleDirSpec) makeBinary(args language.GenerateArgs, lib dirLibrary, main mainSource, generated generatedBinaries) (*rule.Rule, error) {
+func (spec SingleDirSpec) makeBinary(args language.GenerateArgs, lib dirLibrary, main mainSource, generated generatedBinaries, named []*rule.Rule) (*rule.Rule, *rule.Rule, error) {
 	existing := generated[main.src]
 	old := existing.Rule
 	kind := spec.MainRule
@@ -192,9 +196,9 @@ func (spec SingleDirSpec) makeBinary(args language.GenerateArgs, lib dirLibrary,
 	if old != nil {
 		kind, name, deps = old.Kind(), old.Name(), ListedStrings(old.Attr("deps"))
 	} else {
-		var err error
-		if name, err = spec.binaryName(args, lib.name, main.src, lib.mains, generated); err != nil {
-			return nil, err
+		var holder *rule.Rule
+		if name, holder = spec.binaryName(args, lib, main.src, lib.mains, generated, named); holder != nil {
+			return rule.NewRule(kind, name), holder, nil
 		}
 	}
 	r := rule.NewRule(kind, name)
@@ -205,7 +209,7 @@ func (spec SingleDirSpec) makeBinary(args language.GenerateArgs, lib dirLibrary,
 	}
 	if spec.Binaries.Make != nil {
 		if err := spec.Binaries.Make(r, existing, main.src, main.content, main.parsed); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if !lib.empty && !existing.Edited {
@@ -214,7 +218,7 @@ func (spec SingleDirSpec) makeBinary(args language.GenerateArgs, lib dirLibrary,
 	if len(deps) > 0 {
 		r.SetAttr("deps", UnionLabels(ruleLabel(args, name), deps))
 	}
-	return r, nil
+	return r, nil, nil
 }
 
 func dropRemovedDeps(args language.GenerateArgs, r *rule.Rule, empty []*rule.Rule) {
@@ -332,7 +336,7 @@ func (spec SingleDirSpec) generatedClassBinary(entries *Entries, r *rule.Rule, s
 	return entries.localName(dep.Value)
 }
 
-func (spec SingleDirSpec) makeClassBinary(args language.GenerateArgs, entries *Entries, lib dirLibrary, main mainSource) (*rule.Rule, error) {
+func (spec SingleDirSpec) makeClassBinary(args language.GenerateArgs, entries *Entries, lib dirLibrary, main mainSource, named []*rule.Rule) (*rule.Rule, *rule.Rule) {
 	stem := stemOf(main.src)
 	class := spec.mainClass(main)
 	var name string
@@ -353,19 +357,17 @@ func (spec SingleDirSpec) makeClassBinary(args language.GenerateArgs, entries *E
 			}
 		}
 	}
+	var holder *rule.Rule
 	if name == "" {
 		if handwritten {
 			return nil, nil
 		}
-		var err error
-		if name, err = spec.binaryName(args, lib.name, main.src, nil, nil); err != nil {
-			return nil, err
-		}
+		name, holder = spec.binaryName(args, lib, main.src, nil, nil, named)
 	}
 	r := rule.NewRule(spec.MainRule, name)
 	r.SetAttr("main_class", class)
 	r.SetAttr("runtime_deps", []string{":" + lib.name})
-	return r, nil
+	return r, holder
 }
 
 func (spec SingleDirSpec) staleClassBinary(args language.GenerateArgs, entries *Entries, current dirLibrary, r *rule.Rule) bool {

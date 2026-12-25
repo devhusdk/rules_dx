@@ -401,17 +401,20 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 
 	claimants := make([]Claimant, 0, len(plans)*2)
-	for _, p := range plans {
+	for i := range plans {
+		p := &plans[i]
 		kind := libraryKind
 		if p.test {
 			kind = testKind
 		}
+		binary := common.BinaryName(p.name)
+		p.entry = p.entry && !common.CoveredBinary(args.File, binaryKind, binary, servesMain(p.main)) && !common.HasOwnMain(args, pythonKinds, common.ExistingRule(args.File, binaryKind, binary), IsEntryFile)
 		claimants = append(claimants, Claimant{Name: p.name, Source: p.srcs[0], Kind: kind})
 		if p.entry {
-			claimants = append(claimants, Claimant{Name: common.BinaryName(p.name), Source: p.main, Kind: binaryKind})
+			claimants = append(claimants, Claimant{Name: binary, Source: p.main, Kind: binaryKind, Yield: func() { p.entry = false }})
 		}
 	}
-	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
+	if err := common.CheckClaims(args.File, args.OtherGen, common.YieldClaims(args, languageName, claimants)); err != nil {
 		rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
@@ -454,7 +457,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		keepIgnoredDeps(args, r, refs)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(mergeRefs(refs)))
-		if p.entry && !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesMain(p.main)) && !common.HasOwnMain(args, pythonKinds, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.name)), IsEntryFile) {
+		if p.entry {
 			bin := rule.NewRule(binaryKind, common.BinaryName(p.name))
 			bin.SetAttr("main", p.main)
 			bin.SetAttr("imports", imports)

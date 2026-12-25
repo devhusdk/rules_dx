@@ -282,19 +282,19 @@ func TestGenerateLeavesNamesToTheirOwners(t *testing.T) {
 			name:  "the fallback name held by another binary",
 			build: library + `rust_binary(name = "demo_bin", srcs = ["tools/x.rs"])`,
 			files: []string{"src/bin/demo.rs", "src/lib.rs", "tools/x.rs"},
-			fail:  `"demo_bin" claimed by demo/src/bin/demo.rs, handwritten:rust_binary:demo_bin`,
+			want:  map[string]string{"demo": "src/lib.rs"},
 		},
 		{
 			name:  "the fallback name held by a binary of selected sources",
 			build: library + `rust_binary(name = "demo_bin", srcs = select({"//conditions:default": ["tools/x.rs", "tools/y.rs"]}))`,
 			files: []string{"src/bin/demo.rs", "src/lib.rs", "tools/x.rs"},
-			fail:  `"demo_bin" claimed by demo/src/bin/demo.rs, handwritten:rust_binary:demo_bin`,
+			want:  map[string]string{"demo": "src/lib.rs"},
 		},
 		{
 			name:  "the fallback name held by a binary of generated sources",
 			build: library + `rust_binary(name = "demo_bin", srcs = [":main_src"])`,
 			files: []string{"src/bin/demo.rs", "src/lib.rs"},
-			fail:  `"demo_bin" claimed by demo/src/bin/demo.rs, handwritten:rust_binary:demo_bin`,
+			want:  map[string]string{"demo": "src/lib.rs"},
 		},
 		{
 			name:  "the fallback name held by a kept binary",
@@ -318,7 +318,7 @@ func TestGenerateLeavesNamesToTheirOwners(t *testing.T) {
 			name:  "a found binary whose name another one holds",
 			build: `rust_binary(name = "report", srcs = ["tools/report.rs"])`,
 			files: []string{"src/bin/report.rs", "tools/report.rs"},
-			fail:  `"report" claimed by demo/src/bin/report.rs, handwritten:rust_binary:report`,
+			want:  map[string]string{},
 		},
 		{
 			name:     "a declared binary with a new path",

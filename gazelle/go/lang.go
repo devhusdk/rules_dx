@@ -178,11 +178,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		testSrcs = append(append([]string{}, sources...), testSources...)
 		testImports = mergeSorted(imports, testImports)
 	}
-	handwrittenBinary := isMain && hasKind(args.File, BinaryKind)
-
-	claimants := []Claimant{{Name: name, Source: args.Rel, Kind: kind}}
-	if handwrittenBinary {
-		claimants = nil
+	plansRule := !isMain || !hasKind(args.File, BinaryKind)
+	var claimants []Claimant
+	if plansRule {
+		claimant := Claimant{Name: name, Source: args.Rel, Kind: kind}
+		if isMain {
+			claimant.Yield = func() { plansRule = false }
+		}
+		claimants = append(claimants, claimant)
 	}
 	if hasTest {
 		claimants = append(claimants, Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
@@ -190,7 +193,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	if hasBench {
 		claimants = append(claimants, Claimant{Name: benchName, Source: args.Rel, Kind: BenchmarkKind})
 	}
-	if checkErr := checkClaims(args.File, args.OtherGen, claimants); checkErr != nil {
+	if checkErr := checkClaims(args.File, args.OtherGen, common.YieldClaims(args, languageName, claimants)); checkErr != nil {
 		rep.Fail(common.InPackage(args.Rel), "go: %s: %v", args.Rel, checkErr)
 		return language.GenerateResult{}
 	}
@@ -204,7 +207,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapImportSet(imports))
 	}
-	if !handwrittenBinary {
+	if plansRule {
 		r := rule.NewRule(kind, name)
 		if !isMain {
 			if importpath, ok := goImportPath(args.Config, args.Rel, rep); ok {

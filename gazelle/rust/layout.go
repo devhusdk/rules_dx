@@ -94,7 +94,6 @@ func ShapeCrate(roots CrateRoots) (*CrateShape, error) {
 		} else {
 			shape.BinTarget = name
 		}
-		claim(shape.BinTarget, roots.BinRoot)
 	}
 	for _, root := range roots.TestRoots {
 		stem, normalizeErr := common.Normalize(strings.TrimSuffix(path.Base(root), ".rs"))

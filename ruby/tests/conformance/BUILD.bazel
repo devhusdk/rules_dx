@@ -109,6 +109,37 @@ ruby_test(
     main = "skipped_minitest_test.rb",
 )
 
+ruby_test(
+    name = "minitest_loaded_spec_test",
+    size = "small",
+    srcs = ["minitest_loaded_spec.rb"],
+    args = ["$(rootpath minitest_loaded_spec.rb)"],
+    main = "@gems//bin:rspec",
+    deps = ["@gems"],
+)
+
+ruby_test(
+    name = "rspec_loaded_test",
+    size = "small",
+    srcs = ["rspec_loaded_test.rb"],
+    main = "rspec_loaded_test.rb",
+    deps = ["@gems"],
+)
+
+ruby_test(
+    name = "minitest_spec_test",
+    size = "small",
+    srcs = ["minitest_spec_test.rb"],
+    main = "minitest_spec_test.rb",
+)
+
+ruby_test(
+    name = "own_methods_test",
+    size = "small",
+    srcs = ["own_methods_test.rb"],
+    main = "own_methods_test.rb",
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",

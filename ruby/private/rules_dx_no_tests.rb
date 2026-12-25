@@ -14,20 +14,29 @@ module RulesDxEmptyTest
   end
 
   def self.fail_when_empty
-    registered = [rspec_examples, minitest_methods].compact
-    return if registered.empty? || registered.any?(&:any?)
-
-    abort "#{ENV.fetch('TEST_TARGET')} contains no tests. Add one, or remove the target."
+    abort "#{ENV.fetch('TEST_TARGET')} contains no tests. Add one, or remove the target." if empty?
   end
 
-  def self.rspec_examples
-    return unless defined?(RSpec::Core::World)
+  def self.empty?
+    rspec = defined?(RSpec::Core::World)
+    minitest = defined?(Minitest::Test)
+    return false unless rspec || minitest
 
-    (RSpec.world.example_groups.flat_map(&:descendants) | RSpec.world.filtered_examples.keys).flat_map(&:examples)
+    !(rspec && rspec_example?) && !(minitest && minitest_method?)
+  rescue StandardError
+    false
   end
 
-  def self.minitest_methods
-    Minitest::Runnable.runnables.flat_map(&:runnable_methods) if defined?(Minitest::Runnable)
+  def self.rspec_example?
+    groups = RSpec.world.example_groups.flat_map(&:descendants) | RSpec.world.filtered_examples.keys
+    groups.any? { |group| group.examples.any? }
+  end
+
+  def self.minitest_method?
+    framework = [Minitest::Runnable, Minitest::Test].map(&:singleton_class)
+    Minitest::Runnable.runnables.any? do |suite|
+      !framework.include?(suite.method(:runnable_methods).owner) || suite.public_instance_methods.grep(/^test_/).any?
+    end
   end
 end
 

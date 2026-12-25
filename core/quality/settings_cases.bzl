@@ -101,7 +101,7 @@ def settings_cases():
             [tag for tag in tags if tag.tag == "settings"],
         )
         workspace = ([tag for tag in tags if tag.tag == "settings"] or [settings()])[0]
-        blamed = [i for i, tag in enumerate(tags) if found.tag == tag]
+        blamed = [i for i, tag in enumerate(tags) if tag in found.tags]
         rows.append({
             "disabled": found.disabled,
             "error": found.error,

@@ -1,6 +1,7 @@
 """The `scala` extension: the Scala config repo and the hub of the Scala toolchain implementations."""
 
 load("//core:hub.bzl", "render_select")
+load("//core:module_tags.bzl", "only_tag")
 
 visibility(["//scala", "//scala/tests"])
 
@@ -21,15 +22,13 @@ def scala_version_ok(version):
         return False
     return len([c for c in parts[2].elems() if c not in _SUFFIX_CHARS]) == 0
 
-def scala_versions(toolchains):
-    """Returns the default Scala version and every version, from the root module's `toolchain` tags."""
-    if not toolchains:
+def _scala_versions(tag):
+    """Returns the default Scala version and every version, from the root module's `toolchain` tag or None."""
+    if tag == None:
         return SCALA_VERSION, SCALA_VERSIONS
-    if len(toolchains) > 1:
-        fail("scala.toolchain may appear once in the root module, found {}".format(len(toolchains)))
-    version = toolchains[0].scala_version
+    version = tag.scala_version
     versions = [version]
-    for extra in toolchains[0].scala_versions:
+    for extra in tag.scala_versions:
         if extra not in versions:
             versions.append(extra)
     for v in versions:
@@ -116,8 +115,7 @@ _hub_repository = repository_rule(
 )
 
 def _scala_impl(mctx):
-    toolchains = [tag for mod in mctx.modules if mod.is_root for tag in mod.tags.toolchain]
-    version, versions = scala_versions(toolchains)
+    version, versions = _scala_versions(only_tag(mctx.modules, "scala", "toolchain"))
     _config_repository(
         name = "rules_scala_config",
         scala_version = version,

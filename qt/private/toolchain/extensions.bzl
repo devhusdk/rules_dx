@@ -1,6 +1,7 @@
 """The qt module extension."""
 
 load("//cli/prebuilt:launcher.bzl", "native_launcher_repos")
+load("//core:module_tags.bzl", "only_tag", "unique_tags")
 load("//core:seven_zip.bzl", "seven_zip_extractors")
 load("//core/pins:dx_seven_zip.bzl", "DATA")
 load(":archives.bzl", "cell_repository_name", "is_base_module", "qt_cell_repo")
@@ -22,42 +23,26 @@ string_setting(
 )
 """
 
-def _msvc_runtime(module_ctx):
-    """Returns the one MSVC runtime the msvc_runtime tags of every module name, or None."""
-    found = None
-    for module in module_ctx.modules:
-        for tag in module.tags.msvc_runtime:
-            pair = struct(notice = tag.notice, runtime = tag.runtime)
-            if found != None and found != pair:
-                fail("qt: msvc_runtime tags name both " + str(found.runtime) + " and " + str(pair.runtime))
-            found = pair
-    return found
-
 def _qt_impl(module_ctx):
+    modules = module_ctx.modules
     request = default_request()
+    mirrors = only_tag(modules, "qt", "toolchain")
+    if mirrors:
+        request = struct(
+            mirror = mirrors.mirror or request.mirror,
+            runtime_mirror = mirrors.runtime_mirror or request.runtime_mirror,
+        )
+    msvc = only_tag(modules, "qt", "msvc_runtime", owner = "rules_dx")
     tags = []
-    msvc = _msvc_runtime(module_ctx)
-    for module in module_ctx.modules:
-        for tag in module.tags.cell:
-            if not module.is_root:
-                fail("qt: cell '" + tag.name + "' comes from module '" + module.name + "'; only the root module may declare cells")
-            if not tag.spec.name.endswith(".json"):
-                fail("qt: cell '" + tag.name + "' spec '" + str(tag.spec) + "' is not a .json file")
-            tags.append(struct(
-                constraints = [str(label) for label in tag.constraints],
-                layout = tag.layout,
-                name = tag.name,
-                spec = module_ctx.read(module_ctx.path(tag.spec)),
-            ))
-        if len(module.tags.toolchain) > 0 and not module.is_root:
-            fail("qt: toolchain comes from module '" + module.name + "'; only the root module may call qt.toolchain")
-        if len(module.tags.toolchain) > 1:
-            fail("qt: call qt.toolchain() at most once")
-        for tag in module.tags.toolchain:
-            request = struct(
-                mirror = tag.mirror or request.mirror,
-                runtime_mirror = tag.runtime_mirror or request.runtime_mirror,
-            )
+    for tag in unique_tags(modules, "qt", "cell", lambda tag: tag.name):
+        if not tag.spec.name.endswith(".json"):
+            fail("qt: cell '" + tag.name + "' spec '" + str(tag.spec) + "' is not a .json file")
+        tags.append(struct(
+            constraints = [str(label) for label in tag.constraints],
+            layout = tag.layout,
+            name = tag.name,
+            spec = module_ctx.read(module_ctx.path(tag.spec)),
+        ))
     failures = request_errors(request)
     if len(failures) > 0:
         fail("; ".join(failures))
@@ -102,7 +87,7 @@ def _qt_impl(module_ctx):
         name = "qt_host",
         files = {"BUILD.bazel": _HOST_BUILD.format(platform_bzl = str(Label("//qt/private:platform.bzl")))},
     )
-    native_launcher_repos(name = "qt_launcher", modules = module_ctx.modules)
+    native_launcher_repos(name = "qt_launcher", modules = modules)
     return module_ctx.extension_metadata(reproducible = True)
 
 qt = module_extension(

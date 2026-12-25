@@ -68,7 +68,7 @@ const EXAMPLES: &[(Command, &[&str])] = &[
     ),
     (Command::Check, &["check", "check --apply"]),
     (Command::Clean, &["clean", "clean --bazel"]),
-    (Command::Lock, &["lock", "lock --check --output json"]),
+    (Command::Lock, &["lock", "lock --apply"]),
     (Command::Update, &["update --outdated", "update --apply"]),
     (Command::Sync, &["sync", "sync //proto:api"]),
     (

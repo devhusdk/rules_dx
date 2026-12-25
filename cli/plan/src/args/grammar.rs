@@ -178,7 +178,6 @@ pub(crate) struct Flags {
     pub bundle: Option<String>,
     pub capabilities: bool,
     pub cases: bool,
-    pub check: bool,
     pub ci: Option<Ci>,
     pub clean_bazel: bool,
     pub color: Option<String>,
@@ -707,13 +706,6 @@ flag_group! {
 }
 
 flag_group! {
-    CheckFlag, {
-        #[arg(long, overrides_with = "check", help = "Only check: exit 1 if the lock is stale; never write")]
-        check: bool,
-    }
-}
-
-flag_group! {
     ExpungeFlag, {
         #[arg(long, overrides_with = "expunge", help = "Also run `bazel clean --expunge`")]
         expunge: bool,
@@ -1164,7 +1156,7 @@ command_args! {
         own: BuildModeArgs,
         here: HereFlag,
     };
-    Lock => 26, NoScopeTail, { output: OutputFlag, check: CheckFlag, };
+    Lock => 26, NoScopeTail, { output: OutputFlag, apply: ApplyFlag, };
     Explain => 27, ErrorCodeTail, {};
 }
 

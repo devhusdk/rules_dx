@@ -379,11 +379,18 @@ fn a_registry_of_one_machine_stops_dx_before_bazel_runs() {
     let config = "common:m --registry=file:///mirror\n";
     let with_config: &[&str] = &["generate", "--apply", "--", "--config=m"];
     for (name, home_rc, workspace_rc, user_rc, words, in_home) in [
-        ("lock", MIRROR, "", "", &["lock"][..], true),
+        ("lock", MIRROR, "", "", &["lock", "--apply"][..], true),
         ("generate", MIRROR, "", "", GENERATE, true),
         ("config", config, "", "", with_config, true),
         ("user", "", USER_IMPORT, MIRROR, GENERATE, false),
-        ("user-lock", "", USER_IMPORT, MIRROR, &["lock"][..], false),
+        (
+            "user-lock",
+            "",
+            USER_IMPORT,
+            MIRROR,
+            &["lock", "--apply"][..],
+            false,
+        ),
     ] {
         let (_guard, root, home) = setup(&format!("adopt-registry-{name}"));
         locked_module(&root);
@@ -419,7 +426,7 @@ fn a_registry_in_an_imported_file_stops_dx_only_when_git_ignores_the_file() {
         let path = dx_test_git::path_with_git([bin]);
         let path_text = path.to_str().expect("utf-8 PATH");
         let env = [("BAZEL_TEST", ""), ("PATH", path_text)];
-        let out = dx_with_env(&root, &home, &["lock"], &env);
+        let out = dx_with_env(&root, &home, &["lock", "--apply"], &env);
         let line = format!("{}:1", root.join("local.bazelrc").display());
         let stops = !ignored.is_empty();
         assert_eq!(out.code, i32::from(stops), "{name}: {}", out.stderr);
@@ -447,7 +454,7 @@ fn init_works_in_a_folder_that_an_outer_repository_ignores() {
 
 #[test]
 fn a_registry_of_the_workspace_keeps_the_lock_refreshing() {
-    for (name, words) in [("lock", &["lock"][..]), ("generate", GENERATE)] {
+    for (name, words) in [("lock", &["lock", "--apply"][..]), ("generate", GENERATE)] {
         let (_guard, root, home) = setup(&format!("adopt-private-{name}"));
         locked_module(&root);
         write(&root.join(".bazelrc"), PRIVATE);

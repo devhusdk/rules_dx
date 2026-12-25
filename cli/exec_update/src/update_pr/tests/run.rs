@@ -429,10 +429,10 @@ fn a_module_bump_refreshes_its_lock_and_the_generated_files_before_the_check() {
     let widen = "update bazel:rules_x 1.1.0 --apply";
     assert_eq!(apply(), [widen, "check"]);
     fs::write(dir.path().join(ROOT_LOCK), "{}\n").expect("lock");
-    assert_eq!(apply(), [widen, "lock", "check"]);
+    assert_eq!(apply(), [widen, "lock --apply", "check"]);
     dx_test_scratch::write_file(dir.path(), pins::DATA_FILE, "");
     let generated = format!("run {}", pins::GENERATED_TARGET);
-    assert_eq!(apply(), [widen, "lock", &generated, "check"]);
+    assert_eq!(apply(), [widen, "lock --apply", &generated, "check"]);
 }
 
 #[test]

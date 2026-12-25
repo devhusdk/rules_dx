@@ -315,7 +315,6 @@ pub struct Invocation {
     pub bundle: Option<String>,
     pub capabilities: bool,
     pub cases: bool,
-    pub check: bool,
     pub ci: Option<Ci>,
     pub clean_bazel: bool,
     pub color: ColorMode,
@@ -532,10 +531,7 @@ impl Invocation {
     #[must_use]
     #[inline]
     pub fn operation(&self) -> OperationMode {
-        if self.apply
-            || self.command == Command::Sync
-            || self.command == Command::Lock && !self.check
-        {
+        if self.apply || self.command == Command::Sync {
             OperationMode::Apply
         } else {
             OperationMode::Check
@@ -865,7 +861,6 @@ mod tests {
             outdated: false,
             prune: false,
             clean_bazel: false,
-            check: false,
             expunge: false,
             add_missing: false,
             pr: false,

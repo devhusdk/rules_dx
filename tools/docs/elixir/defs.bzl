@@ -15,11 +15,11 @@ def elixir_shard_action(ctx, app, package, stem, runner, extract_tool):
     return beam_shard_action(ctx, "elixir", srcs, beam_dirs(app), package, stem, runner, extract_tool)
 
 def _impl(ctx):
-    app = ctx.attr.app
-    package = ctx.attr.package or app[ErlangAppInfo].app_name
-    action = elixir_shard_action(ctx, app, package, ctx.label.name, ctx.attr._runner[DefaultInfo].files_to_run, ctx.executable._extract)
+    lib = ctx.attr.lib
+    package = ctx.attr.package or lib[ErlangAppInfo].app_name
+    action = elixir_shard_action(ctx, lib, package, ctx.label.name, ctx.attr._runner[DefaultInfo].files_to_run, ctx.executable._extract)
     if not action:
-        fail("elixir_doc_shard " + str(ctx.label) + ": app lists no .ex srcs")
+        fail("elixir_doc_shard " + str(ctx.label) + ": lib lists no .ex srcs")
     return [
         DefaultInfo(files = depset([action.shard])),
         OutputGroupInfo(srcs_manifest = depset([action.manifest]), dump_json = depset([action.json])),
@@ -30,7 +30,7 @@ elixir_doc_shard = rule(
     doc = "Converts one Elixir app's public API into a DocIr shard with Code.fetch_docs on the pinned Elixir.",
     implementation = _impl,
     attrs = {
-        "app": attr.label(mandatory = True, providers = [ErlangAppInfo], doc = "The documented elixir_app; its .ex srcs are documented."),
+        "lib": attr.label(mandatory = True, providers = [ErlangAppInfo], doc = "The documented elixir_app; its .ex srcs are documented."),
         "package": attr.string(doc = "Package segment of the symbol ids; defaults to the app name."),
         "_runner": attr.label(cfg = "exec", default = ELIXIR_DUMP_TOOL, executable = True),
         "_extract": attr.label(cfg = "exec", default = Label("@dx_prebuilt//dx:beam_extract"), executable = True),

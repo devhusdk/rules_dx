@@ -50,26 +50,26 @@ fsharp_library(
 
 fsharp_doc_shard(
     name = "ledger_docs",
-    library = ":ledger",
+    lib = ":ledger",
     package = "Dx.Fixture.FsLedger",
 )
 
 fsharp_doc_shard(
     name = "ledger_extra_docs",
-    library = ":ledger_extra",
+    lib = ":ledger_extra",
     package = "Dx.Fixture.FsLedger",
 )
 
 fsharp_doc_shard(
     name = "xmldoc_off_docs",
-    library = ":xmldoc_off",
+    lib = ":xmldoc_off",
     package = "Dx.Fixture.FsLedger",
     tags = ["manual"],
 )
 
 fsharp_runfiles_only_doc_shard(
     name = "ledger_runfiles_only_docs",
-    library = ":ledger",
+    lib = ":ledger",
     package = "Dx.Fixture.FsLedger",
     tags = ["manual"],
     target_compatible_with = LINUX_X86_64,

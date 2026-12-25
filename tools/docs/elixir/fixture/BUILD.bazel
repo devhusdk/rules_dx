@@ -17,7 +17,7 @@ elixir_app(
 
 elixir_doc_shard(
     name = "geometry_docs",
-    app = ":geometry",
+    lib = ":geometry",
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 

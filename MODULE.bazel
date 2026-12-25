@@ -757,6 +757,13 @@ scala = use_extension("//scala:extensions.bzl", "scala")
 scala.toolchain(scala_versions = [
     "3.3.9",
     "2.12.21",
+    "3.4.3",
+    "3.5.2",
+    "3.6.4",
+    "3.7.4",
+    "3.8.4",
+    "3.9.0",
+    "3.10.0",
 ])
 use_repo(scala, "dx_scala_toolchains", "rules_scala_config")
 
@@ -1985,11 +1992,43 @@ dx_pins.archive(
     starlark = "cuda/BUILD.bazel",
 )
 dx_pins.archive(
+    name = "dx_wartremover_2_12_21",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
     name = "dx_wartremover_2_13_18",
     pins = "//scala:pins.json",
 )
 dx_pins.archive(
+    name = "dx_wartremover_3_10_0",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
     name = "dx_wartremover_3_3_9",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
+    name = "dx_wartremover_3_4_3",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
+    name = "dx_wartremover_3_5_2",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
+    name = "dx_wartremover_3_6_4",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
+    name = "dx_wartremover_3_7_4",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
+    name = "dx_wartremover_3_8_4",
+    pins = "//scala:pins.json",
+)
+dx_pins.archive(
+    name = "dx_wartremover_3_9_0",
     pins = "//scala:pins.json",
 )
 dx_pins.archive(
@@ -2422,8 +2461,16 @@ use_repo(
     "dx_swift_format__macos_arm64",
     "dx_thrift_commons_lang3",
     "dx_thrift_slf4j",
+    "dx_wartremover_2_12_21",
     "dx_wartremover_2_13_18",
+    "dx_wartremover_3_10_0",
     "dx_wartremover_3_3_9",
+    "dx_wartremover_3_4_3",
+    "dx_wartremover_3_5_2",
+    "dx_wartremover_3_6_4",
+    "dx_wartremover_3_7_4",
+    "dx_wartremover_3_8_4",
+    "dx_wartremover_3_9_0",
     "dx_windows_support",
     "gh_linux_arm64",
     "gh_linux_x86_64",

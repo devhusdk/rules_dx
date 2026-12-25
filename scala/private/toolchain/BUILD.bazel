@@ -1,7 +1,7 @@
 load("@rules_scala//scala:scala_toolchain.bzl", "scala_toolchain")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":scalacopts.bzl", "SCALACOPTS", "semanticdb_impl")
+load(":releases.bzl", "SCALA_RELEASES", "semanticdb_impl")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -9,34 +9,34 @@ exports_files(["config_extension.bzl"])
 
 [
     scala_toolchain(
-        name = semanticdb_impl(line),
+        name = semanticdb_impl(version),
         dependency_mode = "transitive",
         dependency_tracking_method = "ast",
         enable_semanticdb = True,
         enable_stats_file = False,
-        scalacopts = scalacopts,
+        scalacopts = release.scalacopts,
         semanticdb_bundle_in_jar = True,
         strict_deps_mode = "warn",
         unused_dependency_checker_mode = "warn",
         use_argument_file_in_runner = True,
         visibility = ["@dx_scala_toolchains//:__pkg__"],
     )
-    for line, scalacopts in SCALACOPTS.items()
-    if line.startswith("2.")
+    for version, release in SCALA_RELEASES.items()
+    if version.startswith("2.")
 ]
 
 [
     scala_toolchain(
-        name = semanticdb_impl(line),
+        name = semanticdb_impl(version),
         enable_semanticdb = True,
         enable_stats_file = False,
-        scalacopts = scalacopts,
+        scalacopts = release.scalacopts,
         semanticdb_bundle_in_jar = True,
         use_argument_file_in_runner = True,
         visibility = ["@dx_scala_toolchains//:__pkg__"],
     )
-    for line, scalacopts in SCALACOPTS.items()
-    if line.startswith("3.")
+    for version, release in SCALA_RELEASES.items()
+    if version.startswith("3.")
 ]
 
 real_source_target(
@@ -45,7 +45,7 @@ real_source_target(
         "BUILD.bazel",
         "config_extension.bzl",
         "deps_extension.bzl",
-        "scalacopts.bzl",
+        "releases.bzl",
     ],
     tags = ["corpus"],
 )

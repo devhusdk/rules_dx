@@ -2,7 +2,7 @@
 
 load("//core:hub.bzl", "render_select")
 load("//core:module_tags.bzl", "only_tag")
-load(":scalacopts.bzl", "SCALACOPTS", "scala_line", "semanticdb_impl")
+load(":releases.bzl", "SCALA_RELEASES", "semanticdb_impl", "version_suffix")
 
 visibility(["//scala", "//scala/tests"])
 
@@ -11,25 +11,16 @@ SCALA_VERSIONS = [SCALA_VERSION, "3.3.9"]
 
 HUB_NAME = "dx_scala_toolchains"
 
-def _suffix(version):
-    return "_" + version.replace(".", "_")
-
-_SUFFIX_CHARS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-"
-
-def scala_version_ok(version):
-    """Returns whether version is <major>.<minor>.<patch>, safe to write into generated Starlark."""
-    parts = version.split(".")
-    if len(parts) != 3 or not parts[0].isdigit() or not parts[1].isdigit() or not parts[2][:1].isdigit():
-        return False
-    return len([c for c in parts[2].elems() if c not in _SUFFIX_CHARS]) == 0
+_JDK_TOO_NEW = ["3.1", "3.2"]
 
 def scala_version_error(version):
     """Returns why rules_dx cannot build with a Scala version, or None."""
-    if not scala_version_ok(version):
-        return "Scala version {} is not <major>.<minor>.<patch>".format(repr(version))
-    if scala_line(version) not in SCALACOPTS:
-        return "Scala version {} is not supported; the supported versions are {}".format(version, ", ".join([line + ".x" for line in SCALACOPTS]))
-    return None
+    if version in SCALA_RELEASES:
+        return None
+    reason = ""
+    if ".".join(version.split(".")[:2]) in _JDK_TOO_NEW:
+        reason = ", because its compiler cannot read the class files of the JDK rules_dx uses"
+    return "Scala version {} is not supported{}; the supported versions are {}".format(repr(version), reason, ", ".join(SCALA_RELEASES))
 
 def _scala_versions(tag):
     """Returns the default Scala version and every version, from the root module's `toolchain` tag or None."""
@@ -83,7 +74,7 @@ def _config_impl(rctx):
         "ENABLE_COMPILER_DEPENDENCY_TRACKING=False",
     ]))
     build = _CONFIG_BUILD.format(version = version, versions = versions)
-    build += "".join([_CONFIG_SETTING.format(suffix = _suffix(v), version = v) for v in versions])
+    build += "".join([_CONFIG_SETTING.format(suffix = version_suffix(v), version = v) for v in versions])
     build += _CONFIG_SRCS
     rctx.file("BUILD", build)
     return rctx.repo_metadata(reproducible = True)
@@ -97,14 +88,15 @@ _config_repository = repository_rule(
 )
 
 def hub_build(versions):
-    """Returns the hub BUILD whose toolchain implementations select the Scala version."""
-    impls = {"semanticdb": {}, "upstream": {}, "testing": {}}
+    """Returns the hub BUILD whose toolchain implementations and wartremover plugin select the Scala version."""
+    impls = {"semanticdb": {}, "upstream": {}, "testing": {}, "wartremover": {}}
     for v in versions:
-        suffix = _suffix(v)
+        suffix = version_suffix(v)
         version_setting = str(Label("@rules_scala_config//:scala_version" + suffix))
-        impls["semanticdb"][version_setting] = str(Label("//scala/private/toolchain:" + semanticdb_impl(scala_line(v))))
+        impls["semanticdb"][version_setting] = str(Label("//scala/private/toolchain:" + semanticdb_impl(v)))
         impls["upstream"][version_setting] = str(Label("@rules_scala_toolchains//scala:toolchain" + suffix + "_impl"))
         impls["testing"][version_setting] = str(Label("@rules_scala_toolchains//testing:testing_toolchain" + suffix + "_impl"))
+        impls["wartremover"][version_setting] = str(Label("@dx_wartremover" + suffix + "//jar"))
 
     out = ['package(default_visibility = ["//visibility:public"])\n']
     for name, by_version in impls.items():
@@ -117,7 +109,7 @@ def _hub_impl(rctx):
 
 _hub_repository = repository_rule(
     implementation = _hub_impl,
-    doc = "Writes the hub of the Scala toolchain implementations for the given Scala versions.",
+    doc = "Writes the hub of the Scala toolchain implementations and wartremover plugins for the given Scala versions.",
     attrs = {
         "scala_versions": attr.string_list(mandatory = True, doc = "Every Scala version that gets toolchains."),
     },

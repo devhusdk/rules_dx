@@ -430,6 +430,7 @@ check_logs(
     data = [
         ":scala_error_srcjar",
         "//core/quality/configs/wartremover:config.txt",
+        "//core/quality/configs/wartremover:plugin_3_6.txt",
         "//core/quality/configs/wartremover:scala2.txt",
         "@dx_wartremover_2_13_18//jar",
     ],
@@ -504,6 +505,7 @@ check_logs(
     data = [
         ":scala_error_srcjar",
         "//core/quality/configs/wartremover:config.txt",
+        "//core/quality/configs/wartremover:plugin_3_6.txt",
         "//core/quality/configs/wartremover:scala3.txt",
         "@dx_wartremover_3_3_9//jar",
     ],
@@ -572,11 +574,13 @@ rust_test(
         "@dx_pmd//:net_sourceforge_pmd_pmd_java",
         "@dx_wartremover_2_13_18//jar",
         "@dx_wartremover_3_3_9//jar",
+        "@dx_wartremover_3_6_4//jar",
         "@jvm_detekt//file",
     ],
     env = {
         "DETEKT_JAR": "$(rootpath @jvm_detekt//file)",
         "WARTREMOVER_2_13_JAR": "$(rootpath @dx_wartremover_2_13_18//jar)",
+        "WARTREMOVER_3_6_JAR": "$(rootpath @dx_wartremover_3_6_4//jar)",
         "WARTREMOVER_3_JAR": "$(rootpath @dx_wartremover_3_3_9//jar)",
         "PMD_JAR": "$(rootpath @dx_pmd//:net_sourceforge_pmd_pmd_java)",
     },

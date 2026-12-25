@@ -3,6 +3,7 @@
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core/testing:defs.bzl", "target_test")
 load("//scala/private/toolchain:config_extension.bzl", "SCALA_VERSIONS")
+load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES", "version_suffix")
 
 visibility("private")
 
@@ -127,12 +128,22 @@ def scala_testing_toolchain_tests(name, size = "small"):
         target_under_test = ":" + name + "_subject",
     )
 
-_THIRD_VERSION = "2.12.21"
+_SCALA_VERSION = str(Label("@rules_scala_config//:scala_version"))
+
+def _scala_version_transition_impl(_settings, attr):
+    return {_SCALA_VERSION: attr.scala_version}
+
+_scala_version_transition = transition(
+    implementation = _scala_version_transition_impl,
+    inputs = [],
+    outputs = [_SCALA_VERSION],
+)
 
 _ScalaVersionInfo = provider(
-    doc = "The resolved Scala toolchain's version, whether it is the dx semanticdb one, and whether a testing toolchain resolved.",
+    doc = "The requested and the resolved Scala version, whether the Scala toolchain is the dx semanticdb one, and whether a testing toolchain resolved.",
     fields = {
         "dx": "True when the Scala toolchain is rules_dx's semanticdb toolchain.",
+        "requested": "The Scala version the target asks for.",
         "testing": "True when a testing toolchain resolved.",
         "version": "The Scala toolchain's `scala_version`.",
     },
@@ -141,36 +152,45 @@ _ScalaVersionInfo = provider(
 def _scala_version_impl(ctx):
     toolchain = ctx.toolchains[_SCALA_TOOLCHAIN_TYPE]
     return [_ScalaVersionInfo(
-        dx = "-P:semanticdb:text:on" in toolchain.scalacopts,
+        dx = toolchain.enable_semanticdb,
+        requested = ctx.attr.scala_version,
         testing = ctx.toolchains[_TESTING_TOOLCHAIN_TYPE] != None,
         version = toolchain.scala_version,
     )]
 
 _scala_version = rule(
     implementation = _scala_version_impl,
-    doc = "Returns the resolved Scala toolchain's version, whether it is the dx semanticdb one, and whether a testing toolchain resolved.",
+    cfg = _scala_version_transition,
+    doc = "Returns which Scala toolchains resolve for a Scala version.",
+    attrs = {"scala_version": attr.string(mandatory = True, doc = "The Scala version to resolve toolchains for.")},
     toolchains = [_SCALA_TOOLCHAIN_TYPE, _TESTING_TOOLCHAIN_TYPE],
 )
 
-def _third_version_impl(env, target):
+def _version_resolves_impl(env, target):
     info = target[_ScalaVersionInfo]
-    asserts.equals(env, _THIRD_VERSION, info.version)
+    asserts.equals(env, info.requested, info.version)
     asserts.true(env, info.dx, "the dx semanticdb toolchain did not resolve")
     asserts.true(env, info.testing, "no Scala testing toolchain resolved")
 
-_third_version_test = target_test(
-    _third_version_impl,
-    config_settings = {
-        str(Label("//config:toolchains")): True,
-        str(Label("@rules_scala_config//:scala_version")): _THIRD_VERSION,
-    },
+_version_resolves_test = target_test(
+    _version_resolves_impl,
+    config_settings = {str(Label("//config:toolchains")): True},
 )
 
-def scala_third_version_tests(name, size):
-    """Asserts the toolchains resolve for a root-module Scala version."""
-    _scala_version(name = name + "_subject")
-    _third_version_test(
+def scala_version_resolves_tests(name, size):
+    """Asserts the toolchains of every supported Scala version resolve."""
+    for version in SCALA_RELEASES:
+        subject = name + version_suffix(version) + "_subject"
+        _scala_version(
+            name = subject,
+            scala_version = version,
+        )
+        _version_resolves_test(
+            name = name + version_suffix(version),
+            size = size,
+            target_under_test = ":" + subject,
+        )
+    native.test_suite(
         name = name,
-        size = size,
-        target_under_test = ":" + name + "_subject",
+        tests = [name + version_suffix(version) for version in SCALA_RELEASES],
     )

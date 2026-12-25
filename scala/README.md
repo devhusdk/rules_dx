@@ -58,7 +58,7 @@ at the workspace root. See the
 
 | `scalac` | `scalafix` | `wartremover` |
 | --- | --- | --- |
-| Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Ysafe-init` and `-Wall`. Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`) and `Recursion` (bans every non-tail recursion) |
+| Scala 2: `-deprecation`, `-feature`, `-Wdead-code`, `-Wextra-implicit`, `-Wnumeric-widen`, `-Woctal-literal`, `-Wperformance`, `-Wunnamed-boolean-literal-strict`, `-Wtostring-interpolated`, `-Wmultiarg-infix` and `-Xlint:_`. Scala 2.12 has its own names for these and lacks some. Scala 3: `-deprecation`, `-feature`, `-explain`, `-Wsafe-init` (`-Ysafe-init` before 3.5) and `-Wall` (3.4: `-Wenum-comment-discard`, `-Wimplausible-patterns`, `-Wshadow:all` and `-Wunused:all`). Warnings are fatal | `RemoveUnused`, `LeakingImplicitClassVal`, `NoValInForComprehension`, `NoAutoTupling`, `ProcedureSyntax`, `RedundantSyntax`, `ExplicitResultTypes`, `OrganizeImports` and every `DisableSyntax` option | Every wart of the pinned plugin for your Scala version except `Unsafe` (its members are listed one by one), `Equals` (bans every `==`) and `Recursion` (bans every non-tail recursion) |
 
 ## Bench and fuzz
 
@@ -120,9 +120,12 @@ use_repo(scala, "rules_scala_config")
 ```
 
 `scala_version` is the default. `scala_versions` lists the others. rules_dx
-sets up a compiler and a test toolchain for each one. It supports Scala 2.12,
-2.13 and 3.3 to 3.10. Only your root module's `toolchain` tag counts, and it may
-appear once.
+sets up a compiler and a test toolchain for each one. Only your root module's
+`toolchain` tag counts, and it may appear once.
+
+These versions work: 2.12.21, 2.13.18, 3.3.9, 3.4.3, 3.5.2, 3.6.4, 3.7.4, 3.8.4,
+3.9.0 and 3.10.0. Any other version is an error. Scala 3.1 and 3.2 cannot read
+the class files of the JDK rules_dx uses.
 
 To build one target with another version, set its `scala_version`:
 

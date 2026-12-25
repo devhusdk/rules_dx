@@ -147,6 +147,14 @@ fn parse_pins(text: &str) -> Result<PinFile, String> {
         .ok_or_else(|| bad("tools is not an object"))?
         .iter()
         .map(|(tool, entry)| {
+            if let Some(field) = entry
+                .as_object()
+                .into_iter()
+                .flat_map(Map::keys)
+                .find(|field| !["inputs_sha256", "release", "sha256"].contains(&field.as_str()))
+            {
+                return Err(bad(&format!("{tool} has an unknown field {field}")));
+            }
             let release = entry.get("release").and_then(Value::as_str);
             let sha256 = entry.get("sha256").and_then(Value::as_object);
             let key = entry.get("inputs_sha256").map(Value::as_str);

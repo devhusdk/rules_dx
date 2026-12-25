@@ -27,6 +27,7 @@
 		}
 	},
 	"pins": ["pins.json"],
+	"rule_files": ["@aspect_rules_ts//ts/private:ts_project.bzl"],
 	"quality": {
 		"bzl": "javascript/private/quality:js.bzl",
 		"classes": ["tsx", "typescript"],

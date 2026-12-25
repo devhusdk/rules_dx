@@ -40,6 +40,11 @@ type conformanceRow struct {
 const webScript = "export const x = 1;\n"
 
 var conformanceRows = map[string]conformanceRow{
+	"ansible": {
+		files: map[string]string{"site.yml": "- hosts: all\n  tasks: []\n"},
+		kind:  "ansible_library", target: "ansible", defs: "ansible:defs.bzl",
+		oldSrcs: []string{"old.yml"},
+	},
 	"astro": {
 		files: map[string]string{"demo.astro": "---\nconst title = \"hello\";\n---\n\n<script>\n" + webScript + "</script>\n\n<div class=\"hello\">hello</div>\n"},
 		kind:  "astro_library", target: "demo", defs: "astro:defs.bzl",

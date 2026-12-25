@@ -26,7 +26,7 @@ launcher(
 
     const MODULE: &str = r#"module(name = "consumer")
 
-bazel_dep(name = "rules_dx", dev_dependency = True)
+bazel_dep(name = "rules_dx", dev_dependency = True, repo_name = "dx")
 local_path_override(
     module_name = "rules_dx",
     path = "rules_dx",
@@ -91,6 +91,7 @@ local_path_override(
             .env("DX_CHECK_LINES", "check|check||true")
             .env("DX_LINK_CHECK_ONLINE", "false")
             .env("GITHUB_STEP_SUMMARY", &summary)
+            .env("RULES_DX_REPO", "dx")
             .env("RUNNER_TEMP", temp);
         let run = case.capture(command, "checks step");
         let output = run.combined();

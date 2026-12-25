@@ -741,7 +741,7 @@ fn unresolved_gitleaks(detail: &str) -> Reported {
         ErrorCode::AuditFailed,
         &format!(
             "audit security: secrets auditor unavailable: could not resolve {TOOL_LABEL} through Bazel ({detail}); ambient PATH lookup is rejected; set {TOOL_ENV_VAR} with: {}",
-            secrets::resolve_command()
+            secrets::resolve_command(TOOL_LABEL)
         ),
         &[],
     )
@@ -765,7 +765,7 @@ fn audit_live_rejects_a_relative_gitleaks_var_before_any_query() {
             ErrorCode::AuditFailed,
             &format!(
                 "audit security: secrets auditor unavailable: {TOOL_ENV_VAR} must be an absolute path to the pinned {TOOL_LABEL} artifact; ambient PATH lookup is rejected; set it with: {}",
-                secrets::resolve_command()
+                secrets::resolve_command(TOOL_LABEL)
             ),
             &[]
         )
@@ -814,6 +814,26 @@ pub(super) fn audit_live_resolves_gitleaks_through_bazel_when_the_var_is_unset()
     let launches = runner.0.calls.borrow();
     assert_eq!(launches.len(), 1, "{launches:?}");
     assert_eq!(launches[0][0], tool.to_string_lossy());
+}
+
+#[test]
+fn audit_live_asks_for_gitleaks_under_the_name_the_workspace_gives_rules_dx() {
+    let runner = UnpinnedRunner(AuditRunner::clean(), dx_process::PinnedVar::Unset);
+    let (_, calls, _) = run_unpinned("audit-renamed-tool", &runner, &|harness| {
+        let path = harness.workspace.join("MODULE.bazel");
+        let module = fs::read_to_string(&path)
+            .expect("module")
+            .replace("@rules_dx//", "@dx//");
+        harness.write_source(
+            "MODULE.bazel",
+            &format!(
+                "{module}bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n"
+            ),
+        );
+        script_cquery(harness, 1, "", "ERROR: stop here\n");
+    });
+    let want = TOOL_LABEL.replace("@rules_dx//", "@dx//");
+    assert!(calls[0].contains(&want), "{want}: {calls:?}");
 }
 
 #[test]

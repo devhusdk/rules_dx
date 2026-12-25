@@ -16,9 +16,9 @@ use dx_cli::shim_flags;
 use dx_cli::state_loss_output::StateLossOutput;
 use dx_cli::{ActionTally, Env, execute, print_actions};
 use dx_docs_dart_extract::doc;
+use dx_error::EXIT_INFRA;
 use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
-use dx_error::{EXIT_INFRA, Location};
 use dx_exec_core::common::{Failure, flush_out, report_failure};
 use dx_exec_notices::{first_run, remote_cache};
 use dx_exec_update::COMMIT_JSON_ENV;
@@ -583,7 +583,7 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
                 &format!("cannot resolve workspace: {error}"),
                 pre_exec_code(),
             )
-            .with_location(Some(Location::within(&workspace, error.path()))),
+            .with_location(error.location().cloned()),
         ));
     }
     invocation.build_for_platform();

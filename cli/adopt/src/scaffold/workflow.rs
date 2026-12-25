@@ -1,6 +1,7 @@
 use super::with_header;
 use crate::Ownership;
 use dx_generate::GITLAB_CI;
+use dx_module_bazel::RULES_DX;
 use dx_process_core::capture::{self, outside_repository};
 use std::path::Path;
 use std::sync::OnceLock;
@@ -116,32 +117,43 @@ fn is_plain_branch(name: &str) -> bool {
 #[must_use]
 #[inline]
 pub fn render_consumer_caller() -> String {
-    render_consumer_caller_for(DEFAULT_BRANCH_FALLBACK)
+    render_consumer_caller_for(RULES_DX, DEFAULT_BRANCH_FALLBACK)
+}
+
+fn repo_input(repo: &str, before: &str) -> String {
+    if repo == RULES_DX {
+        String::new()
+    } else {
+        format!("{before}rules_dx_repo: \"{repo}\"\n")
+    }
 }
 
 #[must_use]
 #[inline]
-pub(crate) fn render_consumer_caller_for(branch: &str) -> String {
+pub(crate) fn render_consumer_caller_for(repo: &str, branch: &str) -> String {
+    let repo_line = repo_input(repo, "      ");
     let body = format!(
-        "name: ci\non:\n  pull_request: {{}}\n  merge_group:\n    types: [checks_requested]\n  push:\n    branches: [{branch}]\n  workflow_dispatch: {{}}\njobs:\n  dx:\n    uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/{CONSUMER_WORKFLOW_PATH}@{CONSUMER_WORKFLOW_PIN}\n    with:\n      remote_cache: ${{{{ vars.DX_REMOTE_CACHE }}}}\n      deploy_dry_run: true\n    secrets:\n      BUILDBUDDY_API_KEY: ${{{{ secrets.BUILDBUDDY_API_KEY }}}}\n      REMOTE_CACHE_HEADER: ${{{{ secrets.REMOTE_CACHE_HEADER }}}}\n    permissions:\n      actions: read\n      contents: write\n      pull-requests: write\n",
+        "name: ci\non:\n  pull_request: {{}}\n  merge_group:\n    types: [checks_requested]\n  push:\n    branches: [{branch}]\n  workflow_dispatch: {{}}\njobs:\n  dx:\n    uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/{CONSUMER_WORKFLOW_PATH}@{CONSUMER_WORKFLOW_PIN}\n    with:\n      remote_cache: ${{{{ vars.DX_REMOTE_CACHE }}}}\n      deploy_dry_run: true\n{repo_line}    secrets:\n      BUILDBUDDY_API_KEY: ${{{{ secrets.BUILDBUDDY_API_KEY }}}}\n      REMOTE_CACHE_HEADER: ${{{{ secrets.REMOTE_CACHE_HEADER }}}}\n    permissions:\n      actions: read\n      contents: write\n      pull-requests: write\n",
     );
     with_header(Ownership::Pin, ".github/workflows/ci.yml", &body)
 }
 
 #[must_use]
 #[inline]
-pub fn render_gitlab_caller() -> String {
+pub(crate) fn render_gitlab_caller(repo: &str) -> String {
+    let repo_line = repo_input(repo, "    inputs:\n      ");
     let body = format!(
-        "include:\n  - remote: {GITLAB_TEMPLATE_URL}{CONSUMER_WORKFLOW_PIN}{GITLAB_TEMPLATE_PATH}\n"
+        "include:\n  - remote: {GITLAB_TEMPLATE_URL}{CONSUMER_WORKFLOW_PIN}{GITLAB_TEMPLATE_PATH}\n{repo_line}"
     );
     with_header(Ownership::Pin, GITLAB_CI, &body)
 }
 
 #[must_use]
 #[inline]
-pub(crate) fn render_release_caller() -> String {
+pub(crate) fn render_release_caller(repo: &str) -> String {
+    let repo_line = repo_input(repo, "      ");
     let body = format!(
-        "name: release\non:\n  push:\n    tags: ['v*']\n  workflow_dispatch:\n    inputs:\n      deployables:\n        description: 'JSON array of deployment labels to publish, in order. Empty publishes every deployment tagged release.'\n        required: false\n        default: ''\n      publish:\n        description: 'Publish after the dry run. A dispatch from a branch only plans and dry-runs; publishing needs a tag.'\n        type: boolean\n        default: false\njobs:\n  release:\n    uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/{RELEASE_WORKFLOW_PATH}@{CONSUMER_WORKFLOW_PIN}\n    with:\n      deployables: ${{{{ inputs.deployables }}}}\n      publish: ${{{{ github.event_name != 'workflow_dispatch' || inputs.publish }}}}\n    secrets: inherit\n    permissions:\n      contents: write\n      id-token: write\n      attestations: write\n      packages: write\n",
+        "name: release\non:\n  push:\n    tags: ['v*']\n  workflow_dispatch:\n    inputs:\n      deployables:\n        description: 'JSON array of deployment labels to publish, in order. Empty publishes every deployment tagged release.'\n        required: false\n        default: ''\n      publish:\n        description: 'Publish after the dry run. A dispatch from a branch only plans and dry-runs; publishing needs a tag.'\n        type: boolean\n        default: false\njobs:\n  release:\n    uses: {CONSUMER_WORKFLOW_OWNER}/{CONSUMER_WORKFLOW_REPO}/{RELEASE_WORKFLOW_PATH}@{CONSUMER_WORKFLOW_PIN}\n    with:\n      deployables: ${{{{ inputs.deployables }}}}\n      publish: ${{{{ github.event_name != 'workflow_dispatch' || inputs.publish }}}}\n{repo_line}    secrets: inherit\n    permissions:\n      contents: write\n      id-token: write\n      attestations: write\n      packages: write\n",
     );
     with_header(Ownership::Pin, ".github/workflows/release.yml", &body)
 }

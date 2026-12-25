@@ -19,8 +19,6 @@ import (
 
 const runfilesModule = "BazelRunfiles"
 
-var runfilesLabel = label.New("rules_dx", "powershell", "runfiles")
-
 const UnresolvedHint = "add a powershell_library that owns that module, an exact # gazelle:resolve powershell mapping; module names match case-sensitively"
 
 var pwshKinds = map[string]rule.KindInfo{
@@ -60,7 +58,7 @@ func (l *pwshLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	external := spec.External
 	spec.External = func(name string) ([]label.Label, string) {
 		if name == runfilesModule {
-			return []label.Label{runfilesLabel}, ""
+			return []label.Label{common.RulesDxLabel(c, "powershell", "runfiles")}, ""
 		}
 		if external == nil {
 			return nil, ""

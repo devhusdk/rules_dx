@@ -8,7 +8,7 @@ rules_cc_autoconf+ cc  # registered_toolchains_lazy.patch; only an autoconf chec
 rules_dart+ dart flutter  # only the dart and flutter rules load it
 rules_dx++android+dx_androidsdk android flutter  # only a selected Android SDK toolchain loads it
 rules_dx++android_ndk_toolchain_repo+android_ndk_toolchain android flutter  # only a selected NDK cc toolchain loads it
-rules_dx++dx_pins+rules_cuda cc cuda  # the clang-tidy aspect of the cc checks also lints CUDA sources; the settings that the llvm runtime transitions reset live in //cuda/private/settings
+rules_dx++dx_pins+rules_cuda cuda  # only a target with CUDA sources loads it; the settings that every C++ check reads live in //cuda/private/settings
 rules_dx++dx_pins+rules_julia julia  # the settings the llvm runtime transitions reset live in //julia/private/settings
 rules_dx++python+dx_python_toolchains api_spec haskell python  # //toolchains/python names its toolchains
 rules_dx++scala+dx_scala_toolchains scala  # only a selected Scala toolchain loads it

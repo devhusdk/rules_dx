@@ -63,7 +63,7 @@ fn resolver_sets_need_a_resolver_and_the_manifest() {
             dir: directory.to_owned(),
             ecosystem: &hub.ecosystem,
             manifest: &hub.manifest,
-            resolver: hub.resolver.as_deref().expect("resolver"),
+            resolver: hub.resolver.clone().expect("resolver"),
             unread: None,
         }
     };
@@ -147,8 +147,22 @@ fn a_lock_hub_without_a_dependency_set_has_a_resolver_set() {
             dir: name.to_owned(),
             ecosystem: &hub.ecosystem,
             manifest: &hub.manifest,
-            resolver: hub.resolver.as_deref().expect("resolver"),
+            resolver: hub.resolver.clone().expect("resolver"),
             unread: None,
         })
     );
+}
+
+#[test]
+fn a_renamed_rules_dx_names_the_resolver() {
+    let dir = tempdir("resolver_sets_renamed");
+    let module = format!(
+        "bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n{}",
+        lock_stanza("terraform", "infra", "infra").replace("@rules_dx//", "@dx//")
+    );
+    write(dir.path(), MODULE_FILE, &module).unwrap();
+    write(dir.path(), "infra/main.tf", "").unwrap();
+    let sets = resolver_sets(&crate::SourceTree::changing(dir.path())).expect("sets");
+    let resolvers: Vec<&str> = sets.iter().map(|set| set.resolver.as_str()).collect();
+    assert_eq!(resolvers, ["@dx//terraform/private/tools/lock"]);
 }

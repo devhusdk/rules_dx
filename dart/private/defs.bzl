@@ -20,7 +20,7 @@ DART_SOURCE_EXTS = [".dart"]
 
 DART_COMPATIBLE_WITH = compatible_with(DART_SUPPORT)
 
-DART_QUALITY_TOOLS = {"dart": Label("//dart/private/tools:dart")}
+DART_QUALITY_TOOLS = ["dart"]
 
 _DART = dx_language_spec(what = "dart_*", quality_specs = DART_SOURCE_SPECS, allow_files = DART_SOURCE_EXTS, quality_tools = DART_QUALITY_TOOLS)
 

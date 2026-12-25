@@ -4,6 +4,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo")
 load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core:resources.bzl", "dx_node_resources")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "forwarded_upstream", "quality_helper_admits")
 load(":tfm.bzl", "merged_tfm_info")
 
@@ -85,7 +86,7 @@ def _fsc_impl(target, ctx):
     ctx.actions.run(
         mnemonic = "FSharpFsc",
         progress_message = "fsc diagnostics %{label}",
-        executable = ctx.executable._capture,
+        executable = helper_target(ctx.attr._capture).files_to_run,
         arguments = ["capture", "--stdout", log.path, "--stderr", log.path, "--status", status.path, "--relativize", "--", wrapper.path, runtime.path, fsc.path, compile_info.compile_args, args],
         inputs = inputs,
         outputs = [log, status],
@@ -102,12 +103,7 @@ fsc_aspect = aspect(
     propagation_predicate = quality_helper_admits("dotnet"),
     attrs = {
         "_windows_os": windows_os_attr(),
-        "_capture": attr.label(
-            default = "@dx_prebuilt//dx:capture",
-            executable = True,
-            cfg = "exec",
-            doc = "Runs one program with its streams and exit code written to files.",
-        ),
+        "_capture": helper_attr("capture"),
     },
     toolchains = [config_common.toolchain_type(_TOOLCHAIN, mandatory = False)],
 )

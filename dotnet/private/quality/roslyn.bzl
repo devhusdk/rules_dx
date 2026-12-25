@@ -6,6 +6,7 @@ load("@rules_dotnet//dotnet/private:providers.bzl", "DotnetAssemblyCompileInfo",
 load("//core:resources.bzl", "dx_heavy_resources")
 load("//core/quality:native_config.bzl", "DxNativeConfigInfo")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "quality_helper_admits")
 load("//core/quality/private:native_config_impl.bzl", "bound_config_targets", "policy_config_targets")
 load(":tfm.bzl", "merged_tfm_info")
@@ -66,7 +67,7 @@ def _roslyn_impl(target, ctx):
     tfm = attrs._target_framework[BuildSettingInfo].value
     csc = toolchain.csharp_compiler.files_to_run.executable
     runtime = toolchain.runtime.files_to_run.executable
-    worker_info = ctx.attr._worker[DotnetBinaryInfo]
+    worker_info = helper_target(ctx.attr._worker)[DotnetBinaryInfo]
     worker_dll = worker_info.dll
 
     compile_info = target[DotnetAssemblyCompileInfo]
@@ -96,7 +97,7 @@ def _roslyn_impl(target, ctx):
     if "dx-keep" in attrs.tags:
         mapped = []
     ctx.actions.write(deps_map, json.encode({"package": target.label.package, "target": target.label.name.removesuffix("_upstream"), "deps": mapped}))
-    trimmer = [f for f in ctx.files._reference_trimmer if f.basename == "ReferenceTrimmer.Analyzer.dll"]
+    trimmer = [f for f in helper_target(ctx.attr._reference_trimmer).files.to_list() if f.basename == "ReferenceTrimmer.Analyzer.dll"]
 
     args = ctx.actions.args()
     args.add("--status", status)
@@ -162,17 +163,8 @@ roslyn_aspect = aspect(
     attr_aspects = ["upstream", "dx_tfm_variants"],
     propagation_predicate = quality_helper_admits("dotnet"),
     attrs = {
-        "_worker": attr.label(
-            default = "//dotnet/private/quality/tools/roslyn_worker:roslyn_worker_pinned",
-            providers = [DotnetBinaryInfo],
-            cfg = "exec",
-            doc = "Hosts csc.dll in-process, one-shot or as a persistent worker.",
-        ),
-        "_reference_trimmer": attr.label(
-            default = "@nuget.referencetrimmer//referencetrimmer:files",
-            allow_files = True,
-            doc = "ReferenceTrimmer analyzer that reports the deps no source uses.",
-        ),
+        "_worker": helper_attr("roslyn_worker"),
+        "_reference_trimmer": helper_attr("reference_trimmer", cfg = "target"),
         "_policy": attr.label(
             default = "//config:workspace",
             providers = [QualityPolicyInfo],

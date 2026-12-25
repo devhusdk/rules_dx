@@ -17,6 +17,8 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
+const rulesDxModule = "rules_dx"
+
 type ImportSet struct {
 	Names    []string
 	Optional bool
@@ -167,11 +169,20 @@ func (l *SingleLang) ApparentLoads(moduleToApparentName func(string) string) []r
 	})
 }
 
+func RulesDxLabel(c *config.Config, pkg, name string) label.Label {
+	if c.ModuleToApparentName != nil {
+		if repo := c.ModuleToApparentName(rulesDxModule); repo != "" {
+			return label.New(repo, pkg, name)
+		}
+	}
+	return label.New(rulesDxModule, pkg, name)
+}
+
 func loadLabel(defs string, apparentName func(string) string) string {
 	if module, rest, ok := strings.Cut(strings.TrimPrefix(defs, "@"), "//"); ok && strings.HasPrefix(defs, "@") {
 		return "@" + apparentName(module) + "//" + rest
 	}
-	return "@" + apparentName("rules_dx") + "//" + defs
+	return "@" + apparentName(rulesDxModule) + "//" + defs
 }
 
 func (l *SingleLang) loads(apparentName func(string) string) []rule.LoadInfo {

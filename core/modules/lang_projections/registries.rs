@@ -143,7 +143,14 @@ pub(super) fn families_languages_json(
     for manifest in manifests.values() {
         let mut row = Map::new();
         let _previous_1 = row.insert("name".to_owned(), manifest["name"].clone());
-        for key in ["quality", "docs", "setup", "commands"] {
+        for key in [
+            "rule_files",
+            "shared_rule_files",
+            "quality",
+            "docs",
+            "setup",
+            "commands",
+        ] {
             if !manifest[key].is_null() {
                 let _previous_2 = row.insert(key.to_owned(), manifest[key].clone());
             }

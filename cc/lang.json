@@ -65,6 +65,12 @@
 		}
 	},
 	"pins": ["pins.json"],
+	"rule_files": [
+		"@rules_cc//cc/private/rules_impl:cc_binary.bzl",
+		"@rules_cc//cc/private/rules_impl:cc_library.bzl",
+		"@rules_cc//cc/private/rules_impl:cc_test.bzl",
+		"@rules_cc//cc/private/rules_impl:objc_library.bzl"
+	],
 	"quality": {
 		"bzl": "cc/private/quality:cc.bzl",
 		"classes": ["c", "cpp"],
@@ -92,20 +98,6 @@
 		"capabilities": ["format", "lint", "typecheck"]
 	},
 	"docs": {
-		"bzl": "tools/docs/cc:aspect.bzl",
-		"file_extensions": [
-			".c",
-			".cc",
-			".cpp",
-			".cu",
-			".cuh",
-			".cxx",
-			".h",
-			".hh",
-			".hpp",
-			".hxx",
-			".inl",
-			".ipp"
-		]
+		"bzl": "tools/docs/cc:aspect.bzl"
 	}
 }

@@ -10,6 +10,7 @@ mod locks;
 mod maven;
 mod parse;
 mod queries;
+mod repo_names;
 mod text;
 mod types;
 mod version;
@@ -17,18 +18,21 @@ mod version;
 #[cfg(test)]
 mod tests;
 
-use core::convert::Infallible;
 use dx_atomic_fs::path_io::{PathIoError, if_exists};
+use dx_error::{DxError, Location};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
 pub use ignored::{IgnoredDirs, REPO_BAZEL, with_ignored_dirs};
+use includes::module_place;
 pub use includes::{
     LoadError, include_rel, label_path, load_with_includes, load_with_includes_labeled,
 };
 use parse::parse_starlark;
 pub use parse::{load_labels, loaded_calls};
+use repo_names::RepoNames;
+pub use repo_names::rules_dx_repo_in;
 pub use text::{local_rules_dx, starlark_string};
 pub use types::{
     AnsibleCollections, Arg, BicepLock, Call, CargoHub, ComposerLock, CpanInstall, DubLock,
@@ -71,25 +75,37 @@ type Dicts = HashMap<String, Vec<(String, String)>>;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModuleFile {
     calls: Vec<Call>,
+    repos: RepoNames,
     source: String,
 }
 
 #[inline]
-pub fn rules_dx_repo(workspace: &Path) -> Result<String, PathIoError> {
-    let read_include = |label: &str| {
-        label_path(label).map_or_else(
-            |_| Ok(String::new()),
-            |rel| read_module(&workspace.join(rel)),
-        )
+pub fn rules_dx_repo(workspace: &Path) -> Result<String, DxError> {
+    let read = |path: &Path| {
+        read_module(path).map_err(|error| {
+            DxError::from_io(error.to_string(), error.io_error())
+                .with_location(Some(Location::within(workspace, error.path())))
+        })
     };
-    rules_dx_repo_with(&read_module(&workspace.join(MODULE_BAZEL))?, &read_include)
+    let read_include =
+        |label: &str| read(&workspace.join(label_path(label).map_err(DxError::failure)?));
+    rules_dx_repo_with(&read(&workspace.join(MODULE_BAZEL))?, &read_include)
 }
 
 #[must_use]
 #[inline]
-pub fn rules_dx_repo_of(module_text: &str) -> String {
-    let Ok(repo) = rules_dx_repo_with::<Infallible>(module_text, &|_| Ok(String::new()));
-    repo
+pub fn respell_rules_dx(repo: &str, text: &str) -> String {
+    text.replace("@rules_dx//", &format!("@{repo}//"))
+}
+
+#[inline]
+pub fn workspace_label(workspace: &Path, label: &str) -> Result<String, DxError> {
+    Ok(respell_rules_dx(&rules_dx_repo(workspace)?, label))
+}
+
+#[inline]
+pub fn rules_dx_repo_of(module_text: &str) -> Result<String, DxError> {
+    rules_dx_repo_with(module_text, &|_| Ok(String::new()))
 }
 
 #[inline]
@@ -105,41 +121,38 @@ pub fn read_module(path: &Path) -> Result<String, PathIoError> {
         .to_owned())
 }
 
-fn rules_dx_repo_with<E>(
+fn rules_dx_repo_with(
     module_text: &str,
-    read_include: &dyn Fn(&str) -> Result<String, E>,
-) -> Result<String, E> {
-    let root = ModuleFile::parse(module_text).ok();
-    if root
-        .as_ref()
-        .is_some_and(|file| repo_in_file(file).is_some())
+    read_include: &dyn Fn(&str) -> Result<String, DxError>,
+) -> Result<String, DxError> {
+    if let Ok(root) = ModuleFile::parse(module_text)
+        && let Some(repo) = root.repo_name(RULES_DX)
     {
-        return Ok(rules_dx_repo_in(root.as_ref()));
+        return Ok(repo.to_owned());
     }
-    match load_with_includes(module_text, read_include) {
-        Ok(files) => Ok(rules_dx_repo_in(&files)),
-        Err(LoadError::Parse(_)) => Ok(RULES_DX.to_owned()),
-        Err(LoadError::Read(error)) => Err(error),
-    }
+    let files = load_with_includes_labeled(module_text, read_include)
+        .map_err(|error| error.into_error(|problem| problem))?;
+    rules_dx_repo_of_files(&files).map(str::to_owned)
 }
 
 #[inline]
-pub fn rules_dx_repo_in<'file>(files: impl IntoIterator<Item = &'file ModuleFile>) -> String {
-    files
-        .into_iter()
-        .find_map(repo_in_file)
-        .filter(|name| valid_repo_name(name))
-        .unwrap_or(RULES_DX)
-        .to_owned()
+pub fn rules_dx_repo_of_files(files: &[(Option<String>, ModuleFile)]) -> Result<&str, DxError> {
+    rules_dx_repo_in(files.iter().map(|entry| &entry.1)).map_err(|error| {
+        let holder = files
+            .iter()
+            .find(|entry| rules_dx_repo_in([&entry.1]).is_err())
+            .and_then(|entry| entry.0.as_deref());
+        DxError::failure(error.to_string())
+            .with_location(Some(module_place(holder).with_line(error.line())))
+    })
 }
 
-#[must_use]
 #[inline]
-pub fn rules_dx_labels(files: &[(Option<String>, ModuleFile)], label: &str) -> Vec<String> {
-    let repo = files
-        .iter()
-        .find_map(|entry| repo_in_file(&entry.1))
-        .unwrap_or(RULES_DX);
+pub fn rules_dx_labels(
+    files: &[(Option<String>, ModuleFile)],
+    label: &str,
+) -> Result<Vec<String>, DxError> {
+    let repo = rules_dx_repo_of_files(files)?;
     let mut labels = vec![format!("@{repo}{label}")];
     if files.iter().any(|entry| {
         entry
@@ -149,23 +162,5 @@ pub fn rules_dx_labels(files: &[(Option<String>, ModuleFile)], label: &str) -> V
     }) {
         labels.push(label.to_owned());
     }
-    labels
-}
-
-fn repo_in_file(file: &ModuleFile) -> Option<&str> {
-    match file
-        .calls_named("module")
-        .find(|call| call.str("name") == Some(RULES_DX))
-    {
-        Some(call) => Some(call.str("repo_name").unwrap_or(RULES_DX)),
-        None => file.repo_name(RULES_DX),
-    }
-}
-
-fn valid_repo_name(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic())
-        && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
+    Ok(labels)
 }

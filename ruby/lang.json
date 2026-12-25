@@ -43,13 +43,17 @@
 		"target": "@dx_ruby_toolchains//:{ruby}"
 	},
 	"pins": ["pins.json"],
+	"rule_files": [
+		"@rules_ruby//ruby/private:binary.bzl",
+		"@rules_ruby//ruby/private:library.bzl",
+		"@rules_ruby//ruby/private:test.bzl"
+	],
 	"quality": {
 		"bzl": "ruby/private/quality:ruby.bzl",
 		"file_extensions": [".rb", ".rbs"],
 		"capabilities": ["format", "lint", "typecheck"]
 	},
 	"docs": {
-		"bzl": "tools/docs/ruby:aspect.bzl",
-		"file_extensions": [".rb"]
+		"bzl": "tools/docs/ruby:aspect.bzl"
 	}
 }

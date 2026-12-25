@@ -100,7 +100,8 @@ struct CoreTable {
 pub struct DocsFiles {
     pub aspects: Vec<String>,
     pub bzl: String,
-    pub file_extensions: Vec<String>,
+    #[serde(skip)]
+    pub languages: Vec<String>,
 }
 
 impl DocsFiles {
@@ -189,7 +190,11 @@ struct Manifest {
     #[serde(default)]
     platforms: Vec<String>,
     quality: Option<ManifestQuality>,
+    #[serde(default)]
+    rule_files: Vec<String>,
     setup: Option<Setup>,
+    #[serde(default)]
+    shared_rule_files: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -532,14 +537,14 @@ fn merge_docs(manifests: Vec<Manifest>) -> Vec<DocsFiles> {
         if let Some(docs) = manifest.docs {
             let entry = merged.entry(docs.bzl.clone()).or_default();
             entry.bzl = docs.bzl;
-            entry.file_extensions.extend(docs.file_extensions);
+            entry.languages.push(manifest.name);
             entry.aspects.extend(docs.aspects);
         }
     }
     merged
         .into_values()
         .map(|mut files| {
-            dedupe(&mut files.file_extensions);
+            dedupe(&mut files.languages);
             dedupe(&mut files.aspects);
             files
         })
@@ -735,6 +740,73 @@ fn shipped_core() -> &'static Core {
 
 fn shipped_table() -> Option<Languages> {
     serde_json::from_str::<Languages>(LANGUAGES).ok()
+}
+
+#[derive(Debug, Clone, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub struct RuleOwners<'table> {
+    language: Option<&'table str>,
+    shared: Vec<(&'table str, &'table [String])>,
+}
+
+impl<'table> RuleOwners<'table> {
+    #[inline]
+    #[must_use]
+    pub fn languages(&self, sources: &[String]) -> Vec<&'table str> {
+        let shared = self.shared.iter().filter(|(_, extensions)| {
+            sources.iter().any(|source| {
+                extensions
+                    .iter()
+                    .any(|extension| source.ends_with(extension.as_str()))
+            })
+        });
+        self.language
+            .into_iter()
+            .chain(shared.map(|(language, _)| *language))
+            .collect()
+    }
+}
+
+#[inline]
+#[must_use]
+pub fn rule_owners(file: &str) -> RuleOwners<'static> {
+    static ALL: OnceLock<Vec<Manifest>> = OnceLock::new();
+    owners_of(ALL.get_or_init(shipped), core_inert(), file)
+}
+
+fn owners_of<'table>(
+    manifests: &'table [Manifest],
+    inert: &InertRules,
+    file: &str,
+) -> RuleOwners<'table> {
+    if inert.rule_files.contains(file) {
+        return RuleOwners::default();
+    }
+    let lists = |files: &[String]| files.iter().any(|listed| listed == file);
+    let folder = file
+        .strip_prefix("//")
+        .and_then(|path| path.split(['/', ':']).next());
+    let language = manifests
+        .iter()
+        .find(|manifest| lists(&manifest.rule_files))
+        .or_else(|| {
+            manifests
+                .iter()
+                .find(|manifest| Some(manifest.name.as_str()) == folder)
+        })
+        .map(|manifest| manifest.name.as_str());
+    let shared = manifests
+        .iter()
+        .filter(|manifest| lists(&manifest.shared_rule_files))
+        .filter_map(|manifest| {
+            let quality = manifest.quality.as_ref()?;
+            Some((
+                manifest.name.as_str(),
+                quality.files.file_extensions.as_slice(),
+            ))
+        })
+        .collect();
+    RuleOwners { language, shared }
 }
 
 #[inline]

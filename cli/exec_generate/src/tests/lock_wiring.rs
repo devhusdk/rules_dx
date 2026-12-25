@@ -281,8 +281,13 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
         "language": "python",
         "message": "pkg/a.py gets no python_binary",
     }]);
-    harness.intended = Some(serde_json::to_vec(&intended).expect("witness JSON"));
-    write_settled(&harness, "pkg/BUILD.bazel", "");
+    intended["unused_directives"] = serde_json::json!([{
+        "path": "pkg/BUILD.bazel",
+        "line": 1i32,
+        "directive": "# gazelle:exclude gone",
+    }]);
+    harness.intended = Some(intended.to_string().into_bytes());
+    write_settled(&harness, "pkg/BUILD.bazel", "# gazelle:exclude gone\n");
     write_settled(&harness, "pkg/a.py", "import rpds\n");
     let launches = || harness.build_argv.borrow().len();
     let notices = |out: &str| -> Vec<serde_json::Value> {
@@ -297,7 +302,11 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
     assert!(first > 0, "the first check runs generate");
     let first_notices = notices(&first_out);
     let codes: Vec<_> = first_notices.iter().map(|event| &event["code"]).collect();
-    assert_eq!(codes, ["ignored_import", "name_taken"], "{first_out}");
+    assert_eq!(
+        codes,
+        ["ignored_import", "name_taken", "unused_directive"],
+        "{first_out}"
+    );
     let (second_code, second_out, second_err) = harness.run(&["generate", "--output=json"]);
     assert_eq!(second_code, 0i32, "{second_out}{second_err}");
     assert_eq!(launches(), first, "an unchanged workspace launches nothing");

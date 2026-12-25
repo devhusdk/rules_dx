@@ -6,6 +6,7 @@ use dx_audit::secrets;
 use dx_audit::secrets::CONFIG_FILE_NAME;
 use dx_audit::secrets::SecretFinding;
 use dx_error::{DxError, Location};
+use dx_module_bazel::workspace_label;
 use dx_output::DiagnosticEvent;
 use dx_output::Severity;
 use dx_path::pattern::recursive_dir;
@@ -23,22 +24,25 @@ pub(crate) type SecretsOutcome = (Vec<SecretFinding>, Option<DxError>, Vec<Diagn
 fn gitleaks_path(
     runner: &dyn dx_process::Runner,
     bazel: &dyn dx_tool_resolve::Bazel,
+    workspace: &Path,
     offline: bool,
 ) -> Result<PathBuf, DxError> {
     use dx_audit::secrets::{TOOL_ENV_VAR, TOOL_LABEL, resolve_command};
     use dx_exec_reports::pinned_tool::{PinnedTool, PinnedToolError, resolve_pinned};
+    let label = workspace_label(workspace, TOOL_LABEL)
+        .map_err(|error| error.with_context("secrets auditor unavailable"))?;
     let tool = PinnedTool {
         var: TOOL_ENV_VAR,
-        label: TOOL_LABEL,
+        label: &label,
     };
     resolve_pinned(runner, bazel, &tool, offline).map_err(|error| match error {
         PinnedToolError::Invalid => DxError::failure(format!(
-            "secrets auditor unavailable: {TOOL_ENV_VAR} must be an absolute path to the pinned {TOOL_LABEL} artifact; ambient PATH lookup is rejected; set it with: {}",
-            resolve_command()
+            "secrets auditor unavailable: {TOOL_ENV_VAR} must be an absolute path to the pinned {label} artifact; ambient PATH lookup is rejected; set it with: {}",
+            resolve_command(&label)
         )),
         PinnedToolError::Unresolved { detail } => DxError::failure(format!(
-            "secrets auditor unavailable: could not resolve {TOOL_LABEL} through Bazel ({detail}); ambient PATH lookup is rejected; set {TOOL_ENV_VAR} with: {}",
-            resolve_command()
+            "secrets auditor unavailable: could not resolve {label} through Bazel ({detail}); ambient PATH lookup is rejected; set {TOOL_ENV_VAR} with: {}",
+            resolve_command(&label)
         )),
     })
 }
@@ -144,7 +148,7 @@ pub fn run_secrets(
                 ..DiagnosticEvent::new(Severity::Warning, "gitleaks", message)
             }]
         });
-    let tool_path = match gitleaks_path(runner, bazel, offline) {
+    let tool_path = match gitleaks_path(runner, bazel, workspace, offline) {
         Ok(path) => path.to_string_lossy().into_owned(),
         Err(error) => return (Vec::new(), Some(error), Vec::new()),
     };

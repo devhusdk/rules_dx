@@ -21,6 +21,7 @@ func TestGenerateStopsBeforeARuleGoesWithABrokenLink(t *testing.T) {
 		name, lang, build, src, target string
 		want                           []string
 	}{
+		{"Ansible", "ansible", `ansible_library(name = "mine", srcs = ["a.yml"])`, "a.yml", missing, refused("a.yml")},
 		{"C++", "cc", `cc_library(name = "mine", srcs = ["a.cc"])`, "a.cc", missing, refused("a.cc")},
 		{"C++ header", "cc", `cc_library(name = "mine", hdrs = ["a.h"])`, "a.h", missing, refused("a.h")},
 		{"C#", "csharp", `csharp_library(name = "mine", srcs = ["a.cs"])`, "a.cs", missing, refused("a.cs")},

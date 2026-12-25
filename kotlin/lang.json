@@ -16,6 +16,12 @@
 		"windows_x86_64"
 	],
 	"pins": [],
+	"rule_files": [
+		"@rules_kotlin//kotlin/internal/jvm:kt_android_library.bzl",
+		"@rules_kotlin//kotlin/internal/jvm:kt_jvm_binary.bzl",
+		"@rules_kotlin//kotlin/internal/jvm:kt_jvm_library.bzl",
+		"@rules_kotlin//kotlin/internal/jvm:kt_jvm_test.bzl"
+	],
 	"quality": {
 		"bzl": "kotlin/private/quality:kotlin.bzl",
 		"defaults": {
@@ -27,7 +33,6 @@
 		"capabilities": ["format", "lint", "typecheck"]
 	},
 	"docs": {
-		"bzl": "tools/docs/kotlin:aspect.bzl",
-		"file_extensions": [".kt"]
+		"bzl": "tools/docs/kotlin:aspect.bzl"
 	}
 }

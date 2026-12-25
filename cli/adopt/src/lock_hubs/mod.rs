@@ -37,6 +37,6 @@ pub struct ResolverSet {
     pub ecosystem: &'static str,
     pub manifest: &'static str,
     pub name: String,
-    pub resolver: &'static str,
+    pub resolver: String,
     pub unread: Option<DependencySetsError>,
 }

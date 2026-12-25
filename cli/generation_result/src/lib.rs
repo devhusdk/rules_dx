@@ -2,7 +2,7 @@ extern crate alloc;
 
 use proto::{
     AncestorOwned, FileResult, GenerationManifest, IgnoredImport, Mode, Modification, NameTaken,
-    Scope, file_result,
+    Scope, UnusedDirective, file_result,
 };
 pub use result_proto::dx::generation::v1 as proto;
 
@@ -30,8 +30,12 @@ pub enum Error {
     CompleteScopeWithErrors { index: usize },
     #[error("digest mismatch for {path:?}: original digest does not match content")]
     DigestMismatch { path: String },
+    #[error("unordered unused directive at index {index}")]
+    DirectiveOrder { index: usize },
     #[error("duplicate ancestor_owned at index {index}")]
     DuplicateAncestor { index: usize },
+    #[error("duplicate unused directive at index {index}")]
+    DuplicateDirective { index: usize },
     #[error("duplicate error at index {index}")]
     DuplicateError { index: usize },
     #[error("duplicate file {path:?}")]
@@ -52,6 +56,8 @@ pub enum Error {
     EmptyAncestorPackage { index: usize },
     #[error("empty rule at ancestor_owned[{index}]: want a non-empty rule")]
     EmptyAncestorRule { index: usize },
+    #[error("empty directive at unused_directive[{index}]: want a non-empty directive")]
+    EmptyDirective { index: usize },
     #[error("empty edits for {path:?}: want at least one edit")]
     EmptyEdits { path: String },
     #[error("empty language at error[{index}]: want a non-empty language")]
@@ -92,6 +98,8 @@ pub enum Error {
     InvertedEdit { path: String, index: usize },
     #[error("missing change for {path:?}")]
     MissingChange { path: String },
+    #[error("missing line at unused_directive[{index}]: lines count from 1")]
+    MissingDirectiveLine { index: usize },
     #[error("missing failure code for not-applied {path:?}")]
     MissingFailureCode { path: String },
     #[error("missing write outcome for {path:?}")]
@@ -477,6 +485,33 @@ fn validate_ancestor_owned(items: &[AncestorOwned]) -> Result<(), Error> {
     Ok(())
 }
 
+fn validate_unused_directives(items: &[UnusedDirective]) -> Result<(), Error> {
+    use dx_path::proto_validate;
+    use dx_path::proto_validate::OrderViolation;
+    let mut previous: Option<(&str, u32)> = None;
+    for (index, item) in items.iter().enumerate() {
+        check_path(&format!("unused_directive[{index}]"), &item.path)?;
+        if item.line == 0 {
+            return Err(Error::MissingDirectiveLine { index });
+        }
+        if item.directive.is_empty() {
+            return Err(Error::EmptyDirective { index });
+        }
+        let key = (item.path.as_str(), item.line);
+        match proto_validate::check_sorted_next(previous.as_ref(), &key) {
+            Ok(()) => {}
+            Err(OrderViolation::Duplicate) => {
+                return Err(Error::DuplicateDirective { index });
+            }
+            Err(OrderViolation::Unsorted) => {
+                return Err(Error::DirectiveOrder { index });
+            }
+        }
+        previous = Some(key);
+    }
+    Ok(())
+}
+
 #[inline]
 pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
     use alloc::collections;
@@ -511,7 +546,8 @@ pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
     }
     validate_ignored(&manifest.ignored_imports, manifest.scopes.len())?;
     validate_ancestor_owned(&manifest.ancestor_owned)?;
-    validate_names_taken(&manifest.names_taken)
+    validate_names_taken(&manifest.names_taken)?;
+    validate_unused_directives(&manifest.unused_directives)
 }
 
 #[cfg(test)]
@@ -560,6 +596,7 @@ mod tests {
             errors: Vec::new(),
             ancestor_owned: Vec::new(),
             names_taken: Vec::new(),
+            unused_directives: Vec::new(),
         }
     }
 
@@ -693,6 +730,43 @@ mod tests {
         let mut ok = sample(Mode::Check);
         ok.names_taken = vec![item("a.cc", "cc", "m"), item("a.cc", "cc", "n")];
         assert_eq!(validate(&ok), Ok(()));
+    }
+
+    #[test]
+    fn unused_directives_validated() {
+        let item = |line: u32, directive: &str| UnusedDirective {
+            path: "a/BUILD.bazel".into(),
+            line,
+            directive: directive.into(),
+            depends_on_files: false,
+        };
+        for (items, expected) in [
+            (vec![item(1, "x"), item(2, "x")], Ok(())),
+            (
+                vec![item(0, "x")],
+                Err(Error::MissingDirectiveLine { index: 0 }),
+            ),
+            (vec![item(1, "")], Err(Error::EmptyDirective { index: 0 })),
+            (
+                vec![item(2, "x"), item(1, "x")],
+                Err(Error::DirectiveOrder { index: 1 }),
+            ),
+            (
+                vec![item(1, "x"), item(1, "y")],
+                Err(Error::DuplicateDirective { index: 1 }),
+            ),
+        ] {
+            let mut manifest = sample(Mode::Check);
+            manifest.unused_directives = items;
+            assert_eq!(validate(&manifest), expected);
+        }
+        let mut escaping = sample(Mode::Check);
+        escaping.unused_directives = vec![UnusedDirective {
+            path: "../BUILD.bazel".into(),
+            ..item(1, "x")
+        }];
+        let result = validate(&escaping);
+        assert!(matches!(result, Err(Error::BadPath { .. })), "{result:?}");
     }
 
     #[test]

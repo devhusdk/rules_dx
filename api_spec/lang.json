@@ -15,6 +15,7 @@
 		"windows_x86_64"
 	],
 	"pins": [],
+	"rule_files": ["@protobuf//bazel/private:proto_library_rule.bzl"],
 	"quality": {
 		"bzl": "core/quality:families/protobuf.bzl",
 		"classes": ["api_spec", "api_spec_ref"],

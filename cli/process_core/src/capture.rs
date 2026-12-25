@@ -303,6 +303,17 @@ fn repository_above(root: &Path) -> io::Result<Option<PathBuf>> {
     Ok(None)
 }
 
+#[inline]
+#[must_use]
+pub fn git_ignores_none(root: &Path, paths: &[&Path]) -> bool {
+    if env::var_os("GIT_DIR").is_none() && outside_repository(root) {
+        return true;
+    }
+    let mut command = git(root);
+    let _: &mut Command = command.args(["check-ignore", "--"]).args(paths);
+    run_captured(&mut command, DEFAULT_TIMEOUT).is_ok_and(|output| output.code == Some(1i32))
+}
+
 fn check_ignore(command: &mut Command, path: &Path) -> bool {
     let _: &mut Command = command.args(["check-ignore", "--quiet", "--"]).arg(path);
     run_captured(command, DEFAULT_TIMEOUT).is_ok_and(|output| output.success())

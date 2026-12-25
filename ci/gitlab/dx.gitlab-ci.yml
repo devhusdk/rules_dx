@@ -29,6 +29,10 @@ spec:
       default: false
       description: Outside merge requests, also run dx lint --online so lychee checks external links.
       type: boolean
+    rules_dx_repo:
+      default: rules_dx
+      description: The repo_name your MODULE.bazel gives rules_dx.
+      regex: ^[A-Za-z][A-Za-z0-9._-]*$
 ---
 .dx:
   artifacts:
@@ -64,8 +68,8 @@ bench:
     - status=0
     - '[ -z "${CI_MERGE_REQUEST_IID:-}" ] || git worktree add --detach .cache/bench-base "$(git merge-base HEAD origin/HEAD)" || status=$?'
     - '[ -z "${CI_MERGE_REQUEST_IID:-}" ] || [ ! -f user.bazelrc ] || cp user.bazelrc .cache/bench-base/user.bazelrc || status=$?'
-    - '[ -z "${CI_MERGE_REQUEST_IID:-}" ] || (cd .cache/bench-base && bazel run @rules_dx//dx/launch:dx -- bench //... > /dev/null) || status=$?'
-    - bazel run @rules_dx//dx/launch:dx -- bench ${CI_MERGE_REQUEST_IID:+--compare .cache/bench-base/.cache/dx/bench/last.json --max-regression=$[[ inputs.bench_max_regression ]]} //... > reports/bench.txt || status=$?
+    - '[ -z "${CI_MERGE_REQUEST_IID:-}" ] || (cd .cache/bench-base && bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- bench //... > /dev/null) || status=$?'
+    - bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- bench ${CI_MERGE_REQUEST_IID:+--compare .cache/bench-base/.cache/dx/bench/last.json --max-regression=$[[ inputs.bench_max_regression ]]} //... > reports/bench.txt || status=$?
     - cat reports/bench.txt || status=$?
     - '[ ! -f .cache/dx/bench/last.json ] || cp .cache/dx/bench/last.json reports/ || status=$?'
     - !reference [.dx_finish, script]
@@ -77,9 +81,9 @@ check:
   extends: .dx
   script:
     - status=0
-    - bazel run @rules_dx//dx/launch:dx -- check --report sarif=reports/dx.sarif //... || status=$?
-    - '[ "$[[ inputs.buf_breaking_on_pr ]]" != true ] || [ -z "${CI_MERGE_REQUEST_IID:-}" ] || bazel run @rules_dx//dx/launch:dx -- lint --breaking-against //... || status=$?'
-    - '[ "$[[ inputs.link_check_online ]]" != true ] || [ -n "${CI_MERGE_REQUEST_IID:-}" ] || bazel run @rules_dx//dx/launch:dx -- lint --online //... || status=$?'
+    - bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- check --report sarif=reports/dx.sarif //... || status=$?
+    - '[ "$[[ inputs.buf_breaking_on_pr ]]" != true ] || [ -z "${CI_MERGE_REQUEST_IID:-}" ] || bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- lint --breaking-against //... || status=$?'
+    - '[ "$[[ inputs.link_check_online ]]" != true ] || [ -n "${CI_MERGE_REQUEST_IID:-}" ] || bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- lint --online //... || status=$?'
     - !reference [.dx_finish, script]
   variables:
     DX_REPORT: reports/dx.sarif
@@ -87,7 +91,7 @@ coverage:
   extends: .dx
   script:
     - status=0
-    - bazel run @rules_dx//dx/launch:dx -- coverage --report lcov=reports/coverage.lcov //... || status=$?
+    - bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- coverage --report lcov=reports/coverage.lcov //... || status=$?
     - !reference [.dx_finish, script]
   variables:
     DX_REPORT: reports/coverage.lcov
@@ -100,7 +104,7 @@ deploy_dry_run:
     - if: $DX_DEPLOY_DRY_RUN == "true"
   script:
     - status=0
-    - bazel run --lockfile_mode=error @rules_dx//dx/launch:dx -- deploy //... < /dev/null > reports/deploy.log 2>&1 || status=$?
+    - bazel run --lockfile_mode=error @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- deploy //... < /dev/null > reports/deploy.log 2>&1 || status=$?
     - cat reports/deploy.log || status=$?
     - !reference [.dx_finish, script]
   timeout: 1h
@@ -113,7 +117,7 @@ fuzz:
     - if: $DX_FUZZ == "true"
   script:
     - status=0
-    - bazel run @rules_dx//dx/launch:dx -- fuzz --budget "$[[ inputs.fuzz_time ]]" //... > reports/fuzz.log 2>&1 || status=$?
+    - bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- fuzz --budget "$[[ inputs.fuzz_time ]]" //... > reports/fuzz.log 2>&1 || status=$?
     - cat reports/fuzz.log || status=$?
     - '[ "$status" -eq 0 ] || [ ! -d .cache/dx/fuzz ] || cp -R .cache/dx/fuzz reports/ || status=$?'
     - !reference [.dx_finish, script]
@@ -128,7 +132,7 @@ test:
   extends: .dx
   script:
     - status=0
-    - bazel run @rules_dx//dx/launch:dx -- test --report junit=reports/junit.xml //... || status=$?
+    - bazel run @$[[ inputs.rules_dx_repo ]]//dx/launch:dx -- test --report junit=reports/junit.xml //... || status=$?
     - !reference [.dx_finish, script]
   variables:
     DX_REPORT: reports/junit.xml

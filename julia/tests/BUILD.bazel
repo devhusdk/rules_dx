@@ -233,6 +233,13 @@ julia_test(
     target_compatible_with = JULIA_COMPATIBLE_WITH,
 )
 
+julia_test(
+    name = "nested_preserve_test",
+    size = "small",
+    srcs = ["nested_preserve_test.jl"],
+    target_compatible_with = JULIA_COMPATIBLE_WITH + SOURCE_COMPATIBLE_WITH,
+)
+
 julia_entrypoint_depot_test(
     name = "cached_entrypoint_depot_test",
     expected = True,

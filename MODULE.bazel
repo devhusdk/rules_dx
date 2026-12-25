@@ -2313,6 +2313,7 @@ dx_pins.archive(
         "//patches/julia:zeroed_image_padding.patch",
         "//patches/julia:uncached_clock_boxes.patch",
         "//patches/julia:dead_nbits_stores.patch",
+        "//patches/julia:nested_preserve_lifetime.patch",
         "//patches/julia:deterministic_codegen_order.patch",
         "//patches/julia:nonnull_for_analyzer.patch",
     ],

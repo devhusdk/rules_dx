@@ -1,5 +1,5 @@
 Upstream: held (JuliaLang/julia)
-Why: Containers keyed by address decide what an image holds: the array allocas of a function pick the slots of its GC frame, the globals and external functions of a module get their numbers, the compiled code instances are listed in the order the image stores them, and the blocks where a stack-allocated object dies get their lifetime ends. Multiversioning also visits functions by address and tests each only once, so which functions it clones for a CPU target depends on the order. The kernel, the filesystem of the sysimage and the heap move those addresses, so equal input gave other bytes. The allocas, code instances and blocks keep their insertion order, the globals are numbered by name, and a function is tested again whenever one of its callers or callees is cloned, which gives one result for every order.
+Why: Containers keyed by address decide what an image holds: the array allocas of a function pick the slots of its GC frame, the globals and external functions of a module get their numbers, and the compiled code instances are listed in the order the image stores them. Multiversioning also visits functions by address and tests each only once, so which functions it clones for a CPU target depends on the order. The kernel, the filesystem of the sysimage and the heap move those addresses, so equal input gave other bytes. The allocas and code instances keep their insertion order, the globals are numbered by name, and a function is tested again whenever one of its callers or callees is cloned, which gives one result for every order.
 --- a/src/aotcompile.cpp
 +++ b/src/aotcompile.cpp
 @@ -73,7 +73,8 @@
@@ -39,66 +39,6 @@ Why: Containers keyed by address decide what an image holds: the array allocas o
          jl_code_instance_t *this_code = std::get<0>(extern_fn.first);
          bool specsig = std::get<1>(extern_fn.first);
          assert(specsig && "Error external_fns doesn't handle non-specsig yet");
---- a/src/llvm-alloc-helpers.h
-+++ b/src/llvm-alloc-helpers.h
-@@ -4,7 +4,7 @@
- #define LLVM_ALLOC_HELPERS_H
- #include <llvm-c/Types.h>
- 
--#include <llvm/ADT/SmallSet.h>
-+#include <llvm/ADT/SetVector.h>
- #include <llvm/ADT/SmallVector.h>
- #include <llvm/Analysis/OptimizationRemarkEmitter.h>
- #include <llvm/IR/Instructions.h>
-@@ -63,8 +63,9 @@
-     };
- 
-     struct AllocUseInfo {
--        llvm::SmallSet<llvm::Instruction*,16> uses;
--        llvm::SmallSet<llvm::CallInst*,4> preserves;
-+        // Iterated to place the lifetime markers, so their order must not depend on addresses.
-+        llvm::SmallSetVector<llvm::Instruction*,16> uses;
-+        llvm::SmallSetVector<llvm::CallInst*,4> preserves;
-         std::map<uint32_t,Field> memops;
-         // Completely unknown use
-         bool escaped:1;
---- a/src/llvm-alloc-opt.cpp
-+++ b/src/llvm-alloc-opt.cpp
-@@ -443,12 +443,14 @@
-     CallInst::Create(pass.lifetime_start, {sz, ptr}, "", orig);
- #endif
-     BasicBlock *def_bb = orig->getParent();
--    std::set<BasicBlock*> bbs{def_bb};
-+    // Iterated to place the lifetime ends, so its order must not depend on addresses.
-+    SetVector<BasicBlock*> bbs;
-+    bbs.insert(def_bb);
-     auto &DT = getDomTree();
-     // Collect all BB where the allocation is live
-     for (auto use: use_info.uses) {
-         auto bb = use->getParent();
--        if (!bbs.insert(bb).second)
-+        if (!bbs.insert(bb))
-             continue;
-         if (pred_empty(bb))
-             continue; // No predecessors so the block is dead
-@@ -458,7 +460,7 @@
-             assert(cur.p_cur != cur.p_end);
-             auto pred = *cur.p_cur;
-             ++cur.p_cur;
--            if (bbs.insert(pred).second) {
-+            if (bbs.insert(pred)) {
-                 if (cur.p_cur != cur.p_end)
-                     lifetime_stack.push_back(cur);
-                 cur = Lifetime::Frame(pred);
-@@ -566,7 +568,7 @@
-         auto I = first_dead.back();
-         first_dead.pop_back();
-         auto bb = I->getParent();
--        if (!bbs.insert(bb).second)
-+        if (!bbs.insert(bb))
-             continue;
-         if (I == &*bb->begin()) {
-             // There's no use in or after this bb. If this bb is not dominated by
 --- a/src/llvm-gc-interface-passes.h
 +++ b/src/llvm-gc-interface-passes.h
 @@ -313,7 +313,8 @@

@@ -227,18 +227,6 @@ pub(crate) fn preflight(
     target: &DepTarget,
     selector: &str,
 ) -> Result<(), i32> {
-    if invocation.frozen {
-        return Err(operational(
-            invocation,
-            out,
-            err,
-            ErrorCode::FrozenLocked,
-            &format!(
-                "cannot {} {selector} while frozen: frozen forbids manifest and lock resolution changes (no manifest changes performed)",
-                verb.noun,
-            ),
-        ));
-    }
     if invocation.offline
         && target.needs_update_refresh()
         && let Some((_, Err(BackendError::OfflineRequired { .. }))) =
@@ -589,17 +577,6 @@ fn report_plan_failure(
             manifest,
             ErrorCode::OfflineRequired,
             &BackendError::OfflineRequired {
-                set: update_name.to_owned(),
-            },
-        ),
-        BackendError::FrozenLocked { .. } => backend_failed(
-            edit,
-            invocation,
-            out,
-            err,
-            manifest,
-            ErrorCode::FrozenLocked,
-            &BackendError::FrozenLocked {
                 set: update_name.to_owned(),
             },
         ),
@@ -992,7 +969,6 @@ fn refresh_plan(
             let plan = backend::plan_configured_bazel_lock(
                 &set,
                 invocation.offline,
-                invocation.frozen,
                 &invocation.bazel_head(),
             );
             return Some((name, plan.map(RefreshPlan::InDir)));
@@ -1011,7 +987,7 @@ fn refresh_plan(
         ConfiguredKind::Cargo => (
             Selection::Full,
             match tools {
-                Some((runner, query_runner)) if !invocation.offline && !invocation.frozen => {
+                Some((runner, query_runner)) if !invocation.offline => {
                     uv_tools::configured_cargo_closure(
                         runner,
                         query_runner,
@@ -1031,7 +1007,6 @@ fn refresh_plan(
                 &set,
                 &target.package,
                 invocation.offline,
-                invocation.frozen,
                 &invocation.bazel_head(),
             );
             return Some((name, plan.map(RefreshPlan::InDir)));
@@ -1040,7 +1015,7 @@ fn refresh_plan(
         ConfiguredKind::Uv => (
             Selection::Full,
             match tools {
-                Some((runner, query_runner)) if !invocation.offline && !invocation.frozen => {
+                Some((runner, query_runner)) if !invocation.offline => {
                     uv_tools::configured_uv_closure(
                         runner,
                         query_runner,
@@ -1058,7 +1033,6 @@ fn refresh_plan(
         set: &set,
         selection: &request,
         offline: invocation.offline,
-        frozen: invocation.frozen,
         head: &invocation.bazel_head(),
         closure: &closure,
     });

@@ -230,10 +230,6 @@ pub enum BackendError {
         what: &'static str,
         detail: Option<String>,
     },
-    #[error(
-        "cannot change {set} resolution while frozen (re-run without --frozen to allow resolver changes)"
-    )]
-    FrozenLocked { set: String },
     #[error("{detail}")]
     Hubs { detail: DxError },
     #[error(
@@ -257,7 +253,6 @@ impl BackendError {
         match *self {
             Self::Unsupported { .. } => ErrorCode::UpdateSetUnsupported,
             Self::OfflineRequired { .. } => ErrorCode::OfflineRequired,
-            Self::FrozenLocked { .. } => ErrorCode::FrozenLocked,
             Self::NonUtf8Path { .. } => ErrorCode::InvalidPath,
             Self::BackendUnavailable { .. } => ErrorCode::BackendUnavailable,
             Self::NoCacheDir { .. } => ErrorCode::NoCacheDir,
@@ -272,7 +267,6 @@ impl BackendError {
         match *self {
             Self::Hubs { ref detail } | Self::Read { ref detail } => detail.location(),
             Self::BackendUnavailable { .. }
-            | Self::FrozenLocked { .. }
             | Self::NoCacheDir { .. }
             | Self::NonUtf8Path { .. }
             | Self::OfflineRequired { .. }
@@ -287,7 +281,6 @@ impl BackendError {
             // Why: their messages already name the failure, so a code prefix would only repeat it.
             Self::Hubs { .. } | Self::Read { .. } | Self::Unsupported { .. } => self.to_string(),
             Self::OfflineRequired { .. }
-            | Self::FrozenLocked { .. }
             | Self::NonUtf8Path { .. }
             | Self::BackendUnavailable { .. }
             | Self::NoCacheDir { .. } => format!("{}: {self}", self.code().name()),
@@ -305,7 +298,6 @@ impl From<BackendError> for DxError {
             }
             BackendError::Unsupported { .. }
             | BackendError::OfflineRequired { .. }
-            | BackendError::FrozenLocked { .. }
             | BackendError::NonUtf8Path { .. } => Self::failure(error.coded()),
         }
     }
@@ -330,7 +322,6 @@ pub struct Request<'input> {
     pub set: &'input ResolvedSet,
     pub selection: &'input Selection,
     pub offline: bool,
-    pub frozen: bool,
     pub head: &'input dx_process::BazelHead,
     pub closure: &'input UvClosure,
 }
@@ -339,24 +330,11 @@ impl Request<'_> {
     fn online(&self) -> Result<(), BackendError> {
         online(self.set, self.offline)
     }
-
-    fn unfrozen(&self) -> Result<(), BackendError> {
-        unfrozen(self.set, self.frozen)
-    }
 }
 
 fn online(set: &ResolvedSet, offline: bool) -> Result<(), BackendError> {
     if offline {
         return Err(BackendError::OfflineRequired {
-            set: set.name.clone(),
-        });
-    }
-    Ok(())
-}
-
-fn unfrozen(set: &ResolvedSet, frozen: bool) -> Result<(), BackendError> {
-    if frozen {
-        return Err(BackendError::FrozenLocked {
             set: set.name.clone(),
         });
     }
@@ -735,10 +713,8 @@ pub fn resolver_run_argv(head: &dx_process::BazelHead, resolver: &str, dir: &str
 pub fn plan_configured_bazel_lock(
     set: &ResolvedSet,
     offline: bool,
-    frozen: bool,
     head: &dx_process::BazelHead,
 ) -> Result<DirRun, BackendError> {
-    unfrozen(set, frozen)?;
     online(set, offline)?;
     let expected = match set.dir.as_str() {
         "." => "MODULE.bazel.lock".to_owned(),
@@ -776,10 +752,8 @@ pub fn plan_ruby_lock(
     set: &ResolvedSet,
     gem: &str,
     offline: bool,
-    frozen: bool,
     head: &dx_process::BazelHead,
 ) -> Result<DirRun, BackendError> {
-    unfrozen(set, frozen)?;
     online(set, offline)?;
     let resolver = dx_families::hub("ruby")
         .and_then(|hub| hub.resolver.as_deref())

@@ -101,7 +101,6 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
         ..
     } = *request;
     request.online()?;
-    request.unfrozen()?;
     let flags = upgrade_flags(set, selection)?;
     Ok(BackendPlan::Run {
         argv: resolver_argv(workspace, set, head, &flags)?,

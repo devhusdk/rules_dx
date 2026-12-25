@@ -22,10 +22,10 @@ dx update --pr crates
 ## Usage
 
 ```text
-dx update [--apply [--prune] [--add-missing]] [--offline] [--frozen] [selector ...]
+dx update [--apply [--prune] [--add-missing]] [--offline] [selector ...]
 dx update --outdated [--fail-on info|warning|error] [selector ...]
 dx update --pr [--automerge=none|patch|minor|all] [--min-age=<days>] [--allow-major] [--max-prs=<n>] [--export=<dir>] [selector ...]
-dx update [--apply] [--offline] [--frozen] <set:package> <version>
+dx update [--apply] [--offline] <set:package> <version>
 dx update --apply <set:package>
 ```
 
@@ -34,17 +34,16 @@ dx update --apply <set:package>
 | Flag | What it does |
 | --- | --- |
 | `--apply` | Writes the updates instead of only checking. |
-| `--prune` | Needs `--apply`. Removes unused dependencies from the manifests. Not with `--frozen` or `--pr`. |
-| `--add-missing` | Needs `--apply`. Declares imported but undeclared dependencies at their latest stable version. Not with `--frozen`, `--offline` or `--pr`. |
-| `--outdated` | Lists packages whose newest stable version is outside the declared range. Not with `--apply`, `--frozen` or a version. |
-| `--pr` | Opens or refreshes one pull request per dependency set. Not with `--outdated`, `--apply`, `--offline`, `--frozen` or a version. |
+| `--prune` | Needs `--apply`. Removes unused dependencies from the manifests. Not with `--pr`. |
+| `--add-missing` | Needs `--apply`. Declares imported but undeclared dependencies at their latest stable version. Not with `--offline` or `--pr`. |
+| `--outdated` | Lists packages whose newest stable version is outside the declared range. Not with `--apply` or a version. |
+| `--pr` | Opens or refreshes one pull request per dependency set. Not with `--outdated`, `--apply`, `--offline` or a version. |
 | `--automerge=none\|patch\|minor\|all` | Auto-merge level. Default `patch`. Needs `--pr`. |
 | `--min-age=<days>` | Skips versions published fewer than this many days ago. Default `7`. `0` turns it off. At most `36500`. Needs `--pr`. |
 | `--allow-major` | Includes major version updates. Needs `--pr`. |
 | `--max-prs=<n>` | Opens no new pull request once `n` `dx-update/` pull requests are open. Default `5`. Needs `--pr`. |
 | `--export=<dir>` | Writes each update to this directory and changes nothing on GitHub. Needs `--pr`. See [Export](#export). |
 | `--offline` | Runs without network. A set that cannot run offline fails with `offline_required`. |
-| `--frozen` | Keeps manifests and locks unchanged. `--apply` fails with `frozen_locked` when a resolver would write. Not with `--outdated` or `--pr`. |
 | `--fail-on info\|warning\|error` | Needs `--outdated`. Unused and missing dependencies are warnings, so `warning` (the default) and `info` exit `1` when any is listed. |
 | `--bazel-startup-option <token>` | Passes one Bazel startup option to every Bazel run. Repeatable. Takes `--output_base=<path>` or `--output_user_root=<path>`. |
 | `-o`, `--output text\|json` | Sets the output format. Default `text`, or `json` when a coding agent runs dx. JSON streams events while the command runs. |
@@ -76,7 +75,7 @@ A check validates the selected sets and writes nothing. `--apply` refreshes the 
 - When the updated sets are fine but `MODULE.bazel.lock` cannot be refreshed, the run fails, restores that file and prints the `bazel mod deps` command to run after you fix the error.
 - If you stop dx during an update, it restores nothing. Review the changes with `git diff`.
 - A check with `--offline` runs without downloads for `cargo` and `uv` sets, for `npm` sets that use pnpm or npm, for `maven` sets that use `maven.install`, and for Flutter `pub` sets. A `composer` check and the check of an `npm` set that uses Yarn ignore the flag. The other sets fail with `offline_required`.
-- For every set, `--apply --offline` fails with `offline_required` and `--apply --frozen` fails with `frozen_locked`, unless [Dependency Sets](dependency-sets.md) says otherwise.
+- For every set, `--apply --offline` fails with `offline_required`, unless [Dependency Sets](dependency-sets.md) says otherwise.
 
 ### Prune and add missing
 
@@ -97,7 +96,7 @@ dx: update_added: <set>: <name> <version> (added to <manifest>)
 JSON emits these events:
 
 - `command_started`.
-- One event per set. A `notice` is `update_set_success`, `update_set_current` or `update_set_pinned`. An `error` has a code such as `update_failed`, `update_set_unsupported`, `check_wrote`, `offline_required`, `frozen_locked` or `backend_unavailable`.
+- One event per set. A `notice` is `update_set_success`, `update_set_current` or `update_set_pinned`. An `error` has a code such as `update_failed`, `update_set_unsupported`, `check_wrote`, `offline_required` or `backend_unavailable`.
 - An `update_failed` error, when `MODULE.bazel.lock` could not be refreshed.
 - An `update_recovery` notice with the commands to run next, when a set failed or is unsupported.
 - `command_finished`.
@@ -348,9 +347,9 @@ dx update --apply web:left-pad
 One `set:package` and one version move that requirement to the new version, which dx calls widening, or declare the package when the set lacks it. A version starts with a digit, or with `v` and a digit, or is a commit SHA. For `containers` it is a digest: `sha256:` and 64 hex digits. The set is a [dependency set](dependency-sets.md) or a built-in: `bazel`, `containers`, `github-actions` or `pins`. An unknown set exits `2` and lists the valid names. `ansible`, `bicep`, `dub`, `fpm`, `luarocks` and `zig` sets cannot do this: they fail with `update_widen_failed` and exit `1`.
 
 - Without `--apply`, it exits `0` when the manifest already declares the version, and `1` with an `update_widen_failed` error that says `update drift` (widen) or `update pending` (add).
-- A version already declared reports `update_no_change`, writes nothing and exits `0`, also under `--frozen` or `--offline`. Under `--offline`, `pins` and a `github-actions` tag fail with `offline_required` even then. `pins` with `--apply` also runs its refresh again, so it finishes an update that was stopped. For a quality tool, a run without `--apply` reports `update drift` while `lock.json` holds another version.
+- A version already declared reports `update_no_change`, writes nothing and exits `0`, also under `--offline`. Under `--offline`, `pins` and a `github-actions` tag fail with `offline_required` even then. `pins` with `--apply` also runs its refresh again, so it finishes an update that was stopped. For a quality tool, a run without `--apply` reports `update drift` while `lock.json` holds another version.
 - `containers`, `github-actions` and `bazel:.bazelversion` cannot add.
-- `--apply <set>:<package>` with no version declares a missing `cargo`, `npm`, `uv` or `ruby` package at its latest stable version, prints `dx: update_added: ...` and locks it. A package the set already declares stays a plain selector. `--offline` and `--frozen` skip the add.
+- `--apply <set>:<package>` with no version declares a missing `cargo`, `npm`, `uv` or `ruby` package at its latest stable version, prints `dx: update_added: ...` and locks it. A package the set already declares stays a plain selector. `--offline` skips the add.
 
 | Set | Edit |
 | --- | --- |
@@ -383,7 +382,7 @@ After the edit, dx refreshes the lock:
 - `nuget` refreshes nothing. dx prints the two commands to run.
 - A set whose lock is a `MODULE.bazel.lock` refreshes it with `bazel mod deps --lockfile_mode=update`. When an extension then locks an entry other than `general`, so the lock would differ per host, the run names the extension, keeps the widen, puts the lock back and exits `1`.
 - `bazel`, `containers` and `github-actions` refresh nothing, and `pins` refreshes only what the table names and, in a rules_dx checkout, the [generated files](#generated-files). Review the diff and run `bazel build //...`. When the `pins` refresh fails, dx puts `pins.json`, `lock.json` and the generated pins data back, reports `update_widen_failed` and exits `1`, or `36` if it finds Bazel but cannot start it.
-- With `--apply`, a pending widen or add fails before dx writes anything: with `frozen_locked` under `--frozen` for every set, and with `offline_required` under `--offline` when the refresh needs the network.
+- With `--apply`, a pending widen or add fails with `offline_required` under `--offline` before dx writes anything, when the refresh needs the network.
 
 Duplicate declarations, a missing or computed version or name, and a `MODULE.bazel` dx cannot parse fail without writing. Without a version or `--pr`, `dx update` never touches a `bazel_dep` or its override.
 

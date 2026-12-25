@@ -3,6 +3,7 @@
 mod tests;
 use dx_error::Location;
 use dx_path::without_verbatim;
+use dx_tool_sys::text::strip_ansi;
 use std::path::Path;
 
 const ERROR: &str = "ERROR: ";
@@ -10,12 +11,11 @@ const ERROR: &str = "ERROR: ";
 #[inline]
 #[must_use]
 pub fn first_error(stderr: &str, cwd: &Path) -> Option<Location> {
-    let mut lines = stderr.lines().peekable();
+    let mut lines = stderr.lines().map(strip_ansi).peekable();
     while let Some(line) = lines.next() {
-        let Some(problem) = without_colour(line).strip_prefix(ERROR) else {
+        let Some(problem) = line.trim_start_matches('\r').strip_prefix(ERROR) else {
             continue;
         };
-        let problem = without_colour(problem);
         if problem.starts_with("Traceback ") {
             if let Some((file, at)) = lines.peek().and_then(|call| toplevel_call(call)) {
                 return Some(place(file, at.split_once(',')?.0.parse().ok()?, cwd));
@@ -53,20 +53,4 @@ pub fn toplevel_call(line: &str) -> Option<(&str, &str)> {
     line.strip_prefix("\tFile \"")?
         .strip_suffix(", in <toplevel>")?
         .split_once("\", line ")
-}
-
-#[inline]
-#[must_use]
-pub fn without_colour(line: &str) -> &str {
-    let mut rest = line.trim_start_matches('\r');
-    while let Some(sequence) = rest.strip_prefix("\u{1b}[") {
-        let end = sequence
-            .find(|ch: char| ('@'..='~').contains(&ch))
-            .map_or(sequence.len(), |at| at + 1);
-        rest = sequence
-            .get(end..)
-            .unwrap_or_default()
-            .trim_start_matches('\r');
-    }
-    rest
 }

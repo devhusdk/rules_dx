@@ -22,7 +22,7 @@ rust_library(
     ],
     crate_name = "quality_schema_check",
     deps = all_crate_deps(normal = True) + [
-        "//cli/output:dx_clap_errors",
+        "//cli/output/clap_errors:dx_clap_errors",
         "//core/quality/file_list:quality_file_list",
     ],
 )
@@ -64,7 +64,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
-        "//cli/output:dx_clap_errors",
+        "//cli/output/clap_errors:dx_clap_errors",
         "//cli/test_scratch:dx_test_scratch",
         "//core/quality/file_list:quality_file_list",
     ],

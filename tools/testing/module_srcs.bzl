@@ -37,10 +37,10 @@ def _subpackage_srcs():
     ]
 
 def module_srcs_glob():
-    """Returns the package's files minus MODULE_SRCS_EXCLUDE, keeping the BUILD file, every .bzl file it can load and patches named like tests."""
+    """Returns the package's files minus MODULE_SRCS_EXCLUDE, keeping the BUILD file, every .bzl file it can load and patches named like tests; a test package keeps only its BUILD file, .bzl files and Cargo.toml."""
     starlark = native.glob(["BUILD.bazel", "**/*.bzl"], allow_empty = True)
     if _in_test_dir():
-        return starlark
+        return starlark + native.glob(["Cargo.toml"], allow_empty = True)
     return starlark + native.glob(
         ["**"],
         exclude = MODULE_SRCS_EXCLUDE + ["BUILD.bazel", "**/*.bzl", "**/*.patch"],

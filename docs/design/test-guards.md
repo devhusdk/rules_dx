@@ -6,6 +6,7 @@ The guards check the rules of `docs/design/tests.md`.
 
 - `@dx_test_tags_sources//:sources.json` snapshots every `BUILD`, `BUILD.bazel` and `.bzl` file. Its repository rule links the files and lists the directories, so a BUILD edit reruns only the snapshot action. Where Bazel copies files instead of linking them, as on Windows without symlinks, the rule watches them all in one call and a BUILD edit fetches it again.
 - `@dx_test_tags_sources//:files.json` snapshots `MODULE.bazel`, `.dx/.gitattributes`, `.dx/bazelrc`, `<lang>/lang.json`, `<lang>/README.md` and repository `*.BUILD` and `*.BUILD.bazel` files.
+- `BUILD_FILES` in `@dx_test_tags_sources//:packages.bzl` holds the label of every package's BUILD file, for a `genquery` over the whole module. Only a package that consumers never load may load it.
 - `@dx_consumer_fixtures//:<lang>.json` snapshots the text files under `<lang>/tests/consumer`, and `@dx_consumer_fixtures//:consumer.json` those of every language. Its repository rule walks only those directories, so a fixture edit reruns only the tests that read its language.
 - A test that walks the module tree declares the snapshots and sets `DX_SOURCES_JSON`, `DX_FILES_JSON` and `DX_PATHS_JSON`. A Python test writes them into a scratch tree.
 

@@ -2580,6 +2580,31 @@ func TestFinishPackageRemovesOnlyItsOwnStaleCorpus(t *testing.T) {
 	}
 }
 
+func TestModuleSrcsStopsForABrokenWorkspaceManifest(t *testing.T) {
+	const member = "tests/member"
+	for _, tc := range []struct {
+		name, manifest string
+		setup          func(t *testing.T, manifest string)
+		want           string
+	}{
+		{"broken", "[workspace\n", nil, "rust: Cargo.toml:1: "},
+		{"unreadable", "", func(t *testing.T, manifest string) { fixture.ReplaceWithDirectory(t, manifest) }, "rust: Cargo.toml: "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := fixture.Args(t, member, map[string]string{"Cargo.toml": tc.manifest, member + "/BUILD.bazel": ""}, []string{"BUILD.bazel"})
+			if tc.setup != nil {
+				tc.setup(t, filepath.Join(args.Config.RepoRoot, "Cargo.toml"))
+			}
+			args.File = rule.EmptyFile(filepath.Join(args.Dir, "BUILD.bazel"), member)
+			args.Config.Exts = map[string]any{languageName: &rustConfig{moduleSrcs: true}}
+			result, errs := (&rustLang{}).FinishPackage(args)
+			if len(result.Gen) != 0 || len(errs) != 1 || !strings.HasPrefix(errs[0].Message, tc.want) {
+				t.Errorf("generated %v with errors %v, want one error starting with %q", result.Gen, errs, tc.want)
+			}
+		})
+	}
+}
+
 func ignoringArgs(t *testing.T, file, text string) language.GenerateArgs {
 	build := "# gazelle:exclude fixtures\n"
 	args := fixture.Args(t, "", map[string]string{

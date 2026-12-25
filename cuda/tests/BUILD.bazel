@@ -15,7 +15,7 @@ load("//cuda/private/toolchain:check.bzl", "arch_errors", "compiler_errors", "co
 load("//cuda/private/toolchain:transition.bzl", "CUDA_HOST_COMPILER_SETTING", "cuda_host_settings")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":cell_tests.bzl", "cuda_cell_tests")
 load(":defs.bzl", "LABEL_SRCS", "component_sources_test", "coverage_keep_test", "coverage_linked_compiles_test", "device_link_hermetic_test", "gcc_device_link_hermetic_test", "gcc_hermetic_toolchain_test", "gcc_opt_linked_compiles_test", "gpu_test_declared_test", "hermetic_toolchain_test", "linked_compiles_test", "no_host_temp_test", "strict_flags_test", "with_clang_compiler", "with_gpu_device")
 load(":exec_config_tests.bzl", "cuda_exec_config_tests")
@@ -688,11 +688,6 @@ cc_test(
     ],
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
-
 _SAXPY_ARCHS = [
     "compute_89:compute_89,sm_89",
     "sm_120",
@@ -1110,3 +1105,5 @@ dx_wrapper_contract_tests(
     ],
     file_classes = ["cuda"],
 )
+
+module_srcs(name = "module_srcs")

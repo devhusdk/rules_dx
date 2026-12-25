@@ -13,7 +13,7 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//core/testing:coverage_tools_test.bzl", "coverage_tools_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/conformance:defs.bzl", "dx_coverage_test")
 load(":case_overlay_tests.bzl", "case_overlay_tests")
 load(":clang_syntax_tests.bzl", "clang_syntax_unit_tests")
@@ -864,10 +864,7 @@ resolved_cc_toolchain_analyzes_test(
     target = ":macos_arm64_cc",
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
+module_srcs(name = "module_srcs")
 
 string_flag(
     name = "path_mapping_unread",

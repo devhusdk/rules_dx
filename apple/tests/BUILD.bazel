@@ -17,7 +17,6 @@ load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test")
 load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":binary_check_tests.bzl", "ios_binary_check_tests")
 load(":cell_tests.bzl", "app_config_probe", "app_config_test", "cell_failure_test", "debug_config_test", "ios_app_config_subject", "macos_app_config_subject", "stub_library", "unless_debug_config_subject", "unless_debug_config_test")
@@ -134,8 +133,6 @@ exports_files(
     ["BUILD.bazel"],
     visibility = ["//visibility:public"],
 )
-
-module_srcs(name = "module_srcs")
 
 apple_platform_config_test(
     name = "platform_config_analysis",

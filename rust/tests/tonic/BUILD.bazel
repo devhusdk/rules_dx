@@ -3,7 +3,7 @@ load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("@rules_rust_prost//:defs.bzl", "rust_prost_library")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 proto_library(
     name = "greeter_proto",
@@ -36,7 +36,4 @@ real_source_target(
     toml_srcs = ["Cargo.toml"],
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
+module_srcs(name = "module_srcs")

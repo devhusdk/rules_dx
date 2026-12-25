@@ -2,7 +2,6 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//java:defs.bzl", "java_binary", "java_library", "java_test")
 load("@rules_dx//java/tests:jvm_compile_tests.bzl", "java_strict_deps_test")
 load("@rules_dx//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:resolve java billing.BuildInfo //java/tests/fixtures/java_app/billing
 # gazelle:resolve java billing.Invoice //java/tests/fixtures/java_app/billing
@@ -80,5 +79,3 @@ real_source_target(
         "//:__pkg__",
     ],
 )
-
-module_srcs(name = "module_srcs")

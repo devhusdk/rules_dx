@@ -1,5 +1,4 @@
 load("@rules_go//go:def.bzl", "go_library")
-load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//gazelle:__subpackages__"])
 
@@ -31,5 +30,3 @@ go_library(
         "@gazelle//v2/rule",
     ],
 )
-
-module_srcs(name = "module_srcs")

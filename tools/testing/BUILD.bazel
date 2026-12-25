@@ -233,10 +233,17 @@ rust_binary(
     deps = ["//tools/testing/nested:dx_nested_core"],
 )
 
+REPO_RULE_TEST_SRCS = [
+    "//cc/tests:module_srcs",
+    "//cli/tests/entrypoint:module_srcs",
+    "//core/quality/artifacts/tests/hub:module_srcs",
+    "//python/tests:module_srcs",
+]
+
 testing_rust_test(
     name = "repo_rule_closure_test",
     size = "small",
-    data = [
+    data = REPO_RULE_TEST_SRCS + [
         "//tools/testing/consumer:guard_module_srcs",
         "@dx_archive_starlark//:archives.json",
         "@dx_archive_starlark//:srcs",
@@ -257,6 +264,12 @@ testing_rust_test(
     name = "quality_carriers_test",
     size = "small",
     data = [
+        "//cc/tests:module_srcs",
+        "//core/quality/testdata:module_srcs",
+        "//core/quality/tests/testdata/scalafix_aux:module_srcs",
+        "//core/quality/tests/testdata/spotbugs_owned:module_srcs",
+        "//core/tests:module_srcs",
+        "//platforms/tests:module_srcs",
         "//rust/tests/fixtures/native_call:build_script_tests.bzl",
         "//rust/tests/fixtures/wasm_bindgen:js_parity.bzl",
         "//tools/testing/consumer:guard_module_srcs",
@@ -271,7 +284,7 @@ testing_rust_test(
 testing_rust_test(
     name = "repo_watch_test",
     size = "small",
-    data = ["//tools/testing/consumer:guard_module_srcs"],
+    data = REPO_RULE_TEST_SRCS + ["//tools/testing/consumer:guard_module_srcs"],
     deps = [
         ":dx_starlark_source",
         ":dx_testing",
@@ -282,7 +295,12 @@ testing_rust_test(
 testing_rust_test(
     name = "root_corpus_fresh_test",
     size = "small",
-    data = ["//tools/testing/consumer:guard_module_srcs"],
+    data = [
+        "//core/quality/tests/testdata:module_srcs",
+        "//core/quality/tests/testdata/scalafix_aux:module_srcs",
+        "//core/quality/tests/testdata/spotbugs_owned:module_srcs",
+        "//tools/testing/consumer:guard_module_srcs",
+    ],
     deps = [
         ":dx_testing",
         "//cli/module_bazel:dx_module_bazel",
@@ -337,6 +355,8 @@ rust_test(
     crate_root = "module_extension_srcs_test.rs",
     data = [
         ":dx_source_closure",
+        "//core/quality/testdata:module_srcs",
+        "//core/quality/tests:module_srcs",
         "//tools/testing/consumer:guard_module_srcs",
     ],
     env = {
@@ -366,6 +386,12 @@ rust_test(
     crate_root = "module_srcs_test.rs",
     data = [
         ":module_srcs_starlark",
+        "//core/quality/testdata:module_srcs",
+        "//core/quality/tests/testdata/scalafix_aux:module_srcs",
+        "//core/quality/tests/testdata/spotbugs_owned:module_srcs",
+        "//java/tests:module_srcs",
+        "//python/tests:module_srcs",
+        "//scala/tests:module_srcs",
         "//tools/testing/consumer:guard_module_srcs",
     ],
     env = {"DX_MODULE_SRCS_STARLARK": "$(rlocationpath :module_srcs_starlark)"},

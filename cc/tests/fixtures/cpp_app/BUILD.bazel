@@ -1,6 +1,5 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -28,9 +27,4 @@ real_source_target(
         "fmt.BUILD.bazel",
     ],
     tags = ["corpus"],
-)
-
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["fmt.BUILD.bazel"],
 )

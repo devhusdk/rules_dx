@@ -12,7 +12,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//julia/private:platforms.bzl", JULIA_SUPPORT = "PLATFORM_SUPPORT")
 load("//julia/private/coverage:coverage.bzl", "dx_julia_coverage_aspect", "dx_julia_coverage_attrs", "dx_julia_test_coverage")
 
-visibility(["//gazelle/julia", "//julia", "//julia/private/bench", "//julia/private/coverage", "//julia/private/package_test", "//julia/private/quality", "//julia/private/runtime", "//julia/private/tools", "//julia/private/tools/jet", "//julia/private/tools/lint", "//julia/tests", "//julia/tests/fixtures/hello", "//julia/tests/fixtures/julia_app/cli", "//julia/tests/fixtures/julia_app/diagnostics", "//tools/docs/julia"])
+visibility(["//gazelle/julia", "//julia", "//julia/private/bench", "//julia/private/coverage", "//julia/private/package_checks", "//julia/private/quality", "//julia/private/runtime", "//julia/private/tools", "//julia/private/tools/jet", "//julia/private/tools/lint", "//julia/tests", "//julia/tests/fixtures/hello", "//julia/tests/fixtures/julia_app/cli", "//julia/tests/fixtures/julia_app/diagnostics", "//tools/docs/julia"])
 
 JuliaInfo = _JuliaInfo
 
@@ -130,7 +130,7 @@ def julia_bench(name, *, srcs = None, main = None, deps = None, tags = None, **k
     dx_lib_bench_test(name, _julia_benchmark_lib, julia_test, dict(kwargs, srcs = srcs, main = main, deps = deps), tags = tags)
 
 _julia_package_checks_lib = dx_private_dep_rule(
-    Label("//julia/private/package_test:DxPackageTest"),
+    Label("//julia/private/package_checks:DxPackageTest"),
     [_JuliaInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, QualityToolsInfo, OutputGroupInfo],
     "Provides the DxPackageTest library julia_package_test links.",
 )
@@ -143,7 +143,7 @@ def julia_package_test(name, lib, *, module = None, size = "medium", tags = None
         tags = dx_upstream_tags(tags),
         visibility = ["//visibility:private"],
     )
-    main = Label("//julia/private/package_test:main.jl")
+    main = Label("//julia/private/package_checks:main.jl")
     julia_test(
         name = name,
         size = size,

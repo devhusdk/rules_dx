@@ -8,7 +8,7 @@ load("//flatbuffers:defs.bzl", "flatbuffers_cc_library", "flatbuffers_conform_te
 load("//flatbuffers/private:conform.bzl", "flatbuffers_conform")
 load("//java:defs.bzl", "java_test")
 load("//rust:defs.bzl", "rust_test")
-load("//tools/testing:module_srcs.bzl", "module_srcs", "module_srcs_glob")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":failure_tests.bzl", "flatbuffers_cc_path_mapping_test", "flatbuffers_chain_stage_test", "flatbuffers_java_path_mapping_test", "flatbuffers_stage_args_test", "flatbuffers_undeclared_rust_test")
 
@@ -348,11 +348,6 @@ rust_test(
     ],
 )
 
-module_srcs(
-    name = "module_srcs",
-    srcs = module_srcs_glob() + ["Cargo.toml"],
-)
-
 flatbuffers_library(
     name = "chain_a",
     srcs = ["fixtures/chain/a.fbs"],
@@ -438,3 +433,5 @@ java_test(
     use_testrunner = False,
     deps = [":group_java"],
 )
+
+module_srcs(name = "module_srcs")

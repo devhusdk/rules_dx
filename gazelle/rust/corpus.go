@@ -85,14 +85,23 @@ func moduleSrcsLoads() rule.LoadInfo {
 	return rule.LoadInfo{Name: "//tools/testing:module_srcs.bzl", Symbols: []string{moduleSrcsKind}}
 }
 
-func planModuleSrcs(args language.GenerateArgs) []*rule.Rule {
-	if args.File == nil && len(args.OtherGen) == 0 || globMatchesAny(unshippedPackages(), args.Rel) {
-		return nil
+func (l *rustLang) planModuleSrcs(args language.GenerateArgs) ([]*rule.Rule, error) {
+	if args.File == nil && len(args.OtherGen) == 0 {
+		return nil, nil
 	}
 	if args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Name() == moduleSrcsName }) {
-		return nil
+		return nil, nil
 	}
-	return []*rule.Rule{rule.NewRule(moduleSrcsKind, moduleSrcsName)}
+	if globMatchesAny(unshippedPackages(), args.Rel) {
+		root, err := l.cargoManifestAt(args.Config.RepoRoot, "")
+		if err != nil {
+			return nil, err
+		}
+		if root == nil || !globMatchesAny(root.workspaceMembers, args.Rel) {
+			return nil, nil
+		}
+	}
+	return []*rule.Rule{rule.NewRule(moduleSrcsKind, moduleSrcsName)}, nil
 }
 
 type corpusPlan struct {
@@ -110,10 +119,15 @@ func (l *rustLang) FinishPackage(args language.GenerateArgs) (language.GenerateR
 	if corpusEnabled(args.Config) {
 		plan = planCorpus(args)
 	}
-	if moduleSrcsEnabled(args.Config) {
-		plan.gen = append(plan.gen, planModuleSrcs(args)...)
-	}
 	common.MarkFixtureTestonly(args, plan.gen...)
+	if moduleSrcsEnabled(args.Config) {
+		gen, err := l.planModuleSrcs(args)
+		if err != nil {
+			plan.fail(common.InPackage(args.Rel), "%v", err)
+			return language.GenerateResult{}, plan.errs
+		}
+		plan.gen = append(plan.gen, gen...)
+	}
 	if err := common.CheckClaims(args.File, args.OtherGen, generatedClaims(args.Rel, plan.gen)); err != nil {
 		plan.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}, plan.errs

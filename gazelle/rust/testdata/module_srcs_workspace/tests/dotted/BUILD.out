@@ -1,0 +1,12 @@
+load("@rules_dx//rust:defs.bzl", "rust_library")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+rust_library(
+    name = "dotted",
+    testonly = True,
+    srcs = ["src/lib.rs"],
+    visibility = ["//visibility:public"],
+    deps = [],
+)
+
+module_srcs(name = "module_srcs")

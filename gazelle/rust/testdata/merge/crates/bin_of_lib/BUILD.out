@@ -14,14 +14,12 @@ rust_binary(
     name = "bin_of_lib_bin",
     srcs = ["src/bin/bin_of_lib.rs"],
     crate_name = "bin_of_lib",
-    crate_root = "src/bin/bin_of_lib.rs",
     edition = "2021",
     deps = [":bin_of_lib"],
 )
 
 rust_test(
     name = "bin_of_lib_bin_test",
-    size = "small",
     crate = ":bin_of_lib_bin",
     deps = [],
 )

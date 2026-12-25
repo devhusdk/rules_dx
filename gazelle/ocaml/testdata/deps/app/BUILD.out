@@ -14,7 +14,6 @@ ocaml_module(
 
 ocaml_test(
     name = "report_test",
-    size = "small",
     main = "report_test.ml",
     deps = [
         ":report",

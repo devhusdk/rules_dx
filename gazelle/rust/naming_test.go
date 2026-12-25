@@ -332,7 +332,7 @@ rust_test(
 			first := pkg.generate(t, tc.build)
 			got := make(map[string]string)
 			for _, r := range pkg.tests(t, first) {
-				got[r.Name()] = r.AttrString("crate") + r.AttrString("crate_root")
+				got[r.Name()] = r.AttrString("crate") + effectiveCrateRoot(r)
 			}
 			if !maps.Equal(got, tc.want) {
 				t.Errorf("tests = %v, want %v", got, tc.want)

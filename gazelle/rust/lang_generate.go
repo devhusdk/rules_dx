@@ -609,8 +609,6 @@ func (l *rustLang) emitBuildScript(args language.GenerateArgs, manifestPath stri
 		r.SetAttr("version", manifest.version)
 	}
 	r.SetAttr("pkg_name", manifest.packageName)
-	r.SetAttr("crate_features", []string{})
-	r.SetAttr("emit_warnings", true)
 	r.SetAttr("use_cc_toolchain", 1)
 	r.SetAttr("use_default_shell_env", 0)
 	setScriptAttrs(r, manifest)
@@ -1190,9 +1188,6 @@ func crateRule(kind, name, crateName, root string, tree map[string]*FileFacts, p
 	r.SetAttr("crate_root", packageRelative(pkg, root))
 	r.SetAttr("crate_name", crateName)
 	r.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return kind == testKind || !testOnly }))
-	if kind == testKind {
-		common.SizeSmall(r)
-	}
 	return r
 }
 
@@ -1213,7 +1208,6 @@ func unitTestRule(name, of, crateName, root string, tree map[string]*FileFacts, 
 		t = rule.NewRule(testKind, name)
 		t.SetAttr("crate", ":"+of)
 		t.SetPrivateAttr(includesAttr, includedFiles(tree, pkg, func(testOnly bool) bool { return testOnly }))
-		common.SizeSmall(t)
 	}
 	t.SetPrivateAttr(unitTestOfAttr, of)
 	return t
@@ -1761,8 +1755,8 @@ func setsOwnCrate(file *rule.File, r *rule.Rule, gen []*rule.Rule) bool {
 }
 
 func namedAfterCrate(r *rule.Rule) bool {
-	name, crate := crateNameEscaper.Replace(r.Name()), r.AttrString("crate_name")
-	return crate != "" && slices.Contains([]string{crate, crate + "_lib", common.BinaryName(crate), common.UnitTestName(crate), common.UnitTestName(common.BinaryName(crate))}, name)
+	name, crate := crateNameEscaper.Replace(r.Name()), effectiveCrateName(r)
+	return slices.Contains([]string{crate, crate + "_lib", common.BinaryName(crate), common.UnitTestName(crate), common.UnitTestName(common.BinaryName(crate))}, name)
 }
 
 func hasUnitTestName(file *rule.File, r *rule.Rule) bool {

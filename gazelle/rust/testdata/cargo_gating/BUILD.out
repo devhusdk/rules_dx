@@ -17,7 +17,6 @@ rust_binary(
 
 rust_test(
     name = "gating_tool_bin_test",
-    size = "small",
     crate = ":gating_tool",
     deps = ["@crates//serde"],
 )

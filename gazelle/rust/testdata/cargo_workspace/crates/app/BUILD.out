@@ -5,8 +5,6 @@ rust_library(
     name = "app",
     srcs = ["src/lib.rs"],
     aliases = aliases() | {"//crates/api": "apiv"},
-    crate_name = "app",
-    crate_root = "src/lib.rs",
     edition = "2021",
     visibility = ["//visibility:public"],
     deps = all_crate_deps(normal = True) + ["//crates/api"],

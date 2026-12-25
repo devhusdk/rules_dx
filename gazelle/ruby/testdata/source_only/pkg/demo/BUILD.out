@@ -17,7 +17,6 @@ ruby_library(
 
 ruby_test(
     name = "demo_spec",
-    size = "small",
     srcs = ["demo_spec.rb"],
     args = ["$(rootpath demo_spec.rb)"],
     main = "@gems//bin:rspec",

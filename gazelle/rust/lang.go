@@ -285,7 +285,7 @@ func effectiveCrateRoot(r *rule.Rule) string {
 		return srcs[0]
 	}
 	defaultRoot := "lib.rs"
-	if r.Kind() == binaryKind {
+	if r.Kind() == binaryKind || r.Kind() == benchmarkKind || r.Kind() == scriptKind {
 		defaultRoot = "main.rs"
 	} else if r.Kind() == testKind {
 		if harness, ok := r.Attr("use_libtest_harness").(*bzl.Ident); ok && harness.Name == "False" {
@@ -299,7 +299,7 @@ func effectiveCrateRoot(r *rule.Rule) string {
 	for _, base := range []string{defaultRoot, r.Name() + ".rs", crateName + ".rs"} {
 		shortest := ""
 		for _, src := range srcs {
-			if path.Base(src) == base && (shortest == "" || len(path.Dir(src)) < len(path.Dir(shortest))) {
+			if path.Base(src) == base && (shortest == "" || len(src) < len(shortest)) {
 				shortest = src
 			}
 		}
@@ -315,7 +315,54 @@ func (*rustLang) Embeds(*rule.Rule, label.Label) []label.Label { return nil }
 func (l *rustLang) GenerateRules(args language.GenerateArgs) language.GenerateResult {
 	l.generated.Add(args.Rel)
 	defer common.OriginalKinds(args, l.Kinds())()
-	return l.generateRules(args)
+	result := l.generateRules(args)
+	omitDefaults(args.File, result.Gen)
+	return result
+}
+
+func omitDefaults(file *rule.File, gen []*rule.Rule) {
+	for _, r := range gen {
+		var prior *rule.Rule
+		if file != nil {
+			prior = matchingRule(file.Rules, r)
+		}
+		omitDefault(prior, r, "crate_name", effectiveCrateName)
+		if prior == nil || listsOnlySources(prior) {
+			omitDefault(prior, r, "crate_root", conventionalCrateRoot)
+		}
+	}
+}
+
+func omitDefault(prior, r *rule.Rule, attr string, effective func(*rule.Rule) string) {
+	value := r.Attr(attr)
+	if value == nil || prior != nil && prior.Attr(attr) != nil {
+		return
+	}
+	written := r.AttrString(attr)
+	r.DelAttr(attr)
+	if effective(r) != written {
+		r.SetAttr(attr, value)
+	}
+}
+
+func conventionalCrateRoot(r *rule.Rule) string {
+	root := effectiveCrateRoot(r)
+	if len(plainStrings(r.Attr("srcs"))) == 1 || path.Base(root) == "lib.rs" {
+		return root
+	}
+	return ""
+}
+
+func listsOnlySources(r *rule.Rule) bool {
+	srcs := r.Attr("srcs")
+	if srcs == nil {
+		return true
+	}
+	list, ok := srcs.(*bzl.ListExpr)
+	return ok && !keptAttr(r, "srcs") && !slices.ContainsFunc(list.List, func(item bzl.Expr) bool {
+		_, literal := item.(*bzl.StringExpr)
+		return !literal || rule.ShouldKeep(item)
+	})
 }
 
 func (l *rustLang) generateRules(args language.GenerateArgs) language.GenerateResult {

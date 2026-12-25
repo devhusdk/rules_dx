@@ -10,7 +10,6 @@ rust_test(
     testonly = True,
     srcs = ["tests/adopt.rs"],
     crate_name = "adopt",
-    crate_root = "tests/adopt.rs",
     data = [
         "//cli/cli:dx",
         "//cli/cli/tests/fake_generate",
@@ -38,7 +37,6 @@ rust_test(
     },
     deps = [
         "//cli/path:dx_path",
-        "//cli/plan:dx_plan",
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",

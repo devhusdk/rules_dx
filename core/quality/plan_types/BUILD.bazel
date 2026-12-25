@@ -15,8 +15,6 @@ rust_library(
         "src/lib.rs",
         "src/outcome.rs",
     ],
-    crate_name = "quality_plan_types",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//core/quality/exec:quality_exec_schema",
     ],
@@ -24,7 +22,6 @@ rust_library(
 
 rust_test(
     name = "quality_plan_types_test",
-    size = "small",
     crate = ":quality_plan_types",
     deps = all_crate_deps(
         normal = True,

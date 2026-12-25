@@ -629,7 +629,7 @@ fn run_rounds(
     round: &Round<'_>,
     (shared, notices): (Option<&mut SharedChecks>, Notices<'_>),
 ) -> Result<(Collected, BuildRun), i32> {
-    let Some((head, tail)) = request.platforms.split_first() else {
+    let Some((head, tail)) = request.hosts.split_first() else {
         let slot = Slot {
             shared,
             announce: Some(notices),

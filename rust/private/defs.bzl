@@ -7,6 +7,7 @@ load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common", _rust_library =
 load("@rules_rust//rust/private:providers.bzl", "LintsInfo", "ProcMacroExecInfo")
 load("@rules_rust//rust/private:rust.bzl", _rust_proc_macro_rule = "rust_proc_macro")
 load("//core:cells.bzl", "unsupported")
+load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_validate")
@@ -273,7 +274,7 @@ def rust_allow_unsafe_code(rule, name, kwargs, allow_unsafe_code):
         fail(rule + " //" + native.package_name() + ":" + name + ": set allow_unsafe_code or lint_config, not both")
     return dict(kwargs, lint_config = UNSAFE_CODE_ALLOWED)
 
-def rust_build_script(name, allow_unsafe_code = False, **kwargs):
+def rust_build_script(name, crate_name = None, allow_unsafe_code = False, **kwargs):
     """`rust_build_script`, a `cargo_build_script` that rules_dx lints and keeps out of coverage. allow_unsafe_code = True lets the build script use unsafe code."""
     kwargs = rust_allow_unsafe_code("rust_build_script", name, kwargs, allow_unsafe_code)
     features = list(kwargs.pop("features", []))
@@ -282,6 +283,7 @@ def rust_build_script(name, allow_unsafe_code = False, **kwargs):
     kwargs, rustc_flags = dx_warnings_as_errors(with_lint_hosts(name, kwargs), ["-Dwarnings"])
     _cargo_build_script(
         name = name,
+        crate_name = rust_crate_name(name, crate_name),
         features = features,
         **dx_append_flags(kwargs, "rustc_flags", rustc_flags),
     )
@@ -341,8 +343,7 @@ def rust_binary(
         allow_unsafe_code = False,
         **kwargs):
     """Minimal wrapper over rust_binary. runtime_dlls are symlinked next to the executable. edition defaults to 2024; crate_name defaults to the target name with - and / as _. srcs is required. allow_unsafe_code = True lets the crate use unsafe code."""
-    if srcs == None:
-        fail("rust_binary //" + native.package_name() + ":" + name + " needs srcs")
+    dx_require_srcs("rust_binary", name, srcs)
     _wrap_crate(dx_wrap_binary, "rust_binary", _rust_binary, _rust_forward_binary, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), link = True, extra_forward_kwargs = {"runtime_dlls": runtime_dlls} if runtime_dlls != None else {})
 
 _TEST_HARNESS = Label("//rust/private/tools/test_harness")
@@ -415,7 +416,7 @@ def rust_bench(
         kwargs | {"env": {"DX_RUNTIME_TOOL": "bench_report"} | (kwargs.get("env") or {})},
         tags = tags,
         visibility = visibility,
-        binary_kwargs = {"srcs": srcs, "crate": crate, "crate_features": (crate_features or []) + ["dx_bench"]},
+        binary_kwargs = {"srcs": srcs, "crate": crate, "crate_name": rust_crate_name(name, kwargs.get("crate_name")), "crate_features": (crate_features or []) + ["dx_bench"]},
         build_defaults = {"use_libtest_harness": False},
         runner_kwargs = {"src": Label("@dx_prebuilt//:runtime")},
         pass_binary = True,
@@ -495,6 +496,7 @@ FUZZ_COMPATIBLE_WITH = select({
 
 def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, rustc_flags = None, rustc_env = None, **kwargs):
     """A libFuzzer binary built with sancov and AddressSanitizer plus a `<name>_run` runner for `dx fuzz`."""
+    dx_require_srcs("rust_fuzz_test", name, srcs)
     binary_kwargs = {
         "srcs": srcs,
         "deps": (deps or []) + on_os(

@@ -80,8 +80,6 @@ rust_library(
         "src/resolve/test_map.rs",
         "src/resolve/types.rs",
     ],
-    crate_name = "dx_plan",
-    crate_root = "src/lib.rs",
     visibility = VIS_QUALITY_CLI + [
         "//tools/bazelrc:__pkg__",
         "//tools/ci:__pkg__",
@@ -124,7 +122,6 @@ rust_library(
 
 rust_test(
     name = "dx_plan_test",
-    size = "small",
     srcs = [
         "src/args.rs",
         "src/args/build_mode.rs",
@@ -219,7 +216,6 @@ rust_test(
     ],
     coverage_lib = ":dx_plan",
     crate_name = "dx_plan",
-    crate_root = "src/lib.rs",
     data = ["//tools/testing/process_probe"],
     env = {
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)",

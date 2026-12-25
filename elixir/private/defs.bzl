@@ -1,5 +1,6 @@
 """Elixir rules: applications, tests, benchmarks and escripts."""
 
+load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap_test")
@@ -7,17 +8,14 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//erlang:defs.bzl", "erlang_escript_archive")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "nif_priv")
-load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerPltInfo", "ErlangNifInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
+load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerPltInfo", "ErlangAppInfo", "ErlangNifInfo", "flat_deps")
 load(":compile.bzl", _elixir_app = "elixir_app")
 load(":ex_unit.bzl", _ex_unit_test = "ex_unit_test")
-load(":kwargs.bzl", "elixir_app_kwargs", "elixir_cover_opts", "elixir_kwargs", _COVER_LOAD = "COVER_LOAD", _ELIXIR_COMPATIBLE_WITH = "ELIXIR_COMPATIBLE_WITH")
+load(":kwargs.bzl", "elixir_app_kwargs", "elixir_cover_opts", "elixir_kwargs", _ELIXIR_COMPATIBLE_WITH = "ELIXIR_COMPATIBLE_WITH")
 
 visibility("public")
 
-COVER_LOAD = _COVER_LOAD
 ELIXIR_COMPATIBLE_WITH = _ELIXIR_COMPATIBLE_WITH
-
-ErlangAppInfo = _ErlangAppInfo
 
 ELIXIR_SOURCE_GLOBS = ["lib/**/*.ex"]
 
@@ -56,9 +54,9 @@ _elixir_app_forward = dx_library_forward_rule(
                 doc = "The Elixir standard-library PLT dialyzer checks Elixir beams against.",
             ),
         },
-        provides = [_ErlangAppInfo, BeamInfo, ErlangNifInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
-        required_providers = [(_ErlangAppInfo, "ErlangAppInfo")],
-        upstream_providers = [[_ErlangAppInfo]],
+        provides = [ErlangAppInfo, BeamInfo, ErlangNifInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
+        required_providers = [(ErlangAppInfo, "ErlangAppInfo")],
+        upstream_providers = [[ErlangAppInfo]],
         runtime = "besteffort",
         instrument_srcs = True,
     ),
@@ -69,9 +67,9 @@ def cover_sources(apps):
     names = {}
     paths = {}
     for app in apps + flat_deps(apps):
-        for f in app[_ErlangAppInfo].srcs:
+        for f in app[ErlangAppInfo].srcs:
             if f.is_source and f.path.endswith(".ex") and f.owner != None and f.owner.repo_name == "":
-                names[app[_ErlangAppInfo].app_name] = True
+                names[app[ErlangAppInfo].app_name] = True
                 paths[f.short_path] = True
     return sorted(names.keys()), sorted(paths.keys())
 
@@ -102,7 +100,7 @@ _ex_unit_forward_test = dx_executable_forward_rule(
         extra_attrs = dx_lcov_merger_attr() | {
             "apps": attr.label_list(
                 doc = "Elixir app targets whose sources feed test coverage.",
-                providers = [_ErlangAppInfo],
+                providers = [ErlangAppInfo],
             ),
             "_cover_script": attr.label(default = "//elixir/private/coverage:dx_cover.exs", allow_single_file = True),
         },
@@ -146,8 +144,7 @@ def helper_first(srcs):
 
 def elixir_test(name, *, srcs = None, visibility = None, **kwargs):
     """Runs ExUnit test scripts against the apps in deps."""
-    if srcs == None:
-        fail("elixir_test //" + native.package_name() + ":" + name + " needs srcs")
+    dx_require_srcs("elixir_test", name, srcs)
     kwargs = elixir_kwargs(kwargs)
     upstream = dict(kwargs, elixir_opts = elixir_cover_opts(kwargs.get("elixir_opts")))
     apps = {"apps": kwargs["deps"]} if kwargs.get("deps") else None
@@ -155,10 +152,11 @@ def elixir_test(name, *, srcs = None, visibility = None, **kwargs):
 
 _elixir_benchmark_lib = dx_private_dep_rule(
     Label("//elixir/private/bench:dx_bench"),
-    [_ErlangAppInfo, BeamInfo, ErlangNifInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, OutputGroupInfo],
+    [ErlangAppInfo, BeamInfo, ErlangNifInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, OutputGroupInfo],
     "Provides the dx_bench app elixir_bench links.",
 )
 
 def elixir_bench(name, *, srcs, tags = None, deps = None, **kwargs):
     """elixir_test run by dx bench: DxBench.run in srcs runs Benchee and writes dx-bench.json."""
+    dx_require_srcs("elixir_bench", name, srcs)
     dx_lib_bench_test(name, _elixir_benchmark_lib, elixir_test, dict(kwargs, srcs = srcs, deps = deps), tags = tags)

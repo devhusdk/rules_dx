@@ -56,7 +56,6 @@ julia_binary(
 
 julia_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass_test.jl"],
     tags = ["manual"],
     deps = [":Greet"],
@@ -64,7 +63,6 @@ julia_test(
 
 julia_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail_test.jl"],
     tags = ["manual"],
     deps = [":Greet"],
@@ -72,7 +70,6 @@ julia_test(
 
 julia_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["empty_test.jl"],
     tags = ["manual"],
 )

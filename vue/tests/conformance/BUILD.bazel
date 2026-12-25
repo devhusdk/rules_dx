@@ -38,7 +38,6 @@ vue_library(
 
 vue_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass.test.js"],
     data = [
         ":HelloWorld.vue",
@@ -51,7 +50,6 @@ vue_test(
 
 vue_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail.test.js"],
     data = [
         ":HelloWorld.vue",
@@ -64,7 +62,6 @@ vue_test(
 
 vue_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["empty.test.js"],
     node_modules = "//:node_modules",
     package_json = "//:package_json",

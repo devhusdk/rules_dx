@@ -10,7 +10,10 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::{env, fs};
 
-    const PREFIX: &str = "libjulia-internal.so.";
+    const LIBRARIES: [(&str, &str); 2] = [
+        ("libjulia-codegen", "DX_LIBJULIA_CODEGEN"),
+        ("libjulia-internal", "DX_LIBJULIA_INTERNAL"),
+    ];
 
     struct Dynamic {
         exports: BTreeSet<String>,
@@ -32,30 +35,57 @@ mod tests {
             .to_path_buf()
     }
 
-    fn built() -> PathBuf {
-        dx_testing::env_rootpaths("DX_LIBJULIA_INTERNAL")
-            .into_iter()
-            .find(|path| path.file_name().starts_with(PREFIX))
-            .expect("built library in DX_LIBJULIA_INTERNAL")
-            .resolve()
+    struct Library {
+        stem: &'static str,
+        built: PathBuf,
+        name: String,
     }
 
-    fn library() -> String {
-        built()
-            .file_name()
-            .expect("library file name")
-            .to_string_lossy()
-            .into_owned()
+    impl Library {
+        fn all() -> Vec<Self> {
+            LIBRARIES
+                .into_iter()
+                .map(|(stem, variable)| {
+                    let prefix = format!("{stem}.so.");
+                    let built = dx_testing::env_rootpaths(variable)
+                        .into_iter()
+                        .find(|path| path.file_name().starts_with(&prefix))
+                        .unwrap_or_else(|| panic!("no built library in {variable}"))
+                        .resolve();
+                    let name = built
+                        .file_name()
+                        .expect("library file name")
+                        .to_string_lossy()
+                        .into_owned();
+                    Self { stem, built, name }
+                })
+                .collect()
+        }
+
+        fn shipped(&self) -> PathBuf {
+            julia_root().join("lib/julia").join(&self.name)
+        }
+
+        fn aliases(&self) -> [String; 2] {
+            let (major_minor, _patch) = self.name.rsplit_once('.').expect("versioned library name");
+            [format!("{}.so", self.stem), major_minor.to_owned()]
+        }
     }
 
-    fn major_minor_alias() -> String {
-        let library = library();
-        let (alias, _patch) = library.rsplit_once('.').expect("versioned library name");
-        alias.to_owned()
-    }
-
-    fn shipped() -> PathBuf {
-        julia_root().join("lib/julia").join(library())
+    fn loaded(julia: &Path, library: &Library) -> PathBuf {
+        let program = format!(
+            "using Libdl; println(1 + 1); foreach(println, filter(p -> occursin(\"{}\", p), Libdl.dllist()))",
+            library.stem
+        );
+        let run = dx_testing::run(julia, &["--startup-file=no", "-e", &program], &[])
+            .expect("spawn julia");
+        assert!(run.status.success(), "julia failed: {}", run.stderr);
+        let lines: Vec<_> = run.stdout.lines().collect();
+        let &[sum, path] = lines.as_slice() else {
+            panic!("expected a sum and one {}, got {lines:?}", library.stem);
+        };
+        assert_eq!(sum, "2");
+        fs::canonicalize(path).unwrap_or_else(|error| panic!("resolve {path}: {error}"))
     }
 
     fn dynamic(path: &Path) -> Dynamic {
@@ -114,22 +144,25 @@ mod tests {
     }
 
     #[test]
-    fn links_like_the_shipped_library() {
-        let ours = dynamic(&built());
-        let theirs = dynamic(&shipped());
-        assert_eq!(ours.soname, theirs.soname);
-        assert_eq!(ours.needed, theirs.needed);
-        assert_eq!(ours.versions, theirs.versions);
-        let missing: Vec<_> = theirs.exports.difference(&ours.exports).collect();
-        let extra: Vec<_> = ours.exports.difference(&theirs.exports).collect();
-        assert!(
-            missing.is_empty() && extra.is_empty(),
-            "exported symbols differ: missing {missing:?}, extra {extra:?}"
-        );
+    fn libraries_link_like_the_shipped_ones() {
+        for library in Library::all() {
+            let ours = dynamic(&library.built);
+            let theirs = dynamic(&library.shipped());
+            assert_eq!(ours.soname, theirs.soname);
+            assert_eq!(ours.needed, theirs.needed);
+            assert_eq!(ours.versions, theirs.versions);
+            let missing: Vec<_> = theirs.exports.difference(&ours.exports).collect();
+            let extra: Vec<_> = ours.exports.difference(&theirs.exports).collect();
+            assert!(
+                missing.is_empty() && extra.is_empty(),
+                "{}: exported symbols differ: missing {missing:?}, extra {extra:?}",
+                library.name
+            );
+        }
     }
 
     #[test]
-    fn julia_starts_on_the_built_library() {
+    fn julia_starts_on_the_built_libraries() {
         let root = julia_root();
         let scratch = dx_test_scratch::tempdir("libjulia_internal");
         let tree = scratch.path().join("julia");
@@ -153,10 +186,12 @@ mod tests {
         }
         let private = tree.join("lib/julia");
         fs::create_dir_all(&private).expect("mkdir lib/julia");
-        let library = library();
-        copy(&built(), &private.join(&library));
-        for alias in ["libjulia-internal.so".to_owned(), major_minor_alias()] {
-            symlink(&library, private.join(alias)).expect("link library alias");
+        let libraries = Library::all();
+        for library in &libraries {
+            copy(&library.built, &private.join(&library.name));
+            for alias in library.aliases() {
+                symlink(&library.name, private.join(alias)).expect("link library alias");
+            }
         }
         for listed in fs::read_dir(root.join("lib/julia")).expect("read lib/julia") {
             let entry = listed.expect("lib/julia entry");
@@ -172,28 +207,11 @@ mod tests {
                 symlink(entry.path(), target).expect("link root entry");
             }
         }
-        let run = dx_testing::run(
-            &tree.join("bin/julia"),
-            &[
-                "--startup-file=no",
-                "-e",
-                "using Libdl; println(1 + 1); foreach(println, filter(p -> occursin(\"libjulia-internal\", p), Libdl.dllist()))",
-            ],
-            &[],
-        )
-        .expect("spawn julia");
-        assert!(run.status.success(), "julia failed: {}", run.stderr);
-        let mut lines = run.stdout.lines();
-        assert_eq!(lines.next(), Some("2"), "stdout: {}", run.stdout);
-        let loaded: Vec<_> = lines.collect();
-        let expected = fs::canonicalize(private.join(&library)).expect("resolve scratch library");
-        assert!(
-            loaded
-                .iter()
-                .any(|path| fs::canonicalize(path).ok().as_deref() == Some(expected.as_path())),
-            "loaded {loaded:?}, expected {}",
-            expected.display()
-        );
+        for library in &libraries {
+            let expected =
+                fs::canonicalize(private.join(&library.name)).expect("resolve scratch library");
+            assert_eq!(loaded(&tree.join("bin/julia"), library), expected);
+        }
     }
 
     fn toolchain_julia() -> PathBuf {
@@ -209,6 +227,7 @@ mod tests {
     ) -> (u64, Vec<Vec<u8>>) {
         let rel = env::var("DX_PACKAGE_IMAGE").expect("DX_PACKAGE_IMAGE must be set");
         let driver = dx_testing::resolve_runfiles(&rel);
+        let cpu_target = env::var("DX_JULIA_CPU_TARGET").expect("DX_JULIA_CPU_TARGET must be set");
         let run = dx_testing::run(
             &toolchain_julia(),
             &[
@@ -218,7 +237,7 @@ mod tests {
                 package,
                 heap_target_increment,
             ],
-            &[("DX_TICKS", ticks)],
+            &[("DX_TICKS", ticks), ("JULIA_CPU_TARGET", &cpu_target)],
         )
         .expect("spawn julia");
         assert!(run.status.success(), "julia failed: {}", run.stderr);
@@ -254,37 +273,39 @@ mod tests {
     }
 
     #[test]
-    fn the_registered_toolchain_runs_on_the_built_library() {
+    fn package_images_do_not_depend_on_addresses() {
+        let scratch = dx_test_scratch::tempdir("package_image");
+        for (package, up, down) in [
+            ("Placed", "1", "-64"),
+            ("Listed", "1", "2"),
+            ("Cloned", "-90000", "1"),
+        ] {
+            let (many, ascending) = package_image(scratch.path(), package, "4M", up);
+            let (few, mixed) = package_image(scratch.path(), package, "4M", down);
+            assert!(
+                many > few,
+                "{package}: neighbours in address order: {many} and {few}"
+            );
+            assert!(!ascending.is_empty(), "{package}: no package image written");
+            assert!(ascending == mixed, "{package}: package images differ");
+        }
+    }
+
+    #[test]
+    fn the_registered_toolchain_runs_on_the_built_libraries() {
         let julia = toolchain_julia();
-        let run = dx_testing::run(
-            &julia,
-            &[
-                "--startup-file=no",
-                "-e",
-                "using Libdl; foreach(println, filter(p -> occursin(\"libjulia-internal\", p), Libdl.dllist()))",
-            ],
-            &[],
-        )
-        .expect("spawn julia");
-        assert!(run.status.success(), "julia failed: {}", run.stderr);
-        let loaded: Vec<_> = run.stdout.lines().collect();
-        let (Some(path), 1) = (loaded.first(), loaded.len()) else {
-            panic!("expected one libjulia-internal, loaded {loaded:?}");
-        };
-        let resolved =
-            fs::canonicalize(path).unwrap_or_else(|error| panic!("resolve {path}: {error}"));
         let julia_exe = fs::canonicalize(&julia).expect("resolve toolchain julia");
         let root = julia_exe
             .parent()
             .and_then(Path::parent)
             .expect("julia lives in <root>/bin");
-        assert_eq!(resolved, root.join("lib/julia").join(library()));
-        let shipped = fs::read(shipped()).expect("read shipped library");
-        let ours = fs::read(&resolved).expect("read loaded library");
-        assert!(
-            ours != shipped,
-            "julia loaded the shipped library from {path}"
-        );
-        assert_eq!(dynamic(&resolved).exports, dynamic(&built()).exports);
+        for library in Library::all() {
+            let resolved = loaded(&julia, &library);
+            assert_eq!(resolved, root.join("lib/julia").join(&library.name));
+            let shipped = fs::read(library.shipped()).expect("read shipped library");
+            let ours = fs::read(&resolved).expect("read loaded library");
+            assert!(ours != shipped, "julia loaded the shipped {}", library.name);
+            assert_eq!(dynamic(&resolved).exports, dynamic(&library.built).exports);
+        }
     }
 }

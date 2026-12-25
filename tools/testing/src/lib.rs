@@ -22,11 +22,12 @@ pub mod http;
 pub mod js;
 
 pub use checks::{
-    assert_no_host_compiler, assert_valid_json, contains_bytes, expect_absent, expect_contains,
-    must, sha256_file, starlark_const,
+    assert_no_host_compiler, assert_valid_json, expect_absent, expect_contains, must, sha256_file,
+    starlark_const,
 };
 pub use dx_testing_base::{
-    copy_tree, rlocation, rlocation_key, runfile_is_link, runfile_link_target,
+    contains_bytes, copy_tree, make_writable, rlocation, rlocation_key, runfile_is_link,
+    runfile_link_target,
 };
 pub use env_inputs::{
     env_file, env_file_ending, env_files, env_rlocation, env_text, fake_tool, process_probe,

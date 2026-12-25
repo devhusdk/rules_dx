@@ -181,6 +181,7 @@ members = [
   "dart/private/tools/lock",
   "tools/docs/python",
   "tools/docs/python/extract",
+  "qt/private/crates",
   "qt/private/tools/rust",
   "qt/tests",
   "core/quality/adapter",

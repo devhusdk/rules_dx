@@ -186,9 +186,7 @@ swift_binary_provider_test(
 
 rust_test(
     name = "hello_link_test",
-    size = "small",
     srcs = ["link_test.rs"],
-    crate_root = "link_test.rs",
     data = [
         ":hello",
         "@llvm//tools:llvm-readelf",
@@ -203,9 +201,7 @@ rust_test(
 
 rust_test(
     name = "hello_macho_test",
-    size = "small",
     srcs = ["macho_test.rs"],
-    crate_root = "macho_test.rs",
     data = [":hello"],
     env = {"HELLO": "$(rlocationpath :hello)"},
     target_compatible_with = ["@platforms//os:macos"],

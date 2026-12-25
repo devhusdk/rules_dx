@@ -1,10 +1,12 @@
-"""Analysis tests that Linux Cabal builds hand the C toolchain's flags to GHC, hsc2hs and Cabal's own C checks."""
+"""Analysis tests that Cabal builds on Linux, and on macOS with the LLVM toolchain, hand the C toolchain's flags to GHC, hsc2hs and Cabal's own C checks."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//core:platform_analysistest.bzl", "platform_actions_test")
+load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_target_test")
 
 visibility("private")
+
+_CC_WRAPPER = "@rules_haskell//haskell:cc_wrapper"
 
 _TRIPLE = "x86_64-linux-musl"
 
@@ -37,6 +39,43 @@ def _library_impl(env, actions):
     asserts.equals(env, resource_dirs, [arg for arg in args if arg.startswith("--gcc-option=")])
     asserts.false(env, "--ghc-option=-optl" + _TRIPLE in args, "want no executable link flags for the shared library in %s" % args)
 
+def _suffixes(args, prefix):
+    return [arg.removeprefix(prefix) for arg in args if arg.startswith(prefix)]
+
+def _macos_llvm_impl(env, actions):
+    args = _extra_args(env, actions)
+    compile_flags = _suffixes(args, "--ghc-option=-optc")
+    asserts.true(env, "-isysroot" in compile_flags, "want the SDK in %s" % compile_flags)
+    asserts.equals(env, compile_flags + ["-fuse-ld=lld"], _suffixes(args, "--gcc-option="))
+    link_flags = _suffixes(args, "--hsc2hs-option=--lflag=")
+    asserts.true(env, "-isysroot" in link_flags, "want the SDK in %s" % link_flags)
+    merge_flags = _suffixes(args, "--ghc-option=-optlm")
+    for flag in ["--target=", "-mmacosx-version-min="]:
+        asserts.equals(env, 1, len(_suffixes(merge_flags, flag)))
+    cc_args = _wrapper_args(env, actions)["toolchain_info"]["ghc_cc_args"]
+    asserts.equals(env, "$CC", cc_args[cc_args.index("-pgmlm") + 1])
+
+def _has_zig(target):
+    return "zig" in [f.basename for f in target[DefaultInfo].default_runfiles.files.to_list()]
+
+def _merges_with_zig_impl(env, target):
+    asserts.true(env, _has_zig(target), "want Zig in the runfiles of the C compiler wrapper")
+
+def _merges_without_zig_impl(env, target):
+    asserts.false(env, _has_zig(target), "want no Zig in the runfiles of the C compiler wrapper")
+
+_MACOS_LLVM = {
+    "//command_line_option:host_platform": str(Label("//tools/platforms:macos_arm64")),
+    "//command_line_option:platforms": [str(Label("//tools/platforms:macos_arm64"))],
+    str(Label("//cc/private/toolchain:macos_llvm")): True,
+}
+
+_macos_llvm_test = platform_actions_test(_macos_llvm_impl, config_settings = _MACOS_LLVM, cross_tests = True)
+
+_merges_with_zig_test = platform_target_test(_merges_with_zig_impl, config_settings = _MACOS_LLVM, cross_tests = True)
+
+_merges_without_zig_test = platform_target_test(_merges_without_zig_impl)
+
 _CONFIG = {
     "//command_line_option:platforms": [str(Label("//tools/platforms:linux_x86_64_musl"))],
 }
@@ -55,6 +94,9 @@ def haskell_cabal_setup_cc_tests(name, library, setup_deps_library, **kwargs):
     _setup_deps_cc_test(name = name + "_setup_deps", size = "small", target_under_test = setup_deps_library, **kwargs)
 
 def haskell_cabal_cc_flags_tests(name, binary, library):
-    """Declares tests that a musl Cabal binary and library get the musl compile flags and only the binary gets the link flags."""
+    """Declares tests that a musl Cabal binary and library get the musl compile flags and only the binary gets the link flags, and that a macOS library built with LLVM gets the SDK everywhere and Zig as its object merger."""
     _binary_test(name = name + "_binary", size = "small", target_compatible_with = cross_tests_compatible_with("linux_x86_64"), target_under_test = binary)
     _library_test(name = name + "_library", size = "small", target_compatible_with = cross_tests_compatible_with("linux_x86_64"), target_under_test = library)
+    _macos_llvm_test(name = name + "_macos_llvm", size = "small", target_compatible_with = cross_tests_compatible_with("macos_arm64"), target_under_test = library)
+    _merges_with_zig_test(name = name + "_macos_llvm_zig", size = "small", target_compatible_with = cross_tests_compatible_with("macos_arm64"), target_under_test = _CC_WRAPPER)
+    _merges_without_zig_test(name = name + "_no_zig", size = "small", target_under_test = _CC_WRAPPER)

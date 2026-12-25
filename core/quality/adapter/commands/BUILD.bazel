@@ -24,8 +24,6 @@ rust_library(
         "src/launch.rs",
         "src/lib.rs",
     ],
-    crate_name = "quality_commands",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/path_core:dx_path_core",
         "//core/quality/exec:quality_exec_schema",
@@ -35,7 +33,6 @@ rust_library(
 
 rust_test(
     name = "quality_commands_test",
-    size = "small",
     srcs = [
         "src/commands/config_files.rs",
         "src/commands/functional.rs",
@@ -64,7 +61,6 @@ rust_test(
     ],
     coverage_lib = ":quality_commands",
     crate_name = "quality_commands",
-    crate_root = "src/lib.rs",
     data = ["//python/private/ide:python_tool"],
     env = {"DX_TEST_PYTHON": "$(rootpath //python/private/ide:python_tool)"},
     deps = all_crate_deps(

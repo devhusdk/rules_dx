@@ -686,11 +686,9 @@ def dx_setdefaults(kwargs, defaults):
         out.setdefault(key, value)
     return out
 
-def dx_language_kwargs(kwargs, skip_tags = [], compatible_with = []):
-    """Returns kwargs with skip tags appended once and the platform guard appended."""
-    out = dx_append_flags(kwargs, "tags", skip_tags)
-    out["target_compatible_with"] = (kwargs.get("target_compatible_with") or []) + compatible_with
-    return out
+def dx_language_kwargs(kwargs, compatible_with):
+    """Returns kwargs with the platform guard appended."""
+    return dict(kwargs, target_compatible_with = (kwargs.get("target_compatible_with") or []) + compatible_with)
 
 def dx_platform_kwargs(kwargs):
     """Returns the kwargs that say what a macro builds for. They go to the public target only: its rule holds PLATFORMS_ATTRS, or Bazel rejects platforms and min_os at the name the user wrote."""

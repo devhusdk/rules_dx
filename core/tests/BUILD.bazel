@@ -25,7 +25,8 @@ load(":jammy_runtime_tests.bzl", "jammy_runtime_tests")
 load(":license_tests.bzl", "license_tests")
 load(":limit_gate_tests.bzl", "limit_gate_tests")
 load(":lock_check_tests.bzl", "lock_check_tests")
-load(":lock_hub_tests.bzl", "duplicate_hub", "lock_hub_tests")
+load(":lock_hub_tests.bzl", "duplicate_hub", "lock_hub_tests", "repeated_hub")
+load(":module_tags_tests.bzl", "foreign_tag", "module_tags_tests", "repeated_name", "repeated_tag")
 load(":native_coverage_tests.bzl", "native_coverage_tests")
 load(":native_test_tests.bzl", "native_test_tests")
 load(":no_coverage_tests.bzl", "no_coverage_tests")
@@ -102,8 +103,57 @@ duplicate_hub(
 
 failure_test(
     name = "duplicate_hub_test",
-    expected_failure_substring = 'fixture hub "packages" is declared by both app and dep',
+    expected_failure_substring = 'fixture hub "packages" is declared by both app and dep; found struct(dev = False, name = "packages") and struct(dev = False, name = "packages")',
     target = ":duplicate_hub",
+)
+
+repeated_hub(
+    name = "repeated_hub",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "repeated_hub_test",
+    expected_failure_substring = 'fixture.lock may appear only once for packages; found struct(dev = False, name = "packages") and struct(dev = True, name = "packages")',
+    target = ":repeated_hub",
+)
+
+module_tags_tests(
+    name = "module_tags",
+    size = "small",
+)
+
+repeated_tag(
+    name = "repeated_tag",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "repeated_tag_test",
+    expected_failure_substring = 'fixture.pick may appear only once; found struct(name = "first", values = []) and struct(name = "second", values = [])',
+    target = ":repeated_tag",
+)
+
+repeated_name(
+    name = "repeated_name",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "repeated_name_test",
+    expected_failure_substring = 'fixture.pick may appear only once for same; found struct(name = "same", values = ["x"]) and struct(name = "same", values = ["y"])',
+    target = ":repeated_name",
+)
+
+foreign_tag(
+    name = "foreign_tag",
+    tags = ["manual"],
+)
+
+failure_test(
+    name = "foreign_tag_test",
+    expected_failure_substring = 'fixture.pick is only for owner; found struct(name = "mine", values = [])',
+    target = ":foreign_tag",
 )
 
 entry_tests(name = "entry")
@@ -177,7 +227,6 @@ starlark_test(
     file_checks = {
         "//cc/private:defs.bzl": "dx_warnings_as_errors(",
         "//d/private:kwargs.bzl": "dx_warnings_flags(",
-        "//dart/private:defs.bzl": "dx_without_warnings_attr(",
         "//dotnet/private:wrapper.bzl": "dx_warnings_as_errors(",
         "//elixir/private:kwargs.bzl": "dx_warnings_as_errors(",
         "//erlang/private:kwargs.bzl": "dx_warnings_as_errors(",
@@ -192,8 +241,6 @@ starlark_test(
         "//rust/private:defs.bzl": "dx_warnings_as_errors(",
         "//scala/private:validate.bzl": "dx_warnings_flags(",
         "//swift/private:defs.bzl": "dx_warnings_as_errors(",
-        "//typescript/private:defs.bzl": "dx_without_warnings_attr(",
-        "//zig/private:defs.bzl": "dx_without_warnings_attr(",
     },
     mode = "execution",
 )
@@ -310,6 +357,7 @@ real_source_target(
         "limit_gate_tests.bzl",
         "lock_check_tests.bzl",
         "lock_hub_tests.bzl",
+        "module_tags_tests.bzl",
         "native_coverage_tests.bzl",
         "native_test_tests.bzl",
         "no_coverage_tests.bzl",
@@ -358,7 +406,6 @@ write_file(
 
 cc_test(
     name = "exec_group_forwarder",
-    size = "small",
     srcs = [":exec_group_forwarder_src"],
     exec_group_compatible_with = {
         "test": [":exec_group_universal"],
@@ -380,7 +427,6 @@ starlark_test(
 
 cc_test(
     name = "lcov_merger_env",
-    size = "small",
     srcs = [":exec_group_forwarder_src"],
     env = {"LCOV_MERGER": "merger"},
     tags = ["manual"],

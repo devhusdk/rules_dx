@@ -210,29 +210,34 @@ filter(Suite, Cases, Flags) ->
 with_logdir(Logdir, Fun) ->
     case os:type() of
         {win32, _} ->
-            Drive = subst_drive(filename:nativename(Logdir), "BHIJKLMNOPQRSTUVWXYZ"),
+            Link = filename:join(os:getenv("TEST_TMPDIR"), "ct." ++ os:getpid()),
+            ok = make_junction(Link, Logdir),
             try
-                Fun([Drive, $:])
+                Fun(Link)
             after
-                system_tool("subst", [[Drive, $:], "/d"])
+                ok = file:del_dir(Link)
             end;
         _ ->
             Fun(Logdir)
     end.
 
-subst_drive(_, []) ->
-    io:format(standard_error, "no free drive letter for the ct log directory~n", []),
-    halt(1);
-subst_drive(Logdir, [Drive | Rest]) ->
-    case system_tool("subst", [[Drive, $:], Logdir]) of
-        0 -> Drive;
-        _ -> subst_drive(Logdir, Rest)
+make_junction(Link, Target) ->
+    Cmd = filename:join([os:getenv("SystemRoot", "C:/Windows"), "System32", "cmd.exe"]),
+    Quoted = [["\"", filename:nativename(Path), "\""] || Path <- [Cmd, Link, Target]],
+    Line = lists:flatten(io_lib:format("~ts /d /c mklink /J ~ts ~ts", Quoted)),
+    Port = open_port({spawn, Line}, [exit_status, hide, stderr_to_stdout]),
+    case output(Port, []) of
+        {0, _} -> ok;
+        {Status, Text} -> {error, {Status, Line, string:trim(Text)}}
     end.
 
-system_tool(Name, Args) ->
-    Exe = filename:join([os:getenv("SystemRoot", "C:/Windows"), "System32", Name ++ ".exe"]),
-    Port = open_port({spawn_executable, Exe}, [{args, Args}, exit_status, hide, stderr_to_stdout]),
-    collect(Port, false).
+output(Port, Read) ->
+    receive
+        {Port, {data, Data}} ->
+            output(Port, [Read, Data]);
+        {Port, {exit_status, Status}} ->
+            {Status, lists:flatten(Read)}
+    end.
 
 ct_run(Root, Filter, Logdir, Flags) ->
     App = value("cover_app", Flags),
@@ -310,15 +315,13 @@ spawn_tool(Name, Dir, Args) ->
     Port = open_port({spawn_executable, Path}, [
         {args, Args}, {cd, Dir}, binary, exit_status, hide, stderr_to_stdout
     ]),
-    collect(Port, true).
+    collect(Port).
 
-collect(Port, Echo) ->
+collect(Port) ->
     receive
-        {Port, {data, Data}} when Echo ->
+        {Port, {data, Data}} ->
             ok = file:write(standard_io, Data),
-            collect(Port, Echo);
-        {Port, {data, _}} ->
-            collect(Port, Echo);
+            collect(Port);
         {Port, {exit_status, Status}} ->
             Status
     end.

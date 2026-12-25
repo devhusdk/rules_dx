@@ -1,10 +1,11 @@
 use crate::bazel_hint;
-use crate::common::{BAZEL_NO_TESTS, emit_event, flush_out, stdout_output_code};
+use crate::common::{BAZEL_NO_TESTS, emit_built, emit_event, flush_out, stdout_output_code};
 use dx_adopt::dependency_sets::DependencySetsError;
 use dx_error::code::{Cause, ErrorCode};
 use dx_error::{EXIT_INFRA, Location};
 use dx_output::{
     Excerpt, FailureFacts, FinishedCounts, OutputMode, command_finished, failure_event,
+    with_correlation,
 };
 use dx_plan::args::Command;
 use dx_plan::args::help;
@@ -394,16 +395,7 @@ pub fn install_panic_hint() {
     }));
 }
 
-#[inline]
-pub fn report_failure(
-    output: OutputMode,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    failure: &Failure,
-) -> i32 {
-    if let Some(signo) = interrupted() {
-        return cancel(output, out, err, signo);
-    }
+fn print_failure(err: &mut dyn Write, failure: &Failure) {
     if failure.code == ErrorCode::InvalidArguments {
         dx_output::write_stderr(err, format_args!("dx: {}\n", failure.message));
     } else {
@@ -425,12 +417,46 @@ pub fn report_failure(
     } else if let Some(next) = next_hint(failure) {
         dx_output::write_stderr(err, format_args!("{next}\n"));
     }
+}
+
+#[inline]
+pub fn report_failure(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    failure: &Failure,
+) -> i32 {
+    if let Some(signo) = interrupted() {
+        return cancel(output, out, err, signo);
+    }
+    print_failure(err, failure);
     if output == OutputMode::Json
         && let Err(exit) = emit_failure_events(out, failure)
     {
         return exit;
     }
     failure.exit
+}
+
+#[inline]
+pub fn report_target_failure(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    failure: &Failure,
+    correlation: &str,
+) -> Result<i32, i32> {
+    if let Some(signo) = interrupted() {
+        return Err(cancel(output, out, err, signo));
+    }
+    print_failure(err, failure);
+    if output == OutputMode::Json {
+        emit_built(
+            out,
+            error_event_of(failure).map(|event| with_correlation(event, correlation))?,
+        )?;
+    }
+    Ok(failure.exit)
 }
 
 #[inline]
@@ -706,7 +732,7 @@ mod tests {
         let next = event["next"].as_str().expect("next");
         assert!(next.contains("/w/a/BUILD.bazel:7:8"), "{next}");
         assert!(!next.starts_with("next: "), "{next}");
-        assert_eq!(event["file"], "a/BUILD.bazel");
+        assert_eq!(event["path"], "a/BUILD.bazel");
         assert_eq!(event["line"], 7u64);
     }
 
@@ -723,10 +749,10 @@ mod tests {
             .expect_err("broken");
         let event = error_event_of(&Failure::resolve(&error)).expect("event");
         assert_eq!(event["code"], "invalid_config");
-        assert_eq!(event["file"], "pkg/BUILD.bazel");
+        assert_eq!(event["path"], "pkg/BUILD.bazel");
         assert_eq!(event["line"], 4u64);
         let unplaced = error_event_of(&Failure::resolve(&ResolveError::EmptyScope)).expect("event");
-        assert_eq!((unplaced.get("file"), unplaced.get("line")), (None, None));
+        assert_eq!((unplaced.get("path"), unplaced.get("line")), (None, None));
     }
 
     #[test]
@@ -861,7 +887,7 @@ mod tests {
         assert_eq!(events[0]["event"], "error");
         assert_eq!(events[0]["code"], "query_failed");
         assert_eq!(events[0]["cause"], "query");
-        assert_eq!(events[0]["status"], 7u64);
+        assert_eq!(events[0]["exit_code"], 7u64);
         assert_eq!(events[0]["phase"], "resolve");
         assert_eq!(events[0]["excerpt"], "Loading: 1 package\nERROR: boom");
         assert_eq!(events[0]["truncated"], false);

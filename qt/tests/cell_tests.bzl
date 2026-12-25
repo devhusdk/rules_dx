@@ -2,7 +2,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//core:platform_analysistest.bzl", "platform_analysistest")
-load("//qt/private:defs.bzl", "QT_COMPATIBLE_WITH")
+load("//qt/private:cells.bzl", "QT_COMPATIBLE_WITH")
 
 visibility("private")
 

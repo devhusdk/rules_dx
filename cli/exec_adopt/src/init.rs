@@ -4,7 +4,9 @@ use dx_error::stdio::counted;
 use std::io::Write;
 
 use dx_error::notice::NoticeCode;
-use dx_exec_core::common::{check_stdout_write, emit_built, emit_event, refusal, report_dx_error};
+use dx_exec_core::common::{
+    check_stdout_write, emit_built, emit_event, emit_started, refusal, report_dx_error,
+};
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, PlanFindingEvent, command_finished, command_started,
     init_plan_event, notice_event, write_next_step, write_stderr,
@@ -308,14 +310,6 @@ fn validate_init_args(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Option<i32> {
-    if invocation.applies() && invocation.output == OutputMode::Json {
-        return Some(refusal(
-            invocation.output,
-            out,
-            err,
-            "dx init --apply has no JSON output; drop --output=json",
-        ));
-    }
     if !invocation.accept_license.is_empty() && !invocation.applies() {
         return Some(refusal(
             invocation.output,
@@ -443,6 +437,11 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
             return report_dx_error(invocation.output, out, err, ErrorCode::InitFailed, &failure);
         }
     };
+    let existing = existing_files(&target, &planned, &module);
+    let json = invocation.output == OutputMode::Json;
+    if json && let Err(exit) = emit_started(invocation, out) {
+        return exit;
+    }
     let mut result = init_files::apply(
         root,
         &target.prefix,
@@ -478,6 +477,24 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
         ));
         steps.extend(github_steps(&planned));
     }
+    let next = next_steps(DX_RUNNER, target.blocker.is_some());
+    if json {
+        if result.is_ok() {
+            steps.push(next);
+        }
+        return wiring::emit(
+            &wiring::Written {
+                applied: &applied,
+                existing: &existing,
+                notes: &notes,
+                steps: &steps,
+            },
+            result,
+            ErrorCode::InitFailed,
+            out,
+            err,
+        );
+    }
     let code = wiring::report(
         invocation,
         &applied,
@@ -492,15 +509,22 @@ pub(crate) fn execute_init(invocation: &Invocation, env: AdoptEnv<'_>, patches: 
     }
     if code == 0i32
         && !summaries_suppressed(invocation)
-        && let Err(exit) = check_stdout_write(write!(
-            out,
-            "{}",
-            next_steps(DX_RUNNER, target.blocker.is_some())
-        ))
+        && let Err(exit) = check_stdout_write(writeln!(out, "next: {next}"))
     {
         return exit;
     }
     code
+}
+
+fn existing_files(target: &Target, planned: &[InitFile], module: &UserPatches) -> BTreeSet<String> {
+    planned
+        .iter()
+        .map(|file| file.path.as_str())
+        .chain(module.edits.iter().map(|edit| edit.path.as_str()))
+        .chain([ROOT_LOCK])
+        .filter(|path| target.root.join(path).exists())
+        .map(|path| format!("{}{path}", target.prefix))
+        .collect()
 }
 
 fn sync_step(runner: &str, envrc_refused: bool) -> String {
@@ -529,11 +553,9 @@ fn github_steps(planned: &[InitFile]) -> Vec<String> {
 
 fn next_steps(runner: &str, adopting: bool) -> String {
     if adopting {
-        format!("next: run `{runner} build //...`\n")
+        format!("run `{runner} build //...`")
     } else {
-        format!(
-            "next: add your code, then run `{runner} generate --apply` and `{runner} build //...`\n"
-        )
+        format!("add your code, then run `{runner} generate --apply` and `{runner} build //...`")
     }
 }
 
@@ -762,8 +784,8 @@ mod tests {
     use crate::execute_adoption;
     use crate::pinned_lock::refresh_with_pinned_bazel;
     use crate::test_support::{
-        APPLIED_LOCK, Bazels, STALE_BAZEL, Truncated, adopt, env, invocation, run, run_bazels,
-        run_shipped,
+        APPLIED_LOCK, Bazels, STALE_BAZEL, Truncated, adopt, env, event_kinds, events_of_kind,
+        invocation, json_events, run, run_bazels, run_shipped,
     };
     use alloc::collections::BTreeSet;
     use dx_adopt::licenses;
@@ -1785,16 +1807,86 @@ mod tests {
         let root = scratch.path().to_path_buf();
         let (code, out, err) = run(&invocation(&["init", "--apply"]), &root);
         assert_eq!(code, 0i32, "{err}");
-        assert!(out.ends_with(&next_steps(DX_RUNNER, false)), "{out}");
+        assert!(
+            out.ends_with(&format!("next: {}\n", next_steps(DX_RUNNER, false))),
+            "{out}"
+        );
+    }
+
+    fn json_apply(root: &Path) -> Vec<serde_json::Value> {
+        let inv = invocation(&["init", "--apply", "--no-generate", "--output=json"]);
+        let (code, out, err) = run(&inv, root);
+        assert_eq!(code, 0i32, "{out}{err}");
+        json_events(&out)
+    }
+
+    fn changed<'event>(events: &'event [serde_json::Value], kind: &str) -> BTreeSet<&'event str> {
+        events_of_kind(events, "change")
+            .into_iter()
+            .filter(|event| event["kind"] == kind && event["effect"] == "applied")
+            .filter_map(|event| event["path"].as_str())
+            .collect()
+    }
+
+    #[test]
+    fn init_apply_json_tells_created_files_from_modified_ones() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-json-");
+        let root = scratch.path();
+        fs::write(root.join(".gitignore"), "/target/\n").expect("ignore");
+        let first = json_apply(root);
+        assert_eq!(first[0]["event"], "command_started");
+        assert_eq!(changed(&first, "modify"), BTreeSet::from([".gitignore"]));
+        let created = changed(&first, "create");
+        assert!(
+            created.contains("MODULE.bazel") && created.contains(".bazelrc"),
+            "{created:?}"
+        );
+        let steps: Vec<&str> = events_of_kind(&first, "notice")
+            .into_iter()
+            .filter(|event| event["code"] == "init_next_step")
+            .filter_map(|event| event["message"].as_str())
+            .collect();
+        assert_eq!(steps.last(), Some(&next_steps(DX_RUNNER, false).as_str()));
+        let finished = first.last().expect("finished");
+        assert_eq!(finished["event"], "command_finished");
+        assert_eq!(finished["changes"]["create"], created.len());
+        assert_eq!(finished["changes"]["modify"], 1i32);
+
+        fs::remove_file(root.join("AGENTS.md")).expect("remove");
+        fs::write(root.join(".gitignore"), "/target/\n").expect("ignore");
+        let second = json_apply(root);
+        assert_eq!(changed(&second, "create"), BTreeSet::from(["AGENTS.md"]));
+        assert_eq!(changed(&second, "modify"), BTreeSet::from([".gitignore"]));
+        let refused: Vec<&serde_json::Value> = events_of_kind(&second, "change")
+            .into_iter()
+            .filter(|event| event["effect"] == "refused")
+            .collect();
+        assert!(
+            refused.iter().any(|event| event["path"] == ".envrc"),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn a_failed_init_apply_json_ends_with_the_error() {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-init-json-fail-");
+        let root = scratch.path();
+        fs::write(root.join(".vscode"), "file").expect("blocker");
+        let inv = invocation(&["init", "--apply", "--no-generate", "--output=json"]);
+        let (code, out, _) = run(&inv, root);
+        assert_eq!(code, 1i32, "{out}");
+        let events = json_events(&out);
+        assert_eq!(event_kinds(&events), ["error", "command_finished"]);
+        assert_eq!(events[0]["code"], "init_failed");
     }
 
     #[test]
     fn next_steps_name_the_global_dx() {
         assert_eq!(
             next_steps(DX_RUNNER, false),
-            "next: add your code, then run `dx generate --apply` and `dx build //...`\n"
+            "add your code, then run `dx generate --apply` and `dx build //...`"
         );
-        assert_eq!(next_steps(DX_RUNNER, true), "next: run `dx build //...`\n");
+        assert_eq!(next_steps(DX_RUNNER, true), "run `dx build //...`");
     }
 
     #[test]

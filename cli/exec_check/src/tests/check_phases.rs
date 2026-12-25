@@ -279,7 +279,7 @@ fn check_json_carries_the_bes_url_and_phase_times() {
         "{out}"
     );
     assert!(
-        phases.iter().all(|phase| phase["wall_ms"].is_u64()),
+        phases.iter().all(|phase| phase["duration_ms"].is_u64()),
         "{out}"
     );
     assert_eq!(phases[1]["processes"]["total"], 9i32, "{out}");
@@ -375,7 +375,7 @@ fn check_json_brackets_phase_lifecycles() {
             serde_json::json!(format!("check/{phase}")),
             "{event}"
         );
-        assert_eq!(event["schema"]["major"], 4i32, "{event}");
+        assert_eq!(event["schema"]["major"], dx_output::SCHEMA_MAJOR, "{event}");
     }
 }
 

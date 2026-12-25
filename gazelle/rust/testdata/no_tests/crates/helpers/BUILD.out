@@ -3,7 +3,5 @@ load("@rules_dx//rust:defs.bzl", "rust_library")
 rust_library(
     name = "helpers",
     srcs = ["src/lib.rs"],
-    crate_name = "helpers",
-    crate_root = "src/lib.rs",
     visibility = ["//visibility:public"],
 )

@@ -1,8 +1,9 @@
 """Thin D wrappers over rules_d."""
 
 load("@rules_d//d:defs.bzl", _d_binary = "d_binary", _d_library = "d_library", _d_test = "d_test")
-load("@rules_d//d/private:providers.bzl", _DInfo = "DInfo")
+load("@rules_d//d/private:providers.bzl", "DInfo")
 load("//core:coverage_tools.bzl", "coverage_tool")
+load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:native_test.bzl", "native_test")
@@ -10,14 +11,11 @@ load("//core:no_coverage.bzl", "no_coverage_transition")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:wrapper.bzl", "DX_EXEC_PROVIDES", "dx_append_flags", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load(":kwargs.bzl", "d_kwargs", _D_CELLS = "D_CELLS", _D_COMPATIBLE_WITH = "D_COMPATIBLE_WITH")
+load(":kwargs.bzl", "d_kwargs", _D_COMPATIBLE_WITH = "D_COMPATIBLE_WITH")
 
 visibility(["//d", "//d/private/fuzz", "//d/tests", "//d/tests/conformance", "//d/tests/fixtures/bench", "//d/tests/fixtures/cc_interop", "//d/tests/fixtures/coverage", "//d/tests/fixtures/d_app/diagnostics", "//d/tests/fixtures/fuzz", "//d/tests/fixtures/hello", "//tools/docs/d/fixture"])
 
-D_CELLS = _D_CELLS
 D_COMPATIBLE_WITH = _D_COMPATIBLE_WITH
-
-DInfo = _DInfo
 
 _D_EXEC_PROVIDES = DX_EXEC_PROVIDES
 
@@ -30,9 +28,9 @@ _D = dx_language_spec(what = "d_*", quality_specs = _SPECS, allow_files = _EXTS)
 _d_library_forward = dx_library_forward_rule(
     _D,
     dx_forward_spec(
-        provides = [_DInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
-        required_providers = [(_DInfo, "DInfo")],
-        upstream_providers = [[_DInfo]],
+        provides = [DInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
+        required_providers = [(DInfo, "DInfo")],
+        upstream_providers = [[DInfo]],
         runtime = "besteffort",
         instrument_srcs = True,
     ),
@@ -105,22 +103,19 @@ def d_binary(name, *, srcs = None, visibility = None, **kwargs):
     upstream = dict(kwargs, tags = dx_upstream_tags(kwargs.get("tags", None)))
     dx_wrap_binary(name, _d_binary, _d_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream, quality_srcs = quality_srcs, **kwargs)
 
-D_COVERAGE_COLLECTOR = True
-
 _COUNT_TESTS = Label("//d/private:count_tests.d")
 
 def d_test(name, *, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_d d_test rule. A test without unittest blocks fails, unless its sources have their own main."""
-    if srcs == None:
-        fail("d_test //" + native.package_name() + ":" + name + " needs srcs")
+    dx_require_srcs("d_test", name, srcs)
     kwargs = d_kwargs(kwargs)
     quality_srcs = d_quality_srcs(srcs, kwargs.get("string_srcs"))
     kwargs = _cover(kwargs)
-    dx_wrap_test(name, _d_test, _d_forward_test, srcs + [_COUNT_TESTS], visibility = visibility, quality_srcs = quality_srcs, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, coverage_collector = D_COVERAGE_COLLECTOR, **kwargs)
+    dx_wrap_test(name, _d_test, _d_forward_test, srcs + [_COUNT_TESTS], visibility = visibility, quality_srcs = quality_srcs, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, **kwargs)
 
 _d_fuzzer_driver = dx_private_dep_rule(
     Label("//d/private/fuzz:fuzz_driver"),
-    [_DInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
+    [DInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
     "Provides the driver d_fuzz_test links when libFuzzer is not linked.",
 )
 

@@ -3,7 +3,7 @@
 load("@rules_apple//apple:providers.bzl", "AppleBundleInfo")
 load("@rules_dart//dart:providers.bzl", "DartAnalyzableInfo", "DartInfo")
 load("@rules_flutter//flutter:android.bzl", _flutter_android_app = "flutter_android_app", _flutter_android_build = "flutter_android_build")
-load("@rules_flutter//flutter:defs.bzl", _flutter_application = "flutter_application", _flutter_font = "flutter_font", _flutter_font_family = "flutter_font_family", _flutter_gen_l10n = "flutter_gen_l10n", _flutter_library = "flutter_library", _flutter_test = "flutter_test")
+load("@rules_flutter//flutter:defs.bzl", _flutter_application = "flutter_application", _flutter_font_family = "flutter_font_family", _flutter_gen_l10n = "flutter_gen_l10n", _flutter_library = "flutter_library", _flutter_test = "flutter_test")
 load("@rules_flutter//flutter:ios.bzl", _flutter_ios_app = "flutter_ios_app")
 load("@rules_flutter//flutter:providers.bzl", "FlutterApplicationInfo", "FlutterApplicationInputsInfo", "FlutterInfo")
 load("@rules_flutter//flutter:web.bzl", _flutter_web_app = "flutter_web_app", _flutter_web_bundle = "flutter_web_bundle")
@@ -20,8 +20,6 @@ load("//flutter/private:platforms.bzl", FLUTTER_SUPPORT = "PLATFORM_SUPPORT")
 visibility(["//flutter", "//flutter/tests/conformance", "//flutter/tests/fixtures/flutter_app/app", "//flutter/tests/fixtures/flutter_app/web"])
 
 flutter_gen_l10n = _flutter_gen_l10n
-
-flutter_font = _flutter_font
 
 flutter_font_family = _flutter_font_family
 
@@ -135,6 +133,10 @@ def flutter_android_app(name, application, app_id, platforms = ["android_arm64"]
     known = [PLATFORM_LABELS[platform] for platform in _ANDROID_PLATFORMS]
     if not platforms or [label for label in android_platforms if label not in known]:
         _declare_invalid(name, "flutter_android_app: platforms {} must name one or more of {}".format(platforms, ", ".join(_ANDROID_PLATFORMS)), kwargs, visibility)
+        return
+    manifest_values = kwargs.get("manifest_values")
+    if type(manifest_values) == "dict" and "applicationId" in manifest_values:
+        _declare_invalid(name, "flutter_android_app: set applicationId with app_id, not in manifest_values", kwargs, visibility)
         return
     app_kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
     tags = app_kwargs.get("tags") or []

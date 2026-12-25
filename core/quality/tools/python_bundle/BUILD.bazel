@@ -17,7 +17,6 @@ sh_binary(
 
 python_test(
     name = "pack_bundle_test",
-    size = "small",
     srcs = [
         "pack_bundle.py",
         "pack_bundle_test.py",
@@ -68,7 +67,6 @@ _PROJECTS = {
 [
     python_test(
         name = "native_wheels_test_" + platform,
-        size = "small",
         srcs = ["native_wheels_test.py"],
         data = [
             "//python:interpreter",

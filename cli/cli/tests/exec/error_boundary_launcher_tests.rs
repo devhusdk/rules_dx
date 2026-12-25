@@ -311,7 +311,7 @@ fn text_only_commands_ignore_a_json_output_default() {
     let env_get = |name: &str| (name == "DX_OUTPUT").then(|| "json".to_owned());
     for (args, command) in [
         (&["completion"][..], DxCommand::Completion),
-        (&["deploy", "--bogus"][..], DxCommand::Deploy),
+        (&["explain", "--bogus"][..], DxCommand::Explain),
     ] {
         let error = parse_with(args, &env_get).expect_err("the parser rejects the arguments");
         assert!(
@@ -331,12 +331,14 @@ fn text_only_commands_ignore_a_json_output_default() {
 fn agent_sessions_keep_text_only_failures_in_text() {
     let consumer = Consumer::new();
     let agent = [("CLAUDECODE", "1")];
-    let outcome = consumer.run(&["deploy", "--bogus"], &agent, false);
+    let deploy = consumer.run(&["deploy", "--bogus"], &agent, false);
+    assert_terminal_failure(&deploy, "invalid_arguments", "input", 2);
+    let outcome = consumer.run(&["explain", "--bogus"], &agent, false);
     assert_eq!(outcome.status.code(), Some(2i32), "{}", outcome.context());
     assert!(outcome.out.is_empty(), "{}", outcome.context());
     assert!(outcome.err.starts_with("dx: "), "{}", outcome.context());
     assert!(
-        outcome.err.contains("Usage: dx deploy "),
+        outcome.err.contains("Usage: dx explain "),
         "{}",
         outcome.context()
     );
@@ -399,7 +401,7 @@ fn a_failed_query_keeps_its_status_and_excerpt_and_never_builds() {
             outcome.context()
         );
         let error = &outcome.events()[0];
-        assert_eq!(error["status"], 7i32, "{}", outcome.context());
+        assert_eq!(error["exit_code"], 7i32, "{}", outcome.context());
         assert_eq!(error["phase"], "resolve", "{}", outcome.context());
         assert_eq!(error["truncated"], false, "{}", outcome.context());
         let excerpt = error["excerpt"].as_str().expect("excerpt");
@@ -431,7 +433,7 @@ fn a_query_that_cannot_launch_is_not_an_empty_selection() {
             outcome.context()
         );
         assert!(
-            outcome.events()[0].get("status").is_none(),
+            outcome.events()[0].get("exit_code").is_none(),
             "{}",
             outcome.context()
         );

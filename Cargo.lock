@@ -4497,12 +4497,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "qt_rust_bridge"
+name = "qt_runtime_crates"
 version = "0.0.0"
 dependencies = [
  "cxx",
- "cxx-gen",
  "cxx-qt",
+]
+
+[[package]]
+name = "qt_rust_bridge"
+version = "0.0.0"
+dependencies = [
+ "cxx-gen",
  "cxx-qt-gen",
  "proc-macro2",
  "quote",

@@ -17,15 +17,12 @@ real_source_target(
 rust_binary(
     name = "dx_topiary",
     srcs = ["main.rs"],
-    crate_name = "dx_topiary",
-    crate_root = "main.rs",
     tags = ["manual"],
     deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "dx_topiary_bin_test",
-    size = "small",
     crate = ":dx_topiary",
     deps = all_crate_deps(
         normal = True,

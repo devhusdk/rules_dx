@@ -159,8 +159,8 @@ python = use_extension("@rules_dx//python:extensions.bzl", "python")
 python.toolchain(python_version = "3.12")
 ```
 
-A version rules_dx does not pin fails and lists the pinned ones. Only the root
-module's `python.toolchain` tag counts. A tag in a dependency's `MODULE.bazel`
+A version rules_dx does not pin fails and lists the pinned ones. Only the one
+`python.toolchain` tag of the root module counts. A tag in a dependency's `MODULE.bazel`
 is ignored.
 
 rules_dx registers only its own Python. To use the interpreters of `rules_python`

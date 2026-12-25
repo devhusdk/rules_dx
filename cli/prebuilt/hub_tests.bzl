@@ -4,7 +4,7 @@ load("//core:pins.bzl", "is_sha256")
 load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/testing:build_text.bzl", "build_strings", "build_targets", "parse_build")
 load("//core/testing:defs.bzl", "expect_contains", "expect_equal", "expect_false", "expect_true", "load_tests")
-load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
+load(":hub.bzl", "FROM_SOURCE", "GO_TOOLS", "PREBUILT_FLAG", "SOURCE_LABEL", "alias_build", "consumer_build", "downloads_bzl", "dx_subcommand_build", "plan_assets", "plan_hub", "plan_jars", "plan_native_tools", "plan_python_tools", "plan_root", "prebuilt_bzl", "python_tool_select", "read_prebuilt", "release_pins", "with_jars", "with_native_tools", "with_python_tools")
 load(":launcher.bzl", "launcher_hub")
 load(":pins.bzl", "DX_VERSION", "PINS", "URL_TEMPLATE")
 load(":tools.bzl", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "RELEASE_HOSTS", "TOOLS", "asset_name", "deploy_jar", "registry_lines")
@@ -26,8 +26,8 @@ def _override(url, os = "", cpu = ""):
 def _mod(name, is_root, assets = []):
     return struct(name = name, is_root = is_root, tags = struct(asset = assets))
 
-def _tag(sha256 = _HASH, name = "dx", os = "linux", cpu = "x86_64"):
-    return struct(cpu = cpu, name = name, os = os, sha256 = sha256, url = "https://mirror/dx")
+def _tag(sha256 = _HASH, name = "dx", os = "linux", cpu = "x86_64", url = "https://mirror/dx"):
+    return struct(cpu = cpu, name = name, os = os, sha256 = sha256, url = url)
 
 _NATIVE_BINARY_BZL = "@bazel_skylib//rules:native_binary.bzl"
 
@@ -73,12 +73,20 @@ def _loads(text):
 def _repo_labels(text, repo_prefix):
     return [label for label in build_strings(text) if label.startswith("@" + repo_prefix)]
 
+def _repeated_asset_impl(_ctx):
+    plan_root([_mod("app", True, assets = [_tag(), _tag(cpu = "aarch64"), _tag(url = "https://other/dx")])])
+
+repeated_asset = rule(
+    doc = "Reads two assets of one tool, os and cpu, which must fail.",
+    implementation = _repeated_asset_impl,
+)
+
 def _checks():
-    middle = plan_root([_mod("app", True), _mod("middle", False, assets = [_tag()])])
+    middle = plan_root([_mod("app", True), _mod("middle", False, assets = [_tag("bad"), _tag("bad")])])
     badsha = plan_root([_mod("app", True, assets = [_tag("ABC")])])
     badname = plan_root([_mod("app", True, assets = [_tag(name = "dx-linux-x86_64")])])
     badcpu = plan_root([_mod("app", True, assets = [_tag(cpu = "arm64")])])
-    twice = plan_root([_mod("app", True, assets = [_tag(), _tag()])])
+    two_cpus = plan_root([_mod("app", True, assets = [_tag(), _tag(cpu = "aarch64")])])
     rooted = plan_root([_mod("rules_dx", True)])
     pinned_root = plan_root([_mod("app", True, assets = [_tag()]), _mod("rules_dx", False)])
     unpinned = plan_assets("dx", "1.2.3", {}, [URL_TEMPLATE], {})
@@ -243,11 +251,11 @@ def _checks():
         expect_equal("an unpinned bundle aliases every python tool to its source", [t for t, tool in PYTHON_BUNDLE_TOOLS.items() if _actual(python_unpinned_targets, "python_tool_" + t) != tool.source], []),
         expect_equal("the consumer hub loads nothing from rules_rust", [label for label in all_pinned_strings if label.startswith("@rules_rust")], []),
         expect_equal("the root hub aliases the source dx", _actual(source_targets, "dx"), "@rules_dx//cli/cli:dx"),
-        expect_contains("a non-root module cannot set tags", middle.error, "only the root module may set asset tags; middle sets them"),
+        expect_equal("the tags of a dependency are ignored", (middle.error, middle.overrides), ("", {})),
         expect_contains("a bad sha names its asset", badsha.error, 'dx_prebuilt.asset(name = "dx", os = "linux", cpu = "x86_64"): sha256 must be 64 lowercase hex digits'),
         expect_contains("an asset name is the tool", badname.error, 'name is one of the tools ["dx"]'),
         expect_contains("cpu uses @platforms spelling", badcpu.error, "cpu one of"),
-        expect_contains("one asset per os and cpu", twice.error, "a second asset for the same os and cpu"),
+        expect_equal("one tool takes an asset per os and cpu", (two_cpus.error, two_cpus.overrides["dx"].keys()), ("", ["linux_x86_64", "linux_aarch64"])),
         expect_equal("a jar asset takes any os and cpu", (jar_root.error, jar_root.overrides["javac_check"].keys()), ("", ["any"])),
         expect_contains("a jar asset rejects a native os", jar_linux.error, 'dx_prebuilt.asset(name = "javac_check", os = "linux", cpu = "x86_64"): a jar tool takes os = "any" and cpu = "any"'),
         expect_contains("a native asset rejects any", dx_any.error, "os must be one of"),
@@ -400,6 +408,8 @@ def _prebuilt_file_checks():
         expect_contains("prebuilt.json keys are the tool's platforms", _prebuilt_error({"kcov": {"release": "r", "sha256": {"macos_arm64": _HASH}}}), "kcov: platform keys are among"),
         expect_contains("prebuilt.json holds sha256 digests", _prebuilt_error({"topiary": {"release": "r", "sha256": {"linux_x86_64": "abc"}}}), "topiary: each sha256 is 64 lowercase hex digits"),
         expect_equal("an archive entry is checked but pins no hub tool", _read({"llvm_runtimes": archive, "topiary": good}).pins, {"topiary": {"linux_x86_64": _HASH}}),
+        expect_equal("the hub's prebuilt.bzl holds every checked entry, archives too", prebuilt_bzl(_read({"llvm_runtimes": archive, "topiary": good}).entries).split("PREBUILT = ")[1], json.encode_indent({"llvm_runtimes": archive, "topiary": good}, indent = "    ") + "\n"),
+        expect_true("the hub writes prebuilt.bzl from its pins", "topiary-1a2b" in _hub([_mod("rules_dx", True)], prebuilt = {"topiary": good}).files["prebuilt.bzl"]),
         expect_equal("an archive entry names no hub release", _read({"llvm_runtimes": archive}).urls, {}),
         expect_contains("an archive entry names its key", _prebuilt_error({"llvm_runtimes": {"release": "r", "sha256": archive["sha256"]}}), "llvm_runtimes: takes a key, a release name"),
         expect_contains("an archive entry keys are its platforms", _prebuilt_error({"llvm_runtimes": archive | {"sha256": {"linux_x86_64": _HASH}}}), "llvm_runtimes: platform keys are among"),

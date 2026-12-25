@@ -1,14 +1,21 @@
+use alloc::collections::BTreeSet;
 use std::io::Write;
 
 use dx_adopt::Applied;
-use dx_exec_core::common::{check_stdout_write, report_dx_error};
-use dx_output::write_stderr;
+use dx_exec_core::common::{check_stdout_write, emit_built, emit_event, report_dx_error};
+use dx_output::{
+    ChangeKind, FileWrite, FinishedCounts, NoticeEvent, OutputMode, command_finished, notice_event,
+    refusal_value, write_stderr, written_value,
+};
 use dx_plan::args::Invocation;
 
 use dx_error::DxError;
 use dx_error::code::ErrorCode;
+use dx_error::notice::NoticeCode;
 
 use super::summaries_suppressed;
+
+const REASON_EXISTS: &str = "exists";
 
 pub(super) fn report(
     invocation: &Invocation,
@@ -45,6 +52,71 @@ pub(super) fn report(
         (Err(error), _) => report_dx_error(invocation.output, out, err, code, &error),
         (Ok(()), Some(exit)) => exit,
         (Ok(()), None) => 0,
+    }
+}
+
+pub(super) struct Written<'run> {
+    pub(super) applied: &'run Applied,
+    pub(super) existing: &'run BTreeSet<String>,
+    pub(super) notes: &'run [String],
+    pub(super) steps: &'run [String],
+}
+
+pub(super) fn emit(
+    written: &Written<'_>,
+    result: Result<(), DxError>,
+    code: ErrorCode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let counts = match written.emit(out) {
+        Ok(counts) => counts,
+        Err(exit) => return exit,
+    };
+    match result {
+        Err(error) => report_dx_error(OutputMode::Json, out, err, code, &error),
+        Ok(()) => emit_event(out, &command_finished(0, &counts)).map_or_else(|exit| exit, |()| 0),
+    }
+}
+
+impl Written<'_> {
+    fn emit(&self, out: &mut dyn Write) -> Result<FinishedCounts, i32> {
+        let (mut created, mut modified) = (0u64, 0u64);
+        for entry in &self.applied.wrote {
+            let (path, write) = match entry.strip_prefix("removed:") {
+                Some(removed) => (removed, FileWrite::Delete),
+                None if self.existing.contains(entry) => {
+                    modified = modified.saturating_add(1);
+                    (entry.as_str(), FileWrite::Modify)
+                }
+                None => {
+                    created = created.saturating_add(1);
+                    (entry.as_str(), FileWrite::Create)
+                }
+            };
+            emit_event(out, &written_value(path, write))?;
+        }
+        for path in &self.applied.refused {
+            emit_event(out, &refusal_value(path, ChangeKind::Create, REASON_EXISTS))?;
+        }
+        for (code, message) in self
+            .notes
+            .iter()
+            .map(|note| (NoticeCode::Wiring, note))
+            .chain(
+                self.steps
+                    .iter()
+                    .map(|step| (NoticeCode::InitNextStep, step)),
+            )
+        {
+            emit_built(out, notice_event(&NoticeEvent::info(code, message.clone())))?;
+        }
+        let total = |paths: &[String]| u64::try_from(paths.len()).unwrap_or(u64::MAX);
+        Ok(FinishedCounts {
+            changes: Some([created, modified]),
+            effects: Some([total(&self.applied.wrote), total(&self.applied.refused)]),
+            ..FinishedCounts::default()
+        })
     }
 }
 

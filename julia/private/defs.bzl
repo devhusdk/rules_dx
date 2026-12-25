@@ -126,6 +126,7 @@ _julia_benchmark_lib = dx_private_dep_rule(
 
 def julia_bench(name, *, srcs = None, main = None, deps = None, tags = None, **kwargs):
     """A julia_test run by dx bench: main calls DxBench.run_benchmarks(["name" => fn, ...]), which times each function in a time_ns loop and writes dx-bench.json."""
+    main = dx_infer_main("julia_bench", name, main, srcs, dx_main_candidates(name, ".jl"))
     dx_lib_bench_test(name, _julia_benchmark_lib, julia_test, dict(kwargs, srcs = srcs, main = main, deps = deps), tags = tags)
 
 _julia_package_checks_lib = dx_private_dep_rule(

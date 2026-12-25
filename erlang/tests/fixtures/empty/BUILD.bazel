@@ -15,20 +15,17 @@ erlang_app(
 
 erlang_test(
     name = "inline_test",
-    size = "small",
     app = ":dx_inline",
 )
 
 erlang_test(
     name = "no_instances_test",
-    size = "small",
     srcs = ["test/no_instances_tests.erl"],
     app = "//erlang/tests/conformance:hello_app",
 )
 
 erlang_test(
     name = "halting_eunit_subject_test",
-    size = "small",
     srcs = ["test/halting_tests.erl"],
     app = ":dx_inline",
     tags = ["manual"],
@@ -43,7 +40,6 @@ dx_conformance_fail_test(
 
 erlang_ct_test(
     name = "empty_group_subject_test",
-    size = "small",
     srcs = ["test/empty_group_SUITE.erl"],
     app = ":dx_inline",
     tags = ["manual"],
@@ -58,7 +54,6 @@ dx_conformance_fail_test(
 
 erlang_ct_test(
     name = "no_all_subject_test",
-    size = "small",
     srcs = ["test/no_all_SUITE.erl"],
     app = ":dx_inline",
     tags = ["manual"],
@@ -73,7 +68,6 @@ dx_conformance_fail_test(
 
 erlang_ct_test(
     name = "raising_all_subject_test",
-    size = "small",
     srcs = ["test/raising_all_SUITE.erl"],
     app = ":dx_inline",
     tags = ["manual"],
@@ -88,7 +82,6 @@ dx_conformance_fail_test(
 
 erlang_ct_test(
     name = "missing_group_subject_test",
-    size = "small",
     srcs = ["test/missing_group_SUITE.erl"],
     app = ":dx_inline",
     tags = ["manual"],
@@ -103,7 +96,6 @@ dx_conformance_fail_test(
 
 erlang_ct_test(
     name = "halting_subject_test",
-    size = "small",
     srcs = ["test/halting_SUITE.erl"],
     app = ":dx_inline",
     tags = ["manual"],
@@ -118,7 +110,6 @@ dx_conformance_fail_test(
 
 erlang_ct_test(
     name = "halting_all_subject_test",
-    size = "small",
     srcs = ["test/halting_all_SUITE.erl"],
     app = ":dx_inline",
     tags = ["manual"],
@@ -133,7 +124,6 @@ dx_conformance_fail_test(
 
 erlang_ct_test(
     name = "logdir_subject_test",
-    size = "small",
     srcs = ["test/two_groups_SUITE.erl"],
     app = ":dx_inline",
     ct_run_extra_args = ["-logdir other"],
@@ -148,14 +138,18 @@ erlang_ct_logdir_refused_test(
 
 erlang_ct_test(
     name = "config_in_all_test",
-    size = "small",
     srcs = ["test/config_in_all_SUITE.erl"],
     app = ":dx_inline",
 )
 
 erlang_ct_test(
+    name = "own_logs_test",
+    srcs = ["test/own_logs_SUITE.erl"],
+    app = ":dx_inline",
+)
+
+erlang_ct_test(
     name = "same_group_name_test",
-    size = "small",
     srcs = ["test/same_group_name_SUITE.erl"],
     app = ":dx_inline",
     shard_count = 2,
@@ -164,7 +158,6 @@ erlang_ct_test(
 
 erlang_ct_test(
     name = "sharded_test",
-    size = "small",
     srcs = ["test/two_groups_SUITE.erl"],
     app = ":dx_inline",
     shard_count = 2,
@@ -172,14 +165,12 @@ erlang_ct_test(
 
 erlang_ct_test(
     name = "skipped_test",
-    size = "small",
     srcs = ["test/skipped_SUITE.erl"],
     app = ":dx_inline",
 )
 
 erlang_ct_test(
     name = "skipped_shards_test",
-    size = "small",
     srcs = ["test/skipped_SUITE.erl"],
     app = ":dx_inline",
     shard_count = 2,
@@ -187,7 +178,6 @@ erlang_ct_test(
 
 erlang_ct_test(
     name = "unmatched_filter_test",
-    size = "small",
     srcs = ["test/two_groups_SUITE.erl"],
     app = ":dx_inline",
     test_env = {"FOCUS": "-group sums -case subtracts"},

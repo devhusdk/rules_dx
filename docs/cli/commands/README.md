@@ -107,16 +107,16 @@ pages list the rest.
 
 | Flag | What it does | Commands |
 | --- | --- | --- |
-| `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `deploy`, `completion` and `explain`. |
+| `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `completion` and `explain`. |
 | `--report <format>=<dest>` | Write a report file. Repeatable. | `build`, `test`, `coverage`, `lint`, `typecheck`, `check`, `security`, `license`. |
 | `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`. | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update`. |
 | `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `lock`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
 | `--diff` | Print the edits as a patch. | `lint`, `typecheck`, `format`, `generate`, `check`. |
 | `--here` | Scope to the current directory tree. | See [Scope shapes](scope-defaults.md#scope-shapes). |
-| `--offline` | Use no network. `build` and `test` then use only what [`dx fetch`](fetch.md) downloaded. | `build`, `test`, `security`, `license`, `update`. |
+| `--offline` | Use no network. Commands that build use only what [`dx fetch`](fetch.md) or an earlier run downloaded. | `build`, `test`, `coverage`, `bench`, `run`, `fuzz`, `check`, `lint`, `typecheck`, `format`, `security`, `license`, `update`. |
 | `--frozen` | Change no manifest or lock file. | `security`, `license`, `update`. |
-| `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `run`, `deploy`, `fetch`, `watch`. |
-| `--platform <name>` | Build for another platform. See [Platforms](build.md#platforms). | `build`, `test`, `coverage`, `run`. |
+| `--debug`, `--release` | Build in debug or release mode. | `build`, `test`, `bench`, `run`, `deploy`, `fetch`, `watch`. |
+| `--platform <name>` | Build for another platform. See [Platforms](build.md#platforms). | `build`, `test`, `coverage`, `bench`, `run`. |
 | `--all-platforms` | Build each target for every platform it lists. See [Platforms](build.md#platforms). | `build`. |
 | `--timings` | Print where build time went. | `build`, `test`, `coverage`, `run`. |
 
@@ -157,22 +157,23 @@ dx lint //... --output=json
 ```
 
 - Every object has an `event` name and a `schema` with `major` and `minor`.
-- `dx bench` is the exception: it prints one result document instead of events.
 - The stream starts with `command_started` and ends with `command_finished`.
 - `command_finished` carries `exit_code` and `status`: `ok` for exit code 0,
   `failed` otherwise.
 - Commands that run Bazel write events while they run. `dx <command> --help`
   marks them.
-- An `error` event has a `file` when the problem is in one, such as a `MODULE.bazel`
-  or `BUILD.bazel` that does not parse, and a `line` when dx knows it. The path
-  is relative to the workspace root. A file outside the workspace has its
-  absolute path.
+- An `error` event has a `path` when the problem is in a file or directory, such
+  as a `MODULE.bazel` or `BUILD.bazel` that does not parse, and a `line` when dx
+  knows it. The path is relative to the workspace root. A file outside the
+  workspace has its absolute path.
+- An `error` event has an `exit_code` when a program dx ran failed: the exit code
+  of that program. The one of dx is in `command_finished`.
 - Accept added fields and any `minor`. Reject a `major` you do not know.
 
 The schema is
 [`cli/output/schema/events.schema.json`](https://github.com/devhusdk/rules_dx/blob/main/cli/output/schema/events.schema.json).
 
-`dx deploy`, `dx completion` and `dx explain` print text only.
+`dx completion` and `dx explain` print text only.
 
 When a coding agent runs dx, the default output is `json`. dx sees an agent
 when one of these is set to a non-empty value: `CLAUDECODE`,
@@ -224,7 +225,7 @@ Any other finding only reports, and the exit code stays as it was.
 
 These discards are not findings:
 
-- a `dx lint --platforms` host build where only `--platforms` changed;
+- a `dx lint --hosts` host build where only `--platforms` changed;
 - a switch between coverage and plain runs, when the changed options are
   `--collect_code_coverage` and, at most, `--instrument_test_targets` and
   `--instrumentation_filter`.
@@ -400,8 +401,8 @@ Shim errors print one `dx: ` line on stderr. Shim exit codes:
 
 ## Main Entry Points
 
-Binary and test rules pick the source file they run the same way, unless you
-set `main`:
+Binary, test, benchmark and fuzz rules pick the source file they run the same
+way, unless you set `main`. `zig_library` picks its root file this way too:
 
 1. The source named `<name>.<ext>`, where `<name>` is the target name.
 2. Otherwise, the only file in `srcs`.

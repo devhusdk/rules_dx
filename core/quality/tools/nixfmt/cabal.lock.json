@@ -1,8 +1,8 @@
 {
   "ecosystem": "cabal",
   "inputs": {
-    "cabal.project": "c9a25fd737a8871fc248cdf4838be728bd6feda66973e540e3204bb7db18543f",
-    "cabal.project.freeze": "5a8b679baf6770f75c67237eacb6936af8bb6d2c681dd362f127594e3764909c",
+    "cabal.project": "ddfeaccd73896e80ea7b525b0bc210007284c8df70d3bab05013921ace4756f5",
+    "cabal.project.freeze": "145bd5157f3d0089368fe35e7b69c558b767bb9b0a865c3d2d37fcb8789677ee",
     "ghc_version": "23cce1d8550369e28017a6e050262939408782e0a5c1e162a75d0957a01c9ddc"
   },
   "packages": [
@@ -650,10 +650,10 @@
     {
       "archives": [
         {
-          "sha256": "39e9c7baa13852e245f5fc9c82d82eb564cd15a0dcb3a2850d9a1fc13af1c707",
-          "strip_prefix": "scientific-0.3.9.0",
+          "sha256": "1d096837ba690ca3712f243472bc9fbb17574f8f29f4caf391a83739401c9016",
+          "strip_prefix": "scientific-0.3.10.0",
           "urls": [
-            "https://hackage.haskell.org/package/scientific-0.3.9.0/scientific-0.3.9.0.tar.gz"
+            "https://hackage.haskell.org/package/scientific-0.3.10.0/scientific-0.3.10.0.tar.gz"
           ]
         }
       ],
@@ -685,12 +685,12 @@
         ],
         "cabal_revision": {
           "number": 0,
-          "sha256": "867d3d862acf041cf1540eca4e1d699797e9d8b61ade41a8284c94ad83ff540d"
+          "sha256": "fb34c9282066e7f0450258762634bebe1527209eee71932e1ede7f698578bb9f"
         }
       },
       "name": "scientific",
       "provides": [],
-      "version": "0.3.9.0"
+      "version": "0.3.10.0"
     }
   ],
   "schema": 1

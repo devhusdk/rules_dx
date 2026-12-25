@@ -12,10 +12,7 @@ filegroup(
 
 rust_test(
     name = "publish_scripts_test",
-    size = "small",
     srcs = ["publish_scripts_test.rs"],
-    crate_name = "publish_scripts_test",
-    crate_root = "publish_scripts_test.rs",
     data = [
         "attestation_subjects.sh",
         "check_inputs.sh",

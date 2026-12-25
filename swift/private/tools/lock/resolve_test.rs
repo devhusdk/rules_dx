@@ -496,11 +496,8 @@ let package = Package(
                 serde_json::json!([]),
             ),
         ] {
-            fs::write(
-                dir.path().join(&hub.manifest),
-                manifest_with_traits(traits),
-            )
-            .expect("manifest");
+            fs::write(dir.path().join(&hub.manifest), manifest_with_traits(traits))
+                .expect("manifest");
             let archives = Archives::new(traits_archive());
             assert_eq!(lock(dir.path(), &archives), Ok(Outcome::Written));
             let text = fs::read_to_string(dir.path().join(hub.lock.as_deref().expect("lock")))

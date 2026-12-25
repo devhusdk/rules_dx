@@ -1,6 +1,7 @@
 """Plans the @dx_prebuilt repos and renders the hub BUILD file."""
 
 load("//core:hub.bzl", "render_config_settings", "render_select")
+load("//core:module_tags.bzl", "unique_tags")
 load("//core:pins.bzl", "is_sha256")
 load("//core:platform_key.bzl", "exe_name")
 load(":tools.bzl", "ARCHIVES", "DEV_SOURCE_FALLBACK", "DX_ARGV0_TOOLS", "DX_SUBCOMMANDS", "JAR_TOOLS", "NATIVE_TOOLS", "PREBUILT_TOOLS", "PYTHON_BUNDLE_TOOLS", "TOOLS", "asset_name", "deploy_jar", "release_parts")
@@ -31,33 +32,23 @@ def _override_key(tag):
     return "any" if tag.name in JAR_TOOLS else "{}_{}".format(tag.os, tag.cpu)
 
 def plan_root(modules, ext = "dx_prebuilt", tools = ["dx"]):
-    """Reads the module tags: returns struct(error, root, overrides)."""
-    rules_dx_is_root = False
+    """Reads the asset tags of the root module: returns struct(error, root, overrides); fails when two are for one tool, os and cpu."""
     overrides = {}
-    for mod in modules:
-        if mod.name == "rules_dx" and mod.is_root:
-            rules_dx_is_root = True
-        if not mod.is_root:
-            if mod.tags.asset:
-                return struct(error = ext + ": only the root module may set asset tags; {} sets them".format(mod.name), root = False, overrides = {})
-            continue
-        for tag in mod.tags.asset:
-            where = ext + ".asset(name = \"{}\", os = \"{}\", cpu = \"{}\")".format(tag.name, tag.os, tag.cpu)
-            error = ""
-            if tag.name not in tools:
-                error = where + ": name is one of the tools {}".format(json.encode(tools))
-            elif tag.name in JAR_TOOLS and (tag.os != "any" or tag.cpu != "any"):
-                error = where + ": a jar tool takes os = \"any\" and cpu = \"any\""
-            elif tag.name not in JAR_TOOLS and (tag.os not in KNOWN_OS or tag.cpu not in KNOWN_CPU):
-                error = where + ": os must be one of {} and cpu one of {}".format(KNOWN_OS, KNOWN_CPU)
-            elif not is_sha256(tag.sha256):
-                error = where + ": sha256 must be 64 lowercase hex digits"
-            elif _override_key(tag) in overrides.get(tag.name, {}):
-                error = where + ": a second asset for the same os and cpu"
-            if error:
-                return struct(error = error, root = False, overrides = {})
-            overrides.setdefault(tag.name, {})[_override_key(tag)] = struct(cpu = tag.cpu, os = tag.os, sha256 = tag.sha256, urls = [tag.url])
-    if rules_dx_is_root:
+    for tag in unique_tags(modules, ext, "asset", lambda tag: "{} on {} {}".format(tag.name, tag.os, tag.cpu)):
+        where = ext + ".asset(name = \"{}\", os = \"{}\", cpu = \"{}\")".format(tag.name, tag.os, tag.cpu)
+        error = ""
+        if tag.name not in tools:
+            error = where + ": name is one of the tools {}".format(json.encode(tools))
+        elif tag.name in JAR_TOOLS and (tag.os != "any" or tag.cpu != "any"):
+            error = where + ": a jar tool takes os = \"any\" and cpu = \"any\""
+        elif tag.name not in JAR_TOOLS and (tag.os not in KNOWN_OS or tag.cpu not in KNOWN_CPU):
+            error = where + ": os must be one of {} and cpu one of {}".format(KNOWN_OS, KNOWN_CPU)
+        elif not is_sha256(tag.sha256):
+            error = where + ": sha256 must be 64 lowercase hex digits"
+        if error:
+            return struct(error = error, root = False, overrides = {})
+        overrides.setdefault(tag.name, {})[_override_key(tag)] = struct(cpu = tag.cpu, os = tag.os, sha256 = tag.sha256, urls = [tag.url])
+    if any([mod.name == "rules_dx" and mod.is_root for mod in modules]):
         return struct(error = "", root = True, overrides = {})
     return struct(error = "", root = False, overrides = overrides)
 
@@ -68,12 +59,12 @@ def _is_release_url(url):
     return "{" not in rest and "}" not in rest
 
 def read_prebuilt(prebuilt):
-    """Checks decoded prebuilt.json: returns struct(error, pins, urls), the sha256 by tool and platform key and the {asset} URL templates of each tool's release."""
+    """Checks decoded prebuilt.json: returns struct(error, entries, pins, urls), the checked entries, the sha256 by tool and platform key and the {asset} URL templates of each tool's release."""
     if type(prebuilt) != "dict" or sorted(prebuilt.keys()) != ["tools", "urls"] or type(prebuilt["tools"]) != "dict":
-        return struct(error = "cli/prebuilt/prebuilt.json: takes tools, an entry by tool, and urls", pins = {}, urls = {})
+        return struct(error = "cli/prebuilt/prebuilt.json: takes tools, an entry by tool, and urls", entries = {}, pins = {}, urls = {})
     templates = prebuilt["urls"]
     if type(templates) != "list" or not templates or [url for url in templates if not _is_release_url(url)]:
-        return struct(error = "cli/prebuilt/prebuilt.json: urls is a non-empty list of https URLs with {release} and {asset}", pins = {}, urls = {})
+        return struct(error = "cli/prebuilt/prebuilt.json: urls is a non-empty list of https URLs with {release} and {asset}", entries = {}, pins = {}, urls = {})
     pins = {}
     urls = {}
     for tool, entry in sorted(prebuilt["tools"].items()):
@@ -91,11 +82,11 @@ def read_prebuilt(prebuilt):
         elif [sha256 for sha256 in entry["sha256"].values() if not is_sha256(sha256)]:
             error = where + ": each sha256 is 64 lowercase hex digits"
         if error:
-            return struct(error = error, pins = {}, urls = {})
+            return struct(error = error, entries = {}, pins = {}, urls = {})
         if not archive:
             pins[tool] = entry["sha256"]
             urls[tool] = [url.replace("{release}", entry["release"]) for url in templates]
-    return struct(error = "", pins = pins, urls = urls)
+    return struct(error = "", entries = prebuilt["tools"], pins = pins, urls = urls)
 
 def release_pins(plan, pins):
     """Returns the version release pins plan may use: none when rules_dx is root, and none of a prebuilt tool."""
@@ -128,6 +119,7 @@ def plan_hub(plan, version, pins, url_template, prebuilt):
             "BUILD.bazel": with_jars(build, jars),
             "downloads.bzl": downloads_bzl(native_tools),
             "dx/BUILD.bazel": dx_subcommand_build(not plan.root, assets),
+            "prebuilt.bzl": prebuilt_bzl(prebuilt.entries),
         },
     )
 
@@ -330,6 +322,10 @@ def downloads_bzl(native_tools):
     else:
         lines.append("DOWNLOADED = {}")
     return "\n".join(lines + [""])
+
+def prebuilt_bzl(entries):
+    """Returns the hub prebuilt.bzl text: PREBUILT is entries, the decoded cli/prebuilt/prebuilt.json, which a .bzl file cannot read itself."""
+    return '"""The pins of cli/prebuilt/prebuilt.json."""\n\nPREBUILT = {}\n'.format(json.encode_indent(entries, indent = "    "))
 
 def alias_build(actual):
     """Returns the hub BUILD text that points dx at one label and the tools at their sources."""

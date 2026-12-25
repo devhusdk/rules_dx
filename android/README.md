@@ -52,7 +52,7 @@ your own rules. Name it in `use_repo(android, "dx_android_sdk")` to use them.
 builds for arm64 and x86_64 read, without `ndk-build`, `simpleperf` and the
 other tools.
 
-Only the tag in your root module counts. Without one, the defaults apply,
+Only the one tag in your root module counts. Without one, the defaults apply,
 plus the `extra_packages` your dependencies ask for.
 
 Builds run on Linux x86_64, macOS arm64, Windows x86_64 and Windows arm64.

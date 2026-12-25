@@ -96,14 +96,19 @@ and FS3582 (function that shadows a union case). List a code in `nowarn` to
 turn it off for one target. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
+Compiler warnings fail the build. Set `warnings_as_errors = False` on a target
+to allow them. For the whole repository, add this line to `.bazelrc`:
+
+```text
+common --@rules_dx//config:warnings_as_errors=false
+```
+
 ## Tests
 
-An `fsharp_test` that runs xUnit v3's console runner and has no `[<Fact>]` or
-`[<Theory>]` fails. A filter that matches nothing, or a skipped test, does not.
-A test with its own `main` and no xUnit passes when it returns 0.
-
-This check covers xUnit v3 only. An `fsharp_test` on xUnit v2, NUnit or MSTest passes
-when it has no test.
+An `fsharp_test` that runs xUnit v2, xUnit v3 or NUnit and contains no test fails.
+So does one that runs MSTest: its own runner reports this. A filter that matches
+nothing does not fail an xUnit or NUnit test. A skipped test counts as a test.
+A test with its own `main` that runs no framework passes when it returns 0.
 
 ## Coverage
 

@@ -16,7 +16,6 @@ rust_library(
         "src/outputs.rs",
     ],
     crate_name = "quality_notebook",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True),
 )
 
@@ -30,7 +29,6 @@ check_binary(
 
 rust_test(
     name = "quality_notebook_test",
-    size = "small",
     crate = ":quality_notebook_lib",
     deps = all_crate_deps(
         normal = True,

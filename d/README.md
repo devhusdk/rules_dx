@@ -31,7 +31,10 @@ so does a package that has a `dub.sdl` instead of a `dub.json`.
 ## Generate
 
 `dx generate` writes one `d_library` per directory of D modules.
-`gazelle/d/testdata/modules/README.md` shows how modules map to targets.
+
+- A module declaration must match the path of its file: `module app.util;`
+  belongs in `app/util.d`. Otherwise generation fails.
+- Files read with `import("file")` go to `string_srcs`.
 
 Next to a `dub.json`:
 
@@ -67,14 +70,14 @@ common --@rules_dx//config:warnings_as_errors=false
 
 `-release` and `-boundscheck=off` in `dopts` turn off bounds and contract
 checks, so a target that sets them fails to load. Set
-`unchecked_dopts = True` on that target to allow them:
+`allow_unchecked_dopts = True` on that target to allow them:
 
 ```python
 d_binary(
     name = "fast",
     srcs = ["fast.d"],
     dopts = ["-O3", "-release"],
-    unchecked_dopts = True,
+    allow_unchecked_dopts = True,
 )
 ```
 

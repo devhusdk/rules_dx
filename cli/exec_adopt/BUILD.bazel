@@ -29,8 +29,6 @@ rust_library(
         "src/upgrade.rs",
         "src/wiring.rs",
     ],
-    crate_name = "dx_exec_adopt",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -62,7 +60,6 @@ rust_library(
 
 rust_test(
     name = "dx_exec_adopt_test",
-    size = "small",
     srcs = [
         "src/agents.rs",
         "src/claude_md.rs",
@@ -91,7 +88,6 @@ rust_test(
     ],
     coverage_lib = ":dx_exec_adopt",
     crate_name = "dx_exec_adopt",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

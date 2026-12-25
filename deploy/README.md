@@ -1709,7 +1709,7 @@ The build fails if the stripped binary and the debug file differ in build-id
 or arch.
 
 - `binary`: required. The Linux `cc_binary`.
-- `target_compatible_with`: defaults to Linux only.
+- `target_compatible_with`: more constraints. The target always needs Linux.
 - Bazel's common attributes, such as `tags` and `visibility`.
 
 Look up an address with `llvm-symbolizer`:
@@ -1750,7 +1750,7 @@ The build fails if the bundle has no DWARF file, or if its UUID or arch
 differ from the binary.
 
 - `binary`: required. The macOS `cc_binary`.
-- `target_compatible_with`: defaults to macOS only.
+- `target_compatible_with`: more constraints. The target always needs macOS.
 - Bazel's common attributes, such as `tags` and `visibility`.
 
 Look up an address in the bundle with `llvm-symbolizer`:
@@ -1790,7 +1790,7 @@ The build fails if the PDB is not a PDB, or if its GUID, age or machine
 differ from the binary.
 
 - `binary`: required. The Windows `cc_binary`.
-- `target_compatible_with`: defaults to Windows only.
+- `target_compatible_with`: more constraints. The target always needs Windows.
 - Bazel's common attributes, such as `tags` and `visibility`.
 
 Look up an address, a relative virtual address, with `llvm-symbolizer`:

@@ -49,7 +49,6 @@ flutter_library(
 
 flutter_test(
     name = "pass_subject_test",
-    size = "small",
     main = "test/pass_test.dart",
     package = ":conformance-metadata",
     tags = ["manual"],
@@ -61,7 +60,6 @@ flutter_test(
 
 flutter_test(
     name = "fail_subject_test",
-    size = "small",
     main = "test/fail_test.dart",
     package = ":conformance-metadata",
     tags = ["manual"],
@@ -73,7 +71,6 @@ flutter_test(
 
 flutter_test(
     name = "empty_subject_test",
-    size = "small",
     main = "test/empty_test.dart",
     package = ":conformance-metadata",
     tags = ["manual"],

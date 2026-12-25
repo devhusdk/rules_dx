@@ -115,7 +115,7 @@ With `--output json`, dx prints `command_started`, one `config_file` event per f
 | Field | Meaning |
 | --- | --- |
 | `tool` | The tool id. |
-| `file` | The file path. |
+| `path` | The file path. |
 | `role` | `root` or `base`. |
 | `base` | The relation, such as `override of .cache/dx/config/ruff/base.toml`, or `dx base`. |
 | `edited` | `true` when the root file has the override comment. |

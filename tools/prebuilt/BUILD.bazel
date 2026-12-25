@@ -3,6 +3,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//ocaml/private:kwargs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//rust:defs.bzl", "rust_binary", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
+load(":pin_tests.bzl", "prebuilt_pin_tests")
 load(":recipe.bzl", "prebuilt_recipes")
 load(":recipe_tests.bzl", "recipe_config_tests", "source_mode_tests")
 
@@ -19,8 +20,6 @@ exports_files(
 rust_binary(
     name = "bundle",
     srcs = ["bundle.rs"],
-    crate_name = "bundle",
-    crate_root = "bundle.rs",
     deps = [
         "//cli/archive:dx_archive",
         "//cli/audit:dx_audit",
@@ -31,7 +30,6 @@ rust_binary(
 
 rust_test(
     name = "bundle_test",
-    size = "small",
     crate = ":bundle",
     deps = ["//cli/test_scratch:dx_test_scratch"],
 )
@@ -43,7 +41,6 @@ rust_binary(
         "release_tests.rs",
     ],
     compile_data = ["//cli/prebuilt:prebuilt_registry"],
-    crate_name = "release",
     crate_root = "release.rs",
     rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath //cli/prebuilt:prebuilt_registry)"},
     deps = [
@@ -73,7 +70,6 @@ rust_binary(
         "release_tests.rs",
     ],
     compile_data = [":few_assets_registry"],
-    crate_name = "release_of_few_assets",
     crate_root = "release.rs",
     rustc_env = {"DX_PREBUILT_REGISTRY": "$(execpath :few_assets_registry)"},
     deps = [
@@ -85,7 +81,6 @@ rust_binary(
 
 rust_test(
     name = "release_test",
-    size = "small",
     crate = ":release",
     deps = [
         "//cli/test_git:dx_test_git",
@@ -95,10 +90,7 @@ rust_test(
 
 rust_test(
     name = "release_cli_test",
-    size = "small",
     srcs = ["release_cli_test.rs"],
-    crate_name = "release_cli_test",
-    crate_root = "release_cli_test.rs",
     data = [
         ":few_assets_registry",
         ":release",
@@ -122,10 +114,7 @@ rust_test(
 
 rust_test(
     name = "build_test",
-    size = "small",
     srcs = ["build_test.rs"],
-    crate_name = "build_test",
-    crate_root = "build_test.rs",
     data = ["build.sh"],
     env = {"DX_PREBUILT_BUILD": "$(rootpath build.sh)"},
     target_compatible_with = ["@platforms//os:linux"],
@@ -137,10 +126,7 @@ rust_test(
 
 rust_test(
     name = "resolve_test",
-    size = "small",
     srcs = ["resolve_test.rs"],
-    crate_name = "resolve_test",
-    crate_root = "resolve_test.rs",
     data = [
         "release_repo.sh",
         "resolve.sh",
@@ -160,8 +146,6 @@ rust_test(
 rust_binary(
     name = "stage",
     srcs = ["stage.rs"],
-    crate_name = "stage",
-    crate_root = "stage.rs",
     data = [":recipes"],
     env = {"DX_PREBUILT_RECIPES": "$(rlocationpaths :recipes)"},
     tags = ["manual"],
@@ -170,15 +154,36 @@ rust_binary(
 
 rust_test(
     name = "stage_test",
-    size = "small",
     crate = ":stage",
     deps = ["//cli/path_resolve:dx_path_resolve"],
 )
+
+rust_binary(
+    name = "pin_check",
+    testonly = True,
+    srcs = ["pin_check.rs"],
+    crate_name = "pin_check",
+    crate_root = "pin_check.rs",
+    deps = [
+        "//cli/digest:dx_digest",
+        "//cli/path_resolve:dx_path_resolve",
+    ],
+)
+
+rust_test(
+    name = "pin_check_test",
+    size = "small",
+    crate = ":pin_check",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+prebuilt_pin_tests(name = "pin_tests")
 
 prebuilt_recipes(name = "recipes")
 
 recipe_config_tests(
     name = "recipe_tests",
+    recipes = ":recipes",
     tools = [
         "deadnix",
         "flatc",
@@ -198,6 +203,8 @@ real_source_target(
     name = "corpus_sources",
     starlark_srcs = [
         "BUILD.bazel",
+        "pin.bzl",
+        "pin_tests.bzl",
         "recipe.bzl",
         "recipe_tests.bzl",
     ],

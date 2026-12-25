@@ -4,7 +4,6 @@ load("@rules_dx//swift:defs.bzl", "swift_library")
 swift_library(
     name = "desk",
     srcs = ["DeskApp.swift"],
-    module_name = "desk",
     visibility = ["//visibility:public"],
 )
 

@@ -50,8 +50,6 @@ rust_library(
         "src/spdx.rs",
         "src/tool.rs",
     ],
-    crate_name = "dx_release_tools",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         ":dx_release_notice",
         "//cli/adopt:dx_adopt",
@@ -73,13 +71,12 @@ rust_library(
 rust_library(
     name = "dx_release_notice",
     srcs = [
+        "src/notice/args.rs",
         "src/notice/inventory.rs",
         "src/notice/lib.rs",
         "src/notice/runtimes.rs",
         "src/notice/tool.rs",
     ],
-    crate_name = "dx_release_notice",
-    crate_root = "src/notice/lib.rs",
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
@@ -94,8 +91,8 @@ rust_library(
 
 rust_test(
     name = "dx_release_notice_test",
-    size = "small",
     srcs = [
+        "src/notice/args.rs",
         "src/notice/inventory.rs",
         "src/notice/lib.rs",
         "src/notice/runtimes.rs",
@@ -104,7 +101,6 @@ rust_test(
     ],
     coverage_lib = ":dx_release_notice",
     crate_name = "dx_release_notice",
-    crate_root = "src/notice/lib.rs",
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
@@ -123,8 +119,6 @@ rust_test(
 rust_binary(
     name = "notice_tool",
     srcs = ["src/bin_notice_tool.rs"],
-    crate_name = "notice_tool",
-    crate_root = "src/bin_notice_tool.rs",
     deps = [":dx_release_notice"],
 )
 
@@ -141,8 +135,6 @@ binary_exit_test(
 rust_binary(
     name = "release_tool",
     srcs = ["src/bin_release_tool.rs"],
-    crate_name = "release_tool",
-    crate_root = "src/bin_release_tool.rs",
     deps = [":dx_release_tools"],
 )
 
@@ -167,7 +159,6 @@ subcommand_binary(
 
 rust_test(
     name = "dx_release_tools_test",
-    size = "small",
     srcs = [
         "src/candidate/archive.rs",
         "src/candidate/error.rs",
@@ -196,7 +187,6 @@ rust_test(
     ],
     coverage_lib = ":dx_release_tools",
     crate_name = "dx_release_tools",
-    crate_root = "src/lib.rs",
     data = [
         ":host_exe_fixture",
         "//tools/testing/stub_tool",
@@ -334,8 +324,6 @@ rust_test(
 rust_binary(
     name = "publish_dry_run_check",
     srcs = ["src/bin_publish_dry_run_check.rs"],
-    crate_name = "publish_dry_run_check",
-    crate_root = "src/bin_publish_dry_run_check.rs",
     deps = [":dx_release_tools"],
 )
 
@@ -352,8 +340,6 @@ binary_exit_test(
 rust_binary(
     name = "release_cell",
     srcs = ["src/bin_release_cell.rs"],
-    crate_name = "release_cell",
-    crate_root = "src/bin_release_cell.rs",
     deps = [
         ":dx_release_tools",
         "//cli/process_core:dx_process_core",
@@ -373,8 +359,6 @@ binary_exit_test(
 rust_binary(
     name = "bcr_ledger",
     srcs = ["src/bin_bcr_ledger.rs"],
-    crate_name = "bcr_ledger",
-    crate_root = "src/bin_bcr_ledger.rs",
     deps = [":dx_release_tools"],
 )
 
@@ -403,8 +387,6 @@ binary_exit_test(
 rust_binary(
     name = "release_driver",
     srcs = ["src/bin_release_driver.rs"],
-    crate_name = "release_driver",
-    crate_root = "src/bin_release_driver.rs",
     deps = [
         ":dx_release_tools",
         "//cli/digest:dx_digest",
@@ -428,8 +410,6 @@ binary_exit_test(
 rust_binary(
     name = "source_archive",
     srcs = ["src/bin_source_archive.rs"],
-    crate_name = "source_archive",
-    crate_root = "src/bin_source_archive.rs",
     deps = [
         ":dx_release_tools",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -450,8 +430,6 @@ binary_exit_test(
 rust_binary(
     name = "docs_archive",
     srcs = ["src/bin_docs_archive.rs"],
-    crate_name = "docs_archive",
-    crate_root = "src/bin_docs_archive.rs",
     data = ["//tools/api:starlark_docs"],
     env = {"DX_STARLARK_DOCS": "$(rootpaths //tools/api:starlark_docs)"},
     deps = [
@@ -474,7 +452,6 @@ binary_exit_test(
 
 rust_test(
     name = "docs_archive_bin_test",
-    size = "small",
     srcs = [
         "src/bin_docs_archive.rs",
         "src/bin_docs_archive_tests.rs",
@@ -493,8 +470,6 @@ rust_test(
 rust_binary(
     name = "bump_version",
     srcs = ["src/bin_bump_version.rs"],
-    crate_name = "bump_version",
-    crate_root = "src/bin_bump_version.rs",
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/error:dx_error",
@@ -507,7 +482,6 @@ rust_binary(
 
 rust_test(
     name = "publish_dry_run_check_bin_test",
-    size = "small",
     crate = ":publish_dry_run_check",
     deps = [
         ":dx_release_tools",
@@ -517,7 +491,6 @@ rust_test(
 
 rust_test(
     name = "release_cell_bin_test",
-    size = "small",
     crate = ":release_cell",
     data = [
         ":release_matrix",
@@ -538,14 +511,12 @@ rust_test(
 
 rust_test(
     name = "bcr_ledger_bin_test",
-    size = "small",
     crate = ":bcr_ledger",
     deps = [":dx_release_tools"],
 )
 
 rust_test(
     name = "release_driver_bin_test",
-    size = "small",
     crate = ":release_driver",
     data = ["//tools/testing/stub_tool"],
     env = {"DX_STUB_TOOL": "$(rlocationpath //tools/testing/stub_tool)"},
@@ -563,7 +534,6 @@ rust_test(
 
 rust_test(
     name = "source_archive_bin_test",
-    size = "small",
     crate = ":source_archive",
     deps = [
         ":dx_release_tools",
@@ -575,7 +545,6 @@ rust_test(
 
 rust_test(
     name = "bump_version_bin_test",
-    size = "small",
     crate = ":bump_version",
     deps = [
         "//cli/test_git:dx_test_git",
@@ -666,13 +635,11 @@ filegroup(
 rust_library(
     name = "dx_release_consumer",
     srcs = ["consumer/lib.rs"],
-    crate_root = "consumer/lib.rs",
     edition = "2021",
 )
 
 rust_test(
     name = "dx_release_consumer_test",
-    size = "small",
     crate = ":dx_release_consumer",
 )
 
@@ -836,8 +803,6 @@ real_source_target(
 rust_binary(
     name = "release_deploy_tool",
     srcs = ["src/bin_release_deploy_tool.rs"],
-    crate_name = "release_deploy_tool",
-    crate_root = "src/bin_release_deploy_tool.rs",
     visibility = ["//visibility:public"],
     deps = [":dx_release_tools"],
 )

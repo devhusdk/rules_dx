@@ -16,6 +16,7 @@ load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load(":defs_tests.bzl", "julia_entrypoint_depot_test", "julia_listed_runfiles_test", "julia_shared_directories_test", "julia_wrapper_contract_tests")
 load(":precompile_tests.bzl", "julia_depots", "julia_precompile_cpu_target_test")
 load(":resolved_toolchain.bzl", "resolved_source_julia_toolchain")
+load(":runtime_choice_tests.bzl", "julia_runtime_choice_tests")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -163,12 +164,23 @@ starlark_test(
     size = "small",
     checks = [
         expect_equal(
-            "a downloaded julia_internal leaves the exec platform open",
+            "two downloaded libraries leave the exec platform open",
+            source_exec_compatible_with(
+                {
+                    "julia_codegen": ["linux_x86_64"],
+                    "julia_internal": ["linux_x86_64"],
+                },
+                _SOURCE_EXEC,
+            ),
+            [],
+        ),
+        expect_equal(
+            "one library built from source needs a linux exec host",
             source_exec_compatible_with(
                 {"julia_internal": ["linux_x86_64"]},
                 _SOURCE_EXEC,
             ),
-            [],
+            ["@platforms//os:linux"],
         ),
         expect_equal(
             "with no downloads the source build needs a linux exec host",
@@ -233,13 +245,16 @@ julia_binary(
 
 rust_test(
     name = "windows_launcher_test",
-    size = "small",
     srcs = ["windows_launcher_test.rs"],
-    crate_root = "windows_launcher_test.rs",
     data = [":launcher_probe"],
     env = {"DX_PROGRAM": "$(rlocationpath :launcher_probe)"},
     target_compatible_with = JULIA_COMPATIBLE_WITH + _WINDOWS,
     deps = ["//tools/testing:dx_testing"],
+)
+
+julia_runtime_choice_tests(
+    name = "runtime_choice_tests",
+    downloaded = not SOURCE_EXEC_COMPATIBLE_WITH,
 )
 
 resolved_source_julia_toolchain(
@@ -265,17 +280,18 @@ build_test(
 
 rust_test(
     name = "libjulia_internal_test",
-    size = "small",
     srcs = ["libjulia_internal_test.rs"],
-    crate_root = "libjulia_internal_test.rs",
     data = [
         "package_image.jl",
         "//julia/private/runtime:julia_runtime_files",
+        "//julia/private/runtime:libjulia_codegen",
         "//julia/private/runtime:libjulia_internal",
         "@rules_julia//julia:current_julia_toolchain",
     ],
     env = {
         "DX_JULIA": "$(rootpath //julia/private/runtime:julia_runtime_files)",
+        "DX_JULIA_CPU_TARGET": "$(JULIA_CPU_TARGET)",
+        "DX_LIBJULIA_CODEGEN": "$(rootpaths //julia/private/runtime:libjulia_codegen)",
         "DX_LIBJULIA_INTERNAL": "$(rootpaths //julia/private/runtime:libjulia_internal)",
         "DX_PACKAGE_IMAGE": "$(rootpath package_image.jl)",
         "DX_TOOLCHAIN_JULIA": "$(JULIA_RLOCATIONPATH)",
@@ -291,9 +307,7 @@ rust_test(
 
 rust_test(
     name = "launcher_test",
-    size = "small",
     srcs = ["launcher_test.rs"],
-    crate_root = "launcher_test.rs",
     data = [
         "launcher.jl",
         "@rules_julia//julia:current_julia_toolchain",
@@ -368,9 +382,7 @@ julia_depots(
 
 rust_test(
     name = "link_time_test",
-    size = "small",
     srcs = ["link_time_test.rs"],
-    crate_root = "link_time_test.rs",
     data = [":syntax_depot"],
     env = {"DX_DEPOT": "$(rlocationpath :syntax_depot)"},
     target_compatible_with = JULIA_COMPATIBLE_WITH + _WINDOWS,
@@ -405,6 +417,7 @@ real_source_target(
         "precompile_tests.bzl",
         "defs_tests.bzl",
         "resolved_toolchain.bzl",
+        "runtime_choice_tests.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

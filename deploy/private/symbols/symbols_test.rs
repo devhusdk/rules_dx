@@ -5,15 +5,9 @@ mod known_source;
 mod tests {
     use crate::known_source;
     use dx_symbols::{CliError, SymbolsError};
-    use dx_testing::env_file;
+    use dx_testing::{contains_bytes, env_file};
     use std::fs;
     use std::path::PathBuf;
-
-    fn contains(haystack: &[u8], needle: &str) -> bool {
-        haystack
-            .windows(needle.len())
-            .any(|window| window == needle.as_bytes())
-    }
 
     fn symbols(var: &str, suffix: &str) -> PathBuf {
         dx_testing::env_file_ending(var, suffix)
@@ -68,8 +62,8 @@ mod tests {
     fn stripped_binary_has_no_debug_info_and_runs_the_same() {
         let (stripped, _, _) = known_split();
         let bytes = dx_testing::read_bytes(&stripped);
-        assert!(!contains(&bytes, ".debug_info"));
-        assert!(!contains(&bytes, ".symtab"));
+        assert!(!contains_bytes(&bytes, b".debug_info"));
+        assert!(!contains_bytes(&bytes, b".symtab"));
         let stripped_run = dx_testing::run(&stripped, &[], &[]).unwrap();
         let original_run = dx_testing::run(&env_file("DX_KNOWN_BINARY"), &[], &[]).unwrap();
         assert_eq!(stripped_run.stdout, original_run.stdout);

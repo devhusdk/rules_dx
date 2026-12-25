@@ -158,7 +158,6 @@ filegroup(
 
 rust_test(
     name = "bzl_visibility_test",
-    size = "small",
     srcs = [
         "bzl_sources.rs",
         "bzl_visibility_test.rs",
@@ -178,7 +177,6 @@ rust_test(
 
 rust_test(
     name = "consumer_repos_test",
-    size = "small",
     srcs = [
         "bzl_sources.rs",
         "consumer_repos_test.rs",

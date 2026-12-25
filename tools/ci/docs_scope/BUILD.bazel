@@ -13,16 +13,12 @@ exports_files(
 rust_library(
     name = "docs_scope",
     srcs = ["src/lib.rs"],
-    crate_name = "docs_scope",
-    crate_root = "src/lib.rs",
     deps = [],
 )
 
 rust_binary(
     name = "docs_scope_bin",
     srcs = ["src/main.rs"],
-    crate_name = "docs_scope_bin",
-    crate_root = "src/main.rs",
     visibility = VIS_TOOLS_PUBLIC,
     deps = [
         ":docs_scope",

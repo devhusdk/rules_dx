@@ -16,7 +16,6 @@ rust_library(
         "src/lib.rs",
     ],
     crate_name = "quality_markdown",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/output:dx_clap_errors",
     ],
@@ -40,7 +39,6 @@ exports_files([
 
 rust_test(
     name = "quality_markdown_test",
-    size = "small",
     srcs = [
         "src/check.rs",
         "src/entry.rs",
@@ -50,7 +48,6 @@ rust_test(
     ],
     coverage_lib = ":quality_markdown_lib",
     crate_name = "quality_markdown",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

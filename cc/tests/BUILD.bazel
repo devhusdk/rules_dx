@@ -28,6 +28,7 @@ load(":nvcc_syntax_tests.bzl", "nvcc_syntax_unit_tests")
 load(":path_mapping_tests.bzl", "dependency_files_test", "path_mapping_tests")
 load(":resolved_toolchain.bzl", "APPLE_SUPPORT_TOOLCHAIN_ID", "resolved_cc_toolchain", "resolved_cc_toolchain_analyzes_test")
 load(":toolchain_tests.bzl", "cc_toolchain_identity_tests")
+load(":windows_extensions_tests.bzl", "windows_extensions_tests")
 
 # gazelle:lang rust,dx_dispatch
 
@@ -35,11 +36,8 @@ package(default_visibility = ["//:__subpackages__"])
 
 rust_test(
     name = "driver_policy_test",
-    size = "small",
     testonly = True,
     srcs = ["driver_policy.rs"],
-    crate_name = "driver_policy_test",
-    crate_root = "driver_policy.rs",
     data = [
         "//cc/tests/fixtures/copts:cxx23.cc",
         "//cc/tests/fixtures/copts:cxx23.h",
@@ -73,11 +71,8 @@ rust_test(
 
 rust_test(
     name = "clang_tidy_config_test",
-    size = "small",
     testonly = True,
     srcs = ["clang_tidy_config.rs"],
-    crate_name = "clang_tidy_config_test",
-    crate_root = "clang_tidy_config.rs",
     data = [
         "//core/quality/configs/clang_tidy:files",
         "@llvm//tools:clang-tidy",
@@ -92,11 +87,8 @@ rust_test(
 
 rust_test(
     name = "foreign_cmake_log_test",
-    size = "small",
     testonly = True,
     srcs = ["foreign_cmake_log.rs"],
-    crate_name = "foreign_cmake_log_test",
-    crate_root = "foreign_cmake_log.rs",
     data = [
         "//cc/tests/fixtures/foreign_cmake:zlib_include",
         "//cc/tests/fixtures/foreign_cmake:zlib_log",
@@ -114,11 +106,8 @@ rust_test(
 
 rust_test(
     name = "foreign_cmake_msvc_log_test",
-    size = "small",
     testonly = True,
     srcs = ["foreign_cmake_msvc_log.rs"],
-    crate_name = "foreign_cmake_msvc_log_test",
-    crate_root = "foreign_cmake_msvc_log.rs",
     data = ["//cc/tests/fixtures/foreign_cmake:zlib_msvc_log_cl"],
     env = {"DX_FOREIGN_CMAKE_MSVC_LOG": "$(rootpaths //cc/tests/fixtures/foreign_cmake:zlib_msvc_log_cl)"},
     tags = ["no-coverage"],
@@ -128,11 +117,8 @@ rust_test(
 
 rust_test(
     name = "foreign_cmake_cross_test",
-    size = "small",
     testonly = True,
     srcs = ["foreign_cmake_cross.rs"],
-    crate_name = "foreign_cmake_cross_test",
-    crate_root = "foreign_cmake_cross.rs",
     data = [
         "//cc/tests/fixtures/foreign_cmake:zlib_arm64_log",
         "//cc/tests/fixtures/foreign_cmake:zlib_arm64_wrong_arch_link",
@@ -154,11 +140,8 @@ _MSVC_CRT_LIBRARIES = [
 
 rust_test(
     name = "msvc_crt_pdb_test",
-    size = "small",
     testonly = True,
     srcs = ["msvc_crt_pdb.rs"],
-    crate_name = "msvc_crt_pdb_test",
-    crate_root = "msvc_crt_pdb.rs",
     data = _MSVC_CRT_LIBRARIES,
     env = {"DX_MSVC_CRT_LIBRARIES": " ".join(["$(rootpaths {})".format(label) for label in _MSVC_CRT_LIBRARIES])},
     target_compatible_with = cross_tests_compatible_with(host = "windows_x86_64"),
@@ -205,10 +188,7 @@ cc_wrapper_contract_tests(
 
 rust_test(
     name = "context_clang_tidy_test",
-    size = "small",
     srcs = ["context_clang_tidy.rs"],
-    crate_name = "context_clang_tidy_test",
-    crate_root = "context_clang_tidy.rs",
     data = [
         "//cc/private/tools/context:identity",
         "//cc/private/tools/context:identity_exec",
@@ -807,6 +787,11 @@ msvc_toolchain_tests(name = "msvc")
 
 msvc_version_tests(name = "msvc_versions")
 
+windows_extensions_tests(
+    name = "windows_extensions",
+    size = "small",
+)
+
 msvc_repos_tests(name = "msvc_repos")
 
 msvc_unaccepted_directory_tests(name = "msvc_unaccepted_directory")
@@ -837,6 +822,7 @@ real_source_target(
         "resource_dir.bzl",
         "toolchain_tests.bzl",
         "path_mapping_tests.bzl",
+        "windows_extensions_tests.bzl",
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],

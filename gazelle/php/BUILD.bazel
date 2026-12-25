@@ -54,7 +54,6 @@ go_test(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_srcs = glob(["testdata/*/README.md"]),
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
@@ -73,9 +72,7 @@ child_runfiles(
 
 rust_test(
     name = "builtins_test",
-    size = "small",
     srcs = ["builtins_test.rs"],
-    crate_root = "builtins_test.rs",
     data = [
         "builtins.txt",
         ":builtins_dump",

@@ -1,6 +1,6 @@
 """Thin Perl wrappers over rules_perl."""
 
-load("@rules_perl//perl:defs.bzl", _PerlInfo = "PerlInfo", _perl_binary = "perl_binary", _perl_library = "perl_library", _perl_test = "perl_test")
+load("@rules_perl//perl:defs.bzl", "PerlInfo", _perl_binary = "perl_binary", _perl_library = "perl_library", _perl_test = "perl_test")
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:platform_key.bzl", "path_list_separator", "target_is_windows", "windows_os_attr")
@@ -10,8 +10,6 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//perl/private:platforms.bzl", PERL_SUPPORT = "PLATFORM_SUPPORT")
 
 visibility(["//core/quality/testdata", "//perl", "//perl/private/quality", "//perl/tests"])
-
-PerlInfo = _PerlInfo
 
 PERL_QUALITY_TOOLS = {
     "perlcritic": Label("//perl/private/tools:perlcritic"),
@@ -31,9 +29,9 @@ _PERL = dx_language_spec(what = "perl_*", quality_specs = PERL_SOURCE_SPECS, all
 _perl_library_forward = dx_library_forward_rule(
     _PERL,
     dx_forward_spec(
-        provides = [_PerlInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, QualityToolsInfo],
-        required_providers = [(_PerlInfo, "PerlInfo")],
-        upstream_providers = [[_PerlInfo]],
+        provides = [PerlInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo, QualityToolsInfo],
+        required_providers = [(PerlInfo, "PerlInfo")],
+        upstream_providers = [[PerlInfo]],
         runtime = "besteffort",
         instrument_srcs = True,
     ),
@@ -76,7 +74,7 @@ _perl_forward_test = dx_executable_forward_rule(
     dx_forward_spec(
         provides = _PERL_EXEC_PROVIDES,
         extra_attrs = dx_lcov_merger_attr() | {
-            "deps": attr.label_list(doc = "Perl libraries the target depends on.", providers = [_PerlInfo]),
+            "deps": attr.label_list(doc = "Perl libraries the target depends on.", providers = [PerlInfo]),
             "_perl_coverage": attr.label(default = Label("//perl/private/coverage:collector")),
             "_windows_os": windows_os_attr(),
         },
@@ -84,33 +82,32 @@ _perl_forward_test = dx_executable_forward_rule(
     ),
 )
 
-PERL_DEFERRED_SKIP_TAGS = ["no-typecheck"]
-
 def perl_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over perl_library."""
-    kwargs = dx_language_kwargs(kwargs, PERL_DEFERRED_SKIP_TAGS, PERL_COMPATIBLE_WITH)
+    kwargs = dx_language_kwargs(kwargs, PERL_COMPATIBLE_WITH)
     dx_wrap(name, _perl_library, _perl_library_forward, srcs or [], visibility = visibility, **kwargs)
 
 def perl_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over perl_binary. main is name.pl, else the single src."""
     main = dx_infer_main("perl_binary", name, main, srcs, dx_main_candidates(name, ".pl"))
-    kwargs = dx_language_kwargs(kwargs, PERL_DEFERRED_SKIP_TAGS, PERL_COMPATIBLE_WITH)
+    kwargs = dx_language_kwargs(kwargs, PERL_COMPATIBLE_WITH)
     upstream = dict(kwargs, main = main)
     dx_wrap_binary(name, _perl_binary, _perl_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 def perl_test(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Thin wrapper over perl_test. main is name.pl, else the single src."""
     main = dx_infer_main("perl_test", name, main, srcs, dx_main_candidates(name, ".pl"))
-    kwargs = dx_language_kwargs(kwargs, PERL_DEFERRED_SKIP_TAGS, PERL_COMPATIBLE_WITH)
+    kwargs = dx_language_kwargs(kwargs, PERL_COMPATIBLE_WITH)
     upstream = dict(kwargs, main = main)
     dx_wrap_test(name, _perl_test, _perl_forward_test, srcs, visibility = visibility, upstream_kwargs = upstream, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, quality_srcs = dx_entry_quality_srcs(main, srcs), **kwargs)
 
 _perl_benchmark_lib = dx_private_dep_rule(
     Label("//perl/private:bench"),
-    [_PerlInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
+    [PerlInfo, DefaultInfo, InstrumentedFilesInfo, QualitySourcesInfo],
     "Provides the DxBench module perl_bench requires.",
 )
 
 def perl_bench(name, *, srcs = None, main = None, deps = None, tags = None, **kwargs):
     """A perl_test run by dx bench: scripts call DxBench::run_benchmarks, which times them with core Benchmark and writes dx-bench.json."""
+    main = dx_infer_main("perl_bench", name, main, srcs, dx_main_candidates(name, ".pl"))
     dx_lib_bench_test(name, _perl_benchmark_lib, perl_test, dict(kwargs, srcs = srcs, main = main, deps = deps), tags = tags)

@@ -18,7 +18,6 @@ rust_library(
         "src/session.rs",
     ],
     crate_name = "quality_parse",
-    crate_root = "src/lib.rs",
     visibility = VIS_QUALITY + ["//cli/cli:__pkg__"],
     deps = [
         "//cli/digest:dx_digest",
@@ -41,7 +40,6 @@ rust_library(
 
 rust_test(
     name = "quality_parse_lib_test",
-    size = "small",
     srcs = [
         "src/action.rs",
         "src/action_tests.rs",
@@ -56,7 +54,6 @@ rust_test(
     ],
     coverage_lib = ":quality_parse_lib",
     crate_name = "quality_parse",
-    crate_root = "src/lib.rs",
     deps = [
         "//cli/digest:dx_digest",
         "//cli/path_core:dx_path_core",

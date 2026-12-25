@@ -15,13 +15,10 @@ exports_files([
 rust_library(
     name = "dx_conflict",
     srcs = ["src/conflict.rs"],
-    crate_name = "dx_conflict",
-    crate_root = "src/conflict.rs",
 )
 
 rust_test(
     name = "dx_conflict_test",
-    size = "small",
     crate = ":dx_conflict",
 )
 
@@ -34,8 +31,6 @@ rust_library(
         "src/model.rs",
         "src/scratch.rs",
     ],
-    crate_name = "dx_lock",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         ":dx_conflict",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -56,7 +51,6 @@ subcommand_binary(
 
 rust_test(
     name = "dx_lock_test",
-    size = "small",
     crate = ":dx_lock",
     deps = [
         ":dx_conflict",
@@ -76,8 +70,6 @@ rust_library(
     name = "dx_lock_testing",
     testonly = True,
     srcs = ["src/testing.rs"],
-    crate_name = "dx_lock_testing",
-    crate_root = "src/testing.rs",
     deps = [
         ":dx_lock",
         "//cli/digest:dx_digest",
@@ -88,7 +80,6 @@ rust_library(
 
 rust_test(
     name = "dx_lock_testing_test",
-    size = "small",
     crate = ":dx_lock_testing",
     data = ["testdata/registry/alpha-1.2.0.pkg"],
     env = {
@@ -100,8 +91,6 @@ rust_binary(
     name = "fixture_resolver",
     testonly = True,
     srcs = ["tests/fixture_resolver.rs"],
-    crate_name = "fixture_resolver",
-    crate_root = "tests/fixture_resolver.rs",
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/host_env:dx_host_env",
@@ -112,10 +101,7 @@ rust_binary(
 
 rust_test(
     name = "lock_test",
-    size = "small",
     srcs = ["tests/lock_test.rs"],
-    crate_name = "lock_test",
-    crate_root = "tests/lock_test.rs",
     data = [
         "testdata/golden/fixture.lock.json",
         "testdata/registry/alpha-1.2.0.pkg",

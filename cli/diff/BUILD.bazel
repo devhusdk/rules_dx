@@ -14,14 +14,11 @@ exports_files([
 rust_library(
     name = "dx_diff",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_diff",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + ["//cli/path:dx_path"],
 )
 
 rust_test(
     name = "dx_diff_test",
-    size = "small",
     crate = ":dx_diff",
     deps = all_crate_deps(
         normal = True,

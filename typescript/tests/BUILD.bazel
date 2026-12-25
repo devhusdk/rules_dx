@@ -6,8 +6,8 @@ load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//javascript:defs.bzl", "javascript_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_kwargs", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_needs_typecheck_gate", "typescript_scoped_tsconfig_rejection", "typescript_source_map", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
-load("//typescript/private:kwargs.bzl", "typescript_forward_kwargs", "typescript_inner_kwargs")
+load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_kwargs", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_main", "typescript_needs_typecheck_gate", "typescript_scoped_tsconfig_rejection", "typescript_source_map", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
+load("//typescript/private:kwargs.bzl", "typescript_inner_kwargs")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "CHROMIUM_VERSION", "PLAYWRIGHT_VERSION")
 load(":playwright_tests.bzl", "playwright_compatibility_tests")
@@ -56,7 +56,6 @@ test_suite(
 
 javascript_test(
     name = "playwright_pins_test",
-    size = "small",
     srcs = ["playwright_pins_test.cjs"],
     data = [
         "//:node_modules",
@@ -76,7 +75,6 @@ javascript_test(
 
 javascript_test(
     name = "playwright_chromium_env_test",
-    size = "small",
     srcs = ["playwright_chromium_env_test.cjs"],
     data = ["//typescript/private/playwright:chromium_env"],
     env = {"DX_PLAYWRIGHT_CHROMIUM_ENV": "$(rlocationpath //typescript/private/playwright:chromium_env)"},
@@ -86,7 +84,6 @@ javascript_test(
 
 javascript_test(
     name = "playwright_closure_test",
-    size = "small",
     srcs = ["playwright_closure_test.cjs"],
     data = [
         "@dx_playwright_chromium//:browsers",
@@ -218,6 +215,15 @@ dx_wrapper_contract_tests(
             "only; list real sources in srcs instead: main.ts",
         ),
         expect_equal(
+            "declaration inputs of a test name the test",
+            typescript_declaration_srcs_rejection(
+                ["main.ts"],
+                "typescript_test",
+            ),
+            "typescript_test declaration_srcs takes declaration files " +
+            "only; list real sources in srcs instead: main.ts",
+        ),
+        expect_equal(
             "mixed declaration inputs reject only the real sources",
             typescript_declaration_srcs_rejection([
                 "types.d.ts",
@@ -272,6 +278,27 @@ dx_wrapper_contract_tests(
                 "b.ts",
             ) != None,
             True,
+        ),
+        expect_equal(
+            "binary main from another package is rejected",
+            typescript_binary_rejection(
+                ["//other:tool.ts"],
+                "//other:tool.ts",
+            ),
+            "typescript_binary main must be a file in this package, not a label: //other:tool.ts",
+        ),
+        expect_equal(
+            "main is not matched in another package",
+            typescript_main(
+                "k",
+                "tool",
+                None,
+                [
+                    "//other:tool.ts",
+                    "sub/tool.ts",
+                ],
+            ),
+            "sub/tool.ts",
         ),
         expect_equal(
             "binary rejects tsx and declaration mains",
@@ -529,52 +556,55 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "unknown runner is rejected",
-            typescript_test_rejection("vitest", "//:nm", None, {}),
-            "typescript_test runner must be \"jest\" or \"node\", got \"vitest\".",
+            typescript_test_rejection("t", "vitest", "//:nm", None, {}),
+            "typescript_test //typescript/tests:t runner must be \"jest\" or \"node\", got \"vitest\".",
         ),
         expect_equal(
             "jest needs node_modules",
-            typescript_test_rejection("jest", None, None, {}),
-            "typescript_test with runner = \"jest\" needs node_modules.",
+            typescript_test_rejection("t", "jest", None, None, {}),
+            "typescript_test //typescript/tests:t with runner = \"jest\" needs node_modules.",
         ),
         expect_equal(
             "jest rejects main",
-            typescript_test_rejection("jest", "//:nm", "main.js", {}),
-            "typescript_test with runner = \"jest\" runs jest; set runner = \"node\" to use main.",
+            typescript_test_rejection("t", "jest", "//:nm", "main.js", {}),
+            "typescript_test //typescript/tests:t with runner = \"jest\" runs jest; set runner = \"node\" to use main.",
         ),
         expect_equal(
             "jest rejects disabled reporters",
             typescript_test_rejection(
+                "t",
                 "jest",
                 "//:nm",
                 None,
                 {"auto_configure_reporters": False},
             ),
-            "typescript_test with runner = \"jest\" keeps the standard reporters; set runner = \"node\" for a custom runner.",
+            "typescript_test //typescript/tests:t with runner = \"jest\" keeps the standard reporters; set runner = \"node\" for a custom runner.",
         ),
         expect_equal(
             "node needs main",
-            typescript_test_rejection("node", None, None, {}),
-            "typescript_test with runner = \"node\" needs main.",
+            typescript_test_rejection("t", "node", None, None, {}),
+            "typescript_test //typescript/tests:t with runner = \"node\" needs main.",
         ),
         expect_equal(
             "node rejects node_modules",
-            typescript_test_rejection("node", "//:nm", "main.js", {}),
-            "typescript_test with runner = \"node\" runs plain Node; `node_modules` needs runner = \"jest\".",
+            typescript_test_rejection("t", "node", "//:nm", "main.js", {}),
+            "typescript_test //typescript/tests:t with runner = \"node\" runs plain Node; `node_modules` needs runner = \"jest\".",
         ),
         expect_equal(
             "node rejects the jest config",
             typescript_test_rejection(
+                "t",
                 "node",
                 None,
                 "main.js",
                 {"config": "jest.config.cjs"},
             ),
-            "typescript_test with runner = \"node\" runs plain Node; `config` needs runner = \"jest\".",
+            "typescript_test //typescript/tests:t with runner = \"node\" runs plain Node; `config` needs runner = \"jest\".",
         ),
         expect_equal(
             "jest with ordinary kwargs is clean",
             typescript_test_rejection(
+                "t",
                 "jest",
                 "//:nm",
                 None,
@@ -589,6 +619,7 @@ dx_wrapper_contract_tests(
         expect_equal(
             "node with ordinary kwargs is clean",
             typescript_test_rejection(
+                "t",
                 "node",
                 None,
                 "main.js",
@@ -766,19 +797,6 @@ dx_wrapper_contract_tests(
                 "resources:cpu:4",
             ]}),
             {"tags": ["block-network"]},
-        ),
-        expect_equal(
-            "project forwarder keeps target_compatible_with",
-            typescript_forward_kwargs({
-                "target_compatible_with": ["@platforms//:incompatible"],
-                "visibility": [],
-            }),
-            {"target_compatible_with": ["@platforms//:incompatible"]},
-        ),
-        expect_equal(
-            "project forwarder omits unset target_compatible_with",
-            typescript_forward_kwargs({}),
-            {},
         ),
         expect_equal(
             "inner kwargs forward target_compatible_with",

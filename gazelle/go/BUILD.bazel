@@ -62,20 +62,6 @@ go_test(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_srcs = [
-        "testdata/build_constraints/README.md",
-        "testdata/entries/README.md",
-        "testdata/external_same_package/README.md",
-        "testdata/importpath/README.md",
-        "testdata/merge/README.md",
-        "testdata/no_tests/README.md",
-        "testdata/proto_import/README.md",
-        "testdata/source_only/README.md",
-        "testdata/external_gomod/README.md",
-        "testdata/kept_importpath/README.md",
-        "testdata/main_binary/README.md",
-        "testdata/root/README.md",
-    ],
     starlark_srcs = [
         "BUILD.bazel",
         "stdlib.bzl",

@@ -20,8 +20,6 @@ rust_library(
         "src/skipped_targets.rs",
         "src/uv_tools.rs",
     ],
-    crate_name = "dx_exec_reports",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/bep:dx_bep",
         "//cli/error:dx_error",
@@ -35,12 +33,12 @@ rust_library(
         "//core/modules:dx_platform_names",
         "//core/modules:dx_platforms",
         "//core/quality:dx_unsupported",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
 rust_test(
     name = "dx_exec_reports_test",
-    size = "small",
     crate = ":dx_exec_reports",
     deps = all_crate_deps(
         normal = True,
@@ -60,6 +58,7 @@ rust_test(
         "//core/modules:dx_platform_names",
         "//core/modules:dx_platforms",
         "//core/quality:dx_unsupported",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 

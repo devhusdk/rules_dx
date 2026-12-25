@@ -21,8 +21,6 @@ rust_library(
 rust_binary(
     name = "excluded_lib",
     srcs = ["src/main.rs"],
-    crate_name = "excluded_lib",
-    crate_root = "src/main.rs",
     edition = "2021",
     deps = [
         ":core",
@@ -32,10 +30,7 @@ rust_binary(
 
 rust_test(
     name = "api_test",
-    size = "small",
     srcs = ["tests/api.rs"],
-    crate_name = "api_test",
-    crate_root = "tests/api.rs",
     edition = "2021",
     deps = [
         ":core",

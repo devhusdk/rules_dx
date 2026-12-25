@@ -35,8 +35,6 @@ rust_library(
         "src/yamlfmt.rs",
         "src/yamllint.rs",
     ],
-    crate_name = "quality_parsers_markup",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//core/quality/adapter/common:quality_finding",
         "//core/quality/host:dx_host",
@@ -46,7 +44,6 @@ rust_library(
 
 rust_test(
     name = "quality_parsers_markup_test",
-    size = "small",
     crate = ":quality_parsers_markup",
     data = [
         "//core/quality/artifacts:pins.json",

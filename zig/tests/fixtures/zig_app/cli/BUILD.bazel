@@ -41,7 +41,6 @@ zig_binary(
 
 cc_test(
     name = "exit_codes_test",
-    size = "small",
     srcs = ["exit_codes_test.cc"],
     args = ["$(rlocationpath :manifest)"],
     data = [":manifest"],

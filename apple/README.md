@@ -38,8 +38,8 @@ Every app, XCFramework, signing and simulator rule uses this version.
 Install it first. The signing and simulator launchers look for it in
 `DEVELOPER_DIR` and under `/Applications`.
 
-Only the root module may call `apple.xcode`. If other modules depend on
-yours, set `dev_dependency = True` in the `use_extension` call.
+Only the one `apple.xcode` tag of the root module counts. A tag in a
+dependency's `MODULE.bazel` is ignored.
 
 `apple_ios_app_test` builds with the Xcode that Bazel selects. If that is
 another version, the build stops and names the `--xcode_version` flag to

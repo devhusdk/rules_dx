@@ -11,8 +11,6 @@ exports_files(["Cargo.toml"])
 rust_library(
     name = "qt_rust_bridge",
     srcs = ["src/lib.rs"],
-    crate_name = "qt_rust_bridge",
-    crate_root = "src/lib.rs",
     visibility = ["//cli/cli:__pkg__"],
     deps = all_crate_deps(normal = True),
 )
@@ -25,21 +23,6 @@ subcommand_binary(
     subcommand = "qt_rust_bridge",
 )
 
-alias(
-    name = "cxx",
-    actual = "@dx_crates//cxx",
-)
-
-alias(
-    name = "cxx_qt",
-    actual = "@dx_crates//cxx-qt",
-)
-
-alias(
-    name = "cxx_qt_runtime_files",
-    actual = "@dx_crates//cxx_qt_runtime_files",
-)
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],
@@ -49,7 +32,6 @@ real_source_target(
 
 rust_test(
     name = "qt_rust_bridge_test",
-    size = "small",
     crate = ":qt_rust_bridge",
     deps = all_crate_deps(
         normal = True,

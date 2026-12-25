@@ -1,4 +1,5 @@
 load("@dx_npm_link//:defs.bzl", "npm_link_all_packages")
+load("@rules_dx//core:defs.bzl", "yaml_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:json_schema.bzl", "json_schema", "json_schemas")
 load("//javascript:defs.bzl", "javascript_library")
@@ -483,4 +484,9 @@ json_schemas(
         ":licenses_schema",
         ":security_schema",
     ],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["pnpm-workspace.yaml"],
 )

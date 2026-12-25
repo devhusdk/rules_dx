@@ -80,7 +80,38 @@ var families = []family{
 	{"api_spec_library", "api_spec", "api_spec:defs.bzl", isYAML, isAPISpec, nil},
 	{"helm_library", "helm", "helm:defs.bzl", isHelmChart, nil, nil},
 	{"fortran_library", "fortran", "fortran:defs.bzl", isFortran, isFortranModule, fortranSelfContained},
+	{"cue_library", "cue", "core:defs.bzl", hasSuffix(".cue"), nil, nil},
+	{"gherkin_library", "gherkin", "core:defs.bzl", hasSuffix(".feature"), nil, nil},
+	{"jsonnet_library", "jsonnet", "core:defs.bzl", hasSuffix(".jsonnet", ".libsonnet"), nil, nil},
+	{"jupyter_library", "jupyter", "core:defs.bzl", hasSuffix(".ipynb"), nil, nil},
+	{"latex_library", "latex", "core:defs.bzl", hasSuffix(".tex", ".sty", ".cls"), nil, nil},
+	{"nix_library", "nix", "core:defs.bzl", hasSuffix(".nix"), nil, nil},
+	{"pkl_library", "pkl", "core:defs.bzl", hasSuffix(".pkl"), nil, nil},
+	{"typst_library", "typst", "core:defs.bzl", hasSuffix(".typ"), nil, nil},
 }
+
+var leftoverFamilies = []family{
+	{"html_template_library", "html_template_files", "core:defs.bzl", isHTMLTemplate, nil, nil},
+	{"xml_library", "xml_files", "core:defs.bzl", hasSuffix(".xml", ".xsd", ".xsl", ".xslt", ".wsdl"), nil, nil},
+	{"yaml_library", "yaml_files", "core:defs.bzl", isLeftoverYAML, nil, nil},
+}
+
+func hasSuffix(suffixes ...string) func(string) bool {
+	return func(name string) bool {
+		return slices.ContainsFunc(suffixes, func(suffix string) bool { return strings.HasSuffix(name, suffix) })
+	}
+}
+
+func isHTMLTemplate(name string) bool {
+	for _, engine := range []string{".jinja", ".jinja2", ".j2", ".tmpl"} {
+		if page, ok := strings.CutSuffix(name, engine); ok {
+			return hasSuffix(".html", ".htm")(page)
+		}
+	}
+	return hasSuffix(".html", ".htm", ".gohtml", ".hbs", ".njk")(name)
+}
+
+func isLeftoverYAML(name string) bool { return isYAML(name) && name != "pnpm-lock.yaml" }
 
 func isDockerfile(name string) bool {
 	if strings.HasSuffix(name, ".dockerignore") {
@@ -235,7 +266,7 @@ func listedInFamily(args language.GenerateArgs, name string) bool {
 
 func kinds() map[string]rule.KindInfo {
 	out := map[string]rule.KindInfo{}
-	for _, f := range families {
+	for _, f := range slices.Concat(families, leftoverFamilies) {
 		out[f.kind] = common.LibraryKindInfo()
 	}
 	out[appimageKind] = rule.KindInfo{
@@ -310,9 +341,7 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 		return language.GenerateResult{}
 	}
 	return common.MergeStaleOwned(args, result, kinds, func(existing *rule.Rule) bool {
-		return !unbuildable[existing.Kind()] && slices.ContainsFunc(families, func(f family) bool {
-			return f.kind == existing.Kind() && f.target == existing.Name()
-		}) || ociStale(existing, images) || lockCheckStale(existing, authoritative)
+		return !unbuildable[existing.Kind()] && generatedBy(families, existing) || ociStale(existing, images) || lockCheckStale(existing, authoritative)
 	})
 }
 
@@ -322,14 +351,69 @@ func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep comm
 	lost := lostFiles(args, kinds, binary)
 	stale := func(existing *rule.Rule) bool {
 		return !common.HasKeptAttr(existing) &&
-			(appimageStale(existing, args.RegularFiles, removed) || msixStale(existing, args.RegularFiles, removed) || lost(existing))
+			(appimageStale(existing, args.RegularFiles, removed) || msixStale(existing, args.RegularFiles, removed) || lost(existing)) ||
+			generatedBy(leftoverFamilies, existing)
 	}
 	gen := appimageRules(args, binary)
 	if r := msixRule(args, binary, stale, rep); r != nil {
 		gen = append(gen, r)
 	}
+	leftovers, claimants := leftoverRules(args, gen, removed)
+	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
+		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
+		return language.GenerateResult{}
+	}
+	gen = append(gen, leftovers...)
 	result := language.GenerateResult{Gen: gen, Imports: make([]any, len(gen))}
 	return common.MergeStaleOwned(args, result, kinds, stale)
+}
+
+func generatedBy(families []family, r *rule.Rule) bool {
+	return slices.ContainsFunc(families, func(f family) bool { return f.kind == r.Kind() && f.target == r.Name() })
+}
+
+func leftoverRules(args language.GenerateArgs, gen []*rule.Rule, removed map[string]bool) ([]*rule.Rule, []common.Claimant) {
+	others := slices.Concat(args.OtherGen, gen)
+	if args.File == nil && len(others) == 0 {
+		return nil, nil
+	}
+	if args.File != nil {
+		for _, r := range args.File.Rules {
+			if !removed[r.Name()] && !generatedBy(leftoverFamilies, r) {
+				others = append(others, r)
+			}
+		}
+	}
+	owned := map[string]bool{}
+	for _, r := range others {
+		for _, attr := range r.AttrKeys() {
+			if attr == "data" {
+				continue
+			}
+			for _, name := range common.LocalSources(args.File, r, attr) {
+				owned[name] = true
+			}
+		}
+	}
+	var out []*rule.Rule
+	var claimants []common.Claimant
+	for _, f := range leftoverFamilies {
+		var srcs []string
+		for _, name := range args.RegularFiles {
+			if f.isSource(path.Base(name)) && !owned[name] {
+				srcs = append(srcs, name)
+			}
+		}
+		if len(srcs) == 0 {
+			continue
+		}
+		sort.Strings(srcs)
+		r := rule.NewRule(f.kind, f.target)
+		r.SetAttr("srcs", srcs)
+		out = append(out, r)
+		claimants = append(claimants, common.Claimant{Name: f.target, Source: path.Join(args.Rel, srcs[0]), Kind: f.kind})
+	}
+	return out, claimants
 }
 
 func removedTargets(args language.GenerateArgs) map[string]bool {
@@ -576,7 +660,7 @@ func (l *ownershipLang) FinishPackage(args language.GenerateArgs) (language.Gene
 func NewLanguage() language.Language {
 	kindDefs := map[string]string{}
 	var extra, index []string
-	for _, f := range families {
+	for _, f := range slices.Concat(families, leftoverFamilies) {
 		kindDefs[f.kind] = f.defs
 		extra = append(extra, f.kind)
 		index = append(index, f.kind)

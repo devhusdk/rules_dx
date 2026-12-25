@@ -338,6 +338,7 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 - D: a directory with `.d` files gets a `d_library`. A module-scope `main` gets a `d_binary`. A source in the `srcs` of a `d_binary` stays there and gets no second one, even without a `main`. When you delete the source, Gazelle removes the binary it wrote. A `unittest` block gets a `d_test` named `<library>_test`.
 - Dart: a `pubspec.yaml` gets a `dart_library`, a `dart_binary` per `bin/*.dart`, and a `dart_test` per `test/**/*_test.dart`. With a `flutter` dependency they become `flutter_library` and `flutter_test`. A `package:` import must name a `pubspec.yaml` dependency.
 - Dockerfile, CMake, Bicep and AsciiDoc: files found by name get one ownership rule per directory so `dx lint` covers them. `Dockerfile`, `Containerfile` and variants give `dockerfile_library` `dockerfile`. `CMakeLists.txt` and `*.cmake` give `cmake_library` `cmake`. `*.bicep` and `*.bicepparam` give `bicep_library` `bicep`. `*.adoc` and `*.asciidoc` give `asciidoc_library` `asciidoc`. A handwritten rule of the same kind that lists a file owns it.
+- Cue, Gherkin, Jupyter, YAML and other files that no language rule takes: see [Files that are only checked](#files-that-are-only-checked).
 - `oci_image`: each `oci_image` rule in a BUILD file gets an `oci_image_quality` named `<name>_quality` with `image` set to it and `build_files` set to the package BUILD file. A wrapper whose image the BUILD file does not declare is removed.
 - Julia: a `Project.toml` with `src/<name>.jl` gets a `julia_library` that also lists `ext/**/*.jl`, and `test/runtests.jl` adds a `julia_test`.
 - OCaml: each `*_test.ml` file gets an `ocaml_test`, and each other `.ml` file an `ocaml_module`. Write the `ocaml_binary` of a program yourself. `deps` lists the modules that the `.ml` file and its `.mli` name. A module of the same package wins over one with the same name elsewhere. A name that is also a module of the standard library, `unix`, `str` or `threads` means your module only in the same package, when `deps` already lists it, or in the test named after it, such as `domain_test.ml` for `Domain`. Otherwise add a `resolve` line. An `ocaml_signature` provides its module when no `ocaml_module` uses it as `sig`. After an `open` or `include` of a module outside the standard library, or with `open` or `-open` in the rule, a name that no target provides may come from that module. Gazelle then reports nothing for it and keeps the `deps` you wrote. Mark other dependencies that no name gives, such as a library linked for its side effects, with `# keep`.
@@ -347,3 +348,34 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 - Rust: in a package without `Cargo.toml`, each `*_test.rs` directly in the package gets a `rust_test` named after the file. It gets none when another source declares it as a module, when another rule or macro call in the BUILD file names it, or when a `rust_test_suite` globs it into `srcs`. A `tests/` directory without a BUILD file belongs to its parent package. When the parent has `# gazelle:ignore`, generate prints a notice that names the test files. An existing `rust_test` for the file keeps its name and attributes, and Gazelle updates its `srcs` and `deps`. A written dependency that the source uses only by path, as in `tar::Archive`, stays when its name matches. When no name matches, generate stops and names the dependency, unless the path starts at a name the crate itself declares or a `# gazelle:resolve` directive already maps the dependency.
 - Python, JavaScript, and TypeScript: an entry file such as `main.py` or `main.js` gets a binary named `<target>_bin` that depends on `:<target>`. Generate edits or removes only binaries with that shape. When you point one at another file, such as `cli.py`, it stays as you wrote it until that file is deleted. A handwritten binary that already runs the entry file stops generate from adding `<target>_bin`.
 - `android_apk` with a custom `manifest`: dx checks the manifest `package` and `minSdkVersion` against the rule. A mismatch exits `1`.
+
+## Files that are only checked
+
+`dx check`, `dx lint` and `dx format` only read files that a target lists. For the files below, `dx generate` writes a rule from `@rules_dx//core:defs.bzl` whose one job is to list them:
+
+```starlark
+load("@rules_dx//core:defs.bzl", "yaml_library")
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["config.yaml"],
+)
+```
+
+| Rule | Target | Files |
+| --- | --- | --- |
+| `cue_library` | `cue` | `*.cue` |
+| `gherkin_library` | `gherkin` | `*.feature` |
+| `html_template_library` | `html_template_files` | `*.html`, `*.htm`, `*.gohtml`, `*.hbs`, `*.njk`, and HTML with a template suffix, such as `*.html.j2` or `*.html.tmpl` |
+| `jsonnet_library` | `jsonnet` | `*.jsonnet`, `*.libsonnet` |
+| `jupyter_library` | `jupyter` | `*.ipynb` |
+| `latex_library` | `latex` | `*.tex`, `*.sty`, `*.cls` |
+| `nix_library` | `nix` | `*.nix` |
+| `pkl_library` | `pkl` | `*.pkl` |
+| `typst_library` | `typst` | `*.typ` |
+| `xml_library` | `xml_files` | `*.xml`, `*.xsd`, `*.xsl`, `*.xslt`, `*.wsdl` |
+| `yaml_library` | `yaml_files` | `*.yaml`, `*.yml`, except `pnpm-lock.yaml` |
+
+HTML template, XML and YAML files get a rule only in a directory that has a `BUILD` file or gets one for another reason. A file that another rule there lists is left out, unless the rule lists it only in `data`. To check such files in another directory, add an empty `BUILD.bazel` there and run `dx generate --apply`.
+
+To leave a file out, add `# gazelle:exclude <file>` to the `BUILD` file. For a template with another name, such as `base.jinja`, write the `html_template_library` yourself under a name of your own.

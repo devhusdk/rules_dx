@@ -1,5 +1,6 @@
 load("@bazel_skylib//rules:select_file.bzl", "select_file")
 load("@rules_dx//apple:defs.bzl", "apple_simulator_boot", "apple_simulator_install", "apple_simulator_launch")
+load("@rules_dx//core:defs.bzl", "yaml_library")
 load("@rules_dx//flutter:defs.bzl", "flutter_ios_app")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -98,4 +99,12 @@ real_source_target(
         "profile.bzl",
     ],
     tags = ["corpus"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = [
+        "l10n.yaml",
+        "pubspec.yaml",
+    ],
 )

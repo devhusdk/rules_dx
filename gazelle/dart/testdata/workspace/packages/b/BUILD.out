@@ -1,3 +1,4 @@
+load("@rules_dx//core:defs.bzl", "yaml_library")
 load("@rules_dx//dart:defs.bzl", "dart_binary", "dart_library", "dart_package_metadata")
 
 dart_package_metadata(
@@ -17,4 +18,10 @@ dart_binary(
     name = "tool",
     main = "bin/tool.dart",
     deps = [":b"],
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["pubspec.yaml"],
+    visibility = ["//visibility:public"],
 )

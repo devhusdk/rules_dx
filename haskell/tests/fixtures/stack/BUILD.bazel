@@ -1,4 +1,4 @@
-load("@rules_dx//core:defs.bzl", "dx_lock_check")
+load("@rules_dx//core:defs.bzl", "dx_lock_check", "yaml_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell:defs.bzl", "haskell_binary")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
@@ -32,4 +32,9 @@ dx_lock_check(
     name = "haskell_stack_hackage_lock_check",
     ecosystem = "cabal",
     set = "haskell_stack_hackage",
+)
+
+yaml_library(
+    name = "yaml_files",
+    srcs = ["stack.yaml"],
 )

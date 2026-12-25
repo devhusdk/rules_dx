@@ -8,7 +8,7 @@ package(default_visibility = _PUBLIC)
 ocaml_module(
     name = "portable",
     sig = "//ocaml/tests/fixtures/ocaml_app/checksum:checksum_sig",
-    struct = "checksum.ml",
+    src = "checksum.ml",
 )
 
 real_source_target(

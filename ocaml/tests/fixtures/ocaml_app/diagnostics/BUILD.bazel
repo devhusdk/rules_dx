@@ -10,7 +10,7 @@ ocaml_module(
     name = "syntax_error",
     # Why: instrumentation parses the source first and would report the syntax error before the compiler does.
     instrument_coverage = False,
-    struct = "syntax_error.ml",
+    src = "syntax_error.ml",
     tags = ["manual"],
 )
 

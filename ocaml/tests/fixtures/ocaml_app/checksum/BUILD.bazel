@@ -18,16 +18,9 @@ alias(
     }),
 )
 
-ocaml_module(
-    name = "checksum_test_main",
-    testonly = True,
-    struct = "checksum_test.ml",
-    deps = [":checksum"],
-)
-
 ocaml_test(
     name = "checksum_test",
-    main = ":checksum_test_main",
+    deps = [":checksum"],
 )
 
 real_source_target(

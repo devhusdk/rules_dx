@@ -74,7 +74,7 @@ ocaml_module(
     name = "bisect_common",
     instrument_coverage = False,
     sig = ":bisect_common_sig",
-    struct = "@dx_ocaml_tools_duniverse//:bisect_ppx/src/common/bisect_common.ml",
+    src = "@dx_ocaml_tools_duniverse//:bisect_ppx/src/common/bisect_common.ml",
 )
 
 ocaml_signature(
@@ -87,14 +87,14 @@ ocaml_module(
     name = "bisect_runtime_module",
     instrument_coverage = False,
     sig = ":bisect_runtime_sig",
-    struct = "bisect_runtime.ml",
+    src = "bisect_runtime.ml",
     deps = [":bisect_common"],
 )
 
 ocaml_module(
     name = "bisect",
     instrument_coverage = False,
-    struct = "bisect.ml",
+    src = "bisect.ml",
     deps = [":bisect_runtime_module"],
 )
 

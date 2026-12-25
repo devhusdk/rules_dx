@@ -82,7 +82,7 @@ _MODULES = {
             name = "cmdliner_" + name,
             opts = _OPTS,
             sig = ":cmdliner_{}_sig".format(name),
-            struct = "src/cmdliner_{}.ml".format(name),
+            src = "src/cmdliner_{}.ml".format(name),
             warnings_as_errors = False,
             deps = [":cmdliner_" + dep for dep in deps],
         ),
@@ -101,7 +101,7 @@ ocaml_module(
     name = "cmdliner",
     opts = _OPTS,
     sig = ":cmdliner_sig",
-    struct = "src/cmdliner.ml",
+    src = "src/cmdliner.ml",
     warnings_as_errors = False,
     deps = [
         ":cmdliner_arg",

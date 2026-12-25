@@ -29,7 +29,7 @@ func TestGenerateModules(t *testing.T) {
 		t.Fatalf("got %d rules, want 2", len(res.Gen))
 	}
 	a, b := res.Gen[0], res.Gen[1]
-	if a.Name() != "a" || a.AttrString("struct") != "a.ml" || a.AttrString("sig") != "a.mli" {
+	if a.Name() != "a" || a.AttrString("src") != "a.ml" || a.AttrString("sig") != "a.mli" {
 		t.Errorf("bad a rule: %v", a.Name())
 	}
 	if b.Name() != "b" || b.AttrString("sig") != "" {
@@ -49,7 +49,7 @@ func TestNoSourcesNoRules(t *testing.T) {
 
 func TestGenerateSkipsPackageOwnedByAncestor(t *testing.T) {
 	root := t.TempDir()
-	build := `ocaml_module(name = "a", struct = "pkg/a.ml")`
+	build := `ocaml_module(name = "a", src = "pkg/a.ml")`
 	if err := os.WriteFile(filepath.Join(root, "BUILD.bazel"), []byte(build), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -87,14 +87,64 @@ func TestGenerateSkipsSourcesClaimedByOtherKinds(t *testing.T) {
 	}
 }
 
-func TestGenerateKeepsModulesWithGeneratedStruct(t *testing.T) {
+func TestGenerateKeepsModulesWithGeneratedSrc(t *testing.T) {
 	file := ocamlFile(t, `genrule(name = "gen", outs = ["made.ml"])
-ocaml_module(name = "made", struct = "made.ml")
-ocaml_module(name = "ext", struct = "@dep//:ext.ml")
-ocaml_module(name = "sub", struct = "sub/x.ml")
-ocaml_module(name = "gone", struct = "gone.ml")`)
+ocaml_module(name = "made", src = "made.ml")
+ocaml_module(name = "ext", src = "@dep//:ext.ml")
+ocaml_module(name = "sub", src = "sub/x.ml")
+ocaml_module(name = "gone", src = "gone.ml")`)
 	res := NewLanguage().GenerateRules(language.GenerateArgs{Rel: "pkg", File: file, RegularFiles: []string{"x.txt"}})
 	if got := emptyNames(res); len(got) != 1 || got[0] != "gone" {
 		t.Fatalf("stale = %v, want [gone]", got)
+	}
+}
+
+func TestGenerateTests(t *testing.T) {
+	for _, tc := range []struct {
+		name, build string
+		files       []string
+		want        map[string]string
+	}{
+		{"new", ``, []string{"a_test.ml", "a_test.mli"}, map[string]string{"main": "a_test.ml", "sig": "a_test.mli", "size": "small"}},
+		{"default main", `ocaml_test(name = "a_test")`, []string{"a_test.ml"}, map[string]string{"main": "", "size": "small"}},
+		{"other test", `ocaml_test(name = "other", main = "a_test.ml")`, []string{"a_test.ml"}, nil},
+		{"module", `ocaml_module(name = "helper", src = "a_test.ml")`, []string{"a_test.ml"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := NewLanguage().GenerateRules(language.GenerateArgs{Config: repoConfig(t.TempDir()), Rel: "pkg", File: ocamlFile(t, tc.build), RegularFiles: tc.files})
+			if len(res.Empty) != 0 {
+				t.Errorf("stale = %v, want none", emptyNames(res))
+			}
+			if tc.want == nil {
+				if len(res.Gen) != 0 {
+					t.Fatalf("gen = %v, want none", res.Gen)
+				}
+				return
+			}
+			if len(res.Gen) != 1 || res.Gen[0].Kind() != TestKind || res.Gen[0].Name() != "a_test" {
+				t.Fatalf("gen = %v, want the test a_test", res.Gen)
+			}
+			for attr, want := range tc.want {
+				if got := res.Gen[0].AttrString(attr); got != want {
+					t.Errorf("%s = %q, want %q", attr, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestExecutablesClaimTheirDefaultMain(t *testing.T) {
+	file := ocamlFile(t, `ocaml_binary(name = "tool")`)
+	res := NewLanguage().GenerateRules(language.GenerateArgs{Rel: "pkg", File: file, RegularFiles: []string{"tool.ml"}})
+	if len(res.Gen) != 0 {
+		t.Fatalf("gen = %v, want no module for tool.ml", res.Gen)
+	}
+}
+
+func TestDeletedDefaultMainIsStale(t *testing.T) {
+	file := ocamlFile(t, `ocaml_test(name = "a_test")`)
+	res := NewLanguage().GenerateRules(language.GenerateArgs{Rel: "pkg", File: file, RegularFiles: []string{"x.txt"}})
+	if got := emptyNames(res); len(got) != 1 || got[0] != "a_test" {
+		t.Fatalf("stale = %v, want [a_test]", got)
 	}
 }

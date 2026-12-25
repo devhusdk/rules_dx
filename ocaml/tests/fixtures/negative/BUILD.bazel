@@ -18,7 +18,7 @@ real_source_target(
 
 ocaml_module(
     name = "clean",
-    struct = "clean.ml",
+    src = "clean.ml",
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )
@@ -32,7 +32,7 @@ ocaml_module(
         "-no-opaque",
         "-no-short-paths",
     ],
-    struct = "clean.ml",
+    src = "clean.ml",
     tags = ["manual"],
 )
 
@@ -54,13 +54,13 @@ ocaml_toolchain_options_test(
 
 ocaml_module(
     name = "undeclared_dep",
-    struct = "user.ml",
+    src = "user.ml",
     tags = ["manual"],
 )
 
 ocaml_module(
     name = "declared_dep",
-    struct = "user.ml",
+    src = "user.ml",
     tags = ["manual"],
     deps = [":clean"],
 )
@@ -87,20 +87,12 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
-ocaml_module(
-    name = "binding",
-    testonly = True,
-    cc_deps = [":stub"],
-    struct = "binding.ml",
-    tags = ["manual"],
-    visibility = ["//visibility:public"],
-)
-
 ocaml_binary(
     name = "app",
     testonly = True,
-    main = ":binding",
+    main = "binding.ml",
     tags = ["manual"],
+    cc_deps = [":stub"],
 )
 
 ocaml_hermetic_link_test(
@@ -117,7 +109,7 @@ ocaml_link_archive_test(
 ocaml_module(
     name = "interface",
     sig = "interface.mli",
-    struct = "interface.ml",
+    src = "interface.ml",
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )

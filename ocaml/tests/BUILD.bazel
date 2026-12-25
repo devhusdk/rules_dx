@@ -52,6 +52,7 @@ test_suite(
         "//ocaml/tests/fixtures/runtime:greet_coverage_filter_test",
         "//ocaml/tests/fixtures/runtime:greet_test",
         "//ocaml/tests/fixtures/runtime:library_default_test",
+        "//ocaml/tests/fixtures/runtime:rewritten_main_test",
         "//ocaml/tests/fixtures/runtime:rewritten_test",
         "//ocaml/tests/fixtures/runtime:threads_test",
     ],
@@ -333,7 +334,7 @@ dx_wrapper_contract_tests(
             "//x:y",
         ),
         expect_equal(
-            "coverage skips a generated struct",
+            "coverage skips a generated source",
             ocaml_coverage_kwargs({}, ":lexer", "p"),
             {},
         ),
@@ -363,18 +364,18 @@ dx_wrapper_contract_tests(
         expect_equal(
             "test attributes stay on the forwarder",
             ocaml_test_upstream_kwargs({
-                "main": ":m",
+                "main": "m.ml",
                 "size": "small",
             }),
-            {"main": ":m"},
+            {"main": "m.ml"},
         ),
         expect_equal(
             "testonly is set by ocaml_test, not passed upstream",
             ocaml_test_upstream_kwargs({
-                "main": ":m",
+                "main": "m.ml",
                 "testonly": True,
             }),
-            {"main": ":m"},
+            {"main": "m.ml"},
         ),
         expect_equal(
             "env and env_inherit leave the upstream binary",
@@ -490,7 +491,7 @@ dx_wrapper_contract_tests(
             ],
         ),
         expect_equal(
-            "a struct and sig expose both",
+            "a source and sig expose both",
             cmt_entries(
                 [
                     fake_file(basename = "m.ml"),
@@ -502,7 +503,7 @@ dx_wrapper_contract_tests(
             fake_file(basename = "m.cmti"),
         ),
         expect_equal(
-            "the struct maps to its cmt",
+            "the source maps to its cmt",
             cmt_entries(
                 [
                     fake_file(basename = "m.ml"),

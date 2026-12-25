@@ -18,7 +18,7 @@ ocaml_module(
     name = "crowbar",
     opts = _OPTS,
     sig = ":crowbar_sig",
-    struct = "src/crowbar.ml",
+    src = "src/crowbar.ml",
     warnings_as_errors = False,
     deps = [
         "//afl-persistent",

@@ -23,9 +23,9 @@ dx license --report spdx=sbom.spdx.json --report cyclonedx=sbom.cdx.json
 ## Usage
 
 ```text
-dx security [--here] [--offline] [--frozen] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|uncovered:<name> --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
+dx security [--here] [--offline] [--fail-on info|warning|error] [--report sarif=<dest>] [--accept <advisory>[:<package>]|uncovered:<name> --reason <text> --expires <YYYY-MM-DD>] [scope...] [-- bazel-options...]
 dx security --verify <file> --repo <owner/name> [--bundle <file>.sigstore.json]
-dx license  [--here] [--offline] [--frozen] [--fail-on info|warning|error] [--report sarif|spdx|cyclonedx=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
+dx license  [--here] [--offline] [--fail-on info|warning|error] [--report sarif|spdx|cyclonedx=<dest>] [--accept <package> --reason <text> --expires <YYYY-MM-DD>] [scope...]
 ```
 
 ## Flags
@@ -34,9 +34,8 @@ dx license  [--here] [--offline] [--frozen] [--fail-on info|warning|error] [--re
 | --- | --- |
 | `--here` | Uses the current directory tree. Not with scopes. |
 | `--offline` | Runs without network. `dx security` uses the newest [advisory data](#advisory-data) on disk and fails when there is none. `dx license` needs no advisory data. |
-| `--frozen` | Keeps manifest and lock resolution unchanged. |
-| `--fail-on info\|warning\|error` | Fails on findings at this severity or above. Default `warning`. |
-| `--report sarif=<dest>` | Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. |
+| `--fail-on info\|warning\|error` | Fails on findings at this severity or above. Default `warning`. Not with `--accept` or `--verify`. |
+| `--report sarif=<dest>` | Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. No report goes with `--accept` or `--verify`. |
 | `--report spdx=<dest>` | `dx license` only. Writes an SPDX 2.3 JSON SBOM (software bill of materials) of the scoped dependencies and their licenses. |
 | `--report cyclonedx=<dest>` | `dx license` only. Writes a CycloneDX 1.6 JSON SBOM of the scoped dependencies with purl, version and license. |
 | `--accept <finding>` | Adds an exception for a finding instead of reporting it. Needs `--reason` and `--expires`. Repeatable. See [Accept a finding](#accept-a-finding). |
@@ -122,7 +121,7 @@ Both commands share these.
   - `vuln/unowned-lock`: a lock file without a set, such as `Cargo.lock`, `poetry.lock` or `powershell.lock.json`.
   - `vuln/unowned-manifest`: a manifest without a set, such as `requirements.txt`, that declares an external dependency or that dx cannot parse.
   - `vuln/unlocked-hub`: a hub without a lock file, such as `maven.install` without `lock_file`.
-- An `[[uncovered]]` entry silences such a finding. Its `set` is the hub name, the file path, or a pattern that matches the path. The search is the one in [Scopes](#scopes). A manifest that belongs to the workspace of an audited lock is not reported, such as a pnpm, uv, Cargo, Dart or Julia workspace member, an app of an Elixir umbrella or a package of `cabal.project`. dx does not recognise these, so accept them: a Cargo path dependency that `members` does not list, a Go module reached by `replace`, a local Swift package, a path package of `composer.json`, and an umbrella app whose `apps_path` or `apps` is not a literal. Members of a set in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are reported too. A link counts only if dx does not already audit or report the file it points to.
+- An `[[uncovered]]` entry silences such a finding. Its `set` is the hub name, or its `path` is the file path or a pattern that matches it. The search is the one in [Scopes](#scopes). A manifest that belongs to the workspace of an audited lock is not reported, such as a pnpm, uv, Cargo, Dart or Julia workspace member, an app of an Elixir umbrella or a package of `cabal.project`. dx does not recognise these, so accept them: a Cargo path dependency that `members` does not list, a Go module reached by `replace`, a local Swift package, a path package of `composer.json`, and an umbrella app whose `apps_path` or `apps` is not a literal. Members of a set in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are reported too. A link counts only if dx does not already audit or report the file it points to.
 - Each advisory has a kind: `vulnerability`, `unsound`, `unmaintained` or `notice`. Only kinds in `fail_on` of `security.toml` fail the run. By default every kind fails.
 - Critical, high and unscored advisories are errors, medium and moderate ones are warnings and low ones are info. `--fail-on` decides which fail the run.
 
@@ -155,11 +154,11 @@ export "$(dx tool_resolve --label @rules_dx//core/quality/artifacts:gitleaks --v
 
 When the scope holds `oci_deploy` targets, the rule that publishes a container image, `dx security` builds each image and scans it with the pinned trivy against today's trivy database.
 
-- trivy is `DX_TRIVY` when set, else `@rules_dx//core/quality/artifacts:trivy`.
+- trivy is `DX_TRIVY_BIN` when set, else `@rules_dx//core/quality/artifacts:trivy`.
 - Each image adds one line, such as `image //app:image: 0 critical, 2 high, 0 medium, 0 low, 0 unscored`. Each finding has the rule `trivy/<advisory>`.
 - Images in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are skipped.
 - Findings take the severities of [lock file advisories](#vulnerabilities).
-- An `[[exception]]` covers an image finding when its `set` is `oci` or a label pattern that matches the `oci_deploy` target, such as `//app/...`.
+- An `[[exception]]` covers an image finding when its `scanner` is `oci`, or its `path` is a label pattern that matches the `oci_deploy` target, such as `//app/...`.
 - With no `oci_deploy` in scope, nothing is built and the output is unchanged.
 - Options after `--` go to that image build, such as `dx security -- --config=ci`. They do not combine with `--verify`.
 - Under `--offline`, the scan uses the newest trivy database on disk. With none, it fails with `audit_failed`.
@@ -181,12 +180,18 @@ expires = "2027-03-01"
 set = "rocks"
 reason = "LuaRocks publishes no advisories."
 expires = "2027-04-24"
+
+[[uncovered]]
+path = "**/testdata/**"
+reason = "Test inputs; never installed."
+expires = "2027-04-24"
 ```
 
-- An `[[exception]]` needs `advisory`, `package`, `set`, `versions`, `reason` and `expires`. `set` is the set's name from [Dependency Sets](dependency-sets.md), such as `web`. `versions` uses the range syntax of the set's ecosystem.
-- An `[[uncovered]]` entry needs `set`, `reason` and `expires`. `set` is a set or hub name, a file path, or a path pattern such as `**/testdata/**`. `*` matches within one directory name and `**` matches any number of directories. `{a,b}` matches `a` or `b`. A pattern never matches a set or hub name.
+- An `[[exception]]` needs `advisory`, `package`, `versions`, `reason`, `expires` and exactly one of `set`, `path` and `scanner`. `set` is the set's name from [Dependency Sets](dependency-sets.md), such as `web`. `path` and `scanner` accept [image](#container-images) and [lint](quality.md) findings. `versions` uses the range syntax of the set's ecosystem.
+- An `[[uncovered]]` entry needs `reason`, `expires` and exactly one of `set` and `path`. `set` is a set or hub name. `path` is a file path or a pattern such as `**/testdata/**`. `*` matches within one directory name and `**` matches any number of directories. `{a,b}` matches `a` or `b`.
 - An expired entry fails the run.
 - On `//...`, an `[[uncovered]]` entry that matches no uncovered set, hub or file fails `dx security`. Remove the entry.
+- On `//...`, an `[[exception]]` whose `set` is not the name of an audited set fails `dx security`. Use `path` for image targets and `scanner` for a scanner.
 - An exception that matches no finding in its set fails the run. An exception for an advisory that would not fail still counts as a match.
 - Bad entries print as `<file>:<line>: <entry>: <problem>`.
 
@@ -223,8 +228,8 @@ versions = ">=1.0.0, <3.0.0"
 text_present = true
 ```
 
-- In this file, `set` and `<set>` are the family, such as `npm` or `ruby`, not the set's name.
-- `[policy] blocked`, `[policy.distributed] allow|review|deny` and `[policy.sets.<set>] review` list license ids. An id in two lists fails the run, so when you move an id to another list, also set the list it was in.
+- In this file, `set` and `<family>` are the family, such as `npm` or `ruby`, not the set's name.
+- `[policy] blocked`, `[policy.distributed] allow|review|deny` and `[policy.sets.<family>] review` list license ids. An id in two lists fails the run, so when you move an id to another list, also set the list it was in.
 - `[distribution] internal` lists label patterns: `//...` is every scope, `//pkg/...` is `pkg` and below, `//pkg:all` is the targets in `pkg`, anything else is one label. A run is internal only when the entries cover every scope, also with `--here`.
 - An internal run fails only on `blocked`, also when the license text does not parse but names a `blocked` id. A distributed run fails on every list and on unlisted ids.
 - `MIT`, `Apache-2.0`, `BSD-2-Clause` and `BSD-3-Clause` also need their license text in a distributed run, or the finding is `license/missing-notice-text`. `--accept` does not cover that finding: add an `[[inventory]]` entry with the text, or write the `[[exception]]` yourself.
@@ -245,6 +250,7 @@ dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03
 `--accept` runs the audit and appends an `[[exception]]` to `security.toml` or `license.toml` for each finding it names. The entry's `versions` pins the installed version. `--accept uncovered:<name>` appends an `[[uncovered]]` entry. The name is a set, a hub, or the path of a file that dx reports.
 
 - `--reason` and `--expires` are required. Either one without `--accept` exits `2`.
+- `--accept` with `--fail-on` or `--report` exits `2`.
 - An `--accept` that matches no finding exits `2` and leaves the file unchanged.
 - An entry that is already there is not added again. It gets the new `--reason` and `--expires`.
 - The edit keeps comments and order. A missing file is created with the `#:schema` line.
@@ -255,7 +261,7 @@ dx license --accept some-package --reason "Reviewed by legal." --expires 2027-03
 dx security --verify dx-linux-x86_64.tar.gz --repo devhusdk/rules_dx --bundle dx-sha256sums.txt.sigstore.json
 ```
 
-`dx security --verify <file> --repo <owner/name>` checks one downloaded asset, such as a release archive, against its Sigstore bundle. It runs no audit, and it does not combine with scopes, `--here`, `--report` or `--accept`.
+`dx security --verify <file> --repo <owner/name>` checks one downloaded asset, such as a release archive, against its Sigstore bundle. It runs no audit, and it does not combine with scopes, `--here`, `--fail-on`, `--report` or `--accept`.
 
 - A bundle from `cosign sign-blob` is checked with `cosign verify-blob`. An attestation bundle from `actions/attest` is checked with `cosign verify-blob-attestation` for SLSA provenance v1.
 - cosign is the cosign rules_dx pins. Set `DX_COSIGN_BIN` to an absolute path to use another copy.

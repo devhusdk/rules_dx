@@ -6,7 +6,6 @@
   "ecosystems": [
     "maven"
   ],
-  "depcheck": "java",
   "semver": false,
   "manifests": [
     "libs.versions.toml"

@@ -127,32 +127,30 @@ fn unchanged_version_check_reports_no_change_like_apply() {
 }
 
 #[test]
-fn unchanged_version_under_frozen_and_offline_exits_zero() {
-    for flag in ["--frozen", "--offline"] {
-        for (selector, version, path, text) in current_pins() {
-            let harness = Harness::new("update-no-change-gated");
-            seed(&harness, path, &text);
-            let (code, out, err) = harness.run(&[
-                "update",
-                selector,
-                version,
-                flag,
-                "--output=json",
-                "--apply",
-            ]);
-            assert_eq!(code, 0i32, "{selector} {flag}: {out}{err}");
-            let events = json_events(&out);
-            assert_eq!(
-                event(&events, "notice")["code"],
-                "update_no_change",
-                "{out}"
-            );
-            assert_eq!(
-                fs::read_to_string(harness.workspace.join(path)).expect("manifest"),
-                text
-            );
-            assert!(harness.seen_env.borrow().is_empty(), "{selector} {flag}");
-        }
+fn unchanged_version_under_offline_exits_zero() {
+    for (selector, version, path, text) in current_pins() {
+        let harness = Harness::new("update-no-change-gated");
+        seed(&harness, path, &text);
+        let (code, out, err) = harness.run(&[
+            "update",
+            selector,
+            version,
+            "--offline",
+            "--output=json",
+            "--apply",
+        ]);
+        assert_eq!(code, 0i32, "{selector}: {out}{err}");
+        let events = json_events(&out);
+        assert_eq!(
+            event(&events, "notice")["code"],
+            "update_no_change",
+            "{out}"
+        );
+        assert_eq!(
+            fs::read_to_string(harness.workspace.join(path)).expect("manifest"),
+            text
+        );
+        assert!(harness.seen_env.borrow().is_empty(), "{selector}");
     }
 }
 

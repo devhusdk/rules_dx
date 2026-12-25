@@ -1,6 +1,6 @@
 """The rules_dx files that the nested workspace copies, each with its package."""
 
-visibility("private")
+visibility(["//core/quality/artifacts/acquire_test", "//core/quality/workspace_repo_test"])
 
 def _nested_sources_impl(ctx):
     files = depset(

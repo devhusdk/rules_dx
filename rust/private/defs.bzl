@@ -7,7 +7,7 @@ load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common", _rust_library =
 load("@rules_rust//rust/private:providers.bzl", "LintsInfo", "ProcMacroExecInfo")
 load("@rules_rust//rust/private:rust.bzl", _rust_proc_macro_rule = "rust_proc_macro")
 load("//core:cells.bzl", "unsupported")
-load("//core:entry.bzl", "dx_require_srcs")
+load("//core:entry.bzl", "dx_rejection", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_validate")
@@ -271,7 +271,7 @@ def rust_allow_unsafe_code(rule, name, kwargs, allow_unsafe_code):
     if not allow_unsafe_code:
         return kwargs
     if kwargs.get("lint_config") != None:
-        fail(rule + " //" + native.package_name() + ":" + name + ": set allow_unsafe_code or lint_config, not both")
+        fail(dx_rejection(rule, name, "has both allow_unsafe_code and lint_config; set one of them."))
     return dict(kwargs, lint_config = UNSAFE_CODE_ALLOWED)
 
 def rust_build_script(name, crate_name = None, allow_unsafe_code = False, **kwargs):
@@ -372,9 +372,12 @@ def rust_test(
         runtime_dlls = None,
         allow_unsafe_code = False,
         **kwargs):
-    """Minimal wrapper over rust_test. runtime_dlls are symlinked next to the executable. edition defaults to 2024. With shard_count above 1, a shard runner splits the libtest tests over the shards. allow_unsafe_code = True lets the crate use unsafe code."""
+    """Minimal wrapper over rust_test. coverage_lib is the library whose sources the test compiles itself, so coverage counts them as production code. runtime_dlls are symlinked next to the executable. edition defaults to 2024. With shard_count above 1, a shard runner splits the libtest tests over the shards. allow_unsafe_code = True lets the crate use unsafe code."""
     kwargs = _with_linkopts(name, rust_allow_unsafe_code("rust_test", name, kwargs, allow_unsafe_code), testonly = True)
     if dx_is_wasi_test("rust_test", name, kwargs.get("platforms"), web_rule = "rust_wasm_bindgen_test"):
+        rejection = rust_wasi_test_rejection(name, coverage_lib, runtime_dlls)
+        if rejection != None:
+            fail(rejection)
         kwargs = rust_target_lint(name, kwargs)
         _rust_wasi_test(name, srcs, crate, edition, visibility, **kwargs)
         return
@@ -422,6 +425,11 @@ def rust_bench(
         pass_binary = True,
         argv = ["--bench", "--output-format", "bencher"],
     )
+
+def rust_wasi_test_rejection(name, coverage_lib, runtime_dlls):
+    """Returns the rejection for a WASI rust_test with an attribute that only a native test uses, or None."""
+    unused = [attribute for attribute, value in {"coverage_lib": coverage_lib, "runtime_dlls": runtime_dlls}.items() if value != None]
+    return "rust_test {}: a WASI test cannot use {}; remove it".format(name, " or ".join(unused)) if unused else None
 
 def _rust_wasi_test(name, srcs, crate, edition, visibility, **kwargs):
     """Builds the test crate for WASI preview 1 and runs it under Wasmtime."""

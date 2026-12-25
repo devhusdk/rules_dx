@@ -34,8 +34,8 @@ dx typecheck --fail-on error //cli/...
 
 ```text
 dx lint [--offline] [--apply] [--diff] [--unsafe] [--online] [--hosts <host,...>] [--breaking-against[=REF]] [--here] [scope ...] [-- bazel-options ...]
-dx typecheck [--offline] [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options ...]
-dx format [--offline] [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options ...]
+dx typecheck [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options ...]
+dx format [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options ...]
 ```
 
 ## Flags
@@ -45,7 +45,7 @@ dx format [--offline] [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- baz
 | `--offline` | Downloads nothing. Uses only what an earlier run of the command downloaded. [`dx fetch`](fetch.md) does not download the quality tools. |
 | `--apply` | Writes the fixes. |
 | `--diff` | Prints the fixes as a patch on stdout instead of the findings, and writes nothing. With `--apply`, prints the patch of what was written. Not with `--output json`. |
-| `--unsafe` | Also includes fixes that a tool marks unsafe, such as the unsafe fixes of `ruff`. Needs `--apply` or `--diff`. |
+| `--unsafe` | `lint` only. Also includes fixes that a tool marks unsafe, such as the unsafe fixes of `ruff`. Needs `--apply` or `--diff`. |
 | `--fail-on info\|warning\|error` | Fails on findings at this severity or above. Default `warning`. |
 | `--report sarif=<dest>` | `lint` and `typecheck` only. Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. |
 | `--here` | Uses the current directory tree. Not with scopes. |
@@ -147,7 +147,7 @@ To accept a `trivy_config` or `trivy_image_config` finding, add an exception to 
 
 ```toml
 [[exception]]
-set = "trivy_config"
+scanner = "trivy_config"
 advisory = "DS-0002"
 package = "app/Dockerfile"
 versions = "*"
@@ -155,7 +155,7 @@ reason = "The base image needs root."
 expires = "2027-06-01"
 ```
 
-`set` is the tool, `advisory` is the rule and `package` is the file. `package = "*"` covers every file. The finding comes back after `expires`. See the [`[[exception]]` table](config.md#securitytoml-exception).
+`scanner` is the tool, `advisory` is the rule and `package` is the file. `package = "*"` covers every file. The finding comes back after `expires`. See the [`[[exception]]` table](config.md#securitytoml-exception).
 
 ## Choose tools
 
@@ -170,13 +170,17 @@ dx.tools(
     format = ["taplo"],
     lint = ["taplo"],
 )
-dx.tools(language = "go", disabled = True)
+dx.tools(
+    language = "go",
+    format = [],
+    lint = [],
+    typecheck = [],
+)
 ```
 
 - A plain list replaces the default tools of that language.
 - A list where each entry starts with `+` or `-` adds to the defaults or removes from them.
-- An empty list, such as `format = []`, turns that check off for the language.
-- `disabled = True` turns the whole language off.
+- An empty list, such as `format = []`, turns that check off for the language. Set all three lists to `[]` to turn the language off.
 - `skip_tools` drops a tool from every language.
 
 Changes apply on the next run, of `dx` and of plain `bazel`. See the [`dx.tools` reference](config.md#dxtools) for every attribute. To leave a folder out, use [`# dx:exclude`](config.md#leave-out-a-folder).
@@ -185,7 +189,7 @@ Changes apply on the next run, of `dx` and of plain `bazel`. See the [`dx.tools`
 
 [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists the default tools of each language. A language that is not in that table, such as `csharp` or `ruby`, runs no tool until you list some in a `dx.tools` tag.
 
-dx finds a language by its files. Some languages, such as `kubernetes`, have no file name of their own. Their targets can skip tools, and dx prints a note for each. To run the tools, add `dx.tools(language = "kubernetes")` to `MODULE.bazel`. To drop the notes, add `disabled = True` to that tag.
+dx finds a language by its files. Some languages, such as `kubernetes`, have no file name of their own. Their targets can skip tools, and dx prints a note for each. To run the tools, add `dx.tools(language = "kubernetes")` to `MODULE.bazel`. To drop the notes, add `lint = []` to that tag.
 
 ## Lint for other hosts
 
@@ -206,6 +210,8 @@ dx lint --breaking-against=origin/main //proto/...
 ```
 
 Each target compares its own proto files, so a deleted proto file is not reported. The command fails when `REF` names no commit or shares no history with `HEAD`. In CI, fetch the full history first.
+
+buf is `DX_BUF_BIN` when set, an absolute path, else `@dx_tools//:buf`.
 
 ## Lint external links
 

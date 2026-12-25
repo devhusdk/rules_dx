@@ -338,7 +338,6 @@ where
         open,
         offline,
         vendor,
-        frozen,
         outdated,
         prune,
         clean_bazel,
@@ -356,7 +355,6 @@ where
         verify,
         repo,
         bundle,
-        cases,
         create,
         force,
         disk,
@@ -448,26 +446,12 @@ where
             return Err(scope_error(scope));
         }
     }
-    if fail_on_name == "none" {
-        return Err(ArgsError::BadFailOn {
-            value: fail_on_name,
-        });
-    }
     let parsed_fail_on =
         Threshold::parse(&fail_on_name)
             .ok()
             .ok_or_else(|| ArgsError::BadFailOn {
                 value: fail_on_name.clone(),
             })?;
-    let fail_on_second =
-        if fail_on_name != "warning" && command != Command::Watch && !command.supports_fail_on() {
-            if fail_on_from_flag {
-                return Err(unsupported(command, "--fail-on"));
-            }
-            Threshold::Warning
-        } else {
-            parsed_fail_on
-        };
     if matches!(command, Command::Clean | Command::Lock)
         && let Some(scope) = targets.first()
     {
@@ -510,6 +494,9 @@ where
             | dx_setup::ScopeError::NotTargetLabel { value } => scope_error(&value),
         });
     }
+    if command == Command::Update && fail_on_from_flag && !outdated {
+        return Err(unsupported(command, "--fail-on without --outdated"));
+    }
     if command == Command::Update && outdated {
         let culprit = if apply {
             Some("--apply")
@@ -523,25 +510,16 @@ where
             return Err(unsupported(command, option));
         }
     }
-    if command == Command::Update && prune && (!apply || frozen) {
+    if command == Command::Update && prune && !apply {
+        return Err(unsupported(command, "--prune without --apply"));
+    }
+    if command == Command::Update && add_missing && (!apply || offline) {
         return Err(unsupported(
             command,
             if apply {
-                "--prune with --frozen"
-            } else {
-                "--prune without --apply"
-            },
-        ));
-    }
-    if command == Command::Update && add_missing && (!apply || frozen || offline) {
-        return Err(unsupported(
-            command,
-            if !apply {
-                "--add-missing without --apply"
-            } else if frozen {
-                "--add-missing with --frozen"
-            } else {
                 "--add-missing with --offline"
+            } else {
+                "--add-missing without --apply"
             },
         ));
     }
@@ -597,6 +575,12 @@ where
                     option: "--expires <YYYY-MM-DD>".to_owned(),
                 });
             }
+            if fail_on_from_flag {
+                return Err(unsupported(command, "--accept with --fail-on"));
+            }
+            if !reports.is_empty() {
+                return Err(unsupported(command, "--accept with --report"));
+            }
         }
     }
     if command == Command::Security {
@@ -616,10 +600,10 @@ where
             if !accept.is_empty() {
                 return Err(unsupported(command, "--verify with --accept"));
             }
-            if here || !reports.is_empty() || !targets.is_empty() {
+            if here || fail_on_from_flag || !reports.is_empty() || !targets.is_empty() {
                 return Err(unsupported(
                     command,
-                    "--verify with scopes, --here or --report",
+                    "--verify with scopes, --here, --fail-on or --report",
                 ));
             }
             if !bazel_options.is_empty() {
@@ -658,9 +642,6 @@ where
 
     if command == Command::Worktree {
         validate_worktree(&targets)?;
-        if path_only && targets.first().is_none_or(|verb| verb != "add") {
-            return Err(unsupported(command, "--path-only"));
-        }
     }
     if diff && output_from_flag && output_name == "json" {
         return Err(unsupported(command, "--diff"));
@@ -773,7 +754,7 @@ where
         color,
         output: output_second,
         reports,
-        fail_on: fail_on_second,
+        fail_on: parsed_fail_on,
         poll,
         include_edits,
         max_findings,
@@ -799,7 +780,6 @@ where
         open,
         offline,
         vendor,
-        frozen,
         outdated,
         prune,
         clean_bazel,
@@ -817,7 +797,6 @@ where
         verify,
         repo,
         bundle,
-        cases,
         create,
         force,
         disk,

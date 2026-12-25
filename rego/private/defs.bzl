@@ -34,21 +34,21 @@ rego_library = rule(
     },
 )
 
-def _staged_dest(f):
+def _staged_dest(f, label):
     """Returns the repository-relative path a file is staged at."""
     path = f.short_path
     if path.startswith("../"):
         parts = path[3:].split("/", 1)
         if len(parts) != 2:
-            fail("rego_test: cannot stage " + path)
+            fail("{}: cannot stage {}".format(label, path))
         path = parts[1]
     if "\t" in path or "\n" in path:
-        fail("rego_test: unsupported characters in " + path)
+        fail("{}: unsupported characters in {}".format(label, path))
     return path
 
 def _rego_test_impl(ctx):
     if len(ctx.files.srcs) == 0:
-        fail("rego_test: srcs must be non-empty")
+        fail("{}: needs srcs.".format(ctx.label))
     transitive_srcs = depset(
         ctx.files.srcs,
         transitive = [dep[RegoInfo].transitive_srcs for dep in ctx.attr.deps],
@@ -59,9 +59,9 @@ def _rego_test_impl(ctx):
     )
     staged = {}
     for f in sorted(depset(transitive = [transitive_srcs, transitive_data]).to_list(), key = lambda f: f.short_path):
-        dest = _staged_dest(f)
+        dest = _staged_dest(f, ctx.label)
         if dest in staged and staged[dest] != f:
-            fail("rego_test: {} and {} both stage as {}".format(staged[dest].path, f.path, dest))
+            fail("{}: {} and {} both stage as {}".format(ctx.label, staged[dest].path, f.path, dest))
         staged[dest] = f
     opa = ctx.file._opa
     lines = ["opa=" + rlocation_path(ctx, opa)]

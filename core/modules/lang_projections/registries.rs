@@ -102,16 +102,16 @@ pub(super) fn ecosystems_languages_json(
 ) -> Result<String, String> {
     let mut rows = Vec::new();
     for manifest in manifests.values() {
-        if manifest["depcheck"].is_null() {
+        if manifest["semver"].is_null() {
             continue;
         }
         let mut row = Map::new();
-        for key in ["name", "depcheck", "semver", "ecosystems"] {
+        for key in ["name", "semver", "ecosystems"] {
             let _previous = row.insert(key.to_owned(), manifest[key].clone());
         }
-        for key in ["unmanaged_lockfiles", "unmanaged_manifests"] {
-            if let Some(unmanaged) = manifest.get(key) {
-                let _previous = row.insert(key.to_owned(), unmanaged.clone());
+        for key in ["depcheck", "unmanaged_lockfiles", "unmanaged_manifests"] {
+            if let Some(value) = manifest.get(key) {
+                let _previous = row.insert(key.to_owned(), value.clone());
             }
         }
         rows.push((

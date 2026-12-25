@@ -161,7 +161,7 @@ fn consumer_go_failing_run_fails_only_its_set() {
 }
 
 #[test]
-fn consumer_go_offline_and_frozen_apply_never_launch() {
+fn consumer_go_offline_and_package_updates_never_launch() {
     let harness = go_harness("go-offline");
     for (argv, want) in [
         (vec!["update", "--offline", "go"], "offline_required"),
@@ -169,7 +169,6 @@ fn consumer_go_offline_and_frozen_apply_never_launch() {
             vec!["update", "--apply", "--offline", "go"],
             "offline_required",
         ),
-        (vec!["update", "--apply", "--frozen", "go"], "frozen_locked"),
         (
             vec!["update", "--apply", "go:github.com/google/go-cmp"],
             "whole module graph",
@@ -183,11 +182,6 @@ fn consumer_go_offline_and_frozen_apply_never_launch() {
         assert!(text.contains(want), "{argv:?}: {text}");
         assert!(!text.contains("lockfile current"), "{argv:?}");
     }
-    let runner = ScriptRunner::new(&[]);
-    stage(&runner, &[("go.sum", "old\n"), ("go.mod", GO_MOD)]);
-    let (code, out, err) = run_with(&["update", "--frozen", "go"], &runner, &harness);
-    assert_eq!(code, 0i32, "{out}{err}");
-    assert_eq!(runner.launches.borrow().len(), 1);
 }
 
 #[test]

@@ -27,6 +27,7 @@
             "deps": [
               "ArgumentParserToolInfo"
             ],
+            "language_mode": "6",
             "module": "ArgumentParser",
             "path": "Sources/ArgumentParser",
             "product_deps": [],
@@ -87,6 +88,7 @@
           },
           "ArgumentParserToolInfo": {
             "deps": [],
+            "language_mode": "6",
             "module": "ArgumentParserToolInfo",
             "path": "Sources/ArgumentParserToolInfo",
             "product_deps": [],

@@ -14,7 +14,7 @@ load("//core:rlocation.bzl", "runfiles_path")
 load("//core/quality:sources.bzl", "single_target")
 load("//platforms/private:min_os.bzl", "min_os_value")
 load(":repos.bzl", "ABI_PLATFORMS", "abi_errors", "abi_platforms", "app_id_errors", "manifest_lib_name")
-load(":validate.bzl", "android_aab_check_errors", "android_apk_errors", "android_apk_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "min_os_errors")
+load(":validate.bzl", "android_aab_check_errors", "android_apk_errors", "android_apk_manifest_errors", "android_apk_own_manifest_errors", "android_apk_set_errors", "android_release_sign_errors", "min_os_errors")
 
 visibility(["//android", "//android/tests"])
 
@@ -77,7 +77,7 @@ def _apk_validation_impl(ctx):
         ctx.attr.abis,
         ctx.attr.min_os,
         ctx.attr.version_code,
-    )
+    ) + ctx.attr.own_manifest_errors
     if len(failures) > 0:
         fail("; ".join(failures))
     return []
@@ -99,6 +99,7 @@ _apk_validation = rule(
             mandatory = True,
         ),
         "min_os": attr.string_dict(doc = "Minimum OS version of the APK, checked for validity."),
+        "own_manifest_errors": attr.string_list(doc = "Errors of the attributes that need the generated manifest."),
         "version_code": attr.int(
             doc = "Integer version code of the APK, checked for validity.",
             mandatory = True,
@@ -161,21 +162,33 @@ def android_apk(
         app_id,
         deps,
         platforms = ["android_arm64", "android_x86_64"],
-        activity = "android.app.NativeActivity",
+        activity = None,
         assets = [],
         assets_dir = "",
         custom_package = "",
         manifest = None,
         min_os = {},
-        permissions = [],
+        permissions = None,
         resource_files = [],
-        version_code = 1,
-        version_name = "1.0",
+        version_code = None,
+        version_name = None,
         visibility = None,
         tags = None,
         **kwargs):
-    """Packages one APK and one unsigned App Bundle from native CcInfo deps."""
+    """Packages one APK and one unsigned App Bundle from native CcInfo deps. activity, permissions, version_code and version_name fill the generated manifest and cannot be set with your own manifest."""
     tags = tags or []
+    own_manifest_errors = android_apk_own_manifest_errors(
+        manifest,
+        kwargs.get("manifest_values"),
+        {
+            "activity": activity,
+            "permissions": permissions,
+            "version_code": version_code,
+            "version_name": version_name,
+        },
+    )
+    version_code = 1 if version_code == None else version_code
+    manifest_values = dict(kwargs.pop("manifest_values", None) or {}, applicationId = app_id)
     testonly = kwargs.get("testonly", False)
     compatible = kwargs.pop("target_compatible_with", []) + SDK_COMPATIBLE_WITH
     inner = ":" + name + "_bin"
@@ -187,6 +200,7 @@ def android_apk(
         apk_name = name,
         app_id = app_id,
         min_os = min_os,
+        own_manifest_errors = own_manifest_errors,
         version_code = version_code,
         tags = tags,
         target_compatible_with = compatible,
@@ -197,13 +211,13 @@ def android_apk(
         manifest = ":" + name + "_manifest"
         _apk_manifest(
             name = name + "_manifest",
-            activity = activity,
+            activity = "android.app.NativeActivity" if activity == None else activity,
             app_id = app_id,
             library = manifest_lib_name(name),
             min_os = min_os,
-            permissions = permissions,
+            permissions = permissions or [],
             version_code = version_code,
-            version_name = version_name,
+            version_name = "1.0" if version_name == None else version_name,
             tags = tags,
             target_compatible_with = compatible,
             testonly = testonly,
@@ -227,12 +241,12 @@ def android_apk(
         visibility = visibility,
     )
     plain = not _has_select([abis, app_id, min_os, version_code])
-    invalid = plain and len(android_apk_errors(name, app_id, abis, min_os, version_code)) > 0
+    invalid = own_manifest_errors != [] or (plain and len(android_apk_errors(name, app_id, abis, min_os, version_code)) > 0)
     android_application(
         name = name + "_bundle",
         base_module = inner,
         custom_package = package,
-        manifest_values = dict(kwargs.get("manifest_values", {}), applicationId = app_id),
+        manifest_values = manifest_values,
         tags = tags,
         target_compatible_with = compatible,
         testonly = testonly,
@@ -255,6 +269,7 @@ def android_apk(
         assets_dir = assets_dir,
         custom_package = package,
         manifest = manifest,
+        manifest_values = manifest_values,
         resource_files = resource_files,
         deps = deps,
         tags = tags,

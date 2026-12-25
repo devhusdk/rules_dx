@@ -57,7 +57,6 @@ pub struct Settings {
     pub cache_key_header: Option<String>,
     pub conventional_commits: bool,
     pub coverage: CoverageMinimums,
-    pub disabled: BTreeSet<String>,
     pub families: BTreeMap<String, FamilySelection>,
     pub generate_targets: Vec<String>,
     pub named: BTreeSet<String>,

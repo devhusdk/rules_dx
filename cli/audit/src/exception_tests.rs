@@ -4,7 +4,7 @@ fn sample() -> RiskException {
     RiskException {
         advisory: "GHSA-aaaa-bbbb-cccc".to_owned(),
         package: "some-copyleft-lib".to_owned(),
-        set: "cargo-lock".to_owned(),
+        target: ExceptionTarget::Set("cargo-lock".to_owned()),
         versions: ">=1.2.0, <2.0.0".to_owned(),
         reason: "Legal approved for internal fork.".to_owned(),
         expires: "2027-03-01".to_owned(),
@@ -27,26 +27,136 @@ fn valid_exception_passes_and_applies() {
 }
 
 #[test]
-fn live_exceptions_keep_only_unexpired_entries_of_the_set() {
-    let mut expired = sample();
-    expired.expires = "2026-01-01".to_owned();
-    let mut other_set = sample();
-    other_set.set = "oci".to_owned();
+fn live_exceptions_keep_only_unexpired_entries_of_the_scanner() {
+    let scanned = |target: ExceptionTarget| RiskException { target, ..sample() };
+    let live = scanned(ExceptionTarget::Scanner(Scanner::TrivyConfig));
     let policy = SecurityPolicy {
-        exceptions: vec![sample(), expired, other_set],
-        ..SecurityPolicy::default()
+        exceptions: vec![
+            live.clone(),
+            RiskException {
+                expires: "2026-01-01".to_owned(),
+                ..live.clone()
+            },
+            scanned(ExceptionTarget::Scanner(Scanner::Oci)),
+            scanned(ExceptionTarget::Set("trivy_config".to_owned())),
+        ],
+        ..load_security(None).expect("shipped base")
+    };
+    let found = |scanner| live_exceptions_for_scanner(&policy, scanner, "2026-09-14");
+    assert_eq!(found(Scanner::TrivyConfig), vec![&live]);
+    assert_eq!(found(Scanner::Oci).len(), 1);
+    assert_eq!(
+        found(Scanner::TrivyImageConfig),
+        Vec::<&RiskException>::new()
+    );
+}
+
+#[test]
+fn an_exception_path_must_be_a_label_pattern() {
+    let entry = |path: &str| RiskException {
+        target: ExceptionTarget::Path(path.to_owned()),
+        ..sample()
+    };
+    for path in ["//app/...", "//app:image", "//app:all"] {
+        assert_eq!(
+            validate_exception(&entry(path), "2026-09-14"),
+            Ok(()),
+            "{path}"
+        );
+    }
+    for path in ["app/Cargo.lock", ":image", "//app/.../image"] {
+        assert_eq!(
+            validate_exception(&entry(path), "2026-09-14"),
+            Err(ExceptionProblem::BadLabelPattern {
+                path: path.to_owned()
+            }),
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn a_blank_target_is_missing() {
+    let blank = RiskException {
+        target: ExceptionTarget::Set(" ".to_owned()),
+        ..sample()
     };
     assert_eq!(
-        live_exceptions_for_set(&policy, "cargo-lock", "2026-09-14"),
-        vec![&sample()]
+        validate_exception(&blank, "2026-09-14"),
+        Err(ExceptionProblem::MissingField { field: "set" })
     );
+    let uncovered = UncoveredAcceptance {
+        target: UncoveredTarget::Path(String::new()),
+        reason: "r".to_owned(),
+        expires: "2027-01-01".to_owned(),
+        line: 0,
+    };
     assert_eq!(
-        live_exceptions_for_set(&policy, "oci", "2026-09-14").len(),
-        1
+        validate_uncovered(&uncovered, "2026-09-14"),
+        Err(ExceptionProblem::MissingUncoveredField { field: "path" })
     );
+}
+
+#[test]
+fn an_entry_names_exactly_one_target() {
+    let set = "set = \"npm\"\n";
+    let path = "path = \"//app/...\"\n";
+    let scanner = "scanner = \"trivy_config\"\n";
+    let exception = "[[exception]]\nadvisory = \"A\"\npackage = \"p\"\nversions = \"*\"\nreason = \"r\"\nexpires = \"2027-01-01\"\n";
+    let uncovered = "[[uncovered]]\nreason = \"r\"\nexpires = \"2027-01-01\"\n";
+    let schema: serde_json::Value =
+        serde_json::from_str(&crate::config_schema::security_schema()).expect("schema");
+    let validator = jsonschema::validator_for(&schema).expect("validator");
+    for (table, targets, problem) in [
+        (exception, vec![set], None),
+        (exception, vec![path], None),
+        (exception, vec![scanner], None),
+        (uncovered, vec![set], None),
+        (uncovered, vec![path], None),
+        (exception, vec![], Some("`set`, `path` or `scanner`")),
+        (
+            exception,
+            vec![set, path],
+            Some("`set`, `path` or `scanner`"),
+        ),
+        (
+            exception,
+            vec![path, scanner],
+            Some("`set`, `path` or `scanner`"),
+        ),
+        (
+            exception,
+            vec![set, path, scanner],
+            Some("`set`, `path` or `scanner`"),
+        ),
+        (
+            exception,
+            vec!["scanner = \"npm\"\n"],
+            Some("unknown variant `npm`"),
+        ),
+        (uncovered, vec![], Some("`set` or `path`")),
+        (uncovered, vec![set, path], Some("`set` or `path`")),
+        (uncovered, vec![scanner], Some("unknown field `scanner`")),
+    ] {
+        let text = format!("\n{table}{}", targets.concat());
+        let instance: serde_json::Value = toml::from_str(&text).expect("toml");
+        assert_eq!(validator.is_valid(&instance), problem.is_none(), "{text}");
+        match (load(&text), problem) {
+            (Ok(_), None) => {}
+            (Err(error), Some(want)) => {
+                let message = error.to_string();
+                assert!(message.contains(want), "{text}: {message}");
+                assert!(message.contains("invalid TOML at line "), "{message}");
+            }
+            (found, _) => panic!("{text}: {found:?}"),
+        }
+    }
     assert_eq!(
-        live_exceptions_for_set(&policy, "npm", "2026-09-14"),
-        Vec::<&RiskException>::new()
+        load(&format!("\n{exception}")),
+        Err(SecurityProblem::InvalidToml {
+            line: Some(2),
+            message: "invalid TOML at line 2: [[exception]] needs exactly one of `set`, `path` or `scanner`".to_owned(),
+        })
     );
 }
 
@@ -426,12 +536,12 @@ fn security_toml(entries: &[RiskException]) -> String {
     for entry in entries {
         text.push_str("[[exception]]\n");
         for (key, value) in [
-            ("advisory", &entry.advisory),
-            ("package", &entry.package),
-            ("set", &entry.set),
-            ("versions", &entry.versions),
-            ("reason", &entry.reason),
-            ("expires", &entry.expires),
+            ("advisory", entry.advisory.as_str()),
+            ("package", entry.package.as_str()),
+            entry.target.entry(),
+            ("versions", entry.versions.as_str()),
+            ("reason", entry.reason.as_str()),
+            ("expires", entry.expires.as_str()),
         ] {
             writeln!(text, "{key} = {value:?}").expect("write to string");
         }
@@ -460,13 +570,7 @@ fn security_toml_loads_every_exception_in_file_order() {
 #[test]
 fn security_toml_defaults_to_the_shipped_base() {
     let shipped = load_security(None).expect("no file");
-    assert_eq!(
-        shipped,
-        SecurityPolicy {
-            fail_on: shipped.fail_on.clone(),
-            ..SecurityPolicy::default()
-        }
-    );
+    assert!(shipped.exceptions.is_empty() && shipped.uncovered.is_empty());
     assert_eq!(load_security(Some("  \n")), Ok(shipped.clone()));
     assert_eq!(load("# no keys\n"), Ok(shipped));
 }
@@ -507,7 +611,7 @@ fn security_toml_loads_uncovered_acceptances() {
     assert_eq!(
         policy.uncovered,
         vec![UncoveredAcceptance {
-            set: "powershell".to_owned(),
+            target: UncoveredTarget::Set("powershell".to_owned()),
             reason: "r".to_owned(),
             expires: "2027-01-01".to_owned(),
             line: 1,
@@ -527,7 +631,7 @@ fn security_toml_loads_uncovered_acceptances() {
 #[test]
 fn uncovered_acceptances_need_a_reason_and_a_live_expiry() {
     let mut acceptance = UncoveredAcceptance {
-        set: "powershell".to_owned(),
+        target: UncoveredTarget::Set("powershell".to_owned()),
         reason: "No Gallery advisory source.".to_owned(),
         expires: "2027-01-01".to_owned(),
         line: 0,
@@ -543,7 +647,7 @@ fn uncovered_acceptances_need_a_reason_and_a_live_expiry() {
     assert_eq!(
         validate_uncovered(&acceptance, "2026-10-24"),
         Err(ExceptionProblem::UncoveredInvalidDate {
-            set: "powershell".to_owned(),
+            target: "powershell".to_owned(),
             value: "soon".to_owned(),
         })
     );
@@ -556,13 +660,13 @@ fn uncovered_acceptances_need_a_reason_and_a_live_expiry() {
 
 #[test]
 fn an_uncovered_entry_names_a_file_or_a_path_pattern() {
-    let entry = |set: &str| UncoveredAcceptance {
-        set: set.to_owned(),
+    let entry = |path: &str| UncoveredAcceptance {
+        target: UncoveredTarget::Path(path.to_owned()),
         reason: "Test data.".to_owned(),
         expires: "2027-01-01".to_owned(),
         line: 0,
     };
-    for (set, path, covered) in [
+    for (pattern, path, covered) in [
         ("app/Cargo.lock", "app/Cargo.lock", true),
         ("app/[id]/Cargo.lock", "app/[id]/Cargo.lock", true),
         ("app", "app/Cargo.lock", false),
@@ -574,13 +678,24 @@ fn an_uncovered_entry_names_a_file_or_a_path_pattern() {
         ("{app,web}/Cargo.lock", "web/Cargo.lock", true),
         ("{app,web}/Cargo.lock", "api/Cargo.lock", false),
     ] {
-        assert_eq!(entry(set).covers_file(path), covered, "{set} {path}");
         assert_eq!(
-            validate_uncovered(&entry(set), "2026-10-24"),
+            entry(pattern).covers_file(path),
+            covered,
+            "{pattern} {path}"
+        );
+        assert_eq!(
+            validate_uncovered(&entry(pattern), "2026-10-24"),
             Ok(()),
-            "{set}"
+            "{pattern}"
         );
     }
+    let named = UncoveredAcceptance {
+        target: UncoveredTarget::Set("app/Cargo.lock".to_owned()),
+        ..entry("")
+    };
+    assert!(!named.covers_file("app/Cargo.lock"));
+    assert!(named.covers_set("app/Cargo.lock"));
+    assert!(!entry("jars").covers_set("jars"));
     let problem = validate_uncovered(&entry("app/[*"), "2026-10-24").expect_err("bad pattern");
     assert!(problem.to_string().contains("app/[*"), "{problem}");
 }

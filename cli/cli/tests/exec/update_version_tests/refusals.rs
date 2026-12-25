@@ -1,10 +1,6 @@
 use super::harness::CONSUMER_MODULE;
-use super::harness::HELLO_CARGO;
 use super::harness::read;
-use super::harness::seed;
 use crate::test_support::Harness;
-use crate::test_support::event;
-use crate::test_support::json_events;
 use dx_error::code::ErrorCode;
 use std::fs;
 
@@ -82,59 +78,6 @@ fn unreadable_bazelversion_is_infra() {
         .map(|line| serde_json::from_str(line).expect("event"))
         .collect();
     assert_eq!(events.last().expect("finished")["exit_code"], 36i32);
-}
-
-#[test]
-fn frozen_widen_needed_fails_before_any_manifest_write() {
-    {
-        let (selector, version, path, before) = (
-            "dx_crates:demo",
-            "1.2.3",
-            HELLO_CARGO,
-            "[dependencies]\ndemo = \"1\"\n",
-        );
-        let harness = Harness::new("update-frozen-widen");
-        seed(&harness, path, before);
-        let (code, out, err) = harness.run(&[
-            "update",
-            selector,
-            version,
-            "--frozen",
-            "--output=json",
-            "--apply",
-        ]);
-        assert_eq!(code, 1i32, "{selector}: {out}{err}");
-        assert!(
-            err.contains(&format!("dx: {}: ", ErrorCode::FrozenLocked.name())),
-            "{selector}: {err}"
-        );
-        assert!(
-            err.contains("no manifest changes performed"),
-            "{selector}: {err}"
-        );
-        assert!(
-            !err.contains("offline_required"),
-            "{selector}: frozen stays independent: {err}"
-        );
-        assert_eq!(
-            fs::read_to_string(harness.workspace.join(path)).expect("manifest"),
-            before,
-            "{selector}: frozen must not widen"
-        );
-        assert!(
-            harness.seen_env.borrow().is_empty(),
-            "{selector}: frozen launches nothing"
-        );
-        let events = json_events(&out);
-        assert_eq!(
-            event(&events, "error")["code"],
-            ErrorCode::FrozenLocked.name()
-        );
-        let finished = events.last().expect("finished");
-        assert_eq!(finished["event"], "command_finished");
-        assert_eq!(finished["exit_code"], 1i32);
-        assert_eq!(finished["results_complete"], false);
-    }
 }
 
 #[test]

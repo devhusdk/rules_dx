@@ -8,7 +8,6 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
     match *selection {
         Selection::Full => {
             request.online()?;
-            request.unfrozen()?;
             Ok(BackendPlan::Run {
                 argv: configured_uv_argv(request, false, false)?,
                 env: vec![],

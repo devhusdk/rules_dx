@@ -1,6 +1,6 @@
 use super::audit_accept::VulnCandidate;
 use super::audit_thresholds::severity_for_level;
-use dx_audit::exception::{RiskException, SecurityPolicy};
+use dx_audit::exception::{ExceptionTarget, RiskException, SecurityPolicy};
 use dx_audit::image_scan;
 use dx_audit::image_scan::{IMAGE_SET, ImageFinding, SEVERITIES, covers, parse_report, trivy_args};
 use dx_audit::vuln::{AdvisoryKind, normalize_level};
@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 mod tests;
 
 const TRIVY: PinnedTool<'static> = PinnedTool {
-    var: "DX_TRIVY",
+    var: "DX_TRIVY_BIN",
     label: dx_families::TRIVY,
 };
 
@@ -279,7 +279,7 @@ fn report_image(
         result.candidates.push(VulnCandidate {
             advisory: found.id.clone(),
             package: found.package.clone(),
-            set: label.to_owned(),
+            target: ExceptionTarget::Path(label.to_owned()),
             lock_set: IMAGE_SET.to_owned(),
             version: found.installed.clone(),
         });

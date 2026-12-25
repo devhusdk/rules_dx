@@ -23,9 +23,9 @@ use dx_audit::advisory;
 use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
 use dx_audit::exception;
 use dx_audit::exception::ExceptionProblem;
-use dx_audit::exception::RiskException;
 use dx_audit::exception::SecurityPolicy;
 use dx_audit::exception::UncoveredAcceptance;
+use dx_audit::exception::{ExceptionTarget, RiskException};
 use dx_audit::outcome::FamilyStatus;
 use dx_audit::vuln;
 use dx_audit::vuln::Advisory;
@@ -210,7 +210,11 @@ fn collect_target(
     let (packages, lock_paths) = parse_locked_for_configured(set, &texts)
         .map_err(|error| (ErrorCode::AuditFailed, DxError::from(&error)))?;
     if !target.advisory_covered() {
-        if packages.is_empty() || accepted_uncovered.iter().any(|entry| entry.set == label) {
+        if packages.is_empty()
+            || accepted_uncovered
+                .iter()
+                .any(|entry| entry.covers_set(&label))
+        {
             return Ok(None);
         }
         return Err((
@@ -295,6 +299,7 @@ fn check_policy<'input>(
     policy: &'input SecurityPolicy,
     today: &str,
     is_stale: &dyn Fn(&UncoveredAcceptance) -> bool,
+    is_unknown_set: &dyn Fn(&str) -> bool,
 ) -> PolicyChecks<'input> {
     let mut accepted_uncovered: Vec<&UncoveredAcceptance> = Vec::new();
     let mut exception_problems: Vec<DxError> = Vec::new();
@@ -302,7 +307,7 @@ fn check_policy<'input>(
         let checked = exception::validate_uncovered(acceptance, today).and_then(|()| {
             if is_stale(acceptance) {
                 return Err(ExceptionProblem::UncoveredObsolete {
-                    set: acceptance.set.clone(),
+                    target: acceptance.entry_label(),
                 });
             }
             Ok(())
@@ -319,7 +324,15 @@ fn check_policy<'input>(
     }
     let mut live_exceptions: Vec<&RiskException> = Vec::new();
     for exception in &policy.exceptions {
-        match exception::validate_exception(exception, today) {
+        let checked = exception::validate_exception(exception, today).and_then(|()| {
+            if let ExceptionTarget::Set(set) = &exception.target
+                && is_unknown_set(set)
+            {
+                return Err(ExceptionProblem::UnknownSet { set: set.clone() });
+            }
+            Ok(())
+        });
+        match checked {
             Ok(()) => live_exceptions.push(exception),
             Err(problem) => exception_problems.push(entry_problem(
                 "security.toml",
@@ -391,16 +404,16 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         .extend(findings.iter().map(|finding| VulnCandidate {
             advisory: finding.advisory.clone(),
             package: finding.package.clone(),
-            set: label.clone(),
+            target: ExceptionTarget::Set(label.clone()),
             lock_set: exception_set.clone(),
             version: finding.version.clone(),
         }));
     let set_exceptions: Vec<RiskException> = live_exceptions
         .iter()
-        .filter(|exception| exception.set == label)
+        .filter(|exception| exception.target.is_set(&label))
         .map(|exception| {
             let mut renamed = (*exception).clone();
-            renamed.set.clone_from(&exception_set);
+            renamed.target = ExceptionTarget::Set(exception_set.clone());
             renamed
         })
         .collect();
@@ -509,15 +522,21 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         .filter(|target| !target.advisory_covered())
         .map(AuditTarget::name)
         .collect();
+    let is_whole = inputs.scopes.iter().any(|scope| scope == DEFAULT_SCOPE);
     let PolicyChecks {
         accepted_uncovered,
         live_exceptions,
         problems: exception_problems,
-    } = check_policy(&policy, today, &|entry| {
-        inputs.scopes.iter().any(|scope| scope == DEFAULT_SCOPE)
-            && !uncovered.contains(&entry.set.as_str())
-            && !inputs.uncovered.iter().any(|item| item.is_accepted(entry))
-    });
+    } = check_policy(
+        &policy,
+        today,
+        &|entry| {
+            is_whole
+                && !uncovered.iter().any(|name| entry.covers_set(name))
+                && !inputs.uncovered.iter().any(|item| item.is_accepted(entry))
+        },
+        &|set| is_whole && !sets.iter().any(|target| target.name() == set),
+    );
     let incomplete = joined(&exception_problems).or(secrets_incomplete);
     let ctx = TargetCtx {
         workspace,

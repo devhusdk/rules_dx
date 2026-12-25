@@ -1,6 +1,6 @@
 use super::{ImagesInputs, run_images};
 use core::cell::RefCell;
-use dx_audit::exception::SecurityPolicy;
+use dx_audit::exception::load_security;
 use dx_exec_reports::pinned_tool::QueryBazel;
 use dx_output::Threshold;
 use dx_plan::resolve::{QueryResult, QueryRunner};
@@ -42,7 +42,7 @@ struct Trivy {
 
 impl Runner for Trivy {
     fn pinned_tool(&self, var: &str) -> PinnedVar {
-        assert_eq!(var, "DX_TRIVY");
+        assert_eq!(var, "DX_TRIVY_BIN");
         PinnedVar::Path(self.bin.clone())
     }
 
@@ -84,7 +84,7 @@ fn every_image_reuses_one_execution_root_and_one_trivy_database() {
         startup: &[],
         workspace: &workspace,
     };
-    let policy = SecurityPolicy::default();
+    let policy = load_security(None).expect("shipped base");
     let result = run_images(&ImagesInputs {
         bazel: &bazel,
         bazel_options: &[],

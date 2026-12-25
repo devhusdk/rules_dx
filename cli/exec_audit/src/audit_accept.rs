@@ -1,5 +1,5 @@
 use dx_atomic_fs::path_io::read_to_string_if_exists;
-use dx_audit::exception::{ExceptionProblem, check_expiry};
+use dx_audit::exception::{ExceptionProblem, ExceptionTarget, UncoveredTarget, check_expiry};
 use dx_audit::vuln;
 use dx_error::{DxError, Location};
 use dx_update::accept;
@@ -18,7 +18,7 @@ pub(super) struct VulnCandidate {
     pub advisory: String,
     pub lock_set: String,
     pub package: String,
-    pub set: String,
+    pub target: ExceptionTarget,
     pub version: String,
 }
 
@@ -58,21 +58,25 @@ pub(super) fn accept_security(
     workspace: &Path,
     accept: &Acceptance<'_>,
     candidates: &[VulnCandidate],
-    uncovered: &[&str],
+    uncovered: &[UncoveredTarget],
 ) -> Result<Vec<String>, DxError> {
     accept.check()?;
     let mut entries: Vec<Entry> = Vec::new();
     let mut lines: Vec<String> = Vec::new();
     for spec in accept.specs {
         if let Some(name) = spec.strip_prefix("uncovered:") {
-            if !uncovered.contains(&name) {
-                return Err(DxError::usage(format!(
-                    "--accept {spec} matches no uncovered set, hub or file"
-                )));
-            }
+            let (key, _) = uncovered
+                .iter()
+                .map(UncoveredTarget::entry)
+                .find(|entry| entry.1 == name)
+                .ok_or_else(|| {
+                    DxError::usage(format!(
+                        "--accept {spec} matches no uncovered set, hub or file"
+                    ))
+                })?;
             entries.push(Entry {
                 table: "uncovered",
-                identity: vec![("set", name.to_owned())],
+                identity: vec![(key, name.to_owned())],
                 rest: accept.rest(),
             });
             lines.push(format!("accepted uncovered {name}"));
@@ -88,12 +92,13 @@ pub(super) fn accept_security(
                 && package.is_none_or(|name| candidate.package.eq_ignore_ascii_case(name))
         }) {
             matched = true;
+            let (key, target) = candidate.target.entry();
             entries.push(Entry {
                 table: "exception",
                 identity: vec![
                     ("advisory", candidate.advisory.clone()),
                     ("package", candidate.package.clone()),
-                    ("set", candidate.set.clone()),
+                    (key, target.to_owned()),
                     (
                         "versions",
                         vuln::exact_scope(&candidate.lock_set, &candidate.version),

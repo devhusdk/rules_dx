@@ -2,7 +2,7 @@
 
 Use this page to see which config file each tool reads and to set up the `dx` tags in `MODULE.bazel`, `security.toml` and `license.toml`.
 
-`security.toml` and `license.toml` live in the workspace root, the directory that holds `MODULE.bazel`. Both are optional. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]`, `[[uncovered]]` or `[[inventory]]` entry, every key whose default is `none` is required.
+`security.toml` and `license.toml` live in the workspace root, the directory that holds `MODULE.bazel`. Both are optional. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]`, `[[uncovered]]` or `[[inventory]]` entry, every key whose default is `none` is required. The exceptions are `set`, `path` and `scanner` in `security.toml`: an entry has exactly one of them.
 
 ## Root files
 
@@ -163,7 +163,12 @@ dx.settings(
     skip_tools = ["typos"],
 )
 dx.tools(language = "rust", lint = ["clippy"])
-dx.tools(language = "go", disabled = True)
+dx.tools(
+    language = "go",
+    format = [],
+    lint = [],
+    typecheck = [],
+)
 ```
 
 Without a tag, every language found in the tree runs its default tools with the shipped config.
@@ -196,9 +201,10 @@ The tools of one language. Write at most one tag per language. A list you leave 
 | `lint` | list of strings | default tools | Tools that lint the language. |
 | `format` | list of strings | default tools | Tools that format the language. |
 | `typecheck` | list of strings | default tools | Tools that typecheck the language. |
-| `disabled` | boolean | `False` | Turns the whole language off. |
 
 A plain list replaces the default tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the default tools instead, so tools added to the defaults later still reach you: `lint = ["+pydoclint", "-typos"]`. Mixing the two forms fails the run.
+
+An empty list runs no tool: `format = []`. To turn a language off, set all three lists to `[]`.
 
 Each language supports its own tools for each list. Any other tool fails the run, and the error lists the ones you can use:
 
@@ -239,23 +245,28 @@ Sets the policy for `dx security`. dx merges this file over the dx base. The com
 | `advisory` | string | none | Advisory id, such as `GHSA-aaaa-bbbb-cccc`. |
 | `package` | string | none | Package the advisory hits. |
 | `set` | string | none | Dependency set that owns the package. |
+| `path` | string | none | Label pattern of the `oci_deploy` targets whose image scan finds the package, such as `//app/...`. |
+| `scanner` | string | none | Scanner that reports the finding: `oci`, `trivy_config` or `trivy_image_config`. |
 | `versions` | string | none | Affected version range. |
 | `reason` | string | none | Why you accept the risk. |
 | `expires` | string | none | Date the exception ends. |
 
-Three `set` values are not dependency sets:
+Set exactly one of `set`, `path` and `scanner`. The scanners:
 
-- `set = "oci"` covers a finding from the `oci_deploy` image scan. `package` is the image package. `versions` is `*` or a range that holds the installed version.
-- `set = "trivy_config"` covers a `trivy_config` lint finding. `advisory` is the trivy ID, such as `DS-0002`. `package` is the workspace-relative file, or `*` for every file. `versions` must be `*`. `dx lint` drops covered findings until `expires`.
-- `set = "trivy_image_config"` covers a `trivy_image_config` lint finding. `package` is the workspace-relative `BUILD.bazel` of the image, or `*`. The other fields work as for `trivy_config`.
+- `scanner = "oci"` covers a finding from the image scan of every `oci_deploy` target. `package` is the image package. `versions` is `*` or a range that holds the installed version.
+- `scanner = "trivy_config"` covers a `trivy_config` lint finding. `advisory` is the trivy ID, such as `DS-0002`. `package` is the workspace-relative file, or `*` for every file. `versions` must be `*`. `dx lint` drops covered findings until `expires`.
+- `scanner = "trivy_image_config"` covers a `trivy_image_config` lint finding. `package` is the workspace-relative `BUILD.bazel` of the image, or `*`. The other fields work as for `trivy_config`.
 
 ### security.toml `[[uncovered]]`
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `set` | string | none | Dependency set with no advisory source, a hub without a lock file, or the path of a file without a dependency set. A path can be a pattern, such as `**/testdata/**`. |
+| `set` | string | none | Dependency set with no advisory source, or a hub without a lock file. |
+| `path` | string | none | File without a dependency set, or a pattern of such files, such as `**/testdata/**`. |
 | `reason` | string | none | Why you accept the gap. |
 | `expires` | string | none | Date the acceptance ends. |
+
+Set exactly one of `set` and `path`.
 
 ## license.toml
 
@@ -276,23 +287,23 @@ A list you set here replaces the dx base's list. A list you leave out comes from
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `blocked` | array of strings | `[]` | License ids that fail every scope. |
+| `blocked` | array of strings | the dx base | License ids that fail every scope. |
 | `distributed` | table | empty | Tiers for distributed scopes. |
-| `sets` | table of tables | empty | Per-set tiers, keyed by set name. |
+| `sets` | table of tables | empty | Tiers per family, such as `npm`. |
 
 ### license.toml `[policy.distributed]`
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `allow` | array of strings | `[]` | License ids that pass. |
+| `allow` | array of strings | the dx base | License ids that pass. |
 | `review` | array of strings | `[]` | License ids that need review. |
-| `deny` | array of strings | `[]` | License ids that fail. |
+| `deny` | array of strings | the dx base | License ids that fail. |
 
-### license.toml `[policy.sets.<set>]`
+### license.toml `[policy.sets.<family>]`
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `review` | array of strings | `[]` | Extra ids that need review in this set. |
+| `review` | array of strings | `[]` | Extra ids that need review in this family. |
 
 ### license.toml `[distribution]`
 

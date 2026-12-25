@@ -1,6 +1,7 @@
 """Tests for the settings the llvm runtime transitions reset."""
 
 load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@dx_langs//:langs.bzl", "LANGS")
 load("//config:lang_settings.bzl", "lang_settings_bzl", "scala_versions_bzl")
 load("//config:runtime_reset.bzl", "LANG_CARRIED", "LANG_RESET", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "runtime_reset_langs", "runtime_reset_scala", "transition_settings", "unknown_langs")
@@ -54,6 +55,22 @@ def runtime_reset_tests(name):
             expect_equal("lang_settings_never_load", "load(" in lang_settings_bzl("go"), False),
             expect_equal("runtime_reset_langs_unknown", unknown_langs({"go": {}, "rust": {}}, ["go", "off"]), ["off"]),
         ],
+    )
+
+def _package(setting):
+    return ("@" + setting.repo_name if setting.repo_name else "") + "//" + setting.package
+
+def shared_reset_packages(name, **kwargs):
+    """Writes the package of each setting that the llvm runtime transitions reset whatever DX_LANG_SETTINGS_OFF lists, one per line."""
+    write_file(
+        name = name,
+        out = name + ".txt",
+        content = sorted({
+            _package(setting): None
+            for setting in RUNTIME_RESET_SETTINGS
+            if type(setting) == "Label" and not any([setting in table for table in LANG_RESET.values()])
+        }) + [""],
+        **kwargs,
     )
 
 def _root_probe_impl(ctx):

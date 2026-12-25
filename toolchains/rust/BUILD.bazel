@@ -21,11 +21,11 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:uefi_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_linux_aarch64_1_99_1_rust_toolchain_uefi_bootstrap",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_bootstrap",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
 )
 
 toolchain(
@@ -33,11 +33,11 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:uefi_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_linux_x86_64_1_99_1_rust_toolchain_uefi_bootstrap",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_bootstrap",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
 )
 
 toolchain(
@@ -45,11 +45,11 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:uefi_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_macos_aarch64_1_99_1_rust_toolchain_uefi_bootstrap",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_bootstrap",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
 )
 
 toolchain(
@@ -57,11 +57,11 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:uefi_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_macos_x86_64_1_99_1_rust_toolchain_uefi_bootstrap",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_bootstrap",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
 )
 
 toolchain(
@@ -69,11 +69,11 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:uefi_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_windows_aarch64_1_99_1_rust_toolchain_uefi_bootstrap",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_bootstrap",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
 )
 
 toolchain(
@@ -81,11 +81,11 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:uefi_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_windows_x86_64_1_99_1_rust_toolchain_uefi_bootstrap",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_bootstrap",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
 )
 
 toolchain(
@@ -93,11 +93,11 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:bpf_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:bpf_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_linux_aarch64_1_99_1_rust_toolchain_bpf",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -105,11 +105,11 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:uefi_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_linux_aarch64_1_99_1_rust_toolchain_uefi",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -117,11 +117,11 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:bpf_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:bpf_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_linux_x86_64_1_99_1_rust_toolchain_bpf",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -129,11 +129,11 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:uefi_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_linux_x86_64_1_99_1_rust_toolchain_uefi",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -141,11 +141,11 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:bpf_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:bpf_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_macos_aarch64_1_99_1_rust_toolchain_bpf",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -153,11 +153,11 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:uefi_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_macos_aarch64_1_99_1_rust_toolchain_uefi",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -165,11 +165,11 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:bpf_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:bpf_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_macos_x86_64_1_99_1_rust_toolchain_bpf",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -177,11 +177,11 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:uefi_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_macos_x86_64_1_99_1_rust_toolchain_uefi",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -189,11 +189,11 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:bpf_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:bpf_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_windows_aarch64_1_99_1_rust_toolchain_bpf",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -201,11 +201,11 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:uefi_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_windows_aarch64_1_99_1_rust_toolchain_uefi",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -213,11 +213,11 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:bpf_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:bpf_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_windows_x86_64_1_99_1_rust_toolchain_bpf",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -225,11 +225,53 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
-        "@rules_rs//rs/toolchains/types:uefi_target",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:uefi_target",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_windows_x86_64_1_99_1_rust_toolchain_uefi",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
+)
+
+toolchain(
+    name = "r97_exec_bindgen_linux_arm64",
+    exec_compatible_with = platform_constraints("linux_arm64"),
+    toolchain = "@rules_rust_bindgen//:linux_arm64_impl",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:bindgen",
+)
+
+toolchain(
+    name = "r97_exec_bindgen_linux_x86_64",
+    exec_compatible_with = platform_constraints("linux_x86_64"),
+    toolchain = "@rules_rust_bindgen//:linux_amd64_impl",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:bindgen",
+)
+
+toolchain(
+    name = "r97_exec_bindgen_macos_arm64",
+    exec_compatible_with = platform_constraints("macos_arm64"),
+    toolchain = "@rules_rust_bindgen//:darwin_arm64_impl",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:bindgen",
+)
+
+toolchain(
+    name = "r97_exec_bindgen_macos_x86_64",
+    exec_compatible_with = platform_constraints("macos_x86_64"),
+    toolchain = "@rules_rust_bindgen//:darwin_amd64_impl",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:bindgen",
+)
+
+toolchain(
+    name = "r97_exec_bindgen_windows_arm64",
+    exec_compatible_with = platform_constraints("windows_arm64"),
+    toolchain = "@rules_rust_bindgen//:windows_arm64_impl",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:bindgen",
+)
+
+toolchain(
+    name = "r97_exec_bindgen_windows_x86_64",
+    exec_compatible_with = platform_constraints("windows_x86_64"),
+    toolchain = "@rules_rust_bindgen//:windows_amd64_impl",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:bindgen",
 )
 
 toolchain(
@@ -237,10 +279,10 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_linux_aarch64_1_99_1_rust_toolchain_bootstrap",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_bootstrap",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
 )
 
 toolchain(
@@ -248,10 +290,10 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_linux_x86_64_1_99_1_rust_toolchain_bootstrap",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_bootstrap",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
 )
 
 toolchain(
@@ -259,10 +301,10 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_macos_aarch64_1_99_1_rust_toolchain_bootstrap",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_bootstrap",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
 )
 
 toolchain(
@@ -270,10 +312,10 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_macos_x86_64_1_99_1_rust_toolchain_bootstrap",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_bootstrap",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
 )
 
 toolchain(
@@ -281,10 +323,10 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_windows_aarch64_1_99_1_rust_toolchain_bootstrap",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_bootstrap",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
 )
 
 toolchain(
@@ -292,10 +334,10 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_windows_x86_64_1_99_1_rust_toolchain_bootstrap",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_bootstrap",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
 )
 
 toolchain(
@@ -303,10 +345,10 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_linux_aarch64_1_99_1_cargo_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:cargo",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:cargo",
 )
 
 toolchain(
@@ -314,10 +356,10 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_linux_x86_64_1_99_1_cargo_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:cargo",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:cargo",
 )
 
 toolchain(
@@ -325,10 +367,10 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_macos_aarch64_1_99_1_cargo_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:cargo",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:cargo",
 )
 
 toolchain(
@@ -336,10 +378,10 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_macos_x86_64_1_99_1_cargo_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:cargo",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:cargo",
 )
 
 toolchain(
@@ -347,10 +389,10 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_windows_aarch64_1_99_1_cargo_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:cargo",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:cargo",
 )
 
 toolchain(
@@ -358,10 +400,10 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_windows_x86_64_1_99_1_cargo_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:cargo",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:cargo",
 )
 
 toolchain(
@@ -369,10 +411,10 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_linux_aarch64_1_99_1_rust_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -380,10 +422,10 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_linux_x86_64_1_99_1_rust_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -391,10 +433,10 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_macos_aarch64_1_99_1_rust_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -402,10 +444,10 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_macos_x86_64_1_99_1_rust_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -413,10 +455,10 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rust-analyzer:linux_aarch64_1_99_1_rust_analyzer_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_analyzer",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_analyzer",
 )
 
 toolchain(
@@ -424,10 +466,10 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rust-analyzer:linux_x86_64_1_99_1_rust_analyzer_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_analyzer",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_analyzer",
 )
 
 toolchain(
@@ -435,10 +477,10 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rust-analyzer:macos_aarch64_1_99_1_rust_analyzer_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_analyzer",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_analyzer",
 )
 
 toolchain(
@@ -446,10 +488,10 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rust-analyzer:macos_x86_64_1_99_1_rust_analyzer_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_analyzer",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_analyzer",
 )
 
 toolchain(
@@ -457,10 +499,10 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rust-analyzer:windows_aarch64_1_99_1_rust_analyzer_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_analyzer",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_analyzer",
 )
 
 toolchain(
@@ -468,10 +510,10 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rust-analyzer:windows_x86_64_1_99_1_rust_analyzer_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust_analyzer",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust_analyzer",
 )
 
 toolchain(
@@ -479,10 +521,10 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustfmt:linux_aarch64_1_99_1_rustfmt_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rustfmt",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rustfmt",
 )
 
 toolchain(
@@ -490,10 +532,10 @@ toolchain(
     exec_compatible_with = platform_constraints("linux_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustfmt:linux_x86_64_1_99_1_rustfmt_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rustfmt",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rustfmt",
 )
 
 toolchain(
@@ -501,10 +543,10 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustfmt:macos_aarch64_1_99_1_rustfmt_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rustfmt",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rustfmt",
 )
 
 toolchain(
@@ -512,10 +554,10 @@ toolchain(
     exec_compatible_with = platform_constraints("macos_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustfmt:macos_x86_64_1_99_1_rustfmt_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rustfmt",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rustfmt",
 )
 
 toolchain(
@@ -523,10 +565,10 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustfmt:windows_aarch64_1_99_1_rustfmt_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rustfmt",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rustfmt",
 )
 
 toolchain(
@@ -534,10 +576,10 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustfmt:windows_x86_64_1_99_1_rustfmt_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rustfmt",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rustfmt",
 )
 
 toolchain(
@@ -545,10 +587,10 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_arm64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_windows_aarch64_1_99_1_rust_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
@@ -556,20 +598,20 @@ toolchain(
     exec_compatible_with = platform_constraints("windows_x86_64"),
     target_settings = [
         "@rules_dx//config:toolchains_on",
-        "@rules_rs//rs/toolchains/types:channel_stable",
+        "@rules_dx//rust/private/toolchain/types:channel_stable",
     ],
     toolchain = "@dx_rust_toolchains//rustc:default_windows_x86_64_1_99_1_rust_toolchain",
-    toolchain_type = "@rules_rs//rs/toolchains/types:rust",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:rust",
 )
 
 toolchain(
     name = "r99_exec_prost",
     toolchain = "@rules_dx//rust/private/toolchain:default_prost_impl",
-    toolchain_type = "@rules_rs//rs/toolchains/types:prost",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:prost",
 )
 
 toolchain(
     name = "r99_exec_wasm_bindgen",
     toolchain = "@rules_dx//rust/private/toolchain:default_wasm_bindgen_impl",
-    toolchain_type = "@rules_rs//rs/toolchains/types:wasm_bindgen",
+    toolchain_type = "@rules_dx//rust/private/toolchain/types:wasm_bindgen",
 )

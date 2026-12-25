@@ -1,5 +1,4 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//cc/private/toolchain:bindings.bzl", "CC_COMPILERS")
@@ -19,14 +18,9 @@ cell_settings(
     cells = CUDA_CELLS,
 )
 
-bool_flag(
-    name = "static_runtime",
-    build_setting_default = False,
-)
-
 config_setting(
     name = "static_runtime_enabled",
-    flag_values = {":static_runtime": "True"},
+    flag_values = {"//cuda/private/settings:static_runtime": "True"},
 )
 
 selects.config_setting_group(

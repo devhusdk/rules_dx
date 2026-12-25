@@ -193,6 +193,7 @@ rust_test(
     srcs = ["cold_start_test.rs"],
     data = COLD_START_LISTS + [
         "cold_start/limits.txt",
+        "//config/tests:shared_reset_packages",
         "@dx_test_tags_sources//:files.json",
         "@dx_test_tags_sources//:sources.json",
     ],
@@ -200,6 +201,7 @@ rust_test(
         "DX_COLD_START_LIMITS": "$(rlocationpath cold_start/limits.txt)",
         "DX_COLD_START_LISTS": " ".join(["$(rlocationpath %s)" % list for list in COLD_START_LISTS]),
         "DX_FILES_JSON": "$(rlocationpath @dx_test_tags_sources//:files.json)",
+        "DX_SHARED_RESET_PACKAGES": "$(rlocationpath //config/tests:shared_reset_packages)",
         "DX_SOURCES_JSON": "$(rlocationpath @dx_test_tags_sources//:sources.json)",
     },
     deps = [

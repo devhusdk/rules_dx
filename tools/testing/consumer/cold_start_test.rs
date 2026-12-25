@@ -80,24 +80,70 @@ mod tests {
             .collect()
     }
 
-    fn scopes(manifests: &BTreeMap<String, Value>, command_targets: &[&str]) -> Vec<Scope> {
+    fn build_file(target: &str) -> String {
+        let label = Label::parse(target).unwrap_or_else(|| panic!("{target} is not a label"));
+        match label.repo_name() {
+            Some(repo) if repo != RULES_DX => format!("@{repo}"),
+            _ => Label {
+                name: "BUILD.bazel",
+                ..label
+            }
+            .file_path(),
+        }
+    }
+
+    fn registration_labels(toolchains: &Value) -> BTreeSet<&str> {
+        let mut labels = BTreeSet::new();
+        let mut pending = vec![toolchains];
+        while let Some(value) = pending.pop() {
+            match value {
+                Value::Object(fields) => pending.extend(
+                    fields
+                        .iter()
+                        .filter(|&(key, _)| key != "target")
+                        .map(|(_, field)| field),
+                ),
+                Value::Array(items) => pending.extend(items),
+                Value::String(text) if text.contains("//") => {
+                    let _new = labels.insert(text.as_str());
+                }
+                _ => {}
+            }
+        }
+        labels
+    }
+
+    fn scopes(
+        manifests: &BTreeMap<String, Value>,
+        command_targets: &[&str],
+        reset_packages: &[&str],
+    ) -> Vec<Scope> {
         let mut scopes: Vec<Scope> = command_targets
             .iter()
-            .map(|&target| {
-                let label =
-                    Label::parse(target).unwrap_or_else(|| panic!("{target} is not a label"));
-                Scope {
-                    file: Label {
-                        name: "BUILD.bazel",
-                        ..label
-                    }
-                    .file_path(),
-                    lang: None,
-                    name: target.to_owned(),
-                }
+            .map(|&target| (target, target.to_owned()))
+            .chain(
+                reset_packages
+                    .iter()
+                    .map(|&package| (package, format!("reset:{package}"))),
+            )
+            .map(|(target, name)| Scope {
+                file: build_file(target),
+                lang: None,
+                name,
             })
             .collect();
         for (lang, manifest) in manifests {
+            if let Some(toolchains) = manifest.get("toolchains") {
+                let files: BTreeSet<String> = registration_labels(toolchains)
+                    .into_iter()
+                    .map(build_file)
+                    .collect();
+                scopes.extend(files.into_iter().map(|file| Scope {
+                    file,
+                    lang: None,
+                    name: format!("toolchains:{lang}"),
+                }));
+            }
             scopes.push(Scope {
                 file: format!("{lang}/defs.bzl"),
                 lang: Some(lang.clone()),
@@ -201,6 +247,7 @@ mod tests {
         files: &BTreeMap<String, String>,
         sources: &BTreeMap<String, String>,
         command_targets: &[&str],
+        reset_packages: &[&str],
         limits: &str,
     ) -> Vec<String> {
         let manifests = manifests(files);
@@ -210,7 +257,7 @@ mod tests {
             .unwrap_or_else(|| panic!("files.json has no MODULE.bazel"));
         let owners = RepoOwners::new(module, &manifests).unwrap_or_else(|error| panic!("{error}"));
         let limits = lazy_repos(limits).unwrap_or_else(|error| panic!("limits.txt: {error}"));
-        let scopes = scopes(&manifests, command_targets);
+        let scopes = scopes(&manifests, command_targets, reset_packages);
         let known: BTreeSet<String> = scopes
             .iter()
             .map(|scope| scope.name.clone())
@@ -275,6 +322,7 @@ mod tests {
             &snapshot("DX_FILES_JSON"),
             &snapshot("DX_SOURCES_JSON"),
             COMMAND_TARGETS,
+            &entries(&runfile(&dx_testing::env_text("DX_SHARED_RESET_PACKAGES"))),
             &runfile(&dx_testing::env_text("DX_COLD_START_LIMITS")),
         );
         assert!(
@@ -329,7 +377,7 @@ mod tests {
         let by_check =
             "check:go fetches @nvcc (cuda): go/private/quality.bzl -> core/shared/all.bzl -> @nvcc";
         assert_eq!(
-            limit_problems(&files, &sources, &command_targets, "plain *  # any\n"),
+            limit_problems(&files, &sources, &command_targets, &[], "plain *  # any\n"),
             [by_command, by_check]
         );
         assert_eq!(
@@ -337,6 +385,7 @@ mod tests {
                 &files,
                 &sources,
                 &command_targets,
+                &[],
                 "nvcc build:go docs:go  # why\nplain build:cuda  # why\n"
             ),
             [
@@ -352,9 +401,62 @@ mod tests {
                 &files,
                 &sources,
                 &command_targets,
+                &[],
                 "nvcc check:go @rules_dx//:lsp  # why\nplain *  # any\nunused build:go  # a ceiling, not a count\n"
             ),
             Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn the_packages_of_reset_settings_and_registered_toolchains_are_scopes_of_no_language() {
+        let text = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+            pairs
+                .iter()
+                .map(|&(path, content)| (path.to_owned(), content.to_owned()))
+                .collect()
+        };
+        let files = text(&[
+            ("MODULE.bazel", ""),
+            ("cuda/lang.json", "{}"),
+            (
+                "rust/lang.json",
+                r#"{"toolchains": {
+                    "type": "@rules_dx//rust/types:rust",
+                    "target": "@rust_hub//:rustc",
+                    "target_settings": ["@rules_dx//rust/types:stable"],
+                    "extra": [{
+                        "type": "@rules_rust//rust:cargo",
+                        "target": "@cargo_hub//:cargo",
+                        "variants": {"linker": {"bpf": {"target_settings": ["@rules_cuda//:bpf"]}}}
+                    }]
+                }}"#,
+            ),
+        ]);
+        let sources = text(&[
+            ("cuda/BUILD.bazel", "load(\"@rules_cuda//:x.bzl\", \"x\")\n"),
+            ("cuda/defs.bzl", ""),
+            ("rust/defs.bzl", ""),
+            (
+                "rust/types/BUILD.bazel",
+                "load(\"@rules_rust//:x.bzl\", \"x\")\n",
+            ),
+        ]);
+        assert_eq!(
+            limit_problems(
+                &files,
+                &sources,
+                &[],
+                &["//cuda", "@rules_go+//go/config"],
+                ""
+            ),
+            [
+                "reset://cuda fetches @rules_cuda (cuda): cuda/BUILD.bazel -> @rules_cuda",
+                "reset:@rules_go+//go/config fetches @rules_go+ (no language owns it): @rules_go+",
+                "toolchains:rust fetches @rules_cuda (cuda): @rules_cuda",
+                "toolchains:rust fetches @rules_rust (rust): @rules_rust",
+                "toolchains:rust fetches @rules_rust (rust): rust/types/BUILD.bazel -> @rules_rust",
+            ]
         );
     }
 }

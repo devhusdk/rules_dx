@@ -1739,7 +1739,10 @@ dx_pins.archive(
         "LICENSE",
         "dmd/boostlicense.txt",
     ],
-    patches = ["//patches/ldc:target_machine_per_module.patch"],
+    patches = [
+        "//patches/ldc:msvc_global_alignment.patch",
+        "//patches/ldc:target_machine_per_module.patch",
+    ],
     pins = "//d:pins.json",
 )
 dx_pins.archive(

@@ -495,7 +495,7 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 	if selfContained {
 		return imports
 	}
-	return targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest, libraryRefs: imports.pathRefs, libraryUses: imports.production, declared: imports.declared}
+	return targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest, shadowedRefs: imports.shadowedRefs, shadowedTest: imports.shadowedTest, libraryRefs: imports.pathRefs, libraryUses: imports.production, declared: imports.declared}
 }
 
 func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult) language.GenerateResult {

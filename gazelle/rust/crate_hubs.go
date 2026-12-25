@@ -371,8 +371,12 @@ func (l *rustLang) successors(c *config.Config, f *rule.File, from label.Label) 
 		if len(names) == 0 {
 			names = []string{crateOf(old)}
 		}
+		shadowed := slices.DeleteFunc(slices.Concat(test.shadowedRefs, test.shadowedTest), func(name string) bool {
+			_, found := lookupOverride(c, name)
+			return !found
+		})
 		taken, mapped := test.takenByAnotherName(c, true), mappedToAnotherName(c)
-		return cratePackage(old.Name) == cratePackage(successor.Name) && !slices.ContainsFunc(slices.Concat(names, test.names(true), test.shadowedRefs), func(name string) bool {
+		return cratePackage(old.Name) == cratePackage(successor.Name) && !slices.ContainsFunc(slices.Concat(names, test.names(true), shadowed), func(name string) bool {
 			return name != "" && provides(c, old, name, taken) && !provides(c, successor, name, mapped)
 		})
 	}

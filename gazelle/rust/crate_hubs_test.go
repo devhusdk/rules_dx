@@ -11,6 +11,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/merger"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	bzl "github.com/bazelbuild/buildtools/build"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
@@ -663,6 +664,64 @@ func TestTargetNeverGetsItselfAsADep(t *testing.T) {
 					}
 				}
 			})
+		}
+	}
+}
+
+func TestInheritedCrateStaysNextToAKeptLabelOfTheTest(t *testing.T) {
+	const inherited = "@tools//rand-0.9.1"
+	for name, c := range map[string]struct{ source, tests string }{
+		"a path":                              {tests: "fn f() { zed::make(); }\n"},
+		"a path next to a module of the name": {tests: "mod inner { pub mod zed {} }\nfn f() { zed::make(); }\n"},
+		"a path and a module of the library":  {source: "mod inner { pub mod zed {} }\n", tests: "fn f() { zed::make(); }\n"},
+	} {
+		for _, manifest := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, manifest %t", name, manifest), func(t *testing.T) {
+				build := "# gazelle:resolve_regexp rust ^zed$ " + inherited + "\n" +
+					unitTestBuild("[\n\""+inherited+"\",  # keep\n]", "[\n\"@main//rand-0.9.1\",  # keep\n\""+inherited+"\",\n]", false)
+				file := mergeUnitTest(t, manifest, c.source+"#[cfg(test)]\nmod tests;\n", c.tests+"#[test]\nfn t() {}\n", build)
+				for _, r := range file.Rules {
+					if got := r.AttrStrings("deps"); r.Kind() == testKind && !slices.Contains(got, inherited) {
+						t.Errorf("deps = %q, want %s in them", got, inherited)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestCrateTestKeepsTheCrateOfAPathThatItsModuleHides(t *testing.T) {
+	const listed = "@tools//rand-0.8.5"
+	build := "# gazelle:resolve_regexp rust ^zed$ " + listed + "\n# gazelle:resolve rust old @main//rand-0.8.5\n" +
+		unitTestBuild("[]", "[\""+listed+"\"] + select({\"//:x\": [\"@tools//rand-0.9.1\"], \"//conditions:default\": []})", true)
+	for name, c := range map[string]struct{ source, tests string }{
+		"in the library": {source: "pub fn g() { zed::make(); }\n"},
+		"in the test":    {tests: "fn g() { zed::make(); }\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			source := "pub fn f() { old::make(); }\n" + c.source + "#[cfg(test)]\nmod tests {\nmod inner { pub mod zed {} }\n" + c.tests + "#[test]\nfn t() {}\n}\n"
+			file := mergeUnitTest(t, false, source, "", build)
+			for _, r := range file.Rules {
+				if got := bzl.FormatString(r.Attr("deps")); r.Kind() == testKind && !strings.Contains(got, listed) {
+					t.Errorf("deps = %s, want %s in them", got, listed)
+				}
+			}
+		})
+	}
+}
+
+func TestDeclaredNameThatNoLineMapsKeepsNoReplacedCrate(t *testing.T) {
+	const kept, replaced = "@main//rand-0.9.1", "@tools//rand-0.9.1"
+	source := "pub fn f() { zed::make(); old::make(); }\n#[cfg(test)]\nmod tests;\n"
+	tests := "mod inner { pub mod rand {} }\nfn f() { rand::make(); }\n#[test]\nfn t() {}\n"
+	build := "# gazelle:resolve rust zed " + kept + "\n" + unitTestBuild("[]", "[\n\""+kept+"\",  # keep\n\""+replaced+"\",\n]", false)
+	file, errs := generateUnitTest(t, false, "# gazelle:resolve rust zed "+replaced+"\n", source, tests, build)
+	if len(errs) != 0 {
+		t.Errorf("errors = %v", errs)
+	}
+	for _, r := range file.Rules {
+		if got := r.AttrStrings("deps"); r.Kind() == testKind && !slices.Equal(got, []string{kept}) {
+			t.Errorf("deps = %q, want only %s", got, kept)
 		}
 	}
 }

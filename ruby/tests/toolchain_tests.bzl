@@ -263,30 +263,71 @@ def _gem_compiler_impl(ctx):
         asserts.true(env, "/check_platform.rb \"$bundle_dir\" " in command and " \"riscv64 Linux\" && " in command, "the install for riscv64 does not check for extensions of another platform: " + command)
     return analysistest.end(env)
 
-_gem_compiler_test = platform_analysistest(
-    _gem_compiler_impl,
-    config_settings = {
+def _for_platform(platform):
+    return {
         "//command_line_option:extra_toolchains": [str(Label("//ruby/tests:any_host_java"))],
-        "//command_line_option:platforms": [str(Label("//tools/platforms:linux_riscv64"))],
-    },
-)
+        "//command_line_option:platforms": [str(platform)],
+    }
+
+_gem_compiler_test = platform_analysistest(_gem_compiler_impl, config_settings = _for_platform(Label("//tools/platforms:linux_riscv64")))
+
+def _no_platform_check_impl(ctx):
+    env = analysistest.begin(ctx)
+    script = single_action(env, "TemplateExpand")
+    if script:
+        command = script.substitutions["{binstubs_cmd}"]
+        asserts.false(env, "check_platform.rb" in command, "the install checks for extensions of another platform: " + command)
+    return analysistest.end(env)
+
+# Why: rb_bundle_install declares bin/private in its package, so two installs in one configuration conflict.
+_jruby_no_platform_check_test = platform_analysistest(_no_platform_check_impl, config_settings = _for_platform(Label("//ruby/tests:linux_ppc64le")))
+_rbconfig_no_platform_check_test = platform_analysistest(_no_platform_check_impl, config_settings = _for_platform(Label("//ruby/tests:linux_s390x")))
 
 def ruby_gem_compiler_tests(name, size, **kwargs):
-    """Asserts a build for another CPU compiles native gems for the Ruby that installs them, and then looks for them."""
-    rb_bundle_install(
-        name = name + "_install",
-        testonly = True,
-        gemfile = "//ruby/private/deps:Gemfile",
-        gemfile_lock = "//ruby/private/deps:Gemfile.lock",
-        gems = [],
+    """Asserts a build for another CPU compiles native gems for the Ruby that installs them, and then looks for them, except with JRuby and --target-rbconfig."""
+    _fake_ruby(
+        name = name + "_fake_jruby",
+        program = "//ruby/private/deps:Gemfile",
+        version = "jruby-10.0.2.0",
         tags = ["manual"],
     )
+    for install, attrs in {
+        "install": {},
+        "jruby_install": {"ruby": name + "_fake_jruby"},
+        "rbconfig_install": {"extra_args": ["--target-rbconfig=rbconfig.rb"]},
+    }.items():
+        rb_bundle_install(
+            name = "%s_%s" % (name, install),
+            testonly = True,
+            gemfile = "//ruby/private/deps:Gemfile",
+            gemfile_lock = "//ruby/private/deps:Gemfile.lock",
+            gems = [],
+            tags = ["manual"],
+            **attrs,
+        )
     _gem_compiler_test(
         name = name,
         target_under_test = name + "_install",
         size = size,
         **kwargs,
     )
+    for exempt, cpu, no_platform_check_test in [
+        ("jruby", "ppc64le", _jruby_no_platform_check_test),
+        ("rbconfig", "s390x", _rbconfig_no_platform_check_test),
+    ]:
+        native.platform(
+            name = "linux_" + cpu,
+            constraint_values = [
+                "@platforms//cpu:" + cpu,
+                "@platforms//os:linux",
+            ],
+        )
+        no_platform_check_test(
+            name = "%s_%s" % (name, exempt),
+            target_under_test = "%s_%s_install" % (name, exempt),
+            size = size,
+            **kwargs,
+        )
 
 _SEVEN_ZIP = "@dx_ruby_seven_zip//:7z.exe"
 

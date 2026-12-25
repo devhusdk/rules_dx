@@ -1568,6 +1568,7 @@ dx_pins.archive(
     ],
     patches = [
         "//patches/rules_perl:manifest_runfiles_tree.patch",
+        "//patches/rules_perl:signal_fails.patch",
         "//patches/rules_perl:toolchain_type_alias.patch",
         "//patches/rules_perl:macos_pod.patch",
     ],

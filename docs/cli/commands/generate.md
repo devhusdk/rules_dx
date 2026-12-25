@@ -283,6 +283,7 @@ When no tag names a lockfile for an ecosystem, each file below applies to its ow
 
 | Ecosystem | File | Default `<repo>` |
 | --- | --- | --- |
+| `ansible` | `ansible.lock.json` | `ansible_collections` |
 | `composer` | `composer.lock.json` | `composer` |
 | `cpan` | `cpan.lock.json` | `cpan` |
 | `dub` | `dub.lock.json` | `dub` |
@@ -343,6 +344,25 @@ When several libraries declare an import, the run fails as ambiguous, unless the
 | `csharp`, `d`, `elixir`, `fsharp`, `lua`, `perl`, `php`, `ruby`, `swift`, `zig` | The lock of the language in the table above, as `@<repo>//<package>`. |
 | `erlang` | `hex.lock.json`, as `@<repo>//<package>`. The package has the name of the module, or the part before one of its underscores. Any other module needs a `resolve` line. |
 | `haskell`, `ocaml`, `powershell` | One `resolve` line per import. |
+| `ansible` | `ansible.lock.json`, as `@<repo>//<namespace.collection>`. See [Ansible imports](#ansible-imports). |
+
+### Ansible imports
+
+Gazelle reads playbooks and roles, and adds the collections and roles they use to `deps`:
+
+- A full module name, such as `community.general.ufw`, needs its collection. So do a full name in `action`, `local_action`, `with_<name>`, `module_defaults`, `connection`, `become_method` or `strategy`, and each entry of `collections`. When no lock has the collection, add it to `requirements.yml` and run `dx generate --apply`.
+- `ansible.builtin` and `ansible.legacy` need nothing.
+- A short module name, such as `ufw`, belongs to the one collection that `collections` lists. When `collections` lists none or several, the run fails: write the full name. A module in a `library` or `action_plugins` directory above the file needs nothing.
+- A role resolves to the role in the workspace with that name, first in the directories above the playbook. A role listed under `roles` in `requirements.yml` needs nothing.
+- A collection in the workspace, found by its `galaxy.yml`, comes before a locked one.
+- A full name inside a Jinja expression, such as `{{ x | community.general.json_query('a') }}`, adds its collection only when a lock or the workspace has it.
+
+Gazelle does not find these. Add the dependency to `deps` yourself and mark it with `# keep`:
+
+- A name in a Jinja expression that no lock has, or that is short, such as `json_query`.
+- A file, role or module name that contains `{{ }}`.
+- A collection that only an inventory file, `ansible.cfg`, a plugin's own code or a file without a YAML extension names.
+- Anything in a file encrypted with Ansible Vault.
 
 ## Generated targets by language
 
@@ -377,6 +397,7 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 - CUDA: each `.cu` source with a `main` gets its own `cuda_binary`, with the `gpu_archs` of `dx_cuda_gpu_archs`. It depends on the `cuda_library` of the directory. When the file has the name of the directory, or a `.cc` main has the same name, the binary is `<file>_bin`.
 - D: a directory with `.d` files gets a `d_library`. A module-scope `main` gets a `d_binary`. A source in the `srcs` of a `d_binary` stays there and gets no second one, even without a `main`. When you delete the source, Gazelle removes the binary it wrote. A `unittest` block gets a `d_test` named `<library>_test`.
 - Dart: a `pubspec.yaml` gets a `dart_library`, a `dart_binary` per `bin/*.dart`, and a `dart_test` per `test/**/*_test.dart`. With a `flutter` dependency they become `flutter_library` and `flutter_test`. A `package:` import must name a `pubspec.yaml` dependency.
+- Ansible: a directory with a playbook, a role or a `galaxy.yml` gets an `ansible_library` named `ansible`. It lists the playbooks, the YAML files they include, and the `group_vars` and `host_vars` beside them. For a role it lists the YAML files in `tasks`, `handlers`, `defaults`, `vars` and `meta`. Files encrypted with Ansible Vault are left out. Generate fails on a file that is not valid YAML: fix it, or leave it out with `# gazelle:exclude`.
 - Dockerfile, CMake, Bicep and AsciiDoc: files found by name get one ownership rule per directory so `dx lint` covers them. `Dockerfile`, `Containerfile` and variants give `dockerfile_library` `dockerfile`. `CMakeLists.txt` and `*.cmake` give `cmake_library` `cmake`. `*.bicep` and `*.bicepparam` give `bicep_library` `bicep`. `*.adoc` and `*.asciidoc` give `asciidoc_library` `asciidoc`. A handwritten rule of the same kind that lists a file owns it.
 - Cue, Gherkin, Jupyter, YAML and other files that no language rule takes: see [Files that are only checked](#files-that-are-only-checked).
 - `oci_image`: each `oci_image` rule in a BUILD file gets an `oci_image_quality` named `<name>_quality` with `image` set to it and `build_files` set to the package BUILD file. A wrapper whose image the BUILD file does not declare is removed.

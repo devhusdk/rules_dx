@@ -220,7 +220,7 @@ github_deploy(
 
 rust_binary(
     name = "dx_man",
-    srcs = ["src/bin_man.rs"],
+    srcs = ["src/bin/man.rs"],
     deps = [
         "//cli/error:dx_error",
         "//cli/output:dx_output",

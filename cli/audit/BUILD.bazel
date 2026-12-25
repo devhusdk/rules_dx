@@ -230,7 +230,7 @@ rust_test(
 
 rust_binary(
     name = "config_schemas",
-    srcs = ["src/bin_config_schemas.rs"],
+    srcs = ["src/bin/config_schemas.rs"],
     visibility = ["//cli/audit/schema:__pkg__"],
     deps = [
         ":dx_audit",

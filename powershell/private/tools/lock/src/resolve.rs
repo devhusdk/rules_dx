@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
@@ -96,9 +94,7 @@ pub fn parse_requirements(text: &str) -> Result<Vec<(String, String)>, Error> {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("powershell") else {
-        return dx_lock::missing_hub("powershell");
-    };
-    let spec = Spec::from(hub);
-    dx_lock::run_process(&spec, &Powershell::new(), args)
+    dx_lock::run_hub("powershell", Spec::from, args, |_, _, _| {
+        Box::new(Powershell::new())
+    })
 }

@@ -1,0 +1,23 @@
+load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+rust_library(
+    name = "item_macro_globbed",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "item_macro_globbed",
+    visibility = ["//visibility:public"],
+)
+
+rust_binary(
+    name = "item_macro_globbed_bin",
+    srcs = ["src/main.rs"],
+    crate_name = "item_macro_globbed",
+    crate_root = "src/main.rs",
+    visibility = ["//visibility:public"],
+    deps = [":item_macro_globbed"],
+)
+
+rust_test(
+    name = "item_macro_globbed_test",
+    size = "small",
+    crate = ":item_macro_globbed",
+)

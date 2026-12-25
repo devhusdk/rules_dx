@@ -36,7 +36,7 @@ load(":hex.bzl", "hex_deploy")
 load(":hex_tests.bzl", "hex_unit_tests")
 load(":homebrew.bzl", "homebrew_tap_deploy")
 load(":homebrew_tests.bzl", "homebrew_unit_tests")
-load(":image_tests.bzl", "image_unit_tests")
+load(":image_tests.bzl", "image_base_tests", "image_unit_tests")
 load(":linux_package_tests.bzl", "linux_package_unit_tests")
 load(":luarocks.bzl", "luarocks_deploy")
 load(":luarocks_tests.bzl", "luarocks_unit_tests")
@@ -113,6 +113,7 @@ rust_library(
         "src/hex.rs",
         "src/homebrew.rs",
         "src/http.rs",
+        "src/image_base.rs",
         "src/imports.rs",
         "src/lib.rs",
         "src/luarocks.rs",
@@ -164,6 +165,7 @@ rust_library(
         "//cli/digest:dx_digest",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
+        "//cli/gomod:dx_gomod",
         "//cli/host_env:dx_host_env",
         "//cli/http:dx_http",
         "//cli/os_sys_core:dx_os_sys_core",
@@ -207,6 +209,53 @@ rust_binary(
     deps = [
         ":dx_deploy_tools",
         "//cli/process_core:dx_process_core",
+    ],
+)
+
+_DEMO_IMAGES = [
+    "//deploy/private/image_demo:" + name
+    for name in [
+        "image",
+        "image_cc",
+        "image_dotnet",
+        "image_dotnet_runtime",
+        "image_go",
+        "image_java",
+        "image_java_runtime",
+        "image_multi_image_amd64",
+        "image_multi_image_arm64",
+        "image_node",
+        "image_node_runtime",
+        "image_py",
+        "image_py_runtime",
+        "image_zig",
+    ]
+]
+
+rust_test(
+    name = "image_runtime_test",
+    size = "small",
+    srcs = ["image_runtime_test.rs"],
+    crate_name = "image_runtime_test",
+    data = _DEMO_IMAGES + [
+        "//deploy/private/image_demo:image_layer",
+        "@distroless_static_linux_amd64",
+        "@dx_prebuilt//dx:archiver",
+    ],
+    env = {
+        "DX_ARCHIVER": "$(rootpath @dx_prebuilt//dx:archiver)",
+        "DX_IMAGES": " ".join(["$(rootpath " + image + ")" for image in _DEMO_IMAGES]),
+        "DX_RUST_LAYER": "$(rootpath //deploy/private/image_demo:image_layer)",
+        "DX_STATIC_BASE": "$(rootpath @distroless_static_linux_amd64)",
+    },
+    target_compatible_with = platform_constraints("linux_x86_64"),
+    deps = [
+        "//cli/archive:dx_archive",
+        "//cli/binfmt:dx_binfmt",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
+        "@dx_crates//flate2",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -344,6 +393,7 @@ rust_test(
         "src/hex.rs",
         "src/homebrew.rs",
         "src/http.rs",
+        "src/image_base.rs",
         "src/imports.rs",
         "src/lib.rs",
         "src/luarocks.rs",
@@ -478,6 +528,7 @@ rust_test(
         "//cli/digest:dx_digest",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
+        "//cli/gomod:dx_gomod",
         "//cli/host_env:dx_host_env",
         "//cli/http:dx_http",
         "//cli/os_sys_core:dx_os_sys_core",
@@ -860,7 +911,7 @@ deploy_analysis_test(
 
 rust_test(
     name = "helm_demo_verify",
-    srcs = ["//deploy:verify_test.rs"],
+    crate = "//deploy:verify_test_crate",
     data = [
         "//deploy/tests/fixtures/helm_chart:helm_demo",
         "//deploy/tests/fixtures/helm_chart:helm_demo_config",
@@ -1687,13 +1738,12 @@ hackage_deploy(
 genrule(
     name = "opam_demo_file",
     outs = ["opam_demo/opam"],
-    cmd = "printf 'opam-version: \"2.0\"\\nname: \"demo\"\\nversion: \"1.0.0\"\\nsynopsis: \"Demo\"\\nmaintainer: \"demo@example.com\"\\nauthors: \"demo\"\\nhomepage: \"https://example.com\"\\nbug-reports: \"https://example.com/issues\"\\nlicense: \"MIT\"\\n' > $@",
+    cmd = "printf 'opam-version: \"2.0\"\\nname: \"opam-demo\"\\nversion: \"1.0.0\"\\nsynopsis: \"Demo\"\\nmaintainer: \"demo@example.com\"\\nauthors: \"demo\"\\nhomepage: \"https://example.com\"\\nbug-reports: \"https://example.com/issues\"\\nlicense: \"MIT\"\\n' > $@",
 )
 
 opam_deploy(
     name = "opam-demo",
     opam_file = ":opam_demo_file",
-    package = "demo",
     version = "1.0.0",
 )
 
@@ -1836,6 +1886,8 @@ oci_deploy(
 
 image_unit_tests(name = "image_unit")
 
+image_base_tests(name = "image_base_tests")
+
 oci_unit_tests(name = "oci_unit")
 
 oci_layout_fixture(
@@ -1864,6 +1916,7 @@ octopus_deploy(
     channel = "Default",
     deploy_to = ["Production"],
     project = "octopus_demo",
+    registry_url = "https://octopus.example.invalid",
     version = "0.0.0",
 )
 
@@ -2112,7 +2165,7 @@ standard_attrs_unit_tests(
     "npm_demo": "npm_deploy: staged npm-demo (tag latest, access public, build_mode: <unset>)",
     "nuget_demo": "nuget_deploy: staged nuget_demo 0.0.0 (build_mode: <unset>)",
     "octopus_demo": "octopus_deploy: staged octopus_demo 0.0.0 (build_mode: <unset>)",
-    "opam-demo": "opam_deploy: would open a pull request to ocaml/opam-repository adding packages/demo/demo.1.0.0/opam (build_mode: <unset>)",
+    "opam-demo": "opam_deploy: would open a pull request to ocaml/opam-repository adding packages/opam-demo/opam-demo.1.0.0/opam (build_mode: <unset>)",
     "packagist-demo": "packagist_deploy: would request an update of acme/demo from https://github.com/acme/demo (build_mode: <unset>)",
 }.items()]
 

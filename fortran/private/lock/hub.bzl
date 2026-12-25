@@ -18,4 +18,4 @@ def build_file(package):
         "",
     ])
 
-fpm = lock_extension(build_file)
+fpm = lock_extension("fpm", build_file)

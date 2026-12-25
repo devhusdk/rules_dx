@@ -7,11 +7,13 @@ load("//core/quality:unavailable_tool.bzl", "dx_unavailable_tool")
 load("//core/quality/private:generated_policy.bzl", "dx_generated_policy")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":config_flag.bzl", "config_flag_default")
+load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 load(":cross_tests.bzl", "cross_tests_flag")
 load(":cross_tests_tests.bzl", "cross_tests_tests")
-load(":settings_tests.bzl", "config_flag_tests", "exec_settings_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
+load(":settings_tests.bzl", "exec_settings_tests", "settings_tests", "tool_flag_scope_tests", "workspace_policy_tests")
 load(":subject.bzl", "exec_settings_subject", "settings_subject")
-load(":tool_flag.bzl", "TOOL_FALLBACKS", "quality_tool_flag")
+load(":tool_defaults.bzl", "TOOL_DEFAULTS")
+load(":tool_flag.bzl", "TOOL_FALLBACKS", "TOOL_HOSTED_JARS", "quality_tool_flag")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -33,6 +35,11 @@ bool_flag(
 config_setting(
     name = "warnings_as_errors_on",
     flag_values = {":warnings_as_errors": "true"},
+)
+
+config_setting(
+    name = "warnings_as_errors_off",
+    flag_values = {":warnings_as_errors": "false"},
 )
 
 cross_tests_flag(name = "cross_tests")
@@ -126,490 +133,32 @@ label_flag(
     scope = "target",
 )
 
-label_flag(
-    name = "config_ansible_lint",
-    build_setting_default = config_flag_default("config_ansible_lint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_ast_grep",
-    build_setting_default = config_flag_default("config_ast_grep"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_bicep",
-    build_setting_default = config_flag_default("config_bicep"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_biome",
-    build_setting_default = config_flag_default("config_biome"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_buf",
-    build_setting_default = config_flag_default("config_buf"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_buildifier",
-    build_setting_default = config_flag_default("config_buildifier"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_cfn_lint",
-    build_setting_default = config_flag_default("config_cfn_lint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_checkmake",
-    build_setting_default = config_flag_default("config_checkmake"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_clang_format",
-    build_setting_default = config_flag_default("config_clang_format"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_clang_tidy",
-    build_setting_default = config_flag_default("config_clang_tidy"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_cmakelint",
-    build_setting_default = config_flag_default("config_cmakelint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_credo",
-    build_setting_default = config_flag_default("config_credo"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_csharpier",
-    build_setting_default = config_flag_default("config_csharpier"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_dart",
-    build_setting_default = config_flag_default("config_dart"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_deadnix",
-    build_setting_default = config_flag_default("config_deadnix"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_detekt",
-    build_setting_default = config_flag_default("config_detekt"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_djlint",
-    build_setting_default = config_flag_default("config_djlint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_docstrfmt",
-    build_setting_default = config_flag_default("config_docstrfmt"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_dscanner",
-    build_setting_default = config_flag_default("config_dscanner"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_elvis",
-    build_setting_default = config_flag_default("config_elvis"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_errcheck",
-    build_setting_default = config_flag_default("config_errcheck"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_eslint",
-    build_setting_default = config_flag_default("config_eslint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_fortitude",
-    build_setting_default = config_flag_default("config_fortitude"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_fsharplint",
-    build_setting_default = config_flag_default("config_fsharplint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_gersemi",
-    build_setting_default = config_flag_default("config_gersemi"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_govet",
-    build_setting_default = config_flag_default("config_govet"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_gplint",
-    build_setting_default = config_flag_default("config_gplint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_graphql_eslint",
-    build_setting_default = config_flag_default("config_graphql_eslint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_hadolint",
-    build_setting_default = config_flag_default("config_hadolint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_hlint",
-    build_setting_default = config_flag_default("config_hlint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_julialint",
-    build_setting_default = config_flag_default("config_julialint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_kubeconform",
-    build_setting_default = config_flag_default("config_kubeconform"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_latexindent",
-    build_setting_default = config_flag_default("config_latexindent"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_luals",
-    build_setting_default = config_flag_default("config_luals"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_lychee",
-    build_setting_default = config_flag_default("config_lychee"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_markdown_check",
-    build_setting_default = config_flag_default("config_markdown_check"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_mbake",
-    build_setting_default = config_flag_default("config_mbake"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_mix_format",
-    build_setting_default = config_flag_default("config_mix_format"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_perlcritic",
-    build_setting_default = config_flag_default("config_perlcritic"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_perltidy",
-    build_setting_default = config_flag_default("config_perltidy"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_phpcs",
-    build_setting_default = config_flag_default("config_phpcs"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_phpstan",
-    build_setting_default = config_flag_default("config_phpstan"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_pmd",
-    build_setting_default = config_flag_default("config_pmd"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_prettier",
-    build_setting_default = config_flag_default("config_prettier"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_psscriptanalyzer",
-    build_setting_default = config_flag_default("config_psscriptanalyzer"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_pydoclint",
-    build_setting_default = config_flag_default("config_pydoclint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_qmlformat",
-    build_setting_default = config_flag_default("config_qmlformat"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_qmllint",
-    build_setting_default = config_flag_default("config_qmllint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_redocly",
-    build_setting_default = config_flag_default("config_redocly"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_regal",
-    build_setting_default = config_flag_default("config_regal"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_remark",
-    build_setting_default = config_flag_default("config_remark"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_roslyn",
-    build_setting_default = config_flag_default("config_roslyn"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_rubocop",
-    build_setting_default = config_flag_default("config_rubocop"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_ruff",
-    build_setting_default = config_flag_default("config_ruff"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_rustfmt",
-    build_setting_default = config_flag_default("config_rustfmt"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_scalafix",
-    build_setting_default = config_flag_default("config_scalafix"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_scalafmt",
-    build_setting_default = config_flag_default("config_scalafmt"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_selene",
-    build_setting_default = config_flag_default("config_selene"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_shellcheck",
-    build_setting_default = config_flag_default("config_shellcheck"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_shfmt",
-    build_setting_default = config_flag_default("config_shfmt"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_spotbugs",
-    build_setting_default = config_flag_default("config_spotbugs"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_sqlfluff",
-    build_setting_default = config_flag_default("config_sqlfluff"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_staticcheck",
-    build_setting_default = config_flag_default("config_staticcheck"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_stylelint",
-    build_setting_default = config_flag_default("config_stylelint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_stylua",
-    build_setting_default = config_flag_default("config_stylua"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_swift_format",
-    build_setting_default = config_flag_default("config_swift_format"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_swift_lint",
-    build_setting_default = config_flag_default("config_swift_lint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_swiftlint",
-    build_setting_default = config_flag_default("config_swiftlint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_taplo",
-    build_setting_default = config_flag_default("config_taplo"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_tflint",
-    build_setting_default = config_flag_default("config_tflint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_tombi",
-    build_setting_default = config_flag_default("config_tombi"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_trivy_config",
-    build_setting_default = config_flag_default("config_trivy_config"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_ty",
-    build_setting_default = config_flag_default("config_ty"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_typos",
-    build_setting_default = config_flag_default("config_typos"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_vale",
-    build_setting_default = config_flag_default("config_vale"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_yamlfmt",
-    build_setting_default = config_flag_default("config_yamlfmt"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_yamllint",
-    build_setting_default = config_flag_default("config_yamllint"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_zanuda",
-    build_setting_default = config_flag_default("config_zanuda"),
-    scope = "target",
-)
-
-label_flag(
-    name = "config_zizmor",
-    build_setting_default = config_flag_default("config_zizmor"),
-    scope = "target",
-)
+[
+    label_flag(
+        name = name,
+        build_setting_default = config_flag_default(name),
+        scope = "target",
+    )
+    for name in CONFIG_FLAG_DEFAULTS
+]
 
 filegroup(
     name = "no_config",
     srcs = [],
 )
 
-quality_tool_flag(name = "tool_ruff")
+[
+    quality_tool_flag(
+        name = name,
+        hosted_jars = TOOL_HOSTED_JARS.get(name),
+    )
+    for name in TOOL_DEFAULTS
+]
 
-quality_tool_flag(name = "tool_pydoclint")
-
-quality_tool_flag(name = "tool_ty")
+[
+    filegroup(name = "no_" + name.removeprefix("tool_"))
+    for name in TOOL_FALLBACKS
+]
 
 [
     dx_quality_tool(
@@ -621,7 +170,7 @@ quality_tool_flag(name = "tool_ty")
 
 dx_unavailable_tool(
     name = "off_tool_stub",
-    message = "off because no selected family runs it; add [families.<id>] to dx.toml to run it",
+    message = "off because no selected language runs it; add a dx.tools tag for the language to MODULE.bazel and run `dx init --apply`",
     tool = "off_tool",
 )
 
@@ -629,260 +178,6 @@ dx_quality_tool(
     name = "off_tool",
     binary = ":off_tool_stub",
 )
-
-quality_tool_flag(name = "tool_hlint")
-
-quality_tool_flag(name = "tool_weeder")
-
-quality_tool_flag(name = "tool_jet")
-
-quality_tool_flag(name = "tool_julialint")
-
-quality_tool_flag(name = "tool_luals")
-
-quality_tool_flag(name = "tool_nixfmt")
-
-quality_tool_flag(name = "tool_ormolu")
-
-quality_tool_flag(name = "tool_pkl")
-
-quality_tool_flag(name = "tool_sorbet")
-
-quality_tool_flag(name = "tool_stylua")
-
-quality_tool_flag(name = "tool_gersemi")
-
-quality_tool_flag(name = "tool_opa")
-
-quality_tool_flag(name = "tool_regal")
-
-quality_tool_flag(name = "tool_actionlint")
-
-quality_tool_flag(name = "tool_buildifier")
-
-quality_tool_flag(name = "tool_lychee")
-
-quality_tool_flag(name = "tool_markdown_check")
-
-quality_tool_flag(name = "tool_notebook_outputs")
-
-quality_tool_flag(name = "tool_shellcheck")
-
-quality_tool_flag(name = "tool_taplo")
-
-quality_tool_flag(name = "tool_tombi")
-
-quality_tool_flag(name = "tool_zizmor")
-
-quality_tool_flag(name = "tool_hadolint")
-
-quality_tool_flag(name = "tool_container_structure_test")
-
-quality_tool_flag(name = "tool_trivy")
-
-quality_tool_flag(name = "tool_helm")
-
-quality_tool_flag(name = "tool_kubeconform")
-
-quality_tool_flag(name = "tool_gofumpt")
-
-quality_tool_flag(name = "tool_modfmt")
-
-quality_tool_flag(name = "tool_golint")
-
-quality_tool_flag(name = "tool_gotype")
-
-quality_tool_flag(name = "tool_capnp")
-
-quality_tool_flag(name = "tool_flatc")
-
-quality_tool_flag(name = "tool_thrift")
-
-quality_tool_flag(name = "tool_avro")
-
-quality_tool_flag(name = "tool_terraform")
-
-quality_tool_flag(name = "tool_credo")
-
-quality_tool_flag(name = "tool_dialyzer")
-
-quality_tool_flag(name = "tool_elvis")
-
-quality_tool_flag(name = "tool_erlfmt")
-
-quality_tool_flag(name = "tool_mix_format")
-
-quality_tool_flag(name = "tool_qmlformat")
-
-filegroup(name = "no_qmlformat")
-
-quality_tool_flag(name = "tool_qmllint")
-
-quality_tool_flag(name = "tool_swift_format")
-
-filegroup(name = "no_swift_format")
-
-quality_tool_flag(name = "tool_swift_lint")
-
-filegroup(name = "no_swift_lint")
-
-quality_tool_flag(name = "tool_swiftlint")
-
-quality_tool_flag(name = "tool_zig_ast_check")
-
-filegroup(name = "no_zig_ast_check")
-
-quality_tool_flag(name = "tool_zig_fmt")
-
-filegroup(name = "no_zig_fmt")
-
-quality_tool_flag(name = "tool_dart")
-
-filegroup(name = "no_dart")
-
-quality_tool_flag(name = "tool_phpcs")
-
-quality_tool_flag(name = "tool_phpstan")
-
-quality_tool_flag(name = "tool_perlcritic")
-
-quality_tool_flag(name = "tool_perltidy")
-
-filegroup(name = "no_perltidy")
-
-quality_tool_flag(name = "tool_julia_format")
-
-filegroup(name = "no_julia_format")
-
-quality_tool_flag(name = "tool_ansible_lint")
-
-quality_tool_flag(name = "tool_asciidoctor")
-
-filegroup(name = "no_asciidoctor")
-
-quality_tool_flag(name = "tool_ast_grep")
-
-quality_tool_flag(name = "tool_bicep")
-
-quality_tool_flag(name = "tool_biome")
-
-quality_tool_flag(name = "tool_buf")
-
-quality_tool_flag(name = "tool_cfn_lint")
-
-quality_tool_flag(name = "tool_checkmake")
-
-quality_tool_flag(name = "tool_chktex")
-
-quality_tool_flag(name = "tool_clang_format")
-
-quality_tool_flag(name = "tool_cmakelint")
-
-quality_tool_flag(name = "tool_csharpier")
-
-quality_tool_flag(name = "tool_cue")
-
-quality_tool_flag(name = "tool_deadnix")
-
-quality_tool_flag(
-    name = "tool_detekt",
-    hosted_jars = "//java/private/quality/tools:detekt_hosted",
-)
-
-quality_tool_flag(name = "tool_djlint")
-
-quality_tool_flag(name = "tool_docstrfmt")
-
-quality_tool_flag(name = "tool_dscanner")
-
-quality_tool_flag(name = "tool_eslint")
-
-quality_tool_flag(name = "tool_fantomas")
-
-quality_tool_flag(name = "tool_fortitude")
-
-quality_tool_flag(name = "tool_fsharplint")
-
-quality_tool_flag(
-    name = "tool_google_java_format",
-    hosted_jars = "//java/private/quality/tools:google_java_format_hosted",
-)
-
-quality_tool_flag(name = "tool_gplint")
-
-quality_tool_flag(name = "tool_graphql_eslint")
-
-quality_tool_flag(name = "tool_jsonnet_lint")
-
-quality_tool_flag(name = "tool_jsonnetfmt")
-
-quality_tool_flag(name = "tool_keep_sorted")
-
-quality_tool_flag(
-    name = "tool_ktfmt",
-    hosted_jars = "//java/private/quality/tools:ktfmt_hosted",
-)
-
-quality_tool_flag(name = "tool_latexindent")
-
-quality_tool_flag(name = "tool_mbake")
-
-quality_tool_flag(name = "tool_pkl_lsp")
-
-quality_tool_flag(
-    name = "tool_pmd",
-    hosted_jars = "//java/private/quality/tools:pmd_hosted",
-)
-
-quality_tool_flag(name = "tool_prettier")
-
-quality_tool_flag(name = "tool_psscriptanalyzer")
-
-quality_tool_flag(name = "tool_redocly")
-
-quality_tool_flag(name = "tool_remark")
-
-quality_tool_flag(name = "tool_rubocop")
-
-quality_tool_flag(
-    name = "tool_scalafix",
-    hosted_jars = "//java/private/quality/tools:scalafix_hosted",
-)
-
-quality_tool_flag(name = "tool_scalafmt")
-
-quality_tool_flag(name = "tool_selene")
-
-quality_tool_flag(name = "tool_shfmt")
-
-quality_tool_flag(
-    name = "tool_spotbugs",
-    hosted_jars = "//java/private/quality/tools:spotbugs_hosted",
-)
-
-quality_tool_flag(name = "tool_sqlfluff")
-
-quality_tool_flag(name = "tool_stylelint")
-
-quality_tool_flag(name = "tool_tflint")
-
-quality_tool_flag(name = "tool_tinymist")
-
-quality_tool_flag(name = "tool_topiary")
-
-quality_tool_flag(name = "tool_typos")
-
-quality_tool_flag(name = "tool_typstyle")
-
-quality_tool_flag(name = "tool_vale")
-
-quality_tool_flag(name = "tool_xml_check")
-
-quality_tool_flag(name = "tool_yamlfmt")
-
-quality_tool_flag(name = "tool_yamllint")
-
-quality_tool_flag(name = "tool_zanuda")
 
 alias(
     name = "clippy_output_diagnostics",
@@ -905,28 +200,8 @@ alias(
 )
 
 alias(
-    name = "extra_rustc_flags",
-    actual = "@rules_rust//rust/settings:extra_rustc_flags",
-)
-
-alias(
-    name = "extra_exec_rustc_flags",
-    actual = "@rules_rust//rust/settings:extra_exec_rustc_flags",
-)
-
-alias(
-    name = "pipelined_compilation",
-    actual = "@rules_rust//rust/settings:pipelined_compilation",
-)
-
-alias(
     name = "transitive_srcs_in_inputs",
     actual = "@rules_rust//rust/settings:transitive_srcs_in_inputs",
-)
-
-alias(
-    name = "extra_rustc_flag",
-    actual = "@rules_rust//rust/settings:extra_rustc_flag",
 )
 
 alias(
@@ -937,6 +212,11 @@ alias(
 alias(
     name = "toolchain_linker_preference",
     actual = "@rules_rust//rust/settings:toolchain_linker_preference",
+)
+
+alias(
+    name = "msvc_librarian",
+    actual = "@rules_rust//cargo/settings:msvc_librarian",
 )
 
 alias(
@@ -962,8 +242,6 @@ policy_subject(
 )
 
 workspace_policy_tests(name = "workspace_policy")
-
-config_flag_tests(name = "config_flags")
 
 tool_flag_scope_tests(name = "tool_flag_scope")
 

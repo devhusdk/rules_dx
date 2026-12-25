@@ -28,7 +28,6 @@ go_library(
         "@com_github_odvcencio_gotreesitter//:gotreesitter",
         "@com_github_odvcencio_gotreesitter//grammars/kotlin",
         "@gazelle//language",
-        "@gazelle//v2/rule",
     ],
 )
 
@@ -65,7 +64,7 @@ java_binary(
 rust_test(
     name = "compile_test",
     size = "medium",
-    srcs = ["//tools/testing:gazelle_compile_test.rs"],
+    crate = "//tools/testing:gazelle_compile_test_crate",
     data = [
         "testdata/compile_external/WORKSPACE",
         ":generation_testdata",
@@ -106,19 +105,8 @@ go_test(
         "api_test.go",
         "lang_test.go",
         "parser_test.go",
+        "stdlib_test.go",
     ],
-    embed = [":kotlin"],
-    deps = [
-        "//gazelle/common/fixture",
-        "@gazelle//config",
-        "@gazelle//v2/rule",
-    ],
-)
-
-go_test(
-    name = "stdlib_test",
-    size = "small",
-    srcs = ["stdlib_test.go"],
     data = [
         "@com_github_jetbrains_kotlin//:kotlin-stdlib",
         "@com_github_jetbrains_kotlin//:kotlin-stdlib-sources",
@@ -128,22 +116,16 @@ go_test(
         "KOTLIN_STDLIB_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:kotlin-stdlib)",
         "KOTLIN_STDLIB_SOURCES_JAR": "$(rlocationpath @com_github_jetbrains_kotlin//:kotlin-stdlib-sources)",
     },
-    deps = ["//gazelle/java/stdlibcheck"],
+    deps = [
+        "//gazelle/common/fixture",
+        "//gazelle/java/stdlibcheck",
+        "@gazelle//config",
+        "@gazelle//v2/rule",
+    ],
 )
 
 real_source_target(
     name = "corpus_sources",
-    markdown_srcs = [
-        "testdata/android_bridge/README.md",
-        "testdata/android_keep/README.md",
-        "testdata/compile_external/README.md",
-        "testdata/entries/README.md",
-        "testdata/exposed_api/README.md",
-        "testdata/exposed_api_partial/README.md",
-        "testdata/member_import/README.md",
-        "testdata/merge/README.md",
-        "testdata/source_only/README.md",
-    ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],

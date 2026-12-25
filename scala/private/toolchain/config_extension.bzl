@@ -1,6 +1,7 @@
-"""The `scala_config` extension: the Scala config repo and the hub of the Scala toolchain implementations."""
+"""The `scala` extension: the Scala config repo and the hub of the Scala toolchain implementations."""
 
 load("//core:hub.bzl", "render_select")
+load("//core:module_tags.bzl", "only_tag")
 
 visibility(["//scala", "//scala/tests"])
 
@@ -21,20 +22,18 @@ def scala_version_ok(version):
         return False
     return len([c for c in parts[2].elems() if c not in _SUFFIX_CHARS]) == 0
 
-def scala_versions(settings):
-    """Returns the default Scala version and every version, from the root module's `settings` tags."""
-    if not settings:
+def _scala_versions(tag):
+    """Returns the default Scala version and every version, from the root module's `toolchain` tag or None."""
+    if tag == None:
         return SCALA_VERSION, SCALA_VERSIONS
-    if len(settings) > 1:
-        fail("scala_config.settings may appear once in the root module, found {}".format(len(settings)))
-    version = settings[0].scala_version
+    version = tag.scala_version
     versions = [version]
-    for extra in settings[0].scala_versions:
+    for extra in tag.scala_versions:
         if extra not in versions:
             versions.append(extra)
     for v in versions:
         if not scala_version_ok(v):
-            fail("scala_config.settings: Scala version {} is not <major>.<minor>.<patch>".format(repr(v)))
+            fail("scala.toolchain: Scala version {} is not <major>.<minor>.<patch>".format(repr(v)))
     return version, versions
 
 _CONFIG_BUILD = """load("@bazel_skylib//rules:common_settings.bzl", "string_setting")
@@ -115,9 +114,8 @@ _hub_repository = repository_rule(
     },
 )
 
-def _scala_config_impl(mctx):
-    settings = [tag for mod in mctx.modules if mod.is_root for tag in mod.tags.settings]
-    version, versions = scala_versions(settings)
+def _scala_impl(mctx):
+    version, versions = _scala_versions(only_tag(mctx.modules, "scala", "toolchain"))
     _config_repository(
         name = "rules_scala_config",
         scala_version = version,
@@ -129,7 +127,7 @@ def _scala_config_impl(mctx):
     )
     return mctx.extension_metadata(reproducible = True)
 
-_settings = tag_class(
+_toolchain = tag_class(
     doc = "Chooses the Scala versions; only the root module's tag counts.",
     attrs = {
         "scala_version": attr.string(default = SCALA_VERSION, doc = "The default Scala version."),
@@ -137,8 +135,8 @@ _settings = tag_class(
     },
 )
 
-scala_config = module_extension(
-    implementation = _scala_config_impl,
+scala = module_extension(
+    implementation = _scala_impl,
     doc = "Writes `@rules_scala_config` and the Scala toolchain hub.",
-    tag_classes = {"settings": _settings},
+    tag_classes = {"toolchain": _toolchain},
 )

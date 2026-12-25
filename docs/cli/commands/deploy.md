@@ -30,6 +30,12 @@ Pass arguments to the deploy launcher after `--`:
 dx deploy //app:deploy -- <launcher-args>
 ```
 
+Dry run as JSON events, for a script or an agent:
+
+```sh
+dx deploy //app:deploy --output=json
+```
+
 Dry run every `deployment` tagged `release`, as in a CI pull request job:
 
 ```sh
@@ -49,7 +55,7 @@ Without `--apply`, dx builds the target, then runs its launcher with `DX_DEPLOY_
 
 A plain executable target that is not a deploy rule is only built in a dry run.
 
-With a pattern such as `//...`, dx dry runs every `deployment` tagged `release` in it, one after another. Targets under `[scope] exclude` in `dx.toml` are skipped. A package that does not load is skipped, its Bazel error is printed, and the run exits `1`. When the pattern holds no release deployment, dx prints `no release deployments in <pattern>` and exits `0`.
+With a pattern such as `//...`, dx dry runs every `deployment` tagged `release` in it, one after another. Targets in a folder with [`# dx:exclude`](config.md#leave-out-a-folder) are skipped. A package that does not load is skipped, its Bazel error is printed, and the run exits `1`. When the pattern holds no release deployment, dx prints `no release deployments in <pattern>` and exits `0`.
 
 ## Publish
 
@@ -76,6 +82,7 @@ Go, Julia, Swift and dub have no deploy rule. You release them with a git tag, a
 | `--apply` | Publish. Runs the launcher with `DX_DEPLOY_LIVE=1`. |
 | `--debug` | Build in debug mode. |
 | `--release` | Build in release mode. |
+| `-o, --output text\|json` | Choose the output format. |
 | `--workspace <dir>` | Run in this workspace. |
 | `-q, --quiet` | Hide summaries. |
 | `-v, --verbose` | Show more logs. |
@@ -90,14 +97,23 @@ Exactly one label in your workspace, such as `//app:deploy`, or one pattern such
 
 ## Output
 
-Text only. dx prints a summary line, then the build and the launcher output as they run. A dry run also prints:
+Text prints a summary line, then the build and the launcher output as they run. A dry run also prints:
 
 - `Size of <label>: <checked size> (size_budget <budget>)` when the target sets a size budget. When the build left no size stamp to read, the size is `size unknown, <stamp> is missing`.
 - `SBOM of <label>: <file> <n> packages` when the target has an SBOM.
 - `Dry run of <label> (nothing published; publish with: <command>)`.
 - `Validated <label> (built, not published; publish with: <command>)` for a plain executable target.
 
-`--quiet` hides these lines. A launcher that exits nonzero prints `dx: <label> exited <code>`, even with `--quiet`, so a pattern run names each deployment that failed. Reports: none.
+`--quiet` hides these lines. A launcher that exits nonzero prints `dx: <label> exited <code>`, even with `--quiet`, so a pattern run names each deployment that failed.
+
+`--output=json` prints one event per line on stdout. The build and launcher output goes to stderr. The [stream rules](README.md#output) apply.
+
+- `command_started` has `mode` `check` for a dry run and `default` with `--apply`.
+- `operation` names each deploy target in `scope`. The events about that target have the same `correlation`.
+- `notice` carries the dry-run lines above. Its `code` is `deploy_size`, `deploy_sbom`, `deploy_dry_run` or `deploy_validated`. The last two put the publish command in `related_command`. A pattern without a release deployment gives `no_release_deployments`.
+- `error` names a failure. Its `code` is `application_failed` when the launcher exits nonzero, with the exit code in `status`, and `query_failed` when a package in the pattern does not load.
+
+`dx deploy` writes no reports.
 
 ## Exit codes
 
@@ -106,7 +122,7 @@ Text only. dx prints a summary line, then the build and the launcher output as t
 | `0` | Success. |
 | `1` | Operational failure. |
 | `2` | Usage or scope error: no label, a pattern with `--apply`, several scopes, or a target that is neither a deploy rule nor executable. |
-| `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |
+| `36` | dx could not lock the [worktree slot](worktree.md) it runs in. |
 | Bazel's code | The build failed. |
 | The launcher's code | The launcher exited nonzero. |
 | `128`+N | Signal N stopped the launcher or dx. |

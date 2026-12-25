@@ -143,7 +143,7 @@ error_codes! {
     BenchCompare = "bench_compare" {
         cause: Operational,
         summary: "dx could not use the baseline you want to compare with.",
-        explanation: "`--compare` takes a file with saved results or a git ref. For a git ref, dx downloads the results of the latest workflow run on that branch from GitHub, which needs `GITHUB_TOKEN` or `GH_TOKEN`. `--max-regression` only works together with `--compare`.",
+        explanation: "`--compare` takes a file with saved results or a git ref. For a git ref, dx downloads the results of the latest workflow run on that branch from GitHub, which needs `GITHUB_TOKEN` or `GH_TOKEN`.",
         next: "pass `--compare <file or git ref>` with saved results and run the command again.",
     }
     BenchRegression = "bench_regression" {
@@ -185,8 +185,8 @@ error_codes! {
     BuildOutputInChange = "build_output_in_change" {
         cause: Operational,
         summary: "Your change adds build output or a file over 1 MiB.",
-        explanation: "Build output such as `target/`, `node_modules/` or `bazel-*` does not belong in Git, and a large file stays in its history for good. The error lists each path with the reason. To keep a path on purpose, list it under `allow` in the `[large_files]` table of `dx.toml`.",
-        next: "take the files listed above out of the change, or list them under `[large_files] allow` in dx.toml, and run the command again.",
+        explanation: "Build output such as `target/`, `node_modules/` or `bazel-*` does not belong in Git, and a large file stays in its history for good. The error lists each path with the reason. To keep a path on purpose, add it to `allowed_large_files` of `dx.settings` in `MODULE.bazel`.",
+        next: "take the files listed above out of the change, or add them to `allowed_large_files` of `dx.settings` in MODULE.bazel, and run the command again.",
     }
     Busy = "busy" {
         cause: Operational,
@@ -203,7 +203,7 @@ error_codes! {
     ChangedLineBelowMinimum = "changed_line_coverage_below_minimum" {
         cause: Operational,
         summary: "Too few of the lines you added are covered by tests.",
-        explanation: "`min_changed_lines` in the `[coverage]` table of `dx.toml` sets the minimum for lines added since the merge base with your base branch. Each `changed_line_uncovered` line names a file and line that no test ran.",
+        explanation: "`coverage_min_changed_lines` of `dx.settings` in `MODULE.bazel` sets the minimum for lines added since the merge base with your default branch. Each `changed_line_uncovered` line names a file and line that no test ran.",
         next: "add tests for the uncovered lines listed above and run the command again.",
     }
     ChangedLineIncomplete = "changed_line_coverage_incomplete" {
@@ -215,8 +215,8 @@ error_codes! {
     ChangedLineUnavailable = "changed_line_coverage_unavailable" {
         cause: Operational,
         summary: "dx could not work out which lines you changed.",
-        explanation: "`min_changed_lines` compares your work with the merge base of `HEAD` and your base branch. The base branch is `base` in the `[git]` table of `dx.toml`, else the default branch. A shallow clone or a missing base branch hides the merge base.",
-        next: "fetch the full Git history (`git fetch --unshallow` in a shallow clone), check `[git] base` in dx.toml and run the command again.",
+        explanation: "`coverage_min_changed_lines` compares your work with the merge base of `HEAD` and your default branch. A shallow clone or a missing default branch hides the merge base.",
+        next: "fetch the full Git history (`git fetch --unshallow` in a shallow clone) and run the command again.",
     }
     CheckWrote = "check_wrote" {
         cause: Operational,
@@ -239,8 +239,8 @@ error_codes! {
     CommitsUnavailable = "commits_unavailable" {
         cause: Operational,
         summary: "dx could not read the commits it has to check.",
-        explanation: "With `commits = \"conventional\"` in the `[check]` table of `dx.toml`, `dx check` reads every commit since the merge base with your base branch. A shallow clone, or a `[git] base` that names no commit, hides them.",
-        next: "fetch the full Git history (`git fetch --unshallow` in a shallow clone), check `[git] base` in dx.toml and run the command again.",
+        explanation: "With `commits = \"conventional\"` in `dx.settings` in `MODULE.bazel`, `dx check` reads every commit since the merge base with your default branch. A shallow clone hides them.",
+        next: "fetch the full Git history (`git fetch --unshallow` in a shallow clone) and run the command again.",
     }
     CompletionFailed = "completion_failed" {
         cause: Input,
@@ -257,13 +257,13 @@ error_codes! {
     CoverageBelowMinimum = "coverage_below_minimum" {
         cause: Operational,
         summary: "The tests cover fewer lines than the workspace asks for.",
-        explanation: "`min` in the `[coverage]` table of `dx.toml` is the lowest line coverage the run accepts, in percent.",
+        explanation: "`coverage_min` of `dx.settings` in `MODULE.bazel` is the lowest line coverage the run accepts, in percent.",
         next: "add tests for the uncovered lines and run the command again.",
     }
     CoverageSourcesIncomplete = "coverage_sources_incomplete" {
         cause: Operational,
         summary: "A production source file is missing from the coverage data.",
-        explanation: "Every production source counts towards the minimum in the `[coverage]` table of `dx.toml`. A source that no test depends on has no coverage data, so dx cannot judge the total.",
+        explanation: "Every production source counts towards `coverage_min` of `dx.settings` in `MODULE.bazel`. A source that no test depends on has no coverage data, so dx cannot judge the total.",
         next: "add a test that depends on the files listed above and run the command again.",
     }
     DiffFailed = "diff_failed" {
@@ -375,7 +375,7 @@ error_codes! {
     InvalidConfig = "invalid_config" {
         cause: Operational,
         summary: "A configuration file has a mistake in it.",
-        explanation: "dx reads `dx.toml`, `MODULE.bazel` and the manifests and lock files they name. The message names the file and the value dx cannot use.",
+        explanation: "dx reads `MODULE.bazel` and the manifests and lock files it names. The message names the file and the value dx cannot use.",
         next: "fix the configuration named above and run the command again.",
     }
     InvalidPath = "invalid_path" {
@@ -417,26 +417,26 @@ error_codes! {
     LockFailed = "lock_failed" {
         cause: Operational,
         summary: "Bazel could not check or update `MODULE.bazel.lock`.",
-        explanation: "`dx lock` runs `bazel mod deps`. A failed download, a registry out of reach or a mistake in `MODULE.bazel` stops it.",
-        next: "fix the Bazel error above and run `dx lock` again.",
+        explanation: "`dx lock` and `dx lock --apply` run `bazel mod deps`. A failed download, a registry out of reach or a mistake in `MODULE.bazel` stops it.",
+        next: "fix the Bazel error above and run the command again.",
     }
     LockMissing = "lock_missing" {
         cause: Operational,
         summary: "The workspace has no `MODULE.bazel.lock`.",
         explanation: "`MODULE.bazel.lock` records which versions of your Bazel modules the build uses. Commit it, so every machine uses the same ones.",
-        next: "run `dx lock` and commit MODULE.bazel.lock.",
+        next: "run `bazel mod deps --lockfile_mode=update` and commit MODULE.bazel.lock.",
     }
     LockStale = "lock_stale" {
         cause: Operational,
         summary: "`MODULE.bazel.lock` does not match `MODULE.bazel`.",
-        explanation: "The lock file goes stale when `MODULE.bazel` changes. `dx lock --check` only checks. `dx lock` updates the file.",
-        next: "run `dx lock` and commit MODULE.bazel.lock.",
+        explanation: "The lock file goes stale when `MODULE.bazel` changes. `dx lock` only checks. `dx lock --apply` updates the file.",
+        next: "run `dx lock --apply` and commit MODULE.bazel.lock.",
     }
     LockfileDrift = "lockfile_drift" {
         cause: Bazel,
         summary: "The build stopped because `MODULE.bazel.lock` is out of date.",
         explanation: "The build may not change the lock file, and `MODULE.bazel` asks for something the lock file does not hold.",
-        next: "run `dx lock` and run the command again.",
+        next: "run `dx lock --apply` and run the command again.",
     }
     ManagedCommitFailed = "managed_commit_failed" {
         cause: Operational,

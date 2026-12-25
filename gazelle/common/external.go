@@ -129,7 +129,7 @@ func inheritedExternal(c *config.Config) *externalIndex {
 	if c == nil {
 		return nil
 	}
-	idx, _ := c.Exts[ExternalDirective].(*externalIndex)
+	idx := As[*externalIndex](c.Exts[ExternalDirective])
 	return idx
 }
 
@@ -148,9 +148,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 	set := func(eco string, list []externalSource) {
 		if !cloned {
 			next := make(map[string][]externalSource, len(sources)+1)
-			for k, v := range sources {
-				next[k] = v
-			}
+			maps.Copy(next, sources)
 			sources = next
 			cloned = true
 		}

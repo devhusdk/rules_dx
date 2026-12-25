@@ -1,9 +1,10 @@
 load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
+load("@dx_crates//dx_http:data.bzl", http_crate_deps = "all_crate_deps")
+load("@dx_crates//dx_shim:data.bzl", shim_crate_deps = "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "except_on")
-load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/testing:binary_check.bzl", "program_check_tests")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_static_library", "rust_test")
 load("//rust/private/quality:lint_test.bzl", "lint_binary")
@@ -17,6 +18,7 @@ load(":defs_tests.bzl", "rust_compile_data_tests", "rust_wrapper_registry_tests"
 load(":dep_srcs_tests.bzl", "crate_exports_macros_test", "dep_srcs_inputs_test", "diagnostics_dep_srcs_test", "rustc_check_dep_srcs_test")
 load(":identity_subject.bzl", "toolchain_identity_subject")
 load(":linkopts_tests.bzl", "linkopts_tests")
+load(":member_crates.bzl", "member_crate")
 load(":musl_toolchain_tests.bzl", "musl_toolchain_tests")
 load(":path_mapping_tests.bzl", "path_mapping_unmapped_test")
 load(":proc_macro_exec_tests.bzl", "proc_macro_exec_tests")
@@ -44,12 +46,14 @@ real_source_target(
         "dep_srcs_tests.bzl",
         "identity_subject.bzl",
         "linkopts_tests.bzl",
+        "member_crates.bzl",
         "musl_toolchain_tests.bzl",
         "path_mapping_tests.bzl",
         "proc_macro_exec_tests.bzl",
         "rust_clippy_tests.bzl",
         "rust_rustc_tests.bzl",
         "toolchain_tests.bzl",
+        "unstable_features_tests.bzl",
         "rustfmt_platform_tests.bzl",
         "cross_lint_fixtures.bzl",
         "raw_crt_link_tests.bzl",
@@ -80,7 +84,10 @@ ide_acquisition_test(
 raw_build_script_coverage_env_test(
     name = "crate_build_script_coverage_env_test",
     size = "small",
-    target_under_test = "@dx_crates//anyhow-1.0.104",
+    target_under_test = member_crate(
+        shim_crate_deps(normal = True),
+        "serde_json",
+    ),
 )
 
 raw_build_script_coverage_env_test(
@@ -130,6 +137,7 @@ rust_test(
     name = "unwind_test",
     size = "small",
     srcs = ["unwind_test.rs"],
+    crate_root = "unwind_test.rs",
 )
 
 rust_test(
@@ -256,28 +264,40 @@ crate_exports_macros_test(
     name = "crate_exports_macros_test",
     size = "small",
     exports_macros = True,
-    target_under_test = "@dx_crates//anyhow-1.0.104",
+    target_under_test = member_crate(
+        shim_crate_deps(normal = True),
+        "serde_json",
+    ),
 )
 
 crate_exports_macros_test(
     name = "crate_no_exported_macros_test",
     size = "small",
     exports_macros = False,
-    target_under_test = "@dx_crates//aho-corasick-1.1.5",
+    target_under_test = member_crate(
+        shim_crate_deps(normal = True),
+        "semver",
+    ),
 )
 
 crate_directories_test(
     name = "crate_directories_test",
     size = "small",
     input = "tests",
-    target_under_test = "@dx_crates//anyhow-1.0.104",
+    target_under_test = member_crate(
+        shim_crate_deps(normal = True),
+        "serde_json",
+    ),
 )
 
 crate_directories_test(
     name = "crate_license_texts_test",
     size = "small",
     input = "src/polyfill/once_cell/LICENSE-MIT",
-    target_under_test = "@dx_crates//ring-0.17.14",
+    target_under_test = member_crate(
+        http_crate_deps(normal = True),
+        "ring",
+    ),
 )
 
 dep_srcs_inputs_test(
@@ -363,25 +383,27 @@ rust_test(
 
 cross_lint_fixture(
     name = "lint_host_gated",
-    hosts = HOST_PLATFORMS,
     target = "//rust/tests/conformance:lint_host_gated",
 )
 
 cross_lint_fixture(
+    name = "lint_one_host",
+    target = "//rust/tests/conformance:lint_one_host",
+)
+
+cross_lint_fixture(
     name = "lint_not_windows",
-    hosts = [host for host in HOST_PLATFORMS if not host.startswith("windows_")],
     target = "//rust/tests/conformance:lint_not_windows",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
 cross_lint_fixture(
     name = "lint_runtime_inputs",
-    hosts = HOST_PLATFORMS,
     target = "//rust/tests/conformance:lint_runtime_inputs",
 )
 
 cross_lint_fixture(
     name = "lint_cc_rs",
-    hosts = HOST_PLATFORMS,
     target = "//cli/digest:dx_digest",
 )
 
@@ -397,14 +419,17 @@ rust_test(
         ":lint_host_gated_env",
         ":lint_not_windows",
         ":lint_not_windows_env",
+        ":lint_one_host",
+        ":lint_one_host_env",
         ":lint_runtime_inputs",
         ":lint_runtime_inputs_env",
     ],
     env = {
-        "DX_CC_RS_ENVS": "$(rlocationpaths :lint_cc_rs_env)",
-        "DX_HOST_GATED_ENVS": "$(rlocationpaths :lint_host_gated_env)",
-        "DX_NOT_WINDOWS_ENVS": "$(rlocationpaths :lint_not_windows_env)",
-        "DX_RUNTIME_INPUTS_ENVS": "$(rlocationpaths :lint_runtime_inputs_env)",
+        "DX_CC_RS_ENV": "$(rlocationpath :lint_cc_rs_env)",
+        "DX_HOST_GATED_ENV": "$(rlocationpath :lint_host_gated_env)",
+        "DX_NOT_WINDOWS_ENV": "$(rlocationpath :lint_not_windows_env)",
+        "DX_ONE_HOST_ENV": "$(rlocationpath :lint_one_host_env)",
+        "DX_RUNTIME_INPUTS_ENV": "$(rlocationpath :lint_runtime_inputs_env)",
     },
     target_compatible_with = ["@platforms//os:linux"],
     deps = [

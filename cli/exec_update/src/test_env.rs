@@ -22,6 +22,14 @@ impl QueryRunner for NoQuery {
     }
 }
 
+pub(crate) struct NoBazel;
+
+impl QueryRunner for NoBazel {
+    fn run_query(&self, _argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        Err(io::Error::other("no bazel"))
+    }
+}
+
 pub(crate) struct ExitZero;
 
 impl Runner for ExitZero {
@@ -80,7 +88,10 @@ pub(crate) const UV: Hub = Hub {
 pub(crate) const HUBS: &[Hub] = &[
     Hub {
         ecosystem: Ecosystem::Composer,
-        locks: &[("composer.lock.json", "{}"), ("composer.lock", "{}")],
+        locks: &[
+            ("composer.lock.json", "{}"),
+            ("composer.lock", "{\"packages\": []}"),
+        ],
         module: [
             r#"composer = use_extension("@rules_dx//php:extensions.bzl", "composer")"#,
             r#"composer.lock(name = "deps", lock = "//app:composer.lock.json")"#,
@@ -125,7 +136,7 @@ pub(crate) const HUBS: &[Hub] = &[
         ecosystem: Ecosystem::Julia,
         locks: &[
             ("Manifest.bazel.json", "{}"),
-            ("Manifest.toml", "manifest_format = \"2.1\"\n"),
+            ("Manifest.toml", "manifest_format = \"2.1\"\n[deps]\n"),
         ],
         module: [
             r#"pkg = use_extension("@rules_julia//julia/pkg:extensions.bzl", "pkg")"#,
@@ -283,6 +294,7 @@ impl TestEnv {
 pub(crate) struct Released {
     pub code: i32,
     pub json: &'static str,
+    pub listed: RefCell<Vec<String>>,
     pub seen: RefCell<Vec<Vec<String>>>,
 }
 
@@ -291,6 +303,7 @@ impl Released {
         Self {
             json,
             code,
+            listed: RefCell::new(Vec::new()),
             seen: RefCell::new(Vec::new()),
         }
     }
@@ -301,6 +314,10 @@ impl Runner for Released {
         self.seen.borrow_mut().push(argv.to_vec());
         if let Some(at) = argv.iter().position(|arg| arg == "--released") {
             fs::write(&argv[at + 1], self.json)?;
+            let list = fs::read_to_string(&argv[at + 2])?;
+            self.listed
+                .borrow_mut()
+                .extend(list.lines().map(str::to_owned));
         }
         Ok(ChildStatus::exited(self.code))
     }

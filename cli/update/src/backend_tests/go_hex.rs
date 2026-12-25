@@ -1,6 +1,6 @@
 use super::{dir_arg, no_head, ws};
 use crate::backend::{
-    BackendError, BackendPlan, CheckPlan, GO_HOST_ENV, GO_HOST_ENV_REASON, Run, StagedRun,
+    BackendError, BackendPlan, CheckPlan, GO_HOST_ENV, GO_HOST_ENV_REASON, Request, Run, StagedRun,
     StagedTool, UvClosure, check_configured, go_whole_graph, host_env_refusal, plan_configured,
     resolver_run_argv, strings,
 };
@@ -50,17 +50,41 @@ fn configured_go_stages_go_mod_download_with_forced_env() {
     };
     let closure = UvClosure::default();
     assert_eq!(
-        plan_configured(ws(), &set, &Selection::Full, false, false, &head, &closure),
+        plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: false,
+            frozen: false,
+            head: &head,
+            closure: &closure,
+        }),
         Ok(BackendPlan::Staged(expected.clone()))
     );
     for frozen in [false, true] {
         assert_eq!(
-            check_configured(ws(), &set, &Selection::Full, false, frozen, &head, &closure),
+            check_configured(&Request {
+                workspace: ws(),
+                set: &set,
+                selection: &Selection::Full,
+                offline: false,
+                frozen,
+                head: &head,
+                closure: &closure,
+            }),
             Ok(CheckPlan::Staged(expected.clone()))
         );
     }
     assert_eq!(
-        plan_configured(ws(), &set, &Selection::Full, false, true, &head, &closure),
+        plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: false,
+            frozen: true,
+            head: &head,
+            closure: &closure,
+        }),
         Err(BackendError::FrozenLocked {
             set: "gomods".to_owned()
         })
@@ -131,9 +155,15 @@ fn rebar_check_stages_lock_and_update_names_the_packages() {
     let head = no_head();
     let closure = UvClosure::default();
     let set = rebar_set();
-    let Ok(CheckPlan::Staged(check)) =
-        check_configured(ws(), &set, &Selection::Full, false, true, &head, &closure)
-    else {
+    let Ok(CheckPlan::Staged(check)) = check_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Full,
+        offline: false,
+        frozen: true,
+        head: &head,
+        closure: &closure,
+    }) else {
         panic!("staged check");
     };
     let scratch = Path::new("/scratch/1");
@@ -177,18 +207,30 @@ fn rebar_check_stages_lock_and_update_names_the_packages() {
     );
 
     let packages = Selection::Packages(vec!["cowboy".to_owned(), "ranch".to_owned()]);
-    let Ok(BackendPlan::Staged(update)) =
-        plan_configured(ws(), &set, &packages, false, false, &head, &closure)
-    else {
+    let Ok(BackendPlan::Staged(update)) = plan_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &packages,
+        offline: false,
+        frozen: false,
+        head: &head,
+        closure: &closure,
+    }) else {
         panic!("staged update");
     };
     assert_eq!(
         update.argv_head[update.argv_head.len() - 3..],
         strings(&["--", "upgrade", "cowboy,ranch"])
     );
-    let Ok(BackendPlan::Staged(all)) =
-        plan_configured(ws(), &set, &Selection::Full, false, false, &head, &closure)
-    else {
+    let Ok(BackendPlan::Staged(all)) = plan_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &head,
+        closure: &closure,
+    }) else {
         panic!("staged full update");
     };
     assert_eq!(
@@ -197,27 +239,43 @@ fn rebar_check_stages_lock_and_update_names_the_packages() {
     );
     assert_eq!(all.refresh, [hub_refresh(&head, "third_party/erlang", &[])]);
     assert_eq!(
-        plan_configured(ws(), &set, &Selection::Full, true, false, &head, &closure),
+        plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: true,
+            frozen: false,
+            head: &head,
+            closure: &closure,
+        }),
         Err(BackendError::OfflineRequired {
             set: "erl".to_owned()
         })
     );
     assert_eq!(
-        plan_configured(ws(), &set, &Selection::Full, false, true, &head, &closure),
+        plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: false,
+            frozen: true,
+            head: &head,
+            closure: &closure,
+        }),
         Err(BackendError::FrozenLocked {
             set: "erl".to_owned()
         })
     );
     assert!(matches!(
-        check_configured(
-            ws(),
-            &set,
-            &Selection::Packages(vec!["cowboy".to_owned()]),
-            false,
-            false,
-            &head,
-            &closure
-        ),
+        check_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Packages(vec!["cowboy".to_owned()]),
+            offline: false,
+            frozen: false,
+            head: &head,
+            closure: &closure,
+        }),
         Err(BackendError::Unsupported { .. })
     ));
 }
@@ -227,9 +285,15 @@ fn hex_check_stages_deps_get_and_update_names_the_packages() {
     let head = no_head();
     let closure = UvClosure::default();
     let set = hex_set();
-    let Ok(CheckPlan::Staged(check)) =
-        check_configured(ws(), &set, &Selection::Full, false, true, &head, &closure)
-    else {
+    let Ok(CheckPlan::Staged(check)) = check_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Full,
+        offline: false,
+        frozen: true,
+        head: &head,
+        closure: &closure,
+    }) else {
         panic!("staged check");
     };
     let scratch = Path::new("/scratch/1");
@@ -258,9 +322,15 @@ fn hex_check_stages_deps_get_and_update_names_the_packages() {
     assert_eq!(check.tool_name(), "mix");
 
     let packages = Selection::Packages(vec!["jason".to_owned(), "plug".to_owned()]);
-    let Ok(BackendPlan::Staged(update)) =
-        plan_configured(ws(), &set, &packages, false, false, &head, &closure)
-    else {
+    let Ok(BackendPlan::Staged(update)) = plan_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &packages,
+        offline: false,
+        frozen: false,
+        head: &head,
+        closure: &closure,
+    }) else {
         panic!("staged update");
     };
     let argv_2 = update.argv(scratch).expect("hub");
@@ -268,9 +338,15 @@ fn hex_check_stages_deps_get_and_update_names_the_packages() {
         argv_2[argv_2.len() - 4..],
         strings(&["--", "deps.update", "jason", "plug"])
     );
-    let Ok(BackendPlan::Staged(all)) =
-        plan_configured(ws(), &set, &Selection::Full, false, false, &head, &closure)
-    else {
+    let Ok(BackendPlan::Staged(all)) = plan_configured(&Request {
+        workspace: ws(),
+        set: &set,
+        selection: &Selection::Full,
+        offline: false,
+        frozen: false,
+        head: &head,
+        closure: &closure,
+    }) else {
         panic!("staged full update");
     };
     assert_eq!(
@@ -289,22 +365,54 @@ fn hex_refuses_offline_frozen_and_checks_with_packages() {
         set: "deps".to_owned(),
     };
     assert_eq!(
-        check_configured(ws(), &set, &Selection::Full, true, false, &head, &closure),
+        check_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: true,
+            frozen: false,
+            head: &head,
+            closure: &closure,
+        }),
         Err(offline.clone())
     );
     assert_eq!(
-        plan_configured(ws(), &set, &Selection::Full, true, false, &head, &closure),
+        plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: true,
+            frozen: false,
+            head: &head,
+            closure: &closure,
+        }),
         Err(offline)
     );
     assert_eq!(
-        plan_configured(ws(), &set, &Selection::Full, false, true, &head, &closure),
+        plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: false,
+            frozen: true,
+            head: &head,
+            closure: &closure,
+        }),
         Err(BackendError::FrozenLocked {
             set: "deps".to_owned()
         })
     );
     let packages = Selection::Packages(vec!["jason".to_owned()]);
     assert!(matches!(
-        check_configured(ws(), &set, &packages, false, false, &head, &closure),
+        check_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &packages,
+            offline: false,
+            frozen: false,
+            head: &head,
+            closure: &closure,
+        }),
         Err(BackendError::Unsupported { .. })
     ));
 }
@@ -316,14 +424,30 @@ fn configured_go_requires_network_and_refuses_packages() {
     let closure = UvClosure::default();
     for frozen in [false, true] {
         assert_eq!(
-            check_configured(ws(), &set, &Selection::Full, true, frozen, &head, &closure),
+            check_configured(&Request {
+                workspace: ws(),
+                set: &set,
+                selection: &Selection::Full,
+                offline: true,
+                frozen,
+                head: &head,
+                closure: &closure,
+            }),
             Err(BackendError::OfflineRequired {
                 set: "gomods".to_owned()
             })
         );
     }
     assert_eq!(
-        plan_configured(ws(), &set, &Selection::Full, true, false, &head, &closure),
+        plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &Selection::Full,
+            offline: true,
+            frozen: false,
+            head: &head,
+            closure: &closure,
+        }),
         Err(BackendError::OfflineRequired {
             set: "gomods".to_owned()
         })
@@ -334,11 +458,27 @@ fn configured_go_requires_network_and_refuses_packages() {
         reason: go_whole_graph().expect("hub"),
     };
     assert_eq!(
-        plan_configured(ws(), &set, &packages, false, false, &head, &closure),
+        plan_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &packages,
+            offline: false,
+            frozen: false,
+            head: &head,
+            closure: &closure,
+        }),
         Err(want.clone())
     );
     assert_eq!(
-        check_configured(ws(), &set, &packages, false, false, &head, &closure),
+        check_configured(&Request {
+            workspace: ws(),
+            set: &set,
+            selection: &packages,
+            offline: false,
+            frozen: false,
+            head: &head,
+            closure: &closure,
+        }),
         Err(want)
     );
 }

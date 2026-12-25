@@ -3,7 +3,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//fortran/private:defs.bzl", "FORTRAN_COMPATIBLE_WITH", "library_name")
-load("//fortran/private:kwargs.bzl", "STRICT_COPTS", "fortran_library_kwargs", "fortran_link_kwargs", "fortran_strict_copts", "fortran_with_defaults")
+load("//fortran/private:kwargs.bzl", "STRICT_COPTS", "WARNINGS_AS_ERRORS_COPTS", "fortran_library_kwargs", "fortran_link_kwargs", "fortran_strict_copts", "fortran_with_defaults")
 load("//fortran/private/toolchain:pins.bzl", "FORTRAN_CELLS")
 load("//fortran/private/toolchain:toolchain.bzl", "deployment_flags")
 load("//rust:defs.bzl", "rust_test")
@@ -60,15 +60,15 @@ dx_wrapper_contract_tests(
                 "copts": ["-std=f2008"],
                 "warnings_as_errors": True,
             })["copts"],
-            STRICT_COPTS + ["-std=f2008"],
+            STRICT_COPTS + WARNINGS_AS_ERRORS_COPTS + ["-std=f2008"],
         ),
         expect_equal(
-            "warnings_as_errors off keeps only the user's copts",
+            "warnings_as_errors off drops only the error flag",
             fortran_strict_copts({
                 "copts": ["-std=f2008"],
                 "warnings_as_errors": False,
             })["copts"],
-            ["-std=f2008"],
+            STRICT_COPTS + ["-std=f2008"],
         ),
         expect_equal(
             "warnings_as_errors does not reach the library",
@@ -171,7 +171,7 @@ rust_test(
     ],
     env = {
         "DX_FLANG": "$(rlocationpath :flang)",
-        "DX_STRICT_COPTS": " ".join(STRICT_COPTS),
+        "DX_STRICT_COPTS": " ".join(STRICT_COPTS + WARNINGS_AS_ERRORS_COPTS),
     },
     target_compatible_with = FORTRAN_COMPATIBLE_WITH,
     deps = [
@@ -183,8 +183,8 @@ rust_test(
 rebuilt_identical_test(
     name = "fortran_compile_rebuilt_identical_test",
     size = "small",
-    target = "//fortran/tests/conformance:greet",
     target_compatible_with = ["@platforms//os:linux"],
+    targets = ["//fortran/tests/conformance:greet"],
 )
 
 real_source_target(
@@ -204,7 +204,7 @@ test_suite(
     tests = [
         "//fortran/tests/fixtures/fpm_package:fpm_package_test",
         "//fortran/tests/fixtures/negative:declared_module_is_an_input_test",
-        "//fortran/tests/fixtures/negative:sibling_module_is_not_an_input_test",
+        "//fortran/tests/fixtures/negative:sibling_module_is_an_input_test",
         "//fortran/tests/fixtures/negative:undeclared_module_is_not_an_input_test",
         "//fortran/tests/fixtures/runtime:calls_c_test",
         "//fortran/tests/fixtures/runtime:dot_test",

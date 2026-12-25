@@ -163,6 +163,159 @@ fn opam_set_audits_the_opam_locked_files_only() {
 }
 
 #[test]
+fn a_platform_gem_is_named_with_the_lock_that_holds_it() {
+    let paths = ["app/gems.lock", "app/Gemfile.lock"].map(str::to_owned);
+    let set = ResolvedSet {
+        dir: String::new(),
+        ecosystem: Ecosystem::Ruby,
+        locks: paths.to_vec(),
+        manifests: Vec::new(),
+        name: "app_gems".to_owned(),
+        repository: None,
+        unread: None,
+    };
+    let gems = "GEM\n  specs:\n    a (1.0)\n    a (1.0-java)\n    b (2.0-x86_64-linux)\n";
+    let locks: Vec<(String, String)> = paths
+        .into_iter()
+        .zip(["", gems])
+        .map(|(path, text)| (path, text.to_owned()))
+        .collect();
+    let (packages, lock_paths) = parse_locked_for_configured(&set, &locks).expect("parses");
+    assert_eq!(packages.len(), 3);
+    for package in &packages {
+        for version in [&package.version, &package.displayed_version()] {
+            assert_eq!(lock_paths.of(&package.name, version), "app/Gemfile.lock");
+        }
+    }
+}
+
+#[test]
+fn a_malformed_gemfile_lock_is_named_with_its_line() {
+    let set = ResolvedSet {
+        dir: String::new(),
+        ecosystem: Ecosystem::Ruby,
+        locks: vec!["app/Gemfile.lock".to_owned()],
+        manifests: Vec::new(),
+        name: "app_gems".to_owned(),
+        repository: None,
+        unread: None,
+    };
+    let locks = vec![(
+        "app/Gemfile.lock".to_owned(),
+        "GEM\n  specs:\n   a (1.0)\n".to_owned(),
+    )];
+    let message = parse_locked_for_configured(&set, &locks)
+        .err()
+        .map(|error| error.to_string());
+    assert_eq!(
+        message.as_deref(),
+        Some(
+            "could not parse app/Gemfile.lock: invalid Gemfile.lock: cannot read the line \"a (1.0)\" on line 3"
+        )
+    );
+}
+
+#[test]
+fn a_malformed_paket_lock_is_named_with_its_line() {
+    let set = ResolvedSet {
+        dir: String::new(),
+        ecosystem: Ecosystem::Nuget,
+        locks: vec!["app/paket.lock".to_owned()],
+        manifests: Vec::new(),
+        name: "app_nuget".to_owned(),
+        repository: None,
+        unread: None,
+    };
+    let locks = vec![(
+        "app/paket.lock".to_owned(),
+        "NUGET\n  remote: x\n   A (1.0)\n".to_owned(),
+    )];
+    let message = parse_locked_for_configured(&set, &locks)
+        .err()
+        .map(|error| error.to_string());
+    assert_eq!(
+        message.as_deref(),
+        Some(
+            "could not parse app/paket.lock: invalid paket.lock: cannot read the line \"A (1.0)\" on line 3"
+        )
+    );
+}
+
+#[test]
+fn a_malformed_julia_manifest_is_named_with_its_line() {
+    let set = ResolvedSet {
+        dir: String::new(),
+        ecosystem: Ecosystem::Julia,
+        locks: vec!["app/Manifest.toml".to_owned()],
+        manifests: Vec::new(),
+        name: "app_julia".to_owned(),
+        repository: None,
+        unread: None,
+    };
+    let locks = vec![(
+        "app/Manifest.toml".to_owned(),
+        "manifest_format = \"2.0\"\n[[deps.A]]\nversion = \"1.0.0\"\n".to_owned(),
+    )];
+    let message = parse_locked_for_configured(&set, &locks)
+        .err()
+        .map(|error| error.to_string());
+    assert_eq!(
+        message.as_deref(),
+        Some("could not parse app/Manifest.toml: invalid lock: A has no uuid on line 2")
+    );
+}
+
+#[test]
+fn a_malformed_opam_locked_file_is_named_with_its_line() {
+    let set = ResolvedSet {
+        dir: String::new(),
+        ecosystem: Ecosystem::Opam,
+        locks: vec!["app/app.opam.locked".to_owned()],
+        manifests: Vec::new(),
+        name: "app_opam".to_owned(),
+        repository: None,
+        unread: None,
+    };
+    let locks = vec![(
+        "app/app.opam.locked".to_owned(),
+        "depends: [\n  \"a\" {= \"1\"}} \"b\" {= \"2\"}\n]\n".to_owned(),
+    )];
+    let message = parse_locked_for_configured(&set, &locks)
+        .err()
+        .map(|error| error.to_string());
+    assert_eq!(
+        message.as_deref(),
+        Some(
+            "could not parse app/app.opam.locked: invalid opam.locked: has an unexpected } on line 2"
+        )
+    );
+}
+
+#[test]
+fn a_malformed_package_resolved_is_named_with_its_line() {
+    let set = ResolvedSet {
+        dir: String::new(),
+        ecosystem: Ecosystem::SwiftPm,
+        locks: vec!["app/Package.resolved".to_owned()],
+        manifests: Vec::new(),
+        name: "app_swift".to_owned(),
+        repository: None,
+        unread: None,
+    };
+    let locks = vec![(
+        "app/Package.resolved".to_owned(),
+        "{\n  \"pins\": [\n    {\"identity\": \"a\"}\n  ],\n  \"version\": 3\n}\n".to_owned(),
+    )];
+    let message = parse_locked_for_configured(&set, &locks)
+        .err()
+        .map(|error| error.to_string());
+    assert_eq!(
+        message.as_deref(),
+        Some("could not parse app/Package.resolved: invalid lock: missing field `kind` on line 3")
+    );
+}
+
+#[test]
 fn stack_lock_hackage_entries_are_audited() {
     let text = "# This file was autogenerated by Stack.\n\
                 packages:\n\

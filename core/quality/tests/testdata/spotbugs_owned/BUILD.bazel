@@ -16,6 +16,7 @@ java_library(
     name = "dep",
     srcs = ["Dirty.java"],
     tags = ["manual"],
+    visibility = ["//java/tests:__pkg__"],
 )
 
 java_library(
@@ -103,7 +104,9 @@ config_setting(
 
 rust_test(
     name = "spotbugs_owned_test",
+    size = "small",
     srcs = ["spotbugs_owned_test.rs"],
+    crate_root = "spotbugs_owned_test.rs",
     data = [
         ":app_results",
         ":app_test_results",
@@ -119,7 +122,9 @@ rust_test(
 
 rust_test(
     name = "spotbugs_native_test",
+    size = "small",
     srcs = ["spotbugs_native_test.rs"],
+    crate_root = "spotbugs_native_test.rs",
     data = [
         ":app",
         ":dep",

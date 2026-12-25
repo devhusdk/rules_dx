@@ -1,4 +1,4 @@
-use crate::fs::{make_writable, remove_tree};
+use crate::fs::{create_unique_dir, make_writable, remove_tree};
 use dx_os_sys_core::fs::link_dir;
 use std::fs;
 use std::io::ErrorKind;
@@ -8,6 +8,26 @@ fn make_read_only(path: &Path) {
     let mut permissions = fs::metadata(path).expect("entry").permissions();
     permissions.set_readonly(true);
     fs::set_permissions(path, permissions).expect("read-only");
+}
+
+#[test]
+fn create_unique_dir_never_reuses_an_existing_directory() {
+    let scratch = dx_test_scratch::tempdir("dx-unique-dir-");
+    let create = || create_unique_dir(scratch.path(), "d", &fs::DirBuilder::new()).expect("dir");
+    let first = create();
+    let name = first
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("name");
+    let (process, serial) = name.rsplit_once('-').expect("serial");
+    let next = serial.parse::<u64>().expect("number") + 1;
+    let leftover = scratch.path().join(format!("{process}-{next}"));
+    fs::create_dir_all(&leftover).expect("leftover");
+    fs::write(leftover.join("stale"), "x").expect("stale file");
+    let fresh = create();
+    assert_ne!(fresh, leftover);
+    assert_eq!(fs::read_dir(&fresh).expect("fresh").count(), 0);
+    assert!(leftover.join("stale").is_file());
 }
 
 #[test]

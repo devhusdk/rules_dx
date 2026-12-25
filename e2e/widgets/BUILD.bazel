@@ -14,6 +14,7 @@ javascript_library(
 
 javascript_test(
     name = "widgets_test",
+    size = "small",
     srcs = ["widgets_test.js"],
     config = "jest.config.cjs",
     data = [":widgets"],

@@ -1,4 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_perl//perl:defs.bzl", upstream_perl_library = "perl_library")
 load("//perl:defs.bzl", "perl_binary", "perl_library", "perl_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 
@@ -23,6 +24,18 @@ perl_library(
 perl_library(
     name = "format_dirty",
     testonly = True,
+    srcs = ["lib/FormatDirty.pm"],
+    tags = ["manual"],
+)
+
+upstream_perl_library(
+    name = "upstream_lint_dirty",
+    srcs = ["lib/LintDirty.pm"],
+    tags = ["manual"],
+)
+
+upstream_perl_library(
+    name = "upstream_format_dirty",
     srcs = ["lib/FormatDirty.pm"],
     tags = ["manual"],
 )
@@ -57,6 +70,14 @@ perl_test(
     deps = [":conformance"],
 )
 
+perl_test(
+    name = "empty_subject_test",
+    size = "small",
+    testonly = True,
+    srcs = ["t/empty_test.t"],
+    tags = ["manual"],
+)
+
 perl_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.pl"],
@@ -69,10 +90,21 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     covered_source = "lib/Greet.pm",
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "not ok 1 - {case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": [
+            "DxDocsPerlExtract",
+            "DxDocsPod",
+        ],
+        "targets": [
+            ":lock_hello",
+            "//tools/docs/perl/fixture:geometry_docs",
+        ],
+    },
     lang = "perl",
     lock = {
         "binary": ":lock_hello",

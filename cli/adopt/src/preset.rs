@@ -70,6 +70,7 @@ pub struct PresetDrift {
     pub missing: Vec<String>,
     pub other: Vec<String>,
     pub stale: Vec<String>,
+    pub unread: Option<AdoptError>,
 }
 
 #[must_use]
@@ -227,7 +228,7 @@ pub fn preset_drift(root: &Path) -> PresetDrift {
     let state = match inspect_preset(root) {
         Ok(state) => state,
         Err(error) => {
-            drift.other.push(error.to_string());
+            drift.unread = Some(error);
             return drift;
         }
     };

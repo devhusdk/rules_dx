@@ -1,6 +1,9 @@
+load("@bazel_lib//lib:run_binary.bzl", "run_binary")
+load("@bazel_lib//lib:write_source_files.bzl", "write_source_files")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//gazelle:generation.bzl", "language_generation_test")
+load("//ocaml/private:defs.bzl", "OCAML_COMPATIBLE_WITH")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 package(default_visibility = ["//visibility:private"])
@@ -10,14 +13,22 @@ go_library(
     srcs = [
         "doc.go",
         "lang.go",
+        "parser.go",
+        "stdlib.go",
     ],
+    embedsrcs = ["stdlib_modules.txt"],
     importpath = "github.com/devhusdk/rules_dx/gazelle/ocaml",
     visibility = [
         "//gazelle/dispatch:__pkg__",
+        "//gazelle/ocaml/stdlib_modules:__pkg__",
         "@dx_gazelle//:__pkg__",
     ],
     deps = [
         "//gazelle/common",
+        "//gazelle/common/treesitter",
+        "@com_github_bazelbuild_buildtools//build",
+        "@com_github_odvcencio_gotreesitter//:gotreesitter",
+        "@com_github_odvcencio_gotreesitter//grammars/ocaml",
         "@gazelle//config",
         "@gazelle//language",
         "@gazelle//repo",
@@ -27,23 +38,39 @@ go_library(
     ],
 )
 
+run_binary(
+    name = "stdlib_modules_generated",
+    srcs = ["@dx_ocaml_toolchains//:stdlib_mlis"],
+    outs = ["generated/stdlib_modules.txt"],
+    args = [
+        "$(execpath generated/stdlib_modules.txt)",
+        "$(execpaths @dx_ocaml_toolchains//:stdlib_mlis)",
+    ],
+    target_compatible_with = OCAML_COMPATIBLE_WITH,
+    tool = "//gazelle/ocaml/stdlib_modules",
+)
+
+write_source_files(
+    name = "update_stdlib_modules",
+    files = {"stdlib_modules.txt": "generated/stdlib_modules.txt"},
+    visibility = ["//core/modules:__pkg__"],
+)
+
 language_generation_test(name = "generation_test")
 
 go_test(
     name = "ocaml_test",
     size = "small",
-    srcs = ["lang_test.go"],
-    embed = [":ocaml"],
-    deps = [
-        "@gazelle//config",
-        "@gazelle//language",
-        "@gazelle//v2/rule",
+    srcs = [
+        "lang_test.go",
+        "parser_test.go",
     ],
+    embed = [":ocaml"],
+    deps = ["//gazelle/common/fixture"],
 )
 
 real_source_target(
     name = "corpus_sources",
-    markdown_srcs = glob(["testdata/*/README.md"]),
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

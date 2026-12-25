@@ -28,13 +28,6 @@ pub(crate) fn object_lines(list: &str) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn preserved_report(output: &Path, coverage_dir: &Path) -> Option<PathBuf> {
-    if output.starts_with(coverage_dir) {
-        return None;
-    }
-    Some(coverage_dir.join("test_report.dat"))
-}
-
 pub(crate) fn resolve(root: &Path, path: &str) -> PathBuf {
     let candidate = Path::new(path);
     if candidate.is_absolute() {
@@ -106,19 +99,6 @@ mod tests {
         assert_eq!(
             object_lines("bazel-out/k8/bin/a\n\n  bazel-out/k8/bin/b \n"),
             vec!["bazel-out/k8/bin/a", "bazel-out/k8/bin/b"]
-        );
-    }
-
-    #[test]
-    fn keeps_a_report_written_outside_the_coverage_dir() {
-        let dir = Path::new("/exec/cov/test");
-        assert_eq!(
-            preserved_report(Path::new("/exec/testlogs/x/coverage.dat"), dir),
-            Some(PathBuf::from("/exec/cov/test/test_report.dat"))
-        );
-        assert_eq!(
-            preserved_report(Path::new("/exec/cov/test/coverage.dat"), dir),
-            None
         );
     }
 

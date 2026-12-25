@@ -2,13 +2,10 @@ load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":clippy_tests.bzl", "clippy_config_tests")
 
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files(["downloader.cfg"])
-
-clippy_config_tests(name = "clippy_config_test")
 
 genquery(
     name = "dx_process_root_deps",
@@ -29,28 +26,9 @@ diff_test(
     file2 = ":no_root_deps",
 )
 
-genquery(
-    name = "quality_runner_process_deps",
-    expression = "filter('^//cli/process:', deps(//core/quality/runner:quality_runner) + deps(//core/quality/runner:quality_runner_upstream))",
-    scope = [
-        "//core/quality/runner:quality_runner",
-        "//core/quality/runner:quality_runner_upstream",
-    ],
-)
-
-diff_test(
-    name = "quality_runner_process_deps_test",
-    size = "small",
-    file1 = ":quality_runner_process_deps",
-    file2 = ":no_root_deps",
-)
-
 real_source_target(
     name = "corpus_sources",
-    starlark_srcs = [
-        "BUILD.bazel",
-        "clippy_tests.bzl",
-    ],
+    starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )
 

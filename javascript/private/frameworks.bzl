@@ -2,14 +2,14 @@
 
 load("@aspect_rules_jest//jest:defs.bzl", _jest_test = "jest_test")
 load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
+load("@aspect_rules_js//js:libs.bzl", "js_lib_helpers")
 load("@aspect_rules_js//js:providers.bzl", _JsInfo = "JsInfo")
 load("//cli/web_server:server.bzl", "JavascriptWebAppInfo")
 load("//core:entry.bzl", "dx_entry_quality_srcs")
-load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_wrap_args")
+load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_wrap", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load(":defs.bzl", "javascript_forward_test", "javascript_test_rejection")
-load(":windows_tool.bzl", "js_build_tool")
+load(":defs.bzl", "javascript_forward_test")
 
 visibility(["//..."])
 
@@ -62,11 +62,11 @@ def dx_framework_library(name, srcs, upstream_rule, forward_rule, visibility = N
     """Instantiates one JS-framework library."""
     dx_wrap(name, upstream_rule, forward_rule, srcs, visibility = visibility, **kwargs)
 
-def dx_framework_test(name, srcs, config, packages, node_modules, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
+def dx_framework_test(name, kind, srcs, config, packages, node_modules, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Runs jest over framework components. `config` is the framework's dx_framework_jest_config_rule, whose transform compiles them; `packages` are the node_modules packages (the compiler) the transform needs."""
     if "config" in kwargs:
         fail(name + ": config is set by the framework test rule")
-    rejection = javascript_test_rejection("jest", node_modules, None, kwargs)
+    rejection = node_fixed_runner_rejection(kind, name, "jest", node_modules, kwargs)
     if rejection != None:
         fail(rejection)
     config_name = name + "_dx_jest_config"
@@ -139,25 +139,60 @@ def _dx_framework_tool(name, tags, testonly):
         testonly = testonly,
         visibility = ["//visibility:private"],
     )
-    js_build_tool(
-        name = tool + "_build",
-        tool = ":" + tool,
-        tags = upstream,
+    return ":" + tool
+
+def _bin_path(file):
+    """Returns the path in the bin directory of an input, or for a file of an npm package the entry of `node_modules` that holds it."""
+    path = file.path[len(file.root.path) + 1:] if file.root.path else file.path
+    segments = path.split("/")
+    if "node_modules" not in segments:
+        return path
+    package = segments.index("node_modules") + 1
+    return "/".join(segments[:package + (2 if segments[package].startswith("@") else 1)])
+
+def _dx_framework_inputs_impl(ctx):
+    """Writes the path in the bin directory of every input of one build."""
+    out = ctx.actions.declare_file(ctx.label.name + ".txt")
+    args = ctx.actions.args()
+    args.set_param_file_format("multiline")
+    args.add_all(
+        depset(transitive = [src[DefaultInfo].files for src in ctx.attr.srcs] + [js_lib_helpers.gather_files_from_js_infos(
+            targets = ctx.attr.srcs,
+            include_sources = True,
+            include_types = False,
+            include_transitive_sources = True,
+            include_transitive_types = False,
+            include_npm_sources = True,
+        )]),
+        expand_directories = False,
+        map_each = _bin_path,
+        uniquify = True,
+    )
+    ctx.actions.write(out, args)
+    return [DefaultInfo(files = depset([out]))]
+
+_dx_framework_inputs = rule(
+    implementation = _dx_framework_inputs_impl,
+    doc = "Lists the inputs of one framework build. An action without a sandbox also sees the outputs of other targets there.",
+    attrs = {"srcs": attr.label_list(allow_files = True, doc = "The srcs of the build.", mandatory = True)},
+)
+
+def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None):
+    inputs = list(srcs) + [config] + ([package_json] if package_json else []) + (public or []) + (deps or []) + [node_modules + "/" + package for package in packages]
+    _dx_framework_inputs(
+        name = name + "_dx_inputs",
+        srcs = inputs,
+        tags = dx_upstream_tags(tags),
         testonly = testonly,
         visibility = ["//visibility:private"],
     )
-    return ":" + tool + "_build"
-
-def _dx_framework_run(name, builder, out, srcs, config, node_modules, packages, mnemonic, package_json, public, deps, visibility, tags, testonly, target_compatible_with, tool, ssr_entry = None):
-    env = {"VITE_TOOL_PACKAGE": native.package_name()}
     js_run_binary(
         resource_set = "mem_2g",
         name = name,
-        srcs = list(srcs) + [config] + ([package_json] if package_json else []) + (public or []) + (deps or []) +
-               [node_modules + "/" + package for package in packages],
+        srcs = inputs + [":" + name + "_dx_inputs"],
         args = [builder, out, config] + ([ssr_entry] if ssr_entry else []),
         chdir = native.package_name(),
-        env = env,
+        env = {"VITE_TOOL_INPUTS": name + "_dx_inputs.txt"},
         mnemonic = mnemonic + "SsrBuild" if ssr_entry else mnemonic + "Build",
         out_dirs = [out],
         tool = tool,

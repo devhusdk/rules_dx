@@ -8,11 +8,11 @@ use crate::process::{CommandExt as _, run_until};
 use crate::shell_script;
 use crate::{
     Drain, Finished, RootPath, Seeded, alive_lock_held, assert_alive_lock_released,
-    assert_exit_code, assert_success, assert_valid_json, copy_tree, expect_absent, expect_contains,
-    fake_generate_bazel_path, for_each_parallel, forking, holding, parse_rootpaths, process_probe,
-    read, read_json, resolve_runfiles, rlocation, rlocation_key, rules_dx_source, rules_dx_version,
-    run, runfiles_manifest, snapshot_diff, starlark_const, wait_armed, workflow_paths, write,
-    write_at, write_json,
+    assert_exit_code, assert_success, assert_valid_json, contains_bytes, copy_tree, expect_absent,
+    expect_contains, fake_generate_bazel_path, for_each_parallel, forking, holding,
+    parse_rootpaths, process_probe, read, read_json, resolve_runfiles, rlocation, rlocation_key,
+    rules_dx_source, rules_dx_version, run, runfiles_manifest, snapshot_diff, starlark_const,
+    wait_armed, workflow_paths, write, write_at, write_json,
 };
 #[cfg(unix)]
 use core::fmt::Write as _;
@@ -361,6 +361,23 @@ fn copy_tree_copies_nested_files_and_makes_read_only_ones_writable() {
             .readonly()
     );
     dx_tool_sys::fs::make_writable(&from);
+}
+
+#[test]
+fn contains_bytes_finds_a_needle_anywhere() {
+    for (haystack, needle, want) in [
+        ("abc", "bc", true),
+        ("abc", "ac", false),
+        ("abc", "", true),
+        ("", "", true),
+        ("ab", "abc", false),
+    ] {
+        assert_eq!(
+            contains_bytes(haystack.as_bytes(), needle.as_bytes()),
+            want,
+            "{needle:?} in {haystack:?}"
+        );
+    }
 }
 
 #[test]

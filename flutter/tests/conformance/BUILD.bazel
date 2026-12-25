@@ -1,6 +1,8 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dart:defs.bzl", "dart_package_metadata")
 load("//flutter:defs.bzl", "flutter_library", "flutter_test")
+load("//flutter/private:defs.bzl", "FLUTTER_COMPATIBLE_WITH")
+load("//tools/testing:flutter_rebuilt_identical.bzl", "flutter_rebuilt_identical_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
 load(":quality.bzl", "flutter_format_subject", "flutter_lint_subject")
 
@@ -69,15 +71,37 @@ flutter_test(
     ],
 )
 
+flutter_test(
+    name = "empty_subject_test",
+    size = "small",
+    main = "test/empty_test.dart",
+    package = ":conformance-metadata",
+    tags = ["manual"],
+    deps = [
+        "@dx_flutter_deps//:flutter_test",
+    ],
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":conformance",
     covered_source = "greet.dart",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "the suite registered no tests",
+    },
     expected = "",
     failing_case = "failing_case",
     failing_pattern = "FAIL  {case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": [
+            "FlutterDart2JS",
+            "FlutterDart2Wasm",
+        ],
+        "targets": ["//flutter/tests/fixtures/draw_app:web"],
+    },
     lang = "flutter",
     not_applicable = {
         "build_test": "flutter has no binary rule that prints to stdout",
@@ -97,6 +121,29 @@ dx_conformance_suite(
         "lint_source": "lib/lint_dirty.dart",
         "lint_subject": flutter_lint_subject,
     },
+)
+
+flutter_rebuilt_identical_test(
+    name = "outputs_identical_test",
+    size = "small",
+    compiles = ["FlutterDart2JS"],
+    given_toolchains = select({
+        "//tools/testing/conformance:macos_arm64": ["cc"],
+        "//conditions:default": [],
+    }),
+    target_compatible_with = FLUTTER_COMPATIBLE_WITH,
+    targets = [
+        ":conformance",
+        ":pass_subject_test",
+        "//flutter/tests/fixtures/draw_app:draw",
+        "//flutter/tests/fixtures/draw_app:web_canvaskit",
+        "//flutter/tests/fixtures/flutter_app/app:l10n",
+    ] + select({
+        "//tools/testing/conformance:linux_x86_64": ["//flutter/tests/fixtures/draw_app:apk_bundle"],
+        "//tools/testing/conformance:macos_arm64": ["//flutter/tests/fixtures/flutter_app:ios_draw"],
+        "//conditions:default": [],
+    }),
+    tools = ["@flutter_outline_tool//:outline_tool"],
 )
 
 real_source_target(

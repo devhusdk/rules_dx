@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from collections.abc import Callable, Mapping
+from unittest import mock
 
 import check_jsonschema_main
 
@@ -121,12 +122,32 @@ class CheckJsonschemaMainTest(unittest.TestCase):
         def original(*_args: object) -> Callable[[str], object]:
             return fallback_uris.append
 
-        factory = check_jsonschema_main._retrieve_factory({}, original)
-        retrieve = factory(None, None, "https://example.test/root.json", True)
-        with self.assertRaises(unretrievable) as caught:
-            retrieve("other.json")
-        assert caught.exception.ref == "https://example.test/other.json"
-        unanchored = factory(None, None, None, True)
+        resolver = importlib.import_module("check_jsonschema.schema_loader.resolver")
+        adapter = importlib.import_module("requests.adapters").HTTPAdapter
+        parsers = importlib.import_module("check_jsonschema.parsers").ParserSet()
+        refused: list[str] = []
+        with (
+            mock.patch.object(resolver, "create_retrieve_callable", original),
+            mock.patch.object(adapter, "send", adapter.send),
+        ):
+            check_jsonschema_main.install_offline_retrieval({})
+            anchored = resolver.create_retrieve_callable(
+                parser_set=parsers,
+                retrieval_uri=None,
+                id_attribute="https://example.test/root.json",
+                disable_cache=True,
+            )
+            unanchored = resolver.create_retrieve_callable(
+                parser_set=parsers,
+                retrieval_uri=None,
+                id_attribute=None,
+                disable_cache=True,
+            )
+        try:
+            anchored("other.json")
+        except unretrievable as error:
+            refused.append(error.ref)
+        assert refused == ["https://example.test/other.json"]
         unanchored("local.json")
         assert fallback_uris == ["local.json"]
 

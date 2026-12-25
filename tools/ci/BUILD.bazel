@@ -3,7 +3,7 @@ load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//python:defs.bzl", "python_binary")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing/hermetic:defs.bzl", "nested_bazel_test")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
@@ -96,6 +96,7 @@ E2E_PREBUILT_ENV = E2E_ANALYSIS_ENV | E2E_CONSUMER_ENV | {
 }
 
 E2E_CONSUMER_DEPS = [
+    "//cli/module_bazel:dx_module_bazel",
     "//cli/path:dx_path",
     "//cli/test_scratch:dx_test_scratch",
     "//tools/testing:dx_testing",
@@ -104,16 +105,20 @@ E2E_CONSUMER_DEPS = [
     "@dx_crates//serde_json",
 ]
 
+rust_library(
+    name = "e2e_consumer_test_crate",
+    testonly = True,
+    srcs = ["e2e_consumer_test.rs"],
+)
+
 nested_bazel_test(
     name = "e2e_consumer_test",
     size = "enormous",
-    srcs = ["e2e_consumer_test.rs"],
     args = [
         "--exact",
         "tests::dx_check_passes_on_the_generated_consumer",
     ],
-    crate_name = "e2e_consumer_test",
-    crate_root = "e2e_consumer_test.rs",
+    crate = ":e2e_consumer_test_crate",
     data = E2E_CONSUMER_DATA,
     env = E2E_CONSUMER_ENV,
     deps = E2E_CONSUMER_DEPS,
@@ -122,14 +127,12 @@ nested_bazel_test(
 nested_bazel_test(
     name = "e2e_prebuilt_test",
     timeout = "long",
-    srcs = ["e2e_consumer_test.rs"],
     args = [
         "--exact",
         "tests::the_root_only_tags_of_a_dependency_are_ignored",
         "tests::dx_check_passes_with_the_prebuilt_dx",
     ],
-    crate_name = "e2e_consumer_test",
-    crate_root = "e2e_consumer_test.rs",
+    crate = ":e2e_consumer_test_crate",
     data = E2E_PREBUILT_DATA,
     env = E2E_PREBUILT_ENV,
     deps = E2E_CONSUMER_DEPS,
@@ -137,14 +140,12 @@ nested_bazel_test(
 
 nested_bazel_test(
     name = "e2e_upgrade_test",
-    srcs = ["e2e_consumer_test.rs"],
     args = [
         "--exact",
         "tests::the_source_dx_analyses_in_a_consumer",
         "tests::upgrading_rules_dx_by_an_unrelated_edit_reruns_no_action",
     ],
-    crate_name = "e2e_consumer_test",
-    crate_root = "e2e_consumer_test.rs",
+    crate = ":e2e_consumer_test_crate",
     data = E2E_ANALYSIS_DATA,
     env = E2E_ANALYSIS_ENV,
     deps = E2E_CONSUMER_DEPS,
@@ -275,9 +276,7 @@ rust_test(
 rust_test(
     name = "cargo_deny_advisories_test",
     size = "medium",
-    srcs = ["cargo_deny_test.rs"],
-    crate_name = "cargo_deny_test",
-    crate_root = "cargo_deny_test.rs",
+    crate = ":cargo_deny_test",
     data = [
         "deny.toml",
         "//:Cargo.lock",
@@ -298,15 +297,6 @@ rust_test(
     tags = [
         "external",
         "requires-network",
-    ],
-    deps = [
-        "//cli/archive:dx_archive",
-        "//cli/http:dx_http",
-        "//cli/test_git:dx_test_git",
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-        "@dx_crates//serde_json",
-        "@dx_crates//toml",
     ],
 )
 
@@ -492,29 +482,16 @@ rust_test(
     crate_name = "config_consistency_test",
     crate_root = "config_consistency_test.rs",
     data = [
-        "//:.bazelignore",
         "//:.bazelrc",
-        "//:.buildifier.json",
         "//:.gitignore",
-        "//:.vale.ini",
         "//:MODULE.bazel.lock",
-        "//:biome.json",
-        "//:clippy.toml",
+        "//:REPO.bazel",
         "//.github:actions",
         "//.github:workflows",
-        "//:ruff.toml",
-        "//:tool_configs",
-        "//cli:clippy.toml",
         "//cli/cli:BUILD.bazel",
-        "//core/quality:corpus_styles/Dx/Markers.yml",
-        "//core/quality:corpus_vale.ini",
-        "//core/quality/configs/biome:config.json",
         "//core/quality/configs/qmllint:config.qmllint.ini",
-        "//core/quality/configs/ruff:config.toml",
         "//core/quality/configs/vale:config.ini",
-        "//core/quality/testdata:biome_cfg/biome.json",
-        "//core/quality/testdata:buildifier_cfg/.buildifier.json",
-        "//core/quality/testdata:ruff.toml",
+        "//core/quality/configs/vale:styles/Dx/Markers.yml",
         "//core/quality/testdata:styles/Dx/Markers.yml",
         "//core/quality/testdata:vale_test.ini",
     ],
@@ -526,7 +503,6 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
-        "//cli/generate:dx_tool_configs",
         "//cli/path:dx_path",
         "//cli/rc:dx_rc",
         "//tools/bazelrc:dx_preset",

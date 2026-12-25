@@ -72,6 +72,7 @@ struct Ctx<'input> {
     bazel_code: i32,
     bep: &'input Path,
     invocation: &'input Invocation,
+    joined: bool,
     query_runner: &'input dyn QueryRunner,
     streamed: &'input Streamed,
     targets: &'input [String],
@@ -131,6 +132,7 @@ struct CoverageInputs<'input> {
 pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
     let TestReportsRequest {
         invocation,
+        joined,
         workspace,
         out,
         err,
@@ -153,6 +155,7 @@ pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
         bazel_code,
         bep,
         invocation,
+        joined,
         query_runner,
         streamed,
         targets,
@@ -160,15 +163,7 @@ pub fn execute_test_reports(request: TestReportsRequest<'_>) -> i32 {
         whole_repo,
         workspace,
     };
-    let (failure_count, failure_reports_ok) = match failure_phase(
-        invocation,
-        workspace,
-        bep,
-        bazel_code,
-        failure_reports,
-        out,
-        err,
-    ) {
+    let (failure_count, failure_reports_ok) = match failure_phase(&ctx, failure_reports, out, err) {
         Ok(phase) => phase,
         Err(code) => return code,
     };
@@ -215,6 +210,7 @@ fn gather(
         bazel_code,
         query_runner,
         whole_repo,
+        joined,
         ..
     } = *ctx;
     let read = read_events(invocation, workspace, verb, bep, bazel_code, query_runner);
@@ -227,7 +223,7 @@ fn gather(
         Sources::default()
     };
     common::remove_scratch(bep);
-    let (events, stream_problem) = match read {
+    let (mut events, stream_problem) = match read {
         Ok(read) => read,
         Err(error) => {
             return Err(report_dx_error(
@@ -239,12 +235,16 @@ fn gather(
             ));
         }
     };
+    if joined {
+        events.filtered.clear();
+    }
     if verb == WorkflowVerb::Test
         && bazel_code == BAZEL_NO_TESTS
         && whole_repo
         && failure_count == 0
         && events.results.is_empty()
         && events.skipped.is_empty()
+        && events.gaps.is_empty()
     {
         *results_complete = true;
         return Err(no_tests_in_workspace(invocation.output, out, err, actions));
@@ -266,7 +266,7 @@ fn gather(
     } = if verb == WorkflowVerb::Test {
         collect_test_xml(&events, &summaries, &reader, evidence, err)
     } else {
-        collect_lcov(&events, &summaries, &reader, evidence, sources)
+        collect_lcov(&events, &summaries, &reader, evidence, sources, err)
     };
     let complete = (bazel_code == 0i32 || bazel_code == BAZEL_TESTS_FAILED) && gap.is_none();
     let detail = gap.unwrap_or_default();
@@ -452,15 +452,21 @@ fn finish(
 }
 
 fn failure_phase(
-    invocation: &Invocation,
-    workspace: &Path,
-    bep: &Path,
-    bazel_code: i32,
+    ctx: &Ctx<'_>,
     failure_reports: &[PlannedReport],
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(usize, bool), i32> {
-    let failure_count = if bazel_code != 0i32 {
+    let Ctx {
+        invocation,
+        workspace,
+        bep,
+        bazel_code,
+        joined,
+        ..
+    } = *ctx;
+    let elsewhere = joined && matches!(bazel_code, BAZEL_TESTS_FAILED | BAZEL_NO_TESTS);
+    let failure_count = if bazel_code != 0i32 && !elsewhere {
         match report_build_failures(bep, invocation.output, out, err) {
             Ok(reported) => reported.count,
             Err(exit) => return Err(kept_child(err, bazel_code, exit)),

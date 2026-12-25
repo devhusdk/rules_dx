@@ -1,3 +1,5 @@
+//go:build !windows
+
 package ownership
 
 import (
@@ -18,7 +20,11 @@ func captureStderr(t *testing.T, run func()) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	original := os.Stderr
 	os.Stderr = file
 	defer func() { os.Stderr = original }()

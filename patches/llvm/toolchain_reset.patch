@@ -1,5 +1,5 @@
 Upstream: none (rules_dx only: upstream the reset table holds only command-line options, which the toolchain keeps, so all of the saving comes from rules_dx settings loaded from the rules_dx root module, and hermetic-llvm declined an API for outside settings in hermeticbuild/hermetic-llvm#895; drop when Bazel lets a toolchain edge declare a transition)
-Why: Each stage0 `cc_toolchain` sits behind a `cc_toolchain_reset` forwarder whose transition resets the build settings of `//config:runtime_reset.bzl` and the rules_go race settings to their defaults, so targets that differ only in a setting the toolchain never reads, such as a `tool_*` quality flag, share one analysed toolchain. The forwarder reaches the `cc_toolchain` of its execution platform through the private `@llvm//toolchain/reset:toolchain_type`, so the toolchain keeps the execution platform of the target that resolved it. Command-line options are not reset, since the toolchain reads the coverage and `cpp` options. Stays rules_dx only: upstream the reset table holds only command-line options, so every saving comes from the rules_dx settings it loads from the root module, and hermetic-llvm declined an API for outside settings in hermeticbuild/hermetic-llvm#895. Drop it when Bazel lets a toolchain edge declare a transition
+Why: Each stage0 `cc_toolchain` sits behind a `cc_toolchain_reset` forwarder whose transition resets the build settings of `//config:runtime_reset.bzl` and the rules_go race settings to their defaults, so targets that differ only in a setting the toolchain never reads, such as a `tool_*` quality flag, share one analysed toolchain. The toolchain takes the action environment of the exec configuration, so targets that differ only in `--action_env` share it too. The forwarder reaches the `cc_toolchain` of its execution platform through the private `@llvm//toolchain/reset:toolchain_type`, so the toolchain keeps the execution platform of the target that resolved it. Other command-line options are not reset, since the toolchain reads the coverage and `cpp` options. Stays rules_dx only: upstream the reset table holds only command-line options, so every saving comes from the rules_dx settings it loads from the root module, and hermetic-llvm declined an API for outside settings in hermeticbuild/hermetic-llvm#895. Drop it when Bazel lets a toolchain edge declare a transition
 
 diff --git a/MODULE.bazel b/MODULE.bazel
 index 7ad1183..d7c39ff 100644
@@ -43,7 +43,7 @@ new file mode 100644
 index 0000000..309ecb8
 --- /dev/null
 +++ b/tests/toolchain_reset/toolchain_reset_test.bzl
-@@ -0,0 +1,171 @@
+@@ -0,0 +1,173 @@
 +"""Tests that settings the cc toolchain does not read leave it in one configuration."""
 +
 +load("@@//config:runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "transition_settings")
@@ -83,9 +83,11 @@ index 0000000..309ecb8
 +        if not setting.startswith("//command_line_option:")
 +    }
 +
-+_PLAIN = _build_settings(RUNTIME_RESET_SETTINGS)
++_ACTION_ENV = "//command_line_option:action_env"
 +
-+_CARRIED = _build_settings(RUNTIME_RESET_CARRIED)
++_PLAIN = _build_settings(RUNTIME_RESET_SETTINGS) | {_ACTION_ENV: []}
++
++_CARRIED = _build_settings(RUNTIME_RESET_CARRIED) | {_ACTION_ENV: ["CARRIED=1"]}
 +
 +def _plain_impl(_settings, _attr):
 +    return _PLAIN
@@ -220,7 +222,7 @@ new file mode 100644
 index 0000000..657fe24
 --- /dev/null
 +++ b/toolchain/cc_toolchain_reset.bzl
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,50 @@
 +"""Analyzes the cc toolchain without the build settings it never reads."""
 +
 +load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
@@ -229,15 +231,19 @@ index 0000000..657fe24
 +
 +_RESET_SETTINGS = toolchain_reset_transition_settings()
 +
++_ACTION_ENV = "//command_line_option:action_env"
++
++_HOST_ACTION_ENV = "//command_line_option:host_action_env"
++
 +_TOOLCHAIN_TYPE = Label("//toolchain/reset:toolchain_type")
 +
-+def _reset_impl(_settings, _attr):
-+    return _RESET_SETTINGS
++def _reset_impl(settings, _attr):
++    return _RESET_SETTINGS | {_ACTION_ENV: settings[_HOST_ACTION_ENV]}
 +
 +_reset = transition(
 +    implementation = _reset_impl,
-+    inputs = [],
-+    outputs = _RESET_SETTINGS.keys(),
++    inputs = [_HOST_ACTION_ENV],
++    outputs = [_ACTION_ENV] + _RESET_SETTINGS.keys(),
 +)
 +
 +def _cc_toolchain_reset_impl(ctx):

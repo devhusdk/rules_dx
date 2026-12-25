@@ -16,5 +16,9 @@ lock_tool(
         "//tools/testing:dx_testing",
     ],
     test_files = {"DX_DART": "//dart/private/tools:dart"},
-    deps = ["//cli/digest:dx_digest"],
+    deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+    ],
 )

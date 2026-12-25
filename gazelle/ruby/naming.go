@@ -2,6 +2,7 @@ package ruby
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -13,10 +14,16 @@ var TestSourceSuffixes = []string{"_spec", "_test"}
 
 const LibraryKind = "ruby_library"
 
+const BinaryKind = "ruby_binary"
+
 const TestKind = "ruby_test"
 
 func IsTestSource(name string) bool {
 	return common.IsTestSource(name, SupportedExts, TestSourceSuffixes)
+}
+
+func isSpec(name string) bool {
+	return common.IsTestSource(name, SupportedExts, []string{"_spec"})
 }
 
 func DirTargetName(dir string) (string, error) { return common.DirTargetName(dir) }
@@ -31,8 +38,8 @@ func LoadPath(pkg, src string) string {
 	}
 	full := path.Join(pkg, dir)
 	segs := strings.Split(full, "/")
-	for i := len(segs) - 1; i >= 0; i-- {
-		if segs[i] == "lib" {
+	for i, seg := range slices.Backward(segs) {
+		if seg == "lib" {
 			return path.Join(strings.Join(segs[i+1:], "/"), stem)
 		}
 	}

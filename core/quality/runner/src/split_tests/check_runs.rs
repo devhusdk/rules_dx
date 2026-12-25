@@ -85,7 +85,14 @@ const BUILDIFIER: ToolCase = ToolCase {
 };
 
 const TYPOS: ToolCase = ToolCase {
-    args: &["--isolated", "--format", "json", "--", "${files}"],
+    args: &[
+        "--isolated",
+        "--force-exclude",
+        "--format",
+        "json",
+        "--",
+        "${files}",
+    ],
     dirty: exit(
         2,
         concat!(
@@ -97,6 +104,7 @@ const TYPOS: ToolCase = ToolCase {
     fix: Some(ToolFix {
         args: &[
             "--isolated",
+            "--force-exclude",
             "--write-changes",
             "--no-check-filenames",
             "--format",
@@ -249,7 +257,7 @@ const CHECKMAKE: ToolCase = ToolCase {
 };
 
 const CHECKMAKE_READ_CONFIG: &str =
-    "2026/10/28 00:00:00 Using configuration file: \"${scratch}/cfg/checkmake.ini\"\n";
+    "2026/10/28 00:00:00 Using configuration file: \"${scratch_json}/cfg/checkmake.ini\"\n";
 
 const CMAKELINT: ToolCase = ToolCase {
     args: &["--config=${scratch}/cmake/.cmakelintrc", "--", "${files}"],

@@ -8,21 +8,36 @@ SNAP_SUFFIX = ".snap"
 
 _SKIPPED_NAMES = [".cache", ".direnv", ".git", ".opencode", ".ruff_cache", ".tmp", "__pycache__", "node_modules", "target"]
 
-def ignored_paths(bazelignore):
-    """Returns the root-relative paths a .bazelignore text lists, without trailing slashes."""
-    paths = {}
-    for line in bazelignore.splitlines():
-        line = line.strip()
-        if line and not line.startswith("#"):
-            paths[line.rstrip("/")] = True
-    return paths
+def ignored_patterns(repo_bazel):
+    """Returns the patterns of the one ignore_directories call of a REPO.bazel text, split at each slash."""
+    before, call, rest = repo_bazel.partition("ignore_directories([")
+    listed, end, after = rest.partition("])")
+    if not call or not end or "ignore_directories" in before + after:
+        fail("REPO.bazel needs one ignore_directories call with one list")
+    patterns = [pattern.split("/") for pattern in json.decode("[" + listed.strip().removesuffix(",") + "]")]
+    for pattern in patterns:
+        if "**" in pattern[1:] or [name for name in pattern if name.count("*") > 1 and name != "**" or "?" in name]:
+            fail("REPO.bazel pattern {} needs more than a leading ** and one * in a name".format("/".join(pattern)))
+    return patterns
+
+def _matches(pattern, names):
+    if pattern[0] == "**":
+        pattern = pattern[1:]
+        names = names[-len(pattern):]
+    if len(pattern) != len(names):
+        return False
+    for wanted, name in zip(pattern, names):
+        start, star, end = wanted.partition("*")
+        if name != wanted and not (star and len(name) >= len(start + end) and name.startswith(start) and name.endswith(end)):
+            return False
+    return True
 
 def skipped(path, entry, ignored):
     """True when the walk leaves out the entry at the root-relative path."""
 
-    if path in ignored or entry.name in _SKIPPED_NAMES or (path == entry.name and entry.name.startswith("bazel-")):
+    if entry.name in _SKIPPED_NAMES or (path == entry.name and entry.name.startswith("bazel-")):
         return True
-    return entry.is_dir and entry.is_link
+    return entry.is_dir and (entry.is_link or any([_matches(pattern, path.split("/")) for pattern in ignored]))
 
 def walk(ignored, readdir, roots = [""]):
     """Returns the directories listed and the files found under the roots, as sorted root-relative paths."""
@@ -54,7 +69,7 @@ def _data(path, name):
         return True
     if name == "lang.json":
         return path.count("/") == 1
-    if name == "pins.json" or path in (".bazelrc", ".bazelignore", ".dx/bazelrc"):
+    if name == "pins.json" or path in (".bazelrc", ".dx/.gitattributes", ".dx/bazelrc"):
         return True
     return path.startswith(".github/workflows/") and name.endswith((".yml", ".yaml"))
 
@@ -75,7 +90,7 @@ def with_default_modules(lang, texts, template, version):
 
 def e2e_generated(path):
     """True when dx generate or Bazel writes the e2e path, so @dx_consumer_fixtures//:e2e.json leaves it out."""
-    return path.rpartition("/")[2] in (".dx", "MODULE.bazel.lock") or path.endswith("/third_party/rules_dx")
+    return path.rpartition("/")[2] in (".dx", "MODULE.bazel.lock", "biome.json", "ruff.toml") or path.endswith("/third_party/rules_dx")
 
 def _without_e2e_generated(readdir):
     def filtered(path):
@@ -124,7 +139,7 @@ def link_files(rctx, links):
 def _test_tags_sources_impl(rctx):
     """Symlinks the BUILD, .bzl and config files that tests read under snap/ and declares the snapshot rule over them."""
     root = rctx.path(Label("//:MODULE.bazel")).dirname
-    ignored = ignored_paths(rctx.read(root.get_child(".bazelignore"), watch = "yes"))
+    ignored = ignored_patterns(rctx.read(root.get_child("REPO.bazel"), watch = "yes"))
     paths = walk(ignored, _readdir(root)).files
     snapshot = snapshot_paths(paths)
     link_files(rctx, {
@@ -145,7 +160,7 @@ test_tags_sources(
         json.encode_indent(paths),
         json.encode_indent(["snap/" + path + SNAP_SUFFIX for path in snapshot.sources]),
     ))
-    return rctx.repo_metadata(reproducible = True)
+    return rctx.repo_metadata(reproducible = False)
 
 test_tags_sources = repository_rule(
     implementation = _test_tags_sources_impl,
@@ -158,7 +173,7 @@ def _consumer_fixtures_impl(rctx):
     readdir = _readdir(root, "no")
     roots = []
     for entry in _readdir(root)(""):
-        if skipped(entry.name, entry, {}) or not entry.is_dir:
+        if skipped(entry.name, entry, []) or not entry.is_dir:
             continue
         lang_json = root.get_child(entry.name, "lang.json")
         consumer = root.get_child(entry.name, "tests", "consumer")
@@ -172,7 +187,7 @@ def _consumer_fixtures_impl(rctx):
     version = rctx.read(root.get_child("MODULE.bazel"), watch = "yes").split(" version = \"", 1)[1].split("\"")[0]
     everything = {}
     exported = ["consumer.json"]
-    for lang, paths in consumer_fixture_paths(walk({}, readdir, roots).files).items():
+    for lang, paths in consumer_fixture_paths(walk([], readdir, roots).files).items():
         texts = {path: rctx.read(root.get_child(*path.split("/")), watch = "no") for path in paths}
         texts = with_default_modules(lang, texts, template, version)
         rctx.file(lang + ".json", json.encode(texts))
@@ -180,7 +195,7 @@ def _consumer_fixtures_impl(rctx):
         exported.append(lang + ".json")
     rctx.file("consumer.json", json.encode(everything))
     rctx.watch_tree(root.get_child("e2e"))
-    e2e = walk({}, _without_e2e_generated(readdir), ["e2e"]).files
+    e2e = walk([], _without_e2e_generated(readdir), ["e2e"]).files
     rctx.file("e2e.json", json.encode({path.removeprefix("e2e/"): rctx.read(root.get_child(*path.split("/")), watch = "no") for path in e2e}))
     exported.append("e2e.json")
     rctx.file("BUILD.bazel", "exports_files(%r)\n" % sorted(exported))
@@ -194,6 +209,15 @@ consumer_fixtures = repository_rule(
 def api_skipped(name):
     """Whether api_fixtures leaves the consumer fixture file name out of @dx_api_fixtures."""
     return name == "consumer.MODULE.bazel"
+
+def rebased_labels(text, package):
+    """Returns the BUILD file text with its root-relative labels moved below the package."""
+    first, rest = text.split("\"//", 1)[0], text.split("\"//")[1:]
+    moved = [
+        label if label.startswith(("conditions:", "visibility:")) else package + ("" if label.startswith(":") else "/") + label
+        for label in rest
+    ]
+    return "\"//".join([first] + moved)
 
 def _api_fixtures_impl(rctx):
     root = rctx.path(Label("//:MODULE.bazel")).dirname
@@ -214,7 +238,8 @@ def _api_fixtures_impl(rctx):
             if entry.is_dir:
                 pending.append((child, entry))
             elif not api_skipped(entry.basename):
-                rctx.file(child, rctx.read(entry, watch = "yes"))
+                text = rctx.read(entry, watch = "yes")
+                rctx.file(child, rebased_labels(text, "/".join(path.split("/")[:3])) if entry.basename == "BUILD.bazel" else text)
     if pending:
         fail("the consumer fixtures hold more than %d directories" % _MAX_DIRS)
     rctx.file("BUILD.bazel", "")

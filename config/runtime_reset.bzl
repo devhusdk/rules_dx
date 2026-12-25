@@ -91,7 +91,7 @@ LANG_CARRIED = {
     "rust": {
         Label("//rust/private/quality:shipped_clippy_flags"): [],
         Label("@rules_rust//rust/private:bootstrap_setting"): True,
-        Label("@rules_rust//rust/settings:clippy.toml"): str(Label("//:clippy.toml")),
+        Label("@rules_rust//rust/settings:clippy.toml"): str(Label("//cli:clippy.toml")),
         Label("@rules_rust//rust/settings:clippy_flag"): ["-Dwarnings"],
         Label("@rules_rust//rust/settings:clippy_output_diagnostics"): True,
         Label("@rules_rust//rust/settings:extra_rustc_flags"): ["--deny=warnings"],

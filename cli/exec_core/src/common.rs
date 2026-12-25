@@ -12,6 +12,7 @@ use core::fmt::Write as _;
 use core::str;
 use core::time::Duration;
 use dx_adopt::SourceTree;
+use dx_atomic_fs::path_io::if_exists;
 use dx_bep::ArtifactReader;
 use dx_digest::blake3 as digest;
 use dx_error::code::ErrorCode;
@@ -189,7 +190,7 @@ impl PhaseKind {
     pub fn from_bazel_exit(code: i32, findings: bool) -> Self {
         match code {
             0 => Self::Clean,
-            _ if server_died(code) => Self::Host,
+            _ if host_failed(code) => Self::Host,
             _ if findings => Self::Findings,
             BAZEL_BUILD_FAILED | BAZEL_TESTS_FAILED => Self::Incomplete,
             BAZEL_USAGE | BAZEL_NO_TESTS => Self::Selection,
@@ -513,8 +514,11 @@ pub fn git_output(
 
 #[inline]
 #[must_use]
-pub const fn server_died(code: i32) -> bool {
-    code == BAZEL_OUT_OF_MEMORY || code == BAZEL_INTERNAL_ERROR
+pub const fn host_failed(code: i32) -> bool {
+    matches!(
+        code,
+        BAZEL_OUT_OF_MEMORY | BAZEL_INTERNAL_ERROR | BAZEL_LOCAL_ENVIRONMENT_EXIT
+    )
 }
 
 #[inline]
@@ -579,8 +583,13 @@ pub fn read_actions(bep: &Path, tally: &ActionTally) -> Option<ActionCounts> {
 
 #[inline]
 pub fn read_build_metrics(bep: &Path, tally: &ActionTally) -> BuildReadout {
-    let Ok(file) = File::open(bep) else {
-        return BuildReadout::default();
+    let file = match if_exists(File::open(bep)) {
+        Ok(Some(file)) => file,
+        Ok(None) => return BuildReadout::default(),
+        Err(error) => {
+            tracing::info!(%error, path = %bep.display(), "cannot read the build events");
+            return BuildReadout::default();
+        }
     };
     let metrics = dx_bep::collect_run_metrics(BufReader::new(file));
     if let Some(url) = metrics.bes_url {
@@ -1230,9 +1239,8 @@ pub fn warn_scope_excluded(
     kept: &[String],
 ) -> Result<(), i32> {
     for label in kept {
-        let message = format!(
-            "{label} is excluded by dx.toml [scope] exclude; running it because it was named"
-        );
+        let message =
+            format!("{label} is excluded by `# dx:exclude`; running it because it was named");
         dx_output::write_stderr(
             err,
             format_args!("dx: {}: {message}\n", NoticeCode::ScopeExcluded.name()),

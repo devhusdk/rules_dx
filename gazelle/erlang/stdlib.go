@@ -12,7 +12,7 @@ var otpModules = parseOTP(otpModulesText)
 
 func parseOTP(text string) map[string]string {
 	out := make(map[string]string)
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) == 2 {
 			out[fields[0]] = fields[1]

@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const AndroidNS = "http://schemas.android.com/apk/res/android"
@@ -69,8 +72,8 @@ func ParseAndroidManifest(content []byte) (AndroidManifest, error) {
 					default:
 						continue
 					}
-					n, err := strconv.Atoi(strings.TrimSpace(a.Value))
-					if err != nil {
+					n, atoiErr := strconv.Atoi(strings.TrimSpace(a.Value))
+					if atoiErr != nil {
 						return AndroidManifest{}, fmt.Errorf("android:%s %q is not an integer", a.Name.Local, a.Value)
 					}
 					*dst = n
@@ -90,6 +93,36 @@ func ParseAndroidManifest(content []byte) (AndroidManifest, error) {
 		return AndroidManifest{}, errors.New("no <manifest> root element")
 	}
 	return m, nil
+}
+
+const (
+	AndroidPlatform = "@platforms//os:android"
+	AnyPlatform     = "//conditions:default"
+)
+
+func GeneratedAndroidAttr(attr string, value build.Expr) bool {
+	var known []string
+	switch attr {
+	case "target_compatible_with":
+		known = []string{AndroidPlatform}
+	case "linkopts":
+		known = []string{AndroidPlatform, AnyPlatform, "-landroid", "-llog"}
+	default:
+		return false
+	}
+	generated := true
+	build.Walk(value, func(e build.Expr, _ []build.Expr) {
+		switch e := e.(type) {
+		case *build.StringExpr:
+			generated = generated && slices.Contains(known, e.Value)
+		case *build.Ident:
+			generated = generated && attr == "linkopts" && e.Name == "select"
+		case *build.ListExpr, *build.CallExpr, *build.DictExpr, *build.KeyValueExpr:
+		default:
+			generated = false
+		}
+	})
+	return generated
 }
 
 var ndkAndroidLibHeaders = map[string]bool{

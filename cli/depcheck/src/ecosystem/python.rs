@@ -1,11 +1,13 @@
 use alloc::collections::BTreeMap;
 use core::str::FromStr as _;
-use regex::Regex;
+use dx_lockfiles::uv::{self, Package};
 use std::path::Path;
 
 use pep440_rs::{Version, VersionSpecifiers};
+use toml::Value;
+use toml::map::Map;
 
-use crate::toml_util::{parse_toml_file, toml_string};
+use crate::toml_util::parse_toml_file;
 use crate::{DepInfo, DepcheckError};
 
 use super::{push_version, put};
@@ -72,120 +74,66 @@ pub fn satisfies_py(spec: &str, locked: &str) -> Option<bool> {
     Some(specifiers.contains(&version))
 }
 
+fn put_list(deps: &mut BTreeMap<String, DepInfo>, list: &Value, category: &str, optional: bool) {
+    for requirement in list
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter_map(parse_requirement)
+    {
+        put(
+            deps,
+            normalize_py(&requirement.name),
+            DepInfo {
+                category: category.to_owned(),
+                optional,
+                package: String::new(),
+                peer: false,
+                platform: requirement.platform,
+                raw: requirement.name,
+                sha256: String::new(),
+                spec: requirement.spec,
+            },
+        );
+    }
+}
+
 #[inline]
 pub fn parse_python_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
     let data = parse_toml_file(path)?;
-    let mut deps: BTreeMap<String, DepInfo> = BTreeMap::new();
-    if let Some(proj) = data.get("project").and_then(toml::Value::as_table) {
-        if let Some(list) = proj.get("dependencies").and_then(toml::Value::as_array) {
-            for item in list {
-                let Some(text) = item.as_str() else { continue };
-                let Some(requirement) = parse_requirement(text) else {
-                    continue;
-                };
-                put(
-                    &mut deps,
-                    normalize_py(&requirement.name),
-                    DepInfo {
-                        category: "prod".to_owned(),
-                        optional: false,
-                        package: String::new(),
-                        peer: false,
-                        platform: requirement.platform,
-                        raw: requirement.name,
-                        sha256: String::new(),
-                        spec: requirement.spec,
-                    },
-                );
-            }
-        }
-        if let Some(opt) = proj
-            .get("optional-dependencies")
-            .and_then(toml::Value::as_table)
-        {
-            for items in opt.values() {
-                let Some(list) = items.as_array() else {
-                    continue;
-                };
-                for item in list {
-                    let Some(text) = item.as_str() else { continue };
-                    let Some(requirement) = parse_requirement(text) else {
-                        continue;
-                    };
-                    put(
-                        &mut deps,
-                        normalize_py(&requirement.name),
-                        DepInfo {
-                            category: "dev".to_owned(),
-                            optional: true,
-                            package: String::new(),
-                            peer: false,
-                            platform: false,
-                            raw: requirement.name,
-                            sha256: String::new(),
-                            spec: requirement.spec,
-                        },
-                    );
-                }
-            }
-        }
+    let project = data.get("project");
+    let mut deps = BTreeMap::new();
+    if let Some(list) = project.and_then(|table| table.get("dependencies")) {
+        put_list(&mut deps, list, "prod", false);
     }
-    if let Some(groups) = data
-        .get("dependency-groups")
-        .and_then(toml::Value::as_table)
-    {
-        for items in groups.values() {
-            let Some(list) = items.as_array() else {
-                continue;
-            };
-            for item in list {
-                let Some(text) = item.as_str() else { continue };
-                let Some(requirement) = parse_requirement(text) else {
-                    continue;
-                };
-                put(
-                    &mut deps,
-                    normalize_py(&requirement.name),
-                    DepInfo {
-                        category: "dev".to_owned(),
-                        optional: false,
-                        package: String::new(),
-                        peer: false,
-                        platform: false,
-                        raw: requirement.name,
-                        sha256: String::new(),
-                        spec: requirement.spec,
-                    },
-                );
-            }
+    let extras = project.and_then(|table| table.get("optional-dependencies"));
+    for (lists, optional) in [(extras, true), (data.get("dependency-groups"), false)] {
+        for list in lists
+            .and_then(Value::as_table)
+            .into_iter()
+            .flat_map(Map::values)
+        {
+            put_list(&mut deps, list, "dev", optional);
         }
     }
     Ok(deps)
 }
 
+pub(crate) fn locked_packages(path: &Path) -> Result<Vec<Package>, DepcheckError> {
+    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
+    Ok(uv::lock(&text).map_err(DepcheckError::LockFile)?.packages)
+}
+
 #[inline]
 pub fn parse_python_lock(path: &Path) -> Result<crate::LockVersions, DepcheckError> {
-    let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let data: toml::Value = toml::from_str(&text).map_err(DepcheckError::lock_toml(&text))?;
     let mut pkgs = crate::LockVersions::new();
-    if let Some(list) = data.get("package").and_then(toml::Value::as_array) {
-        for item in list {
-            let name = item.get("name").and_then(toml_string).unwrap_or_default();
-            let ver = item
-                .get("version")
-                .and_then(toml_string)
-                .unwrap_or_default();
-            if !name.is_empty() {
-                push_version(&mut pkgs, normalize_py(&name), ver);
-            }
-        }
-    }
-    if pkgs.is_empty() {
-        let re = Regex::new(r#"name\s*=\s*"([^"]+)"\s*\n\s*version\s*=\s*"([^"]+)""#)
-            .map_err(DepcheckError::LockRegex)?;
-        for caps in re.captures_iter(&text) {
-            push_version(&mut pkgs, normalize_py(&caps[1]), caps[2].to_owned());
-        }
+    for package in locked_packages(path)? {
+        push_version(
+            &mut pkgs,
+            normalize_py(&package.name),
+            package.version.unwrap_or_default(),
+        );
     }
     Ok(pkgs)
 }

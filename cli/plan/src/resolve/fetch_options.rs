@@ -10,6 +10,7 @@ pub const REPOSITORY_OPTIONS: &[&str] = &[
     "distdir",
     "repository_cache",
     "repo_contents_cache",
+    "experimental_repo_contents_cache_read_only",
     "repository_disable_download",
     "downloader_config",
     "check_direct_dependencies",
@@ -115,6 +116,20 @@ pub fn module_head(bazel_options: &[String], startup: Vec<String>) -> dx_process
 mod tests {
     use super::*;
     use dx_testing::cli::strings;
+
+    #[test]
+    fn repository_options_keep_the_read_only_repo_contents_cache_switch() {
+        for flag in [
+            "--experimental_repo_contents_cache_read_only",
+            "--noexperimental_repo_contents_cache_read_only",
+            "--experimental_repo_contents_cache_read_only=false",
+        ] {
+            assert_eq!(
+                repository_options(&strings(&[flag, "--jobs=2"])),
+                strings(&[flag])
+            );
+        }
+    }
 
     #[test]
     fn a_query_gets_the_options_that_change_what_bazel_fetches_and_no_others() {

@@ -4,14 +4,6 @@ load(":runner_matrix_tests.bzl", "matrix_case")
 
 visibility("private")
 
-_VALE_STYLE_FILES = [
-    "Cliches.yml",
-    "Passive.yml",
-    "TooWordy.yml",
-    "Weasel.yml",
-    "meta.json",
-]
-
 _VALE_TEST_CONFIG = {
     "toolfile_tools": ["vale", "vale"],
     "toolfile_srcs": [":vale_test.ini", "styles/Dx/Markers.yml"],
@@ -21,24 +13,6 @@ _VALE_TEST_CONFIG = {
 
 _MARKDOWN_VALE = ["markdown_check", "vale"]
 _MARKDOWN_VALE_BINARIES = ["//core/quality/markdown:quality_markdown", "@dx_tools//:vale"]
-
-_DX_STYLE_FILES = [
-    "Filler.yml",
-    "Markers.yml",
-    "Placeholders.yml",
-]
-
-def _vale_profile_files():
-    styles = ["write-good/" + f for f in _VALE_STYLE_FILES] + ["Dx/" + f for f in _DX_STYLE_FILES]
-    ini = ":vale_profile/.vale.ini"
-    root = "core/quality/testdata/vale_profile/"
-    return {
-        "toolfile_tools": ["vale"] * (1 + len(styles)),
-        "toolfile_srcs": [ini] + ["//core/quality/configs/vale:styles/" + s for s in styles],
-        "toolfile_rels": [""] + [root + ".dx/config/vale/styles/" + s for s in styles],
-        "config_tools": ["vale"],
-        "config_files": [ini],
-    }
 
 def _vale_profile_case(name, family, path, text):
     extra = {}
@@ -55,24 +29,7 @@ def _vale_profile_case(name, family, path, text):
         binary = "@dx_tools//:vale",
         source_class = family,
         generated = {path: text},
-        **dict(_vale_profile_files(), **extra),
-    )
-
-def _clean_case():
-    kinds = "//core/quality/configs/markdown_check:config.txt"
-    files = _vale_profile_files()
-    return matrix_case(
-        name = "matrix_markdown_lint_clean",
-        capability = "lint",
-        tool = _MARKDOWN_VALE,
-        binary = _MARKDOWN_VALE_BINARIES,
-        source_class = "markdown",
-        generated = {"matrix/clean.md": "# Clean\n\n```sh\nls\n```\n\n## Part\n"},
-        toolfile_tools = files["toolfile_tools"] + ["markdown_check"],
-        toolfile_srcs = files["toolfile_srcs"] + [kinds],
-        toolfile_rels = files["toolfile_rels"] + [""],
-        config_tools = ["vale", "markdown_check"],
-        config_files = files["config_files"] + [kinds],
+        **extra,
     )
 
 MARKDOWN_CASES = [
@@ -104,6 +61,16 @@ MARKDOWN_CASES = [
         source_class = "markdown",
         generated = {
             "matrix/lychee_clean/README.md": "See <https://example.com/docs>.\n",
+        },
+    ),
+    matrix_case(
+        name = "matrix_mdx_lychee_expression_pass",
+        capability = "lint",
+        tool = "lychee",
+        binary = "@dx_tools//:lychee",
+        source_class = "mdx",
+        generated = {
+            "matrix/lychee_expression/page.mdx": "import logo from \"./logo.svg\";\n\n<img src={logo} alt=\"Logo\" />\n",
         },
     ),
     matrix_case(
@@ -284,9 +251,15 @@ MARKDOWN_CASES = [
         config_files = [":vale_test.ini"],
         runner_failure = True,
     ),
-    _vale_profile_case("matrix_markdown_lint_profile", "markdown", "matrix/vale_profile.md", "# Profile\n\nThe ball was kicked.\n"),
     _vale_profile_case("matrix_markdown_lint_profile_repetition", "markdown", "matrix/vale_profile_repetition.md", "# Repetition\n\nWe ship the the build.\n"),
-    _clean_case(),
-    _vale_profile_case("matrix_markdown_lint_profile_guard", "markdown", "matrix/vale_profile_guard.md", "# Guard\n\nTODO: delve into lorem ipsum in order to ship.\n"),
-    _vale_profile_case("matrix_rst_lint_profile", "rst", "matrix/vale_profile.rst", "Profile\n=======\n\nThe ball was kicked.\n"),
+    matrix_case(
+        name = "matrix_markdown_lint_clean",
+        capability = "lint",
+        tool = _MARKDOWN_VALE,
+        binary = _MARKDOWN_VALE_BINARIES,
+        source_class = "markdown",
+        generated = {"matrix/clean.md": "# Clean\n\n```sh\nls\n```\n\n## Part\n"},
+    ),
+    _vale_profile_case("matrix_markdown_lint_profile_guard", "markdown", "matrix/vale_profile_guard.md", "# Guard\n\nTODO: delve into lorem ipsum.\n"),
+    _vale_profile_case("matrix_rst_lint_profile", "rst", "matrix/vale_profile.rst", "Profile\n=======\n\nWe ship the the build.\n"),
 ]

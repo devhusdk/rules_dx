@@ -42,6 +42,14 @@
         "https://raw.githubusercontent.com/gcc-mirror/gcc/78d4ac73dd391005b895a6148cd9831e28e1208b/COPYING.RUNTIME"
       ]
     },
+    "gcc_toolchain": {
+      "version": "0.13.0",
+      "sha256": "4bba3c6639c575d56529f6bffd30aa3c9c33e678f06514e64bb36c1790790203",
+      "strip_prefix": "gcc-toolchain-0.13.0",
+      "urls": [
+        "https://github.com/f0rmiga/gcc-toolchain/releases/download/0.13.0/gcc-toolchain-0.13.0.tar.gz"
+      ]
+    },
     "foreign_cmake_zlib": {
       "version": "1.4",
       "sha256": "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584",

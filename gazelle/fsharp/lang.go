@@ -19,6 +19,8 @@ var SupportedExts = []string{".fs", ".fsi"}
 
 const LibraryKind = "fsharp_library"
 
+const BinaryKind = "fsharp_binary"
+
 const TestKind = "fsharp_test"
 
 func TestTargetName(src string) (string, error) { return common.SnakeName(src, SupportedExts) }
@@ -27,7 +29,9 @@ func NewLanguage() language.Language {
 	return common.NewClassLang(common.ClassLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
-		MainRule:       "fsharp_binary",
+		MainRule:       BinaryKind,
+		Binaries:       &common.BinarySpec{Clashes: strings.EqualFold},
+		Friends:        true,
 		DefsPackage:    "@rules_dx//fsharp:defs.bzl",
 		UnresolvedHint: "add a local one-source library or an exact # gazelle:resolve mapping",
 		Exts:           SupportedExts,
@@ -48,7 +52,7 @@ func NewLanguage() language.Language {
 			r.SetSortedAttrs([]string{"deps"})
 			r.SetAttr("srcs", newCompileOrder(sources))
 			if comments := r.AttrComments("srcs"); comments != nil {
-				comments.Before = append(comments.Before, bzl.Comment{Token: "# do not sort: F# compile order, dependencies first"})
+				comments.Before = append(comments.Before, bzl.Comment{Token: common.CompileOrderComment})
 			}
 			return r
 		},
@@ -61,7 +65,7 @@ type compileOrder struct {
 }
 
 func newCompileOrder(sources []string) compileOrder {
-	return compileOrder{list: rule.ExprFromValue(sources).(*bzl.ListExpr), ordered: len(sources)}
+	return compileOrder{list: common.MustAs[*bzl.ListExpr](rule.ExprFromValue(sources)), ordered: len(sources)}
 }
 
 func (o compileOrder) BzlExpr() bzl.Expr { return o.list }
@@ -73,13 +77,13 @@ func (o compileOrder) Merge(other bzl.Expr) bzl.Expr {
 	}
 	generated := make(map[string]int, len(o.list.List))
 	for i, src := range o.list.List {
-		generated[src.(*bzl.StringExpr).Value] = i
+		generated[common.MustAs[*bzl.StringExpr](src).Value] = i
 	}
 	merged := slices.Clone(o.list.List[:o.ordered])
 	next := 0
 	for _, src := range old.List {
 		i, listed := 0, false
-		if s, ok := src.(*bzl.StringExpr); ok {
+		if s, sOK := src.(*bzl.StringExpr); sOK {
 			i, listed = generated[s.Value]
 		}
 		if listed && i < o.ordered {
@@ -144,7 +148,7 @@ func orderSourcesByDependency(sources []string, contents map[string][]byte, pars
 	}
 	facts := make(map[string]sourceFacts, len(sources))
 	for _, src := range sources {
-		facts[src], _ = parsed[src].Facts.(sourceFacts)
+		facts[src] = common.As[sourceFacts](parsed[src].Facts)
 	}
 	for _, n := range nodes {
 		for _, src := range n.files {
@@ -174,8 +178,8 @@ func orderSourcesByDependency(sources []string, contents map[string][]byte, pars
 			}
 			sort.Strings(names)
 			for _, name := range names {
-				dep, ok := owner[name]
-				if !ok || dep == n || n.declared[name] {
+				dep, depOK := owner[name]
+				if !depOK || dep == n || n.declared[name] {
 					continue
 				}
 				if _, seen := n.deps[dep]; !seen {

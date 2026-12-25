@@ -177,7 +177,9 @@ each item again right before it deletes it. A kept item prints its reason:
 `in use`, `dirty`, `unpushed`, `ignored files`, `operation in progress`, `no checkout` or `missing` for a slot,
 `server`, `recent` or `busy` for a config directory, `pinned` or `busy` for a Bazel version, `busy` for a dx source
 build that is used again, and `unreadable` for one whose `checkout` file it cannot read. A kept external worktree prints
-`kept external worktree <branch> (<reason>): <path>`. An unused Bazel install that a process dx cannot see may
+`kept external worktree <branch> (<reason>): <path>`. While dx cannot read a file of
+Bazelisk's download list, it deletes no Bazel version and prints `kept every Bazel version (unreadable): <path>`.
+An unused Bazel install that a process dx cannot see may
 use prints `kept install base (hidden processes): <path>`. On macOS and Windows that is every unused install: a
 container runs there in a virtual machine, where dx cannot see its Bazel server. With the `.dx/bazelrc` preset of
 `dx init`, Bazel itself deletes installs unused for 7 days.
@@ -232,13 +234,11 @@ With `ignored_files`, `release` names the files that block it.
 These ignored files do not count:
 
 - `bazel-*` links.
-- Files that `add` copied into the slot and you did not change. `add` records the digest of each one. In a slot
-  without that record, a copy must match the file in the main checkout.
+- Files that `add` copied into the slot and you did not change. `add` records the digest of each one. A copy
+  without that record must match the file in the main checkout.
+- Root config files that dx made and you did not change, such as `ruff.toml` and `biome.json`.
 - `.cache/dx/`, except your data in `advisory/`, `bench/`, `fuzz/`, `launcher/`, `timings/` and
   `remote_cache.bazelrc`.
-- In `.dx/local/`, where an older dx kept its state: `dx_build`, `quality_set`, an empty `sync.lock` and the stat
-  caches, while each still has the form dx gives it. Other files there count, also those an older dx wrote, such as
-  `generate_clean` and `results.json`: nothing in them shows whether you changed them.
 
 A copy counts again when its original in the main checkout is gone.
 
@@ -267,13 +267,17 @@ do not count, and for `add` the shells that started it do not either.
 
 ## Files copied into a slot
 
-`add` copies the files that `.worktreeinclude` in the main checkout matches. It follows links, and skips
-a `user.bazelrc` that is not a regular file.
+`add` copies `user.bazelrc` from the main checkout, and the files that Git ignores and an optional
+`.worktreeinclude` there matches. It follows links, and skips a `user.bazelrc` that is not a regular file.
+
+`user.bazelrc` can hold a key, so `add` writes it only when Git ignores it in the slot. Without that line in
+`.gitignore`, the slot gets neither the copy nor the settings below. The copy is
+never open to more users than the original; `add` also corrects a copy that is.
 
 `add` also writes the slot's Bazel settings into the slot's `user.bazelrc`, between two
 `# dx: worktree slot settings` lines, so plain `bazel` runs with the same settings as `dx`: the server's idle
 timeout and heap, the disk cache and its cleanup, and the worker memory limit.
-The remote cache from `dx.toml` is not among them; only `dx` commands use it.
+The key of the remote cache is not among them; only `dx` commands use it.
 
 - Your own lines follow and win. A setting you already make is left out.
 - Each `add` writes the settings again and keeps your lines.
@@ -352,7 +356,7 @@ read and `bazel_unused` for the daily cleanup.
 | `0` | Success. |
 | `1` | Operational failure: branch checked out elsewhere, a checkout `release` keeps, `slot_busy`, `busy`, `pool_busy`, `pool_full`, `lease_changed`, `record_unreadable`, `no_home`, `disk_full`, `path` finds no checkout, `prune` found work without `--apply`, or a `hook` failure. |
 | `2` | Usage error: unknown subcommand or hook, wrong arguments, `invalid_branch`, `not_a_slot`, `not_a_repository`, `bare_repository`, `no_main_checkout`, a flag on the wrong subcommand, an unknown `--create` ref, `--create` of a branch that exists (`branch_exists`), `release` of another holder's slot without `--force`, or any other `dx` command in a slot leased to another session. |
-| `3` | dx could not create its temporary or profile directory. |
+| `36` | dx could not create its temporary or profile directory. |
 | `77` | `hook bazel` refused the Bazel call. |
 | `128` plus signal | Ctrl-C, `SIGTERM` or `SIGHUP` stopped `add`, `release`, `list --disk`, `prune` or `hook create`. |
 

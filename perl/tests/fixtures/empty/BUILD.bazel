@@ -1,0 +1,65 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//perl:defs.bzl", "perl_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//perl/tests:__pkg__"],
+)
+
+perl_test(
+    name = "exited_test",
+    size = "small",
+    srcs = ["t/exited.t"],
+)
+
+perl_test(
+    name = "exited_fail_test",
+    size = "small",
+    srcs = ["t/exited_fail.t"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "exited_failure_test",
+    subject = ":exited_fail_test",
+    text = "has a failed test in a forked child.",
+)
+
+perl_test(
+    name = "forked_test",
+    size = "small",
+    srcs = ["t/forked.t"],
+)
+
+perl_test(
+    name = "forked_fail_test",
+    size = "small",
+    srcs = ["t/forked_fail.t"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "forked_failure_test",
+    subject = ":forked_fail_test",
+    text = "has a failed test in a forked child.",
+)
+
+perl_test(
+    name = "script_test",
+    size = "small",
+    srcs = ["t/script.t"],
+)
+
+perl_test(
+    name = "skipped_test",
+    size = "small",
+    srcs = ["t/skipped.t"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

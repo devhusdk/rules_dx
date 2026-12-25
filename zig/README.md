@@ -36,7 +36,7 @@ path dependencies do not.
 
 ### Writing targets
 
-- `main` is the module root. `srcs` lists the other `.zig` files.
+- `main` is the module root: `<name>.zig`, else the only file in `srcs`. `srcs` lists the other `.zig` files.
 - Other code imports a `zig_library` by its target name. Set `import_name` to
   change it.
 - A `cc_library` in `deps` is imported as `@import("c")`.
@@ -55,6 +55,9 @@ What a panic trace shows depends on the build:
 | `fastbuild` (the default) without `--strip=never` | none |
 | `--strip=always`, `strip_debug_symbols = True`, mode `release_small` | none |
 
+On macOS, `-c opt` also drops the file and line information of linked C and C++
+objects that a debugger reads; `--strip=never` keeps it.
+
 On macOS, a binary or test built with `--strip=never` or `-c dbg` holds the path
 and time of its object file, so two builds of the same sources differ.
 
@@ -62,6 +65,13 @@ and time of its object file, so two builds of the same sources differ.
 flag or from the `zigopts` of the target or of a `zig_library` it depends on,
 fails unless the binary or test sets `allow_release_fast = True`. An
 `@file` in `zigopts` does the same.
+
+## Tests
+
+A `zig_test` without a `test` block fails. A skipped test does not. The target
+runs every `test` block: Zig ignores `--test_filter`.
+
+Set `test_runner` to use your own runner. It then decides what fails.
 
 ## Generate
 
@@ -78,8 +88,11 @@ fails unless the binary or test sets `allow_release_fast = True`. An
   `extra_srcs`.
 
 Generation fails when a file import or `@embedFile` points outside the
-directory, is missing, or names a `*_test.zig` or `build.zig` file. It also
-fails for a directory with `pub fn main`: write its `zig_binary` by hand.
+directory, is missing, or names a `*_test.zig` or `build.zig` file.
+
+Each file with `pub fn main` gets its own `zig_binary`. The
+[generate command page](../docs/cli/commands/generate.md#generated-targets-by-language)
+covers its name and sources.
 
 ## Quality
 
@@ -103,11 +116,11 @@ and reports syntax and AST errors. It also fails on
 `// SAFETY:` comment. [Quality tools](../docs/cli/commands/quality-tools.md#zig)
 lists the rule IDs.
 
-To typecheck, turn on `zig` in `dx.toml`:
+To typecheck, turn on `zig` in `MODULE.bazel`:
 
-```toml
-[families.zig]
-typecheck = ["+zig"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "zig", typecheck = ["+zig"])
 ```
 
 `dx typecheck` then replays the compile action of each `zig_binary` and
@@ -136,7 +149,6 @@ load("@rules_dx//zig:defs.bzl", "zig_bench")
 
 zig_bench(
     name = "parse_bench",
-    main = "parse_bench.zig",
 )
 ```
 

@@ -1,0 +1,14 @@
+ignore_directories([
+    "**/__pycache__",
+    "**/node_modules",
+    "**/repo",
+    "*/tests/consumer",
+    ".cache",
+    ".claude/worktrees",
+    ".direnv",
+    ".opencode",
+    ".ruff_cache",
+    ".tmp",
+    "bazel-*",
+    "e2e",
+])

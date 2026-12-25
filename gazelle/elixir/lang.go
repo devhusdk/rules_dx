@@ -16,9 +16,9 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 )
 
-const UnresolvedHint = "add an elixir_app that defines that module, a # gazelle:resolve elixir mapping on the module or a prefix of it (for example # gazelle:resolve elixir Jason @jason//:erlang_app)"
+const UnresolvedHint = "add an elixir_app that defines that module, a # gazelle:resolve elixir mapping on the module or a prefix of it (for example # gazelle:resolve elixir Jason @hex//jason)"
 
-const unnamedHint = "name the handwritten elixir_app, for example name = \"erlang_app\", so dx generate can merge into it"
+const unnamedHint = "name the handwritten elixir_app, for example after its application, so dx generate can merge into it"
 
 func ruleKind() rule.KindInfo {
 	return rule.KindInfo{
@@ -108,7 +108,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	if len(tests) > 0 {
 		helper := TestDir + "/" + TestHelper
-		if _, err := os.Stat(filepath.Join(args.Dir, helper)); err == nil {
+		if _, statErr := os.Stat(filepath.Join(args.Dir, helper)); statErr == nil {
 			tests = append(tests, helper)
 			sort.Strings(tests)
 		}
@@ -133,7 +133,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 				if r.Name() == "" {
 					return fail("unnamed elixir_app; %s", unnamedHint)
 				}
-				if r.AttrString("app_name") == mix.App {
+				if app := r.AttrString("app_name"); app == mix.App || app == "" && r.Name() == mix.App {
 					name = r.Name()
 				}
 			case TestKind:
@@ -151,18 +151,20 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if len(tests) > 0 {
 		claimants = append(claimants, common.Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
 	}
-	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
-		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", err)
+	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
+		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr)
 	}
 	var result language.GenerateResult
 	if len(lib) > 0 {
-		imports, err := external(args.Dir, lib)
-		if err != nil {
-			return fail("%v", err)
+		imports, externalErr := external(args.Dir, lib)
+		if externalErr != nil {
+			return fail("%v", externalErr)
 		}
 		r := rule.NewRule(AppKind, name)
 		r.SetAttr("srcs", lib)
-		r.SetAttr("app_name", mix.App)
+		if name != mix.App {
+			r.SetAttr("app_name", mix.App)
+		}
 		if mix.Version != "" {
 			r.SetAttr("app_version", mix.Version)
 		}
@@ -174,9 +176,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		result.Imports = append(result.Imports, common.WrapImportSet(imports))
 	}
 	if len(tests) > 0 {
-		imports, err := external(args.Dir, tests)
-		if err != nil {
-			return fail("%v", err)
+		imports, externalErr := external(args.Dir, tests)
+		if externalErr != nil {
+			return fail("%v", externalErr)
 		}
 		r := rule.NewRule(TestKind, testName)
 		r.SetAttr("srcs", tests)

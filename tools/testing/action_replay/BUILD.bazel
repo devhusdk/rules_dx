@@ -1,0 +1,57 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+load("//tools/visibility:visibility.bzl", "VIS_TOOLS_PUBLIC")
+
+rust_library(
+    name = "dx_testing_action_replay",
+    testonly = True,
+    srcs = ["src/lib.rs"],
+    crate_name = "dx_testing_action_replay",
+    crate_root = "src/lib.rs",
+    visibility = VIS_TOOLS_PUBLIC,
+    deps = [
+        "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/process_core:dx_process_core",
+        "//cli/test_wait:dx_test_wait",
+        "//tools/testing/base:dx_testing_base",
+        "@dx_crates//serde_json",
+    ] + select({
+        "@platforms//os:macos": ["//apple/private/tools/ops"],
+        "@platforms//os:windows": ["//core/quality/tool_sys:dx_tool_sys"],
+        "//conditions:default": [],
+    }),
+)
+
+rust_test(
+    name = "dx_testing_action_replay_test",
+    size = "small",
+    srcs = [
+        "src/lib.rs",
+        "src/tests.rs",
+    ],
+    coverage_lib = ":dx_testing_action_replay",
+    crate_name = "dx_testing_action_replay",
+    crate_root = "src/lib.rs",
+    deps = [
+        "//cli/os_sys_core:dx_os_sys_core",
+        "//cli/process_core:dx_process_core",
+        "//cli/test_scratch:dx_test_scratch",
+        "//cli/test_wait:dx_test_wait",
+        "//tools/testing:dx_testing",
+        "//tools/testing/base:dx_testing_base",
+        "@dx_crates//serde_json",
+    ] + select({
+        "@platforms//os:macos": ["//apple/private/tools/ops"],
+        "@platforms//os:windows": ["//core/quality/tool_sys:dx_tool_sys"],
+        "//conditions:default": [],
+    }),
+)
+
+real_source_target(
+    name = "corpus_starlark",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+module_srcs(name = "module_srcs")

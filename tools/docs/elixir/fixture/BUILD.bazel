@@ -11,13 +11,12 @@ load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 elixir_app(
     name = "geometry",
     srcs = ["lib/geometry.ex"],
-    app_name = "geometry",
     app_version = "1.0.0",
 )
 
 elixir_doc_shard(
     name = "geometry_docs",
-    app = ":geometry",
+    lib = ":geometry",
     target_compatible_with = ELIXIR_COMPATIBLE_WITH,
 )
 

@@ -101,7 +101,7 @@ fn helm_lints_and_renders_offline_before_kubeconform_checks_the_documents() {
     assert_eq!(helm_env(documents), []);
     for command in [lint, template] {
         assert_eq!(command.argv[0], "external/helm/helm");
-        assert_eq!(env_value(command, "HELM_NO_PLUGINS"), Some("1"));
+        assert_eq!(env_value(command, "HELM_NO_PLUGINS").as_deref(), Some("1"));
         for key in [
             "HELM_CACHE_HOME",
             "HELM_CONFIG_HOME",

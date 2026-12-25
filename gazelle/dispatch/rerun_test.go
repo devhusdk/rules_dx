@@ -1,6 +1,8 @@
 package dispatch
 
 import (
+	"maps"
+	"strings"
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
@@ -101,7 +103,7 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 						"api_test.compile_data":       `["a.txt"]`,
 					},
 				},
-				{Remove: []string{"tests/api.rs"}, Want: files{"demo_slow": "rust_library", "demo_slow_test": "rust_test", "api_slow_test": "", "api_test": ""}},
+				{Remove: []string{"tests/api.rs"}, Want: files{"demo_slow": "rust_library", "demo_slow_test": "rust_test", "api_slow_test": "rust_test", "api_test": ""}},
 			},
 		},
 		{
@@ -113,6 +115,53 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 					Want:  files{"demo_test.compile_data": `["a.txt"]`},
 				},
 				{Write: files{"src/lib.rs": "proptest! {\n    #[test]\n    fn works(x in 0..3) {}\n}\n"}, Want: files{"demo_test.compile_data": `["a.txt"]`}},
+			},
+		},
+		{
+			name: "a binary does not take the test of the library it shares a name with", lang: "rust",
+			build: "rust_library(\n    name = \"demo\",\n    srcs = [\"src/lib.rs\"],\n)\n\nrust_test(\n    name = \"demo_test\",\n    size = \"small\",\n    crate = \":demo\",\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n", "src/lib.rs": "#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n", "src/main.rs": "macro_rules! make_main {\n    () => {\n        fn main() {}\n    };\n}\nmake_main!();\n"},
+				Want:  files{"demo": "rust_library", "demo_test.crate": `":demo"`, "demo_bin": "rust_binary", "demo_bin_test": ""},
+			}},
+		},
+		{
+			name: "a binary does not take the test of a macro-only library with computed sources", lang: "rust",
+			build: "SRCS = [\"src/lib.rs\"]\n\nrust_library(\n    name = \"demo\",\n    srcs = SRCS,\n)\n\nrust_test(\n    name = \"demo_test\",\n    size = \"small\",\n    crate = \":demo\",\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n", "src/lib.rs": "macro_rules! cases {\n    ($name:ident) => {\n        #[test]\n        fn $name() {}\n    };\n}\ncases!(works);\n", "src/main.rs": "macro_rules! make_main {\n    () => {\n        fn main() {}\n    };\n}\nmake_main!();\n"},
+				Want:  files{"demo": "rust_library", "demo_test.crate": `":demo"`, "demo_bin": "rust_binary", "demo_bin_test": ""},
+			}},
+		},
+		{
+			name: "a binary with computed sources keeps its macro-only test", lang: "rust",
+			build: "SRCS = [\"src/main.rs\"]\n\nrust_binary(\n    name = \"demo\",\n    srcs = SRCS,\n)\n\nrust_test(\n    name = \"demo_test\",\n    size = \"small\",\n    crate = \":demo\",\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n", "src/main.rs": "macro_rules! make_main {\n    () => {\n        fn main() {}\n    };\n}\nmake_main!();\n"},
+				Want:  files{"demo": "rust_binary", "demo_test.crate": `":demo"`},
+			}},
+		},
+		{
+			name: "a macro-only test stays when its crate's root moves", lang: "rust",
+			build: "rust_library(\n    name = \"demo\",\n    srcs = [\"lib.rs\"],\n    crate_root = \"lib.rs\",\n)\n\nrust_test(\n    name = \"demo_test\",\n    size = \"small\",\n    crate = \":demo\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\npath = \"lib.rs\"\n", "lib.rs": "macro_rules! cases {\n    ($name:ident) => {\n        #[test]\n        fn $name() {}\n    };\n}\ncases!(works);\n"}, Want: files{"demo": "rust_library", "demo_test.crate": `":demo"`}},
+				{Write: files{"Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n", "src/lib.rs": "macro_rules! cases {\n    ($name:ident) => {\n        #[test]\n        fn $name() {}\n    };\n}\ncases!(works);\n"}, Remove: []string{"lib.rs"}, Want: files{"demo.srcs": `["src/lib.rs"]`, "demo_test.crate": `":demo"`}},
+			},
+		},
+		{
+			name: "a build script and a test without a harness go with their files", lang: "rust",
+			steps: []fixture.Step{
+				{
+					Write: files{
+						"Cargo.toml":     "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\nbuild = \"build.rs\"\n\n[[test]]\nname = \"plain\"\npath = \"tests/plain.rs\"\nharness = false\n",
+						"src/lib.rs":     "pub fn f() {}\n",
+						"build.rs":       "fn main() {}\n",
+						"tests/plain.rs": "fn main() {}\n",
+					},
+					Want: files{"demo_build_script": "rust_build_script", "plain.use_libtest_harness": "False"},
+				},
+				{Write: files{"Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"}, Remove: []string{"build.rs", "tests/plain.rs"}, Want: files{"demo": "rust_library", "demo_build_script": "", "plain": ""}},
 			},
 		},
 		{
@@ -130,72 +179,92 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			steps: []fixture.Step{
 				{
 					Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n", "test/demo_tests.erl": "-module(demo_tests).\n"},
-					Want:  files{"erlang_app": "erlang_app", "demo_test": "erlang_eunit_test", "test_modules": "erlang_bytecode", "test_erlang_app": "erlang_test_app", "test_erlc_opts": "erlang_erlc_opts"},
+					Want:  files{"demo": "erlang_app", "demo_test": "erlang_test", "demo_test.app": `":demo"`},
 				},
-				{Remove: []string{"src/demo.app.src"}, Want: files{"erlang_app": "erlang_app", "demo_test": "erlang_eunit_test"}},
-				{Remove: []string{"src/demo.erl"}, Want: files{"erlang_app": "", "demo_test": "", "test_modules": "", "test_erlang_app": "", "test_erlc_opts": ""}},
+				{Remove: []string{"src/demo.app.src"}, Want: files{"demo": "erlang_app", "demo_test": "erlang_test"}},
+				{Remove: []string{"src/demo.erl"}, Want: files{"demo": "", "demo_test": ""}},
 			},
 		},
 		{
-			name: "the test rules go with the last test", lang: "erlang",
+			name: "the test goes with its last source", lang: "erlang",
 			steps: []fixture.Step{
 				{
-					Write: files{"src/demo.app.src": "{application, demo, [{vsn, \"1.0.0\"}]}.\n", "src/demo.erl": "-module(demo).\n", "test/demo_tests.erl": "-module(demo_tests).\n"},
-					Want:  files{"demo_test": "erlang_eunit_test", "test_erlang_app.app_version": `"1.0.0"`},
+					Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n", "test/a_tests.erl": "-module(a_tests).\n", "test/b_tests.erl": "-module(b_tests).\n"},
+					Want:  files{"demo_test.srcs": `["test/a_tests.erl","test/b_tests.erl"]`},
 				},
-				{Remove: []string{"test/demo_tests.erl"}, Want: files{"erlang_app": "erlang_app", "demo_test": "", "test_modules": "", "test_erlang_app": "", "test_erlc_opts": ""}},
+				{Remove: []string{"test/a_tests.erl"}, Want: files{"demo_test.srcs": `["test/b_tests.erl"]`}},
+				{Remove: []string{"test/b_tests.erl"}, Want: files{"demo": "erlang_app", "demo_test": ""}},
 			},
 		},
 		{
-			name: "test rules that someone changed or uses outlive the last test", lang: "erlang",
+			name: "a test that someone changed outlives its last source", lang: "erlang",
 			steps: []fixture.Step{
 				{
-					Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n", "test/demo_tests.erl": "-module(demo_tests).\n", "../../x/BUILD.bazel": "erlang_bytecode(\n    name = \"x\",\n    erlc_opts = \"//pkg/demo:test_erlc_opts\",\n)\n"},
-					Want:  files{"demo_test": "erlang_eunit_test"},
+					Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n", "test/demo_tests.erl": "-module(demo_tests).\n"},
+					Want:  files{"demo_test": "erlang_test"},
 				},
 				{
-					Replace: `app_name = "demo",
-)
-
-erlang_erlc_opts`, New: `testonly = True,
-    app_name = "demo",
-)
-
-erlang_erlc_opts`,
+					Replace: `size = "small",`, New: `size = "large",`,
 					Remove: []string{"test/demo_tests.erl"},
-					Want:   files{"demo_test": "", "test_modules": "", "test_erlang_app.app_name": `"demo"`, "test_erlc_opts": "erlang_erlc_opts"},
+					Want:   files{"demo_test.size": `"large"`},
 				},
 			},
 		},
 		{
-			name: "only the app without sources goes", lang: "erlang",
-			build: "erlang_app(\n    name = \"a\",\n    srcs = [\"src/a.erl\"],\n    app_name = \"a\",\n)\n\nerlang_app(\n    name = \"b\",\n    srcs = [\"src/b.erl\"],\n    app_name = \"b\",\n)\n\n" +
-				"erlang_test_app(\n    name = \"test_erlang_app\",\n    app_name = \"b\",\n)\n\nerlang_erlc_opts(\n    name = \"test_erlc_opts\",\n    values = [\"-DTEST=1\"],\n)\n\n" +
-				"erlang_bytecode(\n    name = \"test_modules\",\n    srcs = [\"test/b_tests.erl\"],\n    outs = [\"test/b_tests.beam\"],\n    erlc_opts = \":test_erlc_opts\",\n    deps = [\":test_erlang_app\"],\n)\n\n" +
-				"erlang_eunit_test(\n    name = \"b_test\",\n    compiled_suites = [\":test_modules\"],\n    target = \":test_erlang_app\",\n)\n",
-			steps: []fixture.Step{{
-				Write: files{"src/b.erl": "-module(b).\n", "test/b_tests.erl": "-module(b_tests).\n"},
-				Want: files{
-					"a": "", "b": "erlang_app", "b_test.target": `":test_erlang_app"`, "test_modules.deps": `[":test_erlang_app"]`,
-					"test_erlang_app.app_name": `"b"`, "test_erlc_opts.values": `["-DTEST=1"]`,
+			name: "a test of another name keeps its sources", lang: "erlang",
+			build: "erlang_test(\n    name = \"eunit\",\n    srcs = [\"test/a_tests.erl\"],\n    app = \":demo\",\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n", "test/a_tests.erl": "-module(a_tests).\n"},
+					Want:  files{"eunit.srcs": `["test/a_tests.erl"]`, "demo_test": ""},
 				},
+				{Write: files{"test/b_tests.erl": "-module(b_tests).\n"}, Want: files{"eunit.srcs": `["test/a_tests.erl"]`, "demo_test.srcs": `["test/b_tests.erl"]`}},
+			},
+		},
+		{
+			name: "the test keeps a helper that someone added", lang: "erlang",
+			build: "erlang_test(\n    name = \"demo_test\",\n    srcs = [\n        \"test/helper.erl\",\n        \"test/old_tests.erl\",\n    ],\n    app = \":demo\",\n)\n",
+			steps: []fixture.Step{{
+				Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n", "test/helper.erl": "-module(helper).\n", "test/other.erl": "-module(other).\n", "test/demo_tests.erl": "-module(demo_tests).\n"},
+				Want:  files{"demo_test.srcs": `["test/demo_tests.erl","test/helper.erl"]`},
 			}},
 		},
 		{
-			name: "rules named like the generated tests keep their attributes", lang: "erlang",
-			build: "erlang_test_app(\n    name = \"test_erlang_app\",\n    app_name = \"demo\",\n)\n\nerlang_eunit_test(\n    name = \"demo_test\",\n    compiled_suites = [\":suites\"],\n    target = \":test_erlang_app\",\n)\n",
+			name: "only the app without sources goes", lang: "erlang",
+			build: "erlang_app(\n    name = \"a\",\n    srcs = [\"src/a.erl\"],\n)\n\nerlang_app(\n    name = \"b\",\n    srcs = [\"src/b.erl\"],\n)\n\n" +
+				"erlang_test(\n    name = \"b_test\",\n    size = \"small\",\n    srcs = [\"test/b_tests.erl\"],\n    app = \":b\",\n)\n",
 			steps: []fixture.Step{{
-				Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n"},
-				Want:  files{"erlang_app": "erlang_app", "test_erlang_app.app_name": `"demo"`, "demo_test.compiled_suites": `[":suites"]`, "demo_test.target": `":test_erlang_app"`},
+				Write: files{"src/b.erl": "-module(b).\n", "test/b_tests.erl": "-module(b_tests).\n"},
+				Want:  files{"a": "", "b": "erlang_app", "b_test.app": `":b"`},
 			}},
 		},
 		{
 			name: "a second app beside the one of .app.src stays", lang: "erlang",
-			build: "erlang_app(\n    name = \"b\",\n    srcs = [\"src/b.erl\"],\n    app_name = \"b\",\n)\n",
+			build: "erlang_app(\n    name = \"b\",\n    srcs = [\"src/b.erl\"],\n)\n",
 			steps: []fixture.Step{{
 				Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n", "src/b.erl": "-module(b).\n"},
-				Want:  files{"erlang_app": "erlang_app", "b.srcs": `["src/b.erl"]`},
+				Want:  files{"demo": "erlang_app", "b.srcs": `["src/b.erl"]`},
 			}},
+		},
+		{
+			name: "a renamed application keeps its target", lang: "erlang",
+			steps: []fixture.Step{
+				{
+					Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n"},
+					Want:  files{"demo": "erlang_app", "demo.app_name": ""},
+				},
+				{Write: files{"src/demo.app.src": "{application, shop, []}.\n"}, Want: files{"demo.app_name": `"shop"`, "shop": ""}},
+			},
+		},
+		{
+			name: "a NIF named after the application leaves the name to it", lang: "erlang",
+			steps: []fixture.Step{
+				{
+					Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n-on_load(init/0).\ninit() -> erlang:load_nif(\"priv/demo\", 0).\n", "c_src/demo.c": ""},
+					Want:  files{"demo": "erlang_nif", "demo_app.app_name": `"demo"`, "demo_app.nifs": `[":demo"]`},
+				},
+				{Remove: []string{"src/demo.erl", "c_src/demo.c"}, Want: files{"demo": "", "demo_app": ""}},
+			},
 		},
 		{
 			name: "a renamed NIF replaces the generated one only", lang: "erlang",
@@ -203,11 +272,11 @@ erlang_erlc_opts`,
 			steps: []fixture.Step{
 				{
 					Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n-on_load(init/0).\ninit() -> erlang:load_nif(\"./old\", 0).\n", "c_src/demo.c": ""},
-					Want:  files{"old": "erlang_nif", "mine": "erlang_nif", "erlang_app.nifs": `[":old"]`},
+					Want:  files{"old": "erlang_nif", "mine": "erlang_nif", "demo.nifs": `[":old"]`},
 				},
 				{
 					Write: files{"src/demo.erl": "-module(demo).\n-on_load(init/0).\ninit() -> erlang:load_nif(\"./new\", 0).\n"},
-					Want:  files{"old": "", "new": "erlang_nif", "mine.copts": `["-O3"]`, "erlang_app.nifs": `[":new"]`},
+					Want:  files{"old": "", "new": "erlang_nif", "mine.copts": `["-O3"]`, "demo.nifs": `[":new"]`},
 				},
 			},
 		},
@@ -360,6 +429,13 @@ erlang_erlc_opts`,
 			},
 		},
 		{
+			name: "a config with no config above goes with its file", lang: "typescript",
+			steps: []fixture.Step{
+				{Write: files{"tsconfig.json": "{}\n", "a.ts": "export const a = 1;\n"}, Want: files{"tsconfig": "typescript_config", "a": "typescript_library"}},
+				{Remove: []string{"tsconfig.json", "a.ts"}, Want: files{"tsconfig": "", "a": ""}},
+			},
+		},
+		{
 			name: "a config that someone changed stays without its file", lang: "typescript",
 			build: "typescript_config(\n    name = \"tsconfig\",\n    testonly = True,\n    src = \"tsconfig.json\",\n)\n",
 			steps: []fixture.Step{{Want: files{"tsconfig.src": `"tsconfig.json"`}}},
@@ -375,6 +451,16 @@ erlang_erlc_opts`,
 			},
 		},
 		{
+			name: "a changed npm package stays without package.json", lang: "javascript",
+			steps: []fixture.Step{
+				{
+					Write: files{"../../pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "../../pnpm-workspace.yaml": "packages:\n  - pkg/*\n", "package.json": "{}\n", "a.js": "export const a = 1;\n"},
+					Want:  files{"pkg": "npm_package", "pkg.srcs": `["package.json",":a"]`},
+				},
+				{Replace: `name = "pkg",`, New: `name = "pkg", tags = ["manual"],`, Remove: []string{"package.json"}, Want: files{"a": "javascript_library", "pkg": "npm_package"}},
+			},
+		},
+		{
 			name: "the npm package goes with package.json", lang: "typescript",
 			steps: []fixture.Step{
 				{
@@ -382,6 +468,16 @@ erlang_erlc_opts`,
 					Want:  files{"pkg": "npm_package", "pkg.srcs": `["package.json",":a"]`},
 				},
 				{Remove: []string{"package.json"}, Want: files{"a": "typescript_library", "pkg": ""}},
+			},
+		},
+		{
+			name: "a changed npm package stays without package.json", lang: "typescript",
+			steps: []fixture.Step{
+				{
+					Write: files{"../../tsconfig.json": "{}\n", "../../pnpm-lock.yaml": "lockfileVersion: '9.0'\n", "../../pnpm-workspace.yaml": "packages:\n  - pkg/*\n", "package.json": "{}\n", "a.ts": "export const a = 1;\n"},
+					Want:  files{"pkg": "npm_package", "pkg.srcs": `["package.json",":a"]`},
+				},
+				{Replace: `name = "pkg",`, New: `name = "pkg", tags = ["manual"],`, Remove: []string{"package.json"}, Want: files{"a": "typescript_library", "pkg": "npm_package"}},
 			},
 		},
 		{
@@ -408,6 +504,20 @@ erlang_erlc_opts`,
 					Want:   files{"demo_proto.srcs": `["account.proto"]`, "demo_java_proto": "java_proto_library"},
 				},
 				{Remove: []string{"account.proto"}, Want: files{"demo_proto": "", "demo_java_proto": ""}},
+			},
+		},
+		{
+			name: "a changed binding outlives its schema", lang: "protobuf",
+			steps: []fixture.Step{
+				{
+					Write: files{"../../MODULE.bazel": "bazel_dep(name = \"rules_java\")\nbazel_dep(name = \"aspect_rules_ts\")\n", "user.proto": "syntax = \"proto3\";\npackage user;\n"},
+					Want:  files{"demo_proto": "proto_library", "demo_java_proto": "java_proto_library", "demo_proto_ts": "typescript_proto_library"},
+				},
+				{Replace: "name = \"demo_java_proto\",", New: "name = \"demo_java_proto\",\n    tags = [\"manual\"],", Want: files{"demo_java_proto": "java_proto_library"}},
+				{
+					Replace: "name = \"demo_proto_ts\",", New: "name = \"demo_proto_ts\",\n    tags = [\"manual\"],",
+					Remove: []string{"user.proto"}, Want: files{"demo_proto": "", "demo_java_proto": "java_proto_library", "demo_proto_ts": "typescript_proto_library"},
+				},
 			},
 		},
 		{
@@ -595,7 +705,7 @@ erlang_erlc_opts`,
 				},
 				{Write: files{"b.fbs": "table B {}\n"}, Want: files{"demo.srcs": `["a.fbs","b.fbs"]`, "demo_cc": "flatbuffers_cc_library", "demo_rust": ""}},
 				{Remove: []string{"a.fbs"}, Want: files{"demo.srcs": `["b.fbs"]`, "demo_rust": "flatbuffers_rust_library"}},
-				{Remove: []string{"b.fbs"}, Want: files{"demo": "", "demo_cc": "", "demo_rust": ""}},
+				{Replace: "name = \"demo_cc\",", New: "name = \"demo_cc\",\n    tags = [\"manual\"],", Remove: []string{"b.fbs"}, Want: files{"demo": "", "demo_cc": "flatbuffers_cc_library", "demo_rust": ""}},
 			},
 		},
 		{
@@ -625,17 +735,28 @@ erlang_erlc_opts`,
 			},
 		},
 		{
-			name: "a test goes with the last unittest, a binary with its main", lang: "d",
+			name: "a test goes with the last unittest, a handwritten binary keeps its source", lang: "d",
 			build: "d_binary(\n    name = \"tool\",\n    srcs = [\"run.d\"],\n)\n\nd_test(\n    name = \"by_hand\",\n    srcs = [\"a.d\"],\n)\n",
 			steps: []fixture.Step{
 				{
 					Write: files{"a.d": "module pkg.demo.a;\nunittest {}\n", "run.d": "void main() {}\n"},
-					Want:  files{"demo": "d_library", "demo_test": "d_test", "run": "d_binary", "tool": "d_binary", "by_hand": "d_test"},
+					Want:  files{"demo": "d_library", "demo.srcs": `["a.d"]`, "demo_test": "d_test", "run": "", "tool": "d_binary", "by_hand": "d_test"},
 				},
 				{
 					Write: files{"a.d": "module pkg.demo.a;\n", "run.d": "module pkg.demo.run;\n"},
-					Want:  files{"demo": "d_library", "demo_test": "", "run": "", "tool": "d_binary", "by_hand": "d_test"},
+					Want:  files{"demo": "d_library", "demo.srcs": `["a.d"]`, "demo_test": "", "run": "", "tool": "d_binary", "by_hand": "d_test"},
 				},
+			},
+		},
+		{
+			name: "a generated binary keeps its source without a main and goes with the file", lang: "d",
+			steps: []fixture.Step{
+				{
+					Write: files{"a.d": "module pkg.demo.a;\n", "run.d": "void main() {}\n"},
+					Want:  files{"demo.srcs": `["a.d"]`, "run": "d_binary", "run.srcs": `["run.d"]`},
+				},
+				{Write: files{"run.d": "module pkg.demo.run;\n"}, Want: files{"demo.srcs": `["a.d"]`, "run": "d_binary", "run.srcs": `["run.d"]`}},
+				{Remove: []string{"run.d"}, Want: files{"demo.srcs": `["a.d"]`, "run": ""}},
 			},
 		},
 		{
@@ -657,9 +778,211 @@ erlang_erlc_opts`,
 				{Write: files{"new.d": "enum t = import(name);\nvoid main() {}\n"}, Want: files{"new": "d_binary", "main.string_srcs": `["views/a.txt"]`}},
 			},
 		},
+		{
+			name: "a crate goes with its root, not with its modules", lang: "rust",
+			steps: []fixture.Step{
+				{Write: files{"src/lib.rs": "mod util;\n", "src/util.rs": "pub fn f() {}\n"}, Want: files{"demo.srcs": `["src/lib.rs","src/util.rs"]`}},
+				{Remove: []string{"src/lib.rs"}, Want: files{"demo": ""}},
+			},
+		},
+		{
+			name: "a crate with attributes of its own outlives its root", lang: "rust",
+			build: "rust_library(\n    name = \"demo\",\n    srcs = [\n        \"src/lib.rs\",\n        \"src/util.rs\",\n    ],\n    crate_name = \"demo\",\n    crate_root = \"src/lib.rs\",\n    rustc_flags = [\"-Cpanic=abort\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"src/lib.rs": "mod util;\n", "src/util.rs": "pub fn f() {}\n"}, Want: files{"demo": "rust_library"}},
+				{Remove: []string{"src/lib.rs"}, Want: files{"demo": "rust_library"}},
+			},
+		},
+		{
+			name: "a test goes with its file", lang: "zig",
+			steps: []fixture.Step{
+				{Write: files{"demo.zig": "pub fn f() void {}\n", "demo_test.zig": "test {}\n"}, Want: files{"demo": "zig_library", "demo_test.main": `"demo_test.zig"`}},
+				{Remove: []string{"demo_test.zig"}, Want: files{"demo": "zig_library", "demo_test": ""}},
+			},
+		},
+		{
+			name: "a changed test outlives its file", lang: "zig",
+			build: "zig_test(\n    name = \"demo_test\",\n    size = \"large\",\n    main = \"demo_test.zig\",\n)\n",
+			steps: []fixture.Step{{Want: files{"demo_test": "zig_test"}}},
+		},
+		{
+			name: "a binary goes with its files", lang: "go",
+			steps: []fixture.Step{
+				{Write: files{"main.go": "package main\n\nfunc main() {}\n"}, Want: files{"demo": "go_binary"}},
+				{Remove: []string{"main.go"}, Want: files{"demo": ""}},
+			},
+		},
+		{
+			name: "a changed binary outlives its files", lang: "go",
+			steps: []fixture.Step{
+				{Write: files{"main.go": "package main\n\nfunc main() {}\n"}, Want: files{"demo": "go_binary"}},
+				{
+					Replace: "    name = \"demo\",\n", New: "    name = \"demo\",\n    pure = \"on\",\n",
+					Remove: []string{"main.go"}, Want: files{"demo.pure": `"on"`},
+				},
+			},
+		},
+		{
+			name: "a binary with a name of its own outlives its files", lang: "go",
+			build: "go_binary(\n    name = \"tool\",\n    srcs = [\"tool.go\"],\n)\n",
+			steps: []fixture.Step{{Want: files{"tool": "go_binary"}}},
+		},
+		{
+			name: "the app of a directory goes with app.d", lang: "d",
+			build: "d_binary(\n    name = \"demo\",\n    srcs = [\"app.d\"],\n)\n",
+			steps: []fixture.Step{{Want: files{"demo": ""}}},
+		},
+		{
+			name: "a changed app outlives app.d", lang: "d",
+			build: "d_binary(\n    name = \"demo\",\n    srcs = [\"app.d\"],\n    linkopts = [\"-lm\"],\n)\n",
+			steps: []fixture.Step{{Want: files{"demo": "d_binary"}}},
+		},
+		{
+			name: "a library goes with its module, not with its stub", lang: "python",
+			steps: []fixture.Step{
+				{Write: files{"a.py": "A = 1\n", "a.pyi": "A: int\n"}, Want: files{"a.srcs": `["a.py","a.pyi"]`}},
+				{Remove: []string{"a.py"}, Want: files{"a": ""}},
+			},
+		},
+		{
+			name: "libraries that someone wrote or changed outlive a module", lang: "python",
+			build: "python_library(\n    name = \"stubs\",\n    srcs = [\n        \"a.pyi\",\n        \"gone.py\",\n    ],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"a.pyi": "A: int\n", "b.py": "B = 1\n", "b.pyi": "B: int\n"}, Want: files{"stubs": "python_library", "b": "python_library"}},
+				{
+					Replace: "    name = \"b\",\n", New: "    name = \"b\",\n    tags = [\"mine\"],\n",
+					Remove: []string{"b.py"}, Want: files{"stubs": "python_library", "b": "python_library"},
+				},
+			},
+		},
+		{
+			name: "a plain test goes with its file, one of another name stays", lang: "python",
+			build: "python_test(\n    name = \"by_hand\",\n    srcs = [\"b_test.py\"],\n    runner = \"plain\",\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"a_test.py": "import unittest\n\n\nclass A(unittest.TestCase):\n    def test_a(self):\n        pass\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n"},
+					Want:  files{"a_test.runner": `"plain"`, "by_hand": "python_test"},
+				},
+				{Remove: []string{"a_test.py"}, Want: files{"a_test": "", "by_hand": "python_test"}},
+			},
+		},
+		{
+			name: "an app and a NIF go with their sources, not with their headers", lang: "erlang",
+			steps: []fixture.Step{
+				{
+					Write: files{"src/demo.app.src": "{application, demo, [{vsn, \"1.0.0\"}]}.\n", "src/demo.erl": "-module(demo).\n-on_load(init/0).\ninit() -> erlang:load_nif(\"priv/fast\", 0).\n", "include/demo.hrl": "", "c_src/fast.c": "#include \"fast.h\"\n#include <erl_nif.h>\nERL_NIF_INIT(demo, 0, 0, 0, 0, 0)\n", "c_src/fast.h": ""},
+					Want:  files{"demo.hdrs": `["include/demo.hrl"]`, "fast.hdrs": `["c_src/fast.h"]`},
+				},
+				{Remove: []string{"src/demo.erl", "c_src/fast.c"}, Want: files{"demo": "", "fast": ""}},
+			},
+		},
+		{
+			name: "a module goes with its .psm1, not with its scripts", lang: "powershell",
+			steps: []fixture.Step{
+				{Write: files{"Demo.psm1": ". $PSScriptRoot/Private.ps1\n", "Private.ps1": "function f {}\n"}, Want: files{"demo.srcs": `["Demo.psm1","Private.ps1"]`}},
+				{Remove: []string{"Demo.psm1"}, Want: files{"demo": ""}},
+			},
+		},
+		{
+			name: "a package goes with Project.toml and its sources", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"Project.toml": "name = \"Demo\"\n", "src/Demo.jl": "module Demo\nend\n", "test/runtests.jl": "using Demo\n"}, Want: files{"Demo": "julia_library", "Demo_test": "julia_test"}},
+				{Write: files{"Project.toml": "[deps]\n"}, Remove: []string{"src/Demo.jl", "test/runtests.jl"}, Want: files{"Demo": "", "Demo_test": ""}},
+			},
+		},
+		{
+			name: "changed package rules outlive their sources", lang: "julia",
+			build: "julia_library(\n    name = \"Demo\",\n    srcs = [\"src/Demo.jl\"],\n    data = [\n        \"Project.toml\",\n        \"table.csv\",\n    ],\n)\n\njulia_test(\n    name = \"Demo_test\",\n    size = \"large\",\n    srcs = [\"test/runtests.jl\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"Project.toml": "[deps]\n"}, Want: files{"Demo": "julia_library", "Demo_test": "julia_test"}}},
+		},
+		{
+			name: "the npm links go with package.json and the lock file", lang: "javascript",
+			steps: []fixture.Step{
+				{Write: files{"package.json": "{\"name\": \"demo\"}\n", "pnpm-lock.yaml": "lockfileVersion: '9.0'\nimporters:\n  .: {}\n"}, Want: files{"node_modules": "npm_link_all_packages"}},
+				{Remove: []string{"pnpm-lock.yaml"}, Want: files{"node_modules": "npm_link_all_packages"}},
+				{Remove: []string{"package.json"}, Want: files{"node_modules": ""}},
+			},
+		},
+		{
+			name: "changed npm links outlive package.json", lang: "javascript",
+			build: "npm_link_all_packages(\n    name = \"node_modules\",\n    imported_links = [],\n)\n",
+			steps: []fixture.Step{{Want: files{"node_modules": "npm_link_all_packages"}}},
+		},
 	} {
 		t.Run(tc.lang+"/"+tc.name, func(t *testing.T) {
 			fixture.Rerun(t, composedByName()[tc.lang], tc.build, tc.steps...)
+		})
+	}
+}
+
+func TestDeletedSources(t *testing.T) {
+	for _, tc := range []struct{ lang, name, kind, attrs, changed string }{
+		{"cc", "gone_test", "cc_test", `srcs = ["gone_test.cc"], size = "small"`, `srcs = ["gone_test.cc"], size = "large"`},
+		{"cc", "demo", "cc_library", `srcs = ["gone.cc"]`, `srcs = ["gone.cc", "//x:other.c"]`},
+		{"cc", "demo", "cc_library", `hdrs = ["gone.h"]`, `hdrs = ["gone.h"], defines = ["X"]`},
+		{"cc", "demo", "cc_library", `srcs = ["gone.cc"], testonly = True`, `srcs = ["gone.cc"], testonly = False`},
+		{"cc", "demo", "cc_library", `srcs = ["gone.cc"], target_compatible_with = ["@platforms//os:android"]`, `srcs = ["gone.cc"], target_compatible_with = ["@platforms//os:linux"]`},
+		{"cc", "demo_cuda", "cuda_library", `srcs = ["gone.cu"], gpu_archs = ["sm_89"]`, `srcs = ["gone.cu"], gpu_archs = ["sm_120"]`},
+		{"java", "gone_test", "java_test", `srcs = ["GoneTest.java"], test_class = "demo.GoneTest"`, `srcs = ["GoneTest.java"], test_class = "demo.AllTests"`},
+		{"java", "demo", "java_library", `srcs = ["Gone.java"], platforms = ["android"]`, `srcs = ["Gone.java"], platforms = ["jvm"]`},
+		{"haskell", "Gone", "haskell_binary", `srcs = ["Gone.hs"], main_function = "Gone.main"`, `srcs = ["Gone.hs"], main_function = "Gone.run"`},
+		{"swift", "demo", "swift_library", `srcs = ["Gone.swift"], module_name = "demo"`, `srcs = ["Gone.swift"], module_name = "Other"`},
+		{"typescript", "gone", "typescript_library", `srcs = ["gone.ts"], declaration = True, tsconfig = "//:tsconfig"`, `srcs = ["gone.ts"], declaration = True, tsconfig = "//:strict"`},
+		{"typescript", "gone", "typescript_library", `declaration_srcs = ["gone.d.ts"]`, `declaration_srcs = ["gone.d.ts"], tags = ["manual"]`},
+		{"javascript", "gone_test", "javascript_test", `srcs = ["gone.test.js"], node_modules = "//:node_modules", package_json = "//:package_json"`, `srcs = ["gone.test.js"], node_modules = "//web:node_modules", package_json = "//:package_json"`},
+		{"ocaml", "gone", "ocaml_module", `src = "gone.ml", sig = "gone.mli"`, `src = "gone.ml", opts = ["-w"]`},
+		{"ocaml", "gone_test", "ocaml_test", `main = "gone_test.ml", size = "small"`, `main = "gone_test.ml", size = "large"`},
+		{"python", "gone", "python_library", `srcs = ["gone.py"], imports = [".."]`, `srcs = ["gone.py"], imports = [".."], data = ["a.txt"]`},
+		{"julia", "gone_test", "julia_test", `srcs = ["test/gone_test.jl"], size = "small"`, `srcs = ["test/gone_test.jl"], size = "large"`},
+		{"python", "ruff_config", "dx_tool_config", `src = "ruff.toml", tool = "ruff", visibility = ["//pkg/demo:__subpackages__"]`, `src = "ruff.toml", tool = "ruff", visibility = ["//other:__pkg__"]`},
+		{"protobuf", "demo_proto", "proto_library", `srcs = ["gone.proto"], option_deps = ["//options:options_proto"]`, `srcs = ["gone.proto"], option_deps = ["//options:options_proto"], tags = ["manual"]`},
+		{"cc", "demo", "cc_library", `srcs = ["gone.cc"], alwayslink = True, target_compatible_with = ["@platforms//os:android"]`, `srcs = ["gone.cc"], alwayslink = True`},
+		{"rust", "demo_build_script", "rust_build_script", `srcs = ["build.rs"], crate_features = [], crate_name = "demo_build_script", crate_root = "build.rs", edition = "2021", emit_warnings = True, pkg_name = "demo", use_cc_toolchain = 1, use_default_shell_env = 0, version = "0.1.0"`, `srcs = ["build.rs"], crate_features = ["x"], crate_name = "demo_build_script", crate_root = "build.rs", edition = "2021", pkg_name = "demo"`},
+		{"rust", "plain", "rust_test", `srcs = ["tests/plain.rs"], crate_root = "tests/plain.rs", edition = "2021", size = "small", use_libtest_harness = False`, `srcs = ["tests/plain.rs"], crate_root = "tests/plain.rs", rustc_flags = ["-g"], use_libtest_harness = False`},
+		{"elixir", "demo", "elixir_app", `srcs = ["lib/gone.ex"], app_version = "1"`, `srcs = ["lib/gone.ex"], priv = ["a.txt"]`},
+	} {
+		for _, state := range []struct{ attrs, want string }{{tc.attrs, ""}, {tc.changed, tc.kind}} {
+			t.Run(tc.lang+"/"+state.attrs, func(t *testing.T) {
+				build := tc.kind + "(name = \"" + tc.name + "\", " + state.attrs + ")\n"
+				fixture.Rerun(t, composedByName()[tc.lang], build, fixture.Step{Want: map[string]string{tc.name: state.want}})
+			})
+		}
+	}
+}
+
+func TestRulesThatGazelleCouldNotWriteStay(t *testing.T) {
+	julia := map[string]string{"Project.toml": "[deps]\n"}
+	for _, tc := range []struct {
+		lang, name, rule string
+		present          map[string]string
+	}{
+		{"julia", "another name", `julia_library(name = "mine", srcs = ["src/gone.jl"])`, julia},
+		{"julia", "another source", `julia_library(name = "gone", srcs = ["src/gone.jl", "tools/helper.jl"])`, julia},
+		{"julia", "another name and source", `julia_library(name = "mine", srcs = ["src/gone.jl", "tools/helper.jl"])`, julia},
+		{"julia", "a test of another file", `julia_test(name = "mine_test", srcs = ["test/gone.jl"])`, julia},
+		{"erlang", "another name", `erlang_nif(name = "mine", srcs = ["c_src/gone.c"], hdrs = ["c_src/gone.h"])`, nil},
+		{"erlang", "another name and source", `erlang_nif(name = "mine", srcs = ["c_src/gone.c", "native/extra.c"])`, nil},
+		{"erlang", "another source of an app", `erlang_app(name = "demo", srcs = ["src/gone.erl", "gen/extra.erl"])`, nil},
+		{"powershell", "another name", `powershell_library(name = "mine", srcs = ["Gone.psm1", "util.ps1"])`, nil},
+		{"powershell", "another source", `powershell_library(name = "demo", srcs = ["Gone.psm1", "lib/util.ps1"])`, nil},
+		{"python", "another name", `python_library(name = "mine", srcs = ["gone.py", "util.pyi"])`, nil},
+		{"python", "another source", `python_library(name = "gone", srcs = ["gone.py", "util.pyi"])`, nil},
+		{"go", "another name", `go_binary(name = "mine", srcs = ["gone.go"])`, nil},
+		{"go", "another source", `go_binary(name = "demo", srcs = ["gone.go", "util.c"])`, nil},
+		{"d", "another name", `d_binary(name = "mine", srcs = ["app.d", "gone.d"])`, nil},
+		{"d", "another source", `d_binary(name = "demo", srcs = ["app.d", "util.c"])`, nil},
+	} {
+		t.Run(tc.lang+"/"+tc.name, func(t *testing.T) {
+			kind, rest, _ := strings.Cut(tc.rule, "(")
+			name, _, _ := strings.Cut(strings.TrimPrefix(rest, `name = "`), `"`)
+			present := map[string]string{"tools/helper.jl": "", "native/extra.c": "", "c_src/gone.h": "", "gen/extra.erl": "", "util.ps1": "", "lib/util.ps1": "", "util.pyi": "", "util.c": ""}
+			for file := range present {
+				if !strings.Contains(tc.rule, `"`+file+`"`) {
+					delete(present, file)
+				}
+			}
+			maps.Copy(present, tc.present)
+			fixture.Rerun(t, composedByName()[tc.lang], tc.rule+"\n", fixture.Step{Write: present, Want: map[string]string{name: kind}})
 		})
 	}
 }

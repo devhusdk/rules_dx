@@ -1,6 +1,7 @@
 load("@dx_crates//dx_exec_core:data.bzl", "all_crate_deps")
+load("//cli:rust.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -9,6 +10,7 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_exec_core",
     srcs = [
+        "src/app_events.rs",
         "src/audit_policy.rs",
         "src/bazel_hint.rs",
         "src/common.rs",
@@ -16,7 +18,6 @@ rust_library(
         "src/guidance.rs",
         "src/lib.rs",
     ],
-    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_core",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -33,6 +34,7 @@ rust_library(
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
@@ -40,6 +42,7 @@ rust_test(
     name = "dx_exec_core_test",
     size = "small",
     srcs = [
+        "src/app_events.rs",
         "src/audit_policy.rs",
         "src/audit_policy_tests.rs",
         "src/bazel_hint.rs",
@@ -49,7 +52,6 @@ rust_test(
         "src/guidance.rs",
         "src/lib.rs",
     ],
-    compile_data = ["//cli:clippy.toml"],
     coverage_lib = ":dx_exec_core",
     crate_name = "dx_exec_core",
     crate_root = "src/lib.rs",
@@ -72,6 +74,7 @@ rust_test(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing:dx_testing",
     ],
 )

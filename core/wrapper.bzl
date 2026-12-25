@@ -1,15 +1,16 @@
 """Shared wrapper-forwarder plumbing for language rules."""
 
 load("//cli/launcher:defs.bzl", "native_launch_descriptor_path")
+load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initializer")
 load("//core:platform.bzl", "LIBRARY_MIN_OS_SUFFIX", "LIBRARY_PLATFORMS_ATTRS", "PLATFORMS_ATTRS", "check_library_min_os", "moved_platform_transition")
 load("//core:resources.bzl", "dx_test_cpu", "dx_test_execution_info", "dx_without_cpu_tags")
 load("//core:rlocation.bzl", "rlocation_path")
 load("//core:test_runner.bzl", "TEST_RUNNER_COMPATIBLE_WITH", "dx_test_runner", "dx_test_runner_error")
 load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//core/exec:binary_check.bzl", "binary_check")
+load("//core/quality:carried_tools.bzl", "carried_tool_attrs", "carried_tool_providers")
 load("//core/quality:pipeline.bzl", "upstream_tags")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "quality_sources_info", "single_target")
-load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
+load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo", "quality_sources_info", "single_target", "spec_source_files")
 load("//platforms/private:min_os.bzl", "min_os_kwargs")
 load("//platforms/private:target.bzl", "platforms_kwargs")
 
@@ -114,14 +115,7 @@ def dx_quality_sources(files, specs, label):
     order = []
     for spec in specs:
         key = spec[0]
-        exts = spec[1] if type(spec[1]) == "list" else [spec[1]]
-        excludes = tuple(spec[2]) if len(spec) > 2 else ()
-        spec_files = spec[3] if len(spec) > 3 else files
-        matched = [
-            f
-            for f in spec_files
-            if f.is_source and f.extension in exts and not f.basename.endswith(excludes)
-        ]
+        matched = spec_source_files(spec[3] if len(spec) > 3 else files, spec)
         if key not in buckets:
             buckets[key] = []
             order.append(key)
@@ -239,16 +233,6 @@ def dx_lcov_merger_attr():
         ),
     }
 
-def dx_collect_cc_coverage_attr():
-    """Returns the C/C++ coverage collector attribute for test forwarders."""
-    return {
-        "_collect_cc_coverage": attr.label(
-            default = Label("@dx_prebuilt//dx:collect_native"),
-            executable = True,
-            cfg = config.exec(exec_group = "test"),
-        ),
-    }
-
 DxProfileToolsInfo = provider(
     doc = "The LLVM tools that read the coverage profiles one executable writes, when it carries another LLVM's profile runtime than the cc toolchain's.",
     fields = {
@@ -321,28 +305,6 @@ def dx_forward_attrs(allow_files, upstream_providers, extra_attrs = None, upstre
         attrs.update(extra_attrs)
     return attrs
 
-def _dx_tool_attrs(quality_tools):
-    attrs = {}
-    for tool_id, label in (quality_tools or {}).items():
-        attrs["_dx_tool_" + tool_id] = attr.label(default = label, cfg = "exec", executable = True)
-    return attrs
-
-def _dx_tools_providers(ctx, quality_tools):
-    if not quality_tools:
-        return []
-    tools = {}
-    files = {}
-    runfiles = {}
-    unavailable = []
-    for tool_id in quality_tools:
-        tool = getattr(ctx.attr, "_dx_tool_" + tool_id)
-        tools[tool_id] = tool[DefaultInfo].files_to_run
-        files[tool_id] = tool[DefaultInfo].files
-        runfiles[tool_id] = tool[DefaultInfo].default_runfiles.files
-        if DxUnavailableToolInfo in tool:
-            unavailable.append(tool_id)
-    return [QualityToolsInfo(tools = tools, files = files, runfiles = runfiles, unavailable = unavailable)]
-
 def _dx_quality_files(ctx, extra_quality_attrs):
     files = list(ctx.files.srcs)
     for name in extra_quality_attrs or []:
@@ -393,6 +355,7 @@ def dx_forward_spec(
         validate = None,
         coverage_runfiles = None,
         coverage_providers = None,
+        coverage_tools = None,
         cfg = None,
         sibling_files = None,
         launcher = None):
@@ -414,13 +377,14 @@ def dx_forward_spec(
         validate = validate,
         coverage_runfiles = coverage_runfiles,
         coverage_providers = coverage_providers,
+        coverage_tools = coverage_tools or {},
         cfg = cfg,
         sibling_files = sibling_files,
         launcher = launcher,
     )
 
 _DX_LIBRARY_ONLY_FIELDS = ["instrument_srcs"]
-_DX_EXECUTABLE_ONLY_FIELDS = ["upstream_allow_files", "coverage_runfiles", "coverage_providers", "cfg", "sibling_files", "launcher"]
+_DX_EXECUTABLE_ONLY_FIELDS = ["upstream_allow_files", "coverage_runfiles", "coverage_providers", "coverage_tools", "cfg", "sibling_files", "launcher"]
 
 def dx_forward_spec_error(spec, kind):
     """Returns why spec cannot build a forward rule of kind ("library", "executable" or "test"), or "" when it can."""
@@ -428,7 +392,7 @@ def dx_forward_spec_error(spec, kind):
         return "dx wrapper: unknown runtime '" + spec.runtime + "': want \"mandatory\" or \"besteffort\""
     rejected = _DX_EXECUTABLE_ONLY_FIELDS if kind == "library" else _DX_LIBRARY_ONLY_FIELDS
     for field in rejected:
-        if getattr(spec, field) not in [None, [], False]:
+        if getattr(spec, field) not in [None, [], {}, False]:
             return "dx_forward_spec: " + field + " does not apply to " + kind + " rules"
     return ""
 
@@ -447,7 +411,7 @@ def _dx_forward_rule_attrs(language, spec, platforms_attrs):
         upstream_aspects = spec.upstream_aspects,
         upstream_allow_files = spec.upstream_allow_files,
     )
-    attrs.update(_dx_tool_attrs(language.quality_tools))
+    attrs.update(carried_tool_attrs(language.quality_tools))
     attrs.update(platforms_attrs)
     attrs["_wasm"] = attr.bool(default = language.wasm)
     return attrs
@@ -478,7 +442,7 @@ def dx_library_forward_rule(language, spec):
             [upstream[DefaultInfo]] +
             _dx_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs, instrument_srcs) +
             [dx_quality_sources(_dx_quality_files(ctx, extra_quality_attrs), quality_specs, str(ctx.label))] +
-            _dx_tools_providers(ctx, quality_tools) +
+            carried_tool_providers(ctx, quality_tools) +
             (extra_providers(ctx, upstream) if extra_providers else [])
         )
 
@@ -635,7 +599,7 @@ def dx_executable_forward_rule(language, kind, spec):
             dx_forwarded_quiet(upstream, quiet_providers) +
             _dx_coverage_runtime_providers(ctx, upstream, what, runtime, extra_quality_attrs, coverage) +
             [dx_quality_sources(_dx_quality_files(ctx, extra_quality_attrs), quality_specs, str(ctx.label))] +
-            _dx_tools_providers(ctx, quality_tools) +
+            carried_tool_providers(ctx, quality_tools) +
             (extra_providers(ctx, upstream) if extra_providers else [])
         )
         if launcher_info != None:
@@ -651,6 +615,8 @@ def dx_executable_forward_rule(language, kind, spec):
     attrs.update(dx_run_env_attrs())
     if kind == "test":
         attrs.update(dx_test_cpu_attr())
+    attrs.update(coverage_tool_attrs(spec.coverage_tools))
+    initializer = coverage_tools_initializer(spec.coverage_tools)
     toolchains = language.toolchains + spec.toolchains
     if sibling_files != None:
         toolchains = toolchains + [COREUTILS_TOOLCHAIN_TYPE]
@@ -659,6 +625,7 @@ def dx_executable_forward_rule(language, kind, spec):
             implementation = _impl,
             doc = "Forwards one " + what + " executable with dx quality sources.",
             executable = True,
+            initializer = initializer,
             cfg = cfg,
             provides = spec.provides,
             attrs = attrs,
@@ -667,6 +634,7 @@ def dx_executable_forward_rule(language, kind, spec):
     return rule(
         implementation = _impl,
         test = True,
+        initializer = initializer,
         cfg = cfg,
         provides = spec.provides,
         attrs = attrs,
@@ -768,11 +736,11 @@ def dx_src_path(package, src):
         src = src[1:]
     return package + "/" + src if package else src
 
-def dx_test_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None, upstream_env = False):
+def dx_test_upstream_kwargs(kwargs, srcs = None, upstream_env = False):
     """Returns the private upstream kwargs for one test shape."""
     out = dx_without_platform_kwargs(kwargs)
     out["tags"] = dx_upstream_tags(out.get("tags", None))
-    out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
+    out["visibility"] = ["//visibility:private"]
     out.setdefault("size", "small")
     out.pop("shard_count", None)
     if not upstream_env:
@@ -781,7 +749,7 @@ def dx_test_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None, ups
         out["srcs"] = srcs
     return out
 
-def dx_binary_upstream_kwargs(kwargs, srcs, upstream_visibility = None):
+def dx_binary_upstream_kwargs(kwargs, srcs):
     """Returns the private upstream kwargs for one binary shape."""
     out = dx_without_platform_kwargs(kwargs)
     if srcs:
@@ -789,17 +757,17 @@ def dx_binary_upstream_kwargs(kwargs, srcs, upstream_visibility = None):
     elif "srcs" in out:
         out.pop("srcs")
     out["tags"] = dx_upstream_tags(kwargs.get("tags", None))
-    out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
+    out["visibility"] = ["//visibility:private"]
     _drop_run_env(out)
     return out
 
-def dx_wrap_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None):
+def dx_wrap_upstream_kwargs(kwargs, srcs = None):
     """Returns the private upstream kwargs for one library shape."""
     out = {key: value for key, value in dx_without_platform_kwargs(kwargs).items() if key not in ("tags", "srcs")}
     if srcs != None:
         out["srcs"] = srcs
     out["tags"] = dx_upstream_tags(kwargs.get("tags", None))
-    out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
+    out["visibility"] = ["//visibility:private"]
     return out
 
 def dx_test_forward_kwargs(kwargs, run_env = True):
@@ -819,9 +787,9 @@ def dx_test_forward_kwargs(kwargs, run_env = True):
         out = dx_append_flags(out, "target_compatible_with", TEST_RUNNER_COMPATIBLE_WITH)
     return out
 
-def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, upstream_visibility = None, **kwargs):
+def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, **kwargs):
     """Instantiates one private upstream binary plus its public forwarder."""
-    effective = dx_binary_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs, upstream_visibility)
+    effective = dx_binary_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs)
     upstream_rule(
         name = name + "_upstream",
         **effective,
@@ -846,10 +814,10 @@ def dx_with_tag(tags, tag):
         out.append(tag)
     return out
 
-def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, coverage_collector = True, upstream_visibility = None, upstream_env = False, **kwargs):
+def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, coverage_collector = True, upstream_env = False, **kwargs):
     """Instantiates one private upstream test plus its public forwarder."""
     base = dict(upstream_kwargs) if upstream_kwargs != None else dict(kwargs)
-    effective = dx_test_upstream_kwargs(base, srcs = srcs, upstream_visibility = upstream_visibility, upstream_env = upstream_env)
+    effective = dx_test_upstream_kwargs(base, srcs = srcs, upstream_env = upstream_env)
     forward_srcs = quality_srcs if quality_srcs != None else (srcs if srcs != None else [])
     forward_kwargs = dx_test_forward_kwargs(kwargs, run_env = not upstream_env)
     if extra_forward_kwargs:
@@ -876,11 +844,11 @@ def dx_declare_library(forward_rule, name, **kwargs):
         kwargs = kwargs | {"tags": dx_with_tag(kwargs.get("tags"), "manual")}
     forward_rule(name = name, **kwargs)
 
-def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, upstream_visibility = None, **kwargs):
+def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, **kwargs):
     """Instantiates one private upstream library target plus its public forwarder."""
     upstream_rule(
         name = name + "_upstream",
-        **dx_wrap_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs, upstream_visibility),
+        **dx_wrap_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs),
     )
     forward_kwargs = dx_wrap_forward_kwargs(kwargs)
     if extra_forward_kwargs:

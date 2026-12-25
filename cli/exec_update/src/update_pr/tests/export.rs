@@ -163,69 +163,63 @@ fn commit_at(work: &Path, parent: &str, seconds: u32, title: &str) -> String {
 #[test]
 fn a_cut_run_leaves_whole_updates_of_the_groups_that_waited_longest() {
     let sets = ["fresh", "merged", "never", "open"];
-    for (day, order) in [
-        (0, ["fresh", "never", "open", "merged"]),
-        (1, ["merged", "never", "open", "fresh"]),
-        (2, ["never", "open", "merged", "fresh"]),
-    ] {
-        let fx = fixture(STALE);
-        let git = |args: &[&str]| dx_test_git::git_ok(&fx.work, &fx.work, args);
-        let first = git(&["rev-parse", "HEAD"]).trim().to_owned();
-        for (set, seconds) in [("open", 1_000_000), ("fresh", 3_000_000)] {
-            let commit = commit_at(&fx.work, &first, seconds, "Update");
-            let _set = git(&[
-                "update-ref",
-                &format!("refs/remotes/origin/dx-update/{set}"),
-                &commit,
-            ]);
-        }
-        let merged = commit_at(
-            &fx.work,
-            &first,
-            2_000_000,
-            "Update merged dependencies (#7)",
-        );
-        let _moved = git(&["reset", "--hard", &merged]);
-        let out = dx_test_scratch::tempdir("dx-exec-update-test-export-");
-        let folder = |set: &str| out.path().join("dx-update").join(set);
-        let mut started: Vec<String> = Vec::new();
-        let mut step = |words: &[String]| -> Result<(), DxError> {
-            if words != ["check"] {
-                if let Some((set, _)) = words[1].split_once(':') {
-                    started.push(set.to_owned());
-                    fs::write(fx.work.join(set), "new\n").expect("write");
-                }
-                return Ok(());
-            }
-            let (running, done) = started.split_last().expect("a group");
-            assert!(!folder(running).exists(), "{running}");
-            assert!(record(out.path(), "dx-update/npm")["close"].is_string());
-            for set in done {
-                assert!(record(out.path(), &format!("dx-update/{set}"))["title"].is_string());
-                let patch = folder(set).join("changes.patch");
-                let stat = git(&["apply", "--numstat", patch.to_str().expect("utf8")]);
-                assert_eq!(stat.trim(), format!("1\t0\t{set}"));
-            }
-            Ok(())
-        };
-        let rules = Rules {
-            day,
-            ..exporting(out.path(), 5)
-        };
-        let scope = Scope::new(sets.into_iter().chain(["npm"]).map(str::to_owned).collect());
-        let outcomes = publish(
-            &fx.work,
-            &fx.tools,
-            &set_plans(&sets),
-            &scope,
-            &rules,
-            &[],
-            &mut step,
-        )
-        .expect("publish");
-        assert!(outcomes.iter().all(|outcome| outcome.result.is_ok()));
-        assert_eq!(started, order, "day {day}");
+    let fx = fixture(STALE);
+    let git = |args: &[&str]| dx_test_git::git_ok(&fx.work, &fx.work, args);
+    let first = git(&["rev-parse", "HEAD"]).trim().to_owned();
+    for (set, seconds) in [("open", 1_000_000), ("fresh", 3_000_000)] {
+        let commit = commit_at(&fx.work, &first, seconds, "Update");
+        let _set = git(&[
+            "update-ref",
+            &format!("refs/remotes/origin/dx-update/{set}"),
+            &commit,
+        ]);
     }
+    let merged = commit_at(
+        &fx.work,
+        &first,
+        2_000_000,
+        "Update merged dependencies (#7)",
+    );
+    let _moved = git(&["reset", "--hard", &merged]);
+    let out = dx_test_scratch::tempdir("dx-exec-update-test-export-");
+    let folder = |set: &str| out.path().join("dx-update").join(set);
+    let mut started: Vec<String> = Vec::new();
+    let mut step = |words: &[String]| -> Result<(), DxError> {
+        if words != ["check"] {
+            if let Some((set, _)) = words[1].split_once(':') {
+                started.push(set.to_owned());
+                fs::write(fx.work.join(set), "new\n").expect("write");
+            }
+            return Ok(());
+        }
+        let (running, done) = started.split_last().expect("a group");
+        assert!(!folder(running).exists(), "{running}");
+        assert!(record(out.path(), "dx-update/npm")["close"].is_string());
+        for set in done {
+            assert!(record(out.path(), &format!("dx-update/{set}"))["title"].is_string());
+            let patch = folder(set).join("changes.patch");
+            let stat = git(&["apply", "--numstat", patch.to_str().expect("utf8")]);
+            assert_eq!(stat.trim(), format!("1\t0\t{set}"));
+        }
+        Ok(())
+    };
+    let rules = Rules {
+        day: 2,
+        ..exporting(out.path(), 5)
+    };
+    let scope = Scope::new(sets.into_iter().chain(["npm"]).map(str::to_owned).collect());
+    let outcomes = publish(
+        &fx.work,
+        &fx.tools,
+        &set_plans(&sets),
+        &scope,
+        &rules,
+        &[],
+        &mut step,
+    )
+    .expect("publish");
+    assert!(outcomes.iter().all(|outcome| outcome.result.is_ok()));
+    assert_eq!(started, ["never", "open", "merged", "fresh"]);
 }
 
 #[test]

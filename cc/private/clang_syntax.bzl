@@ -9,10 +9,10 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private/quality:nvcc_syntax.bzl", "nvcc_syntax_select", "nvcc_syntax_source")
 load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_toolchain_identity", "cc_toolchain_info")
 load("//core:resources.bzl", "dx_syntax_resources")
-load("//core/modules:versions.bzl", "CUDA_VERSION")
+load("//core/modules:cuda.bzl", "CUDA_VERSION")
 load("//core/quality:policy.bzl", "QualityPolicyInfo")
 load("//core/quality:real_core.bzl", "real_in_main_repo")
-load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "language_helper_admits", "upstream_source_class")
+load("//core/quality:sources.bzl", "UPSTREAM_CC_CLASS_EXTENSIONS", "forwarded_upstream", "holds_workspace_source", "is_workspace_file", "quality_helper_admits", "upstream_source_class")
 load("//core/quality/private:native_config_impl.bzl", "DxClangTidyProfileInfo", "DxNativeConfigInfo", "bound_config_targets", "policy_config_targets")
 
 visibility(["//cc/private/quality", "//cc/tests", "//cc/tests/fixtures/clang_tidy", "//core/quality", "//qt/tests"])
@@ -46,7 +46,7 @@ def staged_tidy_diagnostics(info, staged, owned):
     ]
 
 _SOURCE_EXTENSIONS = sorted([e for exts in UPSTREAM_CC_CLASS_EXTENSIONS.values() for e in exts])
-_MNEMONICS = ["CppCompile", "ObjcCompile", "CudaCompile"]
+CLANG_SYNTAX_MNEMONICS = ["CppCompile", "ObjcCompile", "CudaCompile"]
 _CUDA_VALUE_FLAGS = ["-I", "-isystem", "-iquote", "-D", "-U", "-include"]
 _CUDA_PASS_THROUGH = ["-Xcompiler", "--compiler-options", "-Xcudafe"]
 
@@ -60,7 +60,7 @@ _DROP_WITH_VALUE = ["-o", "-MF", "-MT", "-MQ", "--serialize-diagnostics"]
 _LAYERING_FLAGS = ["-fmodules-strict-decluse", "-fmodules-decluse"]
 _LAYERING_PREFIXES = ("-fmodule-map-file=", "-fmodule-name=")
 _GCC_ONLY = ["-fno-canonical-system-headers", "-fcanonical-system-headers", "-fno-diagnostics-show-caret", "-fdiagnostics-color=never"]
-_MSVC_DROP_PREFIXES = ["Fo", "Fd", "Fe", "Fa", "Fp", "Fi", "showIncludes", "sourceDependencies"]
+_MSVC_DROP_PREFIXES = ("/Fo", "/Fd", "/Fe", "/Fa", "/Fp", "/Fi", "/showIncludes", "/sourceDependencies")
 
 _MSVC_DEP_FLAGS = ["-MMD", "-MG", "-MP", "/clang:-MD", "/clang:-MMD", "/clang:-MG", "/clang:-MP"]
 _MSVC_DEP_WITH_VALUE = ["-MF", "-MQ", "/clang:-MF", "/clang:-MT", "/clang:-MQ"]
@@ -70,7 +70,7 @@ def _layering(arg):
     return arg in _LAYERING_FLAGS or arg.startswith(_LAYERING_PREFIXES)
 
 def _msvc_dropped(arg):
-    return len(arg) > 1 and arg[0] in "/-" and arg[1:].startswith(tuple(_MSVC_DROP_PREFIXES))
+    return ("/" + arg[1:] if arg.startswith("-") else arg).startswith(_MSVC_DROP_PREFIXES)
 
 def _msvc_syntax_argv(argv, src, identity):
     out = []
@@ -387,7 +387,7 @@ def _compile_actions(target):
     actions = getattr(target, "actions", None)
     if actions == None:
         return []
-    return [action for action in actions if action.mnemonic in _MNEMONICS]
+    return [action for action in actions if action.mnemonic in CLANG_SYNTAX_MNEMONICS]
 
 _HEADER_EXTENSIONS = ["h", "hh", "hpp", "hxx", "h++", "H"]
 
@@ -684,7 +684,7 @@ clang_syntax_aspect = aspect(
     implementation = _clang_syntax_impl,
     doc = "Replays the compile actions of a C/C++/Objective-C target with -fsyntax-only.",
     attr_aspects = ["upstream"],
-    propagation_predicate = language_helper_admits("cc"),
+    propagation_predicate = quality_helper_admits("cc"),
     fragments = ["cpp"],
     requires = [cc_header_language_aspect],
     toolchains = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)],

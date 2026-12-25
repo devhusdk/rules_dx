@@ -1,0 +1,14 @@
+load("@rules_dx//typescript:defs.bzl", "typescript_doc_shard")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//visibility:public"],
+)
+
+typescript_doc_shard(
+    name = "root_docs",
+    srcs = ["src/index.ts"],
+    entry_points = ["src/index.ts"],
+    package = "root",
+    tsconfig = "tsconfig.json",
+)

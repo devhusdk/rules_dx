@@ -1,0 +1,10 @@
+load("@rules_dx//core:defs.bzl", "dx_tool_config")
+
+# gazelle:resolve python pytest @pypi//pytest
+
+dx_tool_config(
+    name = "ruff_config",
+    src = "ruff.toml",
+    tool = "ruff",
+    visibility = ["//:__subpackages__"],
+)

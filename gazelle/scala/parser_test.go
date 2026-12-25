@@ -100,17 +100,14 @@ func TestParsePackage(t *testing.T) {
 	if err != nil || got != "com.example.demo" {
 		t.Errorf("package = %q, %v; want com.example.demo", got, err)
 	}
-	if got, err := fixture.ParsedPackage(Parse([]byte("class Demo\n"))); err != nil || got != "" {
-		t.Errorf("package default = %q, %v; want empty", got, err)
+	if pkg, parsedErr := fixture.ParsedPackage(Parse([]byte("class Demo\n"))); parsedErr != nil || pkg != "" {
+		t.Errorf("package default = %q, %v; want empty", pkg, parsedErr)
 	}
 }
 
 func TestDefinesMain(t *testing.T) {
 	if Parse([]byte("package demo\n\ndef main() {}\n")).Main {
 		t.Error("DefinesMain matched a main without args")
-	}
-	if !Parse([]byte("package demo\n\ndef main(args: Array[String]) {}\n")).Main {
-		t.Error("DefinesMain missed a main function with args")
 	}
 	if Parse([]byte("package demo\n\nclass Demo {\n  // def main()\n}\n")).Main {
 		t.Error("DefinesMain matched a commented main")
@@ -265,12 +262,39 @@ func TestParseImportsRootPrefix(t *testing.T) {
 	}
 }
 
+func TestParseMainClass(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"package a.b\nobject O { def main(args: Array[String]): Unit = () }\n", "a.b.O"},
+		{"package a\npackage b\nobject O extends App\n", "a.b.O"},
+		{"package a {\n  package b {\n    object O { def main(args: Array[String]): Unit = () }\n  }\n}\n", "a.b.O"},
+		{"package a\n@main def run(): Unit = ()\n", "a.run"},
+		{"package a\nobject O {\n  @main def run(): Unit = ()\n}\n", "a.run"},
+		{"object A\nobject B extends App\nobject C extends App\n", "B"},
+	} {
+		got := Parse([]byte(tc.src))
+		if !got.Main || got.MainClass != tc.want {
+			t.Errorf("Parse(%q) = %v %q, want class %q", tc.src, got.Main, got.MainClass, tc.want)
+		}
+	}
+	for _, src := range []string{
+		"object O { private def main(args: Array[String]): Unit = () }",
+		"object O { def main(args: Array[String]): Int = 0 }",
+		"object O { object P { def main(args: Array[String]): Unit = () } }",
+		"def main(args: Array[String]) = ()\n",
+		"object O { def main(args: Array[String], n: Int) = () }",
+	} {
+		if Parse([]byte(src)).Main {
+			t.Errorf("Parse(%q).Main = true, want false", src)
+		}
+	}
+}
+
 func TestParseReportsPackageMainAndImports(t *testing.T) {
 	got := Parse([]byte("package demo\n\nimport com.example.Widget\n\nobject App {\n  def main(args: Array[String]): Unit = {}\n}\n"))
 	if got.Package != "demo" || got.PackageErr != nil || !got.Main || !reflect.DeepEqual(got.Imports, []string{"com.example.Widget"}) {
 		t.Errorf("Parse = %+v", got)
 	}
-	if got := Parse([]byte("package a {}\npackage b {}\n")); got.PackageErr == nil || got.Main {
-		t.Errorf("Parse separate packages = %+v, want a package error", got)
+	if duplicate := Parse([]byte("package a {}\npackage b {}\n")); duplicate.PackageErr == nil || duplicate.Main {
+		t.Errorf("Parse separate packages = %+v, want a package error", duplicate)
 	}
 }

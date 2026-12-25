@@ -353,7 +353,7 @@ fn a_doubtful_scan_never_reuses_a_slot_with_work_in_it() {
 #[test]
 fn a_doubtful_scan_reuses_only_a_slot_whose_ignored_files_are_disposable() {
     let fixture = Fixture::new();
-    include_user_bazelrc(&fixture);
+    ignore_user_bazelrc(&fixture);
     fs::write(fixture.main.join("user.bazelrc"), MAIN_BAZELRC).expect("bazelrc");
     let pool = fixture.pool();
     let host = FakeHost::new();

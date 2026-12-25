@@ -1,4 +1,4 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
+#![cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::string_slice))]
 
 extern crate alloc;
 
@@ -806,10 +806,13 @@ fn run() -> Result<(), HarnessError> {
         path: display(&paths.params),
         detail: error.to_string(),
     })?;
-    let argv = [
-        "quality_runner".to_owned(),
-        format!("@{}", display(&paths.params)),
-    ];
+    let runner_name = plan
+        .runner
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let argv = [runner_name.clone(), format!("@{}", display(&paths.params))];
     let runner_out = run_child(&plan.runner, &argv, "runner")?;
     if manifest_ref.runner_failure {
         if runner_out.status.starts_with("exit 0") {
@@ -817,13 +820,14 @@ fn run() -> Result<(), HarnessError> {
                 detail: "runner exited 0 but the case expects a failure".to_owned(),
             });
         }
-        let raw =
-            runner_error_text(&runner_out.stderr).ok_or_else(|| HarnessError::RunnerFailed {
+        let raw = runner_error_text(&runner_out.stderr, &runner_name).ok_or_else(|| {
+            HarnessError::RunnerFailed {
                 detail: format!(
-                    "runner {} without a quality_runner error: {}",
+                    "runner {} without a {runner_name} error: {}",
                     runner_out.status, runner_out.stderr
                 ),
-            })?;
+            }
+        })?;
         let normalized = normalize_scratch(&raw, &display(&paths.scratch_parent));
         return compare_golden(&plan, &name, normalized.as_bytes());
     }
@@ -876,10 +880,10 @@ fn runfiles_root(resolver: &Resolver) -> PathBuf {
 
 #[must_use]
 #[inline]
-pub fn runner_error_text(stderr: &str) -> Option<String> {
-    const MARKER: &str = "quality_runner: ";
-    let line = stderr.lines().rev().find(|line| line.contains(MARKER))?;
-    let (_, message) = line.rsplit_once(MARKER)?;
+pub fn runner_error_text(stderr: &str, runner_name: &str) -> Option<String> {
+    let marker = format!("{runner_name}: ");
+    let line = stderr.lines().rev().find(|line| line.contains(&marker))?;
+    let (_, message) = line.rsplit_once(&marker)?;
     Some(format!("{}\n", message.trim_end()))
 }
 
@@ -989,7 +993,7 @@ fn work_paths() -> Result<Paths, HarnessError> {
 mod tests {
     use super::*;
     use prost::Message as _;
-    use quality_runner::request;
+    use quality_request::request;
 
     #[test]
     fn ambient_files_parse_and_land_under_the_scratch_parent() {
@@ -1306,7 +1310,7 @@ mod tests {
             expected: PathBuf::from("/runfiles/expected.txt"),
             manifest,
             printer: PathBuf::from("/runfiles/print_result"),
-            runner: PathBuf::from("/runfiles/quality_runner"),
+            runner: PathBuf::from("/runfiles/quality_parse"),
             siblings: vec![(
                 "matrix/lib.rs".to_owned(),
                 PathBuf::from("/runfiles/matrix_lib.rs"),
@@ -1361,12 +1365,16 @@ mod tests {
 
     #[test]
     fn runner_error_text_strips_the_log_prefix() {
-        let stderr = "note\n\u{1b}[31mERROR\u{1b}[0m quality_runner: quality_runner: pipeline failed: boom  \n";
+        let stderr = "note\n\u{1b}[31mERROR\u{1b}[0m quality_parse: quality_parse: pipeline failed: boom  \n";
         assert_eq!(
-            runner_error_text(stderr).as_deref(),
+            runner_error_text(stderr, "quality_parse").as_deref(),
             Some("pipeline failed: boom\n")
         );
-        assert_eq!(runner_error_text("panicked at main.rs\n"), None);
+        assert_eq!(runner_error_text(stderr, "matrix_runner"), None);
+        assert_eq!(
+            runner_error_text("panicked at main.rs\n", "quality_parse"),
+            None
+        );
     }
 
     #[test]
@@ -1412,7 +1420,7 @@ mod tests {
                     "upstream_keys": [],
                 }
             },
-            "runner_key": "rules_dx/quality_runner",
+            "runner_key": "rules_dx/quality_parse",
             "printer_key": "rules_dx/print_result",
             "expected_key": "rules_dx/expected.txt",
             "update_file": "matrix_probe.expected.update",

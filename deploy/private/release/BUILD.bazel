@@ -19,6 +19,7 @@ load(":sbom.bzl", "sbom_release")
 load(":sbom_tests.bzl", "sbom_file_tests", "sbom_unit_tests")
 load(":signing.bzl", "signed_release")
 load(":signing_tests.bzl", "signing_unit_tests")
+load(":tool_notices.bzl", "tool_notices")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -61,6 +62,7 @@ rust_library(
         "//cli/error:dx_error",
         "//cli/fingerprint:dx_fingerprint",
         "//cli/generate:dx_generate",
+        "//cli/module_bazel:dx_module_bazel",
         "//cli/path:dx_path",
         "//cli/process_core:dx_process_core",
         "//cli/sbom:dx_sbom",
@@ -71,6 +73,7 @@ rust_library(
 rust_library(
     name = "dx_release_notice",
     srcs = [
+        "src/notice/args.rs",
         "src/notice/inventory.rs",
         "src/notice/lib.rs",
         "src/notice/runtimes.rs",
@@ -94,6 +97,7 @@ rust_test(
     name = "dx_release_notice_test",
     size = "small",
     srcs = [
+        "src/notice/args.rs",
         "src/notice/inventory.rs",
         "src/notice/lib.rs",
         "src/notice/runtimes.rs",
@@ -719,6 +723,8 @@ sbom_file_tests(
     want = "39c6c01f30d6b5e3bc7f2e2bed8aebac8bfb8dba43d5359a9ca00f7a26c37419",
 )
 
+tool_notices(name = "tool_notices")
+
 notice_bundle(
     name = "notice_demo",
     inventory = ":notice_demo_inventory.txt",
@@ -769,7 +775,6 @@ filegroup(
         "//:audit_curator",
         "//cli/audit:schemas",
         "//cli/cli:man_pages",
-        "//cli/dx_config:schema",
         "//cli/output:schema/events.schema.json",
     ],
 )
@@ -824,6 +829,7 @@ real_source_target(
         "signing_tests.bzl",
         "tool.bzl",
         "consumer/consumer.BUILD.bazel",
+        "tool_notices.bzl",
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],

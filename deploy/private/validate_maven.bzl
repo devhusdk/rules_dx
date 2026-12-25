@@ -1,6 +1,7 @@
 """Validators for the maven deploy rule."""
 
-load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "only_chars", "suffix_error")
+load("//core:packaging.bzl", "only_chars")
+load(":validate.bzl", "NAME_CHARS", "VERSION_CHARS", "suffix_check")
 
 visibility("private")
 
@@ -55,35 +56,10 @@ def maven_version_error(version):
                 "': want a version that is not made only of dots")
     return ""
 
-def _maven_jar_kind_error(kind, filename):
-    """Validates one jar-like filename value for a given kind."""
-    if type(filename) != "string" or filename == "":
-        return ("maven_deploy: invalid " + kind + " '" + str(filename) +
-                "': want a non-empty .jar filename")
-    if not filename.endswith(".jar"):
-        return ("maven_deploy: invalid " + kind + " '" + filename +
-                "': want a filename ending in .jar")
-    return ""
+maven_jar_error = suffix_check("maven_deploy", "jar", ".jar", "a non-empty .jar filename", "a filename ending in .jar")
 
-def maven_jar_error(filename):
-    """Validates one jar filename value."""
-    return _maven_jar_kind_error("jar", filename)
+maven_sources_error = suffix_check("maven_deploy", "sources jar", ".jar", "a non-empty .jar filename", "a filename ending in .jar")
 
-def maven_sources_error(filename):
-    """Validates one sources jar filename value."""
-    return _maven_jar_kind_error("sources jar", filename)
+maven_javadoc_error = suffix_check("maven_deploy", "javadoc jar", ".jar", "a non-empty .jar filename", "a filename ending in .jar")
 
-def maven_javadoc_error(filename):
-    """Validates one javadoc jar filename value."""
-    return _maven_jar_kind_error("javadoc jar", filename)
-
-def maven_pom_error(filename):
-    """Validates one pom filename value."""
-    return suffix_error(
-        "maven_deploy",
-        "pom",
-        filename,
-        ".pom",
-        "a non-empty .pom filename",
-        "a filename ending in .pom",
-    )
+maven_pom_error = suffix_check("maven_deploy", "pom", ".pom", "a non-empty .pom filename", "a filename ending in .pom")

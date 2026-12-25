@@ -1,3 +1,5 @@
+//go:build !windows
+
 package rust
 
 import (
@@ -12,24 +14,6 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
-
-func stderrOf(t *testing.T, run func()) []string {
-	t.Helper()
-	file, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	original := os.Stderr
-	os.Stderr = file
-	defer func() { os.Stderr = original }()
-	run()
-	content, err := os.ReadFile(file.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
-	return slices.Collect(strings.Lines(string(content)))
-}
 
 func TestGenerateStopsOnlyForUnreadableFilesItNeeds(t *testing.T) {
 	link := func(target string) func(string) error {
@@ -60,7 +44,7 @@ func TestGenerateStopsOnlyForUnreadableFilesItNeeds(t *testing.T) {
 		{"BUILD link to a directory", "", "fixtures/BUILD", link("a"), nil, nil, nil},
 		{"BUILD link to itself", "", "fixtures/BUILD", link("BUILD"), []string{"rust: skipped fixtures/BUILD: "}, nil, nil},
 		{"folder no rule lists", "", "data", lock, unlessRoot("rust: skipped data: "), nil, nil},
-		{"folder a rule lists", listing, "data", lock, nil, unlessRoot("rust: : open "), nil},
+		{"folder a rule lists", listing, "data", lock, unlessRoot("rust: skipped data: "), unlessRoot("rust: : open "), nil},
 		{"folder in a fixture", "", "fixtures/a/shut", lock, unlessRoot("rust: skipped fixtures/a/shut: "), nil, nil},
 		{"fixture BUILD", "", "fixtures/a/BUILD.bazel", lock, unlessRoot("rust: skipped fixtures/a/BUILD.bazel: "), unlessRoot("rust: fixtures/a: read BUILD.bazel: "), nil},
 	} {
@@ -82,18 +66,15 @@ func TestGenerateStopsOnlyForUnreadableFilesItNeeds(t *testing.T) {
 				t.Fatal(err)
 			}
 			args.File = file
-			args.Config.Exts = map[string]interface{}{languageName: &rustConfig{corpus: true}}
+			args.Config.Exts = map[string]any{languageName: &rustConfig{corpus: true}}
 			l := &rustLang{}
 			listed := map[string][]string{}
 			notes := stderrOf(t, func() {
-				for _, r := range l.GenerateRules(args).Gen {
+				for _, r := range fixture.GenerateAndFinish(l, args).Gen {
 					listed[r.Name()] = append(r.AttrStrings("starlark_srcs"), r.AttrStrings("markdown_srcs")...)
 				}
 			})
-			var errors []string
-			for _, e := range l.errors {
-				errors = append(errors, e.Message)
-			}
+			errors := fixture.Refusals(t, l)
 			for _, check := range []struct{ got, want []string }{{notes, tc.notes}, {errors, tc.errors}} {
 				if !slices.EqualFunc(check.got, check.want, strings.HasPrefix) {
 					t.Errorf("messages = %q, want %q", check.got, check.want)
@@ -134,7 +115,11 @@ func TestGenerateReportsASourceItCannotFollow(t *testing.T) {
 			if err := os.Chmod(shut, 0); err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { _ = os.Chmod(shut, 0o755) })
+			t.Cleanup(func() {
+				if chmodErr := os.Chmod(shut, 0o755); chmodErr != nil {
+					t.Error(chmodErr)
+				}
+			})
 			file, err := rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), "pkg", []byte(library))
 			if err != nil {
 				t.Fatal(err)
@@ -143,7 +128,7 @@ func TestGenerateReportsASourceItCannotFollow(t *testing.T) {
 			l := &rustLang{}
 			var result language.GenerateResult
 			stderrOf(t, func() { result = l.GenerateRules(args) })
-			if _, err := os.Stat(filepath.Join(args.Dir, tc.link)); err == nil {
+			if _, statErr := os.Stat(filepath.Join(args.Dir, tc.link)); statErr == nil {
 				if len(l.errors) != 0 || len(result.Gen) == 0 {
 					t.Errorf("errors = %v, rules = %v, want a rule and no errors", l.errors, result.Gen)
 				}

@@ -1,7 +1,7 @@
 use dx_error::DxError;
+use dx_lockfiles::paket;
 
 use super::{Fetch, Findings, Latest, compare_declared, release_cmp, semver_cmp};
-use crate::edit::request::plans::paket_tokens;
 use core::cmp::Ordering;
 use serde_json::Value;
 
@@ -35,7 +35,7 @@ pub fn outdated(
 }
 
 fn declaration(line: &str) -> Option<(String, String)> {
-    let tokens = paket_tokens(line);
+    let tokens = paket::words(line);
     let [(_, _, kind), (_, _, id), ref rest @ ..] = *tokens.as_slice() else {
         return None;
     };

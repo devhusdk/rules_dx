@@ -342,7 +342,6 @@ where
         outdated,
         prune,
         clean_bazel,
-        check,
         expunge,
         add_missing,
         pr,
@@ -393,12 +392,11 @@ where
     let agent = dx_process::is_agent(env_get);
     let output_from_flag = output.is_some();
     let fail_on_from_flag = fail_on.is_some();
-    let apply_without_output_flag = command == Command::Init && apply && !output_from_flag;
     let output_name = resolve_output_name(
         Some(command),
         output.as_deref(),
         invocation_defaults::env_string(env_get, DX_OUTPUT_ENV).as_deref(),
-        agent && !apply_without_output_flag,
+        agent,
     );
     let fail_on_name = fail_on.unwrap_or_else(|| "warning".to_owned());
     let color_name_second = color_name.unwrap_or_else(|| "auto".to_owned());
@@ -635,6 +633,9 @@ where
     {
         return Err(unsupported(command, scope.clone()));
     }
+    if max_regression.is_some() && compare.is_none() {
+        return Err(unsupported(command, "--max-regression without --compare"));
+    }
     if command == Command::Docs {
         if port.is_some() && !serve {
             return Err(unsupported(command, "--port without --serve"));
@@ -773,7 +774,7 @@ where
         platform,
         all_platforms,
         platforms: listed_platforms,
-        coverage_minimums: dx_config::CoverageConfig::default(),
+        coverage_minimums: dx_settings::CoverageMinimums::default(),
         targets,
         bazel_options,
         app_args,
@@ -794,7 +795,6 @@ where
         outdated,
         prune,
         clean_bazel,
-        check,
         expunge,
         add_missing,
         pr,
@@ -1019,7 +1019,7 @@ mod startup_tests {
     fn json_intent_applies_per_command_fallback() {
         let empty_env = |_: &str| None;
         let json_env = |name: &str| (name == "DX_OUTPUT").then(|| "json".to_owned());
-        for words in [&["completion"][..], &["deploy"][..]] {
+        for words in [&["completion"][..], &["explain"][..]] {
             assert!(
                 !json_output_intent(&strings(words), &json_env, false),
                 "{words:?}"
@@ -1103,8 +1103,8 @@ mod startup_tests {
                 }
             }
             assert!(
-                !json_output_intent(&strings(&["deploy", "--bogus"]), &agent, false),
-                "{marker} deploy --bogus"
+                !json_output_intent(&strings(&["explain", "--bogus"]), &agent, false),
+                "{marker} explain --bogus"
             );
             assert!(
                 json_output_intent(&strings(&["lint", "--bogus"]), &agent, false),

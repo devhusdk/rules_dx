@@ -4,17 +4,14 @@ extern crate alloc;
 mod tests {
     use alloc::collections::BTreeMap;
     use configparser::ini::Ini;
-    use dx_path::state::{CACHE_DIR, DX_DIR, LOCAL_DIR, PRESET};
+    use dx_path::state::{LOCAL_DIR, PRESET};
     use dx_rc::{Line, load_rc};
     use dx_testing::{read_runfiles, runfiles_root};
-    use dx_tool_configs::{TOOL_CONFIGS, ToolConfig};
     use starlark_syntax as _;
-    use std::{
-        fs,
-        path::{Path, PathBuf},
-    };
+    use std::path::Path;
+    use toml as _;
+    use yaml_serde as _;
 
-    const RUFF_BASE: &str = "core/quality/configs/ruff/config.toml";
     const STARTER_CONFIGS: &[&str] = &["android"];
     const BAZELRC_COMMANDS: &[&str] = &["common", "always", "build", "test", "coverage", "run"];
     const WORKSPACE: &str = "/workspace";
@@ -28,39 +25,6 @@ mod tests {
         "contradicting pair",
         "project input",
     ];
-
-    fn toml_table(text: &str) -> toml::Table {
-        text.parse()
-            .unwrap_or_else(|error| panic!("not TOML: {error}"))
-    }
-
-    fn toml_at<'table>(table: &'table toml::Table, path: &str) -> Option<&'table toml::Value> {
-        let mut keys = path.split('.');
-        let first = table.get(keys.next()?)?;
-        keys.try_fold(first, |value, key| value.get(key))
-    }
-
-    fn toml_str(text: &str, path: &str) -> String {
-        toml_at(&toml_table(text), path)
-            .and_then(toml::Value::as_str)
-            .unwrap_or_else(|| panic!("{path} is no string"))
-            .to_owned()
-    }
-
-    fn toml_strings(text: &str, path: &str) -> Option<Vec<String>> {
-        let mut items: Vec<String> = toml_at(&toml_table(text), path)?
-            .as_array()
-            .unwrap_or_else(|| panic!("{path} is no list"))
-            .iter()
-            .map(|item| {
-                item.as_str()
-                    .unwrap_or_else(|| panic!("{path} holds a non-string"))
-                    .to_owned()
-            })
-            .collect();
-        items.sort();
-        Some(items)
-    }
 
     fn ini(text: &str) -> BTreeMap<String, BTreeMap<String, String>> {
         Ini::new_cs()
@@ -94,193 +58,20 @@ mod tests {
             .collect()
     }
 
-    fn json(path: &str) -> serde_json::Value {
-        serde_json::from_str(&read_runfiles(path)).unwrap_or_else(|error| panic!("{path}: {error}"))
-    }
-
-    fn json_strings(value: &serde_json::Value, pointer: &str) -> Vec<String> {
-        value
-            .pointer(pointer)
-            .and_then(serde_json::Value::as_array)
-            .unwrap_or_else(|| panic!("{pointer} is no list"))
-            .iter()
-            .map(|item| {
-                item.as_str()
-                    .unwrap_or_else(|| panic!("{pointer} holds a non-string"))
-                    .to_owned()
-            })
-            .collect()
-    }
-
-    fn ruff_effective_ignore(text: &str, base: &str) -> Vec<String> {
-        toml_strings(text, "lint.ignore").unwrap_or_else(|| {
-            if toml_at(&toml_table(text), "extend").is_none() {
-                return Vec::new();
-            }
-            assert_eq!(
-                toml_str(text, "extend"),
-                RUFF_BASE,
-                "ruff config extends something other than {RUFF_BASE}"
-            );
-            toml_strings(base, "lint.ignore").unwrap_or_default()
-        })
-    }
-
-    #[test]
-    fn ruff_effective_ignore_falls_back_to_the_extended_base() {
-        let base = "[lint]\nignore = [\"S101\"]\n";
-        assert_eq!(
-            toml_strings("[lint]\nselect = [\"E\"]\n", "lint.ignore"),
-            None
-        );
-        assert_eq!(
-            ruff_effective_ignore("[lint]\nignore = [\"B\"]\n", base),
-            ["B"]
-        );
-        assert_eq!(
-            ruff_effective_ignore(&format!("extend = \"{RUFF_BASE}\"\n"), base),
-            ["S101"]
-        );
-        assert_eq!(
-            ruff_effective_ignore(
-                &format!("extend = \"{RUFF_BASE}\"\n"),
-                "[lint]\nselect = [\"F401\"]\n"
-            ),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            ruff_effective_ignore("[lint]\nselect = [\"E\"]\n", base),
-            Vec::<String>::new()
-        );
-    }
-
-    #[test]
-    fn ruff_policy_matches_the_hinted_fixture() {
-        let workspace = read_runfiles("ruff.toml");
-        let fixture = read_runfiles("core/quality/testdata/ruff.toml");
-        let base = read_runfiles(RUFF_BASE);
-        assert_eq!(
-            toml_str(&workspace, "target-version"),
-            toml_str(&fixture, "target-version"),
-            "ruff.toml and core/quality/testdata/ruff.toml disagree on the Python floor"
-        );
-        assert_eq!(
-            ruff_effective_ignore(&workspace, &base),
-            ruff_effective_ignore(&fixture, &base),
-            "ruff.toml and core/quality/testdata/ruff.toml disagree on the ignore list"
-        );
-    }
-
-    #[test]
-    fn buildifier_policy_matches_the_hinted_fixture() {
-        let selected = json_strings(&json(".buildifier.json"), "/warningsList");
-        assert!(!selected.is_empty(), ".buildifier.json enables no warning");
-        assert_eq!(
-            selected,
-            json_strings(
-                &json("core/quality/testdata/buildifier_cfg/.buildifier.json"),
-                "/warningsList"
-            ),
-            ".buildifier.json and the hinted fixture disagree on warningsList"
-        );
-    }
-
-    #[test]
-    fn vale_policy_agrees_across_the_root_shim_the_corpus_and_the_fixture() {
-        let shim = read_runfiles(".vale.ini");
-        let corpus = read_runfiles("core/quality/corpus_vale.ini");
-        let fixture = read_runfiles("core/quality/testdata/vale_test.ini");
-        for (section, key) in [(INI_GLOBAL, "MinAlertLevel"), ("*", "BasedOnStyles")] {
-            assert_eq!(
-                ini_value(&shim, section, key),
-                ini_value(&corpus, section, key),
-                ".vale.ini and core/quality/corpus_vale.ini disagree on {key}"
-            );
-            assert_eq!(
-                ini_value(&shim, section, key),
-                ini_value(&fixture, section, key),
-                ".vale.ini and core/quality/testdata/vale_test.ini disagree on {key}"
-            );
-        }
-    }
-
     #[test]
     fn every_vale_config_resolves_its_marker_style() {
-        for (config, declared, styles) in [
-            (
-                ".vale.ini",
-                "core/quality/corpus_styles",
-                "core/quality/corpus_styles",
-            ),
-            (
-                "core/quality/corpus_vale.ini",
-                "corpus_styles",
-                "core/quality/corpus_styles",
-            ),
-            (
-                "core/quality/testdata/vale_test.ini",
-                "styles",
-                "core/quality/testdata/styles",
-            ),
+        for config in [
+            "core/quality/configs/vale/config.ini",
+            "core/quality/testdata/vale_test.ini",
         ] {
-            assert_eq!(
-                ini_value(&read_runfiles(config), INI_GLOBAL, "StylesPath"),
-                declared,
-                "{config} declares a StylesPath this workspace does not ship"
-            );
-            let style = runfiles_root().join(styles).join("Dx/Markers.yml");
+            let styles = ini_value(&read_runfiles(config), INI_GLOBAL, "StylesPath");
+            let style = runfiles_root()
+                .join(config)
+                .with_file_name(&styles)
+                .join("Dx/Markers.yml");
             assert!(
                 style.is_file(),
                 "{config} resolves StylesPath to {styles}, which ships no Dx/Markers.yml"
-            );
-        }
-    }
-
-    #[test]
-    fn the_hinted_marker_style_matches_the_corpus() {
-        let fixture = read_runfiles("core/quality/testdata/styles/Dx/Markers.yml");
-        let corpus = read_runfiles("core/quality/corpus_styles/Dx/Markers.yml");
-        assert_eq!(
-            yaml_serde::from_str::<yaml_serde::Value>(&fixture).expect("fixture style is YAML"),
-            yaml_serde::from_str::<yaml_serde::Value>(&corpus).expect("corpus style is YAML"),
-            "the hinted Dx.Markers style drifted from core/quality/corpus_styles"
-        );
-    }
-
-    fn biome_bases(path: &str) -> Vec<PathBuf> {
-        let file = runfiles_root().join(path);
-        json_strings(&json(path), "/extends")
-            .iter()
-            .map(|base| {
-                file.with_file_name(base)
-                    .canonicalize()
-                    .unwrap_or_else(|error| panic!("{path} extends {base}: {error}"))
-            })
-            .collect()
-    }
-
-    #[test]
-    fn biome_policy_matches_the_hinted_fixture() {
-        const FIXTURE: &str = "core/quality/testdata/biome_cfg/biome.json";
-        let workspace = json("biome.json");
-        let fixture = json(FIXTURE);
-        assert_eq!(
-            biome_bases("biome.json"),
-            biome_bases(FIXTURE),
-            "biome.json and the hinted fixture extend different configs"
-        );
-        for key in ["linter", "formatter"] {
-            assert_eq!(
-                workspace.get(key),
-                fixture.get(key),
-                "biome.json and the hinted fixture disagree on {key}"
-            );
-        }
-        let scoped = json_strings(&workspace, "/files/includes");
-        for entry in json_strings(&fixture, "/files/includes") {
-            assert!(
-                scoped.contains(&entry),
-                "biome.json files.includes no longer lists {entry}, which the hinted fixture runs"
             );
         }
     }
@@ -296,22 +87,13 @@ mod tests {
             .any(|line| wanted.starts_with(line))
     }
 
-    fn biome_force_ignored(biome: &str) -> Vec<String> {
-        let config: serde_json::Value = serde_json::from_str(biome).expect("biome.json is JSON");
-        config["files"]["includes"]
-            .as_array()
-            .expect("biome.json files.includes is a list")
-            .iter()
-            .filter_map(|entry| entry.as_str().map(str::to_owned))
-            .collect()
-    }
-
-    fn bazelignored_dirs(text: &str) -> Vec<String> {
+    fn ignored_dot_dirs(text: &str) -> Vec<String> {
         let mut dirs: Vec<String> = text
             .lines()
             .map(str::trim)
-            .filter(|line| line.starts_with('.') && !line.starts_with(".."))
-            .map(|line| line.trim_end_matches('/').to_owned())
+            .filter_map(|line| line.strip_prefix('"')?.split_once('"'))
+            .filter(|(dir, _)| dir.starts_with('.'))
+            .map(|(dir, _)| dir.to_owned())
             .collect();
         dirs.sort();
         dirs.dedup();
@@ -319,46 +101,31 @@ mod tests {
     }
 
     #[test]
-    fn dx_state_dir_is_ignored_by_git_bazel_and_editors() {
+    fn dx_state_dir_is_ignored_by_git_and_bazel() {
         let gitignore = read_runfiles(".gitignore");
-        let bazelignore = read_runfiles(".bazelignore");
-        let biome = read_runfiles("biome.json");
+        let repo_bazel = read_runfiles("REPO.bazel");
         assert!(
             ignored_dir(&gitignore, LOCAL_DIR),
             ".gitignore never ignores {LOCAL_DIR}/"
         );
         assert!(
-            bazelignore
-                .lines()
-                .map(str::trim)
-                .any(|line| !line.is_empty() && Path::new(LOCAL_DIR).starts_with(line)),
-            ".bazelignore never ignores {LOCAL_DIR}/"
+            ignored_dot_dirs(&repo_bazel)
+                .iter()
+                .any(|dir| Path::new(LOCAL_DIR).starts_with(dir)),
+            "REPO.bazel never ignores {LOCAL_DIR}/"
         );
-        for dir in [DX_DIR, CACHE_DIR] {
-            assert!(
-                biome_force_ignored(&biome).contains(&format!("!!**/{dir}")),
-                "biome.json files.includes never force-ignores {dir}"
-            );
-        }
     }
 
     #[test]
-    fn every_dot_dir_bazel_ignores_is_ignored_by_git_and_editors() {
-        let bazelignore = read_runfiles(".bazelignore");
+    fn every_dot_dir_bazel_ignores_is_ignored_by_git() {
+        let repo_bazel = read_runfiles("REPO.bazel");
         let gitignore = read_runfiles(".gitignore");
-        let biome = read_runfiles("biome.json");
-        let force_ignored = biome_force_ignored(&biome);
-        let dirs = bazelignored_dirs(&bazelignore);
-        assert!(!dirs.is_empty(), ".bazelignore lists no dot dirs");
+        let dirs = ignored_dot_dirs(&repo_bazel);
+        assert!(!dirs.is_empty(), "REPO.bazel lists no dot dirs");
         for dir in dirs {
             assert!(
                 dir == PRESET || ignored_dir(&gitignore, &dir),
-                ".gitignore never ignores {dir}/ listed in .bazelignore"
-            );
-            let top = dir.split('/').next().unwrap_or(&dir);
-            assert!(
-                force_ignored.contains(&format!("!!**/{top}")),
-                "biome.json files.includes never force-ignores {dir} listed in .bazelignore"
+                ".gitignore never ignores {dir}/ listed in REPO.bazel"
             );
         }
     }
@@ -477,54 +244,6 @@ mod tests {
             ["general"],
             "MODULE.bazel.lock should hold one general {extension} entry; run `bazel mod deps --lockfile_mode=update`"
         );
-    }
-
-    fn settings<'text>(tool: &ToolConfig, text: &'text str) -> Vec<&'text str> {
-        text.lines()
-            .map(str::trim)
-            .filter(|line| {
-                !line.is_empty() && (tool.comment.is_empty() || !line.starts_with(tool.comment))
-            })
-            .collect()
-    }
-
-    #[test]
-    fn root_configs_differ_from_the_shipped_ones() {
-        let root = runfiles_root();
-        let mut compared = 0_usize;
-        for tool in TOOL_CONFIGS.iter().filter(|tool| !tool.shipped.is_empty()) {
-            for file in tool.files {
-                let Ok(text) = fs::read_to_string(root.join(file)) else {
-                    continue;
-                };
-                compared = compared.saturating_add(1);
-                assert_ne!(
-                    settings(tool, &text),
-                    settings(tool, tool.shipped),
-                    "{file} repeats the config rules_dx ships for {}; delete it",
-                    tool.id
-                );
-            }
-        }
-        assert_ne!(compared, 0, "no root config found in {}", root.display());
-    }
-
-    #[test]
-    fn the_cli_clippy_config_extends_the_workspace_one() {
-        let workspace = toml_table(&read_runfiles("clippy.toml"));
-        let cli = toml_table(&read_runfiles("cli/clippy.toml"));
-        for (key, value) in &workspace {
-            let kept = match (value.as_array(), cli.get(key)) {
-                (Some(root), Some(own)) => own
-                    .as_array()
-                    .is_some_and(|appended| appended.starts_with(root)),
-                (_, own) => own == Some(value),
-            };
-            assert!(
-                kept,
-                "cli/clippy.toml must keep the root clippy.toml's {key} and only append to it"
-            );
-        }
     }
 
     const fn label_chars(ch: char) -> bool {

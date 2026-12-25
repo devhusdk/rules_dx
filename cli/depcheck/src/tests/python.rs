@@ -7,14 +7,18 @@ fn python_lock_keeps_marker_forks() {
     dx_testing::write(
         &lock,
         r#"
+version = 1
+
 [[package]]
 name = "numpy"
 version = "1.26.4"
+source = { registry = "https://pypi.org/simple" }
 resolution-markers = ["python_full_version < '3.10'"]
 
 [[package]]
 name = "numpy"
 version = "2.1.0"
+source = { registry = "https://pypi.org/simple" }
 resolution-markers = ["python_full_version >= '3.10'"]
 "#,
     );
@@ -23,26 +27,20 @@ resolution-markers = ["python_full_version >= '3.10'"]
 }
 
 #[test]
-fn python_lock_parses_and_falls_back() {
+fn python_lock_keeps_the_version_of_a_package() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let lock = dir.path().join("uv.lock");
     dx_testing::write(
         &lock,
         r#"
+version = 1
+
 [[package]]
 name = "pytest"
 version = "8.0.0"
+source = { registry = "https://pypi.org/simple" }
 "#,
     );
-    let pkgs = parse_python_lock(&lock).expect("parse");
-    assert_eq!(pkgs["pytest"], ["8.0.0"]);
-}
-
-#[test]
-fn python_lock_regex_fallback() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let lock = dir.path().join("uv.lock");
-    dx_testing::write(&lock, "name = \"pytest\"\nversion = \"8.0.0\"\n");
     let pkgs = parse_python_lock(&lock).expect("parse");
     assert_eq!(pkgs["pytest"], ["8.0.0"]);
 }
@@ -59,15 +57,20 @@ name = "hello"
 dependencies = ["pytest>=7", "win-only; sys_platform=='win32'", "plain"]
 
 [project.optional-dependencies]
-extra = ["opt-dep==1.0"]
+extra = ["opt-dep==1.0", "win-extra; os_name=='nt'"]
 
 [dependency-groups]
-dev = ["helper==2.0"]
+dev = ["helper==2.0", "mac-dev; sys_platform=='darwin'"]
 "#,
     );
     let deps = parse_python_manifest(&man).expect("parse");
     assert_eq!(deps["pytest"].category, "prod");
-    assert!(deps["win_only"].platform);
+    let platform: Vec<&str> = deps
+        .iter()
+        .filter(|(_, dep)| dep.platform)
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(platform, ["mac_dev", "win_extra", "win_only"]);
     assert!(deps["opt_dep"].optional);
     assert_eq!(deps["helper"].category, "dev");
 }

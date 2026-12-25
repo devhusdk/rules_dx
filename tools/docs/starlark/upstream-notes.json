@@ -48,8 +48,7 @@
 			"typescript_test": ["entry_point"]
 		},
 		"//zig:defs.bzl": {
-			"zig_binary": ["llvm_strip"],
-			"zig_test": ["dsymutil", "llvm_strip"]
+			"zig_test": ["dsymutil"]
 		}
 	},
 	"not_wrapped": {
@@ -58,12 +57,10 @@
 			"ex_unit_test": "elixir_test"
 		},
 		"//erlang:defs.bzl": {
-			"ct_suite": "erlang_ct_suite_test",
+			"ct_suite": "erlang_ct_test",
 			"erlang_app": "erlang_app",
-			"erlang_bytecode": "erlang_bytecode",
 			"escript_archive": "erlang_escript_archive",
-			"eunit": "erlang_eunit_test",
-			"test_erlang_app": "erlang_test_app"
+			"eunit": "erlang_test"
 		},
 		"//java:defs.bzl": {
 			"android_library": "java_library"
@@ -169,11 +166,6 @@
 				"attribute": "dopts",
 				"note": "rules_dx adds `-w` and `-de` to your list. Set `warnings_as_errors = False` to leave out both. `-release` and `-boundscheck=off` need `unchecked_dopts = True`.",
 				"rules": ["d_binary", "d_library", "d_test"]
-			},
-			{
-				"attribute": "string_srcs",
-				"note": "Takes files as well as targets.",
-				"rules": ["d_binary", "d_library", "d_test"]
 			}
 		],
 		"//go:defs.bzl": [
@@ -232,11 +224,6 @@
 				"attribute": "auto_configure_reporters",
 				"note": "The jest runner does not accept `False`.",
 				"rules": ["javascript_test"]
-			},
-			{
-				"attribute": "fixed_args",
-				"note": "With the jest runner, rules_dx adds `--coverage=false` to your list, except under `bazel coverage`.",
-				"rules": ["javascript_test"]
 			}
 		],
 		"//typescript:defs.bzl": [
@@ -248,11 +235,6 @@
 			{
 				"attribute": "auto_configure_reporters",
 				"note": "The jest runner does not accept `False`.",
-				"rules": ["typescript_test"]
-			},
-			{
-				"attribute": "fixed_args",
-				"note": "With the jest runner, rules_dx adds `--coverage=false` to your list, except under `bazel coverage`.",
 				"rules": ["typescript_test"]
 			},
 			{

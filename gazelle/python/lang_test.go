@@ -24,8 +24,8 @@ func importNames(t *testing.T, raw any) []string {
 	t.Helper()
 	refs, ok := common.UnwrapRefImportSet(raw)
 	if !ok {
-		names, ok := common.UnwrapImportSet(raw)
-		if !ok {
+		names, namesOK := common.UnwrapImportSet(raw)
+		if !namesOK {
 			t.Fatalf("import set = %#v, want common.RefImportSet", raw)
 		}
 		return names
@@ -183,10 +183,9 @@ func TestMergeStale(t *testing.T) {
 	oldLib := rule.NewRule(libraryKind, "old")
 	oldLib.SetAttr("srcs", []string{"old.py"})
 	f := rule.EmptyFile("BUILD.bazel", "pkg")
-	f.Rules = append(f.Rules,
-		oldLib,
-		rule.NewRule("filegroup", "keep"),
-	)
+	oldLib.Insert(f)
+	rule.NewRule("filegroup", "keep").Insert(f)
+	f.Sync()
 	kept := rule.NewRule(libraryKind, "demo")
 	result := mergeStale(language.GenerateArgs{Dir: t.TempDir(), Rel: "pkg", File: f}, language.GenerateResult{Gen: []*rule.Rule{kept}})
 	if len(result.Empty) != 1 || result.Empty[0].Name() != "old" {
@@ -213,7 +212,8 @@ func TestImportsIndexesLibraries(t *testing.T) {
 func resolverIndex(lang resolve.Resolver, entries ...struct {
 	pkg  string
 	name string
-}) *resolve.RuleIndex {
+},
+) *resolve.RuleIndex {
 	index := resolve.NewRuleIndex(func(r *rule.Rule, _ string) resolve.Resolver {
 		if _, ok := pythonKinds[r.Kind()]; ok {
 			return lang
@@ -355,10 +355,10 @@ func TestGenerateEntryThinBinary(t *testing.T) {
 	if raw := importNames(t, result.Imports[binIdx]); len(raw) != 0 {
 		t.Errorf("binary imports = %+v, want empty", raw)
 	}
-	if _, ok := byRule[libraryKind+"\x00helper"]; !ok {
+	if _, found := byRule[libraryKind+"\x00helper"]; !found {
 		t.Errorf("missing python_library(helper)")
 	}
-	if _, ok := byRule[testKind+"\x00helper_test"]; !ok {
+	if _, found := byRule[testKind+"\x00helper_test"]; !found {
 		t.Errorf("missing python_test(helper_test)")
 	}
 }
@@ -718,7 +718,7 @@ func TestGenerateKeepsDepsOfIgnoredImport(t *testing.T) {
 				t.Fatal(err)
 			}
 			l := newLang()
-			cfg := &config.Config{RepoRoot: root, RepoName: "workspace", Exts: map[string]interface{}{}}
+			cfg := &config.Config{RepoRoot: root, RepoName: "workspace", Exts: map[string]any{}}
 			l.Configure(cfg, "pkg/demo", file)
 			result := l.GenerateRules(language.GenerateArgs{Config: cfg, Dir: dir, Rel: "pkg/demo", RegularFiles: regular, File: file})
 			merger.MergeFile(file, result.Empty, result.Gen, merger.PostResolve, pythonKinds, nil)

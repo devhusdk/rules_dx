@@ -1,17 +1,17 @@
 """Replays the elixirc compilation of a target and records the compiler warnings."""
 
-load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core:resources.bzl", "dx_medium_resources")
-load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "applet_file_name", "coreutils")
-load("//core/quality:sources.bzl", "language_helper_admits")
-load("//elixir/private/toolchain:elixir.bzl", "elixir_dirs")
-load("//erlang/private:erl_libs.bzl", "erl_libs_root_path", "erl_libs_roots")
+load("//core/quality:sources.bzl", "quality_helper_admits")
+load("//elixir/private:compile.bzl", "elixirc_arguments")
+load("//erlang/private:erl_libs.bzl", "erl_libs_roots")
 load("//erlang/private:providers.bzl", "flat_deps")
 load("//erlang/private/quality:erlc.bzl", "merged_logs")
 
 visibility(["//erlang/..."])
 
-_TOOLCHAIN = Label("//elixir:toolchain_type")
+ELIXIRC_KINDS = ["elixir_bytecode"]
+
+_TOOLCHAIN = Label("//erlang:exec_toolchain_type")
 
 ElixircInfo = provider(
     doc = "elixirc output from compiling the sources of one elixir_bytecode target.",
@@ -28,62 +28,32 @@ def _targets(attrs, name):
         return []
     return value if type(value) == "list" else [value]
 
-_BIN = "/bin"
-
-def _absolute(path):
-    if path.startswith("/"):
-        return path
-    return "__BAZEL_EXECUTION_ROOT__/" + path
-
-def elixirc_command(env_program, elixir_home, erlang_root, coreutils_path, erl_libs, out, elixirc_opts, srcs):
-    """Returns the argv of one elixirc replay, with placeholders for the execution root; the replay never runs on Windows, so lists join with ":"."""
-    path = ":".join([_absolute(elixir_home) + _BIN, _absolute(erlang_root) + _BIN, _absolute(coreutils_path)])
-    command = [_absolute(env_program), "PATH=" + path]
-    if erl_libs:
-        command.append("ERL_LIBS=" + ":".join([_absolute(root) for root in erl_libs]))
-    return command + [_absolute(elixir_home) + _BIN + "/elixirc", "-o", out] + elixirc_opts + srcs
-
 def _elixirc_impl(target, ctx):
     attrs = ctx.rule.attr
-    if ctx.rule.kind != "elixir_bytecode":
+    if ctx.rule.kind not in ELIXIRC_KINDS:
         infos = [t[ElixircInfo] for name in ["upstream", "beam"] for t in _targets(attrs, name) if ElixircInfo in t]
         return merged_logs(ElixircInfo, infos)
 
-    toolchain = ctx.toolchains[_TOOLCHAIN]
-    if toolchain == None or target_is_windows(ctx):
+    if ctx.toolchains[_TOOLCHAIN] == None:
         return []
 
     name = target.label.name
     erl_libs = erl_libs_roots(flat_deps(attrs.deps))
-
-    (elixir_home, elixir_runfiles) = elixir_dirs(ctx)
-    erlang_root = toolchain.otpinfo.version_file.dirname
-    opts = [o for o in attrs.elixirc_opts if o != "--warnings-as-errors"]
-
-    applets = coreutils(ctx)
     log = ctx.actions.declare_file("dx_elixirc/%s/%s.log" % (name, name))
     status = ctx.actions.declare_file("dx_elixirc/%s/%s.exit" % (name, name))
-
-    command = elixirc_command(
-        env_program = applets.path + "/" + applet_file_name("env", applets.binary.basename),
-        elixir_home = elixir_home,
-        erlang_root = erlang_root,
-        coreutils_path = applets.path,
-        erl_libs = [erl_libs_root_path(root) for root in erl_libs.roots],
-        out = log.dirname + "/scratch",
-        elixirc_opts = opts,
-        srcs = [f.path for f in ctx.rule.files.srcs],
-    )
+    args = ctx.actions.args()
+    args.add("check")
+    args.add(log)
+    args.add(status)
+    elixirc_arguments(args, erl_libs, [opt for opt in attrs.elixirc_opts if opt != "--warnings-as-errors"], ctx.rule.files.srcs)
     ctx.actions.run(
         mnemonic = "ElixircWarnings",
         progress_message = "elixirc diagnostics %{label}",
-        executable = ctx.executable._capture,
-        arguments = ["capture", "--stdout", log.path, "--stderr", log.path, "--status", status.path, "--expand-bazel", "--relativize", "--"] + command,
-        inputs = depset(
-            direct = ctx.rule.files.srcs + ctx.rule.files.data,
-            transitive = [erl_libs.files, toolchain.otpinfo.tree, elixir_runfiles.files, applets.files],
-        ),
+        executable = ctx.attr._driver[DefaultInfo].files_to_run,
+        arguments = [args],
+        inputs = depset(ctx.rule.files.srcs + ctx.rule.files.data, transitive = [erl_libs.files]),
         outputs = [log, status],
+        execution_requirements = {"supports-path-mapping": ""},
         resource_set = dx_medium_resources,
         toolchain = _TOOLCHAIN,
     )
@@ -93,15 +63,9 @@ elixirc_aspect = aspect(
     implementation = _elixirc_impl,
     doc = "Replays the elixirc compilation of a target and records the compiler warnings.",
     attr_aspects = ["upstream", "beam"],
-    propagation_predicate = language_helper_admits("beam"),
+    propagation_predicate = quality_helper_admits("beam"),
     attrs = {
-        "_capture": attr.label(
-            default = "@dx_prebuilt//dx:capture",
-            executable = True,
-            cfg = "exec",
-            doc = "Runs one program with its streams and exit code written to files.",
-        ),
-        "_windows_os": windows_os_attr(),
+        "_driver": attr.label(default = "//elixir/private/tools:elixir_driver_or_stub", cfg = "exec", executable = True),
     },
-    toolchains = [config_common.toolchain_type(_TOOLCHAIN, mandatory = False), COREUTILS_TOOLCHAIN_TYPE],
+    toolchains = [config_common.toolchain_type(_TOOLCHAIN, mandatory = False)],
 )

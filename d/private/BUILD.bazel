@@ -1,3 +1,4 @@
+# gazelle:exclude count_tests.d
 load("@bazel_skylib//rules:common_settings.bzl", "bool_setting")
 load("//core:cells.bzl", "tool_cases")
 load("//core/quality:fixtures.bzl", "real_source_target")
@@ -12,6 +13,7 @@ package(default_visibility = [
 
 exports_files([
     "containers.BUILD.bazel",
+    "count_tests.d",
     "dcd.BUILD.bazel",
     "defs.bzl",
     "dscanner.BUILD.bazel",

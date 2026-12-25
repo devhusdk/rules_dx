@@ -27,11 +27,11 @@ build --tool_java_runtime_version=remotejdk_25
 build --tool_java_language_version=17
 ```
 
-To change the defaults, add one `android.configure` tag:
+To change the defaults, add one `android.toolchain` tag:
 
 ```python
 android = use_extension("@rules_dx//android:extensions.bzl", "android")
-android.configure(
+android.toolchain(
     api_level = 33,
     extra_packages = ["platform-tools"],
 )
@@ -52,7 +52,7 @@ your own rules. Name it in `use_repo(android, "dx_android_sdk")` to use them.
 builds for arm64 and x86_64 read, without `ndk-build`, `simpleperf` and the
 other tools.
 
-Only the tag in your root module counts. Without one, the defaults apply,
+Only the one tag in your root module counts. Without one, the defaults apply,
 plus the `extra_packages` your dependencies ask for.
 
 Builds run on Linux x86_64, macOS arm64, Windows x86_64 and Windows arm64.
@@ -82,9 +82,14 @@ register_toolchains("//:android_sdk")
 ```
 
 `rules_android` resolves its Maven dependencies from the
-`rules_android_maven` install. rules_dx locks its own copy. Add your own
+`rules_android_maven` install. The lock, raised versions and exclusions in
+rules_dx apply only inside rules_dx. In your project, the first fetch resolves
+the versions that `rules_android` declares through Coursier.
+
+To lock them, add your own
 `maven.install(name = "rules_android_maven", lock_file = ...)` to your root
-`MODULE.bazel`, or the first fetch resolves it through Coursier.
+`MODULE.bazel`. Its `artifacts` can raise a version, and its
+`excluded_artifacts` can drop a package.
 
 ## Packaging
 

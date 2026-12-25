@@ -1,93 +1,115 @@
 """Avro C++ and Java code generation from avro_library schemas."""
 
-load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
-load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/codegen:codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_srcjar")
-load("//core/codegen:schema.bzl", "SCHEMA_JAVA_TOOLCHAIN", "schema_java_compile")
+load("//core/codegen:schema.bzl", "SCHEMA_JAVA_TOOLCHAIN", "SchemaCcInfo", "schema_cc_aspect", "schema_cc_library", "schema_java_compile")
 load("//core/quality:quality_tool.bzl", "quality_tool_executable")
 load("//core/testing:providers.bzl", "display_label")
 load(":providers.bzl", "AvroInfo")
 
-visibility(["//avro"])
+visibility(["//avro", "//avro/tests"])
 
 _COMPILER_ATTRS = {
     "_avro_union": attr.label(default = Label("@dx_prebuilt//:avro_union"), executable = True, cfg = "exec"),
 }
 
-def _union(ctx, kind, subdir):
-    schemas = depset(transitive = [dep[AvroInfo].transitive_srcs for dep in ctx.attr.deps])
-    if not schemas:
-        fail(kind + " " + display_label(ctx.label) + ": deps own no schemas")
-    union = ctx.actions.declare_file("%s/%s/%s.avsc" % (subdir, ctx.label.name, ctx.label.name))
+def _unique_name(label):
+    """Spells a label as an identifier no other label has, even in one case, so that names made from it stay distinct."""
+    text = "%s//%s:%s" % (label.repo_name, label.package, label.name) if label.repo_name else "%s:%s" % (label.package, label.name)
+    return "".join([
+        char if char.isdigit() or (char.isalpha() and char.islower()) else "_%d_" % hash(char)
+        for char in text.elems()
+    ])
+
+def _union(ctx, label, schemas, path, imported = depset()):
+    union = ctx.actions.declare_file(path)
     args = ctx.actions.args()
     args.add(union)
     args.add_all(schemas)
+    args.add_all(imported, before_each = "--import")
     ctx.actions.run(
         executable = ctx.executable._avro_union,
-        inputs = schemas,
+        inputs = depset(transitive = [schemas, imported]),
         outputs = [union],
         arguments = [args],
+        execution_requirements = {"supports-path-mapping": "1"},
         mnemonic = "AvroUnion",
         toolchain = None,
-        progress_message = "avro union " + str(ctx.label),
+        progress_message = "avro union " + str(label),
     )
     return union
 
-def _cc_library_impl(ctx):
-    pkg = ctx.label.package
-    out_root = ctx.bin_dir.path + "/" + (pkg + "/" if pkg else "") + "_avro_cc/" + ctx.label.name
-    union = _union(ctx, "avro_cc_library", "_avro_cc")
-    header = ctx.actions.declare_file("_avro_cc/%s/%s%s.hh" % (ctx.label.name, pkg + "/" if pkg else "", ctx.label.name))
+def _import_flag(entry):
+    return "--import=%s=%s=%s" % (entry.schema.path, entry.include, entry.namespace)
+
+def _generate_cc(ctx, target, schemas):
+    pkg = target.label.package
+    unique = _unique_name(target.label)
+    subdir = target.label.name + "_avro_cc/"
+    include = (pkg + "/" if pkg else "") + target.label.name + ".hh"
+    namespace = ctx.rule.attr.cc_namespace
+    imports = depset(order = "postorder", transitive = [dep[SchemaCcInfo].imports for dep in ctx.rule.attr.deps])
+    imported = depset(transitive = [dep[AvroInfo].transitive_srcs for dep in ctx.rule.attr.deps])
+    union = _union(ctx, target.label, depset(schemas.direct_srcs), "_avro_cc/" + unique + ".avsc", imported)
+    header = ctx.actions.declare_file(subdir + include)
     args = ctx.actions.args()
     args.add("-i", union)
     args.add("-o", header)
-    if ctx.attr.namespace:
-        args.add("-n", ctx.attr.namespace)
+    args.add("--guard", "DX_AVRO_" + unique.upper())
+    if namespace:
+        args.add("-n", namespace)
+    args.add_all(imports, map_each = _import_flag)
     ctx.actions.run(
         executable = ctx.executable._avrogencpp,
-        inputs = [union],
+        inputs = [union] + [entry.schema for entry in imports.to_list()],
         outputs = [header],
         arguments = [args],
+        execution_requirements = {"supports-path-mapping": "1"},
         mnemonic = "AvroCpp",
         toolchain = None,
-        progress_message = "avrogencpp " + str(ctx.label),
+        progress_message = "avrogencpp " + str(target.label),
     )
-    runtime = ctx.attr._runtime[CcInfo]
-    compilation_context = cc_common.create_compilation_context(
-        headers = depset([header]),
-        includes = depset([out_root]),
-        quote_includes = depset([out_root]),
+    return struct(
+        srcs = [],
+        hdrs = [header],
+        includes = [],
+        quote_includes = [header.path.removesuffix("/" + include)],
+        imports = [struct(schema = union, include = include, namespace = namespace)],
     )
-    cc_info = cc_common.merge_cc_infos(cc_infos = [runtime, CcInfo(compilation_context = compilation_context)])
-    return [
-        DefaultInfo(files = depset([header])),
-        cc_info,
-        dx_quality_sources([], [], str(ctx.label)),
-    ] + codegen_library_providers(ctx, "avro", "cpp", header, ctx.attr.namespace)
 
-avro_cc_library = rule(
-    implementation = _cc_library_impl,
-    doc = "One C++ header with every type of the avro_library deps and their imports, and the runtime.",
-    attrs = {
-        "deps": attr.label_list(providers = [AvroInfo], doc = "avro_library targets to generate C++ for."),
-        "namespace": attr.string(doc = "C++ namespace passed to avrogencpp."),
+avro_cc_aspect = schema_cc_aspect(
+    info = AvroInfo,
+    generate = _generate_cc,
+    attrs = _COMPILER_ATTRS | {
         "_avrogencpp": attr.label(default = Label("@dx_avro_cpp//:avrogencpp"), executable = True, cfg = "exec"),
-        "_runtime": attr.label(default = Label("@dx_avro_cpp//:avro_cpp"), providers = [CcInfo]),
-    } | _COMPILER_ATTRS | CODEGEN_LIBRARY_ATTRS,
-    provides = [CcInfo],
+    },
+)
+
+avro_cc_library = schema_cc_library(
+    kind = "avro",
+    info = AvroInfo,
+    cc_aspect = avro_cc_aspect,
+    runtime = Label("@dx_avro_cpp//:avro_cpp"),
+    doc = "C++ headers and runtime for avro_library schemas. Each library's header, <package>/<name>.hh, is generated once, by its own aspect, and includes the headers of its deps.",
+    staged = False,
 )
 
 def _java_library_impl(ctx):
-    union = _union(ctx, "avro_java_library", "_avro_java")
+    schemas = depset(transitive = [dep[AvroInfo].transitive_srcs for dep in ctx.attr.deps])
+    if not schemas:
+        fail("avro_java_library " + display_label(ctx.label) + ": deps own no schemas")
+    union = _union(ctx, ctx.label, schemas, "_avro_java/%s/%s.avsc" % (ctx.label.name, ctx.label.name))
     tree = ctx.actions.declare_directory(ctx.label.name + "_avro_java")
+    args = ctx.actions.args()
+    args.add_all(["compile", "schema", union, tree], expand_directories = False)
     ctx.actions.run(
         executable = quality_tool_executable(ctx.attr._avro_tools, "avro"),
         inputs = [union],
         outputs = [tree],
-        arguments = ["compile", "schema", union.path, tree.path],
+        arguments = [args],
+        execution_requirements = {"supports-path-mapping": "1"},
         mnemonic = "AvroJava",
         toolchain = None,
         progress_message = "avro-tools compile schema " + str(ctx.label),

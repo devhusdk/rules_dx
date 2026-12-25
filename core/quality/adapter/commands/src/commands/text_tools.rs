@@ -4,10 +4,11 @@ pub(super) const KEEP_SORTED_CHECK_ARGS: &[&str] = &["--mode", "lint"];
 
 pub(super) const KEEP_SORTED_FIX_ARGS: &[&str] = &["--mode", "fix"];
 
-const TYPOS_CHECK_ARGS: &[&str] = &["--isolated", "--format", "json", "--"];
+const TYPOS_CHECK_ARGS: &[&str] = &["--isolated", "--force-exclude", "--format", "json", "--"];
 
 const TYPOS_FIX_ARGS: &[&str] = &[
     "--isolated",
+    "--force-exclude",
     "--write-changes",
     "--no-check-filenames",
     "--format",
@@ -17,9 +18,9 @@ const TYPOS_FIX_ARGS: &[&str] = &[
 
 const AST_GREP_CHECK_ARGS: &[&str] = &["--format", "sarif", "--"];
 
-pub(super) const NOTEBOOK_OUTPUTS_CHECK_ARGS: &[&str] = &["quality_notebook", "outputs"];
+pub(super) const NOTEBOOK_OUTPUTS_CHECK_ARGS: &[&str] = &["outputs"];
 
-pub(super) const NOTEBOOK_OUTPUTS_FIX_ARGS: &[&str] = &["quality_notebook", "outputs", "--fix"];
+pub(super) const NOTEBOOK_OUTPUTS_FIX_ARGS: &[&str] = &["outputs", "--fix"];
 
 #[must_use]
 pub fn ast_grep_check(binary: &Path, files: &[&Path], rules: &Path) -> Invocation {

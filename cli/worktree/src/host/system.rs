@@ -16,6 +16,7 @@ use super::{
 };
 use crate::bazelisk::Bazelisk;
 use crate::ops::without_slot_block;
+use dx_atomic_fs::path_io;
 use dx_os_sys::exit;
 use dx_path::host::Os;
 use dx_path::state::USER_BAZELRC;
@@ -265,7 +266,7 @@ impl Host for System {
             let named = rc::repository_caches(
                 &env_get,
                 workspace,
-                &|path| fs::read_to_string(path).ok(),
+                &|path| path_io::read_to_string(path).ok(),
                 true,
                 &[],
                 Os::host(),

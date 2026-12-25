@@ -13,12 +13,14 @@ load("//apple/private/toolchain:test_runner.bzl", "ios_simulator_test_runner")
 load("//apple/private/xcode:license.bzl", "xcode_license")
 load("//apple/private/xcode:repos.bzl", "UNACCEPTED")
 load("//core:failure_test.bzl", "failure_test")
+load("//core:platform_key.bzl", "except_on")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//tools/testing:analysis_actions.bzl", "runtime_launcher_test")
+load("//tools/testing:apple_rebuilt_identical.bzl", "apple_rebuilt_identical_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":binary_check_tests.bzl", "ios_binary_check_tests")
-load(":cell_tests.bzl", "app_config_probe", "app_config_test", "cell_failure_test", "ios_app_config_subject", "macos_app_config_subject", "stub_library")
+load(":cell_tests.bzl", "app_config_probe", "app_config_test", "cell_failure_test", "debug_config_test", "ios_app_config_subject", "macos_app_config_subject", "stub_library", "unless_debug_config_subject", "unless_debug_config_test")
 load(":ios_app_tests.bzl", "apple_ios_app_tests")
 load(":launcher_tests.bzl", "apple_hook_test")
 load(":library_cell_tests.bzl", "library_cell_test", "stub_archive")
@@ -652,6 +654,23 @@ app_config_test(
     target_under_test = ":ios_app_config_subject",
 )
 
+unless_debug_config_subject(
+    name = "unless_debug_config_subject",
+    probe = ":app_config_probe",
+)
+
+unless_debug_config_test(
+    name = "unless_debug_config_test",
+    size = "small",
+    target_under_test = ":unless_debug_config_subject",
+)
+
+debug_config_test(
+    name = "debug_config_test",
+    size = "small",
+    target_under_test = ":unless_debug_config_subject",
+)
+
 macos_app_config_subject(
     name = "macos_app_config_subject",
     probe = ":app_config_probe",
@@ -1184,6 +1203,17 @@ failure_test(
     size = "small",
     expected_failure_substring = "//apple/tests:files' is not a macOS application",
     target = ":notarize_files",
+)
+
+apple_rebuilt_identical_test(
+    name = "lint_hosts_identical_test",
+    size = "small",
+    given_toolchains = [
+        "cc",
+        "rust",
+    ],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+    targets = ["//apple/private/tools/ops:fake"],
 )
 
 test_suite(

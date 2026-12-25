@@ -4,8 +4,9 @@ use dx_error::docs_url;
 pub(crate) mod owners {
     use super::Command::{self, *};
 
-    pub(crate) const APPLY_COMMANDS: [Command; 11] = [
-        Lint, Typecheck, Format, Generate, Deploy, Check, Update, Init, Upgrade, Watch, Worktree,
+    pub(crate) const APPLY_COMMANDS: [Command; 12] = [
+        Lint, Typecheck, Format, Generate, Deploy, Check, Lock, Update, Init, Upgrade, Watch,
+        Worktree,
     ];
     pub(crate) const BUILD_MODE_OWNERS: [Command; 6] = [Build, Test, Run, Deploy, Watch, Fetch];
 }
@@ -177,7 +178,7 @@ static LINT: CommandMeta = CommandMeta {
     scope_policy: "default-//...",
     describe: "run lint analysis over resolved scopes (check by default; --apply writes fixes)",
     usage: "Usage: dx lint [--apply] [--diff] [--unsafe] [--online] [--platforms <host,...>] [--breaking-against[=REF]] [--here] [scope ...] [-- bazel-options ...]",
-    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. Pick the tools and families in dx.toml: [families.<id>] sets lint, format and typecheck (a list starting with + or - edits the defaults) or disabled = true, and skip_tools drops a tool everywhere. Each tool reads its own config file at the repo root.",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. Pick the tools in MODULE.bazel: dx.tools(language = ...) sets lint, format and typecheck (a list starting with + or - edits the defaults) or disabled = True, and dx.settings(skip_tools = ...) drops a tool everywhere. Each tool reads its own config file at the repo root.",
     is_managed: false,
     is_adoption: false,
     default_release: false,
@@ -192,7 +193,7 @@ static TYPECHECK: CommandMeta = CommandMeta {
     scope_policy: "default-//...",
     describe: "run typecheck analysis over resolved scopes (check by default; --apply writes fixes)",
     usage: "Usage: dx typecheck [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options ...]",
-    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. Pick the tools and families in dx.toml: [families.<id>] sets lint, format and typecheck (a list starting with + or - edits the defaults) or disabled = true, and skip_tools drops a tool everywhere. Each tool reads its own config file at the repo root.",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. Pick the tools in MODULE.bazel: dx.tools(language = ...) sets lint, format and typecheck (a list starting with + or - edits the defaults) or disabled = True, and dx.settings(skip_tools = ...) drops a tool everywhere. Each tool reads its own config file at the repo root.",
     is_managed: false,
     is_adoption: false,
     default_release: false,
@@ -207,7 +208,7 @@ static FORMAT: CommandMeta = CommandMeta {
     scope_policy: "default-//...",
     describe: "check or rewrite formatting over resolved scopes (check by default; --apply writes fixes)",
     usage: "Usage: dx format [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options ...]",
-    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. Pick the tools and families in dx.toml: [families.<id>] sets lint, format and typecheck (a list starting with + or - edits the defaults) or disabled = true, and skip_tools drops a tool everywhere. Each tool reads its own config file at the repo root.",
+    scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes. Pick the tools in MODULE.bazel: dx.tools(language = ...) sets lint, format and typecheck (a list starting with + or - edits the defaults) or disabled = True, and dx.settings(skip_tools = ...) drops a tool everywhere. Each tool reads its own config file at the repo root.",
     is_managed: false,
     is_adoption: false,
     default_release: false,
@@ -265,7 +266,7 @@ static COVERAGE: CommandMeta = CommandMeta {
     command: Command::Coverage,
     name: "coverage",
     scope_policy: "default-//...",
-    describe: "collect LCOV coverage and check the dx.toml [coverage] minimums",
+    describe: "collect LCOV coverage and check the coverage minimums of MODULE.bazel",
     usage: "Usage: dx coverage [--here] [--plan-only] [--platform <name>] [--timings] [scope ...] [-- bazel-options ...]",
     scopes: "Scopes: explicit Bazel labels/patterns (//..., //pkg:target), or workspace-relative files/dirs resolved via Bazel query. With no scope, this command runs //.... Pass --here for the current directory tree instead (//path/...; //... at the root); --here cannot be combined with explicit scopes.",
     is_managed: false,
@@ -312,7 +313,7 @@ static DEPLOY: CommandMeta = CommandMeta {
     scope_policy: "require-label|pattern",
     describe: "dry run one deploy target or every release deployment in a pattern; --apply publishes one",
     usage: "Usage: dx deploy [--apply] [--debug|--release] <label> [-- app-args ...]\n       dx deploy [--debug|--release] <pattern> [-- app-args ...]",
-    scopes: "Scopes: exactly one main-workspace label (//pkg:target), or one pattern (//...) without --apply to dry run every deployment tagged release in it, skipping [scope] exclude in dx.toml; multiple scopes, a pattern with --apply, and file/path scopes are usage failures.",
+    scopes: "Scopes: exactly one main-workspace label (//pkg:target), or one pattern (//...) without --apply to dry run every deployment tagged release in it, skipping folders marked `# dx:exclude`; multiple scopes, a pattern with --apply, and file/path scopes are usage failures.",
     is_managed: false,
     is_adoption: false,
     default_release: true,
@@ -389,9 +390,9 @@ static INIT: CommandMeta = CommandMeta {
     command: Command::Init,
     name: "init",
     scope_policy: "optional-name",
-    describe: "start or adopt a dx workspace in this or a new directory (check by default; --apply scaffolds and is safe to re-run)",
+    describe: "start or adopt a dx workspace in this or a new directory (asks at a terminal and checks elsewhere; --apply scaffolds without questions and is safe to re-run)",
     usage: "Usage: dx init [--apply] [--agents <list>] [--ci <provider>] [--no-generate] [--accept-license <id>] [dir]",
-    scopes: "Scopes: optional single directory, created by --apply when missing (defaults to the current directory); the module name is the directory name, or my_project for the current directory; Bazel labels/patterns are not scopes; extra positionals are usage failures.",
+    scopes: "Scopes: optional single directory, created when missing (defaults to the current directory); the module name is the directory name, or my_project for the current directory; Bazel labels/patterns are not scopes; extra positionals are usage failures.",
     is_managed: false,
     is_adoption: true,
     default_release: false,
@@ -539,8 +540,8 @@ static LOCK: CommandMeta = CommandMeta {
     command: Command::Lock,
     name: "lock",
     scope_policy: "reject",
-    describe: "update MODULE.bazel.lock now; --check only reports whether it is stale and never writes",
-    usage: "Usage: dx lock [--check]",
+    describe: "check that MODULE.bazel.lock matches MODULE.bazel; --apply updates it",
+    usage: "Usage: dx lock [--apply]",
     scopes: "Scopes: none (lock takes no scopes).",
     is_managed: false,
     is_adoption: false,
@@ -760,9 +761,9 @@ impl Command {
             Typecheck, Update, Upgrade, Watch, Worktree,
         };
         let (json, streamed) = match self {
-            Completion | Deploy | Explain => (false, false),
+            Completion | Explain => (false, false),
             Lint | Typecheck | Format | Generate | Build | Test | Coverage | Bench | Run
-            | Check | Update | Sync | Watch | Docs | Fuzz | Fetch => (true, true),
+            | Check | Update | Sync | Watch | Docs | Fuzz | Fetch | Deploy => (true, true),
             Security | License | Clean | Lock | Init | Upgrade | Status | Worktree | Config => {
                 (true, false)
             }

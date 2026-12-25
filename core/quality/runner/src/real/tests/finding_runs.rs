@@ -178,7 +178,7 @@ const RUNS: &[Run] = &[
         parse: Parse::Stdout(parse_biome_format),
         code: 1,
         files: &["/s/fmt.js"],
-        stdout: r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"error","message":"Formatter would have printed the following content:","category":"format","location":{"path":"/s/fmt.js","start":{"line":0,"column":0},"end":{"line":0,"column":0}},"advices":[]}],"command":"format"}"#,
+        stdout: r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"error","message":"Formatter would have printed the following content:","category":"format","location":{"path":"/s/fmt.js","start":{"line":0,"column":0},"end":{"line":0,"column":0}}}],"command":"format"}"#,
         stderr: "",
     },
     Run {
@@ -186,7 +186,7 @@ const RUNS: &[Run] = &[
         parse: Parse::Stdout(parse_biome_lint),
         code: 1,
         files: &["/s/dirty.js"],
-        stdout: r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"warning","message":"This variable unusedVar is unused.","category":"lint/correctness/noUnusedVariables","location":{"path":"/s/dirty.js","start":{"line":1,"column":7},"end":{"line":1,"column":16}},"advices":[]}],"command":"lint"}"#,
+        stdout: r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"warning","message":"This variable unusedVar is unused.","category":"lint/correctness/noUnusedVariables","location":{"path":"/s/dirty.js","start":{"line":1,"column":7},"end":{"line":1,"column":16}}}],"command":"lint"}"#,
         stderr: "",
     },
     Run {

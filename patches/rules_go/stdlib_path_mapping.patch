@@ -1,0 +1,281 @@
+Upstream: held (bazel-contrib/rules_go)
+Why: `GoStdlib` and `GoStdlibList` are path mapped with cgo too, so configurations that differ only in their output directory share one build of the standard library. Bazel does not map environment variables, so the ones that name generated files of the C toolchain are passed as arguments with a placeholder for the output directory. The builder finds the directory through the list of those files and fails unless it finds exactly one. The package list for `gopackagesdriver` gets the real path of the cache directory in a step after the mapped action. `//patches/rules_go/tests:stdlib_path_mapping_test` checks the arguments, `stdlib_output_dirs_test` the lookup and `stdlib_package_list_test` the paths in the package list (held for bazel-contrib/rules_go)
+The standard library with cgo is built once in each configuration, because its environment names output directories.
+--- a/go/private/actions/stdlib.bzl
++++ b/go/private/actions/stdlib.bzl
+@@ -33,6 +33,18 @@
+ )
+ load("//go/private/actions:utils.bzl", "quote_opts")
+ 
++# Stands for the "bazel-out/<configuration>" directory in the environment
++# variables passed to the builder. Keep in sync with outputDirPlaceholder in
++# go/tools/builders/env.go.
++_OUTPUT_DIR_PLACEHOLDER = "__GO_BAZEL_OUTPUT_DIR__"
++
++# Stands for the cache directory in the package list written by the builder.
++# Keep in sync with stdlibCachePlaceholder in go/tools/builders/stdliblist.go.
++_CACHE_PLACEHOLDER = "__GO_BAZEL_STDLIB_CACHE__"
++
++# Characters that end the name of the configuration directory in a flag.
++_OUTPUT_DIR_DELIMITERS = "/ \t\n,:;=\"'"
++
+ def emit_stdlib(go):
+     """Returns a standard library for the target configuration.
+ 
+@@ -50,9 +62,11 @@
+     sdk = go.sdk
+ 
+     out = go.declare_file(go, "stdlib.pkg.json")
++    template = go.declare_file(go, "stdlib.pkg.json.tpl")
+     cache_dir = go.declare_directory(go, "gocache")
+     args = go.builder_args(go, "stdliblist")
+-    args.add("-out", out)
++    env = _build_env(go, args, cache_dir)
++    args.add("-out", template)
+     args.add_all("-cache", [cache_dir], expand_directories = False)
+     if go.export_stdlib:
+         args.add("-export", go.export_stdlib)
+@@ -64,23 +78,49 @@
+ 
+     go.actions.run(
+         inputs = depset(inputs_direct, transitive = inputs_transitive),
+-        outputs = [out, cache_dir],
++        outputs = [template, cache_dir],
+         mnemonic = "GoStdlibList",
+         executable = go.toolchain._builder,
+         arguments = [args],
+-        env = _build_env(go),
++        env = env,
++        use_default_shell_env = not go.mode.pure,
+         toolchain = GO_TOOLCHAIN_LABEL,
+-        execution_requirements = _stdlib_execution_requirements(go),
++        execution_requirements = SUPPORTS_PATH_MAPPING_REQUIREMENT,
++    )
++
++    # The builder only sees the mapped path of the cache directory, but the
++    # package list is read outside of actions and has to name the real one.
++    go.actions.expand_template(
++        template = template,
++        output = out,
++        substitutions = {_CACHE_PLACEHOLDER: "__BAZEL_EXECROOT__/" + cache_dir.path},
+     )
+     return out, cache_dir
+ 
+-def _stdlib_execution_requirements(go):
+-    # Non-pure stdlib actions run cgo and pass C toolchain paths through
+-    # CGO_CFLAGS/CGO_LDFLAGS. Bazel does not path-map environment values.
+-    return SUPPORTS_PATH_MAPPING_REQUIREMENT if go.mode.pure else {}
++def _generated_path(file):
++    return None if file.is_source else file.path
+ 
+-def _build_env(go):
+-    env = go.env
++def _with_output_dir_placeholder(value, output_root):
++    """Replaces the configuration directories below output_root in value."""
++    parts = value.split(output_root)
++    replaced = [parts[0]]
++    for part in parts[1:]:
++        end = min([
++            index
++            for index in [part.find(c) for c in _OUTPUT_DIR_DELIMITERS.elems()]
++            if index >= 0
++        ] + [len(part)])
++        replaced.append(_OUTPUT_DIR_PLACEHOLDER + part[end:])
++    return "".join(replaced)
++
++def _build_env(go, args, output):
++    """Returns the environment of a builder action that writes output.
++
++    Path mapping can't map the values of environment variables. The ones that
++    name generated files of the C toolchain are added to args instead, with a
++    placeholder for the configuration directory that the builder replaces.
++    """
++    env = dict(go.env_for_path_mapping)
+ 
+     if go.mode.pure:
+         env.update({"CGO_ENABLED": "0"})
+@@ -103,6 +143,18 @@
+         "CGO_LDFLAGS": " ".join(ldflags),
+     })
+ 
++    output_root = output.path.partition("/")[0] + "/"
++    for name, value in env.items():
++        if output_root in value:
++            args.add("-cc_env", "{}={}".format(name, _with_output_dir_placeholder(value, output_root)))
++            env.pop(name)
++    args.add_all(
++        go.cc_toolchain_files,
++        before_each = "-cc_file",
++        map_each = _generated_path,
++        expand_directories = False,
++    )
++
+     return env
+ 
+ def _dirname(file):
+@@ -111,6 +163,7 @@
+ def _build_stdlib(go):
+     pkg = go.declare_directory(go, path = "pkg")
+     args = go.builder_args(go, "stdlib")
++    env = _build_env(go, args, pkg)
+ 
+     # Use a file rather than pkg.dirname as the latter is just a string and thus
+     # not subject to path mapping.
+@@ -152,9 +205,10 @@
+         mnemonic = "GoStdlib",
+         executable = go.toolchain._builder,
+         arguments = [args],
+-        env = _build_env(go),
++        env = env,
++        use_default_shell_env = not go.mode.pure,
+         toolchain = GO_TOOLCHAIN_LABEL,
+-        execution_requirements = _stdlib_execution_requirements(go),
++        execution_requirements = SUPPORTS_PATH_MAPPING_REQUIREMENT,
+     )
+     list_json, cache_dir = _build_stdlib_list_json(go)
+     return GoStdLib(
+--- a/go/tools/builders/env.go
++++ b/go/tools/builders/env.go
+@@ -40,6 +40,80 @@
+ 	cgoAbsPlaceholder = "__GO_BAZEL_CC_PLACEHOLDER__"
+ )
+ 
++// outputDirPlaceholder stands for a "bazel-out/<configuration>" directory in
++// the variables of ccEnv. Keep in sync with _OUTPUT_DIR_PLACEHOLDER in
++// go/private/actions/stdlib.bzl.
++const outputDirPlaceholder = "__GO_BAZEL_OUTPUT_DIR__"
++
++// ccEnv holds the environment variables that name generated files of the C
++// toolchain. They are passed as flags since Bazel can't map the paths in the
++// values of environment variables.
++type ccEnv struct {
++	vars, files multiFlag
++}
++
++// ccEnvFlags registers the flags of ccEnv. Call set after parsing them.
++func ccEnvFlags(flags *flag.FlagSet) *ccEnv {
++	env := &ccEnv{}
++	flags.Var(&env.vars, "cc_env", "NAME=value of an environment variable for the C toolchain, with "+outputDirPlaceholder+" for output directories")
++	flags.Var(&env.files, "cc_file", "Path to a generated file of the C toolchain")
++	return env
++}
++
++// set sets the environment variables of e with the actual output directories.
++func (e *ccEnv) set() error {
++	for _, v := range e.vars {
++		name, value, ok := strings.Cut(v, "=")
++		if !ok {
++			return fmt.Errorf("-cc_env %q is not of the form NAME=value", v)
++		}
++		value, err := resolveOutputDirs(value, e.files)
++		if err != nil {
++			return fmt.Errorf("%s: %v", name, err)
++		}
++		if err := os.Setenv(name, value); err != nil {
++			return err
++		}
++	}
++	return nil
++}
++
++// resolveOutputDirs replaces each outputDirPlaceholder in value with the
++// output directory that has the path following it, according to files. It
++// fails unless there is exactly one, since a wrong directory could hold the
++// libraries of another platform.
++func resolveOutputDirs(value string, files []string) (string, error) {
++	parts := strings.Split(value, outputDirPlaceholder)
++	for i, part := range parts[1:] {
++		path := part
++		if end := strings.IndexAny(path, " \t\n,:;=\"'"); end >= 0 {
++			path = path[:end]
++		}
++		path = filepath.ToSlash(filepath.Clean("./" + path))
++		var dir string
++		for _, file := range files {
++			segments := strings.SplitN(file, "/", 3)
++			if len(segments) != 3 {
++				return "", fmt.Errorf("%s is not in an output directory", file)
++			}
++			rel := segments[2]
++			if path != "." && path != rel && !strings.HasPrefix(rel, path+"/") && !strings.HasPrefix(path, rel+"/") {
++				continue
++			}
++			candidate := segments[0] + "/" + segments[1]
++			if dir != "" && dir != candidate {
++				return "", fmt.Errorf("%s is in both %s and %s", path, dir, candidate)
++			}
++			dir = candidate
++		}
++		if dir == "" {
++			return "", fmt.Errorf("no file of the C toolchain is at %s in an output directory", path)
++		}
++		parts[i+1] = dir + part
++	}
++	return strings.Join(parts, ""), nil
++}
++
+ // env holds a small amount of Go environment and toolchain information
+ // which is common to multiple builders. Most Bazel-agnostic build information
+ // is collected in go/build.Default though.
+--- a/go/tools/builders/stdlib.go
++++ b/go/tools/builders/stdlib.go
+@@ -29,6 +29,7 @@
+ 	// process the args
+ 	flags := flag.NewFlagSet("stdlib", flag.ExitOnError)
+ 	goenv := envFlags(flags)
++	ccenv := ccEnvFlags(flags)
+ 	out := flags.String("out", "", "Path to output go root")
+ 	race := flags.Bool("race", false, "Build in race mode")
+ 	msan := flags.Bool("msan", false, "Build in msan mode")
+@@ -47,6 +48,9 @@
+ 	if err := goenv.checkFlagsAndSetGoroot(); err != nil {
+ 		return err
+ 	}
++	if err := ccenv.set(); err != nil {
++		return err
++	}
+ 	goroot := os.Getenv("GOROOT")
+ 	if goroot == "" {
+ 		return fmt.Errorf("GOROOT not set")
+--- a/go/tools/builders/stdliblist.go
++++ b/go/tools/builders/stdliblist.go
+@@ -106,6 +106,11 @@
+ 	DepsErrors []*flatPackagesError // errors loading dependencies
+ }
+ 
++// stdlibCachePlaceholder stands for the path of the cache directory in the
++// output, since the path seen by this action may be a mapped one. Keep in sync
++// with _CACHE_PLACEHOLDER in go/private/actions/stdlib.bzl.
++const stdlibCachePlaceholder = "__GO_BAZEL_STDLIB_CACHE__"
++
+ var rulesGoStdlibPrefix string
+ 
+ func init() {
+@@ -208,6 +213,7 @@
+ 	// process the args
+ 	flags := flag.NewFlagSet("stdliblist", flag.ExitOnError)
+ 	goenv := envFlags(flags)
++	ccenv := ccEnvFlags(flags)
+ 	out := flags.String("out", "", "Path to output go list json")
+ 	cachePath := flags.String("cache", "", "Path to use for GOCACHE")
+ 	export := flags.Bool("export", false, "Should -export be passed to go list")
+@@ -219,6 +225,10 @@
+ 		return err
+ 	}
+ 
++	if err := ccenv.set(); err != nil {
++		return err
++	}
++
+ 	if filepath.IsAbs(goenv.sdk) {
+ 		return fmt.Errorf("-sdk needs to be a relative path, but got %s", goenv.sdk)
+ 	}
+@@ -306,7 +316,7 @@
+ 	decoder := json.NewDecoder(jsonData)
+ 	pathReplaceFn := func(s string) string {
+ 		if strings.HasPrefix(s, absCachePath) {
+-			return strings.Replace(s, absCachePath, filepath.Join("__BAZEL_EXECROOT__", *cachePath), 1)
++			return strings.Replace(s, absCachePath, stdlibCachePlaceholder, 1)
+ 		}
+ 
+ 		return s

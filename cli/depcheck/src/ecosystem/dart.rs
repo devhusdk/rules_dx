@@ -1,4 +1,5 @@
 use alloc::collections::BTreeMap;
+use dx_lockfiles::pubspec_lock::{self, Package, Source};
 use std::path::Path;
 use yaml_serde::Value as Yaml;
 
@@ -76,47 +77,25 @@ fn manifest_deps(path: &Path, with_sdk: bool) -> Result<BTreeMap<String, DepInfo
     Ok(deps)
 }
 
-fn lock_entries(path: &Path) -> Result<Vec<(String, String, String)>, DepcheckError> {
+fn locked_packages(path: &Path) -> Result<Vec<Package>, DepcheckError> {
     let text = dx_conflict::read_to_string(path).map_err(DepcheckError::LockIo)?;
-    let root: Yaml = yaml_serde::from_str(&text)
-        .map_err(|error| DepcheckError::LockParse(format!("invalid pub lock: {error}")))?;
-    let packages = root
-        .get("packages")
-        .and_then(Yaml::as_mapping)
-        .ok_or_else(|| DepcheckError::LockParse("pub lock has no packages".to_owned()))?;
-    let mut out = Vec::new();
-    for (key, detail) in packages {
-        let field = |field_name: &str| {
-            detail
-                .get(field_name)
-                .and_then(Yaml::as_str)
-                .unwrap_or("")
-                .to_owned()
-        };
-        let Some(name) = key.as_str() else {
-            return Err(DepcheckError::LockParse(
-                "pub lock package name is not a string".to_owned(),
-            ));
-        };
-        out.push((normalize_lower(name), field("version"), field("source")));
-    }
-    Ok(out)
+    pubspec_lock::packages(&text).map_err(DepcheckError::LockFile)
 }
 
 #[inline]
 pub fn parse_dart_lock(path: &Path) -> Result<LockVersions, DepcheckError> {
     let mut pkgs = LockVersions::new();
-    for (name, version, _) in lock_entries(path)? {
-        push_version(&mut pkgs, name, version);
+    for package in locked_packages(path)? {
+        push_version(&mut pkgs, normalize_lower(&package.name), package.version);
     }
     Ok(pkgs)
 }
 
 #[inline]
 pub fn lock_candidates(path: &Path) -> Result<Vec<String>, DepcheckError> {
-    Ok(lock_entries(path)?
+    Ok(locked_packages(path)?
         .into_iter()
-        .filter(|entry| entry.2 == "hosted" || entry.2 == "git")
-        .map(|entry| entry.0)
+        .filter(|package| matches!(package.source, Source::Git | Source::Hosted))
+        .map(|package| normalize_lower(&package.name))
         .collect())
 }

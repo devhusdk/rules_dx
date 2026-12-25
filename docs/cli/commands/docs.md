@@ -89,8 +89,8 @@ Reports: none.
 | `0` | Success. |
 | `1` | Operational or preview failure, such as more than one site in scope, a missing `index.html`, or a port in use. |
 | `2` | Usage or scope error, such as `--here` with an explicit scope, or `--port` without `--serve`. |
-| `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |
-| Bazel's code | Bazel failed. `36` with a `disk_full` error means a disk has under 1 GiB free. |
+| `36` | dx could not lock the [worktree slot](worktree.md) it runs in, or a disk has under 1 GiB free (`disk_full`). |
+| Bazel's code | Bazel failed. |
 | `128`+N | Signal N stopped the preview, such as `130` for Ctrl-C. |
 
 ## Doc shard rules
@@ -126,17 +126,17 @@ dx docs //lib:site
 | Svelte | `@rules_dx//svelte:defs.bzl` | `svelte_doc_shard` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
 | Astro | `@rules_dx//astro:defs.bzl` | `astro_doc_shard` | `srcs`, `entry_points`, `node_modules`, `package`, `tsconfig` |
 | MDX | `@rules_dx//mdx:defs.bzl` | `mdx_doc_shard` | `srcs`, `entry_points`, `package`, `tsconfig` |
-| Go | `@rules_dx//go:defs.bzl` | `go_doc_shard` | `library`, `package`, `goos`, `goarch`, `build_tags` |
+| Go | `@rules_dx//go:defs.bzl` | `go_doc_shard` | `lib`, `package`, `goos`, `goarch`, `build_tags` |
 | Ruby | `@rules_dx//ruby:defs.bzl` | `ruby_doc_shard` | `lib`, `package`, `deps` |
 | OCaml | `@rules_dx//ocaml:defs.bzl` | `ocaml_doc_shard` | `lib`, `package`, `config` |
 | Perl | `@rules_dx//perl:defs.bzl` | `perl_doc_shard` | `lib`, `package` |
 | Julia | `@rules_dx//julia:defs.bzl` | `julia_doc_shard` | `lib`, `module`, `package` |
 | Fortran | `@rules_dx//fortran:defs.bzl` | `fortran_doc_shard` | `lib`, `package` |
-| PHP | `@rules_dx//core:defs.bzl` | `php_doc_shard` | `lib`, `package` |
-| Lua | `@rules_dx//core:defs.bzl` | `lua_doc_shard` | `lib`, `package` |
-| Elixir | `@rules_dx//elixir:defs.bzl` | `elixir_doc_shard` | `app`, `package` |
-| Erlang | `@rules_dx//erlang:defs.bzl` | `erlang_doc_shard` | `app`, `package` |
-| Python | `@rules_dx//python:defs.bzl` | `python_doc_shard` | `library`, `package`, `docstyle` (`google`, `numpy` or `sphinx`) |
+| PHP | `@rules_dx//php:defs.bzl` | `php_doc_shard` | `lib`, `package` |
+| Lua | `@rules_dx//lua:defs.bzl` | `lua_doc_shard` | `lib`, `package` |
+| Elixir | `@rules_dx//elixir:defs.bzl` | `elixir_doc_shard` | `lib`, `package` |
+| Erlang | `@rules_dx//erlang:defs.bzl` | `erlang_doc_shard` | `lib`, `package` |
+| Python | `@rules_dx//python:defs.bzl` | `python_doc_shard` | `lib`, `package`, `docstyle` (`google`, `numpy` or `sphinx`) |
 | C and C++ | `@rules_dx//cc:defs.bzl` | `cc_doc_shard` | `lib`, `package` |
 | CUDA | `@rules_dx//cuda:defs.bzl` | `cuda_doc_shard` | `lib`, `package` |
 | Java | `@rules_dx//java:defs.bzl` | `java_doc_shard` | `lib`, `package`, `deps` |
@@ -148,10 +148,10 @@ dx docs //lib:site
 | Zig | `@rules_dx//zig:defs.bzl` | `zig_doc_shard` | `lib`, `package`, `config` |
 | PowerShell | `@rules_dx//powershell:defs.bzl` | `powershell_doc_shard` | `srcs`, `manifest`, `package`, `config` |
 | Dart | `@rules_dx//dart:defs.bzl` | `dart_doc_shard` | `lib`, `package` |
-| C# | `@rules_dx//csharp:defs.bzl` | `csharp_doc_shard` | `library`, `package` |
-| F# | `@rules_dx//fsharp:defs.bzl` | `fsharp_doc_shard` | `library`, `package` |
-| Protobuf | `@rules_dx//api_spec:proto.bzl` | `api_spec_protobuf_doc_shard` | `proto`, `package` |
-| Avro | `@rules_dx//avro:defs.bzl` | `avro_doc_shard` | `avro`, `package` |
+| C# | `@rules_dx//csharp:defs.bzl` | `csharp_doc_shard` | `lib`, `package` |
+| F# | `@rules_dx//fsharp:defs.bzl` | `fsharp_doc_shard` | `lib`, `package` |
+| Protobuf | `@rules_dx//api_spec:proto.bzl` | `api_spec_protobuf_doc_shard` | `lib`, `package` |
+| Avro | `@rules_dx//avro:defs.bzl` | `avro_doc_shard` | `lib`, `package` |
 
 ### Shards you get without a rule
 

@@ -15,9 +15,34 @@ match `paths` in the nearest `tsconfig.json` resolve to local targets.
 `typescript_binary` compiles `srcs` and runs the compiled `main`, which must be
 a `.ts`, `.mts` or `.cts` file in `srcs`. Without `main`, it runs the source
 named after the target, such as `<name>.ts`, or its only source. The binary
-also takes `deps`, `data`, `args`, `env`, `tsconfig`, `transpiler` and
-`declaration`. Do not set `entry_point`: it comes from `main`, and setting it
-fails.
+also takes `deps`, `data`, `args`, `env`, `tsconfig`, `extends`, `transpiler`
+and `declaration`. Do not set `entry_point`: it comes from `main`, and setting
+it fails.
+
+`tsconfig` is a `tsconfig.json` file, a `typescript_config` target or a
+dictionary with the content of a `tsconfig.json`. dx compiles only the sources
+of the target, also when the file has an `include`. A dictionary can add
+`extends`, a file or `typescript_config` it inherits from:
+
+```starlark
+typescript_library(
+    name = "geometry",
+    srcs = ["geometry.ts"],
+    declaration = True,
+    extends = "//:tsconfig",
+    transpiler = "tsc",
+    tsconfig = {
+        "compilerOptions": {
+            "isolatedDeclarations": True,
+            "strict": True,
+        },
+    },
+)
+```
+
+With `tsconfig` set, `isolated_typecheck` is on by default, which needs
+`isolatedDeclarations` in the dictionary or in the file it extends. Set
+`isolated_typecheck = False` to do without it.
 
 `typescript_test` runs `jest` by default and needs `node_modules`. To run the
 file with Node instead, set `runner = "node"` and a `main`. On Windows, Jest
@@ -96,12 +121,12 @@ dx lint
 dx typecheck
 ```
 
-To lint with `eslint` too, add it in `dx.toml`. dx binds an
+To lint with `eslint` too, add it in `MODULE.bazel`. dx binds an
 `eslint.config.mjs` at the workspace root:
 
-```toml
-[families.typescript]
-lint = ["+eslint"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "typescript", lint = ["+eslint"])
 ```
 
 ### Browser tests

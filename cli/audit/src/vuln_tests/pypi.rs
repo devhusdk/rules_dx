@@ -74,7 +74,7 @@ fn pypi_exact_versions_and_wildcard_scopes() {
 }
 
 #[test]
-fn pypi_unparseable_versions_are_unassessed_never_clean() {
+fn pypi_unparsable_versions_are_unassessed_never_clean() {
     let events = r#"[{"introduced":"0"},{"fixed":"3.2.5"}]"#;
     assert_eq!(pypi_hits(events, "django", "not-a-version"), (0, 1));
     assert_eq!(pypi_hits(events, "django", ""), (0, 1));

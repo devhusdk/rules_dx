@@ -12,12 +12,24 @@ visibility(["//..."])
 DxNativeConfigInfo = _DxNativeConfigInfo
 DxClangTidyProfileInfo = _DxClangTidyProfileInfo
 
+def _package(target, folders):
+    path = "/".join([part for part in [target.label.package, target.label.name] if part])
+    links = [f for f in target[DefaultInfo].files.to_list() if f.short_path == path]
+    if not links:
+        fail("native_config: %s does not link an npm package" % target.label)
+    return struct(files = target[DefaultInfo].default_runfiles.files, folders = folders.split(","), link = links[0])
+
 def native_config_impl(ctx, tool_id):
     """Checks one native config target of tool_id and returns its files and DxNativeConfigInfo."""
     config = ctx.file.src
     config_path = config.path if config else ""
     config_is_source = config.is_source if config else False
-    data = [struct(path = f.path, is_source = f.is_source) for f in ctx.files.data]
+    nested = [
+        struct(file = f, folders = folders.split(","))
+        for target, folders in ctx.attr.nested.items()
+        for f in target[DefaultInfo].files.to_list()
+    ]
+    data = [struct(path = f.path, is_source = f.is_source) for f in ctx.files.data + [entry.file for entry in nested]]
     err = native_config_error(tool_id, config_path, config_is_source, data, ctx.attr.allow_generated)
     if err != "":
         fail(err + " (in " + str(ctx.label) + ")")
@@ -27,6 +39,8 @@ def native_config_impl(ctx, tool_id):
         DxNativeConfigInfo(
             closure = closure,
             config = config,
+            nested = nested,
+            packages = [_package(target, folders) for target, folders in ctx.attr.packages.items()],
             tool_id = tool_id,
         ),
     ]
@@ -40,6 +54,14 @@ NATIVE_CONFIG_ATTRS = {
         doc = "Extra files the tool reads alongside its config.",
         allow_files = True,
         default = [],
+    ),
+    "nested": attr.label_keyed_string_dict(
+        doc = "Configs in folders below src and the files they name, each with the comma-separated folders whose sources need it.",
+        allow_files = True,
+    ),
+    "packages": attr.label_keyed_string_dict(
+        cfg = "exec",
+        doc = "Linked npm packages that the configs import, such as `//:node_modules/eslint-plugin-foo`, each with the comma-separated folders whose sources need it, or an empty string for all.",
     ),
     "src": attr.label(
         doc = "Config file the tool reads, normally a checked-in source.",

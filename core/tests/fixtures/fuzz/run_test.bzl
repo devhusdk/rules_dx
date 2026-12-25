@@ -22,8 +22,7 @@ def dx_fuzz_run_test(name, commands, data = [], seed = None, options = ["--runs"
         env["FUZZ_SEED"] = rootpaths(seed)
     rust_test(
         name = name,
-        srcs = [Label("//core/tests/fixtures/fuzz:run_test.rs")],
-        crate_root = Label("//core/tests/fixtures/fuzz:run_test.rs"),
+        crate = Label("//core/tests/fixtures/fuzz:run_test_crate"),
         data = data + [_RUNTIME] + ([seed] if seed else []),
         env = env,
         deps = [

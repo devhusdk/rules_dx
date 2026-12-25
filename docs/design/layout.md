@@ -32,8 +32,9 @@ Each language owns one top-level directory. `language-skeleton.md` fixes its sha
 
 - A module extension is named after its language (`qt`, `ocaml`), or after its sub-feature if it serves one (`cuda_license`, `zig_deps`).
 - `defs.bzl` is the only file users load. `private/` holds everything else.
-- `cc`, `go`, `haskell` and `zig` each keep a `private/bench_run.rs` with only their output parser, and Rust keeps its parser in `rust/private/tools/bench_report`. `cli/bench_run` holds the shared runner and the `dx-bench/v1` envelope writer, so every OS gets the same native runner.
+- `cc`, `go`, `haskell` and `zig` each keep a `private/bench/bench_run.rs` with only their output parser, and Rust keeps its parser in `rust/private/tools/bench_report`. `cli/bench_run` holds the shared runner and the `dx-bench/v1` envelope writer, so every OS gets the same native runner.
 - `tests/` holds the language tests, fixtures, Starlark suites and `testdata/`.
+- `<lang>/tests/consumer/`, and every directory named `repo`, is a Bazel workspace of its own. The root `REPO.bazel` ignores both by pattern, so no package of the root module lives in a directory with such a name.
 
 ## Labels
 
@@ -89,7 +90,7 @@ examples/   tested examples
 - A language's aspects, tool rows and tool packages live in `<lang>/private/quality/`.
 - A file family with no rules, such as Markdown, CSS or YAML, gets no root directory.
 - Such a family's aspects and non-Node tool rows stay in `core/quality/families/`. Its Node tools follow the section below.
-- `core/quality/core_aspects.json` lists those families' aspects, and the core docs aspect, in the shape of the `lang.json` `quality` and `docs` entries. Its `attr_aspects` entry names the attributes the quality bundle aspects and dx check follow, such as `crate`. Its `inert` entry names the rule kinds and rule files the bundle aspects skip; dx check leaves such targets out of the quality build when a pattern expands to them.
+- `core/quality/core_aspects.json` lists those families' aspects, and the core docs aspect, in the shape of the `lang.json` `quality` and `docs` entries. Its `attr_aspects` entry names the attributes the quality bundle aspects and dx check follow, such as `crate`. Its `inert` entry names the rule kinds and rule files the bundle aspects skip; dx check leaves such targets out of the quality build when a pattern expands to them. The bundle aspects visit a rules_dx rule only when its `.bzl` file is `<name>/private/defs.bzl` of a `lang.json` directory or is listed under `carriers`; `languages_without_defs` names the languages that have no such file. `//tools/testing:quality_carriers_test` reads the rule files and fails, on every host, for a file whose rule owns quality sources or compile actions a check replays but is not listed, and for a listed file that does not exist. It does not read the test packages that `//:module_srcs` leaves out. For those, the quality build inside rules_dx fails and names the target and the list. A consumer's quality build has no such check, because a consumer cannot edit the list.
 - A shard that serves several languages lives with the language that owns its runtime: `js` in `javascript/`, `jvm` in `java/`, `beam` in `erlang/`, `dotnet` in `dotnet/`, `cc` in `cc/`.
 - A tool has all its rows in one `_tools.bzl` table.
 - A `<name>_tools.bzl` file is data and loads only core data files `//core/quality:tool_defs.bzl` and `//core/quality:taxonomy.bzl`.

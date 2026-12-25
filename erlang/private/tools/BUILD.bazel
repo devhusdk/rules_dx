@@ -48,6 +48,7 @@ dialyzer_plt(
     apps = DIALYZER_PLT_CORE,
     dialyzer = ":dialyzer_bin",
     escript = ":escript_bin",
+    tags = ["manual"],
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
@@ -57,6 +58,7 @@ dialyzer_plt(
     dialyzer = ":dialyzer_bin",
     escript = ":escript_bin",
     plts = [":otp_core_plt"],
+    tags = ["manual"],
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
@@ -67,12 +69,12 @@ dialyzer_tool(
         ":otp_core_plt",
         ":otp_ext_plt",
     ],
+    tags = ["manual"],
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )
 
 erlang_app(
     name = "dx_erlang_test",
-    app_name = "dx_erlang_test",
     extra_apps = ["tools"],
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )

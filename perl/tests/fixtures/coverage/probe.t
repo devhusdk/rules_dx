@@ -11,10 +11,6 @@ use File::Basename qw(dirname);
 use File::Spec;
 use Test::More;
 
-plan tests => $ENV{COVERAGE} ? 3 : 1;
-
-my $sf = 'perl/tests/fixtures/coverage/hello.pl';
-
 sub slurp {
     my ($path) = @_;
     open my $fh, '<', $path or return q{};
@@ -25,27 +21,49 @@ sub slurp {
 }
 
 if ( !$ENV{COVERAGE} ) {
-    ok( !$INC{'DxLcov.pm'}, 'the collector stays unloaded outside coverage' );
+    ok( !$INC{'Devel/DxLcov.pm'}, 'the collector stays unloaded outside coverage' );
+    done_testing;
     exit 0;
 }
 
-my $tmp      = $ENV{TEST_TMPDIR};
-my $manifest = File::Spec->catfile( $tmp, 'manifest.txt' );
-my $out      = File::Spec->catfile( $tmp, 'child.dat' );
-open my $fh, '>', $manifest or die "manifest: $OS_ERROR\n";
-print {$fh} "$sf\n" or die "manifest: $OS_ERROR\n";
-close $fh or die "manifest: $OS_ERROR\n";
+sub run_covered {
+    my ( $name, $pattern ) = @_;
+    my $sf       = "perl/tests/fixtures/coverage/$name";
+    my $dir      = "$ENV{TEST_TMPDIR}/$name.reports";
+    my $manifest = "$ENV{TEST_TMPDIR}/$name.manifest";
+    mkdir $dir or die "reports: $OS_ERROR\n";
+    open my $fh, '>', $manifest or die "manifest: $OS_ERROR\n";
+    print {$fh} "$sf\n" or die "manifest: $OS_ERROR\n";
+    close $fh or die "manifest: $OS_ERROR\n";
 
-my $child =
-  File::Spec->rel2abs( File::Spec->catfile( dirname(__FILE__), 'hello.pl' ) );
-{
-    local $ENV{COVERAGE_MANIFEST}    = $manifest;
-    local $ENV{COVERAGE_OUTPUT_FILE} = $out;
-    is( system( $EXECUTABLE_NAME, $child ), 0, 'the child run passes' );
+    my $script =
+      File::Spec->rel2abs( File::Spec->catfile( dirname(__FILE__), $name ) );
+    local $ENV{COVERAGE_MANIFEST} = $manifest;
+    local $ENV{COVERAGE_DIR}      = $dir;
+    is( system( $EXECUTABLE_NAME, $script ), 0, "$name passes" );
+    my $lcov = join q{}, map { slurp($_) } glob "$dir/*.dat";
+    like( $lcov, qr{^SF:\Q$sf\E$}msx, "LCOV names $name by its workspace path" );
+    my @source = split /\n/msx, slurp($script);
+    my %count;
+    while ( $lcov =~ m{^DA:(\d+),(\d+)$}gmsx ) {
+        my ( $line, $runs ) = ( $1, $2 );
+        if ( $source[ $line - 1 ] =~ $pattern ) {
+            $count{$1} += $runs;
+        }
+    }
+    return \%count;
 }
 
-my $lcov = slurp($out);
-like( $lcov, qr{^SF:\Q$sf\E$}msx, 'LCOV names the script by its workspace path' );
-like( $lcov, qr{^DA:6,1$}msx, 'the greet body ran once' );
+is_deeply(
+    run_covered( 'hello.pl', qr{(return)}msx ),
+    { return => 1 },
+    'the greet body ran once'
+);
+is_deeply(
+    run_covered( 'forks.pl', qr{note_run[(]'(\w+)}msx ),
+    { before => 1, child => 1, parent => 1 },
+    'each line counts once, before the fork, in the child and in the parent'
+);
+done_testing;
 
 1;

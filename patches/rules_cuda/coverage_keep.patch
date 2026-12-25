@@ -1,6 +1,7 @@
 Upstream: bazel-contrib/rules_cuda#546, bazel-contrib/rules_cuda#547
+
 diff --git a/cuda/private/actions/compile.bzl b/cuda/private/actions/compile.bzl
-index 2b93b69..3f8b351 100644
+index 28cb1e5..edf8d64 100644
 --- a/cuda/private/actions/compile.bzl
 +++ b/cuda/private/actions/compile.bzl
 @@ -12,6 +12,7 @@ def compile(
@@ -20,8 +21,8 @@ index 2b93b69..3f8b351 100644
          _prefix: DON'T USE IT! Prefix of the output dir. Exposed for device link to redirect the output.
  
      Returns:
-@@ -100,12 +103,24 @@ def compile(
-         env = cuda_helper.get_environment_variables(cuda_feature_config, ACTION_NAMES.cuda_compile, var)
+@@ -93,12 +96,24 @@ def compile(
+         env = cuda_helper.get_environment_variables(common.cuda_feature_config, ACTION_NAMES.cuda_compile, var)
  
          args = actions.args()
 +        outputs = [obj_file]
@@ -47,7 +48,7 @@ index 2b93b69..3f8b351 100644
              env = env,
              mnemonic = "CudaCompile",
 diff --git a/cuda/private/rules/cuda_library.bzl b/cuda/private/rules/cuda_library.bzl
-index 45c000a..e26d06e 100644
+index 3e64457..073062c 100644
 --- a/cuda/private/rules/cuda_library.bzl
 +++ b/cuda/private/rules/cuda_library.bzl
 @@ -64,10 +64,12 @@ def _cuda_library_impl(ctx):
@@ -67,7 +68,7 @@ index 45c000a..e26d06e 100644
  
      # if rdc is enabled for this `cuda_library`, then we need to do a pass of device link further.
      rdc_dlink_inputs = None
-@@ -152,6 +154,7 @@ def _cuda_library_impl(ctx):
+@@ -146,6 +148,7 @@ def _cuda_library_impl(ctx):
      # rules_cc creates the non-PIC archive only when executables link non-PIC code, and links it whenever it exists.
      # Build only the archive executables link by default; a shared library still gets the PIC one through CcInfo.
      default_libs = libs or pic_libs
@@ -75,7 +76,7 @@ index 45c000a..e26d06e 100644
  
      cc_info = cc_common.merge_cc_infos(
          direct_cc_infos = [CcInfo(compilation_context = compilation_ctx, linking_context = linking_ctx)],
-@@ -178,6 +181,12 @@ def _cuda_library_impl(ctx):
+@@ -172,6 +175,12 @@ def _cuda_library_impl(ctx):
              dlink_rdc_objects = rdc_dlink_inputs,
              dlink_rdc_pic_objects = rdc_pic_dlink_inputs,
          ),
@@ -88,7 +89,7 @@ index 45c000a..e26d06e 100644
      ]
  
  cuda_library = rule(
-@@ -214,5 +223,5 @@ cuda_library = rule(
+@@ -208,5 +217,5 @@ cuda_library = rule(
      },
      fragments = ["cpp"],
      toolchains = use_cpp_toolchain() + use_cuda_toolchain(),
@@ -96,10 +97,10 @@ index 45c000a..e26d06e 100644
 +    provides = [DefaultInfo, OutputGroupInfo, CcInfo, CudaInfo, InstrumentedFilesInfo],
  )
 diff --git a/cuda/private/rules/cuda_objects.bzl b/cuda/private/rules/cuda_objects.bzl
-index e3222f5..80fb9de 100644
+index ee79911..5a54d3e 100644
 --- a/cuda/private/rules/cuda_objects.bzl
 +++ b/cuda/private/rules/cuda_objects.bzl
-@@ -50,11 +50,13 @@ def _cuda_objects_impl(ctx):
+@@ -44,11 +44,13 @@ def _cuda_objects_impl(ctx):
      archive_rdc_pic_objects = depset(transitive = [dep[CudaInfo].rdc_pic_objects for dep in attr.deps if CudaInfo in dep] +
                                                    [dep[CudaInfo].archive_rdc_pic_objects for dep in attr.deps if CudaInfo in dep])
  
@@ -113,10 +114,10 @@ index e3222f5..80fb9de 100644
 -    rdc_pic_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = True, rdc = True))
 +    rdc_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = False, rdc = True, keep_dirs = keep_dirs))
 +    rdc_pic_objects = depset(compile(ctx, cuda_toolchain, cc_toolchain, src_files, common, pic = True, rdc = True, keep_dirs = pic_keep_dirs))
-     use_pic = _use_pic_for_binaries(ctx, cc_toolchain)
+     use_pic = _use_pic_for_binaries(ctx, cc_toolchain, common.cc_feature_config)
  
      compilation_ctx = cc_common.create_compilation_context(
-@@ -101,6 +103,12 @@ def _cuda_objects_impl(ctx):
+@@ -95,6 +97,12 @@ def _cuda_objects_impl(ctx):
              archive_rdc_objects = archive_rdc_objects,
              archive_rdc_pic_objects = archive_rdc_pic_objects,
          ),
@@ -129,7 +130,7 @@ index e3222f5..80fb9de 100644
      ]
  
  cuda_objects = rule(
-@@ -130,5 +138,5 @@ code and device link time optimization source files.""",
+@@ -124,5 +132,5 @@ code and device link time optimization source files.""",
      },
      fragments = ["cpp"],
      toolchains = use_cpp_toolchain() + use_cuda_toolchain(),

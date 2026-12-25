@@ -8,11 +8,12 @@ load("//core/modules:versions.bzl", "PYTHON_VERSION")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//python:defs.bzl", "python_test")
-load("//python/private:defs.bzl", "python_main", "python_main_rejection", "python_test_rejection")
+load("//python/private:defs.bzl", "python_main", "python_test_rejection")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":dep_group_tests.bzl", "dep_group_tests")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+load(":dep_group_tests.bzl", "dep_group_tests", "hub_install_dirs_test")
 load(":exec_python_version_tests.bzl", "exec_python_version_test", "exec_tool", "python_version_probe")
 load(":exec_tools_tests.bzl", "py_exec_tools_toolchain_test", "resolved_py_exec_tools_toolchain")
 load(":fuzz_gate_tests.bzl", "python_fuzz_gate_tests")
@@ -31,6 +32,15 @@ package(default_visibility = ["//:__subpackages__"])
 dep_group_tests(
     name = "dep_group_unknown_test",
     target = "@dx_pypi_sdist//dep_group:_unknown_group",
+)
+
+hub_install_dirs_test(
+    name = "hub_install_dirs_test",
+    hub = "@dx_pypi_fixtures",
+    packages = [
+        "click",
+        "pytest_benchmark",
+    ],
 )
 
 python_test(
@@ -64,6 +74,21 @@ python_test(
     main = "warnings_allowed_test.py",
     runner = "plain",
     warnings_as_errors = False,
+)
+
+python_test(
+    name = "site_merge_test",
+    size = "small",
+    srcs = ["site_merge_test.py"],
+    dep_group = "dx-python-tools",
+    main = "site_merge_test.py",
+    package_collisions = "ignore",
+    runner = "plain",
+    visibility = ["//python/tests/conformance:__pkg__"],
+    deps = [
+        "@dx_quality_pypi//cssbeautifier",
+        "@dx_quality_pypi//jsbeautifier",
+    ],
 )
 
 python_test(
@@ -121,10 +146,37 @@ python_test(
 )
 
 python_test(
-    name = "temp_dir_plain_test",
+    name = "plain_runner_test",
+    size = "small",
+    srcs = ["plain_runner_test.py"],
+    dep_group = "hello",
+    imports = ["."],
+    deps = [
+        "//python/private/coverage:dx_script_tests",
+        "@dx_pypi_fixtures//pytest",
+    ],
+)
+
+python_test(
+    name = "unrun_subject_test",
     size = "small",
     srcs = ["temp_dir_test.py"],
     main = "temp_dir_test.py",
+    runner = "plain",
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "unrun_test",
+    subject = ":unrun_subject_test",
+    text = "defines tests that it never runs: test_temp_files_land_in_test_tmpdir. Drop runner = \"plain\" to run them with pytest.",
+)
+
+python_test(
+    name = "temp_dir_plain_test",
+    size = "small",
+    srcs = ["temp_dir_plain_test.py"],
+    main = "temp_dir_plain_test.py",
     runner = "plain",
 )
 
@@ -183,6 +235,7 @@ rust_test(
     name = "interpreter_dylibs_test",
     size = "small",
     srcs = ["interpreter_dylibs_test.rs"],
+    crate_root = "interpreter_dylibs_test.rs",
     data = ["@python_aarch64_apple_darwin//:files"],
     target_compatible_with = platform_constraints("macos_arm64"),
     deps = [
@@ -195,6 +248,7 @@ rust_test(
     name = "python_init_adopt_test",
     size = "small",
     srcs = ["python_init_adopt_test.rs"],
+    crate_root = "python_init_adopt_test.rs",
     data = ["//cli/cli:dx"],
     tags = ["consumer-row:python"],
     deps = [
@@ -216,6 +270,7 @@ real_source_target(
     testonly = True,
     starlark_srcs = [
         "BUILD.bazel",
+        "dep_group_files.bzl",
         "dep_group_tests.bzl",
         "fuzz_gate_tests.bzl",
         "runtime_tests.bzl",
@@ -228,6 +283,7 @@ real_source_target(
         "wheel_platform_tests.bzl",
         "exec_python_version_tests.bzl",
         "exec_tools_tests.bzl",
+        "grpc_stubs.bzl",
     ],
     tags = ["corpus"],
     visibility = ["//:__pkg__"],
@@ -292,14 +348,18 @@ dx_wrapper_contract_tests(
         expect_equal(
             "main rejection names pytest",
             python_test_rejection(
+                "python_test",
+                "t",
                 "pytest",
                 {"main": "main.py"},
             ),
-            "python_test with runner = \"pytest\" runs pytest; set runner = \"plain\" to use main.",
+            "python_test //python/tests:t with runner = \"pytest\" runs pytest; set runner = \"plain\" to use main.",
         ),
         expect_equal(
             "plain runner accepts main",
             python_test_rejection(
+                "python_test",
+                "t",
                 "plain",
                 {"main": "main.py"},
             ),
@@ -307,17 +367,29 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "unknown runner is rejected",
-            python_test_rejection("nose", {}),
-            "python_test runner must be \"pytest\" or \"plain\", got \"nose\".",
+            python_test_rejection("python_test", "t", "nose", {}),
+            "python_test //python/tests:t runner must be \"pytest\" or \"plain\", got \"nose\".",
+        ),
+        expect_equal(
+            "a bench names itself",
+            python_test_rejection(
+                "python_bench",
+                "t",
+                "pytest",
+                {"main": "main.py"},
+            ),
+            "python_bench //python/tests:t with runner = \"pytest\" runs pytest; set runner = \"plain\" to use main.",
         ),
         expect_equal(
             "empty kwargs are clean",
-            python_test_rejection("pytest", {}),
+            python_test_rejection("python_test", "t", "pytest", {}),
             None,
         ),
         expect_equal(
             "ordinary test kwargs are clean",
             python_test_rejection(
+                "python_test",
+                "t",
                 "pytest",
                 {
                     "deps": ["@pypi//pytest"],
@@ -329,6 +401,8 @@ dx_wrapper_contract_tests(
         expect_equal(
             "pytest-native entrypoint kwargs stay pytest",
             python_test_rejection(
+                "python_test",
+                "t",
                 "pytest",
                 {
                     "pytest_args": ["-k foo"],
@@ -340,7 +414,9 @@ dx_wrapper_contract_tests(
         expect_equal(
             "main matches the wrapper name",
             python_main(
-                "tool",
+                "k",
+                "pkg/tool",
+                None,
                 [
                     "tool.py",
                     "tool_util.py",
@@ -351,7 +427,9 @@ dx_wrapper_contract_tests(
         expect_equal(
             "main keeps the label form",
             python_main(
-                "tool",
+                "k",
+                "pkg/tool",
+                None,
                 [
                     ":tool.py",
                     "tool_util.py",
@@ -362,7 +440,9 @@ dx_wrapper_contract_tests(
         expect_equal(
             "main matches a nested src",
             python_main(
-                "tool",
+                "k",
+                "pkg/tool",
+                None,
                 [
                     "sub/tool.py",
                     "tool_util.py",
@@ -371,68 +451,37 @@ dx_wrapper_contract_tests(
             "sub/tool.py",
         ),
         expect_equal(
-            "single src leaves main unset",
+            "main is the only src",
             python_main(
-                "tool",
+                "k",
+                "pkg/tool",
+                None,
                 ["other.py"],
             ),
-            None,
+            "other.py",
         ),
         expect_equal(
-            "empty srcs leave main unset",
-            python_main("tool", []),
-            None,
-        ),
-        expect_equal(
-            "none srcs leave main unset",
-            python_main("tool", None),
-            None,
-        ),
-        expect_equal(
-            "no main match is rejected",
-            python_main_rejection(
-                "tool",
+            "explicit main wins",
+            python_main(
+                "k",
+                "pkg/tool",
+                "a.py",
                 [
+                    "tool.py",
                     "a.py",
-                    "b.py",
                 ],
             ),
-            "has multiple srcs (a.py, b.py) and none is tool.py; set main.",
+            "a.py",
         ),
         expect_equal(
-            "several main matches are rejected",
-            python_main_rejection(
-                "tool",
-                [
-                    "tool.py",
-                    "sub/tool.py",
-                ],
+            "explicit main accepts select srcs",
+            python_main(
+                "k",
+                "pkg/tool",
+                "a.py",
+                select({"//conditions:default": ["a.py"]}),
             ),
-            "has multiple srcs matching tool.py: tool.py, sub/tool.py; set main.",
-        ),
-        expect_equal(
-            "one main match is clean",
-            python_main_rejection(
-                "tool",
-                [
-                    "tool.py",
-                    "tool_util.py",
-                ],
-            ),
-            None,
-        ),
-        expect_equal(
-            "single src is clean",
-            python_main_rejection(
-                "tool",
-                ["other.py"],
-            ),
-            None,
-        ),
-        expect_equal(
-            "none srcs are clean",
-            python_main_rejection("tool", None),
-            None,
+            "a.py",
         ),
         expect_equal(
             "uv.lock sdist url and hash are read",

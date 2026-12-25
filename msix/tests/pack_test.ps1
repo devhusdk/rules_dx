@@ -75,8 +75,69 @@ function Build-Spec {
     }
 }
 
+function Write-FakePackage {
+    param([string]$Path, [DateTimeOffset]$Time, [bool]$Zip64)
+    $stream = [System.IO.File]::Create($Path)
+    $zip = [System.IO.Compression.ZipArchive]::new($stream, [System.IO.Compression.ZipArchiveMode]::Create, $true)
+    foreach ($name in @('dxmsix.exe', 'share/greeting.txt')) {
+        $entry = $zip.CreateEntry($name)
+        $entry.LastWriteTime = $Time
+        $writer = [System.IO.StreamWriter]::new($entry.Open())
+        $writer.Write("content of $name")
+        $writer.Dispose()
+    }
+    $zip.Dispose()
+    if ($Zip64) {
+        $reader = [System.IO.BinaryReader]::new($stream)
+        $stream.Position = $stream.Length - 6
+        $directory = $reader.ReadUInt32()
+        $stream.Position = $directory
+        $entries = $reader.ReadBytes([int]($stream.Length - 22 - $directory))
+        $stream.SetLength($directory)
+        $stream.Position = $directory
+        $writer = [System.IO.BinaryWriter]::new($stream)
+        $start = 0
+        while ($start -lt $entries.Length) {
+            $nameLength = [System.BitConverter]::ToUInt16($entries, $start + 28)
+            $extraLength = [System.BitConverter]::ToUInt16($entries, $start + 30)
+            $local = [System.BitConverter]::ToUInt32($entries, $start + 42)
+            [System.BitConverter]::GetBytes([uint16]($extraLength + 12)).CopyTo($entries, $start + 30)
+            [System.BitConverter]::GetBytes([uint32]::MaxValue).CopyTo($entries, $start + 42)
+            $size = 46 + $nameLength + $extraLength
+            $writer.Write($entries, $start, $size)
+            $writer.Write([uint16]1)
+            $writer.Write([uint16]8)
+            $writer.Write([uint64]$local)
+            $start += $size
+        }
+        $end = $stream.Position
+        $writer.Write([uint32]0x06064b50)
+        $writer.Write([uint64]44)
+        $writer.Write([uint16]45)
+        $writer.Write([uint16]45)
+        $writer.Write([uint32]0)
+        $writer.Write([uint32]0)
+        $writer.Write([uint64]2)
+        $writer.Write([uint64]2)
+        $writer.Write([uint64]($end - $directory))
+        $writer.Write([uint64]$directory)
+        $writer.Write([uint32]0x07064b50)
+        $writer.Write([uint32]0)
+        $writer.Write([uint64]$end)
+        $writer.Write([uint32]1)
+        $writer.Write([uint32]0x06054b50)
+        $writer.Write([uint32]0)
+        $writer.Write([uint16]::MaxValue)
+        $writer.Write([uint16]::MaxValue)
+        $writer.Write([uint32]::MaxValue)
+        $writer.Write([uint32]::MaxValue)
+        $writer.Write([uint16]0)
+    }
+    $stream.Dispose()
+}
+
 function Invoke-Pack {
-    param([string]$Name, $Spec, [bool]$Fail = $false)
+    param([string]$Name, $Spec, [bool]$Fail = $false, [bool]$Zip64 = $false, [DateTimeOffset]$Time = '2024-05-06T07:08:10Z', [string]$FakePackage = '', [switch]$OwnProcess)
     $dir = Join-Path $env:TEST_TMPDIR $Name
     $capture = Join-Path $dir 'capture'
     New-Item -ItemType Directory -Path $capture -Force | Out-Null
@@ -85,29 +146,51 @@ function Invoke-Pack {
     $request = Join-Path $dir 'request.json'
     Set-Content -LiteralPath $request -Value ($Spec | ConvertTo-Json -Depth 5) -Encoding utf8NoBOM
     $env:DX_FAKE_CAPTURE = $capture
-    $env:DX_FAKE_MAKEAPPX_FAIL = if ($Fail) { '1' } else { $null }
-    $start = [System.Diagnostics.ProcessStartInfo]::new($pwsh)
-    foreach ($argument in @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $pack, $request)) {
-        $start.ArgumentList.Add($argument)
+    if (-not $FakePackage) {
+        $FakePackage = Join-Path $dir 'fake.msix'
+        Write-FakePackage -Path $FakePackage -Time $Time -Zip64 $Zip64
     }
-    $start.RedirectStandardOutput = $true
-    $start.RedirectStandardError = $true
-    $process = [System.Diagnostics.Process]::Start($start)
-    $errors = $process.StandardError.ReadToEndAsync()
-    $output = $process.StandardOutput.ReadToEnd()
-    $process.WaitForExit()
+    $env:DX_FAKE_PACKAGE = $FakePackage
+    $env:DX_FAKE_MAKEAPPX_FAIL = if ($Fail) { '1' } else { $null }
+    if ($OwnProcess) {
+        $start = [System.Diagnostics.ProcessStartInfo]::new($pwsh)
+        foreach ($argument in @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $pack, $request)) {
+            $start.ArgumentList.Add($argument)
+        }
+        $start.RedirectStandardOutput = $true
+        $start.RedirectStandardError = $true
+        $process = [System.Diagnostics.Process]::Start($start)
+        $errors = $process.StandardError.ReadToEndAsync()
+        $output = $process.StandardOutput.ReadToEnd()
+        $process.WaitForExit()
+        $exit = $process.ExitCode
+        $stderr = $errors.Result
+    }
+    else {
+        $console = [Console]::Error
+        $captured = [System.IO.StringWriter]::new()
+        [Console]::SetError($captured)
+        try {
+            $output = & $pack $request | Out-String
+        }
+        finally {
+            [Console]::SetError($console)
+        }
+        $exit = $LASTEXITCODE
+        $stderr = $captured.ToString()
+    }
     return [pscustomobject]@{
         Capture  = $capture
-        Exit     = $process.ExitCode
+        Exit     = $exit
         Identity = $Spec.identity
         Output   = $output
         Package  = $Spec.package
-        Stderr   = $errors.Result
+        Stderr   = $stderr
     }
 }
 
 $x64 = Build-Spec -Arch 'x64' -Exe $exeX64 -Dll $dllX64 -Alias 'dxmsix.exe'
-$result = Invoke-Pack -Name 'x64' -Spec $x64
+$result = Invoke-Pack -Name 'x64' -Spec $x64 -OwnProcess
 Assert-Equal -Expected 0 -Actual $result.Exit -What "x64 exit ($($result.Stderr))"
 Assert-Equal -Expected '' -Actual $result.Stderr.Trim() -What 'x64 stderr'
 if ($result.Exit -eq 0) {
@@ -171,6 +254,33 @@ if ($result.Exit -eq 0) {
     Assert-That -Condition (-not $text.Contains('desktop4:Subsystem')) -What 'manifest without alias declares a console subsystem'
 }
 
+foreach ($zip64 in @($false, $true)) {
+    $what = if ($zip64) { 'ZIP64 package' } else { 'package' }
+    $first = Invoke-Pack -Name "first$zip64" -Spec $x64 -Zip64 $zip64
+    $second = Invoke-Pack -Name "second$zip64" -Spec $x64 -Zip64 $zip64 -Time '2025-11-12T13:14:16Z'
+    foreach ($run in @($first, $second)) {
+        Assert-Equal -Expected 0 -Actual $run.Exit -What "$what exit ($($run.Stderr))"
+    }
+    if ($first.Exit -eq 0 -and $second.Exit -eq 0) {
+        Assert-Equal -Expected (Get-Sha -Path $first.Package) -Actual (Get-Sha -Path $second.Package) -What "$what built later"
+        Assert-Equal -Expected (Get-Sha -Path $first.Identity) -Actual (Get-Sha -Path $second.Identity) -What "identity of a $what built later"
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($second.Package)
+        foreach ($entry in $zip.Entries) {
+            $reader = [System.IO.StreamReader]::new($entry.Open())
+            Assert-Equal -Expected "content of $($entry.FullName)" -Actual $reader.ReadToEnd() -What "$what entry $($entry.FullName)"
+            $reader.Dispose()
+            Assert-Equal -Expected '1980-01-01 00:00:00' -Actual $entry.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss') -What "$what time of $($entry.FullName)"
+        }
+        Assert-Equal -Expected 2 -Actual $zip.Entries.Count -What "$what entry count"
+        $zip.Dispose()
+    }
+}
+
+$result = Invoke-Pack -Name 'notzip' -Spec $x64 -FakePackage $greeting
+Assert-Equal -Expected 1 -Actual $result.Exit -What 'non-ZIP exit'
+Assert-That -Condition ($result.Stderr.Contains('dx_msix: the package has no end record at byte ')) -What "non-ZIP stderr: $($result.Stderr)"
+Assert-That -Condition (-not (Test-Path -LiteralPath $result.Identity)) -What 'non-ZIP package wrote an identity'
+
 $result = Invoke-Pack -Name 'mismatch' -Spec (Build-Spec -Arch 'x64' -Exe $exeX64 -Dll $dllArm64 -Alias 'dxmsix.exe')
 Assert-Equal -Expected 1 -Actual $result.Exit -What 'mismatch exit'
 Assert-That -Condition ($result.Stderr.Contains('dx_msix: greet.dll is built for arm64, but the package targets x64')) -What "mismatch stderr: $($result.Stderr)"
@@ -181,7 +291,7 @@ $result = Invoke-Pack -Name 'notpe' -Spec (Build-Spec -Arch 'x64' -Exe $exeX64 -
 Assert-Equal -Expected 1 -Actual $result.Exit -What 'non-PE exit'
 Assert-That -Condition ($result.Stderr.Contains('greeting.txt is not a PE file')) -What "non-PE stderr: $($result.Stderr)"
 
-$result = Invoke-Pack -Name 'makeappx_fails' -Spec (Build-Spec -Arch 'x64' -Exe $exeX64 -Dll $dllX64 -Alias 'dxmsix.exe') -Fail $true
+$result = Invoke-Pack -Name 'makeappx_fails' -Spec (Build-Spec -Arch 'x64' -Exe $exeX64 -Dll $dllX64 -Alias 'dxmsix.exe') -Fail $true -OwnProcess
 Assert-Equal -Expected 1 -Actual $result.Exit -What 'makeappx failure exit'
 Assert-That -Condition ($result.Stderr.Contains('dx_msix: makeappx failed with exit code 3')) -What "makeappx failure stderr: $($result.Stderr)"
 Assert-That -Condition ($result.Stderr.Contains('fake failure')) -What "makeappx output is not reported: $($result.Stderr)"

@@ -39,7 +39,9 @@ Run `dx sync` after you edit a `.capnp`, `.fbs`, or OpenAPI spec that a codegen 
 
 `dx sync` records its targets in `.cache/dx/sync.targets`. `dx build`, `dx test`, `dx coverage`, `dx run` and `dx check` run the sync again with those targets after they succeed; see [Build](build.md#keeping-cachedx-in-step).
 
-`dx sync` refreshes `.cache/dx/ide/`: the TypeScript `lib` link, `cc/compile_commands.json` and the `cc/clangd` link for C and C++ trees, `go/gopackagesdriver` (`gopackagesdriver.cmd` on Windows) for Go trees, and for Rust trees `rust_analyzer/flycheck.exe`, `rust_analyzer/discover_bazel_rust_project.exe` and a `user_config.json` that makes flycheck run clippy. Set `go.toolsEnvVars.GOPACKAGESDRIVER` to the Go wrapper. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
+`dx sync` refreshes `.cache/dx/ide/`: the TypeScript `lib` link, the Python interpreter and the locked packages of every dependency group, `cc/compile_commands.json` and the `cc/clangd` link for C and C++ trees, `go/gopackagesdriver` (`gopackagesdriver.cmd` on Windows) for Go trees, and for Rust trees `rust_analyzer/flycheck.exe`, `rust_analyzer/discover_bazel_rust_project.exe` and a `user_config.json` that makes flycheck run clippy. When a language uses eslint, it also links the plugins of the shipped config to `.cache/dx/config/eslint/node_modules`. Set `go.toolsEnvVars.GOPACKAGESDRIVER` to the Go wrapper. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
+
+The refresh runs when `MODULE.bazel`, a lockfile or an editor file changed, and first prints `dx: updating the editor files for <names>`. If a Python dependency group does not build on your platform, the other groups are still linked and the failed group keeps its earlier links. `dx build`, `dx test`, `dx coverage`, `dx run` and `dx check` do not try a failed refresh again until one of those files changes. Run `dx sync` to try again now, or `dx status` to see the failure.
 
 ## Bazel args
 
@@ -65,7 +67,7 @@ JSON emits `command_started`, an `operation` event, a `selection` event, and `co
 | `0` | Success. |
 | `1` | `no_capability`, `managed_commit_failed`, unreadable or invalid build events, a Bazel or `bazel query` that cannot start, or a Bazel stopped by a signal. |
 | `2` | Usage or scope error, a conflicting diagnostics flag, a rejected arg, or a failed label query. |
-| `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |
+| `36` | dx could not lock the [worktree slot](worktree.md) it runs in. |
 | Bazel's code | Bazel failed. |
 
 ## Codegen pairs
@@ -79,7 +81,7 @@ Each library rule carries its own plan entries. Each generated file lands at `ge
 - `capnproto_rust_library`, `thrift_rust_library` and `flatbuffers_rust_library` take `(name, library, crate_name = None, deps = [], codegen_path = None, **kwargs)`; `deps` are extra Rust crates, and `edition` or `rustc_flags` in `kwargs` replace the defaults. `thrift_rust_library` takes one `thrift_library` and generates its includes too.
 - `flatbuffers_cc_library` takes `gen_object_api = True` for the object API. `flatbuffers_rust_library` takes a `root` schema, required when the library owns more than one.
 - `capnproto_rust_library` needs one `capnproto_rust_library` in `deps` for each `capnproto_library` dep. Every schema for `capnproto_java_library` needs the `$Java.package` annotation from `/capnp/java.capnp`. A relative capnp import must stay in the schema's directory. Use an absolute `/pkg/file.capnp` import across packages.
-- `avro_cc_library` takes `namespace`. It needs `bazel_dep(name = "avro-cpp", version = "1.12.0.bcr.1")`, the `single_version_override` entries for avro-cpp and fmt from rules_dx, and `override_repo(use_extension("@rules_dx//avro:extensions.bzl", "avro_cc"), dx_avro_cpp = "avro-cpp")` in the root module. `dx generate --apply` adds all of it. Keep each Avro type in one `.avsc` file or use an `.avdl`. An `.avdl` gives one `<stem>.hh`. Read Java classes with `SpecificDatumReader` using `-Dorg.apache.avro.SERIALIZABLE_PACKAGES=<your.package>`.
+- `avro_cc_library` generates one header, `<package>/<name>.hh`, for each `avro_library`. The header includes the headers of the libraries in its `deps`, so a type two schemas import is one C++ type. Set the C++ namespace with `cc_namespace` on the `avro_library`. The rule needs `bazel_dep(name = "avro-cpp", version = "1.12.0.bcr.1")`, the `single_version_override` entries for avro-cpp and fmt from rules_dx, and `override_repo(use_extension("@rules_dx//avro:extensions.bzl", "avro_cc"), dx_avro_cpp = "avro-cpp")` in the root module. `dx generate --apply` adds all of it. Keep each Avro type in one `.avsc` file or use an `.avdl`. Read Java classes with `SpecificDatumReader` using `-Dorg.apache.avro.SERIALIZABLE_PACKAGES=<your.package>`.
 - Avro has no Rust codegen.
 - OpenAPI roots must be OpenAPI 3.0, 3.1, or 3.2. A remote `$ref` or an undeclared file `$ref` fails the build. `root` is required when the spec has several roots.
 - capnp and thrift codegen build for Linux x86_64 only.

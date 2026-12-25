@@ -1,3 +1,5 @@
+//go:build !windows
+
 package common
 
 import (
@@ -14,18 +16,19 @@ func offerPipe(t *testing.T, name, content string) {
 	if err := syscall.Mkfifo(name, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	written := make(chan struct{})
-	go func() {
-		defer close(written)
-		_ = os.WriteFile(name, []byte(content), 0)
-	}()
+	written := make(chan error, 1)
+	go func() { written <- os.WriteFile(name, []byte(content), 0) }()
 	t.Cleanup(func() {
 		reader, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer reader.Close()
-		<-written
+		if writeErr := <-written; writeErr != nil {
+			t.Logf("write %s: %v", name, writeErr)
+		}
+		if closeErr := reader.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
 	})
 }
 

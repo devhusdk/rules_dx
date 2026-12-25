@@ -10,11 +10,11 @@ in place of `cargo`, `pytest`, `ruff`, `ty`, `tsc` or `biome`.
 
 1. Install `dx` as in the [tutorial](tutorial.md#install).
 
-2. From the repo root, preview what `dx init` would write, then write it:
+2. From the repo root, run `dx init` and answer its questions. It lists the
+   files before it writes them:
 
    ```sh
    dx init
-   dx init --apply
    ```
 
 3. Fill the editor files:
@@ -84,11 +84,11 @@ discover and flycheck launchers that `dx sync` copies to
 ## What to commit
 
 - `MODULE.bazel`, `MODULE.bazel.lock` and `.bazelversion`
-- `.bazelrc`, `.bazelignore`, `.gitignore`, `.gitattributes` and `.envrc`
+- `.bazelrc`, `REPO.bazel`, `.gitignore`, `.gitattributes` and `.envrc`
 - every `BUILD.bazel`, and `.dx/bazelrc`
 - `AGENTS.md`, `.vscode/` and `.devcontainer/`
 - `.github/workflows/` or `.gitlab-ci.yml`, and the agent files from `--agents`
-- `dx.toml` and root tool configs such as `ruff.toml`, when you write them
+- root tool configs such as `ruff.toml`, when you write or edit them
 
 Do not commit the paths `dx init` adds to `.gitignore`. The full file list is
 in [`dx init`](cli/commands/init.md).

@@ -69,6 +69,7 @@ if (args !== "") {
     if (!flags.some((flag) => flag.startsWith("--remote_cache="))) {
       flags.unshift(`--remote_cache=grpcs://${host}`);
     }
+    flags.push("--remote_upload_local_results");
     fs.writeFileSync(
       path.join(nestedRoot, "remote.bazelrc"),
       flags.map((flag) => `common ${flag}\n`).join(""),

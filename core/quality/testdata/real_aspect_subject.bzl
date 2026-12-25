@@ -145,7 +145,7 @@ visibility(["//core/..."])
 def _label_text(label):
     return strip_canonical(str(label))
 
-_REAL_ASPECTS = [
+REAL_ASPECTS = [
     real_cc_format_aspect,
     real_cue_format_aspect,
     real_jsonnet_format_aspect,
@@ -277,7 +277,7 @@ _REAL_ASPECTS = [
     real_yaml_lint_aspect,
 ]
 
-_real_aspect_subject = real_subject_rule(_REAL_ASPECTS)
+_real_aspect_subject = real_subject_rule(REAL_ASPECTS)
 
 def real_aspect_subject(target, name = None, **kwargs):
     """Declares the all-aspects subject of target; name defaults to <target name>_subject."""
@@ -326,6 +326,8 @@ real_sql_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_sql_lint_aspec
 real_core_aspect_subject = real_subject_rule(_CORE_ASPECTS)
 
 real_asciidoc_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_asciidoctor_lint_aspect])
+
+real_toml_aspect_subject = real_subject_rule(_CORE_ASPECTS + [real_text_lint_aspect])
 
 REAL_SUBJECT_BY_CLASS = {
     "api_spec": real_js_aspect_subject,
@@ -382,7 +384,7 @@ REAL_SUBJECT_BY_CLASS = {
     "sql": real_sql_aspect_subject,
     "swift": _real_aspect_subject,
     "starlark": real_core_aspect_subject,
-    "toml": real_core_aspect_subject,
+    "toml": real_toml_aspect_subject,
     "typescript": real_js_aspect_subject,
     "thrift": _real_aspect_subject,
     "typst": _real_aspect_subject,

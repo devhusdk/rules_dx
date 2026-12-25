@@ -93,8 +93,25 @@ fn git_command(root: &Path, sandbox: &Path, args: &[&str]) -> Command {
 
 #[inline]
 pub fn git(root: &Path, sandbox: &Path, args: &[&str]) -> Result<String, String> {
+    run(root, sandbox, args, None)
+}
+
+#[inline]
+pub fn git_with_input(
+    root: &Path,
+    sandbox: &Path,
+    args: &[&str],
+    input: &[u8],
+) -> Result<String, String> {
+    run(root, sandbox, args, Some(input))
+}
+
+fn run(root: &Path, sandbox: &Path, args: &[&str], input: Option<&[u8]>) -> Result<String, String> {
     let mut cmd = git_command(root, sandbox, args);
-    match capture::run_git_command(&mut cmd, dx_test_wait::time_left()) {
+    let result = capture::run_captured_with_input(&mut cmd, input, dx_test_wait::time_left())
+        .map_err(capture::GitError::from)
+        .and_then(|output| capture::git_stdout(output.code, output.stdout, output.stderr));
+    match result {
         Ok(stdout) => Ok(String::from_utf8_lossy(&stdout).trim().to_owned()),
         Err(capture::GitError::Exit {
             code,
@@ -156,6 +173,28 @@ pub fn commit_all(root: &Path, sandbox: &Path, message: &str) {
 #[inline]
 pub fn tag(root: &Path, sandbox: &Path, name: &str) {
     drop(git_ok(root, sandbox, &["tag", name]));
+}
+
+#[inline]
+#[must_use]
+pub fn paths_with_attribute(
+    root: &Path,
+    attribute: &str,
+    value: &str,
+    paths: &[&str],
+) -> Vec<String> {
+    init_main(root, root);
+    let args = ["check-attr", "--stdin", "-z", attribute];
+    let output = git_with_input(root, root, &args, paths.join("\0").as_bytes())
+        .unwrap_or_else(|error| panic!("{error}"));
+    let fields: Vec<&str> = output.split('\0').collect();
+    fields
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .filter(|[_, _, found]| *found == value)
+        .map(|[path, _, _]| (*path).to_owned())
+        .collect()
 }
 
 #[cfg(test)]
@@ -276,6 +315,25 @@ mod tests {
         for name in names {
             assert_eq!(fs::read_to_string(copy.join(name)).unwrap(), name);
         }
+    }
+
+    #[test]
+    fn attributes_are_read_for_more_paths_than_a_command_line_holds() {
+        let sandbox = scratch("git-attributes").unwrap();
+        dx_testing::write(&sandbox.path().join(".gitattributes"), "*.lock mark\n");
+        let deep = "a-long-directory-name/".repeat(5);
+        let paths: Vec<String> = (0..70_000u32)
+            .map(|index| {
+                let kind = if index % 2 == 0 { "lock" } else { "txt" };
+                format!("{deep}{index}.{kind}")
+            })
+            .collect();
+        let asked: Vec<&str> = paths.iter().map(String::as_str).collect();
+        let marked: Vec<&str> = asked.iter().copied().step_by(2).collect();
+        assert_eq!(
+            paths_with_attribute(sandbox.path(), "mark", "set", &asked),
+            marked
+        );
     }
 
     #[test]

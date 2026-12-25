@@ -9,9 +9,17 @@ mod tests {
 dx_langs = use_extension("//core/modules:extensions.bzl", "dx_langs")
 use_repo(dx_langs, "dx_langs")
 
-dx_workspace_repo = use_repo_rule("//core/quality:workspace_repo.bzl", "dx_workspace_repo")
+dx = use_extension("//core:extensions.bzl", "dx")
+dx.tools(language = "javascript", format = [], lint = ["eslint"])
+dx.tools(language = "json", format = [], lint = ["biome"])
+dx.tools(language = "markdown", format = [], lint = ["vale"])
+dx.tools(language = "python", format = [], lint = ["ruff"], typecheck = [])
+use_repo(dx, "dx_workspace")
+"#;
 
-dx_workspace_repo(name = "dx_workspace")
+    const EXTENSIONS: &str = r#"load("//core/quality:workspace_extension.bzl", _dx = "dx")
+
+dx = _dx
 "#;
 
     const CORE_DEFS: &str = r#"load("//core/quality:native_config.bzl", _dx_tool_config = "dx_tool_config")
@@ -22,58 +30,133 @@ def dx_generated_policy(name, **_kwargs):
     native.filegroup(name = name)
 "#;
 
-    const FAMILIES: &str = "--repo_env=DX_FAMILIES=markdown,python";
+    const FAMILIES: &str = "--repo_env=DX_FAMILIES=javascript,json,markdown,python";
 
-    const POLICY: &str = r#"--repo_env=DX_POLICY={"families":{"markdown":{"lint":["vale"]},"python":{"lint":["ruff"]}}}"#;
+    const BASE: &str = ".cache/dx/config/ruff/base.toml";
 
     struct Step {
+        configs: &'static str,
         edits: &'static [(&'static str, &'static str)],
         name: &'static str,
+        nested: &'static [&'static str],
         ruff: Result<&'static [&'static str], &'static str>,
         vale: &'static [&'static str],
     }
 
-    const STEPS: [Step; 5] = [
+    const STEPS: [Step; 10] = [
         Step {
+            configs: ".vale.ini,ruff.toml",
             edits: &[
                 ("ruff.toml", "extend = \"configs/base.toml\"\n"),
                 (".vale.ini", "StylesPath = styles\n"),
                 ("styles/Dx/First.yml", "extends: existence\n"),
             ],
             name: "a reference to a missing file",
+            nested: &[],
             ruff: Err("configs/base.toml"),
             vale: &[".vale.ini", "styles/Dx/First.yml"],
         },
         Step {
+            configs: ".vale.ini,ruff.toml",
             edits: &[("configs/base.toml", "line-length = 100\n")],
             name: "the missing file is written",
+            nested: &[],
             ruff: Ok(&["configs/base.toml", "ruff.toml"]),
             vale: &[".vale.ini", "styles/Dx/First.yml"],
         },
         Step {
+            configs: ".vale.ini,ruff.toml",
             edits: &[("styles/Dx/Second.yml", "extends: existence\n")],
             name: "a new file under the vale styles",
+            nested: &[],
             ruff: Ok(&["configs/base.toml", "ruff.toml"]),
             vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
         },
         Step {
+            configs: ".vale.ini,ruff.toml",
             edits: &[("configs/BUILD.bazel", ""), ("styles/Dx/BUILD.bazel", "")],
             name: "a package around the referenced files",
+            nested: &[],
             ruff: Ok(&["configs/base.toml", "ruff.toml"]),
             vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
         },
         Step {
+            configs: ".vale.ini,ruff.toml",
             edits: &[("ruff.toml", "extend = \"../shared/ruff.toml\"\n")],
             name: "a reference to a file outside the repo",
+            nested: &[],
             ruff: Err("../shared/ruff.toml"),
             vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
+        },
+        Step {
+            configs: ".vale.ini,ruff.toml",
+            edits: &[(
+                "ruff.toml",
+                "extend = \".cache/dx/config/ruff/base.toml\"\nline-length = 100\n",
+            )],
+            name: "a config on the shipped base, which is not in the workspace",
+            nested: &[],
+            ruff: Ok(&[BASE, "ruff.toml"]),
+            vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
+        },
+        Step {
+            configs: ".vale.ini,a/ruff.toml,gone/ruff.toml",
+            edits: &[
+                ("a/BUILD.bazel", ""),
+                ("a/ruff.toml", "extend = \"b.toml\"\n"),
+                ("a/b.toml", "extend = \"../ruff.toml\"\n"),
+            ],
+            name: "a config in a folder on the root file that dx makes",
+            nested: &["a/b.toml", "a/ruff.toml"],
+            ruff: Ok(&[BASE, "ruff.toml"]),
+            vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
+        },
+        Step {
+            configs: ".vale.ini,a/ruff.toml",
+            edits: &[("a/ruff.toml", "extend = \"no.toml\"\n")],
+            name: "a config in a folder that names a missing file",
+            nested: &["a/ruff.toml", "ruff_unbound_0"],
+            ruff: Ok(&[BASE, "ruff.toml"]),
+            vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
+        },
+        Step {
+            configs: ".vale.ini,@types/ruff.toml,ruff.toml",
+            edits: &[
+                ("@cfg/base.toml", "line-length = 100\n"),
+                ("@types/ruff.toml", "line-length = 80\n"),
+                ("ruff.toml", "extend = \"@cfg/base.toml\"\n"),
+            ],
+            name: "folders whose names start with an at sign",
+            nested: &["@types/ruff.toml"],
+            ruff: Ok(&["@cfg/base.toml", "ruff.toml"]),
+            vale: &[".vale.ini", "styles/Dx/First.yml", "styles/Dx/Second.yml"],
+        },
+        Step {
+            configs: ".vale.ini,docs/.vale.ini,ruff.toml",
+            edits: &[
+                (
+                    ".vale.ini",
+                    "StylesPath = .cache/dx/config/vale/styles\n[*]\nDx.Filler = NO\n",
+                ),
+                ("docs/.vale.ini", "StylesPath = no\n"),
+            ],
+            name: "a config on the shipped vale styles, and one in a folder that vale does not read",
+            nested: &[],
+            ruff: Ok(&["@cfg/base.toml", "ruff.toml"]),
+            vale: &[
+                ".cache/dx/config/vale/styles/.vale-config/base.ini",
+                ".cache/dx/config/vale/styles/Dx/Filler.yml",
+                ".cache/dx/config/vale/styles/Dx/Markers.yml",
+                ".cache/dx/config/vale/styles/Dx/Placeholders.yml",
+                ".vale.ini",
+            ],
         },
     ];
 
     #[track_caller]
-    fn bound(case: &nested::Case, tool: &str, step: &str) -> BTreeSet<String> {
+    fn bound(case: &nested::Case, configs: &str, tool: &str, step: &str) -> BTreeSet<String> {
         let target = format!("@dx_workspace//:{tool}");
-        let files = case.bazel(&["cquery", FAMILIES, POLICY, "--output=files", &target]);
+        let files = case.bazel(&["cquery", FAMILIES, configs, "--output=files", &target]);
         assert!(
             files.status.success(),
             "{step}: {target}:\n{}",
@@ -83,6 +166,28 @@ def dx_generated_policy(name, **_kwargs):
             .stdout
             .lines()
             .filter_map(|line| line.split_once("+dx_workspace/"))
+            .map(|(_, path)| path.to_owned())
+            .collect()
+    }
+
+    #[track_caller]
+    fn nested_files(
+        case: &nested::Case,
+        configs: &str,
+        tool: &str,
+        step: &str,
+    ) -> BTreeSet<String> {
+        let labels = case.bazel(&[
+            "query",
+            FAMILIES,
+            configs,
+            &format!("labels(nested, @dx_workspace//:{tool})"),
+        ]);
+        assert!(labels.status.success(), "{step}:\n{}", labels.combined());
+        labels
+            .stdout
+            .lines()
+            .filter_map(|line| line.split_once("dx_workspace//:"))
             .map(|(_, path)| path.to_owned())
             .collect()
     }
@@ -99,22 +204,34 @@ def dx_generated_policy(name, **_kwargs):
         for source in dx_testing::env_rootpaths("DX_WORKSPACE_REPO_SOURCES") {
             let text = dx_testing::must(fs::read_to_string(source.resolve()), source.as_str());
             case.write(source.as_str(), &text);
-            let package = source.parent().expect("a source inside a package");
-            case.write(package.join("BUILD.bazel").as_str(), "");
+            let folder = source.parent().expect("a source inside a package");
+            let package = folder
+                .as_str()
+                .split_once("/styles/")
+                .map_or(folder.as_str(), |(package, _)| package);
+            case.write(format!("{package}/BUILD.bazel"), "");
         }
         case.write("core/BUILD.bazel", "");
         case.write("core/defs.bzl", CORE_DEFS);
+        case.write("core/extensions.bzl", EXTENSIONS);
 
         for step in STEPS {
             for (path, text) in step.edits {
                 case.write(path, text);
             }
             let name = step.name;
-            assert_eq!(bound(&case, "vale", name), set(step.vale), "{name}: vale");
-            let vale = case.bazel(&["build", FAMILIES, POLICY, "@dx_workspace//:vale"]);
+            let configs = format!("--repo_env=DX_CONFIGS={}", step.configs);
+            let nested = nested_files(&case, &configs, "ruff", name);
+            assert_eq!(nested, set(step.nested), "{name}: nested");
+            assert_eq!(
+                bound(&case, &configs, "vale", name),
+                set(step.vale),
+                "{name}: vale"
+            );
+            let vale = case.bazel(&["build", FAMILIES, &configs, "@dx_workspace//:vale"]);
             assert!(vale.status.success(), "{name}:\n{}", vale.combined());
-            let files = bound(&case, "ruff", name);
-            let ruff = case.bazel(&["build", FAMILIES, POLICY, "@dx_workspace//:ruff"]);
+            let files = bound(&case, &configs, "ruff", name);
+            let ruff = case.bazel(&["build", FAMILIES, &configs, "@dx_workspace//:ruff"]);
             match step.ruff {
                 Ok(paths) => {
                     assert_eq!(files, set(paths), "{name}: ruff");
@@ -129,6 +246,87 @@ def dx_generated_policy(name, **_kwargs):
                     );
                 }
             }
+        }
+
+        let configs = "--repo_env=DX_CONFIGS=web/biome.json";
+        case.write("web/biome.json", "{}\n");
+        let unbound = nested_files(&case, configs, "biome", "a second root config");
+        assert_eq!(unbound, set(&["biome_unbound_0", "web/biome.json"]));
+        let second = case.bazel(&[
+            "build",
+            FAMILIES,
+            configs,
+            "@dx_workspace//:biome_unbound_0",
+        ]);
+        assert!(!second.status.success(), "a second root config builds");
+        assert!(
+            second
+                .combined()
+                .contains("web/biome.json: add `\"root\": false`"),
+            "{}",
+            second.combined()
+        );
+        case.write("web/biome.json", "{\"root\": false}\n");
+        let fixed = nested_files(&case, configs, "biome", "a config that is no root");
+        assert_eq!(fixed, set(&["web/biome.json"]));
+
+        let links = |folder: &str, package: &str| {
+            case.write(
+                format!("{folder}package.json"),
+                &format!(
+                    "{{\"devDependencies\": {{\"eslint\": \"10.0.0\", \"{package}\": \"1.0.0\"}}}}"
+                ),
+            );
+            case.write(
+                format!("{folder}BUILD.bazel"),
+                &format!("filegroup(name = \"node_modules/{package}\", visibility = [\"//visibility:public\"])\n"),
+            );
+        };
+        links("", "eslint-plugin-acme");
+        case.write("web/BUILD.bazel", "");
+        case.write(
+            "eslint.config.mjs",
+            "import \"eslint\";\nimport \"./tools/shared.mjs\";\nimport \"unlisted\";\n",
+        );
+        case.write("tools/shared.mjs", "import \"eslint-plugin-acme\";\n");
+        case.write("web/eslint.config.mjs", "import \"@acme/eslint-plugin\";\n");
+        let with_eslint = "--repo_env=DX_CONFIGS=eslint.config.mjs,web/eslint.config.mjs";
+        let packages = || {
+            let labels = case.bazel(&[
+                "query",
+                FAMILIES,
+                with_eslint,
+                "labels(packages, @dx_workspace//:eslint)",
+            ]);
+            assert!(labels.status.success(), "{}", labels.combined());
+            labels
+                .stdout
+                .lines()
+                .map(str::to_owned)
+                .collect::<BTreeSet<_>>()
+        };
+        assert_eq!(packages(), set(&["//:node_modules/eslint-plugin-acme"]));
+        links("web/", "@acme/eslint-plugin");
+        assert_eq!(
+            packages(),
+            set(&[
+                "//:node_modules/eslint-plugin-acme",
+                "//web:node_modules/@acme/eslint-plugin",
+            ]),
+            "a package that was added later"
+        );
+
+        let tag = "dx.tools(language = \"pythn\")\n";
+        case.write("MODULE.bazel", &format!("{MODULE}{tag}"));
+        let bad = case.bazel(&["build", FAMILIES, "@dx_workspace//:vale"]);
+        let place = format!("MODULE.bazel:{}:", MODULE.lines().count() + 1);
+        assert!(!bad.status.success(), "a bad tag builds");
+        for want in [place.as_str(), "unknown language `pythn`; choose from"] {
+            assert!(
+                bad.combined().contains(want),
+                "no `{want}`:\n{}",
+                bad.combined()
+            );
         }
     }
 }

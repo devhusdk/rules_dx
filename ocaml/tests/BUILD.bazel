@@ -5,6 +5,7 @@ load("//core:native_coverage.bzl", "dx_native_coverage_tool_env")
 load("//core:platform_key.bzl", "platform_constraints")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "DX_UPSTREAM_TAG", "dx_test_forward_kwargs", "dx_test_upstream_kwargs")
+load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/testing:defs.bzl", "expect_equal", "fake_file", "label_string")
 load("//core/testing:host_placeholder.bzl", "host_placeholder_test")
 load("//ocaml/private:defs.bzl", "launcher_descriptor", "owned_sources")
@@ -51,6 +52,7 @@ test_suite(
         "//ocaml/tests/fixtures/runtime:greet_coverage_filter_test",
         "//ocaml/tests/fixtures/runtime:greet_test",
         "//ocaml/tests/fixtures/runtime:library_default_test",
+        "//ocaml/tests/fixtures/runtime:rewritten_main_test",
         "//ocaml/tests/fixtures/runtime:rewritten_test",
         "//ocaml/tests/fixtures/runtime:threads_test",
     ],
@@ -60,6 +62,7 @@ rust_test(
     name = "collect_test",
     size = "small",
     srcs = ["collect_test.rs"],
+    crate_root = "collect_test.rs",
     data = [
         "//ocaml/private/coverage:collect",
         "//ocaml/private/coverage:collect_test_upstream",
@@ -75,6 +78,7 @@ rust_test(
     name = "elf_needed_test",
     size = "small",
     srcs = ["elf_needed_test.rs"],
+    crate_root = "elf_needed_test.rs",
     data = [
         "//ocaml/coverage:bisect_driver_exe",
         "//ocaml/private/coverage:bisect_report",
@@ -97,6 +101,7 @@ rust_test(
     name = "zanuda_test",
     size = "small",
     srcs = ["zanuda_test.rs"],
+    crate_root = "zanuda_test.rs",
     data = [
         "//core/quality/configs/zanuda:config.txt",
         "//ocaml/private/quality:clean_cmts",
@@ -120,6 +125,7 @@ rust_test(
     name = "cmt_builddir_test",
     size = "small",
     srcs = ["cmt_builddir_test.rs"],
+    crate_root = "cmt_builddir_test.rs",
     data = [
         ":ocamlc",
         "//ocaml/tests/fixtures/runtime:typed_trees",
@@ -139,6 +145,7 @@ rust_test(
     name = "dune_stub_paths_test",
     size = "small",
     srcs = ["dune_stub_paths_test.rs"],
+    crate_root = "dune_stub_paths_test.rs",
     data = ["//ocaml/tests/fixtures/dune_lib:farewell"],
     env = {"OUTPUTS": "$(rootpaths //ocaml/tests/fixtures/dune_lib:farewell)"},
     tags = ["no-coverage"],
@@ -146,14 +153,18 @@ rust_test(
     deps = ["//tools/testing:dx_testing"],
 )
 
-[
-    dx_dune_bootstrap(
-        name = "dune_" + copy,
-        testonly = True,
-        srcs = ["@dx_ocaml_dune//:srcs"],
-    )
-    for copy in ("first", "second")
-]
+exec_tool(
+    name = "dune_first",
+    testonly = True,
+    target_compatible_with = OCAML_COMPATIBLE_WITH,
+    tool = "//ocaml/private/toolchain:dune",
+)
+
+dx_dune_bootstrap(
+    name = "dune_second",
+    testonly = True,
+    srcs = ["@dx_ocaml_dune//:srcs"],
+)
 
 rust_test(
     name = "dune_bootstrap_test",
@@ -323,7 +334,7 @@ dx_wrapper_contract_tests(
             "//x:y",
         ),
         expect_equal(
-            "coverage skips a generated struct",
+            "coverage skips a generated source",
             ocaml_coverage_kwargs({}, ":lexer", "p"),
             {},
         ),
@@ -353,18 +364,18 @@ dx_wrapper_contract_tests(
         expect_equal(
             "test attributes stay on the forwarder",
             ocaml_test_upstream_kwargs({
-                "main": ":m",
+                "main": "m.ml",
                 "size": "small",
             }),
-            {"main": ":m"},
+            {"main": "m.ml"},
         ),
         expect_equal(
             "testonly is set by ocaml_test, not passed upstream",
             ocaml_test_upstream_kwargs({
-                "main": ":m",
+                "main": "m.ml",
                 "testonly": True,
             }),
-            {"main": ":m"},
+            {"main": "m.ml"},
         ),
         expect_equal(
             "env and env_inherit leave the upstream binary",
@@ -480,7 +491,7 @@ dx_wrapper_contract_tests(
             ],
         ),
         expect_equal(
-            "a struct and sig expose both",
+            "a source and sig expose both",
             cmt_entries(
                 [
                     fake_file(basename = "m.ml"),
@@ -492,7 +503,7 @@ dx_wrapper_contract_tests(
             fake_file(basename = "m.cmti"),
         ),
         expect_equal(
-            "the struct maps to its cmt",
+            "the source maps to its cmt",
             cmt_entries(
                 [
                     fake_file(basename = "m.ml"),

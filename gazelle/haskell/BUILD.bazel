@@ -46,8 +46,6 @@ go_test(
         "//gazelle/common/fixture",
         "//gazelle/common/treetest",
         "@gazelle//config",
-        "@gazelle//language",
-        "@gazelle//v2/rule",
     ],
 )
 

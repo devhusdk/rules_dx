@@ -61,7 +61,7 @@ tag_subject(
     targets = [
         ":tagged_bin",
         ":tagged_bin_upstream",
-        ":tagged_ts_test_ts",
+        ":tagged_ts_test_ts_upstream",
         ":tagged_ts_test_upstream",
     ],
 )
@@ -71,7 +71,7 @@ starlark_test(
     expected_observations = """subject //javascript/tests/fixtures/skip_tags:tags_subject
 field tagged_bin=no-typecheck
 field tagged_bin_upstream=dx:no-typecheck,manual
-field tagged_ts_test_ts=dx:no-typecheck,manual
+field tagged_ts_test_ts_upstream=dx:no-typecheck,manual
 field tagged_ts_test_upstream=dx:no-typecheck,manual
 """,
     mode = "analysis",

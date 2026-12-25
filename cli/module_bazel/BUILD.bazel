@@ -1,6 +1,7 @@
 load("@dx_crates//dx_module_bazel:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//cli:rust.bzl", "rust_library")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_TOOLS")
 
@@ -28,6 +29,7 @@ rust_library(
         "src/edits.rs",
         "src/flow.rs",
         "src/identity.rs",
+        "src/ignored.rs",
         "src/includes.rs",
         "src/lib.rs",
         "src/locks.rs",
@@ -53,6 +55,7 @@ rust_test(
         "src/edits.rs",
         "src/flow.rs",
         "src/identity.rs",
+        "src/ignored.rs",
         "src/includes.rs",
         "src/lib.rs",
         "src/locks.rs",
@@ -62,6 +65,7 @@ rust_test(
         "src/tests/extensions.rs",
         "src/tests/flow_reads.rs",
         "src/tests/hubs.rs",
+        "src/tests/ignored.rs",
         "src/tests/includes.rs",
         "src/tests/inserts.rs",
         "src/tests/mod.rs",

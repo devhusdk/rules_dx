@@ -1,0 +1,85 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//qt:defs.bzl", "qt_cc_library", "qt_cc_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
+
+package(default_testonly = True)
+
+qt_cc_library(
+    name = "suites",
+    srcs = ["suites.cc"],
+    moc_hdrs = ["suites.h"],
+    modules = ["test"],
+)
+
+qt_cc_test(
+    name = "one_of_two_test",
+    size = "small",
+    srcs = ["one_of_two_test.cc"],
+    deps = [":suites"],
+)
+
+qt_cc_test(
+    name = "second_of_two_test",
+    size = "small",
+    srcs = ["second_of_two_test.cc"],
+    deps = [":suites"],
+)
+
+qt_cc_test(
+    name = "skipped_test",
+    size = "small",
+    srcs = ["skipped_test.cc"],
+    deps = [":suites"],
+)
+
+qt_cc_test(
+    name = "plain_test",
+    size = "small",
+    srcs = ["plain_test.cc"],
+)
+
+qt_cc_test(
+    name = "no_watchdog_test",
+    size = "small",
+    srcs = ["no_watchdog_test.cc"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [":suites"],
+)
+
+qt_cc_test(
+    name = "no_functions_subject_test",
+    size = "small",
+    srcs = ["quick_main.cc"],
+    modules = ["quick_test"],
+    resource_prefix = "/empty",
+    resources = ["tst_no_functions.qml"],
+    tags = ["manual"],
+)
+
+qt_cc_test(
+    name = "no_test_case_subject_test",
+    size = "small",
+    srcs = ["quick_main.cc"],
+    modules = ["quick_test"],
+    resource_prefix = "/empty",
+    resources = ["tst_no_test_case.qml"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "no_functions_test",
+    subject = ":no_functions_subject_test",
+    text = "contains no tests. Add one, or remove the target.",
+)
+
+dx_conformance_fail_test(
+    name = "no_test_case_test",
+    subject = ":no_test_case_subject_test",
+    text = "contains no tests. Add one, or remove the target.",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

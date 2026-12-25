@@ -87,6 +87,27 @@ fn malformed_dates_fail_validation() {
 }
 
 #[test]
+fn an_expiry_needs_a_real_date_written_as_year_month_day() {
+    assert_eq!(check_expiry("2030-01-01", "2029-12-31"), Ok(()));
+    for bad in [
+        "",
+        "2030-1-1",
+        "2030-13-01",
+        "2030-02-30",
+        "20300101",
+        "0000-01-01",
+    ] {
+        assert_eq!(
+            check_expiry(bad, "2029-01-01"),
+            Err(ExceptionProblem::InvalidDate {
+                value: bad.to_owned()
+            }),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
 fn expiry_boundary_fails_on_the_date_itself() {
     let exception = sample();
     assert_eq!(
@@ -151,7 +172,7 @@ fn version_scopes_match_cargo_flavor_ranges() {
 }
 
 #[test]
-fn version_scopes_fail_closed_on_unparseable_input() {
+fn version_scopes_fail_closed_on_unparsable_input() {
     use crate::vuln::VersionScope::{Incomplete, Unaffected};
     for (scope, version, want) in [
         ("not a range", "1.2.0", Incomplete),
@@ -274,7 +295,7 @@ fn npm_locked_markers_branch_shapes_and_merged_operators() {
 }
 
 #[test]
-fn npm_unparseable_scopes_are_incomplete_and_branches_use_three_valued_or() {
+fn npm_unparsable_scopes_are_incomplete_and_branches_use_three_valued_or() {
     use crate::vuln::VersionScope::{Affected, Incomplete, Unaffected};
     let oversized = "1".repeat(4097);
     let many = ["9.9.9"; 65].join(" || ");

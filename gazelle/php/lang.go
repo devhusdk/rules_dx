@@ -50,7 +50,7 @@ func NewLanguage() language.Language {
 	})}
 }
 
-func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw interface{}, from label.Label) {
+func (l *phpLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
 	external := spec.External
 	spec.External = func(name string) ([]label.Label, string) {
@@ -106,81 +106,33 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	tree := common.SourceTree{FS: dirFS(args.Dir), Config: args.Config, Rel: args.Rel}
 	autoload := autoloadFiles(args)
-	srcs, err := librarySources(args, tree, autoload, handwrittenSources(args))
-	if err != nil {
-		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
-		return language.GenerateResult{}
-	}
-	tests, err := testSources(args, tree)
-	if err != nil {
-		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
-		return language.GenerateResult{}
-	}
-	if len(srcs) == 0 && len(tests) == 0 {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
-	}
-	libName, err := common.PackageTargetName(args)
-	if args.Rel != "" {
-		libName, err = DirTargetName(args.Rel)
-	}
-	if err != nil {
-		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
-		return language.GenerateResult{}
-	}
-	splits, srcs := librarySplits(args, libName, srcs)
-	var claimants []common.Claimant
-	for _, split := range splits {
-		claimants = append(claimants, common.Claimant{Name: split.name, Source: args.Rel, Kind: LibraryKind})
-	}
-	if len(srcs) > 0 {
-		claimants = append(claimants, common.Claimant{Name: libName, Source: args.Rel, Kind: LibraryKind})
-	}
-	testNames := make(map[string]string, len(tests))
-	byName := make(map[string]string, len(tests))
-	for _, src := range tests {
-		name, err := TestTargetName(src)
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
-			return language.GenerateResult{}
-		}
-		if other, dup := byName[name]; dup {
-			rep.Fail(common.InPackage(args.Rel), "%s: %s: tests %s and %s both name the target %q", languageName, args.Rel, other, src, name)
-			return language.GenerateResult{}
-		}
-		byName[name] = src
-		testNames[src] = name
-		claimants = append(claimants, common.Claimant{Name: name, Source: src, Kind: TestKind})
-	}
-	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
-		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
-		return language.GenerateResult{}
-	}
-	var result language.GenerateResult
-	add := func(kind, name string, files, extra []string) {
-		r := rule.NewRule(kind, name)
-		parse := parseImports
-		if kind == TestKind {
-			common.SizeSmall(r)
-			parse = parseTestImports
-		}
-		r.SetAttr("srcs", files)
-		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(common.ReadImports(args, languageName, slices.Concat(files, extra), parse, rep)))
-	}
-	for _, split := range splits {
-		add(LibraryKind, split.name, split.srcs, autoload[split.name])
-	}
-	if len(srcs) > 0 {
-		add(LibraryKind, libName, srcs, autoload[libName])
-	}
-	for _, src := range tests {
-		add(TestKind, testNames[src], []string{src}, nil)
-	}
-	if rep.Failed() {
-		return language.GenerateResult{}
-	}
-	common.MarkFixtureTestonly(args, result.Gen...)
-	return common.MergeStaleOwned(args, result, kinds, common.OwnsByName(args, libName))
+	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
+		Language: languageName,
+		Sources: func() ([]string, []string, error) {
+			srcs, err := librarySources(args, tree, autoload, handwrittenSources(args))
+			if err != nil {
+				return nil, nil, err
+			}
+			tests, err := testSources(args, tree)
+			return srcs, tests, err
+		},
+		Libraries: func(libName string, srcs []string) []common.PlannedRule {
+			splits, rest := librarySplits(args, libName, srcs)
+			if len(rest) > 0 {
+				splits = append(splits, librarySplit{name: libName, srcs: rest})
+			}
+			libraries := make([]common.PlannedRule, 0, len(splits))
+			for _, split := range splits {
+				library := common.PlanSources(LibraryKind, split.name, args.Rel, split.srcs, parseImports)
+				library.Reads = slices.Concat(split.srcs, autoload[split.name])
+				libraries = append(libraries, library)
+			}
+			return libraries
+		},
+		Test: func(src string) (common.PlannedRule, error) {
+			return common.PlanTest(TestKind, src, TestTargetName, parseTestImports)
+		},
+	})
 }
 
 type librarySplit struct {

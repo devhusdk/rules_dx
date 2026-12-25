@@ -1,13 +1,13 @@
 use dx_error::DxError;
 use std::path::{Path, PathBuf};
 
-use crate::{Ctx, Plugin};
+use crate::{Ctx, Needs, Plugin};
 use dx_os_sys::fs::set_executable;
 use std::fs;
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "rust_analyzer",
-    extensions: &["rs"],
+    needs: Needs::Files(&["rs"]),
     commands: &[("rust", "flycheck"), ("rust", "discover")],
     outputs: &[
         crate::FLYCHECK_FILE,

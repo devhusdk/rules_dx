@@ -12,6 +12,7 @@ mod quality_reports;
 mod quality_security;
 pub mod quality_set;
 mod results;
+mod unrecognized;
 
 #[cfg(test)]
 #[path = "quality_skip_notes_tests.rs"]
@@ -35,10 +36,10 @@ use dx_exec_core::bazel_hint::{recorded, refine};
 use dx_exec_core::common::{
     BazelEnd, BuildReadout, Env, Failure, FileChange, LatchedOut, PhaseEffects, PhaseKind,
     PhaseRun, SourceRead, bazel_exit_event, bazel_failure_code, bep_error_code, check_stdout_write,
-    emit_built, emit_event, error_event_of, findings_summary, operational_output, own_account,
-    pre_exec, preset_rewritten, read_build_metrics, read_output_events, remove_scratch,
-    report_dx_error, report_failure, resolve_failed, run_bazel_to_end, server_died, stopped_bazel,
-    temp_path_not_utf8, warn_scope_excluded,
+    emit_built, emit_event, error_event_of, findings_summary, host_failed, operational_output,
+    own_account, pre_exec, preset_rewritten, read_build_metrics, read_output_events,
+    remove_scratch, report_dx_error, report_failure, resolve_failed, run_bazel_to_end,
+    stopped_bazel, temp_path_not_utf8, warn_scope_excluded,
 };
 use dx_exec_core::failure::report_next;
 use dx_exec_core::guidance::{apply_hint, rerun_hint};
@@ -50,6 +51,7 @@ use dx_output::{
 };
 use dx_path::host::Os;
 use dx_plan::args::{BREAKING_AGAINST_OPTION, Command, Invocation, QualityRequest};
+use dx_plan::disk::BAZEL_LOCAL_ENVIRONMENT_EXIT;
 use dx_plan::plan::{
     BuildPlan, Consumer, SKIP_OUTPUT_GROUP, Selection, bep_path, plan_build_with, rules_dx_label,
 };
@@ -99,7 +101,7 @@ struct BuildFailure {
 
 impl BuildFailure {
     const fn severity(&self) -> u8 {
-        if server_died(self.code) {
+        if host_failed(self.code) {
             3
         } else if self.compile_only {
             0
@@ -348,10 +350,19 @@ pub(crate) fn read_skip_notes(
     foreign: &dx_bep::Foreign,
     workspace: &Path,
 ) -> SkipNotes {
-    let Ok(account) = own_account(events, SKIP_OUTPUT_GROUP, workspace, foreign) else {
-        return SkipNotes::new();
+    group_lines(events, SKIP_OUTPUT_GROUP, foreign, workspace)
+}
+
+pub(crate) fn group_lines(
+    events: &dx_bep::OutputEvents,
+    group: &str,
+    foreign: &dx_bep::Foreign,
+    workspace: &Path,
+) -> BTreeMap<String, BTreeSet<String>> {
+    let Ok(account) = own_account(events, group, workspace, foreign) else {
+        return BTreeMap::new();
     };
-    let mut notes = SkipNotes::new();
+    let mut notes: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for target in account.targets.iter().chain(&account.no_work) {
         for artifact in &target.artifacts {
             for line in String::from_utf8_lossy(&artifact.bytes).lines() {
@@ -481,7 +492,7 @@ fn run_quality_request(
         .resolve(
             &request.targets,
             &request.bazel_startup_options,
-            env.workspace,
+            env.tree,
             env.query_runner,
         )
         .and_then(|resolved| {
@@ -509,7 +520,7 @@ fn run_quality_request(
         .collect();
     let notices = Notices {
         bound: &bound,
-        notified,
+        notified: &mut *notified,
         unchecked: &unchecked,
         unread: &marked.unread,
     };
@@ -538,6 +549,16 @@ fn run_quality_request(
     let stopped = build_run.stopped();
     let action_counts = build_run.actions;
     collected.complete = collected.complete && bazel_code == 0i32;
+    if collected.complete {
+        let unnamed = unrecognized::unnamed(
+            &collected.unrecognized,
+            &collected.original_digests,
+            &mut notified.unrecognized,
+        );
+        if let Err(exit) = unrecognized::notify(request, &mut env, &unnamed) {
+            return exit;
+        }
+    }
     let apply = request.applies();
     let settled = settle_changes(request, &env, fs, &mut collected, effects);
     let (emit_counts, reports_ok) = match emit_results(
@@ -726,10 +747,7 @@ fn run_round(
             },
         )
     };
-    let collected = collect_run(request, env, kind, &events);
-    if collected.is_err() && build_run.stopped() {
-        *kind = PhaseKind::Host;
-    }
+    let collected = collect_run(request, env, kind, &events, &build_run);
     if let Some(checks) = shared_checks {
         checks.finish_read();
     }
@@ -1004,6 +1022,7 @@ fn collect_run(
     env: &mut Env<'_>,
     kind: &mut PhaseKind,
     events: &BepRead,
+    build_run: &BuildRun,
 ) -> Result<Collected, i32> {
     let (bep, foreign) = (events.path.as_path(), &events.foreign);
     let (workspace, query_runner, temp_dir, pid, nonce) = (
@@ -1036,16 +1055,23 @@ fn collect_run(
         Err(error) => {
             events.discard();
             *kind = PhaseKind::Incomplete;
-            return Err(report_dx_error(
+            let mut exit = error.exit_code();
+            if build_run.stopped() || host_failed(build_run.code()) {
+                *kind = PhaseKind::Host;
+                exit = build_run.code();
+                report_bazel_failure(request, env, build_run)?;
+            }
+            return Err(report_failure(
                 request.common.output,
                 env.out,
                 env.err,
-                bep_error_code(&error),
-                &error,
+                &Failure::new(bep_error_code(&error), error.message(), exit)
+                    .with_location(error.location().cloned()),
             ));
         }
     };
     collected.skip_notes = read_skip_notes(&output_events, foreign, workspace);
+    collected.unrecognized = unrecognized::read(&output_events, foreign, workspace);
     if let Err(exit) = emit_skip_notes(request, env, &note_lines(&collected.skip_notes)) {
         events.discard();
         return Err(exit);
@@ -1126,12 +1152,16 @@ fn report_host_failure(
     let host = &failure.host;
     let out = &mut *env.out;
     let err = &mut *env.err;
-    let crashed = server_died(bazel_code);
+    let crashed = host_failed(bazel_code);
     let (code, failed, fix) = if crashed {
         (
             bazel_failure_code(bazel_code),
             "run",
-            "run the command again, or raise the Bazel server heap if it ran out of memory",
+            if bazel_code == BAZEL_LOCAL_ENVIRONMENT_EXIT {
+                "fix the problem on this machine that Bazel names above"
+            } else {
+                "run the command again, or raise the Bazel server heap if it ran out of memory"
+            },
         )
     } else if compile_only {
         (
@@ -1431,7 +1461,7 @@ fn quality_phase(
     failed: bool,
 ) -> PhaseKind {
     if !collected.complete {
-        if server_died(bazel_code) {
+        if host_failed(bazel_code) {
             PhaseKind::Host
         } else if compile_only {
             PhaseKind::Compile

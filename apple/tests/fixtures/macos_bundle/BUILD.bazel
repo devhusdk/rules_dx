@@ -44,6 +44,7 @@ apple_macos_app(
     bundle_id = "com.example.desk",
     entry = ":desk",
     version = "1.0",
+    visibility = ["//apple/tests/conformance:__pkg__"],
 )
 
 apple_coverage_link_test(

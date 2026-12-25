@@ -8,6 +8,7 @@ var TestSourceSuffixes = []string{"Tests"}
 
 const (
 	LibraryKind = "swift_library"
+	BinaryKind  = "swift_binary"
 	TestKind    = "swift_test"
 )
 

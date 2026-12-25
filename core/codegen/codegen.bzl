@@ -316,6 +316,7 @@ def codegen_srcjar(ctx, trees, srcjar_name, mnemonic):
         inputs = trees,
         outputs = [srcjar],
         arguments = [zip_args],
+        execution_requirements = {"supports-path-mapping": "1"},
         mnemonic = mnemonic,
         progress_message = "Packing " + srcjar.short_path,
     )

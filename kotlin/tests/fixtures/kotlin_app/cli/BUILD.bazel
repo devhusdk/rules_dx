@@ -20,15 +20,6 @@ package(
     default_visibility = ["//kotlin/tests/fixtures/kotlin_app:__subpackages__"],
 )
 
-exports_files(
-    [
-        "Cli.kt",
-        "CliTest.kt",
-        "Main.kt",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 kotlin_library(
     name = "cli",
     testonly = True,
@@ -63,6 +54,7 @@ rust_test(
     size = "small",
     testonly = True,
     srcs = ["exit_codes_test.rs"],
+    crate_root = "exit_codes_test.rs",
     data = [
         ":grades",
         "//kotlin/tests/fixtures/kotlin_app/grades:grades.json",

@@ -107,7 +107,7 @@ fn run(args: &[String], format: &Format) -> Result<(), (u8, String)> {
     let text = bench_text(format.csv.as_deref(), stdout)?;
     let json = render(&(format.parse)(&text)).ok_or_else(|| (1, format.empty.to_owned()))?;
     fs::create_dir_all(&outputs).map_err(|error| (1, error.to_string()))?;
-    fs::write(outputs.join("dx-bench.json"), json)
+    dx_atomic_fs::write_scratch(&outputs.join("dx-bench.json"), json.as_bytes())
         .map_err(|error| (1, format!("could not write dx-bench.json: {error}")))
 }
 

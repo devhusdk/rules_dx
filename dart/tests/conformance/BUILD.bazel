@@ -104,6 +104,17 @@ dart_test(
     ],
 )
 
+dart_test(
+    name = "empty_subject_test",
+    size = "small",
+    main = "empty_test.dart",
+    tags = ["manual"],
+    target_compatible_with = DART_COMPATIBLE_WITH,
+    deps = [
+        "@dx_dart_deps//:test",
+    ],
+)
+
 dart_binary(
     name = "runfiles_hello",
     data = ["data.txt"],
@@ -116,10 +127,15 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     covered_source = "greet.dart",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "No tests ran.",
+    },
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "{case} [E]",
     failing_test = ":fail_subject_test",
+    identical = {"compiles": ["DartCompile"]},
     lang = "dart",
     lock = {
         "binary": ":lock_hello",

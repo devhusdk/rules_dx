@@ -1,13 +1,14 @@
 """The qt module extension."""
 
 load("//cli/prebuilt:launcher.bzl", "native_launcher_repos")
+load("//core:module_tags.bzl", "only_tag", "unique_tags")
 load("//core:seven_zip.bzl", "seven_zip_extractors")
 load("//core/pins:dx_seven_zip.bzl", "DATA")
 load(":archives.bzl", "cell_repository_name", "is_base_module", "qt_cell_repo")
 load(":hub_repo.bzl", "qt_hub")
 load(":modules.bzl", "MODULES")
 load(":repos.bzl", "HUB_NAME", "LICENSE_TEXTS", "cell_constraints", "cell_spec", "consumer_cells", "default_request", "effective_cells", "hub_build", "module_repository_name", "no_match_error", "pin_errors", "qualified_cells", "request_errors")
-load(":sdk.bzl", "QT_VERSION", "WINDOWS_FONT")
+load(":sdk.bzl", "WINDOWS_FONT")
 
 visibility(["//qt"])
 
@@ -22,62 +23,26 @@ string_setting(
 )
 """
 
-def _merge(requests):
-    """Returns the one request the configure tags of every module add up to."""
-    request = default_request()
-    fields = {field: getattr(request, field) for field in ["mirror", "runtime_mirror", "version"]}
-    for tag in requests:
-        for field in fields:
-            value = getattr(tag, field)
-            if value == "" or value == getattr(request, field):
-                continue
-            if fields[field] not in [getattr(request, field), value]:
-                fail("qt: configure tags set " + field + " to both '" + fields[field] + "' and '" + value + "'")
-            fields[field] = value
-    return struct(
-        mirror = fields["mirror"],
-        runtime_mirror = fields["runtime_mirror"],
-        version = fields["version"],
-    )
-
-def _msvc_runtime(module_ctx):
-    """Returns the one MSVC runtime the msvc_runtime tags of every module name, or None."""
-    found = None
-    for module in module_ctx.modules:
-        for tag in module.tags.msvc_runtime:
-            pair = struct(notice = tag.notice, runtime = tag.runtime)
-            if found != None and found != pair:
-                fail("qt: msvc_runtime tags name both " + str(found.runtime) + " and " + str(pair.runtime))
-            found = pair
-    return found
-
 def _qt_impl(module_ctx):
-    requests = []
+    modules = module_ctx.modules
+    request = default_request()
+    mirrors = only_tag(modules, "qt", "toolchain")
+    if mirrors:
+        request = struct(
+            mirror = mirrors.mirror or request.mirror,
+            runtime_mirror = mirrors.runtime_mirror or request.runtime_mirror,
+        )
+    msvc = only_tag(modules, "qt", "msvc_runtime", owner = "rules_dx")
     tags = []
-    msvc = _msvc_runtime(module_ctx)
-    for module in module_ctx.modules:
-        for tag in module.tags.cell:
-            if not module.is_root:
-                fail("qt: cell '" + tag.name + "' comes from module '" + module.name + "'; only the root module may declare cells")
-            if not tag.spec.name.endswith(".json"):
-                fail("qt: cell '" + tag.name + "' spec '" + str(tag.spec) + "' is not a .json file")
-            tags.append(struct(
-                constraints = [str(label) for label in tag.constraints],
-                layout = tag.layout,
-                name = tag.name,
-                spec = module_ctx.read(module_ctx.path(tag.spec)),
-            ))
-        if len(module.tags.configure) > 0 and not module.is_root:
-            fail("qt: configure comes from module '" + module.name + "'; only the root module may call configure")
-        if len(module.tags.configure) > 1:
-            fail("qt: call qt.configure() at most once")
-        for tag in module.tags.configure:
-            requests.append(struct(
-                mirror = tag.mirror,
-                runtime_mirror = tag.runtime_mirror,
-                version = tag.version,
-            ))
-    request = _merge(requests)
+    for tag in unique_tags(modules, "qt", "cell", lambda tag: tag.name):
+        if not tag.spec.name.endswith(".json"):
+            fail("qt: cell '" + tag.name + "' spec '" + str(tag.spec) + "' is not a .json file")
+        tags.append(struct(
+            constraints = [str(label) for label in tag.constraints],
+            layout = tag.layout,
+            name = tag.name,
+            spec = module_ctx.read(module_ctx.path(tag.spec)),
+        ))
     failures = request_errors(request)
     if len(failures) > 0:
         fail("; ".join(failures))
@@ -122,19 +87,18 @@ def _qt_impl(module_ctx):
         name = "qt_host",
         files = {"BUILD.bazel": _HOST_BUILD.format(platform_bzl = str(Label("//qt/private:platform.bzl")))},
     )
-    native_launcher_repos(name = "qt_launcher", modules = module_ctx.modules)
+    native_launcher_repos(name = "qt_launcher", modules = modules)
     return module_ctx.extension_metadata(reproducible = True)
 
 qt = module_extension(
     implementation = _qt_impl,
     doc = "Acquires the pinned Qt SDK, its runtime closure, the native launcher and the Qt cell of the host on first use.",
     tag_classes = {
-        "configure": tag_class(
+        "toolchain": tag_class(
             doc = "Requests optional mirrors.",
             attrs = {
                 "mirror": attr.string(default = "", doc = "Https mirror of the Qt online repository."),
                 "runtime_mirror": attr.string(default = "", doc = "Https mirror of vault.almalinux.org."),
-                "version": attr.string(default = QT_VERSION, doc = "Qt version; only the pinned one is accepted."),
             },
         ),
         "msvc_runtime": tag_class(

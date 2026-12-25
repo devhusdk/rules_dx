@@ -6,13 +6,13 @@ use crate::{
     parse_d_manifest, parse_dotnet_manifest, parse_elixir_manifest, parse_erlang_manifest,
     parse_fortran_manifest, parse_haskell_lock, parse_haskell_manifest, parse_julia_lock,
     parse_julia_manifest, parse_jvm_lock, parse_jvm_manifest, parse_lua_lock, parse_lua_manifest,
-    parse_maven_artifacts_list, parse_ocaml_manifest, parse_paren_lock, parse_perl_lock,
+    parse_maven_artifacts_list, parse_ocaml_manifest, parse_paket_lock, parse_perl_lock,
     parse_perl_manifest, parse_php_lock, parse_php_manifest, parse_powershell_manifest,
-    parse_ruby_manifest, parse_swift_lock, parse_swift_manifest, parse_zig_manifest,
+    parse_ruby_lock, parse_ruby_manifest, parse_swift_lock, parse_swift_manifest,
+    parse_zig_manifest,
 };
 use alloc::collections::BTreeMap;
 use dx_ecosystems::Language;
-use std::fs;
 
 #[test]
 fn ansible_manifest_reads_named_and_bare_collections() {
@@ -76,11 +76,13 @@ fn d_manifest_reads_json_and_sdl() {
     let lock = dir.path().join("dub.selections.json");
     dx_testing::write(
         &lock,
-        r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.4", "b": {"path": "../b"}}}"#,
+        r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.4", "b": {"path": "../b"}, "c": {"version": "1.0.0"}, "d": {"repository": "git+https://example.com/d.git", "version": "0123abc"}}}"#,
     );
     let pkgs = parse_d_lock(&lock).expect("lock");
     assert_eq!(pkgs["vibe-d"], "0.9.4");
     assert_eq!(pkgs["b"], "*");
+    assert_eq!(pkgs["c"], "1.0.0");
+    assert_eq!(pkgs["d"], "*");
 }
 
 #[test]
@@ -112,15 +114,33 @@ fn dotnet_manifest_and_lock() {
     let man = dir.path().join("paket.dependencies");
     dx_testing::write(
         &man,
-        "source https://api.nuget.org/v3/index.json\nnuget Foo 1.0.0\ngroup Test\nnuget Bar 2.0.0\n",
+        "source https://api.nuget.org/v3/index.json\nnuget Foo 1.0.0\ngroup Test\nnuget Bar 2.0.0 // optional\nnuget Foo 0.9.0\n",
     );
     let deps = parse_dotnet_manifest(&man).expect("parse");
     assert_eq!(deps["foo"].category, "prod");
+    assert_eq!(deps["foo"].spec, "1.0.0");
     assert_eq!(deps["bar"].category, "dev");
+    assert_eq!(deps["bar"].spec, "2.0.0");
+    assert!(deps["bar"].optional && !deps["foo"].optional);
     let lock = dir.path().join("paket.lock");
-    dx_testing::write(&lock, "NUGET\n  remote: x\n    Foo (1.0.0)\n");
-    let pkgs = parse_paren_lock(&lock).expect("parse");
-    assert_eq!(pkgs["foo"], "1.0.0");
+    dx_testing::write(
+        &lock,
+        "NUGET\n  remote: x\n    Foo (1.0.0)\n      Dep.Only (>= 1.0)\nGIT\n  remote: y\n    Lib (abc)\nGROUP Test\nNUGET\n  remote: x\n    Foo (0.9.0)\n",
+    );
+    let pkgs = parse_paket_lock(&lock).expect("parse");
+    assert_eq!(
+        pkgs,
+        BTreeMap::from([
+            ("foo".to_owned(), "1.0.0".to_owned()),
+            ("lib".to_owned(), "abc".to_owned()),
+            ("test/foo".to_owned(), "0.9.0".to_owned())
+        ])
+    );
+    dx_testing::write(&lock, "NUGET\n  remote: x\n    Foo\n");
+    assert!(matches!(
+        parse_paket_lock(&lock),
+        Err(crate::DepcheckError::LockFile(_))
+    ));
 }
 
 #[test]
@@ -172,8 +192,8 @@ fn fortran_manifest_reads_tables_and_versions() {
 fn haskell_lock_reads_freeze_and_stack() {
     let root = testdata_root().join("haskell/mixed/cabal.project.freeze");
     let lock = parse_haskell_lock(&root).expect("parse");
-    assert_eq!(lock["text"], "2.0.2");
-    assert_eq!(lock["hspec"], "2.10.10");
+    assert_eq!(lock["text"], ["2.0.2"]);
+    assert_eq!(lock["hspec"], ["2.10.10"]);
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
     let stack = dir.path().join("stack.yaml.lock");
     dx_testing::write(
@@ -182,8 +202,14 @@ fn haskell_lock_reads_freeze_and_stack() {
     );
     assert_eq!(
         parse_haskell_lock(&stack).expect("parse")["acme-widgets"],
-        "1.2.3"
+        ["1.2.3"]
     );
+    let broken = dir.path().join("cabal.project.freeze");
+    dx_testing::write(&broken, "index-state: x\n");
+    assert!(matches!(
+        parse_haskell_lock(&broken),
+        Err(crate::DepcheckError::LockFile(_))
+    ));
 }
 
 #[test]
@@ -199,20 +225,26 @@ fn haskell_manifest_reads_components_and_ranges() {
 }
 
 #[test]
-fn julia_lock_reads_both_manifest_formats() {
+fn julia_lock_maps_each_name_to_its_first_version_or_stdlib() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let v2 = dir.path().join("v2.toml");
+    let lock = dir.path().join("Manifest.toml");
     dx_testing::write(
-        &v2,
-        "manifest_format = \"2.0\"\n[[deps.A]]\nversion = \"1.2.3\"\n[[deps.Dates]]\nuuid = \"x\"\n",
+        &lock,
+        "manifest_format = \"2.0\"\n[[deps.A]]\nuuid = \"u1\"\npath = \"A\"\n[[deps.A]]\nuuid = \"u2\"\nversion = \"1.2.3\"\n[[deps.A]]\nuuid = \"u3\"\nversion = \"2.0.0\"\n[[deps.Dates]]\nuuid = \"u4\"\n",
     );
-    let v1 = dir.path().join("v1.toml");
-    dx_testing::write(&v1, "[[A]]\nversion = \"1.2.3\"\n");
-    for lock in [&v2, &v1] {
-        let versions = parse_julia_lock(lock).expect("parse");
-        assert_eq!(versions["A"], "1.2.3");
-    }
-    assert_eq!(parse_julia_lock(&v2).expect("parse")["Dates"], "stdlib");
+    let versions = parse_julia_lock(&lock).expect("parse");
+    assert_eq!(
+        versions.into_iter().collect::<Vec<_>>(),
+        [
+            ("A".to_owned(), "1.2.3".to_owned()),
+            ("Dates".to_owned(), "stdlib".to_owned())
+        ]
+    );
+    dx_testing::write(&lock, "[[A]]\nversion = \"1.2.3\"\n");
+    assert!(matches!(
+        parse_julia_lock(&lock),
+        Err(crate::DepcheckError::LockFile(_))
+    ));
 }
 
 #[test]
@@ -229,6 +261,11 @@ fn julia_manifest_reads_deps_extras_and_weakdeps() {
     assert_eq!(deps["A"].category, "prod");
     assert!(deps["W"].optional);
     assert_eq!(deps["Test"].category, "dev");
+    dx_testing::write(&project, "[deps]\nA = 1\n");
+    assert!(matches!(
+        parse_julia_manifest(&project),
+        Err(crate::DepcheckError::ManifestFile(_))
+    ));
 }
 
 #[test]
@@ -358,22 +395,6 @@ fn ocaml_manifest_reads_filters_and_skips_tools() {
 }
 
 #[test]
-fn paren_lock_skips_non_package_lines() {
-    let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let lock = dir.path().join("x.lock");
-    fs::write(
-        &lock,
-        "NUGET\n  remote: https://example.invalid\n    Foo.Bar (1.2.3 )\n      Dep.Only (>= 1.0)\n",
-    )
-    .expect("write");
-    let pkgs = parse_paren_lock(&lock).expect("parse");
-    assert_eq!(
-        pkgs,
-        BTreeMap::from([("foo.bar".to_owned(), "1.2.3".to_owned())])
-    );
-}
-
-#[test]
 fn perl_lock_maps_provided_modules() {
     let root = testdata_root().join("perl/mixed/cpanfile.snapshot");
     let lock = parse_perl_lock(&root).expect("parse");
@@ -403,11 +424,45 @@ fn perl_manifest_reads_phases_and_skips_perl() {
 }
 
 #[test]
+fn perl_manifest_reads_statements_not_lines() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let cpanfile = dir.path().join("cpanfile");
+    dx_testing::write(
+        &cpanfile,
+        "on 'test' => sub { requires 'Test::Deep', '1.1'; };\nrequires(\n    'Moo',\n    '== 2.005',\n);\nrequires 'Try::Tiny'; requires 'Path::Tiny' => 0.1;\n",
+    );
+    let deps = parse_perl_manifest(&cpanfile).expect("parse");
+    let found: Vec<_> = deps
+        .iter()
+        .map(|(name, info)| (name.as_str(), info.category.as_str(), info.spec.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("Moo", "prod", "== 2.005"),
+            ("Path::Tiny", "prod", ">= 0.1"),
+            ("Test::Deep", "dev", ">= 1.1"),
+            ("Try::Tiny", "prod", "*"),
+        ]
+    );
+}
+
+#[test]
 fn php_lock_reads_both_package_lists() {
     let lock = testdata_root().join("php/mixed/composer.lock");
     let parsed = parse_php_lock(&lock).expect("parse");
     assert_eq!(parsed["monolog/monolog"], "3.5.0");
     assert_eq!(parsed["phpunit/phpunit"], "10.5.9");
+}
+
+#[test]
+fn a_php_lock_without_its_packages_is_an_error() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let lock = dir.path().join("composer.lock");
+    for text in ["[]", "{\"packages\": [{\"name\": \"psr/log\"}]}"] {
+        dx_testing::write(&lock, text);
+        assert!(parse_php_lock(&lock).is_err(), "{text}");
+    }
 }
 
 #[test]
@@ -450,9 +505,15 @@ fn ruby_lock_parses_specs() {
         &dir.path().join("Gemfile.lock"),
         "GEM\n  remote: https://rubygems.org/\n  specs:\n    diff-lcs (1.5.0)\n    rspec (3.13.0)\n",
     );
-    let pkgs = parse_paren_lock(&dir.path().join("Gemfile.lock")).expect("parse");
+    let lock = dir.path().join("Gemfile.lock");
+    let pkgs = parse_ruby_lock(&lock).expect("parse");
     assert_eq!(pkgs["rspec"], "3.13.0");
     assert_eq!(pkgs["diff-lcs"], "1.5.0");
+    dx_testing::write(&lock, "GEM\n  specs:\n    rspec\n");
+    assert!(matches!(
+        parse_ruby_lock(&lock),
+        Err(crate::DepcheckError::LockFile(_))
+    ));
 }
 
 #[test]
@@ -468,17 +529,58 @@ fn ruby_manifest_covers_gem_spec() {
 }
 
 #[test]
-fn swift_lock_reads_every_resolved_format() {
+fn a_gem_is_dev_only_where_every_group_is() {
     let dir = dx_test_scratch::tempdir("dx-depcheck-");
-    let v1 = dir.path().join("v1.resolved");
+    let manifest = dir.path().join("Gemfile");
     dx_testing::write(
-        &v1,
-        r#"{"object":{"pins":[{"package":"Foo","repositoryURL":"https://github.com/a/Foo.git","state":{"branch":null,"revision":"abc","version":"1.0.0"}}]},"version":1}"#,
+        &manifest,
+        "gem \"rack\" # optional\ngroup :development, :test do\n  gem \"rake\"\n  gem \"rack\"\nend\ngem \"puma\", group: :production\n",
     );
-    assert_eq!(parse_swift_lock(&v1).expect("v1")["foo"], "1.0.0");
-    let lock_path = testdata_root().join("swift/mixed/Package.resolved");
-    let lock = parse_swift_lock(&lock_path).expect("v2");
-    assert_eq!(lock["swift-argument-parser"], "1.2.3");
+    let found = parse_ruby_manifest(&manifest).expect("Gemfile");
+    let read: Vec<(&str, &str, bool)> = found
+        .values()
+        .map(|gem| (gem.raw.as_str(), gem.category.as_str(), gem.optional))
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("puma", "prod", false),
+            ("rack", "prod", true),
+            ("rake", "dev", false)
+        ]
+    );
+}
+
+#[test]
+fn swift_lock_maps_each_pin_to_its_version_branch_or_revision() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let lock_path = dir.path().join("Package.resolved");
+    let text = r#"{"pins":[
+        {"identity":"Tagged","kind":"remoteSourceControl","location":"https://github.com/a/tagged","state":{"revision":"r1","version":"1.0.0"}},
+        {"identity":"branched","kind":"remoteSourceControl","location":"https://github.com/a/branched","state":{"branch":"main","revision":"r2"}},
+        {"identity":"fixed","kind":"localSourceControl","location":"/src/fixed","state":{"revision":"r3"}},
+        {"identity":"mona.linkedlist","kind":"registry","location":"","state":{"version":"2.0.0"}}
+    ],"version":3}"#;
+    dx_testing::write(&lock_path, text);
+    let lock = parse_swift_lock(&lock_path).expect("lock");
+    assert_eq!(
+        lock.into_iter().collect::<Vec<_>>(),
+        [
+            ("branched", "main"),
+            ("fixed", "r3"),
+            ("mona.linkedlist", "2.0.0"),
+            ("tagged", "1.0.0"),
+        ]
+        .map(|(name, version)| (name.to_owned(), version.to_owned()))
+    );
+    for (from, to, line) in [
+        ("\"kind\":\"localSourceControl\",", "", 4),
+        ("\"version\":3", "\"version\":1", 6),
+    ] {
+        dx_testing::write(&lock_path, text.replace(from, to));
+        let error = parse_swift_lock(&lock_path).expect_err(from);
+        assert_eq!(error.line(), Some(line), "{error}");
+    }
 }
 
 #[test]
@@ -548,4 +650,60 @@ fn zig_manifest_reads_hashes_lazy_and_skips_paths() {
     assert_eq!(deps["a"].sha256, "h1");
     assert!(!deps["a"].optional);
     assert!(deps["b-c"].optional);
+}
+
+#[test]
+fn zig_manifest_reads_entries_by_token() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let zon = dir.path().join("build.zig.zon");
+    let texts = [
+        r#".{.dependencies=.{.foo=.{.url="u",.hash="h"}}}"#,
+        r#".{ .dependencies = .{ .foo = .{ .url = "https://x/a.path.zip", .hash = "h" } } }"#,
+        r#".{ .dependencies = .{ .foo = .{ .url = "https://x/a//b", .hash = "h" } } }"#,
+        r#".{ .dependencies = .{ .foo = .{ .url = "c:\\", .hash = "h" }, .bar = .{ .path = "bar" } } }"#,
+        r#".{ .dependencies = .{ .foo = .{ .url = "a\"}b", .hash = "h" } } }"#,
+        r#".{ .about = ".dependencies = .{", .dependencies = .{ .foo = .{ .url = "u", .hash = "h" } } }"#,
+    ];
+    let found = texts.map(|text| {
+        dx_testing::write(&zon, text);
+        let deps = parse_zig_manifest(&zon).expect(text);
+        let hashes: Vec<_> = deps
+            .into_iter()
+            .map(|(name, dep)| (name, dep.sha256))
+            .collect();
+        (text, hashes)
+    });
+    assert_eq!(
+        found,
+        texts.map(|text| (text, vec![("foo".to_owned(), "h".to_owned())]))
+    );
+}
+
+#[test]
+fn swift_manifest_reads_past_escaped_quotes() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let manifest = dir.path().join("Package.swift");
+    let arguments = [
+        r#"path: "a \") b""#,
+        r#"path: "a \"// b""#,
+        "path: \"a\\\\\" // the \"root\n",
+    ];
+    let found = arguments.map(|argument| {
+        dx_testing::write(
+            &manifest,
+            format!(
+                "let package = Package(dependencies: [.package(url: \"https://x/swift-log.git\", from: \"1.0.0\")], targets: [.testTarget(name: \"T\", {argument}, dependencies: [.product(name: \"Logging\", package: \"swift-log\")])])\n"
+            ),
+        );
+        let deps = parse_swift_manifest(&manifest).expect(argument);
+        let categories: Vec<_> = deps
+            .into_iter()
+            .map(|(name, dep)| (name, dep.category))
+            .collect();
+        (argument, categories)
+    });
+    assert_eq!(
+        found,
+        arguments.map(|argument| (argument, vec![("Logging".to_owned(), "dev".to_owned())]))
+    );
 }

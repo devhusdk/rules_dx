@@ -10,10 +10,12 @@ use dx_error::code::ErrorCode;
 use dx_error::notice::NoticeCode;
 use dx_exec_core::common::ActionTally;
 use dx_exec_core::common::{
-    Env, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built, emit_event,
-    emit_started, flush_out, kept_child, operational, pre_exec, read_build_metrics, remove_scratch,
-    report_dx_error, resolve_failed, run_bazel, run_bazel_watched, warn_scope_excluded,
+    BuildReadout, Env, bazel_failure_code, check_stdout_write, emit_bazel_exit, emit_built,
+    emit_event, emit_started, flush_out, kept_child, operational, pre_exec, read_build_metrics,
+    remove_scratch, report_dx_error, resolve_failed, run_bazel, run_bazel_watched,
+    warn_scope_excluded,
 };
+use dx_exec_core::failure::{report_failure, stopped_bazel};
 use dx_exec_deploy::execute_deploy;
 use dx_exec_reports::build_failures::report_build_failures;
 use dx_exec_reports::failure_reports::write_failure_reports;
@@ -46,9 +48,18 @@ struct PlatformBuild {
     platform: String,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct FinishedTests<'run> {
+    pub bep: &'run Path,
+    pub code: i32,
+    pub started: Instant,
+    pub stopped: bool,
+}
+
 struct Launch<'a> {
     argv: &'a [String],
     bep: &'a Path,
+    finished: Option<FinishedTests<'a>>,
     platform_builds: &'a [PlatformBuild],
     query_runner: &'a dyn QueryRunner,
     reports: &'a ReportSet,
@@ -102,6 +113,19 @@ pub fn execute_workflow_phase(invocation: &Invocation, env: Env<'_>) -> (i32, bo
     (code, complete, host)
 }
 
+#[inline]
+#[must_use]
+pub fn report_finished_tests(
+    invocation: &Invocation,
+    env: Env<'_>,
+    tests: FinishedTests<'_>,
+) -> (i32, bool, bool) {
+    let mut complete = false;
+    let mut host = false;
+    let code = execute_checked(invocation, env, Some(tests), &mut complete, &mut host);
+    (code, complete, host)
+}
+
 fn run_workflow(
     invocation: &Invocation,
     env: Env<'_>,
@@ -116,28 +140,27 @@ fn run_workflow(
     }
     if invocation.command == Command::Coverage {
         return match with_coverage_minimums(invocation, env.workspace) {
-            Ok(configured) => execute_checked(&configured, env, complete, host),
+            Ok(configured) => execute_checked(&configured, env, None, complete, host),
             Err(error) => resolve_failed(invocation.output, env.out, env.err, &error),
         };
     }
-    execute_checked(invocation, env, complete, host)
+    execute_checked(invocation, env, None, complete, host)
 }
 
 fn with_coverage_minimums(
     invocation: &Invocation,
     workspace: &Path,
 ) -> Result<Invocation, ResolveError> {
-    let coverage = dx_config::load(workspace)?
-        .map(|config| config.coverage)
-        .unwrap_or_default();
+    let settings = dx_settings::load(workspace).map_err(ResolveError::Config)?;
     let mut configured = invocation.clone();
-    configured.coverage_minimums = coverage;
+    configured.coverage_minimums = settings.coverage;
     Ok(configured)
 }
 
 fn execute_checked(
     invocation: &Invocation,
     env: Env<'_>,
+    finished: Option<FinishedTests<'_>>,
     complete: &mut bool,
     host: &mut bool,
 ) -> i32 {
@@ -162,7 +185,7 @@ fn execute_checked(
         Ok(reports) => reports,
         Err(message) => return pre_exec(invocation.output, out, err, &message),
     };
-    let resolved = match resolve_scope(invocation, workspace, query_runner, out, err) {
+    let resolved = match resolve_scope(invocation, tree, query_runner, out, err) {
         Ok(resolved) => resolved,
         Err(exit) => return exit,
     };
@@ -222,7 +245,8 @@ fn execute_checked(
     }
     let launch = Launch {
         argv: &plan.argv,
-        bep: &bep,
+        bep: finished.map_or(bep.as_path(), |tests| tests.bep),
+        finished,
         platform_builds: &platform_builds,
         query_runner,
         reports: &reports,
@@ -325,12 +349,30 @@ fn launch_plan(
         whole_repo,
         argv,
         tree,
+        finished,
         ..
     } = *launch;
     tree.forget();
     dx_adopt::FileSnapshot::forget();
     let mut streamed = Streamed::default();
-    let ran = if matches!(verb, WorkflowVerb::Test | WorkflowVerb::Coverage) {
+    let ran = if let Some(tests) = finished {
+        if tests.stopped {
+            LiveTests::new(workspace, bep, verb, invocation.output, tests.started).poll(
+                out,
+                err,
+                Instant::now(),
+                true,
+            );
+            Err(report_failure(
+                invocation.output,
+                out,
+                err,
+                &stopped_bazel(),
+            ))
+        } else {
+            Ok(tests.code)
+        }
+    } else if matches!(verb, WorkflowVerb::Test | WorkflowVerb::Coverage) {
         let now = Instant::now();
         let mut live = LiveTests::new(workspace, bep, verb, invocation.output, now);
         let ran = run_bazel_watched(
@@ -362,7 +404,11 @@ fn launch_plan(
             return exit;
         }
     };
-    let readout = read_build_metrics(bep, tally);
+    let readout = if finished.is_some() {
+        BuildReadout::default()
+    } else {
+        read_build_metrics(bep, tally)
+    };
     let action_counts = readout.counts;
     if let Some(profile) = trace
         && let Err(exit) = announce_profile(
@@ -402,6 +448,7 @@ fn launch_plan(
         err,
         failure_reports: &reports.failure,
         invocation,
+        joined: finished.is_some(),
         out,
         planned_reports: &reports.planned,
         query_runner,
@@ -598,34 +645,24 @@ fn workflow_options(
 
 fn resolve_scope(
     invocation: &Invocation,
-    workspace: &Path,
+    tree: &SourceTree,
     query_runner: &dyn QueryRunner,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<ResolvedScope, i32> {
     let startup_options = &invocation.bazel_startup_options;
     let resolved = match invocation.command {
-        Command::Build | Command::Fetch => resolve(
-            &invocation.targets,
-            workspace,
-            query_runner,
-            startup_options,
-        ),
-        Command::Test => resolve_for_test(
-            &invocation.targets,
-            workspace,
-            query_runner,
-            startup_options,
-        ),
-        Command::Coverage => resolve_for_test(
-            &invocation.targets,
-            workspace,
-            query_runner,
-            startup_options,
-        )
-        .and_then(|resolved| {
-            exclude_test_support(resolved, workspace, query_runner, startup_options)
-        }),
+        Command::Build | Command::Fetch => {
+            resolve(&invocation.targets, tree, query_runner, startup_options)
+        }
+        Command::Test => resolve_for_test(&invocation.targets, tree, query_runner, startup_options),
+        Command::Coverage => {
+            resolve_for_test(&invocation.targets, tree, query_runner, startup_options).and_then(
+                |resolved| {
+                    exclude_test_support(resolved, tree.root(), query_runner, startup_options)
+                },
+            )
+        }
         _ => {
             return Err(pre_exec(
                 invocation.output,

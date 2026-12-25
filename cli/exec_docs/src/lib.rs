@@ -1,6 +1,6 @@
 mod docs_index;
 
-use docs_index::{build_index, built_shards, execution_root, group_account};
+use docs_index::{build_index, built_shards, group_account};
 use dx_bep::OutputEvents;
 use dx_error::Location;
 use dx_error::code::ErrorCode;
@@ -197,10 +197,9 @@ pub fn execute_docs_with(
 }
 
 fn plan_docs_build(invocation: &Invocation, env: &mut Env<'_>) -> Result<DocsPlan, i32> {
-    let workspace = env.workspace;
     let resolved = resolve(
         &invocation.targets,
-        workspace,
+        env.tree,
         env.query_runner,
         &invocation.bazel_startup_options,
     )
@@ -287,17 +286,7 @@ fn locate_sites(
     if matches!(&sites, Ok(sites) if sites.is_empty()) {
         match built_shards(&events, workspace) {
             Ok(shards) if shards.is_empty() => {}
-            Ok(shards) => match build_index(
-                &events,
-                workspace,
-                execution_root(
-                    env.query_runner,
-                    workspace,
-                    &invocation.bazel_startup_options,
-                )
-                .as_deref(),
-                &shards,
-            ) {
+            Ok(shards) => match build_index(&events, workspace, &shards) {
                 Ok(dir) => {
                     if !json && invocation.chatty() {
                         let page = dir.join("index.html");

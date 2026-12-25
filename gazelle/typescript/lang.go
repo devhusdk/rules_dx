@@ -14,8 +14,6 @@ import (
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
-var npmManifestFile = common.ManifestName("npm")
-
 const (
 	languageName = "typescript"
 	libraryKind  = "typescript_library"
@@ -164,13 +162,13 @@ func isSupported(name string) bool {
 	return !IsDeclaration(name) && common.HasExt(name, SupportedExts)
 }
 
-type plan struct {
-	name  string
-	src   string
-	test  bool
-	entry bool
-	decl  bool
-	refs  []common.ImportRef
+var naming = common.JSNaming{
+	Language:   languageName,
+	TargetName: TargetName,
+	IsTest:     IsTestFile,
+	IsEntry: func(src string) bool {
+		return !IsDeclaration(src) && IsEntryFile(src) && !strings.HasSuffix(src, ".tsx")
+	},
 }
 
 func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
@@ -216,25 +214,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(decls)
 
-	var plans []plan
-	all := append(append([]string(nil), sources...), decls...)
-	for _, src := range all {
-		content, err := common.ReadSource(filepath.Join(args.Dir, src))
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "typescript: %s: read %s: %v", args.Rel, src, err)
-			continue
-		}
-		name, err := TargetName(src)
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
-			continue
-		}
-		p := plan{name: name, src: src, test: IsTestFile(src)}
-		p.decl = IsDeclaration(src)
-		p.entry = !p.test && !p.decl && IsEntryFile(src) && !strings.HasSuffix(src, ".tsx")
-		p.refs = common.JSImportRefs(common.ParseSourceImportRefs(src, content, path.Join(args.Rel, path.Dir(src))))
-		plans = append(plans, p)
-	}
+	plans := common.ReadJSSources(args, naming, append(sources, decls...), rep)
 	if rep.Failed() {
 		return language.GenerateResult{}
 	}
@@ -243,14 +223,14 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	claimants := make([]Claimant, 0, len(plans)*2)
 	for _, p := range plans {
 		kind := libraryKind
-		if p.test {
+		if p.Test {
 			kind = testKind
 		}
-		if !p.entry || imported[p.src] {
-			claimants = append(claimants, Claimant{Name: p.name, Source: p.src, Kind: kind})
+		if !p.Entry || imported[p.Src] {
+			claimants = append(claimants, Claimant{Name: p.Name, Source: p.Src, Kind: kind})
 		}
-		if p.entry {
-			claimants = append(claimants, Claimant{Name: common.BinaryName(p.name), Source: p.src, Kind: binaryKind})
+		if p.Entry {
+			claimants = append(claimants, Claimant{Name: common.BinaryName(p.Name), Source: p.Src, Kind: binaryKind})
 		}
 	}
 	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
@@ -258,61 +238,54 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 
-	plain := common.CustomRunnerTests(args.File, args.OtherGen, testKind, "jest")
 	tsconfig := common.NearestTSConfig(args.Config, args.Rel)
 	if tsconfig == "" && !allHaveTSConfig(args, plans) {
 		rep.Fail(common.InPackage(args.Rel), "typescript: %s: no tsconfig.json here or above; add tsconfig.json at the repo root", args.Rel)
 		return language.GenerateResult{}
 	}
-	var jest *common.JestSetup
+	jest := common.NewJestTests(args, testKind)
 	var libraries []string
 	for _, p := range plans {
-		if p.test {
-			if plain[p.name] {
+		if p.Test {
+			if jest.HasCustomRunner(p) {
 				continue
 			}
-			if jest == nil {
-				var err error
-				if jest, err = common.NewJestSetup(args.Config, args.Rel); err != nil {
-					rep.Fail(common.InPackage(args.Rel), "typescript: %s: %s generates a jest test; %v", args.Rel, p.src, err)
-					return language.GenerateResult{}
-				}
+			r, err := jest.Rule(p)
+			if err != nil {
+				rep.Fail(common.InPackage(args.Rel), "typescript: %s: %v", args.Rel, err)
+				return language.GenerateResult{}
 			}
-			r := rule.NewRule(testKind, p.name)
-			common.SizeSmall(r)
-			r.SetAttr("srcs", []string{p.src})
 			setTSConfig(r, tsconfig)
-			jest.Apply(r)
 			result.Gen = append(result.Gen, r)
-			result.Imports = append(result.Imports, common.WrapRefImportSet(p.refs))
+			result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
 			continue
 		}
-		if p.entry {
-			if !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.name), servesEntry(p.src)) && !common.HasOwnMain(args, typescriptKinds, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.name)), IsEntryFile) {
-				bin := rule.NewRule(binaryKind, common.BinaryName(p.name))
-				bin.SetAttr("srcs", []string{p.src})
-				bin.SetAttr("main", p.src)
+		if p.Entry {
+			if !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.Name), servesEntry(p.Src)) && !common.HasOwnMain(args, typescriptKinds, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.Name)), IsEntryFile) {
+				bin := rule.NewRule(binaryKind, common.BinaryName(p.Name))
+				bin.SetAttr("srcs", []string{p.Src})
+				bin.SetAttr("main", p.Src)
 				if tsconfig != "" {
 					bin.SetAttr("tsconfig", tsconfig)
 				}
 				result.Gen = append(result.Gen, bin)
-				result.Imports = append(result.Imports, common.WrapRefImportSet(p.refs))
+				result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
 			}
-			if !imported[p.src] {
+			if !imported[p.Src] {
 				continue
 			}
 		}
-		r := rule.NewRule(libraryKind, p.name)
-		if p.decl {
-			r.SetAttr("declaration_srcs", []string{p.src})
+		r := rule.NewRule(libraryKind, p.Name)
+		if IsDeclaration(p.Src) {
+			r.SetAttr("declaration_srcs", []string{p.Src})
 		} else {
-			r.SetAttr("srcs", []string{p.src})
+			r.SetAttr("srcs", []string{p.Src})
 			common.CarryAttr(args.File, r, "declaration_srcs")
 		}
 		setTSConfig(r, tsconfig)
-		libraries = append(libraries, ":"+p.name)
+		libraries = append(libraries, ":"+p.Name)
 		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapRefImportSet(p.refs))
+		result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
 	}
 	member, err := common.IsPnpmWorkspaceMember(args.Config, args.Rel)
 	if err != nil {
@@ -320,11 +293,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		return language.GenerateResult{}
 	}
 	if member {
-		pkg := rule.NewRule(packageKind, packageName)
-		pkg.SetAttr("srcs", append([]string{npmManifestFile}, libraries...))
-		pkg.SetAttr("visibility", []string{"//visibility:public"})
-		result.Gen = append(result.Gen, pkg)
-		result.Imports = append(result.Imports, common.WrapRefImportSet(nil))
+		result = common.AddNpmPackage(result, packageKind, packageName, libraries)
 	}
 	common.MarkFixtureTestonly(args, result.Gen...)
 	return mergeStale(args, result)
@@ -370,7 +339,7 @@ func usesGoneConfig(args language.GenerateArgs, r *rule.Rule) bool {
 	return configGoes(args)
 }
 
-func allHaveTSConfig(args language.GenerateArgs, plans []plan) bool {
+func allHaveTSConfig(args language.GenerateArgs, plans []common.JSSource) bool {
 	set := map[string]bool{}
 	if args.File != nil {
 		for _, r := range args.File.Rules {
@@ -380,7 +349,7 @@ func allHaveTSConfig(args language.GenerateArgs, plans []plan) bool {
 		}
 	}
 	for _, p := range plans {
-		if !set[p.name] {
+		if !set[p.Name] {
 			return false
 		}
 	}
@@ -399,17 +368,17 @@ func servesEntry(entry string) func(*rule.Rule) bool {
 	}
 }
 
-func importedEntries(rel string, plans []plan) map[string]bool {
+func importedEntries(rel string, plans []common.JSSource) map[string]bool {
 	roots := map[string]string{}
 	for _, p := range plans {
-		if p.entry {
-			roots[common.ModuleIdentity(rel, ModuleName(p.src))] = p.src
+		if p.Entry {
+			roots[common.ModuleIdentity(rel, ModuleName(p.Src))] = p.Src
 		}
 	}
 	out := map[string]bool{}
 	for _, p := range plans {
-		for _, ref := range p.refs {
-			if src, ok := roots[ref.Root]; ok && src != p.src {
+		for _, ref := range p.Refs {
+			if src, ok := roots[ref.Root]; ok && src != p.Src {
 				out[src] = true
 			}
 		}

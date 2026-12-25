@@ -1,0 +1,3 @@
+import toplevel
+
+print(greeting)

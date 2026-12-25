@@ -1,12 +1,13 @@
 use core::fmt::Display;
 use core::iter::once;
-use std::fs::read_to_string;
 use std::path::Path;
 
+use dx_atomic_fs::path_io::PathIoError;
 use dx_error::DxError;
-use dx_module_bazel::{Call, ModuleFile, Value, include_rel, load_with_includes};
+use dx_module_bazel::{Call, ModuleFile, Value};
 
 use crate::AdoptError;
+use crate::includes::included_modules;
 use crate::module_pin::{ModuleEdit, read_if_exists};
 use crate::source_tree::SourceTree;
 
@@ -41,8 +42,8 @@ fn refuse_at(detail: DxError) -> AdoptError {
     }
 }
 
-fn scan(tree: &SourceTree) -> Found {
-    let listing = tree.listing();
+fn scan(tree: &SourceTree) -> Result<Found, PathIoError> {
+    let listing = tree.listing()?;
     let visible = |rel: &str| {
         !rel.split('/').any(|name| {
             name.starts_with('.')
@@ -50,7 +51,7 @@ fn scan(tree: &SourceTree) -> Found {
                 || matches!(name, "node_modules" | "target")
         }) && !listing.in_nested_module(rel)
     };
-    let avro_cc = tree.build_files().iter().any(|build| {
+    let avro_cc = tree.build_files()?.iter().any(|build| {
         build.text.as_deref().is_ok_and(|text| {
             text.contains("avro_cc_library")
                 && visible(&build.rel)
@@ -64,7 +65,7 @@ fn scan(tree: &SourceTree) -> Found {
                 ext.eq_ignore_ascii_case("avsc") || ext.eq_ignore_ascii_case("avdl")
             }) && visible(rel)
         });
-    Found { avro_cc, schema }
+    Ok(Found { avro_cc, schema })
 }
 
 fn overrides(file: &ModuleFile, binding: &str) -> bool {
@@ -103,15 +104,6 @@ fn any_override<'file>(
         .find_map(|module| module_override(module, name))
 }
 
-fn load_modules(root: &Path, text: &str) -> Result<Vec<ModuleFile>, AdoptError> {
-    let read_include = |label: &str| -> Result<String, AdoptError> {
-        let rel = include_rel("", label).map_err(refuse)?;
-        read_to_string(root.join(rel))
-            .map_err(|error| refuse(format!("cannot read included {label}: {error}")))
-    };
-    load_with_includes(text, &read_include).map_err(|error| error.into_error(refuse_at))
-}
-
 fn plan_overrides(includes: &[ModuleFile], out: &mut String) -> Result<(), AdoptError> {
     let file = ModuleFile::parse(out).map_err(refuse)?;
     if any_override(&file, includes, FMT_MODULE).is_none() {
@@ -137,11 +129,11 @@ pub fn plan_avro_cpp(tree: &SourceTree) -> Result<AvroCpp, AdoptError> {
     let Some(text) = read_if_exists(root, MODULE_FILE)? else {
         return Ok(AvroCpp::default());
     };
-    let found = scan(tree);
+    let found = scan(tree).map_err(|error| AdoptError::path_io(tree.root(), &error))?;
     if !found.avro_cc && !found.schema {
         return Ok(AvroCpp::default());
     }
-    let mut modules = load_modules(root, &text)?.into_iter();
+    let mut modules = included_modules(root, &text)?.into_iter();
     let Some(mut file) = modules.next() else {
         return Ok(AvroCpp::default());
     };

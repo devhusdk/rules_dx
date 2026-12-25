@@ -1,7 +1,7 @@
 use crate::capture::{capture, watched};
 use crate::command::bazel_command_at;
 use crate::compose;
-use crate::config::Config;
+use crate::config::{Config, names_uploads};
 use crate::consumer::{consumer_module, seed_rules_dx_lock};
 use crate::heap::HeapWatch;
 use crate::record;
@@ -90,7 +90,7 @@ impl Case {
             &dx_preset::render(dx_preset::DEFAULT_REPO),
         );
         case.write(".bazelrc", &format!("{}\n", dx_preset::import_line()));
-        case.write(".bazelignore", ".dx\n");
+        case.write("REPO.bazel", "ignore_directories([\".dx\"])\n");
         case
     }
 
@@ -139,10 +139,10 @@ impl Case {
         full.push(&flag);
         let run = self.bazel(&full);
         assert!(run.status.success(), "{}", run.combined());
-        let bytes = fs::read(&log_path).unwrap_or_default();
         let local =
             compose::local_override_repos(&dx_testing::read(&self.root().join("MODULE.bazel")));
-        record::contexts(&bytes)
+        record::contexts(&log_path)
+            .unwrap_or_else(|error| panic!("{error}"))
             .into_iter()
             .filter(|context| !local.contains(context))
             .collect()
@@ -162,6 +162,16 @@ impl Case {
     #[inline]
     pub fn reads_remote_cache(&self) -> bool {
         self.server().config.remote.is_some()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn seeds_remote_cache(&self) -> bool {
+        self.server()
+            .config
+            .remote
+            .as_deref()
+            .is_some_and(names_uploads)
     }
 
     #[must_use]

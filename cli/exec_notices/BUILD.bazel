@@ -1,7 +1,7 @@
 load("@dx_crates//dx_exec_notices:data.bzl", "all_crate_deps")
-load("//core:platform_key.bzl", "on_windows")
+load("//cli:rust.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -14,12 +14,10 @@ rust_library(
         "src/lib.rs",
         "src/remote_cache.rs",
     ],
-    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_notices",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/host_env:dx_host_env",
@@ -27,6 +25,9 @@ rust_library(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
+        "//cli/rc:dx_rc",
+        "//cli/settings:dx_settings",
         "//cli/worktree:dx_worktree",
     ],
 )
@@ -34,7 +35,6 @@ rust_library(
 rust_test(
     name = "dx_exec_notices_test",
     size = "small",
-    compile_data = ["//cli:clippy.toml"],
     crate = ":dx_exec_notices",
     deps = all_crate_deps(
         normal = True,
@@ -42,19 +42,21 @@ rust_test(
     ) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/cli:dx_cli_testing",
-        "//cli/dx_config",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/host_env:dx_host_env",
+        "//cli/os_sys_core:dx_os_sys_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
+        "//cli/process_core:dx_process_core",
+        "//cli/rc:dx_rc",
+        "//cli/settings:dx_settings",
+        "//cli/test_scratch:dx_test_scratch",
         "//cli/worktree:dx_worktree",
-    ] + on_windows(
-        [],
-        ["//cli/test_scratch:dx_test_scratch"],
-    ),
+        "//tools/testing:dx_testing",
+    ],
 )
 
 filegroup(

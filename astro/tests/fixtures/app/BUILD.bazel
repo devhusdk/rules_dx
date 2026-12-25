@@ -13,6 +13,7 @@ js_library(
     name = "support",
     srcs = [
         "src/components/Counter.tsx",
+        "tsconfig.json",
     ],
     deps = [
         "//:node_modules/astro",

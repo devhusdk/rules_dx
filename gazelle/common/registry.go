@@ -9,6 +9,10 @@ import (
 	"github.com/bazelbuild/bazel-gazelle/language"
 )
 
+type PackageFinisher interface {
+	FinishPackage(args language.GenerateArgs) (language.GenerateResult, []GenerationError)
+}
+
 var (
 	registryMu sync.Mutex
 	registry   []func() language.Language

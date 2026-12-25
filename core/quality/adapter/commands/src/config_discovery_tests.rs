@@ -260,7 +260,9 @@ fn table_last() -> Vec<(&'static str, How)> {
         ("zizmor", Staged),
         (
             "ruff",
-            Arg(|binary, file, config| ruff_check(binary, &[file], Some(config), None, "")),
+            Arg(|binary, file, config| {
+                ruff_check(binary, &[file], RuffConfig::File(config), None, "")
+            }),
         ),
     ]
 }

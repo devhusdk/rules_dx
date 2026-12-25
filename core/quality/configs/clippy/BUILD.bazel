@@ -46,7 +46,7 @@ echo ']'
 write_source_files(
     name = "update_flags",
     files = {"flags.bzl": ":flags_generated"},
-    visibility = ["//visibility:private"],
+    visibility = ["//core/modules:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

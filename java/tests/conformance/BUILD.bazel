@@ -1,7 +1,7 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//java:defs.bzl", "java_binary", "java_library", "java_test")
-load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
+load("//tools/testing/conformance:defs.bzl", "EMPTY_TEXT", "dx_conformance_fail_test", "dx_conformance_suite")
 
 # gazelle:exclude FormatDirty.java
 # gazelle:exclude LintDirty.java
@@ -60,6 +60,86 @@ java_test(
     ],
 )
 
+java_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["EmptyTest.java"],
+    tags = ["manual"],
+    test_class = "conformance.EmptyTest",
+    deps = [
+        "@maven//:junit_junit",
+    ],
+)
+
+java_test(
+    name = "empty_console_subject_test",
+    size = "small",
+    srcs = ["EmptyConsoleTest.java"],
+    main_class = "org.junit.platform.console.ConsoleLauncher",
+    tags = ["manual"],
+    use_testrunner = False,
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_console",
+        "@maven//:org_junit_platform_junit_platform_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+
+dx_conformance_fail_test(
+    name = "empty_console_test",
+    args = [
+        "execute",
+        "--select-class",
+        "conformance.EmptyConsoleTest",
+    ],
+    subject = ":empty_console_subject_test",
+    text = EMPTY_TEXT,
+)
+
+java_test(
+    name = "filtered_console_test",
+    size = "small",
+    srcs = ["DisabledConsoleTest.java"],
+    args = [
+        "execute",
+        "--select-class",
+        "conformance.DisabledConsoleTest",
+        "--include-tag",
+        "absent",
+    ],
+    main_class = "org.junit.platform.console.ConsoleLauncher",
+    use_testrunner = False,
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_console",
+        "@maven//:org_junit_platform_junit_platform_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+
+java_test(
+    name = "disabled_console_test",
+    size = "small",
+    srcs = ["DisabledConsoleTest.java"],
+    args = [
+        "execute",
+        "--select-class",
+        "conformance.DisabledConsoleTest",
+    ],
+    main_class = "org.junit.platform.console.ConsoleLauncher",
+    use_testrunner = False,
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_console",
+        "@maven//:org_junit_platform_junit_platform_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+
 java_binary(
     name = "runfiles_hello",
     srcs = ["RunfilesMain.java"],
@@ -87,10 +167,19 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "Greet.java",
     cross_runfile = "java",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "No runnable methods",
+    },
     expected = "hello world",
     failing_case = "failingCase",
     failing_pattern = "{case}(conformance.FailTest)",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["Javac"],
+        "given_toolchains": ["java"],
+        "targets": [":hello_deploy.jar"],
+    },
     lang = "java",
     lock = {
         "binary": ":lock_hello",

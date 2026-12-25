@@ -1012,10 +1012,8 @@ pub(crate) fn rebuilt_state(slot: &Path) -> PathBuf {
 }
 
 pub(crate) fn ignore_dx_local(fixture: &Fixture) {
-    dx_testing::write(
-        &fixture.main.join(".git/info/exclude"),
-        ".cache/dx/\n.dx/bazelrc\n",
-    );
+    let ignored = [&[".cache/dx/"], &state::RENDERED[..]].concat().join("\n");
+    dx_testing::write(&fixture.main.join(".git/info/exclude"), &ignored);
 }
 
 #[cfg(unix)]
@@ -1152,13 +1150,18 @@ pub(crate) fn cache_fixture(
     )
 }
 
-pub(crate) fn include_user_bazelrc(fixture: &Fixture) {
-    include_files(fixture, "user.bazelrc\n");
+pub(crate) fn ignore_user_bazelrc(fixture: &Fixture) {
+    push_file_names(fixture, &[".gitignore"], "user.bazelrc\n");
 }
 
 pub(crate) fn include_files(fixture: &Fixture, names: &str) {
-    fs::write(fixture.main.join(".gitignore"), names).expect("ignore");
-    fs::write(fixture.main.join(".worktreeinclude"), names).expect("include");
+    push_file_names(fixture, &[".gitignore", ".worktreeinclude"], names);
+}
+
+fn push_file_names(fixture: &Fixture, lists: &[&str], names: &str) {
+    for list in lists {
+        fs::write(fixture.main.join(list), names).expect("list");
+    }
     dx_test_git::commit_all(&fixture.main, &fixture.main, "include");
     drop(dx_test_git::git_ok(
         &fixture.main,
@@ -1561,11 +1564,19 @@ pub(crate) fn bazelisk_host(fixture: &Fixture, pin: &str) -> (FakeHost, PathBuf)
 
 pub(crate) fn bazel_binary(home: &Path, fork: &str, version: &str, hash: &str) -> PathBuf {
     let downloads = home.join("downloads");
-    let name = format!("metadata/{fork}/bazel-{version}-linux-x86_64");
-    dx_test_scratch::write(&downloads, &name, hash).unwrap();
+    let metadata = bazel_metadata(home, fork, version);
+    fs::create_dir_all(metadata.parent().expect("a parent")).expect("mkdir");
+    fs::write(&metadata, hash).expect("metadata");
     dx_test_scratch::write(&downloads, &format!("sha256/{hash}/bin/bazel"), "bin").unwrap();
-    set_time(&downloads.join(&name), STALE);
+    set_time(&metadata, STALE);
     downloads.join("sha256").join(hash)
+}
+
+pub(crate) fn bazel_metadata(home: &Path, fork: &str, version: &str) -> PathBuf {
+    home.join("downloads")
+        .join("metadata")
+        .join(fork)
+        .join(format!("bazel-{version}-linux-x86_64"))
 }
 
 pub(super) fn bazel_rows(plan: &ops::PrunePlan) -> Vec<PathBuf> {

@@ -1,0 +1,130 @@
+Upstream: held (hermeticbuild/rules_rust)
+Why: The new `rust_check_action` type-checks a crate with rustc from an aspect, as `cargo check` does, and `rust_clippy_action` returns the `DepInfo` it computed, so an aspect needs neither a copy of the action nor private functions (upstream: held, hermeticbuild/rules_rust; drop when a rules_rs release has it)
+diff --git a/rust/defs.bzl b/rust/defs.bzl
+--- a/rust/defs.bzl
++++ b/rust/defs.bzl
+@@ -69,6 +69,7 @@ load(
+     _clippy_flag = "clippy_flag",
+     _clippy_flags = "clippy_flags",
+     _get_clippy_ready_crate_info = "get_clippy_ready_crate_info",
++    _rust_check_action = "rust_check_action",
+     _rust_clippy_action = "rust_clippy_action",
+ )
+ load("//rust/private:common.bzl", _rust_common = "rust_common")
+@@ -213,6 +214,9 @@ rust_clippy_action = struct(
+ )
+ # See @rules_rust//rust/private:clippy.bzl for a complete description.
+ 
++rust_check_action = _rust_check_action
++# See @rules_rust//rust/private:clippy.bzl for a complete description.
++
+ rustc_output_diagnostics = _rustc_output_diagnostics
+ # See @rules_rust//rust/private:rustc.bzl for a complete description.
+ 
+diff --git a/rust/private/clippy.bzl b/rust/private/clippy.bzl
+--- a/rust/private/clippy.bzl
++++ b/rust/private/clippy.bzl
+@@ -33,6 +33,7 @@ load(
+     "LintsInfo",
+     "ProcMacroExecInfo",
+ )
++load("//rust/private:rust.bzl", "get_rust_test_flags")
+ load(
+     "//rust/private:rustc.bzl",
+     "collect_deps",
+@@ -157,7 +158,7 @@ def rust_clippy_action(
+         metadata_output (File, optional): File to write the crate's `.rmeta` to, so crates checked after this one can read it. If None, the metadata is discarded.
+ 
+     Returns:
+-        None
++        DepInfo: The dependencies the crate was checked against.
+     """
+     for name, value in (("crate_info", crate_info), ("config", config)):
+         if value == None:
+@@ -309,6 +310,86 @@ def rust_clippy_action(
+         toolchain = "@rules_rust//rust:toolchain_type",
+         execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
+     )
++    return dep_info
++
++def rust_check_action(ctx, crate_info, diagnostics, process_wrapper = None):
++    """Type-check a crate with rustc, as `cargo check` does, without its linker inputs.
++
++    Args:
++        ctx (ctx): The context object of an aspect with the toolchains and settings of `rust_clippy_aspect`.
++        crate_info (CrateInfo): The crate to check.
++        diagnostics (File): The output file for rustc's JSON diagnostics.
++        process_wrapper (File, optional): Overrides the `rust_toolchain`'s process wrapper, as in `rust_clippy_action`.
++    """
++    toolchain = find_toolchain(ctx)
++    cc_toolchain, feature_configuration = find_cc_toolchain(ctx)
++    fields = structs.to_dict(crate_info)
++    fields.update(output = diagnostics, rustc_output = diagnostics)
++    crate_info = rust_common.create_crate_info(**fields)
++    dep_info, build_info, _ = collect_deps(
++        deps = crate_info.deps.to_list(),
++        proc_macro_deps = crate_info.proc_macro_deps.to_list(),
++        aliases = crate_info.aliases,
++        extra_named_deps = crate_info.extra_named_deps,
++    )
++    rust_flags = get_rust_test_flags(ctx.rule.attr) if crate_info.is_test else []
++    lint_files = []
++    lint_config = getattr(ctx.rule.attr, "lint_config", None)
++    if lint_config:
++        rust_flags = rust_flags + lint_config[LintsInfo].rustc_lint_flags
++        lint_files = lint_config[LintsInfo].rustc_lint_files
++
++    inputs, out_dir, build_env_files, build_flags_files, linkstamp_outs, ambiguous_libs = collect_inputs(
++        ctx,
++        ctx.rule.file,
++        ctx.rule.files,
++        depset([]),
++        toolchain,
++        cc_toolchain,
++        feature_configuration,
++        crate_info,
++        dep_info,
++        build_info,
++        lint_files,
++        depend_on_metadata = True,
++        experimental_use_cc_common_link = True,
++        include_transitive_srcs = False,
++    )
++    args, env = construct_arguments(
++        ctx = ctx,
++        attr = ctx.rule.attr,
++        file = ctx.file,
++        toolchain = toolchain,
++        tool_file = toolchain.rustc,
++        cc_toolchain = cc_toolchain,
++        feature_configuration = feature_configuration,
++        crate_info = crate_info,
++        dep_info = dep_info,
++        linkstamp_outs = linkstamp_outs,
++        ambiguous_libs = ambiguous_libs,
++        output_hash = determine_output_hash(crate_info.root, ctx.label),
++        rust_flags = rust_flags,
++        out_dir = out_dir,
++        build_env_files = build_env_files,
++        build_flags_files = build_flags_files,
++        emit = ["dep-info", "metadata"],
++        depend_on_metadata = True,
++        skip_expanding_rustc_env = True,
++        use_json_output = True,
++        error_format = get_error_format(ctx.attr, "_error_format"),
++    )
++    ctx.actions.run(
++        executable = process_wrapper or toolchain.process_wrapper,
++        inputs = inputs,
++        outputs = [diagnostics],
++        env = env,
++        tools = [toolchain.rustc],
++        arguments = args.all,
++        mnemonic = "RustcCheck",
++        progress_message = "Checking Rust %{label}",
++        toolchain = "@rules_rust//rust:toolchain_type",
++        execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
++    )
+ 
+ def _clippy_aspect_impl(target, ctx):
+     # Exit early if a target already has a clippy output group. This

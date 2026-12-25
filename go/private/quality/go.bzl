@@ -1,11 +1,11 @@
 """Go real quality aspects."""
 
 load("@rules_go//go:def.bzl", "GoArchive")
-load("//core/quality:family_hooks.bzl", "without")
+load("//core/quality:family_hooks.bzl", "upstream_files", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//go/private:go_analysis.bzl", "GO_TOOLCHAIN_TYPE", "GoAnalysisInfo", "go_analysis_aspect", "go_lang_version")
 
-visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
+visibility(["//core/quality", "//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 
 TOOLS = {
     "errcheck": {
@@ -76,6 +76,13 @@ def _go_analysis_hook(tool):
 def _gofumpt_hook(_target, ctx, _resolved, _capability, what, _shared):
     return real_context(options = {"edition": _gofumpt_lang(ctx, what)})
 
+def _go_sources(target, ctx):
+    if GoArchive not in target:
+        return None
+    return upstream_files(getattr(ctx.rule.files, "srcs", None), "go")
+
+RECOGNIZER = _go_sources
+
 HOOK_ORDER = ["errcheck", "gotype", "govet", "staticcheck", "gofumpt"]
 
 HOOKS = {
@@ -88,6 +95,7 @@ _CFG = real_config(
     shard = "go",
     hook_order = HOOK_ORDER,
     context_hooks = HOOKS,
+    source_recognizers = [RECOGNIZER],
 )
 
 MEMBER = real_member(_CFG)

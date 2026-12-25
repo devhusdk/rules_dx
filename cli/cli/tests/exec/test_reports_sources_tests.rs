@@ -165,7 +165,7 @@ fn coverage_flags_owned_sources_the_report_misses_within_the_run_scope() {
     for case in cases {
         let harness = sources_harness(case.name, case.manifest, case.lcov);
         if case.minimum {
-            coverage_minimums(&harness, "min = 100");
+            coverage_minimums(&harness, "coverage_min = 100");
         }
         let run = coverage_run(&harness, case.scope);
         assert_eq!(
@@ -194,7 +194,7 @@ fn coverage_invalid_source_manifest_is_a_notice_and_fails_min_coverage() {
     ] {
         let harness = sources_harness(name, manifest, MINIMAL_LCOV);
         if minimum {
-            coverage_minimums(&harness, "min = 100");
+            coverage_minimums(&harness, "coverage_min = 100");
         }
         let run = coverage_run(&harness, &[]);
         assert_eq!(
@@ -247,7 +247,7 @@ fn script_checkout(harness: &Harness) {
 fn coverage_tracked_orphan_fails_min_coverage() {
     let harness = sources_harness("cov-orphan-min", ORPHAN_MANIFEST, MINIMAL_LCOV);
     script_checkout(&harness);
-    coverage_minimums(&harness, "min = 100");
+    coverage_minimums(&harness, "coverage_min = 100");
     let run = coverage_run(&harness, &[]);
     assert_eq!(
         (run.code, run.problems_coded(INCOMPLETE)),
@@ -282,7 +282,7 @@ fn coverage_tracked_orphan_is_a_notice_without_minimum() {
 fn coverage_tracked_check_skips_scoped_runs() {
     let harness = sources_harness("cov-orphan-scoped", ORPHAN_MANIFEST, MINIMAL_LCOV);
     script_checkout(&harness);
-    coverage_minimums(&harness, "min = 100");
+    coverage_minimums(&harness, "coverage_min = 100");
     let run = coverage_run(&harness, &["//src:lib"]);
     assert_eq!(
         (run.code, run.problems_coded(INCOMPLETE)),
@@ -297,7 +297,7 @@ fn coverage_tracked_check_skips_non_git_workspace() {
     let harness = sources_harness("cov-orphan-nogit", ORPHAN_MANIFEST, MINIMAL_LCOV);
     harness.query.script_checkout_git(128, "");
     harness.query.script_checkout_git(128, "");
-    coverage_minimums(&harness, "min = 100");
+    coverage_minimums(&harness, "coverage_min = 100");
     let run = coverage_run(&harness, &[]);
     assert_eq!(
         (run.code, run.problems_coded("coverage_sources")),
@@ -319,7 +319,7 @@ fn coverage_tracked_query_failure_fails_min_coverage() {
     script_checkout(&harness);
     harness.query.outputs.borrow_mut().clear();
     harness.query.script_failure(1, "ERROR: boom\n");
-    coverage_minimums(&harness, "min = 100");
+    coverage_minimums(&harness, "coverage_min = 100");
     let run = coverage_run(&harness, &[]);
     let kinds: Vec<&str> = run
         .problems_coded(INCOMPLETE)
@@ -352,7 +352,7 @@ fn coverage_event_carries_sha_dirty_and_collector() {
 #[test]
 fn coverage_zero_hit_line_fails_min_coverage() {
     let harness = sources_harness("cov-sources-zero-hit", PY_SOURCES, HALF_LCOV);
-    coverage_minimums(&harness, "min = 100");
+    coverage_minimums(&harness, "coverage_min = 100");
     let run = coverage_run(&harness, &[]);
     assert_eq!(
         (run.code, run.errors, run.verdicts),
@@ -369,7 +369,7 @@ fn coverage_zero_hit_line_fails_min_coverage() {
 #[test]
 fn coverage_report_without_manifests_fails_min_coverage() {
     let harness = Harness::coverage("cov-sources-none", MINIMAL_LCOV.as_bytes());
-    coverage_minimums(&harness, "min = 100");
+    coverage_minimums(&harness, "coverage_min = 100");
     let run = coverage_run(&harness, &[]);
     assert_eq!(
         (run.code, run.problems_coded(INCOMPLETE)),
@@ -396,7 +396,7 @@ fn coverage_report_without_manifests_fails_min_coverage() {
 #[test]
 fn coverage_event_reports_the_cell_account() {
     let harness = sources_harness("cov-sources-event", ABSENT_MANIFEST, MINIMAL_LCOV);
-    coverage_minimums(&harness, "min = 100");
+    coverage_minimums(&harness, "coverage_min = 100");
     let (code, out, _) = harness.run(&["coverage", "--output=json"]);
     assert_eq!(code, 1i32, "{out}");
     let events: Vec<serde_json::Value> = out
@@ -483,7 +483,7 @@ fn coverage_missing_source_manifest_blocks_min_coverage() {
         ]),
         ..harness
     };
-    coverage_minimums(&harness, "min = 100");
+    coverage_minimums(&harness, "coverage_min = 100");
     let run = coverage_run(&harness, &[]);
     assert_eq!(
         (run.code, run.problems_coded("incomplete_results")),

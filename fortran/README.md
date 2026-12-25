@@ -7,9 +7,9 @@ The [Fortran page](https://devhusdk.github.io/rules_dx/docs/languages/fortran.ht
 
 ### Modules
 
-A source can `use` modules from the targets in its `deps`. It cannot `use` a
-module from another source of the same target, so put each module that other
-code uses in its own `fortran_library`, and share it through `deps`:
+A source can `use` modules from the targets in its `deps` and from the other
+sources of its own target, in any order. Put a module that other targets use in
+its own `fortran_library`, and share it through `deps`:
 
 ```python
 load("@rules_dx//fortran:defs.bzl", "fortran_library")
@@ -76,7 +76,8 @@ usage warning Flang has. Flang names the warning in each message, and
 `copts = ["-Wno-<name>"]` turns that one off. Flang does not take gfortran's
 warning names, nor `-fcheck`, `-ffpe-trap`, `-finit-real` and `-fbacktrace`.
 Locked fpm packages build without these flags. Set `warnings_as_errors = False`
-on one target to drop them, or turn them off for the whole build in `.bazelrc`:
+on one target to drop only `-Werror`, or turn it off for the whole build in
+`.bazelrc`:
 
 ```text
 common --@rules_dx//config:warnings_as_errors=false

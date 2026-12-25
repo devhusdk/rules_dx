@@ -163,7 +163,7 @@ func existingDepth(file *rule.File, rel string) (int, bool) {
 		}
 		d := 0
 		if imports[0] != "." {
-			for _, part := range strings.Split(imports[0], "/") {
+			for part := range strings.SplitSeq(imports[0], "/") {
 				if part != ".." {
 					return 0, false
 				}
@@ -247,16 +247,9 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	sort.Strings(sources)
 	ruff := ruffAt(args.Config)
-	if ruff != nil && ruff.err != nil {
-		if len(sources) > 0 || common.ExistingRule(args.File, ruffKind, ruffName) != nil {
-			rep.Fail(common.InPackage(ruff.rel), "python: %v", ruff.err)
-			return language.GenerateResult{}
-		}
-		ruff = nil
-	}
 	var result language.GenerateResult
-	if ruff != nil && ruff.rel == args.Rel && !ruff.initOwned {
-		result.Gen = append(result.Gen, ruffRule(ruff, args.Rel))
+	if ruff.bindsIn(args.Rel) {
+		result.Gen = append(result.Gen, ruffRule(ruff))
 		result.Imports = append(result.Imports, common.WrapImportSet(nil))
 	}
 	if len(sources) == 0 {
@@ -425,7 +418,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 		if r.Kind() == ruffKind {
 			continue
 		}
-		if hints := withRuffHint(args.Config, common.ExistingRule(args.File, r.Kind(), r.Name()), ruff, args.Rel); len(hints) > 0 {
+		if hints := withRuffHint(common.ExistingRule(args.File, r.Kind(), r.Name()), ruff, args.Rel); len(hints) > 0 {
 			r.SetAttr("aspect_hints", hints)
 		}
 		if r.Kind() != testKind {
@@ -584,16 +577,21 @@ func ownerName(file *rule.File, kind, src string) string {
 }
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
+	lostOwnFile := common.LostRule(args, pythonKinds, func(file string) bool { return strings.HasSuffix(file, ".py") }, func(r *rule.Rule, files []string) bool {
+		module := strings.TrimSuffix(files[0], "i")
+		name, err := TargetName(module)
+		return err == nil && name == r.Name() && common.AllMatch(files, func(file string) bool { return file == module || file == module+"i" })
+	})
 	return common.MergeStaleOwned(args, result, pythonKinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case libraryKind:
-			return common.OwnsByName(args, "")(r)
+			return common.OwnsByName(args, "")(r) || lostOwnFile(r)
 		case testKind:
-			return r.AttrString("runner") == ""
+			return r.AttrString("runner") == "" || r.AttrString("runner") == "plain" && lostOwnFile(r)
 		case binaryKind:
 			return common.GeneratedBinary(r, "deps") && !common.HasOwnMain(args, pythonKinds, r, IsEntryFile)
 		case ruffKind:
-			return r.AttrString("tool") == ruffTool
+			return generatedRuffRule(r)
 		}
 		return true
 	})

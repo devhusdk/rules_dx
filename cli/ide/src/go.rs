@@ -1,4 +1,4 @@
-use crate::{Ctx, Plugin};
+use crate::{Ctx, Needs, Plugin};
 use dx_error::DxError;
 use dx_os_sys::fs::set_executable;
 use dx_path::host::Os;
@@ -17,7 +17,7 @@ const WRAPPER: &str = wrapper_name(Os::host());
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "go",
-    extensions: &["go"],
+    needs: Needs::Files(&["go"]),
     commands: &[("go", "gopackagesdriver")],
     outputs: &[WRAPPER],
     write,

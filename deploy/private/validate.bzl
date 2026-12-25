@@ -1,7 +1,7 @@
 """Shared charset validators for dx deploy providers."""
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load("//core:packaging.bzl", _only_chars = "only_chars")
+load("//core:packaging.bzl", "only_chars")
 
 visibility(["//deploy/private/release"])
 
@@ -18,8 +18,6 @@ DIGITS = "0123456789"
 URL_CHARS = ALNUM + "-._~:/?#[]@!$&()*+,;=%"
 
 SIZE_UNITS = [("GB", 1000 * 1000 * 1000), ("MB", 1000 * 1000), ("KB", 1000), ("B", 1)]
-
-only_chars = _only_chars
 
 def genrule_arg(value):
     """Shell-quotes a string for a native.genrule cmd."""
@@ -55,6 +53,18 @@ def suffix_error(rule, what, value, suffix, want_empty, want_suffix):
     if not value.endswith(suffix):
         return rule + ": invalid " + what + " '" + value + "': want " + want_suffix
     return ""
+
+def charset_check(rule, what, chars, want_empty, want_chars):
+    """Returns the one-argument validator that calls charset_error with these texts."""
+    return lambda value: charset_error(rule, what, value, chars, want_empty, want_chars)
+
+def https_url_check(rule, what, want_empty, want_scheme):
+    """Returns the one-argument validator that calls https_url_error with these texts."""
+    return lambda value: https_url_error(rule, what, value, want_empty, want_scheme)
+
+def suffix_check(rule, what, suffix, want_empty, want_suffix):
+    """Returns the one-argument validator that calls suffix_error with these texts."""
+    return lambda value: suffix_error(rule, what, value, suffix, want_empty, want_suffix)
 
 def size_budget_error(value):
     """Validates one size_budget such as '25MB'; '' means no budget."""

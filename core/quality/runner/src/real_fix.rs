@@ -2,12 +2,13 @@ use std::ffi::OsStr;
 
 use quality_commands::commands;
 
-use quality_commands::launch::ResolvedTool;
+use quality_commands::launch::{LaunchError, ResolvedTool};
 use quality_exec_schema::schema::{CleanReport, FILES};
 
+use super::split::CheckInput;
+use super::web::eslint_config;
 use super::{
-    BTreeMap, BTreeSet, Invocation, Path, PathBuf, RealBackend, RealTool, RunnerError, Scratch,
-    execution, missing_base,
+    BTreeSet, Invocation, Path, PathBuf, RealBackend, RunnerError, execution, missing_base,
 };
 
 const RUBOCOP_CRASH: &[&str] = &[
@@ -16,333 +17,288 @@ const RUBOCOP_CRASH: &[&str] = &[
     "# errors occurred:",
 ];
 
-const RUFF_LINT_SPEC: FixSpec = FixSpec {
-    config: FixConfig::Optional,
-    crash: &[],
-    keep_exit_one: true,
-    tool: "ruff",
-};
+const RUFF_FORMAT: FixSpec = FixSpec::custom("ruff", ruff).placeholders(&["py", "pyi"]);
 
-const RUFF_FORMAT_SPEC: FixSpec = FixSpec {
-    config: FixConfig::Optional,
-    crash: &[],
-    keep_exit_one: false,
-    tool: "ruff",
-};
+const RUFF_LINT: FixSpec = RUFF_FORMAT.accept(&[0i32, 1i32]);
 
 const FIX_SPECS: &[FixSpec] = &[
-    FixSpec {
-        config: FixConfig::Buildifier,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "buildifier",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "taplo",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "tombi",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "google_java_format",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "ktfmt",
-    },
-    FixSpec {
-        config: FixConfig::BiomeDir,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "biome",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "prettier",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "remark",
-    },
-    FixSpec {
-        config: FixConfig::Required,
-        crash: &[],
-        keep_exit_one: true,
-        tool: "eslint",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "scalafmt",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "csharpier",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "fantomas",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "buf",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "clang_format",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "gofumpt",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "qmlformat",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "cue",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "jsonnetfmt",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "latexindent",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "topiary",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "typstyle",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "dart",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "julia_format",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "zig_fmt",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "nixfmt",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "ormolu",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "bicep",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "opa",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "pkl",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "modfmt",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "terraform",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "gersemi",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "docstrfmt",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "mbake",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "stylua",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "yamlfmt",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "shfmt",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: RUBOCOP_CRASH,
-        keep_exit_one: true,
-        tool: "rubocop",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: true,
-        tool: "djlint",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "psscriptanalyzer",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "deadnix",
-    },
-    FixSpec {
-        config: FixConfig::None,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "keep_sorted",
-    },
-    FixSpec {
-        config: FixConfig::Optional,
-        crash: &[],
-        keep_exit_one: false,
-        tool: "typos",
-    },
+    FixSpec::custom("ansible_lint", ansible_lint).accept(&[0i32, 2i32, 8i32]),
+    FixSpec::custom("bicep", |fix| {
+        Ok(commands::bicep_format_fix(
+            &fix.check.tool.binary,
+            Path::new(FILES),
+        ))
+    })
+    .format_only()
+    .single_file(),
+    FixSpec::custom("biome", biome),
+    FixSpec::custom("buf", |fix| {
+        let check = fix.check;
+        Ok(commands::buf_format_fix(
+            &check.tool.binary,
+            check.refs,
+            check.scratch_root,
+        ))
+    })
+    .format_only()
+    .single_file(),
+    FixSpec::custom("buildifier", |fix| {
+        let CheckInput { refs, tool, .. } = *fix.check;
+        let config_dir = tool
+            .config_rel
+            .as_deref()
+            .map(|rel| RealBackend::cwd_rel("buildifier", Some(rel)));
+        Ok(commands::buildifier_fix(
+            &tool.binary,
+            refs,
+            config_dir.as_deref(),
+        ))
+    }),
+    FixSpec::optional("clang_format", commands::clang_format_fix),
+    FixSpec::optional("csharpier", commands::csharpier_fix),
+    FixSpec::plain("cue", commands::cue_fix),
+    FixSpec::plain("dart", commands::dart_format_fix).format_only(),
+    FixSpec::plain("deadnix", commands::deadnix_fix),
+    FixSpec::optional("djlint", commands::djlint_format_fix)
+        .accept(&[0i32, 1i32])
+        .format_only(),
+    FixSpec::required("docstrfmt", commands::docstrfmt_fix),
+    FixSpec::plain("erlfmt", commands::erlfmt_fix).quiet_stderr(),
+    FixSpec::custom("eslint", |fix| {
+        let CheckInput {
+            config, refs, tool, ..
+        } = *fix.check;
+        let config = eslint_config(tool, config)?;
+        launched("eslint", &tool.binary, |launch| {
+            commands::eslint_fix(launch, refs, config)
+        })
+    })
+    .accept(&[0i32, 1i32]),
+    FixSpec::plain("fantomas", commands::fantomas_fix),
+    FixSpec::required("gersemi", commands::gersemi_fix),
+    FixSpec::custom("gofumpt", |fix| {
+        let CheckInput { refs, tool, .. } = *fix.check;
+        Ok(commands::gofumpt_fix(
+            &tool.binary,
+            refs,
+            RealBackend::gofumpt_lang(tool)?,
+        ))
+    }),
+    FixSpec::plain("google_java_format", commands::google_java_format_fix),
+    FixSpec::plain("jsonnetfmt", commands::jsonnetfmt_fix),
+    FixSpec::plain("julia_format", commands::julia_format_fix),
+    FixSpec::plain("keep_sorted", commands::keep_sorted_fix),
+    FixSpec::plain("ktfmt", commands::ktfmt_fix),
+    FixSpec::custom("latexindent", |fix| {
+        let check = fix.check;
+        Ok(commands::latexindent_fix(
+            &check.tool.binary,
+            Path::new(FILES),
+            &RealBackend::latexindent_cruft(check.scratch_root),
+            check.config,
+        ))
+    })
+    .single_file(),
+    FixSpec::required("mbake", commands::mbake_fix),
+    FixSpec::optional("mix_format", commands::mix_format_fix).quiet_stderr(),
+    FixSpec::plain("modfmt", commands::modfmt_fix),
+    FixSpec::plain("nixfmt", commands::nixfmt_fix),
+    FixSpec::plain("notebook_outputs", commands::notebook_outputs_fix),
+    FixSpec::custom("opa", |fix| {
+        Ok(commands::opa_fmt_fix(
+            &fix.check.tool.binary,
+            Path::new(FILES),
+        ))
+    })
+    .format_only()
+    .single_file(),
+    FixSpec::plain("ormolu", commands::ormolu_fix),
+    FixSpec::optional("perltidy", commands::perltidy_fix),
+    FixSpec::plain("pkl", commands::pkl_fix),
+    FixSpec::custom("prettier", |fix| {
+        let CheckInput {
+            config, refs, tool, ..
+        } = *fix.check;
+        launched("prettier", &tool.binary, |launch| {
+            commands::prettier_fix(launch, refs, config)
+        })
+    })
+    .format_only(),
+    FixSpec::optional("psscriptanalyzer", commands::psscriptanalyzer_format_fix).format_only(),
+    FixSpec::optional("qmlformat", commands::qmlformat_fix),
+    FixSpec::custom("remark", |fix| {
+        let CheckInput {
+            config, refs, tool, ..
+        } = *fix.check;
+        launched("remark", &tool.binary, |launch| {
+            commands::remark_fix(launch, refs, config)
+        })
+    })
+    .format_only(),
+    FixSpec::custom("rubocop", rubocop)
+        .accept(&[0i32, 1i32])
+        .crash(RUBOCOP_CRASH),
+    FixSpec::custom("rustfmt", |fix| {
+        let CheckInput {
+            config, refs, tool, ..
+        } = *fix.check;
+        RealBackend::rustfmt_invocation(tool, refs, config, false)
+    })
+    .placeholders(&["rs"]),
+    FixSpec::custom("scalafix", scalafix).accept(&[0i32, 64i32]),
+    FixSpec::optional("scalafmt", commands::scalafmt_fix),
+    FixSpec::plain("shfmt", commands::shfmt_fix),
+    FixSpec::optional("stylua", commands::stylua_fix),
+    FixSpec::optional("swift_format", commands::swift_format_fix),
+    FixSpec::custom("taplo", |fix| {
+        let CheckInput {
+            config, refs, tool, ..
+        } = *fix.check;
+        Ok(commands::taplo_format(&tool.binary, refs, config, false))
+    }),
+    FixSpec::plain("terraform", commands::terraform_fix),
+    FixSpec::custom("tombi", |fix| {
+        let CheckInput { refs, tool, .. } = *fix.check;
+        Ok(commands::tombi_fix(
+            &tool.binary,
+            refs,
+            &RealBackend::cwd_rel("tombi", tool.config_rel.as_deref()),
+        ))
+    }),
+    FixSpec::plain("topiary", commands::topiary_fix),
+    FixSpec::optional("typos", commands::typos_fix),
+    FixSpec::plain("typstyle", commands::typstyle_fix),
+    FixSpec::custom("yamlfmt", |fix| {
+        let CheckInput {
+            config, refs, tool, ..
+        } = *fix.check;
+        Ok(commands::yamlfmt_fix(
+            &tool.binary,
+            refs,
+            config,
+            super::yamlfmt_document_start(tool),
+        ))
+    }),
+    FixSpec::plain("zig_fmt", commands::zig_fmt_fix),
 ];
 
-const SINGLE_FILE_FIXERS: &[&str] = &["opa", "latexindent", "bicep", "buf"];
-
-enum FixConfig {
-    BiomeDir,
-    Buildifier,
-    None,
-    Optional,
-    Required,
+#[derive(Clone, Copy)]
+pub(super) struct FixInput<'input> {
+    pub check: &'input CheckInput<'input>,
+    pub unsafe_fixes: bool,
 }
 
-struct FixSpec {
-    config: FixConfig,
-    crash: &'static [&'static str],
-    keep_exit_one: bool,
-    tool: &'static str,
+impl FixInput<'_> {
+    fn formats(&self) -> bool {
+        self.check.capability == "format"
+    }
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum Route {
-    AnsibleLint,
-    Keep,
-    MixFormat,
-    Perltidy,
-    Rewrite(fn(&Path, &[&Path]) -> Invocation),
-    Rustfmt,
-    Scalafix,
-    Spec {
-        format: bool,
-        placeholders: &'static [&'static str],
-    },
-    Sqlfluff,
-    SwiftFormat,
+enum FixRun {
+    Custom(fn(&FixInput<'_>) -> Result<Invocation, RunnerError>),
+    Optional(fn(&Path, &[&Path], Option<&Path>) -> Invocation),
+    Plain(fn(&Path, &[&Path]) -> Invocation),
+    Required(fn(&Path, &[&Path], &Path) -> Invocation),
 }
 
-impl Route {
-    const fn placeholder_extensions(self) -> &'static [&'static str] {
-        match self {
-            Self::Spec {
-                placeholders,
-                format: _format,
-            } => placeholders,
-            Self::Rustfmt => &["rs"],
-            Self::Keep
-            | Self::Scalafix
-            | Self::AnsibleLint
-            | Self::Sqlfluff
-            | Self::SwiftFormat
-            | Self::Perltidy
-            | Self::MixFormat
-            | Self::Rewrite(_) => &[],
+struct FixSpec {
+    accept: &'static [i32],
+    crash: &'static [&'static str],
+    format_only: bool,
+    placeholders: &'static [&'static str],
+    quiet_stderr: bool,
+    run: FixRun,
+    single_file: bool,
+    tool: &'static str,
+}
+
+impl FixSpec {
+    const fn accept(mut self, accept: &'static [i32]) -> Self {
+        self.accept = accept;
+        self
+    }
+
+    const fn crash(mut self, crash: &'static [&'static str]) -> Self {
+        self.crash = crash;
+        self
+    }
+
+    const fn custom(
+        tool: &'static str,
+        run: fn(&FixInput<'_>) -> Result<Invocation, RunnerError>,
+    ) -> Self {
+        Self::new(tool, FixRun::Custom(run))
+    }
+
+    const fn format_only(mut self) -> Self {
+        self.format_only = true;
+        self
+    }
+
+    fn invocation(&self, fix: &FixInput<'_>) -> Result<Invocation, RunnerError> {
+        let CheckInput {
+            config, refs, tool, ..
+        } = *fix.check;
+        match self.run {
+            FixRun::Custom(run) => run(fix),
+            FixRun::Optional(run) => Ok(run(&tool.binary, refs, config)),
+            FixRun::Plain(run) => Ok(run(&tool.binary, refs)),
+            FixRun::Required(run) => {
+                let config = config.ok_or_else(|| missing_base(self.tool))?;
+                Ok(run(&tool.binary, refs, config))
+            }
         }
     }
+
+    const fn new(tool: &'static str, run: FixRun) -> Self {
+        Self {
+            accept: &[0i32],
+            crash: &[],
+            format_only: false,
+            placeholders: &[],
+            quiet_stderr: false,
+            run,
+            single_file: false,
+            tool,
+        }
+    }
+
+    const fn optional(
+        tool: &'static str,
+        run: fn(&Path, &[&Path], Option<&Path>) -> Invocation,
+    ) -> Self {
+        Self::new(tool, FixRun::Optional(run))
+    }
+
+    const fn placeholders(mut self, placeholders: &'static [&'static str]) -> Self {
+        self.placeholders = placeholders;
+        self
+    }
+
+    const fn plain(tool: &'static str, run: fn(&Path, &[&Path]) -> Invocation) -> Self {
+        Self::new(tool, FixRun::Plain(run))
+    }
+
+    const fn quiet_stderr(mut self) -> Self {
+        self.quiet_stderr = true;
+        self
+    }
+
+    const fn required(tool: &'static str, run: fn(&Path, &[&Path], &Path) -> Invocation) -> Self {
+        Self::new(tool, FixRun::Required(run))
+    }
+
+    const fn single_file(mut self) -> Self {
+        self.single_file = true;
+        self
+    }
+}
+
+enum Route {
+    Keep,
+    Spec(&'static FixSpec),
+    Sqlfluff,
 }
 
 pub(super) struct SplitGroup {
@@ -365,376 +321,117 @@ pub(super) struct SplitFix {
     pub quiet_stderr: bool,
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct FixFiles<'fix> {
-    pub batch: &'fix [&'fix Path],
-    pub dirs: Option<&'fix str>,
-    pub names: &'fix [String],
-    pub staged: Option<&'fix [&'fix str]>,
+fn launched(
+    tool_id: &str,
+    binary: &Path,
+    build: impl FnOnce(&ResolvedTool) -> Result<Invocation, LaunchError>,
+) -> Result<Invocation, RunnerError> {
+    build(&ResolvedTool::direct(tool_id, binary)).map_err(|err| execution(tool_id, err.to_string()))
 }
 
-impl<'fix> FixFiles<'fix> {
-    fn staged_names(self, tool: &'fix RealTool) -> Vec<&'fix str> {
-        self.staged
-            .map_or_else(|| super::staging::staged_names(tool), <[&str]>::to_vec)
-    }
+fn ansible_lint(fix: &FixInput<'_>) -> Result<Invocation, RunnerError> {
+    let check = fix.check;
+    let collections =
+        RealBackend::ansible_collection_dirs("ansible_lint", check.staged, check.scratch)?;
+    let collection_refs: Vec<&Path> = collections.iter().map(PathBuf::as_path).collect();
+    let context = commands::AnsibleLintContext {
+        config: check.config,
+        collections: &collection_refs,
+        project_dir: check.scratch_root,
+    };
+    Ok(commands::ansible_lint_fix(
+        &check.tool.binary,
+        check.refs,
+        &context,
+        fix.unsafe_fixes,
+    ))
 }
 
-impl RealBackend {
-    fn ansible_fix_invocation(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        files: FixFiles<'_>,
-        scratch: &Scratch,
-    ) -> Result<Invocation, RunnerError> {
-        let config = Self::config_abs(tool_id, tool, scratch)?;
-        let collections =
-            Self::ansible_collection_dirs(tool_id, &files.staged_names(tool), scratch)?;
-        let collection_refs: Vec<&Path> = collections.iter().map(PathBuf::as_path).collect();
-        let context = commands::AnsibleLintContext {
-            config: config.as_deref(),
-            collections: &collection_refs,
-            project_dir: scratch.root(),
-        };
-        Ok(commands::ansible_lint_fix(
+fn biome(fix: &FixInput<'_>) -> Result<Invocation, RunnerError> {
+    let CheckInput {
+        refs,
+        scratch,
+        tool,
+        ..
+    } = *fix.check;
+    let config_dir = RealBackend::biome_config_dir(tool, scratch)?;
+    let mut invocation = if fix.formats() {
+        commands::biome_format_fix(&tool.binary, refs, &config_dir)
+    } else {
+        commands::biome_lint_fix(&tool.binary, refs, &config_dir, fix.unsafe_fixes)
+    };
+    invocation.cwd_rel = RealBackend::cwd_rel("biome", tool.config_rel.as_deref());
+    Ok(invocation)
+}
+
+fn rubocop(fix: &FixInput<'_>) -> Result<Invocation, RunnerError> {
+    let CheckInput {
+        config, refs, tool, ..
+    } = *fix.check;
+    Ok(if fix.formats() {
+        commands::rubocop_format_fix(&tool.binary, refs, config)
+    } else {
+        commands::rubocop_lint_fix(&tool.binary, refs, config, fix.unsafe_fixes)
+    })
+}
+
+fn ruff(fix: &FixInput<'_>) -> Result<Invocation, RunnerError> {
+    let CheckInput {
+        config,
+        dirs,
+        refs,
+        tool,
+        ..
+    } = *fix.check;
+    let cwd_rel = RealBackend::cwd_rel("ruff", tool.config_rel.as_deref());
+    let ruff_config = super::python::ruff_config(tool, config);
+    Ok(if fix.formats() {
+        commands::ruff_format_fix(&tool.binary, refs, ruff_config, Some(dirs), &cwd_rel)
+    } else {
+        commands::ruff_fix(
             &tool.binary,
-            files.batch,
-            &context,
-            self.unsafe_fixes,
-        ))
-    }
-
-    fn build_fix_invocation(
-        &self,
-        spec: &FixSpec,
-        tool_id: &str,
-        tool: &RealTool,
-        files: FixFiles<'_>,
-        scratch: &Scratch,
-        format: bool,
-    ) -> Result<Invocation, RunnerError> {
-        let refs = files.batch;
-        match spec.config {
-            FixConfig::Buildifier => {
-                let cwd_rel = Self::cwd_rel(tool_id, tool.config_rel.as_deref());
-                Ok(commands::buildifier_fix(
-                    &tool.binary,
-                    refs,
-                    tool.config_rel.as_ref().map(|_| cwd_rel.as_str()),
-                ))
-            }
-            FixConfig::BiomeDir => {
-                let config_dir = Self::biome_config_dir(tool, scratch)?;
-                let mut invocation = if format {
-                    commands::biome_format_fix(&tool.binary, refs, &config_dir)
-                } else {
-                    commands::biome_lint_fix(&tool.binary, refs, &config_dir, self.unsafe_fixes)
-                };
-                invocation.cwd_rel = Self::cwd_rel(tool_id, tool.config_rel.as_deref());
-                Ok(invocation)
-            }
-            FixConfig::Required => {
-                let config = Self::config_abs(tool_id, tool, scratch)?;
-                let Some(cfg) = config.as_deref() else {
-                    return Err(missing_base(tool_id));
-                };
-                match tool_id {
-                    "eslint" => {
-                        let launch = ResolvedTool::direct(tool_id, &tool.binary);
-                        commands::eslint_fix(&launch, refs, cfg)
-                            .map_err(|err| execution(tool_id, err.to_string()))
-                    }
-                    _ => Err(execution(
-                        tool_id,
-                        format!("unsupported real tool: {tool_id}"),
-                    )),
-                }
-            }
-            FixConfig::Optional => {
-                let config = Self::config_abs(tool_id, tool, scratch)?;
-                self.optional_fix_invocation(
-                    tool_id,
-                    tool,
-                    files,
-                    scratch,
-                    config.as_deref(),
-                    format,
-                )
-            }
-            FixConfig::None => Self::plain_fix_invocation(tool_id, tool, refs, scratch),
-        }
-    }
-
-    fn fix_invocation(
-        &self,
-        route: Route,
-        tool_id: &str,
-        tool: &RealTool,
-        files: FixFiles<'_>,
-        scratch: &Scratch,
-    ) -> Result<Invocation, RunnerError> {
-        let refs = files.batch;
-        match route {
-            Route::Keep => Err(execution(tool_id, format!("{tool_id} has no fixer"))),
-            Route::Spec { format, .. } => {
-                let Some(spec) = fix_spec(tool_id, format) else {
-                    return Err(execution(
-                        tool_id,
-                        format!("unsupported real tool: {tool_id}"),
-                    ));
-                };
-                self.build_fix_invocation(spec, tool_id, tool, files, scratch, format)
-            }
-            Route::Rustfmt => Self::rustfmt_fix_invocation(tool, refs, scratch),
-            Route::Scalafix => {
-                let Some(config) = Self::config_abs(tool_id, tool, scratch)? else {
-                    return Err(missing_base(tool_id));
-                };
-                let staged = files.staged_names(tool);
-                let classpath =
-                    super::staging::scalafix_classpath(&staged, scratch.root()).classpath;
-                let jars: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();
-                let context = commands::ScalafixContext {
-                    config: &config,
-                    sourceroot: scratch.root(),
-                    classpath: &jars,
-                };
-                commands::scalafix_fix(&tool.binary, refs, &context)
-                    .map_err(|err| execution(tool_id, err.to_string()))
-            }
-            Route::AnsibleLint => self.ansible_fix_invocation(tool_id, tool, files, scratch),
-            Route::Sqlfluff => {
-                let Some(config) = Self::config_abs(tool_id, tool, scratch)? else {
-                    return Err(missing_base(tool_id));
-                };
-                Ok(commands::sqlfluff_format_fix(
-                    &tool.binary,
-                    refs,
-                    &config,
-                    "ansi",
-                ))
-            }
-            Route::SwiftFormat => {
-                let config = Self::config_abs(tool_id, tool, scratch)?;
-                Ok(commands::swift_format_fix(
-                    &tool.binary,
-                    refs,
-                    config.as_deref(),
-                ))
-            }
-            Route::MixFormat => {
-                let config = Self::config_abs(tool_id, tool, scratch)?;
-                Ok(commands::mix_format_fix(
-                    &tool.binary,
-                    refs,
-                    config.as_deref(),
-                ))
-            }
-            Route::Perltidy => {
-                let config = Self::config_abs(tool_id, tool, scratch)?;
-                Ok(commands::perltidy_fix(
-                    &tool.binary,
-                    refs,
-                    config.as_deref(),
-                ))
-            }
-            Route::Rewrite(fix) => Ok(fix(&tool.binary, refs)),
-        }
-    }
-
-    fn optional_fix_invocation(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        files: FixFiles<'_>,
-        scratch: &Scratch,
-        config: Option<&Path>,
-        format: bool,
-    ) -> Result<Invocation, RunnerError> {
-        let refs = files.batch;
-        match tool_id {
-            "taplo" => Ok(commands::taplo_format(&tool.binary, refs, config, false)),
-            "tombi" => Ok(commands::tombi_fix(
-                &tool.binary,
-                refs,
-                &Self::cwd_rel(tool_id, tool.config_rel.as_deref()),
-            )),
-            "ruff" => {
-                let cwd_rel = Self::cwd_rel(tool_id, tool.config_rel.as_deref());
-                Ok(if format {
-                    commands::ruff_format_fix(&tool.binary, refs, config, files.dirs, &cwd_rel)
-                } else {
-                    commands::ruff_fix(
-                        &tool.binary,
-                        refs,
-                        config,
-                        files.dirs,
-                        &cwd_rel,
-                        self.unsafe_fixes,
-                    )
-                })
-            }
-            "typos" => Ok(commands::typos_fix(&tool.binary, refs, config)),
-            "scalafmt" => Ok(commands::scalafmt_fix(&tool.binary, refs, config)),
-            "latexindent" => match refs {
-                &[file] => Ok(commands::latexindent_fix(
-                    &tool.binary,
-                    file,
-                    &Self::latexindent_cruft(scratch.root()),
-                    config,
-                )),
-                _ => Err(execution(
-                    tool_id,
-                    "latexindent fixes one file at a time".to_owned(),
-                )),
-            },
-            "gersemi" => match config {
-                Some(config) => Ok(commands::gersemi_fix(&tool.binary, refs, config)),
-                None => Err(execution(tool_id, "gersemi needs a config path".to_owned())),
-            },
-            _ => self.optional_fix_more(tool_id, tool, refs, config, format),
-        }
-    }
-
-    fn optional_fix_more(
-        &self,
-        tool_id: &str,
-        tool: &RealTool,
-        refs: &[&Path],
-        config: Option<&Path>,
-        format: bool,
-    ) -> Result<Invocation, RunnerError> {
-        match tool_id {
-            "docstrfmt" => match config {
-                Some(config) => Ok(commands::docstrfmt_fix(&tool.binary, refs, config)),
-                None => Err(execution(
-                    tool_id,
-                    "docstrfmt needs a config path".to_owned(),
-                )),
-            },
-            "mbake" => match config {
-                Some(config) => Ok(commands::mbake_fix(&tool.binary, refs, config)),
-                None => Err(execution(tool_id, "mbake needs a config path".to_owned())),
-            },
-            "stylua" => Ok(commands::stylua_fix(&tool.binary, refs, config)),
-            "yamlfmt" => Ok(commands::yamlfmt_fix(
-                &tool.binary,
-                refs,
-                config,
-                super::yamlfmt_document_start(tool),
-            )),
-            "djlint" => Ok(commands::djlint_format_fix(&tool.binary, refs, config)),
-            "psscriptanalyzer" => Ok(commands::psscriptanalyzer_format_fix(
-                &tool.binary,
-                refs,
-                config,
-            )),
-            "rubocop" => Ok(if format {
-                commands::rubocop_format_fix(&tool.binary, refs, config)
-            } else {
-                commands::rubocop_lint_fix(&tool.binary, refs, config, self.unsafe_fixes)
-            }),
-            "csharpier" => Ok(commands::csharpier_fix(&tool.binary, refs, config)),
-            "qmlformat" => Ok(commands::qmlformat_fix(&tool.binary, refs, config)),
-            "prettier" => {
-                let launch = ResolvedTool::direct(tool_id, &tool.binary);
-                commands::prettier_fix(&launch, refs, config)
-                    .map_err(|err| execution(tool_id, err.to_string()))
-            }
-            "remark" => {
-                let launch = ResolvedTool::direct(tool_id, &tool.binary);
-                commands::remark_fix(&launch, refs, config)
-                    .map_err(|err| execution(tool_id, err.to_string()))
-            }
-            "clang_format" => Ok(commands::clang_format_fix(&tool.binary, refs, config)),
-            _ => Err(execution(
-                tool_id,
-                format!("unsupported real tool: {tool_id}"),
-            )),
-        }
-    }
-
-    fn plain_fix_invocation(
-        tool_id: &str,
-        tool: &RealTool,
-        refs: &[&Path],
-        scratch: &Scratch,
-    ) -> Result<Invocation, RunnerError> {
-        match tool_id {
-            "google_java_format" => Ok(commands::google_java_format_fix(&tool.binary, refs)),
-            "ktfmt" => Ok(commands::ktfmt_fix(&tool.binary, refs)),
-            "fantomas" => Ok(commands::fantomas_fix(&tool.binary, refs)),
-            "bicep" => match refs {
-                &[file] => Ok(commands::bicep_format_fix(&tool.binary, file)),
-                _ => Err(execution(
-                    tool_id,
-                    "bicep fixes one file at a time".to_owned(),
-                )),
-            },
-            "buf" => Ok(commands::buf_format_fix(&tool.binary, refs, scratch.root())),
-            "gofumpt" => Ok(commands::gofumpt_fix(
-                &tool.binary,
-                refs,
-                Self::gofumpt_lang(tool)?,
-            )),
-            "cue" => Ok(commands::cue_fix(&tool.binary, refs)),
-            "jsonnetfmt" => Ok(commands::jsonnetfmt_fix(&tool.binary, refs)),
-            "nixfmt" => Ok(commands::nixfmt_fix(&tool.binary, refs)),
-            "ormolu" => Ok(commands::ormolu_fix(&tool.binary, refs)),
-            "topiary" => Ok(commands::topiary_fix(&tool.binary, refs)),
-            "typstyle" => Ok(commands::typstyle_fix(&tool.binary, refs)),
-            "opa" => match refs {
-                &[file] => Ok(commands::opa_fmt_fix(&tool.binary, file)),
-                _ => Err(execution(
-                    tool_id,
-                    "opa fixes one file at a time".to_owned(),
-                )),
-            },
-            "pkl" => Ok(commands::pkl_fix(&tool.binary, refs)),
-            "dart" => Ok(commands::dart_format_fix(&tool.binary, refs)),
-            "julia_format" => Ok(commands::julia_format_fix(&tool.binary, refs)),
-            "zig_fmt" => Ok(commands::zig_fmt_fix(&tool.binary, refs)),
-            "modfmt" => Ok(commands::modfmt_fix(&tool.binary, refs)),
-            "terraform" => Ok(commands::terraform_fix(&tool.binary, refs)),
-            "shfmt" => Ok(commands::shfmt_fix(&tool.binary, refs)),
-            "keep_sorted" => Ok(commands::keep_sorted_fix(&tool.binary, refs)),
-            "deadnix" => Ok(commands::deadnix_fix(&tool.binary, refs)),
-            _ => Err(execution(
-                tool_id,
-                format!("unsupported real tool: {tool_id}"),
-            )),
-        }
-    }
+            refs,
+            ruff_config,
+            Some(dirs),
+            &cwd_rel,
+            fix.unsafe_fixes,
+        )
+    })
 }
 
-fn placeholders_except(
-    staged: &[String],
-    known: &BTreeSet<String>,
-    extensions: &[&str],
-) -> BTreeMap<String, String> {
+fn scalafix(fix: &FixInput<'_>) -> Result<Invocation, RunnerError> {
+    let check = fix.check;
+    let config = check.config.ok_or_else(|| missing_base("scalafix"))?;
+    let classpath = super::staging::scalafix_classpath(check.staged, check.scratch_root).classpath;
+    let jars: Vec<&Path> = classpath.iter().map(PathBuf::as_path).collect();
+    let context = commands::ScalafixContext {
+        config,
+        sourceroot: check.scratch_root,
+        classpath: &jars,
+    };
+    commands::scalafix_fix(&check.tool.binary, check.refs, &context)
+        .map_err(|err| execution("scalafix", err.to_string()))
+}
+
+fn placeholders(known: &BTreeSet<String>, extensions: &[&str]) -> Vec<String> {
     known
         .iter()
-        .filter(|candidate| !staged.contains(candidate))
         .filter(|candidate| {
             Path::new(candidate.as_str())
                 .extension()
                 .and_then(OsStr::to_str)
                 .is_some_and(|ext| extensions.contains(&ext))
         })
-        .map(|candidate| (candidate.clone(), String::new()))
+        .cloned()
         .collect()
 }
 
-fn fix_spec(tool_id: &str, format: bool) -> Option<&'static FixSpec> {
-    if tool_id == "ruff" {
-        return Some(if format {
-            &RUFF_FORMAT_SPEC
-        } else {
-            &RUFF_LINT_SPEC
-        });
+fn fix_spec(tool_id: &str, formats: bool) -> Option<&'static FixSpec> {
+    match tool_id {
+        "ruff" if formats => Some(&RUFF_FORMAT),
+        "ruff" => Some(&RUFF_LINT),
+        _ => FIX_SPECS.iter().find(|spec| spec.tool == tool_id),
     }
-    FIX_SPECS.iter().find(|spec| spec.tool == tool_id)
 }
 
 fn keeps_unchanged(tool_id: &str) -> bool {
@@ -746,6 +443,7 @@ fn keeps_unchanged(tool_id: &str) -> bool {
             | "ty"
             | "pydoclint"
             | "clippy"
+            | "ast_grep"
             | "roslyn"
             | "csc"
             | "fsc"
@@ -822,65 +520,27 @@ fn keeps_unchanged(tool_id: &str) -> bool {
     )
 }
 
-fn fix_route(tool_id: &str, tool: &RealTool, capability: &str) -> Result<Route, RunnerError> {
-    if capability == "typecheck" {
+fn fix_route(tool_id: &str, fix: &FixInput<'_>) -> Result<Route, RunnerError> {
+    let tool = fix.check.tool;
+    if fix.check.capability == "typecheck" || keeps_unchanged(tool_id) {
         return Ok(Route::Keep);
     }
-    let spec = |format: bool| -> Result<Route, RunnerError> {
-        match fix_spec(tool_id, format) {
-            Some(_) => Ok(Route::Spec {
-                format,
-                placeholders: &[],
-            }),
-            None => Err(execution(
-                tool_id,
-                format!("unsupported real tool: {tool_id}"),
-            )),
-        }
-    };
     match tool_id {
-        _ if keeps_unchanged(tool_id) => Ok(Route::Keep),
         "graphql_eslint" => match tool.config_rel {
             Some(_) => Ok(Route::Keep),
             None => Err(missing_base(tool_id)),
         },
-        "rubocop" | "biome" => spec(capability == "format"),
-        "bicep" | "buf" | "djlint" | "psscriptanalyzer" | "prettier" | "remark" | "opa" => {
-            if capability == "format" {
-                spec(true)
-            } else {
-                Ok(Route::Keep)
-            }
-        }
-        "dart" => {
-            if capability == "format" {
-                spec(false)
-            } else {
-                Ok(Route::Keep)
-            }
-        }
-        "rustfmt" => Ok(Route::Rustfmt),
-        "notebook_outputs" => Ok(Route::Rewrite(commands::notebook_outputs_fix)),
-        "ruff" => Ok(Route::Spec {
-            format: capability == "format",
-            placeholders: &["py", "pyi"],
-        }),
-        "sqlfluff" if capability != "format" => Ok(Route::Keep),
-        "sqlfluff" => Ok(Route::Sqlfluff),
-        "scalafix" => Ok(Route::Scalafix),
-        "ansible_lint" => Ok(Route::AnsibleLint),
-        "erlfmt" => Ok(Route::Rewrite(commands::erlfmt_fix)),
-        "perltidy" => Ok(Route::Perltidy),
-        "swift_format" => Ok(Route::SwiftFormat),
-        "mix_format" => Ok(Route::MixFormat),
-        "keep_sorted" => {
-            if tool.upstream_diagnostics.is_empty() {
-                spec(false)
-            } else {
-                Ok(Route::Keep)
-            }
-        }
-        _ => spec(false),
+        "keep_sorted" if !tool.upstream_diagnostics.is_empty() => Ok(Route::Keep),
+        "sqlfluff" if fix.formats() => Ok(Route::Sqlfluff),
+        "sqlfluff" => Ok(Route::Keep),
+        _ => match fix_spec(tool_id, fix.formats()) {
+            Some(spec) if spec.format_only && !fix.formats() => Ok(Route::Keep),
+            Some(spec) => Ok(Route::Spec(spec)),
+            None => Err(execution(
+                tool_id,
+                format!("unsupported real tool: {tool_id}"),
+            )),
+        },
     }
 }
 
@@ -894,19 +554,17 @@ pub(super) fn keeps_source_newlines(tool_id: &str) -> bool {
 
 fn sqlfluff_split_fix(
     tool_id: &str,
-    tool: &RealTool,
+    input: &CheckInput<'_>,
     names: &[String],
-    scratch: &Scratch,
 ) -> Result<Option<SplitFix>, RunnerError> {
-    let Some(config) = RealBackend::config_abs(tool_id, tool, scratch)? else {
-        return Err(missing_base(tool_id));
-    };
+    let CheckInput { scratch, tool, .. } = *input;
+    let config = input.config.ok_or_else(|| missing_base(tool_id))?;
     let staged: Vec<PathBuf> = names
         .iter()
         .map(|name| super::explicit_steps::staged_path(scratch.root(), name))
         .collect();
     let refs: Vec<&Path> = staged.iter().map(PathBuf::as_path).collect();
-    let runs = super::sqlfluff::plan_sqlfluff(tool_id, tool, scratch, &config, &refs)?;
+    let runs = super::sqlfluff::plan_sqlfluff(tool_id, tool, scratch, config, &refs)?;
     let mut groups = Vec::with_capacity(runs.len());
     for run in runs {
         let mut taken = Vec::with_capacity(run.files.len());
@@ -965,42 +623,18 @@ fn clean_report(tool_id: &str, capability: &str) -> CleanReport {
 }
 
 pub(super) fn split_fix(
-    backend: &RealBackend,
     tool_id: &str,
-    tool: &RealTool,
-    capability: &str,
-    files: FixFiles<'_>,
+    fix: &FixInput<'_>,
+    names: &[String],
     known: &BTreeSet<String>,
-    scratch: &Scratch,
 ) -> Result<Option<SplitFix>, RunnerError> {
-    let route = fix_route(tool_id, tool, capability)?;
-    let (accept, crash, extensions, quiet_stderr) = match route {
+    let spec = match fix_route(tool_id, fix)? {
         Route::Keep => return Ok(None),
-        Route::Rustfmt => (vec![0i32], &[][..], route.placeholder_extensions(), false),
-        Route::Rewrite(_) if tool_id == "notebook_outputs" => {
-            (vec![0i32], &[][..], route.placeholder_extensions(), false)
-        }
-        Route::Spec {
-            format,
-            placeholders,
-        } => match fix_spec(tool_id, format) {
-            Some(spec) if spec.keep_exit_one => (vec![0i32, 1i32], spec.crash, placeholders, false),
-            Some(spec) => (vec![0i32], spec.crash, placeholders, false),
-            None => {
-                return Err(execution(
-                    tool_id,
-                    format!("{tool_id} fixes have no split plan"),
-                ));
-            }
-        },
-        Route::Scalafix => (vec![0i32, 64i32], &[][..], &[][..], false),
-        Route::AnsibleLint => (vec![0i32, 2i32, 8i32], &[][..], &[][..], false),
-        Route::SwiftFormat | Route::Perltidy => (vec![0i32], &[][..], &[][..], false),
-        Route::MixFormat | Route::Rewrite(_) => (vec![0i32], &[][..], &[][..], true),
-        Route::Sqlfluff => return sqlfluff_split_fix(tool_id, tool, files.names, scratch),
+        Route::Spec(spec) => spec,
+        Route::Sqlfluff => return sqlfluff_split_fix(tool_id, fix.check, names),
     };
-    let invocation = backend.fix_invocation(route, tool_id, tool, files, scratch)?;
-    let batch_budget = if SINGLE_FILE_FIXERS.contains(&tool_id) {
+    let invocation = spec.invocation(fix)?;
+    let batch_budget = if spec.single_file {
         0
     } else {
         invocation
@@ -1009,18 +643,16 @@ pub(super) fn split_fix(
             .map_or(0, |program| commands::argv_budget(program))
     };
     Ok(Some(SplitFix {
-        accept,
+        accept: spec.accept.to_vec(),
         batch_budget,
         cell_sources: splices_cells(tool_id),
-        clean_report: clean_report(tool_id, capability),
-        crash: crash.iter().map(|&line| line.to_owned()).collect(),
+        clean_report: clean_report(tool_id, fix.check.capability),
+        crash: spec.crash.iter().map(|&line| line.to_owned()).collect(),
         groups: Vec::new(),
         invocation,
         match_newlines: keeps_source_newlines(tool_id),
         outputs_only: tool_id == "notebook_outputs",
-        placeholders: placeholders_except(&[], known, extensions)
-            .into_keys()
-            .collect(),
-        quiet_stderr,
+        placeholders: placeholders(known, spec.placeholders),
+        quiet_stderr: spec.quiet_stderr,
     }))
 }

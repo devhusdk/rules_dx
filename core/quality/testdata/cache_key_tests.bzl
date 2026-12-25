@@ -10,7 +10,7 @@ load("//core/quality:real_core.bzl", "quality_execution_requirements")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load("//core/testing:test_configs.bzl", "TEST_CONFIGS")
 load("//thrift:defs.bzl", "ThriftInfo")
-load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
+load(":all_languages.bzl", "real_avro_lint_aspect", "real_capnp_lint_aspect", "real_dotnet_lint_aspect", "real_erlang_typecheck_aspect", "real_format_aspect", "real_js_graphql_eslint_typecheck_aspect", "real_jsonnet_format_aspect", "real_kubernetes_lint_aspect", "real_latex_lint_aspect", "real_lint_aspect", "real_lua_lint_aspect", "real_nix_lint_aspect", "real_python_format_aspect", "real_python_lint_aspect", "real_rego_typecheck_aspect", "real_rust_format_aspect", "real_rust_lint_aspect", "real_rust_typecheck_aspect", "real_terraform_typecheck_aspect", "real_text_lint_aspect", "real_thrift_lint_aspect", "real_typecheck_aspect", "real_typst_format_aspect", "real_xml_lint_aspect")
 load(":exec_os.bzl", "ExecOsInfo")
 load(":request_args.bzl", "action_requests", "config_free", "quality_requests")
 
@@ -60,26 +60,26 @@ quality_cache_key_shared_test = target_test(
 _CACHE_SKIPS = ["local", "no-cache", "no-remote", "no-remote-cache"]
 
 def quality_requirements_test(name):
-    """Declares the test that plan, exec, hosted exec, parse and upstream-only runner actions use the remote cache and run as workers, a hosted exec is singleplex, and plan and parse reserve no resources."""
+    """Declares the test that plan, exec, hosted exec and parse actions use the remote cache and run as workers, a hosted exec is singleplex, and plan and parse reserve no resources."""
     checks = []
-    for kind in ["plan", "exec", "hosted", "parse", "upstream"]:
+    for kind in ["plan", "exec", "hosted", "parse"]:
         requirements = quality_execution_requirements(kind)
         checks.append(expect_equal(kind + " skips the remote cache", [tag for tag in _CACHE_SKIPS if tag in requirements], []))
-    for kind in ["plan", "exec", "hosted", "parse", "upstream"]:
+    for kind in ["plan", "exec", "hosted", "parse"]:
         checks.append(expect_equal(kind + " runs as a worker", quality_execution_requirements(kind).get("supports-workers"), "1"))
     checks.append(expect_equal("a hosted exec, whose tools share its JVM, is singleplex", quality_execution_requirements("hosted").get("supports-multiplex-workers"), None))
     for os_name in ["linux", "osx", "windows"]:
         checks.append(expect_equal("plan and parse reserve local resources on " + os_name, dx_quality_worker_resources(os_name, 1 << 30), {"cpu": 0, "memory": 0}))
     starlark_test(name = name, mode = "unit", checks = checks)
 
-_PIPELINE_BINARIES = ["quality_parse", "quality_plan", "quality_runner"]
+_PIPELINE_BINARIES = ["quality_parse", "quality_plan"]
 
 _EXEC_BINARY = Label("//core/quality/exec:quality_exec")
 
-_RUNNER_PACKAGES = ["core/quality/adapter", "core/quality/runner", "cli"]
+_RUNNER_PACKAGES = ["core/quality/adapter", "core/quality/request", "core/quality/runner", "cli"]
 
 def _runner_owned(file):
-    """Returns whether file comes from the runner, its adapters or a cli crate."""
+    """Returns whether file comes from the request reader, the runner, its adapters or a cli crate."""
     if not file.owner or file.owner.workspace_name:
         return False
     package = file.owner.package
@@ -119,7 +119,7 @@ def _exec_key_impl(ctx):
     target = analysistest.target_under_test(env)
     actions = target.actions
     plans = [a for a in actions if a.mnemonic == "DxQualityPlan"]
-    parses = [a for a in actions if a.mnemonic == "DxQualityParse"]
+    parses = [a for a in actions if a.mnemonic == "DxQualityParse" and not action_requests(a)]
     if getattr(ctx.attr, "windows_arm64_exec_skipped", False) and ctx.attr._exec_os[ExecOsInfo].windows_arm64:
         skips = target[OutputGroupInfo].dx_skips.to_list() if OutputGroupInfo in target and "dx_skips" in target[OutputGroupInfo] else []
         asserts.true(env, len(skips) > 0, "a windows_arm64 execution platform skips the shard without a skip note")
@@ -172,8 +172,8 @@ quality_exec_key_family_test = analysistest.make(
     config_settings = _SHARED,
 )
 
-def _default_exec_key_test(aspect):
-    """Makes an exec key test for one family aspect under the default workspace policy, which keeps every family capability on.
+def _default_exec_key_test(aspect, config = _DEFAULT):
+    """Makes an exec key test for one family aspect, unless config says otherwise under the default workspace policy.
 
     runtime names basename fragments of tool runtime files the exec action must stage, unused those it must not.
     """
@@ -186,7 +186,7 @@ def _default_exec_key_test(aspect):
             "_exec_os": attr.label(cfg = "exec", default = Label("//core/quality/testdata:exec_os"), providers = [ExecOsInfo]),
         },
         extra_target_under_test_aspects = [aspect],
-        config_settings = _DEFAULT,
+        config_settings = config,
     )
 
 quality_exec_key_python_format_test = _default_exec_key_test(real_python_format_aspect)
@@ -201,12 +201,54 @@ quality_exec_key_xml_test = _default_exec_key_test(real_xml_lint_aspect)
 
 quality_exec_key_lua_lint_test = _default_exec_key_test(real_lua_lint_aspect)
 
+quality_exec_key_latex_lint_test = _default_exec_key_test(real_latex_lint_aspect, _SHARED)
+
 quality_exec_key_nix_lint_test = _default_exec_key_test(real_nix_lint_aspect)
 
 quality_exec_key_workspace_test = analysistest.make(
     _exec_key_impl,
     extra_target_under_test_aspects = [real_format_aspect, real_lint_aspect, real_text_lint_aspect],
     config_settings = _WORKSPACE,
+)
+
+_STEP_BINARIES = {
+    "parse": Label("//core/quality/parse:quality_parse"),
+    "parse-reports": Label("//core/quality/parse:quality_parse"),
+    "plan": Label("//core/quality/plan:quality_plan"),
+}
+
+def _pipeline_owned(file):
+    """Returns whether file comes from a package of a quality action's code: any under //cli or //core/quality that is not tool configuration or a fixture."""
+    if not file.owner or file.owner.workspace_name:
+        return False
+    package = file.owner.package + "/"
+    return package.startswith(("cli/", "core/quality/")) and not package.startswith(("core/quality/configs/", "core/quality/testdata/"))
+
+def _step(action):
+    """Names the step an action is when it launches no tool, or returns None."""
+    if action.mnemonic == "DxQualityPlan":
+        return "plan"
+    if action.mnemonic == "DxQualityParse":
+        return "parse-reports" if action_requests(action) else "parse"
+    return None
+
+def _step_key_impl(env, target):
+    """Checks a plan action, the parse of a capture and the parse of upstream diagnostics each key on their own binary and no other code of the pipeline; crate_allowlist_test checks what each binary links."""
+    steps = {}
+    for action in target.actions:
+        step = _step(action)
+        if step:
+            steps.setdefault(step, []).append(action)
+    asserts.equals(env, sorted(_STEP_BINARIES), sorted(steps), "the target runs every step")
+    for (step, actions) in steps.items():
+        for action in actions:
+            owners = {str(f.owner): None for f in action.inputs.to_list() if _pipeline_owned(f)}
+            asserts.equals(env, [str(_STEP_BINARIES[step])], sorted(owners), "the %s action keys on other code than its binary" % step)
+
+quality_step_key_test = target_test(
+    _step_key_impl,
+    extra_target_under_test_aspects = [real_rust_format_aspect, real_rust_typecheck_aspect],
+    config_settings = _DEFAULT,
 )
 
 def _runner_only_impl(env, target):

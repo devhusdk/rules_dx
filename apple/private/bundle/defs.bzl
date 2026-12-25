@@ -17,6 +17,8 @@ _COMPILED_RESOURCES = ["metal", "mlmodel", "mlpackage", "storyboard", "xcstrings
 
 _GROUPED_RESOURCES = (".alticon", ".atlas", ".bundle", ".icon", ".lproj", ".mlpackage", ".scnassets", ".xcassets", ".xcdatamodel", ".xcdatamodeld", ".xcmappingmodel", ".xcstickers")
 
+_COMPILATION_MODE = "//command_line_option:compilation_mode"
+
 _SIGNING_CERTIFICATE = str(Label("@rules_apple//apple/build_settings:signing_certificate_name"))
 
 _PLATFORM_NAMES = {label: name for name, label in PLATFORM_LABELS.items()}
@@ -206,8 +208,14 @@ def info_plist(package_type, extra = ""):
 </plist>
 """
 
-def app_transition(platform_type, cpus_setting, cpus, settings = {}):
-    """Returns the rule transition of an app wrapper holding PLATFORMS_ATTRS: the app builds for its platform and min_os with the selected Xcode, signed ad hoc, for the cpus(attr) rules_apple splits on."""
+def _unless_debug(settings, changed):
+    """Returns the settings in changed for a build that `-c dbg` did not ask for, and else their current values."""
+    if not changed or settings[_COMPILATION_MODE] == "dbg":
+        return {name: settings[name] for name in changed}
+    return {name: settings[name] + value if type(value) == "list" else value for name, value in changed.items()}
+
+def app_transition(platform_type, cpus_setting, cpus, settings = {}, unless_debug = {}):
+    """Returns the rule transition of an app wrapper holding PLATFORMS_ATTRS: the app builds for its platform and min_os with the selected Xcode, signed ad hoc, for the cpus(attr) rules_apple splits on. The settings unless_debug holds apply, and its lists append, when the build was not asked for with `-c dbg`."""
     fixed = settings | {
         _SIGNING_CERTIFICATE: "-",
         str(Label("//cc:compiler")): "llvm",
@@ -216,6 +224,7 @@ def app_transition(platform_type, cpus_setting, cpus, settings = {}):
         "//command_line_option:xcode_version": XCODE_VERSION,
     }
     return moved_platform_transition(
-        implementation = lambda _settings, attr, _moved: fixed | {cpus_setting: cpus(attr)},
-        outputs = fixed.keys() + [cpus_setting],
+        implementation = lambda settings, attr, _moved: fixed | _unless_debug(settings, unless_debug) | {cpus_setting: cpus(attr)},
+        inputs = [_COMPILATION_MODE] + unless_debug.keys() if unless_debug else [],
+        outputs = fixed.keys() + unless_debug.keys() + [cpus_setting],
     )

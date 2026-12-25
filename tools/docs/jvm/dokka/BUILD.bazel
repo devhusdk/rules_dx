@@ -1,4 +1,5 @@
 load("@rules_java//java:defs.bzl", "java_binary")
+load("//core/modules:versions.bzl", "SHORT_RUN_JVM_FLAGS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//kotlin:defs.bzl", "kotlin_library")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -32,6 +33,7 @@ kotlin_library(
 
 java_binary(
     name = "dokka_extract",
+    jvm_flags = SHORT_RUN_JVM_FLAGS,
     main_class = "dx.docs.dokka.DokkaExtract",
     runtime_deps = [":dokka_extract_lib"],
 )

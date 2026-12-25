@@ -42,6 +42,7 @@ use dx_plan::plan::{create_run_temp_dir, remove_on_stop};
 use dx_plan::platform;
 use dx_plan::resolve;
 use dx_plan::resolve::{QueryResult, QueryRunner};
+use dx_process::rc::RemoteSetup;
 use dx_process::runner::{BinaryLauncher, InheritStdout};
 use dx_process::slot_pool::worktree_lane;
 use dx_process::{discover_real, operational_code, pre_exec_code, stdout_io_code};
@@ -55,12 +56,9 @@ use dx_process_core::state_loss;
 use dx_tool_resolve::cli;
 use dx_worktree::pool::lease_for_dir;
 use env_shard::writer;
-use quality_preflight::terraform_preflight;
-use quality_xml_check as xml_check;
 use std::env;
 use std::env::ArgsOs;
 use std::ffi::OsString;
-use std::fs;
 use std::io::ErrorKind;
 use std::process;
 use std::sync::Arc;
@@ -287,17 +285,12 @@ fn run_as_tool() -> Option<i32> {
             .collect()
     };
     Some(match tool {
-        Tool::Runner => quality_upstream_only::run_cli(&lossy(args)),
-        Tool::QualityExec => quality_exec::run_cli(&lossy(args)),
         Tool::QualityParse => quality_parse::action::parse_cli(&lossy(args)),
         Tool::QualityPlan => quality_runner::split::plan_cli(&lossy(args)),
-        Tool::Markdown => quality_markdown::entry::run_process(&lossy(args)),
-        Tool::Notebook => quality_notebook::entry::run_process(&lossy(args)),
-        Tool::Xml => xml_check::run_process(&lossy(args)),
         Tool::LspCheck => lsp_check::entry::run_process(&lossy(args)),
         Tool::CollectNative => collect_native::run_process(&lossy(args)),
-        Tool::EnvShardWriter => writer::run_process(&lossy(args)),
-        Tool::CodegenShardWriter => codegen_shard::writer::run_process(&lossy(args)),
+        Tool::EnvShardWriter => writer::run_process(&args.collect::<Vec<_>>()),
+        Tool::CodegenShardWriter => codegen_shard::writer::run_process(&args.collect::<Vec<_>>()),
         Tool::DeployTool => dx_deploy_tools::deploy_tool_main(&named("deploy_tool", args)),
         Tool::ReleaseTree => release_tree::run_process(&lossy(args)),
         Tool::Capture => capture::run_process(&args.collect::<Vec<_>>()),
@@ -341,8 +334,6 @@ fn run_as_tool() -> Option<i32> {
         Tool::SiteBuild => dx_site_build::run_process(&lossy(args)),
         Tool::SiteCheck => dx_site_check::run_process(&lossy(args)),
         Tool::LockCheck => dx_lock::check::run_check_process(&lossy(args)),
-        Tool::BufDiff => unified_diff::run_process(&args.collect::<Vec<_>>()),
-        Tool::TerraformPreflight => terraform_preflight::run_process(&lossy(args)),
         Tool::ToolResolve => cli::run_process(&lossy(args)),
         Tool::Archiver => dx_deploy_tools::entry::archiver(&named("archiver", args)),
         Tool::Hasher => dx_deploy_tools::entry::hasher(&named("hasher", args)),
@@ -364,31 +355,24 @@ fn run_as_tool() -> Option<i32> {
 }
 
 fn apply_bazel_sh(invocation: &Invocation) {
-    use dx_process::bazel_sh::{BazelSh, explicit};
-    use dx_process_core::EnvChange;
-    if !(cfg!(windows) && help::runs_bazel(invocation.command)) {
+    let get = |name: &str| env::var_os(name);
+    if !(cfg!(windows) && help::runs_bazel(invocation.command))
+        || get("BAZEL_SH").is_some_and(|value| !value.is_empty())
+    {
         return;
     }
-    let get = |name: &str| env::var_os(name);
-    let read = |path: &Path| fs::read(path).ok();
-    match explicit(&get, &read) {
-        Some(BazelSh::Unset) => {
-            dx_process_core::init_bazel_env(vec![("BAZEL_SH", EnvChange::Remove)]);
+    match portable_git::provision(&get).and_then(|git| {
+        let env = git.bazel_env(get("PATH"))?;
+        Ok((git, env))
+    }) {
+        Ok((git, env)) => {
+            dx_process_core::capture::init_git_program(git.git());
+            dx_process_core::init_bazel_env(env);
         }
-        Some(BazelSh::Keep | _) => {}
-        None => match portable_git::provision(&get).and_then(|git| {
-            let env = git.bazel_env(get("PATH"))?;
-            Ok((git, env))
-        }) {
-            Ok((git, env)) => {
-                dx_process_core::capture::init_git_program(git.git());
-                dx_process_core::init_bazel_env(env);
-            }
-            Err(message) => write_stderr(
-                &mut io::stderr(),
-                format_args!("dx: warning: cannot provide PortableGit ({message})\n"),
-            ),
-        },
+        Err(message) => write_stderr(
+            &mut io::stderr(),
+            format_args!("dx: warning: cannot provide PortableGit ({message})\n"),
+        ),
     }
 }
 
@@ -573,7 +557,11 @@ fn locate_workspace(invocation: &mut Invocation) -> Result<PathBuf, i32> {
     dx_process::rc::configure_real_in(
         &workspace,
         lease_for_dir(&workspace).map(|_| worktree_lane(&env_get)),
-        remote_cache::configured(&workspace),
+        Some(&RemoteSetup::new(
+            &invocation.bazel_options,
+            &|helper, host| remote_cache::helper_has_key(&workspace, helper, host),
+            &|| remote_cache::key_header(&workspace),
+        )),
     );
     if let Err(message) = dx_process::rc::current().ensure_profile_dir() {
         return Err(startup_failure(
@@ -634,6 +622,16 @@ fn run() -> i32 {
     }
     let workspace = match locate_workspace(&mut invocation) {
         Ok(workspace) => workspace,
+        Err(code) => return code,
+    };
+    invocation = match dx_exec_adopt::ask_init(
+        invocation,
+        &workspace,
+        is_ci,
+        &mut io::stdout().lock(),
+        &mut io::stderr(),
+    ) {
+        Ok(chosen) => chosen,
         Err(code) => return code,
     };
     dx_exec_quality::quality_set::carry_remembered(&mut invocation, &workspace);

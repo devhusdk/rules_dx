@@ -1,9 +1,10 @@
-Upstream: none (rules_dx only: lets the custom_gcc fixture reuse the archive the cc extension extracts)
-Why: A `gcc_toolchains.toolchain` tag takes `extracted_archive`, a file at the root of a repository that already holds the GCC archive extracted; the toolchain repository symlinks its entries instead of extracting the archive again and is not cached as reproducible, since its symlinks point into another repository, so the `custom_gcc` fixture reuses `@dx_gcc_linux_x86_64_16_2_0` rather than unpacking the same 740 MB a second time. Stays rules_dx only: it serves that fixture
+Upstream: held (f0rmiga/gcc-toolchain)
+Scope: root
+Why: A `gcc_toolchains.toolchain` tag takes `extracted_archive`, a file at the root of a repository that already holds the GCC archive extracted; the toolchain repository symlinks its entries instead of extracting the archive again and is not cached as reproducible, since its symlinks point into another repository, so the `custom_gcc` fixture reuses `@dx_gcc_linux_x86_64_16_2_0` rather than unpacking the same 740 MB a second time
 diff --git a/toolchain/defs.bzl b/toolchain/defs.bzl
 --- a/toolchain/defs.bzl
 +++ b/toolchain/defs.bzl
-@@ -25,6 +25,8 @@
+@@ -24,6 +24,8 @@ load("@bazel_tools//tools/build_defs/repo:utils.bzl", "read_user_netrc", "use_ne
  
  _AUTO_BINARY_PREFIX = "auto"
  
@@ -12,7 +13,7 @@ diff --git a/toolchain/defs.bzl b/toolchain/defs.bzl
  _TRIPLE_BINARY_PREFIXES = {
      "aarch64": "aarch64-linux-",
      "armv7": "arm-linux-gnueabihf-",
-@@ -54,11 +56,16 @@
+@@ -90,12 +92,19 @@ def _gcc_toolchain_impl(rctx):
      versions = json.decode(rctx.attr.gcc_versions)
      url = versions[rctx.attr.gcc_version][rctx.attr.target_arch]["url"]
      sha256 = versions[rctx.attr.gcc_version][rctx.attr.target_arch]["sha256"]
@@ -21,7 +22,10 @@ diff --git a/toolchain/defs.bzl b/toolchain/defs.bzl
 -        sha256 = sha256,
 -        auth = use_netrc(read_user_netrc(rctx), [url], {}),
 -    )
+-    _make_linker_scripts_sysroot_relative(rctx)
 +    if rctx.attr.extracted_archive:
++        if rctx.attr.unused_files:
++            fail("unused_files would delete files of the repository that extracted_archive names.")
 +        for entry in rctx.path(rctx.attr.extracted_archive).dirname.readdir():
 +            if entry.basename not in _GENERATED_ENTRIES:
 +                rctx.symlink(entry, entry.basename)
@@ -31,10 +35,11 @@ diff --git a/toolchain/defs.bzl b/toolchain/defs.bzl
 +            sha256 = sha256,
 +            auth = use_netrc(read_user_netrc(rctx), [url], {}),
 +        )
++        _make_linker_scripts_sysroot_relative(rctx)
  
      absolute_toolchain_root = str(rctx.path("."))
      execroot = paths.normalize(paths.join(absolute_toolchain_root, "..", ".."))
-@@ -282,7 +289,7 @@
+@@ -322,7 +331,7 @@ def _gcc_toolchain_impl(rctx):
      ))
  
      if hasattr(rctx, "repo_metadata"):
@@ -43,7 +48,7 @@ diff --git a/toolchain/defs.bzl b/toolchain/defs.bzl
  
  def _fortran_vars(enable_fortran, gcc_toolchain_workspace_name, include_prefix, binary_prefix):
      load_ = ""
-@@ -419,6 +426,12 @@
+@@ -459,6 +468,12 @@ _FEATURE_ATTRS = {
          doc = "Enable Fortran support in the toolchain (the default).",
          default = True,
      ),
@@ -56,22 +61,22 @@ diff --git a/toolchain/defs.bzl b/toolchain/defs.bzl
      "extra_cflags": attr.string_list(
          doc = "Extra flags for compiling C.",
          default = [],
-@@ -682,6 +695,7 @@
+@@ -719,6 +734,7 @@ ATTRS_SHARED_WITH_MODULE_EXTENSION = {
          "extra_known_features",
          "extra_target_compatible_with",
          "extra_target_settings",
 +        "extracted_archive",
          "supports_param_files",
          "target_libc",
-     ]
+         "unused_files",
 diff --git a/toolchain/module_extensions.bzl b/toolchain/module_extensions.bzl
 --- a/toolchain/module_extensions.bzl
 +++ b/toolchain/module_extensions.bzl
-@@ -24,6 +24,7 @@
+@@ -24,6 +24,7 @@ def _gcc_register_toolchain_module_extension(mctx):
                  extra_known_features = declare.extra_known_features,
                  extra_target_compatible_with = declare.extra_target_compatible_with,
                  extra_target_settings = declare.extra_target_settings,
 +                extracted_archive = declare.extracted_archive,
                  supports_param_files = declare.supports_param_files,
                  target_libc = declare.target_libc,
-             )
+                 unused_files = declare.unused_files,

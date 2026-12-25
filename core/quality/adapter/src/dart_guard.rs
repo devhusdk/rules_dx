@@ -1,6 +1,6 @@
-use quality_finding::common::FileFinding;
+use quality_finding::common::{FileFinding, finding};
 
-use crate::{ColumnEncoding, Finding, TextPosition, ToolSeverity};
+use crate::{ColumnEncoding, TextPosition, ToolSeverity};
 
 const TOOL: &str = "dart";
 
@@ -18,7 +18,7 @@ pub fn dart_guard(file: &str, source: &str) -> Vec<FileFinding> {
             let comment = rest.lines().next().unwrap_or(rest);
             if let Some((rule, message)) = blanket_ignore(comment) {
                 let before = source.strip_suffix(rest).unwrap_or_default();
-                findings.push(finding(file, before, rule, message));
+                findings.push(guard_finding(file, before, rule, message));
             }
             comment.len()
         } else if rest.starts_with("/*") {
@@ -114,26 +114,21 @@ fn string_len(text: &str) -> Option<usize> {
     }
 }
 
-fn finding(file: &str, before: &str, rule: &str, message: &str) -> FileFinding {
+fn guard_finding(file: &str, before: &str, rule: &str, message: &str) -> FileFinding {
     let line_start = before.rfind('\n').map_or(0, |at| at + 1);
     let one_based = |index: usize| u64::try_from(index).unwrap_or(u64::MAX - 1) + 1;
-    FileFinding {
-        file: file.to_owned(),
-        finding: Finding {
-            tool_id: TOOL.to_owned(),
-            rule_id: rule.to_owned(),
-            message: message.to_owned(),
-            severity: ToolSeverity::Error,
-            start: TextPosition {
-                column: one_based(before.len() - line_start),
-                line: one_based(before.matches('\n').count()),
-            },
-            end: None,
-            suggestions: Vec::new(),
-            encoding: ColumnEncoding::Utf8,
-            related: Vec::new(),
+    finding(
+        TOOL,
+        file,
+        rule.to_owned(),
+        message.to_owned(),
+        ToolSeverity::Error,
+        TextPosition {
+            column: one_based(before.len() - line_start),
+            line: one_based(before.matches('\n').count()),
         },
-    }
+        ColumnEncoding::Utf8,
+    )
 }
 
 #[cfg(test)]

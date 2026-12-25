@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 pub const KEY_ENV: &str = "DX_REMOTE_CACHE_KEY";
-pub const SWITCH_ENV: &str = "DX_REMOTE_CACHE";
+pub const OFF_ENV: &str = "DX_REMOTE_CACHE_OFF";
 pub const BUILDBUDDY_KEY_ENV: &str = "BUILDBUDDY_API_KEY";
 
 const REACH_TIMEOUT: Duration = Duration::from_secs(2);
@@ -22,27 +22,23 @@ const DOWNLOAD_FLAGS: [&str; 4] = [
     "--remote_download_minimal",
     "--remote_download_all",
 ];
-const UPLOAD_FLAGS: [&str; 2] = [
-    "--remote_upload_local_results",
-    "--noremote_upload_local_results",
-];
 const COMPRESSION_FLAGS: [&str; 2] = ["--remote_cache_compression", "--noremote_cache_compression"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct RemoteCache {
     pub header: Option<String>,
-    pub upload: bool,
+    pub needs_config: bool,
     pub url: String,
 }
 
 impl RemoteCache {
     #[must_use]
     #[inline]
-    pub const fn new(url: String, header: Option<String>, upload: bool) -> Self {
+    pub const fn new(url: String, header: Option<String>, needs_config: bool) -> Self {
         Self {
             header,
-            upload,
+            needs_config,
             url,
         }
     }
@@ -53,13 +49,35 @@ pub enum Credential {
     Env(&'static str),
     File(PathBuf),
     NotNeeded,
+    RcFiles,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RemoteStatus {
     Active(Credential),
+    HelperFailed(String),
     MissingKey(Option<PathBuf>),
     TurnedOff,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum RemoteProblem {
+    #[error("dx finds no host in the --remote_cache of the rc files, so it adds no key")]
+    NoHost,
+    #[error("dx cannot read its settings, so it adds no key for the remote cache")]
+    Settings,
+}
+
+impl RemoteProblem {
+    #[must_use]
+    #[inline]
+    pub const fn hint(self) -> &'static str {
+        match self {
+            Self::NoHost => "write it as grpcs://<host>",
+            Self::Settings => "fix the `dx` tags in MODULE.bazel",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,12 +99,13 @@ impl RemoteState {
         cache: RemoteCache,
         env_get: &dyn Fn(&str) -> Option<String>,
         read_file: &dyn Fn(&Path) -> Option<String>,
+        rc_has_key: impl FnOnce() -> bool,
     ) -> Option<Self> {
         let (host, port) = endpoint(&cache.url)?;
         let set = |name: &str| env_get(name).filter(|value| !value.trim().is_empty());
         let key_envs = key_envs(&host);
         let key_files = key_files(env_get, &host);
-        let status = if set(SWITCH_ENV).is_some_and(|value| value.trim() == "off") {
+        let status = if crate::is_ci_value(env_get(OFF_ENV).as_deref()) {
             RemoteStatus::TurnedOff
         } else if cache.header.is_none() {
             RemoteStatus::Active(Credential::NotNeeded)
@@ -97,6 +116,8 @@ impl RemoteState {
             .find(|path| read_file(path).is_some_and(|key| !key.trim().is_empty()))
         {
             RemoteStatus::Active(Credential::File(path.clone()))
+        } else if rc_has_key() {
+            RemoteStatus::Active(Credential::RcFiles)
         } else {
             RemoteStatus::MissingKey(key_files.first().cloned())
         };
@@ -136,7 +157,7 @@ impl RemoteState {
     #[must_use]
     #[inline]
     pub fn options(&self, user_sets: &dyn Fn(&str) -> bool) -> Vec<String> {
-        let mut options = vec![format!("--remote_cache={}", self.cache.url)];
+        let mut options = Vec::new();
         if !COMPRESSION_FLAGS.into_iter().any(user_sets) {
             options.push("--remote_cache_compression".to_owned());
         }
@@ -147,24 +168,33 @@ impl RemoteState {
         if !DOWNLOAD_FLAGS.into_iter().any(user_sets) {
             options.push("--remote_download_toplevel".to_owned());
         }
-        if !self.cache.upload && !UPLOAD_FLAGS.into_iter().any(user_sets) {
-            options.push("--noremote_upload_local_results".to_owned());
-        }
-        if let Some(helper) = self.helper.as_ref() {
-            options.push(format!(
-                "--credential_helper={}={}",
-                self.host,
-                helper.display()
-            ));
-        }
+        options.extend(self.helper_flag());
         options
     }
 
+    #[must_use]
     #[inline]
-    pub fn ensure_helper(&mut self, cache_dir: &Path) -> io::Result<()> {
-        let (Some(header), RemoteStatus::Active(_)) = (self.cache.header.as_deref(), &self.status)
+    pub fn helper_flag(&self) -> Option<String> {
+        let helper = self.helper.as_ref()?;
+        Some(format!(
+            "--credential_helper={}={}",
+            self.host,
+            helper.display()
+        ))
+    }
+
+    #[inline]
+    pub fn ensure_helper(&mut self, cache_dir: Option<&Path>) -> io::Result<()> {
+        let (Some(header), RemoteStatus::Active(Credential::Env(_) | Credential::File(_))) =
+            (self.cache.header.as_deref(), &self.status)
         else {
             return Ok(());
+        };
+        let Some(cache_dir) = cache_dir else {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "no user cache directory",
+            ));
         };
         let os = Os::host();
         let extension = if os == Os::Windows { "cmd" } else { "sh" };
@@ -219,7 +249,7 @@ impl RemoteState {
 #[must_use]
 #[inline]
 pub fn endpoint(url: &str) -> Option<(String, u16)> {
-    let (scheme, rest) = url.split_once("://")?;
+    let (scheme, rest) = url.split_once("://").unwrap_or(("grpcs", url));
     let default_port = match scheme {
         "grpcs" | "https" => 443,
         "grpc" | "http" => 80,

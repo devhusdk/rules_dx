@@ -4,7 +4,7 @@ load("//core:resources.bzl", "dx_syntax_resources")
 load("//core/quality:family_hooks.bzl", "stage", "without")
 load("//core/quality:fortran_flags.bzl", "MODULE_FLAG_FORMAT")
 load("//core/quality:real_core.bzl", "real_context", "real_in_main_repo")
-load("//core/quality:sources.bzl", "language_helper_admits", "single_target")
+load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
 
 visibility(["//core/...", "//d/...", "//fortran/...", "//haskell/...", "//ocaml/...", "//swift/...", "//zig/..."])
 
@@ -249,7 +249,7 @@ def ocaml_aliases(staged, owned):
 def replay_requirements(argv):
     """Returns the execution requirements a replay of the command line argv needs."""
 
-    # Why: Bazel does not expose the requirements of an action, and the paths in a path mapped command line exist only in a path mapped replay.
+    # Why: action.execution_info has the requirement also for an action that Bazel maps only when it runs, because inputs share a mapped path. The paths in the command line of that action exist only in a replay that is not mapped.
     return {"supports-path-mapping": ""} if any(["bazel-out/cfg/" in arg for arg in argv]) else {}
 
 def zig_replayable(argv):
@@ -277,6 +277,8 @@ _SPECS = {
 }
 
 COMPILE_CHECK_TOOLS = sorted({spec.tool: True for spec in _SPECS.values()}.keys())
+
+COMPILE_CHECK_MNEMONICS = _SPECS.keys()
 
 _LINKED_FORTRAN_KINDS = ["cc_binary", "cc_test"]
 
@@ -341,7 +343,7 @@ def _compile_check_impl(target, ctx):
             source = srcs[0]
         if spec.tool == "ocaml":
             files = ctx.rule.files
-            owned = [f.path for f in getattr(files, "struct", []) + getattr(files, "sig", []) + getattr(files, "src", []) if f.path.endswith(".ml") or f.path.endswith(".mli")]
+            owned = [f.path for f in getattr(files, "main", []) + getattr(files, "sig", []) + getattr(files, "src", []) if f.path.endswith(".ml") or f.path.endswith(".mli")]
             for pair in ocaml_aliases(rewritten.staged, owned):
                 command += ["--alias", pair[0], pair[1]]
         command += ["--"] + rewritten.argv
@@ -367,7 +369,7 @@ def _compile_check_edges(ctx):
         return ["upstream", "deps"]
     return ["upstream"]
 
-_cc_admits = language_helper_admits("cc")
+_cc_admits = quality_helper_admits("cc")
 
 def _admits(ctx):
     return real_in_main_repo(ctx) and _cc_admits(ctx)

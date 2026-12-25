@@ -22,7 +22,6 @@ fortran_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.f90"],
     tags = ["manual"],
-    warnings_as_errors = False,
 )
 
 fortran_binary(
@@ -71,6 +70,13 @@ dx_conformance_suite(
     failing_case = "failing_case",
     failing_pattern = "{case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["FortranCompile"],
+        "given_toolchains": [
+            "cc",
+            "fortran",
+        ],
+    },
     lang = "fortran",
     lock = {
         "binary": ":lock_hello",
@@ -82,6 +88,7 @@ dx_conformance_suite(
         "stale": "fpm.stale.lock.json",
     },
     not_applicable = {
+        "empty_test": "fortran_test runs a program with no test framework; its exit code is the one test",
         "coverage_test:macos_arm64": "fortran coverage uses kcov, which runs on Linux only",
         "format_error_test": "fortran has no formatter",
         "format_test": "fortran has no formatter",

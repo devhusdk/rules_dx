@@ -2,7 +2,7 @@
 
 load("//core:fetch.bzl", "fetch_pinned")
 load("//core:fetch_files.bzl", "fetch_files")
-load("//core:seven_zip.bzl", "decode_seven_zip", "seven_zip_fetch", "seven_zip_host", "seven_zip_host_error", "seven_zip_reads_rpm")
+load("//core:seven_zip.bzl", "decode_seven_zip", "seven_zip_extract", "seven_zip_fetch", "seven_zip_host", "seven_zip_host_error", "seven_zip_reads_rpm")
 load(":modules.bzl", "LAYOUTS", "MODULES")
 
 visibility(["//qt/tests"])
@@ -26,6 +26,8 @@ _CELL_PREFIX = "dx_qt_"
 _EXTRACT = "_extract"
 
 _SEVEN_ZIP = "_dx_7zip"
+
+_LINKS = ["-snld20"]
 
 _KINDS = {
     "list": "a list",
@@ -296,6 +298,42 @@ def _library(name, spec, layout, closures, prefix):
         "",
     ]
 
+def _count_tests(version):
+    private = ", ".join(['"include/%s/%s"' % (headers, version) for headers in ["QtCore", "QtTest"]])
+    return [
+        "cc_library(",
+        '    name = "test_private_headers",',
+        "    includes = [%s]," % private,
+        '    features = ["external_include_paths"],',
+        '    visibility = ["//visibility:private"],',
+        '    deps = [":test"],',
+        ")",
+        "",
+        "cc_library(",
+        '    name = "count_tests_compile",',
+        '    srcs = ["%s"],' % Label("//qt/private:count_tests.cc"),
+        '    features = ["external_include_paths"],',
+        "    linkstatic = True,",
+        '    visibility = ["//visibility:private"],',
+        '    deps = [":test_private_headers"],',
+        ")",
+        "",
+        "filegroup(",
+        '    name = "count_tests_object",',
+        '    srcs = [":count_tests_compile"],',
+        '    output_group = "compilation_outputs",',
+        '    visibility = ["//visibility:private"],',
+        ")",
+        "",
+        "cc_library(",
+        '    name = "count_tests",',
+        '    additional_linker_inputs = [":count_tests_object"],',
+        '    linkopts = ["$(execpath :count_tests_object)"],',
+        '    deps = [":test"],',
+        ")",
+        "",
+    ]
+
 def _tool(name, layout):
     tool = TOOLS[name]
     path = layout.tool(tool.path)
@@ -397,6 +435,8 @@ def cell_build(cell, entry, module, rules_cc, unsupported, needs, tool, reposito
     for name in sorted(_LIBRARIES.keys()):
         if _LIBRARIES[name].module == module:
             lines.extend(_library(name, _LIBRARIES[name], layout, entry.runtime != None, prefix))
+    if "count_tests" in owned:
+        lines.extend(_count_tests(_release_version(entry)))
     if "metatypes" in owned:
         lines.extend(_filegroup("metatypes", 'glob(["metatypes/*.json"])'))
     if "qml_imports" in owned:
@@ -431,14 +471,6 @@ def stub_build(module, unsupported, reason):
             lines.extend(_unsupported(name, reason))
     return "\n".join(lines)
 
-def _extract(ctx, extractor, archive, output, links = False):
-    command = [extractor, "x", "-y", "-bd", "-o" + output]
-    if links:
-        command.append("-snld20")
-    result = ctx.execute(command + [str(archive)])
-    if result.return_code != 0:
-        fail("qt: cannot extract '" + str(archive) + "': " + result.stdout + result.stderr)
-
 def _move_real(ctx, source, destination):
     path = ctx.path(source)
     if not path.exists:
@@ -461,8 +493,8 @@ def _rpms(ctx, runtime):
 
 def _unpack_rpm(ctx, extractor, package):
     root = _rpm_root(package)
-    _extract(ctx, extractor, root + "/" + package.file, root)
-    _extract(ctx, extractor, root + "/" + package.file.removesuffix(".rpm") + ".cpio", root + "/root", links = True)
+    seven_zip_extract(ctx, extractor, root + "/" + package.file, root)
+    seven_zip_extract(ctx, extractor, root + "/" + package.file.removesuffix(".rpm") + ".cpio", root + "/root", _LINKS)
     return root + "/root"
 
 def _place_runtime(ctx, extractor, runtime):
@@ -650,7 +682,7 @@ def qt_cell(ctx):
     ] + (_rpms(ctx, entry.runtime) if base and entry.runtime != None else []))
     for key, archive in archives.items():
         kept = [layout.tool(path) if path.startswith("bin/") else path.format(version = version) for path in MODULES[key].files] if key in MODULES else []
-        _extract(ctx, extractor, archive, _EXTRACT + "/" + key if key == "icu" or len(kept) > 0 else ".", links = True)
+        seven_zip_extract(ctx, extractor, archive, _EXTRACT + "/" + key if key == "icu" or len(kept) > 0 else ".", _LINKS)
         for path in kept:
             _move_real(ctx, _EXTRACT + "/" + key + "/" + path, path)
     if base:

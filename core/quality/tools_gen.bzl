@@ -1,6 +1,7 @@
 """Renders the Rust tables generated from tools.bzl: the tool ids and the dx config metadata."""
 
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load(":root_config.bzl", "BASES_DIR", "root_name", "root_text", "shipped_files")
 load(":tools.bzl", "TOOLS")
 
 visibility(["//cli/...", "//core/..."])
@@ -52,8 +53,11 @@ pub struct ToolConfig {
     pub init_order: u8,
     pub kind: &'static str,
     pub pyproject_table: &'static str,
+    pub root_name: &'static str,
+    pub root_only: bool,
+    pub root_text: &'static str,
     pub rule_keys: &'static [&'static str],
-    pub shipped: &'static str,
+    pub shipped: &'static [(&'static str, &'static str)],
     pub ships_config: bool,
     pub stage_native: bool,
     pub suffixes: &'static [&'static str],
@@ -101,8 +105,11 @@ def configs_prefix(workspace_root, package):
     return "../" * depth + root + "core/quality/configs/"
 
 def _shipped(tool):
-    config = tool.config
-    return "%s/config.%s" % (config.config_dir or tool.id, config.ext) if config.ext else ""
+    pairs = [
+        "(%s, %s)" % (_str(path.removeprefix(BASES_DIR + "/")), _str(shipped))
+        for path, shipped in shipped_files(tool).items()
+    ]
+    return "&[%s]" % ", ".join(pairs)
 
 def _config_row(tool):
     config = tool.config
@@ -122,8 +129,11 @@ def _config_row(tool):
         ("family", _str(config.family)),
         ("extensions", _strs(config.extensions)),
         ("init_order", str(config.init_order)),
+        ("root_name", _str(root_name(tool))),
+        ("root_only", _bool(config.root_only)),
+        ("root_text", _str(root_text(tool))),
         ("rule_keys", _strs(config.rule_keys)),
-        ("shipped", _str(_shipped(tool))),
+        ("shipped", _shipped(tool)),
         ("suppressions", _strs(config.suppressions)),
         ("suppression_extensions", _strs(config.suppression_extensions)),
     ]
@@ -152,7 +162,11 @@ pub const SHIPPED_CONFIGS: &[(&str, &str)] = &[
 
 def shipped_configs_rust(prefix):
     """Returns the full text of the generated table of shipped config paths and contents."""
-    paths = sorted({_shipped(tool): None for tool in _configured_tools() if _shipped(tool)})
+    paths = sorted({
+        path: None
+        for tool in _configured_tools()
+        for path in shipped_files(tool).values()
+    })
     return _SHIPPED_HEADER + "".join(['    (\n        "%s",\n        include_str!("%s%s"),\n    ),\n' % (path, prefix, path) for path in paths]) + "];\n"
 
 def shipped_configs_gen(name, out, visibility):

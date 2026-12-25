@@ -27,7 +27,7 @@ lock_tool(
     test_compatible_with = except_on(["@platforms//os:windows"]),
     test_data = [
         "//java/private/quality/tools:jdk",
-        "//java/tests/fixtures/maven_lock:repo",
+        "//java/tests/fixtures/maven_lock:maven",
     ],
     test_deps = [
         "//cli/digest:dx_digest",
@@ -38,7 +38,11 @@ lock_tool(
         "DX_MAVEN_JAVA": "//java/private/quality/tools:jdk_java",
         "DX_MAVEN_RESOLVER": "@dx_prebuilt//:maven_resolver_deploy.jar",
         "GOLDEN": "//java/tests/fixtures/maven_lock:golden.json",
-        "REPO": "//java/tests/fixtures/maven_lock:repo/com/example/lib/2.0/lib-2.0.pom",
+        "REPO": "//java/tests/fixtures/maven_lock:maven/com/example/lib/2.0/lib-2.0.pom",
     },
-    deps = ["//cli/digest:dx_digest"],
+    deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/digest:dx_digest",
+        "//cli/families:dx_families",
+    ],
 )

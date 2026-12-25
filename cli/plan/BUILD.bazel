@@ -1,6 +1,7 @@
 load("@dx_crates//dx_plan:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//cli:rust.bzl", "rust_library")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_QUALITY_CLI")
 
@@ -92,7 +93,6 @@ rust_library(
         "//cli/codegen:dx_codegen",
         "//cli/diff:dx_diff",
         "//cli/digest:dx_digest",
-        "//cli/dx_config",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/env_plan:dx_env_plan",
         "//cli/error:dx_error",
@@ -106,9 +106,11 @@ rust_library(
         "//cli/os_sys:dx_os_sys",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
+        "//cli/plan_argv:dx_plan_argv",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/sarif:dx_sarif",
+        "//cli/settings:dx_settings",
         "//cli/setup:dx_setup",
         "//cli/shim:dx_shim",
         "//cli/source_stamp:dx_source_stamp",
@@ -232,7 +234,6 @@ rust_test(
         "//cli/codegen:dx_codegen",
         "//cli/diff:dx_diff",
         "//cli/digest:dx_digest",
-        "//cli/dx_config",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/env_plan:dx_env_plan",
         "//cli/error:dx_error",
@@ -247,9 +248,11 @@ rust_test(
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/output:dx_output",
         "//cli/path:dx_path",
+        "//cli/plan_argv:dx_plan_argv",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/sarif:dx_sarif",
+        "//cli/settings:dx_settings",
         "//cli/setup:dx_setup",
         "//cli/shim:dx_shim",
         "//cli/source_stamp:dx_source_stamp",

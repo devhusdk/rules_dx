@@ -1,0 +1,24 @@
+load("@rules_dx//swift:defs.bzl", "swift_binary", "swift_library")
+
+swift_binary(
+    name = "server",
+    srcs = ["server_main.swift"],
+    tags = ["manual"],
+)
+
+swift_binary(
+    name = "worker",
+    srcs = ["worker.swift"],
+    tags = ["manual"],
+    deps = [
+        "//pkg/app",
+        "//third_party:queue",
+    ],
+)
+
+swift_library(
+    name = "existing",
+    srcs = ["helper.swift"],
+    module_name = "existing",
+    visibility = ["//visibility:public"],
+)

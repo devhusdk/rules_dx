@@ -21,9 +21,6 @@ e2e/**/MODULE.bazel.lock
 /e2e/third_party/rules_dx/
 /e2e/*/third_party/rules_dx/
 
-# dx managed state.
-**/.dx/local/
-
 # Release outputs.
 /dist/
 /release/
@@ -63,3 +60,9 @@ opencode.json
 
 target/
 /swift/tests/fixtures/swift_app/.build/
+# dx:begin
+/ruff.toml
+/eslint.config.mjs
+/biome.json
+/.vale.ini
+# dx:end

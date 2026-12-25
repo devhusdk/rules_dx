@@ -171,14 +171,14 @@ mod tests {
     use super::*;
     use std::fs;
 
-    const BIOME_LINT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"warning","message":"This variable unusedVar is unused.","category":"lint/correctness/noUnusedVariables","location":{"path":"/s/dirty.js","start":{"line":1,"column":7},"end":{"line":1,"column":16}},"advices":[]}],"command":"lint"}"#;
+    const BIOME_LINT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"warning","message":"This variable unusedVar is unused.","category":"lint/correctness/noUnusedVariables","location":{"path":"/s/dirty.js","start":{"line":1,"column":7},"end":{"line":1,"column":16}}}],"command":"lint"}"#;
 
     const TOO_LARGE: &str = "The size of the file is 1.2 MiB, which exceeds the configured maximum of 1.0 MiB for this project.\nUse the `files.maxSize` configuration to change the maximum size of files processed, or `files.includes` to ignore the file.";
 
     const BIOME_LINT_CLEAN: &str =
         r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[],"command":"lint"}"#;
 
-    const BIOME_FMT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"error","message":"Formatter would have printed the following content:","category":"format","location":{"path":"/s/fmt.js","start":{"line":0,"column":0},"end":{"line":0,"column":0}},"advices":[]}],"command":"format"}"#;
+    const BIOME_FMT_DIRTY: &str = r#"{"summary":{"changed":0,"unchanged":1},"diagnostics":[{"severity":"error","message":"Formatter would have printed the following content:","category":"format","location":{"path":"/s/fmt.js","start":{"line":0,"column":0},"end":{"line":0,"column":0}}}],"command":"format"}"#;
 
     #[test]
     fn biome_lint_reports_categories() {
@@ -250,7 +250,6 @@ mod tests {
         serde_json::json!({
             "command": command,
             "diagnostics": [{
-                "advices": [],
                 "category": category,
                 "location": {
                     "end": {"column": 0, "line": 0},
@@ -353,20 +352,18 @@ mod tests {
     }
 
     #[test]
-    fn root_biome_schema_matches_the_pinned_biome() {
+    fn fixture_biome_schema_matches_the_pinned_biome() {
         let pins: serde_json::Value =
             serde_json::from_str(&read_env_file("DX_PINS_JSON")).expect("pins json");
         let pinned = pins["tools"]["biome"]["version"]
             .as_str()
             .expect("pinned biome version");
-        for config in ["DX_BIOME_JSON", "DX_BIOME_CFG_JSON"] {
-            assert_eq!(schema_version(&read_env_file(config)), pinned, "{config}");
-        }
+        assert_eq!(schema_version(&read_env_file("DX_BIOME_CFG_JSON")), pinned);
     }
 
     #[test]
     fn format_parse_errors_are_findings() {
-        let report = r#"{"summary":{},"diagnostics":[{"severity":"error","message":"Expected a property","category":"parse","location":{"path":"/s/a.json","start":{"line":5,"column":5},"end":{"line":5,"column":98}},"advices":[]},{"severity":"error","message":"Formatter would have printed the following content:","category":"format","location":{"path":"/s/b.json","start":{"line":0,"column":0},"end":{"line":0,"column":0}},"advices":[]}],"command":"format"}"#;
+        let report = r#"{"summary":{},"diagnostics":[{"severity":"error","message":"Expected a property","category":"parse","location":{"path":"/s/a.json","start":{"line":5,"column":5},"end":{"line":5,"column":98}}},{"severity":"error","message":"Formatter would have printed the following content:","category":"format","location":{"path":"/s/b.json","start":{"line":0,"column":0},"end":{"line":0,"column":0}}}],"command":"format"}"#;
         let findings =
             parse_biome_format(report.as_bytes(), Some(1i32), &["/s/a.json", "/s/b.json"])
                 .expect("parsed");

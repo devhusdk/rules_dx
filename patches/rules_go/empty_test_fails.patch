@@ -1,0 +1,22 @@
+Upstream: held (bazel-contrib/rules_go)
+Why: a `go_test` whose sources hold no test, example, fuzz target or benchmark fails instead of passing with "no tests to run". The count is made before sharding and filtering and before `TestMain` runs. `//go/tests/conformance:empty_test` and the targets of `//go/tests/fixtures/empty` check it (held for bazel-contrib/rules_go)
+--- a/go/tools/builders/generate_test_main.go
++++ b/go/tools/builders/generate_test_main.go
+@@ -185,6 +185,17 @@
+ 		os.Exit(exitCode)
+ 	}
+ 
++	// The count comes before sharding, filtering and TestMain: an empty shard,
++	// a filter without a match and a skipped test are not an empty target.
++	if len(allTests)+len(allExamples)+len(fuzzTargets)+len(benchmarks) == 0 {
++		target := os.Getenv("TEST_TARGET")
++		if target == "" {
++			target = "This target"
++		}
++		_, _ = os.Stderr.WriteString(target + " contains no tests. Add one, or remove the target.\n")
++		os.Exit(1)
++	}
++
+ 	{{if ne .CoverMode ""}}
+ 		testdeps.CoverMode = "{{ .CoverMode }}"
+ 		testdeps.Covered = "{{ .Covered }}"

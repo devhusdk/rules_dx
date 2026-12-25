@@ -4,7 +4,7 @@ load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//core/tests:toolchain_tests.bzl", "toolchain_tests")
 load("//deploy/private:nuget_tests.bzl", "nuget_unit_tests")
 load("//dotnet/private:wrapper.bzl", "dotnet_tfm_forward_kwargs", "dotnet_with_defaults")
-load("//rust:defs.bzl", "rust_test")
+load("//rust:defs.bzl", "rust_library", "rust_test")
 load(":fsc_tests.bzl", "fsc_unit_tests")
 
 toolchain_tests(
@@ -55,6 +55,19 @@ starlark_test(
             },
         ),
         expect_equal(
+            "friends match wrapped assemblies and keep their public key",
+            dotnet_with_defaults({"internals_visible_to": [
+                "app_test",
+                "Signed, PublicKey=0024",
+            ]})["internals_visible_to"],
+            [
+                "app_test",
+                "Signed, PublicKey=0024",
+                "app_test_upstream",
+                "Signed_upstream, PublicKey=0024",
+            ],
+        ),
+        expect_equal(
             "one tfm adds no fan-out edge",
             dotnet_tfm_forward_kwargs(
                 "lib",
@@ -91,11 +104,17 @@ starlark_test(
     mode = "unit",
 )
 
+rust_library(
+    name = "tool_version_test_crate",
+    testonly = True,
+    srcs = ["tool_version_test.rs"],
+)
+
 [
     rust_test(
         name = "%s_version_test" % tool,
         size = "small",
-        srcs = ["tool_version_test.rs"],
+        crate = ":tool_version_test_crate",
         data = ["//dotnet/private/quality/tools:%s" % tool],
         env = {
             "TOOL": "$(rootpath //dotnet/private/quality/tools:%s)" % tool,

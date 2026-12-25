@@ -1,3 +1,4 @@
+load("@rules_swift//swift:swift_library.bzl", upstream_swift_library = "swift_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//swift:defs.bzl", "swift_binary", "swift_library", "swift_test")
 load("//tools/testing/conformance:defs.bzl", "dx_conformance_suite")
@@ -31,6 +32,20 @@ swift_library(
     testonly = True,
     srcs = ["FormatDirty.swift"],
     module_name = "FormatDirty",
+    tags = ["manual"],
+)
+
+upstream_swift_library(
+    name = "upstream_lint_dirty",
+    srcs = ["LintDirty.swift"],
+    module_name = "UpstreamLintDirty",
+    tags = ["manual"],
+)
+
+upstream_swift_library(
+    name = "upstream_format_dirty",
+    srcs = ["FormatDirty.swift"],
+    module_name = "UpstreamFormatDirty",
     tags = ["manual"],
 )
 
@@ -77,15 +92,33 @@ swift_test(
     deps = [":conformance"],
 )
 
+swift_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["EmptyTest.swift"],
+    tags = ["manual"],
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
     covered_source = "Greet.swift",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "No tests were discovered.",
+    },
     expected = "hello world",
     failing_case = "failingCase",
     failing_pattern = "Test {case}() recorded an issue",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["SwiftCompile"],
+        "given_toolchains": [
+            "cc",
+            "coreutils",
+        ],
+    },
     lang = "swift",
     lock = {
         "binary": ":lock_hello",

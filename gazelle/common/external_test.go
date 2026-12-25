@@ -81,8 +81,10 @@ func TestConfigureExternalDirectiveErrors(t *testing.T) {
 		"# gazelle:dx_external cpan other.lock.json",
 		"",
 	}, "\n")))
-	want := []string{"malformed", `unsupported ecosystem "cobol"`, "takes no repo", "missing.json: no such file", "bad/go.mod", "off takes no repo", " bad: is a directory",
-		`lock of ecosystem "cobol", not "hex"`, `lock of ecosystem "cobol", not "nuget"`, `lock of ecosystem "cobol", not "cpan"`}
+	want := []string{
+		"malformed", `unsupported ecosystem "cobol"`, "takes no repo", "missing.json: no such file", "bad/go.mod", "off takes no repo", " bad: is a directory",
+		`lock of ecosystem "cobol", not "hex"`, `lock of ecosystem "cobol", not "nuget"`, `lock of ecosystem "cobol", not "cpan"`,
+	}
 	if len(errs) != len(want) {
 		t.Fatalf("errors = %v", errs)
 	}
@@ -91,8 +93,8 @@ func TestConfigureExternalDirectiveErrors(t *testing.T) {
 			t.Errorf("error %d = %q, want %q", i, errs[i], w)
 		}
 	}
-	if errs := ConfigureExternal(cfg, "app", directiveFile(t, "app", "# gazelle:dx_external go\n")); errs != nil {
-		t.Errorf("second configure of the same rel = %v", errs)
+	if again := ConfigureExternal(cfg, "app", directiveFile(t, "app", "# gazelle:dx_external go\n")); again != nil {
+		t.Errorf("second configure of the same rel = %v", again)
 	}
 }
 
@@ -131,13 +133,13 @@ func TestConfigureExternalDiscoveryAndInheritance(t *testing.T) {
 
 	bad := mod.Clone()
 	if errs := ConfigureExternal(bad, "mod/bad", nil); errs != nil {
-		t.Errorf("an unparseable discovered file reported %v", errs)
+		t.Errorf("an unparsable discovered file reported %v", errs)
 	}
 	if got, _ := ExternalLabels(bad, "go", "github.com/google/go-cmp/cmp"); labelStrings(got) != "@com_github_google_go_cmp//cmp" {
-		t.Errorf("an unparseable discovered file hides the parent: %v", got)
+		t.Errorf("an unparsable discovered file hides the parent: %v", got)
 	}
 	if got, hint := ExternalLabels(bad, "go", "example.com/unknown"); got != nil || !strings.Contains(hint, "mod/bad/go.mod") {
-		t.Errorf("unresolved import gives %v with hint %q, want the unparseable file named", got, hint)
+		t.Errorf("unresolved import gives %v with hint %q, want the unparsable file named", got, hint)
 	}
 
 	off := mod.Clone()
@@ -161,8 +163,8 @@ func TestConfigureExternalDiscoveryAndInheritance(t *testing.T) {
 	}
 
 	replaced := multi.Clone()
-	if errs := ConfigureExternal(replaced, "jvm/sub", directiveFile(t, "jvm/sub", "# gazelle:dx_external maven third_party/b.json\n")); errs != nil {
-		t.Fatal(errs)
+	if replaceErrs := ConfigureExternal(replaced, "jvm/sub", directiveFile(t, "jvm/sub", "# gazelle:dx_external maven third_party/b.json\n")); replaceErrs != nil {
+		t.Fatal(replaceErrs)
 	}
 	if got := externalSources(replaced, "maven"); !slices.Equal(got, []string{"third_party/b.json"}) {
 		t.Errorf("replaced sources = %v", got)
@@ -523,7 +525,7 @@ func TestPubLockMalformed(t *testing.T) {
 func TestPubLockBadEntriesSorted(t *testing.T) {
 	content := "packages:\n  c:\n    dependency: \"direct main\"\n  a:\n    version: \"1.0.0\"\n  b:\n    source: hosted\n"
 	const want = "packages lack dependency or source: a, b, c"
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		_, err := parsePubLockManifest([]byte(content), "pubspec.lock")
 		if err == nil || err.Error() != want {
 			t.Fatalf("run %d: got %v, want %q", i, err, want)

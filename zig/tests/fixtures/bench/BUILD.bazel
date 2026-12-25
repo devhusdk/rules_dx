@@ -1,4 +1,3 @@
-# gazelle:ignore
 load("@rules_dx//core:fuzz_bench_tests.bzl", "dx_sized_bench_test")
 load("@rules_dx//tools/testing:bench_output.bzl", "dx_bench_output_test")
 load("@rules_dx//zig:defs.bzl", "zig_bench")
@@ -18,12 +17,12 @@ zig_bench(
 dx_bench_output_test(
     name = "parse_bench_run_test",
     command = [
-        "$(rootpath @rules_dx//zig/private:bench_run)",
+        "$(rootpath @rules_dx//zig/private/bench:bench_run)",
         "$(rootpath :parse_bench_bin)",
     ],
     data = [
         ":parse_bench_bin",
-        "@rules_dx//zig/private:bench_run",
+        "@rules_dx//zig/private/bench:bench_run",
     ],
     names = [
         "parse ns/op",

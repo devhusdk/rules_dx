@@ -40,6 +40,29 @@ fn a_runfiles_command_points_the_program_at_the_tree_beside_it() {
 }
 
 #[test]
+fn a_relative_program_runs_from_the_exec_root() {
+    let root = temp("relative_program");
+    let tool = PathBuf::from(fake_tool());
+    let name = tool.file_name().expect("tool name").to_str().expect("utf8");
+    fs::create_dir_all(root.join("bin")).expect("bin");
+    copy_executable(&tool, &root.join("bin").join(name)).expect("copy tool");
+    let mut only = stage(&["a.toml"], None);
+    let mut check = command("env");
+    check.argv = vec![
+        format!("bin/{name}"),
+        "env".to_owned(),
+        "DX_GIVEN".to_owned(),
+    ];
+    check.env.push(("DX_GIVEN".to_owned(), "ran".to_owned()));
+    only.checks = vec![step(check)];
+    let capture = run_plan(&root, &plan(&root, &[("a.toml", "A")], vec![only]));
+    let [ref run] = *capture.runs.as_slice() else {
+        panic!("one run: {:?}", capture.runs)
+    };
+    assert_eq!(String::from_utf8_lossy(&run.stdout).trim_end(), "ran");
+}
+
+#[test]
 fn an_own_if_present_command_points_the_program_at_its_manifest() {
     let root = temp("runfiles_spawn_manifest");
     let tool = PathBuf::from(fake_tool());

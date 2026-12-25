@@ -157,7 +157,7 @@ fn from_bazel_exit_classifies_every_code() {
         (4i32, false, PhaseKind::Selection),
         (8i32, false, PhaseKind::Cancelled),
         (33i32, false, PhaseKind::Host),
-        (36i32, false, PhaseKind::Tool),
+        (36i32, false, PhaseKind::Host),
         (37i32, false, PhaseKind::Host),
     ];
     for (code, findings, kind) in table {
@@ -1294,7 +1294,7 @@ fn report_dx_error_exits_by_kind_and_keeps_the_code() {
     let table = [
         (dx_error::DxError::usage("bad flag"), 2i32, "operational"),
         (dx_error::DxError::failure("refused"), 1i32, "operational"),
-        (dx_error::DxError::infra("disk gone"), 3i32, "operational"),
+        (dx_error::DxError::infra("disk gone"), 36i32, "operational"),
     ];
     for (error, exit, cause) in table {
         let (mut out, mut err) = (Vec::new(), Vec::new());

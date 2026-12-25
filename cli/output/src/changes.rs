@@ -17,6 +17,23 @@ impl ChangeKind {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileWrite {
+    Create,
+    Delete,
+    Modify,
+}
+
+impl FileWrite {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Create => "create",
+            Self::Delete => "delete",
+            Self::Modify => "modify",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangeEvent {
     pub edits: Vec<Edit>,
@@ -113,7 +130,7 @@ pub fn change_value(
     include_edits: bool,
 ) -> Value {
     let edit_count = u64::try_from(change.edits.len()).unwrap_or(u64::MAX);
-    let mut map = record(&change.path, change.kind, edit_count, effect, reason);
+    let mut map = record(&change.path, change.kind.name(), edit_count, effect, reason);
     if include_edits {
         if let Some(digest) = change.source_digest.as_ref() {
             let _unused2 = map.insert("source_digest".to_owned(), Value::String(digest.clone()));
@@ -141,19 +158,31 @@ pub fn change_value(
 #[must_use]
 #[inline]
 pub fn refusal_value(path: &str, kind: ChangeKind, reason: &str) -> Value {
-    Value::Object(record(path, kind, 0, ChangeEffect::Refused, Some(reason)))
+    Value::Object(record(
+        path,
+        kind.name(),
+        0,
+        ChangeEffect::Refused,
+        Some(reason),
+    ))
+}
+
+#[must_use]
+#[inline]
+pub fn written_value(path: &str, write: FileWrite) -> Value {
+    Value::Object(record(path, write.name(), 1, ChangeEffect::Applied, None))
 }
 
 fn record(
     path: &str,
-    kind: ChangeKind,
+    kind: &str,
     edit_count: u64,
     effect: ChangeEffect,
     reason: Option<&str>,
 ) -> serde_json::Map<String, Value> {
     let mut map = base("change");
     let _unused4 = map.insert("path".to_owned(), Value::String(path.to_owned()));
-    let _unused5 = map.insert("kind".to_owned(), Value::String(kind.name().to_owned()));
+    let _unused5 = map.insert("kind".to_owned(), Value::String(kind.to_owned()));
     let _unused6 = map.insert("edit_count".to_owned(), Value::from(edit_count));
     let _unused7 = map.insert("effect".to_owned(), Value::String(effect.name().to_owned()));
     if let Some(reason) = reason {
@@ -277,6 +306,19 @@ mod tests {
         assert_eq!(event["edit_count"], Value::from(0u64));
         assert_eq!(event["effect"], Value::from("refused"));
         assert_eq!(event["reason"], Value::from("conflicting_candidates"));
+    }
+
+    #[test]
+    fn written_files_name_what_happened_to_them() {
+        for (write, kind) in [
+            (FileWrite::Create, "create"),
+            (FileWrite::Delete, "delete"),
+            (FileWrite::Modify, "modify"),
+        ] {
+            let event = written_value("a.py", write);
+            assert_eq!(event["kind"], Value::from(kind));
+            assert_eq!(event["effect"], Value::from("applied"));
+        }
     }
 
     #[test]

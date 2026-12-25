@@ -311,7 +311,7 @@ fn text_only_commands_ignore_a_json_output_default() {
     let env_get = |name: &str| (name == "DX_OUTPUT").then(|| "json".to_owned());
     for (args, command) in [
         (&["completion"][..], DxCommand::Completion),
-        (&["deploy", "--bogus"][..], DxCommand::Deploy),
+        (&["explain", "--bogus"][..], DxCommand::Explain),
     ] {
         let error = parse_with(args, &env_get).expect_err("the parser rejects the arguments");
         assert!(
@@ -331,12 +331,14 @@ fn text_only_commands_ignore_a_json_output_default() {
 fn agent_sessions_keep_text_only_failures_in_text() {
     let consumer = Consumer::new();
     let agent = [("CLAUDECODE", "1")];
-    let outcome = consumer.run(&["deploy", "--bogus"], &agent, false);
+    let deploy = consumer.run(&["deploy", "--bogus"], &agent, false);
+    assert_terminal_failure(&deploy, "invalid_arguments", "input", 2);
+    let outcome = consumer.run(&["explain", "--bogus"], &agent, false);
     assert_eq!(outcome.status.code(), Some(2i32), "{}", outcome.context());
     assert!(outcome.out.is_empty(), "{}", outcome.context());
     assert!(outcome.err.starts_with("dx: "), "{}", outcome.context());
     assert!(
-        outcome.err.contains("Usage: dx deploy "),
+        outcome.err.contains("Usage: dx explain "),
         "{}",
         outcome.context()
     );

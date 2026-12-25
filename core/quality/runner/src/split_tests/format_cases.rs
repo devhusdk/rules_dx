@@ -1,5 +1,5 @@
 use super::check_runs::CHECK_ONLY;
-use super::shard::{Shard, env_value, exit};
+use super::shard::{Shard, env_value, exit, made_dirs};
 use super::tool_case::{Pairs, ToolCase, ToolFix};
 use quality_result::proto::Severity::{Error, Warning};
 
@@ -11,9 +11,13 @@ const FORMAT: Shard = Shard {
 const LATEX_DIRTY: &str = "\\begin{itemize}\n\\item one\n\\end{itemize}\n";
 const LATEX_CLEAN: &str = "\\begin{itemize}\n\t\\item one\n\\end{itemize}\n";
 
-const LATEXINDENT_HOME: Pairs = &[
+const LATEXINDENT_ENV: Pairs = &[
     ("HOME", "${scratch}/dx-latexindent/home"),
     ("USERPROFILE", "${scratch}/dx-latexindent/home"),
+    #[cfg(windows)]
+    ("LC_ALL", "C"),
+    #[cfg(windows)]
+    ("PAR_GLOBAL_TEMP", "${scratch_parent}/dx-latexindent-par"),
 ];
 
 const LATEXINDENT: ToolCase = ToolCase {
@@ -27,7 +31,7 @@ const LATEXINDENT: ToolCase = ToolCase {
     clean: exit(0, LATEX_CLEAN, ""),
     dirty: exit(1, LATEX_CLEAN, ""),
     each_file: true,
-    env: LATEXINDENT_HOME,
+    env: LATEXINDENT_ENV,
     failures: &[
         (exit(7, LATEX_CLEAN, ""), "exited 7"),
         (
@@ -265,7 +269,7 @@ const NOTEBOOK: &str = "{\n  \"cells\": [\n    {\n      \"cell_type\": \"markdow
 const NOTEBOOK_STRIPPED: &str = "{\n  \"cells\": [\n    {\n      \"cell_type\": \"markdown\",\n      \"metadata\": {},\n      \"source\": [\"# Title\"]\n    },\n    {\n      \"cell_type\": \"code\",\n      \"execution_count\": null,\n      \"metadata\": {\"tags\": [\"keep\"]},\n      \"outputs\": [],\n      \"source\": [\"print('hi')\"]\n    }\n  ],\n  \"metadata\": {\"kernelspec\": {\"language\": \"R\"}},\n  \"nbformat\": 4,\n  \"nbformat_minor\": 5\n}\n";
 
 const NOTEBOOK_OUTPUTS: ToolCase = ToolCase {
-    args: &["quality_notebook", "outputs", "${files}"],
+    args: &["outputs", "${files}"],
     dirty: exit(
         1,
         concat!(
@@ -281,7 +285,7 @@ const NOTEBOOK_OUTPUTS: ToolCase = ToolCase {
         (exit(101, "", "panicked\n"), "exited 101"),
     ],
     fix: Some(ToolFix {
-        args: &["quality_notebook", "outputs", "--fix", "${files}"],
+        args: &["outputs", "--fix", "${files}"],
         changed: &[("n.ipynb", NOTEBOOK_STRIPPED)],
     }),
     found: &[
@@ -326,9 +330,7 @@ fn chktex_reads_the_texmf_tree_beside_its_binary() {
         doc["tools"]["chktex"]["binary"] = serde_json::json!("external/texlive/bin/arch/chktex");
     });
     assert_eq!(
-        env_value(planned.check(), "TEXMFCNF")
-            .unwrap()
-            .replace('\\', "/"),
+        env_value(planned.check(), "TEXMFCNF").unwrap(),
         "${execroot}/external/texlive/texmf-dist/web2c"
     );
 }
@@ -336,12 +338,7 @@ fn chktex_reads_the_texmf_tree_beside_its_binary() {
 #[test]
 fn latexindent_has_the_directories_it_writes_to_and_keeps_the_line_ending() {
     let planned = LATEXINDENT.shard.planned();
-    let made: Vec<String> = planned
-        .check()
-        .make_dirs
-        .iter()
-        .map(|dir| dir.replace('\\', "/"))
-        .collect();
+    let made = made_dirs(planned.check());
     for wanted in [
         "${scratch}/.dx-latexindent",
         "${scratch}/dx-latexindent/home",

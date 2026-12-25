@@ -12,6 +12,9 @@ common --@rules_dx//config:clippy_flag=-Aclippy::doc_broken_link
 common --@rules_dx//config:clippy_flag=-Aclippy::doc_comment_double_space_linebreaks
 common --@rules_dx//config:clippy_flag=-Aclippy::doc_link_code
 
+build:release_cell --config=dx_build_release
+build:release_cell --@rules_go//go/config:pure
+
 coverage --test_tag_filters=-no-coverage,-dx-no-coverage-collector
 
 common --local_resources=nested_bazel=2
@@ -49,6 +52,7 @@ coverage:macos --copt=-fno-profile-instr-generate
 coverage:macos --copt=-fno-coverage-mapping
 
 common:bb --remote_cache=grpcs://remote.buildbuddy.io
+common:dx_remote_cache --config=bb
 common:linux --credential_helper=remote.buildbuddy.io=%workspace%/tools/buildbuddy-credential-helper.sh
 common:macos --credential_helper=remote.buildbuddy.io=%workspace%/tools/buildbuddy-credential-helper.sh
 common:windows --credential_helper=remote.buildbuddy.io=%workspace%/tools/buildbuddy-credential-helper.bat

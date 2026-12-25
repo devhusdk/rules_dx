@@ -29,8 +29,6 @@ go_library(
         "//gazelle/common",
         "@gazelle//config",
         "@gazelle//language",
-        "@gazelle//resolve",
-        "@gazelle//v2/label",
         "@gazelle//v2/rule",
     ],
 )
@@ -48,20 +46,14 @@ go_test(
     deps = [
         "//gazelle/common/fixture",
         "//gazelle/common/treetest",
+        "@gazelle//resolve",
+        "@gazelle//v2/label",
         "@gazelle//v2/merger",
     ],
 )
 
 real_source_target(
     name = "corpus_sources",
-    markdown_srcs = [
-        "testdata/entries/README.md",
-        "testdata/fixture_testonly/README.md",
-        "testdata/npm_workspace/README.md",
-        "testdata/npm_workspace_hub/README.md",
-        "testdata/source_only/README.md",
-        "testdata/test_config/README.md",
-    ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

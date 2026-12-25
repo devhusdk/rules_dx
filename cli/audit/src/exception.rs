@@ -9,6 +9,7 @@ use serde::Deserialize;
 
 use crate::base::base_text;
 use crate::vuln::{AdvisoryKind, VersionScope};
+use chrono::{Datelike as _, NaiveDate};
 use dx_error::line_at;
 use globset::{Glob, GlobBuilder};
 use toml::de;
@@ -300,30 +301,32 @@ pub fn validate_uncovered(
     })
 }
 
+fn parse_date(value: &str) -> Result<NaiveDate, ExceptionProblem> {
+    let bytes = value.as_bytes();
+    let shaped = bytes.len() == 10
+        && bytes.get(4) == Some(&b'-')
+        && bytes.get(7) == Some(&b'-')
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit());
+    match NaiveDate::parse_from_str(value, "%Y-%m-%d") {
+        Ok(date) if shaped && date.year() >= 1 => Ok(date),
+        _ => Err(ExceptionProblem::InvalidDate {
+            value: value.to_owned(),
+        }),
+    }
+}
+
 #[inline]
 pub fn check_expiry(expires: &str, today: &str) -> Result<(), ExceptionProblem> {
-    use dx_config::conventions::{self, ConventionProblem};
-    conventions::check_expiry(expires, today).map_err(|problem| {
-        let invalid = |other: ConventionProblem| ExceptionProblem::InvalidDate {
-            value: other.to_string(),
-        };
-        match problem {
-            ConventionProblem::Expired {
-                expires: expired_on,
-                today: expired_today,
-            } => ExceptionProblem::Expired {
-                expires: expired_on,
-                today: expired_today,
-            },
-            ConventionProblem::InvalidDate { value } => ExceptionProblem::InvalidDate { value },
-            ConventionProblem::EmptyField { field } => {
-                invalid(ConventionProblem::EmptyField { field })
-            }
-            ConventionProblem::BadPattern { value } => {
-                invalid(ConventionProblem::BadPattern { value })
-            }
-        }
-    })
+    if parse_date(expires)? <= parse_date(today)? {
+        return Err(ExceptionProblem::Expired {
+            expires: expires.to_owned(),
+            today: today.to_owned(),
+        });
+    }
+    Ok(())
 }
 
 #[must_use]

@@ -67,7 +67,7 @@ An ecosystem is upstream class when all three hold, else dx class.
 - An upstream class extension is the upstream one under the rules_dx label. Its tag takes the lock label, and the manifest label if upstream needs it.
 - No tag has a `sha256`, `integrity`, `digest`, `digests`, `checksums`, `version` or `url` attribute.
 - No package is declared with `use_repo_rule` or one tag per package.
-- `lock_hub` in `core/pins.bzl` makes every dx class extension; the language passes one function returning a package's BUILD file.
+- `create_hubs` in `core/pins.bzl` creates the hubs of every dx class extension. `lock_extension` wraps it for a language that only needs one function returning a package's BUILD file.
 - An archive downloads only with the lock's digest; a package without one fails the extension.
 - Module extension facts hold only values derived from sha256-pinned inputs. An extension runs no resolver and returns `reproducible = True`.
 

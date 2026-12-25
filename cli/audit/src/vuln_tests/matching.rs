@@ -2,7 +2,7 @@ use super::{advisories, advisory, packages};
 use crate::vuln::{
     LockedPackage, REASON_GIT, REASON_PRIVATE, Unassessed, VersionScope, VulnFinding,
     canonical_severity, exact_scope, fixes_advisory, match_packages, normalize_level,
-    version_affected, version_assess,
+    parse_snapshot, version_affected, version_assess,
 };
 
 #[test]
@@ -25,6 +25,45 @@ fn matching_reports_findings_with_and_without_fix() {
     assert_eq!(react_finding.severity, "unknown");
     assert_eq!(react_finding.level, "error");
     assert_eq!(react_finding.fixed, Vec::<String>::new());
+}
+
+#[test]
+fn one_advisory_with_overlapping_scopes_is_reported_once_with_every_fix() {
+    let text = r#"[{
+        "id": "GHSA-overlap-0001",
+        "modified": "2026-09-18T00:00:00Z",
+        "affected": [
+            {
+                "package": {"name": "serde", "ecosystem": "crates.io"},
+                "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.0.150"}]}],
+                "versions": ["1.0.100"]
+            },
+            {
+                "package": {"name": "serde", "ecosystem": "crates.io"},
+                "ranges": [{"type": "SEMVER", "events": [{"introduced": "1.0.0"}, {"fixed": "1.1.0"}]}]
+            }
+        ]
+    }]"#;
+    let found = parse_snapshot(text).expect("osv parses");
+    let locked = [
+        LockedPackage::new("cargo", "serde", "1.0.100"),
+        LockedPackage::new("cargo", "serde", "1.0.120"),
+    ];
+    let (findings, _) = match_packages(&locked, &found);
+    let read: Vec<(&str, Vec<&str>)> = findings
+        .iter()
+        .map(|finding| {
+            let fixed = finding.fixed.iter().map(String::as_str).collect();
+            (finding.version.as_str(), fixed)
+        })
+        .collect();
+    assert_eq!(
+        read,
+        [
+            ("1.0.100", vec!["1.0.150", "1.1.0"]),
+            ("1.0.120", vec!["1.0.150", "1.1.0"]),
+        ]
+    );
 }
 
 #[test]

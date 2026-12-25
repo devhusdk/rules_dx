@@ -1,0 +1,32 @@
+Upstream: held (bazel-contrib/rules_kotlin)
+Why: `kt_kotlinc_options` takes a `base`, whose value every option left at its default keeps, so a target changes one option of an existing set without copying the others
+diff --git a/src/main/starlark/core/options/opts.kotlinc.bzl b/src/main/starlark/core/options/opts.kotlinc.bzl
+index f8596c8..b957167 100755
+--- a/src/main/starlark/core/options/opts.kotlinc.bzl
++++ b/src/main/starlark/core/options/opts.kotlinc.bzl
+@@ -718,13 +718,23 @@ KotlincOptions = provider(
+ )
+ 
+ def _kotlinc_options_impl(ctx):
+-    return [KotlincOptions(**{n: getattr(ctx.attr, n, None) for n in _KOPTS})]
++    options = {n: getattr(ctx.attr, n, None) for n in _KOPTS}
++    if ctx.attr.base:
++        for n, o in _KOPTS.items():
++            if options[n] == o.args["default"]:
++                options[n] = getattr(ctx.attr.base[KotlincOptions], n)
++    return [KotlincOptions(**options)]
+ 
+ kt_kotlinc_options = rule(
+     implementation = _kotlinc_options_impl,
+     doc = "Define kotlin compiler options.",
+     provides = [KotlincOptions],
+-    attrs = {n: o.type(**o.args) for n, o in _KOPTS.items()},
++    attrs = {n: o.type(**o.args) for n, o in _KOPTS.items()} | {
++        "base": attr.label(
++            doc = "Options to start from. An option left at its default takes the value it has here.",
++            providers = [KotlincOptions],
++        ),
++    },
+ )
+ 
+ def kotlinc_options_to_flags(kotlinc_options):

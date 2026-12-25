@@ -1,15 +1,18 @@
 use super::editor::{EditorTools, render_editor_recommendations, render_editor_settings};
 use super::workflow::{
-    CONSUMER_WORKFLOW_PATH, CiProvider, DEFAULT_BRANCH_FALLBACK, GITLAB_CI_PATH,
-    RELEASE_WORKFLOW_PATH, detect_default_branch, render_consumer_caller_for, render_gitlab_caller,
-    render_release_caller,
+    CONSUMER_WORKFLOW_PATH, CiProvider, DEFAULT_BRANCH_FALLBACK, RELEASE_WORKFLOW_PATH,
+    detect_default_branch, render_consumer_caller_for, render_gitlab_caller, render_release_caller,
 };
 use super::{FileKind, ScaffoldFile, with_header};
 use crate::AdoptError;
 use crate::Ownership;
 use crate::SourceTree;
+use crate::build_output::BAZEL_LOCK;
 use crate::families;
 use alloc::collections::BTreeSet;
+use core::iter;
+use dx_generate::{GITLAB_CI, generated_attributes};
+use dx_module_bazel::REPO_BAZEL;
 use dx_path::state;
 use dx_preset::PRESET_BAZEL_PIN;
 use std::path::Path;
@@ -28,9 +31,9 @@ pub(crate) const ENVRC_CONTENT: &str = concat!(
     "watch_file .cache/dx/current\n",
 );
 
-pub(crate) const BAZELIGNORE_LINES: [&str; 1] = [".cache/dx"];
+pub(super) const IGNORED_DIRS: [&str; 2] = ["**/node_modules", state::LOCAL_DIR];
 
-const GITATTRIBUTES_CONTENT: &str = concat!(
+const EOL_ATTRIBUTES: &str = concat!(
     "* text=auto eol=lf\n",
     "*.bat text eol=crlf\n",
     "*.cmd text eol=crlf\n",
@@ -60,10 +63,27 @@ pub(crate) fn devcontainer_json() -> String {
     )
 }
 
-#[must_use]
-#[inline]
-pub(crate) fn bazelignore_content() -> String {
-    format!("{}\n", BAZELIGNORE_LINES.join("\n"))
+pub(super) fn generated_patterns() -> Vec<&'static str> {
+    iter::once(BAZEL_LOCK)
+        .chain(dx_ecosystems::supported_locks())
+        .collect()
+}
+
+fn gitattributes_content(provider: CiProvider) -> String {
+    let attributes = generated_attributes(provider == CiProvider::Gitlab);
+    let generated = generated_patterns()
+        .iter()
+        .flat_map(|pattern| [pattern, " ", attributes, "\n"])
+        .collect::<String>();
+    format!("{EOL_ATTRIBUTES}{generated}")
+}
+
+fn repo_bazel_content() -> String {
+    let dirs = IGNORED_DIRS
+        .iter()
+        .flat_map(|dir| ["    \"", dir, "\",\n"])
+        .collect::<String>();
+    format!("ignore_directories([\n{dirs}])\n")
 }
 
 #[inline]
@@ -87,16 +107,6 @@ pub(crate) fn validate_init_module(module_name: &str) -> Result<String, AdoptErr
         });
     }
     Ok(module.to_owned())
-}
-
-#[inline]
-pub fn bazelignore_covers_dx(text: &str) -> bool {
-    text.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .map(|line| line.strip_prefix("./").unwrap_or(line))
-        .map(|line| line.strip_suffix('/').unwrap_or(line))
-        .any(|line| line == state::CACHE_DIR || line == state::LOCAL_DIR)
 }
 
 #[inline]
@@ -165,12 +175,16 @@ pub(super) fn plan_init_files_full(
             path: ".devcontainer/devcontainer.json".to_owned(),
         },
         ScaffoldFile {
-            content: with_header(Ownership::Lines, ".bazelignore", &bazelignore_content()),
-            kind: FileKind::Bazelignore,
-            path: ".bazelignore".to_owned(),
+            content: with_header(Ownership::Lines, REPO_BAZEL, &repo_bazel_content()),
+            kind: FileKind::RepoBazel,
+            path: REPO_BAZEL.to_owned(),
         },
         ScaffoldFile {
-            content: with_header(Ownership::Once, ".gitattributes", GITATTRIBUTES_CONTENT),
+            content: with_header(
+                Ownership::Once,
+                ".gitattributes",
+                &gitattributes_content(provider),
+            ),
             kind: FileKind::WriteOnce,
             path: ".gitattributes".to_owned(),
         },
@@ -215,7 +229,7 @@ pub(super) fn plan_init_files_full(
         CiProvider::Gitlab => files.push(ScaffoldFile {
             content: render_gitlab_caller(),
             kind: FileKind::GitlabPin,
-            path: GITLAB_CI_PATH.to_owned(),
+            path: GITLAB_CI.to_owned(),
         }),
         CiProvider::None => {}
     }

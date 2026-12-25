@@ -1,0 +1,17 @@
+load("@rules_dx//core:defs.bzl", "dx_tool_config")
+load("@rules_dx//python:defs.bzl", "python_library")
+
+dx_tool_config(
+    name = "ruff_config",
+    src = "ruff.toml",
+    tool = "ruff",
+    visibility = ["//nested:__subpackages__"],
+)
+
+python_library(
+    name = "lib",
+    srcs = ["lib.py"],
+    aspect_hints = [":ruff_config"],
+    imports = ["."],
+    visibility = ["//visibility:public"],
+)

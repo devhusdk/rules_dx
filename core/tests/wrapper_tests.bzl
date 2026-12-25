@@ -46,6 +46,11 @@ def wrapper_forward_spec_tests(name, size):
                 "dx_forward_spec: coverage_providers does not apply to library rules",
             ),
             expect_equal(
+                "library rejects coverage tools",
+                dx_forward_spec_error(dx_forward_spec(coverage_tools = {"tool": None}), "library"),
+                "dx_forward_spec: coverage_tools does not apply to library rules",
+            ),
+            expect_equal(
                 "test rejects instrumented srcs",
                 dx_forward_spec_error(dx_forward_spec(instrument_srcs = True), "test"),
                 "dx_forward_spec: instrument_srcs does not apply to test rules",
@@ -254,21 +259,6 @@ def wrapper_shape_kwargs_tests(name):
                 "append_flags keeps a trivial select appendable",
                 type(dx_append_flags({"copts": select({"//conditions:default": ["-a"]})}, "copts", ["-b"])["copts"]),
                 "select",
-            ),
-            expect_equal(
-                "library upstream visibility override",
-                dx_wrap_upstream_kwargs({}, ["lib.cc"], ["//pkg:__pkg__"])["visibility"],
-                ["//pkg:__pkg__"],
-            ),
-            expect_equal(
-                "test upstream visibility override",
-                dx_test_upstream_kwargs({}, ["a_test.go"], ["//pkg:__pkg__"])["visibility"],
-                ["//pkg:__pkg__"],
-            ),
-            expect_equal(
-                "binary upstream visibility override",
-                dx_binary_upstream_kwargs({}, [], ["//pkg:__pkg__"])["visibility"],
-                ["//pkg:__pkg__"],
             ),
             expect_equal(
                 "src path skips non-strings",

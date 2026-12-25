@@ -42,23 +42,29 @@ To turn this off for one target, set `nullable = "disable"` on it.
 ## Generate
 
 `dx generate` writes `csharp_library`, `csharp_binary` and `csharp_test`
-targets from your `.cs` files and their `using` directives. A `using` of a
-namespace that a local library declares resolves to that library. Any other
-namespace resolves to the package in `nuget.lock.json` named after it, so
-`Newtonsoft.Json.Linq` resolves to `newtonsoft.json`.
+targets from your `.cs` files and their `using` directives. A file with a
+`Main` method or top-level statements gets its own `csharp_binary` that
+depends on the library of the directory. The library lists the binary and its
+tests in `internals_visible_to`, so they can use its `internal` types. A
+`using` of a namespace that a local library declares resolves to that library.
+Any other namespace resolves to the package in `nuget.lock.json` named after
+it, so `Newtonsoft.Json.Linq` resolves to `newtonsoft.json`.
 
 The `csharp/tests/fixtures/adopt_csharp` tree shows a full run.
 
 ## Quality
 
 `csharpier` formats, `roslyn` lints and `csc` typechecks. None of them runs
-until you turn it on in `dx.toml`:
+until you turn it on in `MODULE.bazel`:
 
-```toml
-[families.csharp]
-format = ["csharpier"]
-lint = ["roslyn", "typos"]
-typecheck = ["csc"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(
+    language = "csharp",
+    format = ["csharpier"],
+    lint = ["roslyn", "typos"],
+    typecheck = ["csc"],
+)
 ```
 
 dx fetches all three, so you install nothing:
@@ -83,6 +89,13 @@ name, so your editor and `dx` report the same findings. Start from
 compile that `roslyn` uses, so no extra compile runs. Analyzer findings come
 from `roslyn`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
+
+## Tests
+
+A `csharp_test` that runs xUnit v2, xUnit v3 or NUnit and contains no test fails.
+So does one that runs MSTest: its own runner reports this. A filter that matches
+nothing does not fail an xUnit or NUnit test. A skipped test counts as a test.
+A test with its own `main` that runs no framework passes when it returns 0.
 
 ## Coverage
 

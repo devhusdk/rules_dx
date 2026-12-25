@@ -12,7 +12,13 @@ import (
 const languageName = "zig"
 
 var zigKinds = map[string]rule.KindInfo{
-	LibraryKind: {
+	LibraryKind: mainKindInfo(),
+	BinaryKind:  mainKindInfo(),
+	TestKind:    common.LibraryKindInfo("main"),
+}
+
+func mainKindInfo() rule.KindInfo {
+	return rule.KindInfo{
 		MatchAttrs:    []string{"main"},
 		NonEmptyAttrs: map[string]bool{"main": true},
 		MergeableAttrs: map[string]bool{
@@ -22,8 +28,7 @@ var zigKinds = map[string]rule.KindInfo{
 			"srcs":       true,
 		},
 		ResolveAttrs: map[string]bool{"deps": true},
-	},
-	TestKind: common.LibraryKindInfo("main"),
+	}
 }
 
 type zigLang struct {
@@ -35,7 +40,7 @@ func NewLanguage() language.Language {
 		LanguageName:   languageName,
 		LibraryKind:    LibraryKind,
 		Kinds:          zigKinds,
-		ExtraKinds:     []string{TestKind},
+		ExtraKinds:     []string{BinaryKind, TestKind},
 		DefsPackage:    "zig:defs.bzl",
 		ImportAttr:     "main",
 		Identity:       func(name string) string { return name },
@@ -71,18 +76,27 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		return f
 	}
+	files := readModuleFiles(args, facts)
+	inBinaries := files.onlyInBinaries(args, rep)
+	inLibrary := files.reachFromLibrary(inBinaries)
 	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		OwnsByName:   true,
 		IsSource: func(file string) bool {
-			return isSupported(file) && !IsTestSource(file) && !IsBuildScript(file)
+			return isModuleSource(file) && !inBinaries[file]
 		},
-		DirName:      DirTargetName,
-		RootHint:     func(args language.GenerateArgs) string { return rootHint(args, rep) },
-		DefinesMain:  func(content []byte) bool { return facts(content).main },
-		MainRule:     "zig_binary",
-		MainPhrase:   "pub fn main sources",
+		DirName:     DirTargetName,
+		RootHint:    func(args language.GenerateArgs) string { return rootHint(args, rep) },
+		DefinesMain: func(content []byte) bool { return facts(content).main },
+		MainRule:    BinaryKind,
+		Binaries: &common.BinarySpec{
+			MainAttr: true,
+			Shared:   func(src string, _ common.ParsedSource) bool { return inLibrary[src] },
+			Make: func(r *rule.Rule, existing common.ExistingBinary, src string, _ []byte, _ common.ParsedSource) error {
+				return files.setSources(args, r, existing, src)
+			},
+		},
 		ParseImports: func(content []byte) []string { return facts(content).imports },
 		IsStdLib:     IsStdLib,
 		OrderSrcs: func(name string, sources []string, _ map[string][]byte, _ map[string]common.ParsedSource) ([]string, error) {

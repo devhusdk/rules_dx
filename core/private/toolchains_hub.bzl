@@ -1,5 +1,6 @@
 """The dx_toolchains extension: the one hub of every toolchain() rules_dx registers for consumers."""
 
+load("//core:module_tags.bzl", "owner_tags")
 load("//core:pins_data.bzl", "PINS", "TOOLCHAINS")
 load("//core:repo.bzl", "hub_repo")
 load("//core:toolchain_hub.bzl", "pins_hub")
@@ -12,14 +13,11 @@ def _dx_toolchains_impl(mctx):
         name + "/BUILD.bazel": pins_hub(name, PINS[name]["cells"].keys(), str(Label(pin["toolchain_type"])), pin["compatible_with"])
         for name, pin in TOOLCHAINS.items()
     }
-    for mod in mctx.modules:
-        for tag in mod.tags.package:
-            if mod.name != "rules_dx":
-                fail("dx_toolchains: {} sets package {}; only rules_dx declares the packages of @dx_toolchains".format(mod.name, tag.name))
-            path = tag.name + "/BUILD.bazel"
-            if path in files:
-                fail("dx_toolchains: package {} is declared twice".format(tag.name))
-            files[path] = mctx.read(tag.build)
+    for tag in owner_tags(mctx.modules, "dx_toolchains", "package", "rules_dx", lambda tag: tag.name):
+        path = tag.name + "/BUILD.bazel"
+        if path in files:
+            fail("dx_toolchains: package {} already comes from a pin or protoc; found".format(tag.name), tag)
+        files[path] = mctx.read(tag.build)
     hub_repo(name = "dx_toolchains", files = files)
     return mctx.extension_metadata(reproducible = True)
 

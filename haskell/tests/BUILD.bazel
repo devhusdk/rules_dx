@@ -1,6 +1,8 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_haskell//haskell:cabal.bzl", "haskell_cabal_library")
+load("//cc/private/toolchain:select.bzl", "cc_toolchain_test")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
+load("//core:platform_key.bzl", "platform_constraints")
 load("//core/exec:exec_tool.bzl", "exec_tool")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
@@ -30,6 +32,15 @@ haskell_locale_test(
     size = "small",
     src = "fixtures/locale/Unicode.hs",
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
+)
+
+cc_toolchain_test(
+    name = "gcc_linker_test",
+    size = "small",
+    compiler = "gcc",
+    target_compatible_with = platform_constraints("linux_x86_64"),
+    target_toolchains = ["//core/tests/target_toolchains:custom_gcc_x86_64"],
+    test = "//haskell/tests/conformance:pass_subject_test",
 )
 
 dx_haskell_coverage_tests(
@@ -192,8 +203,10 @@ cabal_tool_inputs_test(
 test_suite(
     name = "fixture_tests",
     tests = [
+        "//haskell/tests/fixtures/mingw_cc:external_include_paths_test",
         "//haskell/tests/fixtures/mingw_cc:mingw_cc_test",
         "//haskell/tests/fixtures/runtime:char_bits_test",
+        "//haskell/tests/fixtures/runtime:external_header_test",
         "//haskell/tests/fixtures/runtime:probe_test",
     ],
 )

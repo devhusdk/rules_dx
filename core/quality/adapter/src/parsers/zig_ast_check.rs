@@ -109,7 +109,7 @@ mod tests {
     }
 
     #[test]
-    fn unparseable_errors_are_shown_on_their_file() {
+    fn unparsable_errors_are_shown_on_their_file() {
         let err = "lib/a.zig:2:9: error: unused local variable\nlib/a.zig: error: unexpected end of file\n";
         let found = parse_zig_ast_check(b"", err.as_bytes(), Some(1i32), &FILES).expect("parsed");
         assert_eq!(found.len(), 2);

@@ -1,6 +1,7 @@
 """Pin helpers shared by the package-hub repository rules."""
 
 load(":lock_repo.bzl", "lock_repo")
+load(":module_tags.bzl", "unique_tags")
 
 visibility(["//ansible/...", "//bicep/...", "//cli/...", "//core/...", "//csharp/...", "//d/...", "//elixir/...", "//fortran/...", "//haskell/...", "//lua/...", "//ocaml/...", "//perl/...", "//php/...", "//powershell/...", "//ruby/...", "//swift/...", "//terraform/...", "//zig/..."])
 
@@ -69,12 +70,12 @@ def _closure_problems(packages, where):
                 problems.append("%spackage %s has an archive whose strip_prefix is not a string" % (where, name))
     return problems
 
-lock_tag = tag_class(
-    attrs = {
-        "lock": attr.label(mandatory = True, allow_single_file = [".json"], doc = "The dx lock file of the repository."),
-        "name": attr.string(mandatory = True, doc = "The name of the repository."),
-    },
-)
+LOCK_ATTRS = {
+    "lock": attr.label(mandatory = True, allow_single_file = [".json"], doc = "The dx lock file of the repository."),
+    "name": attr.string(mandatory = True, doc = "The name of the repository."),
+}
+
+lock_tag = tag_class(attrs = LOCK_ATTRS)
 
 def read_lock(mctx, tag, validate = None):
     """Returns the decoded lock of a `lock` tag; fails, naming the file, when it cannot build a hub."""
@@ -86,16 +87,18 @@ def read_lock(mctx, tag, validate = None):
         fail("%s %s" % (tag.lock, "; ".join(problems)))
     return lock
 
-def create_hubs(mctx, kind, create):
-    """Creates the hubs of every `lock` tag with `create`, which returns the names the root module imports, and returns the extension metadata; `kind` names the hub in errors."""
-    direct = []
-    dev = []
+def create_hubs(mctx, kind, create, direct = [], dev = []):
+    """Creates the hubs of every `lock` tag with `create`, which returns the names the root module imports, and returns the extension metadata; `kind` names the hub in errors, `direct` and `dev` name what else the root module imports."""
+    direct = list(direct)
+    dev = list(dev)
     declared = {}
+    unique_tags(mctx.modules, kind, "lock", lambda tag: tag.name)
     for module in mctx.modules:
         for tag in module.tags.lock:
             if tag.name in declared:
-                fail("%s hub %r is declared by both %s and %s" % (kind, tag.name, declared[tag.name], module.name))
-            declared[tag.name] = module.name
+                first = declared[tag.name]
+                fail("%s hub %r is declared by both %s and %s; found" % (kind, tag.name, first.module, module.name), first.tag, "and", tag)
+            declared[tag.name] = struct(module = module.name, tag = tag)
             names = create(tag)
             if module.is_root:
                 (dev if mctx.is_dev_dependency(tag) else direct).extend(names)
@@ -109,20 +112,21 @@ def list_literal(items):
     """Returns the Starlark list literal of a list of strings."""
     return "[" + ", ".join(['"%s"' % item for item in items]) + "]"
 
-def _lock_hub(mctx, build_file, validate):
-    for module in mctx.modules:
-        for tag in module.tags.lock:
-            lock = read_lock(mctx, tag, validate)
-            lock_repo(
-                name = tag.name,
-                lock = json.encode(lock),
-                builds = {package["name"]: build_file(package) for package in lock["packages"]},
-            )
-    return mctx.extension_metadata(reproducible = True)
+def _lock_hub(mctx, kind, build_file, validate):
+    def create(tag):
+        lock = read_lock(mctx, tag, validate)
+        lock_repo(
+            name = tag.name,
+            lock = json.encode(lock),
+            builds = {package["name"]: build_file(package) for package in lock["packages"]},
+        )
+        return [tag.name]
 
-def lock_extension(build_file, validate = None):
-    """Returns the hub module extension that creates one repository per `lock` tag."""
+    return create_hubs(mctx, kind, create)
+
+def lock_extension(kind, build_file, validate = None):
+    """Returns the hub module extension that creates one repository per `lock` tag; `kind` names the hub in errors."""
     return module_extension(
-        implementation = lambda mctx: _lock_hub(mctx, build_file, validate),
+        implementation = lambda mctx: _lock_hub(mctx, kind, build_file, validate),
         tag_classes = {"lock": lock_tag},
     )

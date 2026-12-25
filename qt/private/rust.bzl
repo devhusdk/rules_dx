@@ -6,9 +6,9 @@ load(":defs.bzl", "QT_COMPATIBLE_WITH", "qt_rust_cc_library")
 
 visibility(["//qt"])
 
-_CXX_CRATE = Label("//qt/private/tools/rust:cxx")
+_CXX_CRATE = Label("//qt/private/crates:cxx")
 
-_CXX_QT_CRATE = Label("//qt/private/tools/rust:cxx_qt")
+_CXX_QT_CRATE = Label("//qt/private/crates:cxx_qt")
 
 def qt_rust_library(
         name,

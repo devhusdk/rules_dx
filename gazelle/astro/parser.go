@@ -2,6 +2,7 @@ package astro
 
 import (
 	"bytes"
+
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
@@ -25,12 +26,7 @@ func ParseImports(content []byte, dir string) []common.ImportRef {
 }
 
 func splitFence(src []byte) (fenced bool, front, rest []byte, ok bool) {
-	var first, after []byte
-	if nl := bytes.IndexByte(src, '\n'); nl < 0 {
-		first, after = src, nil
-	} else {
-		first, after = src[:nl], src[nl+1:]
-	}
+	first, after, _ := bytes.Cut(src, []byte{'\n'})
 	if string(trimFenceLine(first)) != "---" {
 		return false, nil, nil, false
 	}

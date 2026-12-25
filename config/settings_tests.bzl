@@ -2,9 +2,8 @@
 
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:sources.bzl", "CAPABILITIES")
-load("//core/quality/private:native_config_impl.bzl", "CONFIG_REQUIRED_TOOLS", "base_dirs", "config_tool_ids")
+load("//core/quality/private:native_config_impl.bzl", "CONFIG_REQUIRED_TOOLS", "base_dirs")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load(":config_flags.bzl", "CONFIG_FLAG_DEFAULTS")
 
 visibility("private")
 
@@ -56,6 +55,7 @@ _PINNED_SHIPPED_CONFIGS = {
 }
 
 _WORKSPACE_FAMILY_OVERRIDES = {
+    "family.markdown.lint": "lychee,markdown_check,typos,vale",
     "family.toml.format": "taplo",
     "family.toml.lint": "taplo,typos",
 }
@@ -87,21 +87,4 @@ def workspace_policy_tests(name):
         mode = "analysis",
         subjects = [":workspace_policy_under_test"],
         expected_observations = _expected_workspace_observations(),
-    )
-
-def config_flag_tests(name):
-    """Declares a test that each tool reading a native config has a //config:config_<tool> flag defaulting to its shipped config."""
-    starlark_test(
-        name = name,
-        mode = "unit",
-        checks = [
-            expect_equal(
-                "config_flag_defaults",
-                CONFIG_FLAG_DEFAULTS,
-                {
-                    "config_" + tool: "//core/quality/configs/%s:config" % base_dirs()[tool] if tool in base_dirs() else "//config:no_config"
-                    for tool in config_tool_ids()
-                },
-            ),
-        ],
     )

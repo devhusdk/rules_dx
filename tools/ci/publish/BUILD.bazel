@@ -36,7 +36,7 @@ rust_test(
         "upload_assets.sh",
         "verify_bundle.sh",
         "verify_published.sh",
-        "//cli/prebuilt:python_bundle_assets",
+        "//cli/prebuilt:release_assets",
         "//cli/prebuilt:version_registry",
     ],
     env = {
@@ -54,7 +54,7 @@ rust_test(
         "DX_LIST_ASSETS_SH": "$(rootpath list_assets.sh)",
         "DX_PIN_MAIN_SH": "$(rootpath pin_main.sh)",
         "DX_PLAN_ATTESTATION_SH": "$(rootpath plan_attestation.sh)",
-        "DX_PYTHON_BUNDLE_ASSETS": "$(rootpath //cli/prebuilt:python_bundle_assets)",
+        "DX_RELEASE_ASSETS": "$(rootpath //cli/prebuilt:release_assets)",
         "DX_SOURCE_ARCHIVE_SH": "$(rootpath source_archive.sh)",
         "DX_UPLOAD_ASSETS_SH": "$(rootpath upload_assets.sh)",
         "DX_VERIFY_BUNDLE_SH": "$(rootpath verify_bundle.sh)",

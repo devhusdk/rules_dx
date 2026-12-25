@@ -1,14 +1,17 @@
 use crate::update_pr::AUTO_MERGE_HINT;
+use crate::update_pr::Outcome;
 use crate::update_pr::Rules;
 use crate::update_pr::WORKFLOW_SKIP;
 use crate::update_pr::command::program;
+use crate::update_pr::pull_request::auto_merge_when_checked;
 use crate::update_pr::pull_request::publish;
-use crate::update_pr::report::emit;
-use crate::update_pr::report::report_outcomes;
+use crate::update_pr::report::report_end;
+use crate::update_pr::report::report_outcome;
 use crate::update_pr::tests::fixtures::ForgeCall;
 use crate::update_pr::tests::fixtures::editing;
 use crate::update_pr::tests::fixtures::editing_version;
 use crate::update_pr::tests::fixtures::fixture;
+use crate::update_pr::tests::fixtures::fixture_at;
 use crate::update_pr::tests::fixtures::fixture_failing;
 use crate::update_pr::tests::fixtures::fixture_with_hook;
 use crate::update_pr::tests::fixtures::no_network;
@@ -17,6 +20,7 @@ use crate::update_pr::tests::fixtures::plans_to;
 use crate::update_pr::tests::fixtures::rules;
 use crate::update_pr::tests::fixtures::scope;
 use crate::update_pr::tests::fixtures::set_plans;
+use core::cell::RefCell;
 use dx_adopt::dependency_sets::Ecosystem;
 use dx_error::DxError;
 use dx_testing::cli;
@@ -31,6 +35,7 @@ use dx_update::pr::Scope;
 use dx_update::pr::body;
 use dx_update::pr::plan;
 use std::fs;
+use std::path::PathBuf;
 
 #[test]
 fn creates_a_pull_request() {
@@ -62,6 +67,7 @@ fn creates_a_pull_request() {
             body: body(group, &[(Ecosystem::Cargo.lockfile().to_owned(), 1, 0)]),
         }]
     );
+    assert!(fx.merges().is_empty(), "{:?}", fx.calls());
     let pushed = dx_test_git::git_ok(
         &fx.origin,
         &fx.origin,
@@ -75,52 +81,43 @@ fn creates_a_pull_request() {
 }
 
 #[test]
-fn edits_an_open_pull_request() {
-    let fx = fixture("[{\"number\":7,\"headRefName\":\"dx-update/cargo\"}]");
-    let mut step = editing(fx.work.clone(), None);
-    let got = publish(
-        &fx.work,
-        &fx.tools,
-        &plans(),
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(got[0].result, Ok("updated #7".into()));
-    let group = &plans()[0];
-    let writes: Vec<ForgeCall> = fx
-        .calls()
-        .into_iter()
-        .filter(|call| matches!(*call, ForgeCall::Create { .. } | ForgeCall::Edit { .. }))
-        .collect();
-    assert_eq!(
-        writes,
-        [ForgeCall::Edit {
-            number: 7,
-            title: group.title.clone(),
-            body: body(group, &[]),
-        }]
-    );
+fn auto_merge_is_on_only_when_the_base_requires_a_check() {
+    let unreadable = Some(("checks", "GitHub answered 403"));
+    for (opened, required, fail, merge) in [
+        (true, true, None, Some((7u64, true))),
+        (true, false, None, None),
+        (true, true, unreadable, None),
+        (false, true, None, Some((7, true))),
+        (false, false, None, Some((7, false))),
+        (false, true, unreadable, Some((7, false))),
+    ] {
+        let fx = fixture_at(PathBuf::new(), PathBuf::new(), "[]", fail);
+        fx.requires_check.set(required);
+        let note = auto_merge_when_checked(fx.tools.forge.as_ref(), 7, "main", opened);
+        let on = required && fail.is_none();
+        assert_eq!(note.contains("auto-merge left off"), !on, "{note}");
+        if let Some((_, reason)) = fail {
+            assert!(note.contains(reason), "{note}");
+        }
+        let merges: Vec<_> = merge.into_iter().collect();
+        assert_eq!(fx.merges(), merges, "{opened} {required} {fail:?}");
+        let asked = ForgeCall::RequiresCheck {
+            branch: "main".to_owned(),
+        };
+        assert!(fx.calls().contains(&asked), "{:?}", fx.calls());
+    }
 }
 
 #[test]
-fn auto_merge_is_on_only_when_the_base_requires_a_check() {
+fn every_run_turns_auto_merge_off_on_an_open_pull_request_of_an_unchecked_base() {
     let open = r#"[{"number":7,"headRefName":"dx-update/cargo"}]"#;
-    let new = &["opened"][..];
-    let kept = &["updated #7", "unchanged #7"][..];
-    let unreadable = Some(("checks", "GitHub answered 403"));
-    for (listing, runs, required, fail, merge) in [
-        ("[]", new, true, None, Some((9u64, true))),
-        ("[]", new, false, None, None),
-        ("[]", new, true, unreadable, None),
-        (open, kept, true, None, Some((7, true))),
-        (open, kept, false, None, Some((7, false))),
-        (open, kept, true, unreadable, Some((7, false))),
+    let off = (7u64, false);
+    for (listing, runs, merges) in [
+        ("[]", &["opened"][..], &[][..]),
+        (open, &["updated #7", "unchanged #7"], &[off, off]),
     ] {
-        let fx = fixture_failing(listing, None, fail);
-        fx.requires_check.set(required);
+        let fx = fixture(listing);
+        fx.requires_check.set(false);
         for start in runs {
             let outcomes = publish(
                 &fx.work,
@@ -134,18 +131,18 @@ fn auto_merge_is_on_only_when_the_base_requires_a_check() {
             .expect("publish");
             let result = outcomes[0].result.clone().expect("published");
             assert!(result.starts_with(start), "{result}");
-            let on = required && fail.is_none();
-            assert_eq!(result.contains("auto-merge left off"), !on, "{result}");
-            if let Some((_, reason)) = fail {
-                assert!(result.contains(reason), "{result}");
-            }
+            assert!(result.contains("auto-merge left off"), "{result}");
         }
-        let merges: Vec<_> = runs.iter().filter_map(|_| merge).collect();
-        assert_eq!(fx.merges(), merges, "{listing} {required} {fail:?}");
-        let asked = ForgeCall::RequiresCheck {
+        assert_eq!(fx.merges(), merges, "{listing}");
+        let asked: Vec<ForgeCall> = fx
+            .calls()
+            .into_iter()
+            .filter(|call| matches!(*call, ForgeCall::RequiresCheck { .. }))
+            .collect();
+        let on_base = ForgeCall::RequiresCheck {
             branch: "main".to_owned(),
         };
-        assert!(fx.calls().contains(&asked), "{:?}", fx.calls());
+        assert_eq!(asked, vec![on_base; runs.len()], "{listing}");
     }
 }
 
@@ -207,59 +204,6 @@ fn an_actions_pr_refusal_names_the_setting() {
 }
 
 #[test]
-fn a_prerelease_group_is_not_merged() {
-    let fx = fixture("[]");
-    let mut step = editing(fx.work.clone(), None);
-    let mut plans = plans_to("1.0.1");
-    plans[0].items[0].candidate.prerelease = true;
-    let _unused12 = publish(
-        &fx.work,
-        &fx.tools,
-        &plans,
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert!(fx.merges().is_empty(), "{:?}", fx.calls());
-}
-
-#[test]
-fn a_major_group_is_not_merged() {
-    let fx = fixture("[]");
-    let mut step = editing(fx.work.clone(), None);
-    let _unused13 = publish(
-        &fx.work,
-        &fx.tools,
-        &plans(),
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert!(fx.merges().is_empty(), "{:?}", fx.calls());
-}
-
-#[test]
-fn a_refreshed_major_group_turns_auto_merge_off() {
-    let fx = fixture("[{\"number\":7,\"headRefName\":\"dx-update/cargo\"}]");
-    let mut step = editing(fx.work.clone(), None);
-    let _unused14 = publish(
-        &fx.work,
-        &fx.tools,
-        &plans(),
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(fx.merges(), [(7, false)]);
-}
-
-#[test]
 fn the_cap_skips_new_groups_only() {
     let fx = fixture("[{\"number\":3,\"headRefName\":\"dx-update/cargo\"}]");
     let mut step = editing(fx.work.clone(), None);
@@ -280,29 +224,6 @@ fn the_cap_skips_new_groups_only() {
     .expect("publish");
     assert_eq!(got[1].result, Ok("skipped: --max-prs=1 reached".into()));
     assert!(fx.created().is_empty(), "{:?}", fx.calls());
-}
-
-#[test]
-fn the_cap_ignores_stale_pull_requests() {
-    let fx = fixture("[{\"number\":3,\"headRefName\":\"dx-update/npm\"}]");
-    let mut step = editing(fx.work.clone(), None);
-    let rules = Rules {
-        automerge: None,
-        max_prs: 1,
-        ..rules()
-    };
-    let got = publish(
-        &fx.work,
-        &fx.tools,
-        &plans(),
-        &scope(),
-        &rules,
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(got[0].result, Ok("opened https://example.com/pr/9".into()));
-    assert_eq!(got[1].result, Ok("closed #3".into()));
 }
 
 #[test]
@@ -395,21 +316,47 @@ fn a_dirty_tree_is_refused() {
 }
 
 #[test]
-fn closes_a_stale_pull_request() {
-    let fx = fixture(
-        "[{\"number\":5,\"headRefName\":\"dx-update/npm\"},{\"number\":6,\"headRefName\":\"dx-update/cargo\"},{\"number\":8,\"headRefName\":\"dx-update/bazel\"}]",
-    );
-    let mut step = editing(fx.work.clone(), None);
-    let got = publish(
+fn a_detached_head_is_refused() {
+    let fx = fixture("[]");
+    drop(dx_test_git::git_ok(
+        &fx.work,
+        &fx.work,
+        &["checkout", "--quiet", "--detach"],
+    ));
+    let error = publish(
         &fx.work,
         &fx.tools,
         &plans(),
         &scope(),
         &rules(),
         &[],
-        &mut step,
+        &mut editing(fx.work.clone(), None),
+    )
+    .err()
+    .expect("no branch to publish from");
+    assert!(error.message().contains("HEAD is detached"), "{error}");
+}
+
+#[test]
+fn a_stale_pull_request_is_closed_and_leaves_its_place_under_the_cap() {
+    let fx = fixture(
+        "[{\"number\":5,\"headRefName\":\"dx-update/npm\"},{\"number\":8,\"headRefName\":\"dx-update/bazel\"}]",
+    );
+    let rules = Rules {
+        max_prs: 2,
+        ..rules()
+    };
+    let got = publish(
+        &fx.work,
+        &fx.tools,
+        &plans(),
+        &scope(),
+        &rules,
+        &[],
+        &mut editing(fx.work.clone(), None),
     )
     .expect("publish");
+    assert_eq!(got[0].result, Ok("opened https://example.com/pr/9".into()));
     assert_eq!(got[1].result, Ok("closed #5".into()));
     assert_eq!(fx.closed(), [5]);
     assert_eq!(fx.listed(), ["main"]);
@@ -425,136 +372,57 @@ fn an_empty_plan_still_closes_stale() {
 }
 
 #[test]
-fn an_unchanged_branch_is_not_pushed_again() {
+fn an_open_pull_request_is_rewritten_only_when_the_base_the_update_or_the_remote_changed() {
     let fx = fixture("[{\"number\":7,\"headRefName\":\"dx-update/cargo\"}]");
-    let mut step = editing(fx.work.clone(), None);
-    let first = publish(
-        &fx.work,
-        &fx.tools,
-        &plans(),
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(first[0].result, Ok("updated #7".into()));
-    let second = publish(
-        &fx.work,
-        &fx.tools,
-        &plans(),
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(second[0].result, Ok("unchanged #7".into()));
-    assert_eq!(fx.edited(), [(7, body(&plans()[0], &[]))]);
-    assert_eq!(fx.merges(), [(7, false)]);
-}
-
-#[test]
-fn a_moved_base_rewrites_the_branch() {
-    let fx = fixture("[{\"number\":7,\"headRefName\":\"dx-update/cargo\"}]");
-    let mut step = editing(fx.work.clone(), None);
-    let publish_once = |step_inner: &mut dyn FnMut(&[String]) -> Result<(), DxError>| {
-        publish(
-            &fx.work,
-            &fx.tools,
-            &plans(),
-            &scope(),
-            &rules(),
-            &[],
-            step_inner,
-        )
-        .expect("publish")
-    };
-    let _unused15 = publish_once(&mut step);
-    drop(dx_test_git::git_ok(
-        &fx.work,
-        &fx.work,
-        &["commit", "-q", "--allow-empty", "-m", "moved"],
-    ));
-    drop(dx_test_git::git_ok(
-        &fx.work,
-        &fx.work,
-        &["push", "-q", "origin", "main"],
-    ));
-    let second = publish_once(&mut step);
-    assert_eq!(second[0].result, Ok("updated #7".into()));
-    let main = dx_test_git::git_ok(&fx.work, &fx.work, &["rev-parse", "main"]);
-    let parent = dx_test_git::git_ok(&fx.origin, &fx.origin, &["rev-parse", "dx-update/cargo^"]);
-    assert_eq!(parent.trim(), main.trim());
-    let edit = (7, body(&plans()[0], &[]));
-    assert_eq!(fx.edited(), [edit.clone(), edit]);
-}
-
-#[test]
-fn a_deleted_remote_branch_does_not_fail_the_lease() {
-    let fx = fixture("[]");
-    let mut step = editing(fx.work.clone(), None);
-    let publish_once = |step_next: &mut dyn FnMut(&[String]) -> Result<(), DxError>| {
-        publish(
-            &fx.work,
-            &fx.tools,
-            &plans(),
-            &scope(),
-            &rules(),
-            &[],
-            step_next,
-        )
-        .expect("publish")
-    };
-    let _unused18 = publish_once(&mut step);
-    drop(dx_test_git::git_ok(
-        &fx.origin,
-        &fx.origin,
-        &["branch", "-D", "dx-update/cargo"],
-    ));
-    let second = publish_once(&mut step);
-    assert!(second[0].result.is_ok(), "{:?}", second[0].result);
-    let pushed = dx_test_git::git_ok(
-        &fx.origin,
-        &fx.origin,
-        &["rev-parse", "--verify", "dx-update/cargo"],
-    );
-    assert!(!pushed.trim().is_empty(), "expected non-empty");
-}
-
-#[test]
-fn a_newer_version_rewrites_the_branch() {
-    let fx = fixture("[{\"number\":7,\"headRefName\":\"dx-update/cargo\"}]");
+    let work = |args: &[&str]| dx_test_git::git_ok(&fx.work, &fx.work, args);
+    let origin = |args: &[&str]| dx_test_git::git_ok(&fx.origin, &fx.origin, args);
     let mut step = editing_version(fx.work.clone());
-    let first = publish(
-        &fx.work,
-        &fx.tools,
-        &plans_to("2.0.0"),
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(first[0].result, Ok("updated #7".into()));
-    let second = publish(
-        &fx.work,
-        &fx.tools,
-        &plans_to("2.1.0"),
-        &scope(),
-        &rules(),
-        &[],
-        &mut step,
-    )
-    .expect("publish");
-    assert_eq!(second[0].result, Ok("updated #7".into()));
-    assert_eq!(
-        fx.edited(),
-        [
-            (7, body(&plans_to("2.0.0")[0], &[])),
-            (7, body(&plans_to("2.1.0")[0], &[]))
-        ]
-    );
+    let mut publish_to = |latest: &str, result: &str| {
+        let outcomes = publish(
+            &fx.work,
+            &fx.tools,
+            &plans_to(latest),
+            &scope(),
+            &rules(),
+            &[],
+            &mut step,
+        )
+        .expect("publish");
+        assert_eq!(outcomes[0].result, Ok(result.to_owned()));
+        let parent = origin(&["rev-parse", "dx-update/cargo^"]);
+        assert_eq!(parent, work(&["rev-parse", "main"]), "{latest}");
+        let locked = format!("dx-update/cargo:{}", Ecosystem::Cargo.lockfile());
+        assert_eq!(origin(&["show", &locked]), format!("a\n{latest}"));
+    };
+    publish_to("2.0.0", "updated #7");
+    publish_to("2.0.0", "unchanged #7");
+    assert_eq!(fx.merges(), [(7, false)]);
+
+    for args in [
+        &["commit", "-q", "--allow-empty", "-m", "moved"][..],
+        &["push", "-q", "origin", "main"],
+    ] {
+        drop(work(args));
+    }
+    publish_to("2.0.0", "updated #7");
+    publish_to("2.1.0", "updated #7");
+    drop(origin(&["branch", "-D", "dx-update/cargo"]));
+    publish_to("2.1.0", "updated #7");
+
+    let edits: Vec<ForgeCall> = fx
+        .calls()
+        .into_iter()
+        .filter(|call| matches!(*call, ForgeCall::Create { .. } | ForgeCall::Edit { .. }))
+        .collect();
+    let expected = ["2.0.0", "2.0.0", "2.1.0", "2.1.0"].map(|latest| {
+        let group = &plans_to(latest)[0];
+        ForgeCall::Edit {
+            number: 7,
+            title: group.title.clone(),
+            body: body(group, &[]),
+        }
+    });
+    assert_eq!(edits, expected);
 }
 
 fn two_plans() -> Vec<GroupPlan> {
@@ -606,6 +474,13 @@ fn bazel_items() -> Vec<Item> {
     ]
 }
 
+fn reported(out: &mut Vec<u8>, err: &mut Vec<u8>, outcomes: &[Outcome]) -> i32 {
+    for outcome in outcomes {
+        report_outcome(out, err, outcome, false).expect("report");
+    }
+    report_end(out, err, outcomes, &Findings::default(), false)
+}
+
 #[test]
 fn an_update_that_fails_is_left_out_and_the_others_are_published() {
     let lock = Ecosystem::Cargo.lockfile();
@@ -643,11 +518,7 @@ fn an_update_that_fails_is_left_out_and_the_others_are_published() {
         )
         .expect("publish");
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        assert_eq!(
-            report_outcomes(&mut out, &mut err, &outcomes, &Findings::default(), false),
-            exit,
-            "{failing:?}"
-        );
+        assert_eq!(reported(&mut out, &mut err, &outcomes), exit, "{failing:?}");
         let printed = String::from_utf8(err).expect("utf8");
         for change in [php, go] {
             assert_eq!(
@@ -901,7 +772,8 @@ fn an_unchanged_pull_request_still_names_what_is_left_out() {
             &mut step,
         )
         .expect("publish");
-        assert_eq!(outcomes[0].result, Ok(result.to_owned()));
+        let last = outcomes.last().expect("an outcome");
+        assert_eq!(last.result, Ok(result.to_owned()));
         assert_eq!(fx.edited().len(), edits, "{result}");
         let (_, text) = fx.edited().pop().expect("edited");
         assert_eq!(
@@ -1237,11 +1109,113 @@ fn a_workflow_push_refusal_skips_the_group() {
         "main"
     );
     let mut out = Vec::new();
-    emit(&mut out, &got, false, 0).expect("emit");
+    assert_eq!(reported(&mut out, &mut Vec::new(), &got), 0i32);
     assert!(
         String::from_utf8_lossy(&out)
             .contains("dx-update/github-actions: skipped: token cannot push workflow files")
     );
+}
+
+#[test]
+fn starts_failures_and_results_are_reported_when_they_happen() {
+    let fx = fixture("[{\"number\":4,\"headRefName\":\"dx-update/npm\"}]");
+    let events = RefCell::new(Vec::new());
+    let report = |outcome: &Outcome| {
+        let text = match outcome.result {
+            Ok(ref message) => message.split(' ').next().expect("a word").to_owned(),
+            Err(ref error) => error.message().to_owned(),
+        };
+        events
+            .borrow_mut()
+            .push(format!("{}: {text}", outcome.branch));
+    };
+    let rules = Rules {
+        report: &report,
+        ..rules()
+    };
+    let mut apply = editing(fx.work.clone(), None);
+    let mut step = |words: &[String]| {
+        events.borrow_mut().push(words.join(" "));
+        if words.get(1).is_some_and(|word| word == "bazel:rules_php") {
+            return Err(DxError::failure("half done"));
+        }
+        apply(words)
+    };
+    let mut plans = plan(&bazel_items(), &[]);
+    plans.extend(two_plans().into_iter().take(1));
+    let _outcomes = publish(
+        &fx.work,
+        &fx.tools,
+        &plans,
+        &Scope::new(vec!["bazel".into(), "cargo".into(), "npm".into()]),
+        &rules,
+        &[],
+        &mut step,
+    )
+    .expect("publish");
+    let seen = events.into_inner();
+    let at = |event: &str| {
+        seen.iter()
+            .position(|other| other == event)
+            .unwrap_or_else(|| panic!("no {event} in {seen:?}"))
+    };
+    assert_eq!(at("dx-update/npm: closed"), 0, "{seen:?}");
+    let start = at("dx-update/bazel: started");
+    let failed = at("dx-update/bazel: bazel:rules_php 0.1.0 -> 0.2.0 was not applied: half done");
+    let step_failed = at("update bazel:rules_php 0.2.0 --apply");
+    let opened = at("dx-update/bazel: opened");
+    assert!(start < step_failed, "{seen:?}");
+    assert_eq!(failed, step_failed + 1, "{seen:?}");
+    assert!(failed < opened, "{seen:?}");
+    let next = at("dx-update/cargo: started");
+    let next_end = at("dx-update/cargo: opened");
+    assert!(next < next_end, "{seen:?}");
+    assert!(opened < next || next_end < start, "{seen:?}");
+}
+
+#[test]
+fn a_failed_fetch_fails_its_group_before_the_push() {
+    let fx = fixture("[]");
+    let git = |args: &[&str]| dx_test_git::git_ok(&fx.work, &fx.work, args);
+    let origin = dx_path::posix(&fx.origin);
+    let missing = format!("{origin}-missing");
+    let _pushurl = git(&["config", "remote.origin.pushurl", &origin]);
+    let mut apply = editing(fx.work.clone(), None);
+    let mut step = |words: &[String]| {
+        let cargo = git(&["rev-parse", "--abbrev-ref", "HEAD"]).trim() == "dx-update/cargo";
+        let url = if cargo { &missing } else { &origin };
+        let _url = git(&["config", "remote.origin.url", url]);
+        apply(words)
+    };
+    let got = publish(
+        &fx.work,
+        &fx.tools,
+        &two_plans(),
+        &two_scope(),
+        &rules(),
+        &[],
+        &mut step,
+    )
+    .expect("publish");
+    let result = |branch: &str| {
+        &got.iter()
+            .find(|outcome| outcome.branch == branch)
+            .expect("outcome")
+            .result
+    };
+    let failure = result("dx-update/cargo").as_ref().expect_err("a failure");
+    assert!(
+        failure.message().contains("origin.git-missing"),
+        "{failure}"
+    );
+    let other = result("dx-update/github-actions").as_ref();
+    assert!(
+        other.is_ok_and(|text| text.starts_with("opened")),
+        "{other:?}"
+    );
+    assert_eq!(fx.created(), ["dx-update/github-actions"]);
+    let pushed = dx_test_git::git_ok(&fx.origin, &fx.origin, &["branch", "--list"]);
+    assert!(!pushed.contains("dx-update/cargo"), "{pushed}");
 }
 
 #[test]
@@ -1251,7 +1225,7 @@ fn other_push_rejections_still_fail() {
     let got = publish(
         &fx.work,
         &fx.tools,
-        &two_plans(),
+        &two_plans()[1..],
         &two_scope(),
         &rules(),
         &[],
@@ -1265,7 +1239,7 @@ fn other_push_rejections_still_fail() {
     let failure = failed.result.as_ref().expect_err("expected an error");
     let mut out = Vec::new();
     let mut err = Vec::new();
-    let code = report_outcomes(&mut out, &mut err, &got, &Findings::default(), false);
+    let code = reported(&mut out, &mut err, &got);
     let err_text = String::from_utf8_lossy(&err);
     assert_eq!(code, 1i32, "{err_text}");
     assert!(

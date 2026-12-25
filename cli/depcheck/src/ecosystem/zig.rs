@@ -1,104 +1,34 @@
 use alloc::collections::BTreeMap;
-use regex::Regex;
+use dx_lockfiles::zon;
+use std::fs;
 use std::path::Path;
 
 use crate::{DepInfo, DepcheckError};
 
 #[inline]
 pub fn parse_zig_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, DepcheckError> {
-    let raw = dx_conflict::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
-    let text = strip_comments(&raw);
-    let entry_re =
-        Regex::new(r#"\.(?:@"([^"]+)"|(\w+))\s*=\s*\.\{"#).map_err(DepcheckError::ManifestRegex)?;
-    let hash_re = Regex::new(r#"\.hash\s*=\s*"([^"]*)""#).map_err(DepcheckError::ManifestRegex)?;
-    let lazy_re = Regex::new(r"\.lazy\s*=\s*true\b").map_err(DepcheckError::ManifestRegex)?;
-    let mut deps = BTreeMap::new();
-    let Some(block) = dependencies_block(&text) else {
-        return Ok(deps);
-    };
-    let mut at = 0usize;
-    while let Some(caps) = block.get(at..).and_then(|tail| entry_re.captures(tail)) {
-        let whole = caps.get(0).map_or(0, |found| found.end());
-        let body_start = at.saturating_add(whole);
-        let rest = block.get(body_start..).unwrap_or_default();
-        let body_len = matching_brace(rest);
-        let body = rest.get(..body_len).unwrap_or(rest);
-        at = body_start.saturating_add(body_len);
-        if body.contains(".path") {
-            continue;
-        }
-        let name = caps
-            .get(1)
-            .or_else(|| caps.get(2))
-            .map_or("", |found| found.as_str())
-            .to_owned();
-        let _previous = deps.insert(
-            name.clone(),
-            DepInfo {
+    let text = fs::read_to_string(path).map_err(DepcheckError::ManifestIo)?;
+    Ok(zon::dependencies(&text)
+        .map_err(DepcheckError::ManifestFile)?
+        .into_iter()
+        .filter(|(_, dependency)| dependency.path.is_none())
+        .map(|(name, dependency)| {
+            let info = DepInfo {
                 category: "prod".to_owned(),
-                optional: lazy_re.is_match(body),
+                optional: dependency.lazy,
                 package: String::new(),
                 peer: false,
                 platform: false,
-                raw: name,
-                sha256: hash_re
-                    .captures(body)
-                    .map_or(String::new(), |hash| hash[1].to_owned()),
+                raw: name.clone(),
+                sha256: dependency.hash.unwrap_or_default(),
                 spec: "*".to_owned(),
-            },
-        );
-    }
-    Ok(deps)
+            };
+            (name, info)
+        })
+        .collect())
 }
 
 #[inline]
 pub fn parse_zig_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    super::locked_versions(path)
-}
-
-fn strip_comments(text: &str) -> String {
-    text.lines()
-        .map(|line| {
-            let mut quoted = false;
-            let mut prev = ' ';
-            for (at, ch) in line.char_indices() {
-                if ch == '"' && prev != '\\' {
-                    quoted = !quoted;
-                }
-                if !quoted && ch == '/' && prev == '/' {
-                    return line.get(..at.saturating_sub(1)).unwrap_or(line);
-                }
-                prev = ch;
-            }
-            line
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-fn dependencies_block(text: &str) -> Option<&str> {
-    let re = Regex::new(r"\.dependencies\s*=\s*\.\{").ok()?;
-    let start = re.find(text)?.end();
-    let rest = text.get(start..)?;
-    rest.get(..matching_brace(rest))
-}
-
-fn matching_brace(text: &str) -> usize {
-    let mut depth = 1usize;
-    let mut quoted = false;
-    let mut prev = ' ';
-    for (at, ch) in text.char_indices() {
-        if ch == '"' && prev != '\\' {
-            quoted = !quoted;
-        } else if !quoted && ch == '{' {
-            depth = depth.saturating_add(1);
-        } else if !quoted && ch == '}' {
-            depth = depth.saturating_sub(1);
-            if depth == 0 {
-                return at;
-            }
-        }
-        prev = ch;
-    }
-    text.len()
+    super::locked_versions(path, str::to_owned)
 }

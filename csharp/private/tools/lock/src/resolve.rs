@@ -1,17 +1,15 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 extern crate alloc;
 
 use alloc::collections::BTreeMap;
-use std::io::{self, Cursor, Write as _};
+use std::io::{self, Cursor};
 
 use base64::Engine as _;
 use base64::engine::general_purpose;
 use core::fmt::{self, Display};
 use dx_lock::{
-    Archive, Download, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver,
-    Scratch, Spec,
+    Archive, Download, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
 };
+use dx_lockfiles::paket::{self, Entry};
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
@@ -327,68 +325,36 @@ pub fn normalize_version(version: &str) -> String {
 pub fn lock_groups(text: &str) -> Result<BTreeMap<String, Vec<Pinned>>, Error> {
     let mut groups: BTreeMap<String, Vec<Pinned>> = BTreeMap::from([(MAIN.to_owned(), Vec::new())]);
     let mut group = MAIN.to_owned();
-    let mut in_nuget = false;
-    for (number, line) in text.lines().enumerate() {
-        let at = || format!("line {}", number + 1);
-        let indent = line.len() - line.trim_start().len();
-        let body = line.trim();
-        if body.is_empty() {
-            continue;
-        }
-        if indent == 0 {
-            if let Some(name) = body.strip_prefix("GROUP ") {
-                name.trim().clone_into(&mut group);
-                let _entry = groups.entry(group.clone()).or_default();
-                in_nuget = false;
-            } else if body == "NUGET" {
-                in_nuget = true;
-            } else if matches!(body, "GITHUB" | "HTTP" | "GIT" | "GIST") {
-                return Err(Error::new(format!(
-                    "{}: a {body} section has no NuGet archive",
-                    at()
-                )));
-            } else {
-                in_nuget = false;
-            }
-            continue;
-        }
-        if !in_nuget {
-            continue;
-        }
-        if let Some(remote) = body.strip_prefix("remote:") {
-            if remote.trim() != SOURCE {
-                return Err(Error::new(format!(
-                    "{}: remote {} is not {SOURCE}",
-                    at(),
-                    remote.trim()
-                )));
-            }
-            continue;
-        }
-        let (name, version) = package_line(body)
-            .ok_or_else(|| Error::new(format!("{}: {body:?} is no package", at())))?;
+    for (line, entry) in paket::entries(text).map_err(|error| Error::new(error.to_string()))? {
         let packages = groups.entry(group.clone()).or_default();
-        match indent {
-            4 => packages.push(Pinned {
+        match entry {
+            Entry::Dependency(name) => packages
+                .last_mut()
+                .into_iter()
+                .for_each(|package| package.deps.push(name.to_owned())),
+            Entry::Files(section) => {
+                return Err(Error::new(format!(
+                    "a {section} section has no NuGet archive on line {line}"
+                )));
+            }
+            Entry::Group(name) => {
+                name.clone_into(&mut group);
+                let _entry = groups.entry(group.clone()).or_default();
+            }
+            Entry::Package(name, version) => packages.push(Pinned {
                 deps: Vec::new(),
                 name: name.to_owned(),
                 version: normalize_version(version),
             }),
-            6 => packages
-                .last_mut()
-                .ok_or_else(|| Error::new(format!("{}: a dependency before its package", at())))?
-                .deps
-                .push(name.to_owned()),
-            _ => return Err(Error::new(format!("{}: unexpected indent {indent}", at()))),
+            Entry::Remote(remote) if remote != SOURCE => {
+                return Err(Error::new(format!(
+                    "remote {remote} is not {SOURCE} on line {line}"
+                )));
+            }
+            Entry::Git(..) | Entry::Remote(_) => {}
         }
     }
     Ok(groups)
-}
-
-fn package_line(body: &str) -> Option<(&str, &str)> {
-    let (name, rest) = body.split_once(" (")?;
-    let (version, _) = rest.split_once(')')?;
-    Some((name.trim(), version.trim()))
 }
 
 #[must_use]
@@ -569,22 +535,14 @@ pub fn sha512(bytes: &[u8]) -> String {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let (paths, rest) = match dx_lock::tool_paths(args, &["--dotnet", "--paket"]) {
-        Ok(split) => split,
-        Err(error) => {
-            let _ignored: io::Result<()> = writeln!(io::stderr(), "csharp_lock: {error}");
-            return 2;
-        }
-    };
-    let mut path_iter = paths.into_iter();
-    let (Some(dotnet), Some(nupkg)) = (path_iter.next(), path_iter.next()) else {
-        return 2;
-    };
-    let Some(hub) = dx_families::hub("nuget") else {
-        return dx_lock::missing_hub("nuget");
-    };
-    let spec = Spec::from(hub);
-    let registry = HttpFetch::new();
-    let nuget = Nuget::new(&spec, &registry).with_paket(Paket { dotnet, nupkg });
-    dx_lock::run_process(&spec, &nuget, &rest)
+    dx_lock::with_tools(
+        "csharp_lock",
+        ["--dotnet", "--paket"],
+        args,
+        |[dotnet, nupkg], rest| {
+            dx_lock::run_hub("nuget", Spec::from, rest, |_, spec, http| {
+                Box::new(Nuget::new(spec, http).with_paket(Paket { dotnet, nupkg }))
+            })
+        },
+    )
 }

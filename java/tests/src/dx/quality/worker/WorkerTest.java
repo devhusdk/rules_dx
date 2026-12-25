@@ -45,6 +45,7 @@ public final class WorkerTest {
         "worker_test",
         new ByteArrayInputStream(requests.getBytes(StandardCharsets.UTF_8)),
         out,
+        JarCopies.none(),
         WorkerTest::check);
     final List<String> responses = out.toString(StandardCharsets.UTF_8).lines().toList();
     expect(responses.size() == 4, "four responses", out.toString(StandardCharsets.UTF_8));
@@ -94,6 +95,7 @@ public final class WorkerTest {
           new ByteArrayInputStream(
               "{\"arguments\":[\"output=x\"]}\n".repeat(2).getBytes(StandardCharsets.UTF_8)),
           out,
+          JarCopies.none(),
           request -> {
             throw new SpentException("spent");
           });

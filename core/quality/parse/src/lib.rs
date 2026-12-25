@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 extern crate alloc;
 
 pub mod action;
@@ -157,8 +155,9 @@ use quality_parsers_scripting::stylua::parse_stylua;
 use quality_parsers_scripting::ty::parse_ty;
 use quality_plan_types::cue::{cue_module_root, cue_module_roots};
 use quality_plan_types::{
-    DART_OPTIONS_REL, DART_REPORT_REL, DETEKT_REPORT_REL, KUBECONFORM_DOCS_REL, OCI_LAYOUT_DIR_REL,
-    TOMBI_REPORT_REL,
+    DART_OPTIONS_REL, DART_REPORT_REL, DETEKT_REPORT_REL, JET_REPORT_REL, JULIALINT_REPORT_REL,
+    KUBECONFORM_DOCS_REL, LUALS_REPORT_REL, OCI_LAYOUT_DIR_REL, TOMBI_REPORT_REL,
+    ZANUDA_REPORT_REL,
 };
 use quality_preflight::{
     api_spec_preflight, cloudformation_preflight, sqlfluff_preflight, terraform_preflight,
@@ -174,11 +173,6 @@ pub struct Output {
     pub stderr: Vec<u8>,
     pub stdout: Vec<u8>,
 }
-
-pub const JET_REPORT_REL: &str = ".dx-jet/report.json";
-pub const JULIALINT_REPORT_REL: &str = ".dx-julialint/report.json";
-pub const LUALS_REPORT_REL: &str = ".dx-luals/check.json";
-pub const ZANUDA_REPORT_REL: &str = "dx-zanuda/out.jsonl";
 
 #[derive(Debug, Clone, Copy)]
 pub struct Batch<'a> {
@@ -1232,7 +1226,7 @@ fn terraform_preflight(
         code => {
             return Err(execution(format!(
                 "{} exited {code:?}: {}",
-                terraform_preflight::SUBCOMMAND,
+                terraform_preflight::PATH_TOOL,
                 String::from_utf8_lossy(&out.stderr).trim()
             )));
         }

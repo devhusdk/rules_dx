@@ -14,6 +14,8 @@ BEAM_CASES = [
         "class": "elixir",
         "linux_arm64": True,
         "macos_arm64": True,
+        "windows_arm64": True,
+        "windows_x86_64": True,
         "contains": ["elixirc/", "variable \"unused\" is unused", "function helper/0 is unused"],
         "absent": [],
     },
@@ -59,7 +61,7 @@ BEAM_CASES = [
     },
     {
         "name": "real_result_dialyzer_elixir_clean",
-        "target": "//elixir/tests/fixtures/runtime:erlang_app",
+        "target": "//elixir/tests/fixtures/runtime:dx_runtime_probe",
         "config": "shared",
         "tool": "dialyzer",
         "capability": "typecheck",

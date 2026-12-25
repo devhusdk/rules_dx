@@ -1,0 +1,1 @@
+{"type": "record", "name": "Signup", "namespace": "dx.names", "fields": [{"name": "email", "type": ["null", "string"]}]}

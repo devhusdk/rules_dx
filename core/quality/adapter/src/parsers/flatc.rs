@@ -1,5 +1,5 @@
-use super::common::{FileFinding, ParseError, code_name, finding};
-use crate::{ColumnEncoding, TextPosition, ToolSeverity};
+use super::common::{FileFinding, ParseError, code_name, digits, severity_finding};
+use crate::{TextPosition, ToolSeverity};
 
 const TOOL: &str = "flatc";
 
@@ -15,13 +15,6 @@ struct Located<'input> {
     message: &'input str,
     path: &'input str,
     severity: ToolSeverity,
-}
-
-fn number(text: &str) -> Option<u64> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    text.parse().ok()
 }
 
 fn severity(text: &str) -> Option<ToolSeverity> {
@@ -45,7 +38,7 @@ fn locate(line: &str) -> Option<Located<'_>> {
                 .get(open.saturating_add(1)..)
                 .and_then(|after| after.strip_suffix(')'))
             && let Some((row, column)) = inner.split_once(", ")
-            && let (Some(row), Some(column)) = (number(row), number(column))
+            && let (Some(row), Some(column)) = (digits(row), digits(column))
             && let Some(path) = head.get(..open)
         {
             return Some(Located {
@@ -57,8 +50,8 @@ fn locate(line: &str) -> Option<Located<'_>> {
             });
         }
         let (rest, column) = head.rsplit_once(": ").unwrap_or((head, ""));
-        if let (Some((path, row)), Some(column)) = (rest.rsplit_once(':'), number(column))
-            && let Some(row) = number(row)
+        if let (Some((path, row)), Some(column)) = (rest.rsplit_once(':'), digits(column))
+            && let Some(row) = digits(row)
         {
             return Some(Located {
                 path,
@@ -135,22 +128,15 @@ pub fn parse_flatc(
         if found.severity == ToolSeverity::Error {
             own_errors = own_errors.saturating_add(1);
         }
-        let rule = if found.severity == ToolSeverity::Error {
-            "error"
-        } else {
-            "warning"
-        };
-        findings.push(finding(
+        findings.push(severity_finding(
             TOOL,
             file,
-            rule.to_owned(),
-            found.message.to_owned(),
             found.severity,
             TextPosition {
                 line: found.line,
                 column: found.column,
             },
-            ColumnEncoding::Utf8,
+            found.message,
         ));
     }
     match code {

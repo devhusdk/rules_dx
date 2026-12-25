@@ -15,6 +15,7 @@ mod ruby;
 mod swiftpm;
 mod uv;
 
+pub use cargo::{CargoRun, cargo_workspace_update};
 use dx_adopt::dependency_sets::HexBackend;
 use dx_adopt::dependency_sets::NpmBackend;
 use dx_adopt::dependency_sets::{self, DependencySetsError, Ecosystem, ResolvedSet, Selection};
@@ -322,6 +323,49 @@ pub struct UvClosure {
     pub uv_detail: Option<String>,
     pub yarn: Option<String>,
 }
+
+#[derive(Clone, Copy, Debug)]
+pub struct Request<'input> {
+    pub workspace: &'input Path,
+    pub set: &'input ResolvedSet,
+    pub selection: &'input Selection,
+    pub offline: bool,
+    pub frozen: bool,
+    pub head: &'input dx_process::BazelHead,
+    pub closure: &'input UvClosure,
+}
+
+impl Request<'_> {
+    fn online(&self) -> Result<(), BackendError> {
+        online(self.set, self.offline)
+    }
+
+    fn unfrozen(&self) -> Result<(), BackendError> {
+        unfrozen(self.set, self.frozen)
+    }
+}
+
+fn online(set: &ResolvedSet, offline: bool) -> Result<(), BackendError> {
+    if offline {
+        return Err(BackendError::OfflineRequired {
+            set: set.name.clone(),
+        });
+    }
+    Ok(())
+}
+
+fn unfrozen(set: &ResolvedSet, frozen: bool) -> Result<(), BackendError> {
+    if frozen {
+        return Err(BackendError::FrozenLocked {
+            set: set.name.clone(),
+        });
+    }
+    Ok(())
+}
+
+type PlanFn = fn(&Request<'_>) -> Result<BackendPlan, BackendError>;
+
+type CheckFn = fn(&Request<'_>) -> Result<CheckPlan, BackendError>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CheckPlan {
@@ -694,16 +738,8 @@ pub fn plan_configured_bazel_lock(
     frozen: bool,
     head: &dx_process::BazelHead,
 ) -> Result<DirRun, BackendError> {
-    if frozen {
-        return Err(BackendError::FrozenLocked {
-            set: set.name.clone(),
-        });
-    }
-    if offline {
-        return Err(BackendError::OfflineRequired {
-            set: set.name.clone(),
-        });
-    }
+    unfrozen(set, frozen)?;
+    online(set, offline)?;
     let expected = match set.dir.as_str() {
         "." => "MODULE.bazel.lock".to_owned(),
         dir => format!("{dir}/MODULE.bazel.lock"),
@@ -743,16 +779,8 @@ pub fn plan_ruby_lock(
     frozen: bool,
     head: &dx_process::BazelHead,
 ) -> Result<DirRun, BackendError> {
-    if frozen {
-        return Err(BackendError::FrozenLocked {
-            set: set.name.clone(),
-        });
-    }
-    if offline {
-        return Err(BackendError::OfflineRequired {
-            set: set.name.clone(),
-        });
-    }
+    unfrozen(set, frozen)?;
+    online(set, offline)?;
     let resolver = dx_families::hub("ruby")
         .and_then(|hub| hub.resolver.as_deref())
         .ok_or_else(|| BackendError::Unsupported {
@@ -825,112 +853,60 @@ fn check_with_env(mut plan: CheckPlan, extra: &[(String, String)]) -> CheckPlan 
 }
 
 #[inline]
-pub fn plan_configured(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    frozen: bool,
-    head: &dx_process::BazelHead,
-    closure: &UvClosure,
-) -> Result<BackendPlan, BackendError> {
-    let plan = plan_backend(workspace, set, request, offline, frozen, head, closure)?;
-    Ok(plan_with_env(plan, &resolver_env(workspace, head)))
-}
-
-fn plan_backend(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    frozen: bool,
-    head: &dx_process::BazelHead,
-    closure: &UvClosure,
-) -> Result<BackendPlan, BackendError> {
-    match backend_of(workspace, set, set.ecosystem.plan_backend())? {
-        "uv" => uv::plan(workspace, set, request, offline, frozen, head, closure),
-        "npm" => npm::plan(workspace, set, request, offline, frozen, head, closure),
-        "bazel" => bazel::plan(workspace, set, request, offline, frozen, head, closure),
-        "cargo" => cargo::plan(workspace, set, request, offline, frozen, head, closure),
-        "maven" => maven::plan(workspace, set, request, offline, frozen, head, closure),
-        "go" => go::plan(workspace, set, request, offline, frozen, head, closure),
-        "cpan" => cpan::plan(workspace, set, request, offline, frozen, head, closure),
-        "pub_dev" => pub_dev::plan(workspace, set, request, offline, frozen, head, closure),
-        "julia" => julia::plan(workspace, set, request, offline, frozen, head, closure),
-        "hex" => hex::plan(workspace, set, request, offline, frozen, head, closure),
-        "composer" => composer::plan(workspace, set, request, offline, frozen, head, closure),
-        "opam" => opam::plan(workspace, set, request, offline, frozen, head, closure),
-        "swiftpm" => swiftpm::plan(workspace, set, request, offline, frozen, head, closure),
-        "cabal" => cabal::plan(workspace, set, request, offline, frozen, head, closure),
-        "ruby" => ruby::plan(workspace, set, request, offline, frozen, head, closure),
-        "resolver" => resolver::plan(workspace, set, request, offline, frozen, head),
-        _ => Err(no_backend(set)),
-    }
+pub fn plan_configured(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
+    let (plan, _) = backend_of(request, request.set.ecosystem.plan_backend())?;
+    let planned = plan(request)?;
+    let extra = resolver_env(request.workspace, request.head);
+    Ok(plan_with_env(planned, &extra))
 }
 
 #[inline]
-pub fn check_configured(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    _frozen: bool,
-    head: &dx_process::BazelHead,
-    closure: &UvClosure,
-) -> Result<CheckPlan, BackendError> {
-    let plan = check_backend(workspace, set, request, offline, head, closure)?;
-    Ok(check_with_env(plan, &resolver_env(workspace, head)))
+pub fn check_configured(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
+    let (_, check) = backend_of(request, request.set.ecosystem.check_backend())?;
+    let planned = check(request)?;
+    let extra = resolver_env(request.workspace, request.head);
+    Ok(check_with_env(planned, &extra))
 }
 
-fn check_backend(
-    workspace: &Path,
-    set: &ResolvedSet,
-    request: &Selection,
-    offline: bool,
-    head: &dx_process::BazelHead,
-    closure: &UvClosure,
-) -> Result<CheckPlan, BackendError> {
-    match backend_of(workspace, set, set.ecosystem.check_backend())? {
-        "uv" => uv::check(workspace, set, request, offline, head, closure),
-        "npm" => npm::check(workspace, set, request, offline, head, closure),
-        "bazel" => bazel::check(workspace, set, request, offline, head, closure),
-        "cargo" => cargo::check(workspace, set, request, offline, head, closure),
-        "maven" => maven::check(workspace, set, request, offline, head, closure),
-        "go" => go::check(workspace, set, request, offline, head, closure),
-        "cpan" => cpan::check(workspace, set, request, offline, head, closure),
-        "pub_dev" => pub_dev::check(workspace, set, request, offline, head, closure),
-        "julia" => julia::check(workspace, set, request, offline, head, closure),
-        "hex" => hex::check(workspace, set, request, offline, head, closure),
-        "composer" => composer::check(workspace, set, request, offline, head, closure),
-        "opam" => opam::check(workspace, set, request, offline, head, closure),
-        "swiftpm" => swiftpm::check(workspace, set, request, offline, head, closure),
-        "cabal" => cabal::check(workspace, set, request, offline, head, closure),
-        "ruby" => ruby::check(workspace, set, request, offline, head, closure),
-        "resolver" => resolver::check(workspace, set, request, offline, head),
-        _ => Err(no_backend(set)),
-    }
+fn backend(name: &str) -> Option<(PlanFn, CheckFn)> {
+    Some(match name {
+        "bazel" => (bazel::plan, bazel::check),
+        "cabal" => (cabal::plan, cabal::check),
+        "cargo" => (cargo::plan, cargo::check),
+        "composer" => (composer::plan, composer::check),
+        "cpan" => (cpan::plan, cpan::check),
+        "go" => (go::plan, go::check),
+        "hex" => (hex::plan, hex::check),
+        "julia" => (julia::plan, julia::check),
+        "maven" => (maven::plan, maven::check),
+        "npm" => (npm::plan, npm::check),
+        "opam" => (opam::plan, opam::check),
+        "pub_dev" => (pub_dev::plan, pub_dev::check),
+        "resolver" => (resolver::plan, resolver::check),
+        "ruby" => (ruby::plan, ruby::check),
+        "swiftpm" => (swiftpm::plan, swiftpm::check),
+        "uv" => (uv::plan, uv::check),
+        _ => return None,
+    })
 }
 
 fn backend_of(
-    workspace: &Path,
-    set: &ResolvedSet,
+    request: &Request<'_>,
     column: &'static str,
-) -> Result<&'static str, BackendError> {
+) -> Result<(PlanFn, CheckFn), BackendError> {
+    let Request { workspace, set, .. } = *request;
     let flutter = dependency_sets::flutter_pub_set(workspace, set.ecosystem, &set.manifests)?;
-    Ok(if flutter {
+    let name = if flutter {
         "pub_dev"
     } else if dependency_sets::maven_resolver_set(workspace, set) {
         "resolver"
     } else {
         column
-    })
-}
-
-fn no_backend(set: &ResolvedSet) -> BackendError {
-    BackendError::Unsupported {
+    };
+    backend(name).ok_or_else(|| BackendError::Unsupported {
         set: set.name.clone(),
         reason: "the ecosystems.json row of this ecosystem names no update backend",
-    }
+    })
 }
 
 fn hex_lock_missing() -> Result<&'static str, BackendError> {
@@ -979,16 +955,9 @@ fn go_whole_graph() -> Result<&'static str, BackendError> {
     Ok(TEXT.get_or_init(|| text))
 }
 
-fn go_staged(
-    set: &ResolvedSet,
-    head: &dx_process::BazelHead,
-    offline: bool,
-) -> Result<StagedRun, BackendError> {
-    if offline {
-        return Err(BackendError::OfflineRequired {
-            set: set.name.clone(),
-        });
-    }
+fn go_staged(request: &Request<'_>) -> Result<StagedRun, BackendError> {
+    let Request { set, head, .. } = *request;
+    request.online()?;
     let pin_head = head.clone().with_settings(Vec::new());
     let go_sum = lock_hubs::lock_of("go")?;
     let sum_missing = go_sum_missing()?;
@@ -1018,17 +987,12 @@ fn is_rebar(set: &ResolvedSet) -> Result<bool, BackendError> {
 }
 
 fn hex_staged(
-    set: &ResolvedSet,
-    head: &dx_process::BazelHead,
-    offline: bool,
+    request: &Request<'_>,
     command: &str,
     packages: &[String],
 ) -> Result<StagedRun, BackendError> {
-    if offline {
-        return Err(BackendError::OfflineRequired {
-            set: set.name.clone(),
-        });
-    }
+    let Request { set, head, .. } = *request;
+    request.online()?;
     let pin_head = head.clone().with_settings(Vec::new());
     let mix_lock = dependency_sets::mix_lock()?;
     let lock_missing = hex_lock_missing()?;
@@ -1059,17 +1023,9 @@ fn hex_staged(
     })
 }
 
-fn rebar_staged(
-    set: &ResolvedSet,
-    head: &dx_process::BazelHead,
-    offline: bool,
-    args: &[String],
-) -> Result<StagedRun, BackendError> {
-    if offline {
-        return Err(BackendError::OfflineRequired {
-            set: set.name.clone(),
-        });
-    }
+fn rebar_staged(request: &Request<'_>, args: &[String]) -> Result<StagedRun, BackendError> {
+    let Request { set, head, .. } = *request;
+    request.online()?;
     let pin_head = head.clone().with_settings(Vec::new());
     let lock = set
         .locks
@@ -1119,12 +1075,14 @@ fn closure_path(
 }
 
 fn configured_uv_argv(
-    set: &ResolvedSet,
-    closure: &UvClosure,
+    request: &Request<'_>,
     check: bool,
     offline: bool,
 ) -> Result<Vec<String>, BackendError> {
-    uv_lock_argv(&set.name, &set.dir, closure, check, offline)
+    let set = request.set;
+    let mut argv = uv_lock_argv(&set.name, &set.dir, request.closure, check, offline)?;
+    argv.extend(dependency_sets::uv_package_flags(request.workspace, set)?);
+    Ok(argv)
 }
 
 #[inline]
@@ -1216,27 +1174,27 @@ fn composer_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError
     Ok(vec![
         (
             "COMPOSER_HOME".to_owned(),
-            tool_cache(set, "composer", "home")?,
+            tool_cache(&set.name, "composer", "home")?,
         ),
         (
             "COMPOSER_CACHE_DIR".to_owned(),
-            tool_cache(set, "composer", "cache")?,
+            tool_cache(&set.name, "composer", "cache")?,
         ),
     ])
 }
 
-fn tool_cache(set: &ResolvedSet, tool: &'static str, name: &str) -> Result<String, BackendError> {
+fn tool_cache(set: &str, tool: &'static str, name: &str) -> Result<String, BackendError> {
     use std::env;
     let cache =
         rc::user_cache_dir(&|var| env::var(var).ok()).ok_or_else(|| BackendError::NoCacheDir {
-            set: set.name.clone(),
+            set: set.to_owned(),
             tool,
         })?;
     let path = cache.join("dx").join("update").join(tool).join(name);
     path.to_str()
         .map(str::to_owned)
         .ok_or_else(|| BackendError::NonUtf8Path {
-            set: set.name.clone(),
+            set: set.to_owned(),
             path: path.to_string_lossy().into_owned(),
         })
 }
@@ -1271,14 +1229,14 @@ fn swift_argv(
 fn carton_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
     Ok(vec![(
         "PERL_CARTON_PATH".to_owned(),
-        tool_cache(set, "carton", "local")?,
+        tool_cache(&set.name, "carton", "local")?,
     )])
 }
 
 fn julia_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
     Ok(vec![(
         "JULIA_DEPOT_PATH".to_owned(),
-        tool_cache(set, "julia", "depot")?,
+        tool_cache(&set.name, "julia", "depot")?,
     )])
 }
 
@@ -1302,7 +1260,7 @@ fn opam_argv(
 fn opam_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
     Ok(vec![(
         "OPAMROOT".to_owned(),
-        tool_cache(set, "opam", "root")?,
+        tool_cache(&set.name, "opam", "root")?,
     )])
 }
 
@@ -1322,7 +1280,7 @@ fn pub_argv(
 fn pub_env(set: &ResolvedSet) -> Result<Vec<(String, String)>, BackendError> {
     Ok(vec![(
         "PUB_CACHE".to_owned(),
-        tool_cache(set, "pub", "cache")?,
+        tool_cache(&set.name, "pub", "cache")?,
     )])
 }
 

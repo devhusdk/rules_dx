@@ -4,17 +4,20 @@ use quality_exec::schema::{Capture, Convergence, FILE_DIRS, FILES, Plan, Run, SC
 use quality_result::decode_validated;
 use quality_result::proto::{QualityResult, Severity};
 use serde_json::json;
+use std::cell::RefCell;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 pub(super) struct Fixture {
     pub(super) _dir: dx_test_scratch::TempDir,
     pub(super) plan: PathBuf,
-    pub(super) request: PathBuf,
+    pub(super) request: RequestDoc,
     pub(super) root: PathBuf,
 }
 
-pub(super) type Request = (dx_test_scratch::TempDir, PathBuf, PathBuf);
+pub(super) struct RequestDoc(RefCell<serde_json::Value>);
+
+pub(super) type Request = (dx_test_scratch::TempDir, PathBuf, RequestDoc);
 
 pub(super) struct Tool {
     pub(super) class: &'static str,
@@ -48,8 +51,7 @@ pub(super) fn tool_request(tool: &Tool, capability: &str, text: &str) -> Request
     let source = root.join(tool.file);
     fs::create_dir_all(source.parent().unwrap()).unwrap();
     fs::write(&source, text).unwrap();
-    let request = root.join("request.json");
-    let doc = json!({
+    let request = RequestDoc(RefCell::new(json!({
         "schema_version": 1i32,
         "producer": "//pkg:src",
         "capability": capability,
@@ -57,8 +59,7 @@ pub(super) fn tool_request(tool: &Tool, capability: &str, text: &str) -> Request
         "stages": [{"tool": tool.id, "classes": [tool.class], "sources": [tool.file]}],
         "sources": [{"workspace": tool.file, "exec": source.to_str().unwrap()}],
         "tools": {tool.id: {"binary": format!("external/{0}/{0}", tool.id), "files": [], "env": [], "upstream": []}},
-    });
-    fs::write(&request, serde_json::to_vec(&doc).unwrap()).unwrap();
+    })));
     fs::create_dir_all(root.join("scratch")).unwrap();
     (dir, root, request)
 }
@@ -83,7 +84,12 @@ pub(super) fn batched_fixture(tool: &Tool, capability: &str, files: &[(&str, &st
     plan_fixture(batched_request(tool, capability, files)).0
 }
 
-pub(super) fn stage_tool_files(root: &Path, request: &Path, tool_id: &str, files: &[(&str, &str)]) {
+pub(super) fn stage_tool_files(
+    root: &Path,
+    request: &RequestDoc,
+    tool_id: &str,
+    files: &[(&str, &str)],
+) {
     let mut entries = Vec::new();
     for (index, &(rel, text)) in files.iter().enumerate() {
         let staged = root.join(format!("tool-file-{index}"));
@@ -143,6 +149,10 @@ pub(super) fn scratch_path(root: &str, rel: &str) -> String {
         .to_owned()
 }
 
+pub(super) fn slashed(text: &str) -> String {
+    text.replace(MAIN_SEPARATOR, "/")
+}
+
 pub(super) fn joined(rel: &str) -> String {
     Path::new(SCRATCH).join(rel).to_str().unwrap().to_owned()
 }
@@ -155,15 +165,13 @@ pub(super) fn check_argv(planned: &Plan) -> Vec<String> {
         .unwrap_or_default()
 }
 
-pub(super) fn edited(request: &Path, edit: impl FnOnce(&mut serde_json::Value)) {
-    let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(request).unwrap()).unwrap();
-    edit(&mut doc);
-    fs::write(request, serde_json::to_vec(&doc).unwrap()).unwrap();
+pub(super) fn edited(request: &RequestDoc, edit: impl FnOnce(&mut serde_json::Value)) {
+    edit(&mut request.0.borrow_mut());
 }
 
-pub(super) fn planned_from(root: &Path, request: &Path) -> (PathBuf, Plan) {
+pub(super) fn planned_from(root: &Path, request: &RequestDoc) -> (PathBuf, Plan) {
     let plan_path = root.join("plan.json");
-    plan(request.to_str().unwrap(), plan_path.to_str().unwrap()).unwrap();
+    plan(request, plan_path.to_str().unwrap()).unwrap();
     let planned = Plan::from_json(&fs::read(&plan_path).unwrap()).unwrap();
     (plan_path, planned)
 }
@@ -263,8 +271,8 @@ pub(super) fn parsed(fixture: &Fixture, capture: &Capture) -> Result<QualityResu
     decode_validated(&bytes).map_err(|error| error.to_string())
 }
 
-pub(super) fn request_flags(request: &str) -> Vec<String> {
-    let mut doc: serde_json::Value = serde_json::from_slice(&fs::read(request).unwrap()).unwrap();
+pub(super) fn request_flags(request: &RequestDoc) -> Vec<String> {
+    let mut doc = request.0.borrow().clone();
     let lists = doc
         .as_object_mut()
         .and_then(|fields| fields.remove("lists"))
@@ -290,7 +298,7 @@ pub(super) fn parse_plan_of(plan: &str) -> String {
         .to_owned()
 }
 
-pub(super) fn plan(request: &str, output: &str) -> Result<(), String> {
+pub(super) fn plan(request: &RequestDoc, output: &str) -> Result<(), String> {
     let mut args = vec![
         "--output".to_owned(),
         output.to_owned(),

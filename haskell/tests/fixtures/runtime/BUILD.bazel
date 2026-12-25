@@ -6,7 +6,7 @@ load("//core:platform_key.bzl", "on_os")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//haskell:defs.bzl", "haskell_binary", "haskell_library", "haskell_test")
 load("//haskell/private:defs.bzl", "HASKELL_COMPATIBLE_WITH")
-load("//haskell/tests:toolchain_tests.bzl", "ghc_mach_o_tools_tests", "ghc_profiling_inputs_tests", "haskell_repl_tools_test", "hsc2hs_inputs_test")
+load("//haskell/tests:toolchain_tests.bzl", "ghc_mach_o_tools_tests", "ghc_profiling_inputs_tests", "haskell_repl_tools_test", "hsc2hs_inputs_test", "hsc_coverage_source_test")
 load("//rust:defs.bzl", "rust_test")
 
 cc_library(
@@ -60,6 +60,12 @@ hsc2hs_inputs_test(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
 )
 
+hsc_coverage_source_test(
+    name = "hsc_coverage_source_test",
+    library = ":char_bits_upstream",
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+)
+
 platform_transition_filegroup(
     name = "char_bits_arm64",
     testonly = True,
@@ -109,6 +115,7 @@ rust_test(
     name = "library_runpath_test",
     size = "small",
     srcs = ["library_runpath_test.rs"],
+    crate_root = "library_runpath_test.rs",
     data = [
         ":probe_upstream",
         "//haskell:ghc_files",
@@ -132,6 +139,16 @@ haskell_test(
     target_compatible_with = HASKELL_COMPATIBLE_WITH,
     deps = [
         ":char_bits",
+        "@dx_haskell_toolchains//lib:base",
+    ],
+)
+
+haskell_test(
+    name = "external_header_test",
+    srcs = ["test/ExternalHeaderTest.hs"],
+    target_compatible_with = HASKELL_COMPATIBLE_WITH,
+    deps = [
+        "@cc_parse_headers_external//:prefixed_answer_header",
         "@dx_haskell_toolchains//lib:base",
     ],
 )

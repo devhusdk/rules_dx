@@ -1,8 +1,9 @@
-use std::fs;
 use std::io;
 use std::io::Write;
 use std::path::Path;
 
+use dx_atomic_fs::path_io::read_to_string_if_exists;
+use dx_exec_sync::ide_refresh::{self, Failed, Request};
 use dx_output::OutputMode;
 use dx_plan::args::{Command, Invocation};
 
@@ -11,6 +12,7 @@ use dx_exec_core::common::{ActionTally, Env};
 use dx_path::state;
 use dx_path::state::CURRENT;
 use dx_path::state::SETUPS;
+use dx_process_core::launcher_argv0;
 
 pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
     let builds = matches!(
@@ -32,8 +34,11 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
     let before = setup_hex(workspace);
     let mut sync = invocation.clone();
     sync.command = Command::Sync;
-    sync.targets = fs::read_to_string(state::sync_targets_path(workspace))
-        .unwrap_or_default()
+    let targets = match read_to_string_if_exists(&state::sync_targets_path(workspace)) {
+        Ok(targets) => targets.unwrap_or_default(),
+        Err(error) => return warn(env.err, &error.to_string()),
+    };
+    sync.targets = targets
         .lines()
         .filter(|line| !line.is_empty())
         .map(str::to_owned)
@@ -52,7 +57,7 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
     sync.timings = false;
     let actions = ActionTally::default();
     let mut captured = Vec::new();
-    let code = dx_exec_sync::execute_managed(
+    let code = dx_exec_sync::execute_managed_setup(
         &sync,
         Env {
             nonce: env.nonce.wrapping_add(1),
@@ -69,7 +74,19 @@ pub(crate) fn after_success(invocation: &Invocation, env: &mut Env<'_>) {
                 format_args!("dx: synced .cache/dx (codegen changed)\n"),
             );
         }
-        return;
+        return ide_refresh::refresh_and_warn(
+            &Request {
+                failed: Failed::Keep,
+                program: launcher_argv0(),
+                query_runner: env.query_runner,
+                startup: &invocation.bazel_startup_options,
+                tree: env.tree,
+            },
+            OutputMode::Text { quiet: false },
+            true,
+            &mut io::sink(),
+            env.err,
+        );
     }
     let captured_2 = String::from_utf8_lossy(&captured);
     let message = captured_2
@@ -104,6 +121,7 @@ fn warn(err: &mut dyn Write, message: &str) {
 #[cfg(test)]
 mod tests {
     use super::super::test_support::*;
+    use std::fs;
 
     fn is_sync(argv: &[String]) -> bool {
         argv.iter()
@@ -215,6 +233,57 @@ mod tests {
         assert!(
             matches!(stderr_diagnostics(&err_2)[..], [("sync_failed", _)]),
             "{err_2}"
+        );
+    }
+
+    #[test]
+    fn a_failed_editor_refresh_is_announced_and_reported_once_until_the_next_sync() {
+        let harness = synced("auto-sync-ide");
+        harness.write_source("app.ts", "");
+        let (code, out, err) = harness.run(&["build"]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(
+            err.matches("updating the editor files for typescript")
+                .count(),
+            1,
+            "{err}"
+        );
+        assert!(
+            matches!(
+                stderr_diagnostics(&err)[..],
+                [.., ("ide_refresh_failed", message)] if message.ends_with("; next: dx sync")
+            ),
+            "{err}"
+        );
+
+        let (code_2, _, err_2) = harness.run(&["build"]);
+        assert_eq!(code_2, 0i32, "{err_2}");
+        assert!(
+            !err_2.contains("editor files") && !err_2.contains("ide_refresh_failed"),
+            "{err_2}"
+        );
+
+        let (code_3, _, err_3) = harness.run(&["sync"]);
+        assert_eq!(code_3, 0i32, "{err_3}");
+        assert!(err_3.contains("ide_refresh_failed"), "{err_3}");
+    }
+
+    #[test]
+    fn unreadable_sync_targets_warn_without_a_sync() {
+        let harness = synced("auto-sync-targets");
+        let targets = dx_path::state::sync_targets_path(&harness.workspace);
+        drop(fs::remove_file(&targets));
+        fs::create_dir_all(&targets).expect("a directory as the target list");
+        let (code, out, err) = harness.run(&["build"]);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert_eq!(syncs(&harness), 0);
+        let expected = format!("cannot read {}: ", targets.display());
+        assert!(
+            matches!(
+                stderr_diagnostics(&err)[..],
+                [("sync_failed", message)] if message.starts_with(&expected)
+            ),
+            "{err}"
         );
     }
 

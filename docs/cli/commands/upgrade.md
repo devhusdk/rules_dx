@@ -45,7 +45,7 @@ Without `--to`, `dx upgrade` reads `modules/rules_dx/metadata.json` from the reg
 4. The `uses:` pin in an existing `.github/workflows/ci.yml`. The caller carries no version input.
 5. The version in an existing `.bazelversion`, when it is an older `devhusdk/` version. Any other version stays, also a newer `devhusdk/` one.
 6. The dx block of an existing `AGENTS.md`.
-7. A stale `.dx/bazelrc` preset. `.bazelrc` is untouched.
+7. A stale `.dx/bazelrc` preset or `.dx/.gitattributes`. `.bazelrc` is untouched.
 8. Missing dx entries in existing hooks files, and the `AGENTS.md` import in an existing `CLAUDE.md`.
 9. An existing `MODULE.bazel.lock` again, with the Bazel that the refreshed `.bazelversion` names.
 10. Editor files in `.cache/dx/ide/`. A failed refresh prints one `ide_refresh_failed` warning and keeps the exit code.
@@ -61,12 +61,11 @@ MODULE.bazel: rules_dx <old> -> <to>
 <path>: refresh
 <path>: refreshed by rules_dx <to>
 then: bazel mod deps --lockfile_mode=update
-note: <entry>: fix by hand
 ```
 
 The `MODULE.bazel` line appears only when `MODULE.bazel` would change. The `then:` line appears only when `MODULE.bazel` would change, or when a file would and there is a `MODULE.bazel.lock`.
 
-`<path>: refresh` names a stale file when this binary is `<to>`. When `--to` is another version, that version's binary writes the files and this one cannot compare them, so it lists every existing file the refresh may rewrite as `refreshed by rules_dx <to>`, and the check stays pending. `note:` lines (for example a `.bazelignore` without `.cache/dx`) are files refresh never rewrites; they do not keep the check pending.
+`<path>: refresh` names a stale file when this binary is `<to>`. When `--to` is another version, that version's binary writes the files and this one cannot compare them, so it lists every existing file the refresh may rewrite as `refreshed by rules_dx <to>`, and the check stays pending.
 
 Then:
 
@@ -129,4 +128,4 @@ JSON streams `command_started`, one `status` event named `pin` (severity `info`,
 | `0` | Moved, or already current. |
 | `1` | The pin can move (check), or the move was refused, including a `MODULE.bazel.lock` with an entry other than `general`, a `--registry` that is [not the repository's own](lock.md#registries), or no Bazel that matches `.bazelversion`. |
 | `2` | Usage error, including no `--to` when the registry cannot be reached. |
-| `3` | A file could not be read or written, or Bazel or the `--to` binary could not start. |
+| `36` | A file could not be read or written, or Bazel or the `--to` binary could not start. |

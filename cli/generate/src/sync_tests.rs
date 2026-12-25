@@ -4,15 +4,16 @@ use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_test_scratch::{TempDir, read_file, tempdir, write};
 
 use super::*;
-use crate::render_tests::{policy_of, repo_env};
+use crate::render_tests::repo_env;
 
-const DX_TOML: &str = "";
+const MODULE: &str = "module(name = \"ws\")\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\ndx = use_extension(\"@dx//core:extensions.bzl\", \"dx\")\n";
 const RUFF_BASE: &str = ".cache/dx/config/ruff/base.toml";
 
 fn sync_with(root: &Path, families: &[&str], count: &mut usize) -> Result<SyncReport, SyncError> {
     let mut detect = || {
         *count += 1;
-        Ok(families.iter().map(|family| (*family).to_owned()).collect())
+        let names: BTreeSet<String> = families.iter().map(|family| (*family).to_owned()).collect();
+        Ok(names.into())
     };
     sync(root, SHIPPED_CONFIGS, &mut detect)
 }
@@ -27,9 +28,12 @@ fn run(root: &Path, count: &mut usize) -> SyncReport {
 
 fn workspace() -> TempDir {
     let dir = tempdir("sync");
-    write(dir.path(), "dx.toml", DX_TOML).unwrap();
-    write(dir.path(), "MODULE.bazel", "module(name = \"ws\")\n").unwrap();
+    write(dir.path(), "MODULE.bazel", MODULE).unwrap();
     dir
+}
+
+fn add_tag(dir: &TempDir, tag: &str) {
+    write(dir.path(), "MODULE.bazel", &format!("{MODULE}{tag}\n")).unwrap();
 }
 
 fn synced() -> TempDir {
@@ -54,12 +58,7 @@ fn a_second_run_renders_again_and_writes_nothing() {
 #[test]
 fn removing_a_tool_deletes_its_base() {
     let dir = synced();
-    write(
-        dir.path(),
-        "dx.toml",
-        "[families.python]\ndisabled = true\n",
-    )
-    .unwrap();
+    add_tag(&dir, "dx.tools(language = \"python\", disabled = True)");
     let mut count = 0;
     let report = run(dir.path(), &mut count);
     assert_eq!(count, 1);
@@ -72,9 +71,30 @@ fn removing_a_tool_deletes_its_base() {
 }
 
 #[test]
-fn editing_dx_toml_rerenders() {
+fn the_eslint_packages_stay_as_long_as_eslint_is_on() {
+    let on = "dx.tools(language = \"javascript\", lint = [\"eslint\"])";
+    let dir = workspace();
+    let root = dir.path();
+    add_tag(&dir, on);
+    let sync = || sync_with(root, &["javascript"], &mut 0).expect("sync");
+    let _first = sync();
+    let store = root.join("store");
+    write(&store, "kept.txt", "x").unwrap();
+    let packages = root.join(".cache/dx/config/eslint/node_modules");
+    let kind = dx_atomic_fs::PointerKind::Directory;
+    dx_atomic_fs::replace_pointer(&store, &packages, kind).expect("link");
+    assert_eq!(sync(), SyncReport::default());
+    assert!(packages.is_dir());
+    add_tag(&dir, "");
+    let _last = sync();
+    assert!(!root.join(".cache/dx/config/eslint").exists());
+    assert!(store.join("kept.txt").is_file());
+}
+
+#[test]
+fn editing_a_tag_rerenders() {
     let dir = synced();
-    write(dir.path(), "dx.toml", "[families.python]\ntypecheck = []\n").unwrap();
+    add_tag(&dir, "dx.tools(language = \"lua\")");
     let mut count = 0;
     let report = run(dir.path(), &mut count);
     assert_eq!(count, 1);
@@ -86,9 +106,7 @@ fn editing_dx_toml_rerenders() {
         "{report:?}"
     );
     let rc = read_file(dir.path(), dx_preset::PRESET_FILE);
-    let policy = policy_of(repo_env(&rc, "DX_POLICY"));
-    let python = policy["families"]["python"].as_object().expect("python");
-    assert!(!python.contains_key("typecheck"), "{policy}");
+    assert_eq!(repo_env(&rc, "DX_FAMILIES").as_deref(), Some("lua,python"));
 }
 
 #[test]
@@ -102,12 +120,11 @@ fn a_deleted_output_is_restored() {
 }
 
 #[test]
-fn local_survives_and_a_stale_pins_file_and_strays_go() {
+fn a_stale_pins_file_and_strays_go() {
     let dir = synced();
     write(dir.path(), ".dx/BUILD.bazel", "").unwrap();
     write(dir.path(), ".dx/pins", "dx = \"1.0.0\"\n").unwrap();
     write(dir.path(), ".cache/dx/setups/keep", "x").unwrap();
-    write(dir.path(), ".dx/local/fuzz/crash", "x").unwrap();
     write(dir.path(), ".dx/stray/old.txt", "x").unwrap();
     write(dir.path(), ".dx/config/local", "x").unwrap();
     write(dir.path(), "notes.txt", "x").unwrap();
@@ -123,7 +140,6 @@ fn local_survives_and_a_stale_pins_file_and_strays_go() {
     );
     assert!(!dir.path().join(".dx/pins").exists());
     assert!(dir.path().join(".cache/dx/setups/keep").exists());
-    assert!(dir.path().join(".dx/local/fuzz/crash").exists());
     assert!(!dir.path().join(".dx/stray").exists());
     assert!(dir.path().join("notes.txt").exists());
 }
@@ -140,7 +156,7 @@ fn a_failed_sync_still_reports_what_it_removed() {
     let error = sync_files(
         root,
         SHIPPED_CONFIGS,
-        &mut || Ok(BTreeSet::new()),
+        &mut || Ok(Detected::default()),
         &mut report,
     )
     .expect_err("a file in the way of the bases");
@@ -148,7 +164,7 @@ fn a_failed_sync_still_reports_what_it_removed() {
         matches!(&error, SyncError::Io { path, .. } if *path == bases),
         "{error:?}"
     );
-    assert_eq!(report.deleted, [".dx/stray"]);
+    assert_eq!(report.deleted, ["ruff.toml", ".dx/stray"]);
     assert!(!root.join(".dx/stray").exists());
 }
 
@@ -233,7 +249,7 @@ fn concurrent_full_syncs_both_succeed() {
 #[test]
 fn plan_writes_nothing() {
     let dir = workspace();
-    let mut detect = || Ok(BTreeSet::from(["python".to_owned()]));
+    let mut detect = || Ok(BTreeSet::from(["python".to_owned()]).into());
     let files = plan(dir.path(), SHIPPED_CONFIGS, &mut detect).expect("plan");
     assert!(files.contains_key(RUFF_BASE), "{:?}", files.keys());
     assert!(!dir.path().join(".dx").exists());
@@ -246,21 +262,26 @@ fn planning_over_unwritten_files_matches_planning_after_writing_them() {
     let planned: BTreeMap<String, String> = [
         (
             "MODULE.bazel",
-            "module(name = \"ws\")\nbazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n",
+            format!("{MODULE}dx.tools(language = \"lua\")\n"),
         ),
-        ("clippy.toml", "msrv = \"1.85\"\n"),
-        ("dx.toml", DX_TOML),
+        ("clippy.toml", "msrv = \"1.85\"\n".to_owned()),
     ]
     .into_iter()
-    .map(|(path, text)| (path.to_owned(), text.to_owned()))
+    .map(|(path, text)| (path.to_owned(), text))
     .collect();
-    let mut detect = || Ok(BTreeSet::from(["python".to_owned(), "rust".to_owned()]));
+    let mut detect = || Ok(BTreeSet::from(["python".to_owned(), "rust".to_owned()]).into());
     let before =
         plan_with(&root, &planned, SHIPPED_CONFIGS, &mut detect).expect("plan before writing");
     for (path, text) in &planned {
         write(&root, path, text).expect("write");
     }
-    let after = plan(&root, SHIPPED_CONFIGS, &mut detect).expect("plan after writing");
+    let mut detect_written = || {
+        Ok(Detected {
+            configs: ["clippy.toml".to_owned()].into(),
+            ..detect()?
+        })
+    };
+    let after = plan(&root, SHIPPED_CONFIGS, &mut detect_written).expect("plan after writing");
     assert_eq!(
         before.keys().collect::<Vec<_>>(),
         after.keys().collect::<Vec<_>>()

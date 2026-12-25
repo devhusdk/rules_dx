@@ -62,6 +62,16 @@ cuda_test(
     deps = [":greet"],
 )
 
+cuda_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["empty_test.cc"],
+    gpu_archs = _ARCHS,
+    tags = ["manual"],
+    target_compatible_with = CUDA_COMPATIBLE_WITH,
+    deps = ["@googletest//:gtest_main"],
+)
+
 cuda_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.cc"],
@@ -75,10 +85,19 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     covered_source = "greet.cu",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "This is INVALID. Please make sure to link in at least one test case.",
+    },
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "{case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["CudaCompile"],
+        "given_toolchains": ["cc"],
+        "targets": ["//cuda/tests/fixtures/rdc:rdc_app"],
+    },
     lang = "cuda",
     not_applicable = {
         "coverage_test:windows_arm64": "nvcc host compiler on Windows is cl.exe, which has no coverage",

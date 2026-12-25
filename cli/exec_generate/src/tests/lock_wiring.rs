@@ -392,8 +392,8 @@ fn module_lock(harness: &Harness) -> String {
 #[test]
 fn generate_check_fails_a_stale_module_lock_without_writing_it() {
     for (name, recorded, want, steps) in [
-        ("stale", "fresh\n", 1i32, vec![vec!["tidy"]]),
-        ("current", "{}\n", 0i32, vec![vec!["tidy"]]),
+        ("stale", "fresh\n", 1i32, vec![vec!["tidy", "--diff"]]),
+        ("current", "{}\n", 0i32, vec![vec!["tidy", "--diff"]]),
     ] {
         let harness =
             module_lock_workspace(&format!("generate-module-lock-{name}"), "check", recorded);
@@ -574,4 +574,155 @@ fn a_crate_scope_checks_the_module_lock_with_the_root_module_extensions_only() {
             .collect();
         assert_eq!(ran, steps, "{name}: {build_commands:?}");
     }
+}
+
+fn cargo_members(name: &str, mode: &str, lock: &str) -> Harness {
+    let mut harness = Harness::new(name);
+    harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
+    harness.write_source("BUILD.bazel", "");
+    harness.write_source("Cargo.toml", "[workspace]\nmembers = [\"gone\"]\n");
+    harness.write_source("Cargo.lock", lock);
+    harness.write_source("tool/Cargo.toml", "[package]\nname = \"tool\"\n");
+    harness.intended = Some(intended_witness(mode, true, "", ""));
+    harness
+}
+
+fn cargo_updates(harness: &Harness) -> Vec<Vec<String>> {
+    harness
+        .build_argv
+        .borrow()
+        .iter()
+        .filter(|argv| argv.iter().any(|arg| arg == "--workspace"))
+        .cloned()
+        .collect()
+}
+
+fn root_manifest(harness: &Harness) -> String {
+    fs::read_to_string(harness.workspace.join("Cargo.toml")).expect("manifest")
+}
+
+#[test]
+fn generate_check_reports_the_cargo_members_and_writes_nothing() {
+    let harness = cargo_members("generate-members-check", "check", "version = 4\n");
+    let (code, out, err) = harness.run(&["generate"]);
+    assert_eq!(code, 1i32, "{out}{err}");
+    assert!(
+        err.contains(
+            "Cargo.toml members are out of date: add tool; drop gone; run dx generate --apply"
+        ),
+        "{err}"
+    );
+    assert_eq!(
+        root_manifest(&harness),
+        "[workspace]\nmembers = [\"gone\"]\n"
+    );
+    assert_eq!(cargo_updates(&harness), Vec::<Vec<String>>::new());
+}
+
+#[test]
+fn generate_apply_writes_the_cargo_members_and_updates_the_lock() {
+    for (lock, updates) in [("version = 4\n", true), ("", false)] {
+        let harness = cargo_members("generate-members-apply", "default", lock);
+        let (_, out, err) = harness.run(&["generate", "--apply"]);
+        assert!(
+            err.contains("wrote Cargo.toml members: add tool; drop gone"),
+            "{out}{err}"
+        );
+        assert_eq!(
+            root_manifest(&harness),
+            "[workspace]\nmembers = [\"tool\"]\n"
+        );
+        let manifest = harness.workspace.join("Cargo.toml").display().to_string();
+        let cargo = std::env::temp_dir()
+            .join(backend::CARGO_BIN_VAR)
+            .display()
+            .to_string();
+        let expected = vec![vec![
+            cargo,
+            "update".to_owned(),
+            "--workspace".to_owned(),
+            "--manifest-path".to_owned(),
+            manifest,
+        ]];
+        assert_eq!(
+            cargo_updates(&harness),
+            if updates { expected } else { Vec::new() },
+            "{lock}"
+        );
+    }
+}
+
+#[test]
+fn a_failed_lock_update_leaves_the_cargo_members_as_they_were() {
+    let mut harness = cargo_members("generate-members-fail", "default", "version = 4\n");
+    harness.bazel_code = 101i32;
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_ne!(code, 0i32, "{out}{err}");
+    assert!(
+        err.contains("Cargo.toml members not written (add tool; drop gone): Cargo.lock: cargo update --workspace exited 101"),
+        "{err}"
+    );
+    assert_eq!(
+        root_manifest(&harness),
+        "[workspace]\nmembers = [\"gone\"]\n"
+    );
+}
+
+#[test]
+fn generate_updates_a_lock_that_an_interrupted_run_left_behind() {
+    let root = "[workspace]\nmembers = [\"tool\"]\n";
+    let module = "module(name = \"app\")\ncrate = use_extension(\"@rules_rs//rs:extensions.bzl\", \"crate\")\ncrate.from_cargo(name = \"crates\", cargo_lock = \"//:Cargo.lock\", cargo_toml = \"//:Cargo.toml\")\nuse_repo(crate, \"crates\")\n";
+    let tool = "[[package]]\nname = \"tool\"\nversion = \"0.0.0\"\n";
+    let gone = "[[package]]\nname = \"gone\"\nversion = \"0.0.0\"\n";
+    for (lock, stale) in [
+        ("version = 4\n".to_owned(), true),
+        (format!("version = 4\n\n{gone}\n{tool}"), true),
+        (format!("version = 4\n\n{tool}"), false),
+    ] {
+        let check = cargo_members("generate-stale-lock-check", "check", &lock);
+        check.write_source("Cargo.toml", root);
+        check.write_source("MODULE.bazel", module);
+        check.write_source("tool/BUILD.bazel", "");
+        let (code, out, err) = check.run(&["generate"]);
+        assert_eq!(code == 1i32, stale, "{lock}{out}{err}");
+        assert_eq!(
+            err.contains(
+                "Cargo.lock is out of step with the Cargo workspace members; run dx generate --apply"
+            ),
+            stale,
+            "{lock}{err}"
+        );
+        assert_eq!(cargo_updates(&check), Vec::<Vec<String>>::new());
+
+        let apply = cargo_members("generate-stale-lock-apply", "default", &lock);
+        apply.write_source("Cargo.toml", root);
+        apply.write_source("MODULE.bazel", module);
+        let (_, apply_out, apply_err) = apply.run(&["generate", "--apply"]);
+        assert_eq!(
+            cargo_updates(&apply).len(),
+            usize::from(stale),
+            "{lock}{apply_out}{apply_err}"
+        );
+        assert_eq!(root_manifest(&apply), root);
+    }
+}
+
+#[test]
+fn the_cargo_members_are_not_written_before_the_tools_are_built() {
+    let mut harness = cargo_members("generate-members-tools", "default", "version = 4\n");
+    let _pinned = harness.pinned_tools.remove(backend::RUSTC_BIN_VAR);
+    harness.bazel_code = 1i32;
+    let written = std::time::UNIX_EPOCH + core::time::Duration::from_hours(24);
+    fs::File::options()
+        .write(true)
+        .open(harness.workspace.join("Cargo.toml"))
+        .and_then(|file| file.set_modified(written))
+        .expect("age the manifest");
+    let (code, out, err) = harness.run(&["generate", "--apply"]);
+    assert_ne!(code, 0i32, "{out}{err}");
+    assert!(err.contains("Cargo.toml members not written"), "{err}");
+    let modified = fs::metadata(harness.workspace.join("Cargo.toml"))
+        .and_then(|meta| meta.modified())
+        .expect("manifest time");
+    assert_eq!(modified, written);
 }

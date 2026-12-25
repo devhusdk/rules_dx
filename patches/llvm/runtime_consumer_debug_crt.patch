@@ -17,8 +17,8 @@ diff --git a/runtimes/prebuilt.bzl b/runtimes/prebuilt.bzl
 diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
 --- a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
 +++ b/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl
-@@ -99,6 +99,28 @@ _windows_static_crt_source_mode_test = analysistest.make(
-     },
+@@ -89,6 +89,28 @@ _windows_static_crt_test = analysistest.make(
+     config_settings = {_PLATFORM: _WINDOWS_PLATFORM, "//command_line_option:features": ["-dynamic_link_msvcrt", "static_link_msvcrt"]},
  )
  
 +_dbg_test = analysistest.make(
@@ -46,7 +46,7 @@ diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt
  _windows_msvcstl_test = analysistest.make(
      _file_test_impl,
      attrs = _file_test_attrs,
-@@ -153,7 +175,9 @@ def prebuilt_runtimes_tests(name, with_index, with_empty_index, with_static_crt_
+@@ -143,7 +165,9 @@ def prebuilt_runtimes_tests(name, with_index, with_empty_index, with_static_crt_
          "no_libc_platform": (_no_libc_platform_test, with_index, "prebuilt.txt"),
          "other_libc": (_other_libc_test, with_index, "source.txt"),
          "empty_index": (_prebuilt_test, with_empty_index, "source.txt"),
@@ -56,14 +56,14 @@ diff --git a/tests/prebuilt_runtimes/prebuilt_runtimes_test.bzl b/tests/prebuilt
          "windows_static_crt": (_windows_static_crt_test, with_index, "source.txt"),
          "windows_msvcstl": (_windows_msvcstl_test, with_index, "source.txt"),
          "windows_mingw": (_windows_mingw_test, with_index, "source.txt"),
-@@ -164,6 +188,7 @@ def prebuilt_runtimes_tests(name, with_index, with_empty_index, with_static_crt_
+@@ -154,6 +178,7 @@ def prebuilt_runtimes_tests(name, with_index, with_empty_index, with_static_crt_
      if with_static_crt_index:
          tests["static_crt_index_static_crt"] = (_windows_static_crt_test, with_static_crt_index, "prebuilt.txt")
          tests["static_crt_index_dynamic_crt"] = (_windows_test, with_static_crt_index, "source.txt")
 +        tests["static_crt_index_static_debug_crt"] = (_windows_static_debug_crt_test, with_static_crt_index, "source.txt")
-         tests["static_crt_index_source_mode"] = (_windows_static_crt_source_mode_test, with_static_crt_index, "source.txt")
      _exec_probe(
          name = name + "_exec_probe",
+         tool = with_index,
 diff --git a/tests/runtime_consumers/BUILD.bazel b/tests/runtime_consumers/BUILD.bazel
 --- a/tests/runtime_consumers/BUILD.bazel
 +++ b/tests/runtime_consumers/BUILD.bazel

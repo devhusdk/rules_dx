@@ -4,7 +4,7 @@ load("@llvm//platforms:common.bzl", "MSVC_TARGET_BOOTSTRAP_SUPPORTED_EXECS", "MS
 load("//cc/private/toolchain:apple_platforms.bzl", "APPLE_PLATFORMS", "apple_constraints")
 load("//cc/private/toolchain/msvc:layout.bzl", "SUPPORTED_CELLS")
 load("//cc/private/toolchain/msvc:repos.bzl", "cell_name")
-load("//core:toolchain_hub.bzl", "toolchain_target")
+load("//core/private:toolchain_target.bzl", "toolchain_target")
 
 visibility(["//cc/tests"])
 
@@ -15,6 +15,7 @@ _MSVC = str(Label("//cc:msvc_selected"))
 _MSVC_EXEC_TOOLCHAIN_TYPE = str(Label("//cc/private/toolchain/msvc:exec_toolchain_type"))
 _ON = str(Label("//config:toolchains_on"))
 _GATE = str(Label("//config:toolchains_gate"))
+_MACOS_LLVM = str(Label("//cc/private/toolchain:macos_llvm_on"))
 _STAGE0 = str(Label("@llvm//toolchain:bootstrap_stage0_prebuilt_seed"))
 _WINDOWS_MSVC_ABI = str(Label("@llvm//constraints/windows/abi:msvc"))
 _MUSL = str(Label("@llvm//constraints/libc:musl"))
@@ -102,6 +103,20 @@ def _fuzzer():
         for cpu, llvm_cpu in [("arm64", "aarch64"), ("x86_64", "x86_64")]
     ]
 
+def _macos_llvm():
+    cpus = [("arm64", "aarch64"), ("x86_64", "x86_64")]
+    return [
+        _entry(
+            name = "llvm_pinned_macos_{}_to_{}".format(exec_cpu, target_cpu),
+            exec_compatible_with = _platform("macos", exec_cpu),
+            target_compatible_with = _platform("macos", target_cpu),
+            target_settings = [_ON, _MACOS_LLVM, _STAGE0],
+            toolchain = "@llvm//toolchain:macos_%s_cc_toolchain" % llvm_cpu,
+        )
+        for exec_cpu, llvm_cpu in cpus
+        for target_cpu, _ in cpus
+    ]
+
 def _apple():
     return sorted([
         _entry(
@@ -182,7 +197,7 @@ def cc_hub_bootstrap_entries():
 
 def cc_hub_entries():
     """Returns the C and C++ toolchains in the order they must be registered."""
-    return _gcc() + _msvc() + _fuzzer() + _apple() + _clang_cl() + _llvm() + _msvc_exec()
+    return _gcc() + _msvc() + _fuzzer() + _macos_llvm() + _apple() + _clang_cl() + _llvm() + _msvc_exec()
 
 def cc_hub_names():
     """Returns the hub target names; sorting them yields the registration order."""

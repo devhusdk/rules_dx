@@ -1,6 +1,6 @@
 load("@rules_java//java:defs.bzl", "java_binary", "java_import")
 load("//core:platform_key.bzl", "platform_settings")
-load("//core/modules:versions.bzl", "GOOGLE_JAVA_FORMAT_JVM_FLAGS", "UNSAFE_MEMORY_JVM_FLAGS")
+load("//core/modules:versions.bzl", "GOOGLE_JAVA_FORMAT_JVM_FLAGS", "SHORT_RUN_JVM_FLAGS", "UNSAFE_MEMORY_JVM_FLAGS")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//java/private/quality/tools:hosted_jars.bzl", "hosted_jars")
 load("//java/private/quality/tools:jar_lsp_tool.bzl", "jar_lsp_tool")
@@ -12,11 +12,6 @@ package(default_visibility = ["//:__subpackages__"])
 LINT_JVM_FLAGS = [
     "-Xmx384m",
     "-XX:+UseSerialGC",
-]
-
-SHORT_RUN_JVM_FLAGS = [
-    "-XX:+UseSerialGC",
-    "-XX:TieredStopAtLevel=1",
 ]
 
 java_import(

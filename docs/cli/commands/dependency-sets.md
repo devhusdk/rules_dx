@@ -100,6 +100,7 @@ use_repo(crate, "crates")
 - A check runs `bazel fetch --repo=@<visible hub name>` and writes nothing. A `Cargo.lock` that no longer matches its manifests fails with `` `bazel fetch` exited <code> ``. A check with a package is unsupported.
 - `--apply` with `--offline` or `--frozen` fails with `offline_required` or `frozen_locked`.
 - Bazel evaluates every `crate.from_cargo` hub together, so one stale hub fails the check of every cargo set. Update the stale set first.
+- dx reads `Cargo.lock` versions 1 to 4. A lock it cannot read is an error, in `dx generate` too, which does not repair it.
 - `dx security` matches `Cargo.lock` crates against the `cargo` advisories. `dx license` reads each crate's own license. A path or git crate can need `[[inventory]]` with `set = "cargo"`.
 
 ## maven
@@ -165,10 +166,11 @@ export "$(dx tool_resolve --label @rules_dx//python:interpreter --var DX_UV_PYTH
 ```
 
 - `--apply` runs `uv lock` in the set directory and writes that lock only. A check runs `uv lock --check` and fails with `` `uv lock` exited 1 `` when stale.
-- Both pass `--no-config --no-cache --no-python-downloads --python <DX_UV_PYTHON>` with an empty environment, so `HOME`, `XDG_CONFIG_HOME` and user `uv.toml` are ignored. A check with `--offline` adds `--offline`; a lock that needs a download fails with `` `uv lock` exited 1 ``, the same exit as a stale lock.
+- Both pass `--no-config --no-cache --no-python-downloads --python <DX_UV_PYTHON>` with an empty environment, so `HOME`, `XDG_CONFIG_HOME` and user `uv.toml` are ignored. `no-build-package` and `no-binary-package` under `[tool.uv]` are passed on as flags. A check with `--offline` adds `--offline`; a lock that needs a download fails with `` `uv lock` exited 1 ``, the same exit as a stale lock.
 - The set is unsupported when your shell sets `UV_INDEX_URL`, `UV_EXTRA_INDEX_URL`, `UV_DEFAULT_INDEX`, `UV_INDEX`, `UV_FIND_LINKS`, `UV_NO_INDEX`, `UV_INDEX_STRATEGY`, `UV_CONFIG_FILE`, `UV_EXCLUDE_NEWER`, `UV_INSECURE_HOST` or `UV_NO_BUILD_ISOLATION`.
-- A `uv.toml` in the set directory or a parent inside the workspace makes the set unsupported. So does a `pyproject.toml` with `[tool.uv.workspace]` in such a parent. A `[tool.uv]` key other than `sources`, `workspace`, `dev-dependencies`, `default-groups`, `conflicts`, `package`, `managed`, `override-dependencies` or `constraint-dependencies` also makes the set unsupported.
+- A `uv.toml` in the set directory or a parent inside the workspace makes the set unsupported. So does a `pyproject.toml` with `[tool.uv.workspace]` in such a parent. A `[tool.uv]` key other than `sources`, `workspace`, `dev-dependencies`, `default-groups`, `conflicts`, `package`, `managed`, `override-dependencies`, `constraint-dependencies`, `no-build-package` or `no-binary-package` also makes the set unsupported.
 - `set:package` without a version is unsupported: the set refreshes as a whole.
+- dx reads `uv.lock` version 1, any revision. A package without a name or a known source is an error that names the file and the line.
 - `dx security` matches every `uv.lock` package against the `pypi` advisories with PEP 440 versions and PEP 503 names. Workspace members are skipped. Packages from git, path, url, directory or a registry other than pypi.org are unassessed and the run exits `1`. A `security.toml` exception uses `set = "<name>"` and a PEP 440 `versions` range.
 
 ## go
@@ -270,6 +272,7 @@ use_repo(pub, "my_pub_deps")
 - A check runs the lock step with `--check` and fails when `pubspec.lock` was not written for the current `pubspec.yaml`. A check takes no `set:package`. `--offline` fails with `offline_required`.
 - A set whose `pubspec.yaml` has `sdk: flutter` runs `pub` of the pinned Flutter SDK instead: `--apply` runs `pub upgrade [<package>]`, and a check runs `pub get` that fails when `pubspec.lock` would change, offline when you pass `--offline`.
 - `dx update <set>:<package> <version>` rewrites the package's constraint in `dependencies` or `dev_dependencies` of `pubspec.yaml`, keeping the `^`, exact or `>=` form, then upgrades the package as above. A package that is not declared there, or is declared as a map such as `sdk: flutter`, is refused.
+- A package in `pubspec.lock` that is listed twice, has an unknown source, or lacks a version, source or dependency kind is an error that names the file and the line.
 - `dx security` reads the hosted packages of `pubspec.lock` and matches them against the `Pub` advisories.
 
 ## luarocks
@@ -347,12 +350,14 @@ use_repo(opam, "opam")
 An opam set comes from a `<name>.opam` file with a `<name>.opam.locked` file beside it.
 
 - `dx security`, `dx license` and `dx update` fail and name the `.opam.locked` file when it is missing.
-- `dx security`, `dx license` and `dx update --apply <set>` fail when it has merge conflict markers. Resolve the conflict, then run `dx update --apply <set>`.
+- They also fail, and name the file and the line, when it is not valid opam syntax, has no `depends:` list, or has a package without a single `= "<version>"`. Run `opam lock`.
+- `dx security`, `dx license` and `dx update` fail when it has merge conflict markers. Resolve the conflict, then run `dx update --apply <set>`.
 - A check runs `opam install --locked --deps-only --dry-run --show-actions .` with the pinned opam. `--offline` fails with `offline_required`.
 - `dx update --apply <set>` runs the pinned opam resolver, which rewrites `opam.lock.json` from the `*.opam.locked` files. It does not move versions.
 - `dx update <set>:<package> <version>` edits the one literal version constraint of the package in `depends:` of the `.opam` file. It keeps the operator and the filters (`{>= "1.1.0" & with-test}`). It refuses a package that `depends:` does not list, one without a constraint, and one with two constraints. The version starts with a digit, or with `v` and a digit, and may hold `.`, `+`, `-`, `~` and `_`, such as `1.3.0`, `v0.17.0` or `0.9.0~rc1`.
 - With a package, `--apply` then runs `opam upgrade <package>` and `opam lock` from the pinned opam and the opam-repository snapshot. It fails with `offline_required` under `--offline` and `frozen_locked` under `--frozen`.
 - `dx security` matches the locked packages against the `opam` advisories.
+- `dx security` and `dx license` leave out the OCaml compiler packages and dune, because the hub skips them and builds use the versions that rules_dx pins.
 
 ## swiftpm
 
@@ -371,6 +376,7 @@ A swiftpm set comes from a `swiftpm.lock` tag in `MODULE.bazel` and is named aft
 - `dx update --apply <set>` runs `swift package update`, then rewrites the lock file. `--offline` fails with `offline_required`.
 - `dx update --apply <set>:<package> <version>` edits the `from:` or `exact:` version of the package, then runs `swift package update <package>`. The package is named by its identity (`swift-log`, the last segment of its URL without `.git`) or by its URL without the scheme and `.git` (`github.com/apple/swift-log`), which is the name `--outdated` prints. A package that is not declared, or is pinned by `branch:`, `revision:` or `path:`, is refused.
 - `dx security` matches `Package.resolved` against the `swifturl` advisories.
+- Commands that read `Package.resolved` fail, and name the file and the line, when it is not valid. This covers a file version other than 2 or 3, a pin without an identity, a kind, a location or a state, and a package pinned twice. It also covers an unknown key and an empty value. Run `swift package resolve` with Swift 5.6 or newer.
 
 ## hex
 

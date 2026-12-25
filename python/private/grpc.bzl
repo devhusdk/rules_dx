@@ -7,9 +7,9 @@ load("//core/proto:paths.bzl", "proto_out_dir")
 load("//core/proto:protoc.bzl", "declare_beside_protos", "run_protoc")
 load(":defs.bzl", "python_library")
 
-visibility(["//python"])
+visibility(["//python", "//python/tests"])
 
-_PyGrpcStubsInfo = provider(
+PyGrpcStubsInfo = provider(
     doc = "The gRPC stubs of one proto_library.",
     fields = {"files": "Depset of the _pb2_grpc.py files."},
 )
@@ -30,13 +30,13 @@ def _py_grpc_aspect_impl(target, ctx):
             mnemonic = "PyGrpcProtoc",
             progress_message = "Generating Python gRPC stubs for %{label}",
         )
-    return [_PyGrpcStubsInfo(files = depset(outs))]
+    return [PyGrpcStubsInfo(files = depset(outs))]
 
-_py_grpc_aspect = aspect(
+py_grpc_aspect = aspect(
     implementation = _py_grpc_aspect_impl,
     doc = "Compiles the gRPC services of a proto_library into Python stubs beside its sources, once for every target that uses them.",
     required_providers = [ProtoInfo],
-    provides = [_PyGrpcStubsInfo],
+    provides = [PyGrpcStubsInfo],
     attrs = {
         "_exec_os": attr.label(
             default = "//cli/exec_os",
@@ -52,14 +52,14 @@ _py_grpc_aspect = aspect(
 )
 
 def _srcs_impl(ctx):
-    return [DefaultInfo(files = ctx.attr.proto[_PyGrpcStubsInfo].files)]
+    return [DefaultInfo(files = ctx.attr.proto[PyGrpcStubsInfo].files)]
 
 _py_grpc_srcs = rule(
     implementation = _srcs_impl,
     cfg = reset_python_flags_transition,
     doc = "Returns the Python gRPC stubs of a proto_library.",
     attrs = {
-        "proto": attr.label(mandatory = True, providers = [ProtoInfo], aspects = [_py_grpc_aspect], doc = "The proto_library with the service."),
+        "proto": attr.label(mandatory = True, providers = [ProtoInfo], aspects = [py_grpc_aspect], doc = "The proto_library with the service."),
     },
 )
 

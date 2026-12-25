@@ -32,10 +32,19 @@ version in `.bazelrc`:
 common:linux --@@rules_py+//py:platform_version=2.39
 ```
 
+A package without a wheel that fits is built from its source distribution. A
+Windows DLL that comes prebuilt with its PDB in there stays as it is.
+
 ### Writing targets
 
 `python_test` runs pytest by default, so pytest must be in your project
 dependencies. To run a `main` script instead, set `runner = "plain"`.
+A plain script fails when it defines a `test_*` function, a `TestCase` or a
+`Test*` class that nothing in the file names or could find, such as an imported
+runner. Drop `runner = "plain"` to run such a test with pytest.
+The check stays silent when the rest of the file uses anything imported, even a
+`ROOT = Path(...)` constant, a `-> Path` annotation on a helper or
+`sys.exit(0)`: a forgotten test in such a script is not reported.
 `dx generate` sets `runner = "plain"` for a test file that calls
 `unittest.main()`, does not import `pytest`, and defines no bare `test`
 functions. Every other test gets `@pypi//pytest`. With either runner,
@@ -133,11 +142,11 @@ Every `python_grpc_library` of the build uses that one tool.
 
 To change a `ruff` rule, edit `ruff.toml` at the workspace root; dx binds it.
 See [Tool config files](https://github.com/devhusdk/rules_dx/blob/main/docs/cli/commands/quality-tools.md#tool-config-files).
-To also check docstrings with `pydoclint`, add it in `dx.toml`:
+To also check docstrings with `pydoclint`, add it in `MODULE.bazel`:
 
-```toml
-[families.python]
-lint = ["+pydoclint"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "python", lint = ["+pydoclint"])
 ```
 
 ## Toolchain
@@ -150,8 +159,8 @@ python = use_extension("@rules_dx//python:extensions.bzl", "python")
 python.toolchain(python_version = "3.12")
 ```
 
-A version rules_dx does not pin fails and lists the pinned ones. Only the root
-module's `python.toolchain` tag counts. A tag in a dependency's `MODULE.bazel`
+A version rules_dx does not pin fails and lists the pinned ones. Only the one
+`python.toolchain` tag of the root module counts. A tag in a dependency's `MODULE.bazel`
 is ignored.
 
 rules_dx registers only its own Python. To use the interpreters of `rules_python`

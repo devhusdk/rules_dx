@@ -1,4 +1,5 @@
 mod references;
+mod roots;
 mod sync;
 extern crate alloc;
 #[cfg(test)]
@@ -11,47 +12,45 @@ pub use dx_tool_configs as tools_gen;
 use alloc::collections::{BTreeMap, BTreeSet};
 
 pub use crate::references::dx_paths;
-pub use crate::sync::{SyncError, SyncReport, plan, plan_with, sync, sync_files};
-use dx_config::{DxConfig, Selection, SelectionProblem};
+pub use crate::roots::{Detected, GITIGNORE, is_config_name, is_nested_config, made_by_dx};
+pub use crate::sync::{SyncError, SyncReport, plan, plan_changes, plan_with, sync, sync_files};
 use dx_error::DxError;
 use dx_path::state;
-use serde_json::{Map, Value};
+use dx_settings::Settings;
 
 use crate::tools_gen::{TOOL_CONFIGS, ToolConfig};
 
 pub type ShippedConfigs<'configs> = &'configs [(&'configs str, &'configs str)];
 
+pub const GITLAB_CI: &str = ".gitlab-ci.yml";
+
 const CLIPPY_FILES: [&str; 2] = [".clippy.toml", "clippy.toml"];
 
 #[derive(Debug)]
 pub struct Inputs {
-    pub config: Option<DxConfig>,
+    pub configs: BTreeSet<String>,
     pub families: BTreeSet<String>,
+    pub gitlab: bool,
     pub repo: String,
-    pub root_files: BTreeSet<String>,
+    pub settings: Settings,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum GenerateError {
     #[error("no shipped config `{path}`")]
     MissingConfig { path: String },
-    #[error(transparent)]
-    Selection(#[from] SelectionProblem),
 }
 
 impl From<GenerateError> for DxError {
     #[inline]
     fn from(error: GenerateError) -> Self {
-        match error {
-            GenerateError::MissingConfig { .. } => Self::failure(error.to_string()),
-            GenerateError::Selection(problem) => problem.into(),
-        }
+        Self::failure(error.to_string())
     }
 }
 
 struct Tool<'configs> {
     config: &'static ToolConfig,
-    shipped: &'configs str,
+    files: BTreeMap<String, &'configs str>,
 }
 
 impl<'configs> Tool<'configs> {
@@ -59,17 +58,30 @@ impl<'configs> Tool<'configs> {
         config: &'static ToolConfig,
         configs: ShippedConfigs<'configs>,
     ) -> Result<Self, GenerateError> {
-        let shipped = match config.shipped {
-            "" => "",
-            path => configs
-                .iter()
-                .find(|entry| entry.0 == path)
-                .map(|entry| entry.1)
-                .ok_or_else(|| GenerateError::MissingConfig {
-                    path: path.to_owned(),
-                })?,
-        };
-        Ok(Self { config, shipped })
+        let files = config
+            .shipped
+            .iter()
+            .map(|entry| {
+                configs
+                    .iter()
+                    .find(|found| found.0 == entry.1)
+                    .map(|found| (written_path(entry.0), found.1))
+                    .ok_or_else(|| GenerateError::MissingConfig {
+                        path: entry.1.to_owned(),
+                    })
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self { config, files })
+    }
+}
+
+#[must_use]
+#[inline]
+pub const fn generated_attributes(gitlab: bool) -> &'static str {
+    if gitlab {
+        "linguist-generated=true gitlab-generated"
+    } else {
+        "linguist-generated=true"
     }
 }
 
@@ -82,8 +94,11 @@ pub fn bases_dir() -> String {
 #[must_use]
 #[inline]
 pub fn base_path(config: &ToolConfig) -> Option<String> {
-    (config.kind == "file" && config.ships_config && !config.ext.is_empty())
-        .then(|| format!("{}/{}/base.{}", bases_dir(), config_dir(config), config.ext))
+    config.shipped.first().map(|entry| written_path(entry.0))
+}
+
+fn written_path(path: &str) -> String {
+    format!("{}/{path}", bases_dir())
 }
 
 #[must_use]
@@ -119,66 +134,50 @@ pub fn root_config_names() -> impl Iterator<Item = &'static str> {
 }
 
 #[inline]
+#[must_use]
 pub fn selected_configs(
-    config: Option<&DxConfig>,
+    settings: &Settings,
     families: &BTreeSet<String>,
-) -> Result<Vec<&'static ToolConfig>, GenerateError> {
-    let selection = dx_config::effective(config)?;
-    let families = &with_named(config, families);
-    let selected = selected_tools(&selection, families);
-    Ok(TOOL_CONFIGS
+) -> Vec<&'static ToolConfig> {
+    let selected = selected_tools(settings, &with_named(settings, families));
+    TOOL_CONFIGS
         .iter()
         .filter(|tool| selected.contains(tool.id))
-        .collect())
+        .collect()
 }
 
-fn with_named(config: Option<&DxConfig>, families: &BTreeSet<String>) -> BTreeSet<String> {
-    let mut all = families.clone();
-    all.extend(
-        config
-            .into_iter()
-            .flat_map(|config| config.families.keys().cloned()),
-    );
-    all
+fn with_named(settings: &Settings, families: &BTreeSet<String>) -> BTreeSet<String> {
+    families | &settings.named
 }
 
 fn selected_tools<'input>(
-    selection: &'input Selection,
+    settings: &'input Settings,
     families: &BTreeSet<String>,
 ) -> BTreeSet<&'input str> {
-    let mut selected = BTreeSet::new();
-    for (id, family) in &selection.families {
-        if !families.contains(id) {
-            continue;
-        }
-        for tool in family
-            .lint
-            .iter()
-            .chain(&family.format)
-            .chain(&family.typecheck)
-        {
-            let _unused1 = selected.insert(tool.as_str());
-        }
-    }
-    selected
+    settings
+        .families
+        .iter()
+        .filter(|entry| families.contains(entry.0))
+        .flat_map(|(_, family)| family.tools())
+        .map(String::as_str)
+        .collect()
 }
 
 #[inline]
+#[must_use]
 pub fn bound_configs(
-    config: Option<&DxConfig>,
+    settings: &Settings,
     families: &BTreeSet<String>,
     root_files: &BTreeSet<String>,
-) -> Result<Vec<(&'static str, String)>, GenerateError> {
-    let selection = dx_config::effective(config)?;
-    let families = &with_named(config, families);
-    let selected = selected_tools(&selection, families);
+) -> Vec<(&'static str, String)> {
+    let selected = selected_tools(settings, &with_named(settings, families));
     let mut bound: Vec<(&'static str, String)> = TOOL_CONFIGS
         .iter()
         .filter(|tool| !tool.suffixes.is_empty() && selected.contains(tool.id))
         .filter_map(|tool| Some((tool.id, root_file(tool, root_files)?.to_owned())))
         .collect();
     bound.sort();
-    Ok(bound)
+    bound
 }
 
 #[inline]
@@ -186,9 +185,8 @@ pub fn render(
     inputs: &Inputs,
     configs: ShippedConfigs<'_>,
 ) -> Result<BTreeMap<String, Vec<u8>>, GenerateError> {
-    let selection = dx_config::effective(inputs.config.as_ref())?;
-    let detected = with_named(inputs.config.as_ref(), &inputs.families);
-    let selected = selected_tools(&selection, &detected);
+    let detected = with_named(&inputs.settings, &inputs.families);
+    let selected = selected_tools(&inputs.settings, &detected);
     let tools: Vec<Tool<'_>> = TOOL_CONFIGS
         .iter()
         .filter(|config| selected.contains(config.id))
@@ -196,55 +194,36 @@ pub fn render(
         .collect::<Result<_, _>>()?;
     let mut out: BTreeMap<String, Vec<u8>> = tools
         .iter()
-        .filter_map(|tool| Some((base_path(tool.config)?, tool.shipped.as_bytes().to_vec())))
+        .flat_map(|tool| &tool.files)
+        .map(|(path, text)| (path.clone(), text.as_bytes().to_vec()))
         .collect();
-    let policy = customized_policy(&selection, &dx_config::effective(None)?);
-    let _unused1 = out.insert(
-        dx_preset::PRESET_FILE.to_owned(),
-        bazelrc(inputs, &selection, &detected, &tools, policy.as_ref()).into_bytes(),
-    );
+    out.extend([
+        (
+            dx_preset::PRESET_FILE.to_owned(),
+            bazelrc(inputs, &detected, &tools).into_bytes(),
+        ),
+        (
+            state::ATTRIBUTES.to_owned(),
+            gitattributes(inputs.gitlab).into_bytes(),
+        ),
+    ]);
     Ok(out)
 }
 
-fn customized_policy(selection: &Selection, defaults: &Selection) -> Option<Value> {
-    let families: Map<String, Value> = selection
-        .families
+fn gitattributes(gitlab: bool) -> String {
+    let attributes = generated_attributes(gitlab);
+    state::RENDERED
         .iter()
-        .filter(|&(id, family)| defaults.families.get(id) != Some(family))
-        .map(|(id, family)| {
-            let capabilities: Map<String, Value> = [
-                ("format", &family.format),
-                ("lint", &family.lint),
-                ("typecheck", &family.typecheck),
-            ]
-            .into_iter()
-            .filter(|entry| !entry.1.is_empty())
-            .map(|(capability, tools)| (capability.to_owned(), Value::from(tools.clone())))
-            .collect();
-            (id.clone(), Value::from(capabilities))
-        })
-        .collect();
-    let mut policy = Map::new();
-    if !selection.disabled.is_empty() {
-        let disabled: Vec<String> = selection.disabled.iter().cloned().collect();
-        let _unused2 = policy.insert("disabled".to_owned(), Value::from(disabled));
-    }
-    if !families.is_empty() {
-        let _unused3 = policy.insert("families".to_owned(), Value::from(families));
-    }
-    (!policy.is_empty()).then(|| Value::from(policy))
+        .filter_map(|path| path.strip_prefix(state::DX_DIR))
+        .flat_map(|pattern| [pattern, " ", attributes, "\n"])
+        .collect()
 }
 
-fn bazelrc(
-    inputs: &Inputs,
-    selection: &Selection,
-    detected: &BTreeSet<String>,
-    tools: &[Tool<'_>],
-    policy: Option<&Value>,
-) -> String {
+fn bazelrc(inputs: &Inputs, detected: &BTreeSet<String>, tools: &[Tool<'_>]) -> String {
     let repo = &inputs.repo;
     let mut text = dx_preset::render(repo);
-    let families: Vec<&str> = selection
+    let families: Vec<&str> = inputs
+        .settings
         .families
         .keys()
         .filter(|id| detected.contains(*id))
@@ -252,21 +231,21 @@ fn bazelrc(
         .collect();
     writeln!(
         text,
-        "\n# The families dx detects and dx.toml names.\ncommon --repo_env=DX_FAMILIES={}",
+        "\n# The families dx detects and dx.tools names.\ncommon --repo_env=DX_FAMILIES={}",
         families.join(",")
     )
     .unwrap_or_default();
-    if let Some(policy) = policy {
-        writeln!(
-            text,
-            "\n# The families dx.toml changes.\ncommon '--repo_env=DX_POLICY={policy}'"
-        )
-        .unwrap_or_default();
-    }
+    let configs: Vec<&str> = inputs.configs.iter().map(String::as_str).collect();
+    writeln!(
+        text,
+        "\n# Your own config files that dx check uses.\ncommon --repo_env=DX_CONFIGS={}",
+        configs.join(",")
+    )
+    .unwrap_or_default();
     if tools.iter().any(|tool| tool.config.kind == "flags")
         && CLIPPY_FILES
             .iter()
-            .any(|name| inputs.root_files.contains(*name))
+            .any(|name| inputs.configs.contains(*name))
     {
         writeln!(
             text,

@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use dx_error::stdio::counted;
 use std::ffi::OsString;
 use std::path::PathBuf;

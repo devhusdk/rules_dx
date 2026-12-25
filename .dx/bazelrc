@@ -39,9 +39,6 @@ build --features=external_include_paths
 # Do the same for tools built in the exec configuration.
 build --host_features=external_include_paths
 
-# Keep the Zig cache in the execution root, not in a host directory that every build shares.
-common --repo_env=RULES_ZIG_CACHE_PREFIX=bazel-out/zig-cache
-
 # Apply the linux, macos and windows config lines on matching hosts.
 common --enable_platform_specific_config
 
@@ -277,6 +274,9 @@ common --local_resources=memory=HOST_RAM*.25
 # Leave a quarter of the CPUs for the rest of the machine.
 common --local_resources=cpu=HOST_CPUS*.75
 
+# Give each local action its CPUs and memory in the order the actions asked, so one that needs several CPUs is not passed over by small ones.
+build --experimental_prevent_local_action_starvation
+
 # Stop an idle Bazel server when the host runs low on memory.
 startup --shutdown_on_low_sys_mem
 
@@ -292,14 +292,20 @@ common --experimental_repository_cache_gc_max_size=30G
 # Drop repository cache downloads unused for 30 days.
 common --experimental_repository_cache_gc_max_age=30d
 
-# Collect the repository cache downloads once the server has idled for 2 minutes.
-common --experimental_repository_cache_gc_idle_delay=2m
+# Collect the repository cache downloads once the server has idled for 10 seconds, since servers in use rarely idle for longer.
+common --experimental_repository_cache_gc_idle_delay=10s
 
 # Keep the repository contents cache under 80 GB of file contents, about 85 GiB on disk.
 common --repo_contents_cache_gc_max_size=80G
 
-# Collect the repository contents cache once the server has idled for 2 minutes.
-common --repo_contents_cache_gc_idle_delay=2m
+# Collect the repository contents cache once the server has idled for 10 seconds, since servers in use rarely idle for longer.
+common --repo_contents_cache_gc_idle_delay=10s
+
+# After each command, collect the least recently used repository contents cache entries until the disk has 20 GB free.
+common --repo_contents_cache_gc_min_free_space=20G
+
+# Make repos read-only once they enter the repository contents cache, so no build edits a shared copy.
+common --experimental_repo_contents_cache_read_only
 
 # Drop action cache entries unused for 14 days.
 common --action_cache_gc_max_age=14d
@@ -343,14 +349,11 @@ common:ci --disk_cache=
 # Under --config=ci, drop repository contents cache entries unused for 60 days.
 common:ci --repo_contents_cache_gc_max_age=60d
 
-# The families dx detects and dx.toml names.
+# The families dx detects and dx.tools names.
 common --repo_env=DX_FAMILIES=api_spec,astro,avro,bicep,capnp,cc,cmake,core,d,dart,dockerfile,flatbuffers,fortran,go,go_module,graphql,haskell,helm,html,java,javascript,json,julia,jupyter,kotlin,lua,make,markdown,mdx,nix,ocaml,oci_image,perl,powershell,protobuf,python,qml,rego,rust,scala,shell,starlark,svelte,swift,terraform,text,thrift,toml,typescript,vue,xml,yaml,zig
 
-# The families dx.toml changes.
-common '--repo_env=DX_POLICY={"families":{"toml":{"format":["taplo"],"lint":["taplo","typos"]}}}'
-
-# The workspace clippy config.
-common --@rules_dx//config:clippy_toml=@rules_dx//config:workspace_clippy_toml
+# Your own config files that dx check uses.
+common --repo_env=DX_CONFIGS=core/quality/testdata/biome_cfg/biome.json,core/quality/testdata/biome_narrow/biome.json,core/quality/testdata/biome_profiles/biome.json,core/quality/testdata/eslint_cfg/eslint.config.cjs,core/quality/testdata/eslint_cfg/eslint.config.js,core/quality/testdata/eslint_cfg/eslint.config.mjs,core/quality/testdata/eslint_packages/eslint.config.mjs,core/quality/testdata/eslint_packages/sub/eslint.config.mjs,core/quality/testdata/eslint_typed_owned/app/eslint.config.mjs,core/quality/testdata/ruff.toml,core/quality/testdata/ruff_profile/ruff.toml,core/quality/tests/fixtures/consumer_policy/checked_config/biome.json,core/quality/tests/fixtures/consumer_policy/config_source/biome.json,core/quality/tests/fixtures/consumer_policy/eslint.config.js,core/quality/tests/fixtures/consumer_policy/override/ruff.toml,core/quality/tests/fixtures/consumer_policy/ruff.toml,core/quality/tests/fixtures/consumer_policy/typed_ts/eslint.config.mjs,gazelle/python/testdata/ruff_init_owned/nested/ruff.toml,gazelle/python/testdata/ruff_init_owned/ruff.toml,gazelle/python/testdata/ruff_toml/ruff.toml,javascript/tests/fixtures/node_app/diagnostics/spaces/biome.json
 
 # The java setup flags.
 build --javacopt=-Xlint:all
@@ -363,7 +366,6 @@ build --test_env=PYTHONWARNINGS=error
 build --@rules_dx//config:clippy_output_diagnostics=true
 build --@rules_dx//config:rustc_output_diagnostics=true
 build:windows --@rules_dx//config:toolchain_linker_preference=rust
+build --@rules_dx//config:msvc_librarian=@rules_dx//rust:msvc_librarian
 build --@rules_dx//config:transitive_srcs_in_inputs=true
-build --@rules_dx//config:extra_rustc_flags=--deny=warnings
-build --@rules_dx//config:extra_exec_rustc_flags=--deny=warnings
 build --@rules_dx//config:cc_common_supports_path_mapping=true

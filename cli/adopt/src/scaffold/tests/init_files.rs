@@ -8,9 +8,8 @@ use crate::scaffold::ScaffoldFile;
 use crate::scaffold::apply::apply_scaffold;
 use crate::scaffold::entries;
 use crate::scaffold::plan::ENVRC_CONTENT;
-use crate::scaffold::plan::bazelignore_content;
-use crate::scaffold::plan::bazelignore_covers_dx;
 use crate::scaffold::plan::devcontainer_json;
+use crate::scaffold::plan::generated_patterns;
 use crate::scaffold::plan::plan_init_files;
 use crate::scaffold::plan::plan_init_files_at;
 use crate::scaffold::plan::validate_init_module;
@@ -19,8 +18,10 @@ use crate::scaffold::workflow::CONSUMER_WORKFLOW_OWNER;
 use crate::scaffold::workflow::CONSUMER_WORKFLOW_PATH;
 use crate::scaffold::workflow::CONSUMER_WORKFLOW_PIN;
 use crate::scaffold::workflow::CONSUMER_WORKFLOW_REPO;
+use crate::scaffold::workflow::CiProvider;
 use crate::scaffold::workflow::render_consumer_caller;
 use crate::source_tree::empty_configs;
+use dx_module_bazel::IgnoredDirs;
 use dx_path::state::{DX_DIR, LOCAL_DIR};
 #[cfg(unix)]
 use dx_testing::CommandExt as _;
@@ -171,7 +172,7 @@ fn staged_release_consumer_is_a_generate_fixed_point() {
         "init rewrote the root BUILD.bazel"
     );
     let planned = dx_generate::plan(root, &empty_configs(), &mut || {
-        crate::detected_families(&crate::SourceTree::changing(root))
+        crate::detected(&crate::SourceTree::changing(root))
     })
     .expect("generate");
     assert!(
@@ -252,6 +253,68 @@ fn gitattributes_is_written_once() {
         "mine\n"
     );
     scratch.close().expect("cleanup");
+}
+
+fn with_attribute(attributes: &str, attribute: &str, value: &str, paths: &[&str]) -> Vec<String> {
+    let scratch = dx_test_scratch::tempdir("dx-adopt-attributes-");
+    dx_testing::write(&scratch.path().join(".gitattributes"), attributes);
+    dx_test_git::paths_with_attribute(scratch.path(), attribute, value, paths)
+}
+
+#[test]
+fn scaffolded_attributes_mark_only_generated_files() {
+    let generated = [
+        "MODULE.bazel.lock",
+        "services/api/uv.lock",
+        "services/api/poetry.lock",
+        "infra/.terraform.lock.hcl",
+        "third_party/ocaml/app.opam.locked",
+    ];
+    let by_hand = [
+        ".bazelrc",
+        "BUILD.bazel",
+        "MODULE.bazel",
+        "services/api/pyproject.toml",
+        "third_party/BUILD.bazel",
+        "vcpkg.json",
+    ];
+    let paths = [&generated[..], &by_hand[..]].concat();
+    for (provider, gitlab) in [
+        (CiProvider::Github, &[][..]),
+        (CiProvider::Gitlab, &generated[..]),
+    ] {
+        let scratch = dx_test_scratch::tempdir("dx-adopt-generated-");
+        let files = plan_init_files_at(scratch.path(), "demo", Some(provider)).expect("plan");
+        let attributes = &files
+            .iter()
+            .find(|file| file.path == ".gitattributes")
+            .expect("gitattributes")
+            .content;
+        assert_eq!(
+            with_attribute(attributes, "linguist-generated", "true", &paths),
+            generated
+        );
+        assert_eq!(
+            with_attribute(attributes, "gitlab-generated", "set", &paths),
+            gitlab
+        );
+    }
+}
+
+#[test]
+fn rules_dx_marks_its_own_lock_files() {
+    let attributes =
+        fs::read_to_string(dx_testing::env_file("DX_GITATTRIBUTES")).expect("attributes");
+    let names: Vec<String> = generated_patterns()
+        .iter()
+        .map(|pattern| pattern.replace('*', "app"))
+        .collect();
+    let generated: Vec<&str> = names.iter().map(String::as_str).collect();
+    let paths = [generated.as_slice(), &[".bazelrc", "MODULE.bazel"]].concat();
+    assert_eq!(
+        with_attribute(&attributes, "linguist-generated", "true", &paths),
+        generated
+    );
 }
 
 #[test]
@@ -341,29 +404,45 @@ fn init_module_names_never_become_the_workflow_owner() {
 }
 
 #[test]
-fn bazelignore_covers_dx_table() {
-    for (text, covered) in [
-        ("", false),
-        (".cache\n", true),
-        (".cache/\n", true),
-        ("./.cache\n", true),
-        ("  .cache  \n", true),
-        (".dx\n", false),
-        (".cache/dx/ide\n", false),
-        ("node_modules\n.cache/dx/\n", true),
-        ("# .cache\n", false),
-        (".cache/dx\n", true),
-        (".cache/dxx\n", false),
-        ("node_modules\n", false),
-    ] {
-        assert_eq!(bazelignore_covers_dx(text), covered, "{text:?}");
+fn repo_bazel_ignores_dx_state_and_keeps_what_the_user_wrote() {
+    let repo_bazel = |seed: Option<&str>| {
+        let scratch = dx_test_scratch::tempdir("dx-init-repo-bazel-");
+        let root = scratch.path();
+        if let Some(text) = seed {
+            fs::write(root.join("REPO.bazel"), text).expect("seed");
+        }
+        let files: Vec<ScaffoldFile> = plan_init_files("demo")
+            .expect("plan")
+            .into_iter()
+            .filter(|file| file.kind == FileKind::RepoBazel)
+            .collect();
+        let mut applied = Applied::default();
+        apply_scaffold(root, &files, &mut applied).expect("apply");
+        let text = fs::read_to_string(root.join("REPO.bazel")).expect("read");
+        (text, applied.refused, IgnoredDirs::read(root))
+    };
+    let own = "# mine\nrepo(default_visibility = [\"//visibility:private\"])\n";
+    let listed = "ignore_directories([\"vendor\"])\n";
+    for seed in [None, Some(own), Some(listed)] {
+        let (text, refused, ignored) = repo_bazel(seed);
+        assert!(refused.is_empty(), "{text}");
+        let ignored = ignored.expect("reads");
+        for dir in [LOCAL_DIR, "node_modules", "web/app/node_modules"] {
+            assert!(ignored.ignores(dir), "{dir}: {text}");
+        }
+        assert!(!ignored.ignores(DX_DIR), "{text}");
+        assert_eq!(ignored.ignores("vendor"), seed == Some(listed), "{text}");
+        assert!(seed != Some(own) || text.starts_with(own), "{text}");
     }
-    let content = bazelignore_content();
-    assert!(bazelignore_covers_dx(&content));
-    let listed: Vec<&str> = content.lines().collect();
-    assert!(listed.contains(&LOCAL_DIR));
+    let covered = "ignore_directories([\"**/node_modules\", \".cache\"])\n";
+    assert_eq!(repo_bazel(Some(covered)).0, covered);
+    let computed = "ignore_directories(DIRS)\n";
+    let (text, refused, _ignored) = repo_bazel(Some(computed));
+    assert_eq!(
+        (text.as_str(), refused),
+        (computed, vec!["REPO.bazel".to_owned()])
+    );
     assert!(build_output::IGNORE_LINES.contains(&format!("/{LOCAL_DIR}/").as_str()));
-    assert!(!listed.iter().any(|line| line.starts_with(DX_DIR)));
 }
 
 #[test]

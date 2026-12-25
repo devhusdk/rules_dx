@@ -1,8 +1,6 @@
 package erlang
 
 import (
-	"errors"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -19,7 +17,7 @@ import (
 
 const UnresolvedHint = "add an erlang_app that defines that module, a # gazelle:resolve erlang mapping on the module (for example # gazelle:resolve erlang cow_http @hex//cowlib) or a dx_ignore_import"
 
-const unnamedHint = "name the handwritten erlang_app, for example name = \"erlang_app\", so dx generate can merge into it"
+const unnamedHint = "name the handwritten erlang_app, for example after its application, so dx generate can merge into it"
 
 func ruleKind(nonEmpty string, mergeable ...string) rule.KindInfo {
 	merge := map[string]bool{nonEmpty: true}
@@ -33,12 +31,9 @@ func kinds() map[string]rule.KindInfo {
 	app := ruleKind("srcs", "hdrs", "deps", "nifs", "extra_apps")
 	app.ResolveAttrs = map[string]bool{"deps": true}
 	return map[string]rule.KindInfo{
-		AppKind:      app,
-		NifKind:      ruleKind("srcs", "hdrs"),
-		TestAppKind:  ruleKind("app_name", "app_version"),
-		OptsKind:     ruleKind("values"),
-		BytecodeKind: ruleKind("srcs", "outs", "erlc_opts", "deps"),
-		EunitKind:    ruleKind("compiled_suites", "target"),
+		AppKind:  app,
+		NifKind:  ruleKind("srcs", "hdrs"),
+		TestKind: ruleKind("srcs"),
 	}
 }
 
@@ -50,7 +45,7 @@ func NewLanguage() language.Language {
 	return &erlangLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    AppKind,
-		ExtraKinds:     []string{NifKind, TestAppKind, OptsKind, BytecodeKind, EunitKind},
+		ExtraKinds:     []string{NifKind, TestKind},
 		Kinds:          kinds(),
 		DefsPackage:    "erlang:defs.bzl",
 		ImportAttr:     "srcs",
@@ -65,13 +60,20 @@ func NewLanguage() language.Language {
 
 func appImport(app string) string { return common.ErlangAppImport + app }
 
+func appName(r *rule.Rule) string {
+	if name := r.AttrString("app_name"); name != "" {
+		return name
+	}
+	return r.Name()
+}
+
 func (l *erlangLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Name() == "" {
 		return nil
 	}
 	specs := l.SingleLang.Imports(c, r, f)
-	if app := r.AttrString("app_name"); r.Kind() == AppKind && app != "" {
-		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: appImport(app)})
+	if r.Kind() == AppKind {
+		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: appImport(appName(r))})
 	}
 	return specs
 }
@@ -136,23 +138,11 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	hdrs := matching(listed[IncludeDir], IsAppHeader)
 	nifSrcs := matching(listed[NifDir], IsNifSource)
 	nifHdrs := matching(listed[NifDir], IsNifHeader)
-	eunits := matching(listed[TestDir], IsEunitSource)
 	if !slices.ContainsFunc(erls, IsErlSource) {
 		return mergeStale(args, language.GenerateResult{}, kinds)
 	}
-	name := AppTarget
-	if args.File != nil {
-		for _, r := range args.File.Rules {
-			if r.Kind() != AppKind {
-				continue
-			}
-			if r.Name() == "" {
-				return fail("unnamed erlang_app; %s", unnamedHint)
-			}
-			if r.AttrString("app_name") == meta.Name {
-				name = r.Name()
-			}
-		}
+	if args.File != nil && slices.ContainsFunc(args.File.Rules, func(r *rule.Rule) bool { return r.Kind() == AppKind && r.Name() == "" }) {
+		return fail("unnamed erlang_app; %s", unnamedHint)
 	}
 	refs, err := scan(args.Dir, append(append([]string{}, erls...), hdrs...))
 	if err != nil {
@@ -164,16 +154,27 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		if len(refs.NifNames) == 1 {
 			nifName = refs.NifNames[0]
 		}
-		if nifName == name {
-			return fail("the NIF name %q collides with the erlang_app target; rename the NIF library", nifName)
-		}
+	}
+	name, testName := meta.Name, meta.Name+testSuffix
+	if nifName == name {
+		name += appSuffix
+	}
+	if existing := existingApp(args.File, meta.Name, erls); existing != nil {
+		name = existing.Name()
+	}
+	if nifName == name {
+		return fail("the NIF name %q collides with the erlang_app target; rename that target and set its app_name", nifName)
 	}
 	claimants := []common.Claimant{{Name: name, Source: args.Rel, Kind: AppKind}}
 	if nifName != "" {
 		claimants = append(claimants, common.Claimant{Name: nifName, Source: args.Rel, Kind: NifKind})
 	}
-	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
-		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", err)
+	tests := eunitSources(args, testName, listed[TestDir])
+	if len(tests) > 0 {
+		claimants = append(claimants, common.Claimant{Name: testName, Source: args.Rel, Kind: TestKind})
+	}
+	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
+		return fail("%v; rename the handwritten rule or add # gazelle:exclude for this directory", checkErr)
 	}
 	defined := make(map[string]bool)
 	for _, src := range erls {
@@ -219,7 +220,9 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	if len(hdrs) > 0 {
 		r.SetAttr("hdrs", hdrs)
 	}
-	r.SetAttr("app_name", meta.Name)
+	if name != meta.Name {
+		r.SetAttr("app_name", meta.Name)
+	}
 	if meta.Version != "" {
 		r.SetAttr("app_version", meta.Version)
 	}
@@ -247,82 +250,98 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	result.Gen = append(result.Gen, r)
 	result.Imports = append(result.Imports, common.WrapRefImportSet(imports))
-	if len(eunits) > 0 {
-		for _, t := range eunitRules(meta, eunits) {
-			result.Gen = append(result.Gen, t)
-			result.Imports = append(result.Imports, common.WrapImportSet(nil))
-		}
+	if len(tests) > 0 {
+		result.Gen = append(result.Gen, eunitRule(testName, name, tests))
+		result.Imports = append(result.Imports, common.WrapImportSet(nil))
 	}
 	return mergeStale(args, result, kinds)
 }
 
+func existingApp(file *rule.File, app string, srcs []string) *rule.Rule {
+	if file == nil {
+		return nil
+	}
+	var sameSources *rule.Rule
+	for _, r := range file.Rules {
+		switch {
+		case r.Kind() != AppKind:
+		case appName(r) == app:
+			return r
+		case slices.Equal(r.AttrStrings("srcs"), srcs):
+			sameSources = r
+		}
+	}
+	return sameSources
+}
+
 func mergeStale(args language.GenerateArgs, result language.GenerateResult, kinds map[string]rule.KindInfo) language.GenerateResult {
-	gone, written := common.OwnsByName(args, ""), writtenTests(args.File)
+	gone := common.OwnsByName(args, "")
+	lostApp := common.LostRule(args, kinds, IsErlSource, func(r *rule.Rule, files []string) bool {
+		app := appName(r)
+		return (r.Name() == app || r.Name() == app+appSuffix) && common.AllMatch(files, func(file string) bool { return IsAppSource(file) || IsAppHeader(file) })
+	})
+	lostNif := common.LostRule(args, kinds, IsNifSource, func(r *rule.Rule, files []string) bool {
+		return namedByApp(args.File, r.Name()) && common.AllMatch(files, func(file string) bool { return IsNifSource(file) || IsNifHeader(file) })
+	})
 	return common.MergeStaleOwned(args, result, kinds, func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case AppKind:
-			return gone(r)
+			return gone(r) || lostApp(r)
 		case NifKind:
-			return gone(r) || slices.ContainsFunc(result.Gen, func(gen *rule.Rule) bool {
+			return gone(r) || lostNif(r) || slices.ContainsFunc(result.Gen, func(gen *rule.Rule) bool {
 				return gen.Kind() == NifKind && common.SameAttrs(args.File, r, gen)
 			})
-		case TestAppKind, BytecodeKind:
-			return (gone(r) || r.Kind() == TestAppKind && !compilesApp(args)) && slices.ContainsFunc(written, func(want *rule.Rule) bool {
-				return want.Kind() == r.Kind() && want.Name() == r.Name() && common.SameAttrs(args.File, r, want)
-			})
+		case TestKind:
+			return gone(r)
 		}
 		return false
-	}, written...)
+	}, writtenTests(args.File)...)
+}
+
+func namedByApp(file *rule.File, nif string) bool {
+	return slices.ContainsFunc(file.Rules, func(r *rule.Rule) bool {
+		return r.Kind() == AppKind && slices.Equal(r.AttrStrings("nifs"), []string{":" + nif})
+	})
+}
+
+func existingTests(file *rule.File) []*rule.Rule {
+	if file == nil {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(file.Rules), func(r *rule.Rule) bool { return r.Kind() != TestKind })
 }
 
 func writtenTests(file *rule.File) []*rule.Rule {
-	app := common.ExistingRule(file, TestAppKind, TestAppTarget)
-	if app == nil {
-		return nil
+	var written []*rule.Rule
+	for _, r := range existingTests(file) {
+		written = append(written, eunitRule(r.Name(), strings.TrimPrefix(r.AttrString("app"), ":"), r.AttrStrings("srcs")))
 	}
-	var tests []string
-	if code := common.ExistingRule(file, BytecodeKind, TestModules); code != nil {
-		tests = code.AttrStrings("srcs")
-	}
-	return eunitRules(AppSrc{Name: app.AttrString("app_name"), Version: app.AttrString("app_version")}, tests)
+	return written
 }
 
-var errCompiles = errors.New("compiles")
-
-func compilesApp(args language.GenerateArgs) bool {
-	return common.WalkFollow(os.DirFS(args.Dir), SrcDir, func(name string, _ bool) error {
-		if IsErlSource(name) {
-			return errCompiles
+func eunitSources(args language.GenerateArgs, name string, files []string) []string {
+	own := make(map[string]bool)
+	for _, r := range existingTests(args.File) {
+		for _, src := range common.LocalSources(args.File, r, "srcs") {
+			own[src] = own[src] || r.Name() == name
 		}
+	}
+	srcs := matching(files, func(file string) bool {
+		mine, listed := own[file]
+		return mine || !listed && IsEunitSource(file)
+	})
+	if !slices.ContainsFunc(srcs, IsEunitSource) {
 		return nil
-	}) != nil
+	}
+	return srcs
 }
 
-var testErlcOpts = []string{"+deterministic", "+debug_info", "+warn_export_vars", "+warn_shadow_vars", "+warn_obsolete_guard", "-DTEST=1"}
-
-func eunitRules(meta AppSrc, tests []string) []*rule.Rule {
-	testApp := rule.NewRule(TestAppKind, TestAppTarget)
-	testApp.SetAttr("app_name", meta.Name)
-	if meta.Version != "" {
-		testApp.SetAttr("app_version", meta.Version)
-	}
-	opts := rule.NewRule(OptsKind, TestOptsTarget)
-	opts.SetAttr("values", testErlcOpts)
-	outs := make([]string, len(tests))
-	for i, t := range tests {
-		outs[i] = strings.TrimSuffix(t, ".erl") + ".beam"
-	}
-	code := rule.NewRule(BytecodeKind, TestModules)
-	code.SetAttr("testonly", true)
-	code.SetAttr("srcs", tests)
-	code.SetAttr("outs", outs)
-	code.SetAttr("erlc_opts", ":"+TestOptsTarget)
-	code.SetAttr("deps", []string{":" + TestAppTarget})
-	run := rule.NewRule(EunitKind, meta.Name+"_test")
-	run.SetAttr("size", "small")
-	run.SetAttr("compiled_suites", []string{":" + TestModules})
-	run.SetAttr("target", ":"+TestAppTarget)
-	return []*rule.Rule{testApp, opts, code, run}
+func eunitRule(name, app string, srcs []string) *rule.Rule {
+	r := rule.NewRule(TestKind, name)
+	r.SetAttr("size", "small")
+	r.SetAttr("srcs", srcs)
+	r.SetAttr("app", ":"+app)
+	return r
 }
 
 func scan(root string, files []string) (Refs, error) {

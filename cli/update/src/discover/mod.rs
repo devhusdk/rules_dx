@@ -130,11 +130,11 @@ impl Findings {
     }
 }
 
-pub(crate) struct Latest {
+pub(crate) struct Latest<V = String> {
     pub prerelease: bool,
     pub published: Option<String>,
     pub repo: Option<String>,
-    pub version: String,
+    pub version: V,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -233,7 +233,23 @@ pub(crate) fn compare_declared(
     declared: impl IntoIterator<Item = (String, String)>,
     only: &[String],
     newer: fn(&str, &str) -> Ordering,
-    mut lookup: impl FnMut(&str) -> Result<Option<Latest>, DxError>,
+    lookup: impl FnMut(&str) -> Result<Option<Latest>, DxError>,
+) -> Findings {
+    list_outdated(
+        set,
+        declared,
+        only,
+        |latest, current| Ok(newer(latest, current) == Ordering::Greater),
+        lookup,
+    )
+}
+
+pub(crate) fn list_outdated<V: ToString>(
+    set: &str,
+    declared: impl IntoIterator<Item = (String, String)>,
+    only: &[String],
+    outdated: impl Fn(&V, &str) -> Result<bool, DxError>,
+    mut lookup: impl FnMut(&str) -> Result<Option<Latest<V>>, DxError>,
 ) -> Findings {
     let mut found = Findings::default();
     let mut packages: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -247,45 +263,38 @@ pub(crate) fn compare_declared(
         if !wanted(only, &package) {
             continue;
         }
+        let error = |reason: &DxError| LookupError {
+            location: None,
+            package: package.clone(),
+            reason: reason.to_string(),
+            set: set.to_owned(),
+        };
         let latest = match lookup(&package) {
             Ok(Some(latest)) => latest,
             Ok(None) => continue,
             Err(reason) => {
-                found.errors.push(LookupError {
-                    location: None,
-                    package,
-                    reason: reason.to_string(),
-                    set: set.to_owned(),
-                });
+                found.errors.push(error(&reason));
                 continue;
             }
         };
         for current in versions {
-            if newer(&latest.version, &current) == Ordering::Greater {
-                found.candidates.push(Candidate {
+            match outdated(&latest.version, &current) {
+                Ok(true) => found.candidates.push(Candidate {
                     current,
-                    latest: latest.version.clone(),
+                    latest: latest.version.to_string(),
                     package: package.clone(),
                     prerelease: latest.prerelease,
                     published: latest.published.clone(),
                     repo: latest.repo.clone(),
                     set: set.to_owned(),
                     tags: None,
-                });
+                }),
+                Ok(false) => {}
+                Err(reason) => found.errors.push(error(&reason)),
             }
         }
     }
     found
-}
-
-pub(crate) fn unquote(text: &str) -> Option<&str> {
-    let quote = text
-        .chars()
-        .next()
-        .filter(|cand| matches!(*cand, '"' | '\''))?;
-    text.strip_prefix(quote)?
-        .split_once(quote)
-        .map(|(inside, _)| inside)
 }
 
 pub(crate) fn strip_build(version: &str) -> String {

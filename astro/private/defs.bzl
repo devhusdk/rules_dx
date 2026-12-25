@@ -23,4 +23,4 @@ def astro_build(name, srcs, config, node_modules, package_json = None, public = 
 
 def astro_test(name, *, srcs, node_modules, data = None, **kwargs):
     """Runs jest over Astro components, compiled by the linked @astrojs/compiler-rs."""
-    dx_framework_test(name, srcs, _jest_config, ["@astrojs/compiler-rs", "astro"], node_modules, data = data, **kwargs)
+    dx_framework_test(name, "astro_test", srcs, _jest_config, ["@astrojs/compiler-rs", "astro"], node_modules, data = data, **kwargs)

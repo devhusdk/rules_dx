@@ -1,9 +1,10 @@
 package astro
 
 import (
-	"github.com/devhusdk/rules_dx/gazelle/common"
 	"reflect"
 	"testing"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 func wrap(script string) string {
@@ -29,7 +30,7 @@ func TestParseImports(t *testing.T) {
 		{"frontmatterNoScript", "---\nimport { onMount } from \"astro\";\n---\n", []string{"astro"}},
 		{"fenceUnclosedInert", "---\nimport x from \"./ghost.astro\";\n", nil},
 		{"fenceUnclosedWithScriptInert", "---\nimport x from \"./ghost.astro\";\n<script>\nimport y from \"./real.astro\";\n</script>\n", nil},
-		{"unparseableScriptKeepsFrontmatter", "---\nimport x from \"./a.astro\";\n---\n<script>const x = 1;", []string{"a"}},
+		{"unparsableScriptKeepsFrontmatter", "---\nimport x from \"./a.astro\";\n---\n<script>const x = 1;", []string{"a"}},
 		{"validScriptThenBroken", "---\nimport x from \"./a.astro\";\n---\n<script>\nimport b from \"./b.astro\";\n</script>\n<script>x", []string{"a", "b"}},
 		{"lateFenceInert", "<div>---</div>\n---\nimport x from \"./ghost.astro\";\n---\n", nil},
 		{"fenceIndentedInert", "  ---\nimport x from \"./ghost.astro\";\n---\n", nil},
@@ -139,7 +140,7 @@ func TestParseImports(t *testing.T) {
 		"frontmatterImport": true, "frontmatterAndScript": true,
 		"frontmatterDuplicateScript": true, "frontmatterNoScript": true,
 		"fenceUnclosedInert": true, "fenceUnclosedWithScriptInert": true,
-		"unparseableScriptKeepsFrontmatter": true, "validScriptThenBroken": true, "lateFenceInert": true,
+		"unparsableScriptKeepsFrontmatter": true, "validScriptThenBroken": true, "lateFenceInert": true,
 		"fenceIndentedInert": true, "fenceTrailingSpace": true,
 		"fenceCRLF": true, "emptyFence": true, "bareFence": true,
 		"loneFenceLine": true, "scriptStringInFrontmatter": true,

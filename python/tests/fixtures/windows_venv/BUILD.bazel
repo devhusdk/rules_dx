@@ -1,4 +1,6 @@
+load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
+load("//javascript:defs.bzl", "javascript_library")
 load("//python:defs.bzl", "python_binary", "python_library", "python_test")
 
 # gazelle:resolve python first_party //python/tests/fixtures/windows_venv:first_party
@@ -32,6 +34,12 @@ python_binary(
     target_compatible_with = _WINDOWS,
 )
 
+js_binary(
+    name = "interrupted_js",
+    entry_point = "wait_for_break.mjs",
+    target_compatible_with = _WINDOWS,
+)
+
 python_test(
     name = "ctrl_break_test",
     size = "small",
@@ -39,10 +47,12 @@ python_test(
     args = [
         "$(rootpath :interrupted)",
         "$(rootpath interrupted.py)",
+        "$(rootpath :interrupted_js)",
     ],
     data = [
         "interrupted.py",
         ":interrupted",
+        ":interrupted_js",
     ],
     imports = ["."],
     main = "ctrl_break_test.py",
@@ -76,4 +86,9 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     visibility = ["//:__pkg__"],
+)
+
+javascript_library(
+    name = "wait_for_break",
+    srcs = ["wait_for_break.mjs"],
 )

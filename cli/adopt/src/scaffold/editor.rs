@@ -43,6 +43,8 @@ const SHELL_FILES: &[&str] = &[".sh", ".bash"];
 
 const LOCAL_BIN: &str = ".cache/dx/bin";
 
+const ESLINT_PACKAGES: &str = ".cache/dx/config/eslint/node_modules";
+
 const CSS_FILES: &[&str] = &[".css", ".scss", ".less"];
 
 const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
@@ -54,20 +56,10 @@ const TOOL_EDITOR_EXTENSIONS: [(&str, &str, &[&str]); 4] = [
 
 const TOML_EDITOR_EXTENSION: &str = "tamasfe.even-better-toml";
 
-const TOML_ASSOCIATIONS_KEY: &str = "evenBetterToml.schema.associations";
-
-const DX_TOML_PATTERN: &str = "/dx\\.toml$";
-
-const DX_TOML_SCHEMA_URL: &str =
-    "https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json";
-
 pub(super) const GOPLS: &str = include_str!("../../../../core/quality/configs/gopls/gopls.json");
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct EditorTools {
-    pub(crate) biome_config: String,
-    pub(crate) eslint_config: String,
-    pub(crate) ruff_config: String,
     pub(crate) selected: Option<BTreeSet<String>>,
     pub(crate) stylelint_config: String,
 }
@@ -76,7 +68,6 @@ impl EditorTools {
     #[inline]
     pub(crate) fn detect(tree: &SourceTree) -> Result<Self, AdoptError> {
         let root = tree.root();
-        let config = dx_config::load(root)?;
         let root_file = |names: &[&str]| {
             names
                 .iter()
@@ -84,25 +75,8 @@ impl EditorTools {
                 .map(|name| (*name).to_owned())
                 .unwrap_or_default()
         };
-        let families =
-            crate::detected_families(tree).map_err(|error| AdoptError::path_io(root, &error))?;
-        let selected = dx_generate::selected_configs(config.as_ref(), &families)
-            .map_err(|error| AdoptError::DxConfig {
-                detail: error.into(),
-            })?
-            .iter()
-            .map(|tool| tool.id.to_owned())
-            .collect();
         Ok(Self {
-            biome_config: root_file(&["biome.json", "biome.jsonc"]),
-            eslint_config: root_file(&[
-                "eslint.config.mjs",
-                "eslint.config.js",
-                "eslint.config.cjs",
-                "eslint.config.ts",
-            ]),
-            ruff_config: root_file(&["ruff.toml", ".ruff.toml"]),
-            selected: Some(selected),
+            selected: Some(crate::selected_tools(tree)?),
             stylelint_config: root_file(&[
                 ".stylelintrc.json",
                 "stylelint.config.mjs",
@@ -164,7 +138,6 @@ pub(super) fn editor_settings_value(extensions: &BTreeSet<String>, tools: &Edito
     let mut settings = json!({
         "files.watcherExclude": excludes,
         "search.exclude": excludes,
-        TOML_ASSOCIATIONS_KEY: {DX_TOML_PATTERN: DX_TOML_SCHEMA_URL},
     });
     add_language_settings(&mut settings, extensions, tools);
     add_compiler_settings(&mut settings, extensions);
@@ -211,10 +184,6 @@ fn add_language_settings(settings: &mut Value, extensions: &BTreeSet<String>, to
     if tools.is_selected("ruff")
         && let Some(map) = python.as_object_mut()
     {
-        drop(map.insert(
-            "ruff.configuration".to_owned(),
-            config("ruff", &tools.ruff_config).into(),
-        ));
         drop(map.insert("ruff.path".to_owned(), json!([bin("ruff")])));
     }
     add(&[".py", ".pyi"], python);
@@ -222,24 +191,16 @@ fn add_language_settings(settings: &mut Value, extensions: &BTreeSet<String>, to
     if tools.is_selected("eslint")
         && let Some(map) = js.as_object_mut()
     {
-        drop(map.insert("eslint.runtime".to_owned(), bin("node").into()));
+        drop(map.insert("eslint.nodePath".to_owned(), ESLINT_PACKAGES.into()));
         drop(map.insert(
-            "eslint.options".to_owned(),
-            json!({
-                "overrideConfigFile": config("eslint", &tools.eslint_config),
-            }),
+            "eslint.runtime".to_owned(),
+            format!("{LOCAL_BIN}/node").into(),
         ));
     }
     if tools.is_selected("biome")
         && let Some(map) = js.as_object_mut()
     {
         drop(map.insert("biome.lsp.bin".to_owned(), bin("biome").into()));
-        if !tools.biome_config.is_empty() {
-            drop(map.insert(
-                "biome.configurationPath".to_owned(),
-                config("biome", &tools.biome_config).into(),
-            ));
-        }
     }
     add(JS_FILES, js);
     if tools.is_selected("stylelint") {

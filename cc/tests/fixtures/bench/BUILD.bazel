@@ -15,13 +15,13 @@ cc_bench(
 dx_bench_output_test(
     name = "parse_bench_run_test",
     command = [
-        "$(rootpath //cc/private:bench_run)",
+        "$(rootpath //cc/private/bench:bench_run)",
         "$(rootpath :parse_bench_bin)",
         "--benchmark_min_time=10x",
     ],
     data = [
         ":parse_bench_bin",
-        "//cc/private:bench_run",
+        "//cc/private/bench:bench_run",
     ],
     names = [
         "BM_Parse ns",

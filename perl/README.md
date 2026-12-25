@@ -51,11 +51,11 @@ A wrong digest fails the fetch.
 ## Quality
 
 `perlcritic` and `typos` lint Perl by default. Turn on the `perltidy`
-formatter in `dx.toml`:
+formatter in `MODULE.bazel`:
 
-```toml
-[families.perl]
-format = ["+perltidy"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(language = "perl", format = ["+perltidy"])
 ```
 
 | Role | Tool | Settings |
@@ -73,11 +73,22 @@ shipped profile and how to change it. To use another binary, wrap it in a
 Perl has no type checker in dx, so the Perl rules tag every target
 `no-typecheck`.
 
+## Tests
+
+A `perl_test` that loads `Test::More` or another Test2 framework fails when
+it registers no test. This also happens when only a dependency loads the
+framework, or when all tests run in another program that the script starts.
+Register one test in the script to fix it. A `skip_all` plan passes. A failed
+test in a forked child fails the target, also when the child exits with 0 or is
+killed. A child that skips its `END` blocks is only seen when you start it with
+`fork` after the framework is loaded. A script that loads no framework is one
+test: its exit code.
+
 ## Coverage
 
 `dx coverage` runs each `perl_test` with a statement collector that loads in
 every Perl the test starts. It writes LCOV for the instrumented sources to
-`$COVERAGE_OUTPUT_FILE`. You do not need Devel::Cover.
+`$COVERAGE_DIR`. You do not need Devel::Cover.
 
 ## Platforms
 

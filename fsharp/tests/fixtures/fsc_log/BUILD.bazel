@@ -1,5 +1,6 @@
 load("@rules_dx//core:platform_key.bzl", "except_on")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core/testing:defs.bzl", "starlark_test")
 load("@rules_dx//dotnet/tests:fsc_logs.bzl", "fsc_logs")
 load("@rules_dx//rust:defs.bzl", "rust_test")
 load("@rules_dx//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
@@ -37,25 +38,46 @@ fsc_logs(
     target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
+fsc_logs(
+    name = "signed_logs",
+    dep = ":fsc_signed",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+)
+
+starlark_test(
+    name = "signed_args_test",
+    size = "small",
+    expected_observations = """subject //fsharp/tests/fixtures/fsc_log:signed_logs
+file net10.0.log
+field key_and_resources=--keyfile:fsharp/tests/fixtures/fsc_log/public.snk --resource:fsharp/tests/fixtures/fsc_log/greeting.txt""",
+    mode = "analysis",
+    subjects = [":signed_logs"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+)
+
 rebuilt_identical_test(
     name = "fsc_logs_identical_test",
     size = "small",
-    target = ":unused_logs",
     target_compatible_with = ["@platforms//os:linux"],
+    targets = [":unused_logs"],
 )
 
 rust_test(
     name = "fsc_log_test",
+    size = "small",
     srcs = ["fsc_log_test.rs"],
+    crate_root = "fsc_log_test.rs",
     data = [
         ":matrix_logs",
         ":nullness_logs",
+        ":signed_logs",
         ":unused_logs",
     ],
     env = {
         "DX_FSC_LOG": "$(rootpath :unused_logs)",
         "DX_FSC_MATRIX_LOGS": "$(rootpaths :matrix_logs)",
         "DX_FSC_NULLNESS_LOG": "$(rootpath :nullness_logs)",
+        "DX_FSC_SIGNED_LOG": "$(rootpath :signed_logs)",
     },
     tags = ["no-coverage"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
@@ -85,4 +107,13 @@ fsharp_library(
     srcs = ["Nullness.fs"],
     nullable = "enable",
     warnings_as_errors = False,
+)
+
+fsharp_library(
+    name = "fsc_signed",
+    testonly = True,
+    srcs = ["Signed.fs"],
+    compiler_options = ["--publicsign+"],
+    keyfile = "public.snk",
+    resources = ["greeting.txt"],
 )

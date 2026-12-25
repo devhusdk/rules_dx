@@ -2,6 +2,7 @@
 
 load("@rules_go//go:def.bzl", _GoArchive = "GoArchive", _GoInfo = "GoInfo", _go_binary = "go_binary", _go_library = "go_library", _go_test = "go_test")
 load("//cc/private/toolchain:bindings.bzl", "CC_TOOLCHAIN_TYPE", "cc_toolchain_info")
+load("//core:entry.bzl", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:native_test.bzl", "native_test")
@@ -9,7 +10,7 @@ load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "w
 load("//core:platform_key.bzl", "target_has")
 load("//core:wasi_test.bzl", "dx_is_wasi_test", "dx_wasi_test_rule", "dx_wrap_wasi_test")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_warnings_flags", "dx_without_warnings_attr", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
-load("//core/quality:sources.bzl", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS")
+load("//core/quality:sources.bzl", "GO", "QualitySourcesInfo", "UPSTREAM_CC_CLASS_EXTENSIONS", "UPSTREAM_GO_EXTENSIONS")
 load(":cgo.bzl", "cgo_toolchain_error")
 
 visibility(["//go"])
@@ -22,7 +23,7 @@ _DX_GO_LIBRARY_PROVIDES = [
     QualitySourcesInfo,
 ]
 
-_DX_GO_SOURCE_SPECS = [("go", "go")] + [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp")]
+_DX_GO_SOURCE_SPECS = [(GO, UPSTREAM_GO_EXTENSIONS)] + [(k, UPSTREAM_CC_CLASS_EXTENSIONS[k]) for k in ("c", "cpp")]
 
 _CGO_ATTRS = {
     "cgo": attr.bool(doc = "Whether the target uses cgo."),
@@ -112,6 +113,7 @@ def go_binary(name, *, srcs = None, visibility = None, **kwargs):
 
 def go_test(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over go_test. cgo is off unless set; passing cases are reported."""
+    dx_require_srcs("go_test", name, srcs or kwargs.get("embed"))
     kwargs = _warn(kwargs)
     if dx_is_wasi_test("go_test", name, kwargs.get("platforms")):
         dx_wrap_wasi_test(name, _go_test, _go_wasi_forward_test, srcs, visibility = visibility, extra_forward_kwargs = _cgo_kwargs(kwargs), **kwargs)
@@ -119,8 +121,9 @@ def go_test(name, *, srcs = None, visibility = None, **kwargs):
     kwargs["env"] = {"GO_TEST_WRAP_TESTV": "1"} | kwargs.get("env", {})
     dx_wrap_test(name, _go_test, _go_forward_test, srcs, visibility = visibility, extra_forward_kwargs = _cgo_kwargs(kwargs), **kwargs)
 
-def go_fuzz_test(name, *, srcs = None, target, visibility = None, tags = None, **kwargs):
-    """A go_test plus a `<name>_run` runner that fuzzes the function `target` for `dx fuzz`."""
+def go_fuzz_test(name, *, srcs = None, target = "", visibility = None, tags = None, **kwargs):
+    """A go_test plus a `<name>_run` runner that fuzzes `target`, or the only fuzz function, for `dx fuzz`."""
+    dx_require_srcs("go_fuzz_test", name, srcs or kwargs.get("embed"))
     dx_fuzz_test(
         name,
         go_test,
@@ -137,6 +140,7 @@ def go_fuzz_test(name, *, srcs = None, target, visibility = None, tags = None, *
 
 def go_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     """A go_test of the Benchmark functions plus a `<name>` runner that writes dx-bench.json for `dx bench`."""
+    dx_require_srcs("go_bench", name, srcs or kwargs.get("embed"))
     dx_bench_test(
         name,
         go_test,
@@ -145,7 +149,7 @@ def go_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
         tags = tags,
         visibility = visibility,
         binary_kwargs = {"srcs": srcs},
-        runner_kwargs = {"src": Label("//go/private:bench_run")},
+        runner_kwargs = {"src": Label("//go/private/bench:bench_run")},
         pass_binary = True,
         argv = ["-test.bench=.", "-test.run=^$$", "-test.benchmem", "-test.count=1"],
     )

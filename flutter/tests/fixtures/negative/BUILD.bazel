@@ -28,6 +28,12 @@ failure_test(
 )
 
 failure_test(
+    name = "android_manifest_app_id_fails_test",
+    expected_failure_substring = "flutter_android_app: set applicationId with app_id, not in manifest_values",
+    target = "//flutter/tests/fixtures/flutter_app/failures:manifest_app_id",
+)
+
+failure_test(
     name = "ios_app_platforms_fail_test",
     expected_failure_substring = "flutter_ios_app: takes no platforms, it builds for ios_sim_arm64",
     target = "//flutter/tests/fixtures/flutter_app/failures:ios_platforms",

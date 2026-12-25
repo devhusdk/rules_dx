@@ -2,8 +2,11 @@ package rust
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"sync"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/rust"
@@ -28,7 +31,7 @@ type syntaxNode struct {
 func parseSyntax(src []byte) (*syntaxTree, error) { return parseRange(src, 0, len(src)) }
 
 func parseRange(src []byte, lo, hi int) (*syntaxTree, error) {
-	p := parserPool.Get().(*ts.Parser)
+	p := common.MustAs[*ts.Parser](parserPool.Get())
 	defer parserPool.Put(p)
 	tree, err := p.Parse(src[lo:hi])
 	if err != nil {
@@ -79,19 +82,19 @@ func lineCol(src []byte, off int) (line, col int) {
 	return line, col
 }
 
-func (n syntaxNode) findError(anc []syntaxNode, skip func(e syntaxNode, anc []syntaxNode) bool) (syntaxNode, []syntaxNode, bool) {
+func (n syntaxNode) findError(ancestors []syntaxNode, skip func(e syntaxNode, ancestors []syntaxNode) bool) (syntaxNode, []syntaxNode, bool) {
 	if n.n.IsError() || n.n.IsMissing() {
-		if skip != nil && skip(n, anc) {
+		if skip != nil && skip(n, ancestors) {
 			return syntaxNode{}, nil, false
 		}
-		return n, anc, true
+		return n, ancestors, true
 	}
 	if !n.n.HasErrorOrMissing() {
 		return syntaxNode{}, nil, false
 	}
-	anc = append(anc[:len(anc):len(anc)], n)
+	ancestors = append(slices.Clip(ancestors), n)
 	for _, c := range n.children() {
-		if e, a, ok := c.findError(anc, skip); ok {
+		if e, a, ok := c.findError(ancestors, skip); ok {
 			return e, a, true
 		}
 	}

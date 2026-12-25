@@ -9,7 +9,7 @@ use Cwd qw(realpath);
 use English qw(-no_match_vars);
 use File::Compare qw(compare);
 
-use Test::More tests => 5;
+use Test::More tests => 6;
 use DxProbe;
 use Runfiles;
 
@@ -48,5 +48,7 @@ is(
     "Hello from dx perl\n",
     'data.txt resolves through runfiles'
 );
+
+use_ok('Pod::Usage');
 
 1;

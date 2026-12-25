@@ -1,0 +1,41 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//haskell:defs.bzl", "haskell_binary", "haskell_library")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+dx_hello_output_test(
+    name = "output_test",
+    binary = ":GenbinaryTool",
+    expected = "hello binary",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+haskell_library(
+    name = "genbinary",
+    srcs = [
+        "GenbinaryGreeting.hs",
+        "GenbinaryTool.hs",
+        "GenbinaryTwice.hs",
+    ],
+    deps = ["@dx_haskell_toolchains//lib:base"],
+)
+
+haskell_binary(
+    name = "GenbinaryTool",
+    srcs = ["GenbinaryTool.hs"],
+    main_function = "GenbinaryTool.main",
+    deps = [
+        ":genbinary",
+        "@dx_haskell_toolchains//lib:base",
+    ],
+)

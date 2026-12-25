@@ -51,11 +51,16 @@ dx_conformance_suite(
     expected = "",
     failing_case = "",
     failing_test = ":conformance",
+    identical = {
+        "compiles_nothing": "the target is its sources and files that Bazel writes",
+        "targets": ["//bicep/tests:registry_fixture"],
+    },
     lang = "bicep",
     not_applicable = {
         "build_test": "bicep has no binary rule",
         "coverage_test": "bicep has no test rule",
         "cross_test": "bicep has no binary rule",
+        "empty_test": "bicep has no test rule",
         "fail_test": "bicep has no test rule",
         "lock_test": "bicep has no package manager",
         "pass_test": "bicep has no test rule",

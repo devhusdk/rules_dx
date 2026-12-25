@@ -1,8 +1,9 @@
 package javascript
 
 import (
-	"github.com/devhusdk/rules_dx/gazelle/common"
 	"path"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 var SupportedExts = []string{".js", ".jsx", ".mjs", ".cjs"}

@@ -18,5 +18,6 @@ DEPENDENCY_CASES = [
     _dependency_case("phpstan", "php", "//php/tests/fixtures/composer:factory_type_dirty", "FactoryTypeDirty.php", "expects string, int given"),
     _dependency_case("terraform", "terraform", "//terraform/tests/conformance:provider_type_dirty", "provider_type_dirty/main.tf", "Unsupported argument"),
     _dependency_case("tsc", "typescript", "//typescript/tests/conformance:lock_type_dirty", "lock_type_dirty.ts", "TS2322"),
+    typecheck_case("tsc", "typescript", "upstream_dependency", "//typescript/tests/conformance:upstream_lock_type_dirty", ["lock_type_dirty.ts", "TS2322"], ["Fatal error"]),
     _dependency_case("ty", "python", "//python/tests/conformance:lock_type_dirty", "lock_type_dirty.py", "invalid-assignment"),
 ]

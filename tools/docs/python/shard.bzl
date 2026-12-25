@@ -93,7 +93,6 @@ def python_shard_action(ctx, info, package, docstyle, stem, driver_tool, extract
     flags = [
         ("--json", json),
         ("--package", package),
-        ("--root", root),
         ("--srcs", manifest),
     ]
     shard = extract_shard_action(ctx, extract_tool, stem, "python_extract", "Python", flags, [json, manifest])

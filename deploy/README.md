@@ -78,9 +78,9 @@ of a deploy target publishes only with `DX_DEPLOY_LIVE=1`.
 ## Attributes every rule takes
 
 `size_budget` is optional, such as `25MB`. Use a decimal `B`, `KB`, `MB` or
-`GB` amount. Every `*_deploy` macro takes it except `homebrew_tap_deploy` and
-`linux_package_deploy`. The build fails when the published files together are
-larger, and prints both sizes in bytes. Empty means no budget.
+`GB` amount. Every `*_deploy` macro takes it except `homebrew_tap_deploy`. The
+build fails when the published files together are larger, and prints both sizes
+in bytes. Leave it out for no budget.
 
 `sbom` is optional. It is a [`sbom`](#sbom) target, and every `*_deploy` macro
 takes it. `dx deploy` prints `SBOM of <label>: <file> <n> packages`.
@@ -1207,11 +1207,11 @@ fetched with `rules_oci` and `rules_pkg`.
 
 | Repository | Image |
 | --- | --- |
-| `@distroless_static` | `gcr.io/distroless/static-debian12` |
-| `@distroless_cc` | `gcr.io/distroless/cc-debian12` |
-| `@distroless_python` | `gcr.io/distroless/python3-debian12` |
-| `@distroless_java` | `gcr.io/distroless/java21-debian12` |
-| `@distroless_nodejs` | `gcr.io/distroless/nodejs22-debian12` |
+| `@distroless_static` | `gcr.io/distroless/static-debian13` |
+| `@distroless_cc` | `gcr.io/distroless/cc-debian13` |
+| `@distroless_python` | `gcr.io/distroless/python3-debian13` |
+| `@distroless_java` | `gcr.io/distroless/java21-debian13` |
+| `@distroless_nodejs` | `gcr.io/distroless/nodejs22-debian13` |
 
 Each pin is the multi-arch index digest. `@<name>_linux_amd64` and
 `@<name>_linux_arm64_v8` hold the single-platform images.
@@ -1258,6 +1258,18 @@ takes one of its `platforms`. The macro also makes:
   `dx run` it. With several platforms it loads the first one.
 - `<name>_binary`: the binary built for Linux.
 
+The build fails when the image has no ELF interpreter or shared library that
+the program it starts needs, and names the missing file:
+
+```text
+//pkg:image: /app/hello cannot start in the image
+  base static: the x86_64 ELF interpreter /lib64/ld-linux-x86-64.so.2 of /app/hello is not in the image
+Pick a base that has these files, or link the binary statically.
+```
+
+The build also fails when that program is built for another architecture than
+the image. Libraries the program opens by name while it runs are not checked.
+
 The binary and its runfiles go in one layer under `/app`. The entrypoint is
 `/app/<binary name>`. With a `python`, `node` or `dotnet` base, that layer
 leaves out the managed interpreter or runtime from the binary's runfiles: the
@@ -1267,7 +1279,8 @@ image runs the base's own, or the `runtime` layer's.
   binary, or the app a `python`, `java`, `node` or `dotnet` base runs.
 - `base`: the base image. `static` or `cc`, the distroless images in
   [Base images](#base-images), or `python`, `java`, `node` or `dotnet`.
-  Defaults to `static`.
+  Without it, the image uses `static` when the binary can start there and
+  `cc` when the binary needs glibc.
 - `main`: the entry script of a `python` or `node` base. Defaults to the
   binary's package and name with `.py` or `.js`, so `//app:server` runs
   `app/server.py` and `//app/server` runs `app/server/server.py`. A `dotnet`
@@ -1398,12 +1411,15 @@ octopus_deploy(
     channel = "Default",
     deploy_to = ["Production"],
     project = "octopus_demo",
+    registry_url = "https://octopus.example.com",
     srcs = ":octopus_demo_package",
 )
 ```
 
 - `srcs`: required. One `.tar.gz` named `<package>.<version>.tar.gz`.
 - `project`: required. The Octopus project.
+- `registry_url`: required. The server, an https URL. `OCTOPUS_URL` overrides
+  it.
 - `package`: the Octopus package id. Defaults to `name`.
 - `channel`: defaults to `Default`.
 - `version`: empty by default, which takes the version from the archive file
@@ -1411,8 +1427,6 @@ octopus_deploy(
 - `deploy_to`: the environments to deploy the release to. Defaults to `[]`.
 - `space`: empty by default, which means the default space. `OCTOPUS_SPACE`
   overrides it.
-- `registry_url`: the server, an https URL. Defaults to
-  `https://octopus.example.invalid`. `OCTOPUS_URL` overrides it.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 
 Check it first. This needs no credentials and pushes nothing:
@@ -1429,13 +1443,11 @@ sends nothing.
 Before you publish, you need:
 
 - An Octopus API key for `OCTOPUS_API_TOKEN`.
-- The server URL in `OCTOPUS_URL`, unless `registry_url` already names it.
 
 Publish:
 
 ```sh
 OCTOPUS_PUBLISH_APPROVED=1 OCTOPUS_API_TOKEN=... \
-OCTOPUS_URL=https://octopus.example.com \
 dx deploy --apply //pkg:octopus_demo
 ```
 
@@ -1463,7 +1475,6 @@ deployment step.
 A live run refuses, with exit code 1, when:
 
 - The version is `0.0.0` or `0.0.0-dryrun`.
-- The server is the default `registry_url` and `OCTOPUS_URL` is not set.
 - The server URL is not https, or holds a user or password.
 - `OCTOPUS_API_TOKEN` is missing.
 - `OCTOPUS_PUBLISH_APPROVED=1` is missing.
@@ -1869,10 +1880,11 @@ opam_deploy(
 )
 ```
 
-- `package`: required. Letters, digits, `_`, `+` and `-`.
 - `version`: required. Letters, digits, `.`, `_`, `+`, `~` and `-`.
 - `opam_file`: required. A file named `opam`. A `name:` or `version:` field
   in it must equal `package` and `version`.
+- `package`: the package name. Defaults to `name`. Letters, digits, `_`, `+`
+  and `-`.
 - `build_mode`: `debug`, `dev` or `release`. Defaults to `release`.
 
 Check it first. This needs no credentials and contacts nothing:

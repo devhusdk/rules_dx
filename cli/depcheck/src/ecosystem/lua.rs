@@ -50,16 +50,13 @@ pub fn parse_lua_manifest(path: &Path) -> Result<BTreeMap<String, DepInfo>, Depc
 
 #[inline]
 pub fn parse_lua_lock(path: &Path) -> Result<BTreeMap<String, String>, DepcheckError> {
-    Ok(super::lock_packages(path)?
-        .into_iter()
-        .filter_map(|(name, release)| {
-            let full = release?;
-            let version = full
-                .rsplit_once('-')
-                .map_or(full.as_str(), |(found, _)| found);
-            Some((name, version.to_owned()))
-        })
-        .collect())
+    let mut locked = super::locked_versions(path, str::to_owned)?;
+    for version in locked.values_mut() {
+        if let Some((release, _)) = version.rsplit_once('-') {
+            *version = release.to_owned();
+        }
+    }
+    Ok(locked)
 }
 
 fn strip_comments(text: &str) -> String {

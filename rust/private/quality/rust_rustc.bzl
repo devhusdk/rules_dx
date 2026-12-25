@@ -1,13 +1,8 @@
 """Metadata-only rustc diagnostics for dx typecheck."""
 
-load("@bazel_skylib//lib:structs.bzl", "structs")
 load("@rules_cc//cc:find_cc_toolchain.bzl", "use_cc_toolchain")
-load("@rules_rust//rust:defs.bzl", "rust_common")
-load("@rules_rust//rust/private:providers.bzl", "LintsInfo")
-load("@rules_rust//rust/private:rust.bzl", "get_rust_test_flags")
-load("@rules_rust//rust/private:rustc.bzl", "collect_deps", "collect_inputs", "construct_arguments", "get_error_format")
-load("@rules_rust//rust/private:utils.bzl", "determine_output_hash", "find_cc_toolchain", "find_toolchain")
-load("//core/quality:sources.bzl", "language_helper_admits")
+load("@rules_rust//rust:defs.bzl", "rust_check_action", "rust_common")
+load("//core/quality:sources.bzl", "quality_helper_admits")
 load("//rust/private/quality:rust_clippy.bzl", "DxClippyInfo", "dx_clippy_aspect", "forwarded_info")
 load("//rust/private/toolchain:bindings.bzl", "RUST_TOOLCHAIN_TYPE")
 
@@ -21,82 +16,6 @@ DxRustcInfo = provider(
         "sources": "list of File: the sources of DxClippyInfo",
     },
 )
-
-def _metadata_action(ctx, crate_info):
-    """Declares the RustcCheck action, which stages no linker inputs or dependency sources because it only writes diagnostics."""
-    toolchain = find_toolchain(ctx)
-    cc_toolchain, feature_configuration = find_cc_toolchain(ctx)
-    diagnostics = ctx.actions.declare_file(ctx.label.name + ".dx_rustc/diagnostics", sibling = crate_info.output)
-    fields = structs.to_dict(crate_info)
-    fields["output"] = diagnostics
-    fields["rustc_output"] = diagnostics
-    crate_info = rust_common.create_crate_info(**fields)
-
-    dep_info, build_info, _ = collect_deps(
-        deps = crate_info.deps.to_list(),
-        proc_macro_deps = crate_info.proc_macro_deps.to_list(),
-        aliases = crate_info.aliases,
-        extra_named_deps = crate_info.extra_named_deps,
-    )
-    rust_flags = get_rust_test_flags(ctx.rule.attr) if crate_info.is_test else []
-    lint_files = []
-    lint_config = getattr(ctx.rule.attr, "lint_config", None)
-    if lint_config:
-        rust_flags = rust_flags + lint_config[LintsInfo].rustc_lint_flags
-        lint_files = lint_config[LintsInfo].rustc_lint_files
-
-    inputs, out_dir, build_env_files, build_flags_files, linkstamp_outs, ambiguous_libs = collect_inputs(
-        ctx,
-        ctx.rule.file,
-        ctx.rule.files,
-        depset([]),
-        toolchain,
-        cc_toolchain,
-        feature_configuration,
-        crate_info,
-        dep_info,
-        build_info,
-        lint_files,
-        depend_on_metadata = True,
-        experimental_use_cc_common_link = True,
-        include_transitive_srcs = False,
-    )
-    args, env = construct_arguments(
-        ctx = ctx,
-        attr = ctx.rule.attr,
-        file = ctx.file,
-        toolchain = toolchain,
-        tool_file = toolchain.rustc,
-        cc_toolchain = cc_toolchain,
-        feature_configuration = feature_configuration,
-        crate_info = crate_info,
-        dep_info = dep_info,
-        linkstamp_outs = linkstamp_outs,
-        ambiguous_libs = ambiguous_libs,
-        output_hash = determine_output_hash(crate_info.root, ctx.label),
-        rust_flags = rust_flags,
-        out_dir = out_dir,
-        build_env_files = build_env_files,
-        build_flags_files = build_flags_files,
-        emit = ["dep-info", "metadata"],
-        depend_on_metadata = True,
-        skip_expanding_rustc_env = True,
-        use_json_output = True,
-        error_format = get_error_format(ctx.attr, "_error_format"),
-    )
-    ctx.actions.run(
-        executable = ctx.executable._process_wrapper,
-        inputs = inputs,
-        outputs = [diagnostics],
-        env = env,
-        tools = [toolchain.rustc],
-        arguments = args.all,
-        mnemonic = "RustcCheck",
-        progress_message = "Checking Rust %{label}",
-        toolchain = "@rules_rust//rust:toolchain_type",
-        execution_requirements = {"supports-path-mapping": ""} if args.supports_path_mapping else None,
-    )
-    return diagnostics
 
 def _dx_rustc_aspect_impl(target, ctx):
     forwarded = forwarded_info(ctx.rule.attr, DxRustcInfo)
@@ -115,7 +34,9 @@ def _dx_rustc_aspect_impl(target, ctx):
     crate_info = _crate_info(target)
     if not crate_info or not (crate_info.is_test or crate_info.type == "bin") or target.label.repo_root.startswith("external"):
         return [DxRustcInfo(diagnostics = groups.rustc_output.to_list(), from_clippy = False, sources = sources)]
-    return [DxRustcInfo(diagnostics = [_metadata_action(ctx, crate_info)], from_clippy = False, sources = sources)]
+    diagnostics = ctx.actions.declare_file(ctx.label.name + ".dx_rustc/diagnostics", sibling = crate_info.output)
+    rust_check_action(ctx, crate_info, diagnostics, process_wrapper = ctx.executable._process_wrapper)
+    return [DxRustcInfo(diagnostics = [diagnostics], from_clippy = False, sources = sources)]
 
 def _crate_info(target):
     if rust_common.crate_info in target:
@@ -127,7 +48,7 @@ def _crate_info(target):
 dx_rustc_aspect = aspect(
     implementation = _dx_rustc_aspect_impl,
     attr_aspects = ["upstream", "wasm_file"],
-    propagation_predicate = language_helper_admits("rust"),
+    propagation_predicate = quality_helper_admits("rust"),
     doc = "Keeps a crate's rustc JSON diagnostics, from Clippy when Clippy runs.",
     fragments = ["cpp"],
     attrs = {

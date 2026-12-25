@@ -17,7 +17,7 @@ load("//core/quality:sources.bzl", "QualitySourcesInfo", "QualityToolsInfo")
 load("//dart/private:defs.bzl", "DART_QUALITY_TOOLS", "DART_SOURCE_SPECS")
 load("//flutter/private:platforms.bzl", FLUTTER_SUPPORT = "PLATFORM_SUPPORT")
 
-visibility(["//flutter", "//flutter/tests/fixtures/flutter_app/app", "//flutter/tests/fixtures/flutter_app/web"])
+visibility(["//flutter", "//flutter/tests/conformance", "//flutter/tests/fixtures/flutter_app/app", "//flutter/tests/fixtures/flutter_app/web"])
 
 flutter_gen_l10n = _flutter_gen_l10n
 
@@ -129,19 +129,23 @@ def flutter_web_bundle(name, *, application, **kwargs):
     """Thin wrapper over flutter_web_bundle, for dart2js or canvaskit builds."""
     _flutter_web_bundle(name = name, application = application, **dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH))
 
-def flutter_android_app(name, application, application_id, platforms = ["android_arm64"], visibility = None, **kwargs):
+def flutter_android_app(name, application, app_id, platforms = ["android_arm64"], visibility = None, **kwargs):
     """Thin wrapper over flutter_android_app, one APK that holds the ABI of each of its platforms."""
     android_platforms = platform_labels(platforms)
     known = [PLATFORM_LABELS[platform] for platform in _ANDROID_PLATFORMS]
     if not platforms or [label for label in android_platforms if label not in known]:
         _declare_invalid(name, "flutter_android_app: platforms {} must name one or more of {}".format(platforms, ", ".join(_ANDROID_PLATFORMS)), kwargs, visibility)
         return
+    manifest_values = kwargs.get("manifest_values")
+    if type(manifest_values) == "dict" and "applicationId" in manifest_values:
+        _declare_invalid(name, "flutter_android_app: set applicationId with app_id, not in manifest_values", kwargs, visibility)
+        return
     app_kwargs = dx_language_kwargs(kwargs, compatible_with = FLUTTER_COMPATIBLE_WITH)
     tags = app_kwargs.get("tags") or []
     _flutter_android_app(
         name = name + "_apk",
         application = application,
-        application_id = application_id,
+        application_id = app_id,
         visibility = ["//visibility:private"],
         **dict(dx_without_platform_kwargs(app_kwargs), tags = tags + ["manual"]),
     )
@@ -160,8 +164,14 @@ def _flutter_ios_simulator_app_impl(ctx):
 
 _flutter_ios_simulator_app = rule(
     implementation = _flutter_ios_simulator_app_impl,
-    doc = "Builds one Flutter iOS app for the arm64 simulator in debug mode whatever platform and mode flags are set.",
-    cfg = ios_app_transition({"//command_line_option:compilation_mode": "dbg"}),
+    doc = "Builds one Flutter iOS app for the arm64 simulator in debug mode whatever platform and mode flags are set. Without `-c dbg` it holds no debug map and nothing for flutter_bazel, which both name paths of the configuration.",
+    cfg = ios_app_transition(
+        {"//command_line_option:compilation_mode": "dbg"},
+        unless_debug = {
+            "//command_line_option:linkopt": ["-Wl,-S"],
+            str(Label("@rules_flutter//flutter:dev_tool_support")): False,
+        },
+    ),
     attrs = {
         "bundle": attr.label(
             doc = "The upstream Flutter iOS application.",

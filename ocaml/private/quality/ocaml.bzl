@@ -1,6 +1,6 @@
 """OCaml real quality aspects."""
 
-load("//core/quality:compile_check.bzl", "compile_check_aspect", "compile_check_hook")
+load("//core/quality:compile_check.bzl", "COMPILE_CHECK_MNEMONICS", "compile_check_aspect", "compile_check_hook")
 load("//core/quality:family_hooks.bzl", "stage")
 load("//core/quality:pipeline.bzl", "real_request_tool_env")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
@@ -36,13 +36,14 @@ SHARD_SPECS = {
     },
     "real_ocaml_typecheck": {
         "doc": "Additive OCaml typecheck family aspect (ocamlc -stop-after typing replay of the compile action).",
+        "replayed_mnemonics": COMPILE_CHECK_MNEMONICS,
         "requires": [compile_check_aspect],
     },
 }
 
 def _zanuda_hook(target, ctx, resolved, _capability, what, _shared):
     if OCamlCmtInfo not in target:
-        fail(what + ": zanuda needs OCamlCmtInfo, which only the dx ocaml_module and ocaml_signature rules provide")
+        fail(what + ": zanuda needs OCamlCmtInfo, which only the rules of @rules_dx//ocaml:defs.bzl that compile OCaml sources provide")
     listed = {}
     for entry in target[OCamlCmtInfo].owned:
         if entry.cmt and entry.source:

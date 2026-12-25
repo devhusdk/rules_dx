@@ -6,13 +6,14 @@ load("//core:cells.bzl", "cell_cases")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core:failure_test.bzl", "failure_test", "failure_test_rule")
 load("//core:platform_analysistest.bzl", "platform_target_test")
+load("//core:platform_key.bzl", "strip_exe")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "starlark_test")
-load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "ct_suite_source", "erlang_nif", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor")
+load("//erlang/private:defs.bzl", "ERLANG_COMPATIBLE_WITH", "ERLANG_SOURCE_GLOBS", "LOCAL_NODE_ARGS", "app_sources", "ct_run_args", "erlang_nif", "escript_nif_message", "lcov_apps_dirs", "native_priv_files", "nif_linkopts", "nif_priv_path", "otp_launch_descriptor", "split_test_sources", "test_app_label")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "erlang_bytecode_kwargs", "erlang_erlc_kwargs", "erlang_kwargs", "nif_priv", "release_priv_path")
 load("//erlang/private:providers.bzl", "BeamInfo")
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic", "launch_descriptor_lines")
 
-visibility(["//elixir/tests/fixtures/runtime", "//erlang/tests/fixtures/negative/declared_dep", "//erlang/tests/fixtures/nif_cpp", "//erlang/tests/fixtures/nif_escript", "//erlang/tests/fixtures/runtime"])
+visibility(["//elixir/tests/fixtures/runtime", "//erlang/tests/fixtures/empty", "//erlang/tests/fixtures/negative/declared_dep", "//erlang/tests/fixtures/nif_cpp", "//erlang/tests/fixtures/nif_escript", "//erlang/tests/fixtures/runtime"])
 
 _macos_failure_test = failure_test_rule({"//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64"))})
 
@@ -70,11 +71,8 @@ def erlang_wrapper_contract_tests(name, size):
             expect_equal("apps forward target_compatible_with", beam_app_forward_kwargs(False, [], None, {"target_compatible_with": ["@platforms//:incompatible"]}), {"target_compatible_with": ["@platforms//:incompatible"]}),
             expect_equal("test apps forward target_compatible_with", beam_app_forward_kwargs(True, [], None, {"target_compatible_with": ["@platforms//:incompatible"]}), {"testonly": True, "target_compatible_with": ["@platforms//:incompatible"]}),
             expect_equal("apps omit unset target_compatible_with", beam_app_forward_kwargs(False, [], None, {}), {}),
-            expect_equal(
-                "suites compile from test",
-                ct_suite_source("kv_store_SUITE"),
-                "test/kv_store_SUITE.erl",
-            ),
+            expect_equal("headers in a test's srcs are not compiled", split_test_sources(["test/a_tests.erl", "test/a.hrl"]), (["test/a_tests.erl"], ["test/a.hrl"])),
+            expect_equal("a test runs the test variant of its app", str(test_app_label("//apps/web")), str(Label("//apps/web:web_test_app"))),
             expect_equal("nifs land in the app priv directory", nif_priv_path("kv_checksum_nif"), "priv/kv_checksum_nif.so"),
             expect_equal("nifs land in priv after globbed and extra files", nif_priv({"extra_priv": ["x.txt"]}, ["//n:nif"], _glob), ["priv/**/*!x.txt", "x.txt", "//n:nif"]),
             expect_equal("label extra_priv is not excluded from the glob", nif_priv({"extra_priv": ["//p:f"]}, [], lambda patterns, exclude = [], **_k: exclude), ["//p:f"]),
@@ -149,6 +147,24 @@ def erlang_macos_nif_coverage_test(name, target):
     """Asserts a test of a NIF app passes the macOS cc toolchain's llvm tools to the coverage collector, on hosts that have an Erlang exec toolchain."""
     _macos_nif_coverage_test(name = name, size = "small", target_under_test = target, target_compatible_with = ERLANG_COMPATIBLE_WITH)
 
+def _native_collector_impl(ctx):
+    env = analysistest.begin(ctx)
+    actions = actions_with_mnemonic(env, "TestRunner")
+    asserts.equals(env, 1, len(actions), "expected one TestRunner action")
+    collectors = [f.path for action in actions for f in action.inputs.to_list() if strip_exe(f.basename) == "collect_native"]
+    asserts.equals(env, 1 if ctx.attr.native else 0, len(collectors), "only a test of a NIF runs the native coverage collector: %s" % collectors)
+    return analysistest.end(env)
+
+_native_collector_test = analysistest.make(
+    _native_collector_impl,
+    attrs = {"native": attr.bool(mandatory = True)},
+    config_settings = coverage_subject_settings(),
+)
+
+def erlang_native_collector_test(name, target, native):
+    """Asserts `bazel coverage` runs the native coverage collector for a test of a NIF only."""
+    _native_collector_test(name = name, size = "small", target_under_test = target, native = native, target_compatible_with = ERLANG_COMPATIBLE_WITH)
+
 def _release_layout_impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, "ErlangRelease")
@@ -191,6 +207,10 @@ _test_erl_libs_test = analysistest.make(
 def erlang_test_erl_libs_test(name, target, roots, **kwargs):
     """Asserts an eunit, ct or ExUnit test puts the apps' own ERL_LIBS roots on ERL_LIBS and in its runfiles, and links nothing but its launcher."""
     _test_erl_libs_test(name = name, size = "small", target_under_test = target, roots = roots, **kwargs)
+
+def erlang_ct_logdir_refused_test(name, target, size):
+    """Asserts an erlang_ct_test with -logdir in ct_run_extra_args fails analysis."""
+    failure_test(name = name, size = size, target = target, expected_failure_substring = "sets -logdir in ct_run_extra_args")
 
 def dialyzer_plt_needs_input_test(name, target, size):
     """Asserts a dialyzer_plt with neither apps nor beams fails analysis."""

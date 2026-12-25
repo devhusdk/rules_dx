@@ -1,4 +1,4 @@
-load("//core/quality:native_config.bzl", "dx_tool_config")
+load("//core/quality/private:shipped_config.bzl", "shipped_config")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 exports_files(
@@ -6,28 +6,10 @@ exports_files(
     visibility = ["//core/quality/configs:__pkg__"],
 )
 
-exports_files(
-    glob(
-        ["**"],
-        exclude = ["BUILD.bazel"],
-    ),
-    visibility = ["//visibility:public"],
-)
-
-filegroup(
-    name = "files",
-    srcs = glob(
-        ["**"],
-        exclude = ["BUILD.bazel"],
-    ),
-    visibility = ["//visibility:public"],
-)
-
-dx_tool_config(
+shipped_config(
     name = "config",
     src = "config.json",
     tool = "graphql_eslint",
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

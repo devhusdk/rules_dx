@@ -308,19 +308,17 @@ def _android_checks():
     checks.append(expect_equal("default request is clean", request_errors(default_request()), []))
     root = _request(api_level = 31, extra_packages = ["emulator"])
     dep = _request(api_level = 33, extra_packages = ["platform-tools"], mirror = "https://dep.example.com")
-    checks.append(expect_equal("root tag wins over a dependency tag", select_request([root], [dep], default_request()).request, root))
-    checks.append(expect_equal("root tag alone is taken", select_request([root], [], default_request()).request, root))
-    checks.append(expect_equal(
-        "two root tags fail",
-        select_request([root, root], [dep], default_request()).error,
-        "android: configure the Android SDK once",
-    ))
-    merged = select_request([], [dep, _request(extra_packages = ["platform-tools", "emulator"])], default_request())
-    checks.append(expect_equal("dependency tags merge without a root tag", merged.error, ""))
-    checks.append(expect_equal("dependency packages merge once each", merged.request.extra_packages, ["platform-tools", "emulator"]))
-    checks.append(expect_equal("dependency api level is ignored", merged.request.api_level, default_request().api_level))
-    checks.append(expect_equal("dependency mirror is ignored", merged.request.mirror, default_request().mirror))
-    checks.append(expect_equal("no tag takes the default", select_request([], [], default_request()).request, default_request()))
+    for case, root_tags, dependency_tags, want in [
+        ("no tag takes the default", [], [], default_request()),
+        ("the root tag replaces every dependency tag", [root], [dep], root),
+        ("dependency packages merge once each and nothing else of a dependency counts", [], [dep, _request(extra_packages = ["platform-tools", "emulator"])], _request(api_level = 0, extra_packages = ["platform-tools", "emulator"])),
+        ("an unknown package of a dependency is ignored", [], [_request(extra_packages = ["anything", "emulator", "emulator"])], _request(api_level = 0, extra_packages = ["emulator"])),
+    ]:
+        modules = [
+            struct(name = "app", is_root = True, tags = struct(toolchain = root_tags)),
+            struct(name = "dep", is_root = False, tags = struct(toolchain = dependency_tags)),
+        ]
+        checks.append(expect_equal(case, select_request(modules, default_request()), want))
     checks.append(expect_equal(
         "missing license fails",
         request_errors(_request(accept_licenses = [])),

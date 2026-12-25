@@ -7,7 +7,7 @@ A multi-package CUDA app. A `cuda_library` holds three kernels behind a C ABI he
 | `kernels` | Vector add, block reduction and 1D stencil kernels, shared `common.cuh`, C ABI `kernels.h` |
 | `app` | `cuda_app` binary and its output test |
 | `gpu` | `gpu_test`, a GPU `cuda_test` that checks the three kernels against their CPU versions on a real GPU |
-| `checks` | Device code and format checks |
+| `checks` | Device code checks |
 
 ```sh
 bazel build //tests/fixtures/cuda_app/...
@@ -23,7 +23,7 @@ cuda-app n=4096 add=25159680 stencil=75466755
 
 It uses the GPU when the host has a CUDA device and the kernels run. Otherwise it runs the CPU versions. Both print the same line. The exit code is always `0`, and `output_test` checks the line.
 
-The kernels build for `compute_80:compute_80,sm_80` and `sm_90`. That is PTX and SASS for compute capability 8.0 and SASS for 9.0. `device_code_test` reads the fatbins in the static archive and the linked binary and expects those three entries. It also checks that the binary links the CUDA runtime statically. `format_test` checks every source against the clang-format config rules_dx ships.
+The kernels build for `compute_80:compute_80,sm_80` and `sm_90`. That is PTX and SASS for compute capability 8.0 and SASS for 9.0. `device_code_test` reads the fatbins in the static archive and the linked binary and expects those three entries. It also checks that the binary links the CUDA runtime statically.
 
 nvcc and its host compiler come from the pinned CUDA redistributables and LLVM toolchain declared in `MODULE.bazel`, so the build needs no CUDA install and no GPU. The targets build on Linux x86_64 only. Other platforms skip them as incompatible.
 

@@ -21,8 +21,6 @@ var testDirs = []string{"tests", "test"}
 
 var treeDirs = append([]string{srcDir}, testDirs...)
 
-func DirTargetName(dir string) (string, error) { return common.DirTargetName(dir) }
-
 func TestTargetName(src string) (string, error) {
 	stem := strings.TrimSuffix(path.Base(src), testSuffix)
 	return common.Normalize(snake(stem) + "_test")

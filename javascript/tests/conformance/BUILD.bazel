@@ -1,3 +1,4 @@
+load("@aspect_rules_js//js:defs.bzl", upstream_js_binary = "js_binary", upstream_js_library = "js_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 
 # gazelle:ignore
@@ -23,6 +24,18 @@ javascript_library(
 javascript_library(
     name = "format_dirty",
     srcs = ["format_dirty.js"],
+    tags = ["manual"],
+)
+
+upstream_js_library(
+    name = "upstream_format_dirty",
+    srcs = ["format_dirty.js"],
+    tags = ["manual"],
+)
+
+upstream_js_binary(
+    name = "upstream_lint_dirty",
+    entry_point = "lint_dirty.js",
     tags = ["manual"],
 )
 
@@ -91,16 +104,48 @@ javascript_test(
     tags = ["manual"],
 )
 
+javascript_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["empty_test.js"],
+    config = "jest.config.cjs",
+    data = [
+        ":jest_config",
+    ],
+    node_modules = "//:node_modules",
+    node_options = ["--experimental-vm-modules"],
+    package_json = "//:package_json",
+    tags = ["manual"],
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
     covered_source = "greet.js",
     cross_runfile = "node",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "Your test suite must contain at least one test.",
+    },
     expected = "hello world",
     failing_case = "failing case",
     failing_pattern = "{case} (",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": [
+            "DxTypedoc",
+            "DxWebBundle",
+        ],
+        "given_toolchains": [
+            "cc",
+            "rust",
+        ],
+        "targets": [
+            "//javascript/tests/fixtures/web_app:bundle",
+            "//tools/docs/javascript/fixture:greeting_docs",
+        ],
+    },
     lang = "javascript",
     lock = {
         "binary": ":lock_hello",

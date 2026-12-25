@@ -55,7 +55,7 @@ func TestDiscoverRootDirectory(t *testing.T) {
 
 func TestShapeLibAndBin(t *testing.T) {
 	roots := CrateRoots{Dir: "tools/parser", LibRoot: "tools/parser/src/lib.rs", BinRoot: "tools/parser/src/main.rs"}
-	shape, err := ShapeCrate(roots, false, false)
+	shape, err := ShapeCrate(roots)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestShapeLibAndBin(t *testing.T) {
 
 func TestShapeBinOnlyOwnsName(t *testing.T) {
 	roots := CrateRoots{Dir: "tools/tool", BinRoot: "tools/tool/src/main.rs"}
-	shape, err := ShapeCrate(roots, false, false)
+	shape, err := ShapeCrate(roots)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestShapeIntegrationTests(t *testing.T) {
 		LibRoot:   "crates/app/src/lib.rs",
 		TestRoots: []string{"crates/app/tests/login.rs", "crates/app/tests/login_test.rs"},
 	}
-	_, err := ShapeCrate(roots, false, false)
+	_, err := ShapeCrate(roots)
 	if err == nil {
 		t.Error("expected collision between login.rs and login_test.rs")
 	} else if !strings.Contains(err.Error(), "login_test") {
@@ -92,60 +92,35 @@ func TestShapeIntegrationTests(t *testing.T) {
 	}
 }
 
-func TestShapeUnitTestNoSyntaxNoTarget(t *testing.T) {
-	roots := CrateRoots{Dir: "crates/app", LibRoot: "crates/app/src/lib.rs"}
-	shape, err := ShapeCrate(roots, false, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if shape.LibUnitTest || shape.BinUnitTest {
-		t.Errorf("no syntax must mean no unit-test wrapper: %+v", shape)
-	}
-	shape, err = ShapeCrate(roots, true, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !shape.LibUnitTest {
-		t.Errorf("recognized syntax must yield one wrapper: %+v", shape)
-	}
-}
-
 func TestShapeRootUsesModuleName(t *testing.T) {
 	roots := CrateRoots{Dir: "", RootName: "my_project", LibRoot: "src/lib.rs"}
-	shape, err := ShapeCrate(roots, true, false)
+	shape, err := ShapeCrate(roots)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if shape.Name != "my_project" || shape.LibTarget != "my_project" || !shape.LibUnitTest {
+	if shape.Name != "my_project" || shape.LibTarget != "my_project" {
 		t.Errorf("unexpected shape: %+v", shape)
 	}
 }
 
 func TestShapeRootWithoutModuleNameFails(t *testing.T) {
 	roots := CrateRoots{Dir: "", LibRoot: "src/lib.rs"}
-	if _, err := ShapeCrate(roots, false, false); err == nil {
+	if _, err := ShapeCrate(roots); err == nil {
 		t.Error("workspace root without a module name must fail")
 	}
 }
 
 func TestShapeInvalidNamesFail(t *testing.T) {
-	if _, err := ShapeCrate(CrateRoots{Dir: "crates/---", LibRoot: "crates/---/src/lib.rs"}, false, false); err == nil {
+	if _, err := ShapeCrate(CrateRoots{Dir: "crates/---", LibRoot: "crates/---/src/lib.rs"}); err == nil {
 		t.Error("invalid crate directory name accepted")
 	}
-	if _, err := ShapeCrate(CrateRoots{Dir: "crates/app", TestRoots: []string{"crates/app/tests/---.rs"}}, false, false); err == nil {
+	if _, err := ShapeCrate(CrateRoots{Dir: "crates/app", TestRoots: []string{"crates/app/tests/---.rs"}}); err == nil {
 		t.Error("invalid integration test name accepted")
 	}
 }
 
-func TestShapeBinUnitTest(t *testing.T) {
-	shape, err := ShapeCrate(CrateRoots{Dir: "crates/app", BinRoot: "crates/app/src/main.rs"}, false, true)
-	if err != nil || !shape.BinUnitTest {
-		t.Errorf("bin unit-test shape = %+v, %v", shape, err)
-	}
-}
-
 func TestShapeEmptyDir(t *testing.T) {
-	shape, err := ShapeCrate(CrateRoots{Dir: "empty"}, false, false)
+	shape, err := ShapeCrate(CrateRoots{Dir: "empty"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,11 +294,11 @@ func TestCrateSourcesParseSharedModuleOnce(t *testing.T) {
 	if !one[shared].Uses[0].CfgTest || !one[shared].TestOnly {
 		t.Errorf("under #[cfg(test)] mod: %+v", one[shared])
 	}
-	if two[shared].Uses[0].CfgTest || two[shared].TestOnly || two[shared].HasCfgTest {
+	if two[shared].Uses[0].CfgTest || two[shared].TestOnly || two[shared].CfgTest {
 		t.Errorf("one root's test context leaked into another: %+v", two[shared])
 	}
-	if _, err := sources.load("a/tests/missing.rs", exists); err == nil || !strings.Contains(err.Error(), "cannot read owned module a/tests/missing.rs") {
-		t.Errorf("read error = %v", err)
+	if _, loadErr := sources.load("a/tests/missing.rs", exists); loadErr == nil || !strings.Contains(loadErr.Error(), "cannot read owned module a/tests/missing.rs") {
+		t.Errorf("read error = %v", loadErr)
 	}
 }
 
@@ -413,7 +388,7 @@ func TestLoadCrateTestOnly(t *testing.T) {
 			t.Errorf("%s TestOnly = %v, want %v", file, facts.TestOnly, testOnly)
 		}
 	}
-	if !owned["a/src/inner_only/child.rs"].HasCfgTest && !owned["a/src/inner_only.rs"].Modules[0].CfgTest {
+	if !owned["a/src/inner_only/child.rs"].CfgTest || !owned["a/src/inner_only.rs"].Modules[0].CfgTest {
 		t.Errorf("inner cfg(test) does not mark its modules as test scope")
 	}
 }

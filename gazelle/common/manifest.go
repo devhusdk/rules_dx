@@ -93,6 +93,7 @@ type PackageRecord struct {
 	Rel      string
 	Dir      string
 	File     *rule.File
+	Content  []byte
 	Gen      []*rule.Rule
 	GenKinds []string
 	OldKinds []string
@@ -136,7 +137,7 @@ func LoadManifestRecorder(prefix string) (*ManifestRecorder, error) {
 	return rec, nil
 }
 
-func (r *ManifestRecorder) Errorf(format string, args ...interface{}) error {
+func (r *ManifestRecorder) Errorf(format string, args ...any) error {
 	return fmt.Errorf(r.Prefix+": "+format, args...)
 }
 
@@ -171,6 +172,7 @@ func (r *ManifestRecorder) Record(args language.GenerateArgs, res language.Gener
 		rec.GenKinds = append(rec.GenKinds, g.Kind())
 	}
 	if args.File != nil {
+		rec.Content = args.File.Content
 		for _, old := range args.File.Rules {
 			rec.OldKinds = append(rec.OldKinds, old.Kind())
 		}
@@ -283,8 +285,8 @@ func (r *ManifestRecorder) Emit(ignores []IgnoredImport) error {
 	if err != nil {
 		return r.Errorf("cannot encode intended manifest: %v", err) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055
 	}
-	if err := os.WriteFile(r.OutPath, data, 0o600); err != nil {
-		return r.Errorf("cannot write intended manifest: %v", err)
+	if writeErr := os.WriteFile(r.OutPath, data, 0o600); writeErr != nil {
+		return r.Errorf("cannot write intended manifest: %v", writeErr)
 	}
 	return nil
 }
@@ -318,8 +320,8 @@ func (r *ManifestRecorder) EmitFailed(errs []GenerationError) error {
 	if err != nil {
 		return r.Errorf("cannot encode intended manifest: %v", err) // LCOV_EXCL_LINE - reason: unreachable encode, issue: 1055
 	}
-	if err := os.WriteFile(r.OutPath, data, 0o600); err != nil {
-		return r.Errorf("cannot write intended manifest: %v", err)
+	if writeErr := os.WriteFile(r.OutPath, data, 0o600); writeErr != nil {
+		return r.Errorf("cannot write intended manifest: %v", writeErr)
 	}
 	return nil
 }
@@ -343,7 +345,7 @@ func (r *ManifestRecorder) Witness(rec PackageRecord) (IntendedFile, bool, error
 		file.CreateContent = built.Format()
 		return file, true, nil
 	}
-	original := rec.File.Content
+	original := rec.Content
 	loads, err := r.KnownLoads(rec)
 	if err != nil {
 		return file, false, err

@@ -172,7 +172,7 @@ fn staged_bin_and_metadata_must_come_together() {
 
 #[test]
 fn non_utf8_paths_are_carried_through_unchanged() {
-    let raw = dx_test_scratch::non_utf8_name("/work/caf", "");
+    let raw = dx_test_scratch::non_utf8_name("/work/name", "");
     let args = [OsString::from("--workspace"), raw.clone()];
     match plan(&args).expect("plan accepts non-UTF-8") {
         Plan::Install { workspace, .. } => assert_eq!(workspace, Some(raw)),

@@ -50,6 +50,22 @@ csharp_test(
     deps = [":greet"],
 )
 
+csharp_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["EmptyTest.cs"],
+    tags = ["manual"],
+    deps = [
+        "@nuget//microsoft.testing.platform",
+        "@nuget//xunit.v3.assert",
+        "@nuget//xunit.v3.common",
+        "@nuget//xunit.v3.core.mtp-v2",
+        "@nuget//xunit.v3.extensibility.core",
+        "@nuget//xunit.v3.runner.common",
+        "@nuget//xunit.v3.runner.inproc.console",
+    ],
+)
+
 csharp_binary(
     name = "runfiles_hello",
     srcs = ["RunfilesMain.cs"],
@@ -69,10 +85,12 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "Greet.cs",
     cross_runfile = "dotnet",
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "{case}",
     failing_test = ":fail_subject_test",
+    identical = {"compiles": ["CSharpCompile"]},
     lang = "dotnet",
     lock = {
         "binary": ":lock_hello",

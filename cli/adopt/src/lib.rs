@@ -2,11 +2,15 @@ extern crate alloc;
 
 pub mod avro_cpp;
 pub mod build_output;
+pub mod cargo_members;
+mod configs;
 pub mod defaults;
 pub mod dependency_sets;
 pub mod error;
+mod exclude;
 pub mod families;
 pub mod git_changes;
+pub mod includes;
 pub mod init_dir;
 pub mod licenses;
 pub mod load_graph;
@@ -29,7 +33,10 @@ pub mod version;
 pub mod watch;
 
 pub use avro_cpp::plan_avro_cpp;
+pub use cargo_members::{CargoMembers, cargo_lock_is_stale, plan_cargo_members};
+pub use configs::{detected, selected_tools};
 pub use error::AdoptError;
+pub use exclude::excluded_scopes;
 pub use families::{
     FileSnapshot, QualityMarks, SnapshotHandle, consumer_file_extensions, consumer_quality_marks,
     content_marks, detected_families, families_of, file_extensions, owned_quality_marks,
@@ -50,8 +57,8 @@ pub use licenses::{
 pub use load_graph::bazelrc_flag_targets;
 pub use loaded_deps::plan_loaded_deps;
 pub use lock_hubs::{
-    LockHubs, PNPM_SETTINGS, RESOLVER_LOCKS, ResolverSet, plan_lock_hubs, plan_pnpm_settings,
-    plan_pnpm_tool, resolver_sets, unlocked_manifests,
+    LockHubs, PNPM_SETTINGS, RESOLVER_LOCKS, ResolverSet, plan_lock_hubs, plan_lock_hubs_over,
+    plan_pnpm_settings, plan_pnpm_tool, resolver_sets, unlocked_manifests,
 };
 pub use module_deps::{is_rules_dx_root, module_deps};
 pub use module_pin::{
@@ -65,16 +72,16 @@ pub use preset::{
     preset_paths, write_preset,
 };
 pub use scaffold::{
-    Applied, CONSUMER_WORKFLOW_PIN, CiProvider, FileKind, GITHUB_SETTINGS_STEPS,
-    bazelignore_covers_dx, owned_file_drift, plan_init_files, plan_init_files_at,
-    preflight_destinations, refresh_scaffold, render_consumer_caller, render_gitlab_caller,
+    Applied, CONSUMER_WORKFLOW_PIN, CiProvider, FileKind, GITHUB_SETTINGS_STEPS, owned_file_drift,
+    plan_init_files, plan_init_files_at, preflight_destinations, refresh_scaffold,
+    render_consumer_caller, render_gitlab_caller,
 };
 pub use source_tree::SourceTree;
 pub use status::platform_key;
 pub use status::{StatusCheck, observed_status_checks, render_status_text};
 pub use upgrade::{
     UpgradeIntent, base_changes, merge_override, override_conflict_message,
-    override_missing_base_message, upgrade_retry_command,
+    override_missing_base_message, upgrade_retry,
 };
 pub use user_patches::{UserPatches, plan_user_patches};
 pub use version::{

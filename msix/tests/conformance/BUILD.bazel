@@ -1,4 +1,3 @@
-# gazelle:exclude main.c
 load("//cc:defs.bzl", "cc_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//msix:defs.bzl", "msix_package")
@@ -33,10 +32,16 @@ dx_conformance_suite(
     expected = "",
     failing_case = "",
     failing_test = ":conformance",
+    identical = {
+        "compiles": ["DxMsix"],
+        "given_toolchains": ["cc"],
+        "targets": [":conformance"],
+    },
     lang = "msix",
     not_applicable = {
         "build_test": "msix_package is not executable; an MSIX runs only after install",
         "coverage_test": "msix has no test rule",
+        "empty_test": "msix has no test rule",
         "fail_test": "msix has no test rule",
         "format_error_test": "msix has no source files; msix_package writes the manifest from its attributes",
         "format_test": "msix has no source files; msix_package writes the manifest from its attributes",

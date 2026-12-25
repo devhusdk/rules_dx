@@ -94,4 +94,5 @@ _lua_runner_lib = dx_private_dep_rule(
 
 def lua_bench(name, *, srcs = None, main = None, deps = None, tags = None, **kwargs):
     """A lua_test run by dx bench: main calls require("dx_bench").run({{name, fn}, ...}), which times each function with os.clock and writes dx-bench.json."""
+    main = dx_infer_main("lua_bench", name, main, srcs, dx_main_candidates(name, ".lua"))
     dx_lib_bench_test(name, _lua_runner_lib, lua_test, dict(kwargs, srcs = srcs, main = main, deps = deps), tags = tags)

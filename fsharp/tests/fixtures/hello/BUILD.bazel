@@ -10,6 +10,7 @@ fsharp_library(
     name = "hello",
     testonly = True,
     srcs = ["Library.fs"],
+    internals_visible_to = ["hello_test"],
 )
 
 fsharp_binary(

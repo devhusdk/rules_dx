@@ -2,6 +2,8 @@ use super::*;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use core::cell::Cell;
+#[cfg(windows)]
+use dx_process_core::capture;
 
 const SFX: &str = "TVotc3R1Yi1jb250YWlucy1uby1zaWduYXR1cmU3eryvJxwABIK7nK4aAAAAAAAAAKgAAAAAAAAA6mj8PAEAA2Jhc2gAAQAGd3JhcHBlcgABAAJnaXQAAQQGAAMJCAsHCgG0Lue0PsAhBk0Ef+sABwsDAAEhIQEWASEhARYBISEBFgwEBwMACAoB3IIFvtKEVM98YY5RAAAFAxFhAHUAcwByAC8AYgBpAG4ALwBiAGEAcwBoAC4AZQB4AGUAAABjAG0AZAAvAGcAaQB0AC4AZQB4AGUAAAB1AGMAcgB0ADYANAAvAGIAaQBuAC8AZwBpAHQALgBlAHgAZQAAAAAA";
 const SFX_SHA256: &str = "148b60fa773848f72622ebd9745e5ce3fe63a812e59c421612ac518c99c1aacf";
@@ -174,6 +176,30 @@ fn git_starts_without_its_wrapper_only_when_git_sets_up_its_own_path() {
     }
 }
 
+#[cfg(windows)]
+#[test]
+fn git_in_an_msys_shell_finds_its_own_sh() {
+    let pin = pin_for(ARCH).expect(ARCH);
+    let root = dx_test_git::git_program()
+        .ancestors()
+        .nth(3)
+        .expect("PortableGit root");
+    let git = PortableGit {
+        prefix: pin.prefix,
+        root: root.to_path_buf(),
+    };
+    let shell = "UCRT64";
+    let sandbox = dx_test_scratch::tempdir("dx-portable-git-");
+    let mut cmd = process::Command::new(git.git_for(Some(OsStr::new(shell))));
+    let _args: &mut process::Command = dx_test_git::isolate_git(&mut cmd, sandbox.path())
+        .current_dir(sandbox.path())
+        .env("MSYSTEM", shell)
+        .env("PATH", "")
+        .args(["-c", "alias.greet=!echo hello", "greet"]);
+    let stdout = capture::run_git_command(&mut cmd, dx_test_wait::time_left()).expect("git greet");
+    assert_eq!(String::from_utf8_lossy(&stdout).trim(), "hello");
+}
+
 #[test]
 fn bazel_env_sets_the_shell_and_orders_path() {
     let git = portable_git();
@@ -184,13 +210,8 @@ fn bazel_env_sets_the_shell_and_orders_path() {
             .find(|entry| entry.0 == name)
             .map(|entry| &entry.1)
     };
-    assert_eq!(
-        get("BAZEL_SH"),
-        Some(&EnvChange::Set(git.bash().into_os_string()))
-    );
-    let Some(EnvChange::Set(path)) = get("PATH") else {
-        panic!("PATH must be set");
-    };
+    assert_eq!(get("BAZEL_SH"), Some(&git.bash().into_os_string()));
+    let path = get("PATH").expect("PATH must be set");
     let dirs: Vec<PathBuf> = env::split_paths(path).collect();
     assert_eq!(
         dirs,
@@ -207,10 +228,11 @@ fn bazel_env_sets_the_shell_and_orders_path() {
 fn bazel_env_works_without_an_existing_path() {
     let git = portable_git();
     let env = git.bazel_env(None).unwrap();
-    let Some(&(_, EnvChange::Set(ref path))) = env.iter().find(|entry| entry.0 == "PATH") else {
-        panic!("PATH must be set");
-    };
-    let dirs: Vec<PathBuf> = env::split_paths(path)
+    let path = env
+        .iter()
+        .find(|entry| entry.0 == "PATH")
+        .expect("PATH must be set");
+    let dirs: Vec<PathBuf> = env::split_paths(&path.1)
         .filter(|digit| !digit.as_os_str().is_empty())
         .collect();
     assert_eq!(

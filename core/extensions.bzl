@@ -1,16 +1,17 @@
-"""The core module extensions: dx_pins, dx_licenses, dx_quality, dx_workspace, dx_prebuilt and dx_gazelle."""
+"""The core module extensions: dx_pins, dx_licenses, dx_quality, dx, dx_prebuilt and dx_gazelle."""
 
 load("//cli/prebuilt:extension.bzl", _dx_prebuilt = "dx_prebuilt")
 load("//cli/prebuilt:gazelle.bzl", _dx_gazelle = "dx_gazelle")
 load("//core:pins_data.bzl", "ARCHIVES", "DATA", "PINS", "QUALITY_NAMES", "TOOLCHAINS")
 load("//core/modules:quality_members.bzl", "QUALITY_MEMBERS")
 load("//core/quality:bundle_repo.bzl", _dx_quality_repo = "dx_quality_repo")
-load("//core/quality:workspace_repo.bzl", "dx_workspace_repo")
+load("//core/quality:workspace_extension.bzl", _dx = "dx")
 load(":archive_starlark.bzl", "archive_starlark")
 load(":cell_archive.bzl", "cell_archive_rule", "cell_repo")
 load(":exec_alias_hub.bzl", "exec_alias_hub")
 load(":fetch.bzl", "output_error")
 load(":license.bzl", "LICENSE_IDS", "TERMS_LABEL", "accepted_terms", "terms_errors", "unknown_ids")
+load(":module_tags.bzl", "root_tags")
 load(":pinned_archive.bzl", "ARCHIVE_TYPES", "pinned_archive")
 load(":repo.bzl", "hub_repo")
 
@@ -152,15 +153,12 @@ dx_pins = module_extension(
 def _dx_licenses_impl(mctx):
     ids = []
     tags = []
-    for mod in mctx.modules:
-        if not mod.is_root:
-            continue
-        for tag in mod.tags.accept:
-            unknown = unknown_ids(tag.ids)
-            if unknown:
-                fail("dx_licenses: unknown license id " + ", ".join(unknown) + "; the ids are " + ", ".join(LICENSE_IDS))
-            ids.extend([name for name in tag.ids if name not in ids])
-            tags.append(tag)
+    for tag in root_tags(mctx.modules, "accept"):
+        unknown = unknown_ids(tag.ids)
+        if unknown:
+            fail("dx_licenses: unknown license id " + ", ".join(unknown) + "; the ids are " + ", ".join(LICENSE_IDS))
+        ids.extend([name for name in tag.ids if name not in ids])
+        tags.append(tag)
     terms = json.decode(mctx.read(Label(TERMS_LABEL)))
     errors = terms_errors(terms, tags)
     if errors:
@@ -191,14 +189,7 @@ dx_quality = module_extension(
     doc = "Creates @dx_quality, whose bundles.bzl is made lazily from --repo_env=DX_QUALITY_SET; load it only through //core/quality:bundles.bzl.",
 )
 
-def _dx_workspace_impl(mctx):
-    dx_workspace_repo(name = "dx_workspace")
-    return mctx.extension_metadata(reproducible = True)
-
-dx_workspace = module_extension(
-    implementation = _dx_workspace_impl,
-    doc = "Creates @dx_workspace, the quality policy and root tool configs of the workspace being built; load it only through //config.",
-)
+dx = _dx
 
 dx_prebuilt = _dx_prebuilt
 

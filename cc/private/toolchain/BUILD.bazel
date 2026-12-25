@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("//core:platform_key.bzl", "platform_constraints", "platform_settings")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//deploy/private:native_runtime.bzl", "native_runtime")
@@ -19,6 +20,21 @@ cc_toolchain_unavailable(
     ],
 )
 
+bool_flag(
+    name = "macos_llvm",
+    build_setting_default = False,
+    scope = "universal",
+)
+
+config_setting(
+    name = "macos_llvm_on",
+    flag_values = {":macos_llvm": "true"},
+    visibility = [
+        "//:__subpackages__",
+        "@dx_cc_toolchains//:__pkg__",
+    ],
+)
+
 gcov_tool(
     name = "gcov_tool",
     target_compatible_with = platform_constraints("linux_x86_64"),
@@ -33,6 +49,7 @@ real_source_target(
         "bindings.bzl",
         "pins.bzl",
         "extensions.bzl",
+        "gcc_files.bzl",
         "windows_extensions.bzl",
         "hub.bzl",
         "hub_repo.bzl",

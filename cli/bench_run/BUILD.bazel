@@ -1,5 +1,6 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//cli:rust.bzl", "rust_library")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -11,13 +12,16 @@ rust_library(
     crate_name = "dx_bench_run",
     crate_root = "src/lib.rs",
     visibility = [
-        "//cc/private:__pkg__",
-        "//go/private:__pkg__",
-        "//haskell/private:__pkg__",
+        "//cc/private/bench:__pkg__",
+        "//go/private/bench:__pkg__",
+        "//haskell/private/bench:__pkg__",
         "//rust/private/tools/bench_report:__pkg__",
-        "//zig/private:__pkg__",
+        "//zig/private/bench:__pkg__",
     ],
-    deps = ["//cli/process_core:dx_process_core"],
+    deps = [
+        "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/process_core:dx_process_core",
+    ],
 )
 
 rust_test(

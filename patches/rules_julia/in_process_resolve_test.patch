@@ -1,5 +1,25 @@
-Upstream: none (rules_dx only: startup speed of the lockfile test)
-diff -ruN a/julia/pkg/private/pkg_tester_core.jl b/julia/pkg/private/pkg_tester_core.jl
+Upstream: held (periareon/rules_julia)
+Why: The lockfile test checks a manifest in its own process when the process runs the Julia the manifest is for, which saves starting Julia again. The runtime of that process is not listed for it, because a run without a runfiles tree (Windows) installed all of it at every start
+--- a/julia/pkg/julia_pkg_resolve_test.bzl
++++ b/julia/pkg/julia_pkg_resolve_test.bzl
+@@ -11,11 +11,15 @@
+     workspace_name = ctx.workspace_name
+ 
+     # Each manifest is verified by the Julia it is declared for. The runtimes
+-    # come from the resolver so the version list lives in one place.
++    # come from the resolver so the version list lives in one place. A manifest
++    # for the Julia that runs the test is checked in its process. Its runtime is
++    # not listed, since a run without a runfiles tree installs every listed file.
++    own_version = ctx.toolchains[julia_common.TOOLCHAIN_TYPE].version
+     runtime_files = []
+     entries = []
+     for entry in resolver_info.manifests:
+-        runtime_files.append(entry.runtime.all_files)
++        if entry.version.split(".")[:2] != own_version.split(".")[:2]:
++            runtime_files.append(entry.runtime.all_files)
+         entries.append("|".join([
+             entry.version,
+             julia_common.rlocationpath(entry.file, workspace_name),
 --- a/julia/pkg/private/pkg_tester_core.jl
 +++ b/julia/pkg/private/pkg_tester_core.jl
 @@ -6,8 +6,8 @@
@@ -75,7 +95,6 @@ diff -ruN a/julia/pkg/private/pkg_tester_core.jl b/julia/pkg/private/pkg_tester_
 +        exit(1)
 +    end
  end
-diff -ruN a/julia/pkg/private/pkg_tester.jl b/julia/pkg/private/pkg_tester.jl
 --- a/julia/pkg/private/pkg_tester.jl
 +++ b/julia/pkg/private/pkg_tester.jl
 @@ -1,13 +1,16 @@
@@ -98,7 +117,7 @@ diff -ruN a/julia/pkg/private/pkg_tester.jl b/julia/pkg/private/pkg_tester.jl
  function locate(rlocationpath::String)
      path = rlocation(rlocationpath)
      if path === nothing || !ispath(path)
-@@ -30,6 +33,7 @@
+@@ -30,14 +33,33 @@
      end
  
      entries = split(ENV["RULES_JULIA_PKG_TEST_MANIFESTS"], ";"; keepempty = false)
@@ -106,7 +125,8 @@ diff -ruN a/julia/pkg/private/pkg_tester.jl b/julia/pkg/private/pkg_tester.jl
      failures = String[]
      for entry in entries
          version, manifest_rlocation, julia_rlocation = split(entry, "|")
-@@ -38,6 +42,24 @@
+-        julia = locate(String(julia_rlocation))
+         manifest_toml = locate(String(manifest_rlocation))
  
          println("Manifest $(basename(manifest_toml)), declared for Julia $version")
  
@@ -128,6 +148,7 @@ diff -ruN a/julia/pkg/private/pkg_tester.jl b/julia/pkg/private/pkg_tester.jl
 +            continue
 +        end
 +
++        julia = locate(String(julia_rlocation))
          env = copy(ENV)
          env["RULES_JULIA_PKG_TEST_PROJECT_TOML"] = project_toml
          env["RULES_JULIA_PKG_TEST_MANIFEST_TOML"] = manifest_toml

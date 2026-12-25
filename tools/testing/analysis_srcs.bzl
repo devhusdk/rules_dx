@@ -3,9 +3,7 @@
 visibility(["//tools/testing/consumer"])
 
 ANALYSIS_BASENAMES = [
-    ".bazelignore",
     ".bazelversion",
-    ".npmrc",
     "BUILD",
     "dscanner_githash.txt",
 ]

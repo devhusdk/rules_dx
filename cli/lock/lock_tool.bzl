@@ -1,17 +1,13 @@
 """The targets of one language's lock tool package."""
 
+load("//cli:rust.bzl", "rust_library")
 load("//cli/launcher:defs.bzl", "dx_subcommand")
 load("//cli/launcher:subcommand_binary.bzl", "subcommand_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 visibility("//...")
-
-_DEPS = [
-    Label("//cli/families:dx_families"),
-    Label("//cli/lock:dx_lock"),
-]
 
 _TEST_ROOT = "resolve_test.rs"
 
@@ -24,7 +20,7 @@ def lock_tool(name, all_crate_deps = None, deps = [], launcher_compatible_with =
         crate_name = name,
         crate_root = "src/resolve.rs",
         visibility = ["//cli/lock_tools:__pkg__"],
-        deps = _DEPS + deps + (all_crate_deps(normal = True) if all_crate_deps else []),
+        deps = [Label("//cli/lock:dx_lock")] + deps + (all_crate_deps(normal = True) if all_crate_deps else []),
         **kwargs,
     )
     subcommand_binary(
@@ -51,8 +47,10 @@ def lock_tool(name, all_crate_deps = None, deps = [], launcher_compatible_with =
         env = {variable: "$(rootpath {})".format(file) for variable, file in test_files.items()},
         tags = ["block-network"],
         target_compatible_with = test_compatible_with,
-        deps = _DEPS + [
+        deps = [
             ":" + lib,
+            Label("//cli/families:dx_families"),
+            Label("//cli/lock:dx_lock"),
             Label("//cli/lock:dx_lock_testing"),
         ] + test_deps + (all_crate_deps(
             normal = True,

@@ -1,13 +1,12 @@
 use alloc::collections::BTreeSet;
-use std::fs;
 use std::path::Path;
 
-use dx_error::DxError;
 use dx_module_bazel::{
     Call, ModuleFile, Value, compare_module_versions, include_rel, load_with_includes_labeled,
     rules_dx_repo,
 };
 
+use crate::includes::include_text;
 use crate::module_pin::{read_if_exists, read_listed};
 use crate::preset_fragment::{PRESET_FILE, collision_lines, render};
 
@@ -50,7 +49,7 @@ pub const RULES_DX_DEPS: &[(&str, &str)] = &[
     ("jq.bzl", "0.4.0"),
     ("yq.bzl", "0.3.5"),
     ("rules_pkg", "1.4.0"),
-    ("hermetic_launcher", "0.0.18"),
+    ("hermetic_launcher", "1.0.0"),
     ("rules_py", "2.0.0-rc1"),
     ("aspect_rules_js", "3.6.1"),
     ("aspect_rules_ts", "3.10.1"),
@@ -115,12 +114,7 @@ pub fn preflight(root: &Path) -> Preflight {
             return result;
         }
     };
-    let read_include = |label: &str| -> Result<String, DxError> {
-        let rel = include_rel("", label).map_err(DxError::failure)?;
-        fs::read_to_string(root.join(rel))
-            .map_err(|err| DxError::failure(format!("cannot read included {label}: {err}")))
-    };
-    let loaded = match load_with_includes_labeled(&text, &read_include) {
+    let loaded = match load_with_includes_labeled(&text, &|label: &str| include_text(root, label)) {
         Ok(loaded) => loaded,
         Err(detail) => {
             result.applicable = true;
@@ -321,6 +315,7 @@ pub fn render_plan_text(module: &str, apply: Option<&str>, plan: &Preflight) -> 
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::time::SystemTime;
 
     use dx_test_scratch::TempDir;

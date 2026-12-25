@@ -46,7 +46,7 @@ def jazzer_target_class(kind, name, srcs, target_class, package, ext):
         path = package + "/" + name if package else name
     inferred = _class_of(path)
     if inferred == None:
-        fail("%s %s needs target_class" % (kind, name))
+        fail("{} //{}:{} needs target_class.".format(kind, package, name))
     return inferred
 
 def jazzer_fuzz(name, library, srcs, deps, target_class, visibility, tags, kwargs, library_kwargs = {}):

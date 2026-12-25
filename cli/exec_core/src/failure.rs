@@ -1,10 +1,11 @@
 use crate::bazel_hint;
-use crate::common::{emit_event, flush_out, stdout_output_code};
+use crate::common::{BAZEL_NO_TESTS, emit_built, emit_event, flush_out, stdout_output_code};
 use dx_adopt::dependency_sets::DependencySetsError;
 use dx_error::code::{Cause, ErrorCode};
 use dx_error::{EXIT_INFRA, Location};
 use dx_output::{
     Excerpt, FailureFacts, FinishedCounts, OutputMode, command_finished, failure_event,
+    with_correlation,
 };
 use dx_plan::args::Command;
 use dx_plan::args::help;
@@ -118,7 +119,7 @@ impl Failure {
             | ResolveError::DeployScope { .. }
             | ResolveError::AllExcluded { .. } => (ErrorCode::InvalidScope, pre_exec_code()),
             ResolveError::NoOwner { .. } => (ErrorCode::NoOwner, pre_exec_code()),
-            ResolveError::NoTests { .. } => (ErrorCode::NoTests, operational_code()),
+            ResolveError::NoTests { .. } => (ErrorCode::NoTests, BAZEL_NO_TESTS),
             ResolveError::NoRunnable { .. } => (ErrorCode::NoRunnable, pre_exec_code()),
             ResolveError::AmbiguousRunnable { .. } => {
                 (ErrorCode::AmbiguousRunnable, pre_exec_code())
@@ -394,16 +395,7 @@ pub fn install_panic_hint() {
     }));
 }
 
-#[inline]
-pub fn report_failure(
-    output: OutputMode,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    failure: &Failure,
-) -> i32 {
-    if let Some(signo) = interrupted() {
-        return cancel(output, out, err, signo);
-    }
+fn print_failure(err: &mut dyn Write, failure: &Failure) {
     if failure.code == ErrorCode::InvalidArguments {
         dx_output::write_stderr(err, format_args!("dx: {}\n", failure.message));
     } else {
@@ -425,6 +417,19 @@ pub fn report_failure(
     } else if let Some(next) = next_hint(failure) {
         dx_output::write_stderr(err, format_args!("{next}\n"));
     }
+}
+
+#[inline]
+pub fn report_failure(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    failure: &Failure,
+) -> i32 {
+    if let Some(signo) = interrupted() {
+        return cancel(output, out, err, signo);
+    }
+    print_failure(err, failure);
     if output == OutputMode::Json
         && let Err(exit) = emit_failure_events(out, failure)
     {
@@ -434,14 +439,40 @@ pub fn report_failure(
 }
 
 #[inline]
+pub fn report_target_failure(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    failure: &Failure,
+    correlation: &str,
+) -> Result<i32, i32> {
+    if let Some(signo) = interrupted() {
+        return Err(cancel(output, out, err, signo));
+    }
+    print_failure(err, failure);
+    if output == OutputMode::Json {
+        emit_built(
+            out,
+            error_event_of(failure).map(|event| with_correlation(event, correlation))?,
+        )?;
+    }
+    Ok(failure.exit)
+}
+
+#[inline]
 pub fn report_next(err: &mut dyn Write, code: ErrorCode) {
     dx_output::write_stderr(err, format_args!("{}\n", code.next()));
 }
 
 #[inline]
+pub fn report_problem(err: &mut dyn Write, code: ErrorCode, problem: &str) {
+    dx_output::write_stderr(err, format_args!("dx: {}: {problem}\n", code.name()));
+}
+
+#[inline]
 pub fn report_problems(err: &mut dyn Write, code: ErrorCode, problems: &[String]) {
     for problem in problems {
-        dx_output::write_stderr(err, format_args!("dx: {}: {problem}\n", code.name()));
+        report_problem(err, code, problem);
     }
     if !problems.is_empty() {
         report_next(err, code);
@@ -455,6 +486,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use dx_adopt::SourceTree;
     use dx_process::broken_pipe_code;
 
     struct BrokenPipe;
@@ -519,7 +551,7 @@ mod tests {
                     rel: rel.clone(),
                 },
                 ErrorCode::IoFailed,
-                3i32,
+                36i32,
             ),
             (
                 DependencySetsError::InvalidToml {
@@ -705,17 +737,19 @@ mod tests {
     }
 
     #[test]
-    fn a_broken_dx_toml_is_named_with_its_line() {
+    fn an_unknown_mark_is_named_with_its_line() {
         let scratch = dx_test_scratch::tempdir("dx-failure-place-");
-        std::fs::write(
-            scratch.path().join("dx.toml"),
-            "[scope]\nexclude = [\n\nx\n",
+        dx_test_scratch::write(
+            scratch.path(),
+            "pkg/BUILD.bazel",
+            "x()\n\n\n# dx:excluded\n",
         )
         .expect("write");
-        let error = dx_plan::resolve::exclude::load(scratch.path()).expect_err("broken");
+        let error = dx_plan::resolve::exclude::load(&SourceTree::changing(scratch.path()))
+            .expect_err("broken");
         let event = error_event_of(&Failure::resolve(&error)).expect("event");
         assert_eq!(event["code"], "invalid_config");
-        assert_eq!(event["file"], "dx.toml");
+        assert_eq!(event["file"], "pkg/BUILD.bazel");
         assert_eq!(event["line"], 4u64);
         let unplaced = error_event_of(&Failure::resolve(&ResolveError::EmptyScope)).expect("event");
         assert_eq!((unplaced.get("file"), unplaced.get("line")), (None, None));
@@ -748,7 +782,7 @@ mod tests {
                     owners: vec!["//a:lib".to_owned()],
                 },
                 "no_tests",
-                operational,
+                4i32,
             ),
             (
                 ResolveError::NoRunnable {

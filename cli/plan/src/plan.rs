@@ -23,7 +23,8 @@ pub use generate::{
 pub use managed::{plan_managed, plan_managed_with_roots};
 pub use quality::{
     Bundles, QUALITY_COMMANDS, Selection, bundle_event_key, bundles, command_aspects,
-    host_platform_key, known_families, plan_build, plan_build_with, plan_docs, plan_shared_build,
+    host_platform_key, known_families, plan_build, plan_build_with, plan_checks_with_tests,
+    plan_docs, plan_shared_build,
 };
 pub(crate) use quality::{workflow_bazel_labels, workflow_scope_labels};
 pub use registry::{Consumer, spec};
@@ -85,6 +86,8 @@ pub const SKIP_INCOMPATIBLE_FLAG: &str = "--skip_incompatible_explicit_targets";
 
 pub const SKIP_OUTPUT_GROUP: &str = "dx_skips";
 
+pub const UNRECOGNIZED_OUTPUT_GROUP: &str = "dx_unrecognized";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct BuildPlan {
@@ -143,7 +146,7 @@ pub(crate) fn bazel_argv_under(
         ));
     }
     let settings = SharedSettingGuards::new(rules_dx_repo(), bazel_command, rust_settings())?;
-    dx_process::build_workflow_argv_with(
+    dx_plan_argv::workflow_argv(
         policy,
         WorkflowArgv::new(bazel_command, settings)
             .with_user_options(user_options)

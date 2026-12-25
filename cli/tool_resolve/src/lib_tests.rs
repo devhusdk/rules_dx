@@ -79,6 +79,13 @@ fn failure_summaries_stay_on_one_line() {
         exit_detail(Some(1i32), b"  \nsecond\nthird\n"),
         "exit 1: second"
     );
+    assert_eq!(
+        exit_detail(
+            Some(1i32),
+            b"INFO: Invocation ID: 1\nERROR: no such package\nERROR: later\n"
+        ),
+        "exit 1: ERROR: no such package"
+    );
     assert_eq!(first_line(b""), None);
 }
 

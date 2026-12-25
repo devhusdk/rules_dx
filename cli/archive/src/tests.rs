@@ -1183,6 +1183,20 @@ fn visit_tar_all(bytes: &[u8]) -> io::Result<Vec<Seen>> {
 }
 
 #[test]
+fn a_decoded_layer_may_hold_names_that_only_linux_allows() {
+    let name = "./var/lib/dpkg/info/libc6:amd64.list";
+    let tar = raw_tar(&[(name, tar::EntryType::Regular, "", b"x")]);
+    let _error = visit_tar_all(&tar).expect_err("not portable");
+    let mut seen = Vec::new();
+    visit_decoded_layer(tar.as_slice(), Limits::default(), |entry, _body| {
+        seen.push(entry.name.to_owned());
+        Ok(())
+    })
+    .expect("layer");
+    assert_eq!(seen, ["var/lib/dpkg/info/libc6:amd64.list"]);
+}
+
+#[test]
 fn visit_strips_dot_slash_and_skips_the_root_dir() {
     let tar = raw_tar(&[
         ("./", tar::EntryType::Directory, "", b""),

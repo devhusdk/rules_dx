@@ -35,7 +35,7 @@ go_library(
 language_generation_test(name = "generation_test")
 
 go_test(
-    name = "thrift_go_test",
+    name = "thrift_test",
     size = "small",
     srcs = ["lang_test.go"],
     embed = [":thrift"],

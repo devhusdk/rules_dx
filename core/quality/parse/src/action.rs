@@ -1,10 +1,12 @@
-use crate::entry::write_result;
+use crate::entry::{read_siblings, write_result};
 use crate::session::{ParseSession, SessionInputs};
 use alloc::collections::BTreeMap;
 use core::cmp::Reverse;
-use quality_exec_schema::schema::{self, Capture, ParsePlan};
+use quality_exec_schema::schema::{self, Capture, ParsePlan, ParseStage};
 use quality_plan_types::entry::{self, RunnerError};
 use quality_plan_types::outcome::{self, FileInput};
+use quality_request::entry::{groups, listed_resolves, unique, upstream_reports};
+use quality_request::request::RealRequest;
 use quality_result::proto::{Convergence, QualityResult};
 use std::env;
 use std::fs;
@@ -72,18 +74,55 @@ pub fn parse_request(
     })
 }
 
-#[inline]
-pub fn parse_upstream(
-    parse_plan: &ParsePlan,
-    scratch_parent: &Path,
+fn read_reports(
+    request: &RealRequest,
     output: &str,
     shard: Option<&str>,
-    sources: &[FileInput],
-    unsafe_fixes: bool,
 ) -> Result<(), RunnerError> {
-    let session = ParseSession::new(parse_plan, shard.unwrap_or_default(), scratch_parent);
-    write_session(&session, parse_plan, output, Some(sources), |files| {
-        session.run_upstream(files, unsafe_fixes)
+    let sources = entry::read_sources(&request.sources)?;
+    let parse_plan = report_plan(request)?;
+    let scratch_parent = request
+        .scratch_parent
+        .as_deref()
+        .map_or_else(env::temp_dir, PathBuf::from);
+    let session = ParseSession::new(&parse_plan, shard.unwrap_or_default(), &scratch_parent);
+    write_session(&session, &parse_plan, output, Some(&sources), |files| {
+        session.run_upstream(files, request.unsafe_fixes)
+    })
+}
+
+fn report_plan(request: &RealRequest) -> Result<ParsePlan, RunnerError> {
+    let stages = request
+        .stages
+        .iter()
+        .map(|stage| {
+            let tool = request
+                .tools
+                .get(&stage.tool_id)
+                .filter(|tool| !tool.upstream.is_empty())
+                .ok_or_else(|| RunnerError::PipelineFailed {
+                    detail: format!(
+                        "{} {} needs a tool process, and this action only reads upstream diagnostics",
+                        stage.tool_id, request.capability
+                    ),
+                })?;
+            Ok(ParseStage {
+                classes: stage.class_ids.clone(),
+                config: tool.config_rel.clone(),
+                files: stage.source_paths.clone(),
+                tool: stage.tool_id.clone(),
+                upstream: Some(upstream_reports(tool)),
+                ..ParseStage::default()
+            })
+        })
+        .collect::<Result<_, RunnerError>>()?;
+    Ok(ParsePlan {
+        capability: request.capability.clone(),
+        producer: request.producer.clone(),
+        resolves: unique(listed_resolves(request)?)?,
+        siblings: unique(request.siblings.clone())?,
+        sources: unique(request.sources.clone())?,
+        stages,
     })
 }
 
@@ -101,7 +140,7 @@ fn write_session(
         owned = entry::read_sources(&pairs(&parse_plan.sources))?;
         &owned
     };
-    let siblings = entry::read_siblings(&pairs(&parse_plan.siblings))?;
+    let siblings = read_siblings(&pairs(&parse_plan.siblings))?;
     let resolves = entry::read_resolves(&pairs(&parse_plan.resolves))?;
     let mut result =
         run((files, &siblings, &resolves)).map_err(|error| RunnerError::PipelineFailed {
@@ -160,20 +199,31 @@ pub fn parse_cli(args: &[String]) -> i32 {
 
 #[inline]
 pub fn parse_args(args: &[String]) -> Result<(), String> {
-    let scratch_parent = env::temp_dir();
-    for flags in entry::flag_groups(args, &["--output", "--capture", "--parse-plan", "--shard"])? {
-        let inputs = ParseInputs {
-            capture: flags.required("--capture")?,
-            parse_plan: flags.required("--parse-plan")?,
-            scratch_parent: &scratch_parent,
-        };
-        parse_request(
-            &inputs,
-            flags.required("--output")?,
-            flags.optional("--shard"),
-            None,
-        )
+    let captured = ["--capture", "--parse-plan"];
+    for group in groups(args, &["--output", "--shard", captured[0], captured[1]])? {
+        let output = group.flags.required("--output")?;
+        let shard = group.flags.optional("--shard");
+        if group.has_request() {
+            if let Some(name) = captured
+                .iter()
+                .find(|name| group.flags.optional(name).is_some())
+            {
+                return Err(format!("{name} given with a request"));
+            }
+            read_reports(&group.request()?, output, shard)
+        } else {
+            let inputs = ParseInputs {
+                capture: group.flags.required("--capture")?,
+                parse_plan: group.flags.required("--parse-plan")?,
+                scratch_parent: &env::temp_dir(),
+            };
+            parse_request(&inputs, output, shard, None)
+        }
         .map_err(|error| error.to_string())?;
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "action_tests.rs"]
+mod tests;

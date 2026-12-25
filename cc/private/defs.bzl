@@ -9,7 +9,7 @@ load("//cc/private/toolchain:bindings.bzl", "cc_compiler_identity")
 load("//core:fuzz.bzl", "dx_fuzz_test", "dx_libfuzzer_inputs")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_reset_transition", "dx_msvc_crt_validate")
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:native_test.bzl", "native_test")
 load("//core:no_coverage.bzl", "WASM_COVERAGE_ATTRS", "WASM_COVERAGE_KWARGS", "wasm_coverage_transition")
 load("//core:platform_key.bzl", "on_windows")
@@ -153,6 +153,7 @@ _cc_forward_test = dx_executable_forward_rule(
         quiet_providers = [CcInfo],
         upstream_cfg = _cc_coverage_transition,
         coverage_providers = _cc_test_coverage,
+        coverage_tools = dx_native_coverage_tools(),
         toolchains = CC_TEST_COVERAGE_TOOLCHAINS + binary_check_toolchains(),
         runtime = "mandatory",
     ),
@@ -262,9 +263,22 @@ _STRICT_EXTRA_WARNINGS = _strict_select("both")
 _STRICT_CXX_WARNINGS = _strict_select("cxx")
 _STRICT_C_WARNINGS = _strict_select("c")
 
+_MSVC_CL = Label("@rules_cc//cc/compiler:msvc-cl")
+
+def _werror(kwargs):
+    """Returns -Werror for the compilers whose toolchain has no treat_warnings_as_errors feature: LLVM and GCC."""
+    setting = kwargs.get("warnings_as_errors")
+    if setting == None:
+        return select({
+            _MSVC_CL: [],
+            Label("//config:warnings_as_errors_off"): [],
+            "//conditions:default": ["-Werror"],
+        })
+    return select({_MSVC_CL: [], "//conditions:default": ["-Werror"]}) if setting else []
+
 def _cc_warnings_as_errors(kwargs):
     rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
-    rest["copts"] = _CC_WARNINGS + _STRICT_EXTRA_WARNINGS + (rest.get("copts") or [])
+    rest["copts"] = _CC_WARNINGS + _STRICT_EXTRA_WARNINGS + _werror(kwargs) + (rest.get("copts") or [])
     rest["cxxopts"] = _STRICT_CXX_WARNINGS + (rest.get("cxxopts") or [])
     rest["conlyopts"] = _STRICT_C_WARNINGS + (rest.get("conlyopts") or [])
     return dx_append_flags(rest, "features", flag)
@@ -291,18 +305,19 @@ def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
 def cc_test(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_test."""
     kwargs = _cc_warnings_as_errors(kwargs)
+    kwargs["env"] = {"GTEST_FAIL_IF_NO_TEST_LINKED": "1"} | (kwargs.get("env") or {})
     if dx_is_wasi_test("cc_test", name, kwargs.get("platforms")):
         kwargs.setdefault("linkstatic", True)
         dx_wrap_wasi_test(name, _cc_test, _cc_wasi_forward_test, srcs, visibility = visibility, **kwargs)
         return
-    caller_env = kwargs.pop("env", None) or {}
     gcc_env = select({
         Label("@rules_cc//cc/compiler:gcc"): {"ASAN_OPTIONS": "verify_asan_link_order=0"},
         "//conditions:default": {},
     })
+    kwargs["env"] = gcc_env | kwargs["env"]
     if "linkstatic" not in kwargs:
         kwargs["linkstatic"] = on_windows(True, False)
-    dx_wrap_test(name, _cc_test, _cc_forward_test, srcs, visibility = visibility, env = gcc_env | caller_env, **kwargs)
+    dx_wrap_test(name, _cc_test, _cc_forward_test, srcs, visibility = visibility, **kwargs)
 
 _cc_driver_lib = dx_private_dep_rule(
     Label("//cc/private:fuzz_driver"),
@@ -325,6 +340,6 @@ def cc_bench(name, *, srcs = None, visibility = None, tags = None, deps = None, 
         tags = tags,
         visibility = visibility,
         binary_kwargs = {"srcs": srcs, "deps": (deps or []) + [Label("@google_benchmark//:benchmark_main")]},
-        runner_kwargs = {"src": Label("//cc/private:bench_run")},
+        runner_kwargs = {"src": Label("//cc/private/bench:bench_run")},
         pass_binary = True,
     )

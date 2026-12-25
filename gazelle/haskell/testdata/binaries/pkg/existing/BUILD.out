@@ -1,0 +1,25 @@
+load("@rules_dx//haskell:defs.bzl", "haskell_binary", "haskell_library")
+
+haskell_binary(
+    name = "server",
+    srcs = ["Main.hs"],
+    tags = ["manual"],
+)
+
+haskell_binary(
+    name = "Worker",
+    srcs = ["Worker.hs"],
+    tags = ["manual"],
+    deps = [
+        "//pkg/app",
+        "//third_party:queue",
+        "@dx_haskell_toolchains//lib:base",
+    ],
+)
+
+haskell_library(
+    name = "existing",
+    srcs = ["Helper.hs"],
+    visibility = ["//visibility:public"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
+)

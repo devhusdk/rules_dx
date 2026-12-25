@@ -2,9 +2,9 @@ extern crate alloc;
 
 use alloc::collections::BTreeMap;
 use core::str;
-use dx_plan::args::parse_with;
 use dx_test_scratch::{TempDir, tempdir};
 use dx_testing::CommandExt as _;
+use dx_testing::cli::{events_of_kind, json_events};
 use dx_testing::{dx_binary, env_file, resolve_runfiles};
 use dx_testing::{read, write};
 use std::env;
@@ -15,20 +15,21 @@ use std::process::Command;
 struct Out {
     code: i32,
     stderr: String,
+    stdout: String,
 }
 
 fn dx(root: &Path, home: &Path, args: &[&str]) -> Out {
     dx_with_env(root, home, args, &[])
 }
 
-fn dx_with_env(root: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) -> Out {
+fn dx_command(root: &Path, home: &Path, args: &[&str]) -> Command {
     let bin = dx_binary();
     let path = dx_testing::fake_generate_bazel_path(
         &home.parent().expect("base").join("fake-bin"),
         &env_file("DX_FAKE_GENERATE"),
     );
     let mut command = Command::new(bin);
-    let output = dx_testing::hermetic_env(&mut command, home)
+    let _configured = dx_testing::hermetic_env(&mut command, home)
         .env("PATH", path)
         .env(
             "DX_UV_BIN",
@@ -48,13 +49,19 @@ fn dx_with_env(root: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) ->
         .arg("--workspace")
         .arg(root)
         .current_dir(root)
-        .env("GIT_CEILING_DIRECTORIES", home.parent().expect("base"))
+        .env("GIT_CEILING_DIRECTORIES", home.parent().expect("base"));
+    command
+}
+
+fn dx_with_env(root: &Path, home: &Path, args: &[&str], env: &[(&str, &str)]) -> Out {
+    let output = dx_command(root, home, args)
         .envs(env.iter().copied())
         .run_output()
         .unwrap_or_else(|error| panic!("spawn dx: {error}"));
     Out {
         code: output.status.code().unwrap_or(-1),
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
     }
 }
 
@@ -104,16 +111,21 @@ fn init_in_an_empty_dir() {
         assert!(root.join(file).is_file(), "missing {file}");
     }
     for file in [
-        "dx.toml",
         "security.toml",
         "license.toml",
         "ruff.toml",
-        "biome.json",
         "rustfmt.toml",
         "eslint.config.js",
     ] {
         assert!(!root.join(file).exists(), "init wrote {file}");
     }
+    assert!(root.join("biome.json").is_file(), "init writes JSON files");
+    assert!(
+        read(&root.join(".gitignore"))
+            .lines()
+            .any(|line| line == "/biome.json"),
+        "git ignores the biome.json that dx made"
+    );
     assert!(
         read(&root.join(".bazelversion")).starts_with("devhusdk/"),
         "a fresh consumer pins the patched Bazel"
@@ -126,19 +138,22 @@ fn init_in_an_empty_dir() {
 }
 
 #[test]
-fn init_apply_works_with_the_agent_json_default() {
-    let agent = |name: &str| (name == "CLAUDECODE").then(|| "1".to_owned());
-    let words = ["init", "--apply"];
-    let invocation = parse_with(&words, &agent).expect("init --apply parses under an agent");
-    assert_eq!(invocation.output.name(), "text", "dx {words:?}");
+fn init_apply_streams_events_in_an_agent_session() {
     let (_guard, root, home) = setup("adopt-agent");
-    let json = dx_with_env(
-        &root,
-        &home,
-        &["init", "--apply", "--output=json"],
-        &[("CLAUDECODE", "1")],
-    );
-    assert_eq!(json.code, 2i32, "{}", json.stderr);
+    let agent = [("CLAUDECODE", "1")];
+    let first = dx_with_env(&root, &home, &["init", "--apply"], &agent);
+    assert_eq!(first.code, 0i32, "{}", first.stderr);
+    let events = json_events(&first.stdout);
+    assert_eq!(events[0]["event"], "command_started");
+    let phases: Vec<&str> = events_of_kind(&events, "phase_finished")
+        .iter()
+        .filter_map(|event| event["phase"].as_str())
+        .collect();
+    assert_eq!(phases, ["files", "generate"]);
+    assert_eq!(events_of_kind(&events, "command_finished").len(), 1usize);
+    let finished = events.last().expect("last event");
+    assert_eq!(finished["event"], "command_finished");
+    assert_eq!(finished["exit_code"], 0i32);
 }
 
 #[test]
@@ -149,7 +164,6 @@ fn init_in_an_existing_module() {
     write(&root.join("BUILD.bazel"), "");
     init(&root, &home);
     assert_eq!(read(&root.join("MODULE.bazel")), module);
-    assert!(!root.join("dx.toml").exists(), "init wrote dx.toml");
     let check = dx(&root, &home, &["init"]);
     assert_eq!(check.code, 0i32, "{}", check.stderr);
 }
@@ -240,7 +254,7 @@ fn fresh_clone_regenerates_dx_on_first_command() {
         assert!(!text.trim().is_empty(), "{} is empty", path.display());
     }
     let paths: Vec<String> = after.keys().map(|path| dx_path::posix(path)).collect();
-    assert_eq!(paths, [".dx/bazelrc"]);
+    assert_eq!(paths, [".dx/.gitattributes", ".dx/bazelrc"]);
 }
 
 #[test]
@@ -249,6 +263,9 @@ fn init_leaves_polyglot_locks_untouched_and_is_idempotent() {
     let names = [
         "Cargo.toml",
         "Cargo.lock",
+        "crates/api/Cargo.toml",
+        "crates/support/Cargo.toml",
+        "crates/worker/Cargo.toml",
         "package.json",
         "pnpm-lock.yaml",
         "pyproject.toml",
@@ -258,11 +275,13 @@ fn init_leaves_polyglot_locks_untouched_and_is_idempotent() {
     for name in names {
         let rel = env::var(format!(
             "DX_POLYGLOT_{}",
-            name.replace(['.', '-'], "_").to_uppercase()
+            name.replace(['.', '-', '/'], "_").to_uppercase()
         ))
         .unwrap_or_else(|_| panic!("missing path for {name}"));
         let text = fs::read(resolve_runfiles(&rel)).expect("read fixture");
-        fs::write(root.join(name), &text).expect("stage fixture");
+        let staged = root.join(name);
+        fs::create_dir_all(staged.parent().expect("parent")).expect("fixture dir");
+        fs::write(staged, &text).expect("stage fixture");
         drop(originals.insert(name, text));
     }
     init(&root, &home);
@@ -341,7 +360,7 @@ fn dx_logged(root: &Path, home: &Path, words: &[&str]) -> (Out, String) {
 
 fn without_dx_state(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut files = snapshot(root);
-    files.retain(|path, _| !path.starts_with(".cache/dx") && path != Path::new(".dx/bazelrc"));
+    files.retain(|path, _| !path.starts_with(".cache/dx") && !path.starts_with(".dx"));
     files
 }
 
@@ -365,11 +384,18 @@ fn a_registry_of_one_machine_stops_dx_before_bazel_runs() {
     let config = "common:m --registry=file:///mirror\n";
     let with_config: &[&str] = &["generate", "--apply", "--", "--config=m"];
     for (name, home_rc, workspace_rc, user_rc, words, in_home) in [
-        ("lock", MIRROR, "", "", &["lock"][..], true),
+        ("lock", MIRROR, "", "", &["lock", "--apply"][..], true),
         ("generate", MIRROR, "", "", GENERATE, true),
         ("config", config, "", "", with_config, true),
         ("user", "", USER_IMPORT, MIRROR, GENERATE, false),
-        ("user-lock", "", USER_IMPORT, MIRROR, &["lock"][..], false),
+        (
+            "user-lock",
+            "",
+            USER_IMPORT,
+            MIRROR,
+            &["lock", "--apply"][..],
+            false,
+        ),
     ] {
         let (_guard, root, home) = setup(&format!("adopt-registry-{name}"));
         locked_module(&root);
@@ -405,7 +431,7 @@ fn a_registry_in_an_imported_file_stops_dx_only_when_git_ignores_the_file() {
         let path = dx_test_git::path_with_git([bin]);
         let path_text = path.to_str().expect("utf-8 PATH");
         let env = [("BAZEL_TEST", ""), ("PATH", path_text)];
-        let out = dx_with_env(&root, &home, &["lock"], &env);
+        let out = dx_with_env(&root, &home, &["lock", "--apply"], &env);
         let line = format!("{}:1", root.join("local.bazelrc").display());
         let stops = !ignored.is_empty();
         assert_eq!(out.code, i32::from(stops), "{name}: {}", out.stderr);
@@ -433,7 +459,7 @@ fn init_works_in_a_folder_that_an_outer_repository_ignores() {
 
 #[test]
 fn a_registry_of_the_workspace_keeps_the_lock_refreshing() {
-    for (name, words) in [("lock", &["lock"][..]), ("generate", GENERATE)] {
+    for (name, words) in [("lock", &["lock", "--apply"][..]), ("generate", GENERATE)] {
         let (_guard, root, home) = setup(&format!("adopt-private-{name}"));
         locked_module(&root);
         write(&root.join(".bazelrc"), PRIVATE);
@@ -495,4 +521,102 @@ fn init_keeps_the_registries_of_a_repo_that_lists_its_own() {
     let rc = read(&root.join(".bazelrc"));
     assert_eq!(rc.matches("--registry").count(), 1, "{rc}");
     assert!(rc.contains(PRIVATE), "{rc}");
+}
+
+#[cfg(unix)]
+mod terminal {
+    use super::{dx_command, setup, snapshot};
+    use dx_os_sys::{process, spawn, tty};
+    use dx_test_scratch::KillOnDrop;
+    use dx_test_wait::{child_exits, time_left};
+    use std::ffi::OsStr;
+    use std::fs::File;
+    use std::io::{Read as _, Write as _};
+    use std::os::unix::ffi::OsStrExt as _;
+    use std::path::Path;
+
+    struct Terminal {
+        child: KillOnDrop,
+        master: File,
+        screen: String,
+    }
+
+    impl Terminal {
+        fn init(root: &Path, home: &Path) -> Self {
+            let (master, slave) = tty::open_pty().expect("pty");
+            let stream = || {
+                File::options()
+                    .read(true)
+                    .write(true)
+                    .open(OsStr::from_bytes(slave.to_bytes()))
+                    .expect("terminal")
+            };
+            let mut command = dx_command(root, home, &["init"]);
+            let _configured = command
+                .env("TERM", "xterm")
+                .stdin(stream())
+                .stdout(stream())
+                .stderr(stream());
+            for agent in ["CI", "CLAUDECODE", "NO_COLOR"] {
+                let _removed = command.env_remove(agent);
+            }
+            spawn::in_terminal(&mut command, slave.clone());
+            let child = KillOnDrop::new(command.spawn().expect("dx"));
+            Self {
+                child,
+                master: File::from(master),
+                screen: String::new(),
+            }
+        }
+
+        fn answer(&mut self, question: &str, keys: &[u8]) {
+            let mut chunk = [0u8; 4096];
+            while !self.screen.contains(question) {
+                let count = self.master.read(&mut chunk).unwrap_or(0);
+                assert!(count > 0, "no {question:?} in:\n{}", self.screen);
+                self.screen
+                    .push_str(&String::from_utf8_lossy(&chunk[..count]));
+            }
+            self.screen.clear();
+            self.master.write_all(keys).expect("keys");
+        }
+
+        fn exit(mut self) -> Option<i32> {
+            let mut master = self.master;
+            let drain = std::thread::spawn(move || {
+                let mut chunk = [0u8; 4096];
+                while master.read(&mut chunk).is_ok_and(|count| count > 0) {}
+            });
+            let status = child_exits(&mut self.child, time_left()).expect("dx exits");
+            drain.join().expect("drain");
+            status.code()
+        }
+    }
+
+    #[test]
+    fn init_asks_at_a_terminal() {
+        let (_guard, root, home) = setup("adopt-terminal");
+        let mut stopped = Terminal::init(&root, &home);
+        stopped.answer("(arrows move, space", b" \r");
+        stopped.answer("(arrows move, Enter", b"\x1b");
+        assert_eq!(stopped.exit(), Some(130i32));
+        assert!(snapshot(&root).is_empty());
+
+        let mut ended = Terminal::init(&root, &home);
+        ended.answer("(arrows move, space", b"");
+        let pid = i32::try_from(ended.child.id()).expect("pid");
+        process::signal(pid, 15i32).expect("signal");
+        assert_eq!(ended.exit(), Some(143i32));
+        assert!(snapshot(&root).is_empty());
+
+        let mut finished = Terminal::init(&root, &home);
+        finished.answer("(arrows move, space", b" \r");
+        finished.answer("(arrows move, Enter", b"\x1b[B\r");
+        finished.answer("after init?", b"no\ry\r");
+        finished.answer("Write these files?", b"y\r");
+        assert_eq!(finished.exit(), Some(0i32));
+        assert!(root.join(".claude/settings.json").is_file());
+        assert!(root.join(".gitlab-ci.yml").is_file());
+        assert!(!root.join(".github").exists());
+    }
 }

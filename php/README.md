@@ -71,8 +71,8 @@ How the lock picks versions:
 
 - It keeps a package's locked version while its requirements allow it.
   Otherwise it starts with the newest stable release they allow. A release
-  whose `php` requirement excludes the pinned PHP is never picked, and a new
-  pinned PHP makes the lock stale.
+  whose `php` requirement or conflict excludes the pinned PHP is never picked,
+  and a new pinned PHP makes the lock stale.
 - A package in both `require` and `require-dev` must satisfy both constraints.
 - When these releases do not fit together, it tries older ones, always in the
   same order. If it finds no set that fits, locking fails and names the first
@@ -82,25 +82,31 @@ How the lock picks versions:
 - It meets a requirement through `replace` or `provide` only with packages that
   the set already needs. It does not try older releases to find another package
   that offers a missing name. Require that package in `composer.json`.
-- Only stable releases lock. In a package's requirement it ignores `@dev` and
-  every branch (`dev-main`, `8.0.x-dev`), and passes over a release that
-  requires only branches. A range that names a branch is not a branch:
-  `^8.0.x-dev` allows 8.1 and later 8.x releases, as in Composer.
-- It does not lock a `composer-plugin` release, a release with a requirement it
-  cannot read, such as `^2.0-beta1`, or a release whose `replace` or `provide`
-  it cannot read when the set needs that entry. It locks another set only when
-  that set is not just an older one. Otherwise it fails, and names the cause
-  and the older versions to require in `composer.json`.
-- It does not check `conflict` entries
-  ([#19814](https://github.com/devhusdk/rules_dx/issues/19814)) or `ext-*`
-  requirements.
+- Only stable releases lock. As in Composer, a patch release such as `2.4.6-p1`
+  is stable and newer than `2.4.6`; alpha, beta and RC releases are not stable.
+  In a package's requirement it ignores flags such as `@dev` and every branch
+  (`dev-main`, `8.0.x-dev`), and passes over a release that requires only
+  branches. A range that names a branch is not a branch: `^8.0.x-dev` allows 8.1
+  and later 8.x releases, as in Composer.
+- It does not lock a `composer-plugin` release, a release with a requirement or
+  conflict it cannot read, such as `^two`, or a release whose `replace` or
+  `provide` it cannot read when the set needs that entry. It locks another set
+  only when that set is not just an older one. Otherwise it fails, and names the
+  cause and the older versions to require in `composer.json`.
+- It never locks a package together with a release that its `conflict` entry
+  names, or with a package that replaces such a release. The `conflict` entries
+  of `composer.json` count too. It ignores a conflict with a name that packages
+  only `provide`.
+- It does not check requirements on or conflicts with `ext-*`.
 - `dx update <set>:<package>` resolves that one package again.
 - It records each package's archive sha256 and PSR-4 namespaces, and reuses
   unchanged packages without downloading them.
 
 The lock refuses:
 
-- branches, `.x-dev` ranges and `@dev` in `composer.json`, and a `minimum-stability` other than `stable`;
+- branches in `composer.json`, a requirement there that asks for less stable
+  releases (`@dev`, `@alpha`, `@beta`, `@RC`, `^8.0.x-dev` or `^2.0-beta1`), and
+  a `minimum-stability` other than `stable`;
 - `composer-plugin` packages;
 - packages without a zip dist (source-only);
 - a `php` requirement in `composer.json` that excludes the pinned PHP.
@@ -151,13 +157,16 @@ own rules: the current namespace and the `use` aliases.
 
 ## Quality
 
-No tool checks PHP until you turn it on in `dx.toml`:
+No tool checks PHP until you turn it on in `MODULE.bazel`:
 
-```toml
-[families.php]
-format = ["prettier"]
-lint = ["phpcs", "typos"]
-typecheck = ["phpstan"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(
+    language = "php",
+    format = ["prettier"],
+    lint = ["phpcs", "typos"],
+    typecheck = ["phpstan"],
+)
 ```
 
 | Tool | What it does | Override flag |
@@ -186,7 +195,7 @@ release asset, built from source on a platform without a pin.
 
 ## API docs
 
-`php_doc_shard` from `@rules_dx//core:defs.bzl` turns the public
+`php_doc_shard` from `@rules_dx//php:defs.bzl` turns the public
 API of a `php_library` into a DocIr shard. The pinned phpDocumentor 3.10.0
 phar reads the library's own `srcs` on the pinned PHP.
 
@@ -219,7 +228,7 @@ That builds every prebuilt rules_dx tool from source.
 
 1. Download each archive from `dl.static-php.dev` and check its SHA-256 against the upstream `.sha256` sidecar.
 2. Update `php/pins.json` with the `dl.static-php.dev` URLs only.
-3. Run `dx run //core/modules:update_pins_data`. `dx update` does this itself, but a hand edit does not.
+3. Run `dx generate --apply`. `dx update` does this itself, but a hand edit does not.
 
 ## License
 

@@ -65,9 +65,9 @@ func TestParseImportsEmptyPathInert(t *testing.T) {
 	}
 }
 
-func TestParseImportsUnparseableFails(t *testing.T) {
+func TestParseImportsUnparsableFails(t *testing.T) {
 	if _, err := parseImports("package demo\n\nimport (\n"); err == nil {
-		t.Fatal("ParseFile succeeded on an unparseable file")
+		t.Fatal("ParseFile succeeded on an unparsable file")
 	}
 }
 
@@ -76,8 +76,8 @@ func TestParseFilePackage(t *testing.T) {
 	if err != nil || got.Package != "demo" {
 		t.Errorf("ParseFile = %+v, %v; want package demo, nil", got, err)
 	}
-	if _, err := ParseFile([]byte("package\n")); err == nil {
-		t.Fatal("ParseFile succeeded on an unparseable package clause")
+	if _, parseErr := ParseFile([]byte("package\n")); parseErr == nil {
+		t.Fatal("ParseFile succeeded on an unparsable package clause")
 	}
 }
 
@@ -153,9 +153,9 @@ func TestParseFileExcluded(t *testing.T) {
 		{"not unix and windows", "//go:build !unix && windows\n\npackage demo\n", false, false},
 		{"unix or windows", "//go:build unix || windows\n\npackage demo\n", false, false},
 		{"malformed", "//go:build &&\n\npackage demo\n", false, true},
-		{"ignore with unparseable imports", "//go:build ignore\n\npackage main\n\nimport (\n", true, false},
-		{"unparseable imports", "//go:build linux\n\npackage demo\n\nimport (\n", false, true},
-		{"ignore with unparseable package clause", "//go:build ignore\n\npackage\n", false, true},
+		{"ignore with unparsable imports", "//go:build ignore\n\npackage main\n\nimport (\n", true, false},
+		{"unparsable imports", "//go:build linux\n\npackage demo\n\nimport (\n", false, true},
+		{"ignore with unparsable package clause", "//go:build ignore\n\npackage\n", false, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -170,21 +170,35 @@ func TestParseFileExcluded(t *testing.T) {
 	}
 }
 
-func TestHasBenchmarks(t *testing.T) {
+func TestParseTests(t *testing.T) {
+	const header = "package p\nimport \"testing\"\n"
+	some, bench := Tests{Any: true}, Tests{Any: true, Benchmarks: true}
 	cases := []struct {
 		src  string
-		want bool
+		want Tests
 	}{
-		{"package p\nimport \"testing\"\nfunc BenchmarkA(b *testing.B) {}\n", true},
-		{"package p\nimport \"testing\"\nfunc Benchmark(b *testing.B) {}\n", true},
-		{"package p\nimport \"testing\"\nfunc BenchmarkA(t *testing.T) {}\n", false},
-		{"package p\nimport \"testing\"\nfunc (x X) BenchmarkA(b *testing.B) {}\n", false},
-		{"package p\nfunc Other() {}\n", false},
+		{"func BenchmarkA(b *testing.B) {}\n", bench},
+		{"func Benchmark(b *testing.B) {}\n", bench},
+		{"func BenchmarkA(t *testing.T) {}\n", Tests{}},
+		{"func (x X) BenchmarkA(b *testing.B) {}\n", Tests{}},
+		{"func TestA(t *testing.T) {}\n", some},
+		{"func TestA(t *T) {}\n", some},
+		{"func Test(t *testing.T) {}\nfunc BenchmarkA(b *testing.B) {}\n", bench},
+		{"func Testify(t *testing.T) {}\n", Tests{}},
+		{"func TestMain(m *testing.M) {}\n", Tests{}},
+		{"func FuzzA(f *testing.F) {}\n", some},
+		{"func ExampleA() {\n\tprintln()\n\t// Output: a\n}\n", some},
+		{"func ExampleA() {\n\tprintln()\n\t// Output:\n}\n", some},
+		{"func ExampleA() {}\n", Tests{}},
+		{"func helper(t *testing.T) {}\n", Tests{}},
 	}
 	for _, c := range cases {
-		if got, err := HasBenchmarks([]byte(c.src)); got != c.want || err != nil {
-			t.Errorf("HasBenchmarks(%q) = %v, %v; want %v", c.src, got, err, c.want)
+		if got, err := ParseTests([]byte(header + c.src)); got != c.want || err != nil {
+			t.Errorf("ParseTests(%q) = %v, %v; want %v", c.src, got, err, c.want)
 		}
+	}
+	if _, err := ParseTests([]byte(header + "func {\n")); err == nil {
+		t.Error("ParseTests accepted a syntax error")
 	}
 }
 

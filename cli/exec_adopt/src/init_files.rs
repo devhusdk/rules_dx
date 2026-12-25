@@ -2,21 +2,21 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use dx_adopt::scaffold::ScaffoldFile;
-use dx_adopt::{AdoptError, Applied, FileKind, Ownership};
+use dx_adopt::{AdoptError, Applied, FileKind, Ownership, UserPatches};
 use dx_plan::args::{Agent, Ci};
 use dx_shipped_configs::SHIPPED_CONFIGS;
 use dx_worktree::setup;
 
-use dx_error::DxError;
+use dx_atomic_fs::path_io::{PathIoError, read_if_exists};
+use dx_error::{DxError, Location};
 
 use super::claude_md::State;
 use super::{agents, claude_md, copilot_md, from_adopt};
 use dx_adopt::CiProvider;
 use dx_adopt::scaffold;
-use std::fs;
 use std::io;
 
-const ESSENTIAL: [&str; 3] = [".gitignore", ".bazelignore", "MODULE.bazel"];
+const ESSENTIAL: [&str; 3] = [".gitignore", "REPO.bazel", "MODULE.bazel"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
@@ -30,8 +30,8 @@ pub(super) enum Kind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Mode {
-    Create,
+pub(super) enum Mode<'plan> {
+    Create(&'plan UserPatches),
     Refresh,
 }
 
@@ -48,7 +48,7 @@ impl InitFile {
             Kind::Scaffold(kind) => match kind {
                 FileKind::WriteOnce if self.path == "MODULE.bazel" => Ownership::Lines,
                 FileKind::WriteOnce => Ownership::Once,
-                FileKind::Bazelignore => Ownership::Lines,
+                FileKind::RepoBazel => Ownership::Lines,
                 FileKind::BazelPin
                 | FileKind::CiPin(_)
                 | FileKind::GitlabPin
@@ -57,6 +57,7 @@ impl InitFile {
             },
             Kind::Preset | Kind::ClaudeImport | Kind::CopilotInstructions => Ownership::Lines,
             Kind::Generated if self.path == "BUILD.bazel" => Ownership::Block,
+            Kind::Generated if dx_generate::is_config_name(&self.path) => Ownership::Extends,
             Kind::Generated => Ownership::Whole,
             Kind::Hooks => Ownership::Keys,
             Kind::AgentsBlock => Ownership::Block,
@@ -70,6 +71,18 @@ pub(super) struct Drift {
     pub(super) missing: Vec<String>,
     pub(super) other: Vec<String>,
     pub(super) stale: Vec<String>,
+    pub(super) unread: Vec<String>,
+}
+
+impl Drift {
+    pub(super) const fn settled(&self) -> bool {
+        self.missing.is_empty() && self.stale.is_empty() && self.other.is_empty()
+    }
+
+    fn unreadable(&mut self, path: &str, message: String) {
+        self.unread.push(path.to_owned());
+        self.other.push(message);
+    }
 }
 
 fn adopt_refresh(what: &str, error: &AdoptError) -> DxError {
@@ -94,7 +107,7 @@ fn io_error(error: &io::Error) -> DxError {
     DxError::from_io(error.to_string(), error)
 }
 
-const fn provider(ci: Ci) -> CiProvider {
+pub(super) const fn provider(ci: Ci) -> CiProvider {
     match ci {
         Ci::Github => CiProvider::Github,
         Ci::Gitlab => CiProvider::Gitlab,
@@ -102,7 +115,7 @@ const fn provider(ci: Ci) -> CiProvider {
     }
 }
 
-const fn agent_paths(agent: Agent) -> &'static [&'static str] {
+pub(super) const fn agent_paths(agent: Agent) -> &'static [&'static str] {
     match agent {
         Agent::Claude => &[setup::SETTINGS, claude_md::FILE],
         Agent::Codex => &[setup::CODEX.path],
@@ -200,17 +213,26 @@ fn generated(
     planned: &BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, Vec<u8>>, AdoptError> {
     dx_generate::plan_with(root, planned, SHIPPED_CONFIGS, &mut || {
-        let mut families = if root.is_dir() {
-            dx_adopt::detected_families(&dx_adopt::SourceTree::changing(root))?
-        } else {
-            BTreeSet::new()
-        };
-        families.extend(dx_adopt::families_of(planned.keys().map(String::as_str)));
-        Ok(families)
+        detected(root, planned)
     })
     .map_err(|error| AdoptError::Generate {
         detail: error.in_workspace(root),
     })
+}
+
+fn detected(
+    root: &Path,
+    planned: &BTreeMap<String, String>,
+) -> Result<dx_generate::Detected, PathIoError> {
+    let mut detected = if root.is_dir() {
+        dx_adopt::detected(&dx_adopt::SourceTree::changing(root))?
+    } else {
+        dx_generate::Detected::default()
+    };
+    detected
+        .families
+        .extend(dx_adopt::families_of(planned.keys().map(String::as_str)));
+    Ok(detected)
 }
 
 pub(super) fn sync_generated(
@@ -220,9 +242,11 @@ pub(super) fn sync_generated(
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
     let (report, synced) = dx_adopt::SourceTree::changing(root).sync_generated(SHIPPED_CONFIGS);
-    applied
-        .wrote
-        .extend(report.written.iter().map(|path| format!("{prefix}{path}")));
+    for path in report.written.iter().map(|path| format!("{prefix}{path}")) {
+        if !applied.wrote.contains(&path) {
+            applied.wrote.push(path);
+        }
+    }
     applied.wrote.extend(
         report
             .deleted
@@ -237,7 +261,7 @@ pub(super) fn sync_generated(
     })
 }
 
-fn check_module_version(root: &Path) -> Result<(), DxError> {
+pub(super) fn check_module_version(root: &Path) -> Result<(), DxError> {
     match dx_adopt::module_rules_dx_version(root) {
         Some(pinned)
             if !dx_adopt::version_pin_matches_module(&pinned, dx_adopt::MODULE_VERSION) =>
@@ -301,15 +325,16 @@ pub(super) fn apply(
     root: &Path,
     prefix: &str,
     files: &[InitFile],
-    mode: Mode,
+    mode: Mode<'_>,
     applied: &mut Applied,
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
     check_module_version(root)?;
     let has = |wanted: fn(&Kind) -> bool| files.iter().any(|file| wanted(&file.kind));
-    if mode == Mode::Refresh {
-        return refresh(root, prefix, files, applied, notes);
-    }
+    let module = match mode {
+        Mode::Create(module) => module,
+        Mode::Refresh => return refresh(root, prefix, files, applied, notes),
+    };
     let prefixed = |paths: Vec<String>| paths.into_iter().map(|path| format!("{prefix}{path}"));
     let scaffold: Vec<ScaffoldFile> = files
         .iter()
@@ -329,13 +354,6 @@ pub(super) fn apply(
         .collect();
     let mut own = Applied::default();
     let written = scaffold::apply_scaffold(root, &scaffold, &mut own);
-    if fs::read_to_string(root.join(".bazelignore"))
-        .is_ok_and(|text| !dx_adopt::bazelignore_covers_dx(&text))
-    {
-        notes.push(format!(
-            "{prefix}.bazelignore lacks .cache/dx; add the dx lines so Bazel skips dx state"
-        ));
-    }
     if dx_adopt::dx_config_git_ignored(root) {
         notes.push(format!(
             "{prefix}.gitignore hides generated .dx files; ignore only /.cache/dx/ so the others are committed"
@@ -344,7 +362,7 @@ pub(super) fn apply(
     applied.wrote.extend(prefixed(own.wrote));
     applied.refused.extend(prefixed(own.refused));
     written.map_err(|error| from_adopt(prefix, &error))?;
-    wire_module(root, prefix, applied, notes)?;
+    write_module(root, prefix, module, applied, notes)?;
     if has(|kind| *kind == Kind::Preset) {
         let mut preset = Applied::default();
         let mut preset_notes = Vec::new();
@@ -397,20 +415,23 @@ pub(super) fn apply(
     sync_generated(root, prefix, applied, notes)
 }
 
-fn wire_module(
+fn write_module(
     root: &Path,
     prefix: &str,
+    module: &UserPatches,
     applied: &mut Applied,
     notes: &mut Vec<String>,
 ) -> Result<(), DxError> {
-    let hubs = dx_adopt::plan_lock_hubs(&dx_adopt::SourceTree::changing(root))
-        .map_err(|error| from_adopt(prefix, &error))?;
-    notes.extend(hubs.notes.iter().map(|note| format!("{prefix}{note}")));
-    if let Some(edit) = hubs.edit {
-        dx_adopt::write_module_edit(root, &edit).map_err(|error| from_adopt(prefix, &error))?;
-        applied.wrote.push(format!("{prefix}{}", edit.path));
+    notes.extend(module.notes.iter().cloned());
+    let mut wrote = Vec::new();
+    let result = dx_adopt::user_patches::apply(root, module, &mut wrote);
+    for path in wrote {
+        let entry = prefix_entry(prefix, &path);
+        if !applied.wrote.contains(&entry) {
+            applied.wrote.push(entry);
+        }
     }
-    Ok(())
+    result.map_err(|error| from_adopt(prefix, &error))
 }
 
 fn refresh(
@@ -485,15 +506,90 @@ pub(super) fn has_generated(root: &Path, files: &[InitFile]) -> bool {
 pub(super) fn refreshable(root: &Path, file: &InitFile) -> bool {
     root.join(&file.path).exists()
         && file.kind != Kind::Scaffold(FileKind::WriteOnce)
-        && file.kind != Kind::Scaffold(FileKind::Bazelignore)
         && file.path != "MODULE.bazel"
 }
 
-pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
+pub(super) fn named(list: &[String], path: &str) -> bool {
+    list.iter().any(|entry| {
+        entry == path
+            || entry
+                .strip_prefix(path)
+                .is_some_and(|rest| rest.starts_with(' '))
+    })
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Writes {
+    pub(super) changed: BTreeSet<String>,
+    pub(super) created: BTreeSet<String>,
+    pub(super) removed: BTreeSet<String>,
+}
+
+pub(super) fn writes(
+    root: &Path,
+    prefix: &str,
+    files: &[InitFile],
+    module: &UserPatches,
+) -> Result<Writes, DxError> {
+    let drift = drift(root, prefix, files);
+    let hooks = setup::inspect(root, &hook_paths(files)).map_err(|error| io_error(&error))?;
+    let planned = files
+        .iter()
+        .filter(|file| file.kind != Kind::Generated)
+        .map(|file| (file.path.clone(), file.content.clone()))
+        .collect();
+    let synced = dx_generate::plan_changes(root, &planned, SHIPPED_CONFIGS, &mut || {
+        detected(root, &planned)
+    })
+    .map_err(|error| {
+        let detail = error.in_workspace(root);
+        from_adopt(prefix, &AdoptError::Generate { detail })
+    })?;
+    let mut writes = Writes {
+        changed: files
+            .iter()
+            .filter(|file| file.kind != Kind::Hooks && named(&drift.stale, &file.path))
+            .map(|file| file.path.clone())
+            .chain(hooks.mergeable.into_iter().map(str::to_owned))
+            .collect(),
+        created: drift.missing.into_iter().chain(drift.absent).collect(),
+        removed: module
+            .removals
+            .iter()
+            .cloned()
+            .chain(synced.deleted)
+            .collect(),
+    };
+    let edited = module.edits.iter().map(|edit| edit.path.clone());
+    for path in edited.chain(synced.written) {
+        let _listed = if root.join(&path).exists() {
+            writes.changed.insert(path)
+        } else {
+            writes.created.insert(path)
+        };
+    }
+    Ok(writes)
+}
+
+pub(super) fn drift(root: &Path, prefix: &str, files: &[InitFile]) -> Drift {
     let mut drift = Drift::default();
     let preset = dx_adopt::preset_drift(root);
-    let hooks = setup::workspace_missing(root);
-    drift.other.extend(preset.other);
+    let (hooks, unread) = setup::workspace_missing(root);
+    drift
+        .other
+        .extend(preset.other.iter().map(|note| format!("{prefix}{note}")));
+    if let Some(error) = preset.unread {
+        match error.location() {
+            Some(place) => {
+                drift.unreadable(place.file(), format!("{prefix}{}: {error}", place.file()));
+            }
+            None => drift.other.push(error.to_string()),
+        }
+    }
+    for error in unread {
+        let place = Location::within(root, error.path());
+        drift.unreadable(place.file(), error.to_string());
+    }
     for file in files {
         let path = file.path.as_str();
         if !root.join(path).exists() {
@@ -514,13 +610,7 @@ pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
                 match dx_adopt::owned_file_drift(root, &owned) {
                     Ok(false) => {}
                     Ok(true) => drift.stale.push(file.path.clone()),
-                    Err(error) => drift.other.push(error.to_string()),
-                }
-                if path == ".bazelignore"
-                    && fs::read_to_string(root.join(path))
-                        .is_ok_and(|text| !dx_adopt::bazelignore_covers_dx(&text))
-                {
-                    drift.stale.push(file.path.clone());
+                    Err(error) => drift.unreadable(path, format!("{prefix}{error}")),
                 }
             }
             Kind::Preset => {
@@ -528,11 +618,13 @@ pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
                     drift.stale.push(file.path.clone());
                 }
             }
-            Kind::Generated => {
-                if fs::read(root.join(path)).is_ok_and(|bytes| bytes != file.content.as_bytes()) {
+            Kind::Generated => match read_if_exists(&root.join(path)) {
+                Ok(Some(bytes)) if bytes != file.content.as_bytes() => {
                     drift.stale.push(file.path.clone());
                 }
-            }
+                Ok(_) => {}
+                Err(error) => drift.unreadable(path, error.to_string()),
+            },
             Kind::Hooks => {
                 if let Some((_, lacks)) = hooks.iter().find(|entry| {
                     let hook = &entry.0;
@@ -546,19 +638,19 @@ pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
             Kind::AgentsBlock => match agents::planned(root, true) {
                 Ok(None) => {}
                 Ok(Some(_)) => drift.stale.push(file.path.clone()),
-                Err(error) => drift.other.push(format!("{path}: {error}")),
+                Err(error) => drift.unreadable(path, format!("{prefix}{path}: {error}")),
             },
             Kind::ClaudeImport => match claude_md::state(root) {
                 Ok(State::Imported | State::Linked) => {}
                 Ok(State::Missing | State::Absent) => drift
                     .stale
                     .push(format!("{path} (lacks @{})", agents::FILE)),
-                Err(error) => drift.other.push(format!("{path}: {error}")),
+                Err(error) => drift.unreadable(path, format!("{prefix}{path}: {error}")),
             },
             Kind::CopilotInstructions => match copilot_md::imported(root) {
                 Ok(true) => {}
                 Ok(false) => drift.stale.push(format!("{path} (lacks {})", agents::FILE)),
-                Err(error) => drift.other.push(format!("{path}: {error}")),
+                Err(error) => drift.unreadable(path, format!("{prefix}{path}: {error}")),
             },
         }
     }
@@ -568,7 +660,7 @@ pub(super) fn drift(root: &Path, files: &[InitFile]) -> Drift {
 #[cfg(test)]
 mod tests {
     use super::{plan, plan_for};
-    use crate::test_support::{drift_of, invocation, run};
+    use crate::test_support::{adopt_for_every_agent, drift_of, invocation, run};
     use dx_adopt::dependency_sets::Ecosystem;
     use dx_adopt::preset::GITIGNORE;
     use dx_plan::args::{Agent, Ci};
@@ -671,7 +763,6 @@ mod tests {
         fs::write(root.join("license.toml"), "[policy]\nblocked = []\n").expect("licenses");
         let (code, _out, err) = run(&invocation(&["init", "--apply"]), root);
         assert_eq!(code, 0i32, "{err}");
-        assert!(!root.join("dx.toml").exists());
         assert!(!root.join("security.toml").exists());
         assert!(!root.join(".dx/config/licenses").exists());
         assert!(!root.join(".dx/config/security").exists());
@@ -920,11 +1011,7 @@ mod tests {
     fn a_removed_planned_file_is_missing_only_when_essential() {
         let scratch = dx_test_scratch::tempdir("dx-init-planned-removed-");
         let root = scratch.path();
-        let (code, _out, err) = run(
-            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
-            root,
-        );
-        assert_eq!(code, 0i32, "{err}");
+        adopt_for_every_agent(root);
         let files = plan(root, "my_project", true, &Agent::ALL).expect("plan");
         for file in &files {
             let full = root.join(&file.path);
@@ -933,7 +1020,7 @@ mod tests {
             };
             let mode = fs::metadata(&full).expect("metadata").permissions();
             fs::remove_file(&full).expect("remove");
-            let drift = super::drift(root, slice::from_ref(file));
+            let drift = super::drift(root, "", slice::from_ref(file));
             assert_eq!(
                 drift.missing.contains(&file.path),
                 file.essential,
@@ -963,11 +1050,7 @@ mod tests {
     fn removing_an_owned_file_after_init_is_reported_missing() {
         let scratch = dx_test_scratch::tempdir("dx-init-owned-removed-");
         let root = scratch.path();
-        let (code, _out, err) = run(
-            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
-            root,
-        );
-        assert_eq!(code, 0i32, "{err}");
+        adopt_for_every_agent(root);
         let paths = vec![GITIGNORE.to_owned()];
         let files = plan(root, "my_project", true, &Agent::ALL).expect("plan");
         for path in paths {
@@ -1004,13 +1087,9 @@ mod tests {
     fn drift_names_each_owned_gap() {
         let scratch = dx_test_scratch::tempdir("dx-init-owned-gaps-");
         let root = scratch.path();
-        let (code, _out, err) = run(
-            &invocation(&["init", "--apply", "--agents=claude,codex,gemini,copilot"]),
-            root,
-        );
-        assert_eq!(code, 0i32, "{err}");
+        adopt_for_every_agent(root);
         assert_eq!(drift_of(root), super::Drift::default());
-        fs::write(root.join(".bazelignore"), "node_modules\n").expect("ignore");
+        fs::write(root.join("REPO.bazel"), "repo()\n").expect("ignore");
         fs::write(root.join("AGENTS.md"), "# Mine\n").expect("agents");
         fs::write(root.join("CLAUDE.md"), "# Mine\n").expect("claude");
         let path = dx_adopt::preset_paths().remove(0);
@@ -1030,12 +1109,7 @@ mod tests {
             assert!(drift.stale.contains(file), "{file}: {drift:?}");
         }
         let stale = drift.stale.join("\n");
-        for want in [
-            ".bazelignore",
-            "AGENTS.md",
-            "lacks @AGENTS.md",
-            path.as_str(),
-        ] {
+        for want in ["REPO.bazel", "AGENTS.md", "lacks @AGENTS.md", path.as_str()] {
             assert!(stale.contains(want), "{want}: {stale}");
         }
         scratch.close().expect("cleanup");

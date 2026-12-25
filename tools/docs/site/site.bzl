@@ -1,5 +1,6 @@
 """Docs site rules that render DocIr shards and prose with mdBook."""
 
+load("//core/coreutils:defs.bzl", "COREUTILS_TOOLCHAIN_TYPE", "coreutils_copy")
 load("//tools/docs:aspect.bzl", "real_docs_aspect")
 load("//tools/docs/ir:shard.bzl", "DocsShardInfo")
 load(":render.bzl", "DocsApiInfo", "mdbook_site", "mdbook_text")
@@ -145,13 +146,14 @@ def docs_site(name, libraries, prose, book_toml, prose_route = "prose.md", sourc
     docs_site_targets(docs_api, name, libraries, prose, book_toml, prose_route, source_url, testonly)
 
 def _docs_scope_tools_impl(ctx):
-    tools = [("mdbook", ctx.file.mdbook)]
+    # Why: dx docs runs mdBook after the build, when Bazel may delete the repository it comes from.
+    mdbook = ctx.actions.declare_file(ctx.label.name + "_bin/" + ctx.file.mdbook.basename)
+    coreutils_copy(ctx, ctx.file.mdbook, mdbook, "DxDocsMdbook")
     manifest = ctx.actions.declare_file(ctx.label.name + ".dx_docs_tools")
-    ctx.actions.write(manifest, "".join([name + "\t" + tool.path + "\n" for name, tool in tools]))
-    files = depset([tool for _, tool in tools])
+    ctx.actions.write(manifest, "mdbook\t" + mdbook.path + "\n")
     return [
         DefaultInfo(files = depset([manifest])),
-        OutputGroupInfo(dx_docs_tools = depset([manifest]), dx_docs_tool_files = files),
+        OutputGroupInfo(dx_docs_tools = depset([manifest]), dx_docs_tool_files = depset([mdbook])),
     ]
 
 docs_scope_tools = rule(
@@ -160,4 +162,5 @@ docs_scope_tools = rule(
     attrs = {
         "mdbook": attr.label(doc = "mdBook binary.", cfg = "exec", default = Label("//tools/docs/site/mdbook:mdbook"), allow_single_file = True, executable = True),
     },
+    toolchains = [COREUTILS_TOOLCHAIN_TYPE],
 )

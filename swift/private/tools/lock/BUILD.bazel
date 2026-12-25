@@ -21,15 +21,15 @@ lock_tool(
         "//tools/testing:dx_testing",
     ],
     test_files = {
-        "ARCHIVE": "testdata/mini.tar.gz",
-        "ARCHIVE_MULTI": "testdata/multi.tar.gz",
-        "GOLDEN": "testdata/golden.lock.json",
-        "GOLDEN_MULTI": "testdata/multi.lock.json",
+        "ARCHIVE": "testdata/multi.tar.gz",
+        "GOLDEN": "testdata/multi.lock.json",
         "SWIFT": "//swift/private/tools:swift",
     },
     deps = [
         "//cli/archive:dx_archive",
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
+        "//cli/lockfiles:dx_lockfiles",
     ],
 )
 

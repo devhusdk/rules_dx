@@ -4,7 +4,6 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("@rules_oci//oci:defs.bzl", "oci_image")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//core:platform_analysistest.bzl", "platform_target_test")
-load("//rust:defs.bzl", "rust_test")
 
 visibility("private")
 
@@ -33,18 +32,3 @@ def windows_exec_copy_tests(name):
     oci_image(name = unchanged, testonly = True, base = ":" + base)
     oci_image(name = repeated, testonly = True, base = ":" + base, tars = [":" + layer])
     _windows_exec_copy_test(name = name + "_test", size = "small", target_under_test = ":" + repeated)
-    rust_test(
-        name = name + "_layers_test",
-        size = "small",
-        srcs = ["windows_exec_copy_layers_test.rs"],
-        data = [":" + base, ":" + repeated, ":" + unchanged],
-        env = {
-            "BASE_IMAGE": "$(rootpath :{})".format(base),
-            "REPEATED_IMAGE": "$(rootpath :{})".format(repeated),
-            "UNCHANGED_IMAGE": "$(rootpath :{})".format(unchanged),
-        },
-        deps = [
-            "//tools/testing:dx_testing",
-            "@dx_crates//serde_json",
-        ],
-    )

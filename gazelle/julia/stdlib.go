@@ -12,7 +12,7 @@ var stdlibUUIDs = parseStdlib(stdlibText)
 
 func parseStdlib(text string) map[string]string {
 	out := make(map[string]string)
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		fields := strings.Fields(line)
 		if len(fields) == 2 && !strings.HasPrefix(fields[0], "#") {
 			out[fields[0]] = strings.ToLower(fields[1])

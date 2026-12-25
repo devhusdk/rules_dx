@@ -64,11 +64,19 @@ pub fn resolve_load(label: &str, file: &str) -> Option<String> {
 #[inline]
 pub fn bzl_files(root: &Path) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
-    collect(root, "", &mut files);
+    collect(root, "", &SKIPPED_DIRS, &mut files);
     files
 }
 
-fn collect(root: &Path, rel: &str, out: &mut BTreeMap<String, String>) {
+#[must_use]
+#[inline]
+pub fn all_bzl_files(root: &Path) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    collect(root, "", &[], &mut files);
+    files
+}
+
+fn collect(root: &Path, rel: &str, skipped: &[&str], out: &mut BTreeMap<String, String>) {
     let dir = root.join(rel);
     let entries = fs::read_dir(&dir).unwrap_or_else(|error| panic!("{}: {error}", dir.display()));
     for item in entries {
@@ -83,11 +91,11 @@ fn collect(root: &Path, rel: &str, out: &mut BTreeMap<String, String>) {
             format!("{rel}/{name}")
         };
         if kind.is_dir() {
-            let skipped = name.starts_with('.')
+            let left_out = name.starts_with('.')
                 || name.starts_with("bazel-")
-                || SKIPPED_DIRS.contains(&name.as_str());
-            if !skipped {
-                collect(root, &path, out);
+                || skipped.contains(&name.as_str());
+            if !left_out {
+                collect(root, &path, skipped, out);
             }
         } else if Path::new(&name)
             .extension()

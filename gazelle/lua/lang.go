@@ -101,8 +101,35 @@ func claimedByBinary(f *rule.File, files []string) map[string]bool {
 }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	handwritten := handwrittenTests(args.File, args.RegularFiles)
+	return common.GeneratePackage(args, kinds, rep, common.PackagePlan{
+		Language: languageName,
+		Sources: func() ([]string, []string, error) {
+			srcs, tests := packageSources(args)
+			return srcs, tests, nil
+		},
+		Libraries: func(libName string, srcs []string) []common.PlannedRule {
+			if len(srcs) == 0 {
+				return nil
+			}
+			return []common.PlannedRule{common.PlanSources(LibraryKind, libName, args.Rel, srcs, ParseImports)}
+		},
+		Test: func(src string) (common.PlannedRule, error) {
+			if existing := handwritten[src]; existing != nil {
+				return handwrittenTest(existing, src), nil
+			}
+			test, err := common.PlanTest(TestKind, src, TestTargetName, ParseImports)
+			if err != nil {
+				return common.PlannedRule{}, err
+			}
+			test.Rule.SetAttr("main", src)
+			return test, nil
+		},
+	})
+}
+
+func packageSources(args language.GenerateArgs) (srcs, tests []string) {
 	binary := claimedByBinary(args.File, args.RegularFiles)
-	var srcs, tests []string
 	for _, name := range args.RegularFiles {
 		switch {
 		case !isSupported(name):
@@ -117,69 +144,18 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 	}
 	sort.Strings(srcs)
 	sort.Strings(tests)
-	if len(srcs) == 0 && len(tests) == 0 {
-		return common.MergeStaleOwned(args, language.GenerateResult{}, kinds, common.OwnsByName(args, ""))
+	return srcs, tests
+}
+
+func handwrittenTest(existing *rule.Rule, src string) common.PlannedRule {
+	r := rule.NewRule(TestKind, existing.Name())
+	if existing.Attr("main") != nil {
+		r.SetAttr("main", src)
 	}
-	libName, err := common.PackageTargetName(args)
-	if args.Rel != "" {
-		libName, err = DirTargetName(args.Rel)
+	if listed := existing.AttrStrings("srcs"); len(listed) > 0 {
+		r.SetAttr("srcs", listed)
 	}
-	if err != nil {
-		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
-		return language.GenerateResult{}
-	}
-	var claimants []common.Claimant
-	if len(srcs) > 0 {
-		claimants = append(claimants, common.Claimant{Name: libName, Source: args.Rel, Kind: LibraryKind})
-	}
-	handwritten := handwrittenTests(args.File, args.RegularFiles)
-	testNames := make(map[string]string, len(tests))
-	for _, src := range tests {
-		if r := handwritten[src]; r != nil {
-			testNames[src] = r.Name()
-			continue
-		}
-		name, err := TestTargetName(src)
-		if err != nil {
-			rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
-			return language.GenerateResult{}
-		}
-		testNames[src] = name
-		claimants = append(claimants, common.Claimant{Name: name, Source: src, Kind: TestKind})
-	}
-	if err := common.CheckClaims(args.File, args.OtherGen, claimants); err != nil {
-		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
-		return language.GenerateResult{}
-	}
-	var result language.GenerateResult
-	if len(srcs) > 0 {
-		r := rule.NewRule(LibraryKind, libName)
-		r.SetAttr("srcs", srcs)
-		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(common.ReadImports(args, languageName, srcs, ParseImports, rep)))
-	}
-	for _, src := range tests {
-		r := rule.NewRule(TestKind, testNames[src])
-		if existing := handwritten[src]; existing == nil {
-			common.SizeSmall(r)
-			r.SetAttr("main", src)
-			r.SetAttr("srcs", []string{src})
-		} else {
-			if existing.Attr("main") != nil {
-				r.SetAttr("main", src)
-			}
-			if srcs := existing.AttrStrings("srcs"); len(srcs) > 0 {
-				r.SetAttr("srcs", srcs)
-			}
-		}
-		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, common.WrapImportSet(common.ReadImports(args, languageName, []string{src}, ParseImports, rep)))
-	}
-	if rep.Failed() {
-		return language.GenerateResult{}
-	}
-	common.MarkFixtureTestonly(args, result.Gen...)
-	return common.MergeStaleOwned(args, result, kinds, common.OwnsByName(args, libName))
+	return common.PlannedRule{Rule: r, Handwritten: true, Reads: []string{src}, Parse: ParseImports}
 }
 
 func handwrittenTests(f *rule.File, files []string) map[string]*rule.Rule {

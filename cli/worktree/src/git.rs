@@ -1,4 +1,5 @@
 use core::time::Duration;
+use dx_atomic_fs::path_io;
 use dx_error::code::ErrorCode;
 use dx_process_core::capture;
 use std::collections::HashSet;
@@ -242,9 +243,8 @@ pub(super) fn registered(main: &Path, checkout: &Path) -> Result<Option<PathBuf>
     };
     for listed in entries {
         let admin = listed?.path();
-        let pointer = match fs::read(admin.join("gitdir")) {
-            Err(error) if error.kind() == ErrorKind::NotFound => continue,
-            read => read?,
+        let Some(pointer) = path_io::read_if_exists(&admin.join("gitdir"))? else {
+            continue;
         };
         let dot_git = listed_path(&["worktree", "list"], pointer.trim_ascii_end())?;
         if admin
@@ -309,7 +309,7 @@ pub(super) fn unlock_worktree(checkout: &Path) {
 
 pub(super) fn common_worktree(common: &Path) -> Option<PathBuf> {
     let config_path = common.join("config");
-    let text = fs::read_to_string(&config_path).ok()?;
+    let text = path_io::read_to_string(&config_path).ok()?;
     if !text.to_ascii_lowercase().contains("worktree") {
         return None;
     }
@@ -407,7 +407,7 @@ pub(super) fn hidden_from_status(
     let mut found = HiddenFromStatus::default();
     // Why: this saves the `ls-files` start in the many checkouts that have no such entry.
     if git_dir(checkout)
-        .and_then(|dir| fs::read(dir.join("index")).ok())
+        .and_then(|dir| path_io::read(&dir.join("index")).ok())
         .is_some_and(|bytes| index::git_status_shows_every_change(&bytes))
     {
         return Ok(found);
@@ -445,10 +445,7 @@ fn dx_rendered(line: &str) -> bool {
         return false;
     };
     let path = Path::new(entry.trim_end_matches('/'));
-    !entry.contains(" -> ")
-        && path.starts_with(state::DX_DIR)
-        && path != Path::new(state::DX_DIR)
-        && !path.starts_with(state::KEPT_DIR)
+    !entry.contains(" -> ") && path.starts_with(state::DX_DIR) && path != Path::new(state::DX_DIR)
 }
 
 fn bazel_link(checkout: &Path, line: &str, prefix: &str) -> bool {
@@ -592,9 +589,10 @@ fn submodule_repositories(git_dir: &Path) -> io::Result<Vec<PathBuf>> {
 }
 
 fn fetched_from_origin(repo: &Path, stop: &dyn Fn() -> Option<i32>) -> Result<bool, WorktreeError> {
-    let Ok(fetched) = fs::read_to_string(repo.join("FETCH_HEAD")) else {
+    let Some(bytes) = path_io::read_if_exists(&repo.join("FETCH_HEAD"))? else {
         return Ok(false);
     };
+    let fetched = String::from_utf8_lossy(&bytes);
     let mut args = WITHOUT_CHECKOUT.to_vec();
     args.extend(["ls-remote", "--get-url", "origin"]);
     let origin = run_until(repo, &args, READ_TIMEOUT, stop)?;
@@ -663,7 +661,7 @@ fn git_dir(checkout: &Path) -> Option<PathBuf> {
     let dir = if dot_git.is_dir() {
         dot_git
     } else {
-        let pointer = fs::read_to_string(&dot_git).ok()?;
+        let pointer = path_io::read_to_string(&dot_git).ok()?;
         checkout.join(pointer.lines().next()?.strip_prefix("gitdir:")?.trim())
     };
     dir.join("HEAD").is_file().then_some(dir)
@@ -674,7 +672,7 @@ fn is_object_id(text: &str) -> bool {
 }
 
 fn head_ref(checkout: &Path) -> Option<HeadRef> {
-    let text = fs::read_to_string(git_dir(checkout)?.join("HEAD")).ok()?;
+    let text = path_io::read_to_string(&git_dir(checkout)?.join("HEAD")).ok()?;
     let content = text.trim_end();
     match content.strip_prefix("ref:") {
         Some(target) => target

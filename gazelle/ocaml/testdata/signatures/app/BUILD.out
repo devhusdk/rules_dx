@@ -1,0 +1,11 @@
+load("@rules_dx//ocaml:defs.bzl", "ocaml_module")
+
+ocaml_module(
+    name = "report",
+    src = "report.ml",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//api:types_sig",
+        "//zimpl:impl",
+    ],
+)

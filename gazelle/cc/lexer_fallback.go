@@ -91,7 +91,7 @@ func scanLex(content []byte) lexed {
 		}
 		i++
 	}
-	return lexed{code: code, quoted: slices.Sorted(maps.Keys(set)), systems: systems, main: scannedMainRe.Match(code)}
+	return lexed{code: code, quoted: slices.Sorted(maps.Keys(set)), systems: systems, main: scannedMainRe.Match(unconditional(code))}
 }
 
 var scannedMainRe = regexp.MustCompile(`(^|[^A-Za-z0-9_.:>])main\s*\([^()]*\)\s*\{`)

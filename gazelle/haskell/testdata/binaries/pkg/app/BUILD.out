@@ -1,0 +1,17 @@
+load("@rules_dx//haskell:defs.bzl", "haskell_binary", "haskell_library")
+
+haskell_library(
+    name = "app",
+    srcs = ["Greet.hs"],
+    visibility = ["//visibility:public"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
+)
+
+haskell_binary(
+    name = "app_bin",
+    srcs = ["app.hs"],
+    deps = [
+        ":app",
+        "@dx_haskell_toolchains//lib:base",
+    ],
+)

@@ -1,8 +1,69 @@
 # Config Reference
 
-Use this page to see which config file each tool reads and to set up `dx.toml`, `security.toml` and `license.toml`.
+Use this page to see which config file each tool reads and to set up the `dx` tags in `MODULE.bazel`, `security.toml` and `license.toml`.
 
-All three files live in the workspace root, the directory that holds `MODULE.bazel`. All three are optional. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]`, `[[uncovered]]` or `[[inventory]]` entry, every key whose default is `none` is required.
+`security.toml` and `license.toml` live in the workspace root, the directory that holds `MODULE.bazel`. Both are optional. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]`, `[[uncovered]]` or `[[inventory]]` entry, every key whose default is `none` is required.
+
+## Root files
+
+When a language in the repo uses ruff, biome, eslint or vale, dx writes a config for it in the workspace root. The file extends the config rules_dx ships, so the plain tools and your editor use the same rules as `dx check`:
+
+```toml
+# Made by dx, ignored by git. Edit it to make it yours, then run dx and commit it.
+extend = ".cache/dx/config/ruff/base.toml"
+```
+
+To change a rule, edit the file. For example, add `line-length = 120`. Then run any dx command, such as `dx check`. dx tells you that the file is now yours:
+
+```text
+dx: ruff.toml: you changed this, so it is now yours. Commit ruff.toml and .gitignore.
+```
+
+Commit `.dx/bazelrc` too. It lists your config files, so Bazel uses the same ones on every machine.
+
+- To go back, delete the file and run dx.
+- When you already have a config for the tool, such as `.ruff.toml`, `biome.jsonc` or `_vale.ini`, dx writes none.
+- To turn off a shipped vale rule, add it to `.vale.ini`, such as `Dx.Filler = NO` below `[*]`. To add your own styles, or `Packages`, set `StylesPath` to a folder in your repo. The shipped rules then no longer apply. Copy the ones you want to keep from `.cache/dx/config/vale/styles`.
+- dx warns about a vale config named `.vale` or `_vale`, and writes none next to it. Move its rules to `.vale.ini`.
+- dx warns about an ESLint config that `dx check` cannot read, such as `eslint.config.ts` or `.eslintrc.json`, and writes none next to it. Move its rules to `eslint.config.mjs`.
+- `dx sync` installs the plugins of the shipped ESLint config in `.cache/dx/config/eslint/node_modules`. To add a plugin to your own config, add it to `package.json`, update `pnpm-lock.yaml`, run `dx generate` and import it by name. `dx check` then runs it at the version in your lockfile. For the packages that the shipped config imports, `dx check` always uses its own versions.
+- After a fresh clone, run dx once so that plain tools and your editor find the config. Bazel needs no dx run.
+- Plain ruff and your editor take the Python version from `requires-python` in `pyproject.toml`. `dx check` does not. Set `target-version` in `ruff.toml` to use one version everywhere.
+- A service that never runs dx, such as a review bot, cannot read a committed file that extends `.cache/dx/config/`.
+
+### Config in a subfolder
+
+`sub/ruff.toml` or `sub/biome.json` applies to the files below `sub/`, in dx, Bazel, plain tools and your editor. dx never changes it. To start from the rules of the repo, extend the root file. In `sub/ruff.toml`:
+
+```toml
+extend = "../ruff.toml"
+line-length = 80
+```
+
+In `sub/biome.json`, set `"root": false`. Without it, `dx check` and biome fail for the files below `sub/`:
+
+```json
+{
+  "root": false,
+  "extends": ["../biome.json"]
+}
+```
+
+ESLint uses only the nearest config. In `sub/eslint.config.mjs`, import the root file:
+
+```js
+import root from "../eslint.config.mjs";
+
+export default [...root, { rules: { "no-console": "error" } }];
+```
+
+`dx check` also needs `"root": false` in a subfolder that `files.includes` of the root `biome.json` leaves out, though plain biome skips that folder.
+
+Vale reads one config per run, the one in the workspace root. dx does not read a `.vale.ini` in a subfolder.
+
+Biome does not read `.biome.json` or `.biome.jsonc` in a subfolder. Name the file `biome.json` or `biome.jsonc`.
+
+dx does not read `[tool.ruff]` in `pyproject.toml`, and warns when it finds one. Move it to a `ruff.toml` in the same folder.
 
 ## `dx config`
 
@@ -31,7 +92,7 @@ dx config [<tool> | diff <tool> | override <tool>] [--output text|json]
 | `dx config diff <tool>` | Prints a unified diff from the base to the root file. The `dx: override of base` header line is ignored. Prints nothing when the copy is unchanged. |
 | `dx config override <tool>` | Copies the base to the tool's root file and adds a `dx: override of base <sha>` comment on top. `<sha>` is the git blob sha of the base. The copy for some tools, such as `buildifier`, gets no header, so `dx upgrade` leaves it alone. This is the only form that writes. |
 
-The copy does not refer to the base, so an editor plugin with its own tool binary reads it without dx. `dx config override <tool>` refuses when the root file already exists. Remove it first. It also fails for a tool your workspace does not use, and for a tool whose root config dx does not read, such as `tsc`.
+The copy does not refer to the base, so an editor plugin with its own tool binary reads it without dx. `dx config override <tool>` replaces a root file dx made. It refuses when the root file is yours. Remove it first. It also fails for a tool your workspace does not use, for a tool whose root config dx does not read, such as `tsc`, and for `vale`. Edit `.vale.ini` instead.
 
 ### Output
 
@@ -87,109 +148,75 @@ Scopes: none. `dx config` takes a tool name, not scopes.
 | Code | Meaning |
 | --- | --- |
 | `0` | Success. |
-| `1` | `override` when the root file already exists, a missing base file, or a `dx.toml` dx cannot load. |
+| `1` | `override` when the root file is yours, a missing base file, or `dx` tags in `MODULE.bazel` that are not valid. |
 | `2` | Usage error: an unknown tool, `diff` on a tool with no root file, `override` for a tool whose root config dx does not read, a missing tool name, or an extra word. |
-| `3` | dx could not run git or read a file. |
+| `36` | dx could not run git or read a file. |
 
-## dx.toml
+## MODULE.bazel
 
-Picks the tools of each language family and what dx leaves out.
+Holds the settings of the workspace and the tools of each language. dx and plain `bazel` both read these tags:
 
-With no `dx.toml`, every family found in the tree runs its curated tools with the shipped config. dx writes the `.dx/` directory from this file. Never edit `.dx/` by hand.
-
-Start the file with the `#:schema` line below. An editor with a TOML schema plugin then completes every family and tool id. The schema is [`dx.schema.json`](https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json), a release asset.
-
-```toml
-#:schema https://github.com/devhusdk/rules_dx/releases/latest/download/dx.schema.json
-
-[families.rust]
-lint = ["clippy", "typos"]
-
-[families.go]
-disabled = true
-
-[scope]
-exclude = ["//third_party/..."]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.settings(
+    coverage_min = 80,
+    skip_tools = ["typos"],
+)
+dx.tools(language = "rust", lint = ["clippy"])
+dx.tools(language = "go", disabled = True)
 ```
 
-### dx.toml top level
+Without a tag, every language found in the tree runs its default tools with the shipped config.
 
-| Key | Type | Default | Meaning |
+- Only the tags of the root module count, also those in a file it includes with `include()`.
+- Write each tag as a plain call with literal values. dx rejects a tag in a list comprehension or with a computed value.
+- An unknown name or a value that is not allowed fails the run with the file and line of the tag.
+
+### dx.settings
+
+Settings of the whole workspace. Write it at most once.
+
+| Attribute | Type | Default | Meaning |
 |---|---|---|---|
-| `skip_tools` | array of strings | `[]` | Tool ids dropped from every family, such as `["typos"]`. An unknown id fails the run. |
-| `families` | table | empty | Per-family settings, keyed by family id. An unknown id fails the run. |
-| `scope` | table | empty | What dx leaves out. |
-| `large_files` | table | empty | Files the large-file check skips. |
-| `check` | table | empty | Extra checks for `dx check`. |
-| `git` | table | empty | The base branch of the commit subject check, the released patch check and `min_changed_lines`. See below. |
-| `coverage` | table | empty | Coverage minimums. See below. |
-| `cache` | table | empty | The remote cache every build uses. See below. |
+| `allowed_large_files` | list of strings | `[]` | Paths the [build output check](check.md#build-output-check) accepts. An entry that ends in `/` covers a folder. Lock files are always accepted. |
+| `cache_key_header` | string | none | The HTTP header that carries the key of the [remote cache](../../remote-cache.md), such as `"x-buildbuddy-api-key"`. Left out, dx sends no key. |
+| `commits` | string | off | `"conventional"` makes `dx check` report each [commit subject](check.md#commit-messages) that is not a conventional commit. |
+| `coverage_min` | integer | `0` | Lowest percent, 0 to 100, of lines your tests must reach. `0` sets no minimum. See [Coverage minimums](coverage.md#coverage-minimums). |
+| `coverage_min_changed_lines` | integer | `0` | Lowest percent, 0 to 100, of the lines you added that your tests must reach. `0` sets no minimum. |
+| `generate_targets` | list of strings | `[]` | Targets `dx generate --apply` runs, in this order, written as `//package:name`. See [Your own generated files](generate.md#your-own-generated-files). |
+| `skip_tools` | list of strings | `[]` | Tools dropped from every language, such as `["typos"]`. |
 
-### dx.toml `[families.<id>]`
+### dx.tools
 
-Replaces the curated tools of one family. A capability you leave out keeps the curated tools. The curated tools are listed in [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools). A family that is not listed there has none, so nothing checks it until you add its table.
+The tools of one language. Write at most one tag per language. A list you leave out keeps the default tools. [Quality configs](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#default-tools) lists them. A language that is not listed there has none, so nothing checks it until you add its tag.
 
-| Key | Type | Default | Meaning |
+| Attribute | Type | Default | Meaning |
 |---|---|---|---|
-| `lint` | array of strings | curated | Tool ids that lint the family. |
-| `format` | array of strings | curated | Tool ids that format the family. |
-| `typecheck` | array of strings | curated | Tool ids that typecheck the family. |
-| `disabled` | boolean | `false` | Turns the whole family off. |
+| `language` | string | required | The language or file type, such as `"python"` or `"toml"`. |
+| `lint` | list of strings | default tools | Tools that lint the language. |
+| `format` | list of strings | default tools | Tools that format the language. |
+| `typecheck` | list of strings | default tools | Tools that typecheck the language. |
+| `disabled` | boolean | `False` | Turns the whole language off. |
 
-A plain list replaces the curated tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the curated tools instead, so tools added to the curated set later still reach you: `lint = ["+pydoclint", "-typos"]` under `[families.python]`. Mixing the two forms fails the run.
+A plain list replaces the default tools: `lint = ["clippy"]`. A list whose entries all start with `+` or `-` edits the default tools instead, so tools added to the defaults later still reach you: `lint = ["+pydoclint", "-typos"]`. Mixing the two forms fails the run.
 
-Each family supports its own tools for each capability. Any other tool id fails the run, and the error lists the ones you can use:
+Each language supports its own tools for each list. Any other tool fails the run, and the error lists the ones you can use:
 
 ```text
-family `yaml` in dx.toml has no `format` tool `yamllint`; choose from `yamlfmt`
+MODULE.bazel:9: language `yaml` has no `format` tool `yamllint`; choose from `yamlfmt`
 ```
 
 A tool that does not run on your platform is still a valid choice.
 
-### dx.toml `[scope]`
+## Leave out a folder
 
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `exclude` | array of strings | `[]` | Bazel label patterns dx leaves out. A target is one thing Bazel builds, and a label names it, such as `//app:server`. `//third_party/...` means every target under `third_party/`. |
+Write this line in the `BUILD.bazel` file of the folder:
 
-### dx.toml `[large_files]`
+```starlark
+# dx:exclude
+```
 
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `allow` | array of strings | `[]` | Paths or `dir/` prefixes the large-file check skips. Lock files are always skipped. |
-
-### dx.toml `[check]`
-
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `commits` | string | off | `"conventional"` makes `dx check` report each commit subject since the merge base that is not a conventional commit. See [Check](check.md). |
-
-### dx.toml `[git]`
-
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `base` | string | detected | The branch, such as `"origin/develop"`, whose merge base with `HEAD` the commit subject check and the released patch check of `dx check` and `min_changed_lines` start from. Left out, dx uses `origin/HEAD`, else `main` or `master`. |
-
-### dx.toml `[coverage]`
-
-`dx coverage` and the coverage phase of `dx check --coverage` both apply these minimums. A minimum left out is not checked. See [Coverage](coverage.md#coverage-minimums).
-
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `min` | integer | off | Whole percent, 0 to 100, of the eligible lines of the production sources in scope. Below it the run exits `1`. |
-| `min_changed_lines` | integer | off | Whole percent, 0 to 100, of the executable lines added since the merge base with `[git] base`, else the default branch. Below it the run exits `1`. It needs that base in the Git history. |
-
-### dx.toml `[cache]`
-
-dx adds the remote cache to every `build`, `test`, `coverage` and `run` in every checkout and worktree slot. See [Use a remote cache](../../remote-cache.md).
-
-| Key | Type | Default | Meaning |
-|---|---|---|---|
-| `remote` | string | off | The cache URL: `grpcs://`, `grpc://`, `https://` or `http://`. It must not hold a key. |
-| `header` | string | none | The HTTP header that carries the key, such as `"x-buildbuddy-api-key"`. Left out, dx sends no key. |
-| `upload` | boolean | `true` | Upload local results to the cache. `false` only reads it. |
-
-dx reads the key from `DX_REMOTE_CACHE_KEY`, else from `~/.config/dx/remote-cache/<host>`. For `*.buildbuddy.io`, dx also reads `BUILDBUDDY_API_KEY` and `~/.config/buildbuddy/key`. Never put the key in `dx.toml`. `DX_REMOTE_CACHE=off` turns the cache off for one run.
+dx then leaves out every target in that folder and below it. The line is an error in the `BUILD.bazel` file of the workspace root, and so is any other line that starts with `# dx:` and a word.
 
 ## security.toml
 

@@ -1,4 +1,4 @@
-Upstream: none (rules_dx only: needs the parallel `watch` of our Bazel)
+Upstream: held (aran/rules_flutter)
 Why: The same for the library repositories of `flutter_pub`, with `fetch_pubspec_dependencies` of the rules_dart patch of the same name
 
 diff -ruN a/flutter/private/flutter_pub_library_repo.bzl b/flutter/private/flutter_pub_library_repo.bzl

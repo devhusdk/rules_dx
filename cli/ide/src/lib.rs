@@ -2,6 +2,7 @@ extern crate alloc;
 
 mod cc;
 mod dotnet;
+mod eslint;
 mod go;
 mod jdk;
 mod link;
@@ -10,7 +11,9 @@ mod rust_analyzer;
 mod typescript;
 
 use alloc::collections::{BTreeMap, BTreeSet};
+use dx_atomic_fs::EntryKind;
 use dx_error::DxError;
+use dx_path::state::{CONFIG, LOCAL_DIR};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -55,6 +58,7 @@ const PLUGINS: &[&Plugin] = &[
     &cc::PLUGIN,
     &jdk::PLUGIN,
     &dotnet::PLUGIN,
+    &eslint::PLUGIN,
     &go::PLUGIN,
     &rust_analyzer::PLUGIN,
 ];
@@ -77,10 +81,16 @@ impl fmt::Debug for Ctx<'_> {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub enum Needs {
+    Files(&'static [&'static str]),
+    Tool(&'static str),
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct Plugin {
     pub commands: &'static [(&'static str, &'static str)],
-    pub extensions: &'static [&'static str],
     pub name: &'static str,
+    pub needs: Needs,
     pub outputs: &'static [&'static str],
     pub write: fn(&Ctx<'_>) -> Result<(), DxError>,
 }
@@ -99,13 +109,36 @@ impl Plugin {
             })
             .collect()
     }
+
+    fn dir(&self) -> String {
+        match self.needs {
+            Needs::Files(_) => format!("{IDE_DIR}/{}", self.name),
+            Needs::Tool(tool) => format!("{LOCAL_DIR}/{CONFIG}/{tool}"),
+        }
+    }
+
+    fn is_needed(&self, extensions: &BTreeSet<String>, tools: &BTreeSet<String>) -> bool {
+        match self.needs {
+            Needs::Files(own) => own
+                .iter()
+                .any(|item| extensions.contains(&format!(".{item}"))),
+            Needs::Tool(tool) => tools.contains(tool),
+        }
+    }
 }
 
 pub trait Runner {
     fn aquery(&self, expr: &str) -> Result<String, DxError>;
     fn build(&self, labels: &[String]) -> Result<Vec<PathBuf>, DxError>;
-    fn build_group(&self, labels: &[String], group: &str) -> Result<Vec<PathBuf>, DxError>;
+    fn build_label(&self, label: &str) -> Result<Vec<PathBuf>, DxError>;
     fn execution_root(&self) -> Result<PathBuf, DxError>;
+    fn query(&self, expr: &str) -> Result<Vec<String>, DxError>;
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Failed {
+    Keep,
+    Retry,
 }
 
 #[derive(Debug, Default, Eq, PartialEq)]
@@ -133,6 +166,7 @@ impl Report {
 struct State {
     digest: String,
     errors: Vec<String>,
+    missing: Vec<String>,
     ok: Vec<String>,
 }
 
@@ -140,34 +174,35 @@ struct State {
 pub fn refresh(
     workspace: &Path,
     extensions: &BTreeSet<String>,
+    tools: &BTreeSet<String>,
     runner: &dyn Runner,
+    failed: Failed,
+    announce: &dyn Fn(&[&str]),
 ) -> Result<Report, DxError> {
-    refresh_with(workspace, extensions, runner, PLUGINS)
+    refresh_with(
+        workspace, extensions, tools, runner, failed, announce, PLUGINS,
+    )
 }
 
 fn refresh_with(
     workspace: &Path,
     extensions: &BTreeSet<String>,
+    tools: &BTreeSet<String>,
     runner: &dyn Runner,
+    failed: Failed,
+    announce: &dyn Fn(&[&str]),
     plugins: &[&Plugin],
 ) -> Result<Report, DxError> {
     let active: Vec<&Plugin> = plugins
         .iter()
         .copied()
-        .filter(|plugin| {
-            plugin
-                .extensions
-                .iter()
-                .any(|item| extensions.contains(&format!(".{item}")))
-        })
+        .filter(|plugin| plugin.is_needed(extensions, tools))
         .collect();
     let digest = inputs_digest(workspace, &active);
     let state_path = workspace.join(STATE_FILE);
     if let Some(old) = read_state(&state_path) {
-        let complete = active
-            .iter()
-            .all(|plugin| missing_outputs_of(workspace, plugin).is_empty());
-        if old.digest == digest && old.errors.is_empty() && complete {
+        let settled = failed == Failed::Keep || (old.errors.is_empty() && old.missing.is_empty());
+        if old.digest == digest && settled && old.missing == missing_of(workspace, &active) {
             return Ok(Report::default());
         }
     }
@@ -183,6 +218,8 @@ fn refresh_with(
     let built = if labels.is_empty() {
         Ok(Vec::new())
     } else {
+        let names: Vec<&str> = active.iter().map(|plugin| plugin.name).collect();
+        announce(&names);
         runner.build(&labels)
     };
     let mut report = Report {
@@ -193,7 +230,7 @@ fn refresh_with(
     for plugin in &active {
         let result = match built.as_ref() {
             Ok(outputs) => {
-                let dir = workspace.join(IDE_DIR).join(plugin.name);
+                let dir = workspace.join(plugin.dir());
                 (plugin.write)(&Ctx {
                     dir: &dir,
                     outputs,
@@ -214,7 +251,12 @@ fn refresh_with(
             }
         };
     }
-    write_state(&state_path, &digest, &results)?;
+    write_state(
+        &state_path,
+        &digest,
+        &results,
+        &missing_of(workspace, &active),
+    )?;
     Ok(report)
 }
 
@@ -256,15 +298,28 @@ fn read_state(path: &Path) -> Option<State> {
         .filter(|&(_, status)| status.as_str() == Some("ok"))
         .map(|(name, _)| name.clone())
         .collect();
-    Some(State { digest, errors, ok })
+    let missing = value
+        .get("missing")?
+        .as_array()?
+        .iter()
+        .filter_map(serde_json::Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    Some(State {
+        digest,
+        errors,
+        missing,
+        ok,
+    })
 }
 
 fn write_state(
     path: &Path,
     digest: &str,
     results: &BTreeMap<String, String>,
+    missing: &[String],
 ) -> Result<(), DxError> {
-    let state = serde_json::json!({ "digest": digest, "plugins": results });
+    let state = serde_json::json!({ "digest": digest, "missing": missing, "plugins": results });
     let mut text =
         serde_json::to_string_pretty(&state).map_err(|error| DxError::infra(error.to_string()))?;
     text.push('\n');
@@ -274,8 +329,10 @@ fn write_state(
 
 fn remove_stale(workspace: &Path, all: &[&Plugin], active: &[&Plugin]) {
     for plugin in all {
-        if !active.iter().any(|item| item.name == plugin.name) {
-            dx_atomic_fs::discard_dir(workspace.join(IDE_DIR).join(plugin.name));
+        if matches!(plugin.needs, Needs::Files(_))
+            && !active.iter().any(|item| item.name == plugin.name)
+        {
+            dx_atomic_fs::discard_dir(workspace.join(plugin.dir()));
         }
     }
 }
@@ -296,12 +353,30 @@ pub fn failed_plugins(workspace: &Path) -> Option<Vec<(String, String)>> {
 }
 
 fn missing_outputs_of(workspace: &Path, plugin: &Plugin) -> Vec<String> {
+    let dir = plugin.dir();
     plugin
         .outputs
         .iter()
-        .map(|output| format!("{IDE_DIR}/{}/{output}", plugin.name))
-        .filter(|path| std::fs::symlink_metadata(workspace.join(path)).is_err())
+        .map(|output| format!("{dir}/{output}"))
+        .filter(|path| !is_complete(&workspace.join(path)))
         .collect()
+}
+
+fn missing_of(workspace: &Path, plugins: &[&Plugin]) -> Vec<String> {
+    plugins
+        .iter()
+        .flat_map(|plugin| missing_outputs_of(workspace, plugin))
+        .collect()
+}
+
+fn is_complete(path: &Path) -> bool {
+    match dx_atomic_fs::classify(path) {
+        Ok(EntryKind::Directory) => std::fs::read_dir(path).is_ok_and(|mut entries| {
+            entries.all(|entry| entry.is_ok_and(|entry| is_complete(&entry.path())))
+        }),
+        Ok(_) => std::fs::metadata(path).is_ok(),
+        Err(_) => false,
+    }
 }
 
 #[must_use]
@@ -320,15 +395,19 @@ pub fn missing_outputs(workspace: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use core::cell::Cell;
+    use core::cell::{Cell, RefCell};
+    use dx_path::state::NODE_MODULES;
 
     const AQUERY: &str = r#"{"targets":[{"id":1,"label":"//:a"}],"actions":[{"mnemonic":"CppCompile","arguments":["clang","-c","a.cc"],"targetId":1}]}"#;
+
+    type Groups = BTreeMap<&'static str, Result<Vec<PathBuf>, &'static str>>;
 
     struct Fake {
         aquery: String,
         calls: Cell<usize>,
-        groups: Vec<PathBuf>,
+        groups: Groups,
         lib: PathBuf,
+        more: Vec<PathBuf>,
     }
 
     impl Runner for Fake {
@@ -338,20 +417,26 @@ mod tests {
 
         fn build(&self, _labels: &[String]) -> Result<Vec<PathBuf>, DxError> {
             self.calls.set(self.calls.get() + 1);
-            Ok(vec![
+            let mut files = vec![
                 self.lib.join("clangd"),
                 self.lib.join("identity.cc_identity.json"),
                 self.lib.join("identity_exec.cc_identity.json"),
                 self.lib.clone(),
-            ])
+            ];
+            files.extend_from_slice(&self.more);
+            Ok(files)
         }
 
-        fn build_group(&self, _labels: &[String], _group: &str) -> Result<Vec<PathBuf>, DxError> {
-            Ok(self.groups.clone())
+        fn build_label(&self, label: &str) -> Result<Vec<PathBuf>, DxError> {
+            self.groups[label].clone().map_err(DxError::failure)
         }
 
         fn execution_root(&self) -> Result<PathBuf, DxError> {
             Ok(self.lib.clone())
+        }
+
+        fn query(&self, _expr: &str) -> Result<Vec<String>, DxError> {
+            Ok(self.groups.keys().map(|&label| label.to_owned()).collect())
         }
     }
 
@@ -370,12 +455,16 @@ mod tests {
             Ok(self.files.clone())
         }
 
-        fn build_group(&self, _labels: &[String], _group: &str) -> Result<Vec<PathBuf>, DxError> {
+        fn build_label(&self, _label: &str) -> Result<Vec<PathBuf>, DxError> {
             Ok(Vec::new())
         }
 
         fn execution_root(&self) -> Result<PathBuf, DxError> {
             Ok(PathBuf::new())
+        }
+
+        fn query(&self, _expr: &str) -> Result<Vec<String>, DxError> {
+            Ok(Vec::new())
         }
     }
 
@@ -411,8 +500,9 @@ mod tests {
         Fake {
             aquery: String::new(),
             calls: Cell::new(0),
-            groups: Vec::new(),
+            groups: Groups::new(),
             lib,
+            more: Vec::new(),
         }
     }
 
@@ -425,7 +515,56 @@ mod tests {
     }
 
     fn refresh(root: &Path, runner: &dyn Runner) -> Result<Report, DxError> {
-        super::refresh(root, &extensions(root), runner)
+        refresh_with(root, runner, PLUGINS)
+    }
+
+    fn refresh_after_build(root: &Path, runner: &dyn Runner) -> (Report, Vec<String>) {
+        refresh_after_build_with(root, &[], runner)
+    }
+
+    fn refresh_after_build_with(
+        root: &Path,
+        tools: &[&str],
+        runner: &dyn Runner,
+    ) -> (Report, Vec<String>) {
+        let tools = tools.iter().map(|&tool| tool.to_owned()).collect();
+        let announced = RefCell::new(Vec::new());
+        let report = super::refresh(
+            root,
+            &extensions(root),
+            &tools,
+            runner,
+            Failed::Keep,
+            &|plugins| announced.borrow_mut().push(plugins.join(" ")),
+        )
+        .expect("refresh");
+        (report, announced.into_inner())
+    }
+
+    fn install(root: &Path, name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let install = root.join("store").join(name);
+        for &(path, text) in files {
+            let rel = format!("lib/python3.12/site-packages/{path}");
+            dx_test_scratch::write_file(&install, &rel, text);
+        }
+        install
+    }
+
+    fn python_tree(root: &Path, groups: Groups) -> Fake {
+        dx_test_scratch::write_file(root, "main.py", "");
+        dx_test_scratch::write_file(
+            root,
+            python::lock_name(),
+            "version = 1\n[[package]]\nname = \"requests\"\nversion = \"2\"\nsource = { registry = \"x\" }\n",
+        );
+        dx_test_scratch::write_file(root, "store/python3", "");
+        Fake {
+            aquery: String::new(),
+            calls: Cell::new(0),
+            groups,
+            lib: root.join("store/python3"),
+            more: Vec::new(),
+        }
     }
 
     fn refresh_with(
@@ -433,7 +572,15 @@ mod tests {
         runner: &dyn Runner,
         plugins: &[&Plugin],
     ) -> Result<Report, DxError> {
-        super::refresh_with(root, &extensions(root), runner, plugins)
+        super::refresh_with(
+            root,
+            &extensions(root),
+            &BTreeSet::new(),
+            runner,
+            Failed::Retry,
+            &|_plugins| {},
+            plugins,
+        )
     }
 
     fn fail(_: &Ctx<'_>) -> Result<(), DxError> {
@@ -561,7 +708,7 @@ mod tests {
         let runner = fake(root);
         let bad = Plugin {
             commands: &[],
-            extensions: &["bad"],
+            needs: Needs::Files(&["bad"]),
             name: "bad",
             outputs: &[],
             write: fail,
@@ -620,6 +767,64 @@ mod tests {
     }
 
     #[test]
+    fn eslint_packages_go_next_to_the_base_only_when_eslint_runs() {
+        let scratch = dx_test_scratch::tempdir("dx-ide-eslint-");
+        let root = scratch.path();
+        std::fs::write(root.join("a.js"), "").expect("js");
+        let modules = root.join("store").join(NODE_MODULES);
+        let mut runner = fake(root);
+        runner.lib = modules.join("eslint");
+        std::fs::create_dir_all(&runner.lib).expect("package");
+        let with = |tools: &[&str]| refresh_after_build_with(root, tools, &runner).0;
+        assert_eq!(with(&["biome"]).failed, []);
+        assert_eq!(runner.calls.get(), 0);
+        assert!(!root.join(".cache/dx/config").exists());
+        assert_eq!(with(&["biome", "eslint"]).failed, []);
+        let link = root.join(".cache/dx/config/eslint/node_modules");
+        assert_eq!(std::fs::read_link(&link).expect("link"), modules);
+        assert!(!with(&["biome", "eslint"]).ran);
+        dx_test_scratch::remove_directory_link(&link).expect("delete");
+        assert_eq!(
+            missing_outputs(root),
+            [".cache/dx/config/eslint/node_modules"]
+        );
+        assert!(with(&["biome", "eslint"]).ran);
+        assert_eq!(runner.calls.get(), 2);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn eslint_and_python_links_live_side_by_side_and_each_one_reruns_the_refresh() {
+        let scratch = dx_test_scratch::tempdir("dx-ide-eslint-py-");
+        let root = scratch.path();
+        let wheel = install(root, "requests", &[("requests/__init__.py", "")]);
+        dx_test_scratch::write_file(root, "store/node_modules/eslint/package.json", "{}");
+        let mut runner = python_tree(root, Groups::from([("//:default", Ok(vec![wheel]))]));
+        runner.more = vec![root.join("store").join(NODE_MODULES).join("eslint")];
+        let module = root.join(".cache/dx/ide/python/site-packages/requests/__init__.py");
+        let package = root.join(".cache/dx/config/eslint/node_modules/eslint/package.json");
+        let refreshed = |tools: &[&str]| {
+            let (report, announced) = refresh_after_build_with(root, tools, &runner);
+            assert_eq!(report.failed, []);
+            assert!(module.exists());
+            announced
+        };
+        assert_eq!(refreshed(&[]), ["python"]);
+        assert!(!package.exists());
+        assert_eq!(refreshed(&["eslint"]), ["python eslint"]);
+        assert!(package.exists());
+        assert_eq!(refreshed(&["eslint"]), Vec::<String>::new());
+        dx_test_scratch::remove_directory_link(package.ancestors().nth(2).expect("link"))
+            .expect("delete");
+        assert_eq!(refreshed(&["eslint"]), ["python eslint"]);
+        assert!(package.exists());
+        std::fs::remove_dir_all(root.join(".cache/dx/ide/python/site-packages")).expect("delete");
+        assert_eq!(refreshed(&["eslint"]), ["python eslint"]);
+        assert_eq!(refreshed(&["eslint"]), Vec::<String>::new());
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
     fn python_links_the_interpreter_and_a_rerun_is_a_no_op() {
         let scratch = dx_test_scratch::tempdir("dx-ide-py-");
         let root = scratch.path();
@@ -630,8 +835,9 @@ mod tests {
         let runner = Fake {
             aquery: String::new(),
             calls: Cell::new(0),
-            groups: Vec::new(),
+            groups: Groups::new(),
             lib: interpreter,
+            more: Vec::new(),
         };
         assert!(refresh(root, &runner).expect("first").ran);
         assert_eq!(
@@ -650,7 +856,7 @@ mod tests {
         std::fs::write(root.join("main.py"), "").expect("py");
         std::fs::write(
             root.join(python::lock_name()),
-            "[[package]]\nname = \"requests\"\nsource = { registry = \"x\" }\n",
+            "version = 1\n[[package]]\nname = \"requests\"\nversion = \"2\"\nsource = { registry = \"x\" }\n",
         )
         .expect("lock");
         let install = root.join("store").join("requests.install");
@@ -662,13 +868,124 @@ mod tests {
         let runner = Fake {
             aquery: String::new(),
             calls: Cell::new(0),
-            groups: vec![install],
+            groups: Groups::from([("//:group", Ok(vec![install]))]),
             lib: interpreter,
+            more: Vec::new(),
         };
         let report = refresh(root, &runner).expect("refresh");
         assert_eq!(report.failed, []);
         let linked = root.join(".cache/dx/ide/python/site-packages");
         assert!(linked.join("requests/__init__.py").exists());
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn a_group_that_fails_keeps_its_old_links_and_is_not_built_again_until_asked() {
+        let scratch = dx_test_scratch::tempdir("dx-ide-py-groups-");
+        let root = scratch.path();
+        let old = install(root, "old", &[("old/__init__.py", "")]);
+        let dev = install(root, "dev", &[("dev/__init__.py", "")]);
+        let new = install(root, "new", &[("new/__init__.py", "")]);
+        let mut runner = python_tree(
+            root,
+            Groups::from([("//:default", Ok(vec![old])), ("//:dev", Ok(vec![dev]))]),
+        );
+        let (first, announced) = refresh_after_build(root, &runner);
+        assert_eq!(first.failed, []);
+        assert_eq!(announced, ["python"]);
+
+        dx_test_scratch::write_file(root, "MODULE.bazel", "2");
+        runner.groups = Groups::from([
+            ("//:default", Ok(vec![new])),
+            ("//:dev", Err("no wheel fits")),
+            ("//:lint", Err("no wheel fits")),
+        ]);
+        let (second, _) = refresh_after_build(root, &runner);
+        assert_eq!(second.failed.len(), 1, "{second:?}");
+        let message = &second.failed[0].1;
+        for part in ["//:dev: ", "//:lint: ", "no wheel fits"] {
+            assert!(message.contains(part), "{message}");
+        }
+        let linked = root.join(".cache/dx/ide/python/site-packages");
+        for (package, present) in [("new", true), ("dev", true), ("old", false)] {
+            let module = linked.join(package).join("__init__.py");
+            assert_eq!(module.exists(), present, "{package}");
+        }
+
+        let (third, silent) = refresh_after_build(root, &runner);
+        assert_eq!(third, Report::default());
+        assert_eq!(silent, Vec::<String>::new());
+        assert_eq!(failed_plugins(root).expect("state").len(), 1);
+        assert_eq!(refresh(root, &runner).expect("asked").failed.len(), 1);
+        scratch.close().expect("cleanup");
+    }
+
+    #[test]
+    fn packages_that_share_a_directory_name_import_as_python_would() {
+        let pkgutil = "__path__ = __import__('pkgutil').extend_path(__path__, __name__)\n";
+        let cases = [
+            ("no __init__.py", None, None, true),
+            ("pkgutil", Some(pkgutil), Some(pkgutil), true),
+            ("one of the two is a package", None, Some("x = 1\n"), false),
+        ];
+        for (case, one_init, two_init, joined) in cases {
+            let scratch = dx_test_scratch::tempdir("dx-ide-py-namespace-");
+            let root = scratch.path();
+            let tree = |name: &str, module: &'static str, init: Option<&str>| {
+                let made = install(root, name, &[(module, "")]);
+                if let Some(text) = init {
+                    let _same = install(root, name, &[("google/__init__.py", text)]);
+                }
+                made
+            };
+            let one = tree("one", "google/cloud/storage/__init__.py", one_init);
+            let two = tree("two", "google/cloud/vision/__init__.py", two_init);
+            let runner = python_tree(
+                root,
+                Groups::from([
+                    ("//:a", Ok(vec![one.clone(), one])),
+                    ("//:b", Ok(vec![two])),
+                ]),
+            );
+            assert_eq!(
+                refresh(root, &runner).expect("refresh").failed,
+                [],
+                "{case}"
+            );
+            let cloud = root.join(".cache/dx/ide/python/site-packages/google/cloud");
+            assert_eq!(cloud.join("storage/__init__.py").exists(), joined, "{case}");
+            assert!(cloud.join("vision/__init__.py").exists(), "{case}");
+            assert_eq!(missing_outputs(root), Vec::<String>::new(), "{case}");
+            scratch.close().expect("cleanup");
+        }
+    }
+
+    #[test]
+    fn a_link_to_a_file_that_is_gone_reruns_the_refresh_once() {
+        let scratch = dx_test_scratch::tempdir("dx-ide-dangling-");
+        let root = scratch.path();
+        let make = |name| install(root, name, &[("google/api/__init__.py", "")]);
+        let other = install(root, "other", &[("google/rpc/__init__.py", "")]);
+        let runner = python_tree(
+            root,
+            Groups::from([
+                ("//:a", Ok(vec![make("requests"), other])),
+                ("//:bad", Err("no wheel fits")),
+            ]),
+        );
+        assert!(refresh_after_build(root, &runner).0.ran);
+        assert!(!refresh_after_build(root, &runner).0.ran);
+        std::fs::remove_dir_all(root.join("store/requests")).expect("clean");
+        let _made = make("again");
+        assert!(refresh_after_build(root, &runner).0.ran);
+        assert!(!refresh_after_build(root, &runner).0.ran);
+
+        let ts = scratch.path().join("ts");
+        dx_test_scratch::write_file(&ts, "a.ts", "");
+        let typescript = fake(&ts);
+        assert!(refresh_after_build(&ts, &typescript).0.ran);
+        std::fs::remove_dir_all(typescript.lib.join("lib")).expect("clean");
+        assert_eq!(missing_outputs(&ts), [".cache/dx/ide/typescript/lib"]);
         scratch.close().expect("cleanup");
     }
 
@@ -775,7 +1092,7 @@ mod tests {
         std::fs::write(root.join("app.ts"), "").expect("ts");
         let plugin = Plugin {
             commands: &[("nope", "nope")],
-            extensions: &["ts"],
+            needs: Needs::Files(&["ts"]),
             name: "bogus",
             outputs: &[],
             write: fail,
@@ -811,7 +1128,7 @@ mod tests {
         std::fs::write(root.join("main.py"), "").expect("py");
         std::fs::write(
             root.join(python::lock_name()),
-            "[[package]]\nname = \"requests\"\nsource = { registry = \"x\" }\n",
+            "version = 1\n[[package]]\nname = \"requests\"\nversion = \"2\"\nsource = { registry = \"x\" }\n",
         )
         .expect("lock");
         let site = root.join("store/requests.install/lib/python3.12/site-packages");
@@ -825,8 +1142,9 @@ mod tests {
         let runner = Fake {
             aquery: String::new(),
             calls: Cell::new(0),
-            groups: vec![root.join("store/requests.install")],
+            groups: Groups::from([("//:group", Ok(vec![root.join("store/requests.install")]))]),
             lib: interpreter,
+            more: Vec::new(),
         };
         let report = refresh(root, &runner).expect("refresh");
         assert_eq!(report.failed, []);
@@ -847,12 +1165,17 @@ mod tests {
         let runner = Fake {
             aquery: String::new(),
             calls: Cell::new(0),
-            groups: Vec::new(),
+            groups: Groups::new(),
             lib: interpreter,
+            more: Vec::new(),
         };
         assert!(refresh(root, &runner).expect("first").ran);
         assert!(!refresh(root, &runner).expect("second").ran);
-        std::fs::write(root.join(python::lock_name()), "version = 2\n").expect("lock");
+        std::fs::write(
+            root.join(python::lock_name()),
+            "version = 1\nrevision = 1\n",
+        )
+        .expect("lock");
         assert!(refresh(root, &runner).expect("third").ran);
         scratch.close().expect("cleanup");
     }

@@ -10,13 +10,11 @@ package(
 asciidoc_library(
     name = "conformance",
     srcs = ["clean.adoc"],
-    aspect_hints = ["//core/quality:corpus_vale_config"],
 )
 
 asciidoc_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.adoc"],
-    aspect_hints = ["//core/quality:corpus_vale_config"],
     tags = ["manual"],
 )
 
@@ -33,9 +31,11 @@ dx_conformance_suite(
         "build_test": "asciidoc has no binary rule",
         "coverage_test": "asciidoc has no test rule",
         "cross_test": "asciidoc has no binary rule",
+        "empty_test": "asciidoc has no test rule",
         "fail_test": "asciidoc has no test rule",
         "format_error_test": "no maintained AsciiDoc formatter exists",
         "format_test": "no maintained AsciiDoc formatter exists",
+        "identical_test": "asciidoc has only lint and format; nothing is built",
         "lock_test": "asciidoc has no package manager",
         "pass_test": "asciidoc has no test rule",
         "runfiles_test": "asciidoc has no binary rule",

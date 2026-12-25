@@ -1,11 +1,9 @@
 use crate::rootpath::RootPath;
 use core::fmt::Write as _;
-use dx_os_sys_core::fs::{link_dir, link_file};
 use dx_path::without_verbatim;
+use dx_testing_base::symlink;
 use std::collections::BTreeMap;
 use std::fs;
-#[cfg(unix)]
-use std::fs::Permissions;
 use std::io::Result as IoResult;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -136,56 +134,6 @@ pub fn cached_tree(key: &'static str, build: impl FnOnce(&Path)) -> &'static Pat
 
 #[track_caller]
 #[inline]
-pub fn copy_tree(from: &Path, to: &Path) {
-    fs::create_dir_all(to).unwrap_or_else(|error| panic!("create {}: {error}", to.display()));
-    for entry in
-        fs::read_dir(from).unwrap_or_else(|error| panic!("read {}: {error}", from.display()))
-    {
-        let entry = entry.unwrap_or_else(|error| panic!("entry of {}: {error}", from.display()));
-        let source = entry.path();
-        let target = to.join(entry.file_name());
-        let kind = entry
-            .file_type()
-            .unwrap_or_else(|error| panic!("type of {}: {error}", source.display()));
-        if kind.is_symlink() {
-            let destination = fs::read_link(&source)
-                .unwrap_or_else(|error| panic!("readlink {}: {error}", source.display()));
-            symlink(&destination, &target, &source);
-        } else if kind.is_dir() {
-            copy_tree(&source, &target);
-        } else {
-            let _unused = fs::copy(&source, &target)
-                .unwrap_or_else(|error| panic!("copy {}: {error}", source.display()));
-            make_writable(&target);
-        }
-    }
-}
-
-#[cfg(unix)]
-#[track_caller]
-fn make_writable(path: &Path) {
-    use std::os::unix::fs::PermissionsExt as _;
-    let mode = fs::metadata(path)
-        .unwrap_or_else(|error| panic!("stat {}: {error}", path.display()))
-        .permissions()
-        .mode();
-    fs::set_permissions(path, Permissions::from_mode(mode | 0o200))
-        .unwrap_or_else(|error| panic!("chmod {}: {error}", path.display()));
-}
-
-#[cfg(not(unix))]
-#[track_caller]
-fn make_writable(path: &Path) {
-    dx_tool_sys::fs::make_writable(path);
-    let readonly = fs::metadata(path)
-        .unwrap_or_else(|error| panic!("stat {}: {error}", path.display()))
-        .permissions()
-        .readonly();
-    assert!(!readonly, "cannot make {} writable", path.display());
-}
-
-#[track_caller]
-#[inline]
 pub fn empty_git_repo(dir: &Path) {
     let git = dir.join(".git");
     for sub in ["objects", "refs"] {
@@ -295,18 +243,6 @@ pub(super) fn read_lines(path: &Path) -> IoResult<Vec<String>> {
 #[inline]
 pub fn shell_script(path: &Path, body: &str) {
     executable_script(path, &format!("#!/bin/sh\n{body}"));
-}
-
-#[track_caller]
-fn symlink(destination: &Path, link: &Path, source: &Path) {
-    let made = if source.is_dir() {
-        link_dir(destination, link)
-    } else if cfg!(windows) {
-        link_file(source, link)
-    } else {
-        link_file(destination, link)
-    };
-    made.unwrap_or_else(|error| panic!("link {}: {error}", source.display()));
 }
 
 #[track_caller]

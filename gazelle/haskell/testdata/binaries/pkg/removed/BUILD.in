@@ -1,0 +1,23 @@
+load("@rules_dx//haskell:defs.bzl", "haskell_binary", "haskell_library")
+
+haskell_library(
+    name = "removed",
+    srcs = ["Keep.hs"],
+    visibility = ["//visibility:public"],
+    deps = ["@dx_haskell_toolchains//lib:base"],
+)
+
+haskell_binary(
+    name = "Old",
+    srcs = ["Old.hs"],
+    deps = [
+        ":removed",
+        "@dx_haskell_toolchains//lib:base",
+    ],
+)
+
+haskell_binary(
+    name = "server",
+    srcs = ["deleted.hs"],
+    tags = ["manual"],
+)

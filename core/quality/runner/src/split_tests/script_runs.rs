@@ -89,6 +89,63 @@ fn a_tool_that_finds_its_config_from_its_directory_runs_where_the_config_is() {
 }
 
 #[test]
+fn ruff_and_eslint_find_a_root_config_and_the_nested_ones_themselves() {
+    let both = ["lint", "format"].as_slice();
+    for (shard, flag, capabilities, config, wanted) in [
+        (RUFF, "--config", both, "ruff.toml", None),
+        (RUFF, "--config", both, ".ruff.toml", None),
+        (
+            RUFF,
+            "--config",
+            both,
+            "lint/ruff.toml",
+            Some("${scratch}/lint/ruff.toml"),
+        ),
+        (
+            RUFF,
+            "--config",
+            both,
+            "_external/r/ruff.toml",
+            Some("${scratch}/_external/r/ruff.toml"),
+        ),
+        (ESLINT, "-c", &["lint"], "eslint.config.mjs", None),
+        (ESLINT, "-c", &["lint"], "eslint.config.js", None),
+        (
+            ESLINT,
+            "-c",
+            &["lint"],
+            "lint/eslint.config.mjs",
+            Some("${scratch}/lint/eslint.config.mjs"),
+        ),
+        (
+            ESLINT,
+            "-c",
+            &["lint"],
+            "own.mjs",
+            Some("${scratch}/own.mjs"),
+        ),
+    ] {
+        for &capability in capabilities {
+            let planned = Shard {
+                capability,
+                config: Some((config, "")),
+                ..shard
+            }
+            .planned();
+            for command in commands(&planned.plan) {
+                let argv = arguments(command);
+                let passed = argv
+                    .iter()
+                    .position(|arg| *arg == flag)
+                    .map(|at| argv[at + 1].as_str());
+                assert_eq!(passed, wanted, "{capability} {config}");
+                assert!(argv.iter().all(|arg| *arg != "--isolated"), "{argv:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_finding_starts_at_the_byte_of_its_line_and_column() {
     let cases: [(Shard, Out<'_>, u64); 2] = [
         (
@@ -128,7 +185,10 @@ fn eslint_launches_the_declared_program_with_the_declared_env() {
     for command in commands(&planned.plan) {
         assert_eq!(command.argv[0], "external/eslint/eslint");
         assert_eq!(arguments(command).last().unwrap(), FILES);
-        assert_eq!(env_value(command, "JS_BINARY__NO_CD_BINDIR"), Some("1"));
+        assert_eq!(
+            env_value(command, "JS_BINARY__NO_CD_BINDIR").as_deref(),
+            Some("1")
+        );
     }
     assert_eq!(planned.plan.stages[0].files, ["src dir/my file.js"]);
     let error = ESLINT.refused_with(|_, doc| doc["tools"]["eslint"]["binary"] = json!(""));

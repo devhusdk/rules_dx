@@ -25,7 +25,7 @@ _DIFF_START = ("--- ", "diff ")
 _RECENT = 20
 _NOT_FOUND = 404
 _UNPROCESSABLE = 422
-_RELEASED_MIN_ARGC = 3
+_RELEASED_ARGC = 4
 
 Json = Any
 Ref = int | str
@@ -379,10 +379,11 @@ def main(argv: Sequence[str]) -> None:
     workspace = os.environ.get("BUILD_WORKSPACE_DIRECTORY", ".")
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if list(argv[1:2]) == ["--released"]:
-        if len(argv) < _RELEASED_MIN_ARGC:
-            msg = "usage: upstream.py --released <out.json> [<patch>...]"
+        if len(argv) != _RELEASED_ARGC:
+            msg = "usage: upstream.py --released <out.json> <patches.txt>"
             raise SystemExit(msg)
-        found = released_tags(GitHub(token), workspace, argv[3:])
+        names = Path(argv[3]).read_text(encoding="utf-8").splitlines()
+        found = released_tags(GitHub(token), workspace, names)
         with Path(argv[2]).open("w", encoding="utf-8", newline="\n") as handle:
             json.dump(found, handle, indent=2, sort_keys=True)
         return

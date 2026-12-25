@@ -1,0 +1,21 @@
+Upstream: held (bazelbuild/rules_android)
+Why: `Desugar` read the time of a copied entry in the time zone of the host and wrote it as UTC, so one jar had other bytes in every time zone. The entry gets the fixed time that the class files in the same jar have.
+--- a/src/tools/java/com/google/devtools/build/android/r8/ZipUtils.java
++++ b/src/tools/java/com/google/devtools/build/android/r8/ZipUtils.java
+@@ -60,15 +60,7 @@
+     if (entry.getCrc() != -1) {
+       copy.setCrc(entry.getCrc());
+     }
+-    if (entry.getCreationTime() != null) {
+-      copy.setCreationTime(entry.getCreationTime());
+-    }
+-    if (entry.getLastModifiedTime() != null) {
+-      copy.setLastModifiedTime(entry.getLastModifiedTime());
+-    }
+-    if (entry.getLastAccessTime() != null) {
+-      copy.setLastAccessTime(entry.getLastAccessTime());
+-    }
++    copy.setTime(0);
+     return copy;
+   }
+ 

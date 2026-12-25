@@ -292,15 +292,6 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 			return language.GenerateResult{}
 		}
 	}
-	appimages := appimageRules(args)
-	result.Gen = append(result.Gen, appimages...)
-	for range appimages {
-		result.Imports = append(result.Imports, nil)
-	}
-	if r := msixRule(args, read, rep); r != nil {
-		result.Gen = append(result.Gen, r)
-		result.Imports = append(result.Imports, nil)
-	}
 	images := ociImageNames(args.File)
 	for _, image := range images {
 		r := rule.NewRule(ociQualityKind, image+ociQualitySuffix)
@@ -321,8 +312,35 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 	return common.MergeStaleOwned(args, result, kinds, func(existing *rule.Rule) bool {
 		return !unbuildable[existing.Kind()] && slices.ContainsFunc(families, func(f family) bool {
 			return f.kind == existing.Kind() && f.target == existing.Name()
-		}) || ociStale(existing, images) || appimageStale(existing, args.RegularFiles) || msixStale(existing, args.RegularFiles) || lockCheckStale(existing, authoritative)
+		}) || ociStale(existing, images) || lockCheckStale(existing, authoritative)
 	})
+}
+
+func finish(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
+	removed := removedTargets(args)
+	binary := soleBinary(args, removed)
+	lost := lostFiles(args, kinds, binary)
+	stale := func(existing *rule.Rule) bool {
+		return !common.HasKeptAttr(existing) &&
+			(appimageStale(existing, args.RegularFiles, removed) || msixStale(existing, args.RegularFiles, removed) || lost(existing))
+	}
+	gen := appimageRules(args, binary)
+	if r := msixRule(args, binary, stale, rep); r != nil {
+		gen = append(gen, r)
+	}
+	result := language.GenerateResult{Gen: gen, Imports: make([]any, len(gen))}
+	return common.MergeStaleOwned(args, result, kinds, stale)
+}
+
+func removedTargets(args language.GenerateArgs) map[string]bool {
+	removed := make(map[string]bool)
+	for _, r := range common.RemovedRules(args) {
+		removed[r.Name()] = true
+	}
+	for _, r := range args.OtherGen {
+		delete(removed, r.Name())
+	}
+	return removed
 }
 
 type appxManifest struct {
@@ -335,7 +353,7 @@ type appxManifest struct {
 	Logo        string `xml:"Properties>Logo"`
 }
 
-func msixRule(args language.GenerateArgs, read readFunc, rep common.Reporter) *rule.Rule {
+func msixRule(args language.GenerateArgs, binary string, stale func(*rule.Rule) bool, rep common.Reporter) *rule.Rule {
 	if !slices.Contains(args.RegularFiles, msixManifest) {
 		return nil
 	}
@@ -343,22 +361,28 @@ func msixRule(args language.GenerateArgs, read readFunc, rep common.Reporter) *r
 	if len(notices) == 0 {
 		return nil
 	}
-	binary := soleBinary(args)
-	if binary == "" || handwrittenMsix(args.File, binary) {
+	if binary == "" || handwrittenMsix(args.File, binary, stale) {
 		return nil
 	}
-	data, ok := read(msixManifest)
+	data, ok := common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, msixManifest)
 	if !ok {
 		return nil
 	}
+	r, err := manifestMsix(data, binary, notices)
+	if err != nil {
+		rep.Fail(common.InPackage(args.Rel), "%s: %s: parse %s: %v", languageName, args.Rel, msixManifest, err)
+	}
+	return r
+}
+
+func manifestMsix(data []byte, binary string, notices []string) (*rule.Rule, error) {
 	var m appxManifest
 	if err := common.NewXMLDecoder(data).Decode(&m); err != nil {
-		rep.Fail(common.InPackage(args.Rel), "%s: %s: parse %s: %v", languageName, args.Rel, msixManifest, err)
-		return nil
+		return nil, err
 	}
 	logo := path.Clean(strings.ReplaceAll(m.Logo, `\`, "/"))
 	if m.Identity.Name == "" || m.Identity.Publisher == "" || m.Identity.Version == "" || !strings.HasSuffix(strings.ToLower(logo), ".png") || path.IsAbs(logo) || logo == ".." || strings.HasPrefix(logo, "../") {
-		return nil
+		return nil, nil
 	}
 	r := rule.NewRule(msixKind, binary+msixSuffix)
 	r.SetAttr("binary", ":"+binary)
@@ -370,24 +394,25 @@ func msixRule(args language.GenerateArgs, read readFunc, rep common.Reporter) *r
 	r.SetAttr("notice", notices)
 	r.SetAttr("publisher", m.Identity.Publisher)
 	r.SetAttr("version", m.Identity.Version)
-	return r
+	return r, nil
 }
 
-func handwrittenMsix(file *rule.File, binary string) bool {
+func handwrittenMsix(file *rule.File, binary string, stale func(*rule.Rule) bool) bool {
 	if file == nil {
 		return false
 	}
 	var names []string
 	for _, r := range file.Rules {
-		if r.Kind() == msixKind {
+		if r.Kind() == msixKind && !stale(r) {
 			names = append(names, r.Name())
 		}
 	}
 	return len(names) > 0 && !slices.Contains(names, binary+msixSuffix)
 }
 
-func msixStale(existing *rule.Rule, files []string) bool {
-	return existing.Kind() == msixKind && existing.Name() == strings.TrimPrefix(existing.AttrString("binary"), ":")+msixSuffix && !slices.Contains(files, msixManifest)
+func msixStale(existing *rule.Rule, files []string, removed map[string]bool) bool {
+	binary := strings.TrimPrefix(existing.AttrString("binary"), ":")
+	return existing.Kind() == msixKind && existing.Name() == binary+msixSuffix && (removed[binary] || !slices.Contains(files, msixManifest))
 }
 
 func noticeFiles(files []string) []string {
@@ -401,13 +426,9 @@ func noticeFiles(files []string) []string {
 	return notices
 }
 
-func appimageRules(args language.GenerateArgs) []*rule.Rule {
+func appimageRules(args language.GenerateArgs, binary string) []*rule.Rule {
 	notices := noticeFiles(args.RegularFiles)
-	if len(notices) == 0 {
-		return nil
-	}
-	binary := soleBinary(args)
-	if binary == "" {
+	if len(notices) == 0 || binary == "" {
 		return nil
 	}
 	var out []*rule.Rule
@@ -416,29 +437,27 @@ func appimageRules(args language.GenerateArgs) []*rule.Rule {
 		if !ok || name == "" || strings.Contains(name, "/") {
 			continue
 		}
-		icon := ""
-		for _, ext := range []string{".png", ".svg"} {
-			if slices.Contains(args.RegularFiles, name+ext) {
-				icon = name + ext
-				break
-			}
-		}
+		icon := appimageIcon(args.RegularFiles, name)
 		if icon == "" || handwrittenAppimage(args.File, desktop) {
 			continue
 		}
-		r := rule.NewRule(appimageKind, name+appimageSuffix)
-		r.SetAttr("app_name", name)
-		r.SetAttr("binary", ":"+binary)
-		r.SetAttr("desktop", desktop)
-		r.SetAttr("icon", icon)
-		r.SetAttr("notice", notices)
-		r.SetAttr("version", appimageVersion)
-		out = append(out, r)
+		out = append(out, newAppimage(name, binary, icon, notices))
 	}
 	return out
 }
 
-func soleBinary(args language.GenerateArgs) string {
+func newAppimage(name, binary, icon string, notices []string) *rule.Rule {
+	r := rule.NewRule(appimageKind, name+appimageSuffix)
+	r.SetAttr("app_name", name)
+	r.SetAttr("binary", ":"+binary)
+	r.SetAttr("desktop", name+".desktop")
+	r.SetAttr("icon", icon)
+	r.SetAttr("notice", notices)
+	r.SetAttr("version", appimageVersion)
+	return r
+}
+
+func soleBinary(args language.GenerateArgs, removed map[string]bool) string {
 	names := map[string]bool{}
 	add := func(r *rule.Rule) {
 		if strings.HasSuffix(r.Kind(), "_binary") && r.Name() != "" {
@@ -447,7 +466,9 @@ func soleBinary(args language.GenerateArgs) string {
 	}
 	if args.File != nil {
 		for _, r := range args.File.Rules {
-			add(r)
+			if !removed[r.Name()] {
+				add(r)
+			}
 		}
 	}
 	for _, r := range args.OtherGen {
@@ -469,9 +490,51 @@ func handwrittenAppimage(file *rule.File, desktop string) bool {
 	})
 }
 
-func appimageStale(existing *rule.Rule, files []string) bool {
+func appimageStale(existing *rule.Rule, files []string, removed map[string]bool) bool {
+	binary := strings.TrimPrefix(existing.AttrString("binary"), ":")
 	desktop := existing.AttrString("desktop")
-	return existing.Kind() == appimageKind && existing.Name() == strings.TrimSuffix(desktop, ".desktop")+appimageSuffix && !slices.Contains(files, desktop)
+	return existing.Kind() == appimageKind && existing.Name() == strings.TrimSuffix(desktop, ".desktop")+appimageSuffix && (removed[binary] || !slices.Contains(files, desktop))
+}
+
+func appimageIcons(name string) []string { return []string{name + ".png", name + ".svg"} }
+
+func appimageIcon(files []string, name string) string {
+	for _, icon := range appimageIcons(name) {
+		if slices.Contains(files, icon) {
+			return icon
+		}
+	}
+	return ""
+}
+
+func lostFiles(args language.GenerateArgs, kinds map[string]rule.KindInfo, binary string) func(*rule.Rule) bool {
+	entries, files := common.NewEntries(args, kinds), args.RegularFiles
+	listed := func(string) bool { return true }
+	return func(existing *rule.Rule) bool {
+		notices := existing.AttrStrings("notice")
+		if binary == "" || !common.AllMatch(notices, func(name string) bool { return slices.Contains(appimageNotices, name) }) {
+			return false
+		}
+		lostNotice := len(noticeFiles(files)) == 0 && entries.AllGone(existing, []string{"notice"}, listed)
+		switch existing.Kind() {
+		case appimageKind:
+			app, icon := existing.AttrString("app_name"), existing.AttrString("icon")
+			lostIcon := appimageIcon(files, app) == "" && slices.Contains(appimageIcons(app), icon) && entries.Gone(icon)
+			return (lostIcon || lostNotice && icon == appimageIcon(files, app)) && existing.Name() == app+appimageSuffix &&
+				common.SameAttrs(args.File, existing, newAppimage(app, binary, icon, notices))
+		case msixKind:
+			if !lostNotice || existing.Name() != binary+msixSuffix {
+				return false
+			}
+			data, err := common.ReadOptional(filepath.Join(args.Dir, msixManifest))
+			if err != nil || data == nil {
+				return false
+			}
+			want, err := manifestMsix(data, binary, notices)
+			return err == nil && want != nil && common.SameAttrs(args.File, existing, want)
+		}
+		return false
+	}
 }
 
 func ociImageNames(file *rule.File) []string {
@@ -502,6 +565,14 @@ func handwritten(file *rule.File, f family, srcs []string) bool {
 	})
 }
 
+type ownershipLang struct {
+	*common.SingleLang
+}
+
+func (l *ownershipLang) FinishPackage(args language.GenerateArgs) (language.GenerateResult, []common.GenerationError) {
+	return l.Finish(args, finish)
+}
+
 func NewLanguage() language.Language {
 	kindDefs := map[string]string{}
 	var extra, index []string
@@ -515,7 +586,7 @@ func NewLanguage() language.Language {
 	kindDefs[ociQualityKind] = "deploy:defs.bzl"
 	kindDefs[lockCheckKind] = "core:defs.bzl"
 	extra = append(extra, appimageKind, msixKind, ociQualityKind, lockCheckKind)
-	return common.NewSingleLang(common.SingleLangSpec{
+	return &ownershipLang{SingleLang: common.NewSingleLang(common.SingleLangSpec{
 		LanguageName:   languageName,
 		LibraryKind:    families[0].kind,
 		ExtraKinds:     extra[1:],
@@ -527,7 +598,7 @@ func NewLanguage() language.Language {
 		IsImportSource: func(string) bool { return true },
 		UnresolvedHint: "ownership rules have no dependencies",
 		Generate:       generate,
-	})
+	})}
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

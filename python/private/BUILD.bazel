@@ -24,7 +24,6 @@ platform_settings(
 
 exports_files([
     "defs.bzl",
-    "py_cc_toolchain.bzl",
 ])
 
 real_source_target(
@@ -35,7 +34,6 @@ real_source_target(
         "grpc.bzl",
         "interpreters.bzl",
         "pbs_stripped.bzl",
-        "py_cc_toolchain.bzl",
     ],
     tags = ["corpus"],
 )

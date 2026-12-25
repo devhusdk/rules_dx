@@ -1,7 +1,0 @@
-extends: existence
-message: "Remove '%s' markers before merging."
-level: error
-tokens:
-  - TODO
-  - FIXME
-  - XXX

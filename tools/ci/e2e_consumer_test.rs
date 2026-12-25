@@ -12,9 +12,15 @@ mod tests {
     use std::process::Stdio;
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    const ROOT_ONLY_PACKAGES: [&str; 2] = [
+    const ROOT_ONLY_PACKAGES: [&str; 8] = [
+        "@@rules_dx++android+dx_android_sdk//:BUILD.bazel",
+        "@@rules_dx++apple+dx_apple_xcode//:BUILD.bazel",
+        "@@rules_dx++dx_gazelle+dx_gazelle//:BUILD.bazel",
         "@@rules_dx++dx_licenses+dx_licenses//:BUILD.bazel",
+        "@@rules_dx++dx_prebuilt+dx_prebuilt//:BUILD.bazel",
         "@@rules_dx++python+dx_python_toolchains//:all",
+        "@@rules_dx++qt+dx_qt//:BUILD.bazel",
+        "@@rules_dx++scala+dx_scala_toolchains//:BUILD.bazel",
     ];
 
     const SPAWN_STRATEGY: &str = if cfg!(windows) {
@@ -143,6 +149,12 @@ genrule(
             self.case.capture(command, "nested bazel")
         }
 
+        fn ignores(&self, rel: &str) -> bool {
+            self.kept[".gitignore"]
+                .lines()
+                .any(|line| line.strip_prefix('/') == Some(rel))
+        }
+
         fn changed_kept_files(&self) -> Vec<String> {
             let mut changed = Vec::new();
             for (path, bytes) in self.case.files() {
@@ -153,6 +165,7 @@ genrule(
                 match self.kept.get(&rel) {
                     Some(text) if text.as_bytes() == bytes => {}
                     Some(_) => changed.push(format!("changed {rel}")),
+                    None if self.ignores(&rel) => {}
                     None => changed.push(format!("added {rel}")),
                 }
             }
@@ -166,7 +179,7 @@ genrule(
     }
 
     fn upload_flag(case: &Case) -> Option<&'static str> {
-        case.reads_remote_cache().then_some(UPLOAD)
+        case.seeds_remote_cache().then_some(UPLOAD)
     }
 
     fn assert_reads_only_analysis_inputs(workspace: &Path) {
@@ -267,7 +280,7 @@ genrule(
         let relative = format!(
             "local_path_override(\n    module_name = \"rules_dx\",\n    path = \"{up}\",\n)\n"
         );
-        let local = text.replace(&relative, &compose::local_rules_dx(rules));
+        let local = text.replace(&relative, &dx_module_bazel::local_rules_dx(rules));
         assert!(
             local != text || !text.contains("module_name = \"rules_dx\""),
             "{rel} overrides rules_dx with a path other than {up}"
@@ -360,8 +373,8 @@ genrule(
         assert!(first.status.success(), "first build:\n{}", first.combined());
         let module = dx_testing::read(&case.join("MODULE.bazel"));
         let upgraded = module.replace(
-            &compose::local_rules_dx(&before),
-            &compose::local_rules_dx(after),
+            &dx_module_bazel::local_rules_dx(&before),
+            &dx_module_bazel::local_rules_dx(after),
         );
         assert_ne!(upgraded, module, "MODULE.bazel names no local rules_dx");
         case.write("MODULE.bazel", &upgraded);

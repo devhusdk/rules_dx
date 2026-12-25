@@ -48,6 +48,7 @@ def build_file(package):
                 "    includes = %s," % list_literal([include] + header_paths),
                 "    deps = %s," % list_literal(deps),
                 '    aspect_hints = [":%s_hint"],' % name,
+                "    warnings_as_errors = False,",
                 '    visibility = ["//visibility:public"],',
                 ")",
                 "",
@@ -101,4 +102,4 @@ def build_file(package):
         ]
     return "\n".join(lines)
 
-swiftpm = lock_extension(build_file)
+swiftpm = lock_extension("swiftpm", build_file)

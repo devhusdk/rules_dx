@@ -1,14 +1,11 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use core::fmt;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{self, Write as _};
 use std::path::PathBuf;
 
 use dx_lock::{
-    Archive, Download, Error, HttpFetch, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver,
-    Scratch, Spec,
+    Archive, Download, Error, Lock, Package, RESOLVER_TIMEOUT, Resolution, Resolver, Scratch, Spec,
 };
+use dx_lockfiles::package_resolved;
 use serde_json::{Map, Value, json};
 
 pub struct Swift<'a> {
@@ -139,43 +136,30 @@ impl<'a> Swift<'a> {
         }
         let text = std::fs::read_to_string(&path)
             .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
-        let state: Value = serde_json::from_str(&text)
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
-        let version = state.get("version").and_then(Value::as_u64).unwrap_or(0);
-        if version != 2 && version != 3 {
-            return Err(Error::new(format!(
-                "{} has version {version}; want 2 or 3",
-                self.state
-            )));
-        }
-        let mut pins = Vec::new();
-        for pin in elements(state.get("pins")) {
-            let identity = field(pin, "identity")?.to_owned();
-            let location = field(pin, "location")?;
-            let pin_state = pin
-                .get("state")
-                .ok_or_else(|| Error::new(format!("pin {identity} has no state")))?;
-            let revision = field(pin_state, "revision")?;
-            let repository = github_repository(location).ok_or_else(|| {
-                Error::new(format!(
-                    "pin {identity} is at {location}; only github.com is supported"
-                ))
-            })?;
-            pins.push(Pin {
-                identity,
-                strip_prefix: format!("{}-{revision}", repository.1),
-                url: format!(
-                    "https://github.com/{}/{}/archive/{revision}.tar.gz",
-                    repository.0, repository.1
-                ),
-                version: pin_state
-                    .get("version")
-                    .and_then(Value::as_str)
-                    .unwrap_or(revision)
-                    .to_owned(),
-            });
-        }
-        Ok(pins)
+        package_resolved::pins(&text)
+            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?
+            .into_iter()
+            .map(|pin| {
+                let identity = pin.identity;
+                let location = pin.location;
+                let Some(revision) = pin.revision else {
+                    return Err(Error::new(format!(
+                        "pin {identity} is from a registry; only github.com is supported"
+                    )));
+                };
+                let (owner, repo) = github_repository(&location).ok_or_else(|| {
+                    Error::new(format!(
+                        "pin {identity} is at {location}; only github.com is supported"
+                    ))
+                })?;
+                Ok(Pin {
+                    identity,
+                    strip_prefix: format!("{repo}-{revision}"),
+                    url: format!("https://github.com/{owner}/{repo}/archive/{revision}.tar.gz"),
+                    version: pin.version.unwrap_or(revision),
+                })
+            })
+            .collect()
     }
 
     fn write_state(&self, scratch: &Scratch) -> Result<(), Error> {
@@ -239,7 +223,7 @@ impl<'a> Swift<'a> {
             "{{\n  \"pins\" : [\n{}\n  ],\n  \"version\" : 3\n}}\n",
             entries.join(",\n")
         );
-        std::fs::write(scratch.set().join(&self.state), state)
+        dx_atomic_fs::write_scratch(&scratch.set().join(&self.state), state.as_bytes())
             .map_err(|error| Error::new(format!("{}: {error}", self.state)))
     }
 }
@@ -469,14 +453,13 @@ pub fn library_targets(
 }
 
 fn unchanged<'l>(old: &'l Lock, pin: &Pin) -> Option<&'l Package> {
-    old.packages.iter().find(|package| {
-        package.name == pin.identity
-            && package.version == pin.version
-            && matches!(
-                package.archives.as_slice(),
-                [archive] if archive.urls == [pin.url.as_str()] && archive.strip_prefix == pin.strip_prefix
-            )
-    })
+    old.locked(&pin.identity, &pin.version, &pin.url)
+        .filter(|package| {
+            package
+                .archives
+                .iter()
+                .all(|archive| archive.strip_prefix == pin.strip_prefix)
+        })
 }
 
 fn product_owners<'a>(
@@ -642,19 +625,9 @@ fn package_of(entry: &Described, owners: &BTreeMap<&str, Vec<&str>>) -> Result<P
 #[must_use]
 #[inline]
 pub fn run_process(args: &[String]) -> i32 {
-    let (paths, rest) = match dx_lock::tool_paths(args, &["--swift"]) {
-        Ok(split) => split,
-        Err(error) => {
-            drop(writeln!(io::stderr(), "swift_lock: {error}"));
-            return 2;
-        }
-    };
-    let Some(swift) = paths.into_iter().next() else {
-        return 2;
-    };
-    let Some(hub) = dx_families::hub("swiftpm") else {
-        return dx_lock::missing_hub("swiftpm");
-    };
-    let spec = Spec::from(hub);
-    dx_lock::run_process(&spec, &Swift::new(swift, &spec, &HttpFetch::new()), &rest)
+    dx_lock::with_tools("swift_lock", ["--swift"], args, |[swift], rest| {
+        dx_lock::run_hub("swiftpm", Spec::from, rest, |_, spec, http| {
+            Box::new(Swift::new(swift, spec, http))
+        })
+    })
 }

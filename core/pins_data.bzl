@@ -104,12 +104,12 @@ PINS = {
                 "version": "21.1.8",
             },
             "rules_fortran": {
-                "sha256": "63e5468dce5e681be1fccbd77b297b71fd4623ff82ebea995ad6d973c3af44df",
-                "strip_prefix": "rules_fortran-7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc",
+                "sha256": "94328baa9c49617dcd9f203b4d1bbacdb5b04e939ea08d21023ce3bb940aedfa",
+                "strip_prefix": "rules_fortran-366f16ba04e0f6560b319b85db17132a273223f1",
                 "urls": [
-                    "https://github.com/miinso/rules_fortran/archive/7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc.tar.gz",
+                    "https://github.com/miinso/rules_fortran/archive/366f16ba04e0f6560b319b85db17132a273223f1.tar.gz",
                 ],
-                "version": "7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc",
+                "version": "366f16ba04e0f6560b319b85db17132a273223f1",
             },
         },
         "cells": {
@@ -312,6 +312,38 @@ PINS = {
                     "https://repo1.maven.org/maven2/net/sf/jopt-simple/jopt-simple/5.0.4/jopt-simple-5.0.4.jar",
                 ],
                 "version": "5.0.4",
+            },
+            "dx_junit_apiguardian_api": {
+                "sha256": "b509448ac506d607319f182537f0b35d71007582ec741832a1f111e5b5b70b38",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/apiguardian/apiguardian-api/1.1.2/apiguardian-api-1.1.2.jar",
+                ],
+                "version": "1.1.2",
+            },
+            "dx_junit_platform_commons": {
+                "sha256": "a4774ae923c109544034aeae7c762cf017fbcdd1342403ba90e0921984b608c3",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-commons/6.1.3/junit-platform-commons-6.1.3.jar",
+                ],
+                "version": "6.1.3",
+            },
+            "dx_junit_platform_engine": {
+                "sha256": "21ad7ad3a35beda16387979317be1833a72a71d812f9a66ee4b9a7bafb56334c",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-engine/6.1.3/junit-platform-engine-6.1.3.jar",
+                ],
+                "version": "6.1.3",
+            },
+            "dx_junit_platform_launcher": {
+                "sha256": "1dec64b1fc0b7c47a11302aa5b4d37d8160c041b396e27067709ce775601a7b6",
+                "type": "jar",
+                "urls": [
+                    "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-launcher/6.1.3/junit-platform-launcher-6.1.3.jar",
+                ],
+                "version": "6.1.3",
             },
             "dx_thrift_commons_lang3": {
                 "sha256": "4eeeae8d20c078abb64b015ec158add383ac581571cddc45c68f0c9ae0230720",
@@ -1269,6 +1301,14 @@ ARCHIVES = {
         ],
         "version": "26.12.11",
     },
+    "dx_gcc_toolchain": {
+        "sha256": "4bba3c6639c575d56529f6bffd30aa3c9c33e678f06514e64bb36c1790790203",
+        "strip_prefix": "gcc-toolchain-0.13.0",
+        "urls": [
+            "https://github.com/f0rmiga/gcc-toolchain/releases/download/0.13.0/gcc-toolchain-0.13.0.tar.gz",
+        ],
+        "version": "0.13.0",
+    },
     "dx_hermetic_launcher": {
         "sha256": "b97f9c83015530e7146f9dc3f1f4098f6e2ebccf68380f9bb2a548d962d04ef0",
         "strip_prefix": "hermetic-launcher-0dc01c7a8a4656afb921fd99e1d1014e24daf104",
@@ -1431,6 +1471,38 @@ ARCHIVES = {
             "https://repo1.maven.org/maven2/net/sf/jopt-simple/jopt-simple/5.0.4/jopt-simple-5.0.4.jar",
         ],
         "version": "5.0.4",
+    },
+    "dx_junit_apiguardian_api": {
+        "sha256": "b509448ac506d607319f182537f0b35d71007582ec741832a1f111e5b5b70b38",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/apiguardian/apiguardian-api/1.1.2/apiguardian-api-1.1.2.jar",
+        ],
+        "version": "1.1.2",
+    },
+    "dx_junit_platform_commons": {
+        "sha256": "a4774ae923c109544034aeae7c762cf017fbcdd1342403ba90e0921984b608c3",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-commons/6.1.3/junit-platform-commons-6.1.3.jar",
+        ],
+        "version": "6.1.3",
+    },
+    "dx_junit_platform_engine": {
+        "sha256": "21ad7ad3a35beda16387979317be1833a72a71d812f9a66ee4b9a7bafb56334c",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-engine/6.1.3/junit-platform-engine-6.1.3.jar",
+        ],
+        "version": "6.1.3",
+    },
+    "dx_junit_platform_launcher": {
+        "sha256": "1dec64b1fc0b7c47a11302aa5b4d37d8160c041b396e27067709ce775601a7b6",
+        "type": "jar",
+        "urls": [
+            "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-launcher/6.1.3/junit-platform-launcher-6.1.3.jar",
+        ],
+        "version": "6.1.3",
     },
     "dx_katana_code": {
         "sha256": "fde8f5c3c007172b125517766ebed88e24a292a5c38e8ea93f6fbbd07a7bfb82",
@@ -1689,12 +1761,12 @@ ARCHIVES = {
         "version": "0.27.0",
     },
     "julia_src": {
-        "sha256": "38cddf7585580acdef453986d399da48f3f742cca2b727598ee93e4a548d2c65",
-        "strip_prefix": "julia-1.13.4",
+        "sha256": "51581d406aa4fa05f65f2abc81dcc474fb11af4833c09ed6a9f1a2cfa8b06916",
+        "strip_prefix": "julia-1.13.5",
         "urls": [
-            "https://github.com/JuliaLang/julia/releases/download/v1.13.4/julia-1.13.4.tar.gz",
+            "https://github.com/JuliaLang/julia/releases/download/v1.13.5/julia-1.13.5.tar.gz",
         ],
-        "version": "1.13.4",
+        "version": "1.13.5",
     },
     "julia_src_libllvm": {
         "sha256": "7fbae13f564f99afb9f8cc9ce8f95631f2eebf5f8bc84a225d4c441d7e245131",
@@ -1738,12 +1810,12 @@ ARCHIVES = {
         "version": "e5e799221b45bbb90f5fdc5c69b6b8dfbf017e78",
     },
     "julia_src_zstd": {
-        "sha256": "8b2d56159d22748eca8137d4df63699be3e01e3d788bd36f92c65750f8168dc6",
+        "sha256": "63ffcb400df48ca13ab85a8f85193b50bd056a3f7d8b6c6b2c9f14555ad25b6c",
         "type": "tar.gz",
         "urls": [
-            "https://github.com/JuliaBinaryWrappers/Zstd_jll.jl/releases/download/Zstd-v1.5.7%2B1/Zstd.v1.5.7.x86_64-linux-gnu.tar.gz",
+            "https://github.com/JuliaBinaryWrappers/Zstd_jll.jl/releases/download/Zstd-v1.6.0%2B1/Zstd.v1.6.0.x86_64-linux-gnu.tar.gz",
         ],
-        "version": "1.5.7+1",
+        "version": "1.6.0+1",
     },
     "kcov": {
         "sha256": "b3842b5d918699e2ce428be4c8e8232dc4083e2b28a16bf3ecb1d226e25fdb85",
@@ -1869,12 +1941,12 @@ ARCHIVES = {
         "version": "2.6.1",
     },
     "rules_cuda": {
-        "sha256": "9a48de90be77dc07cae2eba84f704fd46f57bec2b2a6682185c975d343ecc583",
-        "strip_prefix": "rules_cuda-240c4bedab5bdbfe1e9115e337c3a59fb1341634",
+        "sha256": "9d08a159ee787c62028d8db738b448796e2dbdae56969135836993c2a3e18aa7",
+        "strip_prefix": "rules_cuda-0488dd782551ef94a17debfe9531a0a3900292bc",
         "urls": [
-            "https://github.com/bazel-contrib/rules_cuda/archive/240c4bedab5bdbfe1e9115e337c3a59fb1341634.tar.gz",
+            "https://github.com/bazel-contrib/rules_cuda/archive/0488dd782551ef94a17debfe9531a0a3900292bc.tar.gz",
         ],
-        "version": "240c4bedab5bdbfe1e9115e337c3a59fb1341634",
+        "version": "0488dd782551ef94a17debfe9531a0a3900292bc",
     },
     "rules_d": {
         "sha256": "537cb099e1daec4ddb18e9c39d5be2b80d1cbbdad6dde62e09f3f7ee2a0f8bee",
@@ -1893,20 +1965,20 @@ ARCHIVES = {
         "version": "0.23.0",
     },
     "rules_fortran": {
-        "sha256": "63e5468dce5e681be1fccbd77b297b71fd4623ff82ebea995ad6d973c3af44df",
-        "strip_prefix": "rules_fortran-7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc",
+        "sha256": "94328baa9c49617dcd9f203b4d1bbacdb5b04e939ea08d21023ce3bb940aedfa",
+        "strip_prefix": "rules_fortran-366f16ba04e0f6560b319b85db17132a273223f1",
         "urls": [
-            "https://github.com/miinso/rules_fortran/archive/7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc.tar.gz",
+            "https://github.com/miinso/rules_fortran/archive/366f16ba04e0f6560b319b85db17132a273223f1.tar.gz",
         ],
-        "version": "7c42e69265f27de5b7dbc7acfc9c1ea2a35240dc",
+        "version": "366f16ba04e0f6560b319b85db17132a273223f1",
     },
     "rules_haskell": {
-        "sha256": "1f4d99b9291952d84d2e1a8e5f5f07d84a0d99a1825f8b999609804e66e44da3",
-        "strip_prefix": "rules_haskell-ad02a18874275effa00617000354fe58f9fb5ebe",
+        "sha256": "44b6573f55008fd20813e41f462799e8cb9ba094efec1124c8b64c2474b8ca91",
+        "strip_prefix": "rules_haskell-4a7c826a71e62169504426aece2486c47363430b",
         "urls": [
-            "https://github.com/tweag/rules_haskell/archive/ad02a18874275effa00617000354fe58f9fb5ebe.tar.gz",
+            "https://github.com/tweag/rules_haskell/archive/4a7c826a71e62169504426aece2486c47363430b.tar.gz",
         ],
-        "version": "ad02a18874275effa00617000354fe58f9fb5ebe",
+        "version": "4a7c826a71e62169504426aece2486c47363430b",
     },
     "rules_julia": {
         "sha256": "791f7b6f3368922d24fbda3de268655e9bc102f3d91fb9dbc5992984bf92c73b",

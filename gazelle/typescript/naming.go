@@ -1,8 +1,9 @@
 package typescript
 
 import (
-	"github.com/devhusdk/rules_dx/gazelle/common"
 	"path"
+
+	"github.com/devhusdk/rules_dx/gazelle/common"
 )
 
 var SupportedExts = []string{".ts", ".tsx", ".mts", ".cts"}

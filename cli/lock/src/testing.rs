@@ -30,7 +30,7 @@ pub fn lock(
 pub fn dir_with(files: &[(&str, &str)]) -> TempDir {
     let dir = dx_test_scratch::tempdir("dx-lock-");
     for &(name, text) in files {
-        fs::write(dir.path().join(name), text).expect(name);
+        dx_testing::write(&dir.path().join(name), text);
     }
     dir
 }

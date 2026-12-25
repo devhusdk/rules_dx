@@ -1,6 +1,6 @@
 use super::fixtures::{
-    Fixture, Tool, batched_fixture, capture, check_argv, edited, joined, parsed, plan,
-    planned_from, run, scratch_path, staged_run, step_run, tool_request,
+    Fixture, Request, RequestDoc, Tool, batched_fixture, capture, check_argv, edited, joined,
+    parsed, plan, planned_from, run, scratch_path, staged_run, step_run, tool_request,
 };
 use super::tools::{CUE, FSHARPLINT, FSHARPLINT_CONTEXT, TAPLO};
 use quality_exec::schema::{
@@ -9,7 +9,7 @@ use quality_exec::schema::{
 use quality_result::proto::QualityResult;
 use serde_json::json;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[test]
 fn every_tool_has_a_split_row() {
@@ -31,7 +31,7 @@ fn no_two_modules_register_the_same_split_tool() {
     assert!(!seen.is_empty(), "no split rows are registered");
 }
 
-fn with_tool_files(request: &Path, tool_id: &str, files: &[(&str, &Path)]) {
+fn with_tool_files(request: &RequestDoc, tool_id: &str, files: &[(&str, &Path)]) {
     edited(request, |doc| {
         doc["tools"][tool_id]["files"] = json!(
             files
@@ -167,8 +167,7 @@ fn trivy_config_scans_a_terraform_module_with_its_dependency_module() {
             json!([{"workspace": "bucket/main.tf", "exec": module.to_str().unwrap()}]);
         doc["tools"]["trivy_config"]["path_tools"] = json!([{
             "name": "terraform_preflight",
-            "binary": "external/dx/dx",
-            "args": ["terraform_preflight"],
+            "binary": "external/dx/terraform_preflight",
         }]);
     });
     let (plan_path, planned) = planned_from(&root, &request);
@@ -269,11 +268,7 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
             json!([{"name": "bicep", "binary": "external/bicep/bicep", "args": []}]);
     });
     let plan_path = fixture.root.join("plan.json");
-    plan(
-        fixture.request.to_str().unwrap(),
-        plan_path.to_str().unwrap(),
-    )
-    .unwrap();
+    plan(&fixture.request, plan_path.to_str().unwrap()).unwrap();
     let planned = Plan::from_json(&fs::read(&plan_path).unwrap()).unwrap();
     let checks = &planned.stages[0].checks;
     assert_eq!(checks.len(), 2 * files.len(), "a build and a scan per file");
@@ -346,6 +341,45 @@ fn trivy_config_scans_the_arm_template_of_each_bicep_file_that_compiles() {
         ],
         "{result:?}"
     );
+}
+
+#[test]
+fn shell_tools_read_a_file_without_an_extension_only_when_its_shebang_names_a_shell() {
+    for (id, capability) in [("shellcheck", "lint"), ("shfmt", "format")] {
+        let shell = Tool {
+            class: "shell",
+            file: "a.sh",
+            id,
+        };
+        let mixed = batched_fixture(
+            &shell,
+            capability,
+            &[
+                ("a.sh", "echo a\n"),
+                ("bin/bash", "#!/usr/bin/env -S bash -eu\necho a\n"),
+                ("bin/elf", "\u{7f}ELF\u{2}\u{1}\u{1}\0\0"),
+                ("bin/plain", "echo a\n"),
+                ("bin/python", "#!/usr/bin/env python3\nprint('a')\n"),
+                ("bin/sh", "#! /bin/sh\r\necho a\r\n"),
+            ],
+        );
+        let plan = Plan::from_json(&fs::read(&mixed.plan).unwrap()).unwrap();
+        assert_eq!(
+            plan.stages[0].files,
+            ["a.sh", "bin/bash", "bin/sh"],
+            "{id}: {:?}",
+            plan.stages[0]
+        );
+        let binary = batched_fixture(&shell, capability, &[("bin/elf", "\u{7f}ELF")]);
+        let empty = Plan::from_json(&fs::read(&binary.plan).unwrap()).unwrap();
+        assert!(empty.stages[0].checks.is_empty(), "{id}: {empty:?}");
+        assert!(empty.stages[0].files.is_empty(), "{id}: {empty:?}");
+        let mut none = capture(Vec::new());
+        none.convergence = Convergence::Stable;
+        none.rounds = 1;
+        let result = parsed(&binary, &none).unwrap();
+        assert!(result.initial_diagnostics.is_empty(), "{id}: {result:?}");
+    }
 }
 
 #[test]
@@ -465,7 +499,7 @@ fn qmllint_takes_the_import_roots_the_qmldir_resolves_declare() {
     );
 }
 
-fn pkl_lsp_request(companions: &[&str]) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
+fn pkl_lsp_request(companions: &[&str]) -> Request {
     let pkl = Tool {
         class: "pkl",
         file: "a/a.pkl",
@@ -522,11 +556,7 @@ fn pkl_lsp_without_a_companion_has_no_plan() {
         let mut present = companions.to_vec();
         present.retain(|name| *name != absent);
         let (_dir, root, request) = pkl_lsp_request(&present);
-        let err = plan(
-            request.to_str().unwrap(),
-            root.join("plan.json").to_str().unwrap(),
-        )
-        .unwrap_err();
+        let err = plan(&request, root.join("plan.json").to_str().unwrap()).unwrap_err();
         assert!(
             err.contains(&format!("pkl_lsp needs the {absent} companion")),
             "{err}"
@@ -592,10 +622,6 @@ fn fsharplint_plans_the_compile_context_and_parses_a_clean_check() {
 #[test]
 fn fsharplint_refuses_a_target_without_a_compile_context() {
     let (_dir, root, request) = tool_request(&FSHARPLINT, "lint", "module A\n");
-    let err = plan(
-        request.to_str().unwrap(),
-        root.join("plan.json").to_str().unwrap(),
-    )
-    .unwrap_err();
+    let err = plan(&request, root.join("plan.json").to_str().unwrap()).unwrap_err();
     assert!(format!("{err:?}").contains("compile context"), "{err:?}");
 }

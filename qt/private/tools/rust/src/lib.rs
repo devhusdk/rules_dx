@@ -1,7 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
-use cxx as _;
-use cxx_qt as _;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::Path;

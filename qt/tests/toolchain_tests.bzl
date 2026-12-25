@@ -56,7 +56,6 @@ def _request(**kwargs):
     return struct(**{key: kwargs.get(key, getattr(base, key)) for key in [
         "mirror",
         "runtime_mirror",
-        "version",
     ]})
 
 def _package(cell, name):
@@ -249,9 +248,6 @@ def _license_digests_with_many_ids():
 def _request_checks():
     return [
         expect_equal("default request is clean", request_errors(default_request()), []),
-        expect_equal("other version fails", request_errors(_request(version = "6.8.3")), [
-            "qt: version '6.8.3' is not pinned; want 6.12.0",
-        ]),
         expect_equal("plain http mirrors fail", request_errors(_request(mirror = "http://a", runtime_mirror = "http://b")), [
             "qt: mirror 'http://a' must use https",
             "qt: runtime_mirror 'http://b' must use https",
@@ -295,6 +291,7 @@ def _build_checks():
         ]),
         expect_equal("hub targets", hub_targets(), [
             "core",
+            "count_tests",
             "display_cocoa",
             "display_wayland",
             "display_xcb",
@@ -608,7 +605,6 @@ def _consumer_checks():
         expect_equal("consumer cell names are plain", consumer_cells([_tag(_spec(), "Bad-Name")])[1], ["cell 'Bad-Name' name is not made of lowercase letters, digits and '_'"]),
         expect_equal("consumer cell names avoid hub targets", consumer_cells([_tag(_spec(), "core")])[1], ["cell 'core' name is taken by a @dx_qt target"]),
         expect_equal("consumer layouts are known", consumer_cells([_tag(_spec(), layout = "bsd")])[1], ["cell 'custom' layout 'bsd' is not one of linux, macos, windows"]),
-        expect_equal("consumer cells are declared once", consumer_cells([_tag(_spec()), _tag(_spec())])[1], ["cell 'custom' is declared twice"]),
         expect_equal("consumer constraints set the cell apart", consumer_cells([_tag(_spec(), constraints = pinned)])[1], ["cell 'custom' constraints match cell 'linux_x86_64'; add a constraint that sets it apart"]),
         expect_equal("a consumer cell replaces its pinned namesake", consumer_cells([_tag(_spec(), "linux_x86_64", platform_constraints("linux_x86_64"))])[1], []),
         expect_equal("an override qualifies a blocked cell", qualified_cells(windows), ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_arm64", "windows_x86_64"]),

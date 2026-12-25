@@ -12,7 +12,7 @@ go_library(
         "ignore.go",
         "unit.go",
     ],
-    importpath = "rules_dx/go/private/tools/analysis/unit",
+    importpath = "github.com/devhusdk/rules_dx/go/private/tools/analysis/unit",
     visibility = ["//go/private/tools/analysis:__subpackages__"],
     deps = [
         "@co_honnef_go_tools//analysis/facts/directives",
@@ -25,11 +25,9 @@ go_library(
 
 go_test(
     name = "unit_test",
+    size = "small",
     srcs = ["unit_test.go"],
-    deps = [
-        ":unit",
-        "@org_golang_x_tools//go/analysis",
-    ],
+    embed = [":unit"],
 )
 
 module_srcs(name = "module_srcs")

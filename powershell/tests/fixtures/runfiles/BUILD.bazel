@@ -9,7 +9,7 @@ powershell_test(
     srcs = ["runfiles_test.ps1"],
     data = ["Runfiles.Describe.ps1"],
     deps = [
-        "//powershell:pester",
+        "//powershell:dx_coverage",
         "//powershell:runfiles",
     ],
 )

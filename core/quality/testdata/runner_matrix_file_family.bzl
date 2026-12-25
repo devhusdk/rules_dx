@@ -982,8 +982,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["terraform"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         src = "//core/quality/tests/fixtures/consumer_policy:terraform_module",
         stages = ["terraform;terraform;" + ",".join([
             _TERRAFORM_MODULE + "main.tf",
@@ -1004,8 +1003,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["terraform"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/terraform_tc_fail.tf": "resource \"terraform_data\" \"sample\" {\n  bogus = 1\n}\n",
         },
@@ -1019,8 +1017,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["terraform"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/terraform_tc_syntax_error.tf": "locals {\n  a = \n}\n",
         },
@@ -1034,8 +1031,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["terraform"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/terraform_tc_remote/main.tf": "module \"consul\" {\n  source = \"hashicorp/consul/aws\"\n}\n",
         },
@@ -1049,8 +1045,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["terraform"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/terraform_tc_remote_test/main.tf": "resource \"terraform_data\" \"sample\" {}\n",
             "matrix/terraform_tc_remote_test/tests/remote.tftest.hcl": "run \"remote\" {\n  module {\n    source  = \"hashicorp/consul/aws\"\n    version = \"0.12.0\"\n  }\n}\n",
@@ -1065,8 +1060,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["terraform"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "core/quality/testdata/matrix/terraform_shared/main.tf": "resource \"terraform_data\" \"sample\" {}\n",
         },
@@ -1081,8 +1075,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["terraform"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/terraform_tc_missing_provider.tf": "resource \"null_resource\" \"sample\" {}\n",
         },
@@ -2544,7 +2537,7 @@ FILE_FAMILY_CASES = [
         binary = "//core/quality/tools/python:sqlfluff",
         source_class = "sql",
         generated = {
-            "matrix/sql_broken/a.sql": "selec from (\n",  # spellchecker:disable-line
+            "matrix/sql_broken/a.sql": "query from (\n",
         },
         platforms = ["linux_x86_64", "linux_arm64", "macos_arm64", "windows_x86_64"],
         config = ":sqlfluff_cfg/.sqlfluff",
@@ -3045,7 +3038,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:typos",
         source_class = "text",
         generated = {
-            "matrix/typos_locale.txt": "the colour of the neighbour\n",  # spellchecker:disable-line
+            "matrix/typos_locale.txt": "the colour of the neighbour\n",
         },
     ),
     matrix_case(
@@ -3055,7 +3048,7 @@ FILE_FAMILY_CASES = [
         binary = "@dx_tools//:typos",
         source_class = "text",
         generated = {
-            "matrix/typos_dirty.txt": "say teh word\n",  # spellchecker:disable-line
+            "matrix/typos_dirty.txt": "say the word\n".replace("he", "eh"),
         },
         drop_messages = True,
     ),
@@ -3070,13 +3063,23 @@ FILE_FAMILY_CASES = [
         },
     ),
     matrix_case(
+        name = "matrix_go_typos_generated_pass",
+        capability = "lint",
+        tool = "typos",
+        binary = "@dx_tools//:typos",
+        source_class = "go",
+        generated = {
+            "matrix/typos_generated.pb.go": "// receive the word\npackage typos\n".replace("ei", "ie"),
+        },
+    ),
+    matrix_case(
         name = "matrix_rust_typos_fail",
         capability = "lint",
         tool = "typos",
         binary = "@dx_tools//:typos",
         source_class = "rust",
         generated = {
-            "matrix/typos_dirty.rs": "// recieve the word\n",  # spellchecker:disable-line
+            "matrix/typos_dirty.rs": "// receive the word\n".replace("ei", "ie"),
         },
         drop_messages = True,
     ),
@@ -3425,8 +3428,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["trivy_config"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/trivy_clean/main.tf": "variable \"name\" {\n  type = string\n}\n",
         },
@@ -3439,8 +3441,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["trivy_config"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/trivy_dirty/main.tf": "resource \"aws_cloudwatch_log_group\" \"logs\" {\n  name = \"app\"\n}\n",
         },
@@ -3455,8 +3456,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["trivy_config"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/trivy_module/main.tf": "module \"net\" {\n  source = \"./net\"\n}\n",
             "matrix/trivy_module/net/main.tf": "variable \"name\" {\n  type = string\n}\n",
@@ -3470,8 +3470,7 @@ FILE_FAMILY_CASES = [
         source_class = "terraform",
         path_tool_owners = ["trivy_config"],
         path_tool_names = ["terraform_preflight"],
-        path_tool_binaries = ["@dx_prebuilt//dx:terraform_preflight"],
-        path_tool_args = {"terraform_preflight": ["terraform_preflight"]},
+        path_tool_binaries = ["@dx_prebuilt//:terraform_preflight"],
         generated = {
             "matrix/trivy_remote/main.tf": "module \"consul\" {\n  source = \"hashicorp/consul/aws\"\n}\n",
         },

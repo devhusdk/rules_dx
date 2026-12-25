@@ -1,7 +1,8 @@
-"""Checks the erlc aspect's escript attribute resolves on a platform with no OTP cell."""
+"""Checks the tools of the erlc and elixirc aspects resolve on a platform with no OTP cell."""
 
 load("//core/testing:defs.bzl", "starlark_test")
 load("//core/testing:providers.bzl", "DxSubjectInfo")
+load("//erlang/private/quality:elixirc.bzl", "ElixircInfo", "elixirc_aspect")
 load("//erlang/private/quality:erlc.bzl", "ErlcInfo", "erlc_aspect")
 
 visibility("private")
@@ -44,19 +45,19 @@ _exec_move = transition(
 
 def _aspect_subject_impl(ctx):
     result = ctx.attr.target
-    return [DefaultInfo(files = depset([])), DxSubjectInfo(fields = {"erlc_info": str(ErlcInfo in result)})]
+    return [DefaultInfo(files = depset([])), DxSubjectInfo(fields = {"elixirc_info": str(ElixircInfo in result), "erlc_info": str(ErlcInfo in result)})]
 
 _aspect_subject = rule(
     implementation = _aspect_subject_impl,
-    doc = "Applies erlc_aspect to its target with macos_x86_64 as the exec platform.",
+    doc = "Applies erlc_aspect and elixirc_aspect to its target with macos_x86_64 as the exec platform.",
     attrs = {
-        "target": attr.label(aspects = [erlc_aspect], cfg = _exec_move, mandatory = True),
+        "target": attr.label(aspects = [erlc_aspect, elixirc_aspect], cfg = _exec_move, mandatory = True),
         "_platform": attr.label(default = Label("//tools/platforms:macos_x86_64"), providers = [platform_common.PlatformInfo]),
     },
 )
 
 def escript_stub_tests(name, size):
-    """Analyzes the aspect's escript label on macos_x86_64, which has no OTP cell."""
+    """Analyzes the tools of both aspects on macos_x86_64, which has no OTP cell."""
     _tool_subject(name = name + "_subject", testonly = True, tool = "//erlang/private/tools:escript_or_stub")
     native.filegroup(name = name + "_plain")
     _aspect_subject(name = name + "_aspect", testonly = True, target = ":" + name + "_plain")
@@ -69,6 +70,7 @@ def escript_stub_tests(name, size):
         subjects = [":" + name + "_aspect", ":" + name + "_subject"],
         expected_observations = "\n".join([
             "subject " + aspect_label,
+            "field elixirc_info=False",
             "field erlc_info=False",
             "subject " + label,
             "field runnable=True",

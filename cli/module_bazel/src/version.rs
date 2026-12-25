@@ -25,6 +25,7 @@ pub fn compare_module_versions(left_value: &str, second: &str) -> Ordering {
                     .len()
                     .cmp(&right_digits.len())
                     .then_with(|| left_digits.cmp(right_digits))
+                    .then_with(|| left_value.cmp(second))
             }
             (true, false) => Ordering::Less,
             (false, true) => Ordering::Greater,

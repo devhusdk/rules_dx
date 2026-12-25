@@ -35,7 +35,7 @@ rust_library(
         "//cli/runtime:__pkg__",
         "//flutter/tests/fixtures/flutter_app:__pkg__",
         "//qt/tests:__pkg__",
-        "//tools/testing:__pkg__",
+        "//tools/testing/action_replay:__pkg__",
     ],
     deps = [
         "//cli/archive:dx_archive",
@@ -46,6 +46,7 @@ rust_library(
         "//cli/os_sys_core:dx_os_sys_core",
         "//cli/path_resolve:dx_path_resolve",
         "//cli/process_core:dx_process_core",
+        "@dx_crates//chrono",
         "@dx_crates//serde_json",
         "@dx_crates//tempfile",
     ],
@@ -79,6 +80,7 @@ rust_library(
     srcs = ["fake.rs"],
     crate_name = "dx_apple_ops_fake",
     crate_root = "fake.rs",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [":ops"],
 )
 
@@ -87,6 +89,7 @@ rust_test(
     size = "small",
     srcs = ["app_check_test.rs"],
     crate_root = "app_check_test.rs",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
         ":ops",
@@ -102,6 +105,7 @@ rust_test(
     size = "small",
     srcs = ["codesign_test.rs"],
     crate_root = "codesign_test.rs",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
         ":ops",
@@ -115,6 +119,7 @@ rust_test(
     size = "small",
     srcs = ["export_test.rs"],
     crate_root = "export_test.rs",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
         ":ops",
@@ -130,6 +135,7 @@ rust_test(
     size = "small",
     srcs = ["library_check_test.rs"],
     crate_root = "library_check_test.rs",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
         ":ops",
@@ -142,6 +148,7 @@ rust_test(
     size = "small",
     srcs = ["notarize_test.rs"],
     crate_root = "notarize_test.rs",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
         ":ops",
@@ -155,6 +162,7 @@ rust_test(
     size = "small",
     srcs = ["run_macos_test.rs"],
     crate_root = "run_macos_test.rs",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
         ":ops",
@@ -167,6 +175,7 @@ rust_test(
     size = "small",
     srcs = ["simctl_test.rs"],
     crate_root = "simctl_test.rs",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
         ":ops",
@@ -201,6 +210,7 @@ rust_test(
     size = "small",
     srcs = ["spawn_test.rs"],
     crate_root = "spawn_test.rs",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
         ":ops",
@@ -213,6 +223,7 @@ rust_test(
     size = "small",
     srcs = ["swift_test.rs"],
     crate_root = "swift_test.rs",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
         ":ops",
@@ -224,6 +235,7 @@ rust_test(
     size = "small",
     srcs = ["test_sim_test.rs"],
     crate_root = "test_sim_test.rs",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
         ":ops",
@@ -235,6 +247,7 @@ rust_test(
     size = "small",
     srcs = ["xcode_test.rs"],
     crate_root = "xcode_test.rs",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
         ":ops",
@@ -262,6 +275,7 @@ rust_test(
     size = "small",
     srcs = ["xcframework_check_test.rs"],
     crate_root = "xcframework_check_test.rs",
+    target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
         ":ops",

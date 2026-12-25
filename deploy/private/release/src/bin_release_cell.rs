@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use dx_release_tools::ReleaseError;
 use dx_release_tools::cell::{self, CellRecord, Verdict};
 

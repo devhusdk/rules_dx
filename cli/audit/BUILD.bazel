@@ -1,6 +1,7 @@
 load("@dx_crates//dx_audit:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//cli:rust.bzl", "rust_binary", "rust_library")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -39,10 +40,8 @@ rust_library(
         "src/locks_cpan.rs",
         "src/locks_dub.rs",
         "src/locks_dx.rs",
-        "src/locks_hex.rs",
         "src/locks_julia.rs",
         "src/locks_licenses.rs",
-        "src/locks_luarocks.rs",
         "src/locks_npm.rs",
         "src/locks_opam.rs",
         "src/locks_paket.rs",
@@ -80,16 +79,18 @@ rust_library(
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
-        "//cli/dx_config",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/families:dx_families",
         "//cli/gomod:dx_gomod",
         "//cli/http:dx_http",
         "//cli/lock:dx_lock",
+        "//cli/lockfiles:dx_lockfiles",
         "//cli/module_bazel:dx_module_bazel",
+        "//cli/path:dx_path",
         "//cli/process:dx_process",
         "//cli/sarif:dx_sarif",
+        "//cli/version_order:dx_version_order",
     ],
 )
 
@@ -125,10 +126,8 @@ rust_test(
         "src/locks_cpan.rs",
         "src/locks_dub.rs",
         "src/locks_dx.rs",
-        "src/locks_hex.rs",
         "src/locks_julia.rs",
         "src/locks_licenses.rs",
-        "src/locks_luarocks.rs",
         "src/locks_npm.rs",
         "src/locks_opam.rs",
         "src/locks_paket.rs",
@@ -188,17 +187,19 @@ rust_test(
         "//cli/archive:dx_archive",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
-        "//cli/dx_config",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/families:dx_families",
         "//cli/gomod:dx_gomod",
         "//cli/http:dx_http",
         "//cli/lock:dx_lock",
+        "//cli/lockfiles:dx_lockfiles",
         "//cli/module_bazel:dx_module_bazel",
+        "//cli/path:dx_path",
         "//cli/process:dx_process",
         "//cli/sarif:dx_sarif",
         "//cli/test_scratch:dx_test_scratch",
+        "//cli/version_order:dx_version_order",
         "//tools/testing:dx_testing",
     ],
 )
@@ -208,7 +209,10 @@ rust_binary(
     srcs = ["src/bin_config_schemas.rs"],
     crate_name = "config_schemas",
     crate_root = "src/bin_config_schemas.rs",
-    deps = [":dx_audit"],
+    deps = [
+        ":dx_audit",
+        "//cli/atomic_fs:dx_atomic_fs",
+    ],
 )
 
 genrule(

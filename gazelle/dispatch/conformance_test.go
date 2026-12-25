@@ -3,6 +3,7 @@ package dispatch
 import (
 	"context"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -79,7 +80,7 @@ var conformanceRows = map[string]conformanceRow{
 			"src/demo.app.src": "{application, demo, [{vsn, \"1.0.0\"}]}.\n",
 			"src/demo.erl":     "-module(demo).\n-export([f/0]).\nf() -> true.\n",
 		},
-		kind: "erlang_app", target: "erlang_app", defs: "erlang:defs.bzl",
+		kind: "erlang_app", target: "demo", defs: "erlang:defs.bzl",
 		oldSrcs: []string{"src/old.erl"},
 	},
 	"fsharp": {
@@ -204,7 +205,6 @@ var conformanceRows = map[string]conformanceRow{
 	"ocaml": {
 		files: map[string]string{"demo.ml": "let x = 1\n"},
 		kind:  "ocaml_module", target: "demo", defs: "ocaml:defs.bzl",
-		ownImports: true,
 	},
 	"swift": {
 		files: map[string]string{"Demo.swift": "import Foundation\n"},
@@ -291,7 +291,7 @@ func TestGazelleLanguagePackagesAreRegistered(t *testing.T) {
 		registered[name] = true
 	}
 	found := map[string]bool{}
-	for _, name := range strings.Fields(string(subpackages)) {
+	for name := range strings.FieldsSeq(string(subpackages)) {
 		found[name] = true
 		if !registered[name] {
 			t.Errorf("gazelle/%s is not in GAZELLE_LANGUAGES or GAZELLE_SUPPORT_PACKAGES in gazelle/languages.bzl", name)
@@ -319,6 +319,7 @@ func mapKeys[V any](m map[string]V) func(func(string) bool) {
 
 func TestLanguageConformance(t *testing.T) {
 	composed := composedByName()
+	empty := t.TempDir()
 	for _, name := range slices.Sorted(mapKeys(conformanceRows)) {
 		newLang, ok := composed[name]
 		if !ok {
@@ -326,15 +327,17 @@ func TestLanguageConformance(t *testing.T) {
 		}
 		row := conformanceRows[name]
 		t.Run(name, func(t *testing.T) {
-			t.Run("metadata", func(t *testing.T) { checkMetadata(t, name, row, newLang()) })
+			tree := writeRowFiles(t, row, row.files)
+			t.Run("metadata", func(t *testing.T) { checkMetadata(t, name, row, newLang(), empty) })
 			t.Run("inert", func(t *testing.T) { checkInert(t, row, newLang()) })
-			t.Run("stale", func(t *testing.T) { checkStaleSweep(t, row, newLang()) })
+			t.Run("stale", func(t *testing.T) { checkStaleSweep(t, row, newLang(), tree) })
 			t.Run("deleted", func(t *testing.T) { checkDeletedSources(t, row, newLang) })
-			t.Run("kind_mismatch", func(t *testing.T) { checkKindMismatch(t, name, row, newLang()) })
-			t.Run("ignore_naming", func(t *testing.T) { checkIgnoreNaming(t, name, newLang()) })
-			t.Run("stale_ignore", func(t *testing.T) { checkStaleIgnore(t, name, row, newLang()) })
+			t.Run("changed", func(t *testing.T) { checkChangedRules(t, row, newLang) })
+			t.Run("kind_mismatch", func(t *testing.T) { checkKindMismatch(t, name, row, newLang(), tree) })
+			t.Run("ignore_naming", func(t *testing.T) { checkIgnoreNaming(t, name, newLang(), empty) })
+			t.Run("stale_ignore", func(t *testing.T) { checkStaleIgnore(t, name, row, newLang(), tree) })
 			if !row.ownImports {
-				t.Run("resolve", func(t *testing.T) { checkResolve(t, name, row, newLang) })
+				t.Run("resolve", func(t *testing.T) { checkResolve(t, name, row, newLang, empty) })
 			}
 		})
 	}
@@ -349,14 +352,13 @@ func lifecycle(t *testing.T, lang language.Language) language.LifecycleManager {
 	return lm
 }
 
-func freshConfig(t *testing.T) *config.Config {
-	t.Helper()
+func freshConfig(root string) *config.Config {
 	c := config.New()
-	c.RepoRoot = t.TempDir()
+	c.RepoRoot = root
 	return c
 }
 
-func checkMetadata(t *testing.T, name string, row conformanceRow, lang language.Language) {
+func checkMetadata(t *testing.T, name string, row conformanceRow, lang language.Language, empty string) {
 	if lang.Name() != name {
 		t.Errorf("Name() = %q, want %q", lang.Name(), name)
 	}
@@ -368,7 +370,7 @@ func checkMetadata(t *testing.T, name string, row conformanceRow, lang language.
 	}
 	lm := lifecycle(t, lang)
 	lm.Before(context.Background())
-	c := freshConfig(t)
+	c := freshConfig(empty)
 	lang.RegisterFlags(flag.NewFlagSet(name, flag.ContinueOnError), "update", c)
 	if err := lang.CheckFlags(flag.NewFlagSet(name, flag.ContinueOnError), c); err != nil {
 		t.Errorf("CheckFlags() = %v, want nil", err)
@@ -414,7 +416,7 @@ func checkMetadata(t *testing.T, name string, row conformanceRow, lang language.
 	wantRenamed := make([]rule.LoadInfo, len(loads))
 	for i, load := range loads {
 		wantRenamed[i] = load
-		if rest, ok := strings.CutPrefix(load.Name, "@rules_dx//"); ok {
+		if rest, restOK := strings.CutPrefix(load.Name, "@rules_dx//"); restOK {
 			wantRenamed[i].Name = "@renamed_dx//" + rest
 		}
 	}
@@ -423,9 +425,15 @@ func checkMetadata(t *testing.T, name string, row conformanceRow, lang language.
 	}
 }
 
-func writeRowFiles(t *testing.T, root, rel string, files map[string]string, inert []string) (string, []string, []string) {
+type rowTree struct {
+	root, dir        string
+	regular, subdirs []string
+}
+
+func writeRowFiles(t *testing.T, row conformanceRow, files map[string]string) rowTree {
 	t.Helper()
-	dir := filepath.Join(root, filepath.FromSlash(rel))
+	root := t.TempDir()
+	dir := filepath.Join(root, filepath.FromSlash(row.relPath()))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -449,26 +457,28 @@ func writeRowFiles(t *testing.T, root, rel string, files map[string]string, iner
 	for name, content := range files {
 		write(name, content)
 	}
-	for _, name := range inert {
+	for _, name := range row.inertFiles() {
 		write(name, "not a source\n")
 	}
 	sort.Strings(regular)
-	return dir, regular, slices.Sorted(mapKeys(seen))
+	return rowTree{root: root, dir: dir, regular: regular, subdirs: slices.Sorted(mapKeys(seen))}
 }
 
-func generateRow(t *testing.T, lang language.Language, row conformanceRow, files map[string]string, f *rule.File) language.GenerateResult {
+func generateRow(t *testing.T, lang language.Language, row conformanceRow, tree rowTree, f *rule.File) language.GenerateResult {
 	t.Helper()
-	c := freshConfig(t)
+	c := freshConfig(tree.root)
 	lang.Configure(c, row.relPath(), f)
-	dir, regular, subdirs := writeRowFiles(t, c.RepoRoot, row.relPath(), files, row.inertFiles())
-	return lang.GenerateRules(language.GenerateArgs{
+	args := language.GenerateArgs{
 		Config:       c,
-		Dir:          dir,
+		Dir:          tree.dir,
 		Rel:          row.relPath(),
 		File:         f,
-		RegularFiles: regular,
-		Subdirs:      subdirs,
-	})
+		RegularFiles: tree.regular,
+		Subdirs:      tree.subdirs,
+	}
+	result := lang.GenerateRules(args)
+	fixture.CheckUnedited(t, lang, args, result.Gen)
+	return result
 }
 
 func staleFile(row conformanceRow, directives ...rule.Directive) *rule.File {
@@ -477,11 +487,10 @@ func staleFile(row conformanceRow, directives ...rule.Directive) *rule.File {
 	if row.oldSrcs != nil {
 		old.SetAttr("srcs", row.oldSrcs)
 	}
-	f.Rules = append(f.Rules,
-		old,
-		rule.NewRule("filegroup", "keep"),
-		rule.NewRule(row.kind, row.target),
-	)
+	for _, r := range []*rule.Rule{old, rule.NewRule("filegroup", "keep"), rule.NewRule(row.kind, row.target)} {
+		r.Insert(f)
+	}
+	f.Sync()
 	f.Directives = directives
 	return f
 }
@@ -489,7 +498,7 @@ func staleFile(row conformanceRow, directives ...rule.Directive) *rule.File {
 func checkInert(t *testing.T, row conformanceRow, lang language.Language) {
 	lm := lifecycle(t, lang)
 	lm.Before(context.Background())
-	result := generateRow(t, lang, row, nil, nil)
+	result := generateRow(t, lang, row, writeRowFiles(t, row, nil), nil)
 	if len(result.Gen) != 0 || len(result.Empty) != 0 {
 		t.Errorf("inert files %v generated %d rules and %d empty rules, want none", row.inertFiles(), len(result.Gen), len(result.Empty))
 	}
@@ -499,10 +508,10 @@ func checkInert(t *testing.T, row conformanceRow, lang language.Language) {
 	}
 }
 
-func checkStaleSweep(t *testing.T, row conformanceRow, lang language.Language) {
+func checkStaleSweep(t *testing.T, row conformanceRow, lang language.Language, tree rowTree) {
 	lm := lifecycle(t, lang)
 	lm.Before(context.Background())
-	result := generateRow(t, lang, row, row.files, staleFile(row))
+	result := generateRow(t, lang, row, tree, staleFile(row))
 	_, stale := row.staleRule()
 	if len(result.Gen) == 0 {
 		t.Errorf("generated no rules from %v", slices.Sorted(mapKeys(row.files)))
@@ -533,12 +542,25 @@ func checkDeletedSources(t *testing.T, row conformanceRow, newLang func() langua
 	}
 }
 
-func checkKindMismatch(t *testing.T, name string, row conformanceRow, lang language.Language) {
+func checkChangedRules(t *testing.T, row conformanceRow, newLang func() language.Language) {
+	name := fmt.Sprintf("    name = %q,\n", row.target)
+	for change, attrs := range map[string]string{"attribute": name + "    tags = [\"manual\"],\n", "comment": "    # ours\n" + name} {
+		t.Run(change, func(t *testing.T) {
+			want := map[string]string{row.target: row.kind}
+			fixture.Rerun(t, newLang, "",
+				fixture.Step{Write: row.files, Want: want},
+				fixture.Step{Replace: name, New: attrs, Want: want},
+				fixture.Step{Remove: slices.Sorted(mapKeys(row.files)), Want: want})
+		})
+	}
+}
+
+func checkKindMismatch(t *testing.T, name string, row conformanceRow, lang language.Language, tree rowTree) {
 	lm := lifecycle(t, lang)
 	lm.Before(context.Background())
 	f := rule.EmptyFile("BUILD.bazel", row.relPath())
 	f.Rules = append(f.Rules, rule.NewRule("filegroup", row.target))
-	result := generateRow(t, lang, row, row.files, f)
+	result := generateRow(t, lang, row, tree, f)
 	for _, r := range result.Gen {
 		if r.Name() == row.target {
 			t.Errorf("generated %s(%s) over an existing filegroup, want it refused", r.Kind(), r.Name())
@@ -556,10 +578,10 @@ func ignoreDirectives(values ...string) *rule.File {
 	return f
 }
 
-func checkIgnoreNaming(t *testing.T, name string, lang language.Language) {
+func checkIgnoreNaming(t *testing.T, name string, lang language.Language, empty string) {
 	lm := lifecycle(t, lang)
 	lm.Before(context.Background())
-	c := freshConfig(t)
+	c := freshConfig(empty)
 	lang.Configure(c, "app", ignoreDirectives(name+" Dropped", name+" Second", "other Foreign", ""))
 	lm.AfterResolvingDeps(context.Background())
 	if got := common.Errors.Take(); got != nil {
@@ -573,25 +595,25 @@ func checkIgnoreNaming(t *testing.T, name string, lang language.Language) {
 		t.Errorf("ignores = %v, want [Dropped Second]", values)
 	}
 	lm.Before(context.Background())
-	lang.Configure(freshConfig(t), "app", ignoreDirectives(name))
+	lang.Configure(freshConfig(empty), "app", ignoreDirectives(name))
 	lm.AfterResolvingDeps(context.Background())
 	wantErrorEntry(t, name, name+": //app: malformed # gazelle:dx_ignore_import", false)
 	lm.Before(context.Background())
-	lang.Configure(freshConfig(t), "app", ignoreDirectives(name+" "+name+" x"))
+	lang.Configure(freshConfig(empty), "app", ignoreDirectives(name+" "+name+" x"))
 	lm.AfterResolvingDeps(context.Background())
 	wantErrorEntry(t, name, name+": //app: malformed # gazelle:dx_ignore_import", false)
 }
 
-func checkStaleIgnore(t *testing.T, name string, row conformanceRow, lang language.Language) {
+func checkStaleIgnore(t *testing.T, name string, row conformanceRow, lang language.Language, tree rowTree) {
 	lm := lifecycle(t, lang)
 	lm.Before(context.Background())
 	f := staleFile(row, rule.Directive{Key: "dx_ignore_import", Value: name + " Unused"})
-	generateRow(t, lang, row, row.files, f)
+	generateRow(t, lang, row, tree, f)
 	lm.AfterResolvingDeps(context.Background())
 	wantErrorEntry(t, name, "stale # gazelle:dx_ignore_import", true)
 }
 
-func checkResolve(t *testing.T, name string, row conformanceRow, newLang func() language.Language) {
+func checkResolve(t *testing.T, name string, row conformanceRow, newLang func() language.Language, empty string) {
 	unresolved := []string{name + ": //app/sub: unresolved import \"missing\"; ", "; or add \"# gazelle:dx_ignore_import " + name + " missing\" to app/sub/BUILD.bazel"}
 	for _, tc := range []struct {
 		name            string
@@ -614,7 +636,7 @@ func checkResolve(t *testing.T, name string, row conformanceRow, newLang func() 
 			mapping = []rule.Directive{{Key: "resolve", Value: name + " missing //mapped:dep"}}
 		}
 		c := fixture.ResolverConfig(t, mapping)
-		c.RepoRoot = t.TempDir()
+		c.RepoRoot = empty
 		if tc.ignored {
 			lang.Configure(c, "app", ignoreDirectives(name+" missing"))
 			lang.GenerateRules(language.GenerateArgs{Config: c, Dir: c.RepoRoot, Rel: "app"})

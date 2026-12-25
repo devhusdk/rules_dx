@@ -13,7 +13,7 @@ load("//cuda:defs.bzl", "cuda_binary", "cuda_library", "cuda_objects", "cuda_tes
 load("//d:defs.bzl", "d_bench", "d_binary", "d_fuzz_test", "d_library", "d_test")
 load("//dart:defs.bzl", "dart_bench", "dart_binary", "dart_library", "dart_test")
 load("//elixir:defs.bzl", "elixir_app", "elixir_bench", "elixir_escript_archive", "elixir_test")
-load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_bytecode", "erlang_ct_suite_test", "erlang_escript_archive", "erlang_eunit_test", "erlang_nif", "erlang_test_app")
+load("//erlang:defs.bzl", "erlang_app", "erlang_bench", "erlang_ct_test", "erlang_escript_archive", "erlang_nif", "erlang_test")
 load("//flatbuffers:defs.bzl", "flatbuffers_conform_test", "flatbuffers_rust_library")
 load("//flutter:defs.bzl", "flutter_android_app", "flutter_application", "flutter_ios_app", "flutter_library", "flutter_test", "flutter_web_app", "flutter_web_bundle")
 load("//fortran:defs.bzl", "fortran_binary", "fortran_library", "fortran_test")
@@ -54,12 +54,12 @@ _PLATFORMS = ["linux_x86_64"]
 
 _NEVER_BUILT = {
     "tags": ["manual"],
-    "target_compatible_with": ["@platforms//:incompatible"],
+    "target_compatible_with": ["@platforms//os:none"],
 }
 
-def _takes(macro, on = "", min_os_on = [], **kwargs):
-    """Describes a macro that takes min_os and platforms: they reach its public target, or the binary that target runs, named with the suffix on. min_os alone also reaches the private targets min_os_on, where {} stands for the name."""
-    return struct(kwargs = kwargs | {"min_os": _MIN_OS, "platforms": _PLATFORMS}, macro = macro, min_os_on = min_os_on, on = on, takes = True)
+def _takes(macro, on = "", min_os_on = [], variants = [], **kwargs):
+    """Describes a macro that takes min_os and platforms: they reach its public target, or the binary that target runs, named with the suffix on. min_os alone also reaches the private targets min_os_on, where {} stands for the name. Both also reach the variants of the public target, named with these suffixes."""
+    return struct(kwargs = kwargs | {"min_os": _MIN_OS, "platforms": _PLATFORMS}, macro = macro, min_os_on = min_os_on, on = on, takes = True, variants = variants)
 
 def _refuses(macro, **kwargs):
     """Describes a macro whose public rule has no min_os, so Bazel rejects it at the name of the target."""
@@ -99,21 +99,19 @@ ENTRY_MACROS = {
     "dart_binary": _takes(dart_binary, main = "a.dart"),
     "dart_library": _takes(dart_library, srcs = ["lib/a.dart"]),
     "dart_test": _takes(dart_test, main = "a.dart"),
-    "elixir_app": _takes(elixir_app, app_name = "a_elixir", srcs = ["lib/a.ex"]),
+    "elixir_app": _takes(elixir_app, srcs = ["lib/a.ex"]),
     "elixir_bench": _takes(elixir_bench, srcs = ["a.exs"]),
-    "elixir_escript_archive": _takes(elixir_escript_archive, app = ":a", headers = ["shebang"]),
+    "elixir_escript_archive": _takes(elixir_escript_archive, app = ":a", main_module = "A"),
     "elixir_test": _takes(elixir_test, srcs = ["a.exs"]),
-    "erlang_app": _takes(erlang_app, app_name = "a_erlang", srcs = ["src/a.erl"]),
-    "erlang_bench": _takes(erlang_bench, app_name = "a"),
-    "erlang_bytecode": _takes(erlang_bytecode, srcs = ["src/a.erl"], outs = ["a.beam"]),
-    "erlang_ct_suite_test": _takes(erlang_ct_suite_test, app_name = "a"),
+    "erlang_app": _takes(erlang_app, variants = ["_test_app"], srcs = ["src/a.erl"]),
+    "erlang_bench": _takes(erlang_bench, app = ":a", srcs = ["test/a_SUITE.erl"]),
+    "erlang_ct_test": _takes(erlang_ct_test, app = ":a", srcs = ["test/a_SUITE.erl"]),
     "erlang_escript_archive": _takes(erlang_escript_archive, app = ":a"),
-    "erlang_eunit_test": _takes(erlang_eunit_test, compiled_suites = [":a_modules"], target = ":a"),
     "erlang_nif": _takes(erlang_nif, min_os_on = ["_{}_c", "_{}_c_min_os"], srcs = ["a.c"]),
-    "erlang_test_app": _takes(erlang_test_app, app_name = "a_erlang_test", srcs = ["src/a.erl"]),
+    "erlang_test": _takes(erlang_test, app = ":a", srcs = ["test/a_tests.erl"]),
     "flatbuffers_conform_test": _refuses(flatbuffers_conform_test, baseline = ":a", library = ":b"),
     "flatbuffers_rust_library": _refuses(flatbuffers_rust_library, library = ":a"),
-    "flutter_android_app": _refuses(flutter_android_app, application = ":a", application_id = "a.b"),
+    "flutter_android_app": _refuses(flutter_android_app, app_id = "a.b", application = ":a"),
     "flutter_application": _takes(flutter_application, main = "lib/a.dart", package = ":a"),
     "flutter_ios_app": _refuses(flutter_ios_app, application = ":flutter_application", bundle_id = "a.b", launch_storyboard = "a.storyboard"),
     "flutter_library": _takes(flutter_library, srcs = ["lib/a.dart"], package = ":a"),
@@ -130,7 +128,7 @@ ENTRY_MACROS = {
     "fsharp_test": _takes(fsharp_test, srcs = ["A.fs"]),
     "go_bench": _takes(go_bench, on = "_bin", srcs = ["a_test.go"]),
     "go_binary": _takes(go_binary, srcs = ["a.go"]),
-    "go_fuzz_test": _takes(go_fuzz_test, on = "_bin", srcs = ["a_test.go"], embed = [":a"], target = "FuzzA"),
+    "go_fuzz_test": _takes(go_fuzz_test, on = "_bin", srcs = ["a_test.go"], embed = [":a"]),
     "go_library": _takes(go_library, srcs = ["a.go"], importpath = "a"),
     "go_test": _takes(go_test, srcs = ["a_test.go"]),
     "haskell_bench": _takes(haskell_bench, on = "_bin", srcs = ["A.hs"]),
@@ -174,14 +172,14 @@ ENTRY_MACROS = {
     "mdx_test": _takes(mdx_test, srcs = ["a.test.js"], node_modules = "//:node_modules", package_json = "//:package_json"),
     "msix_package": _refuses(msix_package, binary = ":a", identity_name = "A", logo = "a.png", notice = ["NOTICE.txt"], publisher = "CN=A", version = "1.0.0.0"),
     "msix_sign": _takes(msix_sign, package = ":a"),
-    "ocaml_bench": _takes(ocaml_bench, on = "_bin", main = "a.ml"),
-    "ocaml_binary": _takes(ocaml_binary, main = ":a"),
+    "ocaml_bench": _takes(ocaml_bench, main = "a.ml"),
+    "ocaml_binary": _takes(ocaml_binary, main = "a.ml"),
     "ocaml_dune_library": _refuses(ocaml_dune_library, srcs = ["a.ml"], dune = ":a", library = "a", package = "a", workspace = "dune-project"),
-    "ocaml_fuzz_test": _takes(ocaml_fuzz_test, on = "_bin", main = "a.ml"),
+    "ocaml_fuzz_test": _takes(ocaml_fuzz_test, main = "a.ml"),
     "ocaml_library": _takes(ocaml_library, manifest = [":a"]),
-    "ocaml_module": _takes(ocaml_module, struct = "a.ml"),
+    "ocaml_module": _takes(ocaml_module, src = "a.ml"),
     "ocaml_signature": _takes(ocaml_signature, src = "a.mli"),
-    "ocaml_test": _takes(ocaml_test, main = ":a"),
+    "ocaml_test": _takes(ocaml_test, main = "a.ml"),
     "perl_bench": _takes(perl_bench, srcs = ["a.pl"]),
     "perl_binary": _takes(perl_binary, srcs = ["a.pl"]),
     "perl_library": _takes(perl_library, srcs = ["lib/A.pm"]),
@@ -214,7 +212,7 @@ ENTRY_MACROS = {
     "rust_bench": _takes(rust_bench, on = "_bin", srcs = ["a.rs"], crate_root = "a.rs"),
     "rust_binary": _takes(rust_binary, srcs = ["a.rs"]),
     "rust_build_script": _refuses(rust_build_script, srcs = ["build.rs"], crate_name = "build_script_a", crate_root = "build.rs", edition = "2021", pkg_name = "a", version = "0.1.0"),
-    "rust_fuzz_test": _takes(rust_fuzz_test, on = "_bin", srcs = ["a.rs"], crate_root = "a.rs", libfuzzer_sys = ":a"),
+    "rust_fuzz_test": _takes(rust_fuzz_test, on = "_bin", srcs = ["a.rs"], crate_root = "a.rs"),
     "rust_library": _takes(rust_library, srcs = ["a.rs"]),
     "rust_proc_macro": _takes(rust_proc_macro, srcs = ["a.rs"], crate_root = "a.rs"),
     "rust_shared_library": _takes(rust_shared_library, srcs = ["a.rs"], crate_root = "a.rs"),
@@ -263,9 +261,10 @@ def _declare(name, row):
 def _check(name, row, targets):
     if not row.takes:
         return expect_false(name + ": the public rule has min_os", "min_os" in targets[name])
-    public = name + row.on
-    is_library = targets[public].get("sets_min_os") == False
-    holders = [public, public + "_min_os"] if is_library else [public]
+    holders = []
+    for public in [name + row.on] + [name + variant for variant in row.variants]:
+        is_library = targets[public].get("sets_min_os") == False
+        holders += [public, public + "_min_os"] if is_library else [public]
     return expect_equal(
         name + ": min_os and platforms reach the public target, and the one //... builds for a library",
         {

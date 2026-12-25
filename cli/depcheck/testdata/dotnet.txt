@@ -16,6 +16,10 @@ RESTRICTION: == net10.0
 NUGET
   remote: https://api.nuget.org/v3/index.json
     Greet (1.0.0)
+
+GROUP Test
+NUGET
+  remote: https://api.nuget.org/v3/index.json
     TestHelper (1.0.0)
 -- csharp/category/src/Hello.cs --
 namespace Hello {

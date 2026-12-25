@@ -5,7 +5,8 @@ load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//cc/private:defs.bzl", "CC_COVERAGE_TRANSITION", "CcCoverageProbeInfo")
-load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_test_coverage")
+load("//core:coverage_tools.bzl", "coverage_tool_attrs", "coverage_tools_initializer")
+load("//core:native_coverage.bzl", "dx_native_coverage_attrs", "dx_native_coverage_toolchains", "dx_native_coverage_tools", "dx_native_test_coverage")
 load("//core:platform_key.bzl", "on_os", "on_windows")
 load(
     "//core:wrapper.bzl",
@@ -179,7 +180,7 @@ def _qt_executable_forward_impl(ctx):
     gui = _links_gui(upstream)
     extra = ctx.files.qml_imports + ctx.files.plugins + (ctx.files.fonts + ctx.files.platform_plugins if gui else [])
     run_environment = _run_environment(ctx, gui)
-    if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "_collect_cc_coverage"):
+    if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "collect_native"):
         toolchain = find_cc_toolchain(ctx, mandatory = False)
         compiler = toolchain.compiler if toolchain else ""
         reason = qt_coverage_failure(compiler, ctx.attr._coverage_probe[0][CcCoverageProbeInfo].llvm)
@@ -232,9 +233,10 @@ _qt_forward_test = rule(
     implementation = _qt_test_forward_impl,
     doc = "Forwards a Qt test and owns only its hand-written sources.",
     test = True,
+    initializer = coverage_tools_initializer(dx_native_coverage_tools()),
     cfg = QT_PLATFORM_TRANSITION,
     provides = [DefaultInfo, QualitySourcesInfo, RunEnvironmentInfo],
-    attrs = dict(_EXECUTABLE_ATTRS, _headless = attr.bool(default = True), upstream = attr.label(mandatory = True, providers = [CcInfo], cfg = CC_COVERAGE_TRANSITION, doc = "Private rules_cc test."), _coverage_probe = attr.label(default = Label("//cc/private:coverage_probe"), cfg = CC_COVERAGE_TRANSITION), **(QT_PLATFORMS_ATTR | dx_lcov_merger_attr() | dx_native_coverage_attrs() | dx_forward_data_attr() | dx_run_env_attrs() | dx_test_cpu_attr())),
+    attrs = dict(_EXECUTABLE_ATTRS, _headless = attr.bool(default = True), upstream = attr.label(mandatory = True, providers = [CcInfo], cfg = CC_COVERAGE_TRANSITION, doc = "Private rules_cc test."), _coverage_probe = attr.label(default = Label("//cc/private:coverage_probe"), cfg = CC_COVERAGE_TRANSITION), **(QT_PLATFORMS_ATTR | dx_lcov_merger_attr() | dx_native_coverage_attrs() | coverage_tool_attrs(dx_native_coverage_tools()) | dx_forward_data_attr() | dx_run_env_attrs() | dx_test_cpu_attr())),
     exec_groups = {"test": exec_group()},
     toolchains = dx_native_coverage_toolchains(),
 )
@@ -277,9 +279,6 @@ def _bundle_runpath():
 
 def _no_object_linkopts():
     return on_windows(["/IGNORE:4001"], [])
-
-def _link_static(static):
-    return True if static else on_os(False, macos = True, windows = True)
 
 def _pic_copts():
     return on_windows([], ["-fPIC"])
@@ -351,7 +350,7 @@ def _gate(kwargs):
 def _system_headers(kwargs):
     kwargs["features"] = kwargs.get("features", []) + ["external_include_paths"]
 
-def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, qml_srcs, uri, qml_depends, version, copts, visibility, kwargs, owned = True, static = False):
+def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, qml_srcs, uri, qml_depends, version, copts, visibility, kwargs, owned = True):
     _gate(kwargs)
     _system_headers(kwargs)
     _tidy_profile(kwargs, "test" in modules)
@@ -368,7 +367,7 @@ def _library(name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, tran
         copts = copts + _include_copts(name),
         deps = effective_deps,
         alwayslink = True,
-        linkstatic = _link_static(static),
+        linkstatic = True,
         linkopts = upstream_linkopts,
         tags = dx_upstream_tags(tags),
         visibility = ["//visibility:private"],
@@ -448,6 +447,12 @@ def _windows_console(test, modules):
         return []
     return on_windows([_WINDOWS_TEST_CONSOLE], [])
 
+_TEST_MODULES = ["quick_test", "test"]
+
+def _count_tests(test, qt, modules):
+    """Returns the library that fails a Qt Test or Qt Quick Test program without a test function."""
+    return [qt + "//:count_tests"] if test and [module for module in modules if module in _TEST_MODULES] else []
+
 def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resource_prefix, translations, deps, modules, qt, plugins, copts, visibility, kwargs):
     _gate(kwargs)
     _tidy_profile(kwargs, rule_kind == "test" or "test" in modules)
@@ -474,7 +479,7 @@ def _executable(rule_kind, name, srcs, hdrs, moc_hdrs, forms, resources, resourc
         visibility = ["//visibility:private"],
     )
     upstream_kwargs["copts"] = copts + _include_copts(name)
-    upstream_kwargs["deps"] = effective_deps + [":" + name + "_qt_frameworks"] + _qml_plugin_deps(qt, modules) + _windows_console(test or kwargs.get("testonly", False), modules)
+    upstream_kwargs["deps"] = effective_deps + [":" + name + "_qt_frameworks"] + _qml_plugin_deps(qt, modules) + _windows_console(test or kwargs.get("testonly", False), modules) + _count_tests(test, qt, modules)
     wrap = dx_wrap_test if test else dx_wrap_binary
     wrap(
         name,
@@ -634,5 +639,4 @@ def qt_rust_cc_library(
         visibility,
         kwargs,
         owned = False,
-        static = True,
     )

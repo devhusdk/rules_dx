@@ -1,4 +1,6 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@dx_crates//dx_shim:data.bzl", shim_crate_deps = "all_crate_deps")
+load("@dx_quality_crates//dx_quality_tools:data.bzl", quality_crate_deps = "all_crate_deps")
 load("@dx_rust_fixture_crates//native_call:data.bzl", "aliases", "all_crate_deps")
 load("@rules_cc//cc:defs.bzl", _raw_cc_library = "cc_library")
 load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
@@ -9,14 +11,20 @@ load("@rules_dx//rust:defs.bzl", "rust_binary", "rust_build_script", "rust_libra
 load("@rules_dx//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("//core:platform_key.bzl", "except_on", "platform_constraints")
+load("//rust/tests:member_crates.bzl", "member_crate")
 load("//rust/tests:path_mapping_tests.bzl", "build_script_flag_files", "path_mapping_build_script_exec_pair_test", "path_mapping_build_script_generated_cc_tool_test", "path_mapping_build_script_test", "path_mapping_build_script_unmapped_test")
 load("//rust/tests:rust_clippy_tests.bzl", "clippy_linker_inputs_test")
 load("//rust/tests:rust_rustc_tests.bzl", "rustc_check_linker_inputs_test")
-load(":build_script_tests.bzl", "build_script_absolute_tool_test", "build_script_compiler_tests", "build_script_generated_tool_inputs_test", "build_script_host_env_test", "build_script_hub_env_test", "build_script_libstdcxx_test", "build_script_msvc_coverage_test", "build_script_msvc_test", "build_script_tool_inputs_test", "cross_build_script_identity_tests", "cross_build_script_tool_inputs_test", "mixed_crt_actions", "rust_link_compiler_tests", "rust_link_windows_test", "rust_msvc_crt_library_tests", "rust_msvc_crt_mixed_actions_test", "rust_msvc_crt_tests", "rust_static_archive_link_test")
+load(":build_script_tests.bzl", "build_script_absolute_tool_test", "build_script_compiler_tests", "build_script_generated_tool_inputs_test", "build_script_host_env_test", "build_script_hub_env_test", "build_script_libstdcxx_test", "build_script_msvc_coverage_test", "build_script_msvc_test", "build_script_own_compiler_test", "build_script_tool_inputs_test", "cross_build_script_identity_tests", "cross_build_script_tool_inputs_test", "mixed_crt_actions", "rust_link_compiler_tests", "rust_link_windows_test", "rust_msvc_crt_library_tests", "rust_msvc_crt_mixed_actions_test", "rust_msvc_crt_tests", "rust_static_archive_link_test")
 
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],
+)
+
+exports_files(
+    ["build_script_tests.bzl"],
+    visibility = ["//tools/testing:__pkg__"],
 )
 
 bool_flag(
@@ -104,8 +112,12 @@ rust_library(
 rebuilt_identical_test(
     name = "native_cc_build_script_rebuilt_identical_test",
     size = "small",
-    target = ":native_cc_build_script",
+    given_toolchains = [
+        "cc",
+        "rust",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
+    targets = [":native_cc_build_script"],
 )
 
 build_script_flag_files(
@@ -116,7 +128,11 @@ build_script_flag_files(
 rebuilt_identical_test(
     name = "native_cc_flag_files_rebuilt_identical_test",
     size = "small",
-    target = ":native_cc_flag_files",
+    given_toolchains = [
+        "cc",
+        "rust",
+    ],
+    targets = [":native_cc_flag_files"],
 )
 
 rust_test(
@@ -173,13 +189,19 @@ build_script_hub_env_test(
 build_script_hub_env_test(
     name = "dx_crates_build_script_env_test",
     size = "small",
-    target_under_test = "@dx_crates//anyhow-1.0.104",
+    target_under_test = member_crate(
+        shim_crate_deps(normal = True),
+        "serde_json",
+    ),
 )
 
 build_script_hub_env_test(
     name = "quality_build_script_env_test",
     size = "small",
-    target_under_test = "@dx_quality_crates//anyhow-1.0.104",
+    target_under_test = member_crate(
+        quality_crate_deps(normal = True),
+        "anyhow",
+    ),
 )
 
 build_script_hub_env_test(
@@ -211,7 +233,24 @@ build_script_absolute_tool_test(
 
 build_script_msvc_coverage_test(
     name = "native_cc_build_script_msvc_coverage_test",
-    target = ":native_cc_build_script",
+    target = ":native_cc_test_upstream",
+)
+
+rust_build_script(
+    name = "own_compiler_build_script",
+    srcs = ["build.rs"],
+    build_script_env = {"CC": "own-cc"},
+    crate_name = "own_compiler_build_script",
+    crate_root = "build.rs",
+    edition = "2021",
+    tags = ["manual"],
+    use_cc_toolchain = 1,
+)
+
+build_script_own_compiler_test(
+    name = "own_compiler_build_script_test",
+    size = "small",
+    target_under_test = ":own_compiler_build_script",
 )
 
 build_script_libstdcxx_test(

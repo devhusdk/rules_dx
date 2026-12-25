@@ -32,6 +32,8 @@ IMAGE_BASES = {
     },
 }
 
+IMAGE_DEFAULT_BASES = ["static", "cc"]
+
 IMAGE_RUNTIMES = {
     "dotnet": {
         "linux/amd64": "@dotnet_sdk." + DOTNET_VERSION + "_x86_64-unknown-linux-gnu//:runtime",
@@ -62,7 +64,7 @@ def image_options_error(binary, base, platforms, main = None, main_class = None,
     """Validates the oci_image_from_binary arguments."""
     if type(binary) != "string" or binary == "":
         return "oci_image_from_binary: invalid binary '" + str(binary) + "': want a binary target label"
-    if base not in IMAGE_BASES:
+    if base != None and base not in IMAGE_BASES:
         return ("oci_image_from_binary: invalid base '" + str(base) +
                 "': want one of " + ", ".join(sorted(IMAGE_BASES)))
     if type(platforms) != "list" or len(platforms) == 0:

@@ -1,4 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
 use std::path::PathBuf;
 
 use dx_lock::{RESOLVER_TIMEOUT, Scratch};
@@ -199,7 +198,8 @@ pub fn lock(tools: &Tools, request: &Request) -> Result<Outcome, String> {
     };
     let mut marked = format!("{{\n  \"{MARKER}\": \"{digest}\",\n").into_bytes();
     marked.extend_from_slice(body);
-    fs::write(&lock_path, &marked).map_err(|error| format!("{}: {error}", lock_path.display()))?;
+    dx_atomic_fs::write_atomic(&lock_path, &marked)
+        .map_err(|error| format!("{}: {error}", lock_path.display()))?;
     Ok(Outcome::Written)
 }
 
@@ -207,7 +207,8 @@ fn resolve(tools: &Tools, config: &str) -> Result<Vec<u8>, String> {
     let scratch = Scratch::new().map_err(|error| error.to_string())?;
     let config_path = scratch.set().join("config.json");
     let output = scratch.set().join("lock.json");
-    fs::write(&config_path, config).map_err(|error| error.to_string())?;
+    dx_atomic_fs::write_scratch(&config_path, config.as_bytes())
+        .map_err(|error| error.to_string())?;
     let mut command = scratch.command(&tools.java);
     let configured = command
         .env("RJE_VERBOSE", "false")
@@ -227,13 +228,7 @@ fn resolve(tools: &Tools, config: &str) -> Result<Vec<u8>, String> {
 }
 
 fn parse(args: &[String]) -> Result<(Tools, dx_lock::Args), dx_lock::Error> {
-    let (paths, rest) = dx_lock::tool_paths(args, &["--java", "--resolver-jar"])?;
-    let mut found = paths.into_iter();
-    let (Some(java), Some(jar)) = (found.next(), found.next()) else {
-        return Err(dx_lock::Error::new(
-            "--java and --resolver-jar are required",
-        ));
-    };
+    let ([java, jar], rest) = dx_lock::tool_paths(args, ["--java", "--resolver-jar"])?;
     let parsed = dx_lock::Args::parse(rest)?;
     if !parsed.upgrade.is_empty() {
         return Err(dx_lock::Error::new(

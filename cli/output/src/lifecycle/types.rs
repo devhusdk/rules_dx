@@ -25,6 +25,23 @@ pub struct FamilyToolsEvent {
     pub tools: Vec<String>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct BenchmarkEvent {
+    pub results: Vec<BenchmarkResult>,
+    pub target: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct BenchmarkResult {
+    pub baseline: Option<f64>,
+    pub delta_pct: Option<f64>,
+    pub iterations: u64,
+    pub mean: f64,
+    pub name: String,
+    pub stddev: f64,
+    pub unit: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigFileEvent {
     pub base: Option<String>,

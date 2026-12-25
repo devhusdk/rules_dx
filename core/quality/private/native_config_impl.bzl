@@ -9,6 +9,8 @@ DxNativeConfigInfo = provider(
     fields = {
         "closure": "depset[File]: config plus every data file the tool reaches.",
         "config": "File: the tool-owned config file passed to the adapter.",
+        "nested": "list[struct(file, folders)]: configs below the root and what they reach, each with the folders whose sources need it.",
+        "packages": "list[struct(files, folders, link)]: npm packages the configs import: a depset with all their files, the folders whose sources need them (\"\" for all), and the File of the link in node_modules.",
         "tool_id": "str: stable built-in tool identifier from REAL_ADAPTERS.",
     },
 )
@@ -46,9 +48,15 @@ def _native_config_suffix_error(tool_id, config_path, wants):
     return ("native_config (" + tool_id + "): src must end in one of " +
             ", ".join(quoted) + ", got " + config_path)
 
-_STAGED_CONFIG_FILES = {tool.id: tool.config.files[0] for tool in TOOLS if tool.config.stage_native and tool.config.files}
+_STAGED_CONFIG_FILES = {tool.id: tool.config.files for tool in TOOLS if tool.config.stage_native and tool.config.files}
 
 _BASE_DIRS = {tool.id: tool.config.config_dir or tool.id for tool in TOOLS if tool.config.binds_base}
+
+_LISTS_FINDINGS = {tool.id: True for tool in TOOLS if tool.config.lists_findings}
+
+def lists_findings(tool_id):
+    """Returns whether a tool's config quotes the text the tool reports, so the tool must not check its own config."""
+    return tool_id in _LISTS_FINDINGS
 
 def base_dirs():
     """Returns tool ID to its directory under core/quality/configs for every tool whose shipped config is bound as its base."""
@@ -64,12 +72,20 @@ def takes_config(tool_id):
     return source in _NATIVE_CONFIG_SUFFIXES or source in _BASE_DIRS
 
 def staged_config_rel(tool_id, config_rel):
-    """Returns where a bound config is staged: files[0] next to it for stage_native tools, else unchanged."""
-    name = _STAGED_CONFIG_FILES.get(CONFIG_TOOL_ALIASES.get(tool_id, tool_id))
-    if name == None:
+    """Returns where a bound config is staged: unchanged, except that a stage_native tool gets one of its own file names."""
+    names = _STAGED_CONFIG_FILES.get(CONFIG_TOOL_ALIASES.get(tool_id, tool_id))
+    directory, slash, base = config_rel.rpartition("/")
+    if names == None or base in names:
         return config_rel
-    directory, slash, _ = config_rel.rpartition("/")
-    return directory + slash + name
+    extension = base.rpartition(".")[2]
+    same = [name for name in names if name.rpartition(".")[2] == extension]
+    return directory + slash + (same or names)[0]
+
+def preferred_config_rels(tool_id, config_rel):
+    """Returns the paths that a stage_native tool would read instead of a config staged at config_rel."""
+    names = _STAGED_CONFIG_FILES.get(CONFIG_TOOL_ALIASES.get(tool_id, tool_id), [])
+    directory, slash, base = config_rel.rpartition("/")
+    return [directory + slash + name for name in names[:names.index(base)]] if base in names else []
 
 WORKSPACE_FILES_ROOT = "../%s/" % Label("@dx_workspace//:BUILD.bazel").repo_name
 

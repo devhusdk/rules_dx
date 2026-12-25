@@ -19,7 +19,7 @@ done
     -e 's/^int32_t \([A-Za-z_][A-Za-z0-9_]*\)(int32_t \([A-Za-z_][A-Za-z0-9_]*\), int32_t \([A-Za-z_][A-Za-z0-9_]*\));$/    pub fn \1(\2: i32, \3: i32) -> i32;/' \
     -e 's/^int32_t \([A-Za-z_][A-Za-z0-9_]*\)(void);$/    pub fn \1() -> i32;/' | awk '/^    pub fn /{print "    /// Declared by the C header."} {print}'
   echo "}"
-} > "${out}"
+} >"${out}"
 if grep -q 'int32_t' "${out}"; then
   echo "make_bindings: ${header} has a declaration with unsupported shape" >&2
   exit 1

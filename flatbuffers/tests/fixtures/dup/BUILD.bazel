@@ -1,6 +1,3 @@
-# gazelle:ignore
-# gazelle:exclude a
-# gazelle:exclude b
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//flatbuffers:defs.bzl", "flatbuffers_library")
 

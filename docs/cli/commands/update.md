@@ -113,7 +113,7 @@ Text prints `dx: <code>: <message>` on stderr per failure, then a count of the u
 | `0` | Success. |
 | `1` | A set is unsupported or failed; a pending widen without `--apply`; a failed lookup; an unused or missing dependency at `--fail-on`; a refreshed `MODULE.bazel.lock` with an entry other than `general`; or another operational failure. |
 | `2` | Usage or scope error, an unknown set, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `3` | A read or write failure, a tool that dx finds but cannot start, a `git` that cannot start or times out, or a registry that dx cannot reach. |
+| `36` | A read or write failure, a tool that dx finds but cannot start, a `git` that cannot start or times out, or a registry that dx cannot reach. |
 
 A manifest that dx cannot parse, a missing or non-UTF-8 manifest, `.bazelversion`, workflow directory or commit JSON file, a refused edit, a dirty working tree, a `git` that exits nonzero, and a GitHub request that is refused all exit `1`.
 
@@ -226,7 +226,7 @@ For both:
 | `0` | Lookups finished, also with outdated packages. |
 | `1` | A lookup failed, for example because a registry answered with an error, `--offline`, dx could not parse a manifest or lock, or an unused or missing entry at `--fail-on`. |
 | `2` | Usage or scope error, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `3` | dx could not read a manifest, lock or source file, found Bazel but could not start it, or could not reach a registry. |
+| `36` | dx could not read a manifest, lock or source file, found Bazel but could not start it, or could not reach a registry. |
 
 ## Pull requests
 
@@ -320,11 +320,11 @@ Before the sets, dx closes open `dx-update/<set>` pull requests on the base bran
 | `0` | Every set published, unchanged or closed, or nothing outdated. |
 | `1` | A set, a package, a check, a test, a close or a lookup failed, or dx could not parse a manifest or lock. |
 | `2` | Usage or scope error, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `3` | dx could not read or write a file, found Bazel but could not start it, could not start `git`, could not download the advisories, or could not reach GitHub. |
+| `36` | dx could not read or write a file, found Bazel but could not start it, could not start `git`, could not download the advisories, or could not reach GitHub. |
 
 ### Generated files
 
-In a rules_dx checkout, each pull request that bumps a Bazel module runs `//core/modules:update_generated` before `dx check`. That target runs every generator whose output depends on modules or pins, such as the patch list and the digests of the Python bytecode. To add one, list its `write_source_files` target in `additional_update_targets`, and its output in `tools/ci/maintenance/update_paths.sh`. A `pins` update runs it too. After a pin you change by hand, such as `release` in `python/pins.json`, run it yourself.
+In a rules_dx checkout, each pull request that bumps a Bazel module runs `//core/modules:update_all` before `dx check`. That target runs every `write_source_files` target of the checkout, such as the one for the digests of the Python bytecode. It leaves out the Erlang module list on a platform without Erlang. To add a target, list it in `additional_update_targets`. When its output depends on modules or pins, list the output in `tools/ci/maintenance/update_paths.sh` too. A `pins` update runs it too. After a pin you change by hand, such as `release` in `python/pins.json`, run `dx generate --apply`. It runs the `generate_targets` of `MODULE.bazel`: first `//core/modules:update_lang_projections` and `//core/quality:tools_registry`, because the other targets load the `.bzl` files these two write, then `//core/modules:update_all`.
 
 ### Patches
 
@@ -333,7 +333,7 @@ In a workspace with `patches/upstream.py`, dx reads the `Upstream:` line of each
 - deletes the patch file;
 - removes its label from the override's `patches` list, and drops `patches` and `patch_strip` when the list is empty.
 
-When `//patches:upstream` fails or dx does not find Bazel, dx keeps every patch, reports a failed lookup and exits `1`. When dx cannot start Bazel for another reason, such as file permissions, it does the same and exits `3`.
+When `//patches:upstream` fails or dx does not find Bazel, dx keeps every patch, reports a failed lookup and exits `1`. When dx cannot start Bazel for another reason, such as file permissions, it does the same and exits `36`.
 
 ## Widen or add one package
 
@@ -379,10 +379,10 @@ A missing package goes into the same manifest in the same shape: a `bazel_dep` a
 
 After the edit, dx refreshes the lock:
 
-- Most dependency sets run the lock tool of the set. When the refresh fails, dx keeps the edit, puts the set's locks back, reports `update_failed` with the command to run next, and exits `1`. If dx finds the tool but cannot start it, it exits `3`.
+- Most dependency sets run the lock tool of the set. When the refresh fails, dx keeps the edit, puts the set's locks back, reports `update_failed` with the command to run next, and exits `1`. If dx finds the tool but cannot start it, it exits `36`.
 - `nuget` refreshes nothing. dx prints the two commands to run.
 - A set whose lock is a `MODULE.bazel.lock` refreshes it with `bazel mod deps --lockfile_mode=update`. When an extension then locks an entry other than `general`, so the lock would differ per host, the run names the extension, keeps the widen, puts the lock back and exits `1`.
-- `bazel`, `containers` and `github-actions` refresh nothing, and `pins` refreshes only what the table names and, in a rules_dx checkout, the [generated files](#generated-files). Review the diff and run `bazel build //...`. When the `pins` refresh fails, dx puts `pins.json`, `lock.json` and the generated pins data back, reports `update_widen_failed` and exits `1`, or `3` if it finds Bazel but cannot start it.
+- `bazel`, `containers` and `github-actions` refresh nothing, and `pins` refreshes only what the table names and, in a rules_dx checkout, the [generated files](#generated-files). Review the diff and run `bazel build //...`. When the `pins` refresh fails, dx puts `pins.json`, `lock.json` and the generated pins data back, reports `update_widen_failed` and exits `1`, or `36` if it finds Bazel but cannot start it.
 - With `--apply`, a pending widen or add fails before dx writes anything: with `frozen_locked` under `--frozen` for every set, and with `offline_required` under `--offline` when the refresh needs the network.
 
 Duplicate declarations, a missing or computed version or name, and a `MODULE.bazel` dx cannot parse fail without writing. Without a version or `--pr`, `dx update` never touches a `bazel_dep` or its override.
@@ -396,7 +396,7 @@ JSON emits `command_started`, then one `add_declared` notice for an insert or on
 | `0` | Success. |
 | `1` | A pending widen without `--apply`, or an operational failure. |
 | `2` | Usage or scope error, an unknown set, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `3` | dx could not read or write a file, found a tool but could not start it, or could not reach a registry. |
+| `36` | dx could not read or write a file, found a tool but could not start it, or could not reach a registry. |
 
 ## Tool Resolution
 

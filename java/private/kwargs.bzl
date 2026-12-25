@@ -3,7 +3,7 @@
 load("@rules_java//java/common/rules:java_helper.bzl", "helper")
 load("//core:wrapper.bzl", "dx_append_flags", "dx_src_path", "dx_warnings_as_errors")
 
-visibility(["//java/tests", "//kotlin/private"])
+visibility(["//java/tests", "//kotlin/private", "//scala/private"])
 
 JAVA_ERROR_PRONE_CHECKS = [
     "EmptyCatch",
@@ -41,14 +41,11 @@ def jvm_platforms_name_android(platforms):
     """Returns whether a platforms list can hold an Android platform; a label can stand for any platform."""
     return any([entry.startswith("android") or ":" in entry or "/" in entry for entry in platforms or []])
 
-def jvm_android_kwargs(srcs, kwargs, runtime_deps = []):
+def jvm_android_kwargs(srcs, kwargs):
     """Returns kwargs of a library that compiles against the Android SDK where it builds for Android."""
     if not srcs or not jvm_platforms_name_android(kwargs.get("platforms")):
         return kwargs
-    out = dx_append_flags(kwargs, "deps", select({_ANDROID: [_ANDROID_SDK_API], "//conditions:default": []}))
-    if runtime_deps:
-        out = dx_append_flags(out, "runtime_deps", select({_ANDROID: runtime_deps, "//conditions:default": []}))
-    return out
+    return dx_append_flags(kwargs, "deps", select({_ANDROID: [_ANDROID_SDK_API], "//conditions:default": []}))
 
 def java_android_kwargs(srcs, kwargs):
     """Returns java_library kwargs whose javac also takes the Android SDK as the platform classes."""
@@ -106,6 +103,12 @@ def java_entry_error(name, srcs, package, kwargs, attr):
         return None
     kind = "java_test" if attr == "test_class" else "java_binary"
     return "%s //%s:%s: cannot infer %s from srcs or package; set %s." % (kind, package, name, attr, attr)
+
+def junit_console_kwargs(kwargs):
+    """Returns the kwargs of a test on the JUnit console launcher with the listener that fails it when it contains no test."""
+    if kwargs.get("main_class") != "org.junit.platform.console.ConsoleLauncher":
+        return kwargs
+    return dx_append_flags(kwargs, "runtime_deps", [Label("//java/private/junit:empty_discovery")])
 
 def java_test_main_class(name, srcs, package, kwargs, runner):
     """Returns the main class a java_test forwards."""

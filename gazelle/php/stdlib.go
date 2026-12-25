@@ -10,7 +10,7 @@ var builtinsText string
 
 var builtinSet = func() map[string]struct{} {
 	set := make(map[string]struct{})
-	for _, line := range strings.Split(builtinsText, "\n") {
+	for line := range strings.SplitSeq(builtinsText, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			set[line] = struct{}{}
 		}

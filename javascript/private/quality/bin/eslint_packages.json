@@ -1,0 +1,16 @@
+[
+	"@eslint-react/eslint-plugin",
+	"@eslint/js",
+	"@typescript-eslint/parser",
+	"astro-eslint-parser",
+	"eslint",
+	"eslint-plugin-astro",
+	"eslint-plugin-mdx",
+	"eslint-plugin-react-hooks",
+	"eslint-plugin-svelte",
+	"eslint-plugin-vue",
+	"globals",
+	"svelte-eslint-parser",
+	"typescript-eslint",
+	"vue-eslint-parser"
+]

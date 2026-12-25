@@ -1,7 +1,6 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 extern crate alloc;
 
+pub mod args;
 pub mod inventory;
 pub mod runtimes;
 mod tool;

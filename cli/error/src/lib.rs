@@ -21,7 +21,7 @@ macro_rules! docs_url {
 pub const EXIT_SUCCESS: i32 = 0;
 pub const EXIT_FAILURE: i32 = 1;
 pub const EXIT_USAGE: i32 = 2;
-pub const EXIT_INFRA: i32 = 3;
+pub const EXIT_INFRA: i32 = 36;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -201,7 +201,7 @@ mod tests {
     fn kinds_map_to_the_documented_codes() {
         assert_eq!(ErrorKind::Failure.exit_code(), 1i32);
         assert_eq!(ErrorKind::Usage.exit_code(), 2i32);
-        assert_eq!(ErrorKind::Infra.exit_code(), 3i32);
+        assert_eq!(ErrorKind::Infra.exit_code(), 36i32);
     }
 
     #[test]
@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn with_context_prefixes_the_message_and_keeps_the_rest() {
-        let place = Location::new("dx.toml").with_line(Some(3));
+        let place = Location::new("security.toml").with_line(Some(3));
         let error = DxError::infra("disk full")
             .with_location(Some(place.clone()))
             .with_context("failed to write");
@@ -228,7 +228,7 @@ mod tests {
 
     #[test]
     fn reworded_changes_only_the_message() {
-        let place = Location::new("dx.toml").with_line(Some(3));
+        let place = Location::new("security.toml").with_line(Some(3));
         let error = DxError::infra("disk full").with_location(Some(place.clone()));
         assert_eq!(
             error.reworded("no space"),

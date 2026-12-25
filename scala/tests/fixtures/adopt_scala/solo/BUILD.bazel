@@ -3,6 +3,11 @@ load("@rules_dx//scala:defs.bzl", "scala_library", "scala_test")
 
 package(default_visibility = ["//:__subpackages__"])
 
+exports_files(
+    ["Pure.scala"],
+    visibility = ["//java/tests:__pkg__"],
+)
+
 scala_test(
     name = "pure_test",
     size = "small",

@@ -25,9 +25,7 @@ go_library(
         "//gazelle/common",
         "@gazelle//config",
         "@gazelle//language",
-        "@gazelle//repo",
         "@gazelle//resolve",
-        "@gazelle//v2/label",
         "@gazelle//v2/rule",
     ],
 )
@@ -38,23 +36,12 @@ go_test(
     name = "d_test",
     size = "small",
     srcs = [
+        "corpus_test.go",
         "lang_test.go",
         "lexer_test.go",
         "naming_test.go",
         "parser_test.go",
     ],
-    embed = [":d"],
-    deps = [
-        "//gazelle/common/fixture",
-        "//gazelle/common/treetest",
-        "@gazelle//v2/label",
-    ],
-)
-
-go_test(
-    name = "corpus_test",
-    size = "small",
-    srcs = ["corpus_test.go"],
     data = [
         "@dx_d_containers//:d_srcs",
         "@dx_d_dcd//:d_srcs",
@@ -72,13 +59,14 @@ go_test(
             "$(rlocationpaths @dx_d_libdparse//:d_srcs)",
         ]),
     },
+    deps = [
+        "//gazelle/common/fixture",
+        "//gazelle/common/treetest",
+    ],
 )
 
 real_source_target(
     name = "corpus_sources",
-    markdown_srcs = [
-        "testdata/modules/README.md",
-    ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
 )

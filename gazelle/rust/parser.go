@@ -45,9 +45,10 @@ type FileFacts struct {
 	Locals       []LocalName
 	PathRefs     []UseDecl
 	Includes     []IncludeRef
-	HasTestAttr  bool
-	HasCfgTest   bool
+	HasTests     bool
+	HasExpansion bool
 	InnerCfgTest bool
+	CfgTest      bool
 	TestOnly     bool
 	Parent       string
 	ParentScope  string
@@ -67,6 +68,7 @@ func (e *AmbiguousError) Error() string {
 	}
 	return fmt.Sprintf("rust: ambiguous test context on %s: %s is not exactly #[cfg(test)]; disambiguate with #[cfg(test)] or move the item", e.What, e.Attr)
 }
+
 func ParseFacts(path string, content []byte) (*FileFacts, error) {
 	tree, err := parseSyntax(content)
 	if err != nil {
@@ -74,12 +76,12 @@ func ParseFacts(path string, content []byte) (*FileFacts, error) {
 	}
 	defer tree.release()
 	w := &walker{path: path, tree: tree}
-	if err := w.checkSyntax(); err != nil {
-		return nil, err
+	if checkErr := w.checkSyntax(); checkErr != nil {
+		return nil, checkErr
 	}
 	facts := &FileFacts{}
-	if err := w.items(tree.root, false, false, facts); err != nil {
-		return nil, err
+	if itemsErr := w.items(tree.root, false, false, facts); itemsErr != nil {
+		return nil, itemsErr
 	}
 	return facts, nil
 }
@@ -90,15 +92,15 @@ type walker struct {
 }
 
 func (w *walker) checkSyntax() error {
-	e, anc, ok := w.tree.root.findError(nil, tolerateError)
+	e, ancestors, ok := w.tree.root.findError(nil, tolerateError)
 	if !ok {
 		return nil
 	}
 	line, col := e.position()
-	return fmt.Errorf("rust: %s:%d:%d: %s", w.path, line, col, w.describe(e, anc))
+	return fmt.Errorf("rust: %s:%d:%d: %s", w.path, line, col, w.describe(e, ancestors))
 }
 
-func tolerateError(e syntaxNode, anc []syntaxNode) bool {
+func tolerateError(e syntaxNode, ancestors []syntaxNode) bool {
 	region, tolerated := e.unclosedItemTail()
 	if !tolerated {
 		if keywordOf(e) != "" {
@@ -106,12 +108,12 @@ func tolerateError(e syntaxNode, anc []syntaxNode) bool {
 		}
 		region = []syntaxNode{e}
 	}
-	for i := len(anc) - 1; i >= 0; i-- {
-		switch anc[i].kind() {
+	for _, a := range slices.Backward(ancestors) {
+		switch a.kind() {
 		case "mod_item", "use_declaration", "extern_crate_declaration":
 			return false
 		case "foreign_mod_item":
-			tolerated = tolerated || anc[i].field("body").valid()
+			tolerated = tolerated || a.field("body").valid()
 		case "block", "impl_item", "trait_item", "struct_item", "union_item", "enum_item":
 			tolerated = true
 		}
@@ -138,10 +140,10 @@ func keywordOf(e syntaxNode) string {
 	return ""
 }
 
-func (w *walker) describe(e syntaxNode, anc []syntaxNode) string {
+func (w *walker) describe(e syntaxNode, ancestors []syntaxNode) string {
 	kw := keywordOf(e)
-	for i := len(anc) - 1; kw == "" && i >= 0; i-- {
-		switch anc[i].kind() {
+	for i := len(ancestors) - 1; kw == "" && i >= 0; i-- {
+		switch ancestors[i].kind() {
 		case "mod_item":
 			kw = "mod"
 		case "use_declaration":
@@ -152,7 +154,7 @@ func (w *walker) describe(e syntaxNode, anc []syntaxNode) string {
 	}
 	switch kw {
 	case "mod":
-		if !w.modHasName(e, anc) {
+		if !w.modHasName(e, ancestors) {
 			return "expected module name after `mod`"
 		}
 		return "expected `;` or `{` after `mod` declaration"
@@ -167,15 +169,15 @@ func (w *walker) describe(e syntaxNode, anc []syntaxNode) string {
 	return fmt.Sprintf("syntax error near %q", w.snippet(e))
 }
 
-func (w *walker) modHasName(e syntaxNode, anc []syntaxNode) bool {
+func (w *walker) modHasName(e syntaxNode, ancestors []syntaxNode) bool {
 	node := e
 	if !e.n.IsMissing() && e.kind() == "ERROR" {
 		toks := e.tokens()
 		return len(toks) > 1 && isIdentWord(toks[1])
 	}
-	for i := len(anc) - 1; i >= 0; i-- {
-		if anc[i].kind() == "mod_item" {
-			node = anc[i]
+	for _, a := range slices.Backward(ancestors) {
+		if a.kind() == "mod_item" {
+			node = a
 			break
 		}
 	}
@@ -220,6 +222,10 @@ func (w *walker) items(parent syntaxNode, testScope, inFn bool, facts *FileFacts
 		itemTest := testScope || slices.ContainsFunc(attrs, func(a syntaxNode) bool {
 			return isTestAttr(a.attribute()) || isCfgTestAttr(a.attribute())
 		})
+		if !inFn && (isItemMacro(parent, child) || slices.ContainsFunc(attrs, func(a syntaxNode) bool { return expandsItem(a.attribute()) })) {
+			facts.HasExpansion = true
+			facts.HasTests = facts.HasTests || itemTest
+		}
 		for _, a := range attrs {
 			w.attributeRefs(a.attribute(), itemTest, facts)
 			w.attributeIncludes(a.attribute(), itemTest, facts)
@@ -332,9 +338,6 @@ func (w *walker) tokenPathRefs(tt syntaxNode, cfgTest bool, facts *FileFacts) {
 			}
 		}
 		facts.PathRefs = append(facts.PathRefs, UseDecl{Path: l.text(), CfgTest: cfgTest})
-		if cfgTest {
-			facts.HasCfgTest = true
-		}
 	}
 }
 
@@ -368,9 +371,6 @@ func (w *walker) stringPathRefs(tt syntaxNode, cfgTest bool, facts *FileFacts) {
 			continue
 		}
 		facts.PathRefs = append(facts.PathRefs, UseDecl{Path: head, CfgTest: cfgTest})
-		if cfgTest {
-			facts.HasCfgTest = true
-		}
 	}
 }
 
@@ -398,8 +398,8 @@ func (w *walker) function(fn syntaxNode, attrs []syntaxNode, testScope, inFn boo
 	}
 	for _, field := range []string{"type_parameters", "parameters", "return_type", "body"} {
 		if n := fn.field(field); n.valid() {
-			if err := w.items(n, isTest, true, facts); err != nil {
-				return err
+			if itemsErr := w.items(n, isTest, true, facts); itemsErr != nil {
+				return itemsErr
 			}
 		}
 	}
@@ -407,12 +407,14 @@ func (w *walker) function(fn syntaxNode, attrs []syntaxNode, testScope, inFn boo
 		if c.kind() != "where_clause" {
 			continue
 		}
-		if err := w.items(c, isTest, true, facts); err != nil {
-			return err
+		if itemsErr := w.items(c, isTest, true, facts); itemsErr != nil {
+			return itemsErr
 		}
 	}
-	if isTest {
-		facts.HasTestAttr = true
+	if !inFn && slices.ContainsFunc(attrs, func(a syntaxNode) bool {
+		return isTestAttr(a.attribute()) || isTestMacro(a.attribute())
+	}) {
+		facts.HasTests = true
 	}
 	return nil
 }
@@ -429,9 +431,6 @@ func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, fac
 			pathOverride = v
 		}
 	}
-	if cfgTest {
-		facts.HasCfgTest = true
-	}
 	body := m.field("body")
 	if !body.valid() {
 		facts.Modules = append(facts.Modules, ModuleDecl{Name: name, Path: pathOverride, CfgTest: cfgTest, DeclCfgTest: cfgTest})
@@ -439,8 +438,8 @@ func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, fac
 	}
 	facts.Modules = append(facts.Modules, ModuleDecl{Name: name, Inline: true, CfgTest: cfgTest, DeclCfgTest: cfgTest})
 	sub := &FileFacts{}
-	if err := w.items(body, cfgTest, inFn, sub); err != nil {
-		return err
+	if itemsErr := w.items(body, cfgTest, inFn, sub); itemsErr != nil {
+		return itemsErr
 	}
 	seg := moduleFileName(name)
 	if pathOverride != "" {
@@ -472,12 +471,8 @@ func (w *walker) mod(m syntaxNode, attrs []syntaxNode, testScope, inFn bool, fac
 	facts.Locals = append(facts.Locals, sub.Locals...)
 	facts.PathRefs = append(facts.PathRefs, sub.PathRefs...)
 	facts.Includes = append(facts.Includes, sub.Includes...)
-	if sub.HasTestAttr {
-		facts.HasTestAttr = true
-	}
-	if sub.HasCfgTest {
-		facts.HasCfgTest = true
-	}
+	facts.HasTests = facts.HasTests || sub.HasTests
+	facts.HasExpansion = facts.HasExpansion || sub.HasExpansion
 	return nil
 }
 
@@ -485,9 +480,6 @@ func (w *walker) use(u syntaxNode, cfgTest bool, facts *FileFacts) {
 	arg := u.field("argument")
 	for _, p := range w.expandUse(arg, "", facts) {
 		facts.Uses = append(facts.Uses, UseDecl{Path: p, Glob: strings.HasSuffix(p, "::*"), CfgTest: cfgTest})
-	}
-	if cfgTest {
-		facts.HasCfgTest = true
 	}
 }
 
@@ -512,9 +504,6 @@ func (w *walker) pathRef(n syntaxNode, cfgTest bool, facts *FileFacts) {
 		return
 	}
 	facts.PathRefs = append(facts.PathRefs, UseDecl{Path: n.text(), CfgTest: cfgTest})
-	if cfgTest {
-		facts.HasCfgTest = true
-	}
 }
 
 func joinUse(prefix, rest string) string {
@@ -567,9 +556,6 @@ func (w *walker) extern(e syntaxNode, cfgTest bool, facts *FileFacts) {
 		ex.As = alias.text()
 	}
 	facts.Externs = append(facts.Externs, ex)
-	if cfgTest {
-		facts.HasCfgTest = true
-	}
 }
 
 func (w *walker) gatesTest(what string, item syntaxNode) (bool, error) {
@@ -589,6 +575,44 @@ func (w *walker) gatesTest(what string, item syntaxNode) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+func isItemMacro(parent, child syntaxNode) bool {
+	if child.kind() != "macro_invocation" {
+		return false
+	}
+	switch parent.kind() {
+	case "source_file", "declaration_list", "expression_statement":
+		return true
+	}
+	return false
+}
+
+var inertAttrs = setOf([]string{
+	"allow", "automatically_derived", "cfg", "cold", "default", "deny", "deprecated", "doc", "expect", "export_name", "forbid",
+	"global_allocator", "ignore", "inline", "link", "link_name", "link_section", "macro_export", "macro_use", "must_use", "no_mangle",
+	"non_exhaustive", "panic_handler", "path", "proc_macro", "proc_macro_attribute", "proc_macro_derive", "repr", "should_panic",
+	"target_feature", "test", "track_caller", "unsafe", "used", "warn",
+})
+
+var toolAttrs = setOf([]string{"clippy", "diagnostic", "miri", "rust_analyzer", "rustfmt"})
+
+var inertDerives = setOf([]string{"Clone", "Copy", "Debug", "Default", "Eq", "Hash", "Ord", "PartialEq", "PartialOrd", "(", ")", ","})
+
+func expandsItem(attr syntaxNode) bool {
+	if !attr.valid() {
+		return false
+	}
+	toks := attr.tokens()
+	switch {
+	case len(toks) == 0:
+		return false
+	case toks[0] == "derive":
+		return slices.ContainsFunc(toks[1:], func(tok string) bool { return !inertDerives[tok] })
+	case len(toks) > 1 && toks[1] == "::":
+		return !toolAttrs[toks[0]]
+	}
+	return !inertAttrs[toks[0]]
 }
 
 func isTestAttr(attr syntaxNode) bool {

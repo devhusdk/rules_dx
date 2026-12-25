@@ -1,6 +1,7 @@
 load("@dx_crates//dx_worktree:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//cli:rust.bzl", "rust_library")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:host_build_test.bzl", "host_build_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
@@ -61,6 +62,7 @@ rust_library(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
+        "//cli/generate:dx_generate",
         "//cli/host_env:dx_host_env",
         "//cli/merge:dx_merge",
         "//cli/os_sys:dx_os_sys",
@@ -69,7 +71,6 @@ rust_library(
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
         "//cli/rc:dx_rc",
-        "//cli/tree_digest:dx_tree_digest",
         "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
@@ -178,6 +179,7 @@ rust_test(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
+        "//cli/generate:dx_generate",
         "//cli/host_env:dx_host_env",
         "//cli/merge:dx_merge",
         "//cli/os_sys:dx_os_sys",
@@ -190,7 +192,6 @@ rust_test(
         "//cli/test_git:dx_test_git",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
-        "//cli/tree_digest:dx_tree_digest",
         "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing:dx_testing",
     ],

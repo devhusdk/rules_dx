@@ -1,0 +1,43 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//ruby:defs.bzl", "ruby_binary", "ruby_library", "ruby_test")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+dx_hello_output_test(
+    name = "output_test",
+    binary = ":tool",
+    expected = "hello binary",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)
+
+ruby_library(
+    name = "genbinary",
+    srcs = [
+        "greeting.rb",
+        "tool.rb",
+    ],
+)
+
+ruby_binary(
+    name = "tool",
+    srcs = ["tool.rb"],
+    main = "tool.rb",
+    deps = [":genbinary"],
+)
+
+ruby_test(
+    name = "tool_test",
+    size = "small",
+    srcs = ["tool_test.rb"],
+    deps = [":genbinary"],
+)

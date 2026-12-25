@@ -8,10 +8,10 @@ visibility(["//..."])
 
 def _shard_impl(ctx):
     language = ctx.attr._language
-    library = ctx.attr.library
-    if DotnetDocsInfo not in library:
+    lib = ctx.attr.lib
+    if DotnetDocsInfo not in lib:
         fail("{}: a doc shard needs a csharp_library or an fsharp_library".format(ctx.label))
-    info = library[DotnetDocsInfo]
+    info = lib[DotnetDocsInfo]
     problem = dotnet_docs_problem(info, language)
     if problem:
         fail("{}: {}".format(ctx.label, problem))
@@ -29,7 +29,7 @@ def dotnet_shard_rule(language, what, driver):
         doc = "Converts one " + what + " library's public API into a DocIr shard.",
         implementation = _shard_impl,
         attrs = {
-            "library": attr.label(
+            "lib": attr.label(
                 mandatory = True,
                 aspects = [dotnet_docs_collect_aspect],
                 doc = "The documented " + language + "_library.",

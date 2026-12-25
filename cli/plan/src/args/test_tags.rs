@@ -79,6 +79,16 @@ pub fn require_tags(options: &[String], included: &[&str]) -> Option<Vec<String>
     Some(with_filter(options, &filter))
 }
 
+#[must_use]
+#[inline]
+pub fn with_tags_of(options: &[String], filtered: &[String]) -> Vec<String> {
+    let filter = TagFilter::from_options(filtered);
+    if filter == TagFilter::from_options(options) {
+        return options.to_vec();
+    }
+    with_filter(options, &filter)
+}
+
 fn with_filter(options: &[String], filter: &TagFilter) -> Vec<String> {
     let mut kept = Vec::with_capacity(options.len().saturating_add(1));
     let mut tokens = options.iter();
@@ -141,6 +151,17 @@ mod tests {
             exclude_tags(&strings(&["--jobs=4"]), &["manual"]),
             strings(&["--jobs=4", "--test_tag_filters=-manual"])
         );
+    }
+
+    #[test]
+    fn options_take_over_another_tag_filter_only_when_it_differs() {
+        let options = strings(&["--test_tag_filters=-audit", "--jobs=4"]);
+        assert_eq!(with_tags_of(&options, &options), options);
+        assert_eq!(
+            with_tags_of(&options, &strings(&["--test_tag_filters=manual,-audit"])),
+            strings(&["--jobs=4", "--test_tag_filters=manual,-audit"])
+        );
+        assert_eq!(with_tags_of(&[], &[]), Vec::<String>::new());
     }
 
     #[test]

@@ -33,6 +33,13 @@ rego_test(
     tags = ["manual"],
 )
 
+rego_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["empty_test.rego"],
+    tags = ["manual"],
+)
+
 rego_library(
     name = "lint_dirty",
     srcs = ["lint_dirty.rego"],
@@ -62,6 +69,10 @@ dx_conformance_suite(
     size = "small",
     binary = ":conformance",
     covered_source = "",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "no tests were run",
+    },
     expected = "",
     failing_case = "data.conformance_fail_test.test_always_fails",
     failing_pattern = "{case}: FAIL",
@@ -71,6 +82,7 @@ dx_conformance_suite(
         "build_test": "rego has no binary rule",
         "coverage_test": "rego_test has no coverage instrumentation",
         "cross_test": "rego has no binary rule",
+        "identical_test": "rego has only lint and format; nothing is built",
         "lock_test": "rego has no package manager",
         "runfiles_test": "rego has no binary rule",
     },

@@ -15,8 +15,9 @@ struct Tools {
 }
 
 fn collect_report(tools: &Tools) -> Result<(), String> {
-    let output = env::var("COVERAGE_OUTPUT_FILE")
-        .map_err(|error| format!("COVERAGE_OUTPUT_FILE is not set: {error}"))?;
+    let output = env::var("COVERAGE_DIR")
+        .map(|dir| Path::new(&dir).join("apple.dat"))
+        .map_err(|error| format!("COVERAGE_DIR is not set: {error}"))?;
     let root = env::current_dir()
         .map_err(|error| format!("cannot read the working directory: {error}"))?;
     let profile = env::var("TEST_UNDECLARED_OUTPUTS_DIR")
@@ -71,7 +72,21 @@ fn collect_report(tools: &Tools) -> Result<(), String> {
         }
         String::new()
     };
-    fs::write(&output, report).map_err(|error| format!("cannot write {output}: {error}"))
+    fs::write(&output, report)
+        .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
+    if profiles.is_empty() && !objects.is_empty() && has_instrumented_sources()? {
+        return Err("the test has instrumented sources but left no profile".to_owned());
+    }
+    Ok(())
+}
+
+fn has_instrumented_sources() -> Result<bool, String> {
+    let Some(manifest) = env::var_os("COVERAGE_MANIFEST").map(PathBuf::from) else {
+        return Ok(false);
+    };
+    fs::read_to_string(&manifest)
+        .map(|sources| !sources.trim().is_empty())
+        .map_err(|error| format!("cannot read {}: {error}", manifest.display()))
 }
 
 fn export(

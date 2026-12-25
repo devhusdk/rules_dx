@@ -44,7 +44,7 @@ func Cached[V any](c *config.Config, kind, key string, load func() V) V {
 	value, ok := d.values[k]
 	d.mu.Unlock()
 	if ok {
-		return value.(V)
+		return MustAs[V](value)
 	}
 	loaded := load()
 	d.mu.Lock()
@@ -144,6 +144,18 @@ func HasBuildFile(c *config.Config, rel string) bool {
 	return slices.ContainsFunc(c.ValidBuildFileNames, func(name string) bool { return IsFile(c, path.Join(rel, name)) })
 }
 
+func MarkPackage(c *config.Config, rel string) {
+	if d, ok := c.Exts[dirCacheKey].(*dirCache); ok {
+		d.mu.Lock()
+		d.values[cacheKey{"package", rel}] = true
+		d.mu.Unlock()
+	}
+}
+
+func IsPackage(c *config.Config, rel string) bool {
+	return HasBuildFile(c, rel) || Cached(c, "package", rel, func() bool { return false })
+}
+
 func WalkDir(c *config.Config, rel string, fn fs.WalkDirFunc) error {
 	info, err := os.Lstat(absPath(c, rel))
 	if err != nil {
@@ -151,7 +163,7 @@ func WalkDir(c *config.Config, rel string, fn fs.WalkDirFunc) error {
 	} else {
 		err = walkDir(c, rel, fs.FileInfoToDirEntry(info), fn)
 	}
-	if err == fs.SkipDir || err == fs.SkipAll {
+	if errors.Is(err, fs.SkipDir) || errors.Is(err, fs.SkipAll) {
 		return nil
 	}
 	return err
@@ -159,7 +171,7 @@ func WalkDir(c *config.Config, rel string, fn fs.WalkDirFunc) error {
 
 func walkDir(c *config.Config, rel string, d fs.DirEntry, fn fs.WalkDirFunc) error {
 	if err := fn(rel, d, nil); err != nil || !d.IsDir() {
-		if err == fs.SkipDir && d.IsDir() {
+		if errors.Is(err, fs.SkipDir) && d.IsDir() {
 			err = nil
 		}
 		return err
@@ -168,18 +180,18 @@ func walkDir(c *config.Config, rel string, d fs.DirEntry, fn fs.WalkDirFunc) err
 	if err != nil {
 		err = fn(rel, d, err)
 		if err != nil {
-			if err == fs.SkipDir && d.IsDir() {
+			if errors.Is(err, fs.SkipDir) && d.IsDir() {
 				err = nil
 			}
 			return err
 		}
 	}
 	for _, e := range entries {
-		if err := walkDir(c, path.Join(rel, e.Name()), e, fn); err != nil {
-			if err == fs.SkipDir {
+		if walkErr := walkDir(c, path.Join(rel, e.Name()), e, fn); walkErr != nil {
+			if errors.Is(walkErr, fs.SkipDir) {
 				break
 			}
-			return err
+			return walkErr
 		}
 	}
 	return nil

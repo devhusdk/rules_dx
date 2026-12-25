@@ -41,6 +41,8 @@ _LINK_STDLIB = {
     "vm": [STDLIB + "/std_exit.cmo", STDLIB + "/stdlib.cma"],
 }
 
+_DRIVER_PREFIX = "conda-ocaml-"
+
 _NATIVE_CC_TOOLS = ["ar", "as", "cc", "ld", "mkdll", "mkexe", "ranlib"]
 
 def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = None, link_env = {}, lld = False, reproducible = False):
@@ -59,6 +61,7 @@ def native_cc_env(cc, assembler, linker, archiver, path, macos = False, lib = No
     if macos:
         env["CONDA_OCAML_MKDLL"] = linker + " -shared -undefined dynamic_lookup"
         if "libtool" in archiver:
+            env["CONDA_OCAML_AR"] = _DRIVER_PREFIX + "ar"
             env["DX_OCAML_LIBTOOL"] = archiver
     if lld:
         env["CONDA_OCAML_MKEXE"] += " -fuse-ld=lld"
@@ -72,7 +75,7 @@ def cc_drivers(ctx):
     """Links dx under every program name ocamlopt calls and returns the links."""
     links = []
     for tool in _NATIVE_CC_TOOLS:
-        link = ctx.actions.declare_file(ctx.label.name + "_cc/conda-ocaml-" + tool)
+        link = ctx.actions.declare_file(ctx.label.name + "_cc/" + _DRIVER_PREFIX + tool)
         ctx.actions.symlink(output = link, target_file = ctx.executable._dx, is_executable = True)
         links.append(link)
     return links
@@ -91,6 +94,19 @@ def _mode_opts(features):
         if cc_common.is_enabled(feature_name = mode, feature_configuration = features):
             return _MODE_OPTS[mode]
     return _MODE_OPTS["fastbuild"]
+
+def _compile_env(cc, env):
+    """Returns env for a path mapped compile: the values Bazel can map, which start with a generated tool, and the others without PATH, which the launcher sets."""
+    generated = {f.path: f for f in cc.all_files.to_list() if not f.is_source}
+    mapped = []
+    fixed = {}
+    for name, value in env.items():
+        path, space, flags = value.partition(" ")
+        if path in generated:
+            mapped.append(struct(file = generated[path], format = "--env=" + name + "=%s" + space + flags))
+        elif name != "PATH":
+            fixed[name] = value
+    return struct(fixed = fixed, mapped = mapped)
 
 def _native_fields(ctx, cc, features, mode, compiler_env):
     tool = lambda action: cc_common.get_tool_for_action(feature_configuration = features, action_name = action)
@@ -117,6 +133,7 @@ def _native_fields(ctx, cc, features, mode, compiler_env):
     return {
         "cc_link_env_vars": env,
         "cc_link_opts": [opt for opt in link_line if opt not in _DROPPED_LINK_OPTS] + [mode.link],
+        "module_compile_env": _compile_env(cc, env),
         "module_compile_opts": mode.native,
         "native_files": depset(drivers, transitive = [cc.all_files]),
         "target": "sys",
@@ -143,6 +160,7 @@ def _dx_ocaml_toolchain_impl(ctx):
         "compiler_files": depset([launcher, ctx.executable._dx, ctx.file.compiler] + ctx.files.runtime_libs),
         "dllibs": ctx.files.dllibs,
         "link_stdlib": depset(ctx.files.link_stdlib),
+        "module_compile_env": struct(fixed = compiler_env, mapped = []),
         "module_compile_opts": [],
         "native_files": depset(),
         "ocamllex": ctx.file.ocamllex,
@@ -175,6 +193,7 @@ def dx_ocaml_dist(name, emitters, licenses, version_file):
     native.filegroup(name = name, srcs = [":licenses", ":version_file"])
     native.filegroup(name = "stdlib", srcs = native.glob([STDLIB + "/**"]))
     native.filegroup(name = "stdlib_cmis", srcs = native.glob([STDLIB + "/*.cmi"]))
+    native.filegroup(name = "stdlib_mlis", srcs = native.glob([STDLIB + "/*.mli"]))
     native.filegroup(name = "stublibs", srcs = native.glob([STUBLIBS + "/*.so"]))
     native.filegroup(name = "runtime_libs", srcs = native.glob(["lib/*.so*", "lib/*.dylib"], allow_empty = True))
     native.filegroup(

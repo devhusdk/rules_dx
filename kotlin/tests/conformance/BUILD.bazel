@@ -55,6 +55,22 @@ kotlin_test(
     deps = [":conformance"],
 )
 
+kotlin_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["EmptyTest.kt"],
+    main_class = "org.junit.platform.console.ConsoleLauncher",
+    tags = ["manual"],
+    test_class = "conformance.EmptyTest",
+    runtime_deps = [
+        "@maven//:org_junit_jupiter_junit_jupiter_engine",
+        "@maven//:org_junit_platform_junit_platform_console",
+        "@maven//:org_junit_platform_junit_platform_engine",
+        "@maven//:org_junit_platform_junit_platform_launcher",
+    ],
+    deps = ["@maven//:org_junit_jupiter_junit_jupiter_api"],
+)
+
 kotlin_binary(
     name = "runfiles_hello",
     srcs = ["RunfilesMain.kt"],
@@ -82,10 +98,26 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "Greet.kt",
     cross_runfile = "java",
+    empty = {
+        "args": [
+            "execute",
+            "--select-class",
+            "conformance.EmptyTest",
+        ],
+        "subject": ":empty_subject_test",
+    },
     expected = "hello world",
     failing_case = "failingCase",
     failing_pattern = "AssertionError: {case}",
     failing_test = ":fail_subject_test",
+    identical = {
+        "compiles": ["KotlinCompile"],
+        "given_toolchains": ["java"],
+        "tools": [
+            "@rules_kotlin//src/main/kotlin:build",
+            "@rules_kotlin//src/main/kotlin:jdeps_merger",
+        ],
+    },
     lang = "kotlin",
     lock = {
         "binary": ":lock_hello",

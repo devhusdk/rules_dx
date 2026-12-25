@@ -1,6 +1,7 @@
 load("@dx_crates//dx_coverage_summary:data.bzl", "all_crate_deps")
+load("//cli:rust.bzl", "rust_binary", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_PUBLIC")
 
@@ -21,6 +22,7 @@ rust_binary(
     crate_root = "src/main.rs",
     deps = [
         ":dx_coverage_summary",
+        "//cli/atomic_fs:dx_atomic_fs",
         "@dx_crates//clap",
     ],
 )
@@ -61,6 +63,7 @@ rust_test(
     crate_root = "src/main.rs",
     deps = [
         ":dx_coverage_summary",
+        "//cli/atomic_fs:dx_atomic_fs",
         "//cli/test_scratch:dx_test_scratch",
         "@dx_crates//clap",
     ],

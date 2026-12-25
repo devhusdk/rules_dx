@@ -24,6 +24,7 @@ use alloc::collections::BTreeMap;
 use child_exits::ChildExits;
 use chrono::Datelike as _;
 use command::tail;
+use core::cell::Cell;
 use core::cell::RefCell;
 use core::mem;
 use core::time::Duration;
@@ -61,7 +62,8 @@ use dx_update::pr::pick_tags;
 use dx_update::pr::plan;
 use pull_request::publish;
 use report::emit_skip;
-use report::report_outcomes;
+use report::report_end;
+use report::report_outcome;
 use std::io::Write;
 use std::path::Path;
 use std::path::PathBuf;
@@ -103,6 +105,7 @@ struct Rules<'run> {
     fixes_advisory: &'run dyn Fn(&Candidate) -> bool,
     max_prs: usize,
     patches: PatchDrops,
+    report: &'run dyn Fn(&Outcome),
 }
 
 type Step<'input> = dyn FnMut(&[String]) -> Result<(), DxError> + 'input;
@@ -280,6 +283,17 @@ fn run(
             return exit;
         }
     }
+    let items = match build_items(&kept, &registries, tools, json, out) {
+        Ok(items) => items,
+        Err(exit) => return exit,
+    };
+    let console = RefCell::new((out, err));
+    let written = Cell::new(Ok(()));
+    let report = |outcome: &Outcome| {
+        let (ref mut out_now, ref mut err_now) = *console.borrow_mut();
+        let result = report_outcome(*out_now, *err_now, outcome, json);
+        written.set(written.get().and(result));
+    };
     let rules = Rules {
         automerge: Level::limit(invocation.automerge.as_deref().unwrap_or("patch")),
         day,
@@ -288,10 +302,7 @@ fn run(
         fixes_advisory: &fixes_advisory,
         max_prs: invocation.max_prs.map_or(DEFAULT_MAX_PRS, usize::from),
         patches,
-    };
-    let items = match build_items(&kept, &registries, tools, json, out) {
-        Ok(items) => items,
-        Err(exit) => return exit,
+        report: &report,
     };
     let plans = plan(&items, &package_set_names(&resolved, &builtins));
     let locks = lock_paths(&resolved);
@@ -324,7 +335,7 @@ fn run(
         if code == 0i32 {
             return Ok(());
         }
-        let kind = if code == EXIT_INFRA && !children.returned_infra_code() {
+        let kind = if code == EXIT_INFRA && !children.program_returned_infra_code() {
             ErrorKind::Infra
         } else {
             ErrorKind::Failure
@@ -336,20 +347,25 @@ fn run(
             format!("dx {} exited {code}: {}", words.join(" "), tail(&text)),
         ))
     };
-    let outcomes = match publish(workspace, tools, &plans, &scope, &rules, &locks, &mut step) {
+    let published = publish(workspace, tools, &plans, &scope, &rules, &locks, &mut step);
+    let (end_out, end_err) = console.into_inner();
+    if let Err(exit) = written.get() {
+        return exit;
+    }
+    let outcomes = match published {
         Ok(outcomes) => outcomes,
         Err(reason) => {
             return report_dx_error(
                 invocation.output,
-                out,
-                err,
+                end_out,
+                end_err,
                 ErrorCode::UpdatePrFailed,
                 &reason,
             );
         }
     };
     found.merge(mem::take(&mut advisories.borrow_mut().found));
-    report_outcomes(out, err, &outcomes, &found, json)
+    report_end(end_out, end_err, &outcomes, &found, json)
 }
 
 fn day_number(today: &str) -> usize {

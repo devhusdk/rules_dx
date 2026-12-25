@@ -1,17 +1,22 @@
 Upstream: bazel-contrib/rules_cuda#560
+
+diff --git a/cuda/private/actions/dlink.bzl b/cuda/private/actions/dlink.bzl
+index 0665947..c6f8990 100644
 --- a/cuda/private/actions/dlink.bzl
 +++ b/cuda/private/actions/dlink.bzl
-@@ -90,6 +90,7 @@
+@@ -82,6 +82,7 @@ def _compiler_device_link(
          include_paths = common.includes,
          quote_include_paths = common.quote_includes,
          system_include_paths = common.system_includes,
 +        external_include_paths = common.external_includes,
      )
-     cmd = cuda_helper.get_command_line(cuda_feature_config, ACTION_NAMES.device_link, var)
-     env = cuda_helper.get_environment_variables(cuda_feature_config, ACTION_NAMES.device_link, var)
+     cmd = cuda_helper.get_command_line(common.cuda_feature_config, ACTION_NAMES.device_link, var)
+     env = cuda_helper.get_environment_variables(common.cuda_feature_config, ACTION_NAMES.device_link, var)
+diff --git a/cuda/private/cuda_helper.bzl b/cuda/private/cuda_helper.bzl
+index 07da4e3..79d026d 100644
 --- a/cuda/private/cuda_helper.bzl
 +++ b/cuda/private/cuda_helper.bzl
-@@ -589,6 +589,7 @@
+@@ -604,6 +604,7 @@ def _create_device_link_variables(
          include_paths = [],
          quote_include_paths = [],
          system_include_paths = [],
@@ -19,7 +24,7 @@ Upstream: bazel-contrib/rules_cuda#560
          use_pic = False):
      """Returns variables used for `device_link` actions.
  
-@@ -607,6 +608,7 @@
+@@ -622,6 +623,7 @@ def _create_device_link_variables(
          include_paths: Include paths used when compiling the device-link stub.
          quote_include_paths: Quote include paths used by the device-link stub.
          system_include_paths: System include paths used by the device-link stub.
@@ -27,7 +32,7 @@ Upstream: bazel-contrib/rules_cuda#560
          use_pic: whether to compile for position independent code.
      """
      arch_specs = cuda_archs_info.arch_specs
-@@ -625,6 +627,8 @@
+@@ -640,6 +642,8 @@ def _create_device_link_variables(
      optional_variables = {}
      if sysroot != None:
          optional_variables["sysroot"] = sysroot
@@ -36,9 +41,11 @@ Upstream: bazel-contrib/rules_cuda#560
  
      return struct(
          arch_specs = arch_specs,
+diff --git a/cuda/private/toolchain_configs/nvcc.bzl b/cuda/private/toolchain_configs/nvcc.bzl
+index 96bf1a3..76c4647 100644
 --- a/cuda/private/toolchain_configs/nvcc.bzl
 +++ b/cuda/private/toolchain_configs/nvcc.bzl
-@@ -276,6 +276,7 @@
+@@ -276,6 +276,7 @@ def _impl(ctx):
              flag_set(
                  actions = [
                      ACTION_NAMES.cuda_compile,

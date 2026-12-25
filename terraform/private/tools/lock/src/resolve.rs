@@ -1,5 +1,3 @@
-#![deny(clippy::indexing_slicing, clippy::string_slice)]
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 use std::fs;
@@ -31,28 +29,10 @@ pub trait Registry {
     fn get(&self, url: &str) -> Result<Vec<u8>, Error>;
 }
 
-#[derive(Debug)]
-pub struct Site(HttpFetch);
-
-impl Site {
-    #[must_use]
-    #[inline]
-    pub fn new() -> Self {
-        Self(HttpFetch::new())
-    }
-}
-
-impl Default for Site {
-    #[inline]
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl Registry for Site {
+impl Registry for HttpFetch {
     #[inline]
     fn get(&self, url: &str) -> Result<Vec<u8>, Error> {
-        self.0.bytes(url)
+        self.bytes(url)
     }
 }
 
@@ -227,8 +207,11 @@ impl Resolver for Terraform<'_> {
                 (None, None) => self.package(source, &constraint)?,
             });
         }
-        fs::write(scratch.set().join(&self.state), state(&packages, &wanted))
-            .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
+        dx_atomic_fs::write_scratch(
+            &scratch.set().join(&self.state),
+            state(&packages, &wanted).as_bytes(),
+        )
+        .map_err(|error| Error::new(format!("{}: {error}", self.state)))?;
         Ok(Resolution {
             groups: BTreeMap::new(),
             packages,
@@ -696,9 +679,7 @@ fn pinned(scratch: &Scratch, state: &str) -> BTreeMap<String, String> {
 #[inline]
 #[must_use]
 pub fn run_process(args: &[String]) -> i32 {
-    let Some(hub) = dx_families::hub("terraform") else {
-        return dx_lock::missing_hub("terraform");
-    };
-    let spec = Terraform::spec(hub);
-    dx_lock::run_process(&spec, &Terraform::new(&Site::new(), hub), args)
+    dx_lock::run_hub("terraform", Terraform::spec, args, |hub, _, http| {
+        Box::new(Terraform::new(http, hub))
+    })
 }

@@ -47,6 +47,9 @@ Add `platforms = ["x86_64-linux", "aarch64-macos"]` to fetch artifacts only for 
 
 A package precompiles without the extensions of its dependencies, unless it fails without them. So a constant such as `const X = Foo.has(1)` keeps the value that `Foo` gives without its extension. Call `Foo.has(1)` in a function instead.
 
+Precompiling a package fails with `--spawn_strategy=local`. See
+[Builds without a sandbox](../docs/bazel-for-dx-users.md#builds-without-a-sandbox).
+
 ## Generate
 
 `dx generate` reads `Project.toml` and the nearest `Manifest.bazel.json`
@@ -65,6 +68,12 @@ at or above it.
   `# gazelle:dx_external julia <path> <hub>` to a `BUILD.bazel` above the
   package.
 
+A `julia_test` that loads `Test` and runs no `@test` fails. This also happens
+when only a dependency loads `Test`; add one `@test` to the script to fix it.
+A test that runs on a Distributed worker counts when the worker returns its
+result or test set. When it returns `nothing`, the target has no tests. A
+script that does not load `Test` is one test: its exit code.
+
 ## Quality
 
 `julia_binary` and `julia_test` run with `--depwarn=error` and
@@ -76,12 +85,15 @@ to drop both, or turn them off for the whole build in `.bazelrc`:
 common --@rules_dx//config:warnings_as_errors=false
 ```
 
-`julialint` and `typos` run by default. Turn on the others in `dx.toml`:
+`julialint` and `typos` run by default. Turn on the others in `MODULE.bazel`:
 
-```toml
-[families.julia]
-format = ["+julia_format"]
-typecheck = ["+jet"]
+```starlark
+dx = use_extension("@rules_dx//core:extensions.bzl", "dx")
+dx.tools(
+    language = "julia",
+    format = ["+julia_format"],
+    typecheck = ["+jet"],
+)
 ```
 
 | Command | Tool | Override flag |
@@ -150,11 +162,13 @@ names through the pinned Documenter.jl 1.20.0, and writes a DocIr shard.
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On
 `windows_arm64`, the x64 Julia runs under emulation.
 
-On Linux x86_64, Julia runs on a source-built `libjulia-internal` that
-consumers download as the prebuilt `dx-julia-internal-linux-x86_64.so`
-release asset. With that download, a Linux x86_64 target gets the
-source-built library from any exec host. A source build of the library
-needs a Linux exec host.
+On Linux x86_64, Julia runs on a source-built `libjulia-internal` and
+`libjulia-codegen`. Consumers download each as a prebuilt release asset,
+such as `dx-julia-internal-linux-x86_64.so`, once it is published. With
+both downloads, a Linux x86_64 target gets the source-built libraries from
+any exec host. A source build of either library needs a Linux exec host.
+With the dx preset, toolchain resolution fails without one, so a Linux x86_64
+target never falls back to stock Julia.
 
 Linux arm64, macOS and Windows run stock Julia, so two builds of the same
 package can differ in bytes, which can only cost extra rebuilds.

@@ -1,0 +1,21 @@
+load("@rules_dx//java:defs.bzl", "java_binary")
+load("@rules_dx//scala:defs.bzl", "scala_binary")
+
+scala_binary(
+    name = "cli",
+    srcs = ["Client.scala"],
+    main_class = "existing.Client",
+)
+
+scala_binary(
+    name = "work",
+    jvm_flags = ["-Xmx64m"],
+    main_class = "existing.Worker",
+    runtime_deps = [":existing"],
+)
+
+java_binary(
+    name = "launch",
+    main_class = "existing.Admin",
+    runtime_deps = [":existing"],
+)

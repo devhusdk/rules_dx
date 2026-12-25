@@ -1,5 +1,5 @@
 Upstream: hermeticbuild/hermetic-llvm#1022
-Why: The wrappers that carry a runtime to the exec configuration of its consumer reset the settings in `//config:runtime_reset.bzl` and the coverage and Go race settings too, so consumers that differ only in those share one copy of each wrapper (upstream: hermeticbuild/hermetic-llvm#1022; drop when an llvm release has it)
+Why: The wrappers that carry a runtime to the exec configuration of its consumer reset the settings that the runtimes reset too, such as the coverage settings, so consumers that differ only in those share one copy of each wrapper (upstream: hermeticbuild/hermetic-llvm#1022; drop when an llvm release has it)
 
 diff --git a/tests/runtime_consumer_reset/BUILD.bazel b/tests/runtime_consumer_reset/BUILD.bazel
 new file mode 100644
@@ -25,10 +25,9 @@ diff --git a/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl b/test
 new file mode 100644
 --- /dev/null
 +++ b/tests/runtime_consumer_reset/runtime_consumer_reset_test.bzl
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,84 @@
 +"""Tests that settings the runtimes reset leave the runtime wrappers of their consumers in one configuration."""
 +
-+load("@@//config:runtime_reset.bzl", "RUNTIME_RESET_CARRIED", "RUNTIME_RESET_SETTINGS", "transition_settings")
 +load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 +load("//toolchain/runtimes:runtime_configuration.bzl", "runtime_target")
 +
@@ -58,20 +57,20 @@ new file mode 100644
 +    attr_aspects = ["actual"],
 +)
 +
-+def _settings(table, coverage):
-+    return transition_settings(table) | {
++def _settings(coverage):
++    return {
 +        "//command_line_option:collect_code_coverage": coverage,
 +        "//command_line_option:instrument_test_targets": coverage,
 +        "//command_line_option:instrumentation_filter": "^//tests[/:]" if coverage else "-/javatests[/:],-/test/java[/:]",
 +    }
 +
-+_OUTPUTS = _settings(RUNTIME_RESET_SETTINGS, False).keys()
++_OUTPUTS = _settings(False).keys()
 +
 +def _plain_impl(_settings_in, _attr):
-+    return _settings(RUNTIME_RESET_SETTINGS, False)
++    return _settings(False)
 +
 +def _carried_impl(_settings_in, _attr):
-+    return _settings(RUNTIME_RESET_CARRIED, True)
++    return _settings(True)
 +
 +_plain_transition = transition(
 +    implementation = _plain_impl,

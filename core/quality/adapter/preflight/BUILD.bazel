@@ -1,10 +1,34 @@
 load("@dx_crates//quality_preflight:data.bzl", "all_crate_deps")
+load("//core/quality:check_binary.bzl", "check_binary")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
 package(default_visibility = VIS_QUALITY)
+
+rust_library(
+    name = "quality_terraform_preflight",
+    srcs = ["src/terraform_preflight.rs"],
+    crate_name = "quality_terraform_preflight",
+    crate_root = "src/terraform_preflight.rs",
+    deps = ["@dx_crates//serde_json"],
+)
+
+rust_test(
+    name = "quality_terraform_preflight_test",
+    size = "small",
+    crate = ":quality_terraform_preflight",
+    deps = ["//cli/test_scratch:dx_test_scratch"],
+)
+
+check_binary(
+    name = "terraform_preflight",
+    crates = ["quality_terraform_preflight"],
+    entry = "quality_terraform_preflight::run_process",
+    lib = ":quality_terraform_preflight",
+    output = "usage: terraform_preflight",
+)
 
 rust_library(
     name = "quality_preflight",
@@ -16,16 +40,15 @@ rust_library(
         "src/regal_preflight.rs",
         "src/sqlfluff_config.rs",
         "src/sqlfluff_preflight.rs",
-        "src/terraform_preflight.rs",
     ],
     compile_data = ["//sql/private:providers.bzl"],
     crate_name = "quality_preflight",
     crate_root = "src/lib.rs",
     visibility = VIS_QUALITY + [
         "//api_spec/private/codegen:__pkg__",
-        "//cli/cli:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [
+        ":quality_terraform_preflight",
         "//cli/path_core:dx_path_core",
         "//core/quality/manifest:quality_manifest_lib",
     ],
@@ -40,7 +63,6 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/path_core:dx_path_core",
-        "//cli/test_scratch:dx_test_scratch",
         "//core/quality/manifest:quality_manifest_lib",
     ],
 )

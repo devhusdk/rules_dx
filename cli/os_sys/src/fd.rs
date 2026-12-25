@@ -1,10 +1,12 @@
 use core::time::Duration;
 use rustix::event;
-use rustix::event::{PollFd, PollFlags, Timespec};
+use rustix::event::{
+    FdSetElement, PollFd, PollFlags, Timespec, fd_set_insert, fd_set_num_elements,
+};
 use rustix::io::FdFlags;
 use rustix::pipe;
 use std::io;
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd as _, OwnedFd};
 
 #[inline]
 pub fn pipe_nonblocking() -> io::Result<(OwnedFd, OwnedFd)> {
@@ -35,6 +37,33 @@ where
     use rustix::io::{fcntl_getfd, fcntl_setfd};
     let flags = fcntl_getfd(&fd)?;
     fcntl_setfd(&fd, flags.difference(FdFlags::CLOEXEC))?;
+    Ok(())
+}
+
+#[inline]
+pub fn write_byte<Fd>(fd: Fd) -> io::Result<()>
+where
+    Fd: AsFd,
+{
+    let _count = rustix::io::write(fd, &[0u8])?;
+    Ok(())
+}
+
+// Why: macOS cannot poll a terminal, only select on it.
+#[inline]
+pub fn wait_either<First, Second>(first: First, second: Second) -> io::Result<()>
+where
+    First: AsFd,
+    Second: AsFd,
+{
+    let watched = [first.as_fd().as_raw_fd(), second.as_fd().as_raw_fd()];
+    let bound = watched[0].max(watched[1]).saturating_add(1);
+    let mut set = vec![FdSetElement::default(); fd_set_num_elements(watched.len(), bound)];
+    for fd in watched {
+        fd_set_insert(&mut set, fd);
+    }
+    // SAFETY: both descriptors are borrowed open for the call and set holds elements for bound descriptors.
+    let _ready = unsafe { event::select(bound, Some(&mut set), None, None, None) }?;
     Ok(())
 }
 

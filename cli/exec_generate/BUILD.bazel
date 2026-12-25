@@ -1,6 +1,7 @@
 load("@dx_crates//dx_exec_generate:data.bzl", "all_crate_deps")
+load("//cli:rust.bzl", "rust_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//rust:defs.bzl", "rust_library", "rust_test")
+load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
@@ -12,9 +13,9 @@ rust_library(
         "src/host_inputs.rs",
         "src/lib.rs",
         "src/locks.rs",
+        "src/targets.rs",
         "src/wiring.rs",
     ],
-    compile_data = ["//cli:clippy.toml"],
     crate_name = "dx_exec_generate",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -30,6 +31,7 @@ rust_library(
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
+        "//cli/settings:dx_settings",
         "//cli/source_stamp:dx_source_stamp",
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
@@ -43,6 +45,7 @@ rust_test(
         "src/host_inputs.rs",
         "src/lib.rs",
         "src/locks.rs",
+        "src/targets.rs",
         "src/test_support.rs",
         "src/tests/differential.rs",
         "src/tests/exit_and_witness.rs",
@@ -50,9 +53,9 @@ rust_test(
         "src/tests/lock_resolvers.rs",
         "src/tests/lock_wiring.rs",
         "src/tests/mod.rs",
+        "src/tests/targets.rs",
         "src/wiring.rs",
     ],
-    compile_data = ["//cli:clippy.toml"],
     coverage_lib = ":dx_exec_generate",
     crate_name = "dx_exec_generate",
     crate_root = "src/lib.rs",
@@ -77,6 +80,7 @@ rust_test(
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
         "//cli/process_core:dx_process_core",
+        "//cli/settings:dx_settings",
         "//cli/source_stamp:dx_source_stamp",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/tool_resolve:dx_tool_resolve",

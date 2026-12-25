@@ -1,6 +1,6 @@
 use super::{dir_arg, no_head, ws};
 use crate::backend::{
-    BackendError, BackendPlan, CheckPlan, UvClosure, check_configured, plan_configured,
+    BackendError, BackendPlan, CheckPlan, Request, UvClosure, check_configured, plan_configured,
     plan_ruby_lock,
 };
 use dx_adopt::dependency_sets::{Ecosystem, ResolvedSet, Selection};
@@ -88,26 +88,26 @@ fn ruby_runs_the_lock_step_and_upgrades_named_gems() {
     };
     let set_dir = dir.path().join("native").display().to_string();
     let plan = |request: &Selection, offline: bool, frozen: bool| {
-        plan_configured(
-            dir.path(),
-            &gems,
-            request,
+        plan_configured(&Request {
+            workspace: dir.path(),
+            set: &gems,
+            selection: request,
             offline,
             frozen,
-            &no_head(),
-            &UvClosure::default(),
-        )
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        })
     };
     let check = |request: &Selection, offline: bool| {
-        check_configured(
-            dir.path(),
-            &gems,
-            request,
+        check_configured(&Request {
+            workspace: dir.path(),
+            set: &gems,
+            selection: request,
             offline,
-            false,
-            &no_head(),
-            &UvClosure::default(),
-        )
+            frozen: false,
+            head: &no_head(),
+            closure: &UvClosure::default(),
+        })
     };
     let tail = |argv: &[String], from: &str| {
         let at = argv.iter().position(|arg| arg == from).expect("run");
@@ -233,26 +233,26 @@ fn a_whole_set_lock_step_plans_and_checks_the_set_dir() {
             unread: None,
         };
         let plan = |request: &Selection, offline: bool, frozen: bool| {
-            plan_configured(
-                ws(),
-                &set,
-                request,
+            plan_configured(&Request {
+                workspace: ws(),
+                set: &set,
+                selection: request,
                 offline,
                 frozen,
-                &no_head(),
-                &UvClosure::default(),
-            )
+                head: &no_head(),
+                closure: &UvClosure::default(),
+            })
         };
         let check = |request: &Selection, offline: bool| {
-            check_configured(
-                ws(),
-                &set,
-                request,
+            check_configured(&Request {
+                workspace: ws(),
+                set: &set,
+                selection: request,
                 offline,
-                false,
-                &no_head(),
-                &UvClosure::default(),
-            )
+                frozen: false,
+                head: &no_head(),
+                closure: &UvClosure::default(),
+            })
         };
         let lock_step = format!("run {resolver} -- --dir {}", dir_arg(dir));
         let BackendPlan::Run { argv, .. } = plan(&Selection::Full, false, false).expect("plan")

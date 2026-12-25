@@ -4,12 +4,13 @@
 rules_android+ android flutter kotlin  # registered_toolchains_lazy.patch
 rules_android++android_sdk_repository_extension+androidsdk android flutter  # registered_toolchains_lazy.patch
 rules_apple+ apple swift  # registered_toolchains_lazy.patch
+rules_cc_autoconf+ cc  # registered_toolchains_lazy.patch; only an autoconf check resolves its toolchain
 rules_dart+ dart flutter  # only the dart and flutter rules load it
 rules_dx++android+dx_androidsdk android flutter  # only a selected Android SDK toolchain loads it
 rules_dx++android_ndk_toolchain_repo+android_ndk_toolchain android flutter  # only a selected NDK cc toolchain loads it
 rules_dx++python+dx_python_toolchains api_spec haskell python  # //toolchains/python names its toolchains
-rules_dx++scala_config+dx_scala_toolchains scala  # only a selected Scala toolchain loads it
-rules_dx++scala_config+rules_scala_config scala  # --repo_env=DX_LANG_SETTINGS_OFF=scala keeps the llvm runtime transition from loading it
+rules_dx++scala+dx_scala_toolchains scala  # only a selected Scala toolchain loads it
+rules_dx++scala+rules_scala_config scala  # --repo_env=DX_LANG_SETTINGS_OFF=scala keeps the llvm runtime transition from loading it
 rules_flutter+ flutter  # registered_toolchains_lazy.patch
 rules_go+ api_spec go  # DX_LANG_SETTINGS_OFF in .dx/bazelrc
 rules_go++go_sdk+go_toolchains api_spec go  # registered_toolchains_lazy.patch

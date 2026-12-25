@@ -1,5 +1,3 @@
-use alloc::collections::BTreeMap;
-
 use serde_json::Value;
 
 use crate::{Error, checked, json};
@@ -9,25 +7,6 @@ pub struct Package {
     pub name: String,
     pub urls: Vec<String>,
     pub version: String,
-}
-
-#[inline]
-pub fn inputs(text: &str) -> Result<BTreeMap<String, String>, Error> {
-    let lock = json(checked(text)?)?;
-    let Some(recorded) = lock.get("inputs") else {
-        return Ok(BTreeMap::new());
-    };
-    recorded
-        .as_object()
-        .ok_or_else(|| Error::new("inputs is not an object"))?
-        .iter()
-        .map(|(file, digest)| {
-            let hex = digest
-                .as_str()
-                .ok_or_else(|| Error::new(format!("no digest for the input {file}")))?;
-            Ok((file.clone(), hex.to_owned()))
-        })
-        .collect()
 }
 
 #[inline]
@@ -98,30 +77,6 @@ mod tests {
         .map(str::to_owned);
         assert_eq!(urls.collect::<Vec<_>>(), [&[], &listed[..], &[]]);
         assert_eq!(packages("{\"packages\": []}"), Ok(Vec::new()));
-    }
-
-    #[test]
-    fn inputs_map_each_file_to_its_digest() {
-        let text = r#"{"inputs": {"b.toml": "11", "a.toml": "00"}, "packages": []}"#;
-        assert_eq!(
-            inputs(text),
-            Ok(BTreeMap::from([("a.toml", "00"), ("b.toml", "11")].map(
-                |(file, digest)| (file.to_owned(), digest.to_owned())
-            )))
-        );
-        assert_eq!(inputs("{\"packages\": []}"), Ok(BTreeMap::new()));
-        for (broken, message) in [
-            ("{", "EOF while parsing"),
-            ("<<<<<<< HEAD\n", "merge conflict marker on line 1"),
-            ("{\"inputs\": []}", "inputs is not an object"),
-            (
-                "{\"inputs\": {\"a.toml\": 1}}",
-                "no digest for the input a.toml",
-            ),
-        ] {
-            let error = inputs(broken).expect_err(broken);
-            assert!(error.to_string().starts_with(message), "{broken}: {error}");
-        }
     }
 
     #[test]

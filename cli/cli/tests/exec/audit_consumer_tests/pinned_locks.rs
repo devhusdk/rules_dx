@@ -1,6 +1,7 @@
 use super::{
-    NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness, error_event, findings,
-    json_events, manifest_of, named, package_licenses, results_complete, run_with,
+    MANIFEST, MANIFEST_DIGEST, NO_ADVISORIES, assert_unassessed, clean_runner, consumer_harness,
+    error_event, findings, hub_lock, json_events, manifest_of, named, package_licenses,
+    results_complete, run_with,
 };
 use crate::audit_live_tests::write_advisory;
 use crate::test_support::Harness;
@@ -358,7 +359,10 @@ fn dub_harness(name: &str) -> Harness {
     let harness = consumer_harness(name, DUB_MODULE, false);
     for (path, text) in [
         ("d/dub.sdl", "dependency \"vibe-d\" version=\"0.9.6\"\n"),
-        ("d/dub.lock.json", "{}"),
+        (
+            "d/dub.lock.json",
+            r#"{"schema": 1, "ecosystem": "dub", "inputs": {"dub.sdl": "3961987a7e2f19b5d265e0de3c077784f9cb2bae3681399135bd76feda8a4489", "dub.selections.json": "db47f7ef1427266a98a36ca626251968d89b97d1d15569157adb77de4d028fad"}, "packages": []}"#,
+        ),
         (
             "d/dub.selections.json",
             r#"{"fileVersion": 1, "versions": {"vibe-d": "0.9.6"}}"#,
@@ -433,14 +437,12 @@ fn notices(out: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-const GALLERY: &str = "@{\n    Pester = '5.7.1'\n}\n";
-const GALLERY_DIGEST: &str = "97041380df1871199d53d553bc55f9575e45ad86e551e5eba98ac772353d7c26";
+fn gallery_lock(inputs: &serde_json::Value) -> String {
+    hub_lock(Ecosystem::PowerShell, inputs, ("Pester", "5.7.1"))
+}
 
-fn gallery_lock(digest: &str) -> String {
-    format!(
-        r#"{{"schema": 1, "ecosystem": "powershell", "inputs": {{"{}": "{digest}"}}, "packages": [{{"name": "Pester", "version": "5.7.1"}}]}}"#,
-        manifest_of(Ecosystem::PowerShell)
-    )
+fn gallery_inputs() -> serde_json::Value {
+    serde_json::json!({manifest_of(Ecosystem::PowerShell): MANIFEST_DIGEST})
 }
 
 fn gallery_harness(name: &str) -> Harness {
@@ -454,9 +456,9 @@ fn gallery_harness(name: &str) -> Harness {
     );
     harness.write_source(
         &format!("ps/{}", manifest_of(Ecosystem::PowerShell)),
-        GALLERY,
+        MANIFEST,
     );
-    harness.write_source(&format!("ps/{lock}"), &gallery_lock(GALLERY_DIGEST));
+    harness.write_source(&format!("ps/{lock}"), &gallery_lock(&gallery_inputs()));
     harness
 }
 
@@ -522,34 +524,52 @@ fn a_set_without_advisories_still_needs_a_current_lock() {
     use std::fs;
     let lock = format!("ps/{}", Ecosystem::PowerShell.lockfile());
     let manifest = format!("ps/{}", manifest_of(Ecosystem::PowerShell));
-    let current = gallery_lock(GALLERY_DIGEST);
-    let stale = format!("{lock} is stale: it does not match {manifest}; run `dx generate --apply`");
-    let cases: [(&str, Option<&str>, Option<&str>, String); 5] = [
+    let current = gallery_lock(&gallery_inputs());
+    let empty = gallery_lock(&serde_json::json!({}));
+    let unrecorded = current.replace("\"inputs\"", "\"unknown\"");
+    let cases: [(&str, Option<&str>, Option<&str>, String); 7] = [
         (
             "missing",
             None,
-            Some(GALLERY),
+            Some(MANIFEST),
             format!("could not read {lock}: no such file"),
         ),
         (
             "unreadable",
             Some("{"),
-            Some(GALLERY),
+            Some(MANIFEST),
             format!("could not parse {lock}: "),
         ),
         (
             "conflicted",
             Some("<<<<<<< HEAD\n"),
-            Some(GALLERY),
+            Some(MANIFEST),
+            format!("could not parse {lock}: "),
+        ),
+        (
+            "empty inputs",
+            Some(&empty),
+            Some(MANIFEST),
+            format!("could not parse {lock}: inputs is empty"),
+        ),
+        (
+            "no inputs",
+            Some(&unrecorded),
+            Some(MANIFEST),
             format!("could not parse {lock}: "),
         ),
         (
             "edited",
             Some(&current),
             Some("@{\n    Pester = '5.8.0'\n}\n"),
-            stale.clone(),
+            format!("{lock} is stale: its input files changed; run `dx generate --apply`"),
         ),
-        ("no manifest", Some(&current), None, stale),
+        (
+            "no manifest",
+            Some(&current),
+            None,
+            format!("could not check {lock}: "),
+        ),
     ];
     for (case, text, source, problem) in cases {
         let harness = gallery_harness("lock-state");
@@ -571,6 +591,36 @@ fn a_set_without_advisories_still_needs_a_current_lock() {
             assert_eq!(notices(&out), [], "{case} {scope}: {out}");
         }
     }
+}
+
+#[test]
+fn a_manifest_the_lock_does_not_record_makes_the_lock_stale() {
+    let harness = dub_harness("second-rockspec");
+    let lock = format!("rocks/{}", Ecosystem::LuaRocks.lockfile());
+    harness.write_source(
+        "MODULE.bazel",
+        &format!(
+            "{DUB_MODULE}luarocks = use_extension(\"@rules_dx//lua:extensions.bzl\", \"luarocks\")\nluarocks.lock(name = \"rocks\", lock = \"//{}\")\n",
+            lock.replace('/', ":")
+        ),
+    );
+    harness.write_source("rocks/app-1.0-1.rockspec", MANIFEST);
+    harness.write_source(
+        &lock,
+        &hub_lock(
+            Ecosystem::LuaRocks,
+            &serde_json::json!({"app-1.0-1.rockspec": MANIFEST_DIGEST}),
+            ("inspect", "3.1.3-0"),
+        ),
+    );
+    let argv = ["security", "--output=json", "rocks"];
+    let (current, current_out, err) = run_with(&argv, &clean_runner(), &harness);
+    assert_eq!(current, 0i32, "{current_out}{err}");
+    harness.write_source("rocks/tool-1.0-1.rockspec", MANIFEST);
+    let (stale, stale_out, _) = run_with(&argv, &clean_runner(), &harness);
+    assert_eq!(stale, 1i32, "{stale_out}");
+    let (_, message) = error_event(&stale_out);
+    assert!(message.contains(&format!("{lock} is stale: ")), "{message}");
 }
 
 #[test]

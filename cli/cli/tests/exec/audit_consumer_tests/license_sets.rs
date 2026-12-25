@@ -1,9 +1,11 @@
 use super::{
-    clean_runner, consumer_harness, findings, package_licenses, results_complete, run_with,
+    MANIFEST, MANIFEST_DIGEST, clean_runner, consumer_harness, findings, hub_lock,
+    package_licenses, results_complete, run_with,
 };
 use crate::test_support::{UV_LOCK, event_codes, json_events};
 use dx_adopt::dependency_sets::Ecosystem;
 use std::fs;
+use std::path::Path;
 
 struct LicensedSet {
     ecosystem: Ecosystem,
@@ -304,9 +306,17 @@ fn consumer_security_leaves_sets_without_an_advisory_check_out() {
             .find(|set| set.ecosystem == ecosystem)
             .expect("set");
         let harness = consumer_harness("unchecked-sets", &format!("{}\n", set.module), false);
-        for &(path, text) in set.files {
-            harness.write_source(path, text);
-        }
+        let manifest = ecosystem.manifest_name().replace('*', "main");
+        let dir = Path::new(set.lock).parent().expect("folder");
+        harness.write_source(&dir.join(&manifest).to_string_lossy(), MANIFEST);
+        harness.write_source(
+            set.lock,
+            &hub_lock(
+                ecosystem,
+                &serde_json::json!({manifest: MANIFEST_DIGEST}),
+                (set.package, set.version),
+            ),
+        );
         let (code, out, err) = run_with(
             &["security", "--output=json", name],
             &clean_runner(),

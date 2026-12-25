@@ -166,3 +166,21 @@ fn results_complete(out: &str) -> bool {
 fn clean_runner() -> AuditRunner {
     AuditRunner::clean()
 }
+
+const MANIFEST: &str = "@{\n    Pester = '5.7.1'\n}\n";
+const MANIFEST_DIGEST: &str = "97041380df1871199d53d553bc55f9575e45ad86e551e5eba98ac772353d7c26";
+
+fn hub_lock(ecosystem: Ecosystem, inputs: &serde_json::Value, package: (&str, &str)) -> String {
+    let (name, version) = package;
+    serde_json::json!({
+        "schema": 1,
+        "ecosystem": ecosystem.name(),
+        "inputs": inputs,
+        "packages": [{
+            "name": name,
+            "version": version,
+            "archives": [{"urls": ["https://example.com/a.zip"], "sha256": MANIFEST_DIGEST}],
+        }],
+    })
+    .to_string()
+}

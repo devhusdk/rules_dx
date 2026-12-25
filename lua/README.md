@@ -61,6 +61,8 @@ The hub has one `lua_library` per rock. What the lock accepts:
 
 `dx security` and `dx license` read `luarocks.lock.json`. OSV has no
 LuaRocks ecosystem, so `dx security` reports the set as not checked.
+It fails when the lock has no `inputs`, as in a lock you wrote by hand. Run
+`dx generate --apply` to write a complete lock.
 
 ### The lock without dx
 

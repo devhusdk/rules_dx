@@ -17,8 +17,8 @@ use dx_audit::vuln::PackageSource;
 use dx_audit::vuln::VULN_RULE_PREFIX;
 use dx_error::{DxError, Location};
 use dx_exec_core::audit_policy;
+use dx_lock::{Lock, Spec};
 use dx_lockfiles::cargo;
-use dx_lockfiles::hub;
 use dx_lockfiles::npm_registries::{self, NpmRegistry};
 use dx_output::DiagnosticEvent;
 use dx_output::PackageRef;
@@ -477,32 +477,35 @@ pub(crate) fn lock_texts_for_configured(
     Ok(out)
 }
 
-pub(crate) fn check_recorded_inputs(
+pub(crate) fn check_is_current(
     workspace: &Path,
-    locks: &[(String, String)],
+    set: &ResolvedSet,
+    texts: &[(String, String)],
 ) -> Result<(), AuditError> {
-    for entry in locks {
-        let (rel, text) = (&entry.0, &entry.1);
-        let recorded = hub::inputs(text).map_err(|error| AuditError::LockParse {
+    let Some(((rel, text), state)) = texts.split_first() else {
+        return Ok(());
+    };
+    let lock = Lock::from_json(text).map_err(|error| AuditError::LockParse {
+        rel: rel.clone(),
+        detail: DxError::failure(error.to_string()),
+    })?;
+    let file_name = |path: &String| path.rsplit('/').next().unwrap_or(path).to_owned();
+    let spec = Spec {
+        ecosystem: set.ecosystem.name().to_owned(),
+        manifest: set.manifests.iter().map(file_name).collect(),
+        state: state.iter().map(|entry| file_name(&entry.0)).collect(),
+    };
+    let inputs = spec
+        .digests(&workspace.join(lock_folder(rel)))
+        .map_err(|error| AuditError::LockUnchecked {
             rel: rel.clone(),
-            detail: DxError::failure(format!("invalid lock: {error}")),
+            detail: DxError::failure(error.to_string()),
         })?;
-        for (name, digest) in recorded {
-            let input = beside(lock_folder(rel), &name);
-            let is_current = match dx_digest::sha256_file_hex(&workspace.join(&input)) {
-                Ok(found) => found == digest,
-                Err(error) if error.kind() == ErrorKind::NotFound => false,
-                Err(error) => return Err(AuditError::Read { rel: input, error }),
-            };
-            if !is_current {
-                return Err(AuditError::LockStale {
-                    input,
-                    rel: rel.clone(),
-                });
-            }
-        }
+    if lock.is_fresh(&spec.ecosystem, &inputs) {
+        Ok(())
+    } else {
+        Err(AuditError::LockStale { rel: rel.clone() })
     }
-    Ok(())
 }
 
 pub(crate) fn bazel_inputs_for_configured(

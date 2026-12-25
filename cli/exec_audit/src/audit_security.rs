@@ -6,7 +6,7 @@ use crate::audit_locks::AuditTarget;
 use crate::audit_locks::LockPaths;
 use crate::audit_locks::bazel_coverage_diagnostic;
 use crate::audit_locks::bazel_inputs_for_configured;
-use crate::audit_locks::check_recorded_inputs;
+use crate::audit_locks::check_is_current;
 use crate::audit_locks::lock_texts_for_configured;
 use crate::audit_locks::package_ref;
 use crate::audit_locks::parse_locked_for_configured;
@@ -219,7 +219,7 @@ fn read_locked(workspace: &Path, set: &ResolvedSet) -> Result<LockedSet, DxError
 
 fn count_locked(workspace: &Path, set: &ResolvedSet) -> Result<usize, DxError> {
     let locked = read_locked(workspace, set)?;
-    check_recorded_inputs(workspace, &locked.texts).map_err(|error| {
+    check_is_current(workspace, set, &locked.texts).map_err(|error| {
         DxError::from(&error).with_context(format!("failed to assess {}", set.name))
     })?;
     Ok(locked.packages.len())

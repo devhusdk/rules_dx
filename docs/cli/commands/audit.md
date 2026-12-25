@@ -119,7 +119,7 @@ Both commands share these.
   ```
 
   A SARIF report holds the same text as a note of the `vuln` run.
-- The run fails when the lock of such a set is stale, which means that a manifest changed after dx wrote the lock. Run `dx generate --apply`. A lock without `inputs` passes this check.
+- The run fails when the lock of such a set is stale, which means that a manifest changed or was added after dx wrote the lock. Run `dx generate --apply`.
 - A version dx cannot parse marks the package unassessed, and the run exits `1`.
 - The run fails when the lock file that holds a set's versions is missing, unreadable or has merge conflict markers.
 - An `npm` set reads `pnpm-lock.yaml` (`lockfileVersion` 9.0). Each finding names its lock file.

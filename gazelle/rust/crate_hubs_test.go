@@ -628,6 +628,41 @@ func TestCrateWithoutAnotherNameIsChosenOverOneThatHasOne(t *testing.T) {
 	}
 }
 
+func TestCrateOfAPatternStaysNextToAKeptLabelOfTheLibrary(t *testing.T) {
+	const listed = "@tools//rand-0.9.1"
+	for name, c := range map[string]struct{ line, source, tests string }{
+		"a pattern and a path":                    {line: "resolve_regexp rust ^zed$", tests: "fn f() { zed::make(); }\n"},
+		"a pattern and a path of the library too": {line: "resolve_regexp rust ^zed$", source: "pub fn g() { zed::make(); }\n", tests: "fn f() { zed::make(); }\n"},
+		"a pattern and an import":                 {line: "resolve_regexp rust ^zed$", tests: "use zed::T;\n"},
+		"a pattern for several names and a path":  {line: "resolve_regexp rust ^z.*$", tests: "fn f() { zed::make(); }\n"},
+		"an exact name and a path":                {line: "resolve rust zed", tests: "fn f() { zed::make(); }\n"},
+	} {
+		for _, manifest := range []bool{false, true} {
+			for _, crateTest := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s, manifest %t, crate test %t", name, manifest, crateTest), func(t *testing.T) {
+					source, tests := c.source+"#[cfg(test)]\nmod tests;\n", c.tests+"#[test]\nfn t() {}\n"
+					if crateTest {
+						source = c.source + "#[cfg(test)]\nmod tests {\n" + tests + "}\n"
+					}
+					build := "# gazelle:" + c.line + " " + listed + "\n" + unitTestBuild("[\n\"@main//rand-0.9.1\",  # keep\n]", "[\""+listed+"\"]", crateTest)
+					first := string(mergeUnitTest(t, manifest, source, tests, build).Format())
+					file := mergeUnitTest(t, manifest, source, tests, first)
+					if second := string(file.Format()); second != first {
+						t.Errorf("the second run changed\n%s\nto\n%s", first, second)
+					}
+					provided := false
+					for _, r := range file.Rules {
+						provided = provided || (r.Kind() == testKind || crateTest) && slices.Contains(r.AttrStrings("deps"), listed)
+					}
+					if !provided {
+						t.Errorf("the test has no %s in\n%s", listed, first)
+					}
+				})
+			}
+		}
+	}
+}
+
 func TestCrateThatOnlyTheTestStillUsesMovesToTheTest(t *testing.T) {
 	const (
 		serde, zed = "@tools//serde_json", "@vendor//zed-1.0.9"
@@ -778,7 +813,8 @@ func (c generatedCase) mapped(name string) (generatedCrate, bool) {
 }
 
 func (c generatedCase) provides(crate generatedCrate, name string) bool {
-	if chosen, ok := c.mapped(name); ok && !c.manifest {
+	comesFromManifest := c.manifest && (name == "rand" || name == "serde_json")
+	if chosen, ok := c.mapped(name); ok && !comesFromManifest {
 		return chosen.label == crate.label
 	}
 	return crate.name == name

@@ -344,7 +344,7 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 					testImports.linkLib(lib, libName)
 				}
 			} else {
-				testImports = localCargoImports(args.Config, manifest, targetImports{test: imports.test}, true)
+				testImports = localCargoImports(args.Config, manifest, targetImports{test: imports.test, pathRefsTest: imports.pathRefsTest}, true)
 				testImports.mirrorPaths = nil
 			}
 			testImports.crateLabels = testLabels

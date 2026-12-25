@@ -263,8 +263,24 @@ func localCargoImports(c *config.Config, manifest *cargoManifest, imports target
 	appendMirrorPaths(&result, manifest.normalDeps)
 	if includeDev {
 		appendMirrorPaths(&result, manifest.devDeps)
+		result.pathRefs = mappedPaths(c, imports.pathRefs, manifest.normalDeps, manifest.devDeps)
+		result.pathRefsTest = mappedPaths(c, imports.pathRefsTest, manifest.normalDeps, manifest.devDeps)
+	} else {
+		result.pathRefs = mappedPaths(c, imports.pathRefs, manifest.normalDeps)
 	}
 	return result
+}
+
+func mappedPaths(c *config.Config, refs []string, scopes ...map[string]cargoDependency) []string {
+	return slices.DeleteFunc(slices.Clone(refs), func(name string) bool {
+		for _, scope := range scopes {
+			if _, declared := scope[name]; declared {
+				return true
+			}
+		}
+		_, mapped := lookupOverride(c, name)
+		return !mapped
+	})
 }
 
 func providedByCrateDeps(manifest *cargoManifest, name string, includeDev bool) bool {
@@ -318,6 +334,7 @@ func localCargoExampleImports(c *config.Config, manifest *cargoManifest, imports
 		}
 	}
 	appendMirrorPaths(&result, manifest.normalDeps, manifest.devDeps)
+	result.pathRefs = mappedPaths(c, imports.pathRefs, manifest.normalDeps, manifest.devDeps)
 	return result
 }
 
@@ -348,6 +365,8 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 		}
 	}
 	appendMirrorPaths(&result, manifest.buildDeps)
+	result.pathRefs = mappedPaths(c, imports.pathRefs, manifest.buildDeps)
+	result.pathRefsTest = mappedPaths(c, imports.pathRefsTest, manifest.buildDeps)
 	return result
 }
 

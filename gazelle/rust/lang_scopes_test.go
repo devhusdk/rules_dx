@@ -268,6 +268,35 @@ func TestLocalExampleBuildImports(t *testing.T) {
 	}
 }
 
+func TestMappedPathsOfEveryTargetWithAManifest(t *testing.T) {
+	external := func(name string) map[string]cargoDependency {
+		return map[string]cargoDependency{name: {label: name, external: true}}
+	}
+	manifest := &cargoManifest{packageName: "demo", normalDeps: external("normal"), devDeps: external("dev"), buildDeps: external("build")}
+	c := fixture.ResolverConfig(t, []rule.Directive{
+		{Key: "resolve", Value: "rust exact @tools//rand"},
+		{Key: "resolve_regexp", Value: "rust ^(pattern|normal|dev|build)$ @tools//rand"},
+	})
+	refs := []string{"build", "dev", "exact", "normal", "pattern", "unknown"}
+	imports := targetImports{pathRefs: refs, pathRefsTest: refs}
+	for name, tc := range map[string]struct {
+		got            targetImports
+		want, wantTest string
+	}{
+		"library": {got: localCargoImports(c, manifest, imports, false), want: "build,dev,exact,pattern"},
+		"test":    {got: localCargoImports(c, manifest, imports, true), want: "build,exact,pattern", wantTest: "build,exact,pattern"},
+		"example": {got: localCargoExampleImports(c, manifest, imports), want: "build,exact,pattern"},
+		"script":  {got: localCargoBuildImports(c, manifest, imports), want: "dev,exact,normal,pattern", wantTest: "dev,exact,normal,pattern"},
+	} {
+		if got := strings.Join(tc.got.pathRefs, ","); got != tc.want {
+			t.Errorf("%s paths = %q, want %q", name, got, tc.want)
+		}
+		if got := strings.Join(tc.got.pathRefsTest, ","); got != tc.wantTest {
+			t.Errorf("%s test paths = %q, want %q", name, got, tc.wantTest)
+		}
+	}
+}
+
 func TestImportOverrideScopes(t *testing.T) {
 	manifest := &cargoManifest{
 		packageName: "demo",

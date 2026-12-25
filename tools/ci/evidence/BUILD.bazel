@@ -12,10 +12,7 @@ filegroup(
 
 rust_test(
     name = "evidence_scripts_test",
-    size = "small",
     srcs = ["evidence_scripts_test.rs"],
-    crate_name = "evidence_scripts_test",
-    crate_root = "evidence_scripts_test.rs",
     data = [
         "build_scripts.sh",
         "collect_test_logs.sh",
@@ -42,10 +39,7 @@ rust_test(
 
 rust_test(
     name = "starter_test",
-    size = "small",
     srcs = ["android/starter_test.rs"],
-    crate_name = "starter_test",
-    crate_root = "android/starter_test.rs",
     data = [
         "android/starter.sh",
         "//cli/cli:dx",

@@ -28,8 +28,6 @@ rust_library(
         "src/tty.rs",
     ],
     allow_unsafe_code = True,
-    crate_name = "dx_os_sys",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + ["//cli/os_sys_core:dx_os_sys_core"] + on_windows(
         ["//core/quality/tool_sys:dx_tool_sys"],
         [],
@@ -38,7 +36,6 @@ rust_library(
 
 rust_test(
     name = "dx_os_sys_test",
-    size = "small",
     srcs = [
         "src/console.rs",
         "src/console_tests.rs",
@@ -66,7 +63,6 @@ rust_test(
     allow_unsafe_code = True,
     coverage_lib = ":dx_os_sys",
     crate_name = "dx_os_sys",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,
@@ -90,10 +86,7 @@ host_build_test(
 
 rust_test(
     name = "spawn_signal_test",
-    size = "small",
     srcs = ["tests/spawn_signal.rs"],
-    crate_name = "spawn_signal_test",
-    crate_root = "tests/spawn_signal.rs",
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":dx_os_sys",

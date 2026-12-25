@@ -11,8 +11,6 @@ exports_files(
 rust_binary(
     name = "fake_gitleaks",
     srcs = ["main.rs"],
-    crate_name = "fake_gitleaks",
-    crate_root = "main.rs",
     visibility = ["@dx_consumer_sets//:__pkg__"],
     deps = ["//cli/atomic_fs:dx_atomic_fs"],
 )

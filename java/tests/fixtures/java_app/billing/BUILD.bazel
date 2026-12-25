@@ -88,7 +88,6 @@ dx_coverage_test(
 
 java_test(
     name = "invoice_reader_test",
-    size = "small",
     srcs = ["InvoiceReaderTest.java"],
     test_class = "billing.InvoiceReaderTest",
     deps = [
@@ -99,7 +98,6 @@ java_test(
 
 java_test(
     name = "totals_test",
-    size = "small",
     srcs = ["TotalsTest.java"],
     test_class = "billing.TotalsTest",
     deps = [
@@ -110,7 +108,6 @@ java_test(
 
 java_test(
     name = "classpath_test",
-    size = "small",
     srcs = ["ClasspathTest.java"],
     test_class = "billing.ClasspathTest",
     deps = [

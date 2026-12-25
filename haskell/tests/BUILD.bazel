@@ -251,8 +251,6 @@ rust_test(
     name = "haskell_config_test",
     size = "medium",
     srcs = ["haskell_config_test.rs"],
-    crate_name = "haskell_config_test",
-    crate_root = "haskell_config_test.rs",
     data = [
         ":ghcopts_json",
         ":hlint_exec",

@@ -8,7 +8,6 @@ erlang_app(
 
 erlang_ct_test(
     name = "hooks_SUITE",
-    size = "small",
     srcs = ["test/hooks_SUITE.erl"],
     app = ":dx_ct_hooks",
     ct_hooks = [

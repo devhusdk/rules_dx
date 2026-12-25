@@ -109,7 +109,6 @@ rust_library(
 
 rust_test(
     name = "smoke_test",
-    size = "small",
     crate = ":smoke_test_crate",
     data = [
         "smoke.c",
@@ -129,7 +128,6 @@ rust_test(
 
 rust_test(
     name = "static_smoke_test",
-    size = "small",
     crate = ":smoke_test_crate",
     data = [
         "smoke.c",
@@ -149,9 +147,7 @@ rust_test(
 
 rust_test(
     name = "release_launcher_test",
-    size = "small",
     srcs = ["release_launcher_test.rs"],
-    crate_root = "release_launcher_test.rs",
     data = [
         "smoke.c",
         ":kcov_launcher",

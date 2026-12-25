@@ -13,8 +13,6 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "generation_result",
     srcs = ["src/lib.rs"],
-    crate_name = "generation_result",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/digest:dx_digest",
         "//cli/path:dx_path",
@@ -24,7 +22,6 @@ rust_library(
 
 rust_test(
     name = "generation_result_test",
-    size = "small",
     crate = ":generation_result",
     deps = all_crate_deps(
         normal = True,

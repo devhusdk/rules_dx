@@ -24,8 +24,6 @@ versions_rs(name = "versions_rs")
 rust_library(
     name = "dx_versions",
     srcs = [":versions_rs"],
-    crate_name = "dx_versions",
-    crate_root = ":versions_rs",
     visibility = [
         "//cli/adopt:__pkg__",
     ],
@@ -34,8 +32,6 @@ rust_library(
 rust_library(
     name = "dx_platforms",
     srcs = ["generated/platforms.rs"],
-    crate_name = "dx_platforms",
-    crate_root = "generated/platforms.rs",
 )
 
 write_file(
@@ -71,16 +67,11 @@ write_file(
 rust_library(
     name = "dx_platform_names",
     srcs = [":platform_names_rs"],
-    crate_name = "dx_platform_names",
-    crate_root = ":platform_names_rs",
 )
 
 rust_test(
     name = "consumer_deps_test",
-    size = "small",
     srcs = ["consumer_deps_test.rs"],
-    crate_name = "consumer_deps_test",
-    crate_root = "consumer_deps_test.rs",
     data = [
         "//:MODULE.bazel",
         "//:MODULE.bazel.lock",
@@ -100,10 +91,7 @@ rust_test(
 
 rust_test(
     name = "lang_json_test",
-    size = "small",
     srcs = ["lang_json_test.rs"],
-    crate_name = "lang_json_test",
-    crate_root = "lang_json_test.rs",
     data = [
         "lang.schema.json",
         "//:MODULE.bazel",
@@ -134,10 +122,7 @@ TOOLCHAINS = sorted([
 
 rust_test(
     name = "toolchains_test",
-    size = "small",
     srcs = ["toolchains_test.rs"],
-    crate_name = "toolchains_test",
-    crate_root = "toolchains_test.rs",
     data = [
         ":lang_projections",
         "//:MODULE.bazel",
@@ -174,7 +159,6 @@ rust_binary(
 
 rust_test(
     name = "lang_projections_test",
-    size = "small",
     srcs = LANG_PROJECTIONS_SRCS + [
         "lang_projections/committed_toolchains_tests.rs",
         "lang_projections/tests.rs",
@@ -374,7 +358,6 @@ rust_binary(
 
 rust_test(
     name = "pins_data_test",
-    size = "small",
     crate = ":pins_data",
 )
 
@@ -501,10 +484,7 @@ genquery(
 
 rust_test(
     name = "generated_attributes_test",
-    size = "small",
     srcs = ["generated_attributes_test.rs"],
-    crate_name = "generated_attributes_test",
-    crate_root = "generated_attributes_test.rs",
     data = [
         ":generated_files",
         ":generated_neighbours",

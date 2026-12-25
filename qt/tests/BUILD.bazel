@@ -250,7 +250,6 @@ rust_test(
 
 rust_test(
     name = "needs_test",
-    size = "small",
     srcs = ["needs_test.rs"],
     data = [
         ":needs_native",
@@ -546,7 +545,6 @@ qt_cell_tests(name = "cell_tests")
 
 rust_test(
     name = "tool_dylibs_test",
-    size = "small",
     srcs = ["tool_dylibs_test.rs"],
     data = [
         "@dx_qt//:lrelease",

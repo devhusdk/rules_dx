@@ -95,8 +95,6 @@ rust_test(
     name = "opa_test_run_test",
     testonly = True,
     srcs = ["opa_test_run_test.rs"],
-    crate_name = "opa_test_run_test",
-    crate_root = "opa_test_run_test.rs",
     data = [
         ":empty_exec",
         ":empty_exec_manifest",

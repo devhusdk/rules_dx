@@ -40,11 +40,8 @@ consumer_archive(
 
 rust_test(
     name = "archive_test",
-    size = "small",
     testonly = True,
     srcs = ["archive_test.rs"],
-    crate_name = "archive_test",
-    crate_root = "archive_test.rs",
     data = [":hello_msvc_release"],
     env = {"ARCHIVE": "$(rootpath :hello_msvc_release)"},
     target_compatible_with = _WINDOWS_X64,
@@ -56,11 +53,8 @@ rust_test(
 
 rust_test(
     name = "imports_test",
-    size = "small",
     testonly = True,
     srcs = ["imports_test.rs"],
-    crate_name = "imports_test",
-    crate_root = "imports_test.rs",
     data = [
         ":hello_msvc",
         "@dx_prebuilt//dx:archiver",
@@ -78,11 +72,8 @@ rust_test(
 
 rust_test(
     name = "producer_test",
-    size = "small",
     testonly = True,
     srcs = ["producer_test.rs"],
-    crate_name = "producer_test",
-    crate_root = "producer_test.rs",
     data = [":hello_msvc"],
     env = {
         "APP": "$(rootpath :hello_msvc)",

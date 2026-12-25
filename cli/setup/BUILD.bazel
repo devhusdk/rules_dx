@@ -22,8 +22,6 @@ rust_library(
         "src/prune/planning.rs",
         "src/prune/records.rs",
     ],
-    crate_name = "dx_setup",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -36,7 +34,6 @@ rust_library(
 
 rust_test(
     name = "dx_setup_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/lib_tests.rs",
@@ -50,7 +47,6 @@ rust_test(
     ],
     coverage_lib = ":dx_setup",
     crate_name = "dx_setup",
-    crate_root = "src/lib.rs",
     data = ["//tools/testing/process_probe"],
     env = {
         "DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe:process_probe)",

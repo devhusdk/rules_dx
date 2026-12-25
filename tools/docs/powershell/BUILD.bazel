@@ -18,10 +18,7 @@ exports_files(
 
 rust_test(
     name = "extract_test",
-    size = "small",
     srcs = ["extract_test.rs"],
-    crate_name = "extract_test",
-    crate_root = "extract_test.rs",
     data = [
         "//tools/docs/powershell/fixture:ledger_docs",
         "//tools/docs/powershell/fixture:ledger_srcs",

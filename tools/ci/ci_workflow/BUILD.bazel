@@ -10,8 +10,6 @@ rust_library(
     name = "ci_workflow",
     testonly = True,
     srcs = ["src/lib.rs"],
-    crate_name = "ci_workflow",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + ["//tools/testing:dx_testing"],
 )
 

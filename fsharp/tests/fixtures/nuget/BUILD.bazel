@@ -10,7 +10,6 @@ package(
 
 fsharp_test(
     name = "main_group_test",
-    size = "small",
     srcs = ["MainGroupTest.fs"],
     deps = [
         "@nuget//fsharp.core",
@@ -20,7 +19,6 @@ fsharp_test(
 
 fsharp_test(
     name = "fsharplint_group_test",
-    size = "small",
     srcs = ["FsharplintGroupTest.fs"],
     deps = [
         "@nuget.fsharplint//fsharp.core",
@@ -30,7 +28,6 @@ fsharp_test(
 
 fsharp_test(
     name = "docs_fsharp_group_test",
-    size = "small",
     srcs = ["DocsFsharpGroupTest.fs"],
     deps = [
         "@nuget.docs_fsharp//fsharp.core",

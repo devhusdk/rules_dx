@@ -409,7 +409,6 @@ write_file(
 
 cc_test(
     name = "exec_group_forwarder",
-    size = "small",
     srcs = [":exec_group_forwarder_src"],
     exec_group_compatible_with = {
         "test": [":exec_group_universal"],
@@ -431,7 +430,6 @@ starlark_test(
 
 cc_test(
     name = "lcov_merger_env",
-    size = "small",
     srcs = [":exec_group_forwarder_src"],
     env = {"LCOV_MERGER": "merger"},
     tags = ["manual"],

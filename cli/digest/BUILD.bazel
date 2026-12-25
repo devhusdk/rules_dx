@@ -26,14 +26,11 @@ exports_files([
 rust_library(
     name = "dx_digest",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_digest",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "dx_digest_test",
-    size = "small",
     crate = ":dx_digest",
     deps = all_crate_deps(
         normal = True,

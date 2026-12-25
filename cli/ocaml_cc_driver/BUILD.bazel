@@ -14,8 +14,6 @@ rust_library(
         "src/dune.rs",
         "src/lib.rs",
     ],
-    crate_name = "ocaml_cc_driver",
-    crate_root = "src/lib.rs",
     visibility = ["//cli/cli:__pkg__"],
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
@@ -34,10 +32,7 @@ subcommand_binary(
 
 rust_test(
     name = "ocaml_dune_driver_test",
-    size = "small",
     srcs = ["src/main_tests.rs"],
-    crate_name = "ocaml_dune_driver_test",
-    crate_root = "src/main_tests.rs",
     data = [
         ":ocaml_dune",
         "//tools/testing/stub_tool",
@@ -54,7 +49,6 @@ rust_test(
 
 rust_test(
     name = "ocaml_cc_driver_test",
-    size = "small",
     srcs = [
         "src/compile.rs",
         "src/compile_tests.rs",
@@ -67,7 +61,6 @@ rust_test(
     ],
     coverage_lib = ":ocaml_cc_driver",
     crate_name = "ocaml_cc_driver",
-    crate_root = "src/lib.rs",
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/process_core:dx_process_core",

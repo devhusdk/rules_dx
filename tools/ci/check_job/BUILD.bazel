@@ -12,10 +12,7 @@ filegroup(
 
 rust_test(
     name = "check_job_test",
-    size = "small",
     srcs = ["check_job_test.rs"],
-    crate_name = "check_job_test",
-    crate_root = "check_job_test.rs",
     data = [
         "pin_base.sh",
         "server_logs.sh",

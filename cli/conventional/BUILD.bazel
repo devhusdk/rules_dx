@@ -9,14 +9,11 @@ package(default_visibility = VIS_CLI + ["//deploy/private:__pkg__"])
 rust_library(
     name = "dx_conventional",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_conventional",
-    crate_root = "src/lib.rs",
     deps = [],
 )
 
 rust_test(
     name = "dx_conventional_test",
-    size = "small",
     compile_data = [
         "testdata/major.log",
         "testdata/minor.log",

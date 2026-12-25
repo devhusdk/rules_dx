@@ -253,9 +253,7 @@ crt1_runtime_configuration_test(
 
 rust_test(
     name = "lse_atomic_sources_test",
-    size = "small",
     srcs = ["lse_atomic_sources_test.rs"],
-    crate_root = "lse_atomic_sources_test.rs",
     data = [":aarch64_selected_builtins"],
     env = {"DX_AARCH64_BUILTINS": "$(rootpath :aarch64_selected_builtins)"},
     target_compatible_with = ["@platforms//os:linux"],
@@ -264,9 +262,7 @@ rust_test(
 
 rust_test(
     name = "macos_sdk_symlinks_test",
-    size = "small",
     srcs = ["macos_sdk_symlinks_test.rs"],
-    crate_root = "macos_sdk_symlinks_test.rs",
     data = ["@macos_sdk//sysroot"],
     env = {"DX_MACOS_SYSROOT": "$(rootpath @macos_sdk//sysroot)"},
     deps = ["//tools/testing:dx_testing"],
@@ -311,9 +307,7 @@ platform_transition_filegroup(
 
 rust_test(
     name = "mingw_coff_no_timestamp_test",
-    size = "small",
     srcs = ["mingw_coff_no_timestamp_test.rs"],
-    crate_root = "mingw_coff_no_timestamp_test.rs",
     data = [":mingw_coff_windows_x86_64"],
     env = {"DX_MINGW_COFF_OBJECTS": "$(rootpaths :mingw_coff_windows_x86_64)"},
     target_compatible_with = ["@platforms//os:linux"],
@@ -383,7 +377,6 @@ rust_library(
 [
     rust_test(
         name = "prebuilt_runtimes_parity_{}_test".format(platform.replace(".", "_")),
-        size = "small",
         crate = ":prebuilt_runtimes_parity_test_crate",
         data = [
             ":{}_archive".format(platform.replace(".", "_")),

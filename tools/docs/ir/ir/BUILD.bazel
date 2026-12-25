@@ -17,8 +17,6 @@ rust_library(
         "src/lib.rs",
         "src/tool.rs",
     ],
-    crate_name = "documentation_ir",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/path:dx_path",
@@ -30,8 +28,6 @@ rust_library(
     name = "shard_test_support",
     testonly = True,
     srcs = ["shard_test_support.rs"],
-    crate_name = "shard_test_support",
-    crate_root = "shard_test_support.rs",
     deps = [
         ":documentation_ir",
         "//tools/testing:dx_testing",
@@ -40,7 +36,6 @@ rust_library(
 
 rust_test(
     name = "documentation_ir_test",
-    size = "small",
     crate = ":documentation_ir",
     deps = all_crate_deps(
         normal = True,

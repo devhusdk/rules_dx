@@ -105,7 +105,6 @@ swift_windows_repo_test(
 [
     powershell_test(
         name = "toolchain_dlls_test_" + cpu,
-        size = "small",
         srcs = ["toolchain_dlls_test.ps1"],
         data = [
             "@dx_swift_windows_%s//:files" % cpu,
@@ -125,7 +124,6 @@ swift_windows_repo_test(
 [
     rust_test(
         name = "toolchain_libs_test_" + cpu,
-        size = "small",
         srcs = ["toolchain_libs_test.rs"],
         data = [
             "@dx_swift_linux_%s//:files" % cpu,
@@ -149,7 +147,6 @@ swift_windows_repo_test(
 [
     rust_test(
         name = "incremental_object_test_" + cpu,
-        size = "small",
         srcs = ["incremental_object_test.rs"],
         data = [
             "@dx_swift_libs_linux_%s//:host_libs" % cpu,

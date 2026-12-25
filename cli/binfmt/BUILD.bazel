@@ -21,8 +21,6 @@ real_source_target(
 rust_library(
     name = "dx_binfmt",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_binfmt",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + [
         "//cc/tests/msvc_x86_64:__pkg__",
         "//core/portable_git:__pkg__",
@@ -32,14 +30,12 @@ rust_library(
 
 rust_test(
     name = "dx_binfmt_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/tests.rs",
     ],
     coverage_lib = ":dx_binfmt",
     crate_name = "dx_binfmt",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

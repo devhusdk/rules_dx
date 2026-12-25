@@ -10,9 +10,7 @@ entry_macros_tests(
 
 rust_test(
     name = "entry_macros_listed_test",
-    size = "small",
     srcs = ["entry_macros_listed_test.rs"],
-    crate_root = "entry_macros_listed_test.rs",
     data = [
         "@dx_test_tags_sources//:files.json",
         "@dx_test_tags_sources//:sources.json",

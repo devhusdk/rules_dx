@@ -14,10 +14,7 @@ dart_tool(
 
 rust_test(
     name = "format_cli_test",
-    size = "small",
     srcs = ["format_cli_test.rs"],
-    crate_name = "format_cli_test",
-    crate_root = "format_cli_test.rs",
     data = [":dart"],
     env = {"DART": "$(rootpath :dart)"},
     target_compatible_with = DART_COMPATIBLE_WITH,
@@ -32,10 +29,7 @@ rust_test(
 
 rust_test(
     name = "analyze_cli_test",
-    size = "small",
     srcs = ["analyze_cli_test.rs"],
-    crate_name = "analyze_cli_test",
-    crate_root = "analyze_cli_test.rs",
     data = [":dart"],
     env = {"DART": "$(rootpath :dart)"},
     target_compatible_with = DART_COMPATIBLE_WITH,

@@ -56,7 +56,6 @@ ocaml_dune_not_cc_test(
 
 ocaml_test(
     name = "greet_dune_run_test",
-    size = "small",
     main = "greet_dune_test.ml",
     target_compatible_with = only_on(["//ocaml/private/toolchain:emitter_sys"]),
     deps = [":farewell"],

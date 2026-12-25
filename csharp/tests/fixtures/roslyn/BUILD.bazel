@@ -37,11 +37,8 @@ csharp_library(
 
 rust_test(
     name = "roslyn_aggregation_test",
-    size = "small",
     testonly = True,
     srcs = ["roslyn_aggregation_test.rs"],
-    crate_name = "roslyn_aggregation_test",
-    crate_root = "roslyn_aggregation_test.rs",
     data = [
         ":aggregated.sarif",
         ":net10.sarif",

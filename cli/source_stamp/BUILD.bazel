@@ -14,8 +14,6 @@ rust_library(
         "src/source_stamp.rs",
         "src/workspace_walk.rs",
     ],
-    crate_name = "dx_source_stamp",
-    crate_root = "src/lib.rs",
     deps = [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -30,7 +28,6 @@ rust_library(
 
 rust_test(
     name = "dx_source_stamp_test",
-    size = "small",
     crate = ":dx_source_stamp",
     deps = [
         "//cli/os_sys_core:dx_os_sys_core",

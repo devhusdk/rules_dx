@@ -12,17 +12,6 @@ exports_files([
 ])
 
 rust_library(
-    name = "dx_clap_errors",
-    srcs = ["src/clap_errors.rs"],
-    deps = ["@dx_crates//clap"],
-)
-
-rust_test(
-    name = "dx_clap_errors_test",
-    crate = ":dx_clap_errors",
-)
-
-rust_library(
     name = "dx_output",
     srcs = [
         "src/changes.rs",
@@ -43,9 +32,9 @@ rust_library(
         "//tools/testing/process_probe:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [
-        ":dx_clap_errors",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
+        "//cli/output/clap_errors:dx_clap_errors",
         "//cli/path:dx_path",
     ],
 )
@@ -79,9 +68,9 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
-        ":dx_clap_errors",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
+        "//cli/output/clap_errors:dx_clap_errors",
         "//cli/path:dx_path",
         "//tools/testing:dx_testing",
     ],

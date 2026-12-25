@@ -1,5 +1,6 @@
 use dx_adopt::MODULE_VERSION;
 use dx_adopt::defaults::DX_OUTPUT_ENV;
+use dx_error::EXIT_INFRA;
 use dx_plan::args::{ArgsError, parse_with};
 use dx_plan::disk::WARN_BELOW_ENV;
 use std::fs;
@@ -212,10 +213,15 @@ fn a_startup_failure_names_its_code_and_next_step_in_text_and_json() {
             &["status", "--workspace", &broken_include],
             &[],
         ),
-        ("unwritable_temporary_directory", 36, &["status"], &temp),
+        (
+            "unwritable_temporary_directory",
+            EXIT_INFRA,
+            &["status"],
+            &temp,
+        ),
         (
             "unwritable_profile_dir",
-            36,
+            EXIT_INFRA,
             &["status"],
             &[
                 ("BAZEL_TEST", ""),

@@ -291,6 +291,7 @@ def _build_checks():
         ]),
         expect_equal("hub targets", hub_targets(), [
             "core",
+            "count_tests",
             "display_cocoa",
             "display_wayland",
             "display_xcb",

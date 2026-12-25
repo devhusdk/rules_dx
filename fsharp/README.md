@@ -98,12 +98,10 @@ turn it off for one target. See the
 
 ## Tests
 
-An `fsharp_test` that runs xUnit v3's console runner and has no `[<Fact>]` or
-`[<Theory>]` fails. A filter that matches nothing, or a skipped test, does not.
-A test with its own `main` and no xUnit passes when it returns 0.
-
-This check covers xUnit v3 only. An `fsharp_test` on xUnit v2, NUnit or MSTest passes
-when it has no test.
+An `fsharp_test` that runs xUnit v2, xUnit v3 or NUnit and contains no test fails.
+So does one that runs MSTest: its own runner reports this. A filter that matches
+nothing does not fail an xUnit or NUnit test. A skipped test counts as a test.
+A test with its own `main` that runs no framework passes when it returns 0.
 
 ## Coverage
 

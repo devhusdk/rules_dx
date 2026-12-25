@@ -83,25 +83,6 @@ go_test(
 
 real_source_target(
     name = "corpus_sources",
-    markdown_srcs = [
-        "testdata/entries/README.md",
-        "testdata/glob_attr/README.md",
-        "testdata/keep_handwritten_library/README.md",
-        "testdata/plain_runner/README.md",
-        "testdata/platform_call_merge/README.md",
-        "testdata/platform_call_stable/README.md",
-        "testdata/proto_import/README.md",
-        "testdata/pyproject_ruff_ignored/README.md",
-        "testdata/pytest_plugins/README.md",
-        "testdata/ruff_init_owned/README.md",
-        "testdata/ruff_toml/README.md",
-        "testdata/source_only/README.md",
-        "testdata/src_layout/README.md",
-        "testdata/default_visibility/README.md",
-        "testdata/pytest_coverage/README.md",
-        "testdata/runfiles_import/README.md",
-        "testdata/underscore_private/README.md",
-    ],
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = [

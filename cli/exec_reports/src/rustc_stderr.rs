@@ -1,4 +1,5 @@
 use core::mem;
+use dx_tool_sys::text::strip_ansi;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -197,25 +198,6 @@ pub fn parse(stderr: &[u8]) -> Vec<ActionDiagnostic> {
         found = parse_rendered(&strip_ansi(&text));
     }
     found
-}
-
-fn strip_ansi(text: &str) -> String {
-    let mut plain = String::with_capacity(text.len());
-    let mut chars = text.chars();
-    while let Some(ch) = chars.next() {
-        if ch != '\u{1b}' {
-            plain.push(ch);
-            continue;
-        }
-        if chars.next() == Some('[') {
-            for next in chars.by_ref() {
-                if ('\u{40}'..='\u{7e}').contains(&next) {
-                    break;
-                }
-            }
-        }
-    }
-    plain
 }
 
 fn rendered_header(line: &str) -> Option<(&'static str, Option<String>, &str)> {

@@ -1,9 +1,10 @@
 #[cfg(test)]
 #[path = "bazel_prints_tests.rs"]
 mod bazel_prints_tests;
-use crate::state_loss::{verb, without_escapes};
+use crate::state_loss::verb;
 use core::fmt;
 use dx_error::stdio;
+use dx_tool_sys::text::strip_ansi;
 use std::io::{self, Write};
 
 pub const QUIET_EVENT_FILTERS: &str = "--ui_event_filters=-info,-debug";
@@ -178,7 +179,7 @@ fn without_debug_filter(arg: String) -> String {
 
 fn print_warnings(stderr: &[u8]) -> Vec<String> {
     let raw = String::from_utf8_lossy(stderr);
-    let text = without_escapes(&raw);
+    let text = strip_ansi(&raw);
     let mut warnings = Vec::new();
     let mut in_warning = false;
     for line in text.lines() {
@@ -282,7 +283,7 @@ fn pass(inner: &mut dyn Write, state: &mut State, line: &[u8]) -> io::Result<()>
     if line.is_empty() {
         return Ok(());
     }
-    *state = state.after(&without_escapes(&String::from_utf8_lossy(line)));
+    *state = state.after(&strip_ansi(&String::from_utf8_lossy(line)));
     if state.is_hidden() {
         Ok(())
     } else {

@@ -1,5 +1,4 @@
 load("@gazelle//:def.bzl", "gazelle_generation_test")
-load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("//gazelle:generation.bzl", "language_generation_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -81,17 +80,3 @@ go_test(
 )
 
 module_srcs(name = "module_srcs")
-
-real_source_target(
-    name = "corpus_sources",
-    markdown_srcs = [
-        "lock_check_testdata/lock_sets/README.md",
-        "testdata/ancestor_owned/README.md",
-        "testdata/by_name/README.md",
-        "testdata/oci_image/README.md",
-        "testdata/yaml/README.md",
-        "testdata/new_package/README.md",
-        "testdata/removed_binary/README.md",
-    ],
-    tags = ["corpus"],
-)

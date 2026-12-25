@@ -1,7 +1,8 @@
 use dx_error::code::ErrorCode;
 use dx_error::docs_url;
 use dx_module_bazel::RULES_DX;
-use dx_process::bazel_place::{toplevel_call, without_colour};
+use dx_process::bazel_place::toplevel_call;
+use dx_tool_sys::text::strip_ansi;
 
 const PROXY_DOCS: &str = docs_url!("proxy-and-ca");
 
@@ -89,7 +90,7 @@ fn failing_place(lines: &[&str]) -> Option<String> {
 fn rule_place(line: &str) -> Option<String> {
     let (place, rule) = line.split_once("ERROR: ")?.1.split_once(": in ")?;
     rule.contains(" rule ")
-        .then(|| without_colour(place).to_owned())
+        .then(|| strip_ansi(place).trim_start_matches('\r').to_owned())
 }
 
 fn toplevel_place(line: &str) -> Option<String> {
@@ -234,7 +235,9 @@ fn without_warnings(stderr: &str) -> String {
 }
 
 fn is_warning(line: &str) -> bool {
-    without_colour(line).starts_with("WARNING: ")
+    strip_ansi(line)
+        .trim_start_matches('\r')
+        .starts_with("WARNING: ")
 }
 
 fn untrusted_certificate(stderr: &str) -> Option<Hint> {

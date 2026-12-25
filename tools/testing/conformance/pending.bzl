@@ -43,7 +43,6 @@ julia identical_test windows_arm64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.
 julia identical_test windows_x86_64 #19942 JuliaPrecompile:.dll JuliaPrecompile:.ji
 msix identical_test windows_arm64 #19942 CppCompile:.d
 msix identical_test windows_x86_64 #19942 CppCompile:.d
-qt empty_test * #20212
 qt identical_test windows_arm64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb
 qt identical_test windows_x86_64 #19942 CppArchive:greet_upstream.lo.lib CppCompile:.obj CppLink:.pdb
 swift identical_test macos_arm64 #19942 CppLink:hello_upstream ExecutableSymlink:conformance/hello

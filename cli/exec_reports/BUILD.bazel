@@ -35,6 +35,7 @@ rust_library(
         "//core/modules:dx_platform_names",
         "//core/modules:dx_platforms",
         "//core/quality:dx_unsupported",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
@@ -60,6 +61,7 @@ rust_test(
         "//core/modules:dx_platform_names",
         "//core/modules:dx_platforms",
         "//core/quality:dx_unsupported",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 

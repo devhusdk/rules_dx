@@ -6,6 +6,11 @@ package(default_visibility = ["//sql:__subpackages__"])
 exports_files(["defs.bzl"])
 
 exports_files(
+    ["library.bzl"],
+    visibility = ["//tools/api:__pkg__"],
+)
+
+exports_files(
     ["providers.bzl"],
     visibility = [
         "//:__pkg__",

@@ -5,6 +5,11 @@ package(default_visibility = ["//bicep:__subpackages__"])
 
 exports_files(["defs.bzl"])
 
+exports_files(
+    ["library.bzl"],
+    visibility = ["//tools/api:__pkg__"],
+)
+
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = [

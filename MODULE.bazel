@@ -30,6 +30,7 @@ single_version_override(
         "//patches/rules_rs:crate_license_texts.patch",
         "//patches/rules_rs:libfuzzer_sys_windows_abort.patch",
         "//patches/rules_rs:wasm_bindgen_test_runner_no_tests.patch",
+        "//patches/rules_rs:clippy_toolchain.patch",
     ],
     version = "0.2.7",
 )

@@ -132,6 +132,26 @@
 				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_cargo_toolchain"
 			},
 			{
+				"name": "clippy",
+				"type": "@rules_dx//rust/private/toolchain/types:clippy",
+				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_clippy_toolchain"
+			},
+			{
+				"name": "clippy_no_std",
+				"type": "@rules_dx//rust/private/toolchain/types:clippy",
+				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_clippy_toolchain_{linker}",
+				"variants": {
+					"linker": {
+						"bpf": {
+							"target_settings": ["@rules_dx//rust/private/toolchain/types:bpf_target"]
+						},
+						"uefi": {
+							"target_settings": ["@rules_dx//rust/private/toolchain/types:uefi_target"]
+						}
+					}
+				}
+			},
+			{
 				"name": "rustfmt",
 				"type": "@rules_dx//rust/private/toolchain/types:rustfmt",
 				"target": "@dx_rust_toolchains//rustfmt:{release}_1_99_1_rustfmt_toolchain"

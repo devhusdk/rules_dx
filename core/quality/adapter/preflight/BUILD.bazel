@@ -7,23 +7,11 @@ load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
 
 package(default_visibility = VIS_QUALITY)
 
-rust_library(
-    name = "quality_terraform_preflight",
-    srcs = ["src/terraform_preflight.rs"],
-    deps = ["@dx_crates//serde_json"],
-)
-
-rust_test(
-    name = "quality_terraform_preflight_test",
-    crate = ":quality_terraform_preflight",
-    deps = ["//cli/test_scratch:dx_test_scratch"],
-)
-
 check_binary(
     name = "terraform_preflight",
     crates = ["quality_terraform_preflight"],
     entry = "quality_terraform_preflight::run_process",
-    lib = ":quality_terraform_preflight",
+    lib = "//core/quality/adapter/preflight/terraform:quality_terraform_preflight",
     output = "usage: terraform_preflight",
 )
 
@@ -43,8 +31,8 @@ rust_library(
         "//api_spec/private/codegen:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [
-        ":quality_terraform_preflight",
         "//cli/path_core:dx_path_core",
+        "//core/quality/adapter/preflight/terraform:quality_terraform_preflight",
         "//core/quality/manifest:quality_manifest_lib",
     ],
 )

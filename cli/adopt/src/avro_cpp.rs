@@ -4,7 +4,7 @@ use std::path::Path;
 
 use dx_atomic_fs::path_io::PathIoError;
 use dx_error::DxError;
-use dx_module_bazel::{Call, ModuleFile, Value};
+use dx_module_bazel::{Call, ModuleFile, Value, respell_rules_dx, rules_dx_repo_in};
 
 use crate::AdoptError;
 use crate::includes::included_modules;
@@ -156,18 +156,22 @@ pub fn plan_avro_cpp(tree: &SourceTree) -> Result<AvroCpp, AdoptError> {
             .map_err(refuse)?;
         file = ModuleFile::parse(&out).map_err(refuse)?;
     }
+    let extension_bzl = respell_rules_dx(
+        &rules_dx_repo_in(once(&file).chain(&includes)),
+        EXTENSION_BZL,
+    );
     let included_override = includes.iter().any(|module| {
         module
-            .extension_bindings(EXTENSION_BZL, EXTENSION)
+            .extension_bindings(&extension_bzl, EXTENSION)
             .iter()
             .any(|&(name, _)| overrides(module, name))
     });
-    let existing = file.extension_bindings(EXTENSION_BZL, EXTENSION);
+    let existing = file.extension_bindings(&extension_bzl, EXTENSION);
     let bound = existing.first().map(|&(name, _)| name.to_owned());
     if !included_override && !bound.as_deref().is_some_and(|name| overrides(&file, name)) {
         let binding = bound.clone().unwrap_or_else(|| EXTENSION.to_owned());
         let header = if bound.is_none() {
-            format!("{binding} = use_extension(\"{EXTENSION_BZL}\", \"{EXTENSION}\")\n")
+            format!("{binding} = use_extension(\"{extension_bzl}\", \"{EXTENSION}\")\n")
         } else {
             String::new()
         };
@@ -240,15 +244,23 @@ mod tests {
 
     #[test]
     fn a_second_run_plans_nothing() {
-        let dir = tempdir("avro_cpp_again");
-        write(dir.path(), MODULE_FILE, MODULE).unwrap();
-        write(dir.path(), "svc/BUILD.bazel", BUILD).unwrap();
-        let plan = plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan");
-        apply(dir.path(), &plan);
-        assert_eq!(
-            plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
-            AvroCpp::default()
-        );
+        let renamed = MODULE.replace("\"1.0.0\"", "\"1.0.0\", repo_name = \"dx\"");
+        for (module, bzl) in [
+            (MODULE, "@rules_dx//avro:extensions.bzl"),
+            (&renamed, "@dx//avro:extensions.bzl"),
+        ] {
+            let dir = tempdir("avro_cpp_again");
+            write(dir.path(), MODULE_FILE, module).unwrap();
+            write(dir.path(), "svc/BUILD.bazel", BUILD).unwrap();
+            let plan = plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan");
+            let written = ModuleFile::parse(&module_edit(&plan).new).expect("module");
+            assert_eq!(written.extension_bindings(bzl, EXTENSION).len(), 1);
+            apply(dir.path(), &plan);
+            assert_eq!(
+                plan_avro_cpp(&SourceTree::changing(dir.path())).expect("plan"),
+                AvroCpp::default()
+            );
+        }
     }
 
     #[test]

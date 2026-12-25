@@ -13,6 +13,7 @@ pub struct UvTools<'input> {
     python: Option<Resolved>,
     runner: &'input dyn dx_process::Runner,
     uv: Option<Resolved>,
+    workspace: &'input Path,
 }
 
 impl fmt::Debug for UvTools<'_> {
@@ -22,6 +23,7 @@ impl fmt::Debug for UvTools<'_> {
             .field("offline", &self.offline)
             .field("python", &self.python)
             .field("uv", &self.uv)
+            .field("workspace", &self.workspace)
             .finish_non_exhaustive()
     }
 }
@@ -47,9 +49,10 @@ impl<'input> UvTools<'input> {
         let (python, python_detail) = if uv.is_some() {
             let done = match self.python.take() {
                 Some(done) => done,
-                None => match be::uv_python_label() {
-                    Some(label) => self.resolve(be::UV_PYTHON_VAR, label),
-                    None => (
+                None => match be::uv_python_label(self.workspace) {
+                    Ok(Some(label)) => self.resolve(be::UV_PYTHON_VAR, &label),
+                    Err(error) => (None, Some(error.to_string())),
+                    Ok(None) => (
                         None,
                         Some("python/lang.json names no python_interpreter command".to_owned()),
                     ),
@@ -70,11 +73,11 @@ impl<'input> UvTools<'input> {
     }
 
     #[inline]
-    pub fn cargo_closure(&mut self, workspace: &Path, startup: &[String]) -> UvClosure {
+    pub fn cargo_closure(&mut self, startup: &[String]) -> UvClosure {
         if let Some(done) = &self.cargo {
             return done.clone();
         }
-        let done = self.resolve_cargo(workspace, startup);
+        let done = self.resolve_cargo(startup);
         self.cargo = Some(done.clone());
         done
     }
@@ -83,6 +86,7 @@ impl<'input> UvTools<'input> {
     pub fn new(
         runner: &'input dyn dx_process::Runner,
         bazel: &'input dyn dx_tool_resolve::Bazel,
+        workspace: &'input Path,
         offline: bool,
     ) -> Self {
         UvTools {
@@ -92,11 +96,13 @@ impl<'input> UvTools<'input> {
             offline,
             uv: None,
             python: None,
+            workspace,
         }
     }
 
-    fn resolve_cargo(&self, workspace: &Path, startup: &[String]) -> UvClosure {
+    fn resolve_cargo(&self, startup: &[String]) -> UvClosure {
         use dx_update::backend as be;
+        let workspace = self.workspace;
         let failed = |detail: String| UvClosure {
             cargo_detail: Some(detail),
             ..Default::default()
@@ -178,7 +184,7 @@ pub fn configured_uv_closure(
         startup,
         workspace,
     };
-    UvTools::new(runner, &bazel, offline).closure()
+    UvTools::new(runner, &bazel, workspace, offline).closure()
 }
 
 #[inline]
@@ -193,7 +199,7 @@ pub fn configured_cargo_closure(
         startup,
         workspace,
     };
-    UvTools::new(runner, &bazel, false).cargo_closure(workspace, startup)
+    UvTools::new(runner, &bazel, workspace, false).cargo_closure(startup)
 }
 
 #[cfg(test)]
@@ -209,6 +215,7 @@ mod tests {
         infos: RefCell<Vec<Vec<String>>>,
         queries: RefCell<Vec<Vec<String>>>,
         root: String,
+        python: String,
     }
 
     impl QueryRunner for Calls {
@@ -222,7 +229,7 @@ mod tests {
 
         fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
             self.queries.borrow_mut().push(argv.to_vec());
-            let python = argv.last().map(String::as_str) == be::uv_python_label();
+            let python = argv.last() == Some(&self.python);
             Ok(ok(if python {
                 "external/py/bin/python\n".to_owned()
             } else {
@@ -256,9 +263,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn uv_and_python_share_one_info_process() {
+    fn calls_in(module: &str) -> Calls {
         let dir = dx_test_scratch::tempdir("dx-uv-tools-");
+        fs::write(dir.path().join("MODULE.bazel"), module).expect("module");
         for rel in ["external/uv/uv", "external/py/bin/python"] {
             let file = dir.path().join(rel);
             fs::create_dir_all(file.parent().expect("parent")).expect("dir");
@@ -266,6 +273,9 @@ mod tests {
         }
         let calls = Calls {
             root: dir.path().to_string_lossy().into_owned(),
+            python: be::uv_python_label(dir.path())
+                .expect("module")
+                .expect("python label"),
             queries: RefCell::new(Vec::new()),
             infos: RefCell::new(Vec::new()),
         };
@@ -273,7 +283,26 @@ mod tests {
         let closure = configured_uv_closure(&VersionRunner, &cached, dir.path(), &[], false);
         assert!(closure.uv.is_some(), "{:?}", closure.uv_detail);
         assert!(closure.python.is_some(), "{:?}", closure.python_detail);
+        calls
+    }
+
+    #[test]
+    fn uv_and_python_share_one_info_process() {
+        let calls = calls_in("");
         assert_eq!(calls.queries.borrow().len(), 2);
         assert_eq!(calls.infos.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_renamed_rules_dx_names_the_python_label() {
+        let calls =
+            calls_in("bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n");
+        let asked = calls.queries.borrow();
+        let python = asked
+            .iter()
+            .filter_map(|argv| argv.last())
+            .find(|label| **label == calls.python)
+            .expect("python query");
+        assert!(python.starts_with("@dx//"), "{python}");
     }
 }

@@ -34,7 +34,7 @@ use dx_error::code::ErrorCode;
 use dx_error::{DxError, Location};
 use dx_exec_core::failure::{Failure, report_failure};
 use dx_generate::GITLAB_CI;
-use dx_module_bazel::{MODULE_BAZEL, ModuleFile};
+use dx_module_bazel::{MODULE_BAZEL, ModuleFile, rules_dx_repo};
 use dx_plan::args::Ci;
 use dx_process::operational_code;
 use dx_process::root_lock::ROOT_LOCK;
@@ -198,7 +198,9 @@ fn licenses(given: &[String], root: &Path, platform: Option<&str>) -> Result<Lic
         DxError::failure(format!("MODULE.bazel: {error}"))
             .with_location(Some(place.with_line(error.line())))
     })?;
-    let accepted = dx_adopt::accepted_license_ids(&parsed);
+    let repo =
+        rules_dx_repo(root).map_err(|error| from_adopt("", &AdoptError::path_io(root, &error)))?;
+    let accepted = dx_adopt::accepted_license_ids(&parsed, &repo);
     let given_ids: BTreeSet<String> = given.iter().cloned().collect();
     let missing = platform
         .map(|platform| dx_adopt::needed_licenses(&dx_adopt::SourceTree::changing(root), platform))
@@ -235,7 +237,7 @@ fn license_ids(
     Err(DxError::failure(clauses.join("; ")))
 }
 
-fn with_licenses(text: String, ids: &BTreeSet<String>) -> Result<String, AdoptError> {
+fn with_licenses(root: &Path, text: String, ids: &BTreeSet<String>) -> Result<String, AdoptError> {
     if ids.is_empty() {
         return Ok(text);
     }
@@ -244,7 +246,8 @@ fn with_licenses(text: String, ids: &BTreeSet<String>) -> Result<String, AdoptEr
             .with_location(Some(Location::new(MODULE_BAZEL).with_line(error.line()))),
         path: MODULE_BAZEL.to_owned(),
     })?;
-    let accept = dx_adopt::render_license_accept(&parsed, ids);
+    let repo = rules_dx_repo(root).map_err(|error| AdoptError::path_io(root, &error))?;
+    let accept = dx_adopt::render_license_accept(&parsed, &repo, ids);
     let gap = if text.is_empty() || text.ends_with('\n') {
         ""
     } else {
@@ -276,7 +279,7 @@ fn plan_module(
             text = edit.new;
         }
     }
-    text = with_licenses(text, licenses)?;
+    text = with_licenses(root, text, licenses)?;
     if let Some(modules) = patches {
         let gitlab =
             root.join(GITLAB_CI).exists() || files.iter().any(|file| file.path == GITLAB_CI);
@@ -789,7 +792,7 @@ mod tests {
     };
     use alloc::collections::BTreeSet;
     use dx_adopt::licenses;
-    use dx_adopt::licenses::LICENSE_EXTENSION_LINE;
+    use dx_adopt::licenses::license_extension_line;
     use dx_error::{DxError, ErrorKind, Location};
     use dx_process::pre_exec_code;
     use dx_process::root_lock::ROOT_LOCK;
@@ -839,7 +842,8 @@ mod tests {
         let unreadable = license_ids(&[], root, Some("windows_x86_64")).expect_err("unreadable");
         assert_eq!(unreadable.location(), Some(&Location::new("MODULE.bazel")));
         fs::remove_dir(&module).expect("remove module folder");
-        let accepts = format!("{LICENSE_EXTENSION_LINE}\ndx_licenses.accept(ids = [\"{vs}\"])\n");
+        let line = license_extension_line(dx_module_bazel::RULES_DX);
+        let accepts = format!("{line}\ndx_licenses.accept(ids = [\"{vs}\"])\n");
         for comment in [&b""[..], b"# caf\xe9\n"] {
             fs::write(&module, [comment, accepts.as_bytes()].concat()).expect("module");
             assert_eq!(license_ids(&[], root, Some("windows_x86_64")), Ok(ids(&[])));

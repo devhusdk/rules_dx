@@ -15,7 +15,8 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
     request.online()?;
     let dir = workspace.join(&set.dir);
     let dir_text = dir.to_string_lossy();
-    let mut args = vec![resolver(set)?, "--", "--dir", &dir_text];
+    let resolver = resolver(workspace, set)?;
+    let mut args = vec![resolver.as_str(), "--", "--dir", &dir_text];
     if let Selection::Packages(ref packages) = *selection {
         for package in packages {
             args.extend(["--upgrade", package]);
@@ -41,7 +42,7 @@ pub(super) fn check(request: &Request<'_>) -> Result<CheckPlan, BackendError> {
                 workspace,
                 set,
                 head,
-                lang_command(set, "php", "composer")?,
+                &lang_command(workspace, set, "php", "composer")?,
                 &["validate", "--check-lock", "--no-check-publish"],
             )?,
             env: composer_env(set)?,

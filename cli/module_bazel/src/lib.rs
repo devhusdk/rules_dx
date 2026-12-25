@@ -19,6 +19,7 @@ mod tests;
 
 use core::convert::Infallible;
 use dx_atomic_fs::path_io::{PathIoError, if_exists};
+use dx_error::{DxError, Location};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
@@ -83,6 +84,21 @@ pub fn rules_dx_repo(workspace: &Path) -> Result<String, PathIoError> {
         )
     };
     rules_dx_repo_with(&read_module(&workspace.join(MODULE_BAZEL))?, &read_include)
+}
+
+#[must_use]
+#[inline]
+pub fn respell_rules_dx(repo: &str, text: &str) -> String {
+    text.replace("@rules_dx//", &format!("@{repo}//"))
+}
+
+#[inline]
+pub fn workspace_label(workspace: &Path, label: &str) -> Result<String, DxError> {
+    match rules_dx_repo(workspace) {
+        Ok(repo) => Ok(respell_rules_dx(&repo, label)),
+        Err(error) => Err(DxError::from_io(error.to_string(), error.io_error())
+            .with_location(Some(Location::within(workspace, error.path())))),
+    }
 }
 
 #[must_use]

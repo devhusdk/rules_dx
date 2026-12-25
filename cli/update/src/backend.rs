@@ -382,21 +382,29 @@ fn resolution_suffix(detail: Option<&String>) -> String {
         .unwrap_or_default()
 }
 
-#[must_use]
 #[inline]
-pub fn uv_python_label() -> Option<&'static str> {
+pub fn uv_python_label(workspace: &Path) -> Result<Option<String>, DxError> {
     dx_families::command("python", "python_interpreter")
+        .map(|label| dx_module_bazel::workspace_label(workspace, label))
+        .transpose()
 }
 
 pub(crate) fn lang_command(
+    workspace: &Path,
     set: &ResolvedSet,
     lang: &str,
     tool: &str,
-) -> Result<&'static str, BackendError> {
-    dx_families::command(lang, tool).ok_or_else(|| BackendError::Unsupported {
+) -> Result<String, BackendError> {
+    let label = dx_families::command(lang, tool).ok_or_else(|| BackendError::Unsupported {
         set: set.name.clone(),
         reason: "the lang.json of this ecosystem names no command for its tool",
-    })
+    })?;
+    workspace_label(workspace, label)
+}
+
+fn workspace_label(workspace: &Path, label: &str) -> Result<String, BackendError> {
+    dx_module_bazel::workspace_label(workspace, label)
+        .map_err(|detail| BackendError::Read { detail })
 }
 
 fn set_dir(workspace: &Path, set: &ResolvedSet) -> Result<String, BackendError> {
@@ -691,14 +699,9 @@ pub fn plan_ruby_lock(
     head: &dx_process::BazelHead,
 ) -> Result<DirRun, BackendError> {
     online(set, offline)?;
-    let resolver = dx_families::hub("ruby")
-        .and_then(|hub| hub.resolver.as_deref())
-        .ok_or_else(|| BackendError::Unsupported {
-            set: set.name.clone(),
-            reason: "the ruby registry entry names no resolver",
-        })?;
+    let resolver = resolver::resolver(workspace, set)?;
     let dir = workspace.join(&set.dir);
-    let mut argv = resolver_run_argv(head, resolver, &dir.to_string_lossy());
+    let mut argv = resolver_run_argv(head, &resolver, &dir.to_string_lossy());
     argv.extend(strings(&["--upgrade", gem]));
     Ok(DirRun {
         argv,
@@ -866,7 +869,12 @@ fn go_whole_graph() -> Result<&'static str, BackendError> {
 }
 
 fn go_staged(request: &Request<'_>) -> Result<StagedRun, BackendError> {
-    let Request { set, head, .. } = *request;
+    let Request {
+        workspace,
+        set,
+        head,
+        ..
+    } = *request;
     request.online()?;
     let pin_head = head.clone().with_settings(Vec::new());
     let go_sum = lock_hubs::lock_of("go")?;
@@ -883,7 +891,11 @@ fn go_staged(request: &Request<'_>) -> Result<StagedRun, BackendError> {
     let mut inputs = set.manifests.clone();
     inputs.push(sum.clone());
     Ok(StagedRun {
-        argv_head: bazel(&pin_head, "run", &[lang_command(set, "go", "go")?, "--"]),
+        argv_head: bazel(
+            &pin_head,
+            "run",
+            &[&lang_command(workspace, set, "go", "go")?, "--"],
+        ),
         env: Vec::new(),
         inputs,
         outputs: vec![sum],
@@ -901,7 +913,12 @@ fn hex_staged(
     command: &str,
     packages: &[String],
 ) -> Result<StagedRun, BackendError> {
-    let Request { set, head, .. } = *request;
+    let Request {
+        workspace,
+        set,
+        head,
+        ..
+    } = *request;
     request.online()?;
     let pin_head = head.clone().with_settings(Vec::new());
     let mix_lock = dependency_sets::mix_lock()?;
@@ -920,7 +937,11 @@ fn hex_staged(
     let mut argv_head = bazel(
         &pin_head,
         "run",
-        &[lang_command(set, "elixir", "mix")?, "--", command],
+        &[
+            &lang_command(workspace, set, "elixir", "mix")?,
+            "--",
+            command,
+        ],
     );
     argv_head.extend(packages.iter().cloned());
     Ok(StagedRun {
@@ -934,7 +955,12 @@ fn hex_staged(
 }
 
 fn rebar_staged(request: &Request<'_>, args: &[String]) -> Result<StagedRun, BackendError> {
-    let Request { set, head, .. } = *request;
+    let Request {
+        workspace,
+        set,
+        head,
+        ..
+    } = *request;
     request.online()?;
     let pin_head = head.clone().with_settings(Vec::new());
     let lock = set
@@ -951,7 +977,7 @@ fn rebar_staged(request: &Request<'_>, args: &[String]) -> Result<StagedRun, Bac
     let mut argv_head = bazel(
         &pin_head,
         "run",
-        &[lang_command(set, "erlang", "rebar3")?, "--"],
+        &[&lang_command(workspace, set, "erlang", "rebar3")?, "--"],
     );
     argv_head.extend(args.iter().cloned());
     Ok(StagedRun {
@@ -1060,7 +1086,11 @@ fn carton_argv(
     let mut argv = bazel(
         head,
         "run",
-        &[&under, lang_command(set, "perl", "carton")?, "--"],
+        &[
+            &under,
+            &lang_command(workspace, set, "perl", "carton")?,
+            "--",
+        ],
     );
     argv.extend(strings(command));
     Ok(argv)
@@ -1130,7 +1160,11 @@ fn swift_argv(
     let mut argv = bazel(
         head,
         "run",
-        &[&under, lang_command(set, "swift", "swift")?, "--"],
+        &[
+            &under,
+            &lang_command(workspace, set, "swift", "swift")?,
+            "--",
+        ],
     );
     argv.extend(command.iter().cloned());
     Ok(argv)
@@ -1161,7 +1195,11 @@ fn opam_argv(
     let mut argv = bazel(
         head,
         "run",
-        &[&under, lang_command(set, "ocaml", "opam")?, "--"],
+        &[
+            &under,
+            &lang_command(workspace, set, "ocaml", "opam")?,
+            "--",
+        ],
     );
     argv.extend(strings(command));
     Ok(argv)

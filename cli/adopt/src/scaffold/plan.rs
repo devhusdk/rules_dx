@@ -9,10 +9,11 @@ use crate::Ownership;
 use crate::SourceTree;
 use crate::build_output::BAZEL_LOCK;
 use crate::families;
+use crate::module_deps::rules_dx_repo;
 use alloc::collections::BTreeSet;
 use core::iter;
 use dx_generate::{GITLAB_CI, generated_attributes};
-use dx_module_bazel::REPO_BAZEL;
+use dx_module_bazel::{REPO_BAZEL, RULES_DX, respell_rules_dx};
 use dx_path::state;
 use dx_preset::PRESET_BAZEL_PIN;
 use std::path::Path;
@@ -44,7 +45,7 @@ const DX_UPDATE_WORKFLOW: &str = include_str!("../../templates/dx-update.yml");
 
 const ROOT_BUILD: &str = "BUILD.bazel";
 
-pub(crate) fn devcontainer_json() -> String {
+pub(crate) fn devcontainer_json(repo: &str) -> String {
     format!(
         concat!(
             "{{\n",
@@ -59,7 +60,7 @@ pub(crate) fn devcontainer_json() -> String {
             "  \"postCreateCommand\": \"bazel run {dx} -- sync\"\n",
             "}}\n",
         ),
-        dx = dx_families::DX,
+        dx = respell_rules_dx(repo, dx_families::DX),
     )
 }
 
@@ -113,6 +114,7 @@ pub(crate) fn validate_init_module(module_name: &str) -> Result<String, AdoptErr
 pub fn plan_init_files(module_name: &str) -> Result<Vec<ScaffoldFile>, AdoptError> {
     plan_init_files_full(
         module_name,
+        RULES_DX,
         DEFAULT_BRANCH_FALLBACK,
         &BTreeSet::new(),
         &EditorTools::default(),
@@ -141,7 +143,14 @@ pub fn plan_init_files_at(
     } else {
         (BTreeSet::new(), EditorTools::default())
     };
-    let mut files = plan_init_files_full(module_name, &branch, &extensions, &tools, provider)?;
+    let mut files = plan_init_files_full(
+        module_name,
+        &rules_dx_repo(root)?,
+        &branch,
+        &extensions,
+        &tools,
+        provider,
+    )?;
     if !families::has_deployment(&tree)? {
         files.retain(|file| file.path != ".github/workflows/release.yml");
     }
@@ -157,6 +166,7 @@ pub fn plan_init_files_at(
 
 pub(super) fn plan_init_files_full(
     module_name: &str,
+    repo: &str,
     branch: &str,
     extensions: &BTreeSet<String>,
     tools: &EditorTools,
@@ -170,7 +180,7 @@ pub(super) fn plan_init_files_full(
             path: ".bazelversion".to_owned(),
         },
         ScaffoldFile {
-            content: devcontainer_json(),
+            content: devcontainer_json(repo),
             kind: FileKind::DevcontainerPins,
             path: ".devcontainer/devcontainer.json".to_owned(),
         },
@@ -215,7 +225,7 @@ pub(super) fn plan_init_files_full(
                 content: with_header(
                     Ownership::Once,
                     ".github/workflows/dx-update.yml",
-                    DX_UPDATE_WORKFLOW,
+                    &respell_rules_dx(repo, DX_UPDATE_WORKFLOW),
                 ),
                 kind: FileKind::WriteOnce,
                 path: ".github/workflows/dx-update.yml".to_owned(),

@@ -4,6 +4,7 @@ use crate::load_with_includes;
 use crate::load_with_includes_labeled;
 use crate::rules_dx_repo;
 use crate::rules_dx_repo_with;
+use crate::workspace_label;
 use dx_error::{DxError, Location};
 use dx_test_scratch::{tempdir, write};
 use std::fs;
@@ -310,4 +311,46 @@ fn included_repo_name_must_be_valid() {
         )
     };
     assert_eq!(rules_dx_repo_with(root, &read).as_deref(), Ok("rules_dx"));
+}
+
+#[test]
+fn a_label_takes_the_name_the_workspace_gives_rules_dx() {
+    const LABEL: &str = "@rules_dx//python:interpreter";
+    let dep = |rest: &str| format!("bazel_dep(name = \"rules_dx\", version = \"1.0.0\"{rest})\n");
+    let include = "include(\"//:deps.MODULE.bazel\")\n";
+    for (module, included, want) in [
+        (None, None, LABEL),
+        (Some(dep("")), None, LABEL),
+        (
+            Some(dep(", repo_name = \"dx\"")),
+            None,
+            "@dx//python:interpreter",
+        ),
+        (
+            Some(include.to_owned()),
+            Some(dep(", repo_name = \"dx\"")),
+            "@dx//python:interpreter",
+        ),
+    ] {
+        let dir = tempdir("workspace_label");
+        if let Some(text) = &module {
+            write(dir.path(), "MODULE.bazel", text).expect("module");
+        }
+        if let Some(text) = &included {
+            write(dir.path(), "deps.MODULE.bazel", text).expect("include");
+        }
+        assert_eq!(
+            workspace_label(dir.path(), LABEL).as_deref(),
+            Ok(want),
+            "{module:?} {included:?}"
+        );
+    }
+}
+
+#[test]
+fn a_module_file_that_cannot_be_read_gives_no_label() {
+    let dir = tempdir("workspace_label_unreadable");
+    fs::create_dir_all(dir.path().join("MODULE.bazel")).expect("dir");
+    let error = workspace_label(dir.path(), "@rules_dx//cli").expect_err("a folder is no file");
+    assert_eq!(error.location(), Some(&Location::new("MODULE.bazel")));
 }

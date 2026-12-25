@@ -15,6 +15,7 @@ use crate::scaffold::workflow::CiProvider;
 use crate::scaffold::workflow::render_consumer_caller;
 use crate::scaffold::workflow::render_gitlab_caller;
 use crate::scaffold::workflow::render_release_caller;
+use dx_module_bazel::RULES_DX;
 use std::fs;
 use std::path::Path;
 
@@ -52,6 +53,7 @@ fn old_ci() -> String {
 fn refreshed(root: &Path) -> Vec<String> {
     let files = plan_init_files_full(
         "refresh",
+        RULES_DX,
         "main",
         &all_families(),
         &EditorTools::default(),
@@ -69,7 +71,7 @@ fn devcontainer_refresh_changes_only_the_pins() {
     let root = scratch.path();
     fs::create_dir_all(root.join(".devcontainer")).expect("dir");
     let path = root.join(".devcontainer/devcontainer.json");
-    let old = devcontainer_json()
+    let old = devcontainer_json(RULES_DX)
         .replace(
             "b1e3b08610ae0b2599f57c3a492eebc93d1d26dbaefb4a0bad0caa7149e4ec95",
             &"0".repeat(64),
@@ -81,7 +83,7 @@ fn devcontainer_refresh_changes_only_the_pins() {
         );
     fs::write(&path, &old).expect("write");
     drop(refreshed(root));
-    let expected = devcontainer_json().replace(
+    let expected = devcontainer_json(RULES_DX).replace(
         "  \"mounts\"",
         "  // mine\n  \"customizations\": {\"vscode\": {}},\n  \"mounts\"",
     );

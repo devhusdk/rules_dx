@@ -57,4 +57,5 @@ javascript_library(
 yaml_library(
     name = "yaml_files",
     srcs = ["pnpm-workspace.yaml"],
+    visibility = ["//visibility:public"],
 )

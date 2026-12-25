@@ -13,6 +13,7 @@ GAZELLE_LANGUAGES = [
     "elixir",
     "erlang",
     "flatbuffers",
+    "fortran",
     "fsharp",
     "go",
     "haskell",

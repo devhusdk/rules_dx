@@ -31,7 +31,6 @@ rust_test(
     crate = ":dx_path_resolve",
     visibility = VIS_CLI_PLATFORM + [
         "//cli/launcher:__pkg__",
-        "//javascript/private/quality/launcher:__pkg__",
         "//rego:__subpackages__",
     ],
     deps = [

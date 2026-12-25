@@ -51,7 +51,7 @@ def _project_shard(language, name, srcs, tsconfig, entry_points, package, node_m
         resource_set = "mem_2g",
         outs = [meta],
         tags = kwargs.get("tags", []),
-        tool = Label("//javascript/private/quality/bin:" + language + "_component_meta_tool"),
+        tool = Label("//javascript/private/quality/bin:" + language + "_component_meta"),
         visibility = kwargs.get("visibility"),
     )
     component_doc_shard(

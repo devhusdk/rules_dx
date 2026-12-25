@@ -49,6 +49,12 @@ Two directives change resolution. Put them in a BUILD file:
   than `dub`, for example `dub_packages`.
 - `# gazelle:resolve d <module> <label>` overrides one import.
 
+## Tests
+
+A `d_test` without a `unittest` block in its `srcs` fails. `unittest` blocks of
+the libraries in `deps` do not run and do not count. If the sources have their
+own `main` and no `unittest`, the test runs `main` and passes when it returns 0.
+
 ## Quality
 
 D targets build with `-w -de`, so warnings and deprecations fail the build.

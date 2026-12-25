@@ -1,0 +1,222 @@
+Upstream: held (bazel-contrib/rules_ruby)
+Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the build. It took `cc` from `PATH`, which is not an input of the action, so machines with different compilers shared one cache entry and a gem could hold instructions that another machine does not have
+--- a/ruby/private/bundle_install/bundle_install.sh.tpl
++++ b/ruby/private/bundle_install/bundle_install.sh.tpl
+@@ -7,6 +7,11 @@
+ binstubs_dir="$2"
+ bundler_exe="$3"
+ reproducible_paths="$4"
++if [ "$#" -gt 4 ]; then
++  export RULES_RUBY_CC="$PWD/$5"
++  shift 5
++  export RULES_RUBY_CC_ROOTS="$(IFS=:; echo "$*")"
++fi
+ export BUNDLE_BIN="{relative_dir}$binstubs_dir"
+ export BUNDLE_PATH="{relative_dir}$bundle_dir"
+ 
+--- a/ruby/private/bundle_install.bzl
++++ b/ruby/private/bundle_install.bzl
+@@ -1,6 +1,7 @@
+ "Implementation details for rb_bundle_install"
+ 
+ load("//ruby/private:bundle_fetch.bzl", "BINSTUBS_LOCATION")
++load("//ruby/private:cc_install.bzl", "CC_TOOLCHAIN_TYPE", "cc_install_info")
+ load("//ruby/private:providers.bzl", "BundlerInfo", "GemInfo", "RubyFilesInfo")
+ load(
+     "//ruby/private:utils.bzl",
+@@ -16,12 +17,35 @@
+ # loads them, so that RUNPATH only recorded where the toolchain was unpacked.
+ # On macOS the linker records the absolute path and time of every object file. The install deletes
+ # those objects, so -S drops the records.
++# Where the build has a C++ toolchain, extensions compile and link with it. The compiler on PATH is
++# not an input of the action, so the cache would hand its result to machines with another one.
+ _REPRODUCIBLE_PATHS_RB = """require "rbconfig"
+ root = ENV["RULES_RUBY_BUILD_ROOT"].to_s
+ unless root.empty?
+   config = RbConfig::MAKEFILE_CONFIG
+   config["RULES_RUBY_BUILD_ROOT"] = root
+   config["RULES_RUBY_BUNDLE_PATH"] = ENV["RULES_RUBY_BUNDLE_PATH"]
++  cc = Hash.new { |settings, name| settings[name] = [] }
++  unless ENV["RULES_RUBY_CC"].to_s.empty?
++    roots = ENV["RULES_RUBY_CC_ROOTS"].split(":")
++    File.foreach(ENV["RULES_RUBY_CC"], chomp: true) do |line|
++      name, value = line.split("\\t", 2)
++      value = value.gsub(/@root(\\d+)@/) { roots.fetch($1.to_i) }
++      if name == "ENV"
++        variable, value = value.split("=", 2)
++        ENV[variable] = value.gsub("@execroot@", root)
++      else
++        value = value.gsub(/[^\\w\\-.,:+\\/@=]/) { |char| "\\\\#{char}" }
++        cc[name] << value.gsub("@execroot@", "$(RULES_RUBY_BUILD_ROOT)")
++      end
++    end
++    %w[CC CXX AR].each { |name| config[name] = cc[name].join(" ") }
++    config["CPP"] = "$(CC) -E"
++    config["LDSHARED"] = config["DLDSHARED"] = "$(CC) -shared"
++    config["LDSHAREDXX"] = "$(CXX) -shared"
++    config["RANLIB"] = "$(AR) s"
++    %w[LDFLAGS DLDFLAGS LIBS].each { |name| config[name] = [config[name], *cc[name]].join(" ") }
++  end
+   flags = "-gno-record-gcc-switches -ffile-prefix-map=$(RULES_RUBY_BUILD_ROOT)=/proc/self/cwd -ffile-prefix-map=$(RULES_RUBY_BUNDLE_PATH)=/vendor/bundle"
+   prefix = RbConfig::CONFIG["prefix"].to_s
+   unless prefix.empty? || prefix.include?(" ")
+@@ -32,6 +56,7 @@
+   if RbConfig::CONFIG["host_os"].to_s.include?("darwin")
+     %w[LDSHARED LDSHAREDXX].each { |name| config[name] = "#{config[name]} -Wl,-S" }
+   end
++  %w[CC CXX CPP LDSHARED DLDSHARED LDSHAREDXX AR RANLIB].each { |name| RbConfig::CONFIG[name] = RbConfig.expand(config[name].dup, config) } unless cc.empty?
+   config["RPATHFLAG"] = ""
+   config.keys.each do |key|
+     value = config[key]
+@@ -185,12 +210,19 @@
+     args.add_all([bundle_path, binstubs], expand_directories = False)
+     args.add_all([bundler], expand_directories = False, format_each = bundler_exe_format)
+     args.add(reproducible_paths)
++    cc_inputs = depset()
++    cc_toolchain = ctx.exec_groups["ruby"].toolchains[CC_TOOLCHAIN_TYPE]
++    if cc_toolchain and not toolchain.version.startswith("jruby") and ctx.target_platform_has_constraint(ctx.attr._linux_constraint[platform_common.ConstraintValueInfo]):
++        cc = cc_install_info(ctx, getattr(cc_toolchain, "cc", cc_toolchain))
++        cc_inputs = cc.inputs
++        args.add(cc.file)
++        cc.add_roots(args)
+ 
+     ctx.actions.run(
+         exec_group = "ruby",
+         executable = script,
+         arguments = [args],
+-        inputs = depset([ctx.file.gemfile, ctx.file.gemfile_lock, reproducible_paths] + ctx.files.srcs + ctx.files.data + ctx.files.gems + jar_files),
++        inputs = depset([ctx.file.gemfile, ctx.file.gemfile_lock, reproducible_paths] + ctx.files.srcs + ctx.files.data + ctx.files.gems + jar_files, transitive = [cc_inputs]),
+         outputs = [binstubs, bundle_path],
+         mnemonic = "BundleInstall",
+         progress_message = "Running bundle install (%{label})",
+@@ -296,15 +328,20 @@
+             allow_single_file = True,
+             default = "@rules_ruby//ruby/private/bundle_install:bundle_install.cmd.tpl",
+         ),
++        "_linux_constraint": attr.label(
++            default = "@platforms//os:linux",
++        ),
+         "_windows_constraint": attr.label(
+             default = "@platforms//os:windows",
+         ),
+     },
++    fragments = ["cpp"],
+     # JRuby runs Ruby and Java tools in the same action, on the same platform.
+     exec_groups = {
+         "ruby": exec_group(toolchains = [
+             "@rules_ruby//ruby:toolchain_type",
+             "@bazel_tools//tools/jdk:runtime_toolchain_type",
++            config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False),
+         ]),
+     },
+     doc = """
+--- /dev/null
++++ b/ruby/private/cc_install.bzl
+@@ -0,0 +1,107 @@
++"The C++ toolchain as the compiler of native gems"
++
++load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
++load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
++
++CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
++
++_EXECROOT = "@execroot@"
++
++def _root_token(index):
++    return "@root%d@" % index
++
++def _relocatable(value, roots):
++    """Replaces the execroot and the output roots in a flag by tokens.
++
++    The installing Ruby knows both paths. So the flags are the same in every configuration.
++    """
++    for index, root in enumerate(roots):
++        value = value.replace(root + "/", _EXECROOT + "/" + _root_token(index) + "/")
++    parts = value.split("external/")
++    result = parts[0]
++    for part in parts[1:]:
++        result += ("" if result.endswith("/") else _EXECROOT + "/") + "external/" + part
++    return result
++
++def _root_path(file):
++    return file.root.path
++
++def cc_install_info(ctx, cc_toolchain):
++    """Describes the compiler, its flags and its files to the Ruby that installs the gems.
++
++    Args:
++        ctx: rule context, with the `cpp` fragment
++        cc_toolchain: the CcToolchainInfo to compile with
++
++    Returns:
++        struct of `file`, which has a line of name, tab and value per setting, the `inputs` depset,
++        and `add_roots`, which adds the output roots behind the tokens in `file` to an Args
++    """
++    features = cc_common.configure_features(
++        ctx = ctx,
++        cc_toolchain = cc_toolchain,
++        requested_features = ctx.features + ["static_link_cpp_runtimes"],
++        unsupported_features = ctx.disabled_features + ["layering_check", "module_maps", "thin_lto"],
++    )
++    runtimes = cc_toolchain.static_runtime_lib(feature_configuration = features)
++    inputs = depset(transitive = [cc_toolchain.all_files, runtimes])
++
++    # One file for each output root, for the paths of the roots.
++    by_root = {file.root.path: file for file in inputs.to_list() if file.root.path}
++    roots = sorted(by_root, key = lambda root: by_root[root].short_path)
++
++    compile_variables = cc_common.create_compile_variables(
++        feature_configuration = features,
++        cc_toolchain = cc_toolchain,
++        use_pic = True,
++    )
++    program_variables, extension_variables = [
++        cc_common.create_link_variables(
++            feature_configuration = features,
++            cc_toolchain = cc_toolchain,
++            is_linking_dynamic_library = shared,
++            is_static_linking_mode = True,
++        )
++        for shared in [False, True]
++    ]
++    settings = []
++    for name, action in [("CC", ACTION_NAMES.c_compile), ("CXX", ACTION_NAMES.cpp_compile), ("AR", ACTION_NAMES.cpp_link_static_library)]:
++        tool = cc_common.get_tool_for_action(feature_configuration = features, action_name = action)
++        settings.append((name, tool if tool.startswith("/") else _EXECROOT + "/" + tool))
++    for name, action, variables in [
++        ("CC", ACTION_NAMES.c_compile, compile_variables),
++        ("CXX", ACTION_NAMES.cpp_compile, compile_variables),
++        ("LDFLAGS", ACTION_NAMES.cpp_link_executable, program_variables),
++        ("DLDFLAGS", ACTION_NAMES.cpp_link_dynamic_library, extension_variables),
++    ]:
++        settings += [(name, flag) for flag in cc_common.get_memory_inefficient_command_line(
++            feature_configuration = features,
++            action_name = action,
++            variables = variables,
++        )]
++    settings += [("LIBS", library.path) for library in runtimes.to_list()]
++    for action, variables in [
++        (ACTION_NAMES.cpp_compile, compile_variables),
++        (ACTION_NAMES.cpp_link_dynamic_library, extension_variables),
++    ]:
++        environment = cc_common.get_environment_variables(
++            feature_configuration = features,
++            action_name = action,
++            variables = variables,
++        )
++        settings += [("ENV", "%s=%s" % item) for item in environment.items() if item[0] != "PATH"]
++
++    file = ctx.actions.declare_file("bundle_install_{}_cc.txt".format(ctx.label.name))
++    ctx.actions.write(file, "".join([
++        "%s\t%s\n" % (name, _relocatable(value, roots))
++        for name, value in settings
++    ]))
++
++    def add_roots(args):
++        args.add_all([by_root[root] for root in roots], map_each = _root_path, expand_directories = False)
++
++    return struct(
++        add_roots = add_roots,
++        file = file,
++        inputs = depset([file], transitive = [inputs]),
++    )

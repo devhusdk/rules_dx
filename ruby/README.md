@@ -32,6 +32,11 @@ The hub downloads each gem by the sha256 in `ruby.lock.json` and installs the
 bundle as one tree with the pinned Bundler. Binaries and tests run the bundle
 with `BUNDLE_FROZEN=true`, so Bundler never rewrites the lock.
 
+On Linux, native gems compile with the C++ toolchain of the build, not with a
+compiler on the machine. The headers and libraries of the machine are not
+visible to them. A gem that links to an installed library, such as `pg` to
+`libpq`, does not build.
+
 Update commands:
 
 | Command | What it does |

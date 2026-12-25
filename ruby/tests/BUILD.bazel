@@ -131,6 +131,7 @@ test_suite(
     tests = [
         "//ruby/tests/fixtures/bench:sum_bench_default_size",
         "//ruby/tests/fixtures/bundle_install:toolchain_path_test",
+        "//ruby/tests/fixtures/native_gem:native_gem_test",
         "//ruby/tests/fixtures/rspec:greeter_spec",
         "//ruby/tests/fixtures/rspec:greeter_spec_quality_test",
         "//ruby/tests/fixtures/spec_without_main:generated_refused_test",

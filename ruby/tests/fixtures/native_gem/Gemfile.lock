@@ -1,0 +1,13 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    native_probe (1.0.0)
+
+PLATFORMS
+  ruby
+
+DEPENDENCIES
+  native_probe (= 1.0.0)
+
+BUNDLED WITH
+   2.6.9

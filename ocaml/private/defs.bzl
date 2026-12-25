@@ -332,11 +332,11 @@ def ocaml_binary(name, *, main = None, sig = None, visibility = None, instrument
         **dx_binary_forward_kwargs(kwargs),
     )
 
-def ocaml_test(name, **kwargs):
+def ocaml_test(name, *, main = None, **kwargs):
     """A test program built from `main`, by default `<name>.ml`; bytecode on the pinned ocamlrun."""
-    _test_shape("ocaml_test", name, _ocaml_forward_test, **kwargs)
+    _test_shape("ocaml_test", name, _ocaml_forward_test, main, **kwargs)
 
-def _test_shape(kind, name, forward_rule, main = None, sig = None, visibility = None, instrument_coverage = True, coverage_ppx = False, **kwargs):
+def _test_shape(kind, name, forward_rule, main, sig = None, visibility = None, instrument_coverage = True, coverage_ppx = False, **kwargs):
     main = dx_infer_main(kind, name, main, None, dx_main_candidates(name, ".ml"))
     kwargs = ocaml_with_defaults(kwargs)
     upstream = ocaml_test_upstream_kwargs(dx_test_upstream_kwargs(_compile_kwargs(kwargs, main, sig, instrument_coverage, coverage_ppx)))
@@ -351,9 +351,9 @@ def _test_shape(kind, name, forward_rule, main = None, sig = None, visibility = 
         **dx_test_forward_kwargs(kwargs),
     )
 
-def ocaml_fuzz_test(name, *, visibility = None, tags = None, **kwargs):
+def ocaml_fuzz_test(name, *, main = None, visibility = None, tags = None, **kwargs):
     """A Crowbar test plus a `<name>_run` runner for `dx fuzz`."""
-    _test_shape("ocaml_fuzz_test", name, _ocaml_forward_test, visibility = visibility, tags = merge_tags(tags, "dx-fuzz"), **with_default_size(kwargs))
+    _test_shape("ocaml_fuzz_test", name, _ocaml_forward_test, main, visibility = visibility, tags = merge_tags(tags, "dx-fuzz"), **with_default_size(kwargs))
     dx_fuzz_runner(name, ":" + name, engine = "crowbar", visibility = visibility)
 
 _ocaml_benchmark_lib = dx_private_dep_rule(
@@ -362,7 +362,7 @@ _ocaml_benchmark_lib = dx_private_dep_rule(
     "Provides the Dx_bench module ocaml_bench links.",
 )
 
-def ocaml_bench(name, *, deps = None, tags = None, **kwargs):
+def ocaml_bench(name, *, main = None, deps = None, tags = None, **kwargs):
     """A benchmark `dx bench` runs; `main` calls `Dx_bench.run`."""
     _ocaml_benchmark_lib(
         name = name + "_dx_bench",
@@ -374,6 +374,7 @@ def ocaml_bench(name, *, deps = None, tags = None, **kwargs):
         "ocaml_bench",
         name,
         _ocaml_forward_bench_test,
+        main,
         deps = (deps or []) + [":" + name + "_dx_bench"],
         tags = merge_tags(tags, "dx-bench"),
         **with_default_size(kwargs),

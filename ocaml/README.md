@@ -3,42 +3,6 @@
 This directory helps you build, run and test OCaml code with rules_dx.
 The [OCaml page](https://devhusdk.github.io/rules_dx/docs/languages/ocaml.html) shows setup, every rule and the tools dx runs.
 
-## Targets
-
-Each `.ml` file belongs to one target. A test or a program compiles its own
-file and takes other modules in `deps`:
-
-```python
-load("@rules_dx//ocaml:defs.bzl", "ocaml_binary", "ocaml_module", "ocaml_test")
-
-ocaml_module(
-    name = "greet",
-    src = "greet.ml",
-    sig = "greet.mli",
-)
-
-ocaml_test(
-    name = "greet_test",
-    deps = [":greet"],
-)
-
-ocaml_binary(
-    name = "hello",
-    main = "main.ml",
-    deps = [":greet"],
-)
-```
-
-- `main` defaults to `<name>.ml`.
-- `ocaml_binary`, `ocaml_test`, `ocaml_bench` and `ocaml_fuzz_test` also take
-  the compile attributes of `ocaml_module`, such as `sig`, `ppx`, `opts` and
-  `cc_deps`.
-- `link_opts` holds options for the link.
-
-`dx generate` writes an `ocaml_test` for each `*_test.ml` file and an
-`ocaml_module` for each other `.ml` file. It does not write `deps`; add them
-yourself, and dx keeps them.
-
 ## Dependencies
 
 ### Opam packages
@@ -114,6 +78,44 @@ ocaml_dune_library(
 
 The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 `ocaml/tests/fixtures/dune_lib` is a working example.
+
+## Generate
+
+`dx generate` writes an `ocaml_test` for each `*_test.ml` file and an
+`ocaml_module` for each other `.ml` file. It does not write `deps`; add them
+yourself, and dx keeps them.
+
+### Sources
+
+Each `.ml` file belongs to one target. A test or a program compiles its own
+file and takes other modules in `deps`:
+
+```python
+load("@rules_dx//ocaml:defs.bzl", "ocaml_binary", "ocaml_module", "ocaml_test")
+
+ocaml_module(
+    name = "greet",
+    src = "greet.ml",
+    sig = "greet.mli",
+)
+
+ocaml_test(
+    name = "greet_test",
+    deps = [":greet"],
+)
+
+ocaml_binary(
+    name = "hello",
+    main = "main.ml",
+    deps = [":greet"],
+)
+```
+
+- `main` defaults to `<name>.ml`.
+- `ocaml_binary`, `ocaml_test`, `ocaml_bench` and `ocaml_fuzz_test` also take
+  the compile attributes of `ocaml_module`, such as `sig`, `ppx`, `opts` and
+  `cc_deps`.
+- `linkopts` holds options for the link.
 
 ## Quality
 

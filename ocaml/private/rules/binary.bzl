@@ -49,7 +49,7 @@ def _ocaml_binary_impl(ctx):
     executable = ctx.actions.declare_file(ctx.attr.exe_name or ctx.label.name + (".exe" if native else ".bc"))
     args = ctx.actions.args()
     link = _native_link(ctx, args, merged) if native else _bytecode_link(ctx, args)
-    args.add_all(compile_options([opt for opt in toolchain.compile_opts if opt == "-g"], ctx.attr.link_opts))
+    args.add_all(compile_options([opt for opt in toolchain.compile_opts if opt == "-g"], ctx.attr.linkopts))
     args.add_all(modules)
     args.add("-o", executable)
     ctx.actions.run(
@@ -81,7 +81,7 @@ ocaml_binary = rule(
         "main": attr.label(allow_single_file = [".ml"], mandatory = True, doc = "The .ml file that holds the entry point."),
         "prologue": attr.label_list(providers = LINKED_PROVIDERS, doc = "Targets linked before deps."),
         "epilogue": attr.label_list(providers = LINKED_PROVIDERS, doc = "Targets linked after main."),
-        "link_opts": attr.string_list(doc = "Options of the link."),
+        "linkopts": attr.string_list(doc = "Options of the link."),
         "cc_linkopts": attr.string_list(doc = "Options for the C linker of a native executable."),
         "exe_name": attr.string(doc = "The executable's file name; defaults to the target name and .bc or .exe."),
     },

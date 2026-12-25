@@ -32,6 +32,12 @@ cc_test(
     cxxopts = select(standard_flags("gnu++20")),
 )
 
+test_suite(
+    name = "language_standards",
+    testonly = True,
+    visibility = ["//swift/tests:__pkg__"],
+)
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,

@@ -142,6 +142,14 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			}},
 		},
 		{
+			name: "a macro-only test stays when its crate's root moves", lang: "rust",
+			build: "rust_library(\n    name = \"demo\",\n    srcs = [\"lib.rs\"],\n    crate_root = \"lib.rs\",\n)\n\nrust_test(\n    name = \"demo_test\",\n    size = \"small\",\n    crate = \":demo\",\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\npath = \"lib.rs\"\n", "lib.rs": "macro_rules! cases {\n    ($name:ident) => {\n        #[test]\n        fn $name() {}\n    };\n}\ncases!(works);\n"}, Want: files{"demo": "rust_library", "demo_test.crate": `":demo"`}},
+				{Write: files{"Cargo.toml": "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n", "src/lib.rs": "macro_rules! cases {\n    ($name:ident) => {\n        #[test]\n        fn $name() {}\n    };\n}\ncases!(works);\n"}, Remove: []string{"lib.rs"}, Want: files{"demo.srcs": `["src/lib.rs"]`, "demo_test.crate": `":demo"`}},
+			},
+		},
+		{
 			name: "a build script and a test without a harness go with their files", lang: "rust",
 			steps: []fixture.Step{
 				{

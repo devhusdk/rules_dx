@@ -100,8 +100,8 @@ An ecosystem is upstream class when all three hold, else dx class.
 
 ## Imports
 
-- Gazelle resolves a third-party import through the lock of the nearest set at or above it.
-- `# gazelle:dx_external` names a lock elsewhere, renames a hub or turns an ecosystem off.
+- Extension tags in `MODULE.bazel` name locks and hubs. An import resolves through the nearest lock at or above it, else through every tagged lock.
+- `# gazelle:dx_external` chooses a lock or turns an ecosystem off.
 - `imports` is `provides` when the lock lists each package's import names. The longest matching entry wins. One Gazelle parser reads these locks; `gazelle/common/external.go` lists the exceptions.
 - `imports` is `name` otherwise, and the language's Gazelle code maps an import to a package name.
 - `cabal` is `name` without a mapping, because a solver plan has no module names. A Hackage import needs `# gazelle:resolve haskell`.

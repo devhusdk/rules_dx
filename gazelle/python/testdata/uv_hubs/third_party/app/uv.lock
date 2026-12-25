@@ -1,0 +1,9 @@
+version = 1
+
+[[package]]
+name = "coverage"
+version = "1.0.0"
+
+[[package]]
+name = "requests"
+version = "1.0.0"

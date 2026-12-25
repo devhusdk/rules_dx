@@ -64,7 +64,15 @@ go_test(
 
 real_source_target(
     name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "testdata/external_maven_ambiguous_hubs/MODULE.bazel",
+        "testdata/external_maven_missing_lock/MODULE.bazel",
+        "testdata/external_maven_not_imported/MODULE.bazel",
+        "testdata/external_maven_tags/MODULE.bazel",
+        "testdata/external_maven_two_locks/MODULE.bazel",
+        "testdata/external_maven_unreadable_lock/MODULE.bazel",
+    ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
 )

@@ -121,7 +121,7 @@ use_repo(maven, "maven")
 
 - Needs rules_jvm_external 7.1 or later and a `use_repo` entry without a rename. Several sets share `MODULE.bazel` as manifest.
 - `@maven` holds what you list plus the few artifacts protobuf adds to it. `known_contributing_modules` silences the warning about protobuf's.
-- `dx generate --apply` creates what the lock needs: `third_party/BUILD.bazel` when it is missing, the lock pinned with `bazel run @maven//:pin` when it is missing or empty, and `# gazelle:dx_external maven third_party/maven_install.json maven` in the root `BUILD.bazel`. A lock at the root needs no directive. With a renamed `use_repo` it only prints what to add.
+- `dx generate --apply` creates what the lock needs: `third_party/BUILD.bazel` when it is missing, and the lock pinned with `bazel run @maven//:pin` when it is missing or empty. Gazelle finds the lock through `lock_file`. With a renamed `use_repo` it only prints what to add.
 - `--apply` runs `bazel run @<repository>//:pin` with `RULES_JVM_EXTERNAL_REPIN=1`. A check runs `bazel fetch --repo=@<repository>`; a stale lock fails with `` `bazel fetch` exited <code> ``.
 - A check is unsupported when `fail_if_repin_required` is `False` or computed, the lock is empty or lacks `__INPUT_ARTIFACTS_HASH` and `__RESOLVED_ARTIFACTS_HASH`, or the host sets `REPIN` or `RULES_JVM_EXTERNAL_REPIN`.
 - Host `COURSIER_MIRRORS`, `COURSIER_REPOSITORIES`, `COURSIER_CREDENTIALS`, `COURSIER_CONFIG_DIR` and `SCALA_CLI_CONFIG` make the set unsupported.

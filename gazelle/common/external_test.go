@@ -624,3 +624,131 @@ func TestExternalNpmNamesBrokenWorkspaceFile(t *testing.T) {
 		})
 	}
 }
+
+const testMavenModule = `maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+`
+
+func taggedConfig(t *testing.T, files map[string]string) *config.Config {
+	t.Helper()
+	cfg, root := externalConfig(t)
+	for name, content := range files {
+		dotFile(t, root, name, content)
+	}
+	t.Cleanup(Errors.Reset)
+	Errors.Reset()
+	if errs := ConfigureExternal(cfg, "", nil); errs != nil {
+		t.Fatal(errs)
+	}
+	return cfg
+}
+
+func TestTaggedLockResolution(t *testing.T) {
+	const guava = `{"packages": {"com.google.guava:guava": ["com.google.common.collect"]}}`
+	const joda = `{"packages": {"joda-time:joda-time": ["org.joda.time"]}}`
+	for _, tc := range []struct {
+		name, module, directives, imp, want string
+		files                               map[string]string
+	}{
+		{
+			name:   "default hub name of the tag",
+			module: testMavenModule + `maven.install(lock_file = "//deps:lock.json")` + "\nuse_repo(maven, \"maven\")\n",
+			files:  map[string]string{"deps/lock.json": guava},
+			imp:    "com.google.common.collect.Lists", want: "@maven//:com_google_guava_guava",
+		},
+		{
+			name:   "dictionary alias in another file",
+			module: testMavenModule + `maven.install(name = "a.b", lock_file = "//deps:lock.json")` + "\ninclude(\"//deps:use.MODULE.bazel\")\n",
+			files: map[string]string{
+				"deps/lock.json":        guava,
+				"deps/use.MODULE.bazel": testMavenModule + `use_repo(maven, **{"ab": "a.b"})` + "\n",
+			},
+			imp: "com.google.common.collect.Lists", want: "@ab//:com_google_guava_guava",
+		},
+		{
+			name:   "lock at the package wins over one elsewhere",
+			module: testMavenModule + `maven.install(name = "one", lock_file = "//app:one.json")` + "\n" + `maven.install(name = "two", lock_file = "//deps:two.json")` + "\nuse_repo(maven, \"one\", \"two\")\n",
+			files:  map[string]string{"app/one.json": guava, "deps/two.json": guava},
+			imp:    "com.google.common.collect.Lists", want: "@one//:com_google_guava_guava",
+		},
+		{
+			name:       "directive without a repo takes the hub of the tag",
+			module:     testMavenModule + `maven.install(name = "one", lock_file = "//deps:one.json")` + "\n" + `maven.install(name = "two", lock_file = "//deps:two.json")` + "\nuse_repo(maven, \"one\", \"two\")\n",
+			files:      map[string]string{"deps/one.json": guava, "deps/two.json": guava},
+			directives: "# gazelle:dx_external maven deps/two.json\n",
+			imp:        "com.google.common.collect.Lists", want: "@two//:com_google_guava_guava",
+		},
+		{
+			name:       "off leaves the tagged locks out",
+			module:     testMavenModule + `maven.install(name = "one", lock_file = "//deps:one.json")` + "\nuse_repo(maven, \"one\")\n",
+			files:      map[string]string{"deps/one.json": guava},
+			directives: "# gazelle:dx_external maven off\n",
+			imp:        "com.google.common.collect.Lists", want: "",
+		},
+		{
+			name:   "lock of another repository",
+			module: testMavenModule + `maven.install(name = "one", lock_file = "@other//deps:one.json")` + "\nuse_repo(maven, \"one\")\n",
+			files:  map[string]string{"deps/one.json": guava},
+			imp:    "com.google.common.collect.Lists", want: "",
+		},
+		{
+			name:   "label through the own module name",
+			module: "module(name = \"mine\", repo_name = \"me\")\n" + testMavenModule + `maven.install(name = "one", lock_file = "@me//deps:one.json")` + "\nuse_repo(maven, \"one\")\n",
+			files:  map[string]string{"deps/one.json": joda},
+			imp:    "org.joda.time.DateTime", want: "@one//:joda_time_joda_time",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.files["MODULE.bazel"] = tc.module
+			cfg := taggedConfig(t, tc.files)
+			app := cfg.Clone()
+			if errs := ConfigureExternal(app, "app", directiveFile(t, "app", tc.directives)); errs != nil {
+				t.Fatal(errs)
+			}
+			got, _ := ExternalLabels(app, "maven", tc.imp)
+			if labelStrings(got) != tc.want {
+				t.Errorf("labels = %q, want %q", labelStrings(got), tc.want)
+			}
+			if errs := Errors.Take(); errs != nil {
+				t.Errorf("errors = %v", errs)
+			}
+		})
+	}
+}
+
+func TestTaggedLockProblems(t *testing.T) {
+	for _, tc := range []struct{ name, tag, want string }{
+		{"computed lock", `maven.install(name = "one", lock_file = LOCK)`, "module: MODULE.bazel:2: cannot read lock_file of maven.install, which is not a string literal; write the string there"},
+		{"computed hub", `maven.install(name = HUB, lock_file = "//:lock.json")`, "module: MODULE.bazel:2: cannot read name of maven.install, which is not a string literal; write the string there"},
+		{"missing", `maven.install(name = "one", lock_file = "//:gone.json")`, "module: MODULE.bazel:2: maven.install names the lock gone.json, which does not exist"},
+		{"directory", `maven.install(name = "one", lock_file = "//:dir")`, "module: MODULE.bazel:2: cannot read dir, the lock of maven.install: is a directory"},
+		{"no lock", `maven.install(name = "one")`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := taggedConfig(t, map[string]string{"MODULE.bazel": testMavenModule + tc.tag + "\n", "dir/file": ""})
+			if got, _ := ExternalLabels(cfg, "maven", "org.junit.Test"); got != nil {
+				t.Errorf("labels = %v", got)
+			}
+			if got := strings.Join(Messages(Errors.Take()), "|"); got != tc.want {
+				t.Errorf("errors = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestUVHubTakesSeveralLocks(t *testing.T) {
+	cfg := taggedConfig(t, map[string]string{
+		"MODULE.bazel": `uv = use_extension("@rules_py//uv:extensions.bzl", "uv")
+uv.project(hub_name = "py", lock = "//a:uv.lock")
+uv.project(hub_name = "py", lock = "//b:uv.lock")
+use_repo(uv, "py")
+`,
+		"a/uv.lock": "version = 1\n\n[[package]]\nname = \"attrs\"\nversion = \"1\"\n",
+		"b/uv.lock": "version = 1\n\n[[package]]\nname = \"idna\"\nversion = \"1\"\n",
+	})
+	if got, _ := ExternalLabels(cfg, "python", "idna"); labelStrings(got) != "@py//idna" {
+		t.Errorf("labels = %q", labelStrings(got))
+	}
+	if errs := Errors.Take(); errs != nil {
+		t.Errorf("errors = %v", errs)
+	}
+}

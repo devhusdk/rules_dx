@@ -21,8 +21,7 @@ use_repo(uv, "pypi")
 ```
 
 An import whose top-level module matches a package in `uv.lock` resolves to
-`@pypi//<name>`. To use another hub name, add
-`# gazelle:dx_external python <path> <repo>` to a `BUILD` file.
+`@pypi//<name>`. With another `hub_name`, it resolves to that hub.
 
 dx picks wheels that run on glibc 2.28 and macOS 14.0, whatever the build
 machine has. When a package only has wheels for a newer version, set that

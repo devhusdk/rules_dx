@@ -1,0 +1,8 @@
+bazel_dep(name = "rules_dx", version = "0.0.0")
+
+dub = use_extension("@rules_dx//d:extensions.bzl", "dub")
+dub.lock(
+    name = "d_app_deps",
+    lock = "//:dub.lock.json",
+)
+use_repo(dub, "d_app_deps")

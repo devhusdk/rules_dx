@@ -1,0 +1,3 @@
+Generation failed:
+java: //pkg/demo: unresolved import "com.google.common.collect.ImmutableList"; hub "maven" has two locks, jvm/a.json (MODULE.bazel:2) and jvm/b.json (MODULE.bazel:6); keep one of them; add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package; or add "# gazelle:dx_ignore_import java com.google.common.collect.ImmutableList" to pkg/demo/BUILD.bazel
+//: module: hub "maven" has two locks, jvm/a.json (MODULE.bazel:2) and jvm/b.json (MODULE.bazel:6); keep one of them

@@ -24,6 +24,11 @@ var goManifestFile = common.ManifestName("go")
 
 const languageName = "go"
 
+const (
+	runfilesImport = "github.com/bazelbuild/rules_go/go/runfiles"
+	rulesGoModule  = "rules_go"
+)
+
 var goKinds = map[string]rule.KindInfo{
 	LibraryKind:   common.LibraryKindInfo("importpath", "embedsrcs"),
 	BinaryKind:    common.LibraryKindInfo("embedsrcs"),
@@ -303,10 +308,27 @@ func embeds(r *rule.Rule, from, dep label.Label) bool {
 	return false
 }
 
+func rulesGoRepo(c *config.Config) string {
+	if c.ModuleToApparentName == nil {
+		return ""
+	}
+	return c.ModuleToApparentName(rulesGoModule)
+}
+
 func (l *goLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
 	spec := l.ResolveSpecFor(c, r, from)
 	if r.Kind() == TestKind || r.Kind() == BenchmarkKind {
 		spec.SkipDep = func(dep label.Label) bool { return embeds(r, from, dep) }
+	}
+	if repo := rulesGoRepo(c); repo != "" {
+		spec.WellKnown = map[string]string{runfilesImport: "@" + repo + "//go/runfiles"}
+	} else {
+		spec.MissingExternalHint = func(_, name string) string {
+			if name != runfilesImport {
+				return ""
+			}
+			return "add bazel_dep(name = \"" + rulesGoModule + "\") to MODULE.bazel"
+		}
 	}
 	unresolved := spec.FailUnresolved
 	spec.FailUnresolved = func(from label.Label, name string, hint string) {

@@ -15,43 +15,56 @@ func TestNpmHub(t *testing.T) {
 		{"default", `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(name = "npm", pnpm_lock = "//:pnpm-lock.yaml")
 `, "pnpm-lock.yaml", "npm", nil},
-		{"named", `npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
+		{"named", `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
 `, "pnpm-lock.yaml", "web", nil},
-		{"alias", `npm.npm_translate_lock(name = "web", pnpm_lock = "@//:pnpm-lock.yaml")
+		{"alias", `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "web", pnpm_lock = "@//:pnpm-lock.yaml")
 use_repo(npm, site = "web")
 `, "pnpm-lock.yaml", "site", nil},
-		{"kwargs", `npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml", **HUB)
-`, "pnpm-lock.yaml", "npm", nil},
-		{"two locks first", `npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
+		{"kwargs", `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml", **HUB)
+`, "pnpm-lock.yaml", "web", nil},
+		{"two locks first", `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
 npm.npm_translate_lock(name = "cli", pnpm_lock = "@@//cli:pnpm-lock.yaml")
 `, "pnpm-lock.yaml", "web", nil},
-		{"two locks second", `npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
+		{"two locks second", `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
 npm.npm_translate_lock(name = "cli", pnpm_lock = "@@//cli:pnpm-lock.yaml")
 `, "cli/pnpm-lock.yaml", "cli", nil},
-		{"unlisted lock", `npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
+		{"unlisted lock", `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
 `, "other/pnpm-lock.yaml", "npm", nil},
 		{name: "include with alias", module: `include("//tools:js.MODULE.bazel")
-`, lock: "web/pnpm-lock.yaml", want: "web", files: map[string]string{"tools/js.MODULE.bazel": `npm.npm_translate_lock(name = "web_npm", pnpm_lock = "//web:pnpm-lock.yaml")
+`, lock: "web/pnpm-lock.yaml", want: "web", files: map[string]string{"tools/js.MODULE.bazel": `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "web_npm", pnpm_lock = "//web:pnpm-lock.yaml")
 use_repo(npm, web = "web_npm")
 `}},
 		{name: "include without alias", module: `include(label = "//tools:js.MODULE.bazel")
-`, lock: "web/pnpm-lock.yaml", want: "web_npm", files: map[string]string{"tools/js.MODULE.bazel": `npm.npm_translate_lock(name = "web_npm", pnpm_lock = "//web:pnpm-lock.yaml")
+`, lock: "web/pnpm-lock.yaml", want: "web_npm", files: map[string]string{"tools/js.MODULE.bazel": `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "web_npm", pnpm_lock = "//web:pnpm-lock.yaml")
 `}},
-		{name: "alias in include", module: `npm.npm_translate_lock(name = "web_npm", pnpm_lock = "//web:pnpm-lock.yaml")
+		{name: "alias in include", module: `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "web_npm", pnpm_lock = "//web:pnpm-lock.yaml")
 include("//tools:js.MODULE.bazel")
-`, lock: "web/pnpm-lock.yaml", want: "web", files: map[string]string{"tools/js.MODULE.bazel": `use_repo(npm, web = "web_npm")
+`, lock: "web/pnpm-lock.yaml", want: "web", files: map[string]string{"tools/js.MODULE.bazel": `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+use_repo(npm, web = "web_npm")
 `}},
 		{name: "root package include", module: `include("//:js.MODULE.bazel")
-`, lock: "pnpm-lock.yaml", want: "web", files: map[string]string{"js.MODULE.bazel": `npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
+`, lock: "pnpm-lock.yaml", want: "web", files: map[string]string{"js.MODULE.bazel": `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
 `}},
 		{name: "include outside the workspace", module: `include("//..:js.MODULE.bazel")
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
 `, lock: "pnpm-lock.yaml", want: "web"},
 		{name: "nested include", module: `include("//a.MODULE.bazel")
 `, lock: "pnpm-lock.yaml", want: "deep", files: map[string]string{
 			"a.MODULE.bazel": `include("//b.MODULE.bazel")
 `,
-			"b.MODULE.bazel": `npm.npm_translate_lock(name = "deep", pnpm_lock = "//:pnpm-lock.yaml")
+			"b.MODULE.bazel": `npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
+npm.npm_translate_lock(name = "deep", pnpm_lock = "//:pnpm-lock.yaml")
 `,
 		}},
 		{name: "include cycle", module: `include("//a.MODULE.bazel")
@@ -59,12 +72,14 @@ npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
 			"a.MODULE.bazel": `include("//b.MODULE.bazel")
 `,
 			"b.MODULE.bazel": `include("//a.MODULE.bazel")
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
 `,
 		}},
 		{name: "external include", module: `include("@x//:js.MODULE.bazel")
 `, lock: "pnpm-lock.yaml", want: "npm"},
 		{name: "missing include", module: `include("//gone.MODULE.bazel")
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(name = "web", pnpm_lock = "//:pnpm-lock.yaml")
 `, lock: "pnpm-lock.yaml", want: "web"},
 	}

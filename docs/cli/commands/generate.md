@@ -229,7 +229,7 @@ Set directives as `# gazelle:<name> <value>` comments in a `BUILD` file. They ap
 | --- | --- |
 | `dx_ignore_import <language> <import>` | Skip one import. Fails when nothing matches, the language is unknown, or the value is malformed. |
 | `resolve <language> <import> <label>` | Map one import to an exact label. |
-| `dx_external <ecosystem> <path\|off> [<repo>]` | Name the manifest or lockfile that third-party imports resolve through. |
+| `dx_external <ecosystem> <path\|off> [<repo>]` | Choose the manifest or lockfile that third-party imports resolve through, when `MODULE.bazel` leaves a choice. |
 | `dx_rust_corpus true\|false` | Turn the Rust corpus targets on or off. |
 | `dx_rust_crates_hub <repo>` | Load `aliases` and `all_crate_deps` for Cargo packages from `@<repo>//<Cargo package name>:data.bzl` instead of `@crates`. The package needs a `BUILD` file. |
 | `dx_cuda_gpu_archs <spec> <spec>...` | Set `gpu_archs` of a generated `cuda_library` or `cuda_binary`. Required for `.cu` and `.cuh` files. |
@@ -240,7 +240,15 @@ When `.dx/bazelrc` from `dx generate` names the families, `@rules_dx` binds ever
 
 `dx_ignore_import` takes every language `dx generate` writes rules for, including schema languages such as `protobuf` and `avro`. An unknown language fails, and the error lists the accepted ones.
 
-Most repositories need no `dx_external`. Each file below applies to its own directory and the ones under it:
+Most repositories need no `dx_external`. Gazelle reads the lockfile and the hub name from the extension tags in `MODULE.bazel` and the files it includes, such as `lock_file` and `name` of `maven.install`. The lockfile can have any name and be in any directory.
+
+- Gazelle uses the lockfiles in the nearest directory at or above the package. When there is none, it searches every lockfile the tags name.
+- The hub needs a `use_repo` entry. Gazelle writes the name you give it there.
+- When two hubs provide an import, the one with the default name below is used. When neither has it, the run fails and names both.
+- The run fails when a hub has two lockfiles, except with `uv.project`, or when a lockfile is missing or unreadable.
+- Write the lockfile and hub name as plain strings.
+
+When no tag names a lockfile for an ecosystem, each file below applies to its own directory and the ones under it:
 
 | Ecosystem | File | Default `<repo>` |
 | --- | --- | --- |
@@ -262,10 +270,10 @@ Most repositories need no `dx_external`. Each file below applies to its own dire
 
 A lock below the root, except one of `go`, `maven`, `npm`, `pub` or `python`, has the default `<repo>_<directory>`, with `/` written as `.`, such as `dub_tools.app`.
 
-Use `dx_external` when the file is in another directory or your hub has another name. Repeat the line to use several files. `off` drops an inherited file. When an import is unresolved but such a file in another directory provides it, the error names the `dx_external` line to add.
+Use `dx_external` to choose between hubs that provide the same import. Without `<repo>`, the hub name comes from the tag that names the file. Repeat the line to use several files. `off` drops an inherited file. When an import is unresolved but such a file in another directory provides it, the error names the `dx_external` line to add.
 
 ```starlark
-# gazelle:dx_external maven third_party/jvm/maven_install.json maven
+# gazelle:dx_external maven third_party/jvm/maven_install.json
 # gazelle:dx_ignore_import python requests
 # gazelle:resolve python yaml @pypi//pyyaml
 ```
@@ -287,7 +295,7 @@ An import resolves in this order:
 1. An exact `resolve` mapping.
 2. A library in the workspace.
 3. A `dx_ignore_import` entry.
-4. The `dx_external` sources for the language.
+4. The lockfiles for the language, from `MODULE.bazel`, the default file names or `dx_external`.
 5. Otherwise the run fails with an unresolved import.
 
 When several libraries declare an import, the run fails as ambiguous, unless the target already depends on one of them. Gazelle then keeps that one and adds no other. To use another library, map the import to it with `# gazelle:resolve`.

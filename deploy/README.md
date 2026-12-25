@@ -1341,7 +1341,7 @@ oci_deploy(
   `HIGH` or `CRITICAL`. Defaults to `HIGH`.
 - `sign`: `auto`, `off` or `required`. Defaults to `auto`. See below.
 
-The scan runs `trivy`, from `DX_TRIVY` or else `PATH`, offline against a
+The scan runs `trivy`, from `DX_TRIVY_BIN` or else `PATH`, offline against a
 pinned database. Findings that an exception in the workspace `security.toml`
 covers are left out. With `warn`, the run prints the findings. With `fail`,
 findings or a scan error make the run exit 1.

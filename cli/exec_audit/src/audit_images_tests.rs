@@ -42,7 +42,7 @@ struct Trivy {
 
 impl Runner for Trivy {
     fn pinned_tool(&self, var: &str) -> PinnedVar {
-        assert_eq!(var, "DX_TRIVY");
+        assert_eq!(var, "DX_TRIVY_BIN");
         PinnedVar::Path(self.bin.clone())
     }
 

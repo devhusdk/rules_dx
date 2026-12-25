@@ -276,23 +276,23 @@ A list you set here replaces the dx base's list. A list you leave out comes from
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `blocked` | array of strings | `[]` | License ids that fail every scope. |
+| `blocked` | array of strings | the dx base | License ids that fail every scope. |
 | `distributed` | table | empty | Tiers for distributed scopes. |
-| `sets` | table of tables | empty | Per-set tiers, keyed by set name. |
+| `sets` | table of tables | empty | Tiers per family, such as `npm`. |
 
 ### license.toml `[policy.distributed]`
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `allow` | array of strings | `[]` | License ids that pass. |
+| `allow` | array of strings | the dx base | License ids that pass. |
 | `review` | array of strings | `[]` | License ids that need review. |
-| `deny` | array of strings | `[]` | License ids that fail. |
+| `deny` | array of strings | the dx base | License ids that fail. |
 
-### license.toml `[policy.sets.<set>]`
+### license.toml `[policy.sets.<family>]`
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `review` | array of strings | `[]` | Extra ids that need review in this set. |
+| `review` | array of strings | `[]` | Extra ids that need review in this family. |
 
 ### license.toml `[distribution]`
 

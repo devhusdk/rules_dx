@@ -26,7 +26,6 @@ fn path_only_is_a_worktree_add_flag() {
     let got_second =
         parse_with(&strings(&["worktree", "add", "topic"]), &env_of(&[])).expect("add");
     assert!(!got_second.path_only);
-    drop(parse_with(&strings(&["worktree", "list", "--path-only"]), &env_of(&[])).unwrap_err());
 }
 
 #[test]

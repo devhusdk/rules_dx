@@ -24,7 +24,7 @@ dx update --pr crates
 ```text
 dx update [--apply [--prune] [--add-missing]] [--offline] [--frozen] [selector ...]
 dx update --outdated [--fail-on info|warning|error] [selector ...]
-dx update --pr [--automerge=none|patch|minor|all] [--min-age=<days>] [--allow-major] [--max-prs=<n>] [--export=<dir>] [--frozen] [selector ...]
+dx update --pr [--automerge=none|patch|minor|all] [--min-age=<days>] [--allow-major] [--max-prs=<n>] [--export=<dir>] [selector ...]
 dx update [--apply] [--offline] [--frozen] <set:package> <version>
 dx update --apply <set:package>
 ```
@@ -36,16 +36,16 @@ dx update --apply <set:package>
 | `--apply` | Writes the updates instead of only checking. |
 | `--prune` | Needs `--apply`. Removes unused dependencies from the manifests. Not with `--frozen` or `--pr`. |
 | `--add-missing` | Needs `--apply`. Declares imported but undeclared dependencies at their latest stable version. Not with `--frozen`, `--offline` or `--pr`. |
-| `--outdated` | Lists packages whose newest stable version is outside the declared range. Not with `--apply` or a version. |
-| `--pr` | Opens or refreshes one pull request per dependency set. Not with `--outdated`, `--apply`, `--offline` or a version. |
+| `--outdated` | Lists packages whose newest stable version is outside the declared range. Not with `--apply`, `--frozen` or a version. |
+| `--pr` | Opens or refreshes one pull request per dependency set. Not with `--outdated`, `--apply`, `--offline`, `--frozen` or a version. |
 | `--automerge=none\|patch\|minor\|all` | Auto-merge level. Default `patch`. Needs `--pr`. |
 | `--min-age=<days>` | Skips versions published fewer than this many days ago. Default `7`. `0` turns it off. At most `36500`. Needs `--pr`. |
 | `--allow-major` | Includes major version updates. Needs `--pr`. |
 | `--max-prs=<n>` | Opens no new pull request once `n` `dx-update/` pull requests are open. Default `5`. Needs `--pr`. |
 | `--export=<dir>` | Writes each update to this directory and changes nothing on GitHub. Needs `--pr`. See [Export](#export). |
 | `--offline` | Runs without network. A set that cannot run offline fails with `offline_required`. |
-| `--frozen` | Keeps manifests and locks unchanged. `--apply` fails with `frozen_locked` when a resolver would write. |
-| `--fail-on info\|warning\|error` | Only `--outdated` reads it. Unused and missing dependencies are warnings, so `warning` (the default) and `info` exit `1` when any is listed. |
+| `--frozen` | Keeps manifests and locks unchanged. `--apply` fails with `frozen_locked` when a resolver would write. Not with `--outdated` or `--pr`. |
+| `--fail-on info\|warning\|error` | Needs `--outdated`. Unused and missing dependencies are warnings, so `warning` (the default) and `info` exit `1` when any is listed. |
 | `--bazel-startup-option <token>` | Passes one Bazel startup option to every Bazel run. Repeatable. Takes `--output_base=<path>` or `--output_user_root=<path>`. |
 | `-o`, `--output text\|json` | Sets the output format. Default `text`, or `json` when a coding agent runs dx. JSON streams events while the command runs. |
 | `--workspace`, `-q`, `--quiet`, `-v`, `--verbose`, `--color` | [Global flags](README.md#global-flags). |

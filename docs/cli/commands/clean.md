@@ -22,8 +22,8 @@ dx clean [--bazel | --expunge]
 
 | Flag | What it does |
 | --- | --- |
-| `--bazel` | Also run `bazel clean`. |
-| `--expunge` | Also run `bazel clean --expunge`. |
+| `--bazel` | Also run `bazel clean`. Not with `--expunge`. |
+| `--expunge` | Also run `bazel clean --expunge`. Not with `--bazel`. |
 | `-o, --output text\|json` | Choose the output format. |
 | `--workspace <dir>` | Use this workspace directory. |
 | `-q, --quiet` | Hide summaries. |

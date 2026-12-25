@@ -7,7 +7,7 @@ load("//core/testing:defs.bzl", "expect_equal")
 load("//javascript:defs.bzl", "javascript_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//typescript/private:defs.bzl", "dx_scoped_tsconfig_kwargs", "typescript_binary_forward_kwargs", "typescript_binary_kwargs_rejection", "typescript_binary_rejection", "typescript_binary_upstream_kwargs", "typescript_compiled_entry", "typescript_compiled_path", "typescript_coverage_args", "typescript_declaration_srcs_rejection", "typescript_empty_library_rejection", "typescript_entry_rejection", "typescript_main", "typescript_needs_typecheck_gate", "typescript_scoped_tsconfig_rejection", "typescript_source_map", "typescript_srcs_rejection", "typescript_test_rejection", "typescript_transpiler", "typescript_upstream_srcs")
-load("//typescript/private:kwargs.bzl", "typescript_forward_kwargs", "typescript_inner_kwargs")
+load("//typescript/private:kwargs.bzl", "typescript_inner_kwargs")
 load("//typescript/private/playwright:archives.bzl", "CLOSURE_DIR")
 load("//typescript/private/playwright:pins.bzl", "CHROMIUM_REVISION", "CHROMIUM_VERSION", "PLAYWRIGHT_VERSION")
 load(":playwright_tests.bzl", "playwright_compatibility_tests")
@@ -797,19 +797,6 @@ dx_wrapper_contract_tests(
                 "resources:cpu:4",
             ]}),
             {"tags": ["block-network"]},
-        ),
-        expect_equal(
-            "project forwarder keeps target_compatible_with",
-            typescript_forward_kwargs({
-                "target_compatible_with": ["@platforms//:incompatible"],
-                "visibility": [],
-            }),
-            {"target_compatible_with": ["@platforms//:incompatible"]},
-        ),
-        expect_equal(
-            "project forwarder omits unset target_compatible_with",
-            typescript_forward_kwargs({}),
-            {},
         ),
         expect_equal(
             "inner kwargs forward target_compatible_with",

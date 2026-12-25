@@ -157,7 +157,7 @@ _swift_forward_test = dx_executable_forward_rule(
 
 def swift_kwargs(kwargs):
     """Returns kwargs with the Swift platform guard appended."""
-    return dx_language_kwargs(kwargs, [], SWIFT_COMPATIBLE_WITH)
+    return dx_language_kwargs(kwargs, SWIFT_COMPATIBLE_WITH)
 
 def _swift_upstream_kwargs(kwargs):
     """Returns the swift upstream kwargs with the static, index, Swift 6 and warnings-as-errors settings."""

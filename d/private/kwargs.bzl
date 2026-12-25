@@ -28,4 +28,4 @@ def d_kwargs(kwargs):
     if unchecked and not out.pop("allow_unchecked_dopts", False):
         fail("dopts " + ", ".join(unchecked) + " turns off bounds and contract checks; set allow_unchecked_dopts = True on the target to allow it")
     out.pop("allow_unchecked_dopts", None)
-    return dx_language_kwargs(dx_warnings_flags(out, "dopts", ["-w", "-de"]), [], D_COMPATIBLE_WITH)
+    return dx_language_kwargs(dx_warnings_flags(out, "dopts", ["-w", "-de"]), D_COMPATIBLE_WITH)

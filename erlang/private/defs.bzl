@@ -321,7 +321,7 @@ def erlang_nif(name, srcs, hdrs = [], deps = None, copts = [], visibility = None
     deps = deps or []
     if "/" in name:
         fail("erlang_nif " + name + ": the name is a file name, not a path")
-    kwargs = dx_language_kwargs(kwargs, [], ERLANG_COMPATIBLE_WITH)
+    kwargs = dx_language_kwargs(kwargs, ERLANG_COMPATIBLE_WITH)
     compatible = kwargs["target_compatible_with"]
     tags = kwargs.get("tags", None)
     testonly = kwargs.get("testonly", False)

@@ -7,8 +7,8 @@ use dx_exec_core::app_events::{
 };
 use dx_exec_core::common::{
     AppExit, Env, Failure, app_exited_line, app_signalled_line, bazel_exit_event,
-    bazel_failure_code, emit_built, emit_event, kept_child, pre_exec, report_failure,
-    resolve_failed, run_bazel, run_bazel_app,
+    bazel_failure_code, emit_built, emit_event, kept_child, report_failure, resolve_failed,
+    run_bazel, run_bazel_app,
 };
 use dx_exec_core::failure::{error_event_of, report_target_failure};
 use dx_output::{
@@ -18,7 +18,6 @@ use dx_output::{
 use dx_plan::args::{BuildMode, Command, DX_BUILD_MODE_ENV, Invocation, resolve_build_mode};
 use dx_plan::plan::quality;
 use dx_plan::plan::{BuildPlan, plan_deploy_build, plan_deploy_run, shell_join};
-use dx_plan::reports::plan_reports;
 use dx_plan::resolve::DeployInfo;
 use dx_plan::resolve::QueryRunner;
 use dx_plan::resolve::{
@@ -229,16 +228,6 @@ pub fn execute_deploy(invocation: &Invocation, env: Env<'_>) -> i32 {
     let query_runner = env.query_runner;
     let out = env.out;
     let err = env.err;
-    let planned_reports = match plan_reports(
-        workspace,
-        invocation.command,
-        &invocation.reports,
-        &invocation.output,
-    ) {
-        Ok(planned) => planned,
-        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
-    };
-    debug_assert!(planned_reports.is_empty(), "dx deploy takes no --report");
     let target = match deploy_target(invocation, workspace, query_runner) {
         Ok(target) => target,
         Err(failure) => return report_failure(invocation.output, out, err, &failure),

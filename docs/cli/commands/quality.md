@@ -34,8 +34,8 @@ dx typecheck --fail-on error //cli/...
 
 ```text
 dx lint [--offline] [--apply] [--diff] [--unsafe] [--online] [--hosts <host,...>] [--breaking-against[=REF]] [--here] [scope ...] [-- bazel-options ...]
-dx typecheck [--offline] [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options ...]
-dx format [--offline] [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- bazel-options ...]
+dx typecheck [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options ...]
+dx format [--offline] [--apply] [--diff] [--here] [scope ...] [-- bazel-options ...]
 ```
 
 ## Flags
@@ -45,7 +45,7 @@ dx format [--offline] [--apply] [--diff] [--unsafe] [--here] [scope ...] [-- baz
 | `--offline` | Downloads nothing. Uses only what an earlier run of the command downloaded. [`dx fetch`](fetch.md) does not download the quality tools. |
 | `--apply` | Writes the fixes. |
 | `--diff` | Prints the fixes as a patch on stdout instead of the findings, and writes nothing. With `--apply`, prints the patch of what was written. Not with `--output json`. |
-| `--unsafe` | Also includes fixes that a tool marks unsafe, such as the unsafe fixes of `ruff`. Needs `--apply` or `--diff`. |
+| `--unsafe` | `lint` only. Also includes fixes that a tool marks unsafe, such as the unsafe fixes of `ruff`. Needs `--apply` or `--diff`. |
 | `--fail-on info\|warning\|error` | Fails on findings at this severity or above. Default `warning`. |
 | `--report sarif=<dest>` | `lint` and `typecheck` only. Writes SARIF, the static analysis results format code hosts read. Repeatable. `-` is stdout. |
 | `--here` | Uses the current directory tree. Not with scopes. |
@@ -206,6 +206,8 @@ dx lint --breaking-against=origin/main //proto/...
 ```
 
 Each target compares its own proto files, so a deleted proto file is not reported. The command fails when `REF` names no commit or shares no history with `HEAD`. In CI, fetch the full history first.
+
+buf is `DX_BUF_BIN` when set, an absolute path, else `@dx_tools//:buf`.
 
 ## Lint external links
 

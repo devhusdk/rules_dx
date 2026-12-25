@@ -98,6 +98,7 @@ use_repo(crate, "crates")
 - `Cargo.toml` must sit beside `Cargo.lock`. The tag must be imported with `use_repo`, renamed or not, or the set is unsupported (exit `1`).
 - `--apply` runs the pinned `cargo update --manifest-path <set directory>/Cargo.toml` and writes that `Cargo.lock`. With `set:package` it adds `-p <package>` for each package. Cargo picks versions that support the pinned Rust version when it can.
 - A check runs `bazel fetch --repo=@<visible hub name>` and writes nothing. A `Cargo.lock` that no longer matches its manifests fails with `` `bazel fetch` exited <code> ``. A check with a package is unsupported.
+- `DX_CARGO_BIN` and `DX_RUSTC_BIN` take absolute paths to override the pinned cargo and rustc.
 - `--apply` with `--offline` or `--frozen` fails with `offline_required` or `frozen_locked`.
 - Bazel evaluates every `crate.from_cargo` hub together, so one stale hub fails the check of every cargo set. Update the stale set first.
 - dx reads `Cargo.lock` versions 1 to 4. A lock it cannot read is an error, in `dx generate` too, which does not repair it.

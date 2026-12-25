@@ -177,7 +177,6 @@ pub(crate) struct Flags {
     pub budget: Option<String>,
     pub bundle: Option<String>,
     pub capabilities: bool,
-    pub cases: bool,
     pub ci: Option<Ci>,
     pub clean_bazel: bool,
     pub color: Option<String>,
@@ -686,28 +685,28 @@ flag_group! {
 
 flag_group! {
     FrozenFlag, {
-        #[arg(long, overrides_with = "frozen", help = "Keep manifest and lock resolution unchanged")]
+        #[arg(long, overrides_with = "frozen", help = "Keep manifest and lock resolution unchanged (not with --outdated or --pr)")]
         frozen: bool,
     }
 }
 
 flag_group! {
     OutdatedFlag, {
-        #[arg(long, overrides_with = "outdated", help = "List packages whose newest stable version is outside the declared range (not with --apply, --pr or a version)")]
+        #[arg(long, overrides_with = "outdated", help = "List packages whose newest stable version is outside the declared range (not with --apply, --frozen, --pr or a version)")]
         outdated: bool,
     }
 }
 
 flag_group! {
     CleanBazelFlag, {
-        #[arg(long = "bazel", overrides_with = "clean_bazel", help = "Also run `bazel clean`")]
+        #[arg(long = "bazel", overrides_with = "clean_bazel", conflicts_with = "expunge", help = "Also run `bazel clean` (not with --expunge)")]
         clean_bazel: bool,
     }
 }
 
 flag_group! {
     ExpungeFlag, {
-        #[arg(long, overrides_with = "expunge", help = "Also run `bazel clean --expunge`")]
+        #[arg(long, overrides_with = "expunge", conflicts_with = "clean_bazel", help = "Also run `bazel clean --expunge` (not with --bazel)")]
         expunge: bool,
     }
 }
@@ -728,7 +727,7 @@ flag_group! {
 
 flag_group! {
     PrFlag, {
-        #[arg(long, overrides_with = "pr", help = "Open or refresh one pull request per group of updates (not with --apply, --outdated, --offline or a version)")]
+        #[arg(long, overrides_with = "pr", help = "Open or refresh one pull request per group of updates (not with --apply, --outdated, --offline, --frozen or a version)")]
         pr: bool,
     }
 }
@@ -967,7 +966,6 @@ command_args! {
     Security => 0, BazelTail, {
         output: OutputFlag,
         offline: OfflineFlag,
-        frozen: FrozenFlag,
         fail_on: FailOnFlag,
         accept: AcceptArgs,
         verify: VerifyArgs,
@@ -977,7 +975,6 @@ command_args! {
     License => 1, NoPassthroughTail, {
         output: OutputFlag,
         offline: OfflineFlag,
-        frozen: FrozenFlag,
         fail_on: FailOnFlag,
         accept: AcceptArgs,
         report: ReportFlag,
@@ -1005,7 +1002,6 @@ command_args! {
         include_edits: IncludeEditsFlag,
         max_findings: MaxFindingsFlag,
         apply: ApplyFlag,
-        unsafe_fixes: UnsafeFlag,
         fail_on: FailOnFlag,
         report: ReportFlag,
         here: HereFlag,
@@ -1017,7 +1013,6 @@ command_args! {
         include_edits: IncludeEditsFlag,
         max_findings: MaxFindingsFlag,
         apply: ApplyFlag,
-        unsafe_fixes: UnsafeFlag,
         fail_on: FailOnFlag,
         here: HereFlag,
     };

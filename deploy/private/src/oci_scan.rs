@@ -136,7 +136,7 @@ pub(crate) fn scan_layout(
 
 pub(crate) fn run_trivy(env: &Env, args: &[OsString]) -> Result<String, ScanError> {
     let binary = env
-        .var_os("DX_TRIVY")
+        .var_os("DX_TRIVY_BIN")
         .map_or_else(|| "trivy".into(), OsStr::to_os_string);
     let mut cmd = scrubbed_command(
         env,
@@ -339,7 +339,7 @@ mod tests {
         let scratch = scratch_dir();
         let tool = stub_tool(scratch.path(), "env-dump");
         let env = fake_env(&[
-            ("DX_TRIVY", tool.to_str()),
+            ("DX_TRIVY_BIN", tool.to_str()),
             ("OCI_API_TOKEN", Some("fake-oci-token")),
             ("GH_TOKEN", Some("fake-gh-token")),
             ("TRIVY_PASSWORD", Some("fake-trivy-password")),
@@ -359,7 +359,7 @@ mod tests {
         use crate::test_support::{fake_env, stub_tool};
         let scratch = scratch_dir();
         let tool = stub_tool(scratch.path(), "fail");
-        let env = fake_env(&[("DX_TRIVY", tool.to_str())]);
+        let env = fake_env(&[("DX_TRIVY_BIN", tool.to_str())]);
         let error = run_trivy(&env, &[]).expect_err("trivy failed");
         assert!(matches!(error, ScanError::TrivyFailed { .. }), "{error}");
     }

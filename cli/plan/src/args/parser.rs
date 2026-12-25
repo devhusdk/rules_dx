@@ -356,7 +356,6 @@ where
         verify,
         repo,
         bundle,
-        cases,
         create,
         force,
         disk,
@@ -448,26 +447,12 @@ where
             return Err(scope_error(scope));
         }
     }
-    if fail_on_name == "none" {
-        return Err(ArgsError::BadFailOn {
-            value: fail_on_name,
-        });
-    }
     let parsed_fail_on =
         Threshold::parse(&fail_on_name)
             .ok()
             .ok_or_else(|| ArgsError::BadFailOn {
                 value: fail_on_name.clone(),
             })?;
-    let fail_on_second =
-        if fail_on_name != "warning" && command != Command::Watch && !command.supports_fail_on() {
-            if fail_on_from_flag {
-                return Err(unsupported(command, "--fail-on"));
-            }
-            Threshold::Warning
-        } else {
-            parsed_fail_on
-        };
     if matches!(command, Command::Clean | Command::Lock)
         && let Some(scope) = targets.first()
     {
@@ -510,9 +495,14 @@ where
             | dx_setup::ScopeError::NotTargetLabel { value } => scope_error(&value),
         });
     }
+    if command == Command::Update && fail_on_from_flag && !outdated {
+        return Err(unsupported(command, "--fail-on without --outdated"));
+    }
     if command == Command::Update && outdated {
         let culprit = if apply {
             Some("--apply")
+        } else if frozen {
+            Some("--frozen")
         } else if matches!(targets.as_slice(), [_, version] if super::invocation::is_version(version))
         {
             Some("<version>")
@@ -556,6 +546,8 @@ where
             Some("--apply")
         } else if offline {
             Some("--offline")
+        } else if frozen {
+            Some("--frozen")
         } else if matches!(targets.as_slice(), [_, version] if super::invocation::is_version(version))
         {
             Some("<version>")
@@ -597,6 +589,12 @@ where
                     option: "--expires <YYYY-MM-DD>".to_owned(),
                 });
             }
+            if fail_on_from_flag {
+                return Err(unsupported(command, "--accept with --fail-on"));
+            }
+            if !reports.is_empty() {
+                return Err(unsupported(command, "--accept with --report"));
+            }
         }
     }
     if command == Command::Security {
@@ -616,10 +614,10 @@ where
             if !accept.is_empty() {
                 return Err(unsupported(command, "--verify with --accept"));
             }
-            if here || !reports.is_empty() || !targets.is_empty() {
+            if here || fail_on_from_flag || !reports.is_empty() || !targets.is_empty() {
                 return Err(unsupported(
                     command,
-                    "--verify with scopes, --here or --report",
+                    "--verify with scopes, --here, --fail-on or --report",
                 ));
             }
             if !bazel_options.is_empty() {
@@ -658,9 +656,6 @@ where
 
     if command == Command::Worktree {
         validate_worktree(&targets)?;
-        if path_only && targets.first().is_none_or(|verb| verb != "add") {
-            return Err(unsupported(command, "--path-only"));
-        }
     }
     if diff && output_from_flag && output_name == "json" {
         return Err(unsupported(command, "--diff"));
@@ -773,7 +768,7 @@ where
         color,
         output: output_second,
         reports,
-        fail_on: fail_on_second,
+        fail_on: parsed_fail_on,
         poll,
         include_edits,
         max_findings,
@@ -817,7 +812,6 @@ where
         verify,
         repo,
         bundle,
-        cases,
         create,
         force,
         disk,

@@ -13,7 +13,6 @@ use dx_output::{
 };
 use dx_path_resolve::workspace;
 use dx_plan::args::Invocation;
-use dx_plan::reports::plan_reports;
 use dx_update::discover::Fetch;
 use dx_update::discover::github;
 use dx_update::edit::EditError;
@@ -60,15 +59,6 @@ pub(crate) fn execute_update_version(invocation: &Invocation, env: Env<'_>) -> i
         edit_commit_json,
         ..
     } = env;
-    match plan_reports(
-        workspace,
-        invocation.command,
-        &invocation.reports,
-        &invocation.output,
-    ) {
-        Ok(_) => {}
-        Err(error) => return pre_exec(invocation.output, out, err, &error.to_string()),
-    }
     let [ref selector, ref version] = *invocation.targets.as_slice() else {
         return pre_exec(
             invocation.output,

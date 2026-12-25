@@ -83,6 +83,7 @@ rules_rust.patch(
         "//patches/rules_rust:linkopts_path_mapping.patch",
         "//patches/rules_rust:clippy_config_remap.patch",
         "//patches/rules_rust:build_script_host_target_cc.patch",
+        "//patches/rules_rust:rust_check_action.patch",
     ],
     strip = 1,
 )
@@ -140,19 +141,25 @@ single_version_override(
 # floor: equals tested; dev only, avro-cpp builds with fmt 12
 bazel_dep(name = "fmt", version = "12.2.0.bcr.1", dev_dependency = True)
 
+_GCC_PATCHES = [
+    "//patches/gcc_toolchain:sanitizer_spec.patch",
+    "//patches/gcc_toolchain:runtime_libs.patch",
+    "//patches/gcc_toolchain:target_identity.patch",
+    "//patches/gcc_toolchain:native_include_layout.patch",
+    "//patches/gcc_toolchain:reproducible_toolchain.patch",
+    "//patches/gcc_toolchain:tools_without_wrapper.patch",
+    "//patches/gcc_toolchain:sysroot_linker_scripts.patch",
+    "//patches/gcc_toolchain:external_include_paths.patch",
+    "//patches/gcc_toolchain:unused_files.patch",
+    "//patches/gcc_toolchain:without_bazel_lib.patch",
+]
+
 # floor: equals tested; dev only, patched
 bazel_dep(name = "gcc_toolchain", version = "0.13.0", dev_dependency = True)
 single_version_override(
     module_name = "gcc_toolchain",
     patch_strip = 1,
-    patches = [
-        "//patches/gcc_toolchain:sanitizer_spec.patch",
-        "//patches/gcc_toolchain:runtime_libs.patch",
-        "//patches/gcc_toolchain:target_identity.patch",
-        "//patches/gcc_toolchain:native_include_layout.patch",
-        "//patches/gcc_toolchain:reproducible_toolchain.patch",
-        "//patches/gcc_toolchain:extracted_archive.patch",
-    ],
+    patches = _GCC_PATCHES + ["//patches/gcc_toolchain:extracted_archive.patch"],
     version = "0.13.0",
 )
 
@@ -990,6 +997,14 @@ gcc_toolchains.toolchain(
 )
 use_repo(gcc_toolchains, "custom_gcc_x86_64")
 
+_gcc_unused_files = use_repo_rule("//cc/tests:gcc_unused_files.bzl", "gcc_unused_files")
+
+_gcc_unused_files(
+    name = "dx_gcc_unused_files",
+    dev_dependency = True,
+    gcc = "@dx_gcc_linux_x86_64_16_2_0//:BUILD.bazel",
+)
+
 cc = use_extension("//cc:extensions.bzl", "cc")
 use_repo(cc, "dx_cc_toolchains", "dx_gcc_linux_aarch64", "dx_gcc_linux_aarch64_cross", "dx_gcc_linux_x86_64", "dx_gcc_linux_x86_64_16_2_0", "dx_gcc_linux_x86_64_cross", "dx_gcc_runtime_notice", "dx_msvc")
 
@@ -1268,6 +1283,13 @@ dx_pins.archive(
         "//patches/windows_support:drop_downloads.patch",
         "//patches/windows_support:unused_msvc_files.patch",
     ],
+    pins = "//cc:pins.json",
+    starlark = "BUILD.bazel",
+)
+dx_pins.archive(
+    name = "dx_gcc_toolchain",
+    key = "gcc_toolchain",
+    patches = _GCC_PATCHES,
     pins = "//cc:pins.json",
     starlark = "BUILD.bazel",
 )
@@ -2286,6 +2308,7 @@ use_repo(
     "dx_fortran_toolchains__linux_arm64",
     "dx_fortran_toolchains__linux_x86_64",
     "dx_fortran_toolchains__macos_arm64",
+    "dx_gcc_toolchain",
     "dx_java17_classes_linux_arm64",
     "dx_java17_classes_linux_x86_64",
     "dx_java17_classes_macos_arm64",
@@ -3253,6 +3276,7 @@ single_version_override(
     patches = [
         "//patches/aspect_rules_ts:exec_platform_os.patch",
         "//patches/aspect_rules_ts:validator_options_file.patch",
+        "//patches/aspect_rules_ts:tsconfig_dict_extends.patch",
     ],
     version = "3.10.1",
 )
@@ -3822,6 +3846,12 @@ _fixture_repo(
     name = "dx_typescript_docs_consumer",
     dev_dependency = True,
     path = "tools/docs/typescript/fixture/consumer/repo",
+)
+
+_fixture_repo(
+    name = "dx_typescript_sources",
+    dev_dependency = True,
+    path = "typescript/tests/fixtures/dict_tsconfig/repo",
 )
 
 _consumer_dx_repo = use_repo_rule("//cli/tests/entrypoint:repos.bzl", "consumer_dx_repo")

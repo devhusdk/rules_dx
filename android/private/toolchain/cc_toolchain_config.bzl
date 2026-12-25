@@ -4,7 +4,7 @@ load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:cc_toolchain_config_lib.bzl", "action_config", "feature", "flag_group", "flag_set", "tool", "variable_with_value")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
-load("//cc/private/toolchain:external_include_paths.bzl", "external_include_paths_feature")
+load(":external_include_paths.bzl", "external_include_paths_feature")
 
 visibility("public")
 

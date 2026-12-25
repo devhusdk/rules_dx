@@ -3,7 +3,7 @@
 load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 load("@rules_cc//cc:cc_toolchain_config_lib.bzl", "feature", "flag_group", "flag_set")
 
-visibility(["//android/private/toolchain", "//cc/private/toolchain/..."])
+visibility("private")
 
 def external_include_paths_feature():
     """Returns the feature that passes external include directories with -isystem, so their warnings never fail a target."""

@@ -8,6 +8,8 @@ mod tests {
             ("DX_TSCONFIG_BASE", "tsconfig.json"),
             ("DX_TSCONFIG_GOOD", "tsconfig_good.json"),
             ("DX_TSCONFIG_CLEAN", "tsconfig_clean.json"),
+            ("DX_TSCONFIG_MAPS", "maps.tsconfig.json"),
+            ("DX_TSCONFIG_MAPPED", "tsconfig_mapped.json"),
             ("DX_SRC_GOOD", "good.ts"),
             ("DX_SRC_CLEAN", "clean.ts"),
             ("DX_SRC_BAD", "bad.ts"),
@@ -67,5 +69,22 @@ mod tests {
             "clean must typecheck beside bad.ts:\n{clean_output}"
         );
         assert_eq!(clean, vec!["clean.ts"], "clean root files");
+    }
+
+    #[test]
+    fn unset_options_come_from_the_inherited_config() {
+        let dir_guard = dx_test_scratch::tempdir("scoped-options");
+        let dir = dir_guard.path();
+        stage(dir);
+        let project = dir.join("tsconfig_mapped.json");
+        let run = dx_testing::run(
+            &dx_testing::env_file("DX_TSC"),
+            &["--showConfig", "-p", project.to_str().unwrap()],
+            &[],
+        )
+        .expect("tsc must execute");
+        assert!(run.status.success(), "{}", run.combined());
+        let config: serde_json::Value = serde_json::from_str(&run.stdout).unwrap();
+        assert_eq!(config["compilerOptions"]["sourceMap"], true, "{config}");
     }
 }

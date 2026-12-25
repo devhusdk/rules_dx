@@ -8,6 +8,7 @@ python_library(
     name = "embed_snippets",
     srcs = ["embed_snippets.py"],
     imports = ["."],
+    visibility = ["//visibility:private"],
 )
 
 python_binary(
@@ -39,6 +40,7 @@ python_test(
     dep_group = "hello",
     imports = ["."],
     deps = [
+        ":embed_snippets",
         "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],

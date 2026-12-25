@@ -70,7 +70,7 @@ func (w writtenPrograms) by(r *rule.Rule) func(src string) bool {
 		if !onDisk {
 			return mayBeProgram(src)
 		}
-		return p.binary == r.Name() && slices.Equal(r.AttrStrings("deps"), []string{":" + p.library})
+		return p.binary == r.Name() && len(r.AttrStrings("deps")) == 1 && generatedBinary(r)
 	}
 }
 

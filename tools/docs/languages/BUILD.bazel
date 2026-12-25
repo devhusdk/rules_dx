@@ -9,6 +9,7 @@ python_library(
     testonly = True,
     srcs = ["languages.py"],
     imports = ["."],
+    visibility = ["//visibility:private"],
 )
 
 python_binary(
@@ -34,6 +35,7 @@ python_test(
     dep_group = "hello",
     imports = ["."],
     deps = [
+        ":languages",
         "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],

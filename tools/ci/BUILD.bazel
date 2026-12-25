@@ -1,6 +1,6 @@
 load("@dx_crates//ci_tests:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//python:defs.bzl", "python_binary")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_library", "rust_test")
@@ -654,4 +654,17 @@ real_source_target(
         "corpus",
         "no-format",
     ],
+)
+
+python_library(
+    name = "snapshot",
+    srcs = ["snapshot.py"],
+    imports = ["."],
+)
+
+python_binary(
+    name = "snapshot_bin",
+    imports = ["."],
+    main = "snapshot.py",
+    deps = [":snapshot"],
 )

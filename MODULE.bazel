@@ -745,6 +745,7 @@ single_version_override(
         "//patches/rules_kotlin:utf8_environment.patch",
         "//patches/rules_kotlin:binary_coverage_runfiles.patch",
         "//patches/rules_kotlin:options_base.patch",
+        "//patches/rules_kotlin:jvm_target_of_java_toolchain.patch",
     ],
     version = "2.5.0",
 )

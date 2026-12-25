@@ -33,7 +33,8 @@ repository, add this line to `.bazelrc`:
 common --@rules_dx//config:warnings_as_errors=false
 ```
 
-Other attributes pass through to `rules_scala`.
+The Java sources of a target get the same lint as `java_library`. Other
+attributes pass through to `rules_scala`.
 
 ## Tests
 

@@ -1,0 +1,13 @@
+load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_kotlin//kotlin:core.bzl", "define_kt_toolchain")
+
+define_kt_toolchain(
+    name = "jvm11_toolchain",
+    jvm_target = "11",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

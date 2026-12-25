@@ -110,7 +110,6 @@ pub(crate) fn parse_options(args: &[String]) -> Result<Options, String> {
     Ok(options)
 }
 
-/// Splits the arguments the fuzz target declares from the options of the runner.
 pub(crate) fn split_program_args(args: &[String]) -> Result<(&[String], &[String]), String> {
     match args.split_first() {
         Some((first, tail)) if first == PROGRAM_ARGS => {
@@ -125,7 +124,6 @@ pub(crate) fn split_program_args(args: &[String]) -> Result<(&[String], &[String
     }
 }
 
-/// Replaces the file an argument names, whole or after `=`, with the path `find` returns.
 pub(crate) fn resolve_file_arg(arg: &str, find: impl Fn(&str) -> Option<PathBuf>) -> String {
     let (flag, value) = match arg.split_once('=') {
         Some((flag, value)) if flag.starts_with('-') => (Some(flag), value),
@@ -211,27 +209,26 @@ fn target_flag(engine: Engine, target: &str) -> Option<String> {
     }
 }
 
-/// Puts the flags of the runner after those of the program, since the last one wins, but before a `--`.
-fn go_args(program: &[String], flags: &[String]) -> Vec<String> {
-    let end = program
+fn go_args(program: &[String], overriding_flags: &[String]) -> Vec<String> {
+    let separator = program
         .iter()
         .position(|arg| arg == "--")
         .unwrap_or(program.len());
-    let (own, rest) = program.split_at(end);
-    [own, flags, rest].concat()
+    let (own_flags, after_separator) = program.split_at(separator);
+    [own_flags, overriding_flags, after_separator].concat()
 }
 
-/// Returns the arguments that replay one crash. libFuzzer fuzzes when it gets a directory, so only the flags of the program stay.
 pub(crate) fn repro_args(
     engine: Engine,
     target: &str,
     program: &[String],
     repro: &Path,
 ) -> Result<Vec<String>, Failure> {
+    let flags_without_corpus = program.iter().filter(|arg| arg.starts_with('-'));
     Ok(match engine {
         Engine::Libfuzzer | Engine::Dotnet | Engine::Jazzer => target_flag(engine, target)
             .into_iter()
-            .chain(program.iter().filter(|arg| arg.starts_with('-')).cloned())
+            .chain(flags_without_corpus.cloned())
             .chain([repro.display().to_string()])
             .collect(),
         Engine::Go => go_args(program, &[format!("-test.run=^{target}$")]),
@@ -266,7 +263,6 @@ impl CrowbarProgram {
     }
 }
 
-/// Reads the arguments for a Crowbar program. Crowbar rejects a repeated option, so the seed goes: the runner sets its own.
 pub(crate) fn crowbar_program(args: &[String]) -> Result<CrowbarProgram, Failure> {
     let rejected = |arg: &str| {
         (
@@ -288,7 +284,7 @@ pub(crate) fn crowbar_program(args: &[String]) -> Result<CrowbarProgram, Failure
                 continue;
             }
             "-s" | "--seed" => {
-                let _seed: &String = iter.next().ok_or_else(|| rejected(arg))?;
+                let _replaced_by_runner: &String = iter.next().ok_or_else(|| rejected(arg))?;
                 continue;
             }
             seed if seed.starts_with("-s") || seed.starts_with("--seed=") => continue,

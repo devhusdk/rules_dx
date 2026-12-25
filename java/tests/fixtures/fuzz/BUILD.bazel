@@ -31,6 +31,8 @@ java_fuzz_test(
     name = "args_fuzz",
     srcs = ["ParseFuzz.java"],
     args = ["-max_total_time=1"],
+    data = ["corpus/planted"],
+    env = {"PLANTED": "$(rootpath corpus/planted)"},
     target_class = "tests.fixtures.fuzz.ParseFuzz",
 )
 
@@ -42,14 +44,17 @@ dx_runner_attr_test(
 
 dx_runner_attr_test(
     name = "args_fuzz_run_attrs",
-    expected = {"args": [
-        "jazzer",
-        "$(rootpath :args_fuzz)",
-        "tests.fixtures.fuzz.ParseFuzz",
-        "--program-args",
-        "-max_total_time=1",
-        "--end-program-args",
-    ]},
+    expected = {
+        "args": [
+            "jazzer",
+            "$(rootpath :args_fuzz)",
+            "tests.fixtures.fuzz.ParseFuzz",
+            "--program-args",
+            "-max_total_time=1",
+            "--end-program-args",
+        ],
+        "env": {"PLANTED": "$(rootpath corpus/planted)"},
+    },
     runner = "args_fuzz_run",
 )
 

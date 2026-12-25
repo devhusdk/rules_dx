@@ -1,8 +1,8 @@
 # gazelle:ignore
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_dx//core/testing:make_variables.bzl", "make_variables")
 load("@rules_dx//core/tests:no_coverage_tests.bzl", "no_coverage_options_test")
 load("@rules_dx//zig:defs.bzl", "zig_binary", "zig_library", "zig_test")
-load("@rules_dx//zig/tests:mode_tests.bzl", "zig_make_variables")
 
 package(
     default_testonly = True,
@@ -78,7 +78,7 @@ zig_binary(
     deps = [":greet"],
 )
 
-zig_make_variables(
+make_variables(
     name = "zmode_release_fast",
     variables = {"ZMODE": "ReleaseFast"},
 )

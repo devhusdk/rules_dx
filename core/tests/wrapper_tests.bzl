@@ -717,17 +717,17 @@ def fuzz_bench_kwargs_tests(name):
                 ({}, {}),
             ),
             expect_equal(
-                "runner split keeps args and the attributes both parts take",
+                "runner split keeps args, env and the attributes both parts take",
                 split_runner_kwargs({"args": ["a"], "deprecation": "old", "target_compatible_with": ["@platforms//:incompatible"], "size": "large", "env": {"K": "1"}}),
                 (
-                    {"deprecation": "old", "target_compatible_with": ["@platforms//:incompatible"], "size": "large", "env": {"K": "1"}},
-                    {"args": ["a"], "deprecation": "old", "target_compatible_with": ["@platforms//:incompatible"]},
+                    {"deprecation": "old", "target_compatible_with": ["@platforms//:incompatible"], "size": "large"},
+                    {"args": ["a"], "env": {"K": "1"}, "deprecation": "old", "target_compatible_with": ["@platforms//:incompatible"]},
                 ),
             ),
             expect_equal(
-                "bench split gives deprecation and target_compatible_with to both parts",
-                split_test_kwargs({"deprecation": "old", "target_compatible_with": ["@platforms//:incompatible"]}),
-                ({"deprecation": "old", "target_compatible_with": ["@platforms//:incompatible"]},) * 2,
+                "bench split gives deprecation, target_compatible_with and toolchains to both parts",
+                split_test_kwargs({"deprecation": "old", "target_compatible_with": ["@platforms//:incompatible"], "toolchains": [":vars"]}),
+                ({"deprecation": "old", "target_compatible_with": ["@platforms//:incompatible"], "toolchains": [":vars"]},) * 2,
             ),
             expect_equal(
                 "only testonly = False is rejected",

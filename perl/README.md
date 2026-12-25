@@ -80,8 +80,8 @@ it registers no test. This also happens when only a dependency loads the
 framework, or when all tests run in another program that the script starts.
 Register one test in the script to fix it. A `skip_all` plan passes. A failed
 test in a forked child fails the target, also when the child exits with 0 or is
-killed. A child that loads the framework itself is missed when it is killed or
-ends in `exec`. A script that loads no framework is one test: its exit code.
+killed. The list below has the exceptions. A script that loads no framework is
+one test: its exit code.
 
 A script that calls `POSIX::_exit(0)` before its tests are done fails. On
 Windows, `POSIX::_exit` in a forked child ends the whole script, so the target
@@ -89,8 +89,18 @@ fails there unless the script had already passed. End the child with `exit`
 instead.
 
 A script that ends in `exec` gets the result of the program it starts, but fails
-when a test failed before the `exec`. To get this check, load the framework with
-`use`, not with `require`.
+when a test failed before the `exec`.
+
+Load the framework with `use` in the script itself. In these cases the target
+passes although a test failed:
+
+- A test fails inside a subtest, and the script ends in `exec` before the
+  subtest is done.
+- A test fails inside a subtest in a forked child, and the child is killed or
+  ends in `exec` before the subtest is done.
+- A child loads the framework itself, and then is killed or ends in `exec`.
+- The script loads the framework with `require` and ends in `exec`, or a child
+  that it starts with `open '-|'` is killed or ends in `exec`.
 
 ## Coverage
 

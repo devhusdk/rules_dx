@@ -1,8 +1,5 @@
 load("//android:defs.bzl", "android_adb_install", "android_adb_log", "android_adb_start", "android_apk", "android_check", "android_sign")
 load("//cc:defs.bzl", "cc_library")
-
-# gazelle:dx_rust_corpus false
-# gazelle:ignore
 load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_static_library", "rust_test")
 

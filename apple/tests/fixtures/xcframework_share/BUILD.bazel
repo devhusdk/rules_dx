@@ -1,8 +1,6 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//apple:defs.bzl", "apple_ios_xcframework")
 load("//apple/private/ios:cell.bzl", "APPLE_BUILD_HOST")
-
-# gazelle:ignore
 load("//core:platform_key.bzl", "platform_constraints")
 load("//rust:defs.bzl", "rust_static_library")
 

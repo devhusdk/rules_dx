@@ -12,10 +12,6 @@ load("//typescript:defs.bzl", "typescript_library")
 load(":js_parity.bzl", "synthetic_bindgen", "wasm_js_parity_subject", "wasm_js_parity_tests")
 load(":raw_transition.bzl", "raw_wasm_proxy")
 
-# gazelle:dx_ignore_import typescript wasm_nodejs_types
-# gazelle:resolve rust wasm_bindgen @rules_rs//rs/private/wasm_bindgen:wasm_bindgen
-# gazelle:resolve rust wasm_bindgen_test @rules_rs//rs/private/wasm_bindgen:wasm_bindgen_test
-
 package(
     default_testonly = True,
     default_visibility = ["//:__subpackages__"],

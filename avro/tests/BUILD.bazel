@@ -1,15 +1,4 @@
 # gazelle:ignore
-# gazelle:dx_ignore_import cc avro/tests/base.hh
-# gazelle:dx_ignore_import cc avro/tests/fixtures/chain/a/point.hh
-# gazelle:dx_ignore_import cc avro/tests/fixtures/chain/b/point.hh
-# gazelle:dx_ignore_import cc avro/tests/fixtures/chain/c/path.hh
-# gazelle:dx_ignore_import cc avro/tests/fixtures/names/user/created.hh
-# gazelle:dx_ignore_import cc avro/tests/fixtures/names/user_created.hh
-# gazelle:dx_ignore_import cc avro/tests/marker.hh
-# gazelle:dx_ignore_import cc avro/tests/point.hh
-# gazelle:dx_ignore_import cc avro/tests/ring.hh
-# gazelle:dx_ignore_import cc avro/tests/shape.hh
-# gazelle:dx_ignore_import cc avro/tests/shape_avsc.hh
 load("//avro:defs.bzl", "avro_cc_library", "avro_java_library", "avro_library")
 load("//cc:defs.bzl", "cc_test")
 load("//core:platform_key.bzl", "on_windows")

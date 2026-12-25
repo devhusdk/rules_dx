@@ -1,6 +1,4 @@
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-
-# gazelle:exclude bench
 load(":defs.bzl", "lua_library")
 
 package(default_visibility = ["//lua:__subpackages__"])

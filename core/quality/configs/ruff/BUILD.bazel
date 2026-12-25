@@ -3,8 +3,6 @@ load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//python:defs.bzl", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
-# gazelle:resolve python pytest @dx_pypi_fixtures//pytest
-
 exports_files(
     glob(
         ["**"],

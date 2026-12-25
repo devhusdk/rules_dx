@@ -11,7 +11,7 @@ load("//d/private/toolchain:repos.bzl", "ldc_repository_name")
 load("//deploy/private/release/cosign:cosign.bzl", "COSIGN_PLATFORMS")
 load("//rust/private/quality:host.bzl", "CLIPPY_ALL_HOSTS_TAG")
 
-visibility(["//cc/private/toolchain/clang_cl", "//deploy/private/release", "//perl/tests"])
+visibility(["//cc/private/toolchain/clang_cl", "//deploy/private/release", "//deploy/private/release/notice", "//perl/tests"])
 
 def _repo_name(apparent):
     return Label("@" + apparent + "//:BUILD.bazel").repo_name

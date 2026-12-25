@@ -4,7 +4,7 @@ load("@rules_java//java:defs.bzl", _java_binary = "java_binary")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:wrapper.bzl", "dx_src_path")
 
-visibility(["//java/tests", "//kotlin/private", "//scala/private"])
+visibility(["//core/tests", "//java/tests", "//kotlin/private", "//scala/private"])
 
 _ROOTS = [
     ["src", "main", "java"],
@@ -29,6 +29,10 @@ def _class_of(path):
                 return ".".join(parts[i + len(root):])
     return None
 
+def jazzer_target_class_rejection(kind, name, package):
+    """Returns the rejection for a fuzz test whose class neither target_class nor a source path gives."""
+    return "{} //{}:{} needs target_class.".format(kind, package, name)
+
 def jazzer_target_class(kind, name, srcs, target_class, package, ext):
     """Returns target_class, inferred from srcs or the package when unset."""
     if target_class:
@@ -46,7 +50,7 @@ def jazzer_target_class(kind, name, srcs, target_class, package, ext):
         path = package + "/" + name if package else name
     inferred = _class_of(path)
     if inferred == None:
-        fail("{} //{}:{} needs target_class.".format(kind, package, name))
+        fail(jazzer_target_class_rejection(kind, name, package))
     return inferred
 
 def jazzer_fuzz(name, library, srcs, deps, target_class, visibility, tags, kwargs, library_kwargs = {}):

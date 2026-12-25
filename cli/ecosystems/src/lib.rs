@@ -311,6 +311,12 @@ impl Ecosystem {
 
     #[must_use]
     #[inline]
+    pub fn alt_lockfiles(self) -> &'static [String] {
+        self.row().map_or(&[], |row| row.alt_lockfiles.as_slice())
+    }
+
+    #[must_use]
+    #[inline]
     pub fn alt_manifests(self) -> &'static [String] {
         self.row().map_or(&[], |row| row.alt_manifests.as_slice())
     }
@@ -332,7 +338,7 @@ impl Ecosystem {
         let hub = dx_families::hub(self.name());
         self.lockfiles()
             .iter()
-            .chain(self.row().map_or(&[][..], |row| &row.alt_lockfiles))
+            .chain(self.alt_lockfiles())
             .chain(hub.and_then(|found| found.lock.as_ref()))
             .chain(hub.and_then(|found| found.state.as_ref()))
             .map(String::as_str)

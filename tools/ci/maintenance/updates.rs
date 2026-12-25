@@ -323,12 +323,28 @@ fn a_patch_outside_the_files_of_an_update_is_refused_and_the_others_are_publishe
         fs::set_permissions(root.join("pins.json"), fs::Permissions::from_mode(0o755))
             .expect("make it executable");
     };
+    let nested_module = write("app/MODULE.bazel");
+    let unowned_manifest = write("powershell/Other.requirements.psd1");
+    let unread_lock = write("app/package-lock.json");
     let titled = mergeable("bad");
-    let cases: [(&str, &str, &Value, &Edit<'_>); 9] = [
+    let cases: [(&str, &str, &Value, &Edit<'_>); 12] = [
         ("code", "dx-update/bad", &titled, &script),
         ("new file", "dx-update/bad", &titled, &new_file),
         ("symlink", "dx-update/bad", &titled, &link),
         ("executable", "dx-update/bad", &titled, &executable),
+        ("nested module", "dx-update/bad", &titled, &nested_module),
+        (
+            "manifest without a set",
+            "dx-update/bad",
+            &titled,
+            &unowned_manifest,
+        ),
+        (
+            "lock that no set reads",
+            "dx-update/bad",
+            &titled,
+            &unread_lock,
+        ),
         ("no title", "dx-update/bad", &json!({"merge": true}), &pins),
         ("other branch", "main", &titled, &pins),
         ("nested branch", "dx-update/bad/er", &titled, &pins),

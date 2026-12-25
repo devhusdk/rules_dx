@@ -4,6 +4,7 @@ branch="${1:?}"
 from="${2:?}"
 to="${3:?}"
 changes="${RUNNER_TEMP:?}/update-changes"
+mapfile -t set_files < "${0%/*}/update_set_files.txt"
 
 refuse() {
   echo "$1"
@@ -31,17 +32,13 @@ check_path() {
         python/tests/stdlib_bytecode_*.sha256) return ;;
       *) ;;
     esac
-    case "${1##*/}" in
-      *.lock.json | *maven_install.json | Manifest.bazel.json | dub.selections.json | \
-        Cargo.lock | Gemfile.lock | composer.lock | mix.lock | rebar.lock | paket.lock | pubspec.lock | uv.lock | \
-        go.sum | pnpm-lock.yaml | stack.yaml.lock | cabal.project.freeze | cpanfile.snapshot | \
-        Manifest.toml | Package.resolved | .terraform.lock.hcl | *.opam.locked) return ;;
-      Cargo.toml | Project.toml | pyproject.toml | fpm.toml | libs.versions.toml | \
-        package.json | pnpm-workspace.yaml | composer.json | dub.json | dub.sdl | bicepconfig.json | \
-        go.mod | Gemfile | paket.dependencies | pubspec.yaml | requirements.yml | cpanfile | cabal.project | \
-        mix.exs | rebar.config | build.zig.zon | Package.swift | *.opam | *.rockspec) return ;;
-      *) ;;
-    esac
+    for name in "${set_files[@]}"; do
+      if [[ ${name} == \** ]]; then
+        if [[ ${1##*/} == *"${name#\*}" ]]; then return; fi
+      elif [[ ${1##*/} == "${name}" ]]; then
+        return
+      fi
+    done
   fi
   refuse "${1@Q} is not a file that this update may change."
 }

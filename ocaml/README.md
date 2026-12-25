@@ -82,8 +82,19 @@ The package is copied to `<name>_ocamlpath/<package>` in findlib layout.
 ## Generate
 
 `dx generate` writes an `ocaml_test` for each `*_test.ml` file and an
-`ocaml_module` for each other `.ml` file. It does not write `deps`; add them
-yourself, and dx keeps them.
+`ocaml_module` for each other `.ml` file. It writes `deps` from the modules
+that the `.ml` and `.mli` files name.
+
+Generate finds the `ocaml_module` targets of your workspace and the libraries
+of the compiler. For a module from an opam package, an `ocaml_dune_library` or
+an `ocaml_library`, add one line to the BUILD file of the package or of a
+parent directory:
+
+```starlark
+# gazelle:resolve ocaml Astring @opam//astring
+```
+
+`Astring` is the module name and `@opam//astring` the target that provides it.
 
 ### Sources
 

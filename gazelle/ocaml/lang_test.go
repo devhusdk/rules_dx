@@ -1,14 +1,20 @@
 package ocaml
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
+	"github.com/bazel-contrib/bazel-gazelle/v2/label"
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
+	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
 )
 
 func repoConfig(root string) *config.Config {
@@ -20,11 +26,9 @@ func repoConfig(root string) *config.Config {
 
 func TestGenerateModules(t *testing.T) {
 	lang := NewLanguage()
-	res := lang.GenerateRules(language.GenerateArgs{
-		Config:       repoConfig(t.TempDir()),
-		Rel:          "pkg",
-		RegularFiles: []string{"b.ml", "a.ml", "a.mli", "orphan.mli", "notes.txt"},
-	})
+	res := fixture.GenerateAt(t, lang, "pkg", map[string]string{
+		"pkg/a.ml": "let x = B.y\n", "pkg/a.mli": "val x : C.t\n", "pkg/b.ml": "let y = 1\n",
+	}, []string{"b.ml", "a.ml", "a.mli", "orphan.mli", "notes.txt"})
 	if len(res.Gen) != 2 {
 		t.Fatalf("got %d rules, want 2", len(res.Gen))
 	}
@@ -35,8 +39,11 @@ func TestGenerateModules(t *testing.T) {
 	if b.Name() != "b" || b.AttrString("sig") != "" {
 		t.Errorf("bad b rule: %v", b.Name())
 	}
-	if len(res.Imports) != 2 || res.Imports[0] != nil {
-		t.Errorf("imports must stay empty: %v", res.Imports)
+	for i, want := range [][]string{{"B", "C"}, nil} {
+		refs, _ := common.UnwrapRefImportSet(res.Imports[i])
+		if got := common.RefRoots(refs); !slices.Equal(got, want) {
+			t.Errorf("imports of %s = %q, want %q", res.Gen[i].Name(), got, want)
+		}
 	}
 }
 
@@ -146,5 +153,76 @@ func TestDeletedDefaultMainIsStale(t *testing.T) {
 	res := NewLanguage().GenerateRules(language.GenerateArgs{Rel: "pkg", File: file, RegularFiles: []string{"x.txt"}})
 	if got := emptyNames(res); len(got) != 1 || got[0] != "a_test" {
 		t.Fatalf("stale = %v, want [a_test]", got)
+	}
+}
+
+func TestUnreadableSourcesAreReported(t *testing.T) {
+	for _, file := range []string{"a.ml", "a.mli"} {
+		fixture.CheckReads(t, NewLanguage, "pkg/"+file, func(t *testing.T) language.GenerateArgs {
+			return fixture.Args(t, "pkg", map[string]string{"pkg/a.ml": "", "pkg/a.mli": ""}, []string{"a.ml", "a.mli"})
+		})
+	}
+}
+
+func TestResolveDeps(t *testing.T) {
+	const modules = `ocaml_module(name = "greet", src = "greet.ml")
+`
+	for _, tc := range []struct{ name, build, source, want string }{
+		{"module", modules, "let x = Greet.y", `[":greet"]`},
+		{"module_name", `ocaml_module(name = "impl", src = "greet.ml", module_name = "hello")
+`, "let x = Hello.y", `[":impl"]`},
+		{"signature", `ocaml_signature(name = "hello_sig", src = "hello.mli")
+ocaml_module(name = "impl", src = "greet.ml", sig = ":hello_sig")
+`, "let x = Hello.y", `[":impl"]`},
+		{"named signature", `ocaml_signature(name = "hello_sig", src = "h.mli", module_name = "hello")
+ocaml_module(name = "impl", src = "greet.ml", sig = ":hello_sig")
+`, "let x = Hello.y", `[":impl"]`},
+		{"sibling before the stdlib", `ocaml_module(name = "queue", src = "greet.ml")
+`, "let x = Queue.y", `[":queue"]`},
+		{"stdlib", modules, "let x = Queue.create Greet.y", `[":greet"]`},
+		{"toolchain library", modules, "let x = Unix.time ()", `["@dx_ocaml_toolchains//:unix"]`},
+		{"own toolchain name", `ocaml_module(name = "str", src = "greet.ml")
+`, "let x = Str.y", `[":str"]`},
+		{"directive", "# gazelle:resolve ocaml Greet @opam//greet\n" + modules, "let x = Greet.y", `["@opam//greet"]`},
+		{"ignored", "# gazelle:dx_ignore_import ocaml Gone\n" + modules, "let x = Gone.y Greet.y", `[":greet"]`},
+		{"behind an open", modules, "open Greet\nlet x = Unknown.y", `[":greet"]`},
+		{"unused written dep", modules + `ocaml_test(name = "a_test", main = "a_test.ml", deps = ["//lib:unused"])
+`, "let x = Greet.y", `[":greet"]`},
+		{"written dep for a module behind an open", modules + `ocaml_test(name = "a_test", main = "a_test.ml", deps = ["//lib:other"])
+`, "open Greet\nlet x = Other.y", `[":greet", "//lib:other"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"greet.ml": "let y = 1\n", "hello.mli": "", "h.mli": "", "a_test.ml": tc.source + "\n"}
+			fixture.CheckMergedDeps(t, NewLanguage, files, tc.build, tc.want)
+		})
+	}
+}
+
+func TestUnknownModuleIsReported(t *testing.T) {
+	lang := common.MustAs[*ocamlLang](NewLanguage())
+	cfg := fixture.ResolverConfig(t, nil)
+	lang.Before(context.Background())
+	lang.Configure(cfg, "app", nil)
+	r := rule.NewRule(TestKind, "a_test")
+	ix := resolve.NewRuleIndex(func(*rule.Rule, string) resolve.Resolver { return lang })
+	ix.Finish()
+	lang.Resolve(cfg, ix, nil, r, common.WrapRefImportSet(ParseImplementation([]byte("let x = Gone.y"))), label.New("", "app", "a_test"))
+	fixture.WantRefusal(t, fixture.Refusal(t, lang), "Gone")
+	if r.Attr("deps") != nil {
+		t.Errorf("deps = %q, want none", r.AttrStrings("deps"))
+	}
+}
+
+func TestSignatureLabels(t *testing.T) {
+	for _, tc := range []struct{ name, sig, want string }{
+		{"signature target", ":a_sig", ":a_sig"},
+		{"deleted interface", "a.mli", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture.Rerun(t, NewLanguage, `ocaml_module(name = "a", src = "a.ml", sig = "`+tc.sig+`")`+"\n", fixture.Step{
+				Write: map[string]string{"a.ml": "let x = 1\n"},
+				Want:  map[string]string{"a": ModuleKind, "a.sig": strings.TrimSuffix(`"`+tc.want+`"`, `""`)},
+			})
+		})
 	}
 }

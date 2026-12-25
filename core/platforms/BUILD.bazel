@@ -16,6 +16,8 @@ lang_platform_setting(name = "flutter")
 
 lang_platform_setting(name = "julia")
 
+lang_platform_setting(name = "ocaml")
+
 lang_platform_setting(name = "perl")
 
 [lang_unsupported(name = lang + "_unsupported") for lang in LANGS | NON_LANGUAGES | LIMITS]

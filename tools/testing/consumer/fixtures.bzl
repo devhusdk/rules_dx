@@ -64,6 +64,10 @@ CONSUMER_FIXTURES = [
     "zig",
 ]
 
+STARTER_TESTS = [
+    "@dx_api_fixtures//ocaml/tests/consumer/test:greet_test",
+]
+
 GO_GUARD_LANGS = [
     "go",
     "lua",
@@ -129,7 +133,7 @@ FAKE_GENERATE_ENV = {
 }
 
 def consumer_fixture_tests(name, size):
-    """Declares one native_test per consumer fixture over the shared :runner, and a suite of them."""
+    """Declares one native_test per consumer fixture over the shared :runner, and a suite of them and the starter tests."""
     tests = []
     for lang in CONSUMER_FIXTURES:
         test = lang + "_consumer_test"
@@ -150,5 +154,5 @@ def consumer_fixture_tests(name, size):
         )
     native.test_suite(
         name = name,
-        tests = tests,
+        tests = tests + STARTER_TESTS,
     )

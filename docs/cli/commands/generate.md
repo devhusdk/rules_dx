@@ -303,7 +303,7 @@ When several libraries declare an import, the run fails as ambiguous, unless the
 | `dart` | `pubspec.lock`, as `@pub_deps//:<package>`. |
 | `csharp`, `d`, `elixir`, `fsharp`, `lua`, `perl`, `php`, `ruby`, `swift`, `zig` | The lock of the language in the table above, as `@<repo>//<package>`. |
 | `erlang` | `hex.lock.json`, as `@<repo>//<package>`. The package has the name of the module, or the part before one of its underscores. Any other module needs a `resolve` line. |
-| `haskell`, `powershell` | One `resolve` line per import. |
+| `haskell`, `ocaml`, `powershell` | One `resolve` line per import. |
 
 ## Generated targets by language
 
@@ -340,6 +340,7 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 - Dockerfile, CMake, Bicep and AsciiDoc: files found by name get one ownership rule per directory so `dx lint` covers them. `Dockerfile`, `Containerfile` and variants give `dockerfile_library` `dockerfile`. `CMakeLists.txt` and `*.cmake` give `cmake_library` `cmake`. `*.bicep` and `*.bicepparam` give `bicep_library` `bicep`. `*.adoc` and `*.asciidoc` give `asciidoc_library` `asciidoc`. A handwritten rule of the same kind that lists a file owns it.
 - `oci_image`: each `oci_image` rule in a BUILD file gets an `oci_image_quality` named `<name>_quality` with `image` set to it and `build_files` set to the package BUILD file. A wrapper whose image the BUILD file does not declare is removed.
 - Julia: a `Project.toml` with `src/<name>.jl` gets a `julia_library` that also lists `ext/**/*.jl`, and `test/runtests.jl` adds a `julia_test`.
+- OCaml: each `*_test.ml` file gets an `ocaml_test`, and each other `.ml` file an `ocaml_module`. Write the `ocaml_binary` of a program yourself. `deps` lists the modules that the `.ml` file and its `.mli` name. A module of the same package wins over one with the same name elsewhere. After an `open` or `include` of a module outside the standard library, a name that no target provides may come from that module. Gazelle then reports nothing for it and keeps the `deps` you wrote. Mark other dependencies that no name gives, such as a library linked for its side effects, with `# keep`.
 - JavaScript and TypeScript: `*.test.*`, `*.spec.*`, and `*_test.*` sources become `js_test` or `typescript_test`. `.d.ts` files are never tests.
 - A `.ts` file that holds a Qt Linguist translation is not TypeScript, so it gets no target and needs no `tsconfig.json`.
 - Scala: sources ending in `Test`, `Spec`, or `Suite` become `scala_test`.

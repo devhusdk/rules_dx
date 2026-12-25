@@ -1,7 +1,7 @@
 """Coverage of the walks behind @dx_test_tags_sources and @dx_consumer_fixtures."""
 
 load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true", "load_tests")
-load(":repos.bzl", "api_skipped", "consumer_fixture_paths", "e2e_generated", "ignored_patterns", "link_files", "skipped", "snapshot_paths", "walk", "with_default_modules")
+load(":repos.bzl", "api_skipped", "consumer_fixture_paths", "e2e_generated", "ignored_patterns", "link_files", "rebased_labels", "skipped", "snapshot_paths", "walk", "with_default_modules")
 
 visibility("private")
 
@@ -169,6 +169,11 @@ def _checks():
         expect_false("e2e bazelrc", e2e_generated("e2e/.bazelrc")),
         expect_false("api fixture image", api_skipped("logo.png")),
         expect_true("api fixture consumer module", api_skipped("consumer.MODULE.bazel")),
+        expect_equal(
+            "api fixture labels",
+            rebased_labels('load("@rules_dx//go:defs.bzl", "x")\nx(deps = [":a", "//:b", "//src:c"], visibility = ["//visibility:public"])\n', "go/tests/consumer"),
+            'load("@rules_dx//go:defs.bzl", "x")\nx(deps = [":a", "//go/tests/consumer:b", "//go/tests/consumer/src:c"], visibility = ["//visibility:public"])\n',
+        ),
         expect_equal("listed directories", before.listed, _DIRECTORIES),
         expect_equal("returned directories", before.directories, _DIRECTORIES),
         expect_equal("files", before.files, _FILES),

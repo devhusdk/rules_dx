@@ -646,6 +646,33 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a program gets its binary and takes it along", lang: "python",
+			steps: []fixture.Step{
+				{
+					Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n", "util.py": "X = 1\n"},
+					Want:  files{"tool_bin.main": `"tool.py"`, "tool_bin.deps": `[":tool"]`, "util_bin": ""},
+				},
+				{Remove: []string{"tool.py"}, Want: files{"tool": "", "tool_bin": "", "util": "python_library"}},
+			},
+		},
+		{
+			name: "a program of a package gets its binary and takes it along", lang: "python",
+			steps: []fixture.Step{
+				{
+					Write: files{"__init__.py": "", "tool.py": "import sys\n\n\ndef main():\n    return 0\n\n\nsys.exit(main())\n"},
+					Want:  files{"tool_bin.main": `"tool.py"`, "tool_bin.deps": `[":demo"]`},
+				},
+				{Remove: []string{"tool.py"}, Want: files{"tool_bin": "", "demo": "python_library"}},
+			},
+		},
+		{
+			name: "a changed binary of a program stays as written", lang: "python",
+			build: "python_binary(\n    name = \"tool_bin\",\n    main = \"tool.py\",\n    deps = [\":tool\", \"//x\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"tool": "python_library", "tool_bin.deps": `[":tool","//x"]`}},
+			},
+		},
+		{
 			name: "a source goes beside a macro that writes other files", lang: "javascript",
 			build: "load(\"//x:defs.bzl\", \"bundle\")\n\nbundle(name = \"b\")\n",
 			steps: []fixture.Step{

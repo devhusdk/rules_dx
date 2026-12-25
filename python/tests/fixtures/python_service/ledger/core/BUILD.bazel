@@ -11,19 +11,12 @@ package(default_visibility = [
     "//python/tests/fixtures/python_service:__subpackages__",
 ])
 
-python_binary(
-    name = "gen_build_info",
-    srcs = ["gen_build_info.py"],
-    imports = ["../.."],
-    main = "gen_build_info.py",
-)
-
 genrule(
     name = "build_info_py",
     srcs = ["items.json"],
     outs = ["build_info.py"],
-    cmd = on_windows("RUNFILES_MANIFEST_FILE=$(execpath :gen_build_info).runfiles_manifest $(execpath :gen_build_info) $(execpath items.json) $@", "$(execpath :gen_build_info) $(execpath items.json) $@"),
-    tools = [":gen_build_info"],
+    cmd = on_windows("RUNFILES_MANIFEST_FILE=$(execpath :gen_build_info_bin).runfiles_manifest $(execpath :gen_build_info_bin) $(execpath items.json) $@", "$(execpath :gen_build_info_bin) $(execpath items.json) $@"),
+    tools = [":gen_build_info_bin"],
 )
 
 python_library(

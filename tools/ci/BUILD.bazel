@@ -517,12 +517,6 @@ real_source_target(
 
 repos_tests(name = "repos_walk_test")
 
-python_binary(
-    name = "snapshot",
-    srcs = ["snapshot.py"],
-    main = "snapshot.py",
-)
-
 module_srcs(name = "module_srcs")
 
 rust_test(

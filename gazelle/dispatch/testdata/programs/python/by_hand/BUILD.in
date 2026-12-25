@@ -1,0 +1,13 @@
+load("@rules_dx//python:defs.bzl", "python_binary")
+
+python_binary(
+    name = "server",
+    args = ["--port=80"],
+    main = "serve.py",
+    deps = [":serve"],
+)
+
+python_binary(
+    name = "port",
+    srcs = ["port.py"],
+)

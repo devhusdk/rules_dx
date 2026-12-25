@@ -49,7 +49,7 @@ def main() -> None:
             path.write_text(fresh, encoding="utf-8")
     if check and stale:
         listed = ", ".join(stale)
-        sys.exit(f"{listed} out of date; run bazel run //tools/docs/snippets:update")
+        sys.exit(f"{listed} out of date; run bazel run //tools/docs/snippets:embed_snippets_bin")
 
 
 if __name__ == "__main__":

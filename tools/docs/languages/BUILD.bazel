@@ -1,27 +1,34 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//python:defs.bzl", "python_binary", "python_test")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library", "python_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 
 # gazelle:resolve python pytest @dx_pypi_fixtures//pytest
 
+python_library(
+    name = "languages",
+    testonly = True,
+    srcs = ["languages.py"],
+    imports = ["."],
+)
+
 python_binary(
     name = "languages_bin",
     testonly = True,
-    srcs = ["languages.py"],
     data = [
         "//tools/docs/support_matrix:facts",
         "@dx_consumer_fixtures//:consumer.json",
         "@dx_test_tags_sources//:files.json",
         "@dx_test_tags_sources//:sources.json",
     ],
+    imports = ["."],
     main = "languages.py",
     visibility = ["//docs:__pkg__"],
+    deps = [":languages"],
 )
 
 python_test(
     name = "languages_links_test",
     srcs = [
-        "languages.py",
         "languages_links_test.py",
     ],
     dep_group = "hello",

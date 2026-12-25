@@ -24,7 +24,6 @@ _TSCONFIG = {
 typescript_library(
     name = "port",
     srcs = ["port.ts"],
-    declaration = True,
     transpiler = "tsc",
     tsconfig = _TSCONFIG,
 )
@@ -32,7 +31,6 @@ typescript_library(
 typescript_library(
     name = "half",
     srcs = ["half.ts"],
-    declaration = True,
     declaration_srcs = ["@dx_typescript_sources//:limit.d.ts"],
     extends = "@dx_typescript_sources//:strict",
     transpiler = "tsc",
@@ -42,7 +40,6 @@ typescript_library(
 typescript_binary(
     name = "start_bin",
     srcs = ["start.mts"],
-    declaration = True,
     extends = "@dx_typescript_sources//:strict",
     tsconfig = {},
 )
@@ -50,7 +47,6 @@ typescript_binary(
 typescript_test(
     name = "start_test",
     srcs = ["start_test.mts"],
-    declaration = True,
     extends = "@dx_typescript_sources//:strict",
     main = "start_test.mjs",
     runner = "node",
@@ -70,7 +66,6 @@ build_test(
 typescript_library(
     name = "wrong",
     srcs = ["wrong.ts"],
-    declaration = True,
     tags = ["manual"],
     transpiler = "tsc",
     tsconfig = _TSCONFIG,

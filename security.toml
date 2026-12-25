@@ -674,8 +674,8 @@ reason = "Test inputs. No released artifact contains their packages."
 expires = "2027-06-01"
 
 [[uncovered]]
-path = "core/quality/testdata/split_sources/mod_dirty/go.mod"
-reason = "Unformatted input of a format test. Its packages are never installed."
+path = "core/quality/testdata/**"
+reason = "Inputs of the quality tests. Their packages are never installed."
 expires = "2027-06-01"
 
 [[uncovered]]

@@ -92,7 +92,7 @@ pub fn inventory_licenses(
         .map(|package| {
             let mut license = "UNKNOWN".to_owned();
             for entry in inventory {
-                if entry.set != set || !vuln::same_package(set, &entry.package, &package.name) {
+                if entry.family != set || !vuln::same_package(set, &entry.package, &package.name) {
                     continue;
                 }
                 if vuln::version_affected(set, &entry.versions, &package.version) {
@@ -129,7 +129,7 @@ pub fn first_inventory_match<'a>(
     inventory: &'a [license_policy::LicenseInventory],
 ) -> Option<&'a license_policy::LicenseInventory> {
     inventory.iter().find(|entry| {
-        entry.set == package.set
+        entry.family == package.set
             && vuln::same_package(&package.set, &entry.package, &package.name)
             && vuln::version_affected(&package.set, &entry.versions, &package.version)
     })

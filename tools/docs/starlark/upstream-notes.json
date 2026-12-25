@@ -44,7 +44,6 @@
 		},
 		"//typescript:defs.bzl": {
 			"typescript_binary": ["entry_point"],
-			"typescript_library": ["extends"],
 			"typescript_test": ["entry_point"]
 		},
 		"//zig:defs.bzl": {
@@ -240,7 +239,11 @@
 			{
 				"attribute": "isolated_typecheck",
 				"default": "True",
-				"note": "The default is `False` when you do not set `tsconfig`.",
+				"rules": ["typescript_library"]
+			},
+			{
+				"attribute": "declaration",
+				"default": "True",
 				"rules": ["typescript_library"]
 			},
 			{
@@ -251,7 +254,13 @@
 			},
 			{
 				"attribute": "tsconfig",
-				"doc": "Label of the `tsconfig.json` file to use, or of a `typescript_config` target. When you leave it out, the `tsconfig.json` in the package of the target is used. A dictionary is not supported.",
+				"default": "\"//:tsconfig\"",
+				"doc": "Label of the `tsconfig.json` file to use, or of a `typescript_config` target, or a dictionary with the content of a `tsconfig.json`.",
+				"rules": ["typescript_library"]
+			},
+			{
+				"attribute": "extends",
+				"doc": "Label of a `tsconfig.json` file or `typescript_config` target to inherit from. Set it alone, or with a dictionary `tsconfig`. A `tsconfig` file sets its own `extends`.",
 				"rules": ["typescript_library"]
 			},
 			{

@@ -24,8 +24,8 @@ pub(super) struct VulnCandidate {
 
 pub(super) struct LicenseCandidate {
     pub license: String,
+    pub family: String,
     pub package: String,
-    pub set: String,
     pub version: String,
 }
 
@@ -140,11 +140,11 @@ pub(super) fn accept_license(
                 table: "exception",
                 identity: vec![
                     ("package", candidate.package.clone()),
-                    ("set", candidate.set.clone()),
+                    ("family", candidate.family.clone()),
                     ("license", candidate.license.clone()),
                     (
                         "versions",
-                        vuln::exact_scope(&candidate.set, &candidate.version),
+                        vuln::exact_scope(&candidate.family, &candidate.version),
                     ),
                 ],
                 rest: accept.rest(),

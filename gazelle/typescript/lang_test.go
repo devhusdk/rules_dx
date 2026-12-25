@@ -71,8 +71,10 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 	if got := strings.Join(test.AttrStrings("srcs"), ","); got != "helper_test.mts" {
 		t.Errorf("test srcs = %q", got)
 	}
-	if got := test.AttrString("node_modules"); got != common.RootNodeModules {
-		t.Errorf("test node_modules = %q, want %q", got, common.RootNodeModules)
+	for _, attr := range []string{"node_modules", "package_json"} {
+		if test.Attr(attr) != nil {
+			t.Errorf("test writes the default %s = %q", attr, test.AttrString(attr))
+		}
 	}
 	testImports := common.RefRoots(importRefs(result.Imports[testIdx]))
 	if strings.Join(testImports, ",") != "pkg/demo/helper" {
@@ -186,8 +188,8 @@ func TestGenerateEntryBinary(t *testing.T) {
 	if got := bin.AttrString("main"); got != "main.ts" {
 		t.Errorf("binary main = %q, want main.ts", got)
 	}
-	if got := bin.AttrString("tsconfig"); got != "//:tsconfig" {
-		t.Errorf("binary tsconfig = %q, want //:tsconfig", got)
+	if bin.Attr("tsconfig") != nil {
+		t.Errorf("binary writes the default tsconfig = %q", bin.AttrString("tsconfig"))
 	}
 	if raw := importRefs(result.Imports[binIdx]); strings.Join(common.RefRoots(raw), ",") != "pkg/demo/helper" {
 		t.Errorf("binary imports = %+v, want [pkg/demo/helper]", raw)
@@ -733,28 +735,24 @@ func TestGenerateTestPackageJSONFollowsRootManifest(t *testing.T) {
 	if test == nil {
 		t.Fatalf("missing %s in %v", testKind, result.Gen)
 	}
-	if got := test.AttrString("package_json"); got != common.RootPackageJSON {
-		t.Errorf("test package_json = %q, want %q", got, common.RootPackageJSON)
+	for _, attr := range []string{"node_modules", "package_json"} {
+		if test.Attr(attr) != nil {
+			t.Errorf("test writes the default %s = %q", attr, test.AttrString(attr))
+		}
 	}
 }
 
-func TestMergeKeepsHandSetPackageJSON(t *testing.T) {
-	info := typescriptKinds[testKind]
-	if info.MergeableAttrs["package_json"] {
-		t.Fatal("package_json must not be mergeable, or Gazelle overwrites a hand-set nearest manifest")
-	}
-	gen := rule.NewRule(testKind, "helper_test")
-	gen.SetAttr("package_json", common.RootPackageJSON)
+func TestMergeKeepsHandSetNpmInputs(t *testing.T) {
 	hand := rule.NewRule(testKind, "helper_test")
-	hand.SetAttr("package_json", "//pkg:package_json")
-	rule.MergeRules(gen, hand, info.MergeableAttrs, "BUILD.bazel")
-	if got := hand.AttrString("package_json"); got != "//pkg:package_json" {
-		t.Errorf("merged package_json = %q, want the hand-set //pkg:package_json", got)
+	want := map[string]string{"node_modules": "//pkg:node_modules", "package_json": "//pkg:package_json"}
+	for attr, value := range want {
+		hand.SetAttr(attr, value)
 	}
-	missing := rule.NewRule(testKind, "helper_test")
-	rule.MergeRules(gen, missing, info.MergeableAttrs, "BUILD.bazel")
-	if got := missing.AttrString("package_json"); got != common.RootPackageJSON {
-		t.Errorf("merged package_json = %q, want %q added to a rule without one", got, common.RootPackageJSON)
+	rule.MergeRules(rule.NewRule(testKind, "helper_test"), hand, typescriptKinds[testKind].MergeableAttrs, "BUILD.bazel")
+	for attr, value := range want {
+		if got := hand.AttrString(attr); got != value {
+			t.Errorf("merged %s = %q, want the hand-set %s", attr, got, value)
+		}
 	}
 }
 
@@ -888,7 +886,7 @@ func generateAt(t *testing.T, root, rel string, regular ...string) (language.Gen
 	t.Helper()
 	l := newLang()
 	result := l.GenerateRules(language.GenerateArgs{
-		Config:       &config.Config{RepoRoot: root},
+		Config:       &config.Config{RepoRoot: root, ValidBuildFileNames: []string{"BUILD.bazel"}},
 		Dir:          filepath.Join(root, filepath.FromSlash(rel)),
 		Rel:          rel,
 		RegularFiles: regular,
@@ -942,7 +940,7 @@ func TestGenerateTSConfigTargetExtendsParentDir(t *testing.T) {
 	}
 }
 
-func TestGenerateNearestAncestorTSConfigAndDeclaration(t *testing.T) {
+func TestGenerateNearestAncestorTSConfig(t *testing.T) {
 	root := t.TempDir()
 	fixture.Write(t, root, "tsconfig.json", "{}\n")
 	fixture.Write(t, root, "package.json", jestManifest)
@@ -950,11 +948,23 @@ func TestGenerateNearestAncestorTSConfigAndDeclaration(t *testing.T) {
 	fixture.Write(t, root, "a/b/lib_test.ts", "import { x } from \"./lib\";\n")
 	result, _ := generateAt(t, root, "a/b", "lib.ts", "lib_test.ts")
 	for _, r := range result.Gen {
-		if r.AttrString("tsconfig") != "//:tsconfig" {
-			t.Errorf("%s tsconfig = %q, want //:tsconfig", r.Name(), r.AttrString("tsconfig"))
+		if r.Attr("tsconfig") != nil || r.Attr("declaration") != nil {
+			t.Errorf("%s writes the defaults tsconfig %v declaration %v", r.Name(), r.Attr("tsconfig"), r.Attr("declaration"))
 		}
-		if !r.AttrBool("declaration") {
-			t.Errorf("%s declaration = %v, want True", r.Name(), r.Attr("declaration"))
+	}
+	fixture.Write(t, root, "main.ts", "export {};\n")
+	atRoot, _ := generateAt(t, root, "", "main.ts")
+	if bin := ruleOf(atRoot, binaryKind, "main_bin"); bin == nil || bin.Attr("tsconfig") != nil {
+		t.Errorf("binary of the root package = %v, want one without tsconfig", bin)
+	}
+	fixture.Write(t, root, "a/tsconfig.json", "{}\n")
+	nested, _ := generateAt(t, root, "a/b", "lib.ts", "lib_test.ts")
+	if len(nested.Gen) != 2 {
+		t.Errorf("generated %v, want a library and a test", nested.Gen)
+	}
+	for _, r := range nested.Gen {
+		if got := r.AttrString("tsconfig"); got != "//a:tsconfig" {
+			t.Errorf("%s tsconfig = %q, want //a:tsconfig", r.Name(), got)
 		}
 	}
 	if test := ruleOf(result, testKind, "lib_test"); test == nil || test.Attr("node_options") != nil {
@@ -972,14 +982,16 @@ func TestGenerateWithoutTSConfigFails(t *testing.T) {
 	if errs := l.Errors(); len(errs) != 1 || !strings.Contains(errs[0], "add tsconfig.json at the repo root") {
 		t.Errorf("errors = %q", errs)
 	}
-	hand := rule.EmptyFile("BUILD.bazel", "a")
-	kept := rule.NewRule(libraryKind, "lib")
-	kept.SetAttr("tsconfig", "tsconfig.json")
-	kept.Insert(hand)
-	l = newLang()
-	l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "a"), Rel: "a", RegularFiles: []string{"lib.ts"}, File: hand})
-	if len(l.Errors()) != 0 {
-		t.Errorf("hand-set tsconfig still failed: %q", l.Errors())
+	for attr, value := range map[string]string{"tsconfig": "tsconfig.json", "extends": "//cfg:base"} {
+		hand := rule.EmptyFile("BUILD.bazel", "a")
+		kept := rule.NewRule(libraryKind, "lib")
+		kept.SetAttr(attr, value)
+		kept.Insert(hand)
+		l = newLang()
+		l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "a"), Rel: "a", RegularFiles: []string{"lib.ts"}, File: hand})
+		if len(l.Errors()) != 0 {
+			t.Errorf("hand-set %s still failed: %q", attr, l.Errors())
+		}
 	}
 	deleted, err := rule.LoadData("BUILD.bazel", "a", []byte(`typescript_config(name = "tsconfig", src = "tsconfig.json", visibility = ["//visibility:public"])
 
@@ -991,6 +1003,36 @@ typescript_library(name = "lib", srcs = ["lib.ts"], tsconfig = ":tsconfig")
 	l = newLang()
 	l.GenerateRules(language.GenerateArgs{Config: &config.Config{RepoRoot: root}, Dir: filepath.Join(root, "a"), Rel: "a", RegularFiles: []string{"lib.ts"}, File: deleted})
 	fixture.WantErrors(t, l.Errors(), "add tsconfig.json at the repo root")
+}
+
+func TestGenerateWithRootConfigTarget(t *testing.T) {
+	root := t.TempDir()
+	fixture.Write(t, root, "tsconfig.base.json", "{}\n")
+	fixture.Write(t, root, "BUILD.bazel", "typescript_config(name = \"tsconfig\", src = \"tsconfig.base.json\")\n")
+	fixture.Write(t, root, "a/lib.ts", "export const x = 1;\n")
+	result, l := generateAt(t, root, "a", "lib.ts")
+	fixture.WantErrors(t, l.Errors())
+	if lib := ruleOf(result, libraryKind, "lib"); lib == nil || lib.Attr("tsconfig") != nil {
+		t.Errorf("library = %v, want one without tsconfig", lib)
+	}
+	fixture.Write(t, root, "BUILD.bazel", "typescript_config(name = \"tsconfig\", src = \"tsconfig.json\", visibility = [\"//visibility:public\"])\n")
+	_, l = generateAt(t, root, "a", "lib.ts")
+	fixture.WantErrors(t, l.Errors(), "add tsconfig.json at the repo root")
+}
+
+func TestGenerateKeepsExtendsWithoutTSConfig(t *testing.T) {
+	const build = `typescript_library(name = "lib", srcs = ["lib.ts"], extends = "//cfg:base")
+`
+	for _, files := range []map[string]string{
+		{"lib.ts": "export const x = 1;\n"},
+		{"lib.ts": "export const x = 1;\n", "tsconfig.json": "{}\n"},
+	} {
+		file := regenerate(t, files, build)
+		lib := common.ExistingRule(file, libraryKind, "lib")
+		if lib == nil || lib.Attr("tsconfig") != nil || lib.AttrString("extends") != "//cfg:base" {
+			t.Errorf("with %d files: library = %v, want extends and no tsconfig", len(files), lib)
+		}
+	}
 }
 
 func TestGenerateSkipsQtTranslations(t *testing.T) {
@@ -1018,7 +1060,7 @@ func TestGenerateSkipsQtTranslations(t *testing.T) {
 func TestMergeKeepsHandSetTSConfig(t *testing.T) {
 	info := libraryKindInfo()
 	gen := rule.NewRule(libraryKind, "lib")
-	gen.SetAttr("tsconfig", "//:tsconfig")
+	gen.SetAttr("tsconfig", "//a:tsconfig")
 	hand := rule.NewRule(libraryKind, "lib")
 	hand.SetAttr("tsconfig", "tsconfig.app.json")
 	rule.MergeRules(gen, hand, info.MergeableAttrs, "BUILD.bazel")

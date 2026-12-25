@@ -1,0 +1,92 @@
+Upstream: held (bazel-contrib/rules_scala)
+Why: Building the plugins printed scalac and javac warnings: calls deprecated in Scala 2.13, a match scalac cannot see is complete, and Java 8 bytecode for a tool that only runs on the build JDK
+diff --git a/src/java/io/bazel/rulesscala/coverage/instrumenter/BUILD b/src/java/io/bazel/rulesscala/coverage/instrumenter/BUILD
+--- a/src/java/io/bazel/rulesscala/coverage/instrumenter/BUILD
++++ b/src/java/io/bazel/rulesscala/coverage/instrumenter/BUILD
+@@ -5,10 +5,6 @@ java_library(
+     srcs = [
+         "//src/java/io/bazel/rulesscala/coverage/instrumenter:instrumenter_files",
+     ],
+-    javacopts = [
+-        "-source 1.8",
+-        "-target 1.8",
+-    ],
+     deps = [
+         "//src/java/io/bazel/rulesscala/io_utils",
+         "//src/java/io/bazel/rulesscala/jar",
+diff --git a/third_party/dependency_analyzer/src/main/BUILD b/third_party/dependency_analyzer/src/main/BUILD
+--- a/third_party/dependency_analyzer/src/main/BUILD
++++ b/third_party/dependency_analyzer/src/main/BUILD
+@@ -20,9 +20,12 @@ scala_library_for_plugin_bootstrapping(
+         before_2_12_13 = [
+             "io/bazel/rulesscala/dependencyanalyzer/Reporter.scala",
+         ],
+-        between_2_12_13_and_3 = [
++        between_2_12_13_and_2_13_12 = [
+             "io/bazel/rulesscala/dependencyanalyzer/Reporter213.scala",
+         ],
++        between_2_13_12_and_3 = [
++            "io/bazel/rulesscala/dependencyanalyzer/Reporter21312.scala",
++        ],
+         between_3_and_3_10 = [
+             "io/bazel/rulesscala/dependencyanalyzer3/CompilerCompat.scala",
+         ],
+diff --git a/third_party/dependency_analyzer/src/main/io/bazel/rulesscala/dependencyanalyzer/OptionsParser.scala b/third_party/dependency_analyzer/src/main/io/bazel/rulesscala/dependencyanalyzer/OptionsParser.scala
+--- a/third_party/dependency_analyzer/src/main/io/bazel/rulesscala/dependencyanalyzer/OptionsParser.scala
++++ b/third_party/dependency_analyzer/src/main/io/bazel/rulesscala/dependencyanalyzer/OptionsParser.scala
+@@ -10,13 +10,13 @@ object OptionsParser {
+     val optionsMap = mutable.Map[String, String]()
+     options.foreach { option =>
+       option.split(":", 2) match {
+-        case Array(key) =>
+-          error(s"Argument $key missing value")
+         case Array(key, value) =>
+           if (optionsMap.contains(key)) {
+             error(s"Argument $key found multiple times")
+           }
+           optionsMap.put(key, value)
++        case _ =>
++          error(s"Argument $option missing value")
+       }
+     }
+ 
+diff --git a/third_party/dependency_analyzer/src/main/io/bazel/rulesscala/dependencyanalyzer/Reporter21312.scala b/third_party/dependency_analyzer/src/main/io/bazel/rulesscala/dependencyanalyzer/Reporter21312.scala
+new file mode 100644
+--- /dev/null
++++ b/third_party/dependency_analyzer/src/main/io/bazel/rulesscala/dependencyanalyzer/Reporter21312.scala
+@@ -0,0 +1,35 @@
++package io.bazel.rulesscala.dependencyanalyzer
++
++import io.bazel.rulesscala.scalac.reporter.DepsTrackingReporter
++
++import scala.jdk.CollectionConverters._
++import scala.tools.nsc.Global
++
++/**
++* Since Scala 2.13.12 a report also carries code actions. The reporter extends FilteringReported, which
++* filters messages based on
++*  - settings.nowarn
++*  - settings.maxerrs / settings.maxwarns
++*  - positions (only one error at a position, no duplicate messages on a position)
++* Controlling compiler flags: -Xprompt, -Vdebug
++*
++* This class avoids filtering for AST analyzer
++*/
++class Reporter(global: Global) {
++  def registerAstJars(usedJarPathToPositions: Map[String, Reporter.this.global.Position]): Unit = {
++    global.reporter match {
++      case r: DepsTrackingReporter => r.registerAstUsedJars(usedJarPathToPositions.keys.toSet.asJava)
++      case _ =>
++    }
++  }
++
++  def error(pos: global.Position, message: String): Unit = {
++    global.reporter.increment(global.reporter.ERROR)
++    global.reporter.doReport(pos, message, global.reporter.ERROR, Nil)
++  }
++
++  def warning(pos: global.Position, message: String): Unit = {
++    global.reporter.increment(global.reporter.WARNING)
++    global.reporter.doReport(pos, message, global.reporter.WARNING, Nil)
++  }
++}

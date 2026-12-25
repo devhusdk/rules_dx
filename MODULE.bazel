@@ -2024,6 +2024,7 @@ dx_pins.archive(
         "//patches/rules_scala:windows_coverage_launcher.patch",
         "//patches/rules_scala:sorted_sdeps.patch",
         "//patches/rules_scala:empty_test_fails.patch",
+        "//patches/rules_scala:plugin_build_warnings.patch",
     ],
     pins = "//scala:pins.json",
     starlark = "BUILD",

@@ -113,8 +113,7 @@ def go_binary(name, *, srcs = None, visibility = None, **kwargs):
 
 def go_test(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over go_test. cgo is off unless set; passing cases are reported."""
-    if not kwargs.get("embed"):
-        dx_require_srcs("go_test", name, srcs)
+    dx_require_srcs("go_test", name, srcs or kwargs.get("embed"))
     kwargs = _warn(kwargs)
     if dx_is_wasi_test("go_test", name, kwargs.get("platforms")):
         dx_wrap_wasi_test(name, _go_test, _go_wasi_forward_test, srcs, visibility = visibility, extra_forward_kwargs = _cgo_kwargs(kwargs), **kwargs)
@@ -124,6 +123,7 @@ def go_test(name, *, srcs = None, visibility = None, **kwargs):
 
 def go_fuzz_test(name, *, srcs = None, target = "", visibility = None, tags = None, **kwargs):
     """A go_test plus a `<name>_run` runner that fuzzes `target`, or the only fuzz function, for `dx fuzz`."""
+    dx_require_srcs("go_fuzz_test", name, srcs or kwargs.get("embed"))
     dx_fuzz_test(
         name,
         go_test,
@@ -140,6 +140,7 @@ def go_fuzz_test(name, *, srcs = None, target = "", visibility = None, tags = No
 
 def go_bench(name, *, srcs = None, visibility = None, tags = None, **kwargs):
     """A go_test of the Benchmark functions plus a `<name>` runner that writes dx-bench.json for `dx bench`."""
+    dx_require_srcs("go_bench", name, srcs or kwargs.get("embed"))
     dx_bench_test(
         name,
         go_test,

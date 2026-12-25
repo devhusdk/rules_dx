@@ -66,7 +66,7 @@ def dx_framework_test(name, srcs, config, packages, node_modules, data = None, p
     """Runs jest over framework components. `config` is the framework's dx_framework_jest_config_rule, whose transform compiles them; `packages` are the node_modules packages (the compiler) the transform needs."""
     if "config" in kwargs:
         fail(name + ": config is set by the framework test rule")
-    rejection = javascript_test_rejection("jest", node_modules, None, kwargs)
+    rejection = javascript_test_rejection(name, "jest", node_modules, None, kwargs)
     if rejection != None:
         fail(rejection)
     config_name = name + "_dx_jest_config"

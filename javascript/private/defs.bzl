@@ -157,13 +157,13 @@ _javascript_test = node_test_forward_rule("javascript_*", _JS_EXTS, JS_SOURCE_SP
 
 javascript_forward_test = _javascript_test
 
-def javascript_test_rejection(runner, node_modules, main, kwargs):
+def javascript_test_rejection(name, runner, node_modules, main, kwargs):
     """Returns the rejection for bad javascript_test arguments, or None."""
-    return node_test_runner_rejection("javascript_test", runner, node_modules, main, kwargs)
+    return node_test_runner_rejection("javascript_test", name, runner, node_modules, main, kwargs)
 
 def javascript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Minimal wrapper over jest_test, or js_test with runner = "node". runner defaults to "jest"; main is linted unless it is an external label."""
-    rejection = javascript_test_rejection(runner, node_modules, main, kwargs)
+    rejection = javascript_test_rejection(name, runner, node_modules, main, kwargs)
     if rejection != None:
         fail(rejection)
     if runner == "node":
@@ -176,7 +176,8 @@ def javascript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
     a = node_test_wrap_args(name, quality_srcs, list(srcs or []) + (list(data) if data != None else []), package_json, upstream_kwargs, env_inherit, kwargs)
     dx_wrap_test(name, upstream, _javascript_test, None, visibility = visibility, quality_srcs = quality_srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs, **a.kwargs)
 
-def _source_label(src):
+def _source_label(source):
+    src = str(source)
     return src if src.startswith(":") or src.startswith("//") or src.startswith("@") else ":" + src
 
 def javascript_bench(name, *, srcs, main = None, node_modules, data = None, args = None, tags = None, **kwargs):

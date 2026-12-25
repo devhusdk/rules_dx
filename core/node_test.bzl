@@ -36,25 +36,26 @@ def node_jest_upstream_attrs(node_modules, kwargs, package_json_label = None):
         attrs["chdir"] = chdir
     return attrs
 
-def node_test_runner_rejection(rule, runner, node_modules, main, kwargs):
+def node_test_runner_rejection(kind, name, runner, node_modules, main, kwargs):
     """Returns the rejection for a bad runner or runner arguments, or None."""
+    target = "{} //{}:{}".format(kind, native.package_name(), name)
     if runner not in ("jest", "node"):
-        return rule + ' runner must be "jest" or "node", got "' + str(runner) + '".'
+        return target + ' runner must be "jest" or "node", got "' + str(runner) + '".'
     if runner == "jest":
         if node_modules == None:
-            return rule + ' with runner = "jest" needs node_modules.'
+            return target + ' with runner = "jest" needs node_modules.'
         if main != None:
-            return rule + ' with runner = "jest" runs jest; set runner = "node" to use main.'
+            return target + ' with runner = "jest" runs jest; set runner = "node" to use main.'
         if kwargs.get("auto_configure_reporters", True) == False:
-            return rule + ' with runner = "jest" keeps the standard reporters; set runner = "node" for a custom runner.'
+            return target + ' with runner = "jest" keeps the standard reporters; set runner = "node" for a custom runner.'
         return None
     if main == None:
-        return rule + ' with runner = "node" needs main.'
+        return target + ' with runner = "node" needs main.'
     if node_modules != None:
-        return rule + ' with runner = "node" runs plain Node; `node_modules` needs runner = "jest".'
+        return target + ' with runner = "node" runs plain Node; `node_modules` needs runner = "jest".'
     for key in _JEST_ONLY_KEYS:
         if key in kwargs:
-            return rule + ' with runner = "node" runs plain Node; `' + key + '` needs runner = "jest".'
+            return target + ' with runner = "node" runs plain Node; `' + key + '` needs runner = "jest".'
     return None
 
 def node_test_env(env_inherit):

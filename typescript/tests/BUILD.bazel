@@ -529,52 +529,55 @@ dx_wrapper_contract_tests(
         ),
         expect_equal(
             "unknown runner is rejected",
-            typescript_test_rejection("vitest", "//:nm", None, {}),
-            "typescript_test runner must be \"jest\" or \"node\", got \"vitest\".",
+            typescript_test_rejection("t", "vitest", "//:nm", None, {}),
+            "typescript_test //typescript/tests:t runner must be \"jest\" or \"node\", got \"vitest\".",
         ),
         expect_equal(
             "jest needs node_modules",
-            typescript_test_rejection("jest", None, None, {}),
-            "typescript_test with runner = \"jest\" needs node_modules.",
+            typescript_test_rejection("t", "jest", None, None, {}),
+            "typescript_test //typescript/tests:t with runner = \"jest\" needs node_modules.",
         ),
         expect_equal(
             "jest rejects main",
-            typescript_test_rejection("jest", "//:nm", "main.js", {}),
-            "typescript_test with runner = \"jest\" runs jest; set runner = \"node\" to use main.",
+            typescript_test_rejection("t", "jest", "//:nm", "main.js", {}),
+            "typescript_test //typescript/tests:t with runner = \"jest\" runs jest; set runner = \"node\" to use main.",
         ),
         expect_equal(
             "jest rejects disabled reporters",
             typescript_test_rejection(
+                "t",
                 "jest",
                 "//:nm",
                 None,
                 {"auto_configure_reporters": False},
             ),
-            "typescript_test with runner = \"jest\" keeps the standard reporters; set runner = \"node\" for a custom runner.",
+            "typescript_test //typescript/tests:t with runner = \"jest\" keeps the standard reporters; set runner = \"node\" for a custom runner.",
         ),
         expect_equal(
             "node needs main",
-            typescript_test_rejection("node", None, None, {}),
-            "typescript_test with runner = \"node\" needs main.",
+            typescript_test_rejection("t", "node", None, None, {}),
+            "typescript_test //typescript/tests:t with runner = \"node\" needs main.",
         ),
         expect_equal(
             "node rejects node_modules",
-            typescript_test_rejection("node", "//:nm", "main.js", {}),
-            "typescript_test with runner = \"node\" runs plain Node; `node_modules` needs runner = \"jest\".",
+            typescript_test_rejection("t", "node", "//:nm", "main.js", {}),
+            "typescript_test //typescript/tests:t with runner = \"node\" runs plain Node; `node_modules` needs runner = \"jest\".",
         ),
         expect_equal(
             "node rejects the jest config",
             typescript_test_rejection(
+                "t",
                 "node",
                 None,
                 "main.js",
                 {"config": "jest.config.cjs"},
             ),
-            "typescript_test with runner = \"node\" runs plain Node; `config` needs runner = \"jest\".",
+            "typescript_test //typescript/tests:t with runner = \"node\" runs plain Node; `config` needs runner = \"jest\".",
         ),
         expect_equal(
             "jest with ordinary kwargs is clean",
             typescript_test_rejection(
+                "t",
                 "jest",
                 "//:nm",
                 None,
@@ -589,6 +592,7 @@ dx_wrapper_contract_tests(
         expect_equal(
             "node with ordinary kwargs is clean",
             typescript_test_rejection(
+                "t",
                 "node",
                 None,
                 "main.js",

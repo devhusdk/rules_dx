@@ -279,9 +279,9 @@ def typescript_binary(name, *, srcs = None, main = None, deps = None, data = Non
 
 _typescript_test = node_test_forward_rule("typescript_*", _DX_TS_SOURCE_EXTS, TS_SOURCE_SPECS, _TS_PROJECT_ATTR)
 
-def typescript_test_rejection(runner, node_modules, main, kwargs):
+def typescript_test_rejection(name, runner, node_modules, main, kwargs):
     """Returns the rejection for bad typescript_test arguments, or None."""
-    return node_test_runner_rejection("typescript_test", runner, node_modules, main, kwargs)
+    return node_test_runner_rejection("typescript_test", name, runner, node_modules, main, kwargs)
 
 def _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, declaration_srcs, kwargs, testonly = True, size = "small"):
     """Declares the private ts_project for one TypeScript test or binary; size is the size of its typecheck test."""
@@ -333,7 +333,7 @@ def typescript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
     decl_rejection = typescript_declaration_srcs_rejection(declaration_srcs)
     if decl_rejection != None:
         fail(decl_rejection)
-    runner_rejection = typescript_test_rejection(runner, node_modules, main, kwargs)
+    runner_rejection = typescript_test_rejection(name, runner, node_modules, main, kwargs)
     if runner_rejection != None:
         fail(runner_rejection)
     _typescript_test_project(name, srcs, deps, tsconfig, extends, transpiler, declaration, declaration_srcs, kwargs)

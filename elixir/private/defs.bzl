@@ -161,4 +161,5 @@ _elixir_benchmark_lib = dx_private_dep_rule(
 
 def elixir_bench(name, *, srcs, tags = None, deps = None, **kwargs):
     """elixir_test run by dx bench: DxBench.run in srcs runs Benchee and writes dx-bench.json."""
+    dx_require_srcs("elixir_bench", name, srcs)
     dx_lib_bench_test(name, _elixir_benchmark_lib, elixir_test, dict(kwargs, srcs = srcs, deps = deps), tags = tags)

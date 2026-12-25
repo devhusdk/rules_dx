@@ -77,14 +77,7 @@ _python_forward_test = dx_executable_forward_rule(
 
 def python_main(kind, name, main, srcs):
     """Returns main, or the src named like the target in any directory, or the only src."""
-    if main != None:
-        return main
-    stem = dx_main_candidates(name, ".py")[0]
-    listed = srcs if type(srcs) == "list" else []
-    if len(listed) == 1:
-        return listed[0]
-    matches = [src for src in listed if str(src) == stem or str(src).endswith((":" + stem, "/" + stem))]
-    return dx_infer_main(kind, name, None, srcs, matches or [stem], srcs_only = True)
+    return dx_infer_main(kind, name, main, srcs, dx_main_candidates(name, ".py"), srcs_only = True)
 
 def python_library(name, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over py_library."""
@@ -169,4 +162,5 @@ def python_fuzz_test(name, *, srcs = None, main = None, visibility = None, tags 
 
 def python_bench(name, *, srcs = None, args = None, tags = None, deps = None, **kwargs):
     """python_test run by dx bench: pytest-benchmark numbers land in dx-bench.json."""
+    dx_require_srcs("python_bench", name, srcs)
     dx_lib_bench_test(name, _python_runner_plugin, python_test, dict(kwargs, srcs = srcs, args = ["-p", "dx_bench_plugin", "--benchmark-only"] + (args or []), deps = deps), tags = tags)

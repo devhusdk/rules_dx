@@ -127,7 +127,16 @@ deletes any simulator that an interrupted or timed-out run left behind.
 Booting a simulator can take minutes, and it counts as test time. When
 `simulator_runtime` equals `os_version` and `device_type` is
 `iPhone 16`, the test runs in the simulator you already booted for
-[iOS tests](#ios-tests).
+[iOS tests](#ios-tests). Set both lines, for example in your
+`user.bazelrc`:
+
+```text
+common --@rules_dx//apple:simulator_runtime=18.5
+common --local_resources=ios_simulator=1
+```
+
+With only the first line, Bazel rejects the test, because the test
+reserves an `ios_simulator` resource that your machine does not declare.
 
 One app test at a time uses that simulator on your Mac, also across
 workspaces and Bazel servers. A second one fails at once and names the

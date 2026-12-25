@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use super::apply::drop_download;
 use super::plan::{
-    bazel_pins, drop_binary, free_slot_bases, orphan_kept_because, unpinned_by,
+    bazel_pins, drop_binary, free_slot_bases, orphan_kept_because, unpinned_bazel,
     unused_install_bases,
 };
 use super::reclaim::{drop_base, drop_install_base, drop_unused_bases, slot_numbers};
@@ -45,10 +45,9 @@ pub(crate) fn sweep(pool: &Pool, host: &dyn Host) -> Option<Warning> {
 
 fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
     let servers = host.servers_checked()?;
-    let tool = host.bazelisk();
     let pins = bazel_pins(
         pool,
-        tool.as_ref().and_then(|found| found.pinned.as_deref()),
+        host.bazelisk().and_then(|tool| tool.pinned).as_deref(),
         None,
     );
     let roots = host.output_roots(&servers);
@@ -111,9 +110,7 @@ fn sweep_at(pool: &Pool, host: &dyn Host, now: u64) -> Option<Warning> {
     }
     let mut versions = 0usize;
     let mut maybe_used = 0usize;
-    let binaries = tool
-        .as_ref()
-        .map_or_else(|| Ok(Vec::new()), |found| unpinned_by(host, found, &pins));
+    let binaries = unpinned_bazel(pool, host, None);
     for binary in binaries.iter().flatten() {
         if !unused(bazelisk::last_used(binary, &labels)) {
             continue;

@@ -610,7 +610,7 @@ pub(super) fn disk_pressure(
 ) -> Result<(bool, Option<Warning>), WorktreeError> {
     let low = low_disk(host, &pool.base);
     let low_now = low.is_some();
-    let mut warning = low.map(|found| reclaim_locked(pool, host, Some(slot), found, lock, None));
+    let mut warning = low.map(|found| reclaim_locked(pool, host, Some(slot), found, lock));
     if let Some((dropped, still_low)) = make_room(pool, host, branch, reuse)? {
         let advice = if still_low { PRUNE_ADVICE } else { "" };
         match warning.as_mut() {

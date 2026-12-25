@@ -2,7 +2,6 @@ use crate::WorktreeError;
 use dx_error::notice::NoticeCode;
 
 use crate::configs::stale_configs;
-use crate::git::Checkout;
 use crate::host::{
     DiskSpace, Download, Host, OutputBase, Server, Snapshot, aside_path, download_stores,
     find_output_bases, has_owner, install_name, is_aside, is_moved, linked_output_bases,
@@ -193,15 +192,8 @@ pub(crate) fn reclaim_if_low(
         return Ok(None);
     };
     let lock = pool.lock()?;
-    let checkouts = pool.forget_missing(host, &lock);
-    Ok(Some(reclaim_locked(
-        pool,
-        host,
-        keep,
-        low,
-        &lock,
-        Some(checkouts),
-    )))
+    drop(pool.forget_missing(host, &lock));
+    Ok(Some(reclaim_locked(pool, host, keep, low, &lock)))
 }
 
 pub(super) fn reclaim_locked(
@@ -210,7 +202,6 @@ pub(super) fn reclaim_locked(
     keep: Option<u32>,
     (disk, before): (PathBuf, DiskSpace),
     _lock: &ExclusiveLease,
-    checkouts: Option<Result<Vec<Checkout>, WorktreeError>>,
 ) -> Warning {
     let servers = host.servers();
     let roots = host.output_roots(&servers);
@@ -290,7 +281,7 @@ pub(super) fn reclaim_locked(
         }
     }
     let mut versions = 0usize;
-    let binaries = unpinned_bazel(pool, host, checkouts);
+    let binaries = unpinned_bazel(pool, host, None);
     for binary in binaries.iter().flatten() {
         if host.interrupted().is_none() && disk_low(host, &binary.dir) && drop_binary(host, binary)
         {

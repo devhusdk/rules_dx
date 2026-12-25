@@ -504,6 +504,36 @@ fn no_cleanup_drops_an_install_base_that_may_be_in_use() {
     }
 }
 
+#[test]
+fn a_checkout_added_during_a_cleanup_keeps_its_bazel_version() {
+    for cleanup in [Cleanup::LowDiskOrphan, Cleanup::SweepOrphan] {
+        let fixture = Fixture::new();
+        let pool = fixture.pool();
+        let (host, home) = bazelisk_host(&fixture, "9.1.0\n");
+        let theirs = bazel_binary(&home, "bazelbuild", "9.0.0", "aa");
+        let unnamed = bazel_binary(&home, "bazelbuild", "8.0.0", "bb");
+        let roots = fixture.cache.join("bazel-root");
+        host.roots.lock().expect("roots").push(roots.clone());
+        let _unused = install_base_at(&roots, "a", at(host.now() - 8 * DAY));
+        let main = fixture.main.clone();
+        let hand = fixture.main.with_file_name("by-hand");
+        *host.on_remove.lock().expect("hook") = Some(Box::new(move || {
+            let shown = hand.to_str().expect("utf8");
+            drop(dx_test_git::git_ok(
+                &main,
+                &main,
+                &["worktree", "add", "--quiet", "--detach", shown],
+            ));
+            fs::write(hand.join(".bazelversion"), "9.0.0\n").expect("version file");
+        }));
+
+        let _skipped = clean_up(cleanup, &pool, &host, &fixture.main);
+
+        assert!(theirs.exists(), "{cleanup:?}");
+        assert!(!unnamed.exists(), "{cleanup:?}");
+    }
+}
+
 fn installs_in(roots: &Path) -> Vec<PathBuf> {
     fs::read_dir(roots.join("install"))
         .expect("installs")

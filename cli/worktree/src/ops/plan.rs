@@ -1,5 +1,5 @@
 use crate::WorktreeError;
-use crate::bazelisk::{self, Bazelisk, Binary, Pin};
+use crate::bazelisk::{self, Binary, Pin};
 use crate::cache;
 use crate::configs::{stale_configs, still_stale};
 use crate::git::{Checkout, Refs};
@@ -403,14 +403,6 @@ pub(super) fn unpinned_bazel(
         return Ok(Vec::new());
     };
     let pins = bazel_pins(pool, tool.pinned.as_deref(), checkouts);
-    unpinned_by(host, &tool, &pins)
-}
-
-pub(super) fn unpinned_by(
-    host: &dyn Host,
-    tool: &Bazelisk,
-    pins: &Pins,
-) -> Result<Vec<Binary>, PathIoError> {
     if !pins.complete() {
         return Ok(Vec::new());
     }

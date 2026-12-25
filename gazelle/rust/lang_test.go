@@ -1654,27 +1654,47 @@ func TestGenerateCargoCratesHub(t *testing.T) {
 }
 
 func TestHubForPackage(t *testing.T) {
-	cfg := config.New()
-	if got := hubForPackage(cfg, nil); got != common.HubName("cargo") {
-		t.Errorf("default hub = %q", got)
-	}
-	cfg.ModuleToApparentName = func(m string) string {
-		if m == common.HubName("cargo") {
-			return "renamed_crates"
+	const tags = `crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
+crate.from_cargo(name = "a", cargo_lock = "//:Cargo.lock", cargo_toml = "//:Cargo.toml")
+crate.from_cargo(name = "b", cargo_lock = "//:Cargo.lock", cargo_toml = "//:Cargo.toml")
+crate.from_cargo(name = "c", cargo_lock = "//sub:Cargo.lock", cargo_toml = "//sub:Cargo.toml")
+use_repo(crate, "a", "b", my_c = "c")
+`
+	loading := func(names ...string) *rule.File {
+		file := rule.EmptyFile("BUILD.bazel", "")
+		for _, name := range names {
+			load := rule.NewLoad(name)
+			load.Add("aliases")
+			load.Insert(file, len(file.Loads))
 		}
-		return ""
+		return file
 	}
-	if got := hubForPackage(cfg, nil); got != "renamed_crates" {
-		t.Errorf("apparent hub = %q", got)
-	}
-	file := rule.EmptyFile("BUILD.bazel", "")
-	for _, name := range []string{"//:data.bzl", "@x//:data.bzl", "@y//pkg:other.bzl", "@z//pkg:data.bzl"} {
-		load := rule.NewLoad(name)
-		load.Add("aliases")
-		load.Insert(file, len(file.Loads))
-	}
-	if got := hubForPackage(cfg, file); got != "z" {
-		t.Errorf("hub from existing data.bzl load = %q", got)
+	for name, c := range map[string]struct {
+		module, rel, apparent, directive string
+		file                             *rule.File
+		want                             string
+		failure                          bool
+	}{
+		"default":                     {want: common.HubName("cargo")},
+		"apparent name":               {apparent: "renamed_crates", want: "renamed_crates"},
+		"loaded without a tag":        {file: loading("//:data.bzl", "@x//:data.bzl", "@y//pkg:other.bzl", "@z//pkg:data.bzl"), want: "z"},
+		"tag over the loaded hub":     {module: tags, rel: "sub", file: loading("@z//pkg:data.bzl"), want: "my_c"},
+		"two tags, one loaded":        {module: tags, file: loading("@b//pkg:data.bzl"), want: "b"},
+		"two tags and a directive":    {module: tags, directive: "a", want: "a"},
+		"two tags without a decision": {module: tags, file: loading("@z//pkg:data.bzl"), failure: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := config.New()
+			cfg.RepoRoot = t.TempDir()
+			fixture.Write(t, cfg.RepoRoot, "MODULE.bazel", c.module)
+			cfg.ModuleToApparentName = func(string) string { return c.apparent }
+			cfg.Exts[languageName] = &rustConfig{cratesHub: c.directive}
+			l := &rustLang{}
+			got, err := l.hubForPackage(cfg, c.file, c.rel, &cargoManifest{})
+			if got != c.want || (err != nil) != c.failure {
+				t.Errorf("hub = %q, error %v; want %q, failure %t", got, err, c.want, c.failure)
+			}
+		})
 	}
 }
 

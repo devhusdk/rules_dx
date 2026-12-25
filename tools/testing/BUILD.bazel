@@ -13,8 +13,6 @@ load(":test.bzl", "testing_rust_test")
 
 package(default_visibility = VIS_TOOLS_CLI_TEST)
 
-# gazelle:resolve rust dx_nested //tools/testing/nested:dx_nested
-# gazelle:resolve rust dx_nested_core //tools/testing/nested:dx_nested_core
 # gazelle:exclude web_app_site_client.test.js
 
 exports_files(

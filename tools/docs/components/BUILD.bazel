@@ -3,8 +3,6 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS", "VIS_TOOLS_PUBLIC")
 
-# gazelle:resolve rust dx_site_aggregate //tools/docs/site/aggregate:dx_site_aggregate
-
 package(default_visibility = VIS_TOOLS_PUBLIC)
 
 exports_files(

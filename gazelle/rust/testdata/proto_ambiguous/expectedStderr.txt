@@ -1,0 +1,2 @@
+Generation failed:
+rust: //app: ambiguous import "api_proto" resolves to [//v1/api:api_proto_rs, //v2/api:api_proto_rs]; add "# gazelle:resolve rust api_proto <label>" to app/BUILD.bazel

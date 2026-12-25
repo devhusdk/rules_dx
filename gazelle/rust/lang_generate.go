@@ -231,7 +231,11 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 		return language.GenerateResult{}
 	}
 	var result language.GenerateResult
-	hub := hubForPackage(args.Config, args.File)
+	hub, err := l.hubForPackage(args.Config, args.File, args.Rel, manifest)
+	if err != nil {
+		l.fail(common.InPackage(args.Rel), "rust: %s: %v", manifestPath, err)
+		return language.GenerateResult{}
+	}
 	owned := manifestHubCrates(hub, manifest)
 	owners := make(map[string]sourceOwner)
 	lib := siblingLib(manifest)
@@ -363,27 +367,6 @@ func (l *rustLang) generateCargo(args language.GenerateArgs, walked, files []str
 	followManifest(args.File, result.Gen, manifest)
 	loadCratesHub(args.File, hub, manifest.packageName, crateDataUse(args.File, result.Gen, dropsCall))
 	return result
-}
-
-// hubForPackage prefers the directive, then the hub the file already loads crate data from.
-func hubForPackage(c *config.Config, f *rule.File) string {
-	if hub := cratesHub(c); hub != "" {
-		return hub
-	}
-	if f != nil {
-		for _, load := range f.Loads {
-			if hub, ok := crateDataHub(load); ok {
-				return hub
-			}
-		}
-	}
-	hub := common.HubName("cargo")
-	if c != nil && c.ModuleToApparentName != nil {
-		if apparent := c.ModuleToApparentName(hub); apparent != "" {
-			return apparent
-		}
-	}
-	return hub
 }
 
 // crateDataHub reports the hub of a per-package data.bzl load or a legacy root defs.bzl load.

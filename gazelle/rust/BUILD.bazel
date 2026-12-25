@@ -10,6 +10,12 @@ package(default_visibility = ["//visibility:private"])
 exports_files(
     [
         "testdata/consumer_root/MODULE.bazel",
+        "testdata/crate_hub_not_imported/MODULE.bazel",
+        "testdata/crate_hubs/MODULE.bazel",
+        "testdata/crate_hubs_ambiguous/MODULE.bazel",
+        "testdata/crate_other_workspace/MODULE.bazel",
+        "testdata/crate_versions_ambiguous/MODULE.bazel",
+        "testdata/proto_ambiguous/MODULE.bazel",
         "testdata/proto_import/MODULE.bazel",
     ],
     visibility = [
@@ -31,6 +37,7 @@ go_library(
         "cargo_lock.go",
         "cargo_toml.go",
         "corpus.go",
+        "crate_hubs.go",
         "doc.go",
         "includes.go",
         "lang.go",

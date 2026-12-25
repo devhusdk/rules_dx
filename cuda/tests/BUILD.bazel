@@ -1,3 +1,4 @@
+load("@dx_crates//cuda_tests:data.bzl", "all_crate_deps")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("//cc:defs.bzl", "cc_test")
 load("//cc/private:defs.bzl", "CC_COVERAGE_INPUTS")
@@ -207,11 +208,13 @@ rust_test(
         "DX_GPU_TEST_UNDECLARED": "$(rootpath :saxpy_gpu_probe_undeclared)",
     },
     target_compatible_with = CUDA_COMPATIBLE_WITH,
-    deps = [
+    deps = all_crate_deps(
+        normal = True,
+        normal_dev = True,
+    ) + [
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
         "//tools/testing/image:dx_testing_image",
-        "@dx_crates//serde_json",
     ],
 )
 

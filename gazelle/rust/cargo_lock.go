@@ -2,8 +2,10 @@ package rust
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
@@ -19,6 +21,7 @@ type cargoLock struct {
 
 type cargoLockPackage struct {
 	Name         string   `toml:"name"`
+	Version      string   `toml:"version"`
 	Source       string   `toml:"source"`
 	Dependencies []string `toml:"dependencies"`
 }
@@ -39,18 +42,17 @@ func (l *rustLang) lockedCratesOf(repoRoot, rel string, manifest *cargoManifest)
 	if root == nil {
 		rootRel = rel
 	}
-	lock, err := l.cargoLockAt(repoRoot, rootRel)
+	lock, err := l.cargoLockAt(repoRoot, path.Join(rootRel, cargoLockFile))
 	if lock == nil {
 		return nil, err
 	}
 	return lock.dependenciesOf(manifest.packageName), nil
 }
 
-func (l *rustLang) cargoLockAt(repoRoot, rel string) (*cargoLock, error) {
-	if lock, ok := l.cargoLocks[rel]; ok {
+func (l *rustLang) cargoLockAt(repoRoot, lockPath string) (*cargoLock, error) {
+	if lock, ok := l.cargoLocks[lockPath]; ok {
 		return lock, nil
 	}
-	lockPath := path.Join(rel, cargoLockFile)
 	content, err := common.ReadOptional(filepath.Join(repoRoot, filepath.FromSlash(lockPath)))
 	if err != nil {
 		return nil, fmt.Errorf("rust: %s: %w", lockPath, err)
@@ -65,7 +67,7 @@ func (l *rustLang) cargoLockAt(repoRoot, rel string) (*cargoLock, error) {
 	if l.cargoLocks == nil {
 		l.cargoLocks = make(map[string]*cargoLock)
 	}
-	l.cargoLocks[rel] = lock
+	l.cargoLocks[lockPath] = lock
 	return lock, nil
 }
 
@@ -136,4 +138,32 @@ func (locked lockedCrates) label(hub string, dep cargoDependency) (string, bool)
 	default:
 		return "@" + hub + "//" + dep.label + "-" + match.version, true
 	}
+}
+
+func (lock *cargoLock) memberCrates(hub string) map[string][]string {
+	external := make(map[string]map[string]bool)
+	for _, pkg := range lock.Package {
+		if pkg.Source == "" {
+			continue
+		}
+		if external[pkg.Name] == nil {
+			external[pkg.Name] = make(map[string]bool)
+		}
+		external[pkg.Name][pkg.Version] = true
+	}
+	crates := make(map[string][]string)
+	for name, versions := range lock.memberVersions() {
+		for _, version := range slices.Sorted(maps.Keys(versions)) {
+			if version == "" && len(external[name]) == 0 || version != "" && !external[name][version] {
+				continue
+			}
+			label := "@" + hub + "//" + name
+			if len(versions) > 1 {
+				label += "-" + version
+			}
+			crate := crateNameEscaper.Replace(name)
+			crates[crate] = append(crates[crate], label)
+		}
+	}
+	return crates
 }

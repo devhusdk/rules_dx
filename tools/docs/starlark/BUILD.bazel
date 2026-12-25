@@ -6,8 +6,6 @@ load("//rust:defs.bzl", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_TOOLS")
 
-# gazelle:resolve rust stardoc_output_proto //tools/docs/starlark:stardoc_output_rs
-
 package(default_visibility = VIS_TOOLS)
 
 exports_files([

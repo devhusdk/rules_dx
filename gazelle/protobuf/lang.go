@@ -172,7 +172,7 @@ func (l *protoLang) keepUnreadOptionDeps(c *config.Config, r *rule.Rule, from la
 
 func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() == rustKind {
-		return []resolve.ImportSpec{{Lang: "rust", Imp: r.Name()}}
+		return rustImports(r)
 	}
 	if r.Kind() == tsKind {
 		return tsImports(r, f)
@@ -343,6 +343,14 @@ func addProtoRefs(args language.GenerateArgs, result language.GenerateResult, en
 		}
 	}
 	return result
+}
+
+func rustImports(r *rule.Rule) []resolve.ImportSpec {
+	proto, err := label.Parse(r.AttrString("proto"))
+	if err != nil {
+		return nil
+	}
+	return []resolve.ImportSpec{{Lang: "rust", Imp: strings.NewReplacer("-", "_", "/", "_").Replace(proto.Name)}}
 }
 
 func tsImports(r *rule.Rule, f *rule.File) []resolve.ImportSpec {

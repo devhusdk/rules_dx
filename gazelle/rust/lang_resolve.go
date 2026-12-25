@@ -573,6 +573,40 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 		}
 		aliases[rel] = name
 	}
+	lists := func(choice string) bool {
+		target := common.CanonicalLabel(from, choice)
+		return slices.ContainsFunc(imports.listed, func(dep string) bool { return common.CanonicalLabel(from, dep) == target })
+	}
+	find := func(name string) []resolve.FindResult {
+		matches := lookup(name)
+		if len(matches) > 1 {
+			if i := slices.IndexFunc(matches, func(m resolve.FindResult) bool { return m.Label == from || lists(m.Label.String()) }); i >= 0 {
+				return matches[i : i+1]
+			}
+		}
+		return matches
+	}
+	addLocked := func(name string) bool {
+		if !imports.noManifest {
+			return false
+		}
+		labels, err := l.workspaceCrate(c, from.Pkg, name)
+		if err != nil {
+			l.fail(common.InPackage(from.Pkg), "rust: %s: import %q: %v", from, name, err)
+			return true
+		}
+		if i := slices.IndexFunc(labels, lists); i >= 0 && len(labels) > 1 {
+			labels = labels[i : i+1]
+		}
+		if len(labels) > 1 {
+			l.errors = append(l.errors, common.AmbiguousImportError(c, "rust", from, name, "["+strings.Join(labels, ", ")+"]"))
+			return true
+		}
+		if len(labels) == 1 {
+			addDep(name, labels[0])
+		}
+		return len(labels) == 1
+	}
 	for _, name := range all {
 		spec := resolve.ImportSpec{Lang: languageName, Imp: name}
 		if override, found := resolve.FindRuleWithOverride(c, spec, languageName); found {
@@ -590,7 +624,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				continue
 			}
 		}
-		matches := lookup(name)
+		matches := find(name)
 		switch len(matches) {
 		case 1:
 			if matches[0].Label != from {
@@ -606,7 +640,7 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 				deps[builtinLabel(c, from, name)] = true
 				continue
 			}
-			if imports.libNames[name] {
+			if imports.libNames[name] || addLocked(name) {
 				continue
 			}
 			if imports.deferred[name] {
@@ -637,12 +671,19 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			addDep(name, override.Rel(from.Repo, from.Pkg).String())
 			continue
 		}
-		matches := lookup(name)
+		matches := find(name)
 		if len(matches) == 1 {
 			if matches[0].Label != from {
 				addDep(name, matches[0].Label.Rel(from.Repo, from.Pkg).String())
 				noteAlias(name, matches[0])
 			}
+			continue
+		}
+		if len(matches) > 1 && !imports.declared[name] {
+			l.errors = append(l.errors, common.AmbiguousImportError(c, "rust", from, name, formatMatches(matches)))
+			continue
+		}
+		if !imports.declared[name] && addLocked(name) {
 			continue
 		}
 		if i := slices.IndexFunc(imports.writtenDeps, func(dep string) bool { return labelNamesCrate(from, dep, name) }); i >= 0 {

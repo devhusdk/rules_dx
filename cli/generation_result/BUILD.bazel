@@ -5,9 +5,6 @@ load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
-# gazelle:resolve rust proto //core/codegen/proto:result_proto_rs
-# gazelle:resolve rust result_proto //core/codegen/proto:result_proto_rs
-
 package(default_visibility = VIS_CLI)
 
 rust_library(

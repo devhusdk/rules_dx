@@ -1,0 +1,9 @@
+load("@rules_dx//rust:defs.bzl", "rust_library")
+load("@third_party//cli:data.bzl", "all_crate_deps")
+
+rust_library(
+    name = "cli",
+    srcs = ["src/lib.rs"],
+    visibility = ["//visibility:public"],
+    deps = all_crate_deps(normal = True),
+)

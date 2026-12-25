@@ -31,7 +31,10 @@ so does a package that has a `dub.sdl` instead of a `dub.json`.
 ## Generate
 
 `dx generate` writes one `d_library` per directory of D modules.
-`gazelle/d/testdata/modules/README.md` shows how modules map to targets.
+
+- A module declaration must match the path of its file: `module app.util;`
+  belongs in `app/util.d`. Otherwise generation fails.
+- Files read with `import("file")` go to `string_srcs`.
 
 Next to a `dub.json`:
 

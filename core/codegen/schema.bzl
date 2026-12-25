@@ -5,6 +5,7 @@ load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
+load("//core:platform_key.bzl", "target_is_windows", "windows_os_attr")
 load("//core:stage.bzl", "check_schema_imports", "check_schema_outputs")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load(":codegen.bzl", "CODEGEN_LIBRARY_ATTRS", "codegen_library_providers", "codegen_package_file", "codegen_srcjar", "codegen_tree_file")
@@ -73,8 +74,8 @@ def schema_java_compile(ctx, srcjar, jar_name, deps):
         javac_opts = ["-Xlint:none", "-nowarn"],
     )
 
-def schema_cc_aspect(info, generate, attrs, runtime = None, copts = []):
-    """Aspect generating each schema library's C++ once; generate(ctx, target, schemas) returns struct(srcs, hdrs, includes, quote_includes) and, for a generator that reads them from the SchemaCcInfo of the deps, a list of imports. Without a runtime the C++ is headers only and is not compiled."""
+def schema_cc_aspect(info, generate, attrs, runtime = None, cxx_standard = None, copts = []):
+    """Aspect generating each schema library's C++ once; generate(ctx, target, schemas) returns struct(srcs, hdrs, includes, quote_includes) and, for a generator that reads them from the SchemaCcInfo of the deps, a list of imports. Without a runtime the C++ is headers only and is not compiled; with one, it is compiled as cxx_standard, such as c++17."""
 
     def _impl(target, ctx):
         schemas = target[info]
@@ -91,7 +92,7 @@ def schema_cc_aspect(info, generate, attrs, runtime = None, copts = []):
                 public_hdrs = out.hdrs,
                 includes = out.includes,
                 quote_includes = out.quote_includes,
-                user_compile_flags = copts,
+                user_compile_flags = [("/std:" if target_is_windows(ctx) else "-std=") + cxx_standard] + copts,
                 runtime = ctx.attr._runtime[CcInfo],
                 dep_infos = dep_infos,
             )
@@ -107,7 +108,7 @@ def schema_cc_aspect(info, generate, attrs, runtime = None, copts = []):
             imports = depset(getattr(out, "imports", []), order = "postorder", transitive = dep_imports),
         )]
 
-    compile_attrs = {"_runtime": attr.label(default = runtime, providers = [CcInfo])} | CC_TOOLCHAIN_ATTRS if runtime else {}
+    compile_attrs = {"_runtime": attr.label(default = runtime, providers = [CcInfo]), "_windows_os": windows_os_attr()} | CC_TOOLCHAIN_ATTRS if runtime else {}
     return aspect(
         implementation = _impl,
         attr_aspects = ["deps"],

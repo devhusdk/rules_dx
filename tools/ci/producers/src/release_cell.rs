@@ -12,9 +12,8 @@ use dx_tool_sys::fs::remove_tree;
 
 const BAZEL: &str = "bazel";
 const CODESIGN: &str = "codesign";
-const CONFIG: &str = "--config=dx_build_release";
+const CONFIG: &str = "--config=release_cell";
 const LICENSE_CELL: &str = "dx-linux-x86_64";
-const PURE: &str = "--@rules_go//go/config:pure";
 const QUERY_TIMEOUT: Duration = Duration::from_mins(30);
 const RELEASE: &str = "//deploy/private/release";
 const RELEASE_ASSETS: &str = include_str!(env!("DX_RELEASE_ASSETS"));
@@ -56,7 +55,6 @@ struct License {
 
 struct CellAssets {
     binaries: Vec<Asset>,
-    gazelle: Asset,
     licenses: Vec<License>,
     notices: Vec<Asset>,
 }
@@ -68,12 +66,11 @@ impl CellAssets {
             .unwrap_or(cell)
             .replacen('-', "_", 1);
         let mut binaries = Vec::new();
-        let mut gazelle = None;
         let mut licenses = Vec::new();
         let mut notices = Vec::new();
         for line in RELEASE_ASSETS.lines() {
             match *line.split(' ').collect::<Vec<_>>().as_slice() {
-                ["cell", "binary" | "shim", on, name, label] if on == platform => {
+                ["cell" | "gazelle", "binary" | "shim", on, name, label] if on == platform => {
                     binaries.push(Asset { label, name });
                 }
                 ["cell", "notice", on, name, label] if on == platform => {
@@ -85,16 +82,14 @@ impl CellAssets {
                         name,
                     });
                 }
-                ["gazelle", "binary", on, name, label] if on == platform => {
-                    gazelle = Some(Asset { label, name });
-                }
                 _ => {}
             }
         }
+        if binaries.is_empty() {
+            return Err(format!("cli/prebuilt/tools.bzl ships nothing for {cell}"));
+        }
         Ok(Self {
             binaries,
-            gazelle: gazelle
-                .ok_or_else(|| format!("cli/prebuilt/tools.bzl ships nothing for {cell}"))?,
             licenses,
             notices,
         })
@@ -119,11 +114,8 @@ impl Bazel {
         command
     }
 
-    fn exec_path(&self, flags: &[&str], target: &str) -> Result<String, String> {
-        let mut args = vec!["cquery", CONFIG];
-        args.extend_from_slice(flags);
-        args.extend_from_slice(&["--output=files", target]);
-        self.output(&args)
+    fn exec_path(&self, target: &str) -> Result<String, String> {
+        self.output(&["cquery", CONFIG, "--output=files", target])
     }
 
     fn execution_root(&self) -> Result<PathBuf, String> {
@@ -131,8 +123,8 @@ impl Bazel {
             .map(PathBuf::from)
     }
 
-    fn file(&self, root: &Path, flags: &[&str], target: &str) -> Result<PathBuf, String> {
-        Ok(root.join(self.exec_path(flags, &format!("config({target}, target)"))?))
+    fn file(&self, root: &Path, target: &str) -> Result<PathBuf, String> {
+        Ok(root.join(self.exec_path(&format!("config({target}, target)"))?))
     }
 
     fn output(&self, args: &[&str]) -> Result<String, String> {
@@ -154,7 +146,7 @@ impl Bazel {
     }
 
     fn source(&self, output_base: &Path, workspace: &Path, label: &str) -> Result<PathBuf, String> {
-        source_file(output_base, workspace, &self.exec_path(&[], label)?)
+        source_file(output_base, workspace, &self.exec_path(label)?)
     }
 
     fn workspace(&self) -> Result<PathBuf, String> {
@@ -312,15 +304,12 @@ fn rebuild_cell(
     rebuild.build(&no_cache, &rebuilt_targets)?;
     let rebuild_root = rebuild.execution_root()?;
     let rebuilt_archive = env.temp.join(format!("rebuilt-{archive_name}"));
-    copy(
-        &rebuild.file(&rebuild_root, &[], &host_cell)?,
-        &rebuilt_archive,
-    )?;
+    copy(&rebuild.file(&rebuild_root, &host_cell)?, &rebuilt_archive)?;
     for asset in &assets.binaries {
         let rebuilt_binary = env.temp.join(format!("rebuilt-{}", asset.name));
         release_copy(
             &env.cell,
-            &rebuild.file(&rebuild_root, &[], asset.label)?,
+            &rebuild.file(&rebuild_root, asset.label)?,
             &rebuilt_binary,
         )?;
         if !same_bytes(&out.join(asset.name), &rebuilt_binary)? {
@@ -330,7 +319,7 @@ fn rebuild_cell(
     let qualify_symbols = match symbols {
         Some(asset) => {
             let rebuilt_symbols = env.temp.join(format!("rebuilt-{asset}"));
-            copy(&rebuild.file(&rebuild_root, &[], pdb)?, &rebuilt_symbols)?;
+            copy(&rebuild.file(&rebuild_root, pdb)?, &rebuilt_symbols)?;
             vec![
                 "--symbols".to_owned(),
                 out.join(asset).display().to_string(),
@@ -340,21 +329,6 @@ fn rebuild_cell(
         }
         None => Vec::new(),
     };
-    let mut gazelle_build = vec![PURE];
-    gazelle_build.extend_from_slice(&no_cache);
-    rebuild.build(&gazelle_build, &[assets.gazelle.label])?;
-    let rebuilt_gazelle = env.temp.join(format!("rebuilt-{}", assets.gazelle.name));
-    release_copy(
-        &env.cell,
-        &rebuild.file(&rebuild_root, &[PURE], assets.gazelle.label)?,
-        &rebuilt_gazelle,
-    )?;
-    if !same_bytes(&out.join(assets.gazelle.name), &rebuilt_gazelle)? {
-        return Err(format!(
-            "{} differs between two builds",
-            assets.gazelle.name
-        ));
-    }
     rebuild.run(&["shutdown"])?;
     Ok((rebuilt_archive, qualify_symbols))
 }
@@ -371,12 +345,12 @@ fn copy_assets(
     for asset in &assets.binaries {
         release_copy(
             &env.cell,
-            &main.file(root, &[], asset.label)?,
+            &main.file(root, asset.label)?,
             &out.join(asset.name),
         )?;
     }
     for notice in &assets.notices {
-        copy(&main.file(root, &[], notice.label)?, &out.join(notice.name))?;
+        copy(&main.file(root, notice.label)?, &out.join(notice.name))?;
     }
     for license in &assets.licenses {
         write_license(main, &output_base, &workspace, license, out)?;
@@ -409,25 +383,18 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
     if symbols.is_some() {
         main.build(&[], &[&pdb, &pdb_sbom])?;
     }
-    let gazelle_flags = [PURE];
-    main.build(&gazelle_flags, &[assets.gazelle.label])?;
     let root = main.execution_root()?;
-    release_copy(
-        &env.cell,
-        &main.file(&root, &gazelle_flags, assets.gazelle.label)?,
-        &out.join(assets.gazelle.name),
-    )?;
     copy_assets(&main, env, out, &root, &assets)?;
-    let dx = main.file(&root, &[], "//cli/cli:dx")?;
+    let dx = main.file(&root, "//cli/cli:dx")?;
     if is_macos_arm64(&env.cell) && !codesign(&["--verify", "--strict"], &dx)? {
         return Err(format!(
             "{} has no code signature; the macOS arm64 archive ships the linker-signed dx",
             dx.display()
         ));
     }
-    let tool = main.file(&root, &[], &format!("{RELEASE}:release_cell"))?;
-    let matrix = main.file(&root, &[], &format!("{RELEASE}:release_matrix"))?;
-    let built = main.file(&root, &[], &format!("{RELEASE}:dx_host_cell"))?;
+    let tool = main.file(&root, &format!("{RELEASE}:release_cell"))?;
+    let matrix = main.file(&root, &format!("{RELEASE}:release_matrix"))?;
+    let built = main.file(&root, &format!("{RELEASE}:dx_host_cell"))?;
     let version = run_output(
         Command::new(&tool).args(["version", "--exe"]).arg(dx),
         TOOL_TIMEOUT,
@@ -436,7 +403,7 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
     let archive = out.join(&archive_name);
     copy(&built, &archive)?;
     copy(
-        &main.file(&root, &[], &format!("{RELEASE}:dx_host_cell_sbom"))?,
+        &main.file(&root, &format!("{RELEASE}:dx_host_cell_sbom"))?,
         &out.join(format!("{archive_name}.spdx.json")),
     )?;
     write(
@@ -445,9 +412,9 @@ fn build_cell(env: &Env, out: &Path) -> Result<(), String> {
     )?;
     if let Some(asset) = symbols.as_ref() {
         let target = out.join(asset);
-        copy(&main.file(&root, &[], &pdb)?, &target)?;
+        copy(&main.file(&root, &pdb)?, &target)?;
         copy(
-            &main.file(&root, &[], &pdb_sbom)?,
+            &main.file(&root, &pdb_sbom)?,
             &out.join(format!("{asset}.spdx.json")),
         )?;
         write(
@@ -598,7 +565,6 @@ mod tests {
             .flat_map(|cell| {
                 let CellAssets {
                     binaries,
-                    gazelle,
                     licenses,
                     notices,
                 } = assets(cell);
@@ -607,7 +573,6 @@ mod tests {
                     .chain(&notices)
                     .map(|asset| asset.name)
                     .chain(licenses.iter().map(|license| license.name))
-                    .chain([gazelle.name])
                     .collect::<Vec<_>>()
             })
             .collect();
@@ -625,8 +590,8 @@ mod tests {
     #[test]
     fn a_cell_ships_the_assets_of_its_own_platform() {
         assert_eq!(
-            assets("dx-linux-x86_64").gazelle.name,
-            "dx-gazelle-linux-x86_64"
+            binaries("dx-linux-x86_64", "gazelle"),
+            ["dx-gazelle-linux-x86_64"]
         );
         assert_eq!(
             binaries("dx-windows-arm64", "launcher"),

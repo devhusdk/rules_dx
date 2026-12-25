@@ -41,7 +41,7 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
                         head,
                         "run",
                         &[
-                            resolver(set)?,
+                            &resolver(workspace, set)?,
                             "--",
                             "--dir",
                             &workspace.join(&set.dir).to_string_lossy(),

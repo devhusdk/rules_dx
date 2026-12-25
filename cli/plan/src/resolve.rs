@@ -1,4 +1,5 @@
 pub mod base;
+pub mod checks;
 pub mod classify;
 pub mod codegen_expand;
 pub mod config_scope;
@@ -20,6 +21,7 @@ pub mod run_deploy;
 pub mod test_map;
 pub mod types;
 
+pub use checks::{Checks, SelectedChecks, opt_out_tag};
 pub use classify::first_line;
 pub(crate) use classify::{classify_generate_scopes, classify_scopes, files_graph, parse_owners};
 pub use codegen_expand::expand_codegen_roots;
@@ -41,7 +43,9 @@ pub use query::quote_set;
 pub(crate) use query::run_label_query;
 pub use query::run_label_query_file;
 pub use repository_query::{RepositoryOptionsQuery, with_analysis_query};
-pub use rule_graph::{PlatformRound, RuleGraph, direct_inputs, platform_rounds};
+pub use rule_graph::{
+    PlatformRound, RuleGraph, direct_inputs, languages_in_scope, platform_rounds,
+};
 pub use run_deploy::{
     DeployInfo, DeployTarget, ReleaseDeployments, check_deployable, deploy_label_hint,
     release_deployments, resolve_deploy, resolve_run,

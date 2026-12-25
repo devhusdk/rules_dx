@@ -1,73 +1,44 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "typescript",
-  "title": "TypeScript",
-  "family": "core",
-  "ecosystems": [
-    "npm"
-  ],
-  "depcheck": "ts",
-  "semver": true,
-  "manifests": [
-    "package.json"
-  ],
-  "lockfiles": [
-    "pnpm-lock.yaml"
-  ],
-  "commands": {
-    "tsdk": "@rules_dx//typescript/private/ide:tsdk"
-  },
-  "tools": [
-    "biome",
-    "eslint"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "limits": {
-    "typescript_playwright": {
-      "title": "typescript_playwright_test",
-      "platforms": [
-        "linux_arm64",
-        "linux_x86_64",
-        "macos_arm64"
-      ],
-      "reason": "rules_dx has no Chromium pin for this platform"
-    }
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "javascript/private/quality:js.bzl",
-    "classes": [
-      "tsx",
-      "typescript"
-    ],
-    "defaults": {
-      "format": [
-        "biome"
-      ],
-      "lint": [
-        "biome",
-        "typos"
-      ],
-      "typecheck": [
-        "tsc"
-      ]
-    },
-    "file_extensions": [
-      ".cts",
-      ".mts",
-      ".ts",
-      ".tsx"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/typescript:aspect.bzl"
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "typescript",
+	"title": "TypeScript",
+	"family": "core",
+	"ecosystems": ["npm"],
+	"depcheck": "ts",
+	"semver": true,
+	"manifests": ["package.json"],
+	"lockfiles": ["pnpm-lock.yaml"],
+	"commands": {
+		"tsdk": "@rules_dx//typescript/private/ide:tsdk"
+	},
+	"tools": ["biome", "eslint"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"limits": {
+		"typescript_playwright": {
+			"title": "typescript_playwright_test",
+			"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+			"reason": "rules_dx has no Chromium pin for this platform"
+		}
+	},
+	"pins": ["pins.json"],
+	"rule_files": ["@aspect_rules_ts//ts/private:ts_project.bzl"],
+	"quality": {
+		"bzl": "javascript/private/quality:js.bzl",
+		"classes": ["tsx", "typescript"],
+		"defaults": {
+			"format": ["biome"],
+			"lint": ["biome", "typos"],
+			"typecheck": ["tsc"]
+		},
+		"file_extensions": [".cts", ".mts", ".ts", ".tsx"]
+	},
+	"docs": {
+		"bzl": "tools/docs/typescript:aspect.bzl"
+	}
 }

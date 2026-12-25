@@ -26,11 +26,6 @@ rust_test(
     ) + ["//core/codegen/proto:result_proto_rs"],
 )
 
-exports_files([
-    "Cargo.toml",
-    "src/lib.rs",
-])
-
 real_source_target(
     name = "corpus_sources",
     starlark_srcs = ["BUILD.bazel"],

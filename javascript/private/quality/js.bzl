@@ -1,14 +1,15 @@
 """JavaScript and TypeScript real quality aspects."""
 
 load("@aspect_rules_js//js:providers.bzl", "JsInfo")
-load("//core/quality:family_hooks.bzl", "default_files_hook", "upstream_files", "without")
+load("//core/quality:family_hooks.bzl", "upstream_files", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//javascript/private:source_specs.bzl", "JS_LIBRARY_SOURCE_SPECS", "TS_SOURCE_SPECS")
-load("//typescript/private/quality:tsc.bzl", "FRAMEWORKS", "TscInfo", "is_ts_project", "tsc_aspect")
+load("//javascript/private/quality:prettier_redocly.bzl", _PRETTIER_REDOCLY_HOOKS = "HOOKS", _PRETTIER_REDOCLY_HOOK_ORDER = "HOOK_ORDER", _PRETTIER_REDOCLY_SHARD_SPECS = "SHARD_SPECS", _PRETTIER_REDOCLY_TOOLS = "TOOLS")
+load("//javascript/private/quality:tsc.bzl", "FRAMEWORKS", "TscInfo", "is_ts_project", "tsc_aspect")
 
 visibility(["//avro/tests/conformance", "//core/quality", "//core/quality/testdata", "//php/tests/conformance", "//tools/testing/conformance", "@dx_quality//..."])
 
-TOOLS = {
+TOOLS = _PRETTIER_REDOCLY_TOOLS | {
     "eslint": {
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
         "extra": "files",
@@ -29,20 +30,6 @@ TOOLS = {
         "kind": "executable",
         "resources": "heavy",
         "shard": "graphql_eslint",
-    },
-    "prettier": {
-        "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
-        "extra": "files",
-        "kind": "executable",
-        "resources": "light",
-        "shard": "prettier",
-    },
-    "redocly": {
-        "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
-        "extra": "files",
-        "kind": "executable",
-        "resources": "light",
-        "shard": "redocly",
     },
     "remark": {
         "env": [["JS_BINARY__NO_CD_BINDIR", "1"]],
@@ -65,7 +52,7 @@ TOOLS = {
     },
 }
 
-SHARD_SPECS = {
+SHARD_SPECS = _PRETTIER_REDOCLY_SHARD_SPECS | {
     "real_js_eslint_lint": {
         "capability": "lint",
         "requires": [tsc_aspect],
@@ -82,14 +69,6 @@ SHARD_SPECS = {
     "real_js_graphql_eslint_typecheck": {
         "capability": "typecheck",
         "shard": "graphql_eslint",
-    },
-    "real_js_prettier_format": {
-        "capability": "format",
-        "shard": "prettier",
-    },
-    "real_js_redocly_lint": {
-        "capability": "lint",
-        "shard": "redocly",
     },
     "real_js_remark_format": {
         "capability": "format",
@@ -127,12 +106,11 @@ def _eslint_hook(target, _ctx, _resolved, _capability, _what, _shared):
         env = [["DX_ESLINT_TYPED", "1"]],
     )
 
-HOOK_ORDER = ["eslint", "tsc", "redocly"]
+HOOK_ORDER = ["eslint", "tsc"] + _PRETTIER_REDOCLY_HOOK_ORDER
 
-HOOKS = {
+HOOKS = _PRETTIER_REDOCLY_HOOKS | {
     "eslint": _eslint_hook,
     "tsc": _tsc_hook,
-    "redocly": default_files_hook(["yaml", "yml", "json"]),
 }
 
 _SPECS = JS_LIBRARY_SOURCE_SPECS + TS_SOURCE_SPECS + [(framework, framework) for framework in FRAMEWORKS]

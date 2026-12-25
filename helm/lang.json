@@ -1,40 +1,28 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "helm",
-  "title": "Helm",
-  "family": "core",
-  "ecosystems": [],
-  "manifests": [
-    "Chart.yaml"
-  ],
-  "lockfiles": [],
-  "tools": [
-    "helm",
-    "prettier",
-    "trivy_config"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "pins": [],
-  "quality": {
-    "bzl": "kubernetes/private/quality:kubernetes.bzl",
-    "defaults": {
-      "format": [],
-      "lint": [
-        "helm",
-        "trivy_config",
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [],
-    "file_names": [
-      "Chart.yaml"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "helm",
+	"title": "Helm",
+	"family": "core",
+	"ecosystems": [],
+	"manifests": ["Chart.yaml"],
+	"lockfiles": [],
+	"tools": ["helm", "prettier", "trivy_config"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": [],
+	"quality": {
+		"bzl": "kubernetes/private/quality:kubernetes.bzl",
+		"defaults": {
+			"format": [],
+			"lint": ["helm", "trivy_config", "typos"],
+			"typecheck": ["schema_check"]
+		},
+		"file_extensions": [],
+		"file_names": ["Chart.yaml"]
+	}
 }

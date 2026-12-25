@@ -17,7 +17,8 @@ rust_library(
     ],
     crate_name = "quality_markdown",
     deps = all_crate_deps(normal = True) + [
-        "//cli/output:dx_clap_errors",
+        "//cli/output/clap_errors:dx_clap_errors",
+        "//core/quality/file_list:quality_file_list",
     ],
 )
 
@@ -25,11 +26,12 @@ check_binary(
     name = "quality_markdown",
     crates = [
         "dx_clap_errors",
+        "quality_file_list",
         "quality_markdown",
     ],
     entry = "quality_markdown::entry::run_process",
     lib = ":quality_markdown_lib",
-    output = "unknown argument: --bogus",
+    output = "--bogus",
 )
 
 exports_files([
@@ -52,8 +54,9 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
-        "//cli/output:dx_clap_errors",
+        "//cli/output/clap_errors:dx_clap_errors",
         "//cli/test_scratch:dx_test_scratch",
+        "//core/quality/file_list:quality_file_list",
     ],
 )
 

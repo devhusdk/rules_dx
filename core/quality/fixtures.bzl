@@ -1,6 +1,7 @@
 """Source fixtures for real aspects."""
 
 load("@dx_langs//:langs.bzl", "LANGS")
+load("//core:wrapper.bzl", "SCHEMAS_ATTRS")
 load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/quality:sources.bzl", "KNOWN_SEMANTIC_FILE_CLASSES", "NAMED_SOURCE_CLASSES", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "named_source_class_error")
 
@@ -168,7 +169,7 @@ _real_source_target = rule(
             default = [],
         )
         for class_id, extensions in FIXTURE_EXTENSIONS.items()
-    }, **{
+    }, **(SCHEMAS_ATTRS | {
         "markdown_siblings": attr.label_list(
             doc = "Link target files referenced by markdown sources, never checked as sources.",
             allow_files = True,
@@ -184,7 +185,7 @@ _real_source_target = rule(
             cfg = "exec",
             executable = True,
         ),
-    }),
+    })),
 )
 
 _CONVERTERS = [

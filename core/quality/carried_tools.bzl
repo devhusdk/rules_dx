@@ -1,16 +1,17 @@
 """Quality tools that a target carries, so only a workspace that has such targets analyzes them."""
 
-load("//core/quality:pipeline.bzl", "aspect_capability_blocked")
+load("//config:tool_defaults.bzl", "carried_tool")
+load("//core/quality:quality_tool.bzl", "DxQualityToolInfo")
 load("//core/quality:sources.bzl", "OWN_REPO", "QualityToolsInfo")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
 
 visibility(["//core", "//julia/private/quality", "//perl/private/quality", "//swift/private/quality"])
 
 def carried_tool_attrs(quality_tools):
-    """Returns the private attributes that hold the executables of a dict of tool ID to label."""
+    """Returns the private attributes that name the tools of a list of tool IDs."""
     attrs = {}
-    for tool_id, label in (quality_tools or {}).items():
-        attrs["_dx_tool_" + tool_id] = attr.label(default = label, cfg = "exec", executable = True)
+    for tool_id in quality_tools:
+        attrs["_dx_tool_" + tool_id] = attr.label(default = carried_tool(tool_id))
     return attrs
 
 def carried_tool_providers(ctx, quality_tools):
@@ -22,7 +23,7 @@ def carried_tool_providers(ctx, quality_tools):
     runfiles = {}
     unavailable = []
     for tool_id in quality_tools:
-        tool = getattr(ctx.attr, "_dx_tool_" + tool_id)
+        tool = getattr(ctx.attr, "_dx_tool_" + tool_id)[DxQualityToolInfo].binary
         tools[tool_id] = tool[DefaultInfo].files_to_run
         files[tool_id] = tool[DefaultInfo].files
         runfiles[tool_id] = tool[DefaultInfo].default_runfiles.files
@@ -48,27 +49,3 @@ def plain_tools_aspect(kinds, quality_tools):
         attrs = carried_tool_attrs(quality_tools),
         propagation_predicate = _admits,
     )
-
-SchemaToolsInfo = provider(
-    doc = "The tools that check a target's `schemas` where the workspace turns them off.",
-    fields = {"tools": "tool ID to the target of its shipped tool"},
-)
-
-SCHEMAS_TAG = "dx-schemas"
-
-def _names_schemas(ctx):
-    if ctx.rule.label.repo_name != "":
-        return False
-    tags = ctx.rule.attr.tags.value
-    return SCHEMAS_TAG in tags and not aspect_capability_blocked(struct(tags = tags), "typecheck")
-
-def _schema_tools_impl(_target, ctx):
-    return [SchemaToolsInfo(tools = {"taplo": ctx.attr._shipped_taplo})]
-
-schema_tools_aspect = aspect(
-    implementation = _schema_tools_impl,
-    doc = "Gives a target with `schemas` its checker, so only a check of such a target fetches it, and a build does not.",
-    attrs = {"_shipped_taplo": attr.label(default = "//config:tool_taplo_default")},
-    propagation_predicate = _names_schemas,
-    provides = [SchemaToolsInfo],
-)

@@ -137,7 +137,7 @@ impl PackageException {
     pub fn covers_package(&self, name: &str, unassessed: &Unassessed) -> bool {
         let target = &self.target;
         target.set == name
-            && matches!(&unassessed.reason, UnassessedReason::Source(found) if found.address() == target.source)
+            && matches!(&unassessed.reason, UnassessedReason::Source(found) if found.acceptable_address().as_ref() == Some(&target.source))
             && target.revision == unassessed.revision
             && same_package(&unassessed.set, &target.package, &unassessed.package)
     }

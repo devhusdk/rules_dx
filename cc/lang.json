@@ -1,150 +1,103 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "cc",
-  "title": "C and C++",
-  "family": "core",
-  "ecosystems": [],
-  "semver": false,
-  "manifests": [],
-  "lockfiles": [],
-  "unmanaged_lockfiles": {
-    "vcpkg.json": "vcpkg"
-  },
-  "setup": {
-    "cc_toolchains": true,
-    "licenses": [
-      {
-        "id": "visual-studio-build-tools",
-        "platforms": [
-          "windows_arm64",
-          "windows_x86_64"
-        ]
-      }
-    ]
-  },
-  "commands": {
-    "clangd": "@rules_dx//cc/private/tools/context:clangd",
-    "identity": "@rules_dx//cc/private/tools/context:identity",
-    "identity_exec": "@rules_dx//cc/private/tools/context:identity_exec"
-  },
-  "tools": [
-    "clang_format",
-    "clang_syntax",
-    "clang_tidy"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "limits": {
-    "cc_gcc": {
-      "title": "GCC",
-      "platforms": [
-        "linux_arm64",
-        "linux_x86_64"
-      ],
-      "reason": "the pinned GCC runs on and builds for glibc Linux on x86_64 and arm64 only"
-    },
-    "cc_split_debug_info": {
-      "title": "split_debug_info",
-      "platforms": [
-        "linux_arm64",
-        "linux_x86_64"
-      ],
-      "reason": "it splits the debug info of Linux programs; use dsym on macOS and pdb on Windows"
-    },
-    "cc_dsym": {
-      "title": "dsym",
-      "platforms": [
-        "macos_arm64"
-      ],
-      "reason": "it keeps the dSYM bundle of macOS programs; use split_debug_info on Linux and pdb on Windows"
-    },
-    "cc_pdb": {
-      "title": "pdb",
-      "platforms": [
-        "windows_arm64",
-        "windows_x86_64"
-      ],
-      "reason": "it keeps the PDB file of Windows programs; use split_debug_info on Linux and dsym on macOS"
-    },
-    "cc_doxygen": {
-      "title": "Doxygen (C, C++ and CUDA API docs)",
-      "platforms": [
-        "linux_x86_64",
-        "macos_arm64",
-        "windows_x86_64"
-      ],
-      "reason": "Doxygen publishes no official build for Linux arm64 or Windows arm64"
-    },
-    "cc_msvc": {
-      "title": "MSVC",
-      "platforms": [
-        "windows_arm64",
-        "windows_x86_64"
-      ],
-      "reason": "Microsoft cl.exe runs on and builds for Windows x86_64 and Windows arm64 only"
-    }
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "cc/private/quality:cc.bzl",
-    "classes": [
-      "c",
-      "cpp"
-    ],
-    "defaults": {
-      "format": [
-        "clang_format"
-      ],
-      "lint": [
-        "clang_tidy",
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".c",
-      ".cc",
-      ".cpp",
-      ".cu",
-      ".cuh",
-      ".cxx",
-      ".h",
-      ".hh",
-      ".hpp",
-      ".hxx",
-      ".inl",
-      ".ipp",
-      ".m",
-      ".mm"
-    ],
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/cc:aspect.bzl",
-    "file_extensions": [
-      ".c",
-      ".cc",
-      ".cpp",
-      ".cu",
-      ".cuh",
-      ".cxx",
-      ".h",
-      ".hh",
-      ".hpp",
-      ".hxx",
-      ".inl",
-      ".ipp"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "cc",
+	"title": "C and C++",
+	"family": "core",
+	"ecosystems": [],
+	"semver": false,
+	"manifests": [],
+	"lockfiles": [],
+	"unmanaged_manifests": {
+		"vcpkg.json": "vcpkg"
+	},
+	"setup": {
+		"cc_toolchains": true,
+		"licenses": [
+			{
+				"id": "visual-studio-build-tools",
+				"platforms": ["windows_arm64", "windows_x86_64"]
+			}
+		]
+	},
+	"commands": {
+		"clangd": "@rules_dx//cc/private/tools/context:clangd",
+		"identity": "@rules_dx//cc/private/tools/context:identity",
+		"identity_exec": "@rules_dx//cc/private/tools/context:identity_exec"
+	},
+	"tools": ["clang_format", "clang_syntax", "clang_tidy"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"limits": {
+		"cc_gcc": {
+			"title": "GCC",
+			"platforms": ["linux_arm64", "linux_x86_64"],
+			"reason": "the pinned GCC runs on and builds for glibc Linux on x86_64 and arm64 only"
+		},
+		"cc_split_debug_info": {
+			"title": "split_debug_info",
+			"platforms": ["linux_arm64", "linux_x86_64"],
+			"reason": "it splits the debug info of Linux programs; use dsym on macOS and pdb on Windows"
+		},
+		"cc_dsym": {
+			"title": "dsym",
+			"platforms": ["macos_arm64"],
+			"reason": "it keeps the dSYM bundle of macOS programs; use split_debug_info on Linux and pdb on Windows"
+		},
+		"cc_pdb": {
+			"title": "pdb",
+			"platforms": ["windows_arm64", "windows_x86_64"],
+			"reason": "it keeps the PDB file of Windows programs; use split_debug_info on Linux and dsym on macOS"
+		},
+		"cc_doxygen": {
+			"title": "Doxygen (C, C++ and CUDA API docs)",
+			"platforms": ["linux_x86_64", "macos_arm64", "windows_x86_64"],
+			"reason": "Doxygen publishes no official build for Linux arm64 or Windows arm64"
+		},
+		"cc_msvc": {
+			"title": "MSVC",
+			"platforms": ["windows_arm64", "windows_x86_64"],
+			"reason": "Microsoft cl.exe runs on and builds for Windows x86_64 and Windows arm64 only"
+		}
+	},
+	"pins": ["pins.json"],
+	"rule_files": [
+		"@rules_cc//cc/private/rules_impl:cc_binary.bzl",
+		"@rules_cc//cc/private/rules_impl:cc_library.bzl",
+		"@rules_cc//cc/private/rules_impl:cc_test.bzl",
+		"@rules_cc//cc/private/rules_impl:objc_library.bzl"
+	],
+	"quality": {
+		"bzl": "cc/private/quality:cc.bzl",
+		"classes": ["c", "cpp"],
+		"defaults": {
+			"format": ["clang_format"],
+			"lint": ["clang_tidy", "typos"],
+			"typecheck": []
+		},
+		"file_extensions": [
+			".c",
+			".cc",
+			".cpp",
+			".cu",
+			".cuh",
+			".cxx",
+			".h",
+			".hh",
+			".hpp",
+			".hxx",
+			".inl",
+			".ipp",
+			".m",
+			".mm"
+		],
+		"capabilities": ["format", "lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/cc:aspect.bzl"
+	}
 }

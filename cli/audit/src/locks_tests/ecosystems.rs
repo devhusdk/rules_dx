@@ -221,9 +221,61 @@ fn paket_lock_names_the_url_of_an_http_file() {
         [
             ("FSharp.Core", "its public registry".to_owned()),
             ("My.Pkg", "its public registry".to_owned()),
-            ("Other", "the URL https://example.com".to_owned()),
+            (
+                "Other",
+                "the URL https://example.com#8de2622bb310571068eab4c59fa405eb".to_owned()
+            ),
         ]
     );
+}
+
+#[test]
+fn paket_http_files_keep_the_address_of_each_file() {
+    let source = |remote: &str, place: &str| {
+        let text = format!("HTTP\n  remote: {remote}\n    x.zip ({place})\n");
+        let packages = parse_paket_lock(&text).expect("parses");
+        let sources: Vec<PackageSource> =
+            packages.into_iter().map(|package| package.source).collect();
+        sources
+    };
+    for (remote, place, url) in [
+        (
+            "https://files.example.com",
+            "/team-a/x.zip",
+            "https://files.example.com/team-a/x.zip",
+        ),
+        (
+            "https://files.example.com/",
+            "team-b/x.zip",
+            "https://files.example.com/team-b/x.zip",
+        ),
+        (
+            "https://files.example.com",
+            "/team_(a)/x.zip?v=(1)",
+            "https://files.example.com/team_(a)/x.zip?v=(1)",
+        ),
+    ] {
+        assert_eq!(
+            source(remote, place),
+            [PackageSource::Url(url.to_owned())],
+            "{place}"
+        );
+    }
+}
+
+#[test]
+fn a_paket_git_commit_makes_the_query_of_its_remote_irrelevant() {
+    let unassessed = |query: &str, commit: &str| {
+        let text =
+            format!("GIT\n  remote: https://git.example.com/lib.git?{query}\n     ({commit})\n");
+        let packages = parse_paket_lock(&text).expect("parses");
+        vuln::match_packages(&packages, &[]).1
+    };
+    let commit = "4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e";
+    let found = unassessed("a=1", commit);
+    assert_eq!(found[0].revision.as_deref(), Some(commit));
+    assert_eq!(found, unassessed("a=2", commit));
+    assert_ne!(unassessed("a=1", "4f2c1e0"), unassessed("a=2", "4f2c1e0"));
 }
 
 #[test]
@@ -257,7 +309,11 @@ fn paket_lock_git_section_is_incomplete_never_dropped() {
                 "Git.Lib",
                 "comes from the Git repository https://github.com/example/lib.git".to_owned()
             ),
-            ("Other", "comes from the URL https://example.com".to_owned()),
+            (
+                "Other",
+                "comes from the URL https://example.com#8de2622bb310571068eab4c59fa405eb"
+                    .to_owned()
+            ),
         ]
     );
 }

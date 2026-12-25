@@ -1,46 +1,31 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "avro",
-  "title": "Avro",
-  "family": "generation",
-  "ecosystems": [],
-  "manifests": [],
-  "lockfiles": [],
-  "tools": [
-    "avro_tools",
-    "prettier"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "pins": [],
-  "quality": {
-    "bzl": "avro/private/quality:avro.bzl",
-    "defaults": {
-      "format": [],
-      "lint": [
-        "avro_tools",
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".avsc"
-    ],
-    "capabilities": [
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/avro:aspect.bzl",
-    "file_extensions": [
-      ".avdl",
-      ".avsc"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "avro",
+	"title": "Avro",
+	"family": "generation",
+	"ecosystems": [],
+	"manifests": [],
+	"lockfiles": [],
+	"tools": ["avro_tools", "prettier"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": [],
+	"quality": {
+		"bzl": "avro/private/quality:avro.bzl",
+		"defaults": {
+			"format": [],
+			"lint": ["avro_tools", "typos"],
+			"typecheck": []
+		},
+		"file_extensions": [".avsc"],
+		"capabilities": ["lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/avro:aspect.bzl"
+	}
 }

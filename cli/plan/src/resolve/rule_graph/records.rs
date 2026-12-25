@@ -1,4 +1,5 @@
-use super::{Kind, OPT_IN_TAG, Record};
+use super::{Kind, OPT_IN_TAG, Record, SOURCES_ATTR};
+use crate::resolve::checks::CHECK_TAG;
 use crate::resolve::{QueryFailure, ResolveError};
 use alloc::borrow::Cow;
 use alloc::collections::BTreeMap;
@@ -25,18 +26,16 @@ fn repo_of(label: &str) -> Option<&str> {
 fn record_of(line: &Line<'_>) -> Option<Record> {
     let rule = line.rule.as_ref()?;
     let name = rule.name.text()?.to_owned();
+    let rule_file = rule
+        .class_key
+        .text()
+        .and_then(|key| key.split_once('%'))
+        .map(|(bzl, _)| bzl);
     let inputs: Vec<Arc<str>> = rule
         .input
         .texts()
         .map(Arc::from)
-        .chain(
-            rule.class_key
-                .text()
-                .and_then(|key| key.split_once('%'))
-                .map(|(bzl, _)| bzl)
-                .filter(|bzl| bzl.starts_with('@'))
-                .map(Arc::from),
-        )
+        .chain(rule_file.filter(|bzl| bzl.starts_with('@')).map(Arc::from))
         .collect();
     let produced = rule.output.texts().map(str::to_owned).collect();
     if name.starts_with('@') {
@@ -53,16 +52,21 @@ fn record_of(line: &Line<'_>) -> Option<Record> {
         });
     }
     let tags = tags_of(rule);
+    if tags.iter().any(|tag| tag == CHECK_TAG) {
+        return None;
+    }
     let opt_in = tags.iter().any(|tag| tag == OPT_IN_TAG);
     let manual = has_tag(rule, "manual") || opt_in;
     let kind = rule.class.text().map(|class| Kind {
         class: class.to_owned(),
+        rule_file: rule_file.map(str::to_owned),
         size: is_test_kind(class).then(|| {
             rule.attribute("size")
                 .and_then(|size| size.string_value.text())
                 .unwrap_or("medium")
                 .to_owned()
         }),
+        sources: edge_labels(rule, |edge| edge == SOURCES_ATTR),
         suite: class == "test_suite",
         tags: tags.clone(),
     });

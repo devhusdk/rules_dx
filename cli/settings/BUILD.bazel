@@ -9,14 +9,6 @@ load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
 
-exports_files(
-    [
-        "Cargo.toml",
-        "src/lib.rs",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 settings_gen(
     name = "settings_table_gen",
     out = "src/settings_table_gen.rs",

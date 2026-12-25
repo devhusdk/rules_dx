@@ -24,7 +24,9 @@ pub fn parse_stack_lock(text: &str) -> Result<Vec<LockedPackage>, DxError> {
             Origin::Git(url) => PackageSource::Git(url),
             Origin::Url(url) => PackageSource::Url(url),
         };
-        let name = package.name.unwrap_or_else(|| source.address());
+        let name = package
+            .name
+            .unwrap_or_else(|| source.without_query().address());
         LockedPackage {
             revision: package.revision,
             source,

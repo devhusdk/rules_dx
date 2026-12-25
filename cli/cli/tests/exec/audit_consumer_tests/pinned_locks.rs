@@ -105,7 +105,9 @@ fn a_private_registry_is_assessed_only_when_the_policy_calls_it_a_mirror() {
             vec![mirror],
             String::new(),
             false,
-            Some("rack in gems comes from the private registry https://gems.example.com at 2.2.0"),
+            Some(
+                "rack in gems comes from the private registry https://gems.example.com#fde8c7acfe4cf558c3cc57966458240e at 2.2.0",
+            ),
         ),
         ("mirror", vec![mirror], listed(&[mirror]), true, None),
         (
@@ -113,14 +115,18 @@ fn a_private_registry_is_assessed_only_when_the_policy_calls_it_a_mirror() {
             vec![mirror, own],
             listed(&[mirror]),
             true,
-            Some("rack in gems comes from the private registry https://gems.example.com at 2.2.0"),
+            Some(
+                "rack in gems comes from the private registry https://gems.example.com#f3a16b67e3999844f59746c7075022a8 at 2.2.0",
+            ),
         ),
         (
             "public-and-own",
             vec!["https://rubygems.org/", own],
             String::new(),
             true,
-            Some("rack in gems comes from the private registry https://gems.example.com at 2.2.0"),
+            Some(
+                "rack in gems comes from the private registry https://gems.example.com#f3a16b67e3999844f59746c7075022a8 at 2.2.0",
+            ),
         ),
         (
             "unnamed",
@@ -215,7 +221,7 @@ fn a_private_composer_repository_is_assessed_only_as_a_mirror() {
     let (code, out, err) = run();
     assert_eq!(code, 1i32, "{out}{err}");
     assert_eq!(findings(&out), [], "{out}");
-    let wanted = "psr/http-message in vendor comes from the private registry https://composer.example.com at 402d35bc";
+    let wanted = "psr/http-message in vendor comes from the private registry https://composer.example.com#e48f4a4732a741d9604e47d0a036c40d at 402d35bc";
     assert!(out.contains(wanted), "{out}");
     harness.write_source(
         "security.toml",

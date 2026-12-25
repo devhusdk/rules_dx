@@ -1,123 +1,77 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "swift",
-  "title": "Swift",
-  "family": "core",
-  "ecosystems": [
-    "swiftpm"
-  ],
-  "semver": false,
-  "manifests": [
-    "Package.swift"
-  ],
-  "lockfiles": [
-    "Package.resolved"
-  ],
-  "setup": {
-    "cc_toolchains": true,
-    "hubs": [
-      {
-        "ecosystem": "swiftpm",
-        "manifest": "Package.swift",
-        "lock": "swiftpm.lock.json",
-        "state": "Package.resolved",
-        "extension": "@rules_dx//swift:extensions.bzl",
-        "tag": "lock",
-        "hub": "swiftpkg",
-        "resolver": "@rules_dx//swift/private/tools/lock",
-        "imports": "provides"
-      }
-    ]
-  },
-  "commands": {
-    "swift": "@rules_dx//swift/private/tools:swift"
-  },
-  "tools": [
-    "swift_format",
-    "swift_lint",
-    "swiftlint"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "limits": {
-    "swift_fuzz": {
-      "title": "swift_fuzz_test",
-      "platforms": [
-        "linux_arm64",
-        "linux_x86_64"
-      ],
-      "reason": "rules_dx links the libFuzzer and AddressSanitizer of the Swift toolchain on Linux only"
-    }
-  },
-  "toolchains": {
-    "type": "@rules_dx//swift/private/toolchain:toolchain_type",
-    "platforms": [
-      "linux_arm64",
-      "linux_x86_64"
-    ],
-    "external": [
-      "macos_arm64"
-    ],
-    "side": "both",
-    "pairs": "all",
-    "cross": [
-      [
-        "macos_arm64",
-        "linux_arm64"
-      ],
-      [
-        "macos_arm64",
-        "linux_x86_64"
-      ]
-    ],
-    "target": "@dx_swift_toolchain_impl//:swift_toolchain_{platform}",
-    "target_settings": [
-      "@rules_dx//config:toolchains_on"
-    ],
-    "extra": [
-      {
-        "name": "windows",
-        "type": "@rules_dx//swift/private/toolchain:toolchain_type",
-        "side": "both",
-        "platforms": [
-          "windows_arm64",
-          "windows_x86_64"
-        ],
-        "target": "@dx_swift_windows_{swift}//:swift_toolchain_exec"
-      }
-    ]
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "swift/private/quality:swift.bzl",
-    "defaults": {
-      "format": [
-        "swift_format"
-      ],
-      "lint": [
-        "swift_lint",
-        "swiftlint",
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".swift"
-    ],
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/swift:aspect.bzl"
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "swift",
+	"title": "Swift",
+	"family": "core",
+	"ecosystems": ["swiftpm"],
+	"semver": false,
+	"manifests": ["Package.swift"],
+	"lockfiles": ["Package.resolved"],
+	"setup": {
+		"cc_toolchains": true,
+		"hubs": [
+			{
+				"ecosystem": "swiftpm",
+				"manifest": "Package.swift",
+				"lock": "swiftpm.lock.json",
+				"state": "Package.resolved",
+				"extension": "@rules_dx//swift:extensions.bzl",
+				"tag": "lock",
+				"hub": "swiftpkg",
+				"resolver": "@rules_dx//swift/private/tools/lock",
+				"imports": "provides"
+			}
+		]
+	},
+	"commands": {
+		"swift": "@rules_dx//swift/private/tools:swift"
+	},
+	"tools": ["swift_format", "swift_lint", "swiftlint"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"limits": {
+		"swift_fuzz": {
+			"title": "swift_fuzz_test",
+			"platforms": ["linux_arm64", "linux_x86_64"],
+			"reason": "rules_dx links the libFuzzer and AddressSanitizer of the Swift toolchain on Linux only"
+		}
+	},
+	"toolchains": {
+		"type": "@rules_dx//swift/private/toolchain:toolchain_type",
+		"platforms": ["linux_arm64", "linux_x86_64"],
+		"external": ["macos_arm64"],
+		"side": "both",
+		"pairs": "all",
+		"cross": [["macos_arm64", "linux_arm64"], ["macos_arm64", "linux_x86_64"]],
+		"target": "@dx_swift_toolchain_impl//:swift_toolchain_{platform}",
+		"target_settings": ["@rules_dx//config:toolchains_on"],
+		"extra": [
+			{
+				"name": "windows",
+				"type": "@rules_dx//swift/private/toolchain:toolchain_type",
+				"side": "both",
+				"platforms": ["windows_arm64", "windows_x86_64"],
+				"target": "@dx_swift_windows_{swift}//:swift_toolchain_exec"
+			}
+		]
+	},
+	"pins": ["pins.json"],
+	"quality": {
+		"bzl": "swift/private/quality:swift.bzl",
+		"defaults": {
+			"format": ["swift_format"],
+			"lint": ["swift_lint", "swiftlint", "typos"],
+			"typecheck": []
+		},
+		"file_extensions": [".swift"],
+		"capabilities": ["format", "lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/swift:aspect.bzl"
+	}
 }

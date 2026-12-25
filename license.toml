@@ -148,6 +148,33 @@ texts = [
 ]
 
 [[inventory]]
+package = "jsonschema-graph"
+family = "cargo"
+license = "MIT"
+versions = "=0.66.1"
+texts = [
+  { url = "https://raw.githubusercontent.com/Stranger6667/jsonschema/0399b89fe0145d6be90492f513d6319b44d479bf/LICENSE", sha256 = "117829c3ca21efb132d81a44b55363d395ab8eea18526873bc828da4c0e5f038" },
+]
+
+[[inventory]]
+package = "jsonschema-regex"
+family = "cargo"
+license = "MIT"
+versions = "=0.66.1"
+texts = [
+  { url = "https://raw.githubusercontent.com/Stranger6667/jsonschema/0399b89fe0145d6be90492f513d6319b44d479bf/LICENSE", sha256 = "117829c3ca21efb132d81a44b55363d395ab8eea18526873bc828da4c0e5f038" },
+]
+
+[[inventory]]
+package = "jsonschema-value"
+family = "cargo"
+license = "MIT"
+versions = "=0.66.1"
+texts = [
+  { url = "https://raw.githubusercontent.com/Stranger6667/jsonschema/0399b89fe0145d6be90492f513d6319b44d479bf/LICENSE", sha256 = "117829c3ca21efb132d81a44b55363d395ab8eea18526873bc828da4c0e5f038" },
+]
+
+[[inventory]]
 package = "lcov"
 family = "cargo"
 license = "MIT/Apache-2.0"
@@ -429,4 +456,22 @@ license = "Apache-2.0"
 versions = "=0.8.0"
 texts = [
   { url = "https://raw.githubusercontent.com/oxidecomputer/typify/03e51a2785d6f4dc1bbc1b949f9eb99fda5e91a1/LICENSE", sha256 = "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4" },
+]
+
+[[inventory]]
+package = "uuid-simd"
+family = "cargo"
+license = "MIT"
+versions = "=0.8.0"
+texts = [
+  { url = "https://raw.githubusercontent.com/Nugine/simd/d74c030d9dc4f3cae02146d1f497ff62726ef09a/LICENSE", sha256 = "71674605ec4c087fe9eb534e3e4f9e26eb2e4aabcd76a29fd156c6a844d44b3d" },
+]
+
+[[inventory]]
+package = "vsimd"
+family = "cargo"
+license = "MIT"
+versions = "=0.8.0"
+texts = [
+  { url = "https://raw.githubusercontent.com/Nugine/simd/d74c030d9dc4f3cae02146d1f497ff62726ef09a/LICENSE", sha256 = "71674605ec4c087fe9eb534e3e4f9e26eb2e4aabcd76a29fd156c6a844d44b3d" },
 ]

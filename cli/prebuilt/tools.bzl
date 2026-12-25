@@ -4,7 +4,7 @@ load("//core/modules:lock_tools.bzl", "LOCK_TOOLS")
 load("//core/modules:platforms.bzl", "EMULATED_BY", "GLIBC_FLOOR", "HOST_PLATFORMS", "PLATFORMS")
 load("//core/modules:versions.bzl", "ERROR_PRONE_JVM_FLAGS", "JVM_CHECK_HEAP_FLAGS", "JVM_HOST_FLAGS", "PYTHON_VERSION", "SHORT_RUN_JVM_FLAGS")
 
-visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//deploy/private/release", "//tools/ci", "//tools/prebuilt"])
+visibility(["//cli/...", "//core/quality", "//core/quality/tools/python_bundle", "//deploy/private/release", "//tools/ci", "//tools/prebuilt", "//tools/testing/subcommands"])
 
 RELEASE_HOSTS = sorted([PLATFORMS[name]["names"]["release"] for name in HOST_PLATFORMS])
 
@@ -125,6 +125,8 @@ DX_SUBCOMMANDS = {
     "symbols_split": "@rules_dx//deploy/private/symbols:symbols_split",
 } | _DOCS_SUBCOMMANDS | _LOCK_SUBCOMMANDS
 
+SUBCOMMAND_BINARIES = DX_SUBCOMMANDS | {"starlark_api": "@rules_dx//tools/docs/starlark:starlark_api"}
+
 DX_ARGV0_TOOLS = {
     "ghc_musl": "@rules_dx//haskell/private/tools/ghc_musl:ghc_musl_tool",
     "msvc_lib": "@rules_dx//rust/private/tools/msvc_paths:msvc_lib",
@@ -142,6 +144,7 @@ TOOLS = {
     "ldoc_main": _tool("ldoc_main", "@rules_dx//tools/docs/lua:ldoc_main", licenses = ["//lua/private:lua_LICENSE.txt", "@dx_luafilesystem//:LICENSE"]),
     "quality_exec": _tool("quality_exec", "@rules_dx//core/quality/exec:quality_exec", notice = True),
     "buf_diff": _tool("buf_diff", "@rules_dx//core/quality/tools/diff:buf_diff", notice = True),
+    "quality_schema_check": _tool("quality_schema_check", "@rules_dx//core/quality/schema_check:quality_schema_check", notice = True),
     "quality_markdown": _tool("quality_markdown", "@rules_dx//core/quality/markdown:quality_markdown", notice = True),
     "quality_notebook": _tool("quality_notebook", "@rules_dx//core/quality/notebook:quality_notebook", notice = True),
     "quality_xml": _tool("quality_xml", "@rules_dx//core/quality/tools/xml:quality_xml", notice = True),

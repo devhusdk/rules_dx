@@ -12,7 +12,9 @@ use crate::module_pin::ModuleEdit;
 
 pub use lookup::{lock_of, manifest_of, state_of};
 pub(crate) use paths::{Excludes, in_dir, root_match, skipped_dir};
-pub use planner::{plan_lock_hubs, plan_lock_hubs_over, plan_pnpm_settings, plan_pnpm_tool};
+pub use planner::{
+    plan_lock_hubs, plan_lock_hubs_over, plan_pnpm_settings, plan_pnpm_tool, wires_npm_folder,
+};
 pub(crate) use resolvers::pinned_by_rules_jvm_external;
 pub use resolvers::resolver_sets;
 pub use unlocked::unlocked_manifests;
@@ -35,6 +37,6 @@ pub struct ResolverSet {
     pub ecosystem: &'static str,
     pub manifest: &'static str,
     pub name: String,
-    pub resolver: &'static str,
+    pub resolver: String,
     pub unread: Option<DependencySetsError>,
 }

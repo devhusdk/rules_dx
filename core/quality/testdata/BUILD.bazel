@@ -7,21 +7,24 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("@rules_py//py:defs.bzl", upstream_py_binary = "py_binary")
 load("@rules_rust//rust:defs.bzl", upstream_rust_binary = "rust_binary", upstream_rust_library = "rust_library", upstream_rust_proc_macro = "rust_proc_macro")
 load("@rules_shell//shell:sh_binary.bzl", upstream_sh_binary = "sh_binary")
+load("//ansible:defs.bzl", "ansible_library")
+load("//api_spec:defs.bzl", "api_spec_library")
 load("//cc:defs.bzl", dx_cc_library = "cc_library")
+load("//cloudformation:defs.bzl", "cloudformation_library")
 load("//config:cross_tests.bzl", "cross_tests_compatible_with")
-load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:native_test.bzl", "native_test")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:native_config.bzl", "dx_tool_config")
 load("//core/quality:policy.bzl", "quality_family")
 load("//core/quality:quality_tool.bzl", "dx_quality_tool")
-load("//core/quality:source_libraries.bzl", "toml_library")
+load("//core/quality:source_libraries.bzl", "json_library", "toml_library", "yaml_library")
 load("//core/quality/testdata/steady_sources:families.bzl", "STEADY_CASES")
 load("//core/testing:config_subject.bzl", "config_subject")
 load("//core/testing:no_coverage_build_scripts.bzl", "no_coverage_build_scripts_test")
 load("//core/testing:test_configs.bzl", "FOREIGN_EXEC_TOOLS", "QUALITY_TOOL_WRAPPERS")
 load("//java:defs.bzl", "java_library")
+load("//kubernetes:defs.bzl", "kubernetes_library")
 load("//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_QUALITY")
@@ -92,7 +95,7 @@ exports_files(
         "ruff.toml",
         "stylelint_cfg/profile.stylelintrc.json",
         "styles/Dx/Markers.yml",
-        "taplo_cfg/schema.json",
+        "schema_check/schema.json",
         "vale_test.ini",
         "yamllint_profile/yamllint.yaml",
     ],
@@ -100,6 +103,8 @@ exports_files(
         "//core/modules:__pkg__",
         "//core/quality:__pkg__",
         "//core/quality:__subpackages__",
+        "//helm/tests/fixtures/chart:__pkg__",
+        "//javascript/tests:__pkg__",
         "//javascript/tests/fixtures/node_app/diagnostics:__pkg__",
         "//tools/ci:__pkg__",
     ],
@@ -138,27 +143,65 @@ genrule(
     cmd = "cp $(SRCS) $@",
 )
 
+json_library(
+    name = "json_schema_subject",
+    srcs = [
+        "real_clean.json",
+        "real_clean.jsonc",
+    ],
+    schemas = ["schema_check/schema.json"],
+    tags = ["manual"],
+)
+
 toml_library(
     name = "toml_schema_subject",
     srcs = ["real_clean.toml"],
-    schemas = ["taplo_cfg/schema.json"],
+    schemas = ["schema_check/schema.json"],
     tags = ["manual"],
 )
 
-toml_library(
-    name = "toml_plain_subject",
-    srcs = ["real_clean.toml"],
+ansible_library(
+    name = "ansible_schema_subject",
+    srcs = ["schema_check/clean.yaml"],
+    playbooks = ["schema_check/clean.yaml"],
+    schemas = ["schema_check/schema.json"],
     tags = ["manual"],
 )
 
-toml_library(
-    name = "toml_schema_unchecked_subject",
-    srcs = ["real_clean.toml"],
-    schemas = ["taplo_cfg/schema.json"],
-    tags = [
-        "manual",
-        "no-typecheck",
-    ],
+api_spec_library(
+    name = "api_spec_schema_subject",
+    srcs = ["schema_check/clean.yaml"],
+    refs = ["real_clean.json"],
+    schemas = ["schema_check/schema.json"],
+    tags = ["manual"],
+)
+
+cloudformation_library(
+    name = "cloudformation_schema_subject",
+    srcs = ["schema_check/clean.yaml"],
+    schemas = ["schema_check/schema.json"],
+    tags = ["manual"],
+)
+
+real_source_target(
+    name = "github_workflow_schema_subject",
+    github_workflow_srcs = ["schema_check/clean.yaml"],
+    schemas = ["schema_check/schema.json"],
+    tags = ["manual"],
+)
+
+kubernetes_library(
+    name = "kubernetes_schema_subject",
+    srcs = ["schema_check/clean.yaml"],
+    schemas = ["schema_check/schema.json"],
+    tags = ["manual"],
+)
+
+yaml_library(
+    name = "yaml_schema_subject",
+    srcs = ["schema_check/clean.yaml"],
+    schemas = ["schema_check/schema.json"],
+    tags = ["manual"],
 )
 
 genrule(
@@ -1372,10 +1415,10 @@ filegroup(
 [
     foreign_exec_tool(
         name = name,
-        binary = TOOL_DEFAULTS[tool["flag"]],
         platform = "//tools/platforms:" + tool["platform"],
         tags = ["manual"],
         target_compatible_with = cross_tests_compatible_with(),
+        tool = "//config:" + tool["flag"] + "_default",
     )
     for name, tool in FOREIGN_EXEC_TOOLS.items()
 ]

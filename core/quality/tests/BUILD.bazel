@@ -3,6 +3,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:buf_breaking_tests.bzl", "buf_breaking_analysis_tests")
 load("//core/quality:bundle_tests.bzl", "bundle_analysis_tests", "bundle_unit_tests")
+load("//core/quality:checks_tests.bzl", "checks_analysis_tests")
 load("//core/quality:clang_syntax_analysis_tests.bzl", "clang_syntax_analysis_tests")
 load("//core/quality:compile_check_tests.bzl", "compile_check_unit_tests")
 load("//core/quality:coverage_sources_tests.bzl", "coverage_sources_analysis_tests")
@@ -23,7 +24,7 @@ load("//core/quality:quality_tool.bzl", "dx_quality_tool")
 load("//core/quality:quality_tool_tests.bzl", "quality_tool_analysis_tests")
 load("//core/quality:registry_tests.bzl", "registry_unit_tests")
 load("//core/quality:settings_tests.bzl", "settings_unit_tests")
-load("//core/quality:sources_tests.bzl", "sources_registry_tests", "toml_library_analysis_tests")
+load("//core/quality:sources_tests.bzl", "schema_library_analysis_tests", "sources_registry_tests")
 load("//core/quality:tools_gen_tests.bzl", "tools_gen_unit_tests")
 load("//core/quality:tools_tests.bzl", "tools_unit_tests")
 load("//core/quality:unavailable_tool_tests.bzl", "unavailable_tool_tests")
@@ -150,6 +151,8 @@ bundle_unit_tests(name = "bundle_unit")
 
 bundle_analysis_tests(name = "bundle_analysis")
 
+checks_analysis_tests(name = "checks_analysis")
+
 buf_breaking_analysis_tests(
     name = "buf_breaking_analysis",
     size = "small",
@@ -172,8 +175,8 @@ coverage_sources_analysis_tests(name = "coverage_sources_analysis_test")
 
 sources_registry_tests(name = "sources_registry")
 
-toml_library_analysis_tests(
-    name = "toml_library_analysis",
+schema_library_analysis_tests(
+    name = "schema_library_analysis",
     size = "small",
 )
 

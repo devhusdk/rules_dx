@@ -35,6 +35,10 @@ def merge_tags(tags, *extra):
             out.append(tag)
     return out
 
+def dx_public_tags(name, tags):
+    """Returns the tags of a private binary whose check targets dx also selects by the public name."""
+    return merge_tags(tags, "dx-public-" + name)
+
 def dx_bench_lib(name, lib_rule, tags):
     """Declares the private <name>_dx_bench harness library with `lib_rule` and returns its label."""
     lib = name + "_dx_bench"
@@ -82,7 +86,7 @@ def dx_bench_test(
         name = binary,
         visibility = ["//visibility:private"],
         testonly = True,
-        tags = tags,
+        tags = dx_public_tags(name, tags),
         **build,
     )
     args = (["$(rootpath :" + binary + ")"] if pass_binary else []) + (argv or []) + run.pop("args", [])

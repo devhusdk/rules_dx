@@ -1,5 +1,5 @@
-Upstream: none (rules_dx only: the toolchain types and the channel live in rules_rs, so registering a toolchain does not fetch this repository)
-Why: The Rust, bootstrap, Cargo, rustfmt, rust-analyzer, prost and wasm-bindgen toolchain types and the channel targets are aliases to `@rules_rs//rs/toolchains/types`, so registering a toolchain does not fetch rules_rust. Stays rules_dx only: toolchain types alias to types that rules_dx registers the toolchains for
+Upstream: none (rules_dx only: the toolchain types and the channel live in rules_dx, so registering a toolchain does not fetch this repository)
+Why: The Rust, bootstrap, Cargo, rustfmt, rust-analyzer, prost and wasm-bindgen toolchain types and the channel targets are aliases to `@rules_rs//rs/toolchains/types`, whose targets are aliases to `//rust/private/toolchain/types` of rules_dx, so registering a toolchain does not fetch rules_rust. Stays rules_dx only: toolchain types alias to types that rules_dx registers the toolchains for
 
 diff --git a/cargo/BUILD.bazel b/cargo/BUILD.bazel
 index 687e2f5..8bedf53 100644

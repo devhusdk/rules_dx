@@ -21,6 +21,7 @@ load("//tools/docs/cc:aspect.bzl", _real_cc_docs_aspect = "real_cc_docs_aspect")
 load("//tools/docs/go:aspect.bzl", _real_go_docs_aspect = "real_go_docs_aspect")
 load("//tools/docs/jvm:aspect.bzl", _real_jvm_docs_aspect = "real_jvm_docs_aspect")
 load("//tools/docs/lua:aspect.bzl", _real_lua_docs_aspect = "real_lua_docs_aspect")
+load("//tools/docs/protobuf:aspect.bzl", _real_protobuf_docs_aspect = "real_protobuf_docs_aspect")
 load("//tools/docs/python:aspect.bzl", _real_python_docs_aspect = "real_python_docs_aspect")
 load("//tools/docs/rust:aspect.bzl", _real_rust_docs_aspect = "real_rust_docs_aspect")
 
@@ -38,5 +39,5 @@ check_root = rule(
 docs_root = rule(
     implementation = _root_impl,
     doc = "Runs the docs aspects of the guard's languages on `deps`.",
-    attrs = {"deps": attr.label_list(doc = "Targets the aspects visit.", aspects = [_real_docs_aspect, _real_avro_docs_aspect, _real_cc_docs_aspect, _real_go_docs_aspect, _real_jvm_docs_aspect, _real_lua_docs_aspect, _real_python_docs_aspect, _real_rust_docs_aspect])},
+    attrs = {"deps": attr.label_list(doc = "Targets the aspects visit.", aspects = [_real_docs_aspect, _real_avro_docs_aspect, _real_cc_docs_aspect, _real_go_docs_aspect, _real_jvm_docs_aspect, _real_lua_docs_aspect, _real_protobuf_docs_aspect, _real_python_docs_aspect, _real_rust_docs_aspect])},
 )

@@ -66,6 +66,35 @@ fn a_broken_file_is_reported_with_its_line() {
 }
 
 #[test]
+fn a_vcpkg_manifest_of_the_wrong_shape_is_an_error() {
+    let dir = dx_test_scratch::tempdir("dx-depcheck-");
+    let file = dir.path().join("vcpkg.json");
+    for (text, detail) in [
+        ("[]", "the top level must be an object"),
+        (
+            "{\"dependencies\": {\"fmt\": \"1\"}}",
+            "dependencies must be an array",
+        ),
+        ("{\"features\": [\"gui\"]}", "features must be an object"),
+        (
+            "{\"dependencies\": [\"fmt\"], \"features\": {\"gui\": [\"sdl2\"]}}",
+            "features.gui must be an object",
+        ),
+        (
+            "{\"features\": {\"gui\": {\"dependencies\": \"sdl2\"}}}",
+            "features.gui.dependencies must be an array",
+        ),
+    ] {
+        dx_testing::write(&file, text);
+        let answer = crate::declares_unmanaged("vcpkg", &file);
+        assert!(
+            matches!(&answer, Err(DepcheckError::ManifestParse(found)) if found == detail),
+            "{text}: {answer:?}"
+        );
+    }
+}
+
+#[test]
 fn ecosystem_parse_covers_every_name() {
     for (text, eco) in [
         ("rust", Language::Rust),

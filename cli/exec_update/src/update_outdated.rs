@@ -18,7 +18,7 @@ use dx_exec_core::common::{
 };
 use dx_exec_core::failure::{report_failure, report_problems};
 use dx_lockfiles::opam::LOCKED_SUFFIX;
-use dx_module_bazel::{ModuleError, ModuleFile};
+use dx_module_bazel::{ModuleError, ModuleFile, workspace_label};
 use dx_output::{
     FinishedCounts, NoticeEvent, OutputMode, command_finished, command_started, located_event,
     notice_event,
@@ -382,13 +382,14 @@ pub(crate) fn report_lookups(err: &mut dyn Write, code: ErrorCode, errors: &[Loo
     report_problems(err, code, &problems);
 }
 
-fn opam_snapshot_argv(startup: &[String]) -> Result<Vec<String>, DxError> {
+fn opam_snapshot_argv(workspace: &Path, startup: &[String]) -> Result<Vec<String>, DxError> {
     let opam = dx_families::command("ocaml", "opam")
         .ok_or_else(|| DxError::infra("ocaml/lang.json names no opam command".to_owned()))?;
+    let label = workspace_label(workspace, opam)?;
     let mut argv = dx_process::BazelHead::default()
         .with_startup(startup.to_vec())
         .argv("run");
-    argv.extend([opam, "--", "snapshot-dir"].map(str::to_owned));
+    argv.extend([label.as_str(), "--", "snapshot-dir"].map(str::to_owned));
     Ok(argv)
 }
 
@@ -396,7 +397,7 @@ fn opam_snapshot_dir(workspace: &Path, startup: &[String]) -> Result<PathBuf, Dx
     if let Some(dir) = env::var_os(OPAM_SNAPSHOT_ENV) {
         return Ok(PathBuf::from(dir));
     }
-    let argv = opam_snapshot_argv(startup)?;
+    let argv = opam_snapshot_argv(workspace, startup)?;
     let Some((program, tail)) = argv.split_first() else {
         return Err(DxError::infra("bazel run has no program".to_owned()));
     };
@@ -721,14 +722,14 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
         let catalog = Path::new(manifest)
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"));
-        let parsed = fs::read_to_string(workspace.join(manifest))
-            .map_err(|error| {
-                DxError::from_io(error.to_string(), &error)
-                    .with_location(Some(Location::new(manifest.as_str())))
-            })
-            .and_then(|text| {
-                if catalog {
-                    return Ok(maven::outdated_catalog(
+        let parsed = if catalog {
+            fs::read_to_string(workspace.join(manifest))
+                .map_err(|error| {
+                    DxError::from_io(error.to_string(), &error)
+                        .with_location(Some(Location::new(manifest.as_str())))
+                })
+                .map(|text| {
+                    maven::outdated_catalog(
                         name,
                         &text,
                         &resolved,
@@ -736,22 +737,25 @@ fn collect_maven(acc: &mut Acc, cx: &Ctx<'_>) {
                         prereleases,
                         maven::DEFAULT_BASE,
                         fetch,
+                    )
+                })
+        } else {
+            module_files(workspace).map(|modules| {
+                let mut found = Findings::default();
+                for module in modules.iter().take(1) {
+                    found.merge(maven::outdated(
+                        name,
+                        module,
+                        &resolved,
+                        cx.scope(),
+                        prereleases,
+                        maven::DEFAULT_BASE,
+                        fetch,
                     ));
                 }
-                ModuleFile::parse(&text)
-                    .map_err(|error| invalid_module(manifest, &error))
-                    .map(|module| {
-                        maven::outdated(
-                            name,
-                            &module,
-                            &resolved,
-                            cx.scope(),
-                            prereleases,
-                            maven::DEFAULT_BASE,
-                            fetch,
-                        )
-                    })
-            });
+                found
+            })
+        };
         match parsed {
             Ok(findings) => acc.found.merge(findings),
             Err(error) => acc.found.fail(name, manifest, &error),
@@ -1198,7 +1202,7 @@ fn root_module(workspace: &Path) -> Result<String, DxError> {
     })
 }
 
-fn module_files(workspace: &Path) -> Result<Vec<ModuleFile>, DxError> {
+pub(crate) fn module_files(workspace: &Path) -> Result<Vec<ModuleFile>, DxError> {
     let text = root_module(workspace)?;
     included_modules(workspace, &text)
         .map_err(|error| DxError::from(&DependencySetsError::from(error)))
@@ -1532,6 +1536,7 @@ pub(crate) mod tests {
     use crate::test_env::{
         Content, ExitZero, HUBS, LAUNCH_ERRORS, TestEnv, UNUSABLE_MANIFESTS, dispatch,
     };
+    use dx_audit::vuln::PackageSource;
     use dx_plan::args;
     use dx_testing::cli;
     use std::io::ErrorKind;
@@ -1793,10 +1798,13 @@ pub(crate) mod tests {
         assert_eq!(sets, ["web", "api"]);
     }
 
-    fn private_locks() -> Vec<(Ecosystem, Vec<(&'static str, &'static str)>)> {
+    type ProjectFiles = Vec<(&'static str, &'static str)>;
+
+    fn private_locks() -> Vec<(Ecosystem, &'static str, ProjectFiles)> {
         vec![
             (
                 Ecosystem::Cargo,
+                "https://own.example.com/index/",
                 vec![
                     (
                         "Cargo.toml",
@@ -1810,6 +1818,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Composer,
+                "https://own.example.com/downloads/",
                 vec![
                     (
                         "composer.json",
@@ -1823,6 +1832,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Hex,
+                "https://own.example.com/tarballs/hidden-1.0.0.tar",
                 vec![
                     ("mix.exs", ""),
                     (
@@ -1833,6 +1843,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Julia,
+                "https://own.example.com/registry.git",
                 vec![
                     ("Project.toml", "[deps]\nopen = \"u1\"\nhidden = \"u2\"\n"),
                     (
@@ -1843,6 +1854,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Maven,
+                "https://own.example.com/maven/",
                 vec![
                     (
                         "libs.toml",
@@ -1856,6 +1868,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Npm,
+                "https://own.example.com/npm/",
                 vec![
                     (
                         "package.json",
@@ -1870,6 +1883,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Nuget,
+                "https://own.example.com/v3/index.json",
                 vec![
                     (
                         "paket.dependencies",
@@ -1883,6 +1897,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Pub,
+                "https://own.example.com",
                 vec![
                     ("pubspec.yaml", ""),
                     (
@@ -1893,6 +1908,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Ruby,
+                "https://own.example.com/",
                 vec![
                     (
                         "Gemfile",
@@ -1906,6 +1922,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Uv,
+                "https://own.example.com/simple",
                 vec![
                     (
                         "pyproject.toml",
@@ -1952,7 +1969,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_private_package_name_is_never_sent_to_the_public_registry() {
-        for (ecosystem, files) in private_locks() {
+        for (ecosystem, registry, files) in private_locks() {
             let dir = dx_test_scratch::tempdir("dx-exec-update-");
             let (urls, found) = looked_up(dir.path(), ecosystem, &files);
             assert_eq!(urls.len(), 1, "{ecosystem:?}: {urls:?}");
@@ -1961,8 +1978,11 @@ pub(crate) mod tests {
             let mut out = Vec::new();
             emit_unknown(&mut out, &found.unknown, false).expect("text");
             let text = String::from_utf8(out).expect("UTF-8");
+            let source = PackageSource::PrivateRegistry(registry.to_owned());
             assert!(
-                text.to_ascii_lowercase().contains("hidden: unknown (dx does not look up packages from the private registry https://own.example.com)"),
+                text.to_ascii_lowercase().contains(&format!(
+                    "hidden: unknown (dx does not look up packages from {source})"
+                )),
                 "{ecosystem:?}: {text}"
             );
             assert_eq!(text.lines().count(), 1, "{ecosystem:?}: {text}");
@@ -1971,7 +1991,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_package_of_a_registry_mirror_is_looked_up() {
-        for (ecosystem, files) in private_locks() {
+        for (ecosystem, _, files) in private_locks() {
             let dir = dx_test_scratch::tempdir("dx-exec-update-");
             dx_test_scratch::write_file(
                 dir.path(),
@@ -2129,10 +2149,21 @@ pub(crate) mod tests {
     #[test]
     fn the_opam_snapshot_comes_from_the_bazel_server_of_the_run() {
         let startup = ["--output_base=/ob".to_owned()];
-        let argv = opam_snapshot_argv(&startup).expect("argv");
-        let verb = argv.iter().position(|arg| arg == "run").expect("verb");
-        assert!(argv[..verb].contains(&startup[0]), "{argv:?}");
-        assert_eq!(argv.last().map(String::as_str), Some("snapshot-dir"));
+        for (module, repo) in [
+            ("", "@rules_dx//"),
+            (
+                "bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n",
+                "@dx//",
+            ),
+        ] {
+            let dir = dx_test_scratch::tempdir("dx-exec-update-opam-");
+            fs::write(dir.path().join("MODULE.bazel"), module).expect("module");
+            let argv = opam_snapshot_argv(dir.path(), &startup).expect("argv");
+            let verb = argv.iter().position(|arg| arg == "run").expect("verb");
+            assert!(argv[..verb].contains(&startup[0]), "{argv:?}");
+            assert!(argv[verb + 1].starts_with(repo), "{argv:?}");
+            assert_eq!(argv.last().map(String::as_str), Some("snapshot-dir"));
+        }
     }
 
     #[test]

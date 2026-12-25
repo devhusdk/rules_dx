@@ -7,10 +7,6 @@ load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_QUALITY_CLI")
 
 package(default_visibility = VIS_CLI)
 
-exports_files([
-    "src/lib.rs",
-])
-
 rust_library(
     name = "dx_plan",
     srcs = [
@@ -50,6 +46,7 @@ rust_library(
         "src/reports/sarif.rs",
         "src/resolve.rs",
         "src/resolve/base.rs",
+        "src/resolve/checks.rs",
         "src/resolve/classify.rs",
         "src/resolve/codegen_expand.rs",
         "src/resolve/config_scope.rs",
@@ -65,6 +62,7 @@ rust_library(
         "src/resolve/query.rs",
         "src/resolve/repository_query.rs",
         "src/resolve/rule_graph/direct_inputs.rs",
+        "src/resolve/rule_graph/languages.rs",
         "src/resolve/rule_graph/load.rs",
         "src/resolve/rule_graph/mod.rs",
         "src/resolve/rule_graph/ownership.rs",
@@ -83,6 +81,7 @@ rust_library(
     visibility = VIS_QUALITY_CLI + [
         "//tools/bazelrc:__pkg__",
         "//tools/ci:__pkg__",
+        "//tools/quality/check_coverage:__pkg__",
         "//tools/testing/consumer:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [
@@ -165,6 +164,8 @@ rust_test(
         "src/reports/sarif.rs",
         "src/resolve.rs",
         "src/resolve/base.rs",
+        "src/resolve/checks.rs",
+        "src/resolve/checks_tests.rs",
         "src/resolve/classify.rs",
         "src/resolve/codegen_expand.rs",
         "src/resolve/config_scope.rs",
@@ -186,6 +187,7 @@ rust_test(
         "src/resolve/query.rs",
         "src/resolve/repository_query.rs",
         "src/resolve/rule_graph/direct_inputs.rs",
+        "src/resolve/rule_graph/languages.rs",
         "src/resolve/rule_graph/load.rs",
         "src/resolve/rule_graph/mod.rs",
         "src/resolve/rule_graph/ownership.rs",
@@ -195,6 +197,7 @@ rust_test(
         "src/resolve/rule_graph/rule_selection.rs",
         "src/resolve/rule_graph/scope.rs",
         "src/resolve/rule_graph/test_selection.rs",
+        "src/resolve/rule_graph/tests/languages.rs",
         "src/resolve/rule_graph/tests/loading.rs",
         "src/resolve/rule_graph/tests/mod.rs",
         "src/resolve/rule_graph/tests/ownership.rs",
@@ -269,11 +272,6 @@ real_source_target(
     starlark_srcs = ["BUILD.bazel"],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

@@ -8,6 +8,8 @@ rules_cc_autoconf+ cc  # registered_toolchains_lazy.patch; only an autoconf chec
 rules_dart+ dart flutter  # only the dart and flutter rules load it
 rules_dx++android+dx_androidsdk android flutter  # only a selected Android SDK toolchain loads it
 rules_dx++android_ndk_toolchain_repo+android_ndk_toolchain android flutter  # only a selected NDK cc toolchain loads it
+rules_dx++dx_pins+rules_cuda cuda  # only a target with CUDA sources loads it; the settings that every C++ check reads live in //cuda/private/settings
+rules_dx++dx_pins+rules_julia julia  # the settings the llvm runtime transitions reset live in //julia/private/settings
 rules_dx++python+dx_python_toolchains api_spec haskell python  # //toolchains/python names its toolchains
 rules_dx++scala+dx_scala_toolchains scala  # only a selected Scala toolchain loads it
 rules_dx++scala+rules_scala_config scala  # --repo_env=DX_LANG_SETTINGS_OFF=scala keeps the llvm runtime transition from loading it
@@ -21,9 +23,12 @@ rules_nodejs+ api_spec astro javascript mdx svelte typescript vue  # registered_
 rules_nodejs++node+nodejs_toolchains javascript  # registered_toolchains_lazy.patch
 rules_py++py_tools+rules_py_tools python  # registered_toolchains_lazy.patch
 rules_py++python_interpreters+python_interpreters python  # registered_toolchains_lazy.patch
+rules_python+ api_spec haskell python  # patches/llvm/tools_no_rules_python.patch
 rules_python++config+rules_python_tools python  # registered_toolchains_lazy.patch
 rules_python++uv+uv python  # registered_toolchains_lazy.patch
+rules_rs+ android apple astro capnproto flatbuffers javascript mdx qt rust svelte thrift typescript vue  # registered_toolchains_lazy.patch; the Rust rules and the rules that build Rust code load it
 rules_rs++rules_rust+rules_rust android apple astro capnproto flatbuffers javascript mdx qt rust svelte thrift typescript vue  # registered_toolchains_lazy.patch; the Rust rules and the rules that build Rust code load it
+rules_rs++rules_rust_bindgen+rules_rust_bindgen rust  # registered_toolchains_lazy.patch
 rules_rs++rules_rust_prost+rules_rust_prost rust  # only Rust protobuf codegen resolves the prost toolchain
 rules_rs++rules_rust_wasm_bindgen+rules_rust_wasm_bindgen astro javascript mdx rust svelte typescript vue  # //rust:wasm_bindgen.bzl and the javascript rules load it
 rules_swift+ apple swift  # registered_toolchains_lazy.patch

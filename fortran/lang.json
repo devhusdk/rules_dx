@@ -1,82 +1,57 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "fortran",
-  "title": "Fortran",
-  "family": "core",
-  "ecosystems": [
-    "fpm"
-  ],
-  "semver": false,
-  "manifests": [
-    "fpm.toml"
-  ],
-  "lockfiles": [
-    "fpm.lock.json"
-  ],
-  "setup": {
-    "cc_toolchains": true,
-    "hubs": [
-      {
-        "ecosystem": "fpm",
-        "manifest": "fpm.toml",
-        "lock": "fpm.lock.json",
-        "state": null,
-        "extension": "@rules_dx//fortran:extensions.bzl",
-        "tag": "lock",
-        "hub": "fpm",
-        "resolver": "@rules_dx//fortran/private/tools/lock",
-        "imports": "provides"
-      }
-    ]
-  },
-  "tools": [
-    "fortitude"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64"
-  ],
-  "unsupported": {
-    "windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build",
-    "windows_x86_64": "the flang-releases v21.1.8 Windows x86_64 build ships no flang-21.exe, and flang-rt does not compile with clang-cl"
-  },
-  "toolchains": {
-    "type": "@rules_dx//fortran:toolchain_type",
-    "platforms": [
-      "linux_arm64",
-      "linux_x86_64",
-      "macos_arm64"
-    ],
-    "target": "@dx_fortran_toolchains__{platform}//:toolchain",
-    "side": "both"
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "fortran/private/quality:fortran.bzl",
-    "defaults": {
-      "format": [],
-      "lint": [
-        "fortitude",
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".f",
-      ".f03",
-      ".f08",
-      ".f90",
-      ".f95"
-    ],
-    "capabilities": [
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/fortran:aspect.bzl"
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "fortran",
+	"title": "Fortran",
+	"family": "core",
+	"ecosystems": ["fpm"],
+	"semver": false,
+	"manifests": ["fpm.toml"],
+	"lockfiles": ["fpm.lock.json"],
+	"setup": {
+		"cc_toolchains": true,
+		"hubs": [
+			{
+				"ecosystem": "fpm",
+				"manifest": "fpm.toml",
+				"lock": "fpm.lock.json",
+				"state": null,
+				"extension": "@rules_dx//fortran:extensions.bzl",
+				"tag": "lock",
+				"hub": "fpm",
+				"resolver": "@rules_dx//fortran/private/tools/lock",
+				"imports": "provides"
+			}
+		]
+	},
+	"tools": ["fortitude"],
+	"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+	"unsupported": {
+		"windows_arm64": "flang-releases v21.1.8 ships no Windows arm64 build",
+		"windows_x86_64": "the flang-releases v21.1.8 Windows x86_64 build ships no flang-21.exe, and flang-rt does not compile with clang-cl"
+	},
+	"toolchains": {
+		"type": "@rules_dx//fortran:toolchain_type",
+		"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64"],
+		"target": "@dx_fortran_toolchains__{platform}//:toolchain",
+		"side": "both"
+	},
+	"pins": ["pins.json"],
+	"rule_files": [
+		"@rules_fortran//fortran/private:fortran_binary.bzl",
+		"@rules_fortran//fortran/private:fortran_library.bzl",
+		"@rules_fortran//fortran/private:fortran_test.bzl"
+	],
+	"quality": {
+		"bzl": "fortran/private/quality:fortran.bzl",
+		"defaults": {
+			"format": [],
+			"lint": ["fortitude", "typos"],
+			"typecheck": []
+		},
+		"file_extensions": [".f", ".f03", ".f08", ".f90", ".f95"],
+		"capabilities": ["lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/fortran:aspect.bzl"
+	}
 }

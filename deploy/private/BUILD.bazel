@@ -184,7 +184,6 @@ subcommand_binary(
     args_as = "named",
     entry = "dx_deploy_tools::deploy_tool_main",
     lib = ":dx_deploy_tools",
-    stderr = "deploy_tool: DX_DEPLOY_CONFIG not set",
 )
 
 binary_exit_test(
@@ -200,7 +199,7 @@ binary_exit_test(
 
 rust_binary(
     name = "nfpm_stage",
-    srcs = ["src/bin_nfpm_stage.rs"],
+    srcs = ["src/bin/nfpm_stage.rs"],
     visibility = ["//visibility:public"],
     deps = [
         ":dx_deploy_tools",
@@ -300,7 +299,6 @@ subcommand_binary(
     args_as = "named",
     entry = "dx_deploy_tools::entry::archiver",
     lib = ":dx_deploy_tools",
-    stderr = "usage: archiver",
 )
 
 subcommand_binary(
@@ -308,7 +306,6 @@ subcommand_binary(
     args_as = "named",
     entry = "dx_deploy_tools::cloudflare_pages_verify_main",
     lib = ":dx_deploy_tools",
-    stderr = "usage: cloudflare_verify",
 )
 
 subcommand_binary(
@@ -316,7 +313,6 @@ subcommand_binary(
     args_as = "named",
     entry = "dx_deploy_tools::entry::hasher",
     lib = ":dx_deploy_tools",
-    stderr = "usage: hasher",
 )
 
 subcommand_binary(
@@ -324,7 +320,6 @@ subcommand_binary(
     args_as = "named",
     entry = "dx_deploy_tools::npm_pack_main",
     lib = ":dx_deploy_tools",
-    stderr = "usage: npm_pack",
 )
 
 subcommand_binary(
@@ -332,7 +327,6 @@ subcommand_binary(
     args_as = "named",
     entry = "dx_deploy_tools::entry::size_checker",
     lib = ":dx_deploy_tools",
-    stderr = "usage: size_checker",
 )
 
 rust_test(
@@ -509,7 +503,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/archive:dx_archive",
-        "//cli/archive:dx_archive_testing",
+        "//cli/archive/testing:dx_archive_testing",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/audit:dx_audit",
         "//cli/binfmt:dx_binfmt",

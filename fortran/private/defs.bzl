@@ -94,16 +94,16 @@ def fortran_test(name, *, srcs = None, visibility = None, **kwargs):
     """Compiles Fortran sources with rules_fortran and links them with cc_test."""
     dx_wrap_test(name, _fortran_cc_test, _fortran_forward_test, srcs or [], visibility = visibility, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, **fortran_with_defaults(kwargs))
 
-def fpm_package(name, deps = []):
-    """Builds a locked fpm package from every Fortran source under its src directory."""
+def fpm_package(name, source_dir, deps = []):
+    """Builds a locked fpm package from every Fortran source under its library source directory."""
     dx_wrap(
         name,
         _fortran_library,
         _library_forward,
-        native.glob(["src/**/*." + ext for ext in FORTRAN_EXTENSIONS], allow_empty = True),
+        native.glob([source_dir + "/**/*." + ext for ext in FORTRAN_EXTENSIONS], allow_empty = True),
         visibility = ["//visibility:public"],
         **fortran_package_kwargs({
             "deps": deps,
-            "includes": ["src"],
+            "includes": [source_dir],
         }),
     )

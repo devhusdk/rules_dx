@@ -66,8 +66,8 @@ A scope is a dependency set name, a package or a target. A target is something B
 
 Both commands also look at the package lists that belong to no dependency set. The scope does not change this search. A package list is one of these:
 
-- A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `terraform.lock.json`, `.terraform.lock.hcl`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `bun.lock`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock`, `stack.yaml.lock` or `vcpkg.json`.
-- A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `requirements*.txt` or `*.cabal`, if it declares an external dependency or dx cannot parse it. Packages that ship with GHC, such as `base` and `text`, do not count.
+- A lock file of an ecosystem in [Dependency Sets](dependency-sets.md), `terraform.lock.json`, `.terraform.lock.hcl`, `poetry.lock`, `Pipfile.lock`, `pdm.lock`, `package-lock.json`, `yarn.lock`, `bun.lock`, `npm-shrinkwrap.json`, `gradle.lockfile`, `rebar.lock` or `stack.yaml.lock`.
+- A manifest of an ecosystem in [Dependency Sets](dependency-sets.md), `requirements*.txt`, `*.cabal` or `vcpkg.json`, if it declares an external dependency or dx cannot parse it. Packages that ship with GHC, such as `base` and `text`, do not count.
 
 `MODULE.bazel` uses a file when it, or a file it includes, names the file with a label such as `//app:requirements.txt`. A plain path from the workspace root, such as `requirements.txt`, counts too, but only if the file exists. dx does not report a plain path to a missing file. Write `//:requirements.txt` to get an error when the file is missing. What dx does depends on that:
 
@@ -87,6 +87,14 @@ Both commands also look at the package lists that belong to no dependency set. T
   audit security: no findings; not checked: dub, 2 packages; not used by MODULE.bazel: tools/Cargo.lock (cargo), e2e (its own module, run dx there)
   ```
 
+- If one of these files belongs to npm, the message ends with the steps that let dx check the first one. Run the `pnpm` command first, then `dx generate --apply`, which adds the set to `MODULE.bazel`:
+
+  ```text
+  audit security: no findings; not checked: not used by MODULE.bazel: web/package-lock.json (npm); to check web/package-lock.json, run `pnpm import` in web, then run `dx generate --apply`
+  ```
+
+- If `dx generate --apply` does not add a set for that folder, such as a folder it leaves out or a `package.json` without dependencies, the message tells you to [add the set yourself](dependency-sets.md#npm).
+- dx checks npm packages only through `pnpm-lock.yaml`. It does not check a `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `bun.lock`, but names it. If a dependency set already covers that folder, the message names the `pnpm-lock.yaml` that dx checks instead.
 - Text names five files that `MODULE.bazel` does not use, lock files first. `-v` and JSON name all of them. A SARIF report holds the full text as a note.
 - A nested Bazel module is a directory with its own `MODULE.bazel`, `REPO.bazel`, `WORKSPACE` or `WORKSPACE.bazel`. Its unused files count as one entry. Run dx in that directory to check them.
 - A manifest that belongs to the workspace of an audited lock is not named, such as a pnpm, uv, Cargo, Dart or Julia workspace member, an app of an Elixir umbrella or a package of `cabal.project`.
@@ -162,7 +170,7 @@ An unassessed package looks like this:
 audit security: incomplete assessment: http in app comes from the Git repository https://github.com/dart-lang/http.git at 4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e
 ```
 
-For a host that is not a known public one, the message shows only the scheme and the host.
+For a host that is not a known public one, the message shows the scheme, the host and a hash of the path, never the path itself. If the URL has a query and no commit or content hash pins the package, the address of any host ends in a hash that also covers the query. dx never prints the query, the user or the password.
 
 To fix it, do one of these:
 
@@ -173,7 +181,7 @@ To fix it, do one of these:
 dx security --accept 'package:app:http:https://github.com/dart-lang/http.git:4f2c1e0b7a9d3c5e8f6a1b2c3d4e5f6a7b8c9d0e' --reason "Reviewed at the pinned commit." --expires 2027-03-01
 ```
 
-This adds an [`[[exception]]`](#securitytoml) with the `set`, the `package`, its `source` and its `revision`. The entry accepts only that package from that source at that revision. After an update to another revision, review and accept it again. It does not accept an advisory or a version that dx cannot parse. Remove an entry that matches no package any more, or the run fails.
+This adds an [`[[exception]]`](#securitytoml) with the `set`, the `package`, its `source` and its `revision`. The entry accepts only that package from that source at that revision. After an update to another revision or source, review and accept it again. A new user or password keeps the entry valid. So does a new query, if a commit or a content hash pins the package. A new token inside the path, or in the query of a package that nothing pins, needs a new entry. dx offers no command for an address that it cannot read: fix the address in the lock file. It does not accept an advisory or a version that dx cannot parse. Remove an entry that matches no package any more, or the run fails.
 
 ### Registry mirrors
 

@@ -1,44 +1,29 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "make",
-  "title": "Make",
-  "family": "core",
-  "ecosystems": [],
-  "manifests": [],
-  "lockfiles": [],
-  "tools": [
-    "checkmake",
-    "mbake"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "pins": [],
-  "quality": {
-    "bzl": "make/private/quality:make.bzl",
-    "defaults": {
-      "format": [],
-      "lint": [
-        "checkmake",
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".mk"
-    ],
-    "file_names": [
-      "GNUmakefile",
-      "Makefile",
-      "makefile"
-    ],
-    "capabilities": [
-      "format",
-      "lint"
-    ]
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "make",
+	"title": "Make",
+	"family": "core",
+	"ecosystems": [],
+	"manifests": [],
+	"lockfiles": [],
+	"tools": ["checkmake", "mbake"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": [],
+	"quality": {
+		"bzl": "make/private/quality:make.bzl",
+		"defaults": {
+			"format": [],
+			"lint": ["checkmake", "typos"],
+			"typecheck": []
+		},
+		"file_extensions": [".mk"],
+		"file_names": ["GNUmakefile", "Makefile", "makefile"],
+		"capabilities": ["format", "lint"]
+	}
 }

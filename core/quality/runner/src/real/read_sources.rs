@@ -17,13 +17,12 @@ const READERS: &[&str] = &[
     "shellcheck",
     "shfmt",
     "sqlfluff",
-    "taplo",
     "ty",
 ];
 
 const SHELLS: &[&str] = &["ash", "bash", "dash", "ksh", "mksh", "sh"];
 
-const RESOLVE_READERS: &[&str] = &["buf", "qmllint", "taplo"];
+const RESOLVE_READERS: &[&str] = &["buf", "qmllint"];
 
 pub(super) struct Facts {
     pub documents: Vec<String>,

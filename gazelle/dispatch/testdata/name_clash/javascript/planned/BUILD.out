@@ -1,0 +1,13 @@
+load("@rules_dx//javascript:defs.bzl", "javascript_library")
+
+javascript_library(
+    name = "main",
+    srcs = ["main.js"],
+    visibility = ["//visibility:public"],
+)
+
+javascript_library(
+    name = "main_bin",
+    srcs = ["main_bin.js"],
+    visibility = ["//visibility:public"],
+)

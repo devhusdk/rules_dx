@@ -1,7 +1,7 @@
 """Fails the build when the dx tsc run over a ts_project exits non-zero."""
 
 load("@aspect_rules_js//js:libs.bzl", "js_binary_lib")
-load(":tsc.bzl", "TscInfo", "bin_relative", "tsc_aspect")
+load("//javascript/private/quality:tsc.bzl", "TscInfo", "bin_relative", "tsc_aspect")
 
 visibility(["//typescript/private"])
 

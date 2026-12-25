@@ -7,14 +7,6 @@ load("//tools/visibility:visibility.bzl", "VIS_CLI")
 
 package(default_visibility = VIS_CLI)
 
-exports_files(
-    [
-        "Cargo.toml",
-        "src/lib.rs",
-    ],
-    visibility = ["//visibility:public"],
-)
-
 rust_library(
     name = "dx_audit",
     srcs = [
@@ -74,6 +66,7 @@ rust_library(
     visibility = VIS_CLI + [
         "//deploy/private:__pkg__",
         "//deploy/private/release:__pkg__",
+        "//deploy/private/release/notice:__pkg__",
         "//tools/prebuilt:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [
@@ -238,7 +231,7 @@ rust_test(
 
 rust_binary(
     name = "config_schemas",
-    srcs = ["src/bin_config_schemas.rs"],
+    srcs = ["src/bin/config_schemas.rs"],
     visibility = ["//cli/audit/schema:__pkg__"],
     deps = [
         ":dx_audit",
@@ -255,18 +248,6 @@ real_source_target(
         "base/licenses.toml",
         "base/security.toml",
     ],
-)
-
-exports_files(
-    [
-        "src/bin_config_schemas.rs",
-    ],
-    visibility = ["//core/quality:__pkg__"],
-)
-
-exports_files(
-    ["src/image_scan.rs"],
-    visibility = ["//tools/ci:__pkg__"],
 )
 
 module_srcs(name = "module_srcs")

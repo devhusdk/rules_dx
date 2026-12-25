@@ -1,116 +1,85 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "haskell",
-  "title": "Haskell",
-  "family": "core",
-  "ecosystems": [
-    "cabal"
-  ],
-  "semver": false,
-  "manifests": [
-    "cabal.project"
-  ],
-  "lockfiles": [
-    "cabal.project.freeze"
-  ],
-  "unmanaged_lockfiles": {
-    "stack.yaml.lock": "hackage"
-  },
-  "unmanaged_manifests": {
-    "*.cabal": "hackage"
-  },
-  "setup": {
-    "cc_toolchains": true,
-    "hubs": [
-      {
-        "ecosystem": "cabal",
-        "manifest": "cabal.project",
-        "lock": "cabal.lock.json",
-        "state": "cabal.project.freeze",
-        "sources": [
-          "*.cabal",
-          "stack.yaml.lock"
-        ],
-        "toolchain_inputs": [
-          "@rules_dx//haskell:ghc_version"
-        ],
-        "extension": "@rules_dx//haskell:extensions.bzl",
-        "tag": "lock",
-        "hub": "hackage",
-        "resolver": "@rules_dx//haskell/private/tools/lock",
-        "imports": "name"
-      }
-    ]
-  },
-  "tools": [
-    "hlint",
-    "ormolu",
-    "weeder"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_x86_64"
-  ],
-  "unsupported": {
-    "windows_arm64": "GHC 9.12.5 ships no Windows arm64 bindist"
-  },
-  "toolchains": {
-    "type": "@rules_dx//haskell:toolchain_type",
-    "platforms": [
-      "linux_arm64",
-      "linux_x86_64",
-      "macos_arm64",
-      "windows_x86_64"
-    ],
-    "target": "@dx_haskell_toolchains__{platform}//:toolchain-impl",
-    "side": "both",
-    "target_settings": [
-      "@rules_dx//config:toolchains_on"
-    ],
-    "libc": ["musl"],
-    "cross": [
-      ["linux_arm64", "linux_x86_64"],
-      ["linux_x86_64", "linux_arm64"],
-      ["macos_arm64", "linux_arm64"]
-    ],
-    "extra": [
-      {
-        "name": "cc",
-        "type": "@bazel_tools//tools/cpp:toolchain_type",
-        "target": "@dx_haskell_toolchains__{platform}//:cc-compiler-mingw64",
-        "side": "both",
-        "platforms": ["windows_x86_64"],
-        "target_settings": [
-          "@rules_dx//config:toolchains_on",
-          "@rules_dx//haskell/private/toolchain:ghc_mingw_enabled"
-        ]
-      }
-    ]
-  },
-  "pins": [
-    "pins.json"
-  ],
-  "quality": {
-    "bzl": "haskell/private/quality:haskell.bzl",
-    "defaults": {
-      "format": [],
-      "lint": [
-        "typos"
-      ],
-      "typecheck": []
-    },
-    "file_extensions": [
-      ".hs"
-    ],
-    "capabilities": [
-      "format",
-      "lint",
-      "typecheck"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/haskell:aspect.bzl"
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "haskell",
+	"title": "Haskell",
+	"family": "core",
+	"ecosystems": ["cabal"],
+	"semver": false,
+	"manifests": ["cabal.project"],
+	"lockfiles": ["cabal.project.freeze"],
+	"unmanaged_lockfiles": {
+		"stack.yaml.lock": "hackage"
+	},
+	"unmanaged_manifests": {
+		"*.cabal": "hackage"
+	},
+	"setup": {
+		"cc_toolchains": true,
+		"hubs": [
+			{
+				"ecosystem": "cabal",
+				"manifest": "cabal.project",
+				"lock": "cabal.lock.json",
+				"state": "cabal.project.freeze",
+				"sources": ["*.cabal", "stack.yaml.lock"],
+				"toolchain_inputs": ["@rules_dx//haskell:ghc_version"],
+				"extension": "@rules_dx//haskell:extensions.bzl",
+				"tag": "lock",
+				"hub": "hackage",
+				"resolver": "@rules_dx//haskell/private/tools/lock",
+				"imports": "name"
+			}
+		]
+	},
+	"tools": ["hlint", "ormolu", "weeder"],
+	"platforms": ["linux_arm64", "linux_x86_64", "macos_arm64", "windows_x86_64"],
+	"unsupported": {
+		"windows_arm64": "GHC 9.12.5 ships no Windows arm64 bindist"
+	},
+	"toolchains": {
+		"type": "@rules_dx//haskell:toolchain_type",
+		"platforms": [
+			"linux_arm64",
+			"linux_x86_64",
+			"macos_arm64",
+			"windows_x86_64"
+		],
+		"target": "@dx_haskell_toolchains__{platform}//:toolchain-impl",
+		"side": "both",
+		"target_settings": ["@rules_dx//config:toolchains_on"],
+		"libc": ["musl"],
+		"cross": [
+			["linux_arm64", "linux_x86_64"],
+			["linux_x86_64", "linux_arm64"],
+			["macos_arm64", "linux_arm64"]
+		],
+		"extra": [
+			{
+				"name": "cc",
+				"type": "@bazel_tools//tools/cpp:toolchain_type",
+				"target": "@dx_haskell_toolchains__{platform}//:cc-compiler-mingw64",
+				"side": "both",
+				"platforms": ["windows_x86_64"],
+				"target_settings": [
+					"@rules_dx//config:toolchains_on",
+					"@rules_dx//haskell/private/toolchain:ghc_mingw_enabled"
+				]
+			}
+		]
+	},
+	"pins": ["pins.json"],
+	"rule_files": ["@rules_haskell//haskell:defs.bzl"],
+	"quality": {
+		"bzl": "haskell/private/quality:haskell.bzl",
+		"defaults": {
+			"format": [],
+			"lint": ["typos"],
+			"typecheck": []
+		},
+		"file_extensions": [".hs"],
+		"capabilities": ["format", "lint", "typecheck"]
+	},
+	"docs": {
+		"bzl": "tools/docs/haskell:aspect.bzl"
+	}
 }

@@ -146,6 +146,7 @@ mod tests {
             | ResolveError::DeployScope { .. }
             | ResolveError::NotDeployable { .. }
             | ResolveError::Config(_)
+            | ResolveError::MissingCheck { .. }
             | ResolveError::AllExcluded { .. }) => panic!("{other}"),
         }
     }
@@ -179,6 +180,26 @@ mod tests {
                 }
             ));
         }
+    }
+
+    #[test]
+    fn the_cause_is_the_error_line_bazel_printed() {
+        let exited = |excerpt: &str| {
+            ResolveError::query("//...", QueryFailure::exit_for_test(7, excerpt)).with_cause()
+        };
+        for (excerpt, want) in [
+            (
+                "INFO: loading\nERROR: app/BUILD:1:1: name 'x' is not defined\nERROR: later",
+                "query //... failed: Bazel exited 7: app/BUILD:1:1: name 'x' is not defined",
+            ),
+            ("INFO: loading", "query //... failed: Bazel exited 7"),
+        ] {
+            assert_eq!(exited(excerpt), want);
+        }
+        assert_eq!(
+            ResolveError::EmptyScope.with_cause(),
+            ResolveError::EmptyScope.to_string()
+        );
     }
 
     #[test]
@@ -281,6 +302,8 @@ pub enum ResolveError {
         scopes = scopes.join(" ")
     )]
     AllExcluded { scopes: Vec<String> },
+    #[error("{label} is tagged dx-has-checks but has no {kind} check; remove the tag")]
+    MissingCheck { kind: &'static str, label: String },
     #[error(
         "multiple executable targets own the scope ({candidates}): pass one explicit runnable label",
         candidates = candidates.join(" ")
@@ -375,6 +398,27 @@ impl ResolveError {
             } => location.as_ref(),
             _ => None,
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn with_cause(&self) -> String {
+        const ERROR: &str = "ERROR: ";
+        let cause = match *self {
+            Self::QueryFailed {
+                failure:
+                    QueryFailure::Exit {
+                        excerpt: Some(ref excerpt),
+                        ..
+                    },
+                ..
+            } => excerpt
+                .text
+                .lines()
+                .find_map(|line| line.strip_prefix(ERROR)),
+            _ => None,
+        };
+        cause.map_or_else(|| self.to_string(), |cause| format!("{self}: {cause}"))
     }
 }
 

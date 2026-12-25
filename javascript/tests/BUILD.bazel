@@ -2,7 +2,7 @@ load("@aspect_rules_js//js:defs.bzl", "js_binary")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core/modules:versions.bzl", "NODE_VERSION_PREFIX")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//javascript:defs.bzl", "javascript_library", "javascript_test")
+load("//javascript:defs.bzl", "javascript_binary", "javascript_library", "javascript_test")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load(":defs_tests.bzl", "javascript_wrapper_contract_tests")
@@ -19,6 +19,27 @@ javascript_wrapper_contract_tests(name = "wrapper_contract_tests")
 dev_hub_tests(
     name = "dev_hub_test",
     size = "small",
+)
+
+javascript_library(
+    name = "with_jsonc",
+    srcs = [
+        "fixtures/jsonc/settings.js",
+        "fixtures/jsonc/settings.jsonc",
+    ],
+    schemas = ["//core/quality/testdata:schema_check/schema.json"],
+    visibility = ["//core/quality/tests:__pkg__"],
+)
+
+javascript_binary(
+    name = "with_jsonc_bin",
+    srcs = [
+        "fixtures/jsonc/settings.js",
+        "fixtures/jsonc/settings.jsonc",
+    ],
+    main = "fixtures/jsonc/settings.js",
+    schemas = ["//core/quality/testdata:schema_check/schema.json"],
+    visibility = ["//core/quality/tests:__pkg__"],
 )
 
 libc_select_tests(

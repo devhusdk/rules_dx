@@ -2,10 +2,12 @@ use super::ResolverSet;
 use super::lookup::refuse_at;
 use crate::AdoptError;
 use crate::dependency_sets::{self, DependencySetsError};
+use crate::module_deps::rules_dx_repo;
 use crate::source_tree::SourceTree;
 use dx_atomic_fs::path_io::if_exists;
 use dx_error::DxError;
 use dx_families::Hub;
+use dx_module_bazel::respell_rules_dx;
 use std::fs;
 use std::path::Path;
 
@@ -27,6 +29,7 @@ fn refused(error: &DependencySetsError) -> AdoptError {
 pub fn resolver_sets(tree: &SourceTree) -> Result<Vec<ResolverSet>, AdoptError> {
     let registry = tree.dependency_sets().map_err(|error| refused(&error))?;
     let root = tree.root();
+    let repo = rules_dx_repo(root)?;
     let mut out = Vec::new();
     for set in registry.iter().flat_map(|found| &found.sets) {
         let Some(hub) = dx_families::hub(set.ecosystem.name()) else {
@@ -37,17 +40,18 @@ pub fn resolver_sets(tree: &SourceTree) -> Result<Vec<ResolverSet>, AdoptError> 
         }
         let dir = set.dir();
         let applies = dependency_sets::resolver_applies(root, hub, &dir);
-        out.extend(resolver_set(hub, dir, &set.name, applies));
+        out.extend(resolver_set(hub, &repo, dir, &set.name, applies));
     }
     for lock in dependency_sets::hub_locks_without_sets(root).map_err(|error| refused(&error))? {
         let applies = dependency_sets::has_inputs(root, lock.hub, &lock.dir);
-        out.extend(resolver_set(lock.hub, lock.dir, &lock.name, applies));
+        out.extend(resolver_set(lock.hub, &repo, lock.dir, &lock.name, applies));
     }
     Ok(out)
 }
 
 fn resolver_set(
     hub: &'static Hub,
+    repo: &str,
     dir: String,
     name: &str,
     applies: Result<bool, DependencySetsError>,
@@ -63,7 +67,7 @@ fn resolver_set(
         ecosystem: &hub.ecosystem,
         manifest: &hub.manifest,
         name: name.to_owned(),
-        resolver,
+        resolver: respell_rules_dx(repo, resolver),
         unread,
     })
 }

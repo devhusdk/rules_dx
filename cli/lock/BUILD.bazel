@@ -8,18 +8,9 @@ load("//tools/visibility:visibility.bzl", "VIS_CLI", "VIS_LOCK_TOOLS")
 
 package(default_visibility = VIS_CLI + VIS_LOCK_TOOLS)
 
-exports_files([
-    "src/lib.rs",
-])
-
-rust_library(
-    name = "dx_conflict",
-    srcs = ["src/conflict.rs"],
-)
-
-rust_test(
-    name = "dx_conflict_test",
-    crate = ":dx_conflict",
+exports_files(
+    ["testdata/registry/alpha-1.2.0.pkg"],
+    visibility = ["//cli/lock/testing:__pkg__"],
 )
 
 rust_library(
@@ -32,12 +23,12 @@ rust_library(
         "src/scratch.rs",
     ],
     deps = all_crate_deps(normal = True) + [
-        ":dx_conflict",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
         "//cli/families:dx_families",
         "//cli/http:dx_http",
+        "//cli/lock/conflict:dx_conflict",
         "//cli/process_core:dx_process_core",
         "//core/modules:dx_platforms",
     ],
@@ -53,10 +44,10 @@ rust_test(
     name = "dx_lock_test",
     crate = ":dx_lock",
     deps = [
-        ":dx_conflict",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
         "//cli/http:dx_http",
+        "//cli/lock/conflict:dx_conflict",
         "//cli/test_scratch:dx_test_scratch",
         "//cli/test_wait:dx_test_wait",
         "//tools/testing:dx_testing",
@@ -64,27 +55,6 @@ rust_test(
         "@dx_crates//serde",
         "@dx_crates//serde_json",
     ],
-)
-
-rust_library(
-    name = "dx_lock_testing",
-    testonly = True,
-    srcs = ["src/testing.rs"],
-    deps = [
-        ":dx_lock",
-        "//cli/digest:dx_digest",
-        "//cli/test_scratch:dx_test_scratch",
-        "//tools/testing:dx_testing",
-    ],
-)
-
-rust_test(
-    name = "dx_lock_testing_test",
-    crate = ":dx_lock_testing",
-    data = ["testdata/registry/alpha-1.2.0.pkg"],
-    env = {
-        "DX_LOCK_TESTING_FIXTURE": "$(rootpath testdata/registry/alpha-1.2.0.pkg)",
-    },
 )
 
 rust_binary(
@@ -122,8 +92,8 @@ rust_test(
     },
     deps = [
         ":dx_lock",
-        ":dx_lock_testing",
         "//cli/digest:dx_digest",
+        "//cli/lock/testing:dx_lock_testing",
         "//tools/testing:dx_testing",
         "@dx_crates//jsonschema",
         "@dx_crates//serde_json",
@@ -138,11 +108,6 @@ real_source_target(
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],
-)
-
-exports_files(
-    ["Cargo.toml"],
-    visibility = ["//visibility:public"],
 )
 
 module_srcs(name = "module_srcs")

@@ -1,51 +1,32 @@
 {
-  "$schema": "../core/modules/lang.schema.json",
-  "name": "mdx",
-  "title": "MDX",
-  "family": "core",
-  "ecosystems": [
-    "npm"
-  ],
-  "manifests": [
-    "package.json"
-  ],
-  "lockfiles": [
-    "pnpm-lock.yaml"
-  ],
-  "tools": [
-    "eslint",
-    "lychee",
-    "remark"
-  ],
-  "platforms": [
-    "linux_arm64",
-    "linux_x86_64",
-    "macos_arm64",
-    "windows_arm64",
-    "windows_x86_64"
-  ],
-  "pins": [],
-  "quality": {
-    "bzl": "javascript/private/quality:js.bzl",
-    "defaults": {
-      "format": [
-        "remark"
-      ],
-      "lint": [
-        "eslint",
-        "lychee",
-        "typos"
-      ],
-      "typecheck": [
-        "tsc"
-      ]
-    },
-    "file_extensions": [
-      ".mdx"
-    ]
-  },
-  "docs": {
-    "bzl": "tools/docs/components:aspect.bzl",
-    "aspects": []
-  }
+	"$schema": "../core/modules/lang.schema.json",
+	"name": "mdx",
+	"title": "MDX",
+	"family": "core",
+	"ecosystems": ["npm"],
+	"manifests": ["package.json"],
+	"lockfiles": ["pnpm-lock.yaml"],
+	"tools": ["eslint", "lychee", "remark"],
+	"platforms": [
+		"linux_arm64",
+		"linux_x86_64",
+		"macos_arm64",
+		"windows_arm64",
+		"windows_x86_64"
+	],
+	"pins": [],
+	"shared_rule_files": ["@aspect_rules_js//js/private:js_library.bzl"],
+	"quality": {
+		"bzl": "javascript/private/quality:js.bzl",
+		"defaults": {
+			"format": ["remark"],
+			"lint": ["eslint", "lychee", "typos"],
+			"typecheck": ["tsc"]
+		},
+		"file_extensions": [".mdx"]
+	},
+	"docs": {
+		"bzl": "tools/docs/components:aspect.bzl",
+		"aspects": []
+	}
 }

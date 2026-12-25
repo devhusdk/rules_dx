@@ -21,8 +21,8 @@ rust_test(
         "DX_SOURCES_JSON": "$(rootpath @dx_test_tags_sources//:sources.json)",
     },
     deps = [
-        "//tools/testing:dx_starlark_source",
         "//tools/testing:dx_testing",
+        "//tools/testing/starlark_source:dx_starlark_source",
         "@dx_crates//serde_json",
         "@dx_crates//starlark_syntax",
     ],

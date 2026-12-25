@@ -33,6 +33,8 @@ The guards check the rules of `docs/design/tests.md`.
 
 ## Fetch limits
 
-- `//tools/testing/consumer:cold_start_test` follows the `load` statements of `<lang>/defs.bzl` (the `build` scope) and of the `quality.bzl` and `docs.bzl` files that `<lang>/lang.json` names (`check` and `docs`), and of the BUILD files of the targets that dx adds to a command (`COMMAND_TARGETS`). It fails when a scope loads a repository of another language that `tools/testing/consumer/cold_start/limits.txt` does not list for it. An unused entry passes.
+- `//tools/testing/consumer:cold_start_test` follows the `load` statements of `<lang>/defs.bzl` (the `build` scope) and of the `quality.bzl` and `docs.bzl` files that `<lang>/lang.json` names (`check` and `docs`), of the BUILD files of the targets that dx adds to a command (`COMMAND_TARGETS`), of the packages with a setting that the llvm runtime transitions reset in every C++ build (`reset`), and of the packages with the types and settings of the toolchains that `<lang>/lang.json` registers (`toolchains`). It fails when a scope loads a repository of another language that `tools/testing/consumer/cold_start/limits.txt` does not list for it. An unused entry passes.
 - A repository belongs to the language whose module extension or pin file declares it in `MODULE.bazel`, else to the language its name holds.
-- The test does not see a repository that only a toolchain or a label fetches. `prebuilt_guard_consumer_test` measures those for its languages against `lazy_repos.txt`.
+- A setting in `RUNTIME_RESET_SETTINGS` and a toolchain type live in a package that loads no rule set, such as `//cuda/private/settings` and `//rust/private/toolchain/types`, because every build loads that package.
+- The test does not see a repository that only a toolchain, a label or a BUILD file of another module fetches. `prebuilt_guard_consumer_test` measures those for its languages against `lazy_repos.txt`.
+- `prebuilt_guard_consumer_test` also queries the `deps` of a rule that carries the check aspects of its languages and has no sources to check. It fails when that query fetches a repository that loading the rule does not.

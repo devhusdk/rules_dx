@@ -34,6 +34,7 @@ CONFIG_EXEMPT = {
     "pkl": "evaluates modules with no rule set to configure",
     "rustc": _COMPILER,
     "scalac": _COMPILER,
+    "schema_check": _SCHEMA,
     "swiftc": _COMPILER,
     "terraform": "terraform validate checks configuration with no rule set to configure",
     "thrift": _SCHEMA,

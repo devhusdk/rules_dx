@@ -9,7 +9,7 @@ Format your QML files with the pinned `qmlformat`. `dx format` runs
 `@dx_qt//:qmlformat` when a `qml` family selects `qmlformat`:
 
 ```sh
-dx format --apply -- --@rules_dx//config:tool_qmlformat=@dx_qt//:qmlformat_tool
+dx format --apply -- --@rules_dx//config:tool_qmlformat=@rules_dx//config:tool_qmlformat_fallback
 ```
 
 `dx check` lints Qt targets with the strict clang-tidy config plus a Qt profile.

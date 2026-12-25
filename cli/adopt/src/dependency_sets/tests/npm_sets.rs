@@ -1,8 +1,9 @@
 use super::registry;
 use crate::dependency_sets::validation::hub_set;
 use crate::dependency_sets::{
-    DependencySetsError, Ecosystem, Registry, ResolvedSet, ResolvedTarget, SUPPORTED_ECOSYSTEMS,
-    Selection, check_backend_settings, npm_ignore_workspace, resolve,
+    DependencySetsError, Ecosystem, PnpmLayout, Registry, ResolvedSet, ResolvedTarget,
+    SUPPORTED_ECOSYSTEMS, Selection, check_backend_settings, npm_ignore_workspace, pnpm_layout,
+    resolve,
 };
 use dx_testing::cli::strings;
 use std::fs;
@@ -22,6 +23,45 @@ fn two_npm() -> Registry {
             &["services/worker/pnpm-lock.yaml"],
         ),
     ])
+}
+
+#[test]
+fn a_folder_belongs_to_the_nearest_pnpm_workspace_that_lists_it() {
+    let member = |root: &str| PnpmLayout::Member(root.to_owned());
+    for (config, text, folder, expected) in [
+        ("other", "packages: [\".\"]\n", "web", PnpmLayout::Own),
+        ("web", "packages: [\".\"]\n", "web", PnpmLayout::Own),
+        (".", "packages: [\".\"]\n", "", PnpmLayout::Own),
+        (".", "packages: [\".\"]\n", "web", PnpmLayout::Outside),
+        (".", "allowBuilds: {}\n", "web", PnpmLayout::Outside),
+        (".", "packages:\n  - ./apps/*/\n", "apps/web", member("")),
+        (
+            ".",
+            "packages: [\"apps/*\"]\n",
+            "apps/a/b",
+            PnpmLayout::Outside,
+        ),
+        ("js", "packages: [\"**\"]\n", "js/apps/web", member("js")),
+        (
+            ".",
+            "packages: [\"apps/*\", \"!apps/old\"]\n",
+            "apps/old",
+            PnpmLayout::Outside,
+        ),
+    ] {
+        let workspace = dx_test_scratch::tempdir("pnpm-layout");
+        dx_test_scratch::write(
+            workspace.path(),
+            &crate::dependency_sets::file_checks::in_dir(config, "pnpm-workspace.yaml"),
+            text,
+        )
+        .unwrap();
+        assert_eq!(
+            pnpm_layout(workspace.path(), folder),
+            Ok(expected),
+            "{config}: {text}: {folder}"
+        );
+    }
 }
 
 #[test]

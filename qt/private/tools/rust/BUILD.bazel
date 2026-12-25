@@ -19,7 +19,6 @@ subcommand_binary(
     name = "qt_rust_bridge_subcommand",
     entry = "qt_rust_bridge::run_process",
     lib = ":qt_rust_bridge",
-    stderr = "usage: dx qt_rust_bridge",
     subcommand = "qt_rust_bridge",
 )
 

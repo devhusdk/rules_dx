@@ -1,0 +1,13 @@
+load("@rules_dx//fortran:defs.bzl", "fortran_binary", "fortran_library")
+
+fortran_library(
+    name = "src",
+    srcs = ["greet.f90"],
+    visibility = ["//visibility:public"],
+)
+
+fortran_binary(
+    name = "main",
+    srcs = ["main.f90"],
+    deps = [":src"],
+)

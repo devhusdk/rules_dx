@@ -3,12 +3,11 @@
 load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
 load("//core:resources.bzl", "DX_QUALITY_TIERS", "dx_quality_resource_set", "dx_quality_worker_resources")
 load("//core/modules:quality_members.bzl", "QUALITY_ATTR_ASPECTS")
-load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY")
-load("//core/quality:carried_tools.bzl", "SchemaToolsInfo")
+load("//core/quality:adapters.bzl", "REAL_ADAPTERS", "REAL_CLASS_TO_FAMILY", "UNSAFE_FIX_TOOLS")
 load("//core/quality:hosted_env.bzl", "HOSTED_ENV")
-load("//core/quality:pipeline.bzl", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes")
+load("//core/quality:pipeline.bzl", "HAS_CHECKS_TAG", "aspect_capability_blocked", "aspect_direct_maps", "aspect_direct_maps_or_error", "filter_pipeline_by_tools", "harness_pipeline", "ordered_pipeline_paths", "pipeline_inputs_for_paths", "real_request_doc", "real_request_mapping", "real_request_stage", "real_request_tool", "real_request_tool_env", "real_request_tool_file", "resolve_pipeline", "restrict_pipeline_classes", "stage_sources")
 load("//core/quality:policy.bzl", "QualityPolicyInfo", "family_section_error")
-load("//core/quality:quality_tool.bzl", "quality_tool_binary", "quality_tool_executable", "quality_tool_hosted_jars", "quality_tool_single_file")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target", "quality_tool_binary", "quality_tool_executable", "quality_tool_hosted_jars", "quality_tool_single_file")
 load("//core/quality:sources.bzl", "CAPABILITIES", "OWN_REPO", "QualitySourcesInfo", "QualityToolsInfo", "check_direct_sources", "holds_workspace_source", "language_source_class", "own_source_files", "quality_admits", "spec_extensions", "spec_source_files", "unregistered_kind", "upstream_source_class")
 load("//core/quality:support.bzl", "support_unpinned_tools", "support_unsupported_reasons")
 load("//core/quality:unavailable_tool.bzl", "DxUnavailableToolInfo")
@@ -44,19 +43,9 @@ def real_tool_flag(spec, tool):
     """The name after tool_ of the //config flag a table tool reads."""
     return spec.get("flag", tool)
 
-def _is_off(flag_target, flag):
-    binary = quality_tool_binary(flag_target, flag)
-    return DxUnavailableToolInfo in binary and binary[DxUnavailableToolInfo].tool == "off_tool"
-
-def _flag_target(cfg, target, ctx, tool):
-    """The target of the tool flag a table tool reads, or the tool that checks the target's schemas where the workspace turns that flag off."""
-    flag_target = getattr(ctx.attr, "_" + tool)
-    shipped = target[SchemaToolsInfo].tools.get(tool) if SchemaToolsInfo in target else None
-    return shipped if shipped and _is_off(flag_target, real_tool_flag(cfg.tools[tool], tool)) else flag_target
-
-def _tool_binary(cfg, target, ctx, tool):
+def _tool_binary(cfg, ctx, tool):
     """The execution-platform target of the tool flag a table tool reads."""
-    return quality_tool_binary(_flag_target(cfg, target, ctx, tool), real_tool_flag(cfg.tools[tool], tool))
+    return quality_tool_binary(getattr(ctx.attr, "_" + tool), real_tool_flag(cfg.tools[tool], tool))
 
 def _fallback_error(what, cfg, tool, why):
     fallback = cfg.tools[tool]["fallback"]
@@ -112,7 +101,7 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
                 extra[tool] = cfg.toolchain.runtime_files(ctx, spec["toolchain_file"])
             continue
         flag = real_tool_flag(spec, tool)
-        tool_target = _tool_binary(cfg, target, ctx, tool)
+        tool_target = _tool_binary(cfg, ctx, tool)
         if kind == "file":
             if "fallback" in spec:
                 files = tool_target[DefaultInfo].files.to_list()
@@ -120,15 +109,15 @@ def _real_tool_launch(cfg, target, ctx, stage_tools, delegated, has_toolchain, w
                     fail(_fallback_error(what, cfg, tool, "has no pinned artifact for this execution platform"))
                 binaries[tool] = files[0]
             else:
-                binaries[tool] = quality_tool_single_file(_flag_target(cfg, target, ctx, tool), flag)
+                binaries[tool] = quality_tool_single_file(getattr(ctx.attr, "_" + tool), flag)
             extra[tool] = tool_target[DefaultInfo].default_runfiles.files
         elif kind == "executable":
-            binaries[tool] = quality_tool_executable(_flag_target(cfg, target, ctx, tool), flag).executable
+            binaries[tool] = quality_tool_executable(getattr(ctx.attr, "_" + tool), flag).executable
             if spec.get("extra") == "files":
                 extra[tool] = tool_target[DefaultInfo].files
             if spec.get("run_tool", True):
                 run_tools.append(real_run_tool(tool_target[DefaultInfo].files_to_run, tool_target[DefaultInfo].files))
-            hosted_jars = quality_tool_hosted_jars(_flag_target(cfg, target, ctx, tool))
+            hosted_jars = quality_tool_hosted_jars(getattr(ctx.attr, "_" + tool))
             if "jvm_entry" in spec and hosted_jars:
                 hosted[tool] = struct(binary = binaries[tool], entry = spec["jvm_entry"], classpath = hosted_jars)
         elif "target_tool" in spec:
@@ -191,33 +180,13 @@ _REAL_BASE_ATTRS = {
         providers = [QualityPolicyInfo],
     ),
     "_breaking_against": attr.label(default = "//config:buf_breaking_against", allow_files = True),
-    "_quality_plan": attr.label(
-        default = "@dx_prebuilt//dx:quality_plan",
-        executable = True,
-        cfg = "exec",
-        allow_files = True,
-    ),
-    "_quality_exec": attr.label(
-        default = "@dx_prebuilt//:quality_exec",
-        executable = True,
-        cfg = "exec",
-        allow_files = True,
-    ),
-    "_quality_parse": attr.label(
-        default = "@dx_prebuilt//dx:quality_parse",
-        executable = True,
-        cfg = "exec",
-        allow_files = True,
-    ),
+    "_quality_plan": helper_attr("quality_plan"),
+    "_quality_exec": helper_attr("quality_exec"),
+    "_quality_parse": helper_attr("quality_parse"),
 }
 
 _JVM_HOST_ATTRS = {
-    "_jvm_host": attr.label(
-        default = "@dx_prebuilt//:jvm_host",
-        executable = True,
-        cfg = "exec",
-        allow_files = True,
-    ),
+    "_jvm_host": helper_attr("jvm_host"),
 }
 
 _QUALITY_WORKER = {
@@ -337,7 +306,7 @@ def _split_actions(ctx, splits):
             plan_args.add("--parse-plan", parse_plans[index])
             _add_request(plan_args, splits[index].request)
         ctx.actions.run(
-            executable = ctx.executable._quality_plan,
+            executable = helper_target(ctx.attr._quality_plan).files_to_run,
             inputs = plan_inputs,
             outputs = [plans[index] for index in indexes] + [parse_plans[index] for index in indexes],
             arguments = ["quality_plan", plan_args],
@@ -373,7 +342,7 @@ def _split_actions(ctx, splits):
             parse_args.add("--parse-plan", parse_plans[index])
             parse_args.add("--shard", splits[index].shard.name)
         ctx.actions.run(
-            executable = ctx.executable._quality_parse,
+            executable = helper_target(ctx.attr._quality_parse).files_to_run,
             inputs = depset([captures[index] for index in indexes] + [parse_plans[index] for index in indexes], transitive = [plan_inputs]),
             outputs = [outs[index] for index in indexes],
             arguments = ["quality_parse", parse_args],
@@ -382,7 +351,11 @@ def _split_actions(ctx, splits):
             resource_set = dx_quality_worker_resources,
             progress_message = "Dx quality parse " + capability + " (" + names + ") %{label}",
         )
-    return [OutputGroupInfo(dx_results = depset([outs[index]]), **split.groups) for (index, split) in enumerate(splits)]
+    return [_result_groups(split, outs[index]) for (index, split) in enumerate(splits)]
+
+def _result_groups(run, out):
+    """Puts the result of one run in each result group that it answers."""
+    return OutputGroupInfo(**{name: depset([out]) for name in run.results})
 
 def _exec_run(ctx, kind, pairs, hosted, tools):
     """The executable, arguments, tools and environment of an exec over (plan, capture) pairs.
@@ -391,13 +364,14 @@ def _exec_run(ctx, kind, pairs, hosted, tools):
     tool in the host's JVM. The host starts with the fixed environment quality_exec gives a
     spawned tool, so a hosted tool's defaults match those of the JVM it replaces.
     """
+    quality_exec = helper_target(ctx.attr._quality_exec).files_to_run
     args = _worker_args(ctx)
     if kind == "exec":
         for (plan, capture) in pairs:
             args.add("--plan", plan)
             args.add("--capture", capture)
-        return struct(executable = ctx.executable._quality_exec, args = [args], tools = tools, env = {})
-    args.add(ctx.executable._quality_exec, format = "exec=%s")
+        return struct(executable = quality_exec, args = [args], tools = tools, env = {})
+    args.add(quality_exec.executable, format = "exec=%s")
     args.add("--hosted", format = "arg=%s")
     for (plan, capture) in pairs:
         args.add_all(["--plan", plan, "--capture", capture], format_each = "arg=%s")
@@ -406,9 +380,9 @@ def _exec_run(ctx, kind, pairs, hosted, tools):
         args.add(hosted[tool].entry, format = "entry=%s")
         args.add_joined(hosted[tool].classpath, join_with = "\t", format_joined = "classpath=%s", omit_if_empty = False)
     return struct(
-        executable = ctx.executable._jvm_host,
+        executable = helper_target(ctx.attr._jvm_host).files_to_run,
         args = [args],
-        tools = tools + [ctx.attr._quality_exec[DefaultInfo].files_to_run],
+        tools = tools + [quality_exec],
         env = HOSTED_ENV,
     )
 
@@ -551,8 +525,6 @@ def _shard_tools(tools, shard, capability):
     """Lists wired tools for one shard and capability."""
     return sorted([tool for tool in tools if tools[tool]["shard"] == shard and capability in tools[tool]["capabilities"]])
 
-_UNSAFE_FIXES_ATTR = {"unsafe_fixes": attr.string(doc = "Whether the run applies unsafe fixes.", values = ["false", "true"], default = "false")}
-
 def _expand_shard(tools_table, spec):
     """Expands one shard spec into its tools, attrs and toolchain flag."""
     tools = _shard_tools(tools_table, spec["shard"], spec["capability"])
@@ -560,7 +532,7 @@ def _expand_shard(tools_table, spec):
         "doc": "Additive " + spec["shard"] + " " + spec["capability"] + " family aspect (" + ", ".join(tools) + ").",
         "suffix": "-" + spec["shard"],
     } | spec | {
-        "attrs": _real_attrs_for(tools_table, tools) | spec.get("extra_attrs", {}) | _UNSAFE_FIXES_ATTR,
+        "attrs": _real_attrs_for(tools_table, tools) | spec.get("extra_attrs", {}),
         "has_toolchain": len([tool for tool in tools if tools_table[tool]["kind"] == "toolchain"]) > 0,
         "tools": tools,
     }
@@ -714,13 +686,6 @@ def real_config_targets(ctx, tools, what):
     flags = [getattr(ctx.attr, "_" + tool + "_config") for tool in tools if takes_config(tool)]
     return bound_config_targets(ctx.rule.attr, policy_config_targets(ctx.attr._policy[QualityPolicyInfo], flags), what)
 
-def _family_selections(rule_attr, policy, capability):
-    """Returns the policy's tools by family; a target that sets `schemas` always gets a TOML type checker."""
-    selections = policy.selections[capability]
-    if capability != "typecheck" or not getattr(rule_attr, "schemas", []) or selections.get("toml"):
-        return selections
-    return selections | {"toml": ["taplo"]}
-
 def _real_classify_impl(target, ctx):
     if target.label.repo_name != "" or QualitySourcesInfo not in target:
         return [_UNCLASSIFIED]
@@ -740,11 +705,14 @@ def _real_classify_impl(target, ctx):
         if policy.tool_errors[capability] != "":
             failures[capability] = policy.tool_errors[capability]
             continue
-        resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, _family_selections(ctx.rule.attr, policy, capability), REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
+        resolved[capability] = resolve_pipeline(target_classes, direct_paths, capability, policy.selections[capability], REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
     return [RealClassInfo(direct_files = direct_files, path_to_file = path_to_file, resolved = resolved, failures = failures)]
 
 def _bundle_admits(ctx):
     return real_in_main_repo(ctx) and quality_admits(ctx)
+
+def _untagged_bundle_admits(ctx):
+    return _bundle_admits(ctx) and HAS_CHECKS_TAG not in ctx.rule.attr.tags.value
 
 real_classify_aspect = aspect(
     implementation = _real_classify_impl,
@@ -906,16 +874,16 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
 
     stage_tools = [stage["tool"] for stage in resolved]
     delegated = {tool: True for tool, found in contexts.items() if found.delegated}
-    pinned_counts = {tool: len(_tool_binary(cfg, target, ctx, tool)[DefaultInfo].files.to_list()) for tool in stage_tools if cfg.tools[tool]["kind"] == "file" and "fallback" in cfg.tools[tool]}
+    pinned_counts = {tool: len(_tool_binary(cfg, ctx, tool)[DefaultInfo].files.to_list()) for tool in stage_tools if cfg.tools[tool]["kind"] == "file" and "fallback" in cfg.tools[tool]}
     stubs = {
-        tool: _tool_binary(cfg, target, ctx, tool)[DxUnavailableToolInfo].message
+        tool: _tool_binary(cfg, ctx, tool)[DxUnavailableToolInfo].message
         for tool in stage_tools
-        if cfg.tools[tool]["kind"] in ["executable", "file", "setting"] and DxUnavailableToolInfo in _tool_binary(cfg, target, ctx, tool)
+        if cfg.tools[tool]["kind"] in ["executable", "file", "setting"] and DxUnavailableToolInfo in _tool_binary(cfg, ctx, tool)
     }
     marked = {tool: True for tool in stubs}
     target_unavailable = getattr(target[QualityToolsInfo], "unavailable", []) if QualityToolsInfo in target else []
     for tool in stage_tools:
-        if "target_tool" in cfg.tools[tool] and tool in target_unavailable and _tool_binary(cfg, target, ctx, tool)[DefaultInfo].files_to_run.executable == None:
+        if "target_tool" in cfg.tools[tool] and tool in target_unavailable and _tool_binary(cfg, ctx, tool)[DefaultInfo].files_to_run.executable == None:
             marked[tool] = True
     unavailable = real_unavailable_tools(cfg.tools, stage_tools, delegated, pinned_counts, marked)
     if len(unavailable) > 0:
@@ -1103,63 +1071,72 @@ def _real_pipeline_action(cfg, target, ctx, capability, allowed_tools, output_su
             path_tools = [_path_tool(refs, helper) for helper in options.get("path_tools", [])],
         )
 
-    doc = real_request_doc(
-        str(target.label),
-        capability,
-        request_stages,
-        request_sources,
-        request_siblings,
-        request_resolves,
-        request_tools,
-        resolve_lists = request_resolve_lists,
-        unsafe_fixes = ctx.attr.unsafe_fixes == "true",
-    )
     prefix = target.label.name + "-real-" + capability + output_suffix
-    request = struct(doc = doc, refs = refs, lists = lists)
-    shard = struct(
-        capability = capability,
-        mnemonic = "DxRealQuality" + capability.capitalize(),
-        name = shard_name,
-        prefix = prefix,
-        tiers = [cfg.tools[tool]["resources"] for tool in sorted(tool_binaries.keys())],
-        toolchain = cfg.toolchain.type if has_toolchain else None,
-        tools = [run_tool.files_to_run for run_tool in run_tools],
-        hosted = launch.hosted,
-    )
+    tiers = [cfg.tools[tool]["resources"] for tool in sorted(tool_binaries.keys())]
+    plan_inputs = depset(tool_file_inputs + upstream_inputs + inputs, transitive = staged_inputs)
+    all_inputs = depset(tool_sources, transitive = [plan_inputs] + tool_source_sets)
+    has_unsafe_fixes = capability == "lint" and any([tool in UNSAFE_FIX_TOOLS for tool in stage_tools])
+    runs = []
+    for unsafe_fixes in [False, True] if has_unsafe_fixes else [False]:
+        doc = real_request_doc(
+            str(target.label),
+            capability,
+            request_stages,
+            request_sources,
+            request_siblings,
+            request_resolves,
+            request_tools,
+            resolve_lists = request_resolve_lists,
+            unsafe_fixes = unsafe_fixes,
+        )
+        runs.append(struct(
+            shard = struct(
+                capability = capability,
+                mnemonic = "DxRealQuality" + capability.capitalize(),
+                name = shard_name,
+                prefix = prefix + ("-unsafe" if unsafe_fixes else ""),
+                tiers = tiers,
+                toolchain = cfg.toolchain.type if has_toolchain else None,
+                tools = [run_tool.files_to_run for run_tool in run_tools],
+                hosted = launch.hosted,
+            ),
+            request = struct(doc = doc, refs = refs, lists = lists),
+            plan_inputs = plan_inputs,
+            inputs = all_inputs,
+            unsafe_fixes = unsafe_fixes,
+            results = ["dx_results_unsafe"] if unsafe_fixes else ["dx_results"] if has_unsafe_fixes else ["dx_results", "dx_results_unsafe"],
+        ))
     groups = dict(skip_groups)
     if "lychee" in stage_tools and capability == "lint":
         link_request = ctx.actions.declare_file(prefix + "-request.json")
-        _write_link_request(ctx, link_request, request)
+        _write_link_request(ctx, link_request, runs[0].request)
         groups["dx_link_requests"] = depset([link_request])
-    plan_inputs = depset(tool_file_inputs + upstream_inputs + inputs, transitive = staged_inputs)
-    all_inputs = depset(tool_sources, transitive = [plan_inputs] + tool_source_sets)
     groups["dx_inputs"] = all_inputs
+    found = [OutputGroupInfo(**groups)]
     if len(tool_binaries) > 0:
-        splits.append(struct(
-            shard = shard,
-            request = request,
-            plan_inputs = plan_inputs,
-            inputs = all_inputs,
-            groups = groups,
-        ))
-        return []
+        splits.extend(runs)
+        return found
+    return found + [_result_groups(run, _parse_action(ctx, run)) for run in runs]
+
+def _parse_action(ctx, run):
+    """Reads the diagnostics that upstream actions wrote, for a shard that launches no tool, and returns the result."""
+    shard = run.shard
     out = ctx.actions.declare_file(shard.prefix + ".pb")
     args = _worker_args(ctx)
     args.add("--output", out)
-    args.add("--shard", shard_name)
-    _add_request(args, request)
+    args.add("--shard", shard.name)
+    _add_request(args, run.request)
     ctx.actions.run(
-        executable = ctx.executable._quality_parse,
-        inputs = plan_inputs,
+        executable = helper_target(ctx.attr._quality_parse).files_to_run,
+        inputs = run.plan_inputs,
         outputs = [out],
         arguments = ["quality_parse", args],
         mnemonic = "DxQualityParse",
         resource_set = dx_quality_worker_resources,
-        progress_message = "Dx quality parse " + capability + " (" + shard_name + ") %{label}",
+        progress_message = "Dx quality parse " + shard.capability + " (" + shard.name + ") %{label}",
         execution_requirements = quality_execution_requirements("parse"),
     )
-
-    return [OutputGroupInfo(dx_results = depset([out]), **groups)]
+    return out
 
 def real_tool_table_error(cfg):
     """Validates the real tool table."""
@@ -1167,7 +1144,7 @@ def real_tool_table_error(cfg):
         return cfg.merge_error
     return real_tool_table_shape_error(cfg.tools, cfg.toolchain.files if cfg.toolchain != None else [])
 
-_OUTPUT_GROUPS = ["dx_results", "dx_skips", "dx_unrecognized", "dx_link_requests", "dx_inputs"]
+_OUTPUT_GROUPS = ["dx_results", "dx_results_unsafe", "dx_skips", "dx_unrecognized", "dx_link_requests", "dx_inputs"]
 
 def real_merged_output_groups(groups):
     """Merges the dx output groups of several targets, declaring each one even when empty so requesting it never warns."""
@@ -1228,7 +1205,7 @@ def _target_pairs(live, target, ctx, capability):
         return live.idle
     return live.recognized
 
-_BUNDLE_SHARED_ATTRS = _REAL_BASE_ATTRS.keys() + _JVM_HOST_ATTRS.keys() + ["unsafe_fixes"]
+_BUNDLE_SHARED_ATTRS = _REAL_BASE_ATTRS.keys() + _JVM_HOST_ATTRS.keys()
 
 def _bundle_shards(capability, members):
     """Lists the (cfg, shard name) pairs of the capability, in member order."""
@@ -1321,19 +1298,48 @@ def _recognized_paths(pairs, target, ctx, capability, what):
                     paths[f.short_path] = True
     return paths
 
-def _unrecognized_paths(pairs, tools, target, ctx, capability, what):
-    """Returns the source files of a plain target that the capability would check if a dx rule owned them, but that no shard checks."""
+def _plain_stages(target, ctx, capability):
+    """Returns the stages the policy selects for the source files of a plain target, as if a dx rule owned them, and the paths of each class."""
     if QualitySourcesInfo in target or target.label.repo_name != "" or target.label.name.endswith("_upstream") or aspect_capability_blocked(ctx.rule.attr, capability):
-        return []
+        return ([], {})
     sources = {}
     for f in own_source_files(ctx.rule):
         class_id = language_source_class(f.extension)
         if class_id != "":
             sources.setdefault(class_id, {})[f.short_path] = True
-    if len(sources) == 0:
-        return []
     paths = {class_id: sorted(found.keys()) for class_id, found in sources.items()}
-    stages = resolve_pipeline(sorted(paths.keys()), paths, capability, ctx.attr._policy[QualityPolicyInfo].selections[capability], REAL_CLASS_TO_FAMILY, REAL_ADAPTERS)
+    return (resolve_pipeline(sorted(paths.keys()), paths, capability, ctx.attr._policy[QualityPolicyInfo].selections[capability], REAL_CLASS_TO_FAMILY, REAL_ADAPTERS), paths)
+
+def _run_classes(pairs):
+    """Maps each tool of the shards to the classes they run it on together."""
+    classes = {}
+    for (cfg, shard_name) in pairs:
+        for tool in cfg.shards[shard_name]["tools"]:
+            for class_id in cfg.tool_classes.get(tool, REAL_CLASS_TO_FAMILY):
+                classes.setdefault(tool, {})[class_id] = True
+    return classes
+
+def _require_tools(run_classes, target, ctx, capability, what):
+    """Fails when the policy selects a tool for a source of the target and no member of its check runs the tool on the class of that source."""
+    if QualitySourcesInfo in target and target.label.repo_name == "":
+        (stages, direct_files, _) = _shared_stages(target, capability)
+        paths = {class_id: [f.short_path for f in files] for class_id, files in (direct_files or {}).items()}
+    else:
+        (stages, paths) = _plain_stages(target, ctx, capability)
+    missing = []
+    for stage in stages:
+        run = run_classes.get(stage["tool"], {})
+        sources = stage_sources(paths, [class_id for class_id in stage["classes"] if class_id not in run])
+        if len(sources) > 0:
+            missing.append(stage["tool"] + " for " + ", ".join(sources))
+    if len(missing) > 0:
+        fail(what + ": the policy selects " + "; ".join(missing) + ", but no member of the " + capability + " check runs it; add the member of the tool to the checks of this rule")
+
+def _unrecognized_paths(pairs, tools, target, ctx, capability, what):
+    """Returns the source files of a plain target that the capability would check if a dx rule owned them, but that no shard checks."""
+    stages = _plain_stages(target, ctx, capability)[0]
+    if len(stages) == 0:
+        return []
     recognized = _recognized_paths(pairs, target, ctx, capability, what)
     return [path for path in ordered_pipeline_paths(filter_pipeline_by_tools(stages, tools)) if path not in recognized]
 
@@ -1375,32 +1381,38 @@ def real_make_guard_aspect(members, own_repo = OWN_REPO):
         propagation_predicate = _guard_admits,
     )
 
-def real_make_bundle_aspect(capability, members, guard = None):
-    """Builds one aspect that runs the capability shards of several family members, next to the guard aspect of the kinds it skips."""
-    error = real_bundle_error(capability, members)
-    if error != "":
-        fail("real_make_bundle_aspect: " + error)
+def real_make_bundle_aspect(capability, members, guard = None, skip_tagged = False, require_tools = False):
+    """Builds one aspect that runs the capability shards of several family members, next to the guard aspect of the kinds it skips. skip_tagged leaves targets with check targets to those. require_tools fails for a source and tool the policy pairs but no member runs, so the members may have no shard."""
+    if not require_tools or len(_bundle_shards(capability, members)) > 0:
+        error = real_bundle_error(capability, members)
+        if error != "":
+            fail("real_make_bundle_aspect: " + error)
     recognizers = _union_unique([member.cfg.source_recognizers for member in members])
     pairs = [(_recognizing(cfg, recognizers), name) for (cfg, name) in _bundle_shards(capability, members)]
     shards = [cfg.shards[shard_name] for (cfg, shard_name) in pairs]
-    attrs = {}
+    attrs = {"_policy": _REAL_BASE_ATTRS["_policy"]}
     for shard in shards:
         attrs |= shard["attrs"]
     follows_crate = capability == "format" and any([member.follows_crate for member in members])
     names = ", ".join([shard_name for (_, shard_name) in pairs])
     live = _live_pairs(pairs)
     tools = _union_unique([shard["tools"] for shard in shards])
-    unrecognized_stem = "-real-" + capability + shards[0]["suffix"]
+    run_classes = _run_classes(pairs) if require_tools else {}
+    unrecognized_stem = "-real-" + capability + (shards[0]["suffix"] if shards else "")
 
     def _impl(target, ctx):
         found = []
         splits = []
         run = _target_pairs(live, target, ctx, capability)
         what = "real_aspect (" + str(target.label) + ")"
+        if require_tools:
+            _require_tools(run_classes, target, ctx, capability, what)
         for (cfg, shard_name) in run:
             found += _shard_impl(cfg, shard_name, target, ctx, splits, what)
-        if len(splits) > 0:
-            found += _split_actions(ctx, splits)
+        for unsafe_fixes in [False, True]:
+            batch = [split for split in splits if split.unsafe_fixes == unsafe_fixes]
+            if len(batch) > 0:
+                found += _split_actions(ctx, batch)
         found += _unrecognized_groups(_unrecognized_paths(run, tools, target, ctx, capability, what), target, ctx, unrecognized_stem)
         found = [OutputGroupInfo(**real_merged_output_groups(found))]
         return _follow_crate(found, ctx) if follows_crate else found
@@ -1409,7 +1421,7 @@ def real_make_bundle_aspect(capability, members, guard = None):
         implementation = _impl,
         doc = shards[0]["doc"] if len(shards) == 1 else "Bundle of the " + capability + " shards: " + names + ".",
         attr_aspects = QUALITY_ATTR_ASPECTS["bundle"] + (QUALITY_ATTR_ASPECTS["follows_crate"] if follows_crate else []),
-        propagation_predicate = _bundle_admits,
+        propagation_predicate = _untagged_bundle_admits if skip_tagged else _bundle_admits,
         attrs = attrs,
         toolchains = real_merged_toolchains([shard.get("toolchains", []) for shard in shards]),
         requires = _union_unique([[real_classify_aspect] + ([guard] if guard != None else [])] + [shard.get("requires", []) for shard in shards]),

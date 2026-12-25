@@ -11,6 +11,7 @@ pub mod markdown;
 pub mod notebook_outputs;
 pub mod prettier;
 pub mod remark;
+pub mod schema_check;
 pub mod stylelint;
 pub mod taplo;
 pub mod tinymist;

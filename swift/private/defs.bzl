@@ -62,10 +62,7 @@ _LANGUAGE = ["swift.enable_v6"] + ["swift.upcoming." + name for name in [
 _WARNINGS = ["-strict-memory-safety", "-Wwarning", "ExplicitSendable"]
 SWIFT_SOURCE_SPECS = [("swift", "swift")]
 
-SWIFT_QUALITY_TOOLS = {
-    "swift_format": Label("//swift/private/tools:swift_format"),
-    "swift_lint": Label("//swift/private/tools:swift_format"),
-}
+SWIFT_QUALITY_TOOLS = ["swift_format", "swift_lint"]
 _EXEC_PROVIDES = DX_EXEC_PROVIDES + [QualityToolsInfo]
 
 def _swift_library_providers(ctx, upstream):

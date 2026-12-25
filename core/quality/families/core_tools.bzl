@@ -397,11 +397,33 @@ TOOLS = [
         ],
     ),
     tool(
+        id = "schema_check",
+        adapters = {"typecheck": ["ansible", "api_spec", "api_spec_ref", "cloudformation", "github_workflow", "helm", "json", "jsonc", "kubernetes", "toml", "yaml"]},
+        support = [
+            row(
+                capability = "typecheck",
+                classes = classes,
+                family = family,
+                fix = "check_only",
+            )
+            for family, classes in [
+                ("ansible", ["ansible"]),
+                ("api_spec", ["api_spec", "api_spec_ref"]),
+                ("cloudformation", ["cloudformation"]),
+                ("core", ["github_workflow"]),
+                ("helm", ["helm"]),
+                ("json", ["json", "jsonc"]),
+                ("kubernetes", ["kubernetes"]),
+                ("toml", ["toml"]),
+                ("yaml", ["yaml"]),
+            ]
+        ],
+    ),
+    tool(
         id = "taplo",
         adapters = {
             "format": ["toml"],
             "lint": ["toml"],
-            "typecheck": ["toml"],
         },
         config = config(
             suffixes = [".toml"],
@@ -412,12 +434,6 @@ TOOLS = [
         support = [
             row(
                 capability = "lint",
-                classes = ["toml"],
-                family = "toml",
-                fix = "check_only",
-            ),
-            row(
-                capability = "typecheck",
                 classes = ["toml"],
                 family = "toml",
                 fix = "check_only",

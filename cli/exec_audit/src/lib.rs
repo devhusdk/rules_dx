@@ -120,7 +120,7 @@ fn load_audit(
         if effective.iter().any(|scope| scope != DEFAULT_SCOPE) {
             return Err(Failure::invalid_arguments(&no_dependency_sets()));
         }
-        let sources = AuditTree::new(workspace, &excludes, query_runner);
+        let sources = AuditTree::new(tree, &excludes, query_runner);
         let found = sources
             .search(&BTreeSet::new())
             .map_err(|error| Failure::dependency_sets(&error))?;
@@ -152,7 +152,7 @@ fn load_audit(
         .chain(&members)
         .map(String::as_str)
         .collect();
-    let found = AuditTree::new(workspace, &excludes, query_runner)
+    let found = AuditTree::new(tree, &excludes, query_runner)
         .search(&owned)
         .map_err(|error| Failure::dependency_sets(&error))?;
     Ok(LoadedAudit {

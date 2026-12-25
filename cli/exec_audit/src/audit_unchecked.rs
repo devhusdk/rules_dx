@@ -11,7 +11,7 @@ pub(crate) enum FileKind {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Unchecked {
-    npm_steps: BTreeMap<(FileKind, usize, String), String>,
+    npm_step: Option<String>,
     packages: BTreeMap<&'static str, usize>,
     unowned: BTreeSet<String>,
     unused: BTreeMap<String, (FileKind, usize)>,
@@ -22,16 +22,7 @@ fn listed<'item>(title: &str, items: impl Iterator<Item = &'item String>) -> Opt
     (!names.is_empty()).then(|| format!("{title}: {}", names.join(", ")))
 }
 
-fn depth(path: &str) -> usize {
-    path.split('/').count()
-}
-
 impl Unchecked {
-    pub(crate) fn add_npm_step(&mut self, path: &str, step: &str, kind: FileKind) {
-        self.npm_steps
-            .extend([((kind, depth(path), path.to_owned()), step.to_owned())]);
-    }
-
     pub(crate) fn add_packages(&mut self, owner: &'static str, packages: usize) {
         let count = self.packages.entry(owner).or_default();
         *count = count.saturating_add(packages);
@@ -41,12 +32,16 @@ impl Unchecked {
         self.unowned.extend([format!("{path} ({owner})")]);
     }
 
+    pub(crate) fn set_npm_step(&mut self, path: &str, step: &str) {
+        self.npm_step = Some(format!("; to check {path}, {step}"));
+    }
+
     pub(crate) fn add_unused(&mut self, path: &str, note: &str, kind: FileKind) {
-        let found = (kind, depth(path));
+        let depth = path.split('/').count();
         let rank = self
             .unused
             .entry(format!("{path} ({note})"))
-            .or_insert(found);
+            .or_insert((kind, depth));
         rank.0 = rank.0.min(kind);
     }
 
@@ -87,12 +82,7 @@ impl Unchecked {
             .chain(listed("no dependency set", self.unowned.iter()))
             .chain(unused)
             .collect();
-        let step = self
-            .npm_steps
-            .first_key_value()
-            .map_or_else(String::new, |(file, step)| {
-                format!("; to check {}, {step}", file.2)
-            });
+        let step = self.npm_step.as_deref().unwrap_or_default();
         (!parts.is_empty()).then(|| format!("not checked: {}{step}", parts.join("; ")))
     }
 }

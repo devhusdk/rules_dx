@@ -259,7 +259,7 @@ use_repo(cpan, "perl_app_cpan")
 - A check runs `carton install --deployment` in the set's directory through the pinned carton, with carton's `local/` tree outside the workspace. `--offline` fails with `offline_required`. A check takes no `set:package`.
 - `dx update <set>:<Module> --apply` runs `carton update <Module>`, then the pinned cpan resolver, so the snapshot and `cpan.lock.json` change together. `--offline` fails with `offline_required`.
 - `dx update <set>:<Module> <version> --apply` first rewrites the version on the module's `requires` line, keeping the operator, then refreshes as above.
-- `cpanfile.snapshot` names no mirror. dx downloads every distribution from `cpan.metacpan.org`, and `dx security` treats each one as a public package.
+- `cpanfile.snapshot` names no mirror. `dx security` treats every distribution in it as a public package.
 - `dx security` matches the distributions of `cpanfile.snapshot` against the `cpan` advisories from the CPANSA release JSON.
 
 ## pub

@@ -150,6 +150,7 @@ For a manifest at the workspace root, `dx generate --apply` can also write the f
 - For any other manifest, such as `Gemfile` or `build.zig.zon`, declare the lock in `MODULE.bazel` first, as the [page of your language](https://devhusdk.github.io/rules_dx/) shows. The next `dx generate --apply` writes the lock.
 - A `zig.lock.json`, `swiftpm.lock.json`, `hex.lock.json`, `cabal.lock.json`, `opam.lock.json`, `cpan.lock.json` or `ruby.lock.json` that already sits at the root beside its manifest gets its hub without that step.
 - In another directory, `uv.lock`, `pnpm-lock.yaml` and `pubspec.lock` files that exist get a hub too, `pubspec.lock` for one directory only. Declare every other lock yourself.
+- The npm hub of another directory is named after it, such as `@npm_apps_web` for `apps/web`. When another npm lock already has that name, dx adds a number, such as `@npm_2`.
 - A stanza you wrote is left alone.
 - When `MODULE.bazel` already has another repository with the name in the Hub column, dx adds no hub and prints which name is taken. Remove or rename that repository, then run `dx generate --apply` again.
 - Without `--apply`, dx prints what it would create or add, such as `dx: would create <lock>; run dx generate --apply`, and exits `1`.

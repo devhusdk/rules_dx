@@ -87,14 +87,14 @@ Both commands also look at the package lists that belong to no dependency set. T
   audit security: no findings; not checked: dub, 2 packages; not used by MODULE.bazel: tools/Cargo.lock (cargo), e2e (its own module, run dx there)
   ```
 
-- If one of these files belongs to npm, the message ends with the steps that let dx check the first one:
+- If one of these files belongs to npm, the message ends with the steps that let dx check the first one. Run the `pnpm` command first, then `dx generate --apply`, which adds the set to `MODULE.bazel`:
 
   ```text
-  audit security: no findings; not checked: not used by MODULE.bazel: web/package-lock.json (npm); to check web/package-lock.json, run `pnpm import` in web, then add `npm = use_extension("@rules_dx//javascript:extensions.bzl", "npm")` and `npm.npm_translate_lock(name = "npm_web", pnpm_lock = "//web:pnpm-lock.yaml")` to MODULE.bazel
+  audit security: no findings; not checked: not used by MODULE.bazel: web/package-lock.json (npm); to check web/package-lock.json, run `pnpm import` in web, then run `dx generate --apply`
   ```
 
-  Leave out the first of the two lines if `MODULE.bazel` already has it. The folder needs a `BUILD.bazel` file.
-- dx checks npm packages only through `pnpm-lock.yaml`. It does not check a `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `bun.lock`, but names it. If a dependency set uses the `pnpm-lock.yaml` beside such a file, the message says that dx checks that one.
+- If `dx generate --apply` does not add a set for that folder, such as a folder it leaves out or a `package.json` without dependencies, the message tells you to [add the set yourself](dependency-sets.md#npm).
+- dx checks npm packages only through `pnpm-lock.yaml`. It does not check a `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `bun.lock`, but names it. If a dependency set already covers that folder, the message names the `pnpm-lock.yaml` that dx checks instead.
 - Text names five files that `MODULE.bazel` does not use, lock files first. `-v` and JSON name all of them. A SARIF report holds the full text as a note.
 - A nested Bazel module is a directory with its own `MODULE.bazel`, `REPO.bazel`, `WORKSPACE` or `WORKSPACE.bazel`. Its unused files count as one entry. Run dx in that directory to check them.
 - A manifest that belongs to the workspace of an audited lock is not named, such as a pnpm, uv, Cargo, Dart or Julia workspace member, an app of an Elixir umbrella or a package of `cabal.project`.

@@ -4,6 +4,7 @@ use super::{
 };
 use crate::audit_live_tests::write_advisory;
 use crate::test_support::Harness;
+use dx_adopt::SourceTree;
 use dx_adopt::dependency_sets::Ecosystem;
 
 const REACT_LOCK: &str = "lockfileVersion: '9.0'\n\npackages:\n\n  'react@18.2.0':\n    resolution: {integrity: sha512-abc}\n";
@@ -68,31 +69,75 @@ fn consumer_npm_set_reads_its_lock_and_the_npm_snapshot() {
 }
 
 #[test]
-fn the_lines_that_dx_prints_for_an_npm_lock_make_a_set() {
-    let module = "bazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
-    let harness = consumer_harness("npm-advice", module, false);
-    write_advisory(&harness, "npm", REACT_ADVISORY);
-    harness.write_source("web/package.json", "{}\n");
-    harness.write_source("web/package-lock.json", "{}\n");
-    let argv = ["security", "--output=json"];
-    let (code, out, err) = run_with(&argv, &clean_runner(), &harness);
+fn the_npm_step_makes_a_set_whatever_module_bazel_holds() {
+    let aspect = "npm = use_extension(\"@aspect_rules_js//npm:extensions.bzl\", \"npm\")\n";
+    let rules_dx = "bazel_dep(name = \"rules_dx\", version = \"1.0.0\")\n";
+    let renamed = "bazel_dep(name = \"rules_dx\", version = \"1.0.0\", repo_name = \"dx\")\n";
+    let other = format!(
+        "{rules_dx}{aspect}npm.npm_translate_lock(name = \"npm_web\", pnpm_lock = \"//other:{}\")\n",
+        Ecosystem::Npm.lockfile()
+    );
+    for (module, folder) in [
+        (rules_dx, "web"),
+        (renamed, "web"),
+        (rules_dx, "packages/@acme/web"),
+        (other.as_str(), "web"),
+    ] {
+        let harness = consumer_harness("npm-advice", module, false);
+        write_advisory(&harness, "npm", REACT_ADVISORY);
+        for dir in ["other", folder] {
+            harness.write_source(
+                &format!("{dir}/package.json"),
+                "{\"dependencies\": {\"react\": \"18.2.0\"}}\n",
+            );
+        }
+        harness.write_source(
+            &format!("other/{}", Ecosystem::Npm.lockfile()),
+            "lockfileVersion: '9.0'\n",
+        );
+        let lock = format!("{folder}/{}", Ecosystem::Npm.lockfile());
+        harness.write_source(&lock, REACT_LOCK);
+        let argv = ["security", "--output=json"];
+        let (code, out, err) = run_with(&argv, &clean_runner(), &harness);
+        assert_eq!(code, 0i32, "{out}{err}");
+        assert!(
+            notices(&out)[0].1.ends_with(", run `dx generate --apply`"),
+            "{out}"
+        );
+        let hubs = dx_adopt::plan_lock_hubs(&SourceTree::changing(&harness.workspace)).unwrap();
+        assert!(hubs.notes.is_empty(), "{:?}", hubs.notes);
+        harness.write_source("MODULE.bazel", &hubs.edit.unwrap().new);
+        let (found_code, found_out, found_err) = run_with(&argv, &clean_runner(), &harness);
+        assert_eq!(found_code, 1i32, "{found_out}{found_err}");
+        assert_eq!(
+            findings(&found_out),
+            [("vuln/GHSA-react-0001".to_owned(), lock)],
+            "{module}: {found_out}"
+        );
+    }
+}
+
+#[test]
+fn an_npm_lock_of_an_audited_workspace_member_names_the_workspace_lock() {
+    let harness = npm_harness("npm-member");
+    write_advisory(&harness, "npm", NO_ADVISORIES);
+    harness.write_source("apps/web/pnpm-workspace.yaml", "packages: [\"libs/*\"]\n");
+    harness.write_source(
+        "apps/web/pnpm-lock.yaml",
+        "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  libs/ui: {}\n",
+    );
+    for member in ["ui", "new"] {
+        harness.write_source(
+            &format!("apps/web/libs/{member}/package.json"),
+            "{\"dependencies\": {\"react\": \"18.2.0\"}}\n",
+        );
+    }
+    harness.write_source("apps/web/libs/ui/yarn.lock", "");
+    let (code, out, err) = run_with(&["security", "--output=json"], &clean_runner(), &harness);
     assert_eq!(code, 0i32, "{out}{err}");
-    let message = notices(&out)[0].1.clone();
-    let lines: Vec<&str> = message
-        .split('`')
-        .skip(1)
-        .step_by(2)
-        .filter(|text| text.starts_with("npm"))
-        .collect();
-    let lock = format!("web/{}", Ecosystem::Npm.lockfile());
-    harness.write_source("MODULE.bazel", &format!("{module}{}\n", lines.join("\n")));
-    harness.write_source(&lock, REACT_LOCK);
-    let (found_code, found_out, found_err) = run_with(&argv, &clean_runner(), &harness);
-    assert_eq!(found_code, 1i32, "{found_out}{found_err}");
     assert_eq!(
-        findings(&found_out),
-        [("vuln/GHSA-react-0001".to_owned(), lock)],
-        "{found_out}"
+        notices(&out)[0].1,
+        "no findings; not checked: not used by MODULE.bazel: apps/web/libs/ui/yarn.lock (npm, dx checks apps/web/pnpm-lock.yaml instead), apps/web/libs/new/package.json (npm); to check apps/web/libs/new/package.json, run `pnpm install --lockfile-only` in apps/web"
     );
 }
 
@@ -108,7 +153,7 @@ fn another_npm_lock_beside_an_audited_one_is_named_without_a_step() {
     assert_eq!(
         notices(&out)[0].1,
         format!(
-            "no findings; not checked: not used by MODULE.bazel: {path} (npm, dx checks the pnpm-lock.yaml beside it)"
+            "no findings; not checked: not used by MODULE.bazel: {path} (npm, dx checks apps/web/pnpm-lock.yaml instead)"
         )
     );
     harness.write_source(
@@ -125,7 +170,8 @@ fn another_npm_lock_beside_an_audited_one_is_named_without_a_step() {
         [("vuln/unowned-lock".to_owned(), path.to_owned())]
     );
     assert!(
-        used_out.contains("leave it out of MODULE.bazel, dx checks the pnpm-lock.yaml beside it"),
+        used_out
+            .contains("leave it out of MODULE.bazel, dx checks apps/web/pnpm-lock.yaml instead"),
         "{used_out}"
     );
 }

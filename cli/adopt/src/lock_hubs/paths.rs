@@ -100,14 +100,23 @@ pub(crate) fn in_dir(dir: &str, name: &str) -> String {
     }
 }
 
-#[must_use]
-#[inline]
-pub fn npm_hub_name(npm: &Hub, dir: &str) -> String {
-    if dir.is_empty() {
+pub(super) fn npm_hub_name(npm: &Hub, dir: &str, is_taken: &dyn Fn(&str) -> bool) -> String {
+    let base = if dir.is_empty() {
         npm.hub.clone()
     } else {
-        format!("{}_{}", npm.hub, dir.replace('/', "_"))
+        let suffix = dir.replace(
+            |ch: char| !ch.is_ascii_alphanumeric() && !matches!(ch, '-' | '.' | '_'),
+            "_",
+        );
+        format!("{}_{suffix}", npm.hub)
+    };
+    let mut name = base.clone();
+    let mut number = 2u32;
+    while is_taken(&name) {
+        name = format!("{base}_{number}");
+        number = number.saturating_add(1);
     }
+    name
 }
 
 pub(crate) fn skipped_dir(name: &str) -> bool {

@@ -15,6 +15,7 @@ const MANIFEST: &str = "Cargo.toml";
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PathCrate {
     pub dir: PathBuf,
+    pub license: Option<String>,
     pub name: String,
 }
 
@@ -82,6 +83,18 @@ fn overriding_paths(table: &toml::Table) -> Vec<&str> {
         .flat_map(toml::Table::values)
         .filter_map(path_of)
         .collect()
+}
+
+fn license_of(table: &toml::Table, root: Option<&toml::Table>) -> Option<String> {
+    let declared = table.get("package")?.get("license")?;
+    let is_inherited = declared.get("workspace").and_then(toml::Value::as_bool) == Some(true);
+    let license = if is_inherited {
+        root?.get("workspace")?.get("package")?.get("license")?
+    } else {
+        declared
+    };
+    let text = license.as_str()?.trim();
+    (!text.is_empty()).then(|| text.to_owned())
 }
 
 fn joined(dir: &Path, path: &str) -> PathBuf {
@@ -195,6 +208,7 @@ pub fn cargo_path_crates(
         {
             crates.push(PathCrate {
                 dir: real,
+                license: license_of(&table, home_table),
                 name: name.to_owned(),
             });
         }
@@ -264,6 +278,51 @@ mod tests {
                 pair("shared", "shared"),
                 pair("tried", "tried"),
                 pair("unixy", "unixy"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_crate_has_the_license_it_declares_or_inherits() {
+        let scratch = tempdir("cargo-paths-");
+        let root = scratch.path();
+        for (rel, text) in [
+            (
+                "ws/Cargo.toml",
+                "[package]\nname = \"app\"\n[dependencies]\nown = { path = \"../own\" }\nshared = { path = \"../other/shared\" }\nblank = { path = \"../blank\" }\n",
+            ),
+            (
+                "own/Cargo.toml",
+                "[package]\nname = \"own\"\nlicense = \"MIT\"\n",
+            ),
+            (
+                "blank/Cargo.toml",
+                "[package]\nname = \"blank\"\nlicense = \" \"\n",
+            ),
+            (
+                "other/Cargo.toml",
+                "[workspace]\nmembers = [\"shared\"]\n[workspace.package]\nlicense = \"ISC\"\n",
+            ),
+            (
+                "other/shared/Cargo.toml",
+                "[package]\nname = \"shared\"\nlicense.workspace = true\n",
+            ),
+        ] {
+            write_file(root, rel, text);
+        }
+        let licenses: Vec<(String, Option<String>)> =
+            cargo_path_crates(&root.join("ws"), &["Cargo.toml".to_owned()])
+                .expect("walks")
+                .into_iter()
+                .map(|found| (found.name, found.license))
+                .collect();
+        assert_eq!(
+            licenses,
+            [
+                ("app".to_owned(), None),
+                ("blank".to_owned(), None),
+                ("own".to_owned(), Some("MIT".to_owned())),
+                ("shared".to_owned(), Some("ISC".to_owned())),
             ]
         );
     }

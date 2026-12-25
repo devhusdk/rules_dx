@@ -170,6 +170,7 @@ rust_test(
         "base/security.toml",
         "//:license.toml",
         "//:security.toml",
+        "//docs:cli/commands/audit.md",
         "//docs:cli/commands/config.md",
     ],
     coverage_lib = ":dx_audit",

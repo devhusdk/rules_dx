@@ -52,6 +52,8 @@ impl fmt::Display for PackageSource {
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct LockedPackage {
+    #[serde(default)]
+    pub license: Option<String>,
     pub location: Option<String>,
     pub name: String,
     #[serde(default)]
@@ -72,6 +74,7 @@ impl LockedPackage {
         version: impl Into<String>,
     ) -> Self {
         Self {
+            license: None,
             location: None,
             name: name.into(),
             platform: None,

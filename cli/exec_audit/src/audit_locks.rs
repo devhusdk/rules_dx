@@ -335,6 +335,7 @@ fn cargo_path_packages(
                 .iter()
                 .filter(|found| found.name == package.name)
                 .map(|found| LockedPackage {
+                    license: found.license.clone(),
                     source: PackageSource::Directory(relative_path(&base, &found.dir)),
                     ..LockedPackage::new(
                         set.ecosystem.name(),

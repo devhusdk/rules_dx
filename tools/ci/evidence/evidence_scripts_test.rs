@@ -781,6 +781,7 @@ mod tests {
         for (target, link) in [
             (work.join("elsewhere"), "linked"),
             (work.join("absent"), "dangling"),
+            ("..".into(), "loop"),
         ] {
             std::os::unix::fs::symlink(target, outputs.join(link)).expect("link");
         }
@@ -805,6 +806,44 @@ mod tests {
             "elsewhere/screen shot.txt"
         );
         assert!(!copied.join("a/one/extra").exists());
+        assert!(!copied.join("a/one/test.outputs/loop").exists());
+    }
+
+    #[test]
+    fn an_unreadable_log_fails_the_copy_after_the_other_logs() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let harness = Harness::new("bazel", PASS);
+        let work = harness.work();
+        for file in ["a/test.log", "b/test.log", "c/test.log", "d/test.log"] {
+            dx_test_scratch::write_file(work, &format!("bazel-testlogs/{file}"), file);
+        }
+        let set_mode = |path: &str, mode| {
+            std::fs::set_permissions(
+                work.join("bazel-testlogs").join(path),
+                std::fs::Permissions::from_mode(mode),
+            )
+            .expect("mode");
+        };
+        set_mode("b/test.log", 0o000);
+        set_mode("c", 0o000);
+        let output = harness.run("DX_COLLECT_TEST_LOGS_SH", &[], &[]);
+        set_mode("c", 0o755);
+        assert_eq!(output.status.code(), Some(1));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        for path in ["b/test.log", "c"] {
+            assert!(
+                stderr
+                    .lines()
+                    .any(|line| line == format!("cannot read: ./{path}")),
+                "{stderr}"
+            );
+        }
+        for file in ["a/test.log", "d/test.log"] {
+            assert_eq!(
+                dx_testing::read(&work.join("evidence/testlogs").join(file)),
+                file
+            );
+        }
     }
 
     #[test]

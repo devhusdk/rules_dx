@@ -14,6 +14,8 @@
     "semver": {"type": "boolean"},
     "manifests": {"$ref": "#/$defs/strings"},
     "lockfiles": {"$ref": "#/$defs/strings"},
+    "rule_files": {"$ref": "#/$defs/strings"},
+    "shared_rule_files": {"$ref": "#/$defs/strings"},
     "unmanaged_lockfiles": {
       "type": "object",
       "minProperties": 1,
@@ -212,7 +214,6 @@
       "required": ["bzl"],
       "properties": {
         "bzl": {"type": "string", "minLength": 1},
-        "file_extensions": {"$ref": "#/$defs/strings"},
         "aspects": {"$ref": "#/$defs/strings"}
       }
     }

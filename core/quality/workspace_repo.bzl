@@ -1,6 +1,6 @@
 """Generates @dx_workspace: the quality policy, tool configs and unused tools of the workspace being built."""
 
-load("//config:tool_defaults.bzl", "TOOL_DEFAULTS")
+load("//config:tool_defaults.bzl", "RESOLVED_TOOLS", "TOOL_DEFAULTS")
 load("//core/quality:curated_defaults.bzl", "CURATED_DEFAULTS")
 load("//core/quality:root_config.bzl", "base_path", "root_name", "root_text", "shipped_files")
 load("//core/quality:tools.bzl", "TOOLS")
@@ -293,6 +293,18 @@ CONFIG_TOOLS = %s
 OFF_TOOL_FLAGS = %s
 ''' % (_list(sorted(configs), 0), _list(off, 0))
 
+def tool_resolvers_bzl(names):
+    """Renders the .bzl file that exports one tool_resolver rule for each name, because Bazel takes a rule from a global of its own only."""
+    lines = [
+        '"""The rule that resolves each quality tool."""',
+        "",
+        'load("@rules_dx//core/quality:tool_resolver.bzl", "tool_resolver")',
+        "",
+    ]
+    lines += ["{0}_resolver = tool_resolver(\"{0}\")".format(name) for name in names]
+    lines += ["", "TOOL_RESOLVERS = {"] + ["    \"{0}\": {0}_resolver,".format(name) for name in names] + ["}"]
+    return "\n".join(lines) + "\n"
+
 def _is_skipped(path):
     name = path.rpartition("/")[2]
     return path in _SKIPPED_DIRS or name in _SKIPPED_NAMES or name.startswith("bazel-")
@@ -460,6 +472,7 @@ def _dx_workspace_repo_impl(rctx):
     rctx.file("REPO.bazel", "")
     rctx.file("BUILD.bazel", workspace_build(configs, policy, clippy_toml, nested_clippy))
     rctx.file("defs.bzl", workspace_defs(configs, off))
+    rctx.file("tool_resolvers.bzl", tool_resolvers_bzl(RESOLVED_TOOLS))
     return rctx.repo_metadata(reproducible = False)
 
 dx_workspace_repo = repository_rule(

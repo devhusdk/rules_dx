@@ -18,6 +18,7 @@ rust_library(
         "src/notarize.rs",
         "src/run_macos.rs",
         "src/signing.rs",
+        "src/sim_lock.rs",
         "src/simctl.rs",
         "src/spawn.rs",
         "src/swift.rs",
@@ -59,6 +60,13 @@ subcommand_binary(
 )
 
 dx_subcommand(
+    name = "claim_test_simulator",
+    subcommand = "apple_ops",
+    subcommand_args = ["claim-test-simulator"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+)
+
+dx_subcommand(
     name = "create_test_simulator",
     subcommand = "apple_ops",
     subcommand_args = ["create-test-simulator"],
@@ -69,6 +77,13 @@ dx_subcommand(
     name = "delete_test_simulator",
     subcommand = "apple_ops",
     subcommand_args = ["delete-test-simulator"],
+    target_compatible_with = except_on(["@platforms//os:windows"]),
+)
+
+dx_subcommand(
+    name = "release_test_simulator",
+    subcommand = "apple_ops",
+    subcommand_args = ["release-test-simulator"],
     target_compatible_with = except_on(["@platforms//os:windows"]),
 )
 
@@ -210,10 +225,14 @@ rust_test(
 rust_test(
     name = "test_sim_test",
     srcs = ["test_sim_test.rs"],
+    data = ["//tools/testing/process_probe"],
+    env = {"DX_PROCESS_PROBE": "$(rootpath //tools/testing/process_probe)"},
     target_compatible_with = except_on(["@platforms//os:windows"]),
     deps = [
         ":fake",
         ":ops",
+        "//cli/test_scratch:dx_test_scratch",
+        "//tools/testing:dx_testing",
     ],
 )
 

@@ -183,6 +183,26 @@ mod tests {
     }
 
     #[test]
+    fn the_cause_is_the_error_line_bazel_printed() {
+        let exited = |excerpt: &str| {
+            ResolveError::query("//...", QueryFailure::exit_for_test(7, excerpt)).with_cause()
+        };
+        for (excerpt, want) in [
+            (
+                "INFO: loading\nERROR: app/BUILD:1:1: name 'x' is not defined\nERROR: later",
+                "query //... failed: Bazel exited 7: app/BUILD:1:1: name 'x' is not defined",
+            ),
+            ("INFO: loading", "query //... failed: Bazel exited 7"),
+        ] {
+            assert_eq!(exited(excerpt), want);
+        }
+        assert_eq!(
+            ResolveError::EmptyScope.with_cause(),
+            ResolveError::EmptyScope.to_string()
+        );
+    }
+
+    #[test]
     fn other_exits_never_probe_the_disk() {
         let (result, probed) = run(7, Some(1 << 20i32));
         assert!(probed.is_empty(), "{probed:?}");
@@ -378,6 +398,27 @@ impl ResolveError {
             } => location.as_ref(),
             _ => None,
         }
+    }
+
+    #[inline]
+    #[must_use]
+    pub fn with_cause(&self) -> String {
+        const ERROR: &str = "ERROR: ";
+        let cause = match *self {
+            Self::QueryFailed {
+                failure:
+                    QueryFailure::Exit {
+                        excerpt: Some(ref excerpt),
+                        ..
+                    },
+                ..
+            } => excerpt
+                .text
+                .lines()
+                .find_map(|line| line.strip_prefix(ERROR)),
+            _ => None,
+        };
+        cause.map_or_else(|| self.to_string(), |cause| format!("{self}: {cause}"))
     }
 }
 

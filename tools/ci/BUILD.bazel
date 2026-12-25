@@ -1,6 +1,6 @@
 load("@dx_crates//ci_tests:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("@rules_dx//python:defs.bzl", "python_binary")
+load("@rules_dx//python:defs.bzl", "python_binary", "python_library")
 load("//core:failure_test.bzl", "failure_test")
 load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//rust:defs.bzl", "rust_library", "rust_test")
@@ -361,11 +361,13 @@ rust_test(
     srcs = ["setup_bazel_scripts_test.rs"],
     data = [
         "//.github:actions/free-disk-report/report.sh",
+        "//.github:actions/ios-simulator/boot.sh",
         "//.github:actions/setup-bazel/build_dx.sh",
         "//.github:actions/setup-bazel/free_macos.sh",
         "//tools/testing/process_probe",
     ],
     env = {
+        "DX_BOOT_SIMULATOR_SH": "$(rootpath //.github:actions/ios-simulator/boot.sh)",
         "DX_BUILD_DX_SH": "$(rootpath //.github:actions/setup-bazel/build_dx.sh)",
         "DX_FREE_DISK_REPORT_SH": "$(rootpath //.github:actions/free-disk-report/report.sh)",
         "DX_FREE_MACOS_SH": "$(rootpath //.github:actions/setup-bazel/free_macos.sh)",
@@ -517,12 +519,6 @@ real_source_target(
 
 repos_tests(name = "repos_walk_test")
 
-python_binary(
-    name = "snapshot",
-    srcs = ["snapshot.py"],
-    main = "snapshot.py",
-)
-
 module_srcs(name = "module_srcs")
 
 rust_test(
@@ -660,4 +656,17 @@ real_source_target(
         "corpus",
         "no-format",
     ],
+)
+
+python_library(
+    name = "snapshot",
+    srcs = ["snapshot.py"],
+    imports = ["."],
+)
+
+python_binary(
+    name = "snapshot_bin",
+    imports = ["."],
+    main = "snapshot.py",
+    deps = [":snapshot"],
 )

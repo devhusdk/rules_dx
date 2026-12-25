@@ -44,6 +44,10 @@
 		"side": "target"
 	},
 	"pins": ["pins.json"],
+	"rule_files": [
+		"@rules_powershell//powershell/private:powershell.bzl",
+		"@rules_powershell//powershell/private:pwsh_executable.bzl"
+	],
 	"quality": {
 		"bzl": "powershell/private/quality:powershell.bzl",
 		"defaults": {

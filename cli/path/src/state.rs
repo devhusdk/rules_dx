@@ -32,6 +32,7 @@ pub const ADVISORY: &str = "advisory";
 pub const LAUNCHER: &str = "launcher";
 pub const REMOTE_CACHE_RC: &str = "remote_cache.bazelrc";
 pub const IDE: &str = "ide";
+pub const IDE_LANGUAGES: &str = "ide/languages";
 pub const PROFILE: &str = "profile";
 pub const SYNC_LOCK: &str = "sync.lock";
 pub const SYNC_TARGETS: &str = "sync.targets";

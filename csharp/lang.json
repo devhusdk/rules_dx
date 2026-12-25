@@ -34,8 +34,17 @@
 		"windows_x86_64"
 	],
 	"pins": [],
+	"rule_files": [
+		"@rules_dotnet//dotnet/private/rules/csharp:binary.bzl",
+		"@rules_dotnet//dotnet/private/rules/csharp:library.bzl",
+		"@rules_dotnet//dotnet/private/rules/csharp:test.bzl"
+	],
 	"quality": {
 		"bzl": "dotnet/private/quality:dotnet.bzl",
 		"file_extensions": [".cs", ".csproj"]
+	},
+	"docs": {
+		"bzl": "tools/docs/dotnet:aspect.bzl",
+		"aspects": ["real_dotnet_docs_aspect"]
 	}
 }

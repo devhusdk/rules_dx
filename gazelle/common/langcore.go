@@ -202,14 +202,18 @@ func RunsOther(args language.GenerateArgs, kind, name, src string) *rule.Rule {
 	return hold(existing)
 }
 
+func BinaryMain(file *rule.File, r *rule.Rule) []string {
+	if main := LocalSources(file, r, "main"); len(main) > 0 {
+		return main
+	}
+	return LocalSources(file, r, "srcs")
+}
+
 func OwnMain(args language.GenerateArgs, kinds map[string]rule.KindInfo, r *rule.Rule, src string, isEntry func(name string) bool) (holder *rule.Rule, covered bool) {
 	if !HasOwnMain(args, kinds, r, isEntry) {
 		return nil, false
 	}
-	srcs := LocalSources(args.File, r, "main")
-	if len(srcs) == 0 {
-		srcs = LocalSources(args.File, r, "srcs")
-	}
+	srcs := BinaryMain(args.File, r)
 	if len(srcs) == 0 || slices.Contains(srcs, src) {
 		return nil, true
 	}

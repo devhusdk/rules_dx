@@ -68,6 +68,7 @@
 		]
 	},
 	"pins": ["pins.json"],
+	"rule_files": ["@rules_haskell//haskell:defs.bzl"],
 	"quality": {
 		"bzl": "haskell/private/quality:haskell.bzl",
 		"defaults": {

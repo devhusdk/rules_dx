@@ -2,10 +2,7 @@
 
 visibility(["//perl/private", "//perl/private/quality"])
 
-PERL_QUALITY_TOOLS = {
-    "perlcritic": Label("//perl/private/tools:perlcritic"),
-    "perltidy": Label("//perl/private/tools:perltidy"),
-}
+PERL_QUALITY_TOOLS = ["perlcritic", "perltidy"]
 
 PERL_SOURCE_SPECS = [("perl", ["pl", "pm", "t"])]
 

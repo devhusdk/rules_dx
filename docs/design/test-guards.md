@@ -37,3 +37,4 @@ The guards check the rules of `docs/design/tests.md`.
 - A repository belongs to the language whose module extension or pin file declares it in `MODULE.bazel`, else to the language its name holds.
 - A setting in `RUNTIME_RESET_SETTINGS` and a toolchain type live in a package that loads no rule set, such as `//cuda/private/settings` and `//rust/private/toolchain/types`, because every build loads that package.
 - The test does not see a repository that only a toolchain, a label or a BUILD file of another module fetches. `prebuilt_guard_consumer_test` measures those for its languages against `lazy_repos.txt`.
+- `prebuilt_guard_consumer_test` also queries the `deps` of a rule that carries the check aspects of its languages and has no sources to check. It fails when that query fetches a repository that loading the rule does not.

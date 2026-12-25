@@ -56,6 +56,11 @@
 		}
 	},
 	"pins": ["pins.json"],
+	"rule_files": [
+		"@rules_d//d/private/rules:binary.bzl",
+		"@rules_d//d/private/rules:library.bzl",
+		"@rules_d//d/private/rules:test.bzl"
+	],
 	"quality": {
 		"bzl": "d/private/quality:d.bzl",
 		"defaults": {

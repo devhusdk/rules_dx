@@ -1,11 +1,14 @@
+use super::languages::owners;
 use super::records::{links, parse_records};
 use super::unloaded::broken_packages;
 use super::{
-    Kind, Record, RuleGraph, Unloaded, expression_argv, main_expression, packages_expression,
+    Kind, MAIN_EXPRESSION, Record, RuleGraph, Unloaded, expression_argv, kind_flags,
+    main_expression, packages_expression, query_flags,
 };
 use crate::resolve::{QueryFailure, QueryRunner, ResolveError};
 use alloc::collections::BTreeMap;
 use alloc::sync::Arc;
+use dx_families::RuleOwners;
 use dx_path::label::{Label, Repo};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -52,7 +55,7 @@ impl RuleGraph {
         labels: &[String],
     ) -> Result<Self, ResolveError> {
         let expression = packages_expression(labels);
-        let argv = expression_argv(&expression, startup_options);
+        let argv = expression_argv(&expression, query_flags(), startup_options);
         Self::load_argv(&expression, &argv, workspace, runner)
     }
 
@@ -63,11 +66,20 @@ impl RuleGraph {
         startup_options: &[String],
     ) -> Result<Self, ResolveError> {
         let expression = main_expression(workspace);
-        let argv = expression_argv(expression, startup_options);
+        let argv = expression_argv(expression, query_flags(), startup_options);
         Self::load_argv(expression, &argv, workspace, runner)
     }
 
-    fn load_argv(
+    pub(super) fn load_kinds(
+        workspace: &Path,
+        runner: &dyn QueryRunner,
+        startup_options: &[String],
+    ) -> Result<Self, ResolveError> {
+        let argv = expression_argv(MAIN_EXPRESSION, kind_flags(), startup_options);
+        Self::load_argv(MAIN_EXPRESSION, &argv, workspace, runner)
+    }
+
+    pub(super) fn load_argv(
         expression: &str,
         argv: &[String],
         workspace: &Path,
@@ -88,12 +100,15 @@ impl RuleGraph {
         };
         let mut outputs: Vec<(String, Vec<String>)> = Vec::new();
         let mut external: Vec<(Arc<str>, Vec<Arc<str>>)> = Vec::new();
+        let rules_dx_root = dx_adopt::is_rules_dx_root(workspace);
+        let mut file_owners: HashMap<String, RuleOwners<'static>> = HashMap::new();
         let mut graph = Self {
             aspect_only: HashMap::new(),
             inputs: BTreeMap::new(),
             users: HashMap::new(),
             manual: HashSet::new(),
             kinds: HashMap::new(),
+            languages: HashMap::new(),
             filter_tags: HashMap::new(),
             sets_min_os: HashSet::new(),
             source_users: HashMap::new(),
@@ -147,6 +162,8 @@ impl RuleGraph {
             }
             if let Some(Kind {
                 class,
+                rule_file,
+                sources,
                 tags,
                 size,
                 suite,
@@ -160,6 +177,15 @@ impl RuleGraph {
                     let _unused = graph.filter_tags.insert(name.clone(), tags);
                 }
                 let _unused = graph.kinds.insert(name.clone(), class);
+                if let Some(file) = rule_file {
+                    let languages = file_owners
+                        .entry(file)
+                        .or_insert_with_key(|file| owners(file, rules_dx_root))
+                        .languages(&sources);
+                    if !languages.is_empty() {
+                        graph.languages.extend([(name.clone(), languages)]);
+                    }
+                }
             }
             let _unused = graph.inputs.insert(name, inputs);
         }

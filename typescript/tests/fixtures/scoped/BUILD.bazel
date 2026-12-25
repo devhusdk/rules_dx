@@ -37,9 +37,11 @@ rust_test(
         "bad.ts",
         "clean.ts",
         "good.ts",
+        "maps.tsconfig.json",
         "tsconfig.json",
-        ":tsconfig_clean.json",
-        ":tsconfig_good.json",
+        ":tsconfig_clean_upstream.json",
+        ":tsconfig_good_upstream.json",
+        ":tsconfig_mapped_upstream.json",
         "//javascript/private/quality/typescript:tsc",
     ],
     env = {
@@ -48,13 +50,16 @@ rust_test(
         "DX_SRC_GOOD": "$(rootpath good.ts)",
         "DX_TSC": "$(rootpath //javascript/private/quality/typescript:tsc)",
         "DX_TSCONFIG_BASE": "$(rootpath tsconfig.json)",
-        "DX_TSCONFIG_CLEAN": "$(rootpath :tsconfig_clean.json)",
-        "DX_TSCONFIG_GOOD": "$(rootpath :tsconfig_good.json)",
+        "DX_TSCONFIG_CLEAN": "$(rootpath :tsconfig_clean_upstream.json)",
+        "DX_TSCONFIG_GOOD": "$(rootpath :tsconfig_good_upstream.json)",
+        "DX_TSCONFIG_MAPPED": "$(rootpath :tsconfig_mapped_upstream.json)",
+        "DX_TSCONFIG_MAPS": "$(rootpath maps.tsconfig.json)",
     },
     deps = [
         "//cli/path:dx_path",
         "//cli/test_scratch:dx_test_scratch",
         "//tools/testing:dx_testing",
+        "@dx_crates//serde_json",
     ],
 )
 
@@ -66,6 +71,16 @@ typescript_library(
     tags = ["manual"],
     transpiler = "tsc",
     tsconfig = "tsconfig.json",
+)
+
+typescript_library(
+    name = "mapped",
+    testonly = True,
+    srcs = ["mapped.ts"],
+    declaration = True,
+    tags = ["manual"],
+    transpiler = "tsc",
+    tsconfig = "maps.tsconfig.json",
 )
 
 real_source_target(

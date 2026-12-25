@@ -5,7 +5,6 @@ load("@rules_dx//elixir:defs.bzl", "elixir_app", "elixir_test")
 elixir_app(
     name = "my_project",
     srcs = ["lib/consumer.ex"],
-    app_name = "my_project",
     app_version = "1.0.0",
     visibility = ["//visibility:public"],
 )

@@ -56,16 +56,14 @@ type TestTarget struct {
 }
 
 type CrateShape struct {
-	Dir         string
-	Name        string
-	LibTarget   string
-	BinTarget   string
-	Tests       []TestTarget
-	LibUnitTest bool
-	BinUnitTest bool
+	Dir       string
+	Name      string
+	LibTarget string
+	BinTarget string
+	Tests     []TestTarget
 }
 
-func ShapeCrate(roots CrateRoots, libUnitTest, binUnitTest bool) (*CrateShape, error) {
+func ShapeCrate(roots CrateRoots) (*CrateShape, error) {
 	if !roots.HasRoots() {
 		return &CrateShape{Dir: roots.Dir}, nil
 	}
@@ -106,12 +104,6 @@ func ShapeCrate(roots CrateRoots, libUnitTest, binUnitTest bool) (*CrateShape, e
 		target := IntegrationTestName(stem)
 		shape.Tests = append(shape.Tests, TestTarget{Name: target, Root: root})
 		claim(target, root)
-	}
-	if libUnitTest && roots.LibRoot != "" {
-		shape.LibUnitTest = true
-	}
-	if binUnitTest && roots.BinRoot != "" {
-		shape.BinUnitTest = true
 	}
 	if checkErr := common.CheckClaims(nil, nil, claimants); checkErr != nil {
 		return nil, checkErr
@@ -180,7 +172,7 @@ func (s *crateSources) load(root string, exists func(string) bool) (map[string]*
 		facts.TestOnly = outerTest
 		facts.Parent, facts.ParentScope = parent, parentScope
 		if inheritedTest || facts.InnerCfgTest {
-			facts.HasCfgTest = true
+			facts.CfgTest = true
 			for i := range facts.Modules {
 				facts.Modules[i].CfgTest = true
 			}

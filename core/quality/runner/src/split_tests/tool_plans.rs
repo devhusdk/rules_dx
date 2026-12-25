@@ -1,5 +1,5 @@
 use super::fixtures::{
-    Fixture, Request, Tool, Upstream, batch_args, batched_fixture, capture, check_argv,
+    Fixture, Request, RequestDoc, Tool, Upstream, batch_args, batched_fixture, capture, check_argv,
     delegated_request, edited, joined, parsed, plan_fixture, planned_from, request_flags, run,
     scratch_path, stable, tool_request, tool_staged_args,
 };
@@ -12,7 +12,7 @@ use quality_result::decode_validated;
 use quality_result::proto::QualityResult;
 use serde_json::json;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[test]
 fn delegated_clippy_spawns_nothing_and_parses_its_upstream_diagnostics() {
@@ -39,7 +39,7 @@ fn delegated_clippy_spawns_nothing_and_parses_its_upstream_diagnostics() {
     );
 }
 
-fn actionlint_with(shellcheck: &str) -> (dx_test_scratch::TempDir, PathBuf, PathBuf) {
+fn actionlint_with(shellcheck: &str) -> Request {
     let (dir, root, request) = tool_request(&ACTIONLINT, "lint", "on: push\n");
     edited(&request, |doc| {
         doc["tools"]["actionlint"]["path_tools"] =
@@ -404,11 +404,11 @@ fn upstream_request(case: &Upstream) -> Request {
     )
 }
 
-pub(super) fn upstream_only_result(root: &Path, request: &Path) -> QualityResult {
+pub(super) fn upstream_only_result(root: &Path, request: &RequestDoc) -> QualityResult {
     let out = root.join("upstream.pb");
     let mut args = owned_args(&["--output", out.to_str().unwrap(), "--shard", "core"]);
-    args.extend(request_flags(request.to_str().unwrap()));
-    quality_upstream_only::run_args(&args).unwrap();
+    args.extend(request_flags(request));
+    quality_parse::action::parse_args(&args).unwrap();
     decode_validated(&fs::read(out).unwrap()).unwrap()
 }
 

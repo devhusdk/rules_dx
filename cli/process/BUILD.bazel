@@ -1,6 +1,6 @@
 load("@dx_crates//dx_process:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:defs.bzl", "rust_library")
+load("//cli:rust.bzl", "rust_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:crate_tests.bzl", "rust_test_srcs_split_tests")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
@@ -12,7 +12,6 @@ rust_library(
     name = "dx_process",
     srcs = [
         "src/bazel_place.rs",
-        "src/bazel_sh.rs",
         "src/lib.rs",
         "src/rc.rs",
         "src/remote_cache.rs",
@@ -45,8 +44,6 @@ rust_test(
     srcs = [
         "src/bazel_place.rs",
         "src/bazel_place_tests.rs",
-        "src/bazel_sh.rs",
-        "src/bazel_sh_tests.rs",
         "src/lib.rs",
         "src/lib_tests.rs",
         "src/rc.rs",

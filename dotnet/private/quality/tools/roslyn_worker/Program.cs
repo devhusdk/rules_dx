@@ -14,11 +14,11 @@ namespace Dx.Quality.Roslyn;
 
 public static class Program
 {
-    private const string Usage = "usage: roslyn_worker CSC_DLL @params | CSC_DLL --persistent_worker";
+    private const string Usage = "usage: roslyn_worker CSC_DLL @params... | CSC_DLL --persistent_worker";
 
     public static int Main(string[] args)
     {
-        if (args.Length != 2)
+        if (args.Length < 2)
         {
             Console.Error.WriteLine(Usage);
             return 2;
@@ -37,19 +37,23 @@ public static class Program
         {
             return Serve(Console.In, Console.OpenStandardOutput(), csc);
         }
-        if (!args[1].StartsWith('@'))
+        var files = args[1..];
+        if (!files.All(file => file.StartsWith('@')))
         {
             Console.Error.WriteLine(Usage);
             return 2;
         }
-        string[] lines;
+        var lines = new List<string>();
         try
         {
-            lines = File.ReadAllLines(args[1][1..]);
+            foreach (var file in files)
+            {
+                lines.AddRange(File.ReadAllLines(file[1..]));
+            }
         }
         catch (Exception err) when (err is IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"roslyn_worker: {args[1][1..]}: {err.Message}");
+            Console.Error.WriteLine($"roslyn_worker: {string.Join(" ", files)}: {err.Message}");
             return 1;
         }
         var (exitCode, output) = Handle(lines, new Dictionary<string, string>(), csc);
@@ -104,16 +108,15 @@ public static class Program
 
     public static (int ExitCode, string Output) Handle(IReadOnlyList<string> lines, IReadOnlyDictionary<string, string> digests, Compiler csc)
     {
-        if (lines.Count < 2 || lines[0] != "--status")
+        var cscArgs = new List<string>(lines);
+        var statusFlag = cscArgs.IndexOf("--status");
+        if (statusFlag < 0 || statusFlag + 1 == cscArgs.Count)
         {
-            return (1, "roslyn_worker: request does not start with --status PATH\n");
+            return (1, "roslyn_worker: request has no --status PATH\n");
         }
-        var status = lines[1];
-        var cscArgs = new List<string>(lines.Count - 1);
-        for (var i = 2; i < lines.Count; i++)
-        {
-            cscArgs.Add(lines[i]);
-        }
+        var status = cscArgs[statusFlag + 1];
+        cscArgs.RemoveRange(statusFlag, 2);
+        cscArgs.Remove("/utf8output");
         var cwd = Directory.GetCurrentDirectory();
         cscArgs.Add($"/pathmap:{cwd}=.");
 
@@ -265,7 +268,7 @@ public static class Program
             {
                 if (arg.StartsWith("/analyzer:", StringComparison.Ordinal))
                 {
-                    var path = arg["/analyzer:".Length..];
+                    var path = arg["/analyzer:".Length..].Trim('"');
                     current[path] = digests.GetValueOrDefault(path, "");
                     dirs.Add(Path.GetDirectoryName(path) ?? "");
                 }

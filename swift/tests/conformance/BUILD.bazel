@@ -92,11 +92,22 @@ swift_test(
     deps = [":conformance"],
 )
 
+swift_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["EmptyTest.swift"],
+    tags = ["manual"],
+)
+
 dx_conformance_suite(
     name = "",
     size = "small",
     binary = ":hello",
     covered_source = "Greet.swift",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "No tests were discovered.",
+    },
     expected = "hello world",
     failing_case = "failingCase",
     failing_pattern = "Test {case}() recorded an issue",

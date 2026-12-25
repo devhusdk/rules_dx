@@ -69,6 +69,7 @@ _sys_coverage_test = analysistest.make(
     },
     config_settings = {
         "//command_line_option:collect_code_coverage": True,
+        "//command_line_option:instrument_test_targets": True,
         "//command_line_option:instrumentation_filter": "^//",
         str(Label("//ocaml/private/toolchain:emitter")): "sys",
     },
@@ -145,7 +146,7 @@ def ocaml_dune_compiler_headers_test(name, target_under_test, **kwargs):
 
 def _dune_not_cc_impl(ctx):
     env = analysistest.begin(ctx)
-    lint = [a for a in analysistest.target_under_test(env).actions if a.mnemonic == "DxRealQualityLint"]
+    lint = [a for a in analysistest.target_under_test(env).actions if a.mnemonic in ["DxQualityParse", "DxRealQualityLint"]]
     asserts.equals(env, [], lint)
     return analysistest.end(env)
 

@@ -4,4 +4,5 @@ pub mod cloudformation_preflight;
 pub mod regal_preflight;
 pub mod sqlfluff_config;
 pub mod sqlfluff_preflight;
-pub mod terraform_preflight;
+
+pub use quality_terraform_preflight as terraform_preflight;

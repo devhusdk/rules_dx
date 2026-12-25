@@ -1,5 +1,5 @@
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:defs.bzl", "rust_library")
+load("//cli:rust.bzl", "rust_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_PLATFORM", "VIS_TOOLS_CLI_TEST")
@@ -38,7 +38,6 @@ rust_test(
     crate = ":dx_path",
     visibility = VIS_CLI_PLATFORM + [
         "//cli/launcher:__pkg__",
-        "//javascript/private/quality/launcher:__pkg__",
         "//rego:__subpackages__",
     ],
     deps = [

@@ -49,7 +49,7 @@ To skip a check for one target, add the tag `no-lint`, `no-format` or `no-typech
 Some tools have limits on what your config may say:
 
 - `ruff` resolves `src`, `exclude` and `per-file-ignores` against the directory of the config file.
-- The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, and the `StylesPath` of a root `.vale.ini`, must be inside the repo. `ruff.toml` and `biome.json` may also name their base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
+- The file that `extend` names in a `ruff.toml`, the files that `extends` names in a `biome.json`, and the `StylesPath` of a `.vale.ini`, must be inside the repo. They may also name the base under `.cache/dx/config/`. When one is missing, that tool fails and names the path.
 - `buf.yaml` may not list `deps`, or use YAML merge keys or tags, because dx runs `buf` offline. Declare imported protos in the `deps` of your `proto_library`.
 - The `regal` config may not set `capabilities.from.url`, or use YAML merge keys or tags. `capabilities.from.file` must be a relative path without `..`. You can also pin `capabilities.from.engine` and `version`.
 - `sqlfluff` ignores inline `noqa` comments.
@@ -77,7 +77,6 @@ Findings keep the tool's name. To use your build on every run, set the flag in `
 
 - The flag is `tool_<name>` for most tools. `errcheck`, `govet` and `staticcheck` share `tool_golint`. `trivy_config` and `trivy_image_config` share `tool_trivy`. `avro_tools` uses `tool_avro`.
 - Compilers and other tools that come from a Bazel toolchain, such as `clippy`, have no flag. Change the toolchain instead.
-- dx passes a subcommand name as the first argument to three tools: `quality_markdown` to `markdown_check`, `quality_notebook` to `notebook_outputs` and `quality_xml` to `xml_check`. Your own build must accept it.
 - A flag that names any other kind of target fails and tells you how to wrap it.
 - `@rules_dx//config:tool_<name>_default` is the build that rules_dx uses by default.
 
@@ -308,7 +307,7 @@ With warnings as errors on, `erlc` needs a `-spec` on every exported function ou
 
 ### Spelling
 
-`typos` accepts US and UK spelling. Add your own words to `typos.toml` at the workspace root. That file replaces the [shipped one](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/typos/config.toml), so start from a copy of it. `--apply` fixes text but does not rename files.
+`typos` accepts US and UK spelling. Add your own words to `typos.toml` at the workspace root. That file replaces the [shipped one](https://github.com/devhusdk/rules_dx/blob/main/core/quality/configs/typos/config.toml), so start from a copy of it. `typos` does not check its own config, which has to quote the words it lists. `--apply` fixes text but does not rename files.
 
 ### TOML schemas with taplo
 
@@ -403,4 +402,4 @@ flatbuffers_conform_test(
 | `latexindent` | Format LaTeX | |
 | `chktex` | Lint LaTeX | |
 
-In the shipped `vale` config, findings of the `Dx` style are errors and the others are warnings. The `Dx` style reports markers such as `TODO`, placeholders and filler words.
+In the shipped `vale` config, findings of the `Dx` style are errors and a repeated word is a warning. The `Dx` style reports markers such as `TODO`, placeholders and filler words.

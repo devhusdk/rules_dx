@@ -97,6 +97,11 @@ def _gcc_path_impl(env, target):
 
 _gcc_path_test = platform_target_test(_gcc_path_impl, config_settings = {_COMPILER: "gcc"})
 
+def _gcc_unused_files_impl(env, target):
+    asserts.equals(env, [], [f.short_path for f in target[DefaultInfo].files.to_list()])
+
+_gcc_unused_files_test = platform_target_test(_gcc_unused_files_impl)
+
 _gcc_test = platform_analysistest(_gcc_impl, attrs = _ATTRS, config_settings = {_COMPILER: "gcc"})
 _gcc_arm64_test = platform_analysistest(
     _gcc_arm64_impl,
@@ -137,6 +142,13 @@ def cc_action_tests(name, compile_target, link_target):
         target_under_test = name + "_compile_env",
     )
     tests.append(name + "_compile_gcc_path")
+    _gcc_unused_files_test(
+        name = name + "_gcc_unused_files",
+        size = "small",
+        target_compatible_with = _LINUX_X86_64,
+        target_under_test = "@dx_gcc_unused_files//:files",
+    )
+    tests.append(name + "_gcc_unused_files")
     native.test_suite(name = name, tests = tests, testonly = True)
 
 _MSVC_TOOLS = {"CppCompile": "cl.exe", "CppLink": "link.exe", "CppArchive": "lib.exe"}

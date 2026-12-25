@@ -70,6 +70,14 @@ DATA = {
             ],
             "version": "16.2.0",
         },
+        "gcc_toolchain": {
+            "sha256": "4bba3c6639c575d56529f6bffd30aa3c9c33e678f06514e64bb36c1790790203",
+            "strip_prefix": "gcc-toolchain-0.13.0",
+            "urls": [
+                "https://github.com/f0rmiga/gcc-toolchain/releases/download/0.13.0/gcc-toolchain-0.13.0.tar.gz",
+            ],
+            "version": "0.13.0",
+        },
         "windows_support": {
             "sha256": "9930fedd440ce0ca99316034cefb3a90f06c36ba03b4e10861fcbfd6209b829d",
             "strip_prefix": "windows_support-0.5.0",

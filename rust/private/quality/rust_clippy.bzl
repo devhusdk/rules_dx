@@ -7,7 +7,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_rust//rust:defs.bzl", "rust_clippy_action", "rust_common")
 load("@rules_rust//rust/private:clippy.bzl", "ClippyFlagsInfo")
 load("@rules_rust//rust/private:providers.bzl", "ProcMacroExecInfo")
-load("@rules_rust//rust/private:rustc.bzl", "collect_deps", "get_error_format")
+load("@rules_rust//rust/private:rustc.bzl", "get_error_format")
 load("@rules_rust//rust/settings:incompatible.bzl", "IncompatibleFlagInfo")
 load("//core/quality:sources.bzl", "quality_helper_admits", "single_target")
 load("//rust/private/toolchain:bindings.bzl", "CLIPPY_TOOLCHAIN_TYPE", "RUST_TOOLCHAIN_TYPE")
@@ -132,17 +132,10 @@ def _variant_deps(crate_info, infos):
         deps.append(info.variant if info and info.variant else dep)
     return depset(deps)
 
-def _variant(target, crate_info, deps, metadata):
+def _variant(target, crate_info, deps, dep_info, metadata):
     """Returns the DepVariantInfo dependents' Clippy reads for a library whose Clippy writes metadata."""
     fields = structs.to_dict(crate_info)
     fields.update(deps = deps, metadata = metadata, metadata_supports_pipelining = True, output = metadata)
-    dep_info, _, _ = collect_deps(
-        deps = deps.to_list(),
-        proc_macro_deps = crate_info.proc_macro_deps.to_list(),
-        aliases = crate_info.aliases,
-        extra_named_deps = crate_info.extra_named_deps,
-        collect_linkstamps = False,
-    )
     return rust_common.dep_variant_info(
         build_info = None,
         cc_info = target[CcInfo] if CcInfo in target else None,
@@ -189,7 +182,7 @@ def _dx_clippy_aspect_impl(target, ctx):
     lint_config = getattr(ctx.rule.attr, "lint_config", None)
     if lint_config and lint_config.label == UNSAFE_CODE_ALLOWED:
         flags = flags + [ALLOW_UNSAFE_CODE]
-    rust_clippy_action.action(
+    dep_info = rust_clippy_action.action(
         ctx = ctx,
         process_wrapper = ctx.executable._process_wrapper,
         crate_info = clippy_crate_info,
@@ -205,7 +198,7 @@ def _dx_clippy_aspect_impl(target, ctx):
         diagnostics = [diagnostics],
         plain_only = metadata == None and _reaches_variant(infos) and crate_info.type != "proc-macro",
         sources = sources,
-        variant = _variant(target, crate_info, deps, metadata) if metadata else None,
+        variant = _variant(target, crate_info, deps, dep_info, metadata) if metadata else None,
     )]
 
 dx_clippy_aspect = aspect(

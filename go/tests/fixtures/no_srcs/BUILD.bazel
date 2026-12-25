@@ -1,6 +1,7 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/tests:direct_sources.bzl", "dx_direct_sources_test")
 load("//go:defs.bzl", "go_library", "go_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 
 package(
     default_testonly = True,
@@ -16,6 +17,13 @@ go_library(
 go_test(
     name = "lib_test",
     embed = [":lib"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "lib_fails_test",
+    subject = ":lib_test",
+    text = "contains no tests. Add one, or remove the target.",
 )
 
 dx_direct_sources_test(

@@ -75,7 +75,6 @@ dialyzer_tool(
 
 erlang_app(
     name = "dx_erlang_test",
-    app_name = "dx_erlang_test",
     extra_apps = ["tools"],
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
 )

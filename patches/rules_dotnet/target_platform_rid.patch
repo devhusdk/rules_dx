@@ -1,0 +1,221 @@
+Upstream: held (bazel-contrib/rules_dotnet)
+Why: A C# or F# target of another platform took the runtime identifier of the host, so its packages, runtime pack and apphost did not match the platform it was built for; it now takes the one of the target platform, as publish_binary does
+diff -ruN a/dotnet/private/rules/common/attrs.bzl b/dotnet/private/rules/common/attrs.bzl
+--- a/dotnet/private/rules/common/attrs.bzl
++++ b/dotnet/private/rules/common/attrs.bzl
+@@ -130,6 +130,9 @@
+         mandatory = True,
+         allow_empty = False,
+     ),
++    "target_platform_rid": attr.string(
++        doc = "Set by the rule: the runtime identifier of the target platform, which the target is built for unless a consumer or `//dotnet:rid` picks another.",
++    ),
+     "project_sdk": attr.string(
+         doc = "The MSBuild project SDK the target is built like: `default` (`Microsoft.NET.Sdk`), " +
+               "`web` (ASP.NET Core), `razor` (a Razor class library) or `blazorwasm` (Blazor WebAssembly). " +
+diff -ruN a/dotnet/private/rules/csharp/binary.bzl b/dotnet/private/rules/csharp/binary.bzl
+--- a/dotnet/private/rules/csharp/binary.bzl
++++ b/dotnet/private/rules/csharp/binary.bzl
+@@ -24,7 +24,7 @@
+ load("//dotnet/private/rules/csharp/actions:csharp_assembly.bzl", "AssemblyAction")
+ load("//dotnet/private/sdk:packs.bzl", "BOOTSTRAP_PACKS", "resolve_framework_references")
+ load("//dotnet/private/transitions:bootstrap_tool_transition.bzl", "bootstrap_tool_transition")
+-load("//dotnet/private/transitions:tfm_transition.bzl", "tfm_transition")
++load("//dotnet/private/transitions:tfm_transition.bzl", "target_rid_initializer", "tfm_transition")
+ 
+ def _compile_action(ctx, tfm, toolchain):
+     resources = split_resources(ctx)
+@@ -143,6 +143,7 @@
+ csharp_binary = rule(
+     _binary_impl,
+     doc = """Compiles a C# executable.""" + BINARY_OUTPUT_GROUPS_DOC,
++    initializer = target_rid_initializer,
+     attrs = _BINARY_ATTRS,
+     executable = True,
+     toolchains = [
+diff -ruN a/dotnet/private/rules/csharp/library.bzl b/dotnet/private/rules/csharp/library.bzl
+--- a/dotnet/private/rules/csharp/library.bzl
++++ b/dotnet/private/rules/csharp/library.bzl
+@@ -20,7 +20,7 @@
+ load("//dotnet/private/rules/content_files:content_files.bzl", "resolve_content_file_mappings")
+ load("//dotnet/private/rules/csharp/actions:csharp_assembly.bzl", "AssemblyAction")
+ load("//dotnet/private/sdk:packs.bzl", "resolve_framework_references")
+-load("//dotnet/private/transitions:tfm_transition.bzl", "tfm_transition")
++load("//dotnet/private/transitions:tfm_transition.bzl", "target_rid_initializer", "tfm_transition")
+ 
+ def _compile_action(ctx, tfm, toolchain):
+     resources = split_resources(ctx)
+@@ -92,6 +92,7 @@
+ csharp_library = rule(
+     _library_impl,
+     doc = "Compiles a C# library.",
++    initializer = target_rid_initializer,
+     attrs = CSHARP_LIBRARY_COMMON_ATTRS,
+     executable = False,
+     toolchains = ["//dotnet/toolchain:toolchain_type"],
+diff -ruN a/dotnet/private/rules/csharp/test.bzl b/dotnet/private/rules/csharp/test.bzl
+--- a/dotnet/private/rules/csharp/test.bzl
++++ b/dotnet/private/rules/csharp/test.bzl
+@@ -23,7 +23,7 @@
+ load("//dotnet/private/rules/content_files:content_files.bzl", "resolve_content_file_mappings")
+ load("//dotnet/private/rules/csharp/actions:csharp_assembly.bzl", "AssemblyAction")
+ load("//dotnet/private/sdk:packs.bzl", "resolve_framework_references")
+-load("//dotnet/private/transitions:tfm_transition.bzl", "tfm_transition")
++load("//dotnet/private/transitions:tfm_transition.bzl", "target_rid_initializer", "tfm_transition")
+ 
+ def _compile_action(ctx, tfm, toolchain):
+     resources = split_resources(ctx)
+@@ -94,6 +94,7 @@
+ csharp_test = rule(
+     _csharp_test_impl,
+     doc = """Compiles a C# executable and runs it as a test.""" + BINARY_OUTPUT_GROUPS_DOC,
++    initializer = target_rid_initializer,
+     attrs = CSHARP_BINARY_COMMON_ATTRS,
+     test = True,
+     toolchains = [
+diff -ruN a/dotnet/private/rules/fsharp/binary.bzl b/dotnet/private/rules/fsharp/binary.bzl
+--- a/dotnet/private/rules/fsharp/binary.bzl
++++ b/dotnet/private/rules/fsharp/binary.bzl
+@@ -18,7 +18,7 @@
+ load("//dotnet/private/rules/content_files:content_files.bzl", "resolve_content_file_mappings")
+ load("//dotnet/private/rules/fsharp/actions:fsharp_assembly.bzl", "AssemblyAction")
+ load("//dotnet/private/sdk:packs.bzl", "resolve_framework_references")
+-load("//dotnet/private/transitions:tfm_transition.bzl", "tfm_transition")
++load("//dotnet/private/transitions:tfm_transition.bzl", "target_rid_initializer", "tfm_transition")
+ 
+ def _compile_action(ctx, tfm, toolchain):
+     resources = split_resources(ctx)
+@@ -71,6 +71,7 @@
+ fsharp_binary = rule(
+     _binary_private_impl,
+     doc = """Compiles an F# executable.""" + BINARY_OUTPUT_GROUPS_DOC,
++    initializer = target_rid_initializer,
+     attrs = dicts.add(FSHARP_BINARY_COMMON_ATTRS, WINEXE_ATTRS),
+     executable = True,
+     toolchains = [
+diff -ruN a/dotnet/private/rules/fsharp/library.bzl b/dotnet/private/rules/fsharp/library.bzl
+--- a/dotnet/private/rules/fsharp/library.bzl
++++ b/dotnet/private/rules/fsharp/library.bzl
+@@ -17,7 +17,7 @@
+ load("//dotnet/private/rules/content_files:content_files.bzl", "resolve_content_file_mappings")
+ load("//dotnet/private/rules/fsharp/actions:fsharp_assembly.bzl", "AssemblyAction")
+ load("//dotnet/private/sdk:packs.bzl", "resolve_framework_references")
+-load("//dotnet/private/transitions:tfm_transition.bzl", "tfm_transition")
++load("//dotnet/private/transitions:tfm_transition.bzl", "target_rid_initializer", "tfm_transition")
+ 
+ def _compile_action(ctx, tfm, toolchain):
+     resources = split_resources(ctx)
+@@ -70,6 +70,7 @@
+ fsharp_library = rule(
+     _library_impl,
+     doc = "Compiles an F# library.",
++    initializer = target_rid_initializer,
+     attrs = FSHARP_LIBRARY_COMMON_ATTRS,
+     executable = False,
+     toolchains = ["//dotnet/toolchain:toolchain_type"],
+diff -ruN a/dotnet/private/rules/fsharp/test.bzl b/dotnet/private/rules/fsharp/test.bzl
+--- a/dotnet/private/rules/fsharp/test.bzl
++++ b/dotnet/private/rules/fsharp/test.bzl
+@@ -20,7 +20,7 @@
+ load("//dotnet/private/rules/content_files:content_files.bzl", "resolve_content_file_mappings")
+ load("//dotnet/private/rules/fsharp/actions:fsharp_assembly.bzl", "AssemblyAction")
+ load("//dotnet/private/sdk:packs.bzl", "resolve_framework_references")
+-load("//dotnet/private/transitions:tfm_transition.bzl", "tfm_transition")
++load("//dotnet/private/transitions:tfm_transition.bzl", "target_rid_initializer", "tfm_transition")
+ 
+ def _compile_action(ctx, tfm, toolchain):
+     resources = split_resources(ctx)
+@@ -73,6 +73,7 @@
+ fsharp_test = rule(
+     _fsharp_test_impl,
+     doc = """Compiles an F# executable and runs it as a test.""" + BINARY_OUTPUT_GROUPS_DOC,
++    initializer = target_rid_initializer,
+     attrs = FSHARP_BINARY_COMMON_ATTRS,
+     test = True,
+     toolchains = [
+diff -ruN a/dotnet/private/rules/nuget_pack/transitions.bzl b/dotnet/private/rules/nuget_pack/transitions.bzl
+--- a/dotnet/private/rules/nuget_pack/transitions.bzl
++++ b/dotnet/private/rules/nuget_pack/transitions.bzl
+@@ -47,7 +47,7 @@
+     incoming_rid = settings["//dotnet:rid"]
+ 
+     # None keeps the incoming runtime identifier, which the library's own
+-    # transition resolves to the host's when nothing upstream set one, as it
++    # transition resolves to the target platform's when nothing upstream set one, as it
+     # does for any other build.
+     rids = attr.runtime_identifiers or [None]
+ 
+diff -ruN a/dotnet/private/rules/publish_binary/publish_binary.bzl b/dotnet/private/rules/publish_binary/publish_binary.bzl
+--- a/dotnet/private/rules/publish_binary/publish_binary.bzl
++++ b/dotnet/private/rules/publish_binary/publish_binary.bzl
+@@ -41,7 +41,7 @@
+     "ready_to_run_references",
+ )
+ load("//dotnet/private/sdk:packs.bzl", "WASM_RID", "WINDOWS_ONLY_FRAMEWORKS")
+-load("//dotnet/private/transitions:tfm_transition.bzl", "publish_binary_transition", "tfm_transition")
++load("//dotnet/private/transitions:tfm_transition.bzl", "TARGET_RID", "publish_binary_transition", "tfm_transition")
+ 
+ def _binary(ctx):
+     return ctx.split_attr.binary["binary"]
+@@ -944,16 +944,6 @@
+     ),
+ }
+ 
+-# Resolved here because the TFM/RID transition cannot see the target platform.
+-_TARGET_RID = select({
+-    "@rules_dotnet//dotnet/private:linux-arm64": "linux-arm64",
+-    "@rules_dotnet//dotnet/private:linux-x64": "linux-x64",
+-    "@rules_dotnet//dotnet/private:osx-arm64": "osx-arm64",
+-    "@rules_dotnet//dotnet/private:osx-x64": "osx-x64",
+-    "@rules_dotnet//dotnet/private:windows-arm64": "win-arm64",
+-    "@rules_dotnet//dotnet/private:windows-x64": "win-x64",
+-})
+-
+ def _publish_binary_macro_impl(name, **kwargs):
+     if kwargs.pop("wasm", False):
+         _publish_wasm(name, kwargs)
+@@ -980,7 +970,7 @@
+             )
+ 
+     if rid == None:
+-        kwargs["runtime_identifier"] = _TARGET_RID
++        kwargs["runtime_identifier"] = TARGET_RID
+         kwargs["runtime_identifier_from_platform"] = True
+ 
+     _publish_binary(name = name, **kwargs)
+diff -ruN a/dotnet/private/transitions/tfm_transition.bzl b/dotnet/private/transitions/tfm_transition.bzl
+--- a/dotnet/private/transitions/tfm_transition.bzl
++++ b/dotnet/private/transitions/tfm_transition.bzl
+@@ -26,6 +26,23 @@
+     "rid_compatability_transition_outputs",
+ )
+ 
++# The transition cannot see the constraints of the target platform, so an
++# attribute hands them over as a RID.
++_TARGET_RIDS = {
++    Label("//dotnet/private:linux-arm64"): "linux-arm64",
++    Label("//dotnet/private:linux-x64"): "linux-x64",
++    Label("//dotnet/private:osx-arm64"): "osx-arm64",
++    Label("//dotnet/private:osx-x64"): "osx-x64",
++    Label("//dotnet/private:windows-arm64"): "win-arm64",
++    Label("//dotnet/private:windows-x64"): "win-x64",
++}
++
++TARGET_RID = select(_TARGET_RIDS)
++
++def target_rid_initializer(**_kwargs):
++    """The initializer of the rules whose targets default to the RID of the platform they are built for."""
++    return {"target_platform_rid": select(_TARGET_RIDS | {"//conditions:default": ""})}
++
+ def _ready_to_run(settings, attr, transitioned_tfm):
+     """The ReadyToRun settings a target passes down.
+ 
+@@ -87,7 +104,7 @@
+             runtime_identifier = netframework_runtime_identifier(runtime_identifier)
+     elif runtime_identifier == "base":
+         # Nothing above this target picked one.
+-        runtime_identifier = settings[HOST_RID]
++        runtime_identifier = getattr(attr, "target_platform_rid", "") or settings[HOST_RID]
+ 
+         # .NET Framework only runs on Windows, whatever platform builds it.
+         if is_netframework(transitioned_tfm):

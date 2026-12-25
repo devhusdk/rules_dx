@@ -19,8 +19,15 @@ mod tests {
             .unwrap_or_else(|| panic!("{var} has a class jar"))
     }
 
-    fn sarif(args: &[&str]) -> String {
-        let output = run(&env_file("SPOTBUGS"), args, &[]).expect("run spotbugs");
+    fn sarif(inputs: &[&str]) -> String {
+        let mut args = vec![
+            "--jvm_flag=-XX:TieredStopAtLevel=1",
+            "-textui",
+            "-effort:default",
+            "-sarif",
+        ];
+        args.extend(inputs);
+        let output = run(&env_file("SPOTBUGS"), &args, &[]).expect("run spotbugs");
         output
             .stdout
             .chars()
@@ -36,15 +43,8 @@ mod tests {
         let aux = path_text(&PathBuf::from(
             env::join_paths(aux_jars).expect("join aux classpath"),
         ));
-        let missing = sarif(&["-textui", "-effort:default", "-sarif", &app]);
-        let complete = sarif(&[
-            "-textui",
-            "-effort:default",
-            "-sarif",
-            "-auxclasspath",
-            &aux,
-            &app,
-        ]);
+        let missing = sarif(&[&app]);
+        let complete = sarif(&["-auxclasspath", &aux, &app]);
         assert!(
             missing.contains("\"executionSuccessful\":false"),
             "missing dependency run not marked failed"

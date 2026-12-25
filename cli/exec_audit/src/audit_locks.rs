@@ -288,13 +288,13 @@ pub(crate) fn parse_locked_for_configured(
     for entry in locks {
         let (rel, text) = (&entry.0, &entry.1);
         let mut packages = parse_one_lock(set.ecosystem, rel, text)?;
-        let mut fresh: BTreeMap<(String, String), String> = packages
-            .iter()
-            .rev()
-            .map(|package| ((package.name.clone(), package.version.clone()), rel.clone()))
-            .collect();
-        fresh.append(&mut by_package);
-        by_package = fresh;
+        for package in &packages {
+            for version in [package.displayed_version(), package.version.clone()] {
+                let _path = by_package
+                    .entry((package.name.clone(), version))
+                    .or_insert_with(|| rel.clone());
+            }
+        }
         all.append(&mut packages);
     }
     locks::sort_unique(&mut all);

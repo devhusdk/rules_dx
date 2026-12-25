@@ -1,9 +1,9 @@
-use crate::{Ctx, Plugin, link};
+use crate::{Ctx, Needs, Plugin, link};
 use dx_error::DxError;
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "jdk",
-    extensions: &["java", "kt", "kts", "scala", "sc"],
+    needs: Needs::Files(&["java", "kt", "kts", "scala", "sc"]),
     commands: &[("java", "java_tool")],
     outputs: &["home"],
     write,

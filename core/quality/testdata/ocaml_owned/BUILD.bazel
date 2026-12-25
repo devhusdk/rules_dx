@@ -1,5 +1,5 @@
 load("//core/quality:policy.bzl", "quality_family")
-load("//ocaml:defs.bzl", "ocaml_module")
+load("//ocaml:defs.bzl", "ocaml_module", "ocaml_test")
 
 package(
     default_testonly = True,
@@ -31,17 +31,23 @@ quality_family(
 
 ocaml_module(
     name = "clean",
-    struct = "clean.ml",
+    src = "clean.ml",
 )
 
 ocaml_module(
     name = "dirty",
-    struct = "dirty.ml",
+    src = "dirty.ml",
     warnings_as_errors = False,
 )
 
 ocaml_module(
     name = "shadow",
-    struct = "shadow.ml",
+    src = "shadow.ml",
+    warnings_as_errors = False,
+)
+
+ocaml_test(
+    name = "dirty_test",
+    main = "dirty.ml",
     warnings_as_errors = False,
 )

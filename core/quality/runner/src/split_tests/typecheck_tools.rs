@@ -99,7 +99,7 @@ fn buf_refuses_a_config_it_cannot_use_before_any_spawn() {
         entry["files"] = json!([{"mirror_rel": "buf.yaml", "exec": bound.to_str().unwrap()}]);
     });
     let output = root.join("plan.json");
-    let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
+    let error = plan(&request, output.to_str().unwrap()).unwrap_err();
     assert!(error.contains("aliases"), "{error}");
     assert!(!output.exists());
 }
@@ -223,11 +223,7 @@ fn ty_refuses_a_notebook_that_is_not_json() {
         id: "ty",
     };
     let (_dir, root, request) = tool_request(&notebook, "typecheck", "not json");
-    let err = plan(
-        request.to_str().unwrap(),
-        root.join("plan.json").to_str().unwrap(),
-    )
-    .unwrap_err();
+    let err = plan(&request, root.join("plan.json").to_str().unwrap()).unwrap_err();
     assert!(format!("{err:?}").contains("app/n.ipynb"), "{err:?}");
 }
 
@@ -258,7 +254,7 @@ fn regal_refuses_a_config_it_cannot_use_before_any_spawn() {
                 json!([{"mirror_rel": "cfg/bound.yaml", "exec": bound.to_str().unwrap()}]);
         });
         let output = root.join("plan.json");
-        let error = plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap_err();
+        let error = plan(&request, output.to_str().unwrap()).unwrap_err();
         assert!(error.contains(needle), "{config}: {error}");
         assert!(!output.exists());
     }
@@ -288,7 +284,7 @@ fn pmd_plans_one_dir_flag_per_file() {
             json!([{"mirror_rel": "cfg/ruleset.xml", "exec": ruleset.to_str().unwrap()}]);
     });
     let output = root.join("plan.json");
-    plan(request.to_str().unwrap(), output.to_str().unwrap()).unwrap();
+    plan(&request, output.to_str().unwrap()).unwrap();
     let argv = check_argv(&Plan::from_json(&fs::read(&output).unwrap()).unwrap());
     let dirs: Vec<&str> = argv
         .windows(2)

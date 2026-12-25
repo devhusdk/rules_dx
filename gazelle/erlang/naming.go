@@ -9,22 +9,17 @@ import (
 )
 
 const (
-	AppKind        = "erlang_app"
-	NifKind        = "erlang_nif"
-	TestAppKind    = "erlang_test_app"
-	OptsKind       = "erlang_erlc_opts"
-	BytecodeKind   = "erlang_bytecode"
-	EunitKind      = "erlang_eunit_test"
-	AppTarget      = "erlang_app"
-	RebarConfig    = common.RebarConfig
-	SrcDir         = "src"
-	IncludeDir     = "include"
-	NifDir         = "c_src"
-	TestDir        = "test"
-	TestAppTarget  = "test_erlang_app"
-	TestOptsTarget = "test_erlc_opts"
-	TestModules    = "test_modules"
-	languageName   = "erlang"
+	AppKind      = "erlang_app"
+	NifKind      = "erlang_nif"
+	TestKind     = "erlang_test"
+	RebarConfig  = common.RebarConfig
+	SrcDir       = "src"
+	IncludeDir   = "include"
+	NifDir       = "c_src"
+	TestDir      = "test"
+	appSuffix    = "_app"
+	testSuffix   = "_test"
+	languageName = "erlang"
 )
 
 var atomPattern = regexp.MustCompile(`^[a-z][A-Za-z0-9_@]*$`)

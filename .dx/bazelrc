@@ -274,6 +274,9 @@ common --local_resources=memory=HOST_RAM*.25
 # Leave a quarter of the CPUs for the rest of the machine.
 common --local_resources=cpu=HOST_CPUS*.75
 
+# Give each local action its CPUs and memory in the order the actions asked, so one that needs several CPUs is not passed over by small ones.
+build --experimental_prevent_local_action_starvation
+
 # Stop an idle Bazel server when the host runs low on memory.
 startup --shutdown_on_low_sys_mem
 
@@ -350,7 +353,7 @@ common:ci --repo_contents_cache_gc_max_age=60d
 common --repo_env=DX_FAMILIES=api_spec,astro,avro,bicep,capnp,cc,cmake,core,d,dart,dockerfile,flatbuffers,fortran,go,go_module,graphql,haskell,helm,html,java,javascript,json,julia,jupyter,kotlin,lua,make,markdown,mdx,nix,ocaml,oci_image,perl,powershell,protobuf,python,qml,rego,rust,scala,shell,starlark,svelte,swift,terraform,text,thrift,toml,typescript,vue,xml,yaml,zig
 
 # Your own config files that dx check uses.
-common --repo_env=DX_CONFIGS=core/quality/testdata/biome_cfg/biome.json,core/quality/testdata/biome_narrow/biome.json,core/quality/testdata/biome_profiles/biome.json,core/quality/testdata/ruff.toml,core/quality/testdata/ruff_profile/ruff.toml,core/quality/tests/fixtures/consumer_policy/checked_config/biome.json,core/quality/tests/fixtures/consumer_policy/config_source/biome.json,core/quality/tests/fixtures/consumer_policy/override/ruff.toml,core/quality/tests/fixtures/consumer_policy/ruff.toml,gazelle/python/testdata/ruff_init_owned/nested/ruff.toml,gazelle/python/testdata/ruff_init_owned/ruff.toml,gazelle/python/testdata/ruff_toml/ruff.toml,javascript/tests/fixtures/node_app/diagnostics/spaces/biome.json
+common --repo_env=DX_CONFIGS=core/quality/testdata/biome_cfg/biome.json,core/quality/testdata/biome_narrow/biome.json,core/quality/testdata/biome_profiles/biome.json,core/quality/testdata/eslint_cfg/eslint.config.cjs,core/quality/testdata/eslint_cfg/eslint.config.js,core/quality/testdata/eslint_cfg/eslint.config.mjs,core/quality/testdata/eslint_packages/eslint.config.mjs,core/quality/testdata/eslint_packages/sub/eslint.config.mjs,core/quality/testdata/eslint_typed_owned/app/eslint.config.mjs,core/quality/testdata/ruff.toml,core/quality/testdata/ruff_profile/ruff.toml,core/quality/tests/fixtures/consumer_policy/checked_config/biome.json,core/quality/tests/fixtures/consumer_policy/config_source/biome.json,core/quality/tests/fixtures/consumer_policy/eslint.config.js,core/quality/tests/fixtures/consumer_policy/override/ruff.toml,core/quality/tests/fixtures/consumer_policy/ruff.toml,core/quality/tests/fixtures/consumer_policy/typed_ts/eslint.config.mjs,gazelle/python/testdata/ruff_init_owned/nested/ruff.toml,gazelle/python/testdata/ruff_init_owned/ruff.toml,gazelle/python/testdata/ruff_toml/ruff.toml,javascript/tests/fixtures/node_app/diagnostics/spaces/biome.json
 
 # The java setup flags.
 build --javacopt=-Xlint:all
@@ -363,7 +366,6 @@ build --test_env=PYTHONWARNINGS=error
 build --@rules_dx//config:clippy_output_diagnostics=true
 build --@rules_dx//config:rustc_output_diagnostics=true
 build:windows --@rules_dx//config:toolchain_linker_preference=rust
+build --@rules_dx//config:msvc_librarian=@rules_dx//rust:msvc_librarian
 build --@rules_dx//config:transitive_srcs_in_inputs=true
-build --@rules_dx//config:extra_rustc_flags=--deny=warnings
-build --@rules_dx//config:extra_exec_rustc_flags=--deny=warnings
 build --@rules_dx//config:cc_common_supports_path_mapping=true

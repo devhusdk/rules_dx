@@ -15,11 +15,11 @@ def erlang_shard_action(ctx, app, package, stem, runner, driver, extract_tool):
     return beam_shard_action(ctx, "erlang", srcs, [], package, stem, runner, extract_tool, driver = driver)
 
 def _impl(ctx):
-    app = ctx.attr.app
-    package = ctx.attr.package or app[ErlangAppInfo].app_name
-    action = erlang_shard_action(ctx, app, package, ctx.label.name, ctx.attr._runner[DefaultInfo].files_to_run, ctx.file._driver, ctx.executable._extract)
+    lib = ctx.attr.lib
+    package = ctx.attr.package or lib[ErlangAppInfo].app_name
+    action = erlang_shard_action(ctx, lib, package, ctx.label.name, ctx.attr._runner[DefaultInfo].files_to_run, ctx.file._driver, ctx.executable._extract)
     if not action:
-        fail("erlang_doc_shard " + str(ctx.label) + ": app lists no .erl srcs")
+        fail("erlang_doc_shard " + str(ctx.label) + ": lib lists no .erl srcs")
     return [
         DefaultInfo(files = depset([action.shard])),
         OutputGroupInfo(srcs_manifest = depset([action.manifest]), dump_json = depset([action.json])),
@@ -30,7 +30,7 @@ erlang_doc_shard = rule(
     doc = "Converts one Erlang app's public API into a DocIr shard with edoc from the pinned OTP.",
     implementation = _impl,
     attrs = {
-        "app": attr.label(mandatory = True, providers = [ErlangAppInfo], doc = "The documented erlang_app; its .erl srcs are documented."),
+        "lib": attr.label(mandatory = True, providers = [ErlangAppInfo], doc = "The documented erlang_app; its .erl srcs are documented."),
         "package": attr.string(doc = "Package segment of the symbol ids; defaults to the app name."),
         "_driver": attr.label(allow_single_file = True, default = Label("//tools/docs/erlang:edoc_dump.escript")),
         "_extract": attr.label(cfg = "exec", default = Label("@dx_prebuilt//dx:beam_extract"), executable = True),

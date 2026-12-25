@@ -439,9 +439,14 @@ pub fn report_next(err: &mut dyn Write, code: ErrorCode) {
 }
 
 #[inline]
+pub fn report_problem(err: &mut dyn Write, code: ErrorCode, problem: &str) {
+    dx_output::write_stderr(err, format_args!("dx: {}: {problem}\n", code.name()));
+}
+
+#[inline]
 pub fn report_problems(err: &mut dyn Write, code: ErrorCode, problems: &[String]) {
     for problem in problems {
-        dx_output::write_stderr(err, format_args!("dx: {}: {problem}\n", code.name()));
+        report_problem(err, code, problem);
     }
     if !problems.is_empty() {
         report_next(err, code);

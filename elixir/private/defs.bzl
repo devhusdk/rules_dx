@@ -4,7 +4,7 @@ load("//core:fuzz_bench.bzl", "dx_lib_bench_test")
 load("//core:rlocation.bzl", "runfiles_path")
 load("//core:wrapper.bzl", "dx_declare_library", "dx_executable_forward_rule", "dx_forward_spec", "dx_forwarded_run_environment", "dx_language_spec", "dx_lcov_merger_attr", "dx_library_forward_rule", "dx_private_dep_rule", "dx_upstream_tags", "dx_without_platform_kwargs", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
-load("//erlang:defs.bzl", _elixir_escript_archive = "erlang_escript_archive")
+load("//erlang:defs.bzl", "erlang_escript_archive")
 load("//erlang/private:beam.bzl", "NIFS_ATTR", "beam_providers")
 load("//erlang/private:kwargs.bzl", "beam_app_forward_kwargs", "nif_priv")
 load("//erlang/private:providers.bzl", "BeamInfo", "DialyzerPltInfo", "ErlangNifInfo", "flat_deps", _ErlangAppInfo = "ErlangAppInfo")
@@ -21,11 +21,13 @@ ErlangAppInfo = _ErlangAppInfo
 
 ELIXIR_SOURCE_GLOBS = ["lib/**/*.ex"]
 
-elixir_escript_archive = _elixir_escript_archive
+def escript_headers(main_module):
+    """Returns the escript headers that start one Elixir module in a UTF-8 VM."""
+    return ["shebang", '{emu_args, "+fnu -kernel standard_io_encoding unicode -escript main Elixir.' + main_module + '"}']
 
-def elixir_escript_headers(module):
-    """Returns elixir_escript_archive headers that start one Elixir module in a UTF-8 VM."""
-    return ["shebang", '{emu_args, "+fnu -kernel standard_io_encoding unicode -escript main Elixir.' + module + '"}']
+def elixir_escript_archive(name, main_module, visibility = None, **kwargs):
+    """Packs app into an escript archive that runs main/1 of the Elixir module main_module on the resolved OTP runtime."""
+    erlang_escript_archive(name = name, headers = escript_headers(main_module), visibility = visibility, **kwargs)
 
 _SPECS = [("elixir", ["ex", "exs"])]
 
@@ -115,9 +117,10 @@ def app_sources(kwargs, glob = None):
     glob = glob if glob != None else native.glob
     return glob(ELIXIR_SOURCE_GLOBS, allow_empty = True)
 
-def elixir_app(name, visibility = None, testonly = False, **kwargs):
-    """Compiles one Elixir application and its public forwarder."""
+def elixir_app(name, app_name = None, visibility = None, testonly = False, **kwargs):
+    """Compiles the Elixir application app_name, by default name."""
     kwargs = elixir_kwargs(kwargs)
+    kwargs["app_name"] = app_name or name
     tags = kwargs.pop("tags", None)
     nifs = kwargs.pop("nifs", [])
     if nifs:

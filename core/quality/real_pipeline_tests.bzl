@@ -163,7 +163,7 @@ def real_pipeline_unit_tests(name):
             ),
             expect_equal(
                 "quality aspects propagate into main repository targets and stop at external ones",
-                [real_in_main_repo(struct(rule = struct(label = Label(label)))) for label in ["//core/quality:real_core", "@bazel_skylib//lib:paths", "@dx_crates//anyhow-1.0.104"]],
+                [real_in_main_repo(struct(rule = struct(label = Label(label)))) for label in ["//core/quality:real_core", "@bazel_skylib//lib:paths", "@dx_crates//dx_http:data.bzl"]],
                 [True, False, False],
             ),
             expect_equal(
@@ -885,7 +885,7 @@ def real_pipeline_unit_tests(name):
 def _request_files(env):
     inputs = []
     for action in analysistest.target_under_test(env).actions:
-        if action.mnemonic.startswith("DxRealQuality"):
+        if action.mnemonic == "DxQualityParse":
             inputs += action.inputs.to_list()
     return inputs
 
@@ -902,21 +902,20 @@ def _rmeta_request_impl(ctx):
     return analysistest.end(env)
 
 def _full_request_impl(env, target):
-    """Checks a library without Clippy reads its real compile's diagnostics in one runner action and is not checked twice."""
+    """Checks a library without Clippy reads its real compile's diagnostics in one parse action and is not checked twice."""
     asserts.equals(env, [], [a.mnemonic for a in target.actions if a.mnemonic == "RustcCheck"], "crate checked twice")
     quality = [a for a in target.actions if a.mnemonic.startswith("DxRealQuality") or a.mnemonic in ["DxQualityPlan", "DxQualityParse"]]
-    asserts.equals(env, ["DxRealQualityTypecheck"], [a.mnemonic for a in quality], "reading upstream diagnostics takes more than one action")
-    asserts.equals(env, ["quality_runner"], [a.argv[1] for a in quality], "the upstream diagnostics reader is not the runner")
+    asserts.equals(env, ["DxQualityParse"], [a.mnemonic for a in quality], "reading upstream diagnostics takes more than one action")
     names = [n for n in _request_inputs(env) if n.endswith(".rustc-output")]
     asserts.equals(env, 1, len(names), "want one rustc output input: " + str(names))
     if len(names) == 1:
         asserts.false(env, names[0].endswith("_meta.rlib.rustc-output"), "unexpected hollow metadata output: " + names[0])
 
 def _clippy_request_impl(env, target):
-    """Checks a library or proc-macro that Clippy checks reads the Clippy diagnostics in one runner action and is not checked twice."""
+    """Checks a library or proc-macro that Clippy checks reads the Clippy diagnostics in one parse action and is not checked twice."""
     asserts.equals(env, [], [a.mnemonic for a in target.actions if a.mnemonic == "RustcCheck"], "crate checked twice")
     quality = [a for a in target.actions if a.mnemonic.startswith("DxRealQuality") or a.mnemonic in ["DxQualityPlan", "DxQualityParse"]]
-    asserts.equals(env, ["DxRealQualityTypecheck"], [a.mnemonic for a in quality], "reading upstream diagnostics takes more than one action")
+    asserts.equals(env, ["DxQualityParse"], [a.mnemonic for a in quality], "reading upstream diagnostics takes more than one action")
     requested = _request_files(env)
     asserts.equals(env, [], [f.basename for f in requested if f.basename.endswith(".rustc-output")], "rustc output requested")
     asserts.true(env, target[DxClippyInfo].diagnostics[0] in requested, "request does not read the Clippy diagnostics")

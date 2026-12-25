@@ -1,4 +1,4 @@
-load("@rules_dotnet//dotnet:defs.bzl", upstream_fsharp_library = "fsharp_library")
+load("@rules_dotnet//dotnet:defs.bzl", upstream_fsharp_binary = "fsharp_binary", upstream_fsharp_library = "fsharp_library")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//dotnet/tests:rid_tests.bzl", "rid_tests")
 load("//fsharp:defs.bzl", "fsharp_binary", "fsharp_library", "fsharp_test")
@@ -79,6 +79,59 @@ fsharp_test(
     ],
 )
 
+fsharp_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["EmptyTest.fs"],
+    tags = ["manual"],
+    deps = [
+        "@nuget//fsharp.core",
+        "@nuget//microsoft.testing.platform",
+        "@nuget//xunit.v3.assert",
+        "@nuget//xunit.v3.common",
+        "@nuget//xunit.v3.core.mtp-v2",
+        "@nuget//xunit.v3.extensibility.core",
+        "@nuget//xunit.v3.runner.common",
+        "@nuget//xunit.v3.runner.inproc.console",
+    ],
+)
+
+fsharp_test(
+    name = "filtered_test",
+    size = "small",
+    srcs = ["SkippedTest.fs"],
+    args = [
+        "-class",
+        "Conformance.Absent",
+    ],
+    deps = [
+        "@nuget//fsharp.core",
+        "@nuget//microsoft.testing.platform",
+        "@nuget//xunit.v3.assert",
+        "@nuget//xunit.v3.common",
+        "@nuget//xunit.v3.core.mtp-v2",
+        "@nuget//xunit.v3.extensibility.core",
+        "@nuget//xunit.v3.runner.common",
+        "@nuget//xunit.v3.runner.inproc.console",
+    ],
+)
+
+fsharp_test(
+    name = "skipped_test",
+    size = "small",
+    srcs = ["SkippedTest.fs"],
+    deps = [
+        "@nuget//fsharp.core",
+        "@nuget//microsoft.testing.platform",
+        "@nuget//xunit.v3.assert",
+        "@nuget//xunit.v3.common",
+        "@nuget//xunit.v3.core.mtp-v2",
+        "@nuget//xunit.v3.extensibility.core",
+        "@nuget//xunit.v3.runner.common",
+        "@nuget//xunit.v3.runner.inproc.console",
+    ],
+)
+
 fsharp_binary(
     name = "runfiles_hello",
     srcs = ["RunfilesMain.fs"],
@@ -102,6 +155,7 @@ rid_tests(
     name = "rid_test",
     srcs = ["Hello.fs"],
     binary = fsharp_binary,
+    upstream_binary = upstream_fsharp_binary,
     deps = [
         ":greet",
         "@nuget//fsharp.core",
@@ -114,6 +168,7 @@ dx_conformance_suite(
     binary = ":hello",
     covered_source = "Greet.fs",
     cross_runfile = "dotnet",
+    empty = {"subject": ":empty_subject_test"},
     expected = "hello world",
     failing_case = "failing_case",
     failing_pattern = "{case}",

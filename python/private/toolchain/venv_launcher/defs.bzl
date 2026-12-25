@@ -1,4 +1,4 @@
-"""The hermetic_launcher build and toolchain behind a Windows venv's python.exe."""
+"""The hermetic_launcher build and the toolchains of the native launchers on Windows."""
 
 load("@dx_hermetic_launcher//launcher/private/rules:invocation.bzl", "invocation")
 
@@ -41,7 +41,7 @@ def _launcher_binaries_impl(ctx):
         tools = [ctx.file.clang, ctx.file.dlltool, ctx.file.lld, ctx.file.strip],
         outputs = ctx.outputs.outs,
         mnemonic = "DxVenvLauncherBuild",
-        progress_message = "Building the Windows venv launcher",
+        progress_message = "Building the Windows launchers",
         toolchain = _EXEC_TOOLS,
     )
 
@@ -109,6 +109,25 @@ venv_launcher_toolchain = rule(
     doc = "Provides the `compile` function that writes a launcher which starts a Windows venv's interpreter.",
     attrs = {
         "finalizer": attr.label(allow_single_file = True, cfg = "exec", mandatory = True),
+        "template": attr.label(allow_single_file = True, cfg = "exec", mandatory = True),
+    },
+)
+
+def _stub_toolchain_impl(ctx):
+    return platform_common.ToolchainInfo(
+        finalizer_info = struct(finalizer = ctx.file.finalizer),
+        templatetoolchaininfo = struct(
+            large_template_exe = ctx.file.large_template,
+            template_exe = ctx.file.template,
+        ),
+    )
+
+stub_toolchain = rule(
+    implementation = _stub_toolchain_impl,
+    doc = "Provides our launcher templates, and the one finalizer that accepts them, to the rules that use the hermetic_launcher module.",
+    attrs = {
+        "finalizer": attr.label(allow_single_file = True, cfg = "exec", mandatory = True),
+        "large_template": attr.label(allow_single_file = True, cfg = "exec", mandatory = True),
         "template": attr.label(allow_single_file = True, cfg = "exec", mandatory = True),
     },
 )

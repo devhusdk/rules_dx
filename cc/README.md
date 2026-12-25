@@ -51,8 +51,7 @@ the host needs only `bash`.
 
 ### Warnings
 
-Warnings fail the build by default. Each rule adds the upstream
-`treat_warnings_as_errors` feature to `features`. On one target, set
+Warnings fail the build by default. On one target, set
 `warnings_as_errors = False` to allow warnings, or `True` to always fail on
 them. To allow warnings in the whole repository, add this line to `.bazelrc`,
 the file of Bazel flags at the root of your repository:
@@ -85,6 +84,12 @@ GCC C++ sources also get `-Wextra-semi -Wuseless-cast`. C sources get
 each language through `/clang:`. MSVC gets `/permissive-`, `/Wall` and
 `/external:W0`, `/external:anglebrackets` and `/external:env:INCLUDE`, with `/wd4514`, `/wd4668`, `/wd4710`, `/wd4711`, `/wd4820` and
 `/wd5045` switched off.
+
+## Tests
+
+A `cc_test` that links GoogleTest and has no test case fails. A filter that
+matches nothing, or a disabled test, does not. A program without GoogleTest
+passes when it returns 0.
 
 ## Coverage
 

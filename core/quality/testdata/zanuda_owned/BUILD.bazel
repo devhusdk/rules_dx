@@ -1,4 +1,4 @@
-load("//ocaml:defs.bzl", "ocaml_module")
+load("//ocaml:defs.bzl", "ocaml_binary", "ocaml_module")
 
 package(
     default_testonly = True,
@@ -15,10 +15,15 @@ exports_files(
 
 ocaml_module(
     name = "clean",
-    struct = "clean.ml",
+    src = "clean.ml",
 )
 
 ocaml_module(
     name = "dirty",
-    struct = "dirty.ml",
+    src = "dirty.ml",
+)
+
+ocaml_binary(
+    name = "dirty_binary",
+    main = "dirty.ml",
 )

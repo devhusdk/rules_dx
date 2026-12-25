@@ -48,6 +48,14 @@ cc_test(
     deps = [":conformance"],
 )
 
+cc_test(
+    name = "empty_subject_test",
+    size = "small",
+    srcs = ["empty_test.cc"],
+    tags = ["manual"],
+    deps = ["@googletest//:gtest_main"],
+)
+
 cc_binary(
     name = "runfiles_hello",
     srcs = ["runfiles_main.cc"],
@@ -60,6 +68,10 @@ dx_conformance_suite(
     size = "small",
     binary = ":hello",
     covered_source = "greet.cc",
+    empty = {
+        "subject": ":empty_subject_test",
+        "text": "This is INVALID. Please make sure to link in at least one test case.",
+    },
     expected = "hello world",
     failing_case = "failingCase",
     failing_pattern = "{case}",

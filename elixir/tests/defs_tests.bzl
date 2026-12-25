@@ -4,7 +4,7 @@ load("@bazel_skylib//lib:unittest.bzl", "asserts")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/testing:defs.bzl", "coverage_subject_settings", "expect_contains", "expect_equal", "target_test")
 load("//elixir:repositories.bzl", "hex_package")
-load("//elixir/private:defs.bzl", "COVER_LOAD", "app_sources", "elixir_escript_headers", "helper_first")
+load("//elixir/private:defs.bzl", "COVER_LOAD", "app_sources", "escript_headers", "helper_first")
 load("//elixir/private:hex.bzl", "hex_metadata_entry", "hex_tarball_url", _hex_package = "hex_package")
 load("//elixir/private:kwargs.bzl", "elixir_app_kwargs", "elixir_app_mod_entry", "elixir_kwargs")
 load("//elixir/private/lock:hex_repo.bzl", "build_file")
@@ -32,8 +32,8 @@ def elixir_wrapper_contract_tests(name):
         name,
         file_classes = ["elixir"],
         extra_checks = [
-            expect_contains("elixir hex packages build without warnings as errors", build_file(_HEX_PACKAGE, "elixir"), "elixir_app(\n    name = \"plug\",\n    app_name = \"plug\",\n    app_version = \"1.16.1\",\n    target_compatible_with = ELIXIR_COMPATIBLE_WITH,\n    visibility = [\"//visibility:public\"],\n    deps = [\"//telemetry\"],\n    warnings_as_errors = False,\n)"),
-            expect_contains("erlang hex packages build without warnings as errors", build_file(_HEX_PACKAGE, "erlang"), "erlang_app(\n    name = \"plug\",\n    app_name = \"plug\",\n    app_version = \"1.16.1\",\n    target_compatible_with = ERLANG_COMPATIBLE_WITH,\n    visibility = [\"//visibility:public\"],\n    deps = [\"//telemetry\"],\n    warnings_as_errors = False,\n)"),
+            expect_contains("elixir hex packages build without warnings as errors", build_file(_HEX_PACKAGE, "elixir"), "elixir_app(\n    name = \"plug\",\n    app_version = \"1.16.1\",\n    target_compatible_with = ELIXIR_COMPATIBLE_WITH,\n    visibility = [\"//visibility:public\"],\n    deps = [\"//telemetry\"],\n    warnings_as_errors = False,\n)"),
+            expect_contains("erlang hex packages build without warnings as errors", build_file(_HEX_PACKAGE, "erlang"), "erlang_app(\n    name = \"plug\",\n    app_version = \"1.16.1\",\n    target_compatible_with = ERLANG_COMPATIBLE_WITH,\n    visibility = [\"//visibility:public\"],\n    deps = [\"//telemetry\"],\n    warnings_as_errors = False,\n)"),
             expect_equal("elixir guard is a select by default", type(elixir_kwargs({})["target_compatible_with"]), "select"),
             expect_equal("elixir guard stays with a user list", type(elixir_kwargs({"target_compatible_with": ["//x:y"]})["target_compatible_with"]), "select"),
             expect_equal("elixir keeps user tags", elixir_kwargs({"tags": ["t"]})["tags"], ["t"]),
@@ -49,7 +49,7 @@ def elixir_wrapper_contract_tests(name):
             expect_equal("app_module becomes the mod entry", elixir_app_kwargs({"app_module": "A"}, [])["app_extra_keys"], "{mod, {'Elixir.A', []}}"),
             expect_equal("app_module keeps other extra keys", elixir_app_kwargs({"app_extra_keys": "{x, 1}", "app_module": "A"}, [])["app_extra_keys"], "{mod, {'Elixir.A', []}},\n{x, 1}"),
             expect_equal("app_module is not passed upstream", "app_module" in elixir_app_kwargs({"app_module": "A"}, []), False),
-            expect_equal("escripts start the Elixir module in a UTF-8 VM", elixir_escript_headers("Stockctl"), ["shebang", '{emu_args, "+fnu -kernel standard_io_encoding unicode -escript main Elixir.Stockctl"}']),
+            expect_equal("escripts start the Elixir module in a UTF-8 VM", escript_headers("Stockctl"), ["shebang", '{emu_args, "+fnu -kernel standard_io_encoding unicode -escript main Elixir.Stockctl"}']),
             expect_equal("test helpers are required first", helper_first(["test/a_test.exs", "test/test_helper.exs", "test/z_test.exs"]), ["test/test_helper.exs", "test/a_test.exs", "test/z_test.exs"]),
             expect_equal("a helper label is required first", helper_first(["//t:a_test.exs", "//t:test_helper.exs"]), ["//t:test_helper.exs", "//t:a_test.exs"]),
             expect_equal("the coverage load has no double quotes", COVER_LOAD.count('"'), 0),

@@ -7,13 +7,11 @@ mod tests {
     use dx_path::state::{LOCAL_DIR, PRESET};
     use dx_rc::{Line, load_rc};
     use dx_testing::{read_runfiles, runfiles_root};
-    use dx_tool_configs::{TOOL_CONFIGS, ToolConfig};
     use starlark_syntax as _;
-    use std::{fs, path::Path};
+    use std::path::Path;
     use toml as _;
     use yaml_serde as _;
 
-    const VALE_BASE: &str = "core/quality/configs/vale/config.ini";
     const STARTER_CONFIGS: &[&str] = &["android"];
     const BAZELRC_COMMANDS: &[&str] = &["common", "always", "build", "test", "coverage", "run"];
     const WORKSPACE: &str = "/workspace";
@@ -61,31 +59,9 @@ mod tests {
     }
 
     #[test]
-    fn the_root_vale_config_uses_only_shipped_rules() {
-        let own = read_runfiles(".vale.ini");
-        let shipped = read_runfiles(VALE_BASE);
-        assert_eq!(
-            ini_value(&own, INI_GLOBAL, "MinAlertLevel"),
-            ini_value(&shipped, INI_GLOBAL, "MinAlertLevel"),
-            ".vale.ini and {VALE_BASE} disagree on MinAlertLevel"
-        );
-        let shipped_rules = ini(&shipped).remove("*").expect("shipped rules");
-        let own_rules = ini(&own).remove("*").expect("root rules");
-        assert!(!own_rules.is_empty(), ".vale.ini enables no rule");
-        for (rule, value) in own_rules {
-            assert_eq!(
-                shipped_rules.get(&rule),
-                Some(&value),
-                ".vale.ini sets {rule} unlike {VALE_BASE}"
-            );
-        }
-    }
-
-    #[test]
     fn every_vale_config_resolves_its_marker_style() {
         for config in [
-            ".vale.ini",
-            VALE_BASE,
+            "core/quality/configs/vale/config.ini",
             "core/quality/testdata/vale_test.ini",
         ] {
             let styles = ini_value(&read_runfiles(config), INI_GLOBAL, "StylesPath");
@@ -268,36 +244,6 @@ mod tests {
             ["general"],
             "MODULE.bazel.lock should hold one general {extension} entry; run `bazel mod deps --lockfile_mode=update`"
         );
-    }
-
-    fn settings<'text>(tool: &ToolConfig, text: &'text str) -> Vec<&'text str> {
-        text.lines()
-            .map(str::trim)
-            .filter(|line| {
-                !line.is_empty() && (tool.comment.is_empty() || !line.starts_with(tool.comment))
-            })
-            .collect()
-    }
-
-    #[test]
-    fn root_configs_differ_from_the_shipped_ones() {
-        let root = runfiles_root();
-        let mut compared = 0_usize;
-        for tool in TOOL_CONFIGS.iter().filter(|tool| !tool.shipped.is_empty()) {
-            for file in tool.files {
-                let Ok(text) = fs::read_to_string(root.join(file)) else {
-                    continue;
-                };
-                compared = compared.saturating_add(1);
-                assert_ne!(
-                    settings(tool, &text),
-                    settings(tool, tool.shipped),
-                    "{file} repeats the config rules_dx ships for {}; delete it",
-                    tool.id
-                );
-            }
-        }
-        assert_ne!(compared, 0, "no root config found in {}", root.display());
     }
 
     const fn label_chars(ch: char) -> bool {

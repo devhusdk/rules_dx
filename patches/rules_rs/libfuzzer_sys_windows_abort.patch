@@ -1,12 +1,12 @@
 Upstream: held (rust-fuzz/libfuzzer)
 Why: `libfuzzer-sys` ends a panic with the C runtime's `abort` instead of `std::process::abort`, which on Windows ends the process without the `SIGABRT` that makes libFuzzer write the crash input; rules_rs applies the fix, so it reaches the crate hub of every consumer
 diff --git a/rs/private/annotations.bzl b/rs/private/annotations.bzl
-index 97b2b55..e7c005c 100644
+index 93525e8..f3f4676 100644
 --- a/rs/private/annotations.bzl
 +++ b/rs/private/annotations.bzl
-@@ -138,7 +138,25 @@ def _merge_wildcard_crate(wildcard, annotation):
-             values[field] = value
-     return _crate_annotation(**values)
+@@ -110,7 +110,25 @@ _WINDOWS_GNULLVM_CRATES = [
+     "windows_x86_64_gnullvm",
+ ]
  
 +_CRATE_PATCHES = {
 +    "libfuzzer-sys": {
@@ -27,7 +27,7 @@ index 97b2b55..e7c005c 100644
 +    }))
 +
 +def _declared_annotation(annotations_by_crate, crate_name, version, hub_name):
-     """Return the annotation matching crate/version, falling back to '*' or default, merged over the crate '*' annotation."""
+     """Return the annotation matching crate/version, falling back to '*' or default."""
      version_map = annotations_by_crate.get(crate_name, {})
      annotation = version_map.get(version) or version_map.get("*")
 diff --git a/rs/private/libfuzzer_sys_windows_abort.patch b/rs/private/libfuzzer_sys_windows_abort.patch

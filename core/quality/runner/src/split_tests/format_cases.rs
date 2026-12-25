@@ -269,7 +269,7 @@ const NOTEBOOK: &str = "{\n  \"cells\": [\n    {\n      \"cell_type\": \"markdow
 const NOTEBOOK_STRIPPED: &str = "{\n  \"cells\": [\n    {\n      \"cell_type\": \"markdown\",\n      \"metadata\": {},\n      \"source\": [\"# Title\"]\n    },\n    {\n      \"cell_type\": \"code\",\n      \"execution_count\": null,\n      \"metadata\": {\"tags\": [\"keep\"]},\n      \"outputs\": [],\n      \"source\": [\"print('hi')\"]\n    }\n  ],\n  \"metadata\": {\"kernelspec\": {\"language\": \"R\"}},\n  \"nbformat\": 4,\n  \"nbformat_minor\": 5\n}\n";
 
 const NOTEBOOK_OUTPUTS: ToolCase = ToolCase {
-    args: &["quality_notebook", "outputs", "${files}"],
+    args: &["outputs", "${files}"],
     dirty: exit(
         1,
         concat!(
@@ -285,7 +285,7 @@ const NOTEBOOK_OUTPUTS: ToolCase = ToolCase {
         (exit(101, "", "panicked\n"), "exited 101"),
     ],
     fix: Some(ToolFix {
-        args: &["quality_notebook", "outputs", "--fix", "${files}"],
+        args: &["outputs", "--fix", "${files}"],
         changed: &[("n.ipynb", NOTEBOOK_STRIPPED)],
     }),
     found: &[

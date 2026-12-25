@@ -2,4 +2,10 @@
 name = "sdist-native"
 version = "0.0.0"
 requires-python = ">=3.12"
-dependencies = ["python-geohash==0.8.5", "docopt==0.6.2", "build", "setuptools"]
+dependencies = [
+  "python-geohash==0.8.5",
+  "docopt==0.6.2",
+  "build",
+  "setuptools",
+  "pytest",
+]

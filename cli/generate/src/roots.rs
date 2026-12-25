@@ -130,9 +130,19 @@ impl Roots {
             if kept.contains(name) || roots.owned.contains(name) {
                 continue;
             }
-            if selected.iter().any(|tool| tool.id == config.id)
-                && root_file(config, &roots.owned).is_none()
-            {
+            let wanted = selected.iter().any(|tool| tool.id == config.id)
+                && root_file(config, &roots.owned).is_none();
+            let unread = if wanted {
+                unread_file(root, config)?
+            } else {
+                None
+            };
+            if let Some(found) = &unread {
+                roots.notes.push(format!(
+                    "dx: warning: dx check does not read {found}; move its rules to {name}"
+                ));
+            }
+            if wanted && unread.is_none() {
                 roots.made.push(config);
             } else if made.contains(name) {
                 roots.delete.push(name);
@@ -270,6 +280,34 @@ fn is_present(path: &Path) -> Result<bool, SyncError> {
     }
 }
 
+fn unread_file(root: &Path, config: &ToolConfig) -> Result<Option<String>, SyncError> {
+    let own: BTreeSet<&str> = own_files(config).collect();
+    let unread: Vec<&str> = config
+        .files
+        .iter()
+        .copied()
+        .filter(|name| !own.contains(name))
+        .collect();
+    if unread.is_empty() {
+        return Ok(None);
+    }
+    let mut found = None;
+    for entry in fs::read_dir(root).map_err(io_error(root))? {
+        let entry = entry.map_err(io_error(root))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if unread.iter().any(|pattern| {
+            pattern
+                .strip_suffix('*')
+                .map_or(name == **pattern, |prefix| name.starts_with(prefix))
+        }) && found.as_ref().is_none_or(|first| name < *first)
+            && entry.path().is_file()
+        {
+            found = Some(name);
+        }
+    }
+    Ok(found)
+}
+
 fn read_names(config: &'static ToolConfig) -> impl Iterator<Item = &'static str> {
     let flags = (config.kind == "flags").then_some(crate::CLIPPY_FILES);
     own_files(config).chain(flags.into_iter().flatten())
@@ -282,8 +320,10 @@ pub fn is_nested_config(path: &str) -> bool {
 }
 
 fn nested_in(config: &ToolConfig, path: &str) -> bool {
-    path.rsplit_once('/')
-        .is_some_and(|(_, base)| own_files(config).any(|name| name == base))
+    !config.root_only
+        && path
+            .rsplit_once('/')
+            .is_some_and(|(_, base)| own_files(config).any(|name| name == base))
 }
 
 #[derive(Debug, Default)]

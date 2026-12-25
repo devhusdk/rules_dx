@@ -61,7 +61,7 @@ BEAM_CASES = [
     },
     {
         "name": "real_result_dialyzer_elixir_clean",
-        "target": "//elixir/tests/fixtures/runtime:erlang_app",
+        "target": "//elixir/tests/fixtures/runtime:dx_runtime_probe",
         "config": "shared",
         "tool": "dialyzer",
         "capability": "typecheck",

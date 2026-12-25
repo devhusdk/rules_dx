@@ -70,10 +70,11 @@ ship with Elixir need no dependency.
 What `dx generate` reads and skips:
 
 - From `mix.exs` it reads only `app:`, `version:` and `mod:`. They fill
-  `app_name`, `app_version` and `app_module` when the rule has none.
+  `app_version` and `app_module` when the rule has none, and `app_name` when
+  the application is not named like the rule.
 - It does not read `config/*.exs`. Put runtime settings in `app_env`.
 - It compiles only `lib/`. `test/support` is not compiled.
-- An existing `elixir_app` with the same `app_name` keeps its name and other
+- An existing `elixir_app` of the same application keeps its name and other
   attributes. It must have a `name`.
 - It does not find Erlang dependencies such as `:jsx`. Add them to `deps`
   with a `# keep` comment.
@@ -168,7 +169,7 @@ There is no `elixir_fuzz_test`: the BEAM has no coverage-guided fuzzer.
 
 ## API docs
 
-`dx docs` documents an `elixir_app` with `elixir_doc_shard(name, app, package)`
+`dx docs` documents an `elixir_app` with `elixir_doc_shard(name, lib, package)`
 from `@rules_dx//elixir:defs.bzl`. It reads each module's docs
 with `Code.fetch_docs/1` on the pinned Elixir and writes a DocIr shard.
 

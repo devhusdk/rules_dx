@@ -22,7 +22,6 @@ load("//core/modules:versions.bzl", "RUST_EDITION")
 load("//core/quality:sources.bzl", "QualitySourcesInfo", "RUST", "single_target")
 load("//rust/private/quality:rust_clippy.bzl", "UNSAFE_CODE_ALLOWED")
 load("//rust/private/quality:target_lint.bzl", "cross_lint_compile_only", "rust_target_lint", "with_lint_hosts")
-load(":build_script_cc_env.bzl", "BUILD_SCRIPT_CC_ENV")
 load(":upstream.bzl", "RUST_LIBSTDCXX_ATTRS", "cpp_runtime_transition", "rust_upstream", _rust_binary_rule = "rust_binary", _rust_cdylib_library = "rust_cdylib_library", _rust_test_rule = "rust_test")
 
 visibility(["//rust", "//rust/private/tools/msvc_paths", "//rust/tests"])
@@ -40,7 +39,6 @@ _LIBSTDCXX_READY = Label("//core/platforms:libstdcxx_dynamic_runtime")
 _INCOMPATIBLE = Label("@platforms//:incompatible")
 _UNWIND = Label("//rust/private:unwind")
 _LIBCXX_MSVC = Label("//rust/private:libcxx_msvc")
-_BUILD_SCRIPT_CC_ENV = Label("//rust:build_script_cc_env")
 _NO_COVERAGE_FEATURES = ["-coverage", "-gcc_coverage_map_format", "-llvm_coverage_map_format"]
 _MSVC = Label("//core/platforms:msvc")
 MSVC_LINK_FLAGS = ["-Clink-arg=kernel32.lib", "-Clink-arg=ntdll.lib"]
@@ -275,29 +273,17 @@ def rust_allow_unsafe_code(rule, name, kwargs, allow_unsafe_code):
         fail(rule + " //" + native.package_name() + ":" + name + ": set allow_unsafe_code or lint_config, not both")
     return dict(kwargs, lint_config = UNSAFE_CODE_ALLOWED)
 
-def rust_build_script(name, build_script_env = None, toolchains = None, use_cc_toolchain = None, allow_unsafe_code = False, **kwargs):
-    """`rust_build_script`, a `cargo_build_script` whose build script gets `HOST_*` and `TARGET_*` cc tools and flags from rules_dx. allow_unsafe_code = True lets the build script use unsafe code."""
+def rust_build_script(name, allow_unsafe_code = False, **kwargs):
+    """`rust_build_script`, a `cargo_build_script` that rules_dx lints and keeps out of coverage. allow_unsafe_code = True lets the build script use unsafe code."""
     kwargs = rust_allow_unsafe_code("rust_build_script", name, kwargs, allow_unsafe_code)
-    env = dict(build_script_env or {})
-    toolchains = list(toolchains or [])
-    if use_cc_toolchain not in [0, False]:
-        user = env
-        env = dict(BUILD_SCRIPT_CC_ENV)
-        env.update(user)
-        for flags in ["CFLAGS", "CXXFLAGS"]:
-            if flags in user:
-                env[flags] = BUILD_SCRIPT_CC_ENV[flags] + " " + user[flags]
-        toolchains.append(_BUILD_SCRIPT_CC_ENV)
     features = list(kwargs.pop("features", []))
     features += [f for f in _NO_COVERAGE_FEATURES if f not in features]
     rust_target_lint(name + "_", kwargs | {"target_compatible_with": None})
+    kwargs, rustc_flags = dx_warnings_as_errors(with_lint_hosts(name, kwargs), ["-Dwarnings"])
     _cargo_build_script(
         name = name,
-        build_script_env = env,
         features = features,
-        toolchains = toolchains,
-        use_cc_toolchain = use_cc_toolchain,
-        **with_lint_hosts(name, kwargs),
+        **dx_append_flags(kwargs, "rustc_flags", rustc_flags),
     )
 
 def _with_linkopts(name, kwargs, testonly = None):
@@ -359,6 +345,16 @@ def rust_binary(
         fail("rust_binary //" + native.package_name() + ":" + name + " needs srcs")
     _wrap_crate(dx_wrap_binary, "rust_binary", _rust_binary, _rust_forward_binary, name, srcs, crate_name, edition, visibility, allow_unsafe_code, _with_linkopts(name, kwargs), link = True, extra_forward_kwargs = {"runtime_dlls": runtime_dlls} if runtime_dlls != None else {})
 
+_TEST_HARNESS = Label("//rust/private/tools/test_harness")
+
+def _with_test_harness(kwargs):
+    """Returns the upstream test kwargs with a crate in place of libtest that fails when the crate registers no test."""
+    if kwargs.get("use_libtest_harness") == False:
+        return kwargs
+    out = dx_append_flags(kwargs, "deps", [_TEST_HARNESS])
+    out["aliases"] = (out.get("aliases") or {}) | {_TEST_HARNESS: "noprelude:test"}
+    return out
+
 def _manifest_dir_env(name):
     """CARGO_MANIFEST_DIR as the package path, so env!("CARGO_MANIFEST_DIR") does not embed the sandbox path."""
     label = native.package_relative_label(name)
@@ -386,7 +382,7 @@ def rust_test(
     if sharded:
         kwargs["env"] = (kwargs.get("env") or {}) | {"DX_RUNTIME_TOOL": "shard_runner"}
     kwargs = rust_target_lint(name, cross_lint_compile_only(kwargs))
-    upstream_kwargs = rust_libstdcxx_upstream(kwargs, link = True)
+    upstream_kwargs = _with_test_harness(rust_libstdcxx_upstream(kwargs, link = True))
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
     upstream_kwargs["crate_name"] = rust_crate_name(name, kwargs.get("crate_name"))
@@ -428,7 +424,7 @@ def rust_bench(
 
 def _rust_wasi_test(name, srcs, crate, edition, visibility, **kwargs):
     """Builds the test crate for WASI preview 1 and runs it under Wasmtime."""
-    upstream_kwargs = _rust_warnings_as_errors(kwargs)
+    upstream_kwargs = _with_test_harness(_rust_warnings_as_errors(kwargs))
     upstream_kwargs["crate"] = crate
     upstream_kwargs["edition"] = edition
     upstream_kwargs["crate_name"] = rust_crate_name(name, kwargs.get("crate_name"))
@@ -497,11 +493,11 @@ FUZZ_COMPATIBLE_WITH = select({
     "//conditions:default": unsupported("rust_fuzz_without_asan"),
 })
 
-def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, rustc_flags = None, rustc_env = None, libfuzzer_sys, **kwargs):
+def rust_fuzz_test(name, *, srcs, deps = None, visibility = None, tags = None, rustc_flags = None, rustc_env = None, **kwargs):
     """A libFuzzer binary built with sancov and AddressSanitizer plus a `<name>_run` runner for `dx fuzz`."""
     binary_kwargs = {
         "srcs": srcs,
-        "deps": (deps or []) + [libfuzzer_sys] + on_os(
+        "deps": (deps or []) + on_os(
             [],
             macos = [
                 str(Label("//rust/private:fuzz_asan_runtime_macos")),

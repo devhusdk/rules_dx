@@ -76,10 +76,6 @@ dx update --apply crates
 
 The build fails when `Cargo.lock` has no version that `Cargo.toml` requires.
 
-`dx init --apply` also writes a `cargo.annotation` with `crate = "*"`. It gives
-build scripts the hermetic C and C++ compilers. Keep it when a crate's
-`build.rs` compiles C, as `ring` and `zstd-sys` do.
-
 ## Migrate from crate_universe
 
 Move a workspace from the rules_rust crate_universe hub to the rules_dx crate
@@ -139,6 +135,18 @@ common --@rules_dx//config:warnings_as_errors=false
 needs it, and write a `// SAFETY:` comment on each `unsafe` block. See
 [Quality tools](../docs/cli/commands/quality-tools.md#rust) for the other rules.
 
+## Tests
+
+A `rust_test` without a `#[test]` or `#[bench]` function fails, and so does a
+`rust_wasm_bindgen_test` without a `#[wasm_bindgen_test]` function. A filter
+that matches nothing, an empty shard or an ignored test does not. With
+`use_libtest_harness = False`, your own `main` decides what fails.
+
+`dx generate` adds a unit `rust_test` when it sees a test, or a macro or derive
+under `#[cfg(test)]` that may write one. When only a macro or derive outside
+`#[cfg(test)]` writes your tests, add the `rust_test` yourself. `dx generate`
+then keeps it.
+
 ## Bench and fuzz
 
 `rust_bench` runs a criterion benchmark for `dx bench`:
@@ -183,7 +191,7 @@ criterion's files (`CRITERION_HOME`) in the undeclared outputs. It turns each
 
 `rust_fuzz_test` builds a libFuzzer binary for
 [`dx fuzz`](../docs/cli/commands/fuzz.md). Add `libfuzzer-sys` to your
-`Cargo.toml` and name its crate in `libfuzzer_sys`:
+`Cargo.toml` and its crate to `deps`:
 
 ```python
 load("@rules_dx//rust:defs.bzl", "rust_fuzz_test")
@@ -191,8 +199,10 @@ load("@rules_dx//rust:defs.bzl", "rust_fuzz_test")
 rust_fuzz_test(
     name = "parse_fuzz",
     srcs = ["parse_fuzz.rs"],
-    libfuzzer_sys = "@crates//libfuzzer-sys",
-    deps = [":my_app"],
+    deps = [
+        ":my_app",
+        "@crates//libfuzzer-sys",
+    ],
 )
 ```
 

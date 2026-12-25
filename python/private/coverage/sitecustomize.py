@@ -1,6 +1,7 @@
-"""python_test startup: temp files under TEST_TMPDIR, and LCOV line coverage under `bazel coverage`."""
+"""python_test startup: a check that a plain script runs its tests, temp files under TEST_TMPDIR, and LCOV line coverage under `bazel coverage`."""
 
 import atexit
+import importlib
 import os
 import sys
 import threading
@@ -9,6 +10,8 @@ from pathlib import Path
 from types import FrameType
 
 import rules_py_launcher_env
+
+_PLAIN_RUNNER_OPTION = "-Xdx_plain_runner"
 
 type _Hits = dict[str, dict[int, int]]
 type _Trace = Callable[[FrameType, str, object], _Trace | None]
@@ -96,6 +99,35 @@ def _make_writer(
     return write
 
 
+def _unrun_tests_error(script: str) -> str:
+    """Return why script fails as the main file of the plain runner, or empty."""
+    finder = importlib.import_module("dx_script_tests")
+    try:
+        unrun = finder.unrun_tests(Path(script).read_bytes())
+    except OSError as error:
+        return f"cannot read {script} to look for tests: {error}"
+    except (SyntaxError, ValueError, MemoryError, RecursionError) as error:
+        return f"cannot parse {script} to look for tests: {error}"
+    if not unrun:
+        return ""
+    return (
+        f"{script} defines tests that it never runs: {', '.join(unrun)}. "
+        'Drop runner = "plain" to run them with pytest.'
+    )
+
+
+def _check_plain_script() -> None:
+    """End the process when the plain runner starts a script that leaves its tests out."""
+    if _PLAIN_RUNNER_OPTION not in sys.orig_argv:
+        return
+    script = sys.orig_argv[sys.orig_argv.index(_PLAIN_RUNNER_OPTION) + 1]
+    error = _unrun_tests_error(script)
+    if error:
+        sys.stderr.write(f"{os.environ.get('TEST_TARGET', 'python_test')}: {error}\n")
+        sys.stderr.flush()
+        os._exit(1)
+
+
 def _install() -> None:
     """Start tracing when the coverage environment is set up."""
     manifest = os.environ.get("COVERAGE_MANIFEST", "")
@@ -113,5 +145,6 @@ def _install() -> None:
     sys.settrace(tracer)
 
 
+_check_plain_script()
 rules_py_launcher_env.set_test_tmpdir()
 _install()

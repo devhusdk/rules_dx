@@ -45,17 +45,24 @@ build_script_generated_tool_inputs_test = platform_analysistest(_tool_inputs_tes
     "//command_line_option:extra_toolchains": [str(Label("//cc/tests/fixtures/external_toolchain:generated_tool_toolchain"))],
 })
 
+def _assert_msvc_librarian(env, action):
+    target = build_script_env(action).get("TARGET", "")
+    expected = ["AR_" + target.replace("-", "_")] if target.endswith("-windows-msvc") else []
+    found = [name for name in build_script_env(action) if name.startswith("AR_")]
+    asserts.equals(env, expected, found, "only an MSVC target has an archiver of its own")
+    for name in found:
+        value = _relative(build_script_env(action)[name])
+        asserts.true(env, value in _input_paths(action), "{} is not a declared input: {}".format(name, value))
+        asserts.true(env, value.endswith("/msvc_lib.exe"), "cc-rs writes absolute member paths into an MSVC archive without msvc_lib: {}".format(value))
+
 def _host_env_impl(ctx):
     env = analysistest.begin(ctx)
     action = _run_action(env)
     _assert_no_host_flags(env, action)
     for name in ["CC", "CXX", "AR"]:
+        asserts.true(env, "TARGET_" + name in build_script_env(action), "TARGET_{} is not set".format(name))
         asserts.equals(env, build_script_env(action).get("TARGET_" + name), build_script_env(action).get("HOST_" + name), "HOST_{} is not TARGET_{}".format(name, name))
-    msvc = build_script_env(action).get("TARGET", "").endswith("-windows-msvc")
-    for name in ["AR_aarch64_pc_windows_msvc", "AR_x86_64_pc_windows_msvc"]:
-        value = _relative(build_script_env(action).get(name, ""))
-        asserts.true(env, value in _input_paths(action), "{} is not a declared input: {}".format(name, value))
-        asserts.equals(env, msvc, value.endswith("/msvc_lib.exe"), "cc-rs writes absolute member paths into an MSVC archive without msvc_lib, and other targets have none: {}".format(value))
+    _assert_msvc_librarian(env, action)
     for name in _C_FLAGS + _CXX_FLAGS:
         value = build_script_env(action).get(name, "")
         asserts.equals(env, 1, len(_prefix_maps(value)), "{} has not exactly one of {}: {}".format(name, _PREFIX_MAPS, value))
@@ -96,8 +103,7 @@ def _gcc_impl(ctx):
         asserts.true(env, ctx.attr.gcc in value, "{} is not the pinned GCC: {}".format(name, value))
         asserts.false(env, "_cross" in value, "{} is a cross GCC: {}".format(name, value))
         asserts.true(env, value in inputs, "{} is not a declared input: {}".format(name, value))
-    for name in ["HOST_CFLAGS", "HOST_CXXFLAGS"]:
-        asserts.true(env, name in build_script_env(action), "{} is not set".format(name))
+    _assert_no_host_flags(env, action)
     _assert_no_target_flags(env, action)
     for name, value in build_script_env(action).items():
         if name in ["CC", "CXX", "AR"]:
@@ -115,10 +121,11 @@ def _llvm_impl(ctx):
         asserts.false(env, "dx_gcc" in value, "{} is GCC under llvm: {}".format(name, value))
         asserts.true(env, "llvm_toolchain" in value, "{} is not the LLVM toolchain: {}".format(name, value))
         asserts.true(env, value in inputs, "{} is not a declared input: {}".format(name, value))
-    clang_cl = "1" if build_script_env(action).get("TARGET", "").endswith("-windows-msvc") else ""
+    clang_cl = "1" if build_script_env(action).get("TARGET", "").endswith("-windows-msvc") else None
     asserts.equals(env, clang_cl, build_script_env(action).get(_PREFER_CLANG_CL), "cc-rs gives clang-cl the env of a host cl.exe unless it prefers clang-cl")
     return analysistest.end(env)
 
+_WINDOWS = str(Label("@rules_dx//tools/platforms:windows_x86_64"))
 _UNDEF_ISO_STDIO = "/U_CRT_STDIO_ISO_WIDE_SPECIFIERS"
 _PREFER_CLANG_CL = "CC_PREFER_CLANG_CL_OVER_MSVC"
 _FILE_PREFIX_MAP = "-ffile-prefix-map=${pwd}=."
@@ -135,7 +142,7 @@ def _assert_no_target_flags(env, action):
 
 def _assert_no_host_flags(env, action):
     for name in ["HOST_CFLAGS", "HOST_CXXFLAGS"]:
-        asserts.equals(env, "", build_script_env(action).get(name), "{} is not empty when HOST == TARGET".format(name))
+        asserts.false(env, name in build_script_env(action), "{} is set although HOST == TARGET, so cc-rs adds CFLAGS twice: {}".format(name, build_script_env(action).get(name)))
 
 def _provisioned(path):
     path = path.replace("\\", "/")
@@ -144,7 +151,7 @@ def _provisioned(path):
 def _msvc_impl(ctx):
     env = analysistest.begin(ctx)
     action = _run_action(env)
-    asserts.equals(env, "", build_script_env(action).get(_PREFER_CLANG_CL), "cc-rs prefers clang-cl under cl.exe")
+    asserts.false(env, _PREFER_CLANG_CL in build_script_env(action), "cc-rs prefers clang-cl under cl.exe")
     inputs = {f.path.lower(): True for f in action.inputs.to_list()}
     for name, tool in [("CC", "cl.exe"), ("CXX", "cl.exe"), ("AR", "lib.exe"), ("TARGET_CC", "cl.exe"), ("TARGET_CXX", "cl.exe"), ("TARGET_AR", "lib.exe")]:
         value = _relative(build_script_env(action).get(name, ""))
@@ -168,20 +175,17 @@ def _msvc_impl(ctx):
 
 def _msvc_coverage_impl(ctx):
     env = analysistest.begin(ctx)
-    action = _run_action(env)
+    runs = build_script_runs(env)
+    asserts.equals(env, 1, len(runs), "CargoBuildScriptRun actions")
     for name in _C_FLAGS:
-        value = build_script_env(action).get(name, "")
+        value = build_script_env(runs[0]).get(name, "")
         asserts.true(env, _UNDEF_ISO_STDIO in value.split(" "), "{} keeps ISO wide stdio under coverage: {}".format(name, value))
-    for name in _CXX_FLAGS:
-        value = build_script_env(action).get(name, "")
-        asserts.false(env, _UNDEF_ISO_STDIO in value.split(" "), "{} drops ISO wide stdio for C++: {}".format(name, value))
-        asserts.false(env, _FILE_PREFIX_MAP in value.split(" "), "{} has the gcc prefix map under msvc: {}".format(name, value))
-    _assert_no_host_flags(env, action)
     return analysistest.end(env)
 
 _msvc_coverage_test = platform_analysistest(
     _msvc_coverage_impl,
-    config_settings = coverage_subject_settings() | {"//command_line_option:features": ["-coverage", "-gcc_coverage_map_format"]},
+    config_settings = coverage_subject_settings() | {"//command_line_option:features": ["-coverage", "-gcc_coverage_map_format"], "//command_line_option:platforms": _WINDOWS},
+    extra_target_under_test_aspects = [build_script_runs_aspect],
 )
 
 _GCC_ATTRS = {"gcc": attr.string(default = "dx_gcc_linux_x86_64")}
@@ -272,12 +276,18 @@ def _cross_gcc_impl(ctx):
     asserts.false(env, "dx_gcc_linux_x86_64" in cflags, "CFLAGS uses the exec GCC: {}".format(cflags))
     for name in ["HOST_CFLAGS", "HOST_CXXFLAGS"]:
         value = build_script_env(action).get(name, "")
+        asserts.true(env, "dx_gcc_linux_x86_64" in value, "{} lacks the exec GCC paths: {}".format(name, value))
+        asserts.equals(env, 1, len(_prefix_maps(value)), "{} has not exactly one of {}: {}".format(name, _PREFIX_MAPS, value))
         asserts.false(env, "aarch64_cross" in value, "{} has target GCC paths: {}".format(name, value))
     _assert_no_target_flags(env, action)
     for name, value in build_script_env(action).items():
         for part in value.split(" "):
             asserts.false(env, part.startswith("/usr") or part.startswith("-L/usr"), "host path in {}: {}".format(name, value))
     return analysistest.end(env)
+
+def _assert_host_llvm_flags(env, action, name):
+    parts = build_script_env(action).get(name, "").split(" ")
+    asserts.true(env, "x86_64-linux-gnu" in parts, "{} does not target the exec platform: {}".format(name, parts))
 
 def _cross_llvm_impl(ctx):
     env = analysistest.begin(ctx)
@@ -286,20 +296,41 @@ def _cross_llvm_impl(ctx):
         parts = build_script_env(action).get(name, "").split(" ")
         asserts.true(env, "aarch64-linux-gnu" in parts, "{} does not target aarch64: {}".format(name, parts))
         asserts.false(env, "x86_64-linux-gnu" in parts, "{} targets x86_64: {}".format(name, parts))
+        _assert_host_llvm_flags(env, action, "HOST_" + name)
     for name in ["HOST_CC", "HOST_CXX", "HOST_AR", "TARGET_CC", "TARGET_CXX", "TARGET_AR"]:
         value = build_script_env(action).get(name, "")
         asserts.false(env, "dx_gcc" in value, "{} is GCC under llvm: {}".format(name, value))
     return analysistest.end(env)
 
+def _cross_windows_impl(ctx):
+    env = analysistest.begin(ctx)
+    action = _run_action(env)
+    script_env = build_script_env(action)
+    inputs = _input_paths(action)
+    for name in ["CC", "CXX"]:
+        target = _relative(script_env.get("TARGET_" + name, ""))
+        host = _relative(script_env.get("HOST_" + name, ""))
+        asserts.true(env, target.split("/")[-1].startswith("clang-cl"), "TARGET_{} is not clang-cl: {}".format(name, target))
+        asserts.false(env, host == "" or "clang-cl" in host, "HOST_{} is not the exec compiler: {}".format(name, host))
+        for tool in [target, host]:
+            asserts.true(env, tool in inputs, "{} is not a declared input: {}".format(name, tool))
+    asserts.equals(env, "1", script_env.get(_PREFER_CLANG_CL), "cc-rs gives clang-cl the env of a host cl.exe unless it prefers clang-cl")
+    for name in ["HOST_CFLAGS", "HOST_CXXFLAGS"]:
+        _assert_host_llvm_flags(env, action, name)
+    _assert_no_target_flags(env, action)
+    _assert_msvc_librarian(env, action)
+    return analysistest.end(env)
+
 _CROSS = {"//command_line_option:platforms": str(Label("@rules_dx//tools/platforms:linux_arm64"))}
 _cross_gcc_test = platform_analysistest(_cross_gcc_impl, config_settings = dict(_CROSS, **{_COMPILER: "gcc"}))
 _cross_llvm_test = platform_analysistest(_cross_llvm_impl, config_settings = dict(_CROSS, **{_COMPILER: "llvm"}))
+_cross_windows_test = platform_analysistest(_cross_windows_impl, config_settings = {"//command_line_option:platforms": _WINDOWS, _COMPILER: "llvm"})
 
 def cross_build_script_identity_tests(name, target):
     """Asserts a cross build script gets the target toolchain and HOST_* the exec toolchain."""
     tests = []
-    for compiler, rule in [("gcc", _cross_gcc_test), ("llvm", _cross_llvm_test)]:
-        test = "{}_{}".format(name, compiler)
+    for variant, rule in [("gcc", _cross_gcc_test), ("llvm", _cross_llvm_test), ("windows", _cross_windows_test)]:
+        test = "{}_{}".format(name, variant)
         rule(
             name = test,
             size = "small",
@@ -563,13 +594,24 @@ def rust_msvc_crt_library_tests(name, shared, static, cc_consumer):
     native.test_suite(name = name, tests = tests)
 
 def build_script_msvc_coverage_test(name, target):
-    """Asserts Windows coverage builds build-script C, not C++, without ISO wide stdio."""
+    """Asserts Windows coverage builds the build-script C of a Rust test without ISO wide stdio."""
     _msvc_coverage_test(
         name = name,
         size = "small",
-        target_compatible_with = ["@platforms//os:windows"],
+        target_compatible_with = platform_constraints("linux_x86_64"),
         target_under_test = target,
     )
+
+def _own_compiler_impl(ctx):
+    env = analysistest.begin(ctx)
+    script_env = build_script_env(_run_action(env))
+    for name in ["HOST_CC", "TARGET_CC"]:
+        asserts.false(env, name in script_env, "cc-rs reads {} before the CC the build script sets: {}".format(name, script_env.get(name)))
+    for name in ["HOST_CXX", "TARGET_CXX"]:
+        asserts.true(env, name in script_env, "{} is not set".format(name))
+    return analysistest.end(env)
+
+build_script_own_compiler_test = platform_analysistest(_own_compiler_impl)
 
 def _absolute_tool_impl(ctx):
     env = analysistest.begin(ctx)

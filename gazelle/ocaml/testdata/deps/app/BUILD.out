@@ -1,0 +1,31 @@
+load("@rules_dx//ocaml:defs.bzl", "ocaml_module", "ocaml_test")
+
+ocaml_module(
+    name = "report",
+    src = "report.ml",
+    sig = "report.mli",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//lib:greet",
+        "//lib:shape",
+        "@dx_ocaml_toolchains//:unix",
+    ],
+)
+
+ocaml_test(
+    name = "report_test",
+    size = "small",
+    main = "report_test.ml",
+    deps = [
+        ":report",
+        ":words",
+        "//lib:shape",
+    ],
+)
+
+ocaml_module(
+    name = "words",
+    src = "words.ml",
+    visibility = ["//visibility:public"],
+    deps = ["@opam//astring"],
+)

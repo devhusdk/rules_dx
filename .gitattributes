@@ -64,6 +64,7 @@ core/quality_pins_data.bzl linguist-generated=true
 gazelle/common/*_namespaces.txt linguist-generated=true
 gazelle/erlang/otp_modules.txt linguist-generated=true
 gazelle/julia/stdlib.txt linguist-generated=true
+gazelle/ocaml/stdlib_modules.txt linguist-generated=true
 gazelle/perl/corelist.txt linguist-generated=true
 gazelle/php/builtins.txt linguist-generated=true
 gazelle/python/stdlib_modules.txt linguist-generated=true
@@ -71,3 +72,4 @@ gazelle/ruby/stdlib.txt linguist-generated=true
 python/tests/stdlib_bytecode_*.sha256 linguist-generated=true
 toolchains/*/BUILD.bazel linguist-generated=true
 tools/testing/conformance/quality.bzl linguist-generated=true
+patches/rules_julia/windows_launcher_reads.patch -text

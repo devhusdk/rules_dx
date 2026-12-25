@@ -1150,13 +1150,18 @@ pub(crate) fn cache_fixture(
     )
 }
 
-pub(crate) fn include_user_bazelrc(fixture: &Fixture) {
-    include_files(fixture, "user.bazelrc\n");
+pub(crate) fn ignore_user_bazelrc(fixture: &Fixture) {
+    push_file_names(fixture, &[".gitignore"], "user.bazelrc\n");
 }
 
 pub(crate) fn include_files(fixture: &Fixture, names: &str) {
-    fs::write(fixture.main.join(".gitignore"), names).expect("ignore");
-    fs::write(fixture.main.join(".worktreeinclude"), names).expect("include");
+    push_file_names(fixture, &[".gitignore", ".worktreeinclude"], names);
+}
+
+fn push_file_names(fixture: &Fixture, lists: &[&str], names: &str) {
+    for list in lists {
+        fs::write(fixture.main.join(list), names).expect("list");
+    }
     dx_test_git::commit_all(&fixture.main, &fixture.main, "include");
     drop(dx_test_git::git_ok(
         &fixture.main,

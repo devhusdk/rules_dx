@@ -19,6 +19,7 @@ load(":sbom.bzl", "sbom_release")
 load(":sbom_tests.bzl", "sbom_file_tests", "sbom_unit_tests")
 load(":signing.bzl", "signed_release")
 load(":signing_tests.bzl", "signing_unit_tests")
+load(":tool_notices.bzl", "tool_notices")
 
 package(default_visibility = ["//:__subpackages__"])
 
@@ -720,6 +721,8 @@ sbom_file_tests(
     want = "39c6c01f30d6b5e3bc7f2e2bed8aebac8bfb8dba43d5359a9ca00f7a26c37419",
 )
 
+tool_notices(name = "tool_notices")
+
 notice_bundle(
     name = "notice_demo",
     inventory = ":notice_demo_inventory.txt",
@@ -824,6 +827,7 @@ real_source_target(
         "signing_tests.bzl",
         "tool.bzl",
         "consumer/consumer.BUILD.bazel",
+        "tool_notices.bzl",
     ],
     tags = ["corpus"],
     toml_srcs = ["Cargo.toml"],

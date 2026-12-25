@@ -1,0 +1,14 @@
+Upstream: held (bazel-contrib/bazel-lib)
+Why: `patch` reads each patch file that it gives to the patch tool in a shell, so Bazel watches the file and fetches the repository again after an edit. `ctx.path` has not watched a label since Bazel 8, and rules_js patches every npm package and pnpm itself this way
+
+diff --git a/lib/private/patch.bzl b/lib/private/patch.bzl
+--- a/lib/private/patch.bzl
++++ b/lib/private/patch.bzl
+@@ -127,6 +127,7 @@ def patch(ctx, patches = None, patch_cmds = None, patch_cmds_win = None, patch_t
+             ctx.patch(patchfile, strip)
+     else:
+         for patchfile in patches:
++            ctx.read(patchfile)
+             command = "{patchtool} {patch_args} < {patchfile}".format(
+                 patchtool = patch_tool,
+                 patchfile = ctx.path(patchfile),

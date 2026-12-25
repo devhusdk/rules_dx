@@ -1,6 +1,6 @@
-load("@dx_crates//dx_http:data.bzl", "all_crate_deps")
+load("@dx_crates//dx_http:data.bzl", "aliases", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:defs.bzl", "rust_library")
+load("//cli:rust.bzl", "rust_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_QUALITY_TOOLS")
@@ -14,6 +14,7 @@ exports_files([
     "src/lib_tests.rs",
     "src/proxy.rs",
     "src/rewrites.rs",
+    "src/ring_provider.rs",
 ])
 
 rust_library(
@@ -23,7 +24,9 @@ rust_library(
         "src/lib.rs",
         "src/proxy.rs",
         "src/rewrites.rs",
+        "src/ring_provider.rs",
     ],
+    aliases = aliases(),
     crate_name = "dx_http",
     crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
@@ -43,9 +46,14 @@ rust_test(
         "src/lib_tests.rs",
         "src/proxy.rs",
         "src/rewrites.rs",
+        "src/ring_provider.rs",
     ],
+    aliases = aliases(),
     compile_data = [
         "testdata/ca.pem",
+        "testdata/server.der",
+        "testdata/server_ca.pem",
+        "testdata/server_key.der",
         "//tools/workspace:downloader.cfg",
     ],
     coverage_lib = ":dx_http",

@@ -13,6 +13,7 @@ const MODULE: &str = "module(name = \"ws\")\nbazel_dep(name = \"rules_dx\", vers
 const OFF: &str = "dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"python\", disabled = True)\n";
 const RECORD: &str = ".cache/dx/config/ruff/root.toml";
 const RUFF: &str = "ruff.toml";
+const VALE: &str = ".vale.ini";
 const MINE: &str = "line-length = 100\n";
 
 fn ruff() -> &'static ToolConfig {
@@ -36,13 +37,7 @@ fn workspace(files: &[(&str, &str)]) -> TempDir {
 }
 
 fn run(root: &Path, owned: &[&str]) -> SyncReport {
-    let mut detect = || {
-        Ok(Detected {
-            configs: owned.iter().map(|path| (*path).to_owned()).collect(),
-            families: ["python".to_owned()].into(),
-        })
-    };
-    sync(root, SHIPPED_CONFIGS, &mut detect).expect("sync")
+    run_for(root, "python", owned)
 }
 
 fn listed(root: &Path) -> String {
@@ -215,5 +210,76 @@ fn a_ruff_table_in_a_manifest_is_named() {
         } else {
             assert_eq!(report.warnings, Vec::<String>::new(), "{text}");
         }
+    }
+}
+
+fn tagged(language: &str, tool: &str) -> String {
+    format!(
+        "{MODULE}dx = use_extension(\"@rules_dx//core:extensions.bzl\", \"dx\")\ndx.tools(language = \"{language}\", lint = [\"{tool}\"])\n"
+    )
+}
+
+fn run_for(root: &Path, language: &str, owned: &[&str]) -> SyncReport {
+    let mut detect = || {
+        Ok(Detected {
+            configs: owned.iter().map(|path| (*path).to_owned()).collect(),
+            families: [language.to_owned()].into(),
+        })
+    };
+    sync(root, SHIPPED_CONFIGS, &mut detect).expect("sync")
+}
+
+#[test]
+fn a_config_dx_check_cannot_read_is_never_shadowed() {
+    for (language, tool, made, found) in [
+        (
+            "javascript",
+            "eslint",
+            "eslint.config.mjs",
+            &["eslint.config.ts", "eslint.config.mts", ".eslintrc.json"][..],
+        ),
+        ("markdown", "vale", VALE, &[".vale", "_vale"]),
+    ] {
+        for name in found {
+            let dir = workspace(&[]);
+            let root = dir.path();
+            write(root, "MODULE.bazel", &tagged(language, tool)).expect("module");
+            assert_eq!(run_for(root, language, &[]).warnings, Vec::<String>::new());
+            assert!(root.join(made).is_file());
+            write(root, name, "").expect("config");
+            assert_one_warning(&run_for(root, language, &[]), &[name, made]);
+            assert!(!root.join(made).exists(), "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_vale_config_of_the_user_is_the_only_one() {
+    for name in ["vale.ini", VALE, "_vale.ini", ".config/vale.ini"] {
+        let dir = workspace(&[(name, "MinAlertLevel = error\n")]);
+        let root = dir.path();
+        write(root, "MODULE.bazel", &tagged("markdown", "vale")).expect("module");
+        let report = run_for(root, "markdown", &[name, "docs/.vale.ini"]);
+        assert_eq!(report.warnings, Vec::<String>::new(), "{name}");
+        assert_eq!(read_file(root, name), "MinAlertLevel = error\n");
+        assert_eq!(root.join(VALE).exists(), name == VALE, "{name}");
+        assert_eq!(listed(root), name);
+    }
+}
+
+#[test]
+fn a_folder_of_vale_styles_does_not_stop_the_root_file() {
+    let dir = workspace(&[(".vale/styles/Own/Rule.yml", "extends: existence\n")]);
+    let root = dir.path();
+    write(root, "MODULE.bazel", &tagged("markdown", "vale")).expect("module");
+    let report = run_for(root, "markdown", &[]);
+    assert_eq!(report.warnings, Vec::<String>::new());
+    let text = read_file(root, VALE);
+    let styles = text
+        .lines()
+        .find_map(|line| line.strip_prefix("StylesPath = "))
+        .expect("StylesPath");
+    for file in [".vale-config/base.ini", "Dx/Markers.yml"] {
+        assert!(root.join(styles).join(file).is_file(), "{file}");
     }
 }

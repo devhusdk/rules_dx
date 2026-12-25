@@ -6,11 +6,6 @@ load(":upstream_tests.bzl", "pins_upstream_tests")
 
 package(default_visibility = VIS_QUALITY)
 
-exports_files(
-    ["write_good.BUILD.bazel"],
-    visibility = VIS_QUALITY + ["//:__pkg__"],
-)
-
 python_library(
     name = "update_lib",
     srcs = ["update.py"],

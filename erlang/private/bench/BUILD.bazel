@@ -5,12 +5,12 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 package(default_visibility = ["//:__subpackages__"])
 
 erlang_app(
+    name = "dx_bench",
     testonly = True,
     app_description = "Writes erlperf results as dx-bench.json.",
-    app_name = "dx_bench",
     app_version = "0.0.0",
     target_compatible_with = ERLANG_COMPATIBLE_WITH,
-    deps = ["@dx_erlperf//:erlang_app"],
+    deps = ["@dx_erlperf//:erlperf"],
 )
 
 real_source_target(

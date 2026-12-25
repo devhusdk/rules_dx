@@ -1,0 +1,24 @@
+load("@rules_dx//ocaml:defs.bzl", "ocaml_module")
+
+ocaml_module(
+    name = "prelude",
+    src = "prelude.ml",
+    visibility = ["//visibility:public"],
+)
+
+ocaml_module(
+    name = "by_option",
+    src = "by_option.ml",
+    opts = [
+        "-open",
+        "Prelude",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+ocaml_module(
+    name = "by_target",
+    src = "by_target.ml",
+    open = [":prelude"],
+    visibility = ["//visibility:public"],
+)

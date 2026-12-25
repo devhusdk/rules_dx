@@ -14,22 +14,28 @@ LIBRARY_ATTRS = ["copts", "defines", "deps", "hdrs", "includes", "srcs"]
 
 SHARED_ATTRS = ["tags", "target_compatible_with", "testonly"]
 
-STRICT_COPTS = ["-fimplicit-none", "-fimplicit-none-ext", "-std=f2018", "-pedantic", "-Werror"]
+STRICT_COPTS = ["-fimplicit-none", "-fimplicit-none-ext", "-std=f2018", "-pedantic"]
+
+WARNINGS_AS_ERRORS_COPTS = ["-Werror"]
 
 def fortran_strict_copts(kwargs):
     """Returns kwargs without warnings_as_errors and with the strict copts ahead of the user's copts, so a user flag overrides one."""
-    out, strict = dx_warnings_as_errors(kwargs, STRICT_COPTS)
-    out["copts"] = strict + (out.get("copts") or [])
+    out, warning_flags = dx_warnings_as_errors(kwargs, WARNINGS_AS_ERRORS_COPTS)
+    out["copts"] = STRICT_COPTS + warning_flags + (out.get("copts") or [])
     return out
 
-def fortran_with_defaults(kwargs):
-    """Returns kwargs with the strict copts and the qualified Fortran cell in target_compatible_with."""
-    out = dx_language_kwargs(fortran_strict_copts(kwargs), [], FORTRAN_COMPATIBLE_WITH)
+def fortran_package_kwargs(kwargs):
+    """Returns the kwargs of a third-party package, without the strict copts and with the qualified Fortran cell in target_compatible_with."""
+    out = dx_language_kwargs(kwargs, [], FORTRAN_COMPATIBLE_WITH)
     out["copts"] = (out.get("copts") or []) + select({
         Label("//fortran:kcov_build"): ["-g"],
         "//conditions:default": [],
     })
     return out
+
+def fortran_with_defaults(kwargs):
+    """Returns kwargs with the strict copts and the qualified Fortran cell in target_compatible_with."""
+    return fortran_package_kwargs(fortran_strict_copts(kwargs))
 
 def fortran_library_kwargs(kwargs):
     """Returns the attributes of an executable that the Fortran library compiles with."""

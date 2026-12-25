@@ -736,11 +736,11 @@ def dx_src_path(package, src):
         src = src[1:]
     return package + "/" + src if package else src
 
-def dx_test_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None, upstream_env = False):
+def dx_test_upstream_kwargs(kwargs, srcs = None, upstream_env = False):
     """Returns the private upstream kwargs for one test shape."""
     out = dx_without_platform_kwargs(kwargs)
     out["tags"] = dx_upstream_tags(out.get("tags", None))
-    out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
+    out["visibility"] = ["//visibility:private"]
     out.setdefault("size", "small")
     out.pop("shard_count", None)
     if not upstream_env:
@@ -749,7 +749,7 @@ def dx_test_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None, ups
         out["srcs"] = srcs
     return out
 
-def dx_binary_upstream_kwargs(kwargs, srcs, upstream_visibility = None):
+def dx_binary_upstream_kwargs(kwargs, srcs):
     """Returns the private upstream kwargs for one binary shape."""
     out = dx_without_platform_kwargs(kwargs)
     if srcs:
@@ -757,17 +757,17 @@ def dx_binary_upstream_kwargs(kwargs, srcs, upstream_visibility = None):
     elif "srcs" in out:
         out.pop("srcs")
     out["tags"] = dx_upstream_tags(kwargs.get("tags", None))
-    out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
+    out["visibility"] = ["//visibility:private"]
     _drop_run_env(out)
     return out
 
-def dx_wrap_upstream_kwargs(kwargs, srcs = None, upstream_visibility = None):
+def dx_wrap_upstream_kwargs(kwargs, srcs = None):
     """Returns the private upstream kwargs for one library shape."""
     out = {key: value for key, value in dx_without_platform_kwargs(kwargs).items() if key not in ("tags", "srcs")}
     if srcs != None:
         out["srcs"] = srcs
     out["tags"] = dx_upstream_tags(kwargs.get("tags", None))
-    out["visibility"] = upstream_visibility if upstream_visibility != None else ["//visibility:private"]
+    out["visibility"] = ["//visibility:private"]
     return out
 
 def dx_test_forward_kwargs(kwargs, run_env = True):
@@ -787,9 +787,9 @@ def dx_test_forward_kwargs(kwargs, run_env = True):
         out = dx_append_flags(out, "target_compatible_with", TEST_RUNNER_COMPATIBLE_WITH)
     return out
 
-def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, upstream_visibility = None, **kwargs):
+def dx_wrap_binary(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, **kwargs):
     """Instantiates one private upstream binary plus its public forwarder."""
-    effective = dx_binary_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs, upstream_visibility)
+    effective = dx_binary_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs)
     upstream_rule(
         name = name + "_upstream",
         **effective,
@@ -814,10 +814,10 @@ def dx_with_tag(tags, tag):
         out.append(tag)
     return out
 
-def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, coverage_collector = True, upstream_visibility = None, upstream_env = False, **kwargs):
+def dx_wrap_test(name, upstream_rule, forward_rule, srcs, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, coverage_collector = True, upstream_env = False, **kwargs):
     """Instantiates one private upstream test plus its public forwarder."""
     base = dict(upstream_kwargs) if upstream_kwargs != None else dict(kwargs)
-    effective = dx_test_upstream_kwargs(base, srcs = srcs, upstream_visibility = upstream_visibility, upstream_env = upstream_env)
+    effective = dx_test_upstream_kwargs(base, srcs = srcs, upstream_env = upstream_env)
     forward_srcs = quality_srcs if quality_srcs != None else (srcs if srcs != None else [])
     forward_kwargs = dx_test_forward_kwargs(kwargs, run_env = not upstream_env)
     if extra_forward_kwargs:
@@ -844,11 +844,11 @@ def dx_declare_library(forward_rule, name, **kwargs):
         kwargs = kwargs | {"tags": dx_with_tag(kwargs.get("tags"), "manual")}
     forward_rule(name = name, **kwargs)
 
-def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, upstream_visibility = None, **kwargs):
+def dx_wrap(name, upstream_rule, forward_rule, srcs = None, visibility = None, upstream_kwargs = None, extra_forward_kwargs = None, quality_srcs = None, **kwargs):
     """Instantiates one private upstream library target plus its public forwarder."""
     upstream_rule(
         name = name + "_upstream",
-        **dx_wrap_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs, upstream_visibility),
+        **dx_wrap_upstream_kwargs(upstream_kwargs if upstream_kwargs != None else kwargs, srcs),
     )
     forward_kwargs = dx_wrap_forward_kwargs(kwargs)
     if extra_forward_kwargs:

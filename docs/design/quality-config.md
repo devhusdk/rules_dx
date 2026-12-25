@@ -58,8 +58,9 @@ This page fixes the rules for the lint and format configuration that dx ships. T
 ## Files
 
 - Config files live where the tool looks for them. Git ignores the ones the user has not changed. An edited one belongs to the user, who commits it.
-- dx writes the shipped config to `.cache/dx/config/<tool>/base.*`.
+- dx writes the shipped config to `.cache/dx/config/<tool>/base.*`. For vale it writes a styles folder, `.cache/dx/config/vale/styles`. Vale reads the files in its `.vale-config` before the root file.
 - For a tool whose row in `core/quality/tool_defs.bzl` sets `extend_base`, dx writes a root file that extends the base. dx compares the file with the text it last wrote, in `.cache/dx/config/<tool>/root.*`, to notice an edit.
+- `dx sync` links the npm packages the shipped ESLint config imports next to that base, only when a selected language runs eslint.
 - For every other tool, a user override is a copy of the base in the workspace root. On `dx upgrade` the copy is merged with the new base using a 3-way merge.
 - `DX_CONFIGS` in `.dx/bazelrc` lists the configs the user owns. Bazel reads no other config from the workspace, so an ignored file never changes a result. Where a config names the base, Bazel supplies its own copy.
 - `.dx/bazelrc` is committed. `.cache/dx/` is gitignored and holds the base configs and machine-local settings.

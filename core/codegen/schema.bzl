@@ -18,6 +18,7 @@ SchemaCcInfo = provider(
     fields = {
         "cc_info": "CcInfo of the generated code of the closure.",
         "generated": "List[File]: files generated for this library's own schemas.",
+        "imports": "depset[struct]: what the generator of a library needs to import each library of the closure, dependencies first.",
     },
 )
 
@@ -73,13 +74,14 @@ def schema_java_compile(ctx, srcjar, jar_name, deps):
     )
 
 def schema_cc_aspect(info, generate, attrs, runtime = None, copts = []):
-    """Aspect generating each schema library's C++ once; generate(ctx, target, schemas) returns struct(srcs, hdrs, includes, quote_includes). Without a runtime the C++ is headers only and is not compiled."""
+    """Aspect generating each schema library's C++ once; generate(ctx, target, schemas) returns struct(srcs, hdrs, includes, quote_includes) and, for a generator that reads them from the SchemaCcInfo of the deps, a list of imports. Without a runtime the C++ is headers only and is not compiled."""
 
     def _impl(target, ctx):
         schemas = target[info]
         dep_infos = [dep[SchemaCcInfo].cc_info for dep in ctx.rule.attr.deps]
+        dep_imports = [dep[SchemaCcInfo].imports for dep in ctx.rule.attr.deps]
         if not schemas.direct_srcs:
-            return [SchemaCcInfo(cc_info = cc_common.merge_cc_infos(cc_infos = dep_infos), generated = [])]
+            return [SchemaCcInfo(cc_info = cc_common.merge_cc_infos(cc_infos = dep_infos), generated = [], imports = depset(order = "postorder", transitive = dep_imports))]
         out = generate(ctx, target, schemas)
         if runtime:
             own = schema_cc_compile(
@@ -102,6 +104,7 @@ def schema_cc_aspect(info, generate, attrs, runtime = None, copts = []):
         return [SchemaCcInfo(
             cc_info = cc_common.merge_cc_infos(cc_infos = [own] + dep_infos),
             generated = depset(out.hdrs + out.srcs).to_list(),
+            imports = depset(getattr(out, "imports", []), order = "postorder", transitive = dep_imports),
         )]
 
     compile_attrs = {"_runtime": attr.label(default = runtime, providers = [CcInfo])} | CC_TOOLCHAIN_ATTRS if runtime else {}
@@ -115,12 +118,13 @@ def schema_cc_aspect(info, generate, attrs, runtime = None, copts = []):
         toolchains = use_cc_toolchain() if runtime else [],
     )
 
-def schema_cc_library(kind, info, cc_aspect, runtime, doc, attrs = {}, header = None):
-    """Rule merging the C++ that cc_aspect generated for its deps with the runtime; header(import path) names the header of a schema when the generated code includes it without its directory."""
+def schema_cc_library(kind, info, cc_aspect, runtime, doc, attrs = {}, header = None, staged = True):
+    """Rule merging the C++ that cc_aspect generated for its deps with the runtime; staged tells whether info has the import paths of stage_schemas; header(import path) names the header of a schema when the generated code includes it without its directory."""
 
     def _impl(ctx):
         schemas = [dep[info] for dep in ctx.attr.deps]
-        check_schema_imports(ctx, kind, schemas)
+        if staged:
+            check_schema_imports(ctx, kind, schemas)
         if header:
             check_schema_outputs(ctx, kind, schemas, header)
         aspect_infos = [dep[SchemaCcInfo] for dep in ctx.attr.deps]

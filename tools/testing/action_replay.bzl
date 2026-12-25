@@ -92,6 +92,14 @@ def _is_runfiles_tree(file):
     """Returns whether file is the runfiles tree of a tool."""
     return not file.is_source and file.path.endswith(".runfiles")
 
+def maps_paths(execution_info):
+    """Returns whether Bazel may map the paths of an action with these execution requirements."""
+    return (
+        ("supports-path-mapping" in execution_info or "supports-heuristic-path-mapping" in execution_info) and
+        "local" not in execution_info and
+        not ("no-sandbox" in execution_info and "no-remote" in execution_info)
+    )
+
 def _action_inputs(target, action):
     """Returns the inputs of action, with the headers a C++ compile discovers only when it runs."""
     if action.mnemonic == "CppCompile" and CcInfo in target:
@@ -169,6 +177,7 @@ def _replay_info(target, ctx, edges, info_of):
                 "env": action.env,
                 "inputs": [[f.path, runfiles_path(ctx.workspace_name, f.short_path), f.is_directory, f.is_symlink] for f in inputs],
                 "label": str(target.label),
+                "maps_paths": maps_paths(action.execution_info),
                 "mnemonic": action.mnemonic,
                 "outputs": [[f.path, f.is_directory] for f in outputs],
                 "param_file": _param_file(action),

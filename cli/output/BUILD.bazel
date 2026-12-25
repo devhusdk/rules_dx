@@ -1,6 +1,6 @@
 load("@dx_crates//dx_output:data.bzl", "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
-load("//cli:defs.bzl", "rust_library")
+load("//cli:rust.bzl", "rust_library")
 load("//rust:defs.bzl", "rust_test")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load("//tools/visibility:visibility.bzl", "VIS_CLI_DEPLOY_ENV_GENERATION_QUALITY", "VIS_CLI_ENV_GENERATION_QUALITY")
@@ -14,10 +14,23 @@ exports_files([
 ])
 
 rust_library(
+    name = "dx_clap_errors",
+    srcs = ["src/clap_errors.rs"],
+    crate_name = "dx_clap_errors",
+    crate_root = "src/clap_errors.rs",
+    deps = ["@dx_crates//clap"],
+)
+
+rust_test(
+    name = "dx_clap_errors_test",
+    size = "small",
+    crate = ":dx_clap_errors",
+)
+
+rust_library(
     name = "dx_output",
     srcs = [
         "src/changes.rs",
-        "src/clap_errors.rs",
         "src/diagnostics.rs",
         "src/findings.rs",
         "src/lib.rs",
@@ -37,6 +50,7 @@ rust_library(
         "//tools/testing/process_probe:__pkg__",
     ],
     deps = all_crate_deps(normal = True) + [
+        ":dx_clap_errors",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
         "//cli/path:dx_path",
@@ -48,7 +62,6 @@ rust_test(
     size = "small",
     srcs = [
         "src/changes.rs",
-        "src/clap_errors.rs",
         "src/diagnostics.rs",
         "src/findings.rs",
         "src/lib.rs",
@@ -75,6 +88,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
+        ":dx_clap_errors",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
         "//cli/path:dx_path",

@@ -1,1 +1,1 @@
-# gazelle:resolve erlang app:mapped @erlang_app_mapped//:erlang_app
+# gazelle:resolve erlang app:mapped @hex//mapped

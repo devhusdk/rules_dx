@@ -88,6 +88,14 @@ impl StagedFile {
     }
 
     #[inline]
+    pub fn create_with(dest: &Path, permissions: &fs::Permissions) -> io::Result<Self> {
+        Ok(Self {
+            dest: dest.to_owned(),
+            staging: staging_with(dest, &|path| open_staging_with(path, permissions))?,
+        })
+    }
+
+    #[inline]
     pub fn file_mut(&mut self) -> &mut File {
         self.staging.as_file_mut()
     }
@@ -100,6 +108,13 @@ impl StagedFile {
 }
 
 fn staging_for(path: &Path) -> io::Result<tempfile::NamedTempFile> {
+    staging_with(path, &open_private_staging)
+}
+
+fn staging_with(
+    path: &Path,
+    open: &dyn Fn(&Path) -> io::Result<File>,
+) -> io::Result<tempfile::NamedTempFile> {
     let parent = path
         .parent()
         .filter(|candidate| !candidate.as_os_str().is_empty());
@@ -109,10 +124,7 @@ fn staging_for(path: &Path) -> io::Result<tempfile::NamedTempFile> {
     tempfile::Builder::new()
         .prefix(&staging_prefix(path))
         .suffix(STAGING_SUFFIX)
-        .make_in(
-            long_path(parent.unwrap_or_else(|| Path::new(".")))?,
-            open_staging,
-        )
+        .make_in(long_path(parent.unwrap_or_else(|| Path::new(".")))?, open)
 }
 
 pub(crate) fn create_dirs(dir: &Path) -> io::Result<()> {
@@ -130,15 +142,33 @@ pub(crate) fn create_dirs(dir: &Path) -> io::Result<()> {
     })
 }
 
-fn open_staging(path: &Path) -> io::Result<File> {
-    let mut options = fs::OpenOptions::new();
-    let staging = options.read(true).write(true).create_new(true);
-    #[cfg(unix)]
-    let staging = {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        staging.mode(0o600)
-    };
-    staging.open(path)
+#[cfg(unix)]
+fn open_staging_with(path: &Path, permissions: &fs::Permissions) -> io::Result<File> {
+    use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
+    open_staging(
+        path,
+        fs::OpenOptions::new().mode(permissions.mode() & 0o777),
+    )
+}
+
+#[cfg(not(unix))]
+fn open_staging_with(path: &Path, _permissions: &fs::Permissions) -> io::Result<File> {
+    open_private_staging(path)
+}
+
+#[cfg(unix)]
+fn open_private_staging(path: &Path) -> io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    open_staging(path, fs::OpenOptions::new().mode(0o600))
+}
+
+#[cfg(not(unix))]
+fn open_private_staging(path: &Path) -> io::Result<File> {
+    open_staging(path, &mut fs::OpenOptions::new())
+}
+
+fn open_staging(path: &Path, options: &mut fs::OpenOptions) -> io::Result<File> {
+    options.read(true).write(true).create_new(true).open(path)
 }
 
 fn truncated_name(path: &Path) -> String {

@@ -263,9 +263,22 @@ _STRICT_EXTRA_WARNINGS = _strict_select("both")
 _STRICT_CXX_WARNINGS = _strict_select("cxx")
 _STRICT_C_WARNINGS = _strict_select("c")
 
+_MSVC_CL = Label("@rules_cc//cc/compiler:msvc-cl")
+
+def _werror(kwargs):
+    """Returns -Werror for the compilers whose toolchain has no treat_warnings_as_errors feature: LLVM and GCC."""
+    setting = kwargs.get("warnings_as_errors")
+    if setting == None:
+        return select({
+            _MSVC_CL: [],
+            Label("//config:warnings_as_errors_off"): [],
+            "//conditions:default": ["-Werror"],
+        })
+    return select({_MSVC_CL: [], "//conditions:default": ["-Werror"]}) if setting else []
+
 def _cc_warnings_as_errors(kwargs):
     rest, flag = dx_warnings_as_errors(kwargs, ["treat_warnings_as_errors"])
-    rest["copts"] = _CC_WARNINGS + _STRICT_EXTRA_WARNINGS + (rest.get("copts") or [])
+    rest["copts"] = _CC_WARNINGS + _STRICT_EXTRA_WARNINGS + _werror(kwargs) + (rest.get("copts") or [])
     rest["cxxopts"] = _STRICT_CXX_WARNINGS + (rest.get("cxxopts") or [])
     rest["conlyopts"] = _STRICT_C_WARNINGS + (rest.get("conlyopts") or [])
     return dx_append_flags(rest, "features", flag)
@@ -292,18 +305,19 @@ def cc_binary(name, *, srcs = None, visibility = None, **kwargs):
 def cc_test(name, *, srcs = None, visibility = None, **kwargs):
     """Minimal wrapper over cc_test."""
     kwargs = _cc_warnings_as_errors(kwargs)
+    kwargs["env"] = {"GTEST_FAIL_IF_NO_TEST_LINKED": "1"} | (kwargs.get("env") or {})
     if dx_is_wasi_test("cc_test", name, kwargs.get("platforms")):
         kwargs.setdefault("linkstatic", True)
         dx_wrap_wasi_test(name, _cc_test, _cc_wasi_forward_test, srcs, visibility = visibility, **kwargs)
         return
-    caller_env = kwargs.pop("env", None) or {}
     gcc_env = select({
         Label("@rules_cc//cc/compiler:gcc"): {"ASAN_OPTIONS": "verify_asan_link_order=0"},
         "//conditions:default": {},
     })
+    kwargs["env"] = gcc_env | kwargs["env"]
     if "linkstatic" not in kwargs:
         kwargs["linkstatic"] = on_windows(True, False)
-    dx_wrap_test(name, _cc_test, _cc_forward_test, srcs, visibility = visibility, env = gcc_env | caller_env, **kwargs)
+    dx_wrap_test(name, _cc_test, _cc_forward_test, srcs, visibility = visibility, **kwargs)
 
 _cc_driver_lib = dx_private_dep_rule(
     Label("//cc/private:fuzz_driver"),

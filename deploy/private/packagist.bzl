@@ -41,7 +41,7 @@ _packagist_config = rule(
     },
 )
 
-def packagist_deploy(name, package, composer_json, repository_url, build_mode = "release", sbom = None, size_budget = "", tags = [], visibility = None, testonly = False, target_compatible_with = []):
+def packagist_deploy(name, package, composer_json, repository_url, build_mode = "release", sbom = None, size_budget = None, tags = None, visibility = None, testonly = False, target_compatible_with = None):
     """Asks Packagist to update one package from its git repository after the release tag is pushed."""
     attrs = deploy_attrs(tags, visibility, testonly, target_compatible_with)
     where = " (in " + native.package_name() + ":" + name + ")"

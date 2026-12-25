@@ -70,13 +70,13 @@ field dx_results=fixture_real_kotlin-real-format-kotlin.pb,fixture_real_kotlin-r
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_kotlin
 subject //core/quality/testdata:fixture_real_markdown_sibling_subject
-field dx_count=2
-field dx_results=fixture_real_markdown_sibling-real-lint-text.pb,fixture_real_markdown_sibling-real-lint.pb
+field dx_count=3
+field dx_results=fixture_real_markdown_sibling-real-lint-text.pb,fixture_real_markdown_sibling-real-lint-vale.pb,fixture_real_markdown_sibling-real-lint.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_markdown_sibling
 subject //core/quality/testdata:fixture_real_markdown_subject
-field dx_count=2
-field dx_results=fixture_real_markdown-real-lint-text.pb,fixture_real_markdown-real-lint.pb
+field dx_count=3
+field dx_results=fixture_real_markdown-real-lint-text.pb,fixture_real_markdown-real-lint-vale.pb,fixture_real_markdown-real-lint.pb
 field has_quality_sources=True
 field label=//core/quality/testdata:fixture_real_markdown
 subject //core/quality/testdata:fixture_real_mixed_subject

@@ -103,7 +103,7 @@ func TestGenerateRulesFinishesPackagesOfLaterLanguages(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv(common.EnvIntendedManifest, filepath.Join(t.TempDir(), "intended.json"))
-			c := freshConfig(t)
+			c := freshConfig(t.TempDir())
 			c.Langs = tc.langs
 			root := mustLoad(t, "BUILD.bazel", "", "# gazelle:dx_rust_corpus true\n# gazelle:dx_module_srcs true\n")
 			composedByName()["rust"]().Configure(c, "", root)

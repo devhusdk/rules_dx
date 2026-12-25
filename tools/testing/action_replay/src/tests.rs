@@ -1,6 +1,6 @@
 use super::{
     Outputs, config_stripped, different, is_mapped_at_execution, is_path_mapped, keep_pair,
-    link_input, run_each, same_output, staged_outputs, zip_entries,
+    link_input, run_each, same_output, short_base, staged_outputs, zip_entries,
 };
 use dx_os_sys_core::fs::is_link;
 use serde_json::json;
@@ -40,7 +40,7 @@ fn an_action_is_mapped_late_when_inputs_that_share_a_mapped_path_are_alike() {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, content).unwrap();
     }
-    let is_mapped = |sibling: &str, inputs: &[&str], output: &str| {
+    let is_mapped = |maps_paths: bool, inputs: &[&str], output: &str| {
         let inputs: Vec<_> = inputs
             .iter()
             .map(|input| json!([format!("bazel-out/{input}"), "", false, false]))
@@ -48,30 +48,20 @@ fn an_action_is_mapped_late_when_inputs_that_share_a_mapped_path_are_alike() {
         let action = json!({
             "inputs": inputs,
             "outputs": [[format!("bazel-out/{output}"), false]],
-            "mnemonic": "Make",
+            "maps_paths": maps_paths,
         });
-        let manifest = json!({"actions": [action, {
-            "argv": ["make", sibling],
-            "mnemonic": "Make",
-            "outputs": [["bazel-out/k8/bin/sibling", false]],
-        }]});
-        is_mapped_at_execution(&action, &manifest, |path| Ok(scratch.path().join(path))).unwrap()
+        is_mapped_at_execution(&action, |path| Ok(scratch.path().join(path))).unwrap()
     };
-    let mapped_sibling = "bazel-out/cfg/bin/sibling";
     let same = ["k8/bin/same", "k8-exec/bin/same"];
-    assert!(is_mapped(mapped_sibling, &same, "k8/bin/out"));
-    assert!(!is_mapped("bazel-out/k8/bin/sibling", &same, "k8/bin/out"));
-    assert!(!is_mapped(mapped_sibling, &same[..1], "k8/bin/out"));
-    assert!(!is_mapped(
-        mapped_sibling,
-        &["k8-exec/bin/same"],
-        "k8/bin/same"
-    ));
+    assert!(is_mapped(true, &same, "k8/bin/out"));
+    assert!(!is_mapped(false, &same, "k8/bin/out"));
+    assert!(!is_mapped(true, &same[..1], "k8/bin/out"));
+    assert!(!is_mapped(true, &["k8-exec/bin/same"], "k8/bin/same"));
     for name in ["other", "tree"] {
         let both = [format!("k8/bin/{name}"), format!("k8-exec/bin/{name}")];
         let [target, exec] = both.each_ref().map(String::as_str);
         assert!(!is_mapped(
-            mapped_sibling,
+            true,
             &[same[0], same[1], target, exec],
             "k8/bin/out"
         ));
@@ -171,6 +161,18 @@ fn a_tree_differs_in_each_file_that_is_changed_missing_or_extra() {
         ["bazel/changed", "replayed/changed"].map(|name| dx_testing::read(&kept.join(name))),
         ["a", "b"]
     );
+}
+
+#[test]
+fn a_dropped_base_leaves_the_other_bases_of_the_process() {
+    let scratches = ["first", "second"].map(dx_test_scratch::tempdir);
+    let [first, second] = scratches
+        .each_ref()
+        .map(|scratch| short_base(scratch.path()).unwrap());
+    let kept = second.path().join("kept");
+    dx_testing::write(&kept, "kept");
+    drop(first);
+    assert_eq!(dx_testing::read(&kept), "kept");
 }
 
 #[test]

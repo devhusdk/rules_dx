@@ -174,7 +174,7 @@ fn bazel_stderr_is_teed_only_off_a_terminal() {
 }
 
 #[test]
-fn a_captured_quiet_bazel_gets_no_event_filter_even_on_a_terminal() {
+fn a_captured_quiet_bazel_shows_its_prints_even_on_a_terminal() {
     use std::io::IsTerminal as _;
     let _tail = dx_testing::serial();
     let quiet: Vec<String> = ["bazel", "build", bazel_prints::QUIET_EVENT_FILTERS, "//a"]
@@ -188,12 +188,7 @@ fn a_captured_quiet_bazel_gets_no_event_filter_even_on_a_terminal() {
             capture && teed,
             "{capture}"
         );
-        let expected = if capture {
-            ["bazel", "build", "//a"].map(str::to_owned).to_vec()
-        } else {
-            quiet.clone()
-        };
-        assert_eq!(argv, expected, "{capture}");
+        assert_eq!(argv == quiet, !capture, "{capture}: {argv:?}");
     }
 }
 

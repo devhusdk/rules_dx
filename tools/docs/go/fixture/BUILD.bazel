@@ -38,18 +38,18 @@ go_library(
 
 go_doc_shard(
     name = "money_docs",
-    library = ":money",
+    lib = ":money",
 )
 
 go_doc_shard(
     name = "money_windows_docs",
     goos = "windows",
-    library = ":money",
+    lib = ":money",
 )
 
 go_doc_shard(
     name = "money_changed_docs",
-    library = ":money_changed",
+    lib = ":money_changed",
 )
 
 write_file(
@@ -71,7 +71,7 @@ go_library(
 
 go_doc_shard(
     name = "broken_docs",
-    library = ":broken",
+    lib = ":broken",
     tags = ["manual"],
 )
 
@@ -93,7 +93,7 @@ go_library(
 
 go_doc_shard(
     name = "empty_docs",
-    library = ":empty",
+    lib = ":empty",
     tags = ["manual"],
 )
 

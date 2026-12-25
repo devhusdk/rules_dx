@@ -1,3 +1,3 @@
-import { load } from "../dep/dep";
+import { load } from "../dep/dep.js";
 
 load();

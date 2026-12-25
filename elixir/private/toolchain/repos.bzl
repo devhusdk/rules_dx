@@ -96,8 +96,7 @@ _CREDO_BUILD = """load("@rules_dx//elixir/private:defs.bzl", "ELIXIR_COMPATIBLE_
 package(default_visibility = ["//visibility:public"])
 
 elixir_app(
-    name = "erlang_app",
-    app_name = "{package}",
+    name = "{package}",
     app_version = "{version}",
     data = glob([".*", "LICENSE*"], allow_empty = True),
     deps = [{deps}],
@@ -116,7 +115,7 @@ _CREDO_DEPS = {
 
 def credo_build(package, version):
     """Returns the BUILD file of one vendored Credo-family package."""
-    deps = ", ".join(['"//{}:erlang_app"'.format(dep) for dep in _CREDO_DEPS[package]])
+    deps = ", ".join(['"//{}"'.format(dep) for dep in _CREDO_DEPS[package]])
     return _CREDO_BUILD.format(package = package, version = version, deps = deps)
 
 def _credo_impl(rctx):

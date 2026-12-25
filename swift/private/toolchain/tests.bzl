@@ -56,6 +56,48 @@ def swift_cross_runtime_test(name, exec_cpu, target_cpu, **kwargs):
         **kwargs,
     )
 
+def _linux_runtime_check(env, actions):
+    cpu = env.ctx.attr.cpu
+    root = Label("@dx_swift_linux_%s//:files" % cpu).repo_root + "/usr/"
+    link_libs = Label("@dx_swift_libs_linux_%s//:host_libs" % cpu).repo_root + "/link_libs"
+    compiles = [action for action in actions if action.mnemonic == "SwiftCompile"]
+    links = [action for action in actions if action.mnemonic == "CppLink"]
+    asserts.true(env, compiles and links, "no SwiftCompile or no CppLink action")
+    for action in compiles:
+        asserts.true(env, "-Xwrapped-swift=-resource-dir=" + root + "lib/swift" in action.argv, "SwiftCompile does not name the resource directory of the runtime")
+    for action in links:
+        inputs = [file.path for file in action.inputs.to_list()]
+        asserts.equals(env, [], [flag for flag in ["-L" + link_libs, "-lgcc_eh"] if flag not in action.argv], "flags the link lacks")
+        asserts.equals(env, [], [lib for lib in ["libcurl.so", "libgcc_eh.a", "libxml2.so"] if link_libs + "/" + lib not in inputs], "libraries the link does not read")
+        archives = [arg.split("/")[-1] for arg in action.argv if arg.endswith(("/libstdc++.a", "/libc++.a"))]
+        asserts.equals(env, "libstdc++.a", archives[0] if archives else None, "the first C++ standard library of the link")
+        asserts.equals(env, [], [path for path in inputs if path.startswith(root + "bin/")], "Swift tools the link reads")
+
+_CPU_ATTRS = {"cpu": attr.string(mandatory = True, doc = "The cpu of the Swift archive the binary links.")}
+
+_linux_dynamic_runtime_test = platform_actions_test(_linux_runtime_check, attrs = _CPU_ATTRS)
+
+_linux_static_runtime_test = platform_actions_test(
+    _linux_runtime_check,
+    attrs = _CPU_ATTRS,
+    config_settings = {"//command_line_option:features": ["swift.static_stdlib"]},
+)
+
+def swift_linux_runtime_tests(name, target_under_test):
+    """Asserts a Linux binary compiles against and links the runtime and libraries of its cpu, with the dynamic and the static runtime."""
+    tests = []
+    for runtime, runtime_test in {"dynamic": _linux_dynamic_runtime_test, "static": _linux_static_runtime_test}.items():
+        for cpu in SWIFT_LINUX_CPUS.values():
+            tests.append("%s_%s_%s" % (name, runtime, cpu))
+            runtime_test(
+                name = tests[-1],
+                size = "small",
+                cpu = cpu,
+                target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:" + cpu],
+                target_under_test = target_under_test,
+            )
+    native.test_suite(name = name, tests = tests)
+
 def _tool_inputs_impl(ctx):
     env = analysistest.begin(ctx)
     actions = actions_with_mnemonic(env, "SwiftCompile")
@@ -94,6 +136,7 @@ def swift_tool_inputs_test(name, cpu, target_under_test, size = "small", **kwarg
     )
 
 _AARCH64_ROOT = Label("@dx_swift_linux_aarch64//:files").repo_root
+_X86_64_ROOT = Label("@dx_swift_linux_x86_64//:files").repo_root
 
 def _target_inputs_check(env, actions):
     for mnemonic in ["SwiftCompile", "CppLink"]:
@@ -103,6 +146,8 @@ def _target_inputs_check(env, actions):
             inputs = [file.path for file in action.inputs.to_list()]
             asserts.equals(env, [], [path for path in inputs if path.startswith(_AARCH64_ROOT + "/usr/bin/")], mnemonic + " takes a tool of the aarch64 archive")
             asserts.true(env, [path for path in inputs if path.startswith(_AARCH64_ROOT + "/usr/lib/swift/linux/")], mnemonic + " takes nothing of the aarch64 runtime")
+            if mnemonic == "CppLink":
+                asserts.equals(env, [], [path for path in inputs if path.startswith(_X86_64_ROOT + "/")], "CppLink takes files of the x86_64 archive")
 
 _target_inputs_test = platform_actions_test(
     _target_inputs_check,

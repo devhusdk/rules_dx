@@ -1,12 +1,15 @@
 package ruby
 
 import (
+	"slices"
+
 	"github.com/devhusdk/rules_dx/gazelle/common"
 
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
+	"github.com/bazelbuild/buildtools/build"
 )
 
 const languageName = "ruby"
@@ -60,7 +63,8 @@ func isSupported(name string) bool { return common.HasExt(name, SupportedExts) }
 
 func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	required := common.ImportedInDir(args, languageName, isSupported, func(content []byte) []string { return requiredFiles(content, args.Rel) }, rep)
-	return common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
+	runners := make(map[string]string)
+	result := common.GenerateSingleDir(args, kinds, common.SingleDirSpec{
 		LanguageName: languageName,
 		LibraryKind:  LibraryKind,
 		IsSource:     func(name string) bool { return isSupported(name) && !IsTestSource(name) },
@@ -84,9 +88,75 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 			Kind:     TestKind,
 			IsSource: func(name string) bool { return isSupported(name) && IsTestSource(name) },
 			Name:     func(src string) (string, error) { return common.SnakeName(src, SupportedExts) },
+			Make: func(name, src string, _ []byte, parsed common.ParsedSource) (*rule.Rule, error) {
+				r := rule.NewRule(TestKind, name)
+				r.SetAttr("srcs", []string{src})
+				if isSpec(src) {
+					runners[name] = setSpecMain(args.Config, r, src, parsed.Imports, writtenMain(args.File, name))
+				}
+				return r, nil
+			},
 		},
 		OwnsByName: true,
 	}, rep)
+	for i, r := range result.Gen {
+		if runner := runners[r.Name()]; runner != "" {
+			set := common.MustAs[common.ImportSet](result.Imports[i])
+			if !slices.Contains(set.Names, runner) {
+				set.Names = append(set.Names, runner)
+			}
+			result.Imports[i] = set
+		}
+	}
+	return result
+}
+
+var selfRunners = []string{"minitest/autorun", "rspec/autorun", "test/unit"}
+
+func writtenMain(file *rule.File, name string) build.Expr {
+	if file == nil {
+		return nil
+	}
+	for _, r := range file.Rules {
+		if r.Kind() == TestKind && r.Name() == name {
+			return r.Attr("main")
+		}
+	}
+	return nil
+}
+
+func setSpecMain(c *config.Config, r *rule.Rule, src string, imports []string, written build.Expr) string {
+	if slices.ContainsFunc(imports, func(name string) bool { return slices.Contains(selfRunners, name) }) {
+		r.SetAttr("main", src)
+		return ""
+	}
+	for _, name := range []string{"rspec", "rspec/core"} {
+		if repo := gemRepo(c, name); repo != "" {
+			main := "@" + repo + "//bin:rspec"
+			if written != nil && !common.SameExpr(written, rule.ExprFromValue(main)) {
+				return ""
+			}
+			r.SetAttr("main", main)
+			r.SetAttr("args", []string{"$(rootpath " + src + ")"})
+			return name
+		}
+	}
+	if written != nil {
+		return ""
+	}
+	return "rspec"
+}
+
+func gemRepo(c *config.Config, name string) string {
+	if common.MappedByOverride(c, languageName, name) {
+		mapped, _ := resolve.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: name}, languageName)
+		return mapped.Repo
+	}
+	labels, _ := common.ExternalLabels(c, languageName, name)
+	if len(labels) == 0 {
+		return ""
+	}
+	return labels[0].Repo
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

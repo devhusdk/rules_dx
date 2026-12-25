@@ -118,7 +118,7 @@ func TestLostDepsOfCratesWithTheirOwnModules(t *testing.T) {
 			build: `rust_binary(name = "app", crate_root = "src/main.rs", srcs = ["src/main.rs"], deps = ["@crates//:anyhow"])`,
 		},
 		"a test": {
-			files: map[string]string{"a_test.rs": "mod parser;\nmod run;\n", "parser.rs": "", "run.rs": run},
+			files: map[string]string{"a_test.rs": "mod parser;\nmod run;\n#[test]\nfn t() {}\n", "parser.rs": "", "run.rs": run},
 			build: `rust_test(name = "a_test", srcs = ["a_test.rs"], deps = ["@crates//:anyhow"])`,
 		},
 		"a module that a glob of the crate brings in": {

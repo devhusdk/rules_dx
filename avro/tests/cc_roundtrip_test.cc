@@ -3,7 +3,9 @@
 #include <iostream>
 #include <memory>
 
-#include "avro/tests/shapes_cc.hh"
+#include "avro/tests/point.hh"
+#include "avro/tests/ring.hh"
+#include "avro/tests/shape.hh"
 #include <avro/Decoder.hh>
 #include <avro/Encoder.hh>
 #include <avro/Specific.hh>

@@ -147,7 +147,7 @@ To accept a `trivy_config` or `trivy_image_config` finding, add an exception to 
 
 ```toml
 [[exception]]
-set = "trivy_config"
+scanner = "trivy_config"
 advisory = "DS-0002"
 package = "app/Dockerfile"
 versions = "*"
@@ -155,7 +155,7 @@ reason = "The base image needs root."
 expires = "2027-06-01"
 ```
 
-`set` is the tool, `advisory` is the rule and `package` is the file. `package = "*"` covers every file. The finding comes back after `expires`. See the [`[[exception]]` table](config.md#securitytoml-exception).
+`scanner` is the tool, `advisory` is the rule and `package` is the file. `package = "*"` covers every file. The finding comes back after `expires`. See the [`[[exception]]` table](config.md#securitytoml-exception).
 
 ## Choose tools
 

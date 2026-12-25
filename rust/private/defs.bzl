@@ -7,7 +7,7 @@ load("@rules_rust//rust:defs.bzl", _rust_common = "rust_common", _rust_library =
 load("@rules_rust//rust/private:providers.bzl", "LintsInfo", "ProcMacroExecInfo")
 load("@rules_rust//rust/private:rust.bzl", _rust_proc_macro_rule = "rust_proc_macro")
 load("//core:cells.bzl", "unsupported")
-load("//core:entry.bzl", "dx_require_srcs")
+load("//core:entry.bzl", "dx_rejection", "dx_require_srcs")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "dx_bench_test")
 load("//core:msvc_crt.bzl", "dx_msvc_crt_aspect", "dx_msvc_crt_validate")
@@ -271,7 +271,7 @@ def rust_allow_unsafe_code(rule, name, kwargs, allow_unsafe_code):
     if not allow_unsafe_code:
         return kwargs
     if kwargs.get("lint_config") != None:
-        fail(rule + " //" + native.package_name() + ":" + name + ": set allow_unsafe_code or lint_config, not both")
+        fail(dx_rejection(rule, name, "has both allow_unsafe_code and lint_config; set one of them."))
     return dict(kwargs, lint_config = UNSAFE_CODE_ALLOWED)
 
 def rust_build_script(name, crate_name = None, allow_unsafe_code = False, **kwargs):

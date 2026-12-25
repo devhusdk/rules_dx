@@ -2,7 +2,7 @@
 
 Use this page to see which config file each tool reads and to set up the `dx` tags in `MODULE.bazel`, `security.toml` and `license.toml`.
 
-`security.toml` and `license.toml` live in the workspace root, the directory that holds `MODULE.bazel`. Both are optional. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]`, `[[uncovered]]` or `[[inventory]]` entry, every key whose default is `none` is required.
+`security.toml` and `license.toml` live in the workspace root, the directory that holds `MODULE.bazel`. Both are optional. An unknown key fails the run. Dates are `YYYY-MM-DD`. In an `[[exception]]`, `[[uncovered]]` or `[[inventory]]` entry, every key whose default is `none` is required. The exceptions are `set`, `path` and `scanner` in `security.toml`: an entry has exactly one of them.
 
 ## Root files
 
@@ -245,23 +245,28 @@ Sets the policy for `dx security`. dx merges this file over the dx base. The com
 | `advisory` | string | none | Advisory id, such as `GHSA-aaaa-bbbb-cccc`. |
 | `package` | string | none | Package the advisory hits. |
 | `set` | string | none | Dependency set that owns the package. |
+| `path` | string | none | Label pattern of the `oci_deploy` targets whose image scan finds the package, such as `//app/...`. |
+| `scanner` | string | none | Scanner that reports the finding: `oci`, `trivy_config` or `trivy_image_config`. |
 | `versions` | string | none | Affected version range. |
 | `reason` | string | none | Why you accept the risk. |
 | `expires` | string | none | Date the exception ends. |
 
-Three `set` values are not dependency sets:
+Set exactly one of `set`, `path` and `scanner`. The scanners:
 
-- `set = "oci"` covers a finding from the `oci_deploy` image scan. `package` is the image package. `versions` is `*` or a range that holds the installed version.
-- `set = "trivy_config"` covers a `trivy_config` lint finding. `advisory` is the trivy ID, such as `DS-0002`. `package` is the workspace-relative file, or `*` for every file. `versions` must be `*`. `dx lint` drops covered findings until `expires`.
-- `set = "trivy_image_config"` covers a `trivy_image_config` lint finding. `package` is the workspace-relative `BUILD.bazel` of the image, or `*`. The other fields work as for `trivy_config`.
+- `scanner = "oci"` covers a finding from the image scan of every `oci_deploy` target. `package` is the image package. `versions` is `*` or a range that holds the installed version.
+- `scanner = "trivy_config"` covers a `trivy_config` lint finding. `advisory` is the trivy ID, such as `DS-0002`. `package` is the workspace-relative file, or `*` for every file. `versions` must be `*`. `dx lint` drops covered findings until `expires`.
+- `scanner = "trivy_image_config"` covers a `trivy_image_config` lint finding. `package` is the workspace-relative `BUILD.bazel` of the image, or `*`. The other fields work as for `trivy_config`.
 
 ### security.toml `[[uncovered]]`
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `set` | string | none | Dependency set with no advisory source, a hub without a lock file, or the path of a file without a dependency set. A path can be a pattern, such as `**/testdata/**`. |
+| `set` | string | none | Dependency set with no advisory source, or a hub without a lock file. |
+| `path` | string | none | File without a dependency set, or a pattern of such files, such as `**/testdata/**`. |
 | `reason` | string | none | Why you accept the gap. |
 | `expires` | string | none | Date the acceptance ends. |
+
+Set exactly one of `set` and `path`.
 
 ## license.toml
 

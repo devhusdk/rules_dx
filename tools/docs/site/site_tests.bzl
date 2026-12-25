@@ -1,6 +1,7 @@
 """Unit plus execution tests for docs site execution."""
 
-load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("@bazel_skylib//lib:unittest.bzl", "asserts")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test", "target_test")
 load(":render.bzl", "mdbook_chapters_error", "mdbook_index", "mdbook_index_text", "mdbook_manifest", "mdbook_page", "mdbook_page_list", "mdbook_route_error", "mdbook_section", "mdbook_summary_text")
 load(":site.bzl", "site_api_name", "site_records_name", "site_summary_name")
 load(":user/book.bzl", "USER_BOOK")
@@ -14,6 +15,13 @@ _BOOK = [
     mdbook_section("CI"),
     mdbook_page("Two", "docs/github-ci.md", "//docs:github-ci.md"),
 ]
+
+def _scope_tools_check(env, target):
+    tools = target[OutputGroupInfo].dx_docs_tool_files.to_list()
+    writers = [action.mnemonic for action in target.actions if action.outputs.to_list() == tools]
+    asserts.equals(env, ["DxDocsMdbook"], writers, "mdBook is a file of the build, not a link into the repository Bazel may delete")
+
+scope_tools_test = target_test(_scope_tools_check)
 
 def site_unit_tests(name):
     starlark_test(

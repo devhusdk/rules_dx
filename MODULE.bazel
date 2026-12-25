@@ -83,6 +83,7 @@ rules_rust.patch(
         "//patches/rules_rust:linkopts_path_mapping.patch",
         "//patches/rules_rust:clippy_config_remap.patch",
         "//patches/rules_rust:build_script_host_target_cc.patch",
+        "//patches/rules_rust:rust_check_action.patch",
     ],
     strip = 1,
 )
@@ -143,19 +144,25 @@ single_version_override(
 # floor: equals tested; dev only, avro-cpp builds with fmt 12
 bazel_dep(name = "fmt", version = "12.2.0.bcr.1", dev_dependency = True)
 
+_GCC_PATCHES = [
+    "//patches/gcc_toolchain:sanitizer_spec.patch",
+    "//patches/gcc_toolchain:runtime_libs.patch",
+    "//patches/gcc_toolchain:target_identity.patch",
+    "//patches/gcc_toolchain:native_include_layout.patch",
+    "//patches/gcc_toolchain:reproducible_toolchain.patch",
+    "//patches/gcc_toolchain:tools_without_wrapper.patch",
+    "//patches/gcc_toolchain:sysroot_linker_scripts.patch",
+    "//patches/gcc_toolchain:external_include_paths.patch",
+    "//patches/gcc_toolchain:unused_files.patch",
+    "//patches/gcc_toolchain:without_bazel_lib.patch",
+]
+
 # floor: equals tested; dev only, patched
 bazel_dep(name = "gcc_toolchain", version = "0.13.0", dev_dependency = True)
 single_version_override(
     module_name = "gcc_toolchain",
     patch_strip = 1,
-    patches = [
-        "//patches/gcc_toolchain:sanitizer_spec.patch",
-        "//patches/gcc_toolchain:runtime_libs.patch",
-        "//patches/gcc_toolchain:target_identity.patch",
-        "//patches/gcc_toolchain:native_include_layout.patch",
-        "//patches/gcc_toolchain:reproducible_toolchain.patch",
-        "//patches/gcc_toolchain:extracted_archive.patch",
-    ],
+    patches = _GCC_PATCHES + ["//patches/gcc_toolchain:extracted_archive.patch"],
     version = "0.13.0",
 )
 
@@ -766,6 +773,7 @@ single_version_override(
     patch_strip = 1,
     patches = [
         "//patches/bazel_lib:windows_shell_runfiles.patch",
+        "//patches/bazel_lib:watch_patch_files.patch",
     ],
     version = "3.9.0",
 )
@@ -992,6 +1000,14 @@ gcc_toolchains.toolchain(
     target_libc = "glibc_2.28",
 )
 use_repo(gcc_toolchains, "custom_gcc_x86_64")
+
+_gcc_unused_files = use_repo_rule("//cc/tests:gcc_unused_files.bzl", "gcc_unused_files")
+
+_gcc_unused_files(
+    name = "dx_gcc_unused_files",
+    dev_dependency = True,
+    gcc = "@dx_gcc_linux_x86_64_16_2_0//:BUILD.bazel",
+)
 
 cc = use_extension("//cc:extensions.bzl", "cc")
 use_repo(cc, "dx_cc_toolchains", "dx_gcc_linux_aarch64", "dx_gcc_linux_aarch64_cross", "dx_gcc_linux_x86_64", "dx_gcc_linux_x86_64_16_2_0", "dx_gcc_linux_x86_64_cross", "dx_gcc_runtime_notice", "dx_msvc")
@@ -1275,6 +1291,13 @@ dx_pins.archive(
     starlark = "BUILD.bazel",
 )
 dx_pins.archive(
+    name = "dx_gcc_toolchain",
+    key = "gcc_toolchain",
+    patches = _GCC_PATCHES,
+    pins = "//cc:pins.json",
+    starlark = "BUILD.bazel",
+)
+dx_pins.archive(
     name = "dx_ldoc",
     build = "//lua/private:ldoc.BUILD.bazel",
     pins = "//lua:pins.json",
@@ -1526,6 +1549,7 @@ dx_pins.archive(
     patches = [
         "//patches/rules_perl:manifest_runfiles_tree.patch",
         "//patches/rules_perl:toolchain_type_alias.patch",
+        "//patches/rules_perl:macos_pod.patch",
     ],
     pins = "//perl:pins.json",
     starlark = "BUILD.bazel",
@@ -1683,6 +1707,7 @@ dx_pins.archive(
     patches = [
         "//patches/rules_d:toolchain_type_alias.patch",
         "//patches/rules_d:cc_common_bzl_library.patch",
+        "//patches/rules_d:string_srcs_files.patch",
     ],
     pins = "//d:pins.json",
     starlark = "BUILD.bazel",
@@ -2289,6 +2314,7 @@ use_repo(
     "dx_fortran_toolchains__linux_arm64",
     "dx_fortran_toolchains__linux_x86_64",
     "dx_fortran_toolchains__macos_arm64",
+    "dx_gcc_toolchain",
     "dx_java17_classes_linux_arm64",
     "dx_java17_classes_linux_x86_64",
     "dx_java17_classes_macos_arm64",
@@ -2464,6 +2490,7 @@ single_version_override(
         "//patches/rules_swift:windows_unused_files.patch",
         "//patches/rules_swift:configuration_free_outputs.patch",
         "//patches/rules_swift:windows_response_file_quoting.patch",
+        "//patches/rules_swift:linux_link_deps_runtime_root.patch",
     ],
     version = "4.5.0",
 )
@@ -2809,9 +2836,6 @@ perl_toolchains = use_extension("//perl/private:hub.bzl", "perl_toolchains")
 use_repo(perl_toolchains, "dx_perl_toolchains")
 
 register_toolchains("//toolchains/perl:all")
-
-perl_pod = use_extension("//perl:extensions.bzl", "perl_pod")
-use_repo(perl_pod, "dx_perl_pod")
 
 perl_tools_cpan = use_extension("//perl:extensions.bzl", "cpan")
 perl_tools_cpan.lock(
@@ -3256,6 +3280,7 @@ single_version_override(
     patches = [
         "//patches/aspect_rules_ts:exec_platform_os.patch",
         "//patches/aspect_rules_ts:validator_options_file.patch",
+        "//patches/aspect_rules_ts:tsconfig_dict_extends.patch",
     ],
     version = "3.10.1",
 )
@@ -3308,7 +3333,11 @@ use_repo(pnpm, "pnpm")
 npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm")
 npm.npm_translate_lock(
     name = "dx_npm_tools",
-    patches = {"gplint": ["//patches/gplint:lint_files_in_order.patch"]},
+    patches = {
+        "gplint": ["//patches/gplint:lint_files_in_order.patch"],
+        "stylelint": ["//patches/stylelint:bundled_packages.patch"],
+        "typedoc": ["//patches/typedoc:relative_symbol_paths.patch"],
+    },
     pnpm_lock = "//javascript/private/quality:pnpm-lock.yaml",
 )
 use_repo(npm, "dx_npm_tools")
@@ -3821,6 +3850,12 @@ _fixture_repo(
     name = "dx_typescript_docs_consumer",
     dev_dependency = True,
     path = "tools/docs/typescript/fixture/consumer/repo",
+)
+
+_fixture_repo(
+    name = "dx_typescript_sources",
+    dev_dependency = True,
+    path = "typescript/tests/fixtures/dict_tsconfig/repo",
 )
 
 _consumer_dx_repo = use_repo_rule("//cli/tests/entrypoint:repos.bzl", "consumer_dx_repo")

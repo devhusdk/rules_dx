@@ -71,6 +71,17 @@ javascript_test(
     runner = "node",
 )
 
+javascript_test(
+    name = "stylelint_packages_test",
+    size = "small",
+    data = [
+        "//javascript/private/quality/bin:stylelint_mjs",
+        "//javascript/private/quality/bin:stylelint_packages",
+    ],
+    main = "stylelint_packages_test.mjs",
+    runner = "node",
+)
+
 js_runfiles_probe(name = "js_runfiles_probe")
 
 rust_test(

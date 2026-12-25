@@ -125,7 +125,7 @@ That also updates the locks:
 
 When the scope reaches the workspace root or a Cargo manifest or lock, dx also checks `MODULE.bazel` and its lock:
 
-- A stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale: bazel mod tidy --lockfile_mode=error exited <code>; run dx generate --apply` and exits `1`.
+- A stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale: bazel mod tidy --diff --lockfile_mode=error exited <code>; run dx generate --apply` and exits `1`.
 - At the workspace root, a `MODULE.bazel` that `bazel mod tidy` would rewrite also exits `1`.
 - `--apply` refreshes the lock, and at the workspace root also tidies `MODULE.bazel`. Without it, both files are left as they were.
 - `--apply` stops before it runs Bazel when a `--registry` is not the repository's own. See [`dx lock`](lock.md#registries).

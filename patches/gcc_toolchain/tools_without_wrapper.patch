@@ -1,0 +1,261 @@
+Upstream: held (f0rmiga/gcc-toolchain)
+Why: `xbin/<tool>` is a symlink to the program instead of a bash script that starts it, so each compile saves a bash process, no action needs bash, and a toolchain repository that is a symlink into the repo contents cache works; the `gcc_toolchain_path` feature sets the `PATH` the script exported
+diff --git a/toolchain/cc_toolchain_config.bzl b/toolchain/cc_toolchain_config.bzl
+--- a/toolchain/cc_toolchain_config.bzl
++++ b/toolchain/cc_toolchain_config.bzl
+@@ -22,6 +22,8 @@ load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
+ load(
+     "@rules_cc//cc:cc_toolchain_config_lib.bzl",
+     "action_config",
++    "env_entry",
++    "env_set",
+     "feature",
+     "flag_group",
+     "flag_set",
+@@ -554,6 +556,22 @@ def _impl(ctx):
+         ],
+     )
+ 
++    # The driver finds the assembler and the linker through PATH.
++    path_env_feature = feature(
++        name = "gcc_toolchain_path",
++        enabled = True,
++        env_sets = [
++            env_set(
++                actions = fortran_extend(
++                    base_compile_actions + base_link_actions + lto_index_actions,
++                    FORTRAN_ACTION_NAMES.fortran_compile,
++                    FORTRAN_ACTION_NAMES.fortran_link_executable,
++                ),
++                env_entries = [env_entry(key = "PATH", value = ctx.attr.path_env)],
++            ),
++        ],
++    )
++
+     features = fortran_extend(
+         [
+             default_compile_flags_feature,
+@@ -574,6 +592,7 @@ def _impl(ctx):
+             extra_cxxflags_feature,
+             extra_ldflags_feature,
+             extra_asmflags_feature,
++            path_env_feature,
+         ],
+         fortran_compile_flags_feature,
+         static_libgfortran_feature,
+@@ -623,6 +642,7 @@ cc_toolchain_config = rule(
+         "extra_fflags": attr.string_list(mandatory = True),
+         "extra_ldflags": attr.string_list(mandatory = True),
+         "extra_asmflags": attr.string_list(mandatory = True),
++        "path_env": attr.string(mandatory = True),
+         "tool_paths": attr.string_dict(mandatory = True),
+     },
+     provides = [CcToolchainConfigInfo],
+diff --git a/toolchain/defs.bzl b/toolchain/defs.bzl
+--- a/toolchain/defs.bzl
++++ b/toolchain/defs.bzl
+@@ -82,7 +82,7 @@ def _gcc_toolchain_impl(rctx):
+     binary_prefix = rctx.attr.binary_prefix
+     if binary_prefix == _AUTO_BINARY_PREFIX:
+         binary_prefix = _detect_binary_prefix(rctx, target_arch)
+-    tool_paths = _render_tool_paths(rctx, toolchain_root, binary_prefix)
++    tool_paths, path_env = _render_tool_paths(rctx, toolchain_root, binary_prefix)
+     rctx.file("tool_paths.bzl", "tool_paths = {}".format(str(tool_paths)))
+ 
+     include_prefix = None
+@@ -267,6 +267,8 @@ def _gcc_toolchain_impl(rctx):
+         extra_enabled_features = [str(feature_label) for feature_label in rctx.attr.extra_enabled_features],
+         extra_known_features = [str(feature_label) for feature_label in rctx.attr.extra_known_features],
+ 
++        path_env = path_env,
++
+         # cc_toolchain attributes
+         supports_param_files = 1 if rctx.attr.supports_param_files else 0,
+         target_libc = rctx.attr.target_libc,
+@@ -531,18 +533,9 @@ _TOOLCHAIN_DECLARATION_ATTRS = {
+     ),
+ }
+ 
+-_PRIVATE_ATTRS = {
+-    "_wrapper_sh_template": attr.label(
+-        default = Label("//toolchain:wrapper.sh.tpl"),
+-    ),
+-}
+-
+ gcc_toolchain = repository_rule(
+     _gcc_toolchain_impl,
+-    attrs = dicts.add(
+-        _FEATURE_ATTRS,
+-        _PRIVATE_ATTRS,
+-    ),
++    attrs = _FEATURE_ATTRS,
+ )
+ 
+ def _sanitize_version(gcc_version):
+@@ -688,83 +681,20 @@ ATTRS_SHARED_WITH_MODULE_EXTENSION = {
+ }
+ 
+ def _render_tool_paths(rctx, path_prefix, binary_prefix):
+-    relative_tool_paths = {
+-        "ar": "{path_prefix}/bin/{binary_prefix}ar".format(
+-            path_prefix = path_prefix,
+-            binary_prefix = binary_prefix,
+-        ),
+-        "as": "{path_prefix}/bin/{binary_prefix}as".format(
+-            path_prefix = path_prefix,
+-            binary_prefix = binary_prefix,
+-        ),
+-        "cpp": "{path_prefix}/bin/{binary_prefix}cpp".format(
+-            path_prefix = path_prefix,
+-            binary_prefix = binary_prefix,
+-        ),
+-        "g++": "{path_prefix}/bin/{binary_prefix}g++".format(
+-            path_prefix = path_prefix,
+-            binary_prefix = binary_prefix,
+-        ),
+-        "gcc": "{path_prefix}/bin/{binary_prefix}gcc".format(
+-            path_prefix = path_prefix,
+-            binary_prefix = binary_prefix,
+-        ),
+-        "gcov": "{path_prefix}/bin/{binary_prefix}gcov".format(
+-            path_prefix = path_prefix,
+-            binary_prefix = binary_prefix,
+-        ),
+-        "gfortran": "{path_prefix}/bin/{binary_prefix}gfortran".format(
+-            path_prefix = path_prefix,
+-            binary_prefix = binary_prefix,
+-        ),
+-        "ld": "{path_prefix}/bin/{binary_prefix}ld".format(
+-            path_prefix = path_prefix,
+-            binary_prefix = binary_prefix,
+-        ),
+-        "nm": "{path_prefix}/bin/{binary_prefix}nm".format(
+-            path_prefix = path_prefix,
+-            binary_prefix = binary_prefix,
+-        ),
+-        "objcopy": "{path_prefix}/bin/{binary_prefix}objcopy".format(
+-            path_prefix = path_prefix,
+-            binary_prefix = binary_prefix,
+-        ),
+-        "objdump": "{path_prefix}/bin/{binary_prefix}objdump".format(
+-            path_prefix = path_prefix,
+-            binary_prefix = binary_prefix,
+-        ),
+-        "strip": "{path_prefix}/bin/{binary_prefix}strip".format(
+-            path_prefix = path_prefix,
+-            binary_prefix = binary_prefix,
+-        ),
+-    }
+-
+-    path_env = ":".join([
+-        path.format(
+-            path_prefix = path_prefix,
+-        )
+-        for path in [
+-            # xbin first so that wrappers are found first in PATH when called
+-            # indirectly by other tools.
+-            "${{EXECROOT}}/{path_prefix}/xbin",
+-            "${{EXECROOT}}/{path_prefix}/bin",
+-        ]
+-    ])
++    names = ["ar", "as", "cpp", "g++", "gcc", "gcov", "ld", "nm", "objcopy", "objdump", "strip"]
++    if rctx.attr.enable_fortran:
++        names.append("gfortran")
+ 
+     tool_paths = {}
+-    for name, tool_path in relative_tool_paths.items():
+-        wrapped_tool_path = paths.join("xbin", name)
+-        rctx.template(
+-            wrapped_tool_path,
+-            rctx.attr._wrapper_sh_template,
+-            substitutions = {
+-                "__PATH__": path_env,
+-                "__binary__": tool_path,
+-            },
+-            executable = True,
+-        )
+-        tool_paths[name] = wrapped_tool_path
+-    return tool_paths
++    for name in names:
++        tool_path = paths.join("xbin", name)
++        rctx.symlink("bin/{}{}".format(binary_prefix, name), tool_path)
++        tool_paths[name] = tool_path
++
++    # xbin first so that the unprefixed names are found first in PATH when called indirectly by
++    # other tools.
++    path_env = "{path_prefix}/xbin:{path_prefix}/bin".format(path_prefix = path_prefix)
++    return tool_paths, path_env
+ 
+ def gcc_declare_toolchain(
+         name,
+@@ -1011,6 +941,7 @@ cc_toolchain_config(
+     target_system_name = "{target_system_name}",
+     extra_enabled_features = {extra_enabled_features},
+     extra_known_features = {extra_known_features},
++    path_env = "{path_env}",
+     tool_paths = tool_paths,
+ )
+ 
+diff --git a/toolchain/wrapper.sh.tpl b/toolchain/wrapper.sh.tpl
+deleted file mode 100644
+--- a/toolchain/wrapper.sh.tpl
++++ /dev/null
+@@ -1,58 +0,0 @@
+-#!/bin/bash
+-
+-# Copyright (c) Joby Aviation 2022
+-# Original authors: Thulio Ferraz Assis (thulio@aspect.dev), Aspect.dev
+-#
+-# Copyright (c) Thulio Ferraz Assis 2024
+-#
+-# Licensed under the Apache License, Version 2.0 (the "License");
+-# you may not use this file except in compliance with the License.
+-# You may obtain a copy of the License at
+-#
+-#     http://www.apache.org/licenses/LICENSE-2.0
+-#
+-# Unless required by applicable law or agreed to in writing, software
+-# distributed under the License is distributed on an "AS IS" BASIS,
+-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-# See the License for the specific language governing permissions and
+-# limitations under the License.
+-
+-set -o errexit -o nounset -o pipefail
+-
+-# Getting the execroot by navigating to a relative directory from the resolved
+-# symlinks of the BASH_SOURCE[0] is more reliable than navigating to the
+-# execroot from $PWD. This is due to the fact that the Bazel C++ toolchain can
+-# be called from different working directories (e.g. rules_foreign_cc rules).
+-EXECROOT="${EXECROOT:-"$(realpath "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/../../..")"}"
+-export EXECROOT
+-export PATH="__PATH__"
+-args=("$@")
+-
+-for i in "${!args[@]}"; do
+-    val="${args[i]}"
+-
+-    # Make --sysroot flag absolute for GCC.
+-    if [[ "${val}" == "--sysroot" ]]; then
+-        next_index=$((i+1))
+-        val=${args["${next_index}"]}
+-        if [ -n "${EXT_BUILD_ROOT:-}" ]; then val=${val/"${EXT_BUILD_ROOT}/"/""}; fi
+-        if [[ "${val}" == "/"* ]]; then
+-            # The path already seems to be absolute.
+-            continue
+-        fi
+-        args["${next_index}"]="${EXECROOT}/${val}"
+-    fi
+-done
+-
+-# Under `bazel coverage`, Bazel's collect_cc_coverage.sh leaks gcov's per-file
+-# summary into the test's stdout (test.log): it declares gcov_log but never
+-# redirects the gcov invocation into it, still unfixed upstream as of Bazel
+-# master. Bazel only consumes the .gcov.json.gz data files gcov writes to disk,
+-# never its stdout, so drop the summary when the wrapped tool is gcov running
+-# under a Bazel coverage test action (COVERAGE_DIR is only set there). stderr
+-# is left alone so real gcov errors still surface.
+-if [[ "__binary__" == *gcov && -n "${COVERAGE_DIR:-}" ]]; then
+-    exec > /dev/null
+-fi
+-
+-exec "${EXECROOT}/__binary__" "${args[@]}"

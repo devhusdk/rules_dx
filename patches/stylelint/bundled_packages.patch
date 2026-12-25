@@ -1,0 +1,42 @@
+Upstream: held (stylelint/stylelint)
+Why: Adds `setFallbackDirs`, which names directories whose own `node_modules` holds packages that `extends` and `plugins` can name when neither the config's directory nor the working directory has them. A `node_modules` further up is not searched. The stylelint that rules_dx runs lints a config whose workspace has no `node_modules`, and finds the packages it ships this way.
+
+--- lib/utils/getModulePath.mjs
++++ lib/utils/getModulePath.mjs
+@@ -1,3 +1,5 @@
++import { existsSync } from 'node:fs';
++import { join } from 'node:path';
+ import process from 'node:process';
+ 
+ import { ConfigurationError } from './errors.mjs';
+@@ -7,6 +9,16 @@
+ /** @type {MemoryCache<string>} */
+ const modulePathCache = new MemoryCache();
+ 
++/** @type {string[]} */
++let fallbackDirs = [];
++
++/**
++ * @param {string[]} dirs
++ */
++export function setFallbackDirs(dirs) {
++	fallbackDirs = dirs;
++}
++
+ /**
+  * @param {string} basedir
+  * @param {string} lookup
+@@ -27,6 +39,13 @@
+ 		path = resolveSilent(cwd, lookup);
+ 	}
+ 
++	if (!path && !lookup.startsWith('.')) {
++		const packageName = lookup.split('/', lookup.startsWith('@') ? 2 : 1).join('/');
++		const dir = fallbackDirs.find((base) => existsSync(join(base, 'node_modules', packageName)));
++
++		path = dir && resolveSilent(dir, lookup);
++	}
++
+ 	if (!path) {
+ 		throw new ConfigurationError(
+ 			`Could not find "${lookup}". Do you need to install the package, use the "configBasedir" option or add the filename and extension to the path?`,

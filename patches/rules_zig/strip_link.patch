@@ -3,56 +3,25 @@ Why: Zig's Mach-O linker writes the paths and times of objects with debug info t
 diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
 --- a/zig/private/common/zig_build.bzl
 +++ b/zig/private/common/zig_build.bzl
-@@ -198,6 +198,18 @@ SHARED_LIBRARY_ATTRS = {
-     ),
- } | COMMON_EMIT_ATTRS
- 
-+STRIP_LINK_ATTRS = {
-+    "strip_link": attr.bool(
-+        doc = """\
-+Whether to compile a macOS binary or test to an object and link it without debug info.
-+
-+Zig's Mach-O linker writes the paths and times of object files with debug info to the binary, and they differ between two builds.
-+The function names stay in the binary. Unused with `-fstrip`, `dsymutil` or incremental compilation, and when linking with `cc_common.link`.
-+        """,
-+        default = False,
-+    ),
-+}
-+
- BINARY_ATTRS = {
-     "env": attr.string_dict(
-         doc = """\
-@@ -207,7 +219,7 @@ NOTE: The environment variables are not set when you run the target outside of B
-         """,
-         mandatory = False,
-     ),
--} | COMMON_EMIT_ATTRS
-+} | STRIP_LINK_ATTRS | COMMON_EMIT_ATTRS
- 
- TEST_ATTRS = {
-     "env": attr.string_dict(
-@@ -240,7 +252,7 @@ Unused when linking with `cc_common.link`, see the `generate_dsym_file` feature
-         executable = True,
-         mandatory = False,
-     ),
--} | COMMON_EMIT_ATTRS
-+} | STRIP_LINK_ATTRS | COMMON_EMIT_ATTRS
- 
- TOOLCHAINS = [
-     "//zig/target:toolchain_type",
-@@ -391,6 +403,11 @@ def zig_build_impl(ctx, *, kind):
+@@ -391,6 +391,17 @@
      build_object = use_cc_common_link or thin_lto or cc_codegen
      emit_raw_ir = thin_lto or cc_codegen
  
 +    dsymutil = ctx.executable.dsymutil if kind == "zig_test" and not build_object else None
-+    strip_link = False
-+    if kind in ("zig_binary", "zig_test") and not (build_object or dsymutil or settings.strip or ctx.attr.strip_debug_symbols or settings.incremental):
-+        strip_link = ctx.attr.strip_link
++
++    # Zig's Mach-O linker writes the paths and times of object files with debug
++    # info to the binary, and they differ between two builds.
++    strip_link = (
++        settings.strip_link and
++        zigtargetinfo.triple.os == "macos" and
++        kind in ("zig_binary", "zig_test") and
++        not (build_object or dsymutil or ctx.attr.strip_debug_symbols or settings.incremental)
++    )
 +
      codegen_toolchain, codegen_features = None, None
      if cc_codegen:
          codegen_toolchain, codegen_features = find_cc_toolchain(
-@@ -510,8 +527,8 @@ def zig_build_impl(ctx, *, kind):
+@@ -510,8 +521,8 @@
      compile_bin_output = bin_output
      if emit_raw_ir and (bin_output or ctx.attr.emit_llvm_bc):
          compile_bin_output = ctx.actions.declare_file(ctx.label.name + ".raw.bc")
@@ -63,7 +32,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
          compile_bin_output = ctx.actions.declare_file(ctx.label.name + _object_extension(zigtargetinfo.triple.os))
  
      primary_emission = None
-@@ -621,6 +638,12 @@ def zig_build_impl(ctx, *, kind):
+@@ -621,6 +632,12 @@
              "zig_static_library": ("build-obj", "object", "ZigBuildObj"),
              "zig_shared_library": ("build-obj", "object", "ZigBuildObj"),
          }[kind]
@@ -76,7 +45,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
      else:
          command, output_kind, mnemonic = {
              "zig_binary": ("build-exe", "executable", "ZigBuildExe"),
-@@ -639,9 +662,25 @@ def zig_build_impl(ctx, *, kind):
+@@ -639,9 +656,25 @@
          args = args,
      )
  
@@ -103,7 +72,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
          elif output_kind == "shared_library" and settings.incremental:
              # Zig 0.17 defaults to the new ELF linker in incremental Debug builds.
              # Shared libraries linked with it can crash on load.
-@@ -669,9 +708,9 @@ def zig_build_impl(ctx, *, kind):
+@@ -669,9 +702,9 @@
  
      # The C/C++ link gets compiler-rt from a separate object when enabled.
      if build_object or ctx.attr.compiler_runtime == "exclude":
@@ -115,7 +84,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
  
      if ctx.attr.strip_debug_symbols:
          if generate_dsym_file:
-@@ -701,7 +740,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -701,7 +734,7 @@
      zig_linker_script(
          linker_script = ctx.file.linker_script,
          inputs = direct_inputs,
@@ -124,7 +93,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
      )
  
      c_module = None
-@@ -731,12 +770,13 @@ def zig_build_impl(ctx, *, kind):
+@@ -731,12 +764,13 @@
          transitive_inputs.append(c_module.transitive_inputs)
  
      if root_module.cc_info:
@@ -144,7 +113,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
  
          # Static archives forward native link dependencies to their consumers.
          if not use_cc_common_link and kind != "zig_static_library":
-@@ -750,7 +790,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -750,7 +784,7 @@
                  abi = zigtargetinfo.triple.abi,
                  prefer_pic = output_kind == "shared_library",
                  inputs = cdeps_inputs,
@@ -153,7 +122,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
                  data = direct_data,
              )
  
-@@ -769,7 +809,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -769,7 +803,7 @@
          # The C/C++ toolchain can select PIC inputs even for an executable.
          args.add("-fPIC")
  
@@ -162,7 +131,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
          # Zig 0.16's LLVM StackProtector pass crashes for test-obj when
          # compiler-rt provides __stack_chk_fail as an alias.
          # See: https://codeberg.org/ziglang/zig/issues/31702
-@@ -812,7 +852,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -812,7 +846,7 @@
      # Pass linkopts to the final linker. Static archives have no final link.
      # The C/C++ path passes the same linkopts to cc_common.link below.
      if not use_cc_common_link and kind != "zig_static_library":
@@ -171,7 +140,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
  
      if output_kind == "shared_library":
          # Match the library identity to the output filename, including shared_lib_name.
-@@ -834,7 +874,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -834,7 +868,7 @@
      else:
          args.add("-fno-emit-bin")
  
@@ -180,7 +149,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
          dsym_dir = ctx.actions.declare_directory(ctx.label.name + ".dSYM", sibling = bin_output)
          output_groups["dsyms"] = depset([dsym_dir])
          ctx.actions.run_shell(
-@@ -842,7 +882,7 @@ def zig_build_impl(ctx, *, kind):
+@@ -842,7 +876,7 @@
              outputs = compile_outputs + [dsym_dir],
              inputs = inputs,
              arguments = [
@@ -189,7 +158,7 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
                  bin_output.path,
                  dsym_dir.path,
                  zig_toolchain_executable_path(zigtoolchaininfo),
-@@ -870,6 +910,22 @@ def zig_build_impl(ctx, *, kind):
+@@ -870,6 +904,22 @@
              **zig_build_kwargs
          )
  
@@ -212,3 +181,35 @@ diff --git a/zig/private/common/zig_build.bzl b/zig/private/common/zig_build.bzl
      # Perform any separate C/C++ link and prepare library link metadata.
      compilation_outputs = None
      if build_object and bin_output:
+diff --git a/zig/private/providers/zig_settings_info.bzl b/zig/private/providers/zig_settings_info.bzl
+--- a/zig/private/providers/zig_settings_info.bzl
++++ b/zig/private/providers/zig_settings_info.bzl
+@@ -13,6 +13,7 @@
+     "use_zig_new_linker": "Whether to use Zig's new linker for executables.",
+     "threaded": "The Zig multi- or single-threaded setting.",
+     "strip": "Whether Zig compile actions should remove debug symbols.",
++    "strip_link": "Whether to compile a macOS binary or test to an object and link it without debug info, which keeps the function names.",
+     "args": "The collected compiler arguments for all active settings.",
+ }
+ 
+diff --git a/zig/private/settings.bzl b/zig/private/settings.bzl
+--- a/zig/private/settings.bzl
++++ b/zig/private/settings.bzl
+@@ -176,7 +176,8 @@
+     if use_zig_new_linker and use_cc_toolchain_codegen:
+         fail("use_zig_new_linker and use_cc_toolchain_codegen are mutually exclusive")
+ 
+-    strip = _resolve_strip(ctx, ctx.attr._bazel_strip[BazelStripInfo].strip)
++    bazel_strip_value = ctx.attr._bazel_strip[BazelStripInfo].strip
++    strip = _resolve_strip(ctx, bazel_strip_value)
+     if strip:
+         args.append("-fstrip")
+ 
+@@ -191,6 +192,7 @@
+         use_cc_toolchain_codegen = use_cc_toolchain_codegen,
+         use_zig_new_linker = use_zig_new_linker,
+         strip = strip,
++        strip_link = bazel_strip_value == "sometimes" and ctx.var["COMPILATION_MODE"] == "opt",
+         args = args,
+     )
+ 

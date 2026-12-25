@@ -33,7 +33,7 @@ real_source_target(
         "bindings.bzl",
         "pins.bzl",
         "extensions.bzl",
-        "external_include_paths.bzl",
+        "gcc_files.bzl",
         "windows_extensions.bzl",
         "hub.bzl",
         "hub_repo.bzl",

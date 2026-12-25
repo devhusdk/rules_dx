@@ -34,7 +34,7 @@ def source_exec_compatible_with(downloaded, source_constraints):
 
 SOURCE_EXEC_COMPATIBLE_WITH = source_exec_compatible_with(DOWNLOADED, ["@platforms//os:linux"])
 
-def julia_source_toolchain_target(name):
+def julia_source_toolchain_target(name, toolchain = Label("//julia/private/runtime:source_julia"), toolchain_type = Label(_JULIA_TOOLCHAIN)):
     """Declares the toolchain that runs every Julia action and binary on Linux x86_64 on the source-built libjulia-internal and libjulia-codegen."""
     native.toolchain(
         name = name,
@@ -45,8 +45,8 @@ def julia_source_toolchain_target(name):
             Label("//julia/private/runtime:source_runtime"),
             Label("//julia/private/runtime:runtime_version"),
         ],
-        toolchain = Label("//julia/private/runtime:source_julia"),
-        toolchain_type = Label(_JULIA_TOOLCHAIN),
+        toolchain = toolchain,
+        toolchain_type = toolchain_type,
     )
 
 _TRIPLETS = {
@@ -59,7 +59,7 @@ _TRIPLETS = {
 
 _STOCK_TRIPLETS = _TRIPLETS | {platform: _TRIPLETS[emulated] for platform, emulated in EMULATED_BY.items()}
 
-def julia_stock_toolchain_targets(name):
+def julia_stock_toolchain_targets(name, toolchain = None, toolchain_type = Label(_JULIA_TOOLCHAIN)):
     """Declares the toolchain <name>_<version>_<platform> for the Julia release of each platform in @julia_toolchains.
 
     With the dx toolchains on, Linux x86_64 only runs the source-built libraries, so there the
@@ -67,13 +67,13 @@ def julia_stock_toolchain_targets(name):
     toolchain fails instead of running the release.
     """
     for platform, triplet in _STOCK_TRIPLETS.items():
-        toolchain = "julia_{}_{}".format(JULIA_RUNTIME_VERSION, triplet)
+        release = Label("@julia_toolchains//:julia_{}_{}_toolchain".format(JULIA_RUNTIME_VERSION, triplet))
         native.toolchain(
             name = "{}_{}_{}".format(name, JULIA_RUNTIME_VERSION, platform),
             target_compatible_with = platform_constraints(platform),
             target_settings = [Label("//julia/private/runtime:runtime_version")] + ([Label("//julia/private/runtime:stock_runtime")] if platform == _SOURCE_PLATFORM else []),
-            toolchain = Label("@julia_toolchains//:{}_toolchain".format(toolchain)),
-            toolchain_type = Label(_JULIA_TOOLCHAIN),
+            toolchain = toolchain or release,
+            toolchain_type = toolchain_type,
         )
 
 def _runtime_version_impl(_settings, _attr):

@@ -25,8 +25,6 @@ use core::sync::atomic::fence;
 use core::sync::atomic::{AtomicI32, Ordering};
 #[cfg(unix)]
 use dx_os_sys::fd;
-use dx_path::host::Os;
-use std::env;
 use std::ffi::{OsStr, OsString};
 use std::io;
 #[cfg(unix)]
@@ -47,19 +45,12 @@ pub const WORKTREE_SESSION_ENV: &str = "DX_WORKTREE_SESSION";
 // Why: Windows opens a process ID that nobody has with this error. Every other error says nothing about the process.
 const ERROR_INVALID_PARAMETER: i32 = 87;
 
-static BAZEL_ENV: OnceLock<Vec<(&'static str, EnvChange)>> = OnceLock::new();
+static BAZEL_ENV: OnceLock<Vec<(&'static str, OsString)>> = OnceLock::new();
 
 #[cfg(unix)]
 static WAKE: OnceLock<(OwnedFd, OwnedFd)> = OnceLock::new();
 
 static INTERRUPT: AtomicI32 = AtomicI32::new(0);
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum EnvChange {
-    Remove,
-    Set(OsString),
-}
 
 #[inline]
 #[must_use]
@@ -72,51 +63,26 @@ pub fn alive_on_windows(opened: io::Result<io::Result<bool>>) -> bool {
 
 #[inline]
 pub fn apply_bazel_env(command: &mut Command) {
-    let mut changes: Vec<(&'static str, EnvChange)> =
-        bazel_env_defaults(&|name| env::var_os(name), Os::host())
-            .into_iter()
-            .map(|(key, value)| (key, EnvChange::Set(OsString::from(value))))
-            .collect();
-    changes.extend(BAZEL_ENV.get().into_iter().flatten().cloned());
-    apply_env_changes(command, &changes);
+    let mut vars = vec![(BAZEL_CHILD_ENV, OsString::from("1"))];
+    vars.extend(BAZEL_ENV.get().into_iter().flatten().cloned());
+    apply_env(command, &vars);
 }
 
-fn apply_env_changes(command: &mut Command, changes: &[(&'static str, EnvChange)]) {
+fn apply_env(command: &mut Command, vars: &[(&'static str, OsString)]) {
     if !state_loss::is_bazel(command.get_program()) {
         return;
     }
-    for &(key, ref change) in changes {
+    for &(key, ref value) in vars {
         if command.get_envs().any(|(name, _)| name == OsStr::new(key)) {
             continue;
         }
-        match *change {
-            EnvChange::Set(ref value) => {
-                let _: &mut Command = command.env(key, value);
-            }
-            EnvChange::Remove => {
-                let _: &mut Command = command.env_remove(key);
-            }
-        }
+        let _: &mut Command = command.env(key, value);
     }
 }
 
 #[inline]
-pub fn bazel_env_defaults(
-    get: &dyn Fn(&str) -> Option<OsString>,
-    os: Os,
-) -> Vec<(&'static str, &'static str)> {
-    let tunables = get("GLIBC_TUNABLES")
-        .is_some_and(|value| value.to_string_lossy().contains("glibc.malloc.arena_max"));
-    let mut defaults = vec![(BAZEL_CHILD_ENV, "1")];
-    if os == Os::Linux && get("MALLOC_ARENA_MAX").is_none() && !tunables {
-        defaults.push(("MALLOC_ARENA_MAX", "2"));
-    }
-    defaults
-}
-
-#[inline]
-pub fn init_bazel_env(changes: Vec<(&'static str, EnvChange)>) {
-    drop(BAZEL_ENV.set(changes));
+pub fn init_bazel_env(vars: Vec<(&'static str, OsString)>) {
+    drop(BAZEL_ENV.set(vars));
 }
 
 #[inline]

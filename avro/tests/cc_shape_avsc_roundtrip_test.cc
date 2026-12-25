@@ -3,7 +3,7 @@
 #include <iostream>
 #include <memory>
 
-#include "avro/tests/shape_avsc_cc.hh"
+#include "avro/tests/shape_avsc.hh"
 #include <avro/Decoder.hh>
 #include <avro/Encoder.hh>
 #include <avro/Specific.hh>

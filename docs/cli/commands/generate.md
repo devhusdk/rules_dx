@@ -125,7 +125,7 @@ That also updates the locks:
 
 When the scope reaches the workspace root or a Cargo manifest or lock, dx also checks `MODULE.bazel` and its lock:
 
-- A stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale: bazel mod tidy --lockfile_mode=error exited <code>; run dx generate --apply` and exits `1`.
+- A stale `MODULE.bazel.lock` prints `dx: MODULE.bazel.lock is stale: bazel mod tidy --diff --lockfile_mode=error exited <code>; run dx generate --apply` and exits `1`.
 - At the workspace root, a `MODULE.bazel` that `bazel mod tidy` would rewrite also exits `1`.
 - `--apply` refreshes the lock, and at the workspace root also tidies `MODULE.bazel`. Without it, both files are left as they were.
 - `--apply` stops before it runs Bazel when a `--registry` is not the repository's own. See [`dx lock`](lock.md#registries).
@@ -331,6 +331,7 @@ When `deps` uses a constant, as in `deps = COMMON`, Gazelle keeps it and adds on
 - Haskell, Ruby, Swift and Zig: each source with a main gets its own `haskell_binary`, `ruby_binary`, `swift_binary` or `zig_binary`, named after the file. When the library of the directory has that name, the binary is `<file>_bin`. It depends on that library, and the source leaves the library. A binary you wrote keeps its name, attributes and sources. When you delete the source, Gazelle removes the binary, unless you changed its name or set another attribute.
 - Haskell: a module with a `main` counts. Gazelle sets `main_function` when the module is not `Main`, and updates it when you rename the module. It keeps a value that names another function than `main`. A main module that another module in the directory imports stays in the library too.
 - Ruby: a file that compares `__FILE__` with `$0` or `$PROGRAM_NAME` counts as a main. A script without that check stays in the library, so write its binary yourself. A main that another file in the directory requires stays in the library too.
+- Ruby: a `*_spec.rb` file gets a `ruby_test` that runs it with the `rspec` bin of your gem lock. Generate fails when the lock has no `rspec` gem. A file that requires `minitest/autorun`, `rspec/autorun` or `test/unit` runs itself. A `main` you set stays.
 - Swift: a source with `@main` and a `main.swift` count as a main. A `main.swift` that imports `UIKit` or `AppKit` gets no `swift_binary`. The main's file sees only the `public` code of the library, and must import its module.
 - Zig: a source with `pub fn main` counts as a main. The binary lists the files its main imports by name in `srcs`, and the files they embed in `extra_srcs`. When a directory has no library root, files that only mains import get no `zig_library`. A main that the library imports by name stays in the library too. Zig allows a file in only one module, so a main that uses the library cannot also import a file that the library imports.
 - CUDA: each `.cu` source with a `main` gets its own `cuda_binary`, with the `gpu_archs` of `dx_cuda_gpu_archs`. It depends on the `cuda_library` of the directory. When the file has the name of the directory, or a `.cc` main has the same name, the binary is `<file>_bin`.

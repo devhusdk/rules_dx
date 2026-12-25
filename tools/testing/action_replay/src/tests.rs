@@ -40,7 +40,7 @@ fn an_action_is_mapped_late_when_inputs_that_share_a_mapped_path_are_alike() {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, content).unwrap();
     }
-    let is_mapped = |sibling: &str, inputs: &[&str], output: &str| {
+    let is_mapped = |maps_paths: bool, inputs: &[&str], output: &str| {
         let inputs: Vec<_> = inputs
             .iter()
             .map(|input| json!([format!("bazel-out/{input}"), "", false, false]))
@@ -48,30 +48,20 @@ fn an_action_is_mapped_late_when_inputs_that_share_a_mapped_path_are_alike() {
         let action = json!({
             "inputs": inputs,
             "outputs": [[format!("bazel-out/{output}"), false]],
-            "mnemonic": "Make",
+            "maps_paths": maps_paths,
         });
-        let manifest = json!({"actions": [action, {
-            "argv": ["make", sibling],
-            "mnemonic": "Make",
-            "outputs": [["bazel-out/k8/bin/sibling", false]],
-        }]});
-        is_mapped_at_execution(&action, &manifest, |path| Ok(scratch.path().join(path))).unwrap()
+        is_mapped_at_execution(&action, |path| Ok(scratch.path().join(path))).unwrap()
     };
-    let mapped_sibling = "bazel-out/cfg/bin/sibling";
     let same = ["k8/bin/same", "k8-exec/bin/same"];
-    assert!(is_mapped(mapped_sibling, &same, "k8/bin/out"));
-    assert!(!is_mapped("bazel-out/k8/bin/sibling", &same, "k8/bin/out"));
-    assert!(!is_mapped(mapped_sibling, &same[..1], "k8/bin/out"));
-    assert!(!is_mapped(
-        mapped_sibling,
-        &["k8-exec/bin/same"],
-        "k8/bin/same"
-    ));
+    assert!(is_mapped(true, &same, "k8/bin/out"));
+    assert!(!is_mapped(false, &same, "k8/bin/out"));
+    assert!(!is_mapped(true, &same[..1], "k8/bin/out"));
+    assert!(!is_mapped(true, &["k8-exec/bin/same"], "k8/bin/same"));
     for name in ["other", "tree"] {
         let both = [format!("k8/bin/{name}"), format!("k8-exec/bin/{name}")];
         let [target, exec] = both.each_ref().map(String::as_str);
         assert!(!is_mapped(
-            mapped_sibling,
+            true,
             &[same[0], same[1], target, exec],
             "k8/bin/out"
         ));

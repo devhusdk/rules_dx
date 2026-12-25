@@ -1,12 +1,15 @@
 #[cfg(test)]
 #[path = "bazel_prints_tests.rs"]
 mod bazel_prints_tests;
-use crate::state_loss::without_escapes;
+use crate::state_loss::{verb, without_escapes};
 use core::fmt;
 use dx_error::stdio;
 use std::io::{self, Write};
 
 pub const QUIET_EVENT_FILTERS: &str = "--ui_event_filters=-info,-debug";
+pub const KEEP_ACTION_OUTPUT: &str = "--ui_keep_action_output";
+const INFO_FILTER: &str = "--ui_event_filters=-info";
+const RUN: &str = "run";
 const EVENT_FILTERS: &str = "--ui_event_filters=";
 const PRINT: &str = "DEBUG: ";
 const PRINTING_FILES: [&str; 2] = [".bzl", ".bazel"];
@@ -153,11 +156,23 @@ pub fn print_filtered(
     argv: Vec<String>,
     stderr: Box<dyn Write + Send>,
 ) -> (Vec<String>, Box<dyn Write + Send>) {
-    let (shown, quiet) = take_quiet_filter(argv);
-    if quiet {
-        (shown, Box::new(PrintFilter::new(stderr)))
+    let (shown, quiet) = take_quiet_filter(argv.clone());
+    if !quiet {
+        return (shown, stderr);
+    }
+    let launched = if verb(&argv) == Some(RUN) {
+        shown
     } else {
-        (shown, stderr)
+        argv.into_iter().map(without_debug_filter).collect()
+    };
+    (launched, Box::new(PrintFilter::new(stderr)))
+}
+
+fn without_debug_filter(arg: String) -> String {
+    if arg == QUIET_EVENT_FILTERS {
+        INFO_FILTER.to_owned()
+    } else {
+        arg
     }
 }
 

@@ -1,6 +1,7 @@
 """Analysis tests for the Zig optimize mode the wrappers build in."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
+load("//core:platform_analysistest.bzl", "platform_analysistest")
 
 visibility(["//zig/tests/fixtures/bench", "//zig/tests/fixtures/hello"])
 
@@ -45,6 +46,44 @@ _mode_opt_test = analysistest.make(
     extra_target_under_test_aspects = [_zig_argv_aspect],
     config_settings = _NO_COVERAGE | {"//command_line_option:compilation_mode": "opt"},
 )
+
+_ZigLinksInfo = provider(doc = "Separate link actions under one wrapper.", fields = {"outputs": "list of the names of the linked files"})
+
+def _zig_links_aspect_impl(target, ctx):
+    """Collects the files that a separate Zig link writes for the target and the wrapped target under it."""
+    outputs = [f.basename for a in target.actions if a.mnemonic == "ZigLinkExe" for f in a.outputs.to_list()]
+    dep = getattr(ctx.rule.attr, "upstream", None)
+    if type(dep) == "list":
+        dep = dep[0]
+    if dep and _ZigLinksInfo in dep:
+        outputs.extend(dep[_ZigLinksInfo].outputs)
+    return [_ZigLinksInfo(outputs = outputs)]
+
+_zig_links_aspect = aspect(
+    implementation = _zig_links_aspect_impl,
+    attr_aspects = ["upstream"],
+)
+
+def _macos_links_impl(ctx):
+    env = analysistest.begin(ctx)
+    asserts.equals(env, ctx.attr.links, len(analysistest.target_under_test(env)[_ZigLinksInfo].outputs))
+    return analysistest.end(env)
+
+def _macos_links_test(compilation_mode, strip):
+    return platform_analysistest(
+        _macos_links_impl,
+        attrs = {"links": attr.int(doc = "Number of links that the target runs apart from its compile action.")},
+        extra_target_under_test_aspects = [_zig_links_aspect],
+        config_settings = _NO_COVERAGE | {
+            "//command_line_option:compilation_mode": compilation_mode,
+            "//command_line_option:platforms": str(Label("//tools/platforms:macos_arm64")),
+            "//command_line_option:strip": strip,
+        },
+    )
+
+_macos_opt_links_test = _macos_links_test("opt", "sometimes")
+_macos_opt_unstripped_links_test = _macos_links_test("opt", "never")
+_macos_dbg_links_test = _macos_links_test("dbg", "sometimes")
 
 _ZigUpstreamRootsInfo = provider(doc = "Output roots of the wrapped target.", fields = {"roots": "sorted list of root paths"})
 
@@ -102,6 +141,12 @@ def zig_release_fast_failure_test(name, target, size):
 def zig_zigopts_failure_test(name, target, size, message = "zigopts set ReleaseFast"):
     """Asserts that target fails analysis on ReleaseFast from zigopts without allow_release_fast."""
     _zigopts_failure_test(name = name, size = size, target_under_test = target, message = message)
+
+def zig_macos_links_tests(name, target, size):
+    """Asserts that target links apart from its compile action for macOS under -c opt, but not when it keeps the debug info."""
+    _macos_opt_links_test(name = name + "_opt", size = size, target_under_test = target, links = 1)
+    _macos_opt_unstripped_links_test(name = name + "_opt_unstripped", size = size, target_under_test = target, links = 0)
+    _macos_dbg_links_test(name = name + "_dbg", size = size, target_under_test = target, links = 0)
 
 def zig_shared_configuration_test(name, target, size):
     """Asserts that the upstream of target builds in the configuration of target."""

@@ -1,7 +1,6 @@
 import fs from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
-import { isAbsolute, join, relative, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 import { inspect } from "node:util";
 import * as td from "typedoc";
 
@@ -114,28 +113,6 @@ function hideUndeclaredFiles(isDeclared) {
 	Object.assign(fs, original);
 }
 
-function relativeSymbolPaths(json, cwd) {
-	for (const symbol of Object.values(json.symbolIdMap ?? {})) {
-		if (
-			symbol.packageName === td.ReflectionSymbolId.UNKNOWN_PACKAGE &&
-			isAbsolute(symbol.packagePath)
-		) {
-			symbol.packagePath = relative(cwd, symbol.packagePath)
-				.split("\\")
-				.join("/");
-		}
-	}
-	return json;
-}
-
-async function relativizeJson(file) {
-	const json = JSON.parse(await readFile(file, "utf8"));
-	await writeFile(
-		file,
-		JSON.stringify(relativeSymbolPaths(json, process.cwd()), null, "\t"),
-	);
-}
-
 async function run(app) {
 	const opt = (name) => app.options.getValue(name);
 	if (opt("watch")) {
@@ -179,9 +156,6 @@ async function run(app) {
 	}
 	if (opt("emit") !== "none") {
 		await app.generateOutputs(project);
-		if (opt("json")) {
-			await relativizeJson(opt("json"));
-		}
 		if (app.logger.hasErrors()) {
 			return ExitCodes.OutputError;
 		}

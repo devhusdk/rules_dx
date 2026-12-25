@@ -23,6 +23,7 @@ type externalParser struct {
 	Discover    string
 	DefaultRepo string
 	HubPerSet   bool
+	Tag         *lockTag
 	Below       func(c *config.Config, rel string) (bool, error)
 	Place       func(m externalManifest, rel string) externalManifest
 	Parse       func(content []byte, path string) (externalManifest, error)
@@ -42,39 +43,46 @@ type externalManifest interface {
 var externalParsers = map[string]externalParser{
 	"go": {
 		Discover: registryEntry("go").Manifest,
+		Tag:      &lockTag{Ecosystem: "go", Upstream: []extensionFile{{"gazelle", "//:extensions.bzl"}}, Lock: "go_mod"},
 		Parse:    parseGoModManifest,
 	},
 	"maven": {
 		Discover:    registryEntry("maven").Lock,
 		DefaultRepo: registryEntry("maven").Hub,
+		Tag:         &lockTag{Ecosystem: "maven", Upstream: []extensionFile{{"rules_jvm_external", "//:extensions.bzl"}}, Class: "install", Hub: "name", DefaultHub: registryEntry("maven").Hub, Lock: "lock_file"},
 		Parse:       parseMavenManifest,
 	},
 	"python": {
 		Discover:    registryEntry("uv").Lock,
 		DefaultRepo: registryEntry("uv").Hub,
+		Tag:         &lockTag{Ecosystem: "uv", Upstream: []extensionFile{{"rules_py", "//uv:extensions.bzl"}}, Hub: "hub_name", Lock: "lock", SharedHub: true},
 		Parse:       parseUVLockManifest,
 	},
 	"pub": {
 		Discover:    registryEntry("pub").Lock,
 		DefaultRepo: registryEntry("pub").Hub,
+		Tag:         &lockTag{Ecosystem: "pub", Upstream: []extensionFile{{"rules_dart", "//dart/pub:extensions.bzl"}, {"rules_flutter", "//flutter/pub:extensions.bzl"}, {"rules_dx", "//flutter:extensions.bzl"}}, Hub: "name", Lock: "lock"},
 		Parse:       parsePubLockManifest,
 	},
 	"hex": {
 		Discover:    registryEntry("hex").Lock,
 		DefaultRepo: registryEntry("hex").Hub,
 		HubPerSet:   true,
+		Tag:         &lockTag{Ecosystem: "hex", Hub: "name", Lock: "lock"},
 		Parse:       parseHexLockManifest,
 	},
 	"julia": {
 		Discover:    registryEntry("julia").Lock,
 		DefaultRepo: registryEntry("julia").Hub,
 		HubPerSet:   true,
+		Tag:         &lockTag{Ecosystem: "julia", Upstream: []extensionFile{{"rules_julia", "//julia/pkg:extensions.bzl"}}, Hub: "name", Lock: "lockfile"},
 		Parse:       parseJuliaLockManifest,
 	},
 	"nuget": {
 		Discover:    registryEntry("nuget").Lock,
 		DefaultRepo: registryEntry("nuget").Hub,
 		HubPerSet:   true,
+		Tag:         &lockTag{Ecosystem: "nuget", Hub: "name", Lock: "lock"},
 		Parse:       parseNugetLockManifest,
 	},
 	"npm": {
@@ -89,6 +97,66 @@ type externalSource struct {
 	Repo     string
 	Path     string
 	Manifest externalManifest
+	Tag      *ModuleTag
+	Problem  string
+}
+
+func (p externalParser) inDefaultHub(src externalSource) bool {
+	return p.Tag != nil && p.Tag.DefaultHub != "" && src.Repo == p.Tag.DefaultHub
+}
+
+func (s externalSource) provides(name string) bool {
+	labels, _ := s.Manifest.Lookup(s.Repo, name)
+	return len(labels) > 0
+}
+
+func (s externalSource) lookup(name string) ([]label.Label, string) {
+	labels, hint := s.Manifest.Lookup(s.Repo, name)
+	if s.Tag == nil {
+		return labels, hint
+	}
+	var out []label.Label
+	for _, l := range labels {
+		apparent, imported := s.Tag.Imported(l.Repo)
+		switch {
+		case imported:
+			l.Repo = apparent
+		case s.Tag.unreadImport(l.Repo) != "":
+			hint = s.Tag.unreadImport(l.Repo)
+			continue
+		case s.Repo != "":
+			hint = fmt.Sprintf("@%s provides it, but %s does not import that repository; add use_repo(%s, %q)", l.Repo, s.Tag.File, s.Tag.Proxy, l.Repo)
+			continue
+		}
+		out = append(out, l)
+	}
+	return out, hint
+}
+
+type taggedSources struct {
+	sources        []externalSource
+	problems       []lockProblem
+	defaultUnknown string
+}
+
+func readTaggedSources(c *config.Config, eco string) taggedSources {
+	parser := externalParsers[eco]
+	if parser.Tag == nil {
+		return taggedSources{}
+	}
+	return Cached(c, "module lock tags", eco, func() taggedSources {
+		locks := readHubLocks(c.RepoRoot, *parser.Tag)
+		tagged := taggedSources{problems: locks.problems, defaultUnknown: locks.defaultUnknown}
+		for _, lock := range locks.locks {
+			src, problem := lock.source(parser, absPath(c, lock.path))
+			if problem != "" {
+				tagged.problems = append(tagged.problems, lockProblem{lock.path, problem})
+				continue
+			}
+			tagged.sources = append(tagged.sources, src)
+		}
+		return tagged
+	})
 }
 
 type unreadableManifest struct{ err error }
@@ -98,9 +166,10 @@ func (m unreadableManifest) Lookup(_, _ string) ([]label.Label, string) {
 }
 
 type externalIndex struct {
-	rel     string
-	sources map[string][]externalSource
-	known   *externalKnown
+	rel      string
+	sources  map[string][]externalSource
+	directed map[string]bool
+	known    *externalKnown
 }
 
 type externalKnown struct {
@@ -112,7 +181,7 @@ func (k *externalKnown) add(eco string, src externalSource) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	for _, have := range k.byEco[eco] {
-		if have.Path == src.Path {
+		if have.Path == src.Path && have.Repo == src.Repo {
 			return
 		}
 	}
@@ -139,19 +208,25 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		return nil
 	}
 	var sources map[string][]externalSource
+	var directed map[string]bool
 	known := &externalKnown{byEco: map[string][]externalSource{}}
 	if parent != nil {
 		sources = parent.sources
+		directed = parent.directed
 		known = parent.known
 	}
 	cloned := false
-	set := func(eco string, list []externalSource) {
+	set := func(eco string, list []externalSource, byDirective bool) {
 		if !cloned {
 			next := make(map[string][]externalSource, len(sources)+1)
 			maps.Copy(next, sources)
 			sources = next
+			nextDirected := make(map[string]bool, len(directed)+1)
+			maps.Copy(nextDirected, directed)
+			directed = nextDirected
 			cloned = true
 		}
+		directed[eco] = byDirective
 		if len(list) == 0 {
 			delete(sources, eco)
 			return
@@ -162,7 +237,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 	for _, eco := range ecos {
 		parser := externalParsers[eco]
 		unreadable := func(file string, err error) {
-			set(eco, append(slices.Clone(sources[eco]), externalSource{Repo: parser.hubAt(rel), Path: file, Manifest: unreadableManifest{err}}))
+			set(eco, append(slices.Clone(sources[eco]), externalSource{Repo: parser.hubAt(rel), Path: file, Manifest: unreadableManifest{err}}), directed[eco])
 		}
 		if rel != "" && parser.Below != nil {
 			below, err := parser.Below(c, rel)
@@ -173,8 +248,28 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 				continue
 			}
 		}
+		var here []externalSource
+		tagged := readTaggedSources(c, eco)
+		for _, src := range tagged.sources {
+			if parent == nil {
+				known.add(eco, src)
+			}
+			if packageDir(src.Path) == rel {
+				here = append(here, src)
+			}
+		}
+		if len(here) > 0 {
+			set(eco, here, false)
+		}
 		relPath := path.Join(rel, parser.Discover)
-		if !IsFile(c, relPath) {
+		if len(here) > 0 || !IsFile(c, relPath) {
+			continue
+		}
+		if len(tagged.sources)+len(tagged.problems) > 0 {
+			if parser.Tag.Hub != "" {
+				problem := fmt.Sprintf("%s is not the lock of any tag in MODULE.bazel; name it in a tag, or choose a lock with \"# gazelle:%s %s <lock>\" in %s", relPath, ExternalDirective, eco, BuildFilePath(c, rel))
+				set(eco, []externalSource{{Path: relPath, Problem: problem}}, false)
+			}
 			continue
 		}
 		manifest, err := loadExternal(parser, filepath.Join(c.RepoRoot, filepath.FromSlash(relPath)), relPath)
@@ -187,7 +282,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 		}
 		src := externalSource{Repo: parser.hubAt(rel), Path: relPath, Manifest: manifest}
 		known.add(eco, src)
-		set(eco, []externalSource{src})
+		set(eco, []externalSource{src}, false)
 	}
 	var errs []string
 	if f != nil {
@@ -224,7 +319,7 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 				if len(fields) == 3 {
 					errs = append(errs, fmt.Sprintf("dx_external: //%s: malformed # gazelle:dx_external %s; off takes no repo", rel, d.Value))
 				}
-				set(eco, list)
+				set(eco, list, true)
 				continue
 			}
 			relPath := path.Clean(strings.TrimPrefix(file, "//"))
@@ -232,71 +327,220 @@ func ConfigureExternal(c *config.Config, rel string, f *rule.File) []string {
 			manifest, err := loadExternal(parser, abs, relPath)
 			if err != nil {
 				errs = append(errs, fmt.Sprintf("dx_external: //%s: %s %s: %v", rel, eco, relPath, err))
-				set(eco, list)
+				set(eco, list, true)
 				continue
 			}
-			set(eco, append(append([]externalSource(nil), list...), externalSource{Repo: repo, Path: relPath, Manifest: manifest}))
+			named := []externalSource{{Repo: repo, Path: relPath, Manifest: manifest}}
+			if len(fields) == 2 {
+				tagged, problem := taggedAt(c, eco, relPath)
+				if problem != "" {
+					errs = append(errs, fmt.Sprintf("dx_external: //%s: cannot tell the hub of %s: %s; or write the hub after the path in the dx_external line", rel, relPath, problem))
+					set(eco, list, true)
+					continue
+				}
+				if len(tagged) > 0 {
+					named = tagged
+				}
+			}
+			set(eco, append(slices.Clone(list), named...), true)
 		}
 	}
-	c.Exts[ExternalDirective] = &externalIndex{rel: rel, sources: sources, known: known}
+	c.Exts[ExternalDirective] = &externalIndex{rel: rel, sources: sources, directed: directed, known: known}
 	return errs
 }
 
-func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, string) {
+func packageDir(file string) string {
+	if dir := path.Dir(file); dir != "." {
+		return dir
+	}
+	return ""
+}
+
+func taggedAt(c *config.Config, eco, relPath string) ([]externalSource, string) {
+	tagged := readTaggedSources(c, eco)
+	var named []externalSource
+	for _, src := range tagged.sources {
+		if src.Path == relPath {
+			named = append(named, src)
+		}
+	}
+	if len(named) > 0 || externalParsers[eco].DefaultRepo == "" {
+		return named, ""
+	}
+	for _, problem := range tagged.problems {
+		if problem.path == "" || problem.path == relPath {
+			return nil, problem.text
+		}
+	}
+	if len(tagged.sources) > 0 {
+		return nil, "name it in a tag in MODULE.bazel"
+	}
+	return nil, ""
+}
+
+type sourceOrder struct {
+	defaultHub     []externalSource
+	others         [][]externalSource
+	defaultUnknown string
+}
+
+func sourcesFor(c *config.Config, ecosystem string) (sourceOrder, string) {
 	idx := inheritedExternal(c)
 	if idx == nil {
-		return nil, ""
+		return sourceOrder{}, ""
 	}
-	var out []label.Label
-	seen := map[label.Label]bool{}
-	hint := ""
-	primary := externalParsers[ecosystem].DefaultRepo
-	for _, tier := range []func(externalSource) bool{
-		func(src externalSource) bool { return primary != "" && src.Repo == primary },
-		func(src externalSource) bool { return primary == "" || src.Repo != primary },
-	} {
-		for _, src := range idx.sources[ecosystem] {
-			if !tier(src) {
-				continue
-			}
-			labels, h := src.Manifest.Lookup(src.Repo, name)
-			for _, l := range labels {
-				if !seen[l] {
-					seen[l] = true
-					out = append(out, l)
-				}
-			}
-			if hint == "" && h != "" {
-				hint = h + " (" + src.Path + ")"
+	parser := externalParsers[ecosystem]
+	nearest := idx.sources[ecosystem]
+	var tagged taggedSources
+	if !idx.directed[ecosystem] {
+		tagged = readTaggedSources(c, ecosystem)
+		if len(tagged.problems) > 0 {
+			addModuleProblems(tagged.problems)
+			return sourceOrder{}, tagged.problems[0].text
+		}
+	}
+	for _, src := range nearest {
+		if src.Problem != "" {
+			addModuleProblems([]lockProblem{{src.Path, src.Problem}})
+			return sourceOrder{}, src.Problem
+		}
+	}
+	order := sourceOrder{defaultUnknown: tagged.defaultUnknown}
+	split := func(sources []externalSource) {
+		var others []externalSource
+		for _, src := range sources {
+			if parser.inDefaultHub(src) {
+				order.defaultHub = append(order.defaultHub, src)
+			} else {
+				others = append(others, src)
 			}
 		}
-		if len(out) > 0 {
-			return out, ""
+		order.others = append(order.others, others)
+	}
+	split(nearest)
+	split(slices.DeleteFunc(slices.Clone(tagged.sources), func(src externalSource) bool { return parser.replacedBy(src, nearest) }))
+	return order, ""
+}
+
+func (p externalParser) replacedBy(src externalSource, nearest []externalSource) bool {
+	return slices.ContainsFunc(nearest, func(have externalSource) bool {
+		return have.Repo == src.Repo && (have.Path == src.Path || p.Tag != nil && p.Tag.SharedHub)
+	})
+}
+
+func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, string) {
+	order, problem := sourcesFor(c, ecosystem)
+	if problem != "" {
+		return nil, problem
+	}
+	labels, hint := lookupAll(order.defaultHub, name)
+	if anyProvides(order.defaultHub, name) {
+		return labels, hint
+	}
+	for _, sources := range order.others {
+		found, otherHint := lookupAll(sources, name)
+		if i := slices.IndexFunc(sources, func(src externalSource) bool { return src.provides(name) }); i >= 0 {
+			if order.defaultUnknown != "" {
+				return nil, fmt.Sprintf("@%s provides it, but %s", sources[i].Repo, order.defaultUnknown)
+			}
+			return found, otherHint
+		}
+		if hint == "" {
+			hint = otherHint
 		}
 	}
 	return nil, hint
 }
 
-func ExternalElsewhere(c *config.Config, ecosystem, name string) string {
+func anyProvides(sources []externalSource, name string) bool {
+	return slices.ContainsFunc(sources, func(src externalSource) bool { return src.provides(name) })
+}
+
+func lookupAll(sources []externalSource, name string) ([]label.Label, string) {
+	var out []label.Label
+	seen := map[label.Label]bool{}
+	hint := ""
+	for _, src := range sources {
+		labels, h := src.lookup(name)
+		for _, l := range labels {
+			if !seen[l] {
+				seen[l] = true
+				out = append(out, l)
+			}
+		}
+		if hint == "" && h != "" {
+			hint = h + " (" + src.Path + ")"
+		}
+	}
+	if len(out) > 0 {
+		return out, ""
+	}
+	return nil, hint
+}
+
+func ExternalLabelsBeside(c *config.Config, ecosystem, repo, beside, name string) []label.Label {
+	order, _ := sourcesFor(c, ecosystem)
+	inRepo := func(src externalSource, name string) []label.Label {
+		labels, _ := src.lookup(name)
+		return slices.DeleteFunc(slices.Clone(labels), func(l label.Label) bool { return l.Repo != repo })
+	}
+	hasBeside := func(src externalSource) bool { return len(inRepo(src, beside)) > 0 }
+	groups := append([][]externalSource{order.defaultHub}, order.others...)
+	first := slices.IndexFunc(groups, func(sources []externalSource) bool { return slices.ContainsFunc(sources, hasBeside) })
+	if first < 0 {
+		return nil
+	}
+	var out []label.Label
+	for _, src := range groups[first] {
+		if !hasBeside(src) {
+			continue
+		}
+		labels := inRepo(src, name)
+		if len(labels) == 0 {
+			return nil
+		}
+		for _, l := range labels {
+			if !slices.Contains(out, l) {
+				out = append(out, l)
+			}
+		}
+	}
+	return out
+}
+
+func ExternalElsewhere(c *config.Config, language, ecosystem, name string) string {
 	idx := inheritedExternal(c)
 	if idx == nil {
 		return ""
 	}
+	parser, inUse := externalParsers[ecosystem], idx.sources[ecosystem]
 	for _, src := range idx.known.list(ecosystem) {
-		if slices.ContainsFunc(idx.sources[ecosystem], func(have externalSource) bool { return have.Path == src.Path }) {
+		if parser.replacedBy(src, inUse) {
 			continue
 		}
-		if labels, _ := src.Manifest.Lookup(src.Repo, name); len(labels) == 0 {
+		labels, _ := src.lookup(name)
+		if len(labels) == 0 {
 			continue
+		}
+		if len(inUse) > 0 {
+			target := labels[0].String()
+			if len(labels) > 1 {
+				target = "<label>\" with one of " + formatLabels(labels)
+			} else {
+				target += "\""
+			}
+			return fmt.Sprintf("%s provides it; add \"# gazelle:resolve %s %s %s to BUILD.bazel", src.Path, language, name, target)
 		}
 		directive := ExternalDirective + " " + ecosystem + " " + src.Path
-		if src.Repo != "" {
+		if src.Repo != "" && src.Tag == nil {
 			directive += " " + src.Repo
 		}
 		return fmt.Sprintf("%s provides it; add \"# gazelle:%s\" to BUILD.bazel", src.Path, directive)
 	}
 	return ""
 }
+
+var errNoSuchFile = errors.New("no such file")
 
 type externalCacheKey struct {
 	eco  string
@@ -319,7 +563,7 @@ func loadExternal(parser externalParser, abs, relPath string) (externalManifest,
 	info, err := os.Stat(abs)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, fmt.Errorf("no such file")
+			return nil, errNoSuchFile
 		}
 		return nil, err
 	}

@@ -20,6 +20,8 @@ type lockRegistryEntry struct {
 	Lock      string `json:"lock"`
 	Hub       string `json:"hub"`
 	Imports   string `json:"imports"`
+	Extension string `json:"extension"`
+	Tag       string `json:"tag"`
 }
 
 var registryEntries = func() map[string]lockRegistryEntry {
@@ -74,6 +76,7 @@ func init() {
 			Discover:    e.Lock,
 			DefaultRepo: e.Hub,
 			HubPerSet:   true,
+			Tag:         &lockTag{Ecosystem: e.Ecosystem, Hub: "name", Lock: "lock"},
 			Parse:       parseLockManifest(e),
 		}
 	}

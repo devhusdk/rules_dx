@@ -46,11 +46,9 @@ Next to a `dub.json`:
 - An import resolves to the `@dub//<package>` that provides it in
   `dub.lock.json`.
 
-Two directives change resolution. Put them in a BUILD file:
-
-- `# gazelle:dx_external dub dub.lock.json <repo>` names the hub something other
-  than `dub`, for example `dub_packages`.
-- `# gazelle:resolve d <module> <label>` overrides one import.
+Gazelle reads the lock and the hub name from `dub.lock` in `MODULE.bazel`, so
+both can have another name. To override one import, put
+`# gazelle:resolve d <module> <label>` in a BUILD file.
 
 ## Tests
 

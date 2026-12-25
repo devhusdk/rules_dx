@@ -90,6 +90,7 @@ python_test(
     tags = ["manual"],
     deps = [
         ":conformance",
+        "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],
 )
@@ -100,7 +101,10 @@ python_test(
     data = ["pytest.ini"],
     dep_group = "hello",
     imports = ["."],
-    deps = ["@dx_pypi_fixtures//pytest"],
+    deps = [
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+    ],
 )
 
 python_test(
@@ -111,6 +115,7 @@ python_test(
     tags = ["manual"],
     deps = [
         ":conformance",
+        "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],
 )
@@ -121,7 +126,10 @@ python_test(
     dep_group = "hello",
     imports = ["."],
     tags = ["manual"],
-    deps = ["@dx_pypi_fixtures//pytest"],
+    deps = [
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+    ],
 )
 
 grpc_stubs(

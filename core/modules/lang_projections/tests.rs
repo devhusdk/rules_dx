@@ -37,7 +37,7 @@ fn sample() -> BTreeMap<String, Value> {
             "docs": {"bzl": "py/private/docs:docs.bzl", "aspects": ["real_py_docs_aspect"]},
             "commands": {"python_interpreter": "@rules_dx//py:python"},
             "setup": {"hubs": [
-                {"ecosystem": "pip", "manifest": "req.in", "lock": "req.txt", "hub": "pypi", "imports": "provides", "state": null, "sources": ["*.cfg", "*.ini"], "toolchain_inputs": ["@rules_dx//py:interpreter_version"]},
+                {"ecosystem": "pip", "extension": "@rules_dx//py:extensions.bzl", "tag": "project", "manifest": "req.in", "lock": "req.txt", "hub": "pypi", "imports": "provides", "state": null, "sources": ["*.cfg", "*.ini"], "toolchain_inputs": ["@rules_dx//py:interpreter_version"]},
                 {"ecosystem": "nolock", "manifest": "x", "lock": null, "hub": "h", "imports": "provides", "state": null},
             ]},
         }),
@@ -241,7 +241,7 @@ fn lock_registry_skips_hubs_without_a_lock() {
     let json: Value = serde_json::from_str(&lock_registry_json(&entries).unwrap()).unwrap();
     assert_eq!(
         json,
-        serde_json::json!([{"ecosystem": "pip", "hub": "pypi", "imports": "provides", "lock": "req.txt", "manifest": "req.in"}])
+        serde_json::json!([{"ecosystem": "pip", "extension": "@rules_dx//py:extensions.bzl", "hub": "pypi", "imports": "provides", "lock": "req.txt", "manifest": "req.in", "tag": "project"}])
     );
 }
 

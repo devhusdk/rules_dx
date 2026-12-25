@@ -66,6 +66,7 @@ go_library(
         "jvmmask.go",
         "jvmplatform.go",
         "langcore.go",
+        "locktags.go",
         "macros.go",
         "manifest.go",
         "moduledeps.go",

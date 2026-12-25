@@ -4,8 +4,6 @@ load("//dart:defs.bzl", "dart_binary")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":flutter_kernel.bzl", "flutter_dart_kernel")
 
-# gazelle:dx_external pub dart/private/tools/dart_apitool/pubspec.lock dart_apitool_deps
-
 package(default_visibility = ["//:__subpackages__"])
 
 exports_files([

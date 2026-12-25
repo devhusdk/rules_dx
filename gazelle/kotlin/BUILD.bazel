@@ -126,7 +126,10 @@ go_test(
 
 real_source_target(
     name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "testdata/exposed_api_two_hubs/MODULE.bazel",
+    ],
     tags = ["corpus"],
     visibility = ["//tools/ci:__pkg__"],
 )

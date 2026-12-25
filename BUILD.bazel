@@ -25,14 +25,6 @@ load("//tools/testing:module_srcs.bzl", "module_srcs")
 # gazelle:dx_rust_corpus true
 # gazelle:dx_module_srcs true
 # gazelle:dx_rust_crates_hub dx_crates
-# gazelle:dx_external maven java/private/deps/maven_install.json maven
-# gazelle:dx_external maven java/private/deps/rules_android_maven_install.json rules_android_maven
-# gazelle:dx_external maven java/private/deps/scala3_test/maven_install.json dx_scala3_test
-# gazelle:dx_external maven java/private/deps/scalafix/maven_install.json dx_scalafix
-# gazelle:dx_external maven java/private/deps/dokka/maven_install.json dx_dokka
-# gazelle:dx_external maven java/private/deps/pmd/maven_install.json dx_pmd
-# gazelle:resolve go github.com/bazelbuild/rules_go/go/runfiles @rules_go//go/runfiles
-# gazelle:dx_external go go/private/deps/go.mod
 # gazelle:exclude gazelle/*/testdata
 # gazelle:exclude gazelle/protobuf/tests
 # gazelle:exclude tools/docs/components/fixture

@@ -20,6 +20,7 @@ python_test(
     imports = ["."],
     deps = [
         ":web_server",
+        "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],
 )
@@ -32,6 +33,7 @@ python_test(
     deps = [
         ":web_server",
         "//core/quality/tools/python:link_directory",
+        "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],
 )

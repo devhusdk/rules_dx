@@ -137,7 +137,10 @@ python_test(
     srcs = ["temp_dir_test.py"],
     dep_group = "hello",
     imports = ["."],
-    deps = ["@dx_pypi_fixtures//pytest"],
+    deps = [
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+    ],
 )
 
 python_test(
@@ -147,6 +150,7 @@ python_test(
     imports = ["."],
     deps = [
         "//python/private/coverage:dx_script_tests",
+        "@dx_pypi_fixtures//coverage",
         "@dx_pypi_fixtures//pytest",
     ],
 )

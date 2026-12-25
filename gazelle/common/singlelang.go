@@ -325,11 +325,10 @@ func (l *SingleLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Re
 		names := set.Names
 		spec.Optional = func(string) bool { return set.Optional }
 		if extra := l.apiImports(c, r, from.Pkg, names); len(extra) > 0 {
-			optional := make(map[string]bool, len(extra))
+			spec.Derived = make(map[string]bool, len(extra))
 			for _, name := range extra {
-				optional[name] = true
+				spec.Derived[name] = true
 			}
-			spec.Optional = func(name string) bool { return set.Optional || optional[name] }
 			raw = WrapImportSet(append(slices.Clone(names), extra...))
 		}
 	}
@@ -382,7 +381,7 @@ func (l *SingleLang) ResolveSpecFor(c *config.Config, r *rule.Rule, from label.L
 		},
 		FailUnresolved: func(from label.Label, name string, hint string) {
 			if hint == "" && l.spec.External != "" {
-				hint = ExternalElsewhere(c, l.spec.External, name)
+				hint = ExternalElsewhere(c, l.spec.LanguageName, l.spec.External, name)
 			}
 			if hint != "" {
 				hint += "; "

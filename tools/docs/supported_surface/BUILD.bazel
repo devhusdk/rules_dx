@@ -27,7 +27,10 @@ python_test(
     ],
     dep_group = "hello",
     imports = ["."],
-    deps = ["@dx_pypi_fixtures//pytest"],
+    deps = [
+        "@dx_pypi_fixtures//coverage",
+        "@dx_pypi_fixtures//pytest",
+    ],
 )
 
 real_source_target(

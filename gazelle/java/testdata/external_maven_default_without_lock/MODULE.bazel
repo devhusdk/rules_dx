@@ -1,0 +1,9 @@
+maven = use_extension("@rules_jvm_external//:extensions.bzl", "maven")
+maven.install(
+    artifacts = ["com.google.guava:guava:33.4.0-jre"],
+)
+maven.install(
+    name = "spark",
+    lock_file = "//jvm:spark.json",
+)
+use_repo(maven, "maven", "spark")

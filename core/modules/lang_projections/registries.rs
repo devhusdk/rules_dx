@@ -23,6 +23,8 @@ pub(super) fn lock_registry_entries(
                 ecosystem.clone(),
                 serde_json::json!({
                     "ecosystem": ecosystem,
+                    "extension": hub["extension"],
+                    "tag": hub["tag"],
                     "manifest": hub["manifest"],
                     "lock": hub["lock"],
                     "hub": hub["hub"],

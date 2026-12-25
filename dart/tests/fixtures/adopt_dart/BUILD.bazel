@@ -1,8 +1,6 @@
 load("@rules_dx//core:defs.bzl", "yaml_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 
-# gazelle:dx_external pub dart/private/deps/pubspec.lock dx_dart_deps
-
 package(default_visibility = ["//visibility:public"])
 
 real_source_target(

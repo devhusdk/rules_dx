@@ -14,6 +14,7 @@ import (
 	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 	"github.com/bazelbuild/bazel-gazelle/config"
 	"github.com/bazelbuild/bazel-gazelle/language"
+	"github.com/bazelbuild/bazel-gazelle/repo"
 	"github.com/bazelbuild/bazel-gazelle/resolve"
 	"github.com/devhusdk/rules_dx/gazelle/common"
 )
@@ -23,6 +24,9 @@ const (
 	libraryKind  = "python_library"
 	testKind     = "python_test"
 	binaryKind   = "python_binary"
+
+	pytestImport   = "pytest"
+	coverageImport = "coverage"
 
 	runfilesImport = "python.runfiles"
 )
@@ -114,6 +118,51 @@ func (l *pythonLang) Imports(_ *config.Config, r *rule.Rule, f *rule.File) []res
 		specs = append(specs, resolve.ImportSpec{Lang: languageName, Imp: module})
 	}
 	return specs
+}
+
+func (l *pythonLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.RemoteCache, r *rule.Rule, raw any, from label.Label) {
+	spec := l.ResolveSpecFor(c, r, from)
+	if onlyImpliesCoverage(raw) {
+		lookup := spec.External
+		spec.External = func(name string) ([]label.Label, string) {
+			if name != coverageImport {
+				return lookup(name)
+			}
+			var labels []label.Label
+			for _, hub := range pytestHubs(c, lookup) {
+				labels = append(labels, common.ExternalLabelsBeside(c, languageName, hub, pytestImport, coverageImport)...)
+			}
+			return labels, ""
+		}
+	}
+	common.ResolveSingle(c, ix, r, raw, from, spec)
+}
+
+func onlyImpliesCoverage(raw any) bool {
+	refs, _ := common.UnwrapRefImportSet(raw)
+	implied := false
+	for _, ref := range refs {
+		if ref.Root != coverageImport {
+			continue
+		}
+		if !ref.Implied {
+			return false
+		}
+		implied = true
+	}
+	return implied
+}
+
+func pytestHubs(c *config.Config, lookup func(string) ([]label.Label, string)) []string {
+	if mapped, ok := resolve.FindRuleWithOverride(c, resolve.ImportSpec{Lang: languageName, Imp: pytestImport}, languageName); ok {
+		return []string{mapped.Repo}
+	}
+	var hubs []string
+	labels, _ := lookup(pytestImport)
+	for _, found := range labels {
+		hubs = append(hubs, found.Repo)
+	}
+	return hubs
 }
 
 func findModule(c *config.Config, ix *resolve.RuleIndex, ref common.ImportRef) common.JSLookup {
@@ -384,7 +433,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 			}
 			kind = testKind
 			if !p.plain {
-				refs = append(slices.Clone(refs), common.ImportRef{Spec: "pytest", Root: "pytest"}, common.ImportRef{Spec: "coverage", Root: "coverage", Optional: true})
+				refs = append(slices.Clone(refs), common.ImportRef{Spec: pytestImport, Root: pytestImport}, common.ImportRef{Spec: coverageImport, Root: coverageImport, Optional: true, Implied: true})
 			}
 		}
 		r := rule.NewRule(kind, p.name)

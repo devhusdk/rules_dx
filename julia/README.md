@@ -64,9 +64,8 @@ at or above it.
 - It leaves a `Project.toml` without a `name` alone.
 - It never generates a `julia_binary`, and it ignores `[weakdeps]`.
 - A package that the `Manifest.bazel.json` lists resolves to
-  `@julia//:<Name>`. For a manifest elsewhere, or a hub with another name, add
-  `# gazelle:dx_external julia <path> <hub>` to a `BUILD.bazel` above the
-  package.
+  `@julia//:<Name>`. Gazelle reads the manifest and the hub name from the
+  `from_manifest` tag in `MODULE.bazel`, so both can have another name.
 
 A `julia_test` that loads `Test` and runs no `@test` fails. This also happens
 when only a dependency loads `Test`; add one `@test` to the script to fix it.

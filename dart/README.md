@@ -44,14 +44,10 @@ package per folder that holds a `pubspec.yaml`:
 - one `dart_test` per `test/**/*_test.dart`. The other `.dart` files under
   `test/` go into each test's `srcs`.
 
-Point Gazelle at the lock so pub imports resolve to hub targets:
-
-```python
-# gazelle:dx_external pub third_party/dart/pubspec.lock my_pub_deps
-```
-
-Without the directive, Gazelle finds a `pubspec.lock` next to the pubspec or
-in a parent folder and uses the hub `pub_deps`. An import resolves to a
+Gazelle reads the lock and the hub name from the `from_lock` tag in
+`MODULE.bazel`, so pub imports resolve to hub targets. Without a tag, it finds
+a `pubspec.lock` next to the pubspec or in a parent folder and uses the hub
+`pub_deps`. An import resolves to a
 library in your repository first, so workspace members and `path:` packages
 need no hub entry.
 

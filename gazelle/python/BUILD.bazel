@@ -37,6 +37,7 @@ go_library(
         "@com_github_odvcencio_gotreesitter//grammars/python",
         "@gazelle//config",
         "@gazelle//language",
+        "@gazelle//repo",
         "@gazelle//resolve",
         "@gazelle//v2/label",
         "@gazelle//v2/rule",
@@ -82,7 +83,11 @@ go_test(
 
 real_source_target(
     name = "corpus_sources",
-    starlark_srcs = ["BUILD.bazel"],
+    starlark_srcs = [
+        "BUILD.bazel",
+        "testdata/uv_hubs/MODULE.bazel",
+        "testdata/uv_optional_two_hubs/MODULE.bazel",
+    ],
     tags = ["corpus"],
     toml_srcs = [
         "testdata/pyproject_ruff_ignored/pyproject.toml",

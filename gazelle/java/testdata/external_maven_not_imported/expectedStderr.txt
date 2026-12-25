@@ -1,0 +1,2 @@
+Generation failed:
+java: //pkg/demo: unresolved import "com.google.common.collect.ImmutableList"; @maven provides it, but MODULE.bazel does not import that repository; add use_repo(maven, "maven") (jvm/lock.json); add a local library, a Maven lock artifact, or a # gazelle:resolve mapping on the qualified import or its package; or add "# gazelle:dx_ignore_import java com.google.common.collect.ImmutableList" to pkg/demo/BUILD.bazel

@@ -107,7 +107,10 @@ go_test(
         "package_tests_test.go",
         "parser_test.go",
     ],
-    data = ["//core/modules:versions.bzl"],
+    data = [
+        "//core/modules:versions.bzl",
+        "//gazelle/rust/tests:built_crates.json",
+    ],
     embed = [":rust"],
     deps = [
         "//gazelle/common/fixture",

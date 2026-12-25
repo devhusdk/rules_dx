@@ -292,11 +292,7 @@ func effectiveCrateRoot(r *rule.Rule) string {
 			defaultRoot = "main.rs"
 		}
 	}
-	crateName := r.AttrString("crate_name")
-	if crateName == "" {
-		crateName = r.Name()
-	}
-	for _, base := range []string{defaultRoot, r.Name() + ".rs", crateName + ".rs"} {
+	for _, base := range []string{defaultRoot, effectiveCrateName(r) + ".rs"} {
 		shortest := ""
 		for _, src := range srcs {
 			if path.Base(src) == base && (shortest == "" || len(src) < len(shortest)) {
@@ -483,6 +479,12 @@ func sourceOnlyTestImports(tree map[string]*FileFacts, selfContained bool) targe
 func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition string, result language.GenerateResult) language.GenerateResult {
 	result, held := yieldToHandwritten(args.Config, args.File, result)
 	names := adoptExistingNames(args, edition, result.Gen)
+	crates, err := l.packageCrates(args)
+	if err != nil {
+		l.fail(common.InPackage(args.Rel), "%v", err)
+		return language.GenerateResult{}
+	}
+	names.crates = crates
 	maps.Copy(names.rivals, held)
 	separateTestNames(args, walked, edition, names, result.Gen)
 	if !hasCargoManifest(args) {
@@ -542,7 +544,7 @@ func (l *rustLang) finish(args language.GenerateArgs, walked []string, edition s
 		l.fail(common.InPackage(args.Rel), "rust: %s: %v", args.Rel, err)
 		return language.GenerateResult{}
 	}
-	return mergeStale(args, walked, edition, names.rivals, result)
+	return mergeStale(args, walked, edition, names, result)
 }
 
 func yieldToHandwritten(c *config.Config, file *rule.File, result language.GenerateResult) (language.GenerateResult, map[*rule.Rule]bool) {
@@ -651,6 +653,7 @@ type adoption struct {
 	renamed map[string]string
 	adopted map[*rule.Rule]bool
 	rivals  map[*rule.Rule]bool
+	crates  []string
 }
 
 func adoptExistingNames(args language.GenerateArgs, edition string, gen []*rule.Rule) adoption {

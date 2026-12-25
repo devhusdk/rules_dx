@@ -2,6 +2,7 @@ package rust
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -820,6 +821,13 @@ rust_test(name = "gone_test", crate = ":gone", tags = ["manual"])`, []string{"go
 )`, nil},
 		{"binary without its crate root", library, lib + unit + `rust_binary(name = "gone", srcs = ["src/gone.rs", "src/lib.rs"], crate_root = "src/gone.rs")`, []string{"gone"}},
 		{"binary of another module without its crate root", map[string]string{"crates/demo/src/lib.rs": source, "crates/demo/src/other.rs": ""}, lib + unit + `rust_binary(name = "gone", srcs = ["src/gone.rs", "src/other.rs"], crate_root = "src/gone.rs")`, []string{"gone"}},
+		{"library of another module without its crate root", map[string]string{"crates/demo/src/lib.rs": source, "crates/demo/src/other.rs": ""}, lib + unit + `rust_library(name = "extra", srcs = ["src/gone.rs", "src/other.rs"], crate_root = "src/gone.rs")`, nil},
+		{"library named by its crate name without its crate root", map[string]string{"crates/demo/src/lib.rs": source, "crates/demo/src/other.rs": ""}, lib + unit + `rust_library(name = "extra", srcs = ["src/gone.rs", "src/other.rs"], crate_name = "extra", crate_root = "src/gone.rs")`, []string{"extra"}},
+		{"integration test without its crate root", map[string]string{"crates/demo/src/lib.rs": source, "crates/demo/src/other.rs": ""}, lib + unit + `rust_test(name = "gone_test", srcs = ["src/other.rs", "tests/gone.rs"], crate_root = "tests/gone.rs")`, []string{"gone_test"}},
+		{"binary of a directory without its crate root", map[string]string{"crates/demo/src/lib.rs": source, "crates/demo/src/other.rs": ""}, lib + unit + `rust_binary(name = "gone", srcs = ["src/bin/gone/main.rs", "src/other.rs"])`, []string{"gone"}},
+		{"library of the package without its crate root", map[string]string{"crates/demo/src/main.rs": "fn main() {}\n", "crates/demo/src/other.rs": ""}, `rust_library(name = "demo", srcs = ["src/lib.rs", "src/other.rs"])`, []string{"demo"}},
+		{"library of a Cargo package without its crate root", map[string]string{"crates/demo/Cargo.toml": "[package]\nname = \"acme-demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n", "crates/demo/src/main.rs": "fn main() {}\n", "crates/demo/src/other.rs": ""}, `rust_library(name = "acme_demo", srcs = ["src/lib.rs", "src/other.rs"], edition = "2021")`, []string{"acme_demo"}},
+		{"build script without its crate root", map[string]string{"crates/demo/src/lib.rs": source, "crates/demo/src/other.rs": ""}, lib + unit + `rust_build_script(name = "acme_build_script", srcs = ["build.rs", "src/other.rs"], crate_root = "build.rs", pkg_name = "acme")`, []string{"acme_build_script"}},
 		{"changed binary without its crate root", library, lib + unit + `rust_binary(name = "gone", srcs = ["src/gone.rs", "src/lib.rs"], crate_root = "src/gone.rs", tags = ["manual"])`, nil},
 		{"library of a source from a macro", library, lib + unit + `write_rust(name = "gen")
 rust_library(name = "extra", srcs = ["gen.rs"], data = ["x.txt"])
@@ -861,7 +869,7 @@ func TestGenerateDropsDeletedSourcesOfKeptRules(t *testing.T) {
 		{"deleted module listed as a label", `rust_test(name = "extra", srcs = ["src/lib.rs", ":src/tests.rs"], tags = ["manual"])`, []string{"src/lib.rs", ":src/tests.rs"}},
 		{"deleted module of a source outside the crate", `rust_library(name = "extra", srcs = ["src/other.rs", "src/tests.rs"], crate_root = "src/other.rs")`, []string{"src/other.rs"}},
 		{"deleted extra source of a unit test", `rust_test(name = "extra", srcs = ["src/tests.rs"], crate = ":demo", tags = ["manual"])`, []string{}},
-		{"deleted crate root", `rust_library(name = "extra", srcs = ["src/other.rs", "src/tests.rs"], crate_name = "renamed", crate_root = "src/tests.rs")`, []string{"src/other.rs", "src/tests.rs"}},
+		{"deleted crate root", `rust_library(name = "extra", srcs = ["src/other.rs", "src/tests.rs"], crate_root = "src/tests.rs")`, []string{"src/other.rs", "src/tests.rs"}},
 		{"kept entry", `rust_test(name = "extra", srcs = [
     "src/lib.rs",
     "src/tests.rs",  # keep
@@ -1170,6 +1178,45 @@ func TestGenerateWritesNoDefaults(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestDefaultsAreWhatTheRulesCompile(t *testing.T) {
+	content, err := os.ReadFile("tests/built_crates.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var crates []struct {
+		Kind              string   `json:"kind"`
+		Name              string   `json:"name"`
+		CrateName         string   `json:"crate_name"`
+		Srcs              []string `json:"srcs"`
+		UseLibtestHarness *bool    `json:"use_libtest_harness"`
+		BuiltName         string   `json:"built_name"`
+		BuiltRoot         string   `json:"built_root"`
+	}
+	if err = json.Unmarshal(content, &crates); err != nil {
+		t.Fatal(err)
+	}
+	kinds := []string{corpusKind, moduleSrcsKind}
+	for _, crate := range crates {
+		kinds = append(kinds, crate.Kind)
+		r := rule.NewRule(crate.Kind, crate.Name)
+		r.SetAttr("srcs", crate.Srcs)
+		if crate.CrateName != "" {
+			r.SetAttr("crate_name", crate.CrateName)
+		}
+		if crate.UseLibtestHarness != nil {
+			r.SetAttr("use_libtest_harness", *crate.UseLibtestHarness)
+		}
+		if name, root := effectiveCrateName(r), effectiveCrateRoot(r); name != crate.BuiltName || root != crate.BuiltRoot {
+			t.Errorf("%s(%s) = crate %s of %s, compiled as %s of %s", crate.Kind, crate.Name, name, root, crate.BuiltName, crate.BuiltRoot)
+		}
+	}
+	for kind := range rustKinds {
+		if !slices.Contains(kinds, kind) {
+			t.Errorf("tests/BUILD.bazel builds no %s", kind)
+		}
 	}
 }
 

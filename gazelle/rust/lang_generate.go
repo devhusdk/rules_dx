@@ -1426,12 +1426,12 @@ func addImport(sets [2]map[string]bool, root string, test bool) {
 	sets[index][root] = true
 }
 
-func mergeStale(args language.GenerateArgs, files []string, edition string, rivals map[*rule.Rule]bool, result language.GenerateResult) language.GenerateResult {
+func mergeStale(args language.GenerateArgs, files []string, edition string, names adoption, result language.GenerateResult) language.GenerateResult {
 	if args.File == nil {
 		return result
 	}
 	desired := ruleKeys(result.Gen)
-	stays := remainingRules(args, files, edition, rivals, result.Gen, result.Gen)
+	stays := remainingRules(args, files, edition, names, result.Gen, result.Gen)
 	missing, gone := absentSources(args)
 	for _, existing := range args.File.Rules {
 		if _, owned := rustKinds[existing.Kind()]; !owned || desired[ruleKey(existing)] {
@@ -1471,7 +1471,7 @@ func absentSources(args language.GenerateArgs) (missing, gone func(src string) b
 	return missing, gone
 }
 
-func remainingRules(args language.GenerateArgs, files []string, edition string, rivals map[*rule.Rule]bool, gen, settled []*rule.Rule) func(*rule.Rule) bool {
+func remainingRules(args language.GenerateArgs, files []string, edition string, names adoption, gen, settled []*rule.Rule) func(*rule.Rule) bool {
 	if args.File == nil {
 		return func(*rule.Rule) bool { return false }
 	}
@@ -1506,12 +1506,12 @@ func remainingRules(args language.GenerateArgs, files []string, edition string, 
 		if existing.Kind() == corpusKind {
 			return true
 		}
-		if common.HasComputedSources(existing) || rivals[existing] || consumesGenerated(existing) {
+		if common.HasComputedSources(existing) || names.rivals[existing] || consumesGenerated(existing) {
 			return true
 		}
 		ownsFiles := slices.ContainsFunc(existing.AttrStrings("srcs"), func(src string) bool { return unclaimed[path.Join(args.Rel, src)] })
 		if lacksCrate(existing, gone) {
-			return edited(existing) || ownsFiles && !namedAfterCrate(existing)
+			return edited(existing) || ownsFiles && !namedAfterCrate(existing, names.crates)
 		}
 		if ownsFiles {
 			return true
@@ -1755,9 +1755,53 @@ func setsOwnCrate(file *rule.File, r *rule.Rule, gen []*rule.Rule) bool {
 	return !copied(func(twin *rule.Rule) bool { return sameValue(twin.Attr("deps"), deps) })
 }
 
-func namedAfterCrate(r *rule.Rule) bool {
-	name, crate := crateNameEscaper.Replace(r.Name()), effectiveCrateName(r)
+func namedAfterCrate(r *rule.Rule, packageCrates []string) bool {
+	name, crate := crateNameEscaper.Replace(r.Name()), r.AttrString("crate_name")
+	if crate == "" {
+		return slices.Contains(rootCrates(r, packageCrates), name)
+	}
 	return slices.Contains([]string{crate, crate + "_lib", common.BinaryName(crate), common.UnitTestName(crate), common.UnitTestName(common.BinaryName(crate))}, name)
+}
+
+func rootCrates(r *rule.Rule, packageCrates []string) []string {
+	if r.Kind() == scriptKind {
+		name, err := BuildScriptName(r.AttrString("pkg_name"))
+		if err != nil {
+			return nil
+		}
+		return []string{name}
+	}
+	root := effectiveCrateRoot(r)
+	stems := []string{strings.TrimSuffix(path.Base(root), ".rs")}
+	if dir := path.Base(path.Dir(root)); stems[0] == "lib" || stems[0] == "main" {
+		if dir == "src" || dir == "." {
+			stems = append(stems, packageCrates...)
+		} else {
+			stems = append(stems, dir)
+		}
+	}
+	var names []string
+	for _, stem := range stems {
+		if name, err := common.Normalize(stem); err == nil {
+			names = append(names, name, IntegrationTestName(name))
+		}
+	}
+	return names
+}
+
+func (l *rustLang) packageCrates(args language.GenerateArgs) ([]string, error) {
+	if hasCargoManifest(args) {
+		manifest, err := l.cargoManifestAt(args.Config.RepoRoot, args.Rel)
+		if err != nil || manifest == nil || manifest.virtual {
+			return nil, err
+		}
+		return []string{manifest.libCrateName(), manifest.packageName}, nil
+	}
+	dir := path.Base(args.Rel)
+	if args.Rel == "" {
+		dir = args.Config.RepoName
+	}
+	return []string{dir}, nil
 }
 
 func hasUnitTestName(file *rule.File, r *rule.Rule) bool {

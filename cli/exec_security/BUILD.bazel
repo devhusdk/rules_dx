@@ -33,7 +33,7 @@ rust_test(
         normal = True,
         normal_dev = True,
     ) + [
-        "//cli/cli:dx_cli_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_reports:dx_exec_reports",

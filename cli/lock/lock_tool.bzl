@@ -51,7 +51,7 @@ def lock_tool(name, all_crate_deps = None, deps = [], launcher_compatible_with =
             ":" + lib,
             Label("//cli/families:dx_families"),
             Label("//cli/lock:dx_lock"),
-            Label("//cli/lock:dx_lock_testing"),
+            Label("//cli/lock/testing:dx_lock_testing"),
         ] + test_deps + (all_crate_deps(
             normal = True,
             normal_dev = True,

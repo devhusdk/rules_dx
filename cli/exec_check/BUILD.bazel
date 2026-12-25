@@ -60,7 +60,7 @@ rust_test(
         normal_dev = True,
     ) + [
         "//cli/adopt:dx_adopt",
-        "//cli/cli:dx_cli_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/conventional:dx_conventional",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",

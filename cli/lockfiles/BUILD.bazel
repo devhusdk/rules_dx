@@ -39,7 +39,7 @@ rust_library(
     deps = all_crate_deps(normal = True) + [
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
-        "//cli/lock:dx_conflict",
+        "//cli/lock/conflict:dx_conflict",
     ],
 )
 

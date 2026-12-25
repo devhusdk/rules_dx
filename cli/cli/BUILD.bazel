@@ -317,10 +317,10 @@ rust_test(
     shard_count = 8,
     tags = ["resources:cpu:2"],
     deps = [
-        ":dx_cli_testing",
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep/testing:dx_bep_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/codegen:dx_codegen",
         "//cli/diff:dx_diff",
         "//cli/ecosystems:dx_ecosystems",
@@ -369,41 +369,6 @@ rust_test(
     ),
 )
 
-rust_library(
-    name = "dx_cli_testing",
-    testonly = True,
-    srcs = [
-        "testing/delivery_sink.rs",
-        "testing/lib.rs",
-    ],
-    deps = [
-        "//cli/adopt:dx_adopt",
-        "//cli/atomic_fs:dx_atomic_fs",
-        "//cli/bep:dx_bep",
-        "//cli/bep/testing:dx_bep_testing",
-        "//cli/codegen:dx_codegen",
-        "//cli/env_plan:dx_env_plan",
-        "//cli/exec_core:dx_exec_core",
-        "//cli/exec_quality:dx_exec_quality",
-        "//cli/exec_quality:dx_exec_quality_testing",
-        "//cli/families:dx_families",
-        "//cli/path:dx_path",
-        "//cli/plan:dx_plan",
-        "//cli/process:dx_process",
-        "//cli/process_core:dx_process_core",
-        "//cli/setup:dx_setup",
-        "//cli/test_git:dx_test_git",
-        "//cli/test_scratch:dx_test_scratch",
-        "//core/quality/result:quality_result",
-        "//tools/testing:dx_testing",
-        "@dx_crates//base64",
-        "@dx_crates//serde_json",
-    ] + on_windows(
-        [],
-        ["//cli/os_sys:dx_os_sys"],
-    ),
-)
-
 rust_test(
     name = "exec_audit_test",
     srcs = [
@@ -427,10 +392,10 @@ rust_test(
     shard_count = 4,
     deps = [
         ":dx_cli",
-        ":dx_cli_testing",
         "//cli/adopt:dx_adopt",
         "//cli/archive:dx_archive",
         "//cli/audit:dx_audit",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/exec_audit:dx_exec_audit",
@@ -476,10 +441,10 @@ rust_test(
     shard_count = 4,
     deps = [
         ":dx_cli",
-        ":dx_cli_testing",
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep/testing:dx_bep_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
@@ -526,10 +491,10 @@ rust_test(
     shard_count = 4,
     deps = [
         ":dx_cli",
-        ":dx_cli_testing",
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep:dx_bep",
         "//cli/bep/testing:dx_bep_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/codegen:dx_codegen",
         "//cli/env_plan:dx_env_plan",
         "//cli/error:dx_error",
@@ -572,7 +537,7 @@ rust_test(
     shard_count = 4,
     deps = [
         ":dx_cli",
-        ":dx_cli_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/diff:dx_diff",
         "//cli/digest:dx_digest",
         "//cli/error:dx_error",
@@ -606,7 +571,7 @@ rust_test(
     env = _EXEC_TEST_ENV,
     deps = [
         ":dx_cli",
-        ":dx_cli_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/exec_core:dx_exec_core",
         "//cli/plan:dx_plan",
         "//cli/process:dx_process",
@@ -639,9 +604,9 @@ rust_test(
     shard_count = 4,
     deps = [
         ":dx_cli",
-        ":dx_cli_testing",
         "//cli/adopt:dx_adopt",
         "//cli/bep/testing:dx_bep_testing",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/exec_core:dx_exec_core",
         "//cli/exec_test_reports:dx_exec_test_reports",
         "//cli/lcov:dx_lcov",
@@ -691,8 +656,8 @@ rust_test(
     shard_count = 4,
     deps = [
         ":dx_cli",
-        ":dx_cli_testing",
         "//cli/atomic_fs:dx_atomic_fs",
+        "//cli/cli/testing:dx_cli_testing",
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",

@@ -121,19 +121,28 @@ mod tests {
         assert_eq!(seen, "true\n");
     }
 
-    #[test]
-    fn the_host_does_not_move_the_heap_of_a_run_that_writes_an_image() {
+    fn assert_same_on_every_host(mode: &str) {
         let scratch = dx_test_scratch::tempdir("julia_launcher");
         let temporary = scratch.path().to_string_lossy();
         let declared = [("RULES_JULIA_ENV", "DX_DECLARED"), ("DX_DECLARED", "1")];
         let seen = |stack_kib, host: &[(&str, &str)]| {
             let envs = [&declared, host].concat();
-            launcher_on("heap", scratch.path(), stack_kib, &envs)
+            launcher_on(mode, scratch.path(), stack_kib, &envs)
         };
         let expected = seen("8192", &[]);
         assert!(expected.starts_with("DX_DECLARED\nHOME\n"), "{expected}");
         let host = [("TMPDIR", &*temporary), ("DX_A", "1"), ("DX_B", "1")];
         assert_eq!(seen("65536", &host), expected);
+    }
+
+    #[test]
+    fn the_host_does_not_move_the_heap_of_a_run_that_writes_an_image() {
+        assert_same_on_every_host("heap");
+    }
+
+    #[test]
+    fn the_host_does_not_move_the_libraries_or_the_stack_of_an_ordinary_run() {
+        assert_same_on_every_host("ordinary");
     }
 
     #[test]

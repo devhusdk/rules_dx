@@ -8,22 +8,6 @@ edition = "2024"
 name = "dx_testing"
 path = "src/lib.rs"
 
-[[bin]]
-name = "nested_bazel_probe"
-path = "nested_bazel_probe.rs"
-
-[[bin]]
-name = "nested_bazel_shim"
-path = "nested_bazel_shim.rs"
-
-[[bin]]
-name = "nested_remote_probe"
-path = "nested_remote_probe.rs"
-
-[[bin]]
-name = "starlark_harness"
-path = "starlark_harness.rs"
-
 [[test]]
 name = "consumer_maven_lock_test"
 path = "consumer_maven_lock_test.rs"
@@ -47,6 +31,7 @@ object = { version = "0.36", default-features = false, features = [
   "elf",
   "macho",
 ] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [dev-dependencies]

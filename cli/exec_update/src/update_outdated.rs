@@ -1532,6 +1532,7 @@ pub(crate) mod tests {
     use crate::test_env::{
         Content, ExitZero, HUBS, LAUNCH_ERRORS, TestEnv, UNUSABLE_MANIFESTS, dispatch,
     };
+    use dx_audit::vuln::PackageSource;
     use dx_plan::args;
     use dx_testing::cli;
     use std::io::ErrorKind;
@@ -1793,10 +1794,13 @@ pub(crate) mod tests {
         assert_eq!(sets, ["web", "api"]);
     }
 
-    fn private_locks() -> Vec<(Ecosystem, Vec<(&'static str, &'static str)>)> {
+    type ProjectFiles = Vec<(&'static str, &'static str)>;
+
+    fn private_locks() -> Vec<(Ecosystem, &'static str, ProjectFiles)> {
         vec![
             (
                 Ecosystem::Cargo,
+                "https://own.example.com/index/",
                 vec![
                     (
                         "Cargo.toml",
@@ -1810,6 +1814,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Composer,
+                "https://own.example.com/downloads/",
                 vec![
                     (
                         "composer.json",
@@ -1823,6 +1828,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Hex,
+                "https://own.example.com/tarballs/hidden-1.0.0.tar",
                 vec![
                     ("mix.exs", ""),
                     (
@@ -1833,6 +1839,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Julia,
+                "https://own.example.com/registry.git",
                 vec![
                     ("Project.toml", "[deps]\nopen = \"u1\"\nhidden = \"u2\"\n"),
                     (
@@ -1843,6 +1850,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Maven,
+                "https://own.example.com/maven/",
                 vec![
                     (
                         "libs.toml",
@@ -1856,6 +1864,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Npm,
+                "https://own.example.com/npm/",
                 vec![
                     (
                         "package.json",
@@ -1870,6 +1879,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Nuget,
+                "https://own.example.com/v3/index.json",
                 vec![
                     (
                         "paket.dependencies",
@@ -1883,6 +1893,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Pub,
+                "https://own.example.com",
                 vec![
                     ("pubspec.yaml", ""),
                     (
@@ -1893,6 +1904,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Ruby,
+                "https://own.example.com/",
                 vec![
                     (
                         "Gemfile",
@@ -1906,6 +1918,7 @@ pub(crate) mod tests {
             ),
             (
                 Ecosystem::Uv,
+                "https://own.example.com/simple",
                 vec![
                     (
                         "pyproject.toml",
@@ -1952,7 +1965,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_private_package_name_is_never_sent_to_the_public_registry() {
-        for (ecosystem, files) in private_locks() {
+        for (ecosystem, registry, files) in private_locks() {
             let dir = dx_test_scratch::tempdir("dx-exec-update-");
             let (urls, found) = looked_up(dir.path(), ecosystem, &files);
             assert_eq!(urls.len(), 1, "{ecosystem:?}: {urls:?}");
@@ -1961,8 +1974,11 @@ pub(crate) mod tests {
             let mut out = Vec::new();
             emit_unknown(&mut out, &found.unknown, false).expect("text");
             let text = String::from_utf8(out).expect("UTF-8");
+            let source = PackageSource::PrivateRegistry(registry.to_owned());
             assert!(
-                text.to_ascii_lowercase().contains("hidden: unknown (dx does not look up packages from the private registry https://own.example.com)"),
+                text.to_ascii_lowercase().contains(&format!(
+                    "hidden: unknown (dx does not look up packages from {source})"
+                )),
                 "{ecosystem:?}: {text}"
             );
             assert_eq!(text.lines().count(), 1, "{ecosystem:?}: {text}");
@@ -1971,7 +1987,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_package_of_a_registry_mirror_is_looked_up() {
-        for (ecosystem, files) in private_locks() {
+        for (ecosystem, _, files) in private_locks() {
             let dir = dx_test_scratch::tempdir("dx-exec-update-");
             dx_test_scratch::write_file(
                 dir.path(),

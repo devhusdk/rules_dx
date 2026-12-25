@@ -1,8 +1,8 @@
 """Choices by the option syntax of the C++ compiler; a Windows target can also use a compiler with GNU options."""
 
-load("//cc/private/toolchain:bindings.bzl", "CL_COMPILERS")
-
 visibility("public")
+
+CL_COMPILERS = ["clang-cl", "msvc-cl"]
 
 def on_cl(yes, otherwise):
     """Returns a select of yes for a compiler that takes cl options and otherwise for every other one."""

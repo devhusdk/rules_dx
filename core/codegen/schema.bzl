@@ -76,6 +76,8 @@ def schema_java_compile(ctx, srcjar, jar_name, deps):
 
 def schema_cc_aspect(info, generate, attrs, runtime = None, cxx_standard = None, copts = []):
     """Aspect generating each schema library's C++ once; generate(ctx, target, schemas) returns struct(srcs, hdrs, includes, quote_includes) and, for a generator that reads them from the SchemaCcInfo of the deps, a list of imports. Without a runtime the C++ is headers only and is not compiled; with one, it is compiled as cxx_standard, such as c++17."""
+    if runtime and not cxx_standard:
+        fail("schema_cc_aspect: runtime %s needs a cxx_standard, such as c++17" % runtime)
 
     def _impl(target, ctx):
         schemas = target[info]

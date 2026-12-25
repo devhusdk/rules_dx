@@ -178,6 +178,7 @@ rust_binary(
     name = "host_exe_fixture",
     testonly = True,
     srcs = ["src/bin/host_exe_fixture.rs"],
+    deps = [],
 )
 
 rust_test(

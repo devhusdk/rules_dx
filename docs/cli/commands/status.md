@@ -106,4 +106,4 @@ next: follow the hint of each failed check and run `dx status` again.
 | `0` | All checks pass. |
 | `1` | A check failed, or `--files` could not plan the files dx init owns, for example when a `dx` tag in `MODULE.bazel` is not valid. |
 | `2` | Usage error. |
-| `36` | `--files` could not read a file it needs to plan the files dx init owns. |
+| `36` | dx could not create its temporary or profile directory, or `--files` could not read a file it needs to plan the files dx init owns. |

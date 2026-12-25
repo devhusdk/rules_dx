@@ -496,6 +496,7 @@ rust_test(
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/bep/testing:dx_bep_testing",
         "//cli/digest:dx_digest",
+        "//cli/error:dx_error",
         "//cli/exec_core:dx_exec_core",
         "//cli/path:dx_path",
         "//cli/plan:dx_plan",

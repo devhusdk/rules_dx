@@ -223,7 +223,7 @@ jobs:
         run: bazel test --noshow_progress --test_output=all --strategy=TestRunner=sandboxed,local --//android:emulator_serial=emulator-5554 //flutter/tests/fixtures/flutter_app/apk:interaction_test
       - name: Collect test logs
         if: ${{ always() && steps.inputs.outcome == 'success' }}
-        run: bash tools/ci/evidence/collect_test_logs.sh
+        run: python3 tools/ci/evidence/collect_test_logs.py
       - name: Upload the evidence
         if: ${{ always() && steps.inputs.outcome == 'success' }}
         uses: ./.github/actions/upload-scanned
@@ -258,6 +258,12 @@ jobs:
           DX_SCOPE: ${{ inputs.scope }}
           DX_TASK: ${{ inputs.task }}
           DX_PLATFORMS: ${{ join(fromJSON(inputs.platforms), ' ') }}
-          DX_RESULTS: ${{ join(needs.evidence.outputs.*, ' ') }}
+          DX_RESULTS: >-
+            ${{ needs.evidence.outputs.linux_arm64 }}
+            ${{ needs.evidence.outputs.linux_x86_64 }}
+            ${{ needs.evidence.outputs.macos_arm64 }}
+            ${{ needs.evidence.outputs.macos_x86_64 }}
+            ${{ needs.evidence.outputs.windows_arm64 }}
+            ${{ needs.evidence.outputs.windows_x86_64 }}
           DX_STATUS_SUFFIX: ${{ inputs.windows_symlinks == 'off' && '/windows-symlinks-off' || '' }}
         run: bash tools/ci/evidence/post_status.sh final

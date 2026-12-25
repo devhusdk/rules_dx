@@ -8,7 +8,7 @@ visibility(["//scala/tests"])
 _LINT = ["-deprecation", "-feature"]
 
 def scala_scalacopts_with_warnings_as_errors(kwargs):
-    """Returns kwargs with -deprecation, -feature on scalacopts, the lint of java_library on javacopts and, unless turned off, -Xfatal-warnings and -Werror."""
-    scala = dx_warnings_flags(dx_append_flags(kwargs, "scalacopts", _LINT), "scalacopts", ["-Xfatal-warnings"])
+    """Returns kwargs with -deprecation, -feature on scalacopts, the lint of java_library on javacopts and, unless turned off, -Werror on both."""
+    scala = dx_warnings_flags(dx_append_flags(kwargs, "scalacopts", _LINT), "scalacopts", ["-Werror"])
     linted = dx_append_flags(kwargs, "javacopts", ["-Xlint:" + JAVA_LINT])
     return dict(scala, javacopts = dx_warnings_flags(linted, "javacopts", ["-Werror"])["javacopts"])

@@ -1,4 +1,4 @@
-load("@rules_dx//rust:defs.bzl", "rust_build_script", "rust_test")
+load("@rules_dx//rust:defs.bzl", "rust_build_script", "rust_library", "rust_test")
 
 package(
     default_testonly = True,
@@ -17,12 +17,24 @@ rust_build_script(
     version = "0.1.0",
 )
 
+rust_library(
+    name = "macos_minimum_lib",
+    srcs = ["macos_minimum_lib.rs"],
+    edition = "2021",
+)
+
 rust_test(
     name = "macos_minimum_test",
     size = "small",
     srcs = ["macos_minimum_test.rs"],
+    data = [":macos_minimum_lib"],
     edition = "2021",
+    env = {"MACOS_MINIMUM_LIB": "$(rlocationpath :macos_minimum_lib)"},
     min_os = {"macos": "15.0"},
     target_compatible_with = ["@platforms//os:macos"],
-    deps = [":macos_minimum_build_script"],
+    deps = [
+        ":macos_minimum_build_script",
+        "//tools/testing:dx_testing",
+        "@dx_crates//object",
+    ],
 )

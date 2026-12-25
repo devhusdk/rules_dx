@@ -4,37 +4,11 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:providers.bzl", "DepsInfo", "ScalaInfo")
 load("//core/quality:sources.bzl", "quality_helper_admits")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_args", "run_jvm_check", "unused_deps_map", "upstream_check")
-load("//java/private/quality:strict_flags.bzl", "SCALA2_STRICT_FLAGS", "SCALA3_STRICT_FLAGS")
+load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES")
 
 visibility(["//scala/..."])
 
 SCALA_TOOLCHAIN_TYPE = "@rules_scala//scala:toolchain_type"
-
-_SCALAC_VERSION_PREFIX = "2.13."
-
-_SCALA2_GUARDS = ["-Wunused:_", "-Wvalue-discard", "-Wnonunit-statement"]
-
-_SCALA3_GUARDS = ["-Wvalue-discard", "-Wnonunit-statement"]
-
-_WARTREMOVER_VERSIONS = ["2.13.18", "3.3.9"]
-
-def wartremover_attr(version):
-    """Returns the attribute naming the wartremover plugin pinned for `version`, or None when none is pinned."""
-    if version not in _WARTREMOVER_VERSIONS:
-        return None
-    return "_wartremover_" + version.replace(".", "_")
-
-def _wartremover(ctx, version, scala3):
-    """Returns (plugin jar depset, wart list files) for the toolchain's Scala version."""
-    name = wartremover_attr(version)
-    if name == None:
-        fail("wartremover has no pinned plugin for Scala {}; the supported versions are {}".format(version, ", ".join(_WARTREMOVER_VERSIONS)))
-    jars = getattr(ctx.attr, name)[JavaInfo].transitive_runtime_jars
-    return (jars, [ctx.file._warts, ctx.file._warts_scala3 if scala3 else ctx.file._warts_scala2])
-
-def _is_scala3(version):
-    parts = version.split(".")
-    return len(parts) >= 2 and parts[0] == "3" and parts[1].isdigit() and int(parts[1]) >= 3
 
 def _plugin_param(values):
     return ";".join([_plugin_escape(v) for v in values])
@@ -109,9 +83,6 @@ def scalac_toolchain_jars(toolchain):
     """The jars the scalac driver needs from a rules_scala toolchain."""
     if toolchain == None:
         return None
-    scala3 = _is_scala3(toolchain.scala_version)
-    if not scala3 and not toolchain.scala_version.startswith(_SCALAC_VERSION_PREFIX):
-        return None
     compile_deps = _deps_info(toolchain, "scala_compile_classpath")
     library_deps = _deps_info(toolchain, "scala_library_classpath")
     if compile_deps == None or library_deps == None:
@@ -123,7 +94,7 @@ def scalac_toolchain_jars(toolchain):
     return struct(
         compiler = depset(transitive = [i.transitive_runtime_jars for i in compile_infos]),
         library = depset(transitive = [i.transitive_compile_time_jars for i in library_infos]),
-        scala3 = scala3,
+        scala3 = toolchain.scala_version.startswith("3."),
     )
 
 def _implicit_jars(attrs):
@@ -151,10 +122,11 @@ def _scalac_check(target, ctx, attrs):
     srcjars = [f for f in ctx.rule.files.srcs if f.extension == "srcjar"]
     if not [f for f in sources if f.extension == "scala"] and not srcjars:
         return []
-    guards = _SCALA3_GUARDS + SCALA3_STRICT_FLAGS if jars.scala3 else _SCALA2_GUARDS + SCALA2_STRICT_FLAGS
-    wart_jars, wart_files = _wartremover(ctx, toolchain.scala_version, jars.scala3)
+    release = SCALA_RELEASES[toolchain.scala_version]
+    wart_jars = ctx.attr._wartremover[JavaInfo].transitive_runtime_jars
+    wart_files = [getattr(ctx.file, "_" + name) for name in release.warts]
     own = [o for o in list(toolchain.scalacopts) + list(getattr(attrs, "scalacopts", [])) if not o.startswith("-P:semanticdb:")]
-    options = [guard for guard in guards if guard not in own] + own
+    options = [option for option in release.check_options if option not in own] + own
 
     if not jars.scala3:
         options.append("-Wconf:cat=unused:w")
@@ -197,14 +169,14 @@ scalac_check_aspect = aspect(
     attr_aspects = ["upstream"],
     propagation_predicate = quality_helper_admits("jvm"),
     toolchains = [config_common.toolchain_type(SCALA_TOOLCHAIN_TYPE, mandatory = False)],
-    attrs = dict(_wartremover_2_13_18 = attr.label(
-        default = "@dx_wartremover_2_13_18//jar",
-        cfg = "exec",
-    ), _wartremover_3_3_9 = attr.label(
-        default = "@dx_wartremover_3_3_9//jar",
+    attrs = dict(_wartremover = attr.label(
+        default = "@dx_scala_toolchains//:wartremover_impl",
         cfg = "exec",
     ), _warts = attr.label(
         default = "//core/quality/configs/wartremover:config.txt",
+        allow_single_file = True,
+    ), _warts_plugin_3_6 = attr.label(
+        default = "//core/quality/configs/wartremover:plugin_3_6.txt",
         allow_single_file = True,
     ), _warts_scala2 = attr.label(
         default = "//core/quality/configs/wartremover:scala2.txt",

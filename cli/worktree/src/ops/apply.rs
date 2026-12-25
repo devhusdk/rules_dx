@@ -137,7 +137,7 @@ pub(super) fn apply_bases(
     skipped: &mut Vec<PruneKeptBase>,
 ) -> Result<(), WorktreeError> {
     let binaries = if plan.bases.iter().any(|base| base.owner == BaseOwner::Bazel) {
-        unpinned_bazel(pool, host)
+        unpinned_bazel(pool, host, None)
     } else {
         Ok(Vec::new())
     };

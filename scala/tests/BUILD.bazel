@@ -1,12 +1,14 @@
+load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
-load("//core/testing:defs.bzl", "expect_equal", "expect_false", "expect_true")
+load("//core/testing:defs.bzl", "expect_equal")
 load("//scala/private:validate.bzl", "scala_scalacopts_with_warnings_as_errors")
-load("//scala/private/toolchain:config_extension.bzl", "scala_version_ok")
+load("//scala/private/toolchain:config_extension.bzl", "scala_version_error")
+load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
-load(":scalac_check_tests.bzl", "scalac_check_scalatest_test")
-load(":toolchain_tests.bzl", "scala_stats_file_off_tests", "scala_testing_toolchain_tests", "scala_third_version_tests", "scala_unused_not_downgraded_tests")
-load(":wartremover_version_tests.bzl", "wartremover_version_tests")
+load(":scalac_check_tests.bzl", "scalac_check_scalatest_test", "scalac_check_version_test")
+load(":toolchain_tests.bzl", "scala_stats_file_off_tests", "scala_testing_toolchain_tests", "scala_unused_not_downgraded_tests", "scala_version_resolves_tests")
 
 _ON = {"warnings_as_errors": True}
 
@@ -14,25 +16,39 @@ dx_wrapper_contract_tests(
     name = "wrapper_contract_tests",
     size = "small",
     extra_checks = [
-        expect_true(
-            "plain Scala version",
-            scala_version_ok("2.13.18"),
+        expect_equal(
+            "supported Scala versions",
+            [version for version in SCALA_RELEASES if scala_version_error(version)],
+            [],
         ),
-        expect_true(
-            "release candidate Scala version",
-            scala_version_ok("3.6.0-RC1"),
+        expect_equal(
+            "other Scala versions",
+            [version for version in [
+                "2.12.20",
+                "2.13",
+                "2.13.18'",
+                "2.14.0",
+                "3.10.0-RC1",
+                "3.x.1",
+            ] if not scala_version_error(version)],
+            [],
         ),
-        expect_false(
-            "quoted Scala version",
-            scala_version_ok("2.13.18'"),
+        expect_equal(
+            "the error lists every supported Scala version",
+            [version for version in SCALA_RELEASES if version not in scala_version_error("2.12.20")],
+            [],
         ),
-        expect_false(
-            "two-part Scala version",
-            scala_version_ok("2.13"),
-        ),
-        expect_false(
-            "non-numeric minor",
-            scala_version_ok("3.x.1"),
+        expect_equal(
+            "Scala versions that cannot read the class files of the JDK",
+            [version for version in [
+                "2.12.20",
+                "3.1.3",
+                "3.2.2",
+            ] if "JDK" in scala_version_error(version)],
+            [
+                "3.1.3",
+                "3.2.2",
+            ],
         ),
         expect_equal(
             "empty gains lint and fatal warnings",
@@ -40,17 +56,17 @@ dx_wrapper_contract_tests(
             [
                 "-deprecation",
                 "-feature",
-                "-Xfatal-warnings",
+                "-Werror",
             ],
         ),
         expect_equal(
             "existing flag is kept without duplication",
             scala_scalacopts_with_warnings_as_errors(dict(
                 _ON,
-                scalacopts = ["-Xfatal-warnings"],
+                scalacopts = ["-Werror"],
             ))["scalacopts"],
             [
-                "-Xfatal-warnings",
+                "-Werror",
                 "-deprecation",
                 "-feature",
             ],
@@ -65,7 +81,7 @@ dx_wrapper_contract_tests(
                 "-explain",
                 "-deprecation",
                 "-feature",
-                "-Xfatal-warnings",
+                "-Werror",
             ],
         ),
         expect_equal(
@@ -118,7 +134,11 @@ scala_stats_file_off_tests(
     size = "small",
 )
 
-wartremover_version_tests(name = "wartremover_version_test")
+scalac_check_version_test(
+    name = "scalac_check_version_test",
+    size = "small",
+    clean = "//scala/tests/fixtures/versions:greeter",
+)
 
 [
     scalac_check_scalatest_test(
@@ -139,8 +159,32 @@ scala_testing_toolchain_tests(
     size = "small",
 )
 
-scala_third_version_tests(
-    name = "third_version_test",
+genquery(
+    name = "scala_version_flag",
+    testonly = True,
+    expression = "kind(string_flag, @rules_scala_config//:scala_version)",
+    scope = ["@rules_scala_config//:scala_version"],
+)
+
+write_file(
+    name = "scala_version_flag_expected",
+    testonly = True,
+    out = "scala_version_flag_expected.txt",
+    content = [
+        str(package_relative_label("@rules_scala_config//:scala_version")),
+        "",
+    ],
+)
+
+diff_test(
+    name = "scala_version_flag_test",
+    size = "small",
+    file1 = ":scala_version_flag",
+    file2 = ":scala_version_flag_expected",
+)
+
+scala_version_resolves_tests(
+    name = "version_resolves_test",
     size = "small",
 )
 
@@ -151,7 +195,6 @@ real_source_target(
         "BUILD.bazel",
         "scalac_check_tests.bzl",
         "toolchain_tests.bzl",
-        "wartremover_version_tests.bzl",
         "scala_aspects.bzl",
     ],
     tags = ["corpus"],

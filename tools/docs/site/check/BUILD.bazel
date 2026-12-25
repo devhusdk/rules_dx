@@ -23,8 +23,6 @@ rust_library(
         "src/lib.rs",
         "src/rendered.rs",
     ],
-    crate_name = "dx_site_check",
-    crate_root = "src/lib.rs",
     visibility = VIS_TOOLS_PUBLIC + ["//cli/cli:__pkg__"],
     deps = all_crate_deps(normal = True) + [
         "//cli/path_core:dx_path_core",
@@ -41,7 +39,6 @@ subcommand_binary(
 
 rust_test(
     name = "dx_site_check_test",
-    size = "small",
     srcs = [
         "src/html.rs",
         "src/html_tests.rs",
@@ -52,7 +49,6 @@ rust_test(
     ],
     coverage_lib = ":dx_site_check",
     crate_name = "dx_site_check",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

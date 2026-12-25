@@ -15,7 +15,6 @@ javascript_library(
 
 javascript_test(
     name = "demo_test",
-    size = "small",
     srcs = ["demo.test.js"],
     data = [":demo"],
 )
@@ -28,7 +27,6 @@ javascript_library(
 
 javascript_test(
     name = "helper_test",
-    size = "small",
     srcs = ["helper_test.mjs"],
     data = [":helper"],
 )

@@ -4,8 +4,6 @@ load("@rules_dx//rust:defs.bzl", "rust_shared_library", "rust_test")
 rust_shared_library(
     name = "flavors_cdylib",
     srcs = ["source/cdylib.rs"],
-    crate_name = "flavors_cdylib",
-    crate_root = "source/cdylib.rs",
     edition = "2021",
     visibility = ["//visibility:public"],
     deps = all_crate_deps(normal = True),
@@ -13,7 +11,6 @@ rust_shared_library(
 
 rust_test(
     name = "flavors_cdylib_test",
-    size = "small",
     crate = ":flavors_cdylib",
     deps = all_crate_deps(
         normal = True,

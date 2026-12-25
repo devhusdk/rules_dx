@@ -60,7 +60,6 @@ elixir_escript_archive(
 
 elixir_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = [
         "pass_test.exs",
         "test_helper.exs",
@@ -72,7 +71,6 @@ elixir_test(
 
 elixir_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = [
         "fail_test.exs",
         "test_helper.exs",
@@ -84,7 +82,6 @@ elixir_test(
 
 elixir_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = [
         "empty_test.exs",
         "test_helper.exs",
@@ -95,7 +92,6 @@ elixir_test(
 
 elixir_test(
     name = "halting_subject_test",
-    size = "small",
     srcs = [
         "halting_test.exs",
         "test_helper.exs",

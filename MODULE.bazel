@@ -204,6 +204,7 @@ _LLVM_PATCHES = [
     "//patches/llvm:runtime_dx_settings_reset.patch",
     "//patches/llvm:unused_runtime_link_args.patch",
     "//patches/llvm:with_cfg_no_java_rules.patch",
+    "//patches/llvm:clang_cl_runtime_flags.patch",
 ]
 
 # floor: equals tested
@@ -1836,6 +1837,7 @@ dx_pins.archive(
         "//patches/rules_haskell:merge_objects_zig.patch",
         "//patches/rules_haskell:mingw_external_include_paths.patch",
         "//patches/rules_haskell:external_headers.patch",
+        "//patches/rules_haskell:cc_wrapper_assembler_flags.patch",
     ],
     pins = "//haskell:pins.json",
     starlark = "BUILD.bazel",
@@ -3014,6 +3016,12 @@ use_repo(zig_hub, "zig_zig.tests.fixtures.zig_deps")
 
 # floor: equals tested
 bazel_dep(name = "lua", version = "5.5.0")
+single_version_override(
+    module_name = "lua",
+    patch_strip = 1,
+    patches = ["//patches/lua:windows_define.patch"],
+    version = "5.5.0",
+)
 
 register_toolchains("//toolchains/lua:all")
 

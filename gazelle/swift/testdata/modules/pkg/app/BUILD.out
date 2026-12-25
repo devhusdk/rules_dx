@@ -8,7 +8,6 @@ filegroup(
 swift_library(
     name = "app",
     srcs = ["App.swift"],
-    module_name = "app",
     visibility = ["//visibility:public"],
     deps = ["//pkg/greeter"],
 )

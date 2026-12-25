@@ -13,8 +13,6 @@ rust_library(
         "src/finding.rs",
         "src/lib.rs",
     ],
-    crate_name = "dx_fingerprint",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -24,7 +22,6 @@ rust_library(
 
 rust_test(
     name = "dx_fingerprint_test",
-    size = "small",
     crate = ":dx_fingerprint",
     deps = all_crate_deps(
         normal = True,

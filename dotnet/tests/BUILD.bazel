@@ -113,7 +113,6 @@ rust_library(
 [
     rust_test(
         name = "%s_version_test" % tool,
-        size = "small",
         crate = ":tool_version_test_crate",
         data = ["//dotnet/private/quality/tools:%s" % tool],
         env = {

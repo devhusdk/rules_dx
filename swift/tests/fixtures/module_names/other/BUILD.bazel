@@ -1,0 +1,24 @@
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//swift:defs.bzl", "swift_library")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//swift/tests/fixtures/module_names:__pkg__"],
+)
+
+swift_library(
+    name = "9-lives.kit",
+    srcs = ["lives.swift"],
+)
+
+swift_library(
+    name = "cellar",
+    srcs = ["lives.swift"],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

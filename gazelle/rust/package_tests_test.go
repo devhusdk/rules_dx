@@ -18,7 +18,7 @@ func testRoots(result language.GenerateResult) []string {
 	var roots []string
 	for _, r := range result.Gen {
 		if r.Kind() == testKind {
-			roots = append(roots, r.Name()+"="+r.AttrString("crate_root"))
+			roots = append(roots, r.Name()+"="+effectiveCrateRoot(r))
 		}
 	}
 	return roots

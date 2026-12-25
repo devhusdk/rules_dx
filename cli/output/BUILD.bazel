@@ -16,14 +16,11 @@ exports_files([
 rust_library(
     name = "dx_clap_errors",
     srcs = ["src/clap_errors.rs"],
-    crate_name = "dx_clap_errors",
-    crate_root = "src/clap_errors.rs",
     deps = ["@dx_crates//clap"],
 )
 
 rust_test(
     name = "dx_clap_errors_test",
-    size = "small",
     crate = ":dx_clap_errors",
 )
 
@@ -44,8 +41,6 @@ rust_library(
         "src/validation.rs",
     ],
     compile_data = ["schema/events.schema.json"],
-    crate_name = "dx_output",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI_DEPLOY_ENV_GENERATION_QUALITY + [
         "//tools/testing/process_probe:__pkg__",
     ],
@@ -59,7 +54,6 @@ rust_library(
 
 rust_test(
     name = "dx_output_test",
-    size = "small",
     srcs = [
         "src/changes.rs",
         "src/diagnostics.rs",
@@ -83,7 +77,6 @@ rust_test(
     compile_data = ["schema/events.schema.json"],
     coverage_lib = ":dx_output",
     crate_name = "dx_output",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(
         normal = True,
         normal_dev = True,

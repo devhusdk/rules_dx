@@ -61,7 +61,6 @@ python_test(
 
 python_test(
     name = "warnings_test",
-    size = "small",
     srcs = ["warnings_test.py"],
     main = "warnings_test.py",
     runner = "plain",
@@ -69,7 +68,6 @@ python_test(
 
 python_test(
     name = "warnings_allowed_test",
-    size = "small",
     srcs = ["warnings_allowed_test.py"],
     main = "warnings_allowed_test.py",
     runner = "plain",
@@ -78,7 +76,6 @@ python_test(
 
 python_test(
     name = "site_merge_test",
-    size = "small",
     srcs = ["site_merge_test.py"],
     dep_group = "dx-python-tools",
     main = "site_merge_test.py",
@@ -93,7 +90,6 @@ python_test(
 
 python_test(
     name = "stdlib_bytecode_test",
-    size = "small",
     srcs = ["stdlib_bytecode_test.py"],
     main = "stdlib_bytecode_test.py",
     runner = "plain",
@@ -138,7 +134,6 @@ write_source_files(
 
 python_test(
     name = "temp_dir_test",
-    size = "small",
     srcs = ["temp_dir_test.py"],
     dep_group = "hello",
     imports = ["."],
@@ -147,7 +142,6 @@ python_test(
 
 python_test(
     name = "plain_runner_test",
-    size = "small",
     srcs = ["plain_runner_test.py"],
     dep_group = "hello",
     imports = ["."],
@@ -159,7 +153,6 @@ python_test(
 
 python_test(
     name = "unrun_subject_test",
-    size = "small",
     srcs = ["temp_dir_test.py"],
     main = "temp_dir_test.py",
     runner = "plain",
@@ -174,7 +167,6 @@ dx_conformance_fail_test(
 
 python_test(
     name = "temp_dir_plain_test",
-    size = "small",
     srcs = ["temp_dir_plain_test.py"],
     main = "temp_dir_plain_test.py",
     runner = "plain",
@@ -233,9 +225,7 @@ ty_search_unit_tests(name = "ty_search_unit")
 
 rust_test(
     name = "interpreter_dylibs_test",
-    size = "small",
     srcs = ["interpreter_dylibs_test.rs"],
-    crate_root = "interpreter_dylibs_test.rs",
     data = ["@python_aarch64_apple_darwin//:files"],
     target_compatible_with = platform_constraints("macos_arm64"),
     deps = [
@@ -246,9 +236,7 @@ rust_test(
 
 rust_test(
     name = "python_init_adopt_test",
-    size = "small",
     srcs = ["python_init_adopt_test.rs"],
-    crate_root = "python_init_adopt_test.rs",
     data = ["//cli/cli:dx"],
     tags = ["consumer-row:python"],
     deps = [

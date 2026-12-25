@@ -55,8 +55,8 @@ func TestGenerateSourceOnlyPackage(t *testing.T) {
 	if got := strings.Join(test.AttrStrings("srcs"), ","); got != "helper_test.mjs" {
 		t.Errorf("test srcs = %q", got)
 	}
-	if got := test.AttrString("size"); got != "small" {
-		t.Errorf("test size = %q, want small", got)
+	if test.Attr("size") != nil {
+		t.Errorf("test size = %q, want none", test.AttrString("size"))
 	}
 	for _, attr := range []string{"node_modules", "package_json"} {
 		if test.Attr(attr) != nil {

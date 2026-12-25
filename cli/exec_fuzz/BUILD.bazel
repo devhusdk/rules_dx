@@ -10,8 +10,6 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_exec_fuzz",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_exec_fuzz",
-    crate_root = "src/lib.rs",
     deps = [
         "//cli/adopt:dx_adopt",
         "//cli/atomic_fs:dx_atomic_fs",
@@ -26,7 +24,6 @@ rust_library(
 
 rust_test(
     name = "dx_exec_fuzz_test",
-    size = "small",
     crate = ":dx_exec_fuzz",
     deps = all_crate_deps(
         normal = True,

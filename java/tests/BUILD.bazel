@@ -112,7 +112,6 @@ check_logs(
 
 java_test(
     name = "javac_check_test",
-    size = "small",
     srcs = [
         "src/dx/quality/javac/JavacCheckTest.java",
         "src/dx/quality/javac/JavacErrorProneCases.java",
@@ -140,7 +139,6 @@ java_test(
 
 java_test(
     name = "javac_inputs_test",
-    size = "small",
     srcs = ["src/dx/quality/javac/JavacInputsTest.java"],
     data = [
         "//core/quality/configs/errorprone:config.flags",
@@ -163,7 +161,6 @@ java_test(
 
 java_test(
     name = "worker_test",
-    size = "small",
     srcs = ["src/dx/quality/worker/WorkerTest.java"],
     javacopts = ["-Xep:SystemOut:OFF"],
     main_class = "dx.quality.worker.WorkerTest",
@@ -173,7 +170,6 @@ java_test(
 
 java_test(
     name = "jar_copies_test",
-    size = "small",
     srcs = [
         "src/dx/quality/worker/JarCopiesTest.java",
         "src/dx/quality/worker/JarRequestCases.java",
@@ -204,7 +200,6 @@ hosted_jars(
 
 java_test(
     name = "tool_host_test",
-    size = "small",
     srcs = ["src/dx/quality/host/ToolHostTest.java"],
     args = ["$(rlocationpath :host_fixture_tool_jar)"] + JVM_HOST_FLAGS,
     data = [":host_fixture_tool_jar"],
@@ -292,7 +287,6 @@ java_test(
 
 java_test(
     name = "tool_jars_test",
-    size = "small",
     srcs = ["src/dx/quality/host/ToolJarsTest.java"],
     main_class = "dx.quality.host.ToolJarsTest",
     use_testrunner = False,
@@ -309,7 +303,6 @@ check_logs(
 
 java_test(
     name = "kotlinc_check_test",
-    size = "small",
     srcs = ["src/dx/quality/kotlinc/KotlincCheckTest.java"],
     data = [":kotlinc_check_logs"],
     env = {"CHECK_LOGS": "$(rlocationpaths :kotlinc_check_logs)"},
@@ -323,7 +316,6 @@ java_test(
 
 java_test(
     name = "kotlinc_inputs_test",
-    size = "small",
     srcs = ["src/dx/quality/kotlinc/KotlincInputsTest.java"],
     args = ["$(rlocationpaths //java/private/quality/tools/kotlinc_check:compiler_jars)"],
     data = [
@@ -449,7 +441,6 @@ check_logs(
 
 java_test(
     name = "scalac_check_test",
-    size = "small",
     srcs = [
         "src/dx/quality/scalac/ScalaCheckLogs.java",
         "src/dx/quality/scalac/ScalacCheckTest.java",
@@ -472,7 +463,6 @@ java_test(
 
 java_test(
     name = "scalac_inputs_test",
-    size = "small",
     srcs = [
         "src/dx/quality/scalac/ScalacInputsCases.java",
         "src/dx/quality/scalac/ScalacInputsTest.java",
@@ -525,7 +515,6 @@ check_logs(
 
 java_test(
     name = "scala3_check_test",
-    size = "small",
     srcs = [
         "src/dx/quality/scalac/Scala3CheckTest.java",
         "src/dx/quality/scalac/Scala3WarningCases.java",
@@ -546,7 +535,6 @@ java_test(
 
 java_test(
     name = "scala3_inputs_test",
-    size = "small",
     srcs = [
         "src/dx/quality/scalac/Scala3InputsTest.java",
         "src/dx/quality/scalac/ScalacInputsCases.java",
@@ -576,10 +564,7 @@ java_test(
 
 rust_test(
     name = "jvm_config_test",
-    size = "small",
     srcs = ["jvm_config_test.rs"],
-    crate_name = "jvm_config_test",
-    crate_root = "jvm_config_test.rs",
     data = [
         "//core/quality/configs/detekt:files",
         "//core/quality/configs/pmd:files",
@@ -605,11 +590,8 @@ rust_test(
 
 rust_test(
     name = "pkl_lsp_smoke_test",
-    size = "small",
     testonly = True,
     srcs = ["pkl_lsp_smoke_test.rs"],
-    crate_name = "pkl_lsp_smoke_test",
-    crate_root = "pkl_lsp_smoke_test.rs",
     data = [
         "clean.pkl",
         "two_unused.pkl",

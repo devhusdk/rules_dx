@@ -113,9 +113,7 @@ haskell_test(
 
 rust_test(
     name = "library_runpath_test",
-    size = "small",
     srcs = ["library_runpath_test.rs"],
-    crate_root = "library_runpath_test.rs",
     data = [
         ":probe_upstream",
         "//haskell:ghc_files",

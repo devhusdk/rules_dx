@@ -278,7 +278,6 @@ func libraryTest(args language.GenerateArgs, lib *rule.Rule, imports []string, s
 		return nil, nil
 	}
 	test := rule.NewRule(TestKind, lib.Name()+"_test")
-	common.SizeSmall(test)
 	for _, attr := range []string{"srcs", "imports"} {
 		if v := lib.AttrStrings(attr); len(v) > 0 {
 			test.SetAttr(attr, v)

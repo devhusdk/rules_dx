@@ -19,10 +19,7 @@ filegroup(
 
 rust_test(
     name = "extract_test",
-    size = "small",
     srcs = ["extract_test.rs"],
-    crate_name = "extract_test",
-    crate_root = "extract_test.rs",
     data = [
         ":fixture_godoc_json",
         "//tools/docs/go/fixture:money_changed_docs",

@@ -17,23 +17,12 @@ type TestSpec struct {
 	IsImplicit func(imp string) bool
 }
 
-func SizeSmall(r *rule.Rule) {
-	if r.Attr("size") == nil {
-		r.SetAttr("size", "small")
-	}
-}
-
 func (t *TestSpec) makeRule(name, src string, content []byte, parsed ParsedSource) (*rule.Rule, error) {
 	if t.Make != nil {
-		r, err := t.Make(name, src, content, parsed)
-		if r != nil {
-			SizeSmall(r)
-		}
-		return r, err
+		return t.Make(name, src, content, parsed)
 	}
 	r := rule.NewRule(t.Kind, name)
 	r.SetAttr("srcs", []string{src})
-	SizeSmall(r)
 	return r, nil
 }
 

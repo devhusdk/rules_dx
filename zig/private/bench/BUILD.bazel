@@ -8,14 +8,12 @@ rust_binary(
     name = "bench_run",
     testonly = True,
     srcs = ["bench_run.rs"],
-    crate_root = "bench_run.rs",
     visibility = ["//:__subpackages__"],
     deps = ["//cli/bench_run:dx_bench_run"],
 )
 
 rust_test(
     name = "bench_run_test",
-    size = "small",
     crate = ":bench_run",
     deps = ["//cli/bench_run:dx_bench_run"],
 )

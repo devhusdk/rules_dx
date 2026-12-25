@@ -56,7 +56,6 @@ test_suite(
 
 javascript_test(
     name = "playwright_pins_test",
-    size = "small",
     srcs = ["playwright_pins_test.cjs"],
     data = [
         "//:node_modules",
@@ -76,7 +75,6 @@ javascript_test(
 
 javascript_test(
     name = "playwright_chromium_env_test",
-    size = "small",
     srcs = ["playwright_chromium_env_test.cjs"],
     data = ["//typescript/private/playwright:chromium_env"],
     env = {"DX_PLAYWRIGHT_CHROMIUM_ENV": "$(rlocationpath //typescript/private/playwright:chromium_env)"},
@@ -86,7 +84,6 @@ javascript_test(
 
 javascript_test(
     name = "playwright_closure_test",
-    size = "small",
     srcs = ["playwright_closure_test.cjs"],
     data = [
         "@dx_playwright_chromium//:browsers",

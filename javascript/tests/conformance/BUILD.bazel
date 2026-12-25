@@ -76,7 +76,6 @@ javascript_binary(
 
 javascript_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass_test.js"],
     config = "jest.config.cjs",
     data = [
@@ -89,7 +88,6 @@ javascript_test(
 
 javascript_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail_test.js"],
     config = "jest.config.cjs",
     data = [
@@ -102,7 +100,6 @@ javascript_test(
 
 javascript_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["empty_test.js"],
     config = "jest.config.cjs",
     data = [

@@ -1,0 +1,264 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("//cc:defs.bzl", "cc_library")
+load("//core:failure_test.bzl", "failure_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
+load("//swift:defs.bzl", "swift_binary", "swift_interop_hint", "swift_library", "swift_test")
+load("//swift/private:module_name.bzl", "SWIFT_RESERVED_NAMES", "swift_module_name")
+load("//tools/testing:hello_output.bzl", "dx_hello_output_test")
+
+package(
+    default_testonly = True,
+    default_visibility = ["//:__subpackages__"],
+)
+
+write_file(
+    name = "module_names",
+    out = "module_names.json",
+    content = [json.encode({
+        name: swift_module_name(name)
+        for name in [
+            "+greeter+",
+            "2-fast",
+            "9lives",
+            "Greeter",
+            "_private",
+            "a/b.c",
+            "greeter",
+            "nine--lives",
+            "nine__lives",
+        ] + SWIFT_RESERVED_NAMES
+    })],
+    visibility = ["//gazelle/swift:__pkg__"],
+)
+
+starlark_test(
+    name = "module_name_table_test",
+    size = "small",
+    checks = [
+        expect_equal(
+            "the module of " + name,
+            swift_module_name(name),
+            module,
+        )
+        for name, module in {
+            "2-fast": "_2_fast",
+            "Swift": "_Swift",
+            "class": "_class",
+            "class-": "_class",
+            "classes": "classes",
+            "default": "_default",
+            "protocol.v2": "protocol_v2",
+            "self": "_self",
+            "swift": "swift",
+        }.items()
+    ],
+    mode = "unit",
+)
+
+swift_library(
+    name = "9-lives.kit",
+    srcs = ["lives.swift"],
+)
+
+swift_binary(
+    name = "count",
+    srcs = ["count.swift"],
+    deps = [":9-lives.kit"],
+)
+
+dx_hello_output_test(
+    name = "default_module_name_test",
+    binary = ":count",
+    expected = "9 lives",
+)
+
+swift_library(
+    name = "class",
+    srcs = ["lives.swift"],
+)
+
+swift_binary(
+    name = "keyword",
+    srcs = ["keyword.swift"],
+    deps = [":class"],
+)
+
+dx_hello_output_test(
+    name = "keyword_module_name_test",
+    binary = ":keyword",
+    expected = "9 lives",
+)
+
+swift_library(
+    name = "house",
+    srcs = ["house.swift"],
+    tags = ["manual"],
+    deps = [
+        ":9-lives.kit",
+        "//swift/tests/fixtures/module_names/other:9-lives.kit",
+    ],
+)
+
+swift_binary(
+    name = "clashing_binary",
+    srcs = ["count.swift"],
+    tags = ["manual"],
+    deps = [
+        ":9-lives.kit",
+        "//swift/tests/fixtures/module_names/other:9-lives.kit",
+    ],
+)
+
+swift_test(
+    name = "clashing_test",
+    srcs = ["lives_test.swift"],
+    tags = ["manual"],
+    deps = [
+        ":9-lives.kit",
+        "//swift/tests/fixtures/module_names/other:9-lives.kit",
+    ],
+)
+
+swift_library(
+    name = "cellar",
+    srcs = ["lives.swift"],
+    tags = ["manual"],
+    deps = ["//swift/tests/fixtures/module_names/other:cellar"],
+)
+
+swift_library(
+    name = "attic",
+    srcs = ["attic.swift"],
+    private_deps = ["//swift/tests/fixtures/module_names/other:9-lives.kit"],
+)
+
+swift_binary(
+    name = "hidden_clash",
+    srcs = ["count.swift"],
+    tags = ["manual"],
+    deps = [
+        ":9-lives.kit",
+        ":attic",
+    ],
+)
+
+swift_interop_hint(
+    name = "c_lives_hint",
+    module_name = "_9_lives_kit",
+)
+
+cc_library(
+    name = "c_lives",
+    hdrs = ["lives.h"],
+    aspect_hints = [":c_lives_hint"],
+)
+
+swift_binary(
+    name = "c_clash",
+    srcs = ["count.swift"],
+    tags = ["manual"],
+    deps = [
+        ":9-lives.kit",
+        ":c_lives",
+    ],
+)
+
+swift_library(
+    name = "shed",
+    srcs = ["shed.swift"],
+    private_deps = [":c_lives"],
+)
+
+swift_binary(
+    name = "hidden_c_clash",
+    srcs = ["count.swift"],
+    tags = ["manual"],
+    deps = [
+        ":9-lives.kit",
+        ":shed",
+    ],
+)
+
+swift_interop_hint(
+    name = "mixed_c_hint",
+    module_name = "mixed",
+)
+
+cc_library(
+    name = "mixed_c",
+    hdrs = ["lives.h"],
+    aspect_hints = [":mixed_c_hint"],
+)
+
+swift_library(
+    name = "mixed",
+    srcs = ["mixed.swift"],
+    copts = ["-import-underlying-module"],
+    deps = [":mixed_c"],
+)
+
+swift_binary(
+    name = "mixed_count",
+    srcs = ["mixed_count.swift"],
+    deps = [":mixed"],
+)
+
+dx_hello_output_test(
+    name = "own_c_part_test",
+    binary = ":mixed_count",
+    expected = "9 lives",
+)
+
+_BOTH = "the Swift module _9_lives_kit is defined by @@//swift/tests/fixtures/module_names/other:9-lives.kit and @@//swift/tests/fixtures/module_names:9-lives.kit; set a different module_name on one of them"
+
+failure_test(
+    name = "library_clash_test",
+    expected_failure_substring = _BOTH,
+    target = ":house",
+)
+
+failure_test(
+    name = "binary_clash_test",
+    expected_failure_substring = _BOTH,
+    target = ":clashing_binary",
+)
+
+failure_test(
+    name = "test_clash_test",
+    expected_failure_substring = _BOTH,
+    target = ":clashing_test",
+)
+
+failure_test(
+    name = "private_dep_clash_test",
+    expected_failure_substring = _BOTH,
+    target = ":hidden_clash",
+)
+
+_SWIFT_AND_C = "the Swift module _9_lives_kit is defined by @@//swift/tests/fixtures/module_names:9-lives.kit and @@//swift/tests/fixtures/module_names:c_lives; set"
+
+failure_test(
+    name = "private_c_module_clash_test",
+    expected_failure_substring = _SWIFT_AND_C,
+    target = ":hidden_c_clash",
+)
+
+failure_test(
+    name = "c_module_clash_test",
+    expected_failure_substring = _SWIFT_AND_C,
+    target = ":c_clash",
+)
+
+failure_test(
+    name = "own_name_clash_test",
+    expected_failure_substring = "the Swift module cellar is defined by @@//swift/tests/fixtures/module_names/other:cellar and @@//swift/tests/fixtures/module_names:cellar; set",
+    target = ":cellar",
+)
+
+real_source_target(
+    name = "corpus_sources",
+    testonly = True,
+    starlark_srcs = ["BUILD.bazel"],
+    tags = ["corpus"],
+)

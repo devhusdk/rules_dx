@@ -12,10 +12,7 @@ filegroup(
 
 rust_test(
     name = "release_scripts_test",
-    size = "small",
     srcs = ["release_scripts_test.rs"],
-    crate_name = "release_scripts_test",
-    crate_root = "release_scripts_test.rs",
     data = [
         "go_tools.sh",
         "haskell_gmp_sources.sh",

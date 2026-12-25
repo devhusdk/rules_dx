@@ -47,7 +47,6 @@ zig_binary(
 
 zig_test(
     name = "pass_subject_test",
-    size = "small",
     main = "pass_test.zig",
     tags = ["manual"],
     deps = [":conformance"],
@@ -55,7 +54,6 @@ zig_test(
 
 zig_test(
     name = "fail_subject_test",
-    size = "small",
     main = "fail_test.zig",
     tags = ["manual"],
     deps = [":conformance"],
@@ -63,7 +61,6 @@ zig_test(
 
 zig_test(
     name = "empty_subject_test",
-    size = "small",
     main = "empty_test.zig",
     tags = ["manual"],
     deps = [":conformance"],

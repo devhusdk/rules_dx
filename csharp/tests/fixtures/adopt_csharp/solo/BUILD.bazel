@@ -7,7 +7,6 @@ package(default_visibility = ["//:__subpackages__"])
 
 csharp_test(
     name = "pure_test",
-    size = "small",
     srcs = ["PureTest.cs"],
     deps = [
         ":solo",

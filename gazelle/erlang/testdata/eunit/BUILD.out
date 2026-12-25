@@ -10,7 +10,6 @@ erlang_app(
 
 erlang_test(
     name = "kv_test",
-    size = "small",
     srcs = ["test/kv_tests.erl"],
     app = ":kv",
 )

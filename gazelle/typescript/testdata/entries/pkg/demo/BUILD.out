@@ -9,7 +9,6 @@ filegroup(
 # A hand-set nearest manifest and data must survive regeneration.
 typescript_test(
     name = "widget_test",
-    size = "small",
     srcs = ["widget_test.ts"],
     data = ["README.txt"],
     node_modules = "//:node_modules",
@@ -25,7 +24,6 @@ typescript_library(
 
 typescript_test(
     name = "helper_test",
-    size = "small",
     srcs = ["helper_test.ts"],
     node_options = ["--experimental-vm-modules"],
     deps = [":helper"],

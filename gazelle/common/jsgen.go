@@ -71,7 +71,6 @@ func (t *JestTests) Rule(source JSSource) (*rule.Rule, error) {
 	}
 	r := rule.NewRule(t.kind, source.Name)
 	r.SetAttr("srcs", []string{source.Src})
-	SizeSmall(r)
 	t.setup.Apply(r)
 	return r, nil
 }

@@ -9,8 +9,6 @@ package(default_visibility = VIS_TOOLS)
 rust_library(
     name = "outside_repos",
     srcs = ["src/lib.rs"],
-    crate_name = "outside_repos",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/families:dx_families",
         "//cli/module_bazel:dx_module_bazel",
@@ -22,18 +20,13 @@ rust_library(
 rust_binary(
     name = "outside_repos_bin",
     srcs = ["src/main.rs"],
-    crate_name = "outside_repos_bin",
-    crate_root = "src/main.rs",
     deps = [":outside_repos"],
 )
 
 rust_test(
     name = "outside_repos_test",
-    size = "small",
     srcs = ["tests/outside_repos_test.rs"],
     compile_data = ["repos.json"],
-    crate_name = "outside_repos_test",
-    crate_root = "tests/outside_repos_test.rs",
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
         ":outside_repos",

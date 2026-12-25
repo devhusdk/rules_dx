@@ -255,7 +255,6 @@ platform_transition_filegroup(
 
 rust_test(
     name = "appimage_hosts_test",
-    size = "small",
     srcs = ["appimage_hosts_test.rs"],
     data = [
         "fixtures/dxhello/NOTICE.txt",
@@ -286,7 +285,6 @@ rust_test(
 
 rust_test(
     name = "appimage_tree_test",
-    size = "small",
     srcs = ["appimage_tree_test.rs"],
     data = [":runtime_native"],
     env = {"DX_APPIMAGE_RUNTIME": "$(rootpath :runtime_native)"},

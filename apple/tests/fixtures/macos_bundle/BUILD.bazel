@@ -35,7 +35,6 @@ apple_macos_app(
 swift_library(
     name = "desk",
     srcs = ["DeskApp.swift"],
-    module_name = "desk",
     target_compatible_with = _MACOS_ARM64,
 )
 

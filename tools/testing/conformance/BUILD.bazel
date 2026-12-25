@@ -18,8 +18,6 @@ rust_library(
     name = "conformance_quality",
     testonly = True,
     srcs = ["quality.rs"],
-    crate_name = "conformance_quality",
-    crate_root = "quality.rs",
     edition = "2024",
     deps = [
         "//core/quality/result:quality_result",
@@ -29,7 +27,6 @@ rust_library(
 
 rust_test(
     name = "cross_runner",
-    size = "small",
     srcs = [
         "cross_test.rs",
         "runfiles_manifest.rs",
@@ -47,7 +44,6 @@ rust_test(
 
 rust_test(
     name = "runner",
-    size = "small",
     srcs = [
         "runfiles_manifest.rs",
         "runner_test.rs",
@@ -76,9 +72,7 @@ dx_conformance_manifest(
 
 rust_test(
     name = "pending_test",
-    size = "small",
     srcs = ["pending_test.rs"],
-    crate_root = "pending_test.rs",
     data = [
         "pending.bzl",
         ":manifest",

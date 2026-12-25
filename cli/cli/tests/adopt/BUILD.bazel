@@ -10,7 +10,6 @@ rust_test(
     testonly = True,
     srcs = ["tests/adopt.rs"],
     crate_name = "adopt",
-    crate_root = "tests/adopt.rs",
     data = [
         "//cli/cli:dx",
         "//cli/cli/tests/fake_generate",

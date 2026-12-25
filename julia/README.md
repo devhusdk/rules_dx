@@ -162,11 +162,13 @@ names through the pinned Documenter.jl 1.20.0, and writes a DocIr shard.
 The [support matrix](https://devhusdk.github.io/rules_dx/docs/support-matrix.html) lists the platforms. On
 `windows_arm64`, the x64 Julia runs under emulation.
 
-On Linux x86_64, Julia runs on a source-built `libjulia-internal` that
-consumers download as the prebuilt `dx-julia-internal-linux-x86_64.so`
-release asset. With that download, a Linux x86_64 target gets the
-source-built library from any exec host. A source build of the library
-needs a Linux exec host.
+On Linux x86_64, Julia runs on a source-built `libjulia-internal` and
+`libjulia-codegen`. Consumers download each as a prebuilt release asset,
+such as `dx-julia-internal-linux-x86_64.so`, once it is published. With
+both downloads, a Linux x86_64 target gets the source-built libraries from
+any exec host. A source build of either library needs a Linux exec host.
+With the dx preset, toolchain resolution fails without one, so a Linux x86_64
+target never falls back to stock Julia.
 
 Linux arm64, macOS and Windows run stock Julia, so two builds of the same
 package can differ in bytes, which can only cost extra rebuilds.

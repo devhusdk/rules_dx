@@ -417,7 +417,7 @@ func generateRules(args language.GenerateArgs, _ map[string]rule.KindInfo, rep c
 	}
 	binaries := make([][]program, len(plans))
 	for i, p := range plans {
-		programs, err := writes.claim(p.name, p.programs, inPackage)
+		programs, err := writes.claim(p.name, p.programs)
 		if err != nil {
 			rep.Fail(common.InPackage(args.Rel), "python: %s: %v", args.Rel, err)
 			return language.GenerateResult{}

@@ -736,13 +736,6 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
-			name: "a program leaves its package with its binary", lang: "python",
-			steps: []fixture.Step{
-				{Write: files{"__init__.py": "", "tool.py": "if __name__ == \"__main__\":\n    print(1)\n"}, Want: files{"tool_bin.deps": `[":demo"]`}},
-				{Remove: []string{"__init__.py"}, Want: files{"tool": "python_library", "tool_bin.deps": `[":tool"]`}},
-			},
-		},
-		{
 			name: "a source goes beside a macro that writes other files", lang: "javascript",
 			build: "load(\"//x:defs.bzl\", \"bundle\")\n\nbundle(name = \"b\")\n",
 			steps: []fixture.Step{

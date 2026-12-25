@@ -3009,6 +3009,12 @@ use_repo(zig_hub, "zig_zig.tests.fixtures.zig_deps")
 
 # floor: equals tested
 bazel_dep(name = "lua", version = "5.5.0")
+single_version_override(
+    module_name = "lua",
+    patch_strip = 1,
+    patches = ["//patches/lua:windows_define.patch"],
+    version = "5.5.0",
+)
 
 register_toolchains("//toolchains/lua:all")
 

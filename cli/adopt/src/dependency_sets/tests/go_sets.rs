@@ -143,6 +143,48 @@ fn go_layout_reads_private_settings_from_includes_and_the_bazelrc() {
         (
             GO_MODULE,
             "",
+            "common --repo_env=GOPROXY=https://go.example.com,direct\n",
+            Some("GOPROXY"),
+        ),
+        (
+            GO_MODULE,
+            "",
+            "common --repo_env=GOPROXY=https://proxy.golang.org|https://go.example.com\n",
+            Some("GOPROXY"),
+        ),
+        (
+            GO_MODULE,
+            "",
+            "common --repo_env=GOPROXY=direct\n",
+            Some("GOPROXY"),
+        ),
+        (
+            GO_MODULE,
+            "",
+            "common --repo_env=GOPROXY\n",
+            Some("GOPROXY"),
+        ),
+        (
+            GO_MODULE,
+            "",
+            "common --action_env=GOSUMDB=sum.example.com\n",
+            Some("GOSUMDB"),
+        ),
+        (
+            GO_MODULE,
+            "",
+            "common --repo_env=GOSUMDB=off\n",
+            Some("GOSUMDB"),
+        ),
+        (
+            GO_MODULE,
+            "",
+            "common --repo_env=GOSUMDB=sum.golang.org\n",
+            None,
+        ),
+        (
+            GO_MODULE,
+            "",
             "# common --repo_env=GOPRIVATE=corp.example.com\n",
             None,
         ),

@@ -186,16 +186,28 @@ fn consumer_go_offline_and_package_updates_never_launch() {
 
 #[test]
 fn consumer_go_layout_refusal_never_launches() {
-    let harness = go_harness("go-layout");
-    harness.write_source(
-        "third_party/go/go.mod",
-        &format!("{GO_MOD}\nreplace example.com/x => ../x\n"),
-    );
-    for mode in ["--output=text", "--apply"] {
-        let runner = ScriptRunner::new(&[]);
-        let (code, out, err) = run_with(&["update", mode, "go"], &runner, &harness);
-        assert_ne!(code, 0i32, "{out}{err}");
-        assert!(runner.launches.borrow().is_empty());
-        assert!(format!("{out}{err}").contains("local path"), "{out}{err}");
+    let replaced = format!("{GO_MOD}\nreplace example.com/x => ../x\n");
+    let proxy = "common --repo_env=GOPROXY=https://go.example.com\n";
+    for (case, file, text, want) in [
+        (
+            "go-layout",
+            "third_party/go/go.mod",
+            replaced.as_str(),
+            "local path",
+        ),
+        ("go-proxy", ".bazelrc", proxy, "GOPROXY"),
+    ] {
+        let harness = go_harness(case);
+        harness.write_source(file, text);
+        for mode in ["--output=text", "--apply", "--outdated"] {
+            let runner = ScriptRunner::new(&[]);
+            let (code, out, err) = run_with(&["update", mode, "go"], &runner, &harness);
+            assert_ne!(code, 0i32, "{case} {mode}: {out}{err}");
+            assert!(runner.launches.borrow().is_empty(), "{case} {mode}");
+            assert!(
+                format!("{out}{err}").contains(want),
+                "{case} {mode}: {out}{err}"
+            );
+        }
     }
 }

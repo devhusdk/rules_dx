@@ -1,18 +1,9 @@
 use crate::locks::sort_unique;
-use crate::registry::{all_sources, registry_source};
+use crate::registry::all_sources;
 use crate::vuln::{LockedPackage, PackageSource};
 use dx_error::DxError;
-use dx_gomod::{GoReplacementTarget, GoSetting, PRIVATE_MODULE_SETTINGS};
+use dx_gomod::{GoReplacementTarget, GoSetting};
 use globset::GlobBuilder;
-
-const PROXY: &str = "GOPROXY";
-const PUBLIC_PROXIES: [&str; 3] = [
-    "https://goproxy.cn",
-    "https://goproxy.io",
-    "https://proxy.golang.org",
-];
-const PUBLIC_SUM_DATABASES: [&str; 2] = ["sum.golang.google.cn", "sum.golang.org"];
-const SUM_DATABASE: &str = "GOSUMDB";
 
 #[inline]
 pub fn go_locked_packages(
@@ -54,7 +45,7 @@ pub fn go_locked_packages(
 
 fn sources(module: &str, settings: &[GoSetting]) -> Vec<PackageSource> {
     let is_private = settings.iter().any(|setting| {
-        PRIVATE_MODULE_SETTINGS.contains(&setting.name.as_str())
+        setting.lists_private_modules()
             && setting
                 .value
                 .as_deref()
@@ -63,38 +54,25 @@ fn sources(module: &str, settings: &[GoSetting]) -> Vec<PackageSource> {
     if is_private {
         return vec![PackageSource::Git(format!("https://{module}"))];
     }
-    if settings.iter().any(hides_registry) {
+    if settings.iter().any(GoSetting::hides_registry) {
         return vec![PackageSource::UnnamedRegistry];
     }
-    let proxies: Vec<&str> = settings
-        .iter()
-        .filter(|setting| setting.name == PROXY)
-        .filter_map(|setting| setting.value.as_deref())
-        .flat_map(|value| value.split([',', '|']))
-        .map(str::trim)
-        .filter(|proxy| !proxy.is_empty())
-        .collect();
+    let proxies: Vec<&str> = settings.iter().flat_map(GoSetting::proxies).collect();
     if proxies.is_empty() {
         return vec![PackageSource::Registry];
     }
     all_sources(
         proxies
             .into_iter()
-            .filter(|proxy| !matches!(*proxy, "direct" | "off"))
-            .map(|url| registry_source(url, &PUBLIC_PROXIES)),
+            .filter(|proxy| dx_gomod::is_server(proxy))
+            .map(|proxy| {
+                if dx_gomod::is_public_proxy(proxy) {
+                    PackageSource::Registry
+                } else {
+                    PackageSource::PrivateRegistry(proxy.to_owned())
+                }
+            }),
     )
-}
-
-fn hides_registry(setting: &GoSetting) -> bool {
-    let name = setting.name.as_str();
-    match setting.value.as_deref() {
-        None => PRIVATE_MODULE_SETTINGS.contains(&name) || matches!(name, PROXY | SUM_DATABASE),
-        Some(value) if name == SUM_DATABASE => value
-            .split([' ', '+'])
-            .next()
-            .is_some_and(|host| !host.is_empty() && !PUBLIC_SUM_DATABASES.contains(&host)),
-        Some(_) => false,
-    }
 }
 
 fn is_covered(patterns: &str, module: &str) -> bool {

@@ -6,7 +6,7 @@ use crate::lock_hubs::lock_of;
 use crate::module_pin::read_build_file;
 use alloc::collections::{BTreeMap, BTreeSet};
 use dx_error::{DxError, Location};
-use dx_gomod::PRIVATE_MODULE_SETTINGS;
+use dx_gomod::GoSetting;
 use dx_lockfiles::cabal_freeze::freeze;
 use dx_lockfiles::cpanfile_snapshot;
 use std::fs;
@@ -315,7 +315,7 @@ pub(super) fn check_go_layout(
     }
     if let Some(setting) = bazelrc_settings(workspace)?
         .iter()
-        .find(|setting| PRIVATE_MODULE_SETTINGS.contains(&setting.name.as_str()))
+        .find(|setting| GoSetting::needs_more_than_the_public_proxy(setting))
     {
         return Err(unsupported(format!(
             "go sets use the default public proxy and checksum database and do not read {} from .bazelrc; private modules are not supported",

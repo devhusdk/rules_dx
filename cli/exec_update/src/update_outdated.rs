@@ -2051,17 +2051,17 @@ pub(crate) mod tests {
         for (module, bazelrc, policy, looked, errors, unknown) in [
             (go_deps.to_owned(), String::new(), "", 1, 1, 0),
             (go_deps.to_owned(), rc(public), "", 1, 1, 0),
-            (go_deps.to_owned(), rc(own), mirror, 1, 1, 0),
-            (go_deps.to_owned(), rc(own), "", 0, 0, 1),
+            (go_deps.to_owned(), rc(own), mirror, 0, 1, 0),
+            (go_deps.to_owned(), rc(own), "", 0, 1, 0),
             (
                 go_deps.to_owned(),
                 rc(&format!("{own},https://proxy.golang.org")),
                 "",
                 0,
-                0,
                 1,
+                0,
             ),
-            (go_deps.to_owned(), rc("GOPROXY"), "", 0, 0, 1),
+            (go_deps.to_owned(), rc("GOPROXY"), "", 0, 1, 0),
             (
                 go_deps.to_owned(),
                 rc("GOPRIVATE=other.example.com"),

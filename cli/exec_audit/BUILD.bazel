@@ -47,6 +47,7 @@ rust_library(
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
         "//core/modules:dx_platforms",
+        "//core/quality/tool_sys:dx_tool_sys",
     ],
 )
 
@@ -100,6 +101,7 @@ rust_test(
         "//cli/tool_resolve:dx_tool_resolve",
         "//cli/update:dx_update",
         "//core/modules:dx_platforms",
+        "//core/quality/tool_sys:dx_tool_sys",
         "//tools/testing:dx_testing",
     ],
 )

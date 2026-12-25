@@ -98,10 +98,11 @@ In the `sources` report, `owned` gives each source file one of these values:
 | Code | Meaning |
 | --- | --- |
 | `0` | The tests passed and coverage meets the minimums. |
-| `1` | Coverage below a minimum, a test that cannot measure coverage, incomplete results, a file scope without tests, or dx could not start the run or write a report. |
+| `1` | Coverage below a minimum, a test that cannot measure coverage, incomplete results, or dx could not start the run or write a report. |
 | `2` | A usage or scope error, or a file that no target uses. |
-| `3` | Tests failed. Also when dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
-| `4` | No tests in the scope. This is Bazel's code. |
+| `3` | Tests failed. |
+| `4` | No tests in the scope. |
+| `36` | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
 | Bazel's code | Bazel failed in another way, for example because a target does not build. |
 
 See [Exit codes](README.md#exit-codes) for the codes every command shares.

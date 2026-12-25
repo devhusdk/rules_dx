@@ -356,7 +356,7 @@ read and `bazel_unused` for the daily cleanup.
 | `0` | Success. |
 | `1` | Operational failure: branch checked out elsewhere, a checkout `release` keeps, `slot_busy`, `busy`, `pool_busy`, `pool_full`, `lease_changed`, `record_unreadable`, `no_home`, `disk_full`, `path` finds no checkout, `prune` found work without `--apply`, or a `hook` failure. |
 | `2` | Usage error: unknown subcommand or hook, wrong arguments, `invalid_branch`, `not_a_slot`, `not_a_repository`, `bare_repository`, `no_main_checkout`, a flag on the wrong subcommand, an unknown `--create` ref, `--create` of a branch that exists (`branch_exists`), `release` of another holder's slot without `--force`, or any other `dx` command in a slot leased to another session. |
-| `3` | dx could not create its temporary or profile directory. |
+| `36` | dx could not create its temporary or profile directory. |
 | `77` | `hook bazel` refused the Bazel call. |
 | `128` plus signal | Ctrl-C, `SIGTERM` or `SIGHUP` stopped `add`, `release`, `list --disk`, `prune` or `hook create`. |
 

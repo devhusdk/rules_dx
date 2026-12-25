@@ -1,4 +1,4 @@
-load("//core/modules:versions.bzl", "RUBY_VERSION")
+load("//core/pins:dx_ruby.bzl", "DATA")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
 load("//ruby/private:gems_repo.bzl", "executable_names")
@@ -76,7 +76,7 @@ ide_acquisition_test(
     name = "ide_acquisition_test",
     size = "small",
     binary = "@ruby//:ruby",
-    expected = RUBY_VERSION,
+    expected = DATA["portable_ruby"]["version"],
     version_args = ["--version"],
 )
 

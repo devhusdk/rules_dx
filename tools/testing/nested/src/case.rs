@@ -1,7 +1,7 @@
 use crate::capture::{capture, watched};
 use crate::command::bazel_command_at;
 use crate::compose;
-use crate::config::Config;
+use crate::config::{Config, names_uploads};
 use crate::consumer::{consumer_module, seed_rules_dx_lock};
 use crate::heap::HeapWatch;
 use crate::record;
@@ -162,6 +162,16 @@ impl Case {
     #[inline]
     pub fn reads_remote_cache(&self) -> bool {
         self.server().config.remote.is_some()
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn seeds_remote_cache(&self) -> bool {
+        self.server()
+            .config
+            .remote
+            .as_deref()
+            .is_some_and(names_uploads)
     }
 
     #[must_use]

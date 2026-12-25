@@ -38,6 +38,6 @@ Targets that do not fit the target platform are skipped by `build`, `test`, `cov
 
 All exit `2` unless noted.
 
-- A failed `bazel query`: `query_failed`. When a signal stopped the query or dx cannot read its output, the exit is `1`. When dx cannot read a path in the scope or write the file for the query, it is `3`. When Bazel itself broke, for example because it ran out of memory, dx keeps Bazel's code.
+- A failed `bazel query`: `query_failed`. When a signal stopped the query or dx cannot read its output, the exit is `1`. When dx cannot read a path in the scope or write the file for the query, it is `36`. When Bazel itself broke, for example because it ran out of memory, dx keeps Bazel's code.
 - A query that cannot start: `query_launch_failed`, exit `1`.
 - `--plan-only` without a scope.

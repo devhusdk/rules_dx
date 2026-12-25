@@ -5,7 +5,7 @@ use crate::lifecycle::{StreamOutput, StreamSpec};
 use core::mem;
 use core::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use dx_error::stdio;
-use std::borrow::Cow;
+use dx_tool_sys::text::strip_ansi;
 use std::ffi::OsStr;
 use std::io::{self, Write};
 use std::path::Path;
@@ -139,7 +139,7 @@ impl Loss {
 #[inline]
 #[must_use]
 pub fn detect(text: &str) -> Vec<Event> {
-    let plain = without_escapes(text);
+    let plain = strip_ansi(text);
     let lines: Vec<&str> = plain
         .split(['\n', '\r'])
         .map(message)
@@ -209,27 +209,6 @@ fn message(line: &str) -> &str {
         .find_map(|level| trimmed.strip_prefix(level))
         .unwrap_or(trimmed)
         .trim()
-}
-
-pub(crate) fn without_escapes(text: &str) -> Cow<'_, str> {
-    if !text.contains('\u{1b}') {
-        return Cow::Borrowed(text);
-    }
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    while let Some(ch) = chars.next() {
-        if ch != '\u{1b}' {
-            out.push(ch);
-            continue;
-        }
-        if chars.next_if_eq(&'[').is_some() {
-            while chars
-                .next()
-                .is_some_and(|code| !('@'..='~').contains(&code))
-            {}
-        }
-    }
-    Cow::Owned(out)
 }
 
 fn relevant(line: &str) -> bool {

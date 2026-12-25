@@ -9,28 +9,21 @@ use std::io;
 use std::path::Path;
 
 pub(super) struct ChildExits<'runner> {
-    infra_code: Cell<bool>,
+    app_infra_code: Cell<bool>,
     inner: &'runner dyn Runner,
 }
 
 impl<'runner> ChildExits<'runner> {
     pub(super) const fn new(inner: &'runner dyn Runner) -> Self {
         Self {
-            infra_code: Cell::new(false),
+            app_infra_code: Cell::new(false),
             inner,
         }
     }
 
-    fn note(&self, status: ChildStatus) -> ChildStatus {
-        if status.code == Some(EXIT_INFRA) {
-            self.infra_code.set(true);
-        }
-        status
-    }
-
-    // Why: `3` from Bazel means failed tests, and from `dx run` it is the program's own code.
-    pub(super) const fn returned_infra_code(&self) -> bool {
-        self.infra_code.get()
+    // Why: `dx run` passes on the program's own code, which can be the infrastructure code too.
+    pub(super) const fn program_returned_infra_code(&self) -> bool {
+        self.app_infra_code.get()
     }
 }
 
@@ -44,9 +37,7 @@ impl Runner for ChildExits<'_> {
     }
 
     fn run(&self, argv: &[String], cwd: &Path, env: &[(&str, &str)]) -> io::Result<ChildStatus> {
-        self.inner
-            .run(argv, cwd, env)
-            .map(|status| self.note(status))
+        self.inner.run(argv, cwd, env)
     }
 
     fn run_app(
@@ -58,7 +49,10 @@ impl Runner for ChildExits<'_> {
         held: &[&File],
     ) -> io::Result<Option<ChildStatus>> {
         let status = self.inner.run_app(argv, cwd, env, withdraw, held)?;
-        Ok(status.map(|exited| self.note(exited)))
+        if status.is_some_and(|exited| exited.code == Some(EXIT_INFRA)) {
+            self.app_infra_code.set(true);
+        }
+        Ok(status)
     }
 
     fn run_hermetic(
@@ -67,9 +61,7 @@ impl Runner for ChildExits<'_> {
         cwd: &Path,
         env: &[(&str, &str)],
     ) -> io::Result<ChildStatus> {
-        self.inner
-            .run_hermetic(argv, cwd, env)
-            .map(|status| self.note(status))
+        self.inner.run_hermetic(argv, cwd, env)
     }
 
     fn run_watched(
@@ -79,9 +71,7 @@ impl Runner for ChildExits<'_> {
         env: &[(&str, &str)],
         watch: &dyn Fn(),
     ) -> io::Result<ChildStatus> {
-        self.inner
-            .run_watched(argv, cwd, env, watch)
-            .map(|status| self.note(status))
+        self.inner.run_watched(argv, cwd, env, watch)
     }
 
     fn run_withdrawable(
@@ -91,8 +81,7 @@ impl Runner for ChildExits<'_> {
         env: &[(&str, &str)],
         withdraw: &dyn Fn() -> bool,
     ) -> io::Result<Option<ChildStatus>> {
-        let status = self.inner.run_withdrawable(argv, cwd, env, withdraw)?;
-        Ok(status.map(|exited| self.note(exited)))
+        self.inner.run_withdrawable(argv, cwd, env, withdraw)
     }
 
     fn tool_version(&self, path: &Path) -> Option<String> {

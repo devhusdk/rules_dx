@@ -22,6 +22,7 @@ fn the_first_error_with_a_place_is_the_one_to_open() {
             "BUILD",
             4,
         ),
+        ("cut\u{1b}[\nERROR: /w/BUILD:8:1: bad\n", "BUILD", 8),
         (
             "ERROR: Traceback (most recent call last):\n\tFile \"/w/app/BUILD\", line 5, column 6, in <toplevel>\n\t\tmacro()\n\tFile \"/w/defs.bzl\", line 2, column 9, in macro\n\t\tfail(\"no\")\nError in fail: no\n",
             "app/BUILD",

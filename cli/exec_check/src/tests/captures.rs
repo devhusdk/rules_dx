@@ -262,7 +262,7 @@ fn phase_kind_maps_each_bazel_exit() {
         (2i32, false, false, PhaseKind::Selection),
         (4i32, true, false, PhaseKind::Selection),
         (8i32, false, false, PhaseKind::Cancelled),
-        (36i32, false, false, PhaseKind::Tool),
+        (36i32, false, false, PhaseKind::Host),
         (36i32, false, true, PhaseKind::Host),
         (33i32, false, false, PhaseKind::Host),
         (141i32, true, false, PhaseKind::Tool),

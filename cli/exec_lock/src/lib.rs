@@ -41,17 +41,7 @@ pub fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
         return exit;
     }
     let head = BazelHead::default().with_startup(invocation.bazel_head().startup);
-    let outcome = if invocation.check {
-        match root_lock::check(runner, workspace, &head) {
-            Ok(Freshness::Current) => {
-                Outcome::Done(NoticeCode::LockCurrent, format!("{ROOT_LOCK} is current"))
-            }
-            Ok(Freshness::Absent) => Outcome::Missing,
-            Ok(Freshness::Stale { code }) => Outcome::Stale(code),
-            Ok(_) => Outcome::Failed(format!("{ROOT_LOCK} not checked: unknown freshness")),
-            Err(error) => Outcome::Failed(format!("{ROOT_LOCK} not checked: {error}")),
-        }
-    } else {
+    let outcome = if invocation.applies() {
         match root_lock::refresh(runner, workspace, &head) {
             Ok(RootLock::Rewritten) => {
                 Outcome::Done(NoticeCode::LockUpdated, format!("updated {ROOT_LOCK}"))
@@ -62,6 +52,16 @@ pub fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
             Ok(RootLock::Absent) => Outcome::Missing,
             Ok(_) => Outcome::Failed(format!("{ROOT_LOCK} not updated: unknown result")),
             Err(error) => Outcome::Failed(format!("{ROOT_LOCK} not updated: {error}")),
+        }
+    } else {
+        match root_lock::check(runner, workspace, &head) {
+            Ok(Freshness::Current) => {
+                Outcome::Done(NoticeCode::LockCurrent, format!("{ROOT_LOCK} is current"))
+            }
+            Ok(Freshness::Absent) => Outcome::Missing,
+            Ok(Freshness::Stale { code }) => Outcome::Stale(code),
+            Ok(_) => Outcome::Failed(format!("{ROOT_LOCK} not checked: unknown freshness")),
+            Err(error) => Outcome::Failed(format!("{ROOT_LOCK} not checked: {error}")),
         }
     };
     match outcome {
@@ -100,7 +100,7 @@ pub fn execute_lock(invocation: &Invocation, env: Env<'_>) -> i32 {
             err,
             ErrorCode::LockStale,
             &format!(
-                "{ROOT_LOCK} is stale: bazel mod deps --lockfile_mode=error exited {code}; run dx lock"
+                "{ROOT_LOCK} is stale: bazel mod deps --lockfile_mode=error exited {code}; run dx lock --apply"
             ),
         ),
         Outcome::Failed(message) => {
@@ -163,7 +163,7 @@ mod tests {
             ("fresh\n", 1i32, "lock_stale"),
         ] {
             let harness = lock_workspace(&format!("lock-check-{want_code}"), recorded);
-            let (code, out, err) = harness.run(&["lock", "--check", "--output=json"]);
+            let (code, out, err) = harness.run(&["lock", "--output=json"]);
             assert_eq!(code, want_exit, "{out}{err}");
             assert_eq!(event_codes(&json_events(&out)), [want_code], "{out}");
             assert_eq!(lock_text(&harness), "kept\n");
@@ -176,9 +176,10 @@ mod tests {
     #[test]
     fn check_names_a_stale_lock_in_text() {
         let harness = lock_workspace("lock-check-text", "fresh\n");
-        let (code, out, err) = harness.run(&["lock", "--check"]);
+        let (code, out, err) = harness.run(&["lock"]);
         assert_eq!(code, 1i32, "{out}{err}");
         assert!(err.contains("lock_stale"), "{err}");
+        assert!(err.contains("run dx lock --apply"), "{err}");
         assert_eq!(lock_text(&harness), "kept\n");
     }
 
@@ -186,17 +187,17 @@ mod tests {
     fn check_reports_a_bazel_that_cannot_start_as_lock_failed() {
         let mut harness = lock_workspace("lock-check-launch", "kept\n");
         harness.io_error = true;
-        let (code, out, err) = harness.run(&["lock", "--check", "--output=json"]);
+        let (code, out, err) = harness.run(&["lock", "--output=json"]);
         assert_eq!(code, 1i32, "{out}{err}");
         assert_eq!(event_codes(&json_events(&out)), ["lock_failed"], "{out}");
         assert_eq!(lock_text(&harness), "kept\n");
     }
 
     #[test]
-    fn lock_rewrites_a_stale_lock_and_leaves_a_current_one() {
+    fn apply_rewrites_a_stale_lock_and_leaves_a_current_one() {
         for (recorded, want_code) in [("fresh\n", "lock_updated"), ("kept\n", "lock_current")] {
             let harness = lock_workspace(&format!("lock-update-{want_code}"), recorded);
-            let (code, out, err) = harness.run(&["lock", "--output=json"]);
+            let (code, out, err) = harness.run(&["lock", "--apply", "--output=json"]);
             assert_eq!(code, 0i32, "{out}{err}");
             assert_eq!(event_codes(&json_events(&out)), [want_code], "{out}");
             assert_eq!(lock_text(&harness), recorded);
@@ -208,7 +209,7 @@ mod tests {
 
     #[test]
     fn a_missing_lock_fails_both_modes_without_running_bazel() {
-        for words in [&["lock"][..], &["lock", "--check"][..]] {
+        for words in [&["lock"][..], &["lock", "--apply"][..]] {
             let harness = Harness::new("lock-missing");
             harness.write_source("MODULE.bazel", "module(name = \"app\")\n");
             let (code, out, err) = harness.run(words);

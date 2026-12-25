@@ -124,7 +124,7 @@ dx drops the command lines Bazel prints. `redacted_lines` counts them.
 | `0` | Success, also when Bazel skipped targets. |
 | `1` | dx could not start the build, read its results or write a report. |
 | `2` | A usage or scope error, or a file that no target uses. |
-| `3` | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
+| `36` | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
 | Bazel's code | Bazel failed. |
 
 See [Exit codes](README.md#exit-codes) for the codes every command shares.

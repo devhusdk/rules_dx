@@ -47,7 +47,7 @@ the flags of every command on one page.
 - [`dx format`](quality.md): check or rewrite formatting.
 - [`dx check`](check.md): run generate, format, lint and typecheck in order.
 - [`dx clean`](clean.md): reset the rebuildable state in `.cache/dx`.
-- [`dx lock`](lock.md): update `MODULE.bazel.lock`, or check that it is current.
+- [`dx lock`](lock.md): check that `MODULE.bazel.lock` is current, or update it with `--apply`.
 - [`dx generate`](generate.md): update BUILD files with Gazelle.
 - [`dx sync`](sync.md): select the tools and generated sources, and refresh the IDE files.
 - [`dx security`](audit.md): run the security audit.
@@ -110,7 +110,7 @@ pages list the rest.
 | `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `deploy`, `completion` and `explain`. |
 | `--report <format>=<dest>` | Write a report file. Repeatable. | `build`, `test`, `coverage`, `lint`, `typecheck`, `check`, `security`, `license`. |
 | `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`. | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update`. |
-| `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
+| `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `lock`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
 | `--diff` | Print the edits as a patch. | `lint`, `typecheck`, `format`, `generate`, `check`. |
 | `--here` | Scope to the current directory tree. | See [Scope shapes](scope-defaults.md#scope-shapes). |
 | `--offline` | Use no network. `build` and `test` then use only what [`dx fetch`](fetch.md) downloaded. | `build`, `test`, `security`, `license`, `update`. |
@@ -188,7 +188,9 @@ off. More for agents: [`dx worktree`](worktree.md).
 | `0` | Success. |
 | `1` | A check failed, or the command failed. |
 | `2` | Usage error: a bad flag, scope or owner. |
-| `3` | Infrastructure failure, such as a host I/O error. |
+| `3` | Tests failed. |
+| `4` | No tests in the scope you named. |
+| `36` | Infrastructure failure, such as a host I/O error. |
 | Bazel's code | Bazel failed, and the command passes its code on. `dx <command> --help` lists the codes of each command. |
 | `1` after success | A dx-owned Bazel call lost Bazel state. See [Bazel State Loss](#bazel-state-loss). |
 | `101` | dx crashed. |
@@ -398,8 +400,8 @@ Shim errors print one `dx: ` line on stderr. Shim exit codes:
 
 ## Main Entry Points
 
-Binary and test rules pick the source file they run the same way, unless you
-set `main`:
+Binary, test, benchmark and fuzz rules pick the source file they run the same
+way, unless you set `main`. `zig_library` picks its root file this way too:
 
 1. The source named `<name>.<ext>`, where `<name>` is the target name.
 2. Otherwise, the only file in `srcs`.

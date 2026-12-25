@@ -3,7 +3,7 @@
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_swift//swift/toolchains:swift_toolchain.bzl", "swift_toolchain")
 load("@rules_swift//swift/toolchains:swift_tools.bzl", "swift_tools")
-load("//core/modules:versions.bzl", "SWIFT_VERSION")
+load("//core:pins_data.bzl", "PINS")
 load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_MACOS_CELL")
 
 visibility("public")
@@ -71,7 +71,7 @@ def swift_linux_toolchain(name, exec_cell, target_cell):
         ],
         link_deps = [name + "_link_libs"],
         os = "linux",
-        parsed_version = SWIFT_VERSION,
+        parsed_version = PINS["dx_swift_format"]["swift_linux"]["version"],
         runtime_root = Label(target_repo + "//:files").repo_root + "/usr",
         sdkroot = Label("@dx_swift_sysroot_linux_" + target_cpu + "//:files").repo_root,
         static_runtime = [target_repo + "//:linux_static_runtime"],

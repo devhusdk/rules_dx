@@ -3,6 +3,7 @@ pub mod fs;
 #[cfg(windows)]
 pub mod job_object;
 pub mod runfiles;
+pub mod text;
 pub mod tree;
 #[cfg(windows)]
 pub mod win32;
@@ -19,6 +20,9 @@ mod job_object_tests;
 #[cfg(test)]
 #[path = "runfiles_tests.rs"]
 mod runfiles_tests;
+#[cfg(test)]
+#[path = "text_tests.rs"]
+mod text_tests;
 #[cfg(test)]
 #[path = "tree_tests.rs"]
 mod tree_tests;

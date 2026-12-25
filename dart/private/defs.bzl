@@ -130,4 +130,5 @@ _dart_benchmark_lib = dx_private_dep_rule(
 
 def dart_bench(name, *, srcs = None, main = None, deps = None, tags = None, **kwargs):
     """A dart_test run by dx bench: `main` calls runBenchmarks from package:dx_bench with BenchmarkBase objects."""
+    main = dx_infer_main("dart_bench", name, main, srcs, dx_main_candidates(name, ".dart", ["test"]))
     dx_lib_bench_test(name, _dart_benchmark_lib, dart_test, dict(kwargs, srcs = srcs, main = main, deps = deps), tags = tags)

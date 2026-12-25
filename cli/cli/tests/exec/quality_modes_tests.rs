@@ -1190,6 +1190,8 @@ fn a_bazel_host_failure_ends_the_phase_as_host() {
     let mut disk_full = Harness::new("phase-kind-disk-full");
     disk_full.bazel_code = 36i32;
     disk_full.free_disk_bytes = Some(1 << 20i32);
+    let mut local_environment = Harness::new("phase-kind-local-environment");
+    local_environment.bazel_code = 36i32;
     let mut crashed = Harness::new("phase-kind-server-crashed");
     crashed.bazel_code = 37i32;
     let mut out_of_memory = Harness::new("phase-kind-out-of-memory");
@@ -1203,6 +1205,7 @@ fn a_bazel_host_failure_ends_the_phase_as_host() {
     signalled.signalled = true;
     for (mut harness, code) in [
         (disk_full, 36i32),
+        (local_environment, 36i32),
         (crashed, 37i32),
         (out_of_memory, 33i32),
         (crashed_unread, 37i32),
@@ -1232,6 +1235,19 @@ fn a_bazel_host_failure_ends_the_phase_as_host() {
                 "{out}"
             );
         }
+    }
+}
+
+#[test]
+fn a_local_environment_failure_points_at_the_machine_not_the_build() {
+    let mut harness = Harness::new("hint-local-environment");
+    harness.write_source("src/a.py", "x = 1\n");
+    harness.bazel_code = 36i32;
+    for phase in ["format", "lint"] {
+        let (code, _, err) = harness.run(&[phase, "--output=text"]);
+        assert_eq!(code, 36i32, "{err}");
+        assert!(err.contains("fix the problem on this machine"), "{err}");
+        assert!(!err.contains("fix the Bazel error"), "{err}");
     }
 }
 

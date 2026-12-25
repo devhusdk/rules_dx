@@ -173,7 +173,7 @@ genrule(
     }
 
     fn upload_flag(case: &Case) -> Option<&'static str> {
-        case.reads_remote_cache().then_some(UPLOAD)
+        case.seeds_remote_cache().then_some(UPLOAD)
     }
 
     fn assert_reads_only_analysis_inputs(workspace: &Path) {

@@ -85,9 +85,9 @@ JSON emits `command_started`, an `operation` event for each program, and `comman
 | `0` | Every program exited `0`. |
 | `1` | dx could not start the build or the program. |
 | `2` | A usage or scope error, no program in the scope, or several for a file or directory. |
-| `3` | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
+| `36` | dx could not read a path in the scope, or create its temporary directory or the directory for the `--timings` trace. |
 | Bazel's code | The build failed. |
-| The program's code | The first program that exited nonzero. |
+| The program's code | The first program that exited nonzero. Text output then ends with `dx: <label> exited <code>` on stderr, and JSON adds `application_failed`. |
 | `128` plus the signal | A signal stopped the program or dx. |
 
 See [Exit codes](README.md#exit-codes) for the codes every command shares.

@@ -501,6 +501,31 @@ fn the_apple_step_says_why_there_is_no_report() {
 }
 
 #[test]
+fn the_apple_step_fails_when_instrumented_code_leaves_no_profile() {
+    for (sources, test_exit, code) in [
+        (Some("app/App.swift\n"), "0", 1),
+        (Some("app/App.swift\n"), "4", 4),
+        (Some("\n"), "0", 0),
+        (None, "0", 0),
+    ] {
+        let apple = Apple::new();
+        let mut command = apple.command(&MERGED, &EXPORTED);
+        let _command = command
+            .env("COVERAGE", "1")
+            .env("TEST_EXIT_CODE", test_exit)
+            .env("TEST_BINARIES_FOR_LLVM_COV", "app/App");
+        if let Some(sources) = sources {
+            let manifest = apple.exec.scratch.path().join("sources.txt");
+            write(&manifest, sources);
+            let _instrumented = command.env("COVERAGE_MANIFEST", manifest);
+        }
+        let output = command.run_output().expect("apple_post_action runs");
+        assert_exit_code(&output, code);
+        assert_said(&output, "no Coverage.profdata at");
+    }
+}
+
+#[test]
 fn the_apple_step_merges_raw_profiles_with_the_llvm_of_xcode() {
     let apple = Apple::new();
     write(&apple.exec.temp().join("app/default.profraw"), "raw");

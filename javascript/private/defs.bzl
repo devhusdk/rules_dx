@@ -7,7 +7,7 @@ load("@rules_rust_wasm_bindgen//:providers.bzl", _RustWasmBindgenInfo = "RustWas
 load("//core:entry.bzl", "dx_entry_quality_srcs", "dx_infer_main", "dx_main_candidates")
 load("//core:fuzz.bzl", "dx_fuzz_test")
 load("//core:fuzz_bench.bzl", "merge_tags", "with_default_size")
-load("//core:node_test.bzl", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
+load("//core:node_test.bzl", "node_fixed_runner_rejection", "node_jest_upstream_attrs", "node_test_forward_rule", "node_test_runner_rejection", "node_test_wrap_args")
 load("//core:wrapper.bzl", "dx_executable_forward_rule", "dx_forward_spec", "dx_language_spec", "dx_library_forward_rule", "dx_wrap", "dx_wrap_binary", "dx_wrap_test")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:providers.bzl", "display_label")
@@ -138,13 +138,15 @@ def javascript_binary_rejection(kwargs):
         return "javascript_binary sets entry_point from main; set main instead of entry_point."
     return None
 
+def _javascript_main(kind, name, main, srcs, srcs_only = False):
+    return dx_infer_main(kind, name, main, srcs, [c for ext in _JS_ENTRY_EXTS for c in dx_main_candidates(name, ext)], srcs_only = srcs_only)
+
 def javascript_binary(name, *, srcs = None, main = None, visibility = None, **kwargs):
     """Minimal wrapper over js_binary. main is name.js, name.mjs or name.cjs, else the only src; srcs are added to data."""
     rejection = javascript_binary_rejection(kwargs)
     if rejection != None:
         fail(rejection)
-    candidates = [c for ext in _JS_ENTRY_EXTS for c in dx_main_candidates(name, ext)]
-    main = dx_infer_main("javascript_binary", name, main, srcs, candidates)
+    main = _javascript_main("javascript_binary", name, main, srcs)
     upstream_kwargs = dict(kwargs, entry_point = main)
     upstream_kwargs.pop("aspect_hints", None)
     if srcs:
@@ -155,13 +157,13 @@ _javascript_test = node_test_forward_rule("javascript_*", _JS_EXTS, JS_SOURCE_SP
 
 javascript_forward_test = _javascript_test
 
-def javascript_test_rejection(runner, node_modules, main, kwargs):
+def javascript_test_rejection(name, runner, node_modules, main, kwargs):
     """Returns the rejection for bad javascript_test arguments, or None."""
-    return node_test_runner_rejection("javascript_test", runner, node_modules, main, kwargs)
+    return node_test_runner_rejection("javascript_test", name, runner, node_modules, main, kwargs)
 
 def javascript_test(name, *, srcs = None, main = None, runner = "jest", node_modules = None, data = None, package_json = None, visibility = None, env_inherit = None, **kwargs):
     """Minimal wrapper over jest_test, or js_test with runner = "node". runner defaults to "jest"; main is linted unless it is an external label."""
-    rejection = javascript_test_rejection(runner, node_modules, main, kwargs)
+    rejection = javascript_test_rejection(name, runner, node_modules, main, kwargs)
     if rejection != None:
         fail(rejection)
     if runner == "node":
@@ -174,26 +176,32 @@ def javascript_test(name, *, srcs = None, main = None, runner = "jest", node_mod
     a = node_test_wrap_args(name, quality_srcs, list(srcs or []) + (list(data) if data != None else []), package_json, upstream_kwargs, env_inherit, kwargs)
     dx_wrap_test(name, upstream, _javascript_test, None, visibility = visibility, quality_srcs = quality_srcs, upstream_kwargs = a.upstream_kwargs, extra_forward_kwargs = a.extra_forward_kwargs, **a.kwargs)
 
-def _source_label(src):
+def _source_label(source):
+    src = str(source)
     return src if src.startswith(":") or src.startswith("//") or src.startswith("@") else ":" + src
 
 def javascript_bench(name, *, srcs, main = None, node_modules, data = None, args = None, tags = None, **kwargs):
-    """A javascript_test run by dx bench. `main`, the first of srcs by default, exports a tinybench Bench as its default export; its results land in dx-bench.json. `node_modules` must link tinybench."""
+    """A javascript_test run by dx bench. `main`, by default name.js, name.mjs or name.cjs in srcs, else the only src, exports a tinybench Bench as its default export; its results land in dx-bench.json. `node_modules` must link tinybench."""
+    rejection = node_fixed_runner_rejection("javascript_bench", name, "node", node_modules, kwargs)
+    if rejection != None:
+        fail(rejection)
+    main = _javascript_main("javascript_bench", name, main, srcs, srcs_only = True)
     javascript_test(
         name = name,
         srcs = srcs,
         runner = "node",
         main = javascript_driver(name, "bench", tags),
         data = list(data or []) + [node_modules],
-        args = ["$(rootpath %s)" % _source_label(main or srcs[0])] + list(args or []),
+        args = ["$(rootpath %s)" % _source_label(main)] + list(args or []),
         tags = merge_tags(tags, "dx-bench"),
         **with_default_size(kwargs),
     )
 
 def javascript_fuzz_test(name, *, srcs, main = None, node_modules, data = None, visibility = None, tags = None, **kwargs):
-    """A Jazzer.js fuzz target plus a `<name>_run` runner for `dx fuzz`. `main`, the first of srcs by default, exports `fuzz(data)`. `node_modules` must link @jazzer.js/core."""
+    """A Jazzer.js fuzz target plus a `<name>_run` runner for `dx fuzz`. `main`, by default name.js, name.mjs or name.cjs in srcs, else the only src, exports `fuzz(data)`. `node_modules` must link @jazzer.js/core."""
+    main = _javascript_main("javascript_fuzz_test", name, main, srcs, srcs_only = True)
     kwargs = dict(kwargs)
-    fixed_args = ["$(rootpath %s)" % _source_label(main or srcs[0])] + list(kwargs.pop("fixed_args", []))
+    fixed_args = ["$(rootpath %s)" % _source_label(main)] + list(kwargs.pop("fixed_args", []))
     dx_fuzz_test(
         name,
         javascript_library,

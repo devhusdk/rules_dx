@@ -8,8 +8,11 @@ load(
 )
 load(
     "//thrift/private:defs.bzl",
-    _ThriftInfo = "ThriftInfo",
     _thrift_library = "thrift_library",
+)
+load(
+    "//thrift/private:providers.bzl",
+    _ThriftInfo = "ThriftInfo",
 )
 
 ThriftInfo = _ThriftInfo

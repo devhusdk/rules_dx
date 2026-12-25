@@ -1,15 +1,11 @@
 """FlatBuffers schema ownership for dx quality."""
 
-load("//core:stage.bzl", "SCHEMA_INFO_FIELDS", "stage_schemas")
+load("//core:stage.bzl", "stage_schemas")
 load("//core:wrapper.bzl", "dx_quality_sources")
 load("//core/testing:providers.bzl", "display_label")
+load(":providers.bzl", "FlatBuffersInfo")
 
-visibility(["//flatbuffers", "//flatbuffers/private/quality", "//flatbuffers/tests"])
-
-FlatBuffersInfo = provider(
-    doc = "FlatBuffers schemas of one library and its transitive dependencies.",
-    fields = SCHEMA_INFO_FIELDS,
-)
+visibility(["//flatbuffers", "//flatbuffers/tests"])
 
 def _flatbuffers_library_impl(ctx):
     return [

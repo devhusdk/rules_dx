@@ -6,7 +6,7 @@ load("//core/modules:lock_registry.bzl", "LOCK_REGISTRY")
 load("//core/quality:carried_tools.bzl", "plain_tools_aspect")
 load("//core/quality:family_hooks.bzl", "stage", "upstream_files", "without")
 load("//core/quality:real_core.bzl", "real_config", "real_context", "real_make_aspect", "real_member", "real_target_tool")
-load("//julia/private:defs.bzl", "JULIA_QUALITY_TOOLS", "JULIA_SOURCE_SPECS")
+load("//julia/private:source_specs.bzl", "JULIA_QUALITY_TOOLS", "JULIA_SOURCE_SPECS")
 
 visibility(["//core/quality/testdata", "//julia/tests", "//tools/testing/conformance", "@dx_quality//..."])
 

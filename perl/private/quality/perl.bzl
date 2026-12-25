@@ -3,7 +3,7 @@
 load("//core/quality:carried_tools.bzl", "plain_tools_aspect")
 load("//core/quality:family_hooks.bzl", "upstream_files")
 load("//core/quality:real_core.bzl", "real_config", "real_make_aspect", "real_member", "real_target_tool")
-load("//perl/private:defs.bzl", "PERL_QUALITY_TOOLS", "PERL_SOURCE_SPECS")
+load("//perl/private:source_specs.bzl", "PERL_QUALITY_TOOLS", "PERL_SOURCE_SPECS")
 
 visibility(["//core/quality/testdata", "//tools/testing/conformance", "@dx_quality//..."])
 

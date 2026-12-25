@@ -34,12 +34,7 @@ pub(super) fn prune(workspace: &Path, unused: &[Unused]) -> Result<Vec<Unused>, 
             if json && !last.trim_end().ends_with(',') {
                 drop_trailing_comma(&mut lines, item.line - 1);
             }
-            removed.push(Unused {
-                set: item.set.clone(),
-                name: item.name.clone(),
-                manifest: item.manifest.clone(),
-                line: item.line,
-            });
+            removed.push(item.clone());
             changed = true;
         }
         if changed {
@@ -87,6 +82,7 @@ mod tests {
 
     fn item(name: &str, manifest: &str, line: usize) -> Unused {
         Unused {
+            label: None,
             set: "s".to_owned(),
             name: name.to_owned(),
             manifest: manifest.to_owned(),

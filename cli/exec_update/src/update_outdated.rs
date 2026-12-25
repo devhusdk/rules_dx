@@ -1,5 +1,5 @@
 use super::dep_edit::configured_kind;
-use super::update_unused::{self, Missing, Unused};
+use super::update_unused::{self, Findings as DepFindings, Missing};
 use alloc::collections::BTreeMap;
 use core::slice;
 use core::sync::atomic::{AtomicUsize, Ordering};
@@ -350,7 +350,7 @@ fn run(invocation: &Invocation, env: Env<'_>, fetch: &(dyn Fetch + Sync)) -> i32
     };
     let findings_fail =
         dx_output::meets_threshold(dx_output::Severity::Warning, invocation.fail_on)
-            && !(unused.is_empty() && missing.is_empty());
+            && !(unused.unused.is_empty() && missing.is_empty());
     let exit = if found.io_failed {
         dx_error::EXIT_INFRA
     } else {
@@ -1366,7 +1366,7 @@ fn emit_json(
     found: &Findings,
     unsupported: &[String],
     ecosystems: &BTreeMap<String, Ecosystem>,
-    (unused, missing): (&[Unused], &[Missing]),
+    (unused, missing): (&DepFindings, &[Missing]),
     exit: i32,
 ) -> Result<(), i32> {
     for candidate in &found.candidates {
@@ -1453,7 +1453,7 @@ fn emit_text(
     found: &Findings,
     unsupported: &[String],
     ecosystems: &BTreeMap<String, Ecosystem>,
-    (unused, missing): (&[Unused], &[Missing]),
+    (unused, missing): (&DepFindings, &[Missing]),
 ) -> Result<(), i32> {
     for candidate in &found.candidates {
         let published = candidate
@@ -1538,7 +1538,7 @@ fn outdated_hint(ecosystem: Ecosystem) -> String {
 pub(crate) mod tests {
     use super::*;
     use crate::test_env::{
-        Content, ExitZero, HUBS, LAUNCH_ERRORS, TestEnv, UNUSABLE_MANIFESTS, dispatch,
+        Content, ExitZero, HUBS, LAUNCH_ERRORS, NoBazel, TestEnv, UNUSABLE_MANIFESTS, dispatch,
     };
     use dx_audit::vuln::PackageSource;
     use dx_plan::args;
@@ -2294,7 +2294,7 @@ pub(crate) mod tests {
             &collected.found,
             &[],
             &BTreeMap::new(),
-            (&[], &[]),
+            (&DepFindings::default(), &[]),
             1,
         )
         .expect("json");
@@ -2649,7 +2649,7 @@ pub(crate) mod tests {
             &Findings::default(),
             &[],
             &BTreeMap::new(),
-            (&[], &[]),
+            (&DepFindings::default(), &[]),
         )
         .expect("text");
         assert_eq!(String::from_utf8_lossy(&out), "nothing is outdated\n");
@@ -2672,7 +2672,7 @@ pub(crate) mod tests {
             &found,
             &["gradle".into()],
             &BTreeMap::new(),
-            (&[], &[]),
+            (&DepFindings::default(), &[]),
         )
         .expect("text");
         let text = String::from_utf8_lossy(&out_inner);
@@ -2953,7 +2953,14 @@ pub(crate) mod tests {
             ..Findings::default()
         };
         let mut out = Vec::new();
-        emit_text(&mut out, &found, &[], &BTreeMap::new(), (&[], &[])).expect("text");
+        emit_text(
+            &mut out,
+            &found,
+            &[],
+            &BTreeMap::new(),
+            (&DepFindings::default(), &[]),
+        )
+        .expect("text");
         assert_eq!(
             String::from_utf8_lossy(&out),
             "github-actions:o/r: unknown (no GitHub release)\n"
@@ -2972,13 +2979,28 @@ pub(crate) mod tests {
             ..Findings::default()
         };
         let mut out = Vec::new();
-        emit_text(&mut out, &found, &[], &BTreeMap::new(), (&[], &[])).expect("text");
+        emit_text(
+            &mut out,
+            &found,
+            &[],
+            &BTreeMap::new(),
+            (&DepFindings::default(), &[]),
+        )
+        .expect("text");
         assert_eq!(
             String::from_utf8_lossy(&out),
             "maven:com.google.guava:guava: overridden (com.google.guava:guava asks for 33.4.0-jre, but the lock resolved 33.6.0-android)\n"
         );
         let mut out_next = Vec::new();
-        emit_json(&mut out_next, &found, &[], &BTreeMap::new(), (&[], &[]), 0).expect("json");
+        emit_json(
+            &mut out_next,
+            &found,
+            &[],
+            &BTreeMap::new(),
+            (&DepFindings::default(), &[]),
+            0,
+        )
+        .expect("json");
         let json = String::from_utf8_lossy(&out_next);
         assert!(
             json.contains(NoticeCode::UpdateOutdatedOverridden.name()),
@@ -2997,6 +3019,26 @@ pub(crate) mod tests {
             &DirFetch(test.temp.clone()),
         );
         (code, String::from_utf8_lossy(&out).into_owned())
+    }
+
+    #[test]
+    fn outdated_fails_when_the_graph_cannot_be_read() {
+        let test = TestEnv::new("outdated-graph");
+        test.cargo_set(
+            &Content::Bytes(b"[package]\nname = \"x\"\nversion = \"0.1.0\"\n"),
+            "version = 4\n",
+        );
+        let invocation =
+            args::parse(&cli::strings(&["update", "--outdated", "--output=json"])).expect("parse");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let env = Env {
+            query_runner: &NoBazel,
+            ..test.env(&ExitZero, &mut out, &mut err)
+        };
+        let code = run(&invocation, env, &DirFetch(test.temp.clone()));
+        let text = String::from_utf8_lossy(&out);
+        assert_ne!(code, dx_error::EXIT_SUCCESS, "{text}");
+        assert!(text.contains("cannot read the build graph"), "{text}");
     }
 
     #[test]

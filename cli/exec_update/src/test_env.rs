@@ -30,6 +30,36 @@ impl QueryRunner for NoBazel {
     }
 }
 
+pub(crate) struct GraphRules<'input> {
+    pub hub: &'input str,
+    pub rules: &'input [(&'input str, &'input [&'input str])],
+}
+
+impl QueryRunner for GraphRules<'_> {
+    fn run_query(&self, argv: &[String], _cwd: &Path) -> io::Result<QueryResult> {
+        let has = |word: &str| argv.iter().any(|arg| arg == word);
+        let stdout = if has("dump_repo_mapping") {
+            "{\"dx_workspace\": \"rules_dx++dx+dx_workspace\"}".to_owned()
+        } else if has("--output=streamed_jsonproto") {
+            self.rules
+                .iter()
+                .map(|&(name, inputs)| {
+                    let rule = serde_json::json!({"name": name, "ruleInput": inputs});
+                    serde_json::json!({"type": "RULE", "rule": rule}).to_string()
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        } else {
+            self.hub.to_owned()
+        };
+        Ok(QueryResult {
+            code: Some(0),
+            stdout: stdout.into_bytes(),
+            stderr: Vec::new(),
+        })
+    }
+}
+
 pub(crate) struct ExitZero;
 
 impl Runner for ExitZero {

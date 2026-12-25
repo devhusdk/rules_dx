@@ -66,6 +66,7 @@ rust_binary(
     testonly = True,
     srcs = ["guard_inputs.rs"],
     deps = [
+        "//cli/families:dx_families",
         "//cli/plan:dx_plan",
         "@dx_crates//serde_json",
     ],

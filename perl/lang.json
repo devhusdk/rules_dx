@@ -139,6 +139,7 @@
 		]
 	},
 	"pins": ["pins.json"],
+	"rule_files": ["@rules_perl//perl/private:perl.bzl"],
 	"quality": {
 		"bzl": "perl/private/quality:perl.bzl",
 		"defaults": {

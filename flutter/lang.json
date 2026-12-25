@@ -14,5 +14,10 @@
 	"unsupported": {
 		"windows_arm64": "rules_flutter 0.4.1 and Flutter 3.50.0 ship no Windows arm64 host SDK (flutter/private/toolchains_repo.bzl HOST_PLATFORMS)"
 	},
-	"pins": []
+	"pins": [],
+	"rule_files": ["@rules_flutter//flutter/private:flutter_library.bzl"],
+	"docs": {
+		"bzl": "tools/docs/dart:aspect.bzl",
+		"aspects": ["real_dart_docs_aspect"]
+	}
 }

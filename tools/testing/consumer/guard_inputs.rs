@@ -21,6 +21,23 @@ fn entries(commands: &[Command]) -> Value {
         .collect()
 }
 
+fn docs() -> Value {
+    let languages = dx_families::docs_languages()
+        .iter()
+        .map(|files| (files, json!([files.languages])));
+    dx_families::core_docs()
+        .iter()
+        .map(|files| (files, json!([])))
+        .chain(languages)
+        .flat_map(|(files, requires)| {
+            files
+                .labels()
+                .into_iter()
+                .map(move |aspect| json!({"aspect": aspect, "requires": requires}))
+        })
+        .collect()
+}
+
 fn main() -> ExitCode {
     let Some(out) = env::args().nth(1) else {
         writeln!(io::stderr().lock(), "usage: guard_inputs <out.json>").unwrap_or_default();
@@ -28,7 +45,7 @@ fn main() -> ExitCode {
     };
     let table = json!({
         "check": entries(&[Command::Format, Command::Lint, Command::Typecheck]),
-        "docs": entries(&[Command::Docs]),
+        "docs": docs(),
     });
     match fs::write(&out, format!("{table:#}\n")) {
         Ok(()) => ExitCode::SUCCESS,

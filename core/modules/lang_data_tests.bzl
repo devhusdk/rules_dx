@@ -24,7 +24,7 @@ def lang_data_tests(name):
                     "quality": {"capabilities": ["lint"], "family": "qml", "file_extensions": [".qml"]},
                 }),
                 {
-                    "docs": {"aspects": ["real_qt_docs_aspect"], "file_extensions": [".qml"]},
+                    "docs": {"aspects": ["real_qt_docs_aspect"]},
                     "name": "qt",
                     "quality": {
                         "aspects": {"lint": ["real_qml_lint_aspect"]},
@@ -37,7 +37,7 @@ def lang_data_tests(name):
             expect_equal(
                 "a_manifest_keeps_its_exceptions",
                 with_defaults({
-                    "docs": {"aspects": [], "file_extensions": [".c"]},
+                    "docs": {"aspects": []},
                     "name": "cc",
                     "quality": {
                         "aspects": {"lint": ["real_c_lint_aspect"]},
@@ -47,7 +47,7 @@ def lang_data_tests(name):
                     },
                 }),
                 {
-                    "docs": {"aspects": [], "file_extensions": [".c"]},
+                    "docs": {"aspects": []},
                     "name": "cc",
                     "quality": {
                         "aspects": {"format": ["real_cc_format_aspect"], "lint": ["real_c_lint_aspect"]},
@@ -61,8 +61,8 @@ def lang_data_tests(name):
             expect_equal("a_name_used_twice", names_error({"a": {"name": "py"}, "b": {"name": "py"}}), "lang.json name py is used twice"),
             expect_equal(
                 "langs_are_keyed_by_name_with_the_keys_starlark_reads",
-                starlark_langs({"dir": {"$schema": "s", "depcheck": "python", "name": "py", "platforms": ["linux_x86_64"], "title": "Py"}}),
-                {"py": {"platforms": ["linux_x86_64"], "title": "Py"}},
+                starlark_langs({"dir": {"$schema": "s", "depcheck": "python", "name": "py", "platforms": ["linux_x86_64"], "rule_files": ["@r//:py.bzl"], "title": "Py"}}),
+                {"py": {"platforms": ["linux_x86_64"], "rule_files": ["@r//:py.bzl"], "title": "Py"}},
             ),
             expect_equal(
                 "core_families_keep_classes_defaults_and_file_extensions",

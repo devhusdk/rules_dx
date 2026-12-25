@@ -6,7 +6,7 @@
 	"ecosystems": ["hex"],
 	"semver": false,
 	"manifests": ["mix.exs"],
-	"lockfiles": ["mix.lock"],
+	"lockfiles": ["mix.lock", "rebar.lock"],
 	"commands": {
 		"rebar3": "@rules_dx//erlang/private/tools:rebar3"
 	},

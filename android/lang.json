@@ -30,6 +30,10 @@
 	"unsupported": {
 		"linux_arm64": "Google ships no Linux arm64 Android build-tools, platform-tools or NDK"
 	},
+	"rule_files": [
+		"@rules_android//rules/android_binary:rule.bzl",
+		"@rules_android//rules/android_library:rule.bzl"
+	],
 	"quality": {
 		"bzl": "android/private/quality:android_sdk.bzl",
 		"classes": [],

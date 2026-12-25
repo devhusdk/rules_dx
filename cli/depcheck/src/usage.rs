@@ -757,7 +757,6 @@ fn skip_names() -> BTreeSet<&'static str> {
         "cc_lock.json",
         "JuliaProject.toml",
         "JuliaManifest.toml",
-        dx_lockfiles::stack::LOCK,
         "opam.locked",
     ]
     .into_iter()
@@ -766,6 +765,7 @@ fn skip_names() -> BTreeSet<&'static str> {
             .into_iter()
             .flat_map(Ecosystem::registry_names),
     )
+    .chain(dx_ecosystems::lock_files().iter().map(String::as_str))
     .collect()
 }
 

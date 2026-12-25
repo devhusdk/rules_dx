@@ -95,10 +95,14 @@
 				"variants": {
 					"linker": {
 						"bpf": {
-							"target_settings": ["@rules_dx//rust/private/toolchain/types:bpf_target"]
+							"target_settings": [
+								"@rules_dx//rust/private/toolchain/types:bpf_target"
+							]
 						},
 						"uefi": {
-							"target_settings": ["@rules_dx//rust/private/toolchain/types:uefi_target"]
+							"target_settings": [
+								"@rules_dx//rust/private/toolchain/types:uefi_target"
+							]
 						}
 					}
 				}
@@ -115,7 +119,9 @@
 				"variants": {
 					"linker": {
 						"uefi": {
-							"target_settings": ["@rules_dx//rust/private/toolchain/types:uefi_target"]
+							"target_settings": [
+								"@rules_dx//rust/private/toolchain/types:uefi_target"
+							]
 						}
 					}
 				}
@@ -151,6 +157,10 @@
 			}
 		]
 	},
+	"rule_files": [
+		"//rust/private:upstream.bzl",
+		"@rules_rust//rust/private:rust.bzl"
+	],
 	"quality": {
 		"bzl": "rust/private/quality:rust.bzl",
 		"defaults": {

@@ -1,7 +1,7 @@
 use crate::DepcheckError;
 use crate::consistency;
 use crate::dep_key::normalize_dep_key;
-use crate::ecosystem::{ansible, bicep, haskell, js, jvm, powershell, rust};
+use crate::ecosystem::{ansible, bicep, cc, haskell, js, jvm, powershell, rust};
 use crate::usage;
 use alloc::collections::BTreeSet;
 use dx_ecosystems::{Ecosystem, Language};
@@ -90,6 +90,9 @@ pub fn declares_any(ecosystem: Ecosystem, manifest: &Path) -> Result<bool, Depch
 pub fn declares_unmanaged(registry: &str, manifest: &Path) -> Result<bool, DepcheckError> {
     if Ecosystem::Cabal.advisory_family() == Some(registry) {
         return declares_any(Ecosystem::Cabal, manifest);
+    }
+    if registry == cc::VCPKG {
+        return cc::vcpkg_declares(manifest);
     }
     let text = dx_conflict::read_to_string(manifest).map_err(DepcheckError::ManifestIo)?;
     Ok(text

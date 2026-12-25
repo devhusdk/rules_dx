@@ -46,6 +46,23 @@ func TestLockResolvesEveryRegistryEcosystem(t *testing.T) {
 	}
 }
 
+func TestIsLockFile(t *testing.T) {
+	for name, want := range map[string]bool{
+		"pnpm-lock.yaml":    true,
+		"package-lock.json": true,
+		"go.sum":            true,
+		"app.opam.locked":   true,
+		"opam.lock.json":    true,
+		"package.json":      false,
+		"vcpkg.json":        false,
+		"app.opam":          false,
+	} {
+		if got := IsLockFile(name); got != want {
+			t.Errorf("IsLockFile(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
 func TestLockLookupTrimsNamespaceAndKeepsSharedProvides(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "composer.lock.json", `{"ecosystem": "composer", "packages": [

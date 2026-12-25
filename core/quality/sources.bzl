@@ -317,64 +317,33 @@ def helper_admits(ctx):
     kind = ctx.rule.qualified_kind
     return not _is_inert(kind) and kind.file_label != _FIXTURE_RULE_FILE
 
-_RULE_FILE_LANGUAGES = {Label(f): languages for languages, files in {
-    ("cc",): [
-        "//cc/private:defs.bzl",
-        "@rules_cc//cc/private/rules_impl:cc_binary.bzl",
-        "@rules_cc//cc/private/rules_impl:cc_library.bzl",
-        "@rules_cc//cc/private/rules_impl:cc_test.bzl",
-    ],
-    ("dotnet",): [
-        "//csharp/private:defs.bzl",
-        "//fsharp/private:defs.bzl",
-        "@rules_dotnet//dotnet/private/rules/csharp:binary.bzl",
-        "@rules_dotnet//dotnet/private/rules/csharp:library.bzl",
-        "@rules_dotnet//dotnet/private/rules/csharp:test.bzl",
-        "@rules_dotnet//dotnet/private/rules/fsharp:binary.bzl",
-        "@rules_dotnet//dotnet/private/rules/fsharp:library.bzl",
-        "@rules_dotnet//dotnet/private/rules/fsharp:test.bzl",
-    ],
-    ("go",): [
-        "@rules_go//go/private/rules:library.bzl",
-        "@rules_go//go/private/rules:test.bzl",
-    ],
-    ("go", "cc"): [
-        "//go/private:defs.bzl",
-        "@rules_go//go/private/rules:binary.bzl",
-    ],
-    ("javascript",): [
-        "//javascript/private:defs.bzl",
-        "//typescript/private:defs.bzl",
-        "@aspect_rules_js//js/private:js_binary.bzl",
-        "@aspect_rules_js//js/private:js_library.bzl",
-        "@aspect_rules_ts//ts/private:ts_project.bzl",
-    ],
-    ("jvm",): [
-        "//java/private:defs.bzl",
-        "//kotlin/private:defs.bzl",
-        "//scala/private:defs.bzl",
-        "@rules_java//java/bazel/rules:bazel_java_binary.bzl",
-        "@rules_java//java/bazel/rules:bazel_java_import.bzl",
-        "@rules_java//java/bazel/rules:bazel_java_library.bzl",
-        "@rules_java//java/bazel/rules:bazel_java_test.bzl",
-        "@rules_kotlin//kotlin/internal/jvm:kt_jvm_binary.bzl",
-        "@rules_kotlin//kotlin/internal/jvm:kt_jvm_library.bzl",
-        "@rules_kotlin//kotlin/internal/jvm:kt_jvm_test.bzl",
-        "@rules_scala//scala/private:rules/scala_binary.bzl",
-        "@rules_scala//scala/private:rules/scala_library.bzl",
-        "@rules_scala//scala/private:rules/scala_test.bzl",
-    ],
-    ("python",): [
-        "//python/private:defs.bzl",
-        "@rules_py//py/private:py_library.bzl",
-        "@rules_py//py/private/py_venv:py_venv_exec.bzl",
-    ],
-    ("rust", "cc"): [
-        "//rust/private:defs.bzl",
-        "//rust/private:upstream.bzl",
-        "@rules_rust//rust/private:rust.bzl",
-    ],
-}.items() for f in files}
+_HELPER_LANGUAGES = {
+    "cc": "cc",
+    "csharp": "dotnet",
+    "fsharp": "dotnet",
+    "go": "go",
+    "java": "jvm",
+    "javascript": "javascript",
+    "kotlin": "jvm",
+    "python": "python",
+    "rust": "rust",
+    "scala": "jvm",
+    "typescript": "javascript",
+}
+
+_CC_INFO_RULE_FILES = [
+    "//go/private:defs.bzl",
+    "//rust/private:defs.bzl",
+    "//rust/private:upstream.bzl",
+    "@rules_go//go/private/rules:binary.bzl",
+    "@rules_rust//rust/private:rust.bzl",
+]
+
+_RULE_FILE_LANGUAGES = {
+    Label(f): [helper] + (["cc"] if f in _CC_INFO_RULE_FILES else [])
+    for lang, helper in _HELPER_LANGUAGES.items()
+    for f in ["//{}/private:defs.bzl".format(lang)] + LANGS[lang]["rule_files"]
+}
 
 _CARRIER_RULE_FILES = {Label(f): True for f in QUALITY_CARRIERS}
 

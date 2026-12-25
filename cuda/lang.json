@@ -49,6 +49,10 @@
 		}
 	},
 	"pins": ["pins.json"],
+	"rule_files": [
+		"@rules_cuda//cuda/private:rules/cuda_library.bzl",
+		"@rules_cuda//cuda/private:rules/cuda_objects.bzl"
+	],
 	"quality": {
 		"bzl": "cc/private/quality:cc.bzl",
 		"defaults": {
@@ -57,5 +61,9 @@
 			"typecheck": []
 		},
 		"file_extensions": []
+	},
+	"docs": {
+		"bzl": "tools/docs/cc:aspect.bzl",
+		"aspects": ["real_cc_docs_aspect"]
 	}
 }

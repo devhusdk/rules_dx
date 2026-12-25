@@ -3,7 +3,7 @@ use dx_error::DxError;
 
 pub(crate) const PLUGIN: Plugin = Plugin {
     name: "jdk",
-    needs: Needs::Files(&["java", "kt", "kts", "scala", "sc"]),
+    needs: Needs::Languages(&["android", "java", "kotlin", "scala"]),
     commands: &[("java", "java_tool")],
     outputs: &["home"],
     write,

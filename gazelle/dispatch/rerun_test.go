@@ -646,6 +646,27 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a program gets its binary with the files it includes and takes it along", lang: "julia",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "include(\"rows.jl\")\n(@main)(args) = 0\n", "rows.jl": "rows() = 1\n"}, Want: files{"tool_bin.srcs": `["rows.jl","tool.jl"]`, "tool_bin.main": `"tool.jl"`, "rows_bin": ""}},
+				{Write: files{"tool.jl": "(@main)(args) = 0\n"}, Remove: []string{"rows.jl"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
+				{Write: files{"other.jl": "(@main)(args) = 0\n"}, Remove: []string{"tool.jl"}, Want: files{"tool_bin": "", "other_bin.srcs": `["other.jl"]`}},
+			},
+		},
+		{
+			name: "a changed binary outlives its program", lang: "julia",
+			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n    args = [\"--fast\"],\n)\n",
+			steps: []fixture.Step{
+				{Write: files{"tool.jl": "(@main)(args) = 0\n"}, Want: files{"tool_bin.args": `["--fast"]`}},
+				{Remove: []string{"tool.jl"}, Want: files{"tool_bin.srcs": `["tool.jl"]`}},
+			},
+		},
+		{
+			name: "a binary for a script without an entry point stays", lang: "julia",
+			build: "julia_binary(\n    name = \"tool_bin\",\n    srcs = [\"tool.jl\"],\n    deps = [\"//lib:Lib\"],\n)\n",
+			steps: []fixture.Step{{Write: files{"tool.jl": "println(1)\n"}, Want: files{"tool_bin.deps": `["//lib:Lib"]`}}},
+		},
+		{
 			name: "a source goes beside a macro that writes other files", lang: "javascript",
 			build: "load(\"//x:defs.bzl\", \"bundle\")\n\nbundle(name = \"b\")\n",
 			steps: []fixture.Step{

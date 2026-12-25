@@ -130,7 +130,7 @@ func YieldClaims(args language.GenerateArgs, languageName string, claimants []Cl
 	kept := make([]Claimant, 0, len(claimants))
 	for _, c := range claimants {
 		if c.Yield != nil {
-			if holder := nameHolder(args, c, planned); holder != "" {
+			if holder := cmp.Or(c.Blocked, nameHolder(args, c, planned)); holder != "" {
 				nameTakenMu.Lock()
 				nameTakenNotices = append(nameTakenNotices, NameTakenNotice{Path: c.Source, Language: languageName, Message: c.lost() + ": " + holder})
 				nameTakenMu.Unlock()

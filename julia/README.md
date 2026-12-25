@@ -62,7 +62,10 @@ at or above it.
 - When `test/runtests.jl` exists, it also gets a `julia_test` named
   `<name>_test`.
 - It leaves a `Project.toml` without a `name` alone.
-- It never generates a `julia_binary`, and it ignores `[weakdeps]`.
+- A `.jl` file that uses `@main`, or that compares `PROGRAM_FILE` with
+  `@__FILE__`, gets a `julia_binary` named `<file>_bin`. The files it includes
+  from the same folder join its `srcs`.
+- It ignores `[weakdeps]`.
 - A package that the `Manifest.bazel.json` lists resolves to
   `@julia//:<Name>`. Gazelle reads the manifest and the hub name from the
   `from_manifest` tag in `MODULE.bazel`, so both can have another name.

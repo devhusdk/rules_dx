@@ -71,6 +71,70 @@ func TestGenerateNestedPackageOwnsItsModules(t *testing.T) {
 	}
 }
 
+func TestRunsAgainAfterProgramsChange(t *testing.T) {
+	type files = map[string]string
+	const perl, shell = "#!/usr/bin/env perl\nprint 1;\n", "#!/bin/sh\necho 1\n"
+	binary := func(name, attrs string) string { return "perl_binary(\n    name = \"" + name + "\",\n" + attrs + ")\n" }
+	for _, tc := range []struct {
+		name, rel, build string
+		steps            []fixture.Step
+	}{
+		{
+			name: "a written binary named after its folder stays beside tests", rel: "demo",
+			build: binary("demo", "    srcs = [\"run.pl\"],\n"),
+			steps: []fixture.Step{{Write: files{"run.pl": "print 1;\n", "t/x.t": "1;\n"}, Want: files{"demo.srcs": `["run.pl"]`, "run_bin": ""}}},
+		},
+		{
+			name: "a file that turns into a shell script loses its binary", rel: "bin",
+			steps: []fixture.Step{
+				{Write: files{"tool": perl}, Want: files{"tool_bin.srcs": `["tool"]`}},
+				{Write: files{"tool": shell}, Want: files{"tool_bin": ""}},
+			},
+		},
+		{
+			name: "a changed binary outlives a file that turns into a shell script", rel: "bin",
+			build: binary("tool_bin", "    srcs = [\"tool\"],\n    args = [\"--fast\"],\n"),
+			steps: []fixture.Step{{Write: files{"tool": shell}, Want: files{"tool_bin.srcs": `["tool"]`}}},
+		},
+		{
+			name: "another program takes the name of a file that turns into a shell script", rel: "bin",
+			steps: []fixture.Step{
+				{Write: files{"app": perl}, Want: files{"app_bin.srcs": `["app"]`}},
+				{Write: files{"app": shell, "app.pl": perl}, Want: files{"app_bin.srcs": `["app.pl"]`}},
+			},
+		},
+		{
+			name: "a renamed binary outlives its program", rel: "demo",
+			steps: []fixture.Step{
+				{Write: files{"serve.pl": perl}, Want: files{"serve_bin.srcs": `["serve.pl"]`}},
+				{Replace: "serve_bin", New: "server", Want: files{"server.srcs": `["serve.pl"]`, "serve_bin": ""}},
+				{Remove: []string{"serve.pl"}, Want: files{"server.srcs": `["serve.pl"]`}},
+			},
+		},
+		{
+			name: "a binary for a script in another folder stays", rel: "demo",
+			build: binary("tool_bin", "    srcs = [\"bin/tool\"],\n"),
+			steps: []fixture.Step{{Write: files{"bin/tool": perl}, Want: files{"tool_bin.srcs": `["bin/tool"]`}}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) { fixture.RerunAt(t, NewLanguage, tc.rel, tc.build, tc.steps...) })
+	}
+}
+
+func TestGenerateReportsABinaryWithTheNameOfTheLibrary(t *testing.T) {
+	l := common.MustAs[*perlLang](NewLanguage())
+	l.Before(context.Background())
+	args := fixture.Args(t, "demo", map[string]string{"demo/Demo.pm": "1;\n", "demo/run.pl": "print 1;\n"}, []string{"Demo.pm", "run.pl"})
+	file, err := rule.LoadData("BUILD.bazel", "demo", []byte("perl_binary(\n    name = \"demo\",\n    srcs = [\"run.pl\"],\n)\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.File = file
+	if result := l.GenerateRules(args); len(result.Gen) != 0 || len(result.Empty) != 0 || !l.Failed() {
+		t.Errorf("gen = %d empty = %d failed = %v, want a failure and no change", len(result.Gen), len(result.Empty), l.Failed())
+	}
+}
+
 func TestGenerateReportsScriptsThatCannotBeRead(t *testing.T) {
 	l := common.MustAs[*perlLang](NewLanguage())
 	l.Before(context.Background())

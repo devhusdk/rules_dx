@@ -97,10 +97,10 @@ parent directory:
 
 `Astring` is the module name and `@opam//astring` the target that provides it.
 
-A name such as `Domain` can be a module of the standard library and one of
-yours. Generate takes yours when it is in the same package, when `deps` already
+A name such as `Domain` or `Thread` can be a module of the compiler's libraries
+and one of yours. Generate takes yours when it is in the same package, when `deps` already
 lists it, or when the file is `domain_test.ml` and only one target provides
-`Domain`. Otherwise it takes the standard library. To choose your module, add it
+`Domain`. Otherwise it takes the compiler's library. To choose your module, add it
 to `deps` or write a `# gazelle:resolve` line.
 
 ### Sources

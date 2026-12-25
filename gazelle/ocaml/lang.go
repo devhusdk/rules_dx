@@ -142,8 +142,8 @@ type writtenRule struct {
 }
 
 func chooseProviders(found []resolve.FindResult, module string, from label.Label, written []string) []resolve.FindResult {
-	stdlib := IsStdLib(module)
-	if stdlib {
+	compilers := inCompiler(module)
+	if compilers {
 		found = matching(found, func(l label.Label) bool { return l != from })
 	}
 	if siblings := matching(found, func(l label.Label) bool { return l.Pkg == from.Pkg }); len(siblings) > 0 {
@@ -157,7 +157,7 @@ func chooseProviders(found []resolve.FindResult, module string, from label.Label
 		return listed
 	}
 	subject, tests := strings.CutSuffix(from.Name, testSuffix)
-	if stdlib && (len(found) != 1 || !tests || ModuleName(subject) != module) {
+	if compilers && (len(found) != 1 || !tests || ModuleName(subject) != module) {
 		return nil
 	}
 	return found

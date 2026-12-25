@@ -25,6 +25,11 @@ func IsStdLib(module string) bool {
 	return ok
 }
 
+func inCompiler(module string) bool {
+	_, library := toolchainLibraries[module]
+	return library || IsStdLib(module)
+}
+
 var toolchainLibraries = map[string]string{
 	"Event":      "@dx_ocaml_toolchains//:threads",
 	"Str":        "@dx_ocaml_toolchains//:str",

@@ -669,6 +669,13 @@ fn a_shared_build_that_ends_without_usable_events_finishes_the_phase_once() {
             &[("generate", 0i64), ("format", 33i64)],
         ),
         (
+            Some(36i32),
+            false,
+            36i32,
+            ["bazel_failed", "unreadable_bep"],
+            &[("generate", 0i64), ("format", 36i64)],
+        ),
+        (
             None,
             true,
             1i32,

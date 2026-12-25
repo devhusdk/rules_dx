@@ -53,20 +53,13 @@ fn bare_commands_check_by_default_and_check_spelling_agrees() {
             "dx {} must not apply unasked",
             command_second.name()
         );
-        let want = if matches!(command_second, Command::Sync | Command::Lock) {
+        let want = if command_second == Command::Sync {
             OperationMode::Apply
         } else {
             OperationMode::Check
         };
         assert_eq!(bare.operation(), want, "dx {}", command_second.name());
     }
-}
-
-#[test]
-fn lock_check_never_applies() {
-    let check = parse(&strings(&["lock", "--check"])).expect("lock --check parses");
-    assert_eq!(check.operation(), OperationMode::Check);
-    assert!(!check.applies());
 }
 
 #[test]

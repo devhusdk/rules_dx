@@ -106,7 +106,7 @@ Both commands share these.
 | `0` | Success. |
 | `1` | A finding at or above `--fail-on`, an unassessed package or missing advisory data in `dx security`, an expired or unmatched entry in `security.toml` or `license.toml`, a `security.toml`, `license.toml` or `Cargo.toml` that dx cannot read or parse, a failed `--verify`, or another operational failure. |
 | `2` | Usage error, a scope that owns no set, a workspace with [no dependency set](#scopes) that does not pass, an `--accept` that matches no finding, or an `invalid_config` error for dependency sets in `MODULE.bazel` that dx cannot load. |
-| `3` | dx could not read `MODULE.bazel` or a directory it searches for lock files, or `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
+| `36` | dx could not read `MODULE.bazel` or a directory it searches for lock files, or `--accept` could not read or write `security.toml` or `license.toml`, for example because of file permissions. |
 
 ## Vulnerabilities
 

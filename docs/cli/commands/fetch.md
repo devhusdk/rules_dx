@@ -57,5 +57,5 @@ Output is the same as `dx build`: Bazel's output, the process and action summary
 | `0` | Success. |
 | `1` | Operational failure. |
 | `2` | Usage, scope, or owner error. |
-| `3` | dx could not lock the [worktree slot](worktree.md) it runs in. |
+| `36` | dx could not lock the [worktree slot](worktree.md) it runs in. |
 | Bazel's code | Bazel failed. |

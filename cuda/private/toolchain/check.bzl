@@ -1,8 +1,7 @@
 """Analysis-time checks for dx CUDA targets."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
-load("//core/modules:cuda.bzl", "CUDA_ARCHS", "CUDA_CELLS", "cuda_qualified_cells")
-load("//core/modules:versions.bzl", "CUDA_REDIST_VERSION", "CUDA_VERSION")
+load("//core/modules:cuda.bzl", "CUDA_ARCHS", "CUDA_CELLS", "CUDA_REDIST_VERSION", "CUDA_VERSION", "cuda_qualified_cells")
 
 visibility(["//cuda/private", "//cuda/private/gpu", "//cuda/tests"])
 

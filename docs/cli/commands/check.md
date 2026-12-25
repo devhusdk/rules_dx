@@ -113,7 +113,7 @@ To keep such a path, list it in `MODULE.bazel`. An entry ending in `/` keeps eve
 dx.settings(allowed_large_files = ["assets/video.mp4", "testdata/big/"])
 ```
 
-A path the check finds fails the run with `build_output_in_change` and exit `1`, before Bazel starts. When `git` fails, dx exits `3` with `build_output_git_failed`. Outside a Git checkout, this check is skipped.
+A path the check finds fails the run with `build_output_in_change` and exit `1`, before Bazel starts. When `git` fails, dx exits `36` with `build_output_git_failed`. Outside a Git checkout, this check is skipped.
 
 ## Output
 
@@ -146,11 +146,13 @@ JSON has one `command_started` and one `command_finished` event. `command_finish
 | `0` | Success. |
 | `1` | A phase failed or found changes, a capture was lost, verification failed, a commit subject failed, the change adds build output or a large file, or a report could not be written. |
 | `2` | Usage or scope error. |
-| `3` | `git` failed in the build output check, or dx could not read a path in the scope or create a temporary directory. |
+| `3` | Tests failed. |
+| `4` | The scope selected no tests. |
+| `36` | `git` failed in the build output check, or dx could not read a path in the scope or create a temporary directory. |
 | Bazel's code | The phase that stopped the run keeps Bazel's code. |
 
 The `test` and `coverage` phases keep Bazel's code:
 
 - `3` with complete results means tests failed.
-- `3` or `1` with incomplete results means the phase is incomplete.
+- `3`, `36` or `1` with incomplete results means the phase is incomplete.
 - `2` and `4` mean the scope selected no runnable tests.

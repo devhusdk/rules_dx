@@ -1566,7 +1566,7 @@ mod tests {
         fs::create_dir_all(root.join("MODULE.bazel.lock")).expect("lock dir");
         let runner = Recorder::default();
         let (code, _out, err) = run_with(&upgrade(&["--apply"]), &root, &runner);
-        assert_eq!(code, 3i32, "{err}");
+        assert_eq!(code, 36i32, "{err}");
         let unreadable =
             fs::read_to_string(root.join("MODULE.bazel.lock")).expect_err("a directory");
         refused(

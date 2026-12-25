@@ -1,26 +1,26 @@
 -module(shard_suite).
 
--export([filter/4, is_empty/1]).
+-export([filter/5, list/1]).
 
-is_empty(Suite) ->
+list(Suite) ->
     try
         {module, Suite} = code:ensure_loaded(Suite),
-        not erlang:function_exported(Suite, all, 0) orelse cases(Suite) =:= []
+        case erlang:function_exported(Suite, all, 0) of
+            true -> cases(Suite);
+            false -> []
+        end
     catch
-        _:_ -> false
+        _:Reason -> {error, Reason}
     end.
 
-filter(Method, Suite, Index, Total) ->
-    try cases(Suite) of
-        skipped ->
-            {ok, ["-suite", atom_to_list(Suite)]};
-        Cases when length(Cases) < Total ->
-            {error, {fewer_cases_than_shards, length(Cases), Total}};
-        Cases ->
-            pick(Method, Suite, Cases, Index, Total)
-    catch
-        throw:Reason -> {error, Reason}
-    end.
+filter(_, Suite, skipped, _, _) ->
+    {ok, ["-suite", atom_to_list(Suite)]};
+filter(_, _, {error, Reason}, _, _) ->
+    {error, Reason};
+filter(_, _, Cases, _, Total) when length(Cases) < Total ->
+    {error, {fewer_cases_than_shards, length(Cases), Total}};
+filter(Method, Suite, Cases, Index, Total) ->
+    pick(Method, Suite, Cases, Index, Total).
 
 pick(group, Suite, Cases, Index, Total) ->
     case by_group(Cases) of

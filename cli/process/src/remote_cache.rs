@@ -168,14 +168,19 @@ impl RemoteState {
         if !DOWNLOAD_FLAGS.into_iter().any(user_sets) {
             options.push("--remote_download_toplevel".to_owned());
         }
-        if let Some(helper) = self.helper.as_ref() {
-            options.push(format!(
-                "--credential_helper={}={}",
-                self.host,
-                helper.display()
-            ));
-        }
+        options.extend(self.helper_flag());
         options
+    }
+
+    #[must_use]
+    #[inline]
+    pub fn helper_flag(&self) -> Option<String> {
+        let helper = self.helper.as_ref()?;
+        Some(format!(
+            "--credential_helper={}={}",
+            self.host,
+            helper.display()
+        ))
     }
 
     #[inline]

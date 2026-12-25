@@ -191,7 +191,7 @@ criterion's files (`CRITERION_HOME`) in the undeclared outputs. It turns each
 
 `rust_fuzz_test` builds a libFuzzer binary for
 [`dx fuzz`](../docs/cli/commands/fuzz.md). Add `libfuzzer-sys` to your
-`Cargo.toml` and name its crate in `libfuzzer_sys`:
+`Cargo.toml` and its crate to `deps`:
 
 ```python
 load("@rules_dx//rust:defs.bzl", "rust_fuzz_test")
@@ -199,8 +199,10 @@ load("@rules_dx//rust:defs.bzl", "rust_fuzz_test")
 rust_fuzz_test(
     name = "parse_fuzz",
     srcs = ["parse_fuzz.rs"],
-    libfuzzer_sys = "@crates//libfuzzer-sys",
-    deps = [":my_app"],
+    deps = [
+        ":my_app",
+        "@crates//libfuzzer-sys",
+    ],
 )
 ```
 

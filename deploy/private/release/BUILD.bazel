@@ -691,6 +691,12 @@ sbom_file_tests(
 
 tool_notices(name = "tool_notices")
 
+build_test(
+    name = "tool_notices_test",
+    size = "small",
+    targets = [":tool_notices"],
+)
+
 notice_bundle(
     name = "notice_demo",
     inventory = ":notice_demo_inventory.txt",

@@ -223,6 +223,17 @@ func TestRunsAgainAfterFilesChange(t *testing.T) {
 			},
 		},
 		{
+			name: "a test with deps goes with its app", lang: "erlang",
+			build: "erlang_test(\n    name = \"demo_test\",\n    size = \"small\",\n    srcs = [\"test/demo_tests.erl\"],\n    app = \":demo\",\n    deps = [\"@hex//meck\"],\n)\n",
+			steps: []fixture.Step{
+				{
+					Write: files{"src/demo.app.src": "{application, demo, []}.\n", "src/demo.erl": "-module(demo).\n", "test/demo_tests.erl": "-module(demo_tests).\n"},
+					Want:  files{"demo_test.deps": `["@hex//meck"]`},
+				},
+				{Remove: []string{"src/demo.erl"}, Want: files{"demo": "", "demo_test": ""}},
+			},
+		},
+		{
 			name: "a test that someone changed outlives its last source", lang: "erlang",
 			steps: []fixture.Step{
 				{

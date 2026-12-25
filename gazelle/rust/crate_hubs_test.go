@@ -628,6 +628,61 @@ func TestCrateWithoutAnotherNameIsChosenOverOneThatHasOne(t *testing.T) {
 	}
 }
 
+func TestMappedNameThatTheCrateDeclaresItselfAddsNoDep(t *testing.T) {
+	for name, c := range map[string]struct{ line, source, module string }{
+		"a module":                  {line: "resolve rust db //db", source: "mod db { pub fn q() {} }\n", module: "use super::*;\npub fn f() { db::q(); }\n"},
+		"a module and a pattern":    {line: "resolve_regexp rust ^db$ //db", source: "mod db { pub fn q() {} }\n", module: "use super::*;\npub fn f() { db::q(); }\n"},
+		"another name of the crate": {line: "resolve rust gen //scripts:gen", source: "extern crate self as gen;\npub fn q() {}\n", module: "pub fn f() { gen::q(); }\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file, errs := generateUnitTest(t, true, "", c.source+"mod tests;\n", c.module+"#[test]\nfn t() {}\n", "# gazelle:"+c.line+"\n"+unitTestBuild("[]", "[]", false))
+			if len(errs) != 0 {
+				t.Fatalf("errors = %v", errs)
+			}
+			for _, r := range file.Rules {
+				if got := r.AttrStrings("deps"); len(got) != 0 {
+					t.Errorf("%s deps = %q, want none", r.Name(), got)
+				}
+			}
+		})
+	}
+}
+
+func TestTargetNeverGetsItselfAsADep(t *testing.T) {
+	for name, module := range map[string]string{"an import": "use gen::q;\n", "a path": "pub fn f() { gen::q(); }\n"} {
+		for _, manifest := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, manifest %t", name, manifest), func(t *testing.T) {
+				build := "# gazelle:resolve rust gen //scripts:gen\n" + unitTestBuild("[]", "[]", false)
+				file, errs := generateUnitTest(t, manifest, "", "pub fn q() {}\nmod tests;\n", module+"#[test]\nfn t() {}\n", build)
+				if len(errs) != 0 {
+					t.Fatalf("errors = %v", errs)
+				}
+				for _, r := range file.Rules {
+					if got := r.AttrStrings("deps"); r.Kind() == libraryKind && len(got) != 0 {
+						t.Errorf("deps = %q, want none", got)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestListedCrateStaysWhenAnotherFileDeclaresTheMappedName(t *testing.T) {
+	const listed = "@tools//rand-0.9.1"
+	for _, manifest := range []bool{false, true} {
+		t.Run(fmt.Sprintf("manifest %t", manifest), func(t *testing.T) {
+			source, tests := "mod inner { pub mod zed {} }\n#[cfg(test)]\nmod tests;\n", "fn f() { zed::make(); }\n#[test]\nfn t() {}\n"
+			build := "# gazelle:resolve_regexp rust ^zed$ " + listed + "\n" + unitTestBuild("[\n\"@main//rand-0.9.1\",  # keep\n]", "[\""+listed+"\"]", false)
+			file := mergeUnitTest(t, manifest, source, tests, build)
+			for _, r := range file.Rules {
+				if got := r.AttrStrings("deps"); r.Kind() == testKind && !slices.Contains(got, listed) {
+					t.Errorf("deps = %q, want %s in them", got, listed)
+				}
+			}
+		})
+	}
+}
+
 func TestCrateOfAPatternStaysNextToAKeptLabelOfTheLibrary(t *testing.T) {
 	const listed = "@tools//rand-0.9.1"
 	for name, c := range map[string]struct{ line, source, tests string }{

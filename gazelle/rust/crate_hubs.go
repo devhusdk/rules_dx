@@ -297,7 +297,7 @@ func namesInUse(c *config.Config, target label.Label) []string {
 func neverTaken(label.Label) bool { return false }
 
 func (imports *targetImports) names(test bool) []string {
-	names := slices.Concat(imports.production, imports.mirrorPaths, imports.pathRefs)
+	names := slices.Concat(imports.production, imports.mirrorPaths, imports.pathRefs, imports.shadowedRefs)
 	if test {
 		names = slices.Concat(names, imports.test, imports.pathRefsTest)
 	}

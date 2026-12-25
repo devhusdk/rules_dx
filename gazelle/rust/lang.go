@@ -105,6 +105,7 @@ type targetImports struct {
 	mirrorPaths   []string
 	pathRefs      []string
 	pathRefsTest  []string
+	shadowedRefs  []string
 	libraryRefs   []string
 	libraryUses   []string
 	siblingLib    string

@@ -263,24 +263,36 @@ func localCargoImports(c *config.Config, manifest *cargoManifest, imports target
 	appendMirrorPaths(&result, manifest.normalDeps)
 	if includeDev {
 		appendMirrorPaths(&result, manifest.devDeps)
-		result.pathRefs = mappedPaths(c, imports.pathRefs, manifest.normalDeps, manifest.devDeps)
-		result.pathRefsTest = mappedPaths(c, imports.pathRefsTest, manifest.normalDeps, manifest.devDeps)
+		result.addMappedPaths(c, imports, true, manifest.normalDeps, manifest.devDeps)
 	} else {
-		result.pathRefs = mappedPaths(c, imports.pathRefs, manifest.normalDeps)
+		result.addMappedPaths(c, imports, false, manifest.normalDeps)
 	}
 	return result
 }
 
-func mappedPaths(c *config.Config, refs []string, scopes ...map[string]cargoDependency) []string {
-	return slices.DeleteFunc(slices.Clone(refs), func(name string) bool {
-		for _, scope := range scopes {
-			if _, declared := scope[name]; declared {
-				return true
+func (result *targetImports) addMappedPaths(c *config.Config, imports targetImports, test bool, scopes ...map[string]cargoDependency) {
+	mapped := func(refs []string) []string {
+		var used []string
+		for _, name := range refs {
+			inManifest := slices.ContainsFunc(scopes, func(scope map[string]cargoDependency) bool {
+				_, found := scope[name]
+				return found
+			})
+			if _, found := lookupOverride(c, name); !found || inManifest {
+				continue
+			}
+			if imports.declared[name] {
+				result.shadowedRefs = append(result.shadowedRefs, name)
+			} else {
+				used = append(used, name)
 			}
 		}
-		_, mapped := lookupOverride(c, name)
-		return !mapped
-	})
+		return used
+	}
+	result.pathRefs = mapped(imports.pathRefs)
+	if test {
+		result.pathRefsTest = mapped(imports.pathRefsTest)
+	}
 }
 
 func providedByCrateDeps(manifest *cargoManifest, name string, includeDev bool) bool {
@@ -334,7 +346,7 @@ func localCargoExampleImports(c *config.Config, manifest *cargoManifest, imports
 		}
 	}
 	appendMirrorPaths(&result, manifest.normalDeps, manifest.devDeps)
-	result.pathRefs = mappedPaths(c, imports.pathRefs, manifest.normalDeps, manifest.devDeps)
+	result.addMappedPaths(c, imports, false, manifest.normalDeps, manifest.devDeps)
 	return result
 }
 
@@ -365,8 +377,7 @@ func localCargoBuildImports(c *config.Config, manifest *cargoManifest, imports t
 		}
 	}
 	appendMirrorPaths(&result, manifest.buildDeps)
-	result.pathRefs = mappedPaths(c, imports.pathRefs, manifest.buildDeps)
-	result.pathRefsTest = mappedPaths(c, imports.pathRefsTest, manifest.buildDeps)
+	result.addMappedPaths(c, imports, true, manifest.buildDeps)
 	return result
 }
 
@@ -823,6 +834,14 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	}
 	if len(aliases) > 0 {
 		r.SetAttr("aliases", aliasesUnionExpr{base: r.Attr("aliases"), extra: aliases})
+	}
+	itself := func(dep string, _ bool) bool {
+		return common.CanonicalLabel(from, dep) == common.CanonicalLabel(from, from.String())
+	}
+	maps.DeleteFunc(deps, itself)
+	maps.DeleteFunc(androidDeps, itself)
+	for _, set := range platformDeps {
+		maps.DeleteFunc(set, itself)
 	}
 	labels := common.UnionLabels(from, slices.Sorted(maps.Keys(deps)))
 	listed := make(map[label.Label]bool, len(labels))

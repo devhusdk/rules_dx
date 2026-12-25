@@ -275,10 +275,10 @@ func TestMappedPathsOfEveryTargetWithAManifest(t *testing.T) {
 	manifest := &cargoManifest{packageName: "demo", normalDeps: external("normal"), devDeps: external("dev"), buildDeps: external("build")}
 	c := fixture.ResolverConfig(t, []rule.Directive{
 		{Key: "resolve", Value: "rust exact @tools//rand"},
-		{Key: "resolve_regexp", Value: "rust ^(pattern|normal|dev|build)$ @tools//rand"},
+		{Key: "resolve_regexp", Value: "rust ^(pattern|normal|dev|build|module)$ @tools//rand"},
 	})
-	refs := []string{"build", "dev", "exact", "normal", "pattern", "unknown"}
-	imports := targetImports{pathRefs: refs, pathRefsTest: refs}
+	refs := []string{"build", "dev", "exact", "module", "normal", "pattern", "unknown"}
+	imports := targetImports{pathRefs: refs, pathRefsTest: refs, declared: map[string]bool{"module": true}}
 	for name, tc := range map[string]struct {
 		got            targetImports
 		want, wantTest string
@@ -293,6 +293,9 @@ func TestMappedPathsOfEveryTargetWithAManifest(t *testing.T) {
 		}
 		if got := strings.Join(tc.got.pathRefsTest, ","); got != tc.wantTest {
 			t.Errorf("%s test paths = %q, want %q", name, got, tc.wantTest)
+		}
+		if !slices.Contains(tc.got.shadowedRefs, "module") {
+			t.Errorf("%s shadowed paths = %q, want module", name, tc.got.shadowedRefs)
 		}
 	}
 }

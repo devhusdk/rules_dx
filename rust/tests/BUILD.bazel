@@ -2,6 +2,7 @@ load("@bazel_skylib//rules:copy_file.bzl", "copy_file")
 load("@dx_crates//dx_http:data.bzl", http_crate_deps = "all_crate_deps")
 load("@dx_crates//dx_shim:data.bzl", shim_crate_deps = "all_crate_deps")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
+load("@rules_rs//rs:rules_rust_bindgen.bzl", "rust_bindgen")
 load("//cc:defs.bzl", "cc_library", "cc_test")
 load("//core:failure_test.bzl", "failure_test")
 load("//core:platform_key.bzl", "except_on")
@@ -259,6 +260,25 @@ cc_test(
     tags = ["no-coverage"],
     target_compatible_with = ["@platforms//os:macos"],
     deps = [":two_frameworks_interface"],
+)
+
+cc_library(
+    name = "bindgen_scale",
+    hdrs = ["bindgen_scale.h"],
+)
+
+rust_bindgen(
+    name = "bindgen_scale_bindings",
+    cc_lib = ":bindgen_scale",
+    header = "bindgen_scale.h",
+)
+
+rust_test(
+    name = "bindgen_test",
+    size = "small",
+    srcs = ["bindgen_test.rs"],
+    compile_data = [":bindgen_scale_bindings"],
+    rustc_env = {"DX_BINDGEN_BINDINGS": "$(execpath :bindgen_scale_bindings)"},
 )
 
 crate_exports_macros_test(

@@ -13,7 +13,7 @@ visibility("public")
 
 _JULIA_TOOLCHAIN = str(Label("//julia:toolchain_type"))
 _VERSION_SETTING = str(Label("//julia/private/runtime:version"))
-_STOCK_SETTING = str(Label("//julia/private/runtime:stock"))
+_STOCK_SETTING = str(Label("//julia/private/settings:stock"))
 
 _COPIED_TREES = [
     "share/julia/Compiler",

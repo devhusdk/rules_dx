@@ -67,7 +67,7 @@
 	},
 	"pins": ["pins.json"],
 	"toolchains": {
-		"type": "@rules_rs//rs/toolchains/types:rust",
+		"type": "@rules_dx//rust/private/toolchain/types:rust",
 		"platforms": [
 			"linux_arm64",
 			"linux_x86_64",
@@ -79,66 +79,72 @@
 		"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain",
 		"target_settings": [
 			"@rules_dx//config:toolchains_on",
-			"@rules_rs//rs/toolchains/types:channel_stable"
+			"@rules_dx//rust/private/toolchain/types:channel_stable"
 		],
 		"extra": [
 			{
+				"name": "bindgen",
+				"type": "@rules_dx//rust/private/toolchain/types:bindgen",
+				"target_settings": [],
+				"target": "@rules_rust_bindgen//:{go}_impl"
+			},
+			{
 				"name": "no_std",
-				"type": "@rules_rs//rs/toolchains/types:rust",
+				"type": "@rules_dx//rust/private/toolchain/types:rust",
 				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain_{linker}",
 				"variants": {
 					"linker": {
 						"bpf": {
-							"target_settings": ["@rules_rs//rs/toolchains/types:bpf_target"]
+							"target_settings": ["@rules_dx//rust/private/toolchain/types:bpf_target"]
 						},
 						"uefi": {
-							"target_settings": ["@rules_rs//rs/toolchains/types:uefi_target"]
+							"target_settings": ["@rules_dx//rust/private/toolchain/types:uefi_target"]
 						}
 					}
 				}
 			},
 			{
 				"name": "bootstrap",
-				"type": "@rules_rs//rs/toolchains/types:rust_bootstrap",
+				"type": "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
 				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain_bootstrap"
 			},
 			{
 				"name": "bootstrap_no_std",
-				"type": "@rules_rs//rs/toolchains/types:rust_bootstrap",
+				"type": "@rules_dx//rust/private/toolchain/types:rust_bootstrap",
 				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_rust_toolchain_{linker}_bootstrap",
 				"variants": {
 					"linker": {
 						"uefi": {
-							"target_settings": ["@rules_rs//rs/toolchains/types:uefi_target"]
+							"target_settings": ["@rules_dx//rust/private/toolchain/types:uefi_target"]
 						}
 					}
 				}
 			},
 			{
 				"name": "cargo",
-				"type": "@rules_rs//rs/toolchains/types:cargo",
+				"type": "@rules_dx//rust/private/toolchain/types:cargo",
 				"target": "@dx_rust_toolchains//rustc:default_{release}_1_99_1_cargo_toolchain"
 			},
 			{
 				"name": "rustfmt",
-				"type": "@rules_rs//rs/toolchains/types:rustfmt",
+				"type": "@rules_dx//rust/private/toolchain/types:rustfmt",
 				"target": "@dx_rust_toolchains//rustfmt:{release}_1_99_1_rustfmt_toolchain"
 			},
 			{
 				"name": "rust_analyzer",
-				"type": "@rules_rs//rs/toolchains/types:rust_analyzer",
+				"type": "@rules_dx//rust/private/toolchain/types:rust_analyzer",
 				"target": "@dx_rust_toolchains//rust-analyzer:{release}_1_99_1_rust_analyzer_toolchain"
 			},
 			{
 				"name": "prost",
-				"type": "@rules_rs//rs/toolchains/types:prost",
+				"type": "@rules_dx//rust/private/toolchain/types:prost",
 				"platforms": [],
 				"target_settings": [],
 				"target": "@rules_dx//rust/private/toolchain:default_prost_impl"
 			},
 			{
 				"name": "wasm_bindgen",
-				"type": "@rules_rs//rs/toolchains/types:wasm_bindgen",
+				"type": "@rules_dx//rust/private/toolchain/types:wasm_bindgen",
 				"platforms": [],
 				"target_settings": [],
 				"target": "@rules_dx//rust/private/toolchain:default_wasm_bindgen_impl"

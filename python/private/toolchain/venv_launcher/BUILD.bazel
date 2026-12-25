@@ -3,18 +3,18 @@ load("//core:platform_key.bzl", "platform_settings")
 load("//tools/testing:module_srcs.bzl", "module_srcs")
 load(":defs.bzl", "LAUNCHER_BINARIES", "launcher_binaries", "stub_toolchain", "venv_launcher_toolchain")
 
-_FINALIZERS = {
-    "linux_arm64": "finalize-stub-aarch64-linux",
-    "linux_x86_64": "finalize-stub-x86_64-linux",
-    "macos_arm64": "finalize-stub-aarch64-macos",
-    "macos_x86_64": "finalize-stub-x86_64-macos",
-    "windows_arm64": "finalize-stub-aarch64-windows.exe",
-    "windows_x86_64": "finalize-stub-x86_64-windows.exe",
+_SUFFIXES = {
+    "linux_arm64": "aarch64-linux",
+    "linux_x86_64": "x86_64-linux",
+    "macos_arm64": "aarch64-macos",
+    "macos_x86_64": "x86_64-macos",
+    "windows_arm64": "aarch64-windows.exe",
+    "windows_x86_64": "x86_64-windows.exe",
 }
 
 platform_settings(
-    name = "exec_settings",
-    names = _FINALIZERS.keys(),
+    name = "platform_settings",
+    names = _SUFFIXES.keys(),
 )
 
 launcher_binaries(
@@ -36,8 +36,8 @@ launcher_binaries(
 alias(
     name = "finalizer",
     actual = select({
-        ":" + key: "bin/" + binary
-        for key, binary in _FINALIZERS.items()
+        ":" + key: "bin/finalize-stub-" + suffix
+        for key, suffix in _SUFFIXES.items()
     }),
     tags = ["manual"],
 )
@@ -46,16 +46,18 @@ stub_toolchain(
     name = "stub",
     finalizer = ":finalizer",
     large_template = select({
-        "@platforms//cpu:aarch64": "bin/runfiles-stub-large-aarch64-windows.exe",
-        "@platforms//cpu:x86_64": "bin/runfiles-stub-large-x86_64-windows.exe",
+        ":" + key: "bin/runfiles-stub-large-" + suffix
+        for key, suffix in _SUFFIXES.items()
     }),
     tags = ["manual"],
-    target_compatible_with = ["@platforms//os:windows"],
     template = select({
-        "@platforms//cpu:aarch64": "bin/runfiles-stub-aarch64-windows.exe",
-        "@platforms//cpu:x86_64": "bin/runfiles-stub-x86_64-windows.exe",
+        ":" + key: "bin/runfiles-stub-" + suffix
+        for key, suffix in _SUFFIXES.items()
     }),
-    visibility = ["//python/private/toolchain:__pkg__"],
+    visibility = [
+        "//javascript/tests:__pkg__",
+        "//python/private/toolchain:__pkg__",
+    ],
 )
 
 venv_launcher_toolchain(

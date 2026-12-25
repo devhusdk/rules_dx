@@ -42,7 +42,10 @@ second_run_test(
 go_test(
     name = "ansible_test",
     size = "small",
-    srcs = ["lang_test.go"],
+    srcs = [
+        "lang_symlink_test.go",
+        "lang_test.go",
+    ],
     embed = [":ansible"],
     deps = ["//gazelle/common/fixture"],
 )

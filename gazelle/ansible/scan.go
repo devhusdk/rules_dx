@@ -1,6 +1,7 @@
 package ansible
 
 import (
+	"errors"
 	"io/fs"
 	"maps"
 	"os"
@@ -67,6 +68,7 @@ type scanner struct {
 	files       map[fileVisit]bool
 	nodes       map[nodeVisit]bool
 	expressions map[expressionVisit]bool
+	broken      map[string]bool
 	failed      bool
 }
 
@@ -81,6 +83,7 @@ func newScanner(args language.GenerateArgs, rep common.Reporter, listed map[stri
 		files:       map[fileVisit]bool{},
 		nodes:       map[nodeVisit]bool{},
 		expressions: map[expressionVisit]bool{},
+		broken:      map[string]bool{},
 	}
 }
 
@@ -137,6 +140,24 @@ func (s *scanner) fail(format string, args ...any) {
 	s.rep.Fail(common.InPackage(s.args.Rel), languageName+": %s: "+format, append([]any{s.args.Rel}, args...)...)
 }
 
+func (s *scanner) unreadable(file string, err error) {
+	if s.broken[file] {
+		return
+	}
+	s.broken[file] = true
+	if _, ok := errors.AsType[*fs.PathError](err); ok {
+		s.fail("read %s: %v", s.local(file), err)
+		return
+	}
+	s.fail("%s is not valid YAML: %v; fix it, or leave it out with # gazelle:exclude", file, err)
+}
+
+func (s *scanner) manifest(file string, err error) {
+	if err != nil && !common.Excluded(s.args.Config, file) {
+		s.unreadable(file, err)
+	}
+}
+
 func (s *scanner) walk(dir string, nested bool, visit func(file string)) {
 	c := s.args.Config
 	skipped := func(dir string) bool {
@@ -185,7 +206,11 @@ func (s *scanner) discover() {
 	if role || len(playbooks) > 0 {
 		s.walk(path.Join(rel, templatesDir), true, s.template)
 	}
-	if local := collectionAt(c, rel); local.name != "" && local.dir == rel {
+	local := collectionAt(c, rel)
+	if local.dir == rel || role || len(playbooks) > 0 {
+		s.manifest(path.Join(local.dir, galaxyFile), local.err)
+	}
+	if local.name != "" && local.dir == rel {
 		s.start(path.Join(rel, galaxyFile))
 		if runtime := path.Join(rel, runtimeSource); common.IsFile(c, runtime) {
 			s.start(runtime)
@@ -206,10 +231,8 @@ func (s *scanner) playbooks() []string {
 		switch {
 		case err == nil && isPlaybook(head):
 			out = append(out, name)
-		case err != nil && s.lists(name):
-			s.fail("read %s: %v", name, err)
-		case err != nil:
-			common.NoteSkipped(languageName, path.Join(s.args.Rel, name), err)
+		case err != nil && (s.lists(name) || !errors.Is(err, fs.ErrNotExist)):
+			s.unreadable(path.Join(s.args.Rel, name), err)
 		}
 	}
 	return out
@@ -312,7 +335,7 @@ func (s *scanner) read(file string, kind fileKind, sc scope) {
 	c := s.args.Config
 	content, err := common.ReadOptional(repoPath(c, file))
 	if err != nil {
-		s.fail("read %s: %v", s.local(file), err)
+		s.unreadable(file, err)
 		return
 	}
 	if content == nil || isVaulted(content) {
@@ -328,7 +351,7 @@ func (s *scanner) read(file string, kind fileKind, sc scope) {
 	}
 	docs, err := parseDocuments(content)
 	if err != nil {
-		s.fail("%s is not valid YAML: %v; fix it, or leave it out with # gazelle:exclude", file, err)
+		s.unreadable(file, err)
 		return
 	}
 	for _, doc := range docs {
@@ -354,7 +377,7 @@ func (s *scanner) read(file string, kind fileKind, sc scope) {
 func (s *scanner) template(file string) {
 	content, err := common.ReadOptional(repoPath(s.args.Config, file))
 	if err != nil {
-		common.NoteSkipped(languageName, file, err)
+		s.unreadable(file, err)
 		return
 	}
 	for _, collection := range expressionNames(string(content), false) {
@@ -630,7 +653,7 @@ func (s *scanner) namedRole(name, src string, sc scope) {
 		return
 	}
 	c := s.args.Config
-	optional := src != "" || collectionName.MatchString(strings.ReplaceAll(strings.ToLower(name), "-", "_")) || slices.Contains(requiredRoles(c, s.args.Rel), name)
+	optional := src != "" || collectionName.MatchString(strings.ReplaceAll(strings.ToLower(name), "-", "_"))
 	for _, collection := range sc.collections {
 		if collectionName.MatchString(collection) && !isBuiltinCollection(collection) {
 			optional = true
@@ -643,8 +666,19 @@ func (s *scanner) namedRole(name, src string, sc scope) {
 		if strings.Contains(name, "/") {
 			root = pathPrefix + dir
 		}
+	} else if !optional {
+		optional = s.required(name)
 	}
 	s.add(common.ImportRef{Root: root, Relative: true, Optional: optional}, "add the role to a roles directory, or list it under roles: in requirements.yml")
+}
+
+func (s *scanner) required(role string) bool {
+	found := false
+	for _, list := range requiredRoles(s.args.Config, s.args.Rel) {
+		s.manifest(list.file, list.err)
+		found = found || slices.Contains(list.names, role)
+	}
+	return found
 }
 
 func (s *scanner) roleDir(name string, sc scope) string {

@@ -1,13 +1,17 @@
 package ansible
 
 import (
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/devhusdk/rules_dx/gazelle/common"
 	"github.com/devhusdk/rules_dx/gazelle/common/fixture"
+
+	"github.com/bazel-contrib/bazel-gazelle/v2/rule"
 )
 
 type files = map[string]string
@@ -192,12 +196,72 @@ func describe(ref common.ImportRef) string {
 }
 
 func TestUnreadableYAMLIsReported(t *testing.T) {
-	got := fixture.Refuse(t, NewLanguage(), files{"pkg/demo/site.yml": "- hosts: all\n  tasks: [\n"}, []string{"site.yml"})
-	for _, want := range []string{"ansible: pkg/demo: pkg/demo/site.yml is not valid YAML: ", "# gazelle:exclude"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("error = %q, want it to contain %q", got, want)
+	const broken = "namespace: [\n"
+	for _, tc := range []struct {
+		name, build string
+		files       files
+		want        string
+	}{
+		{
+			name:  "a playbook",
+			files: files{"site.yml": "- hosts: all\n  tasks: [\n"},
+			want:  "site.yml is not valid YAML: ",
+		},
+		{
+			name:  "a galaxy.yml on a first run",
+			files: files{"galaxy.yml": broken},
+			want:  "galaxy.yml is not valid YAML: ",
+		},
+		{
+			name:  "a galaxy.yml that a library lists",
+			build: "ansible_library(\n    name = \"ansible\",\n    srcs = [\"galaxy.yml\"],\n)\n",
+			files: files{"galaxy.yml": broken},
+			want:  "galaxy.yml is not valid YAML: ",
+		},
+		{
+			name:  "a requirements.yml",
+			files: files{"requirements.yml": "roles: [\n", "site.yml": "- hosts: all\n  roles: [web]\n"},
+			want:  "requirements.yml is not valid YAML: ",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wantRefusal(t, tc.build, tc.files, nil, tc.want)
+		})
+	}
+}
+
+func wantRefusal(t *testing.T, build string, content files, prepare func(dir string) error, want string) {
+	t.Helper()
+	const rel = "pkg/demo"
+	tree := files{path.Join(rel, "BUILD.bazel"): build}
+	for name, text := range content {
+		tree[path.Join(rel, name)] = text
+	}
+	args := fixture.Args(t, rel, tree, nil)
+	if prepare != nil {
+		if err := prepare(args.Dir); err != nil {
+			t.Fatal(err)
 		}
 	}
+	entries, err := os.ReadDir(args.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			args.RegularFiles = append(args.RegularFiles, entry.Name())
+		}
+	}
+	args.File, err = rule.LoadData(filepath.Join(args.Dir, "BUILD.bazel"), rel, []byte(build))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lang := NewLanguage()
+	result := lang.GenerateRules(args)
+	if len(result.Gen)+len(result.Empty) != 0 {
+		t.Errorf("generated %d rules and removed %d, want none", len(result.Gen), len(result.Empty))
+	}
+	fixture.WantRefusals(t, lang, []string{want})
 }
 
 func TestRerun(t *testing.T) {
@@ -222,6 +286,13 @@ func TestRerun(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) { fixture.Rerun(t, NewLanguage, tc.build, tc.steps...) })
 	}
+	t.Run("resolve lines and the deps they give stay", func(t *testing.T) {
+		const directive = "# gazelle:resolve ansible vendor.tools //vendor:tools\n"
+		merged := fixture.CheckMergedDeps(t, NewLanguage, files{"site.yml": play("    - vendor.tools.x:\n")}, directive, `["//vendor:tools"]`)
+		if !strings.Contains(merged, directive) {
+			t.Errorf("%q is gone from\n%s", directive, merged)
+		}
+	})
 }
 
 func TestLockedCollections(t *testing.T) {

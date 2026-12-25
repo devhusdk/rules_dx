@@ -103,6 +103,7 @@ func roleOf(c *config.Config, file string) (role, sub string, ok bool) {
 
 type localCollection struct {
 	dir, name string
+	err       error
 }
 
 func collectionAt(c *config.Config, rel string) localCollection {
@@ -113,8 +114,11 @@ func collectionAt(c *config.Config, rel string) localCollection {
 	return common.Cached(c, "ansible collection", dir, func() localCollection {
 		var galaxy struct{ Namespace, Name string }
 		content, err := common.ReadSource(repoPath(c, path.Join(dir, galaxyFile)))
-		if err != nil || yaml.Unmarshal(content, &galaxy) != nil {
-			return localCollection{}
+		if err == nil {
+			err = yaml.Unmarshal(content, &galaxy)
+		}
+		if err != nil {
+			return localCollection{dir: dir, err: err}
 		}
 		name := galaxy.Namespace + "." + galaxy.Name
 		if !collectionName.MatchString(name) {
@@ -136,30 +140,36 @@ func hasPlugin(c *config.Config, dir, name string) bool {
 	})
 }
 
-func requiredRoles(c *config.Config, rel string) []string {
-	var out []string
+type roleList struct {
+	file  string
+	names []string
+	err   error
+}
+
+func requiredRoles(c *config.Config, rel string) []roleList {
+	var out []roleList
 	for dir := range common.Ancestors(rel) {
 		for _, name := range []string{"requirements.yml", "requirements.yaml", "roles/requirements.yml", "roles/requirements.yaml"} {
-			out = append(out, listedRoles(c, path.Join(dir, name))...)
+			if file := path.Join(dir, name); common.IsFile(c, file) {
+				out = append(out, listedRoles(c, file))
+			}
 		}
 	}
 	return out
 }
 
-func listedRoles(c *config.Config, file string) []string {
-	return common.Cached(c, "ansible required roles", file, func() []string {
-		if !common.IsFile(c, file) {
-			return nil
-		}
+func listedRoles(c *config.Config, file string) roleList {
+	return common.Cached(c, "ansible required roles", file, func() roleList {
+		list := roleList{file: file}
+		var docs []*yaml.Node
 		content, err := common.ReadSource(repoPath(c, file))
-		if err != nil {
-			return nil
+		if err == nil {
+			docs, err = parseDocuments(content)
 		}
-		docs, err := parseDocuments(content)
 		if err != nil {
-			return nil
+			list.err = err
+			return list
 		}
-		var out []string
 		for _, doc := range docs {
 			roles := itemsOf(doc)
 			if roles == nil {
@@ -168,10 +178,9 @@ func listedRoles(c *config.Config, file string) []string {
 			for _, role := range roles {
 				params := paramsOf(role)
 				name := firstOf(params, "name", "role", "src", plainParam)
-				name = strings.TrimSuffix(strings.TrimSuffix(path.Base(name), ".git"), ".tar.gz")
-				out = append(out, name)
+				list.names = append(list.names, strings.TrimSuffix(strings.TrimSuffix(path.Base(name), ".git"), ".tar.gz"))
 			}
 		}
-		return out
+		return list
 	})
 }

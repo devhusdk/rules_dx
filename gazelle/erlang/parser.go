@@ -14,15 +14,15 @@ import (
 var grammar = sync.OnceValue(func() *ts.Language { return erlang.Language() })
 
 type Refs struct {
-	Modules  []string
-	Apps     []string
-	NifNames []string
+	Modules     []string
+	IncludeLibs []string
+	NifNames    []string
 }
 
 func ParseRefs(content []byte) Refs {
 	tree := treesitter.Parse(grammar(), content)
 	defer tree.Release()
-	modules, apps, nifs := set{}, set{}, set{}
+	modules, includeLibs, nifs := set{}, set{}, set{}
 	if tree.Root != nil {
 		tree.Walk(tree.Root, func(n *treesitter.Node) bool {
 			switch tree.Type(n) {
@@ -49,10 +49,7 @@ func ParseRefs(content []byte) Refs {
 			case "pp_include_lib":
 				for _, c := range n.Children() {
 					if tree.Type(c) == "string" {
-						lit := strings.Trim(tree.Text(c), `"`)
-						if app, _, ok := strings.Cut(lit, "/"); ok {
-							apps.add(app)
-						}
+						includeLibs[strings.Trim(tree.Text(c), `"`)] = struct{}{}
 					}
 				}
 			case "remote":
@@ -67,7 +64,7 @@ func ParseRefs(content []byte) Refs {
 			return true
 		})
 	}
-	return Refs{Modules: modules.sorted(), Apps: apps.sorted(), NifNames: nifs.sorted()}
+	return Refs{Modules: modules.sorted(), IncludeLibs: includeLibs.sorted(), NifNames: nifs.sorted()}
 }
 
 func remote(tree *treesitter.Tree, n *treesitter.Node, modules, nifs set) {

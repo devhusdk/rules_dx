@@ -2,8 +2,14 @@ load("@rules_dx//erlang:defs.bzl", "erlang_app")
 
 erlang_app(
     name = "kv_user",
-    srcs = ["src/kv_user.erl"],
-    hdrs = ["include/kv_user.hrl"],
+    srcs = [
+        "src/kv_user.erl",
+        "src/private/state.hrl",
+    ],
+    hdrs = [
+        "include/detail/limits.hrl",
+        "include/kv_user.hrl",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         "//kv_base",

@@ -198,7 +198,7 @@ func generateRules(args language.GenerateArgs, kinds map[string]rule.KindInfo, r
 		}
 		imports = append(imports, common.ImportRef{Spec: m, Root: m})
 	}
-	for _, a := range refs.Apps {
+	for _, a := range includedApps(refs.IncludeLibs) {
 		switch {
 		case IsOTPApp(a):
 			apps[a] = true
@@ -344,8 +344,40 @@ func eunitRule(name, app string, srcs []string) *rule.Rule {
 	return r
 }
 
+func includedApps(includeLibs []string) []string {
+	apps := set{}
+	for _, lib := range includeLibs {
+		if app, _, ok := strings.Cut(lib, "/"); ok {
+			apps.add(app)
+		}
+	}
+	return apps.sorted()
+}
+
+func ownHeaders(files []string) func(from, include string) bool {
+	headers, dirs := map[string]bool{}, map[string]bool{".": true}
+	for _, file := range files {
+		if strings.HasSuffix(file, ".hrl") {
+			headers[file] = true
+			dirs[path.Dir(file)] = true
+		}
+	}
+	return func(from, include string) bool {
+		if headers[path.Join(path.Dir(from), include)] {
+			return true
+		}
+		for dir := range dirs {
+			if headers[path.Join(dir, include)] {
+				return true
+			}
+		}
+		return false
+	}
+}
+
 func scan(root string, files []string) (Refs, error) {
 	var out Refs
+	own := ownHeaders(files)
 	for _, file := range files {
 		content, err := common.ReadSource(filepath.Join(root, file))
 		if err != nil {
@@ -353,10 +385,14 @@ func scan(root string, files []string) (Refs, error) {
 		}
 		refs := ParseRefs(content)
 		out.Modules = append(out.Modules, refs.Modules...)
-		out.Apps = append(out.Apps, refs.Apps...)
+		for _, lib := range refs.IncludeLibs {
+			if !own(file, lib) {
+				out.IncludeLibs = append(out.IncludeLibs, lib)
+			}
+		}
 		out.NifNames = append(out.NifNames, refs.NifNames...)
 	}
-	for _, list := range []*[]string{&out.Modules, &out.Apps, &out.NifNames} {
+	for _, list := range []*[]string{&out.Modules, &out.IncludeLibs, &out.NifNames} {
 		sort.Strings(*list)
 		*list = slices.Compact(*list)
 	}

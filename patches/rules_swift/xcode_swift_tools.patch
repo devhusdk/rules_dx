@@ -5,7 +5,15 @@ diff --git a/swift/internal/extensions/toolchain.BUILD b/swift/internal/extensio
 index fafa136..663b13c 100644
 --- a/swift/internal/extensions/toolchain.BUILD
 +++ b/swift/internal/extensions/toolchain.BUILD
-@@ -53,6 +53,25 @@ filegroup(
+@@ -33,6 +33,7 @@ exports_files([
+     "usr/bin/swiftc",
+     "usr/bin/swift-autolink-extract",
+     "usr/bin/swift-symbolgraph-extract",
++    "usr/bin/swift-synthesize-interface",
+ ])
+ 
+ filegroup(
+@@ -53,6 +54,25 @@ filegroup(
      ),
  )
  

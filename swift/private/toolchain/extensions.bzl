@@ -5,7 +5,7 @@ load("//core:host.bzl", "host_cell")
 load("//core:pins_data.bzl", "DATA", "PINS")
 load("//core:repo.bzl", "hub_repo")
 load(":archives.bzl", "swift_linux_repo")
-load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_MACOS_CELL", "swift_libs_linux_repo", "swift_linux_stub_build", "swift_macos_stub_build", "swift_toolchain_pair")
+load(":repos.bzl", "SWIFT_LINUX_CPUS", "SWIFT_MACOS_CELL", "swift_libs_linux_repo", "swift_linux_stub_build", "swift_macos_stub_repo", "swift_toolchain_pair")
 load(":windows.bzl", "SWIFT_WINDOWS", "swift_windows_stub_build")
 
 visibility(["//swift"])
@@ -70,7 +70,7 @@ def _swift_impl(module_ctx):
             swift_version = pins["swift_macos"]["version"],
         )
     else:
-        hub_repo(name = "dx_swift_macos_aarch64", files = {"BUILD.bazel": swift_macos_stub_build()})
+        swift_macos_stub_repo(name = "dx_swift_macos_aarch64", swift_version = pins["swift_macos"]["version"])
     for cpu, windows in SWIFT_WINDOWS.items():
         if host == windows.cell:
             standalone_toolchain(

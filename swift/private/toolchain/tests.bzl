@@ -11,7 +11,7 @@ load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests", "st
 load("//tools/testing:analysis_actions.bzl", "actions_with_mnemonic")
 load(":archives.bzl", "SWIFT_HOST_LIBS", "swift_linux_impl", "swift_linux_unused")
 load(":extensions.bzl", "swift_toolchain_build")
-load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups", "swift_macos_stub_build", "swift_toolchain_pair")
+load(":repos.bzl", "SWIFT_LINUX_CPUS", "swift_libs_build", "swift_linux_stub_build", "swift_linux_stub_filegroups", "swift_toolchain_pair")
 load(":windows.bzl", "SWIFT_WINDOWS", "swift_windows_stub_build")
 
 visibility(["//swift/tests", "//swift/tests/fixtures/cross"])
@@ -191,11 +191,8 @@ swift_windows_repo_test = load_tests(_windows_checks)
 
 def _macos_checks():
     pins = PINS["dx_swift_format"]["swift_macos"]
-    stub = swift_macos_stub_build()
-    targets = ["files", "swift_apple_compiler_inputs", "swift_sdk_compiler_inputs"] + ["usr/bin/" + tool for tool in ["llvm-cov", "swift", "swift-autolink-extract", "swift-symbolgraph-extract", "swift-synthesize-interface", "swiftc"]]
     return [
         expect_equal("macos pin is the package rules_swift downloads", {cell: pin["urls"] for cell, pin in pins["cells"].items()}, {"macos_arm64": [get_download_url(pins["version"], "xcode")]}),
-        expect_equal("macos stub missing targets", [target for target in targets if repr(target) not in stub], []),
     ]
 
 swift_macos_repo_test = load_tests(_macos_checks)

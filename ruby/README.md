@@ -67,6 +67,9 @@ rb_bundle_install(
 `BUNDLE_BUILD__MY_GEM` holds the options for the `extconf.rb` of `my_gem`. The
 gem's own documentation names them.
 
+On Windows the values of `env` go into a batch file, so write them in its
+syntax, for example `%CD%` for `$PWD`.
+
 Update commands:
 
 | Command | What it does |

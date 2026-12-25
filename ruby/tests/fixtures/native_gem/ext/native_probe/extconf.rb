@@ -1,7 +1,9 @@
 require "mkmf"
 
-system_directories = ENV.fetch("PATH").split(":") & %w[/bin /usr/bin /usr/local/bin]
-abort "the gem sees the programs in #{system_directories.join(" and ")}" unless system_directories.empty?
+if RbConfig::CONFIG["host_os"].include?("linux")
+  system_directories = ENV.fetch("PATH").split(":") & %w[/bin /usr/bin /usr/local/bin]
+  abort "the gem sees the programs in #{system_directories.join(" and ")}" unless system_directories.empty?
+end
 abort "a program that uses libm does not link" unless have_library("m", "cos", "math.h")
 abort "a compiled program does not run" unless try_run("int main(void) { return 0; }")
 

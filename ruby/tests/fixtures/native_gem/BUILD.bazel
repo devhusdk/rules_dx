@@ -41,24 +41,28 @@ rb_bundle_install(
         ":greeting",
         ":native_probe-1.0.0",
     ],
-    env = {
-        "GREETING_H": "$PWD/$(execpath greeting/greeting.h)",
-        "GREETING_LIB": "$PWD/$(execpath :greeting)",
-        "BUNDLE_BUILD__NATIVE_PROBE": "\"--with-greeting-include=${GREETING_H%/*} --with-greeting-lib=${GREETING_LIB%/*}\"",
-        "PROBE_GEM": "$PWD/$(execpath :native_probe-1.0.0)",
-        "BUNDLE_CACHE_PATH": "${PROBE_GEM%/*}",
-    },
+    env = select({
+        "@platforms//os:windows": {
+            "BUNDLE_BUILD__NATIVE_PROBE": "--with-greeting-include=%CD:\\=/%/$(execpath greeting/greeting.h)/.. --with-greeting-lib=%CD:\\=/%/$(execpath :greeting)/..",
+            "BUNDLE_CACHE_PATH": "%CD:\\=/%/$(execpath :native_probe-1.0.0)/..",
+        },
+        "//conditions:default": {
+            "GREETING_H": "$PWD/$(execpath greeting/greeting.h)",
+            "GREETING_LIB": "$PWD/$(execpath :greeting)",
+            "BUNDLE_BUILD__NATIVE_PROBE": "\"--with-greeting-include=${GREETING_H%/*} --with-greeting-lib=${GREETING_LIB%/*}\"",
+            "PROBE_GEM": "$PWD/$(execpath :native_probe-1.0.0)",
+            "BUNDLE_CACHE_PATH": "${PROBE_GEM%/*}",
+        },
+    }),
     gemfile = "Gemfile",
     gemfile_lock = "Gemfile.lock",
     gems = [":native_probe"],
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 filegroup(
     name = "installed_gems",
     srcs = [":gems"],
     output_group = "gems",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 cc_binary(
@@ -79,7 +83,6 @@ ruby_test(
         "GEMS": "$(rootpath :installed_gems)",
     },
     main = "native_gem_test.rb",
-    target_compatible_with = ["@platforms//os:linux"],
 )
 
 real_source_target(

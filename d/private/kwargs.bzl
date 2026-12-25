@@ -1,5 +1,6 @@
 """Platform guard and strict compile flags for the D macros."""
 
+load("//core:entry.bzl", "dx_rejection")
 load("//core:platform_support.bzl", "compatible_with", "lang_support")
 load("//core:wrapper.bzl", "dx_language_kwargs", "dx_warnings_flags")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
@@ -21,11 +22,18 @@ def d_unchecked_dopts(dopts):
         return []
     return [flag for flag in dopts if flag in _UNCHECKED_DOPTS]
 
-def d_kwargs(kwargs):
+def d_dopts_rejection(kind, name, kwargs):
+    """Returns the rejection for dopts that turn off checks without unchecked_dopts, or None."""
+    unchecked = d_unchecked_dopts(kwargs.get("dopts"))
+    if not unchecked or kwargs.get("unchecked_dopts", False):
+        return None
+    return dx_rejection(kind, name, "turns off bounds and contract checks with dopts {}; set unchecked_dopts = True to allow it.".format(", ".join(unchecked)))
+
+def d_kwargs(kind, name, kwargs):
     """Returns kwargs with strict warnings and the D platform guard appended."""
+    rejection = d_dopts_rejection(kind, name, kwargs)
+    if rejection != None:
+        fail(rejection)
     out = dict(kwargs)
-    unchecked = d_unchecked_dopts(out.get("dopts"))
-    if unchecked and not out.pop("unchecked_dopts", False):
-        fail("dopts " + ", ".join(unchecked) + " turns off bounds and contract checks; set unchecked_dopts = True on the target to allow it")
     out.pop("unchecked_dopts", None)
     return dx_language_kwargs(dx_warnings_flags(out, "dopts", ["-w", "-de"]), [], D_COMPATIBLE_WITH)

@@ -4,7 +4,7 @@ load("//core:conformance.bzl", "dx_wrapper_contract_tests")
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//core/testing:defs.bzl", "expect_equal")
 load("//d/private:defs.bzl", "D_CELLS", "D_COMPATIBLE_WITH", "D_COVERAGE_COLLECTOR", "d_quality_srcs")
-load("//d/private:kwargs.bzl", "d_kwargs", "d_unchecked_dopts")
+load("//d/private:kwargs.bzl", "d_dopts_rejection", "d_kwargs", "d_unchecked_dopts")
 load("//d/private/toolchain:pins.bzl", "LDC_CELLS")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/testing:rebuilt_identical.bzl", "rebuilt_identical_test")
@@ -21,17 +21,25 @@ dx_wrapper_contract_tests(
     extra_checks = [
         expect_equal(
             "d guard is a select by default",
-            type(d_kwargs({})["target_compatible_with"]),
+            type(d_kwargs("k", "t", {})["target_compatible_with"]),
             "select",
         ),
         expect_equal(
             "d guard stays with a user list",
-            type(d_kwargs({"target_compatible_with": ["//x:y"]})["target_compatible_with"]),
+            type(d_kwargs(
+                "k",
+                "t",
+                {"target_compatible_with": ["//x:y"]},
+            )["target_compatible_with"]),
             "select",
         ),
         expect_equal(
             "d keeps user tags",
-            d_kwargs({"tags": ["t"]})["tags"],
+            d_kwargs(
+                "k",
+                "t",
+                {"tags": ["t"]},
+            )["tags"],
             ["t"],
         ),
         expect_equal(
@@ -63,19 +71,39 @@ dx_wrapper_contract_tests(
             [],
         ),
         expect_equal(
+            "unchecked dopts are rejected with the target",
+            d_dopts_rejection(
+                "k",
+                "t",
+                {"dopts": [
+                    "-O",
+                    "-release",
+                ]},
+            ),
+            "k //d/tests:t turns off bounds and contract checks with dopts -release; set unchecked_dopts = True to allow it.",
+        ),
+        expect_equal(
             "the unchecked_dopts opt-in does not reach rules_d",
-            "unchecked_dopts" in d_kwargs({
-                "dopts": ["-release"],
-                "unchecked_dopts": True,
-            }),
+            "unchecked_dopts" in d_kwargs(
+                "k",
+                "t",
+                {
+                    "dopts": ["-release"],
+                    "unchecked_dopts": True,
+                },
+            ),
             False,
         ),
         expect_equal(
             "an opted-in target passes its dopts on",
-            type(d_kwargs({
-                "dopts": ["-release"],
-                "unchecked_dopts": True,
-            })["dopts"]),
+            type(d_kwargs(
+                "k",
+                "t",
+                {
+                    "dopts": ["-release"],
+                    "unchecked_dopts": True,
+                },
+            )["dopts"]),
             "select",
         ),
         expect_equal(

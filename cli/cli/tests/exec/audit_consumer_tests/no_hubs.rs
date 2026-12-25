@@ -346,7 +346,10 @@ fn powershell_files_need_an_uncovered_entry() {
         let (_name, message) = error_event(&out);
         assert!(message.contains("[[uncovered]]"), "{message}");
         assert!(!message.contains("from_cargo"), "{message}");
-        harness.write_source("security.toml", &uncovered_entry(&path, "2999-01-01"));
+        harness.write_source(
+            "security.toml",
+            &uncovered_entry("path", &path, "2999-01-01"),
+        );
         assert_clean(&harness, &path);
     }
 }
@@ -359,27 +362,32 @@ fn files_in_a_nested_module_need_an_uncovered_entry() {
         harness.write_source(&lock, "");
         harness.write_source(&format!("e2e/{marker}"), "");
         assert_uncovered(&harness, &lock);
-        harness.write_source("security.toml", &uncovered_entry("e2e/**", "2999-01-01"));
+        harness.write_source(
+            "security.toml",
+            &uncovered_entry("path", "e2e/**", "2999-01-01"),
+        );
         assert_clean(&harness, marker);
     }
 }
 
-fn uncovered_entry(set: &str, expires: &str) -> String {
-    format!("[[uncovered]]\nset = \"{set}\"\nreason = \"Reviewed.\"\nexpires = \"{expires}\"\n")
+fn uncovered_entry(key: &str, name: &str, expires: &str) -> String {
+    format!("[[uncovered]]\n{key} = \"{name}\"\nreason = \"Reviewed.\"\nexpires = \"{expires}\"\n")
 }
 
 #[test]
 fn a_live_uncovered_entry_accepts_a_file_or_a_hub() {
     let lock = format!("app/tests/{}", Ecosystem::Cargo.lockfile());
     let hub = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jars\", artifacts = JARS)\n";
-    for (module, set, expires, accepted) in [
-        ("", lock.as_str(), "2999-01-01", true),
-        ("", "**/tests/**", "2999-01-01", true),
-        ("", "app/*", "2999-01-01", false),
-        ("", "**/tests/**", "2000-01-01", false),
-        ("", "other", "2999-01-01", false),
-        (hub, "jars", "2999-01-01", true),
-        (hub, "**", "2999-01-01", false),
+    for (module, key, name, expires, accepted) in [
+        ("", "path", lock.as_str(), "2999-01-01", true),
+        ("", "set", lock.as_str(), "2999-01-01", false),
+        ("", "path", "**/tests/**", "2999-01-01", true),
+        ("", "path", "app/*", "2999-01-01", false),
+        ("", "path", "**/tests/**", "2000-01-01", false),
+        ("", "path", "other", "2999-01-01", false),
+        (hub, "set", "jars", "2999-01-01", true),
+        (hub, "path", "jars", "2999-01-01", false),
+        (hub, "path", "**", "2999-01-01", false),
     ] {
         let harness = hubless("accepted");
         if module.is_empty() {
@@ -387,9 +395,9 @@ fn a_live_uncovered_entry_accepts_a_file_or_a_hub() {
         } else {
             harness.write_source("MODULE.bazel", module);
         }
-        harness.write_source("security.toml", &uncovered_entry(set, expires));
+        harness.write_source("security.toml", &uncovered_entry(key, name, expires));
         if accepted {
-            assert_clean(&harness, set);
+            assert_clean(&harness, name);
         } else if module.is_empty() {
             assert_uncovered(&harness, &lock);
         } else {
@@ -402,38 +410,41 @@ fn a_live_uncovered_entry_accepts_a_file_or_a_hub() {
 fn an_uncovered_entry_that_matches_nothing_fails_a_whole_run() {
     let lock = format!("app/{}", Ecosystem::Cargo.lockfile());
     let hub = "maven = use_extension(\"@rules_jvm_external//:extensions.bzl\", \"maven\")\nmaven.install(name = \"jars\", artifacts = JARS)\n";
-    for (module, file, set) in [
-        ("", "", "**/testdata/**"),
-        ("", lock.as_str(), "other"),
-        (hub, "", "jar*"),
+    for (module, file, key, name) in [
+        ("", "", "path", "**/testdata/**"),
+        ("", lock.as_str(), "path", "other"),
+        (hub, "", "set", "jar*"),
     ] {
         let harness = hubless("stale");
-        let mut policy = uncovered_entry(set, "2999-01-01");
+        let mut policy = uncovered_entry(key, name, "2999-01-01");
         if !file.is_empty() {
             harness.write_source(file, "");
-            policy.push_str(&uncovered_entry(file, "2999-01-01"));
+            policy.push_str(&uncovered_entry("path", file, "2999-01-01"));
         }
         if !module.is_empty() {
             harness.write_source("MODULE.bazel", module);
-            policy.push_str(&uncovered_entry("jars", "2999-01-01"));
+            policy.push_str(&uncovered_entry("set", "jars", "2999-01-01"));
         }
         harness.write_source("security.toml", &policy);
-        assert_stale(&harness, set);
+        assert_stale(&harness, name);
     }
 }
 
-fn assert_stale(harness: &Harness, set: &str) {
+fn assert_stale(harness: &Harness, target: &str) {
     let (code, out) = audit(harness, &clean_runner(), &["security", "//..."]);
     let (name, message) = error_event(&out);
     assert_eq!(
         (code, name.as_str()),
         (1i32, ErrorCode::AuditFailed.name()),
-        "{set}: {out}"
+        "{target}: {out}"
     );
     let problem = ExceptionProblem::UncoveredObsolete {
-        set: set.to_owned(),
+        target: target.to_owned(),
     };
-    assert!(message.contains(&problem.to_string()), "{set}: {message}");
+    assert!(
+        message.contains(&problem.to_string()),
+        "{target}: {message}"
+    );
 }
 
 #[test]
@@ -479,6 +490,7 @@ fn accept_covers_an_uncovered_file_once_and_renews_an_expired_entry() {
     let (code, out) = accept(lock);
     assert_eq!(code, 0i32, "{out}");
     let written = fs::read_to_string(&policy).expect("security.toml");
+    assert!(written.contains(&format!("path = \"{lock}\"")), "{written}");
     assert_clean(&harness, &written);
 
     let (again, again_out) = accept(lock);

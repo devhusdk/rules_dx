@@ -94,14 +94,14 @@ def _cover(kwargs):
 
 def d_library(name, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_d d_library rule."""
-    kwargs = d_kwargs(kwargs)
+    kwargs = d_kwargs("d_library", name, kwargs)
     kwargs = _cover(kwargs)
     quality_srcs = d_quality_srcs(srcs, kwargs.get("string_srcs"))
     dx_wrap(name, _d_library, _d_library_forward, srcs, visibility = visibility, quality_srcs = quality_srcs, **kwargs)
 
 def d_binary(name, *, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_d d_binary rule."""
-    kwargs = d_kwargs(kwargs)
+    kwargs = d_kwargs("d_binary", name, kwargs)
     quality_srcs = d_quality_srcs(srcs, kwargs.get("string_srcs"))
     upstream = dict(kwargs, tags = dx_upstream_tags(kwargs.get("tags", None)))
     dx_wrap_binary(name, _d_binary, _d_binary_forward, srcs, visibility = visibility, upstream_kwargs = upstream, quality_srcs = quality_srcs, **kwargs)
@@ -113,7 +113,7 @@ _COUNT_TESTS = Label("//d/private:count_tests.d")
 def d_test(name, *, srcs = None, visibility = None, **kwargs):
     """Thin wrapper over the rules_d d_test rule. A test without unittest blocks fails, unless its sources have their own main."""
     dx_require_srcs("d_test", name, srcs)
-    kwargs = d_kwargs(kwargs)
+    kwargs = d_kwargs("d_test", name, kwargs)
     quality_srcs = d_quality_srcs(srcs, kwargs.get("string_srcs"))
     kwargs = _cover(kwargs)
     dx_wrap_test(name, _d_test, _d_forward_test, srcs + [_COUNT_TESTS], visibility = visibility, quality_srcs = quality_srcs, extra_forward_kwargs = {"deps": kwargs.get("deps", [])}, coverage_collector = D_COVERAGE_COLLECTOR, **kwargs)

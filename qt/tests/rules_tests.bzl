@@ -12,11 +12,11 @@ load("//core/modules:platforms.bzl", "HOST_PLATFORMS")
 load("//core/quality:native_config.bzl", "DxClangTidyProfileInfo")
 load("//core/quality:sources.bzl", "QualitySourcesInfo")
 load("//core/testing:defs.bzl", "expect_equal", "starlark_test")
-load("//qt/private:defs.bzl", "QT_BUNDLE_MACOS_RUNPATH", "QT_CONF", "qt_bundle_members", "qt_consumer_identity", "qt_framework_path", "qt_identifier", "qt_library_stem", "qt_module_path", "qt_package_path", "qt_qmldir", "qt_qrc", "qt_runtime_members")
+load("//qt/private:defs.bzl", "QT_BUNDLE_MACOS_RUNPATH", "QT_CONF", "qt_bundle_members", "qt_consumer_identity", "qt_framework_path", "qt_identifier", "qt_library_stem", "qt_module_path", "qt_package_path", "qt_plugins_rejection", "qt_qmldir", "qt_qrc", "qt_runtime_members")
 load("//qt/private:platform.bzl", "QT_PLATFORMS", "qt_host_cell", "qt_platform_labels", "qt_platform_settings", "qt_platforms")
 load("//qt/private:providers.bzl", "QtInfo")
 load("//qt/private:validate.bzl", "qt_uri_error")
-load("//qt/private/toolchain:pins.bzl", "CELLS")
+load("//qt/private/toolchain:pins.bzl", "CELLS", "RUNTIME_PLUGINS")
 load("//tools/platforms:defs.bzl", "HOST_PLATFORM")
 
 visibility("private")
@@ -78,6 +78,8 @@ def _unit_checks():
         expect_equal("linux qt platform keeps compiler", qt_platform_settings({_TARGET_COMPILER: "gcc", _FEATURES: []}, [QT_PLATFORMS["linux_x86_64"]]), {_TARGET_COMPILER: "gcc", _FEATURES: []}),
         expect_equal("current platform keeps compiler", qt_platform_settings({_TARGET_COMPILER: "clang", _FEATURES: []}, []), {_TARGET_COMPILER: "clang", _FEATURES: []}),
         expect_equal("qt platform restores static cpp runtimes", qt_platform_settings({_TARGET_COMPILER: "", _FEATURES: ["a", "-static_link_cpp_runtimes", "b"]}, []), {_TARGET_COMPILER: "", _FEATURES: ["a", "b"]}),
+        expect_equal("unknown plugins are rejected with the target", qt_plugins_rejection("k", "t", ["nope"] + RUNTIME_PLUGINS.keys()), "k //qt/tests:t has unknown plugins nope; use " + " or ".join(sorted(RUNTIME_PLUGINS.keys())) + "."),
+        expect_equal("known plugins are accepted", qt_plugins_rejection("k", "t", RUNTIME_PLUGINS.keys()), None),
         expect_equal("consumer identity linux_arm64", qt_consumer_identity("linux_arm64"), struct(arch = "aarch64", os = "linux", min_runtime = "glibc-2.39")),
         expect_equal("consumer identity linux_x86_64", qt_consumer_identity("linux_x86_64"), struct(arch = "x86_64", os = "linux", min_runtime = "glibc-2.34")),
         expect_equal("consumer identity macos_arm64", qt_consumer_identity("macos_arm64"), struct(arch = "aarch64", os = "macos", min_runtime = "macos-14.4")),

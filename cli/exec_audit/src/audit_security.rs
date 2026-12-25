@@ -23,9 +23,9 @@ use dx_audit::advisory;
 use dx_audit::advisory_live::{AdvisoryLoadError, load_advisories};
 use dx_audit::exception;
 use dx_audit::exception::ExceptionProblem;
-use dx_audit::exception::RiskException;
 use dx_audit::exception::SecurityPolicy;
 use dx_audit::exception::UncoveredAcceptance;
+use dx_audit::exception::{ExceptionTarget, RiskException};
 use dx_audit::outcome::FamilyStatus;
 use dx_audit::vuln;
 use dx_audit::vuln::Advisory;
@@ -210,7 +210,11 @@ fn collect_target(
     let (packages, lock_paths) = parse_locked_for_configured(set, &texts)
         .map_err(|error| (ErrorCode::AuditFailed, DxError::from(&error)))?;
     if !target.advisory_covered() {
-        if packages.is_empty() || accepted_uncovered.iter().any(|entry| entry.set == label) {
+        if packages.is_empty()
+            || accepted_uncovered
+                .iter()
+                .any(|entry| entry.covers_set(&label))
+        {
             return Ok(None);
         }
         return Err((
@@ -302,7 +306,7 @@ fn check_policy<'input>(
         let checked = exception::validate_uncovered(acceptance, today).and_then(|()| {
             if is_stale(acceptance) {
                 return Err(ExceptionProblem::UncoveredObsolete {
-                    set: acceptance.set.clone(),
+                    target: acceptance.entry_label(),
                 });
             }
             Ok(())
@@ -391,16 +395,16 @@ fn assess_target(ctx: &TargetCtx<'_>, target: &AuditTarget<'_>, acc: &mut Securi
         .extend(findings.iter().map(|finding| VulnCandidate {
             advisory: finding.advisory.clone(),
             package: finding.package.clone(),
-            set: label.clone(),
+            target: ExceptionTarget::Set(label.clone()),
             lock_set: exception_set.clone(),
             version: finding.version.clone(),
         }));
     let set_exceptions: Vec<RiskException> = live_exceptions
         .iter()
-        .filter(|exception| exception.set == label)
+        .filter(|exception| exception.target.is_set(&label))
         .map(|exception| {
             let mut renamed = (*exception).clone();
-            renamed.set.clone_from(&exception_set);
+            renamed.target = ExceptionTarget::Set(exception_set.clone());
             renamed
         })
         .collect();
@@ -515,7 +519,7 @@ pub(crate) fn run_security(inputs: &SecurityInputs<'_>) -> SecurityResult {
         problems: exception_problems,
     } = check_policy(&policy, today, &|entry| {
         inputs.scopes.iter().any(|scope| scope == DEFAULT_SCOPE)
-            && !uncovered.contains(&entry.set.as_str())
+            && !uncovered.iter().any(|name| entry.covers_set(name))
             && !inputs.uncovered.iter().any(|item| item.is_accepted(entry))
     });
     let incomplete = joined(&exception_problems).or(secrets_incomplete);

@@ -58,7 +58,7 @@ def _validate_release_fast(ctx):
     if ctx.attr.allow_release_fast:
         return
     if single_target(ctx.attr._release_fast)[ZigReleaseFastInfo].value:
-        fail("Zig mode release_fast drops safety checks; set allow_release_fast = True on the target to use it")
+        fail("{}: Zig mode release_fast drops safety checks; set allow_release_fast = True on the target to use it".format(ctx.label))
     if single_target(ctx.attr.upstream)[ZigOptsInfo].release_fast:
         fail("{}: zigopts set ReleaseFast or read an @file, on the target or a zig_library it depends on, which can drop safety checks; set allow_release_fast = True on the target to use it".format(ctx.label))
 

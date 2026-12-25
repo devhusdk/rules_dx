@@ -14,5 +14,5 @@ crate.from_cargo(
 use_repo(
     crate,
     "dx_tools",
-    third_party = "dx_crates",
+    **{"third_party": "dx_crates"},
 )

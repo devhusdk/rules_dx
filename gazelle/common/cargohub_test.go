@@ -21,19 +21,25 @@ func TestCargoHubs(t *testing.T) {
 crate.from_cargo(name = "b", cargo_lock = "//locks:b.lock", cargo_toml = "@@//sub/b:Cargo.toml")
 use_repo(crate, "a", my_b = "b")
 `,
-			want: []CargoHub{{"a", "a", "Cargo.lock", ""}, {"b", "my_b", "locks/b.lock", "sub/b"}},
+			want: []CargoHub{{Name: "a", Repo: "a", Lock: "Cargo.lock", Workspace: ""}, {Name: "b", Repo: "my_b", Lock: "locks/b.lock", Workspace: "sub/b"}},
+		},
+		"renamed in a dictionary": {
+			module: crate + `crate.from_cargo(name = "hub", cargo_lock = "//:Cargo.lock", cargo_toml = "//:Cargo.toml")
+use_repo(crate, **{"my_hub": "hub"})
+`,
+			want: []CargoHub{{Name: "hub", Repo: "my_hub", Lock: "Cargo.lock", Workspace: ""}},
 		},
 		"default name": {
 			module: crate + `crate.from_cargo(cargo_lock = "//:Cargo.lock", cargo_toml = "//:Cargo.toml")
 use_repo(crate, "crates")
 `,
-			want: []CargoHub{{"crates", "crates", "Cargo.lock", ""}},
+			want: []CargoHub{{Name: "crates", Repo: "crates", Lock: "Cargo.lock", Workspace: ""}},
 		},
 		"not imported": {
 			module: crate + `crate.from_cargo(name = "a", cargo_lock = "//:Cargo.lock", cargo_toml = "//:Cargo.toml")
 use_repo(other, "a")
 `,
-			want: []CargoHub{{"a", "", "Cargo.lock", ""}},
+			want: []CargoHub{{Name: "a", Repo: "", Lock: "Cargo.lock", Workspace: ""}},
 		},
 		"extension of rules_dx under another repo name": {
 			module: `bazel_dep(name = "rules_dx", version = "1", repo_name = "dx")
@@ -41,7 +47,7 @@ cargo = use_extension(extension_bzl_file = "@dx//rust:extensions.bzl", extension
 cargo.from_cargo(name = "a", cargo_lock = "//:Cargo.lock", cargo_toml = "//:Cargo.toml")
 use_repo(cargo, "a")
 `,
-			want: []CargoHub{{"a", "a", "Cargo.lock", ""}},
+			want: []CargoHub{{Name: "a", Repo: "a", Lock: "Cargo.lock", Workspace: ""}},
 		},
 		"included file": {
 			module: `include("//rust:rust.MODULE.bazel")
@@ -49,7 +55,7 @@ use_repo(cargo, "a")
 			files: map[string]string{"rust/rust.MODULE.bazel": crate + `crate.from_cargo(name = "a", cargo_lock = "//:Cargo.lock", cargo_toml = "//:Cargo.toml")
 use_repo(crate, "a")
 `},
-			want: []CargoHub{{"a", "a", "Cargo.lock", ""}},
+			want: []CargoHub{{Name: "a", Repo: "a", Lock: "Cargo.lock", Workspace: ""}},
 		},
 		"other extension": {
 			module: `crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
@@ -61,20 +67,36 @@ use_repo(crate, "a")
 			module: crate + `crate.from_cargo(name = "a", cargo_lock = "@x//:Cargo.lock", cargo_toml = "@x//:Cargo.toml")
 `,
 		},
+		"computed import": {
+			module: crate + `crate.from_cargo(name = "a", cargo_lock = "//:Cargo.lock", cargo_toml = "//:Cargo.toml")
+use_repo(crate, **REPOS)
+`,
+			want: []CargoHub{{Name: "a", Lock: "Cargo.lock", unread: "@a provides it, but the use_repo at MODULE.bazel:3 has names that are not string literals; write the strings there"}},
+		},
+		"no lock": {
+			module: crate + `crate.from_cargo(name = "a", cargo_toml = "//:Cargo.toml")
+`,
+			failure: "MODULE.bazel:2: crate.from_cargo has no cargo_lock; add it",
+		},
+		"extension passed on": {
+			module: crate + `declare(crate)
+`,
+			failure: "MODULE.bazel:2: cannot read this use of crate; write its tags as crate.<tag>(...)",
+		},
 		"computed name": {
 			module: crate + `crate.from_cargo(name = NAME, cargo_lock = "//:Cargo.lock", cargo_toml = "//:Cargo.toml")
 `,
-			failure: "the from_cargo tag at line 2 of the module file needs name, cargo_lock and cargo_toml as plain strings",
+			failure: "MODULE.bazel:2: cannot read name of crate.from_cargo, which is not a string literal; write the string there",
 		},
 		"computed lock": {
 			module: crate + `crate.from_cargo(name = "a", cargo_lock = "//:" + LOCK, cargo_toml = "//:Cargo.toml")
 `,
-			failure: "the from_cargo tag at line 2 of the module file needs name, cargo_lock and cargo_toml as plain strings",
+			failure: "MODULE.bazel:2: cannot read cargo_lock of crate.from_cargo, which is not a string literal; write the string there",
 		},
 		"unpacked arguments": {
-			module: crate + `crate.from_cargo(name = "a", cargo_lock = "//:Cargo.lock", cargo_toml = "//:Cargo.toml", **ARGS)
+			module: crate + `crate.from_cargo(name = "a", cargo_lock = "//:Cargo.lock", **ARGS)
 `,
-			failure: "the from_cargo tag at line 2 of the module file needs name, cargo_lock and cargo_toml as plain strings",
+			failure: "MODULE.bazel:2: cannot read cargo_toml of crate.from_cargo, which is not a string literal; write the string there",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

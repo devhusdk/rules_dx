@@ -556,7 +556,7 @@ func TestResolveSingleMissingExternalHint(t *testing.T) {
 	}
 }
 
-func TestExternalReposOfOneDirectoryAreAllCandidates(t *testing.T) {
+func TestExternalToolReposAreNotCandidatesForWorkspaceImports(t *testing.T) {
 	cfg, root := externalConfig(t)
 	dotFile(t, root, "third_party/maven_install.json", testMavenLock)
 	dotFile(t, root, "third_party/tool/maven_install.json", `{"packages": {"com.google.guava:guava": ["com.google.common.collect"], "org.tool:lib": ["org.tool"]}}`)
@@ -566,7 +566,7 @@ func TestExternalReposOfOneDirectoryAreAllCandidates(t *testing.T) {
 		t.Fatal(errs)
 	}
 	for _, tc := range []struct{ imp, want string }{
-		{"com.google.common.collect.ImmutableList", "@tool_maven//:com_google_guava_guava,@maven//:com_google_guava_guava"},
+		{"com.google.common.collect.ImmutableList", "@maven//:com_google_guava_guava"},
 		{"org.tool.Thing", "@tool_maven//:org_tool_lib"},
 	} {
 		if got, _ := ExternalLabels(workspace, "maven", tc.imp); labelStrings(got) != tc.want {
@@ -672,10 +672,34 @@ func TestTaggedLockResolution(t *testing.T) {
 			imp:    "com.google.common.collect.Lists", want: "@one//:com_google_guava_guava",
 		},
 		{
-			name:   "default hub name is one of two choices",
+			name:   "default hub wins over another hub",
 			module: testMavenModule + `maven.install(lock_file = "//deps:one.json")` + "\n" + `maven.install(name = "spark", lock_file = "//deps:two.json")` + "\nuse_repo(maven, \"maven\", \"spark\")\n",
 			files:  map[string]string{"deps/one.json": guava, "deps/two.json": guava},
-			imp:    "com.google.common.collect.Lists", want: "@maven//:com_google_guava_guava,@spark//:com_google_guava_guava",
+			imp:    "com.google.common.collect.Lists", want: "@maven//:com_google_guava_guava",
+		},
+		{
+			name:   "renamed default hub wins over another hub",
+			module: testMavenModule + `maven.install(name = "aaa", lock_file = "//deps:two.json")` + "\n" + `maven.install(name = "maven", lock_file = "//deps:one.json")` + "\nuse_repo(maven, \"aaa\", jvm = \"maven\")\n",
+			files:  map[string]string{"deps/one.json": guava, "deps/two.json": guava},
+			imp:    "com.google.common.collect.Lists", want: "@jvm//:com_google_guava_guava",
+		},
+		{
+			name:   "hub renamed to the default name is not the default hub",
+			module: testMavenModule + `maven.install(name = "one", lock_file = "//deps:one.json")` + "\n" + `maven.install(name = "two", lock_file = "//deps:two.json")` + "\nuse_repo(maven, \"two\", maven = \"one\")\n",
+			files:  map[string]string{"deps/one.json": guava, "deps/two.json": guava},
+			imp:    "com.google.common.collect.Lists", want: "@maven//:com_google_guava_guava,@two//:com_google_guava_guava",
+		},
+		{
+			name:   "only another hub has the import",
+			module: testMavenModule + `maven.install(lock_file = "//deps:one.json")` + "\n" + `maven.install(name = "spark", lock_file = "//deps:two.json")` + "\nuse_repo(maven, \"maven\", \"spark\")\n",
+			files:  map[string]string{"deps/one.json": guava, "deps/two.json": joda},
+			imp:    "org.joda.time.DateTime", want: "@spark//:joda_time_joda_time",
+		},
+		{
+			name:   "two other hubs have the import",
+			module: testMavenModule + `maven.install(lock_file = "//deps:one.json")` + "\n" + `maven.install(name = "spark", lock_file = "//deps:two.json")` + "\n" + `maven.install(name = "flink", lock_file = "//deps:three.json")` + "\nuse_repo(maven, \"flink\", \"maven\", \"spark\")\n",
+			files:  map[string]string{"deps/one.json": guava, "deps/two.json": joda, "deps/three.json": joda},
+			imp:    "org.joda.time.DateTime", want: "@spark//:joda_time_joda_time,@flink//:joda_time_joda_time",
 		},
 		{
 			name:   "tag through a second name of the extension",
@@ -769,6 +793,23 @@ func TestTaggedLockProblems(t *testing.T) {
 				t.Errorf("errors = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestDefaultHubWithoutUseRepoIsNotReplaced(t *testing.T) {
+	const lock = `{"packages": {"joda-time:joda-time": ["org.joda.time"]}}`
+	cfg := taggedConfig(t, map[string]string{
+		"MODULE.bazel": testMavenModule + `maven.install(lock_file = "//deps:one.json")
+maven.install(name = "spark", lock_file = "//deps:two.json")
+use_repo(maven, "spark")
+`,
+		"deps/one.json": lock,
+		"deps/two.json": lock,
+	})
+	got, hint := ExternalLabels(cfg, "maven", "org.joda.time.DateTime")
+	want := `@maven provides it, but MODULE.bazel does not import that repository; add use_repo(maven, "maven") (deps/one.json)`
+	if got != nil || hint != want {
+		t.Errorf("got %v, hint %q, want hint %q", got, hint, want)
 	}
 }
 

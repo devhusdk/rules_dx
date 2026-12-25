@@ -101,6 +101,15 @@ type externalSource struct {
 	Problem  string
 }
 
+func (p externalParser) inDefaultHub(src externalSource) bool {
+	return p.Tag != nil && p.Tag.DefaultHub != "" && src.Repo == p.Tag.DefaultHub
+}
+
+func (s externalSource) provides(name string) bool {
+	labels, _ := s.Manifest.Lookup(s.Repo, name)
+	return len(labels) > 0
+}
+
 func (s externalSource) lookup(name string) ([]label.Label, string) {
 	labels, hint := s.Manifest.Lookup(s.Repo, name)
 	if s.Tag == nil {
@@ -398,6 +407,27 @@ func ExternalLabels(c *config.Config, ecosystem, name string) ([]label.Label, st
 	if problem != "" {
 		return nil, problem
 	}
+	parser := externalParsers[ecosystem]
+	var first, others []externalSource
+	for _, src := range sources {
+		if parser.inDefaultHub(src) {
+			first = append(first, src)
+		} else {
+			others = append(others, src)
+		}
+	}
+	labels, hint := lookupAll(first, name)
+	if len(labels) > 0 || slices.ContainsFunc(first, func(src externalSource) bool { return src.provides(name) }) {
+		return labels, hint
+	}
+	labels, otherHint := lookupAll(others, name)
+	if len(labels) > 0 || hint == "" {
+		hint = otherHint
+	}
+	return labels, hint
+}
+
+func lookupAll(sources []externalSource, name string) ([]label.Label, string) {
 	var out []label.Label
 	seen := map[label.Label]bool{}
 	hint := ""

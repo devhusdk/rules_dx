@@ -244,7 +244,8 @@ Most repositories need no `dx_external`. Gazelle reads the lockfile and the hub 
 
 - Gazelle uses the lockfiles in the nearest directory at or above the package. When there is none, it searches every lockfile the tags name.
 - The hub needs a `use_repo` entry. Gazelle writes the name you give it there.
-- When two hubs provide an import, the run fails, names both and shows the line to add.
+- A Java, Kotlin or Scala import comes from the default `rules_jvm_external` hub, `maven`, when that hub has it, and from another hub only when it does not.
+- When two other hubs provide an import, or two hubs of any other ecosystem, the run fails, names both and shows the line to add.
 - The run also fails when a package has an import to look up and the nearest lockfile with a default name is one that no tag names. Name it in a tag, or choose a lockfile with `dx_external`. This does not apply to `go.mod`.
 - The run fails when a hub has two lockfiles, except with `uv.project`, or when a lockfile is missing or unreadable.
 - Write the lockfile, the hub name, the names in `use_repo` and the arguments of `use_extension` as plain strings. Call the tags on the name you give `use_extension`. The run fails at anything it cannot read.

@@ -1,5 +1,5 @@
 Upstream: held (periareon/rules_powershell)
-Why: a pwsh_test whose main script has a Pester block at its top level runs without Invoke-Pester and passes when it has no tests
+Why: a pwsh_test that runs a Pester block without Invoke-Pester passes when the block has no tests
 diff --git a/powershell/private/process_wrapper.ps1 b/powershell/private/process_wrapper.ps1
 --- a/powershell/private/process_wrapper.ps1
 +++ b/powershell/private/process_wrapper.ps1
@@ -21,54 +21,55 @@ diff --git a/powershell/private/process_wrapper.ps1 b/powershell/private/process
  
      # Each import is `<parent>/<ModuleName>/<ModuleName>.psm1`; `<parent>` is what
      # belongs on PSModulePath. Preserve order and avoid duplicates.
-@@ -158,6 +162,39 @@ function Initialize-RulesPowerShellEnvironment {
+@@ -158,6 +162,35 @@ function Initialize-RulesPowerShellEnvironment {
      return $mainPath
  }
  
-+function Find-RulesPowerShellPesterBlock {
++function Watch-RulesPowerShellPesterBlock {
 +    <#
 +    .SYNOPSIS
-+        Find a Pester block that a script runs itself, outside `Invoke-Pester`.
++        Note the first Pester block that runs outside `Invoke-Pester`.
 +    .DESCRIPTION
 +        Pester runs a script that starts with a block on its own, as an editor would. The
 +        script then ends with the number of failed tests as its exit code, so a script
 +        without tests passes, and so does one where a multiple of 256 tests fail.
++
++        PowerShell calls the action for each command it runs, so a block in a function or
++        in another file counts when it runs, and only then.
++    .OUTPUTS
++        A table that gets the `Name` and the `Location` of the block.
 +    #>
-+    param(
-+        [Parameter(Mandatory)]
-+        [string]$Path
-+    )
-+
-+    if (-not (Get-Module -Name Pester)) {
-+        return
-+    }
-+
-+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($Path, [ref]$null, [ref]$null)
-+    $runsPester = $ast.Find({
-+            param($node)
-+            $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -match '^(Pester\\)?Invoke-Pester$'
-+        }, $true)
-+    if ($runsPester) {
-+        return
-+    }
-+
-+    return $ast.Find({
-+            param($node)
-+            $node -is [System.Management.Automation.Language.CommandAst] -and $node.GetCommandName() -match '^(Pester\\)?(Describe|Context)$'
-+        }, $false)
++    $block = @{}
++    $ExecutionContext.InvokeCommand.PostCommandLookupAction = {
++        param($name, $lookup)
++        if ($name -notmatch '^(Pester\\)?(Describe|Context)$' -or $block.Count -or $lookup.Command.ModuleName -ne 'Pester') {
++            return
++        }
++        $stack = Microsoft.PowerShell.Utility\Get-PSCallStack
++        if ($stack.Command -notcontains 'Invoke-Pester') {
++            $block.Name = $name
++            $block.Location = "$($stack[1].ScriptName):$($stack[1].ScriptLineNumber)"
++        }
++    }.GetNewClosure()
++    return $block
 +}
 +
  $RulesPowerShellMain = Initialize-RulesPowerShellEnvironment
  
  # Restore PowerShell's default so the user's script runs with the same preferences
-@@ -180,6 +223,14 @@ $RulesPowerShellErrorCount = $Error.Count
+@@ -179,7 +212,19 @@
+ $RulesPowerShellErrorCount = $Error.Count
++if ($script:RulesPowerShellIsTest) {
++    $RulesPowerShellBlock = Watch-RulesPowerShellPesterBlock
++}
++
  & $RulesPowerShellMain @args
  $RulesPowerShellSucceeded = $?
  
 +if ($script:RulesPowerShellIsTest) {
-+    $RulesPowerShellBlock = Find-RulesPowerShellPesterBlock $RulesPowerShellMain
-+    if ($RulesPowerShellBlock) {
-+        [Console]::Error.WriteLine("${RulesPowerShellMain}:$($RulesPowerShellBlock.Extent.StartLineNumber): '$($RulesPowerShellBlock.GetCommandName())' must run through Invoke-Pester. Move the tests to another file and pass it to Invoke-Pester.")
++    $ExecutionContext.InvokeCommand.PostCommandLookupAction = $null
++    if ($RulesPowerShellBlock.Count) {
++        [Console]::Error.WriteLine("$($RulesPowerShellBlock.Location): '$($RulesPowerShellBlock.Name)' must run through Invoke-Pester. Move the tests to another file and pass it to Invoke-Pester.")
 +        exit 1
 +    }
 +}

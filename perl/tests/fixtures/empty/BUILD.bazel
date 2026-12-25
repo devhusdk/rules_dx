@@ -1,5 +1,6 @@
 load("//core/quality:fixtures.bzl", "real_source_target")
 load("//perl:defs.bzl", "perl_test")
+load("//tools/testing/conformance:defs.bzl", "dx_conformance_fail_test")
 
 package(
     default_testonly = True,
@@ -10,6 +11,19 @@ perl_test(
     name = "forked_test",
     size = "small",
     srcs = ["t/forked.t"],
+)
+
+perl_test(
+    name = "forked_fail_test",
+    size = "small",
+    srcs = ["t/forked_fail.t"],
+    tags = ["manual"],
+)
+
+dx_conformance_fail_test(
+    name = "forked_failure_test",
+    subject = ":forked_fail_test",
+    text = "has a failed test in a forked child.",
 )
 
 perl_test(

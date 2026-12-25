@@ -99,7 +99,7 @@ diff --git a/perl/private/test/RulesPerlTest.pm b/perl/private/test/RulesPerlTes
 new file mode 100644
 --- /dev/null
 +++ b/perl/private/test/RulesPerlTest.pm
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,46 @@
 +package RulesPerlTest;
 +
 +# Loaded before the main script of a perl_test, so its END block runs last.
@@ -110,23 +110,38 @@ new file mode 100644
 +
 +my $pid = $$;
 +
-+# A forked child counts its own tests, so it tells the main process about them in
-+# this file. It has no name to clean up, and a program the test starts does not
-+# inherit it.
++# A forked child counts its own tests, so it writes to this file whether they
++# passed (P) or failed (F). The file has no name to clean up, and a program the
++# test starts does not inherit it.
 +open my $children, '+>', undef or die "Can't open a temporary file: $!\n";
 +
 +sub registered {
++    return if !$INC{'Test2/API.pm'};
 +    return grep { defined $_->plan || $_->count || $_->failed } Test2::API::test2_stack()->all;
++}
++
++sub child_results {
++    seek $children, 0, 0;
++    local $/;
++    return <$children> // '';
 +}
 +
 +END {
 +    if ( $$ != $pid ) {
-+        syswrite $children, '1' if $INC{'Test2/API.pm'} && registered();
++        my @hubs = registered();
++        syswrite $children, ( grep { $_->failed } @hubs ) ? 'F' : 'P' if @hubs;
 +    }
-+    elsif ( $? == 0 && $INC{'Test2/API.pm'} && !registered() && !-s $children ) {
-+        my $target = $ENV{TEST_TARGET} // 'This target';
-+        print STDERR "$target contains no tests. Add one, or remove the target.\n";
-+        $? = 1;
++    elsif ( $? == 0 ) {
++        my $target  = $ENV{TEST_TARGET} // 'This target';
++        my $results = child_results();
++        if ( $results =~ /F/ ) {
++            print STDERR "$target has a failed test in a forked child.\n";
++            $? = 1;
++        }
++        elsif ( $INC{'Test2/API.pm'} && !registered() && $results eq '' ) {
++            print STDERR "$target contains no tests. Add one, or remove the target.\n";
++            $? = 1;
++        }
 +    }
 +}
 +

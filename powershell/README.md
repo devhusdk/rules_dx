@@ -80,8 +80,8 @@ Put the first file in `data`, the script in `srcs` and
 
 - `Invoke-DxPester` ends the script with exit code 1 when a test fails, or
   when the files hold no test. Skipped tests count as tests.
-- A script that runs `Describe` or `Context` itself fails: Pester does not
-  report an empty file there.
+- A script that runs `Describe` or `Context` itself fails, also in a function or
+  in a file it dot-sources: Pester does not report an empty file there.
 - A script that calls `Invoke-Pester` directly sets its own exit code. Make it
   exit with 1 when the `Result` is `Failed` or the `TotalCount` is 0.
 - A script that does not use Pester is one test: its exit code.

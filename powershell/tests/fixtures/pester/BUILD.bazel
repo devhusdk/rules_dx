@@ -55,6 +55,28 @@ dx_conformance_fail_test(
     text = "DescribeNested.ps1:7: 'Pester\\Describe' must run through Invoke-Pester.",
 )
 
+powershell_test(
+    name = "describe_sourced_subject_test",
+    size = "small",
+    srcs = ["DescribeSourced.ps1"],
+    data = ["Empty.Describe.ps1"],
+    tags = ["manual"],
+    deps = ["//powershell:pester"],
+)
+
+dx_conformance_fail_test(
+    name = "describe_sourced_test",
+    subject = ":describe_sourced_subject_test",
+    text = "Empty.Describe.ps1:1: 'Describe' must run through Invoke-Pester.",
+)
+
+powershell_test(
+    name = "describe_unused_test",
+    size = "small",
+    srcs = ["DescribeUnused.ps1"],
+    deps = ["//powershell:pester"],
+)
+
 real_source_target(
     name = "corpus_sources",
     testonly = True,

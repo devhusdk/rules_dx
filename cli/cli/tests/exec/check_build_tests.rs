@@ -644,6 +644,78 @@ fn a_stopped_shared_build_without_events_skips_the_later_phases() {
     );
 }
 
+#[test]
+fn a_shared_build_that_ends_without_usable_events_finishes_the_phase_once() {
+    let unusable = serde_json::json!({
+        "id": {"targetCompleted": {"label": "//test:corpus", "aspect": FORMAT_ASPECT}},
+        "completed": {
+            "success": true,
+            "outputGroup": [{"name": "dx_results", "fileSets": [{"id": "absent"}]}],
+        },
+    });
+    for (ended, writes_events, exit, errors, phases) in [
+        (
+            Some(37i32),
+            false,
+            37i32,
+            ["server_crashed", "unreadable_bep"],
+            &[("generate", 0i64), ("format", 37i64)][..],
+        ),
+        (
+            Some(33i32),
+            false,
+            33i32,
+            ["server_out_of_memory", "unreadable_bep"],
+            &[("generate", 0i64), ("format", 33i64)],
+        ),
+        (
+            None,
+            true,
+            1i32,
+            ["bazel_signalled", "invalid_bep"],
+            &[
+                ("generate", 0i64),
+                ("format", 1i64),
+                ("lint", 1i64),
+                ("typecheck", 1i64),
+            ],
+        ),
+    ] {
+        let harness = Harness::umbrella_clean("shared-build-unusable-events");
+        let ran = check_ended_by(
+            ended,
+            (harness, vec![(Some(FORMAT_ASPECT), unusable.to_string())]),
+            &["check", "//test:corpus", "--output=json"],
+            writes_events,
+        );
+        assert_eq!(ran.code, exit, "{}{}", ran.out, ran.err);
+        let format: Vec<(&Value, &Value)> = ran
+            .events
+            .iter()
+            .filter(|event| event["correlation"] == "check/format")
+            .filter_map(|event| match event["event"].as_str() {
+                Some("error") => Some((&event["event"], &event["code"])),
+                Some("phase_finished") => Some((&event["event"], &event["exit_code"])),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            format,
+            [
+                (&Value::from("error"), &Value::from(errors[0])),
+                (&Value::from("error"), &Value::from(errors[1])),
+                (&Value::from("phase_finished"), &Value::from(exit)),
+            ],
+            "{}",
+            ran.out
+        );
+        assert_eq!(phase_exits(&ran.events), phases, "{}", ran.out);
+        let last = ran.events.last().expect("last");
+        assert_eq!(last["event"], "command_finished", "{}", ran.out);
+        assert_eq!(last["exit_code"], exit, "{}", ran.out);
+    }
+}
+
 const PASSING: &str = "//a:passes";
 const FAILING: &str = "//a:fails";
 const UNFINISHED: &str = "//a:unfinished";

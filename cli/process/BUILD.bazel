@@ -12,7 +12,6 @@ rust_library(
     name = "dx_process",
     srcs = [
         "src/bazel_place.rs",
-        "src/bazel_sh.rs",
         "src/lib.rs",
         "src/rc.rs",
         "src/remote_cache.rs",
@@ -45,8 +44,6 @@ rust_test(
     srcs = [
         "src/bazel_place.rs",
         "src/bazel_place_tests.rs",
-        "src/bazel_sh.rs",
-        "src/bazel_sh_tests.rs",
         "src/lib.rs",
         "src/lib_tests.rs",
         "src/rc.rs",

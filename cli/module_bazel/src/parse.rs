@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use starlark_syntax::codemap::Span;
 use starlark_syntax::lexer::TokenInt;
 use starlark_syntax::syntax::ast::{
-    ArgumentP, AssignTargetP, AstExpr, AstLiteral, AstStmt, ExprP, StmtP,
+    ArgumentP, AssignTargetP, AstExpr, AstLiteral, AstStmt, BinOp, ExprP, StmtP,
 };
 use starlark_syntax::syntax::{AstModule, Dialect};
 
@@ -236,7 +236,7 @@ fn read_call(
             ArgumentP::Positional(ref value) => call.positional.push(read_value(ast, scope, value)),
             ArgumentP::Named(ref key, ref value) => {
                 call.named
-                    .push((key.node.clone(), read_value(ast, scope, value)));
+                    .push((key.node.clone(), read_named(ast, scope, value)));
                 call.named_spans
                     .push(offset(arg.span.begin().get())..offset(arg.span.end().get()));
             }
@@ -342,6 +342,17 @@ fn read_value(ast: &AstModule, scope: &Scope<'_>, expr: &AstExpr) -> Value {
             line: line_of(ast, expr.span),
         },
     }
+}
+
+fn read_named(ast: &AstModule, scope: &Scope<'_>, expr: &AstExpr) -> Value {
+    if let ExprP::Op(ref left, BinOp::Add, ref right) = expr.node
+        && let Value::List(mut items) = read_named(ast, scope, left)
+        && let Value::List(more) = read_named(ast, scope, right)
+    {
+        items.extend(more);
+        return Value::List(items);
+    }
+    read_value(ast, scope, expr)
 }
 
 fn resolve_index(dicts: &Dicts, base: &AstExpr, key: &AstExpr) -> Option<String> {

@@ -746,10 +746,7 @@ fn run_round(
             },
         )
     };
-    let collected = collect_run(request, env, kind, &events);
-    if collected.is_err() && build_run.stopped() {
-        *kind = PhaseKind::Host;
-    }
+    let collected = collect_run(request, env, kind, &events, &build_run);
     if let Some(checks) = shared_checks {
         checks.finish_read();
     }
@@ -1024,6 +1021,7 @@ fn collect_run(
     env: &mut Env<'_>,
     kind: &mut PhaseKind,
     events: &BepRead,
+    build_run: &BuildRun,
 ) -> Result<Collected, i32> {
     let (bep, foreign) = (events.path.as_path(), &events.foreign);
     let (workspace, query_runner, temp_dir, pid, nonce) = (
@@ -1056,12 +1054,18 @@ fn collect_run(
         Err(error) => {
             events.discard();
             *kind = PhaseKind::Incomplete;
-            return Err(report_dx_error(
+            let mut exit = error.exit_code();
+            if build_run.stopped() || server_died(build_run.code()) {
+                *kind = PhaseKind::Host;
+                exit = build_run.code();
+                report_bazel_failure(request, env, build_run)?;
+            }
+            return Err(report_failure(
                 request.common.output,
                 env.out,
                 env.err,
-                bep_error_code(&error),
-                &error,
+                &Failure::new(bep_error_code(&error), error.message(), exit)
+                    .with_location(error.location().cloned()),
             ));
         }
     };

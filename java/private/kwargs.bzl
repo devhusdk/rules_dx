@@ -41,14 +41,11 @@ def jvm_platforms_name_android(platforms):
     """Returns whether a platforms list can hold an Android platform; a label can stand for any platform."""
     return any([entry.startswith("android") or ":" in entry or "/" in entry for entry in platforms or []])
 
-def jvm_android_kwargs(srcs, kwargs, runtime_deps = []):
+def jvm_android_kwargs(srcs, kwargs):
     """Returns kwargs of a library that compiles against the Android SDK where it builds for Android."""
     if not srcs or not jvm_platforms_name_android(kwargs.get("platforms")):
         return kwargs
-    out = dx_append_flags(kwargs, "deps", select({_ANDROID: [_ANDROID_SDK_API], "//conditions:default": []}))
-    if runtime_deps:
-        out = dx_append_flags(out, "runtime_deps", select({_ANDROID: runtime_deps, "//conditions:default": []}))
-    return out
+    return dx_append_flags(kwargs, "deps", select({_ANDROID: [_ANDROID_SDK_API], "//conditions:default": []}))
 
 def java_android_kwargs(srcs, kwargs):
     """Returns java_library kwargs whose javac also takes the Android SDK as the platform classes."""

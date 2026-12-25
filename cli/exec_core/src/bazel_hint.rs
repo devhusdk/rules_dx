@@ -154,12 +154,10 @@ fn missing_package(stderr: &str) -> Option<Hint> {
 fn missing_dependency(stderr: &str) -> Option<Hint> {
     let line = stderr.lines().find(|line| {
         line.contains("no such target")
-            || (line.contains("target '") && line.contains("not declared in package"))
             || line.contains("undeclared inclusion(s) in rule")
             || line.contains("[strict] Using type")
     })?;
     let subject = quoted_after(line, "no such target '")
-        .or_else(|| quoted_after(line, "target '"))
         .map_or_else(|| "a dependency".to_owned(), str::to_owned);
     Some(Hint {
         code: ErrorCode::StaleGenerated,
@@ -174,39 +172,32 @@ fn quoted_after<'a>(line: &'a str, prefix: &str) -> Option<&'a str> {
 }
 
 fn no_toolchain(stderr: &str) -> Option<Hint> {
-    let line = stderr.lines().find(|line| {
-        line.contains("No matching toolchains found")
-            || line.contains("is incompatible and cannot be built")
-    })?;
-    let subject = if let Some(types) = line.split("for types").nth(1) {
-        format!(
-            "for {}",
-            types
-                .trim_start_matches(':')
-                .split_whitespace()
-                .next()
-                .unwrap_or("the requested type")
-                .trim_end_matches(&[',', '.'][..])
-        )
-    } else {
-        let target = line
-            .split_whitespace()
-            .find(|word| word.starts_with("//") || word.starts_with('@'))
-            .unwrap_or("the target");
-        format!("for {target}")
-    };
-    let platform = stderr
-        .split_whitespace()
-        .find(|word| word.contains("platforms//") || word.contains("//platforms"))
-        .map(|word| {
-            word.trim_matches(|ch: char| matches!(ch, '\'' | '"' | ',' | ':' | '.' | '(' | ')'))
-        });
-    let on = platform.map_or(String::new(), |platform| format!(" on platform {platform}"));
+    let subject = missing_toolchain(stderr).or_else(|| incompatible_target(stderr))?;
     Some(Hint {
         code: ErrorCode::NoToolchain,
         next: format!(
-            "next: no matching toolchain {subject}{on}; run `dx status` to see the toolchains and platforms dx pins, then run the command again."
+            "next: no matching toolchain for {subject}; run `dx status` to see the toolchains and platforms dx pins, then run the command again."
         ),
+    })
+}
+
+fn missing_toolchain(stderr: &str) -> Option<String> {
+    let mut lines = stderr.lines();
+    let platform = lines.find_map(|line| {
+        let (_, platform) = line.split_once("No matching toolchains found for target platform ")?;
+        Some(platform.trim_end().trim_end_matches(':'))
+    })?;
+    let toolchain = lines.next()?.split_whitespace().next()?;
+    Some(format!(
+        "{} on platform {platform}",
+        toolchain.trim_end_matches(':')
+    ))
+}
+
+fn incompatible_target(stderr: &str) -> Option<String> {
+    stderr.lines().find_map(|line| {
+        let (before, _) = line.split_once(" is incompatible and cannot be built")?;
+        before.split_whitespace().next_back().map(str::to_owned)
     })
 }
 
@@ -379,10 +370,6 @@ mod tests {
                 "//lib:util",
             ),
             (
-                "ERROR: a/BUILD:1:10: target 'util' not declared in package 'lib' defined by /w/lib/BUILD",
-                "util",
-            ),
-            (
                 "ERROR: /w/a/BUILD:1:11: undeclared inclusion(s) in rule '//a:a': this rule is missing dependency declarations",
                 "a dependency",
             ),
@@ -529,11 +516,11 @@ mod tests {
     fn a_missing_toolchain_names_the_type_and_points_at_status() {
         assert_eq!(
             classify(
-                "ERROR: While resolving toolchains for target //a:b (abc): No matching toolchains found for types @@rules_cc//cc:toolchain_type. Platform @@platforms//os:windows",
+                "WARNING: ignoring //platforms:old\nERROR: /w/a/BUILD.bazel:1:5: While resolving toolchains for target //a:b (abc): No matching toolchains found for target platform @@platforms//host:host:\n  @@rules_cc//cc:toolchain_type\nTo debug, rerun with --toolchain_resolution_debug='@@rules_cc//cc:toolchain_type'\nERROR: Analysis of target '//a:b' failed; build aborted",
             ),
             hint(
                 ErrorCode::NoToolchain,
-                "next: no matching toolchain for @@rules_cc//cc:toolchain_type on platform @@platforms//os:windows; run `dx status` to see the toolchains and platforms dx pins, then run the command again."
+                "next: no matching toolchain for @@rules_cc//cc:toolchain_type on platform @@platforms//host:host; run `dx status` to see the toolchains and platforms dx pins, then run the command again."
             )
         );
     }
@@ -542,7 +529,7 @@ mod tests {
     fn an_incompatible_target_names_the_target() {
         assert_eq!(
             classify(
-                "ERROR: Target //a:b is incompatible and cannot be built, but was explicitly requested."
+                "ERROR: Analysis of target '//a:b' failed; build aborted: Target //a:b is incompatible and cannot be built, but was explicitly requested."
             ),
             hint(
                 ErrorCode::NoToolchain,

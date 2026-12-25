@@ -74,7 +74,6 @@ macro_rules! runner_tail {
 }
 
 pub mod bazel_place;
-pub mod bazel_sh;
 pub mod rc;
 pub mod remote_cache;
 pub mod root_lock;
@@ -624,19 +623,6 @@ pub fn bazel_run_dir(value: Option<&OsStr>, cwd: &Path) -> PathBuf {
         .filter(|dir| dir.is_absolute())
         .unwrap_or_else(|| cwd.to_path_buf());
     canonicalize_or_keep(&dir)
-}
-
-#[must_use]
-#[inline]
-pub fn output_base_of_execroot(execroot: &Path) -> Option<PathBuf> {
-    if !execroot.is_absolute() {
-        return None;
-    }
-    let parent = execroot.parent()?;
-    if parent.file_name()? != "execroot" {
-        return None;
-    }
-    parent.parent().map(Path::to_path_buf)
 }
 
 #[must_use]

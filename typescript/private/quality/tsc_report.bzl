@@ -5,7 +5,7 @@ load("//core/testing:defs.bzl", "starlark_test")
 load("//javascript:defs.bzl", "javascript_library")
 load("//typescript/private/quality:tsc.bzl", "TscInfo", "tsc_aspect")
 
-visibility(["//astro/tests/fixtures/typecheck", "//javascript/tests/fixtures/typecheck", "//mdx/tests/fixtures/typecheck", "//svelte/tests/fixtures/typecheck", "//typescript/tests/fixtures/typecheck_config", "//vue/tests/fixtures/typecheck"])
+visibility(["//astro/tests/fixtures/typecheck", "//javascript/tests/fixtures/typecheck", "//mdx/tests/fixtures/typecheck", "//svelte/tests/fixtures/typecheck", "//typescript/tests/fixtures/dict_tsconfig", "//typescript/tests/fixtures/typecheck_config", "//vue/tests/fixtures/typecheck"])
 
 def _tsc_report_impl(ctx):
     info = ctx.attr.target[TscInfo]

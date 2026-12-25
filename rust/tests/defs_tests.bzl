@@ -225,7 +225,7 @@ def _native_coverage_impl(ctx):
 _native_coverage_test = analysistest.make(
     _native_coverage_impl,
     attrs = {"objects_list": attr.string(mandatory = True)},
-    config_settings = coverage_subject_settings() | {"//command_line_option:experimental_generate_llvm_lcov": True},
+    config_settings = coverage_subject_settings() | {"//command_line_option:generate_llvm_lcov": True},
 )
 
 def rust_native_coverage_tests(name, target, objects_list, **kwargs):

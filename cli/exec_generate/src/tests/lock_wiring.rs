@@ -392,8 +392,8 @@ fn module_lock(harness: &Harness) -> String {
 #[test]
 fn generate_check_fails_a_stale_module_lock_without_writing_it() {
     for (name, recorded, want, steps) in [
-        ("stale", "fresh\n", 1i32, vec![vec!["tidy"]]),
-        ("current", "{}\n", 0i32, vec![vec!["tidy"]]),
+        ("stale", "fresh\n", 1i32, vec![vec!["tidy", "--diff"]]),
+        ("current", "{}\n", 0i32, vec![vec!["tidy", "--diff"]]),
     ] {
         let harness =
             module_lock_workspace(&format!("generate-module-lock-{name}"), "check", recorded);

@@ -124,8 +124,10 @@ mod tests {
                 ..before.setup.clone()
             },
             Setup {
+                targets: before.setup.targets,
+                mix: before.setup.mix,
+                heap_mb: before.setup.heap_mb,
                 bazel_options: Vec::new(),
-                ..before.setup.clone()
             },
         ];
         for setup in setups {

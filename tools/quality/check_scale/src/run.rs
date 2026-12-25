@@ -199,7 +199,7 @@ exit "$(cat "$dir/code")"
         )
         .expect("write the events");
         let scratch = work.join("scratch");
-        fs::create_dir(&scratch).expect("create the scratch");
+        fs::create_dir_all(&scratch).expect("create the scratch");
         let result = Runner {
             bazel: tools.join("bazel"),
             rules_dx: rules_dx.clone(),

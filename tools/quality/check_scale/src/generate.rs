@@ -211,19 +211,23 @@ rust_test(
 }
 
 fn calls(deps: &[&Package], call: impl Fn(&Package) -> String) -> String {
-    deps.iter().map(|dep| format!(" + {}", call(dep))).collect()
+    let mut sum = String::new();
+    for dep in deps {
+        write!(sum, " + {}", call(dep)).unwrap_or_default();
+    }
+    sum
 }
 
 fn deps_attr(deps: &[&Package]) -> String {
-    let labels: String = deps
-        .iter()
-        .map(|dep| format!("        \"//{}\",\n", dep.dir()))
-        .collect();
-    if labels.is_empty() {
-        labels
-    } else {
-        format!("    deps = [\n{labels}    ],\n")
+    if deps.is_empty() {
+        return String::new();
     }
+    let mut attr = "    deps = [\n".to_owned();
+    for dep in deps {
+        writeln!(attr, "        \"//{}\",", dep.dir()).unwrap_or_default();
+    }
+    attr.push_str("    ],\n");
+    attr
 }
 
 struct Random(u64);
@@ -361,14 +365,19 @@ mod tests {
 
     #[test]
     fn a_mixed_workspace_has_every_language() {
-        let files = sources(200, Mix::Mixed);
-        for extension in [".go", ".py", ".rs"] {
-            assert!(files.keys().any(|path| path.ends_with(extension)));
-        }
-        assert!(
-            sources(200, Mix::Go)
+        let extensions = |mix| -> BTreeSet<String> {
+            sources(200, mix)
                 .keys()
-                .all(|path| path.ends_with(".go") || path.ends_with("BUILD.bazel"))
+                .filter_map(|path| Some(path.rsplit_once('.')?.1.to_owned()))
+                .collect()
+        };
+        assert_eq!(
+            extensions(Mix::Mixed),
+            ["bazel", "go", "py", "rs"].map(str::to_owned).into()
+        );
+        assert_eq!(
+            extensions(Mix::Go),
+            ["bazel", "go"].map(str::to_owned).into()
         );
     }
 

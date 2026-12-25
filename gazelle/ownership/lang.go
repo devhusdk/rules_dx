@@ -43,46 +43,36 @@ const (
 	ociQualitySuffix = "_quality"
 )
 
-type readFunc func(name string) ([]byte, bool)
-
 type family struct {
-	kind      string
-	target    string
-	defs      string
-	isSource  func(name string) bool
-	sniff     func(head []byte) bool
-	buildable func(srcs []string, read readFunc) bool
+	kind     string
+	target   string
+	defs     string
+	isSource func(name string) bool
+	sniff    func(head []byte) bool
 }
 
 const sniffBytes = 4096
 
 var (
-	ansiblePlaybook = regexp.MustCompile(`(?m)^(?:- +hosts:|  hosts:)`)
-	cfnTemplate     = regexp.MustCompile(`(?m)^(?:AWSTemplateFormatVersion|Resources):`)
-	apiSpecRoot     = regexp.MustCompile(`(?m)^(?:openapi|asyncapi):`)
-	k8sAPIVersion   = regexp.MustCompile(`(?m)^apiVersion:`)
-	k8sKind         = regexp.MustCompile(`(?m)^kind:`)
-	fortranProgram  = regexp.MustCompile(`(?im)^[ \t]*program[ \t]+\w`)
-	fortranUse      = regexp.MustCompile(`(?im)^[ \t]*use\b[ \t]*(,[ \t]*(\w+)[ \t]*::|::)?[ \t]*(\w+)`)
+	cfnTemplate   = regexp.MustCompile(`(?m)^(?:AWSTemplateFormatVersion|Resources):`)
+	apiSpecRoot   = regexp.MustCompile(`(?m)^(?:openapi|asyncapi):`)
+	k8sAPIVersion = regexp.MustCompile(`(?m)^apiVersion:`)
+	k8sKind       = regexp.MustCompile(`(?m)^kind:`)
 )
 
-var fortranIntrinsicModules = []string{"iso_c_binding", "iso_fortran_env", "ieee_arithmetic", "ieee_exceptions", "ieee_features"}
-
 var dedicatedFamilies = []family{
-	{"dockerfile_library", "dockerfile", "dockerfile:defs.bzl", isDockerfile, nil, nil},
-	{"cmake_library", "cmake", "cmake:defs.bzl", isCMake, nil, nil},
-	{"bicep_library", "bicep", "bicep:defs.bzl", isBicep, nil, nil},
-	{"asciidoc_library", "asciidoc", "asciidoc:defs.bzl", isAsciiDoc, nil, nil},
-	{"ansible_library", "ansible", "ansible:defs.bzl", isYAML, isAnsiblePlaybook, nil},
-	{"cloudformation_library", "cloudformation", "cloudformation:defs.bzl", isYAML, isCloudFormation, nil},
-	{"rst_library", "rst", "rst:defs.bzl", isRst, nil, nil},
-	{"sql_library", "sql", "sql:defs.bzl", isSQL, nil, nil},
-	{"make_library", "make", "make:defs.bzl", isMake, nil, nil},
-	{"terraform_library", "terraform", "terraform:defs.bzl", isTerraform, nil, nil},
-	{"kubernetes_library", "kubernetes", "kubernetes:defs.bzl", isYAML, isKubernetes, nil},
-	{"api_spec_library", "api_spec", "api_spec:defs.bzl", isYAML, isAPISpec, nil},
-	{"helm_library", "helm", "helm:defs.bzl", isHelmChart, nil, nil},
-	{"fortran_library", "fortran", "fortran:defs.bzl", isFortran, isFortranModule, fortranSelfContained},
+	{"dockerfile_library", "dockerfile", "dockerfile:defs.bzl", isDockerfile, nil},
+	{"cmake_library", "cmake", "cmake:defs.bzl", isCMake, nil},
+	{"bicep_library", "bicep", "bicep:defs.bzl", isBicep, nil},
+	{"asciidoc_library", "asciidoc", "asciidoc:defs.bzl", isAsciiDoc, nil},
+	{"cloudformation_library", "cloudformation", "cloudformation:defs.bzl", isYAML, isCloudFormation},
+	{"rst_library", "rst", "rst:defs.bzl", isRst, nil},
+	{"sql_library", "sql", "sql:defs.bzl", isSQL, nil},
+	{"make_library", "make", "make:defs.bzl", isMake, nil},
+	{"terraform_library", "terraform", "terraform:defs.bzl", isTerraform, nil},
+	{"kubernetes_library", "kubernetes", "kubernetes:defs.bzl", isYAML, isKubernetes},
+	{"api_spec_library", "api_spec", "api_spec:defs.bzl", isYAML, isAPISpec},
+	{"helm_library", "helm", "helm:defs.bzl", isHelmChart, nil},
 }
 
 //go:embed source_extensions.json
@@ -190,47 +180,11 @@ func isHelmChart(name string) bool {
 	return name == "Chart.yaml"
 }
 
-func isFortran(name string) bool {
-	for _, suffix := range []string{".f", ".f03", ".f08", ".f90", ".f95"} {
-		if strings.HasSuffix(name, suffix) {
-			return true
-		}
-	}
-	return false
-}
-
 func isYAML(name string) bool { return hasExtension("yaml")(name) }
-
-func isAnsiblePlaybook(head []byte) bool { return ansiblePlaybook.Match(head) }
 
 func isKubernetes(head []byte) bool { return k8sAPIVersion.Match(head) && k8sKind.Match(head) }
 
 func isAPISpec(head []byte) bool { return apiSpecRoot.Match(head) }
-
-func isFortranModule(head []byte) bool { return !fortranProgram.Match(head) }
-
-func fortranSelfContained(srcs []string, read readFunc) bool {
-	for _, name := range srcs {
-		data, ok := read(name)
-		if !ok || !fortranUsesOnlyIntrinsics(data) {
-			return false
-		}
-	}
-	return true
-}
-
-func fortranUsesOnlyIntrinsics(src []byte) bool {
-	for _, m := range fortranUse.FindAllSubmatch(src, -1) {
-		nature := strings.ToLower(string(m[2]))
-		if nature == "intrinsic" {
-			continue
-		}
-		if nature == "non_intrinsic" || !slices.Contains(fortranIntrinsicModules, strings.ToLower(string(m[3]))) {
-			return false
-		}
-	}
-	return true
-}
 
 func isCloudFormation(head []byte) bool { return cfnTemplate.Match(head) }
 
@@ -270,10 +224,8 @@ func (c *headCache) read(name string) fileHead {
 	case listedInFamily(c.args, name):
 		common.FailRead(c.rep.Fail, languageName, c.args.Rel, name, err)
 	case errors.Is(err, fs.ErrNotExist) || errors.Is(err, common.ErrNotRegular):
-	case isYAML(name):
-		fmt.Fprintf(os.Stderr, "%s: %s: skipped %s: %v\n", languageName, c.args.Rel, name, err)
 	default:
-		common.FailRead(c.rep.Fail, languageName, c.args.Rel, name, err)
+		fmt.Fprintf(os.Stderr, "%s: %s: skipped %s: %v\n", languageName, c.args.Rel, name, err)
 	}
 	c.heads[name] = head
 	return head
@@ -317,11 +269,7 @@ func kinds() map[string]rule.KindInfo {
 func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep common.Reporter) language.GenerateResult {
 	var result language.GenerateResult
 	var claimants []common.Claimant
-	unbuildable := map[string]bool{}
 	heads := newHeadCache(args, rep)
-	read := func(name string) ([]byte, bool) {
-		return common.ReadReported(rep.Fail, languageName, args.Dir, args.Rel, name)
-	}
 	entries := common.NewEntries(args, kinds)
 	for _, f := range families {
 		listed := listedElsewhere(args.File, f)
@@ -330,10 +278,6 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 			if f.matches(name, heads) && !listed[name] {
 				srcs = append(srcs, name)
 			}
-		}
-		if f.buildable != nil && !f.buildable(srcs, read) {
-			unbuildable[f.kind] = true
-			continue
 		}
 		r := f.rule(args, entries, srcs)
 		if r == nil {
@@ -366,11 +310,10 @@ func generate(args language.GenerateArgs, kinds map[string]rule.KindInfo, rep co
 		rep.Fail(common.InPackage(args.Rel), "%s: %s: %v", languageName, args.Rel, err)
 		return language.GenerateResult{}
 	}
-	written := slices.DeleteFunc(slices.Clone(families), func(f family) bool { return unbuildable[f.kind] })
 	result = common.MergeStaleOwned(args, result, kinds, func(existing *rule.Rule) bool {
-		return generatedBy(written, existing) || ociStale(existing, images) || lockCheckStale(existing, authoritative)
+		return generatedBy(families, existing) || ociStale(existing, images) || lockCheckStale(existing, authoritative)
 	})
-	return dropExcluded(args, result, entries, written)
+	return dropExcluded(args, result, entries, families)
 }
 
 func (f family) rule(args language.GenerateArgs, entries *common.Entries, srcs []string) *rule.Rule {

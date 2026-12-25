@@ -24,6 +24,34 @@ path = "preflight_smoke_test.rs"
 name = "starlark_harness_exit_test"
 path = "starlark_harness_exit_test.rs"
 
+[[test]]
+name = "cc_windows_facts_test"
+path = "cc_windows_facts_test.rs"
+
+[[test]]
+name = "dx_generated_fresh_test"
+path = "dx_generated_fresh_test.rs"
+
+[[test]]
+name = "module_extension_srcs_test"
+path = "module_extension_srcs_test.rs"
+
+[[test]]
+name = "quality_carriers_test"
+path = "quality_carriers_test.rs"
+
+[[test]]
+name = "repo_rule_closure_test"
+path = "repo_rule_closure_test.rs"
+
+[[test]]
+name = "repo_watch_test"
+path = "repo_watch_test.rs"
+
+[[test]]
+name = "root_corpus_fresh_test"
+path = "root_corpus_fresh_test.rs"
+
 [dependencies]
 object = { version = "0.36", default-features = false, features = [
   "std",

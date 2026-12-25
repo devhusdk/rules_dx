@@ -1,0 +1,56 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("//core/quality:fixtures.bzl", "real_source_target")
+load("//gazelle:generation.bzl", "language_generation_test")
+load("//tools/testing:module_srcs.bzl", "module_srcs")
+
+package(default_visibility = ["//visibility:private"])
+
+go_library(
+    name = "fortran",
+    srcs = [
+        "doc.go",
+        "lang.go",
+        "naming.go",
+        "parser.go",
+    ],
+    importpath = "github.com/devhusdk/rules_dx/gazelle/fortran",
+    visibility = [
+        "//gazelle/dispatch:__pkg__",
+        "@dx_gazelle//:__pkg__",
+    ],
+    deps = [
+        "//gazelle/common",
+        "@gazelle//config",
+        "@gazelle//language",
+        "@gazelle//v2/rule",
+    ],
+)
+
+language_generation_test(name = "generation_test")
+
+go_test(
+    name = "fortran_test",
+    size = "small",
+    srcs = [
+        "lang_test.go",
+        "parser_test.go",
+    ],
+    embed = [":fortran"],
+    deps = [
+        "//gazelle/common/fixture",
+        "@gazelle//resolve",
+        "@gazelle//v2/label",
+    ],
+)
+
+real_source_target(
+    name = "corpus_sources",
+    starlark_srcs = [
+        "BUILD.bazel",
+        "testdata/modules/MODULE.bazel",
+    ],
+    tags = ["corpus"],
+    toml_srcs = ["testdata/modules/fpm.toml"],
+)
+
+module_srcs(name = "module_srcs")

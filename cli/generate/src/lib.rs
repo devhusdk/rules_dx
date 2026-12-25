@@ -281,7 +281,7 @@ fn bazelrc(inputs: &Inputs, detected: &BTreeSet<String>, tools: &[Tool<'_>]) -> 
     for (language, flags) in dx_families::setup_flags(detected.iter().map(String::as_str)) {
         writeln!(text, "\n# The {language} setup flags.").unwrap_or_default();
         for flag in flags {
-            text.push_str(&flag.replace("@rules_dx//", &format!("@{repo}//")));
+            text.push_str(&dx_module_bazel::respell_rules_dx(repo, &flag));
             text.push('\n');
         }
     }

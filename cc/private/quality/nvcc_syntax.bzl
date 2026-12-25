@@ -2,6 +2,7 @@
 
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//core:resources.bzl", "dx_heavy_resources")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "forwarded_upstream", "quality_helper_admits")
 
 visibility(["//cc/..."])
@@ -133,7 +134,7 @@ def _nvcc_syntax_impl(target, ctx):
         ctx.actions.run(
             mnemonic = "NvccSyntax",
             progress_message = "CUDA front-end check %{label}: " + src,
-            executable = ctx.executable._capture,
+            executable = helper_target(ctx.attr._capture).files_to_run,
             arguments = ["capture", "--stderr", log.path, "--status", status.path, "--"] + rewritten.argv,
             inputs = all_inputs,
             outputs = [log, status],
@@ -154,11 +155,6 @@ nvcc_syntax_aspect = aspect(
     attr_aspects = ["upstream"],
     propagation_predicate = quality_helper_admits("cc"),
     attrs = {
-        "_capture": attr.label(
-            default = "@dx_prebuilt//dx:capture",
-            executable = True,
-            cfg = "exec",
-            doc = "Runs one program with its streams and exit code written to files.",
-        ),
+        "_capture": helper_attr("capture"),
     },
 )

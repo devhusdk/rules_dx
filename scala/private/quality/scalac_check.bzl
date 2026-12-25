@@ -2,6 +2,7 @@
 
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_scala//scala:providers.bzl", "DepsInfo", "ScalaInfo")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target")
 load("//core/quality:sources.bzl", "quality_helper_admits")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_args", "run_jvm_check", "unused_deps_map", "upstream_check")
 load("//scala/private/toolchain:releases.bzl", "SCALA_RELEASES")
@@ -36,7 +37,7 @@ def _add_joined_option(args, name, listed, jars, map_each):
 
 def _analyzer(target, ctx, attrs, library):
     """The rules_scala dependency analyzer jars and options for a scala target, or None."""
-    plugin = ctx.attr._dependency_analyzer
+    plugin = helper_target(ctx.attr._dependency_analyzer)
     if JavaInfo not in plugin:
         return None
     deps = [d for d in getattr(attrs, "deps", []) if JavaInfo in d]
@@ -123,7 +124,7 @@ def _scalac_check(target, ctx, attrs):
     if not [f for f in sources if f.extension == "scala"] and not srcjars:
         return []
     release = SCALA_RELEASES[toolchain.scala_version]
-    wart_jars = ctx.attr._wartremover[JavaInfo].transitive_runtime_jars
+    wart_jars = helper_target(ctx.attr._wartremover)[JavaInfo].transitive_runtime_jars
     wart_files = [getattr(ctx.file, "_" + name) for name in release.warts]
     own = [o for o in list(toolchain.scalacopts) + list(getattr(attrs, "scalacopts", [])) if not o.startswith("-P:semanticdb:")]
     options = [option for option in release.check_options if option not in own] + own
@@ -169,10 +170,7 @@ scalac_check_aspect = aspect(
     attr_aspects = ["upstream"],
     propagation_predicate = quality_helper_admits("jvm"),
     toolchains = [config_common.toolchain_type(SCALA_TOOLCHAIN_TYPE, mandatory = False)],
-    attrs = dict(_wartremover = attr.label(
-        default = "@dx_scala_toolchains//:wartremover_impl",
-        cfg = "exec",
-    ), _warts = attr.label(
+    attrs = dict(_wartremover = helper_attr("wartremover"), _warts = attr.label(
         default = "//core/quality/configs/wartremover:config.txt",
         allow_single_file = True,
     ), _warts_plugin_3_6 = attr.label(
@@ -184,12 +182,5 @@ scalac_check_aspect = aspect(
     ), _warts_scala3 = attr.label(
         default = "//core/quality/configs/wartremover:scala3.txt",
         allow_single_file = True,
-    ), _scalac_check = attr.label(
-        default = "@dx_prebuilt//:scalac_check",
-        executable = True,
-        cfg = "exec",
-    ), _dependency_analyzer = attr.label(
-        default = "@rules_scala//third_party/dependency_analyzer/src/main:dependency_analyzer",
-        cfg = "exec",
-    )),
+    ), _scalac_check = helper_attr("scalac_check"), _dependency_analyzer = helper_attr("scala_dependency_analyzer")),
 )

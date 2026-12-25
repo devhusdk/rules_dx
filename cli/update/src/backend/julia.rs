@@ -20,11 +20,8 @@ pub(super) fn plan(request: &Request<'_>) -> Result<BackendPlan, BackendError> {
         });
     };
     let dir = set_dir(workspace, set)?;
-    let mut update = vec![
-        lang_command(set, "julia", "pkg_update")?,
-        "--",
-        dir.as_str(),
-    ];
+    let pkg_update = lang_command(workspace, set, "julia", "pkg_update")?;
+    let mut update = vec![pkg_update.as_str(), "--", dir.as_str()];
     if let Selection::Packages(ref packages) = *selection {
         update.extend(packages.iter().map(String::as_str));
     }

@@ -13,22 +13,20 @@ ruby_test(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "on_disk_refused_test",
-    expected_failure_substring = "runs greet_spec.rb without RSpec; set srcs = [\"greet_spec.rb\"], main = \"@gems//bin:rspec\" and args = [\"$(rootpath greet_spec.rb)\"]",
-    target = ":greet_spec",
-)
+[failure_test(
+    name = name,
+    expected_failure_substring = substring,
+    target = target,
+) for name, (target, substring) in {
+    "generated_refused_test": (":generated", "runs made_spec.rb without RSpec"),
+    "listed_refused_test": (":listed", "runs greet_spec.rb without RSpec"),
+    "on_disk_refused_test": (":greet_spec", "runs greet_spec.rb without RSpec; set srcs = [\"greet_spec.rb\"], main = \"@gems//bin:rspec\" and args = [\"$(rootpath greet_spec.rb)\"]"),
+}.items()]
 
 ruby_test(
     name = "listed",
     srcs = ["greet_spec.rb"],
     tags = ["manual"],
-)
-
-failure_test(
-    name = "listed_refused_test",
-    expected_failure_substring = "runs greet_spec.rb without RSpec",
-    target = ":listed",
 )
 
 write_file(
@@ -42,12 +40,6 @@ ruby_test(
     name = "generated",
     srcs = [":made"],
     tags = ["manual"],
-)
-
-failure_test(
-    name = "generated_refused_test",
-    expected_failure_substring = "runs made_spec.rb without RSpec",
-    target = ":generated",
 )
 
 ruby_test(

@@ -27,7 +27,6 @@ def lock_tool(name, all_crate_deps = None, deps = [], launcher_compatible_with =
         name = name,
         entry = name + "::run_process",
         lib = ":" + lib,
-        stderr = list(path_args)[0] + " is missing" if path_args else None,
     )
     dx_subcommand(
         name = "lock",

@@ -47,10 +47,6 @@ exports_files(
         ("java_diagnostics_test", VIS_TOOLS_PUBLIC),
         ("kotlin_diagnostics_test", VIS_TOOLS_PUBLIC),
         ("node_diagnostics_test", VIS_TOOLS_PUBLIC),
-        (
-            "subcommand_test",
-            VIS_TOOLS_PUBLIC + VIS_TOOLS_CLI_TEST,
-        ),
     ]
 ]
 
@@ -409,23 +405,15 @@ rust_test(
 nested_bazel_test(
     name = "nested_bazel_harness_test",
     srcs = ["nested_bazel_harness_test.rs"],
-    crate_name = "nested_bazel_harness_test",
-    crate_root = "nested_bazel_harness_test.rs",
     data = [
         ":nested_bazel_probe",
         ":nested_remote_probe",
         "//:.bazelversion",
-    ] + on_windows(
-        ["//core/msys2:bash"],
-        [],
-    ),
+    ],
     env = {
         "DX_NESTED_PROBE": "$(rootpath :nested_bazel_probe)",
         "DX_NESTED_REMOTE_PROBE": "$(rootpath :nested_remote_probe)",
-    } | on_windows(
-        {"DX_MSYS2_BASH": "$(rlocationpath //core/msys2:bash)"},
-        {},
-    ),
+    },
     shard_count = 4,
     deps = [
         ":dx_testing",
@@ -440,8 +428,6 @@ nested_bazel_test(
 nested_bazel_test(
     name = "bazel_prints_test",
     srcs = ["bazel_prints_test.rs"],
-    crate_name = "bazel_prints_test",
-    crate_root = "bazel_prints_test.rs",
     data = ["//cli/cli:dx"],
     deps = [
         ":dx_testing",
@@ -452,8 +438,6 @@ nested_bazel_test(
 nested_bazel_test(
     name = "bazel_state_loss_test",
     srcs = ["bazel_state_loss_test.rs"],
-    crate_name = "bazel_state_loss_test",
-    crate_root = "bazel_state_loss_test.rs",
     data = ["//cli/cli:dx"],
     deps = [
         ":dx_testing",
@@ -465,8 +449,6 @@ nested_bazel_test(
 nested_bazel_test(
     name = "host_independent_test",
     srcs = ["host_independent_test.rs"],
-    crate_name = "host_independent_test",
-    crate_root = "host_independent_test.rs",
     data = [
         "//tools/testing/consumer:guard_module_srcs",
         "//tools/testing/consumer:guard_placeholder",
@@ -669,7 +651,6 @@ real_source_target(
         "action_replay.bzl",
         "bench_output.bzl",
         "binary_exit_test.bzl",
-        "subcommand_test.bzl",
         "android_rebuilt_identical.bzl",
         "apple_rebuilt_identical.bzl",
         "flutter_rebuilt_identical.bzl",

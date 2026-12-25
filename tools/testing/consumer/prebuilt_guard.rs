@@ -617,6 +617,14 @@ pub fn wrapper_build(targets: &[&str]) -> String {
 
 #[inline]
 #[must_use]
+pub fn checks_alone_build() -> String {
+    format!(
+        "load(\"{WRAPPER}\", \"check_root\")\n\nfilegroup(name = \"no_sources\")\n\ncheck_root(\n    name = \"check\",\n    testonly = True,\n    tags = [\"manual\"],\n    deps = [\":no_sources\"],\n)\n"
+    )
+}
+
+#[inline]
+#[must_use]
 pub fn wrapper_bzl(check: &[String], docs: &[String]) -> String {
     let mut loads: BTreeMap<(&str, &str), BTreeSet<String>> = BTreeMap::new();
     let mut rules = String::from("def _root_impl(_ctx):\n    return []\n");

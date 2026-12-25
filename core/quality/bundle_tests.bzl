@@ -1,7 +1,7 @@
 """Tests that a bundle aspect matches the member shard aspects it replaces."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
-load("//ansible/private/quality:ansible.bzl", _ANSIBLE_ALL = "MEMBER", _ANSIBLE_HOOKS = "HOOKS")
+load("//ansible/private/quality:ansible.bzl", _ANSIBLE_ALL = "MEMBER")
 load("//cc/private/quality:cc.bzl", _CC_MEMBER = "MEMBER")
 load("//core/quality/testdata:request_args.bzl", "action_requests", "check_unsafe_runs", "config_free")
 load("//core/quality/testdata:unregistered_subject.bzl", "elixir_bytecode", "unregistered_subject")
@@ -11,11 +11,13 @@ load("//go/private/quality:go.bzl", _GO_MEMBER = "MEMBER")
 load("//javascript/private/quality:js.bzl", _JS_MEMBER = "MEMBER")
 load("//rust/private/quality:rust.bzl", "real_rust_format_aspect", "real_rust_lint_aspect", _RUST_MEMBER = "MEMBER")
 load("//zig/private/quality:zig.bzl", "real_zig_lint_aspect", _ZIG_MEMBER = "MEMBER")
+load(":adapters.bzl", "REAL_ADAPTERS")
 load(":compile_check.bzl", "COMPILE_CHECK_MNEMONICS")
 load(":families/core.bzl", "real_biome_format_aspect", "real_biome_lint_aspect", "real_docstrfmt_format_aspect", "real_format_aspect", "real_lint_aspect", "real_vale_lint_aspect", _BIOME_MEMBER = "BIOME_MEMBER", _CORE_MEMBER = "MEMBER", _DOCSTRFMT_MEMBER = "DOCSTRFMT_MEMBER", _VALE_MEMBER = "VALE_MEMBER")
 load(":families/shell.bzl", _SHELL_MEMBER = "MEMBER")
 load(":families/text.bzl", "real_text_lint_aspect", _TEXT_MEMBER = "MEMBER")
-load(":families/yaml.bzl", _YAML_ALL = "MEMBER", _YAML_HOOKS = "HOOKS")
+load(":families/yaml.bzl", _YAML_ALL = "MEMBER")
+load(":pipeline.bzl", "restrict_pipeline_classes")
 load(":real_core.bzl", "RealClassInfo", "real_bundle_error", "real_classify_aspect", "real_config", "real_make_bundle_aspect", "real_make_guard_aspect", "real_member", "real_merged_config", "real_merged_toolchains", "real_tool_table_error")
 
 visibility(["//core/quality/..."])
@@ -75,17 +77,14 @@ _HOSTED_B = _hosted_member("b", "spotbugs")
 def _shard_tools(cfg):
     return {name: shard["tools"] for name, shard in cfg.shards.items()}
 
-def _file(path):
-    return struct(short_path = path)
-
-def _yamlfmt_runs(hooks, resolved, shared):
-    """Lists the (path) sources one yamlfmt hook leaves to its shard."""
-    kept = hooks["yamlfmt"](None, None, resolved, "format", "t", shared).resolved
+def _yamlfmt_runs(member, resolved, direct_paths):
+    """Lists the sources that one member formats with yamlfmt."""
+    kept = restrict_pipeline_classes(resolved, member.cfg.tool_classes, direct_paths)
     return [path for stage in kept if stage["tool"] == "yamlfmt" for path in stage["sources"]]
 
 _MIXED_STAGES = [{"classes": ["ansible", "yaml"], "sources": ["play.yml", "plain.yaml"], "tool": "yamlfmt"}]
-_MIXED_SHARED = struct(direct_files = {"ansible": [_file("play.yml")], "yaml": [_file("plain.yaml")]})
-_YAML_ONLY_SHARED = struct(direct_files = {"yaml": [_file("plain.yaml")]})
+_MIXED_PATHS = {"ansible": ["play.yml"], "yaml": ["plain.yaml"]}
+_YAML_ONLY_PATHS = {"yaml": ["plain.yaml"]}
 
 def bundle_unit_tests(name):
     """Instantiates the bundle validation checks."""
@@ -104,10 +103,11 @@ def bundle_unit_tests(name):
             expect_equal("a core tool member runs its own shards", ["real_biome_format", "real_biome_lint"], sorted(_BIOME_MEMBER.shards)),
             expect_equal("shards sharing an output suffix are rejected", "d and a share the output suffix -a", real_bundle_error("lint", [_MEMBER_A, _MEMBER_D])),
             expect_equal("a toolchain any member requires stays mandatory", [(str(Label("//t:a")), True), (str(Label("//t:b")), False)], [(str(t.toolchain_type), t.mandatory) for t in real_merged_toolchains([[config_common.toolchain_type("//t:a", mandatory = False)], [config_common.toolchain_type("//t:b", mandatory = False), config_common.toolchain_type("//t:a")]])]),
-            expect_equal("the yaml shard formats only the non-ansible files", ["plain.yaml"], _yamlfmt_runs(_YAML_HOOKS, _MIXED_STAGES, _MIXED_SHARED)),
-            expect_equal("the ansible shard formats only the ansible files", ["play.yml"], _yamlfmt_runs(_ANSIBLE_HOOKS, _MIXED_STAGES, _MIXED_SHARED)),
-            expect_equal("each file gets exactly one yamlfmt run across both shards", ["plain.yaml", "play.yml"], sorted(_yamlfmt_runs(_YAML_HOOKS, _MIXED_STAGES, _MIXED_SHARED) + _yamlfmt_runs(_ANSIBLE_HOOKS, _MIXED_STAGES, _MIXED_SHARED))),
-            expect_equal("the ansible shard drops its yamlfmt stage when no ansible file is present", [], _yamlfmt_runs(_ANSIBLE_HOOKS, [{"classes": ["yaml"], "sources": ["plain.yaml"], "tool": "yamlfmt"}], _YAML_ONLY_SHARED)),
+            expect_equal("the yaml shard formats only the non-ansible files", ["plain.yaml"], _yamlfmt_runs(_YAML_ALL, _MIXED_STAGES, _MIXED_PATHS)),
+            expect_equal("the ansible shard formats only the ansible files", ["play.yml"], _yamlfmt_runs(_ANSIBLE_ALL, _MIXED_STAGES, _MIXED_PATHS)),
+            expect_equal("each file gets exactly one yamlfmt run across both shards", ["plain.yaml", "play.yml"], sorted(_yamlfmt_runs(_YAML_ALL, _MIXED_STAGES, _MIXED_PATHS) + _yamlfmt_runs(_ANSIBLE_ALL, _MIXED_STAGES, _MIXED_PATHS))),
+            expect_equal("the yaml and ansible members split the classes of yamlfmt", REAL_ADAPTERS["yamlfmt"]["format"], sorted(_YAML_ALL.cfg.tool_classes["yamlfmt"] + _ANSIBLE_ALL.cfg.tool_classes["yamlfmt"])),
+            expect_equal("the ansible shard drops its yamlfmt stage when no ansible file is present", [], _yamlfmt_runs(_ANSIBLE_ALL, [{"classes": ["yaml"], "sources": ["plain.yaml"], "tool": "yamlfmt"}], _YAML_ONLY_PATHS)),
             expect_equal("a consumer, which cannot edit the registry, gets no guard", None, real_make_guard_aspect(_GUARDED_MEMBERS, own_repo = "rules_dx+")),
             expect_equal("an empty bundle is rejected", "needs at least one lint shard", real_bundle_error("lint", [])),
             expect_equal("a shard without a tool is rejected, also next to one that runs a tool", "e runs no tool", real_bundle_error("format", [_YAML_MEMBER, real_member(_fake_cfg("e", "-e", {}, "format"))])),

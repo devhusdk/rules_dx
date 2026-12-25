@@ -75,7 +75,7 @@ pub use preset::{
 pub use scaffold::{
     Applied, CONSUMER_WORKFLOW_PIN, CiProvider, FileKind, GITHUB_SETTINGS_STEPS, owned_file_drift,
     plan_init_files, plan_init_files_at, preflight_destinations, refresh_scaffold,
-    render_consumer_caller, render_gitlab_caller,
+    render_consumer_caller,
 };
 pub use source_tree::SourceTree;
 pub use status::platform_key;

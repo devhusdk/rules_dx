@@ -20,7 +20,6 @@ subcommand_binary(
     name = "compile_check",
     entry = "dx_compile_check::run_process",
     lib = ":dx_compile_check",
-    stderr = "usage: LOG STATUS",
 )
 
 rust_test(

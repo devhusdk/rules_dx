@@ -278,9 +278,7 @@ impl ModuleFile {
     #[must_use]
     #[inline]
     pub fn repo_name(&self, name: &str) -> Option<&str> {
-        self.calls_named("bazel_dep")
-            .find(|call| call.str("name") == Some(name))
-            .and_then(|call| call.str("repo_name").or_else(|| call.str("name")))
+        self.repos.get(name)
     }
 
     #[inline]

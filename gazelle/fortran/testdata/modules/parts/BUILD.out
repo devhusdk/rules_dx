@@ -1,0 +1,15 @@
+load("@rules_dx//fortran:defs.bzl", "fortran_library")
+
+fortran_library(
+    name = "parts",
+    srcs = [
+        "impl.f90",
+        "legacy.f",
+    ],
+    hdrs = ["limits.inc"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//intrinsic",
+        "//src",
+    ],
+)

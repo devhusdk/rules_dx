@@ -3,6 +3,7 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("//core/quality:buf_breaking_tests.bzl", "buf_breaking_analysis_tests")
 load("//core/quality:bundle_tests.bzl", "bundle_analysis_tests", "bundle_unit_tests")
+load("//core/quality:checks_tests.bzl", "checks_analysis_tests")
 load("//core/quality:clang_syntax_analysis_tests.bzl", "clang_syntax_analysis_tests")
 load("//core/quality:compile_check_tests.bzl", "compile_check_unit_tests")
 load("//core/quality:coverage_sources_tests.bzl", "coverage_sources_analysis_tests")
@@ -149,6 +150,8 @@ registry_unit_tests(name = "registry_unit")
 bundle_unit_tests(name = "bundle_unit")
 
 bundle_analysis_tests(name = "bundle_analysis")
+
+checks_analysis_tests(name = "checks_analysis")
 
 buf_breaking_analysis_tests(
     name = "buf_breaking_analysis",

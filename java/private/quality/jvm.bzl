@@ -3,7 +3,7 @@
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//core:platform_key.bzl", "target_is_os")
 load("//core/quality:family_hooks.bzl", "default_files_hook", "stage", "without")
-load("//core/quality:quality_tool.bzl", "quality_tool_binary")
+load("//core/quality:quality_tool.bzl", "helper_attr", "helper_target", "quality_tool_binary")
 load("//core/quality:real_core.bzl", "real_classpath", "real_config", "real_context", "real_make_aspect", "real_member")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_aspect")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
@@ -49,14 +49,13 @@ SHARD_SPECS = {
                 default = "@platforms//os:android",
                 doc = "Marks the targets whose android.jar replaces the JDK classes.",
             ),
-            "_jdk_classes": attr.label(
-                cfg = "exec",
-                default = "@rules_java//toolchains:platformclasspath",
+            "_jdk_classes": helper_attr(
+                "jdk_classes",
                 doc = "JDK classes for Android targets: SpotBugs skips those of its own JVM once android.jar supplies java.lang.Object, but its detectors look up classes that Android lacks.",
             ),
-            "_jacoco_runtime": attr.label(
-                default = "@bazel_tools//tools/jdk:JacocoCoverage",
-                providers = [JavaInfo],
+            "_jacoco_runtime": helper_attr(
+                "jacoco_runtime",
+                cfg = "target",
                 doc = "JaCoCo runtime SpotBugs needs to resolve coverage-instrumented classes.",
             ),
         },
@@ -90,9 +89,9 @@ def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     extra = [android_jars]
     fallback = []
     if android_jars or target_is_os(ctx, "_android_os"):
-        fallback.append(ctx.attr._jdk_classes[DefaultInfo].files)
+        fallback.append(helper_target(ctx.attr._jdk_classes)[DefaultInfo].files)
     if ctx.configuration.coverage_enabled and hasattr(ctx.attr, "_jacoco_runtime"):
-        classes_that_instrumented_code_calls = ctx.attr._jacoco_runtime[JavaInfo].transitive_runtime_jars
+        classes_that_instrumented_code_calls = helper_target(ctx.attr._jacoco_runtime)[JavaInfo].transitive_runtime_jars
         extra.append(classes_that_instrumented_code_calls)
     tool_files = []
     inputs = []

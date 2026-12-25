@@ -6,6 +6,7 @@ visibility("public")
 
 TOOLS = {
     "yamlfmt": {
+        "classes": ["github_workflow", "kubernetes", "yaml"],
         "kind": "file",
         "resources": "tiny",
     },
@@ -15,19 +16,8 @@ TOOLS = {
     },
 }
 
-def _yamlfmt_hook(_target, _ctx, resolved, _capability, _what, shared):
-    ansible = {f.short_path: True for f in shared.direct_files.get("ansible", [])}
-    kept = []
-    for stage in resolved:
-        if stage["tool"] != "yamlfmt":
-            kept.append(stage)
-            continue
-        sources = [path for path in stage["sources"] if path not in ansible]
-        if len(sources) > 0:
-            narrowed = dict(stage)
-            narrowed["sources"] = sources
-            kept.append(narrowed)
-    return real_context(resolved = kept, options = {"args": ["document_start"]})
+def _yamlfmt_hook(_target, _ctx, _resolved, _capability, _what, _shared):
+    return real_context(options = {"args": ["document_start"]})
 
 HOOK_ORDER = ["yamlfmt"]
 

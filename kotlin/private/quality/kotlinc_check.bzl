@@ -4,6 +4,7 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_java//java/common:java_plugin_info.bzl", "JavaPluginInfo")
 load("@rules_kotlin//kotlin/internal:defs.bzl", "KspPluginInfo", "KtCompilerPluginInfo", "KtJvmInfo", "KtPluginConfiguration")
 load("@rules_kotlin//kotlin/internal:opts.bzl", "KotlincOptions", "kotlinc_options_to_flags")
+load("//core/quality:quality_tool.bzl", "helper_attr")
 load("//core/quality:sources.bzl", "quality_helper_admits")
 load("//java/private/quality:jvm_check.bzl", "JvmCheckInfo", "jvm_check_args", "run_jvm_check", "unused_deps_files", "upstream_check")
 load("//java/private/quality:jvm_info.bzl", "JvmAndroidSdkInfo", "android_sdk_jars")
@@ -120,9 +121,5 @@ kotlinc_check_aspect = aspect(
     propagation_predicate = quality_helper_admits("jvm"),
     required_aspect_providers = [[JvmAndroidSdkInfo]],
     toolchains = [config_common.toolchain_type(_KT_TOOLCHAIN_TYPE, mandatory = False)],
-    attrs = dict(_kotlinc_check = attr.label(
-        default = "@dx_prebuilt//:kotlinc_check",
-        executable = True,
-        cfg = "exec",
-    )),
+    attrs = dict(_kotlinc_check = helper_attr("kotlinc_check")),
 )

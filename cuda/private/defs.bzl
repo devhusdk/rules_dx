@@ -104,7 +104,7 @@ _cuda_forward_test = dx_executable_forward_rule(
 
 _EMPTY_SRCS = on_windows([Label("//cuda/private/toolchain:empty.cu")], [])
 
-_UPSTREAM_ONLY_UNDER_TRANSITION = only_on([Label("//cuda/private/toolchain:static_runtime_enabled")])
+_UPSTREAM_ONLY_UNDER_TRANSITION = only_on([Label("//cuda/private/settings:static_runtime_enabled")])
 
 _ALLOW_UNSUPPORTED_COMPILER = select({
     Label("//cc:gcc_selected"): [],

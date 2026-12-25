@@ -351,11 +351,15 @@ javascript_web_app(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "missing_interface_test",
-    expected_failure_substring = "requires bindgen to provide RustWasmBindgenInfo",
-    target = ":app_without_interface",
-)
+[failure_test(
+    name = name,
+    expected_failure_substring = substring,
+    target = target,
+) for name, (target, substring) in {
+    "bad_asset_path_test": (":app_bad_asset_path", "must not contain '.' or '..'"),
+    "missing_asset_test": (":app_missing_asset", "provides no files"),
+    "missing_interface_test": (":app_without_interface", "requires bindgen to provide RustWasmBindgenInfo"),
+}.items()]
 
 filegroup(
     name = "empty_asset",
@@ -370,24 +374,12 @@ javascript_web_app(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "missing_asset_test",
-    expected_failure_substring = "provides no files",
-    target = ":app_missing_asset",
-)
-
 javascript_web_app(
     name = "app_bad_asset_path",
     assets = {"assets/board.txt": "assets/../escape.txt"},
     bindgen = ":shared_tasks",
     html = ":index.html",
     tags = ["manual"],
-)
-
-failure_test(
-    name = "bad_asset_path_test",
-    expected_failure_substring = "must not contain '.' or '..'",
-    target = ":app_bad_asset_path",
 )
 
 real_source_target(

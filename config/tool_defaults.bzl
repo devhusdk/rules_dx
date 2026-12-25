@@ -1,6 +1,6 @@
-"""Default label of each quality tool label_flag in //config."""
+"""The target that each quality tool flag and each check helper of //config runs."""
 
-visibility(["//core/quality", "//core/quality/testdata", "//core/testing", "//rego/private"])
+visibility(["//config/toolchains", "//core/quality", "//core/quality/testdata", "//core/testing", "//rego/private"])
 
 TOOL_DEFAULTS = {
     "tool_actionlint": "@dx_tools//:actionlint",
@@ -117,3 +117,58 @@ TOOL_DEFAULTS = {
     "tool_zig_fmt": ":no_zig_fmt",
     "tool_zizmor": "@dx_tools//:zizmor",
 }
+
+TOOL_FALLBACKS = {
+    "tool_asciidoctor": "//javascript/private/quality/bin:asciidoctor",
+    "tool_dart": "//dart/private/tools:dart",
+    "tool_julia_format": "//julia/private/tools:julia_format",
+    "tool_perltidy": "//perl/private/tools:perltidy",
+    "tool_qmlformat": "@dx_qt//:qmlformat_tool",
+    "tool_swift_format": "//swift/private/tools:swift_format",
+    "tool_swift_lint": "//swift/private/tools:swift_format",
+    "tool_zig_ast_check": "//zig/private/tools:zig",
+    "tool_zig_fmt": "//zig/private/tools:zig",
+}
+
+HELPER_DEFAULTS = {
+    "helper_astro_tsc": "//javascript/private/quality/bin:astro_tsc",
+    "helper_buf_diff": "@dx_prebuilt//:buf_diff",
+    "helper_capture": "@dx_prebuilt//dx:capture",
+    "helper_clang_tidy": "@llvm//tools:clang-tidy",
+    "helper_clang_tidy_resource_dir": "@llvm//:builtin_resource_dir",
+    "helper_compile_check": "@dx_prebuilt//dx:compile_check",
+    "helper_cuda_tidy_headers": "//cuda:clang_tidy_headers",
+    "helper_dart_summary_analyzer": "@rules_dart//dart/private:summary_analyzer",
+    "helper_elixir_driver": "//elixir/private/tools:elixir_driver_or_stub",
+    "helper_error_prone": "@dx_error_prone//jar",
+    "helper_error_prone_dataflow": "@dx_error_prone_dataflow//jar",
+    "helper_escript": "//erlang/private/tools:escript_or_stub",
+    "helper_jacoco_runtime": "@bazel_tools//tools/jdk:JacocoCoverage",
+    "helper_javac_check": "@dx_prebuilt//:javac_check",
+    "helper_jdk_classes": "@rules_java//toolchains:platformclasspath",
+    "helper_jvm_host": "@dx_prebuilt//:jvm_host",
+    "helper_kotlinc_check": "@dx_prebuilt//:kotlinc_check",
+    "helper_mdx_tsc": "//javascript/private/quality/bin:mdx_tsc",
+    "helper_ocaml_stdlib": "@dx_ocaml_toolchains//:stdlib_cmis",
+    "helper_phpstan_deprecation_rules": "@dx_phpstan_deprecation_rules//:files",
+    "helper_phpstan_strict_rules": "@dx_phpstan_strict_rules//:files",
+    "helper_quality_exec": "@dx_prebuilt//:quality_exec",
+    "helper_quality_parse": "@dx_prebuilt//dx:quality_parse",
+    "helper_quality_plan": "@dx_prebuilt//dx:quality_plan",
+    "helper_reference_trimmer": "@nuget.referencetrimmer//referencetrimmer:files",
+    "helper_roslyn_worker": "//dotnet/private/quality/tools/roslyn_worker:roslyn_worker_pinned",
+    "helper_scala_dependency_analyzer": "@rules_scala//third_party/dependency_analyzer/src/main:dependency_analyzer",
+    "helper_scalac_check": "@dx_prebuilt//:scalac_check",
+    "helper_svelte_tsc": "//javascript/private/quality/bin:svelte_tsc",
+    "helper_terraform_preflight": "@dx_prebuilt//:terraform_preflight",
+    "helper_tsc": "//javascript/private/quality/typescript:tsc",
+    "helper_vue_tsc": "//javascript/private/quality/bin:vue_tsc",
+    "helper_wartremover": "@dx_scala_toolchains//:wartremover_impl",
+}
+
+RESOLVED_TOOLS = sorted(TOOL_DEFAULTS.keys() + [name + "_fallback" for name in TOOL_FALLBACKS] + HELPER_DEFAULTS.keys() + ["off_tool"])
+
+def carried_tool(tool):
+    """Returns the target of the tool that the targets of a language carry for the flag tool_<tool>."""
+    name = "tool_" + tool
+    return Label("//config:" + name + ("_fallback" if name in TOOL_FALLBACKS else "_default"))

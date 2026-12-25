@@ -1,3 +1,4 @@
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_dx//core:failure_test.bzl", "failure_test")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//perl:defs.bzl", "perl_binary", "perl_library")
@@ -72,10 +73,15 @@ failure_test(
     target = ":wrong_dep",
 )
 
+write_file(
+    name = "notes",
+    out = "notes.txt",
+)
+
 perl_binary(
     name = "not_a_program",
     testonly = True,
-    srcs = ["BUILD.bazel"],
+    srcs = [":notes"],
     tags = ["manual"],
 )
 

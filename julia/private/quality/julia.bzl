@@ -61,7 +61,7 @@ def _quoted(value):
 
 def _jet_hook(target, ctx, resolved, _capability, _what, shared):
     if JuliaInfo not in target:
-        return without(resolved, "jet")
+        return without(resolved, "jet", "the target is not a Julia target")
     info = target[JuliaInfo]
     config = ctx.actions.declare_file(target.label.name + "-jet-config.toml")
     settings = ctx.actions.args()

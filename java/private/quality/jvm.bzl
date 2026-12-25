@@ -77,13 +77,13 @@ def jvm_classpath(java_info, owned, extra = [], fallback = []):
 
 def _spotbugs_hook(target, ctx, resolved, _capability, _what, _shared):
     if JavaInfo not in target:
-        return without(resolved, "spotbugs")
+        return without(resolved, "spotbugs", "the target compiles no classes")
     owned = {}
     for output in target[JavaInfo].java_outputs:
         if output.class_jar != None and ".." not in output.class_jar.short_path.split("/"):
             owned[output.class_jar.path] = output.class_jar
     if len(owned) == 0:
-        return without(resolved, "spotbugs")
+        return without(resolved, "spotbugs", "the target compiles no classes")
     owned = sorted(owned.values(), key = lambda f: f.short_path)
     android_jars = android_sdk_jars(target)
     extra = [android_jars]
@@ -104,7 +104,7 @@ def jvm_check_hook(tool):
 
     def _hook(target, _ctx, resolved, _capability, _what, _shared):
         if JvmCheckInfo not in target or target[JvmCheckInfo].tool != tool:
-            return without(resolved, tool)
+            return without(resolved, tool, "rules_dx has no " + tool + " check for this target")
         files = [target[JvmCheckInfo].log] + target[JvmCheckInfo].unused_deps
         return real_context(upstream = files, late_inputs = files)
 

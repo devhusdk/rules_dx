@@ -73,7 +73,7 @@ def _stage_beams(target, prefix, tool_files, inputs):
 
 def _dialyzer_hook(target, ctx, resolved, _capability, what, _shared):
     if BeamInfo not in target or len(target[BeamInfo].owned.to_list()) == 0:
-        return without(resolved, "dialyzer")
+        return without(resolved, "dialyzer", "the target compiles no BEAM files")
     tool_target = quality_tool_binary(ctx.attr._dialyzer, "dialyzer")
     if DialyzerToolInfo not in tool_target:
         fail(what + ": dialyzer needs PLTs; set --@rules_dx//config:tool_dialyzer=@rules_dx//config:tool_dialyzer_default")
@@ -98,7 +98,7 @@ def _compiler_log_hook(tool, info):
 
     def hook(target, _ctx, resolved, _capability, _what, _shared):
         if info not in target:
-            return without(resolved, tool)
+            return without(resolved, tool, "rules_dx has no " + tool + " check for this target")
         recorded = target[info]
         tool_files = []
         inputs = []

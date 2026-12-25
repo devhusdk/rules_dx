@@ -390,7 +390,7 @@ def compile_check_hook(tool):
 
     def _hook(target, _ctx, resolved, _capability, _what, _shared):
         if CompileCheckInfo not in target or target[CompileCheckInfo].tool != tool:
-            return without(resolved, tool)
+            return without(resolved, tool, "the target has no " + tool + " compile action to replay")
         info = target[CompileCheckInfo]
         tool_files = []
         inputs = []

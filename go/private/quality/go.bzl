@@ -66,7 +66,7 @@ def _go_analysis_hook(tool):
     def _hook(target, _ctx, resolved, _capability, what, _shared):
         if GoAnalysisInfo not in target:
             if GoArchive not in target:
-                return without(resolved, tool)
+                return without(resolved, tool, "the target compiles no Go code")
             fail(what + ": " + tool + " needs the Go analysis aspect report for a rules_go target")
         report = target[GoAnalysisInfo].reports[tool]
         return real_context(upstream = [report], late_inputs = [report])

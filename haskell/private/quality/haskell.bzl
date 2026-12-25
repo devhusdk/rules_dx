@@ -45,7 +45,7 @@ SHARD_SPECS = {
 
 def _weeder_hook(target, _ctx, resolved, _capability, _what, _shared):
     if CompileCheckInfo not in target or target[CompileCheckInfo].tool != "ghc":
-        return without(resolved, "weeder")
+        return without(resolved, "weeder", "the target has no ghc compile action to replay")
     tool_files = []
     inputs = []
     for i, hie in enumerate(target[CompileCheckInfo].scratch):

@@ -42,7 +42,7 @@ def _phpstan_pkg_line(f):
 
 def _phpstan_hook(target, ctx, resolved, _capability, _what, _shared):
     if PhpInfo not in target:
-        return without(resolved, "phpstan")
+        return without(resolved, "phpstan", "the target is not a PHP target")
 
     info = target[PhpInfo]
     tool_files = []

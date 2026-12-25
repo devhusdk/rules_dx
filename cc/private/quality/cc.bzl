@@ -105,7 +105,7 @@ def _clang_tidy_hook(target, _ctx, resolved, _capability, what, shared):
     staged = [path for stage in resolved if stage["tool"] == "clang_tidy" for path in stage["sources"]]
     logs = staged_tidy_diagnostics(info, staged, shared.path_to_file)
     if not logs:
-        return without(resolved, "clang_tidy")
+        return without(resolved, "clang_tidy", "the target has no compile command for these files")
     return real_context(upstream = logs, late_inputs = logs)
 
 def _clang_syntax_hook(target, _ctx, resolved, _capability, what, _shared):

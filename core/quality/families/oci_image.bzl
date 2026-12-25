@@ -34,7 +34,7 @@ def _trivy_image_config_hook(target, _ctx, _resolved, _capability, _what, _share
 
 def _container_structure_test_hook(target, _ctx, resolved, _capability, _what, _shared):
     if OciImageQualityInfo not in target or not target[OciImageQualityInfo].structure_tests:
-        return without(resolved, "container_structure_test")
+        return without(resolved, "container_structure_test", "the image has no structure_tests")
     info = target[OciImageQualityInfo]
     return real_context(
         inputs = [info.layout] + info.structure_tests,

@@ -49,7 +49,7 @@ def _scalafix_context(target, what):
 
 def _scalafix_hook(target, _ctx, resolved, _capability, what, _shared):
     if JavaInfo not in target:
-        return without(resolved, "scalafix")
+        return without(resolved, "scalafix", "the target compiles no classes")
     owned = _scalafix_context(target, what)
     tool_files = []
     inputs = []

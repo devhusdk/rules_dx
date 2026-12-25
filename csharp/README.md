@@ -90,6 +90,15 @@ compile that `roslyn` uses, so no extra compile runs. Analyzer findings come
 from `roslyn`. See the
 [quality config table](https://devhusdk.github.io/rules_dx/docs/quality-configs.html#native-files).
 
+## Tests
+
+A `csharp_test` that runs xUnit v3's console runner and has no `[Fact]` or
+`[Theory]` fails. A filter that matches nothing, or a skipped test, does not.
+A test with its own `main` and no xUnit passes when it returns 0.
+
+This check covers xUnit v3 only. A `csharp_test` on xUnit v2, NUnit or MSTest passes
+when it has no test.
+
 ## Coverage
 
 `bazel coverage` and `dx coverage` run C# tests under coverlet and write LCOV.

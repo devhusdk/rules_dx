@@ -536,8 +536,8 @@ def dx_quality_error_tests(name, lang, quality, size = "small", **kwargs):
             kwargs,
         )
 
-def dx_conformance_fail_test(name, subject, text, size = "small", **kwargs):
-    """Checks that the test subject fails and prints text."""
+def dx_conformance_fail_test(name, subject, text, args = [], size = "small", **kwargs):
+    """Checks that the test subject, run with args, fails and prints text."""
     _coverage_off_subject(
         name = name + "_subject",
         subject = subject,
@@ -549,7 +549,7 @@ def dx_conformance_fail_test(name, subject, text, size = "small", **kwargs):
         name = name,
         runner = _RUNNER,
         data = [":" + name + "_subject"],
-        env = _env("fail", ":" + name + "_subject", text, "{case}"),
+        env = _env("fail", ":" + name + "_subject", text, "{case}") | ({"DX_CONFORMANCE_ARGS": " ".join(args)} if args else {}),
         size = size,
         **kwargs,
     )
@@ -571,7 +571,7 @@ def identical_error(identical, targets, runs):
 
 def empty_error(empty, runs):
     """Returns what is wrong with the empty argument of a suite, or an empty string."""
-    unknown = [key for key in empty if key not in ["subject", "text"]]
+    unknown = [key for key in empty if key not in ["args", "subject", "text"]]
     if unknown:
         return "empty has unknown key %r" % unknown[0]
     if runs and not empty.get("subject"):
@@ -583,7 +583,7 @@ def empty_error(empty, runs):
 def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_test, failing_case, covered_source, failing_pattern = "--- FAIL: {case}", empty = {}, identical = {}, lock = {}, runfiles = {}, quality = {}, not_applicable = {}, cross_runfile = "", cross_runfile_platforms = {}, cross_platforms = "//tools/platforms:", size = "small", **kwargs):
     """Declares the conformance tests of one language.
 
-    empty holds the subject, a test target that loads its framework and has no test case, and the text it prints when that differs from EMPTY_TEXT.
+    empty holds the subject, a test target that loads its framework and has no test case, the args to run it with, and the text it prints when that differs from EMPTY_TEXT.
     identical holds the arguments of the rebuilt_identical_test of the suite: more targets than binary to build twice, compiles or compiles_nothing,
     tools, given_toolchains and unstable_mnemonics, and rule for a rebuilt_identical_rule that sees the actions of another aspect.
     cross_runfile_platforms maps a target platform to the one that cross_runfile is built for, when the target runs it under emulation.
@@ -711,6 +711,7 @@ def dx_conformance_suite(name, lang, binary, expected, passing_test, failing_tes
         dx_conformance_fail_test(
             name = prefix + "empty_test",
             size = size,
+            args = empty.get("args", []),
             subject = empty["subject"],
             target_compatible_with = empty_compatible,
             text = empty.get("text", EMPTY_TEXT),

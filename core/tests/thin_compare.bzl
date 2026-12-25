@@ -160,7 +160,7 @@ field env_equal=False
 field thin_env=
 field thin_inherited=
 field thin_label=//cc/tests/fixtures/hello:hello_test_upstream
-field wrapper_env=DX_HELLO_ENV=1
+field wrapper_env=DX_HELLO_ENV=1,GTEST_FAIL_IF_NO_TEST_LINKED=1
 field wrapper_inherited=
 field wrapper_label=//cc/tests/fixtures/hello:hello_test"""
 

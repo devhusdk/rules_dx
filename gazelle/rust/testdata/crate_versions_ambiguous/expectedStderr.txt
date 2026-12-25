@@ -1,2 +1,3 @@
 Generation failed:
+rust: //scripts/both: ambiguous import "rand" resolves to [@dx_crates//rand-0.8.5, @dx_crates//rand-0.9.1]; add "# gazelle:resolve rust rand <label>" to scripts/both/BUILD.bazel
 rust: //scripts/dice: ambiguous import "rand" resolves to [@dx_crates//rand-0.8.5, @dx_crates//rand-0.9.1]; add "# gazelle:resolve rust rand <label>" to scripts/dice/BUILD.bazel

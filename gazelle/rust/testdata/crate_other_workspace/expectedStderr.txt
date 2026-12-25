@@ -1,2 +1,3 @@
 Generation failed:
+rust: //standalone/scripts: unresolved import "serde"; add a local crate, Cargo mapping, or exact # gazelle:resolve; or add "# gazelle:dx_ignore_import rust serde" to standalone/scripts/BUILD.bazel
 rust: //vendored/scripts: unresolved import "serde"; add a local crate, Cargo mapping, or exact # gazelle:resolve; or add "# gazelle:dx_ignore_import rust serde" to vendored/scripts/BUILD.bazel

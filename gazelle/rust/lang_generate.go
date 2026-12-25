@@ -78,11 +78,19 @@ func (l *rustLang) resolveWorkspaceRoot(repoRoot, rel string, m *cargoManifest) 
 		if err != nil {
 			return "", nil, err
 		}
-		if root != nil && root.workspaceRoot {
+		if root != nil && root.workspaceRoot && !root.excludes(dir, rel) {
 			return dir, root, nil
 		}
 	}
 	return "", nil, nil
+}
+
+func (m *cargoManifest) excludes(dir, rel string) bool {
+	covers := func(entry string) bool {
+		prefix := path.Join(dir, entry)
+		return rel == prefix || strings.HasPrefix(rel, prefix+"/")
+	}
+	return slices.ContainsFunc(m.workspaceExclude, covers) && !slices.ContainsFunc(m.workspaceMembers, covers)
 }
 
 func (l *rustLang) cargoManifestAt(repoRoot, rel string) (*cargoManifest, error) {

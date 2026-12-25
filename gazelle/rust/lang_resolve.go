@@ -580,8 +580,17 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 	find := func(name string) []resolve.FindResult {
 		matches := lookup(name)
 		if len(matches) > 1 {
-			if i := slices.IndexFunc(matches, func(m resolve.FindResult) bool { return m.Label == from || lists(m.Label.String()) }); i >= 0 {
+			if i := slices.IndexFunc(matches, func(m resolve.FindResult) bool { return m.Label == from }); i >= 0 {
 				return matches[i : i+1]
+			}
+			var chosen []resolve.FindResult
+			for _, match := range matches {
+				if lists(match.Label.String()) {
+					chosen = append(chosen, match)
+				}
+			}
+			if len(chosen) > 0 {
+				return chosen
 			}
 		}
 		return matches
@@ -595,8 +604,8 @@ func (l *rustLang) Resolve(c *config.Config, ix *resolve.RuleIndex, _ *repo.Remo
 			l.fail(common.InPackage(from.Pkg), "rust: %s: import %q: %v", from, name, err)
 			return true
 		}
-		if i := slices.IndexFunc(labels, lists); i >= 0 && len(labels) > 1 {
-			labels = labels[i : i+1]
+		if slices.ContainsFunc(labels, lists) {
+			labels = slices.DeleteFunc(labels, func(choice string) bool { return !lists(choice) })
 		}
 		if len(labels) > 1 {
 			l.errors = append(l.errors, common.AmbiguousImportError(c, "rust", from, name, "["+strings.Join(labels, ", ")+"]"))

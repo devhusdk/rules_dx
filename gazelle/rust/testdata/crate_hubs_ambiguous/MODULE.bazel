@@ -11,4 +11,8 @@ crate.from_cargo(
     cargo_lock = "//:Cargo.lock",
     cargo_toml = "//:Cargo.toml",
 )
-use_repo(crate, "host_crates", "web_crates")
+use_repo(
+    crate,
+    "host_crates",
+    web = "web_crates",
+)

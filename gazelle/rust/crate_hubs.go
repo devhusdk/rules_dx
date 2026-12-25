@@ -28,6 +28,18 @@ func hubsOf(c *config.Config, workspace string) ([]common.CargoHub, error) {
 	return hubs, nil
 }
 
+func (l *rustLang) hubsForManifest(c *config.Config, rel string, manifest *cargoManifest) (string, []common.CargoHub, error) {
+	workspace, root, err := l.resolveWorkspaceRoot(c.RepoRoot, rel, manifest)
+	if err != nil {
+		return "", nil, err
+	}
+	if root == nil {
+		workspace = rel
+	}
+	hubs, err := hubsOf(c, workspace)
+	return workspace, hubs, err
+}
+
 func (l *rustLang) hubForPackage(c *config.Config, f *rule.File, rel string, manifest *cargoManifest) (string, error) {
 	if hub := cratesHub(c); hub != "" {
 		return hub, nil
@@ -41,14 +53,7 @@ func (l *rustLang) hubForPackage(c *config.Config, f *rule.File, rel string, man
 			}
 		}
 	}
-	workspace, root, err := l.resolveWorkspaceRoot(c.RepoRoot, rel, manifest)
-	if err != nil {
-		return "", err
-	}
-	if root == nil {
-		workspace = rel
-	}
-	hubs, err := hubsOf(c, workspace)
+	workspace, hubs, err := l.hubsForManifest(c, rel, manifest)
 	if err != nil {
 		return "", err
 	}
@@ -61,7 +66,10 @@ func (l *rustLang) hubForPackage(c *config.Config, f *rule.File, rel string, man
 			if hub.Repo == loaded && loaded != "" {
 				return loaded, nil
 			}
-			names = append(names, hub.Name)
+			if importErr := hub.Imported(); importErr != nil {
+				return "", importErr
+			}
+			names = append(names, hub.Repo)
 		}
 		slices.Sort(names)
 		return "", fmt.Errorf("the crate hubs [%s] all use this Cargo workspace; choose one with \"# gazelle:%s <repo>\"", strings.Join(names, ", "), cratesHubDirective)
@@ -72,8 +80,18 @@ func (l *rustLang) hubForPackage(c *config.Config, f *rule.File, rel string, man
 	hub := common.HubName("cargo")
 	if c.ModuleToApparentName != nil {
 		if apparent := c.ModuleToApparentName(hub); apparent != "" {
-			return apparent, nil
+			hub = apparent
 		}
+	}
+	if len(manifestHubCrates(hub, manifest).packages) == 0 {
+		return hub, nil
+	}
+	all, err := common.CargoHubs(c.RepoRoot)
+	if err != nil {
+		return "", err
+	}
+	if slices.ContainsFunc(all, func(other common.CargoHub) bool { return other.Repo == hub && other.Workspace != workspace }) {
+		return "", fmt.Errorf("no from_cargo tag in MODULE.bazel uses this Cargo workspace, and @%s uses another one; add a from_cargo tag, or choose a hub with \"# gazelle:%s <repo>\"", hub, cratesHubDirective)
 	}
 	return hub, nil
 }
@@ -83,19 +101,16 @@ func (l *rustLang) workspaceCrate(c *config.Config, pkg, name string) ([]string,
 		return nil, nil
 	}
 	for dir := range common.Ancestors(pkg) {
-		hubs, err := hubsOf(c, dir)
+		manifest, err := l.cargoManifestAt(c.RepoRoot, dir)
 		if err != nil {
 			return nil, err
 		}
-		if len(hubs) == 0 {
-			manifest, manifestErr := l.cargoManifestAt(c.RepoRoot, dir)
-			if manifestErr != nil {
-				return nil, manifestErr
-			}
-			if manifest != nil && manifest.workspaceRoot {
-				return nil, nil
-			}
+		if manifest == nil {
 			continue
+		}
+		_, hubs, err := l.hubsForManifest(c, dir, manifest)
+		if err != nil {
+			return nil, err
 		}
 		var labels []string
 		for _, hub := range hubs {

@@ -94,6 +94,8 @@ type cargoManifest struct {
 	workspacePath    string
 	workspaceVersion string
 	workspaceEdition string
+	workspaceMembers []string
+	workspaceExclude []string
 }
 
 type cargoBuild struct {
@@ -498,6 +500,8 @@ func parseCargoManifest(manifestPath string, content []byte) (*cargoManifest, er
 	if ws := doc.Workspace; ws != nil {
 		manifest.workspaceVersion = ws.Package.Version
 		manifest.workspaceEdition = ws.Package.Edition
+		manifest.workspaceMembers = ws.Members
+		manifest.workspaceExclude = ws.Exclude
 	}
 	if doc.Lib != nil {
 		target, cargoErr := cargoTargetFrom(manifestPath, libraryKind, *doc.Lib)

@@ -1660,6 +1660,11 @@ crate.from_cargo(name = "b", cargo_lock = "//:Cargo.lock", cargo_toml = "//:Carg
 crate.from_cargo(name = "c", cargo_lock = "//sub:Cargo.lock", cargo_toml = "//sub:Cargo.toml")
 use_repo(crate, "a", "b", my_c = "c")
 `
+	const single = `crate = use_extension("@rules_rs//rs:extensions.bzl", "crate")
+crate.from_cargo(name = "crates", cargo_lock = "//:Cargo.lock", cargo_toml = "//:Cargo.toml")
+use_repo(crate, "crates")
+`
+	external := cargoManifest{normalDeps: map[string]cargoDependency{"serde": {label: "serde", external: true}}}
 	loading := func(names ...string) *rule.File {
 		file := rule.EmptyFile("BUILD.bazel", "")
 		for _, name := range names {
@@ -1671,6 +1676,8 @@ use_repo(crate, "a", "b", my_c = "c")
 	}
 	for name, c := range map[string]struct {
 		module, rel, apparent, directive string
+		workspace                        string
+		manifest                         cargoManifest
 		file                             *rule.File
 		want                             string
 		failure                          bool
@@ -1682,15 +1689,30 @@ use_repo(crate, "a", "b", my_c = "c")
 		"two tags, one loaded":        {module: tags, file: loading("@b//pkg:data.bzl"), want: "b"},
 		"two tags and a directive":    {module: tags, directive: "a", want: "a"},
 		"two tags without a decision": {module: tags, file: loading("@z//pkg:data.bzl"), failure: true},
+		"member of the workspace": {
+			module: single, workspace: "[workspace]\nmembers = [\"sub/in\"]\nexclude = [\"sub\"]\n", rel: "sub/in", manifest: external, want: "crates",
+		},
+		"excluded package whose crates come from another workspace": {
+			module: single, workspace: "[workspace]\nexclude = [\"sub\"]\n", rel: "sub", manifest: external, failure: true,
+		},
+		"excluded package with a hub in the file": {
+			module: single, workspace: "[workspace]\nexclude = [\"sub\"]\n", rel: "sub", manifest: external, file: loading("@z//pkg:data.bzl"), want: "z",
+		},
+		"excluded package without crates": {
+			module: single, workspace: "[workspace]\nexclude = [\"sub\"]\n", rel: "sub", want: "crates",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg := config.New()
 			cfg.RepoRoot = t.TempDir()
 			fixture.Write(t, cfg.RepoRoot, "MODULE.bazel", c.module)
+			if c.workspace != "" {
+				fixture.Write(t, cfg.RepoRoot, "Cargo.toml", c.workspace)
+			}
 			cfg.ModuleToApparentName = func(string) string { return c.apparent }
 			cfg.Exts[languageName] = &rustConfig{cratesHub: c.directive}
 			l := &rustLang{}
-			got, err := l.hubForPackage(cfg, c.file, c.rel, &cargoManifest{})
+			got, err := l.hubForPackage(cfg, c.file, c.rel, &c.manifest)
 			if got != c.want || (err != nil) != c.failure {
 				t.Errorf("hub = %q, error %v; want %q, failure %t", got, err, c.want, c.failure)
 			}

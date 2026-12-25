@@ -172,7 +172,7 @@ func (l *protoLang) keepUnreadOptionDeps(c *config.Config, r *rule.Rule, from la
 
 func (l *protoLang) Imports(c *config.Config, r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	if r.Kind() == rustKind {
-		return rustImports(r)
+		return rustImports(r, f)
 	}
 	if r.Kind() == tsKind {
 		return tsImports(r, f)
@@ -345,12 +345,44 @@ func addProtoRefs(args language.GenerateArgs, result language.GenerateResult, en
 	return result
 }
 
-func rustImports(r *rule.Rule) []resolve.ImportSpec {
+func rustImports(r *rule.Rule, f *rule.File) []resolve.ImportSpec {
 	proto, err := label.Parse(r.AttrString("proto"))
 	if err != nil {
 		return nil
 	}
-	return []resolve.ImportSpec{{Lang: "rust", Imp: strings.NewReplacer("-", "_", "/", "_").Replace(proto.Name)}}
+	crate := strings.NewReplacer("-", "_", "/", "_").Replace(proto.Name)
+	if name := transformedCrate(f, proto); name != "" {
+		crate = name
+	}
+	return []resolve.ImportSpec{{Lang: "rust", Imp: crate}}
+}
+
+func transformedCrate(f *rule.File, proto label.Label) string {
+	if f == nil {
+		return ""
+	}
+	local := func(target label.Label) string {
+		if target = target.Abs("", f.Pkg); target.Repo != "" || target.Pkg != f.Pkg {
+			return ""
+		}
+		return target.Name
+	}
+	names := map[string]string{}
+	data := map[string][]string{}
+	for _, r := range f.Rules {
+		switch r.Kind() {
+		case "rust_prost_transform":
+			names[r.Name()] = r.AttrString("crate_name")
+		case LibraryKind:
+			data[r.Name()] = r.AttrStrings("data")
+		}
+	}
+	for _, dep := range data[local(proto)] {
+		if target, err := label.Parse(dep); err == nil && names[local(target)] != "" {
+			return names[local(target)]
+		}
+	}
+	return ""
 }
 
 func tsImports(r *rule.Rule, f *rule.File) []resolve.ImportSpec {

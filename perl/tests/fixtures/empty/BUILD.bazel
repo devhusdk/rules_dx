@@ -88,7 +88,6 @@ dx_conformance_fail_test(
 
 perl_test(
     name = "exited_test",
-    size = "small",
     srcs = ["t/exited.t"],
     target_compatible_with = on_windows(
         ["@platforms//:incompatible"],
@@ -98,7 +97,6 @@ perl_test(
 
 perl_test(
     name = "exited_fail_test",
-    size = "small",
     srcs = ["t/exited_fail.t"],
     tags = ["manual"],
 )
@@ -111,13 +109,11 @@ dx_conformance_fail_test(
 
 perl_test(
     name = "forked_test",
-    size = "small",
     srcs = ["t/forked.t"],
 )
 
 perl_test(
     name = "forked_fail_test",
-    size = "small",
     srcs = ["t/forked_fail.t"],
     tags = ["manual"],
 )
@@ -163,13 +159,11 @@ dx_conformance_fail_test(
 
 perl_test(
     name = "script_test",
-    size = "small",
     srcs = ["t/script.t"],
 )
 
 perl_test(
     name = "skipped_test",
-    size = "small",
     srcs = ["t/skipped.t"],
 )
 

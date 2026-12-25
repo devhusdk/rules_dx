@@ -16,7 +16,6 @@ rust_binary(
         "src/test_log_tails.rs",
     ],
     compile_data = ["//cli/prebuilt:release_assets"],
-    crate_name = "producers_bin",
     crate_root = "src/main.rs",
     rustc_env = {"DX_RELEASE_ASSETS": "$(execpath //cli/prebuilt:release_assets)"},
     deps = all_crate_deps(normal = True) + [
@@ -31,7 +30,6 @@ rust_binary(
 
 rust_test(
     name = "producers_bin_test",
-    size = "small",
     crate = ":producers_bin",
     deps = all_crate_deps(
         normal = True,

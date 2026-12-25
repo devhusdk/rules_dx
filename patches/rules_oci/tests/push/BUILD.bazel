@@ -35,9 +35,7 @@ crane(name = "crane")
 
 rust_test(
     name = "push_test",
-    size = "small",
     srcs = ["push_test.rs"],
-    crate_root = "push_test.rs",
     data = [
         ":crane",
         ":push",

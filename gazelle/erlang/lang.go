@@ -338,7 +338,6 @@ func eunitSources(args language.GenerateArgs, name string, files []string) []str
 
 func eunitRule(name, app string, srcs []string) *rule.Rule {
 	r := rule.NewRule(TestKind, name)
-	r.SetAttr("size", "small")
 	r.SetAttr("srcs", srcs)
 	r.SetAttr("app", ":"+app)
 	return r

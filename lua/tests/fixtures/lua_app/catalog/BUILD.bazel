@@ -31,7 +31,6 @@ lua_library(
 
 lua_test(
     name = "catalog_test",
-    size = "small",
     testonly = True,
     srcs = ["catalog_test.lua"],
     data = ["units.tsv"],

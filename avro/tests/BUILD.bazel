@@ -142,7 +142,6 @@ cc_test(
 
 rust_test(
     name = "cc_union_names_test",
-    size = "small",
     srcs = ["cc_union_names_test.rs"],
     data = [
         "fixtures/same_names.avsc",

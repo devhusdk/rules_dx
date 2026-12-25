@@ -201,10 +201,7 @@ opt_files(
 
 rust_test(
     name = "opt_panic_trace_test",
-    size = "small",
     srcs = ["panic_trace_test.rs"],
-    crate_name = "opt_panic_trace_test",
-    crate_root = "panic_trace_test.rs",
     data = [":opt_panics"],
     env = {"PANICS_BIN": "$(rlocationpath :opt_panics)"},
     target_compatible_with = except_on(["@platforms//os:windows"]),

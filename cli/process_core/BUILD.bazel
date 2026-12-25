@@ -34,7 +34,6 @@ rust_library(
             "src/terminal.rs",
         ],
     ),
-    crate_name = "dx_process_core",
     crate_root = "src/lib.rs",
     visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS + [
         "//android/private/packaging/ops:__pkg__",
@@ -66,7 +65,6 @@ rust_library(
 
 rust_test(
     name = "dx_process_core_test",
-    size = "small",
     srcs = [
         "src/bazel_prints.rs",
         "src/bazel_prints_tests.rs",

@@ -9,13 +9,11 @@ ocaml_test(
 
 ocaml_test(
     name = "domain_test",
-    size = "small",
     main = "domain_test.ml",
     deps = ["//src:domain"],
 )
 
 ocaml_test(
     name = "other_test",
-    size = "small",
     main = "other_test.ml",
 )

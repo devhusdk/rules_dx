@@ -8,8 +8,5 @@ rust_library(
 
 rust_test(
     name = "alone_test",
-    size = "small",
     srcs = ["alone_test.rs"],
-    crate_name = "alone_test",
-    crate_root = "alone_test.rs",
 )

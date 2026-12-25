@@ -35,8 +35,6 @@ rust_library(
         "src/version_range.rs",
         "src/zon.rs",
     ],
-    crate_name = "dx_lockfiles",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True) + [
         "//cli/ecosystems:dx_ecosystems",
         "//cli/error:dx_error",
@@ -46,7 +44,6 @@ rust_library(
 
 rust_test(
     name = "dx_lockfiles_test",
-    size = "small",
     crate = ":dx_lockfiles",
     data = [
         "//dart/private/deps:pubspec.lock",

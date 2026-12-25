@@ -18,7 +18,6 @@ erlang_escript_archive(
 
 erlang_test(
     name = "eunit",
-    size = "small",
     srcs = ["test/repro_tests.erl"],
     app = ":repro",
     data = [":repro_escript_upstream"],

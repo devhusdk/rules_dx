@@ -17,13 +17,11 @@ rust_library(
         "src/yaml_index.rs",
     ],
     crate_name = "quality_manifest",
-    crate_root = "src/lib.rs",
     deps = all_crate_deps(normal = True),
 )
 
 rust_test(
     name = "quality_manifest_test",
-    size = "small",
     crate = ":quality_manifest_lib",
     deps = all_crate_deps(
         normal = True,

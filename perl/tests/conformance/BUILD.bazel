@@ -54,7 +54,6 @@ perl_binary(
 
 perl_test(
     name = "pass_subject_test",
-    size = "small",
     testonly = True,
     srcs = ["t/pass_test.t"],
     tags = ["manual"],
@@ -63,7 +62,6 @@ perl_test(
 
 perl_test(
     name = "fail_subject_test",
-    size = "small",
     testonly = True,
     srcs = ["t/fail_test.t"],
     tags = ["manual"],
@@ -72,7 +70,6 @@ perl_test(
 
 perl_test(
     name = "empty_subject_test",
-    size = "small",
     testonly = True,
     srcs = ["t/empty_test.t"],
     tags = ["manual"],

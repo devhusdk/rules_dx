@@ -8,7 +8,6 @@ rego_library(
 
 rego_test(
     name = "greet_test",
-    size = "small",
     srcs = ["greet_test.rego"],
     deps = [":policy"],
 )

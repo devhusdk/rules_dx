@@ -16,7 +16,6 @@ go_library(
 
 go_test(
     name = "gotype_test",
-    size = "small",
     srcs = ["gotype_test.go"],
     embed = [":gotype"],
 )

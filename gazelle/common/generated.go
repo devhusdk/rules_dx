@@ -221,6 +221,12 @@ var writtenAttrs = map[string]attrCheck{
 	}, "dx_tool_config")),
 }
 
+var omittedDefaults = []string{"crate_features", "emit_warnings", "size"}
+
+func OmittedDefault(r *rule.Rule, attr string) bool {
+	return slices.Contains(omittedDefaults, attr) && !KeptAttr(r, attr) && writtenAttrs[attr](language.GenerateArgs{}, r, r.Attr(attr))
+}
+
 func (e *Entries) editedAttrs(r *rule.Rule, generated func(attr string, value build.Expr) bool) bool {
 	return Commented(e.args.File, r) || slices.ContainsFunc(r.AttrKeys(), func(attr string) bool { return e.editedAttr(r, attr, generated) })
 }

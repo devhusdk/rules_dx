@@ -16,8 +16,6 @@ rust_library(
         "src/uri.rs",
         "src/verbatim.rs",
     ],
-    crate_name = "dx_path_core",
-    crate_root = "src/lib.rs",
     visibility = VIS_CLI_DEPLOY_QUALITY_TOOLS,
     deps = all_crate_deps(normal = True) + [
         "//core/quality/host:dx_host",
@@ -27,7 +25,6 @@ rust_library(
 
 rust_test(
     name = "dx_path_core_test",
-    size = "small",
     crate = ":dx_path_core",
     deps = all_crate_deps(
         normal = True,

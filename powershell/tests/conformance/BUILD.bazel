@@ -51,7 +51,6 @@ powershell_binary(
 
 powershell_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass_test.ps1"],
     data = ["pass.Describe.ps1"],
     tags = ["manual"],
@@ -63,7 +62,6 @@ powershell_test(
 
 powershell_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail_test.ps1"],
     data = ["fail.Describe.ps1"],
     tags = ["manual"],
@@ -75,7 +73,6 @@ powershell_test(
 
 powershell_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["empty_test.ps1"],
     data = ["empty.Describe.ps1"],
     tags = ["manual"],

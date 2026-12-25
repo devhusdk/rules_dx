@@ -84,7 +84,6 @@ python_binary(
 
 python_test(
     name = "pass_subject_test",
-    size = "small",
     srcs = ["pass_test.py"],
     dep_group = "hello",
     imports = ["."],
@@ -97,7 +96,6 @@ python_test(
 
 python_test(
     name = "rootdir_test",
-    size = "small",
     srcs = ["rootdir_test.py"],
     data = ["pytest.ini"],
     dep_group = "hello",
@@ -107,7 +105,6 @@ python_test(
 
 python_test(
     name = "fail_subject_test",
-    size = "small",
     srcs = ["fail_test.py"],
     dep_group = "hello",
     imports = ["."],
@@ -120,7 +117,6 @@ python_test(
 
 python_test(
     name = "empty_subject_test",
-    size = "small",
     srcs = ["empty_test.py"],
     dep_group = "hello",
     imports = ["."],

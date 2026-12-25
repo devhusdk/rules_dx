@@ -252,7 +252,7 @@ func (e *Entries) Gone(file string) bool {
 }
 
 func SameAttrs(file *rule.File, existing, want *rule.Rule) bool {
-	keys := existing.AttrKeys()
+	keys := slices.DeleteFunc(existing.AttrKeys(), func(key string) bool { return want.Attr(key) == nil && OmittedDefault(existing, key) })
 	return !Commented(file, existing) && len(keys) == len(want.AttrKeys()) && !slices.ContainsFunc(keys, func(key string) bool {
 		return key != "name" && (KeptAttr(existing, key) || !SameExpr(existing.Attr(key), want.Attr(key)))
 	})

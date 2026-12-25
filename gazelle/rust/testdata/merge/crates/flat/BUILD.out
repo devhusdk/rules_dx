@@ -9,5 +9,4 @@ rust_test(
     name = "app_test",
     size = "small",
     srcs = ["app_test.rs"],
-    crate_root = "app_test.rs",
 )

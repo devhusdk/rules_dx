@@ -9,8 +9,6 @@ package(default_visibility = VIS_CLI)
 rust_library(
     name = "dx_env",
     srcs = ["src/lib.rs"],
-    crate_name = "dx_env",
-    crate_root = "src/lib.rs",
     deps = [
         "//cli/atomic_fs:dx_atomic_fs",
         "//cli/digest:dx_digest",
@@ -28,8 +26,6 @@ rust_library(
 rust_binary(
     name = "env",
     srcs = ["src/main.rs"],
-    crate_name = "env",
-    crate_root = "src/main.rs",
     data = ["//core/env:default_tree"],
     visibility = ["//visibility:public"],
     deps = [
@@ -46,14 +42,12 @@ rust_binary(
 
 rust_test(
     name = "dx_env_test",
-    size = "small",
     srcs = [
         "src/lib.rs",
         "src/lib_tests.rs",
     ],
     coverage_lib = ":dx_env",
     crate_name = "dx_env",
-    crate_root = "src/lib.rs",
     data = [
         "//core/env:posix_metadata",
         "//core/env:windows_metadata",
@@ -82,7 +76,6 @@ rust_test(
 
 rust_test(
     name = "env_bin_test",
-    size = "small",
     srcs = [
         "src/main.rs",
         "src/main_tests.rs",

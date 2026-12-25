@@ -256,7 +256,6 @@ func generatedRule(args language.GenerateArgs, file string) *rule.Rule {
 	if existing := common.ExistingRule(args.File, TestKind, name); existing == nil || existing.Attr("main") != nil {
 		r.SetAttr("main", file)
 	}
-	common.SizeSmall(r)
 	return r
 }
 

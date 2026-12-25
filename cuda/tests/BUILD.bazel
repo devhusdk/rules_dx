@@ -27,11 +27,8 @@ package(default_visibility = ["//visibility:private"])
 
 rust_test(
     name = "saxpy_device_code_test",
-    size = "small",
     testonly = True,
     srcs = ["saxpy_device_code_test.rs"],
-    crate_name = "saxpy_device_code_test",
-    crate_root = "saxpy_device_code_test.rs",
     data = [
         "//cuda/tests/fixtures/saxpy",
         "//cuda/tests/fixtures/saxpy:saxpy_app",
@@ -60,11 +57,8 @@ cuda_test(
 
 rust_test(
     name = "rdc_device_code_test",
-    size = "small",
     testonly = True,
     srcs = ["rdc_device_code_test.rs"],
-    crate_name = "rdc_device_code_test",
-    crate_root = "rdc_device_code_test.rs",
     data = [
         "//cuda/tests/fixtures/rdc:axpy",
         "//cuda/tests/fixtures/rdc:axpy_from_objects",
@@ -202,11 +196,8 @@ with_gpu_device(
 
 rust_test(
     name = "saxpy_gpu_unavailable_test",
-    size = "small",
     testonly = True,
     srcs = ["saxpy_gpu_unavailable_test.rs"],
-    crate_name = "saxpy_gpu_unavailable_test",
-    crate_root = "saxpy_gpu_unavailable_test.rs",
     data = [
         ":gpu_probe",
         ":saxpy_gpu_probe_undeclared",
@@ -241,11 +232,8 @@ failure_test(
 
 rust_test(
     name = "cublas_device_code_test",
-    size = "small",
     testonly = True,
     srcs = ["cublas_device_code_test.rs"],
-    crate_name = "cublas_device_code_test",
-    crate_root = "cublas_device_code_test.rs",
     data = [
         "//cuda/tests/fixtures/cublas",
         "//cuda/tests/fixtures/cublas:cublas_app",
@@ -633,7 +621,6 @@ cuda_license_gate_tests(
 
 cc_test(
     name = "gpu_facts_test",
-    size = "small",
     testonly = True,
     srcs = ["gpu_facts_test.cc"],
     copts = on_windows(
@@ -649,7 +636,6 @@ cc_test(
 
 cc_test(
     name = "gpu_guard_test",
-    size = "small",
     srcs = ["gpu_guard_test.cc"],
     target_compatible_with = CUDA_COMPATIBLE_WITH,
     deps = [

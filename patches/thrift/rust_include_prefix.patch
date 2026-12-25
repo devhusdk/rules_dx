@@ -2,7 +2,23 @@ Upstream: held (apache/thrift)
 Why: Adds the option `rs:include_prefix:FILE=PREFIX`, so the Rust code of a schema names the types of the included FILE by their full path in another crate. Each `thrift_rust_library` compiles only its own schemas, so the crates of two schemas share the types of a schema both include. The full path also keeps schemas of one file name apart.
 --- a/compiler/cpp/src/thrift/generate/t_rs_generator.cc
 +++ b/compiler/cpp/src/thrift/generate/t_rs_generator.cc
-@@ -45,6 +45,7 @@
+@@ -18,9 +18,15 @@
+  */
+ 
+ #include <iostream>
++#include <limits.h>
+ #include <string>
+ 
++#ifdef _WIN32
++#include <windows.h> /* for MAX_PATH */
++#endif
++
+ #include "thrift/generate/t_generator.h"
++#include "thrift/main.h"
+ #include "thrift/platform.h"
+ 
+ using std::map;
+@@ -45,6 +51,7 @@
                                                + sizeof(RUST_RESERVED_WORDS)
                                                      / sizeof(RUST_RESERVED_WORDS[0]));
  
@@ -10,7 +26,7 @@ Why: Adds the option `rs:include_prefix:FILE=PREFIX`, so the Rust code of a sche
  static const string SYNC_CLIENT_GENERIC_BOUND_VARS("<IP, OP>");
  static const string SYNC_CLIENT_GENERIC_BOUNDS("where IP: TInputProtocol, OP: TOutputProtocol");
  
-@@ -67,6 +68,15 @@
+@@ -67,6 +74,15 @@
            throw std::string("crate_prefix requires a non-empty value, e.g. rs:crate_prefix=super");
          }
          crate_prefix_ = iter->second;
@@ -26,7 +42,7 @@ Why: Adds the option `rs:include_prefix:FILE=PREFIX`, so the Rust code of a sche
        } else {
          throw "unknown option rs:" + iter->first;
        }
-@@ -107,6 +117,18 @@
+@@ -107,6 +123,18 @@
    // Use --gen rs:crate_prefix=super when generated files are in a submodule.
    string crate_prefix_;
  
@@ -45,7 +61,7 @@ Why: Adds the option `rs:include_prefix:FILE=PREFIX`, so the Rust code of a sche
    // File to which generated code is written.
    ofstream_with_content_based_conditional_update f_gen_;
  
-@@ -610,8 +632,10 @@
+@@ -610,8 +638,10 @@
    const vector<t_program*> includes = get_program()->get_includes();
    vector<t_program*>::const_iterator includes_iter;
    for (includes_iter = includes.begin(); includes_iter != includes.end(); ++includes_iter) {
@@ -58,7 +74,7 @@ Why: Adds the option `rs:include_prefix:FILE=PREFIX`, so the Rust code of a sche
    }
  
    // next, recursively iterate through all the services and add the names of any programs they
-@@ -648,7 +672,8 @@
+@@ -648,7 +678,8 @@
      set<pair<string, string>>& referenced_modules) {
    t_service* extends = tservice->get_extends();
    if (extends) {
@@ -68,7 +84,7 @@ Why: Adds the option `rs:include_prefix:FILE=PREFIX`, so the Rust code of a sche
        referenced_modules.insert(std::make_pair(extends->get_program()->get_name(),
                                                 extends->get_program()->get_namespace("rs")));
      }
-@@ -3247,19 +3272,30 @@
+@@ -3247,19 +3278,30 @@
  }
  
  string t_rs_generator::rust_namespace(t_service* tservice) {
@@ -107,7 +123,7 @@ Why: Adds the option `rs:include_prefix:FILE=PREFIX`, so the Rust code of a sche
  }
  
  bool t_rs_generator::is_reserved(const string& name) {
-@@ -3418,4 +3454,7 @@
+@@ -3418,4 +3460,7 @@
      "Rust",
      "    crate_prefix=p:  Rust path prefix for cross-file imports (default: crate).\n"
      "                     Use 'super' when generated files are in a submodule.\n"

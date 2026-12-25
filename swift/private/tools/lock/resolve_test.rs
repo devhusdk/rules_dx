@@ -1,7 +1,6 @@
 #[cfg(test)]
 mod tests {
     use core::cell::RefCell;
-    use std::collections::BTreeSet;
     use std::fs;
     use std::path::Path;
     use std::path::PathBuf;
@@ -245,12 +244,156 @@ let package = Package(
             ("6.1.0", serde_json::Value::Null, "6"),
             ("6.0.0", serde_json::json!(["5"]), "5"),
             ("5.9.0", serde_json::json!(["5", "6"]), "6"),
+            ("4.0.0", serde_json::Value::Null, "4"),
+            ("4.2.0", serde_json::Value::Null, "4.2"),
+            ("5.0.0", serde_json::json!(["3", "4", "4.2"]), "4.2"),
         ] {
             let dumped = serde_json::json!({
                 "swiftLanguageVersions": declared,
                 "toolsVersion": {"_version": tools},
             });
-            assert_eq!(swift_lock::package_language_mode(&dumped), mode, "{dumped}");
+            assert_eq!(
+                swift_lock::package_language_mode(&dumped).expect("mode"),
+                mode,
+                "{dumped}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_package_with_only_unsupported_language_modes_is_refused() {
+        let error = swift_lock::package_language_mode(&serde_json::json!({
+            "swiftLanguageVersions": ["3"],
+            "toolsVersion": {"_version": "5.0.0"},
+        }))
+        .expect_err("mode 3");
+        assert_eq!(
+            error,
+            "declares the Swift language modes 3; supported are 4, 4.2, 5, 6"
+        );
+    }
+
+    fn settings_of(
+        module_type: &str,
+        settings: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        let dumped = serde_json::json!({
+            "targets": [
+                {"name": "Lib", "settings": settings},
+                {"name": "LibTests", "settings": [
+                    {"tool": "swift", "kind": {"unsafeFlags": {"_0": ["-Ounchecked"]}}},
+                ]},
+            ],
+            "toolsVersion": {"_version": "6.0.0"},
+            "traits": [
+                {"name": "default", "enabledTraits": ["Fast"]},
+                {"name": "Fast", "enabledTraits": ["Inline"]},
+                {"name": "Inline", "enabledTraits": []},
+                {"name": "Slow", "enabledTraits": []},
+            ],
+        });
+        let targets = std::iter::once((
+            "Lib".to_owned(),
+            serde_json::json!({"module_type": module_type, "path": "Sources/Lib"}),
+        ))
+        .collect();
+        swift_lock::target_settings(&dumped, &targets)
+            .map(|all| serde_json::Value::Object(all["Lib"].clone()))
+    }
+
+    #[test]
+    fn a_setting_that_applies_everywhere_is_recorded_once() {
+        let settings = settings_of(
+            "SwiftTarget",
+            &serde_json::json!([
+                {"tool": "swift", "kind": {"defaultIsolation": {"_0": "MainActor"}}},
+                {"tool": "swift", "kind": {"interoperabilityMode": {"_0": "Cxx"}}},
+                {"tool": "swift", "kind": {"strictMemorySafety": {}}},
+                {"tool": "swift", "kind": {"swiftLanguageMode": {"_0": "4.2"}}},
+                {"tool": "swift", "kind": {"define": {"_0": "INLINE"}}, "condition": {"platformNames": [], "traits": ["Inline"]}},
+                {"tool": "swift", "kind": {"define": {"_0": "SLOW"}}, "condition": {"platformNames": [], "traits": ["Slow"]}},
+            ]),
+        );
+        assert_eq!(
+            settings.expect("settings"),
+            serde_json::json!({
+                "copts": [
+                    "-cxx-interoperability-mode=default",
+                    "-default-isolation",
+                    "MainActor",
+                    "-strict-memory-safety",
+                ],
+                "defines": ["INLINE"],
+                "language_mode": "4.2",
+            })
+        );
+    }
+
+    #[test]
+    fn a_conditional_setting_is_recorded_for_each_platform_and_configuration() {
+        let settings = settings_of(
+            "SwiftTarget",
+            &serde_json::json!([
+                {"tool": "swift", "kind": {"enableExperimentalFeature": {"_0": "Extern"}}, "condition": {"platformNames": ["linux", "windows"]}},
+                {"tool": "swift", "kind": {"define": {"_0": "CHECKS"}}, "condition": {"platformNames": [], "config": "debug"}},
+            ]),
+        )
+        .expect("settings");
+        assert_eq!(
+            settings,
+            serde_json::json!({"variants": {
+                "ios_debug": {"defines": ["CHECKS"], "language_mode": "6"},
+                "ios_release": {"language_mode": "6"},
+                "linux_debug": {"defines": ["CHECKS"], "experimental_features": ["Extern"], "language_mode": "6"},
+                "linux_release": {"experimental_features": ["Extern"], "language_mode": "6"},
+                "macos_debug": {"defines": ["CHECKS"], "language_mode": "6"},
+                "macos_release": {"language_mode": "6"},
+                "windows_debug": {"defines": ["CHECKS"], "experimental_features": ["Extern"], "language_mode": "6"},
+                "windows_release": {"experimental_features": ["Extern"], "language_mode": "6"},
+            }})
+        );
+    }
+
+    #[test]
+    fn a_conditional_c_setting_keeps_the_target() {
+        let settings = settings_of(
+            "ClangTarget",
+            &serde_json::json!([
+                {"tool": "c", "kind": {"headerSearchPath": {"_0": "win"}}, "condition": {"platformNames": ["windows"]}},
+                {"tool": "swift", "kind": {"define": {"_0": "SWIFT_ONLY"}}},
+            ]),
+        )
+        .expect("settings");
+        assert_eq!(settings["include"], "Sources/Lib/include");
+        assert_eq!(
+            settings["variants"]["windows_debug"],
+            serde_json::json!({"header_paths": ["Sources/Lib/win"]})
+        );
+        assert_eq!(settings["variants"]["linux_debug"], serde_json::json!({}));
+    }
+
+    #[test]
+    fn a_setting_that_cannot_be_recorded_is_refused_with_its_target() {
+        for (kind, message) in [
+            (
+                serde_json::json!({"unsafeFlags": {"_0": ["-Ounchecked"]}}),
+                "target Lib uses unsafeFlags, which SwiftPM refuses in a dependency",
+            ),
+            (
+                serde_json::json!({"swiftLanguageMode": {"_0": "7"}}),
+                "target Lib uses swiftLanguageMode 7; supported are 4, 4.2, 5, 6",
+            ),
+            (
+                serde_json::json!({"futureSetting": {"_0": "x"}}),
+                "target Lib uses the unknown setting futureSetting",
+            ),
+        ] {
+            let error = settings_of(
+                "SwiftTarget",
+                &serde_json::json!([{"tool": "swift", "kind": kind}]),
+            )
+            .expect_err("refused");
+            assert_eq!(error, message);
         }
     }
 
@@ -268,8 +411,7 @@ let package = Package(
             r#"[{"name": "Swifty", "module_type": "SwiftTarget", "type": "library", "target_dependencies": ["Native"]},
             {"name": "Native", "module_type": "ClangTarget", "type": "library", "target_dependencies": []}]"#,
         );
-        let (products, targets) =
-            swift_lock::library_targets(&value, &BTreeSet::default()).expect("targets");
+        let (products, targets) = swift_lock::library_targets(&value).expect("targets");
         assert_eq!(products["Both"], ["Swifty", "Native"]);
         assert_eq!(targets.keys().collect::<Vec<_>>(), ["Native", "Swifty"]);
     }
@@ -283,8 +425,7 @@ let package = Package(
             {"name": "Fine", "module_type": "SwiftTarget", "type": "library", "target_dependencies": []},
             {"name": "Macros", "module_type": "SwiftTarget", "type": "macro", "target_dependencies": []}]"#,
         );
-        let (products, targets) =
-            swift_lock::library_targets(&value, &BTreeSet::default()).expect("targets");
+        let (products, targets) = swift_lock::library_targets(&value).expect("targets");
         assert_eq!(products.keys().collect::<Vec<_>>(), ["Ok"]);
         assert_eq!(targets.keys().collect::<Vec<_>>(), ["Fine"]);
     }
@@ -296,19 +437,7 @@ let package = Package(
             r#"[{"name": "Lib", "module_type": "SwiftTarget", "type": "library", "target_dependencies": ["Gen"]},
             {"name": "Gen", "module_type": "PluginTarget", "type": "plugin", "target_dependencies": []}]"#,
         );
-        let (products, _) =
-            swift_lock::library_targets(&value, &BTreeSet::default()).expect("targets");
-        assert!(products.is_empty());
-    }
-
-    #[test]
-    fn a_product_with_an_unsupported_target_is_skipped() {
-        let value = described(
-            r#"[{"name": "Lib", "targets": ["Lib"], "type": {"library": ["automatic"]}}]"#,
-            r#"[{"name": "Lib", "module_type": "SwiftTarget", "type": "library", "target_dependencies": []}]"#,
-        );
-        let unsupported = std::iter::once("Lib".to_owned()).collect();
-        let (products, _) = swift_lock::library_targets(&value, &unsupported).expect("targets");
+        let (products, _) = swift_lock::library_targets(&value).expect("targets");
         assert!(products.is_empty());
     }
 }

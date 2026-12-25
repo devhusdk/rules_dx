@@ -170,13 +170,43 @@ def swift_library(name, srcs = None, visibility = None, **kwargs):
     kwargs = swift_kwargs(kwargs)
     _wrap_library(name, srcs, visibility, _swift_upstream_kwargs(kwargs), kwargs)
 
-def swift_package_library(name, srcs, language_mode, upcoming_features, experimental_features, visibility = None, **kwargs):
-    """A target of a SwiftPM package, built with the language settings its Package.swift declares."""
+_LANGUAGE_MODES = {
+    "4": struct(copts = ["-swift-version", "4"], features = []),
+    "4.2": struct(copts = ["-swift-version", "4.2"], features = []),
+    "5": struct(copts = [], features = []),
+    "6": struct(copts = [], features = ["swift.enable_v6"]),
+}
+
+def _package_copts(settings):
+    return _LANGUAGE_MODES[settings["language_mode"]].copts + settings.get("copts", [])
+
+def _package_defines(settings):
+    return settings.get("defines", [])
+
+def _package_features(settings):
+    return (
+        _LANGUAGE_MODES[settings["language_mode"]].features +
+        ["swift.upcoming." + feature for feature in settings.get("upcoming_features", [])] +
+        ["swift.experimental." + feature for feature in settings.get("experimental_features", [])]
+    )
+
+def _package_flags(settings, flags):
+    variants = settings.get("variants")
+    if not variants:
+        return flags(settings)
+    return select({
+        Label("//swift/private/platforms:" + variant): flags(variant_settings)
+        for variant, variant_settings in variants.items()
+    })
+
+def swift_package_library(name, srcs, settings, visibility = None, **kwargs):
+    """A target of a SwiftPM package, built with the settings its Package.swift declares, as the lock records them."""
     kwargs = swift_kwargs(kwargs)
-    features = {"5": [], "6": ["swift.enable_v6"]}[language_mode]
-    features += ["swift.upcoming." + feature for feature in upcoming_features]
-    features += ["swift.experimental." + feature for feature in experimental_features]
-    _wrap_library(name, srcs, visibility, dx_append_flags(kwargs, "features", _STATIC + _INDEX + features), kwargs)
+    upstream_kwargs = dx_append_flags(kwargs, "copts", _package_flags(settings, _package_copts))
+    upstream_kwargs = dx_append_flags(upstream_kwargs, "defines", _package_flags(settings, _package_defines))
+    upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _package_flags(settings, _package_features))
+    upstream_kwargs = dx_append_flags(upstream_kwargs, "features", _STATIC + _INDEX)
+    _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs)
 
 def _wrap_library(name, srcs, visibility, upstream_kwargs, kwargs):
     dx_wrap(name, _swift_library, _swift_library_forward, srcs, visibility = visibility, upstream_kwargs = upstream_kwargs, quality_srcs = srcs or [], extra_forward_kwargs = {"swift_platforms": swift_linux_platforms()}, **kwargs)

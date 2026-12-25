@@ -8,7 +8,34 @@ _SWIFT_DEFS = str(Label("//swift:defs.bzl"))
 _PACKAGE_BZL = str(Label("//swift/private/lock:package.bzl"))
 _CC_DEFS = str(Label("//cc:defs.bzl"))
 
+_PLATFORMS = str(Label("//swift/private/platforms:BUILD.bazel")).removesuffix("BUILD.bazel")
+
+_SWIFT_SETTINGS = ["copts", "defines", "experimental_features", "language_mode", "upcoming_features", "variants"]
+
 _HEADER_EXTENSIONS = [".h", ".hh", ".hpp", ".hxx", ".inc"]
+
+def _per_variant(target, value):
+    """Returns the literal of the list that value() reads from a target's settings, a select if they differ by platform."""
+    variants = target.get("variants")
+    if not variants:
+        return list_literal(value(target))
+    return "select({%s})" % ", ".join([
+        '"%s%s": %s' % (_PLATFORMS, variant, list_literal(value(settings)))
+        for variant, settings in variants.items()
+    ])
+
+def _header_paths(target):
+    """Returns the header search paths of all variants of a target."""
+    paths = {}
+    for settings in [target] + target.get("variants", {}).values():
+        for path in settings.get("header_paths", []):
+            paths[path] = True
+    return paths.keys()
+
+def _check_language_mode(name, target, package):
+    for settings in target.get("variants", {}).values() or [target]:
+        if "language_mode" not in settings:
+            fail("target %s of %s has no language_mode in swiftpm.lock.json: delete that file and run `dx generate --apply`" % (name, package["name"]))
 
 def build_file(package):
     """Returns the BUILD file text of a decoded lock package."""
@@ -31,11 +58,9 @@ def build_file(package):
         for product_dep in target["product_deps"]:
             identity, product = product_dep.split(":")
             deps.append("//%s:%s" % (identity, product))
-        defines = target.get("defines", [])
         if target.get("kind") == "clang":
             include = target["include"]
-            header_paths = target.get("header_paths", [])
-            private = ['"%s/**/*.h"' % path for path in header_paths]
+            private = ['"%s/**/*.h"' % path for path in _header_paths(target)]
             lines += [
                 "swift_interop_hint(",
                 '    name = "%s_hint",' % name,
@@ -46,8 +71,8 @@ def build_file(package):
                 '    name = "%s",' % name,
                 "    srcs = %s + glob([%s])," % (list_literal(target["srcs"]), ", ".join(private)),
                 "    hdrs = glob([%s])," % ", ".join(['"%s/**/*%s"' % (include, ext) for ext in _HEADER_EXTENSIONS]),
-                "    defines = %s," % list_literal(defines),
-                "    includes = %s," % list_literal([include] + header_paths),
+                "    defines = %s," % _per_variant(target, lambda settings: settings.get("defines", [])),
+                "    includes = %s," % _per_variant(target, lambda settings: [include] + settings.get("header_paths", [])),
                 "    deps = %s," % list_literal(deps),
                 '    aspect_hints = [":%s_hint"],' % name,
                 "    warnings_as_errors = False,",
@@ -56,18 +81,14 @@ def build_file(package):
                 "",
             ]
             continue
-        if "language_mode" not in target:
-            fail("target %s of %s has no language_mode: delete the lock and run `dx generate --apply`" % (name, package["name"]))
+        _check_language_mode(name, target, package)
         lines += [
             "swift_package_library(",
             '    name = "%s",' % name,
             '    module_name = "%s",' % target["module"],
             "    srcs = %s," % list_literal(target["srcs"]),
-            "    defines = %s," % list_literal(defines),
             "    deps = %s," % list_literal(deps),
-            '    language_mode = "%s",' % target["language_mode"],
-            "    upcoming_features = %s," % list_literal(target.get("upcoming_features", [])),
-            "    experimental_features = %s," % list_literal(target.get("experimental_features", [])),
+            "    settings = %s," % json.encode({key: target[key] for key in _SWIFT_SETTINGS if key in target}),
             '    visibility = ["//visibility:public"],',
             ")",
             "",

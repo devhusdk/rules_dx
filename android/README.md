@@ -27,11 +27,11 @@ build --tool_java_runtime_version=remotejdk_25
 build --tool_java_language_version=17
 ```
 
-To change the defaults, add one `android.configure` tag:
+To change the defaults, add one `android.toolchain` tag:
 
 ```python
 android = use_extension("@rules_dx//android:extensions.bzl", "android")
-android.configure(
+android.toolchain(
     api_level = 33,
     extra_packages = ["platform-tools"],
 )

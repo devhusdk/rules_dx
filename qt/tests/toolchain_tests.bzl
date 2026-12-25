@@ -56,7 +56,6 @@ def _request(**kwargs):
     return struct(**{key: kwargs.get(key, getattr(base, key)) for key in [
         "mirror",
         "runtime_mirror",
-        "version",
     ]})
 
 def _package(cell, name):
@@ -249,9 +248,6 @@ def _license_digests_with_many_ids():
 def _request_checks():
     return [
         expect_equal("default request is clean", request_errors(default_request()), []),
-        expect_equal("other version fails", request_errors(_request(version = "6.8.3")), [
-            "qt: version '6.8.3' is not pinned; want 6.12.0",
-        ]),
         expect_equal("plain http mirrors fail", request_errors(_request(mirror = "http://a", runtime_mirror = "http://b")), [
             "qt: mirror 'http://a' must use https",
             "qt: runtime_mirror 'http://b' must use https",

@@ -351,7 +351,7 @@ def default_request():
 def select_request(root_requests, other_requests, default):
     """Returns struct(request, error): the root tag, else default plus every other module's extra_packages."""
     if len(root_requests) > 1:
-        return struct(request = None, error = "android: configure the Android SDK once")
+        return struct(request = None, error = "android: only one android.toolchain tag may appear in the root module")
     if len(root_requests) == 1:
         return struct(request = root_requests[0], error = "")
     packages = list(default.extra_packages)

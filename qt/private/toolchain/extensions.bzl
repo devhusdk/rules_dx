@@ -7,7 +7,7 @@ load(":archives.bzl", "cell_repository_name", "is_base_module", "qt_cell_repo")
 load(":hub_repo.bzl", "qt_hub")
 load(":modules.bzl", "MODULES")
 load(":repos.bzl", "HUB_NAME", "LICENSE_TEXTS", "cell_constraints", "cell_spec", "consumer_cells", "default_request", "effective_cells", "hub_build", "module_repository_name", "no_match_error", "pin_errors", "qualified_cells", "request_errors")
-load(":sdk.bzl", "QT_VERSION", "WINDOWS_FONT")
+load(":sdk.bzl", "WINDOWS_FONT")
 
 visibility(["//qt"])
 
@@ -22,24 +22,6 @@ string_setting(
 )
 """
 
-def _merge(requests):
-    """Returns the one request the configure tags of every module add up to."""
-    request = default_request()
-    fields = {field: getattr(request, field) for field in ["mirror", "runtime_mirror", "version"]}
-    for tag in requests:
-        for field in fields:
-            value = getattr(tag, field)
-            if value == "" or value == getattr(request, field):
-                continue
-            if fields[field] not in [getattr(request, field), value]:
-                fail("qt: configure tags set " + field + " to both '" + fields[field] + "' and '" + value + "'")
-            fields[field] = value
-    return struct(
-        mirror = fields["mirror"],
-        runtime_mirror = fields["runtime_mirror"],
-        version = fields["version"],
-    )
-
 def _msvc_runtime(module_ctx):
     """Returns the one MSVC runtime the msvc_runtime tags of every module name, or None."""
     found = None
@@ -52,7 +34,7 @@ def _msvc_runtime(module_ctx):
     return found
 
 def _qt_impl(module_ctx):
-    requests = []
+    request = default_request()
     tags = []
     msvc = _msvc_runtime(module_ctx)
     for module in module_ctx.modules:
@@ -67,17 +49,15 @@ def _qt_impl(module_ctx):
                 name = tag.name,
                 spec = module_ctx.read(module_ctx.path(tag.spec)),
             ))
-        if len(module.tags.configure) > 0 and not module.is_root:
-            fail("qt: configure comes from module '" + module.name + "'; only the root module may call configure")
-        if len(module.tags.configure) > 1:
-            fail("qt: call qt.configure() at most once")
-        for tag in module.tags.configure:
-            requests.append(struct(
-                mirror = tag.mirror,
-                runtime_mirror = tag.runtime_mirror,
-                version = tag.version,
-            ))
-    request = _merge(requests)
+        if len(module.tags.toolchain) > 0 and not module.is_root:
+            fail("qt: toolchain comes from module '" + module.name + "'; only the root module may call qt.toolchain")
+        if len(module.tags.toolchain) > 1:
+            fail("qt: call qt.toolchain() at most once")
+        for tag in module.tags.toolchain:
+            request = struct(
+                mirror = tag.mirror or request.mirror,
+                runtime_mirror = tag.runtime_mirror or request.runtime_mirror,
+            )
     failures = request_errors(request)
     if len(failures) > 0:
         fail("; ".join(failures))
@@ -129,12 +109,11 @@ qt = module_extension(
     implementation = _qt_impl,
     doc = "Acquires the pinned Qt SDK, its runtime closure, the native launcher and the Qt cell of the host on first use.",
     tag_classes = {
-        "configure": tag_class(
+        "toolchain": tag_class(
             doc = "Requests optional mirrors.",
             attrs = {
                 "mirror": attr.string(default = "", doc = "Https mirror of the Qt online repository."),
                 "runtime_mirror": attr.string(default = "", doc = "Https mirror of vault.almalinux.org."),
-                "version": attr.string(default = QT_VERSION, doc = "Qt version; only the pinned one is accepted."),
             },
         ),
         "msvc_runtime": tag_class(

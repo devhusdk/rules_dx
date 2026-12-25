@@ -7,7 +7,7 @@ load("//tools/ide:ide_acquisition.bzl", "ide_acquisition_test")
 load("//tools/testing:no_build_paths.bzl", "no_build_paths_test")
 load("//tools/testing:path_mapping.bzl", "path_mapped_actions_test")
 load(":defs_tests.bzl", "ruby_wrapper_contract_tests")
-load(":toolchain_tests.bzl", "ruby_crlf_tests", "ruby_gems_frozen_tests", "ruby_generated_path_env_tests", "ruby_macos_minimum_tests", "ruby_metadata_tests", "ruby_ri_docs_tests", "ruby_toolchain_contract_tests")
+load(":toolchain_tests.bzl", "ruby_crlf_tests", "ruby_gem_compiler_tests", "ruby_gems_frozen_tests", "ruby_generated_path_env_tests", "ruby_macos_minimum_tests", "ruby_metadata_tests", "ruby_missing_cc_toolchain_tests", "ruby_ri_docs_tests", "ruby_toolchain_contract_tests")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -109,6 +109,17 @@ ruby_generated_path_env_tests(
 ruby_macos_minimum_tests(
     name = "install_macos_minimum",
     size = "small",
+)
+
+ruby_missing_cc_toolchain_tests(
+    name = "missing_cc_toolchain",
+    size = "small",
+)
+
+ruby_gem_compiler_tests(
+    name = "gem_compiler_test",
+    size = "small",
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 alias(

@@ -5,8 +5,9 @@ load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install", "rb_gem_install")
 load("@rules_ruby//ruby/private:download.bzl", "install_via_rubyinstaller", "is_reproducible")
 load("@rules_ruby//ruby/private:providers.bzl", "BundlerInfo")
+load("//core:failure_test.bzl", "failure_test_rule")
 load("//core:pins_data.bzl", "DATA", "PINS")
-load("//core:platform_analysistest.bzl", "platform_actions_test")
+load("//core:platform_analysistest.bzl", "platform_actions_test", "platform_analysistest")
 load("//core:platform_key.bzl", "on_windows")
 load("//core/testing:defs.bzl", "expect_equal", "expect_true", "load_tests", "starlark_test", "target_test")
 load("//tools/testing:analysis_actions.bzl", "single_action")
@@ -169,6 +170,119 @@ def ruby_macos_minimum_tests(name, size):
             mnemonic = mnemonic,
             target_under_test = "%s_%s" % (name, kind),
         )
+
+def _fake_ruby_impl(ctx):
+    return [platform_common.ToolchainInfo(
+        bundle = ctx.file.program,
+        bundle_build_env = {},
+        env = {},
+        files = [ctx.file.program],
+        java_runtime = struct(files = depset(), java_home = ""),
+        ruby = ctx.file.program,
+        version = ctx.attr.version,
+    )]
+
+_fake_ruby = rule(
+    implementation = _fake_ruby_impl,
+    attrs = {
+        "program": attr.label(allow_single_file = True, mandatory = True),
+        "version": attr.string(mandatory = True),
+    },
+)
+
+_NO_CC_TOOLCHAIN = {
+    "//command_line_option:extra_execution_platforms": [str(Label("//ruby/tests:linux_without_cc_toolchain"))],
+    "//command_line_option:extra_toolchains": [
+        str(Label("//ruby/tests:any_host_ruby")),
+        str(Label("//ruby/tests:any_host_java")),
+    ],
+}
+
+_missing_cc_toolchain_test = failure_test_rule(_NO_CC_TOOLCHAIN)
+
+def _jruby_install_impl(ctx):
+    env = analysistest.begin(ctx)
+    single_action(env, "BundleInstall")
+    return analysistest.end(env)
+
+_jruby_without_cc_toolchain_test = platform_analysistest(_jruby_install_impl, config_settings = _NO_CC_TOOLCHAIN)
+
+def ruby_missing_cc_toolchain_tests(name, size):
+    """Asserts an install on Linux asks for a C++ toolchain where none is registered, and JRuby does not."""
+    native.platform(
+        name = "linux_without_cc_toolchain",
+        constraint_values = [
+            "@platforms//cpu:mips64",
+            "@platforms//os:linux",
+        ],
+    )
+    for ruby, version in [("ruby", "3.4.12"), ("jruby", "jruby-10.0.2.0")]:
+        _fake_ruby(
+            name = "%s_%s" % (name, ruby),
+            program = "//ruby/private/deps:Gemfile",
+            version = version,
+            tags = ["manual"],
+        )
+        rb_bundle_install(
+            name = "%s_%s_install" % (name, ruby),
+            testonly = True,
+            gemfile = "//ruby/private/deps:Gemfile",
+            gemfile_lock = "//ruby/private/deps:Gemfile.lock",
+            gems = [],
+            ruby = "%s_%s" % (name, ruby),
+            tags = ["manual"],
+        )
+    for tool, toolchain_type in [("ruby", _TOOLCHAIN_TYPE), ("java", "@bazel_tools//tools/jdk:runtime_toolchain_type")]:
+        native.toolchain(
+            name = "any_host_" + tool,
+            toolchain = name + "_ruby",
+            toolchain_type = toolchain_type,
+        )
+    _missing_cc_toolchain_test(
+        name = name + "_ruby_test",
+        expected_failure_substring = "compiles its native gems with a C++ toolchain, and none is registered",
+        target_under_test = name + "_ruby_install",
+        size = size,
+    )
+    _jruby_without_cc_toolchain_test(
+        name = name + "_jruby_test",
+        target_under_test = name + "_jruby_install",
+        size = size,
+    )
+
+def _gem_compiler_impl(ctx):
+    env = analysistest.begin(ctx)
+    action = single_action(env, "BundleInstall")
+    if action:
+        settings = [file.path for file in action.inputs.to_list() if file.basename == "cc_install.txt"]
+        asserts.equals(env, 1, len(settings))
+        asserts.equals(env, [], [path for path in settings if path.startswith(analysistest.target_bin_dir_path(env) + "/")], "the gems compile for the target platform, not for the platform of the Ruby that loads them")
+    return analysistest.end(env)
+
+_gem_compiler_test = platform_analysistest(
+    _gem_compiler_impl,
+    config_settings = {
+        "//command_line_option:extra_toolchains": [str(Label("//ruby/tests:any_host_java"))],
+        "//command_line_option:platforms": [str(Label("//tools/platforms:linux_riscv64"))],
+    },
+)
+
+def ruby_gem_compiler_tests(name, size, **kwargs):
+    """Asserts a build for another CPU compiles native gems for the Ruby that installs and loads them."""
+    rb_bundle_install(
+        name = name + "_install",
+        testonly = True,
+        gemfile = "//ruby/private/deps:Gemfile",
+        gemfile_lock = "//ruby/private/deps:Gemfile.lock",
+        gems = [],
+        tags = ["manual"],
+    )
+    _gem_compiler_test(
+        name = name,
+        target_under_test = name + "_install",
+        size = size,
+        **kwargs,
+    )
 
 _SEVEN_ZIP = "@dx_ruby_seven_zip//:7z.exe"
 

@@ -1,4 +1,5 @@
-load("@rules_dx//cc:defs.bzl", "cc_binary")
+load("@rules_cc//cc:cc_static_library.bzl", "cc_static_library")
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
 load("@rules_dx//core/quality:fixtures.bzl", "real_source_target")
 load("@rules_dx//ruby:defs.bzl", "ruby_test")
 load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install", "rb_gem", "rb_gem_build")
@@ -22,22 +23,42 @@ rb_gem(
     gem = ":native_probe-1.0.0",
 )
 
+cc_library(
+    name = "greeting_cc",
+    srcs = ["greeting/greeting.c"],
+    hdrs = ["greeting/greeting.h"],
+)
+
+cc_static_library(
+    name = "greeting",
+    deps = [":greeting_cc"],
+)
+
 rb_bundle_install(
     name = "gems",
-    data = [":native_probe-1.0.0"],
+    data = [
+        "greeting/greeting.h",
+        ":greeting",
+        ":native_probe-1.0.0",
+    ],
     env = {
+        "GREETING_H": "$PWD/$(execpath greeting/greeting.h)",
+        "GREETING_LIB": "$PWD/$(execpath :greeting)",
+        "BUNDLE_BUILD__NATIVE_PROBE": "\"--with-greeting-include=${GREETING_H%/*} --with-greeting-lib=${GREETING_LIB%/*}\"",
         "PROBE_GEM": "$PWD/$(execpath :native_probe-1.0.0)",
         "BUNDLE_CACHE_PATH": "${PROBE_GEM%/*}",
     },
     gemfile = "Gemfile",
     gemfile_lock = "Gemfile.lock",
     gems = [":native_probe"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 filegroup(
     name = "installed_gems",
     srcs = [":gems"],
     output_group = "gems",
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 cc_binary(

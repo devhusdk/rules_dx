@@ -33,9 +33,39 @@ bundle as one tree with the pinned Bundler. Binaries and tests run the bundle
 with `BUNDLE_FROZEN=true`, so Bundler never rewrites the lock.
 
 On Linux, native gems compile with the C++ toolchain of the build, not with a
-compiler on the machine. The headers and libraries of the machine are not
-visible to them. A gem that links to an installed library, such as `pg` to
-`libpq`, does not build.
+compiler on the machine. The headers, libraries, `pkg-config` and `pg_config`
+of the machine are not visible to them. A gem that links to a library, such as
+`pg` to `libpq`, needs that library from the build. The `@gems` hub has no
+setting for this yet, so install such a bundle with `rb_bundle_install`:
+
+```python
+load("@rules_cc//cc:cc_static_library.bzl", "cc_static_library")
+load("@rules_ruby//ruby:defs.bzl", "rb_bundle_install")
+
+cc_static_library(
+    name = "greeting",
+    deps = [":greeting_cc"],
+)
+
+rb_bundle_install(
+    name = "gems",
+    data = [
+        "greeting.h",
+        ":greeting",
+    ],
+    env = {
+        "GREETING_H": "$PWD/$(execpath greeting.h)",
+        "GREETING_LIB": "$PWD/$(execpath :greeting)",
+        "BUNDLE_BUILD__MY_GEM": "\"--with-greeting-include=${GREETING_H%/*} --with-greeting-lib=${GREETING_LIB%/*}\"",
+    },
+    gemfile = "Gemfile",
+    gemfile_lock = "Gemfile.lock",
+    gems = [":my_gem"],
+)
+```
+
+`BUNDLE_BUILD__MY_GEM` holds the options for the `extconf.rb` of `my_gem`. The
+gem's own documentation names them.
 
 Update commands:
 

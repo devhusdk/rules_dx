@@ -1,8 +1,43 @@
 Upstream: held (bazel-contrib/rules_ruby)
-Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the build. It took `cc` from `PATH`, which is not an input of the action, so machines with different compilers shared one cache entry and a gem could hold instructions that another machine does not have
+Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the build and hides the other programs of the machine from them. It took `cc`, `pkg-config` and `pg_config` from `PATH`, which are not inputs of the action, so machines with different ones shared one cache entry. A failed gem prints the end of its `mkmf.log`, which the script deletes
+--- a/ruby/private/bundle_install/BUILD
++++ b/ruby/private/bundle_install/BUILD
+@@ -1,4 +1,11 @@
++load("//ruby/private:cc_install.bzl", "cc_install")
++
+ exports_files([
+     "bundle_install.cmd.tpl",
+     "bundle_install.sh.tpl",
+ ])
++
++cc_install(
++    name = "cc_install",
++    visibility = ["//visibility:public"],
++)
 --- a/ruby/private/bundle_install/bundle_install.sh.tpl
 +++ b/ruby/private/bundle_install/bundle_install.sh.tpl
-@@ -7,6 +7,11 @@
+@@ -1,5 +1,20 @@
+ #!/usr/bin/env bash
+ 
++# With a C++ toolchain, PATH holds these tools and no others. An extconf.rb looks for programs such
++# as pkg-config and pg_config, and those name headers and libraries that are not inputs.
++if [ "$#" -gt 4 ]; then
++  tools_dir="$PWD/$1.tools"
++  tools=()
++  for tool in awk basename bash cat chmod cmp cp cut date diff dirname echo egrep env expr false fgrep \
++    find grep gzip head id install ln ls make mkdir mktemp mv od patch printf pwd readlink realpath rm \
++    rmdir sed sh sleep sort tail tar tee test touch tr true uname uniq wc xargs xz; do
++    tool="$(type -P "$tool")" && tools+=("$tool")
++  done
++  mkdir -p "$tools_dir"
++  ln -sf "${tools[@]}" "$tools_dir/"
++  export PATH="$tools_dir"
++fi
++
+ {env}
+ 
+ # The output paths are arguments because Bazel cannot map paths written into this script.
+@@ -7,6 +22,11 @@
  binstubs_dir="$2"
  bundler_exe="$3"
  reproducible_paths="$4"
@@ -14,17 +49,44 @@ Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the
  export BUNDLE_BIN="{relative_dir}$binstubs_dir"
  export BUNDLE_PATH="{relative_dir}$bundle_dir"
  
+@@ -22,6 +42,18 @@
+ {binstubs_cmd}
+ binstubs_status=$?
+ 
++# RubyGems points to mkmf.log for the reason of a failure. A finished extension has gem.build_complete.
++if [ "$install_status" -ne 0 ]; then
++  find "$bundle_dir" -name mkmf.log | while IFS= read -r log; do
++    if [ -e "${log%/*}/gem.build_complete" ]; then continue; fi
++    echo "The end of $log:"
++    tail -n 40 "$log"
++    if [ -n "${tools_dir:-}" ]; then
++      echo "Native gems compile with the C++ toolchain of the build. They do not see the headers, libraries, pkg-config or pg_config of this machine. Give a gem its library with \`data\` and BUNDLE_BUILD__<GEM> in \`env\` of rb_bundle_install."
++    fi
++  done >&2
++fi
++
+ # The build logs and the extension Makefiles name the sandbox, a random temporary directory and
+ # the Ruby toolchain. mkmf writes each Makefile next to its extconf.rb; nothing reads it after the build.
+ find "$bundle_dir" \( -name gem_make.out -o -name mkmf.log \) -delete
+@@ -30,6 +62,7 @@
+ # The standalone install writes a shim for Bundler itself that names the real path of Bundler's
+ # directory, outside the sandbox. The other shims name only the installed gems.
+ rm -f "$binstubs_dir/bundler"
++if [ -n "${tools_dir:-}" ]; then rm -rf "$tools_dir"; fi
+ 
+ # The script has no `set -e`: report the first failure, not the cleanup's status.
+ if [ "$install_status" -ne 0 ]; then exit "$install_status"; fi
 --- a/ruby/private/bundle_install.bzl
 +++ b/ruby/private/bundle_install.bzl
 @@ -1,6 +1,7 @@
  "Implementation details for rb_bundle_install"
  
  load("//ruby/private:bundle_fetch.bzl", "BINSTUBS_LOCATION")
-+load("//ruby/private:cc_install.bzl", "CC_TOOLCHAIN_TYPE", "cc_install_info")
++load("//ruby/private:cc_install.bzl", "CC_TOOLCHAIN_TYPE", "CcInstallInfo", "root_path")
  load("//ruby/private:providers.bzl", "BundlerInfo", "GemInfo", "RubyFilesInfo")
  load(
      "//ruby/private:utils.bzl",
-@@ -16,12 +17,35 @@
+@@ -17,12 +18,35 @@
  # loads them, so that RUNPATH only recorded where the toolchain was unpacked.
  # On macOS the linker records the absolute path and time of every object file. The install deletes
  # those objects, so -S drops the records.
@@ -60,7 +122,7 @@ Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the
    flags = "-gno-record-gcc-switches -ffile-prefix-map=$(RULES_RUBY_BUILD_ROOT)=/proc/self/cwd -ffile-prefix-map=$(RULES_RUBY_BUNDLE_PATH)=/vendor/bundle"
    prefix = RbConfig::CONFIG["prefix"].to_s
    unless prefix.empty? || prefix.include?(" ")
-@@ -32,6 +56,7 @@
+@@ -33,6 +57,7 @@
    if RbConfig::CONFIG["host_os"].to_s.include?("darwin")
      %w[LDSHARED LDSHAREDXX].each { |name| config[name] = "#{config[name]} -Wl,-S" }
    end
@@ -68,17 +130,18 @@ Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the
    config["RPATHFLAG"] = ""
    config.keys.each do |key|
      value = config[key]
-@@ -185,12 +210,19 @@
+@@ -186,12 +211,20 @@
      args.add_all([bundle_path, binstubs], expand_directories = False)
      args.add_all([bundler], expand_directories = False, format_each = bundler_exe_format)
      args.add(reproducible_paths)
++    cc = ctx.attr._cc_install[CcInstallInfo]
 +    cc_inputs = depset()
-+    cc_toolchain = ctx.exec_groups["ruby"].toolchains[CC_TOOLCHAIN_TYPE]
-+    if cc_toolchain and not toolchain.version.startswith("jruby") and ctx.target_platform_has_constraint(ctx.attr._linux_constraint[platform_common.ConstraintValueInfo]):
-+        cc = cc_install_info(ctx, getattr(cc_toolchain, "cc", cc_toolchain))
++    if cc.linux and not toolchain.version.startswith("jruby"):
++        if not cc.file:
++            fail("{} compiles its native gems with a C++ toolchain, and none is registered for the platform that runs Ruby. Register one for {}.".format(ctx.label, CC_TOOLCHAIN_TYPE))
 +        cc_inputs = cc.inputs
 +        args.add(cc.file)
-+        cc.add_roots(args)
++        args.add_all(cc.root_files, map_each = root_path, expand_directories = False)
  
      ctx.actions.run(
          exec_group = "ruby",
@@ -89,36 +152,38 @@ Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the
          outputs = [binstubs, bundle_path],
          mnemonic = "BundleInstall",
          progress_message = "Running bundle install (%{label})",
-@@ -296,15 +328,20 @@
+@@ -298,6 +331,12 @@
              allow_single_file = True,
              default = "@rules_ruby//ruby/private/bundle_install:bundle_install.cmd.tpl",
          ),
-+        "_linux_constraint": attr.label(
-+            default = "@platforms//os:linux",
++        # The Ruby toolchain is one of the execution platform, and so are the gems it loads.
++        "_cc_install": attr.label(
++            cfg = config.exec(exec_group = "ruby"),
++            default = "@rules_ruby//ruby/private/bundle_install:cc_install",
++            providers = [CcInstallInfo],
 +        ),
-         "_windows_constraint": attr.label(
-             default = "@platforms//os:windows",
+         "_macos_constraint": attr.label(
+             default = "@platforms//os:macos",
          ),
-     },
-+    fragments = ["cpp"],
-     # JRuby runs Ruby and Java tools in the same action, on the same platform.
-     exec_groups = {
-         "ruby": exec_group(toolchains = [
-             "@rules_ruby//ruby:toolchain_type",
-             "@bazel_tools//tools/jdk:runtime_toolchain_type",
-+            config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False),
-         ]),
-     },
-     doc = """
 --- /dev/null
 +++ b/ruby/private/cc_install.bzl
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,122 @@
 +"The C++ toolchain as the compiler of native gems"
 +
 +load("@rules_cc//cc:action_names.bzl", "ACTION_NAMES")
 +load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
 +
 +CC_TOOLCHAIN_TYPE = "@bazel_tools//tools/cpp:toolchain_type"
++
++CcInstallInfo = provider(
++    doc = "The C++ toolchain of a platform, as the compiler of native gems.",
++    fields = {
++        "file": "A line of name, tab and value per setting. None without a toolchain or off Linux.",
++        "inputs": "Depset of `file` and the files of the toolchain.",
++        "linux": "Whether the platform runs Linux.",
++        "root_files": "One file under each output root, in the order of the root tokens in `file`.",
++    },
++)
 +
 +_EXECROOT = "@execroot@"
 +
@@ -138,20 +203,16 @@ Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the
 +        result += ("" if result.endswith("/") else _EXECROOT + "/") + "external/" + part
 +    return result
 +
-+def _root_path(file):
++def root_path(file):
++    """Returns the output root of a file, for the map_each of an Args."""
 +    return file.root.path
 +
-+def cc_install_info(ctx, cc_toolchain):
-+    """Describes the compiler, its flags and its files to the Ruby that installs the gems.
-+
-+    Args:
-+        ctx: rule context, with the `cpp` fragment
-+        cc_toolchain: the CcToolchainInfo to compile with
-+
-+    Returns:
-+        struct of `file`, which has a line of name, tab and value per setting, the `inputs` depset,
-+        and `add_roots`, which adds the output roots behind the tokens in `file` to an Args
-+    """
++def _cc_install_impl(ctx):
++    linux = ctx.target_platform_has_constraint(ctx.attr._linux_constraint[platform_common.ConstraintValueInfo])
++    cc_toolchain = ctx.toolchains[CC_TOOLCHAIN_TYPE]
++    if not linux or not cc_toolchain:
++        return [CcInstallInfo(file = None, inputs = depset(), linux = linux, root_files = [])]
++    cc_toolchain = getattr(cc_toolchain, "cc", cc_toolchain)
 +    features = cc_common.configure_features(
 +        ctx = ctx,
 +        cc_toolchain = cc_toolchain,
@@ -206,17 +267,26 @@ Why: `BundleInstall` compiles native gems on Linux with the C++ toolchain of the
 +        )
 +        settings += [("ENV", "%s=%s" % item) for item in environment.items() if item[0] != "PATH"]
 +
-+    file = ctx.actions.declare_file("bundle_install_{}_cc.txt".format(ctx.label.name))
++    file = ctx.actions.declare_file(ctx.label.name + ".txt")
 +    ctx.actions.write(file, "".join([
 +        "%s\t%s\n" % (name, _relocatable(value, roots))
 +        for name, value in settings
 +    ]))
 +
-+    def add_roots(args):
-+        args.add_all([by_root[root] for root in roots], map_each = _root_path, expand_directories = False)
-+
-+    return struct(
-+        add_roots = add_roots,
++    return [CcInstallInfo(
 +        file = file,
 +        inputs = depset([file], transitive = [inputs]),
-+    )
++        linux = linux,
++        root_files = [by_root[root] for root in roots],
++    )]
++
++cc_install = rule(
++    implementation = _cc_install_impl,
++    attrs = {
++        "_linux_constraint": attr.label(default = "@platforms//os:linux"),
++    },
++    doc = "Describes the compiler, its flags and its files to the Ruby that installs the gems.",
++    fragments = ["cpp"],
++    provides = [CcInstallInfo],
++    toolchains = [config_common.toolchain_type(CC_TOOLCHAIN_TYPE, mandatory = False)],
++)

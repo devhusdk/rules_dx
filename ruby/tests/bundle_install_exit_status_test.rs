@@ -45,7 +45,7 @@ mod tests {
         let (exit, program, args): (_, _, &[&str]) = if cfg!(windows) {
             ("@exit /b", "cmd", &["/c"])
         } else {
-            ("exit", "sh", &[])
+            ("exit", "bash", &[])
         };
         for code in [bundle, binstubs] {
             write(&work.join(exits(code)), format!("{exit} {code}\n"));
@@ -88,5 +88,58 @@ mod tests {
             }
             assert!(bin.join("rspec").exists(), "rspec was removed");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_native_gem_sees_only_the_known_tools_and_its_failure_is_printed() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let scratch = dx_test_scratch::tempdir("dx-bundle-install-tools-");
+        let work = scratch.path();
+        let machine = work.join("machine");
+        for tool in ["make", "pg_config", "pkg-config"] {
+            let path = machine.join(tool);
+            fs::create_dir_all(&machine).expect("create the tool dir");
+            write(&path, "#!/bin/sh\n");
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("make executable");
+        }
+        for (gem, log) in [("pg", "cannot find -lpq"), ("json", "no such flag")] {
+            let extension = work.join("vendor/bundle").join(gem);
+            fs::create_dir_all(&extension).expect("create extension dir");
+            write(&extension.join("mkmf.log"), log);
+        }
+        write(&work.join("vendor/bundle/json/gem.build_complete"), "");
+        fs::create_dir_all(work.join("bin/private")).expect("create binstubs dir");
+        write(
+            &work.join("bundler.sh"),
+            "for tool in make pg_config pkg-config; do command -v $tool; done > seen\nexit 5\n",
+        );
+        write(&work.join(exits(0)), "exit 0\n");
+        write(
+            &work.join("install.sh"),
+            expand(&read(&env_rlocation("TEMPLATE")), 0),
+        );
+
+        let mut path = machine.into_os_string();
+        path.push(":");
+        path.push(std::env::var_os("PATH").expect("PATH"));
+        let output = Command::new("bash")
+            .args(["install.sh", "vendor/bundle", "bin/private", "bundler.sh"])
+            .args(["reproducible_paths.rb", "cc_install.txt"])
+            .env("PATH", path)
+            .current_dir(work)
+            .run_output()
+            .expect("the shell must run");
+
+        assert_eq!(output.status.code(), Some(5));
+        let seen = read(&work.join("seen"));
+        assert_eq!(seen.lines().count(), 1, "{seen}");
+        assert!(seen.ends_with("/vendor/bundle.tools/make\n"), "{seen}");
+        assert!(!work.join("vendor/bundle.tools").exists());
+        let err = String::from_utf8_lossy(&output.stderr);
+        assert!(err.contains("cannot find -lpq"), "{err}");
+        assert!(err.contains("BUNDLE_BUILD__<GEM>"), "{err}");
+        assert!(!err.contains("no such flag"), "{err}");
     }
 }

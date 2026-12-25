@@ -212,10 +212,10 @@ fn a_startup_failure_names_its_code_and_next_step_in_text_and_json() {
             &["status", "--workspace", &broken_include],
             &[],
         ),
-        ("unwritable_temporary_directory", 3, &["status"], &temp),
+        ("unwritable_temporary_directory", 36, &["status"], &temp),
         (
             "unwritable_profile_dir",
-            3,
+            36,
             &["status"],
             &[
                 ("BAZEL_TEST", ""),

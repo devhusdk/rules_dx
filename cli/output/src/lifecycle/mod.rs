@@ -13,10 +13,10 @@ mod writer_tests;
 
 pub(crate) use events::{base, nonempty};
 pub use events::{
-    capability_event, capability_value, changed_line_coverage_event, command_started,
-    config_file_event, coverage_event, family_tools_event, init_plan_event, nest_phase_event,
-    operation_event, owned_file_event, quality_started, read_event, report_event, schema,
-    selection_event, slot_event, status_event, summary_event, with_correlation,
+    benchmark_event, capability_event, capability_value, changed_line_coverage_event,
+    command_started, config_file_event, coverage_event, family_tools_event, init_plan_event,
+    nest_phase_event, operation_event, owned_file_event, quality_started, read_event, report_event,
+    schema, selection_event, slot_event, status_event, summary_event, with_correlation,
 };
 pub(crate) use failures::opt_str;
 pub use failures::{
@@ -25,17 +25,18 @@ pub use failures::{
 };
 pub use finished::{command_finished, write_event};
 pub use types::{
-    ActionCounts, BuildFailureEvent, CapabilityEvent, ChangedLineCoverageEvent, ConfigFileEvent,
-    CoverageEvent, FailureDiagnostic, FailureFacts, FailureRelated, FamilyToolsEvent,
-    FindingCounts, FinishedCounts, GenerationDetail, MnemonicCpu, OwnedFileEvent, PhaseWall,
-    PlanFindingEvent, ServerRss, SlotEvent, StatusEvent, SummaryEvent, TestCase, TestCounts,
-    TestOutcome,
+    ActionCounts, BenchmarkEvent, BenchmarkResult, BuildFailureEvent, CapabilityEvent,
+    ChangedLineCoverageEvent, ConfigFileEvent, CoverageEvent, FailureDiagnostic, FailureFacts,
+    FailureRelated, FamilyToolsEvent, FindingCounts, FinishedCounts, GenerationDetail, MnemonicCpu,
+    OwnedFileEvent, PhaseWall, PlanFindingEvent, ServerRss, SlotEvent, StatusEvent, SummaryEvent,
+    TestCase, TestCounts, TestOutcome,
 };
 
 pub const SCHEMA_MAJOR: u64 = 4;
-pub const SCHEMA_MINOR: u64 = 9;
+pub const SCHEMA_MINOR: u64 = 10;
 
 pub const EVENTS: &[&str] = &[
+    "benchmark",
     "build_failure",
     "capability",
     "change",

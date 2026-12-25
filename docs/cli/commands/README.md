@@ -107,7 +107,7 @@ pages list the rest.
 
 | Flag | What it does | Commands |
 | --- | --- | --- |
-| `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `deploy`, `completion` and `explain`. |
+| `-o`, `--output text\|json` | Output format. See [Output](#output). | Every command except `completion` and `explain`. |
 | `--report <format>=<dest>` | Write a report file. Repeatable. | `build`, `test`, `coverage`, `lint`, `typecheck`, `check`, `security`, `license`. |
 | `--fail-on info\|warning\|error` | Lowest finding severity that fails the run. Default `warning`. | `lint`, `typecheck`, `format`, `check`, `security`, `license`, `coverage`, `update`. |
 | `--apply` | Write the changes instead of only checking. | `lint`, `typecheck`, `format`, `generate`, `check`, `lock`, `update`, `deploy`, `init`, `upgrade`, `worktree`. |
@@ -157,7 +157,6 @@ dx lint //... --output=json
 ```
 
 - Every object has an `event` name and a `schema` with `major` and `minor`.
-- `dx bench` is the exception: it prints one result document instead of events.
 - The stream starts with `command_started` and ends with `command_finished`.
 - `command_finished` carries `exit_code` and `status`: `ok` for exit code 0,
   `failed` otherwise.
@@ -172,7 +171,7 @@ dx lint //... --output=json
 The schema is
 [`cli/output/schema/events.schema.json`](https://github.com/devhusdk/rules_dx/blob/main/cli/output/schema/events.schema.json).
 
-`dx deploy`, `dx completion` and `dx explain` print text only.
+`dx completion` and `dx explain` print text only.
 
 When a coding agent runs dx, the default output is `json`. dx sees an agent
 when one of these is set to a non-empty value: `CLAUDECODE`,

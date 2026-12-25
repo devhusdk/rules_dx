@@ -1,10 +1,11 @@
 use crate::bazel_hint;
-use crate::common::{BAZEL_NO_TESTS, emit_event, flush_out, stdout_output_code};
+use crate::common::{BAZEL_NO_TESTS, emit_built, emit_event, flush_out, stdout_output_code};
 use dx_adopt::dependency_sets::DependencySetsError;
 use dx_error::code::{Cause, ErrorCode};
 use dx_error::{EXIT_INFRA, Location};
 use dx_output::{
     Excerpt, FailureFacts, FinishedCounts, OutputMode, command_finished, failure_event,
+    with_correlation,
 };
 use dx_plan::args::Command;
 use dx_plan::args::help;
@@ -394,16 +395,7 @@ pub fn install_panic_hint() {
     }));
 }
 
-#[inline]
-pub fn report_failure(
-    output: OutputMode,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-    failure: &Failure,
-) -> i32 {
-    if let Some(signo) = interrupted() {
-        return cancel(output, out, err, signo);
-    }
+fn print_failure(err: &mut dyn Write, failure: &Failure) {
     if failure.code == ErrorCode::InvalidArguments {
         dx_output::write_stderr(err, format_args!("dx: {}\n", failure.message));
     } else {
@@ -425,12 +417,46 @@ pub fn report_failure(
     } else if let Some(next) = next_hint(failure) {
         dx_output::write_stderr(err, format_args!("{next}\n"));
     }
+}
+
+#[inline]
+pub fn report_failure(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    failure: &Failure,
+) -> i32 {
+    if let Some(signo) = interrupted() {
+        return cancel(output, out, err, signo);
+    }
+    print_failure(err, failure);
     if output == OutputMode::Json
         && let Err(exit) = emit_failure_events(out, failure)
     {
         return exit;
     }
     failure.exit
+}
+
+#[inline]
+pub fn report_target_failure(
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    failure: &Failure,
+    correlation: &str,
+) -> Result<i32, i32> {
+    if let Some(signo) = interrupted() {
+        return Err(cancel(output, out, err, signo));
+    }
+    print_failure(err, failure);
+    if output == OutputMode::Json {
+        emit_built(
+            out,
+            error_event_of(failure).map(|event| with_correlation(event, correlation))?,
+        )?;
+    }
+    Ok(failure.exit)
 }
 
 #[inline]

@@ -1,6 +1,7 @@
 use super::types::{
-    CapabilityEvent, ChangedLineCoverageEvent, ConfigFileEvent, CoverageEvent, FamilyToolsEvent,
-    OwnedFileEvent, PlanFindingEvent, SlotEvent, StatusEvent, SummaryEvent,
+    BenchmarkEvent, BenchmarkResult, CapabilityEvent, ChangedLineCoverageEvent, ConfigFileEvent,
+    CoverageEvent, FamilyToolsEvent, OwnedFileEvent, PlanFindingEvent, SlotEvent, StatusEvent,
+    SummaryEvent,
 };
 use super::{EVENTS, SCHEMA_MAJOR, SCHEMA_MINOR};
 use crate::severity::Severity;
@@ -157,6 +158,37 @@ pub fn operation_event(
         );
     }
     Ok(Value::Object(map))
+}
+
+#[inline]
+pub fn benchmark_event(event: &BenchmarkEvent) -> Result<Value, OutputError> {
+    nonempty("target", &event.target)?;
+    let mut map = base("benchmark");
+    let _unused13 = map.insert("target".to_owned(), Value::String(event.target.clone()));
+    let _unused14 = map.insert(
+        "results".to_owned(),
+        event.results.iter().map(benchmark_result).collect(),
+    );
+    Ok(Value::Object(map))
+}
+
+fn benchmark_result(result: &BenchmarkResult) -> Value {
+    let mut value = json!({
+        "name": result.name,
+        "unit": result.unit,
+        "mean": result.mean,
+        "stddev": result.stddev,
+        "iterations": result.iterations,
+    });
+    for (name, field) in [
+        ("baseline", result.baseline),
+        ("delta_pct", result.delta_pct),
+    ] {
+        if let (Some(fields), Some(number)) = (value.as_object_mut(), field) {
+            let _unused15 = fields.insert(name.to_owned(), Value::from(number));
+        }
+    }
+    value
 }
 
 #[inline]

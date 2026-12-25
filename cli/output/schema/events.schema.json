@@ -4,6 +4,9 @@
   "title": "dx --output=json event",
   "oneOf": [
     {
+      "$ref": "#/$defs/benchmark"
+    },
+    {
       "$ref": "#/$defs/build_failure"
     },
     {
@@ -81,12 +84,74 @@
           "const": 4
         },
         "minor": {
-          "const": 9
+          "const": 10
         }
       },
       "required": [
         "major",
         "minor"
+      ],
+      "additionalProperties": false
+    },
+    "benchmark": {
+      "type": "object",
+      "properties": {
+        "schema": {
+          "$ref": "#/$defs/schema"
+        },
+        "event": {
+          "const": "benchmark"
+        },
+        "correlation": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "unit": {
+                "type": "string"
+              },
+              "mean": {
+                "type": "number"
+              },
+              "stddev": {
+                "type": "number"
+              },
+              "iterations": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "baseline": {
+                "type": "number"
+              },
+              "delta_pct": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "name",
+              "unit",
+              "mean",
+              "stddev",
+              "iterations"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "schema",
+        "event",
+        "target",
+        "results"
       ],
       "additionalProperties": false
     },
@@ -353,7 +418,8 @@
         "kind": {
           "enum": [
             "modify",
-            "create"
+            "create",
+            "delete"
           ]
         },
         "edit_count": {

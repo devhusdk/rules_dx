@@ -1434,6 +1434,27 @@ fn buffer_phase(
     (ran, forwarded)
 }
 
+#[inline]
+pub fn relay_command(
+    (command, phase): (&str, &str),
+    output: OutputMode,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    run: &mut dyn FnMut(&mut dyn Write, &mut dyn Write) -> i32,
+) -> Result<i32, i32> {
+    if output != OutputMode::Json {
+        return Ok(run(out, err));
+    }
+    let mut relay = Relay::new(out, output, (command, "default"), phase);
+    let code = run(&mut relay, err);
+    let readable = relay.finish(err, code, None)?;
+    Ok(if code == 0i32 && !readable {
+        operational_code()
+    } else {
+        code
+    })
+}
+
 fn relay_phase(
     base: &Base<'_>,
     run: &mut Run,

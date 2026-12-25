@@ -165,8 +165,8 @@ fn main() -> Result<(), String> {
 mod tests {
     use super::*;
 
-    const CACHE_FIRST: &[u8] = include_bytes!("exec_log/fixtures/cache_first.log.zst");
-    const CACHE_SECOND: &[u8] = include_bytes!("exec_log/fixtures/cache_second.log.zst");
+    const CACHE_FIRST: &[u8] = include_bytes!("../../exec_log/fixtures/cache_first.log.zst");
+    const CACHE_SECOND: &[u8] = include_bytes!("../../exec_log/fixtures/cache_second.log.zst");
 
     #[test]
     fn the_build_argv_puts_flags_before_the_patterns() {

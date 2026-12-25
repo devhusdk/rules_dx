@@ -168,6 +168,11 @@ var conformanceRows = map[string]conformanceRow{
 		files: map[string]string{"demo.fbs": "table Demo {}\n"},
 		kind:  "flatbuffers_library", target: "demo", defs: "flatbuffers:defs.bzl",
 	},
+	"fortran": {
+		files: map[string]string{"demo.f90": "module demo\nend module demo\n"},
+		kind:  "fortran_library", target: "demo", defs: "fortran:defs.bzl",
+		oldSrcs: []string{"old.f90"},
+	},
 	"thrift": {
 		files: map[string]string{"demo.thrift": "struct Demo {}\n"},
 		kind:  "thrift_library", target: "demo", defs: "thrift:defs.bzl",

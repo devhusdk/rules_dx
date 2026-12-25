@@ -269,12 +269,19 @@ fn a_clean_record_keeps_the_notes_around_the_lock_checks() {
 fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
     let mut harness = Harness::new("generate-clean-notices");
     harness.write_source("BUILD.bazel", "");
-    harness.intended = Some(intended_witness(
+    let mut intended: serde_json::Value = serde_json::from_slice(&intended_witness(
         "check",
         true,
         "",
         &intended_ignored("pkg", "python", "rpds"),
-    ));
+    ))
+    .expect("witness JSON");
+    intended["names_taken"] = serde_json::json!([{
+        "path": "pkg/a.py",
+        "language": "python",
+        "message": "pkg/a.py gets no python_binary",
+    }]);
+    harness.intended = Some(serde_json::to_vec(&intended).expect("witness JSON"));
     write_settled(&harness, "pkg/BUILD.bazel", "");
     write_settled(&harness, "pkg/a.py", "import rpds\n");
     let launches = || harness.build_argv.borrow().len();
@@ -289,7 +296,8 @@ fn a_clean_check_with_notices_is_not_rerun_and_replays_them() {
     let first = launches();
     assert!(first > 0, "the first check runs generate");
     let first_notices = notices(&first_out);
-    assert_eq!(first_notices.len(), 1, "{first_out}");
+    let codes: Vec<_> = first_notices.iter().map(|event| &event["code"]).collect();
+    assert_eq!(codes, ["ignored_import", "name_taken"], "{first_out}");
     let (second_code, second_out, second_err) = harness.run(&["generate", "--output=json"]);
     assert_eq!(second_code, 0i32, "{second_out}{second_err}");
     assert_eq!(launches(), first, "an unchanged workspace launches nothing");

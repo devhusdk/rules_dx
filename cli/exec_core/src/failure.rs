@@ -126,7 +126,9 @@ impl Failure {
                 (ErrorCode::AmbiguousRunnable, pre_exec_code())
             }
             ResolveError::NotDeployable { .. } => (ErrorCode::NotDeployable, pre_exec_code()),
-            ResolveError::Config(_) => (ErrorCode::InvalidConfig, pre_exec_code()),
+            ResolveError::MissingCheck { .. } | ResolveError::Config(_) => {
+                (ErrorCode::InvalidConfig, pre_exec_code())
+            }
         };
         let mut failure = Self::new(code, &error.to_string(), exit);
         failure.location = error.location().cloned();
@@ -176,6 +178,7 @@ impl Failure {
             | ResolveError::DeployCount { .. }
             | ResolveError::DeployScope { .. }
             | ResolveError::NotDeployable { .. }
+            | ResolveError::MissingCheck { .. }
             | ResolveError::Config(_)
             | ResolveError::AllExcluded { .. }
             | ResolveError::QueryFailed { .. } => {}

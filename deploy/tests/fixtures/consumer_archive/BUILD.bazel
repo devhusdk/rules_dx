@@ -455,77 +455,26 @@ consumer_archive(
     tags = ["manual"],
 )
 
-failure_test(
-    name = "consumer_bad_arch_fails",
-    expected_failure_substring = "unsupported arch",
-    target = ":consumer_bad_arch_stage",
-)
-
-failure_test(
-    name = "consumer_bad_os_fails",
-    expected_failure_substring = "unsupported os",
-    target = ":consumer_bad_os_stage",
-)
-
-failure_test(
-    name = "consumer_bad_linkage_fails",
-    expected_failure_substring = "unsupported linkage",
-    target = ":consumer_bad_linkage_stage",
-)
-
-failure_test(
-    name = "consumer_bad_format_fails",
-    expected_failure_substring = "unsupported format 'rar'",
-    target = ":consumer_bad_format_stage",
-)
-
-failure_test(
-    name = "consumer_runtime_clash_fails",
-    expected_failure_substring = "duplicate member 'consumer_app",
-    target = ":consumer_runtime_clash_stage",
-)
-
-failure_test(
-    name = "consumer_no_notice_fails",
-    expected_failure_substring = "need a license-words file",
-    target = ":consumer_no_notice_stage",
-)
-
-failure_test(
-    name = "consumer_empty_resources_fails",
-    expected_failure_substring = "provides no files",
-    target = ":consumer_empty_resources_stage",
-)
-
-failure_test(
-    name = "consumer_stray_resources_fails",
-    expected_failure_substring = "cannot map",
-    target = ":consumer_stray_resources_stage",
-)
-
-failure_test(
-    name = "consumer_two_notices_fails",
-    expected_failure_substring = "must provide exactly one file",
-    target = ":consumer_two_notices_stage",
-)
-
-failure_test(
-    name = "consumer_build_only_runtime_fails",
-    expected_failure_substring = "is a compiler/SDK build-only input and cannot ship",
-    target = ":consumer_build_only_runtime_stage",
-)
-
-failure_test(
-    name = "consumer_runtime_no_notice_fails",
-    expected_failure_substring = "app_local needs a notice",
-    target = ":consumer_runtime_no_notice_stage",
-)
-
-failure_test(
-    name = "consumer_os_runtime_files_fails",
-    expected_failure_substring = "os_supplied must not ship files",
-    target = ":consumer_os_runtime_files_stage",
-)
+[failure_test(
+    name = case + "_fails",
+    expected_failure_substring = substring,
+    target = case + "_stage",
+) for case, substring in {
+    "consumer_bad_arch": "unsupported arch",
+    "consumer_bad_format": "unsupported format 'rar'",
+    "consumer_bad_linkage": "unsupported linkage",
+    "consumer_bad_os": "unsupported os",
+    "consumer_build_only_runtime": "is a compiler/SDK build-only input and cannot ship",
+    "consumer_empty_resources": "provides no files",
+    "consumer_no_notice": "need a license-words file",
+    "consumer_os_runtime_files": "os_supplied must not ship files",
+    "consumer_plain_native_runtime": "native library 'libplain.so' from",
+    "consumer_runtime_clash": "duplicate member 'consumer_app",
+    "consumer_runtime_no_notice": "app_local needs a notice",
+    "consumer_runtime_no_version": "version must not be empty",
+    "consumer_stray_resources": "cannot map",
+    "consumer_two_notices": "must provide exactly one file",
+}.items()]
 
 consumer_archive(
     name = "consumer_plain_native_runtime",
@@ -534,18 +483,6 @@ consumer_archive(
     notice = ":consumer_notice_files",
     runtime = ["libplain.so"],
     tags = ["manual"],
-)
-
-failure_test(
-    name = "consumer_plain_native_runtime_fails",
-    expected_failure_substring = "native library 'libplain.so' from",
-    target = ":consumer_plain_native_runtime_stage",
-)
-
-failure_test(
-    name = "consumer_runtime_no_version_fails",
-    expected_failure_substring = "version must not be empty",
-    target = ":consumer_runtime_no_version_stage",
 )
 
 real_source_target(

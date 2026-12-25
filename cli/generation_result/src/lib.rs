@@ -1,8 +1,8 @@
 extern crate alloc;
 
 use proto::{
-    AncestorOwned, FileResult, GenerationManifest, IgnoredImport, Mode, Modification, Scope,
-    file_result,
+    AncestorOwned, FileResult, GenerationManifest, IgnoredImport, Mode, Modification, NameTaken,
+    Scope, file_result,
 };
 pub use result_proto::dx::generation::v1 as proto;
 
@@ -38,6 +38,8 @@ pub enum Error {
     DuplicateFile { path: String },
     #[error("duplicate ignored import at index {index}")]
     DuplicateIgnoredImport { index: usize },
+    #[error("duplicate names_taken at index {index}")]
+    DuplicateNameTaken { index: usize },
     #[error("duplicate scope {value:?}")]
     DuplicateScope { value: String },
     #[error("edit not on UTF-8 boundary at {path:?}[{index}]")]
@@ -60,6 +62,10 @@ pub enum Error {
     EmptyIgnoredImport { index: usize },
     #[error("empty language at ignored_import[{index}]: want a non-empty language")]
     EmptyIgnoredLanguage { index: usize },
+    #[error("empty language at names_taken[{index}]: want a non-empty language")]
+    EmptyNameTakenLanguage { index: usize },
+    #[error("empty message at names_taken[{index}]: want a non-empty message")]
+    EmptyNameTakenMessage { index: usize },
     #[error("empty scope at scope[{index}]: want a non-empty scope")]
     EmptyScope { index: usize },
     #[error("empty scopes: want at least one scope")]
@@ -90,6 +96,8 @@ pub enum Error {
     MissingFailureCode { path: String },
     #[error("missing write outcome for {path:?}")]
     MissingOutcome { path: String },
+    #[error("unordered names_taken at index {index}")]
+    NameTakenOrder { index: usize },
     #[error("no-op edit at {path:?}[{index}]: replacement is identical")]
     NoopEdit { path: String, index: usize },
     #[error("incomplete scope at scope[{index}]: check runs require completed scopes")]
@@ -411,6 +419,37 @@ fn validate_errors(manifest: &GenerationManifest) -> Result<(), Error> {
     Ok(())
 }
 
+fn validate_names_taken(items: &[NameTaken]) -> Result<(), Error> {
+    use dx_path::proto_validate;
+    use dx_path::proto_validate::OrderViolation;
+    let mut previous: Option<(&str, &str, &str)> = None;
+    for (index, item) in items.iter().enumerate() {
+        check_path(&format!("names_taken[{index}]"), &item.path)?;
+        if item.language.is_empty() {
+            return Err(Error::EmptyNameTakenLanguage { index });
+        }
+        if item.message.is_empty() {
+            return Err(Error::EmptyNameTakenMessage { index });
+        }
+        let key = (
+            item.path.as_str(),
+            item.language.as_str(),
+            item.message.as_str(),
+        );
+        match proto_validate::check_sorted_next(previous.as_ref(), &key) {
+            Ok(()) => {}
+            Err(OrderViolation::Duplicate) => {
+                return Err(Error::DuplicateNameTaken { index });
+            }
+            Err(OrderViolation::Unsorted) => {
+                return Err(Error::NameTakenOrder { index });
+            }
+        }
+        previous = Some(key);
+    }
+    Ok(())
+}
+
 fn validate_ancestor_owned(items: &[AncestorOwned]) -> Result<(), Error> {
     use dx_path::proto_validate;
     use dx_path::proto_validate::OrderViolation;
@@ -471,7 +510,8 @@ pub fn validate(manifest: &GenerationManifest) -> Result<(), Error> {
         })?;
     }
     validate_ignored(&manifest.ignored_imports, manifest.scopes.len())?;
-    validate_ancestor_owned(&manifest.ancestor_owned)
+    validate_ancestor_owned(&manifest.ancestor_owned)?;
+    validate_names_taken(&manifest.names_taken)
 }
 
 #[cfg(test)]
@@ -519,6 +559,7 @@ mod tests {
             }],
             errors: Vec::new(),
             ancestor_owned: Vec::new(),
+            names_taken: Vec::new(),
         }
     }
 
@@ -612,6 +653,45 @@ mod tests {
         );
         let mut ok = sample(Mode::Check);
         ok.ancestor_owned = vec![item("a", "//:r"), item("b", "//:r")];
+        assert_eq!(validate(&ok), Ok(()));
+    }
+
+    #[test]
+    fn names_taken_validated() {
+        let item = |path: &str, language: &str, message: &str| NameTaken {
+            path: path.into(),
+            language: language.into(),
+            message: message.into(),
+        };
+        for (names, want) in [
+            (
+                vec![item("a.cc", "", "m")],
+                Error::EmptyNameTakenLanguage { index: 0 },
+            ),
+            (
+                vec![item("a.cc", "cc", "")],
+                Error::EmptyNameTakenMessage { index: 0 },
+            ),
+            (
+                vec![item("b.cc", "cc", "m"), item("a.cc", "cc", "m")],
+                Error::NameTakenOrder { index: 1 },
+            ),
+            (
+                vec![item("a.cc", "cc", "m"), item("a.cc", "cc", "m")],
+                Error::DuplicateNameTaken { index: 1 },
+            ),
+        ] {
+            assert_error(
+                sample(Mode::Check),
+                |result| result.names_taken = names,
+                want,
+            );
+        }
+        let mut bad = sample(Mode::Check);
+        bad.names_taken = vec![item("/a.cc", "cc", "m")];
+        assert!(matches!(validate(&bad), Err(Error::BadPath { .. })));
+        let mut ok = sample(Mode::Check);
+        ok.names_taken = vec![item("a.cc", "cc", "m"), item("a.cc", "cc", "n")];
         assert_eq!(validate(&ok), Ok(()));
     }
 

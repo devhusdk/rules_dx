@@ -26,14 +26,12 @@ subcommand_binary(
     name = "api_spec_preflight",
     entry = "api_spec_codegen::preflight::run_process",
     lib = ":codegen",
-    stderr = "--dx-unknown-flag needs a value",
 )
 
 subcommand_binary(
     name = "oapi_codegen",
     entry = "api_spec_codegen::oapi_codegen::run_process",
     lib = ":codegen",
-    stderr = "usage: dx oapi_codegen",
 )
 
 rust_test(

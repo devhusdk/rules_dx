@@ -95,6 +95,7 @@ var (
 func (l *dispatchLang) Before(context.Context) {
 	l.errors = nil
 	common.Errors.Reset()
+	common.TakeNamesTaken()
 	l.snapshot.Reset()
 	l.configs = nil
 	l.manifest = nil
@@ -232,6 +233,12 @@ func (l *dispatchLang) AfterResolvingDeps(context.Context) {
 			}
 		}
 		reportFailure(common.SortErrors(all))
+		return
+	}
+	if l.manifest == nil {
+		for _, taken := range common.TakeNamesTaken() {
+			log.New(stderr, "", 0).Print(taken.Message)
+		}
 	}
 }
 

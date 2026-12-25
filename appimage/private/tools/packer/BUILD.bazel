@@ -35,7 +35,6 @@ subcommand_binary(
     name = "appimage_packer",
     entry = "appimage_packer::run",
     lib = ":appimage_packer_lib",
-    stderr = "expected at least 10 arguments, got 1",
 )
 
 rust_test(

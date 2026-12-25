@@ -1,0 +1,13 @@
+load("@rules_dx//cc:defs.bzl", "cc_binary", "cc_library")
+
+cc_library(
+    name = "tool",
+    srcs = ["lib.cc"],
+    visibility = ["//visibility:public"],
+)
+
+cc_binary(
+    name = "tool_bin",
+    srcs = ["tool.cc"],
+    deps = [":tool"],
+)

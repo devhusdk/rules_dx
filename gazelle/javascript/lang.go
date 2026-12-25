@@ -259,17 +259,25 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 	}
 
 	claimants := make([]Claimant, 0, len(plans)*2)
-	for _, p := range plans {
+	for i := range plans {
+		p := &plans[i]
 		kind := libraryKind
 		if p.Test {
 			kind = testKind
 		}
+		binary := common.BinaryName(p.Name)
+		p.Entry = p.Entry && !common.CoveredBinary(args.File, binaryKind, binary, servesEntry(p.Src))
 		claimants = append(claimants, Claimant{Name: p.Name, Source: p.Src, Kind: kind})
 		if p.Entry {
-			claimants = append(claimants, Claimant{Name: common.BinaryName(p.Name), Source: p.Src, Kind: binaryKind})
+			holder, covered := common.OwnMain(args, javascriptKinds, common.ExistingRule(args.File, binaryKind, binary), p.Src, IsEntryFile)
+			if p.Entry = !covered; covered {
+				continue
+			}
+			claimants = append(claimants, Claimant{Name: binary, Source: path.Join(args.Rel, p.Src), Kind: binaryKind, Holder: holder, Yield: func() { p.Entry = false }})
 		}
 	}
-	if checkErr := common.CheckClaims(args.File, args.OtherGen, claimants); checkErr != nil {
+	left := common.WithoutStale(args, javascriptKinds, staleRules(args))
+	if checkErr := common.CheckClaims(left.File, args.OtherGen, common.YieldClaims(left, languageName, claimants)); checkErr != nil {
 		rep.Fail(common.InPackage(args.Rel), "javascript: %s: %v", args.Rel, checkErr)
 		return language.GenerateResult{}
 	}
@@ -295,7 +303,7 @@ func generateRules(args language.GenerateArgs, known syncStateFiles, rep common.
 		libraries = append(libraries, ":"+p.Name)
 		result.Gen = append(result.Gen, r)
 		result.Imports = append(result.Imports, common.WrapRefImportSet(p.Refs))
-		if p.Entry && !common.CoveredBinary(args.File, binaryKind, common.BinaryName(p.Name), servesEntry(p.Src)) && !common.HasOwnMain(args, javascriptKinds, common.ExistingRule(args.File, binaryKind, common.BinaryName(p.Name)), IsEntryFile) {
+		if p.Entry {
 			bin := rule.NewRule(binaryKind, common.BinaryName(p.Name))
 			bin.SetAttr("main", p.Src)
 			bin.SetAttr("data", []string{":" + p.Name})
@@ -330,8 +338,12 @@ func servesEntry(entry string) func(*rule.Rule) bool {
 
 func mergeStale(args language.GenerateArgs, result language.GenerateResult) language.GenerateResult {
 	result = common.DropPackageWithoutManifest(args, javascriptKinds, result, packageKind, packageName)
+	return common.MergeStaleOwned(args, result, javascriptKinds, staleRules(args))
+}
+
+func staleRules(args language.GenerateArgs) func(*rule.Rule) bool {
 	entries := common.NewEntries(args, javascriptKinds)
-	return common.MergeStaleOwned(args, result, javascriptKinds, func(r *rule.Rule) bool {
+	return func(r *rule.Rule) bool {
 		switch r.Kind() {
 		case linkKind:
 			return r.Name() == linkName && entries.Gone(npmManifestFile) && entries.Unedited(r)
@@ -343,7 +355,7 @@ func mergeStale(args language.GenerateArgs, result language.GenerateResult) lang
 			return common.GeneratedBinary(r, "data") && !common.HasOwnMain(args, javascriptKinds, r, IsEntryFile)
 		}
 		return true
-	})
+	}
 }
 
 func init() { common.RegisterLanguage(NewLanguage) }

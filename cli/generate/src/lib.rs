@@ -12,7 +12,9 @@ pub use dx_tool_configs as tools_gen;
 use alloc::collections::{BTreeMap, BTreeSet};
 
 pub use crate::references::dx_paths;
-pub use crate::roots::{Detected, GITIGNORE, is_config_name, is_nested_config, made_by_dx};
+pub use crate::roots::{
+    Detected, GITIGNORE, is_clippy_name, is_config_name, is_nested_config, made_by_dx,
+};
 pub use crate::sync::{SyncError, SyncReport, plan, plan_changes, plan_with, sync, sync_files};
 use dx_audit_schema::ConfigSchema;
 use dx_error::DxError;
@@ -252,16 +254,29 @@ fn bazelrc(inputs: &Inputs, detected: &BTreeSet<String>, tools: &[Tool<'_>]) -> 
         configs.join(",")
     )
     .unwrap_or_default();
-    if tools.iter().any(|tool| tool.config.kind == "flags")
-        && CLIPPY_FILES
+    if tools.iter().any(|tool| tool.config.kind == "flags") {
+        if CLIPPY_FILES
             .iter()
             .any(|name| inputs.configs.contains(*name))
-    {
-        writeln!(
-            text,
-            "\n# The workspace clippy config.\ncommon --@{repo}//config:clippy_toml=@{repo}//config:workspace_clippy_toml"
-        )
-        .unwrap_or_default();
+        {
+            writeln!(
+                text,
+                "\n# The workspace clippy config.\ncommon --@{repo}//config:clippy_toml=@{repo}//config:workspace_clippy_toml"
+            )
+            .unwrap_or_default();
+        }
+        if inputs
+            .configs
+            .iter()
+            .filter_map(|path| path.rsplit_once('/'))
+            .any(|(_, name)| is_clippy_name(name))
+        {
+            writeln!(
+                text,
+                "\n# The clippy configs in subfolders.\ncommon --@{repo}//config:nested_clippy_configs=@{repo}//config:workspace_nested_clippy_configs"
+            )
+            .unwrap_or_default();
+        }
     }
     for (language, flags) in dx_families::setup_flags(detected.iter().map(String::as_str)) {
         writeln!(text, "\n# The {language} setup flags.").unwrap_or_default();

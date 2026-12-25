@@ -36,7 +36,6 @@ subcommand_binary(
     name = "android_ops",
     entry = "dx_android_ops::run",
     lib = ":ops",
-    stderr = "usage: android_ops",
 )
 
 real_source_target(

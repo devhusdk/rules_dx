@@ -105,7 +105,6 @@ subcommand_binary(
     args_as = "named",
     entry = "dx_release_tools::release_tool_run",
     lib = ":dx_release_tools",
-    stderr = "usage: release_tool",
     subcommand = "release_tool",
 )
 
@@ -643,6 +642,12 @@ sbom_file_tests(
 )
 
 tool_notices(name = "tool_notices")
+
+build_test(
+    name = "tool_notices_test",
+    size = "small",
+    targets = [":tool_notices"],
+)
 
 notice_bundle(
     name = "notice_demo",

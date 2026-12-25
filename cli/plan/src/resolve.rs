@@ -1,4 +1,5 @@
 pub mod base;
+pub mod checks;
 pub mod classify;
 pub mod codegen_expand;
 pub mod config_scope;
@@ -20,6 +21,7 @@ pub mod run_deploy;
 pub mod test_map;
 pub mod types;
 
+pub use checks::{Checks, SelectedChecks, opt_out_tag};
 pub use classify::first_line;
 pub(crate) use classify::{classify_generate_scopes, classify_scopes, files_graph, parse_owners};
 pub use codegen_expand::expand_codegen_roots;

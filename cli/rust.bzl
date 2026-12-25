@@ -6,10 +6,10 @@ visibility("//cli/...")
 
 _CLIPPY_CONFIG = Label("//cli:clippy.toml")
 
-def rust_binary(name, compile_data = None, **kwargs):
+def rust_binary(name, **kwargs):
     """Declares a rust_binary that Clippy checks with //cli:clippy.toml."""
-    _rust_binary(name = name, compile_data = (compile_data or []) + [_CLIPPY_CONFIG], **kwargs)
+    _rust_binary(name = name, clippy_config = _CLIPPY_CONFIG, **kwargs)
 
-def rust_library(name, compile_data = None, **kwargs):
+def rust_library(name, **kwargs):
     """Declares a rust_library that Clippy checks with //cli:clippy.toml."""
-    _rust_library(name = name, compile_data = (compile_data or []) + [_CLIPPY_CONFIG], **kwargs)
+    _rust_library(name = name, clippy_config = _CLIPPY_CONFIG, **kwargs)

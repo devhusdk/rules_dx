@@ -255,7 +255,7 @@ mod tests {
         assert_eq!(calls.len(), 2);
         assert_eq!(
             calls[0].0.last().expect("expression"),
-            "kind('rule', //app/...)"
+            r#"kind('rule', //app/...) except attr(tags, "[\[ ]dx-check[,\]]", kind('rule', //app/...))"#
         );
     }
 
@@ -288,7 +288,11 @@ mod tests {
             query.expressions(),
             [
                 packages_expression(&strings(&["//app:main.py"])),
-                "kind('rule', //svc/... + //tools/...)".to_owned(),
+                concat!(
+                    "kind('rule', //svc/... + //tools/...) except ",
+                    r#"attr(tags, "[\[ ]dx-check[,\]]", kind('rule', //svc/... + //tools/...))"#,
+                )
+                .to_owned(),
                 "set(\"//app:lib\" \"//svc:lib\" \"//tools:bin\")".to_owned(),
             ]
         );
@@ -573,7 +577,7 @@ pub struct DeployInfo {
 }
 
 fn dir_runnable_expression(pattern: &str) -> String {
-    format!("kind('rule', {pattern})")
+    exclude::without_checks(&format!("kind('rule', {pattern})"))
 }
 
 fn executable_probe_expr() -> String {

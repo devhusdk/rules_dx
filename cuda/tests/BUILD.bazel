@@ -390,8 +390,12 @@ _NVCC_WERROR = "-Werror=all-warnings,cross-execution-space-call"
 strict_flags_test(
     name = "strict_flags_test",
     size = "small",
-    present = _NVCC_STRICT + [_NVCC_WERROR] + on_windows(
+    absent = on_windows(
+        ["/MT"],
         [],
+    ),
+    present = _NVCC_STRICT + [_NVCC_WERROR] + on_windows(
+        ["/MD"],
         ["-Wconversion"],
     ),
     target_compatible_with = CUDA_COMPATIBLE_WITH,
@@ -419,15 +423,6 @@ strict_flags_test(
     target_under_test = ":warnings_allowed",
 )
 
-strict_flags_test(
-    name = "msvc_dynamic_runtime_flags_test",
-    size = "small",
-    absent = ["/MT"],
-    present = ["/MD"],
-    target_compatible_with = platform_constraints("windows_x86_64"),
-    target_under_test = "//cuda/tests/fixtures/saxpy",
-)
-
 cuda_library(
     name = "static_msvc_runtime",
     srcs = ["//cuda/tests/fixtures/saxpy:saxpy.cu"],
@@ -441,7 +436,7 @@ cuda_library(
 )
 
 strict_flags_test(
-    name = "msvc_static_runtime_flags_test",
+    name = "static_runtime_flags_test",
     size = "small",
     absent = ["/MD"],
     present = ["/MT"],
@@ -632,6 +627,22 @@ cc_toolchain_test(
     compiler = "msvc",
     target_compatible_with = platform_constraints("windows_x86_64"),
     test = ":hermetic_toolchain_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_strict_flags_test",
+    size = "small",
+    compiler = "msvc",
+    target_compatible_with = platform_constraints("windows_x86_64"),
+    test = ":strict_flags_test",
+)
+
+cc_toolchain_test(
+    name = "msvc_static_runtime_flags_test",
+    size = "small",
+    compiler = "msvc",
+    target_compatible_with = platform_constraints("windows_x86_64"),
+    test = ":static_runtime_flags_test",
 )
 
 real_source_target(
